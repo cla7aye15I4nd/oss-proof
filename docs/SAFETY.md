@@ -24,7 +24,7 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 | Trusted | Size | Why it is believable |
 | --- | --- | --- |
-| The model. The machine: [`Int.lean`](../lean/framework/Machine/Int.lean), [`Mem.lean`](../lean/framework/Machine/Mem.lean), [`Libc.lean`](../lean/framework/Machine/Libc.lean). The C language: [`AST.lean`](../lean/framework/C99/AST.lean), [`Semantics.lean`](../lean/framework/C99/Semantics.lean), [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 2,275 lines (limit 2,300) | Small, and knows nothing about zlib (`make check` rejects zlib identifiers in it). |
+| The model. The machine: [`Int.lean`](../lean/framework/Machine/Int.lean), [`Mem.lean`](../lean/framework/Machine/Mem.lean), [`Libc.lean`](../lean/framework/Machine/Libc.lean). The C language: [`BitField.lean`](../lean/framework/C99/BitField.lean), [`AST.lean`](../lean/framework/C99/AST.lean), [`Semantics.lean`](../lean/framework/C99/Semantics.lean), [`Threads.lean`](../lean/framework/C99/Threads.lean), [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 2,416 lines (limit 3,000) | Small, and knows nothing about zlib (`make check` rejects zlib identifiers in it). |
 | The contract vocabulary, shared by every project: the contract record [`Contract.lean`](../lean/framework/C99/Contract.lean) (22) and [`Spec.lean`](../lean/framework/C99/Spec.lean) (132: readable, writable, frame, leak, the state that calls a function) | 156 lines (limit 160) | Knows nothing about zlib either. |
 | zlib's statement: [`Contract.lean`](../lean/projects/Zlib/Contract.lean) (206: streams, `gzFile`s) and [`Safety.lean`](../lean/projects/Zlib/Safety.lean) (177: the goal) | 383 lines (limit 400) | Short enough to read; the contracts are checked against `zlib.h` (86/86 functions, ABI signatures). |
 | The Lean kernel | | Replayed in a fresh kernel (`make check`) and re-checked by [con-leche](https://github.com/leanprover/con-leche), an independent checker with a machine-checked consistency proof (`make check-external`). con-leche's `.olean` parser, the Lean compiler and runtime remain trusted. |
@@ -52,9 +52,119 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 - **Variadic arguments (`gzprintf`)**: [`Libc.ExtOk`](../lean/framework/Machine/Libc.lean#L93-L113) requires a NUL-terminated format string without `%n` (`SafeFmtString`) for `snprintf`/`vsnprintf`, without type-checking C variadic argument conversions at runtime; callers of [`gzprintf`](../lean/projects/Zlib/Code/gzwrite.c.lean#L421-L426) must supply format-matching variadic arguments.
 - **`deflatePrime` unbuffered-symbol precondition (`zlib.h:825–829`)**: Per `zlib.h`, [`deflatePrime`](../lean/projects/Zlib/Code/deflate.c.lean#L503-L506) may only be called right after `deflateInit*`/`deflateReset*` or after `deflate(..., Z_BLOCK)` when no symbols remain buffered in `sym_buf` (`strm->state->sym_next == 0`), preventing `pending_buf` bit insertion from overwriting `sym_buf` (`pending_buf + lit_bufsize`).
 
-### nghttp3 strict-pointer obligations
 
-The [nghttp3 statement](../lean/projects/Nghttp3/Safety.lean) disables all three pointer exceptions. The target is the upstream commit in [lakefile.toml](../lakefile.toml).
+## libpsl formal safety goals
 
-- `nghttp3_buf_init` points all four cursors at the same static sentinel. `nghttp3_buf_free` recognizes the sentinel and `nghttp3_buf_reserve` passes null to realloc when the buffer still uses it. The buffer proof must establish a common live allocation for cursor subtraction, distinguish the sentinel from heap storage and validate the pointer/length contract of wrapped spans. [Upstream buffer implementation](https://github.com/ngtcp2/nghttp3/blob/27268d13047ce22e9849c74427bafd19688c3785/lib/nghttp3_buf.c)
-- `nghttp3_balloc_get` converts a pool pointer through `uintptr_t` on Linux x86-64. The DSL marks the outermost pointer cast with `unsafe[lp64_ptr_roundtrip]`. The expression machine pushes a dedicated frame for that cast. At that frame the target rule can recover a nonzero address only from a tracked pointer to the same live allocation, at an offset within its size (including one-past) with the destination type’s alignment. Operand evaluation follows the ordinary C steps, and the strict model applies `castVal` even at the marked frame. `inBlock_sound` proves the returned block, offset, alignment and address. For the pool operand, `payload_expression` proves all 24 steps are defined under the room and no-wrap premises, and `payload_unmarked_ub` reaches UB when the cast is unmarked. The compiler’s interpretation of this pointer-derived round trip is an x86-64 LP64 assumption. The enclosing allocator and its callers still require a safety proof. [Expression machine](../lean/framework/C99/Semantics.lean) · [Target semantics](../lean/framework/C99/LP64.lean) · [Conservativity and address proof](../lean/framework/C99/Proof/LP64.lean) · [Source expression](../lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean) · [Pool proofs](../lean/projects/Nghttp3/Proof/PoolCast.lean) · [Upstream pool allocator](https://github.com/ngtcp2/nghttp3/blob/27268d13047ce22e9849c74427bafd19688c3785/lib/nghttp3_balloc.c#L79-L83)
+[`Libpsl.Spec.Goal.libpsl_safety`](../lean/projects/Libpsl/Safety.lean) is the canonical public
+statement. It combines [`Goal.lookup_safety`](../lean/projects/Libpsl/SequentialSafety.lean), the
+sequential `src/psl.c` API goal, and `Goal.concurrent_read_safety`. The lookup unit has its own
+`lookupFiles` initialization; the API and concurrent goals use `allFiles` and strict pointer rules.
+The statements are in place, but no whole-library theorem proves this conjunction yet.
+
+The concurrent goal ranges over every nonempty finite `ThreadPool` cohort, with each reader using
+one of the three counter or five domain-query source contracts. Every thread starts in its actual
+`callState`; the selected contract's precondition and typed arguments hold in the common entry
+memory. Caller buffers and the live context remain protected, and each thread has writable errno
+and optional strerror storage disjoint from other TLS cells and protected blocks. The shared handle
+is either the initialized `builtin_psl` global or a context returned by an actual loader call whose
+source postcondition established it and whose validity continues through a sequential API history.
+Every finite scheduler trace must avoid `ub`, preserve the designated source blocks, and establish
+the source postcondition for each returned reader. A `psl_free` call is permitted only after every
+reader control has returned.
+
+`C99.ThreadPool.Step` records small-step interleavings but not memory-access events. This goal
+therefore claims interleaving safety and block preservation; unchanged bytes alone do not establish
+C11 data-race freedom.
+
+The API-history model gives callers block authority through pointer arguments, writable buffers,
+raw writes, frees, stack release, errno, and opaque stdio handles. It excludes the initialized block
+IDs of the four file-static writable scalar objects `_psl_file_time`, `_psl_nsuffixes`,
+`_psl_nexceptions`, and `_psl_nwildcards` from that authority. Their declaration names, static
+linkage, integer-like types, and initialized global blocks are derived from `allFiles`; the source
+AST scan establishes that their addresses are not taken. The counters and file time remain mutable
+source globals and are read by value. Actual API calls still use their source contracts and
+preconditions, and their proved call frames preserve these blocks across sequential histories.
+This is an explicit client-ownership boundary in the formal history model; it is not a claim that
+arbitrary integer-to-pointer fabrication is impossible in the C ABI. A reader TLS cell or stdio
+handle cannot designate one of these private blocks in the model.
+
+## libpsl external contracts
+
+The pinned `-Druntime=no` x86-64 Linux static archive contains 62 translated library functions
+and exposes 22 public entry points. Each public declaration in [psl.c](../lean/projects/Libpsl/Code/src/psl.c.lean)
+has a contract. [Partial.lean](../lean/projects/Libpsl/Proof/Partial.lean) collects the results
+checked so far, including the [lookup-unit theorem](../lean/projects/Libpsl/Proof/LookupFile.lean)
+for `LookupStringInFixedSet` and `GetUtfMode`. The audit reports the whole library as translated.
+
+The fidelity gate compiles the same emitted Lean C units and ABI `_Static_assert`s with pinned
+Clang 18 and CompCert, and compares the resulting archive bytes against the pinned patched
+upstream build. The symbol boundary differs slightly between compilers: Clang's glibc headers
+inline `atoi` through `strtol`, while CompCert retains the `atoi` call. The two CompCert-visible
+lookup-unit internal functions are also represented in its archive symbol view. `stat64` and
+`fopen64` are the platform aliases used by this x86-64 glibc build. The external contract below
+therefore treats `atoi`/`strtol` as the same decimal conversion boundary, with glibc's defined
+wrapping behavior on overflow as an assumption of the validated platform.
+
+The installed header and the archive's external symbol set are checked against the public API and
+the 20 modeled glibc/POSIX imports below. The whole-library safety proof is pending. The binary checks use the system glibc headers. The allocator contracts preserve the thread's errno cell identity and read budget, and permit a failed allocation to write `ENOMEM` to that cell.
+
+| Functions | Assumptions at the C boundary |
+| --- | --- |
+| `malloc`, `calloc`, `realloc`, `free` | Successful allocations provide fresh writable storage. `calloc` checks the product and zeroes its result. For a positive size, failed `realloc` preserves the old allocation and successful resizing preserves the common prefix. The glibc zero-size case on a live allocation releases it. `free` accepts null or a live allocation owned by the caller. |
+| `memchr`, `memcpy`, `strchr`, `strcmp`, `strcpy`, `strlen`, `strncmp`, `strstr` | Reads respect the byte bound or the terminating nul as applicable. Search results point into the original input or are null. Copies require sufficient writable destination storage and the overlap conditions of the corresponding function. |
+| `atoi` / `strtol` | Converts a terminated string as decimal. Clang's glibc headers implement the configured inline `atoi` via `strtol` with base ten and a null end pointer; CompCert leaves an `atoi` import. The external contract assumes the configured glibc conversion returns an integer even when the decimal value is outside the range of `int`. The memory-safety claim does not depend on which integer it returns. |
+| `qsort` | Permutes the specified array within its allocated extent and calls the translated comparator on valid elements. |
+| `fopen64`, `fclose`, `feof`, `fgets`, `fread` | Model valid stream lifetimes, open failures, EOF, short reads and errors. Writes stay within the supplied destination and obey the returned length or the successful line termination guarantee. |
+| `stat64` | Reads a terminated pathname and writes the x86-64 glibc status structure on success. The caller uses its modification time only after success. |
+
+The translation uses x86-64 System V integer bit-field layout. Reads and masked writes require
+initialized bytes throughout the field's storage range. The loader sets its one-bit `utf8` flag
+in a context allocated by `calloc`. The ELF check resolves calls between the two archive members
+before comparing the external symbol set.
+
+---
+
+## 4. Pragmatic Systems-C / ISO C2y Policy & Pre-Proof Patching
+
+For moving roadmap libraries, `oss-proof` targets **Pragmatic Systems-C / ISO C2y (WG14 N3322)** LP64 semantics rather than pedantic strict C17. The boundary between what gets patched upstream (`patches/<lib>.patch`) and what is modeled directly in LP64 operational semantics is explicit:
+
+### A. Genuine Defects — Patched in `patches/<lib>.patch` Before Proving
+
+Scanned automatically before proving via [`scripts/ub_audit.py`](../scripts/ub_audit.py) (plus Clang ASan/UBSan/function-type checks):
+
+| Cat. | Defect Class | Examples |
+| --- | --- | --- |
+| **A** | Signed integer overflow corrupting offsets, lengths, or sizes | `gzseek64` (`GZ_OFF_MAX - pos` for `pos < 0`), `vector_add` (`v->max *= 2`), `psl_load_fp` counter `++` |
+| **B** | Real out-of-bounds or one-before-start pointer arithmetic | `psl.c` backward loop forming `domain - 1`, `graph + length` (`length > 0`) before `NULL` check |
+| **C** | Allocator size overflow / wraparound (`sz *= 2`, `n * sizeof(T)`) | `realloc(psl->dafsa, size *= 2)` without `SIZE_MAX / 2` guard |
+| **D** | Incompatible function-pointer call UB (`C99 §6.3.2.3/8`) | Casting typed comparator pointers directly to `qsort`'s `const void *` comparator |
+| **E** | Hostile-input bounds or postcondition bugs | Missing loop index guards (`is_ip6`), `offset == -1` instead of `< 0` |
+| **F** | Error-path heap or handle leaks (`NoHeapLeak`) | Failure exits leaking an initialized handle or buffer |
+
+### B. Pragmatic Systems-C / ISO C2y (WG14 N3322) Behaviors — Modeled Without Upstream Patching
+
+- Zero-offset pointer arithmetic (`NULL + 0`, `p += 0`), `NULL - NULL == 0`, and zero-length buffer calls (`memcpy`/`memmove`/`memset`/`memcmp` with `n == 0`, adopted in ISO C2y WG14 N3322).
+- Freeze-style universal nondeterminism (`∀ v`) for benign uninitialized integer reads where audited, untyped byte reinterpretation (`-fno-strict-aliasing`), and two's-complement arithmetic signed right-shift (`>>`).
+- Planned concrete Layer 1 upgrades: VIP exposed-block `int ↔ ptr` provenance, undef-tolerant bit-field RMW, and byte-footprint C11 Data-Race Freedom in [`C99/Threads.lean`](../lean/framework/C99/Threads.lean).
+
+### C. Open Model Discrepancies
+
+- **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
+
+---
+
+## 5. Public Specification Quality & Wide Precondition Templates
+
+The Lean kernel guarantees that every proof satisfies its stated contract, not that the stated contract is wide enough for real C callers or covers every exported ELF symbol. To prevent overly narrow, implementation-leaking, or vacuous public specifications:
+
+1. **Standard Wide Precondition Templates (Hostile-Input Default):** Public contracts for new libraries should be built from composable byte-granular templates over [`SepLogic.PCM`](../lean/framework/SepLogic/PCM.lean) (allowing arbitrary pointer offsets, embedded structs, disjoint slices within one allocation, `NULL` with `len = 0`, and universally quantified `∀` scalar integers): `PureScalar`, `ReadBuf(p, n)`, `WriteBuf(p, n)`, `InOutBuf(p, n)`, `CStr(p)`/`OptCStr(p)`, `OutCell(p, T)`/`OptOutCell(p, T)`, and `(block, offset)`-keyed `HandleInit`/`HandleOp`/`HandleFree`.
+2. **Spec-Smell Markers (`M1`–`M8`) Flagged for Review:**
+   - **M1 (`INTERNAL_STATE_LEAK`):** Public `requires` dereferencing opaque internal fields (`strm->state->status`, `st->gzindex`, `st->sym_next`).
+   - **M2 (`MAGIC_CONST_IN_PRE`):** Hardcoded internal state codes or undocumented numeric limits inside public `requires`.
+   - **M3 (`WHOLE_BLOCK_OR_ZERO_OFFSET`):** Whole-block `PtrDisjoint`/`block(a) != block(b)` or hardcoded offset-0 (`.ptr b 0`) where byte-range `SeparatedSlices` / `PointsToRaw` applies (rejects embedded structs and sub-slices).
+   - **M4 (`MISSING_NULL_WHEN_ZERO_LEN`):** Requiring non-null pointers when `len = 0` or on arguments explicitly null-checked by the C body.
+   - **M5 (`HIGH_PRECOND_COMPLEXITY`):** Public `requires` with `≥ 5` boolean connectives, nested `==>` implications, or `≥ 5` lines (clean APIs empirically sit at 0–3 connectives and 0 implications).
+   - **M6 (`SCALAR_DOMAIN_RESTRICTION`):** Restricting plain integer inputs without an explicit upstream header citation (instead of proving safe error return on out-of-range inputs).
+   - **M7 (`UNAUDITED_EXTRA_PRECOND`):** Custom precondition predicates outside the standard template vocabulary lacking an explicit header-documentation citation.
+   - **M8 (`WEAK_PTR_POSTCOND`):** Pointer-returning public APIs whose postcondition only proves type well-formedness (`RetCanon`) instead of a usable caller guarantee (`CStr`, `HandleValid`, or `PointsToRaw`).
+3. **Export Accounting:** Every global exported ELF symbol in a library's static archive should either carry a verified public contract or appear in an explicit audited exclusion manifest with rationale (such as zlib's 9 undocumented exports listed in Section 1).

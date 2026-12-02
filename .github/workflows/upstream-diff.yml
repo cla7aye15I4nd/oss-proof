@@ -1,0 +1,32 @@
+name: Upstream diff
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upstream-diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare pins to upstream default branches
+        run: python3 scripts/upstream_diff.py --report build/upstream-diff
+      - name: Show revisions in the job summary
+        if: always() && hashFiles('build/upstream-diff/summary.md') != ''
+        run: cat build/upstream-diff/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain changed paths and patches to translated files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-diff
+          path: build/upstream-diff
+          if-no-files-found: ignore

@@ -254,9 +254,12 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
         rw [writeInitVal.eq_5 _ _ _ _ _ _ versionTy _ _ "nghttp3_info" rfl,
           show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl]
-        simp only [writeInitFields, writeInitVal.eq_def, CTy.unqual, evalConstExpr.eq_2,
-          CTy.stripConst, alignofTy, alignofAux, sizeofTy, sizeofAux, alignUp, IntKind.align,
-          IntKind.bytes, IntKind.bits, bind, Option.bind, Option.map]
+        simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
+          alignUp, IntKind.align, IntKind.bytes, IntKind.bits, bind, Option.bind]
+        simp only [show max 1 (32 / 8) = 4 from rfl, show max 1 8 = 8 from rfl,
+          show (32 : Nat) / 8 = 4 from rfl]
+        simp only [writeInitVal.eq_def, CTy.unqual, evalConstExpr.eq_2, CTy.stripConst,
+          bind, Option.bind, Option.map]
         rw (config := {transparency := .all}) [age]
         dsimp only
         rw (config := {transparency := .all}) [num]
@@ -337,8 +340,10 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
           rw [writeInitVal.eq_5 _ _ _ _ _ _ memTy _ _ "nghttp3_mem" rfl,
             show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl]
-          simp only [writeInitFields, writeInitVal.eq_def, CTy.stripConst,
-            alignofTy, alignofAux, sizeofTy, sizeofAux, alignUp, bind, Option.bind, Option.map]
+          simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
+            alignUp, bind, Option.bind]
+          simp only [show max 1 8 = 8 from rfl]
+          simp only [writeInitVal.eq_def, CTy.stripConst, bind, Option.bind, Option.map]
           rw [he0]; dsimp only
           rw (config := {transparency := .all}) [hnull]; dsimp only
           rw [he1]; dsimp only
@@ -605,27 +610,15 @@ theorem init_facts {gb sb str eb prog env m0 os0}
   let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
   have hb : m.blocks 1 = m0.blocks 1 := kept 1 _ (by rfl) (by decide) rfl
   have hs : m.blocks 2 = m0.blocks 2 := kept 2 _ (by rfl) (by decide) rfl
-  let intAlign := max 1 (alignofTy linked.tags (.int .i32))
-  let intSize := sizeofTy linked.tags (.int .i32)
-  let ptrAlign := max 1 (alignofTy linked.tags (.ptr (.const_ (.int .i8))))
-  let ageOff := alignUp 0 intAlign
-  let numOff := alignUp (ageOff + intSize) intAlign
-  let strOff := alignUp (numOff + intSize) ptrAlign
   have layoutAge : fieldLayout? linked.tags (.structTy "nghttp3_info") "age" = some (0, .int .i32) := by
-    change some (ageOff, CTy.int .i32) = _
-    dsimp only [ageOff, intAlign]
-    simp only [alignofTy, alignofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
+      findStructField, fields, memberBit, CTy.bitWidth?, alignofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
   have layoutNum : fieldLayout? linked.tags (.structTy "nghttp3_info") "version_num" = some (4, .int .i32) := by
-    change some (numOff, CTy.int .i32) = _
-    dsimp only [numOff, ageOff, intSize, intAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
+      findStructField, fields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
   have layoutStr : fieldLayout? linked.tags (.structTy "nghttp3_info") "version_str" = some (8, .ptr (.const_ (.int .i8))) := by
-    change some (strOff, CTy.ptr (.const_ (.int .i8))) = _
-    dsimp only [strOff, numOff, ageOff, intSize, intAlign, ptrAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
+      findStructField, fields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
   unfold VersionInfo
   simp only [readField?, layoutAge, layoutNum, layoutStr, bind, Option.bind]
   refine ⟨?_, ?_, 2, ?_, ?_⟩
@@ -690,15 +683,9 @@ theorem vec_link {gb sb str eb prog env m0 os0}
       show linked.tags.lookup "nghttp3_vec" = some (.structDef vecFields) from rfl,
       alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
     rfl
-  · let ptrAlign := max 1 (alignofTy linked.tags (.ptr (.typedef "uint8_t" (.int .u8))))
-    let ptrSize := sizeofTy linked.tags (.ptr (.typedef "uint8_t" (.int .u8)))
-    let sizeAlign := max 1 (alignofTy linked.tags (.typedef "size_t" (.int .u64)))
-    let baseOff := alignUp 0 ptrAlign
-    let lenOff := alignUp (baseOff + ptrSize) sizeAlign
-    change some (lenOff, CTy.typedef "size_t" (.int .u64)) = _
-    dsimp only [lenOff, baseOff, ptrSize, ptrAlign, sizeAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux, IntKind.align, IntKind.bytes, IntKind.bits]
-    rfl
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_vec" = some (.structDef vecFields) from rfl,
+      findStructField, vecFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp,
+      IntKind.align, IntKind.bytes, IntKind.bits]
 
 theorem mem_init_facts {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
@@ -718,49 +705,25 @@ theorem mem_init_facts {gb sb str eb prog env m0 os0}
   intro m kept
   let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
   have hb : m.blocks 3 = m0.blocks 3 := kept 3 _ (by rfl) (by decide) rfl
-  let ptrAlign := max 1 (alignofTy linked.tags (.ptr .void))
-  let ptrSize := sizeofTy linked.tags (.ptr .void)
-  let mAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)))
-  let mSize := sizeofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false))
-  let fAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)))
-  let fSize := sizeofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false))
-  let cAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)))
-  let cSize := sizeofTy linked.tags (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false))
-  let rAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false)))
-  let off0 := alignUp 0 ptrAlign
-  let off1 := alignUp (off0 + ptrSize) mAlign
-  let off2 := alignUp (off1 + mSize) fAlign
-  let off3 := alignUp (off2 + fSize) cAlign
-  let off4 := alignUp (off3 + cSize) rAlign
   have l0 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "user_data" = some (0, .ptr .void) := by
-    change some (off0, CTy.ptr .void) = _
-    dsimp only [off0, ptrAlign]
-    simp only [alignofTy, alignofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
   have l1 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "malloc" =
       some (8, .typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)) := by
-    change some (off1, _) = _
-    dsimp only [off1, off0, ptrSize, ptrAlign, mAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   have l2 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "free" =
       some (16, .typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)) := by
-    change some (off2, _) = _
-    dsimp only [off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   have l3 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "calloc" =
       some (24, .typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)) := by
-    change some (off3, _) = _
-    dsimp only [off3, off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fSize, fAlign, cAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   have l4 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "realloc" =
       some (32, .typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false)) := by
-    change some (off4, _) = _
-    dsimp only [off4, off3, off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fSize, fAlign, cSize, cAlign, rAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
-    rfl
+    simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   unfold DefaultMemInfo
   simp only [readField?, l0, l1, l2, l3, l4, bind, Option.bind]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -848,45 +811,18 @@ theorem buf_init_facts {gb sb str eb prog env m0 os0}
       show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl]
     rfl
   · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
-  · let pa := max 1 (alignofTy linked.tags (.ptr u8Ty))
-    let o0 := alignUp 0 pa
-    change some (o0, CTy.ptr u8Ty) = _
-    dsimp only [o0, pa]; simp only [alignofTy, alignofAux]; rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr u8Ty))
-    let ps := sizeofTy linked.tags (.ptr u8Ty)
-    let o0 := alignUp 0 pa
-    let o1 := alignUp (o0 + ps) pa
-    change some (o1, CTy.ptr u8Ty) = _
-    dsimp only [o1, o0, ps, pa]; simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr u8Ty))
-    let ps := sizeofTy linked.tags (.ptr u8Ty)
-    let o0 := alignUp 0 pa
-    let o1 := alignUp (o0 + ps) pa
-    let o2 := alignUp (o1 + ps) pa
-    change some (o2, CTy.ptr u8Ty) = _
-    dsimp only [o2, o1, o0, ps, pa]; simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr u8Ty))
-    let ps := sizeofTy linked.tags (.ptr u8Ty)
-    let o0 := alignUp 0 pa
-    let o1 := alignUp (o0 + ps) pa
-    let o2 := alignUp (o1 + ps) pa
-    let o3 := alignUp (o2 + ps) pa
-    change some (o3, CTy.ptr u8Ty) = _
-    dsimp only [o3, o2, o1, o0, ps, pa]; simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr .void))
-    let o0 := alignUp 0 pa
-    change some (o0, CTy.ptr .void) = _
-    dsimp only [o0, pa]; simp only [alignofTy, alignofAux]; rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr .void))
-    let ps := sizeofTy linked.tags (.ptr .void)
-    let ma := max 1 (alignofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)))
-    let ms := sizeofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false))
-    let fa := max 1 (alignofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)))
-    let o0 := alignUp 0 pa
-    let o1 := alignUp (o0 + ps) ma
-    let o2 := alignUp (o1 + ms) fa
-    change some (o2, _) = _
-    dsimp only [o2, o1, o0, ps, pa, ms, ma, fa]; simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl,
+      findStructField, bufFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl,
+      findStructField, bufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl,
+      findStructField, bufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl,
+      findStructField, bufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   · intro m kept
     let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
     have h4 : m0.blocks 4 = some { size := 1, align := 1, perm := .ro, kind := .global, baseAddr := gb 2, bytes := fun _ => .byte 0, sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ } := rfl
@@ -932,32 +868,15 @@ theorem mem_fn_layouts {gb sb str eb prog env m0 os0}
   split at hi <;> try contradiction
   rename_i hg1
   cases hi
-  let ptrAlign := max 1 (alignofTy linked.tags (.ptr .void))
-  let ptrSize := sizeofTy linked.tags (.ptr .void)
-  let mAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)))
-  let mSize := sizeofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false))
-  let fAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)))
-  let fSize := sizeofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false))
-  let cAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)))
-  let cSize := sizeofTy linked.tags (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false))
-  let rAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false)))
-  let off0 := alignUp 0 ptrAlign
-  let off1 := alignUp (off0 + ptrSize) mAlign
-  let off2 := alignUp (off1 + mSize) fAlign
-  let off3 := alignUp (off2 + fSize) cAlign
-  let off4 := alignUp (off3 + cSize) rAlign
   refine ⟨⟨8, .typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false), ?_, _, _, _, rfl⟩,
     ⟨24, .typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false), ?_, _, _, _, rfl⟩,
     ⟨32, .typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false), ?_, _, _, _, rfl⟩, ?_⟩
-  · change some (off1, _) = _
-    dsimp only [off1, off0, ptrSize, ptrAlign, mAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
-  · change some (off3, _) = _
-    dsimp only [off3, off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fSize, fAlign, cAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
-  · change some (off4, _) = _
-    dsimp only [off4, off3, off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fSize, fAlign, cSize, cAlign, rAlign]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+      findStructField, memFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   · exact ⟨{ size := 1, align := 1, perm := .ro, kind := .global, baseAddr := gb 2, bytes := fun _ => .byte 0, sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ }, rfl, by decide, rfl⟩
 
 theorem range_link {gb sb str eb prog env m0 os0}
@@ -988,20 +907,10 @@ theorem range_link {gb sb str eb prog env m0 os0}
       show linked.tags.lookup "nghttp3_range" = some (.structDef rangeFields) from rfl,
       IntKind.align, IntKind.bytes, IntKind.bits]
     rfl
-  · let u64Align := max 1 (alignofTy linked.tags u64Ty)
-    let o0 := alignUp 0 u64Align
-    change some (o0, u64Ty) = _
-    dsimp only [o0, u64Align]
-    simp only [alignofTy, alignofAux, IntKind.align, IntKind.bytes, IntKind.bits]
-    rfl
-  · let u64Align := max 1 (alignofTy linked.tags u64Ty)
-    let u64Size := sizeofTy linked.tags u64Ty
-    let o0 := alignUp 0 u64Align
-    let o1 := alignUp (o0 + u64Size) u64Align
-    change some (o1, u64Ty) = _
-    dsimp only [o1, o0, u64Size, u64Align]
-    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux, IntKind.align, IntKind.bytes, IntKind.bits]
-    rfl
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_range" = some (.structDef rangeFields) from rfl,
+      findStructField, rangeFields, memberBit, CTy.bitWidth?, alignofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_range" = some (.structDef rangeFields) from rfl,
+      findStructField, rangeFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
 
 theorem opl_link {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
@@ -1030,12 +939,8 @@ theorem opl_link {gb sb str eb prog env m0 os0}
       show linked.tags.length = 7 from rfl,
       show linked.tags.lookup "nghttp3_opl" = some (.structDef oplFields) from rfl]
     rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr oplEntryTy))
-    let o0 := alignUp 0 pa
-    change some (o0, CTy.ptr oplEntryTy) = _
-    dsimp only [o0, pa]
-    simp only [alignofTy, alignofAux]
-    rfl
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_opl" = some (.structDef oplFields) from rfl,
+      findStructField, oplFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
       show linked.tags.length = 7 from rfl,
       show linked.tags.lookup "nghttp3_opl_entry" = some (.structDef oplEntryFields) from rfl,
@@ -1045,12 +950,8 @@ theorem opl_link {gb sb str eb prog env m0 os0}
       show linked.tags.length = 7 from rfl,
       show linked.tags.lookup "nghttp3_opl_entry" = some (.structDef oplEntryFields) from rfl]
     rfl
-  · let pa := max 1 (alignofTy linked.tags (.ptr oplEntryTy))
-    let o0 := alignUp 0 pa
-    change some (o0, CTy.ptr oplEntryTy) = _
-    dsimp only [o0, pa]
-    simp only [alignofTy, alignofAux]
-    rfl
+  · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_opl_entry" = some (.structDef oplEntryFields) from rfl,
+      findStructField, oplEntryFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
 
 theorem str_init_facts {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :

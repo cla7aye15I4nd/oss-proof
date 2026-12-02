@@ -1,4 +1,4 @@
-import Machine.Int
+import C99.BitField
 
 /-!
 # C99 Core AST and LP64 Layout
@@ -70,6 +70,9 @@ inductive CTy where
   | fnPtr (ret : CTy) (params : List CTy) (variadic : Bool := false)
   | vaList
   | typedef (name : String) (underlying : CTy)
+  /-- A bit-field member `base name : width`. `shift` is 0 in a declaration; `fieldLayout?`
+  sets it to the position of the field's first bit inside the byte it reports. -/
+  | bitField (base : CTy) (width : Nat) (shift : Nat := 0)
   deriving BEq, Inhabited
 
 /-- Definition of a named struct, union, or enum tag in `TypeEnv`. -/
@@ -149,6 +152,10 @@ def intKind? (t : CTy) : Option IntKind :=
   | .enumTy _ isU => some (if isU then .u32 else .i32)
   | _ => none
 
+def bitWidth? : CTy → Option Nat
+  | .bitField _ w _ => some w
+  | _ => none
+
 /-- Array-to-pointer decay for expression typing. -/
 def decay : CTy → CTy
   | .const_ t => t.decay
@@ -159,9 +166,6 @@ def decay : CTy → CTy
 end CTy
 
 /-! ## LP64 Type Layout (`sizeof`, `alignof`, `offsetof`) -/
-
-def alignUp (off align : Nat) : Nat :=
-  if align ≤ 1 then off else ((off + align - 1) / align) * align
 
 mutual
 def alignofAux (env : TypeEnv) : Nat → CTy → Nat
@@ -185,11 +189,13 @@ def alignofAux (env : TypeEnv) : Nat → CTy → Nat
   | _, .enumTy _ _ => 4
   | _, .fnPtr _ _ _ => 8
   | _, .vaList => 8
+  | fuel, .bitField t _ _ => alignofAux env fuel t
   | fuel, .typedef _ t => alignofAux env fuel t
 
 def alignofFields (env : TypeEnv) (fuel : Nat) : List (String × CTy) → Nat → Nat
   | [], acc => acc
-  | (_, fty) :: rest, acc => alignofFields env fuel rest (max acc (alignofAux env fuel fty))
+  | (fname, fty) :: rest, acc => alignofFields env fuel rest
+      (if fname == "" && fty.bitWidth?.isSome then acc else max acc (alignofAux env fuel fty))
 
 def sizeofAux (env : TypeEnv) : Nat → CTy → Nat
   | _, .void => 0
@@ -213,19 +219,25 @@ def sizeofAux (env : TypeEnv) : Nat → CTy → Nat
   | _, .enumTy _ _ => 4
   | _, .fnPtr _ _ _ => 8
   | _, .vaList => 24
+  | _, .bitField _ w sh => (sh + w + 7) / 8
   | fuel, .typedef _ t => sizeofAux env fuel t
 
-def sizeofStructFields (env : TypeEnv) (fuel sz align : Nat) : List (String × CTy) → Nat
-  | [] => alignUp sz align
-  | (_, fty) :: rest =>
+/-- `bo` is the bit after the members laid out so far. -/
+def sizeofStructFields (env : TypeEnv) (fuel bo align : Nat) : List (String × CTy) → Nat
+  | [] => alignUp ((bo + 7) / 8) align
+  | (fname, fty) :: rest =>
     let fa := max 1 (alignofAux env fuel fty)
-    let off := alignUp sz fa
-    sizeofStructFields env fuel (off + sizeofAux env fuel fty) (max align fa) rest
+    let fsz := sizeofAux env fuel fty
+    let start := memberBit bo (if fty.bitWidth?.isSome then fa else fsz) fa fty.bitWidth?
+    sizeofStructFields env fuel (start + fty.bitWidth?.getD (8 * fsz))
+      (if fname == "" && fty.bitWidth?.isSome then align else max align fa) rest
 
 def sizeofUnionFields (env : TypeEnv) (fuel sz align : Nat) : List (String × CTy) → Nat
   | [] => alignUp sz align
-  | (_, fty) :: rest =>
-    sizeofUnionFields env fuel (max sz (sizeofAux env fuel fty)) (max align (alignofAux env fuel fty)) rest
+  | (fname, fty) :: rest =>
+    let fsz := match fty.bitWidth? with | some w => (w + 7) / 8 | none => sizeofAux env fuel fty
+    sizeofUnionFields env fuel (max sz fsz)
+      (if fname == "" && fty.bitWidth?.isSome then align else max align (alignofAux env fuel fty)) rest
 end
 
 def alignofTy (env : TypeEnv) (ty : CTy) : Nat :=
@@ -234,14 +246,18 @@ def alignofTy (env : TypeEnv) (ty : CTy) : Nat :=
 def sizeofTy (env : TypeEnv) (ty : CTy) : Nat :=
   sizeofAux env (env.length + 1) ty
 
-private def findStructField (env : TypeEnv) (off : Nat) (target : String) :
+/-- `bo` is the bit after the members before the list. The result is the byte the member starts
+in; a bit-field also gets the position of its first bit inside that byte. -/
+def findStructField (env : TypeEnv) (bo : Nat) (target : String) :
     List (String × CTy) → Option (Nat × CTy)
   | [] => none
   | (fname, fty) :: rest =>
+    let fsz := sizeofTy env fty
     let fa := max 1 (alignofTy env fty)
-    let foff := alignUp off fa
-    if fname == target then some (foff, fty)
-    else findStructField env (foff + sizeofTy env fty) target rest
+    let start := memberBit bo (if fty.bitWidth?.isSome then fa else fsz) fa fty.bitWidth?
+    if fname == target then
+      some (start / 8, match fty with | .bitField t w _ => .bitField t w (start % 8) | t => t)
+    else findStructField env (start + fty.bitWidth?.getD (8 * fsz)) target rest
 
 private def findUnionField (target : String) : List (String × CTy) → Option (Nat × CTy)
   | [] => none
@@ -314,8 +330,6 @@ inductive CExpr where
   | vaStart (ap lastParam : String)
   | vaEnd (ap : String)
   | paren (e : CExpr)
-  /-- Apply the target LP64 provenance rule at this pointer cast. -/
-  | lp64PtrCast (ty : CTy) (e : CExpr)
   deriving BEq, Inhabited
 
 /-- Declaration initializers, including a compact flattened scalar sequence for large numeric arrays. -/
@@ -405,7 +419,8 @@ def collectTagEnv (items : List TopItem) : TypeEnv :=
       (tag?.orElse (fun _ => td?)).map (·, defn)
     | .enumDecl tag? td? items =>
       let isU := items.all fun (_, v?) => match v? with | some v => v ≥ 0 | none => true
-      (tag?.orElse (fun _ => td?)).map (·, TagDef.enumDef items isU)
+      -- Enumerators have ordinary names even when their enum has no tag or typedef.
+      some ((tag?.orElse (fun _ => td?)).getD "", TagDef.enumDef items isU)
     | _ => none
 
 end C99

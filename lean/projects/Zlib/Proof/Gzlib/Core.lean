@@ -1187,6 +1187,11 @@ theorem readVal_eq_of_osLocalEffect_ranges {tags : TypeEnv} {m m' : Mem}
     | fnPtr _ _ _ =>
       have hsz : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
       simp only [hb, hb', hal_eq, bind, Option.bind]; congr 2; funext _; rw [hrb 8 hsz]
+    | bitField base w sh =>
+      have hsz : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+      simp only [CTy.intKind?, bind, Option.bind]
+      simp only [hrb _ hsz]
     | vaList =>
       have hsz : 24 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
       have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl

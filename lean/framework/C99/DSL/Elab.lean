@@ -118,6 +118,7 @@ private partial def exprOfCTy : CTy → Expr
     mkCon ``CTy.fnPtr #[exprOfCTy ret, mkListExpr (mkConst ``CTy) (ps.map exprOfCTy), toExpr v]
   | .vaList => mkConst ``CTy.vaList
   | .typedef s t => mkCon ``CTy.typedef #[toExpr s, exprOfCTy t]
+  | .bitField t w sh => mkCon ``CTy.bitField #[exprOfCTy t, toExpr w, toExpr sh]
 
 instance : ToExpr CTy where toExpr := exprOfCTy; toTypeExpr := mkConst ``CTy
 
@@ -144,7 +145,6 @@ private partial def exprOfCExpr : CExpr → Expr
   | .call f args => mkCon ``CExpr.call #[exprOfCExpr f, mkListExpr (mkConst ``CExpr) (args.map exprOfCExpr)]
   | .vaStart a b => mkCon ``CExpr.vaStart #[toExpr a, toExpr b]
   | .vaEnd a => mkCon ``CExpr.vaEnd #[toExpr a]
-  | .lp64PtrCast t e => mkCon ``CExpr.lp64PtrCast #[exprOfCTy t, exprOfCExpr e]
   | .paren e => mkCon ``CExpr.paren #[exprOfCExpr e]
 
 instance : ToExpr CExpr where toExpr := exprOfCExpr; toTypeExpr := mkConst ``CExpr
@@ -380,10 +380,6 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
   else if k == ``cLogNot then return .unary .logNot (← elabExprExpanded env args[1]!)
   else if k == ``cDeref then return .deref (← elabExprExpanded env args[1]!)
   else if k == ``cAddrOf then return .addrOf (← elabExprExpanded env args[1]!)
-  else if k == ``cUnsafeLP64Cast then
-    let .cast ty e ← elabExprExpanded env args[5]! | throwErrorAt stx "expected an outer pointer cast"
-    unless ty.isPtr do throwErrorAt stx "lp64_ptr_roundtrip requires a pointer destination"
-    return .lp64PtrCast ty e
   else if k == ``cCast then
     return .cast (← elabTyExpanded env args[1]!) (← elabExprExpanded env args[3]!)
   else if k == ``cCond then
@@ -542,6 +538,14 @@ private partial def elabFieldList (env : Environment) (listStx : Syntax) :
   for grp in listStx.getArgs do
     let fld := grp.getArgs[0]!
     let base ← elabTySpec env fld.getArgs[0]!
+    if fld.getKind == ``cFieldBits then
+      let name := (fld.getArgs[1]!.getOptional?).map (·.getId.toString) |>.getD ""
+      let width := fld.getArgs[3]!.toNat
+      let some kind := base.intKind? | throwErrorAt fld "expected an integer bit-field base"
+      unless width ≤ kind.bits && (width > 0 || name.isEmpty) do
+        throwErrorAt fld "invalid width for this bit-field"
+      out := out ++ [(name, .bitField base width)]
+      continue
     for dStx in fld.getArgs[1]!.getSepArgs do
       let d ← elabInitDeclExpanded env base false dStx
       out := out ++ [(d.name, d.ty)]
@@ -638,17 +642,6 @@ private def expandAndElabExpr (stx : Syntax) : CommandElabM CExpr := do
   let env ← getEnv
   let exp ← liftCoreM <| expandCMacros env [] 64 stx
   elabExprExpanded env exp
-
-/-- Give a source expression a Lean name, using the same parser and elaborator as a function body. -/
-syntax (name := cExprDecl) "c_expression" ident ":=" c_expr : command
-
-@[command_elab cExprDecl]
-def elabCExprDecl : CommandElab := fun stx => do
-  let e ← expandAndElabExpr stx[3]
-  let name := (← getCurrNamespace) ++ stx[1].getId
-  liftTermElabM <| addAndCompile <| Declaration.defnDecl {
-    name, levelParams := [], type := mkConst ``CExpr, value := exprOfCExpr e,
-    hints := .regular 0, safety := .safe }
 
 private def elabEnumItems (env : Environment) (sepStx : Syntax) :
     CommandElabM (List (String × Option Int) × List (String × Int)) := do

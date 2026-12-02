@@ -284,13 +284,13 @@ private theorem stripConst_unqual_eq (ty : CTy) : ty.stripConst.unqual = ty.unqu
   cases ty with
   | const_ t => simp only [CTy.stripConst, CTy.unqual]; exact stripConst_unqual_eq t
   | typedef _ t => simp only [CTy.stripConst, CTy.unqual]; exact stripConst_unqual_eq t
-  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList => rfl
+  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ => rfl
 
 private theorem stripConst_isConst_false (ty : CTy) : ty.stripConst.isConst = false := by
   cases ty with
   | const_ t => simp only [CTy.stripConst]; exact stripConst_isConst_false t
   | typedef _ t => simp only [CTy.stripConst, CTy.isConst]; exact stripConst_isConst_false t
-  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList => rfl
+  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ => rfl
 
 private theorem writeVal_ptr_norm {m m' : Mem} {b : BlockId} {off : Int64} {p : Param} {v : Val}
     (hptr : ∃ inner, p.ty.unqual = .ptr inner)

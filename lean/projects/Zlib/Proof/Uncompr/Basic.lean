@@ -425,6 +425,11 @@ private theorem readVal_of_memMutRange_disj (tags : TypeEnv) {m m' : Mem} {b : B
     simp only [hal_eq, bind, Option.bind]
     have hsz_f : 8 = sizeofTy tags ty := by rw [← hsz_unq, hu]; simp [sizeofTy]
     rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [hsz_f]; exact hdisj)]
+  | bitField base w sh =>
+    simp only [CTy.intKind?, bind, Option.bind]
+    have hsz_bf : (sh + w + 7) / 8 = sizeofTy tags ty := by
+      rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]
+    rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [hsz_bf]; exact hdisj)]
   | vaList =>
     simp only [bind, Option.bind]
     rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [← hu, hsz_unq]; exact hdisj)]

@@ -163,16 +163,8 @@ private theorem stream_some_of_inv_ib {tags : TypeEnv} {gEnv : Env} {m : Mem}
     (hp_inv : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
     (hp_ne_st : p.1 ≠ p.2.stBid) : (m.blocks p.1).isSome = true := by
   have hst_f := hp_inv.state_eq
-  cases hpb : m.blocks p.1 with
-  | some _ => rfl
-  | none =>
-    exfalso; unfold readField? Sem.readVal Mem.readBytes at hst_f
-    cases hfl : fieldLayout? tags (.structTy "z_stream_s") "state" with
-    | none => simp [hfl] at hst_f
-    | some fl =>
-      simp only [hfl, bind, Option.bind] at hst_f
-      cases hu : fl.2.unqual <;> simp [hu, hpb, CTy.intKind?, CTy.unqual] at hst_f
-      exact hp_ne_st hst_f.1
+  obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hp_ne_st hst_f
+  simp [live]
 
 /-- Add a brand-new `inflateBack` stream `(sb, .inflateBack ibw)` to `ZlibInv`. -/
 theorem ZlibInv.add_inflateBack_stream

@@ -141,8 +141,24 @@ private theorem readNatField?_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId} 
     simp only [hfl, bind, Option.bind] at hr
     cases hb : m.blocks b with
     | none =>
-      cases hq : pf.2.unqual <;>
-        simp [hq, CTy.unqual, CTy.intKind?, hb, Mem.readBytes] at hr
+      cases hq : pf.2.unqual with
+      | bitField base w sh =>
+        rw [hq] at hr
+        dsimp only at hr
+        cases hk : base.intKind? with
+        | none =>
+          rw [hk] at hr
+          simp at hr
+        | some k =>
+          rw [hk] at hr
+          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits
+          · cases hrb : m.readBytes b (off + Int64.ofInt pf.fst) ((sh + w + 7) / 8) with
+            | none => simp [valid, hrb, guard] at hr
+            | some bs =>
+              unfold Mem.readBytes at hrb
+              simp [hb] at hrb
+          · simp [valid, guard, failure] at hr
+      | _ => simp [hq, CTy.unqual, CTy.intKind?, hb, Mem.readBytes] at hr
     | some blk => exact ⟨blk, rfl⟩
 
 private theorem readable_of_blocks_eq {m1 m2 : Mem} {p : Val} {n : Nat}

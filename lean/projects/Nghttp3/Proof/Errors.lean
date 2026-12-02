@@ -1,10 +1,44 @@
 import Nghttp3.Proof.Init
 import VCGen.AutoCore
-import VCGen.Switch
 
 namespace Nghttp3.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Nghttp3.Spec Nghttp3.Err
+
+private theorem findSwitch_block (n : Int) (ss : List AnnStmt) :
+    AnnStmt.findSwitchAnnTarget n (.block ss) =
+      ((AnnStmt.findSwitchAnnList n false ss).map .block).orElse
+        (fun _ => (AnnStmt.findSwitchAnnList n true ss).map .block) := rfl
+
+private theorem findSwitch_case (n v : Int) (d : Bool) (tl : List AnnStmt) :
+    AnnStmt.findSwitchAnnList n d (.caseStmt v .nop :: tl) =
+      if !d && n == v then some (.nop :: tl) else AnnStmt.findSwitchAnnList n d tl := by
+  rw [Bool.beq_comm (a := n) (b := v)]
+  change (match (if !d && v == n then some AnnStmt.nop else none) with
+    | some found => some (found :: tl) | none => AnnStmt.findSwitchAnnList n d tl) = _
+  cases (!d && v == n) <;> rfl
+
+private theorem findSwitch_case_hit (n : Int) (tl : List AnnStmt) :
+    AnnStmt.findSwitchAnnList n false (.caseStmt n .nop :: tl) = some (.nop :: tl) := by
+  simp [findSwitch_case]
+
+private theorem findSwitch_case_miss (n v : Int) (tl : List AnnStmt) (h : n ≠ v) :
+    AnnStmt.findSwitchAnnList n false (.caseStmt v .nop :: tl) = AnnStmt.findSwitchAnnList n false tl := by
+  simp [findSwitch_case, h]
+
+private theorem findSwitch_case_skip (n v : Int) (tl : List AnnStmt) :
+    AnnStmt.findSwitchAnnList n true (.caseStmt v .nop :: tl) = AnnStmt.findSwitchAnnList n true tl := by
+  simp [findSwitch_case]
+
+private theorem findSwitch_default (n : Int) (d : Bool) (tl : List AnnStmt) :
+    AnnStmt.findSwitchAnnList n d (.defaultStmt .nop :: tl) =
+      if d then some (.nop :: tl) else AnnStmt.findSwitchAnnList n d tl := by
+  cases d <;> rfl
+
+private theorem findSwitch_return (n : Int) (d : Bool) (e : Option C99.CExpr) (tl : List AnnStmt) :
+    AnnStmt.findSwitchAnnList n d (.returnStmt e :: tl) = AnnStmt.findSwitchAnnList n d tl := rfl
+
+private theorem findSwitch_nil (n : Int) (d : Bool) : AnnStmt.findSwitchAnnList n d [] = none := rfl
 
 private abbrev NoWrites : BlockSet := fun _ => False
 
@@ -68,9 +102,9 @@ local macro "enter_error_switch" fn:ident x:ident : tactic => `(tactic| (
 
 local macro "select_error_return" : tactic => `(tactic| (
   simp (config := {maxSteps := 300000}) (disch := first | assumption | decide) only [
-    AnnStmt.findSwitch_block, ↓AnnStmt.findSwitch_case_hit, ↓AnnStmt.findSwitch_case_miss,
-    ↓AnnStmt.findSwitch_case_skip, AnnStmt.findSwitch_default, AnnStmt.findSwitch_return,
-    AnnStmt.findSwitch_nil, Option.orElse, Option.map, Bool.false_eq_true, ↓reduceIte]
+    findSwitch_block, ↓findSwitch_case_hit, ↓findSwitch_case_miss,
+    ↓findSwitch_case_skip, findSwitch_default, findSwitch_return,
+    findSwitch_nil, Option.orElse, Option.map, Bool.false_eq_true, ↓reduceIte]
   vc_unfold
   vc_unfold))
 

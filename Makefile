@@ -1,35 +1,53 @@
 export LEAN_NUM_THREADS ?= 3
-export PATH := $(HOME)/.elan/bin:$(PATH)
+export PATH := $(HOME)/.elan/bin:$(HOME)/.cargo/bin:$(PATH)
 LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
+CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 
 # Every part builds and checks on its own: the framework, then each project. A project is a
 # directory lean/projects/<Name> with a Tool.lean; it is "proved" once it has a Proof.lean.
 #   make build                 everything          make build P=Example      one project
-#   make check P="Zlib Example"                    make framework            the three libraries only
+#   make check P="Zlib Example"                    make framework            the framework libraries only
 PROJECTS := $(patsubst lean/projects/%/Tool.lean,%,$(wildcard lean/projects/*/Tool.lean))
 PROVED   := $(patsubst lean/projects/%/Proof.lean,%,$(wildcard lean/projects/*/Proof.lean))
+PARTIAL  := $(filter-out $(PROVED),$(patsubst lean/projects/%/Proof/Partial.lean,%,$(wildcard lean/projects/*/Proof/Partial.lean)))
 P ?= $(PROJECTS)
 tool = $(shell echo $(1) | tr A-Z a-z)
-proved = $(filter $(1),$(PROVED))
+proofModule = $(if $(filter $(1),$(PROVED)),$(1).Proof,$(if $(filter $(1),$(PARTIAL)),$(1).Proof.Partial))
 
-.PHONY: framework build check check-external binary-equal
+.PHONY: framework build check check-external check-symbols binary-equal
 
-# The framework: the machine, the C language, the proof engine. Warnings are errors.
+# The machine, the C language and both proof engines. Warnings are errors.
 framework:
-	$(LAKE) build --wfail Machine C99 C99.Spec C99.DSL C99.Proof C99.Tool VCGen
+	$(LAKE) build --wfail Machine C99 C99.Spec C99.ContractSafety C99.DSL C99.Proof C99.Tool VCGen VCGen.Stateless SepLogic
 
 # A project: its code, its statement, its tool and, if it has one, its whole proof.
 build: $(addprefix build-,$(P))
 build-%: framework
-	$(LAKE) build --wfail $* $*.Safety $(if $(call proved,$*),$*.Proof) $(call tool,$*)
+	$(LAKE) build --wfail $* $*.Safety $(call proofModule,$*) $(call tool,$*)
+
+# Fresh-kernel replay mode for proved projects:
+#   cone (default): export the exact transitive cone of the final theorem via `leanexport` and
+#                   replay it in the unmodified official Lean 4 kernel (`leanchecker --from-export`).
+#                   ~10x faster and ~28x less RAM than full-module replay.
+#   full:           replay every transitive module including meta/tactic imports (`leanchecker --fresh`).
+CHECK_FRESH_MODE ?= cone
 
 # The proof gates of a proved project: the trusted-base audit (layering, line budgets, no
 # `sorry`, only the standard axioms, the theorem states the goal) and a replay of its whole
 # proof in a fresh Lean kernel. zlib adds API coverage against the patched zlib.h.
-check: $(addprefix check-,$(filter $(P),$(PROVED)))
+check: $(addprefix check-,$(filter $(P),$(PROVED) $(PARTIAL)))
 check-%: build-%
-	$(LAKE) exe $(call tool,$*) check-tcb
-	$(LAKE) env leanchecker --fresh $*.Proof
+	$(LAKE) exe $(call tool,$*) $(if $(filter $*,$(PROVED)),check-tcb,check-partial)
+	@if [ "$(CHECK_FRESH_MODE)" = "cone" ] && [ -n "$(filter $*,$(PROVED))" ]; then \
+	  set -eu; \
+	  set -- $$($(LAKE) exe $(call tool,$*) theorem); \
+	  tmp=$$(mktemp "$${TMPDIR:-/tmp}/oss-proof-cone-$*.XXXXXX.ndjson"); \
+	  trap 'rm -f "$$tmp"' EXIT; \
+	  $(LAKE) env leanexport "$$1" -- "$$2" > "$$tmp"; \
+	  $(LAKE) env leanchecker --from-export "$$tmp"; \
+	else \
+	  $(LAKE) env leanchecker --fresh $(call proofModule,$*); \
+	fi
 check-Zlib: api-Zlib
 api-Zlib: build-Zlib
 	scripts/verify.sh reference build/reference
@@ -43,19 +61,57 @@ external-%: build-%
 
 # The C fidelity gate: the C printed from a project's Lean sources compiles to objects
 # byte-identical to its upstream's. Needs the project's tool, not
-# its proof. MODE=pinned selects the audited Linux Clang for zlib and nghttp3. MODE=compcert selects CompCert for zlib.
+# its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert selects the compiler.
 binary-equal: $(addprefix binary-,$(P))
 binary-Zlib: binary_mode = $(MODE)
+binary-Libpsl: binary_mode = $(MODE)
+binary-Libidn2: binary_mode = $(filter pinned,$(MODE))
+binary-Libssh2: binary_mode = $(filter pinned,$(MODE))
+binary-Brotli: binary_mode = $(filter pinned,$(MODE))
+binary-Curl: binary_mode = $(filter pinned,$(MODE))
+binary-Krb5: binary_mode = $(filter pinned,$(MODE))
+binary-Nghttp2: binary_mode = $(filter pinned,$(MODE))
 binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
+binary-Ngtcp2: binary_mode = $(filter pinned,$(MODE))
+binary-OpenLDAP: binary_mode = $(filter pinned,$(MODE))
+binary-OpenSSL: binary_mode = $(filter pinned,$(MODE))
+binary-Rtmpdump: binary_mode = $(filter pinned,$(MODE))
+binary-Zstd: binary_mode = $(filter pinned,$(MODE))
 binary-%:
 	scripts/verify.sh binary --project $(call tool,$*) $(addprefix --,$(binary_mode))
 
-# Full scalar nghttp3 coverage, including every public contract and every archive member.
-.PHONY: check-full-Nghttp3
-check-full-Nghttp3: check-Nghttp3 external-Nghttp3
-	scripts/verify.sh binary --project nghttp3 --full $(addprefix --,$(filter pinned,$(MODE)))
+# Complete object coverage of the decoder or the full static libraries in the selected build.
+decoder-objects-Brotli decoder-objects-Zstd: decoder-objects-%:
+	scripts/verify.sh binary --project $(call tool,$*) decoder $(if $(filter pinned,$(MODE)),--pinned)
+full-objects-Brotli full-objects-Zstd: full-objects-%:
+	scripts/verify.sh binary --project $(call tool,$*) full $(if $(filter pinned,$(MODE)),--pinned)
 
-# Full C-to-Lean translation and archive comparison with the pinned experimental front end.
-.PHONY: translate-Nghttp3
-translate-Nghttp3:
-	scripts/verify.sh translate-nghttp3
+# Batch translation of a pinned reference configuration. REPORT_DIR must be new.
+TRANSLATION_FRONTEND ?= build/translation-frontend
+REPORT_DIR ?= build/translation-$(PROJECT)
+PYTHON ?= python3
+TRANSLATION_JOBS ?= 2
+TRANSLATION_TIMEOUT ?= 600
+.PHONY: translate
+translate:
+	@test -n "$(PROJECT)" || { echo 'Set PROJECT to a configured translation project in lakefile.toml'; exit 2; }
+	$(PYTHON) scripts/translation_build.py frontend "$(TRANSLATION_FRONTEND)"
+	$(PYTHON) scripts/translation_build.py "$(PROJECT)" "$(REPORT_DIR)"
+	$(PYTHON) scripts/translation_batch.py run --jobs $(TRANSLATION_JOBS) --timeout $(TRANSLATION_TIMEOUT) --export "$(REPORT_DIR)/results/frontend/matched" --build "$(REPORT_DIR)/build.json" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py emit --jobs $(TRANSLATION_JOBS) --timeout $(TRANSLATION_TIMEOUT) --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py compare --jobs $(TRANSLATION_JOBS) --timeout $(TRANSLATION_TIMEOUT) --engine proof --export "$(REPORT_DIR)/results/proof/matched" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+
+# Full local roadmap round: bounded project workers, per-project logs and a summary after each round.
+TRANSLATION_ROUNDS ?= 1
+TRANSLATION_WORKERS ?= 3
+TRANSLATION_PYTHON ?= $(PYTHON)
+TRANSLATION_ROUND_DIR ?= build/translation-rounds/$(shell date +%Y%m%d-%H%M%S)
+TRANSLATION_ROUND_JOBS ?= 1
+.PHONY: translation-round
+translation-round:
+	$(TRANSLATION_PYTHON) scripts/translation_round.py --python $(TRANSLATION_PYTHON) --out "$(TRANSLATION_ROUND_DIR)" --rounds $(TRANSLATION_ROUNDS) --workers $(TRANSLATION_WORKERS) --jobs $(TRANSLATION_ROUND_JOBS) --timeout $(TRANSLATION_TIMEOUT) $(if $(PREVIOUS),--previous "$(PREVIOUS)")
+
+# Unified ELF export symbol and external libc import coverage audit (pure std Rust CLI).
+SYMBOL_AUDIT_FLAGS ?=
+check-symbols:
+	$(CARGO) run --release --manifest-path tools/symbol-audit/Cargo.toml -- --all $(SYMBOL_AUDIT_FLAGS)

@@ -198,10 +198,10 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
 /-- The framework files every proof trusts, relative to the framework source directory. -/
 def modelFiles : List String :=
   ["Machine/Int.lean", "Machine/Mem.lean", "Machine/Libc.lean", "Machine.lean",
-   "C99/AST.lean", "C99/Semantics.lean", "C99/EmitC.lean", "C99.lean"]
+   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/Threads.lean", "C99/EmitC.lean", "C99.lean"]
 /-- The contract record and the shared contract vocabulary. -/
 def vocabularyFiles : List String := ["C99/Contract.lean", "C99/Spec.lean"]
-def maxModelLoc : Nat := 2300
+def maxModelLoc : Nat := 3000
 def maxVocabularyLoc : Nat := 160
 def allowedAxioms : List Lean.Name := [``propext, ``Classical.choice, ``Quot.sound]
 
@@ -226,8 +226,6 @@ structure Audit where
   /-- The modules of those files. Their imports must reach no proof engine and no proof. -/
   statementModules : List Lean.Name
   maxStatementLoc : Nat
-  /-- Optional target-specific semantics, with an independent line budget for each module. -/
-  targetModelFiles : List (String × Nat) := []
   /-- The translated C code (for the size report). -/
   codeFiles : List String
   /-- Identifiers of this project that must not occur in the framework's trusted files. -/
@@ -377,11 +375,12 @@ private partial def transitiveImports (env : Lean.Environment) (roots : List Lea
 /-- Kernel-level part: the framework imports nothing of the project, and no axiom other than the
 standard three is reachable from the goal or from any declaration of the framework or the project.
 Without a proof, the statement modules are loaded instead of the proof root. -/
-private def checkKernelEnv (a : Audit) : IO (Option String) := do
+private def checkKernelEnv (a : Audit) (parts : Bool) : IO (Option String) := do
   Lean.initSearchPath (← Lean.findSysroot) [System.FilePath.mk a.oleanPath]
   let roots := match a.proofRoot with
     | some r => #[r]
-    | none => a.statementModules.toArray
+    | none => if parts then a.statementModules.toArray.push (a.root ++ `Proof.Partial)
+              else a.statementModules.toArray
   let env ← Lean.importModules (roots.map fun m => { module := m }) {}
   let modNames := env.header.moduleNames
   if let (some g, some t) := (a.goal, a.proof) then
@@ -390,8 +389,9 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
       if !v.type.isConstOf g then
         return some s!"`{t}` does not state `{g}`"
     | _ => return some s!"`{t}` is not a theorem of `{roots}`"
+  let isEngine (m : Lean.Name) := (`VCGen).isPrefixOf m || (`SepLogic).isPrefixOf m
   let isFramework (m : Lean.Name) :=
-    (`Machine).isPrefixOf m || (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
+    (`Machine).isPrefixOf m || (`C99).isPrefixOf m || isEngine m
   let frameworkModules := modNames.toList.filter isFramework
   match transitiveImports env frameworkModules with
   | .error e => return some e
@@ -403,13 +403,13 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
   match transitiveImports env (modNames.toList.filter ((`Machine).isPrefixOf ·)) with
   | .error e => return some e
   | .ok deps =>
-    let leaks := deps.filter fun m => (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
+    let leaks := deps.filter fun m => (`C99).isPrefixOf m || isEngine m
     if !leaks.isEmpty then
       return some s!"the Machine library imports language or engine modules: {leaks}"
   -- What a reader reads (code, contracts, statement) and what writes it (the surface language)
   -- must not depend on how it is proved.
   let isProof (m : Lean.Name) :=
-    (`VCGen).isPrefixOf m || (`C99.Proof).isPrefixOf m || (a.root ++ `Proof).isPrefixOf m
+    isEngine m || (`C99.Proof).isPrefixOf m || (a.root ++ `Proof).isPrefixOf m
   match transitiveImports env (a.statementModules ++ [`C99.DSL, `C99.Spec]) with
   | .error e => return some e
   | .ok deps =>
@@ -453,14 +453,16 @@ private def countFiles (paths : List System.FilePath) : IO Nat :=
   paths.foldlM (fun acc p => do return acc + countLines (← IO.FS.readFile p)) 0
 
 /-- The trusted-base audit of one project (`check-tcb`). -/
-def checkTcb (a : Audit) : IO UInt32 := do
-  if let some err ← checkKernelEnv a then
+def checkTcb (a : Audit) (parts := false) : IO UInt32 := do
+  if let some err ← checkKernelEnv a parts then
     IO.eprintln s!"Kernel check failed: {err}"
     return 1
   let fw : System.FilePath := ⟨a.frameworkDir⟩
   let inFw (f : String) : System.FilePath := fw / f
+  let engineFiles := (← collectLeanFiles (fw / "VCGen")) ++ (← collectLeanFiles (fw / "SepLogic")) ++
+    #[fw / "VCGen.lean", fw / "SepLogic.lean"]
   let frameworkFiles := (← collectLeanFiles (fw / "Machine")) ++ (← collectLeanFiles (fw / "C99")) ++
-    (← collectLeanFiles (fw / "VCGen")) ++ #[fw / "Machine.lean", fw / "C99.lean", fw / "VCGen.lean"]
+    engineFiles ++ #[fw / "Machine.lean", fw / "C99.lean"]
   let projectFiles := (← collectLeanFiles ⟨a.projectDir⟩).push ⟨a.projectDir ++ ".lean"⟩
   let all := (frameworkFiles ++ projectFiles ++ (a.extraSources.map System.FilePath.mk).toArray).qsort
     (·.toString < ·.toString)
@@ -479,7 +481,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
     IO.eprintln s!"Found `axiom` in: {axiomHits}"
     return 1
 
-  let trusted := (modelFiles ++ vocabularyFiles ++ a.targetModelFiles.map Prod.fst).map inFw
+  let trusted := (modelFiles ++ vocabularyFiles).map inFw
   let mut leaks : List String := []
   for p in trusted do
     let stripped := stripLean false (← IO.FS.readFile p)
@@ -490,12 +492,6 @@ def checkTcb (a : Audit) : IO UInt32 := do
     return 1
 
   let modelLoc ← countFiles (modelFiles.map inFw)
-  for (file, limit) in a.targetModelFiles do
-    let loc ← countFiles [inFw file]
-    if loc > limit then
-      IO.eprintln s!"Target model {file} has {loc} lines (limit {limit})"
-      return 1
-    IO.println s!"  Target model {file}: {loc} lines (limit {limit})"
   let vocabLoc ← countFiles (vocabularyFiles.map inFw)
   let statementLoc ← countFiles (a.statementFiles.map System.FilePath.mk)
   if modelLoc > maxModelLoc then
@@ -515,21 +511,24 @@ def checkTcb (a : Audit) : IO UInt32 := do
   let proofDir : System.FilePath := ⟨a.projectDir⟩ / "Proof"
   let proofLoc ← countFiles ((frameworkFiles.toList.filter fun p =>
       isUnder (fw / "C99" / "Proof") p || p == fw / "C99" / "Proof.lean" ||
-      isUnder (fw / "VCGen") p || p == fw / "VCGen.lean") ++
+      engineFiles.contains p) ++
     (projectFiles.toList.filter fun p => isUnder proofDir p || p == proofDir.withExtension "lean"))
 
   IO.println s!"Trusted-base audit ({a.name}):"
-  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: AST, Semantics, EmitC): {modelLoc} lines (limit {maxModelLoc})"
+  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: BitField, AST, Semantics, Threads, EmitC): {modelLoc} lines (limit {maxModelLoc})"
   IO.println s!"  Contract vocabulary (Contract, Spec): {vocabLoc} lines (limit {maxVocabularyLoc})"
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"
   IO.println s!"  {a.name} in the C-like language: {codeLoc} lines"
-  if a.proofRoot.isSome then
-    IO.println s!"  Proofs (C99/Proof, VCGen, {a.projectDir}/Proof): {proofLoc} lines"
+  if a.proofRoot.isSome || parts then
+    IO.println s!"  Proofs (C99/Proof, VCGen, SepLogic, {a.projectDir}/Proof): {proofLoc} lines"
   else
-    IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen: {proofLoc} lines)"
+    IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen, SepLogic: {proofLoc} lines)"
   IO.println "  No sorry, no axiom, no project identifier in the trusted framework files; only the standard axioms are reachable."
   if a.proofRoot.isNone || a.goal.isNone || a.proof.isNone then
+    if parts && a.proofRoot.isNone && a.goal.isNone && a.proof.isNone then
+      IO.println s!"Partial proof audit passed for {a.root ++ `Proof.Partial}. The whole-library theorem is open."
+      return 0
     IO.println s!"FAIL: {a.name} has no proof yet. Its code and statement pass the audit, but nothing is proved (`proofRoot` and `goal` are not set)."
     return 1
   return 0
@@ -552,13 +551,14 @@ structure Project where
 `check-tcb`, and `theorem` (prints the proof's root module and the theorem, for external checkers). -/
 def main (p : Project) (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln s!"usage: {p.name} (emit <dir> | emit-abi-check <dir> | check-api <header> | check-tcb | theorem)"
+    IO.eprintln s!"usage: {p.name} (emit <dir> | emit-abi-check <dir> | check-api <header> | check-tcb | check-partial | theorem)"
     return 1
   match args, p.abiCheck, p.apiCheck with
   | ["emit", dir], _, _ => emit p.files ⟨dir⟩; return 0
   | ["emit-abi-check", dir], some f, _ => f ⟨dir⟩
   | ["check-api", header], _, some f => f ⟨header⟩
   | ["check-tcb"], _, _ => checkTcb p.audit
+  | ["check-partial"], _, _ => checkTcb p.audit (parts := true)
   | ["theorem"], _, _ =>
     match p.audit.proofRoot, p.audit.proof with
     | some r, some t => IO.println s!"{r} {t}"; return 0

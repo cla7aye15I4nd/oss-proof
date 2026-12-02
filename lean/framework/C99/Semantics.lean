@@ -224,6 +224,18 @@ def applyBinary (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     | _ => none
   else evalIntBinary op v1 v2
 
+/-- Truncation when assigning an integer to a field of the given width. -/
+def bitFieldBits (w : Nat) (iv : Int) : Nat := (iv % 2 ^ w).toNat
+
+/-- The value of a bit-field of declared type `base` and width `w` holding the bits `raw < 2 ^ w`,
+after the integer promotions: `int` when `int` represents every value of the field, else the
+declared type. A signed field is sign-extended from `w` bits. -/
+def bitFieldVal (base : CTy) (w raw : Nat) : Option Val := do
+  let k ← base.intKind?
+  guard (0 < w ∧ w ≤ k.bits)
+  let v : Int := if k.signed && 2 ^ (w - 1) ≤ raw then (raw : Int) - 2 ^ w else raw
+  return ofIntCast (if k.bits ≤ 32 ∧ (w < 32 ∨ k.signed) then .i32 else k) v
+
 def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : Option Val := do
   let ut := ty.unqual
   match ut with
@@ -247,7 +259,21 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     let bs ← m.readBytes b off (sizeofTy tags ut)
     guard (bs.all (· == .byte 1))
     return .vaList true
+  | .bitField base w sh =>
+    let k ← base.intKind?
+    guard (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)
+    let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
+    bitFieldVal base w (fieldBits raw w sh)
   | _ => none
+
+/-- Compute the replacement bytes from the previous contents of the field's storage. -/
+def encodedBitField (m : Mem) (b : BlockId) (off : Int64) (base : CTy) (w sh : Nat)
+    (v : Val) : Option Nat := do
+  let k ← base.intKind?
+  guard (!base.isConst && decide (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits))
+  let (_, iv) ← valAsInt? v
+  let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
+  return replaceFieldBits raw w sh (bitFieldBits w iv)
 
 def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option Mem := do
   guard (!ty.isConst)
@@ -276,6 +302,10 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     match v with
     | .vaList true => m.writeBytes b off (List.replicate 24 (.byte 1))
     | _ => none
+  | .bitField base w sh =>
+    let raw ← encodedBitField m b off base w sh v
+    let n := (sh + w + 7) / 8
+    m.writeBytes b off ((List.range n).map fun i => .byte (UInt8.ofNat (raw >>> (8 * i))))
   | _ => none
 
 /-! ## `sizeof(expr)`, Enum Lookup, Continuations, and Jump Unwinding -/
@@ -299,7 +329,7 @@ def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) 
     | none => if (enumConst? tags x).isSome then some (.int .i32)
               else (fnProtos x).map fun (r, ps, v) => .fnPtr r ps v
   | .sizeOfTy _ | .sizeOfExpr _ => some (.int .u64)
-  | .cast ty _ | .lp64PtrCast ty _ => some ty
+  | .cast ty _ => some ty
   | .unary op e =>
     if op == .logNot then some (.int .i32)
     else (exprType? tags env fnProtos e).bind fun t => t.intKind?.map fun k => .int k.promote
@@ -357,7 +387,6 @@ inductive ExprFrame where
   | assignRhsF (op : AssignOp) (b : BlockId) (off : Int64) (lty : CTy)
   | incDecF (op : IncDecOp) | callFnF (args : List CExpr)
   | callArgF (sym : String) (fnTy : CTy) (done : List (Val × CTy)) (todo : List CExpr)
-  | lp64PtrCastF (ty : CTy)
 
 inductive ExprState where
   | eval (want : Want) (e : CExpr) (frames : List ExprFrame)
@@ -499,7 +528,9 @@ def writePlace (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy)
     if bs.length == sizeofTy tags ty then (m.writeBytes b off bs).map (ExprRes.structVal bs ty, ·) else none
   | .rval v _ => do
     let cv ← match ty.unqual with
-      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ => castVal m ty v | _ => some v
+      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ => castVal m ty v
+      | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits w iv)
+      | _ => some v
     return (.rval cv ty, ← writeVal m b off ty cv)
   | .lval _ _ _ => none
 
@@ -616,8 +647,6 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
     some (.eval .rval arg (.callArgF sym fnTy [] rest :: fs), m, mods)
   | .ret (.rval v ty) (.callArgF sym fnTy done (arg :: rest) :: fs) =>
     some (.eval .rval arg (.callArgF sym fnTy (done ++ [(v, ty)]) rest :: fs), m, mods)
-  | .eval .rval (.lp64PtrCast ty e) fs => some (.eval .rval e (.lp64PtrCastF ty :: fs), m, mods)
-  | .ret (.rval v _) (.lp64PtrCastF ty :: fs) => (castVal m ty v).map fun cv => (.ret (.rval cv ty) fs, m, mods)
   | _ => none
 
 def loopNext (c? stp? : Option CExpr) (body : CStmt) (isDo : Bool)
@@ -883,7 +912,7 @@ def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
   | .const_ t, _ => .const_ (resolveDeclTy t init?)
   | _, _ => ty
 
-private def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
+def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
     (init : Nat → MemByte) : Option (BlockId × Mem) :=
   if hsz : sz < ptrDiffLimit then if hal : 0 < al then if hba : ba.toNat % al = 0 then
     some (m.alloc sz al perm kind ba init hsz hal hba) else none else none else none
@@ -905,7 +934,7 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.fnPtr x, .fnPtr r ps v, m, ns)
   | .addrOf (.var x) => (env.lookup x).map fun (b, ty) => (.ptr b 0, .ptr ty, m, ns)
   | .sizeOfTy ty => some (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
-  | .cast ty e | .lp64PtrCast ty e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; return (← castVal m' ty v, ty, m', ns')
+  | .cast ty e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; return (← castVal m' ty v, ty, m', ns')
   | .unary op e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; let (rv, rt) ← evalUnary op v; return (rv, rt, m', ns')
   | .binary op l r => do
     let (v1, t1, m1, ns1) ← evalConstExpr prog env m strBase ns l
@@ -913,6 +942,23 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     let (rv, rt) ← applyBinary {} prog.tags m2 op v1 t1 v2 t2
     return (rv, rt, m2, ns2)
   | _ => none
+
+/-- Next named member for a positional struct initializer. Unnamed bit-fields consume
+storage without consuming an initializer. Offsets are relative to the containing struct. -/
+def nextInitMember (tags : TypeEnv) (byte bit : Nat) :
+    List (String × CTy) → Option (Nat × CTy × Nat × Nat × List (String × CTy))
+  | [] => none
+  | (name, ty) :: rest =>
+    let al := max 1 (alignofTy tags ty)
+    match ty with
+    | .bitField base w _ =>
+      let start := memberBit (8 * byte + bit) al al (some w)
+      let stop := start + w
+      if name.isEmpty then nextInitMember tags (stop / 8) (stop % 8) rest
+      else some (start / 8, .bitField base.stripConst w (start % 8), stop / 8, stop % 8, rest)
+    | _ =>
+      let off := alignUp (if bit = 0 then byte else byte + 1) al
+      some (off, ty, off + sizeofTy tags ty, 0, rest)
 
 mutual
 def writeInitList (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
@@ -924,12 +970,13 @@ def writeInitList (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     writeInitList prog env m1 strBase b off elem (idx + 1) rest ns1
 
 def writeInitFields (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
-    (b : BlockId) (baseOff offAcc : Nat) : List (String × CTy) → List InitVal → Nat → Option (Mem × Nat)
-  | [], _, ns => some (m, ns) | _, [], ns => some (m, ns)
-  | (_, fty) :: frest, iv :: irest, ns => do
-    let foff := alignUp offAcc (max 1 (alignofTy prog.tags fty))
-    let (m1, ns1) ← writeInitVal prog env m strBase b (Int64.ofNat (baseOff + foff)) fty iv ns
-    writeInitFields prog env m1 strBase b baseOff (foff + sizeofTy prog.tags fty) frest irest ns1
+    (b : BlockId) (baseOff offAcc : Nat) (fields : List (String × CTy)) :
+    List InitVal → Nat → optParam Nat 0 → Option (Mem × Nat)
+  | [], ns, _ => some (m, ns)
+  | iv :: irest, ns, bit => do
+    let (off, ty, nextByte, nextBit, rest) ← nextInitMember prog.tags offAcc bit fields
+    let (m1, ns1) ← writeInitVal prog env m strBase b (Int64.ofNat (baseOff + off)) ty iv ns
+    writeInitFields prog env m1 strBase b baseOff nextByte rest irest ns1 nextBit
 
 def writeInitVal (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     (b : BlockId) (off : Int64) (ty : CTy) (iv : InitVal) (ns : Nat) : Option (Mem × Nat) :=

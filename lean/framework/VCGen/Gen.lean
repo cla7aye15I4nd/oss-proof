@@ -1117,7 +1117,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
   | .unary op e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun v _ s1 mv1 mh1 =>
       vcUnary op v fun rv rt => K rv rt s1 mv1 mh1
-  | .cast target e, K | .lp64PtrCast target e, K =>
+  | .cast target e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun v _ s1 mv1 mh1 =>
       vcCast s1.mem target v fun cv _ => K cv target s1 mv1 mh1
   | .binary op l r, K =>
@@ -1971,7 +1971,7 @@ theorem vcReadHeapPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {
     refine ⟨.ptr b off, ?_, h⟩
     unfold Sem.readPlace
     rw [hu]
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
     simp only [hu] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, _, hrd_eq⟩ := hr.read_mem (off := off) (ty := ty) hbm
@@ -2014,7 +2014,7 @@ theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : En
   | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
     simp only [hu, isNonAggRvalTy] at h
     cases h.1
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
     simp only [hu] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, hbm_m, hrd_eq⟩ := hr.read_mem (off := off) (ty := el) hbm
@@ -2105,7 +2105,7 @@ theorem vcReadDiscardPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope
     simp only [hu] at h
     obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr hm h
     exact ⟨.structVal bs ty, hrd, hk⟩
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
     simp only [hu] at h
     have h' : vcReadHeapPlace prog s mv mh b off ty (fun _ _ s1 mv1 mh1 => K s1 mv1 mh1) := by
       simpa [vcReadHeapPlace, hu] using h
@@ -2785,7 +2785,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
           unfold Sem.stepExprPure; simp [hu, hfl, Sem.readPlace]
         exact hrules.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + fp.1)) fp.2 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
-    | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | cast _ _ | lp64PtrCast _ _ | addrOf _
+    | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | cast _ _ | addrOf _
     | assign _ _ _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
       unfold vcExprL at hvc; cases hvc
   | ⟨.rval, e⟩ => by
@@ -2907,17 +2907,6 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       intro v1 t1 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       obtain ⟨cv, hcast, hkr⟩ := vcCast_sound hr1 hk1
       have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval v1 t1) (.castF target :: fs)) =
-          some (.ret (.rval cv target) fs, m1, mods1) := by
-        unfold Sem.stepExprPure; simp [hcast]
-      exact hrules.of_exprPure hstep (hcont cv target s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
-    | lp64PtrCast target e1 =>
-      unfold vcExprR at hvc
-      refine hrules.of_exprPure rfl ?_
-      refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, e1⟩ s mv mh m mods (.lp64PtrCastF target :: fs) _ hr hm hvc ?_
-      intro v1 t1 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
-      obtain ⟨cv, hcast, hkr⟩ := vcCast_sound hr1 hk1
-      have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval v1 t1) (.lp64PtrCastF target :: fs)) =
           some (.ret (.rval cv target) fs, m1, mods1) := by
         unfold Sem.stepExprPure; simp [hcast]
       exact hrules.of_exprPure hstep (hcont cv target s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
@@ -3379,7 +3368,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         exact hrules.of_exprPure hstep (hcont bs lty s3 mv3 mh3 m3 mods3 hr3 hm3 hk3)
       | _ => unfold vcExprAgg at hvc; cases hvc
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
-    | logAnd _ _ | logOr _ _ | cast _ _ | lp64PtrCast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
+    | logAnd _ _ | logOr _ _ | cast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
       unfold vcExprAgg at hvc; cases hvc
   | ⟨.discard, e⟩ => by
     intro s mv mh m mods fs K hr hm hvc hcont
@@ -3604,7 +3593,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
           rw [← hs_os]
           exact hrules.of_exprPure hstep_rhs (hcont _ s3 mv3 mh3 m3 mods3 hr3 hm3 hk3)
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
-    | logAnd _ _ | logOr _ _ | cast _ _ | lp64PtrCast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
+    | logAnd _ _ | logOr _ _ | cast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
       unfold vcExprDiscard at hvc
       exact vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.rval, _⟩ s mv mh m mods fs _ hr hm hvc
@@ -3853,16 +3842,6 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     intro v1 t1 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
     obtain ⟨cv, hcast, hkr⟩ := vcCast_sound hr1 hk1
     have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval v1 t1) (.castF target :: fs)) =
-        some (.ret (.rval cv target) fs, m1, mods1) := by
-      unfold Sem.stepExprPure; simp [hcast]
-    exact hrules.of_exprPure hstep (hcont cv target s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
-  | lp64PtrCast target e1 =>
-    unfold vcExprR at hvc
-    refine SafeNext.of_exprPure rfl ?_
-    refine vcExprR_sound_gen hrules hcs hr hm hvc ?_
-    intro v1 t1 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
-    obtain ⟨cv, hcast, hkr⟩ := vcCast_sound hr1 hk1
-    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval v1 t1) (.lp64PtrCastF target :: fs)) =
         some (.ret (.rval cv target) fs, m1, mods1) := by
       unfold Sem.stepExprPure; simp [hcast]
     exact hrules.of_exprPure hstep (hcont cv target s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)

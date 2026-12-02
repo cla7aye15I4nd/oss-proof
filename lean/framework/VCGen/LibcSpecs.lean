@@ -901,7 +901,7 @@ private theorem extOk_free_null_inv {m : Mem} {os : OSState}
     close_ext_mismatch
   exact h hok rfl rfl
 
-private theorem extOk_free_ptr_inv {b : BlockId} {m : Mem} {os : OSState}
+theorem extOk_free_ptr_inv {b : BlockId} {m : Mem} {os : OSState}
     {ret : Val} {m' : Mem} {os' : OSState}
     (hok : Libc.ExtOk "free" [.ptr b 0] m os ret m' os') :
     ret = .void ∧ os' = os ∧ m.free b = some m' := by

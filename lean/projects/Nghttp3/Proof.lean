@@ -1,5 +1,5 @@
 import Nghttp3.Proof.Errors
-import Nghttp3.Proof.PoolCast
+import Nghttp3.Proof.PoolAlignment
 import Nghttp3.Proof.Vector
 import Nghttp3.Proof.Mem
 import Nghttp3.Proof.Buf

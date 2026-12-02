@@ -73,11 +73,14 @@ def emitIntLit (v : Int) (_k : IntKind) (suf : LitSuffix) (rad : LitRadix) (sym?
 
 mutual
 partial def emitDecl (name : String) (ty : CTy) : String :=
-  emitDeclarator name false ty
+  match ty with
+  | .bitField base w _ => s!"{emitDeclarator name false base} : {w}"
+  | _ => emitDeclarator name false ty
 
 partial def emitDeclarator (inner : String) (isPtrInner : Bool) (ty : CTy) : String :=
   let sp (s : String) := if s == "" then "" else " " ++ s
   match ty with
+  | .bitField base _ _ => emitDeclarator inner isPtrInner base
   | .void => "void" ++ sp inner
   | .int k => k.render ++ sp inner
   | .typedef n _ => n ++ sp inner
@@ -135,7 +138,7 @@ def exprPrec : CExpr → Nat
   | .logOr _ _ => 4
   | .logAnd _ _ => 5
   | .binary op _ _ => (emitBinOp op).2
-  | .cast _ _ | .lp64PtrCast _ _ | .unary _ _ | .deref _ | .addrOf _ | .sizeOfTy _ | .sizeOfExpr _ => 14
+  | .cast _ _ | .unary _ _ | .deref _ | .addrOf _ | .sizeOfTy _ | .sizeOfExpr _ => 14
   | .incDec .preInc _ | .incDec .preDec _ => 14
   | _ => 15
 
@@ -158,7 +161,7 @@ partial def emitExpr : CExpr → String
   | .logOr l r => s!"{emitExprP 4 l} || {emitExprP 5 r}"
   | .cond c t f => s!"{emitExprP 4 c} ? {emitExprP 3 t} : {emitExprP 3 f}"
   | .comma l r => s!"{emitExprP 1 l}, {emitExprP 2 r}"
-  | .cast ty e | .lp64PtrCast ty e => s!"({emitDecl "" ty}){emitExprP 14 e}"
+  | .cast ty e => s!"({emitDecl "" ty}){emitExprP 14 e}"
   | .deref e => s!"*{emitExprP 14 e}"
   | .addrOf e => s!"&{emitExprP 14 e}"
   | .index b i => s!"{emitExprP 15 b}[{emitExpr i}]"

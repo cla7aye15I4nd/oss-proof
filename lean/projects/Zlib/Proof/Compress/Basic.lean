@@ -609,6 +609,11 @@ private theorem zStream_mut_preserves_deflate {tags : TypeEnv} {gEnv : Env} {m m
       simp only [CTy.intKind?, CTy.unqual, hbm, hb', hal_eq, bind, Option.bind]
       cases hal : Mem.isAligned blk off_g (if isU = true then IntKind.u32 else IntKind.i32).align <;>
         simp [guard, failure, hrb _ hk]
+    | bitField base w sh =>
+      have hk : (sh + w + 7) / 8 ≤ sizeofTy tags fd.ty := by
+        rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+      simp only [CTy.intKind?, bind, Option.bind]
+      simp [guard, failure, hrb _ hk]
     | vaList =>
       have hk : 24 ≤ sizeofTy tags fd.ty := by
         rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide

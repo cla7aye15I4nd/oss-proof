@@ -456,6 +456,10 @@ private theorem readVal_eq_of_memMutRange_disjoint {tags : TypeEnv} {m m' : Mem}
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hsz]
+  | bitField base w sh =>
+    have hsz : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+    simp only [hrb _ hsz]
   | vaList =>
     have hsz : 24 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide

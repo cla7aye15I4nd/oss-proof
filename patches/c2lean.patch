@@ -1,87 +1,62 @@
-diff --git a/scripts/c2lean.py b/scripts/c2lean.py
---- a/scripts/c2lean.py
-+++ b/scripts/c2lean.py
-@@ -264,7 +264,9 @@
-         emit_decls: bool = True,
-         self_contained: bool = False,
-         compiler_headers=(),
-+        project_headers=None,
-     ):
-+        self.project_headers = Path(project_headers).resolve() if project_headers else None
-         self.source_path = os.path.realpath(source_name)
-         self.namespace = namespace
-         self.tu_name = tu_name
-@@ -706,7 +708,7 @@
-             items = node["array_filler"][1:] if node.get("array_filler") else node.get("inner", [])
-             # Clang lists every member in order and marks the ones the source left out; those
-             # are zero. Trailing ones are dropped, the others are written out.
--            while items and items[-1].get("kind") == "ImplicitValueInitExpr":
-+            while not self.project_headers and items and items[-1].get("kind") == "ImplicitValueInitExpr":
-                 items = items[:-1]
-             rendered = []
-             for it in items:
-@@ -1504,6 +1506,8 @@
+diff --git a/lean/framework/C99/AST.lean b/lean/framework/C99/AST.lean
+index 7bff9b39f2abd503ee86dbdd1211271f95e44f3e..40ceb787b9ac52a4baf2b309f70ddbf6a2669770 100644
+--- a/lean/framework/C99/AST.lean
++++ b/lean/framework/C99/AST.lean
+@@ -447,6 +447,8 @@ structure VarDecl where
+ /-- C99 statements (including `switch` fallthrough, `goto`, and block-scoped `decl`). -/
+ inductive CStmt where
+   | nop
++  /-- Explicit GNU/Clang switch fallthrough annotation; has no runtime effect. -/
++  | fallthrough
+   | expr (e : CExpr)
+   | decl (d : VarDecl)
+   | decls (ds : List VarDecl)
+diff --git a/lean/framework/C99/DSL/Elab.lean b/lean/framework/C99/DSL/Elab.lean
+index 1f0e1f44cc1c09f54462088f7929bd785f978fce..26d6a9a892af1590b9433fb1069e5644a370684a 100644
+--- a/lean/framework/C99/DSL/Elab.lean
++++ b/lean/framework/C99/DSL/Elab.lean
+@@ -197,6 +197,7 @@ instance : ToExpr VarDecl where
 
-         while work:
-             d = work.pop()
-+            if self.project_headers and d.get("previousDecl"):
-+                want(self.by_id.get(d["previousDecl"]))
-             ids, names, tags = set(), set(), set()
-             self.refs_of(d, ids, names, tags)
-             for i in ids:
-@@ -1538,6 +1542,11 @@
-                 elif d.get("kind") == "FunctionDecl":
-                     is_main = sc != "static" and not d.get("inline", False) and \
-                         any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
-+            if self.project_headers and cur_file and Path(cur_file).resolve().is_relative_to(self.project_headers):
-+                if d.get("kind") == "FunctionDecl" and any(c.get("kind") == "CompoundStmt" for c in d.get("inner", [])):
-+                    is_main = True
-+                if d.get("kind") == "VarDecl" and (d.get("storageClass") != "extern" or d.get("init")):
-+                    is_main = True
-             if "id" in d:
-                 self.by_id[d["id"]] = d
-             all_decls.append((d, cur_file, is_main))
-@@ -1928,6 +1937,8 @@
-     ap.add_argument("--compiler-header", action="append", default=[],
-                     help="use a Clang resource header for target intrinsics in the emitted C")
-     ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
-+    ap.add_argument("--project-headers", help="Also translate every definition in headers under this source root")
-+    ap.add_argument("--function-index", help="Write a JSON list of project function definitions, in source order")
-     ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
-     ap.add_argument("--self-contained", action="store_true",
-                     help="Also emit the header declarations (types, prototypes, globals) the file uses")
-@@ -1990,6 +2001,7 @@
-         extra_imports=args.import_mod,
-         extra_includes=args.include + args.compiler_header,
-         compiler_headers=compiler_headers,
-+        project_headers=args.project_headers,
-         local_includes=args.include_local,
-         emit_decls=not args.no_protos,
-         self_contained=args.self_contained,
-@@ -2014,6 +2026,19 @@
-         tr.atomic_ops = dict(zip(a_ids, a_names))
-     tr.asm_texts = asm_texts(ast)
-     text = tr.translate(ast)
-+    if args.function_index:
-+        if not tr.project_headers:
-+            ap.error("--function-index needs --project-headers")
-+        index = []
-+        for decl, origin in declarations_with_sources(ast):
-+            if not origin or decl.get("kind") != "FunctionDecl":
-+                continue
-+            path = Path(origin).resolve()
-+            if path.is_relative_to(tr.project_headers) and any(
-+                    c.get("kind") == "CompoundStmt" for c in decl.get("inner", [])):
-+                index.append([str(path.relative_to(tr.project_headers)), decl["name"],
-+                              decl.get("storageClass", "external"), bool(decl.get("inline"))])
-+        Path(args.function_index).write_text(json.dumps(index))
-     if tr.attrs_ignored:
-         sys.stderr.write("note: attributes not carried over: " + ", ".join(sorted(tr.attrs_ignored)) + "\n")
-     if args.out:
+ private partial def exprOfStmt : CStmt → Expr
+   | .nop => mkConst ``CStmt.nop
++  | .fallthrough => mkConst ``CStmt.fallthrough
+   | .expr e => mkCon ``CStmt.expr #[exprOfCExpr e]
+   | .decl d => mkCon ``CStmt.decl #[toExpr d]
+   | .decls ds => mkCon ``CStmt.decls #[mkListExpr (mkConst ``VarDecl) (ds.map toExpr)]
+@@ -669,6 +670,7 @@ private partial def elabStmtExpanded (env : Environment) (stx : Syntax) : Comman
+   let k := stx.getKind
+   let args := stx.getArgs
+   if k == ``cStmtNop then return .nop
++  else if k == ``cStmtFallthrough then return .fallthrough
+   else if k == ``cStmtDecl then
+     let dStx := args[0]!.getArgs
+     let isStat := dStx[0]!.getNumArgs > 0
+diff --git a/lean/framework/C99/DSL/Syntax.lean b/lean/framework/C99/DSL/Syntax.lean
+index b385ed17482297222a7028fd74ef0d3607da6fc1..5621fdc9a74d4f5094974bea341939398b97cc40 100644
+--- a/lean/framework/C99/DSL/Syntax.lean
++++ b/lean/framework/C99/DSL/Syntax.lean
+@@ -16,7 +16,7 @@ private def cReservedWords : List String :=
+     "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long",
+     "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct",
+     "switch", "typedef", "union", "unsigned", "void", "volatile", "while",
+-    "va_list", "va_start", "va_end", "va_arg" ]
++    "va_list", "va_start", "va_end", "va_arg", "__c_fallthrough" ]
+
+ def isCReserved (s : String) : Bool :=
+   cReservedWords.contains s
+@@ -256,6 +256,7 @@ syntax (name := cDecl) ("static")? c_ty_spec c_init_decl,+ : c_decl
+
+ -- Statements
+ syntax (name := cStmtNop) ";" : c_stmt
++syntax (name := cStmtFallthrough) "__c_fallthrough" ";" : c_stmt
+ syntax (name := cStmtDecl) (priority := high) atomic(c_decl ";") : c_stmt
+ syntax (name := cStmtBlock) "{" c_stmt* "}" : c_stmt
+ syntax (name := cStmtIf) "if" "(" c_expr ")" c_stmt ("else" c_stmt)? : c_stmt
 diff --git a/lean/framework/C99/EmitC.lean b/lean/framework/C99/EmitC.lean
+index 8f285a4e60272c0ed119c64641f1dade2a2c7128..61a286efe1167ba10da340d5ac390b0d8059862e 100644
 --- a/lean/framework/C99/EmitC.lean
 +++ b/lean/framework/C99/EmitC.lean
-@@ -261,7 +261,8 @@
+@@ -261,7 +261,8 @@ partial def emitStmtE : CExpr → String
        emitDecl n t ++ (match e? with | some e => s!" = {emitExprP 2 e}" | none => "") ++ "; "
      "{ " ++ String.join decls ++ String.join (ss.map fun s => emitStmtE s ++ " ") ++ "}"
    | .ifE c t e? =>
@@ -91,7 +66,34 @@ diff --git a/lean/framework/C99/EmitC.lean b/lean/framework/C99/EmitC.lean
    | e => emitExpr e ++ ";"
 
  partial def emitInit (ind : Nat) (ty : CTy) : InitVal → String
-@@ -330,7 +331,9 @@
+@@ -295,13 +296,25 @@ private def emitArm (ind : Nat) (pfx : String) (body : CStmt) (emitS : Nat → C
+   | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
+   | _ => s!"{indentStr ind}{pfx}\n{emitS (ind + 1) body}"
+
++/-- The surface DSL represents a sequence of case labels as siblings with empty bodies.
++    Emit them as nested labels, preserving an explicit null statement between labels. -/
++private def joinCaseLabels (stmts : List CStmt) : List CStmt :=
++  stmts.foldr (init := []) fun stmt rest =>
++    match stmt, rest with
++    | .caseStmt v .nop, (lbl@(.caseStmt ..)) :: tail
++    | .caseStmt v .nop, (lbl@(.defaultStmt ..)) :: tail => .caseStmt v lbl :: tail
++    | .defaultStmt .nop, (lbl@(.caseStmt ..)) :: tail
++    | .defaultStmt .nop, (lbl@(.defaultStmt ..)) :: tail => .defaultStmt lbl :: tail
++    | _, _ => stmt :: rest
++
+ partial def emitStmt (ind : Nat) : CStmt → String
+   | .nop => indentStr ind ++ ";"
++  | .fallthrough => indentStr ind ++ "__attribute__((fallthrough));"
+   | .expr e => indentStr ind ++ emitExpr e ++ ";"
+   | .decl d => indentStr ind ++ emitVarDecl ind d ++ ";"
+   | .decls ds => String.intercalate "\n" (ds.map fun d => indentStr ind ++ emitVarDecl ind d ++ ";")
+   | .block ss =>
+-    let body := String.intercalate "\n" (ss.map (emitStmt (ind + 1)))
++    let body := String.intercalate "\n" ((joinCaseLabels ss).map (emitStmt (ind + 1)))
+     if ss.isEmpty then indentStr ind ++ "{}"
+     else indentStr ind ++ "{\n" ++ body ++ "\n" ++ indentStr ind ++ "}"
+   | .ifStmt c t f? =>
+@@ -330,7 +343,9 @@ partial def emitStmt (ind : Nat) : CStmt → String
    | .switchStmt scrut b =>
      let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
      s!"{indentStr ind}switch ({emitExpr scrut}){bstr}"
@@ -102,3 +104,784 @@ diff --git a/lean/framework/C99/EmitC.lean b/lean/framework/C99/EmitC.lean
    | .defaultStmt b => emitArm ind "default:" b emitStmt
    | .labelStmt l b =>
      let lblInd := if ind > 0 then ind - 1 else 0
+diff --git a/lean/framework/C99/Logic/Flow.lean b/lean/framework/C99/Logic/Flow.lean
+index 17247505fa49f4d7b43434527f09e9d6933c9e33..28d3a3a91a84489879f6fbd7266b6e21b094ff39 100644
+--- a/lean/framework/C99/Logic/Flow.lean
++++ b/lean/framework/C99/Logic/Flow.lean
+@@ -224,7 +224,7 @@ theorem findSwitchStmt_none (scrut : Int) : ∀ (s : CStmt),
+     have ht := findSwitchStmt_none scrut t (fun c hc => h c (by simp [caseLabels, hc]))
+     have hf := findSwitchStmt_none scrut f (fun c hc => h c (by simp [caseLabels, hc]))
+     rw [fss_if_some, ht]; exact hf
+-  | .nop, _ | .expr _, _ | .decl _, _ | .decls _, _ | .whileStmt _ _, _ | .doWhileStmt _ _, _
++  | .nop, _ | .fallthrough, _ | .expr _, _ | .decl _, _ | .decls _, _ | .whileStmt _ _, _ | .doWhileStmt _ _, _
+   | .forStmt _ _ _ _, _ | .switchStmt _ _, _ | .breakStmt, _ | .continueStmt, _
+   | .gotoStmt _, _ | .returnStmt _, _ | .asmStmt _ _ _ _, _ => rfl
+ end
+diff --git a/lean/framework/C99/Proof/VCGen/AnnAST.lean b/lean/framework/C99/Proof/VCGen/AnnAST.lean
+index a88199db26e152b2276774ac47728500cae64916..9edb26ce7ee02c1867bc7f18614c83e212f91974 100644
+--- a/lean/framework/C99/Proof/VCGen/AnnAST.lean
++++ b/lean/framework/C99/Proof/VCGen/AnnAST.lean
+@@ -15,6 +15,7 @@ open C99
+
+ inductive AnnStmt where
+   | nop
++  | fallthrough
+   | expr (e : CExpr)
+   | decl (d : VarDecl)
+   | decls (ds : List VarDecl)
+@@ -37,6 +38,7 @@ namespace AnnStmt
+ mutual
+ def erase : AnnStmt → CStmt
+   | .nop => .nop
++  | .fallthrough => .fallthrough
+   | .expr e => .expr e
+   | .decl d => .decl d
+   | .decls ds => .decls ds
+@@ -61,6 +63,7 @@ end
+ mutual
+ def ofCStmt : CStmt → AnnStmt
+   | .nop => .nop
++  | .fallthrough => .fallthrough
+   | .expr e => .expr e
+   | .decl d => .decl d
+   | .decls ds => .decls ds
+@@ -84,6 +87,7 @@ def ofCStmtList : List CStmt → List AnnStmt
+ end
+
+ @[simp] theorem erase_nop : erase .nop = .nop := rfl
++@[simp] theorem erase_fallthrough : erase .fallthrough = .fallthrough := rfl
+ @[simp] theorem erase_expr (e : CExpr) : erase (.expr e) = .expr e := rfl
+ @[simp] theorem erase_decl (d : VarDecl) : erase (.decl d) = .decl d := rfl
+ @[simp] theorem erase_decls (ds : List VarDecl) : erase (.decls ds) = .decls ds := rfl
+@@ -173,7 +177,7 @@ private theorem findSwitchAnn_sizeOf_aux (scrut : Int) (wantDef : Bool) :
+         subst h
+         have hlt := findSwitchAnn_sizeOf_aux scrut wantDef (.inr ss) res hs
+         simp +arith [hlt]
+-    | nop | expr _ | decl _ | decls _ | ifStmt _ _ _ | ifJoin _ _ _ _
++    | nop | fallthrough | expr _ | decl _ | decls _ | ifStmt _ _ _ | ifJoin _ _ _ _
+     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | forLoop _ _ _ _ _ _ | switchStmt _ _
+     | breakStmt | continueStmt | returnStmt _ => cases h
+   | .inr ss => by
+diff --git a/lean/framework/C99/Proof/VCGen/VCGen.lean b/lean/framework/C99/Proof/VCGen/VCGen.lean
+index 30f80315dd0f1e4fcdfe30ce93c59ef5273dfe32..224e4ee58b2fd229b5cd1e739b7768f5a331bffe 100644
+--- a/lean/framework/C99/Proof/VCGen/VCGen.lean
++++ b/lean/framework/C99/Proof/VCGen/VCGen.lean
+@@ -504,7 +504,7 @@ def vcDeclList {ext : ExtHandler} (prog : Prog) (cfg : PointerConfig) (specs : S
+ mutual
+ def vcStmt {ext : ExtHandler} (prog : Prog) (cfg : PointerConfig) (specs : SpecEnv prog cfg ext)
+     (baseEnv : Env) (retTy : CTy) (k : ContPost) (s : SymState) : AnnStmt → Prop
+-  | .nop => k.normal s
++  | .nop | .fallthrough => k.normal s
+   | .expr e => vcExprR prog cfg specs baseEnv s [] [] e fun _ _ s1 _ _ => k.normal s1
+   | .decl d => vcDeclList prog cfg specs baseEnv k [d] s
+   | .decls ds => vcDeclList prog cfg specs baseEnv k ds s
+@@ -2226,6 +2226,10 @@ theorem vcStmt_sound_aux {ext : ExtHandler} (prog : Prog) (cfg : PointerConfig)
+     | nop =>
+       unfold vcStmt at hvc
+       exact hk.normal cur s env blks m hr hvc
++    | fallthrough =>
++      unfold vcStmt at hvc
++      refine WPTerm.of_det (by unfold Sem.stepDet; rfl) ?_
++      exact hk.normal cur s env blks m hr hvc
+     | expr e =>
+       unfold vcStmt at hvc
+       refine WPTerm.of_det rfl ?_
+diff --git a/lean/framework/C99/Proof/WP.lean b/lean/framework/C99/Proof/WP.lean
+index 54dbf3e8139c95269211bc29e22dc91fd1228d48..09d7ee9b6e664d9b5e1bc05ab527d508679d9212 100644
+--- a/lean/framework/C99/Proof/WP.lean
++++ b/lean/framework/C99/Proof/WP.lean
+@@ -997,7 +997,7 @@ private theorem findInStmt_ctxRel (c1 c2 : ExprCtx) (lbl : String)
+     findInStmt_ctxRel c1 c2 lbl env blks body hk
+   | .defaultStmt body, k1, k2, hk =>
+     findInStmt_ctxRel c1 c2 lbl env blks body hk
+-  | .nop, _, _, _ | .expr _, _, _, _ | .decl _, _, _, _ | .decls _, _, _, _
++  | .nop, _, _, _ | .fallthrough, _, _, _ | .expr _, _, _, _ | .decl _, _, _, _ | .decls _, _, _, _
+   | .breakStmt, _, _, _ | .continueStmt, _, _, _ | .returnStmt _, _, _, _
+   | .gotoStmt _, _, _, _ | .asmStmt _ _ _ _, _, _, _ => Or.inl ⟨rfl, rfl⟩
+ end
+@@ -1399,6 +1399,9 @@ private theorem stepDet_ctx_sim {c : CExpr} {body : CStmt} {prog : Prog} {cfg :
+   | stmt hk =>
+     rename_i s env blks m os k1 k2
+     cases s with
++    | fallthrough =>
++      exact Or.inr <| Or.inl ⟨.running (.stmt .nop) env blks m os k1,
++        .running (.stmt .nop) env blks m os k2, rfl, rfl, .stmt hk⟩
+     | nop =>
+       cases hk with
+       | refl =>
+diff --git a/lean/framework/C99/Semantics.lean b/lean/framework/C99/Semantics.lean
+index c615ba6c9f9a5fb8be1176ef3035df23984dc919..dc5440a79f32014c24de2de61914b67521ddf18f 100644
+--- a/lean/framework/C99/Semantics.lean
++++ b/lean/framework/C99/Semantics.lean
+@@ -726,6 +726,7 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
+       some (.next (.running (.expr (.ret (.rval rv rt) fs) ctx []) re rb (m.freeStack blks) os rest))
+   | .running (.stmt s) env blks m os k => match s with
+     | .nop => none
++    | .fallthrough => some (.next (.running (.stmt .nop) env blks m os k))
+     | .expr e => some (.next (.running (.expr (.eval .rval e []) .discard []) env blks m os k))
+     | .decl d => some (.next (.running (.stmt (.decls [d])) env blks m os k))
+     | .decls [] => some (.next (.running (.stmt .nop) env blks m os k))
+diff --git a/scripts/c2lean.py b/scripts/c2lean.py
+index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..b93e3f9189453cde6b930fea3db9e7c2a7e7b224 100644
+--- a/scripts/c2lean.py
++++ b/scripts/c2lean.py
+@@ -7,6 +7,9 @@ Usage:
+ """
+
+ import argparse
++from ast import literal_eval
++from bisect import bisect_right
++from functools import lru_cache
+ import json
+ import os
+ from pathlib import Path
+@@ -132,6 +135,17 @@ def split_fn_ptr(qtype: str):
+ # function pointer or from a pointer to an array (pointer to function pointer, array of function
+ # pointers, function pointer among the parameters of one, `T (*)[N]`) is written with a generated
+ # typedef. The typedef lines wait in `_NEW_TYPEDEFS` until the translator places them.
++_ANON_RECORD_TYPE = re.compile(r"\b(struct|union) \((?:unnamed|anonymous)(?: (?:struct|union))? at ([^()]+:\d+:\d+)\)")
++_SOURCE_NAMES = set()
++
++
++def generated_name(role, number):
++    name = f"c2lean_{role}_{number}"
++    while name in _SOURCE_NAMES:
++        name += "_"
++    return name
++
++
+ _FP_ALIASES = {}
+ _NEW_TYPEDEFS = []
+
+@@ -139,7 +153,7 @@ _NEW_TYPEDEFS = []
+ def _fp_alias(ret: str, params) -> str:
+     text = f"{fmt_type(ret)} (*)({', '.join(_nested(x) for x in params) or 'void'})"
+     if text not in _FP_ALIASES:
+-        name = f"__c2l_fp_{len(_FP_ALIASES) + 1}"
++        name = generated_name("fp", len(_FP_ALIASES) + 1)
+         _FP_ALIASES[text] = name
+         _NEW_TYPEDEFS.extend([f"c_typedef {text.replace('(*)', '(*' + name + ')', 1)};", ""])
+     return _FP_ALIASES[text]
+@@ -152,7 +166,7 @@ def _ptr_to_array(q: str):
+         return None
+     text = f"{fmt_type(m.group(1))} {m.group(3)}"
+     if text not in _FP_ALIASES:
+-        name = f"__c2l_arr_{len(_FP_ALIASES) + 1}"
++        name = generated_name("arr", len(_FP_ALIASES) + 1)
+         _FP_ALIASES[text] = name
+         _NEW_TYPEDEFS.extend([f"c_typedef {fmt_type(m.group(1))} {name}{m.group(3)};", ""])
+     return f"{_FP_ALIASES[text]} {m.group(2)}"
+@@ -251,6 +265,72 @@ def declarations_with_sources(ast):
+         yield decl, source
+
+
++class HeaderContext:
++    """Clang's system-header markers and original reserved-identifier diagnostic scopes."""
++    def __init__(self, cmd, project_path):
++        self.system, ordinary = set(), set()
++        observations = {}
++        source, line, ignored, stack = "", 0, False, []
++        self.source_path = lru_cache(maxsize=8192)(os.path.realpath)
++        markers = re.compile(r'^# (\d+) "((?:[^"\\]|\\.)*)"([ 0-9]*)$')
++        pragma = re.compile(r'^\s*#\s*pragma\s+(?:clang|GCC)\s+diagnostic\s+(push|pop|ignored|warning|error|fatal)\b(.*)')
++        with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, errors="replace") as proc:
++            for raw in proc.stdout:
++                text = raw.rstrip("\n")
++                m = markers.match(text) if text.startswith("#") else None
++                if m:
++                    file = literal_eval('"' + m[2] + '"')
++                    source = self.source_path(file) if file and not file.startswith("<") else ""
++                    line = int(m[1])
++                    if source:
++                        (self.system if "3" in m[3].split() else ordinary).add(source)
++                    continue
++                m = pragma.match(text) if "#" in text else None
++                if m:
++                    if m[1] == "push":
++                        stack.append(ignored)
++                    elif m[1] == "pop":
++                        ignored = stack.pop() if stack else False
++                    elif m[2].strip() == '"-Wreserved-identifier"':
++                        ignored = m[1] == "ignored"
++                if source and project_path(source) is not None:
++                    seen = observations.setdefault(source, {})
++                    seen[line] = ignored and seen.get(line, True)
++                line += 1
++            if proc.wait():
++                raise ValueError("Clang could not report the preprocessing context")
++        self.system.difference_update(ordinary)
++        self.ignored = {file: {n for n, active in seen.items() if active}
++                        for file, seen in observations.items()}
++
++    @staticmethod
++    @lru_cache(maxsize=128)
++    def newlines(path):
++        return [m.start() for m in re.finditer(b"\n", Path(path).read_bytes())]
++
++    def wrappers(self, file, decl, project_path):
++        if not file:
++            return [], []
++        path = self.source_path(file)
++        if path in self.system and project_path(path) is None:
++            return ['c_pp "/* c2lean:system-begin */"'], ['c_pp "/* c2lean:system-end */"']
++        lines = self.ignored.get(path)
++        if not lines:
++            return [], []
++        ends = []
++        for edge in ("begin", "end"):
++            pos = decl.get("range", {}).get(edge, {})
++            pos = pos.get("expansionLoc", pos)
++            if "offset" not in pos or (pos.get("file") and os.path.realpath(pos["file"]) != path):
++                return [], []
++            ends.append(bisect_right(self.newlines(path), pos["offset"]) + 1)
++        if ends[0] <= ends[1] and all(n in lines for n in range(ends[0], ends[1] + 1)):
++            return ['c_pp "#pragma clang diagnostic push"',
++                    'c_pp ' + json.dumps('#pragma clang diagnostic ignored "-Wreserved-identifier"')], [
++                    'c_pp "#pragma clang diagnostic pop"']
++        return [], []
++
++
+ class C2Lean:
+     def __init__(
+         self,
+@@ -264,7 +344,12 @@ class C2Lean:
+         emit_decls: bool = True,
+         self_contained: bool = False,
+         compiler_headers=(),
++        project_headers=None,
++        generated_headers=None,
+     ):
++        self.project_headers = Path(project_headers).resolve() if project_headers else None
++        self.generated_headers = Path(generated_headers).resolve() if generated_headers else None
++        self.header_context = None
+         self.source_path = os.path.realpath(source_name)
+         self.namespace = namespace
+         self.tu_name = tu_name
+@@ -286,6 +371,7 @@ class C2Lean:
+         self.asm_texts = {}
+         self.enums_done = set()
+         self.anon_record = None
++        self.records_by_location = {}
+         self.anon_names = {}
+         self.pending_top = []
+         self.may_alias = set()
+@@ -309,6 +395,15 @@ class C2Lean:
+         self.fns_defined = set()
+         self.label_map = {}
+
++    @lru_cache(maxsize=4096)
++    def project_path(self, filename):
++        path = Path(filename).resolve()
++        if self.project_headers and path.is_relative_to(self.project_headers):
++            return str(path.relative_to(self.project_headers))
++        if self.generated_headers and path.is_relative_to(self.generated_headers):
++            return str(Path("generated") / path.relative_to(self.generated_headers))
++        return None
++
+     def scan_labels(self, node):
+         if isinstance(node, dict):
+             if node.get("kind") == "LabelStmt" and "name" in node:
+@@ -342,6 +437,16 @@ class C2Lean:
+             node = inner[0]
+         return node
+
++    def emit_condition(self, node):
++        # The control statement supplies the parentheses. Redundant parentheses
++        # around equality become -Wparentheses-equality once macros are expanded.
++        expr = self.unwrap_expr(node)
++        while expr.get("kind") == "ParenExpr":
++            expr = self.unwrap_expr(expr["inner"][0])
++        if expr.get("kind") == "BinaryOperator" and expr.get("opcode") == "==":
++            return self.emit_expr(expr)
++        return self.emit_expr(node)
++
+     def emit_expr(self, node: dict) -> str:
+         node = self.unwrap_expr(node)
+         k = node.get("kind", "")
+@@ -637,7 +742,7 @@ class C2Lean:
+         (fields, packed) = cands[0]
+         key = (fields, packed)
+         if key not in self.cast_struct_tags:
+-            tag = f"__c2l_cast_{len(self.cast_struct_tags) + 1}"
++            tag = generated_name("cast", len(self.cast_struct_tags) + 1)
+             self.cast_struct_tags[key] = tag
+             self.pending_top += [f"c_struct {tag} {{"] + [f"  {t} {n};" for t, n in fields] + \
+                                 ["}" + (" c_packed" if packed else "") + ";", ""]
+@@ -655,7 +760,7 @@ class C2Lean:
+                         (col is not None and not key.endswith(f":{col}")):
+                     raise ValueError("Unsupported expr kind: unnamed struct in a type name")
+                 if rec["id"] not in self.anon_names:
+-                    self.anon_names[rec["id"]] = f"__c2l_anon_{len(self.anon_names) + 1}"
++                    self.anon_names[rec["id"]] = generated_name("anon", len(self.anon_names) + 1)
+                     self.pending_top += [f"c_{tag} {self.anon_names[rec['id']]} {{"] + \
+                         self.emit_fields(rec, 2) + ["};", ""]
+                 self.cast_structs[key] = self.anon_names[rec["id"]]
+@@ -687,7 +792,7 @@ class C2Lean:
+         if k == "IfStmt":
+             if node.get("hasInit") or node.get("hasVar"):
+                 raise ValueError("Unsupported expr kind: StmtExpr with such an if")
+-            text = f"if ({self.emit_expr(inner[0])}) {self.emit_se_stmt(inner[1])}"
++            text = f"if ({self.emit_condition(inner[0])}) {self.emit_se_stmt(inner[1])}"
+             return text + (f" else {self.emit_se_stmt(inner[2])}" if len(inner) > 2 else "")
+         if k == "GCCAsmStmt":
+             return self.emit_stmt_lines(node, 0)[0]
+@@ -695,6 +800,27 @@ class C2Lean:
+             raise ValueError(f"Unsupported expr kind: StmtExpr containing {k}")
+         return self.emit_expr(node) + ";"
+
++    def aggregate_initializer(self, ty):
++        """Only arrays and records need braces around an implicit zero subobject."""
++        alias = self.by_id.get(ty.get("typeAliasDeclId"))
++        if alias:
++            nodes = alias.get("inner", [])
++            while nodes:
++                node = nodes[0]
++                kind = node.get("kind", "")
++                if kind == "RecordType" or kind.endswith("ArrayType"):
++                    return True
++                if kind in ("PointerType", "BuiltinType", "EnumType", "FunctionProtoType"):
++                    return False
++                nodes = node.get("inner", [])
++        q = ty.get("desugaredQualType", ty.get("qualType", "")).strip()
++        # A pointer to an array ends with brackets too, but its outer type is scalar.
++        if re.search(r"\(\s*\*[^)]*\)\s*\[", q):
++            return False
++        if q.endswith("]"):
++            return True
++        return "*" not in q and re.search(r"\b(struct|union)\s", q) is not None
++
+     def emit_init(self, node: dict, indent: int) -> str:
+         node = self.unwrap_expr(node)
+         k = node.get("kind", "")
+@@ -706,15 +832,12 @@ class C2Lean:
+             items = node["array_filler"][1:] if node.get("array_filler") else node.get("inner", [])
+             # Clang lists every member in order and marks the ones the source left out; those
+             # are zero. Trailing ones are dropped, the others are written out.
+-            while items and items[-1].get("kind") == "ImplicitValueInitExpr":
++            while not self.project_headers and items and items[-1].get("kind") == "ImplicitValueInitExpr":
+                 items = items[:-1]
+             rendered = []
+             for it in items:
+                 if it.get("kind") == "ImplicitValueInitExpr":
+-                    t = it.get("type", {})
+-                    dq = t.get("desugaredQualType", t.get("qualType", ""))
+-                    agg = dq.endswith("]") or dq.startswith(("struct ", "union ")) or " struct " in dq
+-                    rendered.append("{ 0 }" if agg else "0")
++                    rendered.append("{ 0 }" if self.aggregate_initializer(it.get("type", {})) else "0")
+                     continue
+                 rendered.append(self.emit_init(it, indent + 2))
+             if len(rendered) <= 8:
+@@ -735,7 +858,12 @@ class C2Lean:
+             return [f"{pad};"]
+
+         if k == "AttributedStmt":
+-            # `__attribute__((fallthrough));` and the like: the statement itself is what matters
++            # Preserve Clang's recognized switch fallthrough annotation as a semantic no-op.
++            if any(st.get("kind") == "FallThroughAttr" for st in inner) and all(
++                st.get("kind") == "FallThroughAttr" or st.get("kind") == "NullStmt"
++                for st in inner
++            ):
++                return [f"{pad}__c_fallthrough;"]
+             out = []
+             for st in inner:
+                 if not st.get("kind", "").endswith("Attr"):
+@@ -789,7 +917,7 @@ class C2Lean:
+             has_else = node.get("hasElse", False)
+             if node.get("hasInit", False) or node.get("hasVar", False):
+                 raise ValueError("IfStmt init/var not supported")
+-            cond = self.emit_expr(inner[0])
++            cond = self.emit_condition(inner[0])
+             then_n = inner[1]
+             lines = []
+             if then_n.get("kind") == "CompoundStmt":
+@@ -824,7 +952,7 @@ class C2Lean:
+             return lines
+
+         if k == "WhileStmt":
+-            cond = self.emit_expr(inner[0])
++            cond = self.emit_condition(inner[0])
+             body = inner[1]
+             if body.get("kind") == "CompoundStmt":
+                 lines = [f"{pad}while ({cond}) {{"]
+@@ -838,7 +966,7 @@ class C2Lean:
+
+         if k == "DoStmt":
+             body = inner[0]
+-            cond = self.emit_expr(inner[1])
++            cond = self.emit_condition(inner[1])
+             if body.get("kind") == "CompoundStmt":
+                 lines = [f"{pad}do {{"]
+                 for st in body.get("inner", []):
+@@ -858,7 +986,7 @@ class C2Lean:
+                 return ([f"{pad}{{"] + self.emit_stmt_lines(init_n, indent + 2)
+                         + self.emit_stmt_lines(rest, indent + 2) + [f"{pad}}}"])
+             init_s = self.emit_expr(init_n) if init_n else ""
+-            cond_s = self.emit_expr(cond_n) if cond_n else ""
++            cond_s = self.emit_condition(cond_n) if cond_n else ""
+             inc_s = self.emit_expr(inc_n) if inc_n else ""
+             if body.get("kind") == "CompoundStmt":
+                 lines = [f"{pad}for ({init_s}; {cond_s}; {inc_s}) {{"]
+@@ -1055,23 +1183,33 @@ class C2Lean:
+                     items.append(cname)
+         return items
+
+-    def hoist_enums(self, node) -> List[str]:
++    def hoist_enums(self, node, enclosing_tags=()) -> List[str]:
+         """Declarations of what is declared inside a record or a function body and that the DSL
+         declares at file level only: unnamed enumerations and named structs / unions."""
+         out: List[str] = []
+         if isinstance(node, list):
+             for c in node:
+-                out.extend(self.hoist_enums(c))
++                out.extend(self.hoist_enums(c, enclosing_tags))
+         elif isinstance(node, dict):
+             if node.get("kind") == "RecordDecl" and node.get("name") and node.get("completeDefinition") \
+                     and node.get("id") not in self.enums_done:
+                 # a struct or union defined inside another one (or inside a function): in C its tag
+-                # is visible from there on, so it is declared just before the enclosing declaration
++                # is visible from there on, so it is declared just before the enclosing declaration.
++                # Hoisting it out of its owner can make its fields mention the owner's tag before
++                # the owner definition is emitted. Keep those references attached to the enclosing
++                # tag with a file-scope forward declaration.
+                 self.enums_done.add(node.get("id"))
+-                out.extend(self.hoist_enums(node.get("inner", [])))
++                ids, names, tags = set(), set(), set()
++                self.refs_of(node, ids, names, tags)
++                for tag, name in enclosing_tags:
++                    if (tag, name) in tags and (tag, name) not in self.declared_tags:
++                        self.declared_tags.add((tag, name))
++                        out.extend([f"c_fwd {tag} {name};", ""])
++                own_tag = (node.get("tagUsed", "struct"), node["name"])
++                out.extend(self.hoist_enums(node.get("inner", []), enclosing_tags + (own_tag,)))
+                 out.extend(self.emit_record_decl(node))
+                 out.append("")
+-                self.declared_tags.add((node.get("tagUsed", "struct"), node["name"]))
++                self.declared_tags.add(own_tag)
+             elif node.get("kind") == "TypedefDecl" and node.get("id") not in self.enums_done:
+                 self.enums_done.add(node.get("id"))
+                 out.extend(self.emit_typedef_decl(node))
+@@ -1092,7 +1230,7 @@ class C2Lean:
+                 out.extend(self.emit_enum_decl(node))
+                 out.append("")
+             else:
+-                out.extend(self.hoist_enums(node.get("inner", [])))
++                out.extend(self.hoist_enums(node.get("inner", []), enclosing_tags))
+         return out
+
+     def emit_enum_decl(self, d: dict) -> List[str]:
+@@ -1158,7 +1296,7 @@ class C2Lean:
+             if owned is not None and owned.get("kind") == "RecordDecl" and not owned.get("name"):
+                 # `typedef struct {...} name __attribute__((aligned(n)))`: the struct gets a tag
+                 tag = owned.get("tagUsed", "struct")
+-                self.anon_names[owned["id"]] = f"__c2l_anon_{len(self.anon_names) + 1}"
++                self.anon_names[owned["id"]] = generated_name("anon", len(self.anon_names) + 1)
+                 gen = self.anon_names[owned["id"]]
+                 lines = [f"c_{tag} {gen} {{"] + self.emit_fields(owned, 2) + ["};", ""]
+                 return lines + [f"c_typedef __c_aligned({vals[0]}) {tag} {gen} {name};"]
+@@ -1191,7 +1329,7 @@ class C2Lean:
+                     vals = [c.get("value") for c in o_al.get("inner", []) if "value" in c]
+                     if not vals:
+                         raise ValueError("Unsupported expr kind: AlignedAttr without a constant")
+-                    self.anon_names[owned["id"]] = gen = f"__c2l_anon_{len(self.anon_names) + 1}"
++                    self.anon_names[owned["id"]] = gen = generated_name("anon", len(self.anon_names) + 1)
+                     return [f"c_{tag} {gen} {{"] + self.emit_fields(owned, 2) + \
+                         [f"}} c_aligned({vals[0]});", "", f"c_typedef {tag} {gen} {name};"]
+                 lines = [f"c_typedef {tag} {{"]
+@@ -1210,15 +1348,15 @@ class C2Lean:
+         al = self.layout_attrs(d, allow=("AlignedAttr",)).get("AlignedAttr")
+         al_vals = [c.get("value") for c in (al or {}).get("inner", []) if "value" in c]
+         anon_text = None
+-        m_anon = re.search(r"\b(struct|union) \((?:unnamed|anonymous) (?:struct|union) at [^)]*\)", qt)
++        m_anon = _ANON_RECORD_TYPE.search(qt)
+         if m_anon:
+-            rec = self.anon_record
++            rec = self.records_by_location.get(m_anon.groups(), self.anon_record)
+             if rec is None or rec.get("tagUsed", "struct") != m_anon.group(1):
+                 raise ValueError("Unsupported expr kind: object of an unnamed struct type")
+             # several objects may share one unnamed type (`struct {..} a, b;`), and they must stay
+             # compatible: the type gets a generated tag, declared before the enclosing declaration
+             if rec["id"] not in self.anon_names:
+-                tagname = f"__c2l_anon_{len(self.anon_names) + 1}"
++                tagname = generated_name("anon", len(self.anon_names) + 1)
+                 self.anon_names[rec["id"]] = tagname
+                 cmd = "c_struct" if m_anon.group(1) == "struct" else "c_union"
+                 self.pending_top += [f"{cmd} {tagname} {{"] + self.emit_fields(rec, 2) + ["};", ""]
+@@ -1284,6 +1422,8 @@ class C2Lean:
+             toks = [t for t in toks if t not in ("Inherited", "Implicit")]
+             if kind in self._SIMPLE_ATTRS:
+                 attrs.append(self._SIMPLE_ATTRS[kind])
++            elif kind == "VisibilityAttr" and self.visibility.get(c.get("id")) == "Default":
++                attrs.append('visibility("default")')
+             elif kind in ("ConstructorAttr", "DestructorAttr"):
+                 # run before `main` / at exit, in the order of the priority
+                 prio = f"({toks[0]})" if toks and toks[0] != "65535" else ""
+@@ -1350,7 +1490,7 @@ class C2Lean:
+             if rest.startswith(")(") and rest.endswith(")"):
+                 fptr = f"{m.group(1).strip()} (*)({rest[2:-1]})"
+                 if fptr not in self.ret_aliases:
+-                    self.ret_aliases[fptr] = f"__c2l_fnret_{len(self.ret_aliases) + 1}"
++                    self.ret_aliases[fptr] = generated_name("fnret", len(self.ret_aliases) + 1)
+                     self.pending_top += [f"c_typedef {fmt_decl(fptr, self.ret_aliases[fptr])};", ""]
+                 full_qt = f"{self.ret_aliases[fptr]} ({params})"
+                 d = dict(d)
+@@ -1424,8 +1564,16 @@ class C2Lean:
+             if not self.emit_decls or name in self.protos_emitted or name in self.fns_defined:
+                 return attr_lines
+             self.protos_emitted.add(name)
++            if inline and not sc:
++                attr_lines.append('c_pp "inline"')
+             return attr_lines + [f"c_proto {sig};"]
+         self.fns_defined.add(name)
++        if inline and not sc:
++            # A C99 external-linkage inline definition need not emit an out-of-line
++            # symbol. Keep the ABI specifier immediately on the modeled definition.
++            attr_lines.append('c_pp "inline"')
++        if self.self_contained and any(c.get("kind") == "UnusedAttr" for c in inner):
++            attr_lines.append('c_pp "__attribute__((unused))"')
+         lines = attr_lines + ["#[unproved]", f"c_fn {sig} {{"]
+         for st in body.get("inner", []):
+             lines.extend(self.emit_stmt_lines(st, 2))
+@@ -1444,6 +1592,11 @@ class C2Lean:
+             return
+         if not isinstance(node, dict):
+             return
++        if node.get("kind") == "OffsetOfExpr":
++            operand = self.offsetofs.get(node.get("id"))
++            if operand:
++                # Clang omits the type operand from this AST node.
++                self.refs_of({"type": {"qualType": operand[0]}}, out_ids, out_names, out_tags)
+         for key in ("referencedDecl", "decl", "ownedTagDecl"):
+             v = node.get(key)
+             if isinstance(v, dict) and "id" in v:
+@@ -1455,6 +1608,11 @@ class C2Lean:
+                     q = v.get(qk)
+                     if not q:
+                         continue
++                    if " at " in q:
++                        for m in _ANON_RECORD_TYPE.finditer(q):
++                            record = self.records_by_location.get(m.groups())
++                            if record:
++                                out_ids.add(record["id"])
+                     # `union S::(unnamed at ...)` names a member type of S, not a `union S`
+                     q = re.sub(r"\b(struct|union|enum)\s+\w+::\((?:unnamed|anonymous)[^)]*\)", " ", q)
+                     q = re.sub(r"\((?:unnamed|anonymous)[^)]*\)", " ", q)
+@@ -1504,6 +1662,8 @@ class C2Lean:
+
+         while work:
+             d = work.pop()
++            if self.project_headers and d.get("previousDecl"):
++                want(self.by_id.get(d["previousDecl"]))
+             ids, names, tags = set(), set(), set()
+             self.refs_of(d, ids, names, tags)
+             for i in ids:
+@@ -1538,6 +1698,16 @@ class C2Lean:
+                 elif d.get("kind") == "FunctionDecl":
+                     is_main = sc != "static" and not d.get("inline", False) and \
+                         any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
++            if cur_file and self.project_path(cur_file) is not None:
++                if d.get("kind") == "FunctionDecl" and any(c.get("kind") == "CompoundStmt" for c in d.get("inner", [])):
++                    is_main = True
++                if d.get("kind") == "VarDecl" and (d.get("storageClass") != "extern" or d.get("init")):
++                    is_main = True
++            if cur_file and d.get("kind") == "RecordDecl" and not d.get("name"):
++                loc = d.get("loc", {})
++                if "line" in loc and "col" in loc:
++                    key = d.get("tagUsed", "struct"), f"{cur_file}:{loc['line']}:{loc['col']}"
++                    self.records_by_location[key] = d
+             if "id" in d:
+                 self.by_id[d["id"]] = d
+             all_decls.append((d, cur_file, is_main))
+@@ -1552,6 +1722,15 @@ class C2Lean:
+                     _ANON_TYPEDEF_NAMES.add(d["name"])
+         if self.self_contained:
+             needed = self.compute_needed(all_decls)
++            # A disabled backend may have only header declarations after preprocessing.
++            # Retain a genuine scalar typedef in declaration-only units.
++            if not any(d.get("id") in needed and not d.get("isImplicit") for d, _, _ in all_decls):
++                for d, path, _ in all_decls:
++                    if (path and d.get("kind") == "TypedefDecl" and not d.get("isImplicit")
++                            and not d.get("name", "_").startswith("_")
++                            and any(n.get("kind") == "BuiltinType" for n in d.get("inner", []))):
++                        needed.add(d["id"])
++                        break
+             target_decls = [d for d, path, main in all_decls if d.get("id") in needed and
+                             (main or not self.compiler_headers or not path or
+                              Path(path).resolve() not in self.compiler_headers)]
+@@ -1592,25 +1771,26 @@ class C2Lean:
+         if (self.used_size_t and not self.extra_includes) or self.extra_includes or self.local_includes:
+             out.append("")
+
++        origins = {d.get("id"): path for d, path, _ in all_decls}
+         for d in target_decls:
++            start = len(out)
+             k = d.get("kind")
+             if d.get("isImplicit", False) or d.get("id") in self.owned_anon:
+                 continue
++            me = (d.get("tagUsed", "struct"), d.get("name")) if k == "RecordDecl" else None
+             if self.self_contained and k in ("TypedefDecl", "RecordDecl", "VarDecl", "FunctionDecl"):
+                 # a tag mentioned before any declaration of it needs a forward declaration
+                 ids, names, tags = set(), set(), set()
+                 self.refs_of(d, ids, names, tags)
+-                me = (d.get("tagUsed", "struct"), d.get("name")) if k == "RecordDecl" else None
+                 for tag, nme in sorted(tags):
+                     if tag != "enum" and (tag, nme) not in self.declared_tags and (tag, nme) != me:
+                         self.declared_tags.add((tag, nme))
+                         out.append(f"c_fwd {tag} {nme};")
+                         out.append("")
+-                if me and me[1]:
+-                    self.declared_tags.add(me)
+             mark = len(out)  # generated typedefs for this declaration go here
+             if k in ("RecordDecl", "FunctionDecl", "TypedefDecl"):
+-                out.extend(self.hoist_enums(d.get("inner", [])))
++                enclosing_tags = (me,) if k == "RecordDecl" and me and me[1] else ()
++                out.extend(self.hoist_enums(d.get("inner", []), enclosing_tags))
+             if k == "TypedefDecl":
+                 owned = self.by_id.get(self.find_owned_tag(d) or "")
+                 if owned is not None and owned.get("kind") == "RecordDecl":
+@@ -1627,6 +1807,8 @@ class C2Lean:
+                 if r_lines:
+                     out.extend(r_lines)
+                     out.append("")
++                if me and me[1]:
++                    self.declared_tags.add(me)
+             elif k == "EnumDecl":
+                 e_lines = self.emit_enum_decl(d)
+                 if e_lines:
+@@ -1636,6 +1818,8 @@ class C2Lean:
+                 v_lines = self.emit_var_decl(d, 0, is_global=True)
+                 out.extend(self.pending_top)
+                 self.pending_top = []
++                if self.self_contained and any(c.get("kind") == "UnusedAttr" for c in d.get("inner", [])):
++                    out.append('c_pp "__attribute__((unused))"')
+                 out.extend(v_lines)
+                 out.append("")
+             elif k == "FunctionDecl":
+@@ -1649,6 +1833,10 @@ class C2Lean:
+                 out[mark:mark] = self.pending_top + _NEW_TYPEDEFS
+                 self.pending_top = []
+                 del _NEW_TYPEDEFS[:]
++            if self.header_context and len(out) > start:
++                before, after = self.header_context.wrappers(origins.get(d.get("id")), d, self.project_path)
++                out[start:start] = before
++                out.extend(after)
+
+         if self.self_contained and any("va_list" in l for l in out):
+             i = out.index(f'c_tu_begin {self.tu_name} "{self.c_name}"')
+@@ -1817,10 +2005,15 @@ def load_ast(cmd):
+     return ast
+
+
+-def asm_texts(ast) -> dict:
+-    """{node id: source text} of every inline-assembly statement. The dumps do not print the
+-    template or the constraints, so they are read from the source file."""
+-    out, cur, cache = {}, [None], {}
++def source_spellings(ast):
++    """Recover assembly text and atomic builtin tokens at Clang's spelling locations."""
++    assembly, atomic, cur, cache = {}, {}, [None], {}
++    _SOURCE_NAMES.clear()
++
++    def contents(path):
++        if path not in cache:
++            cache[path] = Path(path).read_bytes()
++        return cache[path]
+
+     def loc(d):
+         # a location names its file only when it differs from the previous one in the dump; for a
+@@ -1842,19 +2035,24 @@ def asm_texts(ast) -> dict:
+             return
+         if not isinstance(n, dict):
+             return
++        name = n.get("name")
++        if isinstance(name, str) and name.startswith("c2lean_"):
++            _SOURCE_NAMES.add(name)
+         if "loc" in n:
+             loc(n["loc"])
+         if "range" in n:
+             b, e = loc(n["range"].get("begin", {})), loc(n["range"].get("end", {}))
+             if n.get("kind") == "GCCAsmStmt" and b[0] and b[0] == e[0] and b[1] is not None and e[1] is not None:
+-                if b[0] not in cache:
+-                    cache[b[0]] = open(b[0], "rb").read()
+-                out[n.get("id")] = cache[b[0]][b[1]:e[1] + e[2]].decode("utf-8", "replace")
++                assembly[n["id"]] = contents(b[0])[b[1]:e[1] + e[2]].decode("utf-8", "replace")
++            elif n.get("kind") == "AtomicExpr" and b[0] and not b[0].startswith("<") and b[1] is not None:
++                token = contents(b[0])[b[1]:b[1] + b[2]]
++                if re.fullmatch(rb"__(?:c11_atomic|atomic)_[A-Za-z0-9_]+", token):
++                    atomic[n["id"]] = token.decode("ascii")
+         for k, v in n.items():
+             if k not in ("loc", "range", "includedFrom") and isinstance(v, (dict, list)):
+                 walk(v)
+     walk(ast)
+-    return out
++    return assembly, atomic
+
+
+ def split_top(text: str, sep: str):
+@@ -1909,6 +2107,9 @@ def offsetof_args(args, ast) -> dict:
+         if comma is None:
+             return {}
+         ty, member = " ".join(pre[m.end():comma].split()), "".join(pre[comma + 1:i - 1].split())
++        # A terminal [0] designates the first element of an array at its field offset.
++        # Clang rejects pointer fields here. Keep other indices outside the field-path DSL.
++        member = member.removesuffix("[0]")
+         found.append((ty, member) if re.fullmatch(r"\w+(\.\w+)*", member) else None)
+     if len(found) != len(ids):
+         return {}
+@@ -1928,6 +2129,9 @@ def main():
+     ap.add_argument("--compiler-header", action="append", default=[],
+                     help="use a Clang resource header for target intrinsics in the emitted C")
+     ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
++    ap.add_argument("--project-headers", help="Also translate every definition in headers under this source root")
++    ap.add_argument("--generated-headers", help="also index project definitions generated in this build tree")
++    ap.add_argument("--function-index", help="Write a JSON list of project function definitions, in source order")
+     ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
+     ap.add_argument("--self-contained", action="store_true",
+                     help="Also emit the header declarations (types, prototypes, globals) the file uses")
+@@ -1935,11 +2139,11 @@ def main():
+     args = ap.parse_args()
+
+     c_name = args.c_name or os.path.basename(args.c_file)
+-    cmd = [args.clang, "-Xclang", "-ast-dump=json", "-fsyntax-only"] + args.extra + [args.c_file]
++    cmd = [args.clang, "-Xclang", "-ast-dump=json", "-fsyntax-only"] + args.extra + ["-fno-color-diagnostics", args.c_file]
+     ast = load_ast(cmd)
+     # The JSON dump omits attribute arguments; the text dump has them, keyed by the same node id.
+     vis = {}
+-    txt = subprocess.run([args.clang, "-Xclang", "-ast-dump", "-fsyntax-only"] + args.extra + [args.c_file],
++    txt = subprocess.run([args.clang, "-Xclang", "-ast-dump", "-fsyntax-only"] + args.extra + ["-fno-color-diagnostics", args.c_file],
+                          capture_output=True, text=True).stdout
+     # Node ids are addresses and differ between the two runs; the dump order is the same.
+     vals = re.findall(r"\bVisibilityAttr 0x[0-9a-f]+ .*?(Hidden|Default|Protected)\b", txt)
+@@ -1990,6 +2194,8 @@ def main():
+         extra_imports=args.import_mod,
+         extra_includes=args.include + args.compiler_header,
+         compiler_headers=compiler_headers,
++        project_headers=args.project_headers,
++        generated_headers=args.generated_headers,
+         local_includes=args.include_local,
+         emit_decls=not args.no_protos,
+         self_contained=args.self_contained,
+@@ -2012,8 +2218,24 @@ def main():
+     collect_atomic(ast)
+     if len(a_ids) == len(a_names):
+         tr.atomic_ops = dict(zip(a_ids, a_names))
+-    tr.asm_texts = asm_texts(ast)
++    tr.asm_texts, spelled_atomics = source_spellings(ast)
++    tr.atomic_ops.update(spelled_atomics)
++    if args.project_headers and any(f in args.extra for f in ("-Wreserved-identifier", "-Weverything")):
++        tr.header_context = HeaderContext([args.clang, "-E", *args.extra, args.c_file], tr.project_path)
+     text = tr.translate(ast)
++    if args.function_index:
++        if not tr.project_headers:
++            ap.error("--function-index needs --project-headers")
++        index = []
++        for decl, origin in declarations_with_sources(ast):
++            if not origin or decl.get("kind") != "FunctionDecl":
++                continue
++            path = tr.project_path(origin)
++            if path is not None and any(
++                    c.get("kind") == "CompoundStmt" for c in decl.get("inner", [])):
++                index.append([path, decl["name"],
++                              decl.get("storageClass", "external"), bool(decl.get("inline"))])
++        Path(args.function_index).write_text(json.dumps(index))
+     if tr.attrs_ignored:
+         sys.stderr.write("note: attributes not carried over: " + ", ".join(sorted(tr.attrs_ignored)) + "\n")
+     if args.out:

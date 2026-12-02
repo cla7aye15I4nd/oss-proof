@@ -53,18 +53,8 @@ theorem gzwa_stream_untouched_x {tags : TypeEnv} {gEnv : Env}
     have hne : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
     have hst_f : readField? tags m (.ptr p.1 0) "z_stream_s" "state" = some (.ptr p.2.stBid 0) :=
       hp.state_eq
-    cases hsb_b : m.blocks p.1 with
-    | some _ => rfl
-    | none =>
-      exfalso
-      unfold readField? Sem.readVal at hst_f
-      dsimp only [bind, Option.bind] at hst_f
-      cases hlay : fieldLayout? tags (.structTy "z_stream_s") "state" with
-      | none => simp [hlay] at hst_f
-      | some fl =>
-        simp only [hlay] at hst_f
-        cases hu : fl.2.unqual <;> simp [hu, hsb_b, Mem.readBytes, CTy.intKind?, CTy.unqual] at hst_f
-        exact absurd hst_f.1 hne
+    obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hne hst_f
+    simp [live]
   have hsb_eq : m'.blocks p.1 = m.blocks p.1 :=
     OSLocalEffect.blocks_eq_of_isSome heff hst_some hsb.1 hsb.2.1 hsb.2.2.1 hsb.2.2.2.1 hsb.2.2.2.2
   have hpres_own : ∀ b ∈ p.2.ownedList, m'.blocks b = m.blocks b := by

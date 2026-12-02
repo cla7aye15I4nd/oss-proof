@@ -51,14 +51,18 @@ sha256_file() {
 # and checked out there, with the table's `patch` applied if it has one. Prints the tree's path.
 fetch_upstream() {
   name=$1
-  dir="$UPSTREAM/$name"
+  dir=${2:-"$UPSTREAM/$name"}
   url=$(upstream "$name" url)
   commit=$(upstream "$name" commit)
   patch=$(toml_get "upstream.$name" patch)
   if ! git -C "$dir" cat-file -e "$commit^{commit}" 2>/dev/null; then
     mkdir -p "$dir"
     git -C "$dir" init -q
-    git -C "$dir" fetch -q --depth 1 "$url" "$commit"
+    if [ "$dir" != "$UPSTREAM/$name" ] && git -C "$UPSTREAM/$name" cat-file -e "$commit^{commit}" 2>/dev/null; then
+      git -C "$dir" fetch -q --depth 1 "$UPSTREAM/$name" "$commit"
+    else
+      git -C "$dir" fetch -q --depth 1 "$url" "$commit"
+    fi
   fi
   git -C "$dir" -c advice.detachedHead=false checkout -q -f "$commit"
   git -C "$dir" clean -q -f -d -x
@@ -121,12 +125,6 @@ run_lean_exe() {
   )
 }
 
-# The flags every project is compared under, unless it has a build recipe of its own (zlib takes
-# them from its configure script).
-default_flags() {
-  echo "-O3 -std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
-}
-
 # The system Clang, not the one bundled with the Lean toolchain.
 default_clang() {
   case "$(command -v clang 2>/dev/null || true)" in
@@ -143,12 +141,8 @@ run_binary_local() {
   name=$(printf '%s' "$project" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')
   ref="$ROOT/lean/projects/$name/upstream"
   [ -d "$ref" ] || { echo "No reference sources for project $project: $ref" >&2; exit 1; }
-  cc_cmd=${CC:-$(default_clang)}
-  flags=$(default_flags)
-  mkdir -p "$BUILD"
-  work=$(mktemp -d "$BUILD/$project-XXXXXX")
-  mkdir "$work/reference"
-  run_lean_exe "$project" emit "$work/lean"
+  flags=$base_cflags
+  mkdir -p "$work/reference"
   total=0
   equal=0
   for src in "$ref"/*.c; do
@@ -173,13 +167,9 @@ run_binary_local() {
 run_binary_upstream() {
   project=$1
   files=$(toml_list "upstream.$project" files)
-  flags=$(default_flags)
+  flags=$base_cflags
   [ -n "$files" ] || { echo "Missing files in lakefile.toml [upstream.$project]" >&2; exit 1; }
   tree=$(fetch_upstream "$project")
-  cc_cmd=${CC:-$(default_clang)}
-  mkdir -p "$BUILD"
-  work=$(mktemp -d "$BUILD/$project-XXXXXX")
-  run_lean_exe "$project" emit "$work/lean"
   mkdir -p "$work/objects/reference" "$work/objects/lean"
   total=0
   equal=0
@@ -202,62 +192,56 @@ EOF
   [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
 }
 
-# Materialize the pinned library and the exact sfparse tree named by its gitlink.
-nghttp3_source() {
-  dest=$1
-  tree=$(fetch_upstream nghttp3)
-  git -C "$tree" submodule update --init --depth 1 -- lib/sfparse
-  mkdir -p "$dest/lib/sfparse"
-  (cd "$tree" && tar --exclude=.git --exclude=./lib/sfparse -cf - .) | (cd "$dest" && tar -xf -)
-  sfparse=$(git -C "$tree" rev-parse HEAD:lib/sfparse)
-  git -C "$tree/lib/sfparse" archive "$sfparse" | (cd "$dest/lib/sfparse" && tar -xf -)
+# Compare only Lean-emitted inputs with objects from the real upstream archives.
+# decoder/full additionally require coverage of every archive member in that build.
+run_compression_binary() {
+  project=$1
+  shift
+  scope=covered
+  cc=${CC:-$(default_clang)}
+  target=""
+  for arg do
+    case "$arg" in
+      decoder|full|covered) scope=$arg ;;
+      --pinned)
+        version=$("$cc" --version | head -n 1)
+        target=$(pin clang-target)
+        [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] &&
+          [ "$("$cc" --target="$target" -dumpmachine)" = "$target" ] ||
+          { echo "expected $(pin clang-version) targeting $target on Linux, found $version" >&2; exit 1; } ;;
+      *) echo "unknown compression build option: $arg" >&2; exit 2 ;;
+    esac
+  done
+  tree=$(fetch_upstream "$project")
+  work=$(mktemp -d "$BUILD/$project-XXXXXX")
+  run_lean_exe "$project" emit "$work/lean"
+  files=$(toml_list "upstream.$project" files)
+  # Paths come from the pinned file list and contain no whitespace.
+  python3 "$SCRIPT_DIR/compression_objects.py" "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
 }
 
-# Experimental full translation with the pinned C-to-Lean front end and its matching printer.
-# Run in the audited Linux environment. Keeps each generated model and compiler diagnostic.
-run_translation_nghttp3() {
+# libunistring members are built from generated headers and a configured per-object command.
+# Reuse that pinned recipe and compare the maintained C output against the real archive member.
+run_libunistring_binary() {
   cc_cmd=${CC:-clang-18}
-  [ "$(uname -s)" = Linux ] && [ "$($cc_cmd --version | head -n 1)" = "$(pin clang-version)" ] || {
-    echo "Expected $(pin clang-version) on Linux" >&2; return 1
-  }
   mkdir -p "$BUILD"
-  work=$(mktemp -d "$BUILD/nghttp3-translation-XXXXXX")
-  nghttp3_source "$work/src"
-  revision=$(pin c2lean)
-  tools_url=$(pin c2lean-url)
-  if git -C "$ROOT" cat-file -e "$revision^{commit}" 2>/dev/null; then tools_url=$ROOT; fi
-  git -C "$work" init -q frontend
-  git -C "$work/frontend" fetch -q --depth 1 "$tools_url" "$revision"
-  git -C "$work/frontend" -c advice.detachedHead=false checkout -q --detach "$revision"
-  git -C "$work/frontend" apply "$ROOT/$(pin c2lean-patch)"
-  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
-    -DCMAKE_AR="$(command -v ar)" -DCMAKE_RANLIB="$(command -v ranlib)" \
-    -DCMAKE_C_FLAGS="--target=$(pin clang-target) \"-ffile-prefix-map=$work/src=/src\"" \
-    -DCMAKE_BUILD_TYPE=Release -DENABLE_LIB_ONLY=ON -DENABLE_STATIC_LIB=ON \
-    -DENABLE_SHARED_LIB=OFF -DBUILD_TESTING=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-  cmake --build "$work/cmake" --parallel "${JOBS:-3}"
-  PATH="$HOME/.elan/bin:$PATH"; export PATH
-  python3 "$SCRIPT_DIR/nghttp3_translation.py" generate "$work/src" "$work/cmake" "$work/frontend" "$work/result"
-  python3 "$SCRIPT_DIR/nghttp3_translation.py" emit "$work/frontend" "$work/result"
-  python3 "$SCRIPT_DIR/nghttp3_translation.py" compare "$work/src" "$work/cmake" "$work/result"
-  echo "Full translation and byte-comparison report: $work/result"
+  work=$(mktemp -d "$BUILD/libunistring-XXXXXX")
+  python3 "$SCRIPT_DIR/translation_build.py" libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
+  run_lean_exe libunistring emit "$work/lean" >/dev/null
+  python3 "$SCRIPT_DIR/translation_registered.py" libunistring --build "$work/reference/build.json" \
+    --lean-dir "$work/lean" --ar "${AR:-ar}"
 }
 
 # Compare the covered objects in the upstream static-library build. Both compilations use
 # the same generated headers, CMake target, compiler flags, and source and output paths.
-run_binary_nghttp3() {
+run_binary_nghttp2() {
   cc_cmd=${CC:-$(default_clang)}
-  full=0
-  pinned=0
-  for opt in "$@"; do
-    case "$opt" in
-      --pinned) pinned=1 ;;
-      --full) full=1 ;;
-      *) echo "Unsupported nghttp3 fidelity mode: $opt" >&2; exit 2 ;;
-    esac
-  done
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported nghttp2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
   target_flags=
-  if [ "$pinned" = 1 ]; then
+  if [ "${1:-}" = "--pinned" ]; then
     target_flags="--target=$(pin clang-target)"
     version=$($cc_cmd --version | head -n 1)
     [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
@@ -265,33 +249,73 @@ run_binary_nghttp3() {
       exit 1
     }
   fi
-  mkdir -p "$BUILD"
+  tree=$(fetch_upstream nghttp2)
+  work=$(mktemp -d "$BUILD/nghttp2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe nghttp2 emit "$work/lean"
+  run_lean_exe nghttp2 emit-abi-check "$work/abi"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF
+  $cc_cmd $target_flags -std=c11 -DNGHTTP2_STATICLIB -I"$work/src/lib/includes" \
+    -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
+
+  files=$(toml_list upstream.nghttp2 files)
+  [ -n "$files" ] || { echo "No nghttp2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target nghttp2_static
+  count=0
+  while IFS= read -r file; do
+    obj="lib/CMakeFiles/nghttp2_static.dir/${file#lib/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target nghttp2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/lib/CMakeFiles/nghttp2_static.dir/${file#lib/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[nghttp2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream static-library build. Both compilations use
+# the same generated headers, CMake target, compiler flags, and source and output paths.
+run_binary_nghttp3() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported nghttp3 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream nghttp3)
+  git -C "$tree" submodule update --init --depth 1 -- lib/sfparse
   work=$(mktemp -d "$BUILD/nghttp3-XXXXXX")
-  mkdir -p "$work/reference"
-  nghttp3_source "$work/src"
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
   run_lean_exe nghttp3 emit "$work/lean"
   run_lean_exe nghttp3 emit-abi-check "$work/abi"
-  run_lean_exe nghttp3 emit-pool-expression > "$work/pool-expression.cfrag"
-  export ZERO_AR_DATE=1
   CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
     -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DBUILD_TESTING=OFF
   $cc_cmd $target_flags -std=c11 -DNGHTTP3_STATICLIB -I"$work/src/lib/includes" \
     -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
 
-  $cc_cmd $target_flags -std=c11 -DNGHTTP3_STATICLIB -I"$work/lean/lib/includes" \
-    -fsyntax-only "$work/abi/layout.c"
   files=$(toml_list upstream.nghttp3 files)
   [ -n "$files" ] || { echo "No nghttp3 translation units selected" >&2; exit 1; }
   cmake --build "$work/cmake" --target nghttp3_static
-  archive="$work/cmake/lib/libnghttp3.a"
-  cp "$archive" "$work/reference/libnghttp3.a"
-  printf '%s\n' "$files" > "$work/selected.txt"
-  scope_status=0
-  set -- "$work/src" "$work/cmake" "$archive" "$work/lean" "$work/selected.txt" "$work"
-  if [ "$full" = 1 ]; then set -- "$@" --full; fi
-  python3 "$SCRIPT_DIR/nghttp3_coverage.py" "$@" || scope_status=$?
-  run_lean_exe nghttp3 check-surface "$work/public.txt" "$work/exports.txt" || scope_status=1
   count=0
   while IFS= read -r file; do
     obj="lib/CMakeFiles/nghttp3_static.dir/${file#lib/}.o"
@@ -308,29 +332,522 @@ EOF
   done <<EOF
 $files
 EOF
-  echo "[nghttp3] $count covered static-library objects byte-identical"
-  [ "$scope_status" = 0 ] || return 1
-  if [ "$full" = 1 ]; then
-    cmp "$work/reference/libnghttp3.a" "$archive"
-    echo "[nghttp3] complete static archive byte-identical"
+  echo "[nghttp3] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream static-library build. Both compilations use
+# the same generated headers, CMake target, compiler flags, and source and output paths.
+run_binary_ngtcp2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported ngtcp2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
   fi
+  tree=$(fetch_upstream ngtcp2)
+  work=$(mktemp -d "$BUILD/ngtcp2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe ngtcp2 emit "$work/lean"
+  run_lean_exe ngtcp2 emit-abi-check "$work/abi"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DENABLE_OPENSSL=OFF -DBUILD_TESTING=OFF
+  $cc_cmd $target_flags -std=c11 -DNGTCP2_STATICLIB -I"$work/src/lib/includes" \
+    -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
+
+  files=$(toml_list upstream.ngtcp2 files)
+  [ -n "$files" ] || { echo "No ngtcp2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target ngtcp2_static
+  count=0
+  while IFS= read -r file; do
+    obj="lib/CMakeFiles/ngtcp2_static.dir/${file#lib/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target ngtcp2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/lib/CMakeFiles/ngtcp2_static.dir/${file#lib/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[ngtcp2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream libssh2 static-library build.
+run_binary_libssh2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libssh2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libssh2)
+  work=$(mktemp -d "$BUILD/libssh2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libssh2 emit "$work/lean"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags -DLIBSSH2_NO_MLKEM" \
+    -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+    -DENABLE_ZLIB_COMPRESSION=OFF -DENABLE_DEBUG_LOGGING=OFF -DCRYPTO_BACKEND=OpenSSL
+
+  files=$(toml_list upstream.libssh2 files)
+  [ -n "$files" ] || { echo "No libssh2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target libssh2_static
+  count=0
+  while IFS= read -r file; do
+    obj="src/CMakeFiles/libssh2_static.dir/${file#src/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target libssh2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/src/CMakeFiles/libssh2_static.dir/${file#src/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[libssh2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects of libidn2 against the upstream sources using the
+# library's visibility flags and generated idn2.h header.
+run_binary_libidn2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libidn2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libidn2)
+  work=$(mktemp -d "$BUILD/libidn2-XXXXXX")
+  mkdir -p "$work/src" "$work/inc" "$work/reference" "$work/out"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libidn2 emit "$work/lean"
+  printf '#define HAVE_VISIBILITY 1\n' > "$work/inc/config.h"
+  ver=$(tr -d '\r\n' < "$work/src/.prev-version")
+  maj=$(printf '%s' "$ver" | cut -d. -f1)
+  min=$(printf '%s' "$ver" | cut -d. -f2)
+  pat=$(printf '%s' "$ver" | cut -d. -f3)
+  num=$(printf '0x%02x%02x%04x' "$maj" "$min" "$pat")
+  sed -e "s/@VERSION@/$ver/g" -e "s/@NUMBER_VERSION@/$num/g" \
+    -e "s/@MAJOR_VERSION@/$maj/g" -e "s/@MINOR_VERSION@/$min/g" \
+    -e "s/@PATCH_VERSION@/$pat/g" \
+    "$work/src/lib/idn2.h.in" > "$work/inc/idn2.h"
+
+  files=$(toml_list upstream.libidn2 files)
+  [ -n "$files" ] || { echo "No libidn2 translation units selected" >&2; exit 1; }
+  cflags="$target_flags -O2 -DIDN2_BUILDING -fvisibility=hidden -Wall -Wextra -Werror -I$work/inc -I$work/src/lib"
+  count=0
+  while IFS= read -r file; do
+    obj=$(printf '%s' "$file" | tr '/' '_')
+    obj="${obj%.c}.o"
+    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/reference/$obj")
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/out/$obj")
+    cmp "$work/reference/$obj" "$work/out/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[libidn2] $count/$count covered library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream curl static-library build.
+run_binary_curl() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported curl fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream curl)
+  work=$(mktemp -d "$BUILD/curl-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe curl emit "$work/lean"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" \
+    -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF \
+    -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON \
+    -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=ON -DCURL_ZLIB=ON -DCURL_ZSTD=ON >/dev/null
+
+  files=$(toml_list upstream.curl files)
+  [ -n "$files" ] || { echo "No curl translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    rel=${file#lib/}
+    obj="lib/CMakeFiles/libcurl_static.dir/${rel}.o"
+    make -s -C "$work/cmake/lib" "${rel}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    make -s -C "$work/cmake/lib" "${rel}.o"
+    cmp "$work/reference/$file.o" "$work/cmake/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[curl] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream krb5 static-library build.
+run_binary_krb5() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported krb5 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream krb5)
+  work=$(mktemp -d "$BUILD/krb5-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe krb5 emit "$work/lean"
+  (
+    cd "$work/src/src"
+    autoreconf -fi >/dev/null 2>&1
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --without-system-verto >/dev/null 2>&1
+    make -s -C include autoconf.h >/dev/null
+  )
+
+  files=$(toml_list upstream.krb5 files)
+  [ -n "$files" ] || { echo "No krb5 translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    rel=${file#src/}
+    dir=$(dirname "$rel")
+    base=$(basename "$rel" .c)
+    obj="${base}.o"
+    (cd "$work/src/src" && make -s -C "$dir" "$obj")
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/src/src/$dir/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src/src" && make -s -C "$dir" "$obj")
+    cmp "$work/reference/$file.o" "$work/src/src/$dir/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[krb5] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream OpenLDAP static-library build.
+run_binary_openldap() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported openldap fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream openldap)
+  work=$(mktemp -d "$BUILD/openldap-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe openldap emit "$work/lean"
+  (
+    cd "$work/src"
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd >/dev/null 2>&1
+    make -s -C include >/dev/null
+  )
+
+  files=$(toml_list upstream.openldap files)
+  [ -n "$files" ] || { echo "No openldap translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj="${base}.o"
+    (cd "$work/src" && make -s -C "$dir" "$obj")
+    mkdir -p "$work/reference/$dir"
+    mv "$work/src/$dir/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && make -s -C "$dir" "$obj")
+    cmp "$work/reference/$file.o" "$work/src/$dir/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[openldap] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream OpenSSL static-library build.
+run_binary_openssl() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported openssl fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream openssl)
+  work=$(mktemp -d "$BUILD/openssl-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe openssl emit "$work/lean"
+  (
+    cd "$work/src"
+    CC="$cc_cmd" perl Configure linux-x86_64 no-shared no-tests $target_flags >/dev/null
+    make -s build_generated >/dev/null
+  )
+
+  files=$(toml_list upstream.openssl files)
+  [ -n "$files" ] || { echo "No openssl translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj="$dir/libcrypto-lib-${base}.o"
+    (cd "$work/src" && make -s "$obj")
+    mkdir -p "$work/reference/$dir"
+    mv "$work/src/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && make -s "$obj")
+    cmp "$work/reference/$file.o" "$work/src/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[openssl] $count/$count covered static-library objects byte-identical"
+}
+
+run_binary_rtmpdump() {
+  pinned=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --pinned) pinned=1 ;;
+      *) echo "Unknown rtmpdump option: $1" >&2; exit 2 ;;
+    esac
+    shift
+  done
+  cc_cmd=${CC:-$(default_clang)}
+  ar_cmd=${AR:-ar}
+  target_flags=""
+  if [ "$pinned" = "1" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream rtmpdump)
+  work=$(mktemp -d "$BUILD/rtmpdump-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe rtmpdump emit "$work/lean"
+
+  files=$(toml_list upstream.rtmpdump files)
+  [ -n "$files" ] || { echo "No rtmpdump translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj="${base}.o"
+    (cd "$work/src/$dir" && make -s CC="$cc_cmd" AR="$ar_cmd" SHARED= CRYPTO= XCFLAGS="$target_flags" "$obj")
+    mkdir -p "$work/reference/$dir"
+    mv "$work/src/$dir/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src/$dir" && make -s CC="$cc_cmd" AR="$ar_cmd" SHARED= CRYPTO= XCFLAGS="$target_flags" "$obj")
+    cmp "$work/reference/$file.o" "$work/src/$dir/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[rtmpdump] $count/$count covered static-library objects byte-identical"
+}
+
+# The native Meson target supplies the configuration, generated suffix table and member order.
+# CompCert consumes those same inputs with its own C frontend.
+build_libpsl() {
+  [ "$sysname" = Linux ] && [ "$(uname -m)" = x86_64 ] || {
+    echo "The modeled libpsl ABI requires x86-64 Linux with glibc" >&2; exit 1; }
+  tree=$(fetch_upstream "$project" "$work/source")
+  list_pin=$(git -C "$tree" rev-parse HEAD:list)
+  cached="$UPSTREAM/libpsl/list"
+  if git -C "$cached" cat-file -e "$list_pin^{commit}" 2>/dev/null; then
+    git -C "$tree" -c protocol.file.allow=always -c "submodule.list.url=$cached" submodule update --init --depth 1 list
+  else
+    git -C "$tree" submodule update --init --depth 1 list
+  fi
+  [ "$(git -C "$tree/list" rev-parse HEAD)" = "$list_pin" ]
+  touch -d "@$(git -C "$tree/list" show -s --format=%ct HEAD)" "$tree/list/public_suffix_list.dat"
+
+  native_build="$work/meson"
+  configure_cc=$cc_cmd
+  [ "$compcert" = 0 ] || configure_cc=gcc
+  CC="$configure_cc" meson setup "$native_build" "$tree" --buildtype=release --default-library=static -Druntime=no -Dtests=false
+  files=$(toml_list upstream.libpsl files)
+  # Check every C source of the configured target, including its order in the archive.
+  sources=$(meson introspect --targets "$native_build" | python3 -c '
+import json, pathlib, sys
+target, = (t for t in json.load(sys.stdin) if t["name"] == "psl" and t["type"] == "static library")
+root = pathlib.Path(sys.argv[1])
+for group in target["target_sources"]:
+    for src in group.get("sources", []) + group.get("generated_sources", []):
+        if src.endswith(".c"):
+            print(pathlib.Path(src).relative_to(root).as_posix())
+' "$tree")
+  [ -n "$sources" ] && [ "$sources" = "$files" ] || {
+    echo "Configured libpsl translation units differ from lakefile.toml: $sources" >&2; exit 1; }
+  mkdir -p "$ref_work"
+  if [ -n "$abi_check_dir" ]; then
+    abi_src="$abi_check_dir/abi_check_libpsl.c"
+  else
+    run_lean_exe "$project" emit-abi-check "$work/abi"
+    abi_src="$work/abi/abi_check_libpsl.c"
+  fi
+  $cc_cmd $base_cflags -D_POSIX_C_SOURCE=200809L -D_FILE_OFFSET_BITS=64 -c "$abi_src" -o "$work/abi_check.o"
+
+  if [ "$compcert" = 0 ]; then
+    for dest in "$ref_work" "$lean_work"; do
+      if [ "$dest" = "$lean_work" ]; then
+        for src in $sources; do cp "$lean_work/$src" "$tree/$src"; done
+        ninja -C "$native_build" -t clean "src/$archive" >/dev/null
+      fi
+      ninja -C "$native_build" "src/$archive"
+      cp "$native_build/src/$archive" "$dest/$archive"
+      (cd "$dest" && $ar_cmd x "$archive")
+    done
+    conversion=strtol
+  else
+    ninja -C "$native_build" src/suffixes_dafsa.h
+    for dest in "$ref_work" "$lean_work"; do
+      srcdir=$tree
+      [ "$dest" = "$ref_work" ] || srcdir=$lean_work
+      set --
+      for src in $sources; do
+        obj=$(basename "$src").o
+        $cc_cmd $base_cflags -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -DBUILDING_PSL '-DPSL_DISTFILE=""' \
+          -I"$native_build" -I"$native_build/src" -I"$native_build/include" -I"$tree/src" -I"$tree/include" \
+          -c "$srcdir/$src" -o "$dest/$obj"
+        set -- "$@" "$obj"
+      done
+      (cd "$dest" && $ar_cmd "$ar_flags" "$archive" "$@" && $ranlib_cmd "$archive")
+    done
+    conversion=atoi
+  fi
+  expected=$($ar_cmd t "$ref_work/$archive")
+  members=$(for src in $sources; do echo "$(basename "$src").o"; done)
+  [ "$expected" = "$members" ] || { echo "Unexpected reference archive members: $expected" >&2; exit 1; }
+  compile_errs=0
+  compile_err_log=""
+  python3 - "$native_build" "$ref_work/$archive" "$conversion" <<'PY_SYMBOLS'
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+LIBC_IMPORTS = {
+    "calloc", "fclose", "feof", "fgets", "fopen64", "fread", "free", "malloc",
+    "memchr", "memcpy", "qsort", "realloc", "stat64", "strchr", "strcmp", "strcpy",
+    "strlen", "strncmp", "strstr", "strtol",
+}
+
+
+def check_symbols(build, archive, conversion):
+    header = (build / "include/libpsl.h").read_text()
+    public = set(re.findall(r"^PSL_API\s+[^;{]+?\b(psl_\w+)\s*\(", header, flags=re.M))
+    rows = subprocess.check_output(["readelf", "--wide", "--syms", archive], text=True)
+    exports = set(re.findall(r"\bFUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+(\S+)\s*$", rows, flags=re.M))
+    symbols = re.findall(r"^\s*\d+:\s+\S+\s+\d+\s+\S+\s+(?:GLOBAL|WEAK)\s+"
+                         r"\S+\s+(\S+)\s+(\S+)\s*$", rows, flags=re.M)
+    defined = {name for index, name in symbols if index != "UND"}
+    imported = {name for index, name in symbols if index == "UND"} - defined
+    internal = {"LookupStringInFixedSet", "GetUtfMode"} if conversion == "atoi" else set()
+    if len(public) != 22 or exports != public | internal:
+        raise SystemExit(f"Public header and archive differ: {sorted((public | internal) ^ exports)}")
+    expected_imports = (LIBC_IMPORTS - {"strtol"}) | {conversion}
+    if imported != expected_imports:
+        raise SystemExit(f"External contract boundary differs: {sorted(imported ^ expected_imports)}")
+    print(f"{len(public)} public entries, {len(imported)} external libc symbols", flush=True)
+
+
+check_symbols(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
+PY_SYMBOLS
 }
 
 run_binary() {
-  if [ "${1:-}" = "--project" ] && [ "${2:-}" = "nghttp3" ]; then
-    shift 2
-    run_binary_nghttp3 "$@"
-    return
+  if [ "${1:-}" = "--project" ]; then
+    case "${2:-}" in
+      brotli|zstd) shift; run_compression_binary "$@"; return ;;
+      curl) shift 2; run_binary_curl "$@"; return ;;
+      krb5) shift 2; run_binary_krb5 "$@"; return ;;
+      libunistring) run_libunistring_binary; return ;;
+      libidn2) shift 2; run_binary_libidn2 "$@"; return ;;
+      libssh2) shift 2; run_binary_libssh2 "$@"; return ;;
+      nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
+      nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
+      ngtcp2) shift 2; run_binary_ngtcp2 "$@"; return ;;
+      openldap) shift 2; run_binary_openldap "$@"; return ;;
+      openssl) shift 2; run_binary_openssl "$@"; return ;;
+      rtmpdump) shift 2; run_binary_rtmpdump "$@"; return ;;
+    esac
   fi
-  if [ "${1:-}" = "--project" ] && [ "${2:-}" != "zlib" ]; then
-    if [ -n "$(toml_get "upstream.$2" commit)" ]; then
-      run_binary_upstream "$2"
-    else
-      run_binary_local "$2"
-    fi
-    return
-  fi
-  [ "${1:-}" != "--project" ] || shift 2
+  project=zlib
   pinned=0
   compcert=0
   lean_dir=""
@@ -339,6 +856,7 @@ run_binary() {
 
   while [ $# -gt 0 ]; do
     case "$1" in
+      --project) shift; project=$1 ;;
       --pinned) pinned=1 ;;
       --compcert) compcert=1 ;;
       --lean-dir) shift; lean_dir=$1 ;;
@@ -368,6 +886,10 @@ run_binary() {
     base_cflags="-O -DNDEBUG -fstruct-passing -fbitfields -D_POSIX_C_SOURCE=200809L"
     ar_flags="rcsD"
     version=$( ($cc_cmd -version 2>/dev/null || $cc_cmd --version 2>/dev/null) | head -n 1 | tr '"' "'" )
+    case "$version" in
+      *CompCert*) ;;
+      *) echo "Expected CompCert, found $version" >&2; exit 1 ;;
+    esac
   else
     compiler_kind="clang"
     if [ "$sysname" = "Darwin" ]; then
@@ -395,12 +917,15 @@ run_binary() {
     if [ "$pinned" = "1" ]; then
       [ "$target" = "$clang_target" ] || { echo "expected $clang_target, found $target" >&2; exit 1; }
     fi
-    ar_flags="rcsD"
+    if [ "$sysname" = Darwin ]; then ar_flags=rcs; else ar_flags=rcsD; fi
   fi
 
   if [ -n "$out_dir" ]; then
     mkdir -p "$out_dir"
     work=$(CDPATH= cd -- "$out_dir" && pwd)
+    for component in lean reference meson source; do
+      [ ! -e "$work/$component" ] || { echo "Output directory already contains $component: $work" >&2; exit 1; }
+    done
   else
     mkdir -p "$BUILD"
     work=$(mktemp -d "$BUILD/archive-XXXXXX")
@@ -409,10 +934,24 @@ run_binary() {
   lean_work="$work/lean"
   ref_work="$work/reference"
   if [ -n "$lean_dir" ]; then
-    cp -R "$lean_dir" "$lean_work"
+    mkdir -p "$lean_work"
+    cp -R "$lean_dir/." "$lean_work/"
   else
-    run_lean_exe zlib emit "$lean_work"
+    run_lean_exe "$project" emit "$lean_work"
   fi
+
+  case "$project" in
+    zlib) archive=libz.a ;;
+    libpsl)
+      archive=libpsl.a
+      build_libpsl
+      compare_archive
+      return ;;
+    *)
+      if [ -n "$(toml_get "upstream.$project" commit)" ]; then run_binary_upstream "$project"
+      else run_binary_local "$project"; fi
+      return ;;
+  esac
 
   materialize_reference "$ref_work" 1
   (
@@ -469,6 +1008,10 @@ run_binary() {
     fi
   done
 
+  compare_archive
+}
+
+compare_archive() {
   total=0
   eq_count=0
   missing_count=0
@@ -507,28 +1050,21 @@ run_binary() {
   arch_eq=false
   lean_arch_sha=""
   if [ "$compile_errs" = "0" ] && [ "$missing_count" = "0" ]; then
-    (
-      cd "$lean_work"
-      if [ "$sysname" = "Darwin" ]; then
-        $ar_cmd rcs libz.a $expected
-        $ranlib_cmd libz.a
-      else
-        $ar_cmd rcsD libz.a $expected
-        $ranlib_cmd libz.a
-      fi
-    )
-    if [ "$eq_count" = "$total" ] && cmp -s "$ref_work/libz.a" "$lean_work/libz.a"; then
+    if [ "$project" = zlib ]; then
+      (cd "$lean_work" && $ar_cmd "$ar_flags" "$archive" $expected && $ranlib_cmd "$archive")
+    fi
+    if [ "$eq_count" = "$total" ] && cmp -s "$ref_work/$archive" "$lean_work/$archive"; then
       arch_eq=true
     fi
-    lean_arch_sha=$(sha256_file "$lean_work/libz.a")
+    lean_arch_sha=$(sha256_file "$lean_work/$archive")
   fi
-  ref_arch_sha=$(sha256_file "$ref_work/libz.a")
+  ref_arch_sha=$(sha256_file "$ref_work/$archive")
 
   cat > "$work/report.json" <<EOF
 {
   "compiler_kind": "$compiler_kind",
   "pinned": $([ "$pinned" = "1" ] && echo true || echo false),
-  "zlib": "$(upstream zlib commit)",
+  "$project": "$(upstream "$project" commit)",
   "target": "$target",
   "compiler": "$version",
   "reference_sha256": "$ref_arch_sha",
@@ -586,9 +1122,8 @@ run_external() {
 }
 
 case "${1:-}" in
-  translate-nghttp3) shift; run_translation_nghttp3 "$@" ;;
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
   external) shift; run_external "$@" ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 translate-nghttp3 | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac

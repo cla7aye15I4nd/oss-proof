@@ -169,6 +169,7 @@ syntax (name := cParamFnPtr) atomic(c_ty_spec c_ptr_mod* "(" "*" (cIdent)? ")") 
 syntax (name := cParamSimple) c_ty_spec c_ptr_mod* (cIdent)? ("[" (c_expr)? "]")* : c_param
 
 syntax (name := cFieldDecl) c_ty_spec c_init_decl,+ : c_field_decl
+syntax (name := cFieldBits) c_ty_spec (cIdent)? ":" num : c_field_decl
 
 -- Expressions (prec 95 postfix down to 10 comma)
 syntax:max (name := cLitExpr) num (noWs cLitSuffix)? : c_expr
@@ -187,7 +188,6 @@ syntax:95 (name := cArrow) c_expr:95 "->" cIdent : c_expr
 syntax:95 (name := cPostInc) c_expr:95 "++" : c_expr
 syntax:95 (name := cPostDec) c_expr:95 ".-" : c_expr
 
-syntax:max (name := cUnsafeLP64Cast) "unsafe" "[" "lp64_ptr_roundtrip" "]" "{" c_expr "}" : c_expr
 syntax:85 (name := cCast) (priority := high) atomic("(" c_ty ")") c_expr:85 : c_expr
 syntax:85 (name := cPreInc) "++" c_expr:85 : c_expr
 syntax:85 (name := cPreDec) ".-" c_expr:85 : c_expr
