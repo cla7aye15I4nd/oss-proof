@@ -10,6 +10,8 @@ Proves all **31** public APIs of `nghttp2_callbacks.c` (100% of the TU):
   `SepLogic.PCM` lemma `cb_setter_call_ok`).
 -/
 
+set_option maxRecDepth 20000
+
 namespace Nghttp2.Proof.Callbacks
 
 open Machine C99 C99.Sem C99.Spec C99.Proof C99.Logic SepLogic.PCM
@@ -272,7 +274,7 @@ theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
   have hal8 : alignofTy linked.tags (.ptr .void) = 8 := alignofTy_scalar linked.tags (rfl : scalarKind? (.ptr .void) = some .ptr)
   rw [hsz8] at hoin; rw [hal8] at hoal
   let sizeTy := CTy.typedef "size_t" (.int .u64)
-  have hfnCalloc : linked.fns "calloc" = none := rfl
+  have hfnCalloc : linked.fns "calloc" = none := linked_fns_calloc
   have hprotoCalloc : linked.fnProtos "calloc" = some (.ptr .void, [sizeTy, sizeTy], false) := rfl
   have hnomemLookup : versionEnv.lookup "NGHTTP2_ERR_NOMEM" = none := rfl
   have hcallocLookup : versionEnv.lookup "calloc" = none := rfl
@@ -587,7 +589,7 @@ theorem free_del_call_ok {gb sb str eb prog env m0 os0}
   obtain ⟨s, hcall⟩ := hcall
   refine ⟨s, hcall, ?_⟩
   let pty := CTy.ptr (.typedef tag (.structTy tag))
-  have hfnFree : linked.fns "free" = none := rfl
+  have hfnFree : linked.fns "free" = none := linked_fns_free
   have hprotoFree : linked.fnProtos "free" = some (.void, [.ptr .void], false) := rfl
   have hfreeLookup : versionEnv.lookup "free" = none := rfl
   have hstatFn : linked.fnStatics fnName = [] := rfl

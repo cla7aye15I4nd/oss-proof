@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,11 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.HdHuffman
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin hdHuffmanTU "lib/nghttp2_hd_huffman.c"
 
@@ -225,7 +231,12 @@ c_fn int nghttp2_hd_huff_encode(nghttp2_bufs * bufs, const uint8_t * src, size_t
   return 0;
 }
 
-c_fn void nghttp2_hd_huff_decode_context_init(nghttp2_hd_huff_decode_context * ctx) {
+c_fn void nghttp2_hd_huff_decode_context_init(nghttp2_hd_huff_decode_context * ctx)
+  requires struct_cell(ctx, lean("nghttp2_hd_huff_decode_context"));
+  modifies ctx;
+  ensures field_eq(ctx, lean("nghttp2_hd_huff_decode_context"), lean("fstate"), lean(Machine.Val.int .u16 0)) &&
+          field_eq(ctx, lean("nghttp2_hd_huff_decode_context"), lean("flags"), lean(Machine.Val.int .u8 1));
+{
   ctx->fstate = 0;
   ctx->flags = 1U;
 }
@@ -253,7 +264,11 @@ c_fn nghttp2_ssize nghttp2_hd_huff_decode(nghttp2_hd_huff_decode_context * ctx, 
   return (nghttp2_ssize)srclen;
 }
 
-c_fn int nghttp2_hd_huff_decode_failure_state(nghttp2_hd_huff_decode_context * ctx) {
+c_fn int nghttp2_hd_huff_decode_failure_state(nghttp2_hd_huff_decode_context * ctx)
+  requires field_init(ctx, lean("nghttp2_hd_huff_decode_context"), lean("fstate"));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return ctx->fstate == 256;
 }
 

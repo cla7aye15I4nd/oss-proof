@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,11 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Pq
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq_pre [tags, m] := Nghttp2.Spec.FieldEq
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin pqTU "lib/nghttp2_pq.c"
 
@@ -275,7 +281,19 @@ c_fn int nghttp2_pq_push(nghttp2_pq * pq, nghttp2_pq_entry * item) {
   return 0;
 }
 
-c_fn nghttp2_pq_entry * nghttp2_pq_top(nghttp2_pq * pq) {
+c_fn nghttp2_pq_entry * nghttp2_pq_top(nghttp2_pq * pq)
+  requires field_eq_pre(pq, lean("nghttp2_pq"), lean("length"), lean(Machine.Val.int .u64 0)) ||
+           (field_init(pq, lean("nghttp2_pq"), lean("length")) &&
+            lean(∃ qb qoff v,
+              C99.Spec.readField? tags m pq "nghttp2_pq" "q" = some (.ptr qb qoff) ∧
+              C99.Sem.readVal tags m qb qoff (.ptr (.structTy "nghttp2_pq_entry")) = some v));
+  modifies nothing;
+  ensures lean((C99.Spec.readField? tags m pq "nghttp2_pq" "length" = some (.int .u64 0) → ret = .null) ∧
+               (∀ len : BitVec 64, C99.Spec.readField? tags m pq "nghttp2_pq" "length" = some (.int .u64 len) →
+                 len ≠ 0 → ∃ qb qoff,
+                   C99.Spec.readField? tags m pq "nghttp2_pq" "q" = some (.ptr qb qoff) ∧
+                   C99.Sem.readVal tags m qb qoff (.ptr (.structTy "nghttp2_pq_entry")) = some ret));
+{
   if (pq->length == 0) {
     return ((void *)0);
   } else {
@@ -335,11 +353,19 @@ c_fn void nghttp2_pq_remove(nghttp2_pq * pq, nghttp2_pq_entry * item) {
   }
 }
 
-c_fn int nghttp2_pq_empty(nghttp2_pq * pq) {
+c_fn int nghttp2_pq_empty(nghttp2_pq * pq)
+  requires field_init(pq, lean("nghttp2_pq"), lean("length"));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return pq->length == 0;
 }
 
-c_fn size_t nghttp2_pq_size(nghttp2_pq * pq) {
+c_fn size_t nghttp2_pq_size(nghttp2_pq * pq)
+  requires field_init(pq, lean("nghttp2_pq"), lean("length"));
+  modifies nothing;
+  ensures field_eq(pq, lean("nghttp2_pq"), lean("length"), lean(Machine.Val.int .u64 ret.toBitVec));
+{
   return pq->length;
 }
 

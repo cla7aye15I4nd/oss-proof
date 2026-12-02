@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,13 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.OutboundItem
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_init_post [tags, m'] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq_pre [tags, m] := Nghttp2.Spec.FieldEq
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin outboundItemTU "lib/nghttp2_outbound_item.c"
 
@@ -360,7 +368,18 @@ c_fn nghttp2_data_provider_wrap * nghttp2_data_provider_wrap_v2(nghttp2_data_pro
   return dpw;
 }
 
-c_fn int nghttp2_data_provider_wrap_contains_read_callback(const nghttp2_data_provider_wrap * dpw) {
+c_fn int nghttp2_data_provider_wrap_contains_read_callback(const nghttp2_data_provider_wrap * dpw)
+  requires lean(∃ ver : BitVec 32,
+             C99.Spec.readField? tags m dpw "nghttp2_data_provider_wrap" "version" = some (.int .i32 ver) ∧
+             (ver.toInt = 1 → ∃ b off foff fty, dpw = .ptr b off ∧
+               C99.fieldLayout? tags (.structTy "nghttp2_data_provider_wrap") "data_prd" = some (foff, fty) ∧
+               (C99.Spec.readField? tags m (.ptr b (Int64.ofInt (off.toInt + foff))) "nghttp2_data_provider" "read_callback").isSome) ∧
+             (ver.toInt = 2 → ∃ b off foff fty, dpw = .ptr b off ∧
+               C99.fieldLayout? tags (.structTy "nghttp2_data_provider_wrap") "data_prd" = some (foff, fty) ∧
+               (C99.Spec.readField? tags m (.ptr b (Int64.ofInt (off.toInt + foff))) "nghttp2_data_provider2" "read_callback").isSome));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   switch (dpw->version) {
   case 1:
     return dpw->data_prd.v1.read_callback != ((void *)0);
@@ -371,7 +390,13 @@ c_fn int nghttp2_data_provider_wrap_contains_read_callback(const nghttp2_data_pr
   }
 }
 
-c_fn void nghttp2_outbound_item_init(nghttp2_outbound_item * item) {
+c_fn void nghttp2_outbound_item_init(nghttp2_outbound_item * item)
+  requires struct_cell(item, lean("nghttp2_outbound_item"));
+  modifies item;
+  ensures field_eq(item, lean("nghttp2_outbound_item"), lean("cycle"), lean(Machine.Val.int .u64 0)) &&
+          field_eq(item, lean("nghttp2_outbound_item"), lean("qnext"), lean(Machine.Val.null)) &&
+          field_eq(item, lean("nghttp2_outbound_item"), lean("queued"), lean(Machine.Val.int .u8 0));
+{
   item->cycle = 0;
   item->qnext = ((void *)0);
   item->queued = 0;
@@ -442,7 +467,21 @@ c_fn void nghttp2_outbound_queue_init(nghttp2_outbound_queue * q) {
   *q = (nghttp2_outbound_queue){ 0, 0, 0 };
 }
 
-c_fn void nghttp2_outbound_queue_push(nghttp2_outbound_queue * q, nghttp2_outbound_item * item) {
+c_fn void nghttp2_outbound_queue_push(nghttp2_outbound_queue * q, nghttp2_outbound_item * item)
+  requires struct_cell(q, lean("nghttp2_outbound_queue")) &&
+           field_init(q, lean("nghttp2_outbound_queue"), lean("n")) &&
+           lean(∃ tail : Machine.Val,
+             C99.Spec.readField? tags m q "nghttp2_outbound_queue" "tail" = some tail ∧
+             (tail = .null ∨
+              (Nghttp2.Spec.StructCell tags owned m tail "nghttp2_outbound_item" ∧
+               ∀ b oq ot, q = .ptr b oq → tail = .ptr b ot →
+                 ot.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_item") : Int) ≤ oq.toInt ∨
+                 oq.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_queue") : Int) ≤ ot.toInt)));
+  modifies lean(fun b => C99.Spec.writes [q] b ∨
+    ∃ off, C99.Spec.readField? tags m q "nghttp2_outbound_queue" "tail" = some (.ptr b off));
+  ensures field_eq(q, lean("nghttp2_outbound_queue"), lean("tail"), item) &&
+          field_init_post(q, lean("nghttp2_outbound_queue"), lean("n"));
+{
   if (q->tail) {
     q->tail = q->tail->qnext = item;
   } else {
@@ -451,7 +490,22 @@ c_fn void nghttp2_outbound_queue_push(nghttp2_outbound_queue * q, nghttp2_outbou
   ++q->n;
 }
 
-c_fn void nghttp2_outbound_queue_pop(nghttp2_outbound_queue * q) {
+c_fn void nghttp2_outbound_queue_pop(nghttp2_outbound_queue * q)
+  requires field_eq_pre(q, lean("nghttp2_outbound_queue"), lean("head"), lean(Machine.Val.null)) ||
+           (struct_cell(q, lean("nghttp2_outbound_queue")) &&
+            field_init(q, lean("nghttp2_outbound_queue"), lean("n")) &&
+            lean(∃ hd : Machine.Val,
+              C99.Spec.readField? tags m q "nghttp2_outbound_queue" "head" = some hd ∧
+              hd ≠ .null ∧
+              Nghttp2.Spec.StructCell tags owned m hd "nghttp2_outbound_item" ∧
+              Nghttp2.Spec.FieldInit tags m hd "nghttp2_outbound_item" "qnext" ∧
+              ∀ b oq oh, q = .ptr b oq → hd = .ptr b oh →
+                oh.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_item") : Int) ≤ oq.toInt ∨
+                oq.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_queue") : Int) ≤ oh.toInt));
+  modifies lean(fun b => C99.Spec.writes [q] b ∨
+    ∃ off, C99.Spec.readField? tags m q "nghttp2_outbound_queue" "head" = some (.ptr b off));
+  ensures field_init_post(q, lean("nghttp2_outbound_queue"), lean("head"));
+{
   nghttp2_outbound_item * item;
   if (!q->head) {
     return;
@@ -465,7 +519,27 @@ c_fn void nghttp2_outbound_queue_pop(nghttp2_outbound_queue * q) {
   .-q->n;
 }
 
-c_fn void nghttp2_outbound_queue_remove(nghttp2_outbound_queue * q, nghttp2_outbound_item * prev, nghttp2_outbound_item * item) {
+c_fn void nghttp2_outbound_queue_remove(nghttp2_outbound_queue * q, nghttp2_outbound_item * prev, nghttp2_outbound_item * item)
+  requires struct_cell(q, lean("nghttp2_outbound_queue")) &&
+           field_init(q, lean("nghttp2_outbound_queue"), lean("tail")) &&
+           field_init(q, lean("nghttp2_outbound_queue"), lean("n")) &&
+           struct_cell(item, lean("nghttp2_outbound_item")) &&
+           field_init(item, lean("nghttp2_outbound_item"), lean("qnext")) &&
+           lean((prev = .null ∨
+                 (Nghttp2.Spec.StructCell tags owned m prev "nghttp2_outbound_item" ∧
+                  (∀ b oq op, q = .ptr b oq → prev = .ptr b op →
+                    op.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_item") : Int) ≤ oq.toInt ∨
+                    oq.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_queue") : Int) ≤ op.toInt) ∧
+                  (∀ b oi op, item = .ptr b oi → prev = .ptr b op →
+                    op.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_item") : Int) ≤ oi.toInt ∨
+                    oi.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_item") : Int) ≤ op.toInt))) ∧
+                ∀ b oq oi, q = .ptr b oq → item = .ptr b oi →
+                  oi.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_item") : Int) ≤ oq.toInt ∨
+                  oq.toInt + (C99.sizeofTy tags (.structTy "nghttp2_outbound_queue") : Int) ≤ oi.toInt);
+  modifies q, prev, item;
+  ensures field_eq(item, lean("nghttp2_outbound_item"), lean("qnext"), lean(Machine.Val.null)) &&
+          field_init_post(q, lean("nghttp2_outbound_queue"), lean("n"));
+{
   if (prev) {
     prev->qnext = item->qnext;
   } else {

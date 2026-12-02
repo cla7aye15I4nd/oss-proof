@@ -83,11 +83,27 @@ theorem extOk_calloc_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret 
   | lseek_ok _ hl => subst hfn; simp at hl
   | _ => simp at hfn
 
+theorem extOk_memcmp_inv {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
+    (h : Libc.ExtOk "memcmp" args m os ret m' os') :
+    ∃ b1 b2 o1 o2 n raw1 raw2 bs1 bs2,
+      args = [.ptr b1 o1, .ptr b2 o2, .int .u64 (BitVec.ofNat 64 n)] ∧
+      ret = .int .i32 (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt) ∧
+      m' = m ∧ os' = os ∧
+      m.readBytes b1 o1 n = some raw1 ∧ Libc.allConcreteBytes raw1 = some bs1 ∧
+      m.readBytes b2 o2 n = some raw2 ∧ Libc.allConcreteBytes raw2 = some bs2 := by
+  generalize hfn : "memcmp" = fn at h
+  cases h with
+  | memcmp_ok b1 b2 o1 o2 n raw1 raw2 bs1 bs2 _ _ hr1 hc1 hr2 hc2 =>
+    exact ⟨b1, b2, o1, o2, n, raw1, raw2, bs1, bs2, rfl, rfl, rfl, rfl, hr1, hc1, hr2, hc2⟩
+  | printf_zero _ hp | printf_ok _ hp => subst hfn; simp at hp
+  | lseek_ok _ hl => subst hfn; simp at hl
+  | _ => simp at hfn
+
 def ng2ExtNoAlloc : ExtHandler :=
-  restrictExt Libc.ExtStep ["memcpy", "memset", "free"]
+  restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free"]
 
 def ng2Ext : ExtHandler :=
-  restrictExt Libc.ExtStep ["memcpy", "memset", "free", "calloc"]
+  restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free", "calloc"]
 
 theorem libcExtStep_total : ∀ sym args m os, ∃ out, Libc.ExtStep sym args m os out := by
   intro sym args m os
@@ -98,15 +114,17 @@ theorem libcExtStep_total : ∀ sym args m os, ∃ out, Libc.ExtStep sym args m 
 
 theorem ng2ExtNoAlloc_oob : ExtOOBPreserved ng2ExtNoAlloc := by
   intro sym args m os ret m' os' hok
-  by_cases hmem : sym ∈ (["memcpy", "memset", "free"] : List String)
+  by_cases hmem : sym ∈ (["memcpy", "memset", "memcmp", "free"] : List String)
   · rw [ng2ExtNoAlloc, restrictExt_mem Libc.ExtStep _ hmem] at hok
     change Libc.ExtOk sym args m os ret m' os' at hok
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl
+    rcases hmem with rfl | rfl | rfl | rfl
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hwr⟩ := extOk_memcpy_inv hok
       exact MemOOBPreserved.of_writeBytes hwr
     · obtain ⟨_, _, _, _, _, _, _, hwr⟩ := extOk_memset_inv hok
       exact MemOOBPreserved.of_writeBytes hwr
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, _, _, _, _, _⟩ := extOk_memcmp_inv hok
+      exact MemOOBPreserved.refl _
     · obtain ⟨_, _, hfree⟩ := extOk_free_inv hok
       rcases hfree with ⟨_, rfl⟩ | ⟨_, _, hf⟩
       · exact MemOOBPreserved.refl _
@@ -115,15 +133,17 @@ theorem ng2ExtNoAlloc_oob : ExtOOBPreserved ng2ExtNoAlloc := by
 
 theorem ng2Ext_oob : ExtOOBPreserved ng2Ext := by
   intro sym args m os ret m' os' hok
-  by_cases hmem : sym ∈ (["memcpy", "memset", "free", "calloc"] : List String)
+  by_cases hmem : sym ∈ (["memcpy", "memset", "memcmp", "free", "calloc"] : List String)
   · rw [ng2Ext, restrictExt_mem Libc.ExtStep _ hmem] at hok
     change Libc.ExtOk sym args m os ret m' os' at hok
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-    rcases hmem with rfl | rfl | rfl | rfl
+    rcases hmem with rfl | rfl | rfl | rfl | rfl
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hwr⟩ := extOk_memcpy_inv hok
       exact MemOOBPreserved.of_writeBytes hwr
     · obtain ⟨_, _, _, _, _, _, _, hwr⟩ := extOk_memset_inv hok
       exact MemOOBPreserved.of_writeBytes hwr
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, _, _, _, _, _⟩ := extOk_memcmp_inv hok
+      exact MemOOBPreserved.refl _
     · obtain ⟨_, _, hfree⟩ := extOk_free_inv hok
       rcases hfree with ⟨_, rfl⟩ | ⟨_, _, hf⟩
       · exact MemOOBPreserved.refl _
@@ -140,7 +160,7 @@ theorem ng2ExtNoAlloc_newBlocksOk (allowed : BlockSet) : ExtNewBlocksOk ng2ExtNo
   intro sym hmem args m os rv m' os' hok b blk' hb'
   change Libc.ExtOk sym args m os rv m' os' at hok
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl
+  rcases hmem with rfl | rfl | rfl | rfl
   · obtain ⟨bd, _, _, _, _, _, _, _, _, _, _, hwr⟩ := extOk_memcpy_inv hok
     by_cases hbd : b = bd
     · subst hbd
@@ -165,6 +185,8 @@ theorem ng2ExtNoAlloc_newBlocksOk (allowed : BlockSet) : ExtNewBlocksOk ng2ExtNo
         exact Or.inl ⟨blk0, hb0, rfl, rfl⟩
     · rw [writeBytes_blocks_ne hwr hbd] at hb'
       exact Or.inl ⟨blk', hb', rfl, rfl⟩
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, rfl, _, _, _, _, _⟩ := extOk_memcmp_inv hok
+    exact Or.inl ⟨blk', hb', rfl, rfl⟩
   · obtain ⟨_, _, hfree⟩ := extOk_free_inv hok
     rcases hfree with ⟨_, rfl⟩ | ⟨bf, _, hf⟩
     · exact Or.inl ⟨blk', hb', rfl, rfl⟩
@@ -1211,15 +1233,36 @@ theorem of_frameHalf_heapBlock {m : Mem} {b : BlockId} {blk : Block}
 theorem ng2ExtNoAlloc_mem_free :
     ∀ args m os out, ng2ExtNoAlloc "free" args m os out ↔ Libc.ExtStep "free" args m os out := by
   intro args m os out
-  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "free"] (f := "free") (by decide)
-  change restrictExt Libc.ExtStep ["memcpy", "memset", "free"] "free" args m os out ↔ _
+  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] (f := "free") (by decide)
+  change restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] "free" args m os out ↔ _
+  rw [h]
+
+theorem ng2ExtNoAlloc_mem_memcpy :
+    ∀ args m os out, ng2ExtNoAlloc "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out := by
+  intro args m os out
+  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] (f := "memcpy") (by decide)
+  change restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] "memcpy" args m os out ↔ _
+  rw [h]
+
+theorem ng2ExtNoAlloc_mem_memset :
+    ∀ args m os out, ng2ExtNoAlloc "memset" args m os out ↔ Libc.ExtStep "memset" args m os out := by
+  intro args m os out
+  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] (f := "memset") (by decide)
+  change restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] "memset" args m os out ↔ _
+  rw [h]
+
+theorem ng2ExtNoAlloc_mem_memcmp :
+    ∀ args m os out, ng2ExtNoAlloc "memcmp" args m os out ↔ Libc.ExtStep "memcmp" args m os out := by
+  intro args m os out
+  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] (f := "memcmp") (by decide)
+  change restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free"] "memcmp" args m os out ↔ _
   rw [h]
 
 theorem ng2Ext_mem_calloc :
     ∀ args m os out, ng2Ext "calloc" args m os out ↔ Libc.ExtStep "calloc" args m os out := by
   intro args m os out
-  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "free", "calloc"] (f := "calloc") (by decide)
-  change restrictExt Libc.ExtStep ["memcpy", "memset", "free", "calloc"] "calloc" args m os out ↔ _
+  have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "memcmp", "free", "calloc"] (f := "calloc") (by decide)
+  change restrictExt Libc.ExtStep ["memcpy", "memset", "memcmp", "free", "calloc"] "calloc" args m os out ↔ _
   rw [h]
 
 /-! ## 5. Structurally-Recursive `enumConst?` Mirror & Direct Internal-Call `WP` Rule -/

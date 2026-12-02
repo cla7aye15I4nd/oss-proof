@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,12 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Rcbuf
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_init_post [tags, m'] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq_pre [tags, m] := Nghttp2.Spec.FieldEq
 
 c_tu_begin rcbufTU "lib/nghttp2_rcbuf.c"
 
@@ -249,7 +256,15 @@ c_fn void nghttp2_rcbuf_del(nghttp2_rcbuf * rcbuf) {
   nghttp2_mem_free2(rcbuf->free, rcbuf, rcbuf->mem_user_data);
 }
 
-c_fn void nghttp2_rcbuf_incref(nghttp2_rcbuf * rcbuf) {
+c_fn void nghttp2_rcbuf_incref(nghttp2_rcbuf * rcbuf)
+  requires field_eq_pre(rcbuf, lean("nghttp2_rcbuf"), lean("ref"), lean(Machine.Val.int .i32 (-1))) ||
+           (struct_cell(rcbuf, lean("nghttp2_rcbuf")) &&
+            lean(∃ v : BitVec Machine.IntKind.i32.bits,
+              C99.Spec.readField? tags m rcbuf "nghttp2_rcbuf" "ref" = some (.int .i32 v) ∧
+              v.toInt < 2147483647));
+  modifies rcbuf;
+  ensures field_init_post(rcbuf, lean("nghttp2_rcbuf"), lean("ref"));
+{
   if (rcbuf->ref == -1) {
     return;
   }
@@ -271,7 +286,11 @@ c_fn nghttp2_vec nghttp2_rcbuf_get_buf(nghttp2_rcbuf * rcbuf) {
   return res;
 }
 
-c_fn int nghttp2_rcbuf_is_static(const nghttp2_rcbuf * rcbuf) {
+c_fn int nghttp2_rcbuf_is_static(const nghttp2_rcbuf * rcbuf)
+  requires field_init(rcbuf, lean("nghttp2_rcbuf"), lean("ref"));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return rcbuf->ref == -1;
 }
 

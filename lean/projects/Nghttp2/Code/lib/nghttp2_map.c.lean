@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,12 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Map
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq_pre [tags, m] := Nghttp2.Spec.FieldEq
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin mapTU "lib/nghttp2_map.c"
 
@@ -491,7 +498,22 @@ c_fn int nghttp2_map_remove(nghttp2_map * map, nghttp2_map_key_type key) {
   }
 }
 
-c_fn void nghttp2_map_clear(nghttp2_map * map) {
+c_fn void nghttp2_map_clear(nghttp2_map * map)
+  requires field_eq_pre(map, lean("nghttp2_map"), lean("size"), lean(Machine.Val.int .u64 0)) ||
+           (struct_cell(map, lean("nghttp2_map")) &&
+            field_init(map, lean("nghttp2_map"), lean("size")) &&
+            lean(∃ hb : BitVec 64, ∃ psl : Machine.Val,
+              C99.Spec.readField? tags m map "nghttp2_map" "hashbits" = some (.int .u64 hb) ∧
+              hb.toNat < 61 ∧
+              C99.Spec.readField? tags m map "nghttp2_map" "psl" = some psl ∧
+              C99.Spec.Writable m psl (8 * (1 <<< hb.toNat)) ∧
+              C99.Spec.DisjointFrom psl owned ∧
+              ∀ b om op, map = .ptr b om → psl = .ptr b op →
+                op.toInt + (8 * (1 <<< hb.toNat) : Int) ≤ om.toInt ∨ om.toInt + 56 ≤ op.toInt));
+  modifies lean(fun b => C99.Spec.writes [map] b ∨
+    ∃ off, C99.Spec.readField? tags m map "nghttp2_map" "psl" = some (.ptr b off));
+  ensures field_eq(map, lean("nghttp2_map"), lean("size"), lean(Machine.Val.int .u64 0));
+{
   if (map->size == 0) {
     return;
   }
@@ -499,7 +521,11 @@ c_fn void nghttp2_map_clear(nghttp2_map * map) {
   map->size = 0;
 }
 
-c_fn size_t nghttp2_map_size(const nghttp2_map * map) {
+c_fn size_t nghttp2_map_size(const nghttp2_map * map)
+  requires field_init(map, lean("nghttp2_map"), lean("size"));
+  modifies nothing;
+  ensures field_eq(map, lean("nghttp2_map"), lean("size"), lean(Machine.Val.int .u64 ret.toBitVec));
+{
   return map->size;
 }
 

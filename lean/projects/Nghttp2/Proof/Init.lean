@@ -1,6 +1,9 @@
 import Nghttp2.Safety
 import VCGen.Call
 
+set_option maxRecDepth 20000
+set_option maxHeartbeats 2000000
+
 namespace Nghttp2.Proof
 
 open C99 Machine C99.Sem C99.Spec Nghttp2.Spec Nghttp2.Version
@@ -16,7 +19,7 @@ private abbrev fields : List (String × CTy) :=
    ("version_str", .ptr (.const_ (.int .i8))), ("proto_str", .ptr (.const_ (.int .i8)))]
 
 private theorem baseProg_tags_info : baseProg.tags.lookup "nghttp2_info" = some (.structDef fields) := rfl
-theorem baseProg_tags_len : baseProg.tags.length = 89 := rfl
+theorem baseProg_tags_len : baseProg.tags.length = 184 := rfl
 
 private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 24 := by
   simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
@@ -55,6 +58,12 @@ abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int .i32)]
 abbrev linked : Prog := { baseProg with
   globalEnv := versionEnv
   fnStatics := fun _ => [] }
+
+theorem linked_fns_calloc : linked.fns "calloc" = none := rfl
+theorem linked_fns_free : linked.fns "free" = none := rfl
+theorem linked_fns_memset : linked.fns "memset" = none := rfl
+theorem linked_fns_memcpy : linked.fns "memcpy" = none := rfl
+theorem linked_fns_memcmp : linked.fns "memcmp" = none := rfl
 
 mutual
 private def stmtNoStatic : CStmt → Bool
@@ -142,9 +151,6 @@ private theorem all_fnStatics_empty :
       (fun f => stmtNoStatic f.body) = true := by decide
 
 private theorem baseProg_globals_eq : baseProg.globals = [(Linkage.static_, versionTU_global_version)] := rfl
-
-set_option maxRecDepth 8192
-set_option maxHeartbeats 2000000
 
 theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     initProg Nghttp2.contractedFiles gb sb str eb =

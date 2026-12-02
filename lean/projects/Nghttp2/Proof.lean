@@ -3,6 +3,9 @@ import Nghttp2.Proof.Callbacks
 import Nghttp2.Proof.Option
 import Nghttp2.Proof.Simple
 import Nghttp2.Proof.Stream
+import Nghttp2.Proof.DataStructs
+import Nghttp2.Proof.OutboundItem
+import Nghttp2.Proof.Frame
 import VCGen.AutoCore
 
 namespace Nghttp2.Proof
@@ -96,8 +99,9 @@ private theorem version_calls {gb sb str eb prog env m0 os0}
 theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
+  obtain ⟨_, _, rfl⟩ := init_linked hi
   simp only [Nghttp2.allContracts, List.mem_append] at hc
-  rcases hc with ((((((hc | hc) | hc) | hc) | hc) | hc) | hc) | hc
+  rcases hc with (((((((((((((hc | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc
   · exact version_calls hi c hc m kept os args hlen hty
   · exact Simple.debug_calls hi c hc m kept os args hlen hty hpre
   · exact Callbacks.callbacks_calls hi c hc m kept os args hlen hty hpre
@@ -106,5 +110,12 @@ theorem safety : Goal.safety := by
   · exact Simple.ratelim_calls hi c hc m kept os args hlen hty hpre
   · exact Simple.extpri_calls hi c hc m kept os args hlen hty hpre
   · exact Stream.stream_calls hi c hc m kept os args hlen hty hpre
+  · exact DataStructs.rcbuf_calls hi c hc m kept os args hlen hty hpre
+  · exact DataStructs.pq_calls hi c hc m kept os args hlen hty hpre
+  · exact DataStructs.queue_calls hi c hc m kept os args hlen hty hpre
+  · exact DataStructs.map_calls hi c hc m kept os args hlen hty hpre
+  · exact DataStructs.hdHuffman_calls hi c hc m kept os args hlen hty hpre
+  · exact OutboundItem.outboundItem_calls hi c hc m kept os args hlen hty hpre
+  · exact Frame.frame_calls hi c hc m kept os args hlen hty hpre
 
 end Nghttp2.Proof

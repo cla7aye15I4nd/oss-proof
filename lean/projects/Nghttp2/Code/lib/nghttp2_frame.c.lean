@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,12 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Frame
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
+c_spec_pred readable [m] := C99.Spec.Readable
 
 c_tu_begin frameTU "lib/nghttp2_frame.c"
 
@@ -684,7 +691,11 @@ c_fn void nghttp2_frame_priority_init(nghttp2_priority * frame, int32_t stream_i
   frame->pri_spec = *pri_spec;
 }
 
-c_fn void nghttp2_frame_priority_free(nghttp2_priority * frame) {
+c_fn void nghttp2_frame_priority_free(nghttp2_priority * frame)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)frame;
 }
 
@@ -693,7 +704,11 @@ c_fn void nghttp2_frame_rst_stream_init(nghttp2_rst_stream * frame, int32_t stre
   frame->error_code = error_code;
 }
 
-c_fn void nghttp2_frame_rst_stream_free(nghttp2_rst_stream * frame) {
+c_fn void nghttp2_frame_rst_stream_free(nghttp2_rst_stream * frame)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)frame;
 }
 
@@ -729,7 +744,11 @@ c_fn void nghttp2_frame_ping_init(nghttp2_ping * frame, uint8_t flags, const uin
   }
 }
 
-c_fn void nghttp2_frame_ping_free(nghttp2_ping * frame) {
+c_fn void nghttp2_frame_ping_free(nghttp2_ping * frame)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)frame;
 }
 
@@ -752,11 +771,19 @@ c_fn void nghttp2_frame_window_update_init(nghttp2_window_update * frame, uint8_
   frame->reserved = 0;
 }
 
-c_fn void nghttp2_frame_window_update_free(nghttp2_window_update * frame) {
+c_fn void nghttp2_frame_window_update_free(nghttp2_window_update * frame)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)frame;
 }
 
-c_fn size_t nghttp2_frame_trail_padlen(nghttp2_frame * frame, size_t padlen) {
+c_fn size_t nghttp2_frame_trail_padlen(nghttp2_frame * frame, size_t padlen)
+  requires padlen == 0 || field_init(frame, lean("nghttp2_frame_hd"), lean("flags"));
+  modifies nothing;
+  ensures ret <= padlen;
+{
   if (padlen == 0) {
     return 0;
   }
@@ -768,7 +795,11 @@ c_fn void nghttp2_frame_data_init(nghttp2_data * frame, uint8_t flags, int32_t s
   frame->padlen = 0;
 }
 
-c_fn void nghttp2_frame_data_free(nghttp2_data * frame) {
+c_fn void nghttp2_frame_data_free(nghttp2_data * frame)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)frame;
 }
 
@@ -777,7 +808,11 @@ c_fn void nghttp2_frame_extension_init(nghttp2_extension * frame, uint8_t type, 
   frame->payload = payload;
 }
 
-c_fn void nghttp2_frame_extension_free(nghttp2_extension * frame) {
+c_fn void nghttp2_frame_extension_free(nghttp2_extension * frame)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)frame;
 }
 
@@ -828,14 +863,22 @@ c_fn void nghttp2_frame_priority_update_free(nghttp2_extension * frame, nghttp2_
   nghttp2_mem_free(mem, priority_update->field_value);
 }
 
-c_fn size_t nghttp2_frame_priority_len(uint8_t flags) {
+c_fn size_t nghttp2_frame_priority_len(uint8_t flags)
+  requires true;
+  modifies nothing;
+  ensures ret == 0 || ret == 5;
+{
   if (flags & NGHTTP2_FLAG_PRIORITY) {
     return 5;
   }
   return 0;
 }
 
-c_fn size_t nghttp2_frame_headers_payload_nv_offset(nghttp2_headers * frame) {
+c_fn size_t nghttp2_frame_headers_payload_nv_offset(nghttp2_headers * frame)
+  requires field_init(frame, lean("nghttp2_frame_hd"), lean("flags"));
+  modifies nothing;
+  ensures ret == 0 || ret == 5;
+{
   return nghttp2_frame_priority_len(frame->hd.flags);
 }
 
@@ -982,7 +1025,12 @@ c_fn size_t nghttp2_frame_pack_settings_payload(uint8_t * buf, const nghttp2_set
   return 6 * niv;
 }
 
-c_fn void nghttp2_frame_unpack_settings_payload(nghttp2_settings * frame, nghttp2_settings_entry * iv, size_t niv) {
+c_fn void nghttp2_frame_unpack_settings_payload(nghttp2_settings * frame, nghttp2_settings_entry * iv, size_t niv)
+  requires struct_cell(frame, lean("nghttp2_settings"));
+  modifies frame;
+  ensures field_eq(frame, lean("nghttp2_settings"), lean("iv"), iv) &&
+          field_eq(frame, lean("nghttp2_settings"), lean("niv"), lean(Machine.Val.int .u64 niv.toBitVec));
+{
   frame->iv = iv;
   frame->niv = niv;
 }
@@ -1047,7 +1095,18 @@ c_fn void nghttp2_frame_pack_ping(nghttp2_bufs * bufs, nghttp2_ping * frame) {
   buf->last = nghttp2_cpymem(buf->last, frame->opaque_data, (sizeof((frame->opaque_data))));
 }
 
-c_fn void nghttp2_frame_unpack_ping_payload(nghttp2_ping * frame, const uint8_t * payload) {
+c_fn void nghttp2_frame_unpack_ping_payload(nghttp2_ping * frame, const uint8_t * payload)
+  requires struct_cell(frame, lean("nghttp2_ping")) &&
+           readable(payload, 8) &&
+           lean(∃ bf of bp op foff fty, frame = .ptr bf of ∧ payload = .ptr bp op ∧
+             C99.fieldLayout? tags (.structTy "nghttp2_ping") "opaque_data" = some (foff, fty) ∧
+             Machine.Libc.ptrDisjointOrEq bf (Int64.ofInt (of.toInt + foff)) bp op 8 = true);
+  modifies frame;
+  ensures lean(∃ bf of bp op foff fty bs, frame = .ptr bf of ∧ payload = .ptr bp op ∧
+            C99.fieldLayout? tags (.structTy "nghttp2_ping") "opaque_data" = some (foff, fty) ∧
+            m.readBytes bp op 8 = some bs ∧
+            m'.readBytes bf (Int64.ofInt (of.toInt + foff)) 8 = some bs);
+{
   memcpy(frame->opaque_data, payload, (sizeof((frame->opaque_data))));
 }
 
@@ -1332,7 +1391,17 @@ c_fn static int bytes_compar(const uint8_t * a, size_t alen, const uint8_t * b, 
   return rv;
 }
 
-c_fn int nghttp2_nv_compare_name(const nghttp2_nv * lhs, const nghttp2_nv * rhs) {
+c_fn int nghttp2_nv_compare_name(const nghttp2_nv * lhs, const nghttp2_nv * rhs)
+  requires lean(∃ ln rn : BitVec 64, ∃ lp rp : Machine.Val,
+             C99.Spec.readField? tags m lhs "nghttp2_nv" "name" = some lp ∧
+             C99.Spec.readField? tags m lhs "nghttp2_nv" "namelen" = some (.int .u64 ln) ∧
+             C99.Spec.readField? tags m rhs "nghttp2_nv" "name" = some rp ∧
+             C99.Spec.readField? tags m rhs "nghttp2_nv" "namelen" = some (.int .u64 rn) ∧
+             C99.Spec.Readable m lp (min ln.toNat rn.toNat) ∧
+             C99.Spec.Readable m rp (min ln.toNat rn.toNat));
+  modifies nothing;
+  ensures ret == -1 || ret == 0 || ret == 1;
+{
   return bytes_compar(lhs->name, lhs->namelen, rhs->name, rhs->namelen);
 }
 
@@ -1416,7 +1485,17 @@ c_fn int nghttp2_nv_array_copy(nghttp2_nv * * nva_ptr, const nghttp2_nv * nva, s
   return 0;
 }
 
-c_fn int nghttp2_iv_check(const nghttp2_settings_entry * iv, size_t niv) {
+c_fn int nghttp2_iv_check(const nghttp2_settings_entry * iv, size_t niv)
+  requires niv == 0 ||
+           lean(∃ b off blk, iv = .ptr b off ∧ m.blocks b = some blk ∧
+             Machine.Mem.inBounds blk off (8 * niv.toNat) = true ∧
+             Machine.Mem.isAligned blk off 4 = true ∧
+             ∀ i < niv.toNat,
+               (C99.Sem.readVal tags m b (Int64.ofInt (off.toInt + 8 * i)) (.int .i32)).isSome ∧
+               (C99.Sem.readVal tags m b (Int64.ofInt (off.toInt + 8 * i + 4)) (.int .u32)).isSome);
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   size_t i;
   for (i = 0; i < niv; ++i) {
     switch (iv[i].settings_id) {

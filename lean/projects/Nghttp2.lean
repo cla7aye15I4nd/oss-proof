@@ -31,16 +31,15 @@ def contractedFiles : List C99.TU := [
   Version.versionABI, Version.versionTU,
   Lib.Debug.debugTU, Lib.Callbacks.callbacksTU, Lib.Option.optionTU,
   Lib.PrioritySpec.prioritySpecTU, Lib.Ratelim.ratelimTU,
-  Lib.Extpri.extpriTU, Lib.Stream.streamTU
+  Lib.Extpri.extpriTU, Lib.Stream.streamTU,
+  Lib.Rcbuf.rcbufTU, Lib.Pq.pqTU, Lib.Queue.queueTU, Lib.Map.mapTU,
+  Lib.HdHuffman.hdHuffmanTU, Lib.OutboundItem.outboundItemTU, Lib.Frame.frameTU
 ]
 
 def allFiles : List C99.TU := contractedFiles ++ [
   Lib.Alpn.alpnTU, Lib.Buf.bufTU,
-  Lib.Frame.frameTU, Lib.Hd.hdTU, Lib.HdHuffman.hdHuffmanTU,
-  Lib.HdHuffmanData.hdHuffmanDataTU, Lib.Helper.helperTU, Lib.Http.httpTU, Lib.Map.mapTU,
-  Lib.Mem.memTU, Lib.OutboundItem.outboundItemTU, Lib.Pq.pqTU,
-  Lib.Queue.queueTU, Lib.Rcbuf.rcbufTU,
-  Lib.Session.sessionTU, Lib.Submit.submitTU, Lib.Time.timeTU,
+  Lib.Hd.hdTU, Lib.HdHuffmanData.hdHuffmanDataTU, Lib.Helper.helperTU, Lib.Http.httpTU,
+  Lib.Mem.memTU, Lib.Session.sessionTU, Lib.Submit.submitTU, Lib.Time.timeTU,
   Lib.Sfparse.sfparseTU
 ]
 
@@ -52,6 +51,13 @@ def allContracts : List (C99.FnContract Unit) :=
   Lib.PrioritySpec.prioritySpecTUContracts ++
   Lib.Ratelim.ratelimTUContracts ++
   Lib.Extpri.extpriTUContracts ++
-  Lib.Stream.streamTUContracts
+  Lib.Stream.streamTUContracts ++
+  Lib.Rcbuf.rcbufTUContracts ++
+  Lib.Pq.pqTUContracts ++
+  Lib.Queue.queueTUContracts ++
+  Lib.Map.mapTUContracts ++
+  Lib.HdHuffman.hdHuffmanTUContracts ++
+  Lib.OutboundItem.outboundItemTUContracts ++
+  Lib.Frame.frameTUContracts
 
 end Nghttp2

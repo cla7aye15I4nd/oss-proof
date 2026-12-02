@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,9 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Queue
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
 
 c_tu_begin queueTU "lib/nghttp2_queue.c"
 
@@ -144,7 +148,11 @@ c_fn void * nghttp2_queue_back(nghttp2_queue * queue) {
   return queue->back->data;
 }
 
-c_fn int nghttp2_queue_empty(nghttp2_queue * queue) {
+c_fn int nghttp2_queue_empty(nghttp2_queue * queue)
+  requires field_init(queue, lean("nghttp2_queue"), lean("front"));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return queue->front == ((void *)0);
 }
 

@@ -18,6 +18,8 @@ Verifies safety, termination, and Verus-style postconditions for every public fu
    return for `type < 10`, else `opt_set_mask |= 32U` + byte-granular `user_recv_ext_types`)
 -/
 
+set_option maxRecDepth 20000
+
 namespace Nghttp2.Proof.Option
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic.PCM
