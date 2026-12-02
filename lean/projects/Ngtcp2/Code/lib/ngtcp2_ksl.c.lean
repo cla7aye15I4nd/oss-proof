@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Ksl
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_ksl.c"
 
@@ -894,7 +901,10 @@ c_fn void ngtcp2_ksl_update_key(ngtcp2_ksl * ksl, const ngtcp2_ksl_key * old_key
   }
 }
 
-c_fn size_t ngtcp2_ksl_len(const ngtcp2_ksl * ksl) {
+c_fn size_t ngtcp2_ksl_len(const ngtcp2_ksl * ksl)
+  requires struct_valid(ksl, lean("ngtcp2_ksl"));
+  ensures true;
+{
   return ksl->n;
 }
 

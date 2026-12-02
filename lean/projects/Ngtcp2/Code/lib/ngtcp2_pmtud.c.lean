@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Pmtud
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_pmtud.c"
 
@@ -228,7 +235,10 @@ c_fn void ngtcp2_pmtud_probe_sent(ngtcp2_pmtud * pmtud, ngtcp2_duration pto, ngt
   pmtud->expiry = ts + timeout;
 }
 
-c_fn int ngtcp2_pmtud_require_probe(ngtcp2_pmtud * pmtud) {
+c_fn int ngtcp2_pmtud_require_probe(ngtcp2_pmtud * pmtud)
+  requires struct_valid(pmtud, lean("ngtcp2_pmtud"));
+  ensures true;
+{
   return pmtud->expiry == (18446744073709551615UL);
 }
 
@@ -268,7 +278,10 @@ c_fn void ngtcp2_pmtud_handle_expiry(ngtcp2_pmtud * pmtud, ngtcp2_tstamp ts) {
   pmtud_next_probe(pmtud);
 }
 
-c_fn int ngtcp2_pmtud_finished(ngtcp2_pmtud * pmtud) {
+c_fn int ngtcp2_pmtud_finished(ngtcp2_pmtud * pmtud)
+  requires struct_valid(pmtud, lean("ngtcp2_pmtud"));
+  ensures true;
+{
   return pmtud->mtu_idx >= pmtud->probeslen;
 }
 

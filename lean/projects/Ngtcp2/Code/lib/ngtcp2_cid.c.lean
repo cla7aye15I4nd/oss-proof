@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Cid
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_cid.c"
 
@@ -245,7 +252,10 @@ c_fn int ngtcp2_cid_less(const ngtcp2_cid * lhs, const ngtcp2_cid * rhs) {
   return c < 0 || (c == 0 && s);
 }
 
-c_fn int ngtcp2_cid_empty(const ngtcp2_cid * cid) {
+c_fn int ngtcp2_cid_empty(const ngtcp2_cid * cid)
+  requires struct_valid(cid, lean("ngtcp2_cid"));
+  ensures true;
+{
   return cid->datalen == 0;
 }
 

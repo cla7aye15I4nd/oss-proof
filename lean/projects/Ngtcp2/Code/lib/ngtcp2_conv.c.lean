@@ -1,11 +1,14 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Conv
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
 
 c_tu_begin sourceTU "lib/ngtcp2_conv.c"
 
@@ -249,7 +252,10 @@ c_fn uint8_t * ngtcp2_put_pkt_num(uint8_t * p, int64_t pkt_num, size_t len) {
   }
 }
 
-c_fn size_t ngtcp2_get_uvarintlen(const uint8_t * p) {
+c_fn size_t ngtcp2_get_uvarintlen(const uint8_t * p)
+  requires readable(p, 1);
+  ensures true;
+{
   return (size_t)(1U << (*p >> 6));
 }
 
@@ -267,7 +273,10 @@ c_fn size_t ngtcp2_put_uvarintlen(uint64_t n) {
   return 8;
 }
 
-c_fn uint64_t ngtcp2_ord_stream_id(int64_t stream_id) {
+c_fn uint64_t ngtcp2_ord_stream_id(int64_t stream_id)
+  requires true;
+  ensures true;
+{
   return (uint64_t)(stream_id >> 2) + 1;
 }
 

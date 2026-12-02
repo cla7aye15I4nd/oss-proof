@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Log
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_log.c"
 
@@ -2542,7 +2549,10 @@ c_fn void ngtcp2_log_tx_pkt_hd(ngtcp2_log * log, const ngtcp2_pkt_hd * hd) {
   log_pkt_hd(log, hd, "tx");
 }
 
-c_fn uint64_t ngtcp2_log_timestamp(const ngtcp2_log * log) {
+c_fn uint64_t ngtcp2_log_timestamp(const ngtcp2_log * log)
+  requires struct_valid(log, lean("ngtcp2_log"));
+  ensures true;
+{
   return (log->last_ts - log->ts) / ((ngtcp2_duration)(1000ULL * ((ngtcp2_duration)(1000ULL * ((ngtcp2_duration)1ULL)))));
 }
 

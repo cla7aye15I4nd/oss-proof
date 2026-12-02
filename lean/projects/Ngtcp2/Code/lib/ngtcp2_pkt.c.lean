@@ -1,11 +1,14 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Pkt
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
 
 c_tu_begin sourceTU "lib/ngtcp2_pkt.c"
 
@@ -2066,7 +2069,11 @@ c_fn ngtcp2_ssize ngtcp2_pkt_encode_max_streams_frame(uint8_t * out, size_t outl
   return (ngtcp2_ssize)len;
 }
 
-c_fn ngtcp2_ssize ngtcp2_pkt_encode_ping_frame(uint8_t * out, size_t outlen, const ngtcp2_ping * fr) {
+c_fn ngtcp2_ssize ngtcp2_pkt_encode_ping_frame(uint8_t * out, size_t outlen, const ngtcp2_ping * fr)
+  requires opt_writable(out, outlen) && disjoint_owned(out);
+  modifies out;
+  ensures true;
+{
   (void)fr;
   if (outlen < 1) {
     return -202;
@@ -2226,7 +2233,11 @@ c_fn ngtcp2_ssize ngtcp2_pkt_encode_retire_connection_id_frame(uint8_t * out, si
   return (ngtcp2_ssize)len;
 }
 
-c_fn ngtcp2_ssize ngtcp2_pkt_encode_handshake_done_frame(uint8_t * out, size_t outlen, const ngtcp2_handshake_done * fr) {
+c_fn ngtcp2_ssize ngtcp2_pkt_encode_handshake_done_frame(uint8_t * out, size_t outlen, const ngtcp2_handshake_done * fr)
+  requires opt_writable(out, outlen) && disjoint_owned(out);
+  modifies out;
+  ensures true;
+{
   (void)fr;
   if (outlen < 1) {
     return -202;
@@ -2525,7 +2536,10 @@ c_fn size_t ngtcp2_pkt_datagram_framelen(size_t len) {
   return 1 + ngtcp2_put_uvarintlen(len) + len;
 }
 
-c_fn int ngtcp2_is_supported_version(uint32_t version) {
+c_fn int ngtcp2_is_supported_version(uint32_t version)
+  requires true;
+  ensures true;
+{
   switch (version) {
   case ((uint32_t)1U):
   case ((uint32_t)1798521807U):
@@ -2535,7 +2549,10 @@ c_fn int ngtcp2_is_supported_version(uint32_t version) {
   }
 }
 
-c_fn int ngtcp2_is_reserved_version(uint32_t version) {
+c_fn int ngtcp2_is_reserved_version(uint32_t version)
+  requires true;
+  ensures true;
+{
   return (version & 168430090U) == 168430090U;
 }
 
@@ -2605,7 +2622,10 @@ c_fn uint8_t ngtcp2_pkt_versioned_type(uint32_t version, uint32_t pkt_type) {
   }
 }
 
-c_fn int ngtcp2_pkt_verify_reserved_bits(uint8_t c) {
+c_fn int ngtcp2_pkt_verify_reserved_bits(uint8_t c)
+  requires true;
+  ensures true;
+{
   if (c & 128U) {
     return (c & 12U) == 0 ? 0 : -203;
   }

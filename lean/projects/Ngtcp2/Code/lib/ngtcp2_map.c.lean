@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Map
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_map.c"
 
@@ -455,7 +462,10 @@ c_fn void ngtcp2_map_clear(ngtcp2_map * map) {
   map->size = 0;
 }
 
-c_fn size_t ngtcp2_map_size(const ngtcp2_map * map) {
+c_fn size_t ngtcp2_map_size(const ngtcp2_map * map)
+  requires struct_valid(map, lean("ngtcp2_map"));
+  ensures true;
+{
   return map->size;
 }
 

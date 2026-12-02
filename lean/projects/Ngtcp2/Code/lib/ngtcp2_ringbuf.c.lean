@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Ringbuf
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_ringbuf.c"
 
@@ -233,7 +240,10 @@ c_fn void * ngtcp2_ringbuf_get(const ngtcp2_ringbuf * rb, size_t offset) {
   return &rb->buf[offset * rb->size];
 }
 
-c_fn int ngtcp2_ringbuf_full(const ngtcp2_ringbuf * rb) {
+c_fn int ngtcp2_ringbuf_full(const ngtcp2_ringbuf * rb)
+  requires struct_valid(rb, lean("ngtcp2_ringbuf"));
+  ensures true;
+{
   return rb->len == rb->mask + 1;
 }
 

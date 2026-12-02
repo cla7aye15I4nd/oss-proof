@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Pv
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_pv.c"
 
@@ -637,7 +644,10 @@ c_fn void ngtcp2_pv_handle_entry_expiry(ngtcp2_pv * pv, ngtcp2_tstamp ts) {
   pv->probe_pkt_left = 2;
 }
 
-c_fn int ngtcp2_pv_should_send_probe(ngtcp2_pv * pv) {
+c_fn int ngtcp2_pv_should_send_probe(ngtcp2_pv * pv)
+  requires struct_valid(pv, lean("ngtcp2_pv"));
+  ensures true;
+{
   return pv->probe_pkt_left > 0;
 }
 

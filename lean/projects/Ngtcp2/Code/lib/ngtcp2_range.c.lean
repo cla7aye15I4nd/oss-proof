@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Range
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_range.c"
 
@@ -136,11 +143,17 @@ c_fn ngtcp2_range ngtcp2_range_intersect(const ngtcp2_range * a, const ngtcp2_ra
   return r;
 }
 
-c_fn uint64_t ngtcp2_range_len(const ngtcp2_range * r) {
+c_fn uint64_t ngtcp2_range_len(const ngtcp2_range * r)
+  requires struct_valid(r, lean("ngtcp2_range"));
+  ensures true;
+{
   return r->end - r->begin;
 }
 
-c_fn int ngtcp2_range_eq(const ngtcp2_range * a, const ngtcp2_range * b) {
+c_fn int ngtcp2_range_eq(const ngtcp2_range * a, const ngtcp2_range * b)
+  requires struct_valid(a, lean("ngtcp2_range")) && struct_valid(b, lean("ngtcp2_range"));
+  ensures true;
+{
   return a->begin == b->begin && a->end == b->end;
 }
 
@@ -149,7 +162,10 @@ c_fn void ngtcp2_range_cut(ngtcp2_range * left, ngtcp2_range * right, const ngtc
   *right = (ngtcp2_range){ b->end, a->end };
 }
 
-c_fn int ngtcp2_range_not_after(const ngtcp2_range * a, const ngtcp2_range * b) {
+c_fn int ngtcp2_range_not_after(const ngtcp2_range * a, const ngtcp2_range * b)
+  requires struct_valid(a, lean("ngtcp2_range")) && struct_valid(b, lean("ngtcp2_range"));
+  ensures true;
+{
   return a->end <= b->end;
 }
 

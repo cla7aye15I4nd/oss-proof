@@ -1,11 +1,19 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Buf
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
+c_spec_pred buf_cap_valid [tags, m] := Ngtcp2.Spec.BufCapValid
 
 c_tu_begin sourceTU "lib/ngtcp2_buf.c"
 
@@ -76,11 +84,18 @@ c_fn void ngtcp2_buf_init(ngtcp2_buf * buf, uint8_t * begin, size_t len) {
   *buf = (ngtcp2_buf){ begin, begin + len, begin, begin };
 }
 
-c_fn void ngtcp2_buf_reset(ngtcp2_buf * buf) {
+c_fn void ngtcp2_buf_reset(ngtcp2_buf * buf)
+  requires struct_mut_valid(buf, lean("ngtcp2_buf"));
+  modifies buf;
+  ensures true;
+{
   buf->pos = buf->last = buf->begin;
 }
 
-c_fn size_t ngtcp2_buf_cap(const ngtcp2_buf * buf) {
+c_fn size_t ngtcp2_buf_cap(const ngtcp2_buf * buf)
+  requires struct_valid(buf, lean("ngtcp2_buf")) && buf_cap_valid(buf);
+  ensures true;
+{
   return (size_t)(buf->end - buf->begin);
 }
 

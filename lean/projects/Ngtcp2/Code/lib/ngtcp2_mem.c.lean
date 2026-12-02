@@ -1,11 +1,15 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Mem
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred default_mem_info [tags, m'] := Ngtcp2.Spec.DefaultMemInfo
 
 c_tu_begin sourceTU "lib/ngtcp2_mem.c"
 
@@ -74,7 +78,10 @@ c_fn static void * default_realloc(void * ptr, size_t size, void * user_data) {
 
 c_global static const ngtcp2_mem mem_default = { 0, default_malloc, default_free, default_calloc, default_realloc };
 
-c_fn const ngtcp2_mem * ngtcp2_mem_default(void) {
+c_fn const ngtcp2_mem * ngtcp2_mem_default(void)
+  requires true;
+  ensures default_mem_info(ret);
+{
   return &mem_default;
 }
 

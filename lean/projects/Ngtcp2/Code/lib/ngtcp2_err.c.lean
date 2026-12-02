@@ -1,11 +1,14 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Err
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
 
 c_tu_begin sourceTU "lib/ngtcp2_err.c"
 
@@ -19,7 +22,10 @@ c_proto int ngtcp2_err_is_fatal(int liberr);
 
 c_proto uint64_t ngtcp2_err_infer_quic_transport_error_code(int liberr);
 
-c_fn const char * ngtcp2_strerror(int liberr) {
+c_fn const char * ngtcp2_strerror(int liberr)
+  requires true;
+  ensures cstring(ret);
+{
   switch (liberr) {
   case 0:
     return "NO_ERROR";
@@ -110,11 +116,17 @@ c_fn const char * ngtcp2_strerror(int liberr) {
   }
 }
 
-c_fn int ngtcp2_err_is_fatal(int liberr) {
+c_fn int ngtcp2_err_is_fatal(int liberr)
+  requires true;
+  ensures true;
+{
   return liberr < -500;
 }
 
-c_fn uint64_t ngtcp2_err_infer_quic_transport_error_code(int liberr) {
+c_fn uint64_t ngtcp2_err_infer_quic_transport_error_code(int liberr)
+  requires true;
+  ensures true;
+{
   switch (liberr) {
   case 0:
     return 0U;

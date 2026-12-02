@@ -48,45 +48,34 @@ import Ngtcp2.Code.lib.«ngtcp2_wf.c»
 
 namespace Ngtcp2
 
-def contractedFiles : List C99.TU := [Version.versionABI, Version.versionTU]
+def contractedFiles : List C99.TU :=
+  [Version.versionABI, Version.versionTU,
+   Err.sourceTU, Mem.sourceTU, Conv.sourceTU, Pkt.sourceTU,
+   Range.sourceTU, Buf.sourceTU, Addr.sourceTU, Cid.sourceTU,
+   Pq.sourceTU, Pv.sourceTU, Pmtud.sourceTU, Ringbuf.sourceTU,
+   Map.sourceTU, Ksl.sourceTU, Log.sourceTU, Opl.sourceTU,
+   Conn.sourceTU]
 
 def allFiles : List C99.TU := contractedFiles ++
   [
    Acktr.sourceTU,
-   Addr.sourceTU,
    Balloc.sourceTU,
    Bbr.sourceTU,
-   Buf.sourceTU,
    Callbacks.sourceTU,
    Cc.sourceTU,
-   Cid.sourceTU,
-   Conn.sourceTU,
    ConnInfo.sourceTU,
-   Conv.sourceTU,
    Crypto.sourceTU,
    Dcidtr.sourceTU,
-   Err.sourceTU,
    Fmt.sourceTU,
    FrameChain.sourceTU,
    Gaptr.sourceTU,
    Idtr.sourceTU,
-   Ksl.sourceTU,
-   Log.sourceTU,
-   Map.sourceTU,
-   Mem.sourceTU,
    Objalloc.sourceTU,
-   Opl.sourceTU,
    Path.sourceTU,
    Pcg.sourceTU,
-   Pkt.sourceTU,
-   Pmtud.sourceTU,
    Ppe.sourceTU,
-   Pq.sourceTU,
-   Pv.sourceTU,
    Qlog.sourceTU,
-   Range.sourceTU,
    Ratelim.sourceTU,
-   Ringbuf.sourceTU,
    Rob.sourceTU,
    Rst.sourceTU,
    Rtb.sourceTU,
@@ -98,6 +87,24 @@ def allFiles : List C99.TU := contractedFiles ++
    Vec.sourceTU,
    Wf.sourceTU]
 
-def allContracts : List (C99.FnContract Unit) := Version.versionTUContracts
+def allContracts : List (C99.FnContract Unit) :=
+  Version.versionTUContracts ++
+  Err.sourceTUContracts ++
+  Mem.sourceTUContracts ++
+  Conv.sourceTUContracts ++
+  Pkt.sourceTUContracts ++
+  Range.sourceTUContracts ++
+  Buf.sourceTUContracts ++
+  Addr.sourceTUContracts ++
+  Cid.sourceTUContracts ++
+  Pq.sourceTUContracts ++
+  Pv.sourceTUContracts ++
+  Pmtud.sourceTUContracts ++
+  Ringbuf.sourceTUContracts ++
+  Map.sourceTUContracts ++
+  Ksl.sourceTUContracts ++
+  Log.sourceTUContracts ++
+  Opl.sourceTUContracts ++
+  Conn.sourceTUContracts
 
 end Ngtcp2

@@ -1,11 +1,19 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Conn
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
+c_spec_pred tls_native_handle_post [tags, m] := Ngtcp2.Spec.TlsNativeHandlePost
 
 c_tu_begin sourceTU "lib/ngtcp2_conn.c"
 
@@ -4800,7 +4808,11 @@ c_fn static void conn_update_keep_alive_last_ts(ngtcp2_conn * conn, ngtcp2_tstam
   conn->flags &= (uint32_t)~64U;
 }
 
-c_fn void ngtcp2_conn_set_keep_alive_timeout(ngtcp2_conn * conn, ngtcp2_duration timeout) {
+c_fn void ngtcp2_conn_set_keep_alive_timeout(ngtcp2_conn * conn, ngtcp2_duration timeout)
+  requires struct_writable(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   if (timeout == 0) {
     timeout = (18446744073709551615UL);
   }
@@ -12119,18 +12131,28 @@ c_fn static ngtcp2_ssize conn_client_write_handshake(ngtcp2_conn * conn, ngtcp2_
   return spktlen + early_spktlen;
 }
 
-c_fn void ngtcp2_conn_tls_handshake_completed(ngtcp2_conn * conn) {
+c_fn void ngtcp2_conn_tls_handshake_completed(ngtcp2_conn * conn)
+  requires struct_mut_valid(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   conn->flags |= 1U;
   if (conn->server) {
     conn->flags |= 128U;
   }
 }
 
-c_fn int ngtcp2_conn_get_handshake_completed(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_get_handshake_completed(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_handshake_completed2(conn);
 }
 
-c_fn int ngtcp2_conn_get_handshake_completed2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_get_handshake_completed2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn_is_tls_handshake_completed(conn) && (conn->flags & 256U);
 }
 
@@ -12405,7 +12427,10 @@ c_fn int ngtcp2_conn_initiate_key_update(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
   return conn_initiate_key_update(conn, ts);
 }
 
-c_fn ngtcp2_tstamp ngtcp2_conn_loss_detection_expiry(const ngtcp2_conn * conn) {
+c_fn ngtcp2_tstamp ngtcp2_conn_loss_detection_expiry(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->cstat.loss_detection_timer;
 }
 
@@ -12927,11 +12952,17 @@ c_fn int ngtcp2_conn_commit_local_transport_params(ngtcp2_conn * conn) {
   return 0;
 }
 
-c_fn const ngtcp2_transport_params * ngtcp2_conn_get_local_transport_params(ngtcp2_conn * conn) {
+c_fn const ngtcp2_transport_params * ngtcp2_conn_get_local_transport_params(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_transport_params"));
+{
   return ngtcp2_conn_get_local_transport_params2(conn);
 }
 
-c_fn const ngtcp2_transport_params * ngtcp2_conn_get_local_transport_params2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_transport_params * ngtcp2_conn_get_local_transport_params2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_transport_params"));
+{
   return &conn->local.transport_params;
 }
 
@@ -13638,19 +13669,31 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_connection_close_versioned(ngtcp2_conn * con
   }
 }
 
-c_fn int ngtcp2_conn_in_closing_period(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_in_closing_period(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_in_closing_period2(conn);
 }
 
-c_fn int ngtcp2_conn_in_closing_period2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_in_closing_period2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->state == NGTCP2_CS_CLOSING;
 }
 
-c_fn int ngtcp2_conn_in_draining_period(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_in_draining_period(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_in_draining_period2(conn);
 }
 
-c_fn int ngtcp2_conn_in_draining_period2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_in_draining_period2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->state == NGTCP2_CS_DRAINING;
 }
 
@@ -13791,35 +13834,59 @@ c_fn void ngtcp2_conn_extend_max_streams_uni(ngtcp2_conn * conn, size_t n) {
   handle_max_remote_streams_extension(&conn->rx.uni.unsent_max_streams, n);
 }
 
-c_fn const ngtcp2_cid * ngtcp2_conn_get_dcid(ngtcp2_conn * conn) {
+c_fn const ngtcp2_cid * ngtcp2_conn_get_dcid(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_cid"));
+{
   return ngtcp2_conn_get_dcid2(conn);
 }
 
-c_fn const ngtcp2_cid * ngtcp2_conn_get_dcid2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_cid * ngtcp2_conn_get_dcid2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_cid"));
+{
   return &conn->dcid.current.cid;
 }
 
-c_fn const ngtcp2_cid * ngtcp2_conn_get_client_initial_dcid(ngtcp2_conn * conn) {
+c_fn const ngtcp2_cid * ngtcp2_conn_get_client_initial_dcid(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_cid"));
+{
   return ngtcp2_conn_get_client_initial_dcid2(conn);
 }
 
-c_fn const ngtcp2_cid * ngtcp2_conn_get_client_initial_dcid2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_cid * ngtcp2_conn_get_client_initial_dcid2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_cid"));
+{
   return &conn->rcid;
 }
 
-c_fn uint32_t ngtcp2_conn_get_client_chosen_version(ngtcp2_conn * conn) {
+c_fn uint32_t ngtcp2_conn_get_client_chosen_version(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_client_chosen_version2(conn);
 }
 
-c_fn uint32_t ngtcp2_conn_get_client_chosen_version2(const ngtcp2_conn * conn) {
+c_fn uint32_t ngtcp2_conn_get_client_chosen_version2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->client_chosen_version;
 }
 
-c_fn uint32_t ngtcp2_conn_get_negotiated_version(ngtcp2_conn * conn) {
+c_fn uint32_t ngtcp2_conn_get_negotiated_version(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_negotiated_version2(conn);
 }
 
-c_fn uint32_t ngtcp2_conn_get_negotiated_version2(const ngtcp2_conn * conn) {
+c_fn uint32_t ngtcp2_conn_get_negotiated_version2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->negotiated_version;
 }
 
@@ -13871,11 +13938,17 @@ c_fn int ngtcp2_conn_tls_early_data_rejected(ngtcp2_conn * conn) {
   return 0;
 }
 
-c_fn int ngtcp2_conn_get_tls_early_data_rejected(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_get_tls_early_data_rejected(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_tls_early_data_rejected2(conn);
 }
 
-c_fn int ngtcp2_conn_get_tls_early_data_rejected2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_get_tls_early_data_rejected2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return (conn->flags & 32U) != 0;
 }
 
@@ -14135,7 +14208,11 @@ c_fn void ngtcp2_conn_set_loss_detection_timer(ngtcp2_conn * conn, ngtcp2_tstamp
   } while (0);
 }
 
-c_fn void ngtcp2_conn_cancel_loss_detection_timer(ngtcp2_conn * conn) {
+c_fn void ngtcp2_conn_cancel_loss_detection_timer(ngtcp2_conn * conn)
+  requires struct_writable(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   conn->cstat.loss_detection_timer = (18446744073709551615UL);
 }
 
@@ -14472,23 +14549,39 @@ c_fn void ngtcp2_conn_set_local_addr(ngtcp2_conn * conn, const ngtcp2_addr * add
   ngtcp2_addr_copy(dest, addr);
 }
 
-c_fn void ngtcp2_conn_set_path_user_data(ngtcp2_conn * conn, void * path_user_data) {
+c_fn void ngtcp2_conn_set_path_user_data(ngtcp2_conn * conn, void * path_user_data)
+  requires struct_writable(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   conn->dcid.current.ps.path.user_data = path_user_data;
 }
 
-c_fn const ngtcp2_path * ngtcp2_conn_get_path(ngtcp2_conn * conn) {
+c_fn const ngtcp2_path * ngtcp2_conn_get_path(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_path"));
+{
   return ngtcp2_conn_get_path2(conn);
 }
 
-c_fn const ngtcp2_path * ngtcp2_conn_get_path2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_path * ngtcp2_conn_get_path2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_path"));
+{
   return &conn->dcid.current.ps.path;
 }
 
-c_fn size_t ngtcp2_conn_get_max_tx_udp_payload_size(ngtcp2_conn * conn) {
+c_fn size_t ngtcp2_conn_get_max_tx_udp_payload_size(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_max_tx_udp_payload_size2(conn);
 }
 
-c_fn size_t ngtcp2_conn_get_max_tx_udp_payload_size2(const ngtcp2_conn * conn) {
+c_fn size_t ngtcp2_conn_get_max_tx_udp_payload_size2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->local.settings.max_tx_udp_payload_size;
 }
 
@@ -14604,15 +14697,24 @@ c_fn int ngtcp2_conn_initiate_migration(ngtcp2_conn * conn, const ngtcp2_path * 
   return conn_call_begin_path_validation(conn, conn->pv);
 }
 
-c_fn uint64_t ngtcp2_conn_get_max_data_left(ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_max_data_left(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_max_data_left2(conn);
 }
 
-c_fn uint64_t ngtcp2_conn_get_max_data_left2(const ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_max_data_left2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->tx.max_offset - conn->tx.offset;
 }
 
-c_fn uint64_t ngtcp2_conn_get_max_data_left_write_thresh(const ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_max_data_left_write_thresh(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   uint64_t n = conn->tx.max_offset - conn->tx.offset;
   if (n <= conn->local.settings.write_stream_data_thresh) {
     return 0;
@@ -14632,29 +14734,47 @@ c_fn uint64_t ngtcp2_conn_get_max_stream_data_left2(const ngtcp2_conn * conn, in
   return strm->tx.max_offset - strm->tx.offset;
 }
 
-c_fn uint64_t ngtcp2_conn_get_streams_bidi_left(ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_streams_bidi_left(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_streams_bidi_left2(conn);
 }
 
-c_fn uint64_t ngtcp2_conn_get_streams_bidi_left2(const ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_streams_bidi_left2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   uint64_t n = ngtcp2_ord_stream_id(conn->tx.bidi.next_stream_id);
   return n > conn->tx.bidi.max_streams ? 0 : conn->tx.bidi.max_streams - n + 1;
 }
 
-c_fn uint64_t ngtcp2_conn_get_streams_uni_left(ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_streams_uni_left(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_streams_uni_left2(conn);
 }
 
-c_fn uint64_t ngtcp2_conn_get_streams_uni_left2(const ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_streams_uni_left2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   uint64_t n = ngtcp2_ord_stream_id(conn->tx.uni.next_stream_id);
   return n > conn->tx.uni.max_streams ? 0 : conn->tx.uni.max_streams - n + 1;
 }
 
-c_fn uint64_t ngtcp2_conn_get_cwnd_left(ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_cwnd_left(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_cwnd_left2(conn);
 }
 
-c_fn uint64_t ngtcp2_conn_get_cwnd_left2(const ngtcp2_conn * conn) {
+c_fn uint64_t ngtcp2_conn_get_cwnd_left2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   uint64_t bytes_in_flight = conn->cstat.bytes_in_flight;
   uint64_t cwnd = conn->cstat.cwnd;
   if (cwnd > bytes_in_flight) {
@@ -14716,11 +14836,17 @@ c_fn void ngtcp2_conn_set_crypto_ctx(ngtcp2_conn * conn, const ngtcp2_crypto_ctx
   conn->pktns.crypto.ctx = *ctx;
 }
 
-c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_crypto_ctx(ngtcp2_conn * conn) {
+c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_crypto_ctx(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_crypto_ctx"));
+{
   return ngtcp2_conn_get_crypto_ctx2(conn);
 }
 
-c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_crypto_ctx2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_crypto_ctx2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_crypto_ctx"));
+{
   return &conn->pktns.crypto.ctx;
 }
 
@@ -14728,79 +14854,139 @@ c_fn void ngtcp2_conn_set_0rtt_crypto_ctx(ngtcp2_conn * conn, const ngtcp2_crypt
   conn->early.ctx = *ctx;
 }
 
-c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_0rtt_crypto_ctx(ngtcp2_conn * conn) {
+c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_0rtt_crypto_ctx(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_crypto_ctx"));
+{
   return ngtcp2_conn_get_0rtt_crypto_ctx2(conn);
 }
 
-c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_0rtt_crypto_ctx2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_0rtt_crypto_ctx2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_crypto_ctx"));
+{
   return &conn->early.ctx;
 }
 
-c_fn void * ngtcp2_conn_get_tls_native_handle(ngtcp2_conn * conn) {
+c_fn void * ngtcp2_conn_get_tls_native_handle(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures tls_native_handle_post(conn, ret);
+{
   return ngtcp2_conn_get_tls_native_handle2(conn);
 }
 
-c_fn void * ngtcp2_conn_get_tls_native_handle2(const ngtcp2_conn * conn) {
+c_fn void * ngtcp2_conn_get_tls_native_handle2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures tls_native_handle_post(conn, ret);
+{
   return conn->crypto.tls_native_handle;
 }
 
-c_fn void ngtcp2_conn_set_tls_native_handle(ngtcp2_conn * conn, void * tls_native_handle) {
+c_fn void ngtcp2_conn_set_tls_native_handle(ngtcp2_conn * conn, void * tls_native_handle)
+  requires struct_writable(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   conn->crypto.tls_native_handle = tls_native_handle;
 }
 
-c_fn const ngtcp2_ccerr * ngtcp2_conn_get_ccerr(ngtcp2_conn * conn) {
+c_fn const ngtcp2_ccerr * ngtcp2_conn_get_ccerr(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_ccerr"));
+{
   return ngtcp2_conn_get_ccerr2(conn);
 }
 
-c_fn const ngtcp2_ccerr * ngtcp2_conn_get_ccerr2(const ngtcp2_conn * conn) {
+c_fn const ngtcp2_ccerr * ngtcp2_conn_get_ccerr2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures struct_valid_out(ret, lean("ngtcp2_ccerr"));
+{
   return &conn->rx.ccerr;
 }
 
-c_fn void ngtcp2_conn_set_tls_error(ngtcp2_conn * conn, int liberr) {
+c_fn void ngtcp2_conn_set_tls_error(ngtcp2_conn * conn, int liberr)
+  requires struct_writable(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   conn->crypto.tls_error = liberr;
 }
 
-c_fn int ngtcp2_conn_get_tls_error(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_get_tls_error(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_tls_error2(conn);
 }
 
-c_fn int ngtcp2_conn_get_tls_error2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_get_tls_error2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->crypto.tls_error;
 }
 
-c_fn void ngtcp2_conn_set_tls_alert(ngtcp2_conn * conn, uint8_t alert) {
+c_fn void ngtcp2_conn_set_tls_alert(ngtcp2_conn * conn, uint8_t alert)
+  requires struct_writable(conn, lean("ngtcp2_conn"));
+  modifies conn;
+  ensures true;
+{
   conn->crypto.tls_alert = alert;
 }
 
-c_fn uint8_t ngtcp2_conn_get_tls_alert(ngtcp2_conn * conn) {
+c_fn uint8_t ngtcp2_conn_get_tls_alert(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_get_tls_alert2(conn);
 }
 
-c_fn uint8_t ngtcp2_conn_get_tls_alert2(const ngtcp2_conn * conn) {
+c_fn uint8_t ngtcp2_conn_get_tls_alert2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->crypto.tls_alert;
 }
 
-c_fn int ngtcp2_conn_is_local_stream(ngtcp2_conn * conn, int64_t stream_id) {
+c_fn int ngtcp2_conn_is_local_stream(ngtcp2_conn * conn, int64_t stream_id)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_is_local_stream2(conn, stream_id);
 }
 
-c_fn int ngtcp2_conn_is_local_stream2(const ngtcp2_conn * conn, int64_t stream_id) {
+c_fn int ngtcp2_conn_is_local_stream2(const ngtcp2_conn * conn, int64_t stream_id)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn_local_stream(conn, stream_id);
 }
 
-c_fn int ngtcp2_conn_is_server(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_is_server(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_is_server2(conn);
 }
 
-c_fn int ngtcp2_conn_is_server2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_is_server2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->server;
 }
 
-c_fn int ngtcp2_conn_after_retry(ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_after_retry(ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return ngtcp2_conn_after_retry2(conn);
 }
 
-c_fn int ngtcp2_conn_after_retry2(const ngtcp2_conn * conn) {
+c_fn int ngtcp2_conn_after_retry2(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return (conn->flags & 16U) != 0;
 }
 
@@ -14937,7 +15123,10 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_aggregate_pkt2_versioned(ngtcp2_conn * conn,
   return nwrite;
 }
 
-c_fn ngtcp2_tstamp ngtcp2_conn_get_timestamp(const ngtcp2_conn * conn) {
+c_fn ngtcp2_tstamp ngtcp2_conn_get_timestamp(const ngtcp2_conn * conn)
+  requires struct_valid(conn, lean("ngtcp2_conn"));
+  ensures true;
+{
   return conn->log.last_ts;
 }
 
@@ -14997,7 +15186,10 @@ c_fn ngtcp2_ssize ngtcp2_pkt_write_connection_close(uint8_t * dest, size_t destl
   return ngtcp2_ppe_final(&ppe, ((void *)0));
 }
 
-c_fn int ngtcp2_is_bidi_stream(int64_t stream_id) {
+c_fn int ngtcp2_is_bidi_stream(int64_t stream_id)
+  requires true;
+  ensures true;
+{
   return bidi_stream(stream_id);
 }
 

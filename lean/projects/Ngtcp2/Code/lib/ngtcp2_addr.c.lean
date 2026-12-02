@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Addr
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_addr.c"
 
@@ -186,7 +193,10 @@ c_fn uint32_t ngtcp2_addr_cmp(const ngtcp2_addr * aa, const ngtcp2_addr * bb) {
   }
 }
 
-c_fn int ngtcp2_addr_empty(const ngtcp2_addr * addr) {
+c_fn int ngtcp2_addr_empty(const ngtcp2_addr * addr)
+  requires struct_valid(addr, lean("ngtcp2_addr"));
+  ensures true;
+{
   return addr->addrlen == 0;
 }
 

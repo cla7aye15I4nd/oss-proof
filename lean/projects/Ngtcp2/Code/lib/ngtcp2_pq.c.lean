@@ -1,11 +1,18 @@
 import C99.DSL
+import Ngtcp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Ngtcp2.Pq
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred struct_valid [tags, m] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_valid_out [tags, m'] := Ngtcp2.Spec.StructValid
+c_spec_pred struct_writable [tags, owned, m] := Ngtcp2.Spec.StructWritable
+c_spec_pred struct_mut_valid [tags, owned, m] := Ngtcp2.Spec.StructMutValid
 
 c_tu_begin sourceTU "lib/ngtcp2_pq.c"
 
@@ -266,11 +273,17 @@ c_fn void ngtcp2_pq_remove(ngtcp2_pq * pq, ngtcp2_pq_entry * item) {
   }
 }
 
-c_fn int ngtcp2_pq_empty(const ngtcp2_pq * pq) {
+c_fn int ngtcp2_pq_empty(const ngtcp2_pq * pq)
+  requires struct_valid(pq, lean("ngtcp2_pq"));
+  ensures true;
+{
   return pq->length == 0;
 }
 
-c_fn size_t ngtcp2_pq_size(const ngtcp2_pq * pq) {
+c_fn size_t ngtcp2_pq_size(const ngtcp2_pq * pq)
+  requires struct_valid(pq, lean("ngtcp2_pq"));
+  ensures true;
+{
   return pq->length;
 }
 
