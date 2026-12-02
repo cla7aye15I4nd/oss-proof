@@ -41,7 +41,7 @@ impl JsonValue {
         JsonValue::Float((v * factor).round() / factor)
     }
 
-    #[cfg(test)]
+    #[allow(dead_code)]
     pub fn as_object(&self) -> Option<&BTreeMap<String, JsonValue>> {
         match self {
             JsonValue::Object(m) => Some(m),
@@ -49,7 +49,23 @@ impl JsonValue {
         }
     }
 
-    #[cfg(test)]
+    #[allow(dead_code)]
+    pub fn as_object_mut(&mut self) -> Option<&mut BTreeMap<String, JsonValue>> {
+        match self {
+            JsonValue::Object(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn as_array(&self) -> Option<&[JsonValue]> {
+        match self {
+            JsonValue::Array(a) => Some(a),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
     pub fn as_str(&self) -> Option<&str> {
         match self {
             JsonValue::Str(s) => Some(s),
@@ -57,13 +73,75 @@ impl JsonValue {
         }
     }
 
-    #[cfg(test)]
+    #[allow(dead_code)]
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            JsonValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
     pub fn as_i64(&self) -> Option<i64> {
         match self {
             JsonValue::Int(n) => Some(*n),
             JsonValue::UInt(n) => i64::try_from(*n).ok(),
             _ => None,
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn as_usize(&self) -> Option<usize> {
+        match self {
+            JsonValue::Int(n) if *n >= 0 => usize::try_from(*n).ok(),
+            JsonValue::UInt(n) => usize::try_from(*n).ok(),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            JsonValue::Float(f) => Some(*f),
+            JsonValue::Int(n) => Some(*n as f64),
+            JsonValue::UInt(n) => Some(*n as f64),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn get(&self, key: &str) -> Option<&JsonValue> {
+        self.as_object().and_then(|m| m.get(key))
+    }
+
+    #[allow(dead_code)]
+    pub fn get_str(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(JsonValue::as_str)
+    }
+
+    #[allow(dead_code)]
+    pub fn get_bool(&self, key: &str) -> Option<bool> {
+        self.get(key).and_then(JsonValue::as_bool)
+    }
+
+    #[allow(dead_code)]
+    pub fn get_i64(&self, key: &str) -> Option<i64> {
+        self.get(key).and_then(JsonValue::as_i64)
+    }
+
+    #[allow(dead_code)]
+    pub fn get_usize(&self, key: &str) -> Option<usize> {
+        self.get(key).and_then(JsonValue::as_usize)
+    }
+
+    #[allow(dead_code)]
+    pub fn get_array(&self, key: &str) -> Option<&[JsonValue]> {
+        self.get(key).and_then(JsonValue::as_array)
+    }
+
+    #[allow(dead_code)]
+    pub fn get_object(&self, key: &str) -> Option<&BTreeMap<String, JsonValue>> {
+        self.get(key).and_then(JsonValue::as_object)
     }
 }
 
@@ -92,6 +170,65 @@ pub fn to_pretty_string(value: &JsonValue) -> String {
     write_pretty(value, 0, &mut out);
     out.push('\n');
     out
+}
+
+#[allow(dead_code)]
+pub fn to_compact_string(value: &JsonValue) -> String {
+    let mut out = String::with_capacity(256);
+    write_compact(value, &mut out, false);
+    out
+}
+
+#[allow(dead_code)]
+pub fn to_python_compact_string(value: &JsonValue) -> String {
+    let mut out = String::with_capacity(256);
+    write_compact(value, &mut out, true);
+    out
+}
+
+fn write_compact(value: &JsonValue, out: &mut String, spaces: bool) {
+    let comma = if spaces { ", " } else { "," };
+    let colon = if spaces { ": " } else { ":" };
+    match value {
+        JsonValue::Null => out.push_str("null"),
+        JsonValue::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        JsonValue::Int(n) => {
+            let _ = write!(out, "{n}");
+        }
+        JsonValue::UInt(n) => {
+            let _ = write!(out, "{n}");
+        }
+        JsonValue::Float(f) => {
+            if f.is_finite() {
+                let _ = write!(out, "{f}");
+            } else {
+                out.push_str("null");
+            }
+        }
+        JsonValue::Str(s) => escape_string(s, out),
+        JsonValue::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(comma);
+                }
+                write_compact(item, out, spaces);
+            }
+            out.push(']');
+        }
+        JsonValue::Object(map) => {
+            out.push('{');
+            for (i, (k, v)) in map.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(comma);
+                }
+                escape_string(k, out);
+                out.push_str(colon);
+                write_compact(v, out, spaces);
+            }
+            out.push('}');
+        }
+    }
 }
 
 fn write_pretty(value: &JsonValue, indent: usize, out: &mut String) {
@@ -176,7 +313,6 @@ fn write_pretty(value: &JsonValue, indent: usize, out: &mut String) {
     }
 }
 
-#[cfg(test)]
 pub fn parse(input: &str) -> Result<JsonValue, String> {
     let mut p = JsonParser {
         bytes: input.as_bytes(),
@@ -191,13 +327,11 @@ pub fn parse(input: &str) -> Result<JsonValue, String> {
     Ok(v)
 }
 
-#[cfg(test)]
 struct JsonParser<'a> {
     bytes: &'a [u8],
     pos: usize,
 }
 
-#[cfg(test)]
 impl<'a> JsonParser<'a> {
     fn peek(&self) -> Option<u8> {
         self.bytes.get(self.pos).copied()

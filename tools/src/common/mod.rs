@@ -83,6 +83,10 @@ impl TempDirGuard {
         }
         Err(format!("failed to create unique temp dir for prefix `{prefix}`"))
     }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
 impl Drop for TempDirGuard {

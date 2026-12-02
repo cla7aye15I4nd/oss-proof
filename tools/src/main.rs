@@ -4,7 +4,10 @@
 //!   - `c2lean`              : Mechanical Clang AST to Lean 4 `C99.DSL` translator
 //!   - `compression-objects` : Compare Lean translations with upstream brotli/zstd CMake archives
 //!   - `proof-driver`        : Whole-library C-in-Lean proof orchestrator & `SepLogic.PCM` synthesizer
+//!   - `shard-translation`   : Deterministic N-way sharding, archive disambiguation, TU cache
 //!   - `symbol-audit`        : ELF export symbol & external libc import coverage audit
+//!   - `translate`           : Batch translation pipeline (`build`, `batch`, `registered`, `report`, ...)
+//!   - `translate-batch`     : Batch archive-member translator (`inventory`/`run`/`emit`/`compare`/`merge-shards`)
 //!   - `ub-audit`            : Pragmatic Systems-C / ISO C2y (WG14 N3322) pre-proof UB scanner
 //!   - `upstream-diff`       : Check upstream pins in `lakefile.toml` against remote default branches
 
@@ -13,6 +16,7 @@ mod common;
 mod compression_objects;
 mod proof_driver;
 mod symbol_audit;
+mod translate;
 mod ub_audit;
 mod upstream_diff;
 
@@ -33,7 +37,11 @@ Subcommands:
   compression-objects  Compare Lean translations with upstream brotli/zstd archives
   proof-driver         Whole-library C-in-Lean proof orchestrator, deduplicator,
                        SCC/wave planner, SepLogic.PCM synthesizer, and verifier
+  shard-translation    Deterministic N-way sharding, cache keys, and workflow matrix
   symbol-audit         ELF export symbol and external libc import coverage audit
+  translate            Batch translation tools (build, batch, cc, registered,
+                       dependencies, report, round, update, shard)
+  translate-batch      Translate static archive members through Clang/c2lean/Lean
   ub-audit             Pragmatic Systems-C / ISO C2y (WG14 N3322) pre-proof UB scanner
   upstream-diff        Check moving upstream pins against remote default branches
 
@@ -58,7 +66,10 @@ fn dispatch(args: &[String]) -> ExitCode {
         "c2lean" => c2lean::run_from_args(&args[1..]),
         "compression-objects" => compression_objects::run_from_args(&args[1..]),
         "proof-driver" => proof_driver::run_from_args(&args[1..]),
+        "shard-translation" => translate::shard::run_shard_from_args(&args[1..]),
         "symbol-audit" => symbol_audit::run_from_args(&args[1..]),
+        "translate" => translate::run_from_args(&args[1..]),
+        "translate-batch" => translate::batch::run_batch_from_args(&args[1..]),
         "ub-audit" => ub_audit::run_from_args(&args[1..]),
         "upstream-diff" => upstream_diff::run_from_args(&args[1..]),
         other => {
@@ -89,7 +100,16 @@ mod cli_tests {
         assert_eq!(dispatch(&s(&["c2lean", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["compression-objects", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["proof-driver", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["shard-translation", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["symbol-audit", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "build", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "registered", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "dependencies", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "report", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "round", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate", "update", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["translate-batch", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["ub-audit", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["upstream-diff", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["unknown-subcmd"])), ExitCode::from(2));

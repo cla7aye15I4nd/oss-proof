@@ -35,7 +35,7 @@ The QPACK row includes `nghttp3_qpack_encoder_set_max_concurrent_streams`. The s
 | Preprocessor variants | In a six-switch x86-64 Linux inventory, 64 combinations produce 2,048 preprocessed translation units and 266 distinct (source path, preprocessed digest) pairs. These hashes describe source variation. Object comparison and proofs for additional configurations remain open. |
 | Upstream tests | All 71 cases in the upstream unit test executable pass on the unmodified source in the native macOS build. |
 
-`make translate PROJECT=nghttp3` replays the complete scalar translation with the pinned compiler on Linux using the shared batch translation driver ([`scripts/translation_build.py`](../scripts/translation_build.py), [`scripts/translation_batch.py`](../scripts/translation_batch.py)) and `[translation.nghttp3]` in [`lakefile.toml`](../lakefile.toml).
+`make translate PROJECT=nghttp3` replays the complete scalar translation with the pinned compiler on Linux using the shared batch translation driver ([`tools/src/translate/`](../tools/src/translate/mod.rs), `oss-proof translate-batch`) and `[translation.nghttp3]` in [`lakefile.toml`](../lakefile.toml).
 
 For every C `int`, the error contracts specify the exact contents of the NUL-terminated read-only string returned by `nghttp3_strerror`, the QUIC application code returned by `nghttp3_err_infer_quic_app_error_code`, and the zero or one returned by `nghttp3_err_is_fatal`. The unknown-code and no-error cases are included. [Error contracts and definitions](../lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean) · [Error table](../lean/projects/Nghttp3/Contract.lean) · [Branch proofs](../lean/projects/Nghttp3/Proof/Errors.lean)
 

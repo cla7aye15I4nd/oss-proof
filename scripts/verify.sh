@@ -232,9 +232,9 @@ run_libunistring_binary() {
   cc_cmd=${CC:-clang-18}
   mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/libunistring-XXXXXX")
-  python3 "$SCRIPT_DIR/translation_build.py" libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
+  run_oss_proof translate build libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
   run_lean_exe libunistring emit "$work/lean" >/dev/null
-  python3 "$SCRIPT_DIR/translation_registered.py" libunistring --build "$work/reference/build.json" \
+  run_oss_proof translate registered libunistring --build "$work/reference/build.json" \
     --lean-dir "$work/lean" --ar "${AR:-ar}"
 }
 
