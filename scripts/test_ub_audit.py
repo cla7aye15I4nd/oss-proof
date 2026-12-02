@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -368,6 +369,199 @@ end Synth.Audit
         self.assertGreaterEqual(psl_rep["functions_scanned"], 60)
         self.assertLessEqual(psl_rep["total_findings"], 2)
         self.assertLess(psl_rep["elapsed_sec"], 1.0)
+
+
+class TestRegressionFixes(unittest.TestCase):
+    """Regression tests for the 4 verified `scripts/ub_audit.py` bugs."""
+
+    def test_octal_and_binary_integer_literals_do_not_crash(self) -> None:
+        self.assertEqual(ua._parse_c_int_literal("0"), 0)
+        self.assertEqual(ua._parse_c_int_literal("00"), 0)
+        self.assertEqual(ua._parse_c_int_literal("077"), 63)
+        self.assertEqual(ua._parse_c_int_literal("0377U"), 255)
+        self.assertEqual(ua._parse_c_int_literal("0100UL"), 64)
+        self.assertEqual(ua._parse_c_int_literal("0x1F"), 31)
+        self.assertEqual(ua._parse_c_int_literal("0b1010"), 10)
+        self.assertIsNone(ua._parse_c_int_literal("08"))
+        self.assertIsNone(ua._parse_c_int_literal("09"))
+
+        code = r"""
+int octal_ops(int x, const unsigned char *p, const char *src) {
+    char buf[0100];
+    int k = 0;
+    int a = (p[0] & 0377) << 010;
+    int b = (x & 077) << 020;
+    int c = 1 << 037;
+    while (*src && k < 0100) {
+        buf[k++] = *src++;
+    }
+    return a + b + c + (int)buf[0];
+}
+"""
+        findings = ua.audit_source_snippet(code)
+        # Only `1 << 037` (1 << 31) should be flagged; octal masks and octal array bound are safe.
+        self.assertEqual(len(findings), 1, f"Unexpected findings on octal snippet: {findings}")
+        self.assertEqual(findings[0].category, "CAT_A_SIGNED_OVERFLOW")
+        self.assertEqual(findings[0].rule, "signed_left_shift")
+
+    def test_extern_c_wrapper_extracts_enclosed_functions(self) -> None:
+        code = r"""#include <stddef.h>
+#if defined(__cplusplus) || defined(c_plusplus)
+extern "C" {
+#endif
+
+typedef struct { int lim; } dec_state;
+
+int brotli_like_bad(dec_state *s, const unsigned char *word, size_t len, size_t skip) {
+    s->lim *= 8;
+    if (word + skip > word + len) return -1;
+    return s->lim;
+}
+
+int brotli_like_ok(int x) {
+    return x;
+}
+
+#if defined(__cplusplus) || defined(c_plusplus)
+}  /* extern "C" */
+#endif
+"""
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "decode.c"
+            f.write_text(code, encoding="utf-8")
+            rep = ua.audit_target(directory=Path(td), dialect="pragmatic-c2y")
+            self.assertEqual(rep["files_scanned"], 1)
+            self.assertEqual(rep["functions_scanned"], 2)
+            flagged_fns = {x["function"] for x in rep["findings"]}
+            self.assertEqual(flagged_fns, {"brotli_like_bad"})
+            # Exact line check: `s->lim *= 8;` is on line 9
+            mul_f = next(x for x in rep["findings"] if x["rule"] == "signed_mul_growth")
+            self.assertEqual(mul_f["line"], 9)
+
+    def test_symlinked_directories_and_cycle_guard(self) -> None:
+        buggy_c = r"""
+void bad_cb(void **arr, int n, int (*cmp)(const char **, const char **)) {
+    qsort(arr, n, sizeof(void *), (int (*)(const void *, const void *))cmp);
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            external = root / "external_src" / "nested"
+            external.mkdir(parents=True)
+            (external / "target.c").write_text(buggy_c, encoding="utf-8")
+
+            scan_dir = root / "scan"
+            scan_dir.mkdir()
+            # Valid directory symlink to external tree
+            os.symlink(external, scan_dir / "linked_nested")
+            # Duplicate symlink to the same directory (must not double-scan)
+            os.symlink(external, scan_dir / "linked_dup")
+            # Direct self-cycle and ancestor cycle (must terminate safely)
+            os.symlink(scan_dir, scan_dir / "cycle_self")
+            sub = scan_dir / "sub"
+            sub.mkdir()
+            os.symlink(scan_dir, sub / "cycle_parent")
+            # Broken symlink (must not crash)
+            os.symlink(root / "does_not_exist", scan_dir / "broken_link")
+
+            rep = ua.audit_target(directory=scan_dir, dialect="pragmatic-c2y")
+            self.assertEqual(rep["files_scanned"], 1)
+            self.assertEqual(rep["functions_scanned"], 1)
+            self.assertEqual(rep["total_findings"], 1)
+            self.assertEqual(rep["findings"][0]["category"], "CAT_D_FNPTR_CAST")
+
+    def test_cat_f_out_param_constructors_and_cleanup_labels(self) -> None:
+        safe_patterns = r"""
+typedef enum {
+    STATUS_OK = 0,
+    STATUS_ERR_NOMEM = -1
+} status_code;
+
+typedef struct item item_t;
+
+int nghttp2_session_callbacks_new(item_t **callbacks_ptr) {
+    *callbacks_ptr = calloc(1, sizeof(void *));
+    if (*callbacks_ptr == NULL) {
+        return STATUS_ERR_NOMEM;
+    }
+    return 0;
+}
+
+int out_param_with_cast_new(void **out) {
+    void *p = malloc(64);
+    if (!p) {
+        return -1;
+    }
+    *out = (void *)p;
+    return 0;
+}
+
+status_code enum_status_create(item_t **out) {
+    status_code result = item_create(out);
+    if (result) {
+        goto out;
+    }
+out:
+    return result;
+}
+
+int braced_null_check_and_macro_free(void *session, int cond) {
+    int rc = 0;
+    struct item *it = item_create();
+    if (!it) {
+        rc = -1;
+        goto out;
+    }
+    if (cond) {
+        rc = -2;
+        goto out;
+    }
+    return 0;
+out:
+    LIBSSH2_FREE(session, (void *)it);
+    return rc;
+}
+
+int freed_on_main_path_before_goto(int bad) {
+    struct item *bio = BIO_new();
+    if (!bio) {
+        return -1;
+    }
+    BIO_free(bio);
+    if (bad) {
+        goto fail;
+    }
+    return 0;
+fail:
+    return -1;
+}
+"""
+        findings = ua.audit_source_snippet(safe_patterns)
+        cat_f = [f for f in findings if f.category == "CAT_F_ERROR_LEAK"]
+        self.assertEqual(cat_f, [], f"Unexpected CAT_F false positives: {cat_f}")
+
+        # Verify real leaks AFTER an earlier conditional cleanup branch are still caught!
+        real_leak = r"""
+int leak_after_unrelated_branch(int c1, int c2) {
+    void *buf = malloc(64);
+    if (!buf) {
+        return -1;
+    }
+    if (c1) {
+        free(buf);
+        return -1;
+    }
+    if (c2) {
+        return -1;
+    }
+    free(buf);
+    return 0;
+}
+"""
+        leak_findings = ua.audit_source_snippet(real_leak)
+        self.assertEqual(len(leak_findings), 1, f"Expected real leak after unrelated branch: {leak_findings}")
+        self.assertEqual(leak_findings[0].category, "CAT_F_ERROR_LEAK")
+        self.assertEqual(leak_findings[0].rule, "early_return_leak")
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ import argparse
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -117,8 +118,11 @@ ALLOC_CALL_FNS = {"malloc", "calloc", "realloc", "aligned_alloc", "zcalloc"}
 
 OWNED_ACQUIRE_FNS = {"malloc", "calloc", "strdup", "strndup", "fopen", "fdopen"}
 
-CLEANUP_FN_SUFFIXES = ("_free", "_close", "_destroy", "_release", "_cleanup", "_del", "_unref")
-CLEANUP_EXACT_FNS = {"free", "fclose", "close", "zcfree", "munmap"}
+CLEANUP_FN_SUFFIXES = (
+    "_free", "_close", "_destroy", "_release", "_cleanup", "_del", "_unref",
+    "_safefree", "_free_all", "_dealloc", "_dispose", "_delete", "safefree",
+)
+CLEANUP_EXACT_FNS = {"free", "fclose", "close", "zcfree", "munmap", "safefree", "zfree", "cfree"}
 
 CONTROL_KEYWORDS = {
     "if", "else", "for", "while", "do", "switch", "case", "default",
@@ -345,6 +349,17 @@ def populate_type_context(texts: Iterable[str], is_lean: bool) -> TypeContext:
                     if alias_name != sname:
                         ctx.struct_fields[alias_name] = ctx.struct_fields[sname]
 
+        # 2b. Enum typedefs (`typedef enum ... { ... } Foo;` -> integer type, not pointer/handle)
+        for m in re.finditer(r"\b(?:c_typedef\s+|typedef\s+)enum(?:\s+[A-Za-z_][A-Za-z0-9_]*)?\s*\{", stripped):
+            open_b = m.end() - 1
+            close_b = tf.find_matching_delim(stripped, open_b, "{", "}")
+            if close_b < 0:
+                continue
+            tail = stripped[close_b + 1 : close_b + 120]
+            alias_m = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*;", tail)
+            if alias_m:
+                ctx.signed_typedefs.add(alias_m.group(1))
+
         # 3. Typedefs (`c_typedef ...;` or `typedef ...;`)
         td_pat = r"(?m)^\s*c_typedef\s+([^;{]+);" if is_lean else r"(?m)^\s*typedef\s+([^;{]+);"
         for m in re.finditer(td_pat, stripped):
@@ -446,10 +461,41 @@ def parse_c_lean_functions(file_path: Path, raw: str, stripped: str) -> list[Aud
     return out
 
 
+def _strip_extern_c_wrappers(code: str, raw: str) -> str:
+    """Neutralize `extern "C" { ... }` linkage wrappers while preserving offsets and line numbers.
+
+    Because `code` has comments and string literals blanked to spaces, `extern "C" {`
+    appears in `code` as `extern     {`. Confirm the linkage string literal in `raw`,
+    then neutralize `extern ... {` and its matching `}` so enclosed C functions sit at
+    brace depth 0.
+    """
+    if "extern" not in code:
+        return code
+    chars = list(code)
+    changed = False
+    for m in re.finditer(r"\bextern\b([ \t\r\n]*)\{", code):
+        raw_span = raw[m.start() : m.end()]
+        if not re.match(
+            r'^extern(?:\s|/\*[\s\S]*?\*/|//[^\n]*)*"[^"]*"(?:\s|/\*[\s\S]*?\*/|//[^\n]*)*\{$',
+            raw_span,
+        ):
+            continue
+        open_b = m.end() - 1
+        close_b = tf.find_matching_delim(code, open_b, "{", "}")
+        for k in range(m.start(), open_b):
+            if chars[k] != "\n":
+                chars[k] = " "
+        chars[open_b] = ";"
+        if close_b >= 0:
+            chars[close_b] = ";"
+        changed = True
+    return "".join(chars) if changed else code
+
+
 def parse_raw_c_functions(file_path: Path, raw: str, stripped: str) -> list[AuditFunction]:
     """Parse top-level C function definitions in a raw `.c` file."""
     rel = str(file_path.relative_to(ROOT)) if file_path.is_relative_to(ROOT) else str(file_path)
-    code = _strip_c_preprocessor(stripped)
+    code = _strip_extern_c_wrappers(_strip_c_preprocessor(stripped), raw)
     out: list[AuditFunction] = []
     n = len(code)
     i = 0
@@ -582,11 +628,13 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
     for m in decl_re.finditer(fn.stripped_body):
         full_prefix = fn.stripped_body[m.start() : m.start(3)].strip()
         first_word = full_prefix.split()[0]
-        if first_word in CONTROL_KEYWORDS or first_word in ("return", "goto", "case"):
+        if first_word in (CONTROL_KEYWORDS - {"struct", "union", "enum"}) or first_word in ("return", "goto", "case"):
             continue
-        # Only accept if prefix looks like a type (known C type, struct/union/enum, typedef, or contains `*`)
+        # Only accept if prefix looks like a type (known C type, struct/union/enum, typedef, or pointer declarator `*name`)
+        decl_body_lstrip = m.group(3).lstrip()
         if (
             "*" not in full_prefix
+            and not re.match(r"^\*+[A-Za-z_]", decl_body_lstrip)
             and first_word not in tf.C_TYPE_WORDS
             and first_word not in ctx.signed_typedefs
             and first_word not in ctx.unsigned_typedefs
@@ -604,10 +652,12 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
                 continue
             # Strip initializer `= ...`
             d = d.split("=", 1)[0].strip()
-            arr_m = re.match(r"^(\**)\s*([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)\s*\]$", d)
+            arr_m = re.match(r"^(\**)\s*([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)[uUlL]*\s*\]$", d)
             if arr_m:
-                register(base_no_star + " " + arr_m.group(1), arr_m.group(2), array_len=int(arr_m.group(3)))
-                continue
+                arr_len = _parse_c_int_literal(arr_m.group(3))
+                if arr_len is not None:
+                    register(base_no_star + " " + arr_m.group(1), arr_m.group(2), array_len=arr_len)
+                    continue
             var_m = re.match(r"^(\**)\s*([A-Za-z_][A-Za-z0-9_]*)$", d)
             if var_m:
                 stars = var_m.group(1)
@@ -627,7 +677,7 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
         ty = " ".join(m.group(1).split())
         vname = m.group(2)
         first_word = ty.split()[0]
-        if first_word in CONTROL_KEYWORDS:
+        if first_word in (CONTROL_KEYWORDS - {"struct", "union", "enum"}):
             continue
         if (
             "*" in ty
@@ -755,6 +805,27 @@ def _is_zero_literal(expr: str) -> bool:
     return bool(re.fullmatch(r"0+[uUlL]*|0[xX]0+[uUlL]*", s))
 
 
+def _parse_c_int_literal(tok: str) -> int | None:
+    """Parse a C integer literal (hex `0x...`, binary `0b...`, octal `0...`, or decimal)."""
+    s = re.sub(r"[uUlL]+$", "", tok.strip())
+    if not s:
+        return None
+    try:
+        if s.startswith(("0x", "0X")):
+            return int(s, 16)
+        if s.startswith(("0b", "0B")):
+            return int(s, 2)
+        if len(s) > 1 and s.startswith("0"):
+            if all(ch in "01234567" for ch in s):
+                return int(s, 8)
+            return None
+        if s.isdigit():
+            return int(s, 10)
+        return None
+    except ValueError:
+        return None
+
+
 def _is_const_int(expr: str) -> int | None:
     s = expr.strip()
     while s.startswith("(") and s.endswith(")"):
@@ -762,10 +833,12 @@ def _is_const_int(expr: str) -> int | None:
             s = s[1:-1].strip()
         else:
             break
-    m = re.fullmatch(r"(-?)(0[xX][0-9a-fA-F]+|\d+)[uUlL]*", s)
+    m = re.fullmatch(r"(-?)(0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)[uUlL]*", s)
     if not m:
         return None
-    val = int(m.group(2), 0)
+    val = _parse_c_int_literal(m.group(2))
+    if val is None:
+        return None
     return -val if m.group(1) == "-" else val
 
 
@@ -1068,11 +1141,11 @@ def check_cat_a_signed_overflow(fn: AuditFunction, env: VarEnv, ctx: TypeContext
                     )
             continue
 
-        # Check masked safe byte shifts like `(x & 0x1F) << 16` or `(x & 0xFF) << 8`
-        mask_m = re.search(r"&\s*(0[xX][0-9a-fA-F]+|\d+)", lhs_raw)
+        # Check masked safe byte shifts like `(x & 0x1F) << 16`, `(x & 0377) << 8`
+        mask_m = re.search(r"&\s*(0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)[uUlL]*", lhs_raw)
         if mask_m and shift_const is not None:
-            mask_val = int(mask_m.group(1), 0)
-            if 0 <= shift_const < 31 and (mask_val << shift_const) <= 0x7FFFFFFF:
+            mask_val = _parse_c_int_literal(mask_m.group(1))
+            if mask_val is not None and 0 <= shift_const < 31 and (mask_val << shift_const) <= 0x7FFFFFFF:
                 continue
         # Check `(unsigned char)x << 8` / `(*pos)[1] << 8` (u8 promoted to int, max 255 << 22 <= INT_MAX)
         if shift_const is not None and 0 <= shift_const <= 22:
@@ -1581,8 +1654,8 @@ def check_cat_e_bounds_check(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -
                 re.search(rf"\bsizeof\s*\(\s*\(?\s*{aesc}\s*\)?\s*\)", win)
                 or re.search(rf"\b{iesc}\s*(?:<|<=|>=|>|==)\s*(?:{arr_size}|{arr_size - 1})\b", win)
                 or any(
-                    int(cm.group(1)) <= arr_size
-                    for cm in re.finditer(rf"\b{iesc}\s*<\s*(\d+)\b", win)
+                    (cval := _parse_c_int_literal(cm.group(1))) is not None and cval <= arr_size
+                    for cm in re.finditer(rf"\b{iesc}\s*<\s*(0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)[uUlL]*\b", win)
                 )
             )
             if bounded:
@@ -1615,18 +1688,174 @@ def _is_resource_acquire_fn(callee: str) -> bool:
     return callee.endswith(("_open", "_alloc", "_new", "_create"))
 
 
+def _is_cleanup_fn_name(fn: str) -> bool:
+    fl = fn.lower()
+    return fl in CLEANUP_EXACT_FNS or fl.endswith(CLEANUP_FN_SUFFIXES)
+
+
 def _has_cleanup_of(text: str, var: str) -> bool:
     vesc = re.escape(var)
-    for m in re.finditer(rf"\b([A-Za-z_][A-Za-z0-9_]*)\s*\([^;)]*\b{vesc}\b[^;)]*\)", text):
+    var_re = re.compile(rf"\b{vesc}\b")
+    for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", text):
         fn = m.group(1)
-        if fn in CLEANUP_EXACT_FNS or fn.endswith(CLEANUP_FN_SUFFIXES):
+        if not _is_cleanup_fn_name(fn):
+            continue
+        open_p = m.end() - 1
+        close_p = tf.find_matching_delim(text, open_p, "(", ")")
+        if close_p < 0:
+            continue
+        if var_re.search(text[open_p + 1 : close_p]):
             return True
     return False
+
+
+def _is_deref_lhs(body: str, match_start: int) -> bool:
+    """Return True if LHS at `match_start` is a member (`p->f`, `p.f`) or dereference (`*out`),
+    rather than a standalone local variable or declaration (`T *p = ...`)."""
+    i = match_start - 1
+    while i >= 0 and body[i] in " \t\r\n":
+        i -= 1
+    if i < 0:
+        return False
+    if body[i] == "." or (i >= 1 and body[i - 1 : i + 1] == "->"):
+        return True
+    if body[i] != "*":
+        return False
+    j = i
+    while j >= 0 and body[j] in "* \t\r\n":
+        j -= 1
+    if j < 0:
+        return True
+    if body[j].isalnum() or body[j] == "_":
+        k = j
+        while k >= 0 and (body[k].isalnum() or body[k] == "_"):
+            k -= 1
+        prev_word = body[k + 1 : j + 1]
+        return prev_word in ("else", "do", "return", "case")
+    return True
+
+
+def _cond_guards_var_null(cond: str, var: str) -> bool:
+    """Return True if `cond` guarantees `var` is NULL (no `||` disjunction)."""
+    if "||" in cond:
+        return False
+    vesc = re.escape(var)
+    return bool(
+        re.search(
+            rf"(?:!\s*\(?\s*{vesc}\b|\b{vesc}\s*==\s*(?:NULL|0|\(\s*void\s*\*\s*\)\s*0)\b|"
+            rf"\b(?:NULL|0)\s*==\s*{vesc}\b|!\s*\(\s*{vesc}\s*=|\(\s*{vesc}\s*=[^)]*\)\s*==\s*(?:NULL|0))",
+            cond,
+        )
+    )
+
+
+def _is_null_guard_for(body: str, pos: int, var: str) -> bool:
+    """Return True if `pos` executes inside an `if (!var)` / `if (var == NULL)` failure branch
+    (either unbraced single-statement `if (!var) goto/return` or braced `if (!var) { ... }`)."""
+    stmt_start = max(body.rfind(";", 0, pos), body.rfind("{", 0, pos), body.rfind("}", 0, pos)) + 1
+    stmt_before = body[stmt_start:pos]
+    for im in re.finditer(r"\bif\s*\(", stmt_before):
+        open_p = im.end() - 1
+        close_p = tf.find_matching_delim(stmt_before, open_p, "(", ")")
+        if close_p >= 0 and _cond_guards_var_null(stmt_before[open_p + 1 : close_p], var):
+            return True
+
+    stack: list[int] = []
+    for i in range(pos):
+        ch = body[i]
+        if ch == "{":
+            stack.append(i)
+        elif ch == "}" and stack:
+            stack.pop()
+    for open_b in reversed(stack):
+        prefix = body[max(0, open_b - 240) : open_b]
+        pr = prefix.rstrip()
+        if not pr.endswith(")"):
+            continue
+        close_p = len(pr) - 1
+        depth = 0
+        open_p = -1
+        for k in range(close_p, -1, -1):
+            if prefix[k] == ")":
+                depth += 1
+            elif prefix[k] == "(":
+                depth -= 1
+                if depth == 0:
+                    open_p = k
+                    break
+        if open_p >= 0 and re.search(r"\bif\s*$", prefix[:open_p]):
+            if _cond_guards_var_null(prefix[open_p + 1 : close_p], var):
+                return True
+    return False
+
+
+def _find_unconditional_cleanup(after: str, var: str) -> int | None:
+    """Return earliest offset in `after` where `var` is freed unconditionally at or
+    shallower than the acquisition's brace depth."""
+    vesc = re.escape(var)
+    var_re = re.compile(rf"\b{vesc}\b")
+    nonnull_if_re = re.compile(rf"\bif\s*\(\s*(?:{vesc}\s*(?:!=\s*(?:NULL|0))?|(?:NULL|0)\s*!=\s*{vesc})\s*\)\s*$")
+    depth = 0
+    prev_idx = 0
+    for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", after):
+        fn = m.group(1)
+        if not _is_cleanup_fn_name(fn):
+            continue
+        open_p = m.end() - 1
+        close_p = tf.find_matching_delim(after, open_p, "(", ")")
+        if close_p < 0 or not var_re.search(after[open_p + 1 : close_p]):
+            continue
+        chunk = after[prev_idx : m.start()]
+        depth += chunk.count("{") - chunk.count("}")
+        prev_idx = m.start()
+        if depth > 0:
+            continue
+        stmt_start = max(after.rfind(";", 0, m.start()), after.rfind("{", 0, m.start()), after.rfind("}", 0, m.start())) + 1
+        stmt_prefix = after[stmt_start : m.start()]
+        if re.search(r"\b(?:if|else|while|for)\b", stmt_prefix) and not nonnull_if_re.search(stmt_prefix):
+            continue
+        return m.start()
+    return None
+
+
+def _has_same_block_cleanup(slice_before: str, var: str) -> bool:
+    """Return True if `var` is cleaned up in the same enclosing block directly before the exit."""
+    stack: list[int] = []
+    for i, ch in enumerate(slice_before):
+        if ch == "{":
+            stack.append(i)
+        elif ch == "}" and stack:
+            stack.pop()
+    block_start = stack[-1] + 1 if stack else 0
+    block_text = slice_before[block_start:]
+    vesc = re.escape(var)
+    guard_re = re.compile(rf"\bif\s*\(\s*(?:{vesc}\s*(?:!=\s*(?:NULL|0))?|(?:NULL|0)\s*!=\s*{vesc})\s*\)\s*$")
+    out: list[str] = []
+    i = 0
+    n = len(block_text)
+    while i < n:
+        if block_text[i] == "{":
+            close_b = tf.find_matching_delim(block_text, i, "{", "}")
+            if close_b < 0:
+                out.append(block_text[i])
+                i += 1
+                continue
+            prefix = block_text[max(0, i - 80) : i]
+            if guard_re.search(prefix):
+                out.append(block_text[i + 1 : close_b])
+            else:
+                out.append(" ")
+            i = close_b + 1
+        else:
+            out.append(block_text[i])
+            i += 1
+    return _has_cleanup_of("".join(out), var)
 
 
 def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> list[Finding]:
     findings: list[Finding] = []
     body = fn.stripped_body
+    ret_is_ptr = ctx.classify_type(fn.ret_type) in ("ptr", "fnptr")
 
     # Map every label `foo:` to its code slice (from `foo:` to end of function, modeling C fallthrough cleanup ladders!)
     label_positions: dict[str, int] = {}
@@ -1635,7 +1864,7 @@ def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> 
         if lname not in ("default", "case"):
             label_positions[lname] = lm.end()
 
-    # Find local resource acquisitions: `var = acquire_fn(...)` (not `obj->field = ...`)
+    # Find local resource acquisitions: `var = acquire_fn(...)` (not `obj->field = ...` or `*out = ...`)
     acquired: list[tuple[str, str, int, int]] = []
     for m in re.finditer(
         r"(?<![>.])\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(",
@@ -1644,12 +1873,12 @@ def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> 
         var, callee = m.group(1), m.group(2)
         if not _is_resource_acquire_fn(callee):
             continue
-        # Skip integer status codes like `int rv = foo_new(&out, ...)` — only track pointer/handle resources
-        if callee not in OWNED_ACQUIRE_FNS and env.kinds.get(var) in ("signed", "unsigned"):
+        # Ensure LHS is not a struct member (`psl->suffixes = ...`) or out-parameter deref (`*out = ...`)
+        if _is_deref_lhs(body, m.start()):
             continue
-        # Ensure LHS is not a struct member (`psl->suffixes = ...` is owned by `psl`, NOT a standalone local)
-        prefix = body[max(0, m.start() - 4) : m.start()].rstrip()
-        if prefix.endswith("->") or prefix.endswith("."):
+        # For heuristic `*_open`/`*_alloc`/`*_new`/`*_create`, only track known pointer/handle locals
+        # (skipping integer/enum status codes such as `int rv = foo_new(&out)` or `CURLcode result = Curl_cf_create(&cf)`).
+        if callee not in OWNED_ACQUIRE_FNS and var not in env.ptr_vars:
             continue
         # Skip if `var` is already tracked
         if any(v == var for v, _, _, _ in acquired):
@@ -1660,13 +1889,15 @@ def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> 
         vesc = re.escape(var)
         after = body[acq_pos:]
 
-        # Skip if `var` is immediately returned (`return malloc(...)` or `return p;`) without intervening error exits
-        # Check if ownership is transferred into a struct field or out-param (`obj->f = var;` or `*out = var;`)
+        # Check if ownership is transferred into a struct field, out-param (`*out = var`), or array slot
+        cast_opt = r"(?:\(\s*[^;()=]+\s*\)\s*)*"
         transfer_m = re.search(
-            rf"(?:(?:->|\.)[A-Za-z_][A-Za-z0-9_]*|\*\s*[A-Za-z_][A-Za-z0-9_]*)\s*=\s*{vesc}\s*;",
+            rf"(?:(?:->|\.)[A-Za-z_][A-Za-z0-9_]*|"
+            rf"(?:\(\s*)?\*\s*[A-Za-z_][A-Za-z0-9_]*(?:\s*\))?|"
+            rf"[A-Za-z_][A-Za-z0-9_]*\s*\[[^;\]]+\])\s*=\s*{cast_opt}{vesc}\s*;",
             after,
         )
-        # Also if reassigned into a vector/container via `add`/`push`/`insert`/`append`/`set`
+        # Also if reassigned into a vector/container via `add`/`push`/`insert`/`append`/`put`/`store`/`register`
         container_m = re.search(
             rf"\b[A-Za-z_][A-Za-z0-9_]*(?:add|push|insert|append|put|store|register)\s*\([^;)]*\b{vesc}\b",
             after,
@@ -1677,6 +1908,10 @@ def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> 
             live_end = min(live_end, transfer_m.start())
         if container_m:
             live_end = min(live_end, container_m.start())
+        # Stop live range at unconditional cleanup on the main path (e.g. `BIO_free(cert_bio); ... goto fail;`)
+        uncond_clean = _find_unconditional_cleanup(after, var)
+        if uncond_clean is not None:
+            live_end = min(live_end, uncond_clean)
         # Stop live range before the first cleanup label (don't analyze inside `fail:` itself)
         first_label_after = min(
             (pos - acq_pos for pos in label_positions.values() if pos > acq_pos),
@@ -1685,22 +1920,18 @@ def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> 
         live_end = min(live_end, first_label_after)
         live_slice = after[:live_end]
 
-        # Track if `var` was freed unconditionally on the main path before a given point
         # Check `goto <label>;` in `live_slice`
         reported_for_var = False
         for gm in re.finditer(r"\bgoto\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", live_slice):
             target = gm.group(1)
             if target not in label_positions:
                 continue
-            # Check if this `goto` is literally the null-check of `var` itself (`if (!var) goto fail;` or `if (!(var = alloc(...))) goto fail;`)
             abs_goto = acq_pos + gm.start()
-            stmt_start = max(body.rfind(";", 0, abs_goto), body.rfind("{", 0, abs_goto), body.rfind("}", 0, abs_goto)) + 1
-            stmt_before_goto = body[stmt_start:abs_goto]
-            if re.search(rf"\bif\s*\([^)]*(?:!\s*{vesc}\b|\b{vesc}\s*==\s*(?:NULL|0)|!\s*\(\s*{vesc}\s*=)", stmt_before_goto):
+            # Skip if this `goto` is inside the null-check of `var` itself (`if (!var) { ... goto fail; }`)
+            if _is_null_guard_for(body, abs_goto, var):
                 continue
-            # Check if `var` is cleaned up immediately before `goto` (within preceding 2 lines / same block)
-            imm_pre = live_slice[max(0, gm.start() - 100) : gm.start()]
-            if _has_cleanup_of(imm_pre, var):
+            # Check if `var` is cleaned up in the same enclosing block directly before `goto`
+            if _has_same_block_cleanup(live_slice[: gm.start()], var):
                 continue
             # Check if target label's cleanup block (down to end/return) cleans up `var`
             label_tail = body[label_positions[target] :]
@@ -1725,26 +1956,26 @@ def check_cat_f_error_leak(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -> 
         if reported_for_var:
             continue
 
-        # Check early error returns (`return NULL;`, `return ((void *)0);`, `return -1;`, `return 0;`)
+        # Check early error returns (`return NULL;`, `return -1;`, `return *_ERROR;`, plus `return 0;` only in ptr-returning fns)
         for rm in re.finditer(r"\breturn\s+([^;]+);", live_slice):
             ret_expr = " ".join(rm.group(1).split())
             # Normal success return of the allocated resource itself is NOT a leak
             if ret_expr == var:
                 continue
-            # Only flag obvious error returns (`NULL`, `0`, `-1`, negative constants, `*_ERROR`)
+            # Treat `return 0;` as a NULL-pointer error only when the function returns a pointer;
+            # in integer-returning constructors (`int foo_new(foo_t **out)`), `return 0;` is success.
             is_err_ret = bool(
-                _is_null_literal(ret_expr)
+                ret_expr in ("NULL", "((void *)0)", "(void *)0", "((void*)0)", "(void*)0", "Z_NULL")
+                or (ret_is_ptr and ret_expr == "0")
                 or re.fullmatch(r"-\s*\d+|[A-Z_]+_ERR(?:OR)?", ret_expr)
             )
             if not is_err_ret:
                 continue
             abs_ret = acq_pos + rm.start()
-            stmt_start = max(body.rfind(";", 0, abs_ret), body.rfind("{", 0, abs_ret), body.rfind("}", 0, abs_ret)) + 1
-            stmt_before_ret = body[stmt_start:abs_ret]
-            # Skip if this return IS the allocation failure check (`if (!(p = malloc(...))) return NULL;`)
-            if re.search(rf"\bif\s*\([^)]*(?:!\s*{vesc}\b|\b{vesc}\s*==\s*(?:NULL|0)|!\s*\(\s*{vesc}\s*=)", stmt_before_ret):
+            # Skip if this return IS inside the allocation failure check (`if (!p) { ... return NULL; }`)
+            if _is_null_guard_for(body, abs_ret, var):
                 continue
-            if _has_cleanup_of(live_slice[: rm.start()], var):
+            if _has_same_block_cleanup(live_slice[: rm.start()], var):
                 continue
             sev = "HIGH" if callee in OWNED_ACQUIRE_FNS else "MEDIUM"
             findings.append(
@@ -1896,6 +2127,56 @@ def audit_source_snippet(
     return findings
 
 
+def _collect_source_files(scan_dir: Path) -> tuple[list[Path], list[Path], list[Path]]:
+    """Collect `.lean`, `.c`, and `.h` files under `scan_dir`, following symlinked directories
+    safely with an `(st_dev, st_ino)` cycle guard."""
+    if not scan_dir.is_dir():
+        lean_files = [scan_dir] if scan_dir.suffix == ".lean" else []
+        c_files = [scan_dir] if scan_dir.suffix == ".c" else []
+        h_files = [scan_dir] if scan_dir.suffix == ".h" else []
+        return lean_files, c_files, h_files
+
+    lean_files: list[Path] = []
+    c_files: list[Path] = []
+    h_files: list[Path] = []
+    visited_dirs: set[tuple[int, int]] = set()
+
+    try:
+        root_st = os.stat(scan_dir)
+        visited_dirs.add((root_st.st_dev, root_st.st_ino))
+    except OSError:
+        pass
+
+    for dirpath, dirnames, filenames in os.walk(scan_dir, followlinks=True):
+        kept_dirs: list[str] = []
+        for dname in sorted(dirnames):
+            dpath = Path(dirpath) / dname
+            try:
+                st = os.stat(dpath)
+            except OSError:
+                continue
+            key = (st.st_dev, st.st_ino)
+            if key in visited_dirs:
+                continue
+            visited_dirs.add(key)
+            kept_dirs.append(dname)
+        dirnames[:] = kept_dirs
+
+        base = Path(dirpath)
+        for fname in sorted(filenames):
+            fpath = base / fname
+            if not fpath.is_file():
+                continue
+            if fname.endswith(".lean"):
+                lean_files.append(fpath)
+            elif fname.endswith(".c"):
+                c_files.append(fpath)
+            elif fname.endswith(".h"):
+                h_files.append(fpath)
+
+    return sorted(lean_files), sorted(c_files), sorted(h_files)
+
+
 def audit_target(
     project: str | None = None,
     directory: Path | None = None,
@@ -1916,10 +2197,8 @@ def audit_target(
             raise SystemExit(f"Error: directory not found: {scan_dir}")
         label = scan_dir.name
 
-    lean_files = sorted(scan_dir.rglob("*.lean")) if scan_dir.is_dir() else ([scan_dir] if scan_dir.suffix == ".lean" else [])
+    lean_files, c_files, h_files = _collect_source_files(scan_dir)
     c_lean_files = [f for f in lean_files if f.name.endswith(".c.lean")]
-    c_files = sorted(scan_dir.rglob("*.c")) if scan_dir.is_dir() else ([scan_dir] if scan_dir.suffix == ".c" else [])
-    h_files = sorted(scan_dir.rglob("*.h")) if scan_dir.is_dir() else []
 
     all_fns: list[AuditFunction] = []
     findings: list[Finding] = []
