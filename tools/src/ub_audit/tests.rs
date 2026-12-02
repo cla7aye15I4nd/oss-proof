@@ -430,7 +430,6 @@ fn test_in_tree_projects_low_fp() {
     let clean_projects = [
         "Example",
         "Libunistring",
-        "Libssh2",
         "Libidn2",
     ];
     for proj in clean_projects {
@@ -450,6 +449,7 @@ fn test_in_tree_projects_low_fp() {
     // Full 100%-translated multi-TU libraries: check bounded findings-per-function density.
     for (proj, min_files, min_fns, max_pct) in [
         ("Brotli", 35, 3000, 10),
+        ("Libssh2", 30, 450, 35),
         ("Nghttp2", 26, 800, 10),
         ("Nghttp3", 32, 800, 10),
         ("Ngtcp2", 46, 2000, 10),

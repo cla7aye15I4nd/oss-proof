@@ -233,7 +233,7 @@ files = ["lib/unistr/u32-check.c"]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "44cd1c28741e5dcf1783daa9b97008647a514d24"
 patch = "patches/libssh2.patch"
-files = ["src/version.c"]
+files = ["src/version.c", "src/agent.c", "src/bcrypt_pbkdf.c", "src/chacha.c", "src/channel.c", "src/cipher-chachapoly.c", "src/comp.c", "src/crypt.c", "src/global.c", "src/hostkey.c", "src/keepalive.c", "src/kex.c", "src/knownhost.c", "src/libgcrypt.c", "src/mac.c", "src/mbedtls.c", "src/misc.c", "src/openssl.c", "src/os400qc3.c", "src/packet.c", "src/pem.c", "src/poly1305.c", "src/publickey.c", "src/scp.c", "src/session.c", "src/sftp.c", "src/transport.c", "src/userauth.c", "src/userauth_kbd_packet.c", "src/wincng.c"]
 
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
