@@ -191,11 +191,11 @@ lake env leanchecker --fresh SepLogic.PCM
 lake env leanchecker --fresh SepLogic.PCM.AutoPCM
 lake env leanchecker --fresh SepLogic.PCM.AutoPCMTests
 
-# 3. Python unit tests (zero SyntaxWarning)
-python3 -W error::SyntaxWarning scripts/test_triage_functions.py
-python3 -W error::SyntaxWarning scripts/test_auto_prove.py
+# 3. Unified Rust proof-driver tests & build
+RUSTFLAGS="-D warnings" cargo test --manifest-path tools/Cargo.toml
+RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/Cargo.toml
 
-# 4. Run auto_prove with either backend engine
-python3 scripts/auto_prove.py --project Rtmpdump --out build/out_pcm --engine pcm --jobs 1
-python3 scripts/auto_prove.py --project Example  --out build/out_sep --engine seplogic --jobs 1
+# 4. Synthesize and verify SepLogic.PCM proofs
+tools/target/release/oss-proof proof-driver synth lean/projects/Rtmpdump/Code --project Rtmpdump --out build/out_pcm --engine pcm
+tools/target/release/oss-proof proof-driver verify build/out_pcm --lean-cwd . --jobs 1 --max-rss-mb 3500 --timeout-s 120
 ```

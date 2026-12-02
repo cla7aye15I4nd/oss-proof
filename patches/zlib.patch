@@ -1,63 +1,18 @@
-The changes applied to zlib at the commit pinned in lakefile.toml ([upstream.zlib]), in one file.
-Six fixes (see docs/SAFETY.md):
+From dcd99fa33a2be4ad7b2ee2f3e22562d0a56ddc92 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:30 -0800
+Subject: [PATCH 1/6] gzlib: prevent signed overflow in gzseek64
 
-  gzlib.c    gzseek64: signed overflow when computing a negative absolute position
-  gzread.c   gz_read / gz_skip: stale `next` pointer and position overflow
-  gzwrite.c  gz_write and callers: position overflow
-  gzlib.c    gzoffset64: negative lseek result used as an offset
-  deflate.c  deflateBound: conservative bound for fixed-table output
-  deflate.c  deflateBound: gzip header extra-field length
+When `pos` is negative, `GZ_OFF_MAX - pos` overflows signed `z_off64_t`,
+and computing `pos - state->x.pos` when `state->x.pos < 0` can overflow
+if `pos > GZ_OFF_MAX + state->x.pos`. Guard both signed arithmetic
+operations before computing the target position and displacement.
+---
+ gzlib.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
 
-diff --git a/deflate.c b/deflate.c
-index 35bd0e8..0f3e097 100644
---- a/deflate.c
-+++ b/deflate.c
-@@ -849,13 +849,13 @@ int ZEXPORT deflateTune(z_streamp strm, int good_length, int max_lazy,
- }
- 
- /* =========================================================================
-- * For the default windowBits of 15 and memLevel of 8, this function returns a
-- * close to exact, as well as small, upper bound on the compressed size. This
-- * is an expansion of ~0.03%, plus a small constant.
-+ * For the default windowBits of 15 and memLevel of 8, unless Z_FIXED is used,
-+ * this function returns a small, close to exact upper bound on the compressed
-+ * size: an expansion of ~0.03%, plus a small constant.
-  *
-- * For any setting other than those defaults for windowBits and memLevel, one
-- * of two worst case bounds is returned. This is at most an expansion of ~4% or
-- * ~13%, plus a small constant.
-+ * For other windowBits or memLevel settings, or with Z_FIXED, one of two worst
-+ * case bounds is returned. This is at most an expansion of ~4% or ~13%, plus a
-+ * small constant.
-  *
-  * Both the 0.03% and 4% derive from the overhead of stored blocks. The first
-  * one is for stored blocks of 16383 bytes (memLevel == 8), whereas the second
-@@ -911,8 +911,9 @@ z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen) {
-         wraplen = 18;
-         if (s->gzhead != Z_NULL) {          /* user-supplied gzip header */
-             Bytef *str;
-+            /* gzip writes only the low 16 bits of the extra length */
-             if (s->gzhead->extra != Z_NULL)
--                wraplen += 2 + s->gzhead->extra_len;
-+                wraplen += 2 + (z_size_t)(s->gzhead->extra_len & 0xffff);
-             str = s->gzhead->name;
-             if (str != Z_NULL)
-                 do {
-@@ -932,8 +933,10 @@ z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen) {
-         wraplen = 18;
-     }
- 
--    /* if not default parameters, return one of the conservative bounds */
--    if (s->w_bits != 15 || s->hash_bits != 8 + 7) {
-+    /* if not default parameters, or if fixed codes are forced, return one of
-+       the conservative bounds -- a fixed-code block that crosses a window slide
-+       has no stored fallback, and can exceed its input */
-+    if (s->w_bits != 15 || s->hash_bits != 8 + 7 || s->strategy == Z_FIXED) {
-         bound = s->w_bits <= s->hash_bits && s->level ? fixedlen :
-                                                         storelen;
-         return bound + wraplen < bound ? (z_size_t)-1 : bound + wraplen;
 diff --git a/gzlib.c b/gzlib.c
-index c3b3efc..66a3f3c 100644
+index c3b3efc..0422003 100644
 --- a/gzlib.c
 +++ b/gzlib.c
 @@ -392,12 +392,16 @@ z_off64_t ZEXPORT gzseek64(gzFile file, z_off64_t offset, int whence) {
@@ -78,7 +33,27 @@ index c3b3efc..66a3f3c 100644
      /* if within raw area while reading, just go there */
      if (state->mode == GZ_READ && state->how == COPY) {
          ret = LSEEK(state->fd, pos - state->x.pos - (z_off64_t)state->x.have,
-@@ -483,7 +487,7 @@ z_off64_t ZEXPORT gzoffset64(gzFile file) {
+-- 
+2.53.0
+
+
+From 71c75f96f01b35611b33a2cc5f7eaf273b0f05fd Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:30 -0800
+Subject: [PATCH 2/6] gzlib: reject any negative lseek result in gzoffset64
+
+`LSEEK(state->fd, 0, SEEK_CUR)` can return negative values other than -1
+on non-file descriptors or error paths; reject all `offset < 0` instead
+of checking only `offset == -1`.
+---
+ gzlib.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/gzlib.c b/gzlib.c
+index 0422003..66a3f3c 100644
+--- a/gzlib.c
++++ b/gzlib.c
+@@ -487,7 +487,7 @@ z_off64_t ZEXPORT gzoffset64(gzFile file) {
  
      /* compute and return effective offset in file */
      offset = LSEEK(state->fd, 0, SEEK_CUR);
@@ -87,6 +62,24 @@ index c3b3efc..66a3f3c 100644
          return -1;
      if (state->mode == GZ_READ)             /* reading */
          offset -= state->strm.avail_in;     /* don't count buffered input */
+-- 
+2.53.0
+
+
+From f1ba5a94323848f9b1063f974bd7a783ca1323ee Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:30 -0800
+Subject: [PATCH 3/6] gzread: guard position overflow and avoid stale next
+ pointer
+
+Add `gz_room()` to cap bytes delivered by `gz_look`, `gz_fetch`,
+`gz_read`, and `gzgets` so `state->x.pos` cannot overflow `z_off64_t`,
+and set `state->x.next = state->out` before `gz_load()` in `gz_fetch`
+so `state->x.next` is never left stale on read error.
+---
+ gzread.c | 37 +++++++++++++++++++++++++++++++++----
+ 1 file changed, 33 insertions(+), 4 deletions(-)
+
 diff --git a/gzread.c b/gzread.c
 index b18f01b..9c7db03 100644
 --- a/gzread.c
@@ -174,6 +167,23 @@ index b18f01b..9c7db03 100644
          eol = (unsigned char *)memchr(state->x.next, '\n', n);
          if (eol != NULL)
              n = (unsigned)(eol - state->x.next) + 1;
+-- 
+2.53.0
+
+
+From 5869ec3c1842d92057d49d5ff058b6fc4f6e993d Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:30 -0800
+Subject: [PATCH 4/6] gzwrite: guard against position overflow in gz_write and
+ callers
+
+Check remaining room against `GZ_OFF_MAX - state->x.pos` in `gz_write`,
+`gzputc`, `gzvprintf`, and `gzprintf`, reporting `Z_DATA_ERROR` instead
+of overflowing signed `state->x.pos`.
+---
+ gzwrite.c | 23 ++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
 diff --git a/gzwrite.c b/gzwrite.c
 index 32560fe..642a73a 100644
 --- a/gzwrite.c
@@ -236,3 +246,92 @@ index 32560fe..642a73a 100644
      /* update buffer and position, compress first half if past that */
      strm->avail_in += len;
      state->x.pos += len;
+-- 
+2.53.0
+
+
+From 3081500c2f7b9a2fc0add3a1c501c82ea01fd504 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:30 -0800
+Subject: [PATCH 5/6] deflate: mask gzip header extra_len to 16 bits in
+ deflateBound_z
+
+A gzip header stores only the low 16 bits of `extra_len`; mask
+`s->gzhead->extra_len` with `0xffff` before adding it to `wraplen`.
+---
+ deflate.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/deflate.c b/deflate.c
+index 35bd0e8..73006c8 100644
+--- a/deflate.c
++++ b/deflate.c
+@@ -911,8 +911,9 @@ z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen) {
+         wraplen = 18;
+         if (s->gzhead != Z_NULL) {          /* user-supplied gzip header */
+             Bytef *str;
++            /* gzip writes only the low 16 bits of the extra length */
+             if (s->gzhead->extra != Z_NULL)
+-                wraplen += 2 + s->gzhead->extra_len;
++                wraplen += 2 + (z_size_t)(s->gzhead->extra_len & 0xffff);
+             str = s->gzhead->name;
+             if (str != Z_NULL)
+                 do {
+-- 
+2.53.0
+
+
+From 97ea99d535039a6530bccf6397366f9a261fa2b6 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:30 -0800
+Subject: [PATCH 6/6] deflate: use conservative deflateBound_z bound for
+ Z_FIXED
+
+A fixed-code block that crosses a window slide has no stored-block
+fallback and can exceed its input length. Return the conservative
+`fixedlen`/`storelen` bound when `s->strategy == Z_FIXED` as well as
+for non-default `w_bits` or `hash_bits`.
+---
+ deflate.c | 18 ++++++++++--------
+ 1 file changed, 10 insertions(+), 8 deletions(-)
+
+diff --git a/deflate.c b/deflate.c
+index 73006c8..0f3e097 100644
+--- a/deflate.c
++++ b/deflate.c
+@@ -849,13 +849,13 @@ int ZEXPORT deflateTune(z_streamp strm, int good_length, int max_lazy,
+ }
+ 
+ /* =========================================================================
+- * For the default windowBits of 15 and memLevel of 8, this function returns a
+- * close to exact, as well as small, upper bound on the compressed size. This
+- * is an expansion of ~0.03%, plus a small constant.
++ * For the default windowBits of 15 and memLevel of 8, unless Z_FIXED is used,
++ * this function returns a small, close to exact upper bound on the compressed
++ * size: an expansion of ~0.03%, plus a small constant.
+  *
+- * For any setting other than those defaults for windowBits and memLevel, one
+- * of two worst case bounds is returned. This is at most an expansion of ~4% or
+- * ~13%, plus a small constant.
++ * For other windowBits or memLevel settings, or with Z_FIXED, one of two worst
++ * case bounds is returned. This is at most an expansion of ~4% or ~13%, plus a
++ * small constant.
+  *
+  * Both the 0.03% and 4% derive from the overhead of stored blocks. The first
+  * one is for stored blocks of 16383 bytes (memLevel == 8), whereas the second
+@@ -933,8 +933,10 @@ z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen) {
+         wraplen = 18;
+     }
+ 
+-    /* if not default parameters, return one of the conservative bounds */
+-    if (s->w_bits != 15 || s->hash_bits != 8 + 7) {
++    /* if not default parameters, or if fixed codes are forced, return one of
++       the conservative bounds -- a fixed-code block that crosses a window slide
++       has no stored fallback, and can exceed its input */
++    if (s->w_bits != 15 || s->hash_bits != 8 + 7 || s->strategy == Z_FIXED) {
+         bound = s->w_bits <= s->hash_bits && s->level ? fixedlen :
+                                                         storelen;
+         return bound + wraplen < bound ? (z_size_t)-1 : bound + wraplen;
+-- 
+2.53.0
+

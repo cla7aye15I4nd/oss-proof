@@ -1,0 +1,255 @@
+From 84057f52d9c96eb74fcbf33c7d32c8608a1c12a4 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:44:25 -0800
+Subject: [PATCH 1/5] urlapi: check base pointer and length before computing
+ protsep
+
+In redirect_url(), protsep was computed as base + strlen(scheme) + 3
+before the NULL check on base (and u->scheme was dereferenced before
+checking u). Evaluating NULL + offset is undefined behavior in C99
+section 6.5.6/8, and advancing past the end of base when base is shorter
+than strlen(scheme) + 3 forms an out-of-bounds pointer.
+
+Validate base, relurl, and u first, then ensure strlen(base) is at least
+strlen(scheme) + 3 before computing protsep.
+---
+ lib/urlapi.c | 21 ++++++++++++++++-----
+ 1 file changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/lib/urlapi.c b/lib/urlapi.c
+index e0b81d9..570b92a 100644
+--- a/lib/urlapi.c
++++ b/lib/urlapi.c
+@@ -1481,15 +1481,26 @@ static CURLUcode redirect_url(const char *base, const char *relurl,
+   const char *cutoff = NULL;
+   size_t prelen;
+   CURLUcode uc;
++  const char *scheme;
++  const char *protsep;
++  size_t baselen;
++  size_t schemelen;
++
++  DEBUGASSERT(base && relurl && u); /* all set here */
++  if(!base || !relurl || !u)
++    return CURLUE_MALFORMED_INPUT; /* should never happen */
++
+   /* this can get here with a NULL u->scheme only if asked to use the default
+      scheme, so allow fallback to that */
+-  const char *scheme = u->scheme ? u->scheme : DEFAULT_SCHEME;
++  scheme = u->scheme ? u->scheme : DEFAULT_SCHEME;
++
++  baselen = strlen(base);
++  schemelen = strlen(scheme);
++  if(baselen < 3 || baselen - 3 < schemelen)
++    return CURLUE_MALFORMED_INPUT;
+ 
+   /* protsep points to the start of the hostname, after [scheme]:// */
+-  const char *protsep = base + strlen(scheme) + 3;
+-  DEBUGASSERT(base && relurl && u); /* all set here */
+-  if(!base)
+-    return CURLUE_MALFORMED_INPUT; /* should never happen */
++  protsep = base + schemelen + 3;
+ 
+   /* handle different relative URL types */
+   switch(relurl[0]) {
+-- 
+2.53.0
+
+
+From bf21b3dd3dd4cfd26e37791de35e747c2645a77b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:44:46 -0800
+Subject: [PATCH 2/5] imap: avoid out-of-bounds pointer arithmetic and read in
+ imap_matchresp
+
+In imap_matchresp(), checking line + cmd_len <= end forms an
+out-of-bounds pointer whenever end - line < cmd_len. When
+line + cmd_len == end (a truncated response ending right after the
+command name), line[cmd_len] == ' ' reads one byte past the end of the
+line buffer, and line + cmd_len + 2 == end forms a pointer past end
+whenever end - line < cmd_len + 2.
+
+Guard len < 2 before skipping the untagged marker and compare the
+remaining span (size_t)(end - line) against cmd_len (strictly greater,
+since either a space or CRLF must follow cmd) and check
+(size_t)(end - line) - cmd_len == 2 without forming out-of-bounds
+pointers.
+---
+ lib/imap.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/lib/imap.c b/lib/imap.c
+index b1688e9..2c90fed 100644
+--- a/lib/imap.c
++++ b/lib/imap.c
+@@ -264,6 +264,8 @@ static bool imap_matchresp(const char *line, size_t len, const char *cmd)
+   size_t cmd_len = strlen(cmd);
+ 
+   /* Skip the untagged response marker */
++  if(len < 2)
++    return FALSE;
+   line += 2;
+ 
+   /* Do we have a number after the marker? */
+@@ -282,8 +284,8 @@ static bool imap_matchresp(const char *line, size_t len, const char *cmd)
+ 
+   /* Does the command name match and is it followed by a space character or at
+      the end of line? */
+-  if(line + cmd_len <= end && curl_strnequal(line, cmd, cmd_len) &&
+-     (line[cmd_len] == ' ' || line + cmd_len + 2 == end))
++  if((size_t)(end - line) > cmd_len && curl_strnequal(line, cmd, cmd_len) &&
++     (line[cmd_len] == ' ' || (size_t)(end - line) - cmd_len == 2))
+     return TRUE;
+ 
+   return FALSE;
+-- 
+2.53.0
+
+
+From 773e6484c305c6a64d821489c436b45d45b978b4 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:45:04 -0800
+Subject: [PATCH 3/5] curlx/inet_pton: avoid out-of-bounds pointer arithmetic
+ in inet_pton6
+
+In inet_pton6(), the remaining-space checks tp + INT16SZ > endp and
+(tp + INADDRSZ) <= endp form pointers past the end of the 16-byte tmp
+array on malformed inputs with too many groups (for example,
+"1:2:3:4:5:6:7:8:9" or "1:2:3:4:5:6:7:1.2.3.4"), which is undefined
+behavior in C99 section 6.5.6/8.
+
+Compare the remaining capacity endp - tp directly against INT16SZ and
+INADDRSZ instead.
+---
+ lib/curlx/inet_pton.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/lib/curlx/inet_pton.c b/lib/curlx/inet_pton.c
+index 352abc5..285164e 100644
+--- a/lib/curlx/inet_pton.c
++++ b/lib/curlx/inet_pton.c
+@@ -144,7 +144,7 @@ static int inet_pton6(const char *src, unsigned char *dst)
+       }
+       if(!*src)
+         return 0;
+-      if(tp + INT16SZ > endp)
++      if(endp - tp < INT16SZ)
+         return 0;
+       *tp++ = (unsigned char)((val >> 8) & 0xff);
+       *tp++ = (unsigned char)(val & 0xff);
+@@ -152,7 +152,7 @@ static int inet_pton6(const char *src, unsigned char *dst)
+       val = 0;
+       continue;
+     }
+-    if(ch == '.' && ((tp + INADDRSZ) <= endp) &&
++    if(ch == '.' && (endp - tp >= INADDRSZ) &&
+        inet_pton4(curtok, tp) > 0) {
+       tp += INADDRSZ;
+       saw_xdigit = 0;
+@@ -161,7 +161,7 @@ static int inet_pton6(const char *src, unsigned char *dst)
+     return 0;
+   }
+   if(saw_xdigit) {
+-    if(tp + INT16SZ > endp)
++    if(endp - tp < INT16SZ)
+       return 0;
+     *tp++ = (unsigned char)((val >> 8) & 0xff);
+     *tp++ = (unsigned char)(val & 0xff);
+-- 
+2.53.0
+
+
+From 34c29caa80909fb1bff793563f57c16198faaf8d Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:45:23 -0800
+Subject: [PATCH 4/5] vauth/digest: make digestdata.nc unsigned to avoid signed
+ overflow
+
+In Curl_auth_create_digest_http_message(), digest->nc is incremented
+unconditionally via digest->nc++ on every authenticated request. Because
+struct digestdata declared nc as signed int, reaching INT_MAX triggers
+signed integer overflow (undefined behavior in C99 section 6.5/5), even
+though nc is always formatted as an 8-digit unsigned hex value (%08x).
+
+Change struct digestdata::nc to unsigned int (matching its %08x format
+specifiers) so increment wraps modulo 2^32 cleanly and the existing
+!digest->nc guard resets it to 1 on wraparound.
+---
+ lib/urldata.h      | 2 +-
+ lib/vauth/digest.c | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/lib/urldata.h b/lib/urldata.h
+index e3869cb..d47e7d4 100644
+--- a/lib/urldata.h
++++ b/lib/urldata.h
+@@ -153,7 +153,7 @@ struct digestdata {
+   char *opaque;
+   char *qop;
+   char *algorithm;
+-  int nc; /* nonce count */
++  unsigned int nc; /* nonce count */
+   uint8_t algo;
+   BIT(stale); /* set true for re-negotiation */
+   BIT(userhash);
+diff --git a/lib/vauth/digest.c b/lib/vauth/digest.c
+index 850b2e2..92ce876 100644
+--- a/lib/vauth/digest.c
++++ b/lib/vauth/digest.c
+@@ -925,7 +925,7 @@ static CURLcode auth_create_digest_http_message(
+ 
+   if(digest->qop)
+     hashthis = curl_maprintf("%s:%s:%08x:%s:%s:%s", ha1, digest->nonce,
+-                             (unsigned int)digest->nc, digest->cnonce,
++                             digest->nc, digest->cnonce,
+                              digest->qop, ha2);
+   else
+     hashthis = curl_maprintf("%s:%s:%s", ha1, digest->nonce, ha2);
+@@ -991,7 +991,7 @@ static CURLcode auth_create_digest_http_message(
+                             nonce_quoted,
+                             uri_quoted,
+                             digest->cnonce,
+-                            (unsigned int)digest->nc,
++                            digest->nc,
+                             digest->qop,
+                             request_digest);
+ 
+-- 
+2.53.0
+
+
+From c0285b7f3edcf3069e1a5d1df80f3566fe35ddff Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:51:25 -0800
+Subject: [PATCH 5/5] strequal: check max before dereferencing *first in
+ ncasecompare
+
+In ncasecompare() (called by curl_strnequal()), the loop condition
+while(*first && max) dereferenced *first before testing whether max had
+reached zero. When comparing a non-NUL-terminated buffer of exact length
+n (for example via imap_matchresp() or curl_strnequal(buf, "LIST", 4)),
+this reads one byte past the end of the buffer (confirmed by Clang
+AddressSanitizer as a 1-byte heap-buffer-overflow).
+
+Test max before dereferencing *first (while(max && *first)) so at most
+max bytes of first are ever read.
+---
+ lib/strequal.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/strequal.c b/lib/strequal.c
+index a352fda..843bfed 100644
+--- a/lib/strequal.c
++++ b/lib/strequal.c
+@@ -50,7 +50,7 @@ static int casecompare(const char *first, const char *second)
+ 
+ static int ncasecompare(const char *first, const char *second, size_t max)
+ {
+-  while(*first && max) {
++  while(max && *first) {
+     if(Curl_raw_toupper(*first) != Curl_raw_toupper(*second))
+       return 0;
+     max--;
+-- 
+2.53.0
+

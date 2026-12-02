@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare pins to upstream default branches
-        run: python3 scripts/upstream_diff.py --report build/upstream-diff
+        run: cargo run --release --manifest-path tools/Cargo.toml -- upstream-diff --report build/upstream-diff
       - name: Show revisions in the job summary
         if: always() && hashFiles('build/upstream-diff/summary.md') != ''
         run: cat build/upstream-diff/summary.md >> "$GITHUB_STEP_SUMMARY"

@@ -169,9 +169,6 @@ srcDir = "projects"
 #
 # Tools: what the checks use.
 [pins]
-c2lean = "4db2d678baa1dfed124c65b91155e15b401c5a78"
-c2lean-url = "https://github.com/cla7aye15I4nd/oss-proof.git"
-c2lean-patch = "patches/c2lean.patch"
 con-leche = "8a61078c35cb43da374aebeb4769c7b8a47edd0f"   # github.com/leanprover/con-leche (make check-external)
 clang-version = "Ubuntu clang version 18.1.3 (1ubuntu1)" # make binary-equal MODE=pinned
 clang-target = "x86_64-unknown-linux-gnu"
@@ -188,7 +185,7 @@ files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
 [upstream.nghttp3]
 url = "https://github.com/ngtcp2/nghttp3.git"
 commit = "27268d13047ce22e9849c74427bafd19688c3785"
-files = ["lib/nghttp3_version.c"]
+files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c", "lib/nghttp3_vec.c", "lib/nghttp3_mem.c", "lib/nghttp3_buf.c", "lib/nghttp3_range.c", "lib/nghttp3_opl.c", "lib/nghttp3_str.c"]
 
 [upstream.zlib]
 revision-policy = "proved-pin"
@@ -199,16 +196,19 @@ patch = "patches/zlib.patch"
 [upstream.brotli]
 url = "https://github.com/google/brotli.git"
 commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
+patch = "patches/brotli.patch"
 files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c/dec/dec_static_init.c", "c/dec/prefix.c", "c/enc/command.c", "c/enc/enc_static_init.c"]
 
 [upstream.zstd]
 url = "https://github.com/facebook/zstd.git"
 commit = "cb4a31bf52b5e21275aa2167057605b585897db0"
+patch = "patches/zstd.patch"
 files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
 
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
 commit = "a5b460f3b7256f208ecdaa696fe5376b6e1f3de6"
+patch = "patches/curl.patch"
 files = ["lib/curlx/nonblock.c"]
 
 [upstream.krb5]
@@ -219,17 +219,20 @@ files = ["src/util/et/et_name.c"]
 [upstream.libidn2]
 url = "https://gitlab.com/libidn/libidn2.git"
 commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
+patch = "patches/libidn2.patch"
 files = ["lib/free.c"]
 
 [upstream.libunistring]
 url = "https://https.git.savannah.gnu.org/git/libunistring.git"
 mirrors = ["https://github.com/cla7aye15I4nd/opensource-gnu__libunistring.git"]
 commit = "b86caa3ca027b52aa90b45db724404ed363c221c"
+patch = "patches/libunistring.patch"
 files = ["lib/unistr/u32-check.c"]
 
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "44cd1c28741e5dcf1783daa9b97008647a514d24"
+patch = "patches/libssh2.patch"
 files = ["src/version.c"]
 
 [upstream.nghttp2]
@@ -255,6 +258,7 @@ files = ["crypto/aes/aes_misc.c"]
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
 commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
+patch = "patches/rtmpdump.patch"
 files = ["librtmp/log.c"]
 
 # Reference configurations for the automatic translation survey.

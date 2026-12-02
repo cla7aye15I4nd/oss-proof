@@ -587,4 +587,214 @@ private theorem adequacy_fillBytes (cfg : PointerConfig) (ext : ExtHandler)
   have ⟨hrv, _⟩ := (hpost.conseq (psep_assoc _ _ _).mp).elim_pure_left
   exact Or.inl ⟨rfl, hrv⟩
 
+/-! ### Wave 2 Automated Engine Tests (Tests 11–16) -/
+
+private def sBuf : TagDef :=
+  .structDef
+    [ ("begin", .ptr (.int .u8))
+    , ("end", .ptr (.int .u8))
+    ]
+
+private def fnBufCap : FnDef :=
+  { name := "buf_cap"
+    retTy := .int .u64
+    params := [{ name := "buf", ty := .ptr (.const_ (.structTy "buf_s")) }]
+    body := .block
+      [ .returnStmt (some (.cast (.int .u64)
+          (.binary .sub (.arrow (.var "buf") "end") (.arrow (.var "buf") "begin"))))
+      ] }
+
+private def fnNegIteMod : FnDef :=
+  { name := "neg_ite_mod"
+    retTy := .int .i32
+    params := [{ name := "len", ty := .int .i64 }, { name := "d", ty := .int .i32 }]
+    body := .block
+      [ .ifStmt (.binary .lt (.var "len") (.lit 0 .i32))
+          (.returnStmt (some (.unary .neg (.lit 120 .i32)))) none
+      , .expr (.assign .modEq (.var "len") (.lit 65521 .u32))
+      , .returnStmt (some (.binary .add (.cast (.int .u32) (.var "len"))
+          (.binary .mul (.lit 75 .i32) (.binary .lt (.var "d") (.lit 26 .i32)))))
+      ] }
+
+private def fnSetOpaquePtr : FnDef :=
+  { name := "set_opaque_ptr"
+    retTy := .void
+    params := [{ name := "fp", ty := .ptr (.structTy "opaque_s") }]
+    body := .block
+      [ .expr (.assign .eq (.var "g_fp") (.var "fp"))
+      ] }
+
+private def fnVersionAndFlags : FnDef :=
+  { name := "version_and_flags"
+    retTy := .ptr (.const_ (.int .i8))
+    params := [{ name := "req", ty := .int .u32 }]
+    body := .block
+      [ .ifStmt (.binary .gt (.var "req") (.lit 1 .u32))
+          (.returnStmt (some (.cast (.ptr .void) (.lit 0 .i32)))) none
+      , .switchStmt (.cast (.int .i32) (.sizeOfTy (.int .u64))) (.block
+          [ .caseStmt 4 (.returnStmt (some (.strLit "4")))
+          , .caseStmt 8 (.returnStmt (some (.strLit "8")))
+          , .defaultStmt (.returnStmt (some (.strLit "other")))
+          ])
+      ] }
+
+private def fnIdxGet : FnDef :=
+  { name := "idx_get"
+    retTy := .int .u32
+    params := [{ name := "p", ty := .ptr (.const_ (.int .u32)) }]
+    body := .block
+      [ .returnStmt (some (.index (.var "p") (.lit 2 .i32)))
+      ] }
+
+private def wave2Tags : TypeEnv :=
+  [("buf_s", sBuf), ("range_s", sRange)]
+
+private def wave2Prog : Prog :=
+  { tags := wave2Tags
+    globals := []
+    globalEnv := [("g_fp", 20, .ptr (.structTy "opaque_s"))]
+    fnProtos := fun s =>
+      match s with
+      | "buf_cap" => some (.int .u64, [.ptr (.const_ (.structTy "buf_s"))], false)
+      | "neg_ite_mod" => some (.int .i32, [.int .i64, .int .i32], false)
+      | "set_opaque_ptr" => some (.void, [.ptr (.structTy "opaque_s")], false)
+      | "version_and_flags" => some (.ptr (.const_ (.int .i8)), [.int .u32], false)
+      | "init_range" => some (.void, [.ptr (.structTy "range_s"), .int .u64, .int .u64], false)
+      | "idx_get" => some (.int .u32, [.ptr (.const_ (.int .u32))], false)
+      | _ => none
+    fns := fun s =>
+      match s with
+      | "buf_cap" => some fnBufCap
+      | "neg_ite_mod" => some fnNegIteMod
+      | "set_opaque_ptr" => some fnSetOpaquePtr
+      | "version_and_flags" => some fnVersionAndFlags
+      | "init_range" => some fnInitRange
+      | "idx_get" => some fnIdxGet
+      | _ => none
+    fnStatics := fun _ => [] }
+
+derive_c_layout layoutBuf in wave2Prog.tags type (.structTy "buf_s")
+derive_c_layout layoutRangeW2 in wave2Prog.tags type (.structTy "range_s")
+
+/-! ### Test 11: Same-block pointer-subtraction struct getter (`LiveBlock` + `WP.ptr_sub_liveBlock`) -/
+
+private def specBufCap : PCMFnSpec where
+  paramTys := [.ptr (.const_ (.structTy "buf_s"))]
+  retTy := .int .u64
+  ghost := BlockId × Nat × Frac × BlockId × Nat × Nat × BlockMeta × Frac
+  pre := fun g args =>
+    let (b, o, q, bBuf, oBeg, oEnd, bm, qBuf) := g
+    ⌜args = [.ptr b (Int64.ofInt (o : Int))] ∧ o + 8 < ptrDiffLimit ∧
+      oBeg ≤ bm.size ∧ oEnd ≤ bm.size⌝ ∗
+    PointsTo wave2Prog.tags b (o + 0) q (.ptr (.int .u8)) (.ptr bBuf (Int64.ofInt (oBeg : Int))) ∗
+    PointsTo wave2Prog.tags b (o + 8) q (.ptr (.int .u8)) (.ptr bBuf (Int64.ofInt (oEnd : Int))) ∗
+    LiveBlock bBuf bm qBuf
+  post := fun g _ rv =>
+    let (b, o, q, bBuf, oBeg, oEnd, bm, qBuf) := g
+    ⌜PCMRetCanon (.int .u64) rv⌝ ∗
+    PointsTo wave2Prog.tags b (o + 0) q (.ptr (.int .u8)) (.ptr bBuf (Int64.ofInt (oBeg : Int))) ∗
+    PointsTo wave2Prog.tags b (o + 8) q (.ptr (.int .u8)) (.ptr bBuf (Int64.ofInt (oEnd : Int))) ∗
+    LiveBlock bBuf bm qBuf
+
+private theorem valid_bufCap (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid wave2Prog cfg ext n "buf_cap" specBufCap := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl1 := @layoutBuf_field_begin
+  have hfl2 := @layoutBuf_field_end
+  pcm_enter
+  rcases _g with ⟨b, o, q, bBuf, oBeg, oEnd, bm, qBuf⟩
+  have ⟨⟨heq, hlim, hoBeg, hoEnd⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  injection heq with ha _; subst ha
+  pcm_steps
+
+/-! ### Test 12: Constant unary `-120`, signed `%= 65521U`, and `75 * (d < 26)` ite-RHS arithmetic -/
+
+private def specNegIteMod : PCMFnSpec where
+  paramTys := [.int .i64, .int .i32]
+  retTy := .int .i32
+  ghost := Unit
+  pre := fun _ _ => pemp
+  post := fun _ _ rv => ⌜PCMRetCanon (.int .i32) rv⌝
+
+private theorem valid_negIteMod (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid wave2Prog cfg ext n "neg_ite_mod" specNegIteMod := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_auto_leaf
+
+/-! ### Test 13: Opaque struct pointer global setter (`WP.discard_pcm`) -/
+
+private def specSetOpaquePtr : PCMFnSpec where
+  paramTys := [.ptr (.structTy "opaque_s")]
+  retTy := .void
+  ghost := Val
+  pre := fun g _ => PointsToRW wave2Prog.tags 20 0 (.ptr (.structTy "opaque_s")) g
+  post := fun _ args rv =>
+    ⌜rv = .void⌝ ∗ PointsToRW wave2Prog.tags 20 0 (.ptr (.structTy "opaque_s")) (args.head?.getD .undef)
+
+private theorem valid_setOpaquePtr (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid wave2Prog cfg ext n "set_opaque_ptr" specSetOpaquePtr := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_auto_accessor
+
+/-! ### Test 14: Nullable string-literal return + `sizeof` constant switch (`WP.sizeOfTy_scalar` + `WP.switch_const`) -/
+
+private def specVersionAndFlags : PCMFnSpec where
+  paramTys := [.int .u32]
+  retTy := .ptr (.const_ (.int .i8))
+  ghost := Unit
+  pre := fun _ _ => pemp
+  post := fun _ _ rv => por ⌜rv = .null⌝ (pexists fun bs => CStrVal rv Frac.full bs)
+
+private theorem valid_versionAndFlags (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid wave2Prog cfg ext n "version_and_flags" specVersionAndFlags := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_auto_leaf
+
+/-! ### Test 15: Uninitialized out-struct setter (`PointsToAny` → `PointsToRW` via `WP.assign_pointsToAny`) -/
+
+private def specInitRangeAny : PCMFnSpec where
+  paramTys := [.ptr (.structTy "range_s"), .int .u64, .int .u64]
+  retTy := .void
+  ghost := BlockId × Nat
+  pre := fun g args =>
+    ⌜args.head? = some (.ptr g.1 (Int64.ofInt (g.2 : Int))) ∧ g.2 + 8 < ptrDiffLimit⌝ ∗
+    PointsToAny wave2Prog.tags g.1 (g.2 + 0) (.int .u64) ∗
+    PointsToAny wave2Prog.tags g.1 (g.2 + 8) (.int .u64)
+  post := fun g args rv =>
+    ⌜rv = .void⌝ ∗
+    PointsToRW wave2Prog.tags g.1 (g.2 + 0) (.int .u64) (args[1]?.getD .undef) ∗
+    PointsToRW wave2Prog.tags g.1 (g.2 + 8) (.int .u64) (args[2]?.getD .undef)
+
+private theorem valid_initRangeAny (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid wave2Prog cfg ext n "init_range" specInitRangeAny := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl1 := @layoutRangeW2_field_begin
+  have hfl2 := @layoutRangeW2_field_end
+  pcm_enter
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  pcm_steps
+
+/-! ### Test 16: Constant-index scalar pointer read (`p[2]` via `WP.index_read_pointsTo`) -/
+
+private def specIdxGet : PCMFnSpec where
+  paramTys := [.ptr (.const_ (.int .u32))]
+  retTy := .int .u32
+  ghost := BlockId × Nat × Frac × Val
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
+    PointsTo wave2Prog.tags g.1 (g.2.1 + 2 * 4) g.2.2.1 (.int .u32) g.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon (.int .u32) rv ∧ rv = g.2.2.2⌝ ∗
+    PointsTo wave2Prog.tags g.1 (g.2.1 + 2 * 4) g.2.2.1 (.int .u32) g.2.2.2
+
+private theorem valid_idxGet (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid wave2Prog cfg ext n "idx_get" specIdxGet := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_enter
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  injection heq with ha _; subst ha
+  pcm_steps
+
 end SepLogic.PCM.AutoPCMTests

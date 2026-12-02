@@ -1,0 +1,338 @@
+import Nghttp3.Proof.Init
+import VCGen.AutoCore
+
+namespace Nghttp3.Proof.Opl
+
+open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call
+open Nghttp3.Opl
+
+private theorem readVal_ptr_block_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {el : CTy} {v : Val} (h : readVal tags m b off (.ptr el) = some v) :
+    ∃ blk, m.blocks b = some blk := by
+  unfold readVal at h
+  cases hmb : m.blocks b with
+  | none => simp [CTy.unqual, hmb, bind, Option.bind] at h
+  | some blk => exact ⟨blk, rfl⟩
+
+private theorem valScalarTyped_of_readVal_ptr {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {el : CTy} {v : Val} (hr : readVal tags m b off (.ptr el) = some v) :
+    ValScalarTyped (.ptr el) v := by
+  unfold readVal at hr
+  simp only [CTy.unqual, bind, Option.bind] at hr
+  cases hmb : m.blocks b with
+  | none => simp [hmb] at hr
+  | some blk =>
+    simp only [hmb] at hr
+    cases hal : Mem.isAligned blk off 8 with
+    | false => simp [hal, guard] at hr
+    | true =>
+      simp only [hal, guard_true] at hr
+      cases hrb : m.readBytes b off 8 with
+      | none => simp [hrb] at hr
+      | some bs =>
+        simp only [hrb] at hr
+        cases hd : Mem.decodePtr bs with
+        | none => simp [hd] at hr
+        | some pv =>
+          simp only [hd] at hr
+          cases pv with
+          | null => simp at hr; subst hr; exact Or.inl rfl
+          | ptr pb po => simp at hr; subst hr; exact Or.inr ⟨pb, po, rfl⟩
+          | fnPtr _ => simp at hr
+
+private theorem readVal_eq_of_block_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
+    {ty : CTy} (h : m2.blocks b = m1.blocks b) :
+    readVal tags m2 b off ty = readVal tags m1 b off ty := by
+  unfold readVal
+  cases ty.unqual <;> simp only [bind, Option.bind, Mem.readBytes, h]
+
+private theorem structCell_of_block_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
+    {st : String} {w : Bool} (h : m2.blocks b = m1.blocks b)
+    (hs : StructCell tags m1 b off st w) : StructCell tags m2 b off st w := by
+  rcases hs with ⟨blk, hb, hw, hin, hal⟩
+  exact ⟨blk, h.trans hb, hw, hin, hal⟩
+
+private theorem vcCast_ptr (m : Mem) (el : CTy) (v : Val) (hv : ValScalarTyped (.ptr el) v)
+    (K : Val → CTy → Prop) :
+    vcCast m (.ptr el) v K ↔ K v (.ptr el) := by
+  unfold vcCast vcPureCast?
+  rcases hv with rfl | ⟨b, off, rfl⟩ <;>
+    simp only [CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
+
+/-! ## 1. `nghttp3_opl_init` -/
+
+theorem init_body (prog : Prog) (b : BlockId) (off : Int64)
+    (hsz : sizeofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (hal : alignofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (hH : fieldLayout? prog.tags (.structTy "nghttp3_opl") "head" = some (0, .ptr oplEntryTy)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) oplTU_fn_nghttp3_opl_init
+      (annotateCStmt {} oplTU_fn_nghttp3_opl_init.body)
+      (fun m _ args => args = [.ptr b off] ∧ StructCell prog.tags m b off "nghttp3_opl" true)
+      (fun m _ _ rv m' _ => rv = .void ∧
+        readField? prog.tags m' (.ptr b off) "nghttp3_opl" "head" = some .null ∧
+        FramePreserved m m' (writes [.ptr b off])) := by
+  intro m os args _ _ ⟨hargs, hs0⟩
+  subst args
+  have hblk0 : ∃ blk, m.blocks b = some blk := ⟨hs0.choose, hs0.choose_spec.1⟩
+  have hH' : fieldLayout? prog.tags oplTy "head" = some (0, .ptr oplEntryTy) := by
+    simpa [fieldLayout?, CTy.unqual, oplTy] using hH
+  have hsz_ptr : sizeofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold sizeofTy sizeofAux; rfl
+  have hal_ptr : alignofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold alignofTy alignofAux; rfl
+  obtain ⟨m1, hw1, _, hf1, _, _, hwb1⟩ :=
+    StructCell.writeField_some hs0 hH rfl (by rw [hsz, hsz_ptr]; decide)
+      (by rw [hal, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8)
+      (Or.inl rfl)
+  have hr1 : readVal prog.tags m1 b (Int64.ofInt (off.toInt + (0 : Nat))) (.ptr oplEntryTy) = some .null := by
+    rcases hf1 with ⟨f, t, hfl, hr⟩; rw [hH] at hfl; injection hfl with hfl; cases hfl; exact hr
+  have hne : ∀ x, x ≠ b → m1.blocks x = m.blocks x := fun x hx => writeBytes_blocks_ne hwb1 hx
+  have hframe : FramePreserved m m1 (writes [.ptr b off]) := by
+    constructor
+    · intro x _ hnot
+      exact hne x (fun h => hnot ⟨.ptr b off, List.Mem.head _, by subst h; rfl⟩)
+    · intro x blkx habs hpres hnot
+      rw [hne x (fun h => hnot ⟨.ptr b off, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
+      cases hpres
+  dsimp only [oplTU_fn_nghttp3_opl_init, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
+  dsimp only
+  iterate 5 vc_unfold
+  rw [hH']; dsimp only
+  iterate 3 vc_unfold
+  refine ⟨hblk0, Or.inl rfl, ?_⟩
+  rw [hw1]; dsimp only
+  refine ⟨?_, hframe⟩
+  simp only [readField?, hH, bind, Option.bind]
+  exact hr1
+
+/-! ## 2. `nghttp3_opl_clear` -/
+
+theorem clear_body (prog : Prog) (b : BlockId) (off : Int64)
+    (hsz : sizeofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (hal : alignofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (hH : fieldLayout? prog.tags (.structTy "nghttp3_opl") "head" = some (0, .ptr oplEntryTy)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) oplTU_fn_nghttp3_opl_clear
+      (annotateCStmt {} oplTU_fn_nghttp3_opl_clear.body)
+      (fun m _ args => args = [.ptr b off] ∧ StructCell prog.tags m b off "nghttp3_opl" true)
+      (fun m _ _ rv m' _ => rv = .void ∧
+        readField? prog.tags m' (.ptr b off) "nghttp3_opl" "head" = some .null ∧
+        FramePreserved m m' (writes [.ptr b off])) := by
+  intro m os args _ _ ⟨hargs, hs0⟩
+  subst args
+  have hblk0 : ∃ blk, m.blocks b = some blk := ⟨hs0.choose, hs0.choose_spec.1⟩
+  have hH' : fieldLayout? prog.tags oplTy "head" = some (0, .ptr oplEntryTy) := by
+    simpa [fieldLayout?, CTy.unqual, oplTy] using hH
+  have hsz_ptr : sizeofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold sizeofTy sizeofAux; rfl
+  have hal_ptr : alignofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold alignofTy alignofAux; rfl
+  obtain ⟨m1, hw1, _, hf1, _, _, hwb1⟩ :=
+    StructCell.writeField_some hs0 hH rfl (by rw [hsz, hsz_ptr]; decide)
+      (by rw [hal, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8)
+      (Or.inl rfl)
+  have hr1 : readVal prog.tags m1 b (Int64.ofInt (off.toInt + (0 : Nat))) (.ptr oplEntryTy) = some .null := by
+    rcases hf1 with ⟨f, t, hfl, hr⟩; rw [hH] at hfl; injection hfl with hfl; cases hfl; exact hr
+  have hne : ∀ x, x ≠ b → m1.blocks x = m.blocks x := fun x hx => writeBytes_blocks_ne hwb1 hx
+  have hframe : FramePreserved m m1 (writes [.ptr b off]) := by
+    constructor
+    · intro x _ hnot
+      exact hne x (fun h => hnot ⟨.ptr b off, List.Mem.head _, by subst h; rfl⟩)
+    · intro x blkx habs hpres hnot
+      rw [hne x (fun h => hnot ⟨.ptr b off, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
+      cases hpres
+  dsimp only [oplTU_fn_nghttp3_opl_clear, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
+  dsimp only
+  iterate 5 vc_unfold
+  rw [hH']; dsimp only
+  iterate 3 vc_unfold
+  refine ⟨hblk0, Or.inl rfl, ?_⟩
+  rw [hw1]; dsimp only
+  refine ⟨?_, hframe⟩
+  simp only [readField?, hH, bind, Option.bind]
+  exact hr1
+
+/-! ## 3. `nghttp3_opl_push` -/
+
+theorem push_body (prog : Prog) (bo be : BlockId) (oo oe : Int64) (oldHead : Val)
+    (hszO : sizeofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (halO : alignofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (hH : fieldLayout? prog.tags (.structTy "nghttp3_opl") "head" = some (0, .ptr oplEntryTy))
+    (hszE : sizeofTy prog.tags (.structTy "nghttp3_opl_entry") = 8)
+    (halE : alignofTy prog.tags (.structTy "nghttp3_opl_entry") = 8)
+    (hN : fieldLayout? prog.tags (.structTy "nghttp3_opl_entry") "next" = some (0, .ptr oplEntryTy)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) oplTU_fn_nghttp3_opl_push
+      (annotateCStmt {} oplTU_fn_nghttp3_opl_push.body)
+      (fun m _ args => args = [.ptr bo oo, .ptr be oe] ∧
+        StructCell prog.tags m bo oo "nghttp3_opl" true ∧
+        StructCell prog.tags m be oe "nghttp3_opl_entry" true ∧
+        readField? prog.tags m (.ptr bo oo) "nghttp3_opl" "head" = some oldHead ∧
+        bo ≠ be)
+      (fun m _ _ rv m' _ => rv = .void ∧
+        readField? prog.tags m' (.ptr be oe) "nghttp3_opl_entry" "next" = some oldHead ∧
+        readField? prog.tags m' (.ptr bo oo) "nghttp3_opl" "head" = some (.ptr be oe) ∧
+        FramePreserved m m' (writes [.ptr bo oo, .ptr be oe])) := by
+  intro m os args _ _ ⟨hargs, hso0, hse0, hrH, hne_ob⟩
+  subst args
+  unfold readField? at hrH
+  simp only [hH, bind, Option.bind] at hrH
+  have hold_ty : ValScalarTyped (.ptr oplEntryTy) oldHead := valScalarTyped_of_readVal_ptr hrH
+  have hbo0 : ∃ blk, m.blocks bo = some blk := ⟨hso0.choose, hso0.choose_spec.1⟩
+  have hbe0 : ∃ blk, m.blocks be = some blk := ⟨hse0.choose, hse0.choose_spec.1⟩
+  have hH' : fieldLayout? prog.tags oplTy "head" = some (0, .ptr oplEntryTy) := by
+    simpa [fieldLayout?, CTy.unqual, oplTy] using hH
+  have hN' : fieldLayout? prog.tags oplEntryTy "next" = some (0, .ptr oplEntryTy) := by
+    simpa [fieldLayout?, CTy.unqual, oplEntryTy] using hN
+  have hsz_ptr : sizeofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold sizeofTy sizeofAux; rfl
+  have hal_ptr : alignofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold alignofTy alignofAux; rfl
+  -- Write 1: ent->next = oldHead
+  obtain ⟨m1, hw1, _, hf1N, _, _, hwb1⟩ :=
+    StructCell.writeField_some hse0 hN rfl (by rw [hszE, hsz_ptr]; decide)
+      (by rw [halE, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8) hold_ty
+  have hso1 : StructCell prog.tags m1 bo oo "nghttp3_opl" true :=
+    structCell_of_block_eq (writeBytes_blocks_ne hwb1 hne_ob) hso0
+  have hbo1 : ∃ blk, m1.blocks bo = some blk := ⟨hso1.choose, hso1.choose_spec.1⟩
+  -- Write 2: opl->head = ent
+  obtain ⟨m2, hw2, _, hf2H, _, _, hwb2⟩ :=
+    StructCell.writeField_some hso1 hH rfl (by rw [hszO, hsz_ptr]; decide)
+      (by rw [halO, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8)
+      (Or.inr ⟨be, oe, rfl⟩)
+  have hr1N : readVal prog.tags m1 be (Int64.ofInt (oe.toInt + (0 : Nat))) (.ptr oplEntryTy) = some oldHead := by
+    rcases hf1N with ⟨f, t, hfl, hr⟩; rw [hN] at hfl; injection hfl with hfl; cases hfl; exact hr
+  have hr2N : readVal prog.tags m2 be (Int64.ofInt (oe.toInt + (0 : Nat))) (.ptr oplEntryTy) = some oldHead := by
+    rw [readVal_eq_of_block_eq (writeBytes_blocks_ne hwb2 (Ne.symm hne_ob))]; exact hr1N
+  have hr2H : readVal prog.tags m2 bo (Int64.ofInt (oo.toInt + (0 : Nat))) (.ptr oplEntryTy) = some (.ptr be oe) := by
+    rcases hf2H with ⟨f, t, hfl, hr⟩; rw [hH] at hfl; injection hfl with hfl; cases hfl; exact hr
+  have hm2_ne : ∀ x, x ≠ bo → x ≠ be → m2.blocks x = m.blocks x := fun x hxo hxe =>
+    (writeBytes_blocks_ne hwb2 hxo).trans (writeBytes_blocks_ne hwb1 hxe)
+  have hframe : FramePreserved m m2 (writes [.ptr bo oo, .ptr be oe]) := by
+    constructor
+    · intro x _ hnot
+      exact hm2_ne x
+        (fun h => hnot ⟨.ptr bo oo, List.Mem.head _, by subst h; rfl⟩)
+        (fun h => hnot ⟨.ptr be oe, List.Mem.tail _ (List.Mem.head _), by subst h; rfl⟩)
+    · intro x blkx habs hpres hnot
+      rw [hm2_ne x
+        (fun h => hnot ⟨.ptr bo oo, List.Mem.head _, by subst h; rfl⟩)
+        (fun h => hnot ⟨.ptr be oe, List.Mem.tail _ (List.Mem.head _), by subst h; rfl⟩),
+        habs] at hpres
+      cases hpres
+  dsimp only [oplTU_fn_nghttp3_opl_push, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
+  dsimp only
+  iterate 5 vc_unfold
+  rw [hN']; dsimp only
+  iterate 4 vc_unfold
+  rw [hH']; dsimp only
+  refine ⟨rfl, hbo0, ?_⟩
+  rw [hrH]; dsimp only
+  refine ⟨hbe0, ?_⟩
+  rw [vcCast_ptr m oplEntryTy oldHead hold_ty]
+  refine ⟨hold_ty, ?_⟩
+  rw [hw1]; dsimp only
+  vc_unfold
+  refine ⟨hbo1, Or.inr ⟨be, oe, rfl⟩, ?_⟩
+  rw [hw2]; dsimp only
+  refine ⟨?_, ?_, hframe⟩
+  all_goals simp only [readField?, hN, hH, bind, Option.bind]
+  · exact hr2N
+  · exact hr2H
+
+/-! ## 4. `nghttp3_opl_pop` -/
+
+theorem pop_body (prog : Prog) (bo : BlockId) (oo : Int64) (headVal : Val)
+    (hszO : sizeofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (halO : alignofTy prog.tags (.structTy "nghttp3_opl") = 8)
+    (hH : fieldLayout? prog.tags (.structTy "nghttp3_opl") "head" = some (0, .ptr oplEntryTy))
+    (hN : fieldLayout? prog.tags (.structTy "nghttp3_opl_entry") "next" = some (0, .ptr oplEntryTy)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) oplTU_fn_nghttp3_opl_pop
+      (annotateCStmt {} oplTU_fn_nghttp3_opl_pop.body)
+      (fun m _ args => args = [.ptr bo oo] ∧
+        StructCell prog.tags m bo oo "nghttp3_opl" true ∧
+        readField? prog.tags m (.ptr bo oo) "nghttp3_opl" "head" = some headVal ∧
+        (∀ be oe, headVal = .ptr be oe →
+          ∃ nextVal, readField? prog.tags m (.ptr be oe) "nghttp3_opl_entry" "next" = some nextVal))
+      (fun m _ _ rv m' _ =>
+        rv = headVal ∧
+        (headVal = .null → ∀ x, m'.blocks x = m.blocks x) ∧
+        (∀ be oe nextVal, headVal = .ptr be oe →
+          readField? prog.tags m (.ptr be oe) "nghttp3_opl_entry" "next" = some nextVal →
+          readField? prog.tags m' (.ptr bo oo) "nghttp3_opl" "head" = some nextVal ∧
+          FramePreserved m m' (writes [.ptr bo oo]))) := by
+  intro m os args _ _ ⟨hargs, hso0, hrH, hnext⟩
+  subst args
+  unfold readField? at hrH
+  simp only [hH, bind, Option.bind] at hrH
+  have hhead_ty : ValScalarTyped (.ptr oplEntryTy) headVal := valScalarTyped_of_readVal_ptr hrH
+  have hbo0 : ∃ blk, m.blocks bo = some blk := ⟨hso0.choose, hso0.choose_spec.1⟩
+  have hH' : fieldLayout? prog.tags oplTy "head" = some (0, .ptr oplEntryTy) := by
+    simpa [fieldLayout?, CTy.unqual, oplTy] using hH
+  have hN' : fieldLayout? prog.tags oplEntryTy "next" = some (0, .ptr oplEntryTy) := by
+    simpa [fieldLayout?, CTy.unqual, oplEntryTy] using hN
+  have hsz_ptr : sizeofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold sizeofTy sizeofAux; rfl
+  have hal_ptr : alignofTy prog.tags (.ptr oplEntryTy) = 8 := by unfold alignofTy alignofAux; rfl
+  have hsz_lt : max 1 (sizeofTy prog.tags (.ptr oplEntryTy)) < ptrDiffLimit := by
+    rw [hsz_ptr]; simp [ptrDiffLimit]
+  have hal_pos : 0 < max 1 (alignofTy prog.tags (.ptr oplEntryTy)) := by
+    rw [hal_ptr]; decide
+  dsimp only [oplTU_fn_nghttp3_opl_pop, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]
+  rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk]
+  dsimp only
+  iterate 5 vc_unfold
+  rw [hH']; dsimp only
+  refine ⟨rfl, hbo0, ?_⟩
+  rw [hrH]; dsimp only
+  rw [vcCast_ptr m oplEntryTy headVal hhead_ty]
+  dsimp only [vcBindVal]
+  refine ⟨hsz_lt, hal_pos, hhead_ty, ?_⟩
+  rcases hhead_ty with rfl | ⟨be, oe, rfl⟩
+  · -- Empty freelist: ent == NULL
+    iterate 7 vc_unfold
+    refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
+    iterate 3 vc_unfold
+    exact fun _ _ _ h => by cases h
+  · -- Non-empty freelist: ent == .ptr be oe
+    obtain ⟨nextVal, hrN_orig⟩ := hnext be oe rfl
+    have hrN := hrN_orig
+    unfold readField? at hrN
+    simp only [hN, bind, Option.bind] at hrN
+    have hnext_ty : ValScalarTyped (.ptr oplEntryTy) nextVal := valScalarTyped_of_readVal_ptr hrN
+    have hbe0 : ∃ blk, m.blocks be = some blk := readVal_ptr_block_some hrN
+    obtain ⟨m1, hw1, _, hf1H, _, _, hwb1⟩ :=
+      StructCell.writeField_some hso0 hH rfl (by rw [hszO, hsz_ptr]; decide)
+        (by rw [halO, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8)
+        hnext_ty
+    have hr1H : readVal prog.tags m1 bo (Int64.ofInt (oo.toInt + (0 : Nat))) (.ptr oplEntryTy) = some nextVal := by
+      rcases hf1H with ⟨f, t, hfl, hr⟩; rw [hH] at hfl; injection hfl with hfl; cases hfl; exact hr
+    have hne : ∀ x, x ≠ bo → m1.blocks x = m.blocks x := fun x hx => writeBytes_blocks_ne hwb1 hx
+    have hframe : FramePreserved m m1 (writes [.ptr bo oo]) := by
+      constructor
+      · intro x _ hnot
+        exact hne x (fun h => hnot ⟨.ptr bo oo, List.Mem.head _, by subst h; rfl⟩)
+      · intro x blkx habs hpres hnot
+        rw [hne x (fun h => hnot ⟨.ptr bo oo, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
+        cases hpres
+    iterate 7 vc_unfold
+    intro off' hoff'; rw [hoff']
+    refine ⟨fun h => absurd h (by decide), fun _ => ?_⟩
+    rw [hN']; dsimp only
+    refine ⟨rfl, hbe0, ?_⟩
+    rw [hrN]; dsimp only
+    refine ⟨hbo0, ?_⟩
+    rw [vcCast_ptr m oplEntryTy nextVal hnext_ty]
+    refine ⟨hnext_ty, ?_⟩
+    rw [hw1]; dsimp only
+    refine ⟨rfl, (fun h => by cases h), fun be' oe' nv heq hrf => ?_⟩
+    injection heq with h1 h2; subst h1 h2
+    rw [hrN_orig] at hrf; injection hrf with hnv; subst hnv
+    refine ⟨?_, hframe⟩
+    simp only [readField?, hH, bind, Option.bind]
+    exact hr1H
+
+end Nghttp3.Proof.Opl

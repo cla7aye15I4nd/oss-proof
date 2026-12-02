@@ -1,7 +1,7 @@
 import Nghttp3.Code.lib.includes.nghttp3.«nghttp3.h»
 import Nghttp3.Contract
 
-/-! The version query from nghttp3 v1.19.90. Copyright 2019 nghttp3 contributors.
+/-! The version query from nghttp3 upstream main (1.19.90). Copyright 2019 nghttp3 contributors.
 Distributed under the MIT license in `patches/NGHTTP3-LICENSE`. -/
 
 namespace Nghttp3.Version
