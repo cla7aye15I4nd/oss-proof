@@ -670,12 +670,17 @@ def extract_features_and_calls(
         re.search(rf"\b{re.escape(tok)}\b", body_for_analysis) for tok in CONCURRENCY_TOKENS
     )
 
+    # Pre-filter identifier sets to tokens appearing in `body_for_analysis` for O(|body|) speed
+    body_tokens = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body_for_analysis))
+    active_ptr_typedefs = ptr_typedefs & body_tokens
+    active_globals = {g: globals_const[g] for g in (body_tokens & globals_const.keys())}
+
     # Identify pointer variable names (from params and local declarations)
     ptr_vars: set[str] = {p.name for p in fn.params if p.is_ptr and p.name}
     fn_ptr_vars: set[str] = {p.name for p in fn.params if p.is_fn_ptr and p.name}
     for m in re.finditer(r"(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)*\*\s*([A-Za-z_][A-Za-z0-9_]*)\b", body_for_analysis):
         ptr_vars.add(m.group(1))
-    for td in ptr_typedefs:
+    for td in active_ptr_typedefs:
         for m in re.finditer(rf"\b{re.escape(td)}\s+([A-Za-z_][A-Za-z0-9_]*)\b", body_for_analysis):
             if m.group(1) not in C_KEYWORDS:
                 ptr_vars.add(m.group(1))
@@ -725,7 +730,7 @@ def extract_features_and_calls(
     local_names = {p.name for p in fn.params if p.name}
     used_globs: list[str] = []
     used_mut_globs: list[str] = []
-    for gname, is_const in globals_const.items():
+    for gname, is_const in active_globals.items():
         if gname in local_names or gname == fn.name:
             continue
         if re.search(rf"(?<!->)(?<!\.)\b{re.escape(gname)}\b", body_for_analysis):
@@ -788,14 +793,24 @@ def extract_features_and_calls(
         or re.search(r"->\s*[A-Za-z_][A-Za-z0-9_]*\s*(?:\+\+|--)", body_for_analysis)
     )
     has_idx_write = False
-    for pvar in ptr_vars | set(globals_const.keys()):
+    for pvar in ptr_vars | set(active_globals.keys()):
         if re.search(rf"\b{re.escape(pvar)}\s*\[[^\]]+\]\s*(?:\.[A-Za-z_][A-Za-z0-9_]*\s*)?{assign_op}", body_for_analysis):
             has_idx_write = True
             break
-    has_star_write = bool(
-        re.search(rf"\*\s*(?:\([^)]+\)|[A-Za-z_][A-Za-z0-9_]*)\s*(?:\+\+|--)?\s*{assign_op}", body_for_analysis)
-        or re.search(r"(?:\+\+|--)\s*\*\s*[A-Za-z_(]", body_for_analysis)
-    )
+    # Carefully guard unary `*p = ...` so pointer declarations like `const uint32_t * s_end = s + n;`
+    # are NOT misclassified as pointer dereference writes!
+    has_star_write = False
+    for dm in re.finditer(
+        rf"\*\s*(?:\([^)]+\)|[A-Za-z_][A-Za-z0-9_]*)\s*(?:\+\+|--)?\s*{assign_op}",
+        body_for_analysis,
+    ):
+        if is_unary_star_at(body_for_analysis, dm.start()):
+            has_star_write = True
+            break
+    if not has_star_write:
+        for dm in re.finditer(r"(?:\+\+|--)\s*\*\s*[A-Za-z_(]", body_for_analysis):
+            has_star_write = True
+            break
     feat.has_ptr_write = has_arrow_write or has_idx_write or has_star_write
 
     # Pointer arithmetic
@@ -1450,6 +1465,7 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
     meta = gs.scan_project_decls(code_dir)
     args.out.mkdir(parents=True, exist_ok=True)
 
+    engine = getattr(args, "engine", "seplogic")
     all_fns = {r.name: r for r in records}
     # Synthesize candidate specifications in bottom-up Tarjan SCC order so callers see callee specs
     known_specs: dict[str, gs.GeneratedSpec] = {}
@@ -1463,6 +1479,7 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
                     known_specs,
                     all_fns,
                     prefer_ret_canon=True,
+                    engine=engine,
                 )
 
     by_file: dict[str, list[FnRecord]] = defaultdict(list)
@@ -1491,7 +1508,8 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
             namespace=fns[0].namespace,
             unit_stem=unit_stem,
             generated=gen_list,
-            generator_label="scripts/triage_functions.py scaffold",
+            generator_label=f"scripts/triage_functions.py scaffold ({engine})",
+            engine=engine,
         )
         (args.out / out_name).write_text(content, encoding="utf-8")
         generated_files.append(out_name)
@@ -1546,6 +1564,12 @@ def main(argv: list[str] | None = None) -> int:
         "--include-proved",
         action="store_true",
         help="Also generate Auto_<Unit>.lean proofs/templates for already-proved small functions",
+    )
+    p_scaf.add_argument(
+        "--engine",
+        choices=("seplogic", "pcm"),
+        default="seplogic",
+        help="Verification backend engine to emit (default: seplogic)",
     )
 
     args = parser.parse_args(argv)
