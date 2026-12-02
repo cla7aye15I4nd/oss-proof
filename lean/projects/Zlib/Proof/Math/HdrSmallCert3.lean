@@ -1,1741 +1,376 @@
 import Zlib.Proof.Math.HdrSmallLP
 
-/-! Generated LP certificates (exact rational duals scaled to integers, verified by script). -/
+/-! Generated LP certificates (reflected integer duals, kernel-checked via `verify_lp_cert`). -/
 
 namespace Zlib.Proof.HdrSmall
 
-open Zlib.Proof.Math.Trees
+theorem cert_2_10 (v : LPV) (h : LPCons 2 10 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 65536
+    hdrs := [
+      (6103, ⟨4, 6, 3, 5, 4, 4, 4, 4, 3, 3, 4, 16, 16, 16, 16, 16, 7, 4, 3⟩),
+      (6703, ⟨3, 7, 4, 6, 4, 4, 3, 4, 3, 4, 3, 16, 16, 16, 16, 16, 8, 5, 3⟩),
+      (1333, ⟨3, 16, 4, 4, 4, 4, 4, 4, 4, 3, 3, 16, 16, 16, 16, 16, 16, 5, 3⟩),
+      (5310, ⟨4, 6, 4, 4, 4, 4, 4, 3, 4, 3, 3, 16, 16, 16, 16, 16, 7, 5, 3⟩),
+      (1902, ⟨3, 16, 3, 4, 5, 4, 4, 4, 3, 3, 4, 16, 16, 16, 16, 16, 16, 6, 3⟩),
+      (1430, ⟨3, 6, 3, 4, 7, 4, 4, 4, 4, 3, 3, 16, 16, 16, 16, 16, 16, 5, 3⟩),
+      (974, ⟨3, 6, 3, 4, 7, 3, 4, 4, 4, 4, 3, 16, 16, 16, 16, 16, 16, 5, 3⟩),
+      (1303, ⟨4, 7, 3, 6, 5, 4, 3, 4, 4, 3, 3, 16, 16, 16, 16, 16, 8, 4, 3⟩),
+      (7384, ⟨3, 6, 3, 5, 4, 4, 4, 3, 4, 4, 4, 16, 16, 16, 16, 16, 7, 4, 3⟩),
+      (329, ⟨4, 16, 3, 4, 5, 4, 4, 4, 3, 4, 3, 16, 16, 16, 16, 16, 6, 4, 3⟩)
+    ]
+    eobGe := 451930
+    kraftL := 1383
+    covLnz := 256096
+    covDnz := 260185
+    covZB := 19690
+    covZD := 255497
+    runsA := 688210
+    runsB := 471620
+    runsZD := 7
+    chunkA := 344102
+    chunkB := 235807
+    dummies := 65536000000
+    dummiesL := 65536000000
+    sumALe := 458732
+    sumBLe := 7
+    sumDLe := 4695
+    nsumLe := 458739
+    fibdepD := 388495
+    nlb := 524281
+    covL := ⟨257242, 0, 97849, 60345, 36905, 22841, 13465, 8777, 4089, 4089, 825363⟩
+    covD := ⟨253154, 0, 93761, 56256, 32816, 18752, 9376, 4688, 0, 0, 821274⟩
+    fwA := { c2 := 236280 }
+    fwD := ⟨4688, 138, 4688, 4688, 4688, 4688, 4688, 4688, 4688, 4688, 0⟩
+  } rfl
 
-set_option maxRecDepth 8192
-set_option linter.unusedSimpArgs false
-def alt_2_10_93 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 7 else if s = 2 then 3 else if s = 3 then 6 else if s = 4 then 5 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 3 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_10_95 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 5 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_10_98 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 16 else if s = 2 then 3 else if s = 3 then 4 else if s = 4 then 5 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 4 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_10_102 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 5 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 3 else if s = 10 then 4 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_10_103 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 4 else if s = 3 then 6 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 4 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_10_106 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 4 else if s = 3 then 4 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 3 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_10_108 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 4 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 3 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_10_109 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 3 else if s = 3 then 4 else if s = 4 then 5 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 3 else if s = 10 then 4 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 6 else if s = 18 then 3 else 16
-def alt_2_10_110 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 4 else if s = 4 then 7 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 3 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_10_112 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 4 else if s = 4 then 7 else if s = 5 then 3 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 3 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 5 else if s = 18 then 3 else 16
+theorem cert_2_11 (v : LPV) (h : LPCons 2 11 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 1048576
+    hdrs := [
+      (51674, ⟨3, 6, 3, 5, 4, 4, 4, 5, 3, 4, 4, 4, 16, 16, 16, 16, 7, 5, 3⟩),
+      (52271, ⟨4, 6, 3, 7, 4, 4, 3, 4, 4, 4, 4, 3, 16, 16, 16, 16, 16, 5, 3⟩),
+      (4190, ⟨4, 16, 3, 4, 4, 4, 4, 3, 4, 4, 4, 4, 16, 16, 16, 16, 16, 5, 3⟩),
+      (175182, ⟨4, 6, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 16, 16, 16, 16, 7, 5, 3⟩),
+      (61935, ⟨3, 6, 4, 5, 4, 4, 4, 3, 4, 3, 4, 4, 16, 16, 16, 16, 16, 7, 3⟩),
+      (23816, ⟨4, 5, 3, 6, 4, 4, 4, 3, 4, 4, 4, 4, 16, 16, 16, 16, 16, 4, 3⟩),
+      (5015, ⟨4, 7, 4, 4, 5, 4, 3, 3, 4, 3, 6, 4, 16, 16, 16, 16, 8, 4, 3⟩),
+      (512, ⟨4, 6, 4, 4, 5, 4, 3, 3, 3, 4, 4, 4, 16, 16, 16, 16, 16, 7, 3⟩),
+      (62301, ⟨3, 7, 3, 4, 6, 4, 4, 3, 4, 4, 4, 5, 16, 16, 16, 16, 8, 4, 3⟩),
+      (83438, ⟨4, 6, 4, 4, 4, 4, 4, 4, 3, 3, 4, 4, 16, 16, 16, 16, 7, 5, 3⟩),
+      (4006, ⟨3, 6, 3, 5, 4, 7, 3, 4, 4, 4, 4, 4, 16, 16, 16, 16, 16, 4, 3⟩)
+    ]
+    eobGe := 7954585
+    kraftL := 23979
+    covLnz := 4322651
+    covDnz := 4388865
+    covZB := 254731
+    covZD := 4359337
+    runsA := 11011359
+    runsB := 8209316
+    runsZD := 105
+    chunkA := 5505627
+    chunkB := 4104606
+    dummies := 1048576000000
+    dummiesL := 1048576000000
+    sumALe := 7339717
+    sumBLe := 105
+    sumDLe := 29633
+    nsumLe := 7339822
+    fibdepD := 6261404
+    nlb := 8388503
+    covL := ⟨2664686, 0, 1040641, 656776, 420551, 272910, 184326, 125270, 95742, 66214, 66214⟩
+    covD := ⟨2598472, 0, 974427, 590562, 354337, 206697, 118112, 59056, 29528, 0, 0⟩
+    fwA := { c2 := 3056774 }
+    fwD := ⟨29528, 537, 29528, 29528, 29528, 29528, 29528, 29528, 29528, 29528, 29528⟩
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_2_10 (v : LPV) (h : LPCons 2 10 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 6103 (h.hdr alt_2_10_102 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 6703 (h.hdr alt_2_10_103 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 1333 (h.hdr alt_2_10_106 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 5310 (h.hdr alt_2_10_108 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 1902 (h.hdr alt_2_10_109 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 1430 (h.hdr alt_2_10_110 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 974 (h.hdr alt_2_10_112 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 1303 (h.hdr alt_2_10_93 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 7384 (h.hdr alt_2_10_95 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 329 (h.hdr alt_2_10_98 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 344102 (h.chunkA)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 235807 (h.chunkB)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 253154 (h.covD 1)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 821274 (h.covD 11)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 93761 (h.covD 3)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 56256 (h.covD 4)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 32816 (h.covD 5)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 18752 (h.covD 6)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 9376 (h.covD 7)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 4688 (h.covD 8)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 260185 (h.covDnz)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 257242 (h.covL 1)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 4089 (h.covL 10)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 825363 (h.covL 11)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 97849 (h.covL 3)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 60345 (h.covL 4)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 36905 (h.covL 5)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 22841 (h.covL 6)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 13465 (h.covL 7)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 8777 (h.covL 8)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 4089 (h.covL 9)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 256096 (h.covLnz)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 19690 (h.covZB)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 255497 (h.covZD)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 3 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 3 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 3 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 65536000000 (h.dummies)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 65536000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 451930 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 388495 (h.fibdepD)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 236280 (h.fwA 2 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 4688 (h.fwD 1 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 4688 (h.fwD 10 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 138 (h.fwD 2 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 4688 (h.fwD 3 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 4688 (h.fwD 4 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 4688 (h.fwD 5 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 4688 (h.fwD 6 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 4688 (h.fwD 7 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 4688 (h.fwD 8 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 4688 (h.fwD 9 (by decide))
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have g77 := Nat.mul_le_mul_left 1383 (h.kraftL)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g77
-  have g78 := Nat.mul_le_mul_left 524281 (h.nlb)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g78
-  have g79 := Nat.mul_le_mul_left 458739 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g79
-  have g80 := Nat.mul_le_mul_left 688210 (h.runsA)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g80
-  have g81 := Nat.mul_le_mul_left 471620 (h.runsB)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g81
-  have g82 := Nat.mul_le_mul_left 7 (h.runsZD)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g82
-  have g83 := Nat.mul_le_mul_left 458732 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g83
-  have g84 := Nat.mul_le_mul_left 7 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g84
-  have g85 := Nat.mul_le_mul_left 4695 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_2_10_93, alt_2_10_95, alt_2_10_98, alt_2_10_102, alt_2_10_103, alt_2_10_106, alt_2_10_108, alt_2_10_109, alt_2_10_110, alt_2_10_112, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g85
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76) g77) g78) g79) g80) g81) g82) g83) g84) g85)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76 g77 g78 g79 g80 g81 g82 g83 g84 g85
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 65536)
-    (S := 6 * v.H + 7 * v.Lc + 6 * v.M + 6 * v.RA + 6 * v.RB + 7 * v.RD + 65536000000 * v.da 1 + 65536000000 * v.da 10 + 65536000000 * v.da 11 + 65535763720 * v.da 2 + 65536000000 * v.da 3 + 65536000000 * v.da 4 + 65536000000 * v.da 5 + 65536000000 * v.da 6 + 65536000000 * v.da 7 + 65536000000 * v.da 8 + 65536000000 * v.da 9 + 65535742160 * v.dd 1 + 65535995312 * v.dd 10 + 65536000000 * v.dd 11 + 65535995308 * v.dd 2 + 65535901552 * v.dd 3 + 65535939056 * v.dd 4 + 65535962496 * v.dd 5 + 65535976560 * v.dd 6 + 65535985936 * v.dd 7 + 65535990624 * v.dd 8 + 65535995312 * v.dd 9 + 450924 * v.e 1 + 65535290651 * v.e 10 + 65534467994 * v.e 11 + 70 * v.e 2 + 65535548173 * v.e 3 + 65535408653 * v.e 4 + 65535343581 * v.e 5 + 65535313389 * v.e 6 + 65535300637 * v.e 7 + 65535294261 * v.e 8 + 65535293417 * v.e 9 + 214644 * v.hA 1 + 65535054371 * v.hA 10 + 65534231714 * v.hA 11 + 70 * v.hA 2 + 65535311893 * v.hA 3 + 65535172373 * v.hA 4 + 65535107301 * v.hA 5 + 65535077109 * v.hA 6 + 65535064357 * v.hA 7 + 65535057981 * v.hA 8 + 65535057137 * v.hA 9 + 450924 * v.hB 1 + 65535290651 * v.hB 10 + 65534467994 * v.hB 11 + 70 * v.hB 2 + 65535548173 * v.hB 3 + 65535408653 * v.hB 4 + 65535343581 * v.hB 5 + 65535313389 * v.hB 6 + 65535300637 * v.hB 7 + 65535294261 * v.hB 8 + 65535293417 * v.hB 9 + 5 * v.hD 1 + 7 * v.hD 10 + 65535174045 * v.hD 11 + 11 * v.hD 2 + 6 * v.hD 3 + 7 * v.hD 4 + 7 * v.hD 5 + 7 * v.hD 6 + 7 * v.hD 7 + 7 * v.hD 8 + 7 * v.hD 9 + 7 * v.lb + 6 * v.n + 24 * v.qD 1 + 10 * v.qD 10 + 16 * v.qD 11 + 41050 * v.qD16 + 4096 * v.qD 2 + 9 * v.qD 3 + 10 * v.qD 4 + 10 * v.qD 5 + 10 * v.qD 6 + 10 * v.qD 7 + 8 * v.qD 8 + 8 * v.qD 9 + 23 * v.qL 1 + 10 * v.qL 10 + 16 * v.qL 11 + 28783 * v.qL16 + 7 * v.qL 2 + 8 * v.qL 3 + 10 * v.qL 4 + 10 * v.qL 5 + 10 * v.qL 6 + 10 * v.qL 7 + 8 * v.qL 8 + 8 * v.qL 9 + 458732 * v.wA 1 + 458732 * v.wA 10 + 458732 * v.wA 11 + 222452 * v.wA 2 + 458732 * v.wA 3 + 458732 * v.wA 4 + 458732 * v.wA 5 + 458732 * v.wA 6 + 458732 * v.wA 7 + 458732 * v.wA 8 + 458732 * v.wA 9 + 7 * v.wB 1 + 7 * v.wB 10 + 7 * v.wB 11 + 7 * v.wB 2 + 7 * v.wB 3 + 7 * v.wB 4 + 7 * v.wB 5 + 7 * v.wB 6 + 7 * v.wB 7 + 7 * v.wB 8 + 7 * v.wB 9 + 7 * v.wD 1 + 7 * v.wD 10 + 4695 * v.wD 11 + 4557 * v.wD 2 + 7 * v.wD 3 + 7 * v.wD 4 + 7 * v.wD 5 + 7 * v.wD 6 + 7 * v.wD 7 + 7 * v.wD 8 + 7 * v.wD 9 + 88615 * v.z0A + 10 * v.z0B + 10 * v.z0D + 157531 * v.z17A + 11 * v.z17B + 235818 * v.z17D + 13 * v.z18A + 13 * v.z18B + 2122276 * v.z18D) (c1 := 37884267) (c2 := 0) hs (by omega) (by decide)
-def alt_2_11_130 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 5 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 5 else if s = 8 then 3 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_11_137 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 7 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 3 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_11_138 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 16 else if s = 2 then 3 else if s = 3 then 4 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_11_139 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 4 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 3 else if s = 11 then 3 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_11_140 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 5 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 3 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 7 else if s = 18 then 3 else 16
-def alt_2_11_142 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 5 else if s = 2 then 3 else if s = 3 then 6 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_11_143 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 7 else if s = 2 then 4 else if s = 3 then 4 else if s = 4 then 5 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 3 else if s = 10 then 6 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_11_144 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 4 else if s = 4 then 5 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 3 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 7 else if s = 18 then 3 else 16
-def alt_2_11_145 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 3 else if s = 3 then 4 else if s = 4 then 6 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 5 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 4 else if s = 18 then 3 else 16
-def alt_2_11_149 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 4 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 3 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_2_11_150 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 5 else if s = 4 then 4 else if s = 5 then 7 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 4 else if s = 9 then 4 else if s = 10 then 4 else if s = 11 then 4 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 4 else if s = 18 then 3 else 16
+theorem cert_3_1 (v : LPV) (h : LPCons 3 1 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 1048576
+    hdrs := [
+      (143191, ⟨4, 4, 16, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4, 5, 1⟩),
+      (206370, ⟨3, 4, 6, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 1⟩),
+      (148075, ⟨3, 4, 5, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 3, 1⟩),
+      (26705, ⟨5, 4, 16, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 3, 1⟩)
+    ]
+    eobGe := 7865316
+    kraftL := 42123
+    kraftD := 12290
+    covLnz := 2917956
+    covDnz := 4719169
+    covZB := 87390
+    covZD := 87390
+    runsA := 8913997
+    runsB := 7952706
+    runsD := 7952706
+    chunkA := 4456946
+    chunkB := 3976301
+    chunkD := 3976301
+    dummies := 105
+    dummiesL := 1048576000000
+    sumALe := 1048786
+    sumBLe := 105
+    sumDLe := 105
+    nsumLe := 1048891
+    nlb := 2097571
+    lb128 := 6290932
+    covL := ⟨1801212, 7000345, 0, 14385383, 14385383, 14385383, 14385383, 14385383, 14385383, 14385383, 14385383⟩
+    covD := ⟨0, 5199133, 0, 12584170, 12584170, 12584170, 12584170, 12584170, 12584170, 12584170, 12584170⟩
+    fwA := { c3 := 1048681 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_2_11 (v : LPV) (h : LPCons 2 11 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 51674 (h.hdr alt_2_11_130 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 52271 (h.hdr alt_2_11_137 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 4190 (h.hdr alt_2_11_138 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 175182 (h.hdr alt_2_11_139 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 61935 (h.hdr alt_2_11_140 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 23816 (h.hdr alt_2_11_142 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 5015 (h.hdr alt_2_11_143 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 512 (h.hdr alt_2_11_144 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 62301 (h.hdr alt_2_11_145 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 83438 (h.hdr alt_2_11_149 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 4006 (h.hdr alt_2_11_150 (by decide) (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 5505627 (h.chunkA)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 4104606 (h.chunkB)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 2598472 (h.covD 1)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 974427 (h.covD 3)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 590562 (h.covD 4)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 354337 (h.covD 5)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 206697 (h.covD 6)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 118112 (h.covD 7)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 59056 (h.covD 8)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 29528 (h.covD 9)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 4388865 (h.covDnz)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 2664686 (h.covL 1)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 66214 (h.covL 10)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 66214 (h.covL 11)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 1040641 (h.covL 3)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 656776 (h.covL 4)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 420551 (h.covL 5)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 272910 (h.covL 6)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 184326 (h.covL 7)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 125270 (h.covL 8)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 95742 (h.covL 9)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 4322651 (h.covLnz)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 254731 (h.covZB)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 4359337 (h.covZD)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 3 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 3 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 3 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 1048576000000 (h.dummies)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 1048576000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 7954585 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 6261404 (h.fibdepD)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 3056774 (h.fwA 2 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 29528 (h.fwD 1 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 29528 (h.fwD 10 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 29528 (h.fwD 11 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 537 (h.fwD 2 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 29528 (h.fwD 3 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 29528 (h.fwD 4 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 29528 (h.fwD 5 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 29528 (h.fwD 6 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 29528 (h.fwD 7 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 29528 (h.fwD 8 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have g77 := Nat.mul_le_mul_left 29528 (h.fwD 9 (by decide))
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g77
-  have g78 := Nat.mul_le_mul_left 23979 (h.kraftL)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g78
-  have g79 := Nat.mul_le_mul_left 8388503 (h.nlb)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g79
-  have g80 := Nat.mul_le_mul_left 7339822 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g80
-  have g81 := Nat.mul_le_mul_left 11011359 (h.runsA)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g81
-  have g82 := Nat.mul_le_mul_left 8209316 (h.runsB)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g82
-  have g83 := Nat.mul_le_mul_left 105 (h.runsZD)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g83
-  have g84 := Nat.mul_le_mul_left 7339717 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g84
-  have g85 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g85
-  have g86 := Nat.mul_le_mul_left 29633 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_2_11_130, alt_2_11_137, alt_2_11_138, alt_2_11_139, alt_2_11_140, alt_2_11_142, alt_2_11_143, alt_2_11_144, alt_2_11_145, alt_2_11_149, alt_2_11_150, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g86
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76) g77) g78) g79) g80) g81) g82) g83) g84) g85) g86)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76 g77 g78 g79 g80 g81 g82 g83 g84 g85 g86
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 1048576)
-    (S := 104 * v.H + 105 * v.Lc + 104 * v.M + 105 * v.RA + 104 * v.RB + 105 * v.RD + 1048576000000 * v.da 1 + 1048576000000 * v.da 10 + 1048576000000 * v.da 11 + 1048572943226 * v.da 2 + 1048576000000 * v.da 3 + 1048576000000 * v.da 4 + 1048576000000 * v.da 5 + 1048576000000 * v.da 6 + 1048576000000 * v.da 7 + 1048576000000 * v.da 8 + 1048576000000 * v.da 9 + 1048573372008 * v.dd 1 + 1048575970472 * v.dd 10 + 1048575970472 * v.dd 11 + 1048575970465 * v.dd 2 + 1048574996048 * v.dd 3 + 1048575379912 * v.dd 4 + 1048575616136 * v.dd 5 + 1048575763776 * v.dd 6 + 1048575852360 * v.dd 7 + 1048575911416 * v.dd 8 + 1048575940944 * v.dd 9 + 9612574 * v.e 1 + 1048563704508 * v.e 10 + 1048563680529 * v.e 11 + 12 * v.e 2 + 1048568820747 * v.e 3 + 1048566135300 * v.e 4 + 1048564836869 * v.e 5 + 1048564217182 * v.e 6 + 1048563922102 * v.e 7 + 1048563789326 * v.e 8 + 1048563722938 * v.e 9 + 6555800 * v.hA 1 + 1048560647734 * v.hA 10 + 1048560623755 * v.hA 11 + 12 * v.hA 2 + 1048565763973 * v.hA 3 + 1048563078526 * v.hA 4 + 1048561780095 * v.hA 5 + 1048561160408 * v.hA 6 + 1048560865328 * v.hA 7 + 1048560732552 * v.hA 8 + 1048560666164 * v.hA 9 + 9612574 * v.hB 1 + 1048563704508 * v.hB 10 + 1048563680529 * v.hB 11 + 12 * v.hB 2 + 1048568820747 * v.hB 3 + 1048566135300 * v.hB 4 + 1048564836869 * v.hB 5 + 1048564217182 * v.hB 6 + 1048563922102 * v.hB 7 + 1048563789326 * v.hB 8 + 1048563722938 * v.hB 9 + 97 * v.hD 1 + 105 * v.hD 10 + 105 * v.hD 11 + 112 * v.hD 2 + 102 * v.hD 3 + 103 * v.hD 4 + 104 * v.hD 5 + 104 * v.hD 6 + 105 * v.hD 7 + 105 * v.hD 8 + 105 * v.hD 9 + 105 * v.lb + 105 * v.n + 117 * v.qD 1 + 109 * v.qD 10 + 109 * v.qD 11 + 428363 * v.qD16 + 66321 * v.qD 2 + 112 * v.qD 3 + 109 * v.qD 4 + 106 * v.qD 5 + 110 * v.qD 6 + 107 * v.qD 7 + 109 * v.qD 8 + 109 * v.qD 9 + 117 * v.qL 1 + 109 * v.qL 10 + 109 * v.qL 11 + 229721 * v.qL16 + 107 * v.qL 2 + 112 * v.qL 3 + 109 * v.qL 4 + 106 * v.qL 5 + 109 * v.qL 6 + 107 * v.qL 7 + 109 * v.qL 8 + 109 * v.qL 9 + 7339717 * v.wA 1 + 7339717 * v.wA 10 + 7339717 * v.wA 11 + 4282943 * v.wA 2 + 7339717 * v.wA 3 + 7339717 * v.wA 4 + 7339717 * v.wA 5 + 7339717 * v.wA 6 + 7339717 * v.wA 7 + 7339717 * v.wA 8 + 7339717 * v.wA 9 + 105 * v.wB 1 + 105 * v.wB 10 + 105 * v.wB 11 + 105 * v.wB 2 + 105 * v.wB 3 + 105 * v.wB 4 + 105 * v.wB 5 + 105 * v.wB 6 + 105 * v.wB 7 + 105 * v.wB 8 + 105 * v.wB 9 + 105 * v.wD 1 + 105 * v.wD 10 + 105 * v.wD 11 + 29096 * v.wD 2 + 105 * v.wD 3 + 105 * v.wD 4 + 105 * v.wD 5 + 105 * v.wD 6 + 105 * v.wD 7 + 105 * v.wD 8 + 105 * v.wD 9 + 1146399 * v.z0A + 109 * v.z0B + 109 * v.z0D + 2037962 * v.z17A + 113 * v.z17B + 4104719 * v.z17D + 114 * v.z18A + 113 * v.z18B + 36941567 * v.z18D) (c1 := 1159748498) (c2 := 0) hs (by omega) (by decide)
-def alt_3_1_36 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 4 else if s = 2 then 16 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 4 else if s = 17 then 5 else if s = 18 then 1 else 16
-def alt_3_1_41 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 4 else if s = 2 then 6 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 1 else 16
-def alt_3_1_42 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 4 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 3 else if s = 18 then 1 else 16
-def alt_3_1_43 : Nat → Nat := fun s => if s = 0 then 5 else if s = 1 then 4 else if s = 2 then 16 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 3 else if s = 18 then 1 else 16
+theorem cert_3_2 (v : LPV) (h : LPCons 3 2 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 1048576
+    hdrs := [
+      (106923, ⟨2, 16, 4, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 5, 3, 2⟩),
+      (178493, ⟨5, 6, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 4, 1⟩),
+      (149703, ⟨3, 16, 4, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 5, 6, 1⟩),
+      (89220, ⟨3, 16, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4, 5, 1⟩)
+    ]
+    eobGe := 8079163
+    kraftL := 42498
+    kraftD := 23951
+    covLnz := 2800248
+    covDnz := 4183741
+    covZB := 87390
+    covZD := 87390
+    runsA := 9127844
+    runsB := 8166553
+    runsD := 8166553
+    chunkA := 4563869
+    chunkB := 4083224
+    chunkD := 4083224
+    dummies := 1048576000000
+    dummiesL := 1048576000000
+    sumALe := 1048786
+    sumBLe := 105
+    sumDLe := 105
+    nsumLe := 1048891
+    nlb := 2097571
+    lb128 := 6290932
+    covL := ⟨10933225, 1383493, 0, 14503091, 14503091, 14503091, 14503091, 14503091, 14503091, 14503091, 14503091⟩
+    covD := ⟨9549732, 0, 0, 13119598, 13119598, 13119598, 13119598, 13119598, 13119598, 13119598, 13119598⟩
+    fwA := { c3 := 1048681 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_3_1 (v : LPV) (h : LPCons 3 1 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 143191 (h.hdr alt_3_1_36 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 206370 (h.hdr alt_3_1_41 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 148075 (h.hdr alt_3_1_42 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 26705 (h.hdr alt_3_1_43 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 4456946 (h.chunkA)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 3976301 (h.chunkB)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 3976301 (h.chunkD)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 12584170 (h.covD 10)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 12584170 (h.covD 11)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 5199133 (h.covD 2)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 12584170 (h.covD 4)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 12584170 (h.covD 5)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 12584170 (h.covD 6)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 12584170 (h.covD 7)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 12584170 (h.covD 8)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 12584170 (h.covD 9)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 4719169 (h.covDnz)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 1801212 (h.covL 1)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 14385383 (h.covL 10)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 14385383 (h.covL 11)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 7000345 (h.covL 2)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 14385383 (h.covL 4)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 14385383 (h.covL 5)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 14385383 (h.covL 6)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 14385383 (h.covL 7)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 14385383 (h.covL 8)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 14385383 (h.covL 9)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 2917956 (h.covLnz)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 87390 (h.covZB)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 87390 (h.covZD)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 2 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 3 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 4 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 5 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 6 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 7 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 105 (h.dummies)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 1048576000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 7865316 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 1048681 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 12290 (h.kraftD)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 42123 (h.kraftL)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 6290932 (h.lb128)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 2097571 (h.nlb)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 1048891 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 8913997 (h.runsA)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 7952706 (h.runsB)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 7952706 (h.runsD)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have g77 := Nat.mul_le_mul_left 1048786 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g77
-  have g78 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g78
-  have g79 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_1_36, alt_3_1_41, alt_3_1_42, alt_3_1_43, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g79
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76) g77) g78) g79)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76 g77 g78 g79
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 1048576)
-    (S := 106 * v.H + 105 * v.Lc + 105 * v.M + 105 * v.RA + 104 * v.RB + 104 * v.RD + 1048576000000 * v.da 1 + 1048576000000 * v.da 10 + 1048576000000 * v.da 11 + 1048576000000 * v.da 2 + 1048574951319 * v.da 3 + 1048576000000 * v.da 4 + 1048576000000 * v.da 5 + 1048576000000 * v.da 6 + 1048576000000 * v.da 7 + 1048576000000 * v.da 8 + 1048576000000 * v.da 9 + 105 * v.dd 1 + 105 * v.dd 10 + 105 * v.dd 11 + 105 * v.dd 2 + 105 * v.dd 3 + 105 * v.dd 4 + 105 * v.dd 5 + 105 * v.dd 6 + 105 * v.dd 7 + 105 * v.dd 8 + 105 * v.dd 9 + 1048606549468 * v.e 1 + 1048550915591 * v.e 10 + 1048550873468 * v.e 11 + 3783359 * v.e 2 + 216 * v.e 3 + 1048556223089 * v.e 4 + 1048553527217 * v.e 5 + 1048552179281 * v.e 6 + 1048551505313 * v.e 7 + 1048551168329 * v.e 8 + 1048550999837 * v.e 9 + 29500787 * v.hA 1 + 1048549866910 * v.hA 10 + 1048549824787 * v.hA 11 + 2734678 * v.hA 2 + 216 * v.hA 3 + 1048555174408 * v.hA 4 + 1048552478536 * v.hA 5 + 1048551130600 * v.hA 6 + 1048550456632 * v.hA 7 + 1048550119648 * v.hA 8 + 1048549951156 * v.hA 9 + 30549468 * v.hB 1 + 1048550915591 * v.hB 10 + 1048550873468 * v.hB 11 + 3783359 * v.hB 2 + 216 * v.hB 3 + 1048556223089 * v.hB 4 + 1048553527217 * v.hB 5 + 1048552179281 * v.hB 6 + 1048551505313 * v.hB 7 + 1048551168329 * v.hB 8 + 1048550999837 * v.hB 9 + 475 * v.hD 1 + 1048550855925 * v.hD 10 + 1048550843635 * v.hD 11 + 1048564508862 * v.hD 2 + 1048566561755 * v.hD 3 + 1048552404465 * v.hD 4 + 1048551617905 * v.hD 5 + 1048551224625 * v.hD 6 + 1048551027985 * v.hD 7 + 1048550929665 * v.hD 8 + 1048550880505 * v.hD 9 + 105 * v.lb + 104 * v.n + 100 * v.qD 1 + 86 * v.qD 10 + 86 * v.qD 11 + 5403734 * v.qD16 + 99 * v.qD 2 + 1801314 * v.qD 3 + 86 * v.qD 4 + 86 * v.qD 5 + 86 * v.qD 6 + 86 * v.qD 7 + 86 * v.qD 8 + 86 * v.qD 9 + 99 * v.qL 1 + 86 * v.qL 10 + 86 * v.qL 11 + 95 * v.qL16 + 98 * v.qL 2 + 101 * v.qL 3 + 86 * v.qL 4 + 86 * v.qL 5 + 86 * v.qL 6 + 86 * v.qL 7 + 86 * v.qL 8 + 86 * v.qL 9 + 1048786 * v.wA 1 + 1048786 * v.wA 10 + 1048786 * v.wA 11 + 1048786 * v.wA 2 + 105 * v.wA 3 + 1048786 * v.wA 4 + 1048786 * v.wA 5 + 1048786 * v.wA 6 + 1048786 * v.wA 7 + 1048786 * v.wA 8 + 1048786 * v.wA 9 + 105 * v.wB 1 + 105 * v.wB 10 + 105 * v.wB 11 + 105 * v.wB 2 + 105 * v.wB 3 + 105 * v.wB 4 + 105 * v.wB 5 + 105 * v.wB 6 + 105 * v.wB 7 + 105 * v.wB 8 + 105 * v.wB 9 + 105 * v.wD 1 + 105 * v.wD 10 + 105 * v.wD 11 + 105 * v.wD 2 + 105 * v.wD 3 + 105 * v.wD 4 + 105 * v.wD 5 + 105 * v.wD 6 + 105 * v.wD 7 + 105 * v.wD 8 + 105 * v.wD 9 + 393357 * v.z0A + 102 * v.z0B + 102 * v.z0D + 699215 * v.z17A + 95 * v.z17B + 95 * v.z17D + 95 * v.z18A + 95 * v.z18B + 95 * v.z18D) (c1 := 581504419) (c2 := 0) hs (by omega) (by decide)
-def alt_3_2_36 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 16 else if s = 2 then 4 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 5 else if s = 17 then 3 else if s = 18 then 2 else 16
-def alt_3_2_38 : Nat → Nat := fun s => if s = 0 then 5 else if s = 1 then 6 else if s = 2 then 3 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 1 else 16
-def alt_3_2_40 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 4 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 5 else if s = 17 then 6 else if s = 18 then 1 else 16
-def alt_3_2_41 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 3 else if s = 3 then 3 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 4 else if s = 17 then 5 else if s = 18 then 1 else 16
+theorem cert_3_3 (v : LPV) (h : LPCons 3 3 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 1048576
+    hdrs := [
+      (87495, ⟨3, 16, 5, 1, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 4, 2⟩),
+      (86971, ⟨2, 16, 4, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 5, 3, 2⟩),
+      (349875, ⟨2, 5, 6, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 4, 3, 2⟩)
+    ]
+    eobGe := 8913997
+    kraftL := 44379
+    kraftD := 15027
+    covLnz := 2446817
+    covDnz := 2446817
+    covZB := 87390
+    covZD := 1397927
+    runsA := 9962678
+    runsB := 9001387
+    runsD := 2797845
+    chunkA := 4981287
+    chunkB := 4500641
+    chunkD := 1398870
+    dummies := 1048576000000
+    dummiesL := 1048576000000
+    sumALe := 1048786
+    sumBLe := 105
+    sumDLe := 105
+    nsumLe := 1048891
+    nlb := 2097571
+    lb128 := 6290932
+    covL := ⟨7159275, 3846841, 0, 14856522, 14856522, 14856522, 14856522, 14856522, 14856522, 14856522, 14856522⟩
+    covD := ⟨7159275, 3846841, 0, 14856522, 14856522, 14856522, 14856522, 14856522, 14856522, 14856522, 14856522⟩
+    fwA := { c3 := 1048681 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_3_2 (v : LPV) (h : LPCons 3 2 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 106923 (h.hdr alt_3_2_36 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 178493 (h.hdr alt_3_2_38 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 149703 (h.hdr alt_3_2_40 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 89220 (h.hdr alt_3_2_41 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 4563869 (h.chunkA)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 4083224 (h.chunkB)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 4083224 (h.chunkD)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 9549732 (h.covD 1)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 13119598 (h.covD 10)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 13119598 (h.covD 11)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 13119598 (h.covD 4)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 13119598 (h.covD 5)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 13119598 (h.covD 6)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 13119598 (h.covD 7)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 13119598 (h.covD 8)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 13119598 (h.covD 9)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 4183741 (h.covDnz)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 10933225 (h.covL 1)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 14503091 (h.covL 10)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 14503091 (h.covL 11)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 1383493 (h.covL 2)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 14503091 (h.covL 4)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 14503091 (h.covL 5)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 14503091 (h.covL 6)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 14503091 (h.covL 7)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 14503091 (h.covL 8)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 14503091 (h.covL 9)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 2800248 (h.covLnz)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 87390 (h.covZB)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 87390 (h.covZD)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 3 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 4 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 5 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 6 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 7 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 1048576000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 1048576000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 8079163 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 1048681 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 23951 (h.kraftD)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 42498 (h.kraftL)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 6290932 (h.lb128)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 2097571 (h.nlb)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 1048891 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 9127844 (h.runsA)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 8166553 (h.runsB)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 8166553 (h.runsD)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 1048786 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have g77 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g77
-  have g78 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_2_36, alt_3_2_38, alt_3_2_40, alt_3_2_41, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g78
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76) g77) g78)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76 g77 g78
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 1048576)
-    (S := 102 * v.H + 105 * v.Lc + 105 * v.M + 106 * v.RA + 105 * v.RB + 105 * v.RD + 1048576000000 * v.da 1 + 1048576000000 * v.da 10 + 1048576000000 * v.da 11 + 1048576000000 * v.da 2 + 1048574951319 * v.da 3 + 1048576000000 * v.da 4 + 1048576000000 * v.da 5 + 1048576000000 * v.da 6 + 1048576000000 * v.da 7 + 1048576000000 * v.da 8 + 1048576000000 * v.da 9 + 1048576000000 * v.dd 1 + 1048576000000 * v.dd 10 + 1048576000000 * v.dd 11 + 1048576000000 * v.dd 2 + 1048576000000 * v.dd 3 + 1048576000000 * v.dd 4 + 1048576000000 * v.dd 5 + 1048576000000 * v.dd 6 + 1048576000000 * v.dd 7 + 1048576000000 * v.dd 8 + 1048576000000 * v.dd 9 + 1048597705316 * v.e 1 + 1048550702494 * v.e 10 + 1048550659996 * v.e 11 + 9496072 * v.e 2 + 77 * v.e 3 + 1048556057242 * v.e 4 + 1048553337370 * v.e 5 + 1048551977434 * v.e 6 + 1048551297466 * v.e 7 + 1048550957482 * v.e 8 + 1048550787490 * v.e 9 + 20656635 * v.hA 1 + 1048549653813 * v.hA 10 + 1048549611315 * v.hA 11 + 8447391 * v.hA 2 + 77 * v.hA 3 + 1048555008561 * v.hA 4 + 1048552288689 * v.hA 5 + 1048550928753 * v.hA 6 + 1048550248785 * v.hA 7 + 1048549908801 * v.hA 8 + 1048549738809 * v.hA 9 + 21705316 * v.hB 1 + 1048550702494 * v.hB 10 + 1048550659996 * v.hB 11 + 9496072 * v.hB 2 + 77 * v.hB 3 + 1048556057242 * v.hB 4 + 1048553337370 * v.hB 5 + 1048551977434 * v.hB 6 + 1048551297466 * v.hB 7 + 1048550957482 * v.hB 8 + 1048550787490 * v.hB 9 + 2713188 * v.hD 1 + 1048550665400 * v.hD 10 + 1048550641449 * v.hD 11 + 8 * v.hD 2 + 1048569868552 * v.hD 3 + 1048553683226 * v.hD 4 + 1048552150362 * v.hD 5 + 1048551383930 * v.hD 6 + 1048551000714 * v.hD 7 + 1048550809106 * v.hD 8 + 1048550713302 * v.hD 9 + 105 * v.lb + 104 * v.n + 146 * v.qD 1 + 152 * v.qD 10 + 152 * v.qD 11 + 4150606 * v.qD16 + 116 * v.qD 2 + 1383606 * v.qD 3 + 152 * v.qD 4 + 152 * v.qD 5 + 152 * v.qD 6 + 152 * v.qD 7 + 152 * v.qD 8 + 152 * v.qD 9 + 146 * v.qL 1 + 152 * v.qL 10 + 152 * v.qL 11 + 127 * v.qL16 + 116 * v.qL 2 + 113 * v.qL 3 + 152 * v.qL 4 + 152 * v.qL 5 + 152 * v.qL 6 + 152 * v.qL 7 + 152 * v.qL 8 + 152 * v.qL 9 + 1048786 * v.wA 1 + 1048786 * v.wA 10 + 1048786 * v.wA 11 + 1048786 * v.wA 2 + 105 * v.wA 3 + 1048786 * v.wA 4 + 1048786 * v.wA 5 + 1048786 * v.wA 6 + 1048786 * v.wA 7 + 1048786 * v.wA 8 + 1048786 * v.wA 9 + 105 * v.wB 1 + 105 * v.wB 10 + 105 * v.wB 11 + 105 * v.wB 2 + 105 * v.wB 3 + 105 * v.wB 4 + 105 * v.wB 5 + 105 * v.wB 6 + 105 * v.wB 7 + 105 * v.wB 8 + 105 * v.wB 9 + 105 * v.wD 1 + 105 * v.wD 10 + 105 * v.wD 11 + 105 * v.wD 2 + 105 * v.wD 3 + 105 * v.wD 4 + 105 * v.wD 5 + 105 * v.wD 6 + 105 * v.wD 7 + 105 * v.wD 8 + 105 * v.wD 9 + 393370 * v.z0A + 115 * v.z0B + 115 * v.z0D + 699247 * v.z17A + 127 * v.z17B + 127 * v.z17D + 129 * v.z18A + 129 * v.z18B + 129 * v.z18D) (c1 := 555999904) (c2 := 0) hs (by omega) (by decide)
-def alt_3_3_38 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 5 else if s = 3 then 1 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 4 else if s = 18 then 2 else 16
-def alt_3_3_39 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 16 else if s = 2 then 4 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 5 else if s = 17 then 3 else if s = 18 then 2 else 16
-def alt_3_3_44 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 5 else if s = 2 then 6 else if s = 3 then 2 else if s = 4 then 16 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 4 else if s = 17 then 3 else if s = 18 then 2 else 16
+theorem cert_3_4 (v : LPV) (h : LPCons 3 4 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 65536
+    hdrs := [
+      (6406, ⟨2, 16, 5, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 4, 2⟩),
+      (1897, ⟨2, 6, 4, 2, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (3989, ⟨2, 5, 4, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 3, 2⟩),
+      (12494, ⟨2, 6, 5, 2, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 4, 2⟩),
+      (7985, ⟨2, 6, 5, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 4, 2⟩)
+    ]
+    eobGe := 557125
+    kraftL := 2960
+    kraftD := 386
+    covLnz := 200623
+    covDnz := 200623
+    covZB := 5462
+    covZD := 159666
+    runsA := 622667
+    runsB := 562587
+    runsD := 8401
+    chunkA := 311330
+    chunkB := 281290
+    chunkD := 4197
+    dummies := 65536000000
+    dummiesL := 65536000000
+    sumALe := 65549
+    sumBLe := 7
+    sumDLe := 7
+    nsumLe := 65556
+    nlb := 131098
+    lb128 := 393183
+    covL := ⟨345554, 148094, 0, 0, 880835, 880835, 880835, 880835, 880835, 880835, 880835⟩
+    covD := ⟨345554, 148094, 0, 0, 880835, 880835, 880835, 880835, 880835, 880835, 880835⟩
+    fwA := { c3 := 65543 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_3_3 (v : LPV) (h : LPCons 3 3 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 87495 (h.hdr alt_3_3_38 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 86971 (h.hdr alt_3_3_39 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 349875 (h.hdr alt_3_3_44 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 4981287 (h.chunkA)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 4500641 (h.chunkB)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 1398870 (h.chunkD)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 7159275 (h.covD 1)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 14856522 (h.covD 10)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 14856522 (h.covD 11)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 3846841 (h.covD 2)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 14856522 (h.covD 4)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 14856522 (h.covD 5)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 14856522 (h.covD 6)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 14856522 (h.covD 7)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 14856522 (h.covD 8)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 14856522 (h.covD 9)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 2446817 (h.covDnz)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 7159275 (h.covL 1)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 14856522 (h.covL 10)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 14856522 (h.covL 11)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 3846841 (h.covL 2)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 14856522 (h.covL 4)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 14856522 (h.covL 5)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 14856522 (h.covL 6)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 14856522 (h.covL 7)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 14856522 (h.covL 8)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 14856522 (h.covL 9)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 2446817 (h.covLnz)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 87390 (h.covZB)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 1397927 (h.covZD)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 4 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 5 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 6 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 7 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 1048576000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 1048576000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 8913997 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 1048681 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 15027 (h.kraftD)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 44379 (h.kraftL)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 6290932 (h.lb128)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 2097571 (h.nlb)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 1048891 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 9962678 (h.runsA)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 9001387 (h.runsB)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 2797845 (h.runsD)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 1048786 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have g77 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_3_38, alt_3_3_39, alt_3_3_44, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g77
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76) g77)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76 g77
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 1048576)
-    (S := 106 * v.H + 105 * v.Lc + 105 * v.M + 104 * v.RA + 105 * v.RB + 105 * v.RD + 1048576000000 * v.da 1 + 1048576000000 * v.da 10 + 1048576000000 * v.da 11 + 1048576000000 * v.da 2 + 1048574951319 * v.da 3 + 1048576000000 * v.da 4 + 1048576000000 * v.da 5 + 1048576000000 * v.da 6 + 1048576000000 * v.da 7 + 1048576000000 * v.da 8 + 1048576000000 * v.da 9 + 1048576000000 * v.dd 1 + 1048576000000 * v.dd 10 + 1048576000000 * v.dd 11 + 1048576000000 * v.dd 2 + 1048576000000 * v.dd 3 + 1048576000000 * v.dd 4 + 1048576000000 * v.dd 5 + 1048576000000 * v.dd 6 + 1048576000000 * v.dd 7 + 1048576000000 * v.dd 8 + 1048576000000 * v.dd 9 + 1048602924007 * v.e 1 + 1048549871422 * v.e 10 + 1048549827043 * v.e 11 + 7514393 * v.e 2 + 210 * v.e 3 + 1048555463176 * v.e 4 + 1048552622920 * v.e 5 + 1048551202792 * v.e 6 + 1048550492728 * v.e 7 + 1048550137696 * v.e 8 + 1048549960180 * v.e 9 + 25875326 * v.hA 1 + 1048548822741 * v.hA 10 + 1048548778362 * v.hA 11 + 6465712 * v.hA 2 + 210 * v.hA 3 + 1048554414495 * v.hA 4 + 1048551574239 * v.hA 5 + 1048550154111 * v.hA 6 + 1048549444047 * v.hA 7 + 1048549089015 * v.hA 8 + 1048548911499 * v.hA 9 + 26924007 * v.hB 1 + 1048549871422 * v.hB 10 + 1048549827043 * v.hB 11 + 7514393 * v.hB 2 + 210 * v.hB 3 + 1048555463176 * v.hB 4 + 1048552622920 * v.hB 5 + 1048551202792 * v.hB 6 + 1048550492728 * v.hB 7 + 1048550137696 * v.hB 8 + 1048549960180 * v.hB 9 + 4381638 * v.hD 1 + 1048557326797 * v.hD 10 + 1048557311770 * v.hD 11 + 248 * v.hD 2 + 177 * v.hD 3 + 1048559220199 * v.hD 4 + 1048558258471 * v.hD 5 + 1048557777607 * v.hD 6 + 1048557537175 * v.hD 7 + 1048557416959 * v.hD 8 + 1048557356851 * v.hD 9 + 105 * v.lb + 104 * v.n + 89 * v.qD 1 + 86 * v.qD 10 + 86 * v.qD 11 + 96 * v.qD16 + 99 * v.qD 2 + 102 * v.qD 3 + 86 * v.qD 4 + 86 * v.qD 5 + 86 * v.qD 6 + 86 * v.qD 7 + 86 * v.qD 8 + 86 * v.qD 9 + 89 * v.qL 1 + 86 * v.qL 10 + 86 * v.qL 11 + 96 * v.qL16 + 99 * v.qL 2 + 102 * v.qL 3 + 86 * v.qL 4 + 86 * v.qL 5 + 86 * v.qL 6 + 86 * v.qL 7 + 86 * v.qL 8 + 86 * v.qL 9 + 1048786 * v.wA 1 + 1048786 * v.wA 10 + 1048786 * v.wA 11 + 1048786 * v.wA 2 + 105 * v.wA 3 + 1048786 * v.wA 4 + 1048786 * v.wA 5 + 1048786 * v.wA 6 + 1048786 * v.wA 7 + 1048786 * v.wA 8 + 1048786 * v.wA 9 + 105 * v.wB 1 + 105 * v.wB 10 + 105 * v.wB 11 + 105 * v.wB 2 + 105 * v.wB 3 + 105 * v.wB 4 + 105 * v.wB 5 + 105 * v.wB 6 + 105 * v.wB 7 + 105 * v.wB 8 + 105 * v.wB 9 + 105 * v.wD 1 + 105 * v.wD 10 + 105 * v.wD 11 + 105 * v.wD 2 + 105 * v.wD 3 + 105 * v.wD 4 + 105 * v.wD 5 + 105 * v.wD 6 + 105 * v.wD 7 + 105 * v.wD 8 + 105 * v.wD 9 + 2184592 * v.z0A + 1791336 * v.z0B + 102 * v.z0D + 2971151 * v.z17A + 2272029 * v.z17B + 98 * v.z17D + 95 * v.z18A + 93 * v.z18B + 8212458 * v.z18D) (c1 := 533971776) (c2 := 0) hs (by omega) (by decide)
-def alt_3_4_38 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 16 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 2 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 4 else if s = 18 then 2 else 16
-def alt_3_4_44 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 2 else if s = 4 then 3 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_4_45 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 5 else if s = 2 then 4 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 3 else if s = 18 then 2 else 16
-def alt_3_4_47 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 6 else if s = 2 then 5 else if s = 3 then 2 else if s = 4 then 3 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 2 else 16
-def alt_3_4_48 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 6 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 2 else if s = 5 then 16 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 2 else 16
+theorem cert_3_5 (v : LPV) (h : LPCons 3 5 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 65536
+    hdrs := [
+      (4673, ⟨3, 6, 5, 3, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 4, 2⟩),
+      (19176, ⟨2, 6, 5, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 4, 2⟩),
+      (4738, ⟨2, 16, 5, 4, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 7, 2⟩),
+      (1822, ⟨3, 16, 6, 4, 2, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (908, ⟨3, 5, 5, 3, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 5, 6, 2⟩),
+      (1454, ⟨2, 6, 6, 4, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 7, 2⟩)
+    ]
+    eobGe := 557125
+    kraftL := 3135
+    kraftD := 368
+    covLnz := 245434
+    covDnz := 202215
+    covZB := 5462
+    covZD := 178668
+    runsA := 622667
+    runsB := 562587
+    runsZD := 7
+    chunkA := 311330
+    chunkB := 281290
+    dummies := 65536000000
+    dummiesL := 65536000000
+    sumALe := 65549
+    sumBLe := 7
+    sumDLe := 7
+    nsumLe := 65556
+    nlb := 131098
+    lb128 := 393183
+    covL := ⟨309983, 121609, 0, 0, 0, 836025, 836025, 836025, 836025, 836025, 836025⟩
+    covD := ⟨353202, 164828, 43219, 23547, 0, 879244, 879244, 879244, 879244, 879244, 879244⟩
+    fwA := { c3 := 65543 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_3_4 (v : LPV) (h : LPCons 3 4 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 6406 (h.hdr alt_3_4_38 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 1897 (h.hdr alt_3_4_44 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 3989 (h.hdr alt_3_4_45 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 12494 (h.hdr alt_3_4_47 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 7985 (h.hdr alt_3_4_48 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 311330 (h.chunkA)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 281290 (h.chunkB)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 4197 (h.chunkD)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 345554 (h.covD 1)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 880835 (h.covD 10)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 880835 (h.covD 11)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 148094 (h.covD 2)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 880835 (h.covD 5)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 880835 (h.covD 6)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 880835 (h.covD 7)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 880835 (h.covD 8)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 880835 (h.covD 9)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 200623 (h.covDnz)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 345554 (h.covL 1)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 880835 (h.covL 10)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 880835 (h.covL 11)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 148094 (h.covL 2)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 880835 (h.covL 5)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 880835 (h.covL 6)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 880835 (h.covL 7)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 880835 (h.covL 8)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 880835 (h.covL 9)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 200623 (h.covLnz)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 5462 (h.covZB)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 159666 (h.covZD)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 5 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 6 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 7 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 65536000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 65536000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 557125 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 65543 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 386 (h.kraftD)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 2960 (h.kraftL)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 393183 (h.lb128)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 131098 (h.nlb)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 65556 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 622667 (h.runsA)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 562587 (h.runsB)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 8401 (h.runsD)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 65549 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 7 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 7 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_4_38, alt_3_4_44, alt_3_4_45, alt_3_4_47, alt_3_4_48, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 65536)
-    (S := 6 * v.H + 7 * v.Lc + 6 * v.M + 7 * v.RA + 7 * v.RB + 7 * v.RD + 65536000000 * v.da 1 + 65536000000 * v.da 10 + 65536000000 * v.da 11 + 65536000000 * v.da 2 + 65535934457 * v.da 3 + 65536000000 * v.da 4 + 65536000000 * v.da 5 + 65536000000 * v.da 6 + 65536000000 * v.da 7 + 65536000000 * v.da 8 + 65536000000 * v.da 9 + 65536000000 * v.dd 1 + 65536000000 * v.dd 10 + 65536000000 * v.dd 11 + 65536000000 * v.dd 2 + 65536000000 * v.dd 3 + 65536000000 * v.dd 4 + 65536000000 * v.dd 5 + 65536000000 * v.dd 6 + 65536000000 * v.dd 7 + 65536000000 * v.dd 8 + 65536000000 * v.dd 9 + 65537927738 * v.e 1 + 65534367337 * v.e 10 + 65534364377 * v.e 11 + 609678 * v.e 2 + 12 * v.e 3 + 65535621132 * v.e 4 + 65534550857 * v.e 5 + 65534456137 * v.e 6 + 65534408777 * v.e 7 + 65534385097 * v.e 8 + 65534373257 * v.e 9 + 1862196 * v.hA 1 + 65534301795 * v.hA 10 + 65534298835 * v.hA 11 + 544136 * v.hA 2 + 13 * v.hA 3 + 65535555590 * v.hA 4 + 65534485315 * v.hA 5 + 65534390595 * v.hA 6 + 65534343235 * v.hA 7 + 65534319555 * v.hA 8 + 65534307715 * v.hA 9 + 1927738 * v.hB 1 + 65534367337 * v.hB 10 + 65534364377 * v.hB 11 + 609678 * v.hB 2 + 12 * v.hB 3 + 65535621132 * v.hB 4 + 65534550857 * v.hB 5 + 65534456137 * v.hB 6 + 65534408777 * v.hB 7 + 65534385097 * v.hB 8 + 65534373257 * v.hB 9 + 352 * v.hD 1 + 65535070579 * v.hD 10 + 65535070193 * v.hD 11 + 180 * v.hD 2 + 49458 * v.hD 3 + 50 * v.hD 4 + 65535094511 * v.hD 5 + 65535082159 * v.hD 6 + 65535075983 * v.hD 7 + 65535072895 * v.hD 8 + 65535071351 * v.hD 9 + 7 * v.lb + 6 * v.n + 12 * v.qD 1 + 15 * v.qD 10 + 15 * v.qD 11 + 10 * v.qD16 + 8 * v.qD 2 + 8 * v.qD 3 + 8 * v.qD 4 + 15 * v.qD 5 + 15 * v.qD 6 + 15 * v.qD 7 + 15 * v.qD 8 + 15 * v.qD 9 + 12 * v.qL 1 + 15 * v.qL 10 + 15 * v.qL 11 + 10 * v.qL16 + 8 * v.qL 2 + 8 * v.qL 3 + 8 * v.qL 4 + 15 * v.qL 5 + 15 * v.qL 6 + 15 * v.qL 7 + 15 * v.qL 8 + 15 * v.qL 9 + 65549 * v.wA 1 + 65549 * v.wA 10 + 65549 * v.wA 11 + 65549 * v.wA 2 + 6 * v.wA 3 + 65549 * v.wA 4 + 65549 * v.wA 5 + 65549 * v.wA 6 + 65549 * v.wA 7 + 65549 * v.wA 8 + 65549 * v.wA 9 + 7 * v.wB 1 + 7 * v.wB 10 + 7 * v.wB 11 + 7 * v.wB 2 + 7 * v.wB 3 + 7 * v.wB 4 + 7 * v.wB 5 + 7 * v.wB 6 + 7 * v.wB 7 + 7 * v.wB 8 + 7 * v.wB 9 + 7 * v.wD 1 + 7 * v.wD 10 + 7 * v.wD 11 + 7 * v.wD 2 + 7 * v.wD 3 + 7 * v.wD 4 + 7 * v.wD 5 + 7 * v.wD 6 + 7 * v.wD 7 + 7 * v.wD 8 + 7 * v.wD 9 + 147475 * v.z0A + 122897 * v.z0B + 8 * v.z0D + 135279 * v.z17A + 91585 * v.z17B + 11 * v.z17D + 11 * v.z18A + 13 * v.z18B + 1142071 * v.z18D) (c1 := 32122204) (c2 := 0) hs (by omega) (by decide)
-def alt_3_5_59 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 2 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 2 else 16
-def alt_3_5_60 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 6 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 4 else if s = 18 then 2 else 16
-def alt_3_5_64 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 16 else if s = 2 then 5 else if s = 3 then 4 else if s = 4 then 3 else if s = 5 then 2 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 7 else if s = 18 then 2 else 16
-def alt_3_5_66 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 4 else if s = 4 then 2 else if s = 5 then 2 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_5_68 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 5 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 2 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 5 else if s = 17 then 6 else if s = 18 then 2 else 16
-def alt_3_5_69 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 6 else if s = 2 then 6 else if s = 3 then 4 else if s = 4 then 3 else if s = 5 then 2 else if s = 6 then 16 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 6 else if s = 17 then 7 else if s = 18 then 2 else 16
+theorem cert_3_6 (v : LPV) (h : LPCons 3 6 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 1048576
+    hdrs := [
+      (44007, ⟨2, 7, 5, 3, 3, 4, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 8, 6, 2⟩),
+      (324006, ⟨3, 6, 4, 3, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (96532, ⟨3, 7, 6, 2, 4, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 8, 5, 2⟩),
+      (3107, ⟨3, 6, 5, 3, 4, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 8, 2⟩),
+      (24307, ⟨2, 7, 5, 3, 4, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 8, 6, 2⟩),
+      (23335, ⟨3, 6, 5, 2, 4, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 8, 2⟩),
+      (9047, ⟨3, 5, 6, 3, 4, 3, 2, 16, 16, 16, 16, 16, 16, 16, 16, 16, 7, 8, 2⟩)
+    ]
+    eobGe := 8913997
+    kraftL := 48222
+    kraftD := 3510
+    covLnz := 3430755
+    covDnz := 3646180
+    covZB := 87390
+    covZD := 3533860
+    runsA := 9962678
+    runsB := 9001387
+    runsZD := 105
+    chunkA := 4981287
+    chunkB := 4500641
+    dummies := 1048576000000
+    dummiesL := 1048576000000
+    sumALe := 1048786
+    sumBLe := 105
+    sumDLe := 105
+    nsumLe := 1048891
+    nlb := 2097571
+    lb128 := 6290932
+    covL := ⟨3697374, 1900239, 0, 552388, 327747, 215426, 13872584, 13872584, 13872584, 13872584, 13872584⟩
+    covD := ⟨3481948, 1684814, 0, 336963, 112321, 0, 13657159, 13657159, 13657159, 13657159, 13657159⟩
+    fwA := { c3 := 1048681 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_3_5 (v : LPV) (h : LPCons 3 5 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 4673 (h.hdr alt_3_5_59 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 19176 (h.hdr alt_3_5_60 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 4738 (h.hdr alt_3_5_64 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 1822 (h.hdr alt_3_5_66 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 908 (h.hdr alt_3_5_68 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 1454 (h.hdr alt_3_5_69 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 311330 (h.chunkA)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 281290 (h.chunkB)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 353202 (h.covD 1)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 879244 (h.covD 10)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 879244 (h.covD 11)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 164828 (h.covD 2)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 43219 (h.covD 3)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 23547 (h.covD 4)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 879244 (h.covD 6)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 879244 (h.covD 7)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 879244 (h.covD 8)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 879244 (h.covD 9)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 202215 (h.covDnz)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 309983 (h.covL 1)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 836025 (h.covL 10)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 836025 (h.covL 11)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 121609 (h.covL 2)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 836025 (h.covL 6)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 836025 (h.covL 7)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 836025 (h.covL 8)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 836025 (h.covL 9)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 245434 (h.covLnz)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 5462 (h.covZB)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 178668 (h.covZD)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 6 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 7 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 65536000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 65536000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 65536000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 557125 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 65543 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 368 (h.kraftD)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 3135 (h.kraftL)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 393183 (h.lb128)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 131098 (h.nlb)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 65556 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 622667 (h.runsA)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 562587 (h.runsB)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 7 (h.runsZD)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 65549 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 7 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 7 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_5_59, alt_3_5_60, alt_3_5_64, alt_3_5_66, alt_3_5_68, alt_3_5_69, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 65536)
-    (S := 6 * v.H + 7 * v.Lc + 6 * v.M + 7 * v.RA + 7 * v.RB + 7 * v.RD + 65536000000 * v.da 1 + 65536000000 * v.da 10 + 65536000000 * v.da 11 + 65536000000 * v.da 2 + 65535934457 * v.da 3 + 65536000000 * v.da 4 + 65536000000 * v.da 5 + 65536000000 * v.da 6 + 65536000000 * v.da 7 + 65536000000 * v.da 8 + 65536000000 * v.da 9 + 65536000000 * v.dd 1 + 65536000000 * v.dd 10 + 65536000000 * v.dd 11 + 65536000000 * v.dd 2 + 65536000000 * v.dd 3 + 65536000000 * v.dd 4 + 65536000000 * v.dd 5 + 65536000000 * v.dd 6 + 65536000000 * v.dd 7 + 65536000000 * v.dd 8 + 65536000000 * v.dd 9 + 65538097698 * v.e 1 + 65534367686 * v.e 10 + 65534364551 * v.e 11 + 680952 * v.e 2 + 1 * v.e 3 + 65535598721 * v.e 4 + 65535398081 * v.e 5 + 65534461736 * v.e 6 + 65534411576 * v.e 7 + 65534386496 * v.e 8 + 65534373956 * v.e 9 + 2032156 * v.hA 1 + 65534302144 * v.hA 10 + 65534299009 * v.hA 11 + 615410 * v.hA 2 + 2 * v.hA 3 + 65535533179 * v.hA 4 + 65535332539 * v.hA 5 + 65534396194 * v.hA 6 + 65534346034 * v.hA 7 + 65534320954 * v.hA 8 + 65534308414 * v.hA 9 + 2097698 * v.hB 1 + 65534367686 * v.hB 10 + 65534364551 * v.hB 11 + 680952 * v.hB 2 + 1 * v.hB 3 + 65535598721 * v.hB 4 + 65535398081 * v.hB 5 + 65534461736 * v.hB 6 + 65534411576 * v.hB 7 + 65534386496 * v.hB 8 + 65534373956 * v.hB 9 + 90 * v.hD 1 + 65535097952 * v.hD 10 + 65535097584 * v.hD 11 + 48 * v.hD 2 + 27449 * v.hD 3 + 17 * v.hD 4 + 12 * v.hD 5 + 65535108992 * v.hD 6 + 65535103104 * v.hD 7 + 65535100160 * v.hD 8 + 65535098688 * v.hD 9 + 7 * v.lb + 6 * v.n + 10 * v.qD 1 + 16 * v.qD 10 + 16 * v.qD 11 + 12 * v.qD16 + 10 * v.qD 2 + 9 * v.qD 3 + 9 * v.qD 4 + 8 * v.qD 5 + 16 * v.qD 6 + 16 * v.qD 7 + 16 * v.qD 8 + 16 * v.qD 9 + 10 * v.qL 1 + 16 * v.qL 10 + 16 * v.qL 11 + 129669 * v.qL16 + 10 * v.qL 2 + 9 * v.qL 3 + 19681 * v.qL 4 + 43227 * v.qL 5 + 16 * v.qL 6 + 16 * v.qL 7 + 16 * v.qL 8 + 16 * v.qL 9 + 65549 * v.wA 1 + 65549 * v.wA 10 + 65549 * v.wA 11 + 65549 * v.wA 2 + 6 * v.wA 3 + 65549 * v.wA 4 + 65549 * v.wA 5 + 65549 * v.wA 6 + 65549 * v.wA 7 + 65549 * v.wA 8 + 65549 * v.wA 9 + 7 * v.wB 1 + 7 * v.wB 10 + 7 * v.wB 11 + 7 * v.wB 2 + 7 * v.wB 3 + 7 * v.wB 4 + 7 * v.wB 5 + 7 * v.wB 6 + 7 * v.wB 7 + 7 * v.wB 8 + 7 * v.wB 9 + 7 * v.wD 1 + 7 * v.wD 10 + 7 * v.wD 11 + 7 * v.wD 2 + 7 * v.wD 3 + 7 * v.wD 4 + 7 * v.wD 5 + 7 * v.wD 6 + 7 * v.wD 7 + 7 * v.wD 8 + 7 * v.wD 9 + 132669 * v.z0A + 108091 * v.z0B + 7 * v.z0D + 86667 * v.z17A + 42973 * v.z17B + 11 * v.z17D + 11 * v.z18A + 13 * v.z18B + 1342699 * v.z18D) (c1 := 31238799) (c2 := 0) hs (by omega) (by decide)
-def alt_3_6_64 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 7 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 6 else if s = 18 then 2 else 16
-def alt_3_6_65 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 4 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_6_74 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 6 else if s = 3 then 2 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_6_75 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 2 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 8 else if s = 18 then 2 else 16
-def alt_3_6_76 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 7 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 6 else if s = 18 then 2 else 16
-def alt_3_6_78 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 6 else if s = 2 then 5 else if s = 3 then 2 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 8 else if s = 18 then 2 else 16
-def alt_3_6_80 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 5 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 2 else if s = 7 then 16 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 8 else if s = 18 then 2 else 16
+theorem cert_3_7 (v : LPV) (h : LPCons 3 7 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 1048576
+    hdrs := [
+      (10924, ⟨3, 16, 6, 3, 3, 3, 3, 4, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (142009, ⟨3, 7, 6, 3, 3, 4, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 8, 5, 2⟩),
+      (109238, ⟨3, 7, 6, 3, 4, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 8, 5, 2⟩),
+      (199345, ⟨3, 7, 5, 3, 4, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 8, 6, 2⟩),
+      (32771, ⟨2, 16, 6, 3, 3, 3, 4, 3, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 3⟩),
+      (21848, ⟨3, 16, 6, 3, 3, 3, 4, 3, 16, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (8206, ⟨3, 16, 5, 3, 4, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 6, 2⟩)
+    ]
+    eobGe := 8979540
+    kraftL := 49415
+    kraftD := 5462
+    covLnz := 3670488
+    covDnz := 3692335
+    covZB := 87390
+    covZD := 3604945
+    runsA := 10028220
+    runsB := 9066930
+    runsZD := 105
+    chunkA := 5014058
+    chunkB := 4533412
+    dummies := 1048576000000
+    dummiesL := 1048576000000
+    sumALe := 1048786
+    sumBLe := 105
+    sumDLe := 105
+    nsumLe := 1048891
+    nlb := 2097571
+    lb128 := 6290932
+    covL := ⟨5522196, 2730940, 0, 633578, 284018, 109238, 21848, 13632851, 13632851, 13632851, 13632851⟩
+    covD := ⟨5500349, 2709092, 0, 611731, 262170, 87390, 0, 13611004, 13611004, 13611004, 13611004⟩
+    fwA := { c3 := 1048681 }
+  } rfl
 
-set_option maxHeartbeats 4000000 in
-theorem cert_3_6 (v : LPV) (h : LPCons 3 6 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 44007 (h.hdr alt_3_6_64 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 324006 (h.hdr alt_3_6_65 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 96532 (h.hdr alt_3_6_74 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 3107 (h.hdr alt_3_6_75 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 24307 (h.hdr alt_3_6_76 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 23335 (h.hdr alt_3_6_78 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 9047 (h.hdr alt_3_6_80 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 4981287 (h.chunkA)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 4500641 (h.chunkB)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 3481948 (h.covD 1)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 13657159 (h.covD 10)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 13657159 (h.covD 11)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 1684814 (h.covD 2)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 336963 (h.covD 4)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 112321 (h.covD 5)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 13657159 (h.covD 7)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 13657159 (h.covD 8)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 13657159 (h.covD 9)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 3646180 (h.covDnz)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 3697374 (h.covL 1)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 13872584 (h.covL 10)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 13872584 (h.covL 11)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 1900239 (h.covL 2)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 552388 (h.covL 4)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 327747 (h.covL 5)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 215426 (h.covL 6)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 13872584 (h.covL 7)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 13872584 (h.covL 8)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 13872584 (h.covL 9)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 3430755 (h.covLnz)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 87390 (h.covZB)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 3533860 (h.covZD)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 7 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 1048576000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 1048576000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 8913997 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 1048681 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 3510 (h.kraftD)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 48222 (h.kraftL)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 6290932 (h.lb128)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 2097571 (h.nlb)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 1048891 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 9962678 (h.runsA)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 9001387 (h.runsB)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 105 (h.runsZD)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 1048786 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have g76 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_6_64, alt_3_6_65, alt_3_6_74, alt_3_6_75, alt_3_6_76, alt_3_6_78, alt_3_6_80, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g76
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75) g76)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75 g76
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 1048576)
-    (S := 106 * v.H + 105 * v.Lc + 105 * v.M + 104 * v.RA + 105 * v.RB + 105 * v.RD + 1048576000000 * v.da 1 + 1048576000000 * v.da 10 + 1048576000000 * v.da 11 + 1048576000000 * v.da 2 + 1048574951319 * v.da 3 + 1048576000000 * v.da 4 + 1048576000000 * v.da 5 + 1048576000000 * v.da 6 + 1048576000000 * v.da 7 + 1048576000000 * v.da 8 + 1048576000000 * v.da 9 + 1048576000000 * v.dd 1 + 1048576000000 * v.dd 10 + 1048576000000 * v.dd 11 + 1048576000000 * v.dd 2 + 1048576000000 * v.dd 3 + 1048576000000 * v.dd 4 + 1048576000000 * v.dd 5 + 1048576000000 * v.dd 6 + 1048576000000 * v.dd 7 + 1048576000000 * v.dd 8 + 1048576000000 * v.dd 9 + 1048609337202 * v.e 1 + 1048549879108 * v.e 10 + 1048549830886 * v.e 11 + 10444673 * v.e 2 + 80 * v.e 3 + 1048569275276 * v.e 4 + 1048566413709 * v.e 5 + 1048564982926 * v.e 6 + 1048550554216 * v.e 7 + 1048550168440 * v.e 8 + 1048549975552 * v.e 9 + 32288521 * v.hA 1 + 1048548830427 * v.hA 10 + 1048548782205 * v.hA 11 + 9395992 * v.hA 2 + 80 * v.hA 3 + 1048568226595 * v.hA 4 + 1048565365028 * v.hA 5 + 1048563934245 * v.hA 6 + 1048549505535 * v.hA 7 + 1048549119759 * v.hA 8 + 1048548926871 * v.hA 9 + 33337202 * v.hB 1 + 1048549879108 * v.hB 10 + 1048549830886 * v.hB 11 + 10444673 * v.hB 2 + 80 * v.hB 3 + 1048569275276 * v.hB 4 + 1048566413709 * v.hB 5 + 1048564982926 * v.hB 6 + 1048550554216 * v.hB 7 + 1048550168440 * v.hB 8 + 1048549975552 * v.hB 9 + 77 * v.hD 1 + 1048562237646 * v.hD 10 + 1048562234136 * v.hD 11 + 91 * v.hD 2 + 786345 * v.hD 3 + 102 * v.hD 4 + 104 * v.hD 5 + 105 * v.hD 6 + 1048562286786 * v.hD 7 + 1048562258706 * v.hD 8 + 1048562244666 * v.hD 9 + 105 * v.lb + 104 * v.n + 97 * v.qD 1 + 86 * v.qD 10 + 86 * v.qD 11 + 646369 * v.qD16 + 97 * v.qD 2 + 215527 * v.qD 3 + 100 * v.qD 4 + 100 * v.qD 5 + 101 * v.qD 6 + 86 * v.qD 7 + 86 * v.qD 8 + 86 * v.qD 9 + 98 * v.qL 1 + 86 * v.qL 10 + 86 * v.qL 11 + 94 * v.qL16 + 97 * v.qL 2 + 102 * v.qL 3 + 100 * v.qL 4 + 101 * v.qL 5 + 102 * v.qL 6 + 86 * v.qL 7 + 86 * v.qL 8 + 86 * v.qL 9 + 1048786 * v.wA 1 + 1048786 * v.wA 10 + 1048786 * v.wA 11 + 1048786 * v.wA 2 + 105 * v.wA 3 + 1048786 * v.wA 4 + 1048786 * v.wA 5 + 1048786 * v.wA 6 + 1048786 * v.wA 7 + 1048786 * v.wA 8 + 1048786 * v.wA 9 + 105 * v.wB 1 + 105 * v.wB 10 + 105 * v.wB 11 + 105 * v.wB 2 + 105 * v.wB 3 + 105 * v.wB 4 + 105 * v.wB 5 + 105 * v.wB 6 + 105 * v.wB 7 + 105 * v.wB 8 + 105 * v.wB 9 + 105 * v.wD 1 + 105 * v.wD 10 + 105 * v.wD 11 + 105 * v.wD 2 + 105 * v.wD 3 + 105 * v.wD 4 + 105 * v.wD 5 + 105 * v.wD 6 + 105 * v.wD 7 + 105 * v.wD 8 + 105 * v.wD 9 + 1447528 * v.z0A + 1054272 * v.z0B + 101 * v.z0D + 699215 * v.z17A + 93 * v.z17B + 1338221 * v.z17D + 95 * v.z18A + 93 * v.z18B + 28909981 * v.z18D) (c1 := 488404833) (c2 := 0) hs (by omega) (by decide)
-def alt_3_7_68 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_7_72 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_7_73 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_7_79 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 6 else if s = 18 then 2 else 16
-def alt_3_7_80 : Nat → Nat := fun s => if s = 0 then 2 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 3 else 16
-def alt_3_7_81 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_7_82 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 16 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 6 else if s = 18 then 2 else 16
-
-set_option maxHeartbeats 4000000 in
-theorem cert_3_7 (v : LPV) (h : LPCons 3 7 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 10924 (h.hdr alt_3_7_68 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 142009 (h.hdr alt_3_7_72 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 109238 (h.hdr alt_3_7_73 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 199345 (h.hdr alt_3_7_79 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 32771 (h.hdr alt_3_7_80 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 21848 (h.hdr alt_3_7_81 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 8206 (h.hdr alt_3_7_82 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 5014058 (h.chunkA)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 4533412 (h.chunkB)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 5500349 (h.covD 1)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 13611004 (h.covD 10)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 13611004 (h.covD 11)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 2709092 (h.covD 2)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 611731 (h.covD 4)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 262170 (h.covD 5)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 87390 (h.covD 6)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 13611004 (h.covD 8)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 13611004 (h.covD 9)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 3692335 (h.covDnz)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 5522196 (h.covL 1)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 13632851 (h.covL 10)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 13632851 (h.covL 11)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 2730940 (h.covL 2)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 633578 (h.covL 4)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 284018 (h.covL 5)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 109238 (h.covL 6)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 21848 (h.covL 7)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 13632851 (h.covL 8)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 13632851 (h.covL 9)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 3670488 (h.covLnz)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 87390 (h.covZB)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 3604945 (h.covZD)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 8 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 1048576000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 1048576000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 1048576000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 8979540 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 1048681 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 5462 (h.kraftD)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 49415 (h.kraftL)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 6290932 (h.lb128)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 2097571 (h.nlb)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 1048891 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 10028220 (h.runsA)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 9066930 (h.runsB)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 105 (h.runsZD)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 1048786 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 105 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_7_68, alt_3_7_72, alt_3_7_73, alt_3_7_79, alt_3_7_80, alt_3_7_81, alt_3_7_82, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 1048576)
-    (S := 106 * v.H + 105 * v.Lc + 105 * v.M + 104 * v.RA + 106 * v.RB + 105 * v.RD + 1048576000000 * v.da 1 + 1048576000000 * v.da 10 + 1048576000000 * v.da 11 + 1048576000000 * v.da 2 + 1048574951319 * v.da 3 + 1048576000000 * v.da 4 + 1048576000000 * v.da 5 + 1048576000000 * v.da 6 + 1048576000000 * v.da 7 + 1048576000000 * v.da 8 + 1048576000000 * v.da 9 + 1048576000000 * v.dd 1 + 1048576000000 * v.dd 10 + 1048576000000 * v.dd 11 + 1048576000000 * v.dd 2 + 1048576000000 * v.dd 3 + 1048576000000 * v.dd 4 + 1048576000000 * v.dd 5 + 1048576000000 * v.dd 6 + 1048576000000 * v.dd 7 + 1048576000000 * v.dd 8 + 1048576000000 * v.dd 9 + 1048608428736 * v.e 1 + 1048549815951 * v.e 10 + 1048549766536 * v.e 11 + 9919512 * v.e 2 + 212 * v.e 3 + 1048569041514 * v.e 4 + 1048566228514 * v.e 5 + 1048564822014 * v.e 6 + 1048564118764 * v.e 7 + 1048550112441 * v.e 8 + 1048549914781 * v.e 9 + 31380056 * v.hA 1 + 1048548767271 * v.hA 10 + 1048548717856 * v.hA 11 + 8870832 * v.hA 2 + 213 * v.hA 3 + 1048567992834 * v.hA 4 + 1048565179834 * v.hA 5 + 1048563773334 * v.hA 6 + 1048563070084 * v.hA 7 + 1048549063761 * v.hA 8 + 1048548866101 * v.hA 9 + 32428736 * v.hB 1 + 1048549815951 * v.hB 10 + 1048549766536 * v.hB 11 + 9919512 * v.hB 2 + 212 * v.hB 3 + 1048569041514 * v.hB 4 + 1048566228514 * v.hB 5 + 1048564822014 * v.hB 6 + 1048564118764 * v.hB 7 + 1048550112441 * v.hB 8 + 1048549914781 * v.hB 9 + 5454 * v.hD 1 + 1048562312635 * v.hD 10 + 1048562307173 * v.hD 11 + 167 * v.hD 2 + 1310987 * v.hD 3 + 120 * v.hD 4 + 113 * v.hD 5 + 109 * v.hD 6 + 107 * v.hD 7 + 1048562345407 * v.hD 8 + 1048562323559 * v.hD 9 + 105 * v.lb + 104 * v.n + 87 * v.qD 1 + 86 * v.qD 10 + 86 * v.qD 11 + 65634 * v.qD16 + 96 * v.qD 2 + 21948 * v.qD 3 + 101 * v.qD 4 + 100 * v.qD 5 + 100 * v.qD 6 + 100 * v.qD 7 + 86 * v.qD 8 + 86 * v.qD 9 + 87 * v.qL 1 + 86 * v.qL 10 + 86 * v.qL 11 + 93 * v.qL16 + 97 * v.qL 2 + 101 * v.qL 3 + 101 * v.qL 4 + 101 * v.qL 5 + 101 * v.qL 6 + 101 * v.qL 7 + 86 * v.qL 8 + 86 * v.qL 9 + 1048786 * v.wA 1 + 1048786 * v.wA 10 + 1048786 * v.wA 11 + 1048786 * v.wA 2 + 105 * v.wA 3 + 1048786 * v.wA 4 + 1048786 * v.wA 5 + 1048786 * v.wA 6 + 1048786 * v.wA 7 + 1048786 * v.wA 8 + 1048786 * v.wA 9 + 105 * v.wB 1 + 105 * v.wB 10 + 105 * v.wB 11 + 105 * v.wB 2 + 105 * v.wB 3 + 105 * v.wB 4 + 105 * v.wB 5 + 105 * v.wB 6 + 105 * v.wB 7 + 105 * v.wB 8 + 105 * v.wB 9 + 105 * v.wD 1 + 105 * v.wD 10 + 105 * v.wD 11 + 105 * v.wD 2 + 105 * v.wD 3 + 105 * v.wD 4 + 105 * v.wD 5 + 105 * v.wD 6 + 105 * v.wD 7 + 105 * v.wD 8 + 105 * v.wD 9 + 1409213 * v.z0A + 1015957 * v.z0B + 100 * v.z0D + 699217 * v.z17A + 95 * v.z17B + 1485936 * v.z17D + 95 * v.z18A + 93 * v.z18B + 29626374 * v.z18D) (c1 := 479634697) (c2 := 0) hs (by omega) (by decide)
-def alt_3_8_75 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 3 else if s = 6 then 4 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_8_78 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_8_81 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 7 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 3 else if s = 8 then 3 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 6 else if s = 18 then 2 else 16
-def alt_3_8_85 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_8_89 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 4 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 3 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_8_93 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 7 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 4 else if s = 6 then 4 else if s = 7 then 3 else if s = 8 then 4 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 8 else if s = 17 then 6 else if s = 18 then 2 else 16
-def alt_3_8_95 : Nat → Nat := fun s => if s = 0 then 4 else if s = 1 then 16 else if s = 2 then 6 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 4 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 7 else if s = 17 then 5 else if s = 18 then 2 else 16
-def alt_3_8_97 : Nat → Nat := fun s => if s = 0 then 3 else if s = 1 then 16 else if s = 2 then 5 else if s = 3 then 3 else if s = 4 then 3 else if s = 5 then 3 else if s = 6 then 3 else if s = 7 then 4 else if s = 8 then 3 else if s = 9 then 16 else if s = 10 then 16 else if s = 11 then 16 else if s = 12 then 16 else if s = 13 then 16 else if s = 14 then 16 else if s = 15 then 16 else if s = 16 then 16 else if s = 17 then 6 else if s = 18 then 3 else 16
-
-set_option maxHeartbeats 4000000 in
-theorem cert_3_8 (v : LPV) (h : LPCons 3 8 v) : LPGoal v := by
-  unfold LPGoal
-  have g0 := Nat.mul_le_mul_left 3074975 (h.hdr alt_3_8_75 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g0
-  have g1 := Nat.mul_le_mul_left 2159502 (h.hdr alt_3_8_78 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g1
-  have g2 := Nat.mul_le_mul_left 2279012 (h.hdr alt_3_8_81 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g2
-  have g3 := Nat.mul_le_mul_left 218968 (h.hdr alt_3_8_85 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g3
-  have g4 := Nat.mul_le_mul_left 10047 (h.hdr alt_3_8_89 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g4
-  have g5 := Nat.mul_le_mul_left 517470 (h.hdr alt_3_8_93 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g5
-  have g6 := Nat.mul_le_mul_left 89454 (h.hdr alt_3_8_95 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g6
-  have g7 := Nat.mul_le_mul_left 40018 (h.hdr alt_3_8_97 (by decide) (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g7
-  have g8 := Nat.mul_le_mul_left 79740602 (h.chunkA)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g8
-  have g9 := Nat.mul_le_mul_left 72050276 (h.chunkB)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g9
-  have g10 := Nat.mul_le_mul_left 67776465 (h.covD 1)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g10
-  have g11 := Nat.mul_le_mul_left 212333737 (h.covD 10)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g11
-  have g12 := Nat.mul_le_mul_left 212333737 (h.covD 11)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g12
-  have g13 := Nat.mul_le_mul_left 38871798 (h.covD 2)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g13
-  have g14 := Nat.mul_le_mul_left 9255190 (h.covD 4)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g14
-  have g15 := Nat.mul_le_mul_left 4319089 (h.covD 5)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g15
-  have g16 := Nat.mul_le_mul_left 1851038 (h.covD 6)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g16
-  have g17 := Nat.mul_le_mul_left 617013 (h.covD 7)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g17
-  have g18 := Nat.mul_le_mul_left 212333737 (h.covD 9)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g18
-  have g19 := Nat.mul_le_mul_left 64519688 (h.covDnz)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g19
-  have g20 := Nat.mul_le_mul_left 73568347 (h.covL 1)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g20
-  have g21 := Nat.mul_le_mul_left 218125618 (h.covL 10)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g21
-  have g22 := Nat.mul_le_mul_left 218125618 (h.covL 11)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g22
-  have g23 := Nat.mul_le_mul_left 44663680 (h.covL 2)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g23
-  have g24 := Nat.mul_le_mul_left 15047072 (h.covL 4)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g24
-  have g25 := Nat.mul_le_mul_left 10110971 (h.covL 5)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g25
-  have g26 := Nat.mul_le_mul_left 7642920 (h.covL 6)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g26
-  have g27 := Nat.mul_le_mul_left 6408895 (h.covL 7)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g27
-  have g28 := Nat.mul_le_mul_left 5791882 (h.covL 8)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g28
-  have g29 := Nat.mul_le_mul_left 218125618 (h.covL 9)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g29
-  have g30 := Nat.mul_le_mul_left 58727806 (h.covLnz)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g30
-  have g31 := Nat.mul_le_mul_left 1398241 (h.covZB)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g31
-  have g32 := Nat.mul_le_mul_left 63902675 (h.covZD)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g32
-  have g33 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 10 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g33
-  have g34 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 11 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g34
-  have g35 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 4 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g35
-  have g36 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 5 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g36
-  have g37 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 6 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g37
-  have g38 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 7 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g38
-  have g39 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 8 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g39
-  have g40 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depA 9 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g40
-  have g41 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 10 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g41
-  have g42 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 11 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g42
-  have g43 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 4 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g43
-  have g44 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 5 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g44
-  have g45 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 6 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g45
-  have g46 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 7 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g46
-  have g47 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 8 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g47
-  have g48 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depB 9 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g48
-  have g49 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depD 10 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g49
-  have g50 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depD 11 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g50
-  have g51 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depD 9 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g51
-  have g52 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 1 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g52
-  have g53 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 10 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g53
-  have g54 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 11 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g54
-  have g55 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 4 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g55
-  have g56 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 5 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g56
-  have g57 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 6 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g57
-  have g58 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 7 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g58
-  have g59 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 8 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g59
-  have g60 := Nat.mul_le_mul_left 16777216000000 (Nat.le_of_eq (h.depE 9 (by decide)))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g60
-  have g61 := Nat.mul_le_mul_left 16777216000000 (h.dummies)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g61
-  have g62 := Nat.mul_le_mul_left 16777216000000 (h.dummiesL)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g62
-  have g63 := Nat.mul_le_mul_left 142703989 (Nat.le_of_eq h.eob.symm)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g63
-  have g64 := Nat.mul_le_mul_left 16778894 (h.fwA 3 (by decide))
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g64
-  have g65 := Nat.mul_le_mul_left 77127 (h.kraftD)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g65
-  have g66 := Nat.mul_le_mul_left 786850 (h.kraftL)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g66
-  have g67 := Nat.mul_le_mul_left 100654907 (h.lb128)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g67
-  have g68 := Nat.mul_le_mul_left 33561143 (h.nlb)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g68
-  have g69 := Nat.mul_le_mul_left 16782249 (Nat.le_of_eq h.nsum)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g69
-  have g70 := Nat.mul_le_mul_left 159482882 (h.runsA)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g70
-  have g71 := Nat.mul_le_mul_left 144102230 (h.runsB)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g71
-  have g72 := Nat.mul_le_mul_left 1678 (h.runsZD)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g72
-  have g73 := Nat.mul_le_mul_left 16780571 (Nat.le_of_eq h.sumA)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g73
-  have g74 := Nat.mul_le_mul_left 1678 (Nat.le_of_eq h.sumB)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g74
-  have g75 := Nat.mul_le_mul_left 1678 (Nat.le_of_eq h.sumD)
-  try simp only [S11, altCost, alt_3_8_75, alt_3_8_78, alt_3_8_81, alt_3_8_85, alt_3_8_89, alt_3_8_93, alt_3_8_95, alt_3_8_97, fib_v1, fib_v2, fib_v3, fib_v4, fib_v5, fib_v6, fib_v7, fib_v8, fib_v9, fib_v10, fib_v11, fib_v12, fib_v13, Nat.reduceSub, Nat.reduceAdd, Nat.reduceMul, Nat.reducePow, Nat.reduceEqDiff, ↓reduceIte, Nat.mul_add] at g75
-  have hs := (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add g0 g1) g2) g3) g4) g5) g6) g7) g8) g9) g10) g11) g12) g13) g14) g15) g16) g17) g18) g19) g20) g21) g22) g23) g24) g25) g26) g27) g28) g29) g30) g31) g32) g33) g34) g35) g36) g37) g38) g39) g40) g41) g42) g43) g44) g45) g46) g47) g48) g49) g50) g51) g52) g53) g54) g55) g56) g57) g58) g59) g60) g61) g62) g63) g64) g65) g66) g67) g68) g69) g70) g71) g72) g73) g74) g75)
-  clear g0 g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11 g12 g13 g14 g15 g16 g17 g18 g19 g20 g21 g22 g23 g24 g25 g26 g27 g28 g29 g30 g31 g32 g33 g34 g35 g36 g37 g38 g39 g40 g41 g42 g43 g44 g45 g46 g47 g48 g49 g50 g51 g52 g53 g54 g55 g56 g57 g58 g59 g60 g61 g62 g63 g64 g65 g66 g67 g68 g69 g70 g71 g72 g73 g74 g75
-  exact cert_close (X := v.H + v.n + v.M) (Y := 8 * v.lb) (K := 16777216)
-    (S := 1676 * v.H + 1678 * v.Lc + 1677 * v.M + 1678 * v.RA + 1678 * v.RB + 1678 * v.RD + 16777216000000 * v.da 1 + 16777216000000 * v.da 10 + 16777216000000 * v.da 11 + 16777216000000 * v.da 2 + 16777199221106 * v.da 3 + 16777216000000 * v.da 4 + 16777216000000 * v.da 5 + 16777216000000 * v.da 6 + 16777216000000 * v.da 7 + 16777216000000 * v.da 8 + 16777216000000 * v.da 9 + 16777216000000 * v.dd 1 + 16777216000000 * v.dd 10 + 16777216000000 * v.dd 11 + 16777216000000 * v.dd 2 + 16777216000000 * v.dd 3 + 16777216000000 * v.dd 4 + 16777216000000 * v.dd 5 + 16777216000000 * v.dd 6 + 16777216000000 * v.dd 7 + 16777216000000 * v.dd 8 + 16777216000000 * v.dd 9 + 16777746734258 * v.e 1 + 16776798016287 * v.e 10 + 16776797229437 * v.e 11 + 156771725 * v.e 2 + 1805 * v.e 3 + 16777100237933 * v.e 4 + 16777054815634 * v.e 5 + 16777032104485 * v.e 6 + 16777020748910 * v.e 7 + 16777015071123 * v.e 8 + 16776799589987 * v.e 9 + 513955365 * v.hA 1 + 16776781237394 * v.hA 10 + 16776780450544 * v.hA 11 + 139992832 * v.hA 2 + 1806 * v.hA 3 + 16777083459040 * v.hA 4 + 16777038036741 * v.hA 5 + 16777015325592 * v.hA 6 + 16777003970017 * v.hA 7 + 16776998292230 * v.hA 8 + 16776782811094 * v.hA 9 + 530734258 * v.hB 1 + 16776798016287 * v.hB 10 + 16776797229437 * v.hB 11 + 156771725 * v.hB 2 + 1805 * v.hB 3 + 16777100237933 * v.hB 4 + 16777054815634 * v.hB 5 + 16777032104485 * v.hB 6 + 16777020748910 * v.hB 7 + 16777015071123 * v.hB 8 + 16776799589987 * v.hB 9 + 10586248 * v.hD 1 + 16777003205182 * v.hD 10 + 16777003128055 * v.hD 11 + 1891 * v.hD 2 + 19129177 * v.hD 3 + 1731 * v.hD 4 + 1704 * v.hD 5 + 1691 * v.hD 6 + 1684 * v.hD 7 + 1681 * v.hD 8 + 16777003359436 * v.hD 9 + 1678 * v.lb + 1678 * v.n + 1697 * v.qD 1 + 1707 * v.qD 10 + 1707 * v.qD 11 + 17377348 * v.qD16 + 1688 * v.qD 2 + 5793566 * v.qD 3 + 1684 * v.qD 4 + 1685 * v.qD 5 + 1684 * v.qD 6 + 1685 * v.qD 7 + 1686 * v.qD 8 + 1707 * v.qD 9 + 1697 * v.qL 1 + 1706 * v.qL 10 + 1706 * v.qL 11 + 1702 * v.qL16 + 1688 * v.qL 2 + 1684 * v.qL 3 + 1684 * v.qL 4 + 1685 * v.qL 5 + 1684 * v.qL 6 + 1685 * v.qL 7 + 1686 * v.qL 8 + 1706 * v.qL 9 + 16780571 * v.wA 1 + 16780571 * v.wA 10 + 16780571 * v.wA 11 + 16780571 * v.wA 2 + 1677 * v.wA 3 + 16780571 * v.wA 4 + 16780571 * v.wA 5 + 16780571 * v.wA 6 + 16780571 * v.wA 7 + 16780571 * v.wA 8 + 16780571 * v.wA 9 + 1678 * v.wB 1 + 1678 * v.wB 10 + 1678 * v.wB 11 + 1678 * v.wB 2 + 1678 * v.wB 3 + 1678 * v.wB 4 + 1678 * v.wB 5 + 1678 * v.wB 6 + 1678 * v.wB 7 + 1678 * v.wB 8 + 1678 * v.wB 9 + 1678 * v.wD 1 + 1678 * v.wD 10 + 1678 * v.wD 11 + 1678 * v.wD 2 + 1678 * v.wD 3 + 1678 * v.wD 4 + 1678 * v.wD 5 + 1678 * v.wD 6 + 1678 * v.wD 7 + 1678 * v.wD 8 + 1678 * v.wD 9 + 15839612 * v.z0A + 9547527 * v.z0B + 1685 * v.z0D + 11187622 * v.z17A + 1693 * v.z17B + 43414443 * v.z17D + 1694 * v.z18A + 1693 * v.z18B + 543449915 * v.z18D) (c1 := 7519139901) (c2 := 0) hs (by omega) (by decide)
+theorem cert_3_8 (v : LPV) (h : LPCons 3 8 v) : LPGoal v :=
+  verify_lp_cert h {
+    K := 16777216
+    hdrs := [
+      (3074975, ⟨3, 7, 6, 3, 4, 3, 4, 4, 3, 16, 16, 16, 16, 16, 16, 16, 8, 5, 2⟩),
+      (2159502, ⟨3, 7, 6, 3, 4, 4, 3, 3, 4, 16, 16, 16, 16, 16, 16, 16, 8, 5, 2⟩),
+      (2279012, ⟨4, 7, 5, 3, 4, 4, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 8, 6, 2⟩),
+      (218968, ⟨4, 16, 6, 3, 3, 3, 4, 3, 4, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (10047, ⟨3, 16, 6, 3, 4, 4, 4, 3, 3, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (517470, ⟨3, 7, 5, 3, 3, 4, 4, 3, 4, 16, 16, 16, 16, 16, 16, 16, 8, 6, 2⟩),
+      (89454, ⟨4, 16, 6, 3, 3, 4, 3, 4, 3, 16, 16, 16, 16, 16, 16, 16, 7, 5, 2⟩),
+      (40018, ⟨3, 16, 5, 3, 3, 3, 3, 4, 3, 16, 16, 16, 16, 16, 16, 16, 16, 6, 3⟩)
+    ]
+    eobGe := 142703989
+    kraftL := 786850
+    kraftD := 77127
+    covLnz := 58727806
+    covDnz := 64519688
+    covZB := 1398241
+    covZD := 63902675
+    runsA := 159482882
+    runsB := 144102230
+    runsZD := 1678
+    chunkA := 79740602
+    chunkB := 72050276
+    dummies := 16777216000000
+    dummiesL := 16777216000000
+    sumALe := 16780571
+    sumBLe := 1678
+    sumDLe := 1678
+    nsumLe := 16782249
+    nlb := 33561143
+    lb128 := 100654907
+    covL := ⟨73568347, 44663680, 0, 15047072, 10110971, 7642920, 6408895, 5791882, 218125618, 218125618, 218125618⟩
+    covD := ⟨67776465, 38871798, 0, 9255190, 4319089, 1851038, 617013, 0, 212333737, 212333737, 212333737⟩
+    fwA := { c3 := 16778894 }
+  } rfl
 
 end Zlib.Proof.HdrSmall
