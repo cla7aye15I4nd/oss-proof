@@ -27,9 +27,9 @@ private theorem evalPtrAdd_u8 {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Bl
 
 theorem cpymem_body (prog : Prog)
     (hfn_memcpy : prog.fns "memcpy" = none)
-    (hproto_memcpy : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false))
+    (hproto_memcpy : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false))
     (hlookup_memcpy : (prog.fnStatics "nghttp3_cpymem" ++ prog.globalEnv).lookup "memcpy" = none)
-    (henum : ∀ x, enumConst? prog.tags x = none)
+    (henum : ∀ x, isNgEnum x = false → enumConst? prog.tags x = none)
     (hsz1 : sizeofTy prog.tags u8Ty = 1) :
     vcFn prog strict
       (SpecEnv.insert (memcpySpec hfn_memcpy (fun _ _ _ _ => Iff.rfl))
@@ -66,7 +66,7 @@ theorem cpymem_body (prog : Prog)
   rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
   dsimp only
   iterate 5 vc_unfold
-  rw [hlookup_memcpy, henum, hproto_memcpy, hspec_memcpy]
+  rw [hlookup_memcpy, henum _ (by decide), hproto_memcpy, hspec_memcpy]
   dsimp only [Option.map, memcpySpec, CallSpec.of_ext]
   refine ⟨rfl, rfl, rfl, rfl, ?_⟩
   have hcoerce : coerceCallArgs m [CTy.void.ptr, CTy.void.const_.ptr, CTy.int IntKind.u64] false

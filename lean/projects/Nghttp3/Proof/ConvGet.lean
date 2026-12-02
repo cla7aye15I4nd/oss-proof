@@ -408,7 +408,7 @@ private theorem stackSlot_ptr_ne_pointsToAny {tags : TypeEnv} {m : Mem} {b1 b2 o
 
 theorem get_uvarint_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfnMemcpy : prog.fns "memcpy" = none)
-    (hprotoMemcpy : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false))
+    (hprotoMemcpy : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .typedef "size_t" (.int .u64)], false))
     (hlookMemcpy : (prog.fnStatics "nghttp3_get_uvarint" ++ prog.globalEnv).lookup "memcpy" = none)
     (henum : enumConst? prog.tags "memcpy" = none)
     (hextMemcpy : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out) :

@@ -20,7 +20,7 @@ open Machine C99 C99.Sem
 mutual
 def exprOk (ok : String → Bool) : CExpr → Bool
   | .lit _ _ _ _ _ | .var _ | .sizeOfTy _ | .sizeOfExpr _
-  | .vaStart _ _ | .vaEnd _ => true
+  | .offsetOf _ _ | .vaStart _ _ | .vaEnd _ => true
   | .strLit s => decide (s.utf8ByteSize + 1 < ptrDiffLimit)
   | .paren e | .unary _ e | .cast _ e | .deref e | .addrOf e
   | .member e _ | .arrow e _ | .incDec _ e => exprOk ok e
@@ -29,7 +29,7 @@ def exprOk (ok : String → Bool) : CExpr → Bool
   | .cond c t f => exprOk ok c && exprOk ok t && exprOk ok f
   | .call (.var sym) args => ok sym && exprsOk ok args
   | .call _ _ | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _ | .blockE _ _ | .ifE _ _ _
-  | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ | .offsetOf _ _ => false
+  | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ => false
 
 def exprsOk (ok : String → Bool) : List CExpr → Bool
   | [] => true
@@ -611,8 +611,14 @@ private theorem stepExprPure_eval_nonCallFn {prog : Prog} {cfg : PointerConfig} 
           | none => rw [hw] at h; cases h
           | some m1 => rw [hw] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
         · simp [ht] at h
+  | offsetOf ty path =>
+    cases w with
+    | lval => simp [stepExprPure] at h
+    | rval =>
+      simp only [stepExprPure, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      obtain ⟨⟨_, _⟩, _, rfl, _, _⟩ := h; exact ⟨by simp only [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
   | vaArg _ _ | compoundLit _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
-  | typesCompat _ _ | asmE _ _ _ _ | fltLit _ | bytesLit _ | offsetOf _ _ =>
+  | typesCompat _ _ | asmE _ _ _ _ | fltLit _ | bytesLit _ =>
     simp [exprOk] at he
 
 private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : String → Bool}

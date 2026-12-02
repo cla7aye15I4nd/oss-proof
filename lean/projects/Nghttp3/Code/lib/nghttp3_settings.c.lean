@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp3.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,10 @@ set_option maxHeartbeats 0
 namespace Nghttp3.Lib.Settings
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred settings_default_pre [owned, m] := Nghttp3.Spec.SettingsDefaultPre
+c_spec_pred settings_default_post [tags, m'] := Nghttp3.Spec.SettingsDefaultPost
 
 c_tu_begin settingsTU "lib/nghttp3_settings.c"
 
@@ -66,7 +71,11 @@ c_proto extern void __assert_fail(const char * __assertion, const char * __file,
 c_pp "void nghttp3_unreachable_fail(const char *, int, const char *) __attribute__((noreturn));"
 c_proto void nghttp3_unreachable_fail(const char * file, int line, const char * func);
 
-c_fn void nghttp3_settings_default_versioned(int settings_version, nghttp3_settings * settings) {
+c_fn void nghttp3_settings_default_versioned(int settings_version, nghttp3_settings * settings)
+  requires settings_default_pre(settings_version, settings);
+  modifies settings;
+  ensures settings_default_post(settings_version, settings);
+{
   size_t len = nghttp3_settingslen_version(settings_version);
   memset(settings, 0, len);
   switch (settings_version) {
@@ -83,7 +92,7 @@ c_fn void nghttp3_settings_default_versioned(int settings_version, nghttp3_setti
 }
 
 c_fn static void settings_copy(nghttp3_settings * dest, const nghttp3_settings * src, int settings_version) {
-  ((void)(sizeof(((settings_version != 4) ? 1 : 0))), __c_stmt_expr({ if (settings_version != 4) { } else __assert_fail("settings_version != NGHTTP3_SETTINGS_VERSION", __FILE__, 61, __PRETTY_FUNCTION__); }));
+  if (settings_version != 4) { } else { __assert_fail("settings_version != NGHTTP3_SETTINGS_VERSION", __FILE__, 61, __PRETTY_FUNCTION__); }
   memcpy(dest, src, nghttp3_settingslen_version(settings_version));
 }
 
@@ -97,7 +106,7 @@ c_fn const nghttp3_settings * nghttp3_settings_convert_to_latest(nghttp3_setting
 }
 
 c_fn void nghttp3_settings_convert_to_old(int settings_version, nghttp3_settings * dest, const nghttp3_settings * src) {
-  ((void)(sizeof(((settings_version != 4) ? 1 : 0))), __c_stmt_expr({ if (settings_version != 4) { } else __assert_fail("settings_version != NGHTTP3_SETTINGS_VERSION", __FILE__, 83, __PRETTY_FUNCTION__); }));
+  if (settings_version != 4) { } else { __assert_fail("settings_version != NGHTTP3_SETTINGS_VERSION", __FILE__, 83, __PRETTY_FUNCTION__); }
   settings_copy(dest, src, settings_version);
 }
 

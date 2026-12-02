@@ -3,7 +3,7 @@ import VCGen.Call
 
 namespace Nghttp3.Proof
 
-open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl Nghttp3.Str Nghttp3.Conv C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
+open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl Nghttp3.Str Nghttp3.Conv Nghttp3.Lib.Settings Nghttp3.Lib.Ringbuf C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
 abbrev versionTy := CTy.typedef "nghttp3_info" (.structTy "nghttp3_info")
 abbrev memTy := CTy.typedef "nghttp3_mem" (.structTy "nghttp3_mem")
@@ -11,8 +11,13 @@ abbrev bufTy := CTy.typedef "nghttp3_buf" (.structTy "nghttp3_buf")
 abbrev rangeTy := CTy.typedef "nghttp3_range" (.structTy "nghttp3_range")
 abbrev oplEntryTy := CTy.typedef "nghttp3_opl_entry" (.structTy "nghttp3_opl_entry")
 abbrev oplTy := CTy.typedef "nghttp3_opl" (.structTy "nghttp3_opl")
+abbrev settingsTy := CTy.typedef "nghttp3_settings" (.structTy "nghttp3_settings")
+abbrev ringbufTy := CTy.typedef "nghttp3_ringbuf" (.structTy "nghttp3_ringbuf")
 abbrev u8Ty := CTy.typedef "uint8_t" (.int .u8)
 abbrev u64Ty := CTy.typedef "uint64_t" (.int .u64)
+abbrev u8sTy := CTy.typedef "uint8_t" (CTy.typedef "__uint8_t" (.int .u8))
+abbrev u64sTy := CTy.typedef "uint64_t" (CTy.typedef "__uint64_t" (.int .u64))
+abbrev qpackStratTy := CTy.typedef "nghttp3_qpack_indexing_strat" (.enumTy "nghttp3_qpack_indexing_strat")
 abbrev inibufTy := CTy.const_ u8Ty
 abbrev downcaseTblTy := CTy.array (.const_ u8Ty) (some 256)
 
@@ -41,18 +46,65 @@ private abbrev memFields : List (String × CTy) :=
    ("free", .typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)),
    ("calloc", .typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)),
    ("realloc", .typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false))]
+private abbrev vecFieldsS : List (String × CTy) :=
+  [("base", .ptr u8sTy), ("len", sizeTy)]
+private abbrev qpackStratItems : List (String × Option Int) :=
+  [("NGHTTP3_QPACK_INDEXING_STRAT_NONE", none), ("NGHTTP3_QPACK_INDEXING_STRAT_EAGER", none)]
+private abbrev settingsFields : List (String × CTy) :=
+  [("max_field_section_size", u64sTy),
+   ("qpack_max_dtable_capacity", sizeTy),
+   ("qpack_encoder_max_dtable_capacity", sizeTy),
+   ("qpack_blocked_streams", sizeTy),
+   ("enable_connect_protocol", u8sTy),
+   ("h3_datagram", u8sTy),
+   ("origin_list", .ptr (.const_ (.typedef "nghttp3_vec" (.structTy "nghttp3_vec")))),
+   ("glitch_ratelim_burst", u64sTy),
+   ("glitch_ratelim_rate", u64sTy),
+   ("qpack_indexing_strat", qpackStratTy)]
+
+private abbrev ringbufFields : List (String × CTy) :=
+  [("buf", .ptr u8sTy),
+   ("mem", .ptr (.const_ memTy)),
+   ("nmemb", sizeTy),
+   ("size", sizeTy),
+   ("first", sizeTy),
+   ("len", sizeTy)]
+
+set_option maxRecDepth 8000 in
+private theorem baseProg_tags_eq : baseProg.tags =
+    [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields),
+     ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields),
+     ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields),
+     ("nghttp3_opl", .structDef oplFields), ("nghttp3_vec", .structDef vecFieldsS),
+     ("nghttp3_qpack_indexing_strat", .enumDef qpackStratItems true),
+     ("nghttp3_settings", .structDef settingsFields),
+     ("nghttp3_mem", .structDef memFields),
+     ("nghttp3_ringbuf", .structDef ringbufFields)] := rfl
+
+def isNgEnum (x : String) : Bool :=
+  x == "NGHTTP3_QPACK_INDEXING_STRAT_NONE" || x == "NGHTTP3_QPACK_INDEXING_STRAT_EAGER"
+
+private theorem baseProg_enumConst_none (x : String) (hx : isNgEnum x = false) :
+    enumConst? baseProg.tags x = none := by
+  rw [baseProg_tags_eq]
+  simp only [isNgEnum, Bool.or_eq_false_iff] at hx
+  have h1 : ("NGHTTP3_QPACK_INDEXING_STRAT_NONE" == x) = false :=
+    beq_false_of_ne fun h => by subst h; cases hx.1
+  have h2 : ("NGHTTP3_QPACK_INDEXING_STRAT_EAGER" == x) = false :=
+    beq_false_of_ne fun h => by subst h; cases hx.2
+  simp only [enumConst?, enumConst?.scan, Option.getD, h1, h2, Bool.false_eq_true, ↓reduceIte]
 
 private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 16 := by
   simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
     resolveDeclTy, versionTU_global_version,
-    show baseProg.tags.length = 7 from rfl,
+    show baseProg.tags.length = 12 from rfl,
     show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
     alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
   rfl
 
 private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 8 := by
   simp only [alignofTy, alignofAux, alignofFields, resolveDeclTy, versionTU_global_version,
-    show baseProg.tags.length = 7 from rfl,
+    show baseProg.tags.length = 12 from rfl,
     show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
     IntKind.align, IntKind.bytes, IntKind.bits]
   rfl
@@ -60,14 +112,14 @@ private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy ver
 private theorem mem_object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy memTU_global_mem_default.ty memTU_global_mem_default.init?)) = 40 := by
   simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
     resolveDeclTy, memTU_global_mem_default,
-    show baseProg.tags.length = 7 from rfl,
+    show baseProg.tags.length = 12 from rfl,
     show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
     alignUp]
   rfl
 
 private theorem mem_object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy memTU_global_mem_default.ty memTU_global_mem_default.init?)) = 8 := by
   simp only [alignofTy, alignofAux, alignofFields, resolveDeclTy, memTU_global_mem_default,
-    show baseProg.tags.length = 7 from rfl,
+    show baseProg.tags.length = 12 from rfl,
     show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl]
   rfl
 
@@ -389,26 +441,22 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           change ((guard (decide (((gb 1).toNat + 32) % 8 == 0)) : Option Unit) >>= _) = _
           simp [show ((gb 1).toNat + 32) % 8 = 0 by omega]
           <;> rfl
-        have henum : ∀ x, enumConst? baseProg.tags x = none := by
-          intro x
-          rw [show baseProg.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields), ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields), ("nghttp3_opl", .structDef oplFields)] from rfl]
-          simp only [enumConst?]
         have he0 : evalConstExpr baseProg versionEnv mm0 str 1
             (.paren (.cast (.ptr .void) (.lit 0))) =
             some (.null, .ptr .void, mm0, 1) := by
           unfold evalConstExpr; rfl
         have he1 : evalConstExpr baseProg versionEnv mm1 str 1 (.var "default_malloc") =
             some (.fnPtr "default_malloc", .fnPtr (.ptr .void) [sizeTy, .ptr .void] false, mm1, 1) := by
-          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [baseProg_enumConst_none _ (by decide)]; rfl
         have he2 : evalConstExpr baseProg versionEnv mm2 str 1 (.var "default_free") =
             some (.fnPtr "default_free", .fnPtr .void [.ptr .void, .ptr .void] false, mm2, 1) := by
-          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [baseProg_enumConst_none _ (by decide)]; rfl
         have he3 : evalConstExpr baseProg versionEnv mm3 str 1 (.var "default_calloc") =
             some (.fnPtr "default_calloc", .fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false, mm3, 1) := by
-          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [baseProg_enumConst_none _ (by decide)]; rfl
         have he4 : evalConstExpr baseProg versionEnv mm4 str 1 (.var "default_realloc") =
             some (.fnPtr "default_realloc", .fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false, mm4, 1) := by
-          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [baseProg_enumConst_none _ (by decide)]; rfl
         have hwriteMem : writeInitVal baseProg versionEnv mm0 str 3 0 memTy
             memDefaultInit 1 = some (memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, 1) := by
           change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
@@ -660,7 +708,7 @@ theorem vec_link {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨rfl, rfl, ?_, ?_⟩
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_vec" = some (.structDef vecFields) from rfl,
       alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
     rfl
@@ -756,7 +804,7 @@ theorem buf_init_facts {gb sb str eb prog env m0 os0}
      (prog.fnStatics "nghttp3_buf_free" ++ prog.globalEnv).lookup "inibuf" = some (4, inibufTy) ∧
      (prog.fnStatics "nghttp3_buf_free" ++ prog.globalEnv).lookup "nghttp3_mem_free" = none ∧
      (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none ∧
-     (∀ x, enumConst? prog.tags x = none)) ∧
+     (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) ∧
     (sizeofTy prog.tags (.structTy "nghttp3_buf") = 32 ∧
      alignofTy prog.tags (.structTy "nghttp3_buf") = 8 ∧
      sizeofTy prog.tags u8Ty = 1 ∧
@@ -779,16 +827,14 @@ theorem buf_init_facts {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ⟨rfl, rfl, rfl, rfl, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩⟩
-  · intro x
-    rw [show linked.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields), ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields), ("nghttp3_opl", .structDef oplFields)] from rfl]
-    simp only [enumConst?]
+  · exact baseProg_enumConst_none
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl,
       alignUp]
     rfl
   · simp only [alignofTy, alignofAux, alignofFields,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_buf" = some (.structDef bufFields) from rfl]
     rfl
   · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
@@ -879,12 +925,12 @@ theorem range_link {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_⟩
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_range" = some (.structDef rangeFields) from rfl,
       alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
     rfl
   · simp only [alignofTy, alignofAux, alignofFields,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_range" = some (.structDef rangeFields) from rfl,
       IntKind.align, IntKind.bytes, IntKind.bits]
     rfl
@@ -912,23 +958,23 @@ theorem opl_link {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨⟨rfl, rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_opl" = some (.structDef oplFields) from rfl,
       alignUp]
     rfl
   · simp only [alignofTy, alignofAux, alignofFields,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_opl" = some (.structDef oplFields) from rfl]
     rfl
   · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_opl" = some (.structDef oplFields) from rfl,
       findStructField, oplFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_opl_entry" = some (.structDef oplEntryFields) from rfl,
       alignUp]
     rfl
   · simp only [alignofTy, alignofAux, alignofFields,
-      show linked.tags.length = 7 from rfl,
+      show linked.tags.length = 12 from rfl,
       show linked.tags.lookup "nghttp3_opl_entry" = some (.structDef oplEntryFields) from rfl]
     rfl
   · simp [fieldLayout?, CTy.unqual, show linked.tags.lookup "nghttp3_opl_entry" = some (.structDef oplEntryFields) from rfl,
@@ -939,10 +985,10 @@ theorem str_init_facts {gb sb str eb prog env m0 os0}
     (prog.fns "nghttp3_cpymem" = some strTU_fn_nghttp3_cpymem ∧
      prog.fns "nghttp3_downcase" = some strTU_fn_nghttp3_downcase ∧
      prog.fns "memcpy" = none ∧
-     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false) ∧
+     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false) ∧
      (prog.fnStatics "nghttp3_cpymem" ++ prog.globalEnv).lookup "memcpy" = none ∧
      (prog.fnStatics "nghttp3_downcase" ++ prog.globalEnv).lookup "nghttp3_downcase_tbl" = some (5, downcaseTblTy) ∧
-     (∀ x, enumConst? prog.tags x = none) ∧
+     (∀ x, isNgEnum x = false → enumConst? prog.tags x = none) ∧
      sizeofTy prog.tags u8Ty = 1 ∧
      sizeofTy prog.tags (.const_ u8Ty) = 1) ∧
     ∀ m, GlobalsKept os0.errnoBlk m0 m →
@@ -958,10 +1004,7 @@ theorem str_init_facts {gb sb str eb prog env m0 os0}
   split at hi <;> try contradiction
   rename_i hg1
   cases hi
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩, ?_⟩
-  · intro x
-    rw [show linked.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields), ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields), ("nghttp3_opl", .structDef oplFields)] from rfl]
-    simp only [enumConst?]
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, baseProg_enumConst_none, ?_, ?_⟩, ?_⟩
   · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
   · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
   · intro m kept
@@ -1014,10 +1057,10 @@ theorem conv_link {gb sb str eb prog env m0 os0}
      prog.fns "nghttp3_cpymem" = some strTU_fn_nghttp3_cpymem ∧
      prog.fnProtos "nghttp3_cpymem" = some (.ptr u8Ty, [.ptr u8Ty, .ptr (.const_ u8Ty), sizeTy], false) ∧
      prog.fns "memcpy" = none ∧
-     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false)) ∧
+     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false)) ∧
     ((∀ f, prog.fnStatics f = []) ∧
      prog.globalEnv = initEnv ∧
-     (∀ x, enumConst? prog.tags x = none) ∧
+     (∀ x, isNgEnum x = false → enumConst? prog.tags x = none) ∧
      sizeofTy prog.tags u8Ty = 1 ∧
      sizeofTy prog.tags (.const_ u8Ty) = 1) := by
   rw [init_eq] at hi
@@ -1027,11 +1070,122 @@ theorem conv_link {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    ⟨fun _ => rfl, rfl, ?_, ?_, ?_⟩⟩
-  · intro x
-    rw [show linked.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields), ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields), ("nghttp3_opl", .structDef oplFields)] from rfl]
-    simp only [enumConst?]
+    ⟨fun _ => rfl, rfl, baseProg_enumConst_none, ?_, ?_⟩⟩
   · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
   · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+
+theorem settings_link {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fns "nghttp3_settings_default_versioned" = some settingsTU_fn_nghttp3_settings_default_versioned ∧
+     prog.fnProtos "nghttp3_settings_default_versioned" = some (.void, [.int .i32, .ptr settingsTy], false) ∧
+     prog.fns "nghttp3_settingslen_version" = some settingsTU_fn_nghttp3_settingslen_version ∧
+     prog.fnProtos "nghttp3_settingslen_version" = some (sizeTy, [.int .i32], false) ∧
+     prog.fns "settings_copy" = some settingsTU_fn_settings_copy ∧
+     prog.fnProtos "settings_copy" = some (.void, [.ptr settingsTy, .ptr (.const_ settingsTy), .int .i32], false) ∧
+     prog.fns "nghttp3_settings_convert_to_latest" = some settingsTU_fn_nghttp3_settings_convert_to_latest ∧
+     prog.fnProtos "nghttp3_settings_convert_to_latest" = some (.ptr (.const_ settingsTy), [.ptr settingsTy, .int .i32, .ptr (.const_ settingsTy)], false) ∧
+     prog.fns "nghttp3_settings_convert_to_old" = some settingsTU_fn_nghttp3_settings_convert_to_old ∧
+     prog.fnProtos "nghttp3_settings_convert_to_old" = some (.void, [.int .i32, .ptr settingsTy, .ptr (.const_ settingsTy)], false)) ∧
+    (prog.fns "memset" = none ∧
+     prog.fnProtos "memset" = some (.ptr .void, [.ptr .void, .int .i32, sizeTy], false) ∧
+     prog.fns "memcpy" = none ∧
+     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false) ∧
+     prog.fns "nghttp3_unreachable_fail" = none ∧
+     prog.fns "__assert_fail" = none ∧
+     (∀ f, prog.fnStatics f = []) ∧
+     prog.globalEnv = initEnv ∧
+     (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) ∧
+    (sizeofTy prog.tags (.structTy "nghttp3_settings") = 72 ∧
+     alignofTy prog.tags (.structTy "nghttp3_settings") = 8 ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "max_field_section_size" = some (0, u64sTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "qpack_max_dtable_capacity" = some (8, sizeTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "qpack_encoder_max_dtable_capacity" = some (16, sizeTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "qpack_blocked_streams" = some (24, sizeTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "enable_connect_protocol" = some (32, u8sTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "h3_datagram" = some (33, u8sTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "origin_list" = some (40, .ptr (.const_ (.typedef "nghttp3_vec" (.structTy "nghttp3_vec")))) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "glitch_ratelim_burst" = some (48, u64sTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "glitch_ratelim_rate" = some (56, u64sTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_settings") "qpack_indexing_strat" = some (64, qpackStratTy)) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  have hlk : linked.tags.lookup "nghttp3_settings" = some (.structDef settingsFields) := rfl
+  have hlen : linked.tags.length = 12 := rfl
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, baseProg_enumConst_none⟩,
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux, hlen, hlk,
+      alignUp, IntKind.bytes, IntKind.align, IntKind.bits]; rfl
+  · simp only [alignofTy, alignofAux, alignofFields, hlen, hlk,
+      IntKind.align, IntKind.bytes, IntKind.bits]; rfl
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, settingsFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+
+theorem ringbuf_link {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fns "ispow2" = some ringbufTU_fn_ispow2 ∧
+     prog.fnProtos "ispow2" = some (.int .i32, [sizeTy], false) ∧
+     prog.fns "nghttp3_ringbuf_len" = some ringbufTU_fn_nghttp3_ringbuf_len ∧
+     prog.fns "nghttp3_min_unsigned_long_int" = some ringbufTU_fn_nghttp3_min_unsigned_long_int ∧
+     prog.fnProtos "nghttp3_min_unsigned_long_int" = some (.int .u64, [.int .u64, .int .u64], false) ∧
+     prog.fns "nghttp3_ringbuf_init" = some ringbufTU_fn_nghttp3_ringbuf_init ∧
+     prog.fns "nghttp3_ringbuf_free" = some ringbufTU_fn_nghttp3_ringbuf_free ∧
+     prog.fns "nghttp3_ringbuf_push_front" = some ringbufTU_fn_nghttp3_ringbuf_push_front ∧
+     prog.fns "nghttp3_ringbuf_push_back" = some ringbufTU_fn_nghttp3_ringbuf_push_back ∧
+     prog.fns "nghttp3_ringbuf_pop_front" = some ringbufTU_fn_nghttp3_ringbuf_pop_front ∧
+     prog.fns "nghttp3_ringbuf_pop_back" = some ringbufTU_fn_nghttp3_ringbuf_pop_back ∧
+     prog.fns "nghttp3_ringbuf_resize" = some ringbufTU_fn_nghttp3_ringbuf_resize ∧
+     prog.fns "nghttp3_ringbuf_get" = some ringbufTU_fn_nghttp3_ringbuf_get ∧
+     prog.fns "nghttp3_ringbuf_full" = some ringbufTU_fn_nghttp3_ringbuf_full ∧
+     prog.fns "nghttp3_ringbuf_reserve" = some ringbufTU_fn_nghttp3_ringbuf_reserve) ∧
+    (prog.fns "nghttp3_mem_malloc" = some memTU_fn_nghttp3_mem_malloc ∧
+     prog.fnProtos "nghttp3_mem_malloc" = some (.ptr .void, [.ptr (.const_ memTy), sizeTy], false) ∧
+     prog.fns "nghttp3_mem_free" = some memTU_fn_nghttp3_mem_free ∧
+     prog.fnProtos "nghttp3_mem_free" = some (.void, [.ptr (.const_ memTy), .ptr .void], false) ∧
+     prog.fns "default_malloc" = some memTU_fn_default_malloc ∧
+     prog.fns "default_free" = some memTU_fn_default_free ∧
+     prog.fns "malloc" = none ∧
+     prog.fns "free" = none ∧
+     prog.fns "memcpy" = none ∧
+     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false)) ∧
+    (sizeofTy prog.tags (.structTy "nghttp3_ringbuf") = 48 ∧
+     alignofTy prog.tags (.structTy "nghttp3_ringbuf") = 8 ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_ringbuf") "buf" = some (0, .ptr u8sTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_ringbuf") "mem" = some (8, .ptr (.const_ memTy)) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_ringbuf") "nmemb" = some (16, sizeTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_ringbuf") "size" = some (24, sizeTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_ringbuf") "first" = some (32, sizeTy) ∧
+     fieldLayout? prog.tags (.structTy "nghttp3_ringbuf") "len" = some (40, sizeTy)) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  have hlk : linked.tags.lookup "nghttp3_ringbuf" = some (.structDef ringbufFields) := rfl
+  have hlen : linked.tags.length = 12 := rfl
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux, hlen, hlk,
+      alignUp, IntKind.bytes, IntKind.align, IntKind.bits]; rfl
+  · simp only [alignofTy, alignofAux, alignofFields, hlen, hlk,
+      IntKind.align, IntKind.bytes, IntKind.bits]; rfl
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ringbufFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ringbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ringbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ringbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ringbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+  · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ringbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
 
 end Nghttp3.Proof

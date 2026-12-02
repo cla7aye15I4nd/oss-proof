@@ -653,8 +653,8 @@ theorem of_frameHalf_typedCell_any {tags : TypeEnv} {m : Mem} {allowed : BlockSe
 /-! ## 3. Verified `SepLogic.PCM` Libc Specs (`memcpy`, `memset`, `free`, `malloc`) -/
 
 /-- Exact byte-granular arbitrary-offset non-empty `memcpy` spec (`0 < bytes.length`). -/
-def ngMemcpySpec : PCMFnSpec where
-  paramTys := [.ptr .void, .ptr (.const_ .void), .int .u64]
+def ngMemcpySpec (szTy : CTy := .typedef "size_t" (.int .u64)) : PCMFnSpec where
+  paramTys := [.ptr .void, .ptr (.const_ .void), szTy]
   retTy := .ptr .void
   ghost := BlockId × Nat × BlockId × Nat × Frac × List MemByte
   pre := fun g args =>
@@ -715,10 +715,11 @@ private theorem ptrDisjoint_of_raw_compat {bd bs od os_ : Nat} {q : Frac} {oldBy
   · simp [hbe]
 
 theorem ngMemcpy_valid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {szTy : CTy}
     (hnfn : prog.fns "memcpy" = none)
     (hext : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out)
     (n : Nat) :
-    PCMFnValid prog cfg ext n "memcpy" ngMemcpySpec := by
+    PCMFnValid prog cfg ext n "memcpy" (ngMemcpySpec szTy) := by
   intro j _ s fnTy argVals fs ctx env blks m os k args g F Φ hd hsig hco hpre _ hk
   rcases g with ⟨bd, od, bs, os_, q, bytes⟩
   obtain ⟨⟨hargs, hpos, hlimD, hlimS⟩, hs1⟩ := hpre.elim_pure_left
@@ -805,8 +806,8 @@ theorem ngMemcpy_valid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     exact hreorder.trans (psep_mono hD (psep_mono_left hS))
 
 /-- Exact byte-granular arbitrary-offset non-empty `memset` spec (`0 < len`). -/
-def ngMemsetSpec : PCMFnSpec where
-  paramTys := [.ptr .void, .int .i32, .int .u64]
+def ngMemsetSpec (szTy : CTy := .typedef "size_t" (.int .u64)) : PCMFnSpec where
+  paramTys := [.ptr .void, .int .i32, szTy]
   retTy := .ptr .void
   ghost := BlockId × Nat × BitVec 32 × Nat
   pre := fun g args =>
@@ -822,10 +823,11 @@ def ngMemsetSpec : PCMFnSpec where
     PointsToRaw bd od Frac.full (List.replicate len (.byte (UInt8.ofNat (c.toNat % 256))))
 
 theorem ngMemset_valid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {szTy : CTy}
     (hnfn : prog.fns "memset" = none)
     (hext : ∀ args m os out, ext "memset" args m os out ↔ Libc.ExtStep "memset" args m os out)
     (n : Nat) :
-    PCMFnValid prog cfg ext n "memset" ngMemsetSpec := by
+    PCMFnValid prog cfg ext n "memset" (ngMemsetSpec szTy) := by
   intro j _ s fnTy argVals fs ctx env blks m os k args g F Φ hd hsig hco hpre _ hk
   rcases g with ⟨bd, od, c, len⟩
   obtain ⟨⟨hargs, hpos, hlim⟩, hs1⟩ := hpre.elim_pure_left
@@ -1037,5 +1039,216 @@ theorem incDec_ptr_stackSlot {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
   · refine WP.of_exprPure ?_ (hk m' hs')
     unfold stepExprPure
     simp only [bind, Option.bind, pure, Pure.pure, hnomod, Bool.not_false, guard_true, hread, hbin, hwr]
+
+/-! ## 5. Zero-Length-Capable `memcpy`, Metadata-Preserving `malloc`, and `nghttp3_mem` Wrappers -/
+
+/-- Zero-length `memcpy(dst, src, 0)` spec for live heap/stack blocks (via `Dealloc` + `BlockInfo`). -/
+def ngMemcpyZeroSpec (szTy : CTy := .typedef "size_t" (.int .u64)) : PCMFnSpec where
+  paramTys := [.ptr .void, .ptr (.const_ .void), szTy]
+  retTy := .ptr .void
+  ghost := BlockId × Nat × Nat × AllocKind × BlockMeta × BlockId × Nat × Nat × AllocKind × BlockMeta
+  pre := fun g args =>
+    let (bd, od, szD, kD, bmD, bs, os_, szS, kS, bmS) := g
+    ⌜args = [.ptr bd (Int64.ofInt (od : Int)), .ptr bs (Int64.ofInt (os_ : Int)), .int .u64 0#64] ∧
+      bmD.perm = .rw ∧ od ≤ bmD.size ∧ od < ptrDiffLimit ∧
+      os_ ≤ bmS.size ∧ os_ < ptrDiffLimit⌝ ∗
+    Dealloc bd szD kD ∗ BlockInfo bd bmD ∗ Dealloc bs szS kS ∗ BlockInfo bs bmS
+  post := fun g _ rv =>
+    let (bd, od, szD, kD, bmD, bs, _, szS, kS, bmS) := g
+    ⌜rv = .ptr bd (Int64.ofInt (od : Int))⌝ ∗
+    Dealloc bd szD kD ∗ BlockInfo bd bmD ∗ Dealloc bs szS kS ∗ BlockInfo bs bmS
+
+theorem ngMemcpyZero_valid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {szTy : CTy}
+    (hnfn : prog.fns "memcpy" = none)
+    (hext : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out)
+    (n : Nat) :
+    PCMFnValid prog cfg ext n "memcpy" (ngMemcpyZeroSpec szTy) := by
+  intro j _ s fnTy argVals fs ctx env blks m os k args g F Φ hd hsig hco hpre _ hk
+  rcases g with ⟨bd, od, szD, kD, bmD, bs, os_, szS, kS, bmS⟩
+  obtain ⟨⟨hargs, hrwD, hszD, hlimD, hszS, hlimS⟩, hs1⟩ := hpre.elim_pure_left
+  subst hargs
+  have hdisj : Libc.ptrDisjointOrEq bd (Int64.ofInt (od : Int)) bs (Int64.ofInt (os_ : Int)) 0 = true := by
+    simp only [Libc.ptrDisjointOrEq, Bool.or_eq_true, decide_eq_true_eq]; omega
+  have hblkD : ∃ blkD, m.blocks bd = some blkD ∧ BlockMeta.ofBlock blkD = bmD := by
+    obtain ⟨h, ⟨h1, h2, hc1, rfl, rfl, h2_1, h2_2, hc2, rfl, rfl, _⟩, hcF, hv⟩ := hs1
+    have hsub := ((Heaplet.ValidIn.op_iff hcF).mp hv).1
+    obtain ⟨hv1, hv2⟩ := (Heaplet.ValidIn.op_iff hc1).mp hsub
+    obtain ⟨blkD, hbD, _, _⟩ := hv1.2.2 bd szD kD (by simp [Heaplet.deallocOnly])
+    have hv21 := ((Heaplet.ValidIn.op_iff hc2).mp hv2).1
+    have hmetaD := (hv21.2.1 bd bmD (by simp [Heaplet.metaOnly])).2 blkD hbD
+    exact ⟨blkD, hbD, hmetaD⟩
+  have hblkS : ∃ blkS, m.blocks bs = some blkS ∧ BlockMeta.ofBlock blkS = bmS := by
+    have hs1' : PCMSt m (Dealloc bs szS kS ∗ BlockInfo bs bmS ∗ (Dealloc bd szD kD ∗ BlockInfo bd bmD)) F :=
+      hs1.conseq (by pcm_cancel)
+    obtain ⟨h, ⟨h1, h2, hc1, rfl, rfl, h2_1, h2_2, hc2, rfl, rfl, _⟩, hcF, hv⟩ := hs1'
+    have hsub := ((Heaplet.ValidIn.op_iff hcF).mp hv).1
+    obtain ⟨hv1, hv2⟩ := (Heaplet.ValidIn.op_iff hc1).mp hsub
+    obtain ⟨blkS, hbS, _, _⟩ := hv1.2.2 bs szS kS (by simp [Heaplet.deallocOnly])
+    have hv21 := ((Heaplet.ValidIn.op_iff hc2).mp hv2).1
+    have hmetaS := (hv21.2.1 bs bmS (by simp [Heaplet.metaOnly])).2 blkS hbS
+    exact ⟨blkS, hbS, hmetaS⟩
+  obtain ⟨blkD, hbD, hmetaD⟩ := hblkD
+  obtain ⟨blkS, hbS, hmetaS⟩ := hblkS
+  have hszS_eq : blkS.size = bmS.size := by rw [← hmetaS]; rfl
+  have hszD_eq : blkD.size = bmD.size := by rw [← hmetaD]; rfl
+  have hrwD_eq : blkD.perm = .rw := by rw [← hrwD, ← hmetaD]; rfl
+  have hrd : m.readBytes bs (Int64.ofInt (os_ : Int)) 0 = some [] := by
+    unfold Mem.readBytes
+    have hinS : Mem.inBounds blkS (Int64.ofInt (os_ : Int)) 0 = true := by
+      rw [inBounds_iff, int64_ofNat_toInt (by omega)]
+      exact ⟨by omega, by simp [hszS_eq]; omega⟩
+    simp [hbS, hinS]
+  have hwr : m.writeBytes bd (Int64.ofInt (od : Int)) [] = some m := by
+    unfold Mem.writeBytes
+    have hinD : Mem.inBounds blkD (Int64.ofInt (od : Int)) 0 = true := by
+      rw [inBounds_iff, int64_ofNat_toInt (by omega)]
+      exact ⟨by omega, by simp [hszD_eq]; omega⟩
+    have hperm : (blkD.perm == .rw) = true := by rw [hrwD_eq]; rfl
+    split
+    · next hnone => rw [hbD] at hnone; cases hnone
+    · next blk hsome =>
+      rw [hbD] at hsome; injection hsome with hblk; subst hblk
+      simp only [hperm, List.length_nil, hinD, Bool.and_self, ↓reduceIte]
+      congr 1
+      cases m with
+      | mk blocks nextBlock fresh =>
+        congr 1
+        funext x
+        by_cases hxb : x = bd
+        · subst hxb
+          simp only [beq_self_eq_true, ↓reduceIte]
+          dsimp only at hbD
+          rw [hbD]
+          congr 1
+          cases blkD; congr 1; funext i
+          have hfalse : ¬((Int64.ofInt (od : Int)).toInt.toNat ≤ i ∧ i < (Int64.ofInt (od : Int)).toInt.toNat + 0) := by omega
+          simp only [hfalse, ↓reduceIte]
+        · simp [beq_false_of_ne hxb]
+  have hok_wit : Libc.ExtOk "memcpy"
+      [.ptr bd (Int64.ofInt (od : Int)), .ptr bs (Int64.ofInt (os_ : Int)), .int .u64 0#64] m os
+      (.ptr bd (Int64.ofInt (od : Int))) m os :=
+    Libc.ExtOk.memcpy_ok bd bs (Int64.ofInt (od : Int)) (Int64.ofInt (os_ : Int)) 0 [] m m os hdisj hrd hwr
+  refine WP.of_call_ext hd hnfn hsig hco ?_ ?_
+  · intro hub; rw [hext] at hub; exact hub ⟨_, _, _, hok_wit⟩
+  · intro rv m' os' he
+    rw [hext] at he
+    obtain ⟨bd', bs', od', os', n', bs_read, hargs', rfl, rfl, _, hrd', hwr'⟩ := extOk_memcpy_inv he
+    injection hargs' with ha1 ha23; injection ha1 with hbd' hod'
+    injection ha23 with ha2 ha34; injection ha2 with hbs' hos'
+    injection ha34 with ha3; injection ha3 with _ hn_bv
+    subst hbd' hod' hbs' hos'
+    have hlt_n' : n' < 2 ^ 64 := by
+      unfold Mem.readBytes at hrd'
+      cases hmb : m.blocks bs with
+      | none => rw [hmb] at hrd'; cases hrd'
+      | some blk' =>
+        rw [hmb] at hrd'
+        by_cases hin' : Mem.inBounds blk' (Int64.ofInt (os_ : Int)) n' = true
+        · have hsz' := (inBounds_iff.mp hin').2
+          have := blk'.sizeLt; rw [ptrDiffLimit_val] at this; omega
+        · simp only [hin', Bool.false_eq_true, guard, ↓reduceIte, bind, Option.bind] at hrd'; cases hrd'
+    have hn0 : n' = 0 := by
+      have h1 : (BitVec.ofNat 64 n').toNat = (BitVec.ofNat 64 0).toNat := congrArg BitVec.toNat hn_bv.symm
+      simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt_n'] using h1
+    subst hn0
+    rw [hrd] at hrd'; injection hrd' with hbs_eq; subst hbs_eq
+    rw [hwr] at hwr'; injection hwr' with hm_eq; subst hm_eq
+    exact hk (.ptr bd (Int64.ofInt (od : Int))) m _ (hs1.intro_pure_left rfl) trivial
+
+/-- Metadata-preserving `malloc` spec returning `Dealloc b sz .heap ∗ BlockInfo b bm ∗ Uninit b 0 sz`. -/
+def ngMallocMetaSpec (szTy : CTy := .typedef "size_t" (.int .u64)) : PCMFnSpec where
+  paramTys := [szTy]
+  retTy := .ptr .void
+  ghost := BitVec 64
+  pre := fun szBV args => ⌜args = [.int .u64 szBV]⌝
+  post := fun szBV _ rv =>
+    por ⌜rv = .null⌝
+      (pexists fun b => pexists fun bm =>
+        ⌜rv = .ptr b 0 ∧ bm.perm = .rw ∧ bm.size = szBV.toNat ∧ bm.kind = .heap ∧
+          bm.baseAddr.toNat % 16 = 0 ∧ szBV.toNat < ptrDiffLimit⌝ ∗
+        Dealloc b szBV.toNat .heap ∗ BlockInfo b bm ∗ Uninit b 0 szBV.toNat)
+
+theorem ngMallocMeta_valid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {szTy : CTy}
+    (hnfn : prog.fns "malloc" = none)
+    (hext : ∀ args m os out, ext "malloc" args m os out ↔ Libc.ExtStep "malloc" args m os out)
+    (n : Nat) :
+    PCMFnValid prog cfg ext n "malloc" (ngMallocMetaSpec szTy) := by
+  intro j _ s fnTy argVals fs ctx env blks m os k args g F Φ hd hsig hco hpre _ hk
+  let szBV : BitVec 64 := g
+  obtain ⟨hargs, hsEmp⟩ := hpre.elim_pure_only
+  subst hargs
+  have hok_null : Libc.ExtOk "malloc" [.int .u64 szBV] m os .null m os := by
+    have heq : BitVec.ofNat 64 szBV.toNat = szBV := by simp
+    simpa [heq] using Libc.ExtOk.malloc_null szBV.toNat m os
+  refine WP.of_call_ext hd hnfn hsig hco ?_ ?_
+  · intro hub; rw [hext] at hub; exact hub ⟨_, _, _, hok_null⟩
+  · intro rv m' os' he
+    rw [hext] at he
+    obtain ⟨rfl, hmal⟩ := extOk_malloc_inv he
+    rcases hmal with ⟨_, _, rfl, rfl⟩ | ⟨sz, hsz, base, hba, bid, ha_eq, rfl, halloc⟩
+    · exact hk .null _ _ ((hsEmp.intro_pure_only rfl).conseq por_inl) trivial
+    · injection ha_eq with ha1; injection ha1 with _ hn_bv
+      have hsz_eq : sz = szBV.toNat := by
+        have h1 : (BitVec.ofNat 64 sz).toNat = szBV.toNat := congrArg BitVec.toNat hn_bv.symm
+        have hlt : sz < 2 ^ 64 := Nat.lt_trans hsz (by rw [ptrDiffLimit_val]; decide)
+        simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] using h1
+      subst hsz_eq
+      have halloc_pcm := PCMSt.alloc hsEmp szBV.toNat 16 .rw .heap base (fun _ => .undef) hsz (by decide) hba
+      dsimp only at halloc_pcm
+      rw [halloc] at halloc_pcm
+      let bm : BlockMeta := ⟨szBV.toNat, 16, .rw, .heap, base⟩
+      refine hk (.ptr bid 0) m' _ (halloc_pcm.conseq ?_) trivial
+      have hU : PointsToRaw bid 0 Frac.full ((List.range szBV.toNat).map fun _ => .undef) ⊢ Uninit bid 0 szBV.toNat :=
+        pexists_intro _ (psep_pure_intro_left (by simp) (Entails.refl _))
+      have hBody : Dealloc bid szBV.toNat .heap ∗ BlockInfo bid bm ∗
+          PointsToRaw bid 0 Frac.full ((List.range szBV.toNat).map fun _ => .undef) ∗ pemp ⊢
+          Dealloc bid szBV.toNat .heap ∗ BlockInfo bid bm ∗ Uninit bid 0 szBV.toNat :=
+        (by pcm_cancel : Dealloc bid szBV.toNat .heap ∗ BlockInfo bid bm ∗
+            PointsToRaw bid 0 Frac.full ((List.range szBV.toNat).map fun _ => .undef) ∗ pemp ⊢
+          Dealloc bid szBV.toNat .heap ∗ BlockInfo bid bm ∗
+            PointsToRaw bid 0 Frac.full ((List.range szBV.toNat).map fun _ => .undef)).trans
+          (psep_mono_right (psep_mono_right hU))
+      have hp : Val.ptr bid 0 = .ptr bid 0 ∧ bm.perm = .rw ∧ bm.size = szBV.toNat ∧ bm.kind = .heap ∧
+          bm.baseAddr.toNat % 16 = 0 ∧ szBV.toNat < ptrDiffLimit := ⟨rfl, rfl, rfl, rfl, hba, hsz⟩
+      refine (hBody.trans (psep_pure_intro_left hp (Entails.refl _))).trans ?_
+      refine Entails.trans ?_ por_inr
+      refine pexists_intro bid ?_
+      exact pexists_intro bm (Entails.refl _)
+
+/-- Type of `struct nghttp3_mem` typedef. -/
+abbrev ngMemTy : CTy := .typedef "nghttp3_mem" (.structTy "nghttp3_mem")
+
+/-- Compositional PCM spec for `nghttp3_mem_malloc(mem, size)` parameterized by a read-only allocator predicate. -/
+def ngMemMallocSpec (memPred : BlockId → Nat → PProp)
+    (szTy : CTy := .typedef "size_t" (.int .u64)) : PCMFnSpec where
+  paramTys := [.ptr (.const_ ngMemTy), szTy]
+  retTy := .ptr .void
+  ghost := BlockId × Nat × BitVec 64
+  pre := fun g args =>
+    let (mb, mo, szBV) := g
+    ⌜args = [.ptr mb (Int64.ofInt (mo : Int)), .int .u64 szBV]⌝ ∗ memPred mb mo
+  post := fun g _ rv =>
+    let (mb, mo, szBV) := g
+    memPred mb mo ∗
+    (por ⌜rv = .null⌝
+      (pexists fun b => pexists fun bm =>
+        ⌜rv = .ptr b 0 ∧ bm.perm = .rw ∧ bm.size = szBV.toNat ∧ bm.kind = .heap ∧
+          bm.baseAddr.toNat % 16 = 0 ∧ szBV.toNat < ptrDiffLimit⌝ ∗
+        Dealloc b szBV.toNat .heap ∗ BlockInfo b bm ∗ Uninit b 0 szBV.toNat))
+
+/-- Compositional PCM spec for `nghttp3_mem_free(mem, ptr)` parameterized by a read-only allocator predicate. -/
+def ngMemFreeSpec (memPred : BlockId → Nat → PProp) : PCMFnSpec where
+  paramTys := [.ptr (.const_ ngMemTy), .ptr .void]
+  retTy := .void
+  ghost := BlockId × Nat × Val × BlockId × Nat
+  pre := fun g args =>
+    let (mb, mo, p, bufB, sz) := g
+    ⌜args = [.ptr mb (Int64.ofInt (mo : Int)), p]⌝ ∗ memPred mb mo ∗
+    (por ⌜p = .null⌝ (⌜p = .ptr bufB 0⌝ ∗ Dealloc bufB sz .heap ∗ Uninit bufB 0 sz))
+  post := fun g _ rv =>
+    let (mb, mo, _, _, _) := g
+    ⌜rv = .void⌝ ∗ memPred mb mo
 
 end Nghttp3.Proof.PCM

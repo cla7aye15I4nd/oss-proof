@@ -37,19 +37,19 @@ namespace Nghttp3
 def contractedFiles : List C99.TU :=
   [Version.versionABI, Version.versionTU, Debug.debugTU, Err.errTU, Vec.vecTU, Mem.memTU, Buf.bufTU,
    Range.rangeABI, Range.rangeTU, Opl.oplABI, Opl.oplTU, Str.strABI, Str.strTU,
-   Conv.convABI, Conv.convTU]
+   Conv.convABI, Conv.convTU, Lib.Settings.settingsTU, Lib.Ringbuf.ringbufTU]
 
 def allFiles : List C99.TU := contractedFiles ++ [
   Lib.Balloc.ballocTU, Lib.Callbacks.callbacksTU, Lib.Conn.connTU,
   Lib.Frame.frameTU, Lib.Gaptr.gaptrTU, Lib.Http.httpTU, Lib.Idtr.idtrTU,
   Lib.Ksl.kslTU, Lib.Map.mapTU, Lib.Objalloc.objallocTU, Lib.Pq.pqTU,
   Lib.Qpack.qpackTU, Lib.QpackHuffman.qpackHuffmanTU, Lib.QpackHuffmanData.qpackHuffmanDataTU, Lib.Ratelim.ratelimTU,
-  Lib.Rcbuf.rcbufTU, Lib.Ringbuf.ringbufTU, Lib.Settings.settingsTU, Lib.Stream.streamTU,
+  Lib.Rcbuf.rcbufTU, Lib.Stream.streamTU,
   Lib.Tnode.tnodeTU, Lib.Unreachable.unreachableTU, Lib.Sfparse.sfparseTU
 ]
 
 def allContracts : List (C99.FnContract Unit) :=
   Version.versionTUContracts ++ Debug.debugTUContracts ++ Err.errTUContracts ++ Vec.vecTUContracts ++
-    Mem.memTUContracts ++ Buf.bufTUContracts ++ Conv.convTUContracts
+    Mem.memTUContracts ++ Buf.bufTUContracts ++ Conv.convTUContracts ++ Lib.Settings.settingsTUContracts
 
 end Nghttp3

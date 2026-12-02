@@ -272,7 +272,7 @@ def cpymemSpec : PCMFnSpec where
 
 theorem cpymem_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfnMemcpy : prog.fns "memcpy" = none)
-    (hprotoMemcpy : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false))
+    (hprotoMemcpy : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .typedef "size_t" (.int .u64)], false))
     (hlookMemcpy : (prog.fnStatics "nghttp3_cpymem" ++ prog.globalEnv).lookup "memcpy" = none)
     (henum : enumConst? prog.tags "memcpy" = none)
     (hextMemcpy : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out) :

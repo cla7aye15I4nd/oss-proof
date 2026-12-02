@@ -240,43 +240,44 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
     refine calleeTerminates_internal (fun s => s == "memcpy") hfCpy (by decide)
       (by intro p hp; simp [strTU_fn_nghttp3_cpymem] at hp; rcases hp with rfl | rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; subst hg; exact hctMemcpy)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctMemcpy)
   have hctP16 : CalleeTerminates prog strict Libc.ExtStep "nghttp3_put_uint16be" := by
     refine calleeTerminates_internal (fun s => s == "nghttp3_cpymem") hfP16 (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_put_uint16be] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; subst hg; exact hctCpy)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctCpy)
   have hctP32 : CalleeTerminates prog strict Libc.ExtStep "nghttp3_put_uint32be" := by
     refine calleeTerminates_internal (fun s => s == "nghttp3_cpymem") hfP32 (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_put_uint32be] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; subst hg; exact hctCpy)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctCpy)
   have hctP64 : CalleeTerminates prog strict Libc.ExtStep "nghttp3_put_uint64be" := by
     refine calleeTerminates_internal (fun s => s == "nghttp3_cpymem") hfP64 (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_put_uint64be] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; subst hg; exact hctCpy)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctCpy)
   have hctGU : CalleeTerminates prog strict Libc.ExtStep "nghttp3_get_uvarint" := by
     refine calleeTerminates_internal (fun s => s == "memcpy" || s == "nghttp3_unreachable_fail") hfGU (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_get_uvarint] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; rcases hsym with rfl | rfl <;> rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; rcases hg with rfl | rfl; exact hctMemcpy; exact hctUnreach)
+      (fun g hg => henum g (by simp at hg; rcases hg with rfl | rfl <;> rfl))
+      (fun g hg => by simp at hg; rcases hg with rfl | rfl; exact hctMemcpy; exact hctUnreach)
   -- Bottom-up `PCMFnValid` chain on `(prog, strict, ngExtNoAlloc)`
   have hCpyValid : ∀ n, PCMFnValid prog strict ngExtNoAlloc n "nghttp3_cpymem" cpymemSpec :=
     fun n => PCMBodyValid.to_fnValid hfCpy ⟨rfl, rfl, rfl⟩
-      (fun i => cpymem_body (n := i) hfMemcpy hpMemcpy (by rw [hstat, hgenv]; rfl) (henum "memcpy") hextMemcpy) n
+      (fun i => cpymem_body (n := i) hfMemcpy hpMemcpy (by rw [hstat, hgenv]; rfl) (henum "memcpy" (by decide)) hextMemcpy) n
   have hP16Valid : ∀ n, PCMFnValid prog strict ngExtNoAlloc n "nghttp3_put_uint16be" putUint16beSpec :=
     fun n => PCMBodyValid.to_fnValid hfP16 ⟨rfl, rfl, rfl⟩
-      (fun i => put_uint16be_body (n := i) (hCpyValid i) hpCpy (by rw [hstat, hgenv]; rfl) (henum "nghttp3_cpymem")) n
+      (fun i => put_uint16be_body (n := i) (hCpyValid i) hpCpy (by rw [hstat, hgenv]; rfl) (henum "nghttp3_cpymem" (by decide))) n
   have hP32Valid : ∀ n, PCMFnValid prog strict ngExtNoAlloc n "nghttp3_put_uint32be" putUint32beSpec :=
     fun n => PCMBodyValid.to_fnValid hfP32 ⟨rfl, rfl, rfl⟩
-      (fun i => put_uint32be_body (n := i) (hCpyValid i) hpCpy (by rw [hstat, hgenv]; rfl) (henum "nghttp3_cpymem")) n
+      (fun i => put_uint32be_body (n := i) (hCpyValid i) hpCpy (by rw [hstat, hgenv]; rfl) (henum "nghttp3_cpymem" (by decide))) n
   have hP64Valid : ∀ n, PCMFnValid prog strict ngExtNoAlloc n "nghttp3_put_uint64be" putUint64beSpec :=
     fun n => PCMBodyValid.to_fnValid hfP64 ⟨rfl, rfl, rfl⟩
-      (fun i => put_uint64be_body (n := i) (hCpyValid i) hpCpy (by rw [hstat, hgenv]; rfl) (henum "nghttp3_cpymem")) n
+      (fun i => put_uint64be_body (n := i) (hCpyValid i) hpCpy (by rw [hstat, hgenv]; rfl) (henum "nghttp3_cpymem" (by decide))) n
   have hGUValid : ∀ n, PCMFnValid prog strict ngExtNoAlloc n "nghttp3_get_uvarint" (getUvarintSpec prog.tags) :=
     fun n => PCMBodyValid.to_fnValid hfGU ⟨rfl, rfl, rfl⟩
-      (fun i => get_uvarint_body (n := i) hfMemcpy hpMemcpy (by rw [hstat, hgenv]; rfl) (henum "memcpy") hextMemcpy) n
+      (fun i => get_uvarint_body (n := i) hfMemcpy hpMemcpy (by rw [hstat, hgenv]; rfl) (henum "memcpy" (by decide)) hextMemcpy) n
   -- Split into the 5 public contracts in `convTUContracts`
   change c ∈ [nghttp3_get_uvarint_contract, nghttp3_get_uvarintlen_contract,
     nghttp3_get_varint_contract, nghttp3_put_uvarint_contract, nghttp3_put_uvarintlen_contract] at hc
@@ -364,7 +365,8 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
       hd hfGU (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_get_uvarint] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; rcases hsym with rfl | rfl <;> rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; rcases hg with rfl | rfl; exact hctMemcpy; exact hctUnreach)
+      (fun g hg => henum g (by simp at hg; rcases hg with rfl | rfl <;> rfl))
+      (fun g hg => by simp at hg; rcases hg with rfl | rfl; exact hctMemcpy; exact hctUnreach)
       hsafe
     refine ⟨hsafe, hterm, ?_⟩
     intro rv m' os' hstar
@@ -467,7 +469,7 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
           rv = .ptr bp (Int64.ofInt ((offP.toInt.toNat + bs0.length : Nat) : Int))) := by
       intro n
       have hGVValid := PCMBodyValid.to_fnValid hfGV ⟨rfl, rfl, rfl⟩
-        (fun i => get_varint_body (n := i) (hGUValid i) hpGU (by rw [hstat, hgenv]; rfl) (henum "nghttp3_get_uvarint")) n
+        (fun i => get_varint_body (n := i) (hGUValid i) hpGU (by rw [hstat, hgenv]; rfl) (henum "nghttp3_get_uvarint" (by decide))) n
       by_cases hbe : bd = bp
       · subst hbe
         rw [hbd, Option.some.injEq] at hbp; subst hbp
@@ -510,7 +512,7 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
     have hterm := terminatesSafely_of_safe_call (fun s => s == "nghttp3_get_uvarint") hd hfGV (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_get_varint] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; subst hg; exact hctGU) hsafe
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctGU) hsafe
     refine ⟨hsafe, hterm, ?_⟩
     intro rv m' os' hstar
     obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
@@ -557,7 +559,7 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
         (fun i => put_uvarint_body (n := i) (hP16Valid i) (hP32Valid i) (hP64Valid i)
           hpP16 hpP32 hpP64
           (by rw [hstat, hgenv]; rfl) (by rw [hstat, hgenv]; rfl) (by rw [hstat, hgenv]; rfl)
-          (henum _) (henum _) (henum _)) n
+          (henum _ (by decide)) (henum _ (by decide)) (henum _ (by decide))) n
       have hsInit' : PCMSt m (putUvarintSpec.pre (bp, offP.toInt.toNat, v)
           [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u64 v])
           (frameHalfPCM m (writes [.ptr bp offP])) := by
@@ -576,7 +578,7 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
       hd hfPU (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_put_uvarint] at hp; rcases hp with rfl | rfl <;> rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; rcases hsym with ((rfl | rfl) | rfl) | rfl <;> rfl)
-      (fun g _ => henum g)
+      (fun g hg => henum g (by simp at hg; rcases hg with ((rfl | rfl) | rfl) | rfl <;> rfl))
       (fun g hg => by
         simp at hg
         rcases hg with ((rfl | rfl) | rfl) | rfl
@@ -629,7 +631,7 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
     have hterm := terminatesSafely_of_safe_call (fun s => s == "__assert_fail") hd hfPUL (by decide)
       (by intro p hp; simp [convTU_fn_nghttp3_put_uvarintlen] at hp; subst hp; rfl)
       (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g _ => henum g) (fun g hg => by simp at hg; subst hg; exact hctAssert) hsafe
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctAssert) hsafe
     refine ⟨hsafe, hterm, ?_⟩
     intro rv m' os' hstar
     obtain ⟨_, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)

@@ -173,7 +173,7 @@ c_fn static int ispow2(size_t n) {
 
 c_fn int nghttp3_ringbuf_init(nghttp3_ringbuf * rb, size_t nmemb, size_t size, const nghttp3_mem * mem) {
   if (nmemb) {
-    ((void)(sizeof(((ispow2(nmemb)) ? 1 : 0))), __c_stmt_expr({ if (ispow2(nmemb)) { } else __assert_fail("ispow2(nmemb)", __FILE__, 44, __PRETTY_FUNCTION__); }));
+    if (ispow2(nmemb)) { } else { __assert_fail("ispow2(nmemb)", __FILE__, 44, __PRETTY_FUNCTION__); }
     rb->buf = nghttp3_mem_malloc(mem, nmemb * size);
     if (rb->buf == ((void *)0)) {
       return -901;
@@ -218,17 +218,17 @@ c_fn void nghttp3_ringbuf_pop_front(nghttp3_ringbuf * rb) {
 }
 
 c_fn void nghttp3_ringbuf_pop_back(nghttp3_ringbuf * rb) {
-  ((void)(sizeof(((rb->len) ? 1 : 0))), __c_stmt_expr({ if (rb->len) { } else __assert_fail("rb->len", __FILE__, 96, __PRETTY_FUNCTION__); }));
+  if (rb->len) { } else { __assert_fail("rb->len", __FILE__, 96, __PRETTY_FUNCTION__); }
   .-rb->len;
 }
 
 c_fn void nghttp3_ringbuf_resize(nghttp3_ringbuf * rb, size_t len) {
-  ((void)(sizeof(((len <= rb->nmemb) ? 1 : 0))), __c_stmt_expr({ if (len <= rb->nmemb) { } else __assert_fail("len <= rb->nmemb", __FILE__, 101, __PRETTY_FUNCTION__); }));
+  if (len <= rb->nmemb) { } else { __assert_fail("len <= rb->nmemb", __FILE__, 101, __PRETTY_FUNCTION__); }
   rb->len = len;
 }
 
 c_fn void * nghttp3_ringbuf_get(nghttp3_ringbuf * rb, size_t offset) {
-  ((void)(sizeof(((offset < rb->len) ? 1 : 0))), __c_stmt_expr({ if (offset < rb->len) { } else __assert_fail("offset < rb->len", __FILE__, 106, __PRETTY_FUNCTION__); }));
+  if (offset < rb->len) { } else { __assert_fail("offset < rb->len", __FILE__, 106, __PRETTY_FUNCTION__); }
   offset = (rb->first + offset) & (rb->nmemb - 1);
   return &rb->buf[offset * rb->size];
 }
@@ -242,7 +242,7 @@ c_fn int nghttp3_ringbuf_reserve(nghttp3_ringbuf * rb, size_t nmemb) {
   if (rb->nmemb >= nmemb) {
     return 0;
   }
-  ((void)(sizeof(((ispow2(nmemb)) ? 1 : 0))), __c_stmt_expr({ if (ispow2(nmemb)) { } else __assert_fail("ispow2(nmemb)", __FILE__, 122, __PRETTY_FUNCTION__); }));
+  if (ispow2(nmemb)) { } else { __assert_fail("ispow2(nmemb)", __FILE__, 122, __PRETTY_FUNCTION__); }
   buf = nghttp3_mem_malloc(rb->mem, nmemb * rb->size);
   if (buf == ((void *)0)) {
     return -901;

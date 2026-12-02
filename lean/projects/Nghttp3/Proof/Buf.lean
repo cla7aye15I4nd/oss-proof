@@ -74,7 +74,7 @@ private theorem default_free_body (prog : Prog)
     (hfn_free : prog.fns "free" = none)
     (hproto_free : prog.fnProtos "free" = some (.void, [.ptr .void], false))
     (hlookup_free : (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none)
-    (henum : ∀ x, enumConst? prog.tags x = none) :
+    (henum : ∀ x, isNgEnum x = false → enumConst? prog.tags x = none) :
     vcFn prog strict (SpecEnv.insert (freeSpec hfn_free (fun _ _ _ _ => Iff.rfl))
       (SpecEnv.empty prog strict Libc.ExtStep))
       memTU_fn_default_free (annotateCStmt {} memTU_fn_default_free.body)
@@ -93,7 +93,7 @@ private theorem default_free_body (prog : Prog)
   iterate 6 vc_unfold
   refine ⟨hud_def, ?_⟩
   iterate 4 vc_unfold
-  rw [hlookup_free, henum, hproto_free]
+  rw [hlookup_free, henum _ (by decide), hproto_free]
   simp only [Option.map, SpecEnv.insert_apply, freeSpec, CallSpec.of_ext,
     CTy.unqual, List.map, coerceCallArgs, castVal, CTy.isVoid, CTy.intKind?, bind, Option.bind]
   refine ⟨rfl, rfl, rfl, rfl, hptr_def, ?_⟩
@@ -106,7 +106,7 @@ private def defaultFreeSpec (prog : Prog)
     (hfn_free : prog.fns "free" = none)
     (hproto_free : prog.fnProtos "free" = some (.void, [.ptr .void], false))
     (hlookup_free : (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none)
-    (henum : ∀ x, enumConst? prog.tags x = none) :
+    (henum : ∀ x, isNgEnum x = false → enumConst? prog.tags x = none) :
     CallSpec prog strict Libc.ExtStep :=
   CallSpec.of_vcFn
     (SpecEnv.insert (freeSpec hfn_free (fun _ _ _ _ => Iff.rfl))
@@ -201,7 +201,7 @@ private theorem mem_free_body (prog : Prog)
     (hfn_free : prog.fns "free" = none)
     (hproto_free : prog.fnProtos "free" = some (.void, [.ptr .void], false))
     (hlookup_free : (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none)
-    (henum : ∀ x, enumConst? prog.tags x = none)
+    (henum : ∀ x, isNgEnum x = false → enumConst? prog.tags x = none)
     (hlay_ud : fieldLayout? prog.tags (.structTy "nghttp3_mem") "user_data" = some (0, .ptr .void))
     (hlay_free : fieldLayout? prog.tags (.structTy "nghttp3_mem") "free" =
       some (16, .typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false))) :
@@ -253,7 +253,7 @@ private def memFreeSpec (prog : Prog)
     (hfn_free : prog.fns "free" = none)
     (hproto_free : prog.fnProtos "free" = some (.void, [.ptr .void], false))
     (hlookup_free : (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none)
-    (henum : ∀ x, enumConst? prog.tags x = none)
+    (henum : ∀ x, isNgEnum x = false → enumConst? prog.tags x = none)
     (hlay_ud : fieldLayout? prog.tags (.structTy "nghttp3_mem") "user_data" = some (0, .ptr .void))
     (hlay_m : ∃ off ty, fieldLayout? prog.tags (.structTy "nghttp3_mem") "malloc" = some (off, ty) ∧
       ∃ r ps var, ty.unqual = .fnPtr r ps var)
@@ -662,7 +662,7 @@ theorem free_body (prog : Prog) (owned : BlockSet) (mEntry : Mem) (buf mem : Val
     (hlookup_ini : (prog.fnStatics "nghttp3_buf_free" ++ prog.globalEnv).lookup "inibuf" = some (4, inibufTy))
     (hlookup_mf : (prog.fnStatics "nghttp3_buf_free" ++ prog.globalEnv).lookup "nghttp3_mem_free" = none)
     (hlookup_free : (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none)
-    (henum : ∀ x, enumConst? prog.tags x = none)
+    (henum : ∀ x, isNgEnum x = false → enumConst? prog.tags x = none)
     (hB : fieldLayout? prog.tags (.structTy "nghttp3_buf") "begin" = some (0, .ptr u8Ty))
     (hlay_ud : fieldLayout? prog.tags (.structTy "nghttp3_mem") "user_data" = some (0, .ptr .void))
     (hlay_m : ∃ off ty, fieldLayout? prog.tags (.structTy "nghttp3_mem") "malloc" = some (off, ty) ∧
@@ -729,7 +729,7 @@ theorem free_body (prog : Prog) (owned : BlockSet) (mEntry : Mem) (buf mem : Val
       unfold vcBinary
       simp only [CTy.isPtr, CTy.unqual, hcmp, vcBranch, vcTruthy]
       refine ⟨fun h => False.elim (h rfl), fun _ => ?_⟩
-      rw [hlookup_mf, henum, hproto_mf]; dsimp only
+      rw [hlookup_mf, henum _ (by decide), hproto_mf]; dsimp only
       simp only [Option.map, SpecEnv.insert_apply, memFreeSpec, CallSpec.of_vcFn, CallSpec.of_vcFn_frame,
         memTU_fn_nghttp3_mem_free, CTy.unqual, List.map]
       refine ⟨rfl, rfl, rfl, rfl, ?_⟩

@@ -36,9 +36,7 @@ def errorResult : Int → String × UInt64
 /-- The returned read-only global contains every byte of the message and its terminating zero. -/
 def ErrorMessage (m : Mem) (msg : String) (p : Val) : Prop :=
   ∃ b blk, p = .ptr b 0 ∧ m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧
-    blk.size = msg.utf8ByteSize + 1 ∧
-    ∀ i ≤ msg.utf8ByteSize, blk.bytes i = .byte ((msg.toUTF8[i]?).getD 0)
-
+    blk.size = msg.utf8ByteSize + 1 ∧ ∀ i ≤ msg.utf8ByteSize, blk.bytes i = .byte ((msg.toUTF8[i]?).getD 0)
 def ErrorText (m : Mem) (code : Int32) (p : Val) : Prop := ErrorMessage m (errorResult code.toInt).1 p
 def QuicError (code : Int32) (ret : UInt64) : Prop := ret = (errorResult code.toInt).2
 def FatalError (code ret : Int32) : Prop := ret = if code.toInt < -900 then 1 else 0
@@ -48,17 +46,11 @@ def vecLenAt (m : Mem) (p : Val) (i : Nat) : Option (BitVec 64) := do
   let .ptr b off := p | none
   let .int .u64 v ← Sem.readVal [] m b (Int64.ofInt (off.toInt + (16 * i : Nat) + 8)) (.int .u64) | none
   return v
-
-/-- An empty vector imposes no memory obligation. Only lengths need to be initialized. -/
 def ValidVec (m : Mem) (p : Val) (n : UInt64) : Prop :=
   n.toNat = 0 ∨ ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
-    Mem.inBounds blk off (16 * n.toNat) ∧ Mem.isAligned blk off 8 ∧
-    ∀ i < n.toNat, (vecLenAt m p i).isSome
-
+    Mem.inBounds blk off (16 * n.toNat) ∧ Mem.isAligned blk off 8 ∧ ∀ i < n.toNat, (vecLenAt m p i).isSome
 def vecSum (m : Mem) (p : Val) : Nat → BitVec 64
-  | 0 => 0
-  | i + 1 => vecSum m p i + (vecLenAt m p i).getD 0
-
+  | 0 => 0 | i + 1 => vecSum m p i + (vecLenAt m p i).getD 0
 def VecTotal (m : Mem) (p : Val) (n ret : UInt64) : Prop := ret.toBitVec = vecSum m p n.toNat
 
 /-- The five fields of the static default allocator object. -/
@@ -69,42 +61,32 @@ def DefaultMemInfo (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   readField? tags m p "nghttp3_mem" "calloc" = some (.fnPtr "default_calloc") ∧
   readField? tags m p "nghttp3_mem" "realloc" = some (.fnPtr "default_realloc")
 
-/-- Writable `nghttp3_buf` struct cell disjoint from library globals. -/
+/-- Writable `nghttp3_buf` struct cell, 1-byte sentinel global `inibuf`, and buffer contracts. -/
 def BufCell (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
   TypedCell tags m p (.structTy "nghttp3_buf") ∧ DisjointFrom p owned
-
-/-- The 1-byte read-only sentinel global `inibuf` used by empty `nghttp3_buf` values. -/
 def BufSentinel (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
   ∃ b blk, p = .ptr b 0 ∧ owned b ∧ m.blocks b = some blk ∧ blk.perm = .ro ∧ blk.size = 1
-
 def BufInitPost (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf : Val) : Prop :=
   ∃ p, BufSentinel owned m p ∧
     readField? tags m buf "nghttp3_buf" "begin" = some p ∧ readField? tags m buf "nghttp3_buf" "end" = some p ∧
     readField? tags m buf "nghttp3_buf" "pos" = some p ∧ readField? tags m buf "nghttp3_buf" "last" = some p
-
 def BufFreePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf mem : Val) : Prop :=
   ∃ p, readField? tags m buf "nghttp3_buf" "begin" = some p ∧
     (BufSentinel owned m p ∨ (DefaultMemInfo tags m mem ∧
       (p = .null ∨ ∃ b blk, p = .ptr b 0 ∧ ¬ owned b ∧ m.blocks b = some blk ∧ blk.kind = .heap)))
-
 def bufFreeWrites (tags : TypeEnv) (m : Mem) (buf : Val) : BlockSet :=
   fun b => readField? tags m buf "nghttp3_buf" "begin" = some (.ptr b 0)
-
 def BufFreePost (tags : TypeEnv) (owned : BlockSet) (m m' : Mem) (buf : Val) : Prop :=
   ∀ p, readField? tags m buf "nghttp3_buf" "begin" = some p →
     ((BufSentinel owned m p ∨ p = .null) → ∀ b, m'.blocks b = m.blocks b) ∧
     (∀ b, p = .ptr b 0 → ¬ BufSentinel owned m p → m'.blocks b = none)
-
 def BufSpan (tags : TypeEnv) (m : Mem) (buf : Val) (hiFld loFld : String) : Prop :=
   ∃ b blk o1 o2, readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
     readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧ m.blocks b = some blk ∧
     0 ≤ o1.toInt ∧ o1.toInt ≤ blk.size ∧ 0 ≤ o2.toInt ∧ o2.toInt ≤ blk.size
-
 def BufSpanVal (tags : TypeEnv) (m : Mem) (buf : Val) (hiFld loFld : String) (ret : UInt64) : Prop :=
   ∃ b o1 o2, readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
-    readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧
-    ret.toBitVec = BitVec.ofInt 64 (o1.toInt - o2.toInt)
-
+    readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧ ret.toBitVec = BitVec.ofInt 64 (o1.toInt - o2.toInt)
 def BufLeftPre (tags : TypeEnv) (m : Mem) (buf : Val) : Prop := BufSpan tags m buf "end" "last"
 def BufLeftPost (tags : TypeEnv) (m : Mem) (buf : Val) (ret : UInt64) : Prop := BufSpanVal tags m buf "end" "last" ret
 def BufLenPre (tags : TypeEnv) (m : Mem) (buf : Val) : Prop := BufSpan tags m buf "last" "pos"
@@ -148,5 +130,22 @@ def PutUvarintPre (owned : BlockSet) (m : Mem) (p : Val) (n : UInt64) : Prop :=
   n.toNat < 2 ^ 62 ∧ Writable m p (putUvarintLen n) ∧ DisjointFrom p owned
 def PutUvarintPost (m' : Mem) (p : Val) (n : UInt64) (ret : Val) : Prop :=
   PtrAddVal p (putUvarintLen n) ret ∧ ∃ bs, VarintAt m' p bs ∧ bs.length = putUvarintLen n ∧ uvarintVal bs = n
+
+/-- Effective byte length and versioned defaults for `nghttp3_settings` (ABI versions 1..4 per `nghttp3.h`). -/
+def settingsLen : Int → Nat | 1 => 34 | 2 => 48 | 3 => 64 | 4 => 72 | _ => 0
+def SettingsDefaultPre (owned : BlockSet) (m : Mem) (ver : Int32) (p : Val) : Prop :=
+  ver.toInt ∈ ([1, 2, 3, 4] : List Int) ∧ Writable m p (settingsLen ver.toInt) ∧
+  (∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧ Mem.isAligned blk off 8) ∧ DisjointFrom p owned
+def SettingsDefaultPost (tags : TypeEnv) (m' : Mem) (ver : Int32) (p : Val) : Prop :=
+  readField? tags m' p "nghttp3_settings" "max_field_section_size" = some (.int .u64 ((1#64 <<< 62) - 1#64)) ∧
+  readField? tags m' p "nghttp3_settings" "qpack_encoder_max_dtable_capacity" = some (.int .u64 4096#64) ∧
+  readField? tags m' p "nghttp3_settings" "qpack_max_dtable_capacity" = some (.int .u64 0#64) ∧
+  readField? tags m' p "nghttp3_settings" "qpack_blocked_streams" = some (.int .u64 0#64) ∧
+  readField? tags m' p "nghttp3_settings" "enable_connect_protocol" = some (.int .u8 0#8) ∧
+  readField? tags m' p "nghttp3_settings" "h3_datagram" = some (.int .u8 0#8) ∧
+  (ver.toInt ≥ 2 → readField? tags m' p "nghttp3_settings" "origin_list" = some .null) ∧
+  (ver.toInt ≥ 3 → readField? tags m' p "nghttp3_settings" "glitch_ratelim_burst" = some (.int .u64 1000#64) ∧
+    readField? tags m' p "nghttp3_settings" "glitch_ratelim_rate" = some (.int .u64 33#64)) ∧
+  (ver.toInt ≥ 4 → readField? tags m' p "nghttp3_settings" "qpack_indexing_strat" = some (.int .u32 0#32))
 
 end Nghttp3.Spec
