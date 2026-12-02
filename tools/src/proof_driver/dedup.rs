@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::json::{to_pretty_string, JsonValue};
-use crate::parser::{
+use super::json::{to_pretty_string, JsonValue};
+use super::parser::{
     format_hash_hex, parse_files_parallel, tokenize, DefineConst, DiscoveredFile, GlobalDecl,
     MacroDecl, ParsedFn, ParsedUnit, StructDecl, TokKind,
 };

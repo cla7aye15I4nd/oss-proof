@@ -12,7 +12,6 @@ mod types;
 mod tests;
 
 use std::collections::HashSet;
-use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -47,7 +46,7 @@ struct CliArgs {
 
 fn print_usage() {
     eprintln!(
-        "Usage: c2lean <input.c> --namespace <Lean.Ns> --tu <tuName> [OPTIONS] [-- <clang flags>...]\n\
+        "Usage: oss-proof c2lean <input.c> --namespace <Lean.Ns> --tu <tuName> [OPTIONS] [-- <clang flags>...]\n\
          \n\
          Options:\n\
            --namespace <NS>           Lean namespace (required)\n\
@@ -335,9 +334,8 @@ fn run(args: CliArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let raw: Vec<String> = env::args().skip(1).collect();
-    let parsed = match parse_args(raw) {
+pub fn run_from_args(raw: &[String]) -> ExitCode {
+    let parsed = match parse_args(raw.to_vec()) {
         Ok(Some(a)) => a,
         Ok(None) => return ExitCode::SUCCESS,
         Err(msg) => {

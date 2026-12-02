@@ -60,8 +60,8 @@ class _MockPipeline:
     def fake_invoke(self, cmd, cwd, log, timeout):
         cmd_strs = [str(c) for c in cmd]
         log.parent.mkdir(parents=True, exist_ok=True)
-        # 1. Mock Rust c2lean invocation
-        if cmd_strs and Path(cmd_strs[0]).name == "c2lean":
+        # 1. Mock Rust `oss-proof c2lean` invocation
+        if len(cmd_strs) >= 2 and Path(cmd_strs[0]).name == "oss-proof" and cmd_strs[1] == "c2lean":
             out_path = Path(cmd_strs[cmd_strs.index("--out") + 1])
             idx_path = Path(cmd_strs[cmd_strs.index("--function-index") + 1])
             ns = cmd_strs[cmd_strs.index("--namespace") + 1]
@@ -130,8 +130,8 @@ tb._real_invoke_for_test = tb.invoke
 
 def _make_fake_frontend(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
-    binary = path / "c2lean"
-    binary.write_text("#!/bin/sh\n# mock c2lean\n", encoding="utf-8")
+    binary = path / "oss-proof"
+    binary.write_text("#!/bin/sh\n# mock oss-proof\n", encoding="utf-8")
     binary.chmod(0o755)
     return path
 

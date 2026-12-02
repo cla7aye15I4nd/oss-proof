@@ -7,8 +7,8 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::json::{quote_json_string, JsonValue};
-use crate::types::is_word_byte;
+use super::json::{quote_json_string, JsonValue};
+use super::types::is_word_byte;
 
 pub fn canonicalize_cached(cache: &mut HashMap<String, String>, path: &str) -> String {
     if let Some(existing) = cache.get(path) {

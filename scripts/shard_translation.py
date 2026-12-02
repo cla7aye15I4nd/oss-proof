@@ -915,14 +915,15 @@ def cmd_cache_key(args: argparse.Namespace) -> int:
 
 
 C2LEAN_HASH_GLOBS = (
-    "tools/c2lean/Cargo.toml",
-    "tools/c2lean/Cargo.lock",
-    "tools/c2lean/src/**/*.rs",
+    "tools/Cargo.toml",
+    "tools/Cargo.lock",
+    "tools/src/main.rs",
+    "tools/src/c2lean/**/*.rs",
 )
 
 
 def compute_c2lean_hash(root: Path = ROOT) -> str:
-    """Compute a deterministic SHA-256 over the pure-std Rust `tools/c2lean/` sources."""
+    """Compute a deterministic SHA-256 over the pure-std Rust `tools/src/c2lean/` sources."""
     files: set[Path] = set()
     for pat in C2LEAN_HASH_GLOBS:
         if "*" in pat:
@@ -932,7 +933,7 @@ def compute_c2lean_hash(root: Path = ROOT) -> str:
             if p.is_file():
                 files.add(p)
     if not files:
-        raise FileNotFoundError(f"no tools/c2lean files found under {root}")
+        raise FileNotFoundError(f"no tools/src/c2lean files found under {root}")
     h = hashlib.sha256()
     for path in sorted(files, key=lambda p: str(p.relative_to(root))):
         rel = _normalize_relpath(str(path.relative_to(root)))
@@ -944,7 +945,7 @@ def compute_c2lean_hash(root: Path = ROOT) -> str:
 
 
 def compute_c2lean_pin(root: Path = ROOT, cfg: dict[str, Any] | None = None) -> str:
-    """Compute a short deterministic pin hash over `tools/c2lean/` sources."""
+    """Compute a short deterministic pin hash over `tools/src/c2lean/` sources."""
     _ = cfg
     return compute_c2lean_hash(root)[:16]
 

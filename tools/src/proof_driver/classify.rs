@@ -15,9 +15,9 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Mutex;
 use std::thread;
 
-use crate::dag::CallGraphResult;
-use crate::dedup::{CanonicalFn, DedupLibrary};
-use crate::parser::{find_matching, tokenize, TokKind, Token};
+use super::dag::CallGraphResult;
+use super::dedup::{CanonicalFn, DedupLibrary};
+use super::parser::{find_matching, tokenize, TokKind, Token};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {

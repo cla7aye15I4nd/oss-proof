@@ -18,10 +18,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::thread;
 
-use crate::classify::{FnAnalysis, Tier};
-use crate::dedup::{CanonicalFn, DedupLibrary, LibraryDecls};
-use crate::json::{to_pretty_string, JsonValue};
-use crate::parser::{
+use super::classify::{FnAnalysis, Tier};
+use super::dedup::{CanonicalFn, DedupLibrary, LibraryDecls};
+use super::json::{to_pretty_string, JsonValue};
+use super::parser::{
     find_matching, join_tokens, parse_c_int_literal, tokenize, GlobalDecl, StructDecl, TokKind,
     Token,
 };

@@ -1,0 +1,7 @@
+[package]
+name = "oss-proof"
+version = "0.1.0"
+edition = "2021"
+description = "Unified pure-std Rust tooling for oss-proof (c2lean, proof-driver, symbol-audit)"
+
+[dependencies]

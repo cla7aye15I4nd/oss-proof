@@ -6,9 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::elf::{run_readelf_syms, ElfSymbolTable};
-use crate::json::{self, JsonValue};
-use crate::lean::{analyze_lean_project, LakefileConfig};
+use super::elf::{run_readelf_syms, ElfSymbolTable};
+use super::json::{self, JsonValue};
+use super::lean::{analyze_lean_project, LakefileConfig};
 
 #[derive(Debug, Clone, Default)]
 pub struct ProjectExclusions {

@@ -6,13 +6,13 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::audit::{
+use super::audit::{
     audit_project, audit_project_with_elf, discover_projects, ExclusionsManifest,
 };
-use crate::elf::{parse_readelf_syms, run_readelf_syms};
-use crate::json::{self, JsonValue};
-use crate::lean::{parse_lakefile, parse_libc_model, LakefileConfig};
-use crate::{detect_repo_root, format_json, format_markdown, run_cli, DEFAULT_EXCLUSIONS_REL, LIBC_MODEL_REL};
+use super::elf::{parse_readelf_syms, run_readelf_syms};
+use super::json::{self, JsonValue};
+use super::lean::{parse_lakefile, parse_libc_model, LakefileConfig};
+use super::{detect_repo_root, format_json, format_markdown, run_cli, DEFAULT_EXCLUSIONS_REL, LIBC_MODEL_REL};
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -740,7 +740,7 @@ int cross_pub(int x) { return puts(exported_banner) + x; }
     let root = repo_root();
     let libc = parse_libc_model(&root.join(LIBC_MODEL_REL)).unwrap();
     let manifest = ExclusionsManifest::load(&root.join(DEFAULT_EXCLUSIONS_REL)).unwrap();
-    let res = crate::audit::audit_archive_standalone(&[archive], &libc, &manifest).unwrap();
+    let res = super::audit::audit_archive_standalone(&[archive], &libc, &manifest).unwrap();
     assert!(res.modeled_imports.contains(&"malloc".to_string()));
     assert!(res.modeled_imports.contains(&"free".to_string()));
     assert!(res.unmodeled_imports.contains(&"puts".to_string()));

@@ -114,4 +114,4 @@ translation-round:
 # Unified ELF export symbol and external libc import coverage audit (pure std Rust CLI).
 SYMBOL_AUDIT_FLAGS ?=
 check-symbols:
-	$(CARGO) run --release --manifest-path tools/symbol-audit/Cargo.toml -- --all $(SYMBOL_AUDIT_FLAGS)
+	$(CARGO) run --release --manifest-path tools/Cargo.toml -- symbol-audit --all $(SYMBOL_AUDIT_FLAGS)

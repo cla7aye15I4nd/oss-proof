@@ -315,7 +315,7 @@ def generate(args, batch, row, work, cache_ctx=None):
             cache_ctx.record_miss()
 
     c2lean_bin = resolve_c2lean_binary(args.frontend)
-    cmd = [c2lean_bin, "--self-contained",
+    cmd = [c2lean_bin, "c2lean", "--self-contained",
            "--project-headers", batch["build"]["source"], "--generated-headers",
            Path(batch["build"]["database"]).parent, "--function-index", work / "index.json",
            "--clang", cc, "--namespace", ns, "--tu", "sourceTU",
@@ -1118,7 +1118,7 @@ def main(argv=None):
     parser.add_argument("--database", type=Path)
     parser.add_argument("--archive", type=Path, action="append")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--frontend", type=Path, help="built Rust c2lean binary or frontend directory (defaults to tools/c2lean/target/release/c2lean)")
+    parser.add_argument("--frontend", type=Path, help="built Rust oss-proof binary or frontend directory (defaults to tools/target/release/oss-proof)")
     parser.add_argument("--engine", choices=["frontend", "proof"], default="frontend")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=600, help="seconds per tool invocation")

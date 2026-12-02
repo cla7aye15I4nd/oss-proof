@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "c2lean"
+name = "oss-proof"
 version = "0.1.0"

@@ -4,14 +4,14 @@ use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use crate::clang_ast::{
+use super::clang_ast::{
     const_int, declarations_with_sources, fold_initialisers, load_ast_from_reader,
     parse_offsetof_from_preprocessed, parse_text_ast_from_reader, split_top,
 };
-use crate::emit_dsl::{C2Lean, Config};
-use crate::headers::{parse_diagnostic_pragma, parse_line_marker, HeaderContext};
-use crate::json::{parse_str, JsonValue};
-use crate::types::{
+use super::emit_dsl::{C2Lean, Config};
+use super::headers::{parse_diagnostic_pragma, parse_line_marker, HeaderContext};
+use super::json::{parse_str, JsonValue};
+use super::types::{
     find_anon_record_types, fn_type_parts, match_ptr_to_array, split_ptr_type,
     strip_outer_restrict, TypeState,
 };

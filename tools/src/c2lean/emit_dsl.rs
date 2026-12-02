@@ -5,10 +5,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::clang_ast::{declarations_with_sources, split_top};
-use crate::headers::{realpath_string, HeaderContext};
-use crate::json::JsonValue;
-use crate::types::{
+use super::clang_ast::{declarations_with_sources, split_top};
+use super::headers::{realpath_string, HeaderContext};
+use super::json::JsonValue;
+use super::types::{
     collapse_ws, find_anon_record_types, fn_type_parts, has_word, is_ident_start, is_word_byte,
     match_ptr_to_array, replace_anon_enum_types, replace_anon_typedef_tags, replace_ident_star,
     replace_unnamed_record_in_cast, replace_va_list_tag_ptr, replace_words,

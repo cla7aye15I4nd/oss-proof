@@ -12,8 +12,8 @@ from compression_objects import targets
 import shard_translation as st
 
 ROOT = Path(__file__).resolve().parents[1]
-RUST_C2LEAN_DIR = ROOT / "tools/c2lean"
-RUST_C2LEAN_BIN = RUST_C2LEAN_DIR / "target/release/c2lean"
+RUST_TOOLS_DIR = ROOT / "tools"
+RUST_OSS_PROOF_BIN = RUST_TOOLS_DIR / "target/release/oss-proof"
 
 
 def run(*args, **kwargs):
@@ -27,32 +27,32 @@ def find_cargo():
     home_cargo = Path.home() / ".cargo/bin/cargo"
     if home_cargo.is_file():
         return str(home_cargo)
-    raise ValueError("cargo executable missing; required to build tools/c2lean")
+    raise ValueError("cargo executable missing; required to build tools/Cargo.toml")
 
 
 def resolve_c2lean_binary(frontend):
-    """Locate the compiled Rust `c2lean` binary from a file path, frontend dir, or default build."""
+    """Locate the compiled Rust `oss-proof` binary from a file path, frontend dir, or default build."""
     if frontend is None:
-        return RUST_C2LEAN_BIN
+        return RUST_OSS_PROOF_BIN
     path = Path(frontend)
     if path.is_file():
         return path
-    for candidate in (path / "c2lean", path / "target/release/c2lean"):
+    for candidate in (path / "oss-proof", path / "target/release/oss-proof"):
         if candidate.is_file():
             return candidate
-    return path / "c2lean"
+    return path / "oss-proof"
 
 
 def build_frontend(dest):
-    """Build the pure-std Rust `tools/c2lean` binary and stage it into `dest`."""
+    """Build the pure-std Rust `tools/` (`oss-proof`) binary and stage it into `dest`."""
     cargo = find_cargo()
-    run(cargo, "build", "--release", "--manifest-path", str(RUST_C2LEAN_DIR / "Cargo.toml"), cwd=ROOT)
+    run(cargo, "build", "--release", "--manifest-path", str(RUST_TOOLS_DIR / "Cargo.toml"), cwd=ROOT)
     digest = st.compute_c2lean_hash(ROOT)
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
-    staged = dest / "c2lean"
-    if staged.resolve() != RUST_C2LEAN_BIN.resolve():
-        shutil.copy2(RUST_C2LEAN_BIN, staged)
+    staged = dest / "oss-proof"
+    if staged.resolve() != RUST_OSS_PROOF_BIN.resolve():
+        shutil.copy2(RUST_OSS_PROOF_BIN, staged)
     (dest / "c2lean.sha256").write_text(digest + "\n", encoding="utf-8")
     return digest
 
@@ -78,12 +78,12 @@ def checkout(dest, url, commit, cache, patch, mirrors=()):
 
 
 def verify_frontend(dest, pins=None):
-    """Verify the staged Rust `c2lean` binary matches the current `tools/c2lean/` sources."""
+    """Verify the staged Rust `oss-proof` binary matches the current `tools/src/c2lean/` sources."""
     _ = pins
     digest = st.compute_c2lean_hash(ROOT)
     binary = resolve_c2lean_binary(dest)
     if not binary.is_file():
-        raise ValueError("c2lean binary missing; run scripts/translation_build.py frontend")
+        raise ValueError("oss-proof binary missing; run scripts/translation_build.py frontend")
     if dest is not None:
         stamp = Path(dest) / "c2lean.sha256"
         if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() != digest:

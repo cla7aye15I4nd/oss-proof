@@ -16,8 +16,8 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::json::JsonValue;
-use crate::parser::{tokenize, TokKind};
+use super::json::JsonValue;
+use super::parser::{tokenize, TokKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerifyStatus {
