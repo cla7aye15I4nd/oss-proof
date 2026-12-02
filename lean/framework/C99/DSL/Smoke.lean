@@ -276,6 +276,107 @@ example (old value : Nat) :
   simp [replaceFieldBits, fieldBits]
   omega
 
+-- Regression tests for `replaceFieldBits` at `shift > 0` and multi-byte widths.
+example : replaceFieldBits 0 4 4 3 = 48 := by decide
+example : replaceFieldBits 0xA5 4 4 3 = 0x35 := by decide
+example : replaceFieldBits 0xA5 4 4 0x13 = 0x35 := by decide
+example : replaceFieldBits 0xDEBC3A 12 4 0x567 = 0xDE567A := by decide
+example : fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 12 4 = 0x567 := by decide
+example : fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 4 0 = 0xA := by decide
+example : fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 8 16 = 0xDE := by decide
+
+private theorem replaceFieldBits_decomp (raw w sh v : Nat) :
+    replaceFieldBits raw w sh v =
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by
+  unfold replaceFieldBits fieldBits
+  rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  have hdiv1 : raw = raw % 2 ^ sh + (raw / 2 ^ sh) * 2 ^ sh := by
+    have := Nat.div_add_mod raw (2 ^ sh); rw [Nat.mul_comm] at this; omega
+  have hdiv2 : raw / 2 ^ sh = (raw / 2 ^ sh) % 2 ^ w + ((raw / 2 ^ sh) / 2 ^ w) * 2 ^ w := by
+    have := Nat.div_add_mod (raw / 2 ^ sh) (2 ^ w); rw [Nat.mul_comm] at this; omega
+  have hdiv3 : (raw / 2 ^ sh) / 2 ^ w = raw / 2 ^ (sh + w) := by
+    rw [Nat.div_div_eq_div_mul, ← Nat.pow_add]
+  have hmul : (raw / 2 ^ sh) * 2 ^ sh =
+      ((raw / 2 ^ sh) % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by
+    calc (raw / 2 ^ sh) * 2 ^ sh
+        = ((raw / 2 ^ sh) % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w) * 2 ^ sh := by
+            rw [← hdiv3, ← hdiv2]
+      _ = ((raw / 2 ^ sh) % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * (2 ^ w * 2 ^ sh) := by
+            rw [Nat.add_mul, Nat.mul_assoc]
+      _ = ((raw / 2 ^ sh) % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by
+            rw [Nat.mul_comm (2 ^ w) (2 ^ sh), ← Nat.pow_add]
+  have hraw : raw = raw % 2 ^ sh + ((raw / 2 ^ sh) % 2 ^ w) * 2 ^ sh +
+      (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by omega
+  omega
+
+/-- General bit-field round-trip for all `raw`, width `w`, shift `sh`, and value `v`. -/
+theorem fieldBits_replaceFieldBits (raw w sh v : Nat) :
+    fieldBits (replaceFieldBits raw w sh v) w sh = v % 2 ^ w := by
+  rw [replaceFieldBits_decomp]
+  unfold fieldBits
+  rw [Nat.shiftRight_eq_div_pow]
+  have hpow : (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) = ((raw / 2 ^ (sh + w)) * 2 ^ w) * 2 ^ sh := by
+    rw [Nat.pow_add, Nat.mul_comm (2 ^ sh) (2 ^ w), ← Nat.mul_assoc]
+  have hgroup :
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) =
+        raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w) := by
+    rw [hpow, Nat.add_assoc, ← Nat.add_mul, Nat.mul_comm _ (2 ^ sh)]
+  rw [hgroup, Nat.add_mul_div_left _ _ (Nat.two_pow_pos sh),
+      Nat.div_eq_of_lt (Nat.mod_lt raw (Nat.two_pow_pos sh)), Nat.zero_add,
+      Nat.mul_comm (raw / 2 ^ (sh + w)) (2 ^ w), Nat.add_mul_mod_self_left,
+      Nat.mod_eq_of_lt (Nat.mod_lt v (Nat.two_pow_pos w))]
+
+/-- Replacing bits `[sh, sh + w)` preserves any lower adjacent/disjoint field `[sh', sh' + w')`. -/
+theorem fieldBits_replaceFieldBits_lo {raw w sh v w' sh' : Nat}
+    (hdisj : sh' + w' ≤ sh) :
+    fieldBits (replaceFieldBits raw w sh v) w' sh' = fieldBits raw w' sh' := by
+  have hmod : ∀ x k : Nat, fieldBits (x + 2 ^ sh * k) w' sh' = fieldBits x w' sh' := by
+    intro x k
+    unfold fieldBits
+    rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+    have hsh : 2 ^ sh = 2 ^ sh' * (2 ^ w' * 2 ^ (sh - (sh' + w'))) := by
+      rw [← Nat.pow_add, ← Nat.pow_add, ← Nat.add_assoc, Nat.add_sub_cancel' hdisj]
+    have hmul : 2 ^ sh * k = 2 ^ sh' * (2 ^ w' * (2 ^ (sh - (sh' + w')) * k)) := by
+      rw [hsh, Nat.mul_assoc, Nat.mul_assoc]
+    rw [hmul, Nat.add_mul_div_left _ _ (Nat.two_pow_pos sh'), Nat.add_mul_mod_self_left]
+  have hpow : (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) = ((raw / 2 ^ (sh + w)) * 2 ^ w) * 2 ^ sh := by
+    rw [Nat.pow_add, Nat.mul_comm (2 ^ sh) (2 ^ w), ← Nat.mul_assoc]
+  have hgroup :
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) =
+        raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w) := by
+    rw [hpow, Nat.add_assoc, ← Nat.add_mul, Nat.mul_comm _ (2 ^ sh)]
+  have hraw : raw = raw % 2 ^ sh + 2 ^ sh * (raw / 2 ^ sh) := by
+    have := Nat.div_add_mod raw (2 ^ sh); omega
+  calc fieldBits (replaceFieldBits raw w sh v) w' sh'
+      = fieldBits (raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w)) w' sh' := by
+          rw [replaceFieldBits_decomp, hgroup]
+    _ = fieldBits (raw % 2 ^ sh) w' sh' := hmod _ _
+    _ = fieldBits (raw % 2 ^ sh + 2 ^ sh * (raw / 2 ^ sh)) w' sh' := (hmod _ _).symm
+    _ = fieldBits raw w' sh' := by rw [← hraw]
+
+/-- Replacing bits `[sh, sh + w)` preserves any upper adjacent/disjoint field `[sh', sh' + w')`. -/
+theorem fieldBits_replaceFieldBits_hi {raw w sh v w' sh' : Nat}
+    (hdisj : sh + w ≤ sh') :
+    fieldBits (replaceFieldBits raw w sh v) w' sh' = fieldBits raw w' sh' := by
+  rw [replaceFieldBits_decomp]
+  unfold fieldBits
+  rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+  have hlm : raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh < 2 ^ (sh + w) := by
+    have h1 : raw % 2 ^ sh < 2 ^ sh := Nat.mod_lt raw (Nat.two_pow_pos sh)
+    have h2 : v % 2 ^ w + 1 ≤ 2 ^ w := Nat.mod_lt v (Nat.two_pow_pos w)
+    have h3 : (v % 2 ^ w + 1) * 2 ^ sh ≤ 2 ^ w * 2 ^ sh := Nat.mul_le_mul_right _ h2
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (2 ^ w), ← Nat.pow_add] at h3
+    omega
+  have hdiv_step :
+      (raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w)) / 2 ^ (sh + w) =
+        raw / 2 ^ (sh + w) := by
+    rw [Nat.mul_comm (raw / 2 ^ (sh + w)) (2 ^ (sh + w)),
+        Nat.add_mul_div_left _ _ (Nat.two_pow_pos (sh + w)),
+        Nat.div_eq_of_lt hlm, Nat.zero_add]
+  have hpow : 2 ^ sh' = 2 ^ (sh + w) * 2 ^ (sh' - (sh + w)) := by
+    rw [← Nat.pow_add, Nat.add_sub_cancel' hdisj]
+  rw [hpow, ← Nat.div_div_eq_div_mul, hdiv_step, Nat.div_div_eq_div_mul]
+
 example : Sem.bitFieldVal (.int .i32) 2 3 = some (Sem.ofIntCast .i32 (-1)) := by cbv
 
 end C99.DSL.Smoke

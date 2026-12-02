@@ -1,0 +1,29 @@
+import C99.Tool
+import Rtmpdump.Safety
+
+namespace Rtmpdump.Tool
+
+def project : C99.Tool.Project where
+  name := "rtmpdump"
+  files := Rtmpdump.allFiles
+  audit := {
+    name := "rtmpdump"
+    root := `Rtmpdump
+    proofRoot := `Rtmpdump.Proof
+    goal := ``Rtmpdump.Spec.Goal.safety
+    proof := `Rtmpdump.Proof.safety
+    projectDir := "lean/projects/Rtmpdump"
+    statementFiles := ["lean/projects/Rtmpdump/Contract.lean", "lean/projects/Rtmpdump/Safety.lean"]
+    statementModules := [`Rtmpdump.Safety]
+    maxStatementLoc := 100
+    codeFiles := [
+      "lean/projects/Rtmpdump.lean",
+      "lean/projects/Rtmpdump/Code/librtmp/log.h.lean",
+      "lean/projects/Rtmpdump/Code/librtmp/log.c.lean"]
+    forbiddenTokens := ["RTMP_LogSetOutput", "RTMP_LogSetLevel", "RTMP_LogSetCallback",
+      "RTMP_LogGetLevel", "RTMP_debuglevel", "logTU"] }
+
+end Rtmpdump.Tool
+
+/-- `lake exe rtmpdump …` -/
+def main (args : List String) : IO UInt32 := C99.Tool.main Rtmpdump.Tool.project args

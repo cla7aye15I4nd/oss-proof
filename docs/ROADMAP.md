@@ -10,7 +10,7 @@ Renaming a module or changing a definition that proofs import costs a three-hour
 
 | Rule | Why |
 | --- | --- |
-| **Machine, language and proof engine are three libraries.** `Machine` is integers, memory and the libc model; `C99` is syntax, semantics, vocabulary and surface language; `VCGen` is an engine; code, contracts and statements never import an engine (enforced by `make check`). | A second engine, a second language, or a registry of proved functions must be addable without touching what is proved. |
+| **Machine, language and proof engines are separate libraries.** `Machine` is integers, memory and the libc model; `C99` is syntax, semantics, vocabulary and surface language; `VCGen` and `SepLogic` are independent engines; code, contracts and statements never import an engine (enforced by `make check`). | A new engine, a second language, or a registry of proved functions must be addable without touching what is proved. |
 | **Lemmas shared by all engines stay with the language** (`C99.Proof`: memory facts, `WPTerm`). | Every engine builds on exactly these. |
 | **The contract record and vocabulary belong to the language** (`C99.Contract`, `C99.Spec`), not to an engine. | Statements, and the composition of libraries, are stated with them alone. |
 | **`Safety.lean` is the statement; `Proof/` is the proof.** | A reader finds what is claimed without opening a proof. |
@@ -26,7 +26,7 @@ language  C99: syntax, semantics, printer            grows when a library uses C
 contract  vocabulary, contract record, statements    stated on machine and language only
 front end the C-like surface language                produces syntax trees; never trusted
 lemmas    facts about the semantics, `WPTerm`        what every engine builds on
-engines   VCGen (later others)                       how something is proved; interchangeable
+engines   VCGen, SepLogic (incl. SepLogic.PCM)       how something is proved; interchangeable, 0 TCB
 projects  code, contract, statement | proof          the left half never sees an engine
 ```
 
@@ -43,14 +43,14 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 1 | **A table per upstream** (URL, commit, patch, covered files), tool pins apart. | libpsl as the second upstream | done |
 | 2 | **Build configurations.** One library may be built under several sets of macro definitions or for several targets. Each changes the preprocessed source, so each is its own translation and proof: a file's identity is (configuration, path), with code under `Code/@<configuration>/`. Flag sets that change only code generation (`-O2`, `-Os`, …) are not configurations: the source being verified is the same. | needs a library built two ways | not started |
 | 3 | **Every part builds and checks alone**: one tool per project, `make … P=<Name>`, one CI job per project, skipped when its content already passed. | all three projects | done |
-| 4 | **A second proof engine.** `SepLogic` provides the step-indexed safety judgment, partial heaps, function contracts, Hoare rules and symbolic execution tactics. | the example, then libpsl | safety engine builds and replays; libpsl lookup-unit proof is partial |
+| 4 | **Separation-logic engine (`SepLogic` & `SepLogic.PCM`).** Concrete Hoare/AutoWP, tiered automation (`AutoSmall`, `AutoStruct`, `AutoWrap`, `AutoLoop` + `scripts/auto_prove.py`), byte-granular fractional PCM (`Core`, `Wand`, `Atoms`, MetaM AC `FrameSolver`), postcondition-carrying `WP`/`WPTermSep` with direct adequacy, `FnPtr`, `goto`, `derive_c_layout`, and inductive predicates (`BigSep`, `LSeg`/`LList`, `GrowBuf`/`DynVec`, `RingBuf`). | `Example`, `Libpsl`, `Zstd`, `Brotli`, `Libssh2`, `Nghttp3`, `Libidn2` | Phases 1 & 2 landed on `main` (0 TCB, `leanchecker --fresh` clean) |
 | 5 | **Engine-neutral function results**, so a function proved with one engine can call one proved with another: the call glue of `VCGen.Call` moves to `C99.Proof`, and every engine exports to and imports from `WPTerm`. | libpsl: some functions on each engine | not started |
-| 6 | **Fixes for strict C17 in a library's patch.** libpsl's file forms pointers past its buffer before checking them; the strict statement requires a one-line fix per site in the project's patch. | libpsl | patch applied; strict-pointer lookup proof replays |
-| 7 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, outside the engines. | libpsl (2 public, 8 internal) | not started |
+| 6 | **Pragmatic Systems-C / ISO C2y (WG14 N3322) pre-proof patch discipline & UB scanner.** Patch upstream only for genuine memory-safety defects (Categories A–F: signed offset/length overflows, real OOB pointer arithmetic, allocator size wraparound, incompatible function-pointer casts, hostile-input bounds bugs, error-path leaks); allow C2y N3322 idioms (`NULL + 0`, `p += 0`, `NULL - NULL`, zero-length buffer calls) in LP64 semantics. | `zlib`, `libpsl`, all moving libraries | `scripts/ub_audit.py` landed; Layer 1 concrete C2y/VIP upgrades queued for Phase 3 |
+| 7 | **Proof status & ELF symbol coverage audit.** Automated ELF exported-symbol and external libc import accounting ([`tools/symbol-audit/`](../tools/symbol-audit/Cargo.toml) in pure-`std` Rust, `make check-symbols`) plus compiled Lean 4 public-spec complexity linting (`M1`–`M8` wide-precondition checks). | all 15 roadmap libraries + `Example` | Rust ELF symbol audit landed (`16/16 --strict` green); Lean 4 spec linter in progress |
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library, and what lets one library's theorem be used by the next. | the example, with a small object that has state across calls | not started |
-| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | batch-generate the compression libraries and check their objects | [Archive-based batch driver](TRANSLATION.md) implemented; automatic promotion into contracted source remains open |
+| 9 | **Sharded C-to-Lean batch translation**, with N-way archive sharding (`scripts/shard_translation.py`), content-addressed caching, canonical duplicate-member disambiguation, and body-only updater (`scripts/translation_update.py`). | all 15 roadmap libraries | [Sharded batch driver](TRANSLATION.md) implemented (<1 hr cold 15-lib matrix); automatic promotion into contracted source remains open |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
-| 11 | **Covering more of C.** The model supports integer bit-fields with x86-64 System V layout. Further constructs include `_Bool`, `offsetof`, alignment attributes and tentative definitions. | libpsl’s configured `src/psl.c` uses a one-bit context flag and a glibc header bit-field | integer bit-fields implemented |
+| 11 | **Covering more of C & true C11 DRF concurrency.** Integer bit-fields with x86-64 System V layout, byte-footprint C11 Data-Race Freedom (`C99/Threads.lean` + `SepLogic/PCM/DRF.lean`), plus `_Bool`, `offsetof`, alignment attributes, VIP exposed-block `int ↔ ptr` provenance, `realloc`, and local aggregate init. | `libpsl`, `nghttp3`, `openssl`, `krb5` | bit-fields & C11 DRF landed on `main`; Phase 3 Layer 1 concrete upgrades queued |
 
 One rule of the model is settled: a right shift of a negative signed value is an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it).
 
@@ -74,11 +74,11 @@ when its public contracts hold for the entire translated library.
 | libssh2 | SCP, SFTP | `src/version.c` proved (1/30 static-library files, OpenSSL v1.11.2_DEV) | `src/global.c` next | to be checked |
 | libunistring | Unicode string processing and normalization used by libidn2 | One maintained file (`lib/unistr/u32-check.c`), with `u32_check` proved. Batch object checks also cover UTF-8/16 validation and UTF-8 normalization | `lib/unistr/u8-check.c` next | Promote UTF-8/UTF-16 validation units and prove their byte-decoding loops |
 | nghttp2 | HTTP/2 | `lib/nghttp2_version.c` proved (1/26 static-library files, v1.71.90) | `lib/nghttp2_alpn.c` next | to be checked |
-| nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
+| nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.90) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | `lib/ngtcp2_version.c` proved (1/46 static-library files, v1.26.90) | `lib/ngtcp2_str.c` next | to be checked |
-| OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
+| OpenLDAP | LDAP | `libraries/liblutil/hash.c` proved (`lutil_HASHInit`, `lutil_HASHUpdate`, `lutil_HASHFinal`, `lutil_HASH64Init`, `lutil_HASH64Update`, `lutil_HASH64Final`) | `libraries/libldap/threads.c` next | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | `crypto/aes/aes_misc.c` proved (`AES_options`, 4.2.0-dev) | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
-| rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
+| rtmpdump | RTMP | `librtmp/log.c` translated & byte-identical (`RTMP_LogSetOutput`, `RTMP_LogSetLevel`, `RTMP_LogSetCallback`, `RTMP_LogGetLevel` proved) | `librtmp/parseurl.c` next | stdio in the libc model (feature 11) |
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
 | zstd | HTTP content coding, C and assembly | 4 common files translated, 4 queries proved including error classification | `lib/common/error_private.c` and `lib/common/zstd_common.c` | Translate entropy decoding and compression |
 

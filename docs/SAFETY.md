@@ -121,3 +121,50 @@ The translation uses x86-64 System V integer bit-field layout. Reads and masked 
 initialized bytes throughout the field's storage range. The loader sets its one-bit `utf8` flag
 in a context allocated by `calloc`. The ELF check resolves calls between the two archive members
 before comparing the external symbol set.
+
+---
+
+## 4. Pragmatic Systems-C / ISO C2y Policy & Pre-Proof Patching
+
+For moving roadmap libraries, `oss-proof` targets **Pragmatic Systems-C / ISO C2y (WG14 N3322)** LP64 semantics rather than pedantic strict C17. The boundary between what gets patched upstream (`patches/<lib>.patch`) and what is modeled directly in LP64 operational semantics is explicit:
+
+### A. Genuine Defects — Patched in `patches/<lib>.patch` Before Proving
+
+Scanned automatically before proving via [`scripts/ub_audit.py`](../scripts/ub_audit.py) (plus Clang ASan/UBSan/function-type checks):
+
+| Cat. | Defect Class | Examples |
+| --- | --- | --- |
+| **A** | Signed integer overflow corrupting offsets, lengths, or sizes | `gzseek64` (`GZ_OFF_MAX - pos` for `pos < 0`), `vector_add` (`v->max *= 2`), `psl_load_fp` counter `++` |
+| **B** | Real out-of-bounds or one-before-start pointer arithmetic | `psl.c` backward loop forming `domain - 1`, `graph + length` (`length > 0`) before `NULL` check |
+| **C** | Allocator size overflow / wraparound (`sz *= 2`, `n * sizeof(T)`) | `realloc(psl->dafsa, size *= 2)` without `SIZE_MAX / 2` guard |
+| **D** | Incompatible function-pointer call UB (`C99 §6.3.2.3/8`) | Casting typed comparator pointers directly to `qsort`'s `const void *` comparator |
+| **E** | Hostile-input bounds or postcondition bugs | Missing loop index guards (`is_ip6`), `offset == -1` instead of `< 0` |
+| **F** | Error-path heap or handle leaks (`NoHeapLeak`) | Failure exits leaking an initialized handle or buffer |
+
+### B. Pragmatic Systems-C / ISO C2y (WG14 N3322) Behaviors — Modeled Without Upstream Patching
+
+- Zero-offset pointer arithmetic (`NULL + 0`, `p += 0`), `NULL - NULL == 0`, and zero-length buffer calls (`memcpy`/`memmove`/`memset`/`memcmp` with `n == 0`, adopted in ISO C2y WG14 N3322).
+- Freeze-style universal nondeterminism (`∀ v`) for benign uninitialized integer reads where audited, untyped byte reinterpretation (`-fno-strict-aliasing`), and two's-complement arithmetic signed right-shift (`>>`).
+- Planned concrete Layer 1 upgrades: VIP exposed-block `int ↔ ptr` provenance, undef-tolerant bit-field RMW, and byte-footprint C11 Data-Race Freedom in [`C99/Threads.lean`](../lean/framework/C99/Threads.lean).
+
+### C. Open Model Discrepancies
+
+- **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
+
+---
+
+## 5. Public Specification Quality & Wide Precondition Templates
+
+The Lean kernel guarantees that every proof satisfies its stated contract, not that the stated contract is wide enough for real C callers or covers every exported ELF symbol. To prevent overly narrow, implementation-leaking, or vacuous public specifications:
+
+1. **Standard Wide Precondition Templates (Hostile-Input Default):** Public contracts for new libraries should be built from composable byte-granular templates over [`SepLogic.PCM`](../lean/framework/SepLogic/PCM.lean) (allowing arbitrary pointer offsets, embedded structs, disjoint slices within one allocation, `NULL` with `len = 0`, and universally quantified `∀` scalar integers): `PureScalar`, `ReadBuf(p, n)`, `WriteBuf(p, n)`, `InOutBuf(p, n)`, `CStr(p)`/`OptCStr(p)`, `OutCell(p, T)`/`OptOutCell(p, T)`, and `(block, offset)`-keyed `HandleInit`/`HandleOp`/`HandleFree`.
+2. **Spec-Smell Markers (`M1`–`M8`) Flagged for Review:**
+   - **M1 (`INTERNAL_STATE_LEAK`):** Public `requires` dereferencing opaque internal fields (`strm->state->status`, `st->gzindex`, `st->sym_next`).
+   - **M2 (`MAGIC_CONST_IN_PRE`):** Hardcoded internal state codes or undocumented numeric limits inside public `requires`.
+   - **M3 (`WHOLE_BLOCK_OR_ZERO_OFFSET`):** Whole-block `PtrDisjoint`/`block(a) != block(b)` or hardcoded offset-0 (`.ptr b 0`) where byte-range `SeparatedSlices` / `PointsToRaw` applies (rejects embedded structs and sub-slices).
+   - **M4 (`MISSING_NULL_WHEN_ZERO_LEN`):** Requiring non-null pointers when `len = 0` or on arguments explicitly null-checked by the C body.
+   - **M5 (`HIGH_PRECOND_COMPLEXITY`):** Public `requires` with `≥ 5` boolean connectives, nested `==>` implications, or `≥ 5` lines (clean APIs empirically sit at 0–3 connectives and 0 implications).
+   - **M6 (`SCALAR_DOMAIN_RESTRICTION`):** Restricting plain integer inputs without an explicit upstream header citation (instead of proving safe error return on out-of-range inputs).
+   - **M7 (`UNAUDITED_EXTRA_PRECOND`):** Custom precondition predicates outside the standard template vocabulary lacking an explicit header-documentation citation.
+   - **M8 (`WEAK_PTR_POSTCOND`):** Pointer-returning public APIs whose postcondition only proves type well-formedness (`RetCanon`) instead of a usable caller guarantee (`CStr`, `HandleValid`, or `PointsToRaw`).
+3. **Export Accounting:** Every global exported ELF symbol in a library's static archive should either carry a verified public contract or appear in an explicit audited exclusion manifest with rationale (such as zlib's 9 undocumented exports listed in Section 1).
