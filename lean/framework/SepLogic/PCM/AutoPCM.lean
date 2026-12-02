@@ -1,6 +1,7 @@
 import Lean
 import SepLogic.PCM.WP
 import SepLogic.PCM.LayoutDerive
+import SepLogic.PCM.Predicates
 import SepLogic.AutoSmall
 import SepLogic.AutoStruct
 
@@ -125,6 +126,39 @@ abbrev PCMRetCanon (ty : CTy) (rv : Val) : Prop := C99.Logic.RetCanon ty rv
 bundles `BlockInfo b bm` (`bm.perm = .rw`) with full-permission `PointsTo`. -/
 def PointsToRW (tags : TypeEnv) (b : BlockId) (o : Nat) (ty : CTy) (v : Val) : PProp :=
   pexists fun bm => ⌜bm.perm = .rw⌝ ∗ BlockInfo b bm ∗ PointsTo tags b o Frac.full ty v
+
+/-- Writable typed scalar/pointer out-slot at arbitrary offset `o`:
+accepts **BOTH initialized and uninitialized** memory (`PointsToRW ⊢ PointsToAny`, and uninitialized
+stack/`malloc` slots satisfy `PointsToAny`). Writing a canonical value upgrades `PointsToAny` to
+`PointsToRW`! -/
+def PointsToAny (tags : TypeEnv) (b : BlockId) (o : Nat) (ty : CTy) : PProp :=
+  pexists fun bm =>
+    ⌜bm.perm = .rw ∧
+     (bm.baseAddr.toNat + o) % alignofTy tags ty = 0 ∧
+     o + sizeofTy tags ty ≤ bm.size⌝ ∗
+    BlockInfo b bm ∗
+    Uninit b o (sizeofTy tags ty)
+
+theorem PointsToRW.to_pointsToAny {tags : TypeEnv} {b o : Nat} {ty : CTy} {v : Val} :
+    PointsToRW tags b o ty v ⊢ PointsToAny tags b o ty := by
+  unfold PointsToRW PointsToAny PointsTo
+  refine pexists_elim fun bm => ppure_sep_left fun hrw => ?_
+  refine (psep_exists_right _ _).mp.trans (pexists_elim fun bm' => ?_)
+  refine (psep_exists_right _ _).mp.trans (pexists_elim fun bs => ?_)
+  refine (psep_left_comm _ _ _).mp.trans (ppure_sep_left fun ⟨henc, hal, hbound⟩ => ?_)
+  have ⟨hlen, _⟩ := encodeTyped?_length tags henc
+  have h1 : BlockInfo b bm ∗ (BlockInfo b bm' ∗ PointsToRaw b o Frac.full bs) ⊢
+      ⌜bm = bm'⌝ ∗ (BlockInfo b bm ∗ PointsToRaw b o Frac.full bs) := by
+    calc BlockInfo b bm ∗ (BlockInfo b bm' ∗ PointsToRaw b o Frac.full bs)
+        ⊢ (BlockInfo b bm ∗ BlockInfo b bm') ∗ PointsToRaw b o Frac.full bs := (psep_assoc _ _ _).mpr
+      _ ⊢ (⌜bm = bm'⌝ ∗ BlockInfo b bm) ∗ PointsToRaw b o Frac.full bs := psep_mono_left (BlockInfo_agree b bm bm')
+      _ ⊢ ⌜bm = bm'⌝ ∗ (BlockInfo b bm ∗ PointsToRaw b o Frac.full bs) := (psep_assoc _ _ _).mp
+  refine h1.trans (ppure_sep_left fun hbmEq => ?_)
+  subst hbmEq
+  have hU : PointsToRaw b o Frac.full bs ⊢ Uninit b o (sizeofTy tags ty) :=
+    pexists_intro bs (psep_pure_intro_left hlen (Entails.refl _))
+  refine pexists_intro bm ?_
+  exact psep_pure_intro_left ⟨hrw, hal, by omega⟩ (psep_mono_right hU)
 
 /-- Nullable arbitrary-offset read-only typed points-to (fixes **M3**: no `.ptr b 0` limit!). -/
 def OptPointsTo (tags : TypeEnv) (v : Val) (q : Frac) (ty : CTy) (val : Val) : PProp :=
@@ -373,6 +407,142 @@ def pcmMemsetSpec : PCMFnSpec where
     ⌜rv = g.1⌝ ∗
     OptBytesSliceRW g.1 (List.replicate g.2.2.toNat (UInt8.ofNat g.2.1.toNat))
 
+/-- Read-only fractional witness that block `b` is live with metadata `bm`
+(e.g. for C99 same-block pointer subtraction `buf->end - buf->begin` or pointer ordering). -/
+def LiveBlock (b : BlockId) (bm : BlockMeta) (q : Frac) : PProp :=
+  BlockInfo b bm ∗ UninitFrac b 0 q 1
+
+/-- Extract live block witness from `LiveBlock b bm q`. -/
+theorem PCMSt.liveBlock_live {m : Mem} {b : BlockId} {bm : BlockMeta} {q : Frac}
+    {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (LiveBlock b bm q ∗ R) F) :
+    ∃ blk, m.blocks b = some blk ∧ BlockMeta.ofBlock blk = bm := by
+  unfold LiveBlock at hs
+  have hs1 : PCMSt m (UninitFrac b 0 q 1 ∗ (BlockInfo b bm ∗ R)) F := hs.conseq (by pcm_cancel)
+  obtain ⟨bs, hs2⟩ := PCMSt.elim_exists_sep hs1
+  obtain ⟨hlen, hs3⟩ := (hs2.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  have hs4 : PCMSt m (BlockInfo b bm ∗ PointsToRaw b 0 q bs ∗ R) F := hs3.conseq (by pcm_cancel)
+  exact PCMSt.raw_live (by omega) hs4
+
+/-- Extract canonical pointer validity (`Canon .ptr rv`) from `pcmMallocSpec.post`. -/
+theorem PCMSt.elim_malloc_post_canon {m : Mem} {rv : Val} {sz : Nat} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (por ⌜rv = .null⌝ (pexists fun (b : BlockId) => ⌜rv = .ptr b 0⌝ ∗ PCMHeapBlock b sz) ∗ R) F) :
+    Canon .ptr rv := by
+  rcases PCMSt.elim_or_sep hs with hL | hR
+  · rw [hL.elim_pure_left.1]; trivial
+  · obtain ⟨b, h1⟩ := PCMSt.elim_exists_sep hR
+    rw [(h1.conseq (psep_assoc _ _ _).mp).elim_pure_left.1]; trivial
+
+/-- Extract canonical pointer validity (`Canon .ptr v`) from `PCMOrNullHeap v b sz`. -/
+theorem PCMSt.orNullHeap_canon {m : Mem} {v : Val} {b : BlockId} {sz : Nat} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (PCMOrNullHeap v b sz ∗ R) F) : Canon .ptr v := by
+  rcases PCMSt.elim_or_sep hs with hL | hR
+  · rw [hL.elim_pure_left.1]; trivial
+  · rw [(hR.conseq (psep_assoc _ _ _).mp).elim_pure_left.1]; trivial
+
+/-- Drop `PCMOrNullHeap .null b sz` on the null branch of `if (p) free(p);`. -/
+theorem PCMSt.elim_orNullHeap_null {m : Mem} {b : BlockId} {sz : Nat} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (PCMOrNullHeap .null b sz ∗ R) F) : PCMSt m R F := by
+  rcases PCMSt.elim_or_sep hs with hL | hR
+  · exact hL.elim_pure_left.2
+  · cases (hR.conseq (psep_assoc _ _ _).mp).elim_pure_left.1
+
+/-- Extract canonical pointer validity (`Canon .ptr p`) from `OptBytesSlice p q bs`. -/
+theorem PCMSt.optBytesSlice_canon {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
+    {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (OptBytesSlice p q bs ∗ R) F) : Canon .ptr p := by
+  unfold OptBytesSlice at hs
+  by_cases h0 : bs.isEmpty
+  · simp only [h0] at hs
+    exact hs.elim_pure_left.1
+  · simp only [h0, Bool.false_eq_true, ↓reduceIte] at hs
+    obtain ⟨b, hs⟩ := PCMSt.elim_exists_sep hs
+    obtain ⟨o, hs⟩ := PCMSt.elim_exists_sep hs
+    obtain ⟨⟨rfl, _⟩, _⟩ := (hs.conseq (psep_assoc _ _ _).mp).elim_pure_left
+    trivial
+
+/-- Unpack `OptBytesSlice p q bs` when `bs = []` (allowing `p = NULL` — **M4**!). -/
+theorem PCMSt.elim_optBytesSlice_zero {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
+    {R : PProp} {F : Heaplet}
+    (h0 : bs.length = 0) (hs : PCMSt m (OptBytesSlice p q bs ∗ R) F) :
+    Canon .ptr p ∧ PCMSt m R F := by
+  have he : bs.isEmpty = true := by cases bs with | nil => rfl | cons _ _ => simp at h0
+  unfold OptBytesSlice at hs
+  simp only [he, ↓reduceIte] at hs
+  exact hs.elim_pure_left
+
+/-- Unpack `OptBytesSlice p q bs` when `bs.length ≠ 0` (arbitrary offset `o` — **M3**!). -/
+theorem PCMSt.elim_optBytesSlice_pos {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
+    {R : PProp} {F : Heaplet}
+    (hne : bs.length ≠ 0) (hs : PCMSt m (OptBytesSlice p q bs ∗ R) F) :
+    ∃ (b : BlockId) (o : Nat) (bm : BlockMeta),
+      p = .ptr b (Int64.ofInt (o : Int)) ∧ o + bs.length < ptrDiffLimit ∧
+      o + bs.length ≤ bm.size ∧
+      PCMSt m (BlockInfo b bm ∗ BytesAt b o q bs ∗ R) F := by
+  have he : bs.isEmpty = false := by cases bs with | nil => exact absurd rfl hne | cons _ _ => rfl
+  unfold OptBytesSlice at hs
+  simp only [he, Bool.false_eq_true, ↓reduceIte] at hs
+  obtain ⟨b, hs⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨o, hs⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨⟨hp, hoLim⟩, hs⟩ := (hs.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  obtain ⟨bm, hs⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨hbound, hs⟩ := (hs.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  exact ⟨b, o, bm, hp, hoLim, hbound, hs.conseq (by pcm_cancel)⟩
+
+/-- Re-introduce `OptBytesSlice p q []` (allowing `p = NULL` — **M4**!). -/
+theorem OptBytesSlice.intro_nil {p : Val} {q : Frac} (hcan : Canon .ptr p) :
+    pemp ⊢ OptBytesSlice p q [] := by
+  unfold OptBytesSlice
+  simp only [List.isEmpty_nil, ↓reduceIte]
+  exact ppure_intro hcan
+
+/-- Re-introduce `OptBytesSlice (.ptr b (Int64.ofInt o)) q bs` when `bs ≠ []` (**M3**!). -/
+theorem OptBytesSlice.intro_nonempty {b o : Nat} {bm : BlockMeta} {q : Frac} {bs : List UInt8}
+    (hne : bs.isEmpty = false)
+    (hoLim : o + bs.length < ptrDiffLimit)
+    (hbound : o + bs.length ≤ bm.size) :
+    BlockInfo b bm ∗ BytesAt b o q bs ⊢
+      OptBytesSlice (.ptr b (Int64.ofInt (o : Int))) q bs := by
+  unfold OptBytesSlice
+  simp only [hne, Bool.false_eq_true, ↓reduceIte]
+  refine pexists_intro b (pexists_intro o ?_)
+  refine psep_pure_intro_left ⟨rfl, hoLim⟩ ?_
+  exact pexists_intro bm (psep_pure_intro_left hbound (Entails.refl _))
+
+/-- Unpack `CStrVal p q bs` at arbitrary offset `o`. -/
+theorem PCMSt.elim_cstrVal {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
+    {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (CStrVal p q bs ∗ R) F) :
+    ∃ (b : BlockId) (o : Nat) (bm : BlockMeta),
+      p = .ptr b (Int64.ofInt (o : Int)) ∧
+      (∀ c ∈ bs, c ≠ 0) ∧ o + bs.length + 1 < ptrDiffLimit ∧ o + bs.length + 1 ≤ bm.size ∧
+      PCMSt m (BlockInfo b bm ∗ BytesAt b o q (bs ++ [0]) ∗ R) F := by
+  unfold CStrVal at hs
+  obtain ⟨b, hs⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨o, hs⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨hp, hs⟩ := (hs.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  unfold CStrAt at hs
+  obtain ⟨⟨hnul, hoLim⟩, hs⟩ := (hs.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  obtain ⟨bm, hs⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨hbound, hs⟩ := (hs.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  refine ⟨b, o, bm, hp, hnul, hoLim, hbound, ?_⟩
+  unfold BytesAt
+  rw [List.map_append, List.map_cons, List.map_nil]
+  exact hs.conseq (by pcm_cancel)
+
+/-- Re-introduce `CStrVal (.ptr b (Int64.ofInt o)) q bs` from `BlockInfo` + `BytesAt (bs ++ [0])`. -/
+theorem CStrVal.intro_bytes {b o : Nat} {bm : BlockMeta} {q : Frac} {bs : List UInt8}
+    (hnul : ∀ c ∈ bs, c ≠ 0)
+    (hoLim : o + bs.length + 1 < ptrDiffLimit)
+    (hbound : o + bs.length + 1 ≤ bm.size) :
+    BlockInfo b bm ∗ BytesAt b o q (bs ++ [0]) ⊢
+      CStrVal (.ptr b (Int64.ofInt (o : Int))) q bs := by
+  unfold CStrVal CStrAt BytesAt
+  rw [List.map_append, List.map_cons, List.map_nil]
+  refine pexists_intro b (pexists_intro o (psep_pure_intro_left rfl ?_))
+  refine psep_pure_intro_left ⟨hnul, hoLim⟩ ?_
+  exact pexists_intro bm (psep_pure_intro_left hbound (Entails.refl _))
+
 end CoreCombinators
 
 /-! ## 2. First-Class `StackSlot` Atoms & General Call-Frame Entry / Exit -/
@@ -465,6 +635,45 @@ theorem PCMSt.writePointsToRW {m : Mem} {tags : TypeEnv} {b o : Nat}
   have hencL : encodeTyped? lty v' = some bs' := by
     rw [← encodeTyped?_unqual, hu, encodeTyped?_unqual]; exact henc'
   obtain ⟨m', hwr, hs'⟩ := PCMSt.writeVal hsLty hrw hnc hencL
+  refine ⟨m', hwr, hs'.conseq ?_⟩
+  have hback : BlockInfo b bm ∗ PointsTo tags b o Frac.full lty v' ∗ R ⊢
+      (⌜bm.perm = .rw⌝ ∗ BlockInfo b bm ∗ PointsTo tags b o Frac.full ty v') ∗ R := by
+    calc BlockInfo b bm ∗ PointsTo tags b o Frac.full lty v' ∗ R
+        ⊢ BlockInfo b bm ∗ PointsTo tags b o Frac.full ty v' ∗ R :=
+            psep_mono_right (psep_mono_left (PointsTo_unqual_iff hu).mp)
+      _ ⊢ (BlockInfo b bm ∗ PointsTo tags b o Frac.full ty v') ∗ R :=
+            (psep_assoc _ _ _).mpr
+      _ ⊢ (⌜bm.perm = .rw⌝ ∗ BlockInfo b bm ∗ PointsTo tags b o Frac.full ty v') ∗ R :=
+            psep_mono_left (psep_pure_intro_left hrw (Entails.refl _))
+  exact hback.trans (psep_mono_left (pexists_intro bm (Entails.refl _)))
+
+/-- Writing a `PointsToAny` (either uninitialized or previously initialized) at arbitrary offset `o`
+through any non-const `lty` with `lty.unqual = ty.unqual`, upgrading it to `PointsToRW`! -/
+theorem PCMSt.writePointsToAny {m : Mem} {tags : TypeEnv} {b o : Nat}
+    {ty lty : CTy} {v' : Val} {bs' : List MemByte} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (PointsToAny tags b o ty ∗ R) F)
+    (hu : lty.unqual = ty.unqual)
+    (hnc : lty.isConst = false)
+    (henc' : encodeTyped? ty v' = some bs') :
+    ∃ m', Sem.writeVal m b (Int64.ofInt (o : Int)) lty v' = some m' ∧
+      PCMSt m' (PointsToRW tags b o ty v' ∗ R) F := by
+  obtain ⟨bm, hs1⟩ := hs.elim_exists_sep
+  have hs2 : PCMSt m (⌜bm.perm = .rw ∧ (bm.baseAddr.toNat + o) % alignofTy tags ty = 0 ∧
+      o + sizeofTy tags ty ≤ bm.size⌝ ∗ (BlockInfo b bm ∗ Uninit b o (sizeofTy tags ty) ∗ R)) F :=
+    hs1.conseq (by
+      calc (⌜_⌝ ∗ BlockInfo b bm ∗ Uninit b o (sizeofTy tags ty)) ∗ R
+          ⊢ ⌜_⌝ ∗ ((BlockInfo b bm ∗ Uninit b o (sizeofTy tags ty)) ∗ R) := (psep_assoc _ _ _).mp
+        _ ⊢ ⌜_⌝ ∗ (BlockInfo b bm ∗ Uninit b o (sizeofTy tags ty) ∗ R) := psep_mono_right (psep_assoc _ _ _).mp)
+  obtain ⟨⟨hrw, hal, hbound⟩, hs3⟩ := hs2.elim_pure_left
+  have hszEq : sizeofTy tags lty = sizeofTy tags ty := by
+    rw [← sizeofTy_unqual, hu, sizeofTy_unqual]
+  have halEq : alignofTy tags lty = alignofTy tags ty := by
+    rw [← alignofTy_unqual, hu, alignofTy_unqual]
+  have hencL : encodeTyped? lty v' = some bs' := by
+    rw [← encodeTyped?_unqual, hu, encodeTyped?_unqual]; exact henc'
+  have hsL : PCMSt m (BlockInfo b bm ∗ Uninit b o (sizeofTy tags lty) ∗ R) F := by
+    rw [hszEq]; exact hs3
+  obtain ⟨m', hwr, hs'⟩ := PCMSt.writeVal_uninit hsL hrw hnc hencL (by rw [halEq]; exact hal) (by rw [hszEq]; exact hbound)
   refine ⟨m', hwr, hs'.conseq ?_⟩
   have hback : BlockInfo b bm ∗ PointsTo tags b o Frac.full lty v' ∗ R ⊢
       (⌜bm.perm = .rw⌝ ∗ BlockInfo b bm ∗ PointsTo tags b o Frac.full ty v') ∗ R := by
@@ -1584,6 +1793,34 @@ theorem WP.assign_pointsToRW {n : Nat} {b o : Nat} {ty lty vty : CTy}
   unfold stepExprPure
   simp [hmods, assignOpToBin?, writePlace_scalar hsk hcast hwr]
 
+/-- Direct assignment (`*p = v` / `p->f = v`) to an arbitrary-offset `PointsToAny` (accepts BOTH
+uninitialized and already-initialized memory!), upgrading it to `PointsToRW`. -/
+theorem WP.assign_pointsToAny {n : Nat} {b o : Nat} {ty lty vty : CTy}
+    {v cv : Val} {sk : ScalarKind} {R : PProp} {F : Heaplet}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hu : lty.unqual = ty.unqual)
+    (hnc : lty.isConst = false)
+    (hsk : scalarKind? lty = some sk)
+    (hmods : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags lty) = false)
+    (hcast : castVal m lty v = some cv)
+    (hs : PCMSt m (PointsToAny prog.tags b o ty ∗ R) F)
+    (hk : ∀ m', PCMSt m' (PointsToRW prog.tags b o ty cv ∗ R) F →
+      WP prog cfg ext n
+        (.running (.expr (.ret (.rval cv lty) fs) ctx
+          (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval v vty) (.assignRhsF .eq b (Int64.ofInt (o : Int)) lty :: fs))
+        ctx mods) env blks m os k) Φ := by
+  have hskT : scalarKind? ty = some sk := by unfold scalarKind? at hsk ⊢; rw [← hu]; exact hsk
+  have hcan : Canon sk cv := castVal_canon hsk hcast
+  obtain ⟨bs', henc'⟩ := encodeTyped?_of_canon hskT hcan
+  obtain ⟨m', hwr, hs'⟩ := PCMSt.writePointsToAny hs hu hnc henc'
+  refine WP.of_exprPure ?_ (hk m' hs')
+  unfold stepExprPure
+  simp [hmods, assignOpToBin?, writePlace_scalar hsk hcast hwr]
+
 /-- Direct assignment (`x = v`) to an initialized `StackSlot`. -/
 theorem WP.assign_stackSlot {n : Nat} {b : BlockId} {ty lty vty : CTy}
     {vOld v cv : Val} {sk : ScalarKind} {R : PProp} {F : Heaplet}
@@ -2508,7 +2745,7 @@ theorem WP.forCond_framed {α β : Type _} {N : Nat}
   exact hAux N (Nat.le_refl N) a0 m0 os0 hI0
 
 /-- Pre/post increment or decrement (`++x`, `x++`, `--x`, `x--`) on a `StackSlot`. -/
-theorem WP.incDec_stackSlot {n : Nat} {op : IncDecOp} {b : BlockId} {lty : CTy}
+theorem WP.incDec_stackSlot {n : Nat} {op : IncDecOp} {b : BlockId} {lty rt : CTy}
     {oldV newV : Val} {sk : ScalarKind}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
@@ -2519,7 +2756,7 @@ theorem WP.incDec_stackSlot {n : Nat} {op : IncDecOp} {b : BlockId} {lty : CTy}
     (hs : PCMSt m (StackSlot prog.tags b lty oldV ∗ R) F)
     (hbin : applyBinary cfg prog.tags m .add oldV lty
       (.int .i32 (BitVec.ofInt 32 (match op with | .preInc | .postInc => 1 | .preDec | .postDec => -1)))
-      (.int .i32) = some (newV, lty))
+      (.int .i32) = some (newV, rt))
     (hcanNew : Canon sk newV)
     (hk : ∀ m', PCMSt m' (StackSlot prog.tags b lty newV ∗ R) F →
       WP prog cfg ext n
@@ -2539,18 +2776,19 @@ theorem WP.incDec_stackSlot {n : Nat} {op : IncDecOp} {b : BlockId} {lty : CTy}
 
 /-- Compound assignment (`p->f += v`, `(*p) ^= v`, etc.) on `PointsToRW` at arbitrary offset `o`. -/
 theorem WP.assign_op_pointsToRW {n : Nat} {op : AssignOp} {bop : BinOp}
-    {b : BlockId} {o : Nat} {lty rty : CTy} {oldV rv nv cv : Val} {sk : ScalarKind}
+    {b : BlockId} {o : Nat} {ty lty rty rt : CTy} {oldV rv nv cv : Val} {sk : ScalarKind}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
     (hop : assignOpToBin? op = some bop)
+    (hu : lty.unqual = ty.unqual)
     (hsk : scalarKind? lty = some sk)
     (hnc : lty.isConst = false)
     (hnomod : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags lty) = false)
-    (hs : PCMSt m (PointsToRW prog.tags b o lty oldV ∗ R) F)
-    (hbin : applyBinary cfg prog.tags m bop oldV lty rv rty = some (nv, lty))
+    (hs : PCMSt m (PointsToRW prog.tags b o ty oldV ∗ R) F)
+    (hbin : applyBinary cfg prog.tags m bop oldV lty rv rty = some (nv, rt))
     (hcast : castVal m lty nv = some cv)
-    (hk : ∀ m', PCMSt m' (PointsToRW prog.tags b o lty cv ∗ R) F →
+    (hk : ∀ m', PCMSt m' (PointsToRW prog.tags b o ty cv ∗ R) F →
       WP prog cfg ext n
         (.running (.expr (.ret (.rval cv lty) fs) ctx
           ({ bid := b, off := Int64.ofInt (o : Int), len := sizeofTy prog.tags lty } :: mods))
@@ -2558,15 +2796,13 @@ theorem WP.assign_op_pointsToRW {n : Nat} {op : AssignOp} {bop : BinOp}
     WP prog cfg ext n
       (.running (.expr (.ret (.rval rv rty) (.assignRhsF op b (Int64.ofInt (o : Int)) lty :: fs))
         ctx mods) env blks m os k) Φ := by
-  have hread : Sem.readVal prog.tags m b (Int64.ofInt (o : Int)) lty = some oldV := by
-    obtain ⟨bm, hs1⟩ := PCMSt.elim_exists_sep hs
-    have ⟨_, hs2⟩ := (hs1.conseq (psep_assoc _ _ _).mp).elim_pure_left
-    have hs3 : PCMSt m (PointsTo prog.tags b o Frac.full lty oldV ∗ (BlockInfo b bm ∗ R)) F :=
-      hs2.conseq (by pcm_cancel)
-    exact PCMSt.readVal hs3
+  have hread : Sem.readVal prog.tags m b (Int64.ofInt (o : Int)) lty = some oldV :=
+    PCMSt.readPointsToRW hu hs
+  have hskT : scalarKind? ty = some sk := by
+    unfold scalarKind? at hsk ⊢; rw [← hu]; exact hsk
   have hcan : Canon sk cv := castVal_canon hsk hcast
-  obtain ⟨bs', henc'⟩ := encodeTyped?_of_canon hsk hcan
-  obtain ⟨m', hwr, hs'⟩ := PCMSt.writePointsToRW hs rfl hnc henc'
+  obtain ⟨bs', henc'⟩ := encodeTyped?_of_canon hskT hcan
+  obtain ⟨m', hwr, hs'⟩ := PCMSt.writePointsToRW hs hu hnc henc'
   refine WP.of_exprPure ?_ (hk m' hs')
   unfold stepExprPure
   simp only [hnomod, Bool.not_false, guard_true, hop, hread, hbin,
@@ -2897,6 +3133,592 @@ theorem WP.assign_u8_uninit_head {n : Nat} {b o k : Nat} {bm : BlockMeta} {rty :
     writePlace_scalar (rfl : scalarKind? (.int .u8) = some (.int .u8)) hcast hwr,
     bind, Option.bind, pure]
 
+/-- Discard expression result (`ExprCtx.discard`) for ANY value `v : Val`
+(including symbolic pointer/fnPtr parameters where `rfl` on `stepDet` does not reduce). -/
+theorem WP.discard_pcm {n : Nat} {v : Val} {vty : CTy} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hk : WP prog cfg ext n (.running (.stmt .nop) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval v vty) []) .discard mods) env blks m os k) Φ :=
+  WP.of_det (by cases v <;> rfl) hk
+
+/-- Step past a `for`-loop init/step expression (`ExprCtx.forStep`) for ANY value `v : Val`. -/
+theorem WP.forStep_pcm {n : Nat} {v : Val} {vty : CTy} {c? stp? : Option CExpr} {body : CStmt}
+    {mods : ModSet} {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hk : WP prog cfg ext n (match c? with
+      | some c => .running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k
+      | none => .running (.stmt body) env blks m os (.loop none stp? body false k)) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval v vty) []) (.forStep c? stp? body) mods) env blks m os k) Φ :=
+  WP.of_det (by cases v <;> rfl) hk
+
+/-- Evaluate `sizeof(ty)` to a closed `u64` constant for any scalar/pointer/enum/fnPtr type. -/
+theorem WP.sizeOfTy_scalar {n : Nat} {ty : CTy} {sk : ScalarKind}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hsk : scalarKind? ty = some sk)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .u64 (BitVec.ofNat 64 sk.bytes)) (.int .u64)) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.eval .rval (.sizeOfTy ty) fs) ctx mods) env blks m os k) Φ := by
+  refine WP.of_exprPure ?_ hk
+  simp only [stepExprPure, sizeofTy_scalar prog.tags hsk]
+
+/-- Single-arm `switch` dispatch when the scrutinee is a known constant integer (0 branching!). -/
+theorem WP.switch_const {n : Nat} {kk : IntKind} {bv : BitVec kk.bits} {vty : CTy}
+    {body : CStmt} {tgt? : Option CStmt} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState}
+    {k : Cont} {Φ : Val → Mem → OSState → Prop}
+    (htgt : findSwitchTarget (if kk.signed then bv.toInt else (bv.toNat : Int)) body = tgt?)
+    (hk : match tgt? with
+      | some tgt => WP prog cfg ext n (.running (.stmt tgt) env blks m os (.switchCont k)) Φ
+      | none => WP prog cfg ext n (.running (.stmt .nop) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int kk bv) vty) []) (.switchScrut body) mods) env blks m os k) Φ := by
+  cases tgt? with
+  | some tgt =>
+    refine WP.of_det ?_ hk
+    unfold stepDet
+    simp [valAsInt?, htgt]
+  | none =>
+    refine WP.of_det ?_ hk
+    unfold stepDet
+    simp [valAsInt?, htgt]
+
+/-- Evaluate any unary operation on a closed constant integer (`evalUnary op (.int ik bv) = some ...`). -/
+theorem WP.unary_eval_const {n : Nat} {op : UnOp} {ik : IntKind} {bv : BitVec ik.bits} {ty : CTy}
+    {rv : Val} {rt : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (heval : evalUnary op (.int ik bv) = some (rv, rt))
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval rv rt) fs) ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ik bv) ty) (.unaryF op :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp [heval]
+
+/-- Unary negation `-x` on any unsigned promoted integer (`u32`, `u64`). -/
+theorem WP.unary_neg_unsigned {n : Nat} {ik : IntKind} {bv : BitVec ik.bits} {ty : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hu : ik.promote.signed = false)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval
+        (.int ik.promote (BitVec.ofInt ik.promote.bits (-(if ik.signed then bv.toInt else (bv.toNat : Int)))))
+        (.int ik.promote)) fs) ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ik bv) ty) (.unaryF .neg :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure evalUnary valAsInt? ofIntExact
+  simp [hu]
+
+/-- Unary negation `-x` on any integer whose negated value is in range of `ik.promote`
+(handles closed signed literals like `-1`, `-120` in `ERR_isError`, `compressBound_z`, `hexval`!). -/
+theorem WP.unary_neg_inRange {n : Nat} {ik : IntKind} {bv : BitVec ik.bits} {ty : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hin : ik.promote.inRange (-(if ik.signed then bv.toInt else (bv.toNat : Int))) = true)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval
+        (.int ik.promote (BitVec.ofInt ik.promote.bits (-(if ik.signed then bv.toInt else (bv.toNat : Int)))))
+        (.int ik.promote)) fs) ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ik bv) ty) (.unaryF .neg :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure evalUnary valAsInt? ofIntExact
+  simp only [bind, Option.bind, pure, hin, ↓reduceIte]
+  cases ik.promote.signed <;> simp
+
+/-- Unary plus `+x` on any integer value (promoted type always represents every value of `ik`). -/
+theorem WP.unary_plus_int {n : Nat} {ik : IntKind} {bv : BitVec ik.bits} {ty : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval
+        (.int ik.promote (BitVec.ofInt ik.promote.bits (if ik.signed then bv.toInt else (bv.toNat : Int))))
+        (.int ik.promote)) fs) ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ik bv) ty) (.unaryF .plus :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  have hin : ik.promote.inRange (if ik.signed then bv.toInt else (bv.toNat : Int)) = true := by
+    cases ik with
+    | i8 | i16 | i32 | i64 =>
+      have h1 := bv.le_toInt; have h2 := bv.toInt_lt
+      simp only [IntKind.signed, IntKind.promote, IntKind.rank, IntKind.inRange, IntKind.minVal,
+        IntKind.maxVal, IntKind.bits, Nat.reduceLT, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
+        Nat.reduceSub, Int.reducePow, Int.reduceNeg, Int.reduceSub] at h1 h2 ⊢
+      omega
+    | u8 | u16 =>
+      have h2 := bv.isLt
+      simp only [IntKind.signed, IntKind.promote, IntKind.rank, IntKind.inRange, IntKind.minVal,
+        IntKind.maxVal, IntKind.bits, Nat.reduceLT, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
+        decide_eq_true_eq, Nat.reduceSub, Int.reducePow, Int.reduceNeg, Int.reduceSub] at h2 ⊢
+      omega
+    | u32 | u64 =>
+      have h2 := bv.isLt
+      simp only [IntKind.signed, IntKind.promote, IntKind.rank, IntKind.inRange, IntKind.minVal,
+        IntKind.maxVal, IntKind.bits, Nat.reduceLT, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
+        decide_eq_true_eq, Int.reducePow, Int.reduceSub] at h2 ⊢
+      omega
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure evalUnary valAsInt? ofIntExact
+  by_cases hs : ik.promote.signed
+  · simp [hs, hin]
+  · simp [hs]
+
+/-- Split an `if P then bvT else bvF` integer value on the RHS of an expression frame
+(e.g. signed multiplication `75 * (d < 26)` where `inRange` reduces immediately per branch). -/
+theorem WP.split_ite_rhs {n : Nat} {P : Prop} [Decidable P] {kk : IntKind} {bvT bvF : BitVec kk.bits}
+    {t2 : CTy} {f : ExprFrame} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (ht : P → WP prog cfg ext n (.running (.expr (.ret (.rval (.int kk bvT) t2) (f :: fs)) ctx mods) env blks m os kCont) Φ)
+    (hf : ¬P → WP prog cfg ext n (.running (.expr (.ret (.rval (.int kk bvF) t2) (f :: fs)) ctx mods) env blks m os kCont) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int kk (if P then bvT else bvF)) t2) (f :: fs)) ctx mods)
+        env blks m os kCont) Φ := by
+  by_cases h : P
+  · simp only [h, ↓reduceIte]; exact ht h
+  · simp only [h, ↓reduceIte]; exact hf h
+
+/-- Split an `if P then bvT else bvF` integer value on the LHS of a `binRhsF` frame. -/
+theorem WP.split_ite_lhs {n : Nat} {P : Prop} [Decidable P] {op : BinOp}
+    {kk : IntKind} {bvT bvF : BitVec kk.bits} {t1 : CTy} {v2 : Val} {t2 : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (ht : P → WP prog cfg ext n (.running (.expr (.ret (.rval v2 t2) (.binRhsF op (.int kk bvT) t1 :: fs)) ctx mods) env blks m os kCont) Φ)
+    (hf : ¬P → WP prog cfg ext n (.running (.expr (.ret (.rval v2 t2) (.binRhsF op (.int kk bvF) t1 :: fs)) ctx mods) env blks m os kCont) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval v2 t2) (.binRhsF op (.int kk (if P then bvT else bvF)) t1 :: fs)) ctx mods)
+        env blks m os kCont) Φ := by
+  by_cases h : P
+  · simp only [h, ↓reduceIte]; exact ht h
+  · simp only [h, ↓reduceIte]; exact hf h
+
+/-- Signed or unsigned `Int.tmod x d` with positive divisor `0 < d ≤ k.maxVal` is ALWAYS in range
+for `ofIntExact k` (fixes `Zlib.adler32_combine_` signed `len2 %= 65521U`!). -/
+theorem ofIntExact_tmod_pos {k : IntKind} {x d : Int}
+    (hd : 0 < d) (hmax : d ≤ k.maxVal) :
+    ofIntExact k (Int.tmod x d) = some (.int k (BitVec.ofInt k.bits (Int.tmod x d))) := by
+  unfold ofIntExact
+  by_cases hs : k.signed
+  · simp only [hs, ↓reduceIte]
+    have hlt : Int.tmod x d < d := Int.tmod_lt_of_pos x hd
+    have hgt : -d < Int.tmod x d := by
+      have h1 : Int.tmod (-x) d < d := Int.tmod_lt_of_pos (-x) hd
+      rw [Int.neg_tmod] at h1
+      omega
+    have hmin : k.minVal ≤ -d := by
+      cases k <;> simp [IntKind.signed, IntKind.minVal, IntKind.maxVal, IntKind.bits] at hs hmax ⊢ <;> omega
+    have hin : k.inRange (Int.tmod x d) = true := by
+      unfold IntKind.inRange
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      omega
+    simp [hin]
+  · simp [hs]
+
+private theorem unqual_intKind?_cases : ∀ (t : CTy) {k : IntKind},
+    t.unqual.intKind? = some k →
+    t.unqual = .int k ∨ ∃ tag u, t.unqual = .enumTy tag u
+  | .const_ inner, _, h => unqual_intKind?_cases inner h
+  | .typedef _ inner, _, h => unqual_intKind?_cases inner h
+  | .int _, _, h => by simp [CTy.unqual, CTy.intKind?] at h; exact .inl (congrArg CTy.int h)
+  | .enumTy tag u, _, _ => .inr ⟨tag, u, rfl⟩
+  | .void, _, h | .ptr _, _, h | .array _ _, _, h | .structTy _, _, h
+  | .unionTy _, _, h | .anonStruct _, _, h | .anonUnion _, _, h
+  | .bitField _ _ _, _, h | .fnPtr _ _ _, _, h | .vaList, _, h => by
+    simp [CTy.unqual, CTy.intKind?] at h
+
+/-- Signed or unsigned `applyBinary` for `.mod` (`%` / `%=`) with positive constant divisor
+`0 < d ≤ ck.maxVal` (O(1) head match, fixes `Zlib.adler32_combine_` signed `len2 %= 65521U`!). -/
+theorem applyBinary_mod_pos {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
+    {k1 k2 ck kt1 kt2 : IntKind} {bv1 : BitVec k1.bits} {bv2 : BitVec k2.bits} {t1 t2 : CTy}
+    (ht1 : t1.unqual.intKind? = some kt1)
+    (ht2 : t2.unqual.intKind? = some kt2)
+    (hck : IntKind.usualArith k1 k2 = ck)
+    (hd_pos : 0 < (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+                   else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)))
+    (hmax : (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+             else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)) ≤ ck.maxVal) :
+    applyBinary cfg tags m .mod (.int k1 bv1) t1 (.int k2 bv2) t2 =
+      some (.int ck (BitVec.ofInt ck.bits (Int.tmod
+        (if ck.signed then (BitVec.ofInt ck.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toInt
+         else ((BitVec.ofInt ck.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toNat : Int))
+        (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+         else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)))), .int ck) := by
+  subst hck
+  let d : Int := if (k1.usualArith k2).signed then
+      (BitVec.ofInt (k1.usualArith k2).bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+    else ((BitVec.ofInt (k1.usualArith k2).bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)
+  have hne : (d == 0) = false := by simp [BEq.beq]; omega
+  have hEv : evalIntBinary .mod (.int k1 bv1) (.int k2 bv2) =
+      some (.int (k1.usualArith k2) (BitVec.ofInt (k1.usualArith k2).bits (Int.tmod
+        (if (k1.usualArith k2).signed then
+          (BitVec.ofInt (k1.usualArith k2).bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toInt
+         else ((BitVec.ofInt (k1.usualArith k2).bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toNat : Int))
+        d)), .int (k1.usualArith k2)) := by
+    unfold evalIntBinary valAsInt?
+    simp only [bind, Option.bind, pure]
+    change (if (d == 0) = true then none else ofIntExact (k1.usualArith k2) _) >>= _ = _
+    rw [hne]
+    simp only [Bool.false_eq_true, ↓reduceIte, ofIntExact_tmod_pos hd_pos hmax]
+    rfl
+  have hApp : applyBinary cfg tags m .mod (.int k1 bv1) t1 (.int k2 bv2) t2 =
+      evalIntBinary .mod (.int k1 bv1) (.int k2 bv2) := by
+    rcases unqual_intKind?_cases t1 ht1 with h1 | ⟨_, _, h1⟩ <;>
+    rcases unqual_intKind?_cases t2 ht2 with h2 | ⟨_, _, h2⟩ <;>
+    simp [applyBinary, CTy.isPtr, h1, h2]
+  rw [hApp, hEv]
+
+/-- `WP` rule for binary `.mod` (`%`) with positive constant divisor `0 < d ≤ ck.maxVal` (O(1) head match!). -/
+theorem WP.binop_mod_pos {n : Nat} {k1 k2 ck kt1 kt2 : IntKind} {bv1 : BitVec k1.bits} {bv2 : BitVec k2.bits}
+    {t1 t2 : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (ht1 : t1.unqual.intKind? = some kt1)
+    (ht2 : t2.unqual.intKind? = some kt2)
+    (hck : IntKind.usualArith k1 k2 = ck)
+    (hd_pos : 0 < (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+                   else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)))
+    (hmax : (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+             else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)) ≤ ck.maxVal)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ck (BitVec.ofInt ck.bits (Int.tmod
+        (if ck.signed then (BitVec.ofInt ck.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toInt
+         else ((BitVec.ofInt ck.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toNat : Int))
+        (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
+         else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)))))
+        (.int ck)) fs) ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int k2 bv2) t2) (.binRhsF .mod (.int k1 bv1) t1 :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  refine WP.of_exprPure ?_ hk
+  simp only [stepExprPure, applyBinary_mod_pos ht1 ht2 hck hd_pos hmax, Option.map_some]
+
+/-- `p1 - p2` for two byte pointers into the same live block witnessed by `LiveBlock b bm q`
+(directly proves `nghttp3_buf_left`, `nghttp3_buf_len`, `nghttp3_buf_cap`, `nghttp3_buf_offset`!). -/
+theorem WP.ptr_sub_liveBlock {n : Nat} {b o1 o2 : Nat} {bm : BlockMeta} {q : Frac} {t1 t2 el : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (ht1 : t1.unqual = .ptr el)
+    (ht2 : t2.isPtr = true)
+    (hsz : sizeofTy prog.tags el = 1)
+    (ho1 : o1 ≤ bm.size)
+    (ho2 : o2 ≤ bm.size)
+    (hs : PCMSt m (LiveBlock b bm q ∗ R) F)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i64 (BitVec.ofInt 64 ((o1 : Int) - (o2 : Int)))) (.int .i64)) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o2 : Int))) t2)
+        (.binRhsF .sub (.ptr b (Int64.ofInt (o1 : Int))) t1 :: fs)) ctx mods)
+        env blks m os k) Φ :=
+  WP.ptr_sub_blockInfo ht1 ht2 hsz ho1 ho2 (PCMSt.liveBlock_live hs) hk
+
+/-- Extract liveness and block size bound directly from `PointsTo tags b o q ty v`. -/
+theorem PCMSt.pointsTo_live {m : Mem} {tags : TypeEnv} {b o : Nat} {q : Frac} {ty : CTy} {v : Val}
+    {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (PointsTo tags b o q ty v ∗ R) F) :
+    ∃ blk, m.blocks b = some blk ∧ o + sizeofTy tags ty ≤ blk.size := by
+  unfold PointsTo at hs
+  obtain ⟨bm, hs1⟩ := PCMSt.elim_exists_sep hs
+  obtain ⟨bs, hs2⟩ := PCMSt.elim_exists_sep hs1
+  obtain ⟨⟨henc, _, hbound⟩, hs3⟩ := (hs2.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  have ⟨hlen, hpos⟩ := encodeTyped?_length tags henc
+  have hs4 : PCMSt m (BlockInfo b bm ∗ PointsToRaw b o q bs ∗ R) F := hs3.conseq (by pcm_cancel)
+  obtain ⟨blk, hlive, hbm⟩ := PCMSt.raw_live (by omega) hs4
+  have hblkSz : blk.size = bm.size := by
+    have := congrArg BlockMeta.size hbm; simpa [BlockMeta.ofBlock] using this
+  exact ⟨blk, hlive, by omega⟩
+
+/-- Constant-index `p[k]` read of ANY scalar/pointer type `el` at arbitrary base offset `o`
+directly from `PointsTo prog.tags b (o + k * sizeof el) q ty v` (zero extra `BlockInfo` needed!). -/
+theorem WP.index_read_pointsTo {n : Nat} {b o idx sz : Nat} {q : Frac} {pty el ty ity : CTy}
+    {ik : IntKind} {bv : BitVec ik.bits} {v : Val} {sk : ScalarKind}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hpty : pty.unqual = .ptr el)
+    (hu : el.unqual = ty.unqual)
+    (hsk : scalarKind? el = some sk)
+    (hsz : sk.bytes = sz)
+    (hidx : (if ik.signed then bv.toInt else (bv.toNat : Int)) = (idx : Int))
+    (hnomod : mods.conflicts b (Int64.ofInt ((o + idx * sz : Nat) : Int)) (sizeofTy prog.tags el) = false)
+    (hs : PCMSt m (PointsTo prog.tags b (o + idx * sz) q ty v ∗ R) F)
+    (hk : Canon sk v →
+      WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os kCont) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ik bv) ity)
+        (.indexIdxF .rval (.ptr b (Int64.ofInt (o : Int))) pty :: fs)) ctx mods)
+        env blks m os kCont) Φ := by
+  have hszEl : sizeofTy prog.tags el = sz := by rw [sizeofTy_scalar prog.tags hsk, hsz]
+  have hszTy : sizeofTy prog.tags ty = sz := by
+    rw [← sizeofTy_unqual, ← hu, sizeofTy_unqual, hszEl]
+  obtain ⟨blk, hblk, hbound⟩ := PCMSt.pointsTo_live hs
+  have hszPos : 0 < sz := by rw [← hsz]; exact ScalarKind.bytes_pos sk
+  have hoLt : o < ptrDiffLimit := Nat.lt_of_le_of_lt (by omega) blk.sizeLt
+  have hmaxSz : (max 1 (sizeofTy prog.tags el) : Int) = (sz : Int) := by
+    rw [hszEl]; omega
+  have hadd : evalPtrAdd cfg prog.tags m (.ptr b (Int64.ofInt (o : Int))) el (idx : Int) =
+      some (.ptr b (Int64.ofInt ((o + idx * sz : Nat) : Int))) := by
+    unfold evalPtrAdd
+    by_cases h0 : idx = 0
+    · subst h0
+      have hle : o ≤ blk.size := by omega
+      simp only [Int.natCast_zero, Nat.zero_mul, Nat.add_zero, BEq.beq, decide_true, Bool.true_and]
+      cases cfg.allowAddZeroAny
+      · simp only [Bool.false_eq_true, ↓reduceIte, hblk, int64_ofInt_nat_toInt hoLt, hmaxSz,
+          Int.zero_mul, Int.add_zero]
+        simp [hle]
+      · simp
+    · have hne : ((idx : Int) == 0) = false := by simp [BEq.beq]; omega
+      simp only [hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hblk,
+        int64_ofInt_nat_toInt hoLt, hmaxSz]
+      have hcast : ((o : Int) + (idx : Int) * (sz : Int)) = ((o + idx * sz : Nat) : Int) := by
+        push_cast; rfl
+      have hcond : (decide ((0 : Int) ≤ ((o + idx * sz : Nat) : Int)) &&
+          decide (((o + idx * sz : Nat) : Int) ≤ (blk.size : Int))) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
+      simp only [bind, Option.bind, hcast, hcond, guard_true]; rfl
+  have hrd : Sem.readVal prog.tags m b (Int64.ofInt ((o + idx * sz : Nat) : Int)) el = some v :=
+    PCMSt.readVal_unqual hu hs
+  refine WP.of_exprPure ?_ (hk (readVal_canon hsk hrd))
+  unfold stepExprPure
+  simp only [hpty, valAsInt?, hidx, hadd, readPlace_scalar hsk hnomod hrd, bind, Option.bind, pure]
+
+/-- Constant-index `p[k]` read from `PointsToRW`. -/
+theorem WP.index_read_pointsToRW {n : Nat} {b o idx sz : Nat} {pty el ty ity : CTy}
+    {ik : IntKind} {bv : BitVec ik.bits} {v : Val} {sk : ScalarKind}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hpty : pty.unqual = .ptr el)
+    (hu : el.unqual = ty.unqual)
+    (hsk : scalarKind? el = some sk)
+    (hsz : sk.bytes = sz)
+    (hidx : (if ik.signed then bv.toInt else (bv.toNat : Int)) = (idx : Int))
+    (hnomod : mods.conflicts b (Int64.ofInt ((o + idx * sz : Nat) : Int)) (sizeofTy prog.tags el) = false)
+    (hs : PCMSt m (PointsToRW prog.tags b (o + idx * sz) ty v ∗ R) F)
+    (hk : Canon sk v →
+      WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os kCont) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int ik bv) ity)
+        (.indexIdxF .rval (.ptr b (Int64.ofInt (o : Int))) pty :: fs)) ctx mods)
+        env blks m os kCont) Φ := by
+  obtain ⟨bm, hs1⟩ := PCMSt.elim_exists_sep hs
+  have hs2 : PCMSt m (PointsTo prog.tags b (o + idx * sz) Frac.full ty v ∗
+      (⌜bm.perm = .rw⌝ ∗ BlockInfo b bm ∗ R)) F := hs1.conseq (by pcm_cancel)
+  exact WP.index_read_pointsTo hpty hu hsk hsz hidx hnomod hs2 hk
+
+/-- Clean `++i` / `i++` on a `u64` / `size_t` `StackSlot` holding `BitVec.ofNat 64 k` (`k + 1 < 2^64`). -/
+theorem WP.incDec_u64_nat {n : Nat} {op : IncDecOp} {b k : Nat} {lty : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hop : op = .preInc ∨ op = .postInc)
+    (hu : lty.unqual = .int .u64)
+    (hnc : lty.isConst = false)
+    (hnomod : mods.conflicts b 0 (sizeofTy prog.tags lty) = false)
+    (hkLt : k + 1 < 2 ^ 64)
+    (hs : PCMSt m (StackSlot prog.tags b lty (.int .u64 (BitVec.ofNat 64 k)) ∗ R) F)
+    (hk : ∀ m', PCMSt m' (StackSlot prog.tags b lty (.int .u64 (BitVec.ofNat 64 (k + 1))) ∗ R) F →
+      WP prog cfg ext n
+        (.running (.expr (.ret (.rval
+          (match op with | .preInc | .preDec => .int .u64 (BitVec.ofNat 64 (k + 1)) | _ => .int .u64 (BitVec.ofNat 64 k)) lty) fs) ctx
+          ({ bid := b, off := 0, len := sizeofTy prog.tags lty } :: mods)) env blks m' os kCont) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.lval b 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os kCont) Φ := by
+  have hsk : scalarKind? lty = some (.int .u64) := by unfold scalarKind?; rw [hu]
+  have hkLt0 : k < 2 ^ 64 := by omega
+  have hbin : applyBinary cfg prog.tags m .add (.int .u64 (BitVec.ofNat 64 k)) lty
+      (.int .i32 (BitVec.ofInt 32 1)) (.int .i32) =
+      some (.int .u64 (BitVec.ofNat 64 (k + 1)), .int .u64) := by
+    have hua : IntKind.u64.usualArith IntKind.i32 = .u64 := rfl
+    unfold applyBinary evalIntBinary valAsInt? ofIntExact
+    simp only [hu, hua, CTy.isPtr, CTy.unqual, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+      IntKind.signed, IntKind.bits, bind, Option.bind, pure]
+    change some (Val.int .u64 (BitVec.ofInt 64 (↑(BitVec.ofInt 64 ↑(BitVec.ofNat 64 k).toNat).toNat + ↑(BitVec.ofInt 64 1).toNat)), CTy.int .u64) = _
+    congr 1; congr 1; congr 1
+    apply BitVec.eq_of_toNat_eq
+    simp [Nat.mod_eq_of_lt hkLt0, Nat.mod_eq_of_lt hkLt]
+    omega
+  rcases hop with rfl | rfl
+  · exact WP.incDec_stackSlot hsk hnc hnomod hs hbin rfl hk
+  · exact WP.incDec_stackSlot hsk hnc hnomod hs hbin rfl hk
+
+/-- Helper: `BytesAt` append of a single byte at the end (`bs ++ [x]`). -/
+theorem BytesAt_snoc {b o : Nat} {q : Frac} {bs : List UInt8} {x : UInt8} :
+    BytesAt b o q bs ∗ BytesAt b (o + bs.length) q [x] ⊢ BytesAt b o q (bs ++ [x]) := by
+  unfold BytesAt
+  rw [List.map_append, List.map_cons, List.map_nil]
+  have h := (PointsToRaw_append b o q (bs.map MemByte.byte) [MemByte.byte x]).mpr
+  simpa [List.length_map] using h
+
+/-- Helper: `BytesAt` append of a replicated byte (`List.replicate (k + 1) x`). -/
+theorem BytesAt_replicate_snoc {b o k : Nat} {q : Frac} {x : UInt8} :
+    BytesAt b o q (List.replicate k x) ∗ BytesAt b (o + k) q [x] ⊢
+      BytesAt b o q (List.replicate (k + 1) x) := by
+  rw [List.replicate_succ']
+  simpa [List.length_replicate] using (BytesAt_snoc (b := b) (o := o) (q := q) (bs := List.replicate k x) (x := x))
+
+/-- Clean `isTruthy` discharge for `k < lenBV.toNat` in `u64` counted loops. -/
+theorem isTruthy_u64_lt_true {k : Nat} {lenBV : BitVec 64} (hk : k < lenBV.toNat) :
+    isTruthy (.int .i32 (if cmpOrd .lt ((BitVec.ofNat 64 k).toNat : Int) (lenBV.toNat : Int) then 1 else 0)) = some true := by
+  have hk64 : k < 2 ^ 64 := Nat.lt_trans hk lenBV.isLt
+  have hto : (BitVec.ofNat 64 k).toNat = k := by simp [Nat.mod_eq_of_lt hk64]
+  have hlt : (k : Int) < (lenBV.toNat : Int) := by omega
+  rw [hto]
+  simp only [cmpOrd, hlt, decide_true, ↓reduceIte, isTruthy]
+  rfl
+
+/-- Clean `isTruthy` discharge for `k = lenBV.toNat` (loop exit) in `u64` counted loops. -/
+theorem isTruthy_u64_lt_false {k : Nat} {lenBV : BitVec 64} (hk : ¬ k < lenBV.toNat) (hk64 : k < 2 ^ 64) :
+    isTruthy (.int .i32 (if cmpOrd .lt ((BitVec.ofNat 64 k).toNat : Int) (lenBV.toNat : Int) then 1 else 0)) = some false := by
+  have hto : (BitVec.ofNat 64 k).toNat = k := by simp [Nat.mod_eq_of_lt hk64]
+  have hge : ¬ (k : Int) < (lenBV.toNat : Int) := by omega
+  rw [hto]
+  simp only [cmpOrd, hge, decide_false, Bool.false_eq_true, ↓reduceIte, isTruthy]
+  rfl
+
+/-- `forCond` branch dispatch (analogous to `WP.while_cond_branch` for `for (...; c; stp?) body`). -/
+theorem WP.for_cond_branch {n : Nat} {c : CExpr} {stp? : Option CExpr} {body : CStmt}
+    {v : Val} {vty : CTy} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont} {Φ : Val → Mem → OSState → Prop}
+    {b : Bool}
+    (htr : isTruthy v = some b)
+    (ht : b = true → WP prog cfg ext n (.running (.stmt body) env blks m os (.loop (some c) stp? body false k)) Φ)
+    (hf : b = false → WP prog cfg ext n (.running (.stmt .nop) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval v vty) []) (.forCond c stp? body) mods) env blks m os k) Φ := by
+  cases b with
+  | true =>
+    refine WP.of_det ?_ (ht rfl)
+    unfold stepDet; cases v <;> simp [htr]
+  | false =>
+    refine WP.of_det ?_ (hf rfl)
+    unfold stepDet; cases v <;> simp [htr]
+
+/-- Pointer-deref read `*p` of an `i8` byte at offset `o + k` inside `BlockInfo b bm ∗ BytesAt b o q bs`. -/
+theorem WP.deref_read_bytesAt_i8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : Frac} {bs : List UInt8}
+    {pty el : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hpty : pty.unqual = .ptr el)
+    (hel : el.unqual = .int .i8)
+    (hi : i < bs.length)
+    (hnomod : mods.conflicts b (Int64.ofInt ((o + i : Nat) : Int)) 1 = false)
+    (hs : PCMSt m (BlockInfo b bm ∗ BytesAt b o q bs ∗ R) F)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i8 (BitVec.ofNat IntKind.i8.bits (bs[i]'hi).toNat)) el.decay) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt ((o + i : Nat) : Int))) pty) (.derefF .rval :: fs))
+        ctx mods) env blks m os k) Φ := by
+  have hszEl : sizeofTy prog.tags el = 1 := by
+    have hsk : scalarKind? el = some (.int .i8) := by unfold scalarKind?; rw [hel]
+    rw [sizeofTy_scalar prog.tags hsk]; rfl
+  have hread : Sem.readVal prog.tags m b (Int64.ofInt ((o + i : Nat) : Int)) el =
+      some (.int .i8 (BitVec.ofNat IntKind.i8.bits (bs[i]'hi).toNat)) := by
+    have hEq : Sem.readVal prog.tags m b (Int64.ofInt ((o + i : Nat) : Int)) el =
+        Sem.readVal prog.tags m b (Int64.ofInt ((o + i : Nat) : Int)) (.int .i8) := by
+      unfold Sem.readVal; dsimp only; rw [hel]; rfl
+    rw [hEq]
+    exact PCMSt.read_i8_bytesAt (prog := prog) hi hs.drop_left
+  have hrp : readPlace prog.tags m mods .rval b (Int64.ofInt ((o + i : Nat) : Int)) el =
+      some (.rval (.int .i8 (BitVec.ofNat IntKind.i8.bits (bs[i]'hi).toNat)) el.decay) := by
+    unfold readPlace
+    rw [hel, hszEl]
+    simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, Option.map_some]
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp only [hpty, hrp, bind, Option.bind, pure]
+
+/-- Pointer-deref read `*p` of a `u8` byte at offset `o + k` inside `BlockInfo b bm ∗ BytesAt b o q bs`. -/
+theorem WP.deref_read_bytesAt_u8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : Frac} {bs : List UInt8}
+    {pty el : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hpty : pty.unqual = .ptr el)
+    (hel : el.unqual = .int .u8)
+    (hi : i < bs.length)
+    (hnomod : mods.conflicts b (Int64.ofInt ((o + i : Nat) : Int)) 1 = false)
+    (hs : PCMSt m (BlockInfo b bm ∗ BytesAt b o q bs ∗ R) F)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .u8 (BitVec.ofNat IntKind.u8.bits (bs[i]'hi).toNat)) el.decay) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt ((o + i : Nat) : Int))) pty) (.derefF .rval :: fs))
+        ctx mods) env blks m os k) Φ := by
+  have hszEl : sizeofTy prog.tags el = 1 := by
+    have hsk : scalarKind? el = some (.int .u8) := by unfold scalarKind?; rw [hel]
+    rw [sizeofTy_scalar prog.tags hsk]; rfl
+  have hread : Sem.readVal prog.tags m b (Int64.ofInt ((o + i : Nat) : Int)) el =
+      some (.int .u8 (BitVec.ofNat IntKind.u8.bits (bs[i]'hi).toNat)) := by
+    have hEq : Sem.readVal prog.tags m b (Int64.ofInt ((o + i : Nat) : Int)) el =
+        Sem.readVal prog.tags m b (Int64.ofInt ((o + i : Nat) : Int)) (.int .u8) := by
+      unfold Sem.readVal; dsimp only; rw [hel]; rfl
+    rw [hEq]
+    exact PCMSt.read_u8_bytesAt (prog := prog) hi hs.drop_left
+  have hrp : readPlace prog.tags m mods .rval b (Int64.ofInt ((o + i : Nat) : Int)) el =
+      some (.rval (.int .u8 (BitVec.ofNat IntKind.u8.bits (bs[i]'hi).toNat)) el.decay) := by
+    unfold readPlace
+    rw [hel, hszEl]
+    simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, Option.map_some]
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp only [hpty, hrp, bind, Option.bind, pure]
+
+/-- Clean `p++` / `++p` on a 1-byte pointer `StackSlot` holding `.ptr b (Int64.ofInt o)`. -/
+theorem WP.incDec_ptr_byte {n : Nat} {op : IncDecOp} {bSlot b o : Nat} {bm : BlockMeta} {lty el : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hop : op = .preInc ∨ op = .postInc)
+    (hpty : lty.unqual = .ptr el)
+    (hnc : lty.isConst = false)
+    (hszEl : sizeofTy prog.tags el = 1)
+    (hnomod : mods.conflicts bSlot 0 (sizeofTy prog.tags lty) = false)
+    (hbound : o + 1 ≤ bm.size)
+    (hLive : ∃ blk, m.blocks b = some blk ∧ BlockMeta.ofBlock blk = bm)
+    (hs : PCMSt m (StackSlot prog.tags bSlot lty (.ptr b (Int64.ofInt (o : Int))) ∗ R) F)
+    (hk : ∀ m', PCMSt m' (StackSlot prog.tags bSlot lty (.ptr b (Int64.ofInt ((o + 1 : Nat) : Int))) ∗ R) F →
+      WP prog cfg ext n
+        (.running (.expr (.ret (.rval
+          (match op with | .preInc | .preDec => .ptr b (Int64.ofInt ((o + 1 : Nat) : Int)) | _ => .ptr b (Int64.ofInt (o : Int))) lty) fs) ctx
+          ({ bid := bSlot, off := 0, len := sizeofTy prog.tags lty } :: mods)) env blks m' os kCont) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.lval bSlot 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os kCont) Φ := by
+  have hsk : scalarKind? lty = some .ptr := by unfold scalarKind?; rw [hpty]
+  have hisPtr : lty.isPtr = true := by unfold CTy.isPtr; rw [hpty]
+  have hadd := evalPtrAdd_byte (prog := prog) (cfg := cfg) (o := o) (idx := 1) hszEl hbound hLive
+  have hbin : applyBinary cfg prog.tags m .add (.ptr b (Int64.ofInt (o : Int))) lty
+      (.int .i32 (BitVec.ofInt 32 1)) (.int .i32) =
+      some (.ptr b (Int64.ofInt ((o + 1 : Nat) : Int)), lty.unqual) := by
+    unfold applyBinary valAsInt?
+    simp only [hisPtr, Bool.true_or, ↓reduceIte, hpty, IntKind.signed]
+    simpa [hpty] using congrArg (Option.map (·, CTy.ptr el)) hadd
+  rcases hop with rfl | rfl
+  · exact WP.incDec_stackSlot hsk hnc hnomod hs hbin trivial hk
+  · exact WP.incDec_stackSlot hsk hnc hnomod hs hbin trivial hk
+
 end PCMLoops
 
 /-! ## 5. Automated `SepLogic.PCM` Symbolic Execution & Compound Tactics -/
@@ -3011,16 +3833,17 @@ set_option hygiene false in
 /-- Discharge `applyBinary` for scalar/int/enum arithmetic, bitwise, shift, comparison, and `mod` (`%`). -/
 macro "pcm_binop" : tactic => `(tactic| first
   | rfl
+  | (refine SepLogic.PCM.applyBinary_mod_pos rfl rfl rfl (by decide) (by decide))
   | (simp only [C99.Sem.applyBinary, C99.Sem.evalIntBinary, C99.Sem.valAsInt?,
-      C99.CTy.isPtr, C99.CTy.unqual, C99.CTy.intKind?,
-      Bool.false_eq_true, ↓reduceIte, Bool.or_self, Bool.false_or, Bool.or_false,
-      Bool.and_self, Bool.true_and, Bool.and_true, Bool.not_false, Bool.not_true,
-      Machine.IntKind.usualArith, Machine.IntKind.promote, Machine.IntKind.bits,
-      Machine.IntKind.signed, Machine.IntKind.rank, Machine.IntKind.inRange,
-      Machine.IntKind.minVal, Machine.IntKind.maxVal,
-      C99.Sem.ofIntCast, C99.Sem.ofIntExact, C99.Sem.castVal, C99.CTy.isVoid,
-      C99.Sem.cmpOrd, BEq.beq, bne, decide_true, decide_false,
-      Option.bind_some, Option.map_some, bind, Option.bind, pure]
+       C99.CTy.isPtr, C99.CTy.unqual, C99.CTy.intKind?,
+       Bool.false_eq_true, ↓reduceIte, Bool.or_self, Bool.false_or, Bool.or_false,
+       Bool.and_self, Bool.true_and, Bool.and_true, Bool.not_false, Bool.not_true,
+       Machine.IntKind.usualArith, Machine.IntKind.promote, Machine.IntKind.bits,
+       Machine.IntKind.signed, Machine.IntKind.rank, Machine.IntKind.inRange,
+       Machine.IntKind.minVal, Machine.IntKind.maxVal,
+       C99.Sem.ofIntCast, C99.Sem.ofIntExact, C99.Sem.castVal, C99.CTy.isVoid,
+       C99.Sem.cmpOrd, BEq.beq, bne, decide_true, decide_false,
+       Option.bind_some, Option.map_some, bind, Option.bind, pure]
      first
      | rfl
      | (simp [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.ofInt_toInt,
@@ -3181,13 +4004,22 @@ macro "pcm_close_post" : tactic => `(tactic| (
   try dsimp only
   first
   | assumption
-  | exact SepLogic.PCM.PCMSt.intro_pure_only (by pcm_pure_atom) (by assumption)
+  | (refine SepLogic.PCM.PCMSt.intro_pure_only ?_ ((by assumption : SepLogic.PCM.PCMSt _ _ _).to_emp); pcm_pure_atom)
   | (apply SepLogic.PCM.PCMSt.conseq; focus assumption; focus pcm_frame)
   | (apply SepLogic.PCM.PCMSt.conseq
      focus assumption
      repeat (refine SepLogic.PCM.psep_pure_intro_left (by pcm_pure_atom) ?_)
      try (first
        | exact SepLogic.PCM.pexists_intro _ (SepLogic.PCM.Entails.refl _)
+       | exact (SepLogic.PCM.pexists_intro _ (SepLogic.PCM.Entails.refl _)).trans SepLogic.PCM.por_inr
+       | exact (SepLogic.PCM.psep_emp_right _).mp.trans (SepLogic.PCM.pexists_intro _ (SepLogic.PCM.Entails.refl _))
+       | exact (SepLogic.PCM.psep_emp_right _).mp.trans ((SepLogic.PCM.pexists_intro _ (SepLogic.PCM.Entails.refl _)).trans SepLogic.PCM.por_inr)
+       | exact (SepLogic.PCM.psep_mono_right (SepLogic.PCM.psep_emp_left _).mp).trans ((SepLogic.PCM.psep_emp_right _).mp.trans (SepLogic.PCM.pexists_intro _ (SepLogic.PCM.Entails.refl _)))
+       | exact (SepLogic.PCM.psep_mono_right (SepLogic.PCM.psep_emp_left _).mp).trans ((SepLogic.PCM.psep_emp_right _).mp.trans ((SepLogic.PCM.pexists_intro _ (SepLogic.PCM.Entails.refl _)).trans SepLogic.PCM.por_inr))
+       | exact (SepLogic.PCM.ppure_intro rfl).trans SepLogic.PCM.por_inl
+       | exact (SepLogic.PCM.ppure_intro trivial).trans SepLogic.PCM.por_inl
+       | exact (SepLogic.PCM.psep_emp_left _).mp.trans ((SepLogic.PCM.ppure_intro rfl).trans SepLogic.PCM.por_inl)
+       | exact (SepLogic.PCM.psep_emp_left _).mp.trans ((SepLogic.PCM.ppure_intro trivial).trans SepLogic.PCM.por_inl)
        | (pcm_cancel; done)
        | pcm_frame
        | (exact SepLogic.PCM.OptStruct.intro_ptr (by assumption))
@@ -3264,6 +4096,89 @@ macro "pcm_enter" : tactic => `(tactic| (
   -- Beta-reduce `S.pre` / `S.post` applications
   try dsimp only at _hSt hk _hpreOS
 ))
+
+/-- One-line value abstraction on an integer expression result (0 proof-term overhead):
+replaces an arbitrarily deep symbolic `BitVec` expression with a fresh free variable `bv'`,
+preventing exponential AST growth on multi-step arithmetic functions like `Zlib.adler32_combine_`. -/
+theorem WP.abstract_rval_int {n : Nat} {k : IntKind} {bv : BitVec k.bits} {ty : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hk : ∀ bv' : BitVec k.bits,
+      WP prog cfg ext n (.running (.expr (.ret (.rval (.int k bv') ty) fs) ctx mods)
+        env blks m os kCont) Φ) :
+    WP prog cfg ext n (.running (.expr (.ret (.rval (.int k bv) ty) fs) ctx mods)
+      env blks m os kCont) Φ :=
+  hk bv
+
+/-- One-line value abstraction on a `StackSlot` integer assignment (0 proof-term overhead):
+abstracts a deep symbolic `BitVec` simultaneously in both the updated `StackSlot` and the
+returned expression value, keeping symbolic state strictly O(1) per variable! -/
+theorem WP.abstract_assign_int {n : Nat} {b : BlockId} {ty lty : CTy} {k : IntKind}
+    {bv : BitVec k.bits} {R : PProp} {F : Heaplet}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hs : PCMSt m (StackSlot prog.tags b ty (.int k bv) ∗ R) F)
+    (hk : ∀ bv' : BitVec k.bits,
+      PCMSt m (StackSlot prog.tags b ty (.int k bv') ∗ R) F →
+      WP prog cfg ext n (.running (.expr (.ret (.rval (.int k bv') lty) fs) ctx mods)
+        env blks m os kCont) Φ) :
+    WP prog cfg ext n (.running (.expr (.ret (.rval (.int k bv) lty) fs) ctx mods)
+      env blks m os kCont) Φ :=
+  hk bv hs
+
+private partial def exprExceedsSize (e : Lean.Expr) (limit : Nat) : Bool :=
+  let rec go (work : List Lean.Expr) (count : Nat) : Bool :=
+    if count > limit then true
+    else match work with
+      | [] => false
+      | x :: rest =>
+        match x with
+        | .app f a => go (f :: a :: rest) (count + 1)
+        | .lam _ t b _ => go (t :: b :: rest) (count + 1)
+        | .forallE _ t b _ => go (t :: b :: rest) (count + 1)
+        | .letE _ t v b _ => go (t :: v :: b :: rest) (count + 1)
+        | .mdata _ b => go (b :: rest) count
+        | .proj _ _ b => go (b :: rest) (count + 1)
+        | _ => go rest (count + 1)
+  go [e] 0
+
+/-- If the current `WP` goal holds a large symbolic integer `Val.int k bv` (`bv.hasFVar` and
+AST size > `limit`), abstract `bv` via `WP.abstract_assign_int` (if `assignMode`) or
+`WP.abstract_rval_int` — keeping symbolic execution strictly O(N) with zero `Eq.mpr`! -/
+private def maybeAbstractInt (limit : Nat) (assignMode : Bool) : Lean.Elab.Tactic.TacticM Unit :=
+  Lean.Elab.Tactic.withMainContext do
+    let goal ← Lean.Elab.Tactic.getMainGoal
+    let target := (← Lean.instantiateMVars (← goal.getType)).consumeMData
+    if !target.isAppOf ``WP || target.getAppArgs.size < 5 then return
+    let rs := (← Lean.instantiateMVars target.getAppArgs[4]!).consumeMData
+    if !rs.isAppOf ``C99.Sem.RunState.running || rs.getAppArgs.size < 6 then return
+    let ctrl := (← Lean.instantiateMVars rs.getAppArgs[0]!).consumeMData
+    if !ctrl.isAppOf ``C99.Sem.Control.expr || ctrl.getAppArgs.size != 3 then return
+    let es := (← Lean.instantiateMVars ctrl.getAppArgs[0]!).consumeMData
+    if !es.isAppOf ``C99.Sem.ExprState.ret || es.getAppArgs.size != 2 then return
+    if !assignMode then
+      let fsExpr := (← Lean.instantiateMVars es.getAppArgs[1]!).consumeMData
+      if fsExpr.isAppOf ``List.nil then return
+    let er := (← Lean.instantiateMVars es.getAppArgs[0]!).consumeMData
+    if !er.isAppOf ``C99.Sem.ExprRes.rval || er.getAppArgs.size != 2 then return
+    let vExpr := (← Lean.instantiateMVars er.getAppArgs[0]!).consumeMData
+    if !vExpr.isAppOf ``Machine.Val.int || vExpr.getAppArgs.size != 2 then return
+    let bvExpr := (← Lean.instantiateMVars vExpr.getAppArgs[1]!).consumeMData
+    if !bvExpr.hasFVar || bvExpr.isAppOf ``ite || bvExpr.isAppOf ``dite || !exprExceedsSize bvExpr limit then return
+    let st ← Lean.saveState
+    try
+      if assignMode then
+        Lean.Elab.Tactic.evalTactic (← `(tactic| (
+          refine SepLogic.PCM.WP.abstract_assign_int (by assumption) ?_
+          intro _abv _hSt)))
+      else
+        Lean.Elab.Tactic.evalTactic (← `(tactic| (
+          refine SepLogic.PCM.WP.abstract_rval_int ?_
+          intro _abv)))
+    catch _ =>
+      Lean.restoreState st
 
 set_option hygiene false in
 /-- O(1) head-constructor dispatcher for `WP` symbolic execution over `PCMSt`!
@@ -3356,6 +4271,11 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
              intro _sbid _mStr _hSt)
           | (refine SepLogic.PCM.WP.strLit_canon (by decide) (by assumption) ?_
              intro _sbid _mStr _hSt)))
+      else if expr.isAppOf ``C99.CExpr.sizeOfTy then
+        Lean.Elab.Tactic.evalTactic (← `(tactic| first
+          | (refine SepLogic.PCM.WP.sizeOfTy_scalar rfl ?_
+             try dsimp only [C99.Logic.ScalarKind.bytes, Machine.IntKind.bytes])
+          | (refine SepLogic.PCM.WP.of_exprPure rfl ?_)))
       else
         Lean.Elab.Tactic.evalTactic (← `(tactic| (
           refine SepLogic.PCM.WP.of_exprPure rfl ?_
@@ -3363,6 +4283,7 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
       return
     -- Case 2b: `ExprState.ret er fs`
     if es.isAppOf ``C99.Sem.ExprState.ret && es.getAppArgs.size == 2 then
+      let er := (← Lean.instantiateMVars es.getAppArgs[0]!).consumeMData
       let fs := (← Lean.instantiateMVars es.getAppArgs[1]!).consumeMData
       if fs.isAppOf ``List.nil then
         if ctx.isAppOf ``C99.Sem.ExprCtx.returnVal then
@@ -3370,12 +4291,37 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
             refine SepLogic.PCM.WP.return_val_pcm rfl rfl (by pcm_cast) rfl (by pcm_free_stack) (fun _hPost => ?_)
             refine hk _ _ _ ?_ (by first | rfl | trivial | assumption)
             pcm_close_post)))
-        else if ctx.isAppOf ``C99.Sem.ExprCtx.switchScrut then
-          Lean.Elab.Tactic.evalTactic (← `(tactic| (
-            refine SepLogic.PCM.WP.switch_auto ?_ ?_ <;>
-            first
-            | pcm_reduce_switch_default
-            | pcm_reduce_switch_cases)))
+        else if ctx.isAppOf ``C99.Sem.ExprCtx.switchScrut && ctx.getAppArgs.size == 1 then
+          let mut usedConst := false
+          if er.isAppOf ``C99.Sem.ExprRes.rval && er.getAppArgs.size == 2 then
+            let vExpr := (← Lean.instantiateMVars er.getAppArgs[0]!).consumeMData
+            if vExpr.isAppOf ``Machine.Val.int && vExpr.getAppArgs.size == 2 then
+              let kkExpr := (← Lean.instantiateMVars vExpr.getAppArgs[0]!).consumeMData
+              let bvExpr := (← Lean.instantiateMVars vExpr.getAppArgs[1]!).consumeMData
+              if !kkExpr.hasFVar && !bvExpr.hasFVar then
+                let bodyExpr := (← Lean.instantiateMVars ctx.getAppArgs[0]!).consumeMData
+                let st ← Lean.saveState
+                try
+                  let kkStx ← Lean.PrettyPrinter.delab kkExpr
+                  let bvStx ← Lean.PrettyPrinter.delab bvExpr
+                  let bodyStx ← Lean.PrettyPrinter.delab bodyExpr
+                  let findCall ← Lean.Elab.Term.elabTerm
+                    (← `(C99.Sem.findSwitchTarget (if ($kkStx).signed then ($bvStx).toInt else (($bvStx).toNat : Int)) ($bodyStx)))
+                    none
+                  let tgtReduced ← Lean.Meta.reduce findCall
+                  let tgtStx ← Lean.PrettyPrinter.delab tgtReduced
+                  Lean.Elab.Tactic.evalTactic (← `(tactic| (
+                    refine SepLogic.PCM.WP.switch_const (tgt? := ($tgtStx : Option C99.CStmt)) rfl ?_
+                    dsimp only)))
+                  usedConst := true
+                catch _ =>
+                  Lean.restoreState st
+          if !usedConst then
+            Lean.Elab.Tactic.evalTactic (← `(tactic| (
+              refine SepLogic.PCM.WP.switch_auto ?_ ?_ <;>
+              first
+              | pcm_reduce_switch_default
+              | pcm_reduce_switch_cases)))
         else if ctx.isAppOf ``C99.Sem.ExprCtx.branch then
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.branch_int ?_ ?_ <;>
@@ -3394,8 +4340,14 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
           Lean.Elab.Tactic.evalTactic (← `(tactic| (
             refine SepLogic.PCM.WP.localDecl_init_pcm rfl (by pcm_cast) (by assumption) ?_
             intro _bid _mLocal _hSt)))
-        else if ctx.isAppOf ``C99.Sem.ExprCtx.discard || ctx.isAppOf ``C99.Sem.ExprCtx.forStep then
-          Lean.Elab.Tactic.evalTactic (← `(tactic| refine SepLogic.PCM.WP.of_det rfl ?_))
+        else if ctx.isAppOf ``C99.Sem.ExprCtx.discard then
+          Lean.Elab.Tactic.evalTactic (← `(tactic| first
+            | (refine SepLogic.PCM.WP.discard_pcm ?_)
+            | (refine SepLogic.PCM.WP.of_det rfl ?_)))
+        else if ctx.isAppOf ``C99.Sem.ExprCtx.forStep then
+          Lean.Elab.Tactic.evalTactic (← `(tactic| first
+            | (refine SepLogic.PCM.WP.forStep_pcm ?_; dsimp only)
+            | (refine SepLogic.PCM.WP.of_det rfl ?_)))
         else
           throwError "pcm_step: unhandled ExprCtx"
         return
@@ -3427,27 +4379,39 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
                  intro _hcan
                  try (obtain ⟨_rbv, _hveq⟩ := SepLogic.PCM.canon_int_eq _hcan; subst _hveq))))
         else if f.isAppOf ``C99.Sem.ExprFrame.assignRhsF then
-          Lean.Elab.Tactic.evalTactic (← `(tactic| first
+          Lean.Elab.Tactic.evalTactic (← `(tactic| (
+            first
             | (refine SepLogic.PCM.WP.assign_stackSlot rfl rfl rfl (by pcm_nomods) (by pcm_cast) (by pcm_get_st) ?_
                intro _mW _hSt)
             | (refine SepLogic.PCM.WP.assign_stackSlotUninit rfl rfl rfl (by pcm_nomods) (by pcm_cast) (by pcm_get_st) ?_
                intro _mW _hSt)
             | (refine SepLogic.PCM.WP.assign_pointsToRW rfl rfl rfl (by pcm_nomods) (by pcm_cast) (by pcm_get_st) ?_
                intro _mW _hSt)
+            | (refine SepLogic.PCM.WP.assign_pointsToAny rfl rfl rfl (by pcm_nomods) (by pcm_cast) (by pcm_get_st) ?_
+               intro _mW _hSt)
             | (refine SepLogic.PCM.WP.assign_op_stackSlot rfl rfl rfl rfl (by pcm_nomods) (by pcm_get_st) (by pcm_binop) (by pcm_cast) ?_
                intro _mW _hSt)
-            | (refine SepLogic.PCM.WP.assign_op_pointsToRW rfl rfl rfl (by pcm_nomods) (by pcm_get_st) (by pcm_binop) (by pcm_cast) ?_
-               intro _mW _hSt)))
+            | (refine SepLogic.PCM.WP.assign_op_pointsToRW rfl rfl rfl rfl (by pcm_nomods) (by pcm_get_st) (by pcm_binop) (by pcm_cast) ?_
+               intro _mW _hSt)
+            try dsimp only [C99.Sem.ofIntCast] at _hSt ⊢)))
+          maybeAbstractInt 40 true
         else if f.isAppOf ``C99.Sem.ExprFrame.incDecF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (
             refine SepLogic.PCM.WP.incDec_stackSlot rfl rfl (by pcm_nomods) (by pcm_get_st) (by pcm_binop) (by first | rfl | trivial | assumption) ?_
             intro _mW _hSt)))
         else if f.isAppOf ``C99.Sem.ExprFrame.castF then
-          Lean.Elab.Tactic.evalTactic (← `(tactic| refine SepLogic.PCM.WP.cast_pcm (by pcm_cast) ?_))
+          Lean.Elab.Tactic.evalTactic (← `(tactic| (
+            refine SepLogic.PCM.WP.cast_pcm (by pcm_cast) ?_
+            try dsimp only [C99.Sem.ofIntCast])))
+          maybeAbstractInt 200 false
         else if f.isAppOf ``C99.Sem.ExprFrame.unaryF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.unary_logNot_int ?_)
             | (refine SepLogic.PCM.WP.unary_bitNot_int ?_)
+            | (refine SepLogic.PCM.WP.unary_neg_unsigned rfl ?_)
+            | (refine SepLogic.PCM.WP.unary_neg_inRange (by decide) ?_;
+               try dsimp only [Machine.IntKind.promote, Machine.IntKind.signed])
+            | (refine SepLogic.PCM.WP.unary_plus_int ?_)
             | (refine SepLogic.PCM.WP.logNot_ptr (by assumption) ?_ ?_ <;>
                first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))
             | (refine SepLogic.PCM.WP.of_exprPure (by unfold C99.Sem.stepExprPure; simp [C99.Sem.evalUnary, C99.Sem.isTruthy]) ?_)))
@@ -3455,7 +4419,15 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.cmp_ptr_null rfl rfl (by assumption) (by decide) ?_ ?_ <;>
                first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))
-            | (refine SepLogic.PCM.WP.of_exprPure (by unfold C99.Sem.stepExprPure; pcm_binop) ?_)))
+            | (refine SepLogic.PCM.WP.ptr_sub_liveBlock rfl rfl
+                 (by first | rfl | exact C99.Logic.sizeofTy_scalar _ (rfl : C99.Logic.scalarKind? _ = some (.int .u8))
+                           | exact C99.Logic.sizeofTy_scalar _ (rfl : C99.Logic.scalarKind? _ = some (.int .i8)))
+                 (by first | assumption | omega) (by first | assumption | omega) (by pcm_get_st) ?_)
+            | (refine SepLogic.PCM.WP.of_exprPure (by unfold C99.Sem.stepExprPure; pcm_binop) ?_)
+            | (refine SepLogic.PCM.WP.binop_mod_pos rfl rfl rfl (by decide) (by decide) ?_)
+            | (refine SepLogic.PCM.WP.split_ite_rhs ?_ ?_ <;> intro _hite)
+            | (refine SepLogic.PCM.WP.split_ite_lhs ?_ ?_ <;> intro _hite)))
+          maybeAbstractInt 200 false
         else if f.isAppOf ``C99.Sem.ExprFrame.condF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.cond_int ?_ ?_ <;>
@@ -3494,8 +4466,45 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
             Lean.Elab.Tactic.evalTactic (← `(tactic| refine SepLogic.PCM.WP.of_exprPure rfl ?_))
           else
             throwError "pcm_step: stopped at multi-arg call"
-        else if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF then
-          throwError "pcm_step: stopped at indexIdxF"
+        else if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF && f.getAppArgs.size == 3 then
+          let want := (← Lean.instantiateMVars f.getAppArgs[0]!).consumeMData
+          let ptyExpr := (← Lean.instantiateMVars f.getAppArgs[2]!).consumeMData
+          let mut handled := false
+          if want.isAppOf ``C99.Sem.Want.rval && er.isAppOf ``C99.Sem.ExprRes.rval && er.getAppArgs.size == 2 then
+            let vExpr := (← Lean.instantiateMVars er.getAppArgs[0]!).consumeMData
+            if vExpr.isAppOf ``Machine.Val.int && vExpr.getAppArgs.size == 2 then
+              let ikExpr := (← Lean.instantiateMVars vExpr.getAppArgs[0]!).consumeMData
+              let bvExpr := (← Lean.instantiateMVars vExpr.getAppArgs[1]!).consumeMData
+              if !ikExpr.hasFVar && !bvExpr.hasFVar then
+                let st ← Lean.saveState
+                try
+                  let ikStx ← Lean.PrettyPrinter.delab ikExpr
+                  let bvStx ← Lean.PrettyPrinter.delab bvExpr
+                  let idxTerm ← Lean.Elab.Term.elabTerm
+                    (← `(Int.toNat (if ($ikStx).signed then ($bvStx).toInt else (($bvStx).toNat : Int))))
+                    none
+                  let idxRed ← Lean.Meta.reduce idxTerm
+                  let idxStx ← Lean.PrettyPrinter.delab idxRed
+                  let ptyUnq ← Lean.Meta.reduce (Lean.mkApp (Lean.mkConst ``C99.CTy.unqual) ptyExpr)
+                  if ptyUnq.isAppOf ``C99.CTy.ptr && ptyUnq.getAppArgs.size == 1 then
+                    let elUnq ← Lean.Meta.reduce (Lean.mkApp (Lean.mkConst ``C99.CTy.unqual) ptyUnq.getAppArgs[0]!)
+                    let skOpt ← Lean.Meta.reduce (Lean.mkApp (Lean.mkConst ``C99.Logic.scalarKind?) elUnq)
+                    if skOpt.isAppOf ``Option.some && skOpt.getAppArgs.size == 2 then
+                      let szRed ← Lean.Meta.reduce (Lean.mkApp (Lean.mkConst ``C99.Logic.ScalarKind.bytes) skOpt.getAppArgs[1]!)
+                      let tyStx ← Lean.PrettyPrinter.delab elUnq
+                      let szStx ← Lean.PrettyPrinter.delab szRed
+                      Lean.Elab.Tactic.evalTactic (← `(tactic| first
+                        | (refine SepLogic.PCM.WP.index_read_pointsTo (idx := $idxStx) (sz := $szStx) (ty := $tyStx) rfl rfl rfl rfl (by decide) (by pcm_nomods) (by pcm_get_st) ?_
+                           intro _hcan
+                           try (obtain ⟨_rbv, _hveq⟩ := SepLogic.PCM.canon_int_eq _hcan; subst _hveq))
+                        | (refine SepLogic.PCM.WP.index_read_pointsToRW (idx := $idxStx) (sz := $szStx) (ty := $tyStx) rfl rfl rfl rfl (by decide) (by pcm_nomods) (by pcm_get_st) ?_
+                           intro _hcan
+                           try (obtain ⟨_rbv, _hveq⟩ := SepLogic.PCM.canon_int_eq _hcan; subst _hveq))))
+                      handled := true
+                catch _ =>
+                  Lean.restoreState st
+          if !handled then
+            throwError "pcm_step: stopped at indexIdxF"
         else
           Lean.Elab.Tactic.evalTactic (← `(tactic| (
             refine SepLogic.PCM.WP.of_exprPure rfl ?_
@@ -3504,8 +4513,25 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
   throwError "pcm_step: no matching rule"
 
 set_option hygiene false in
-/-- Repeatedly step `WP` across all open goals. -/
-macro "pcm_steps" : tactic => `(tactic| repeat (any_goals pcm_step))
+/-- Iteratively step `WP` depth-first across all open goals with zero recursion-depth buildup
+(replaces recursive `repeat (any_goals pcm_step)`, preventing `maxRecDepth` on long functions
+like `Zlib.adler32_combine_` and keeping working-set RSS small!). -/
+elab "pcm_steps" : tactic => do
+  let mut worklist ← Lean.Elab.Tactic.getGoals
+  let mut stuck : List Lean.MVarId := []
+  for _ in [:20000] do
+    let g :: rest := worklist | break
+    Lean.Elab.Tactic.setGoals [g]
+    let st ← Lean.saveState
+    try
+      Lean.Elab.Tactic.evalTactic (← `(tactic| pcm_step))
+      let gs ← Lean.Elab.Tactic.getGoals
+      worklist := gs ++ rest
+    catch _ =>
+      Lean.restoreState st
+      stuck := stuck ++ [g]
+      worklist := rest
+  Lean.Elab.Tactic.setGoals (stuck ++ worklist)
 
 set_option hygiene false in
 /-- **Compound Prover 1 (`pcm_auto_leaf`)**:
