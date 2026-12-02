@@ -33,14 +33,14 @@ def contractedFiles : List C99.TU := [
   Lib.PrioritySpec.prioritySpecTU, Lib.Ratelim.ratelimTU,
   Lib.Extpri.extpriTU, Lib.Stream.streamTU,
   Lib.Rcbuf.rcbufTU, Lib.Pq.pqTU, Lib.Queue.queueTU, Lib.Map.mapTU,
-  Lib.HdHuffman.hdHuffmanTU, Lib.OutboundItem.outboundItemTU, Lib.Frame.frameTU
+  Lib.HdHuffman.hdHuffmanTU, Lib.OutboundItem.outboundItemTU, Lib.Frame.frameTU,
+  Lib.Mem.memTU, Lib.Buf.bufTU, Lib.Session.sessionTU, Lib.Submit.submitTU
 ]
 
 def allFiles : List C99.TU := contractedFiles ++ [
-  Lib.Alpn.alpnTU, Lib.Buf.bufTU,
+  Lib.Alpn.alpnTU,
   Lib.Hd.hdTU, Lib.HdHuffmanData.hdHuffmanDataTU, Lib.Helper.helperTU, Lib.Http.httpTU,
-  Lib.Mem.memTU, Lib.Session.sessionTU, Lib.Submit.submitTU, Lib.Time.timeTU,
-  Lib.Sfparse.sfparseTU
+  Lib.Time.timeTU, Lib.Sfparse.sfparseTU
 ]
 
 def allContracts : List (C99.FnContract Unit) :=
@@ -58,6 +58,10 @@ def allContracts : List (C99.FnContract Unit) :=
   Lib.Map.mapTUContracts ++
   Lib.HdHuffman.hdHuffmanTUContracts ++
   Lib.OutboundItem.outboundItemTUContracts ++
-  Lib.Frame.frameTUContracts
+  Lib.Frame.frameTUContracts ++
+  Lib.Mem.memTUContracts ++
+  Lib.Buf.bufTUContracts ++
+  Lib.Session.sessionTUContracts ++
+  Lib.Submit.submitTUContracts
 
 end Nghttp2

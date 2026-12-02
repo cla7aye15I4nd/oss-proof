@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,8 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Submit
 
 open C99
+
+c_spec_lib C99.Spec
 
 c_tu_begin submitTU "lib/nghttp2_submit.c"
 
@@ -1070,7 +1073,11 @@ c_fn int nghttp2_submit_ping(nghttp2_session * session, uint8_t flags, const uin
   return nghttp2_session_add_ping(session, flags, opaque_data);
 }
 
-c_fn int nghttp2_submit_priority(nghttp2_session * session, uint8_t flags, int32_t stream_id, const nghttp2_priority_spec * pri_spec) {
+c_fn int nghttp2_submit_priority(nghttp2_session * session, uint8_t flags, int32_t stream_id, const nghttp2_priority_spec * pri_spec)
+  requires true;
+  modifies nothing;
+  ensures ret == 0;
+{
   (void)session;
   (void)flags;
   (void)stream_id;

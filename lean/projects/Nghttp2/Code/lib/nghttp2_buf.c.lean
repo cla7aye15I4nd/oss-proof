@@ -1,11 +1,16 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Nghttp2.Lib.Buf
 
-open C99
+open C99 C99.Spec
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
 
 c_tu_begin bufTU "lib/nghttp2_buf.c"
 
@@ -318,11 +323,33 @@ c_fn int nghttp2_buf_reserve(nghttp2_buf * buf, size_t size, nghttp2_mem * mem) 
   return 0;
 }
 
-c_fn void nghttp2_buf_reset(nghttp2_buf * buf) {
+c_fn void nghttp2_buf_reset(nghttp2_buf * buf)
+  requires struct_cell(buf, lean("nghttp2_buf")) &&
+           field_init(buf, lean("nghttp2_buf"), lean("begin"));
+  modifies buf;
+  ensures lean(∃ v, readField? tags m buf "nghttp2_buf" "begin" = some v ∧
+                    readField? tags m' buf "nghttp2_buf" "begin" = some v ∧
+                    readField? tags m' buf "nghttp2_buf" "pos" = some v ∧
+                    readField? tags m' buf "nghttp2_buf" "last" = some v ∧
+                    readField? tags m' buf "nghttp2_buf" "mark" = some v);
+{
   buf->pos = buf->last = buf->mark = buf->begin;
 }
 
-c_fn void nghttp2_buf_wrap_init(nghttp2_buf * buf, uint8_t * begin, size_t len) {
+c_fn void nghttp2_buf_wrap_init(nghttp2_buf * buf, uint8_t * begin, size_t len)
+  requires struct_cell(buf, lean("nghttp2_buf")) &&
+           (len == 0 || lean(∃ b blk off, begin = .ptr b off ∧ m.blocks b = some blk ∧
+             0 ≤ off.toInt ∧ off.toInt + (len.toNat : Int) ≤ (blk.size : Int)));
+  modifies buf;
+  ensures lean(readField? tags m' buf "nghttp2_buf" "begin" = some begin ∧
+               readField? tags m' buf "nghttp2_buf" "pos" = some begin ∧
+               readField? tags m' buf "nghttp2_buf" "last" = some begin ∧
+               readField? tags m' buf "nghttp2_buf" "mark" = some begin ∧
+               (len.toNat = 0 → readField? tags m' buf "nghttp2_buf" "end" = some begin) ∧
+               (∀ b off, len.toNat ≠ 0 → begin = .ptr b off →
+                 readField? tags m' buf "nghttp2_buf" "end" =
+                   some (.ptr b (Int64.ofInt (off.toInt + (len.toNat : Int))))));
+{
   buf->begin = buf->pos = buf->last = buf->mark = buf->end = begin;
   if (len) {
     buf->end += len;
@@ -664,7 +691,21 @@ c_fn int nghttp2_bufs_advance(nghttp2_bufs * bufs) {
   return bufs_alloc_chain(bufs);
 }
 
-c_fn int nghttp2_bufs_next_present(nghttp2_bufs * bufs) {
+c_fn int nghttp2_bufs_next_present(nghttp2_bufs * bufs)
+  requires lean(∃ cur next,
+    readField? tags m bufs "nghttp2_bufs" "cur" = some cur ∧
+    readField? tags m cur "nghttp2_buf_chain" "next" = some next ∧
+    (next = Machine.Val.null ∨ ∃ b off foff fty bd blk op ol,
+      next = Machine.Val.ptr b off ∧
+      fieldLayout? tags (.structTy "nghttp2_buf_chain") "buf" = some (foff, fty) ∧
+      readField? tags m (.ptr b (Int64.ofInt (off.toInt + foff))) "nghttp2_buf" "pos" = some (.ptr bd op) ∧
+      readField? tags m (.ptr b (Int64.ofInt (off.toInt + foff))) "nghttp2_buf" "last" = some (.ptr bd ol) ∧
+      m.blocks bd = some blk ∧
+      0 ≤ op.toInt ∧ op.toInt ≤ (blk.size : Int) ∧
+      0 ≤ ol.toInt ∧ ol.toInt ≤ (blk.size : Int)));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   nghttp2_buf_chain * chain;
   chain = bufs->cur->next;
   return chain && ((size_t)((&chain->buf)->last - (&chain->buf)->pos));

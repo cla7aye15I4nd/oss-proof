@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,9 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Mem
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin memTU "lib/nghttp2_mem.c"
 
@@ -74,7 +78,16 @@ c_fn static void * default_realloc(void * ptr, size_t size, void * mem_user_data
 
 c_global static nghttp2_mem mem_default = { 0, default_malloc, default_free, default_calloc, default_realloc };
 
-c_fn nghttp2_mem * nghttp2_mem_default(void) {
+c_fn nghttp2_mem * nghttp2_mem_default(void)
+  requires true;
+  modifies nothing;
+  ensures ret != NULL &&
+          field_eq(ret, lean("nghttp2_mem"), lean("mem_user_data"), lean(Machine.Val.null)) &&
+          field_eq(ret, lean("nghttp2_mem"), lean("malloc"), lean(Machine.Val.fnPtr "default_malloc")) &&
+          field_eq(ret, lean("nghttp2_mem"), lean("free"), lean(Machine.Val.fnPtr "default_free")) &&
+          field_eq(ret, lean("nghttp2_mem"), lean("calloc"), lean(Machine.Val.fnPtr "default_calloc")) &&
+          field_eq(ret, lean("nghttp2_mem"), lean("realloc"), lean(Machine.Val.fnPtr "default_realloc"));
+{
   return &mem_default;
 }
 

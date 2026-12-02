@@ -1,11 +1,18 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Nghttp2.Lib.Session
 
-open C99
+open C99 C99.Spec
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_init_post [tags, m'] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin sessionTU "lib/nghttp2_session.c"
 
@@ -1393,7 +1400,11 @@ c_fn static int is_non_fatal(int lib_error_code) {
   return lib_error_code < 0 && lib_error_code > NGHTTP2_ERR_FATAL;
 }
 
-c_fn int nghttp2_is_fatal(int lib_error_code) {
+c_fn int nghttp2_is_fatal(int lib_error_code)
+  requires true;
+  modifies nothing;
+  ensures lean(ret.toInt = if lib_error_code.toInt < -900 then 1 else 0);
+{
   return lib_error_code < NGHTTP2_ERR_FATAL;
 }
 
@@ -6978,7 +6989,14 @@ c_fn nghttp2_stream * nghttp2_session_find_stream(nghttp2_session * session, int
   return nghttp2_session_get_stream_raw(session, stream_id);
 }
 
-c_fn nghttp2_stream * nghttp2_session_get_root_stream(nghttp2_session * session) {
+c_fn nghttp2_stream * nghttp2_session_get_root_stream(nghttp2_session * session)
+  requires true;
+  modifies nothing;
+  ensures ret != NULL &&
+          field_init_post(ret, lean("nghttp2_stream"), lean("flags")) &&
+          field_init_post(ret, lean("nghttp2_stream"), lean("shut_flags")) &&
+          field_init_post(ret, lean("nghttp2_stream"), lean("state"));
+{
   (void)session;
   return &nghttp2_stream_root;
 }
@@ -6987,14 +7005,22 @@ c_fn int nghttp2_session_check_server_session(nghttp2_session * session) {
   return session->server;
 }
 
-c_fn int nghttp2_session_change_stream_priority(nghttp2_session * session, int32_t stream_id, const nghttp2_priority_spec * pri_spec) {
+c_fn int nghttp2_session_change_stream_priority(nghttp2_session * session, int32_t stream_id, const nghttp2_priority_spec * pri_spec)
+  requires true;
+  modifies nothing;
+  ensures ret == 0;
+{
   (void)session;
   (void)stream_id;
   (void)pri_spec;
   return 0;
 }
 
-c_fn int nghttp2_session_create_idle_stream(nghttp2_session * session, int32_t stream_id, const nghttp2_priority_spec * pri_spec) {
+c_fn int nghttp2_session_create_idle_stream(nghttp2_session * session, int32_t stream_id, const nghttp2_priority_spec * pri_spec)
+  requires true;
+  modifies nothing;
+  ensures ret == 0;
+{
   (void)session;
   (void)stream_id;
   (void)pri_spec;
