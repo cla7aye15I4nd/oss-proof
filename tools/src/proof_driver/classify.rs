@@ -1110,6 +1110,24 @@ pub fn extract_features_for_fn(cf: &CanonicalFn, lib: &DedupLibrary) -> FnAnalys
                     }
                 }
             }
+            TokKind::Question => {
+                // Ternary null guard: `p ? p->x : 0`, `(p != NULL) ? ... : ...`, `!p ? ... : ...`
+                if !ptr_vars.is_empty() && !has_null_guard {
+                    let cond = extract_cond_prefix_before(src, &tokens, idx, false);
+                    if cond_checks_ptr_null(src, cond, &ptr_vars) {
+                        has_null_guard = true;
+                    }
+                }
+            }
+            TokKind::AmpAmp | TokKind::PipePipe => {
+                // Short-circuit null guard: `p && p->x`, `p != NULL && p->x`, `!p || p->x`, `p == NULL || p->x`
+                if !ptr_vars.is_empty() && !has_null_guard {
+                    let lhs = extract_cond_prefix_before(src, &tokens, idx, true);
+                    if cond_checks_ptr_null(src, lhs, &ptr_vars) {
+                        has_null_guard = true;
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1144,6 +1162,68 @@ pub fn extract_features_for_fn(cf: &CanonicalFn, lib: &DedupLibrary) -> FnAnalys
     }
 }
 
+/// Scan backward from `op_idx` (a `?`, `&&`, or `||` token) to extract the condition / LHS
+/// sub-expression slice immediately preceding it at balanced parenthesis/bracket depth.
+fn extract_cond_prefix_before<'a>(
+    src: &str,
+    tokens: &'a [Token],
+    op_idx: usize,
+    stop_at_logic: bool,
+) -> &'a [Token] {
+    if op_idx == 0 {
+        return &tokens[0..0];
+    }
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut k = op_idx;
+    while k > 0 {
+        k -= 1;
+        match tokens[k].kind {
+            TokKind::RParen => paren += 1,
+            TokKind::LParen => {
+                if paren == 0 {
+                    return &tokens[k + 1..op_idx];
+                }
+                paren -= 1;
+            }
+            TokKind::RBracket => bracket += 1,
+            TokKind::LBracket => {
+                if bracket == 0 {
+                    return &tokens[k + 1..op_idx];
+                }
+                bracket -= 1;
+            }
+            TokKind::Semi
+            | TokKind::LBrace
+            | TokKind::RBrace
+            | TokKind::Comma
+            | TokKind::Colon
+            | TokKind::Question
+                if paren == 0 && bracket == 0 =>
+            {
+                return &tokens[k + 1..op_idx];
+            }
+            TokKind::AmpAmp | TokKind::PipePipe
+                if stop_at_logic && paren == 0 && bracket == 0 =>
+            {
+                return &tokens[k + 1..op_idx];
+            }
+            kind if paren == 0 && bracket == 0 && kind.is_assign_op() => {
+                return &tokens[k + 1..op_idx];
+            }
+            TokKind::Ident
+                if paren == 0
+                    && bracket == 0
+                    && matches!(tokens[k].text(src), "return" | "case") =>
+            {
+                return &tokens[k + 1..op_idx];
+            }
+            _ => {}
+        }
+    }
+    &tokens[0..op_idx]
+}
+
 fn cond_checks_ptr_null(src: &str, cond: &[Token], ptr_vars: &HashSet<String>) -> bool {
     let m = cond.len();
     for j in 0..m {
@@ -1152,6 +1232,13 @@ fn cond_checks_ptr_null(src: &str, cond: &[Token], ptr_vars: &HashSet<String>) -
         }
         let name = cond[j].text(src);
         if !ptr_vars.contains(name) {
+            continue;
+        }
+        // Skip dereferenced pointer expressions like `!p->x`, `p->x == 0`, `p[0] == 0`, or `q->p`.
+        if j > 0 && matches!(cond[j - 1].kind, TokKind::Arrow | TokKind::Dot) {
+            continue;
+        }
+        if j + 1 < m && matches!(cond[j + 1].kind, TokKind::Arrow | TokKind::Dot | TokKind::LBracket) {
             continue;
         }
         // `!p`

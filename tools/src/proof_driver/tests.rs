@@ -476,17 +476,18 @@ c_fn void store_i32(int *p, int v) {
     let ov = check_pat("opt_ver", "c0_str_opt_leaf_pcm");
     assert!(ov.spec_code.contains("por ⌜rv = .null⌝"));
     let sc = check_pat("set_cfg", "c1_global_set_pcm");
-    assert!(sc.spec_code.contains("PointsToRW"));
+    assert!(sc.spec_code.contains("PointsToAny") && sc.spec_code.contains("PointsToRW"));
     check_pat("get_cfg", "c1_global_get_pcm");
     let rl = check_pat("range_len", "c1_struct_multi_get_pcm");
     assert!(rl.spec_code.contains("o + off_end < ptrDiffLimit"));
     let rbo = check_pat("range_begin_opt", "c1_null_struct_get_pcm");
     assert!(rbo.spec_code.contains("OptStruct"));
     let ri = check_pat("range_init", "c1_struct_multi_set_pcm");
-    assert!(ri.spec_code.contains("PointsToRW"));
+    assert!(ri.spec_code.contains("PointsToAny") && ri.spec_code.contains("PointsToRW"));
     check_pat("range_eq", "c1_multi_struct_get_pcm");
     check_pat("load_i32", "c1_scalar_ptr_get_pcm");
-    check_pat("store_i32", "c1_scalar_ptr_set_pcm");
+    let si = check_pat("store_i32", "c1_scalar_ptr_set_pcm");
+    assert!(si.spec_code.contains("PointsToAny") && si.spec_code.contains("PointsToRW"));
 
     // End-to-end synthesize_library & manifest JSON check
     let tmp = temp_test_dir("synth");
@@ -576,4 +577,279 @@ c_fn unsigned int get_len(const struct S *s) {
     let sp = synthesize_pcm_spec(&dedup.canonical_fns[idx], &analyses[idx], &dedup);
     assert!(sp.is_provable);
     assert_eq!(sp.pattern, "c1_struct_get_pcm");
+}
+
+#[test]
+fn test_regression_union_multi_field_not_vacuous() {
+    let src = r#"
+c_tu_begin utu "u.c"
+c_union val_u {
+  int i;
+  unsigned long u;
+};
+c_typedef union val_u val_t;
+
+c_fn void union_set_both(val_t *p, int i, unsigned long u) {
+  p->i = i;
+  p->u = u;
+}
+
+c_fn unsigned long union_read_both(const val_t *p) {
+  return (unsigned long)p->i + p->u;
+}
+
+c_fn int union_cmp_both(const val_t *a, const val_t *b) {
+  return a->i == b->i && a->u == b->u;
+}
+
+c_fn void union_set_one(val_t *p, int i) {
+  p->i = i;
+}
+
+c_fn int union_get_one(const val_t *p) {
+  return p->i;
+}
+"#;
+    let u = parse_source(src, PathBuf::from("u.c.lean"), "U".into(), "U.Code.«u.c»".into());
+    let dedup = deduplicate_library("U".into(), vec![u]);
+    let mut analyses = extract_all_features(&dedup, 1);
+    let dag = build_call_graph_and_waves(&dedup, &mut analyses);
+    classify_bottom_up(&dedup, &dag, &mut analyses);
+
+    let synth = |name: &str| {
+        let idx = dedup.canonical_fns.iter().position(|f| f.rep.name == name).unwrap();
+        synthesize_pcm_spec(&dedup.canonical_fns[idx], &analyses[idx], &dedup)
+    };
+
+    // Multi-field union access must NEVER synthesize disjoint `PointsTo* ∗ PointsTo*` (vacuous `False`!).
+    let sb = synth("union_set_both");
+    assert!(!sb.is_provable && sb.pattern == "template");
+    let rb = synth("union_read_both");
+    assert!(!rb.is_provable && rb.pattern == "template");
+    let cb = synth("union_cmp_both");
+    assert!(!cb.is_provable && cb.pattern == "template");
+
+    // Single-field union getter/setter remains valid and synthesizable.
+    let so = synth("union_set_one");
+    assert!(so.is_provable && so.pattern == "c1_struct_set_pcm");
+    assert!(so.spec_code.contains("PointsToAny"));
+    let go = synth("union_get_one");
+    assert!(go.is_provable && go.pattern == "c1_struct_get_pcm");
+}
+
+#[test]
+fn test_regression_ternary_and_shortcircuit_null_guards() {
+    let src = r#"
+c_tu_begin ngtu "ng.c"
+c_struct node_s {
+  int val;
+  void *ptr;
+};
+c_typedef struct node_s node_t;
+
+c_fn int ternary_guard(const node_t *p) {
+  return p ? p->val : 0;
+}
+
+c_fn int ternary_neq_guard(const node_t *p) {
+  return (p != NULL) ? p->val : -1;
+}
+
+c_fn int and_guard(const node_t *p) {
+  return p && p->val;
+}
+
+c_fn int or_guard(const node_t *p) {
+  return !p || p->val;
+}
+
+c_fn int not_field_no_guard(const node_t *p) {
+  return !p->val;
+}
+"#;
+    let u = parse_source(src, PathBuf::from("ng.c.lean"), "Ng".into(), "Ng.Code.«ng.c»".into());
+    let dedup = deduplicate_library("Ng".into(), vec![u]);
+    let mut analyses = extract_all_features(&dedup, 1);
+    let dag = build_call_graph_and_waves(&dedup, &mut analyses);
+    classify_bottom_up(&dedup, &dag, &mut analyses);
+
+    let check = |name: &str| {
+        let idx = dedup.canonical_fns.iter().position(|f| f.rep.name == name).unwrap();
+        let a = &analyses[idx];
+        let sp = synthesize_pcm_spec(&dedup.canonical_fns[idx], a, &dedup);
+        (a.features.has_null_guard, sp)
+    };
+
+    for fname in ["ternary_guard", "ternary_neq_guard", "and_guard", "or_guard"] {
+        let (has_ng, sp) = check(fname);
+        assert!(has_ng, "{} must detect null guard", fname);
+        assert_eq!(sp.pattern, "c1_null_struct_get_pcm", "{} must use OptStruct, not non-null getter", fname);
+        assert!(sp.spec_code.contains("OptStruct"));
+    }
+
+    // `!p->val` dereferences `p` unconditionally; must NOT be misclassified as a null guard on `p`.
+    let (has_ng_not_field, sp_nf) = check("not_field_no_guard");
+    assert!(!has_ng_not_field, "!p->val is not a null guard on p");
+    assert_eq!(sp_nf.pattern, "c1_struct_get_pcm");
+}
+
+#[test]
+fn test_regression_pure_setters_use_points_to_any_and_bool_width() {
+    let src = r#"
+c_tu_begin set_tu "set.c"
+c_struct pair_s {
+  int a;
+  int b;
+};
+c_typedef struct pair_s pair_t;
+c_global static int g_num = 0;
+
+c_fn void set_pair(pair_t *p, int a, int b) {
+  p->a = a;
+  p->b = b;
+}
+
+c_fn void set_pair_read_first(pair_t *p, int a, int b) {
+  int old = p->a;
+  p->a = a;
+  p->b = b;
+  (void)old;
+}
+
+c_fn void set_scalar(int *p, int v) {
+  *p = v;
+}
+
+c_fn void set_global(int v) {
+  g_num = v;
+}
+"#;
+    let u = parse_source(src, PathBuf::from("set.c.lean"), "Set".into(), "Set.Code.«set.c»".into());
+    let dedup = deduplicate_library("Set".into(), vec![u]);
+    let mut analyses = extract_all_features(&dedup, 1);
+    let dag = build_call_graph_and_waves(&dedup, &mut analyses);
+    classify_bottom_up(&dedup, &dag, &mut analyses);
+
+    let synth = |name: &str| {
+        let idx = dedup.canonical_fns.iter().position(|f| f.rep.name == name).unwrap();
+        synthesize_pcm_spec(&dedup.canonical_fns[idx], &analyses[idx], &dedup)
+    };
+
+    // Pure overwrite setters must use `PointsToAny` in `pre` (not `PointsToRW`) and `PointsToRW` in `post`.
+    for fname in ["set_pair", "set_scalar", "set_global"] {
+        let sp = synth(fname);
+        assert!(sp.is_provable, "{} must synthesize", fname);
+        let pre_part = sp.spec_code.split("post :=").next().unwrap();
+        let post_part = sp.spec_code.split("post :=").nth(1).unwrap();
+        assert!(pre_part.contains("PointsToAny"), "{} pre must use PointsToAny: {}", fname, pre_part);
+        assert!(!pre_part.contains("PointsToRW"), "{} pre must not require pre-init PointsToRW: {}", fname, pre_part);
+        assert!(post_part.contains("PointsToRW"), "{} post must produce PointsToRW: {}", fname, post_part);
+    }
+
+    // Mixed read+write field `a` keeps `PointsToRW` in `pre`, while write-only field `b` uses `PointsToAny`.
+    let sp_mixed = synth("set_pair_read_first");
+    assert!(sp_mixed.is_provable);
+    let pre_mixed = sp_mixed.spec_code.split("post :=").next().unwrap();
+    assert!(pre_mixed.contains("PointsToRW tags b (o + off_a)"));
+    assert!(pre_mixed.contains("PointsToAny tags b (o + off_b)"));
+
+    // `_Bool` / `bool` must map to 1-byte `.bool` (None scalarKind), not 4-byte `.int .i32`.
+    let (bcty, bsk) = super::synth::c_type_to_lean_cty("_Bool", &dedup.decls, 0);
+    assert_eq!(bcty, ".bool");
+    assert!(bsk.is_none());
+    let (bcty2, bsk2) = super::synth::c_type_to_lean_cty("bool", &dedup.decls, 0);
+    assert_eq!(bcty2, ".bool");
+    assert!(bsk2.is_none());
+}
+
+#[test]
+fn test_regression_m8_pointer_return_postconditions() {
+    let src = r#"
+c_tu_begin m8tu "m8.c"
+c_struct info_s {
+  int ver;
+  void *data;
+};
+c_typedef struct info_s info_t;
+
+c_global static info_t g_info = { 1, NULL };
+c_global static void * g_ptr = NULL;
+
+c_fn const info_t *get_info_always(void) {
+  return &g_info;
+}
+
+c_fn const info_t *get_info_opt(int req) {
+  if (req > 1) return NULL;
+  return &g_info;
+}
+
+c_fn void *get_global_ptr(void) {
+  return g_ptr;
+}
+
+c_fn void *get_field_ptr(const info_t *s) {
+  return s->data;
+}
+
+c_fn void *get_field_ptr_opt(const info_t *s) {
+  return s ? s->data : NULL;
+}
+
+c_fn void *load_ptr(void **pp) {
+  return *pp;
+}
+
+c_fn void *always_null_ptr(int x) {
+  (void)x;
+  return NULL;
+}
+
+c_fn void *opaque_select_ptr(void *a, void *b, int c) {
+  return c ? a : b;
+}
+"#;
+    let u = parse_source(src, PathBuf::from("m8.c.lean"), "M8".into(), "M8.Code.«m8.c»".into());
+    let dedup = deduplicate_library("M8".into(), vec![u]);
+    let mut analyses = extract_all_features(&dedup, 1);
+    let dag = build_call_graph_and_waves(&dedup, &mut analyses);
+    classify_bottom_up(&dedup, &dag, &mut analyses);
+
+    let synth = |name: &str| {
+        let idx = dedup.canonical_fns.iter().position(|f| f.rep.name == name).unwrap();
+        synthesize_pcm_spec(&dedup.canonical_fns[idx], &analyses[idx], &dedup)
+    };
+
+    let gi = synth("get_info_always");
+    assert!(gi.is_provable);
+    assert!(gi.spec_code.contains("rv = .ptr b_g_info 0") && gi.spec_code.contains("BlockInfo b_g_info bm"));
+
+    let gio = synth("get_info_opt");
+    assert!(gio.is_provable);
+    assert!(gio.spec_code.contains("rv = .null ∨ rv = .ptr b_g_info 0") && gio.spec_code.contains("BlockInfo b_g_info bm"));
+
+    let ggp = synth("get_global_ptr");
+    assert!(ggp.is_provable);
+    assert!(ggp.spec_code.contains("rv = v0 ∧ PCMRetCanon"));
+
+    let gfp = synth("get_field_ptr");
+    assert!(gfp.is_provable);
+    assert!(gfp.spec_code.contains("rv = v0 ∧ PCMRetCanon"));
+
+    let gfpo = synth("get_field_ptr_opt");
+    assert!(gfpo.is_provable);
+    assert_eq!(gfpo.pattern, "c1_null_struct_get_pcm");
+    assert!(gfpo.spec_code.contains("(rv = .null ∨ rv = g.2.2) ∧ PCMRetCanon"));
+
+    let lp = synth("load_ptr");
+    assert!(lp.is_provable);
+    assert!(lp.spec_code.contains("rv = v ∧ PCMRetCanon"));
+
+    let anp = synth("always_null_ptr");
+    assert!(anp.is_provable);
+    assert!(anp.spec_code.contains("⌜rv = .null⌝"));
+
+    // Pointer-returning leaf with unknown target validity must NOT emit weak `PCMRetCanon`-only M8 spec.
+    let op = synth("opaque_select_ptr");
+    assert!(!op.is_provable && op.pattern == "template");
 }

@@ -249,13 +249,17 @@ fn c_type_to_lean_cty_inner(
     }
 
     let norm = resolved.split_whitespace().collect::<Vec<_>>().join(" ");
+    if matches!(norm.as_str(), "_Bool" | "bool") {
+        // ISO C99 LP64 `_Bool` is 1 byte (`CTy.bool`, not 4-byte `int`).
+        return (wrap_const(".bool".to_string(), is_const), None);
+    }
     let base_opt: Option<&str> = match norm.as_str() {
         "void" => Some(".void"),
         "char" | "signed char" | "int8_t" => Some(".int .i8"),
         "unsigned char" | "uint8_t" => Some(".int .u8"),
         "short" | "short int" | "signed short" | "signed short int" | "int16_t" => Some(".int .i16"),
         "unsigned short" | "unsigned short int" | "uint16_t" => Some(".int .u16"),
-        "int" | "signed" | "signed int" | "int32_t" | "_Bool" | "bool" => Some(".int .i32"),
+        "int" | "signed" | "signed int" | "int32_t" => Some(".int .i32"),
         "unsigned" | "unsigned int" | "uint32_t" => Some(".int .u32"),
         "long"
         | "long int"
@@ -359,6 +363,336 @@ enum StringRetKind {
     None,
     AlwaysLiteral,
     LiteralOrNull,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PtrRetMatch {
+    None,
+    AlwaysMatch,
+    MatchOrNull,
+}
+
+fn is_ptr_return_type(ret_type: &str, decls: &LibraryDecls, tu_idx: usize) -> bool {
+    let (_cty, sk) = c_type_to_lean_cty(ret_type, decls, tu_idx);
+    sk.as_deref() == Some(".ptr")
+}
+
+fn strip_outer_parens(mut slice: &[Token]) -> &[Token] {
+    while slice.len() >= 2
+        && slice.first().unwrap().kind == TokKind::LParen
+        && find_matching(slice, 0, TokKind::LParen, TokKind::RParen) == Some(slice.len() - 1)
+    {
+        slice = &slice[1..slice.len() - 1];
+    }
+    slice
+}
+
+/// Strip outer parentheses and leading C pointer casts like `(const void *)expr`.
+fn strip_parens_and_ptr_casts<'a>(mut slice: &'a [Token]) -> &'a [Token] {
+    loop {
+        let s = strip_outer_parens(slice);
+        slice = s;
+        if slice.len() >= 4 && slice[0].kind == TokKind::LParen {
+            if let Some(rp) = find_matching(slice, 0, TokKind::LParen, TokKind::RParen) {
+                if rp + 1 < slice.len()
+                    && slice[1..rp].iter().any(|t| t.kind == TokKind::Star)
+                {
+                    slice = &slice[rp + 1..];
+                    continue;
+                }
+            }
+        }
+        return slice;
+    }
+}
+
+/// Split a top-level ternary expression `cond ? then_expr : else_expr` into `(then_expr, else_expr)`.
+fn split_top_level_ternary<'a>(toks: &'a [Token]) -> Option<(&'a [Token], &'a [Token])> {
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut q_pos = None;
+    for (i, t) in toks.iter().enumerate() {
+        match t.kind {
+            TokKind::LParen => paren += 1,
+            TokKind::RParen => paren = paren.saturating_sub(1),
+            TokKind::LBracket => bracket += 1,
+            TokKind::RBracket => bracket = bracket.saturating_sub(1),
+            TokKind::Question if paren == 0 && bracket == 0 => {
+                q_pos = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let qp = q_pos?;
+    let mut nested_q = 0usize;
+    paren = 0;
+    bracket = 0;
+    for i in (qp + 1)..toks.len() {
+        match toks[i].kind {
+            TokKind::LParen => paren += 1,
+            TokKind::RParen => paren = paren.saturating_sub(1),
+            TokKind::LBracket => bracket += 1,
+            TokKind::RBracket => bracket = bracket.saturating_sub(1),
+            TokKind::Question if paren == 0 && bracket == 0 => nested_q += 1,
+            TokKind::Colon if paren == 0 && bracket == 0 => {
+                if nested_q == 0 {
+                    return Some((&toks[qp + 1..i], &toks[i + 1..]));
+                }
+                nested_q -= 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn collect_return_exprs<'a>(body_src: &str, body_toks: &'a [Token]) -> Option<Vec<&'a [Token]>> {
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < body_toks.len() {
+        if body_toks[i].kind == TokKind::Ident && body_toks[i].text(body_src) == "return" {
+            let mut j = i + 1;
+            let mut paren = 0usize;
+            while j < body_toks.len() {
+                match body_toks[j].kind {
+                    TokKind::LParen => paren += 1,
+                    TokKind::RParen => paren = paren.saturating_sub(1),
+                    TokKind::Semi if paren == 0 => break,
+                    _ => {}
+                }
+                j += 1;
+            }
+            if j <= i + 1 {
+                return None;
+            }
+            out.push(&body_toks[i + 1..j]);
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+fn classify_ptr_expr_rec<F>(
+    src: &str,
+    expr: &[Token],
+    pred: &F,
+    matched: &mut usize,
+    nulls: &mut usize,
+) -> bool
+where
+    F: Fn(&[Token]) -> bool,
+{
+    let s = strip_parens_and_ptr_casts(expr);
+    if s.is_empty() {
+        return false;
+    }
+    if let Some((t_br, e_br)) = split_top_level_ternary(s) {
+        return classify_ptr_expr_rec(src, t_br, pred, matched, nulls)
+            && classify_ptr_expr_rec(src, e_br, pred, matched, nulls);
+    }
+    if pred(s) {
+        *matched += 1;
+        true
+    } else if is_null_expr_tokens(src, expr) || is_null_expr_tokens(src, s) {
+        *nulls += 1;
+        true
+    } else {
+        false
+    }
+}
+
+fn classify_ptr_returns<F>(body_src: &str, body_toks: &[Token], pred: F) -> PtrRetMatch
+where
+    F: Fn(&[Token]) -> bool,
+{
+    let Some(exprs) = collect_return_exprs(body_src, body_toks) else {
+        return PtrRetMatch::None;
+    };
+    let mut matched = 0usize;
+    let mut nulls = 0usize;
+    for e in exprs {
+        if !classify_ptr_expr_rec(body_src, e, &pred, &mut matched, &mut nulls) {
+            return PtrRetMatch::None;
+        }
+    }
+    if matched == 0 {
+        PtrRetMatch::None
+    } else if nulls == 0 {
+        PtrRetMatch::AlwaysMatch
+    } else {
+        PtrRetMatch::MatchOrNull
+    }
+}
+
+fn all_returns_null(body_src: &str, body_toks: &[Token]) -> bool {
+    let Some(exprs) = collect_return_exprs(body_src, body_toks) else {
+        return false;
+    };
+    let mut matched = 0usize;
+    let mut nulls = 0usize;
+    for e in exprs {
+        if !classify_ptr_expr_rec(body_src, e, &|_| false, &mut matched, &mut nulls) {
+            return false;
+        }
+    }
+    nulls > 0
+}
+
+fn is_global_addr_tokens(src: &str, expr: &[Token], g: &GlobalDecl) -> bool {
+    // `&g`
+    if expr.len() == 2
+        && expr[0].kind == TokKind::Amp
+        && expr[1].kind == TokKind::Ident
+        && expr[1].text(src) == g.name
+    {
+        return true;
+    }
+    // Array decay `g` or `&g[0]`
+    if g.is_array {
+        if expr.len() == 1 && expr[0].kind == TokKind::Ident && expr[0].text(src) == g.name {
+            return true;
+        }
+        if expr.len() == 5
+            && expr[0].kind == TokKind::Amp
+            && expr[1].kind == TokKind::Ident
+            && expr[1].text(src) == g.name
+            && expr[2].kind == TokKind::LBracket
+            && expr[3].kind == TokKind::Number
+            && expr[3].text(src) == "0"
+            && expr[4].kind == TokKind::RBracket
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_ident_tokens(src: &str, expr: &[Token], name: &str) -> bool {
+    expr.len() == 1 && expr[0].kind == TokKind::Ident && expr[0].text(src) == name
+}
+
+fn is_arrow_field_tokens(src: &str, expr: &[Token], ptr_param: &str, fld: &str) -> bool {
+    expr.len() == 3
+        && expr[0].kind == TokKind::Ident
+        && expr[0].text(src) == ptr_param
+        && expr[1].kind == TokKind::Arrow
+        && expr[2].kind == TokKind::Ident
+        && expr[2].text(src) == fld
+}
+
+fn is_star_param_tokens(src: &str, expr: &[Token], ptr_param: &str) -> bool {
+    expr.len() == 2
+        && expr[0].kind == TokKind::Star
+        && expr[1].kind == TokKind::Ident
+        && expr[1].text(src) == ptr_param
+}
+
+fn has_control_branch(src: &str, toks: &[Token]) -> bool {
+    toks.iter().any(|t| {
+        t.kind == TokKind::Question
+            || (t.kind == TokKind::Ident
+                && matches!(t.text(src), "if" | "switch" | "while" | "for" | "do" | "goto"))
+    })
+}
+
+/// True iff global `gname` is unconditionally overwritten via plain `=` and never read.
+fn is_global_write_only(src: &str, toks: &[Token], gname: &str) -> bool {
+    if has_control_branch(src, toks) {
+        return false;
+    }
+    let n = toks.len();
+    let mut wrote = false;
+    for i in 0..n {
+        if toks[i].kind != TokKind::Ident || toks[i].text(src) != gname {
+            continue;
+        }
+        if i > 0 && matches!(toks[i - 1].kind, TokKind::Arrow | TokKind::Dot) {
+            continue;
+        }
+        let at_stmt_start = i == 0
+            || matches!(
+                toks[i - 1].kind,
+                TokKind::Semi | TokKind::LBrace | TokKind::RBrace
+            );
+        if at_stmt_start && i + 1 < n && toks[i + 1].kind == TokKind::Eq {
+            wrote = true;
+        } else {
+            return false;
+        }
+    }
+    wrote
+}
+
+/// True iff `ptr_param->fld` is unconditionally overwritten via plain `=` and never read.
+fn is_field_write_only(src: &str, toks: &[Token], ptr_param: &str, fld: &str) -> bool {
+    if has_control_branch(src, toks) {
+        return false;
+    }
+    let n = toks.len();
+    let mut wrote = false;
+    for i in 0..n {
+        if toks[i].kind == TokKind::Ident
+            && toks[i].text(src) == ptr_param
+            && i + 2 < n
+            && toks[i + 1].kind == TokKind::Arrow
+            && toks[i + 2].kind == TokKind::Ident
+            && toks[i + 2].text(src) == fld
+        {
+            if i > 0 && matches!(toks[i - 1].kind, TokKind::Arrow | TokKind::Dot) {
+                continue;
+            }
+            let at_stmt_start = i == 0
+                || matches!(
+                    toks[i - 1].kind,
+                    TokKind::Semi | TokKind::LBrace | TokKind::RBrace
+                );
+            if at_stmt_start && i + 3 < n && toks[i + 3].kind == TokKind::Eq {
+                wrote = true;
+            } else {
+                return false;
+            }
+        }
+    }
+    wrote
+}
+
+/// True iff `*ptr_param` is unconditionally overwritten via plain `=` and never read.
+fn is_star_param_write_only(src: &str, toks: &[Token], ptr_param: &str) -> bool {
+    if has_control_branch(src, toks) {
+        return false;
+    }
+    let n = toks.len();
+    let mut wrote = false;
+    for i in 0..n {
+        if toks[i].kind == TokKind::Ident && toks[i].text(src) == ptr_param {
+            if i > 0 && matches!(toks[i - 1].kind, TokKind::Arrow | TokKind::Dot) {
+                continue;
+            }
+            // Must be `*ptr_param = ...` at statement boundary
+            if i > 0
+                && toks[i - 1].kind == TokKind::Star
+                && (i == 1
+                    || matches!(
+                        toks[i - 2].kind,
+                        TokKind::Semi | TokKind::LBrace | TokKind::RBrace
+                    ))
+                && i + 1 < n
+                && toks[i + 1].kind == TokKind::Eq
+            {
+                wrote = true;
+            } else {
+                return false;
+            }
+        }
+    }
+    wrote
 }
 
 fn is_char_ptr_type(ret_type: &str) -> bool {
@@ -744,7 +1078,8 @@ fn pcm_leaf_closer() -> &'static str {
 fn pcm_accessor_closer() -> &'static str {
     concat!(
         "  all_goals first\n",
-        "    | (refine (psep_emp_left _).mp.trans (ppure_intro ?_); first | exact RetCanon.of_void rfl | (refine RetCanon.of_canon rfl rfl ?_; first | exact rfl | exact trivial | (dsimp only [ofIntCast]; exact rfl)))"
+        "    | (refine (psep_emp_left _).mp.trans (ppure_intro ?_); first | exact RetCanon.of_void rfl | exact rfl | exact Or.inl rfl | exact Or.inr rfl | (refine RetCanon.of_canon rfl rfl ?_; first | exact rfl | exact trivial | (dsimp only [ofIntCast]; exact rfl)))\n",
+        "    | (refine psep_pure_intro_left ?_ (Entails.refl _); first | exact rfl | exact Or.inl rfl | exact Or.inr rfl | exact ⟨rfl, RetCanon.of_canon rfl rfl (by first | assumption | trivial)⟩ | exact ⟨Or.inl rfl, RetCanon.of_canon rfl rfl (by first | assumption | trivial)⟩ | exact ⟨Or.inr rfl, RetCanon.of_canon rfl rfl (by first | assumption | trivial)⟩)"
     )
 }
 
@@ -837,6 +1172,7 @@ pub fn synthesize_pcm_spec(
     let body_toks = tokenize(&fn_rec.body_src);
     let enum_refs = referenced_enum_consts(&fn_rec.body_src, &body_toks, decls);
     let ehyps = render_enum_hyps(&fn_rec.name, &enum_refs);
+    let is_ptr_ret = is_ptr_return_type(&fn_rec.ret_type, decls, cf.rep_tu_idx);
 
     // ------------------------------------------------------------------
     // C0: Pure leaves, switches, and M8 `CStrVal` string-literal returns
@@ -844,17 +1180,6 @@ pub fn synthesize_pcm_spec(
     if a.tier == Tier::C0 {
         let local_statics = extract_local_statics(&fn_rec.body_src, &body_toks);
         let str_kind = classify_string_return(&fn_rec.ret_type, &fn_rec.body_src, &body_toks, decls);
-        let (post_expr, desc_suffix) = match str_kind {
-            StringRetKind::AlwaysLiteral => (
-                "pexists fun bs => CStrVal rv Frac.full bs".to_string(),
-                ", M8 CStrVal",
-            ),
-            StringRetKind::LiteralOrNull => (
-                "por ⌜rv = .null⌝ (pexists fun bs => CStrVal rv Frac.full bs)".to_string(),
-                ", M8 nullable CStrVal",
-            ),
-            StringRetKind::None => (format!("⌜PCMRetCanon {}.retTy rv⌝", sym), ""),
-        };
 
         if !local_statics.is_empty() {
             let mut ghyps = Vec::new();
@@ -887,15 +1212,90 @@ pub fn synthesize_pcm_spec(
                 } else {
                     format!("\n{}", all_hyps.join("\n"))
                 };
-                let spec_code = format!(
-                    "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL` + static local{}). -/
+
+                let (spec_code, spec_app, closer) = match str_kind {
+                    StringRetKind::AlwaysLiteral => (
+                        format!(
+                            "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL` + static local, M8 CStrVal). -/
 def {} : PCMFnSpec where
   paramTys := {}.params.map (·.ty)
   retTy := {}.retTy
   pre := fun _ _ => pemp
-  post := fun _ _ rv => {}",
-                    fn_rec.name, desc_suffix, spec_name, sym, sym, post_expr
-                );
+  post := fun _ _ rv => pexists fun bs => CStrVal rv Frac.full bs",
+                            fn_rec.name, spec_name, sym, sym
+                        ),
+                        spec_name.clone(),
+                        pcm_leaf_closer(),
+                    ),
+                    StringRetKind::LiteralOrNull => (
+                        format!(
+                            "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL` + static local, M8 nullable CStrVal). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  pre := fun _ _ => pemp
+  post := fun _ _ rv => por ⌜rv = .null⌝ (pexists fun bs => CStrVal rv Frac.full bs)",
+                            fn_rec.name, spec_name, sym, sym
+                        ),
+                        spec_name.clone(),
+                        pcm_leaf_closer(),
+                    ),
+                    StringRetKind::None if is_ptr_ret => {
+                        if local_statics.len() == 1 {
+                            let g0 = &local_statics[0];
+                            let gid = sanitize_ident(&g0.name);
+                            match classify_ptr_returns(&fn_rec.body_src, &body_toks, |e| {
+                                is_global_addr_tokens(&fn_rec.body_src, e, g0)
+                            }) {
+                                PtrRetMatch::AlwaysMatch => (
+                                    format!(
+                                        "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL` + static local, M8 static-addr return). -/
+def {} (b_{} : BlockId) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BlockMeta
+  pre := fun bm _ => BlockInfo b_{} bm
+  post := fun bm _ rv => ⌜rv = .ptr b_{} 0⌝ ∗ BlockInfo b_{} bm",
+                                        fn_rec.name, spec_name, gid, sym, sym, gid, gid, gid
+                                    ),
+                                    format!("({} b_{})", spec_name, gid),
+                                    pcm_accessor_closer(),
+                                ),
+                                PtrRetMatch::MatchOrNull => (
+                                    format!(
+                                        "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL` + static local, M8 nullable static-addr return). -/
+def {} (b_{} : BlockId) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BlockMeta
+  pre := fun bm _ => BlockInfo b_{} bm
+  post := fun bm _ rv => ⌜rv = .null ∨ rv = .ptr b_{} 0⌝ ∗ BlockInfo b_{} bm",
+                                        fn_rec.name, spec_name, gid, sym, sym, gid, gid, gid
+                                    ),
+                                    format!("({} b_{})", spec_name, gid),
+                                    pcm_accessor_closer(),
+                                ),
+                                PtrRetMatch::None => return make_template(cf, a),
+                            }
+                        } else {
+                            return make_template(cf, a);
+                        }
+                    }
+                    StringRetKind::None => (
+                        format!(
+                            "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL` + static local). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  pre := fun _ _ => pemp
+  post := fun _ _ rv => ⌜PCMRetCanon {}.retTy rv⌝",
+                            fn_rec.name, spec_name, sym, sym, sym
+                        ),
+                        spec_name.clone(),
+                        pcm_leaf_closer(),
+                    ),
+                };
+
                 let body_code = format!(
                     "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
     {{n : Nat}}{} :
@@ -907,8 +1307,8 @@ def {} : PCMFnSpec where
                     hyp_block,
                     fn_rec.name,
                     sym,
-                    spec_name,
-                    pcm_leaf_closer()
+                    spec_app,
+                    closer
                 );
                 let pat = if a.features.has_switch {
                     "c0_switch_static_pcm"
@@ -936,6 +1336,26 @@ def {} : PCMFnSpec where
             }
             return make_template(cf, a);
         }
+
+        let (post_expr, desc_suffix) = match str_kind {
+            StringRetKind::AlwaysLiteral => (
+                "pexists fun bs => CStrVal rv Frac.full bs".to_string(),
+                ", M8 CStrVal",
+            ),
+            StringRetKind::LiteralOrNull => (
+                "por ⌜rv = .null⌝ (pexists fun bs => CStrVal rv Frac.full bs)".to_string(),
+                ", M8 nullable CStrVal",
+            ),
+            StringRetKind::None if is_ptr_ret => {
+                if all_returns_null(&fn_rec.body_src, &body_toks) {
+                    ("⌜rv = .null⌝".to_string(), ", M8 null return")
+                } else {
+                    // Do not emit a weak M8 `PCMRetCanon`-only postcondition for pointer-returning leaves.
+                    return make_template(cf, a);
+                }
+            }
+            StringRetKind::None => (format!("⌜PCMRetCanon {}.retTy rv⌝", sym), ""),
+        };
 
         let spec_code = format!(
             "/-- Small-footprint PCM specification for `{}` (`CLASS_0_TRIVIAL`{}). -/
@@ -1048,16 +1468,29 @@ def {} : PCMFnSpec where
                         });
                     if gsk.is_some() && is_direct_assign {
                         let gid = sanitize_ident(&g0.name);
-                        let spec_code = format!(
-                            "/-- Mutable global-setter PCM specification for `{}` (`CLASS_1_ACCESSOR`). -/
+                        let write_only = is_global_write_only(&fn_rec.body_src, &body_toks, &g0.name);
+                        let spec_code = if write_only {
+                            format!(
+                                "/-- Mutable global-setter PCM specification for `{}` (`CLASS_1_ACCESSOR`, uninit-safe `PointsToAny`). -/
+def {} (tags : TypeEnv) (b_{} : BlockId) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  pre := fun _ _ => PointsToAny tags b_{} 0 ({})
+  post := fun _ args rv => ⌜rv = .void⌝ ∗ PointsToRW tags b_{} 0 ({}) (args.head?.getD .undef)",
+                                fn_rec.name, spec_name, gid, sym, sym, gid, gcty, gid, gcty
+                            )
+                        } else {
+                            format!(
+                                "/-- Mutable global-setter PCM specification for `{}` (`CLASS_1_ACCESSOR`). -/
 def {} (tags : TypeEnv) (b_{} : BlockId) : PCMFnSpec where
   paramTys := {}.params.map (·.ty)
   retTy := {}.retTy
   ghost := Val
   pre := fun g _ => PointsToRW tags b_{} 0 ({}) g
   post := fun _ args rv => ⌜rv = .void⌝ ∗ PointsToRW tags b_{} 0 ({}) (args.head?.getD .undef)",
-                            fn_rec.name, spec_name, gid, sym, sym, gid, gcty, gid, gcty
-                        );
+                                fn_rec.name, spec_name, gid, sym, sym, gid, gcty, gid, gcty
+                            )
+                        };
                         let mut all_hyps = ehyps;
                         all_hyps.push(format!("    {{b_{} : BlockId}}", gid));
                         all_hyps.push(format!(
@@ -1078,6 +1511,11 @@ def {} (tags : TypeEnv) (b_{} : BlockId) : PCMFnSpec where
                             spec_name,
                             gid
                         );
+                        let note = if write_only {
+                            format!("writes mutable global `{}` via `PointsToAny` -> `PointsToRW`", g0.name)
+                        } else {
+                            format!("writes mutable global `{}` via `PointsToRW`", g0.name)
+                        };
                         return GeneratedSpec {
                             canonical_id: cf.id,
                             fn_name: fn_rec.name.clone(),
@@ -1094,7 +1532,7 @@ def {} (tags : TypeEnv) (b_{} : BlockId) : PCMFnSpec where
                             spec_code,
                             body_code,
                             fnvalid_code: String::new(),
-                            notes: vec![format!("writes mutable global `{}` via `PointsToRW`", g0.name)],
+                            notes: vec![note],
                         };
                     }
                 }
@@ -1132,105 +1570,171 @@ def {} (tags : TypeEnv) (b_{} : BlockId) : PCMFnSpec where
                         }
                     }
                     if ok {
-                        let mut all_hyps = ehyps;
+                        let mut all_hyps = ehyps.clone();
                         all_hyps.extend(ghyps);
-                        let (spec_code, spec_app) = if scalar_globs.is_empty() {
-                            let sc = format!(
-                                "/-- Global-address PCM specification for `{}` (`CLASS_1_ACCESSOR`). -/
+                        let spec_pair: Option<(String, String)> = if scalar_globs.is_empty() {
+                            if is_ptr_ret {
+                                // M8: Require a non-vacuous pointer postcondition (`rv = .ptr b 0` / nullable + `BlockInfo`).
+                                if g_infos.len() == 1 {
+                                    let g0 = g_infos[0];
+                                    let gid = sanitize_ident(&g0.name);
+                                    match classify_ptr_returns(&fn_rec.body_src, &body_toks, |e| {
+                                        is_global_addr_tokens(&fn_rec.body_src, e, g0)
+                                    }) {
+                                        PtrRetMatch::AlwaysMatch => Some((
+                                            format!(
+                                                "/-- Global-address PCM specification for `{}` (`CLASS_1_ACCESSOR`, M8 non-null ptr). -/
+def {} (b_{} : BlockId) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BlockMeta
+  pre := fun bm _ => BlockInfo b_{} bm
+  post := fun bm _ rv => ⌜rv = .ptr b_{} 0⌝ ∗ BlockInfo b_{} bm",
+                                                fn_rec.name, spec_name, gid, sym, sym, gid, gid, gid
+                                            ),
+                                            format!("({} b_{})", spec_name, gid),
+                                        )),
+                                        PtrRetMatch::MatchOrNull => Some((
+                                            format!(
+                                                "/-- Global-address PCM specification for `{}` (`CLASS_1_ACCESSOR`, M8 nullable ptr). -/
+def {} (b_{} : BlockId) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BlockMeta
+  pre := fun bm _ => BlockInfo b_{} bm
+  post := fun bm _ rv => ⌜rv = .null ∨ rv = .ptr b_{} 0⌝ ∗ BlockInfo b_{} bm",
+                                                fn_rec.name, spec_name, gid, sym, sym, gid, gid, gid
+                                            ),
+                                            format!("({} b_{})", spec_name, gid),
+                                        )),
+                                        PtrRetMatch::None => None,
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                let sc = format!(
+                                    "/-- Global-address PCM specification for `{}` (`CLASS_1_ACCESSOR`). -/
 def {} : PCMFnSpec where
   paramTys := {}.params.map (·.ty)
   retTy := {}.retTy
   pre := fun _ _ => pemp
   post := fun _ _ rv => ⌜PCMRetCanon {}.retTy rv⌝",
-                                fn_rec.name, spec_name, sym, sym, sym
-                            );
-                            (sc, spec_name.clone())
-                        } else {
-                            let b_params = scalar_globs
-                                .iter()
-                                .map(|(g, _)| format!("(b_{} : BlockId)", sanitize_ident(&g.name)))
-                                .collect::<Vec<_>>()
-                                .join(" ");
-                            let b_args = scalar_globs
-                                .iter()
-                                .map(|(g, _)| format!("b_{}", sanitize_ident(&g.name)))
-                                .collect::<Vec<_>>()
-                                .join(" ");
-                            let mut gnames = Vec::new();
-                            let mut gtys = Vec::new();
-                            let mut pts = Vec::new();
-                            for (i, (g, gcty)) in scalar_globs.iter().enumerate() {
-                                gnames.push(format!("q{}", i));
-                                gnames.push(format!("v{}", i));
-                                gtys.push("Frac");
-                                gtys.push("Val");
-                                pts.push(format!(
-                                    "PointsTo tags b_{} 0 q{} ({}) v{}",
-                                    sanitize_ident(&g.name),
-                                    i,
-                                    gcty,
-                                    i
-                                ));
+                                    fn_rec.name, spec_name, sym, sym, sym
+                                );
+                                Some((sc, spec_name.clone()))
                             }
-                            let pts_s = pts.join(" ∗ ");
-                            let sc = format!(
-                                "/-- Read-only global PCM specification for `{}` (`CLASS_1_ACCESSOR`). -/
+                        } else {
+                            let ptr_post_pure = if is_ptr_ret {
+                                if scalar_globs.len() == 1 {
+                                    let g0 = scalar_globs[0].0;
+                                    match classify_ptr_returns(&fn_rec.body_src, &body_toks, |e| {
+                                        is_ident_tokens(&fn_rec.body_src, e, &g0.name)
+                                    }) {
+                                        PtrRetMatch::AlwaysMatch => {
+                                            Some(format!("⌜rv = v0 ∧ PCMRetCanon {}.retTy rv⌝", sym))
+                                        }
+                                        PtrRetMatch::MatchOrNull => Some(format!(
+                                            "⌜(rv = .null ∨ rv = v0) ∧ PCMRetCanon {}.retTy rv⌝",
+                                            sym
+                                        )),
+                                        PtrRetMatch::None => None,
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                Some(format!("⌜PCMRetCanon {}.retTy rv⌝", sym))
+                            };
+                            ptr_post_pure.map(|post_pure| {
+                                let b_params = scalar_globs
+                                    .iter()
+                                    .map(|(g, _)| format!("(b_{} : BlockId)", sanitize_ident(&g.name)))
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
+                                let b_args = scalar_globs
+                                    .iter()
+                                    .map(|(g, _)| format!("b_{}", sanitize_ident(&g.name)))
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
+                                let mut gnames = Vec::new();
+                                let mut gtys = Vec::new();
+                                let mut pts = Vec::new();
+                                for (i, (g, gcty)) in scalar_globs.iter().enumerate() {
+                                    gnames.push(format!("q{}", i));
+                                    gnames.push(format!("v{}", i));
+                                    gtys.push("Frac");
+                                    gtys.push("Val");
+                                    pts.push(format!(
+                                        "PointsTo tags b_{} 0 q{} ({}) v{}",
+                                        sanitize_ident(&g.name),
+                                        i,
+                                        gcty,
+                                        i
+                                    ));
+                                }
+                                let pts_s = pts.join(" ∗ ");
+                                let sc = format!(
+                                    "/-- Read-only global PCM specification for `{}` (`CLASS_1_ACCESSOR`). -/
 def {} (tags : TypeEnv) {} : PCMFnSpec where
   paramTys := {}.params.map (·.ty)
   retTy := {}.retTy
   ghost := {}
   pre := fun g _ => let ({}) := g; {}
-  post := fun g _ rv => let ({}) := g; ⌜PCMRetCanon {}.retTy rv⌝ ∗ {}",
-                                fn_rec.name,
-                                spec_name,
-                                b_params,
-                                sym,
-                                sym,
-                                gtys.join(" × "),
-                                gnames.join(", "),
-                                pts_s,
-                                gnames.join(", "),
-                                sym,
-                                pts_s
-                            );
-                            (sc, format!("({} prog.tags {})", spec_name, b_args))
+  post := fun g _ rv => let ({}) := g; {} ∗ {}",
+                                    fn_rec.name,
+                                    spec_name,
+                                    b_params,
+                                    sym,
+                                    sym,
+                                    gtys.join(" × "),
+                                    gnames.join(", "),
+                                    pts_s,
+                                    gnames.join(", "),
+                                    post_pure,
+                                    pts_s
+                                );
+                                (sc, format!("({} prog.tags {})", spec_name, b_args))
+                            })
                         };
-                        let body_code = format!(
-                            "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+                        if let Some((spec_code, spec_app)) = spec_pair {
+                            let body_code = format!(
+                                "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
     {{n : Nat}}
 {} :
     PCMBodyValid prog cfg ext n \"{}\" {} {} := by
   pcm_auto_accessor
 {}",
-                            hb_prefix(a, &fn_rec.body_src, 1),
-                            body_thm,
-                            all_hyps.join("\n"),
-                            fn_rec.name,
-                            sym,
-                            spec_app,
-                            pcm_accessor_closer()
-                        );
-                        return GeneratedSpec {
-                            canonical_id: cf.id,
-                            fn_name: fn_rec.name.clone(),
-                            canonical_name: cf.canonical_name.clone(),
-                            tier: a.tier,
-                            wave: a.wave,
-                            scc_id: a.scc_id,
-                            pattern: "c1_global_get_pcm".to_string(),
-                            is_provable: true,
-                            tactic_name: "pcm_auto_accessor".to_string(),
-                            spec_name,
-                            body_thm,
-                            fnvalid_thm,
-                            spec_code,
-                            body_code,
-                            fnvalid_code: String::new(),
-                            notes: vec![format!(
-                                "reads/addresses global(s) via PCM: {}",
-                                g_infos.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ")
-                            )],
-                        };
+                                hb_prefix(a, &fn_rec.body_src, 1),
+                                body_thm,
+                                all_hyps.join("\n"),
+                                fn_rec.name,
+                                sym,
+                                spec_app,
+                                pcm_accessor_closer()
+                            );
+                            return GeneratedSpec {
+                                canonical_id: cf.id,
+                                fn_name: fn_rec.name.clone(),
+                                canonical_name: cf.canonical_name.clone(),
+                                tier: a.tier,
+                                wave: a.wave,
+                                scc_id: a.scc_id,
+                                pattern: "c1_global_get_pcm".to_string(),
+                                is_provable: true,
+                                tactic_name: "pcm_auto_accessor".to_string(),
+                                spec_name,
+                                body_thm,
+                                fnvalid_thm,
+                                spec_code,
+                                body_code,
+                                fnvalid_code: String::new(),
+                                notes: vec![format!(
+                                    "reads/addresses global(s) via PCM: {}",
+                                    g_infos.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ")
+                                )],
+                            };
+                        }
                     }
                 }
             }
@@ -1283,12 +1787,14 @@ fn try_synth_pcm_struct_accessor(
     let spec_name = format!("{}AutoSpec", ident);
     let body_thm = format!("{}_auto_body", ident);
     let fnvalid_thm = format!("{}_auto_fnValid", ident);
+    let is_ptr_ret = is_ptr_return_type(&fn_rec.ret_type, decls, cf.rep_tu_idx);
 
-    // Case A: 2-struct read-only comparator
+    // Case A: 2-struct read-only comparator (scalar return only; no multi-field union overlap)
     if ptr_indices.len() == 2
         && fn_rec.params.len() == 2
         && !a.features.has_ptr_write
         && !a.features.has_null_guard
+        && !is_ptr_ret
     {
         let p1 = &fn_rec.params[0];
         let p2 = &fn_rec.params[1];
@@ -1302,7 +1808,15 @@ fn try_synth_pcm_struct_accessor(
         }
         let (acc1, nest1) = find_accessed_arrow_fields(&fn_rec.body_src, body_toks, &p1.name);
         let (acc2, nest2) = find_accessed_arrow_fields(&fn_rec.body_src, body_toks, &p2.name);
-        if acc1.is_empty() || acc2.is_empty() || acc1.len() > 4 || acc2.len() > 4 || nest1 || nest2 {
+        if acc1.is_empty()
+            || acc2.is_empty()
+            || acc1.len() > 4
+            || acc2.len() > 4
+            || nest1
+            || nest2
+            || (s1.is_union && acc1.len() > 1)
+            || (s2.is_union && acc2.len() > 1)
+        {
             return None;
         }
         let fm1: HashMap<&str, (String, Option<String>)> = s1
@@ -1500,6 +2014,11 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
     if accessed.is_empty() || accessed.len() > 4 || has_nested {
         return None;
     }
+    // Never synthesize separating conjunctions (`PointsTo ∗ PointsTo` / `PointsToRW ∗ PointsToRW` /
+    // `PointsToAny ∗ PointsToAny`) across multiple overlapping fields of a `union`!
+    if si.is_union && accessed.len() > 1 {
+        return None;
+    }
     let field_map: HashMap<&str, (String, Option<String>)> = si
         .fields
         .iter()
@@ -1546,6 +2065,19 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
             let f0_name = &accessed[0];
             let f0_cty = &field_map[f0_name.as_str()].0;
             let ov0 = &off_vars[0];
+            let post_pure = if is_ptr_ret {
+                match classify_ptr_returns(&fn_rec.body_src, body_toks, |e| {
+                    is_arrow_field_tokens(&fn_rec.body_src, e, &pp.name, f0_name)
+                }) {
+                    PtrRetMatch::AlwaysMatch | PtrRetMatch::MatchOrNull => format!(
+                        "⌜(rv = .null ∨ rv = g.2.2) ∧ PCMRetCanon {}.retTy rv⌝",
+                        sym
+                    ),
+                    PtrRetMatch::None => return None,
+                }
+            } else {
+                format!("⌜PCMRetCanon {}.retTy rv⌝", sym)
+            };
             let spec_code = format!(
                 "/-- Null-guarded arbitrary-offset PCM struct getter for `{}` (`CLASS_1_ACCESSOR`). -/
 def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
@@ -1556,7 +2088,7 @@ def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
     ⌜args = [g.1]⌝ ∗
     OptStruct g.1 (fun b o => ⌜o + {} < ptrDiffLimit⌝ ∗ PointsTo tags b (o + {}) g.2.1 ({}) g.2.2)
   post := fun g _ rv =>
-    ⌜PCMRetCanon {}.retTy rv⌝ ∗
+    {} ∗
     OptStruct g.1 (fun b o => ⌜o + {} < ptrDiffLimit⌝ ∗ PointsTo tags b (o + {}) g.2.1 ({}) g.2.2)",
                 fn_rec.name,
                 spec_name,
@@ -1566,7 +2098,7 @@ def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
                 ov0,
                 ov0,
                 f0_cty,
-                sym,
+                post_pure,
                 ov0,
                 ov0,
                 f0_cty
@@ -1621,6 +2153,24 @@ def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
         }
 
         if !a.features.has_null_guard && p_idx == 0 {
+            let post_pure = if is_ptr_ret {
+                if accessed.len() != 1 {
+                    return None;
+                }
+                match classify_ptr_returns(&fn_rec.body_src, body_toks, |e| {
+                    is_arrow_field_tokens(&fn_rec.body_src, e, &pp.name, &accessed[0])
+                }) {
+                    PtrRetMatch::AlwaysMatch => {
+                        format!("⌜rv = v0 ∧ PCMRetCanon {}.retTy rv⌝", sym)
+                    }
+                    PtrRetMatch::MatchOrNull => {
+                        format!("⌜(rv = .null ∨ rv = v0) ∧ PCMRetCanon {}.retTy rv⌝", sym)
+                    }
+                    PtrRetMatch::None => return None,
+                }
+            } else {
+                format!("⌜PCMRetCanon {}.retTy rv⌝", sym)
+            };
             let mut ghost_names = vec!["b".to_string(), "o".to_string(), "q".to_string()];
             let mut ghost_tys = vec!["BlockId", "Nat", "Frac"];
             let mut lim_conj = Vec::new();
@@ -1651,7 +2201,7 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
     {}
   post := fun g _ rv =>
     let ({}) := g
-    ⌜PCMRetCanon {}.retTy rv⌝ ∗
+    {} ∗
     {}",
                 fn_rec.name,
                 spec_name,
@@ -1663,7 +2213,7 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
                 lim_conj.join(" ∧ "),
                 pts_str,
                 ghost_names.join(", "),
-                sym,
+                post_pure,
                 pts_str
             );
             let body_code = format!(
@@ -1741,13 +2291,18 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
             let mut post_pts = Vec::new();
             let mut lim_names = Vec::new();
             for (i, (ov, fld)) in off_vars.iter().zip(accessed.iter()).enumerate() {
-                ghost_names.push(format!("v{}", i));
-                post_ghost_names.push("_".to_string());
-                ghost_tys.push("Val");
                 lim_conj.push(format!("o + {} < ptrDiffLimit", ov));
                 lim_names.push(format!("_hlim{}", i));
                 let cty = &field_map[fld.as_str()].0;
-                pre_pts.push(format!("PointsToRW tags b (o + {}) ({}) v{}", ov, cty, i));
+                if is_field_write_only(&fn_rec.body_src, body_toks, &pp.name, fld) {
+                    // Field is unconditionally overwritten without being read: accept uninitialized memory!
+                    pre_pts.push(format!("PointsToAny tags b (o + {}) ({})", ov, cty));
+                } else {
+                    ghost_names.push(format!("v{}", i));
+                    post_ghost_names.push("_".to_string());
+                    ghost_tys.push("Val");
+                    pre_pts.push(format!("PointsToRW tags b (o + {}) ({}) v{}", ov, cty, i));
+                }
                 let arg_i = written_map[fld];
                 post_pts.push(format!(
                     "PointsToRW tags b (o + {}) ({}) (args[{}]?.getD .undef)",
@@ -1858,16 +2413,37 @@ fn try_synth_pcm_scalar_ptr_accessor(
         return None;
     }
     let pp = &fn_rec.params[0];
-    if pp.name.is_empty() || pp.type_str.bytes().filter(|&b| b == b'*').count() != 1 {
+    if pp.name.is_empty() {
         return None;
     }
-    // Reject array indexing `p[...]` here; require direct `*p`
+    let raw_toks = tokenize(&pp.type_str);
+    let words: Vec<&str> = raw_toks.iter().map(|t| t.text(&pp.type_str)).collect();
+    let star_pos = if words.len() >= 2
+        && words[words.len() - 1] == "const"
+        && words[words.len() - 2] == "*"
+    {
+        words.len() - 2
+    } else if words.last().copied() == Some("*") {
+        words.len() - 1
+    } else {
+        return None;
+    };
+    // Reject array indexing `p[...]` or double dereference `**p` here; require single direct `*p`
     let has_index = body_toks.windows(2).any(|w| {
         w[0].kind == TokKind::Ident
             && w[0].text(&fn_rec.body_src) == pp.name
             && w[1].kind == TokKind::LBracket
     });
     if has_index {
+        return None;
+    }
+    let has_double_deref = body_toks.windows(3).any(|w| {
+        w[0].kind == TokKind::Star
+            && w[1].kind == TokKind::Star
+            && w[2].kind == TokKind::Ident
+            && w[2].text(&fn_rec.body_src) == pp.name
+    });
+    if has_double_deref {
         return None;
     }
     let has_star_p = body_toks.windows(2).any(|w| {
@@ -1878,13 +2454,22 @@ fn try_synth_pcm_scalar_ptr_accessor(
     if !has_star_p {
         return None;
     }
-    let base_toks = tokenize(&pp.type_str);
-    let base_ty: String = base_toks
-        .iter()
-        .filter(|t| t.kind != TokKind::Star && t.text(&pp.type_str) != "const")
-        .map(|t| t.text(&pp.type_str))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let inner_words = &words[..star_pos];
+    let base_ty: String = if inner_words.contains(&"*") {
+        // Pointee is itself a pointer (e.g. `void **pp` -> `void *`, `const char **pp` -> `const char *`)
+        if inner_words.last().copied() == Some("const") {
+            inner_words[..inner_words.len() - 1].join(" ")
+        } else {
+            inner_words.join(" ")
+        }
+    } else {
+        inner_words
+            .iter()
+            .copied()
+            .filter(|&w| w != "const")
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
     let (el_cty, el_sk) = c_type_to_lean_cty(&base_ty, decls, cf.rep_tu_idx);
     el_sk?;
 
@@ -1893,6 +2478,7 @@ fn try_synth_pcm_scalar_ptr_accessor(
     let spec_name = format!("{}AutoSpec", ident);
     let body_thm = format!("{}_auto_body", ident);
     let fnvalid_thm = format!("{}_auto_fnValid", ident);
+    let is_ptr_ret = is_ptr_return_type(&fn_rec.ret_type, decls, cf.rep_tu_idx);
     let hyp_block = if ehyps.is_empty() {
         String::new()
     } else {
@@ -1900,6 +2486,19 @@ fn try_synth_pcm_scalar_ptr_accessor(
     };
 
     if !a.features.has_ptr_write {
+        let post_pure = if is_ptr_ret {
+            match classify_ptr_returns(&fn_rec.body_src, body_toks, |e| {
+                is_star_param_tokens(&fn_rec.body_src, e, &pp.name)
+            }) {
+                PtrRetMatch::AlwaysMatch => format!("⌜rv = v ∧ PCMRetCanon {}.retTy rv⌝", sym),
+                PtrRetMatch::MatchOrNull => {
+                    format!("⌜(rv = .null ∨ rv = v) ∧ PCMRetCanon {}.retTy rv⌝", sym)
+                }
+                PtrRetMatch::None => return None,
+            }
+        } else {
+            format!("⌜PCMRetCanon {}.retTy rv⌝", sym)
+        };
         let spec_code = format!(
             "/-- Arbitrary-offset scalar-pointer PCM getter for `{}` (`CLASS_1_ACCESSOR`). -/
 def {} (tags : TypeEnv) : PCMFnSpec where
@@ -1912,9 +2511,9 @@ def {} (tags : TypeEnv) : PCMFnSpec where
     PointsTo tags b o q ({}) v
   post := fun g _ rv =>
     let (b, o, q, v) := g
-    ⌜PCMRetCanon {}.retTy rv⌝ ∗
+    {} ∗
     PointsTo tags b o q ({}) v",
-            fn_rec.name, spec_name, sym, sym, el_cty, sym, el_cty
+            fn_rec.name, spec_name, sym, sym, el_cty, post_pure, el_cty
         );
         let body_code = format!(
             "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
@@ -1966,8 +2565,31 @@ def {} (tags : TypeEnv) : PCMFnSpec where
                     && w[4].kind == TokKind::Semi
             });
         if is_direct_set {
-            let spec_code = format!(
-                "/-- Arbitrary-offset scalar-pointer PCM setter for `{}` (`CLASS_1_ACCESSOR`). -/
+            let write_only = is_star_param_write_only(&fn_rec.body_src, body_toks, &pp.name);
+            let (spec_code, rcases_pat) = if write_only {
+                (
+                    format!(
+                        "/-- Arbitrary-offset scalar-pointer PCM setter for `{}` (`CLASS_1_ACCESSOR`, uninit-safe `PointsToAny`). -/
+def {} (tags : TypeEnv) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BlockId × Nat
+  pre := fun g args =>
+    let (b, o) := g
+    ⌜args.head? = some (.ptr b (Int64.ofInt (o : Int))) ∧ o < ptrDiffLimit⌝ ∗
+    PointsToAny tags b o ({})
+  post := fun g args rv =>
+    let (b, o) := g
+    ⌜rv = .void⌝ ∗
+    PointsToRW tags b o ({}) (args[1]?.getD .undef)",
+                        fn_rec.name, spec_name, sym, sym, el_cty, el_cty
+                    ),
+                    "b, o",
+                )
+            } else {
+                (
+                    format!(
+                        "/-- Arbitrary-offset scalar-pointer PCM setter for `{}` (`CLASS_1_ACCESSOR`). -/
 def {} (tags : TypeEnv) : PCMFnSpec where
   paramTys := {}.params.map (·.ty)
   retTy := {}.retTy
@@ -1980,14 +2602,17 @@ def {} (tags : TypeEnv) : PCMFnSpec where
     let (b, o, _) := g
     ⌜rv = .void⌝ ∗
     PointsToRW tags b o ({}) (args[1]?.getD .undef)",
-                fn_rec.name, spec_name, sym, sym, el_cty, el_cty
-            );
+                        fn_rec.name, spec_name, sym, sym, el_cty, el_cty
+                    ),
+                    "b, o, v",
+                )
+            };
             let body_code = format!(
                 "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
     {{n : Nat}}{} :
     PCMBodyValid prog cfg ext n \"{}\" {} ({} prog.tags) := by
   pcm_enter
-  rcases _g with ⟨b, o, v⟩
+  rcases _g with ⟨{}⟩
   have ⟨⟨heq, _hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
   simp only [List.head?_cons, Option.some.injEq] at heq
   subst heq
@@ -1997,7 +2622,8 @@ def {} (tags : TypeEnv) : PCMFnSpec where
                 hyp_block,
                 fn_rec.name,
                 sym,
-                spec_name
+                spec_name,
+                rcases_pat
             );
             return Some(GeneratedSpec {
                 canonical_id: cf.id,
