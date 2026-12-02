@@ -144,6 +144,9 @@ c_proto size_t nghttp3_callbackslen_version(int callbacks_version);
 c_pp "extern void * memcpy(void *restrict, const void *restrict, size_t) __attribute__((nothrow, nonnull(1, 2)));"
 c_proto extern void * memcpy(void * __dest, const void * __src, size_t __n);
 
+c_pp "extern void * memset(void *, int, size_t) __attribute__((nothrow, nonnull(1)));"
+c_proto extern void * memset(void * __s, int __c, size_t __n);
+
 c_pp "extern void __assert_fail(const char *, const char *, unsigned int, const char *) __attribute__((nothrow, noreturn));"
 c_proto extern void __assert_fail(const char * __assertion, const char * __file, unsigned int __line, const char * __function);
 
@@ -151,7 +154,7 @@ c_pp "void nghttp3_unreachable_fail(const char *, int, const char *) __attribute
 c_proto void nghttp3_unreachable_fail(const char * file, int line, const char * func);
 
 c_fn static void callbacks_copy(nghttp3_callbacks * dest, const nghttp3_callbacks * src, int callbacks_version) {
-  ((void)(sizeof(((callbacks_version != 4) ? 1 : 0))), __c_stmt_expr({ if (callbacks_version != 4) { } else __assert_fail("callbacks_version != NGHTTP3_CALLBACKS_VERSION", __FILE__, 35, __PRETTY_FUNCTION__); }));
+  if (callbacks_version != 4) { } else { __assert_fail("callbacks_version != NGHTTP3_CALLBACKS_VERSION", __FILE__, 35, __PRETTY_FUNCTION__); }
   memcpy(dest, src, nghttp3_callbackslen_version(callbacks_version));
 }
 
@@ -159,17 +162,13 @@ c_fn const nghttp3_callbacks * nghttp3_callbacks_convert_to_latest(nghttp3_callb
   if (callbacks_version == 4) {
     return src;
   }
-  *dest = (nghttp3_callbacks){
-  0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0
-};
+  memset(dest, 0, (sizeof(*dest)));
   callbacks_copy(dest, src, callbacks_version);
   return dest;
 }
 
 c_fn void nghttp3_callbacks_convert_to_old(int callbacks_version, nghttp3_callbacks * dest, const nghttp3_callbacks * src) {
-  ((void)(sizeof(((callbacks_version != 4) ? 1 : 0))), __c_stmt_expr({ if (callbacks_version != 4) { } else __assert_fail("callbacks_version != NGHTTP3_CALLBACKS_VERSION", __FILE__, 58, __PRETTY_FUNCTION__); }));
+  if (callbacks_version != 4) { } else { __assert_fail("callbacks_version != NGHTTP3_CALLBACKS_VERSION", __FILE__, 58, __PRETTY_FUNCTION__); }
   callbacks_copy(dest, src, callbacks_version);
 }
 

@@ -124,14 +124,18 @@ c_fn static inline unsigned char nghttp3_min_unsigned_char(unsigned char a, unsi
 
 c_fn void nghttp3_ratelim_init(nghttp3_ratelim * rlim, uint64_t burst, uint64_t rate, nghttp3_tstamp ts) {
   burst = nghttp3_min_unsigned_long_int((burst), (((18446744073709551615UL) / ((nghttp3_duration)(1000ULL * ((nghttp3_duration)(1000ULL * ((nghttp3_duration)(1000ULL * ((nghttp3_duration)1ULL))))))))));
-  *rlim = (nghttp3_ratelim){ burst, rate, burst, 0, ts };
+  rlim->burst = burst;
+  rlim->rate = rate;
+  rlim->tokens = burst;
+  rlim->carry = 0;
+  rlim->ts = ts;
 }
 
 c_fn static void ratelim_update(nghttp3_ratelim * rlim, nghttp3_tstamp ts) {
   uint64_t d;
   uint64_t gain;
   uint64_t gps;
-  ((void)(sizeof(((ts >= rlim->ts) ? 1 : 0))), __c_stmt_expr({ if (ts >= rlim->ts) { } else __assert_fail("ts >= rlim->ts", __FILE__, 49, __PRETTY_FUNCTION__); }));
+  if (ts >= rlim->ts) { } else { __assert_fail("ts >= rlim->ts", __FILE__, 49, __PRETTY_FUNCTION__); }
   if (ts == rlim->ts) {
     return;
   }

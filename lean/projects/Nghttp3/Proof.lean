@@ -9,6 +9,9 @@ import Nghttp3.Proof.Str
 import Nghttp3.Proof.Conv
 import Nghttp3.Proof.Settings
 import Nghttp3.Proof.RingbufAlloc
+import Nghttp3.Proof.Callbacks
+import Nghttp3.Proof.Ratelim
+import Nghttp3.Proof.Rcbuf
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof
@@ -77,11 +80,13 @@ theorem safety : Goal.safety := by
   have groups : c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ∨
       c ∈ Nghttp3.Err.errTUContracts ∨ c ∈ Nghttp3.Vec.vecTUContracts ∨
       c ∈ Nghttp3.Mem.memTUContracts ∨ c ∈ Nghttp3.Buf.bufTUContracts ∨
-      c ∈ Nghttp3.Conv.convTUContracts ∨ c ∈ Nghttp3.Lib.Settings.settingsTUContracts := by
+      c ∈ Nghttp3.Conv.convTUContracts ∨ c ∈ Nghttp3.Lib.Settings.settingsTUContracts ∨
+      c ∈ Nghttp3.Lib.Rcbuf.rcbufTUContracts := by
     change c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ++
       (Nghttp3.Err.errTUContracts ++ (Nghttp3.Vec.vecTUContracts ++
         (Nghttp3.Mem.memTUContracts ++ (Nghttp3.Buf.bufTUContracts ++
-          (Nghttp3.Conv.convTUContracts ++ Nghttp3.Lib.Settings.settingsTUContracts))))) at hc
+          (Nghttp3.Conv.convTUContracts ++ (Nghttp3.Lib.Settings.settingsTUContracts ++
+            Nghttp3.Lib.Rcbuf.rcbufTUContracts)))))) at hc
     rcases List.mem_append.mp hc with h | h
     · exact Or.inl h
     · rcases List.mem_append.mp h with h | h
@@ -92,9 +97,13 @@ theorem safety : Goal.safety := by
           · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
           · rcases List.mem_append.mp h with h | h
             · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
-            · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_append.mp h)))))
-  rcases groups with hc | hc | hc | hc | hc | hc | hc
-  case inr.inr.inr.inr.inr.inr =>
+            · rcases List.mem_append.mp h with h | h
+              · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+              · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_append.mp h))))))
+  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc
+  case inr.inr.inr.inr.inr.inr.inr =>
+    exact Rcbuf.rcbuf_calls hi hc kept hlen hty hpre
+  case inr.inr.inr.inr.inr.inr.inl =>
     exact Settings.settings_calls hi hc kept hlen hty hpre
   case inr.inr.inr.inr.inr.inl =>
     exact Conv.conv_calls hi c hc m kept os args hlen hty hpre

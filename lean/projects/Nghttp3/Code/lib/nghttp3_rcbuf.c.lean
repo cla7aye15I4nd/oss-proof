@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp3.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,14 @@ set_option maxHeartbeats 0
 namespace Nghttp3.Lib.Rcbuf
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred rcbuf_incref_pre [tags, owned, m] := Nghttp3.Spec.RcbufIncrefPre
+c_spec_pred rcbuf_incref_post [tags, m, m'] := Nghttp3.Spec.RcbufIncrefPost
+c_spec_pred rcbuf_decref_pre [tags, owned, m] := Nghttp3.Spec.RcbufDecrefPre
+c_spec_pred rcbuf_decref_post [tags, m, m'] := Nghttp3.Spec.RcbufDecrefPost
+c_spec_pred rcbuf_is_static_pre [tags, m] := Nghttp3.Spec.RcbufIsStaticPre
+c_spec_pred rcbuf_is_static_post [tags, m] := Nghttp3.Spec.RcbufIsStaticPost
 
 c_tu_begin rcbufTU "lib/nghttp3_rcbuf.c"
 
@@ -119,18 +128,26 @@ c_fn void nghttp3_rcbuf_del(nghttp3_rcbuf * rcbuf) {
   nghttp3_mem_free(rcbuf->mem, rcbuf);
 }
 
-c_fn void nghttp3_rcbuf_incref(nghttp3_rcbuf * rcbuf) {
+c_fn void nghttp3_rcbuf_incref(nghttp3_rcbuf * rcbuf)
+  requires rcbuf_incref_pre(rcbuf);
+  modifies rcbuf;
+  ensures rcbuf_incref_post(rcbuf);
+{
   if (rcbuf->ref == -1) {
     return;
   }
   ++rcbuf->ref;
 }
 
-c_fn void nghttp3_rcbuf_decref(nghttp3_rcbuf * rcbuf) {
+c_fn void nghttp3_rcbuf_decref(nghttp3_rcbuf * rcbuf)
+  requires rcbuf_decref_pre(rcbuf);
+  modifies rcbuf;
+  ensures rcbuf_decref_post(rcbuf);
+{
   if (rcbuf == ((void *)0) || rcbuf->ref == -1) {
     return;
   }
-  ((void)(sizeof(((rcbuf->ref > 0) ? 1 : 0))), __c_stmt_expr({ if (rcbuf->ref > 0) { } else __assert_fail("rcbuf->ref > 0", __FILE__, 94, __PRETTY_FUNCTION__); }));
+  if (rcbuf->ref > 0) { } else { __assert_fail("rcbuf->ref > 0", __FILE__, 94, __PRETTY_FUNCTION__); }
   if (.-rcbuf->ref == 0) {
     nghttp3_rcbuf_del(rcbuf);
   }
@@ -141,7 +158,10 @@ c_fn nghttp3_vec nghttp3_rcbuf_get_buf(const nghttp3_rcbuf * rcbuf) {
   return res;
 }
 
-c_fn int nghttp3_rcbuf_is_static(const nghttp3_rcbuf * rcbuf) {
+c_fn int nghttp3_rcbuf_is_static(const nghttp3_rcbuf * rcbuf)
+  requires rcbuf_is_static_pre(rcbuf);
+  ensures rcbuf_is_static_post(rcbuf, ret);
+{
   return rcbuf->ref == -1;
 }
 

@@ -16,7 +16,7 @@ private def defaultFreePost (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   ∃ ptr ud, args = [ptr, ud] ∧ FreePre m os [ptr] ∧ FreePost m os [ptr] rv m' os'
 
-private theorem freePre_mono {m_clean m : Mem} {os : OSState} {ptr : Val} {bs : List BlockId}
+theorem freePre_mono {m_clean m : Mem} {os : OSState} {ptr : Val} {bs : List BlockId}
     (habs : ∀ b ∈ bs, m_clean.blocks b = none)
     (hagree : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (hfp : FreePre m_clean os [ptr]) : FreePre m os [ptr] := by
@@ -25,7 +25,7 @@ private theorem freePre_mono {m_clean m : Mem} {os : OSState} {ptr : Val} {bs : 
   · have hnot : b ∉ bs := fun hmem => by have hn := habs b hmem; rw [hb] at hn; cases hn
     exact Or.inr ⟨b, h, blk, (hagree b hnot).trans hb, hk⟩
 
-private theorem freePost_pres {m m' : Mem} {os os' : OSState} {ptr rv : Val}
+theorem freePost_pres {m m' : Mem} {os os' : OSState} {ptr rv : Val}
     (hfp : FreePre m os [ptr]) (hpost : FreePost m os [ptr] rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     ∀ b blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk := by
@@ -42,7 +42,7 @@ private theorem freePost_pres {m m' : Mem} {os os' : OSState} {ptr rv : Val}
       cases hstk
     exact ((hptr bp rfl).2 b hne).trans hb
 
-private theorem freePost_drop {m_clean m m_after : Mem} {os os' : OSState} {ptr rv : Val}
+theorem freePost_drop {m_clean m m_after : Mem} {os os' : OSState} {ptr rv : Val}
     {bs : List BlockId}
     (hle : m_clean.nextBlock ≤ m.nextBlock)
     (habs : ∀ b ∈ bs, m_clean.blocks b = none)
@@ -131,15 +131,15 @@ private def defaultFreeSpec (prog : Prog)
       exact ⟨ptr, ud, hargs, hfp, freePost_drop hle habs hagree hfp hpost⟩)
     (default_free_body prog hfn_free hproto_free hlookup_free henum)
 
-private def memFreePre (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val) : Prop :=
+def memFreePre (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val) : Prop :=
   ∃ mem ptr, args = [mem, ptr] ∧ DefaultMemInfo tags m mem ∧ FreePre m os [ptr]
 
-private def memFreePost (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val)
+def memFreePost (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   ∃ mem ptr, args = [mem, ptr] ∧ DefaultMemInfo tags m mem ∧
     FreePre m os [ptr] ∧ FreePost m os [ptr] rv m' os'
 
-private theorem readVal_ptr_block_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+theorem readVal_ptr_block_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {el : CTy} {v : Val} (h : readVal tags m b off (.ptr el) = some v) :
     ∃ blk, m.blocks b = some blk := by
   unfold readVal at h
@@ -147,7 +147,7 @@ private theorem readVal_ptr_block_some {tags : TypeEnv} {m : Mem} {b : BlockId} 
   | none => simp [CTy.unqual, hmb, bind, Option.bind] at h
   | some blk => exact ⟨blk, rfl⟩
 
-private theorem readVal_ptr_or_fn_mono {tags : TypeEnv} {m_clean m : Mem} {b : BlockId} {off : Int64}
+theorem readVal_ptr_or_fn_mono {tags : TypeEnv} {m_clean m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {v : Val} {bs : List BlockId}
     (habs : ∀ x ∈ bs, m_clean.blocks x = none)
     (hagree : ∀ x, x ∉ bs → m.blocks x = m_clean.blocks x)
@@ -167,7 +167,7 @@ private theorem readVal_ptr_or_fn_mono {tags : TypeEnv} {m_clean m : Mem} {b : B
   · simp only [hu, bind, Option.bind, Mem.readBytes, heq] at h ⊢; exact h
   · simp only [hu, bind, Option.bind, Mem.readBytes, heq] at h ⊢; exact h
 
-private theorem defaultMemInfo_mono {tags : TypeEnv} {m_clean m : Mem} {mem : Val} {bs : List BlockId}
+theorem defaultMemInfo_mono {tags : TypeEnv} {m_clean m : Mem} {mem : Val} {bs : List BlockId}
     (habs : ∀ b ∈ bs, m_clean.blocks b = none)
     (hagree : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (hlay_ud : fieldLayout? tags (.structTy "nghttp3_mem") "user_data" = some (0, .ptr .void))
@@ -247,7 +247,7 @@ private theorem mem_free_body (prog : Prog)
     exact ⟨.ptr mb moff, ptr, rfl, hmem_info, hfp, hpost⟩
   | _ => cases h_ud_rf
 
-private def memFreeSpec (prog : Prog)
+def memFreeSpec (prog : Prog)
     (hfn_mf : prog.fns "nghttp3_mem_free" = some memTU_fn_nghttp3_mem_free)
     (hfn_df : prog.fns "default_free" = some memTU_fn_default_free)
     (hfn_free : prog.fns "free" = none)
