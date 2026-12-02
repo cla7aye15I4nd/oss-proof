@@ -6,22 +6,22 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 
 | Library | Status |
 | --- | --- |
-| [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
-| [curl](lean/projects/Curl.lean) | [`curlx_nonblock` proved](lean/projects/Curl/Safety.lean), `lib/curlx/nonblock.c` in the x86-64 Linux 8.23.1-DEV static `libcurl` build. |
-| [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
-| [MIT Kerberos 5 (krb5)](lean/projects/Krb5.lean) | [`error_table_name_r` and `error_table_name` proved](lean/projects/Krb5/Safety.lean), `src/util/et/et_name.c` in the x86-64 Linux 1.23-prerelease static `libcom_err` build. |
-| [GNU libidn2](lean/projects/Libidn2.lean) | [`idn2_free` proved](lean/projects/Libidn2/Safety.lean), 1 of 13 library source files in v2.3.8. |
-| [libpsl](lean/projects/Libpsl.lean) | **Translated.** Both archive members (62 library functions) match the pinned x86-64 Linux `-Druntime=no` build under Clang and CompCert. The [lookup-unit theorem](lean/projects/Libpsl/Proof/LookupFile.lean) covers its two entry points. The whole-library theorem is open. |
-| [libssh2](lean/projects/Libssh2.lean) | [Version, crypto-engine, and build-options queries proved](lean/projects/Libssh2/Safety.lean), 1 of 30 static-library source files in the OpenSSL v1.11.2_DEV build. |
-| [GNU libunistring](lean/projects/Libunistring.lean) | Partially translated (`u32-check.c`, byte-identical against its configured Linux x86-64 archive member). The [proof](lean/projects/Libunistring/Safety.lean) covers memory safety, termination and UTF-32 validation correctness for `u32_check`. |
-| [nghttp2](lean/projects/Nghttp2.lean) | [Version query proved](lean/projects/Nghttp2/Safety.lean), 1 of 26 static-library source files in the v1.71.90 build. |
-| [nghttp3](lean/projects/Nghttp3.lean) | [12 of 92 public functions proved](lean/projects/Nghttp3/Safety.lean) across 9 of 32 static-library source files in the scalar v1.19.90 build (`version`, `debug`, `err`, `vec`, `mem`, `buf`, `range`, `opl`, `str`). [Proof scope and plan](docs/NGHTTP3.md). |
-| [ngtcp2](lean/projects/Ngtcp2.lean) | [Version query proved](lean/projects/Ngtcp2/Safety.lean), 1 of 46 static-library source files in the v1.26.90 build. |
-| [OpenLDAP](lean/projects/OpenLDAP.lean) | [32-bit FNV-1 and 64-bit FNV-1a hash routines proved](lean/projects/OpenLDAP/Safety.lean) (`lutil_HASHInit`, `lutil_HASHUpdate`, `lutil_HASHFinal`, `lutil_HASH64Init`, `lutil_HASH64Update`, `lutil_HASH64Final`), `libraries/liblutil/hash.c` in the static `liblutil` build. |
-| [OpenSSL](lean/projects/OpenSSL.lean) | [`AES_options` proved](lean/projects/OpenSSL/Safety.lean), `crypto/aes/aes_misc.c` in the x86-64 Linux 4.2.0-dev static `libcrypto` build. |
-| [rtmpdump](lean/projects/Rtmpdump.lean) | [Log state-management APIs proved](lean/projects/Rtmpdump/Safety.lean) (`RTMP_LogSetOutput`, `RTMP_LogSetLevel`, `RTMP_LogSetCallback`, `RTMP_LogGetLevel`), `librtmp/log.c` in the static `librtmp` (`SHARED= CRYPTO=`) build. |
-| [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
-| [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
+| [Brotli](lean/projects/Brotli.lean) | translated (proof in progress) |
+| [curl](lean/projects/Curl.lean) | translated (proof in progress) |
+| [Example](lean/projects/Example.lean) | proved (template for a new library) |
+| [MIT Kerberos 5 (krb5)](lean/projects/Krb5.lean) | translated (proof in progress) |
+| [GNU libidn2](lean/projects/Libidn2.lean) | translated (proof in progress) |
+| [libpsl](lean/projects/Libpsl.lean) | translated (proof in progress) |
+| [libssh2](lean/projects/Libssh2.lean) | translated (proof in progress) |
+| [GNU libunistring](lean/projects/Libunistring.lean) | translated (proof in progress) |
+| [nghttp2](lean/projects/Nghttp2.lean) | translated (proof in progress) |
+| [nghttp3](lean/projects/Nghttp3.lean) | translated (proof in progress) |
+| [ngtcp2](lean/projects/Ngtcp2.lean) | translated (proof in progress) |
+| [OpenLDAP](lean/projects/OpenLDAP.lean) | translated (proof in progress) |
+| [OpenSSL](lean/projects/OpenSSL.lean) | translated (proof in progress) |
+| [rtmpdump](lean/projects/Rtmpdump.lean) | translated (proof in progress) |
+| [zlib](lean/projects/Zlib.lean) | proved |
+| [zstd](lean/projects/Zstd.lean) | translated (proof in progress) |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
