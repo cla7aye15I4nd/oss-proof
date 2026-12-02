@@ -13,7 +13,7 @@ abbrev bufTy : CTy := .array (.int .i8) (some 6)
 abbrev constCharPtrTy : CTy := .ptr (.const_ (.int .i8))
 abbrev charPtrTy : CTy := .ptr (.int .i8)
 
-private abbrev baseProg := progOfTUs Krb5.allFiles
+private abbrev baseProg := progOfTUs Krb5.contractedFiles
 
 private theorem charSet_len : EtCharSet.utf8ByteSize = 63 := rfl
 
@@ -82,7 +82,7 @@ private theorem writeBytes_charSet (e g : UInt64) (he : e.toNat % 4 = 0) :
   exact (Option.some_get _).symm
 
 private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
-    initProg Krb5.allFiles gb sb str eb =
+    initProg Krb5.contractedFiles gb sb str eb =
       if he : eb.toNat % 4 = 0 then
         some (linked, initEnv, initMem eb (gb 0) (sb 0) he, { errnoBlk := 0 })
       else none := by
@@ -159,7 +159,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     rfl
   · rfl
 
-theorem init_exists : ∃ gb sb str eb, (initProg Krb5.allFiles gb sb str eb).isSome := by
+theorem init_exists : ∃ gb sb str eb, (initProg Krb5.contractedFiles gb sb str eb).isSome := by
   refine ⟨fun _ => 4096, fun _ => 8192, fun _ => 12288, 16384, ?_⟩
   rw [init_eq]
   rfl
@@ -225,9 +225,9 @@ private theorem buf_block_eq (e g s : UInt64) (he : e.toNat % 4 = 0) :
   rw [← hnb]
   exact C99.Proof.alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
 
-/-- Complete initialization facts for `Krb5.allFiles`. -/
+/-- Complete initialization facts for `Krb5.contractedFiles`. -/
 theorem init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Krb5.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Krb5.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "error_table_name_r" = some etNameTU_fn_error_table_name_r ∧
     prog.fnProtos "error_table_name_r" =
       some (etNameTU_fn_error_table_name_r.retTy, [.int .u64, charPtrTy], false) ∧

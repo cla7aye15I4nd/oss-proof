@@ -618,9 +618,13 @@ run_binary_krb5() {
   run_lean_exe krb5 emit "$work/lean"
   (
     cd "$work/src/src"
+    export SOURCE_DATE_EPOCH=0
     autoreconf -fi >/dev/null 2>&1
-    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --without-system-verto >/dev/null 2>&1
-    make -s -C include autoconf.h >/dev/null
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --without-system-verto --without-keyutils >/dev/null 2>&1
+    make -s -j4 all-prerecurse >/dev/null
+    make -s -j4 -C util >/dev/null
+    make -s -j4 -C include >/dev/null
+    make -s -j4 -C lib >/dev/null
   )
 
   files=$(toml_list upstream.krb5 files)
@@ -629,15 +633,32 @@ run_binary_krb5() {
   while IFS= read -r file; do
     rel=${file#src/}
     dir=$(dirname "$rel")
+    obj_dir=$dir
+    [ "$dir" != "lib/krb5/unicode/ucdata" ] || obj_dir="lib/krb5/unicode"
     base=$(basename "$rel" .c)
     obj="${base}.o"
-    (cd "$work/src/src" && make -s -C "$dir" "$obj")
     mkdir -p "$work/reference/$(dirname "$file")"
-    mv "$work/src/src/$dir/$obj" "$work/reference/$file.o"
+    mv "$work/src/src/$obj_dir/$obj" "$work/reference/$file.o"
     cp "$work/lean/$file" "$work/src/$file"
-    (cd "$work/src/src" && make -s -C "$dir" "$obj")
-    cmp "$work/reference/$file.o" "$work/src/src/$dir/$obj"
     count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  (
+    cd "$work/src/src"
+    export SOURCE_DATE_EPOCH=0
+    make -s -j4 -C util >/dev/null
+    make -s -j4 -C include >/dev/null
+    make -s -j4 -C lib >/dev/null
+  )
+  while IFS= read -r file; do
+    rel=${file#src/}
+    dir=$(dirname "$rel")
+    obj_dir=$dir
+    [ "$dir" != "lib/krb5/unicode/ucdata" ] || obj_dir="lib/krb5/unicode"
+    base=$(basename "$rel" .c)
+    obj="${base}.o"
+    cmp "$work/reference/$file.o" "$work/src/src/$obj_dir/$obj"
   done <<EOF
 $files
 EOF

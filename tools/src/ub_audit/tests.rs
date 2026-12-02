@@ -449,6 +449,7 @@ fn test_in_tree_projects_low_fp() {
     for (proj, min_files, min_fns, max_pct) in [
         ("Brotli", 35, 3000, 10),
         ("Curl", 193, 12000, 5),
+        ("Krb5", 566, 40000, 5),
         ("Libidn2", 73, 450, 15),
         ("Libssh2", 30, 450, 35),
         ("Nghttp2", 26, 800, 10),

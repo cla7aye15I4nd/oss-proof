@@ -23,9 +23,9 @@ def StaticBufs (errno : BlockId) (m0 : Mem) : BlockSet :=
 base-64 formatting contract, preserves library globals, and leaves all memory outside its
 modified buffer unchanged. -/
 def Goal.safety : Prop :=
-  (∃ gb sb str eb, (initProg Krb5.allFiles gb sb str eb).isSome) ∧
+  (∃ gb sb str eb, (initProg Krb5.contractedFiles gb sb str eb).isSome) ∧
   ∀ gb sb str eb prog env m0 os0,
-    initProg Krb5.allFiles gb sb str eb = some (prog, env, m0, os0) →
+    initProg Krb5.contractedFiles gb sb str eb = some (prog, env, m0, os0) →
     LibGlobals os0.errnoBlk m0 m0 ∧
     ∀ c ∈ Krb5.allContracts, ∀ m os args, LibGlobals os0.errnoBlk m0 m →
       args.length = c.paramTys.length →
