@@ -31,7 +31,7 @@ Each part can be built and checked alone: `make framework`, or any command above
 The [roadmap](docs/ROADMAP.md#3-the-libraries) lists the 15 libraries in scope. Each has an immutable
 commit in `lakefile.toml`. For every library whose full static library is still unproved,
 CI checks that commit against the **upstream default branch** on pull requests, on pushes to
-`main`, and daily. Run `python3 scripts/upstream_diff.py --report build/upstream-diff` with
+`main`, and daily. Run `cargo run --release --manifest-path tools/Cargo.toml -- upstream-diff --report build/upstream-diff` with
 a new or empty report directory to see the same comparison locally. A stale pin fails the
 check and the report lists all changed paths and includes the diff for registered translation
 units. A failed remote lookup also fails the check. The verified zlib baseline keeps its
