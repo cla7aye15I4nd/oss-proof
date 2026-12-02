@@ -1,0 +1,171 @@
+import C99.DSL
+
+set_option maxRecDepth 2000000
+set_option maxHeartbeats 0
+
+namespace OpenSSL.CryptoAsn1.FString
+
+open C99
+
+c_tu_begin sourceTU "crypto/asn1/f_string.c"
+
+
+c_typedef unsigned long size_t;
+
+c_typedef unsigned char __uint8_t;
+
+c_typedef __uint8_t uint8_t;
+
+c_proto int ossl_ctype_check(int c, unsigned int mask);
+
+c_fwd struct asn1_string_st;
+
+c_typedef struct asn1_string_st ASN1_STRING;
+
+c_fwd struct bio_st;
+
+c_typedef struct bio_st BIO;
+
+c_proto int OPENSSL_hexchar2int(unsigned char c);
+
+c_proto void CRYPTO_free(void * ptr, const char * file, int line);
+
+c_proto void * CRYPTO_realloc(void * addr, size_t num, const char * file, int line);
+
+c_proto int BIO_gets(BIO * bp, char * buf, int size);
+
+c_proto int BIO_write(BIO * b, const void * data, int dlen);
+
+c_proto void ERR_new(void);
+
+c_proto void ERR_set_debug(const char * file, int line, const char * func);
+
+c_proto void ERR_set_error(int lib, int reason, const char * fmt, ...);
+
+c_proto size_t ossl_to_hex(char * buf, uint8_t n);
+
+c_struct asn1_string_st {
+  int length;
+  int type;
+  unsigned char * data;
+  long flags;
+};
+
+c_fn int i2a_ASN1_STRING(BIO * bp, const ASN1_STRING * a, int type) {
+  int i;
+  int n = 0;
+  char buf[2];
+  if (a == ((void *)0))
+    return 0;
+  if (a->length == 0) {
+    if (BIO_write(bp, "0", 1) != 1)
+      goto err;
+    n = 1;
+  } else {
+    for (i = 0; i < a->length; i++) {
+      if ((i != 0) && (i % 35 == 0)) {
+        if (BIO_write(bp, "\\\x0a", 2) != 2)
+          goto err;
+        n += 2;
+      }
+      ossl_to_hex(buf, a->data[i]);
+      if (BIO_write(bp, buf, 2) != 2)
+        goto err;
+      n += 2;
+    }
+  }
+  return n;
+  err:
+  return -1;
+}
+
+c_fn int a2i_ASN1_STRING(BIO * bp, ASN1_STRING * bs, char * buf, int size) {
+  int i;
+  int j;
+  int k;
+  int m;
+  int n;
+  int again;
+  int bufsize;
+  unsigned char * s = ((void *)0);
+  unsigned char * sp;
+  unsigned char * bufp;
+  int num = 0;
+  int slen = 0;
+  int first = 1;
+  bufsize = BIO_gets(bp, buf, size);
+  for (; ; ) {
+    if (bufsize < 1) {
+      if (first)
+        break;
+      else
+        goto err;
+    }
+    first = 0;
+    i = bufsize;
+    if (buf[i - 1] == '\x0a')
+      buf[.-i] = '\x00';
+    if (i == 0)
+      goto err;
+    if (buf[i - 1] == '\x0d')
+      buf[.-i] = '\x00';
+    if (i == 0)
+      goto err;
+    again = (buf[i - 1] == '\x5c');
+    for (j = i - 1; j > 0; j.-) {
+      if (!(ossl_ctype_check((buf[j]), 16))) {
+        i = j;
+        break;
+      }
+    }
+    buf[i] = '\x00';
+    if (i < 2)
+      goto err;
+    bufp = (unsigned char *)buf;
+    k = 0;
+    i -= again;
+    if (i % 2 != 0) {
+      (ERR_new(), ERR_set_debug("crypto/asn1/f_string.c", 94, __func__), ERR_set_error)((13), (145), ((void *)0));
+      CRYPTO_free(s, "crypto/asn1/f_string.c", 95);
+      return 0;
+    }
+    i /= 2;
+    if (num + i > slen) {
+      sp = CRYPTO_realloc(s, (unsigned int)num + i * 2, "crypto/asn1/f_string.c", 100);
+      if (sp == ((void *)0)) {
+        CRYPTO_free(s, "crypto/asn1/f_string.c", 102);
+        return 0;
+      }
+      s = sp;
+      slen = num + i * 2;
+    }
+    for (j = 0; j < i; j++, k += 2) {
+      for (n = 0; n < 2; n++) {
+        m = OPENSSL_hexchar2int(bufp[k + n]);
+        if (m < 0) {
+          (ERR_new(), ERR_set_debug("crypto/asn1/f_string.c", 112, __func__), ERR_set_error)((13), (141), ((void *)0));
+          CRYPTO_free(s, "crypto/asn1/f_string.c", 113);
+          return 0;
+        }
+        s[num + j] <<= 4;
+        s[num + j] |= m;
+      }
+    }
+    num += i;
+    if (again)
+      bufsize = BIO_gets(bp, buf, size);
+    else
+      break;
+  }
+  bs->length = num;
+  bs->data = s;
+  return 1;
+  err:
+  (ERR_new(), ERR_set_debug("crypto/asn1/f_string.c", 131, __func__), ERR_set_error)((13), (150), ((void *)0));
+  CRYPTO_free(s, "crypto/asn1/f_string.c", 132);
+  return 0;
+}
+
+c_tu_end sourceTU
+
+end OpenSSL.CryptoAsn1.FString

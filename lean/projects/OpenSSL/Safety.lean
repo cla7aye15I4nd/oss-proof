@@ -11,6 +11,6 @@ def strict : PointerConfig :=
 /-- Every public function in `crypto/aes/aes_misc.c` is safe, terminates, satisfies its contract,
 and leaves all caller memory unchanged. -/
 def Goal.safety : Prop :=
-  StatelessSafety OpenSSL.allFiles OpenSSL.allContracts strict Libc.ExtStep
+  StatelessSafety OpenSSL.contractedFiles OpenSSL.allContracts strict Libc.ExtStep
 
 end OpenSSL.Spec

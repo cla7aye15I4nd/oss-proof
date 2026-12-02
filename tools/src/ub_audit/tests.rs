@@ -456,6 +456,7 @@ fn test_in_tree_projects_low_fp() {
         ("Nghttp3", 32, 800, 10),
         ("Ngtcp2", 46, 2000, 10),
         ("OpenLDAP", 126, 1100, 25),
+        ("OpenSSL", 1085, 22000, 10),
         ("Zstd", 30, 5000, 15),
     ] {
         let rep = audit_target(Some(proj), None, "pragmatic-c2y", "LOW", None).unwrap();

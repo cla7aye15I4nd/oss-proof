@@ -839,8 +839,9 @@ run_binary_openssl() {
   run_lean_exe openssl emit "$work/lean"
   (
     cd "$work/src"
-    CC="$cc_cmd" perl Configure linux-x86_64 no-shared no-tests $target_flags >/dev/null
-    make -s build_generated >/dev/null
+    export SOURCE_DATE_EPOCH=0
+    CC="$cc_cmd" perl Configure linux-x86_64-clang no-shared no-tests no-buildinfo-cflags $target_flags >/dev/null
+    make -s -j4 build_libs >/dev/null
   )
 
   files=$(toml_list upstream.openssl files)
@@ -849,14 +850,38 @@ run_binary_openssl() {
   while IFS= read -r file; do
     dir=$(dirname "$file")
     base=$(basename "$file" .c)
-    obj="$dir/libcrypto-lib-${base}.o"
-    (cd "$work/src" && make -s "$obj")
+    obj=
+    for pref in libcrypto-lib- libdefault-lib- libcommon-lib- libssl-lib-; do
+      if [ -f "$work/src/$dir/${pref}${base}.o" ]; then
+        obj="$dir/${pref}${base}.o"
+        break
+      fi
+    done
+    [ -n "$obj" ] || { echo "Missing reference object for openssl unit $file" >&2; exit 1; }
     mkdir -p "$work/reference/$dir"
     mv "$work/src/$obj" "$work/reference/$file.o"
-    cp "$work/lean/$file" "$work/src/$file"
-    (cd "$work/src" && make -s "$obj")
-    cmp "$work/reference/$file.o" "$work/src/$obj"
+    cp -f "$work/lean/$file" "$work/src/$file"
     count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  (
+    cd "$work/src"
+    export SOURCE_DATE_EPOCH=0
+    make -s -j4 build_libs >/dev/null
+  )
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj=
+    for pref in libcrypto-lib- libdefault-lib- libcommon-lib- libssl-lib-; do
+      if [ -f "$work/src/$dir/${pref}${base}.o" ]; then
+        obj="$dir/${pref}${base}.o"
+        break
+      fi
+    done
+    [ -n "$obj" ] || { echo "Missing rebuilt object for openssl unit $file" >&2; exit 1; }
+    cmp "$work/reference/$file.o" "$work/src/$obj"
   done <<EOF
 $files
 EOF
