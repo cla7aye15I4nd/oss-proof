@@ -217,7 +217,7 @@ c_fn int nghttp3_pq_push(nghttp3_pq * pq, nghttp3_pq_entry * item) {
 }
 
 c_fn nghttp3_pq_entry * nghttp3_pq_top(const nghttp3_pq * pq) {
-  ((void)(sizeof(((pq->length) ? 1 : 0))), __c_stmt_expr({ if (pq->length) { } else __assert_fail("pq->length", __FILE__, 100, __PRETTY_FUNCTION__); }));
+  if (pq->length) { } else { __assert_fail("pq->length", __FILE__, 100, __PRETTY_FUNCTION__); }
   return pq->q[0];
 }
 
@@ -245,7 +245,7 @@ c_fn static void bubble_down(nghttp3_pq * pq, size_t index) {
 }
 
 c_fn void nghttp3_pq_pop(nghttp3_pq * pq) {
-  ((void)(sizeof(((pq->length) ? 1 : 0))), __c_stmt_expr({ if (pq->length) { } else __assert_fail("pq->length", __FILE__, 131, __PRETTY_FUNCTION__); }));
+  if (pq->length) { } else { __assert_fail("pq->length", __FILE__, 131, __PRETTY_FUNCTION__); }
   pq->q[0] = pq->q[pq->length - 1];
   pq->q[0]->index = 0;
   .-pq->length;
@@ -253,7 +253,7 @@ c_fn void nghttp3_pq_pop(nghttp3_pq * pq) {
 }
 
 c_fn void nghttp3_pq_remove(nghttp3_pq * pq, nghttp3_pq_entry * item) {
-  ((void)(sizeof(((pq->q[item->index] == item) ? 1 : 0))), __c_stmt_expr({ if (pq->q[item->index] == item) { } else __assert_fail("pq->q[item->index] == item", __FILE__, 140, __PRETTY_FUNCTION__); }));
+  if (pq->q[item->index] == item) { } else { __assert_fail("pq->q[item->index] == item", __FILE__, 140, __PRETTY_FUNCTION__); }
   if (item->index == 0) {
     nghttp3_pq_pop(pq);
     return;

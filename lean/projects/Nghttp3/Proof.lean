@@ -13,6 +13,9 @@ import Nghttp3.Proof.Callbacks
 import Nghttp3.Proof.Ratelim
 import Nghttp3.Proof.Rcbuf
 import Nghttp3.Proof.Http
+import Nghttp3.Proof.Idtr
+import Nghttp3.Proof.Objalloc
+import Nghttp3.Proof.PqOps
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof

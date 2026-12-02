@@ -91,7 +91,7 @@ c_pp "extern void __assert_fail(const char *, const char *, unsigned int, const 
 c_proto extern void __assert_fail(const char * __assertion, const char * __file, unsigned int __line, const char * __function);
 
 c_fn void nghttp3_balloc_init(nghttp3_balloc * balloc, size_t blklen, const nghttp3_mem * mem) {
-  ((void)(sizeof((((blklen & 15U) == 0) ? 1 : 0))), __c_stmt_expr({ if ((blklen & 15U) == 0) { } else __assert_fail("(blklen & 0xFU) == 0", __FILE__, 34, __PRETTY_FUNCTION__); }));
+  if ((blklen & 15U) == 0) { } else { __assert_fail("(blklen & 0xFU) == 0", __FILE__, 34, __PRETTY_FUNCTION__); }
   balloc->mem = mem;
   balloc->blklen = blklen;
   balloc->head = ((void *)0);
