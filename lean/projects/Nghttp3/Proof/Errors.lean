@@ -176,7 +176,7 @@ theorem error_params (c : FnContract Unit) (hc : c ∈ errTUContracts) :
   rcases hc with rfl | rfl | rfl <;> exact ⟨rfl, by decide⟩
 
 theorem error_calls {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0))
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
     (owned : BlockSet)
     (c : FnContract Unit) (hc : c ∈ errTUContracts) (m : Mem) (os : OSState)
     (x : BitVec IntKind.i32.bits) :

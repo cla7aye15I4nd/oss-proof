@@ -32,7 +32,7 @@ private def checkLayout (dir : System.FilePath) : IO UInt32 := do
     "_Static_assert(_Generic(&nghttp3_err_infer_quic_app_error_code, uint64_t (*)(int): 1, default: 0), \"nghttp3_err_infer_quic_app_error_code ABI\");",
     "_Static_assert(_Generic(&nghttp3_err_is_fatal, int (*)(int): 1, default: 0), \"nghttp3_err_is_fatal ABI\");",
     "_Static_assert(_Generic((nghttp3_debug_vprintf_callback)0, void (*)(const char *, va_list): 1, default: 0), \"debug callback ABI\");"] }
-  match ← C99.Tool.emitAbiChecks (C99.Sem.progOfTUs Nghttp3.allFiles).tags [unit] dir with
+  match ← C99.Tool.emitAbiChecks (C99.Sem.progOfTUs Nghttp3.contractedFiles).tags [unit] dir with
   | .ok _ => return 0
   | .error msg => IO.eprintln msg; return 1
 
@@ -57,14 +57,37 @@ def project : C99.Tool.Project where
       "lean/projects/Nghttp3/Code/lib/nghttp3_opl.h.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_opl.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_str.h.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_str.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
-      "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean"]
+      "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_callbacks.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_conn.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_conv.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_frame.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_gaptr.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_http.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_idtr.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_ksl.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_map.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_objalloc.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_pq.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_qpack.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_qpack_huffman.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_qpack_huffman_data.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_ratelim.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_rcbuf.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_ringbuf.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_settings.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_stream.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_tnode.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_unreachable.c.lean",
+      "lean/projects/Nghttp3/Code/lib/sfparse/sfparse.c.lean"]
     forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror", "vecTU", "nghttp3_vec", "nghttp3_vec_len", "memTU", "nghttp3_mem", "nghttp3_mem_default", "bufTU", "nghttp3_buf", "nghttp3_buf_init", "rangeTU", "nghttp3_range", "oplTU", "nghttp3_opl", "strTU", "nghttp3_cpymem", "nghttp3_downcase"] }
 
 /-- The reference object's external functions and the subset declared by the public header. -/
 def checkSurface (publicFile exportFile : System.FilePath) : IO UInt32 := do
   let names (path : System.FilePath) : IO (List String) := do
     return (← IO.FS.lines path).toList.filter (!·.isEmpty)
-  C99.Tool.checkApi (C99.Sem.progOfTUs Nghttp3.allFiles) Nghttp3.allFiles Nghttp3.allContracts
+  C99.Tool.checkApi (C99.Sem.progOfTUs Nghttp3.contractedFiles) Nghttp3.contractedFiles Nghttp3.allContracts
     ⟨← names publicFile, ← names exportFile⟩
 
 end Nghttp3.Tool

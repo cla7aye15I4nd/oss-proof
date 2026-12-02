@@ -185,7 +185,7 @@ files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
 [upstream.nghttp3]
 url = "https://github.com/ngtcp2/nghttp3.git"
 commit = "27268d13047ce22e9849c74427bafd19688c3785"
-files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c", "lib/nghttp3_vec.c", "lib/nghttp3_mem.c", "lib/nghttp3_buf.c", "lib/nghttp3_range.c", "lib/nghttp3_opl.c", "lib/nghttp3_str.c"]
+files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c", "lib/nghttp3_vec.c", "lib/nghttp3_mem.c", "lib/nghttp3_buf.c", "lib/nghttp3_range.c", "lib/nghttp3_opl.c", "lib/nghttp3_str.c", "lib/nghttp3_balloc.c", "lib/nghttp3_callbacks.c", "lib/nghttp3_conn.c", "lib/nghttp3_conv.c", "lib/nghttp3_frame.c", "lib/nghttp3_gaptr.c", "lib/nghttp3_http.c", "lib/nghttp3_idtr.c", "lib/nghttp3_ksl.c", "lib/nghttp3_map.c", "lib/nghttp3_objalloc.c", "lib/nghttp3_pq.c", "lib/nghttp3_qpack.c", "lib/nghttp3_qpack_huffman.c", "lib/nghttp3_qpack_huffman_data.c", "lib/nghttp3_ratelim.c", "lib/nghttp3_rcbuf.c", "lib/nghttp3_ringbuf.c", "lib/nghttp3_settings.c", "lib/nghttp3_stream.c", "lib/nghttp3_tnode.c", "lib/nghttp3_unreachable.c", "lib/sfparse/sfparse.c"]
 
 [upstream.zlib]
 revision-policy = "proved-pin"
@@ -197,7 +197,7 @@ patch = "patches/zlib.patch"
 url = "https://github.com/google/brotli.git"
 commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
 patch = "patches/brotli.patch"
-files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c/dec/dec_static_init.c", "c/dec/prefix.c", "c/enc/command.c", "c/enc/enc_static_init.c"]
+files = ["c/common/constants.c", "c/common/context.c", "c/common/dictionary.c", "c/common/platform.c", "c/common/shared_dictionary.c", "c/common/transform.c", "c/dec/bit_reader.c", "c/dec/dec_static_init.c", "c/dec/decode.c", "c/dec/huffman.c", "c/dec/prefix.c", "c/dec/state.c", "c/enc/backward_references.c", "c/enc/backward_references_hq.c", "c/enc/bit_cost.c", "c/enc/block_splitter.c", "c/enc/brotli_bit_stream.c", "c/enc/cluster.c", "c/enc/command.c", "c/enc/compound_dictionary.c", "c/enc/compress_fragment.c", "c/enc/compress_fragment_two_pass.c", "c/enc/dictionary_hash.c", "c/enc/enc_static_init.c", "c/enc/encode.c", "c/enc/encoder_dict.c", "c/enc/entropy_encode.c", "c/enc/fast_log.c", "c/enc/histogram.c", "c/enc/literal_cost.c", "c/enc/memory.c", "c/enc/metablock.c", "c/enc/static_dict.c", "c/enc/static_dict_lut.c", "c/enc/utf8_util.c"]
 
 [upstream.zstd]
 url = "https://github.com/facebook/zstd.git"
@@ -238,7 +238,7 @@ files = ["src/version.c"]
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
 commit = "00f2328847648589c0c140df93c35102f2c9238f"
-files = ["lib/nghttp2_version.c"]
+files = ["lib/nghttp2_version.c", "lib/nghttp2_alpn.c", "lib/nghttp2_buf.c", "lib/nghttp2_callbacks.c", "lib/nghttp2_debug.c", "lib/nghttp2_extpri.c", "lib/nghttp2_frame.c", "lib/nghttp2_hd.c", "lib/nghttp2_hd_huffman.c", "lib/nghttp2_hd_huffman_data.c", "lib/nghttp2_helper.c", "lib/nghttp2_http.c", "lib/nghttp2_map.c", "lib/nghttp2_mem.c", "lib/nghttp2_option.c", "lib/nghttp2_outbound_item.c", "lib/nghttp2_pq.c", "lib/nghttp2_priority_spec.c", "lib/nghttp2_queue.c", "lib/nghttp2_ratelim.c", "lib/nghttp2_rcbuf.c", "lib/nghttp2_session.c", "lib/nghttp2_stream.c", "lib/nghttp2_submit.c", "lib/nghttp2_time.c", "lib/sfparse.c"]
 
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"

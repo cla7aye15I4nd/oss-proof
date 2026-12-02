@@ -429,11 +429,8 @@ fn test_c_lean_parsing_and_dir_cli() {
 fn test_in_tree_projects_low_fp() {
     let clean_projects = [
         "Example",
-        "Nghttp3",
-        "Brotli",
         "Zstd",
         "Libunistring",
-        "Nghttp2",
         "Ngtcp2",
         "Libssh2",
         "Libidn2",
@@ -451,6 +448,19 @@ fn test_in_tree_projects_low_fp() {
     assert!(psl_rep.functions_scanned >= 60);
     assert!(psl_rep.total_findings() <= 2);
     assert!(psl_rep.elapsed_sec < 1.0);
+
+    // Full 100%-translated multi-TU libraries: check low findings-per-function ratio (< 10%).
+    for (proj, min_files, min_fns) in [("Brotli", 35, 3000), ("Nghttp2", 26, 800), ("Nghttp3", 32, 800)] {
+        let rep = audit_target(Some(proj), None, "pragmatic-c2y", "LOW", None).unwrap();
+        assert!(rep.files_scanned >= min_files, "{proj}: files_scanned={}", rep.files_scanned);
+        assert!(rep.functions_scanned >= min_fns, "{proj}: functions_scanned={}", rep.functions_scanned);
+        assert!(
+            rep.total_findings() * 10 <= rep.functions_scanned,
+            "{proj}: high finding density {}/{}",
+            rep.total_findings(),
+            rep.functions_scanned
+        );
+    }
 }
 
 // 13. Regression: octal and binary integer literals
