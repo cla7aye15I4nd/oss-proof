@@ -260,6 +260,8 @@ def _render_isolated_fn_file(
     g: gs.GeneratedSpec,
     unit_stem: str,
     unit_specs: dict[str, gs.GeneratedSpec],
+    *,
+    engine: str = "seplogic",
 ) -> str:
     """Render a self-contained Lean file proving ONLY `fn` (including transitive intra-unit
     callee `FnSpec` definitions, without any other function's theorem)."""
@@ -283,7 +285,9 @@ def _render_isolated_fn_file(
             if imp and imp != fn.lean_module and imp not in extra_imports:
                 extra_imports.append(imp)
 
-    imports = [f"import {fn.lean_module}"] + [f"import {imp}" for imp in extra_imports] + ["import SepLogic"]
+    logic_import = "import SepLogic.PCM" if engine == "pcm" else "import SepLogic"
+    open_logic = "C99.Sem C99.Logic SepLogic.PCM" if engine == "pcm" else "C99.Sem C99.Logic"
+    imports = [f"import {fn.lean_module}"] + [f"import {imp}" for imp in extra_imports] + [logic_import]
     ns_open = f" {fn.namespace}" if fn.namespace else ""
     ns_name = f"{project}.Proof.Auto.{gs.sanitize_ident(unit_stem)}.Iso_{gs.sanitize_ident(fn.name)}"
 
@@ -291,12 +295,12 @@ def _render_isolated_fn_file(
         *imports,
         "",
         "/-!",
-        f"# Isolated Step-Indexed Separation-Logic Verification for `{fn.name}`",
+        f"# Isolated Step-Indexed Separation-Logic Verification for `{fn.name}` ({engine})",
         "-/",
         "",
         f"namespace {ns_name}",
         "",
-        f"open C99 Machine C99.Sem C99.Logic{ns_open}",
+        f"open C99 Machine {open_logic}{ns_open}",
         "",
     ]
     for dep_spec in needed_specs:
@@ -480,6 +484,7 @@ def run_pipeline(
     repair_timeout: int = 60,
     lean_cmd: list[str] | None = None,
     checker_fn: Callable[[Path, int], LeanCheckResult] | None = None,
+    engine: str = "seplogic",
 ) -> dict:
     """Execute the full three-pass Automated Verifier v2 pipeline and return `summary`."""
     wall_t0 = time.perf_counter()
@@ -521,6 +526,7 @@ def run_pipeline(
                     known_specs,
                     all_fns,
                     prefer_ret_canon=True,
+                    engine=engine,
                 )
 
     def check_file(path: Path) -> LeanCheckResult:
@@ -606,7 +612,8 @@ def run_pipeline(
             namespace=fns_ordered[0].namespace,
             unit_stem=stem,
             generated=gen_list,
-            generator_label="scripts/auto_prove.py (Pass 1)",
+            generator_label=f"scripts/auto_prove.py (Pass 1, {engine})",
+            engine=engine,
         )
         batch_path.write_text(batch_code, encoding="utf-8")
 
@@ -642,7 +649,7 @@ def run_pipeline(
         for fn in fns_ordered:
             g = unit_specs[fn.name]
             iso_path = iso_dir / f"Auto_{gs.sanitize_ident(stem)}__{gs.sanitize_ident(fn.name)}.lean"
-            iso_code = _render_isolated_fn_file(label, fn, g, stem, unit_specs)
+            iso_code = _render_isolated_fn_file(label, fn, g, stem, unit_specs, engine=engine)
             iso_path.write_text(iso_code, encoding="utf-8")
             iso_res = check_file(iso_path)
             if iso_res.ok:
@@ -728,7 +735,8 @@ def run_pipeline(
                 namespace=fns_ordered[0].namespace,
                 unit_stem=stem,
                 generated=kept_list,
-                generator_label="scripts/auto_prove.py (Pass 1 — isolated verified subset)",
+                generator_label=f"scripts/auto_prove.py (Pass 1 — isolated verified subset, {engine})",
+                engine=engine,
             )
             v_path.write_text(v_code, encoding="utf-8")
 
@@ -865,6 +873,12 @@ def main(argv: list[str] | None = None) -> int:
         default=60,
         help="Per-attempt timeout in seconds for --repair-cmd (default: 60)",
     )
+    parser.add_argument(
+        "--engine",
+        choices=("seplogic", "pcm"),
+        default="seplogic",
+        help="Verification backend engine (default: seplogic)",
+    )
 
     args = parser.parse_args(argv)
     if not args.project and not args.dir and not args.files:
@@ -881,6 +895,7 @@ def main(argv: list[str] | None = None) -> int:
         repair_cmd=args.repair_cmd,
         max_repair_attempts=max(0, args.max_repair_attempts),
         repair_timeout=max(5, args.repair_timeout),
+        engine=args.engine,
     )
 
     t = summary["tiers"]
