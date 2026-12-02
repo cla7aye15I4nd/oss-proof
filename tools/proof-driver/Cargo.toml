@@ -1,0 +1,7 @@
+[package]
+name = "proof-driver"
+version = "0.1.0"
+edition = "2021"
+description = "Whole-library C-in-Lean proof orchestrator, header static-inline deduplicator, SCC/wave planner, and SepLogic.PCM proof synthesizer"
+
+[dependencies]
