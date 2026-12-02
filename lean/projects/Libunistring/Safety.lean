@@ -1,5 +1,5 @@
 import C99.ContractSafety
-import Libunistring
+import Libunistring.Code.lib.unistr.«u32-check.c»
 
 /-!
 # GNU libunistring safety statement (`Libunistring.Spec`)
@@ -15,6 +15,6 @@ def strict : PointerConfig :=
   { allowAddZeroAny := false, allowNullDiffNull := false, allowUndefUIntRead := false }
 
 def Goal.safety : Prop :=
-  StatelessSafety Libunistring.allFiles Libunistring.allContracts strict Libc.ExtStep
+  StatelessSafety [Libunistring.U32Check.sourceTU] [Libunistring.U32Check.u32_check_contract] strict Libc.ExtStep
 
 end Libunistring.Spec

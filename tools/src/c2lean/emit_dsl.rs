@@ -1833,7 +1833,7 @@ impl<'a> C2Lean<'a> {
         let tag = d.get_str("tagUsed").unwrap_or("struct");
         let name = d.get_str("name").unwrap_or("");
         if name.is_empty() {
-            self.layout_attrs(d, &[])?;
+            self.layout_attrs(d, &["AlignedAttr", "PackedAttr", "TransparentUnionAttr"])?;
             return Ok(Vec::new());
         }
         let mut pre = Vec::new();
@@ -2130,12 +2130,15 @@ impl<'a> C2Lean<'a> {
             if owned.get_str("name").unwrap_or("").is_empty() {
                 if owned.get_str("kind") == Some("RecordDecl") {
                     let tag = owned.get_str("tagUsed").unwrap_or("struct");
-                    let o_la =
-                        self.layout_attrs(owned, &["AlignedAttr", "TransparentUnionAttr"])?;
+                    let o_la = self.layout_attrs(
+                        owned,
+                        &["AlignedAttr", "PackedAttr", "TransparentUnionAttr"],
+                    )?;
                     if o_la.contains_key("TransparentUnionAttr") {
                         self.attrs_ignored
                             .insert("TransparentUnionAttr".to_string());
                     }
+                    let mut o_attrs = String::new();
                     if let Some(o_al) = o_la.get("AlignedAttr") {
                         let vals = attr_constant_values(o_al);
                         if vals.is_empty() {
@@ -2143,6 +2146,12 @@ impl<'a> C2Lean<'a> {
                                 "Unsupported expr kind: AlignedAttr without a constant".to_string()
                             );
                         }
+                        o_attrs.push_str(&format!(" c_aligned({})", vals[0]));
+                    }
+                    if o_la.contains_key("PackedAttr") {
+                        o_attrs.push_str(" c_packed");
+                    }
+                    if !o_attrs.is_empty() {
                         let owned_id = owned.get_str("id").unwrap_or("").to_string();
                         let gen = self
                             .types
@@ -2150,7 +2159,7 @@ impl<'a> C2Lean<'a> {
                         self.anon_names.insert(owned_id, gen.clone());
                         let mut lines = vec![format!("c_{tag} {gen} {{")];
                         lines.extend(self.emit_fields(owned, 2)?);
-                        lines.push(format!("}} c_aligned({});", vals[0]));
+                        lines.push(format!("}}{o_attrs};"));
                         lines.push(String::new());
                         lines.push(format!("c_typedef {tag} {gen} {name};"));
                         return Ok(lines);
@@ -2218,10 +2227,24 @@ impl<'a> C2Lean<'a> {
                 } else {
                     "c_union"
                 };
+                let rec_la = self.layout_attrs(rec, &["AlignedAttr", "PackedAttr"])?;
+                let mut rec_attrs = String::new();
+                if let Some(r_al) = rec_la.get("AlignedAttr") {
+                    let vals = attr_constant_values(r_al);
+                    if vals.is_empty() {
+                        return Err(
+                            "Unsupported expr kind: AlignedAttr without a constant".to_string()
+                        );
+                    }
+                    rec_attrs.push_str(&format!(" c_aligned({})", vals[0]));
+                }
+                if rec_la.contains_key("PackedAttr") {
+                    rec_attrs.push_str(" c_packed");
+                }
                 let fields = self.emit_fields(rec, 2)?;
                 self.pending_top.push(format!("{cmd} {tn} {{"));
                 self.pending_top.extend(fields);
-                self.pending_top.push("};".to_string());
+                self.pending_top.push(format!("}}{rec_attrs};"));
                 self.pending_top.push(String::new());
                 tn
             };

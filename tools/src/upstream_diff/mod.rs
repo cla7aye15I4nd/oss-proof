@@ -660,7 +660,8 @@ ref: refs/heads/main\tHEAD
             .find(|t| t.name == "libunistring-bootstrap-gnulib")
             .unwrap();
         assert_eq!(gnulib.revision_policy, "default-branch");
-        assert_eq!(gnulib.files, vec!["lib/unistr/u32-check.c"]);
+        assert_eq!(gnulib.files.len(), 592);
+        assert!(gnulib.files.iter().any(|f| f == "lib/unistr/u32-check.c"));
     }
 
     fn git_ok(dir: &Path, args: &[&str]) -> String {

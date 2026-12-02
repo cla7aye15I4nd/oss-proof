@@ -67,7 +67,14 @@ fetch_upstream() {
     if [ "$dir" != "$UPSTREAM/$name" ] && git -C "$UPSTREAM/$name" cat-file -e "$commit^{commit}" 2>/dev/null; then
       git -C "$dir" fetch -q --depth 1 "$UPSTREAM/$name" "$commit"
     else
-      git -C "$dir" fetch -q --depth 1 "$url" "$commit"
+      fetched=0
+      for src_url in "$url" $(toml_list "upstream.$name" mirrors); do
+        if git -C "$dir" fetch -q --depth 1 "$src_url" "$commit" 2>/dev/null; then
+          fetched=1
+          break
+        fi
+      done
+      [ "$fetched" = "1" ] || { echo "Failed to fetch $name commit $commit from $url" >&2; exit 1; }
     fi
   fi
   git -C "$dir" -c advice.detachedHead=false checkout -q -f "$commit"
@@ -226,16 +233,100 @@ run_compression_binary() {
   run_oss_proof compression-objects "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
 }
 
-# libunistring members are built from generated headers and a configured per-object command.
-# Reuse that pinned recipe and compare the maintained C output against the real archive member.
-run_libunistring_binary() {
-  cc_cmd=${CC:-clang-18}
-  mkdir -p "$BUILD"
+# Compare the covered objects of libunistring in the upstream static-library build.
+run_binary_libunistring() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libunistring fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libunistring)
+  gnulib_rev=$(toml_get translation.libunistring.bootstrap-checkouts commit)
+  [ -n "$gnulib_rev" ] || { echo "Missing gnulib commit in lakefile.toml [translation.libunistring.bootstrap-checkouts]" >&2; exit 1; }
+  gnulib_dir="$UPSTREAM/gnulib"
+  if ! git -C "$gnulib_dir" cat-file -e "$gnulib_rev^{commit}" 2>/dev/null; then
+    mkdir -p "$gnulib_dir"
+    git -C "$gnulib_dir" init -q
+    gnulib_url=$(toml_get translation.libunistring.bootstrap-checkouts url)
+    fetched=0
+    for src_url in "$gnulib_url" $(toml_list translation.libunistring.bootstrap-checkouts mirrors); do
+      if git -C "$gnulib_dir" fetch -q --depth 1 "$src_url" "$gnulib_rev" 2>/dev/null; then
+        fetched=1
+        break
+      fi
+    done
+    [ "$fetched" = "1" ] || { echo "Failed to fetch gnulib commit $gnulib_rev" >&2; exit 1; }
+  fi
+  git -C "$gnulib_dir" -c advice.detachedHead=false checkout -q -f "$gnulib_rev"
+  git -C "$gnulib_dir" clean -q -f -d -x
+
   work=$(mktemp -d "$BUILD/libunistring-XXXXXX")
-  run_oss_proof translate build libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
-  run_lean_exe libunistring emit "$work/lean" >/dev/null
-  run_oss_proof translate registered libunistring --build "$work/reference/build.json" \
-    --lean-dir "$work/lean" --ar "${AR:-ar}"
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libunistring emit "$work/lean"
+  (
+    cd "$work/src"
+    export SOURCE_DATE_EPOCH=0
+    GNULIB_SRCDIR="$gnulib_dir" ./autogen.sh >/dev/null 2>&1
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared >/dev/null 2>&1
+    make -s -j4 -C lib >/dev/null
+  )
+
+  files=$(toml_list upstream.libunistring files)
+  [ -n "$files" ] || { echo "No libunistring translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    rel=${file#lib/}
+    sub=$(dirname "$rel")
+    base=$(basename "$rel" .c)
+    if [ "$sub" = "." ]; then
+      obj="lib/libunistring_la-${base}.o"
+      lo="lib/libunistring_la-${base}.lo"
+    else
+      obj="lib/${sub}/libunistring_la-${base}.o"
+      lo="lib/${sub}/libunistring_la-${base}.lo"
+    fi
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/src/$obj" "$work/reference/$file.o"
+    rm -f "$work/src/$lo"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  (
+    cd "$work/src"
+    export SOURCE_DATE_EPOCH=0
+    make -s -j4 -C lib >/dev/null
+  )
+  diffs=0
+  while IFS= read -r file; do
+    rel=${file#lib/}
+    sub=$(dirname "$rel")
+    base=$(basename "$rel" .c)
+    if [ "$sub" = "." ]; then
+      obj="lib/libunistring_la-${base}.o"
+    else
+      obj="lib/${sub}/libunistring_la-${base}.o"
+    fi
+    if ! cmp -s "$work/reference/$file.o" "$work/src/$obj"; then
+      echo "  DIFF $file" >&2
+      diffs=$((diffs + 1))
+    fi
+  done <<EOF
+$files
+EOF
+  [ "$diffs" = "0" ] || { echo "[libunistring] $diffs/$count objects differed" >&2; exit 1; }
+  echo "[libunistring] $count/$count covered static-library objects byte-identical"
 }
 
 # Compare the covered objects in the upstream static-library build. Both compilations use
@@ -934,7 +1025,7 @@ run_binary() {
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
       curl) shift 2; run_binary_curl "$@"; return ;;
       krb5) shift 2; run_binary_krb5 "$@"; return ;;
-      libunistring) run_libunistring_binary; return ;;
+      libunistring) shift 2; run_binary_libunistring "$@"; return ;;
       libidn2) shift 2; run_binary_libidn2 "$@"; return ;;
       libssh2) shift 2; run_binary_libssh2 "$@"; return ;;
       nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
