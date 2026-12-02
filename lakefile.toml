@@ -202,6 +202,7 @@ files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c
 [upstream.zstd]
 url = "https://github.com/facebook/zstd.git"
 commit = "cb4a31bf52b5e21275aa2167057605b585897db0"
+patch = "patches/zstd.patch"
 files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
 
 [upstream.curl]
