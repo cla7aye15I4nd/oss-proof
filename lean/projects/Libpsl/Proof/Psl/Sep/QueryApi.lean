@@ -424,8 +424,9 @@ private theorem stepDet_preserves_os_globalAt {prog : Prog} {cfg : PointerConfig
           cases hd; dsimp only [detStepOSMem, loopNext]
           cases isDo <;> cases stp? <;> cases c? <;> (intro o' m' h; cases h; exact ⟨hos0, hgl0⟩)
       | expr _ | decl _ | ifStmt _ _ _ | whileStmt _ _ | doWhileStmt _ _
-      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ =>
+      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ | fallthrough =>
         cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩
+      | asmStmt _ _ _ _ => cases hd
       | decls ds =>
         cases ds with
         | nil => cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩
@@ -1053,7 +1054,11 @@ theorem init_psl_maxint {gb sb lb : Nat → UInt64} {eb : UInt64}
         Libpsl.PslSafety.maxintTy.unqual = .array elem len →
         CExpr.unary .neg (.lit 1 .i32) ≠ .strLit s := by
       intro s elem len harr; cases harr
-    rw [writeInitVal.eq_2 _ _ _ _ _ _ _ _ _ hnotStr] at hwr'
+    have hnotBytes : ∀ (bs : List UInt8) (elem : CTy) (len : Option Nat),
+        Libpsl.PslSafety.maxintTy.unqual = .array elem len →
+        CExpr.unary .neg (.lit 1 .i32) ≠ .bytesLit bs := by
+      intro bs elem len harr; cases harr
+    rw [writeInitVal.eq_3 _ _ _ _ _ _ _ _ _ hnotStr hnotBytes] at hwr'
     have heval : evalConstExpr (progOfTUs Libpsl.allFiles) e mA lb n (.unary .neg (.lit 1 .i32)) =
         some (.int .i32 (BitVec.ofInt 32 (-1)), .int .i32, mA, n) := by
       have hpro : IntKind.i32.promote = .i32 := by decide

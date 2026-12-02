@@ -54,7 +54,8 @@ theorem isConst_stripConst : ∀ (ty : CTy), ty.stripConst.isConst = false
   | .typedef _ t => isConst_stripConst t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
   | .anonStruct _ | .anonUnion _ | .bitField _ _ _
-  | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .enumTy _ _ | .fnPtr _ _ _ | .vaList
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem PCMSt.drop_left {m : Mem} {P Q : PProp} {F : Heaplet}
     (hs : PCMSt m (P ∗ Q) F) : PCMSt m Q F := by
@@ -1414,7 +1415,8 @@ private theorem unqual_unqual_eq : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => unqual_unqual_eq t
   | .typedef _ t => unqual_unqual_eq t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem fieldLayout?_unqual_eq (tags : TypeEnv) (ty : CTy) (fld : String) :
     fieldLayout? tags ty.unqual fld = fieldLayout? tags ty fld := by
