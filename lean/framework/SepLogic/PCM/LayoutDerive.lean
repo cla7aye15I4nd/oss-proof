@@ -381,12 +381,17 @@ theorem PCMSt.readVal_bitField_raw {m : Mem} {tags : TypeEnv} {b o : Nat} {q : F
   have hrb : m.readBytes b (Int64.ofInt (o : Int)) (bfSpanBytes w sh) = some bs := by
     rw [← hlen]; exact PCMSt.readBytes hs hne
   unfold Sem.readVal
-  simp only [CTy.unqual, hk, guard, hsh, hw, hfit, and_self, ↓reduceIte, bind, Option.bind, pure]
-  have hrb' : m.readBytes b (Int64.ofInt (o : Int)) ((sh + w + 7) / 8) = some bs := hrb
-  rw [hrb']
-  simp only
-  have hdec' : Mem.decodeInt.go 0 0 bs = some raw := hdec
-  rw [hdec']
+  dsimp only [CTy.unqual]
+  cases hu : base.unqual with
+  | bool => unfold CTy.intKind? at hk; rw [hu] at hk; cases hk
+  | _ =>
+    simp only [Bool.false_eq_true, ↓reduceIte, hk, guard, hsh, hw, hfit, and_self, bind,
+      Option.bind, pure]
+    have hrb' : m.readBytes b (Int64.ofInt (o : Int)) ((sh + w + 7) / 8) = some bs := hrb
+    rw [hrb']
+    simp only
+    have hdec' : Mem.decodeInt.go 0 0 bs = some raw := hdec
+    rw [hdec']
 
 /-- Concrete read of a `BitFieldAt` assertion succeeds with ANY fraction `q`! -/
 theorem PCMSt.readVal_bitField {m : Mem} {tags : TypeEnv} {b o : Nat} {q : Frac}
@@ -408,18 +413,29 @@ theorem PCMSt.readVal_bitField {m : Mem} {tags : TypeEnv} {b o : Nat} {q : Frac}
   have hread := PCMSt.readVal_bitField_raw (tags := tags) ⟨h2, hRaw, hH⟩ hlen hsh hw hk hfit hdec
   exact hread.trans hval
 
-theorem bitFieldBits_lt (w : Nat) (iv : Int) : bitFieldBits w iv < 2 ^ w := by
+theorem bitFieldBits_lt (base : CTy) (w : Nat) (iv : Int) (hw : 0 < w := by omega) :
+    bitFieldBits base w iv < 2 ^ w := by
   unfold bitFieldBits
-  have hcast : ((2 ^ w : Nat) : Int) = (2 : Int) ^ w := by
-    induction w with
-    | zero => rfl
-    | succ k ih => rw [Nat.pow_succ, Int.pow_succ, Int.natCast_mul, ih]; rfl
-  have hpos : (0 : Int) < (2 : Int) ^ w := by
-    rw [← hcast]; exact Int.natCast_pos.mpr (Nat.two_pow_pos w)
-  have hlt : iv % ((2 : Int) ^ w) < (2 : Int) ^ w := Int.emod_lt_of_pos iv hpos
-  have hnn : 0 ≤ iv % ((2 : Int) ^ w) := Int.emod_nonneg iv (Int.ne_of_gt hpos)
-  rw [← hcast] at hlt
-  omega
+  cases base.unqual with
+  | bool =>
+    simp only [↓reduceIte]
+    split
+    · exact Nat.two_pow_pos w
+    · have h2 : 2 ^ 1 ≤ 2 ^ w := Nat.pow_le_pow_right (by omega) hw
+      omega
+  | _ =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    have hcast : ((2 ^ w : Nat) : Int) = (2 : Int) ^ w := by
+      clear hw
+      induction w with
+      | zero => rfl
+      | succ k ih => rw [Nat.pow_succ, Int.pow_succ, Int.natCast_mul, ih]; rfl
+    have hpos : (0 : Int) < (2 : Int) ^ w := by
+      rw [← hcast]; exact Int.natCast_pos.mpr (Nat.two_pow_pos w)
+    have hlt : iv % ((2 : Int) ^ w) < (2 : Int) ^ w := Int.emod_lt_of_pos iv hpos
+    have hnn : 0 ≤ iv % ((2 : Int) ^ w) := Int.emod_nonneg iv (Int.ne_of_gt hpos)
+    rw [← hcast] at hlt
+    omega
 
 /-- Concrete write of an arbitrary (including multi-byte!) bit-field directly over `PointsToRaw`,
 updating ONLY the `bfSpanBytes w sh` bytes `[o, o + n)` while automatically framing all other
@@ -434,7 +450,7 @@ theorem PCMSt.writeVal_bitField_raw {m : Mem} {b o : Nat} {bm : BlockMeta}
     (hk : base.intKind? = some k) (hnc : base.isConst = false) (hfit : sh + w ≤ k.bits)
     (hdec : decodeLEBytes? bs = some raw)
     (hiv : valAsInt? v = some (kk, iv)) :
-    let raw' := replaceFieldBits raw w sh (bitFieldBits w iv)
+    let raw' := replaceFieldBits raw w sh (bitFieldBits base w iv)
     let bs' := encodeLEBytes (bfSpanBytes w sh) raw'
     ∃ m', Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w sh) v = some m' ∧
       decodeLEBytes? bs' = some raw' ∧
@@ -458,14 +474,18 @@ theorem PCMSt.writeVal_bitField_raw {m : Mem} {b o : Nat} {bm : BlockMeta}
   have hgd : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits := ⟨hsh, hw, hfit⟩
   have hwr : Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w sh) v = some m' := by
     unfold Sem.writeVal encodedBitField
-    simp only [CTy.isConst, Bool.not_false, guard_true, hblk, CTy.unqual, hk, hnc, hgd,
-      hiv, bind, Option.bind]
-    have hrb' : m.readBytes b (Int64.ofInt (o : Int)) ((sh + w + 7) / 8) = some bs := hrb
-    rw [hrb']
-    simp only
-    have hdec' : Mem.decodeInt.go 0 0 bs = some raw := hdec
-    rw [hdec']
-    exact hwb
+    dsimp only [CTy.unqual]
+    cases hu : base.unqual with
+    | bool => unfold CTy.intKind? at hk; rw [hu] at hk; cases hk
+    | _ =>
+      simp only [CTy.isConst, Bool.not_false, Bool.false_eq_true, ↓reduceIte, guard_true, hblk,
+        hk, hnc, hgd, hiv, bind, Option.bind, pure]
+      have hrb' : m.readBytes b (Int64.ofInt (o : Int)) ((sh + w + 7) / 8) = some bs := hrb
+      rw [hrb']
+      simp only
+      have hdec' : Mem.decodeInt.go 0 0 bs = some raw := hdec
+      rw [hdec']
+      exact hwb
   have hrawLt : raw < 2 ^ (8 * bfSpanBytes w sh) := by
     have h := decodeLEBytes?_lt hdec; rwa [hlen] at h
   have hraw'Lt : raw' < 2 ^ (8 * bfSpanBytes w sh) :=
@@ -483,7 +503,7 @@ theorem PCMSt.writeVal_bitField {m : Mem} {b o : Nat} {bm : BlockMeta}
     (hrw : bm.perm = .rw)
     (hnc : base.isConst = false)
     (hiv : valAsInt? vNew = some (kk, iv))
-    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv) :
+    (hcv : bitFieldVal base w (bitFieldBits base w iv) = some cv) :
     ∃ bs' m', Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w sh) vNew = some m' ∧
       PCMSt m' (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w sh bs' cv ∗ R) F := by
   have hs1 : PCMSt m (pexists fun raw =>
@@ -502,11 +522,11 @@ theorem PCMSt.writeVal_bitField {m : Mem} {b o : Nat} {bm : BlockMeta}
   obtain ⟨hlen, hsh, hw, ⟨k, hk, hfit⟩, hdec, _⟩ := hp
   obtain ⟨m', hwr, hdec', hs'⟩ :=
     PCMSt.writeVal_bitField_raw ⟨h2, hBody, hH⟩ hrw hlen hsh hw hk hnc hfit hdec hiv
-  let raw' := replaceFieldBits raw w sh (bitFieldBits w iv)
+  let raw' := replaceFieldBits raw w sh (bitFieldBits base w iv)
   let bs' := encodeLEBytes (bfSpanBytes w sh) raw'
-  have hfb' : fieldBits raw' w sh = bitFieldBits w iv := by
+  have hfb' : fieldBits raw' w sh = bitFieldBits base w iv := by
     dsimp only [raw']
-    rw [fieldBits_replaceFieldBits, Nat.mod_eq_of_lt (bitFieldBits_lt w iv)]
+    rw [fieldBits_replaceFieldBits, Nat.mod_eq_of_lt (bitFieldBits_lt base w iv hw)]
   refine ⟨bs', m', hwr, hs'.conseq ?_⟩
   refine psep_mono_right (psep_mono_left ?_)
   exact (BitFieldAt_iff_raw (encodeLEBytes_length _ _) hsh hw hk hfit hdec' (hfb'.symm ▸ hcv)).mpr
@@ -519,7 +539,7 @@ theorem PCMSt.writeVal_bitField_sh0 {m : Mem} {b o : Nat} {bm : BlockMeta}
     (hrw : bm.perm = .rw)
     (hnc : base.isConst = false)
     (hiv : valAsInt? vNew = some (kk, iv))
-    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv) :
+    (hcv : bitFieldVal base w (bitFieldBits base w iv) = some cv) :
     ∃ bs' m', Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w 0) vNew = some m' ∧
       PCMSt m' (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w 0 bs' cv ∗ R) F :=
   PCMSt.writeVal_bitField hs hrw hnc hiv hcv
@@ -629,8 +649,8 @@ def compileLayout (env : TypeEnv) : Nat → CTy → Option CLayout
       return .array el n (n * el.size) el.align el.depth
     | .structTy tag =>
       match env.lookup tag with
-      | some (.structDef flds) => do
-        let (endBo, al, d, cflds) ← compileStructFields (compileLayout env fuel) 0 1 0 flds
+      | some (.structDef flds a) => do
+        let (endBo, al, d, cflds) ← compileStructFields (compileLayout env fuel) 0 a 0 flds
         if 1 ≤ al then
           return .struct (alignUp ((endBo + 7) / 8) al) al (d + 1) cflds
         else none
@@ -642,8 +662,8 @@ def compileLayout (env : TypeEnv) : Nat → CTy → Option CLayout
       else none
     | .unionTy tag =>
       match env.lookup tag with
-      | some (.unionDef flds) => do
-        let (maxSz, al, d, cflds) ← compileUnionFields (compileLayout env fuel) 0 1 0 flds
+      | some (.unionDef flds a) => do
+        let (maxSz, al, d, cflds) ← compileUnionFields (compileLayout env fuel) 0 a 0 flds
         if 1 ≤ al then
           return .union (alignUp maxSz al) al (d + 1) cflds
         else none
@@ -685,14 +705,14 @@ private theorem alignofAux_bf_eq (env : TypeEnv) (n : Nat) (t : CTy) (w sh : Nat
     alignofAux env n (.bitField t w sh) = alignofAux env n t := by
   cases n <;> simp [alignofAux]
 
-private theorem sizeofAux_struct_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)}
-    (ht : env.lookup tag = some (.structDef flds)) (n : Nat) :
-    sizeofAux env (n + 1) (.structTy tag) = sizeofStructFields env n 0 1 flds := by
+private theorem sizeofAux_struct_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)} {a : Nat}
+    (ht : env.lookup tag = some (.structDef flds a)) (n : Nat) :
+    sizeofAux env (n + 1) (.structTy tag) = sizeofStructFields env n 0 a flds := by
   simp [sizeofAux, ht]
 
-private theorem alignofAux_struct_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)}
-    (ht : env.lookup tag = some (.structDef flds)) (n : Nat) :
-    alignofAux env (n + 1) (.structTy tag) = alignofFields env n flds 1 := by
+private theorem alignofAux_struct_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)} {a : Nat}
+    (ht : env.lookup tag = some (.structDef flds a)) (n : Nat) :
+    alignofAux env (n + 1) (.structTy tag) = alignofFields env n flds a := by
   simp [alignofAux, ht]
 
 private theorem sizeofAux_anonStruct_eq (env : TypeEnv) (n : Nat) (flds : List (String × CTy)) :
@@ -703,14 +723,14 @@ private theorem alignofAux_anonStruct_eq (env : TypeEnv) (n : Nat) (flds : List 
     alignofAux env n (.anonStruct flds) = alignofFields env n flds 1 := by
   cases n <;> simp [alignofAux]
 
-private theorem sizeofAux_union_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)}
-    (ht : env.lookup tag = some (.unionDef flds)) (n : Nat) :
-    sizeofAux env (n + 1) (.unionTy tag) = sizeofUnionFields env n 0 1 flds := by
+private theorem sizeofAux_union_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)} {a : Nat}
+    (ht : env.lookup tag = some (.unionDef flds a)) (n : Nat) :
+    sizeofAux env (n + 1) (.unionTy tag) = sizeofUnionFields env n 0 a flds := by
   simp [sizeofAux, ht]
 
-private theorem alignofAux_union_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)}
-    (ht : env.lookup tag = some (.unionDef flds)) (n : Nat) :
-    alignofAux env (n + 1) (.unionTy tag) = alignofFields env n flds 1 := by
+private theorem alignofAux_union_eq {env : TypeEnv} {tag : String} {flds : List (String × CTy)} {a : Nat}
+    (ht : env.lookup tag = some (.unionDef flds a)) (n : Nat) :
+    alignofAux env (n + 1) (.unionTy tag) = alignofFields env n flds a := by
   simp [alignofAux, ht]
 
 private theorem sizeofAux_anonUnion_eq (env : TypeEnv) (n : Nat) (flds : List (String × CTy)) :
@@ -900,16 +920,16 @@ theorem compileLayout_sound (env : TypeEnv) : ∀ fuel, RecSound env (compileLay
       | none => simp [hl] at h
       | some td =>
         cases td with
-        | structDef flds =>
+        | structDef flds a =>
           simp only [hl, bind, Option.bind, pure] at h
-          cases hf : compileStructFields (compileLayout env fuel) 0 1 0 flds with
+          cases hf : compileStructFields (compileLayout env fuel) 0 a 0 flds with
           | none => simp [hf] at h
           | some res =>
             obtain ⟨eB, al, d, cflds⟩ := res
             simp only [hf] at h
             by_cases hal : 1 ≤ al
             · simp only [hal, ↓reduceIte, Option.some.injEq] at h; subst h
-              obtain ⟨_, hfSz, hfFind⟩ := compileStructFields_sound ih flds 0 1 0 eB al d cflds hf
+              obtain ⟨_, hfSz, hfFind⟩ := compileStructFields_sound ih flds 0 a 0 eB al d cflds hf
               refine ⟨hal, fun n hn => ?_, fun hd fname foff fty fl hlu => ?_⟩
               · simp only [CLayout.depth] at hn
                 obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
@@ -947,16 +967,16 @@ theorem compileLayout_sound (env : TypeEnv) : ∀ fuel, RecSound env (compileLay
       | none => simp [hl] at h
       | some td =>
         cases td with
-        | unionDef flds =>
+        | unionDef flds a =>
           simp only [hl, bind, Option.bind, pure] at h
-          cases hf : compileUnionFields (compileLayout env fuel) 0 1 0 flds with
+          cases hf : compileUnionFields (compileLayout env fuel) 0 a 0 flds with
           | none => simp [hf] at h
           | some res =>
             obtain ⟨mS, al, d, cflds⟩ := res
             simp only [hf] at h
             by_cases hal : 1 ≤ al
             · simp only [hal, ↓reduceIte, Option.some.injEq] at h; subst h
-              obtain ⟨_, hfSz, hfFind⟩ := compileUnionFields_sound ih flds 0 1 0 mS al d cflds hf
+              obtain ⟨_, hfSz, hfFind⟩ := compileUnionFields_sound ih flds 0 a 0 mS al d cflds hf
               refine ⟨hal, fun n hn => ?_, fun hd fname foff fty fl hlu => ?_⟩
               · simp only [CLayout.depth] at hn
                 obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩

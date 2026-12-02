@@ -860,7 +860,7 @@ theorem test_multibyte_bitfield_shifted_12bit_in_3bytes
   have hmEq : mRaw = m' := Option.some.inj (hwrRaw.symm.trans hwr)
   subst hmEq
   have hbsEq : encodeLEBytes (bfSpanBytes 12 4)
-      (replaceFieldBits 0xBC3A 12 4 (bitFieldBits 12 0x567)) = [.byte 0x7A, .byte 0x56] := by
+      (replaceFieldBits 0xBC3A 12 4 (bitFieldBits (.int .u32) 12 0x567)) = [.byte 0x7A, .byte 0x56] := by
     decide
   rw [hbsEq] at hsRaw'
   have hsLoByte : PCMSt mRaw (PointsToRaw b o Frac.full [.byte 0x7A] ∗
@@ -927,7 +927,7 @@ theorem test_multibyte_bitfield_shifted_14bit_3byte_span
   have hmEq : mRaw = m' := Option.some.inj (hwrRaw.symm.trans hwr)
   subst hmEq
   have hbsEq : encodeLEBytes (bfSpanBytes 14 4)
-      (replaceFieldBits 0xDEBC3A 14 4 (bitFieldBits 14 0x1567)) =
+      (replaceFieldBits 0xDEBC3A 14 4 (bitFieldBits (.int .u32) 14 0x1567)) =
         [.byte 0x7A, .byte 0x56, .byte 0xDD] := by
     decide
   rw [hbsEq] at hsRaw'

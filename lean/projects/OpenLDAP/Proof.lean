@@ -17,6 +17,7 @@ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call OpenLDAP.Spec OpenL
 
 private abbrev berUintTy : CTy := .typedef "ber_uint_t" (.int .u32)
 private abbrev berLenTy : CTy := .typedef "ber_len_t" (.int .u64)
+private abbrev ullTy : CTy := .typedef "unsigned long long" (.int .u64)
 private abbrev hashUnionTy : CTy := .unionTy "lutil_HASHContext"
 private abbrev hashCtxTy : CTy := .typedef "lutil_HASH_CTX" hashUnionTy
 private abbrev hashCtxPtrTy : CTy := .ptr hashCtxTy
@@ -30,7 +31,7 @@ private theorem fieldLayout_hash :
     fieldLayout? hashTags hashCtxTy "hash" = some (0, berUintTy) := by cbv
 
 private theorem fieldLayout_hash64 :
-    fieldLayout? hashTags hashCtxTy "hash64" = some (0, .int .u64) := by cbv
+    fieldLayout? hashTags hashCtxTy "hash64" = some (0, ullTy) := by cbv
 
 private theorem sizeof_hashUnion : sizeofTy hashTags hashUnionTy = 8 := by cbv
 private theorem alignof_hashUnion : alignofTy hashTags hashUnionTy = 8 := by cbv
@@ -153,7 +154,7 @@ private theorem vcPureCast_berUint_u32 (v : BitVec 32) :
     IntKind.signed, IntKind.bits, bitvec_ofInt_u32_toNat]
 
 private theorem vcPureCast_u64_u64 (v : BitVec 64) :
-    vcPureCast? (.int .u64) (.int .u64 v) = some (.int .u64 v) := by
+    vcPureCast? ullTy (.int .u64 v) = some (.int .u64 v) := by
   unfold vcPureCast? Sem.ofIntCast valIntNum
   simp only [CTy.unqual, CTy.isVoid, CTy.intKind?, Bool.false_eq_true, ↓reduceIte,
     IntKind.signed, IntKind.bits, bitvec_ofInt_u64_toNat]
@@ -532,7 +533,7 @@ private theorem hash64Init_body (prog : Prog) (htags : prog.tags = hashTags) (ct
   have hv : BitVec.ofInt 64 (14695981039346656037 : Int) = 0xcbf29ce484222325#64 := by decide
   simp only [IntKind.bits, hv, vcPureCast_u64_u64, List.not_mem_nil, false_implies,
     implies_true, true_and, int64_ofInt_add_nat_zero]
-  obtain ⟨m', hm'⟩ := writeVal_int_some (ty := .int .u64) (k := .u64)
+  obtain ⟨m', hm'⟩ := writeVal_int_some (ty := ullTy) (k := .u64)
     (v := .int .u64 0xcbf29ce484222325#64) (iv := (0xcbf29ce484222325#64 : BitVec 64).toNat)
     rfl rfl hcb hperm hal8 hin8 rfl
   refine ⟨⟨cblk, hcb⟩, ⟨0xcbf29ce484222325#64, rfl⟩, ?_⟩
@@ -628,7 +629,7 @@ private theorem digest_u64_write_step {prog : Prog} {baseEnv : Env} {contracts :
     (hdb : m.blocks db = some dblk) (hperm : dblk.perm = .rw)
     (hin : Mem.inBounds dblk doff 8 = true)
     (hr_d : r.lookup "digest" = some (.ptr db doff, uCharPtrTy))
-    (hr_h : r.lookup "h" = some (.int .u64 h, .int .u64))
+    (hr_h : r.lookup "h" = some (.int .u64 h, ullTy))
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hK : ∀ m' dblk',
       m'.blocks db = some dblk' →
@@ -773,8 +774,8 @@ private theorem hash64Final_body (prog : Prog) (htags : prog.tags = hashTags) (d
   subst args
   obtain ⟨db, doff, dblk, rfl, hdb, hdperm, hdin⟩ := hdig
   obtain ⟨h, cb, coff, rfl, hread⟩ := hinit
-  have hread' : Sem.readVal hashTags m cb coff (.int .u64) = some (.int .u64 h) := by
-    simpa [htags] using hread
+  have hread' : Sem.readVal hashTags m cb coff ullTy = some (.int .u64 h) := by
+    simpa [htags, Sem.readVal, ullTy, CTy.unqual] using hread
   dsimp only [vcStmt, hashTU_fn_lutil_HASH64Final, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     fnEntryState, fnEntryPost, List.length, List.take, List.zip, List.zipWith, List.reverse,
     List.reverseAux, List.map, AnnConfig.stkVars]
@@ -785,7 +786,7 @@ private theorem hash64Final_body (prog : Prog) (htags : prog.tags = hashTags) (d
   refine ⟨by rfl, by simp, by simp, ?_⟩
   simp only [htags, CTy.decay, CTy.unqual, fieldLayout_hash64, int64_ofInt_add_nat_zero]
   unfold vcReadHeapPlace
-  simp only [htags, CTy.unqual, isNonAggRvalTy, List.not_mem_nil,
+  simp only [htags, ullTy, CTy.unqual, isNonAggRvalTy, List.not_mem_nil,
     false_implies, implies_true, true_and, hread']
   refine ⟨readVal_block_some hread, ?_⟩
   unfold vcCast
@@ -1222,7 +1223,7 @@ private def hash64Meas (s : SymState) : Nat :=
 
 private def hash64Regs (cb : BlockId) (coff : Int64) (bb : BlockId) (boff : Int64)
     (N : BitVec 64) (k : Nat) (h : BitVec 64) : RegEnv :=
-  [("h", .int .u64 h, .int .u64),
+  [("h", .int .u64 h, ullTy),
    ("e", .ptr bb (Int64.ofInt (boff.toInt + (N.toNat : Int))), constUCharPtrTy),
    ("p", .ptr bb (Int64.ofInt (boff.toInt + (k : Int))), constUCharPtrTy),
    ("len", .int .u64 N, berLenTy),
@@ -1253,7 +1254,7 @@ private def hash64Cfg : AnnConfig where
 
 private theorem u64_shl_step {prog : Prog} {baseEnv : Env} {contracts : ContractEnv}
     {r : RegEnv} {m : Mem} {os : OSState} {h : BitVec 64} (sh : Nat) (hsh : sh < 64)
-    (hr_h : r.lookup "h" = some (.int .u64 h, .int .u64))
+    (hr_h : r.lookup "h" = some (.int .u64 h, ullTy))
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hK : K (.int .u64 (h <<< sh)) (.int .u64) { regs := r, stack := [], mem := m, os := os } [] []) :
     vcExprR prog strict contracts baseEnv { regs := r, stack := [], mem := m, os := os } [] []
@@ -1400,6 +1401,8 @@ private theorem hash64Update_body (prog : Prog) (htags : prog.tags = hashTags)
   cases hptr
   have hread0' : Sem.readVal hashTags m cb coff (.int .u64) = some (.int .u64 h0) := by
     simpa [htags] using hread0
+  have hread0_ull : Sem.readVal hashTags m cb coff ullTy = some (.int .u64 h0) := by
+    simpa [htags, Sem.readVal, ullTy, CTy.unqual] using hread0
   obtain ⟨bb, boff, bblk, rfl, hbb, hbin, hbbytes⟩ := hbuf
   have hbin' := inBounds_iff.mp hbin
   have hsz := bblk.sizeLt
@@ -1483,8 +1486,8 @@ private theorem hash64Update_body (prog : Prog) (htags : prog.tags = hashTags)
   refine ⟨by rfl, by simp, by simp, ?_⟩
   simp only [htags, CTy.decay, CTy.unqual, fieldLayout_hash64, int64_ofInt_add_nat_zero]
   unfold vcReadHeapPlace
-  simp only [htags, CTy.unqual, isNonAggRvalTy, List.not_mem_nil,
-    false_implies, implies_true, true_and, hread0']
+  simp only [htags, ullTy, CTy.unqual, isNonAggRvalTy, List.not_mem_nil,
+    false_implies, implies_true, true_and, hread0_ull]
   refine ⟨⟨cblk, hcb⟩, by simp, rfl, ?_⟩
   simp only [RegEnv.lookup, beq_self_eq_true, ↓reduceIte, vcDiscardAssignStepCont_some,
     assignOpToBin?, true_and]
@@ -1587,7 +1590,7 @@ private theorem hash64Update_body (prog : Prog) (htags : prog.tags = hashTags)
       unfold vcAssignPlaceFinish assignOpToBin? vcCast
       rw [vcPureCast_u64_u64]
       simp only [List.not_mem_nil, false_implies, implies_true, true_and, int64_ofInt_add_nat_zero]
-      obtain ⟨m', hm'⟩ := writeVal_int_some (ty := .int .u64) (k := .u64)
+      obtain ⟨m', hm'⟩ := writeVal_int_some (ty := ullTy) (k := .u64)
         (v := .int .u64 (fnv1a_64 h0 (byteSlice bblk boff N.toNat)))
         (iv := (fnv1a_64 h0 (byteSlice bblk boff N.toNat)).toNat) rfl rfl hcb hcperm hcal8 hcin8 rfl
       refine ⟨⟨cblk, hcb⟩, ⟨_, rfl⟩, ?_⟩

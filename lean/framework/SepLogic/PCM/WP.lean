@@ -899,8 +899,9 @@ private theorem stepDet_mem_rel {s1 : RunState} {d : DetStep} {m1 : Mem}
         | callFrame re rb rt _ fs ctx rest =>
           unfold stepDet at hd; cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.of_freeStack m blks
       | expr _ | decl _ | ifStmt _ _ _ | whileStmt _ _ | doWhileStmt _ _
-      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ =>
+      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ | fallthrough =>
         unfold stepDet at hd; cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m
+      | asmStmt _ _ _ _ => unfold stepDet at hd; cases hd
       | decls ds =>
         cases ds with
         | nil => unfold stepDet at hd; cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m
