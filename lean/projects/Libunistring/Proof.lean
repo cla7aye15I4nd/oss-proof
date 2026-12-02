@@ -1,4 +1,5 @@
 import Libunistring.Safety
+import Libunistring.Proof.PureAndTables
 import VCGen.Stateless
 import VCGen.AutoCore
 
@@ -478,21 +479,20 @@ private theorem u32_vcFn (prog : Prog) (s : Val) (N : BitVec IntKind.u64.bits) :
     cases heq
     exact Or.inl ⟨rfl, fun i hi => hvalid i (by omega)⟩
 
-theorem safety : Goal.safety := by
-  refine ⟨⟨fun _ => 0, fun _ => 0, fun _ => 0, 0, by first | rfl | cbv⟩, ?_⟩
-  intro gb sb str eb prog env m0 os0 init c hc
-  have link := initProg_progOfTUs init
-  change c ∈ [u32_check_contract] at hc
-  rw [List.mem_singleton] at hc
-  subst hc
+private theorem u32_check_call {gb sb str eb prog env m0 os0}
+    (init : initProg Libunistring.Contracted.files gb sb str eb = some (prog, env, m0, os0)) :
+    StatelessCall strict Libc.ExtStep false prog env m0 u32_check_contract := by
+  obtain ⟨_, hfns, hprotos, _, _⟩ := init_prog_eq init
   intro m os args _ len typed pre
   have two : args.length = 2 := len
   obtain ⟨s, n, rfl⟩ := (show ∃ a b, args = [a, b] from ⟨_, _, List.eq_getElem_of_length_eq_two args two⟩)
   have hs_ty := typed _ _ (List.Mem.head (as := [_]))
   obtain ⟨N, rfl⟩ := typed _ _ (List.Mem.tail _ (List.Mem.head (as := [])))
-  have hfn : prog.fns "u32_check" = some sourceTU_fn_u32_check := by rw [link.2.1]; rfl
+  have hfn : prog.fns "u32_check" = some sourceTU_fn_u32_check :=
+    (congrFun hfns _).trans baseProg_fn_u32_check
   have hsig : prog.fnProtos "u32_check" = some (sourceTU_fn_u32_check.retTy,
-      sourceTU_fn_u32_check.params.map (·.ty), false) := by rw [link.2.2.1]; rfl
+      sourceTU_fn_u32_check.params.map (·.ty), false) :=
+    (congrFun hprotos _).trans baseProg_proto_u32_check
   have hcall : ∃ st, callState prog env m os "u32_check" [s, .int .u64 N] = some st := by
     unfold callState
     rw [hsig]
@@ -515,5 +515,34 @@ theorem safety : Goal.safety := by
   intro rv m' os' hr
   obtain ⟨hpost, hty, hblocks⟩ := wp.post hr
   exact ⟨hty, hpost, FramePreserved.of_unchanged fun b _ => hblocks b⟩
+
+theorem safety : Goal.safety := by
+  refine ⟨init_exists, ?_⟩
+  intro gb sb str eb prog env m0 os0 init c hc
+  simp only [Libunistring.Contracted.contracts,
+    Libunistring.LibUnictype.SyCWhitespace.sourceTUContracts,
+    Libunistring.LibUnictype.SyJavaWhitespace.sourceTUContracts,
+    Libunistring.LibUnictype.BidiName.sourceTUContracts,
+    Libunistring.LibUnictype.BidiLongname.sourceTUContracts,
+    Libunistring.LibUnictype.IncbName.sourceTUContracts,
+    Libunistring.LibUnictype.JoiningtypeName.sourceTUContracts,
+    Libunistring.LibUnictype.JoiningtypeLongname.sourceTUContracts,
+    Libunistring.LibUninorm.DecomposingForm.sourceTUContracts,
+    Libunistring.Lib.LocalenameUnsafe.sourceTUContracts,
+    Libunistring.LibUnistr.U32Mbsnlen.sourceTUContracts,
+    List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact u32_check_call init
+  · exact PureAndTables.uc_is_c_whitespace_call init
+  · exact PureAndTables.uc_is_java_whitespace_call init
+  · exact PureAndTables.uc_bidi_class_name_call init
+  · exact PureAndTables.uc_bidi_category_name_call init
+  · exact PureAndTables.uc_bidi_class_long_name_call init
+  · exact PureAndTables.uc_indic_conjunct_break_name_call init
+  · exact PureAndTables.uc_joining_type_name_call init
+  · exact PureAndTables.uc_joining_type_long_name_call init
+  · exact PureAndTables.uninorm_decomposing_form_call init
+  · exact PureAndTables.libunistring_gl_locale_name_default_call init
+  · exact PureAndTables.u32_mbsnlen_call init
 
 end Libunistring.Proof

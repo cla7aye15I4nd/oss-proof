@@ -23,6 +23,7 @@ def project : C99.Tool.Project where
     maxStatementLoc := 100
     codeFiles := [
       "lean/projects/Libunistring.lean",
+      "lean/projects/Libunistring/Contracted.lean",
       "lean/projects/Libunistring/Groups/Lib.lean",
       "lean/projects/Libunistring/Groups/LibGlthread.lean",
       "lean/projects/Libunistring/Groups/LibUnicase.lean",

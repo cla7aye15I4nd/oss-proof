@@ -2,7 +2,6 @@ import Libunistring.Code.lib.uninorm.«canonical-decomposition.c»
 import Libunistring.Code.lib.uninorm.«compat-decomposition.c»
 import Libunistring.Code.lib.uninorm.«composition.c»
 import Libunistring.Code.lib.uninorm.«decompose-internal.c»
-import Libunistring.Code.lib.uninorm.«decomposing-form.c»
 import Libunistring.Code.lib.uninorm.«decomposition-table.c»
 import Libunistring.Code.lib.uninorm.«decomposition.c»
 import Libunistring.Code.lib.uninorm.«nfc.c»
@@ -30,7 +29,6 @@ def files : List C99.TU := [
   Libunistring.LibUninorm.CompatDecomposition.sourceTU,
   Libunistring.LibUninorm.Composition.sourceTU,
   Libunistring.LibUninorm.DecomposeInternal.sourceTU,
-  Libunistring.LibUninorm.DecomposingForm.sourceTU,
   Libunistring.LibUninorm.DecompositionTable.sourceTU,
   Libunistring.LibUninorm.Decomposition.sourceTU,
   Libunistring.LibUninorm.Nfc.sourceTU,

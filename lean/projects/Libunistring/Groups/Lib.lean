@@ -22,7 +22,6 @@ import Libunistring.Code.lib.«hard-locale.c»
 import Libunistring.Code.lib.«localcharset.c»
 import Libunistring.Code.lib.«localename-environ.c»
 import Libunistring.Code.lib.«localename-table.c»
-import Libunistring.Code.lib.«localename-unsafe.c»
 import Libunistring.Code.lib.«localename.c»
 import Libunistring.Code.lib.«malloca.c»
 import Libunistring.Code.lib.«math.c»
@@ -78,7 +77,6 @@ def files : List C99.TU := [
   Libunistring.Lib.Localcharset.sourceTU,
   Libunistring.Lib.LocalenameEnviron.sourceTU,
   Libunistring.Lib.LocalenameTable.sourceTU,
-  Libunistring.Lib.LocalenameUnsafe.sourceTU,
   Libunistring.Lib.Localename.sourceTU,
   Libunistring.Lib.Malloca.sourceTU,
   Libunistring.Lib.Math.sourceTU,

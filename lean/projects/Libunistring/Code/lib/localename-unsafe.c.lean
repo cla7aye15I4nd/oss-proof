@@ -1,11 +1,14 @@
 import C99.DSL
+import Libunistring.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libunistring.Lib.LocalenameUnsafe
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
 
 c_tu_begin sourceTU "lib/localename-unsafe.c"
 
@@ -103,7 +106,10 @@ c_fn const char * libunistring_gl_locale_name_posix_unsafe(int category, const c
   }
 }
 
-c_fn const char * libunistring_gl_locale_name_default(void) {
+c_fn const char * libunistring_gl_locale_name_default(void)
+  requires true;
+  ensures cstring(ret);
+{
   return "C";
 }
 

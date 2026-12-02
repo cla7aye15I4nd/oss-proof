@@ -1,11 +1,16 @@
 import C99.DSL
+import Libunistring.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libunistring.LibUninorm.DecomposingForm
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred uninorm_ok [tags, m] := Libunistring.Spec.UninormOk
+c_spec_pred uninorm_post [tags, m'] := Libunistring.Spec.UninormPost
 
 c_tu_begin sourceTU "lib/uninorm/decomposing-form.c"
 
@@ -29,7 +34,10 @@ c_struct unicode_normalization_form {
   const struct unicode_normalization_form * decomposing_variant;
 };
 
-c_fn uninorm_t uninorm_decomposing_form(uninorm_t nf) {
+c_fn uninorm_t uninorm_decomposing_form(uninorm_t nf)
+  requires uninorm_ok(nf);
+  ensures uninorm_post(nf, ret);
+{
   return nf->decomposing_variant;
 }
 

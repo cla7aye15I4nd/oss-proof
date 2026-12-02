@@ -50,7 +50,6 @@ import Libunistring.Code.lib.unistr.«u32-cpy-alloc.c»
 import Libunistring.Code.lib.unistr.«u32-cpy.c»
 import Libunistring.Code.lib.unistr.«u32-endswith.c»
 import Libunistring.Code.lib.unistr.«u32-mblen.c»
-import Libunistring.Code.lib.unistr.«u32-mbsnlen.c»
 import Libunistring.Code.lib.unistr.«u32-mbtouc-unsafe.c»
 import Libunistring.Code.lib.unistr.«u32-mbtouc.c»
 import Libunistring.Code.lib.unistr.«u32-mbtoucr.c»
@@ -185,7 +184,6 @@ def files : List C99.TU := [
   Libunistring.LibUnistr.U32Cpy.sourceTU,
   Libunistring.LibUnistr.U32Endswith.sourceTU,
   Libunistring.LibUnistr.U32Mblen.sourceTU,
-  Libunistring.LibUnistr.U32Mbsnlen.sourceTU,
   Libunistring.LibUnistr.U32MbtoucUnsafe.sourceTU,
   Libunistring.LibUnistr.U32Mbtouc.sourceTU,
   Libunistring.LibUnistr.U32Mbtoucr.sourceTU,

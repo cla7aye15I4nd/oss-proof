@@ -1,11 +1,14 @@
 import C99.DSL
+import Libunistring.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libunistring.LibUnistr.U32Mbsnlen
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
 
 c_tu_begin sourceTU "lib/unistr/u32-mbsnlen.c"
 
@@ -124,7 +127,10 @@ c_fn static inline int u32_uctomb(uint32_t * s, ucs4_t uc, ptrdiff_t n) {
 c_pp "extern size_t u32_mbsnlen(const uint32_t *, size_t) __attribute__((pure));"
 c_proto extern size_t u32_mbsnlen(const uint32_t * s, size_t n);
 
-c_fn size_t u32_mbsnlen(const uint32_t * s, size_t n) {
+c_fn size_t u32_mbsnlen(const uint32_t * s, size_t n)
+  requires true;
+  ensures ret == n;
+{
   return n;
 }
 

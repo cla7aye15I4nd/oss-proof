@@ -1,6 +1,4 @@
 import Libunistring.Code.lib.unictype.«bidi_byname.c»
-import Libunistring.Code.lib.unictype.«bidi_longname.c»
-import Libunistring.Code.lib.unictype.«bidi_name.c»
 import Libunistring.Code.lib.unictype.«bidi_of.c»
 import Libunistring.Code.lib.unictype.«bidi_test.c»
 import Libunistring.Code.lib.unictype.«block_test.c»
@@ -71,14 +69,11 @@ import Libunistring.Code.lib.unictype.«ctype_xdigit.c»
 import Libunistring.Code.lib.unictype.«decdigit.c»
 import Libunistring.Code.lib.unictype.«digit.c»
 import Libunistring.Code.lib.unictype.«incb_byname.c»
-import Libunistring.Code.lib.unictype.«incb_name.c»
 import Libunistring.Code.lib.unictype.«incb_of.c»
 import Libunistring.Code.lib.unictype.«joininggroup_byname.c»
 import Libunistring.Code.lib.unictype.«joininggroup_name.c»
 import Libunistring.Code.lib.unictype.«joininggroup_of.c»
 import Libunistring.Code.lib.unictype.«joiningtype_byname.c»
-import Libunistring.Code.lib.unictype.«joiningtype_longname.c»
-import Libunistring.Code.lib.unictype.«joiningtype_name.c»
 import Libunistring.Code.lib.unictype.«joiningtype_of.c»
 import Libunistring.Code.lib.unictype.«mirror.c»
 import Libunistring.Code.lib.unictype.«numeric.c»
@@ -184,16 +179,12 @@ import Libunistring.Code.lib.unictype.«pr_xid_start.c»
 import Libunistring.Code.lib.unictype.«pr_zero_width.c»
 import Libunistring.Code.lib.unictype.«scripts.c»
 import Libunistring.Code.lib.unictype.«sy_c_ident.c»
-import Libunistring.Code.lib.unictype.«sy_c_whitespace.c»
 import Libunistring.Code.lib.unictype.«sy_java_ident.c»
-import Libunistring.Code.lib.unictype.«sy_java_whitespace.c»
 
 namespace Libunistring.Groups.LibUnictype
 
 def files : List C99.TU := [
   Libunistring.LibUnictype.BidiByname.sourceTU,
-  Libunistring.LibUnictype.BidiLongname.sourceTU,
-  Libunistring.LibUnictype.BidiName.sourceTU,
   Libunistring.LibUnictype.BidiOf.sourceTU,
   Libunistring.LibUnictype.BidiTest.sourceTU,
   Libunistring.LibUnictype.BlockTest.sourceTU,
@@ -264,14 +255,11 @@ def files : List C99.TU := [
   Libunistring.LibUnictype.Decdigit.sourceTU,
   Libunistring.LibUnictype.Digit.sourceTU,
   Libunistring.LibUnictype.IncbByname.sourceTU,
-  Libunistring.LibUnictype.IncbName.sourceTU,
   Libunistring.LibUnictype.IncbOf.sourceTU,
   Libunistring.LibUnictype.JoininggroupByname.sourceTU,
   Libunistring.LibUnictype.JoininggroupName.sourceTU,
   Libunistring.LibUnictype.JoininggroupOf.sourceTU,
   Libunistring.LibUnictype.JoiningtypeByname.sourceTU,
-  Libunistring.LibUnictype.JoiningtypeLongname.sourceTU,
-  Libunistring.LibUnictype.JoiningtypeName.sourceTU,
   Libunistring.LibUnictype.JoiningtypeOf.sourceTU,
   Libunistring.LibUnictype.Mirror.sourceTU,
   Libunistring.LibUnictype.Numeric.sourceTU,
@@ -377,9 +365,7 @@ def files : List C99.TU := [
   Libunistring.LibUnictype.PrZeroWidth.sourceTU,
   Libunistring.LibUnictype.Scripts.sourceTU,
   Libunistring.LibUnictype.SyCIdent.sourceTU,
-  Libunistring.LibUnictype.SyCWhitespace.sourceTU,
-  Libunistring.LibUnictype.SyJavaIdent.sourceTU,
-  Libunistring.LibUnictype.SyJavaWhitespace.sourceTU
+  Libunistring.LibUnictype.SyJavaIdent.sourceTU
 ]
 
 end Libunistring.Groups.LibUnictype
