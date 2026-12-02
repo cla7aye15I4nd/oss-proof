@@ -1002,7 +1002,7 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
           refine ih' (.lval lhs) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
           exact ih' (.agg rhs) (by simp [ExprMonoWork.measure]; try omega) s1 mv1 mh1 _ _
             (fun bs _ s2 mv2 mh2 h2 => vcWriteAggPlace_mono hk h2) h1
-        | _ => exact h
+        | _ => simp at h
       | _ => unfold vcExprAgg at h ⊢; exact h
     | discard e =>
       exact vcExpr_mono_discard_case prog cfg contracts baseEnv e
