@@ -5,7 +5,7 @@
 mod classify;
 mod dag;
 mod dedup;
-mod json;
+pub(crate) mod json;
 mod parser;
 mod synth;
 mod verify;

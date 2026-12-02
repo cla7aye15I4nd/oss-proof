@@ -4,12 +4,14 @@
 //!   - `c2lean`        : Mechanical Clang AST to Lean 4 `C99.DSL` translator
 //!   - `proof-driver`  : Whole-library C-in-Lean proof orchestrator & `SepLogic.PCM` synthesizer
 //!   - `symbol-audit`  : ELF export symbol & external libc import coverage audit
+//!   - `ub-audit`      : Pragmatic Systems-C / ISO C2y (WG14 N3322) pre-proof UB scanner
 //!   - `upstream-diff` : Check upstream pins in `lakefile.toml` against remote default branches
 
 mod c2lean;
 mod common;
 mod proof_driver;
 mod symbol_audit;
+mod ub_audit;
 mod upstream_diff;
 
 use std::env;
@@ -29,6 +31,7 @@ Subcommands:
   proof-driver   Whole-library C-in-Lean proof orchestrator, deduplicator,
                  SCC/wave planner, SepLogic.PCM synthesizer, and verifier
   symbol-audit   ELF export symbol and external libc import coverage audit
+  ub-audit       Pragmatic Systems-C / ISO C2y (WG14 N3322) pre-proof UB scanner
   upstream-diff  Check moving upstream pins against remote default branches
 
 Options:
@@ -52,6 +55,7 @@ fn dispatch(args: &[String]) -> ExitCode {
         "c2lean" => c2lean::run_from_args(&args[1..]),
         "proof-driver" => proof_driver::run_from_args(&args[1..]),
         "symbol-audit" => symbol_audit::run_from_args(&args[1..]),
+        "ub-audit" => ub_audit::run_from_args(&args[1..]),
         "upstream-diff" => upstream_diff::run_from_args(&args[1..]),
         other => {
             eprintln!("error: unknown subcommand `{other}` (try `oss-proof --help`)");
@@ -81,6 +85,7 @@ mod cli_tests {
         assert_eq!(dispatch(&s(&["c2lean", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["proof-driver", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["symbol-audit", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["ub-audit", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["upstream-diff", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["unknown-subcmd"])), ExitCode::from(2));
     }

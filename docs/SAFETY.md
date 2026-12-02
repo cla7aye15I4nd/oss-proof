@@ -130,7 +130,7 @@ For moving roadmap libraries, `oss-proof` targets **Pragmatic Systems-C / ISO C2
 
 ### A. Genuine Defects — Patched in `patches/<lib>.patch` Before Proving
 
-Scanned automatically before proving via [`scripts/ub_audit.py`](../scripts/ub_audit.py) (plus Clang ASan/UBSan/function-type checks):
+Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_audit/mod.rs) (plus Clang ASan/UBSan/function-type checks):
 
 | Cat. | Defect Class | Examples |
 | --- | --- | --- |
