@@ -9,8 +9,12 @@ open C99
 
 /- The system header supplies the C spelling. The target ABI uses an unsigned 64-bit integer. -/
 c_typedef unsigned long uint64_t;
+c_typedef unsigned int uint32_t;
+c_typedef unsigned short uint16_t;
 c_typedef unsigned long size_t;
 c_typedef long ptrdiff_t;
+c_typedef long int64_t;
+c_typedef int int32_t;
 c_typedef unsigned char uint8_t;
 
 c_header_begin versionABI "lib/includes/nghttp3/nghttp3.h"
@@ -70,6 +74,12 @@ c_proto void nghttp3_set_debug_vprintf_callback(nghttp3_debug_vprintf_callback c
 c_proto const char *nghttp3_strerror(int liberr);
 c_proto uint64_t nghttp3_err_infer_quic_app_error_code(int liberr);
 c_proto int nghttp3_err_is_fatal(int liberr);
+
+c_proto const uint8_t *nghttp3_get_uvarint(uint64_t *dest, const uint8_t *p);
+c_proto size_t nghttp3_get_uvarintlen(const uint8_t *p);
+c_proto const uint8_t *nghttp3_get_varint(int64_t *dest, const uint8_t *p);
+c_proto uint8_t *nghttp3_put_uvarint(uint8_t *p, uint64_t n);
+c_proto size_t nghttp3_put_uvarintlen(uint64_t n);
 
 c_header_end versionABI
 

@@ -7,11 +7,11 @@ import Nghttp3.Code.lib.«nghttp3_buf.c»
 import Nghttp3.Code.lib.«nghttp3_range.c»
 import Nghttp3.Code.lib.«nghttp3_opl.c»
 import Nghttp3.Code.lib.«nghttp3_str.c»
+import Nghttp3.Code.lib.«nghttp3_conv.c»
 
 import Nghttp3.Code.lib.«nghttp3_balloc.c»
 import Nghttp3.Code.lib.«nghttp3_callbacks.c»
 import Nghttp3.Code.lib.«nghttp3_conn.c»
-import Nghttp3.Code.lib.«nghttp3_conv.c»
 import Nghttp3.Code.lib.«nghttp3_frame.c»
 import Nghttp3.Code.lib.«nghttp3_gaptr.c»
 import Nghttp3.Code.lib.«nghttp3_http.c»
@@ -36,10 +36,11 @@ namespace Nghttp3
 
 def contractedFiles : List C99.TU :=
   [Version.versionABI, Version.versionTU, Debug.debugTU, Err.errTU, Vec.vecTU, Mem.memTU, Buf.bufTU,
-   Range.rangeABI, Range.rangeTU, Opl.oplABI, Opl.oplTU, Str.strABI, Str.strTU]
+   Range.rangeABI, Range.rangeTU, Opl.oplABI, Opl.oplTU, Str.strABI, Str.strTU,
+   Conv.convABI, Conv.convTU]
 
 def allFiles : List C99.TU := contractedFiles ++ [
-  Lib.Balloc.ballocTU, Lib.Callbacks.callbacksTU, Lib.Conn.connTU, Lib.Conv.convTU,
+  Lib.Balloc.ballocTU, Lib.Callbacks.callbacksTU, Lib.Conn.connTU,
   Lib.Frame.frameTU, Lib.Gaptr.gaptrTU, Lib.Http.httpTU, Lib.Idtr.idtrTU,
   Lib.Ksl.kslTU, Lib.Map.mapTU, Lib.Objalloc.objallocTU, Lib.Pq.pqTU,
   Lib.Qpack.qpackTU, Lib.QpackHuffman.qpackHuffmanTU, Lib.QpackHuffmanData.qpackHuffmanDataTU, Lib.Ratelim.ratelimTU,
@@ -49,6 +50,6 @@ def allFiles : List C99.TU := contractedFiles ++ [
 
 def allContracts : List (C99.FnContract Unit) :=
   Version.versionTUContracts ++ Debug.debugTUContracts ++ Err.errTUContracts ++ Vec.vecTUContracts ++
-    Mem.memTUContracts ++ Buf.bufTUContracts
+    Mem.memTUContracts ++ Buf.bufTUContracts ++ Conv.convTUContracts
 
 end Nghttp3

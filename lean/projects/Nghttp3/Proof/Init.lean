@@ -3,7 +3,7 @@ import VCGen.Call
 
 namespace Nghttp3.Proof
 
-open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl Nghttp3.Str C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
+open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl Nghttp3.Str Nghttp3.Conv C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
 abbrev versionTy := CTy.typedef "nghttp3_info" (.structTy "nghttp3_info")
 abbrev memTy := CTy.typedef "nghttp3_mem" (.structTy "nghttp3_mem")
@@ -159,27 +159,101 @@ private abbrev memEnv : Env := [("mem_default", 3, memTy), ("version", 1, versio
 private abbrev bufEnv : Env := [("inibuf", 4, inibufTy), ("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
 private abbrev initEnv : Env := [("nghttp3_downcase_tbl", 5, downcaseTblTy), ("inibuf", 4, inibufTy), ("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
 
+private theorem lookup_empty_foldl (acc : List (String × Env)) (fns : List FnDef)
+    (hacc : ∀ k, (acc.lookup k).getD [] = []) (k : String) :
+    ((fns.foldl (fun a f => (f.name, ([] : Env)) :: a) acc).lookup k).getD [] = [] := by
+  induction fns generalizing acc with
+  | nil => exact hacc k
+  | cons f fs ih =>
+    apply ih ((f.name, []) :: acc)
+    intro x
+    simp only [List.lookup]
+    split
+    · rfl
+    · exact hacc x
+
+private theorem initStatics_all_empty (sb str : Nat → UInt64) (p : Prog) (gEnv : Env)
+    (ni nStr : Nat) (m : Mem) (acc : List (String × Env)) (fns : List FnDef)
+    (h : ∀ f ∈ fns, collectFnStatics f.body = []) :
+    initProg.initStatics sb str p gEnv ni nStr m acc fns =
+      some (fns.foldl (fun a f => (f.name, []) :: a) acc, m) := by
+  induction fns generalizing acc with
+  | nil => rfl
+  | cons f fs ih =>
+    simp only [initProg.initStatics, h f (List.Mem.head _), List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
+    exact ih ((f.name, []) :: acc) (fun g hg => h g (List.Mem.tail _ hg))
+
 private abbrev linked : Prog := { baseProg with
   globalEnv := initEnv
-  fnStatics := fun k => ([
-    ("nghttp3_downcase", ([] : Env)), ("nghttp3_cpymem", []),
-    ("nghttp3_opl_clear", []), ("nghttp3_opl_pop", []),
-    ("nghttp3_opl_push", []), ("nghttp3_opl_init", []),
-    ("nghttp3_range_not_after", []), ("nghttp3_range_cut", []),
-    ("nghttp3_range_eq", []), ("nghttp3_range_len", []),
-    ("nghttp3_range_intersect", []), ("nghttp3_range_init", []),
-    ("nghttp3_typed_buf_shared_init", []), ("nghttp3_typed_buf_init", []),
-    ("nghttp3_buf_swap", []), ("nghttp3_buf_reserve", []), ("nghttp3_buf_reset", []),
-    ("nghttp3_buf_offset", []), ("nghttp3_buf_cap", []), ("nghttp3_buf_len", []),
-    ("nghttp3_buf_left", []), ("nghttp3_buf_free", []), ("nghttp3_buf_wrap_init", []),
-    ("nghttp3_buf_init", []),
-    ("nghttp3_mem_realloc", []), ("nghttp3_mem_calloc", []),
-    ("nghttp3_mem_free", []), ("nghttp3_mem_malloc", []), ("nghttp3_mem_default", []),
-    ("default_realloc", []), ("default_calloc", []), ("default_free", []), ("default_malloc", []),
-    ("nghttp3_vec_len_uvarint", []), ("nghttp3_vec_len", []),
-    ("nghttp3_err_is_fatal", []), ("nghttp3_err_infer_quic_app_error_code", []),
-    ("nghttp3_strerror", []), ("nghttp3_set_debug_vprintf_callback", []), ("nghttp3_version", [])
-  ].lookup k).getD [] }
+  fnStatics := fun _ => [] }
+
+mutual
+private def stmtNoStatic : CStmt → Bool
+  | .decl d => !d.isStatic
+  | .decls ds => ds.all (!·.isStatic)
+  | .block ss => stmtsNoStatic ss
+  | .ifStmt _ t f? => stmtNoStatic t && match f? with | some f => stmtNoStatic f | none => true
+  | .whileStmt _ b | .doWhileStmt b _ | .forStmt _ _ _ b | .switchStmt _ b
+  | .caseStmt _ b | .defaultStmt b | .labelStmt _ b => stmtNoStatic b
+  | _ => true
+private def stmtsNoStatic : List CStmt → Bool
+  | [] => true
+  | s :: ss => stmtNoStatic s && stmtsNoStatic ss
+end
+
+private theorem filter_empty_of_all_not {α : Type} (p : α → Bool) :
+    ∀ xs : List α, xs.all (!p ·) = true → xs.filter p = []
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [List.all_cons, Bool.and_eq_true, Bool.not_eq_true'] at h
+    simp only [List.filter_cons, h.1, Bool.false_eq_true, ↓reduceIte]
+    exact filter_empty_of_all_not p xs h.2
+
+mutual
+private theorem stmtNoStatic_sound : ∀ s : CStmt, stmtNoStatic s = true → collectFnStatics s = []
+  | .decl d, h => by
+    simp only [stmtNoStatic, Bool.not_eq_true'] at h
+    simp [collectFnStatics, h]
+  | .decls ds, h => by
+    simp only [stmtNoStatic] at h
+    rw [collectFnStatics]
+    exact filter_empty_of_all_not _ ds h
+  | .block ss, h => by
+    simp only [stmtNoStatic] at h
+    rw [collectFnStatics]
+    exact stmtsNoStatic_sound ss h
+  | .ifStmt _ t f?, h => by
+    cases f? with
+    | none =>
+      simp only [stmtNoStatic, Bool.and_true] at h
+      rw [collectFnStatics, stmtNoStatic_sound t h]; rfl
+    | some f =>
+      simp only [stmtNoStatic, Bool.and_eq_true] at h
+      rw [collectFnStatics, stmtNoStatic_sound t h.1]
+      exact stmtNoStatic_sound f h.2
+  | .whileStmt _ b, h | .doWhileStmt b _, h | .forStmt _ _ _ b, h | .switchStmt _ b, h
+  | .caseStmt _ b, h | .defaultStmt b, h | .labelStmt _ b, h => by
+    simp only [stmtNoStatic] at h
+    rw [collectFnStatics]
+    exact stmtNoStatic_sound b h
+  | .nop, _ | .expr _, _ | .breakStmt, _ | .continueStmt, _ | .gotoStmt _, _ | .returnStmt _, _
+  | .fallthrough, _ | .asmStmt _ _ _ _, _ => by
+    simp [collectFnStatics]
+
+private theorem stmtsNoStatic_sound : ∀ ss : List CStmt, stmtsNoStatic ss = true → ss.flatMap collectFnStatics = []
+  | [], _ => rfl
+  | s :: ss, h => by
+    simp only [stmtsNoStatic, Bool.and_eq_true] at h
+    simp [List.flatMap_cons, stmtNoStatic_sound s h.1, stmtsNoStatic_sound ss h.2]
+end
+
+private theorem initStatics_all_noStatic (sb str : Nat → UInt64) (p : Prog) (gEnv : Env)
+    (ni nStr : Nat) (m : Mem) (acc : List (String × Env)) (fns : List FnDef)
+    (h : fns.all (fun f => stmtNoStatic f.body) = true) :
+    initProg.initStatics sb str p gEnv ni nStr m acc fns =
+      some (fns.foldl (fun a f => (f.name, []) :: a) acc, m) :=
+  initStatics_all_empty sb str p gEnv ni nStr m acc fns (fun f hf =>
+    stmtNoStatic_sound f.body (List.all_eq_true.mp h f hf))
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
@@ -475,111 +549,18 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           change (allocVarInit baseProg bufEnv (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1) gb str 3 1 strTU_global_nghttp3_downcase_tbl >>= _)
           rw (config := {transparency := .all}) [hdtbl]
           dsimp only [bind, Option.bind, pure, Pure.pure, strTU_global_nghttp3_downcase_tbl]
-        have hstat : collectFnStatics versionTU_fn_nghttp3_version.body = [] := by
-          simp [versionTU_fn_nghttp3_version, collectFnStatics]
-        change (initProg.initStatics sb str baseProg initEnv 0 1 _ []
-          [versionTU_fn_nghttp3_version, debugTU_fn_nghttp3_set_debug_vprintf_callback,
-           errTU_fn_nghttp3_strerror, errTU_fn_nghttp3_err_infer_quic_app_error_code,
-           errTU_fn_nghttp3_err_is_fatal, vecTU_fn_nghttp3_vec_len,
-           vecTU_fn_nghttp3_vec_len_uvarint, memTU_fn_default_malloc, memTU_fn_default_free,
-           memTU_fn_default_calloc, memTU_fn_default_realloc, memTU_fn_nghttp3_mem_default,
-           memTU_fn_nghttp3_mem_malloc, memTU_fn_nghttp3_mem_free, memTU_fn_nghttp3_mem_calloc,
-           memTU_fn_nghttp3_mem_realloc,
-           bufTU_fn_nghttp3_buf_init, bufTU_fn_nghttp3_buf_wrap_init, bufTU_fn_nghttp3_buf_free,
-           bufTU_fn_nghttp3_buf_left, bufTU_fn_nghttp3_buf_len, bufTU_fn_nghttp3_buf_cap,
-           bufTU_fn_nghttp3_buf_offset, bufTU_fn_nghttp3_buf_reset, bufTU_fn_nghttp3_buf_reserve,
-           bufTU_fn_nghttp3_buf_swap, bufTU_fn_nghttp3_typed_buf_init,
-           bufTU_fn_nghttp3_typed_buf_shared_init,
-           rangeTU_fn_nghttp3_range_init, rangeTU_fn_nghttp3_range_intersect,
-           rangeTU_fn_nghttp3_range_len, rangeTU_fn_nghttp3_range_eq,
-           rangeTU_fn_nghttp3_range_cut, rangeTU_fn_nghttp3_range_not_after,
-           oplTU_fn_nghttp3_opl_init, oplTU_fn_nghttp3_opl_push,
-           oplTU_fn_nghttp3_opl_pop, oplTU_fn_nghttp3_opl_clear,
-           strTU_fn_nghttp3_cpymem, strTU_fn_nghttp3_downcase] >>= _) = _
-        have hd : collectFnStatics debugTU_fn_nghttp3_set_debug_vprintf_callback.body = [] := by
-          simp [debugTU_fn_nghttp3_set_debug_vprintf_callback, collectFnStatics]
-        have hs0 : collectFnStatics errTU_fn_nghttp3_strerror.body = [] := by
-          simp [errTU_fn_nghttp3_strerror, collectFnStatics]
-        have hs1 : collectFnStatics errTU_fn_nghttp3_err_infer_quic_app_error_code.body = [] := by
-          simp [errTU_fn_nghttp3_err_infer_quic_app_error_code, collectFnStatics]
-        have hs2 : collectFnStatics errTU_fn_nghttp3_err_is_fatal.body = [] := by
-          simp [errTU_fn_nghttp3_err_is_fatal, collectFnStatics]
-        have hv0 : collectFnStatics vecTU_fn_nghttp3_vec_len.body = [] := by
-          simp [vecTU_fn_nghttp3_vec_len, collectFnStatics]
-        have hv1 : collectFnStatics vecTU_fn_nghttp3_vec_len_uvarint.body = [] := by
-          simp [vecTU_fn_nghttp3_vec_len_uvarint, collectFnStatics]
-        have hm0 : collectFnStatics memTU_fn_default_malloc.body = [] := by
-          simp [memTU_fn_default_malloc, collectFnStatics]
-        have hm1 : collectFnStatics memTU_fn_default_free.body = [] := by
-          simp [memTU_fn_default_free, collectFnStatics]
-        have hm2 : collectFnStatics memTU_fn_default_calloc.body = [] := by
-          simp [memTU_fn_default_calloc, collectFnStatics]
-        have hm3 : collectFnStatics memTU_fn_default_realloc.body = [] := by
-          simp [memTU_fn_default_realloc, collectFnStatics]
-        have hm4 : collectFnStatics memTU_fn_nghttp3_mem_default.body = [] := by
-          simp [memTU_fn_nghttp3_mem_default, collectFnStatics]
-        have hm5 : collectFnStatics memTU_fn_nghttp3_mem_malloc.body = [] := by
-          simp [memTU_fn_nghttp3_mem_malloc, collectFnStatics]
-        have hm6 : collectFnStatics memTU_fn_nghttp3_mem_free.body = [] := by
-          simp [memTU_fn_nghttp3_mem_free, collectFnStatics]
-        have hm7 : collectFnStatics memTU_fn_nghttp3_mem_calloc.body = [] := by
-          simp [memTU_fn_nghttp3_mem_calloc, collectFnStatics]
-        have hm8 : collectFnStatics memTU_fn_nghttp3_mem_realloc.body = [] := by
-          simp [memTU_fn_nghttp3_mem_realloc, collectFnStatics]
-        have hb0 : collectFnStatics bufTU_fn_nghttp3_buf_init.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_init, collectFnStatics]
-        have hb1 : collectFnStatics bufTU_fn_nghttp3_buf_wrap_init.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_wrap_init, collectFnStatics]
-        have hb2 : collectFnStatics bufTU_fn_nghttp3_buf_free.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_free, collectFnStatics]
-        have hb3 : collectFnStatics bufTU_fn_nghttp3_buf_left.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_left, collectFnStatics]
-        have hb4 : collectFnStatics bufTU_fn_nghttp3_buf_len.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_len, collectFnStatics]
-        have hb5 : collectFnStatics bufTU_fn_nghttp3_buf_cap.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_cap, collectFnStatics]
-        have hb6 : collectFnStatics bufTU_fn_nghttp3_buf_offset.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_offset, collectFnStatics]
-        have hb7 : collectFnStatics bufTU_fn_nghttp3_buf_reset.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_reset, collectFnStatics]
-        have hb8 : collectFnStatics bufTU_fn_nghttp3_buf_reserve.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_reserve, collectFnStatics]
-        have hb9 : collectFnStatics bufTU_fn_nghttp3_buf_swap.body = [] := by
-          simp [bufTU_fn_nghttp3_buf_swap, collectFnStatics]
-        have hb10 : collectFnStatics bufTU_fn_nghttp3_typed_buf_init.body = [] := by
-          simp [bufTU_fn_nghttp3_typed_buf_init, collectFnStatics]
-        have hb11 : collectFnStatics bufTU_fn_nghttp3_typed_buf_shared_init.body = [] := by
-          simp [bufTU_fn_nghttp3_typed_buf_shared_init, collectFnStatics]
-        have hr0 : collectFnStatics rangeTU_fn_nghttp3_range_init.body = [] := by
-          simp [rangeTU_fn_nghttp3_range_init, collectFnStatics]
-        have hr1 : collectFnStatics rangeTU_fn_nghttp3_range_intersect.body = [] := by
-          simp [rangeTU_fn_nghttp3_range_intersect, collectFnStatics]
-        have hr2 : collectFnStatics rangeTU_fn_nghttp3_range_len.body = [] := by
-          simp [rangeTU_fn_nghttp3_range_len, collectFnStatics]
-        have hr3 : collectFnStatics rangeTU_fn_nghttp3_range_eq.body = [] := by
-          simp [rangeTU_fn_nghttp3_range_eq, collectFnStatics]
-        have hr4 : collectFnStatics rangeTU_fn_nghttp3_range_cut.body = [] := by
-          simp [rangeTU_fn_nghttp3_range_cut, collectFnStatics]
-        have hr5 : collectFnStatics rangeTU_fn_nghttp3_range_not_after.body = [] := by
-          simp [rangeTU_fn_nghttp3_range_not_after, collectFnStatics]
-        have ho0 : collectFnStatics oplTU_fn_nghttp3_opl_init.body = [] := by
-          simp [oplTU_fn_nghttp3_opl_init, collectFnStatics]
-        have ho1 : collectFnStatics oplTU_fn_nghttp3_opl_push.body = [] := by
-          simp [oplTU_fn_nghttp3_opl_push, collectFnStatics]
-        have ho2 : collectFnStatics oplTU_fn_nghttp3_opl_pop.body = [] := by
-          simp [oplTU_fn_nghttp3_opl_pop, collectFnStatics]
-        have ho3 : collectFnStatics oplTU_fn_nghttp3_opl_clear.body = [] := by
-          simp [oplTU_fn_nghttp3_opl_clear, collectFnStatics]
-        have hst0 : collectFnStatics strTU_fn_nghttp3_cpymem.body = [] := by
-          simp [strTU_fn_nghttp3_cpymem, collectFnStatics]
-        have hst1 : collectFnStatics strTU_fn_nghttp3_downcase.body = [] := by
-          simp [strTU_fn_nghttp3_downcase, collectFnStatics]
-        simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, hv0, hv1,
-          hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8,
-          hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hb8, hb9, hb10, hb11,
-          hr0, hr1, hr2, hr3, hr4, hr5, ho0, ho1, ho2, ho3, hst0, hst1,
-          List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
-        rfl
+        dsimp only [bind, Option.bind, memTU_global_mem_default, versionTU_global_version]
+        rw [show [("nghttp3_downcase_tbl", 5, downcaseTblTy), ("inibuf", 4, inibufTy),
+          ("mem_default", 3, CTy.typedef "nghttp3_mem" (CTy.structTy "nghttp3_mem")),
+          ("version", 1, CTy.typedef "nghttp3_info" (CTy.structTy "nghttp3_info")),
+          ("errno", 0, CTy.int IntKind.i32)] = initEnv from rfl]
+        rw [initStatics_all_noStatic sb str (progOfTUs Nghttp3.contractedFiles) initEnv 0 1
+          (initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1) [] _ (by decide)]
+        simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq, linked, baseProg,
+          and_true]
+        congr 1
+        funext k
+        exact lookup_empty_foldl [] _ (fun _ => rfl) k
       · rfl
     · rfl
   · rfl
@@ -1010,5 +991,47 @@ theorem str_init_facts {gb sb str eb prog env m0 os0}
     simp only [hlo, hhi, hmod1, hpos1, decide_true, beq_self_eq_true, Bool.and_self,
       guard, ↓reduceIte, pure, Pure.pure, hbyte]
     simp [Mem.decodeInt, Mem.decodeInt.go, IntKind.bytes, IntKind.bits]
+
+theorem conv_link {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fns "nghttp3_get_uvarint" = some convTU_fn_nghttp3_get_uvarint ∧
+     prog.fnProtos "nghttp3_get_uvarint" = some (.ptr (.const_ u8Ty), [.ptr u64Ty, .ptr (.const_ u8Ty)], false) ∧
+     prog.fns "nghttp3_get_uvarintlen" = some convTU_fn_nghttp3_get_uvarintlen ∧
+     prog.fnProtos "nghttp3_get_uvarintlen" = some (sizeTy, [.ptr (.const_ u8Ty)], false) ∧
+     prog.fns "nghttp3_get_varint" = some convTU_fn_nghttp3_get_varint ∧
+     prog.fnProtos "nghttp3_get_varint" = some (.ptr (.const_ u8Ty), [.ptr (.typedef "int64_t" (.int .i64)), .ptr (.const_ u8Ty)], false) ∧
+     prog.fns "nghttp3_put_uvarint" = some convTU_fn_nghttp3_put_uvarint ∧
+     prog.fnProtos "nghttp3_put_uvarint" = some (.ptr u8Ty, [.ptr u8Ty, u64Ty], false) ∧
+     prog.fns "nghttp3_put_uvarintlen" = some convTU_fn_nghttp3_put_uvarintlen ∧
+     prog.fnProtos "nghttp3_put_uvarintlen" = some (sizeTy, [u64Ty], false)) ∧
+    (prog.fns "nghttp3_put_uint64be" = some convTU_fn_nghttp3_put_uint64be ∧
+     prog.fnProtos "nghttp3_put_uint64be" = some (.ptr u8Ty, [.ptr u8Ty, u64Ty], false) ∧
+     prog.fns "nghttp3_put_uint32be" = some convTU_fn_nghttp3_put_uint32be ∧
+     prog.fnProtos "nghttp3_put_uint32be" = some (.ptr u8Ty, [.ptr u8Ty, .typedef "uint32_t" (.int .u32)], false) ∧
+     prog.fns "nghttp3_put_uint16be" = some convTU_fn_nghttp3_put_uint16be ∧
+     prog.fnProtos "nghttp3_put_uint16be" = some (.ptr u8Ty, [.ptr u8Ty, .typedef "uint16_t" (.int .u16)], false) ∧
+     prog.fns "nghttp3_ord_stream_id" = some convTU_fn_nghttp3_ord_stream_id ∧
+     prog.fns "nghttp3_cpymem" = some strTU_fn_nghttp3_cpymem ∧
+     prog.fnProtos "nghttp3_cpymem" = some (.ptr u8Ty, [.ptr u8Ty, .ptr (.const_ u8Ty), sizeTy], false) ∧
+     prog.fns "memcpy" = none ∧
+     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false)) ∧
+    ((∀ f, prog.fnStatics f = []) ∧
+     prog.globalEnv = initEnv ∧
+     (∀ x, enumConst? prog.tags x = none) ∧
+     sizeofTy prog.tags u8Ty = 1 ∧
+     sizeofTy prog.tags (.const_ u8Ty) = 1) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨fun _ => rfl, rfl, ?_, ?_, ?_⟩⟩
+  · intro x
+    rw [show linked.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields), ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields), ("nghttp3_opl", .structDef oplFields)] from rfl]
+    simp only [enumConst?]
+  · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
 
 end Nghttp3.Proof
