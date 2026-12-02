@@ -6,3 +6,4 @@ import SepLogic.PCM.WP
 import SepLogic.PCM.LayoutDerive
 import SepLogic.PCM.Predicates
 import SepLogic.PCM.DRF
+import SepLogic.PCM.AutoPCM

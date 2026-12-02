@@ -169,6 +169,32 @@ class TestTriageFunctions(unittest.TestCase):
         self.assertEqual(psl["str_is_ascii"].tier, "CLASS_3_SIMPLE_LOOP")
         self.assertEqual(psl["psl_load_fp"].tier, "CLASS_4_HARD")
 
+    def test_star_write_decl_not_false_positive(self) -> None:
+        src = r"""
+import C99.DSL
+namespace StarDecl
+open C99 Machine
+c_tu_begin starTU "star.c"
+c_fn unsigned int sum_end(const unsigned int *s, unsigned long n) {
+  const unsigned int *s_end = s + n;
+  unsigned int acc = 0;
+  while (s < s_end) { acc += *s++; }
+  return acc;
+}
+c_fn void write_deref(unsigned int *p, unsigned int v) {
+  *p = v;
+}
+c_tu_end starTU
+end StarDecl
+"""
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "star.c.lean").write_text(src, encoding="utf-8")
+            _, records, _, _ = tf.analyze_project("StarDecl", d)
+            by_name = {r.name: r for r in records}
+            self.assertFalse(by_name["sum_end"].features.has_ptr_write)
+            self.assertTrue(by_name["write_deref"].features.has_ptr_write)
+
 
 if __name__ == "__main__":
     unittest.main()

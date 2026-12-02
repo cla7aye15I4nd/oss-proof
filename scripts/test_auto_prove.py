@@ -325,6 +325,117 @@ class TestAutoProve(unittest.TestCase):
             self.assertEqual(summary["total_functions"], 2)
             self.assertEqual(summary["proved_pass1"], 2)
 
+    def test_pcm_engine_nested_struct_global_set_and_m8_cstr(self) -> None:
+        src = r"""
+import C99.DSL
+namespace Demo.PCM
+open C99 Machine
+
+c_struct complex_s {
+  void *head;
+  unsigned int flags : 3;
+  struct { int inner_a; } nested;
+  unsigned char buf[16];
+  unsigned long count;
+};
+
+c_struct range_s {
+  unsigned long begin;
+  unsigned long end;
+};
+
+c_global static int log_level = 0;
+
+c_tu_begin pcmTU "pcm.c"
+
+c_fn const char *err_str(int code) {
+  switch (code) {
+  case 0: return "OK";
+  default: return "ERR";
+  }
+}
+
+c_fn void set_log_level(int lvl) {
+  log_level = lvl;
+}
+
+c_fn unsigned long get_count(const struct complex_s *p) {
+  return p->count;
+}
+
+c_fn void *get_head_opt(const struct complex_s *p) {
+  if (!p) return (void *)0;
+  return p->head;
+}
+
+c_fn void init_range(struct range_s *r, unsigned long b, unsigned long e) {
+  r->begin = b;
+  r->end = e;
+}
+
+c_fn int range_eq(const struct range_s *a, const struct range_s *b) {
+  return a->begin == b->begin && a->end == b->end;
+}
+
+c_fn unsigned int read_u32(const unsigned int *p) {
+  return *p;
+}
+
+c_tu_end pcmTU
+end Demo.PCM
+"""
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            src_dir = d / "src"
+            src_dir.mkdir()
+            (src_dir / "pcm.c.lean").write_text(src, encoding="utf-8")
+
+            # Verify balanced-brace struct parsing captures fields around nested anonymous struct
+            meta = gs.scan_project_decls(src_dir)
+            self.assertIn("complex_s", meta.structs)
+            field_names = {f.name for f in meta.structs["complex_s"].fields}
+            self.assertIn("head", field_names)
+            self.assertIn("count", field_names)
+            self.assertTrue(meta.structs["complex_s"].has_bitfield)
+            self.assertTrue(meta.structs["complex_s"].has_nested_agg)
+
+            # Verify legacy seplogic skips mutating global setter instead of emitting bogus c1_global_get
+            _, recs, sccs, _ = tf.analyze_project("DemoPCM", src_dir)
+            all_fns = {r.name: r for r in recs}
+            g_set_legacy = gs.synthesize_fn_spec(all_fns["set_log_level"], meta, {}, all_fns, engine="seplogic")
+            self.assertFalse(g_set_legacy.is_provable)
+
+            # Verify PCM engine synthesizes ALL 7 functions with M3/M8 upgrades!
+            def ok_checker(path: Path, _timeout: int) -> ap.LeanCheckResult:
+                v = ap.check_soundness(path.read_text(encoding="utf-8"))
+                return ap.LeanCheckResult(v is None, 0.01, 0 if v is None else 2, "", v or "", v or "", v)
+
+            out_pcm = d / "out_pcm"
+            summary = ap.run_pipeline(
+                project="DemoPCM",
+                directory=src_dir,
+                out_dir=out_pcm,
+                jobs=1,
+                checker_fn=ok_checker,
+                engine="pcm",
+            )
+            self.assertEqual(summary["proved_pass1"], 7)
+            by_fn = {f["name"]: f for f in summary["functions"]}
+            self.assertEqual(by_fn["err_str"]["pattern"], "c0_str_switch_pcm")
+            self.assertEqual(by_fn["set_log_level"]["pattern"], "c1_global_set_pcm")
+            self.assertEqual(by_fn["get_count"]["pattern"], "c1_struct_get_pcm")
+            self.assertEqual(by_fn["get_head_opt"]["pattern"], "c1_null_struct_get_pcm")
+            self.assertEqual(by_fn["init_range"]["pattern"], "c1_struct_multi_set_pcm")
+            self.assertEqual(by_fn["range_eq"]["pattern"], "c1_multi_struct_get_pcm")
+            self.assertEqual(by_fn["read_u32"]["pattern"], "c1_scalar_ptr_get_pcm")
+
+            lean_out = (out_pcm / "verified" / "Auto_pcm.lean").read_text(encoding="utf-8")
+            self.assertIn("import SepLogic.PCM", lean_out)
+            self.assertIn("CStrVal rv Frac.full bs", lean_out)
+            self.assertIn("PointsToRW", lean_out)
+            self.assertIn("OptStruct", lean_out)
+            self.assertIn("ptrDiffLimit", lean_out)
+
 
 if __name__ == "__main__":
     unittest.main()

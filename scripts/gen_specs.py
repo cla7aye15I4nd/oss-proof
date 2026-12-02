@@ -68,6 +68,7 @@ class StructInfo:
     fields: list[StructFieldInfo]
     has_bitfield: bool = False
     has_nested_agg: bool = False
+    is_union: bool = False
 
 
 @dataclass
@@ -125,6 +126,12 @@ def _eval_int_const(expr: str, env: dict[str, int]) -> int | None:
         return int(s, 0)
     if s in env:
         return env[s]
+    # Strip simple leading C integer casts like `(int)` / `(unsigned long)` / `(uint32_t)`
+    s = re.sub(
+        r"\(\s*(?:(?:signed|unsigned|short|long|int|char|size_t|uint\d+_t|int\d+_t)\s*)+\)",
+        " ",
+        s,
+    )
     # Simple arithmetic over already-known enum constants / literals (e.g. `1 << 4`, `A + 1`)
     tokens = re.findall(r"[A-Za-z_][A-Za-z0-9_]*|0[xX][0-9A-Fa-f]+|\d+|[()+\-*/|&^<>~]", s)
     if not tokens:
@@ -138,6 +145,9 @@ def _eval_int_const(expr: str, env: dict[str, int]) -> int | None:
         else:
             rebuilt.append(tok)
     expr_py = " ".join(rebuilt).replace("< <", "<<").replace("> >", ">>").replace("/", "//")
+    # Reject malformed adjacent parens/literals like `) (` or `1 (` that trigger Python SyntaxWarning
+    if re.search(r"(?:\)|\d)\s*\(", expr_py):
+        return None
     try:
         val = eval(expr_py, {"__builtins__": {}}, {})  # noqa: S307
         return int(val) if isinstance(val, int) else None
@@ -311,11 +321,50 @@ def c_type_to_lean_cty(
         sk = ".int .u32" if is_u else ".int .i32"
         return wrap_const(f'.enumTy "{norm}" {"true" if is_u else "false"}'), sk
 
-    # Struct typedef directly matching known struct
+    # Struct/union typedef directly matching known aggregate
     if norm in meta.structs:
-        return wrap_const(f'.structTy "{meta.structs[norm].tag}"'), None
+        si = meta.structs[norm]
+        ctor = ".unionTy" if si.is_union else ".structTy"
+        return wrap_const(f'{ctor} "{si.tag}"'), None
 
     return wrap_const(".void"), None
+
+
+def _extract_balanced_brace_body(txt: str, open_brace_idx: int) -> tuple[str, int] | None:
+    """Given the index of `{` in `txt`, return `(inner_body, close_brace_idx)` or None."""
+    n = len(txt)
+    if open_brace_idx >= n or txt[open_brace_idx] != "{":
+        return None
+    depth = 0
+    i = open_brace_idx
+    while i < n:
+        ch = txt[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return txt[open_brace_idx + 1 : i], i
+        i += 1
+    return None
+
+
+def _split_top_level_semicolons(body: str) -> list[str]:
+    """Split a struct/union body at top-level `;` (brace depth 0)."""
+    parts: list[str] = []
+    start = 0
+    depth = 0
+    for idx, ch in enumerate(body):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        elif ch == ";" and depth == 0:
+            parts.append(body[start:idx])
+            start = idx + 1
+    if start < len(body):
+        parts.append(body[start:])
+    return parts
 
 
 def scan_project_decls(code_dir: Path) -> ProjectDeclMeta:
@@ -362,34 +411,58 @@ def scan_project_decls(code_dir: Path) -> ProjectDeclMeta:
             if alias not in meta.typedefs:
                 meta.typedefs[alias] = target
 
-    # Pass 2: structs (`c_struct tag { ... };` and `c_typedef struct [tag] { ... } alias;`)
+    # Pass 2: structs & unions with balanced-brace scanning (handles nested anonymous aggregates!)
     for txt in raw_texts:
-        for m in re.finditer(
-            r"\bc_struct\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}\s*;",
-            txt,
-            re.S,
-        ):
-            tag = m.group(1)
-            fields, has_bf, has_agg = _parse_struct_fields(m.group(2), meta)
-            si = StructInfo(tag=tag, aliases=[tag], fields=fields, has_bitfield=has_bf, has_nested_agg=has_agg)
+        # `c_struct tag { ... };` and `c_union tag { ... };`
+        for m in re.finditer(r"\b(c_struct|c_union)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{", txt):
+            is_u = m.group(1) == "c_union"
+            tag = m.group(2)
+            extracted = _extract_balanced_brace_body(txt, m.end() - 1)
+            if extracted is None:
+                continue
+            body_str, close_idx = extracted
+            tail = txt[close_idx + 1 : close_idx + 20].lstrip()
+            if not tail.startswith(";"):
+                continue
+            fields, has_bf, has_agg = _parse_struct_fields(body_str, meta)
+            si = StructInfo(
+                tag=tag,
+                aliases=[tag],
+                fields=fields,
+                has_bitfield=has_bf,
+                has_nested_agg=has_agg,
+                is_union=is_u,
+            )
             meta.structs[tag] = si
 
-        for m in re.finditer(
-            r"\bc_typedef\s+struct\s*([A-Za-z_][A-Za-z0-9_]*)?\s*\{([^}]*)\}\s*([A-Za-z_][A-Za-z0-9_]*)\s*;",
-            txt,
-            re.S,
-        ):
-            tag = m.group(1) or m.group(3)
-            alias = m.group(3)
-            fields, has_bf, has_agg = _parse_struct_fields(m.group(2), meta)
-            si = StructInfo(tag=tag, aliases=[tag, alias], fields=fields, has_bitfield=has_bf, has_nested_agg=has_agg)
+        # `c_typedef struct|union [tag] { ... } alias;`
+        for m in re.finditer(r"\bc_typedef\s+(struct|union)\s*([A-Za-z_][A-Za-z0-9_]*)?\s*\{", txt):
+            is_u = m.group(1) == "union"
+            extracted = _extract_balanced_brace_body(txt, m.end() - 1)
+            if extracted is None:
+                continue
+            body_str, close_idx = extracted
+            m_alias = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*;", txt[close_idx + 1 : close_idx + 120])
+            if not m_alias:
+                continue
+            alias = m_alias.group(1)
+            tag = m.group(2) or alias
+            fields, has_bf, has_agg = _parse_struct_fields(body_str, meta)
+            si = StructInfo(
+                tag=tag,
+                aliases=[tag, alias],
+                fields=fields,
+                has_bitfield=has_bf,
+                has_nested_agg=has_agg,
+                is_union=is_u,
+            )
             meta.structs[tag] = si
             meta.structs[alias] = si
-            meta.typedefs[alias] = f"struct {tag}"
+            meta.typedefs[alias] = f"{'union' if is_u else 'struct'} {tag}"
 
-    # Link struct typedef aliases (`c_typedef struct foo bar;`)
+    # Link struct/union typedef aliases (`c_typedef struct foo bar;` / `c_typedef union foo bar;`)
     for alias, target in list(meta.typedefs.items()):
-        m_st = re.match(r"^struct\s+([A-Za-z_][A-Za-z0-9_]*)$", target)
+        m_st = re.match(r"^(?:struct|union)\s+([A-Za-z_][A-Za-z0-9_]*)$", target)
         if m_st and m_st.group(1) in meta.structs:
             si = meta.structs[m_st.group(1)]
             if alias not in si.aliases:
@@ -414,9 +487,12 @@ def _parse_struct_fields(
     fields: list[StructFieldInfo] = []
     has_bf = False
     has_agg = False
-    for raw_stmt in body.split(";"):
+    for raw_stmt in _split_top_level_semicolons(body):
         stmt = " ".join(raw_stmt.split())
         if not stmt:
+            continue
+        if "{" in stmt or "}" in stmt:  # nested anonymous struct/union field
+            has_agg = True
             continue
         if ":" in stmt:
             has_bf = True
@@ -597,6 +673,25 @@ def _can_emit_fnvalid_export(has_fnvalid_dep: bool) -> bool:
     return not has_fnvalid_dep
 
 
+def _writes_global(body: str, gname: str) -> bool:
+    """Return True if `body` mutates the global variable `gname`."""
+    assign_op = r"(?:[+\-*/%&|^]|<<|>>)?=(?!=)"
+    return bool(
+        re.search(rf"(?<!->)(?<!\.)\b{re.escape(gname)}\s*{assign_op}", body)
+        or re.search(rf"(?:\+\+|--)\s*{re.escape(gname)}\b|\b{re.escape(gname)}\s*(?:\+\+|--)", body)
+    )
+
+
+def _returns_only_string_literals(fn: "tf.FnRecord") -> bool:
+    """Return True if `fn` returns `const char *` / `char *` and EVERY `return` returns a string literal."""
+    if not re.match(r"^(?:const\s+)?char\s*\*$", " ".join(fn.ret_type.split())):
+        return False
+    rets = re.findall(r"\breturn\s+([^;]+);", fn.body)
+    if not rets:
+        return False
+    return all(re.match(r'^"(?:\\.|[^"\\])*"$', r.strip()) for r in rets)
+
+
 def synthesize_fn_spec(
     fn: "tf.FnRecord",
     meta: ProjectDeclMeta,
@@ -605,9 +700,13 @@ def synthesize_fn_spec(
     *,
     prefer_ret_canon: bool = True,
     compat_c0_tactics: bool = False,
+    engine: str = "seplogic",
 ) -> GeneratedSpec:
-    """Synthesize a candidate `FnSpec` + zero-`sorry` Lean proof (or structured template)
+    """Synthesize a candidate `FnSpec`/`PCMFnSpec` + zero-`sorry` Lean proof (or structured template)
     for a single triaged function `fn`."""
+    if engine == "pcm":
+        return _synthesize_fn_spec_pcm(fn, meta, known_specs, all_fns)
+
     sym = _fn_sym(fn)
     ident = sanitize_ident(fn.name)
     spec_name = f"{ident}AutoSpec"
@@ -717,11 +816,12 @@ def synthesize_fn_spec(
     # CLASS_1_ACCESSOR: global getters, pure-helper callers, struct accessors
     # ------------------------------------------------------------------
     if fn.tier == "CLASS_1_ACCESSOR":
-        # Sub-pattern 1a/1b: static global getter (no pointer deref, no pointer write, no calls)
+        # Sub-pattern 1a/1b: static global getter (no pointer deref, no pointer write, no global write, no calls)
         if (
             fn.features.uses_globals
             and not fn.features.has_ptr_deref
             and not fn.features.has_ptr_write
+            and not any(_writes_global(fn.body, gname) for gname in fn.features.uses_globals)
             and not fn.internal_calls
             and not fn.external_calls
         ):
@@ -1472,32 +1572,49 @@ def _try_synth_simple_loop(
     return None
 
 
-def _make_template(fn: "tf.FnRecord") -> GeneratedSpec:
+def _make_template(fn: "tf.FnRecord", *, engine: str = "seplogic") -> GeneratedSpec:
     sym = _fn_sym(fn)
     ident = sanitize_ident(fn.name)
     spec_name = f"{ident}Spec"
     body_thm = f"{ident}_body"
     callees = fn.internal_calls + fn.external_calls
     globs = ", ".join(fn.features.uses_globals) or "none"
-    guard_line = "  c_null_guard\n" if fn.features.has_null_guard else ""
     extra_meta = f"globals: {globs}" if fn.tier == "CLASS_1_ACCESSOR" else f"callees: {', '.join(callees) or 'none'}"
-    comment_block = "\n".join([
-        f"/- TEMPLATE (`{fn.tier}`: {'; '.join(fn.reasons)}; {extra_meta})",
-        f"def {spec_name} : FnSpec where",
-        f"  paramTys := {sym}.params.map (·.ty)",
-        f"  retTy := {sym}.retTy",
-        f"  pre := fun _ _ => emp -- TODO: supply small-footprint spatial precondition / frame invariant",
-        f"  post := fun _ _ rv => hpure (RetCanon {sym}.retTy rv)",
-        "",
-        f"theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
-        f"    {{G : PMem}} {{n : Nat}} :",
-        f'    BodyValid prog cfg ext G n "{fn.name}" {sym} {spec_name} := by',
-        f"  c_enter_atoms",
-        f"{guard_line}  -- TODO: discharge residual proof obligations",
-        f"  c_struct_steps",
-        f"  all_goals c_struct_exit",
-        "-/",
-    ])
+    if engine == "pcm":
+        comment_block = "\n".join([
+            f"/- PCM TEMPLATE (`{fn.tier}`: {'; '.join(fn.reasons)}; {extra_meta})",
+            f"def {spec_name} : PCMFnSpec where",
+            f"  paramTys := {sym}.params.map (·.ty)",
+            f"  retTy := {sym}.retTy",
+            f"  pre := fun _ _ => pemp -- TODO: supply byte-granular PCM spatial precondition (arbitrary offset / OptUninitSlice)",
+            f"  post := fun _ _ rv => ⌜PCMRetCanon {sym}.retTy rv⌝",
+            "",
+            f"theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}} {{n : Nat}} :",
+            f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} {spec_name} := by',
+            f"  pcm_enter",
+            f"  -- TODO: discharge residual PCM goals (e.g. `WP.while_framed` / `WP.call_args_pcm`)",
+            f"  pcm_steps",
+            "-/",
+        ])
+    else:
+        guard_line = "  c_null_guard\n" if fn.features.has_null_guard else ""
+        comment_block = "\n".join([
+            f"/- TEMPLATE (`{fn.tier}`: {'; '.join(fn.reasons)}; {extra_meta})",
+            f"def {spec_name} : FnSpec where",
+            f"  paramTys := {sym}.params.map (·.ty)",
+            f"  retTy := {sym}.retTy",
+            f"  pre := fun _ _ => emp -- TODO: supply small-footprint spatial precondition / frame invariant",
+            f"  post := fun _ _ rv => hpure (RetCanon {sym}.retTy rv)",
+            "",
+            f"theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+            f"    {{G : PMem}} {{n : Nat}} :",
+            f'    BodyValid prog cfg ext G n "{fn.name}" {sym} {spec_name} := by',
+            f"  c_enter_atoms",
+            f"{guard_line}  -- TODO: discharge residual proof obligations",
+            f"  c_struct_steps",
+            f"  all_goals c_struct_exit",
+            "-/",
+        ])
     return GeneratedSpec(
         fn_name=fn.name,
         tier=fn.tier,
@@ -1515,6 +1632,780 @@ def _make_template(fn: "tf.FnRecord") -> GeneratedSpec:
     )
 
 
+# ---------------------------------------------------------------------------
+# `SepLogic.PCM` (`--engine pcm`) Specification & Proof Synthesizer
+# ---------------------------------------------------------------------------
+
+
+def _pcm_resolve_struct_ptr(type_str: str, meta: ProjectDeclMeta) -> StructInfo | None:
+    """Resolve a single-level struct/union pointer type string to its `StructInfo`."""
+    if type_str.count("*") != 1:
+        return None
+    base_ty = re.sub(r"\bconst\b", "", type_str).replace("*", "").strip()
+    base_ty = resolve_typedef(base_ty, meta.typedefs)
+    m_st = re.match(r"^(?:struct|union)\s+([A-Za-z_][A-Za-z0-9_]*)$", base_ty)
+    tag = m_st.group(1) if m_st else base_ty
+    return meta.structs.get(tag)
+
+
+def _pcm_struct_cty(si: StructInfo) -> str:
+    return f'.unionTy "{si.tag}"' if si.is_union else f'.structTy "{si.tag}"'
+
+
+def _pcm_tuple_proj(idx: int, total: int, root: str = "g") -> str:
+    """Emit right-nested Lean product projection (`g.1`, `g.2.1`, ..., `g.2...2`)."""
+    if total <= 1:
+        return root
+    prefix = root + (".2" * idx)
+    return prefix if idx == total - 1 else prefix + ".1"
+
+
+def _try_synth_pcm_struct_accessor(
+    fn: "tf.FnRecord",
+    meta: ProjectDeclMeta,
+    enum_refs: list[tuple[str, int]],
+) -> GeneratedSpec | None:
+    """Synthesize a `SepLogic.PCM` arbitrary-offset partial-struct/union accessor proof.
+
+    Key upgrades over legacy `seplogic`:
+      1. Arbitrary pointer offset `o : Nat` with `o + off < ptrDiffLimit` (fixes M3!).
+      2. Partial-struct framing: untouched bitfields, embedded arrays, nested structs,
+         and function-pointer fields NEVER block verification (`fieldLayout?` per accessed field!).
+      3. Supports `.ptr` fields, multi-field getters (1..4 fields), multi-field setters/initializers
+         (1..4 fields), null-guarded getters (`OptStruct`), and 2-struct read-only comparators!
+    """
+    ptr_params = [p for p in fn.params if p.is_ptr]
+    if not ptr_params or len(ptr_params) > 2:
+        return None
+
+    sym = _fn_sym(fn)
+    ident = sanitize_ident(fn.name)
+    spec_name = f"{ident}AutoSpec"
+    body_thm = f"{ident}_auto_body"
+    fnvalid_thm = f"{ident}_auto_fnValid"
+    ehyps = _render_enum_hyps(fn.name, enum_refs)
+
+    # Reject pointer arithmetic on struct pointers (e.g. `p++`)
+    if fn.features.has_ptr_arith:
+        return None
+
+    # ---- Case A: 2-struct read-only comparator (`const struct S *a, const struct T *b`) ----
+    if len(ptr_params) == 2 and len(fn.params) == 2 and not fn.features.has_ptr_write and not fn.features.has_null_guard:
+        p1, p2 = fn.params[0], fn.params[1]
+        s1 = _pcm_resolve_struct_ptr(p1.type_str, meta)
+        s2 = _pcm_resolve_struct_ptr(p2.type_str, meta)
+        if s1 is None or s2 is None or not s1.fields or not s2.fields:
+            return None
+        acc1 = list(dict.fromkeys(re.findall(rf"\b{re.escape(p1.name)}\s*->\s*([A-Za-z_][A-Za-z0-9_]*)", fn.body)))
+        acc2 = list(dict.fromkeys(re.findall(rf"\b{re.escape(p2.name)}\s*->\s*([A-Za-z_][A-Za-z0-9_]*)", fn.body)))
+        if not acc1 or not acc2 or len(acc1) > 4 or len(acc2) > 4:
+            return None
+        if re.search(rf"\b(?:{re.escape(p1.name)}|{re.escape(p2.name)})\s*->\s*[A-Za-z_][A-Za-z0-9_]*\s*(\[|->)", fn.body):
+            return None
+        fm1 = {f.name: f for f in s1.fields}
+        fm2 = {f.name: f for f in s2.fields}
+        if any(a not in fm1 or fm1[a].scalar_kind is None for a in acc1):
+            return None
+        if any(a not in fm2 or fm2[a].scalar_kind is None for a in acc2):
+            return None
+        # Build field layout params/hyps (deduplicating if s1.tag == s2.tag)
+        fl_decls: list[tuple[str, StructInfo, StructFieldInfo]] = []
+        fl_key_to_var: dict[tuple[str, str], str] = {}
+        for si, acc, fm in ((s1, acc1, fm1), (s2, acc2, fm2)):
+            for fname in acc:
+                key = (si.tag, fname)
+                if key not in fl_key_to_var:
+                    vname = f"off_{sanitize_ident(si.tag)}_{sanitize_ident(fname)}"
+                    fl_key_to_var[key] = vname
+                    fl_decls.append((vname, si, fm[fname]))
+        off_params = " ".join(f"({v} : Nat)" for v, _, _ in fl_decls)
+        off_args = " ".join(v for v, _, _ in fl_decls)
+        ghost_names = (
+            ["b1", "o1", "q1"]
+            + [f"v1_{i}" for i in range(len(acc1))]
+            + ["b2", "o2", "q2"]
+            + [f"v2_{i}" for i in range(len(acc2))]
+        )
+        ghost_tys = (
+            ["BlockId", "Nat", "Frac"]
+            + ["Val"] * len(acc1)
+            + ["BlockId", "Nat", "Frac"]
+            + ["Val"] * len(acc2)
+        )
+        lim_conj = (
+            [f"o1 + {fl_key_to_var[(s1.tag, a)]} < ptrDiffLimit" for a in acc1]
+            + [f"o2 + {fl_key_to_var[(s2.tag, a)]} < ptrDiffLimit" for a in acc2]
+        )
+        pts = (
+            [f"PointsTo tags b1 (o1 + {fl_key_to_var[(s1.tag, a)]}) q1 ({fm1[a].lean_cty}) v1_{i}" for i, a in enumerate(acc1)]
+            + [f"PointsTo tags b2 (o2 + {fl_key_to_var[(s2.tag, a)]}) q2 ({fm2[a].lean_cty}) v2_{i}" for i, a in enumerate(acc2)]
+        )
+        pts_str = " ∗\n    ".join(pts)
+        lim_names = [f"_hlim{i}" for i in range(len(lim_conj))]
+        lim_pat = ", ".join(["heq", *lim_names])
+        spec_code = "\n".join([
+            f"/-- Arbitrary-offset 2-struct PCM specification for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+            f"def {spec_name} (tags : TypeEnv) {off_params} : PCMFnSpec where",
+            f"  paramTys := {sym}.params.map (·.ty)",
+            f"  retTy := {sym}.retTy",
+            f"  ghost := {' × '.join(ghost_tys)}",
+            f"  pre := fun g args =>",
+            f"    let ({', '.join(ghost_names)}) := g",
+            f"    ⌜args = [.ptr b1 (Int64.ofInt (o1 : Int)), .ptr b2 (Int64.ofInt (o2 : Int))] ∧ {' ∧ '.join(lim_conj)}⌝ ∗",
+            f"    {pts_str}",
+            f"  post := fun g _ rv =>",
+            f"    let ({', '.join(ghost_names)}) := g",
+            f"    ⌜PCMRetCanon {sym}.retTy rv⌝ ∗",
+            f"    {pts_str}",
+        ])
+        fl_hyps = [f"    {{{v} : Nat}}" for v, _, _ in fl_decls] + [
+            f'    (_hfl_{v} : fieldLayout? prog.tags ({_pcm_struct_cty(si)}) "{fld.name}" = some ({v}, {fld.lean_cty}))'
+            for v, si, fld in fl_decls
+        ]
+        hyp_block = "\n" + "\n".join(ehyps + fl_hyps)
+        body_code = "\n".join([
+            f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+            f"    {{n : Nat}}{hyp_block} :",
+            f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags {off_args}) := by',
+            f"  pcm_enter",
+            f"  rcases _g with ⟨{', '.join(ghost_names)}⟩",
+            f"  have ⟨⟨{lim_pat}⟩, _hSt⟩ := _hSt.elim_pure_sep_right",
+            f"  injection heq with ha1 htail",
+            f"  injection htail with ha2 _",
+            f"  subst ha1; subst ha2",
+            f"  pcm_steps",
+        ])
+        return GeneratedSpec(
+            fn_name=fn.name,
+            tier=fn.tier,
+            pattern="c1_multi_struct_get_pcm",
+            is_provable=True,
+            uses_tags=True,
+            spec_name=spec_name,
+            body_thm=body_thm,
+            fnvalid_thm=fnvalid_thm,
+            tactic_name="pcm_auto_accessor",
+            spec_code=spec_code,
+            body_code=body_code,
+            fnvalid_code="",
+            notes=[f"2-struct arbitrary-offset PCM comparator (`{s1.tag}`, `{s2.tag}`)"],
+        )
+
+    # ---- Case B: Single-struct pointer parameter ----
+    if len(ptr_params) != 1:
+        return None
+    pp = ptr_params[0]
+    p_idx = fn.params.index(pp)
+    si = _pcm_resolve_struct_ptr(pp.type_str, meta)
+    if si is None or not si.fields:
+        return None
+
+    accessed = list(dict.fromkeys(re.findall(rf"\b{re.escape(pp.name)}\s*->\s*([A-Za-z_][A-Za-z0-9_]*)", fn.body)))
+    if not accessed or len(accessed) > 4:
+        return None
+    field_map = {f.name: f for f in si.fields}
+    if any(a not in field_map or field_map[a].scalar_kind is None for a in accessed):
+        return None
+    if re.search(rf"\b{re.escape(pp.name)}\s*->\s*[A-Za-z_][A-Za-z0-9_]*\s*(\[|->)", fn.body):
+        return None
+
+    tag_cty = _pcm_struct_cty(si)
+    off_vars = [f"off_{sanitize_ident(a)}" for a in accessed]
+    off_params = " ".join(f"({v} : Nat)" for v in off_vars)
+    off_args = " ".join(off_vars)
+    fl_hyps = [f"    {{{v} : Nat}}" for v in off_vars] + [
+        f'    (_hfl_{v} : fieldLayout? prog.tags ({tag_cty}) "{a}" = some ({v}, {field_map[a].lean_cty}))'
+        for v, a in zip(off_vars, accessed)
+    ]
+
+    # Case B1: Read-only getter (null-guarded or non-null, single or multi-field, 1+ scalar extra params!)
+    if not fn.features.has_ptr_write:
+        if fn.features.has_null_guard and len(fn.params) == 1 and len(accessed) == 1:
+            f0 = field_map[accessed[0]]
+            ov0 = off_vars[0]
+            spec_code = "\n".join([
+                f"/-- Null-guarded arbitrary-offset PCM struct getter for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                f"def {spec_name} (tags : TypeEnv) ({ov0} : Nat) : PCMFnSpec where",
+                f"  paramTys := {sym}.params.map (·.ty)",
+                f"  retTy := {sym}.retTy",
+                f"  ghost := Val × Frac × Val",
+                f"  pre := fun g args =>",
+                f"    ⌜args = [g.1]⌝ ∗",
+                f"    OptStruct g.1 (fun b o => ⌜o + {ov0} < ptrDiffLimit⌝ ∗ PointsTo tags b (o + {ov0}) g.2.1 ({f0.lean_cty}) g.2.2)",
+                f"  post := fun g _ rv =>",
+                f"    ⌜PCMRetCanon {sym}.retTy rv⌝ ∗",
+                f"    OptStruct g.1 (fun b o => ⌜o + {ov0} < ptrDiffLimit⌝ ∗ PointsTo tags b (o + {ov0}) g.2.1 ({f0.lean_cty}) g.2.2)",
+            ])
+            hyp_block = "\n" + "\n".join(ehyps + fl_hyps)
+            body_code = "\n".join([
+                f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                f"    {{n : Nat}}{hyp_block} :",
+                f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags {ov0}) := by',
+                f"  pcm_enter",
+                f"  rcases _g with ⟨pV, q, hv⟩",
+                f"  dsimp only at _hSt hk",
+                f"  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right",
+                f"  injection heq.symm with harg; subst harg",
+                f"  pcm_steps",
+                f"  obtain ⟨o, rfl, ho, _hSt⟩ := PCMSt.elim_optStruct_ptr (_hSt.conseq (by pcm_frame))",
+                f"  have ⟨_hlim, _hSt⟩ := _hSt.elim_pure_left",
+                f"  pcm_steps",
+                f"  refine (psep_pure_intro_left _hlim (Entails.refl _)).trans (OptStruct.intro_ptr (body := fun b o => ⌜o + {ov0} < ptrDiffLimit⌝ ∗ PointsTo prog.tags b (o + {ov0}) q ({f0.lean_cty}) hv) ho)",
+            ])
+            return GeneratedSpec(
+                fn_name=fn.name,
+                tier=fn.tier,
+                pattern="c1_null_struct_get_pcm",
+                is_provable=True,
+                uses_tags=True,
+                spec_name=spec_name,
+                body_thm=body_thm,
+                fnvalid_thm=fnvalid_thm,
+                tactic_name="pcm_auto_accessor",
+                spec_code=spec_code,
+                body_code=body_code,
+                fnvalid_code="",
+                notes=[f"null-guarded arbitrary-offset PCM getter on `{si.tag}.{f0.name}`"],
+            )
+
+        if not fn.features.has_null_guard and p_idx == 0:
+            ghost_names = ["b", "o", "q"] + [f"v{i}" for i in range(len(accessed))]
+            ghost_tys = ["BlockId", "Nat", "Frac"] + ["Val"] * len(accessed)
+            lim_conj = [f"o + {ov} < ptrDiffLimit" for ov in off_vars]
+            pts = [
+                f"PointsTo tags b (o + {ov}) q ({field_map[a].lean_cty}) v{i}"
+                for i, (ov, a) in enumerate(zip(off_vars, accessed))
+            ]
+            pts_str = " ∗\n    ".join(pts)
+            lim_names = [f"_hlim{i}" for i in range(len(lim_conj))]
+            spec_code = "\n".join([
+                f"/-- Arbitrary-offset partial-struct PCM getter for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                f"def {spec_name} (tags : TypeEnv) {off_params} : PCMFnSpec where",
+                f"  paramTys := {sym}.params.map (·.ty)",
+                f"  retTy := {sym}.retTy",
+                f"  ghost := {' × '.join(ghost_tys)}",
+                f"  pre := fun g args =>",
+                f"    let ({', '.join(ghost_names)}) := g",
+                f"    ⌜args.head? = some (.ptr b (Int64.ofInt (o : Int))) ∧ {' ∧ '.join(lim_conj)}⌝ ∗",
+                f"    {pts_str}",
+                f"  post := fun g _ rv =>",
+                f"    let ({', '.join(ghost_names)}) := g",
+                f"    ⌜PCMRetCanon {sym}.retTy rv⌝ ∗",
+                f"    {pts_str}",
+            ])
+            hyp_block = "\n" + "\n".join(ehyps + fl_hyps)
+            body_code = "\n".join([
+                f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                f"    {{n : Nat}}{hyp_block} :",
+                f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags {off_args}) := by',
+                f"  pcm_enter",
+                f"  rcases _g with ⟨{', '.join(ghost_names)}⟩",
+                f"  have ⟨⟨heq, {', '.join(lim_names)}⟩, _hSt⟩ := _hSt.elim_pure_sep_right",
+                f"  simp only [List.head?_cons, Option.some.injEq] at heq",
+                f"  subst heq",
+                f"  pcm_steps",
+            ])
+            pat = "c1_struct_get_pcm" if len(accessed) == 1 else "c1_struct_multi_get_pcm"
+            return GeneratedSpec(
+                fn_name=fn.name,
+                tier=fn.tier,
+                pattern=pat,
+                is_provable=True,
+                uses_tags=True,
+                spec_name=spec_name,
+                body_thm=body_thm,
+                fnvalid_thm=fnvalid_thm,
+                tactic_name="pcm_auto_accessor",
+                spec_code=spec_code,
+                body_code=body_code,
+                fnvalid_code="",
+                notes=[f"arbitrary-offset partial-struct PCM getter on `{si.tag}` ({', '.join(accessed)})"],
+            )
+
+    # Case B2: Struct setter / initializer (`void set(struct S *p, ...) { p->f0 = ...; }`)
+    if fn.features.has_ptr_write and not fn.features.has_null_guard and fn.ret_type.strip() == "void" and p_idx == 0:
+        # Match direct `p->fld = param;` assignments so postcondition can state exact written values
+        param_idx_map = {p.name: idx for idx, p in enumerate(fn.params)}
+        written_map: dict[str, str] = {}
+        for a in accessed:
+            m_asgn = re.search(rf"\b{re.escape(pp.name)}\s*->\s*{re.escape(a)}\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*;", fn.body)
+            if m_asgn and m_asgn.group(1) in param_idx_map:
+                arg_i = param_idx_map[m_asgn.group(1)]
+                written_map[a] = f"(args[{arg_i}]?.getD .undef)"
+        if len(written_map) == len(accessed):
+            ghost_names = ["b", "o"] + [f"v{i}" for i in range(len(accessed))]
+            post_ghost_names = ["b", "o"] + ["_"] * len(accessed)
+            ghost_tys = ["BlockId", "Nat"] + ["Val"] * len(accessed)
+            lim_conj = [f"o + {ov} < ptrDiffLimit" for ov in off_vars]
+            pre_pts = [
+                f"PointsToRW tags b (o + {ov}) ({field_map[a].lean_cty}) v{i}"
+                for i, (ov, a) in enumerate(zip(off_vars, accessed))
+            ]
+            post_pts = [
+                f"PointsToRW tags b (o + {ov}) ({field_map[a].lean_cty}) {written_map[a]}"
+                for ov, a in zip(off_vars, accessed)
+            ]
+            lim_names = [f"_hlim{i}" for i in range(len(lim_conj))]
+            spec_code = "\n".join([
+                f"/-- Arbitrary-offset partial-struct PCM setter for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                f"def {spec_name} (tags : TypeEnv) {off_params} : PCMFnSpec where",
+                f"  paramTys := {sym}.params.map (·.ty)",
+                f"  retTy := {sym}.retTy",
+                f"  ghost := {' × '.join(ghost_tys)}",
+                f"  pre := fun g args =>",
+                f"    let ({', '.join(ghost_names)}) := g",
+                f"    ⌜args.head? = some (.ptr b (Int64.ofInt (o : Int))) ∧ {' ∧ '.join(lim_conj)}⌝ ∗",
+                f"    {' ∗\n    '.join(pre_pts)}",
+                f"  post := fun g args rv =>",
+                f"    let ({', '.join(post_ghost_names)}) := g",
+                f"    ⌜rv = .void⌝ ∗",
+                f"    {' ∗\n    '.join(post_pts)}",
+            ])
+            hyp_block = "\n" + "\n".join(ehyps + fl_hyps)
+            body_code = "\n".join([
+                f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                f"    {{n : Nat}}{hyp_block} :",
+                f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags {off_args}) := by',
+                f"  pcm_enter",
+                f"  rcases _g with ⟨{', '.join(ghost_names)}⟩",
+                f"  have ⟨⟨heq, {', '.join(lim_names)}⟩, _hSt⟩ := _hSt.elim_pure_sep_right",
+                f"  simp only [List.head?_cons, Option.some.injEq] at heq",
+                f"  subst heq",
+                f"  pcm_steps",
+            ])
+            pat = "c1_struct_set_pcm" if len(accessed) == 1 else "c1_struct_multi_set_pcm"
+            return GeneratedSpec(
+                fn_name=fn.name,
+                tier=fn.tier,
+                pattern=pat,
+                is_provable=True,
+                uses_tags=True,
+                spec_name=spec_name,
+                body_thm=body_thm,
+                fnvalid_thm=fnvalid_thm,
+                tactic_name="pcm_auto_accessor",
+                spec_code=spec_code,
+                body_code=body_code,
+                fnvalid_code="",
+                notes=[f"arbitrary-offset partial-struct PCM setter on `{si.tag}` ({', '.join(accessed)})"],
+            )
+
+    return None
+
+
+def _try_synth_pcm_scalar_ptr_accessor(
+    fn: "tf.FnRecord",
+    meta: ProjectDeclMeta,
+    enum_refs: list[tuple[str, int]],
+) -> GeneratedSpec | None:
+    """Synthesize an arbitrary-offset PCM getter/setter for a scalar pointer deref (`*p`)."""
+    ptr_params = [p for p in fn.params if p.is_ptr]
+    if len(ptr_params) != 1 or fn.features.has_null_guard or fn.features.has_ptr_arith:
+        return None
+    pp = ptr_params[0]
+    if fn.params.index(pp) != 0:
+        return None
+    if pp.type_str.count("*") != 1:
+        return None
+    # Reject array indexing `p[i]` here (only direct `*p` deref)
+    if re.search(rf"\b{re.escape(pp.name)}\s*\[", fn.body):
+        return None
+    if not re.search(rf"\*\s*{re.escape(pp.name)}\b", fn.body):
+        return None
+    base_ty = re.sub(r"\bconst\b", "", pp.type_str).replace("*", "").strip()
+    el_cty, el_sk = c_type_to_lean_cty(base_ty, meta)
+    if el_sk is None:
+        return None
+
+    sym = _fn_sym(fn)
+    ident = sanitize_ident(fn.name)
+    spec_name = f"{ident}AutoSpec"
+    body_thm = f"{ident}_auto_body"
+    fnvalid_thm = f"{ident}_auto_fnValid"
+    ehyps = _render_enum_hyps(fn.name, enum_refs)
+    hyp_block = ("\n" + "\n".join(ehyps)) if ehyps else ""
+
+    if not fn.features.has_ptr_write:
+        spec_code = "\n".join([
+            f"/-- Arbitrary-offset scalar-pointer PCM getter for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+            f"def {spec_name} (tags : TypeEnv) : PCMFnSpec where",
+            f"  paramTys := {sym}.params.map (·.ty)",
+            f"  retTy := {sym}.retTy",
+            f"  ghost := BlockId × Nat × Frac × Val",
+            f"  pre := fun g args =>",
+            f"    let (b, o, q, v) := g",
+            f"    ⌜args.head? = some (.ptr b (Int64.ofInt (o : Int))) ∧ o < ptrDiffLimit⌝ ∗",
+            f"    PointsTo tags b o q ({el_cty}) v",
+            f"  post := fun g _ rv =>",
+            f"    let (b, o, q, v) := g",
+            f"    ⌜PCMRetCanon {sym}.retTy rv⌝ ∗",
+            f"    PointsTo tags b o q ({el_cty}) v",
+        ])
+        body_code = "\n".join([
+            f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+            f"    {{n : Nat}}{hyp_block} :",
+            f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags) := by',
+            f"  pcm_enter",
+            f"  rcases _g with ⟨b, o, q, v⟩",
+            f"  have ⟨⟨heq, _hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right",
+            f"  simp only [List.head?_cons, Option.some.injEq] at heq",
+            f"  subst heq",
+            f"  pcm_steps",
+        ])
+        return GeneratedSpec(
+            fn_name=fn.name,
+            tier=fn.tier,
+            pattern="c1_scalar_ptr_get_pcm",
+            is_provable=True,
+            uses_tags=True,
+            spec_name=spec_name,
+            body_thm=body_thm,
+            fnvalid_thm=fnvalid_thm,
+            tactic_name="pcm_auto_accessor",
+            spec_code=spec_code,
+            body_code=body_code,
+            fnvalid_code="",
+            notes=[f"arbitrary-offset scalar-pointer PCM getter on `*{pp.name}`"],
+        )
+
+    if fn.ret_type.strip() == "void" and len(fn.params) == 2:
+        val_param = fn.params[1]
+        if re.search(rf"\*\s*{re.escape(pp.name)}\s*=\s*{re.escape(val_param.name)}\s*;", fn.body):
+            spec_code = "\n".join([
+                f"/-- Arbitrary-offset scalar-pointer PCM setter for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                f"def {spec_name} (tags : TypeEnv) : PCMFnSpec where",
+                f"  paramTys := {sym}.params.map (·.ty)",
+                f"  retTy := {sym}.retTy",
+                f"  ghost := BlockId × Nat × Val",
+                f"  pre := fun g args =>",
+                f"    let (b, o, v) := g",
+                f"    ⌜args.head? = some (.ptr b (Int64.ofInt (o : Int))) ∧ o < ptrDiffLimit⌝ ∗",
+                f"    PointsToRW tags b o ({el_cty}) v",
+                f"  post := fun g args rv =>",
+                f"    let (b, o, _) := g",
+                f"    ⌜rv = .void⌝ ∗",
+                f"    PointsToRW tags b o ({el_cty}) (args[1]?.getD .undef)",
+            ])
+            body_code = "\n".join([
+                f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                f"    {{n : Nat}}{hyp_block} :",
+                f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags) := by',
+                f"  pcm_enter",
+                f"  rcases _g with ⟨b, o, v⟩",
+                f"  have ⟨⟨heq, _hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right",
+                f"  simp only [List.head?_cons, Option.some.injEq] at heq",
+                f"  subst heq",
+                f"  pcm_steps",
+            ])
+            return GeneratedSpec(
+                fn_name=fn.name,
+                tier=fn.tier,
+                pattern="c1_scalar_ptr_set_pcm",
+                is_provable=True,
+                uses_tags=True,
+                spec_name=spec_name,
+                body_thm=body_thm,
+                fnvalid_thm=fnvalid_thm,
+                tactic_name="pcm_auto_accessor",
+                spec_code=spec_code,
+                body_code=body_code,
+                fnvalid_code="",
+                notes=[f"arbitrary-offset scalar-pointer PCM setter on `*{pp.name}`"],
+            )
+
+    return None
+
+
+def _synthesize_fn_spec_pcm(
+    fn: "tf.FnRecord",
+    meta: ProjectDeclMeta,
+    known_specs: dict[str, GeneratedSpec],
+    all_fns: dict[str, "tf.FnRecord"],
+) -> GeneratedSpec:
+    """Synthesize a `SepLogic.PCM` (`PCMFnSpec` / `PCMBodyValid`) specification & proof."""
+    sym = _fn_sym(fn)
+    ident = sanitize_ident(fn.name)
+    spec_name = f"{ident}AutoSpec"
+    body_thm = f"{ident}_auto_body"
+    fnvalid_thm = f"{ident}_auto_fnValid"
+    enum_refs = _referenced_enum_consts(fn.body, meta)
+    local_statics = _extract_fn_local_statics(fn.body, meta)
+    ehyps = _render_enum_hyps(fn.name, enum_refs)
+
+    # ------------------------------------------------------------------
+    # CLASS_0_TRIVIAL: pure leaves, switches, and M8 `CStrVal` string-literal returns
+    # ------------------------------------------------------------------
+    if fn.tier == "CLASS_0_TRIVIAL":
+        is_cstr = _returns_only_string_literals(fn)
+        post_expr = (
+            "pexists fun bs => CStrVal rv Frac.full bs"
+            if is_cstr
+            else f"⌜PCMRetCanon {sym}.retTy rv⌝"
+        )
+        if local_statics:
+            # Handle addr-only or array function-local statics cleanly
+            ghyps: list[str] = []
+            ok = True
+            for g in local_statics:
+                gid = sanitize_ident(g.name)
+                addr_only = bool(re.search(rf"&\s*{re.escape(g.name)}\b", fn.body)) and not bool(
+                    re.search(rf"(?<!&)\b{re.escape(g.name)}\b", re.sub(rf"&\s*{re.escape(g.name)}\b", "", fn.body))
+                )
+                if addr_only:
+                    ghyps.append(f"    {{b_{gid} : BlockId}} {{ty_{gid} : CTy}}")
+                    ghyps.append(
+                        f'    (_hlook_{gid} : (prog.fnStatics "{fn.name}" ++ prog.globalEnv).lookup "{g.name}" = some (b_{gid}, ty_{gid}))'
+                    )
+                elif g.is_array:
+                    ghyps.append(f"    {{b_{gid} : BlockId}}")
+                    ghyps.append(
+                        f'    (_hlook_{gid} : (prog.fnStatics "{fn.name}" ++ prog.globalEnv).lookup "{g.name}" = some (b_{gid}, {g.lean_cty}))'
+                    )
+                else:
+                    ok = False
+                    break
+            if ok:
+                all_hyps = ehyps + ghyps
+                hyp_block = ("\n" + "\n".join(all_hyps)) if all_hyps else ""
+                spec_code = "\n".join([
+                    f"/-- Small-footprint PCM specification for `{fn.name}` (`CLASS_0_TRIVIAL` + static local). -/",
+                    f"def {spec_name} : PCMFnSpec where",
+                    f"  paramTys := {sym}.params.map (·.ty)",
+                    f"  retTy := {sym}.retTy",
+                    f"  pre := fun _ _ => pemp",
+                    f"  post := fun _ _ rv => {post_expr}",
+                ])
+                body_code = "\n".join([
+                    f"{_hb_prefix(fn, mult=2)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                    f"    {{n : Nat}}{hyp_block} :",
+                    f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} {spec_name} := by',
+                    f"  pcm_auto_leaf",
+                ])
+                return GeneratedSpec(
+                    fn_name=fn.name,
+                    tier=fn.tier,
+                    pattern="c0_switch_static_pcm" if fn.features.has_switch else "c0_static_pcm",
+                    is_provable=True,
+                    uses_tags=False,
+                    spec_name=spec_name,
+                    body_thm=body_thm,
+                    fnvalid_thm=fnvalid_thm,
+                    tactic_name="pcm_auto_leaf",
+                    spec_code=spec_code,
+                    body_code=body_code,
+                    fnvalid_code="",
+                    notes=["PCM leaf/switch with static local"],
+                )
+            return _make_template(fn, engine="pcm")
+
+        spec_code = "\n".join([
+            f"/-- Small-footprint PCM specification for `{fn.name}` (`CLASS_0_TRIVIAL`{', M8 CStrVal' if is_cstr else ''}). -/",
+            f"def {spec_name} : PCMFnSpec where",
+            f"  paramTys := {sym}.params.map (·.ty)",
+            f"  retTy := {sym}.retTy",
+            f"  pre := fun _ _ => pemp",
+            f"  post := fun _ _ rv => {post_expr}",
+        ])
+        hyp_block = ("\n" + "\n".join(ehyps)) if ehyps else ""
+        body_code = "\n".join([
+            f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+            f"    {{n : Nat}}{hyp_block} :",
+            f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} {spec_name} := by',
+            f"  pcm_auto_leaf",
+        ])
+        fnvalid_code = ""
+        if not ehyps:
+            fnvalid_code = "\n".join([
+                f"theorem {fnvalid_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                f"    {{n : Nat}}",
+                f'    (hfn : prog.fns "{fn.name}" = some {sym}) :',
+                f'    PCMFnValid prog cfg ext n "{fn.name}" {spec_name} :=',
+                f"  PCMBodyValid.to_fnValid hfn ⟨rfl, rfl, rfl⟩ (fun i => {body_thm} (n := i)) n",
+            ])
+        if is_cstr:
+            pat = "c0_str_switch_pcm" if fn.features.has_switch else "c0_str_leaf_pcm"
+        else:
+            pat = "c0_switch_pcm" if fn.features.has_switch else "c0_leaf_pcm"
+        return GeneratedSpec(
+            fn_name=fn.name,
+            tier=fn.tier,
+            pattern=pat,
+            is_provable=True,
+            uses_tags=False,
+            spec_name=spec_name,
+            body_thm=body_thm,
+            fnvalid_thm=fnvalid_thm,
+            tactic_name="pcm_auto_leaf",
+            spec_code=spec_code,
+            body_code=body_code,
+            fnvalid_code=fnvalid_code,
+            notes=["PCM empty-heap leaf" + (" with M8 CStrVal postcondition" if is_cstr else "")],
+        )
+
+    # ------------------------------------------------------------------
+    # CLASS_1_ACCESSOR: globals (read & write!), arbitrary-offset partial structs, scalar ptrs
+    # ------------------------------------------------------------------
+    if fn.tier == "CLASS_1_ACCESSOR":
+        # Sub-pattern 1a/1b: global getter OR mutable global setter (`PointsToRW`)
+        if (
+            fn.features.uses_globals
+            and not fn.features.has_ptr_deref
+            and not fn.features.has_ptr_write
+            and not fn.internal_calls
+            and not fn.external_calls
+        ):
+            g_infos = [meta.globals[g] for g in fn.features.uses_globals if g in meta.globals]
+            if len(g_infos) == len(fn.features.uses_globals) and g_infos:
+                written = [g for g in g_infos if _writes_global(fn.body, g.name)]
+                # Mutable global setter (`void set_g(T v) { g = v; }`)
+                if (
+                    len(written) == 1
+                    and len(g_infos) == 1
+                    and fn.ret_type.strip() == "void"
+                    and len(fn.params) == 1
+                    and written[0].scalar_kind is not None
+                    and re.search(rf"\b{re.escape(written[0].name)}\s*=\s*{re.escape(fn.params[0].name)}\s*;", fn.body)
+                ):
+                    g0 = written[0]
+                    gid = sanitize_ident(g0.name)
+                    spec_code = "\n".join([
+                        f"/-- Mutable global-setter PCM specification for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                        f"def {spec_name} (tags : TypeEnv) (b_{gid} : BlockId) : PCMFnSpec where",
+                        f"  paramTys := {sym}.params.map (·.ty)",
+                        f"  retTy := {sym}.retTy",
+                        f"  ghost := Val",
+                        f"  pre := fun g _ => PointsToRW tags b_{gid} 0 ({g0.lean_cty}) g",
+                        f"  post := fun _ args rv => ⌜rv = .void⌝ ∗ PointsToRW tags b_{gid} 0 ({g0.lean_cty}) (args.head?.getD .undef)",
+                    ])
+                    ghyps = [
+                        f"    {{b_{gid} : BlockId}}",
+                        f'    (_hlook_{gid} : (prog.fnStatics "{fn.name}" ++ prog.globalEnv).lookup "{g0.name}" = some (b_{gid}, {g0.lean_cty}))',
+                    ]
+                    hyp_block = "\n" + "\n".join(ehyps + ghyps)
+                    body_code = "\n".join([
+                        f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                        f"    {{n : Nat}}{hyp_block} :",
+                        f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} ({spec_name} prog.tags b_{gid}) := by',
+                        f"  pcm_auto_accessor",
+                    ])
+                    return GeneratedSpec(
+                        fn_name=fn.name,
+                        tier=fn.tier,
+                        pattern="c1_global_set_pcm",
+                        is_provable=True,
+                        uses_tags=True,
+                        spec_name=spec_name,
+                        body_thm=body_thm,
+                        fnvalid_thm=fnvalid_thm,
+                        tactic_name="pcm_auto_accessor",
+                        spec_code=spec_code,
+                        body_code=body_code,
+                        fnvalid_code="",
+                        notes=[f"writes mutable global `{g0.name}` via `PointsToRW`"],
+                    )
+
+                # Read-only global getter (addr-only, array, or scalar `PointsTo`)
+                if not written:
+                    ghyps = []
+                    scalar_globs: list[GlobalInfo] = []
+                    ok = True
+                    for g in g_infos:
+                        gid = sanitize_ident(g.name)
+                        addr_only = bool(re.search(rf"&\s*{re.escape(g.name)}\b", fn.body)) and not bool(
+                            re.search(rf"(?<!&)\b{re.escape(g.name)}\b", re.sub(rf"&\s*{re.escape(g.name)}\b", "", fn.body))
+                        )
+                        if addr_only:
+                            ghyps.append(f"    {{b_{gid} : BlockId}} {{ty_{gid} : CTy}}")
+                            ghyps.append(
+                                f'    (_hlook_{gid} : (prog.fnStatics "{fn.name}" ++ prog.globalEnv).lookup "{g.name}" = some (b_{gid}, ty_{gid}))'
+                            )
+                        elif g.is_array:
+                            ghyps.append(f"    {{b_{gid} : BlockId}}")
+                            ghyps.append(
+                                f'    (_hlook_{gid} : (prog.fnStatics "{fn.name}" ++ prog.globalEnv).lookup "{g.name}" = some (b_{gid}, {g.lean_cty}))'
+                            )
+                        elif g.scalar_kind is not None:
+                            ghyps.append(f"    {{b_{gid} : BlockId}}")
+                            ghyps.append(
+                                f'    (_hlook_{gid} : (prog.fnStatics "{fn.name}" ++ prog.globalEnv).lookup "{g.name}" = some (b_{gid}, {g.lean_cty}))'
+                            )
+                            scalar_globs.append(g)
+                        else:
+                            ok = False
+                            break
+                    if ok:
+                        hyp_block = "\n" + "\n".join(ehyps + ghyps)
+                        if not scalar_globs:
+                            spec_code = "\n".join([
+                                f"/-- Global-address PCM specification for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                                f"def {spec_name} : PCMFnSpec where",
+                                f"  paramTys := {sym}.params.map (·.ty)",
+                                f"  retTy := {sym}.retTy",
+                                f"  pre := fun _ _ => pemp",
+                                f"  post := fun _ _ rv => ⌜PCMRetCanon {sym}.retTy rv⌝",
+                            ])
+                            spec_app = spec_name
+                        else:
+                            b_params = " ".join(f"(b_{sanitize_ident(g.name)} : BlockId)" for g in scalar_globs)
+                            b_args = " ".join(f"b_{sanitize_ident(g.name)}" for g in scalar_globs)
+                            gnames = []
+                            gtys = []
+                            pts = []
+                            for i, g in enumerate(scalar_globs):
+                                gnames.extend([f"q{i}", f"v{i}"])
+                                gtys.extend(["Frac", "Val"])
+                                pts.append(f"PointsTo tags b_{sanitize_ident(g.name)} 0 q{i} ({g.lean_cty}) v{i}")
+                            pts_s = " ∗ ".join(pts)
+                            spec_code = "\n".join([
+                                f"/-- Read-only global PCM specification for `{fn.name}` (`CLASS_1_ACCESSOR`). -/",
+                                f"def {spec_name} (tags : TypeEnv) {b_params} : PCMFnSpec where",
+                                f"  paramTys := {sym}.params.map (·.ty)",
+                                f"  retTy := {sym}.retTy",
+                                f"  ghost := {' × '.join(gtys)}",
+                                f"  pre := fun g _ => let ({', '.join(gnames)}) := g; {pts_s}",
+                                f"  post := fun g _ rv => let ({', '.join(gnames)}) := g; ⌜PCMRetCanon {sym}.retTy rv⌝ ∗ {pts_s}",
+                            ])
+                            spec_app = f"({spec_name} prog.tags {b_args})"
+                        body_code = "\n".join([
+                            f"{_hb_prefix(fn)}theorem {body_thm} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}",
+                            f"    {{n : Nat}}{hyp_block} :",
+                            f'    PCMBodyValid prog cfg ext n "{fn.name}" {sym} {spec_app} := by',
+                            f"  pcm_auto_accessor",
+                        ])
+                        return GeneratedSpec(
+                            fn_name=fn.name,
+                            tier=fn.tier,
+                            pattern="c1_global_get_pcm",
+                            is_provable=True,
+                            uses_tags=bool(scalar_globs),
+                            spec_name=spec_name,
+                            body_thm=body_thm,
+                            fnvalid_thm=fnvalid_thm,
+                            tactic_name="pcm_auto_accessor",
+                            spec_code=spec_code,
+                            body_code=body_code,
+                            fnvalid_code="",
+                            notes=[f"reads/addresses global(s) via PCM: {', '.join(g.name for g in g_infos)}"],
+                        )
+
+        # Sub-pattern 1c: Arbitrary-offset partial-struct/union accessor (allows bitfields, arrays, ptr fields, multi-fields, 2-struct comparators!)
+        if (
+            not fn.internal_calls
+            and not fn.external_calls
+            and not fn.features.uses_globals
+            and fn.features.has_ptr_deref
+        ):
+            res = _try_synth_pcm_struct_accessor(fn, meta, enum_refs)
+            if res is not None:
+                return res
+            res = _try_synth_pcm_scalar_ptr_accessor(fn, meta, enum_refs)
+            if res is not None:
+                return res
+
+    # Fallback: clean PCM template comment (zero `sorry`)
+    return _make_template(fn, engine="pcm")
+
+
 def render_unit_file(
     project: str,
     lean_module: str,
@@ -1523,6 +2414,7 @@ def render_unit_file(
     generated: list[GeneratedSpec],
     *,
     generator_label: str = "scripts/gen_specs.py",
+    engine: str = "seplogic",
 ) -> str:
     """Render a complete, self-contained Lean 4 verification file for one translation unit."""
     extra_imports: list[str] = []
@@ -1531,7 +2423,9 @@ def render_unit_file(
             if imp and imp != lean_module and imp not in extra_imports:
                 extra_imports.append(imp)
 
-    imports = [f"import {lean_module}"] + [f"import {imp}" for imp in extra_imports] + ["import SepLogic"]
+    logic_import = "import SepLogic.PCM" if engine == "pcm" else "import SepLogic"
+    open_logic = "C99.Sem C99.Logic SepLogic.PCM" if engine == "pcm" else "C99.Sem C99.Logic"
+    imports = [f"import {lean_module}"] + [f"import {imp}" for imp in extra_imports] + [logic_import]
     ns_open = f" {namespace}" if namespace else ""
 
     proved_counts: dict[str, int] = {}
@@ -1552,7 +2446,7 @@ def render_unit_file(
         *imports,
         "",
         "/-!",
-        f"# Auto-Generated Step-Indexed Separation-Logic Proofs for `{unit_stem}.c`",
+        f"# Auto-Generated Step-Indexed Separation-Logic Proofs for `{unit_stem}.c` ({engine})",
         "",
         f"Synthesized by `{generator_label}` in bottom-up call-graph SCC order.",
         *header_stats,
@@ -1560,7 +2454,7 @@ def render_unit_file(
         "",
         f"namespace {project}.Proof.Auto.{sanitize_ident(unit_stem)}",
         "",
-        f"open C99 Machine C99.Sem C99.Logic{ns_open}",
+        f"open C99 Machine {open_logic}{ns_open}",
         "",
     ]
 
