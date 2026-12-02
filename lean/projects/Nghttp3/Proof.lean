@@ -12,6 +12,7 @@ import Nghttp3.Proof.RingbufAlloc
 import Nghttp3.Proof.Callbacks
 import Nghttp3.Proof.Ratelim
 import Nghttp3.Proof.Rcbuf
+import Nghttp3.Proof.Http
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof
@@ -81,12 +82,12 @@ theorem safety : Goal.safety := by
       c ∈ Nghttp3.Err.errTUContracts ∨ c ∈ Nghttp3.Vec.vecTUContracts ∨
       c ∈ Nghttp3.Mem.memTUContracts ∨ c ∈ Nghttp3.Buf.bufTUContracts ∨
       c ∈ Nghttp3.Conv.convTUContracts ∨ c ∈ Nghttp3.Lib.Settings.settingsTUContracts ∨
-      c ∈ Nghttp3.Lib.Rcbuf.rcbufTUContracts := by
+      c ∈ Nghttp3.Lib.Rcbuf.rcbufTUContracts ∨ c ∈ Nghttp3.Lib.Http.httpTUContracts := by
     change c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ++
       (Nghttp3.Err.errTUContracts ++ (Nghttp3.Vec.vecTUContracts ++
         (Nghttp3.Mem.memTUContracts ++ (Nghttp3.Buf.bufTUContracts ++
           (Nghttp3.Conv.convTUContracts ++ (Nghttp3.Lib.Settings.settingsTUContracts ++
-            Nghttp3.Lib.Rcbuf.rcbufTUContracts)))))) at hc
+            (Nghttp3.Lib.Rcbuf.rcbufTUContracts ++ Nghttp3.Lib.Http.httpTUContracts))))))) at hc
     rcases List.mem_append.mp hc with h | h
     · exact Or.inl h
     · rcases List.mem_append.mp h with h | h
@@ -99,9 +100,13 @@ theorem safety : Goal.safety := by
             · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
             · rcases List.mem_append.mp h with h | h
               · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
-              · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_append.mp h))))))
-  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc
-  case inr.inr.inr.inr.inr.inr.inr =>
+              · rcases List.mem_append.mp h with h | h
+                · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+                · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_append.mp h)))))))
+  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc | hc
+  case inr.inr.inr.inr.inr.inr.inr.inr =>
+    exact Http.http_calls hi hc kept hlen hty hpre
+  case inr.inr.inr.inr.inr.inr.inr.inl =>
     exact Rcbuf.rcbuf_calls hi hc kept hlen hty hpre
   case inr.inr.inr.inr.inr.inr.inl =>
     exact Settings.settings_calls hi hc kept hlen hty hpre

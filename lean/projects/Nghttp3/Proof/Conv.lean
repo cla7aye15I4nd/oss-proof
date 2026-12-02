@@ -186,6 +186,7 @@ private theorem castVal_u64_self (m : Mem) (ty : CTy) (hu : ty.unqual = .int .u6
   have hlt : v.toNat < 2 ^ 64 := v.isLt
   simp only [BitVec.toNat_ofInt, IntKind.bits]; omega
 
+set_option maxRecDepth 20000 in
 /-- Top-level `Goal.safety` proof for all 5 public contracts in `Nghttp3.Conv.convTUContracts`! -/
 theorem conv_calls {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))

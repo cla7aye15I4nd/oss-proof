@@ -38,11 +38,11 @@ def contractedFiles : List C99.TU :=
   [Version.versionABI, Version.versionTU, Debug.debugTU, Err.errTU, Vec.vecTU, Mem.memTU, Buf.bufTU,
    Range.rangeABI, Range.rangeTU, Opl.oplABI, Opl.oplTU, Str.strABI, Str.strTU,
    Conv.convABI, Conv.convTU, Lib.Settings.settingsTU, Lib.Ringbuf.ringbufTU,
-   Lib.Rcbuf.rcbufTU, Lib.Callbacks.callbacksTU, Lib.Ratelim.ratelimTU]
+   Lib.Rcbuf.rcbufTU, Lib.Callbacks.callbacksTU, Lib.Ratelim.ratelimTU, Lib.Http.httpTU]
 
 def allFiles : List C99.TU := contractedFiles ++ [
   Lib.Balloc.ballocTU, Lib.Conn.connTU,
-  Lib.Frame.frameTU, Lib.Gaptr.gaptrTU, Lib.Http.httpTU, Lib.Idtr.idtrTU,
+  Lib.Frame.frameTU, Lib.Gaptr.gaptrTU, Lib.Idtr.idtrTU,
   Lib.Ksl.kslTU, Lib.Map.mapTU, Lib.Objalloc.objallocTU, Lib.Pq.pqTU,
   Lib.Qpack.qpackTU, Lib.QpackHuffman.qpackHuffmanTU, Lib.QpackHuffmanData.qpackHuffmanDataTU,
   Lib.Stream.streamTU,
@@ -52,6 +52,6 @@ def allFiles : List C99.TU := contractedFiles ++ [
 def allContracts : List (C99.FnContract Unit) :=
   Version.versionTUContracts ++ Debug.debugTUContracts ++ Err.errTUContracts ++ Vec.vecTUContracts ++
     Mem.memTUContracts ++ Buf.bufTUContracts ++ Conv.convTUContracts ++ Lib.Settings.settingsTUContracts ++
-    Lib.Rcbuf.rcbufTUContracts
+    Lib.Rcbuf.rcbufTUContracts ++ Lib.Http.httpTUContracts
 
 end Nghttp3

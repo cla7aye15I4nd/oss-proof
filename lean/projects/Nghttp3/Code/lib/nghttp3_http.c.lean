@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp3.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,11 @@ set_option maxHeartbeats 0
 namespace Nghttp3.Lib.Http
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred readable_or_empty [m] := Nghttp3.Spec.ReadableOrEmpty
+c_spec_pred check_hd_name_post [m] := Nghttp3.Spec.CheckHdNamePost
+c_spec_pred check_hd_val_post [m] := Nghttp3.Spec.CheckHdValPost
 
 c_tu_begin httpTU "lib/nghttp3_http.c"
 
@@ -1350,7 +1356,10 @@ c_global static const int8_t VALID_HD_NAME_CHARS[256] = {
   1, 1, 1, 0, 1, 0, 1
 };
 
-c_fn int nghttp3_check_header_name(const uint8_t * name, size_t len) {
+c_fn int nghttp3_check_header_name(const uint8_t * name, size_t len)
+  requires readable_or_empty(name, len);
+  ensures check_hd_name_post(name, len, ret);
+{
   const uint8_t * last;
   if (len == 0) {
     return 0;
@@ -1420,7 +1429,10 @@ c_global static const int8_t VALID_HD_VALUE_CHARS[256] = {
   1, 1, 1, 1, 1, 1, 1, 1
 };
 
-c_fn int nghttp3_check_header_value(const uint8_t * value, size_t len) {
+c_fn int nghttp3_check_header_value(const uint8_t * value, size_t len)
+  requires readable_or_empty(value, len);
+  ensures check_hd_val_post(value, len, ret);
+{
   const uint8_t * last;
   switch (len) {
   case 0:
