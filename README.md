@@ -4,24 +4,7 @@ Machine-checked proofs that open-source C libraries are memory safe, about the c
 
 A library's C files are rewritten in a C-like language embedded in Lean 4. From that one source we get two things: C code that compiles to object files **byte-for-byte identical** to the library's own, and a model of the program, about which safety is proved: every public function, called as its contract allows, has no undefined behaviour, terminates, changes only the memory its contract names, and leaks nothing.
 
-| Library | Status |
-| --- | --- |
-| [Brotli](lean/projects/Brotli.lean) | translated (proof in progress) |
-| [curl](lean/projects/Curl.lean) | translated (proof in progress) |
-| [Example](lean/projects/Example.lean) | proved (template for a new library) |
-| [MIT Kerberos 5 (krb5)](lean/projects/Krb5.lean) | translated (proof in progress) |
-| [GNU libidn2](lean/projects/Libidn2.lean) | translated (proof in progress) |
-| [libpsl](lean/projects/Libpsl.lean) | translated (proof in progress) |
-| [libssh2](lean/projects/Libssh2.lean) | translated (proof in progress) |
-| [GNU libunistring](lean/projects/Libunistring.lean) | translated (proof in progress) |
-| [nghttp2](lean/projects/Nghttp2.lean) | translated (proof in progress) |
-| [nghttp3](lean/projects/Nghttp3.lean) | translated (proof in progress) |
-| [ngtcp2](lean/projects/Ngtcp2.lean) | translated (proof in progress) |
-| [OpenLDAP](lean/projects/OpenLDAP.lean) | translated (proof in progress) |
-| [OpenSSL](lean/projects/OpenSSL.lean) | translated (proof in progress) |
-| [rtmpdump](lean/projects/Rtmpdump.lean) | translated (proof in progress) |
-| [zlib](lean/projects/Zlib.lean) | proved |
-| [zstd](lean/projects/Zstd.lean) | translated (proof in progress) |
+**[zlib](lean/projects/Zlib.lean)** is fully proved (alongside the minimal [Example](lean/projects/Example.lean) template). Other libraries under `lean/projects/` are translated and not yet proved as a whole; see [docs/ROADMAP.md](docs/ROADMAP.md#3-the-libraries).
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
