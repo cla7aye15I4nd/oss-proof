@@ -571,7 +571,7 @@ fn test_real_repo_all_projects_audit_passes_strict() {
 
     // Verify Libpsl status & counts
     let libpsl = results.iter().find(|r| r.project == "Libpsl").unwrap();
-    assert_eq!(libpsl.proof_status, "partial");
+    assert_eq!(libpsl.proof_status, "proved");
     assert_eq!(libpsl.exported_funcs.len(), 24);
     assert_eq!(libpsl.contracted_public.len(), 24);
     assert_eq!(libpsl.contracted_internal, vec!["psl_strdup"]);
@@ -597,7 +597,7 @@ fn test_real_repo_all_projects_audit_passes_strict() {
     );
     let md = format_markdown(&results, &libc);
     assert!(md.contains("| Zlib | proved |"));
-    assert!(md.contains("| Libpsl | partial |"));
+    assert!(md.contains("| Libpsl | proved (subset) |"));
 
     // Verify CLI --all --strict exits 0
     let exit = run_cli(&[

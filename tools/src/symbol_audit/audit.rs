@@ -527,7 +527,10 @@ pub fn audit_project_with_elf(
         if !unmodeled_imports.is_empty() {
             let unwaived_imports: Vec<String> = unmodeled_imports
                 .iter()
-                .filter(|s| !excl.deferred_imports.contains_key(*s))
+                .filter(|s| {
+                    !excl.deferred_imports.contains_key(*s)
+                        && !lean_info.project_external_modeled.contains(*s)
+                })
                 .cloned()
                 .collect();
             if !unwaived_imports.is_empty() {

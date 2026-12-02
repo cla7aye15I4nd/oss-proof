@@ -22,8 +22,9 @@ def project : C99.Tool.Project where
   audit := {
     name := "libpsl"
     root := `Libpsl
-    proofRoot := none
-    goal := none
+    proofRoot := some `Libpsl.Proof
+    goal := some ``Libpsl.Spec.Goal.libpsl_safety
+    proof := some `Libpsl.Proof.libpsl_safety
     projectDir := "lean/projects/Libpsl"
     statementFiles := ["lean/projects/Libpsl/Contract.lean", "lean/projects/Libpsl/Safety.lean",
       "lean/projects/Libpsl/SequentialSafety.lean", "lean/projects/Libpsl/ConcurrentSafety.lean",
