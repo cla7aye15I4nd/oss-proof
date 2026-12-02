@@ -206,6 +206,7 @@ files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_priva
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
 commit = "a5b460f3b7256f208ecdaa696fe5376b6e1f3de6"
+patch = "patches/curl.patch"
 files = ["lib/curlx/nonblock.c"]
 
 [upstream.krb5]
