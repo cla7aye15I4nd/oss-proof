@@ -55,5 +55,7 @@ import Libpsl.Proof.Psl.Sep.LoaderEntry
 import Libpsl.Proof.Psl.Sep.LoaderVector
 import Libpsl.Proof.Psl.Sep.LoaderSort
 import Libpsl.Proof.Psl.Sep.LoaderFp
+import Libpsl.Proof.Psl.Sep.LatestApi
+import Libpsl.Proof.Psl.Sep.LoaderAdequacy
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/
