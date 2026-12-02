@@ -968,7 +968,12 @@ private partial def walkPostValidity (maxDepth depth : Nat) (e : Expr) : PostWal
   match e with
   | .mdata _ b => walkPostValidity maxDepth depth b
   | .letE nm ty val body _ =>
-    withLetDecl nm ty val fun fvar =>
+    withLetDecl nm ty val fun fvar => do
+      let st ← get
+      if exprMentionsAnyFVar val st.rvAliases then
+        modify fun s =>
+          if s.rvAliases.contains fvar.fvarId! then s
+          else { s with rvAliases := fvar.fvarId! :: s.rvAliases }
       walkPostValidity maxDepth depth (body.instantiate1 fvar)
   | .lam nm ty body bi =>
     withLocalDecl nm bi ty fun fvar =>

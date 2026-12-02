@@ -558,4 +558,22 @@ run_cmd do
 
 end MetaAssertions
 
+/-- Regression test from 146-contract corpus run: `c_fn` wraps `ensures` in `have ret := retVal; ...`,
+so `letE` return-value alias tracking must recognize `C99.Spec.CString m' ret` as Tier 0 (no M8). -/
+def cFnHaveRetCStringContract : C99.FnContract Unit where
+  fnName := "demo_version"
+  paramTys := []
+  variadic := false
+  retTy := .ptr (.const_ (.int .i8))
+  pre := fun _ _ _ _ args => match args with | [] => True | _ => False
+  modSet := fun _ _ _ _ _ _ => False
+  post := fun _ _ view _ args retVal m' view' =>
+    match args with
+    | [] =>
+      have ret := retVal
+      C99.Spec.CString m' ret ∧ view' = view
+    | _ => False
+
+#audit_spec_expect cFnHaveRetCStringContract .tier0_TemplatePure
+
 end SepLogic.SpecAuditTests
