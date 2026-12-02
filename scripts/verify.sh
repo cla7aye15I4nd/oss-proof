@@ -657,24 +657,37 @@ run_binary_openldap() {
   run_lean_exe openldap emit "$work/lean"
   (
     cd "$work/src"
-    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd >/dev/null 2>&1
-    make -s -C include >/dev/null
+    export SOURCE_DATE_EPOCH=0
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd --without-cyrus-sasl >/dev/null 2>&1
+    make -s -j4 -C include >/dev/null
+    make -s -j4 -C libraries >/dev/null
   )
 
   files=$(toml_list upstream.openldap files)
   [ -n "$files" ] || { echo "No openldap translation units selected" >&2; exit 1; }
   count=0
   while IFS= read -r file; do
-    dir=$(dirname "$file")
+    lib_dir=$(printf '%s' "$file" | cut -d/ -f1-2)
     base=$(basename "$file" .c)
     obj="${base}.o"
-    (cd "$work/src" && make -s -C "$dir" "$obj")
-    mkdir -p "$work/reference/$dir"
-    mv "$work/src/$dir/$obj" "$work/reference/$file.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/src/$lib_dir/$obj" "$work/reference/$file.o"
+    rm -f "$work/src/$lib_dir/${base}.lo"
     cp "$work/lean/$file" "$work/src/$file"
-    (cd "$work/src" && make -s -C "$dir" "$obj")
-    cmp "$work/reference/$file.o" "$work/src/$dir/$obj"
     count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  (
+    cd "$work/src"
+    export SOURCE_DATE_EPOCH=0
+    make -s -j4 -C libraries >/dev/null
+  )
+  while IFS= read -r file; do
+    lib_dir=$(printf '%s' "$file" | cut -d/ -f1-2)
+    base=$(basename "$file" .c)
+    obj="${base}.o"
+    cmp "$work/reference/$file.o" "$work/src/$lib_dir/$obj"
   done <<EOF
 $files
 EOF

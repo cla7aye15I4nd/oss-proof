@@ -11,6 +11,6 @@ def strict : PointerConfig :=
 /-- Every public function in `libraries/liblutil/hash.c` is safe, terminates, satisfies its
 exact FNV-1 / FNV-1a hash contract, and leaves all memory outside its written target unchanged. -/
 def Goal.safety : Prop :=
-  StatelessSafety OpenLDAP.allFiles OpenLDAP.allContracts strict Libc.ExtStep
+  StatelessSafety OpenLDAP.contractedFiles OpenLDAP.allContracts strict Libc.ExtStep
 
 end OpenLDAP.Spec

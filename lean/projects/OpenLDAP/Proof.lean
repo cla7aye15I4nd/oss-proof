@@ -25,7 +25,7 @@ private abbrev uCharPtrTy : CTy := .ptr (.int .u8)
 private abbrev constUCharTy : CTy := .const_ (.int .u8)
 private abbrev constUCharPtrTy : CTy := .ptr constUCharTy
 
-private abbrev hashTags : TypeEnv := (progOfTUs OpenLDAP.allFiles).tags
+private abbrev hashTags : TypeEnv := (progOfTUs OpenLDAP.contractedFiles).tags
 
 private theorem fieldLayout_hash :
     fieldLayout? hashTags hashCtxTy "hash" = some (0, berUintTy) := by cbv
