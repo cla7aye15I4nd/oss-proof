@@ -8,8 +8,21 @@ import shutil
 import subprocess
 import tomllib
 
-from compression_objects import targets
 import shard_translation as st
+
+
+def targets(project, scope):
+    if project == "brotli":
+        names = ["brotlicommon", "brotlidec"]
+        if scope != "decoder":
+            names.append("brotlienc")
+        return ".", ["-DBUILD_SHARED_LIBS=OFF"], names
+    options = ["-DZSTD_BUILD_SHARED=OFF", "-DZSTD_BUILD_STATIC=ON",
+               "-DZSTD_BUILD_PROGRAMS=OFF", "-DZSTD_BUILD_TESTS=OFF",
+               "-DZSTD_MULTITHREAD_SUPPORT=OFF", "-DZSTD_LEGACY_SUPPORT=OFF"]
+    if scope == "decoder":
+        options += ["-DZSTD_BUILD_COMPRESSION=OFF", "-DZSTD_BUILD_DICTBUILDER=OFF"]
+    return "build/cmake", options, ["libzstd_static"]
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST_TOOLS_DIR = ROOT / "tools"

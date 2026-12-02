@@ -32,6 +32,12 @@ pin() {
   toml_get pins "$1"
 }
 
+run_oss_proof() {
+  cargo_bin=${CARGO:-$(command -v cargo 2>/dev/null || echo "$HOME/.cargo/bin/cargo")}
+  "$cargo_bin" build --release --quiet --manifest-path "$ROOT/tools/Cargo.toml"
+  "$ROOT/tools/target/release/oss-proof" "$@"
+}
+
 # One value of the `[upstream.<name>]` table (a library), or a failure if it is missing.
 upstream() {
   v=$(toml_get "upstream.$1" "$2")
@@ -217,7 +223,7 @@ run_compression_binary() {
   run_lean_exe "$project" emit "$work/lean"
   files=$(toml_list "upstream.$project" files)
   # Paths come from the pinned file list and contain no whitespace.
-  python3 "$SCRIPT_DIR/compression_objects.py" "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
+  run_oss_proof compression-objects "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
 }
 
 # libunistring members are built from generated headers and a configured per-object command.

@@ -381,7 +381,6 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<JsonValue, String> {
     root.ok_or_else(|| "JSON empty input".to_string())
 }
 
-#[cfg(test)]
 pub fn parse_str(input: &str) -> Result<JsonValue, String> {
     parse_bytes(input.as_bytes())
 }

@@ -5,7 +5,7 @@
 mod clang_ast;
 mod emit_dsl;
 mod headers;
-mod json;
+pub(crate) mod json;
 mod types;
 
 #[cfg(test)]

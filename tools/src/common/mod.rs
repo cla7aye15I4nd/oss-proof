@@ -1,6 +1,7 @@
 //! Shared pure-`std` utilities for `oss-proof` subcommands.
 
 pub mod sha256;
+pub mod shlex;
 pub mod toml;
 
 use std::env;
