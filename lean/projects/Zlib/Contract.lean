@@ -17,10 +17,17 @@ export C99.Spec (
   OptReadable OptWritable TypedCell OptTypedCell CString OptCString SafeFmtString FramePreserved
   NoHeapLeak OwnedFresh OSStepPreserved readField? readNatField? readU64? callState ValHasCTy)
 
+/-- These nonempty byte ranges are in different allocations or have disjoint half-open intervals. -/
+def DisjointByteRanges (b₁ : BlockId) (off₁ : Int64) (len₁ : Nat) (b₂ : BlockId) (off₂ : Int64) (len₂ : Nat) : Prop :=
+  b₁ ≠ b₂ ∨ off₁.toInt + len₁ ≤ off₂.toInt ∨ off₂.toInt + len₂ ≤ off₁.toInt
+
+/-- Disjoint caller buffers, including absent or empty slices. -/
+def SeparatedSlices : Val → Nat → Val → Nat → Prop
+  | .ptr b p, n, .ptr c q, k => n = 0 ∨ k = 0 ∨ DisjointByteRanges b p n c q k
+  | _, _, _, _ => True
+
 /-- Live stateful zlib stream kinds tracked in `ClientView`. -/
-inductive StreamKind where
-  | deflate | inflate | inflateBack
-  deriving DecidableEq, Repr
+inductive StreamKind where | deflate | inflate | inflateBack deriving DecidableEq, Repr
 
 /-- Abstract caller-visible handles managed by `libz`. -/
 structure ClientView where
@@ -29,38 +36,20 @@ structure ClientView where
   deriving DecidableEq, Repr, Inhabited
 
 namespace ClientView
-
 def empty : ClientView := {}
-
-def isEmpty (v : ClientView) : Prop :=
-  v.streams = [] ∧ v.gzFiles = []
-
-def hasStream (v : ClientView) (p : Val) (k : StreamKind) : Prop :=
-  ∃ b, PtrBlock p = some b ∧ (b, k) ∈ v.streams
-
-def hasGz (v : ClientView) (p : Val) : Prop :=
-  ∃ b, PtrBlock p = some b ∧ b ∈ v.gzFiles
-
+def isEmpty (v : ClientView) : Prop := v.streams = [] ∧ v.gzFiles = []
+def hasStream (v : ClientView) (p : Val) (k : StreamKind) : Prop := ∃ b, PtrBlock p = some b ∧ (b, k) ∈ v.streams
+def hasGz (v : ClientView) (p : Val) : Prop := ∃ b, PtrBlock p = some b ∧ b ∈ v.gzFiles
 def addStream (v : ClientView) (p : Val) (k : StreamKind) : ClientView :=
-  match PtrBlock p with
-  | some b => { v with streams := (b, k) :: v.streams }
-  | none => v
-
+  match PtrBlock p with | some b => { v with streams := (b, k) :: v.streams } | none => v
 def removeStream (v : ClientView) (p : Val) : ClientView :=
-  match PtrBlock p with
-  | some b => { v with streams := v.streams.filter (·.1 != b) }
-  | none => v
-
+  match PtrBlock p with | some b => { v with streams := v.streams.filter (·.1 != b) } | none => v
 def addGz (v : ClientView) (p : Val) : ClientView :=
-  match PtrBlock p with
-  | some b => { v with gzFiles := b :: v.gzFiles }
-  | none => v
-
+  match PtrBlock p with | some b => { v with gzFiles := b :: v.gzFiles } | none => v
 def closeGz (v : ClientView) (p : Val) (m' : Mem) : ClientView :=
   match PtrBlock p with
   | some b => if (m'.blocks b).isNone then { v with gzFiles := v.gzFiles.filter (· != b) } else v
   | none => v
-
 end ClientView
 
 def InitStreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
@@ -74,6 +63,11 @@ def StreamAlive (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
     (strm : Val) (k : StreamKind) : Prop :=
   strm = .null ∨
   (ZeroPtr strm ∧ v.hasStream strm k ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned)
+
+/-- Raw deflate after initialization or reset, before it enters the compression phase (INIT_STATE). -/
+def RawDeflateInitial (tags : TypeEnv) (m : Mem) (st : Val) : Prop :=
+  readField? tags m st "internal_state" "wrap" = some (.int .i32 0) ∧
+  readField? tags m st "internal_state" "status" = some (.int .i32 42)
 
 def GzReady (v : ClientView) (file : Val) : Prop :=
   file = .null ∨ (ZeroPtr file ∧ v.hasGz file)
@@ -92,6 +86,13 @@ def StreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
       (avIn = 0 ∨ (Readable m nIn avIn ∧ DisjointFrom nIn (fun b => owned b ∨ PtrBlock strm = some b))) ∧
       (avOut = 0 ∨ (Writable m nOut avOut ∧ DisjointFrom nOut (fun b => owned b ∨ PtrBlock strm = some b))) ∧
       (avIn = 0 ∨ avOut = 0 ∨ PtrBlock nIn ≠ PtrBlock nOut)))
+
+/-- Initial input for the callback-driven decoder. Output is delivered through its window. -/
+def InflateBackReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
+  StreamAlive tags owned v m strm .inflateBack ∧
+  (strm ≠ .null → ∃ p, readField? tags m strm "z_stream_s" "next_in" = some p ∧
+    (p = .null ∨ ∃ n, readNatField? tags m strm "z_stream_s" "avail_in" = some n ∧
+      (n = 0 ∨ (Readable m p n ∧ DisjointFrom p (fun b => owned b ∨ PtrBlock strm = some b)))))
 
 /-- Caller blocks potentially mutated via `strm` according to stream kind `k`. -/
 def writesStream (tags : TypeEnv) (m : Mem) (strm : Val) (k : StreamKind) : BlockSet :=
@@ -117,7 +118,7 @@ def DeflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val
     (∃ v, readField? tags m head "gz_header_s" "os" = some v) ∧
     (∃ v, readField? tags m head "gz_header_s" "hcrc" = some v) ∧
     (∃ ep elen, readField? tags m head "gz_header_s" "extra" = some ep ∧
-      readNatField? tags m head "gz_header_s" "extra_len" = some elen ∧
+      (ep ≠ .null → readNatField? tags m head "gz_header_s" "extra_len" = some elen) ∧
       (ep = .null ∨ (Readable m ep (elen % 65536) ∧ DisjointFrom ep owned))) ∧
     (∃ np, readField? tags m head "gz_header_s" "name" = some np ∧ OptCString m np ∧ DisjointFrom np owned) ∧
     (∃ cp, readField? tags m head "gz_header_s" "comment" = some cp ∧ OptCString m cp ∧ DisjointFrom cp owned))
@@ -143,15 +144,18 @@ def InflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val
     (cp = .null ∨ (Writable m cp cmax ∧ DisjointFrom cp owned)) ∧
     PtrDisjoint head ep ∧ PtrDisjoint head np ∧ PtrDisjoint head cp ∧
     PtrDisjoint ep np ∧ PtrDisjoint ep cp ∧ PtrDisjoint np cp)
+def DeflateDictionaryLength (tags : TypeEnv) (m : Mem) (st : Val) (wsize : Nat) : Nat :=
+  let field := fun f => (readNatField? tags m st "internal_state" f).getD 0
+  min wsize (field "strstart" + field "lookahead")
 
-def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem)
-    (strm dict : Val) (isDeflate : Bool) : Prop :=
-  dict = .null ∨
-  (DisjointFrom dict owned ∧ PtrBlock dict ≠ PtrBlock strm ∧
-    let st := (readField? tags m strm "z_stream_s" "state").getD .null
-    let req := if isDeflate then (readNatField? tags m st "internal_state" "w_size").getD 32768
-               else (readNatField? tags m st "inflate_state" "whave").getD 32768
-    Writable m dict (min req 32768))
+def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem) (strm dict : Val) (isDeflate : Bool) : Prop :=
+  let st := (readField? tags m strm "z_stream_s" "state").getD .null
+  let field := fun tag name => (readNatField? tags m st tag name).getD 32768
+  let size := min (if isDeflate then DeflateDictionaryLength tags m st (field "internal_state" "w_size")
+                   else field "inflate_state" "whave") 32768
+  dict = .null ∨ (DisjointFrom dict owned ∧
+    SeparatedSlices dict size strm (sizeofTy tags (.structTy "z_stream_s")) ∧
+    Writable m dict size)
 
 def StreamInitPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool) : Prop :=
   TypedCell tags m' strm (.structTy "z_stream_s") ∧
@@ -200,7 +204,9 @@ def StreamStepPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool)
         else
           readField? tags m' (.ptr sb 0) "inflate_state" "head" =
             readField? tags m (.ptr sb 0) "inflate_state" "head" ∧
-          (avOut' > 0 ∨ readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
+          ((0 < avOut ∨ readNatField? tags m (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
+            Readable m nOut 0) →
+           avOut' > 0 ∨ readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
             Readable m' nOut' 0)))
 
 end Zlib.Spec

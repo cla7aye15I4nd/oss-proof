@@ -287,7 +287,8 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
   requires strm == NULL || (
     let st = (struct inflate_state *)strm->state,
     let h = st->head,
-    (strm->avail_out > 0 || st->wsize == 0 || readable(strm->next_out, 0)) &&
+    (strm->next_out == NULL ||
+     strm->avail_out > 0 || st->wsize == 0 || readable(strm->next_out, 0)) &&
     (h == NULL || (
       inflate_header_ready(h) &&
       header_disjoint(h, strm) &&
@@ -900,7 +901,7 @@ c_fn int ZEXPORT inflateEnd(z_streamp strm)
 c_fn int ZEXPORT inflateGetDictionary(z_streamp strm, Bytef *dictionary, uInt *dictLength)
   requires stream_alive(strm, STREAM_INFLATE);
   requires dict_writable(strm, dictionary, false);
-  requires valid_or_null(dictLength) && disjoint_owned(dictLength) && separated(dictLength, strm);
+  requires valid_or_null(dictLength) && disjoint_owned(dictLength) && separated_cells(dictLength, strm);
   modifies dictionary, dictLength;
   ensures  view' == view;
 {
@@ -923,7 +924,7 @@ c_fn int ZEXPORT inflateGetDictionary(z_streamp strm, Bytef *dictionary, uInt *d
 c_fn int ZEXPORT inflateSetDictionary(z_streamp strm, const Bytef *dictionary, uInt dictLength)
   requires stream_alive(strm, STREAM_INFLATE);
   requires strm == NULL || dictionary == NULL ||
-    (readable(dictionary, dictLength) && disjoint_owned(dictionary) && separated(dictionary, strm));
+    (readable(dictionary, dictLength) && disjoint_owned(dictionary));
   modifies strm;
   ensures  view' == view;
 {
@@ -955,7 +956,7 @@ c_fn int ZEXPORT inflateSetDictionary(z_streamp strm, const Bytef *dictionary, u
 
 c_fn int ZEXPORT inflateGetHeader(z_streamp strm, gz_headerp head)
   requires stream_alive(strm, STREAM_INFLATE);
-  requires strm == NULL || (inflate_header_ready(head) && header_disjoint(head, strm));
+  requires strm == NULL || (valid(head) && disjoint_owned(head) && separated_cells(head, strm));
   modifies head;
   ensures  view' == view;
 {

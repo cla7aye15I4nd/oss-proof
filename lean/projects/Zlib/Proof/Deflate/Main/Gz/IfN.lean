@@ -95,7 +95,12 @@ theorem dmGzIfVCG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hkL' : dmgK i ∈ ([57, 69, 73, 91, 103] : List Int) := by
     rcases (show i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl <;> decide
   have hhdr := hi.2.2.2.1 (fun sv hsv => by rw [hs] at hsv; injection hsv with e; subst e; exact hkL')
-  obtain ⟨owned, hd, _, _, hown, hgzm, hready, _, _, _⟩ := id hhdr
+  have hnb : dmgK i ≠ 113 := by
+    rcases (show i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl <;> decide
+  have hnf : dmgK i ≠ 666 := by
+    rcases (show i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl <;> decide
+  have hhstrong := dmg_hdrNB_of hhdr hs hnb hnf
+  obtain ⟨owned, hd, _, _, hown, hgzm, hready, _, _, _⟩ := id hhstrong
   obtain ⟨hb, ho, rfl⟩ : ∃ hb ho, hd = .ptr hb ho := by
     rcases hready with h0 | ⟨htc, _⟩
     · subst h0; exact absurd (hinvm.2.1.2.1 hgzm _ hs) (fun hn => hn hkL)
@@ -136,7 +141,7 @@ theorem dmGzIfVCG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hfps with rfl | ⟨fb, fo, rfl⟩
   · refine dmg_pne_null rfl (by decide) ?_
     simp only [vcBranch, vcTruthy]
-    refine ⟨fun h0 => absurd h0 (by decide), fun _ => ⟨mm, ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1,
+    refine ⟨fun h0 => absurd h0 (by decide), fun _ => ⟨mm, ⟨⟨hi.1, hs, hhstrong, hi.2.2.2.2.1,
       (hi.2.2.2.2.2.1 _ hs (by rcases (show i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl <;> decide)), hi.2.2.2.2.2.2.1⟩, fun hi3' => hz hi3' _ _ _ _ _ _ _ _ _ _ hi hs hgzm hfp⟩, rfl⟩⟩
   refine dmg_pne_ptr rfl (by decide) ?_
   simp only [vcBranch, vcTruthy]

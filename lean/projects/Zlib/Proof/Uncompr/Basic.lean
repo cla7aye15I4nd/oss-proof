@@ -38,6 +38,11 @@ private theorem readVal_u64_tags_indep (tags : TypeEnv) {m : Mem} {b : BlockId} 
   rw [hty]
   rfl
 
+private theorem typedCell_unqual_iff (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) :
+    TypedCell tags m p ty ↔ TypedCell tags m p ty.unqual := by
+  unfold TypedCell
+  rw [sizeofTy_unqual, alignofTy_unqual]
+
 private theorem readVal_u64_of_readU64? (tags : TypeEnv) {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {n : Nat} (hty : ty.unqual = .int .u64)
     (h : readU64? m (.ptr b off) = some n) :
@@ -440,6 +445,123 @@ private theorem readVal_of_memMutRange_disj (tags : TypeEnv) {m m' : Mem} {b : B
   | «void» | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _
   | const_ _ | typedef _ _ | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
+private theorem separatedCellBounds {b c : BlockId} {off1 off2 : Int64} {n k : Nat}
+    (hn : n = 8) (hk : k = 8)
+    (h1 : 0 ≤ off1.toInt) (h2 : 0 ≤ off2.toInt)
+    (hsep : SeparatedSlices (.ptr b off1) n (.ptr c off2) k) :
+    b ≠ c ∨ off1.toInt.toNat + 8 ≤ off2.toInt.toNat ∨
+      off2.toInt.toNat + 8 ≤ off1.toInt.toNat := by
+  change n = 0 ∨ k = 0 ∨ DisjointByteRanges b off1 n c off2 k at hsep
+  rcases hsep with hn0 | hk0 | hdisj
+  · omega
+  · omega
+  · rw [hn, hk] at hdisj
+    unfold DisjointByteRanges at hdisj
+    rcases hdisj with hne | h12 | h21
+    · exact Or.inl hne
+    · exact Or.inr (Or.inl (by omega))
+    · exact Or.inr (Or.inr (by omega))
+
+private theorem separatedSlices_of_block_ne {b c : BlockId} {off1 off2 : Int64} {n k : Nat}
+    (hne : b ≠ c) : SeparatedSlices (.ptr b off1) n (.ptr c off2) k := by
+  change n = 0 ∨ k = 0 ∨ DisjointByteRanges b off1 n c off2 k
+  exact Or.inr (Or.inr (Or.inl hne))
+
+private theorem separatedSlices_symm {p q : Val} {n k : Nat}
+    (h : SeparatedSlices p n q k) : SeparatedSlices q k p n := by
+  cases p with
+  | ptr b off1 =>
+    cases q with
+    | ptr c off2 =>
+      change n = 0 ∨ k = 0 ∨ DisjointByteRanges b off1 n c off2 k at h
+      change k = 0 ∨ n = 0 ∨ DisjointByteRanges c off2 k b off1 n
+      rcases h with hz1 | hz2 | hd
+      · exact Or.inr (Or.inl hz1)
+      · exact Or.inl hz2
+      · unfold DisjointByteRanges at hd ⊢
+        rcases hd with hne | h12 | h21
+        · exact Or.inr (Or.inr (Or.inl hne.symm))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr h12)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl h21)))
+    | _ => simp [SeparatedSlices]
+  | _ => cases q <;> simp [SeparatedSlices]
+
+private theorem u64Cell_after_memMutRange_of_separated
+    {tags : TypeEnv} {m m' : Mem} {b c : BlockId} {off1 off2 : Int64}
+    {n k : Nat} {ty : CTy}
+    (hn : n = 8) (hk : k = 8)
+    (_hty : ty.unqual = .int .u64) (htysz : sizeofTy tags ty = 8)
+    (hmut : MemMutRange m m' b off1.toInt.toNat (off1.toInt.toNat + 8))
+    (hsrc : TypedCell tags m (.ptr b off1) (.int .u64))
+    (htgt : TypedCell tags m (.ptr c off2) ty)
+    (hsep : SeparatedSlices (.ptr b off1) n (.ptr c off2) k) :
+    TypedCell tags m' (.ptr c off2) ty ∧
+      Sem.readVal tags m' c off2 ty = Sem.readVal tags m c off2 ty := by
+  rcases hsrc with ⟨_, _, bblk, hsrc_ptr, hb, _, hsrc_in, _⟩
+  cases hsrc_ptr
+  rcases htgt with ⟨_, _, cblk, htgt_ptr, hc, hperm, hin, hal⟩
+  cases htgt_ptr
+  have hpos1 : 0 ≤ off1.toInt := by
+    have h := hsrc_in
+    simp [Mem.inBounds] at h
+    exact h.1
+  have hpos2 : 0 ≤ off2.toInt := by
+    have h := hin
+    simp [Mem.inBounds] at h
+    exact h.1
+  have hbound := separatedCellBounds hn hk (by
+    exact hpos1) hpos2 hsep
+  by_cases hbc : b = c
+  · subst c
+    have hsameBlk : bblk = cblk := by
+      rw [hb] at hc
+      injection hc with h
+    subst cblk
+    rcases hbound with hne | h12 | h21
+    · exact False.elim (hne rfl)
+    · have hdisj : off2.toInt.toNat + sizeofTy tags ty ≤ off1.toInt.toNat ∨
+          off1.toInt.toNat + 8 ≤ off2.toInt.toNat := by
+        right
+        simpa using h12
+      obtain ⟨cblk', hc', hmeta, _⟩ := hmut.2.2 bblk hb
+      have hperm' : cblk'.perm = .rw := by rw [hmeta.2.2.1]; exact hperm
+      have hin' : Mem.inBounds cblk' off2 (sizeofTy tags ty) = true := by
+        unfold Mem.inBounds at hin ⊢
+        rw [hmeta.1]
+        exact hin
+      have hal' : Mem.isAligned cblk' off2 (alignofTy tags ty) = true := by
+        unfold Mem.isAligned at hal ⊢
+        rw [hmeta.2.2.2.2]
+        exact hal
+      have hcell : TypedCell tags m' (.ptr b off2) ty :=
+        ⟨b, off2, cblk', rfl, hc', hperm', hin', hal'⟩
+      have hread := readVal_of_memMutRange_disj tags hmut (by simp [hb]) hdisj
+      exact ⟨hcell, hread⟩
+    · have hdisj : off2.toInt.toNat + sizeofTy tags ty ≤ off1.toInt.toNat ∨
+          off1.toInt.toNat + 8 ≤ off2.toInt.toNat := by
+        left
+        rw [htysz]
+        exact h21
+      obtain ⟨cblk', hc', hmeta, _⟩ := hmut.2.2 bblk hb
+      have hperm' : cblk'.perm = .rw := by rw [hmeta.2.2.1]; exact hperm
+      have hin' : Mem.inBounds cblk' off2 (sizeofTy tags ty) = true := by
+        unfold Mem.inBounds at hin ⊢
+        rw [hmeta.1]
+        exact hin
+      have hal' : Mem.isAligned cblk' off2 (alignofTy tags ty) = true := by
+        unfold Mem.isAligned at hal ⊢
+        rw [hmeta.2.2.2.2]
+        exact hal
+      have hcell : TypedCell tags m' (.ptr b off2) ty :=
+        ⟨b, off2, cblk', rfl, hc', hperm', hin', hal'⟩
+      have hread := readVal_of_memMutRange_disj tags hmut (by simp [hb]) hdisj
+      exact ⟨hcell, hread⟩
+  · have heq : m'.blocks c = m.blocks c := hmut.2.1 c (Ne.symm hbc)
+    rw [← heq] at hc
+    have hcell : TypedCell tags m' (.ptr c off2) ty :=
+      ⟨c, off2, cblk, rfl, hc, hperm, hin, hal⟩
+    exact ⟨hcell, readVal_eq_of_blocks_eq tags heq off2 ty⟩
+
 private theorem readField?_zStream_of_memMutRange_disj {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {m m' : Mem} {sb : BlockId} {lo hi : Nat}
     {fld : String} {fd : FieldDesc}
@@ -699,7 +821,7 @@ private def Uncompress2ZPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
     (source = .null ∨ ∃ sb soff, source = .ptr sb soff) ∧
     OptTypedCell prog.tags m sourceLen (.int .u64) ∧
     OptTypedCell prog.tags m destLen (.int .u64) ∧
-    PtrDisjoint destLen sourceLen ∧
+    SeparatedSlices sourceLen (sizeofTy prog.tags zSizeTTy) destLen (sizeofTy prog.tags zSizeTTy) ∧
     (sourceLen = .null ∨ ∃ len0, readU64? m sourceLen = some len0 ∧
       (len0 = 0 ∨ source = .null ∨ Readable m source len0)) ∧
     (destLen = .null ∨ ∃ left0, readU64? m destLen = some left0 ∧
@@ -1294,8 +1416,18 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
         readU64?_of_readVal_u64 rfl hdl_rv
       have hdl_cell_m : TypedCell prog.tags m (.ptr dlb dloff) (.int .u64) :=
         ⟨dlb, dloff, dlblk, rfl, hdl_blk, hdl_perm, hdl_in, hdl_al⟩
-      have hdl_ne_sl : dlb ≠ slb := by
-        intro heq; subst heq; exact hdj_dl_sl dlb rfl rfl
+      have hdl_cell_m_z : TypedCell prog.tags m (.ptr dlb dloff) zSizeTTy :=
+        (typedCell_unqual_iff prog.tags m (.ptr dlb dloff) zSizeTTy).mpr hdl_cell_m
+      have hsep_sl_dl : SeparatedSlices (.ptr slb sloff) (sizeofTy prog.tags zSizeTTy)
+          (.ptr dlb dloff) (sizeofTy prog.tags zSizeTTy) := by
+        exact hdj_dl_sl
+      have hsz_zSize : sizeofTy prog.tags zSizeTTy = 8 := by
+        rw [← sizeofTy_unqual]
+        change sizeofTy prog.tags (.int .u64) = 8
+        rw [sizeofTy_int]
+        decide
+      have hsep_sl_dl_8 : SeparatedSlices (.ptr slb sloff) 8 (.ptr dlb dloff) 8 := by
+        simpa [hsz_zSize] using hsep_sl_dl
       dsimp only [cfg, uncomprTU_fn_uncompress2_z, annotateCStmt, annotateCStmtAux, annotateCStmtListAux]
       -- `len = *sourceLen; left = *destLen;`
       vc_unfold_to_loop
@@ -1973,7 +2105,7 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                           intro heq; subst heq
                           exact hsrc_ne_d (by omega) (by rw [hdst_eq]; rfl)
                     · -- availOut = 0 → wsize = 0 ∨ Readable mem_i nextOut 0
-                      intro h0 ws hws
+                      intro _ h0 ws hws
                       by_cases hleft0_z : left0Bv.toNat = 0
                       · exact Or.inl (inflateStateInv_wsize_zero_of_win_none hiw_inv_i (hleft0_win hleft0_z) hws)
                       · right
@@ -2344,7 +2476,7 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                         lenBv_i + BitVec.ofInt IntKind.u64.bits (availInBv'.toNat : Int)
                       let leftEndBv : BitVec IntKind.u64.bits :=
                         leftBv_i + BitVec.ofInt IntKind.u64.bits (availOutBv'.toNat : Int)
-                      obtain ⟨m_sl, hwr_sl, hmut_sl, _, _, hsl_u64_end⟩ :=
+                      obtain ⟨m_sl, hwr_sl, hmut_sl, hsl_tc_sl, _, hsl_u64_end⟩ :=
                         typedCell_u64_writeVal (ty := zSizeTTy) rfl rfl hsl_tc_inf (len0Bv - lenEndBv)
                       refine ⟨⟨_, rfl⟩, ?_⟩
                       rw [show Sem.writeVal m_inf slb sloff (.typedef "z_size_t" (.int .u64)) (.int .u64 (len0Bv - lenEndBv)) = some m_sl from hwr_sl]
@@ -2360,26 +2492,51 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                             simp only [PtrBlock, Option.some.injEq] at hpb; subst db
                             exact hdj_d_dl dlb rfl rfl
                           | _ => simp [PtrBlock] at hpb
-                      have hdl_eq_sl : m_sl.blocks dlb = m.blocks dlb := by
-                        rw [hmut_sl.2.1 dlb hdl_ne_sl,
-                          heff1_inf.2.2.1 dlb (by simp [hdl_blk1]) (touchesBlock_nil _) hdl_not_mut id, hdl_blk1, hdl_blk]
-                      have hdl_tc_sl : TypedCell prog.tags m_sl (.ptr dlb dloff) (.int .u64) := by
-                        rcases hdl_cell_m with ⟨_, _, blk, hptr, hb, hp, hin, hal⟩
+                      have hdl_eq_inf : m_inf.blocks dlb = m.blocks dlb := by
+                        rw [heff1_inf.2.2.1 dlb (by simp [hdl_blk1]) (touchesBlock_nil _) hdl_not_mut id,
+                          hdl_blk1, hdl_blk]
+                      have hdl_tc_inf : TypedCell prog.tags m_inf (.ptr dlb dloff) zSizeTTy := by
+                        rcases hdl_cell_m_z with ⟨_, _, blk, hptr, hb, hp, hin, hal⟩
                         injection hptr with h1 h2; subst h1; subst h2
-                        exact ⟨dlb, dloff, blk, rfl, hdl_eq_sl.trans hb, hp, hin, hal⟩
-                      have hdl_rv_sl : Sem.readVal prog.tags m_sl dlb dloff (.typedef "z_size_t" (.int .u64)) = some (.int .u64 left0Bv) := by
-                        rw [readVal_eq_of_blocks_eq prog.tags hdl_eq_sl]; exact hdl_rv
+                        exact ⟨dlb, dloff, blk, rfl, hdl_eq_inf.trans hb, hp, hin, hal⟩
+                      have hdl_rv_inf : Sem.readVal prog.tags m_inf dlb dloff zSizeTTy = some (.int .u64 left0Bv) := by
+                        rw [readVal_eq_of_blocks_eq prog.tags hdl_eq_inf]
+                        exact hdl_rv
+                      obtain ⟨hdl_tc_sl_z, hdl_rv_sl⟩ :=
+                        u64Cell_after_memMutRange_of_separated rfl rfl rfl hsz_zSize
+                          hmut_sl hsl_tc_inf hdl_tc_inf hsep_sl_dl_8
+                      have hdl_tc_sl : TypedCell prog.tags m_sl (.ptr dlb dloff) (.int .u64) :=
+                        (typedCell_unqual_iff prog.tags m_sl (.ptr dlb dloff) zSizeTTy).mp hdl_tc_sl_z
+                      have hdl_tc_sl_saved := hdl_tc_sl
+                      rcases hdl_tc_sl with ⟨_, _, hdlBlkSl, hdl_ptr_sl, hdl_blk_sl, hdl_perm_sl, _, _⟩
+                      cases hdl_ptr_sl
                       vc_unfold_to_loop
                       vc_unfold_to_loop
                       vc_unfold_to_loop
                       unfold vcAssignPlaceFinish
                       dsimp only [Sem.assignOpToBin?]
-                      refine ⟨⟨dlblk, hdl_eq_sl.trans hdl_blk⟩, fun _ hp => False.elim (List.not_mem_nil hp), ?_⟩
-                      rw [hdl_rv_sl]
+                      refine ⟨⟨hdlBlkSl, hdl_blk_sl⟩, fun _ hp => False.elim (List.not_mem_nil hp), ?_⟩
+                      rw [hdl_rv_sl, hdl_rv_inf]
                       vc_unfold_to_loop
                       vc_unfold_to_loop
-                      obtain ⟨m_dl, hwr_dl, hmut_dl, _, _, hdl_u64_end⟩ :=
-                        typedCell_u64_writeVal (ty := zSizeTTy) rfl rfl hdl_tc_sl (left0Bv - leftEndBv)
+                      obtain ⟨m_dl, hwr_dl, hmut_dl, hdl_tc_dl, _, hdl_u64_end⟩ :=
+                        typedCell_u64_writeVal (ty := zSizeTTy) rfl rfl hdl_tc_sl_saved (left0Bv - leftEndBv)
+                      have hsl_tc_sl_z : TypedCell prog.tags m_sl (.ptr slb sloff) zSizeTTy :=
+                        (typedCell_unqual_iff prog.tags m_sl (.ptr slb sloff) zSizeTTy).mpr hsl_tc_sl
+                      have hsep_dl_sl_8 : SeparatedSlices (.ptr dlb dloff) 8 (.ptr slb sloff) 8 :=
+                        separatedSlices_symm hsep_sl_dl_8
+                      obtain ⟨hsl_tc_dl_z, hsl_rv_dl⟩ :=
+                        u64Cell_after_memMutRange_of_separated rfl rfl rfl hsz_zSize
+                          hmut_dl hdl_tc_sl_saved hsl_tc_sl_z hsep_dl_sl_8
+                      obtain ⟨slResultBv, hsl_result_eq, hsl_rv_end⟩ :=
+                        readVal_u64_of_readU64? prog.tags (ty := zSizeTTy) rfl hsl_u64_end
+                      have hsl_rv_dl_end : Sem.readVal prog.tags m_dl slb sloff zSizeTTy =
+                          some (.int .u64 slResultBv) := by
+                        rw [hsl_rv_dl]
+                        exact hsl_rv_end
+                      have hsl_u64_dl : readU64? m_dl (.ptr slb sloff) = some (len0Bv - lenEndBv).toNat := by
+                        rw [← hsl_result_eq]
+                        exact readU64?_of_readVal_u64 rfl hsl_rv_dl_end
                       refine ⟨⟨_, rfl⟩, ?_⟩
                       rw [show Sem.writeVal m_sl dlb dloff (.typedef "z_size_t" (.int .u64)) (.int .u64 (left0Bv - leftEndBv)) = some m_dl from hwr_dl]
                       dsimp only
@@ -2387,7 +2544,7 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                       have hlib_dl : LibGlobalsOk prog gEnv m0 os0 m_dl os :=
                         memMutRange_libGlobalsOk_of_rw
                           (memMutRange_libGlobalsOk_of_rw hlib_inf hmut_sl (hsl_eq_inf.trans hsl_blk) hsl_perm)
-                          hmut_dl (hdl_eq_sl.trans hdl_blk) hdl_perm
+                          hmut_dl hdl_blk_sl hdl_perm_sl
                       have h_sl_not_iw : slb ∉ iw'.ownedList := fun hm => by
                         have hfn := hiw'_fresh_m1 slb hm
                         rw [hsl_blk1] at hfn; cases hfn
@@ -2426,7 +2583,7 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                             (fun _ hb => hb.elim Or.inl (fun h2 => Or.inr (Or.inl h2))) (fun _ h => h)
                         have h2 := h1.step_memMutRange_gen hmut_sl (by rw [hsl_eq_inf, hsl_blk]; rfl)
                           (Or.inl (Or.inr (Or.inr (Or.inr rfl))))
-                        exact h2.step_memMutRange_gen hmut_dl (by rw [hdl_eq_sl, hdl_blk]; rfl)
+                        exact h2.step_memMutRange_gen hmut_dl (by rw [hdl_blk_sl]; rfl)
                           (Or.inl (Or.inr (Or.inr (Or.inl rfl))))
                       -- 15. `inflateEnd(&stream);`
                       vc_unfold_to_loop
@@ -2526,27 +2683,28 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                           exact libGlobalsOk_of_blocks_eq (hslot_s.drop_libGlobalsOk hlib0 hlib_ie) hdrop_eq
                         have hsl_u64_final : readU64? (m_ie.freeStack [streamBid]) (.ptr slb sloff) =
                             some (len0Bv - lenEndBv).toNat := by
-                          have heq : (m_ie.freeStack [streamBid]).blocks slb = m_sl.blocks slb := by
+                          have hmsl_some : (m_dl.blocks slb).isSome = true := by
+                            rcases hsl_tc_dl_z with ⟨_, _, _, hp, hb, _, _, _⟩
+                            cases hp
+                            simp [hb]
+                          have hnt : ¬ TouchesBlock [(streamBid, (0 : Int64).toInt.toNat, (0 : Int64).toInt.toNat + 112)] slb := by
+                            rintro ⟨r, hr, hrb⟩; simp only [List.mem_singleton] at hr; subst hr; exact hsl_ne_s hrb.symm
+                          have hnf : ¬ (slb ∈ iw2_ie.ownedList) := by rw [hown_ie_eq]; exact h_sl_not_iw
+                          have heq : (m_ie.freeStack [streamBid]).blocks slb = m_dl.blocks slb := by
                             rw [freeStack_blocks_not_mem _ _ (by simpa using hsl_ne_s)]
-                            have hnt : ¬ TouchesBlock [(streamBid, (0 : Int64).toInt.toNat, (0 : Int64).toInt.toNat + 112)] slb := by
-                              rintro ⟨r, hr, hrb⟩; simp only [List.mem_singleton] at hr; subst hr; exact hsl_ne_s hrb.symm
-                            have hnf : ¬ (slb ∈ iw2_ie.ownedList) := by rw [hown_ie_eq]; exact h_sl_not_iw
-                            have hmsl_some : (m_dl.blocks slb).isSome = true := by
-                              rw [hmut_dl.2.1 slb hdl_ne_sl.symm]
-                              obtain ⟨blk', hb', _, _⟩ := hmut_sl.2.2 slblk (hsl_eq_inf.trans hsl_blk)
-                              simp [hb']
-                            rw [heff_ie.2.2.1 slb hmsl_some hnt id hnf, hmut_dl.2.1 slb hdl_ne_sl.symm]
-                          rw [readU64?_congr_block heq]; exact hsl_u64_end
+                            exact heff_ie.2.2.1 slb hmsl_some hnt id hnf
+                          rw [readU64?_congr_block heq]; exact hsl_u64_dl
                         have hdl_u64_final : readU64? (m_ie.freeStack [streamBid]) (.ptr dlb dloff) =
                             some (left0Bv - leftEndBv).toNat := by
+                          have hmdl_some : (m_dl.blocks dlb).isSome = true := by
+                            rcases hdl_tc_dl with ⟨_, _, _, hp, hb, _, _, _⟩
+                            cases hp
+                            simp [hb]
+                          have hnt : ¬ TouchesBlock [(streamBid, (0 : Int64).toInt.toNat, (0 : Int64).toInt.toNat + 112)] dlb := by
+                            rintro ⟨r, hr, hrb⟩; simp only [List.mem_singleton] at hr; subst hr; exact hdl_ne_s hrb.symm
+                          have hnf : ¬ (dlb ∈ iw2_ie.ownedList) := by rw [hown_ie_eq]; exact h_dl_not_iw
                           have heq : (m_ie.freeStack [streamBid]).blocks dlb = m_dl.blocks dlb := by
                             rw [freeStack_blocks_not_mem _ _ (by simpa using hdl_ne_s)]
-                            have hnt : ¬ TouchesBlock [(streamBid, (0 : Int64).toInt.toNat, (0 : Int64).toInt.toNat + 112)] dlb := by
-                              rintro ⟨r, hr, hrb⟩; simp only [List.mem_singleton] at hr; subst hr; exact hdl_ne_s hrb.symm
-                            have hnf : ¬ (dlb ∈ iw2_ie.ownedList) := by rw [hown_ie_eq]; exact h_dl_not_iw
-                            have hmdl_some : (m_dl.blocks dlb).isSome = true := by
-                              obtain ⟨blk', hb', _, _⟩ := hmut_dl.2.2 dlblk (hdl_eq_sl.trans hdl_blk)
-                              simp [hb']
                             exact heff_ie.2.2.1 dlb hmdl_some hnt id hnf
                           rw [readU64?_congr_block heq]; exact hdl_u64_end
                         have hret_any : ∀ rv_fin : BitVec IntKind.i32.bits,
@@ -3180,9 +3338,9 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨dest, destLen, source, sourceLen, rfl, hvt0, _, hvt2, _⟩ :=
         argsWellTyped_4 (t0 := bytefPtrTy) (t1 := zSizeTPtrTy) (t2 := constBytefPtrTy) (t3 := zSizeTPtrTy) hawt
       rw [fspec.pre_eq]
-      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨_, _⟩, ⟨hd1, hd2, hd3, _, hd5, _⟩, hsrc, hdst⟩
+      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨_, _⟩, ⟨hd1, hd2, _⟩, hd3, _, hsep, hsrc, hdst⟩
       exact ⟨hInv.toLibGlobalsOk, dest, destLen, source, sourceLen, rfl, hvt0, hvt2, hsl_tc, hdl_tc,
-        hd5,
+        (by simpa only [← sizeofTy_unqual prog.tags zSizeTTy, zSizeTTy, CTy.unqual] using hsep),
         hsrc.imp id (fun ⟨v, hv, hr⟩ => ⟨v, hv, hr.imp id (fun h2 => h2.imp id And.left)⟩),
         hdst.imp id (fun ⟨v, hv, hw⟩ => ⟨v, hv, hw.imp id (fun h2 => h2.imp id (fun h => ⟨h.1, hd1, hd2, hd3⟩))⟩)⟩)
     (fun v owned m os args ret m' os' hInv hpre hawt hdo hmodStream hpost => by
@@ -3192,7 +3350,7 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hpost with ⟨hos, _, d0, dl0, s0, sl0, rv, hargs, hret, heff, _, _⟩
       simp only [List.cons.injEq, and_true] at hargs
       rcases hargs with ⟨rfl, rfl, rfl, rfl⟩; subst hret
-      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨hsl_own, hdl_own⟩, _, _, hdst⟩
+      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨hsl_own, hdl_own⟩, _, _, _, _, _, hdst⟩
       have hmb_mod : ∀ b, Uncompress2ZMut m dest destLen sourceLen b →
           Zlib.Uncompr.uncompress2_z_contract.modSet prog.tags owned v m [dest, destLen, source, sourceLen] b := by
         intro b hmb
@@ -3372,7 +3530,7 @@ private def Uncompress2Pre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (source = .null ∨ ∃ sb soff, source = .ptr sb soff) ∧
     TypedCell prog.tags m sourceLen (.int .u64) ∧
     TypedCell prog.tags m destLen (.int .u64) ∧
-    PtrDisjoint destLen sourceLen ∧
+    SeparatedSlices sourceLen (sizeofTy prog.tags uLongTTy) destLen (sizeofTy prog.tags uLongfTTy) ∧
     (∃ len0, readU64? m sourceLen = some len0 ∧
       (len0 = 0 ∨ source = .null ∨ Readable m source len0)) ∧
     (∃ left0, readU64? m destLen = some left0 ∧
@@ -3431,7 +3589,18 @@ private theorem uncompress2_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   rcases hdstLen_tc with ⟨dlb, dloff, dlblk, rfl, hdl_blk, hdl_perm, hdl_in, hdl_al⟩
   obtain ⟨len0Bv, hlen0_nat, hsl_rv⟩ := readVal_u64_of_readU64? prog.tags (ty := uLongTTy) rfl hsl_u64
   obtain ⟨left0Bv, hleft0_nat, hdl_rv⟩ := readVal_u64_of_readU64? prog.tags (ty := uLongfTTy) rfl hdl_u64
-  have hdl_ne_sl : dlb ≠ slb := fun heq => hdj_dl_sl slb (by rw [heq]; rfl) rfl
+  have hsz_uLong : sizeofTy prog.tags uLongTTy = 8 := by
+    rw [← sizeofTy_unqual]
+    change sizeofTy prog.tags (.int .u64) = 8
+    rw [sizeofTy_int]
+    decide
+  have hsz_uLongf : sizeofTy prog.tags uLongfTTy = 8 := by
+    rw [← sizeofTy_unqual]
+    change sizeofTy prog.tags (.int .u64) = 8
+    rw [sizeofTy_int]
+    decide
+  have hsep_sl_dl_8 : SeparatedSlices (.ptr slb sloff) 8 (.ptr dlb dloff) 8 := by
+    simpa [hsz_uLong, hsz_uLongf] using hdj_dl_sl
   change vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
     (prog.fnStatics "uncompress2" ++ prog.globalEnv) (.int .i32)
     (fnEntryPost uncomprTU_fn_uncompress2 (Uncompress2Post prog gEnv m0 os0)
@@ -3476,6 +3645,9 @@ private theorem uncompress2_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   have hslot_gu : StackSlotExt [usedBid, gotBid] m m_gu := stackSlotExt_append2 hslot_g hslot_u
   have hgot_ne_u : gotBid ≠ usedBid :=
     Nat.ne_of_lt (Nat.lt_of_lt_of_le (hslot_g.lt_next gotBid (by simp)) hle_u)
+  have hsep_used_got : SeparatedSlices (.ptr usedBid 0) (sizeofTy prog.tags zSizeTTy)
+      (.ptr gotBid 0) (sizeofTy prog.tags zSizeTTy) := by
+    exact Or.inr (Or.inr (Or.inl hgot_ne_u.symm))
   have hgot_u64_gu : readU64? m_gu (.ptr gotBid 0) = some left0Bv.toNat :=
     readU64?_stackSlotExt hslot_u hgot_u64
   -- `ret = uncompress2_z(dest, &got, source, &used);`
@@ -3507,9 +3679,7 @@ private theorem uncompress2_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     refine c2z.pre_imp _ _ ?_
     refine ⟨hlib_gu, dest, .ptr gotBid 0, source, .ptr usedBid 0, rfl, hdest_ptr, hsrc_ptr,
       Or.inr hused_tc, Or.inr (hslot_u.typedCell hgot_tc),
-      fun b hg hu => by
-        simp only [PtrBlock, Option.some.injEq] at hg hu
-        exact hgot_ne_u (hg.trans hu.symm),
+      hsep_used_got,
       Or.inr ⟨len0, hlen0_nat ▸ hused_u64, hsrc_ok.imp id (fun h2 => h2.imp id hslot_gu.readable)⟩,
       Or.inr ⟨left0, hleft0_nat ▸ hgot_u64_gu, ?_⟩⟩
     rcases hdst_ok with h0 | rfl | ⟨hwr_d, _, hd_ds, _⟩
@@ -3562,19 +3732,6 @@ private theorem uncompress2_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       (heff_gu_3.2.2.1 slb (by simp [hsl_blk_gu]) (touchesBlock_nil _) hsl_not_mut id).trans hsl_blk_gu
     have hsl_tc_3 : TypedCell prog.tags m3 (.ptr slb sloff) (.int .u64) :=
       ⟨slb, sloff, slblk, rfl, hsl_eq_3, hsl_perm, hsl_in, hsl_al⟩
-    obtain ⟨m4, hwr_sl4, hmut_sl4, _, _, _⟩ :=
-      typedCell_u64_writeVal (ty := uLongTTy) rfl rfl hsl_tc_3 usedBv'
-    refine ⟨⟨slblk, hsl_eq_3⟩, (fun _ hm => nomatch hm), ?_⟩
-    vc_unfold_to_loop
-    rw [hwr_sl4]; vc_unfold_to_loop
-    have hlib4 := memMutRange_libGlobalsOk_of_rw hlib3 hmut_sl4 hsl_eq_3 hsl_perm
-    -- `*destLen = (uLong)got;`
-    have hgot_rv4 : Sem.readVal prog.tags m4 gotBid 0 zSizeTTy = some (.int .u64 gotBv') := by
-      rw [readVal_eq_of_blocks_eq prog.tags (hmut_sl4.2.1 gotBid hsl_ne_g.symm)]
-      exact hgot_rv3
-    refine ⟨⟨usedBv', rfl⟩, rfl, ⟨gotBlk3, (hmut_sl4.2.1 gotBid hsl_ne_g.symm).trans hgot_blk3⟩, (fun _ hm => nomatch hm), ?_⟩
-    dsimp only; rw [hgot_rv4]
-    vc_unfold_to_loop
     have hdl_not_gu : dlb ∉ [usedBid, gotBid] := hslot_gu.not_mem_of_some hdl_blk
     have hdl_ne_u : dlb ≠ usedBid := fun heq => hdl_not_gu (by simp [heq])
     have hdl_ne_g : dlb ≠ gotBid := fun heq => hdl_not_gu (by simp [heq])
@@ -3590,16 +3747,32 @@ private theorem uncompress2_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     have hdl_blk_gu : m_gu.blocks dlb = some dlblk := hslot_gu.blocks_eq_of_some hdl_blk
     have hdl_eq_3 : m3.blocks dlb = some dlblk :=
       (heff_gu_3.2.2.1 dlb (by simp [hdl_blk_gu]) (touchesBlock_nil _) hdl_not_mut id).trans hdl_blk_gu
-    have hdl_eq_4 : m4.blocks dlb = some dlblk :=
-      (hmut_sl4.2.1 dlb hdl_ne_sl).trans hdl_eq_3
-    have hdl_tc_4 : TypedCell prog.tags m4 (.ptr dlb dloff) (.int .u64) :=
-      ⟨dlb, dloff, dlblk, rfl, hdl_eq_4, hdl_perm, hdl_in, hdl_al⟩
+    have hdl_tc_3 : TypedCell prog.tags m3 (.ptr dlb dloff) (.int .u64) :=
+      ⟨dlb, dloff, dlblk, rfl, hdl_eq_3, hdl_perm, hdl_in, hdl_al⟩
+    obtain ⟨m4, hwr_sl4, hmut_sl4, _, _, _⟩ :=
+      typedCell_u64_writeVal (ty := uLongTTy) rfl rfl hsl_tc_3 usedBv'
+    obtain ⟨hdl_tc_4, _⟩ :=
+      u64Cell_after_memMutRange_of_separated rfl rfl rfl (by rw [sizeofTy_int]; decide)
+        hmut_sl4 hsl_tc_3 hdl_tc_3 hsep_sl_dl_8
+    refine ⟨⟨slblk, hsl_eq_3⟩, (fun _ hm => nomatch hm), ?_⟩
+    vc_unfold_to_loop
+    rw [hwr_sl4]; vc_unfold_to_loop
+    have hlib4 := memMutRange_libGlobalsOk_of_rw hlib3 hmut_sl4 hsl_eq_3 hsl_perm
+    -- `*destLen = (uLong)got;`
+    have hgot_rv4 : Sem.readVal prog.tags m4 gotBid 0 zSizeTTy = some (.int .u64 gotBv') := by
+      rw [readVal_eq_of_blocks_eq prog.tags (hmut_sl4.2.1 gotBid hsl_ne_g.symm)]
+      exact hgot_rv3
+    refine ⟨⟨usedBv', rfl⟩, rfl, ⟨gotBlk3, (hmut_sl4.2.1 gotBid hsl_ne_g.symm).trans hgot_blk3⟩, (fun _ hm => nomatch hm), ?_⟩
+    dsimp only; rw [hgot_rv4]
+    vc_unfold_to_loop
     obtain ⟨m5, hwr_dl5, hmut_dl5, _, _, _⟩ :=
       typedCell_u64_writeVal (ty := uLongfTTy) rfl rfl hdl_tc_4 gotBv'
-    refine ⟨⟨dlblk, hdl_eq_4⟩, (fun _ hm => nomatch hm), ?_⟩
+    obtain ⟨_, _, hdlBlk4, hp, hdl_eq_4, hdl_perm_4, _, _⟩ := hdl_tc_4
+    cases hp
+    refine ⟨⟨hdlBlk4, hdl_eq_4⟩, (fun _ hm => nomatch hm), ?_⟩
     vc_unfold_to_loop
     rw [hwr_dl5]; vc_unfold_to_loop
-    have hlib5 := memMutRange_libGlobalsOk_of_rw hlib4 hmut_dl5 hdl_eq_4 hdl_perm
+    have hlib5 := memMutRange_libGlobalsOk_of_rw hlib4 hmut_dl5 hdl_eq_4 hdl_perm_4
     -- `return ret;`
     let mb_gu : BlockId → Prop := fun b =>
       Uncompress2ZMut m_gu dest (.ptr gotBid 0) (.ptr usedBid 0) b ∨ b = slb ∨ b = dlb
@@ -3708,9 +3881,10 @@ theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨dest, destLen, source, sourceLen, rfl, hvt0, _, hvt2, _⟩ :=
         argsWellTyped_4 (t0 := bytefPtrTy) (t1 := uLongfPtrTy) (t2 := constBytefPtrTy) (t3 := uLongPtrTy) hawt
       rw [fspec.pre_eq]
-      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨_, _⟩, ⟨hd1, hd2, hd3, _, hd5, _⟩, ⟨len0, hus, hrs⟩, ⟨left0, hud, hwd⟩⟩
+      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨_, _⟩, ⟨hd1, hd2, _⟩, hd3, _, hsep, ⟨len0, hus, hrs⟩, ⟨left0, hud, hwd⟩⟩
       exact ⟨hInv.toLibGlobalsOk, dest, destLen, source, sourceLen, rfl, hvt0, hvt2, hsl_tc, hdl_tc,
-        hd5, ⟨len0, hus, hrs.imp id (fun h2 => h2.imp id And.left)⟩,
+        (by simpa only [← sizeofTy_unqual prog.tags uLongTTy, ← sizeofTy_unqual prog.tags uLongfTTy, uLongTTy, uLongfTTy, CTy.unqual] using hsep),
+        ⟨len0, hus, hrs.imp id (fun h2 => h2.imp id And.left)⟩,
         ⟨left0, hud, hwd.imp id (fun h2 => h2.imp id (fun hw => ⟨hw.1, hd1, hd2, hd3⟩))⟩⟩)
     (fun v owned m os args ret m' os' hInv hpre hawt hdo hmodStream hpost => by
       rw [fspec.post_eq] at hpost
@@ -3719,7 +3893,7 @@ theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hpost with ⟨hos, _, d0, dl0, s0, sl0, rv, hargs, hret, heff⟩
       simp only [List.cons.injEq, and_true] at hargs
       rcases hargs with ⟨rfl, rfl, rfl, rfl⟩; subst hret
-      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨hsl_own, hdl_own⟩, _, _, ⟨v0, hu0, hw0⟩⟩
+      rcases hpre with ⟨⟨hsl_tc, hdl_tc⟩, ⟨hsl_own, hdl_own⟩, _, _, _, _, _, ⟨v0, hu0, hw0⟩⟩
       have hmb_mod : ∀ b, Uncompress2ZMut m dest destLen sourceLen b →
           Zlib.Uncompr.uncompress2_contract.modSet prog.tags owned v m [dest, destLen, source, sourceLen] b := by
         intro b hmb
@@ -3881,11 +4055,10 @@ private theorem uncompress_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       Or.inr hused_tc, hslot_u.optTypedCell hdstLen_tc, ?_,
       Or.inr ⟨sourceLen.toNat, hused_u64, hsrc_ok.imp id (fun h2 => h2.imp id hslot_u.readable)⟩, ?_⟩
     · rcases hdstLen_tc with rfl | ⟨dlb, _, _, rfl, hdl_b, _⟩
-      · intro b h; simp [PtrBlock] at h
-      · intro b h1 h2
-        simp only [PtrBlock, Option.some.injEq] at h1 h2
-        have hnot := hslot_u.not_mem_of_some hdl_b
-        exact hnot (by simp [h1.trans h2.symm])
+      · simp [SeparatedSlices]
+      · exact separatedSlices_of_block_ne (by
+          intro heq
+          exact hslot_u.not_mem_of_some hdl_b (by simp [heq]))
     · rcases hdst_wr with rfl | ⟨left0, hdl_u64, hdst_ok⟩
       · exact Or.inl rfl
       · refine Or.inr ⟨left0, readU64?_stackSlotExt hslot_u hdl_u64, ?_⟩
@@ -4153,9 +4326,9 @@ private theorem uncompress_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       ⟨dlb, dloff, dlblk, rfl, hdl_blk, hdl_perm, hdl_in, hdl_al⟩
     refine ⟨hlib_u, dest, .ptr dlb dloff, source, .ptr usedBid 0, rfl, hdest_ptr, hsrc_ptr,
       hused_tc, hslot_u.typedCell hdl_tc_m,
-      fun b h1 h2 => by
-        simp only [PtrBlock, Option.some.injEq] at h1 h2
-        exact hslot_u.not_mem_of_some hdl_blk (by simp [h1.trans h2.symm]),
+      separatedSlices_of_block_ne (by
+        intro heq
+        exact hslot_u.not_mem_of_some hdl_blk (by simp [heq])),
       ⟨sourceLen.toNat, hused_u64, hsrc_ok.imp id (fun h2 => h2.imp id hslot_u.readable)⟩,
       ⟨left0, readU64?_stackSlotExt hslot_u hdl_u64, ?_⟩⟩
     rcases hdst_ok with h0 | rfl | ⟨hwr_d, hd_ddl, hd_ds⟩

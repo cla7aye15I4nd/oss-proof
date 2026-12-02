@@ -36,7 +36,7 @@ theorem ib_arg_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have heq := hibw'.unique hibw
   subst heq
   have hown : owned ibw'.stBid := hsw_own _ (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])
-  rcases hsr with hnull | ⟨_, _, htc, _⟩
+  rcases hsr.1 with hnull | ⟨_, _, htc, _⟩
   · cases hnull
   rcases hfn with hnull | ⟨⟨inSym, rfl⟩, ⟨outSym, rfl⟩⟩
   · cases hnull

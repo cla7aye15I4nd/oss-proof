@@ -72,8 +72,13 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hpre' := hpre
   dsimp only [inflateBack_contract] at hpre'
   obtain ⟨hsr, _, hsep, _⟩ := hpre'
-  rcases hsr with hnull | ⟨_, _, _, hsdisj, _, _, ⟨nIn, avIn, _, _, hrnin, hravin, _, _, hinR, _, _⟩⟩
-  · cases hnull
+  obtain ⟨nIn, hrnin, hinput⟩ := hsr.2 (by simp)
+  obtain ⟨avIn, hravin, hinR⟩ : ∃ avIn : Nat,
+      (nIn ≠ .null → readNatField? prog.tags m (.ptr sb 0) "z_stream_s" "avail_in" = some avIn) ∧
+      (avIn = 0 ∨ (Readable m nIn avIn ∧ DisjointFrom nIn (fun b => owned b ∨ PtrBlock (.ptr sb 0) = some b))) := by
+    rcases hinput with hn | ⟨n, hr, hin⟩
+    · exact ⟨0, fun h => (h hn).elim, Or.inl rfl⟩
+    · exact ⟨n, fun _ => hr, hin⟩
   rcases hsep with hnull | hsep
   · cases hnull
   have hpost0 := hpost
@@ -269,10 +274,16 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       Sem.readVal prog.tags m sb (Int64.ofNat 8) (.typedef "uInt" (.int .u32)) :=
     readField?_z_stream_eq (ctx := ctx) (m := m) (fld := "avail_in")
       (fd := ⟨"avail_in", 8, .typedef "uInt" (.int .u32), 4, 4⟩) (by zlib_schema_field_tac)
-  obtain ⟨av, hra, hav⟩ := ib_readNat_of_rf hrfav rfl hravin
+  obtain ⟨av, hra, hav⟩ : ∃ av : BitVec 32,
+      (nIn ≠ .null → Sem.readVal prog.tags m sb (Int64.ofNat 8) (.typedef "uInt" (.int .u32)) = some (.int .u32 av)) ∧
+      (nIn ≠ .null → av.toNat = avIn) := by
+    by_cases hn : nIn = .null
+    · exact ⟨0, fun h => (h hn).elim, fun h => (h hn).elim⟩
+    · obtain ⟨av, hr, he⟩ := ib_readNat_of_rf hrfav rfl (hravin hn)
+      exact ⟨av, fun _ => hr, fun _ => he⟩
   have hsb_m6 : m6.blocks sb = m2.blocks sb := (hmut6.2.1 _ hnb_ne.1).trans hsb_m5
-  have hra6 := (hsb_rd 8 4 (.typedef "uInt" (.int .u32)) (by rw [← sizeofTy_unqual]; exact sizeofTy_int _ _)
-    (by decide) m6 hsb_m6).trans hra
+  have hra6 := fun (hn : nIn ≠ .null) => (hsb_rd 8 4 (.typedef "uInt" (.int .u32)) (by rw [← sizeofTy_unqual]; exact sizeofTy_int _ _)
+    (by decide) m6 hsb_m6).trans (hra hn)
   have hsb2 := (hmut2.2.2 sblk (hsbm.trans hsb0)).choose_spec.1
   obtain ⟨nblk6, hnb6, hmeta6, _⟩ := hmut6.2.2 nblk hnb_m5
   let hvB : BitVec 32 := if nIn = .null then 0 else av
@@ -401,7 +412,9 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     refine ⟨hnshape, ?_⟩
     by_cases hn : nIn = .null
     · left; simp [hvB, hn]
-    · have hvB_eq : hvB = av := by simp only [hvB, hn, ↓reduceIte] <;> rfl
+    · specialize hav hn
+      specialize hravin hn
+      have hvB_eq : hvB = av := by simp only [hvB, hn, ↓reduceIte] <;> rfl
       by_cases hav0 : av.toNat = 0
       · left; rw [hvB_eq]; exact hav0
       · right

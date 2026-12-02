@@ -366,6 +366,27 @@ theorem LocalEffect.to_preservesOutsideRange {m m' : Mem} {os os' : OSState}
     · have heq := hp b (by simp [hb]) ht hnmb hnf
       exact ⟨blk, heq.trans hb, fun _ _ => rfl⟩
 
+/-- A write outside a typed object preserves a field read even if both live in one allocation. -/
+theorem PreservesOutsideRange.readField?_of_disjoint_cell {tags : TypeEnv} {m m' : Mem}
+    {b : BlockId} {base out : Int64} {len : Nat} {st fld : String} {s : StructSchema} {fd : FieldDesc}
+    (pres : PreservesOutsideRange m m' b out len) (layout : StructLayoutOK tags s)
+    (ty : s.ty = .structTy st) (field : s.field? fld = some fd)
+    (cell : TypedCell tags m (.ptr b base) (.structTy st))
+    (apart : out.toInt + len ≤ base.toInt ∨ base.toInt + s.size ≤ out.toInt) :
+    readField? tags m' (.ptr b base) st fld = readField? tags m (.ptr b base) st fld := by
+  obtain ⟨_, _, blk, hp, hb, _, hin, _⟩ := cell
+  cases hp
+  obtain ⟨hmem, _⟩ := StructSchema.field?_mem field
+  have hfits := (layout.fieldMeta hmem).2.1
+  have hfieldSize := (layout.fieldSizesAligns fd hmem).1
+  have objectSize : sizeofTy tags (.structTy st) = s.size := ty ▸ layout.sizeEq
+  rw [objectSize] at hin
+  obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
+  have hlim := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlim
+  exact pres.readField?_outside tags hb (layout.fieldLayout?_some (by rw [ty]) field)
+    (by omega) (by omega) (by omega)
+
 theorem OSLocalEffect.to_preservesOutsideRange {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     {b : BlockId} {off : Int64} {len : Nat}

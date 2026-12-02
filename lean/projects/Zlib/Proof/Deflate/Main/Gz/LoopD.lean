@@ -48,7 +48,7 @@ theorem dmg_hdrNB_tr {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {
       exact fun e => hps b rfl (by rw [e]; rfl)
   refine ⟨owned, .ptr hb ho, nO, aO, hown, hgz.trans hgzA, Or.inr ⟨?_, hdj, ⟨tv, (rF _).trans htv⟩,
     ⟨tmv, (rF _).trans htm⟩, ⟨osv, (rF _).trans hosv⟩, ⟨hcv, (rF _).trans hhc⟩,
-    ⟨ep, elen, (rF _).trans hep, (rN _).trans hel, ?_⟩, ⟨np, (rF _).trans hnp,
+    ⟨ep, elen, (rF _).trans hep, fun hne => (rN _).trans (hel hne), ?_⟩, ⟨np, (rF _).trans hnp,
       hcs np hnpc hnpd (hdS.2.2.1 np hnp), hnpd⟩,
     ⟨cp, (rF _).trans hcp, hcs cp hcpc hcpd (hdS.2.2.2 cp hcp), hcpd⟩⟩, hno.trans hnoA, hao.trans haoA,
     Or.inr ⟨?_, ?_⟩⟩
@@ -106,7 +106,7 @@ theorem dmg_ifoutN_adl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩

@@ -7621,10 +7621,7 @@ theorem LibGlobalsOk.of_framePreserved {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     exact hm0
   exact (hfp.1 b hm_old (hnom0 b hm0 hne)).trans (h.2.2.roGlobals b hm0 hne)
 
-/-- Two byte ranges `(b1, off1, len1)` and `(b2, off2, len2)` do not overlap in memory. -/
-def DisjointByteRanges (b1 : BlockId) (off1 : Int64) (len1 : Nat)
-    (b2 : BlockId) (off2 : Int64) (len2 : Nat) : Prop :=
-  b1 ≠ b2 ∨ off1.toInt + len1 ≤ off2.toInt ∨ off2.toInt + len2 ≤ off1.toInt
+export Zlib.Spec (DisjointByteRanges)
 
 /-- Helper predicate: block set `bs` is pairwise distinct from `(m0.blocks ·).isSome` and `errnoBlk`. -/
 def HeapBlocksFreshFromLib (m0 : Mem) (os0 : OSState) (bs : List BlockId) : Prop :=
@@ -8227,7 +8224,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ∃ eb eoff, endPtr = .ptr eb eoff ∧
             copy.toNat ≤ eoff.toInt ∧
             Readable m (.ptr eb (Int64.ofInt (eoff.toInt - copy.toNat))) copy.toNat ∧
-            (copy.toNat = 0 ∨ eb ∉ iw.ownedList) ∧ (copy.toNat = 0 ∨ eb ≠ sb))
+            (copy.toNat = 0 ∨ eb ∉ iw.ownedList))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr sb soff endPtr copy iw r,
@@ -8358,7 +8355,7 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
               (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
-              (availOut = 0 → ∀ ws,
+              (nextOut ≠ .null → availOut = 0 → ∀ ws,
                 readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
                 ws = 0 ∨ Readable m nextOut 0) ∧
               (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →

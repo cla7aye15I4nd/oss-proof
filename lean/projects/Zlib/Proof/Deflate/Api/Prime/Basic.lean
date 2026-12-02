@@ -1,4 +1,5 @@
 import Zlib.Proof.Deflate.Api.Tune
+import Zlib.Proof.Deflate.Main.PreCongr
 
 /-!
 # `deflatePrime`: `ZlibInv` update and `ContractSafe` lift (`Zlib.Proof.DeflatePrime*`)
@@ -323,14 +324,23 @@ theorem deflatePrime_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
       · exact Or.inl rfl
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
-        rcases hrest with hbad | hall
-        · cases hbad
-        rcases hdw.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _,
-          ⟨_, _, _, _, sn, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r_sn, _⟩, _⟩
-        have hsn0 := hall _ hdw.1.2.2.1 sn r_sn
-        subst hsn0
-        exact Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), r_sn⟩)
+        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hinv, hnot_sb, hown, _⟩ := hInv.lookup_stream hhas
+        cases sw with
+        | inflate _ | inflateBack _ => cases hk
+        | deflate dw =>
+          rcases hrest with hbad | hall
+          · cases hbad
+          have hdw := hinv.1
+          have hstatus := (hall _ hdw.1.2.2.1).2
+          have hinit : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some 42 := by
+            unfold readIntField?
+            rw [hstatus]
+            rfl
+          obtain ⟨sn, _, _, _, _, _, _, _, _, st, _, rsn, _, _, rst, _, _, hearly, _⟩ :=
+            dm_slack_full hdw hinv.2.2
+          have hst : st = 42 := Option.some.inj (rst.symm.trans hinit)
+          rw [hearly (by omega)] at rsn
+          exact Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), rsn⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, a1, a2, rfl, _, ⟨b1, rfl⟩, ⟨b2, rfl⟩⟩ := argsWellTyped_3 hawt
   rcases hpo with ⟨hos, _, strm1, c1, c2, r, hargs1, rfl, hpost⟩

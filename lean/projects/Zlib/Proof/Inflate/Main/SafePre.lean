@@ -69,10 +69,11 @@ theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rcases houtb with h0 | ⟨hw, hd⟩
     · exact Or.inl h0
     · exact Or.inr ⟨hw, ifsp_dj hd hown⟩
-  · intro hz ws hws
+  · intro hn hz ws hws
     have hiw2 := hiw
     rcases hiw2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨hd, hhd, _⟩, _⟩
-    rcases (hR hd hhd).1 with hA | hB | hC
+    rcases (hR hd hhd).1 with hNull | hA | hB | hC
+    · exact (hn (hNull nOut hno)).elim
     · have := hA avOut hao; omega
     · exact Or.inl (hB ws hws)
     · exact Or.inr (hC nOut hno)

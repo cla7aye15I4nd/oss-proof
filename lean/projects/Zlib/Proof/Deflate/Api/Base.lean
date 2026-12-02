@@ -365,17 +365,50 @@ theorem deflateUsed_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
-  · rcases hcp with ⟨_, hopt_b, hdisj_b, hpd_b⟩
-    rcases hopt_b with hbad | ⟨_, _, lblk, hpt, hlb, hlp, _, _⟩
+  · rcases hcp with ⟨hsa, hopt_b, hdisj_b, hpd_b⟩
+    rcases hsa with hbad | ⟨⟨_, hbase⟩, _, hcell, _⟩
+    · cases hbad
+    cases hbase
+    rcases hopt_b with hbad | ⟨_, _, lblk, hpt, hlb, hlp, hbitsIn, _⟩
     · cases hbad
     cases hpt
-    have hInv' := InflateAux.ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) (fun he => hdo (.ptr lb loff) (by simp) lb rfl (Or.inl he)) id).1) hInv heff
+    have hInv' := InflateAux.ZlibInv.mut_user_ranges (hmr_err := (errno_fp_single (mb := fun _ => False) (fun he => hdo (.ptr lb loff) (by simp) lb rfl (Or.inl he)) id).1) hInv heff
       (fun rg hrg => by simp at hrg; subst hrg; exact ⟨lblk, hlb, hlp⟩)
       (fun b ⟨rg, hrg, hrb⟩ => by simp at hrg; subst hrg; subst hrb; exact hdisj_b lb rfl)
-      (fun b k hbk ⟨rg, hrg, hrb⟩ => by
-        simp at hrg; subst hrg; subst hrb
-        have hms := hmodStream lb k hbk (by simp [Zlib.Deflate.deflateUsed_contract, writes, PtrBlock])
-        simp [PtrBlock] at hms; exact hpd_b lb rfl (by simp [PtrBlock, hms.2]))
+      (fun b k hbk => by
+        by_cases hit : TouchesBlock [(lb, loff.toInt.toNat, loff.toInt.toNat + 4)] b
+        · obtain ⟨rg, hrg, hrb⟩ := hit
+          simp only [List.mem_singleton] at hrg
+          subst rg
+          change lb = b at hrb
+          subst b
+          have hms := hmodStream lb k hbk (by simp [Zlib.Deflate.deflateUsed_contract, writes, PtrBlock])
+          simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
+          have heq : sb = lb := hms.2
+          subst sb
+          have layout := zStreamLayoutOK_of_init h
+          have objectSize : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
+          have wordSize : sizeofTy prog.tags (.int .i32) = 4 := sizeofTy_int _ _
+          rw [wordSize] at hpd_b
+          change SeparatedSlices (.ptr lb loff) 4 (.ptr lb 0) (sizeofTy prog.tags (.structTy "z_stream_s")) at hpd_b
+          simp only [SeparatedSlices, objectSize, Zlib.Spec.DisjointByteRanges, ne_eq, not_true_eq_false, false_or,
+            Nat.reduceEqDiff] at hpd_b
+          have lo := (inBounds_iff.mp hbitsIn).1
+          have pres : PreservesOutsideRange m m' lb loff 4 :=
+            LocalEffect.to_preservesOutsideRange heff id id (by
+              rintro i ⟨rg, hrg, _, hlow, hhigh⟩
+              simp only [List.mem_singleton] at hrg
+              subst rg
+              dsimp at hlow hhigh
+              omega)
+          right
+          intro fld member
+          have found : ∃ fd, zStreamSchema.field? fld = some fd := by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+          obtain ⟨fd, hfd⟩ := found
+          exact pres.readField?_of_disjoint_cell layout rfl hfd hcell hpd_b
+        · exact Or.inl hit)
       (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [(lb, loff.toInt.toNat, loff.toInt.toNat + 4)], (fun _ => False), (fun _ => False), (fun _ => False),

@@ -225,7 +225,12 @@ theorem dCopyCont2Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [hX]; exact inBounds_iff.mpr ⟨by rw [h0]; exact Int.le_refl 0, by rw [h0]; simp; omega⟩
     have hrd : m8.readBytes dw.prevBid 0 X.toNat =
         some ((List.range X.toNat).map (fun i => pblk0.bytes ((0 : Int64).toInt.toNat + i))) := by
-      unfold Mem.readBytes; simp [hprv8, hp_in]
+      change BitVec 64 at X
+      change Mem.inBounds pblk0 (0 : Int64) X.toNat = true at hp_in
+      unfold Mem.readBytes
+      simp [hprv8, guard]
+      rw [hp_in]
+      rfl
     refine ⟨⟨bP, dw.prevBid, 0, 0, _, _, rfl, by simp [Libc.ptrDisjointOrEq, hbP_prv],
       hrd, validWritableRange_iff.mpr ⟨blkP, hbP8, hbP_p, hbP_in⟩⟩, ?_⟩
     rintro rv9 m9 os9 ⟨bd1, bs1, od1, os1_, n1, hargs9, _, hos9, hnext9, hoth9, hwr9⟩

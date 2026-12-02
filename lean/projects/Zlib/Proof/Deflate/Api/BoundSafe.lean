@@ -77,22 +77,17 @@ theorem deflateBound_z_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       rw [castVal_unqual]; exact C99.Proof.castVal_int_self _ _ _)
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, sl, rfl, _, ⟨slBv, rfl⟩⟩ := argsWellTyped_2 hawt
-      rcases hcp with ⟨hsa, hrest⟩
+      have headerFacts (st hd : Val) := BoundHeadOk.of_call (st := st) (hd := hd) (sl := slBv) hcp
+        ((gzHeaderLayoutOK_of_init h).fieldLayout?_some (sty := .structTy "gz_header_s") rfl
+          (by zlib_schema_field_tac : gzHeaderSchema.field? "hcrc" = some _))
+      rcases hcp with ⟨hsa, _⟩
       refine ⟨hInv.toLibGlobalsOk, strm, slBv, rfl, ?_⟩
       rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
       · exact Or.inl rfl
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
         obtain ⟨dw, hdw, _, _, _⟩ := ZlibInv.lookup_deflate hInv hhas
         rcases hdw.1 with ⟨_, _, _, _, _, _, _, _, _, _, ⟨hd, hgz, _⟩, _⟩
-        rcases hrest with hbad | hall
-        · cases hbad
-        have hready := hall _ hdw.1.2.2.1 hd hgz
-        refine Or.inr ⟨sb, 0, dw, hd, rfl, htc, hdw, hgz, ?_⟩
-        rcases hready with rfl | ⟨htc_h, _, _, _, _, hcrc, ⟨ep, elen, h1, h2, h3⟩, ⟨np, n1, n2, _⟩, ⟨cp, c1, c2, _⟩⟩
-        · exact Or.inl rfl
-        · refine Or.inr ⟨htc_h, hcrc, ⟨ep, elen, h1, h2, ?_⟩, ⟨np, n1, n2⟩, ⟨cp, c1, c2⟩⟩
-          rcases h3 with rfl | ⟨⟨eb, eoff, _, rfl, _⟩, _⟩
-          · exact Or.inl rfl
-          · exact Or.inr ⟨eb, eoff, rfl⟩)
+        exact Or.inr ⟨sb, 0, dw, hd, rfl, htc, hdw, hgz,
+          headerFacts _ _ (by simp) hdw.1.2.2.1 hgz⟩)
 
 end Zlib.Proof.DeflateApi

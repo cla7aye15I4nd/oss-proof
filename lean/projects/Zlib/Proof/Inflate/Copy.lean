@@ -1,4 +1,5 @@
 import Zlib.Proof.Inflate.SyncCopy
+import Zlib.Proof.Core.AutoHelpers
 
 /-!
 # Safety & Bounded-Termination Proofs for `inflateGetHeader` and `inflateCopy`
@@ -340,8 +341,12 @@ def InflateGetHeaderPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (strmPtr = .null ∨
      ∃ sb soff iw hb hoff, strmPtr = .ptr sb soff ∧ headPtr = .ptr hb hoff ∧
        InflateStateInv prog.tags gEnv m strmPtr iw ∧
+       TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
        TypedCell prog.tags m headPtr (.structTy "gz_header_s") ∧
-       hb ∉ iw.ownedList ∧ hb ≠ sb ∧ sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList)
+       hb ∉ iw.ownedList ∧
+       SeparatedSlices headPtr (sizeofTy prog.tags (.structTy "gz_header_s"))
+         strmPtr (sizeofTy prog.tags (.structTy "z_stream_s")) ∧
+       sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList)
 
 def InflateGetHeaderPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -384,7 +389,7 @@ theorem inflateGetHeader_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   dsimp only [CTy.unqual]; rw [hctr_chk]; dsimp only [CallSpec.toCallContract]
   refine ⟨fchk.sym_eq.symm, fchk.retTy_eq.symm, by rw [fchk.paramTys_eq], fchk.variadic_eq.symm, ?_⟩
   vc_steps
-  rcases hst_or with rfl | ⟨sb, soff, iw, hb, hoff, rfl, rfl, hiw, htc_h, hhb_not_own, hne_hb_sb, hsb_not_own, hfresh⟩
+  rcases hst_or with rfl | ⟨sb, soff, iw, hb, hoff, rfl, rfl, hiw, htc_s, htc_h, hhb_not_own, hsep, hsb_not_own, hfresh⟩
   · have hco : Sem.coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
         [(.null, .ptr (.typedef "z_stream" (.structTy "z_stream_s")))] = some [.null] := by
       rw [fchk.paramTys_eq, fchk.variadic_eq]; exact coerceCallArgs_singleton_scalar (Or.inl rfl)
@@ -463,9 +468,38 @@ theorem inflateGetHeader_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         obtain ⟨_, live⟩ := streamStateBlock_live h hst_f
         simp [live]
       have hne_sb_st : sb ≠ iw.stBid := fun heq => hsb_not_own (heq ▸ by simp [InflateWitness.ownedList])
-      have hsb_eq : m'.blocks sb = m.blocks sb :=
-        heff.2.2.1 sb hsb_some
-          (by rintro ⟨r, hr, hrb⟩; simp at hr; subst hr; exact hne_hb_sb hrb) hne_sb_st id
+      have hsb_fields : ∀ fld ∈ ["state", "zalloc", "zfree", "opaque"],
+          readField? prog.tags m' (.ptr sb soff) "z_stream_s" fld =
+            readField? prog.tags m (.ptr sb soff) "z_stream_s" fld := by
+        intro fld hfld
+        by_cases hne : hb ≠ sb
+        · have hsb_eq := heff.2.2.1 sb hsb_some
+            (by rintro ⟨r, hr, hrb⟩; simp at hr; subst hr; exact hne hrb) hne_sb_st id
+          exact readField?_congr_block prog.tags hsb_eq
+        · have heq : hb = sb := Classical.not_not.mp hne
+          subst hb
+          have hpres : PreservesOutsideRange m m' sb hoff 80 :=
+            LocalEffect.to_preservesOutsideRange heff hne_sb_st id (by
+              rintro i ⟨rg, hrg, _, hlo, hhi⟩
+              simp only [List.mem_singleton] at hrg
+              subst rg
+              have hhead0 : 0 ≤ hoff.toInt := by
+                obtain ⟨_, _, _, hp, _, _, hin, _⟩ := htc_h
+                cases hp
+                exact (inBounds_iff.mp hin).1
+              dsimp at hlo hhi
+              have hhsize : gzHeaderSchema.size = 80 := rfl
+              rw [hhsize] at hhi
+              omega)
+          have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := hok_s.sizeEq
+          have hh : sizeofTy prog.tags (.structTy "gz_header_s") = 80 := hok_h.sizeEq
+          rw [hh, hs] at hsep
+          simp [SeparatedSlices, Zlib.Spec.DisjointByteRanges] at hsep
+          have found : ∃ fd, zStreamSchema.field? fld = some fd := by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hfld
+            rcases hfld with rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+          obtain ⟨fd, hfd⟩ := found
+          exact hpres.readField?_of_disjoint_cell hok_s rfl hfd htc_s hsep
       have hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b := by
         intro b blk hbm hgl hro
         rcases htc_h with ⟨_, _, hblk0, hpeq0, hhb0, hhp0, _, _⟩; cases hpeq0
@@ -507,7 +541,7 @@ theorem inflateGetHeader_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rcases hiw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with
         ⟨hold0, bits0, _, _, _, _, _, _, _, _, _, _, _, _, hhold0, hbits0, hbits_le0, _⟩
       have hiw' : InflateStateInv prog.tags gEnv m' (.ptr sb soff) iw :=
-        InflateStateInv.preserve_low_state_only hiw rfl hiw.2.1 hsb_eq hroG hbytes_hi ⟨stblk', hstb'⟩
+        InflateStateInv.preserve_low_state_fields hiw rfl hiw.2.1 hsb_fields hroG hbytes_hi ⟨stblk', hstb'⟩
           ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi.1, fun _ => hun "mode" (by decide)⟩
           (fun fld hm => hoth_st fld (by intro h; subst h; simp at hm))
           ⟨.ptr hb hoff, sh'.s2.readField?_eq (fld := "head") (v := .ptr hb hoff), Or.inr ⟨hb, hoff, rfl⟩⟩
@@ -552,7 +586,7 @@ noncomputable def inflateGetHeaderSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       rcases hpost_or with hmu | ⟨sb, so, iw, hb, ho, rfl, rfl, hiw_m, _, heff⟩
       · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
           LocalEffect.of_roExt (MemUnchanged.roExt hmu), fun x _ => ⟨touchesBlock_nil x, id⟩⟩
-      · rcases hpre_or with hbad | ⟨sb0, so0, iw0, hb0, ho0, hpt1, hpt2, hiw0, ⟨_, _, hblk0, hpt3, hhb0, _⟩, _⟩
+      · rcases hpre_or with hbad | ⟨sb0, so0, iw0, hb0, ho0, hpt1, hpt2, hiw0, _, ⟨_, _, hblk0, hpt3, hhb0, _⟩, _⟩
         · cases hbad
         injection hpt1 with h1 h2; subst h1 h2; injection hpt2 with h3 h4; subst h3 h4; cases hpt3
         have hst_m := hiw_m.2.2.1
@@ -575,7 +609,7 @@ noncomputable def inflateGetHeaderSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
           exact ⟨sb, so, iw, hb, ho, rfl, rfl, hiw, InflateStateInv.congr_all_blocks hblks hiw', heff.post_ext hle hblks⟩)⟩)
     (by
       rintro m_clean m os args bs hslot ⟨hlib, sp, hp, rfl, hor⟩
-      refine ⟨hslot.libGlobalsOk hlib, sp, hp, rfl, hor.imp id fun ⟨sb, so, iw, hb, ho, h1, h2, hiw, htc, hn1, hn2, hn3, hfr⟩ => by
+      refine ⟨hslot.libGlobalsOk hlib, sp, hp, rfl, hor.imp id fun ⟨sb, so, iw, hb, ho, h1, h2, hiw, htc_s, htc, hn1, hn2, hn3, hfr⟩ => by
         subst h1 h2
         rcases htc with ⟨_, _, hblk, hpt, hhb, hhp, hhin, hhal⟩; cases hpt
         have hsb_some : (m_clean.blocks sb).isSome = true := by
@@ -583,6 +617,7 @@ noncomputable def inflateGetHeaderSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
           obtain ⟨_, live⟩ := streamStateBlock_live h hst0
           simp [live]
         exact ⟨sb, so, iw, hb, ho, rfl, rfl, hslot.inflateStateInv hsb_some hiw,
+          hslot.typedCell htc_s,
           ⟨hb, ho, hblk, rfl, hslot.blocks_eq_of_some hhb, hhp, hhin, hhal⟩, hn1, hn2, hn3, hfr⟩⟩)
     (by
       rintro m_clean m m_after os os' args rv bs hslot hstk
@@ -591,7 +626,7 @@ noncomputable def inflateGetHeaderSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       refine ⟨rfl, hslot.drop_libGlobalsOk hlib_c hlib_a, sp0, hp0, r, rfl, hret, ?_⟩
       rcases hpost_or with hmu | ⟨sb, so, iw, hb, ho, rfl, rfl, hiw_m, hiw'_a, heff⟩
       · exact Or.inl (hslot.drop_memBlocksUnchanged hmu)
-      · rcases hpre_or with hbad | ⟨sb0, so0, iw0, hb0, ho0, hpt1, hpt2, hiw0, _, _, _, hn3, _⟩
+      · rcases hpre_or with hbad | ⟨sb0, so0, iw0, hb0, ho0, hpt1, hpt2, hiw0, _, _, _, _, hn3, _⟩
         · cases hbad
         injection hpt1 with h1 h2; subst h1 h2; injection hpt2 with h3 h4; subst h3 h4
         have hsb_some : (m_clean.blocks sb).isSome = true := by
@@ -621,10 +656,10 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rcases hcp with ⟨hsa, hhd_or⟩
       dsimp only [CallSpec.toSafeSpec]; rw [fspec.pre_eq]
       refine ⟨hInv.toLibGlobalsOk, strm, head, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, _, hdisj_s⟩
+      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc_s, hdisj_s⟩
       · exact Or.inl rfl
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        rcases hhd_or with hbad | ⟨⟨htc_h, hdisj_h, _⟩, hpd_h, _⟩
+        rcases hhd_or with hbad | ⟨htc_h, hdisj_h, hpd_h⟩
         · cases hbad
         obtain ⟨hb, hoff, hblk, rfl, _⟩ := htc_h
         obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
@@ -632,9 +667,8 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         | deflate _ | inflateBack _ => cases hk
         | inflate iw =>
           have hhb_not_own : hb ∉ iw.ownedList := fun hm => hdisj_h hb rfl (hsw_own hb hm)
-          have hne_hb_sb : hb ≠ sb := fun heq => hpd_h hb rfl (by simp [PtrBlock, heq])
-          exact Or.inr ⟨sb, 0, iw, hb, hoff, rfl, rfl, hsw_inv,
-            ⟨hb, hoff, hblk, rfl, ‹_›⟩, hhb_not_own, hne_hb_sb,
+          exact Or.inr ⟨sb, 0, iw, hb, hoff, rfl, rfl, hsw_inv, htc_s,
+            ⟨hb, hoff, hblk, rfl, ‹_›⟩, hhb_not_own, hpd_h,
             fun hm => hnot_sb (hsw_own sb hm), hfr⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, head, rfl, _, _⟩ := argsWellTyped_2 hawt
@@ -651,10 +685,10 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       by simp [Zlib.Inflate.inflateGetHeader_contract],
       hInv.roExt (MemUnchanged.roExt hmu)⟩
   · rcases hcp with ⟨hsa, hhd_or⟩
-    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
+    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, hcell, _⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-    rcases hhd_or with hbad | ⟨⟨⟨_, _, hblk, hpt_h, hhb, hhp, _, _⟩, hdisj_h, _⟩, hpd_h, _⟩
+    rcases hhd_or with hbad | ⟨⟨_, _, hblk, hpt_h, hhb, hhp, hh_in, _⟩, hdisj_h, hpd_h⟩
     · cases hbad
     cases hpt_h
     obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _, hsw_own, _⟩ := hInv.lookup_stream hhas
@@ -662,17 +696,48 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     | deflate _ | inflateBack _ => cases hk
     | inflate iw0 =>
       have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
-      have hne_hb_sb : hb ≠ sb := fun heq => hpd_h hb rfl (by simp [PtrBlock, heq])
-      have hhb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock [(hb, ho.toInt.toNat, ho.toInt.toNat + 80)] b := by
-        intro b k hbk ⟨rg, hrg, hrb⟩
-        simp only [List.mem_singleton] at hrg; subst hrg; subst hrb
-        have hms := hmodStream hb k hbk (by simp [Zlib.Inflate.inflateGetHeader_contract, writes, PtrBlock])
-        simp [PtrBlock] at hms; exact hne_hb_sb hms.2.symm
+      have hne_hb_st : hb ≠ iw.stBid := fun heq => hdisj_h hb rfl
+        (heq ▸ hsw_own iw.stBid (.head _))
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) (fun he => hdo (.ptr hb ho) (by simp) hb rfl (Or.inl he)) id).1) hInv heff
+        InflateAux.ZlibInv.mut_user_ranges
+          (hmr_err := (errno_fp_single (mb := fun _ => False)
+            (fun he => hdo (.ptr hb ho) (by simp) hb rfl (Or.inl he)) id).1)
+          hInv heff
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨hblk, hhb, hhp⟩)
           (fun b ⟨rg, hrg, hrb⟩ => by simp at hrg; subst hrg; subst hrb; exact hdisj_h hb rfl)
-          hhb_not_stream
+          (fun b k hbk => by
+            by_cases hit : TouchesBlock [(hb, ho.toInt.toNat, ho.toInt.toNat + 80)] b
+            · obtain ⟨rg, hrg, hrb⟩ := hit
+              simp only [List.mem_singleton] at hrg
+              subst rg
+              change hb = b at hrb
+              subst b
+              have hms := hmodStream hb k hbk (by simp [Zlib.Inflate.inflateGetHeader_contract, writes, PtrBlock])
+              simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
+              have heq : sb = hb := hms.2
+              subst sb
+              have layout := zStreamLayoutOK_of_init h
+              have headerLayout := gzHeaderLayoutOK_of_init h
+              have objectSize : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
+              have headerSize : sizeofTy prog.tags (.structTy "gz_header_s") = 80 := headerLayout.sizeEq
+              rw [headerSize, objectSize] at hpd_h
+              simp [SeparatedSlices, Zlib.Spec.DisjointByteRanges] at hpd_h
+              have pres : PreservesOutsideRange m m' hb ho 80 :=
+                LocalEffect.to_preservesOutsideRange heff hne_hb_st id (by
+                  rintro i ⟨rg, hrg, _, hlo, hhi⟩
+                  simp only [List.mem_singleton] at hrg
+                  subst rg
+                  have h0 : 0 ≤ ho.toInt := (inBounds_iff.mp hh_in).1
+                  dsimp at hlo hhi
+                  omega)
+              right
+              intro fld member
+              have found : ∃ fd, zStreamSchema.field? fld = some fd := by
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+              obtain ⟨fd, hfd⟩ := found
+              exact pres.readField?_of_disjoint_cell layout rfl hfd hcell hpd_h
+            · exact Or.inl hit)
           (fun b hmb => ⟨sb, iw, hhas, hiw, hiw', hmb⟩)
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [(hb, ho.toInt.toNat, ho.toInt.toNat + 80)], (fun b => b = iw.stBid), (fun _ => False), (fun _ => False),

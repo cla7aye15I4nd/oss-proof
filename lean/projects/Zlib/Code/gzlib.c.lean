@@ -395,6 +395,7 @@ c_fn const char * ZEXPORT gzerror(gzFile file, int *errnum)
   requires gz_ready(file) && valid_or_null(errnum) && disjoint_owned(errnum);
   modifies errnum;
   ensures  view' == view;
+  ensures  opt_cstring(ret);
 {
   gz_statep state;
 

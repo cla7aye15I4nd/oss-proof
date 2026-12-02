@@ -135,7 +135,7 @@ theorem dmg_else_extra {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hHF : ∀ (mk m1' : Mem) p W, Zlib.Proof.TreesCore.BitStreamHeap prog.tags m2 os mk os dw.stBid dw.pbufBid
       pbs pend p biBuf bv W → MemMutRange mk m1' dw.stBid 40 48 → DMGzHF prog m1' hb ho :=
     fun mk m1' p W shk hm => H.congr (hHB mk m1' p W shk hm)
-  obtain ⟨xv, hxl⟩ := H.xlen
+  obtain ⟨xv, hxl⟩ := H.xlen (by simp [hex])
   have rH : ∀ (mk m1' : Mem) p W, Zlib.Proof.TreesCore.BitStreamHeap prog.tags m2 os mk os dw.stBid dw.pbufBid
       pbs pend p biBuf bv W → MemMutRange mk m1' dw.stBid 40 48 → ∀ fld,
       readField? prog.tags m1' (.ptr hb ho) "gz_header_s" fld = readField? prog.tags m2 (.ptr hb ho) "gz_header_s" fld :=

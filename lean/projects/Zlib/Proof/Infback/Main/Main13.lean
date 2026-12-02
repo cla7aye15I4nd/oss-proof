@@ -77,10 +77,10 @@ theorem ibAfterDeclsW_of_afterNull {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   intro htl v owned m os args hInv hcbp hpre hawt hdisj strict W hm hbud Q cur env blks k s' nb hb lb
     cur1 env1 blks1 m1' hk hpost hr
   obtain ⟨a0, a1, a2, a3, a4, rfl, _⟩ := argsWellTyped_5 hawt
-  have hsr : StreamReady prog.tags owned v m a0 .inflateBack := by
+  have hsr : StreamAlive prog.tags owned v m a0 .inflateBack := by
     have hpre' := hpre
     dsimp only [inflateBack_contract] at hpre'
-    exact hpre'.1
+    exact hpre'.1.1
   rw [show infbackFnStmts.drop 13 = ibNullCheckA.erase :: infbackFnStmts.drop 14 from rfl]
   have hpost' := id hpost
   obtain ⟨hregs, hstk, hos, hnb, hhb, hlb, hnext, hoth, _⟩ := hpost'

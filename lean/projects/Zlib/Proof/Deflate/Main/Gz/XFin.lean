@@ -78,7 +78,7 @@ theorem dmGzXFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · cases h0
   have e2 : ep2 = ep := Option.some.inj (hep2.symm.trans hex)
   subst ep2
-  have e3 : elen2 = elen := Option.some.inj (hel2.symm.trans hel)
+  have e3 : elen2 = elen := Option.some.inj ((hel2 hepn).symm.trans hel)
   subst elen2
   rcases hepr with h0 | ⟨hrd, hepd⟩
   · exact absurd h0 hepn

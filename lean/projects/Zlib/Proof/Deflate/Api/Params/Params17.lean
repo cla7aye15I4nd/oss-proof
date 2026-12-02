@@ -145,7 +145,7 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre := R.pre
   obtain ⟨_, sp0, lv0, st0, ea, hst⟩ := hpre
   injection ea with ea1 _; subst ea1
-  rcases hst with hbad | ⟨sb0, soff0, dw0, _, _, _, _, _, _, hpt0, htc, hinvm, _, _, _, _, _, _, _, hsbo, _⟩
+  rcases hst with hbad | ⟨sb0, soff0, dw0, _, _, _, _, _, _, hpt0, htc, hinvm, _, _, _, _, _, _, hsbo, _⟩
   · cases hbad
   injection hpt0 with e1 e2; subst e1 e2
   obtain ⟨⟨_, _, _, _, _, _, hargs, _, hor⟩, _⟩ := hpo1.1

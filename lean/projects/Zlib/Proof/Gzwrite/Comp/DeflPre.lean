@@ -51,7 +51,7 @@ theorem gzw_cl_deflPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩, _, ⟨dt, hdt⟩⟩ := hacc
   refine ⟨hlib, .ptr gwY.gzBid 136, flush, rfl, Or.inr ⟨gwY.gzBid, 136, dw, nI, .ptr outBid (Int64.ofNat outOff),
     aI, avOut, fun b => b ∈ dw.ownedList, .null, rfl, (gzw_strm_structAt h inv).toTypedCell, hdsi, ⟨ti, hti⟩,
-    ⟨to_, hto⟩, ⟨dt, hdt⟩, fun b hb => hb, hgzh, Or.inl rfl, Or.inl rfl,
+    ⟨to_, hto⟩, ⟨dt, hdt⟩, fun b hb => hb, hgzh, Or.inr ⟨Or.inl rfl, Or.inl rfl⟩,
     fun hm => htl _ (by simp [hs, GzWitness.streamOwnedList, hm]) rfl,
     fun b hb => hfresh b (hdwo b hb), (hfresh _ hgz_own).1, (hfresh _ hgz_own).2, hni, hai, hno, hao, ?_, ?_, ?_, hrs⟩⟩
   · rcases hrdc nI aI hni hai with h0 | ⟨hR, hD⟩

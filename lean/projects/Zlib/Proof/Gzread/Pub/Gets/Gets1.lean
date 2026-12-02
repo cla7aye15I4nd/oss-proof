@@ -23,9 +23,10 @@ def gzrpGetsExtra (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : Li
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
       DisjointFrom buf (fun b => b ∈ gw.ownedList))
 
-/-- `gzgets` returns `NULL` or the caller's buffer pointer. -/
+/-- `gzgets` returns `NULL` or the caller's buffer pointer (with a non-null handle and `len ≥ 1`). -/
 def gzrpGetsRetOk (args : List Val) (ret : Val) : Prop :=
-  ret = .null ∨ ∃ b o, ret = .ptr b o ∧ args[1]? = some (.ptr b o)
+  ret = .null ∨ ∃ gb b o bv, args = [.ptr gb 0, .ptr b o, .int .i32 bv] ∧
+    1 ≤ bv.toInt ∧ ret = .ptr b o
 
 /-- Body precondition / postcondition of `gzgets`. -/
 abbrev GzrpGetsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :=
@@ -57,13 +58,13 @@ theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (annotateCStmt cfgS gzreadTU_fn_gzgets.body) (annotateCStmt cfgT gzreadTU_fn_gzgets.body)
       (GzrpGetsPre prog gEnv m0 os0) (GzrpGetsPost prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgets_contract := by
-  refine gzra_safe_of_bodyWX (fi := 0) (bi := 1) hW10 h.prog_fns_gzgets rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzgets rfl
+  refine gzra_safe_of_bodyWX_meta (fi := 0) (bi := 1) hW10 h.prog_fns_gzgets rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzgets rfl
     (fun q hq => by
       simp only [gzreadTU_fn_gzgets, List.mem_cons, List.not_mem_nil, or_false] at hq
       rcases hq with rfl | rfl | rfl <;> trivial)
     (erase_annotateCStmt _ _) (erase_annotateCStmt _ _) rfl
     (fun args rv hr => by
-      rcases hr with rfl | ⟨b, o, rfl, _⟩
+      rcases hr with rfl | ⟨_, b, o, _, _, _, rfl⟩
       · exact vst_null (ty := (CTy.int IntKind.i8).ptr)
       · exact vst_ptr (ty := (CTy.int IntKind.i8).ptr) b o)
     (by simp [gzgets_contract, gzreadTU_fn_gzgets, CTy.unqual]) ?_ ?_ ?_ ?_ ?_
@@ -99,14 +100,41 @@ theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     split at hcp
     · exact ⟨_, List.mem_singleton_self _, hb⟩
     · exact False.elim hcp
-  · intro owned v m args m' ret hcp hr
+  · intro owned v m os args m' ret hcp hr hdo hmeta
     dsimp only [gzgets_contract] at hcp ⊢
     split at hcp
-    · refine ⟨ret, ?_, rfl⟩
-      show Sem.castVal m' (CTy.int IntKind.i8).ptr ret = some ret
-      rcases hr with rfl | ⟨b, o, rfl, _⟩
-      · exact (vst_null (ty := (CTy.int IntKind.i8).ptr)).castVal_self m'
-      · exact (vst_ptr (ty := (CTy.int IntKind.i8).ptr) b o).castVal_self m'
+    · rename_i f buf len
+      refine ⟨ret, ?_, rfl, ?_⟩
+      · show Sem.castVal m' (CTy.int IntKind.i8).ptr ret = some ret
+        rcases hr with rfl | ⟨_, b, o, _, _, _, rfl⟩
+        · exact (vst_null (ty := (CTy.int IntKind.i8).ptr)).castVal_self m'
+        · exact (vst_ptr (ty := (CTy.int IntKind.i8).ptr) b o).castVal_self m'
+      · rcases hr with rfl | ⟨gb, b, o, bv, hargs, hge1, rfl⟩
+        · exact Or.inl rfl
+        · injection hargs with hf htl
+          injection htl with hbuf htl2
+          injection htl2 with hlen _
+          subst hf hbuf
+          injection hlen with _ hbv
+          have hto : (Int32.ofBitVec bv).toInt = bv.toInt := Int32.toInt_ofBitVec bv
+          subst hbv
+          refine Or.inr ⟨rfl, ?_⟩
+          rcases hcp.2 with hbad | hbad | hlt | hwr
+          · cases hbad
+          · cases hbad
+          · have hlt' := Int32.lt_iff_toInt_lt.mp hlt
+            have h1 : (1 : Int32).toInt = 1 := by decide
+            omega
+          · obtain ⟨b', o', blk, hpt, hb, hrw, hinb⟩ := hwr
+            injection hpt with hb_eq ho_eq
+            subst hb_eq ho_eq
+            have hnot_own : ¬ owned b := hcp.1.2 b rfl
+            have hdis_b := hdo (.ptr b o) (by simp) b rfl
+            obtain ⟨blk', hb', hm_eq⟩ := hmeta b blk hb hnot_own
+              (fun he => hdis_b (Or.inl he)) (fun hs => hdis_b (Or.inr hs))
+            refine ⟨b, o, blk', rfl, hb', hm_eq.2.2.1.trans hrw, ?_⟩
+            rw [inBounds_iff] at hinb ⊢
+            exact ⟨hinb.1, hm_eq.1 ▸ hinb.2⟩
     · exact False.elim hcp
 
 end Zlib.Proof.GzreadPub

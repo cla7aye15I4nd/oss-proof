@@ -61,11 +61,12 @@ theorem zca_coerce {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userEx
       [.typedef "voidpf" (.ptr .void), .int .u32, .int .u32] := rfl
   have hv : (zcallocCallSpec (userExt := userExt) h.base).variadic = false := rfl
   rw [hp, hv]
-  have hyy : (BitVec.ofInt IntKind.u32.bits (y.toNat : Int)) = BitVec.ofNat IntKind.u32.bits y.toNat := by
-    simp [BitVec.ofInt_natCast]
+  have hx : BitVec.ofNat 32 x.toNat = x := by
+    change BitVec.ofNat IntKind.u32.bits x.toNat = x
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
   rcases hop with rfl | ⟨ob, ooff, rfl⟩ <;>
-    (simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed,
-      hyy]; try decide)
+    simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
+      IntKind.signed] <;> exact congrArg (Val.int .u32) hx
 
 theorem zca_coerce_i32 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) {m : Mem} {op : Val} {t1 : CTy} {x : BitVec IntKind.u32.bits}
@@ -78,8 +79,12 @@ theorem zca_coerce_i32 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {us
       [.typedef "voidpf" (.ptr .void), .int .u32, .int .u32] := rfl
   have hv : (zcallocCallSpec (userExt := userExt) h.base).variadic = false := rfl
   rw [hp, hv]
+  have hx : BitVec.ofNat 32 x.toNat = x := by
+    change BitVec.ofNat IntKind.u32.bits x.toNat = x
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
   rcases hop with rfl | ⟨ob, ooff, rfl⟩ <;>
-    (simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed]; try decide)
+    simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
+      IntKind.signed] <;> exact ⟨congrArg (Val.int .u32) hx, by decide⟩
 
 def dcFd (n : String) : FieldDesc := (internalStateSchema.field? n).getD ⟨"", 0, .void, 0, 0⟩
 

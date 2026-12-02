@@ -50,7 +50,7 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, htc, hinv0, ⟨ti, hti⟩, ⟨to_, hto⟩,
-    ⟨dt, hdt⟩, hown, hgz, _, _, hsbo, hfr, hm0, hsbe0, hni, hai, hno0, hao0, _, hwro, _⟩
+    ⟨dt, hdt⟩, hown, hgz, hphase, hsbo, hfr, hm0, hsbe0, hni, hai, hno0, hao0, _, hwro, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst hdw0
@@ -106,6 +106,8 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
       readNatField? prog.tags m9 (.ptr dw0.stBid 0) "internal_state" fld =
         readNatField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" fld :=
     fun fld h1 h2 => by unfold readNatField?; rw [F3 fld h1 h2]
+  have hslack0 := dm_pre_slack hpre0 hinv
+  clear hpre0 hphase
   -- `flush_pending` post
   obtain ⟨⟨_, _, hlib10, sp4, sb4, soff4, dw4, nO9', nO10, aO9', aO10, pend, pend', bv, bv', hargs4, hpt4, hinvA,
     hinv10, hacc10, hsf, hstf, hno9', hao9', hno10, hao10, hpd9, hpd10', hbv9, hbv10, hbvE, _, hlenA, hlenB, _, _,
@@ -209,7 +211,7 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
     · exact hF b (hfootF b (Or.inr hb))
   -- slack
   have hsl3 : DeflateRestSlack prog.tags m5 dw0 :=
-    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) hslack0
   have hsl9 : DeflateRestSlack prog.tags m9 dw0 :=
     dm_slack_st (fun fld hf h2 => F3 fld (fun e => by subst e; simp [restSlackFields] at hf) h2)
       (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩
