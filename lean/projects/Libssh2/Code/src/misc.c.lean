@@ -1,11 +1,49 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Misc
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev ListHeadRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  StructObj tags m "list_head" p
+abbrev ListHeadRW (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  StructRW tags owned m "list_head" p
+abbrev ListNodeRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  StructObj tags m "list_node" p
+abbrev ListFirstPost (tags : TypeEnv) (m : Mem) (p r : Val) : Prop :=
+  readPath? tags m p "list_head" ["first"] = some r
+abbrev ListNextPost (tags : TypeEnv) (m : Mem) (p r : Val) : Prop :=
+  readPath? tags m p "list_node" ["next"] = some r
+abbrev ListPrevPost (tags : TypeEnv) (m : Mem) (p r : Val) : Prop :=
+  readPath? tags m p "list_node" ["prev"] = some r
+abbrev ListInitPost (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  readPath? tags m p "list_head" ["first"] = some .null ∧
+  readPath? tags m p "list_head" ["last"] = some .null
+abbrev BufRd4 (m : Mem) (p : Val) : Prop := Readable m p 4
+abbrev BufRd8 (m : Mem) (p : Val) : Prop := Readable m p 8
+abbrev BufRW4 (owned : BlockSet) (m : Mem) (p : Val) : Prop := Writable m p 4 ∧ DisjointFrom p owned
+abbrev Ntohu32Post (m : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m p 4 r.toNat
+abbrev Ntohu64Post (m : Mem) (p : Val) (r : UInt64) : Prop := BeBytes m p 8 r.toNat
+abbrev Htonu32Post (m' : Mem) (p : Val) (v : UInt32) : Prop := BeBytes m' p 4 v.toNat
+
+c_spec_lib C99.Spec
+c_spec_pred list_head_rd [tags, m] := Libssh2.Misc.ListHeadRd
+c_spec_pred list_head_rw [tags, owned, m] := Libssh2.Misc.ListHeadRW
+c_spec_pred list_node_rd [tags, m] := Libssh2.Misc.ListNodeRd
+c_spec_pred list_first_post [tags, m'] := Libssh2.Misc.ListFirstPost
+c_spec_pred list_next_post [tags, m'] := Libssh2.Misc.ListNextPost
+c_spec_pred list_prev_post [tags, m'] := Libssh2.Misc.ListPrevPost
+c_spec_pred list_init_post [tags, m'] := Libssh2.Misc.ListInitPost
+c_spec_pred buf_rd4 [m] := Libssh2.Misc.BufRd4
+c_spec_pred buf_rd8 [m] := Libssh2.Misc.BufRd8
+c_spec_pred buf_rw4 [owned, m] := Libssh2.Misc.BufRW4
+c_spec_pred ntohu32_post [m'] := Libssh2.Misc.Ntohu32Post
+c_spec_pred ntohu64_post [m'] := Libssh2.Misc.Ntohu64Post
+c_spec_pred htonu32_post [m'] := Libssh2.Misc.Htonu32Post
 
 c_tu_begin sourceTU "src/misc.c"
 
@@ -865,15 +903,25 @@ c_fn void ssh2_swap_bytes(unsigned char * buf, size_t len) {
   }
 }
 
-c_fn uint32_t ssh2_ntohu32(const unsigned char * buf) {
+c_fn uint32_t ssh2_ntohu32(const unsigned char * buf)
+  requires buf_rd4(buf);
+  ensures ntohu32_post(buf, ret);
+{
   return ((uint32_t)buf[0] << 24) | ((uint32_t)buf[1] << 16) | ((uint32_t)buf[2] << 8) | ((uint32_t)buf[3]);
 }
 
-c_fn libssh2_uint64_t ssh2_ntohu64(const unsigned char * buf) {
+c_fn libssh2_uint64_t ssh2_ntohu64(const unsigned char * buf)
+  requires buf_rd8(buf);
+  ensures ntohu64_post(buf, ret);
+{
   return ((libssh2_uint64_t)buf[0] << 56) | ((libssh2_uint64_t)buf[1] << 48) | ((libssh2_uint64_t)buf[2] << 40) | ((libssh2_uint64_t)buf[3] << 32) | ((libssh2_uint64_t)buf[4] << 24) | ((libssh2_uint64_t)buf[5] << 16) | ((libssh2_uint64_t)buf[6] << 8) | ((libssh2_uint64_t)buf[7]);
 }
 
-c_fn void ssh2_htonu32(unsigned char * buf, uint32_t value) {
+c_fn void ssh2_htonu32(unsigned char * buf, uint32_t value)
+  requires buf_rw4(buf);
+  modifies buf;
+  ensures htonu32_post(buf, value);
+{
   buf[0] = (unsigned char)((value >> 24) & 255);
   buf[1] = (unsigned char)((value >> 16) & 255);
   buf[2] = (unsigned char)((value >> 8) & 255);
@@ -1109,20 +1157,30 @@ c_fn void libssh2_free(LIBSSH2_SESSION * session, void * ptr) {
   (session)->free(ptr, &(session)->abstract);
 }
 
-c_fn int libssh2_trace(LIBSSH2_SESSION * session, int bitmask) {
+c_fn int libssh2_trace(LIBSSH2_SESSION * session, int bitmask)
+  requires true;
+  ensures ret == 0;
+{
   (void)session;
   (void)bitmask;
   return 0;
 }
 
-c_fn int libssh2_trace_sethandler(LIBSSH2_SESSION * session, void * context, libssh2_trace_handler_func callback) {
+c_fn int libssh2_trace_sethandler(LIBSSH2_SESSION * session, void * context, libssh2_trace_handler_func callback)
+  requires true;
+  ensures ret == 0;
+{
   (void)session;
   (void)context;
   (void)callback;
   return 0;
 }
 
-c_fn void ssh2_list_init(struct list_head * head) {
+c_fn void ssh2_list_init(struct list_head * head)
+  requires list_head_rw(head);
+  modifies head;
+  ensures list_init_post(head);
+{
   head->first = head->last = ((void *)0);
 }
 
@@ -1137,15 +1195,24 @@ c_fn void ssh2_list_add(struct list_head * head, struct list_node * entry) {
     head->first = entry;
 }
 
-c_fn void * ssh2_list_first(struct list_head * head) {
+c_fn void * ssh2_list_first(struct list_head * head)
+  requires list_head_rd(head);
+  ensures list_first_post(head, ret);
+{
   return head->first;
 }
 
-c_fn void * ssh2_list_next(struct list_node * node) {
+c_fn void * ssh2_list_next(struct list_node * node)
+  requires list_node_rd(node);
+  ensures list_next_post(node, ret);
+{
   return node->next;
 }
 
-c_fn void * ssh2_list_prev(struct list_node * node) {
+c_fn void * ssh2_list_prev(struct list_node * node)
+  requires list_node_rd(node);
+  ensures list_prev_post(node, ret);
+{
   return node->prev;
 }
 

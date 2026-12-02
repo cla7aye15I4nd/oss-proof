@@ -32,40 +32,45 @@ import Libssh2.Code.src.«wincng.c»
 
 namespace Libssh2
 
-def contractedFiles : List C99.TU := [Version.versionABI, Version.versionTU]
+def contractedFiles : List C99.TU :=
+  [Version.versionABI, Version.versionTU,
+   Session.sourceTU, Keepalive.sourceTU, Misc.sourceTU,
+   Channel.sourceTU, Sftp.sourceTU, Userauth.sourceTU,
+   Agent.sourceTU, Openssl.sourceTU]
 
 def allFiles : List C99.TU := contractedFiles ++
   [
-   Agent.sourceTU,
    BcryptPbkdf.sourceTU,
    Chacha.sourceTU,
-   Channel.sourceTU,
    CipherChachapoly.sourceTU,
    Comp.sourceTU,
    Crypt.sourceTU,
    Global.sourceTU,
    Hostkey.sourceTU,
-   Keepalive.sourceTU,
    Kex.sourceTU,
    Knownhost.sourceTU,
    Libgcrypt.sourceTU,
    Mac.sourceTU,
    Mbedtls.sourceTU,
-   Misc.sourceTU,
-   Openssl.sourceTU,
    Os400qc3.sourceTU,
    Packet.sourceTU,
    Pem.sourceTU,
    Poly1305.sourceTU,
    Publickey.sourceTU,
    Scp.sourceTU,
-   Session.sourceTU,
-   Sftp.sourceTU,
    Transport.sourceTU,
-   Userauth.sourceTU,
    UserauthKbdPacket.sourceTU,
    Wincng.sourceTU]
 
-def allContracts : List (C99.FnContract Unit) := Version.versionTUContracts
+def allContracts : List (C99.FnContract Unit) :=
+  Version.versionTUContracts ++
+  Session.sourceTUContracts ++
+  Keepalive.sourceTUContracts ++
+  Misc.sourceTUContracts ++
+  Channel.sourceTUContracts ++
+  Sftp.sourceTUContracts ++
+  Userauth.sourceTUContracts ++
+  Agent.sourceTUContracts ++
+  Openssl.sourceTUContracts
 
 end Libssh2

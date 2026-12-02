@@ -1,11 +1,34 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Channel
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev OptChanRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  OptStructObj tags m "_LIBSSH2_CHANNEL" p
+abbrev ChanExitStatusPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int32) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_CHANNEL" ["exit_status"] (.int .i32 0) p (.int .i32 r.toBitVec)
+abbrev ChanHasExitPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int32) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_CHANNEL" ["exit_status_received"] (.int .i32 0) p (.int .i32 r.toBitVec)
+abbrev ChanWinWritePost (tags : TypeEnv) (m m' : Mem) (ch out : Val) (r : UInt64) : Prop :=
+  (ch = .null ∧ r = 0) ∨
+  (ch ≠ .null ∧
+    (∃ w : BitVec 32, readPath? tags m ch "_LIBSSH2_CHANNEL" ["local", "window_size"] = some (.int .u32 w) ∧
+      r.toNat = w.toNat) ∧
+    (out = .null ∨ ∃ wi : BitVec 32,
+      readPath? tags m ch "_LIBSSH2_CHANNEL" ["local", "window_size_initial"] = some (.int .u32 wi) ∧
+      readU64? m' out = some wi.toNat))
+
+c_spec_lib C99.Spec
+c_spec_pred opt_chan_rd [tags, m] := Libssh2.Channel.OptChanRd
+c_spec_pred opt_chan_win_pre [tags, owned, m] := Libssh2.Spec.OptChanWinPre
+c_spec_pred chan_exit_status_post [tags, m'] := Libssh2.Channel.ChanExitStatusPost
+c_spec_pred chan_has_exit_post [tags, m'] := Libssh2.Channel.ChanHasExitPost
+c_spec_pred chan_win_write_post [tags, m, m'] := Libssh2.Channel.ChanWinWritePost
 
 c_tu_begin sourceTU "src/channel.c"
 
@@ -1889,13 +1912,19 @@ c_fn int libssh2_channel_flush_ex(LIBSSH2_CHANNEL * channel, int streamid) {
   return rc;
 }
 
-c_fn int libssh2_channel_get_exit_status(LIBSSH2_CHANNEL * channel) {
+c_fn int libssh2_channel_get_exit_status(LIBSSH2_CHANNEL * channel)
+  requires opt_chan_rd(channel);
+  ensures chan_exit_status_post(channel, ret);
+{
   if (!channel)
     return 0;
   return channel->exit_status;
 }
 
-c_fn int libssh2_channel_has_exit_status(LIBSSH2_CHANNEL * channel) {
+c_fn int libssh2_channel_has_exit_status(LIBSSH2_CHANNEL * channel)
+  requires opt_chan_rd(channel);
+  ensures chan_has_exit_post(channel, ret);
+{
   if (!channel)
     return 0;
   return channel->exit_status_received;
@@ -2575,7 +2604,11 @@ c_fn unsigned long libssh2_channel_window_read_ex(LIBSSH2_CHANNEL * channel, uns
   return channel->remote.window_size;
 }
 
-c_fn unsigned long libssh2_channel_window_write_ex(LIBSSH2_CHANNEL * channel, unsigned long * window_size_initial) {
+c_fn unsigned long libssh2_channel_window_write_ex(LIBSSH2_CHANNEL * channel, unsigned long * window_size_initial)
+  requires opt_chan_win_pre(channel, window_size_initial);
+  modifies window_size_initial;
+  ensures chan_win_write_post(channel, window_size_initial, ret);
+{
   if (!channel)
     return 0;
   if (window_size_initial)

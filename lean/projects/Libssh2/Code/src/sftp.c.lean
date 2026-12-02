@@ -1,11 +1,30 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Sftp
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev OptSftpRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  OptStructObj tags m "_LIBSSH2_SFTP" p
+abbrev SftpGetChanPost (tags : TypeEnv) (m : Mem) (p r : Val) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SFTP" ["channel"] .null p r
+abbrev SftpLastErrPost (tags : TypeEnv) (m : Mem) (p : Val) (r : UInt64) : Prop :=
+  (p = .null ∧ r = 0) ∨
+  (p ≠ .null ∧ ∃ v : BitVec 32, readPath? tags m p "_LIBSSH2_SFTP" ["last_errno"] = some (.int .u32 v) ∧
+    r.toNat = v.toNat)
+abbrev SftpTellPost (tags : TypeEnv) (m : Mem) (p : Val) (r : UInt64) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SFTP_HANDLE" ["u", "file", "offset"] (.int .u64 0) p (.int .u64 r.toBitVec)
+
+c_spec_lib C99.Spec
+c_spec_pred opt_sftp_rd [tags, m] := Libssh2.Sftp.OptSftpRd
+c_spec_pred opt_sftp_file [tags, m] := Libssh2.Spec.OptSftpFile
+c_spec_pred sftp_get_chan_post [tags, m'] := Libssh2.Sftp.SftpGetChanPost
+c_spec_pred sftp_last_err_post [tags, m'] := Libssh2.Sftp.SftpLastErrPost
+c_spec_pred sftp_tell_post [tags, m'] := Libssh2.Sftp.SftpTellPost
 
 c_tu_begin sourceTU "src/sftp.c"
 
@@ -2556,13 +2575,19 @@ c_fn void libssh2_sftp_seek(LIBSSH2_SFTP_HANDLE * handle, size_t offset) {
   libssh2_sftp_seek64(handle, (libssh2_uint64_t)offset);
 }
 
-c_fn size_t libssh2_sftp_tell(LIBSSH2_SFTP_HANDLE * handle) {
+c_fn size_t libssh2_sftp_tell(LIBSSH2_SFTP_HANDLE * handle)
+  requires opt_sftp_file(handle);
+  ensures sftp_tell_post(handle, ret);
+{
   if (!handle)
     return 0;
   return (size_t)handle->u.file.offset;
 }
 
-c_fn libssh2_uint64_t libssh2_sftp_tell64(LIBSSH2_SFTP_HANDLE * handle) {
+c_fn libssh2_uint64_t libssh2_sftp_tell64(LIBSSH2_SFTP_HANDLE * handle)
+  requires opt_sftp_file(handle);
+  ensures sftp_tell_post(handle, ret);
+{
   if (!handle)
     return 0;
   return handle->u.file.offset;
@@ -3597,13 +3622,19 @@ c_fn int libssh2_sftp_symlink_ex(LIBSSH2_SFTP * sftp, const char * path, unsigne
   return rc;
 }
 
-c_fn unsigned long libssh2_sftp_last_error(LIBSSH2_SFTP * sftp) {
+c_fn unsigned long libssh2_sftp_last_error(LIBSSH2_SFTP * sftp)
+  requires opt_sftp_rd(sftp);
+  ensures sftp_last_err_post(sftp, ret);
+{
   if (!sftp)
     return 0;
   return sftp->last_errno;
 }
 
-c_fn LIBSSH2_CHANNEL * libssh2_sftp_get_channel(LIBSSH2_SFTP * sftp) {
+c_fn LIBSSH2_CHANNEL * libssh2_sftp_get_channel(LIBSSH2_SFTP * sftp)
+  requires opt_sftp_rd(sftp);
+  ensures sftp_get_chan_post(sftp, ret);
+{
   if (!sftp)
     return ((void *)0);
   return sftp->channel;

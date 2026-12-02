@@ -1,11 +1,21 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Agent
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev OptAgentRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  OptStructObj tags m "_LIBSSH2_AGENT" p
+abbrev AgentPathPost (tags : TypeEnv) (m : Mem) (p r : Val) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_AGENT" ["identity_agent_path"] .null p r
+
+c_spec_lib C99.Spec
+c_spec_pred opt_agent_rd [tags, m] := Libssh2.Agent.OptAgentRd
+c_spec_pred agent_path_post [tags, m'] := Libssh2.Agent.AgentPathPost
 
 c_tu_begin sourceTU "src/agent.c"
 
@@ -1334,7 +1344,10 @@ c_fn void libssh2_agent_set_identity_path(LIBSSH2_AGENT * agent, const char * pa
   }
 }
 
-c_fn const char * libssh2_agent_get_identity_path(LIBSSH2_AGENT * agent) {
+c_fn const char * libssh2_agent_get_identity_path(LIBSSH2_AGENT * agent)
+  requires opt_agent_rd(agent);
+  ensures agent_path_post(agent, ret);
+{
   if (!agent)
     return ((void *)0);
   return agent->identity_agent_path;

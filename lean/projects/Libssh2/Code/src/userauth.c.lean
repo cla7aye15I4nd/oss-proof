@@ -1,11 +1,23 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Userauth
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev OptSessRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  OptStructObj tags m "_LIBSSH2_SESSION" p
+abbrev UserauthAuthPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int32) : Prop :=
+  (p = .null ∧ r = 0) ∨
+  (p ≠ .null ∧ ∃ v : BitVec 32, readPath? tags m p "_LIBSSH2_SESSION" ["state"] = some (.int .i32 v) ∧
+    r = if (v &&& (8 : BitVec 32)) != 0 then 1 else 0)
+
+c_spec_lib C99.Spec
+c_spec_pred opt_sess_rd [tags, m] := Libssh2.Userauth.OptSessRd
+c_spec_pred userauth_auth_post [tags, m'] := Libssh2.Userauth.UserauthAuthPost
 
 c_tu_begin sourceTU "src/userauth.c"
 
@@ -1023,7 +1035,10 @@ c_fn int libssh2_userauth_banner(LIBSSH2_SESSION * session, char * * banner) {
   return 0;
 }
 
-c_fn int libssh2_userauth_authenticated(LIBSSH2_SESSION * session) {
+c_fn int libssh2_userauth_authenticated(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures userauth_auth_post(session, ret);
+{
   if (!session)
     return 0;
   return (session->state & 8) ? 1 : 0;

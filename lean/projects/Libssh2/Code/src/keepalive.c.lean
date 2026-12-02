@@ -1,11 +1,25 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Keepalive
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev OptSessRW (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  OptStructRW tags owned m "_LIBSSH2_SESSION" p
+abbrev KeepalivePost (tags : TypeEnv) (m' : Mem) (p : Val) (want : Int32) (iv : UInt32) : Prop :=
+  p = .null ∨
+    (readPath? tags m' p "_LIBSSH2_SESSION" ["keepalive_interval"] =
+        some (.int .i64 (BitVec.ofInt 64 ((if iv.toNat = 1 then (2 : Int) else (iv.toNat : Int)) * 1000000))) ∧
+     readPath? tags m' p "_LIBSSH2_SESSION" ["keepalive_want_reply"] =
+        some (.int .i32 (if want.toInt ≠ 0 then 1 else 0)))
+
+c_spec_lib C99.Spec
+c_spec_pred opt_sess_rw [tags, owned, m] := Libssh2.Keepalive.OptSessRW
+c_spec_pred keepalive_post [tags, m'] := Libssh2.Keepalive.KeepalivePost
 
 c_tu_begin sourceTU "src/keepalive.c"
 
@@ -648,7 +662,11 @@ c_struct comp_method {
 
 c_proto int ssh2_transport_send(LIBSSH2_SESSION * session, const unsigned char * data, size_t data_len, const unsigned char * data2, size_t data2_len);
 
-c_fn void libssh2_keepalive_config(LIBSSH2_SESSION * session, int want_reply, unsigned int interval_s) {
+c_fn void libssh2_keepalive_config(LIBSSH2_SESSION * session, int want_reply, unsigned int interval_s)
+  requires opt_sess_rw(session);
+  modifies session;
+  ensures keepalive_post(session, want_reply, interval_s);
+{
   if (!session)
     return;
   if (interval_s == 1)

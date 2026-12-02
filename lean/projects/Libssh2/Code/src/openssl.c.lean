@@ -1,11 +1,14 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Openssl
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+c_spec_lib C99.Spec
 
 c_tu_begin sourceTU "src/openssl.c"
 
@@ -1002,7 +1005,10 @@ c_proto int ssh2_openssh_pem_parse(LIBSSH2_SESSION * session, const char * filen
 
 c_proto int ssh2_pem_ecdsa_curve_type_from_name(const char * name, size_t name_len, ssh2_curve_type * out_curve);
 
-c_fn void ssh2_crypto_init(void) {
+c_fn void ssh2_crypto_init(void)
+  requires true;
+  ensures true;
+{
 }
 
 c_fn int ssh2_hash_init(EVP_MD_CTX * * ctx, const EVP_MD * alg) {

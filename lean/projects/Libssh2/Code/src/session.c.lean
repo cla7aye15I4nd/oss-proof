@@ -1,11 +1,66 @@
 import C99.DSL
+import Libssh2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Libssh2.Session
 
-open C99
+open C99 Machine C99.Spec Libssh2.Spec
+
+abbrev OptSessRd (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  OptStructObj tags m "_LIBSSH2_SESSION" p
+abbrev OptSessRW (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  OptStructRW tags owned m "_LIBSSH2_SESSION" p
+abbrev SessObjRW (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  StructObjRW tags owned m "_LIBSSH2_SESSION" p
+abbrev OptSessObjRW (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  OptStructObjRW tags owned m "_LIBSSH2_SESSION" p
+abbrev SessBlockDirPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int32) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SESSION" ["socket_block_directions"] (.int .i32 0) p (.int .i32 r.toBitVec)
+abbrev SessGetBlockPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int32) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SESSION" ["api_block_mode"] (.int .i32 0) p (.int .i32 r.toBitVec)
+abbrev SessGetTimeoutPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int64) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SESSION" ["api_timeout_ms"] (.int .i64 0) p (.int .i64 r.toBitVec)
+abbrev SessLastErrnoPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int32) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SESSION" ["err_code"] (.int .i32 (BitVec.ofInt 32 (-39))) p (.int .i32 r.toBitVec)
+abbrev SessGetReadTimeoutPost (tags : TypeEnv) (m : Mem) (p : Val) (r : Int64) : Prop :=
+  (p = .null ∧ r = 0) ∨ (p ≠ .null ∧ ∃ v : BitVec 64,
+    readPath? tags m p "_LIBSSH2_SESSION" ["packet_read_timeout"] = some (.int .i64 v) ∧
+    r.toBitVec = BitVec.ofInt 64 (v.toInt.tdiv 1000000))
+abbrev SessBannerPost (tags : TypeEnv) (m : Mem) (p r : Val) : Prop :=
+  OptFieldVal tags m "_LIBSSH2_SESSION" ["remote", "banner"] .null p r
+abbrev SessSetTimeoutPost (tags : TypeEnv) (m : Mem) (p : Val) (t : Int64) : Prop :=
+  p = .null ∨ readPath? tags m p "_LIBSSH2_SESSION" ["api_timeout_ms"] = some (.int .i64 t.toBitVec)
+abbrev SessFlagPost (tags : TypeEnv) (m : Mem) (p : Val) (fl val r : Int32) : Prop :=
+  (p = .null ∧ r.toInt = -39) ∨
+  (p ≠ .null ∧
+    ((fl.toInt = 1 ∧ r = 0 ∧ readPath? tags m p "_LIBSSH2_SESSION" ["flag", "sigpipe"] = some (.int .i32 val.toBitVec)) ∨
+     (fl.toInt = 2 ∧ r = 0 ∧ readPath? tags m p "_LIBSSH2_SESSION" ["flag", "compress"] = some (.int .i32 val.toBitVec)) ∨
+     (fl.toInt = 3 ∧ r = 0 ∧ readPath? tags m p "_LIBSSH2_SESSION" ["flag", "quote_paths"] = some (.int .i32 val.toBitVec)) ∨
+     (fl.toInt ≠ 1 ∧ fl.toInt ≠ 2 ∧ fl.toInt ≠ 3 ∧ r.toInt = -34)))
+abbrev SessSetBlockIntPost (tags : TypeEnv) (m m' : Mem) (p : Val) (bl r : Int32) : Prop :=
+  readPath? tags m p "_LIBSSH2_SESSION" ["api_block_mode"] = some (.int .i32 r.toBitVec) ∧
+  readPath? tags m' p "_LIBSSH2_SESSION" ["api_block_mode"] = some (.int .i32 bl.toBitVec)
+abbrev SessSetBlockPost (tags : TypeEnv) (m' : Mem) (p : Val) (bl : Int32) : Prop :=
+  p = .null ∨ readPath? tags m' p "_LIBSSH2_SESSION" ["api_block_mode"] = some (.int .i32 bl.toBitVec)
+
+c_spec_lib C99.Spec
+c_spec_pred opt_sess_rd [tags, m] := Libssh2.Session.OptSessRd
+c_spec_pred opt_sess_rw [tags, owned, m] := Libssh2.Session.OptSessRW
+c_spec_pred sess_obj_rw [tags, owned, m] := Libssh2.Session.SessObjRW
+c_spec_pred opt_sess_obj_rw [tags, owned, m] := Libssh2.Session.OptSessObjRW
+c_spec_pred sess_block_dir_post [tags, m'] := Libssh2.Session.SessBlockDirPost
+c_spec_pred sess_get_block_post [tags, m'] := Libssh2.Session.SessGetBlockPost
+c_spec_pred sess_get_timeout_post [tags, m'] := Libssh2.Session.SessGetTimeoutPost
+c_spec_pred sess_last_errno_post [tags, m'] := Libssh2.Session.SessLastErrnoPost
+c_spec_pred sess_get_read_timeout_post [tags, m'] := Libssh2.Session.SessGetReadTimeoutPost
+c_spec_pred sess_abstract_post [tags, m'] := Libssh2.Spec.OptAbstractPost
+c_spec_pred sess_banner_post [tags, m'] := Libssh2.Session.SessBannerPost
+c_spec_pred sess_set_timeout_post [tags, m'] := Libssh2.Session.SessSetTimeoutPost
+c_spec_pred sess_flag_post [tags, m'] := Libssh2.Session.SessFlagPost
+c_spec_pred sess_set_block_int_post [tags, m, m'] := Libssh2.Session.SessSetBlockIntPost
+c_spec_pred sess_set_block_post [tags, m'] := Libssh2.Session.SessSetBlockPost
 
 c_tu_begin sourceTU "src/session.c"
 
@@ -1563,7 +1618,10 @@ c_fn const char * libssh2_session_methods(LIBSSH2_SESSION * session, int method_
   return method->name;
 }
 
-c_fn void * * libssh2_session_abstract(LIBSSH2_SESSION * session) {
+c_fn void * * libssh2_session_abstract(LIBSSH2_SESSION * session)
+  requires opt_sess_rw(session);
+  ensures sess_abstract_post(session, ret);
+{
   if (!session)
     return ((void *)0);
   return &session->abstract;
@@ -1603,7 +1661,10 @@ c_fn int libssh2_session_last_error(LIBSSH2_SESSION * session, char * * errmsg, 
   return session->err_code;
 }
 
-c_fn int libssh2_session_last_errno(LIBSSH2_SESSION * session) {
+c_fn int libssh2_session_last_errno(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures sess_last_errno_post(session, ret);
+{
   if (!session)
     return (-39);
   return session->err_code;
@@ -1613,7 +1674,11 @@ c_fn int libssh2_session_set_last_error(LIBSSH2_SESSION * session, int errcode, 
   return ssh2_err_flags(session, errcode, errmsg, 1);
 }
 
-c_fn int libssh2_session_flag(LIBSSH2_SESSION * session, int flag, int value) {
+c_fn int libssh2_session_flag(LIBSSH2_SESSION * session, int flag, int value)
+  requires opt_sess_rw(session);
+  modifies session;
+  ensures sess_flag_post(session, flag, value, ret);
+{
   if (!session)
     return (-39);
   switch (flag) {
@@ -1632,7 +1697,11 @@ c_fn int libssh2_session_flag(LIBSSH2_SESSION * session, int flag, int value) {
   return 0;
 }
 
-c_fn int ssh2_session_set_blocking(LIBSSH2_SESSION * session, int blocking) {
+c_fn int ssh2_session_set_blocking(LIBSSH2_SESSION * session, int blocking)
+  requires sess_obj_rw(session);
+  modifies session;
+  ensures sess_set_block_int_post(session, blocking, ret);
+{
   int bl = session->api_block_mode;
   do {
   } while (0);
@@ -1640,25 +1709,39 @@ c_fn int ssh2_session_set_blocking(LIBSSH2_SESSION * session, int blocking) {
   return bl;
 }
 
-c_fn void libssh2_session_set_blocking(LIBSSH2_SESSION * session, int blocking) {
+c_fn void libssh2_session_set_blocking(LIBSSH2_SESSION * session, int blocking)
+  requires opt_sess_obj_rw(session);
+  modifies session;
+  ensures sess_set_block_post(session, blocking);
+{
   if (!session)
     return;
   (void)ssh2_session_set_blocking(session, blocking);
 }
 
-c_fn int libssh2_session_get_blocking(LIBSSH2_SESSION * session) {
+c_fn int libssh2_session_get_blocking(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures sess_get_block_post(session, ret);
+{
   if (!session)
     return 0;
   return session->api_block_mode;
 }
 
-c_fn void libssh2_session_set_timeout(LIBSSH2_SESSION * session, long timeout_ms) {
+c_fn void libssh2_session_set_timeout(LIBSSH2_SESSION * session, long timeout_ms)
+  requires opt_sess_rw(session);
+  modifies session;
+  ensures sess_set_timeout_post(session, timeout_ms);
+{
   if (!session)
     return;
   session->api_timeout_ms = timeout_ms;
 }
 
-c_fn long libssh2_session_get_timeout(LIBSSH2_SESSION * session) {
+c_fn long libssh2_session_get_timeout(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures sess_get_timeout_post(session, ret);
+{
   if (!session)
     return 0;
   return session->api_timeout_ms;
@@ -1672,7 +1755,10 @@ c_fn void libssh2_session_set_read_timeout(LIBSSH2_SESSION * session, long timeo
   session->packet_read_timeout = ((libssh2_int64_t)(timeout_s) * 1000000);
 }
 
-c_fn long libssh2_session_get_read_timeout(LIBSSH2_SESSION * session) {
+c_fn long libssh2_session_get_read_timeout(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures sess_get_read_timeout_post(session, ret);
+{
   if (!session)
     return 0;
   return (long)((session->packet_read_timeout) / 1000000);
@@ -1839,13 +1925,19 @@ c_fn int libssh2_poll(LIBSSH2_POLLFD * fds, unsigned int nfds, long timeout_ms) 
   return active_fds;
 }
 
-c_fn int libssh2_session_block_directions(LIBSSH2_SESSION * session) {
+c_fn int libssh2_session_block_directions(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures sess_block_dir_post(session, ret);
+{
   if (!session)
     return 0;
   return session->socket_block_directions;
 }
 
-c_fn const char * libssh2_session_banner_get(LIBSSH2_SESSION * session) {
+c_fn const char * libssh2_session_banner_get(LIBSSH2_SESSION * session)
+  requires opt_sess_rd(session);
+  ensures sess_banner_post(session, ret);
+{
   if (!session)
     return ((void *)0);
   if (!session->remote.banner)
