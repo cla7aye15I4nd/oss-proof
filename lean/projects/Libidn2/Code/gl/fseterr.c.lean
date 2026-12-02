@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,10 @@ set_option maxHeartbeats 0
 namespace Libidn2.Gl.Fseterr
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred writable_flags [m] := Libidn2.Spec.WritableFlags
+c_spec_pred set_err_flags [m, m'] := Libidn2.Spec.SetErrFlags
 
 c_tu_begin sourceTU "gl/fseterr.c"
 
@@ -68,7 +73,11 @@ c_struct _IO_FILE {
 
 c_proto extern void fseterr(FILE * fp);
 
-c_fn void fseterr(FILE * fp) {
+c_fn void fseterr(FILE * fp)
+  requires writable_flags(fp);
+  modifies fp;
+  ensures set_err_flags(fp);
+{
   fp->_flags |= 32;
 }
 

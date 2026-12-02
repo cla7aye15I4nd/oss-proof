@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -7,10 +8,17 @@ namespace Libidn2.Gl.CCtype
 
 open C99
 
+c_spec_lib C99.Spec
+c_spec_pred bool_val [ret] := Libidn2.Spec.BoolVal
+
 c_tu_begin sourceTU "gl/c-ctype.c"
 
 c_proto extern _Bool c_isalnum(int c);
-c_fn _Bool c_isalnum(int c) {
+c_fn _Bool c_isalnum(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide ((48 ≤ c.toInt ∧ c.toInt ≤ 57) ∨ (65 ≤ c.toInt ∧ c.toInt ≤ 90) ∨ (97 ≤ c.toInt ∧ c.toInt ≤ 122))));
+{
   switch (c) {
   case '0':
   case '1':
@@ -81,7 +89,11 @@ c_fn _Bool c_isalnum(int c) {
 }
 
 c_proto extern _Bool c_isalpha(int c);
-c_fn _Bool c_isalpha(int c) {
+c_fn _Bool c_isalpha(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide ((65 ≤ c.toInt ∧ c.toInt ≤ 90) ∨ (97 ≤ c.toInt ∧ c.toInt ≤ 122))));
+{
   switch (c) {
   case 'a' + (0):
   case 'b' + (0):
@@ -142,7 +154,11 @@ c_fn _Bool c_isalpha(int c) {
 }
 
 c_proto extern _Bool c_isascii(int c);
-c_fn _Bool c_isascii(int c) {
+c_fn _Bool c_isascii(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (0 ≤ c.toInt ∧ c.toInt ≤ 127)));
+{
   switch (c) {
   case ' ':
   case '\x07':
@@ -279,12 +295,20 @@ c_fn _Bool c_isascii(int c) {
 }
 
 c_proto extern _Bool c_isblank(int c);
-c_fn _Bool c_isblank(int c) {
+c_fn _Bool c_isblank(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (c.toInt = 32 ∨ c.toInt = 9)));
+{
   return c == ' ' || c == '\x09';
 }
 
 c_proto extern _Bool c_iscntrl(int c);
-c_fn _Bool c_iscntrl(int c) {
+c_fn _Bool c_iscntrl(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide ((0 ≤ c.toInt ∧ c.toInt ≤ 31) ∨ c.toInt = 127)));
+{
   switch (c) {
   case '\x07':
   case '\x08':
@@ -326,7 +350,11 @@ c_fn _Bool c_iscntrl(int c) {
 }
 
 c_proto extern _Bool c_isdigit(int c);
-c_fn _Bool c_isdigit(int c) {
+c_fn _Bool c_isdigit(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (48 ≤ c.toInt ∧ c.toInt ≤ 57)));
+{
   switch (c) {
   case '0':
   case '1':
@@ -345,7 +373,11 @@ c_fn _Bool c_isdigit(int c) {
 }
 
 c_proto extern _Bool c_isgraph(int c);
-c_fn _Bool c_isgraph(int c) {
+c_fn _Bool c_isgraph(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (33 ≤ c.toInt ∧ c.toInt ≤ 126)));
+{
   switch (c) {
   case '0':
   case '1':
@@ -448,7 +480,11 @@ c_fn _Bool c_isgraph(int c) {
 }
 
 c_proto extern _Bool c_islower(int c);
-c_fn _Bool c_islower(int c) {
+c_fn _Bool c_islower(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (97 ≤ c.toInt ∧ c.toInt ≤ 122)));
+{
   switch (c) {
   case 'a' + (0):
   case 'b' + (0):
@@ -483,7 +519,11 @@ c_fn _Bool c_islower(int c) {
 }
 
 c_proto extern _Bool c_isprint(int c);
-c_fn _Bool c_isprint(int c) {
+c_fn _Bool c_isprint(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (32 ≤ c.toInt ∧ c.toInt ≤ 126)));
+{
   switch (c) {
   case ' ':
   case '0':
@@ -628,7 +668,11 @@ c_fn _Bool c_ispunct(int c) {
 }
 
 c_proto extern _Bool c_isspace(int c);
-c_fn _Bool c_isspace(int c) {
+c_fn _Bool c_isspace(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (c.toInt = 32 ∨ (9 ≤ c.toInt ∧ c.toInt ≤ 13))));
+{
   switch (c) {
   case ' ':
   case '\x09':
@@ -643,7 +687,11 @@ c_fn _Bool c_isspace(int c) {
 }
 
 c_proto extern _Bool c_isupper(int c);
-c_fn _Bool c_isupper(int c) {
+c_fn _Bool c_isupper(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (65 ≤ c.toInt ∧ c.toInt ≤ 90)));
+{
   switch (c) {
   case 'a' + ('A' - 'a'):
   case 'b' + ('A' - 'a'):
@@ -678,7 +726,11 @@ c_fn _Bool c_isupper(int c) {
 }
 
 c_proto extern _Bool c_isxdigit(int c);
-c_fn _Bool c_isxdigit(int c) {
+c_fn _Bool c_isxdigit(int c)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide ((48 ≤ c.toInt ∧ c.toInt ≤ 57) ∨ (65 ≤ c.toInt ∧ c.toInt ≤ 70) ∨ (97 ≤ c.toInt ∧ c.toInt ≤ 102))));
+{
   switch (c) {
   case '0':
   case '1':
@@ -709,7 +761,11 @@ c_fn _Bool c_isxdigit(int c) {
 }
 
 c_proto extern int c_tolower(int c);
-c_fn int c_tolower(int c) {
+c_fn int c_tolower(int c)
+  requires true;
+  modifies nothing;
+  ensures lean(ret.toInt = if 65 ≤ c.toInt ∧ c.toInt ≤ 90 then c.toInt + 32 else c.toInt);
+{
   switch (c) {
   case 'a' + ('A' - 'a'):
   case 'b' + ('A' - 'a'):
@@ -744,7 +800,11 @@ c_fn int c_tolower(int c) {
 }
 
 c_proto extern int c_toupper(int c);
-c_fn int c_toupper(int c) {
+c_fn int c_toupper(int c)
+  requires true;
+  modifies nothing;
+  ensures lean(ret.toInt = if 97 ≤ c.toInt ∧ c.toInt ≤ 122 then c.toInt - 32 else c.toInt);
+{
   switch (c) {
   case 'a' + (0):
   case 'b' + (0):

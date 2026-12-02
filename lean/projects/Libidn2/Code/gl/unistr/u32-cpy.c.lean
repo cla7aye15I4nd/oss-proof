@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,10 @@ set_option maxHeartbeats 0
 namespace Libidn2.GlUnistr.U32Cpy
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred copy_u32_pre [m] := Libidn2.Spec.CopyU32Pre
+c_spec_pred copy_u32_post [m, m'] := Libidn2.Spec.CopyU32Post
 
 c_tu_begin sourceTU "gl/unistr/u32-cpy.c"
 
@@ -97,7 +102,11 @@ c_fn _Bool streq(const char * __s1, const char * __s2) {
   return !strcmp(__s1, __s2);
 }
 
-c_fn uint32_t * u32_cpy(uint32_t * dest, const uint32_t * src, size_t n) {
+c_fn uint32_t * u32_cpy(uint32_t * dest, const uint32_t * src, size_t n)
+  requires copy_u32_pre(dest, src, n);
+  modifies dest;
+  ensures copy_u32_post(dest, src, n, ret);
+{
   if (n > 0)
     memcpy((char *)dest, (const char *)src, n * (sizeof(uint32_t)));
   return dest;

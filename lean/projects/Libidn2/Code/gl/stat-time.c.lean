@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,10 @@ set_option maxHeartbeats 0
 namespace Libidn2.Gl.StatTime
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred read_stat [m] := Libidn2.Spec.ReadStat
+c_spec_pred read_i64_at [m] := Libidn2.Spec.ReadI64At
 
 c_tu_begin sourceTU "gl/stat-time.c"
 
@@ -57,25 +62,41 @@ c_struct stat {
 
 c_pp "extern long get_stat_atime_ns(const struct stat *) __attribute__((pure));"
 c_proto extern long get_stat_atime_ns(const struct stat * st);
-c_fn long get_stat_atime_ns(const struct stat * st) {
+c_fn long get_stat_atime_ns(const struct stat * st)
+  requires read_stat(st);
+  modifies nothing;
+  ensures read_i64_at(st, lean((80 : Int64)), ret);
+{
   return ((st)->st_atim).tv_nsec;
 }
 
 c_pp "extern long get_stat_ctime_ns(const struct stat *) __attribute__((pure));"
 c_proto extern long get_stat_ctime_ns(const struct stat * st);
-c_fn long get_stat_ctime_ns(const struct stat * st) {
+c_fn long get_stat_ctime_ns(const struct stat * st)
+  requires read_stat(st);
+  modifies nothing;
+  ensures read_i64_at(st, lean((112 : Int64)), ret);
+{
   return ((st)->st_ctim).tv_nsec;
 }
 
 c_pp "extern long get_stat_mtime_ns(const struct stat *) __attribute__((pure));"
 c_proto extern long get_stat_mtime_ns(const struct stat * st);
-c_fn long get_stat_mtime_ns(const struct stat * st) {
+c_fn long get_stat_mtime_ns(const struct stat * st)
+  requires read_stat(st);
+  modifies nothing;
+  ensures read_i64_at(st, lean((96 : Int64)), ret);
+{
   return ((st)->st_mtim).tv_nsec;
 }
 
 c_pp "extern long get_stat_birthtime_ns(const struct stat *) __attribute__((pure));"
 c_proto extern long get_stat_birthtime_ns(const struct stat * st);
-c_fn long get_stat_birthtime_ns(const struct stat * st) {
+c_fn long get_stat_birthtime_ns(const struct stat * st)
+  requires true;
+  modifies nothing;
+  ensures ret == 0;
+{
   return 0;
 }
 
@@ -106,7 +127,11 @@ c_fn struct timespec get_stat_birthtime(const struct stat * st) {
 }
 
 c_proto extern int stat_time_normalize(int result, struct stat * st);
-c_fn int stat_time_normalize(int result, struct stat * st) {
+c_fn int stat_time_normalize(int result, struct stat * st)
+  requires true;
+  modifies nothing;
+  ensures ret == result;
+{
   return result;
 }
 

@@ -75,29 +75,35 @@ import Libidn2.Code.lib.«version.c»
 
 namespace Libidn2
 
-def contractedFiles : List C99.TU := [Free.freeTU]
+def contractedFiles : List C99.TU :=
+  [Free.freeTU,
+   Gl.CCtype.sourceTU,
+   Gl.String.sourceTU,
+   Lib.Error.sourceTU,
+   Lib.Context.sourceTU,
+   Gl.StatTime.sourceTU,
+   Gl.Fseterr.sourceTU,
+   GlUnistr.U8Strlen.sourceTU,
+   GlUnistr.U32Cpy.sourceTU,
+   GlUnistr.U8Mblen.sourceTU]
 
 def allFiles : List C99.TU := contractedFiles ++
   [
    Gl.BasenameLgpl.sourceTU,
-   Gl.CCtype.sourceTU,
    Gl.CStrcasecmp.sourceTU,
    Gl.CStrncasecmp.sourceTU,
    Gl.Cloexec.sourceTU,
    Gl.Fcntl.sourceTU,
    Gl.FdHook.sourceTU,
-   Gl.Fseterr.sourceTU,
    Gl.Getdelim.sourceTU,
    Gl.Getline.sourceTU,
    Gl.Getprogname.sourceTU,
    Gl.Localcharset.sourceTU,
    Gl.Malloca.sourceTU,
    Gl.Progname.sourceTU,
-   Gl.StatTime.sourceTU,
    Gl.Stdlib.sourceTU,
    Gl.Striconveh.sourceTU,
    Gl.Striconveha.sourceTU,
-   Gl.String.sourceTU,
    GlUniconv.U8ConvFromEnc.sourceTU,
    GlUniconv.U8StrconvFromEnc.sourceTU,
    GlUniconv.U8StrconvFromLocale.sourceTU,
@@ -121,29 +127,24 @@ def allFiles : List C99.TU := contractedFiles ++
    Gl.Unistd.sourceTU,
    GlUnistr.U32Cmp.sourceTU,
    GlUnistr.U32CpyAlloc.sourceTU,
-   GlUnistr.U32Cpy.sourceTU,
    GlUnistr.U32MbtoucUnsafe.sourceTU,
    GlUnistr.U32Strlen.sourceTU,
    GlUnistr.U32ToU8.sourceTU,
    GlUnistr.U32Uctomb.sourceTU,
    GlUnistr.U8Check.sourceTU,
-   GlUnistr.U8Mblen.sourceTU,
    GlUnistr.U8MbtoucAux.sourceTU,
    GlUnistr.U8MbtoucUnsafeAux.sourceTU,
    GlUnistr.U8MbtoucUnsafe.sourceTU,
    GlUnistr.U8Mbtouc.sourceTU,
    GlUnistr.U8Mbtoucr.sourceTU,
    GlUnistr.U8Prev.sourceTU,
-   GlUnistr.U8Strlen.sourceTU,
    GlUnistr.U8ToU32.sourceTU,
    GlUnistr.U8UctombAux.sourceTU,
    GlUnistr.U8Uctomb.sourceTU,
    Gl.VersionEtc.sourceTU,
    Lib.Bidi.sourceTU,
-   Lib.Context.sourceTU,
    Lib.Data.sourceTU,
    Lib.Decode.sourceTU,
-   Lib.Error.sourceTU,
    Lib.Idna.sourceTU,
    Lib.Lookup.sourceTU,
    Lib.Punycode.sourceTU,
@@ -152,6 +153,16 @@ def allFiles : List C99.TU := contractedFiles ++
    Lib.Tr46map.sourceTU,
    Lib.Version.sourceTU]
 
-def allContracts : List (C99.FnContract Unit) := Free.freeTUContracts
+def allContracts : List (C99.FnContract Unit) :=
+  Free.freeTUContracts ++
+  Gl.CCtype.sourceTUContracts ++
+  Lib.Error.sourceTUContracts ++
+  Lib.Context.sourceTUContracts ++
+  Gl.String.sourceTUContracts ++
+  Gl.StatTime.sourceTUContracts ++
+  Gl.Fseterr.sourceTUContracts ++
+  GlUnistr.U8Strlen.sourceTUContracts ++
+  GlUnistr.U32Cpy.sourceTUContracts ++
+  GlUnistr.U8Mblen.sourceTUContracts
 
 end Libidn2

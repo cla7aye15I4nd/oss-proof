@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,10 @@ set_option maxHeartbeats 0
 namespace Libidn2.GlUnistr.U8Strlen
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred valid_cstr [m] := Libidn2.Spec.ValidCStr
+c_spec_pred strlen_result [m] := Libidn2.Spec.StrlenResult
 
 c_tu_begin sourceTU "gl/unistr/u8-strlen.c"
 
@@ -98,7 +103,11 @@ c_fn _Bool streq(const char * __s1, const char * __s2) {
   return !strcmp(__s1, __s2);
 }
 
-c_fn size_t u8_strlen(const uint8_t * s) {
+c_fn size_t u8_strlen(const uint8_t * s)
+  requires valid_cstr(s);
+  modifies nothing;
+  ensures strlen_result(s, ret);
+{
   return strlen((const char *)s);
 }
 

@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,9 @@ set_option maxHeartbeats 0
 namespace Libidn2.Lib.Error
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred const_cstr [m', ret] := Libidn2.Spec.ConstCString
 
 c_tu_begin sourceTU "lib/error.c"
 
@@ -66,7 +70,11 @@ c_proto extern const char * idn2_strerror(int rc);
 c_pp "extern const char * idn2_strerror_name(int) __attribute__((visibility(\"default\"), const));"
 c_proto extern const char * idn2_strerror_name(int rc);
 
-c_fn const char * idn2_strerror(int rc) {
+c_fn const char * idn2_strerror(int rc)
+  requires true;
+  modifies nothing;
+  ensures const_cstr();
+{
   ;
   switch (rc) {
   case IDN2_OK:
@@ -130,7 +138,11 @@ c_fn const char * idn2_strerror(int rc) {
   }
 }
 
-c_fn const char * idn2_strerror_name(int rc) {
+c_fn const char * idn2_strerror_name(int rc)
+  requires true;
+  modifies nothing;
+  ensures const_cstr();
+{
   switch (rc) {
   case IDN2_OK:
     return "IDN2_OK";

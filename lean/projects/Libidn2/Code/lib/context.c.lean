@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,9 @@ set_option maxHeartbeats 0
 namespace Libidn2.Lib.Context
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred bool_val [ret] := Libidn2.Spec.BoolVal
 
 c_tu_begin sourceTU "lib/context.c"
 
@@ -277,7 +281,11 @@ c_fn int _idn2_contexto_rule(const uint32_t * label, size_t llen, size_t pos) {
   return IDN2_CONTEXTO_NO_RULE;
 }
 
-c_fn _Bool _idn2_contexto_with_rule(uint32_t cp) {
+c_fn _Bool _idn2_contexto_with_rule(uint32_t cp)
+  requires true;
+  modifies nothing;
+  ensures bool_val(lean(decide (cp.toNat = 183 ∨ cp.toNat = 885 ∨ cp.toNat = 1523 ∨ cp.toNat = 1524 ∨ (1632 ≤ cp.toNat ∧ cp.toNat ≤ 1641) ∨ (1776 ≤ cp.toNat ∧ cp.toNat ≤ 1785) ∨ cp.toNat = 12539)));
+{
   switch (cp) {
   case 183:
   case 885:

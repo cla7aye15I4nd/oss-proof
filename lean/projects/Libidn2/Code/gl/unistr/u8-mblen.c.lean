@@ -1,4 +1,5 @@
 import C99.DSL
+import Libidn2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,9 @@ set_option maxHeartbeats 0
 namespace Libidn2.GlUnistr.U8Mblen
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred read_buf [m] := Libidn2.Spec.ReadBuf
 
 c_tu_begin sourceTU "gl/unistr/u8-mblen.c"
 
@@ -79,7 +83,11 @@ c_fn static inline int u32_uctomb(uint32_t * s, ucs4_t uc, ptrdiff_t n) {
     return -1;
 }
 
-c_fn int u8_mblen(const uint8_t * s, size_t n) {
+c_fn int u8_mblen(const uint8_t * s, size_t n)
+  requires n == 0 || read_buf(s, lean(min n.toNat 4));
+  modifies nothing;
+  ensures lean(-1 ≤ ret.toInt ∧ ret.toInt ≤ 4);
+{
   if (n > 0) {
     uint8_t c = *s;
     if (c < 128)
