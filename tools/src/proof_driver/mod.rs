@@ -14,7 +14,6 @@ mod verify;
 mod tests;
 
 use std::collections::BTreeMap;
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -61,7 +60,7 @@ fn default_threads() -> usize {
 fn print_usage() {
     eprintln!(
         "\
-Usage: proof-driver <SUBCOMMAND> [OPTIONS]
+Usage: oss-proof proof-driver <SUBCOMMAND> [OPTIONS]
 
 Pure-std multi-threaded Rust C-in-Lean proof orchestrator, header static-inline
 deduplicator, Tarjan SCC/wave planner, SepLogic.PCM proof synthesizer, and
@@ -1098,9 +1097,8 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
-    match run_cli(&args) {
+pub fn run_from_args(args: &[String]) -> ExitCode {
+    match run_cli(args) {
         Ok(code) => code,
         Err(msg) => {
             eprintln!("error: {}", msg);

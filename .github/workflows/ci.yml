@@ -34,6 +34,15 @@ jobs:
           elan toolchain install "$(cat lean-toolchain)"
           make framework
 
+  # Unified pure-std Rust tooling (c2lean, proof-driver, symbol-audit): offline zero-dependency tests.
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test unified Rust tools
+        run: RUSTFLAGS="-D warnings" cargo test --manifest-path tools/Cargo.toml
+
   # One job per project: its code, statement, tool and proof; then the proof gates and the
   # independent checker. A project is added by adding its name here. The job is skipped in
   # seconds when neither the project nor anything it depends on changed since a run that passed.

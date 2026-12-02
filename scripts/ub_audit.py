@@ -47,12 +47,129 @@ import time
 from typing import Iterable
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-import triage_functions as tf  # noqa: E402
-
 ROOT = SCRIPT_DIR.parent
+
+C_KEYWORDS = {
+    "auto", "break", "case", "char", "const", "continue", "default", "do",
+    "double", "else", "enum", "extern", "float", "for", "goto", "if",
+    "inline", "int", "long", "register", "restrict", "return", "short",
+    "signed", "sizeof", "static", "struct", "switch", "typedef", "union",
+    "unsigned", "void", "volatile", "while", "_Bool", "_Complex", "_Imaginary",
+    "_Alignof", "_Alignas", "_Atomic", "_Generic", "_Noreturn", "_Static_assert",
+    "typeof", "__typeof__", "__alignof__", "__extension__", "__attribute__",
+    "NULL", "true", "false",
+}
+
+C_TYPE_WORDS = {
+    "void", "char", "short", "int", "long", "float", "double", "signed",
+    "unsigned", "const", "volatile", "restrict", "struct", "union", "enum",
+    "static", "extern", "inline", "register", "_Bool", "_Atomic", "size_t",
+    "ssize_t", "ptrdiff_t", "intptr_t", "uintptr_t", "int8_t", "uint8_t",
+    "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t",
+    "bool", "va_list",
+}
+
+_STRIP_TOKEN_RE = re.compile(
+    r"/-|/\*[\s\S]*?\*/|//[^\n]*|"
+    r'(?<=[ \t\n\r])--(?=[ \t\n\r-])[^\n]*|'
+    r'"(?:\\.|[^"\\\n])*"|'
+    r"(?<![A-Za-z0-9_'])'(?:\\.|[^'\\\n]){1,8}'"
+)
+
+
+def strip_comments_and_strings(text: str, keep_strings: bool = False) -> str:
+    """Fast regex-backed stripper for Lean (`/- -/`, `--`) and C (`/* */`, `//`) comments,
+    and optionally string/char literals. Preserves newlines so line offsets remain valid.
+    """
+    if "/-" not in text:
+        def _repl(m: re.Match[str]) -> str:
+            s = m.group(0)
+            if keep_strings and s[0] in ('"', "'"):
+                return s
+            if "\n" not in s:
+                return " " * len(s)
+            return "".join("\n" if c == "\n" else " " for c in s)
+        return _STRIP_TOKEN_RE.sub(_repl, text)
+
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        m = _STRIP_TOKEN_RE.search(text, pos)
+        if not m:
+            out.append(text[pos:])
+            break
+        out.append(text[pos : m.start()])
+        tok = m.group(0)
+        if tok == "/-":
+            depth = 1
+            out.append("  ")
+            i = m.end()
+            while i < n and depth > 0:
+                if text[i] == "/" and i + 1 < n and text[i + 1] == "-":
+                    depth += 1
+                    out.append("  ")
+                    i += 2
+                elif text[i] == "-" and i + 1 < n and text[i + 1] == "/":
+                    depth -= 1
+                    out.append("  ")
+                    i += 2
+                else:
+                    out.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+            pos = i
+        else:
+            if keep_strings and tok[0] in ('"', "'"):
+                out.append(tok)
+            elif "\n" not in tok:
+                out.append(" " * len(tok))
+            else:
+                out.append("".join("\n" if c == "\n" else " " for c in tok))
+            pos = m.end()
+    return "".join(out)
+
+
+def find_matching_delim(text: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Find the index of the matching closing delimiter on comment/string-stripped text."""
+    depth = 0
+    n = len(text)
+    for i in range(open_idx, n):
+        c = text[i]
+        if c == open_ch:
+            depth += 1
+        elif c == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def split_top_level_commas(text: str) -> list[str]:
+    parts: list[str] = []
+    cur: list[str] = []
+    paren = bracket = brace = 0
+    for c in text:
+        if c == "(":
+            paren += 1
+        elif c == ")":
+            paren = max(0, paren - 1)
+        elif c == "[":
+            bracket += 1
+        elif c == "]":
+            bracket = max(0, bracket - 1)
+        elif c == "{":
+            brace += 1
+        elif c == "}":
+            brace = max(0, brace - 1)
+        elif c == "," and paren == 0 and bracket == 0 and brace == 0:
+            parts.append("".join(cur).strip())
+            cur = []
+            continue
+        cur.append(c)
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
 
 SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
 
@@ -257,7 +374,7 @@ def _parse_struct_body_into_ctx(struct_name: str, body: str, ctx: TypeContext) -
     n = len(body)
     while i < n:
         if body[i] == "{":
-            j = tf.find_matching_delim(body, i, "{", "}")
+            j = find_matching_delim(body, i, "{", "}")
             if j < 0:
                 break
             nested = body[i + 1 : j]
@@ -282,7 +399,7 @@ def _parse_struct_body_into_ctx(struct_name: str, body: str, ctx: TypeContext) -
             continue
         # Regular field declaration(s): `int a, b;` or `char *label;` or `int arr[16];`
         # Split declarators by top-level commas
-        parts = tf.split_top_level_commas(stmt)
+        parts = split_top_level_commas(stmt)
         if not parts:
             continue
         first = parts[0]
@@ -334,7 +451,7 @@ def populate_type_context(texts: Iterable[str], is_lean: bool) -> TypeContext:
         # 2. Struct definitions (`struct Foo { ... }` and `typedef struct ... { ... } Foo;`)
         for m in re.finditer(r"\b(?:c_typedef\s+|typedef\s+)?(?:c_struct\s+|struct\s+)([A-Za-z_][A-Za-z0-9_]*)?\s*\{", stripped):
             open_b = m.end() - 1
-            close_b = tf.find_matching_delim(stripped, open_b, "{", "}")
+            close_b = find_matching_delim(stripped, open_b, "{", "}")
             if close_b < 0:
                 continue
             tag_name = m.group(1) or ""
@@ -352,7 +469,7 @@ def populate_type_context(texts: Iterable[str], is_lean: bool) -> TypeContext:
         # 2b. Enum typedefs (`typedef enum ... { ... } Foo;` -> integer type, not pointer/handle)
         for m in re.finditer(r"\b(?:c_typedef\s+|typedef\s+)enum(?:\s+[A-Za-z_][A-Za-z0-9_]*)?\s*\{", stripped):
             open_b = m.end() - 1
-            close_b = tf.find_matching_delim(stripped, open_b, "{", "}")
+            close_b = find_matching_delim(stripped, open_b, "{", "}")
             if close_b < 0:
                 continue
             tail = stripped[close_b + 1 : close_b + 120]
@@ -425,7 +542,7 @@ def parse_c_lean_functions(file_path: Path, raw: str, stripped: str) -> list[Aud
         open_paren = stripped.find("(", start_pos)
         if open_paren < 0:
             continue
-        close_paren = tf.find_matching_delim(stripped, open_paren, "(", ")")
+        close_paren = find_matching_delim(stripped, open_paren, "(", ")")
         if close_paren < 0:
             continue
         header = " ".join(stripped[start_pos:open_paren].split())
@@ -437,7 +554,7 @@ def parse_c_lean_functions(file_path: Path, raw: str, stripped: str) -> list[Aud
         open_brace = stripped.find("{", close_paren + 1)
         if open_brace < 0:
             continue
-        close_brace = tf.find_matching_delim(stripped, open_brace, "{", "}")
+        close_brace = find_matching_delim(stripped, open_brace, "{", "}")
         if close_brace < 0:
             continue
         body_start_line = raw.count("\n", 0, open_brace) + 1
@@ -481,7 +598,7 @@ def _strip_extern_c_wrappers(code: str, raw: str) -> str:
         ):
             continue
         open_b = m.end() - 1
-        close_b = tf.find_matching_delim(code, open_b, "{", "}")
+        close_b = find_matching_delim(code, open_b, "{", "}")
         for k in range(m.start(), open_b):
             if chars[k] != "\n":
                 chars[k] = " "
@@ -512,7 +629,7 @@ def parse_raw_c_functions(file_path: Path, raw: str, stripped: str) -> list[Audi
             i += 1
             continue
         if ch == "(" and brace_depth == 0:
-            close_p = tf.find_matching_delim(code, i, "(", ")")
+            close_p = find_matching_delim(code, i, "(", ")")
             if close_p < 0:
                 break
             # Check what follows `)`: skip whitespace and optional `__attribute__((...))` / `const`
@@ -523,14 +640,14 @@ def parse_raw_c_functions(file_path: Path, raw: str, stripped: str) -> list[Audi
                 ap = code.find("(", j)
                 if ap < 0:
                     break
-                ac = tf.find_matching_delim(code, ap, "(", ")")
+                ac = find_matching_delim(code, ap, "(", ")")
                 if ac < 0:
                     break
                 j = ac + 1
                 while j < n and code[j] in " \t\r\n":
                     j += 1
             if j < n and code[j] == "{":
-                close_b = tf.find_matching_delim(code, j, "{", "}")
+                close_b = find_matching_delim(code, j, "{", "}")
                 if close_b < 0:
                     break
                 # Look backwards from `i` to the previous `;`, `}`, or start of file
@@ -573,7 +690,7 @@ def _parse_params_simple(params_raw: str) -> list[tuple[str, str]]:
     if not params_raw or params_raw == "void":
         return []
     res: list[tuple[str, str]] = []
-    for raw_p in tf.split_top_level_commas(params_raw):
+    for raw_p in split_top_level_commas(params_raw):
         s = " ".join(raw_p.split())
         if not s or s == "void" or s == "...":
             continue
@@ -596,7 +713,7 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
     env = VarEnv()
 
     def register(type_str: str, name: str, array_len: int | None = None) -> None:
-        if not name or name in CONTROL_KEYWORDS or name in tf.C_KEYWORDS:
+        if not name or name in CONTROL_KEYWORDS or name in C_KEYWORDS:
             return
         if array_len is not None:
             env.kinds[name] = "ptr"
@@ -635,7 +752,7 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
         if (
             "*" not in full_prefix
             and not re.match(r"^\*+[A-Za-z_]", decl_body_lstrip)
-            and first_word not in tf.C_TYPE_WORDS
+            and first_word not in C_TYPE_WORDS
             and first_word not in ctx.signed_typedefs
             and first_word not in ctx.unsigned_typedefs
             and first_word not in ctx.ptr_typedefs
@@ -644,7 +761,7 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
             and not first_word.endswith("_t")
         ):
             continue
-        decls = tf.split_top_level_commas(m.group(3))
+        decls = split_top_level_commas(m.group(3))
         base_no_star = full_prefix.rstrip("* ").strip()
         for idx, d in enumerate(decls):
             d = d.strip()
@@ -681,7 +798,7 @@ def build_var_env(fn: AuditFunction, ctx: TypeContext) -> VarEnv:
             continue
         if (
             "*" in ty
-            or first_word in tf.C_TYPE_WORDS
+            or first_word in C_TYPE_WORDS
             or first_word in ctx.signed_typedefs
             or first_word in ctx.unsigned_typedefs
             or first_word in ctx.ptr_typedefs
@@ -798,7 +915,7 @@ def _is_zero_literal(expr: str) -> bool:
     s = expr.strip()
     while s.startswith("(") and s.endswith(")"):
         inner = s[1:-1].strip()
-        if tf.find_matching_delim(s, 0, "(", ")") == len(s) - 1:
+        if find_matching_delim(s, 0, "(", ")") == len(s) - 1:
             s = inner
         else:
             break
@@ -829,7 +946,7 @@ def _parse_c_int_literal(tok: str) -> int | None:
 def _is_const_int(expr: str) -> int | None:
     s = expr.strip()
     while s.startswith("(") and s.endswith(")"):
-        if tf.find_matching_delim(s, 0, "(", ")") == len(s) - 1:
+        if find_matching_delim(s, 0, "(", ")") == len(s) - 1:
             s = s[1:-1].strip()
         else:
             break
@@ -1185,7 +1302,7 @@ def check_cat_b_ptr_oob_arith(fn: AuditFunction, env: VarEnv, ctx: TypeContext) 
     # B1: Backward pointer loop forming one-before-start (`p = base + ... - 1; p >= base; p--`)
     for m in re.finditer(r"\bfor\s*\(", body):
         open_p = m.end() - 1
-        close_p = tf.find_matching_delim(body, open_p, "(", ")")
+        close_p = find_matching_delim(body, open_p, "(", ")")
         if close_p < 0:
             continue
         hdr = body[open_p + 1 : close_p]
@@ -1362,7 +1479,7 @@ def check_cat_b_ptr_oob_arith(fn: AuditFunction, env: VarEnv, ctx: TypeContext) 
         wide_win = _preceding_window(body, m.start(), max_lines=32)
         # Check if `rhs` (or a computed `step`) was bounds-checked against `end - p`, `avail`, `have`, `left`, `len`, `size`, `rem`
         p_esc = re.escape(pexpr)
-        rhs_tokens = [t for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", rhs) if t not in tf.C_KEYWORDS and t not in tf.C_TYPE_WORDS]
+        rhs_tokens = [t for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", rhs) if t not in C_KEYWORDS and t not in C_TYPE_WORDS]
         has_end_diff_guard = bool(
             re.search(rf"-\s*{p_esc}\b", wide_win)
             and (
@@ -1424,10 +1541,10 @@ def check_cat_c_alloc_overflow(fn: AuditFunction, env: VarEnv, ctx: TypeContext)
     for m in re.finditer(r"\b(malloc|realloc|calloc|aligned_alloc|zcalloc)\s*\(", body):
         alloc_fn = m.group(1)
         open_p = m.end() - 1
-        close_p = tf.find_matching_delim(body, open_p, "(", ")")
+        close_p = find_matching_delim(body, open_p, "(", ")")
         if close_p < 0:
             continue
-        args = tf.split_top_level_commas(body[open_p + 1 : close_p])
+        args = split_top_level_commas(body[open_p + 1 : close_p])
         size_args: list[str] = []
         if alloc_fn == "malloc" and len(args) >= 1:
             size_args = [args[0]]
@@ -1475,7 +1592,7 @@ def check_cat_c_alloc_overflow(fn: AuditFunction, env: VarEnv, ctx: TypeContext)
                 non_const_vars = [
                     t
                     for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", sarg_no_sizeof)
-                    if t not in ("SIZEOF_CONST",) and t not in tf.C_TYPE_WORDS and not t.isupper()
+                    if t not in ("SIZEOF_CONST",) and t not in C_TYPE_WORDS and not t.isupper()
                 ]
                 if non_const_vars:
                     guarded = bool(
@@ -1608,7 +1725,7 @@ def check_cat_e_bounds_check(fn: AuditFunction, env: VarEnv, ctx: TypeContext) -
     for m in re.finditer(r"\bfor\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*0\s*;\s*;\s*(?:\+\+\s*\1|\1\s*\+\+)\s*\)\s*\{", body):
         ivar = m.group(1)
         open_b = m.end() - 1
-        close_b = tf.find_matching_delim(body, open_b, "{", "}")
+        close_b = find_matching_delim(body, open_b, "{", "}")
         if close_b < 0:
             continue
         lbody = body[open_b + 1 : close_b]
@@ -1701,7 +1818,7 @@ def _has_cleanup_of(text: str, var: str) -> bool:
         if not _is_cleanup_fn_name(fn):
             continue
         open_p = m.end() - 1
-        close_p = tf.find_matching_delim(text, open_p, "(", ")")
+        close_p = find_matching_delim(text, open_p, "(", ")")
         if close_p < 0:
             continue
         if var_re.search(text[open_p + 1 : close_p]):
@@ -1756,7 +1873,7 @@ def _is_null_guard_for(body: str, pos: int, var: str) -> bool:
     stmt_before = body[stmt_start:pos]
     for im in re.finditer(r"\bif\s*\(", stmt_before):
         open_p = im.end() - 1
-        close_p = tf.find_matching_delim(stmt_before, open_p, "(", ")")
+        close_p = find_matching_delim(stmt_before, open_p, "(", ")")
         if close_p >= 0 and _cond_guards_var_null(stmt_before[open_p + 1 : close_p], var):
             return True
 
@@ -1802,7 +1919,7 @@ def _find_unconditional_cleanup(after: str, var: str) -> int | None:
         if not _is_cleanup_fn_name(fn):
             continue
         open_p = m.end() - 1
-        close_p = tf.find_matching_delim(after, open_p, "(", ")")
+        close_p = find_matching_delim(after, open_p, "(", ")")
         if close_p < 0 or not var_re.search(after[open_p + 1 : close_p]):
             continue
         chunk = after[prev_idx : m.start()]
@@ -1835,7 +1952,7 @@ def _has_same_block_cleanup(slice_before: str, var: str) -> bool:
     n = len(block_text)
     while i < n:
         if block_text[i] == "{":
-            close_b = tf.find_matching_delim(block_text, i, "{", "}")
+            close_b = find_matching_delim(block_text, i, "{", "}")
             if close_b < 0:
                 out.append(block_text[i])
                 i += 1
@@ -2030,10 +2147,10 @@ def check_strict_c17_patterns(fn: AuditFunction, env: VarEnv, ctx: TypeContext) 
     # 2. Zero-length `memcpy`/`memmove`/`memset`
     for m in re.finditer(r"\b(memcpy|memmove|memset)\s*\(", body):
         open_p = m.end() - 1
-        close_p = tf.find_matching_delim(body, open_p, "(", ")")
+        close_p = find_matching_delim(body, open_p, "(", ")")
         if close_p < 0:
             continue
-        args = tf.split_top_level_commas(body[open_p + 1 : close_p])
+        args = split_top_level_commas(body[open_p + 1 : close_p])
         if len(args) == 3 and _is_zero_literal(args[2]):
             findings.append(
                 Finding(
@@ -2116,7 +2233,7 @@ def audit_source_snippet(
     dialect: str = "pragmatic-c2y",
 ) -> list[Finding]:
     """Audit an in-memory C or `.c.lean` source snippet (used by tests and `--verify-patch-corpus`)."""
-    stripped = tf.strip_comments_and_strings(code)
+    stripped = strip_comments_and_strings(code)
     ctx = populate_type_context([stripped], is_lean=is_lean)
     fpath = Path(filename)
     fns = parse_c_lean_functions(fpath, code, stripped) if is_lean else parse_raw_c_functions(fpath, code, stripped)
@@ -2208,7 +2325,7 @@ def audit_target(
         lean_cache: dict[Path, tuple[str, str]] = {}
         for lf in lean_files:
             raw = lf.read_text(encoding="utf-8", errors="replace")
-            lean_cache[lf] = (raw, tf.strip_comments_and_strings(raw))
+            lean_cache[lf] = (raw, strip_comments_and_strings(raw))
         ctx = populate_type_context((s for _, s in lean_cache.values()), is_lean=True)
         for cf in c_lean_files:
             raw, stripped = lean_cache[cf]
@@ -2222,7 +2339,7 @@ def audit_target(
         c_cache: dict[Path, tuple[str, str]] = {}
         for f in h_files + c_files:
             raw = f.read_text(encoding="utf-8", errors="replace")
-            c_cache[f] = (raw, tf.strip_comments_and_strings(raw))
+            c_cache[f] = (raw, strip_comments_and_strings(raw))
         ctx_c = populate_type_context((s for _, s in c_cache.values()), is_lean=False)
         for cf in c_files:
             raw, stripped = c_cache[cf]

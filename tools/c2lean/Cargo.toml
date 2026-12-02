@@ -1,7 +1,0 @@
-[package]
-name = "c2lean"
-version = "0.1.0"
-edition = "2021"
-description = "Mechanical Clang AST to Lean 4 C99.DSL translator for oss-proof"
-
-[dependencies]

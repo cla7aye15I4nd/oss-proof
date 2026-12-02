@@ -4,13 +4,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::classify::{classify_bottom_up, extract_all_features, Tier};
-use crate::dag::{build_call_graph_and_waves, dag_library_to_json};
-use crate::dedup::{dedup_library_to_json, deduplicate_library, emit_dedup_plan, DedupKind};
-use crate::json::{self, to_pretty_string};
-use crate::parser::{parse_source, tokenize, TokKind};
-use crate::synth::{synthesize_library, synthesize_pcm_spec, SynthMode};
-use crate::verify::{check_soundness, parse_proc_status};
+use super::classify::{classify_bottom_up, extract_all_features, Tier};
+use super::dag::{build_call_graph_and_waves, dag_library_to_json};
+use super::dedup::{dedup_library_to_json, deduplicate_library, emit_dedup_plan, DedupKind};
+use super::json::{self, to_pretty_string};
+use super::parser::{parse_source, tokenize, TokKind};
+use super::synth::{synthesize_library, synthesize_pcm_spec, SynthMode};
+use super::verify::{check_soundness, parse_proc_status};
 
 fn temp_test_dir(tag: &str) -> PathBuf {
     let nanos = SystemTime::now()
@@ -559,15 +559,15 @@ c_fn unsigned int get_len(const struct S *s) {
     classify_bottom_up(&dedup, &dag, &mut analyses);
 
     // Direct calls must terminate immediately with bounded output.
-    let (c1, sk1) = crate::synth::c_type_to_lean_cty("alloc_fn", &dedup.decls, 0);
+    let (c1, sk1) = super::synth::c_type_to_lean_cty("alloc_fn", &dedup.decls, 0);
     assert_eq!(c1, ".void");
     assert!(sk1.is_none());
-    let (c2, sk2) = crate::synth::c_type_to_lean_cty("self_fn", &dedup.decls, 0);
+    let (c2, sk2) = super::synth::c_type_to_lean_cty("self_fn", &dedup.decls, 0);
     assert_eq!(c2, ".void");
     assert!(sk2.is_none());
-    let (c3, _) = crate::synth::c_type_to_lean_cty("a_t", &dedup.decls, 0);
+    let (c3, _) = super::synth::c_type_to_lean_cty("a_t", &dedup.decls, 0);
     assert!(!c3.is_empty());
-    let (c4, sk4) = crate::synth::c_type_to_lean_cty("int (*)[8]", &dedup.decls, 0);
+    let (c4, sk4) = super::synth::c_type_to_lean_cty("int (*)[8]", &dedup.decls, 0);
     assert_eq!(c4, ".void");
     assert!(sk4.is_none());
 

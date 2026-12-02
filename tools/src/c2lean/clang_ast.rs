@@ -6,8 +6,8 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
-use crate::json::{self, JsonValue};
-use crate::types::{collapse_ws, is_word_byte};
+use super::json::{self, JsonValue};
+use super::types::{collapse_ws, is_word_byte};
 
 pub const BIG_DECL_BYTES: usize = 32 * 1024 * 1024;
 

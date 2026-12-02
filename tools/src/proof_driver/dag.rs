@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::classify::{FnAnalysis, Tier};
-use crate::dedup::DedupLibrary;
-use crate::json::JsonValue;
+use super::classify::{FnAnalysis, Tier};
+use super::dedup::DedupLibrary;
+use super::json::JsonValue;
 
 #[derive(Debug, Clone)]
 pub struct RecursiveSccInfo {

@@ -1,0 +1,81 @@
+//! `oss-proof` — Unified pure-`std` Rust CLI for `oss-proof` tooling.
+//!
+//! Zero external crates (`[dependencies]` empty). Dispatches subcommands:
+//!   - `c2lean`       : Mechanical Clang AST to Lean 4 `C99.DSL` translator
+//!   - `proof-driver` : Whole-library C-in-Lean proof orchestrator & `SepLogic.PCM` synthesizer
+//!   - `symbol-audit` : ELF export symbol & external libc import coverage audit
+
+mod c2lean;
+mod proof_driver;
+mod symbol_audit;
+
+use std::env;
+use std::process::ExitCode;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn print_usage() {
+    eprintln!(
+        "\
+oss-proof {VERSION} — Unified pure-std Rust tooling for oss-proof
+
+Usage: oss-proof <SUBCOMMAND> [OPTIONS]
+
+Subcommands:
+  c2lean        Mechanical Clang AST to Lean 4 C99.DSL translator
+  proof-driver  Whole-library C-in-Lean proof orchestrator, deduplicator,
+                SCC/wave planner, SepLogic.PCM synthesizer, and verifier
+  symbol-audit  ELF export symbol and external libc import coverage audit
+
+Options:
+  -h, --help     Show this help message
+  -V, --version  Print version
+
+Run `oss-proof <SUBCOMMAND> --help` for subcommand-specific options."
+    );
+}
+
+fn dispatch(args: &[String]) -> ExitCode {
+    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
+        print_usage();
+        return ExitCode::SUCCESS;
+    }
+    if matches!(args[0].as_str(), "-V" | "--version") {
+        println!("oss-proof {VERSION}");
+        return ExitCode::SUCCESS;
+    }
+    match args[0].as_str() {
+        "c2lean" => c2lean::run_from_args(&args[1..]),
+        "proof-driver" => proof_driver::run_from_args(&args[1..]),
+        "symbol-audit" => symbol_audit::run_from_args(&args[1..]),
+        other => {
+            eprintln!("error: unknown subcommand `{other}` (try `oss-proof --help`)");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    dispatch(&args)
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    fn s(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn test_dispatch_help_and_version() {
+        assert_eq!(dispatch(&[]), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["--version"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["c2lean", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["proof-driver", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["symbol-audit", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["unknown-subcmd"])), ExitCode::from(2));
+    }
+}

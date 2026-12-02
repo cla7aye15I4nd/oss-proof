@@ -2,7 +2,7 @@
 //!
 //! Zero external crates (`std`-only). Audits Lean projects and/or compiled ELF archives/objects
 //! against Lean contracts, `lean/framework/Machine/Libc.lean`, and
-//! `tools/symbol-audit/symbol_exclusions.json`.
+//! `tools/symbol_exclusions.json`.
 
 mod audit;
 mod elf;
@@ -28,7 +28,7 @@ use lean::{parse_lakefile, parse_libc_model};
 
 const LIBC_MODEL_REL: &str = "lean/framework/Machine/Libc.lean";
 const LAKEFILE_REL: &str = "lakefile.toml";
-const DEFAULT_EXCLUSIONS_REL: &str = "tools/symbol-audit/symbol_exclusions.json";
+const DEFAULT_EXCLUSIONS_REL: &str = "tools/symbol_exclusions.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OutputFormat {
@@ -54,7 +54,7 @@ struct CliArgs {
 fn print_usage() {
     eprintln!(
         "\
-Usage: symbol-audit [OPTIONS]
+Usage: oss-proof symbol-audit [OPTIONS]
 
 Audit ELF exported symbols and external libc imports against Lean contracts
 and the canonical libc model in lean/framework/Machine/Libc.lean.
@@ -664,9 +664,8 @@ fn run_cli(raw_args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
-    match run_cli(&args) {
+pub fn run_from_args(args: &[String]) -> ExitCode {
+    match run_cli(args) {
         Ok(code) => code,
         Err(msg) => {
             eprintln!("error: {}", msg);
