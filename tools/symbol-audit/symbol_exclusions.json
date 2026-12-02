@@ -54,6 +54,39 @@
     },
     "runtime_imports": []
   },
+  "Nghttp3": {
+    "excluded_exports": {
+      "nghttp3_buf_cap": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_buf_offset": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_buf_reserve": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, pending libc realloc modeling.",
+      "nghttp3_buf_swap": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_buf_wrap_init": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_cpymem": "Internal cross-TU helper in lib/nghttp3_str.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Str (cpymem_body).",
+      "nghttp3_downcase": "Internal cross-TU helper in lib/nghttp3_str.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Str (downcase_body).",
+      "nghttp3_downcase_tbl": "Read-only global lookup table (const uint8_t[256]) in lib/nghttp3_str.c, not a callable API function; verified by Nghttp3.Proof.Str and preserved by GlobalsKept.",
+      "nghttp3_mem_calloc": "Internal cross-TU allocator wrapper in lib/nghttp3_mem.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_mem_free": "Internal cross-TU allocator wrapper in lib/nghttp3_mem.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved via Nghttp3.Proof.Buf (free_body).",
+      "nghttp3_mem_malloc": "Internal cross-TU allocator wrapper in lib/nghttp3_mem.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_mem_realloc": "Internal cross-TU allocator wrapper in lib/nghttp3_mem.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, pending libc realloc modeling.",
+      "nghttp3_opl_clear": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (clear_body).",
+      "nghttp3_opl_init": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (init_body).",
+      "nghttp3_opl_pop": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (pop_body).",
+      "nghttp3_opl_push": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (push_body).",
+      "nghttp3_range_cut": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (cut_body).",
+      "nghttp3_range_eq": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (eq_body).",
+      "nghttp3_range_init": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (init_body).",
+      "nghttp3_range_intersect": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, proof pending struct-return helper.",
+      "nghttp3_range_len": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (len_body).",
+      "nghttp3_range_not_after": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (not_after_body).",
+      "nghttp3_typed_buf_init": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_typed_buf_shared_init": "Internal cross-TU helper in lib/nghttp3_buf.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical, not invoked by the 12 proved public APIs.",
+      "nghttp3_vec_len_uvarint": "Internal cross-TU vector helper in lib/nghttp3_vec.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Vector (uvarint_body)."
+    },
+    "deferred_imports": {
+      "realloc": "Only called by default_realloc / nghttp3_mem_realloc / nghttp3_buf_reserve; not invoked by any of the 12 proved public APIs; libc realloc modeling is queued in Phase 3 Layer 1."
+    },
+    "runtime_imports": []
+  },
   "Rtmpdump": {
     "excluded_exports": {
       "RTMP_debuglevel": "Global log-level data object (RTMP_LogLevel) in librtmp/log.c, not a callable API function; invariant and updates are proved via RTMP_LogSetLevel and RTMP_LogGetLevel.",
