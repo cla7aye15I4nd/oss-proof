@@ -390,7 +390,7 @@ def vectorFreePost (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val)
     (∀ b, ¬ vecOwned tags m sv b → m'.blocks b = m.blocks b)
 
 /-- Loop invariant for `for (it = 0; it < (*v)->cur; it++) free((*v)->entry[it]);`. -/
-private def vecFreeLoopInv (tags : TypeEnv) (initial : SymState) (fuel : Nat)
+private def vecFreeLoopInv (tags : TypeEnv) (initial : SymState) (nFuel : Nat)
     (s : SymState) : Prop :=
   ∃ (cb vb ab : BlockId) (cap count : Nat) (curBv : BitVec IntKind.i32.bits) (k : Nat),
     RegEnv.lookup initial.regs "v" = some (.ptr cb 0, .ptr (.ptr vectorTy)) ∧
@@ -414,7 +414,7 @@ private def vecFreeLoopInv (tags : TypeEnv) (initial : SymState) (fuel : Nat)
       rb ≠ vb ∧ rb ≠ ab ∧ rb ≠ cb ∧
       ∀ j, j < i → ∀ prev, vectorSlot? tags initial.mem (.ptr ab 0) j = some prev →
         prev ≠ .ptr rb 0) ∧
-    k ≤ count ∧ fuel = count - k ∧
+    k ≤ count ∧ nFuel = count - k ∧
     (∀ i, i < k → ∀ rb, vectorSlot? tags initial.mem (.ptr ab 0) i = some (.ptr rb 0) →
       s.mem.blocks rb = none) ∧
     (∀ x, (∀ i, i < k → vectorSlot? tags initial.mem (.ptr ab 0) i ≠ some (.ptr x 0)) →
@@ -618,7 +618,7 @@ private theorem vector_free_vcFn {prog : Prog} {ext : ExtHandler}
         hslots', Nat.zero_le _, rfl,
         (fun _ h => by omega), (fun _ _ => rfl)⟩
     · -- (2) Loop invariant preservation & exit
-      intro fuel s1 hInv
+      intro nFuel s1 hInv
       obtain ⟨cb1, vb1, ab1, cap1, count1, curBv1, k, hvInit, hregsEq, hstkEq, hosEq, hnextLe,
         hvr1, hreadSv1, hent1, hcurFld1, hcurGe1, hcurNat1, hmax1, hcntLeCap1,
         hvbNeAb1, hvbNeCb1, habNeCb1, ⟨ablk1, habl1, hablHeap1, hablIn1, hablAl1⟩,
