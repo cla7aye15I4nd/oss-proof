@@ -15,9 +15,9 @@ def strict : PointerConfig :=
 satisfies its exact global-state effect (`LogEffect`), preserves all library globals
 (`LogGlobals`), and leaves every block outside its designated global unchanged. -/
 def Goal.safety : Prop :=
-  (∃ gb sb str eb, (initProg Rtmpdump.allFiles gb sb str eb).isSome) ∧
+  (∃ gb sb str eb, (initProg Rtmpdump.contractedFiles gb sb str eb).isSome) ∧
   ∀ gb sb str eb prog env m0 os0,
-    initProg Rtmpdump.allFiles gb sb str eb = some (prog, env, m0, os0) →
+    initProg Rtmpdump.contractedFiles gb sb str eb = some (prog, env, m0, os0) →
     LogGlobals prog.tags env os0.errnoBlk m0 m0 ∧
     ∀ c ∈ Rtmpdump.allContracts, ∀ m os args, LogGlobals prog.tags env os0.errnoBlk m0 m →
       args.length = c.paramTys.length →

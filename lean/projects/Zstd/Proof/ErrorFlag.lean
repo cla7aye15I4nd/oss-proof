@@ -102,7 +102,7 @@ private theorem public_body (prog : Prog) (x : BitVec 64) (hf tag lookup)
   exact ⟨⟨r, by simp, value⟩, next, blocks⟩
 
 theorem errorFlag_call {gb sb str eb prog env m0 os0}
-    (init : initProg Zstd.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (init : initProg Zstd.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     StatelessCall strict Libc.ExtStep false prog env m0 ZSTD_isError_contract := by
   have link := initProg_progOfTUs init
   have helper : prog.fns "ERR_isError" = some commonTU_fn_ERR_isError := by rw [link.2.1]; rfl

@@ -6,7 +6,7 @@ namespace Ngtcp2.Proof
 open C99 Machine C99.Sem C99.Spec Ngtcp2.Spec Ngtcp2.Version
 
 abbrev versionTy := CTy.typedef "ngtcp2_info" (.structTy "ngtcp2_info")
-private abbrev baseProg := progOfTUs Ngtcp2.allFiles
+private abbrev baseProg := progOfTUs Ngtcp2.contractedFiles
 
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
 private abbrev fields : List (String × CTy) :=
@@ -45,7 +45,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
 private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
-    initProg Ngtcp2.allFiles gb sb str eb =
+    initProg Ngtcp2.contractedFiles gb sb str eb =
       if he : eb.toNat % 4 = 0 then
         if hg : (gb 0).toNat % 8 = 0 then some
           (linked, versionEnv, versionMem eb (gb 0) (str 0) he hg, {errnoBlk := 0})
@@ -132,14 +132,14 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     · rfl
   · rfl
 
-theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.allFiles gb sb str eb).isSome := by
+theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb str eb).isSome := by
   refine ⟨fun _ => 4096, fun _ => 8192, fun _ => 12288, 16384, ?_⟩
   rw [init_eq]
   rfl
 
 /-- Linkage and the readable version fields in a client memory retaining both library blocks. -/
 theorem init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Ngtcp2.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "ngtcp2_version" = some versionTU_fn_ngtcp2_version ∧
     prog.fnProtos "ngtcp2_version" = some (versionTU_fn_ngtcp2_version.retTy, [.int .i32], false) ∧
     (prog.fnStatics "ngtcp2_version" ++ prog.globalEnv).lookup "version" = some (1, versionTy) ∧

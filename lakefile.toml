@@ -203,7 +203,7 @@ files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c
 url = "https://github.com/facebook/zstd.git"
 commit = "cb4a31bf52b5e21275aa2167057605b585897db0"
 patch = "patches/zstd.patch"
-files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
+files = ["lib/common/debug.c", "lib/common/entropy_common.c", "lib/common/error_private.c", "lib/common/fse_decompress.c", "lib/common/pool.c", "lib/common/threading.c", "lib/common/xxhash.c", "lib/common/zstd_common.c", "lib/compress/fse_compress.c", "lib/compress/hist.c", "lib/compress/huf_compress.c", "lib/compress/zstd_compress.c", "lib/compress/zstd_compress_literals.c", "lib/compress/zstd_compress_sequences.c", "lib/compress/zstd_compress_superblock.c", "lib/compress/zstd_double_fast.c", "lib/compress/zstd_fast.c", "lib/compress/zstd_lazy.c", "lib/compress/zstd_ldm.c", "lib/compress/zstd_opt.c", "lib/compress/zstd_preSplit.c", "lib/compress/zstdmt_compress.c", "lib/decompress/huf_decompress.c", "lib/decompress/zstd_ddict.c", "lib/decompress/zstd_decompress.c", "lib/decompress/zstd_decompress_block.c", "lib/dictBuilder/cover.c", "lib/dictBuilder/divsufsort.c", "lib/dictBuilder/fastcover.c", "lib/dictBuilder/zdict.c"]
 
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
@@ -243,7 +243,7 @@ files = ["lib/nghttp2_version.c"]
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"
 commit = "4f7affe5723648a7ab75dff0e4683e06a83f8460"
-files = ["lib/ngtcp2_version.c"]
+files = ["lib/ngtcp2_acktr.c", "lib/ngtcp2_addr.c", "lib/ngtcp2_balloc.c", "lib/ngtcp2_bbr.c", "lib/ngtcp2_buf.c", "lib/ngtcp2_callbacks.c", "lib/ngtcp2_cc.c", "lib/ngtcp2_cid.c", "lib/ngtcp2_conn.c", "lib/ngtcp2_conn_info.c", "lib/ngtcp2_conv.c", "lib/ngtcp2_crypto.c", "lib/ngtcp2_dcidtr.c", "lib/ngtcp2_err.c", "lib/ngtcp2_fmt.c", "lib/ngtcp2_frame_chain.c", "lib/ngtcp2_gaptr.c", "lib/ngtcp2_idtr.c", "lib/ngtcp2_ksl.c", "lib/ngtcp2_log.c", "lib/ngtcp2_map.c", "lib/ngtcp2_mem.c", "lib/ngtcp2_objalloc.c", "lib/ngtcp2_opl.c", "lib/ngtcp2_path.c", "lib/ngtcp2_pcg.c", "lib/ngtcp2_pkt.c", "lib/ngtcp2_pmtud.c", "lib/ngtcp2_ppe.c", "lib/ngtcp2_pq.c", "lib/ngtcp2_pv.c", "lib/ngtcp2_qlog.c", "lib/ngtcp2_range.c", "lib/ngtcp2_ratelim.c", "lib/ngtcp2_ringbuf.c", "lib/ngtcp2_rob.c", "lib/ngtcp2_rst.c", "lib/ngtcp2_rtb.c", "lib/ngtcp2_settings.c", "lib/ngtcp2_str.c", "lib/ngtcp2_strm.c", "lib/ngtcp2_transport_params.c", "lib/ngtcp2_unreachable.c", "lib/ngtcp2_vec.c", "lib/ngtcp2_version.c", "lib/ngtcp2_wf.c"]
 
 [upstream.openldap]
 url = "https://git.openldap.org/openldap/openldap.git"
@@ -259,7 +259,7 @@ files = ["crypto/aes/aes_misc.c"]
 url = "https://git.ffmpeg.org/rtmpdump.git"
 commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
 patch = "patches/rtmpdump.patch"
-files = ["librtmp/log.c"]
+files = ["librtmp/log.c", "librtmp/amf.c", "librtmp/hashswf.c", "librtmp/parseurl.c", "librtmp/rtmp.c"]
 
 # Reference configurations for the automatic translation survey.
 [translation.brotli]

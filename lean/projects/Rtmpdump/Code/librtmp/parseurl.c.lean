@@ -1,0 +1,292 @@
+import C99.DSL
+
+set_option maxRecDepth 2000000
+set_option maxHeartbeats 0
+
+namespace Rtmpdump.Parseurl
+
+open C99
+
+c_tu_begin parseurlTU "librtmp/parseurl.c"
+
+
+c_typedef unsigned long size_t;
+
+c_pp "extern int atoi(const char *) __attribute__((nothrow, pure, nonnull(1)));"
+c_proto extern int atoi(const char * __nptr);
+
+c_pp "extern long strtol(const char *restrict, char **restrict, int) __attribute__((nothrow, nonnull(1)));"
+c_proto extern long strtol(const char * __nptr, char * * __endptr, int __base);
+
+c_pp "extern inline int atoi(const char *) __attribute__((pure, nonnull(1), gnu_inline, nothrow));"
+c_pp "extern inline __attribute__((gnu_inline)) int atoi(const char * __nptr) {"
+c_pp "  return (int)strtol(__nptr, (char * *)((void *)0), 10);"
+c_pp "}"
+
+c_pp "extern void * malloc(size_t) __attribute__((nothrow, malloc));"
+c_proto extern void * malloc(size_t __size);
+
+c_pp "extern char * strcpy(char *restrict, const char *restrict) __attribute__((nothrow, nonnull(1, 2)));"
+c_proto extern char * strcpy(char * __dest, const char * __src);
+
+c_pp "extern int strncmp(const char *, const char *, size_t) __attribute__((nothrow, pure, nonnull(1, 2)));"
+c_proto extern int strncmp(const char * __s1, const char * __s2, size_t __n);
+
+c_pp "extern char * strchr(const char *, int) __attribute__((nothrow, pure, nonnull(1)));"
+c_proto extern char * strchr(const char * __s, int __c);
+
+c_pp "extern char * strstr(const char *, const char *) __attribute__((nothrow, pure, nonnull(1, 2)));"
+c_proto extern char * strstr(const char * __haystack, const char * __needle);
+
+c_pp "extern unsigned long strlen(const char *) __attribute__((nothrow, pure, nonnull(1)));"
+c_proto extern unsigned long strlen(const char * __s);
+
+c_pp "extern int strncasecmp(const char *, const char *, size_t) __attribute__((nothrow, pure, nonnull(1, 2)));"
+c_proto extern int strncasecmp(const char * __s1, const char * __s2, size_t __n);
+
+c_struct AVal {
+  char * av_val;
+  int av_len;
+};
+
+c_typedef struct AVal AVal;
+
+c_proto int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned int * port, AVal * playpath, AVal * app);
+
+c_proto void RTMP_ParsePlaypath(AVal * in, AVal * out);
+
+c_pp "extern int sscanf(const char *restrict, const char *restrict, ...) __attribute__((nothrow));"
+c_proto extern int sscanf(const char * __s, const char * __format, ...);
+
+c_pp "extern int sscanf(const char *restrict, const char *restrict, ...) __asm__(\"__isoc99_sscanf\") __attribute__((nothrow));"
+
+c_enum {
+  RTMP_LOGCRIT = 0,
+  RTMP_LOGERROR,
+  RTMP_LOGWARNING,
+  RTMP_LOGINFO,
+  RTMP_LOGDEBUG,
+  RTMP_LOGDEBUG2,
+  RTMP_LOGALL
+};
+
+c_proto void RTMP_Log(int level, const char * format, ...);
+
+c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned int * port, AVal * playpath, AVal * app) {
+  char * p;
+  char * end;
+  char * col;
+  char * ques;
+  char * slash;
+  RTMP_Log(RTMP_LOGDEBUG, "Parsing...");
+  *protocol = 0;
+  *port = 0;
+  playpath->av_len = 0;
+  playpath->av_val = ((void *)0);
+  app->av_len = 0;
+  app->av_val = ((void *)0);
+  p = strstr(url, "://");
+  if (!p) {
+    RTMP_Log(RTMP_LOGERROR, "RTMP URL: No :// in url!");
+    return 0;
+  }
+  {
+    int len = (int)(p - url);
+    if (len == 4 && strncasecmp(url, "rtmp", 4) == 0)
+      *protocol = 0;
+    else
+      if (len == 5 && strncasecmp(url, "rtmpt", 5) == 0)
+        *protocol = 1;
+      else
+        if (len == 5 && strncasecmp(url, "rtmps", 5) == 0)
+          *protocol = 4;
+        else
+          if (len == 5 && strncasecmp(url, "rtmpe", 5) == 0)
+            *protocol = 2;
+          else
+            if (len == 5 && strncasecmp(url, "rtmfp", 5) == 0)
+              *protocol = 8;
+            else
+              if (len == 6 && strncasecmp(url, "rtmpte", 6) == 0)
+                *protocol = (1 | 2);
+              else
+                if (len == 6 && strncasecmp(url, "rtmpts", 6) == 0)
+                  *protocol = (1 | 4);
+                else {
+                  RTMP_Log(RTMP_LOGWARNING, "Unknown protocol!\x0a");
+                  goto parsehost;
+                }
+  }
+  RTMP_Log(RTMP_LOGDEBUG, "Parsed protocol: %d", *protocol);
+  parsehost:
+  p += 3;
+  if (*p == 0) {
+    RTMP_Log(RTMP_LOGWARNING, "No hostname in URL!");
+    return 0;
+  }
+  end = p + strlen(p);
+  col = strchr(p, ':');
+  ques = strchr(p, '?');
+  slash = strchr(p, '/');
+  {
+    int hostlen;
+    if (slash)
+      hostlen = slash - p;
+    else
+      hostlen = end - p;
+    if (col && col - p < hostlen)
+      hostlen = col - p;
+    if (hostlen < 256) {
+      host->av_val = p;
+      host->av_len = hostlen;
+      RTMP_Log(RTMP_LOGDEBUG, "Parsed host    : %.*s", hostlen, host->av_val);
+    } else {
+      RTMP_Log(RTMP_LOGWARNING, "Hostname exceeds 255 characters!");
+    }
+    p += hostlen;
+  }
+  if (*p == ':') {
+    unsigned int p2;
+    p++;
+    p2 = atoi(p);
+    if (p2 > 65535) {
+      RTMP_Log(RTMP_LOGWARNING, "Invalid port number!");
+    } else {
+      *port = p2;
+    }
+  }
+  if (!slash) {
+    RTMP_Log(RTMP_LOGWARNING, "No application or playpath in URL!");
+    return 1;
+  }
+  p = slash + 1;
+  {
+    char * slash2;
+    char * slash3 = ((void *)0);
+    char * slash4 = ((void *)0);
+    int applen;
+    int appnamelen;
+    slash2 = strchr(p, '/');
+    if (slash2)
+      slash3 = strchr(slash2 + 1, '/');
+    if (slash3)
+      slash4 = strchr(slash3 + 1, '/');
+    applen = end - p;
+    appnamelen = applen;
+    if (ques && strstr(p, "slist=")) {
+      appnamelen = ques - p;
+    } else
+      if (strncmp(p, "ondemand/", 9) == 0) {
+        applen = 8;
+        appnamelen = 8;
+      } else {
+        if (slash4)
+          appnamelen = slash4 - p;
+        else
+          if (slash3)
+            appnamelen = slash3 - p;
+          else
+            if (slash2)
+              appnamelen = slash2 - p;
+        applen = appnamelen;
+      }
+    app->av_val = p;
+    app->av_len = applen;
+    RTMP_Log(RTMP_LOGDEBUG, "Parsed app     : %.*s", applen, p);
+    p += appnamelen;
+  }
+  if (*p == '/')
+    p++;
+  if (end - p) {
+    AVal av = { p, end - p };
+    RTMP_ParsePlaypath(&av, playpath);
+  }
+  return 1;
+}
+
+c_fn void RTMP_ParsePlaypath(AVal * in, AVal * out) {
+  int addMP4 = 0;
+  int addMP3 = 0;
+  int subExt = 0;
+  const char * playpath = in->av_val;
+  const char * temp;
+  const char * q;
+  const char * ext = ((void *)0);
+  const char * ppstart = playpath;
+  char * streamname;
+  char * destptr;
+  char * p;
+  int pplen = in->av_len;
+  out->av_val = ((void *)0);
+  out->av_len = 0;
+  if ((*ppstart == '?') && (temp = strstr(ppstart, "slist=")) != 0) {
+    ppstart = temp + 6;
+    pplen = strlen(ppstart);
+    temp = strchr(ppstart, '&');
+    if (temp) {
+      pplen = temp - ppstart;
+    }
+  }
+  q = strchr(ppstart, '?');
+  if (pplen >= 4) {
+    if (q)
+      ext = q - 4;
+    else
+      ext = &ppstart[pplen - 4];
+    if ((strncmp(ext, ".f4v", 4) == 0) || (strncmp(ext, ".mp4", 4) == 0)) {
+      addMP4 = 1;
+      subExt = 1;
+    } else
+      if ((ppstart == playpath) && (strncmp(ext, ".flv", 4) == 0)) {
+        subExt = 1;
+      } else
+        if (strncmp(ext, ".mp3", 4) == 0) {
+          addMP3 = 1;
+          subExt = 1;
+        }
+  }
+  streamname = (char *)malloc((pplen + 4 + 1) * (sizeof(char)));
+  if (!streamname)
+    return;
+  destptr = streamname;
+  if (addMP4) {
+    if (strncmp(ppstart, "mp4:", 4)) {
+      strcpy(destptr, "mp4:");
+      destptr += 4;
+    } else {
+      subExt = 0;
+    }
+  } else
+    if (addMP3) {
+      if (strncmp(ppstart, "mp3:", 4)) {
+        strcpy(destptr, "mp3:");
+        destptr += 4;
+      } else {
+        subExt = 0;
+      }
+    }
+  for (p = (char *)ppstart; pplen > 0; ) {
+    if (subExt && p == ext) {
+      p += 4;
+      pplen -= 4;
+      continue;
+    }
+    if (*p == '%') {
+      unsigned int c;
+      sscanf(p + 1, "%02x", &c);
+      *destptr++ = c;
+      pplen -= 3;
+      p += 3;
+    } else {
+      *destptr++ = *p++;
+      pplen.-;
+    }
+  }
+  *destptr = '\x00';
+  out->av_val = streamname;
+  out->av_len = destptr - streamname;
+}
+
+c_tu_end parseurlTU
+
+end Rtmpdump.Parseurl

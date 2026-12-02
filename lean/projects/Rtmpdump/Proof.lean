@@ -13,7 +13,7 @@ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Rtmpdump.Spec Rtmpd
 
 /-! ## 1. Program Initialization Helpers -/
 
-private abbrev baseProg : Prog := progOfTUs Rtmpdump.allFiles
+private abbrev baseProg : Prog := progOfTUs Rtmpdump.contractedFiles
 private abbrev logTags : TypeEnv := baseProg.tags
 
 private theorem initStatics_mem_eq_of_nil {prog : Prog} {base strBase : Nat → UInt64}
@@ -44,10 +44,10 @@ private theorem initStatics_some_of_nil {prog : Prog} {base strBase : Nat → UI
       exact ih (fun g hg => hstat g (.tail _ hg))
 
 private theorem all_fn_statics_nil :
-    ∀ f ∈ ((Rtmpdump.allFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none),
+    ∀ f ∈ ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none),
       collectFnStatics f.body = [] := by
   intro f hf
-  have hlist : ((Rtmpdump.allFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none) =
+  have hlist : ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none) =
       [logTU_fn_rtmp_log_default, logTU_fn_RTMP_LogSetOutput, logTU_fn_RTMP_LogSetLevel,
        logTU_fn_RTMP_LogSetCallback, logTU_fn_RTMP_LogGetLevel, logTU_fn_RTMP_Log,
        logTU_fn_RTMP_LogHex, logTU_fn_RTMP_LogHexString, logTU_fn_RTMP_LogPrintf,
@@ -243,7 +243,7 @@ private theorem writeVal_readVal_cbFnPtr (tags : TypeEnv) {m : Mem} {b : BlockId
       simp only [cbFnPtrTy, CTy.unqual, bind, Option.bind, hb', hal8', guard_true, hrd,
         decodePtr_encodeFnPtr, pure, Pure.pure]
 
-/-! ## 2. Unpacking `initProg` for `Rtmpdump.allFiles` -/
+/-! ## 2. Unpacking `initProg` for `Rtmpdump.contractedFiles` -/
 
 private def LogInit (prog : Prog) (env : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   prog.tags = logTags ∧
@@ -435,7 +435,7 @@ private theorem writeInitList_strPtrs_some {e : Env} {m : Mem} {b : BlockId} {bl
     exact ih hb2 (hp2 ▸ hp) (hsz2 ▸ hsz) (hal2 ▸ hal) (by simp at hbound; omega)
       (fun t ht => hstrs t (.tail _ ht))
 
-private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.allFiles gb sb str eb).isSome := by
+private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFiles gb sb str eb).isSome := by
   refine ⟨fun _ => 0, fun _ => 0, fun _ => 0, 0, ?_⟩
   unfold initProg
   simp only [bind, Option.bind]
@@ -620,18 +620,18 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.allFiles gb s
   obtain ⟨⟨b6, ty6, m6, ns6⟩, ha6⟩ := hhd_some
   rw [ha6]; dsimp only
   unfold initProg.initGlobs
-  obtain ⟨acc', m7, hst⟩ := initStatics_some_of_nil (prog := progOfTUs Rtmpdump.allFiles)
+  obtain ⟨acc', m7, hst⟩ := initStatics_some_of_nil (prog := progOfTUs Rtmpdump.contractedFiles)
     (base := fun _ => 0) (strBase := fun _ => 0)
     (gEnv := (logTU_global_hexdig.name, b6, ty6) :: e5) (idx := 0) (ns := ns6) (m := m6)
     (acc := []) all_fn_statics_nil
-  change (Option.bind (initProg.initStatics (fun _ => 0) (fun _ => 0) (progOfTUs Rtmpdump.allFiles)
+  change (Option.bind (initProg.initStatics (fun _ => 0) (fun _ => 0) (progOfTUs Rtmpdump.contractedFiles)
     ((logTU_global_hexdig.name, b6, ty6) :: e5) 0 ns6 m6 []
-    ((Rtmpdump.allFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)) _).isSome = true
+    ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)) _).isSome = true
   rw [hst]
   rfl
 
 private theorem unpack_init {gb sb str eb prog env m0 os0}
-    (hinit : initProg Rtmpdump.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hinit : initProg Rtmpdump.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     LogInit prog env m0 os0 := by
   unfold initProg at hinit
   simp only [bind, Option.bind] at hinit
@@ -663,8 +663,8 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
       rcases gp with ⟨env1, m1, ns1⟩
       rw [hgl] at hinit
       dsimp only [bind, Option.bind] at hinit
-      change Option.bind (initProg.initStatics sb str (progOfTUs Rtmpdump.allFiles) env1 0 ns1 m1 []
-        ((Rtmpdump.allFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)) _ =
+      change Option.bind (initProg.initStatics sb str (progOfTUs Rtmpdump.contractedFiles) env1 0 ns1 m1 []
+        ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)) _ =
         some (prog, env, m0, os0) at hinit
       rw [Option.bind_eq_some_iff] at hinit
       obtain ⟨⟨statEnv, m2⟩, hst, hinit⟩ := hinit
