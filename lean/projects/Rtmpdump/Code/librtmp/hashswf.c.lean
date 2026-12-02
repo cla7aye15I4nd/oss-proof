@@ -1,11 +1,14 @@
 import C99.DSL
+import Rtmpdump.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Rtmpdump.Hashswf
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
 
 c_tu_begin hashswfTU "librtmp/hashswf.c"
 
@@ -394,7 +397,11 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
   return ret;
 }
 
-c_fn int RTMP_HashSWF(const char * url, unsigned int * size, unsigned char * hash, int age) {
+c_fn int RTMP_HashSWF(const char * url, unsigned int * size, unsigned char * hash, int age)
+  requires true;
+  modifies nothing;
+  ensures ret == -1;
+{
   return -1;
 }
 

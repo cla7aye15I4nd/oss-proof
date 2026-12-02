@@ -13,9 +13,12 @@ def project : C99.Tool.Project where
     goal := ``Rtmpdump.Spec.Goal.safety
     proof := `Rtmpdump.Proof.safety
     projectDir := "lean/projects/Rtmpdump"
-    statementFiles := ["lean/projects/Rtmpdump/Contract.lean", "lean/projects/Rtmpdump/Safety.lean"]
-    statementModules := [`Rtmpdump.Safety]
-    maxStatementLoc := 100
+    statementFiles := [
+      "lean/projects/Rtmpdump/Contract.lean",
+      "lean/projects/Rtmpdump/Safety.lean",
+      "lean/projects/Rtmpdump/External/Strings.lean"]
+    statementModules := [`Rtmpdump.Contract, `Rtmpdump.Safety, `Rtmpdump.External.Strings]
+    maxStatementLoc := 240
     codeFiles := [
       "lean/projects/Rtmpdump.lean",
       "lean/projects/Rtmpdump/Code/librtmp/log.h.lean",
@@ -25,7 +28,8 @@ def project : C99.Tool.Project where
       "lean/projects/Rtmpdump/Code/librtmp/parseurl.c.lean",
       "lean/projects/Rtmpdump/Code/librtmp/rtmp.c.lean"]
     forbiddenTokens := ["RTMP_LogSetOutput", "RTMP_LogSetLevel", "RTMP_LogSetCallback",
-      "RTMP_LogGetLevel", "RTMP_debuglevel", "logTU"] }
+      "RTMP_LogGetLevel", "RTMP_debuglevel", "logTU",
+      "RTMP_HashSWF", "RTMP_ParsePlaypath", "RTMP_ParseURL", "parseurlTU", "hashswfTU"] }
 
 end Rtmpdump.Tool
 

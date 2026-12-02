@@ -1,11 +1,20 @@
 import C99.DSL
+import Rtmpdump.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Rtmpdump.Parseurl
 
-open C99
+open C99 Machine
+
+c_spec_lib C99.Spec
+c_spec_pred parse_playpath_pre [tags, owned, m] := Rtmpdump.Spec.ParsePlaypathPre
+c_spec_pred parse_playpath_post [tags, m, m'] := Rtmpdump.Spec.ParsePlaypathPost
+c_spec_pred parse_playpath_mod [m] := Rtmpdump.Spec.ParsePlaypathMod
+c_spec_pred parse_url_pre [tags, owned, m] := Rtmpdump.Spec.ParseURLPre
+c_spec_pred parse_url_post [tags, m, m'] := Rtmpdump.Spec.ParseURLPost
+c_spec_pred parse_url_mod [owned, m] := Rtmpdump.Spec.ParseURLMod
 
 c_tu_begin parseurlTU "librtmp/parseurl.c"
 
@@ -74,7 +83,11 @@ c_enum {
 
 c_proto void RTMP_Log(int level, const char * format, ...);
 
-c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned int * port, AVal * playpath, AVal * app) {
+c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned int * port, AVal * playpath, AVal * app)
+  requires parse_url_pre(url, protocol, host, port, playpath, app);
+  modifies parse_url_mod(protocol, host, port, playpath, app);
+  ensures parse_url_post(playpath, ret);
+{
   char * p;
   char * end;
   char * col;
@@ -212,7 +225,11 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
   return 1;
 }
 
-c_fn void RTMP_ParsePlaypath(AVal * in, AVal * out) {
+c_fn void RTMP_ParsePlaypath(AVal * in, AVal * out)
+  requires parse_playpath_pre(in, out);
+  modifies parse_playpath_mod(out);
+  ensures parse_playpath_post(out);
+{
   int addMP4 = 0;
   int addMP3 = 0;
   int subExt = 0;
