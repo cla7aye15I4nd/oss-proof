@@ -46,5 +46,9 @@ import Libpsl.Proof.Loader.KeepArm
 import Libpsl.Proof.Queries.VectorFind
 import Libpsl.Proof.Psl.LibcFnValid
 import Libpsl.Proof.Psl.Utf8LowerApi
+import Libpsl.Proof.Psl.Sep.Table
+import Libpsl.Proof.Psl.Sep.LookupSuffix
+import Libpsl.Proof.Psl.Sep.DomainNull
+import Libpsl.Proof.Psl.Sep.QueryApi
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/
