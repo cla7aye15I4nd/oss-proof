@@ -1144,7 +1144,7 @@ private theorem pureEval_crc_table_index {prog env m mods idxExpr k idxBv rty b_
       some (.ret (.rval (.int .u32 bv) crcConstTy.decay) [], m, mods) := by
     unfold Sem.stepExprPure
     simp only [hdec_arr, Sem.valAsInt?, hidx_unsign, Bool.false_eq_true, ↓reduceIte,
-      hadd, hread_el, bind, Option.bind, pure, Pure.pure]
+      Sem.evalSubscript, hadd, hread_el, bind, Option.bind, pure, Pure.pure]
   have hstep2' : ∀ {fs' : List Sem.ExprFrame}, Sem.stepExprPure prog zlibPointerConfig env m mods
       (.ret (.rval (.int k idxBv) rty)
         (.indexIdxF .rval (.ptr b_ct 0) (CTy.array crcConstTy (some 256)).decay :: fs')) =
@@ -1152,7 +1152,7 @@ private theorem pureEval_crc_table_index {prog env m mods idxExpr k idxBv rty b_
     intro fs'
     unfold Sem.stepExprPure
     simp only [hdec_arr, Sem.valAsInt?, hidx_unsign, Bool.false_eq_true, ↓reduceIte,
-      hadd, hread_el, bind, Option.bind, pure, Pure.pure]
+      Sem.evalSubscript, hadd, hread_el, bind, Option.bind, pure, Pure.pure]
   exact WPTerm.of_exprPure (by rfl) (WPTerm.of_exprPure hstep1
     (WPTerm.of_exprPure (by rfl) (hidx.run (WPTerm.of_exprPure (hstep2' (fs' := fs)) hw))))
 
@@ -1273,6 +1273,9 @@ private theorem pureEval_crcb {prog env m tbl b_tbl w b_w ty_w} {row : Nat} {wbv
   have hdec_2d : (CTy.array (.array crcConstTy (some 256)) (some 4)).decay.unqual =
       .ptr (.array crcConstTy (some 256)) := rfl
   have hdec_1d : (CTy.array crcConstTy (some 256)).decay.unqual = .ptr crcConstTy := rfl
+  have hbound : Sem.subscriptBound prog.tags env prog.fnProtos
+      ((CExpr.var tbl).index (.lit (row : Int))) = .elements 256 := by
+    simp [Sem.subscriptBound, Sem.needsSubscriptBound, Sem.exprType?, hlu_tbl, CTy.decay, CTy.unqual]
   refine ⟨bv, ⟨fun {ext Q fs ctx blks os kcont} hw => ?_⟩⟩
   have hstep1 : Sem.stepExprPure prog zlibPointerConfig env m []
       (.eval .rval (CExpr.var tbl)
@@ -1281,14 +1284,14 @@ private theorem pureEval_crcb {prog env m tbl b_tbl w b_w ty_w} {row : Nat} {wbv
             (CExpr.binary .bitAnd
               (CExpr.binary .shr (CExpr.var w).paren
                 (CExpr.binary .shl (CExpr.lit (row : Int)).paren (CExpr.lit 3)).paren).paren
-              (CExpr.lit 255 .i32 .none .hex)) :: fs)) =
+              (CExpr.lit 255 .i32 .none .hex)) (.elements 256) :: fs)) =
       some (.ret (.rval (.ptr b_tbl 0) (CTy.array (CTy.array crcConstTy (some 256)) (some 4)).decay)
         (.indexBaseF .rval (CExpr.lit (row : Int)) ::
           .indexBaseF .rval
             (CExpr.binary .bitAnd
               (CExpr.binary .shr (CExpr.var w).paren
                 (CExpr.binary .shl (CExpr.lit (row : Int)).paren (CExpr.lit 3)).paren).paren
-              (CExpr.lit 255 .i32 .none .hex)) :: fs), m, []) := by
+              (CExpr.lit 255 .i32 .none .hex)) (.elements 256) :: fs), m, []) := by
     unfold Sem.stepExprPure; simp only [hlu_tbl, hread_arr2d, Option.map_some]
   have hstep2 : Sem.stepExprPure prog zlibPointerConfig env m []
       (.ret (.rval (Sem.ofIntCast .i32 (row : Int)) (.int .i32))
@@ -1298,27 +1301,28 @@ private theorem pureEval_crcb {prog env m tbl b_tbl w b_w ty_w} {row : Nat} {wbv
             (CExpr.binary .bitAnd
               (CExpr.binary .shr (CExpr.var w).paren
                 (CExpr.binary .shl (CExpr.lit (row : Int)).paren (CExpr.lit 3)).paren).paren
-              (CExpr.lit 255 .i32 .none .hex)) :: fs)) =
+              (CExpr.lit 255 .i32 .none .hex)) (.elements 256) :: fs)) =
       some (.ret (.rval (.ptr b_tbl (Int64.ofNat (1024 * row))) (CTy.array crcConstTy (some 256)).decay)
         (.indexBaseF .rval
           (CExpr.binary .bitAnd
             (CExpr.binary .shr (CExpr.var w).paren
               (CExpr.binary .shl (CExpr.lit (row : Int)).paren (CExpr.lit 3)).paren).paren
-            (CExpr.lit 255 .i32 .none .hex)) :: fs), m, []) := by
+            (CExpr.lit 255 .i32 .none .hex)) (.elements 256) :: fs), m, []) := by
     unfold Sem.stepExprPure
     simp only [hdec_2d, Sem.valAsInt?, Sem.ofIntCast, IntKind.signed, IntKind.bits,
-      ↓reduceIte, hadd_row, hread_arr1d, bind, Option.bind, pure, Pure.pure]
+      ↓reduceIte, Sem.evalSubscript, hadd_row, hread_arr1d, bind, Option.bind, pure, Pure.pure]
   have hstep3 : Sem.stepExprPure prog zlibPointerConfig env m []
       (.ret (.rval (.int .u32 idxBv) (.int .u32))
-        (.indexIdxF .rval (.ptr b_tbl (Int64.ofNat (1024 * row))) (CTy.array crcConstTy (some 256)).decay :: fs)) =
+        (.indexIdxF .rval (.ptr b_tbl (Int64.ofNat (1024 * row))) (CTy.array crcConstTy (some 256)).decay (.elements 256) :: fs)) =
       some (.ret (.rval (.int .u32 bv) crcConstTy.decay) fs, m, []) := by
     have hval : Sem.valAsInt? (Val.int .u32 idxBv) = some (.u32, (idxBv.toNat : Int)) := rfl
-    unfold Sem.stepExprPure
-    simp only [hdec_1d, hval, bind, Option.bind, pure, Pure.pure]
-    rw [hadd_el]
-    dsimp only
-    rw [hread_el]
-  exact WPTerm.of_exprPure (by rfl) (WPTerm.of_exprPure (by rfl) (WPTerm.of_exprPure hstep1
+    have hfin : (idxBv.toNat : Int) < 256 := by omega
+    have hchecked : Sem.evalSubscript zlibPointerConfig prog.tags m (.ptr b_tbl (Int64.ofNat (1024 * row)))
+        crcConstTy (idxBv.toNat : Int) (.elements 256) false =
+        some (.ptr b_tbl (Int64.ofNat (1024 * row + 4 * idxBv.toNat))) := by
+      simpa [Sem.evalSubscript, hfin] using hadd_el
+    simp only [Sem.stepExprPure, hdec_1d, hval, hchecked, hread_el, bind, Option.bind, pure, Pure.pure]
+  exact WPTerm.of_exprPure (by simp only [crcbExpr, Sem.stepExprPure, hbound]; rfl) (WPTerm.of_exprPure (by rfl) (WPTerm.of_exprPure hstep1
     (WPTerm.of_exprPure (by rfl)
       ((pureEval_lit (val := (row : Int)) (k := .i32) (s := .none) (r := .dec)).run
         (WPTerm.of_exprPure hstep2 (WPTerm.of_exprPure (by rfl) (hidx_eval.run
@@ -1579,7 +1583,7 @@ private theorem wp_crc_step_byte {prog ext env innerBlks m0 outerBlks m os kcont
     have hval : Sem.valAsInt? (Val.int .u64 idx64) = some (.u64, (idx64.toNat : Int)) := rfl
     unfold Sem.stepExprPure
     simp only [hdec_ct_arr, hval, bind, Option.bind, pure, Pure.pure]
-    rw [hadd_ct]
+    rw [Sem.evalSubscript, hadd_ct]
     dsimp only
     rw [hread_ct_el]
   have hstep_xor2 : Sem.stepExprPure prog zlibPointerConfig env m1 [⟨b_buf, 0, 8⟩]
@@ -2464,7 +2468,7 @@ private theorem pureEval_words_index {prog env m0 m blks wNm b_w ty_w el_w pb po
     unfold Sem.stepExprPure
     simp only [hdec, Sem.valAsInt?, Sem.ofIntCast, IntKind.signed, IntKind.bits, ↓reduceIte,
       bind, Option.bind, pure, Pure.pure]
-    rw [hptr_add]
+    rw [Sem.evalSubscript, hptr_add]
     dsimp only
     rw [hrp]
   exact WPTerm.of_exprPure (by rfl)

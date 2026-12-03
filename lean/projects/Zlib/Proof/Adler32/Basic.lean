@@ -1705,6 +1705,7 @@ private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_c
     (hs_a : IntSlot env m x_adler b_adler ty_adler .u64 v_adler)
     (hr : Readable m0 (.ptr pb poff) remLen)
     (hiv_lo : 0 ≤ iv) (hiv_hi : iv < 1000) (hiv_lt : iv.toNat < remLen)
+    (hbound : Sem.subscriptBound prog.tags env prog.fnProtos e_buf = .allocation)
     (he_buf : PurePtrEval prog zlibPointerConfig ext env m [] e_buf bytefElTy (.ptr pb poff) rty_buf)
     (he_idx : PureIntEval prog zlibPointerConfig ext env m [] e_idx .i32 (BitVec.ofInt 32 iv) (.int .i32))
     (hcont : ∀ v_adler' m',
@@ -1753,7 +1754,7 @@ private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_c
   refine WPTerm.of_exprPure rfl ?_
   refine WPTerm.of_exprPure (stepExprPure_eval_lval_var hs_a.1) ?_
   refine WPTerm.of_exprPure rfl ?_
-  refine WPTerm.of_exprPure rfl ?_
+  refine WPTerm.of_exprPure (by simp only [stepExprPure, hbound]; rfl) ?_
   refine he_buf.2 [.indexBaseF .rval e_idx, .assignRhsF .addEq b_adler 0 ty_adler]
     .discard blks os k_cont Q ?_
   refine WPTerm.of_exprPure rfl ?_
@@ -1766,7 +1767,7 @@ private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_c
         [.indexIdxF .rval (.ptr pb poff) rty_buf, .assignRhsF .addEq b_adler 0 ty_adler]) =
       some (.ret (.rval (.int .u8 byteBv) bytefElTy.decay) [.assignRhsF .addEq b_adler 0 ty_adler],
         m, []) := by
-    simp only [stepExprPure, he_buf.1, hv_idx, hptr_add, hrp_byte, bind, Option.bind, pure, Pure.pure]
+    simp only [stepExprPure, he_buf.1, hv_idx, Sem.evalSubscript, hptr_add, hrp_byte, bind, Option.bind, pure, Pure.pure]
   refine WPTerm.of_exprPure hstep_idx ?_
   have hc0 : ModSet.conflicts [] b_adler 0 (sizeofTy prog.tags ty_adler) = false := rfl
   have hstep_wr : stepExprPure prog zlibPointerConfig env m []
@@ -1809,7 +1810,7 @@ private theorem wp_do1_step {prog ext m0 m_entry frameBlks b_adler b_sum2 b_buf 
       (.paren (.var "buf")) bytefElTy (.ptr pb poff) ty_buf.decay :=
     purePtrEval_paren (purePtrEval_var hbuf rfl)
   refine WPTerm.of_det rfl ?_
-  refine wp_adler_add_byte_index hf ha_mem hsa hr hiv0 hiv1 hiv_lt hp_buf hp_idx ?_
+  refine wp_adler_add_byte_index hf ha_mem hsa hr hiv0 hiv1 hiv_lt rfl hp_buf hp_idx ?_
   intro va' m1 hf1 hsa1 hm1
   have hss1 := hss.preserve_blocks (hm1 _ hne_as.symm)
   have hbuf1 := hbuf.preserve_blocks (hm1 _ hne_ba)
@@ -3122,7 +3123,7 @@ theorem adler32_z_spec (prog : Prog) (ext : ExtHandler) :
     have hr1 : Readable m (.ptr pb0 poff0) 1 := hread1 hlen_eq1
     refine WPTerm.of_det rfl ?_
     refine wp_adler_add_byte_index hf8 (by simp) hs_a_8 hr1 (by decide) (by decide) (by decide)
-      (purePtrEval_var hs_b_8 rfl) pureIntEval_lit ?_
+      rfl (purePtrEval_var hs_b_8 rfl) pureIntEval_lit ?_
     intro adler_2 m9 hf9 hs_a_9 hm9_blocks
     have hs_s2_9 := hs_s2_8.preserve_blocks (hm9_blocks _ hne_as.symm)
     refine wp_seq_step ?_
