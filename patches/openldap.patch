@@ -1,0 +1,483 @@
+From 18dfcdda90d9f01ea5d0a84ef8128d91bdf4632e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 16:11:20 -0800
+Subject: [PATCH 1/6] liblunicode/ure: fix heap overflow in _ure_add_range and
+ shift UB in _ure_matches_properties
+
+In _ure_add_range(), rp was initialized to ccl->ranges + ccl->ranges_used
+instead of ccl->ranges + i before shifting (ccl->ranges_used - i) elements
+right via _ure_memmove(rp + 1, rp, ...). Compiling any character class that
+inserts ranges before existing entries (for example "[abcde]") writes past
+the end of the heap-allocated ranges buffer (confirmed by Clang ASan as a
+heap-buffer-overflow WRITE in _ure_memmove/_ure_add_range).
+
+In _ure_matches_properties(), the loop evaluates (1 << i) for i = 0..31.
+On i == 31, shifting signed int 1 left by 31 bits triggers signed integer
+overflow undefined behavior (confirmed by Clang UBSan on every call).
+
+Set rp = ccl->ranges + i in _ure_add_range() and use unsigned (1UL << i)
+in _ure_matches_properties().
+---
+ libraries/liblunicode/ure/ure.c      | 2 +-
+ libraries/liblunicode/ure/urestubs.c | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/libraries/liblunicode/ure/ure.c b/libraries/liblunicode/ure/ure.c
+index 684188c..27d1daf 100644
+--- a/libraries/liblunicode/ure/ure.c
++++ b/libraries/liblunicode/ure/ure.c
+@@ -516,7 +516,7 @@ _ure_add_range(_ure_ccl_t *ccl, _ure_range_t *r, _ure_buffer_t *b)
+         ccl->ranges_size += 8;
+     }
+ 
+-    rp = ccl->ranges + ccl->ranges_used;
++    rp = ccl->ranges + i;
+ 
+     if (i < ccl->ranges_used)
+       _ure_memmove((char *) (rp + 1), (char *) rp,
+diff --git a/libraries/liblunicode/ure/urestubs.c b/libraries/liblunicode/ure/urestubs.c
+index 79a152f..5dd6746 100644
+--- a/libraries/liblunicode/ure/urestubs.c
++++ b/libraries/liblunicode/ure/urestubs.c
+@@ -117,7 +117,7 @@ _ure_matches_properties(unsigned long props, ucs4_t c)
+ 	unsigned long mask1=0, mask2=0;
+ 
+ 	for( i=0; i<32; i++ ) {
+-		if( props & (1 << i) ) {
++		if( props & (1UL << i) ) {
+ 			mask1 |= masks[i].mask1;
+ 			mask2 |= masks[i].mask2;
+ 		}
+-- 
+2.53.0
+
+
+From 1c7269d5297ec62265e0285f5b5cdbcab71dba6f Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 16:11:35 -0800
+Subject: [PATCH 2/6] librewrite/xmap: reject malformed xldap and xpasswd specs
+ in rewrite_xmap_parse
+
+In rewrite_xmap_parse(), the xldap branch located the closing '}' via
+strchr(s, '}'), decremented p, and computed l = p - s - c without checking
+that p lay strictly past s + c. On malformed input such as "xldap(}",
+l evaluates to -1, calloc allocates 2 bytes (l + 3), and AC_MEMCPY passes
+(size_t)-1 as the copy length (confirmed by Clang ASan as a negative-size
+memmove / heap buffer overflow).
+
+In the xpasswd branch, a missing '}' after "xpasswd" triggered assert() or
+advanced *currpos past the terminating NUL (s + 8), and a mutex_init failure
+leaked map->lm_name.
+
+Reject p - s <= c in the xldap branch, validate s[7] == '}' in the xpasswd
+branch, and free map->lm_name on xpasswd error paths.
+---
+ libraries/librewrite/xmap.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/libraries/librewrite/xmap.c b/libraries/librewrite/xmap.c
+index 9a00a65..d6810dc 100644
+--- a/libraries/librewrite/xmap.c
++++ b/libraries/librewrite/xmap.c
+@@ -79,12 +79,17 @@ rewrite_xmap_parse(
+ 			return NULL;
+ 		}
+ 
+-		assert( s[7] == '}' );
++		if ( s[7] != '}' ) {
++			free( map->lm_name );
++			free( map );
++			return NULL;
++		}
+ 		*currpos = s + 8;
+ 
+ #ifdef USE_REWRITE_LDAP_PVT_THREADS
+ 		if ( !xpasswd_mutex_init ) {
+ 			if ( ldap_pvt_thread_mutex_init( &xpasswd_mutex ) ) {
++				free( map->lm_name );
+ 				free( map );
+ 				return NULL;
+ 			}
+@@ -172,7 +177,7 @@ rewrite_xmap_parse(
+ 		c++;
+ 		
+ 		p = strchr( s, '}' );
+-		if ( p == NULL ) {
++		if ( p == NULL || p - s <= c ) {
+ 			free( map );
+ 			return NULL;
+ 		}
+-- 
+2.53.0
+
+
+From ad0bec7dc55a1c1cd21394bbbfe29fed6876e74b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 16:11:50 -0800
+Subject: [PATCH 3/6] libldap/ldif: bound loop in ldif_is_not_printable and
+ avoid stop - 2 underflow in ldif_sput_wrap
+
+In ldif_is_not_printable(), the scan loop iterated while val[i] != '\0'
+instead of bounding i < vlen. On any non-NUL-terminated counted buffer of
+length vlen (such as a berval buffer), this reads past the end of the
+allocation (confirmed by Clang ASan as a 1-byte heap-buffer-overflow READ),
+and on buffers containing embedded NUL bytes it stopped early and
+misclassified them as printable.
+
+In ldif_sput_wrap(), the base64 loop tested byte < stop - 2, forming a
+one-before-start out-of-bounds pointer (val - 1) whenever vlen == 1, which
+is undefined behavior in C99 section 6.5.6/8.
+
+Bound the ldif_is_not_printable() loop with i < vlen and compare remaining
+bytes with stop - byte > 2 in ldif_sput_wrap().
+---
+ libraries/libldap/ldif.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/libraries/libldap/ldif.c b/libraries/libldap/ldif.c
+index 7991044..fa28c1f 100644
+--- a/libraries/libldap/ldif.c
++++ b/libraries/libldap/ldif.c
+@@ -614,7 +614,7 @@ ldif_sput_wrap(
+ 
+ 	/* convert to base 64 (3 bytes => 4 base 64 digits) */
+ 	for ( byte = (const unsigned char *) val;
+-		byte < stop - 2;
++		stop - byte > 2;
+ 	    byte += 3 )
+ 	{
+ 		bits = (byte[0] & 0xff) << 16;
+@@ -721,7 +721,7 @@ int ldif_is_not_printable(
+ 	{
+ 		ber_len_t i;
+ 
+-		for ( i = 0; val[i]; i++ ) {
++		for ( i = 0; i < vlen; i++ ) {
+ 			if ( !isascii( val[i] ) || !isprint( (unsigned char) val[i] ) ) {
+ 				return 1;
+ 			}
+-- 
+2.53.0
+
+
+From 4c0afe8b8329b3664bbcd94a12b300bad3eac4d1 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 16:12:19 -0800
+Subject: [PATCH 4/6] libldap/utf-8: fix shift UB and csize over-read in
+ ldap_ucs_to_utf8s and count==0 write in utf-8-conv
+
+In ldap_ucs_to_utf8s() (called during TLS X.509 certificate DN parsing),
+4-octet UniversalString codepoints were accumulated in signed 32-bit
+ldap_ucs4_t via u <<= 8. Any input with bit 31 set (such as 0x80000000,
+which the function intends to reject with LDAP_INVALID_SYNTAX) triggers
+signed left-shift overflow undefined behavior (confirmed by Clang UBSan).
+Additionally, csize was not validated to be 1, 2, or 4 (allowing e.g.
+csize == 3 to miscompute end = in + (bv_len & ~2) and over-read past the
+heap buffer, confirmed by Clang ASan), and output length l was accumulated
+in signed int without overflow checking before LDAP_MALLOC(l + 1).
+
+In ldap_x_utf8s_to_wcs() and ldap_x_utf8s_to_mbs(), the early exit for NULL
+or empty input wrote *wcstr = 0 / *mbstr = 0 without checking count > 0,
+violating the documented bound of at most count elements and causing a
+heap-buffer-overflow WRITE when count == 0 (confirmed by Clang ASan).
+
+Validate csize in {1, 2, 4}, assemble codepoints in unsigned int with an
+explicit > 0x7fffffffU check and ber_len_t length overflow guard in
+ldap_ucs_to_utf8s(), and guard *wcstr = 0 / *mbstr = 0 with count > 0.
+---
+ libraries/libldap/utf-8-conv.c |  4 ++--
+ libraries/libldap/utf-8.c      | 43 +++++++++++++++++++++-------------
+ 2 files changed, 29 insertions(+), 18 deletions(-)
+
+diff --git a/libraries/libldap/utf-8-conv.c b/libraries/libldap/utf-8-conv.c
+index 73aee9c..d496974 100644
+--- a/libraries/libldap/utf-8-conv.c
++++ b/libraries/libldap/utf-8-conv.c
+@@ -131,7 +131,7 @@ ldap_x_utf8s_to_wcs ( wchar_t *wcstr, const char *utf8str, size_t count )
+ 
+ 	/* If input ptr is NULL or empty... */
+ 	if (utf8str == NULL || !*utf8str) {
+-		if ( wcstr )
++		if ( wcstr && count > 0 )
+ 			*wcstr = 0;
+ 		return 0;
+ 	}
+@@ -380,7 +380,7 @@ ldap_x_utf8s_to_mbs ( char *mbstr, const char *utf8str, size_t count,
+  
+ 	if (utf8str == NULL || *utf8str == 0)	/* NULL or empty input string */
+ 	{
+-		if (mbstr)
++		if (mbstr && count > 0)
+ 			*mbstr = 0;
+ 		return 0;
+ 	}
+diff --git a/libraries/libldap/utf-8.c b/libraries/libldap/utf-8.c
+index b2e6c66..a00c4eb 100644
+--- a/libraries/libldap/utf-8.c
++++ b/libraries/libldap/utf-8.c
+@@ -238,31 +238,41 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
+ 	unsigned char *in, *end;
+ 	char *ptr;
+ 	ldap_ucs4_t u;
+-	int i, l = 0;
++	unsigned int uv;
++	int i;
++	ber_len_t l = 0;
+ 
+ 	utf8s->bv_val = NULL;
+ 	utf8s->bv_len = 0;
+ 
++	if ( csize != 1 && csize != 2 && csize != 4 )
++		return LDAP_PARAM_ERROR;
++
+ 	in = (unsigned char *)ucs->bv_val;
+ 
+ 	/* Make sure we stop at an even multiple of csize */
+-	end = in + ( ucs->bv_len & ~(csize-1) );
++	end = in + ( ucs->bv_len & ~(ber_len_t)(csize-1) );
+ 	
+ 	for (; in < end; ) {
+-		u = *in++;
++		uv = *in++;
+ 		if (csize > 1) {
+-			u <<= 8;
+-			u |= *in++;
++			uv <<= 8;
++			uv |= *in++;
+ 		}
+ 		if (csize > 2) {
+-			u <<= 8;
+-			u |= *in++;
+-			u <<= 8;
+-			u |= *in++;
++			uv <<= 8;
++			uv |= *in++;
++			uv <<= 8;
++			uv |= *in++;
+ 		}
++		if (uv > 0x7fffffffU)
++			return LDAP_INVALID_SYNTAX;
++		u = (ldap_ucs4_t)uv;
+ 		i = LDAP_UCS_UTF8LEN(u);
+ 		if (i == 0)
+ 			return LDAP_INVALID_SYNTAX;
++		if (l > (ber_len_t)-1 - 1 - (ber_len_t)i)
++			return LDAP_NO_MEMORY;
+ 		l += i;
+ 	}
+ 
+@@ -273,17 +283,18 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
+ 
+ 	ptr = utf8s->bv_val;
+ 	for (in = (unsigned char *)ucs->bv_val; in < end; ) {
+-		u = *in++;
++		uv = *in++;
+ 		if (csize > 1) {
+-			u <<= 8;
+-			u |= *in++;
++			uv <<= 8;
++			uv |= *in++;
+ 		}
+ 		if (csize > 2) {
+-			u <<= 8;
+-			u |= *in++;
+-			u <<= 8;
+-			u |= *in++;
++			uv <<= 8;
++			uv |= *in++;
++			uv <<= 8;
++			uv |= *in++;
+ 		}
++		u = (ldap_ucs4_t)uv;
+ 		ptr += ldap_x_ucs4_to_utf8(u, ptr);
+ 	}
+ 	*ptr = '\0';
+-- 
+2.53.0
+
+
+From 6897fee860f379144c1fe68dc5741146ddfc9d23 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 16:13:00 -0800
+Subject: [PATCH 5/6] liblber: fix NULL dereference in ber_flatten and heap
+ over-read in ber_encode_oid
+
+In ber_flatten(), ber->ber_memctx was dereferenced unconditionally before
+delegating to ber_flatten2(), even though ber_flatten2() explicitly allows
+ber == NULL to construct an empty berval (confirmed by Clang UBSan as
+member access within null pointer / SEGV at io.c:442).
+
+In ber_encode_oid(), input parsing used unbounded strtoul() and dereferenced
+*ptr and *end without checking in->bv_len or comparing against inend. Passing
+an empty or non-NUL-terminated counted BerValue (such as a 2-byte buffer
+"1." or trailing dot "1.2.") reads past the end of the buffer (confirmed
+by Clang ASan as a heap-buffer-overflow READ at encode.c:133).
+
+Guard ber->ber_memctx with ber ? ber->ber_memctx : NULL in ber_flatten(),
+and parse OID components within [ptr, inend) via a bounded helper in
+ber_encode_oid().
+---
+ libraries/liblber/encode.c | 42 ++++++++++++++++++++++++--------------
+ libraries/liblber/io.c     |  4 ++--
+ 2 files changed, 29 insertions(+), 17 deletions(-)
+
+diff --git a/libraries/liblber/encode.c b/libraries/liblber/encode.c
+index b9b3452..44cdfce 100644
+--- a/libraries/liblber/encode.c
++++ b/libraries/liblber/encode.c
+@@ -107,6 +107,25 @@ ber_prepend_len( unsigned char *ptr, ber_len_t len )
+ 	return ptr;
+ }
+ 
++static int
++ber_parse_oid_num( char **ptrp, char *inend, unsigned long max, unsigned long *valp )
++{
++	char *ptr = *ptrp;
++	unsigned long val = 0;
++
++	if ( ptr >= inend || !isdigit( (unsigned char) *ptr ))
++		return -1;
++	do {
++		unsigned long d = (unsigned char) *ptr++ - '0';
++		if ( d > max || val > (max - d) / 10 )
++			return -1;
++		val = val * 10 + d;
++	} while ( ptr < inend && isdigit( (unsigned char) *ptr ));
++	*ptrp = ptr;
++	*valp = val;
++	return 0;
++}
++
+ /* out->bv_len should be the buffer size on input */
+ int
+ ber_encode_oid( BerValue *in, BerValue *out )
+@@ -114,12 +133,12 @@ ber_encode_oid( BerValue *in, BerValue *out )
+ 	unsigned char *der;
+ 	unsigned long val1, val;
+ 	int i, j, len;
+-	char *ptr, *end, *inend;
++	char *ptr, *inend;
+ 
+ 	assert( in != NULL );
+ 	assert( out != NULL );
+ 
+-	if ( !out->bv_val || out->bv_len < in->bv_len/2 )
++	if ( !in->bv_val || in->bv_len < 3 || !out->bv_val || out->bv_len < in->bv_len/2 )
+ 		return -1;
+ 
+ 	der = (unsigned char *) out->bv_val;
+@@ -127,18 +146,13 @@ ber_encode_oid( BerValue *in, BerValue *out )
+ 	inend = ptr + in->bv_len;
+ 
+ 	/* OIDs start with <0-1>.<0-39> or 2.<any>, DER-encoded 40*val1+val2 */
+-	if ( !isdigit( (unsigned char) *ptr )) return -1;
+-	val1 = strtoul( ptr, &end, 10 );
+-	if ( end == ptr || val1 > 2 ) return -1;
+-	if ( *end++ != '.' || !isdigit( (unsigned char) *end )) return -1;
+-	val = strtoul( end, &ptr, 10 );
+-	if ( ptr == end ) return -1;
+-	if ( val > (val1 < 2 ? 39 : LBER_OID_COMPONENT_MAX - 80) ) return -1;
++	if ( ber_parse_oid_num( &ptr, inend, 2, &val1 ) ) return -1;
++	if ( ptr >= inend || *ptr++ != '.' ) return -1;
++	if ( ber_parse_oid_num( &ptr, inend,
++		val1 < 2 ? 39 : LBER_OID_COMPONENT_MAX - 80, &val ) ) return -1;
+ 	val += val1 * 40;
+ 
+ 	for (;;) {
+-		if ( ptr > inend ) return -1;
+-
+ 		/* Write the OID component little-endian, then reverse it */
+ 		len = 0;
+ 		do {
+@@ -156,10 +170,8 @@ ber_encode_oid( BerValue *in, BerValue *out )
+ 			break;
+ 
+ 		if ( *ptr++ != '.' ) return -1;
+-		if ( !isdigit( (unsigned char) *ptr )) return -1;
+-		val = strtoul( ptr, &end, 10 );
+-		if ( end == ptr || val > LBER_OID_COMPONENT_MAX ) return -1;
+-		ptr = end;
++		if ( ber_parse_oid_num( &ptr, inend, LBER_OID_COMPONENT_MAX, &val ) )
++			return -1;
+ 	}
+ 
+ 	out->bv_len = (char *)der - out->bv_val;
+diff --git a/libraries/liblber/io.c b/libraries/liblber/io.c
+index 7ea032b..72e3ea7 100644
+--- a/libraries/liblber/io.c
++++ b/libraries/liblber/io.c
+@@ -439,13 +439,13 @@ int ber_flatten(
+ 		return -1;
+ 	}
+ 
+-	bv = ber_memalloc_x( sizeof(struct berval), ber->ber_memctx );
++	bv = ber_memalloc_x( sizeof(struct berval), ber ? ber->ber_memctx : NULL );
+ 	if ( bv == NULL ) {
+ 		return -1;
+ 	}
+ 	rc = ber_flatten2(ber, bv, 1);
+ 	if (rc == -1) {
+-		ber_memfree_x(bv, ber->ber_memctx);
++		ber_memfree_x(bv, ber ? ber->ber_memctx : NULL);
+ 	} else {
+ 		*bvPtr = bv;
+ 	}
+-- 
+2.53.0
+
+
+From d3738445ad13487a025645af57b5a382cdb09619 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 16:13:23 -0800
+Subject: [PATCH 6/6] liblutil/utils: avoid signed left-shift UB in
+ lutil_tm2time and lutil_tm2gtime
+
+In lutil_tm2time() and lutil_tm2gtime(), subtracting tt->tt_gsec << 25
+shifted a signed 32-bit int left by 25 bits. On pre-1970 timestamps
+(e.g. "19690101000000Z", where tt_gsec == 127 in lutil_tm2time), far-future
+RFC 4517 GeneralizedTime dates (e.g. "99990101000000Z", where tt_gsec == 73
+in lutil_tm2gtime), or negative BCE dates (e.g. "-00010101000000Z", where
+tt_gsec == -1 in lutil_tm2gtime), tt->tt_gsec << 25 triggers signed integer
+left-shift overflow or left-shift of a negative value (confirmed by Clang
+UBSan at utils.c:197 and utils.c:265).
+
+Cast tt->tt_gsec to unsigned int before shifting in lutil_tm2time(), and
+mask tmp &= 0x1ffffffL and shift via unsigned long in lutil_tm2gtime().
+---
+ libraries/liblutil/utils.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/libraries/liblutil/utils.c b/libraries/liblutil/utils.c
+index 5840434..203b184 100644
+--- a/libraries/liblutil/utils.c
++++ b/libraries/liblutil/utils.c
+@@ -194,7 +194,7 @@ int lutil_tm2time( struct lutil_tm *tm, struct lutil_timet *tt )
+ 
+ 	/* move high 7 bits into tt_gsec */
+ 	tt->tt_gsec = tt->tt_sec >> 25;
+-	tt->tt_sec -= tt->tt_gsec << 25;
++	tt->tt_sec -= (unsigned int)tt->tt_gsec << 25;
+ 
+ 	/* get hours */
+ 	sec = tm->tm_hour;
+@@ -262,7 +262,7 @@ int lutil_tm2gtime( struct lutil_tm *tm, struct lutil_timet *tt )
+ 
+ 	/* move high 7 bits into tt_gsec */
+ 	tt->tt_gsec = tmp >> 25;
+-	tmp -= tt->tt_gsec << 25;
++	tmp &= 0x1ffffffL;
+ 
+ 	/* toggle sign bit, keep positive greater than negative */
+ 	tt->tt_gsec &= 0x7f;
+@@ -280,7 +280,7 @@ int lutil_tm2gtime( struct lutil_tm *tm, struct lutil_timet *tt )
+ 	sec += tm->tm_sec;
+ 	
+ 	/* add remaining seconds */
+-	tmp <<= 7;
++	tmp = (long)((unsigned long)tmp << 7);
+ 	tmp += sec;
+ 	tt->tt_sec = tmp;
+ 
+-- 
+2.53.0
+

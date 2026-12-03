@@ -566,7 +566,7 @@ c_fn void ldif_sput_wrap(char * * out, int type, const char * name, const char *
   *(*out)++ = ':';
   *(*out)++ = ' ';
   len = savelen + 2;
-  for (byte = (const unsigned char *)val; byte < stop - 2; byte += 3) {
+  for (byte = (const unsigned char *)val; stop - byte > 2; byte += 3) {
     bits = (byte[0] & 255) << 16;
     bits |= (byte[1] & 255) << 8;
     bits |= (byte[2] & 255);
@@ -632,7 +632,7 @@ c_fn int ldif_is_not_printable(const char * val, ber_len_t vlen) {
   }
   if (((*__ctype_b_loc())[(int)(((unsigned char)val[0]))] & (unsigned short)_ISgraph) && val[0] != ':' && val[0] != '<' && ((*__ctype_b_loc())[(int)(((unsigned char)val[vlen - 1]))] & (unsigned short)_ISgraph)) {
     ber_len_t i;
-    for (i = 0; val[i]; i++) {
+    for (i = 0; i < vlen; i++) {
       if (!(((val[i]) & ~127) == 0) || !((*__ctype_b_loc())[(int)(((unsigned char)val[i]))] & (unsigned short)_ISprint)) {
         return 1;
       }

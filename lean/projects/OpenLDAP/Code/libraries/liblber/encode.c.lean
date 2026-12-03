@@ -148,6 +148,22 @@ c_fn static unsigned char * ber_prepend_len(unsigned char * ptr, ber_len_t len) 
   return ptr;
 }
 
+c_fn static int ber_parse_oid_num(char * * ptrp, char * inend, unsigned long max, unsigned long * valp) {
+  char * ptr = *ptrp;
+  unsigned long val = 0;
+  if (ptr >= inend || !((*__ctype_b_loc())[(int)(((unsigned char)*ptr))] & (unsigned short)_ISdigit))
+    return -1;
+  do {
+    unsigned long d = (unsigned char)*ptr++ - '0';
+    if (d > max || val > (max - d) / 10)
+      return -1;
+    val = val * 10 + d;
+  } while (ptr < inend && ((*__ctype_b_loc())[(int)(((unsigned char)*ptr))] & (unsigned short)_ISdigit));
+  *ptrp = ptr;
+  *valp = val;
+  return 0;
+}
+
 c_fn int ber_encode_oid(BerValue * in, BerValue * out) {
   unsigned char * der;
   unsigned long val1;
@@ -156,31 +172,22 @@ c_fn int ber_encode_oid(BerValue * in, BerValue * out) {
   int j;
   int len;
   char * ptr;
-  char * end;
   char * inend;
-  ((void)(sizeof(((in != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (in != ((void *)0)) { } else __assert_fail("in != NULL", "encode.c", 119, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((out != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (out != ((void *)0)) { } else __assert_fail("out != NULL", "encode.c", 120, __PRETTY_FUNCTION__); }));
-  if (!out->bv_val || out->bv_len < in->bv_len / 2)
+  ((void)(sizeof(((in != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (in != ((void *)0)) { } else __assert_fail("in != NULL", "encode.c", 138, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((out != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (out != ((void *)0)) { } else __assert_fail("out != NULL", "encode.c", 139, __PRETTY_FUNCTION__); }));
+  if (!in->bv_val || in->bv_len < 3 || !out->bv_val || out->bv_len < in->bv_len / 2)
     return -1;
   der = (unsigned char *)out->bv_val;
   ptr = in->bv_val;
   inend = ptr + in->bv_len;
-  if (!((*__ctype_b_loc())[(int)(((unsigned char)*ptr))] & (unsigned short)_ISdigit))
+  if (ber_parse_oid_num(&ptr, inend, 2, &val1))
     return -1;
-  val1 = strtoul(ptr, &end, 10);
-  if (end == ptr || val1 > 2)
+  if (ptr >= inend || *ptr++ != '.')
     return -1;
-  if (*end++ != '.' || !((*__ctype_b_loc())[(int)(((unsigned char)*end))] & (unsigned short)_ISdigit))
-    return -1;
-  val = strtoul(end, &ptr, 10);
-  if (ptr == end)
-    return -1;
-  if (val > (val1 < 2 ? 39 : ((unsigned long)-1 - 128) - 80))
+  if (ber_parse_oid_num(&ptr, inend, val1 < 2 ? 39 : ((unsigned long)-1 - 128) - 80, &val))
     return -1;
   val += val1 * 40;
   for (; ; ) {
-    if (ptr > inend)
-      return -1;
     len = 0;
     do {
       der[len++] = (val & 255) | 128;
@@ -196,12 +203,8 @@ c_fn int ber_encode_oid(BerValue * in, BerValue * out) {
       break;
     if (*ptr++ != '.')
       return -1;
-    if (!((*__ctype_b_loc())[(int)(((unsigned char)*ptr))] & (unsigned short)_ISdigit))
+    if (ber_parse_oid_num(&ptr, inend, ((unsigned long)-1 - 128), &val))
       return -1;
-    val = strtoul(ptr, &end, 10);
-    if (end == ptr || val > ((unsigned long)-1 - 128))
-      return -1;
-    ptr = end;
   }
   out->bv_len = (char *)der - out->bv_val;
   return 0;
@@ -269,7 +272,7 @@ c_fn int ber_put_berval(BerElement * ber, struct berval * bv, ber_tag_t tag) {
 }
 
 c_fn int ber_put_string(BerElement * ber, const char * str, ber_tag_t tag) {
-  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "encode.c", 271, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "encode.c", 283, __PRETTY_FUNCTION__); }));
   return ber_put_ostring(ber, str, strlen(str), tag);
 }
 
@@ -336,8 +339,8 @@ c_fn static int ber_start_seqorset(BerElement * ber, ber_tag_t tag) {
   ber_len_t headlen;
   char * dest;
   char * * p;
-  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "encode.c", 377, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "encode.c", 378, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "encode.c", 389, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "encode.c", 390, __PRETTY_FUNCTION__); }));
   if (ber->ber_sos_ptr == ((void *)0)) {
     header.next_sos.offset = 0;
     p = &ber->ber_ptr;
@@ -382,8 +385,8 @@ c_fn static int ber_put_seqorset(BerElement * ber) {
   unsigned char * lenptr;
   ber_len_t len;
   ber_len_t xlen;
-  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "encode.c", 442, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "encode.c", 443, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "encode.c", 454, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "encode.c", 455, __PRETTY_FUNCTION__); }));
   if (ber->ber_sos_ptr == ((void *)0))
     return -1;
   lenptr = (unsigned char *)ber->ber_buf + ber->ber_len;
@@ -435,9 +438,9 @@ c_fn int ber_printf(BerElement * ber, const char * fmt, ...) {
   int rc;
   ber_int_t i;
   ber_len_t len;
-  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "encode.c", 511, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((fmt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fmt != ((void *)0)) { } else __assert_fail("fmt != NULL", "encode.c", 512, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "encode.c", 513, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "encode.c", 523, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fmt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fmt != ((void *)0)) { } else __assert_fail("fmt != NULL", "encode.c", 524, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "encode.c", 525, __PRETTY_FUNCTION__); }));
   __builtin_va_start(ap, fmt);
   for (rc = 0; *fmt && rc != -1; fmt++) {
     switch (*fmt) {

@@ -216,7 +216,7 @@ c_fn int lutil_tm2time(struct lutil_tm * tm, struct lutil_timet * tt) {
   tt->tt_sec += (tm->tm_mday - 1);
   tt->tt_sec *= 675;
   tt->tt_gsec = tt->tt_sec >> 25;
-  tt->tt_sec -= tt->tt_gsec << 25;
+  tt->tt_sec -= (unsigned int)tt->tt_gsec << 25;
   sec = tm->tm_hour;
   sec *= 60L;
   sec += tm->tm_min;
@@ -254,7 +254,7 @@ c_fn int lutil_tm2gtime(struct lutil_tm * tm, struct lutil_timet * tt) {
   tmp += (tm->tm_mday - 1);
   tmp *= 675;
   tt->tt_gsec = tmp >> 25;
-  tmp -= tt->tt_gsec << 25;
+  tmp &= 33554431L;
   tt->tt_gsec &= 127;
   tt->tt_gsec ^= 64;
   sec = tm->tm_hour;
@@ -262,7 +262,7 @@ c_fn int lutil_tm2gtime(struct lutil_tm * tm, struct lutil_timet * tt) {
   sec += tm->tm_min;
   sec *= 60L;
   sec += tm->tm_sec;
-  tmp <<= 7;
+  tmp = (long)((unsigned long)tmp << 7);
   tmp += sec;
   tt->tt_sec = tmp;
   return 0;

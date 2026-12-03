@@ -84,7 +84,7 @@ c_fn int ldap_x_utf8s_to_wcs(wchar_t * wcstr, const char * utf8str, size_t count
   int i;
   wchar_t ch;
   if (utf8str == ((void *)0) || !*utf8str) {
-    if (wcstr)
+    if (wcstr && count > 0)
       *wcstr = 0;
     return 0;
   }
@@ -235,7 +235,7 @@ c_fn int ldap_x_utf8s_to_mbs(char * mbstr, const char * utf8str, size_t count, s
   if (f_wcstombs == ((void *)0))
     f_wcstombs = wcstombs;
   if (utf8str == ((void *)0) || *utf8str == 0) {
-    if (mbstr)
+    if (mbstr && count > 0)
       *mbstr = 0;
     return 0;
   }

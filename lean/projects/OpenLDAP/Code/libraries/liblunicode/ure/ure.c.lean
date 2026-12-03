@@ -395,7 +395,7 @@ c_fn static void _ure_add_range(_ure_ccl_t * ccl, _ure_range_t * r, _ure_buffer_
       ccl->ranges = (_ure_range_t *)realloc((char *)ccl->ranges, (sizeof(_ure_range_t)) * (ccl->ranges_size + 8));
     ccl->ranges_size += 8;
   }
-  rp = ccl->ranges + ccl->ranges_used;
+  rp = ccl->ranges + i;
   if (i < ccl->ranges_used)
     _ure_memmove((char *)(rp + 1), (char *)rp, (sizeof(_ure_range_t)) * (ccl->ranges_used - i));
   ccl->ranges_used++;

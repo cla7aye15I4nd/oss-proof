@@ -42,7 +42,7 @@ c_fn int _ure_matches_properties(unsigned long props, ucs4_t c) {
   unsigned long mask1 = 0;
   unsigned long mask2 = 0;
   for (i = 0; i < 32; i++) {
-    if (props & (1 << i)) {
+    if (props & (1UL << i)) {
       mask1 |= masks[i].mask1;
       mask2 |= masks[i].mask2;
     }

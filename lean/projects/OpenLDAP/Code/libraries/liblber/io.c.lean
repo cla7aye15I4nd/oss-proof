@@ -405,13 +405,13 @@ c_fn int ber_flatten(BerElement * ber, struct berval * * bvPtr) {
   if (bvPtr == ((void *)0)) {
     return -1;
   }
-  bv = ber_memalloc_x((sizeof(struct berval)), ber->ber_memctx);
+  bv = ber_memalloc_x((sizeof(struct berval)), ber ? ber->ber_memctx : ((void *)0));
   if (bv == ((void *)0)) {
     return -1;
   }
   rc = ber_flatten2(ber, bv, 1);
   if (rc == -1) {
-    ber_memfree_x(bv, ber->ber_memctx);
+    ber_memfree_x(bv, ber ? ber->ber_memctx : ((void *)0));
   } else {
     *bvPtr = bv;
   }
