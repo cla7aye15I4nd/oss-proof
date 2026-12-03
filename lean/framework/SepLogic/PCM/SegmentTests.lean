@@ -140,6 +140,34 @@ def fnScale : FnDef :=
             (.binary .div (.var "a") (.lit 1000 .i64))))) none
       , .returnStmt (some (.binary .mul (.var "a") (.lit 1000 .i64))) ] }
 
+/-- Two callees and a caller: a call in a declaration, a call in a branch, a call after the
+join. -/
+def fnMin2 : FnDef :=
+  { name := "min2"
+    retTy := .int .u64
+    params := [{ name := "a", ty := .int .u64 }, { name := "b", ty := .int .u64 }]
+    body := .block
+      [ .ifStmt (.binary .lt (.var "a") (.var "b")) (.returnStmt (some (.var "a"))) none
+      , .returnStmt (some (.var "b")) ] }
+
+def fnGet0 : FnDef :=
+  { name := "get0"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }]
+    body := .block [ .returnStmt (some (.arrow (.var "r") "f0")) ] }
+
+def fnUse : FnDef :=
+  { name := "use"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .decl { name := "x", ty := .int .u64,
+                init? := some (.expr (.call (.var "get0") [.var "r"])) }
+      , .ifStmt (.binary .lt (.var "a") (.var "x"))
+          (.expr (.assign .eq (.var "x")
+            (.call (.var "min2") [.var "x", .arrow (.var "r") "f1"]))) none
+      , .returnStmt (some (.call (.var "min2") [.var "x", .var "a"])) ] }
+
 def prog : Prog :=
   { tags := [("q_s", sQ)], globals := [], globalEnv := []
     fnProtos := fun s => match s with
@@ -150,6 +178,9 @@ def prog : Prog :=
       | "mask" => some (.int .u32, [qPtr, .int .u64], false)
       | "opt" => some (.int .u64, [qPtr, .int .u64], false)
       | "scale" => some (.int .i64, [qPtr, .int .i64], false)
+      | "min2" => some (.int .u64, [.int .u64, .int .u64], false)
+      | "get0" => some (.int .u64, [qPtr], false)
+      | "use" => some (.int .u64, [qPtr, .int .u64], false)
       | _ => none
     fns := fun s => match s with
       | "pick" => some fnPick
@@ -159,6 +190,9 @@ def prog : Prog :=
       | "mask" => some fnMask
       | "opt" => some fnOpt
       | "scale" => some fnScale
+      | "min2" => some fnMin2
+      | "get0" => some fnGet0
+      | "use" => some fnUse
       | _ => none
     fnStatics := fun _ => [] }
 
@@ -493,7 +527,80 @@ theorem valid_scale (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
   dsimp only [Fields] at _hSt hk hlim
   pcm_run
 
+/-! ## 6d. Calls
+
+`use` calls `get0` and `min2`. The theorems about the callees are in the context; at each call
+`pcm_run` fixes the callee's ghost from the arguments and from the current assertion, hands
+over the cell the callee reads and keeps the rest as the frame (`AutoCall.lean`). -/
+
+def specMin2 : PCMFnSpec where
+  paramTys := [.int .u64, .int .u64]
+  retTy := .int .u64
+  ghost := BitVec 64 × BitVec 64
+  pre := fun g args => ⌜args = [.int .u64 g.1, .int .u64 g.2]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon (.int .u64) rv⌝
+
+def specGet0 : PCMFnSpec where
+  paramTys := [qPtr]
+  retTy := .int .u64
+  ghost := BlockId × Nat × Frac × Val
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
+    PointsTo prog.tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) g.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon (.int .u64) rv⌝ ∗ PointsTo prog.tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) g.2.2.2
+
+theorem valid_min2 (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "min2" specMin2 := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_enter
+  pcm_run
+
+theorem valid_get0 (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "get0" specGet0 := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  pcm_enter
+  rcases _g with ⟨bS, o, q, v⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  injection heq with hp _
+  subst hp
+  dsimp only at _hSt hk hlim
+  pcm_run
+
+/-- The caller holds two fields; their values are whatever is stored there. -/
+def specUse : PCMFnSpec where
+  paramTys := [qPtr, .int .u64]
+  retTy := .int .u64
+  ghost := BlockId × Nat × Frac × Val × Val
+  pre := fun g args =>
+    ⌜args.head? = some (.ptr g.1 (Int64.ofInt (g.2.1 : Int))) ∧ g.2.1 + 16 < ptrDiffLimit⌝ ∗
+    PointsTo prog.tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) g.2.2.2.1 ∗
+    PointsTo prog.tags g.1 (g.2.1 + 8) g.2.2.1 (.int .u64) g.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon (.int .u64) rv⌝ ∗
+    PointsTo prog.tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) g.2.2.2.1 ∗
+    PointsTo prog.tags g.1 (g.2.1 + 8) g.2.2.1 (.int .u64) g.2.2.2.2
+
+theorem valid_use (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "use" specUse := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hGet := valid_get0 cfg ext i
+  have hMin := valid_min2 cfg ext i
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o, q, v0, v1⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only at _hSt hk hlim
+  pcm_run
+
 /-! ## 7. Nothing but the three standard axioms -/
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_use' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_use
 
 /-- info: 'SepLogic.PCM.SegmentTests.valid_scale' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
