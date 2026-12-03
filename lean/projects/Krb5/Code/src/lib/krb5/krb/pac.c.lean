@@ -1279,10 +1279,14 @@ c_fn krb5_error_code k5_pac_add_buffer(krb5_context context, krb5_pac pac, uint3
   struct k5_pac_buffer * nbufs;
   size_t header_len;
   size_t i;
+  size_t lead_pad = 0;
   size_t pad = 0;
   char * ndata;
   char * bufdata;
-  ((void)(sizeof((__assert_single_arg((data->data == ((void *)0)) == zerofill)))), __c_stmt_expr({ if ((data->data == ((void *)0)) == zerofill) { } else __assert_fail("(data->data == NULL) == zerofill", "pac.c", 48, __PRETTY_FUNCTION__); }));
+  if (zerofill && data->data != ((void *)0))
+    return 22;
+  if (!zerofill && data->length > 0 && data->data == ((void *)0))
+    return 22;
   if (k5_pac_locate_buffer(context, pac, type, ((void *)0)) == 0)
     return 17;
   if (pac->nbuffers >= 4096)
@@ -1292,9 +1296,11 @@ c_fn krb5_error_code k5_pac_add_buffer(krb5_context context, krb5_pac pac, uint3
     return 12;
   pac->buffers = nbufs;
   header_len = 8U + pac->nbuffers * 16;
+  if (pac->data.length % 8)
+    lead_pad = 8 - (pac->data.length % 8);
   if (data->length % 8)
     pad = 8 - (data->length % 8);
-  ndata = realloc(pac->data.data, pac->data.length + 16 + data->length + pad);
+  ndata = realloc(pac->data.data, pac->data.length + 16 + lead_pad + data->length + pad);
   if (ndata == ((void *)0))
     return 12;
   pac->data.data = ndata;
@@ -1302,18 +1308,22 @@ c_fn krb5_error_code k5_pac_add_buffer(krb5_context context, krb5_pac pac, uint3
     pac->buffers[i].offset += 16;
   memmove(pac->data.data + header_len + 16, pac->data.data + header_len, pac->data.length - header_len);
   memset(pac->data.data + header_len, 0, 16);
+  if (lead_pad > 0)
+    memset(pac->data.data + pac->data.length + 16, 0, lead_pad);
   pac->buffers[i].type = type;
   pac->buffers[i].size = data->length;
-  pac->buffers[i].offset = pac->data.length + 16;
-  ((void)(sizeof((__assert_single_arg((pac->buffers[i].offset % 8) == 0)))), __c_stmt_expr({ if ((pac->buffers[i].offset % 8) == 0) { } else __assert_fail("(pac->buffers[i].offset % PAC_ALIGNMENT) == 0", "pac.c", 86, __PRETTY_FUNCTION__); }));
+  pac->buffers[i].offset = pac->data.length + 16 + lead_pad;
+  ((void)(sizeof((__assert_single_arg((pac->buffers[i].offset % 8) == 0)))), __c_stmt_expr({ if ((pac->buffers[i].offset % 8) == 0) { } else __assert_fail("(pac->buffers[i].offset % PAC_ALIGNMENT) == 0", "pac.c", 95, __PRETTY_FUNCTION__); }));
   bufdata = pac->data.data + pac->buffers[i].offset;
-  if (zerofill)
-    memset(bufdata, 0, data->length);
-  else
-    memcpy(bufdata, data->data, data->length);
+  if (data->length > 0) {
+    if (zerofill)
+      memset(bufdata, 0, data->length);
+    else
+      memcpy(bufdata, data->data, data->length);
+  }
   memset(bufdata + data->length, 0, pad);
   pac->nbuffers++;
-  pac->data.length += 16 + data->length + pad;
+  pac->data.length += 16 + lead_pad + data->length + pad;
   if (data_out != ((void *)0))
     *data_out = make_data(bufdata, data->length);
   pac->verified = 0;
@@ -1347,8 +1357,8 @@ c_fn krb5_error_code k5_pac_locate_buffer(krb5_context context, const krb5_pac p
   }
   if (buffer == ((void *)0))
     return 2;
-  ((void)(sizeof((__assert_single_arg(buffer->offset <= pac->data.length)))), __c_stmt_expr({ if (buffer->offset <= pac->data.length) { } else __assert_fail("buffer->offset <= pac->data.length", "pac.c", 149, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(buffer->size <= pac->data.length - buffer->offset)))), __c_stmt_expr({ if (buffer->size <= pac->data.length - buffer->offset) { } else __assert_fail("buffer->size <= pac->data.length - buffer->offset", "pac.c", 150, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buffer->offset <= pac->data.length)))), __c_stmt_expr({ if (buffer->offset <= pac->data.length) { } else __assert_fail("buffer->offset <= pac->data.length", "pac.c", 160, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buffer->size <= pac->data.length - buffer->offset)))), __c_stmt_expr({ if (buffer->size <= pac->data.length - buffer->offset) { } else __assert_fail("buffer->size <= pac->data.length - buffer->offset", "pac.c", 161, __PRETTY_FUNCTION__); }));
   if (data_out != ((void *)0))
     *data_out = make_data(pac->data.data + buffer->offset, buffer->size);
   return 0;
@@ -1556,8 +1566,8 @@ c_fn krb5_error_code k5_pac_validate_client(krb5_context context, const krb5_pac
 c_fn static krb5_error_code zero_signature(krb5_context context, const krb5_pac pac, uint32_t type, krb5_data * data) {
   struct k5_pac_buffer * buffer = ((void *)0);
   size_t i;
-  ((void)(sizeof((__assert_single_arg(type == 6 || type == 7 || type == 19)))), __c_stmt_expr({ if (type == 6 || type == 7 || type == 19) { } else __assert_fail("type == KRB5_PAC_SERVER_CHECKSUM || type == KRB5_PAC_PRIVSVR_CHECKSUM || type == KRB5_PAC_FULL_CHECKSUM", "pac.c", 452, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(data->length >= pac->data.length)))), __c_stmt_expr({ if (data->length >= pac->data.length) { } else __assert_fail("data->length >= pac->data.length", "pac.c", 453, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(type == 6 || type == 7 || type == 19)))), __c_stmt_expr({ if (type == 6 || type == 7 || type == 19) { } else __assert_fail("type == KRB5_PAC_SERVER_CHECKSUM || type == KRB5_PAC_PRIVSVR_CHECKSUM || type == KRB5_PAC_FULL_CHECKSUM", "pac.c", 463, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(data->length >= pac->data.length)))), __c_stmt_expr({ if (data->length >= pac->data.length) { } else __assert_fail("data->length >= pac->data.length", "pac.c", 464, __PRETTY_FUNCTION__); }));
   for (i = 0; i < pac->nbuffers; i++) {
     if (pac->buffers[i].type == type) {
       buffer = &pac->buffers[i];
@@ -1780,8 +1790,8 @@ c_fn static krb5_error_code mspac_import_authdata(krb5_context context, krb5_aut
     krb5_pac_free(context, pacctx->pac);
     pacctx->pac = ((void *)0);
   }
-  ((void)(sizeof((__assert_single_arg(authdata[0] != ((void *)0))))), __c_stmt_expr({ if (authdata[0] != ((void *)0)) { } else __assert_fail("authdata[0] != NULL", "pac.c", 794, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg((authdata[0]->ad_type & 8191) == 128)))), __c_stmt_expr({ if ((authdata[0]->ad_type & 8191) == 128) { } else __assert_fail("(authdata[0]->ad_type & AD_TYPE_FIELD_TYPE_MASK) == KRB5_AUTHDATA_WIN2K_PAC", "pac.c", 796, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(authdata[0] != ((void *)0))))), __c_stmt_expr({ if (authdata[0] != ((void *)0)) { } else __assert_fail("authdata[0] != NULL", "pac.c", 805, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg((authdata[0]->ad_type & 8191) == 128)))), __c_stmt_expr({ if ((authdata[0]->ad_type & 8191) == 128) { } else __assert_fail("(authdata[0]->ad_type & AD_TYPE_FIELD_TYPE_MASK) == KRB5_AUTHDATA_WIN2K_PAC", "pac.c", 807, __PRETTY_FUNCTION__); }));
   return krb5_pac_parse(context, authdata[0]->contents, authdata[0]->length, &pacctx->pac);
 }
 
@@ -2083,8 +2093,8 @@ c_fn static krb5_error_code mspac_copy(krb5_context context, krb5_authdata_conte
   struct mspac_context * srcctx = (struct mspac_context *)request_context;
   struct mspac_context * dstctx = (struct mspac_context *)dst_request_context;
   krb5_error_code ret = 0;
-  ((void)(sizeof((__assert_single_arg(dstctx != ((void *)0))))), __c_stmt_expr({ if (dstctx != ((void *)0)) { } else __assert_fail("dstctx != NULL", "pac.c", 1263, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(dstctx->pac == ((void *)0))))), __c_stmt_expr({ if (dstctx->pac == ((void *)0)) { } else __assert_fail("dstctx->pac == NULL", "pac.c", 1264, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(dstctx != ((void *)0))))), __c_stmt_expr({ if (dstctx != ((void *)0)) { } else __assert_fail("dstctx != NULL", "pac.c", 1274, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(dstctx->pac == ((void *)0))))), __c_stmt_expr({ if (dstctx->pac == ((void *)0)) { } else __assert_fail("dstctx->pac == NULL", "pac.c", 1275, __PRETTY_FUNCTION__); }));
   if (srcctx->pac != ((void *)0))
     ret = copy_pac(context, srcctx->pac, &dstctx->pac);
   return ret;

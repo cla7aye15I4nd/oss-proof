@@ -1381,6 +1381,8 @@ c_fn static inline krb5_error_code data_to_gss(krb5_data * input_k5data, gss_buf
 
 c_proto OM_uint32 kg_value_from_cred_store(gss_const_key_value_set_t cred_store, const char * type, const char * * value);
 
+c_proto OM_uint32 generic_gss_release_oid_set(OM_uint32 * arg0, gss_OID_set * arg1);
+
 c_proto OM_uint32 krb5_gss_store_cred_into(OM_uint32 * arg0, gss_cred_id_t arg1, gss_cred_usage_t arg2, const gss_OID arg3, OM_uint32 arg4, OM_uint32 arg5, gss_const_key_value_set_t arg6, gss_OID_set * arg7, gss_cred_usage_t * arg8);
 
 c_fn static OM_uint32 copy_initiator_creds(OM_uint32 * minor_status, gss_cred_id_t input_cred_handle, const gss_OID desired_mech, OM_uint32 overwrite_cred, OM_uint32 default_cred, gss_const_key_value_set_t cred_store) {
@@ -1488,8 +1490,10 @@ c_fn OM_uint32 krb5_gss_store_cred(OM_uint32 * minor_status, gss_cred_id_t input
 
 c_fn OM_uint32 krb5_gss_store_cred_into(OM_uint32 * minor_status, gss_cred_id_t input_cred_handle, gss_cred_usage_t cred_usage, const gss_OID desired_mech, OM_uint32 overwrite_cred, OM_uint32 default_cred, gss_const_key_value_set_t cred_store, gss_OID_set * elements_stored, gss_cred_usage_t * cred_usage_stored) {
   OM_uint32 major_status;
+  OM_uint32 tmp_minor;
   gss_cred_usage_t actual_usage;
   OM_uint32 lifetime;
+  gss_OID_set mechs = ((gss_OID_set)0);
   if (input_cred_handle == ((gss_cred_id_t)0))
     return (((OM_uint32)7UL) << 16);
   major_status = (((OM_uint32)13UL) << 16);
@@ -1501,18 +1505,25 @@ c_fn OM_uint32 krb5_gss_store_cred_into(OM_uint32 * minor_status, gss_cred_id_t 
       *minor_status = (-2045022969L);
       return (((OM_uint32)13UL) << 16);
     }
-  major_status = krb5_gss_inquire_cred(minor_status, input_cred_handle, ((void *)0), &lifetime, &actual_usage, elements_stored);
+  major_status = krb5_gss_inquire_cred(minor_status, input_cred_handle, ((void *)0), &lifetime, &actual_usage, elements_stored != ((void *)0) ? &mechs : ((void *)0));
   if (((major_status) & ((((OM_uint32)255UL) << 24) | (((OM_uint32)255UL) << 16))))
     return major_status;
-  if (lifetime == 0)
+  if (lifetime == 0) {
+    (void)generic_gss_release_oid_set(&tmp_minor, &mechs);
     return (((OM_uint32)11UL) << 16);
+  }
   if (actual_usage != 1 && actual_usage != 0) {
+    (void)generic_gss_release_oid_set(&tmp_minor, &mechs);
     *minor_status = (-2045022958L);
     return (((OM_uint32)13UL) << 16);
   }
   major_status = copy_initiator_creds(minor_status, input_cred_handle, desired_mech, overwrite_cred, default_cred, cred_store);
-  if (((major_status) & ((((OM_uint32)255UL) << 24) | (((OM_uint32)255UL) << 16))))
+  if (((major_status) & ((((OM_uint32)255UL) << 24) | (((OM_uint32)255UL) << 16)))) {
+    (void)generic_gss_release_oid_set(&tmp_minor, &mechs);
     return major_status;
+  }
+  if (elements_stored != ((void *)0))
+    *elements_stored = mechs;
   if (cred_usage_stored != ((void *)0))
     *cred_usage_stored = 1;
   return 0;

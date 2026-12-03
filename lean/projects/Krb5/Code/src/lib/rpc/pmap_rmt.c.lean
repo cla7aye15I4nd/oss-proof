@@ -1008,6 +1008,18 @@ c_fn static inline _Bool sa_equal(const struct sockaddr * a, const struct sockad
 
 c_global static struct timeval timeout = { 3, 0 };
 
+c_fn static bool_t xdr_u_int32_void(XDR * xdrs, void * objp) {
+  return (gssrpc_xdr_u_int32(xdrs, (uint32_t *)objp));
+}
+
+c_fn static bool_t xdr_rmtcall_args_void(XDR * xdrs, void * objp) {
+  return (gssrpc_xdr_rmtcall_args(xdrs, (struct rmtcallargs *)objp));
+}
+
+c_fn static bool_t xdr_rmtcallres_void(XDR * xdrs, void * objp) {
+  return (gssrpc_xdr_rmtcallres(xdrs, (struct rmtcallres *)objp));
+}
+
 c_fn enum clnt_stat gssrpc_pmap_rmtcall(struct sockaddr_in * addr, rpcprog_t prog, rpcvers_t vers, rpcproc_t proc, xdrproc_t xdrargs, caddr_t argsp, xdrproc_t xdrres, caddr_t resp, struct timeval tout, rpcport_t * port_ptr) {
   int sock = ((int)~0);
   CLIENT * client;
@@ -1025,7 +1037,7 @@ c_fn enum clnt_stat gssrpc_pmap_rmtcall(struct sockaddr_in * addr, rpcprog_t pro
     r.port_ptr = port_ptr;
     r.results_ptr = resp;
     r.xdr_results = xdrres;
-    stat = ((*(client)->cl_ops->cl_call)(client, ((rpcproc_t)5), (xdrproc_t)gssrpc_xdr_rmtcall_args, &a, (xdrproc_t)gssrpc_xdr_rmtcallres, &r, tout));
+    stat = ((*(client)->cl_ops->cl_call)(client, ((rpcproc_t)5), xdr_rmtcall_args_void, &a, xdr_rmtcallres_void, &r, tout));
     ((*(client)->cl_ops->cl_destroy)(client));
   } else {
     stat = RPC_FAILED;
@@ -1060,7 +1072,7 @@ c_fn bool_t gssrpc_xdr_rmtcall_args(XDR * xdrs, struct rmtcallargs * cap) {
 c_fn bool_t gssrpc_xdr_rmtcallres(XDR * xdrs, struct rmtcallres * crp) {
   caddr_t port_ptr;
   port_ptr = (caddr_t)(void *)crp->port_ptr;
-  if (!gssrpc_xdr_reference(xdrs, &port_ptr, (sizeof(uint32_t)), (xdrproc_t)gssrpc_xdr_u_int32))
+  if (!gssrpc_xdr_reference(xdrs, &port_ptr, (sizeof(uint32_t)), xdr_u_int32_void))
     return ((0));
   crp->port_ptr = (uint32_t *)(void *)port_ptr;
   if (gssrpc_xdr_u_int32(xdrs, &crp->resultslen))
@@ -1191,7 +1203,7 @@ c_fn enum clnt_stat gssrpc_clnt_broadcast(rpcprog_t prog, rpcvers_t vers, rpcpro
     recv_again:
     msg.ru.RM_rmb.ru.RP_ar.ar_verf = gssrpc__null_auth;
     msg.ru.RM_rmb.ru.RP_ar.ru.AR_results.where = (caddr_t)&r;
-    msg.ru.RM_rmb.ru.RP_ar.ru.AR_results.proc = (xdrproc_t)gssrpc_xdr_rmtcallres;
+    msg.ru.RM_rmb.ru.RP_ar.ru.AR_results.proc = xdr_rmtcallres_void;
     readfds = mask;
     t2 = t;
     switch (select(gssrpc__rpc_dtablesize(), &readfds, (fd_set *)((void *)0), (fd_set *)((void *)0), &t2)) {
