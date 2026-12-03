@@ -3,6 +3,7 @@ import SepLogic.PCM.AutoCall
 import SepLogic.PCM.AutoStepExt
 import SepLogic.PCM.AutoBitField
 import SepLogic.PCM.AutoIndex
+import SepLogic.PCM.AutoLoop
 import SepLogic.PCM.AutoBoolParam
 import SepLogic.PCM.Segment
 

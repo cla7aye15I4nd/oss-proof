@@ -10,6 +10,7 @@ import Nghttp2.Proof.MemBufSubmit
 import Nghttp2.Proof.HelperCore
 import Nghttp2.Proof.HttpCore
 import Nghttp2.Proof.SessionCore
+import Nghttp2.Proof.Lws
 import VCGen.AutoCore
 
 namespace Nghttp2.Proof

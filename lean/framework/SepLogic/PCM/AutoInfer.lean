@@ -21,6 +21,17 @@ On each node a list of cells `(offset, type, mode)`, with mode `read` (`PointsTo
 `rw` (`PointsToRW`) or `any` (`PointsToAny`, writable and possibly uninitialised). Every node with
 an offset ghost `o` carries `o + (largest cell offset) < ptrDiffLimit`.
 
+A node whose pointer the body indexes with a value (`a[i]`, `tab[c & 15]`, with `a` a pointer
+parameter, a pointer held in a cell, or a global array) is an array owned as a whole from that
+pointer on, as `AutoIndex.lean` reads it: `BlockInfo b bi ∗ BytesAt b o q bs` for byte elements,
+`ArrayAt tags b o q ty vs` for wider scalars and pointers (`arrays=<n>` in the result line). The
+contents `bs` / `vs` are a ghost; the length is theirs, and is the declared length for a global
+array. An index the body's guards do not show to be within the array becomes a condition of the
+precondition, like an arithmetic operation that is not shown defined (`needs=<n>`): `i < length`
+over the index and the contents ghost, under the guards of its path. An array the body stores
+into is owned with `Frac.full` in a writable block (`bi.perm = .rw`), and the postcondition then
+does not hand the footprint back.
+
 1. The specification is rendered as text from the current footprint, with the struct layout
    facts (`fieldLayout? prog.tags (.structTy "S") "f" = some (off, ty)`), the enumeration
    constants (`enumConst? prog.tags "X" = some i` and `… .lookup "X" = none`) and the global
@@ -70,7 +81,10 @@ its value.
 
 Not handled (the inference stops there): calls of other functions, loops, bit-field members that are not within one
 byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index
-that is not a literal, a pointer that is computed or merged at a join before it is dereferenced, and every side
+that is not a literal into an array that does not start where a pointer of the footprint points
+(an array member of a struct, a pointer moved first) or whose elements are not scalars, a block
+used both as such an array and as cells of another type, a pointer that is computed or merged at
+a join before it is dereferenced, and every side
 condition the single-step engine cannot discharge by itself. Where the body reaches an arithmetic
 operation that its guards do not show defined (a signed overflow, a shift out of range, a
 division by zero), the body is not safe for every input. When the condition the operation needs
@@ -242,7 +256,29 @@ structure Cell where
   /-- A `_Bool` object: owned as its byte (`ty` is `.int .u8`), and a value it holds is at
   most 1 (`AutoStepExt.lean`). -/
   isBool : Bool := false
+  /-- The cell is part of an array the specification owns as a whole (a `Slice`): it is not
+  rendered. -/
+  dead : Bool := false
   deriving Inhabited
+
+/-- An array the body indexes with a value, owned as a whole from the start of its node's block
+(offset `o<node>`, or 0 for a global): slice `j` has the contents ghost `bs<j>` (byte elements,
+`BytesAt` with `BlockInfo b<node> bi<j>`) or `vs<j>` (wider scalars and pointers, `ArrayAt`). -/
+structure Slice where
+  node : Nat
+  /-- The element type, unqualified. -/
+  ty : C99.CTy
+  /-- The length, where the declared type of a global gives it. Otherwise the length is that
+  of the contents ghost, and the body's index conditions are over it. -/
+  len? : Option Nat := none
+  /-- The body stores into the array: owned whole (`Frac.full`) in a writable block. -/
+  write : Bool := false
+  deriving Inhabited
+
+def Slice.byte (s : Slice) : Bool :=
+  match s.ty with
+  | .int .u8 | .int .i8 => true
+  | _ => false
 
 structure Layout where
   sty : C99.CTy
@@ -273,6 +309,8 @@ structure Footprint where
   calls : Array CallDep := #[]
   /-- The cells; a cell's index is its identity (its value ghost is `v<index>`). -/
   cells : Array Cell := #[]
+  /-- The arrays owned as a whole. -/
+  slices : Array Slice := #[]
   layouts : Array Layout := #[]
   /-- Enumeration constants the body uses, with their values. -/
   enums : Array (String × Int) := #[]
@@ -327,7 +365,7 @@ def hasOffsetNode (fp : Footprint) (d : Nat) : Bool :=
 
 /-- The cells with their indices, by node and offset. -/
 def sortedCells (fp : Footprint) : Array (Nat × Cell) :=
-  (fp.cells.mapIdx fun i c => (i, c)).qsort fun (_, a) (_, b) =>
+  ((fp.cells.mapIdx fun i c => (i, c)).filter (!·.2.dead)).qsort fun (_, a) (_, b) =>
     a.node < b.node || (a.node == b.node && a.off < b.off)
 
 /-- The global nodes: `(node, name, type)`. -/
@@ -368,13 +406,17 @@ def ghostComps (fi : FnInfo) (fp : Footprint) : Array (String × String) := Id.r
     | .pointee _ => cs := cs.push (s!"b{d}", "BlockId") |>.push (s!"o{d}", "Nat")
     | .global .. => pure ()
   let cells := sortedCells fp
-  if cells.any (·.2.mode == .read) then cs := cs.push ("q", "Frac")
+  if cells.any (·.2.mode == .read) || fp.slices.any (!·.write) then cs := cs.push ("q", "Frac")
   for (ci, c) in cells do
     if c.mode != .any && c.pointee.isNone then
       let ty := match intKindOf? c.ty with
         | some k => s!"BitVec {k.bits}"
         | none => "Val"
       cs := cs.push (s!"v{ci}", ty)
+  for j in [0:fp.slices.size] do
+    let s := fp.slices[j]!
+    if s.byte || s.write then cs := cs.push (s!"bi{j}", "BlockMeta")
+    cs := cs.push (if s.byte then (s!"bs{j}", "List UInt8") else (s!"vs{j}", "List Val"))
   return cs
 
 /-- The source of the specification and of the theorem, and its tactic proof lines. -/
@@ -406,6 +448,11 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
         else s!"{idx s!"o{d}"} + {mx} < ptrDiffLimit"
   for (ci, c) in cells do
     if c.isBool && c.mode != .any then lims := lims.push s!"{idx s!"v{ci}"}.toNat ≤ 1"
+  for j in [0:fp.slices.size] do
+    let s := fp.slices[j]!
+    if let some len := s.len? then
+      lims := lims.push s!"{idx (if s.byte then s!"bs{j}" else s!"vs{j}")}.length = {len}"
+    if s.write then lims := lims.push s!"{idx s!"bi{j}"}.perm = .rw"
   -- the conditions the arithmetic needs, over the ghost
   let reqs := fp.needs.map fun (c, _) =>
     "(" ++ mapIdents c (fun t => if comps.any (·.1 == t) then some (idx t) else none) ++ ")"
@@ -437,6 +484,18 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     | .any =>
       atoms := atoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
       backAtoms := backAtoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
+  for j in [0:fp.slices.size] do
+    let s := fp.slices[j]!
+    let b := idx s!"b{s.node}"
+    let o := if fp.isGlobal s.node then "0" else idx s!"o{s.node}"
+    let fr := if s.write then "Frac.full" else idx "q"
+    let own := if s.byte then s!"BytesAt {b} {o} {fr} {idx s!"bs{j}"}"
+      else s!"ArrayAt tags {b} {o} {fr} {ctySrc s.ty} {idx s!"vs{j}"}"
+    let a := if s.byte || s.write then s!"BlockInfo {b} {idx s!"bi{j}"} ∗\n    {own}" else own
+    atoms := atoms.push a
+    backAtoms := backAtoms.push a
+    backGhost := true
+  let usesTags := !cells.isEmpty || fp.slices.any (!·.byte)
   let fnS := fi.fnConst.toString
   let ghostLine := if n == 0 then "" else
     s!"  ghost := {" × ".intercalate (comps.map (·.2)).toList}\n"
@@ -450,25 +509,31 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     else pure ++ " ∗\n    " ++ " ∗\n    ".intercalate heap.toList
   -- pure only: the logic is affine, so this is `⌜…⌝ ∗ (fun _ => True)`, and the stepper
   -- closes it where the function returns (`PCMSt.intro_pure_only`)
-  let back := back && !backAtoms.isEmpty
+  -- an array the body stores into does not come back with the contents it had
+  let back := back && !backAtoms.isEmpty && !fp.slices.any (·.write)
   let post := if back then
       s!"fun {if backGhost then gVar else "_"} _ rv =>\n    ⌜PCMRetCanon {fnS}.retTy rv⌝ ∗\n    " ++
         " ∗\n    ".intercalate backAtoms.toList
     else s!"fun _ _ rv => ⌜PCMRetCanon {fnS}.retTy rv⌝"
-  let tagsVar := if atoms.isEmpty then "_tags" else "tags"
+  let tagsVar := if usesTags then "tags" else "_tags"
   let globalBinders := String.join (globals.toList.map fun (d, _, _) =>
-    if cells.any (·.2.node == d) then s!" (b{d} : BlockId)" else s!" (_b{d} : BlockId)")
+    if cells.any (·.2.node == d) || fp.slices.any (·.node == d) then s!" (b{d} : BlockId)"
+    else s!" (_b{d} : BlockId)")
   let doc := s!"/-- `{fi.cName}`: footprint inferred by `pcm_infer_fn`.\n\n" ++
     "Precondition: every pointer the specification dereferences (an argument, or a pointer stored in\n" ++
     "a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is\n" ++
     "not a hostile-input contract), and the cells below are owned there, disjoint from each other:\n" ++
     "`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly\n" ++
     "uninitialised.\n" ++
+    (if fp.slices.isEmpty then "" else
+      "An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`\n" ++
+      "(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is\n" ++
+      "the length of its contents.\n") ++
     (if fp.needs.isEmpty then "" else
       "The pure part ends with the " ++
       (if fp.needs.size == 1 then "condition" else s!"{fp.needs.size} conditions") ++
-      " under which the arithmetic of the body is defined\n" ++
-      "(no signed overflow, no shift out of range, no division by zero): the body is not safe\n" ++
+      " under which the arithmetic and the indexing of the body are defined\n" ++
+      "(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe\n" ++
       "without " ++ (if fp.needs.size == 1 then "it" else "them") ++
       ", and a caller has to establish " ++ (if fp.needs.size == 1 then "it" else "them") ++ ".\n") ++
     (if fp.calls.isEmpty then "" else
@@ -609,6 +674,12 @@ structure ProbeStuck where
   /-- At a call: the cells `(node, offset)` the callee asks for holding a pointer it
   dereferences (the value of its atom is `.ptr _ _`). -/
   callPtrCells : Array (Nat × Nat) := #[]
+  /-- At `a[i]` with `a` the pointer of node `d` itself (offset 0 of it): `(d, element type)`. -/
+  index? : Option (Nat × C99.CTy) := none
+  /-- At a store whose place is in the block of node `d`. -/
+  store? : Option Nat := none
+  /-- `need?` is a condition on an index into an array the assertion owns. -/
+  indexNeed : Bool := false
 
 inductive ProbeResult where
   | none
@@ -695,7 +766,8 @@ def ghostOnly (e : Expr) : MetaM Bool := do
     let t := nm.toString
     let numbered (pre : String) : Bool :=
       t.startsWith pre && t.length > pre.length && (t.drop pre.length).all Char.isDigit
-    unless t == "_g" || numbered "v" || numbered "_x" || numbered "o" do return false
+    unless t == "_g" || numbered "v" || numbered "_x" || numbered "o" || numbered "bs" ||
+        numbered "vs" do return false
   return true
 
 /-- The condition `c` of an arithmetic step in the form `pcm_bound` gives to its hypotheses,
@@ -705,8 +777,14 @@ def needSource (g : MVarId) (c : Expr) (guards : Bool) : TacticM (Option String)
   let st ← saveState
   let out ← try
       g.withContext do
-        let fvs := (collectFVars {} c).fvarIds
-        let hyps ← if guards then (← Arith.arithHyps).filterM fun h => do
+        let tmp ← mkFreshExprSyntheticOpaqueMVar c
+        -- a value that was given a name (`index + 1`, `c & 15`) is put back, as `pcm_bound`
+        -- does
+        let tg ← Arith.substDefs tmp.mvarId!
+        let tg ← Arith.literalWidths tg
+        let hyps ← tg.withContext do
+          let fvs := (collectFVars {} (← instantiateMVars (← tg.getType))).fvarIds
+          if guards then (← Arith.arithHyps).filterM fun h => do
             let d ← h.getDecl
             let nm := d.userName.eraseMacroScopes.toString
             -- what the precondition already says
@@ -714,8 +792,6 @@ def needSource (g : MVarId) (c : Expr) (guards : Bool) : TacticM (Option String)
             let ty ← instantiateMVars d.type
             return fvs.any fun x => ty.containsFVar x
           else pure #[]
-        let tmp ← mkFreshExprSyntheticOpaqueMVar c
-        let tg ← Arith.literalWidths tmp.mvarId!
         let (_, tg) ← tg.revert hyps (preserveOrder := true)
         let tg ← tg.change (← Arith.evalKinds (← instantiateMVars (← tg.getType)))
         setGoals [tg]
@@ -793,6 +869,26 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
         if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF then
           let base := f.getAppArgs[1]!
           if !(← isNodePtr base) then res ← foreign res base
+          else
+            let pa := (← instantiateMVars base).consumeMData.getAppArgs
+            if let some d := nodeOfBlock? (← pa[0]!.consumeMData.fvarId!.getUserName) then
+              let off := (← instantiateMVars pa[1]!).consumeMData
+              -- the address of a global is at the literal offset 0
+              let k? ← if off.isAppOfArity ``OfNat.ofNat 3 then
+                  pure (match off.getAppArgs[1]!.consumeMData with
+                    | .lit (.natVal 0) => some 0
+                    | _ => none)
+                else ptrOffset? d off
+              let pty ← instantiateMVars f.getAppArgs[2]!
+              if k? == some 0 && !pty.hasMVar && !pty.hasFVar then
+                if let some ptyV ← (try some <$> evalCTy pty catch _ => pure none) then
+                  if let .ptr el := C99.CTy.unqual ptyV then
+                    res := { res with index? := some (d, C99.CTy.unqual el) }
+        if f.isAppOfArity ``C99.Sem.ExprFrame.assignRhsF 4 then
+          let b := (← instantiateMVars f.getAppArgs[1]!).consumeMData
+          if b.isFVar then
+            if let some d := nodeOfBlock? (← b.fvarId!.getUserName) then
+              res := { res with store? := some d }
   -- retry the step with the frame solver watched, once with each stepper: `none` when the
   -- step succeeds, else its error and the cells it asked for
   let watched (tac : TSyntax `tactic) :
@@ -845,6 +941,29 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       cells := cells.push (d, k, cty, h)
       if a.appArg!.consumeMData.isAppOfArity ``Machine.Val.ptr 2 then ptrCells := ptrCells.push (d, k)
     return { res with stepError := err, cells, callPtrCells := ptrCells }
+  -- at an element of an array the assertion owns: the condition on the index the step could
+  -- not prove
+  if (pos.splitOn "under indexIdxF").length > 1 then
+    Index.bounds.set #[]
+    let s ← saveState
+    let mut stepErr := ""
+    let mut need? : Option String := none
+    let mut needSrcs : Array String := #[]
+    try
+      Index.recordBounds.set true
+      setGoals [g]
+      Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← `(tactic| pcm_step_index))
+    catch e => stepErr ← e.toMessageData.toString
+    finally Index.recordBounds.set false
+    if let some c := (← Index.bounds.get)[0]? then
+      need? := some ((toString (← ppExpr c)).replace "\n" " ")
+      let bare? ← needSource g c false
+      if let some guarded ← needSource g c true then
+        if bare?.isSome && bare? != some guarded then needSrcs := needSrcs.push guarded
+      if let some bare := bare? then needSrcs := needSrcs.push bare
+    s.restore
+    if need?.isSome then
+      return { res with stepError := stepErr, need?, needSrcs, indexNeed := true }
   let some (_, extCells) ← watched (← `(tactic| first | pcm_step_ext | pcm_step_bits))
     | return { res with stepError := "the step succeeded when retried" }
   let some (err, stepCells) ← watched (← `(tactic| pcm_step))
@@ -966,7 +1085,8 @@ def classify (st : ProbeStuck) : String :=
     s!"dereferenced pointer is not in the footprint (computed, or merged at a join): {st.derefSrc}"
   else if has "callFnF" || has "callArgF" then "call: " ++ firstLine st.stepError
   else if has "under indexIdxF" && st.cells.isEmpty then
-    "index is not a literal (a cell atom needs a literal offset): " ++ firstLine st.stepError
+    "index is not a literal, and the array does not start where a pointer of the footprint points: " ++
+      firstLine st.stepError
   else if has "whileStmt" || has "forStmt" || has "doWhileStmt" || has "forCond" ||
       has "whileCond" then "loop: " ++ firstLine st.stepError
   else if let some need := st.need? then
@@ -1045,6 +1165,38 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
               nodes := fp.nodes.push (.pointee ci)
               cells := fp.cells.set! ci { c with pointee := some d } }
     return .error (classify st)
+  -- a store into an array owned for reading: it is owned for writing
+  if let some d := st.store? then
+    if let some j := fp.slices.findIdx? (fun s => s.node == d && !s.write) then
+      return .ok { fp with slices := fp.slices.set! j { fp.slices[j]! with write := true } }
+  if st.indexNeed then
+    return .error s!"an index is not shown to be within its array, and the condition is not over the ghosts of the specification; need={((st.need?.getD "").take 400).toString}"
+  if let some (i, k, _, _) := st.cells[0]? then
+    if fp.slices.any (·.node == i) then
+      return .error s!"cell at offset {k} of node {i}, whose block is owned as an array: {firstLine st.stepError}"
+  -- `a[i]` with `i` a value and `a` the pointer of a node: the node's block is an array, owned
+  -- as a whole
+  if st.cells.isEmpty && (st.pos.splitOn "under indexIdxF").length > 1 then
+    if let some (d, el) := st.index? then
+      if fp.slices.any (·.node == d) then
+        return .error s!"the array of node {d} is owned but the step still fails: {firstLine st.stepError}"
+      if C99.Logic.scalarKind? el matches none then
+        return .error s!"array of non-scalar elements {ctySrc el} (node {d})"
+      -- the cells of the block the body reads at a literal index are elements of the array
+      let mut cells := fp.cells
+      for ci in [0:cells.size] do
+        let c := cells[ci]!
+        if c.node == d && !c.dead then
+          if c.pointee.isSome || c.isBool || !(C99.CTy.unqual c.ty == el) then
+            return .error s!"the block of node {d} is indexed with a value and also owned as cells of another type"
+          cells := cells.set! ci { c with dead := true }
+      let len? : Option Nat := match fp.nodes[d]? with
+        | some (.global _ ty) =>
+          match C99.CTy.unqual ty with
+          | .array _ n => n
+          | _ => none
+        | _ => none
+      return .ok { fp with cells, slices := fp.slices.push { node := d, ty := el, len? } }
   -- A `_Bool` object and a bit-field within one byte are owned as that byte. Their rules ask
   -- for the byte, the general rules for a cell of the declared type that no atom can be: such
   -- a miss says what the object is, and counts as a request only when it is the only one.
@@ -1247,12 +1399,14 @@ print a specification and its proof. -/
     if pcm.infer.debug.get (← getOptions) then
       logInfo m!"PCM_INFER_LAST_CANDIDATE\n{render fi fp true}"
   | .ok fpDone =>
-    let atoms := fpDone.cells.size
-    let needsNote := (if fpDone.needs.isEmpty then "" else s!" needs={fpDone.needs.size}") ++
+    let atoms := (sortedCells fpDone).size + fpDone.slices.size
+    let needsNote := (if fpDone.slices.isEmpty then "" else s!" arrays={fpDone.slices.size}") ++
+      (if fpDone.needs.isEmpty then "" else s!" needs={fpDone.needs.size}") ++
       (if fpDone.calls.isEmpty then "" else s!" calls={fpDone.calls.size}")
     -- with the footprint handed back, when the body proves that too
     let backText := render fi fpDone false true
-    let backErrs ← if atoms > 0 then elabText backText else pure #["no cell"]
+    let backErrs ← if atoms > 0 && !fpDone.slices.any (·.write) then elabText backText
+      else pure #["no cell, or an array that is stored into"]
     if backErrs.isEmpty then
       logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}{needsNote} post=footprint\n{backText}"
     else

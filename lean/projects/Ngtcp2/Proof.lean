@@ -1,4 +1,6 @@
 import Ngtcp2.Proof.ConnDag
+import Ngtcp2.Proof.Cmemeq
+import Ngtcp2.Proof.VecLen
 
 namespace Ngtcp2.Proof
 

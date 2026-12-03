@@ -3872,9 +3872,28 @@ private partial def whnfParamList (e : Lean.Expr) : Lean.MetaM Lean.Expr := do
     return .app (.app (.app (.const ``List.cons lvls) ty) hd') tl'
   | _ => return e
 
+/-- Does the printed form `stx` of the term `e` read back as `e` (up to the unfolding of
+reducible definitions)? A coercion `↑x` whose type the printed form leaves out, or a deep term
+printed with `⋯`, does not. -/
+def printedReadsBack (stx : Lean.Term) (e : Lean.Expr) : Lean.Elab.Tactic.TacticM Bool := do
+  let saved ← Lean.Elab.Tactic.saveState
+  let ok ← try
+      let ty ← Lean.Meta.inferType e
+      let e' ← Lean.Elab.Term.withoutErrToSorry <| Lean.Elab.Tactic.elabTermEnsuringType stx ty
+      let e' ← Lean.instantiateMVars e'
+      if e'.hasMVar then pure false else Lean.Meta.withReducible (Lean.Meta.isDefEq e' e)
+    catch _ => pure false
+  saved.restore
+  return ok
+
 /-- Elaborator tactic that reduces `fn.params`, `fn.retTy`, `fn.body`, and `S.pre`/`S.post`/
 `S.preOS`/`S.postOS` to constructor/lambda head form and applies `PCMBodyValid.enter_explicit`,
-bypassing `def`-opacity on project `FnDef`s and `PCMFnSpec`s! -/
+bypassing `def`-opacity on project `FnDef`s and `PCMFnSpec`s!
+
+The reduced terms are handed to the rule printed and read back. Where the printed precondition
+or postcondition does not read back as the same term (`printedReadsBack`), the terms are handed
+over as they are: the rule's `rfl` between the specification and a different term may not end
+(a comparison under `% 4294967296` unfolds once per unit). -/
 elab "pcm_apply_enter_explicit" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal
   let target := (← Lean.instantiateMVars (← goal.getType)).consumeMData
@@ -3897,10 +3916,23 @@ elab "pcm_apply_enter_explicit" : tactic => Lean.Elab.Tactic.withMainContext do
   let postStx ← Lean.PrettyPrinter.delab postE
   let preOSStx ← Lean.PrettyPrinter.delab preOSE
   let postOSStx ← Lean.PrettyPrinter.delab postOSE
-  Lean.Elab.Tactic.evalTactic (← `(tactic|
-    refine PCMBodyValid.enter_explicit ($psStx) ($rtStx) ($bdStx)
-      ($preStx) ($postStx) ($preOSStx) ($postOSStx)
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
+  if (← printedReadsBack preStx preE) && (← printedReadsBack postStx postE) then
+    Lean.Elab.Tactic.evalTactic (← `(tactic|
+      refine PCMBodyValid.enter_explicit ($psStx) ($rtStx) ($bdStx)
+        ($preStx) ($postStx) ($preOSStx) ($postOSStx)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
+  else
+    let psStx ← Lean.Elab.Term.exprToSyntax ps
+    let rtStx ← Lean.Elab.Term.exprToSyntax rt
+    let bdStx ← Lean.Elab.Term.exprToSyntax bd
+    let preStx ← Lean.Elab.Term.exprToSyntax preE
+    let postStx ← Lean.Elab.Term.exprToSyntax postE
+    let preOSStx ← Lean.Elab.Term.exprToSyntax preOSE
+    let postOSStx ← Lean.Elab.Term.exprToSyntax postOSE
+    Lean.Elab.Tactic.evalTactic (← `(tactic|
+      refine PCMBodyValid.enter_explicit ($psStx) ($rtStx) ($bdStx)
+        ($preStx) ($postStx) ($preOSStx) ($postOSStx)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
 
 set_option hygiene false in
 /-- Frame a required `PCMSt m (Q ∗ ?R) ?F` goal from a matching `PCMSt m P _F` hypothesis

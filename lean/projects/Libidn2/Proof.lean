@@ -5,6 +5,8 @@ import Libidn2.Proof.Switch
 import Libidn2.Proof.StatFseterr
 import Libidn2.Proof.LibcWrappers
 import Libidn2.Proof.Unistr
+import Libidn2.Proof.AsciiP
+import Libidn2.Proof.U32Strlen
 
 set_option maxRecDepth 2000000
 
