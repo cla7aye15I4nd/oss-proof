@@ -141,10 +141,6 @@ c_fwd struct ASN1_VALUE_st;
 
 c_typedef struct ASN1_VALUE_st ASN1_VALUE;
 
-c_typedef_fn void * d2i_of_void(void * *, const unsigned char * *, long);
-
-c_typedef_fn int i2d_of_void(const void *, unsigned char * *);
-
 c_typedef_fn const ASN1_ITEM * ASN1_ITEM_EXP(void);
 
 c_struct asn1_type_st {
@@ -196,13 +192,13 @@ c_proto long ASN1_INTEGER_get(const ASN1_INTEGER * a);
 
 c_proto void * ASN1_item_dup(const ASN1_ITEM * it, const void * x);
 
-c_proto void * ASN1_d2i_fp(void * (*xnew)(void), d2i_of_void * d2i, FILE * in, void * * x);
+c_proto void * ASN1_item_d2i_fp(const ASN1_ITEM * it, FILE * in, void * x);
 
-c_proto int ASN1_i2d_fp(i2d_of_void * i2d, FILE * out, const void * x);
+c_proto int ASN1_item_i2d_fp(const ASN1_ITEM * it, FILE * out, const void * x);
 
-c_proto void * ASN1_d2i_bio(void * (*xnew)(void), d2i_of_void * d2i, BIO * in, void * * x);
+c_proto void * ASN1_item_d2i_bio(const ASN1_ITEM * it, BIO * in, void * pval);
 
-c_proto int ASN1_i2d_bio(i2d_of_void * i2d, BIO * out, const void * x);
+c_proto int ASN1_item_i2d_bio(const ASN1_ITEM * it, BIO * out, const void * x);
 
 c_proto ASN1_VALUE * ASN1_item_new(const ASN1_ITEM * it);
 
@@ -387,31 +383,9 @@ c_fwd struct TS_resp_st;
 
 c_typedef struct TS_resp_st TS_RESP;
 
-c_proto extern TS_REQ * TS_REQ_new(void);
-
-c_proto extern TS_REQ * d2i_TS_REQ(TS_REQ * * a, const unsigned char * * in, long len);
-
-c_proto extern int i2d_TS_REQ(const TS_REQ * a, unsigned char * * out);
-
-c_proto extern TS_MSG_IMPRINT * TS_MSG_IMPRINT_new(void);
-
-c_proto extern TS_MSG_IMPRINT * d2i_TS_MSG_IMPRINT(TS_MSG_IMPRINT * * a, const unsigned char * * in, long len);
-
-c_proto extern int i2d_TS_MSG_IMPRINT(const TS_MSG_IMPRINT * a, unsigned char * * out);
-
-c_proto extern TS_RESP * TS_RESP_new(void);
-
-c_proto extern TS_RESP * d2i_TS_RESP(TS_RESP * * a, const unsigned char * * in, long len);
-
-c_proto extern int i2d_TS_RESP(const TS_RESP * a, unsigned char * * out);
-
-c_proto extern TS_TST_INFO * TS_TST_INFO_new(void);
-
 c_proto extern void TS_TST_INFO_free(TS_TST_INFO * a);
 
 c_proto extern TS_TST_INFO * d2i_TS_TST_INFO(TS_TST_INFO * * a, const unsigned char * * in, long len);
-
-c_proto extern int i2d_TS_TST_INFO(const TS_TST_INFO * a, unsigned char * * out);
 
 c_proto TS_TST_INFO * PKCS7_to_TS_TST_INFO(PKCS7 * token);
 
@@ -530,19 +504,19 @@ c_fn TS_MSG_IMPRINT * TS_MSG_IMPRINT_dup(const TS_MSG_IMPRINT * x) {
 }
 
 c_fn TS_MSG_IMPRINT * d2i_TS_MSG_IMPRINT_bio(BIO * bp, TS_MSG_IMPRINT * * a) {
-  return ((TS_MSG_IMPRINT *)ASN1_d2i_bio(((void *(*)(void))(1 ? TS_MSG_IMPRINT_new : ((TS_MSG_IMPRINT *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_MSG_IMPRINT : ((TS_MSG_IMPRINT *(*)(TS_MSG_IMPRINT **, const unsigned char **, long))0))), bp, ((void * *)(1 ? a : (TS_MSG_IMPRINT * *)0))));
+  return ASN1_item_d2i_bio((TS_MSG_IMPRINT_it()), bp, a);
 }
 
 c_fn int i2d_TS_MSG_IMPRINT_bio(BIO * bp, const TS_MSG_IMPRINT * a) {
-  return (ASN1_i2d_bio(((i2d_of_void *)(1 ? i2d_TS_MSG_IMPRINT : ((int (*)(const TS_MSG_IMPRINT *, unsigned char **))0))), bp, ((void *)(1 ? a : (const TS_MSG_IMPRINT *)0))));
+  return ASN1_item_i2d_bio((TS_MSG_IMPRINT_it()), bp, a);
 }
 
 c_fn TS_MSG_IMPRINT * d2i_TS_MSG_IMPRINT_fp(FILE * fp, TS_MSG_IMPRINT * * a) {
-  return ((TS_MSG_IMPRINT *)ASN1_d2i_fp(((void *(*)(void))(1 ? TS_MSG_IMPRINT_new : ((TS_MSG_IMPRINT *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_MSG_IMPRINT : ((TS_MSG_IMPRINT *(*)(TS_MSG_IMPRINT **, const unsigned char **, long))0))), fp, ((void * *)(1 ? a : (TS_MSG_IMPRINT * *)0))));
+  return ASN1_item_d2i_fp((TS_MSG_IMPRINT_it()), fp, a);
 }
 
 c_fn int i2d_TS_MSG_IMPRINT_fp(FILE * fp, const TS_MSG_IMPRINT * a) {
-  return (ASN1_i2d_fp(((i2d_of_void *)(1 ? i2d_TS_MSG_IMPRINT : ((int (*)(const TS_MSG_IMPRINT *, unsigned char **))0))), fp, ((void *)(1 ? a : (const TS_MSG_IMPRINT *)0))));
+  return ASN1_item_i2d_fp((TS_MSG_IMPRINT_it()), fp, a);
 }
 
 c_global static const ASN1_TEMPLATE TS_REQ_seq_tt[6] = { { (0), (0), __builtin_offsetof(TS_REQ, version), "version", (ASN1_INTEGER_it) }, { (0), (0), __builtin_offsetof(TS_REQ, msg_imprint), "msg_imprint", (TS_MSG_IMPRINT_it) }, { ((1)), (0), __builtin_offsetof(TS_REQ, policy_id), "policy_id", (ASN1_OBJECT_it) }, { ((1)), (0), __builtin_offsetof(TS_REQ, nonce), "nonce", (ASN1_INTEGER_it) }, { ((1)), (0), __builtin_offsetof(TS_REQ, cert_req), "cert_req", (ASN1_FBOOLEAN_it) }, { (((1 << 3) | (2 << 6)) | ((2 << 1) | (1))), (0), __builtin_offsetof(TS_REQ, extensions), "extensions", (X509_EXTENSION_it) } };
@@ -573,19 +547,19 @@ c_fn TS_REQ * TS_REQ_dup(const TS_REQ * x) {
 }
 
 c_fn TS_REQ * d2i_TS_REQ_bio(BIO * bp, TS_REQ * * a) {
-  return ((TS_REQ *)ASN1_d2i_bio(((void *(*)(void))(1 ? TS_REQ_new : ((TS_REQ *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_REQ : ((TS_REQ *(*)(TS_REQ **, const unsigned char **, long))0))), bp, ((void * *)(1 ? a : (TS_REQ * *)0))));
+  return ASN1_item_d2i_bio((TS_REQ_it()), bp, a);
 }
 
 c_fn int i2d_TS_REQ_bio(BIO * bp, const TS_REQ * a) {
-  return (ASN1_i2d_bio(((i2d_of_void *)(1 ? i2d_TS_REQ : ((int (*)(const TS_REQ *, unsigned char **))0))), bp, ((void *)(1 ? a : (const TS_REQ *)0))));
+  return ASN1_item_i2d_bio((TS_REQ_it()), bp, a);
 }
 
 c_fn TS_REQ * d2i_TS_REQ_fp(FILE * fp, TS_REQ * * a) {
-  return ((TS_REQ *)ASN1_d2i_fp(((void *(*)(void))(1 ? TS_REQ_new : ((TS_REQ *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_REQ : ((TS_REQ *(*)(TS_REQ **, const unsigned char **, long))0))), fp, ((void * *)(1 ? a : (TS_REQ * *)0))));
+  return ASN1_item_d2i_fp((TS_REQ_it()), fp, a);
 }
 
 c_fn int i2d_TS_REQ_fp(FILE * fp, const TS_REQ * a) {
-  return (ASN1_i2d_fp(((i2d_of_void *)(1 ? i2d_TS_REQ : ((int (*)(const TS_REQ *, unsigned char **))0))), fp, ((void *)(1 ? a : (const TS_REQ *)0))));
+  return ASN1_item_i2d_fp((TS_REQ_it()), fp, a);
 }
 
 c_global static const ASN1_TEMPLATE TS_ACCURACY_seq_tt[3] = { { ((1)), (0), __builtin_offsetof(TS_ACCURACY, seconds), "seconds", (ASN1_INTEGER_it) }, { (((1 << 3) | (2 << 6)) | ((1))), (0), __builtin_offsetof(TS_ACCURACY, millis), "millis", (ASN1_INTEGER_it) }, { (((1 << 3) | (2 << 6)) | ((1))), (1), __builtin_offsetof(TS_ACCURACY, micros), "micros", (ASN1_INTEGER_it) } };
@@ -646,19 +620,19 @@ c_fn TS_TST_INFO * TS_TST_INFO_dup(const TS_TST_INFO * x) {
 }
 
 c_fn TS_TST_INFO * d2i_TS_TST_INFO_bio(BIO * bp, TS_TST_INFO * * a) {
-  return ((TS_TST_INFO *)ASN1_d2i_bio(((void *(*)(void))(1 ? TS_TST_INFO_new : ((TS_TST_INFO *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_TST_INFO : ((TS_TST_INFO *(*)(TS_TST_INFO **, const unsigned char **, long))0))), bp, ((void * *)(1 ? a : (TS_TST_INFO * *)0))));
+  return ASN1_item_d2i_bio((TS_TST_INFO_it()), bp, a);
 }
 
 c_fn int i2d_TS_TST_INFO_bio(BIO * bp, const TS_TST_INFO * a) {
-  return (ASN1_i2d_bio(((i2d_of_void *)(1 ? i2d_TS_TST_INFO : ((int (*)(const TS_TST_INFO *, unsigned char **))0))), bp, ((void *)(1 ? a : (const TS_TST_INFO *)0))));
+  return ASN1_item_i2d_bio((TS_TST_INFO_it()), bp, a);
 }
 
 c_fn TS_TST_INFO * d2i_TS_TST_INFO_fp(FILE * fp, TS_TST_INFO * * a) {
-  return ((TS_TST_INFO *)ASN1_d2i_fp(((void *(*)(void))(1 ? TS_TST_INFO_new : ((TS_TST_INFO *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_TST_INFO : ((TS_TST_INFO *(*)(TS_TST_INFO **, const unsigned char **, long))0))), fp, ((void * *)(1 ? a : (TS_TST_INFO * *)0))));
+  return ASN1_item_d2i_fp((TS_TST_INFO_it()), fp, a);
 }
 
 c_fn int i2d_TS_TST_INFO_fp(FILE * fp, const TS_TST_INFO * a) {
-  return (ASN1_i2d_fp(((i2d_of_void *)(1 ? i2d_TS_TST_INFO : ((int (*)(const TS_TST_INFO *, unsigned char **))0))), fp, ((void *)(1 ? a : (const TS_TST_INFO *)0))));
+  return ASN1_item_i2d_fp((TS_TST_INFO_it()), fp, a);
 }
 
 c_global static const ASN1_TEMPLATE TS_STATUS_INFO_seq_tt[3] = { { (0), (0), __builtin_offsetof(TS_STATUS_INFO, status), "status", (ASN1_INTEGER_it) }, { ((2 << 1) | (1)), (0), __builtin_offsetof(TS_STATUS_INFO, text), "text", (ASN1_UTF8STRING_it) }, { ((1)), (0), __builtin_offsetof(TS_STATUS_INFO, failure_info), "failure_info", (ASN1_BIT_STRING_it) } };
@@ -693,18 +667,18 @@ c_fn static int ts_resp_set_tst_info(TS_RESP * a) {
   status = ASN1_INTEGER_get(a->status_info->status);
   if (a->token) {
     if (status != 0 && status != 1) {
-      (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 141, __func__), ERR_set_error)((47), (131), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 137, __func__), ERR_set_error)((47), (131), ((void *)0));
       return 0;
     }
     TS_TST_INFO_free(a->tst_info);
     a->tst_info = PKCS7_to_TS_TST_INFO(a->token);
     if (!a->tst_info) {
-      (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 147, __func__), ERR_set_error)((47), (129), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 143, __func__), ERR_set_error)((47), (129), ((void *)0));
       return 0;
     }
   } else
     if (status == 0 || status == 1) {
-      (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 151, __func__), ERR_set_error)((47), (130), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 147, __func__), ERR_set_error)((47), (130), ((void *)0));
       return 0;
     }
   return 1;
@@ -755,19 +729,19 @@ c_fn TS_RESP * TS_RESP_dup(const TS_RESP * x) {
 }
 
 c_fn TS_RESP * d2i_TS_RESP_bio(BIO * bp, TS_RESP * * a) {
-  return ((TS_RESP *)ASN1_d2i_bio(((void *(*)(void))(1 ? TS_RESP_new : ((TS_RESP *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_RESP : ((TS_RESP *(*)(TS_RESP **, const unsigned char **, long))0))), bp, ((void * *)(1 ? a : (TS_RESP * *)0))));
+  return ASN1_item_d2i_bio((TS_RESP_it()), bp, a);
 }
 
 c_fn int i2d_TS_RESP_bio(BIO * bp, const TS_RESP * a) {
-  return (ASN1_i2d_bio(((i2d_of_void *)(1 ? i2d_TS_RESP : ((int (*)(const TS_RESP *, unsigned char **))0))), bp, ((void *)(1 ? a : (const TS_RESP *)0))));
+  return ASN1_item_i2d_bio((TS_RESP_it()), bp, a);
 }
 
 c_fn TS_RESP * d2i_TS_RESP_fp(FILE * fp, TS_RESP * * a) {
-  return ((TS_RESP *)ASN1_d2i_fp(((void *(*)(void))(1 ? TS_RESP_new : ((TS_RESP *(*)(void))0))), ((d2i_of_void *)(1 ? d2i_TS_RESP : ((TS_RESP *(*)(TS_RESP **, const unsigned char **, long))0))), fp, ((void * *)(1 ? a : (TS_RESP * *)0))));
+  return ASN1_item_d2i_fp((TS_RESP_it()), fp, a);
 }
 
 c_fn int i2d_TS_RESP_fp(FILE * fp, const TS_RESP * a) {
-  return (ASN1_i2d_fp(((i2d_of_void *)(1 ? i2d_TS_RESP : ((int (*)(const TS_RESP *, unsigned char **))0))), fp, ((void *)(1 ? a : (const TS_RESP *)0))));
+  return ASN1_item_i2d_fp((TS_RESP_it()), fp, a);
 }
 
 c_fn TS_TST_INFO * PKCS7_to_TS_TST_INFO(PKCS7 * token) {
@@ -778,29 +752,29 @@ c_fn TS_TST_INFO * PKCS7_to_TS_TST_INFO(PKCS7 * token) {
   const unsigned char * p;
   size_t len;
   if (!(OBJ_obj2nid((token)->type) == 22)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 214, __func__), ERR_set_error)((47), (132), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 210, __func__), ERR_set_error)((47), (132), ((void *)0));
     return ((void *)0);
   }
   if (PKCS7_ctrl(token, 2, 0, ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 218, __func__), ERR_set_error)((47), (134), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 214, __func__), ERR_set_error)((47), (134), ((void *)0));
     return ((void *)0);
   }
   pkcs7_signed = token->d.sign;
   enveloped = pkcs7_signed->contents;
   if (OBJ_obj2nid(enveloped->type) != 207) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 224, __func__), ERR_set_error)((47), (132), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 220, __func__), ERR_set_error)((47), (132), ((void *)0));
     return ((void *)0);
   }
   tst_info_wrapper = enveloped->d.other;
   if (tst_info_wrapper->type != 4) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 229, __func__), ERR_set_error)((47), (133), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 225, __func__), ERR_set_error)((47), (133), ((void *)0));
     return ((void *)0);
   }
   tst_info_der = tst_info_wrapper->value.octet_string;
   p = ASN1_STRING_get0_data(tst_info_der);
   len = ASN1_STRING_get_length(tst_info_der);
   if (len > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 236, __func__), ERR_set_error)((47), (133), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_asn1.c", 232, __func__), ERR_set_error)((47), (133), ((void *)0));
     return ((void *)0);
   }
   return d2i_TS_TST_INFO(((void *)0), &p, (int)len);

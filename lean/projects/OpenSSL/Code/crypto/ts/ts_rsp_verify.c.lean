@@ -790,6 +790,10 @@ c_fn int TS_RESP_verify_response(TS_VERIFY_CTX * ctx, TS_RESP * response) {
   int ret = 0;
   if (!ts_check_status_info(response))
     goto err;
+  if (token == ((void *)0) || tst_info == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 290, __func__), ERR_set_error)((47), (130), ((void *)0));
+    goto err;
+  }
   if (!int_ts_RESP_verify_token(ctx, token, tst_info))
     goto err;
   ret = 1;
@@ -809,19 +813,24 @@ c_fn int TS_RESP_verify_token(TS_VERIFY_CTX * ctx, PKCS7 * token) {
 
 c_fn static int int_ts_RESP_verify_token(TS_VERIFY_CTX * ctx, PKCS7 * token, TS_TST_INFO * tst_info) {
   X509 * signer = ((void *)0);
-  GENERAL_NAME * tsa_name = tst_info->tsa;
+  GENERAL_NAME * tsa_name;
   X509_ALGOR * md_alg = ((void *)0);
   unsigned char * imprint = ((void *)0);
   unsigned int imprint_len = 0;
   int ret = 0;
   int flags = ctx->flags;
+  if (token == ((void *)0) || tst_info == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 340, __func__), ERR_set_error)((47), (130), ((void *)0));
+    goto err;
+  }
+  tsa_name = tst_info->tsa;
   if (((flags & (1U << 6)) && tsa_name != ((void *)0)) || (flags & (1U << 7))) {
     flags |= (1U << 0);
   }
   if ((flags & (1U << 0)) && !TS_RESP_verify_signature(token, ctx->certs, ctx->store, &signer))
     goto err;
   if ((flags & (1U << 1)) && TS_TST_INFO_get_version(tst_info) != 1) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 346, __func__), ERR_set_error)((47), (113), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 356, __func__), ERR_set_error)((47), (113), ((void *)0));
     goto err;
   }
   if ((flags & (1U << 2)) && !ts_check_policy(ctx->policy, tst_info))
@@ -833,18 +842,18 @@ c_fn static int int_ts_RESP_verify_token(TS_VERIFY_CTX * ctx, PKCS7 * token, TS_
   if ((flags & (1U << 5)) && !ts_check_nonces(ctx->nonce, tst_info))
     goto err;
   if ((flags & (1U << 6)) && tsa_name && !ts_check_signer_name(tsa_name, signer)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 366, __func__), ERR_set_error)((47), (111), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 376, __func__), ERR_set_error)((47), (111), ((void *)0));
     goto err;
   }
   if ((flags & (1U << 7)) && !ts_check_signer_name(ctx->tsa_name, signer)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 371, __func__), ERR_set_error)((47), (112), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 381, __func__), ERR_set_error)((47), (112), ((void *)0));
     goto err;
   }
   ret = 1;
   err:
   X509_free(signer);
   X509_ALGOR_free(md_alg);
-  CRYPTO_free(imprint, "crypto/ts/ts_rsp_verify.c", 379);
+  CRYPTO_free(imprint, "crypto/ts/ts_rsp_verify.c", 389);
   return ret;
 }
 
@@ -867,9 +876,9 @@ c_fn static int ts_check_status_info(TS_RESP * response) {
   mask = info->failure_info != ((void *)0) ? ts_failure_mask(info->failure_info) : 0;
   if (mask != 0 && ossl_asprintf(&failure_text, "%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s", ts_failure_text(mask, 0), ts_failure_sep(mask, 1), ts_failure_text(mask, 1), ts_failure_sep(mask, 2), ts_failure_text(mask, 2), ts_failure_sep(mask, 3), ts_failure_text(mask, 3), ts_failure_sep(mask, 4), ts_failure_text(mask, 4), ts_failure_sep(mask, 5), ts_failure_text(mask, 5), ts_failure_sep(mask, 6), ts_failure_text(mask, 6), ts_failure_sep(mask, 7), ts_failure_text(mask, 7)) < 0)
     mfail_msg = "unable to display, malloc failed";
-  (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 422, __func__), ERR_set_error)(47, 107, "status code: %s, status text: %s, failure codes: %s", status_text, embedded_status_text != ((void *)0) ? embedded_status_text : "unspecified", failure_text != ((void *)0) ? failure_text : mfail_msg != ((void *)0) ? mfail_msg : "unspecified");
-  CRYPTO_free(embedded_status_text, "crypto/ts/ts_rsp_verify.c", 428);
-  CRYPTO_free(failure_text, "crypto/ts/ts_rsp_verify.c", 429);
+  (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 432, __func__), ERR_set_error)(47, 107, "status code: %s, status text: %s, failure codes: %s", status_text, embedded_status_text != ((void *)0) ? embedded_status_text : "unspecified", failure_text != ((void *)0) ? failure_text : mfail_msg != ((void *)0) ? mfail_msg : "unspecified");
+  CRYPTO_free(embedded_status_text, "crypto/ts/ts_rsp_verify.c", 438);
+  CRYPTO_free(failure_text, "crypto/ts/ts_rsp_verify.c", 439);
   return 0;
 }
 
@@ -880,7 +889,7 @@ c_fn static char * ts_get_status_text(struct stack_st_ASN1_UTF8STRING * text) {
 c_fn static int ts_check_policy(const ASN1_OBJECT * req_oid, const TS_TST_INFO * tst_info) {
   const ASN1_OBJECT * resp_oid = tst_info->policy_id;
   if (OBJ_cmp(req_oid, resp_oid) != 0) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 445, __func__), ERR_set_error)((47), (108), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 455, __func__), ERR_set_error)((47), (108), ((void *)0));
     return 0;
   }
   return 1;
@@ -907,11 +916,11 @@ c_fn static int ts_compute_imprint(BIO * data, TS_TST_INFO * tst_info, X509_ALGO
   if (length <= 0)
     goto err;
   *imprint_len = length;
-  if ((*imprint = CRYPTO_malloc(*imprint_len, "crypto/ts/ts_rsp_verify.c", 481)) == ((void *)0))
+  if ((*imprint = CRYPTO_malloc(*imprint_len, "crypto/ts/ts_rsp_verify.c", 491)) == ((void *)0))
     goto err;
   md_ctx = EVP_MD_CTX_new();
   if (md_ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 486, __func__), ERR_set_error)((47), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 496, __func__), ERR_set_error)((47), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (!EVP_DigestInit(md_ctx, md))
@@ -931,7 +940,7 @@ c_fn static int ts_compute_imprint(BIO * data, TS_TST_INFO * tst_info, X509_ALGO
   EVP_MD_free(md);
   X509_ALGOR_free(*md_alg);
   *md_alg = ((void *)0);
-  CRYPTO_free(*imprint, "crypto/ts/ts_rsp_verify.c", 507);
+  CRYPTO_free(*imprint, "crypto/ts/ts_rsp_verify.c", 517);
   *imprint_len = 0;
   *imprint = 0;
   return 0;
@@ -948,24 +957,26 @@ c_fn static int ts_check_imprints(X509_ALGOR * algor_a, const unsigned char * im
     if ((algor_a->parameter && ASN1_TYPE_get(algor_a->parameter) != 5) || (algor_b->parameter && ASN1_TYPE_get(algor_b->parameter) != 5))
       goto err;
   }
+  if (imprint_a == ((void *)0))
+    goto err;
   len = ASN1_STRING_get_length(b->hashed_msg);
   if (len > 2147483647)
     goto err;
   ret = len_a == (unsigned int)len && memcmp(imprint_a, ASN1_STRING_get0_data(b->hashed_msg), len) == 0;
   err:
   if (!ret)
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 541, __func__), ERR_set_error)((47), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 554, __func__), ERR_set_error)((47), (103), ((void *)0));
   return ret;
 }
 
 c_fn static int ts_check_nonces(const ASN1_INTEGER * a, TS_TST_INFO * tst_info) {
   const ASN1_INTEGER * b = tst_info->nonce;
   if (!b) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 550, __func__), ERR_set_error)((47), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 563, __func__), ERR_set_error)((47), (105), ((void *)0));
     return 0;
   }
-  if (ASN1_INTEGER_cmp(a, b) != 0) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 556, __func__), ERR_set_error)((47), (104), ((void *)0));
+  if (a == ((void *)0) || ASN1_INTEGER_cmp(a, b) != 0) {
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_verify.c", 569, __func__), ERR_set_error)((47), (104), ((void *)0));
     return 0;
   }
   return 1;
@@ -975,6 +986,8 @@ c_fn static int ts_check_signer_name(GENERAL_NAME * tsa_name, X509 * signer) {
   struct stack_st_GENERAL_NAME * gen_names = ((void *)0);
   int idx = -1;
   int found = 0;
+  if (tsa_name == ((void *)0) || signer == ((void *)0))
+    return 0;
   if (tsa_name->type == 4 && X509_NAME_cmp((tsa_name->d.dirn), (X509_get_subject_name(signer))) == 0)
     return 1;
   gen_names = X509_get_ext_d2i(signer, 85, ((void *)0), &idx);

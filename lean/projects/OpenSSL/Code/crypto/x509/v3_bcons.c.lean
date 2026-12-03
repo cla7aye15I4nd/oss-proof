@@ -595,13 +595,13 @@ c_struct x509_crl_method_st {
   int (*crl_verify)(X509_CRL *, EVP_PKEY *);
 };
 
-c_proto static struct stack_st_CONF_VALUE * i2v_BASIC_CONSTRAINTS(X509V3_EXT_METHOD * method, BASIC_CONSTRAINTS * bcons, struct stack_st_CONF_VALUE * extlist);
+c_proto static struct stack_st_CONF_VALUE * i2v_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD * method, void * ext, struct stack_st_CONF_VALUE * extlist);
 
-c_proto static BASIC_CONSTRAINTS * v2i_BASIC_CONSTRAINTS(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values);
+c_proto static void * v2i_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values);
 
 c_global const X509V3_EXT_METHOD ossl_v3_bcons = {
   87, 0, (BASIC_CONSTRAINTS_it), 0, 0, 0, 0, 0,
-  0, (X509V3_EXT_I2V)i2v_BASIC_CONSTRAINTS, (X509V3_EXT_V2I)v2i_BASIC_CONSTRAINTS, ((void *)0), ((void *)0), ((void *)0)
+  0, i2v_BASIC_CONSTRAINTS, v2i_BASIC_CONSTRAINTS, ((void *)0), ((void *)0), ((void *)0)
 };
 
 c_global static const ASN1_TEMPLATE BASIC_CONSTRAINTS_seq_tt[2] = { { ((1)), (0), __builtin_offsetof(BASIC_CONSTRAINTS, ca), "ca", (ASN1_FBOOLEAN_it) }, { ((1)), (0), __builtin_offsetof(BASIC_CONSTRAINTS, pathlen), "pathlen", (ASN1_INTEGER_it) } };
@@ -627,26 +627,27 @@ c_fn void BASIC_CONSTRAINTS_free(BASIC_CONSTRAINTS * a) {
   ASN1_item_free((ASN1_VALUE *)a, (BASIC_CONSTRAINTS_it()));
 }
 
-c_fn static struct stack_st_CONF_VALUE * i2v_BASIC_CONSTRAINTS(X509V3_EXT_METHOD * method, BASIC_CONSTRAINTS * bcons, struct stack_st_CONF_VALUE * extlist) {
+c_fn static struct stack_st_CONF_VALUE * i2v_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD * method, void * ext, struct stack_st_CONF_VALUE * extlist) {
+  BASIC_CONSTRAINTS * bcons = ext;
   X509V3_add_value_bool("CA", bcons->ca, &extlist);
   X509V3_add_value_int("pathlen", bcons->pathlen, &extlist);
   return extlist;
 }
 
-c_fn static BASIC_CONSTRAINTS * v2i_BASIC_CONSTRAINTS(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values) {
+c_fn static void * v2i_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values) {
   BASIC_CONSTRAINTS * bcons = ((void *)0);
   CONF_VALUE * val;
   int i;
   int ca_seen = 0;
   if ((bcons = BASIC_CONSTRAINTS_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 66, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 68, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(values)); i++) {
     val = ((CONF_VALUE *)OPENSSL_sk_value(ossl_check_const_CONF_VALUE_sk_type(values), (i)));
     if (strcmp(val->name, "CA") == 0) {
       if (ca_seen) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 73, __func__), ERR_set_error)(34, 174, "field=%s", val->name);
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 75, __func__), ERR_set_error)(34, 174, "field=%s", val->name);
         goto err;
       }
       if (!X509V3_get_value_bool(val, &bcons->ca))
@@ -655,13 +656,13 @@ c_fn static BASIC_CONSTRAINTS * v2i_BASIC_CONSTRAINTS(X509V3_EXT_METHOD * method
     } else
       if (strcmp(val->name, "pathlen") == 0) {
         if (bcons->pathlen != ((void *)0)) {
-          (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 82, __func__), ERR_set_error)(34, 174, "field=%s", val->name);
+          (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 84, __func__), ERR_set_error)(34, 174, "field=%s", val->name);
           goto err;
         }
         if (!X509V3_get_value_int(val, &bcons->pathlen))
           goto err;
       } else {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 89, __func__), ERR_set_error)((34), (106), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_bcons.c", 91, __func__), ERR_set_error)((34), (106), ((void *)0));
         ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
         goto err;
       }
