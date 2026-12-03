@@ -45,6 +45,38 @@ theorem collectFnStatics_linkTUs_of_all {tus : List TU}
   rw [he]
   exact h src hs
 
+
+theorem stepExpr_var_bindingFn {p : Prog} {cfg : PointerConfig} {env : Env} {m : Mem}
+    {mods : ModSet} {x : String} {b : BlockId} {ty ft : CTy} {v : Val} {fs : List ExprFrame}
+    (hx : env.lookup x = some (b, ty)) (hf : bindingFn? p.fnProtos ty = some (v, ft)) :
+    stepExprPure p cfg env m mods (.eval .rval (.var x) fs) = some (.ret (.rval v ft) fs, m, mods) := by
+  have hread : readPlace p.tags m mods .rval b 0 ty = none := by
+    unfold bindingFn? at hf
+    split at hf <;> try contradiction
+    dsimp [readPlace, readVal, CTy.unqual]
+    cases mods.conflicts b 0 (sizeofTy p.tags _) <;> rfl
+  simp [stepExprPure, hx, hread, hf, Option.orElse]
+
+theorem fnStatics_lookup_none_of_scopes {files : List TU} {name : String}
+    (hn : ((fnScopes files).getD []).all (fun p => (p.2.lookup name).isNone) = true) (fn : String) :
+    ((progOfTUs files).fnStatics fn).lookup name = none := by
+  unfold progOfTUs progOfScopedTUs
+  dsimp only
+  generalize hlook : List.lookup (true, fn) _ = result
+  cases result with
+  | none => rfl
+  | some sc =>
+    obtain ⟨pre, post, he, _⟩ := List.lookup_eq_some_iff.mp hlook
+    have hmem : ((true, fn), sc) ∈ pre ++ ((true, fn), sc) :: post := by simp
+    rw [← he] at hmem
+    have hm := List.mem_flatMap.mp hmem
+    obtain ⟨⟨tu, env⟩, htu, hi⟩ := hm
+    obtain ⟨item, _, e⟩ := List.mem_filterMap.mp hi
+    cases item <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at e
+    all_goals repeat' split at e
+    all_goals simp_all [List.all_eq_true]
+    exact hn tu sc htu
+
 private theorem initGlobs_lookup {base str prog name} :
     ∀ (ds : List (Linkage × VarDecl)) {idx ns e m e' m' ns'},
       e.lookup name = none → (∀ p ∈ ds, p.2.name ≠ name) →
