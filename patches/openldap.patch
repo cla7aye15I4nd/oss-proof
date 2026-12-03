@@ -1,7 +1,7 @@
-From a758d84add9a5c70be58f5238e45067ff8253f2c Mon Sep 17 00:00:00 2001
+From bf41299ebfba9216c94d0ebc7b73407c0f733f72 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:11:20 -0800
-Subject: [PATCH 01/12] liblunicode/ure: fix heap overflow in _ure_add_range
+Subject: [PATCH 01/18] liblunicode/ure: fix heap overflow in _ure_add_range
  and shift UB in _ure_matches_properties
 
 In _ure_add_range(), rp was initialized to ccl->ranges + ccl->ranges_used
@@ -52,10 +52,10 @@ index 79a152f..5dd6746 100644
 2.53.0
 
 
-From 2d26f11563bc4ecabb4457a81a3a9347f06ca658 Mon Sep 17 00:00:00 2001
+From c15b29cba1306e6ddd4490e57cdc489cbccc20aa Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:11:35 -0800
-Subject: [PATCH 02/12] librewrite/xmap: reject malformed xldap and xpasswd
+Subject: [PATCH 02/18] librewrite/xmap: reject malformed xldap and xpasswd
  specs in rewrite_xmap_parse
 
 In rewrite_xmap_parse(), the xldap branch located the closing '}' via
@@ -111,10 +111,10 @@ index 9a00a65..d6810dc 100644
 2.53.0
 
 
-From fca1f8032819454284760c3e630bbcb50eb77902 Mon Sep 17 00:00:00 2001
+From a407760fdac0e46965cdc523d7f0a6708bb0ab28 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:11:50 -0800
-Subject: [PATCH 03/12] libldap/ldif: bound loop in ldif_is_not_printable and
+Subject: [PATCH 03/18] libldap/ldif: bound loop in ldif_is_not_printable and
  avoid stop - 2 underflow in ldif_sput_wrap
 
 In ldif_is_not_printable(), the scan loop iterated while val[i] != '\0'
@@ -160,10 +160,10 @@ index 7991044..fa28c1f 100644
 2.53.0
 
 
-From 8242ae7cb6c49d3c6ead9bf6089381154bc6155d Mon Sep 17 00:00:00 2001
+From a20dfeda3e27f0574d81d8019e0e878b9efe7f48 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:12:19 -0800
-Subject: [PATCH 04/12] libldap/utf-8: fix shift UB and csize over-read in
+Subject: [PATCH 04/18] libldap/utf-8: fix shift UB and csize over-read in
  ldap_ucs_to_utf8s and count==0 write in utf-8-conv
 
 In ldap_ucs_to_utf8s() (called during TLS X.509 certificate DN parsing),
@@ -296,10 +296,10 @@ index b2e6c66..a00c4eb 100644
 2.53.0
 
 
-From 2090d717e8893c8c61fb29422bb175c006d8d4a0 Mon Sep 17 00:00:00 2001
+From e516ecab5724809d084a18ffbd9794dfde2a27a7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:13:00 -0800
-Subject: [PATCH 05/12] liblber: fix NULL dereference in ber_flatten and heap
+Subject: [PATCH 05/18] liblber: fix NULL dereference in ber_flatten and heap
  over-read in ber_encode_oid
 
 In ber_flatten(), ber->ber_memctx was dereferenced unconditionally before
@@ -426,10 +426,10 @@ index 7ea032b..72e3ea7 100644
 2.53.0
 
 
-From 4f9d655a5ab39e2ff9e66a24f370c5bbc25e2757 Mon Sep 17 00:00:00 2001
+From 5a167c0b1defdc8e0614471de585a71ea5c227ce Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:13:23 -0800
-Subject: [PATCH 06/12] liblutil/utils: avoid signed left-shift UB in
+Subject: [PATCH 06/18] liblutil/utils: avoid signed left-shift UB in
  lutil_tm2time and lutil_tm2gtime
 
 In lutil_tm2time() and lutil_tm2gtime(), subtracting tt->tt_gsec << 25
@@ -482,10 +482,10 @@ index 5840434..203b184 100644
 2.53.0
 
 
-From 45fdf54c91fefb69c756b2c38f4fc261240ba455 Mon Sep 17 00:00:00 2001
+From 29e053e9f4865d549555a511f4b2a9e984f07819 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
-Subject: [PATCH 07/12] liblber/sockbuf: guard NULL sb_iod in ber_sockbuf_ctrl
+Subject: [PATCH 07/18] liblber/sockbuf: guard NULL sb_iod in ber_sockbuf_ctrl
  and unlink on setup failure
 
 In ber_sockbuf_ctrl(), the default case forwarded unknown or layer-specific
@@ -546,10 +546,10 @@ index 27259d0..1b5cad4 100644
 2.53.0
 
 
-From 13d7a3cbe9ecd6d2b1b5d37d19718cb487f3b7f6 Mon Sep 17 00:00:00 2001
+From ba8ca02d77eebc8c4a9f2105ac4ddc73b06aec28 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
-Subject: [PATCH 08/12] libldap/lbase64: validate length and padding in
+Subject: [PATCH 08/18] libldap/lbase64: validate length and padding in
  ldap_int_decode_b64_inplace
 
 In ldap_int_decode_b64_inplace() (used by ldif_parse_line2 and TLS key
@@ -611,10 +611,10 @@ index f2fa32c..3ec010c 100644
 2.53.0
 
 
-From 75411c4d3718288ca88d41dcdb3fc934a75fe76f Mon Sep 17 00:00:00 2001
+From c02f2841b697dd75f9b1bf434967d48701183448 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
-Subject: [PATCH 09/12] libldap/ldifutil: fix lr_mops[-1] OOB read, NULL
+Subject: [PATCH 09/18] libldap/ldifutil: fix lr_mops[-1] OOB read, NULL
  strcasecmp, and control leak
 
 In ldap_parse_ldif_record_x():
@@ -682,10 +682,10 @@ index 00fb256..bd7bdb6 100644
 2.53.0
 
 
-From 4301199371de7039e4d560ecbce4e68059e77a99 Mon Sep 17 00:00:00 2001
+From 55f4eb16b56858a896d52629f67cba410ca8fc3d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
-Subject: [PATCH 10/12] liblunicode/ucstr: fix approx NUL overflow and
+Subject: [PATCH 10/18] liblunicode/ucstr: fix approx NUL overflow and
  truncated UTF-8 over-reads
 
 In UTF8bvnormalize(), the LDAP_UTF8_APPROX loop checked (outpos >= outsize)
@@ -778,10 +778,10 @@ index 063bfec..c0fcdb9 100644
 2.53.0
 
 
-From 11ada8ba4f543590f69ccdbc04283dc7eca44363 Mon Sep 17 00:00:00 2001
+From c6ac44f88820f6fa1bc460d1897862eb958fb1b7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
-Subject: [PATCH 11/12] liblutil/passwd: bound base64 decoding on bervals and
+Subject: [PATCH 11/18] liblutil/passwd: bound base64 decoding on bervals and
  reset state on destroy
 
 In chk_ssha1(), chk_sha1(), chk_smd5(), and chk_md5(), the counted berval
@@ -898,10 +898,10 @@ index db5cff0..d90532e 100644
 2.53.0
 
 
-From 2f4306d93d864ce5978562694b6d9977bacfbcbe Mon Sep 17 00:00:00 2001
+From 7f75179904b4720f285899485315b7aa54438296 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
-Subject: [PATCH 12/12] librewrite: fix action/subst/map leaks and unmatched
+Subject: [PATCH 12/18] librewrite: fix action/subst/map leaks and unmatched
  submatch pointer UB
 
 In libraries/librewrite/rule.c:
@@ -1042,6 +1042,575 @@ index d904f36..678f3d0 100644
  	s = string + match[ c ].rm_so;
  	l = match[ c ].rm_eo - match[ c ].rm_so;
  	
+-- 
+2.53.0
+
+
+From c49a5a8b67151e0dd8325ad82014233a725dff3f Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:09:38 -0800
+Subject: [PATCH 13/18] liblber/bprint: fix heap over-read and NULL ber_buf in
+ ber_dump
+
+In ber_dump(), when inout == 0 (output BerElement), len was computed as
+ber_pvt_ber_write(ber) (ber->ber_ptr - ber->ber_buf), i.e., the bytes already
+written before ber->ber_ptr, but line 276 unconditionally called
+ber_bprint(ber->ber_ptr, len) instead of starting at ber->ber_buf. Whenever a
+BerElement buffer is more than half full, ber_dump(ber, 0) reads past
+ber->ber_end off the end of the heap buffer (confirmed by Clang ASan as a
+heap-buffer-overflow READ in ber_bprint/ber_dump). In addition, dumping a
+freshly allocated BerElement with ber_buf == NULL triggered assert(data != NULL).
+
+Select ptr = (inout == 1) ? ber->ber_ptr : ber->ber_buf and only call
+ber_bprint(ptr, len) when ptr != NULL.
+---
+ libraries/liblber/bprint.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/libraries/liblber/bprint.c b/libraries/liblber/bprint.c
+index 9b0495a..1bf5885 100644
+--- a/libraries/liblber/bprint.c
++++ b/libraries/liblber/bprint.c
+@@ -255,14 +255,17 @@ ber_dump(
+ {
+ 	char buf[132];
+ 	ber_len_t len;
++	const char *ptr;
+ 
+ 	assert( ber != NULL );
+ 	assert( LBER_VALID( ber ) );
+ 
+ 	if ( inout == 1 ) {
+ 		len = ber_pvt_ber_remaining(ber);
++		ptr = ber->ber_ptr;
+ 	} else {
+ 		len = ber_pvt_ber_write(ber);
++		ptr = ber->ber_buf;
+ 	}
+ 
+ 	sprintf( buf, "ber_dump: buf=%p ptr=%p end=%p len=%ld\n",
+@@ -273,7 +276,9 @@ ber_dump(
+ 
+ 	(void) (*ber_pvt_log_print)( buf );
+ 
+-	ber_bprint( ber->ber_ptr, len );
++	if ( ptr != NULL ) {
++		ber_bprint( ptr, len );
++	}
+ }
+ 
+ typedef struct seqorset Seqorset;
+-- 
+2.53.0
+
+
+From 20b1425bcb16791ee88469e336cb61d99f4d0d63 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:09:38 -0800
+Subject: [PATCH 14/18] liblutil/uuid: validate buffer length in lutil_uuidstr
+
+Under HAVE_UUID_GENERATE, lutil_uuidstr(char *buf, size_t len) completely
+ignored len (and buf == NULL) and invoked uuid_unparse_lower(uu, buf),
+unconditionally writing 37 bytes (36 UUID characters plus NUL). Passing any
+buffer shorter than 37 bytes (including the 8-byte buffer in uuid.c's own test
+main()) overflows the destination buffer (confirmed by Clang ASan as a
+heap-buffer-overflow in lutil_uuidstr at uuid.c:308).
+
+Check buf == NULL || len < 37 and return 0, matching the contract of the
+other platform branches.
+---
+ libraries/liblutil/uuid.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libraries/liblutil/uuid.c b/libraries/liblutil/uuid.c
+index 722f07e..33c982d 100644
+--- a/libraries/liblutil/uuid.c
++++ b/libraries/liblutil/uuid.c
+@@ -303,6 +303,10 @@ lutil_uuidstr( char *buf, size_t len )
+ #elif defined( HAVE_UUID_GENERATE )
+ 	uuid_t uu;
+ 
++	if ( buf == NULL || len < 37 ) {
++		return 0;
++	}
++
+ 	uuid_generate( uu );
+ 	uuid_unparse_lower( uu, buf );
+ 	return strlen( buf );
+-- 
+2.53.0
+
+
+From 193b6f4fb54e1cd06f4b291025a7b1091b0a0085 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:09:38 -0800
+Subject: [PATCH 15/18] libldap/filter: reject leading '=' in
+ put_simple_vrFilter
+
+In put_simple_vrFilter() (called by ldap_put_vrFilter() for RFC 3876
+ValuesReturnFilter strings), unlike put_simple_filter() (which rejects
+str[0] == '='), a leading '=' was not rejected before locating '=',
+decrementing s to str - 1, and inspecting *s. Malformed filter strings such as
+"(=foo)" read (and if str[-1] matches '<', '>', '~', or ':', overwrite) one
+byte before the heap-allocated duplicate string (confirmed by Clang ASan as a
+1-byte heap-buffer-overflow READ at filter.c:1027).
+
+Reject str[0] == '=' before duplicating str in put_simple_vrFilter().
+---
+ libraries/libldap/filter.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/libraries/libldap/filter.c b/libraries/libldap/filter.c
+index e53dc61..2222f07 100644
+--- a/libraries/libldap/filter.c
++++ b/libraries/libldap/filter.c
+@@ -1014,6 +1014,8 @@ put_simple_vrFilter(
+ 	Debug1( LDAP_DEBUG_TRACE, "put_simple_vrFilter: \"%s\"\n",
+ 		str );
+ 
++	if ( str[0] == '=' ) return -1;
++
+ 	str = LDAP_STRDUP( str );
+ 	if( str == NULL ) return -1;
+ 
+-- 
+2.53.0
+
+
+From 111458f3c6896b7754e696ea4bbf8945d0cfa1f8 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:11:36 -0800
+Subject: [PATCH 16/18] libldap/schema: fix ruleid overflow, nameform NULL
+ deref, and extension leaks
+
+In libraries/libldap/schema.c:
+1. ldap_int_parse_ruleid() accumulated decimal digits via *ruleid *= 10 and
+   *ruleid += (**sp) - '0' without checking INT_MAX bounds, triggering signed
+   integer overflow UB on large rule IDs such as "( 9999999999 FORM foo )"
+   (confirmed by Clang UBSan at schema.c:1172).
+2. parse_oids() returned NULL on empty "()" without setting *code. In
+   ldap_str2nameform(), "MUST ()" succeeded with nf->nf_at_oids_must == NULL,
+   and ldap_nameform2bv() passed NULL directly to print_oids(), which
+   dereferenced sa[0] (confirmed by Clang UBSan as a NULL pointer load at
+   schema.c:305).
+3. All eight ldap_str2* parsers leaked the extension name sval whenever
+   parse_qdescrs() failed on a malformed "X-*" extension (e.g.
+   "( 1.2.3 X-FOO )", confirmed by Clang LeakSanitizer), and leaked ext_vals
+   when add_extension() failed. ldap_str2attributetype() also leaked sval and
+   did not error on non-bareword SYNTAX tokens under LDAP_SCHEMA_ALLOW_OID_MACRO.
+
+Bound ruleid against INT_MAX, guard print_oids() and ldap_nameform2bv() while
+rejecting empty MUST () in ldap_str2nameform(), and free sval/ext_vals on all
+extension and SYNTAX error paths.
+---
+ libraries/libldap/schema.c | 48 ++++++++++++++++++++++++++++++++------
+ 1 file changed, 41 insertions(+), 7 deletions(-)
+
+diff --git a/libraries/libldap/schema.c b/libraries/libldap/schema.c
+index 03c2df7..9d7f364 100644
+--- a/libraries/libldap/schema.c
++++ b/libraries/libldap/schema.c
+@@ -302,6 +302,9 @@ print_oidlist(safe_string *ss, char **sa)
+ static int
+ print_oids(safe_string *ss, char **sa)
+ {
++	if ( !sa || !sa[0] ) {
++		return 0;
++	}
+ 	if ( sa[0] && sa[1] ) {
+ 		print_literal(ss,"("/*)*/);
+ 		print_oidlist(ss,sa);
+@@ -831,10 +834,12 @@ ldap_nameform2bv( LDAPNameForm * nf, struct berval *bv )
+ 	print_woid(ss,nf->nf_objectclass);
+ 	print_whsp(ss);
+ 
+-	print_literal(ss,"MUST");
+-	print_whsp(ss);
+-	print_oids(ss,nf->nf_at_oids_must);
+-	print_whsp(ss);
++	if ( nf->nf_at_oids_must ) {
++		print_literal(ss,"MUST");
++		print_whsp(ss);
++		print_oids(ss,nf->nf_at_oids_must);
++		print_whsp(ss);
++	}
+ 
+ 
+ 	if ( nf->nf_at_oids_may ) {
+@@ -1169,8 +1174,13 @@ ldap_int_parse_ruleid(const char **sp, int *code, const int flags, int *ruleid)
+ 	(*sp)++;
+ 
+ 	while ( LDAP_DIGIT(**sp) ) {
++		int digit = (**sp) - '0';
++		if ( *ruleid > (INT_MAX - digit) / 10 ) {
++			*code = LDAP_SCHERR_UNEXPTOKEN;
++			return -1;
++		}
+ 		*ruleid *= 10;
+-		*ruleid += (**sp) - '0';
++		*ruleid += digit;
+ 		(*sp)++;
+ 	}
+ 
+@@ -1596,6 +1606,7 @@ ldap_str2syntax( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_syntax_free(syn);
+ 					return NULL;
+ 				}
+@@ -1604,6 +1615,7 @@ ldap_str2syntax( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_syntax_free(syn);
+ 					return NULL;
+ 				}
+@@ -1796,6 +1808,7 @@ ldap_str2matchingrule( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_matchingrule_free(mr);
+ 					return NULL;
+ 				}
+@@ -1804,6 +1817,7 @@ ldap_str2matchingrule( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_matchingrule_free(mr);
+ 					return NULL;
+ 				}
+@@ -1995,6 +2009,7 @@ ldap_str2matchingruleuse( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_matchingruleuse_free(mru);
+ 					return NULL;
+ 				}
+@@ -2003,6 +2018,7 @@ ldap_str2matchingruleuse( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_matchingruleuse_free(mru);
+ 					return NULL;
+ 				}
+@@ -2302,6 +2318,12 @@ ldap_str2attributetype( LDAP_CONST char * s,
+ 						    return NULL;
+ 						}
+ 					    }
++					} else {
++					    *code = LDAP_SCHERR_UNEXPTOKEN;
++					    *errp = ss;
++					    LDAP_FREE(sval);
++					    ldap_attributetype_free(at);
++					    return NULL;
+ 					}
+ 				    } else {
+ 					*errp = ss;
+@@ -2384,6 +2406,7 @@ ldap_str2attributetype( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_attributetype_free(at);
+ 					return NULL;
+ 				}
+@@ -2392,6 +2415,7 @@ ldap_str2attributetype( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_attributetype_free(at);
+ 					return NULL;
+ 				}
+@@ -2673,17 +2697,19 @@ ldap_str2objectclass( LDAP_CONST char * s,
+ 			} else if ( sval[0] == 'X' && sval[1] == '-' ) {
+ 				/* Should be parse_qdstrings */
+ 				ext_vals = parse_qdescrs(&ss, code);
+-				*code = 0;
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_objectclass_free(oc);
+ 					return NULL;
+ 				}
++				*code = 0;
+ 				if ( add_extension(&oc->oc_extensions,
+ 						    sval, ext_vals) ) {
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_objectclass_free(oc);
+ 					return NULL;
+ 				}
+@@ -2939,6 +2965,7 @@ ldap_str2contentrule( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_contentrule_free(cr);
+ 					return NULL;
+ 				}
+@@ -2947,6 +2974,7 @@ ldap_str2contentrule( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_contentrule_free(cr);
+ 					return NULL;
+ 				}
+@@ -3122,6 +3150,7 @@ ldap_str2structurerule( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_structurerule_free(sr);
+ 					return NULL;
+ 				}
+@@ -3130,6 +3159,7 @@ ldap_str2structurerule( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_structurerule_free(sr);
+ 					return NULL;
+ 				}
+@@ -3316,7 +3346,9 @@ ldap_str2nameform( LDAP_CONST char * s,
+ 				}
+ 				seen_must = 1;
+ 				nf->nf_at_oids_must = parse_oids(&ss,code,0);
+-				if ( !nf->nf_at_oids_must && *code != LDAP_SUCCESS ) {
++				if ( !nf->nf_at_oids_must ) {
++					if ( *code == LDAP_SUCCESS )
++						*code = LDAP_SCHERR_UNEXPTOKEN;
+ 					*errp = ss;
+ 					ldap_nameform_free(nf);
+ 					return NULL;
+@@ -3343,6 +3375,7 @@ ldap_str2nameform( LDAP_CONST char * s,
+ 				ext_vals = parse_qdescrs(&ss, code);
+ 				if ( !ext_vals ) {
+ 					*errp = ss;
++					LDAP_FREE(sval);
+ 					ldap_nameform_free(nf);
+ 					return NULL;
+ 				}
+@@ -3351,6 +3384,7 @@ ldap_str2nameform( LDAP_CONST char * s,
+ 					*code = LDAP_SCHERR_OUTOFMEM;
+ 					*errp = ss;
+ 					LDAP_FREE(sval);
++					LDAP_VFREE(ext_vals);
+ 					ldap_nameform_free(nf);
+ 					return NULL;
+ 				}
+-- 
+2.53.0
+
+
+From 9c84655ae58cc718c706daaa2a4e91d361f93423 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:25:13 -0800
+Subject: [PATCH 17/18] libldap: fix error-path leaks in
+ ldap_parse_derefresponse_control and ldap_url_parsehosts
+
+In ldap_parse_derefresponse_control(), dr and dv nodes were only linked
+into drhead/dr->attrVals after ber_scanf() succeeded, so malformed
+DER deref response controls jumped to done: leaving the current dr
+(plus its derefAttr and derefVal.bv_val) or dv (plus its type/vals)
+unreachable from drhead and leaked. Link each zero-initialized node
+immediately upon allocation so ldap_derefresponse_free(drhead) cleans up
+every error path.
+
+In ldap_url_parsehosts(), the four error exits after parsing later host
+entries freed only the current ludp and specs, leaking every previously
+parsed LDAPURLDesc linked onto *ludlist (reachable via ldap_set_option
+with LDAP_OPT_HOST_NAME). Free *ludlist and clear it to NULL on every
+error return.
+---
+ libraries/libldap/deref.c | 11 ++++-------
+ libraries/libldap/url.c   |  8 ++++++++
+ 2 files changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/libraries/libldap/deref.c b/libraries/libldap/deref.c
+index 34cc4c3..d271698 100644
+--- a/libraries/libldap/deref.c
++++ b/libraries/libldap/deref.c
+@@ -193,6 +193,8 @@ ldap_parse_derefresponse_control(
+ 			ld->ld_errno = LDAP_NO_MEMORY;
+ 			return ld->ld_errno;
+ 		}
++		*drp = dr;
++		drp = &dr->next;
+ 		dvp = &dr->attrVals;
+ 
+ 		tag = ber_scanf( ber, "{ao", &dr->derefAttr, &dr->derefVal );
+@@ -211,19 +213,17 @@ ldap_parse_derefresponse_control(
+ 				dv = LDAP_CALLOC( 1, sizeof(LDAPDerefVal) );
+ 				if ( dv == NULL ) {
+ 					ldap_derefresponse_free( drhead );
+-					LDAP_FREE( dr );
+ 					*drp2 = NULL;
+ 					ld->ld_errno = LDAP_NO_MEMORY;
+ 					return ld->ld_errno;
+ 				}
++				*dvp = dv;
++				dvp = &dv->next;
+ 
+ 				tag = ber_scanf( ber, "{a[W]}", &dv->type, &dv->vals );
+ 				if ( tag == LBER_ERROR ) {
+ 					goto done;
+ 				}
+-
+-				*dvp = dv;
+-				dvp = &dv->next;
+ 			}
+ 		}
+ 
+@@ -231,9 +231,6 @@ ldap_parse_derefresponse_control(
+ 		if ( tag == LBER_ERROR ) {
+ 			goto done;
+ 		}
+-
+-		*drp = dr;
+-		drp = &dr->next;
+ 	}
+ 
+ 	tag = 0;
+diff --git a/libraries/libldap/url.c b/libraries/libldap/url.c
+index 3fde196..f375675 100644
+--- a/libraries/libldap/url.c
++++ b/libraries/libldap/url.c
+@@ -1456,6 +1456,8 @@ ldap_url_parsehosts(
+ 					if ( p == NULL ) {
+ 						LDAP_FREE(ludp);
+ 						ldap_charray_free(specs);
++						ldap_free_urllist(*ludlist);
++						*ludlist = NULL;
+ 						return LDAP_PARAM_ERROR;
+ 					}
+ 					/* Truncate trailing ']' and shift hostname down 1 char */
+@@ -1466,6 +1468,8 @@ ldap_url_parsehosts(
+ 						if ( *p != '\0' ) {
+ 							LDAP_FREE(ludp);
+ 							ldap_charray_free(specs);
++							ldap_free_urllist(*ludlist);
++							*ludlist = NULL;
+ 							return LDAP_PARAM_ERROR;
+ 						}
+ 						p = NULL;
+@@ -1483,6 +1487,8 @@ ldap_url_parsehosts(
+ 				if ( next == p || next[0] != '\0' ) {
+ 					LDAP_FREE(ludp);
+ 					ldap_charray_free(specs);
++					ldap_free_urllist(*ludlist);
++					*ludlist = NULL;
+ 					return LDAP_PARAM_ERROR;
+ 				}
+ 			}
+@@ -1491,6 +1497,8 @@ ldap_url_parsehosts(
+ 		if ( ludp->lud_scheme == NULL ) {
+ 			LDAP_FREE(ludp);
+ 			ldap_charray_free(specs);
++			ldap_free_urllist(*ludlist);
++			*ludlist = NULL;
+ 			return LDAP_NO_MEMORY;
+ 		}
+ 		specs[i] = NULL;
+-- 
+2.53.0
+
+
+From 606a9cb84d53f16c3719d405b4258aac38570429 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:11:36 -0800
+Subject: [PATCH 18/18] librewrite: check rm_config failure and fix builtin-map
+ and subst leaks
+
+In libraries/librewrite/config.c (rewrite_parse_builtin_map):
+1. map->lb_private returned by rm_config() was never checked for NULL. Passing
+   an invalid map configuration (e.g. "rewriteMap escape m1 badop") inserted
+   a broken entry with lb_private == NULL into info->li_maps, crashing on
+   destroy or apply (confirmed by abort in map_escape_destroy).
+2. Unknown map types freed map without freeing map->lb_name (confirmed by
+   Clang LeakSanitizer).
+3. Duplicate map names ignored rewrite_builtin_map_insert() failure and leaked
+   map, lb_name, lb_private, and lb_mutex.
+
+In libraries/librewrite/map.c (rewrite_map_parse):
+4. Error cleanup called raw free(subst) instead of rewrite_subst_destroy(&subst),
+   leaking all compiled substitution arrays and submatches on any unknown map
+   or subcontext such as "%{nosuchmap()}" (confirmed by Clang LeakSanitizer).
+
+Check rm_config() and rewrite_builtin_map_insert() results with full cleanup,
+free map->lb_name on unknown map types, and destroy subst via
+rewrite_subst_destroy() in rewrite_map_parse().
+---
+ libraries/librewrite/config.c | 23 ++++++++++++++++++++++-
+ libraries/librewrite/map.c    |  2 +-
+ 2 files changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/libraries/librewrite/config.c b/libraries/librewrite/config.c
+index ecbd826..0addd4f 100644
+--- a/libraries/librewrite/config.c
++++ b/libraries/librewrite/config.c
+@@ -426,16 +426,37 @@ rewrite_parse_builtin_map(
+ 		
+ 		map->lb_private = map->lb_mapper->rm_config( fname, lineno,
+ 				argc - 3, argv + 3 );
++		if ( map->lb_private == NULL ) {
++#ifdef USE_REWRITE_LDAP_PVT_THREADS
++			ldap_pvt_thread_mutex_destroy( &map->lb_mutex );
++#endif /* USE_REWRITE_LDAP_PVT_THREADS */
++			free( map->lb_name );
++			free( map );
++			return -1;
++		}
+ 		
+ 	/* 
+ 	 * Error
+ 	 */	
+ 	} else {
++		free( map->lb_name );
+ 		free( map );
+ 		Debug( LDAP_DEBUG_ANY, "[%s:%d] unknown map type\n",
+ 				fname, lineno );
+ 		return -1;
+ 	}
+ 
+-	return rewrite_builtin_map_insert( info, map );
++	if ( rewrite_builtin_map_insert( info, map ) != 0 ) {
++		if ( map->lb_mapper && map->lb_mapper->rm_destroy ) {
++			map->lb_mapper->rm_destroy( map->lb_private );
++		}
++#ifdef USE_REWRITE_LDAP_PVT_THREADS
++		ldap_pvt_thread_mutex_destroy( &map->lb_mutex );
++#endif /* USE_REWRITE_LDAP_PVT_THREADS */
++		free( map->lb_name );
++		free( map );
++		return -1;
++	}
++
++	return 0;
+ }
+diff --git a/libraries/librewrite/map.c b/libraries/librewrite/map.c
+index 3579b30..462c166 100644
+--- a/libraries/librewrite/map.c
++++ b/libraries/librewrite/map.c
+@@ -331,7 +331,7 @@ cleanup:
+ 	free( s );
+ 	if ( rc ) {
+ 		if ( subst != NULL ) {
+-			free( subst );
++			rewrite_subst_destroy( &subst );
+ 		}
+ 		if ( map ) {
+ #ifdef USE_REWRITE_LDAP_PVT_THREADS
 -- 
 2.53.0
 

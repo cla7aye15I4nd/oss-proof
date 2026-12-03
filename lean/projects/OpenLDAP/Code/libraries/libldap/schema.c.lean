@@ -451,6 +451,9 @@ c_fn static int print_oidlist(safe_string * ss, char * * sa) {
 }
 
 c_fn static int print_oids(safe_string * ss, char * * sa) {
+  if (!sa || !sa[0]) {
+    return 0;
+  }
   if (sa[0] && sa[1]) {
     print_literal(ss, "(");
     print_oidlist(ss, sa);
@@ -854,10 +857,12 @@ c_fn struct berval * ldap_nameform2bv(LDAPNameForm * nf, struct berval * bv) {
   print_whsp(ss);
   print_woid(ss, nf->nf_objectclass);
   print_whsp(ss);
-  print_literal(ss, "MUST");
-  print_whsp(ss);
-  print_oids(ss, nf->nf_at_oids_must);
-  print_whsp(ss);
+  if (nf->nf_at_oids_must) {
+    print_literal(ss, "MUST");
+    print_whsp(ss);
+    print_oids(ss, nf->nf_at_oids_must);
+    print_whsp(ss);
+  }
   if (nf->nf_at_oids_may) {
     print_literal(ss, "MAY");
     print_whsp(ss);
@@ -1101,8 +1106,13 @@ c_fn int ldap_int_parse_ruleid(const char * * sp, int * code, const int flags, i
   *ruleid = (**sp) - '0';
   (*sp)++;
   while (((**sp) >= '0' && (**sp) <= '9')) {
+    int digit = (**sp) - '0';
+    if (*ruleid > (2147483647 - digit) / 10) {
+      *code = 2;
+      return -1;
+    }
     *ruleid *= 10;
-    *ruleid += (**sp) - '0';
+    *ruleid += digit;
     (*sp)++;
   }
   return 0;
@@ -1468,6 +1478,7 @@ c_fn LDAPSyntax * ldap_str2syntax(const char * s, int * code, const char * * err
             ext_vals = parse_qdescrs(&ss, code);
             if (!ext_vals) {
               *errp = ss;
+              (ber_memfree_x((sval), ((void *)0)));
               ldap_syntax_free(syn);
               return ((void *)0);
             }
@@ -1475,6 +1486,7 @@ c_fn LDAPSyntax * ldap_str2syntax(const char * s, int * code, const char * * err
               *code = 1;
               *errp = ss;
               (ber_memfree_x((sval), ((void *)0)));
+              (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
               ldap_syntax_free(syn);
               return ((void *)0);
             }
@@ -1649,6 +1661,7 @@ c_fn LDAPMatchingRule * ldap_str2matchingrule(const char * s, int * code, const 
                 ext_vals = parse_qdescrs(&ss, code);
                 if (!ext_vals) {
                   *errp = ss;
+                  (ber_memfree_x((sval), ((void *)0)));
                   ldap_matchingrule_free(mr);
                   return ((void *)0);
                 }
@@ -1656,6 +1669,7 @@ c_fn LDAPMatchingRule * ldap_str2matchingrule(const char * s, int * code, const 
                   *code = 1;
                   *errp = ss;
                   (ber_memfree_x((sval), ((void *)0)));
+                  (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                   ldap_matchingrule_free(mr);
                   return ((void *)0);
                 }
@@ -1828,6 +1842,7 @@ c_fn LDAPMatchingRuleUse * ldap_str2matchingruleuse(const char * s, int * code, 
                 ext_vals = parse_qdescrs(&ss, code);
                 if (!ext_vals) {
                   *errp = ss;
+                  (ber_memfree_x((sval), ((void *)0)));
                   ldap_matchingruleuse_free(mru);
                   return ((void *)0);
                 }
@@ -1835,6 +1850,7 @@ c_fn LDAPMatchingRuleUse * ldap_str2matchingruleuse(const char * s, int * code, 
                   *code = 1;
                   *errp = ss;
                   (ber_memfree_x((sval), ((void *)0)));
+                  (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                   ldap_matchingruleuse_free(mru);
                   return ((void *)0);
                 }
@@ -2098,6 +2114,12 @@ c_fn LDAPAttributeType * ldap_str2attributetype(const char * s, int * code, cons
                                 return ((void *)0);
                               }
                             }
+                          } else {
+                            *code = 2;
+                            *errp = ss;
+                            (ber_memfree_x((sval), ((void *)0)));
+                            ldap_attributetype_free(at);
+                            return ((void *)0);
                           }
                         } else {
                           *errp = ss;
@@ -2183,6 +2205,7 @@ c_fn LDAPAttributeType * ldap_str2attributetype(const char * s, int * code, cons
                                 ext_vals = parse_qdescrs(&ss, code);
                                 if (!ext_vals) {
                                   *errp = ss;
+                                  (ber_memfree_x((sval), ((void *)0)));
                                   ldap_attributetype_free(at);
                                   return ((void *)0);
                                 }
@@ -2190,6 +2213,7 @@ c_fn LDAPAttributeType * ldap_str2attributetype(const char * s, int * code, cons
                                   *code = 1;
                                   *errp = ss;
                                   (ber_memfree_x((sval), ((void *)0)));
+                                  (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                                   ldap_attributetype_free(at);
                                   return ((void *)0);
                                 }
@@ -2446,16 +2470,18 @@ c_fn LDAPObjectClass * ldap_str2objectclass(const char * s, int * code, const ch
                       } else
                         if (sval[0] == 'X' && sval[1] == '-') {
                           ext_vals = parse_qdescrs(&ss, code);
-                          *code = 0;
                           if (!ext_vals) {
                             *errp = ss;
+                            (ber_memfree_x((sval), ((void *)0)));
                             ldap_objectclass_free(oc);
                             return ((void *)0);
                           }
+                          *code = 0;
                           if (add_extension(&oc->oc_extensions, sval, ext_vals)) {
                             *code = 1;
                             *errp = ss;
                             (ber_memfree_x((sval), ((void *)0)));
+                            (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                             ldap_objectclass_free(oc);
                             return ((void *)0);
                           }
@@ -2693,6 +2719,7 @@ c_fn LDAPContentRule * ldap_str2contentrule(const char * s, int * code, const ch
                       ext_vals = parse_qdescrs(&ss, code);
                       if (!ext_vals) {
                         *errp = ss;
+                        (ber_memfree_x((sval), ((void *)0)));
                         ldap_contentrule_free(cr);
                         return ((void *)0);
                       }
@@ -2700,6 +2727,7 @@ c_fn LDAPContentRule * ldap_str2contentrule(const char * s, int * code, const ch
                         *code = 1;
                         *errp = ss;
                         (ber_memfree_x((sval), ((void *)0)));
+                        (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                         ldap_contentrule_free(cr);
                         return ((void *)0);
                       }
@@ -2863,6 +2891,7 @@ c_fn LDAPStructureRule * ldap_str2structurerule(const char * s, int * code, cons
                 ext_vals = parse_qdescrs(&ss, code);
                 if (!ext_vals) {
                   *errp = ss;
+                  (ber_memfree_x((sval), ((void *)0)));
                   ldap_structurerule_free(sr);
                   return ((void *)0);
                 }
@@ -2870,6 +2899,7 @@ c_fn LDAPStructureRule * ldap_str2structurerule(const char * s, int * code, cons
                   *code = 1;
                   *errp = ss;
                   (ber_memfree_x((sval), ((void *)0)));
+                  (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                   ldap_structurerule_free(sr);
                   return ((void *)0);
                 }
@@ -3042,7 +3072,9 @@ c_fn LDAPNameForm * ldap_str2nameform(const char * s, int * code, const char * *
                 }
                 seen_must = 1;
                 nf->nf_at_oids_must = parse_oids(&ss, code, 0);
-                if (!nf->nf_at_oids_must && *code != 0) {
+                if (!nf->nf_at_oids_must) {
+                  if (*code == 0)
+                    *code = 2;
                   *errp = ss;
                   ldap_nameform_free(nf);
                   return ((void *)0);
@@ -3070,6 +3102,7 @@ c_fn LDAPNameForm * ldap_str2nameform(const char * s, int * code, const char * *
                     ext_vals = parse_qdescrs(&ss, code);
                     if (!ext_vals) {
                       *errp = ss;
+                      (ber_memfree_x((sval), ((void *)0)));
                       ldap_nameform_free(nf);
                       return ((void *)0);
                     }
@@ -3077,6 +3110,7 @@ c_fn LDAPNameForm * ldap_str2nameform(const char * s, int * code, const char * *
                       *code = 1;
                       *errp = ss;
                       (ber_memfree_x((sval), ((void *)0)));
+                      (ber_memvfree_x((void * *)(ext_vals), ((void *)0)));
                       ldap_nameform_free(nf);
                       return ((void *)0);
                     }

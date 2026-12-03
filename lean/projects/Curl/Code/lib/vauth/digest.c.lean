@@ -2223,8 +2223,10 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
       if (curlx_str_casecompare2(&value, "nonce", ((sizeof(("nonce"))) - 1))) {
         Curl_cfree(digest->nonce);
         digest->nonce = Curl_cstrdup(content);
-        if (!digest->nonce)
+        if (!digest->nonce) {
+          Curl_auth_digest_cleanup(digest);
           return CURLE_OUT_OF_MEMORY;
+        }
       } else
         if (curlx_str_casecompare2(&value, "stale", ((sizeof(("stale"))) - 1))) {
           if (curl_strequal(content, "true")) {
@@ -2235,14 +2237,18 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
           if (curlx_str_casecompare2(&value, "realm", ((sizeof(("realm"))) - 1))) {
             Curl_cfree(digest->realm);
             digest->realm = Curl_cstrdup(content);
-            if (!digest->realm)
+            if (!digest->realm) {
+              Curl_auth_digest_cleanup(digest);
               return CURLE_OUT_OF_MEMORY;
+            }
           } else
             if (curlx_str_casecompare2(&value, "opaque", ((sizeof(("opaque"))) - 1))) {
               Curl_cfree(digest->opaque);
               digest->opaque = Curl_cstrdup(content);
-              if (!digest->opaque)
+              if (!digest->opaque) {
+                Curl_auth_digest_cleanup(digest);
                 return CURLE_OUT_OF_MEMORY;
+              }
             } else
               if (curlx_str_casecompare2(&value, "qop", ((sizeof(("qop"))) - 1))) {
                 const char * token = content;
@@ -2263,21 +2269,27 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
                 if (foundAuth) {
                   Curl_cfree(digest->qop);
                   digest->qop = Curl_cstrdup("auth");
-                  if (!digest->qop)
+                  if (!digest->qop) {
+                    Curl_auth_digest_cleanup(digest);
                     return CURLE_OUT_OF_MEMORY;
+                  }
                 } else
                   if (foundAuthInt) {
                     Curl_cfree(digest->qop);
                     digest->qop = Curl_cstrdup("auth-int");
-                    if (!digest->qop)
+                    if (!digest->qop) {
+                      Curl_auth_digest_cleanup(digest);
                       return CURLE_OUT_OF_MEMORY;
+                    }
                   }
               } else
                 if (curlx_str_casecompare2(&value, "algorithm", ((sizeof(("algorithm"))) - 1))) {
                   Curl_cfree(digest->algorithm);
                   digest->algorithm = Curl_cstrdup(content);
-                  if (!digest->algorithm)
+                  if (!digest->algorithm) {
+                    Curl_auth_digest_cleanup(digest);
                     return CURLE_OUT_OF_MEMORY;
+                  }
                   if (curl_strequal(content, "MD5-sess")) {
                     digest->algo = (0 | 1);
                   } else
@@ -2295,8 +2307,10 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
                           } else
                             if (curl_strequal(content, "SHA-512-256-SESS")) {
                               digest->algo = (4 | 1);
-                            } else
+                            } else {
+                              Curl_auth_digest_cleanup(digest);
                               return CURLE_BAD_CONTENT_ENCODING;
+                            }
                 } else
                   if (curlx_str_casecompare2(&value, "userhash", ((sizeof(("userhash"))) - 1))) {
                     if (curl_strequal(content, "true")) {
@@ -2309,12 +2323,18 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
     curlx_str_passblanks(&chlg);
     (void)curlx_str_single(&chlg, ',');
   }
-  if (before && !digest->stale)
+  if (before && !digest->stale) {
+    Curl_auth_digest_cleanup(digest);
     return CURLE_BAD_CONTENT_ENCODING;
-  if (!digest->nonce)
+  }
+  if (!digest->nonce) {
+    Curl_auth_digest_cleanup(digest);
     return CURLE_BAD_CONTENT_ENCODING;
-  if (!digest->qop && (digest->algo & 1))
+  }
+  if (!digest->qop && (digest->algo & 1)) {
+    Curl_auth_digest_cleanup(digest);
     return CURLE_BAD_CONTENT_ENCODING;
+  }
   if (digest->algo == 0 || digest->algo == (0 | 1)) {
     uint8_t md5[16];
     CURLcode result = Curl_md5it(md5, "", 0);
@@ -2322,8 +2342,10 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
       Curl_auth_digest_cleanup(digest);
       return CURLE_NOT_BUILT_IN;
     }
-    if (result)
+    if (result) {
+      Curl_auth_digest_cleanup(digest);
       return result;
+    }
   }
   return CURLE_OK;
 }

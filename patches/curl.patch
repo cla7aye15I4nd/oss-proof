@@ -1,7 +1,7 @@
-From 771deb7b0838f8eb7d050a7864957bdf05d185b7 Mon Sep 17 00:00:00 2001
+From e448dd923b703c04a4ad1437af2fdf9c14e452ef Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:44:25 -0800
-Subject: [PATCH 01/11] urlapi: check base pointer and length before computing
+Subject: [PATCH 01/17] urlapi: check base pointer and length before computing
  protsep
 
 In redirect_url(), protsep was computed as base + strlen(scheme) + 3
@@ -56,10 +56,10 @@ index e0b81d9..570b92a 100644
 2.53.0
 
 
-From 6d2c6df39a65b473edb0e20b69a5ad1070ba1f6b Mon Sep 17 00:00:00 2001
+From c69770b418a2bad68d23476b122b6808f4a5af5f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:44:46 -0800
-Subject: [PATCH 02/11] imap: avoid out-of-bounds pointer arithmetic and read
+Subject: [PATCH 02/17] imap: avoid out-of-bounds pointer arithmetic and read
  in imap_matchresp
 
 In imap_matchresp(), checking line + cmd_len <= end forms an
@@ -106,10 +106,10 @@ index b1688e9..2c90fed 100644
 2.53.0
 
 
-From 68a923259837eddfe6e411794c199b3220ead883 Mon Sep 17 00:00:00 2001
+From 383952e9638c1d2e1bf78d389bcf734ddb00eb71 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:45:04 -0800
-Subject: [PATCH 03/11] curlx/inet_pton: avoid out-of-bounds pointer arithmetic
+Subject: [PATCH 03/17] curlx/inet_pton: avoid out-of-bounds pointer arithmetic
  in inet_pton6
 
 In inet_pton6(), the remaining-space checks tp + INT16SZ > endp and
@@ -159,10 +159,10 @@ index 352abc5..285164e 100644
 2.53.0
 
 
-From b1393343a5a8269ff66643c080dc5717cafde26d Mon Sep 17 00:00:00 2001
+From fc7727caaae0e7f75d602c98b8781990bc044275 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:45:23 -0800
-Subject: [PATCH 04/11] vauth/digest: make digestdata.nc unsigned to avoid
+Subject: [PATCH 04/17] vauth/digest: make digestdata.nc unsigned to avoid
  signed overflow
 
 In Curl_auth_create_digest_http_message(), digest->nc is incremented
@@ -218,10 +218,10 @@ index 850b2e2..92ce876 100644
 2.53.0
 
 
-From f81d7008a95c730e3588af20f77c386a1c8c99b1 Mon Sep 17 00:00:00 2001
+From f08e2d87c3d25c83cc65327256292641a294d5db Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:51:25 -0800
-Subject: [PATCH 05/11] strequal: check max before dereferencing *first in
+Subject: [PATCH 05/17] strequal: check max before dereferencing *first in
  ncasecompare
 
 In ncasecompare() (called by curl_strnequal()), the loop condition
@@ -254,10 +254,10 @@ index a352fda..843bfed 100644
 2.53.0
 
 
-From 59cc4acb5a3d80b4a4a9e36f168241c99cea8963 Mon Sep 17 00:00:00 2001
+From 75ce851891ccb17da15e20f5bf8a9da68b81c0f9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:57 -0800
-Subject: [PATCH 06/11] hash: use unsigned modulo in hash_socket to avoid
+Subject: [PATCH 06/17] hash: use unsigned modulo in hash_socket to avoid
  negative bucket index
 
 In hash_socket(), computing (size_t)(socket % (curl_socket_t)slots_num)
@@ -295,10 +295,10 @@ index f603300..a5faa15 100644
 2.53.0
 
 
-From f263e8cacb43859713df91feb532a1d960156858 Mon Sep 17 00:00:00 2001
+From 9ff577b1c30686127a1c6b5701cf4788771e4bc4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:57 -0800
-Subject: [PATCH 07/11] mprintf: prevent signed integer overflow in out_number
+Subject: [PATCH 07/17] mprintf: prevent signed integer overflow in out_number
  and normalize negative precision
 
 Two signed 32-bit integer overflows occur in curl_msnprintf() /
@@ -348,10 +348,10 @@ index e86b8db..282580f 100644
 2.53.0
 
 
-From c376dc06603287dcda720a5e223be14599cc6587 Mon Sep 17 00:00:00 2001
+From 9a263d5bf793265b15f00452335c60e7c4cd06ff Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:57 -0800
-Subject: [PATCH 08/11] mime: check for signed curl_off_t overflow in mime_size
+Subject: [PATCH 08/17] mime: check for signed curl_off_t overflow in mime_size
  and multipart_size
 
 In mime_size() and multipart_size(), adding header overhead, trailing
@@ -413,10 +413,10 @@ index 3158d2f..2acc6c4 100644
 2.53.0
 
 
-From 3c0725d1d525af132c7ea700ebb05dc18582d43d Mon Sep 17 00:00:00 2001
+From 0c6967ef7bbbc5c8be8f3bbb9936267cc23e73fa Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:58 -0800
-Subject: [PATCH 09/11] formdata: reject negative CURLFORM_NAMELENGTH and
+Subject: [PATCH 09/17] formdata: reject negative CURLFORM_NAMELENGTH and
  CURLFORM_BUFFERLENGTH
 
 Unlike CURLFORM_CONTENTSLENGTH and CURLFORM_CONTENTLEN, formadd() cast
@@ -473,10 +473,10 @@ index 7edb2b4..a1bb3a7 100644
 2.53.0
 
 
-From cd535d9eab0a1ea57df81f0fbabae10c37c6b9ae Mon Sep 17 00:00:00 2001
+From a77d29f3e4f79505086d6faf8ff4d496d3b3e143 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:58 -0800
-Subject: [PATCH 10/11] http1: bound custom_method comparison and backward
+Subject: [PATCH 10/17] http1: bound custom_method comparison and backward
  space scan in start_req
 
 In start_req(), comparing custom_method with
@@ -545,10 +545,10 @@ index 9589cc3..11ed6ff 100644
 2.53.0
 
 
-From 88109843647a65f6c58b4e256eaf8d088a2bcd7e Mon Sep 17 00:00:00 2001
+From 4767b2cba20a7b4ed52c310f7af8e3810094f597 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:58 -0800
-Subject: [PATCH 11/11] curlx/dynbuf: avoid null pointer write in
+Subject: [PATCH 11/17] curlx/dynbuf: avoid null pointer write in
  curlx_dyn_setlen on empty dynbuf
 
 Calling curlx_dyn_setlen(s, 0) on a freshly initialized or freed dynbuf
@@ -574,6 +574,513 @@ index 1e5ea51..44549ec 100644
    s->leng = set;
    s->bufr[s->leng] = 0;
    return CURLE_OK;
+-- 
+2.53.0
+
+
+From 102caa82bb9783649e3190e42344715e5439aa44 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:45 -0800
+Subject: [PATCH 12/17] urlapi: guard remaining length before dereferencing in
+ is_dot and dedotdotify
+
+is_dot() dereferenced *p without checking *clen, causing a heap
+out-of-bounds read and size_t underflow to SIZE_MAX when dedotdotify()
+invoked it with blen == 0 (for example on "/./" or prefix slices such
+as "/././" with clen == 3). dedotdotify() also dereferenced *dinput
+without checking dlen and evaluated ISSLASH(*p) before !blen.
+
+Check !*clen at entry to is_dot(), guard ISSLASH(*dinput) with dlen,
+and check !blen before ISSLASH(*p).
+---
+ lib/urlapi.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/lib/urlapi.c b/lib/urlapi.c
+index 570b92a..8e93ba8 100644
+--- a/lib/urlapi.c
++++ b/lib/urlapi.c
+@@ -895,6 +895,8 @@ CURLUcode Curl_url_set_authority(CURLU *u, const char *authority)
+ static bool is_dot(const char **str, size_t *clen)
+ {
+   const char *p = *str;
++  if(!*clen)
++    return FALSE;
+   if(*p == '.') {
+     (*str)++;
+     (*clen)--;
+@@ -977,7 +979,7 @@ UNITTEST int dedotdotify(const char *input, size_t clen, char **outp)
+   /* if the input buffer begins with a prefix of "../" or "./", then remove
+      that prefix from the input buffer; otherwise, */
+   if(is_dot(&dinput, &dlen)) {
+-    if(ISSLASH(*dinput)) {
++    if(dlen && ISSLASH(*dinput)) {
+       /* one dot followed by a slash */
+       input = dinput + 1;
+       clen = dlen - 1;
+@@ -1021,7 +1023,7 @@ UNITTEST int dedotdotify(const char *input, size_t clen, char **outp)
+            ".." is a complete path segment, then replace that prefix with "/"
+            in the input buffer and remove the last segment and its preceding
+            "/" (if any) from the output buffer; otherwise, */
+-        else if(is_dot(&p, &blen) && (ISSLASH(*p) || !blen)) {
++        else if(is_dot(&p, &blen) && (!blen || ISSLASH(*p))) {
+           /* remove the last segment from the output buffer */
+           size_t len = curlx_dyn_len(&out);
+           if(len) {
+-- 
+2.53.0
+
+
+From c37a1f50464ab3616660269f6dbbf62bab0f4a3e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:45 -0800
+Subject: [PATCH 13/17] vtls/hostcheck: bound hostname length before
+ Curl_host_is_ipnum check
+
+Curl_cert_hostcheck() accepts a hostname pointer and explicit hostlen
+without requiring null-termination, and hostmatch() may further decrement
+hostlen when stripping a trailing dot. Calling Curl_host_is_ipnum(hostname)
+directly read past hostname + hostlen into unallocated heap memory on
+non-null-terminated IP-like buffers and ignored the stripped trailing dot.
+
+Copy bounded hostnames shorter than 46 bytes without embedded NULs into a
+local null-terminated buffer before calling Curl_host_is_ipnum().
+---
+ lib/vtls/hostcheck.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/lib/vtls/hostcheck.c b/lib/vtls/hostcheck.c
+index 7abd842..7b7b179 100644
+--- a/lib/vtls/hostcheck.c
++++ b/lib/vtls/hostcheck.c
+@@ -74,6 +74,16 @@ static bool pmatch(const char *hostname, size_t hostlen,
+  * @unittest: 1397
+  */
+ 
++static bool host_is_ipnum(const char *hostname, size_t hostlen)
++{
++  char temp[46]; /* max IPv6 string length (45) + null terminator */
++  if(!hostlen || (hostlen >= sizeof(temp)) || memchr(hostname, '\0', hostlen))
++    return FALSE;
++  memcpy(temp, hostname, hostlen);
++  temp[hostlen] = 0;
++  return Curl_host_is_ipnum(temp);
++}
++
+ static bool hostmatch(const char *hostname,
+                       size_t hostlen,
+                       const char *pattern,
+@@ -97,7 +107,8 @@ static bool hostmatch(const char *hostname,
+     return pmatch(hostname, hostlen, pattern, patternlen);
+ 
+   /* detect host as IP address or starting with a dot and fail if so */
+-  else if(Curl_host_is_ipnum(hostname) || (hostlen > 0 && hostname[0] == '.'))
++  else if(host_is_ipnum(hostname, hostlen) ||
++          (hostlen > 0 && hostname[0] == '.'))
+     return FALSE;
+ 
+   /* We require at least 2 dots in the pattern to avoid too wide wildcard
+-- 
+2.53.0
+
+
+From 1b4247cd24d28c21efe410017c5d00572bce42e7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:45 -0800
+Subject: [PATCH 14/17] ftp: guard response length and start bound in
+ ftp_state_size_resp
+
+ftp_state_size_resp() passed len - 4 directly to memchr() without
+checking len > 4, wrapping to SIZE_MAX on short 213 responses and causing
+an out-of-bounds read crash. It also stepped fdigit backwards before start
+and evaluated ISDIGIT(fdigit[-1]) before checking (fdigit > start).
+
+Guard the 213 parser with buf && (len > 4), check fdigit > start before
+decrementing, and check (fdigit > start) before reading fdigit[-1].
+---
+ lib/ftp.c | 28 ++++++++++++++++------------
+ 1 file changed, 16 insertions(+), 12 deletions(-)
+
+diff --git a/lib/ftp.c b/lib/ftp.c
+index dc9ecf7..a51bcfe 100644
+--- a/lib/ftp.c
++++ b/lib/ftp.c
+@@ -2625,19 +2625,23 @@ static CURLcode ftp_state_size_resp(struct Curl_easy *data,
+     /* To allow servers to prepend "rubbish" in the response string, we scan
+        for all the digits at the end of the response and parse only those as a
+        number. */
+-    const char *start = &buf[4];
+-    const char *fdigit = memchr(start, '\r', len - 4);
+-    if(fdigit) {
+-      fdigit--;
+-      if(*fdigit == '\n')
+-        fdigit--;
+-      while(ISDIGIT(fdigit[-1]) && (fdigit > start))
+-        fdigit--;
++    if(buf && (len > 4)) {
++      const char *start = &buf[4];
++      const char *fdigit = memchr(start, '\r', len - 4);
++      if(fdigit) {
++        if(fdigit > start) {
++          fdigit--;
++          if((fdigit > start) && (*fdigit == '\n'))
++            fdigit--;
++          while((fdigit > start) && ISDIGIT(fdigit[-1]))
++            fdigit--;
++        }
++      }
++      else
++        fdigit = start;
++      if(curlx_str_number(&fdigit, &filesize, CURL_OFF_T_MAX))
++        filesize = -1; /* size remain unknown */
+     }
+-    else
+-      fdigit = start;
+-    if(curlx_str_number(&fdigit, &filesize, CURL_OFF_T_MAX))
+-      filesize = -1; /* size remain unknown */
+   }
+   else if(ftpcode == 550 && /* "No such file or directory" */
+           /* allow a SIZE failure for (resumed) uploads, when probing what
+-- 
+2.53.0
+
+
+From 4ba45ebaf0a0bc8ee021f32acfbb19a4f39bb6aa Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:45 -0800
+Subject: [PATCH 15/17] curlx/dynbuf: prevent size_t wraparound in dyn_nappend
+
+dyn_nappend() computed fit = len + idx + 1 before checking against
+s->toobig. When len >= SIZE_MAX - idx, fit wrapped around to a small
+value, bypassing the toobig limit and passing the huge len to memcpy().
+In addition, doubling a with a *= 2 could wrap when s->toobig > SIZE_MAX / 2.
+
+Check (len >= s->toobig) || (idx >= (s->toobig - len)) before computing
+fit, and clamp a to s->toobig before doubling when a > s->toobig / 2.
+---
+ lib/curlx/dynbuf.c | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/lib/curlx/dynbuf.c b/lib/curlx/dynbuf.c
+index 44549ec..5acaf6f 100644
+--- a/lib/curlx/dynbuf.c
++++ b/lib/curlx/dynbuf.c
+@@ -69,7 +69,7 @@ static CURLcode dyn_nappend(struct dynbuf *s,
+ {
+   size_t idx = s->leng;
+   size_t a = s->allc;
+-  size_t fit = len + idx + 1; /* new string + old string + zero byte */
++  size_t fit;
+ 
+   /* try to detect if there is rubbish in the struct */
+   DEBUGASSERT(s->init == DYNINIT);
+@@ -79,11 +79,12 @@ static CURLcode dyn_nappend(struct dynbuf *s,
+   DEBUGASSERT(a <= s->toobig);
+   DEBUGASSERT(!len || mem);
+ 
+-  if(fit > s->toobig) {
++  if((len >= s->toobig) || (idx >= (s->toobig - len))) {
+     curlx_dyn_free(s);
+     return CURLE_TOO_LARGE;
+   }
+-  else if(!a) {
++  fit = len + idx + 1; /* new string + old string + zero byte */
++  if(!a) {
+     DEBUGASSERT(!idx);
+     /* first invoke */
+     if(MIN_FIRST_ALLOC > s->toobig)
+@@ -94,8 +95,13 @@ static CURLcode dyn_nappend(struct dynbuf *s,
+       a = fit;
+   }
+   else {
+-    while(a < fit)
++    while(a < fit) {
++      if(a > (s->toobig / 2)) {
++        a = s->toobig;
++        break;
++      }
+       a *= 2;
++    }
+     if(a > s->toobig)
+       /* no point in allocating a larger buffer than this is allowed to use */
+       a = s->toobig;
+-- 
+2.53.0
+
+
+From 470acd90559574c279112754852879c73bdf9246 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:45 -0800
+Subject: [PATCH 16/17] ratelimit: prevent signed 64-bit integer overflows in
+ token wait and tuning
+
+Several 64-bit signed arithmetic operations in lib/ratelimit.c could
+overflow:
+- rlimit_update() and Curl_rlimit_next_step_ms() added r->spare_us to
+  elapsed_us when elapsed_us was TIMEDIFF_T_MAX.
+- rlimit_tune_steps() multiplied rate_per_step and burst_per_step by
+  mstep_inc and added the increment without checking INT64_MAX.
+- Curl_rlimit_wait_ms() negated r->tokens (UB when r->tokens == INT64_MIN,
+  which Curl_rlimit_drain() explicitly assigns), multiplied (-r->tokens)
+  by 100 and step_us by debt_pct without overflow checks, and adjusted
+  wait_us without saturating at TIMEDIFF_T_MAX.
+
+Use unsigned negation/scaling and saturate intermediate values at
+INT64_MAX / TIMEDIFF_T_MAX.
+---
+ lib/ratelimit.c | 68 +++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 57 insertions(+), 11 deletions(-)
+
+diff --git a/lib/ratelimit.c b/lib/ratelimit.c
+index 4634961..1289b6a 100644
+--- a/lib/ratelimit.c
++++ b/lib/ratelimit.c
+@@ -45,7 +45,10 @@ static void rlimit_update(struct Curl_rlimit *r,
+     return;
+   }
+ 
+-  elapsed_us += r->spare_us;
++  if(elapsed_us > (TIMEDIFF_T_MAX - r->spare_us))
++    elapsed_us = TIMEDIFF_T_MAX;
++  else
++    elapsed_us += r->spare_us;
+   if(elapsed_us < r->step_us)
+     return;
+ 
+@@ -135,14 +138,24 @@ static void rlimit_tune_steps(struct Curl_rlimit *r,
+     curl_off_t ms_unaccounted = (msteps % 1000);
+     curl_off_t mstep_inc = (ms_unaccounted / (msteps / 1000));
+     if(mstep_inc) {
+-      curl_off_t rate_inc = ((r->rate_per_step * mstep_inc) / 1000);
++      curl_off_t rate_inc = (r->rate_per_step > (INT64_MAX / mstep_inc)) ?
++        ((r->rate_per_step / 1000) * mstep_inc) :
++        ((r->rate_per_step * mstep_inc) / 1000);
+       if(rate_inc) {
+         r->step_us = CURL_US_PER_SEC + ((timediff_t)mstep_inc * 1000);
+-        r->rate_per_step += rate_inc;
++        if(rate_inc > (INT64_MAX - r->rate_per_step))
++          r->rate_per_step = INT64_MAX;
++        else
++          r->rate_per_step += rate_inc;
+         r->tokens = r->rate_per_step;
+         if(r->burst_per_step) {
+-          curl_off_t burst_inc = ((r->burst_per_step * mstep_inc) / 1000);
+-          if(burst_inc)
++          curl_off_t burst_inc =
++            (r->burst_per_step > (INT64_MAX / mstep_inc)) ?
++            ((r->burst_per_step / 1000) * mstep_inc) :
++            ((r->burst_per_step * mstep_inc) / 1000);
++          if(burst_inc > (INT64_MAX - r->burst_per_step))
++            r->burst_per_step = INT64_MAX;
++          else if(burst_inc)
+             r->burst_per_step += burst_inc;
+         }
+       }
+@@ -259,15 +272,39 @@ timediff_t Curl_rlimit_wait_ms(struct Curl_rlimit *r,
+    * Deduct `spare_us` and check against already elapsed time */
+   wait_us = r->step_us - r->spare_us;
+   if(r->tokens < 0) {
+-    curl_off_t debt_pct = ((-r->tokens) * 100 / r->rate_per_step);
+-    if(debt_pct)
+-      wait_us += (r->step_us * debt_pct / 100);
++    uint64_t debt = (uint64_t)0 - (uint64_t)r->tokens;
++    uint64_t rate = (uint64_t)r->rate_per_step;
++    uint64_t step = (uint64_t)r->step_us;
++    uint64_t debt_steps = debt / rate;
++    uint64_t extra_us;
++    if(debt_steps >= ((uint64_t)TIMEDIFF_T_MAX / step)) {
++      extra_us = (uint64_t)TIMEDIFF_T_MAX;
++    }
++    else {
++      uint64_t debt_pct = (debt > (UINT64_MAX / 100)) ?
++        (debt_steps * 100) : ((debt * 100) / rate);
++      if(debt_pct > (UINT64_MAX / step))
++        extra_us = (uint64_t)TIMEDIFF_T_MAX;
++      else
++        extra_us = (step * debt_pct) / 100;
++    }
++    if(extra_us >= (uint64_t)(TIMEDIFF_T_MAX - wait_us))
++      wait_us = TIMEDIFF_T_MAX;
++    else
++      wait_us += (timediff_t)extra_us;
+   }
+ 
+   elapsed_us = curlx_ptimediff_us(pts, &r->ts);
+   if(elapsed_us >= wait_us)
+     return 0;
+-  wait_us -= elapsed_us;
++  if(elapsed_us > 0)
++    wait_us -= elapsed_us;
++  else if(elapsed_us < (wait_us - TIMEDIFF_T_MAX))
++    wait_us = TIMEDIFF_T_MAX;
++  else
++    wait_us -= elapsed_us;
++  if(wait_us > (TIMEDIFF_T_MAX - 999))
++    return TIMEDIFF_T_MAX / 1000;
+   return (wait_us + 999) / 1000; /* in milliseconds */
+ }
+ 
+@@ -277,9 +314,18 @@ timediff_t Curl_rlimit_next_step_ms(struct Curl_rlimit *r,
+   if(!r->blocked && r->rate_per_step) {
+     timediff_t elapsed_us, next_us;
+ 
+-    elapsed_us = curlx_ptimediff_us(pts, &r->ts) + r->spare_us;
++    elapsed_us = curlx_ptimediff_us(pts, &r->ts);
++    if(elapsed_us > (TIMEDIFF_T_MAX - r->spare_us))
++      elapsed_us = TIMEDIFF_T_MAX;
++    else
++      elapsed_us += r->spare_us;
+     if(r->step_us > elapsed_us) {
+-      next_us = r->step_us - elapsed_us;
++      if((elapsed_us < 0) && (elapsed_us < (r->step_us - TIMEDIFF_T_MAX)))
++        next_us = TIMEDIFF_T_MAX;
++      else
++        next_us = r->step_us - elapsed_us;
++      if(next_us > (TIMEDIFF_T_MAX - 999))
++        return TIMEDIFF_T_MAX / 1000;
+       return (next_us + 999) / 1000; /* in milliseconds */
+     }
+   }
+-- 
+2.53.0
+
+
+From f20a9d13c4af6ebc12ce2ebbbc5466efa48217ca Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:45 -0800
+Subject: [PATCH 17/17] vauth/digest: clean up partial allocations on error in
+ Curl_auth_decode_digest_http_message
+
+Curl_auth_decode_digest_http_message() already called
+Curl_auth_digest_cleanup(digest) on unsupported-algorithm error paths,
+but returned directly without cleanup on CURLE_OUT_OF_MEMORY, unknown
+algorithm, missing nonce, stale mismatch, missing qop for session
+algorithms, and Curl_md5it() errors, leaking previously allocated
+nonce/realm/opaque/qop/algorithm strings.
+
+Call Curl_auth_digest_cleanup(digest) before every error return.
+---
+ lib/vauth/digest.c | 44 +++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 33 insertions(+), 11 deletions(-)
+
+diff --git a/lib/vauth/digest.c b/lib/vauth/digest.c
+index 92ce876..71c0ceb 100644
+--- a/lib/vauth/digest.c
++++ b/lib/vauth/digest.c
+@@ -585,8 +585,10 @@ CURLcode Curl_auth_decode_digest_http_message(const char *chlg,
+       if(curlx_str_casecompare2(&value, STRCONST("nonce"))) {
+         curlx_free(digest->nonce);
+         digest->nonce = curlx_strdup(content);
+-        if(!digest->nonce)
++        if(!digest->nonce) {
++          Curl_auth_digest_cleanup(digest);
+           return CURLE_OUT_OF_MEMORY;
++        }
+       }
+       else if(curlx_str_casecompare2(&value, STRCONST("stale"))) {
+         if(curl_strequal(content, "true")) {
+@@ -597,14 +599,18 @@ CURLcode Curl_auth_decode_digest_http_message(const char *chlg,
+       else if(curlx_str_casecompare2(&value, STRCONST("realm"))) {
+         curlx_free(digest->realm);
+         digest->realm = curlx_strdup(content);
+-        if(!digest->realm)
++        if(!digest->realm) {
++          Curl_auth_digest_cleanup(digest);
+           return CURLE_OUT_OF_MEMORY;
++        }
+       }
+       else if(curlx_str_casecompare2(&value, STRCONST("opaque"))) {
+         curlx_free(digest->opaque);
+         digest->opaque = curlx_strdup(content);
+-        if(!digest->opaque)
++        if(!digest->opaque) {
++          Curl_auth_digest_cleanup(digest);
+           return CURLE_OUT_OF_MEMORY;
++        }
+       }
+       else if(curlx_str_casecompare2(&value, STRCONST("qop"))) {
+         const char *token = content;
+@@ -629,21 +635,27 @@ CURLcode Curl_auth_decode_digest_http_message(const char *chlg,
+         if(foundAuth) {
+           curlx_free(digest->qop);
+           digest->qop = curlx_strdup(DIGEST_QOP_VALUE_STRING_AUTH);
+-          if(!digest->qop)
++          if(!digest->qop) {
++            Curl_auth_digest_cleanup(digest);
+             return CURLE_OUT_OF_MEMORY;
++          }
+         }
+         else if(foundAuthInt) {
+           curlx_free(digest->qop);
+           digest->qop = curlx_strdup(DIGEST_QOP_VALUE_STRING_AUTH_INT);
+-          if(!digest->qop)
++          if(!digest->qop) {
++            Curl_auth_digest_cleanup(digest);
+             return CURLE_OUT_OF_MEMORY;
++          }
+         }
+       }
+       else if(curlx_str_casecompare2(&value, STRCONST("algorithm"))) {
+         curlx_free(digest->algorithm);
+         digest->algorithm = curlx_strdup(content);
+-        if(!digest->algorithm)
++        if(!digest->algorithm) {
++          Curl_auth_digest_cleanup(digest);
+           return CURLE_OUT_OF_MEMORY;
++        }
+ 
+         if(curl_strequal(content, "MD5-sess")) {
+ #ifdef CURL_HAVE_MD5
+@@ -693,8 +705,10 @@ CURLcode Curl_auth_decode_digest_http_message(const char *chlg,
+           return CURLE_NOT_BUILT_IN;
+ #endif
+         }
+-        else
++        else {
++          Curl_auth_digest_cleanup(digest);
+           return CURLE_BAD_CONTENT_ENCODING;
++        }
+       }
+       else if(curlx_str_casecompare2(&value, STRCONST("userhash"))) {
+         if(curl_strequal(content, "true")) {
+@@ -718,16 +732,22 @@ CURLcode Curl_auth_decode_digest_http_message(const char *chlg,
+   /* We had a nonce since before, and we got another one now without
+      'stale=true'. This means we provided bad credentials in the previous
+      request */
+-  if(before && !digest->stale)
++  if(before && !digest->stale) {
++    Curl_auth_digest_cleanup(digest);
+     return CURLE_BAD_CONTENT_ENCODING;
++  }
+ 
+   /* We got this header without a nonce, that is a bad Digest line! */
+-  if(!digest->nonce)
++  if(!digest->nonce) {
++    Curl_auth_digest_cleanup(digest);
+     return CURLE_BAD_CONTENT_ENCODING;
++  }
+ 
+   /* "<algo>-sess" protocol versions require "auth" or "auth-int" qop */
+-  if(!digest->qop && (digest->algo & SESSION_ALGO))
++  if(!digest->qop && (digest->algo & SESSION_ALGO)) {
++    Curl_auth_digest_cleanup(digest);
+     return CURLE_BAD_CONTENT_ENCODING;
++  }
+ 
+ #ifdef CURL_HAVE_MD5
+   /* MD5 can be disabled at runtime (FIPS) */
+@@ -738,8 +758,10 @@ CURLcode Curl_auth_decode_digest_http_message(const char *chlg,
+       Curl_auth_digest_cleanup(digest); /* forget this challenge */
+       return CURLE_NOT_BUILT_IN;
+     }
+-    if(result)
++    if(result) {
++      Curl_auth_digest_cleanup(digest);
+       return result;
++    }
+   }
+ #endif
+ 
 -- 
 2.53.0
 

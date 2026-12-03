@@ -177,6 +177,8 @@ c_typedef ldap_int_thread_rdwr_t ldap_pvt_thread_rdwr_t;
 
 c_proto extern int ldap_pvt_thread_mutex_init(ldap_pvt_thread_mutex_t * mutex);
 
+c_proto extern int ldap_pvt_thread_mutex_destroy(ldap_pvt_thread_mutex_t * mutex);
+
 c_struct rewrite_action {
   struct rewrite_action * la_next;
   int la_type;
@@ -540,7 +542,14 @@ c_fn static int rewrite_parse_builtin_map(struct rewrite_info * info, const char
       return 80;
     }
     map->lb_private = map->lb_mapper->rm_config(fname, lineno, argc - 3, argv + 3);
+    if (map->lb_private == ((void *)0)) {
+      ldap_pvt_thread_mutex_destroy(&map->lb_mutex);
+      ber_memfree(map->lb_name);
+      ber_memfree(map);
+      return -1;
+    }
   } else {
+    ber_memfree(map->lb_name);
     ber_memfree(map);
     do {
       if ((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))) & (((-1))))
@@ -550,7 +559,16 @@ c_fn static int rewrite_parse_builtin_map(struct rewrite_info * info, const char
     } while (0);
     return -1;
   }
-  return rewrite_builtin_map_insert(info, map);
+  if (rewrite_builtin_map_insert(info, map) != 0) {
+    if (map->lb_mapper && map->lb_mapper->rm_destroy) {
+      map->lb_mapper->rm_destroy(map->lb_private);
+    }
+    ldap_pvt_thread_mutex_destroy(&map->lb_mutex);
+    ber_memfree(map->lb_name);
+    ber_memfree(map);
+    return -1;
+  }
+  return 0;
 }
 
 c_tu_end sourceTU

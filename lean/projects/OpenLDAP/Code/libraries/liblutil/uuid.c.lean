@@ -30,6 +30,9 @@ c_proto extern int lutil_uuidstr_from_normalized(char * uuid, size_t uuidlen, ch
 
 c_fn size_t lutil_uuidstr(char * buf, size_t len) {
   uuid_t uu;
+  if (buf == ((void *)0) || len < 37) {
+    return 0;
+  }
   uuid_generate(uu);
   uuid_unparse_lower(uu, buf);
   return strlen(buf);
@@ -39,8 +42,8 @@ c_fn int lutil_uuidstr_from_normalized(char * uuid, size_t uuidlen, char * buf, 
   unsigned char nibble;
   int i;
   int d = 0;
-  ((void)(sizeof(((uuid != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (uuid != ((void *)0)) { } else __assert_fail("uuid != NULL", "uuid.c", 393, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((buf != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (buf != ((void *)0)) { } else __assert_fail("buf != NULL", "uuid.c", 394, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((uuid != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (uuid != ((void *)0)) { } else __assert_fail("uuid != NULL", "uuid.c", 397, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((buf != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (buf != ((void *)0)) { } else __assert_fail("buf != NULL", "uuid.c", 398, __PRETTY_FUNCTION__); }));
   if (uuidlen != 16)
     return -1;
   if (buflen < 36)

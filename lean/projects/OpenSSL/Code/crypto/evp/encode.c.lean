@@ -193,6 +193,8 @@ c_fn void EVP_EncodeFinal(EVP_ENCODE_CTX * ctx, unsigned char * out, int * outl)
 
 c_fn int EVP_EncodeBlock(unsigned char * t, const unsigned char * f, int dlen) {
   int wrap_cnt = 0;
+  if (t == ((void *)0) || dlen < 0 || (dlen > 0 && f == ((void *)0)))
+    return 0;
   if (((OPENSSL_ia32cap_P[2] & (1U << 5)) != 0))
     return (int)encode_base64_avx2(((void *)0), t, f, dlen, 0, &wrap_cnt);
   return (int)evp_encodeblock_int(((void *)0), t, f, dlen, &wrap_cnt);
@@ -272,7 +274,7 @@ c_fn int EVP_DecodeUpdate(EVP_ENCODE_CTX * ctx, unsigned char * out, int * outl,
         rv = -1;
         goto end;
       }
-      (void)((n < (int)(sizeof((ctx->enc_data)))) ? 0 : (OPENSSL_die("assertion failed: n < (int)sizeof(ctx->enc_data)", "crypto/evp/encode.c", 351), 1));
+      (void)((n < (int)(sizeof((ctx->enc_data)))) ? 0 : (OPENSSL_die("assertion failed: n < (int)sizeof(ctx->enc_data)", "crypto/evp/encode.c", 353), 1));
       d[n++] = tmp;
     }
     if (n == 64) {
@@ -328,7 +330,7 @@ c_fn static int evp_decodeblock_int(EVP_ENCODE_CTX * ctx, unsigned char * t, con
   int d;
   unsigned long l;
   const unsigned char * table;
-  if (eof < -1 || eof > 2)
+  if (eof < -1 || eof > 2 || n < 0 || (n > 0 && (f == ((void *)0) || t == ((void *)0))))
     return -1;
   if (ctx != ((void *)0) && (ctx->flags & 2) != 0)
     table = srpdata_ascii2bin;
@@ -380,6 +382,8 @@ c_fn static int evp_decodeblock_int(EVP_ENCODE_CTX * ctx, unsigned char * t, con
 }
 
 c_fn int EVP_DecodeBlock(unsigned char * t, const unsigned char * f, int n) {
+  if (n < 0 || (n > 0 && (f == ((void *)0) || t == ((void *)0))))
+    return -1;
   if (((OPENSSL_ia32cap_P[2] & (1U << 5)) != 0) && n >= 64) {
     const unsigned char * fx = f;
     int nx = evp_decodeblock_trim(&fx, n, data_ascii2bin);

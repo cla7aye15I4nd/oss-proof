@@ -1,7 +1,7 @@
-From 3cb1b4014b096f23b20b96d3cebc14cd3a3e360d Mon Sep 17 00:00:00 2001
+From d3a81f4bdce4b17a978d770cdb4a9912d46b07af Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 01/18] evp: fix off-by-one OOB read, NULL dereference, and
+Subject: [PATCH 01/23] evp: fix off-by-one OOB read, NULL dereference, and
  dangling pointer in keygen_info
 
 In EVP_PKEY_CTX_get_keygen_info(), the bounds check
@@ -70,10 +70,10 @@ index c8ca005..9a22295 100644
 2.53.0
 
 
-From 31f607d3c0be54d12d2b2a552038fb21c62ce391 Mon Sep 17 00:00:00 2001
+From b14f41cb9546c48c0d47e4ca296cbf77df2cf1d3 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 02/18] cms: fix signed left-shift UB in
+Subject: [PATCH 02/23] cms: fix signed left-shift UB in
  CMS_SharedInfo_encode()
 
 CMS_SharedInfo_encode() computes the 32-bit big-endian bit length by executing
@@ -118,10 +118,10 @@ index 4381651..4620693 100644
 2.53.0
 
 
-From 702db9b303410433c7b9015fa404541191a97a17 Mon Sep 17 00:00:00 2001
+From fccd97947304f81d6825fc2d84dbe20f99c0632c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 03/18] asn1: reject num < -1 and NULL buf in a2d_ASN1_OBJECT()
+Subject: [PATCH 03/23] asn1: reject num < -1 and NULL buf in a2d_ASN1_OBJECT()
 
 a2d_ASN1_OBJECT() only handled num == 0 and num == -1 before dereferencing buf
 and executing `num--`. Passing num == INT_MIN caused signed integer underflow
@@ -151,10 +151,10 @@ index 126636d..48673cb 100644
 2.53.0
 
 
-From 4bb578f9b9b1bcfd2155597b299f3347af018fa3 Mon Sep 17 00:00:00 2001
+From e7838e944ea1c3940dd7304cf5a0d5f47eb6a5e7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 04/18] asn1: fix memory leak in a2i_ASN1_INTEGER() and
+Subject: [PATCH 04/23] asn1: fix memory leak in a2i_ASN1_INTEGER() and
  a2i_ASN1_STRING()
 
 Both a2i_ASN1_INTEGER() and a2i_ASN1_STRING() assigned `bs->data = s` directly
@@ -201,10 +201,10 @@ index 3b96f91..6604372 100644
 2.53.0
 
 
-From f3a674260ef7fa16c09e4691d00d1bf29fcf0303 Mon Sep 17 00:00:00 2001
+From ddd526bac09148c1c0620e01c449ed5d00fb4c9c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 05/18] pem: fix negative-size memcpy in PEM_def_callback and
+Subject: [PATCH 05/23] pem: fix negative-size memcpy in PEM_def_callback and
  buffer underflow writes in PEM_proc_type/PEM_dek_info
 
 In PEM_def_callback(), passing num < 0 with non-NULL userdata caused
@@ -295,10 +295,10 @@ index 6c6df85..4d81a0e 100644
 2.53.0
 
 
-From 1918d2fc576ab44d9e84f592c7d9cf391c8dab1a Mon Sep 17 00:00:00 2001
+From 30399b08e58659e11a4d4aa330e9561d1d7fb268 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 06/18] ssl/ui: fix incompatible function-pointer call UB in
+Subject: [PATCH 06/23] ssl/ui: fix incompatible function-pointer call UB in
  ssl3_cbc_digest_record and UI_process
 
 Calling a function through a pointer of an incompatible type violates C99
@@ -434,10 +434,10 @@ index 3f7ecfd..c4f7abe 100644
 2.53.0
 
 
-From b5ae66dbee3459f3f278460628d954f24a658fb7 Mon Sep 17 00:00:00 2001
+From c37ffce81f11fc0bd61992f90c318a7f9de7cd8a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:04:48 -0800
-Subject: [PATCH 07/18] providers/encode_decode: fix incompatible
+Subject: [PATCH 07/23] providers/encode_decode: fix incompatible
  function-pointer call UB in MSBLOB and PVK codecs
 
 Calling functions through pointers of incompatible types violates C99
@@ -591,10 +591,10 @@ index a530182..666b119 100644
 2.53.0
 
 
-From a90ac2c3f455cc21c2212d2a0c5ae4bb894acf92 Mon Sep 17 00:00:00 2001
+From 0151c5b3bd49a8db5a60e4b219d46e07f79534e0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:09 -0800
-Subject: [PATCH 08/18] ssl: fix OOB read and NULL dereference in SSL_trace()
+Subject: [PATCH 08/23] ssl: fix OOB read and NULL dereference in SSL_trace()
 
 In ssl/t1_trce.c:
 
@@ -660,10 +660,10 @@ index d9e6c9f..1ded2ca 100644
 2.53.0
 
 
-From 8ef0887c263d59c8aca8946c1308e6b92dd0ba63 Mon Sep 17 00:00:00 2001
+From 0a0e7396f4f543a6c0d5c5d8bd29b59185ed0775 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:33 -0800
-Subject: [PATCH 09/18] bio: fix negative-size memcpy/malloc, OOB write, and
+Subject: [PATCH 09/23] bio: fix negative-size memcpy/malloc, OOB write, and
  infinite loop in bf_buff and bss_mem
 
 In crypto/bio/bf_buff.c and crypto/bio/bss_mem.c:
@@ -778,10 +778,10 @@ index b39f186..ab5b90d 100644
 2.53.0
 
 
-From a320b3ec54754770d125c2e93b045e05784788b8 Mon Sep 17 00:00:00 2001
+From 01d1711d3c7bd4e1a8da167ff1c633355d2768ab Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 10/18] evp: reject negative lengths before size_t conversion
+Subject: [PATCH 10/23] evp: reject negative lengths before size_t conversion
  in PBKDF2 and PBE
 
 In ossl_pkcs5_pbkdf2_hmac_ex() (PKCS5_PBKDF2_HMAC / PKCS5_PBKDF2_HMAC_SHA1)
@@ -854,10 +854,10 @@ index c7a12e5..fa0b96e 100644
 2.53.0
 
 
-From d55354edac9036ffd663d344f784dc51b6671529 Mon Sep 17 00:00:00 2001
+From 71679b6da85f0c2f159dea22c1bc65f34b52fee4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 11/18] bn: avoid one-before-start / NULL-1 pointer arithmetic
+Subject: [PATCH 11/23] bn: avoid one-before-start / NULL-1 pointer arithmetic
  in bn2binpad()
 
 In bn2binpad() (called by BN_bn2bin, BN_bn2binpad, BN_signed_bn2bin), when
@@ -891,10 +891,10 @@ index 494561b..8e358b7 100644
 2.53.0
 
 
-From e4709dfa7f14696333bf8ecb936ba76885ef3ece Mon Sep 17 00:00:00 2001
+From 70d725dc833057462789d2b40b785867c8f941cb Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 12/18] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
+Subject: [PATCH 12/23] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
  in PKCS7_{SIGNER,RECIP}_INFO_set
 
 PKCS7_SIGNER_INFO_set() incremented the reference count of pkey and
@@ -934,10 +934,10 @@ index b1ac74d..c7fe4c3 100644
 2.53.0
 
 
-From 6fa161c4d467d9335ea6f2a27505326481244727 Mon Sep 17 00:00:00 2001
+From 1658447b2f5ac65670c1014a49ddb4fbb1ec2b53 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:14:57 -0800
-Subject: [PATCH 13/18] x509: fix negative-length OOB write and INT_MIN
+Subject: [PATCH 13/23] x509: fix negative-length OOB write and INT_MIN
  underflow in X509_NAME_oneline()
 
 In X509_NAME_oneline(), when buf != NULL, the length guard only checked
@@ -971,10 +971,10 @@ index e2924a6..fddbdea 100644
 2.53.0
 
 
-From 304c9e28d83104ba2f68d87ed4ea6ab2404e3ec3 Mon Sep 17 00:00:00 2001
+From d625a78000b18e143d3bb77f7c479e4283e9221b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:14:57 -0800
-Subject: [PATCH 14/18] x509: fix signed overflow and NULL memcpy in
+Subject: [PATCH 14/23] x509: fix signed overflow and NULL memcpy in
  make_addressPrefix()
 
 In make_addressPrefix() (reached via public X509v3_addr_add_prefix()),
@@ -1023,10 +1023,10 @@ index 7c4081b..43cb55a 100644
 2.53.0
 
 
-From f3787a58e8d026dc6e924192a21d6bb0535f746e Mon Sep 17 00:00:00 2001
+From a8128b6953ed78a1c432ee01821ee2d0a7ca9bd3 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:14:57 -0800
-Subject: [PATCH 15/18] pkcs12: reject negative lengths and signed overflow in
+Subject: [PATCH 15/23] pkcs12: reject negative lengths and signed overflow in
  keygen, PBE, and UTF-8 helpers
 
 In crypto/pkcs12/:
@@ -1172,10 +1172,10 @@ index 3013ef8..4bc17f9 100644
 2.53.0
 
 
-From 6505507d96bd0809afe0b026362bb482d26d6b81 Mon Sep 17 00:00:00 2001
+From df813f4fc289b96370104e8f5ee80feb3e339353 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:14:57 -0800
-Subject: [PATCH 16/18] ct: fix X509 reference leaks on re-set and NULL
+Subject: [PATCH 16/23] ct: fix X509 reference leaks on re-set and NULL
  dereferences in CT_POLICY_EVAL_CTX
 
 CT_POLICY_EVAL_CTX_set1_cert() and CT_POLICY_EVAL_CTX_set1_issuer()
@@ -1220,10 +1220,10 @@ index c7b8d8d..86d2f50 100644
 2.53.0
 
 
-From 69b6d8e06d2ba9a5a41de149267ac7f6921d4ab2 Mon Sep 17 00:00:00 2001
+From 1a1864bff1aee2b0e36fe17e425c0d546d087385 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:14:57 -0800
-Subject: [PATCH 17/18] crmf/ocsp: fix memory leaks on overwrite in
+Subject: [PATCH 17/23] crmf/ocsp: fix memory leaks on overwrite in
  OSSL_CRMF_MSG_set0_validity and OCSP_request_sign
 
 1. In crypto/crmf/crmf_lib.c, OSSL_CRMF_MSG_set0_validity() allocated a
@@ -1275,10 +1275,10 @@ index 5467bde..96ed4b4 100644
 2.53.0
 
 
-From 7bdb6cac51578201061d65b91af7ace1c59cda05 Mon Sep 17 00:00:00 2001
+From 41b39a825db9bc2405b8755d8993926e7618882c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:14:57 -0800
-Subject: [PATCH 18/18] ssl/quic: fix NULL pointer dereferences in SSL_is_tls()
+Subject: [PATCH 18/23] ssl/quic: fix NULL pointer dereferences in SSL_is_tls()
  and SSL_set_quic_tls_cbs()
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -1338,6 +1338,344 @@ index 5c2df1f..78a597a 100644
 -
      return SSL_CONNECTION_IS_DTLS(sc) ? 0 : 1;
  }
+ 
+-- 
+2.53.0
+
+
+From 7e95b1e36e9ee49b465708276c25d9f13f53c412 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:09:21 -0800
+Subject: [PATCH 19/23] conf: fix UAF/double-free in _CONF_new_section and
+ _CONF_free_data, and NULL deref in NCONF_get_section_names
+
+1. In _CONF_new_section(), inserting a section name that already exists
+   in conf->data caused lh_CONF_VALUE_insert() to replace the existing
+   entry vv with v and return vv. The error check `if (vv != NULL)` then
+   jumped to err: and freed v (sk, v->section, v) while v remained stored
+   in conf->data, leaving a dangling pointer and leaking vv. Any
+   subsequent lookup (_CONF_get_section) or cleanup (NCONF_free) triggered
+   a heap-use-after-free and double-free (confirmed by Clang ASan). Check
+   for NULL arguments, reject existing sections via _CONF_get_section()
+   before inserting, and bound strlen(section) < INT_MAX.
+2. In _CONF_free_data(), conf->includedir and conf->data were freed
+   without resetting either pointer to NULL. Calling NCONF_free_data()
+   followed by NCONF_free() (or calling _CONF_free_data() twice) triggered
+   a heap-use-after-free and double-free (confirmed by Clang ASan). Clear
+   both pointers after freeing.
+3. In NCONF_get_section_names(), cnf->data was dereferenced without
+   checking cnf == NULL (confirmed by Clang UBSan). Reject NULL cnf with
+   CONF_R_NO_CONF and skip iteration when cnf->data == NULL.
+---
+ crypto/conf/conf_api.c | 16 ++++++++++++----
+ crypto/conf/conf_lib.c | 10 ++++++++--
+ 2 files changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/crypto/conf/conf_api.c b/crypto/conf/conf_api.c
+index 01bb1a4..b501d9b 100644
+--- a/crypto/conf/conf_api.c
++++ b/crypto/conf/conf_api.c
+@@ -144,6 +144,7 @@ void _CONF_free_data(CONF *conf)
+         return;
+ 
+     OPENSSL_free(conf->includedir);
++    conf->includedir = NULL;
+     if (conf->data == NULL)
+         return;
+ 
+@@ -158,6 +159,7 @@ void _CONF_free_data(CONF *conf)
+ 
+     lh_CONF_VALUE_doall(conf->data, value_free_stack_doall);
+     lh_CONF_VALUE_free(conf->data);
++    conf->data = NULL;
+ }
+ 
+ static void value_free_hash(const CONF_VALUE *a, LHASH_OF(CONF_VALUE) *conf)
+@@ -190,18 +192,24 @@ static void value_free_stack_doall(CONF_VALUE *a)
+ CONF_VALUE *_CONF_new_section(CONF *conf, const char *section)
+ {
+     STACK_OF(CONF_VALUE) *sk = NULL;
+-    int i;
++    size_t len;
+     CONF_VALUE *v = NULL, *vv;
+ 
++    if (conf == NULL || conf->data == NULL || section == NULL)
++        return NULL;
++    if (_CONF_get_section(conf, section) != NULL)
++        return NULL;
++    len = strlen(section);
++    if (len >= INT_MAX)
++        return NULL;
+     if ((sk = sk_CONF_VALUE_new_null()) == NULL)
+         goto err;
+     if ((v = OPENSSL_malloc(sizeof(*v))) == NULL)
+         goto err;
+-    i = (int)strlen(section) + 1;
+-    if ((v->section = OPENSSL_malloc(i)) == NULL)
++    if ((v->section = OPENSSL_malloc(len + 1)) == NULL)
+         goto err;
+ 
+-    memcpy(v->section, section, i);
++    memcpy(v->section, section, len + 1);
+     v->name = NULL;
+     v->value = (char *)sk;
+ 
+diff --git a/crypto/conf/conf_lib.c b/crypto/conf/conf_lib.c
+index 3bd7501..7cc77b7 100644
+--- a/crypto/conf/conf_lib.c
++++ b/crypto/conf/conf_lib.c
+@@ -241,10 +241,16 @@ STACK_OF(OPENSSL_CSTRING) *NCONF_get_section_names(const CONF *cnf)
+ {
+     SECTION_NAMES *names;
+ 
++    if (cnf == NULL) {
++        ERR_raise(ERR_LIB_CONF, CONF_R_NO_CONF);
++        return NULL;
++    }
+     if ((names = sk_OPENSSL_CSTRING_new(section_name_cmp)) == NULL)
+         return NULL;
+-    lh_CONF_VALUE_doall_SECTION_NAMES(cnf->data, collect_section_name, names);
+-    sk_OPENSSL_CSTRING_sort(names);
++    if (cnf->data != NULL) {
++        lh_CONF_VALUE_doall_SECTION_NAMES(cnf->data, collect_section_name, names);
++        sk_OPENSSL_CSTRING_sort(names);
++    }
+     return names;
+ }
+ 
+-- 
+2.53.0
+
+
+From 59b2b3f76cc9745b2293bde69c47e7938438702f Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:09:39 -0800
+Subject: [PATCH 20/23] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
+ ITAV constructors
+
+1. In OSSL_CMP_ITAV_new_rootCaKeyUpdate(), OSSL_CMP_ROOTCAKEYUPDATE_new()
+   pre-allocates an X509 for the ASN1_SIMPLE field upd->newWithNew.
+   Assigning `upd->newWithNew = X509_dup(newWithNew)` overwrote the
+   pre-allocated X509 without freeing it, unconditionally leaking an X509
+   on every call (confirmed by Clang LeakSanitizer). Free upd->newWithNew
+   after duplicating newWithNew.
+2. In OSSL_CMP_ITAV_new0_certReqTemplate(), OSSL_CMP_CERTREQTEMPLATE_new()
+   pre-allocates an OSSL_CRMF_CERTTEMPLATE for the ASN1_SIMPLE field
+   tmpl->certTemplate. Assigning `tmpl->certTemplate = certTemplate`
+   overwrote it without freeing, unconditionally leaking an
+   OSSL_CRMF_CERTTEMPLATE on every call (confirmed by Clang
+   LeakSanitizer). Free the pre-allocated tmpl->certTemplate first.
+3. In OSSL_CMP_ITAV_new_crls(), the error path called
+   OPENSSL_free(crl_copy) instead of X509_CRL_free(crl_copy), leaking the
+   internal fields of the duplicated X509_CRL if sk_X509_CRL_push() fails.
+---
+ crypto/cmp/cmp_asn.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/crypto/cmp/cmp_asn.c b/crypto/cmp/cmp_asn.c
+index f088ed9..cdd833f 100644
+--- a/crypto/cmp/cmp_asn.c
++++ b/crypto/cmp/cmp_asn.c
+@@ -321,12 +321,16 @@ OSSL_CMP_ITAV *OSSL_CMP_ITAV_new_rootCaKeyUpdate(const X509 *newWithNew,
+     OSSL_CMP_ROOTCAKEYUPDATE *upd = NULL;
+ 
+     if (newWithNew != NULL) {
++        X509 *dup;
++
+         upd = OSSL_CMP_ROOTCAKEYUPDATE_new();
+         if (upd == NULL)
+             return NULL;
+ 
+-        if ((upd->newWithNew = X509_dup(newWithNew)) == NULL)
++        if ((dup = X509_dup(newWithNew)) == NULL)
+             goto err;
++        X509_free(upd->newWithNew);
++        upd->newWithNew = dup;
+         if (newWithOld != NULL
+             && (upd->newWithOld = X509_dup(newWithOld)) == NULL)
+             goto err;
+@@ -392,6 +396,7 @@ OSSL_CMP_ITAV
+         return NULL;
+     }
+     itav->infoValue.certReqTemplate = tmpl;
++    OSSL_CRMF_CERTTEMPLATE_free(tmpl->certTemplate);
+     tmpl->certTemplate = certTemplate;
+     tmpl->keySpec = keySpec;
+     return itav;
+@@ -805,7 +810,7 @@ OSSL_CMP_ITAV *OSSL_CMP_ITAV_new_crls(const X509_CRL *crl)
+     return itav;
+ 
+ err:
+-    OPENSSL_free(crl_copy);
++    X509_CRL_free(crl_copy);
+     sk_X509_CRL_free(crls);
+     OSSL_CMP_ITAV_free(itav);
+     return NULL;
+-- 
+2.53.0
+
+
+From 5ff367990283f4a6488f4cf2cb47b91c75da2db0 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:04 -0800
+Subject: [PATCH 21/23] evp: reject negative lengths and NULL pointers in
+ EVP_DecodeBlock and EVP_EncodeBlock
+
+1. In evp_decodeblock_int() (reached via public EVP_DecodeBlock()), negative
+   lengths were not rejected:
+   - Passing n == INT_MIN passed `n % 4 != 0` and hit `for (i = 0; i < n - 4; i += 4)`,
+     triggering signed integer underflow UB (confirmed by Clang UBSan:
+     -2147483648 - 4) and wrapping the loop bound to INT_MAX - 3.
+   - Passing n == -4 passed `n % 4 != 0`, skipped the loop, and read 4 bytes
+     out of bounds from f and wrote 3 bytes out of bounds to t (confirmed by
+     Clang ASan heap-buffer-overflow).
+   - Passing NULL f or t with n > 0 dereferenced NULL in evp_decodeblock_trim()
+     (confirmed by Clang UBSan).
+2. In EVP_EncodeBlock(), passing t == NULL, dlen < 0, or f == NULL with
+   dlen > 0 dereferenced NULL in evp_encodeblock_int() / encode_base64_avx2()
+   (confirmed by Clang UBSan).
+
+Reject negative lengths and NULL pointers when length > 0 in EVP_DecodeBlock(),
+evp_decodeblock_int(), and EVP_EncodeBlock().
+---
+ crypto/evp/encode.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/crypto/evp/encode.c b/crypto/evp/encode.c
+index 5f6739d..ef8378d 100644
+--- a/crypto/evp/encode.c
++++ b/crypto/evp/encode.c
+@@ -229,6 +229,8 @@ int EVP_EncodeBlock(unsigned char *t, const unsigned char *f, int dlen)
+ {
+     int wrap_cnt = 0;
+ 
++    if (t == NULL || dlen < 0 || (dlen > 0 && f == NULL))
++        return 0;
+ #ifdef HAVE_AVX2
+     if (HAVE_AVX2())
+         return (int)encode_base64_avx2(NULL, t, f, dlen, 0, &wrap_cnt);
+@@ -421,7 +423,7 @@ static int evp_decodeblock_int(EVP_ENCODE_CTX *ctx, unsigned char *t,
+     unsigned long l;
+     const unsigned char *table;
+ 
+-    if (eof < -1 || eof > 2)
++    if (eof < -1 || eof > 2 || n < 0 || (n > 0 && (f == NULL || t == NULL)))
+         return -1;
+ 
+     if (ctx != NULL && (ctx->flags & EVP_ENCODE_CTX_USE_SRP_ALPHABET) != 0)
+@@ -484,6 +486,8 @@ static int evp_decodeblock_int(EVP_ENCODE_CTX *ctx, unsigned char *t,
+ 
+ int EVP_DecodeBlock(unsigned char *t, const unsigned char *f, int n)
+ {
++    if (n < 0 || (n > 0 && (f == NULL || t == NULL)))
++        return -1;
+ #ifdef HAVE_AVX2
+     if (HAVE_AVX2() && n >= 64) {
+         const unsigned char *fx = f;
+-- 
+2.53.0
+
+
+From 26d2e40e4cbb4e0795de0a5de0317da63edb67f1 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:10:37 -0800
+Subject: [PATCH 22/23] ssl/ech: fix signed time_t overflow in
+ OSSL_ECHSTORE_flush_keys and NULL/leak in write_pem
+
+1. In OSSL_ECHSTORE_flush_keys(), `ee->loadtime + age <= now` performed
+   unchecked signed time_t addition. Passing a large positive age (such
+   as LONG_MAX) triggered signed integer overflow UB (confirmed by Clang
+   UBSan) and wrapped the sum negative, erroneously flushing valid
+   unexpired keys. Guard against both positive and negative time_t
+   overflow before adding age to ee->loadtime.
+2. In OSSL_ECHSTORE_write_pem(), out == NULL was not checked, causing a
+   NULL BIO dereference in PEM_write_bio_PrivateKey() / BIO_up_ref()
+   (confirmed by Clang UBSan). In the OSSL_ECHSTORE_ALL loop, an invalid
+   entry also returned 0 directly instead of jumping to err:, leaking
+   epkt and epkt_mem. Reject out == NULL and use goto err on entry errors.
+---
+ ssl/ech/ech_store.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/ssl/ech/ech_store.c b/ssl/ech/ech_store.c
+index b4bf203..a8d6162 100644
+--- a/ssl/ech/ech_store.c
++++ b/ssl/ech/ech_store.c
+@@ -853,7 +853,7 @@ int OSSL_ECHSTORE_write_pem(OSSL_ECHSTORE *es, int index, BIO *out)
+     BUF_MEM *epkt_mem = NULL;
+     size_t allencoded_len;
+ 
+-    if (es == NULL) {
++    if (es == NULL || out == NULL) {
+         ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT);
+         return 0;
+     }
+@@ -905,7 +905,7 @@ int OSSL_ECHSTORE_write_pem(OSSL_ECHSTORE *es, int index, BIO *out)
+             ee = sk_OSSL_ECHSTORE_ENTRY_value(es->entries, chosen);
+             if (ee == NULL || ee->encoded == NULL) {
+                 ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT);
+-                return 0;
++                goto err;
+             }
+             if (!WPACKET_memcpy(&epkt, ee->encoded, ee->encoded_len)) {
+                 ERR_raise(ERR_LIB_SSL, ERR_R_INTERNAL_ERROR);
+@@ -1184,7 +1184,10 @@ int OSSL_ECHSTORE_flush_keys(OSSL_ECHSTORE *es, time_t age)
+             ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT);
+             return 0;
+         }
+-        if (ee->keyshare != NULL && ee->loadtime + age <= now) {
++        if (ee->keyshare != NULL
++            && ((age < 0 && ee->loadtime < LONG_MIN - age)
++                || (!(age > 0 && ee->loadtime > LONG_MAX - age)
++                    && ee->loadtime + age <= now))) {
+             ossl_echstore_entry_free(ee);
+             sk_OSSL_ECHSTORE_ENTRY_delete(es->entries, i);
+         }
+-- 
+2.53.0
+
+
+From dac1b7110d7ea770e0a211da9c74fa5f9f769a4b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:11:00 -0800
+Subject: [PATCH 23/23] ssl/srtp: reject NULL SSL_CTX and NULL profiles in SRTP
+ setters
+
+1. In SSL_CTX_set_tlsext_use_srtp(), ctx->method was dereferenced without
+   checking ctx == NULL (confirmed by Clang UBSan).
+2. In ssl_ctx_make_profiles() (reached via both SSL_CTX_set_tlsext_use_srtp()
+   and SSL_set_tlsext_use_srtp()), passing profiles == NULL passed NULL to
+   strchr() (confirmed by Clang UBSan).
+
+Reject NULL ctx, profiles_string, or out pointer cleanly with return 1.
+---
+ ssl/d1_srtp.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/ssl/d1_srtp.c b/ssl/d1_srtp.c
+index d096a05..b8360f9 100644
+--- a/ssl/d1_srtp.c
++++ b/ssl/d1_srtp.c
+@@ -100,6 +100,11 @@ static int ssl_ctx_make_profiles(const char *profiles_string,
+     char *ptr = (char *)profiles_string;
+     const SRTP_PROTECTION_PROFILE *p;
+ 
++    if (profiles_string == NULL || out == NULL) {
++        ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_NULL_PARAMETER);
++        return 1;
++    }
++
+     if ((profiles = sk_SRTP_PROTECTION_PROFILE_new_null()) == NULL) {
+         ERR_raise(ERR_LIB_SSL, SSL_R_SRTP_COULD_NOT_ALLOCATE_PROFILES);
+         return 1;
+@@ -142,6 +147,8 @@ err:
+ 
+ int SSL_CTX_set_tlsext_use_srtp(SSL_CTX *ctx, const char *profiles)
+ {
++    if (ctx == NULL || profiles == NULL)
++        return 1;
+     if (IS_QUIC_METHOD(ctx->method))
+         return 1;
  
 -- 
 2.53.0
