@@ -147,7 +147,7 @@ theorem wp_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} 
     {m : Mem} {os : OSState} {k : Cont} {Φ : Val → Mem → OSState → Prop}
     (hd : stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
-    (hco : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
+    (hco : coerceInternalArgs m fnTy fn argVals = some coerced)
     (hex : ∃ base callEnv callBlks m',
       pushCallParams prog.tags m base 0
         (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] =

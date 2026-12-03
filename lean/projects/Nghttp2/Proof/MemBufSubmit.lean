@@ -288,6 +288,7 @@ private theorem wp_call_fixedF {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
     {P : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
     (hd : stepDet prog cfg s = some (.callFn f fnTy argVals [] .returnVal env [] m os (.stop rt)))
     (hfn : prog.fns f = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hva : fn.variadic = false)
     (hco : coerceCallArgs m (fn.params.map (·.ty)) false argVals = some args)
     (hscalar : paramsAllScalar fn.params = true)
@@ -317,7 +318,7 @@ private theorem wp_call_fixedF {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
     rw [← htake] at hwit
     refine ⟨hnu, fun v m os heq => False.elim (hnr v m os heq), ?_⟩
     intro s' hstep
-    obtain ⟨base, callEnv, callBlks, m1, hp, rfl⟩ := step_call_internal_inv hd hfn hco' hwit hstep
+    obtain ⟨base, callEnv, callBlks, m1, hp, rfl⟩ := step_call_internal_inv hd hfn hsig hco' hwit hstep
     rw [htake] at hp
     obtain ⟨newBlks, rfl, rfl, hs1⟩ := hpush base callEnv callBlks m1 hp
     rw [List.append_nil]
@@ -1433,7 +1434,7 @@ theorem buf_calls {gb sb str eb prog env m0 os0}
            PointsToRW linked.tags b (o + 32) u8PtrTy beg)
           (frameHalfPCM m (writes [.ptr b (Int64.ofInt (o : Int))])) ∧ rv = .void) := by
       intro n
-      refine wp_call_fixedF hd hfn rfl hco (by simp [bufTU_fn_nghttp2_buf_wrap_init, paramsAllScalar, scalarKind?, CTy.unqual]) hSt0 ?_
+      refine wp_call_fixedF hd hfn (by decide +kernel) rfl hco (by simp [bufTU_fn_nghttp2_buf_wrap_init, paramsAllScalar, scalarKind?, CTy.unqual]) hSt0 ?_
       intro i m1 newBlks _ _ hSt1
       refine buf_wrap_init_body bufTy_field_begin bufTy_field_end bufTy_field_pos bufTy_field_last bufTy_field_mark hLiveB hSt1 ?_
       intro rv m' os' hsPost
@@ -1618,7 +1619,7 @@ theorem buf_calls {gb sb str eb prog env m0 os0}
     have hwp : ∀ n, WP linked strict ng2ExtNoAlloc n s
         (fun rv m' _ => PCMSt m' (fun _ => True) (frameHalfPCM m (writes [])) ∧ (rv = .int .i32 0#32 ∨ rv = .int .i32 1#32)) := by
       intro n
-      refine wp_call_fixedF hd hfn rfl hco (by simp [bufTU_fn_nghttp2_bufs_next_present, paramsAllScalar, scalarKind?, CTy.unqual]) hSt0 ?_
+      refine wp_call_fixedF hd hfn (by decide +kernel) rfl hco (by simp [bufTU_fn_nghttp2_bufs_next_present, paramsAllScalar, scalarKind?, CTy.unqual]) hSt0 ?_
       intro i m1 newBlks _ _ hSt1
       refine bufs_next_present_body bufsTy_field_cur hflChainNext hflChainBuf bufTy_field_pos bufTy_field_last hLiveD hSt1 ?_
       intro rv m' os' hsPost

@@ -816,7 +816,7 @@ theorem memeq_contracts {gb sb str eb prog env m0 os0}
       refine ⟨hnot_ub, hnot_ret, ?_⟩
       intro s' hstep
       obtain ⟨base, callEnv, callBlks, m1, hpush, rfl⟩ :=
-        step_call_internal_inv hd hfn hco hwit hstep
+        step_call_internal_inv hd hfn (by decide +kernel) hco hwit hstep
       exact hbody base callEnv callBlks m1 hpush
   obtain ⟨hsafeE, hpostE⟩ := adequacy_frameHalf_call hd memcmpExt_oob memcmpExt_newBlocksOk hwp
   have hsafe : Safe prog strict Libc.ExtStep s := PCM.safe_of_safe_restrict hsafeE

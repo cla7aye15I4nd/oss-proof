@@ -562,7 +562,7 @@ theorem rcbuf_get_buf_call {m0 m : Mem} (kept : GlobalsKept 0 m0 m) {os : OSStat
             unfold coerceCallArgs rcbufTU_fn_nghttp2_rcbuf_get_buf
             simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
           refine WPTerm.of_call_internal (fn := rcbufTU_fn_nghttp2_rcbuf_get_buf)
-            (by rfl) linked_fns_rcbuf_get_buf hco hwit ?_
+            (by rfl) linked_fns_rcbuf_get_buf (by decide +kernel) hco hwit ?_
           intro base callEnv callBlks m1 hpush
           have hpush0 : pushCallParams linked.tags m base 0
               [(⟨"rcbuf", .ptr rcbufTy⟩, .ptr rcB rcOff)]

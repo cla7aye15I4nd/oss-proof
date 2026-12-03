@@ -695,7 +695,7 @@ theorem buf_calls {gb sb str eb prog env m0 os0}
         refine ⟨hnub, fun v m' os' heq => False.elim (hnotret v m' os' heq), ?_⟩
         intro s' hstep
         obtain ⟨base, callEnv, callBlks, m1, hpush, rfl⟩ :=
-          step_call_internal_inv hd hf hco hwit hstep
+          step_call_internal_inv hd hf (by decide +kernel) hco hwit hstep
         change pushCallParams prog.tags m base 0
           [(⟨"buf", pty⟩, .ptr b (Int64.ofInt (o : Int)))]
           (prog.fnStatics "ngtcp2_buf_cap" ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) at hpush
