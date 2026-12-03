@@ -274,8 +274,6 @@ c_fn int idn2_to_unicode_44i(const uint32_t * in, size_t inlen, uint32_t * out, 
       *outlen = 0;
     return IDN2_OK;
   }
-  if (inlen >= (size_t)-1 / (sizeof(uint32_t)))
-    return IDN2_MALLOC;
   input_u32 = (uint32_t *)malloc((inlen + 1) * (sizeof(uint32_t)));
   if (!input_u32)
     return IDN2_MALLOC;

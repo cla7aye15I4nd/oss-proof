@@ -1,7 +1,7 @@
-From 68fdede981c1e14480b94204c3676972d3a2cfca Mon Sep 17 00:00:00 2001
+From 91dd9967cbbe2e9cb7d4adf1600870f3d8b6f9ca Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 00:14:07 -0800
-Subject: [PATCH 1/5] uninorm-filter: guard sortbuf growth overflow and
+Subject: [PATCH 1/2] uninorm-filter: guard sortbuf growth overflow and
  preserve capacity on OOM
 
 In `uninorm_filter_write` (`lib/uninorm/uninorm-filter.c`),
@@ -21,10 +21,23 @@ before doubling (returning `-1` with `errno = ENOMEM`), allocates into a
 temporary `new_allocated` size, and updates `filter->sortbuf_allocated`
 only after `malloc()` succeeds.
 ---
+ gnulib-local/Makefile.am                      |  1 +
  .../lib/uninorm/uninorm-filter.c.diff         | 31 +++++++++++++++++++
- 1 file changed, 31 insertions(+)
+ 2 files changed, 32 insertions(+)
  create mode 100644 gnulib-local/lib/uninorm/uninorm-filter.c.diff
 
+diff --git a/gnulib-local/Makefile.am b/gnulib-local/Makefile.am
+index 7613225..5242c08 100644
+--- a/gnulib-local/Makefile.am
++++ b/gnulib-local/Makefile.am
+@@ -22,6 +22,7 @@ EXTRA_DIST = \
+ lib/uniconv.in.h.diff \
+ lib/unilbrk.in.h.diff \
+ lib/uninorm.in.h.diff \
++lib/uninorm/uninorm-filter.c.diff \
+ lib/unistr.in.h.diff \
+ lib/unitypes.in.h.diff \
+ lib/uniwidth.in.h.diff \
 diff --git a/gnulib-local/lib/uninorm/uninorm-filter.c.diff b/gnulib-local/lib/uninorm/uninorm-filter.c.diff
 new file mode 100644
 index 0000000..07da61b
@@ -66,10 +79,10 @@ index 0000000..07da61b
 2.53.0
 
 
-From 2e571ac8118d8342ea8ee7e02c4dc3e7aa35688f Mon Sep 17 00:00:00 2001
+From c664c1277675057f42761c9675974e6e9aafaafc Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 00:14:07 -0800
-Subject: [PATCH 2/5] unistr: avoid out-of-bounds pointer formation in u8_check
+Subject: [PATCH 2/2] unistr: avoid out-of-bounds pointer formation in u8_check
  and u16_check
 
 Checks of the form `s + 2 <= s_end`, `s + 3 <= s_end`, and
@@ -81,12 +94,26 @@ surrogate sequences, violating ISO C99 6.5.6p8.
 Add `gnulib-local` patches rewriting these bounds checks to
 `(size_t) (s_end - s) >= k`.
 ---
+ gnulib-local/Makefile.am                 |  2 ++
  gnulib-local/lib/unistr/u16-check.c.diff | 11 +++++++++
  gnulib-local/lib/unistr/u8-check.c.diff  | 29 ++++++++++++++++++++++++
- 2 files changed, 40 insertions(+)
+ 3 files changed, 42 insertions(+)
  create mode 100644 gnulib-local/lib/unistr/u16-check.c.diff
  create mode 100644 gnulib-local/lib/unistr/u8-check.c.diff
 
+diff --git a/gnulib-local/Makefile.am b/gnulib-local/Makefile.am
+index 5242c08..bf7d58c 100644
+--- a/gnulib-local/Makefile.am
++++ b/gnulib-local/Makefile.am
+@@ -24,6 +24,8 @@ lib/unilbrk.in.h.diff \
+ lib/uninorm.in.h.diff \
+ lib/uninorm/uninorm-filter.c.diff \
+ lib/unistr.in.h.diff \
++lib/unistr/u16-check.c.diff \
++lib/unistr/u8-check.c.diff \
+ lib/unitypes.in.h.diff \
+ lib/uniwidth.in.h.diff \
+ modules/unictype/category-none-tests.diff
 diff --git a/gnulib-local/lib/unistr/u16-check.c.diff b/gnulib-local/lib/unistr/u16-check.c.diff
 new file mode 100644
 index 0000000..365d4a2
@@ -139,290 +166,6 @@ index 0000000..b773594
 +                   && (s[1] ^ 0x80) < 0x40 && (s[2] ^ 0x80) < 0x40
 +                   && (s[3] ^ 0x80) < 0x40
 +                   && (c >= 0xf1 || s[1] >= 0x90)
--- 
-2.53.0
-
-
-From 69184ae530dd4c76959f3eab365f2d9aeeb14705 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 00:14:07 -0800
-Subject: [PATCH 3/5] uni*brk: guard offsets allocation against size_t overflow
- in ulc-*-breaks
-
-In `ulc_grapheme_breaks`, `ulc_possible_linebreaks_internal`,
-`ulc_width_linebreaks_internal`, and `ulc_wordbreaks`, `n * sizeof(size_t)`
-(and `m + m` in `ulc_width_linebreaks_internal` when `o != NULL`) was
-passed to `malloc()` without a `size_t` overflow check, allowing wraparound
-into an undersized allocation followed by heap buffer overflow.
-
-Add `gnulib-local` patches guarding these size computations so oversized
-requests fall back cleanly to the existing NULL-allocation path, and list
-the new `gnulib-local` diffs in `gnulib-local/Makefile.am`.
----
- gnulib-local/Makefile.am                      |  7 ++++++
- .../lib/unigbrk/ulc-grapheme-breaks.c.diff    | 14 +++++++++++
- .../unilbrk/ulc-possible-linebreaks.c.diff    | 14 +++++++++++
- .../lib/unilbrk/ulc-width-linebreaks.c.diff   | 25 +++++++++++++++++++
- .../lib/uniwbrk/ulc-wordbreaks.c.diff         | 14 +++++++++++
- 5 files changed, 74 insertions(+)
- create mode 100644 gnulib-local/lib/unigbrk/ulc-grapheme-breaks.c.diff
- create mode 100644 gnulib-local/lib/unilbrk/ulc-possible-linebreaks.c.diff
- create mode 100644 gnulib-local/lib/unilbrk/ulc-width-linebreaks.c.diff
- create mode 100644 gnulib-local/lib/uniwbrk/ulc-wordbreaks.c.diff
-
-diff --git a/gnulib-local/Makefile.am b/gnulib-local/Makefile.am
-index 7613225..0efb7c7 100644
---- a/gnulib-local/Makefile.am
-+++ b/gnulib-local/Makefile.am
-@@ -20,9 +20,16 @@
- # find . '(' -name Makefile.am ')' -prune -o -type f '!' '(' -name '*.orig' -or -name '*~' ')' -printf '%P\n' | sort | tr '\012' @ | sed 's/@$/%/;s/@/ \\@/g' | tr @% '\012\012'
- EXTRA_DIST = \
- lib/uniconv.in.h.diff \
-+lib/unigbrk/ulc-grapheme-breaks.c.diff \
- lib/unilbrk.in.h.diff \
-+lib/unilbrk/ulc-possible-linebreaks.c.diff \
-+lib/unilbrk/ulc-width-linebreaks.c.diff \
- lib/uninorm.in.h.diff \
-+lib/uninorm/uninorm-filter.c.diff \
- lib/unistr.in.h.diff \
-+lib/unistr/u16-check.c.diff \
-+lib/unistr/u8-check.c.diff \
- lib/unitypes.in.h.diff \
-+lib/uniwbrk/ulc-wordbreaks.c.diff \
- lib/uniwidth.in.h.diff \
- modules/unictype/category-none-tests.diff
-diff --git a/gnulib-local/lib/unigbrk/ulc-grapheme-breaks.c.diff b/gnulib-local/lib/unigbrk/ulc-grapheme-breaks.c.diff
-new file mode 100644
-index 0000000..83ddfe7
---- /dev/null
-+++ b/gnulib-local/lib/unigbrk/ulc-grapheme-breaks.c.diff
-@@ -0,0 +1,14 @@
-+--- lib/unigbrk/ulc-grapheme-breaks.c.orig
-++++ lib/unigbrk/ulc-grapheme-breaks.c
-+@@ -86,7 +86,10 @@
-+         {
-+           /* Convert the string to UTF-8 and build a translation table
-+              from offsets into s to offsets into the translated string.  */
-+-          size_t *offsets = (size_t *) malloc (n * sizeof (size_t));
-++          size_t *offsets =
-++            (n <= (size_t) -1 / sizeof (size_t)
-++             ? (size_t *) malloc (n * sizeof (size_t))
-++             : NULL);
-+
-+           if (offsets != NULL)
-+             {
-diff --git a/gnulib-local/lib/unilbrk/ulc-possible-linebreaks.c.diff b/gnulib-local/lib/unilbrk/ulc-possible-linebreaks.c.diff
-new file mode 100644
-index 0000000..af350bd
---- /dev/null
-+++ b/gnulib-local/lib/unilbrk/ulc-possible-linebreaks.c.diff
-@@ -0,0 +1,14 @@
-+--- lib/unilbrk/ulc-possible-linebreaks.c.orig
-++++ lib/unilbrk/ulc-possible-linebreaks.c
-+@@ -62,7 +62,10 @@
-+         {
-+           /* Convert the string to UTF-8 and build a translation table
-+              from offsets into s to offsets into the translated string.  */
-+-          size_t *offsets = (size_t *) malloc (n * sizeof (size_t));
-++          size_t *offsets =
-++            (n <= (size_t) -1 / sizeof (size_t)
-++             ? (size_t *) malloc (n * sizeof (size_t))
-++             : NULL);
-+
-+           if (offsets != NULL)
-+             {
-diff --git a/gnulib-local/lib/unilbrk/ulc-width-linebreaks.c.diff b/gnulib-local/lib/unilbrk/ulc-width-linebreaks.c.diff
-new file mode 100644
-index 0000000..2aa8032
---- /dev/null
-+++ b/gnulib-local/lib/unilbrk/ulc-width-linebreaks.c.diff
-@@ -0,0 +1,25 @@
-+--- lib/unilbrk/ulc-width-linebreaks.c.orig
-++++ lib/unilbrk/ulc-width-linebreaks.c
-+@@ -64,7 +64,10 @@
-+         {
-+           /* Convert the string to UTF-8 and build a translation table
-+              from offsets into s to offsets into the translated string.  */
-+-          size_t *offsets = (size_t *) malloc (n * sizeof (size_t));
-++          size_t *offsets =
-++            (n <= (size_t) -1 / sizeof (size_t)
-++             ? (size_t *) malloc (n * sizeof (size_t))
-++             : NULL);
-+
-+           if (offsets != NULL)
-+             {
-+@@ -75,7 +78,9 @@
-+               if (t != NULL)
-+                 {
-+                   char *memory =
-+-                    (char *) (m > 0 ? malloc (m + (o != NULL ? m : 0)) : NULL);
-++                    (char *) (m > 0 && (o == NULL || m <= (size_t) -1 / 2)
-++                              ? malloc (m + (o != NULL ? m : 0))
-++                              : NULL);
-+
-+                   if (m == 0 || memory != NULL)
-+                     {
-diff --git a/gnulib-local/lib/uniwbrk/ulc-wordbreaks.c.diff b/gnulib-local/lib/uniwbrk/ulc-wordbreaks.c.diff
-new file mode 100644
-index 0000000..aa90705
---- /dev/null
-+++ b/gnulib-local/lib/uniwbrk/ulc-wordbreaks.c.diff
-@@ -0,0 +1,14 @@
-+--- lib/uniwbrk/ulc-wordbreaks.c.orig
-++++ lib/uniwbrk/ulc-wordbreaks.c
-+@@ -62,7 +62,10 @@
-+         {
-+           /* Convert the string to UTF-8 and build a translation table
-+              from offsets into s to offsets into the translated string.  */
-+-          size_t *offsets = (size_t *) malloc (n * sizeof (size_t));
-++          size_t *offsets =
-++            (n <= (size_t) -1 / sizeof (size_t)
-++             ? (size_t *) malloc (n * sizeof (size_t))
-++             : NULL);
-+
-+           if (offsets != NULL)
-+             {
--- 
-2.53.0
-
-
-From 76020288c871917c4a655d5f5a6a1175855037b3 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:02:37 -0800
-Subject: [PATCH 4/5] unistr: guard c >= 0xd800 before surrogate left-shift in
- u16_mbtouc*_aux
-
-In u16_mbtouc_aux() (lib/unistr/u16-mbtouc-aux.c) and
-u16_mbtouc_unsafe_aux() (lib/unistr/u16-mbtouc-unsafe-aux.c), both
-exported public symbols checked only `c < 0xdc00` before computing
-`((c - 0xd800) << 10)`. Calling either function directly with a BMP
-code unit `c < 0xd800` followed by a low surrogate left-shifts a
-negative signed int, triggering signed-shift undefined behavior.
-
-Add gnulib-local patches checking `c >= 0xd800 && c < 0xdc00` (matching
-u16_prev and u8_mbtouc_aux).
----
- gnulib-local/Makefile.am                             |  2 ++
- gnulib-local/lib/unistr/u16-mbtouc-aux.c.diff        | 11 +++++++++++
- gnulib-local/lib/unistr/u16-mbtouc-unsafe-aux.c.diff | 11 +++++++++++
- 3 files changed, 24 insertions(+)
- create mode 100644 gnulib-local/lib/unistr/u16-mbtouc-aux.c.diff
- create mode 100644 gnulib-local/lib/unistr/u16-mbtouc-unsafe-aux.c.diff
-
-diff --git a/gnulib-local/Makefile.am b/gnulib-local/Makefile.am
-index 0efb7c7..683c10e 100644
---- a/gnulib-local/Makefile.am
-+++ b/gnulib-local/Makefile.am
-@@ -28,6 +28,8 @@ lib/uninorm.in.h.diff \
- lib/uninorm/uninorm-filter.c.diff \
- lib/unistr.in.h.diff \
- lib/unistr/u16-check.c.diff \
-+lib/unistr/u16-mbtouc-aux.c.diff \
-+lib/unistr/u16-mbtouc-unsafe-aux.c.diff \
- lib/unistr/u8-check.c.diff \
- lib/unitypes.in.h.diff \
- lib/uniwbrk/ulc-wordbreaks.c.diff \
-diff --git a/gnulib-local/lib/unistr/u16-mbtouc-aux.c.diff b/gnulib-local/lib/unistr/u16-mbtouc-aux.c.diff
-new file mode 100644
-index 0000000..2e5bb31
---- /dev/null
-+++ b/gnulib-local/lib/unistr/u16-mbtouc-aux.c.diff
-@@ -0,0 +1,11 @@
-+--- lib/unistr/u16-mbtouc-aux.c.orig
-++++ lib/unistr/u16-mbtouc-aux.c
-+@@ -35,7 +35,7 @@
-+ {
-+   uint16_t c = *s;
-+ 
-+-  if (c < 0xdc00)
-++  if (c >= 0xd800 && c < 0xdc00)
-+     {
-+       if (n >= 2)
-+         {
-diff --git a/gnulib-local/lib/unistr/u16-mbtouc-unsafe-aux.c.diff b/gnulib-local/lib/unistr/u16-mbtouc-unsafe-aux.c.diff
-new file mode 100644
-index 0000000..fbaef09
---- /dev/null
-+++ b/gnulib-local/lib/unistr/u16-mbtouc-unsafe-aux.c.diff
-@@ -0,0 +1,11 @@
-+--- lib/unistr/u16-mbtouc-unsafe-aux.c.orig
-++++ lib/unistr/u16-mbtouc-unsafe-aux.c
-+@@ -35,7 +35,7 @@
-+ {
-+   uint16_t c = *s;
-+ 
-+-  if (c < 0xdc00)
-++  if (c >= 0xd800 && c < 0xdc00)
-+     {
-+       if (n >= 2)
-+         {
--- 
-2.53.0
-
-
-From a457b0376b0bc629a0570e2137c77dd71951c7d5 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:02:37 -0800
-Subject: [PATCH 5/5] uniconv: guard size_t overflow in
- u16/u32_conv_to_encoding
-
-In u16_conv_to_encoding() and u32_conv_to_encoding()
-(lib/uniconv/u-conv-to-enc.h, HAVE_UTF_NAME branch), neither
-`srclen * sizeof (UNIT)` nor `srclen * sizeof (UNIT) * sizeof (size_t)`
-was checked for size_t overflow. When srclen wraps both products to 0
-(e.g., srclen == 1ULL << 63 for UTF-16 or 1ULL << 62 for UTF-32) and
-offsets != NULL, malloc(0) succeeds, mem_iconveha() returns 0 for a
-0-byte length, and the subsequent offsets copy loop reads past the
-0-byte scaled_offsets allocation (heap-buffer-overflow).
-
-Add a gnulib-local patch rejecting srclen overflow with ENOMEM before
-allocating scaled_offsets or multiplying srclen by sizeof (UNIT).
----
- gnulib-local/Makefile.am                      |  1 +
- gnulib-local/lib/uniconv/u-conv-to-enc.h.diff | 22 +++++++++++++++++++
- 2 files changed, 23 insertions(+)
- create mode 100644 gnulib-local/lib/uniconv/u-conv-to-enc.h.diff
-
-diff --git a/gnulib-local/Makefile.am b/gnulib-local/Makefile.am
-index 683c10e..1b5e7d3 100644
---- a/gnulib-local/Makefile.am
-+++ b/gnulib-local/Makefile.am
-@@ -20,6 +20,7 @@
- # find . '(' -name Makefile.am ')' -prune -o -type f '!' '(' -name '*.orig' -or -name '*~' ')' -printf '%P\n' | sort | tr '\012' @ | sed 's/@$/%/;s/@/ \\@/g' | tr @% '\012\012'
- EXTRA_DIST = \
- lib/uniconv.in.h.diff \
-+lib/uniconv/u-conv-to-enc.h.diff \
- lib/unigbrk/ulc-grapheme-breaks.c.diff \
- lib/unilbrk.in.h.diff \
- lib/unilbrk/ulc-possible-linebreaks.c.diff \
-diff --git a/gnulib-local/lib/uniconv/u-conv-to-enc.h.diff b/gnulib-local/lib/uniconv/u-conv-to-enc.h.diff
-new file mode 100644
-index 0000000..a68da0a
---- /dev/null
-+++ b/gnulib-local/lib/uniconv/u-conv-to-enc.h.diff
-@@ -0,0 +1,22 @@
-+--- lib/uniconv/u-conv-to-enc.h.orig
-++++ lib/uniconv/u-conv-to-enc.h
-+@@ -30,9 +30,19 @@
-+       char *resultbuf, size_t *lengthp)
-+ {
-+ #if HAVE_UTF_NAME
-++  if (srclen > (size_t) -1 / sizeof (UNIT))
-++    {
-++      errno = ENOMEM;
-++      return NULL;
-++    }
-+   size_t *scaled_offsets;
-+   if (offsets != NULL && srclen > 0)
-+     {
-++      if (srclen > (size_t) -1 / (sizeof (UNIT) * sizeof (size_t)))
-++        {
-++          errno = ENOMEM;
-++          return NULL;
-++        }
-+       scaled_offsets =
-+         (size_t *) malloc (srclen * sizeof (UNIT) * sizeof (size_t));
-+       if (scaled_offsets == NULL)
 -- 
 2.53.0
 

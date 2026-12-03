@@ -3655,11 +3655,11 @@ c_fn static U32 ZDICT_dictSize(const dictItem * dictList) {
 }
 
 c_fn static size_t ZDICT_trainBuffer_legacy(dictItem * dictList, U32 dictListSize, const void *const buffer, size_t bufferSize, const size_t * fileSizes, unsigned int nbFiles, unsigned int minRatio, U32 notificationLevel) {
-  unsigned int * suffix0 = 0;
+  unsigned int *const suffix0 = (unsigned int *)malloc((bufferSize + 2) * (sizeof((*suffix0))));
   unsigned int * suffix = 0;
-  U32 * reverseSuffix = 0;
-  BYTE * doneMarks = 0;
-  U32 * filePos = 0;
+  U32 * reverseSuffix = (U32 *)malloc((bufferSize) * (sizeof((*reverseSuffix))));
+  BYTE * doneMarks = (BYTE *)malloc((bufferSize + 16) * (sizeof((*doneMarks))));
+  U32 * filePos = (U32 *)malloc(nbFiles * (sizeof((*filePos))));
   size_t result = 0;
   clock_t displayClock = 0;
   const clock_t refreshRate = ((__clock_t)1000000) * 3 / 10;
@@ -3671,6 +3671,14 @@ c_fn static size_t ZDICT_trainBuffer_legacy(dictItem * dictList, U32 dictListSiz
       } while (0);
     }
   } while (0);
+  if (!suffix0 || !reverseSuffix || !doneMarks || !filePos) {
+    result = ((size_t)-ZSTD_error_memory_allocation);
+    goto _cleanup;
+  }
+  suffix = suffix0 + 1;
+  if (minRatio < 4)
+    minRatio = 4;
+  memset(doneMarks, 0, bufferSize + 16);
   if (bufferSize > (2000U << 20))
     do {
       if (notificationLevel >= 3) {
@@ -3680,24 +3688,8 @@ c_fn static size_t ZDICT_trainBuffer_legacy(dictItem * dictList, U32 dictListSiz
         } while (0);
       }
     } while (0);
-  while (bufferSize > (2000U << 20) && nbFiles > 0)
+  while (bufferSize > (2000U << 20))
     bufferSize -= fileSizes[.-nbFiles];
-  if (bufferSize > (2000U << 20) || bufferSize > ((size_t)-1 / (sizeof((*suffix0)))) - 2 || bufferSize > ((size_t)-1) - 16 || (size_t)nbFiles > (size_t)-1 / (sizeof((*filePos)))) {
-    result = ((size_t)-ZSTD_error_memory_allocation);
-    goto _cleanup;
-  }
-  suffix0 = (unsigned int *)malloc((bufferSize + 2) * (sizeof((*suffix0))));
-  reverseSuffix = (U32 *)malloc((bufferSize) * (sizeof((*reverseSuffix))));
-  doneMarks = (BYTE *)malloc((bufferSize + 16) * (sizeof((*doneMarks))));
-  filePos = (U32 *)malloc((size_t)nbFiles * (sizeof((*filePos))));
-  if (!suffix0 || !reverseSuffix || !doneMarks || !filePos) {
-    result = ((size_t)-ZSTD_error_memory_allocation);
-    goto _cleanup;
-  }
-  suffix = suffix0 + 1;
-  if (minRatio < 4)
-    minRatio = 4;
-  memset(doneMarks, 0, bufferSize + 16);
   do {
     if (notificationLevel >= 2) {
       do {
@@ -3719,8 +3711,7 @@ c_fn static size_t ZDICT_trainBuffer_legacy(dictItem * dictList, U32 dictListSiz
     size_t pos;
     for (pos = 0; pos < bufferSize; pos++)
       reverseSuffix[suffix[pos]] = (U32)pos;
-    if (nbFiles > 0)
-      filePos[0] = 0;
+    filePos[0] = 0;
     for (pos = 1; pos < nbFiles; pos++)
       filePos[pos] = (U32)(filePos[pos - 1] + fileSizes[pos - 1]);
   }
@@ -3872,11 +3863,8 @@ c_fn static void ZDICT_countEStats(EStats_ress_t esr, const ZSTD_parameters * pa
 c_fn static size_t ZDICT_totalSampleSize(const size_t * fileSizes, unsigned int nbFiles) {
   size_t total = 0;
   unsigned int u;
-  for (u = 0; u < nbFiles; u++) {
-    if (fileSizes[u] > (size_t)-1 - total)
-      return (size_t)-1;
+  for (u = 0; u < nbFiles; u++)
     total += fileSizes[u];
-  }
   return total;
 }
 
@@ -4481,8 +4469,6 @@ c_fn size_t ZDICT_trainFromBuffer_legacy(void * dictBuffer, size_t dictBufferCap
   const size_t sBuffSize = ZDICT_totalSampleSize(samplesSizes, nbSamples);
   if (sBuffSize < (128 * 4))
     return 0;
-  if (sBuffSize > (size_t)-1 - 32)
-    return ((size_t)-ZSTD_error_memory_allocation);
   newBuff = malloc(sBuffSize + 32);
   if (!newBuff)
     return ((size_t)-ZSTD_error_memory_allocation);

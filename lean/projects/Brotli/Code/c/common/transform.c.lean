@@ -408,12 +408,8 @@ c_fn int BrotliTransformDictionaryWord(uint8_t * dst, const uint8_t * word, int 
     } else
       if (t >= BROTLI_TRANSFORM_OMIT_FIRST_1 && t <= BROTLI_TRANSFORM_OMIT_FIRST_9) {
         int skip = t - (BROTLI_TRANSFORM_OMIT_FIRST_1 - 1);
-        if (skip >= len) {
-          len = 0;
-        } else {
-          word += skip;
-          len -= skip;
-        }
+        word += skip;
+        len -= skip;
       }
     while (i < len) {
       dst[idx++] = word[i++];
@@ -430,10 +426,8 @@ c_fn int BrotliTransformDictionaryWord(uint8_t * dst, const uint8_t * word, int 
         }
       } else
         if (t == BROTLI_TRANSFORM_SHIFT_FIRST) {
-          if (len > 0) {
-            uint16_t param = (uint16_t)(transforms->params[transform_idx * 2] + (transforms->params[transform_idx * 2 + 1] << 8U));
-            Shift(&dst[idx - len], len, param);
-          }
+          uint16_t param = (uint16_t)(transforms->params[transform_idx * 2] + (transforms->params[transform_idx * 2 + 1] << 8U));
+          Shift(&dst[idx - len], len, param);
         } else
           if (t == BROTLI_TRANSFORM_SHIFT_ALL) {
             uint16_t param = (uint16_t)(transforms->params[transform_idx * 2] + (transforms->params[transform_idx * 2 + 1] << 8U));

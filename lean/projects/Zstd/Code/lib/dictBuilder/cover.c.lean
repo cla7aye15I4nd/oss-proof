@@ -1871,9 +1871,6 @@ c_fn size_t COVER_sum(const size_t * samplesSizes, unsigned int nbSamples) {
   size_t sum = 0;
   unsigned int i;
   for (i = 0; i < nbSamples; ++i) {
-    if (samplesSizes[i] > (size_t)-1 - sum) {
-      return (size_t)-1;
-    }
     sum += samplesSizes[i];
   }
   return sum;

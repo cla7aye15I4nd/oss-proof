@@ -1,7 +1,7 @@
-From 073f83c757b2d50fc4a54793c224e5bbeff84d9a Mon Sep 17 00:00:00 2001
+From 331f79e501149c12e4311b0b71285fa72acb2c49 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 00:10:22 -0800
-Subject: [PATCH 1/6] decompress: avoid before-start pointer arithmetic in
+Subject: [PATCH 1/4] decompress: avoid before-start pointer arithmetic in
  ZSTD_overlapCopy8
 
 When `*ip` begins near the start of the output buffer and `offset < 8`,
@@ -39,337 +39,66 @@ index a779bd5..0d4cbce 100644
 2.53.0
 
 
-From a334fe14906454a6ed7475b54e24c05072feed84 Mon Sep 17 00:00:00 2001
+From 5a91163c7ae76a5e00ffe6e22d2dfe09fd1fe4e1 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 00:10:22 -0800
-Subject: [PATCH 2/6] dictBuilder: avoid NULL+1 and pre-check allocation
- overflow in ZDICT_trainBuffer_legacy
+Date: Thu, 3 Dec 2026 01:01:05 -0800
+Subject: [PATCH 2/4] dictBuilder: avoid NULL+1 on allocation failure in
+ ZDICT_trainBuffer_legacy
 
-In `ZDICT_trainBuffer_legacy`:
-1. `suffix = suffix0 + 1` was evaluated before checking `if (!suffix0)`,
-   forming `NULL + 1` (undefined behavior) on allocation failure.
-2. `malloc((bufferSize + 2) * sizeof(*suffix0))` and related allocations
-   ran before reducing `bufferSize` to `ZDICT_MAX_SAMPLES_SIZE` and
-   without `size_t` overflow guards.
+In ZDICT_trainBuffer_legacy() (called by ZDICT_trainFromBuffer_legacy()),
+`suffix = suffix0 + 1` was evaluated before checking `if (!suffix0)`,
+forming `NULL + 1` (undefined behavior) whenever malloc() returns NULL.
 
-Reduce and bounds-check `bufferSize` and `nbFiles` before calling
-`malloc()`, guard `nbFiles > 0` during reduction and `filePos[0]`
-initialization, and compute `suffix = suffix0 + 1` only after verifying
-that all allocations succeeded.
+Defer computing `suffix = suffix0 + 1` until after verifying that all
+allocations succeeded.
 ---
- lib/dictBuilder/zdict.c | 33 +++++++++++++++++++++++----------
- 1 file changed, 23 insertions(+), 10 deletions(-)
+ lib/dictBuilder/zdict.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/lib/dictBuilder/zdict.c b/lib/dictBuilder/zdict.c
-index befa616..e62b180 100644
+index befa616..d46a578 100644
 --- a/lib/dictBuilder/zdict.c
 +++ b/lib/dictBuilder/zdict.c
-@@ -471,11 +471,11 @@ static size_t ZDICT_trainBuffer_legacy(dictItem* dictList, U32 dictListSize,
-                             const size_t* fileSizes, unsigned nbFiles,
+@@ -472,7 +472,7 @@ static size_t ZDICT_trainBuffer_legacy(dictItem* dictList, U32 dictListSize,
                              unsigned minRatio, U32 notificationLevel)
  {
--    unsigned* const suffix0 = (unsigned*)malloc((bufferSize+2)*sizeof(*suffix0));
+     unsigned* const suffix0 = (unsigned*)malloc((bufferSize+2)*sizeof(*suffix0));
 -    unsigned* const suffix = suffix0+1;
--    U32* reverseSuffix = (U32*)malloc((bufferSize)*sizeof(*reverseSuffix));
--    BYTE* doneMarks = (BYTE*)malloc((bufferSize+16)*sizeof(*doneMarks));   /* +16 for overflow security */
--    U32* filePos = (U32*)malloc(nbFiles * sizeof(*filePos));
-+    unsigned* suffix0 = NULL;
 +    unsigned* suffix = NULL;
-+    U32* reverseSuffix = NULL;
-+    BYTE* doneMarks = NULL;
-+    U32* filePos = NULL;
-     size_t result = 0;
-     clock_t displayClock = 0;
-     clock_t const refreshRate = CLOCKS_PER_SEC * 3 / 10;
-@@ -494,17 +494,30 @@ static size_t ZDICT_trainBuffer_legacy(dictItem* dictList, U32 dictListSize,
- 
-     /* init */
-     DISPLAYLEVEL(2, "\r%70s\r", "");   /* clean display line */
-+
-+    /* limit sample set size (divsufsort limitation) before allocating */
-+    if (bufferSize > ZDICT_MAX_SAMPLES_SIZE) DISPLAYLEVEL(3, "sample set too large : reduced to %u MB ...\n", (unsigned)(ZDICT_MAX_SAMPLES_SIZE>>20));
-+    while (bufferSize > ZDICT_MAX_SAMPLES_SIZE && nbFiles > 0) bufferSize -= fileSizes[--nbFiles];
-+    if (bufferSize > ZDICT_MAX_SAMPLES_SIZE ||
-+        bufferSize > ((size_t)-1 / sizeof(*suffix0)) - 2 ||
-+        bufferSize > ((size_t)-1) - 16 ||
-+        (size_t)nbFiles > (size_t)-1 / sizeof(*filePos)) {
-+        result = ERROR(memory_allocation);
-+        goto _cleanup;
-+    }
-+
-+    suffix0 = (unsigned*)malloc((bufferSize+2)*sizeof(*suffix0));
-+    reverseSuffix = (U32*)malloc((bufferSize)*sizeof(*reverseSuffix));
-+    doneMarks = (BYTE*)malloc((bufferSize+16)*sizeof(*doneMarks));   /* +16 for overflow security */
-+    filePos = (U32*)malloc((size_t)nbFiles * sizeof(*filePos));
-     if (!suffix0 || !reverseSuffix || !doneMarks || !filePos) {
+     U32* reverseSuffix = (U32*)malloc((bufferSize)*sizeof(*reverseSuffix));
+     BYTE* doneMarks = (BYTE*)malloc((bufferSize+16)*sizeof(*doneMarks));   /* +16 for overflow security */
+     U32* filePos = (U32*)malloc(nbFiles * sizeof(*filePos));
+@@ -498,6 +498,7 @@ static size_t ZDICT_trainBuffer_legacy(dictItem* dictList, U32 dictListSize,
          result = ERROR(memory_allocation);
          goto _cleanup;
      }
-+    suffix = suffix0 + 1;
++    suffix = suffix0+1;
      if (minRatio < MINRATIO) minRatio = MINRATIO;
      memset(doneMarks, 0, bufferSize+16);
  
--    /* limit sample set size (divsufsort limitation)*/
--    if (bufferSize > ZDICT_MAX_SAMPLES_SIZE) DISPLAYLEVEL(3, "sample set too large : reduced to %u MB ...\n", (unsigned)(ZDICT_MAX_SAMPLES_SIZE>>20));
--    while (bufferSize > ZDICT_MAX_SAMPLES_SIZE) bufferSize -= fileSizes[--nbFiles];
--
-     /* sort */
-     DISPLAYLEVEL(2, "sorting %u files of total size %u MB ...\n", nbFiles, (unsigned)(bufferSize>>20));
-     {   int const divSuftSortResult = divsufsort((const unsigned char*)buffer, (int*)suffix, (int)bufferSize, 0);
-@@ -518,7 +531,7 @@ static size_t ZDICT_trainBuffer_legacy(dictItem* dictList, U32 dictListSize,
-             reverseSuffix[suffix[pos]] = (U32)pos;
-         /* note filePos tracks borders between samples.
-            It's not used at this stage, but planned to become useful in a later update */
--        filePos[0] = 0;
-+        if (nbFiles > 0) filePos[0] = 0;
-         for (pos=1; pos<nbFiles; pos++)
-             filePos[pos] = (U32)(filePos[pos-1] + fileSizes[pos-1]);
-     }
 -- 
 2.53.0
 
 
-From a042622bcef19111dc7b0b45206d9427978809ee Mon Sep 17 00:00:00 2001
+From b604231a8a848b91b8c3a2e8cce20c349bb588d3 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 00:10:22 -0800
-Subject: [PATCH 3/6] dictBuilder: avoid one-before-start pointer arithmetic in
- divsufsort
+Date: Thu, 3 Dec 2026 01:01:05 -0800
+Subject: [PATCH 3/4] dictBuilder/cover: guard COVER_map_init shift bounds
 
-Backward pointer loops in `ss_insertionsort`, `tr_insertionsort`,
-`tr_copy`, `tr_partialcopy`, and `tr_introsort` initialized pointers to
-`a - 1` or decremented pointers past `first` to `first - 1` (which is
-`SA - 1` when a bucket begins at index 0), violating ISO C99 6.5.6p8.
+COVER_map_init() shifted (U32)1 by ZSTD_highbit32(size) + 2 without
+rejecting size == 0 or size >= (1U << 30). Calling public
+ZDICT_trainFromBuffer_cover() with a valid 1 GiB dictBufferCapacity and
+parameters.k = 1U << 30, parameters.d = 1 passes COVER_checkParameters()
+and shifts (U32)1 << 32 (shift-exponent undefined behavior and wrapped
+tiny hash-map allocation).
 
-Rewrite these loops to keep all pointer variables in `[first, last]` by
-shifting loop bounds by +1 and decrementing only after confirming
-`first < ptr` / `e < d`.
+Reject size == 0 or size >= (1U << 30) cleanly in COVER_map_init().
 ---
- lib/dictBuilder/divsufsort.c | 42 +++++++++++++++++++++++-------------
- 1 file changed, 27 insertions(+), 15 deletions(-)
-
-diff --git a/lib/dictBuilder/divsufsort.c b/lib/dictBuilder/divsufsort.c
-index b59781f..c409e8d 100644
---- a/lib/dictBuilder/divsufsort.c
-+++ b/lib/dictBuilder/divsufsort.c
-@@ -259,7 +259,9 @@ ss_insertionsort(const unsigned char *T, const int *PA,
-   int t;
-   int r;
- 
--  for(i = last - 2; first <= i; --i) {
-+  if(last - first < 2) { return; }
-+  for(i = last - 1; first < i;) {
-+    --i;
-     for(t = *i, j = i + 1; 0 < (r = ss_compare(T, PA + t, PA + *j, depth));) {
-       do { *(j - 1) = *j; } while((++j < last) && (*j < 0));
-       if(last <= j) { break; }
-@@ -929,12 +931,12 @@ tr_insertionsort(const int *ISAd, int *first, int *last) {
-   int t, r;
- 
-   for(a = first + 1; a < last; ++a) {
--    for(t = *a, b = a - 1; 0 > (r = ISAd[t] - ISAd[*b]);) {
--      do { *(b + 1) = *b; } while((first <= --b) && (*b < 0));
--      if(b < first) { break; }
-+    for(t = *a, b = a; 0 > (r = ISAd[t] - ISAd[*(b - 1)]);) {
-+      do { *b = *(b - 1); --b; } while((first < b) && (*(b - 1) < 0));
-+      if(b == first) { break; }
-     }
--    if(r == 0) { *b = ~*b; }
--    *(b + 1) = t;
-+    if(r == 0) { *(b - 1) = ~*(b - 1); }
-+    *b = t;
-   }
- }
- 
-@@ -1118,13 +1120,15 @@ tr_copy(int *ISA, const int *SA,
-   int s, v;
- 
-   v = PTRDIFF_TO_INT(b - SA - 1);
--  for(c = first, d = a - 1; c <= d; ++c) {
-+  for(c = first, d = a; c < d; ++c) {
-     if((0 <= (s = *c - depth)) && (ISA[s] == v)) {
--      *++d = s;
-+      *d = s;
-       ISA[s] = PTRDIFF_TO_INT(d - SA);
-+      ++d;
-     }
-   }
--  for(c = last - 1, e = d + 1, d = b; e < d; --c) {
-+  for(c = last, e = d, d = b; e < d;) {
-+    --c;
-     if((0 <= (s = *c - depth)) && (ISA[s] == v)) {
-       *--d = s;
-       ISA[s] = PTRDIFF_TO_INT(d - SA);
-@@ -1143,24 +1147,27 @@ tr_partialcopy(int *ISA, const int *SA,
- 
-   v = PTRDIFF_TO_INT(b - SA - 1);
-   lastrank = -1;
--  for(c = first, d = a - 1; c <= d; ++c) {
-+  for(c = first, d = a; c < d; ++c) {
-     if((0 <= (s = *c - depth)) && (ISA[s] == v)) {
--      *++d = s;
-+      *d = s;
-       rank = ISA[s + depth];
-       if(lastrank != rank) { lastrank = rank; newrank = PTRDIFF_TO_INT(d - SA); }
-       ISA[s] = newrank;
-+      ++d;
-     }
-   }
- 
-   lastrank = -1;
--  for(e = d; first <= e; --e) {
-+  for(e = d; first < e;) {
-+    --e;
-     rank = ISA[*e];
-     if(lastrank != rank) { lastrank = rank; newrank = PTRDIFF_TO_INT(e - SA); }
-     if(newrank != rank) { ISA[*e] = newrank; }
-   }
- 
-   lastrank = -1;
--  for(c = last - 1, e = d + 1, d = b; e < d; --c) {
-+  for(c = last, e = d, d = b; e < d;) {
-+    --c;
-     if((0 <= (s = *c - depth)) && (ISA[s] == v)) {
-       *--d = s;
-       rank = ISA[s + depth];
-@@ -1282,8 +1289,13 @@ tr_introsort(int *ISA, const int *ISAd,
- 
-     if(limit-- == 0) {
-       tr_heapsort(ISAd, first, PTRDIFF_TO_INT(last - first));
--      for(a = last - 1; first < a; a = b) {
--        for(x = ISAd[*a], b = a - 1; (first <= b) && (ISAd[*b] == x); --b) { *b = ~*b; }
-+      for(a = last - 1; first < a;) {
-+        for(x = ISAd[*a], b = a; (first < b) && (ISAd[*(b - 1)] == x);) {
-+          --b;
-+          *b = ~*b;
-+        }
-+        if(b == first) { break; }
-+        a = b - 1;
-       }
-       limit = -3;
-       continue;
--- 
-2.53.0
-
-
-From 6258106d518ef572d3f0f825f91463651add4461 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:01:53 -0800
-Subject: [PATCH 4/6] fse: validate tableLog and maxSymbolValue before shifts
- in table builders
-
-In FSE_buildDTable_internal() (called by public FSE_buildDTable_wksp()) and
-FSE_buildCTable_wksp(), `1 << tableLog`, `symbolNext + maxSymbolValue + 1`,
-and the workspace-size macros (`1ULL << tableLog`) were evaluated before
-checking `maxSymbolValue > FSE_MAX_SYMBOL_VALUE` and `tableLog > FSE_MAX_TABLELOG`.
-Additionally, `tableLog == 0` in FSE_buildDTable_internal() underflowed
-`1 << (tableLog - 1)`.
-
-Validate `maxSymbolValue` and `tableLog` before shifting or computing workspace
-offsets, and use unsigned `1U << tableLog`.
----
- lib/common/fse_decompress.c | 14 +++++++++-----
- lib/compress/fse_compress.c | 24 +++++++++++++++++-------
- 2 files changed, 26 insertions(+), 12 deletions(-)
-
-diff --git a/lib/common/fse_decompress.c b/lib/common/fse_decompress.c
-index 521f758..57db42b 100644
---- a/lib/common/fse_decompress.c
-+++ b/lib/common/fse_decompress.c
-@@ -61,16 +61,20 @@ static size_t FSE_buildDTable_internal(FSE_DTable* dt, const short* normalizedCo
-     void* const tdPtr = dt+1;   /* because *dt is unsigned, 32-bits aligned on 32-bits */
-     FSE_DECODE_TYPE* const tableDecode = (FSE_DECODE_TYPE*) (tdPtr);
-     U16* symbolNext = (U16*)workSpace;
--    BYTE* spread = (BYTE*)(symbolNext + maxSymbolValue + 1);
-+    BYTE* spread;
- 
-     U32 const maxSV1 = maxSymbolValue + 1;
--    U32 const tableSize = 1 << tableLog;
--    U32 highThreshold = tableSize-1;
-+    U32 tableSize;
-+    U32 highThreshold;
- 
-     /* Sanity Checks */
--    if (FSE_BUILD_DTABLE_WKSP_SIZE(tableLog, maxSymbolValue) > wkspSize) return ERROR(maxSymbolValue_tooLarge);
-     if (maxSymbolValue > FSE_MAX_SYMBOL_VALUE) return ERROR(maxSymbolValue_tooLarge);
--    if (tableLog > FSE_MAX_TABLELOG) return ERROR(tableLog_tooLarge);
-+    if (tableLog == 0 || tableLog > FSE_MAX_TABLELOG) return ERROR(tableLog_tooLarge);
-+    if (FSE_BUILD_DTABLE_WKSP_SIZE(tableLog, maxSymbolValue) > wkspSize) return ERROR(maxSymbolValue_tooLarge);
-+
-+    spread = (BYTE*)(symbolNext + maxSymbolValue + 1);
-+    tableSize = 1U << tableLog;
-+    highThreshold = tableSize-1;
- 
-     /* Init, lay down lowprob symbols */
-     {   FSE_DTableHeader DTableH;
-diff --git a/lib/compress/fse_compress.c b/lib/compress/fse_compress.c
-index 1ce3cf1..a9e3185 100644
---- a/lib/compress/fse_compress.c
-+++ b/lib/compress/fse_compress.c
-@@ -69,22 +69,32 @@ size_t FSE_buildCTable_wksp(FSE_CTable* ct,
-                       const short* normalizedCounter, unsigned maxSymbolValue, unsigned tableLog,
-                             void* workSpace, size_t wkspSize)
- {
--    U32 const tableSize = 1 << tableLog;
--    U32 const tableMask = tableSize - 1;
-+    U32 tableSize;
-+    U32 tableMask;
-     void* const ptr = ct;
-     U16* const tableU16 = ( (U16*) ptr) + 2;
--    void* const FSCT = ((U32*)ptr) + 1 /* header */ + (tableLog ? tableSize>>1 : 1) ;
--    FSE_symbolCompressionTransform* const symbolTT = (FSE_symbolCompressionTransform*) (FSCT);
--    U32 const step = FSE_TABLESTEP(tableSize);
-+    void* FSCT;
-+    FSE_symbolCompressionTransform* symbolTT;
-+    U32 step;
-     U32 const maxSV1 = maxSymbolValue+1;
- 
-     U16* cumul = (U16*)workSpace;   /* size = maxSV1 */
--    FSE_FUNCTION_TYPE* const tableSymbol = (FSE_FUNCTION_TYPE*)(cumul + (maxSV1+1));  /* size = tableSize */
-+    FSE_FUNCTION_TYPE* tableSymbol;  /* size = tableSize */
- 
--    U32 highThreshold = tableSize-1;
-+    U32 highThreshold;
- 
-     assert(((size_t)workSpace & 1) == 0);  /* Must be 2 bytes-aligned */
-+    if (maxSymbolValue > FSE_MAX_SYMBOL_VALUE) return ERROR(maxSymbolValue_tooLarge);
-+    if (tableLog > FSE_MAX_TABLELOG) return ERROR(tableLog_tooLarge);
-     if (FSE_BUILD_CTABLE_WORKSPACE_SIZE(maxSymbolValue, tableLog) > wkspSize) return ERROR(tableLog_tooLarge);
-+
-+    tableSize = 1U << tableLog;
-+    tableMask = tableSize - 1;
-+    FSCT = ((U32*)ptr) + 1 /* header */ + (tableLog ? tableSize>>1 : 1) ;
-+    symbolTT = (FSE_symbolCompressionTransform*) (FSCT);
-+    step = FSE_TABLESTEP(tableSize);
-+    tableSymbol = (FSE_FUNCTION_TYPE*)(cumul + (maxSV1+1));
-+    highThreshold = tableSize-1;
-     /* CTable header */
-     tableU16[-2] = (U16) tableLog;
-     tableU16[-1] = (U16) maxSymbolValue;
--- 
-2.53.0
-
-
-From 686993a514399fe2d4fd199f61c1f88b4450e779 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:01:53 -0800
-Subject: [PATCH 5/6] dictBuilder/cover: guard COVER_sum overflow and
- COVER_map_init shift bounds
-
-COVER_sum() summed sample sizes in size_t without overflow detection. Crafted
-samplesSizes arrays whose sum wraps modulo 2^64 bypassed the MAX_SAMPLES_SIZE
-checks in COVER_ctx_init() and FASTCOVER_ctx_init(), leaving huge offsets in
-ctx->offsets[] and causing heap-buffer-overflow reads in
-FASTCOVER_computeFrequency(). Similarly, COVER_map_init() shifted (U32)1 by
-ZSTD_highbit32(size) + 2 without rejecting size == 0 or size >= (1U << 30).
-
-Saturate COVER_sum() to (size_t)-1 on overflow so callers reject oversized
-corpora with ERROR(srcSize_wrong), and validate size in COVER_map_init().
----
- lib/dictBuilder/cover.c | 9 +++++++++
- 1 file changed, 9 insertions(+)
+ lib/dictBuilder/cover.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
 
 diff --git a/lib/dictBuilder/cover.c b/lib/dictBuilder/cover.c
-index 9210526..fb86ad3 100644
+index 9210526..fe1d276 100644
 --- a/lib/dictBuilder/cover.c
 +++ b/lib/dictBuilder/cover.c
 @@ -154,6 +154,12 @@ static void COVER_map_clear(COVER_map_t *map) {
@@ -385,57 +114,32 @@ index 9210526..fb86ad3 100644
    map->sizeLog = ZSTD_highbit32(size) + 2;
    map->size = (U32)1 << map->sizeLog;
    map->sizeMask = map->size - 1;
-@@ -281,6 +287,9 @@ size_t COVER_sum(const size_t *samplesSizes, unsigned nbSamples) {
-   size_t sum = 0;
-   unsigned i;
-   for (i = 0; i < nbSamples; ++i) {
-+    if (samplesSizes[i] > (size_t)-1 - sum) {
-+      return (size_t)-1;
-+    }
-     sum += samplesSizes[i];
-   }
-   return sum;
 -- 
 2.53.0
 
 
-From ca7631fcac6ab236dcd1f9ecb309ea3ba5a86e31 Mon Sep 17 00:00:00 2001
+From caaa8fa4c9faed31efc3fbec6767940de6d19f36 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:01:53 -0800
-Subject: [PATCH 6/6] dictBuilder/zdict: guard legacy sample-size overflow and
- proposedSelectivity shift
+Date: Thu, 3 Dec 2026 01:01:05 -0800
+Subject: [PATCH 4/4] dictBuilder/zdict: clamp proposedSelectivity shift in
+ legacy trainer
 
-In ZDICT_trainFromBuffer_legacy(), ZDICT_totalSampleSize() could wrap size_t
-and `malloc(sBuffSize + NOISELENGTH)` wrapped to a tiny allocation whenever
-`sBuffSize > SIZE_MAX - NOISELENGTH`, followed by an out-of-bounds memcpy().
-In ZDICT_trainFromBuffer_unsafe_legacy(), `nbSamples >> proposedSelectivity`
-shifted by >= 32 when `params.selectivityLevel >= 33` (even though `minRep`
-already clamped `selectivity > 30`).
+In ZDICT_trainFromBuffer_unsafe_legacy() (called by public
+ZDICT_trainFromBuffer_legacy()), `nbSamples >> proposedSelectivity`
+shifted by >= 32 whenever params.selectivityLevel >= 33 (even though
+minRep already clamped selectivity > 30 and zdict.h imposes no upper
+bound on selectivityLevel).
 
-Saturate ZDICT_totalSampleSize() on overflow, reject `sBuffSize > SIZE_MAX -
-NOISELENGTH` with ERROR(memory_allocation), and clamp `proposedSelectivity` to
-at most 30 with a `> 0` loop guard.
+Clamp proposedSelectivity to at most 30 with a `> 0` loop guard.
 ---
- lib/dictBuilder/zdict.c | 10 +++++++---
- 1 file changed, 7 insertions(+), 3 deletions(-)
+ lib/dictBuilder/zdict.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/lib/dictBuilder/zdict.c b/lib/dictBuilder/zdict.c
-index e62b180..49a45ad 100644
+index d46a578..fc258c0 100644
 --- a/lib/dictBuilder/zdict.c
 +++ b/lib/dictBuilder/zdict.c
-@@ -639,7 +639,10 @@ static size_t ZDICT_totalSampleSize(const size_t* fileSizes, unsigned nbFiles)
- {
-     size_t total=0;
-     unsigned u;
--    for (u=0; u<nbFiles; u++) total += fileSizes[u];
-+    for (u=0; u<nbFiles; u++) {
-+        if (fileSizes[u] > (size_t)-1 - total) return (size_t)-1;
-+        total += fileSizes[u];
-+    }
-     return total;
- }
- 
-@@ -1056,8 +1059,8 @@ static size_t ZDICT_trainFromBuffer_unsafe_legacy(
+@@ -1044,8 +1044,8 @@ static size_t ZDICT_trainFromBuffer_unsafe_legacy(
          }
  
          if ((dictContentSize > targetDictSize*3) && (nbSamples > 2*MINRATIO) && (selectivity>1)) {
@@ -446,14 +150,6 @@ index e62b180..49a45ad 100644
              DISPLAYLEVEL(2, "!  note : calculated dictionary significantly larger than requested (%u > %u) \n", dictContentSize, (unsigned)maxDictSize);
              DISPLAYLEVEL(2, "!  consider increasing dictionary size, or produce denser dictionary (-s%u) \n", proposedSelectivity);
              DISPLAYLEVEL(2, "!  always test dictionary efficiency on real samples \n");
-@@ -1106,6 +1109,7 @@ size_t ZDICT_trainFromBuffer_legacy(void* dictBuffer, size_t dictBufferCapacity,
-     void* newBuff;
-     size_t const sBuffSize = ZDICT_totalSampleSize(samplesSizes, nbSamples);
-     if (sBuffSize < ZDICT_MIN_SAMPLES_SIZE) return 0;   /* not enough content => no dictionary */
-+    if (sBuffSize > (size_t)-1 - NOISELENGTH) return ERROR(memory_allocation);
- 
-     newBuff = malloc(sBuffSize + NOISELENGTH);
-     if (!newBuff) return ERROR(memory_allocation);
 -- 
 2.53.0
 

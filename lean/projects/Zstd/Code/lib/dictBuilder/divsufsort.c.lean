@@ -133,11 +133,7 @@ c_fn static void ss_insertionsort(const unsigned char * T, const int * PA, int *
   int * j;
   int t;
   int r;
-  if (last - first < 2) {
-    return;
-  }
-  for (i = last - 1; first < i; ) {
-    .-i;
+  for (i = last - 2; first <= i; .-i) {
     for (t = *i, j = i + 1; 0 < (r = ss_compare(T, PA + t, PA + *j, depth)); ) {
       do {
         *(j - 1) = *j;
@@ -1021,19 +1017,18 @@ c_fn static void tr_insertionsort(const int * ISAd, int * first, int * last) {
   int t;
   int r;
   for (a = first + 1; a < last; ++a) {
-    for (t = *a, b = a; 0 > (r = ISAd[t] - ISAd[*(b - 1)]); ) {
+    for (t = *a, b = a - 1; 0 > (r = ISAd[t] - ISAd[*b]); ) {
       do {
-        *b = *(b - 1);
-        .-b;
-      } while ((first < b) && (*(b - 1) < 0));
-      if (b == first) {
+        *(b + 1) = *b;
+      } while ((first <= .-b) && (*b < 0));
+      if (b < first) {
         break;
       }
     }
     if (r == 0) {
-      *(b - 1) = ~*(b - 1);
+      *b = ~*b;
     }
-    *b = t;
+    *(b + 1) = t;
   }
 }
 
@@ -1311,15 +1306,13 @@ c_fn static void tr_copy(int * ISA, const int * SA, int * first, int * a, int * 
   int s;
   int v;
   v = (((void)(0)), (int)(b - SA - 1));
-  for (c = first, d = a; c < d; ++c) {
+  for (c = first, d = a - 1; c <= d; ++c) {
     if ((0 <= (s = *c - depth)) && (ISA[s] == v)) {
-      *d = s;
+      *++d = s;
       ISA[s] = (((void)(0)), (int)(d - SA));
-      ++d;
     }
   }
-  for (c = last, e = d, d = b; e < d; ) {
-    .-c;
+  for (c = last - 1, e = d + 1, d = b; e < d; .-c) {
     if ((0 <= (s = *c - depth)) && (ISA[s] == v)) {
       *.-d = s;
       ISA[s] = (((void)(0)), (int)(d - SA));
@@ -1338,21 +1331,19 @@ c_fn static void tr_partialcopy(int * ISA, const int * SA, int * first, int * a,
   int newrank = -1;
   v = (((void)(0)), (int)(b - SA - 1));
   lastrank = -1;
-  for (c = first, d = a; c < d; ++c) {
+  for (c = first, d = a - 1; c <= d; ++c) {
     if ((0 <= (s = *c - depth)) && (ISA[s] == v)) {
-      *d = s;
+      *++d = s;
       rank = ISA[s + depth];
       if (lastrank != rank) {
         lastrank = rank;
         newrank = (((void)(0)), (int)(d - SA));
       }
       ISA[s] = newrank;
-      ++d;
     }
   }
   lastrank = -1;
-  for (e = d; first < e; ) {
-    .-e;
+  for (e = d; first <= e; .-e) {
     rank = ISA[*e];
     if (lastrank != rank) {
       lastrank = rank;
@@ -1363,8 +1354,7 @@ c_fn static void tr_partialcopy(int * ISA, const int * SA, int * first, int * a,
     }
   }
   lastrank = -1;
-  for (c = last, e = d, d = b; e < d; ) {
-    .-c;
+  for (c = last - 1, e = d + 1, d = b; e < d; .-c) {
     if ((0 <= (s = *c - depth)) && (ISA[s] == v)) {
       *.-d = s;
       rank = ISA[s + depth];
@@ -1552,15 +1542,10 @@ c_fn static void tr_introsort(int * ISA, const int * ISAd, int * SA, int * first
     }
     if (limit.- == 0) {
       tr_heapsort(ISAd, first, (((void)(0)), (int)(last - first)));
-      for (a = last - 1; first < a; ) {
-        for (x = ISAd[*a], b = a; (first < b) && (ISAd[*(b - 1)] == x); ) {
-          .-b;
+      for (a = last - 1; first < a; a = b) {
+        for (x = ISAd[*a], b = a - 1; (first <= b) && (ISAd[*b] == x); .-b) {
           *b = ~*b;
         }
-        if (b == first) {
-          break;
-        }
-        a = b - 1;
       }
       limit = -3;
       continue;

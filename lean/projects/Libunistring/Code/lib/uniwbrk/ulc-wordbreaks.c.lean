@@ -842,7 +842,7 @@ c_fn void ulc_wordbreaks(const char * s, size_t n, char * p) {
     if (libunistring_unilbrk_is_utf8_encoding(encoding))
       u8_wordbreaks((const uint8_t *)s, n, p);
     else {
-      size_t * offsets = (n <= (size_t)-1 / (sizeof(size_t)) ? (size_t *)malloc(n * (sizeof(size_t))) : ((void *)0));
+      size_t * offsets = (size_t *)malloc(n * (sizeof(size_t)));
       if (offsets != ((void *)0)) {
         size_t m;
         uint8_t * t = u8_conv_from_encoding(encoding, iconveh_question_mark, s, n, offsets, ((void *)0), &m);
