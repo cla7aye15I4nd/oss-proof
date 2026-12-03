@@ -1116,7 +1116,7 @@ c_fn static _Bool out_number(void * userp, int (*stream)(unsigned char, void *),
     .-width;
   }
   if (prec > 0)
-    width -= prec;
+    width = (width > prec) ? (width - prec) : 0;
   if (is_alt && base == 16)
     width -= 2;
   if (is_neg || (flags & FLAGS_SHOWSIGN) || (flags & FLAGS_SPACE))
@@ -1299,7 +1299,7 @@ c_fn static int formatf(void * userp, int (*stream)(unsigned char, void *), mp_s
         p.prec = -1;
     } else
       if (p.flags & FLAGS_PREC)
-        p.prec = optr->precision;
+        p.prec = (optr->precision < 0) ? -1 : optr->precision;
       else
         p.prec = -1;
     switch (iptr->type) {

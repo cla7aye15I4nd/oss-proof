@@ -3199,8 +3199,12 @@ c_fn static curl_off_t multipart_size(curl_mime * mime) {
     curl_off_t sz = mime_size(part);
     if (sz < 0)
       size = sz;
-    if (size >= 0)
-      size += boundarysize + sz;
+    if (size >= 0) {
+      if (sz > 9223372036854775807L - boundarysize || size > 9223372036854775807L - (boundarysize + sz))
+        size = -1;
+      else
+        size += boundarysize + sz;
+    }
   }
   return size;
 }
@@ -3213,8 +3217,16 @@ c_fn static curl_off_t mime_size(curl_mimepart * part) {
   if (part->encoder)
     size = part->encoder->sizefunc(part);
   if (size >= 0 && !(part->flags & (1 << 1))) {
-    size += slist_size(part->curlheaders, 2, ((void *)0), 0);
-    size += slist_size(part->userheaders, 2, "Content-Type", ((sizeof(("Content-Type"))) - 1));
+    size_t hdrsize = slist_size(part->curlheaders, 2, ((void *)0), 0);
+    size_t uhdrsize = slist_size(part->userheaders, 2, "Content-Type", ((sizeof(("Content-Type"))) - 1));
+    if (hdrsize > (size_t)(9223372036854775807L - size))
+      return -1;
+    size += (curl_off_t)hdrsize;
+    if (uhdrsize > (size_t)(9223372036854775807L - size))
+      return -1;
+    size += (curl_off_t)uhdrsize;
+    if (size > 9223372036854775807L - 2)
+      return -1;
     size += 2;
   }
   return size;

@@ -606,6 +606,8 @@ c_fn CURLcode curlx_dyn_setlen(struct dynbuf * s, size_t set) {
   } while (0);
   if (set > s->leng)
     return CURLE_BAD_FUNCTION_ARGUMENT;
+  if (set == s->leng)
+    return CURLE_OK;
   s->leng = set;
   s->bufr[s->leng] = 0;
   return CURLE_OK;

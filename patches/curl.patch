@@ -1,7 +1,7 @@
-From 84057f52d9c96eb74fcbf33c7d32c8608a1c12a4 Mon Sep 17 00:00:00 2001
+From 771deb7b0838f8eb7d050a7864957bdf05d185b7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:44:25 -0800
-Subject: [PATCH 1/5] urlapi: check base pointer and length before computing
+Subject: [PATCH 01/11] urlapi: check base pointer and length before computing
  protsep
 
 In redirect_url(), protsep was computed as base + strlen(scheme) + 3
@@ -56,11 +56,11 @@ index e0b81d9..570b92a 100644
 2.53.0
 
 
-From bf21b3dd3dd4cfd26e37791de35e747c2645a77b Mon Sep 17 00:00:00 2001
+From 6d2c6df39a65b473edb0e20b69a5ad1070ba1f6b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:44:46 -0800
-Subject: [PATCH 2/5] imap: avoid out-of-bounds pointer arithmetic and read in
- imap_matchresp
+Subject: [PATCH 02/11] imap: avoid out-of-bounds pointer arithmetic and read
+ in imap_matchresp
 
 In imap_matchresp(), checking line + cmd_len <= end forms an
 out-of-bounds pointer whenever end - line < cmd_len. When
@@ -106,10 +106,10 @@ index b1688e9..2c90fed 100644
 2.53.0
 
 
-From 773e6484c305c6a64d821489c436b45d45b978b4 Mon Sep 17 00:00:00 2001
+From 68a923259837eddfe6e411794c199b3220ead883 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:45:04 -0800
-Subject: [PATCH 3/5] curlx/inet_pton: avoid out-of-bounds pointer arithmetic
+Subject: [PATCH 03/11] curlx/inet_pton: avoid out-of-bounds pointer arithmetic
  in inet_pton6
 
 In inet_pton6(), the remaining-space checks tp + INT16SZ > endp and
@@ -159,11 +159,11 @@ index 352abc5..285164e 100644
 2.53.0
 
 
-From 34c29caa80909fb1bff793563f57c16198faaf8d Mon Sep 17 00:00:00 2001
+From b1393343a5a8269ff66643c080dc5717cafde26d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:45:23 -0800
-Subject: [PATCH 4/5] vauth/digest: make digestdata.nc unsigned to avoid signed
- overflow
+Subject: [PATCH 04/11] vauth/digest: make digestdata.nc unsigned to avoid
+ signed overflow
 
 In Curl_auth_create_digest_http_message(), digest->nc is incremented
 unconditionally via digest->nc++ on every authenticated request. Because
@@ -218,10 +218,10 @@ index 850b2e2..92ce876 100644
 2.53.0
 
 
-From c0285b7f3edcf3069e1a5d1df80f3566fe35ddff Mon Sep 17 00:00:00 2001
+From f81d7008a95c730e3588af20f77c386a1c8c99b1 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:51:25 -0800
-Subject: [PATCH 5/5] strequal: check max before dereferencing *first in
+Subject: [PATCH 05/11] strequal: check max before dereferencing *first in
  ncasecompare
 
 In ncasecompare() (called by curl_strnequal()), the loop condition
@@ -250,6 +250,330 @@ index a352fda..843bfed 100644
      if(Curl_raw_toupper(*first) != Curl_raw_toupper(*second))
        return 0;
      max--;
+-- 
+2.53.0
+
+
+From 59cc4acb5a3d80b4a4a9e36f168241c99cea8963 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 18:33:57 -0800
+Subject: [PATCH 06/11] hash: use unsigned modulo in hash_socket to avoid
+ negative bucket index
+
+In hash_socket(), computing (size_t)(socket % (curl_socket_t)slots_num)
+produces a negative remainder when socket is negative on POSIX (where
+curl_socket_t is signed int). Casting that negative value to size_t
+wraps to a huge unsigned offset, causing out-of-bounds table indexing
+(pointer overflow UB / heap-buffer-overflow read or write) in
+Curl_hash_pick(), Curl_hash_add2(), and Curl_hash_delete() -- reachable
+through curl_multi_assign() and curl_multi_socket_action() for any
+negative socket other than CURL_SOCKET_BAD (-1). In addition,
+INT_MIN % 1 invokes signed division/remainder overflow UB in C99
+section 6.5.5.
+
+Convert socket to size_t before applying modulo slots_num so the result
+is always in [0, slots_num - 1] with well-defined unsigned arithmetic
+while preserving exact bucket indices for all non-negative sockets.
+---
+ lib/hash.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/hash.c b/lib/hash.c
+index f603300..a5faa15 100644
+--- a/lib/hash.c
++++ b/lib/hash.c
+@@ -126,7 +126,7 @@ static size_t hash_socket(const void *key, size_t key_length,
+   if(key_length != sizeof(socket))
+     return 0;
+   memcpy(&socket, key, sizeof(socket));
+-  return (size_t)(socket % (curl_socket_t)slots_num);
++  return ((size_t)socket) % slots_num;
+ }
+ 
+ static size_t compare_socket(const void *key1, size_t key1_len,
+-- 
+2.53.0
+
+
+From f263e8cacb43859713df91feb532a1d960156858 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 18:33:57 -0800
+Subject: [PATCH 07/11] mprintf: prevent signed integer overflow in out_number
+ and normalize negative precision
+
+Two signed 32-bit integer overflows occur in curl_msnprintf() /
+curl_maprintf() formatting:
+
+1. In formatf(), literal negative precision (FLAGS_PREC, e.g.
+   "%.-2147483647d" or "%.-5s") was copied directly without
+   normalizing negative values to -1 as FLAGS_PRECPARAM already does.
+   In out_number(), subtracting the digit count from prec = -INT_MAX
+   overflows signed int (C99 section 6.5/5), and in out_string(),
+   negative prec != -1 converts to a huge size_t length.
+2. In out_number(), deducting a large precision (up to INT_MAX) from
+   width followed by alternate-form prefix (width -= 2) or sign
+   character (--width) overflows signed int (e.g. "%#.2147483647x"
+   computes -2147483647 - 2).
+
+Normalize negative FLAGS_PREC values to -1 in formatf() and clamp width
+at 0 when subtracting prec in out_number(), since stream_pad() is a
+no-op for any non-positive width.
+---
+ lib/mprintf.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/lib/mprintf.c b/lib/mprintf.c
+index e86b8db..282580f 100644
+--- a/lib/mprintf.c
++++ b/lib/mprintf.c
+@@ -919,7 +919,7 @@ static bool out_number(void *userp,
+ 
+   if(prec > 0)
+     /* the precision zeros are output right before the digits */
+-    width -= prec;
++    width = (width > prec) ? (width - prec) : 0;
+ 
+   if(is_alt && base == 16)
+     width -= 2;
+@@ -1154,7 +1154,7 @@ static int formatf(void *userp, /* untouched by format(), sent to the
+         p.prec = -1;
+     }
+     else if(p.flags & FLAGS_PREC)
+-      p.prec = optr->precision;
++      p.prec = (optr->precision < 0) ? -1 : optr->precision;
+     else
+       p.prec = -1;
+ 
+-- 
+2.53.0
+
+
+From c376dc06603287dcda720a5e223be14599cc6587 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 18:33:57 -0800
+Subject: [PATCH 08/11] mime: check for signed curl_off_t overflow in mime_size
+ and multipart_size
+
+In mime_size() and multipart_size(), adding header overhead, trailing
+CRLF (+ 2), or boundarysize + subpart size to curl_off_t size had no
+upper-bound check against CURL_OFF_T_MAX. When a caller configures a
+large callback datasize via curl_mime_data_cb() (for example
+CURL_OFF_T_MAX or two parts of CURL_OFF_T_MAX / 2), accumulating the
+total size overflows signed curl_off_t (C99 section 6.5/5) and wraps to
+a negative value.
+
+Guard every size addition in mime_size() and multipart_size() against
+CURL_OFF_T_MAX and report -1 (unknown size) on overflow, matching
+encoder_base64_size().
+---
+ lib/mime.c | 22 ++++++++++++++++++----
+ 1 file changed, 18 insertions(+), 4 deletions(-)
+
+diff --git a/lib/mime.c b/lib/mime.c
+index 3158d2f..2acc6c4 100644
+--- a/lib/mime.c
++++ b/lib/mime.c
+@@ -1630,8 +1630,13 @@ static curl_off_t multipart_size(curl_mime *mime)
+     if(sz < 0)
+       size = sz;
+ 
+-    if(size >= 0)
+-      size += boundarysize + sz;
++    if(size >= 0) {
++      if(sz > CURL_OFF_T_MAX - boundarysize ||
++         size > CURL_OFF_T_MAX - (boundarysize + sz))
++        size = -1;
++      else
++        size += boundarysize + sz;
++    }
+   }
+ 
+   return size;
+@@ -1652,8 +1657,17 @@ static curl_off_t mime_size(curl_mimepart *part)
+ 
+   if(size >= 0 && !(part->flags & MIME_BODY_ONLY)) {
+     /* Compute total part size. */
+-    size += slist_size(part->curlheaders, 2, NULL, 0);
+-    size += slist_size(part->userheaders, 2, STRCONST("Content-Type"));
++    size_t hdrsize = slist_size(part->curlheaders, 2, NULL, 0);
++    size_t uhdrsize = slist_size(part->userheaders, 2,
++                                 STRCONST("Content-Type"));
++    if(hdrsize > (size_t)(CURL_OFF_T_MAX - size))
++      return -1;
++    size += (curl_off_t)hdrsize;
++    if(uhdrsize > (size_t)(CURL_OFF_T_MAX - size))
++      return -1;
++    size += (curl_off_t)uhdrsize;
++    if(size > CURL_OFF_T_MAX - 2)
++      return -1;
+     size += 2;    /* CRLF after headers. */
+   }
+   return size;
+-- 
+2.53.0
+
+
+From 3c0725d1d525af132c7ea700ebb05dc18582d43d Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 18:33:58 -0800
+Subject: [PATCH 09/11] formdata: reject negative CURLFORM_NAMELENGTH and
+ CURLFORM_BUFFERLENGTH
+
+Unlike CURLFORM_CONTENTSLENGTH and CURLFORM_CONTENTLEN, formadd() cast
+CURLFORM_NAMELENGTH and CURLFORM_BUFFERLENGTH directly from signed long
+to size_t without rejecting negative values. Passing a negative
+CURLFORM_NAMELENGTH (such as -1L) wraps curr->namelength to SIZE_MAX,
+causing formadd_check() to read past the end of the caller's name buffer
+in memchr(name, 0, form->namelength).
+
+Validate that the signed long length argument for CURLFORM_NAMELENGTH
+and CURLFORM_BUFFERLENGTH is non-negative, returning
+CURL_FORMADD_INCOMPLETE otherwise.
+---
+ lib/formdata.c | 18 ++++++++++++++----
+ 1 file changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/lib/formdata.c b/lib/formdata.c
+index 7edb2b4..a1bb3a7 100644
+--- a/lib/formdata.c
++++ b/lib/formdata.c
+@@ -382,8 +382,13 @@ static CURLFORMcode formadd(struct curl_httppost **httppost,
+     case CURLFORM_NAMELENGTH:
+       if(curr->namelength)
+         retval = CURL_FORMADD_OPTION_TWICE;
+-      else
+-        curr->namelength = (size_t)form_int_arg(long);
++      else {
++        long nlen = form_int_arg(long);
++        if(nlen < 0)
++          retval = CURL_FORMADD_INCOMPLETE;
++        else
++          curr->namelength = (size_t)nlen;
++      }
+       break;
+ 
+       /*
+@@ -495,8 +500,13 @@ static CURLFORMcode formadd(struct curl_httppost **httppost,
+     case CURLFORM_BUFFERLENGTH:
+       if(curr->bufferlength)
+         retval = CURL_FORMADD_OPTION_TWICE;
+-      else
+-        curr->bufferlength = (size_t)form_int_arg(long);
++      else {
++        long blen = form_int_arg(long);
++        if(blen < 0)
++          retval = CURL_FORMADD_INCOMPLETE;
++        else
++          curr->bufferlength = (size_t)blen;
++      }
+       break;
+ 
+     case CURLFORM_STREAM:
+-- 
+2.53.0
+
+
+From cd535d9eab0a1ea57df81f0fbabae10c37c6b9ae Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 18:33:58 -0800
+Subject: [PATCH 10/11] http1: bound custom_method comparison and backward
+ space scan in start_req
+
+In start_req(), comparing custom_method with
+strncmp(custom_method, parser->line, strlen(custom_method)) did not
+verify that strlen(custom_method) < parser->line_len or that a space
+follows the method. When parser->line points into a non-NUL-terminated
+input buffer shorter than strlen(custom_method), strncmp() reads past
+the end of the buffer. Additionally, the backward scan for HTTP_VERSION
+started at i = parser->line_len (one past the trimmed line) and computed
+hv_len = parser->line_len - i, accepting lines with a missing version
+(such as "GET / \n").
+
+Check cm_len < parser->line_len && parser->line[cm_len] == ' ' before
+memcmp(), and scan i from parser->line_len down to m_len + 2 inspecting
+parser->line[i - 1] with exact hv_len = parser->line_len - i.
+---
+ lib/http1.c | 25 +++++++++++++++++--------
+ 1 file changed, 17 insertions(+), 8 deletions(-)
+
+diff --git a/lib/http1.c b/lib/http1.c
+index 9589cc3..11ed6ff 100644
+--- a/lib/http1.c
++++ b/lib/http1.c
+@@ -143,11 +143,20 @@ static CURLcode start_req(struct h1_req_parser *parser,
+ 
+   DEBUGASSERT(!parser->req);
+   /* line must match: "METHOD TARGET HTTP_VERSION" */
+-  if(custom_method && custom_method[0] &&
+-     !strncmp(custom_method, parser->line, strlen(custom_method))) {
+-    p = parser->line + strlen(custom_method);
++  if(custom_method && custom_method[0]) {
++    size_t cm_len = strlen(custom_method);
++    if(cm_len < parser->line_len &&
++       parser->line[cm_len] == ' ' &&
++       !memcmp(custom_method, parser->line, cm_len)) {
++      p = parser->line + cm_len;
++    }
++    else
++      p = NULL;
+   }
+-  else {
++  else
++    p = NULL;
++
++  if(!p) {
+     p = memchr(parser->line, ' ', parser->line_len);
+     if(!p || p == parser->line)
+       goto out;
+@@ -160,11 +169,11 @@ static CURLcode start_req(struct h1_req_parser *parser,
+   hv = NULL;
+ 
+   /* URL may contain spaces so scan backwards */
+-  for(i = parser->line_len; i > m_len; --i) {
+-    if(parser->line[i] == ' ') {
+-      hv = &parser->line[i + 1];
++  for(i = parser->line_len; i > m_len + 1; --i) {
++    if(parser->line[i - 1] == ' ') {
++      hv = &parser->line[i];
+       hv_len = parser->line_len - i;
+-      target_len = (hv - target) - 1;
++      target_len = (size_t)(&parser->line[i - 1] - target);
+       break;
+     }
+   }
+-- 
+2.53.0
+
+
+From 88109843647a65f6c58b4e256eaf8d088a2bcd7e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 18:33:58 -0800
+Subject: [PATCH 11/11] curlx/dynbuf: avoid null pointer write in
+ curlx_dyn_setlen on empty dynbuf
+
+Calling curlx_dyn_setlen(s, 0) on a freshly initialized or freed dynbuf
+(where s->bufr is NULL and s->leng is 0) passed all preconditions and
+wrote s->bufr[0] = 0 through a NULL pointer (C99 section 6.5.3.2/4),
+reachable for example via Curl_http_to_fold() on an empty buffer.
+
+Return CURLE_OK early when set == s->leng, matching curlx_dyn_tail().
+---
+ lib/curlx/dynbuf.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/lib/curlx/dynbuf.c b/lib/curlx/dynbuf.c
+index 1e5ea51..44549ec 100644
+--- a/lib/curlx/dynbuf.c
++++ b/lib/curlx/dynbuf.c
+@@ -286,6 +286,8 @@ CURLcode curlx_dyn_setlen(struct dynbuf *s, size_t set)
+   DEBUGASSERT(!s->leng || s->bufr);
+   if(set > s->leng)
+     return CURLE_BAD_FUNCTION_ARGUMENT;
++  if(set == s->leng)
++    return CURLE_OK;
+   s->leng = set;
+   s->bufr[s->leng] = 0;
+   return CURLE_OK;
 -- 
 2.53.0
 

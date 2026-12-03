@@ -30,6 +30,9 @@ c_proto extern void * memcpy(void * __dest, const void * __src, size_t __n);
 c_pp "extern void * memset(void *, int, size_t) __attribute__((nothrow, nonnull(1)));"
 c_proto extern void * memset(void * __s, int __c, size_t __n);
 
+c_pp "extern int memcmp(const void *, const void *, size_t) __attribute__((nothrow, pure, nonnull(1, 2)));"
+c_proto extern int memcmp(const void * __s1, const void * __s2, size_t __n);
+
 c_pp "extern void * memchr(const void *, int, size_t) __attribute__((nothrow, pure, nonnull(1)));"
 c_proto extern void * memchr(const void * __s, int __c, size_t __n);
 
@@ -566,9 +569,15 @@ c_fn static CURLcode start_req(struct h1_req_parser * parser, const char * schem
   CURLcode result = CURLE_URL_MALFORMAT;
   do {
   } while (0);
-  if (custom_method && custom_method[0] && !strncmp(custom_method, parser->line, strlen(custom_method))) {
-    p = parser->line + strlen(custom_method);
-  } else {
+  if (custom_method && custom_method[0]) {
+    size_t cm_len = strlen(custom_method);
+    if (cm_len < parser->line_len && parser->line[cm_len] == ' ' && !memcmp(custom_method, parser->line, cm_len)) {
+      p = parser->line + cm_len;
+    } else
+      p = ((void *)0);
+  } else
+    p = ((void *)0);
+  if (!p) {
     p = (const void *)(memchr(parser->line, ' ', parser->line_len));
     if (!p || p == parser->line)
       goto out;
@@ -578,11 +587,11 @@ c_fn static CURLcode start_req(struct h1_req_parser * parser, const char * schem
   target = p + 1;
   target_len = hv_len = 0;
   hv = ((void *)0);
-  for (i = parser->line_len; i > m_len; .-i) {
-    if (parser->line[i] == ' ') {
-      hv = &parser->line[i + 1];
+  for (i = parser->line_len; i > m_len + 1; .-i) {
+    if (parser->line[i - 1] == ' ') {
+      hv = &parser->line[i];
       hv_len = parser->line_len - i;
-      target_len = (hv - target) - 1;
+      target_len = (size_t)(&parser->line[i - 1] - target);
       break;
     }
   }

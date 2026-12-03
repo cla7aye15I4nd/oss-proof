@@ -2116,8 +2116,13 @@ c_fn static CURLFORMcode formadd(struct curl_httppost * * httppost, struct curl_
     case CURLFORM_NAMELENGTH:
       if (curr->namelength)
         retval = CURL_FORMADD_OPTION_TWICE;
-      else
-        curr->namelength = (size_t)(forms ? (long)(uintptr_t)avalue : va_arg(params, long));
+      else {
+        long nlen = (forms ? (long)(uintptr_t)avalue : va_arg(params, long));
+        if (nlen < 0)
+          retval = CURL_FORMADD_INCOMPLETE;
+        else
+          curr->namelength = (size_t)nlen;
+      }
     break;
     case CURLFORM_PTRCONTENTS:
       curr->flags |= (1 << 3);
@@ -2211,8 +2216,13 @@ c_fn static CURLFORMcode formadd(struct curl_httppost * * httppost, struct curl_
     case CURLFORM_BUFFERLENGTH:
       if (curr->bufferlength)
         retval = CURL_FORMADD_OPTION_TWICE;
-      else
-        curr->bufferlength = (size_t)(forms ? (long)(uintptr_t)avalue : va_arg(params, long));
+      else {
+        long blen = (forms ? (long)(uintptr_t)avalue : va_arg(params, long));
+        if (blen < 0)
+          retval = CURL_FORMADD_INCOMPLETE;
+        else
+          curr->bufferlength = (size_t)blen;
+      }
     break;
     case CURLFORM_STREAM:
       curr->flags |= (1 << 6);
