@@ -45,7 +45,8 @@ theorem contractSafe_of_vcFn {prog : Prog} {gEnv : Env} {c : FnContract Unit} {f
     (hpost_blocks : ∀ m args rv m1 m2, (∀ b, m2.blocks b = m1.blocks b) →
       c.post prog.tags (fun _ => False) () m args rv m1 () →
       c.post prog.tags (fun _ => False) () m args rv m2 ())
-    (hvc : vcFn prog strictPointerConfig (noSpecs prog) fn annBody (vcPre prog.tags c) (vcPost prog.tags c)) :
+    (hvc : vcFn prog strictPointerConfig (noSpecs prog) fn annBody (vcPre prog.tags c) (vcPost prog.tags c))
+    (cert : internalContractOK fn = true := by rfl) :
     ContractSafe prog gEnv c := by
   intro m os args s0 hpre hawt hcs
   have hlen : args.length = fn.params.length := by rw [hawt.1, hptys, List.length_map]
