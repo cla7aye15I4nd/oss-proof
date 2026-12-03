@@ -1108,6 +1108,23 @@ private theorem eq_of_nodup_map_fst {α β : Type _} {l : List (α × β)}
     · exact False.elim (hnd.1 ⟨p1, h1t, heq⟩)
     · exact ih hnd.2 h1t h2t
 
+/-- Removing a stream can drop only its own freed blocks. All other owners survive,
+including other streams at different offsets within the same client allocation. -/
+theorem owned_after_remove_stream {streams : List ((BlockId × Int64) × StreamWit)}
+    {gzFiles : List GzWitness} {key : BlockId × Int64} {sw : StreamWit} {m' : Mem}
+    (keys : (streams.map Prod.fst).Nodup) (target : (key, sw) ∈ streams)
+    (freed : ∀ b ∈ sw.ownedList, m'.blocks b = none) {b : BlockId}
+    (old : b ∈ allOwnedList streams gzFiles) :
+    m'.blocks b = none ∨ b ∈ allOwnedList (streams.filter (fun p => p.1 != key)) gzFiles := by
+  rcases List.mem_append.mp old with fromStream | fromGz
+  · obtain ⟨p, hp, hb⟩ := List.mem_flatMap.mp fromStream
+    by_cases same : p.1 = key
+    · have eq := eq_of_nodup_map_fst keys hp target same
+      subst p
+      exact Or.inl (freed _ hb)
+    · exact Or.inr (mem_allOwnedList_of_stream (List.mem_filter.mpr ⟨hp, by simpa using same⟩) hb)
+  · exact Or.inr (List.mem_append_right _ fromGz)
+
 /-- One-shot `ZlibInv` & `OwnedFresh` update for any `inflate` stream mutation/window-free
 (`iw'.stBid = iw.stBid`, `iw'.ownedList ⊆ iw.ownedList`, `freed ⊆ iw.ownedList`),
 supporting arbitrary stream offset `soff` and sibling streams in the same allocation. -/

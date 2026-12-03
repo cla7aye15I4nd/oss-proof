@@ -575,6 +575,7 @@ theorem ZlibInv.remove_inflate_stream
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun b => b ∈ iw.ownedList)) :
     ∃ owned',
       (∀ b, owned' b → owned b) ∧
+      (∀ b, owned b → m'.blocks b = none ∨ owned' b) ∧
       OwnedFresh m owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.removeStream (.ptr sb soff)) owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
@@ -685,7 +686,12 @@ theorem ZlibInv.remove_inflate_stream
     intro p' hp'
     obtain ⟨hm, hne⟩ := List.mem_filter.mp hp'
     exact hunt_sw p' hm (by simpa [bne_iff_ne] using hne)
-  exact ⟨owned', hown'_sub, fun _ hb => Or.inl (hown'_sub _ hb),
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b := by
+    intro b hb
+    apply owned_after_remove_stream hnd_sw_fst hsw0_mem _ ((hown b).mp hb)
+    intro x hx
+    exact (heff.2.2.2.2.1 x hx).choose_spec.2.2
+  exact ⟨owned', hown'_sub, retained, fun _ hb => Or.inl (hown'_sub _ hb),
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))

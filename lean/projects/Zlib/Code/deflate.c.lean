@@ -1017,7 +1017,7 @@ c_fn int ZEXPORT deflate(z_streamp strm, int flush)
 c_fn int ZEXPORT deflateEnd(z_streamp strm)
   requires stream_alive(strm, STREAM_DEFLATE);
   modifies strm;
-  ensures  view' == (ret == 0 || ret == -3 ? view.removeStream(strm) : view);
+  ensures  view' == (ret == 0 || ret == -3 ? view.removeStream(strm) : view) && released_on_last_close();
 {
   int status;
 

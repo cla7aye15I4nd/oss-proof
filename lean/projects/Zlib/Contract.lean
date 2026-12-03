@@ -56,6 +56,10 @@ def separatedStream (tags : TypeEnv) (v : ClientView) (p : Val) : Prop :=
   ∀ key ∈ v.streams, SeparatedSlices p (sizeofTy tags (.structTy "z_stream_s")) (.ptr key.1.1 key.1.2) (sizeofTy tags (.structTy "z_stream_s"))
 end ClientView
 
+/-- With no open handles, the heap blocks owned on entry to this call have been freed. -/
+def ReleasedOnLastClose (owned : BlockSet) (m' : Mem) (v' : ClientView) : Prop :=
+  v'.isEmpty → ∀ b, owned b → m'.blocks b = none
+
 def InitStreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
   strm = .null ∨
   (TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned ∧

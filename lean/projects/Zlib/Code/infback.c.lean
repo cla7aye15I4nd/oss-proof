@@ -463,7 +463,7 @@ inf_leave:
 c_fn int ZEXPORT inflateBackEnd(z_streamp strm)
   requires stream_alive(strm, STREAM_INFLATE_BACK);
   modifies strm;
-  ensures  view' == (ret == 0 ? view.removeStream(strm) : view);
+  ensures  view' == (ret == 0 ? view.removeStream(strm) : view) && released_on_last_close();
 {
   if (strm == Z_NULL || strm->state == Z_NULL || strm->zfree == (free_func)0)
     return Z_STREAM_ERROR;

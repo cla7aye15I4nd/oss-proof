@@ -30,6 +30,7 @@ c_spec_pred inflate_header_ready [tags, owned, m]       := Zlib.Spec.InflateHead
 c_spec_pred header_disjoint      [tags, m]              := Zlib.Spec.HeaderDisjoint
 c_spec_pred dict_writable        [tags, owned, m]       := Zlib.Spec.DictWritable
 c_spec_pred writes_stream        [tags, m]              := Zlib.Spec.writesStream
+c_spec_pred released_on_last_close [owned, m', view']   := Zlib.Spec.ReleasedOnLastClose
 c_spec_pred stream_init_post     [tags, m, m']          := Zlib.Spec.StreamInitPost
 c_spec_pred stream_reset_post    [tags, m, m']          := Zlib.Spec.StreamResetPost
 c_spec_pred stream_step_post     [tags, m, m']          := Zlib.Spec.StreamStepPost
