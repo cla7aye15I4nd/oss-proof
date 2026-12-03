@@ -4,11 +4,9 @@ import C99.Threads
 operator. The tracked ranges use the addresses resolved by the expression
 machine, including loads and stores through pointers. -/
 
-namespace C99.Sem
+namespace C99.Sem.BinarySequencing
 
 open Machine
-
-namespace BinarySequencing
 
 structure Access where
   bid : BlockId
@@ -52,16 +50,30 @@ def nextHistory (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem)
   | .ret _ (.binLhsF .. :: _), _ | .ret _ (.binRhsF .. :: _), _ => none
   | _, hist => some hist
 
-/-- Start with an empty frame list and an empty operand history. Keep the
-returned history for the next step. The final store of an assignment is
-sequenced after the value computations of its operands and is visible to
-any enclosing binary operator. -/
-def step (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods : ModSet)
-    (es : ExprState) (history : List Operand) :
-    Option (ExprState × Mem × ModSet × List Operand) := do
-  let (es', m', mods') ← stepExprPure prog cfg env m mods es
-  let history ← nextHistory prog cfg env m es history
-  return (es', m', mods', history)
+private def callDepth : Cont → Nat
+  | .stop _ => 0
+  | .callFrame _ _ _ _ _ _ k => callDepth k + 1
+  | .stmts _ k | .blockEnd _ _ k | .loop _ _ _ _ k | .switchCont k => callDepth k
 
-end BinarySequencing
-end C99.Sem
+/-- Histories of active binary operands for each internal call. An argument
+expression belongs to the caller. The body of the function starts a fresh
+history; returning resumes any binary operands still active in the caller. -/
+abbrev History := Nat → List Operand
+
+def advance (p : Prog) (cfg : PointerConfig) (h : History) : RunState → Option History
+  | .running (.expr es _ _) env _ m _ k => do
+    let n := callDepth k
+    let active ← nextHistory p cfg env m es (h n)
+    return fun d => if d == n then active else if d < n then h d else []
+  | _ => some h
+
+/-- Follow an actual machine transition, including internal calls, allocations
+and nondeterministic reads. A conflict at the current redex leads to UB. -/
+def Step (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) (s t : RunState × History) : Prop :=
+  ∃ out, Sem.Step p cfg ext s.1 out ∧ t = (advance p cfg s.2 s.1).elim (.ub, s.2) (out, ·)
+
+/-- Start at a public call state before the first source expression is evaluated. -/
+def Safe (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) (s : RunState) : Prop :=
+  ∀ t, Star (Step p cfg ext) (s, fun _ => []) t → t.1 ≠ .ub
+
+end C99.Sem.BinarySequencing
