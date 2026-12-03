@@ -1133,7 +1133,7 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
     let hooks = pipe.make_hooks("tree_shard_rt");
 
     let unsharded_out = root.join("unsharded");
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_json.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1143,7 +1143,8 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
         &hooks,
     )
     .unwrap();
-    run_batch_with_hooks(
+    assert_eq!(rc, ExitCode::SUCCESS);
+    let rc = run_batch_with_hooks(
         &sv(&[
             "emit", "--engine", "proof",
             "--frontend", &frontend.to_string_lossy(),
@@ -1153,7 +1154,8 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
         &hooks,
     )
     .unwrap();
-    run_batch_with_hooks(
+    assert_eq!(rc, ExitCode::SUCCESS);
+    let rc = run_batch_with_hooks(
         &sv(&[
             "compare", "--engine", "proof",
             "--frontend", &frontend.to_string_lossy(),
@@ -1163,12 +1165,13 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
         &hooks,
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
 
     let shards_root = root.join("shards");
     for k in 0..8 {
         let s_out = shards_root.join(format!("shard-{k}"));
         let ks = k.to_string();
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "run", "--build", &build_json.to_string_lossy(),
                 "--frontend", &frontend.to_string_lossy(),
@@ -1179,7 +1182,8 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
             &hooks,
         )
         .unwrap();
-        run_batch_with_hooks(
+        assert_eq!(rc, ExitCode::SUCCESS);
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "emit", "--engine", "proof",
                 "--frontend", &frontend.to_string_lossy(),
@@ -1189,7 +1193,8 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
             &hooks,
         )
         .unwrap();
-        run_batch_with_hooks(
+        assert_eq!(rc, ExitCode::SUCCESS);
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "compare", "--engine", "proof",
                 "--frontend", &frontend.to_string_lossy(),
@@ -1199,11 +1204,12 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
             &hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
     }
 
     let merged_out = root.join("merged");
     let glob_pat = format!("{}/shard-*", shards_root.display());
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "merge-shards",
             "--shards-glob", &glob_pat,
@@ -1215,6 +1221,7 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
         &hooks,
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
 
     for eng in ["frontend", "proof"] {
         let u_sum = read_json(&unsharded_out.join(eng).join("summary.json")).unwrap();
@@ -1250,7 +1257,7 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
         "{}/translation-shard-metrics-synthetic_openssl-shard-*/frontend/summary.json",
         compact_root.display()
     );
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "--merge-metrics", &compact_glob,
             "--out", &json_out.to_string_lossy(),
@@ -1259,6 +1266,7 @@ fn test_8_way_sharding_and_merge_equals_unsharded_identically() {
         &hooks,
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     let u_fe = read_json(&unsharded_out.join("frontend/summary.json")).unwrap();
     assert_eq!(read_json(&json_out).unwrap(), u_fe);
 
@@ -1286,7 +1294,7 @@ fn test_all_passing_real_ar_archive_rebuild_and_empty_shards() {
     let hooks = pipe.make_hooks("tree_empty_shards");
 
     let unsharded = root.join("unsharded");
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_json.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1296,13 +1304,14 @@ fn test_all_passing_real_ar_archive_rebuild_and_empty_shards() {
         &hooks,
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
 
     let shards_dir = root.join("shards");
     let mut empty_count = 0usize;
     for k in 0..8 {
         let s_out = shards_dir.join(format!("s-{k}"));
         let ks = k.to_string();
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "run", "--build", &build_json.to_string_lossy(),
                 "--frontend", &frontend.to_string_lossy(),
@@ -1313,6 +1322,7 @@ fn test_all_passing_real_ar_archive_rebuild_and_empty_shards() {
             &hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
         let s_sum = read_json(&s_out.join("frontend/summary.json")).unwrap();
         if s_sum.get_usize("total") == Some(0) {
             empty_count += 1;
@@ -1322,7 +1332,7 @@ fn test_all_passing_real_ar_archive_rebuild_and_empty_shards() {
 
     let merged = root.join("merged");
     let glob_pat = format!("{}/s-*", shards_dir.display());
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "merge-shards",
             "--shards-glob", &glob_pat,
@@ -1334,6 +1344,7 @@ fn test_all_passing_real_ar_archive_rebuild_and_empty_shards() {
         &hooks,
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
 
     let u_sum = read_json(&unsharded.join("frontend/summary.json")).unwrap();
     let m_sum = read_json(&merged.join("frontend/summary.json")).unwrap();
@@ -1394,7 +1405,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
     let pass_shards = root.join("pass_shards");
     for k in 0..4 {
         let ks = k.to_string();
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "run", "--build", &build_json.to_string_lossy(),
                 "--frontend", &frontend.to_string_lossy(),
@@ -1405,6 +1416,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
             &pass_hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
     }
     let ps_vec: Vec<PathBuf> = (0..4).map(|k| pass_shards.join(format!("s{k}"))).collect();
     let (summary, _) = merge_shards(
@@ -1421,7 +1433,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
     let fail_shards = root.join("fail_shards");
     for k in 0..4 {
         let ks = k.to_string();
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "run", "--build", &build_json.to_string_lossy(),
                 "--frontend", &frontend.to_string_lossy(),
@@ -1432,6 +1444,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
             &fail_hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
     }
     let fs_vec: Vec<PathBuf> = (0..4).map(|k| fail_shards.join(format!("s{k}"))).collect();
     let err = merge_shards(
@@ -1483,7 +1496,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
     let sh90 = root.join("ngtcp2_90");
     for k in 0..2 {
         let ks = k.to_string();
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "run", "--build", &bj2.to_string_lossy(),
                 "--frontend", &frontend.to_string_lossy(),
@@ -1494,6 +1507,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
             &hooks90,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
     }
     let (sum90, _) = merge_shards(
         &repo,
@@ -1517,7 +1531,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
     let sh80 = root.join("ngtcp2_80");
     for k in 0..2 {
         let ks = k.to_string();
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "run", "--build", &bj2.to_string_lossy(),
                 "--frontend", &frontend.to_string_lossy(),
@@ -1528,6 +1542,7 @@ fn test_sharded_expected_members_and_minimum_percent_thresholds() {
             &hooks80,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
     }
     let err2 = merge_shards(
         &repo,
@@ -1575,7 +1590,7 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
         let ks = k.to_string();
         let bad_ks = (1 - k).to_string();
 
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "inventory",
                 "--frontend", &frontend.to_string_lossy(),
@@ -1587,6 +1602,7 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
             &hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
 
         // Conflicting shard-index on an already-sharded inventory must fail cleanly
         assert!(run_batch_with_hooks(
@@ -1601,7 +1617,7 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
         )
         .is_err());
 
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "generate",
                 "--frontend", &frontend.to_string_lossy(),
@@ -1612,9 +1628,10 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
             &hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
 
         // Flags BEFORE and AFTER phase
-        run_batch_with_hooks(
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "--frontend", &frontend.to_string_lossy(),
                 "--out", &s_out.to_string_lossy(), "--jobs", "2",
@@ -1625,7 +1642,8 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
             &hooks,
         )
         .unwrap();
-        run_batch_with_hooks(
+        assert_eq!(rc, ExitCode::SUCCESS);
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "--frontend", &frontend.to_string_lossy(),
                 "--out", &s_out.to_string_lossy(), "--jobs", "2",
@@ -1636,7 +1654,8 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
             &hooks,
         )
         .unwrap();
-        run_batch_with_hooks(
+        assert_eq!(rc, ExitCode::SUCCESS);
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "--frontend", &frontend.to_string_lossy(),
                 "--out", &s_out.to_string_lossy(), "--jobs", "2",
@@ -1647,7 +1666,8 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
             &hooks,
         )
         .unwrap();
-        run_batch_with_hooks(
+        assert_eq!(rc, ExitCode::SUCCESS);
+        let rc = run_batch_with_hooks(
             &sv(&[
                 "--frontend", &frontend.to_string_lossy(),
                 "--out", &s_out.to_string_lossy(), "--jobs", "2",
@@ -1658,12 +1678,13 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
             &hooks,
         )
         .unwrap();
+        assert_eq!(rc, ExitCode::SUCCESS);
     }
 
     let metrics_root = root.join("metrics");
     let merged_proj = metrics_root.join("translation-metrics-synthetic_openssl");
     let glob_pat = format!("{}/shard-*", shards_dir.display());
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "merge-shards",
             "--shards-glob", &glob_pat,
@@ -1674,6 +1695,7 @@ fn test_ci_separate_phase_cli_sequence_and_registered_compat() {
         &hooks,
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
 
     let cov_out = root.join("roadmap");
     summarize(&metrics_root, &cov_out, &["synthetic_openssl".to_string()], None).unwrap();
@@ -1751,7 +1773,7 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
     let build_a = make_cache_checkout(&root.join("runner_A"), &cc, 7);
     let pipe_cold = MockPipelineState::new(&[], &[], &[], true);
     let out_a = root.join("out_A");
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_a.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1763,6 +1785,7 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
         &pipe_cold.make_hooks("rev_v1"),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     assert_eq!(pipe_cold.gen_calls.lock().unwrap().len(), 3);
     assert_eq!(pipe_cold.emit_calls.lock().unwrap().len(), 3);
     assert_eq!(*pipe_cold.lean_build_calls.lock().unwrap(), 3);
@@ -1776,7 +1799,7 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
     let build_b = make_cache_checkout(&root.join("runner_B"), &cc, 7);
     let pipe_warm = MockPipelineState::new(&[], &[], &[], true);
     let out_b = root.join("out_B");
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_b.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1788,6 +1811,7 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
         &pipe_warm.make_hooks("rev_v1"),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     assert!(pipe_warm.gen_calls.lock().unwrap().is_empty());
     assert!(pipe_warm.emit_calls.lock().unwrap().is_empty());
     assert_eq!(*pipe_warm.lean_build_calls.lock().unwrap(), 0);
@@ -1801,7 +1825,7 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
     let build_c = make_cache_checkout(&root.join("runner_C"), &cc, 42);
     let pipe_hdr = MockPipelineState::new(&[], &[], &[], true);
     let out_c = root.join("out_C");
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_c.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1813,13 +1837,14 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
         &pipe_hdr.make_hooks("rev_v1"),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     assert_eq!(*pipe_hdr.gen_calls.lock().unwrap(), vec!["a.c".to_string()]);
     assert_eq!(*pipe_hdr.emit_calls.lock().unwrap(), vec!["a.c".to_string()]);
     assert_eq!(read_json(&out_c.join("frontend/summary.json")).unwrap().get_usize("matched"), Some(3));
 
     // Change frontend rev -> all 3 miss
     let pipe_rev = MockPipelineState::new(&[], &[], &[], true);
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_b.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1831,13 +1856,14 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
         &pipe_rev.make_hooks("rev_v2"),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     let mut g = pipe_rev.gen_calls.lock().unwrap().clone();
     g.sort();
     assert_eq!(g, vec!["a.c", "b.c", "c.c"]);
 
     // Change dsl_hash -> all 3 miss
     let pipe_dsl = MockPipelineState::new(&[], &[], &[], true);
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_b.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1849,13 +1875,14 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
         &pipe_dsl.make_hooks("rev_v1"),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     let mut g2 = pipe_dsl.gen_calls.lock().unwrap().clone();
     g2.sort();
     assert_eq!(g2, vec!["a.c", "b.c", "c.c"]);
 
     // Change dialect -> all 3 miss
     let pipe_dial = MockPipelineState::new(&[], &[], &[], true);
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_b.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -1867,6 +1894,7 @@ fn test_cache_hit_miss_and_invalidation_on_c_rev_dsl_dialect() {
         &pipe_dial.make_hooks("rev_v1"),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     let mut g3 = pipe_dial.gen_calls.lock().unwrap().clone();
     g3.sort();
     assert_eq!(g3, vec!["a.c", "b.c", "c.c"]);
@@ -2139,7 +2167,7 @@ fn test_compare_forwards_preexisting_warnings_across_cache_hit() {
     let build_a = make_warn_checkout(&root.join("run_a"));
     let out_a = root.join("out_a");
     let pipe_a = MockPipelineState::new(&[], &[], &[], false);
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_a.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -2151,6 +2179,7 @@ fn test_compare_forwards_preexisting_warnings_across_cache_hit() {
         &make_warn_hooks(&pipe_a),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     assert_eq!(
         read_json(&out_a.join("frontend/summary.json")).unwrap().get_usize("matched"),
         Some(1)
@@ -2160,7 +2189,7 @@ fn test_compare_forwards_preexisting_warnings_across_cache_hit() {
     let build_b = make_warn_checkout(&root.join("run_b"));
     let out_b = root.join("out_b");
     let pipe_b = MockPipelineState::new(&[], &[], &[], false);
-    run_batch_with_hooks(
+    let rc = run_batch_with_hooks(
         &sv(&[
             "run", "--build", &build_b.to_string_lossy(),
             "--frontend", &frontend.to_string_lossy(),
@@ -2172,6 +2201,7 @@ fn test_compare_forwards_preexisting_warnings_across_cache_hit() {
         &make_warn_hooks(&pipe_b),
     )
     .unwrap();
+    assert_eq!(rc, ExitCode::SUCCESS);
     assert!(pipe_b.gen_calls.lock().unwrap().is_empty());
     assert_eq!(
         read_json(&out_b.join("frontend/summary.json")).unwrap().get_usize("matched"),
