@@ -215,6 +215,7 @@ theorem step_call_internal_inv {s s' : RunState}
     {m : Mem} {os : OSState} {k : Cont}
     (hd : stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hcoerce : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hwit : ∃ callEnv0 callBlks0 m0',
       pushCallParams prog.tags m (fun _ => 0) 0
@@ -227,18 +228,19 @@ theorem step_call_internal_inv {s s' : RunState}
           some (callEnv, callBlks, m') ∧
       s' = .running (.stmt fn.body) callEnv callBlks m' os
         (.callFrame env blks fn.retTy fn.body fs ctx k) := by
+  have prepared := coerceInternalArgs_eq_some.mpr ⟨hsig, hcoerce⟩
   obtain ⟨callEnv0, callBlks0, m0', hpush0⟩ := hwit
   cases hstep with
   | readUndefInt hd' _ => rw [hd] at hd'; cases hd'
   | call_internal hd' hfn' hcoerce' hpush' =>
     rw [hd] at hd'; cases hd'
     rw [hfn] at hfn'; cases hfn'
-    rw [hcoerce] at hcoerce'; cases hcoerce'
+    rw [prepared] at hcoerce'; cases hcoerce'
     exact ⟨_, _, _, _, hpush', rfl⟩
   | call_internal_ub hd' hfn' hbad =>
     rw [hd] at hd'; cases hd'
     rw [hfn] at hfn'; cases hfn'
-    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' hcoerce hpush0)
+    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' prepared hpush0)
   | call_ext hd' hnfn' | call_ext_ub hd' hnfn' =>
     rw [hd] at hd'; cases hd'
     rw [hfn] at hnfn'; cases hnfn'
@@ -256,6 +258,7 @@ theorem SafeN.of_call_internal {n : Nat} {s : RunState}
     {m : Mem} {os : OSState} {k : Cont}
     (hd : stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hcoerce : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hwit : ∃ callEnv0 callBlks0 m0',
       pushCallParams prog.tags m (fun _ => 0) 0
@@ -268,25 +271,11 @@ theorem SafeN.of_call_internal {n : Nat} {s : RunState}
       SafeN prog cfg ext n
         (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k))) :
     SafeN prog cfg ext n s := by
-  obtain ⟨callEnv0, callBlks0, m0', hpush0⟩ := hwit
   refine SafeN.of_step (not_isUB_of_stepDet_some hd) ?_
   intro s' hstep
-  cases hstep with
-  | readUndefInt hd' _ => rw [hd] at hd'; cases hd'
-  | call_internal hd' hfn' hcoerce' hpush' =>
-    rw [hd] at hd'; cases hd'
-    rw [hfn] at hfn'; cases hfn'
-    rw [hcoerce] at hcoerce'; cases hcoerce'
-    exact hw _ _ _ _ hpush'
-  | call_internal_ub hd' hfn' hbad =>
-    rw [hd] at hd'; cases hd'
-    rw [hfn] at hfn'; cases hfn'
-    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' hcoerce hpush0)
-  | call_ext hd' hnfn' | call_ext_ub hd' hnfn' =>
-    rw [hd] at hd'; cases hd'
-    rw [hfn] at hnfn'; cases hnfn'
-  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
-    rw [hd] at hd'; cases hd'
+  obtain ⟨base, callEnv, callBlks, m', hpush, rfl⟩ :=
+    step_call_internal_inv hd hfn hsig hcoerce hwit hstep
+  exact hw base callEnv callBlks m' hpush
 
 /-- External call: the handler must have an `ok` outcome and no `ub` outcome. -/
 theorem SafeN.of_call_ext {n : Nat} {s : RunState}

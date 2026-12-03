@@ -1200,10 +1200,8 @@ structure PCMFnSpec where
 abbrev PCMSpecTable := String → Option PCMFnSpec
 
 /-- Definition signature agreement for `PCMFnSpec`. -/
-structure PCMFnDefOK (fn : FnDef) (S : PCMFnSpec) : Prop where
-  params   : fn.params.map (·.ty) = S.paramTys
-  variadic : fn.variadic = S.variadic
-  retTy    : fn.retTy = S.retTy
+abbrev PCMFnDefOK (fn : FnDef) (S : PCMFnSpec) : Prop :=
+  CheckedFnSignature fn S.retTy S.paramTys S.variadic
 
 /-- Step-indexed semantic validity of symbol `f` against `S` up to index `n`.
 Quantifies over arbitrary caller frame `F`, caller continuation, and outer postcondition `Φ`. -/
@@ -1289,7 +1287,7 @@ theorem pcm_fnValid_succ_of_body {n : Nat} {f : String} {fn : FnDef} {S : PCMFnS
       fun v m os heq => False.elim (not_returned_of_det_some hd v m os heq), ?_⟩
     intro s' hstep
     obtain ⟨base, callEnv, callBlks, m', hpush, rfl⟩ :=
-      step_call_internal_inv hd hfn hco' hwit hstep
+      step_call_internal_inv hd hfn (hok.compatible hsig) hco' hwit hstep
     exact hbody base callEnv callBlks m' hpush
 
 /-- **Step-Indexed Löb Induction (`pcm_table_valid`)**:

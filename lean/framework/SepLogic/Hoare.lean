@@ -4821,6 +4821,7 @@ theorem CallDispatchWP.internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     {sym : String} {fnTy : CTy} {fn : FnDef} {argVals : List (Val × CTy)} {coerced : List Val}
     {m : Mem} {os : OSState} {fs : List ExprFrame} {ctx : ExprCtx} {k : Cont}
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hcoerce : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hwit : ∃ callEnv0 callBlks0 m0',
       Sem.pushCallParams prog.tags m (fun _ => 0) 0
@@ -4833,7 +4834,7 @@ theorem CallDispatchWP.internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
       WPTerm prog cfg ext Q
         (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k))) :
     CallDispatchWP prog cfg ext Q env blks sym fnTy argVals m os fs ctx k :=
-  fun _ hd => WPTerm.of_call_internal hd hfn hcoerce hwit hw
+  fun _ hd => WPTerm.of_call_internal hd hfn hsig hcoerce hwit hw
 
 theorem CallDispatchWP.ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -5112,6 +5113,7 @@ theorem ExprSpec.call_internal_0 {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     (henum : Sem.enumConst? prog.tags sym = none)
     (hproto : prog.fnProtos sym = some (retTy, paramTys, variadic))
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible (.fnPtr retTy paramTys variadic) fn = true)
     (hcoerce : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic [] = some [])
     (hwit : ∃ callEnv0 callBlks0 m0',
       Sem.pushCallParams prog.tags m (fun _ => 0) 0
@@ -5134,7 +5136,7 @@ theorem ExprSpec.call_internal_0 {prog : Prog} {cfg : PointerConfig} {ext : ExtH
       (fun _ _ _ _ _ ⟨⟨hv, hty⟩, hm, hos, hmd⟩ => ⟨sym, hv, rfl, hty, hm, hos, hmd⟩)) ?_
   intro sym' fnTy m1 os1 mods1 fs ctx k ⟨hsym, hty, hm, hos, _⟩ hcont
   subst hsym hty hm hos
-  exact CallDispatchWP.internal hfn hcoerce hwit
+  exact CallDispatchWP.internal hfn hsig hcoerce hwit
     (fun base callEnv callBlks m' hpush => hw base callEnv callBlks m' fs ctx k hpush hcont)
 
 theorem ExprSpec.call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -5146,6 +5148,7 @@ theorem ExprSpec.call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
     (henum : Sem.enumConst? prog.tags sym = none)
     (hproto : prog.fnProtos sym = some (retTy, paramTys, variadic))
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible (.fnPtr retTy paramTys variadic) fn = true)
     {Pargs : List (Val × CTy) → Mem → OSState → Prop}
     (hargs : ExprListSpec prog cfg ext Q env blks m os mods [] (arg :: rest) Pargs)
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
@@ -5178,7 +5181,7 @@ theorem ExprSpec.call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
   intro sym' fnTy vs m2 os2 fs ctx k ⟨hsym, hty, hpargs⟩ hcont
   subst hsym hty
   obtain ⟨coerced, hcoerce, hwit, hw⟩ := hint vs m2 os2 fs ctx k hpargs hcont
-  exact CallDispatchWP.internal hfn hcoerce hwit hw
+  exact CallDispatchWP.internal hfn hsig hcoerce hwit hw
 
 theorem ExprSpec.call_fnPtr_args {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
