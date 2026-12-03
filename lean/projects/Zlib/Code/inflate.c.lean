@@ -887,7 +887,7 @@ inf_leave:
 c_fn int ZEXPORT inflateEnd(z_streamp strm)
   requires stream_alive(strm, STREAM_INFLATE);
   modifies strm;
-  ensures  view' == (ret == 0 ? view.removeStream(strm) : view);
+  ensures  view' == (ret == 0 ? view.removeStream(strm) : view) && released_on_last_close();
 {
   struct inflate_state FAR *state;
   if (inflateStateCheck(strm))

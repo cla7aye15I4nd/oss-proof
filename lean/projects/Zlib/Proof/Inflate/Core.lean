@@ -613,7 +613,7 @@ theorem inflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
-      by simp [Zlib.Inflate.inflateEnd_contract],
+      by simp [Zlib.Inflate.inflateEnd_contract]; exact fun empty b hb => (hInv.empty_owned empty b hb).elim,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
   · rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc0, hdisj0⟩
@@ -629,7 +629,9 @@ theorem inflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
       have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun b => b ∈ iw.ownedList) := by
         simpa using heff
-      obtain ⟨owned', _, hownf, hInv'⟩ := ZlibInv.remove_inflate_stream hInv hhas htc0 hsb_not_own hiw heff0
+      obtain ⟨owned', _, retained, hownf, hInv'⟩ := ZlibInv.remove_inflate_stream hInv hhas htc0 hsb_not_own hiw heff0
+      have released : ReleasedOnLastClose owned m' (v.removeStream (.ptr sb so)) :=
+        fun empty b hb => (retained b hb).resolve_right (hInv'.empty_owned empty b)
       refine ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0,
         [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun b => b ∈ iw.ownedList),
         owned', v.removeStream (.ptr sb so),
@@ -640,7 +642,7 @@ theorem inflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact False.elim h
           · exact Or.inl (hsw_own b hf)),
         (fun _ h => False.elim h), hownf,
-        by simp [Zlib.Inflate.inflateEnd_contract]; intro h0; exact False.elim (h0 rfl), hInv',
+        ⟨rfl, released⟩, hInv',
         fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
           (fun _ h => h.elim),
           fun b hb => hsw_own b hb⟩⟩
