@@ -105,6 +105,7 @@ theorem readPath_of_frame_empty {tags : TypeEnv} {m m' : Mem} {st : String} {pat
           first
           | exact hr
           | cases hr
+          | (cases hk : Sem.fltIntKind? ‹_› <;> simp [hk] at hr)
           | (simp only [guard, failure, pure, Pure.pure] at hr; repeat (split at hr <;> simp at hr))
   | _ => simp [readPath?] at hr
 

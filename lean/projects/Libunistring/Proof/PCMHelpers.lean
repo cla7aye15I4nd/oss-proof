@@ -153,7 +153,7 @@ theorem calleeTerminates_ext {prog : Prog} {cfg : PointerConfig} {sym : String}
   have hstep : Step prog cfg Libc.ExtStep s
       (.running (.expr (.ret (.rval rv rt) fs) ctx []) env blks m' os' k) :=
     Step.call_ext (out := .ok rv m' os') hd hnfn hfnTy hco hext
-  exact ⟨rv, rt, m', os', .tail (.refl _) hstep⟩
+  exact ⟨.rval rv rt, m', os', .tail (.refl _) hstep⟩
 
 /-! ## 2. Fractional Frame Adequacy (`frameHalfPCM`) -/
 

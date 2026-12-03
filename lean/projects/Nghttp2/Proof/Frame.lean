@@ -1325,7 +1325,7 @@ private theorem headers_nv_offset_body {prog : Prog} {cfg : PointerConfig} {n : 
   subst hrv
   refine WP.of_det (by
     unfold stepDet
-    simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some,
+    simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.map_some,
       castVal_int_self m1 sizeTd .u64 rfl, unwindReturn]; rfl) ?_
   rw [freeStack_nil]
   exact hk _ (m1.freeStack [b1]) os1
@@ -1384,7 +1384,7 @@ private theorem trail_padlen_zero_body {prog : Prog} {cfg : PointerConfig} {n : 
   refine WP.of_det rfl ?_
   refine WP.of_det (by
     unfold stepDet
-    simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.bind_some,
+    simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid,
       unwindReturn, freeStack_nil]; rfl) ?_
   exact hk (.int .u64 0#64) (m0.freeStack [b2, b1]) os
     (PCMSt.freeStack_step_slot hSt0 fun hs1 =>
@@ -1524,7 +1524,7 @@ private theorem trail_padlen_pos_body {prog : Prog} {cfg : PointerConfig} {n : N
       simp only [CTy.isPtr, CTy.unqual, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hSub]; rfl) ?_
     refine WP.of_det (by
       unfold stepDet
-      simp only [Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some,
+      simp only [Cont.topRetTy, CTy.isVoid, Option.map_some,
         castVal_int_self m0 sizeTd .u64 rfl (BitVec.ofInt 64 ((padlen.toNat : Int) - 1)),
         unwindReturn, freeStack_nil]; rfl) ?_
     have hle : (BitVec.ofInt 64 ((padlen.toNat : Int) - 1)).toNat ≤ padlen.toNat := by
@@ -1557,7 +1557,7 @@ private theorem trail_padlen_pos_body {prog : Prog} {cfg : PointerConfig} {n : N
       simp only [CTy.isPtr, CTy.unqual, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hSub]; rfl) ?_
     refine WP.of_det (by
       unfold stepDet
-      simp only [Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some,
+      simp only [Cont.topRetTy, CTy.isVoid, Option.map_some,
         castVal_int_self m0 sizeTd .u64 rfl padlen, unwindReturn, freeStack_nil]; rfl) ?_
     exact hk _ (m0.freeStack [b2, b1]) os
       (PCMSt.freeStack_step_slot hSt0 fun hs1 =>
@@ -1974,7 +1974,7 @@ private theorem bytes_compar_exec {prog : Prog} {cfg : PointerConfig} {n : Nat}
     refine wp_ext_memcmp_raw hStMc (by omega) (by omega) hcon1 hcon2 hlo1 hlo2 hliveA hliveB hMc rfl ?_
     refine WP.of_det (by
       unfold stepDet
-      simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some,
+      simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.map_some,
         castVal_int_self m1 (.int .i32) .i32 rfl (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt),
         unwindReturn, freeStack_nil]; rfl) ?_
     have hPost : Val.int .i32 mcVal = .int .i32 (-1#32) ∨ Val.int .i32 mcVal = .int .i32 0#32 ∨
@@ -2079,7 +2079,7 @@ private theorem bytes_compar_exec {prog : Prog} {cfg : PointerConfig} {n : Nat}
         refine WP.of_exprPure rfl ?_
         refine WP.of_det (by
           unfold stepDet
-          simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.bind_some,
+          simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid,
             unwindReturn, freeStack_nil]; rfl) ?_
         have hs1 := PCMSt.freeStack_step_slot hSt2 PCMSt.freeStack_empty
         exact hk (.int .i32 (-1#32)) ((m2.freeStack [bRv]).freeStack [b4, b3, b2, b1]) (Or.inl rfl)
@@ -2355,7 +2355,7 @@ private theorem nv_compare_exec {prog : Prog} {cfg : PointerConfig} {n : Nat}
     rcases hrv with rfl | rfl | rfl <;> rfl
   refine WP.of_det (by
     unfold stepDet
-    simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some,
+    simp only [List.isEmpty, ↓reduceIte, Cont.topRetTy, CTy.isVoid, Option.map_some,
       hCastRv, unwindReturn, freeStack_nil]; rfl) ?_
   have hStEnd : PCMSt m2 (StackSlot prog.tags b2 (.ptr (.const_ nvTy)) (.ptr br offR) ∗
       StackSlot prog.tags b1 (.ptr (.const_ nvTy)) (.ptr bl offL) ∗
@@ -3209,7 +3209,7 @@ private theorem iv_check_reaches {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     intro rv mEnd _ _
     refine ⟨.int .i32 rv, mEnd.freeStack [], os, .tail (.refl _) (.det ?_)⟩
     unfold stepDet
-    simp only [Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some,
+    simp only [Cont.topRetTy, CTy.isVoid, Option.map_some,
       castVal_int_self mEnd (.int .i32) .i32 rfl rv, unwindReturn]; rfl
   obtain ⟨rv, m', os', hstRest⟩ := hReachAfter
   exact ⟨rv, m', os',
@@ -3865,7 +3865,7 @@ theorem frame_calls {gb sb str eb prog env m0 os0}
       have hCast : castVal m' (.int .i32) rv = some rv := by rcases hrv with rfl | rfl | rfl <;> rfl
       refine WP.of_det (by
         unfold stepDet
-        simp only [Cont.topRetTy, CTy.isVoid, Option.bind_some, Option.map_some, hCast, unwindReturn]; rfl) ?_
+        simp only [Cont.topRetTy, CTy.isVoid, Option.map_some, hCast, unwindReturn]; rfl) ?_
       rw [freeStack_nil]
       exact WP.ret ⟨hsQ, hrv⟩
     obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ng2ExtNoAlloc_oob (ng2ExtNoAlloc_newBlocksOk _) hwp

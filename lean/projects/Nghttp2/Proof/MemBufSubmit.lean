@@ -970,7 +970,7 @@ private theorem bufs_next_present_body {prog : Prog} {n : Nat}
     refine WP.of_det (by
       unfold stepDet
       simp only [Cont.topRetTy, CTy.isVoid, CTy.unqual, Bool.false_eq_true, ↓reduceIte,
-        Option.bind_some, Option.map, unwindReturn]
+        Option.map, unwindReturn]
       rfl) ?_
     have hsFree : PCMSt m2 (StackSlot prog.tags bCh (.ptr bufChainTy) .null ∗
         StackSlot prog.tags b1 (.ptr bufsTy) (.ptr bBs offBs) ∗
