@@ -1,6 +1,7 @@
 import Lean
 import C99
 import C99.Contract
+import C99.CallSignature
 
 /-!
 # Project Tooling (`C99.Tool`)
@@ -170,6 +171,12 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
   let exports := (tus.flatMap TU.items).filterMap fun
     | TopItem.fnDef f => if f.linkage == Linkage.export_ then some f.name else none
     | _ => none
+  let definitions := (tus.flatMap TU.items).filterMap fun
+    | .fnDef f => some f.name | _ => none
+  let badDefinitions := (uniqueSorted definitions).filter (!Sem.internalPrototypeOK prog ·)
+  if !badDefinitions.isEmpty then
+    IO.eprintln s!"Resolved prototypes incompatible with internal definitions: {badDefinitions}"
+    return 1
   let dupContracts := findDuplicates cNames
   let dupExports := findDuplicates exports
   if !dupContracts.isEmpty then
@@ -201,7 +208,7 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
 /-- The framework files every proof trusts, relative to the framework source directory. -/
 def modelFiles : List String :=
   ["Machine/Int.lean", "Machine/Mem.lean", "Machine/Libc.lean", "Machine.lean",
-   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/Threads.lean", "C99/EmitC.lean", "C99.lean"]
+   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/CallSignature.lean", "C99/Threads.lean", "C99/EmitC.lean", "C99.lean"]
 /-- The contract record and the shared contract vocabulary. -/
 def vocabularyFiles : List String := ["C99/Contract.lean", "C99/Spec.lean"]
 def maxModelLoc : Nat := 3000
