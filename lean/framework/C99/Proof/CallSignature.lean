@@ -112,11 +112,34 @@ theorem signatureOK_callState {p cfg env m os name args s}
 private def returnsInt : FnDef :=
   { name := "f", retTy := .int .i32, params := [], body := .returnStmt (some (.lit 0 .i32)) }
 
+private def expressionState (e : ExprState) : RunState :=
+  .running (.expr e .discard []) [] [] Machine.Mem.empty { errnoBlk := 0 } (.stop .void)
+
 private def callF (ty : CTy) : RunState :=
-  .running (.expr (.ret (.rval (.fnPtr "f") ty) [.callFnF []]) .discard []) [] []
-    Machine.Mem.empty { errnoBlk := 0 } (.stop .void)
+  expressionState (.ret (.rval (.fnPtr "f") ty) [.callFnF []])
 
 private def testProgram := progOfTUs [⟨"f.c", [.fnDef returnsInt]⟩]
+
+/-- Evaluating the cast succeeds. Dispatching the resulting value through its incompatible
+expression type reaches UB under the ordinary C semantics. -/
+example : Star (Step testProgram {} Machine.Libc.ExtStep)
+    (expressionState (.eval .rval (.call (.cast (.fnPtr .void []) (.var "f")) []) [])) .ub := by
+  let ty := CTy.fnPtr .void []
+  let callee := expressionState (.eval .rval (.cast ty (.var "f")) [.callFnF []])
+  let name := expressionState (.eval .rval (.var "f") [.castF ty, .callFnF []])
+  let beforeCast := expressionState (.ret (.rval (.fnPtr "f") (.fnPtr (.int .i32) [])) [.castF ty, .callFnF []])
+  have noEnum : enumConst? testProgram.tags "f" = none := by
+    change enumConst? [] "f" = none
+    rw [enumConst?]
+  have resolve : stepDet testProgram {} name = some (.next beforeCast) := by
+    unfold name expressionState stepDet stepExprPure
+    simp only [List.lookup_nil, noEnum]
+    rfl
+  have mismatch : internalCallCompatible ty returnsInt = false := by decide +kernel
+  have ub : Step testProgram {} Machine.Libc.ExtStep (callF ty) .ub :=
+    .call_internal_ub (fn := returnsInt) rfl rfl (by simp [coerceInternalArgs, mismatch])
+  exact .tail (.tail (.tail (.tail (.tail (.refl _) (.det (s2 := callee) rfl))
+    (.det (s2 := name) rfl)) (.det resolve)) (.det (s2 := callF ty) rfl)) ub
 
 example (s : RunState) :
     SignatureCheckedStep testProgram {} Machine.Libc.ExtStep (callF (.fnPtr .void [])) s ↔ s = .ub := by
