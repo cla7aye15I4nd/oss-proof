@@ -12,6 +12,8 @@ c_tu_begin sourceTU "src/scp.c"
 
 c_typedef unsigned long size_t;
 
+c_typedef unsigned long uintptr_t;
+
 c_typedef unsigned char __uint8_t;
 
 c_typedef unsigned int __uint32_t;
@@ -896,6 +898,7 @@ c_fn static LIBSSH2_CHANNEL * scp_recv(LIBSSH2_SESSION * session, const char * p
   int rc;
   int tmp_err_code;
   const char * tmp_err_msg;
+  int tmp_err_flags;
   if (!path) {
     ssh2_err(session, (-34), "Path argument can not be null");
     return ((void *)0);
@@ -1196,10 +1199,16 @@ c_fn static LIBSSH2_CHANNEL * scp_recv(LIBSSH2_SESSION * session, const char * p
   scp_recv_error:
   tmp_err_code = session->err_code;
   tmp_err_msg = session->err_msg;
+  tmp_err_flags = session->err_flags;
+  session->err_msg = ((void *)0);
+  session->err_flags = 0;
   while (libssh2_channel_free(session->scpRecv_channel) == (-37))
     ;
+  if (session->err_msg && ((session->err_flags & 1) != 0))
+    (session)->free(((void *)(uintptr_t)(const void *)(session->err_msg)), &(session)->abstract);
   session->err_code = tmp_err_code;
   session->err_msg = tmp_err_msg;
+  session->err_flags = tmp_err_flags;
   session->scpRecv_channel = ((void *)0);
   session->scpRecv_state = ssh2_NB_state_idle;
   return ((void *)0);
@@ -1251,6 +1260,7 @@ c_fn static LIBSSH2_CHANNEL * scp_send(LIBSSH2_SESSION * session, const char * p
   int rc;
   int tmp_err_code;
   const char * tmp_err_msg;
+  int tmp_err_flags;
   if (!path) {
     ssh2_err(session, (-34), "Path argument can not be null");
     return ((void *)0);
@@ -1442,10 +1452,16 @@ c_fn static LIBSSH2_CHANNEL * scp_send(LIBSSH2_SESSION * session, const char * p
   scp_send_error:
   tmp_err_code = session->err_code;
   tmp_err_msg = session->err_msg;
+  tmp_err_flags = session->err_flags;
+  session->err_msg = ((void *)0);
+  session->err_flags = 0;
   while (libssh2_channel_free(session->scpSend_channel) == (-37))
     ;
+  if (session->err_msg && ((session->err_flags & 1) != 0))
+    (session)->free(((void *)(uintptr_t)(const void *)(session->err_msg)), &(session)->abstract);
   session->err_code = tmp_err_code;
   session->err_msg = tmp_err_msg;
+  session->err_flags = tmp_err_flags;
   session->scpSend_channel = ((void *)0);
   session->scpSend_state = ssh2_NB_state_idle;
   return ((void *)0);

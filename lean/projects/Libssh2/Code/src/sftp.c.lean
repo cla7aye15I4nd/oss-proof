@@ -1356,6 +1356,8 @@ c_fn static ssize_t sftp_bin2attr(LIBSSH2_SFTP_ATTRIBUTES * attrs, const unsigne
   return buf.dataptr - buf.data;
 }
 
+c_proto static void sftp_packet_flush(LIBSSH2_SFTP * sftp);
+
 c_proto void sftp_dtor(LIBSSH2_SESSION * session, void * * session_abstract, LIBSSH2_CHANNEL * channel, void * * channel_abstract);
 
 c_fn void sftp_dtor(LIBSSH2_SESSION * session, void * * session_abstract, LIBSSH2_CHANNEL * channel, void * * channel_abstract) {
@@ -1363,12 +1365,78 @@ c_fn void sftp_dtor(LIBSSH2_SESSION * session, void * * session_abstract, LIBSSH
   (void)session_abstract;
   (void)channel;
   if (sftp->partial_packet)
-    (session)->free(sftp->partial_packet, &(session)->abstract);
+    do {
+      (session)->free(sftp->partial_packet, &(session)->abstract);
+      (sftp->partial_packet) = ((void *)0);
+    } while (0);
+  if (sftp->open_packet)
+    do {
+      (session)->free(sftp->open_packet, &(session)->abstract);
+      (sftp->open_packet) = ((void *)0);
+    } while (0);
   if (sftp->readdir_packet)
-    (session)->free(sftp->readdir_packet, &(session)->abstract);
+    do {
+      (session)->free(sftp->readdir_packet, &(session)->abstract);
+      (sftp->readdir_packet) = ((void *)0);
+    } while (0);
+  if (sftp->fstat_packet)
+    do {
+      (session)->free(sftp->fstat_packet, &(session)->abstract);
+      (sftp->fstat_packet) = ((void *)0);
+    } while (0);
+  if (sftp->unlink_packet)
+    do {
+      (session)->free(sftp->unlink_packet, &(session)->abstract);
+      (sftp->unlink_packet) = ((void *)0);
+    } while (0);
+  if (sftp->rename_packet)
+    do {
+      (session)->free(sftp->rename_packet, &(session)->abstract);
+      (sftp->rename_packet) = ((void *)0);
+    } while (0);
   if (sftp->posix_rename_packet)
-    (session)->free(sftp->posix_rename_packet, &(session)->abstract);
+    do {
+      (session)->free(sftp->posix_rename_packet, &(session)->abstract);
+      (sftp->posix_rename_packet) = ((void *)0);
+    } while (0);
+  if (sftp->fstatvfs_packet)
+    do {
+      (session)->free(sftp->fstatvfs_packet, &(session)->abstract);
+      (sftp->fstatvfs_packet) = ((void *)0);
+    } while (0);
+  if (sftp->statvfs_packet)
+    do {
+      (session)->free(sftp->statvfs_packet, &(session)->abstract);
+      (sftp->statvfs_packet) = ((void *)0);
+    } while (0);
+  if (sftp->mkdir_packet)
+    do {
+      (session)->free(sftp->mkdir_packet, &(session)->abstract);
+      (sftp->mkdir_packet) = ((void *)0);
+    } while (0);
+  if (sftp->rmdir_packet)
+    do {
+      (session)->free(sftp->rmdir_packet, &(session)->abstract);
+      (sftp->rmdir_packet) = ((void *)0);
+    } while (0);
+  if (sftp->stat_packet)
+    do {
+      (session)->free(sftp->stat_packet, &(session)->abstract);
+      (sftp->stat_packet) = ((void *)0);
+    } while (0);
+  if (sftp->symlink_packet)
+    do {
+      (session)->free(sftp->symlink_packet, &(session)->abstract);
+      (sftp->symlink_packet) = ((void *)0);
+    } while (0);
+  if (sftp->fsync_packet)
+    do {
+      (session)->free(sftp->fsync_packet, &(session)->abstract);
+      (sftp->fsync_packet) = ((void *)0);
+    } while (0);
+  sftp_packet_flush(sftp);
   (session)->free(sftp, &(session)->abstract);
+  *channel_abstract = ((void *)0);
 }
 
 c_fn static LIBSSH2_SFTP * sftp_init(LIBSSH2_SESSION * session) {
@@ -1448,6 +1516,14 @@ c_fn static LIBSSH2_SFTP * sftp_init(LIBSSH2_SESSION * session) {
       }
   }
   if (session->sftpInit_state == ssh2_NB_state_error_closing) {
+    if (session->sftpInit_sftp) {
+      if (session->sftpInit_sftp->partial_packet)
+        do {
+          (session)->free(session->sftpInit_sftp->partial_packet, &(session)->abstract);
+          (session->sftpInit_sftp->partial_packet) = ((void *)0);
+        } while (0);
+      sftp_packet_flush(session->sftpInit_sftp);
+    }
     rc = ssh2_channel_free(session->sftpInit_channel);
     if (rc == (-37)) {
       ssh2_err(session, (-37), "Would block closing channel");

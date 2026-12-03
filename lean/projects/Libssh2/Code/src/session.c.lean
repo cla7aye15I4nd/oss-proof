@@ -925,6 +925,83 @@ c_struct mac_method {
   int etm;
 };
 
+c_struct sftp_zombie_requests {
+  struct list_node node;
+  uint32_t request_id;
+};
+
+c_struct sftp_packet {
+  struct list_node node;
+  uint32_t request_id;
+  unsigned char * data;
+  size_t data_len;
+};
+
+c_pp "#pragma clang diagnostic push"
+c_pp "#pragma clang diagnostic ignored \"-Wreserved-identifier\""
+c_struct _LIBSSH2_SFTP {
+  LIBSSH2_CHANNEL * channel;
+  uint32_t request_id;
+  uint32_t version;
+  uint32_t posix_rename_version;
+  struct list_head packets;
+  struct list_head zombie_requests;
+  struct list_head sftp_handles;
+  uint32_t last_errno;
+  unsigned char packet_header[9];
+  size_t packet_header_len;
+  unsigned char * partial_packet;
+  uint32_t partial_len;
+  size_t partial_received;
+  libssh2_int64_t requirev_start;
+  ssh2_NB_states open_state;
+  unsigned char * open_packet;
+  uint32_t open_packet_len;
+  size_t open_packet_sent;
+  uint32_t open_request_id;
+  ssh2_NB_states read_state;
+  ssh2_NB_states packet_state;
+  ssh2_NB_states write_state;
+  ssh2_NB_states fsync_state;
+  unsigned char * fsync_packet;
+  uint32_t fsync_request_id;
+  ssh2_NB_states readdir_state;
+  unsigned char * readdir_packet;
+  uint32_t readdir_request_id;
+  ssh2_NB_states fstat_state;
+  unsigned char * fstat_packet;
+  uint32_t fstat_request_id;
+  ssh2_NB_states unlink_state;
+  unsigned char * unlink_packet;
+  uint32_t unlink_request_id;
+  ssh2_NB_states rename_state;
+  unsigned char * rename_packet;
+  unsigned char * rename_s;
+  uint32_t rename_request_id;
+  ssh2_NB_states posix_rename_state;
+  unsigned char * posix_rename_packet;
+  uint32_t posix_rename_request_id;
+  ssh2_NB_states fstatvfs_state;
+  unsigned char * fstatvfs_packet;
+  uint32_t fstatvfs_request_id;
+  ssh2_NB_states statvfs_state;
+  unsigned char * statvfs_packet;
+  uint32_t statvfs_request_id;
+  ssh2_NB_states mkdir_state;
+  unsigned char * mkdir_packet;
+  uint32_t mkdir_request_id;
+  ssh2_NB_states rmdir_state;
+  unsigned char * rmdir_packet;
+  uint32_t rmdir_request_id;
+  ssh2_NB_states stat_state;
+  unsigned char * stat_packet;
+  uint32_t stat_request_id;
+  ssh2_NB_states symlink_state;
+  unsigned char * symlink_packet;
+  uint32_t symlink_request_id;
+};
+c_pp "#pragma clang diagnostic pop"
+
 c_fn static void * ssh2_default_alloc(size_t count, void * * abstract) {
   (void)abstract;
   return malloc(count);
@@ -1482,8 +1559,39 @@ c_fn static int session_free(LIBSSH2_SESSION * session) {
     (session)->free(session->scpRecv_command, &(session)->abstract);
   if (session->scpSend_command)
     (session)->free(session->scpSend_command, &(session)->abstract);
-  if (session->sftpInit_sftp)
+  if (session->sftpInit_sftp) {
+    struct sftp_packet * spkg;
+    struct sftp_zombie_requests * szombie;
+    if (session->sftpInit_sftp->partial_packet)
+      (session)->free(session->sftpInit_sftp->partial_packet, &(session)->abstract);
+    while ((spkg = ssh2_list_first(&session->sftpInit_sftp->packets)) != ((void *)0)) {
+      ssh2_list_remove(&spkg->node);
+      (session)->free(spkg->data, &(session)->abstract);
+      (session)->free(spkg, &(session)->abstract);
+    }
+    while ((szombie = ssh2_list_first(&session->sftpInit_sftp->zombie_requests)) != ((void *)0)) {
+      ssh2_list_remove(&szombie->node);
+      (session)->free(szombie, &(session)->abstract);
+    }
     (session)->free(session->sftpInit_sftp, &(session)->abstract);
+  }
+  if (session->packAdd_Qlstn_state.channel) {
+    if (session->packAdd_Qlstn_state.channel->channel_type)
+      (session)->free(session->packAdd_Qlstn_state.channel->channel_type, &(session)->abstract);
+    (session)->free(session->packAdd_Qlstn_state.channel, &(session)->abstract);
+  }
+  if (session->packAdd_x11open_state.channel) {
+    if (session->packAdd_x11open_state.channel->channel_type)
+      (session)->free(session->packAdd_x11open_state.channel->channel_type, &(session)->abstract);
+    (session)->free(session->packAdd_x11open_state.channel, &(session)->abstract);
+  }
+  if (session->packAdd_x11open_state.shost)
+    (session)->free(session->packAdd_x11open_state.shost, &(session)->abstract);
+  if (session->packAdd_authagent_state.channel) {
+    if (session->packAdd_authagent_state.channel->channel_type)
+      (session)->free(session->packAdd_authagent_state.channel->channel_type, &(session)->abstract);
+    (session)->free(session->packAdd_authagent_state.channel, &(session)->abstract);
+  }
   if (session->packet.payload)
     do {
       (session)->free(session->packet.payload, &(session)->abstract);

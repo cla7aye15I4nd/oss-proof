@@ -1496,6 +1496,11 @@ c_fn int ssh2_rsa_new_priv(EVP_PKEY * * rsa, LIBSSH2_SESSION * session, const ch
   if (bp)
     *rsa = PEM_read_bio_PrivateKey(bp, ((void *)0), ossl_passphrase_cb, ((void *)(uintptr_t)(const void *)(passphrase)));
   BIO_free(bp);
+  if (*rsa && EVP_PKEY_get_id(*rsa) != 6) {
+    (EVP_PKEY_free(*rsa), (void)(session));
+    *rsa = ((void *)0);
+    return ssh2_err(session, (-14), "Private key is not an RSA key");
+  }
   if (!*rsa)
     rc = ossl_key_from_openssh(session, (void * *)rsa, "ssh-rsa", ((void *)0), ((void *)0), ((void *)0), filename, blob, blob_len, passphrase);
   return rc;
@@ -1880,6 +1885,10 @@ c_fn int ssh2_ecdsa_sign(EVP_PKEY * ec_ctx, LIBSSH2_SESSION * session, const uns
   sig = d2i_ECDSA_SIG(((void *)0), &p, (long)out_buffer_len);
   ssh2_zero_free(session, temp_buffer, out_buffer_len);
   temp_buffer = ((void *)0);
+  if (!sig) {
+    rc = -1;
+    goto clean_exit;
+  }
   ECDSA_SIG_get0(sig, &pr, &ps);
   r_len = ((BN_num_bits(pr) + 7) / 8) + 1;
   s_len = ((BN_num_bits(ps) + 7) / 8) + 1;
@@ -2183,6 +2192,11 @@ c_fn int ssh2_ecdsa_new_priv(EVP_PKEY * * ec_ctx, LIBSSH2_SESSION * session, con
   if (bp)
     *ec_ctx = PEM_read_bio_PrivateKey(bp, ((void *)0), ossl_passphrase_cb, ((void *)(uintptr_t)(const void *)(passphrase)));
   BIO_free(bp);
+  if (*ec_ctx && EVP_PKEY_get_id(*ec_ctx) != 408) {
+    (EVP_PKEY_free(*ec_ctx), (void)(session));
+    *ec_ctx = ((void *)0);
+    return ssh2_err(session, (-14), "Private key is not an ECDSA key");
+  }
   if (!*ec_ctx)
     rc = ossl_key_from_openssh(session, (void * *)ec_ctx, "ssh-ecdsa", ((void *)0), ((void *)0), ((void *)0), filename, blob, blob_len, passphrase);
   return rc;
@@ -2434,7 +2448,7 @@ c_fn static int ossl_key_from_openssh(LIBSSH2_SESSION * session, void * * key_ct
     rc = ossl_ed25519_sk_openssh_priv_to_pubkey(session, decrypted, method, pubkeydata, pubkeydata_len, ((void *)0), ((void *)0), ((void *)0), ((void *)0), (EVP_PKEY * *)key_ctx);
   if (((buf) && (buf_len) == ((sizeof(("ssh-rsa"))) - 1) && !memcmp(buf, "ssh-rsa", (sizeof(("ssh-rsa"))) - 1)) && (!want_method || !strcmp("ssh-rsa", want_method)))
     rc = ossl_rsa_openssh_priv_to_pubkey(session, decrypted, method, pubkeydata, pubkeydata_len, (EVP_PKEY * *)key_ctx);
-  if (((buf) && (buf_len) == ((sizeof(("sk-ecdsa-sha2-nistp256@openssh.com"))) - 1) && !memcmp(buf, "sk-ecdsa-sha2-nistp256@openssh.com", (sizeof(("sk-ecdsa-sha2-nistp256@openssh.com"))) - 1)))
+  if (((buf) && (buf_len) == ((sizeof(("sk-ecdsa-sha2-nistp256@openssh.com"))) - 1) && !memcmp(buf, "sk-ecdsa-sha2-nistp256@openssh.com", (sizeof(("sk-ecdsa-sha2-nistp256@openssh.com"))) - 1)) && (!want_method || !strcmp("sk-ecdsa-sha2-nistp256@openssh.com", want_method)))
     rc = ossl_ecdsa_sk_openssh_priv_to_pubkey(session, decrypted, method, pubkeydata, pubkeydata_len, ((void *)0), ((void *)0), ((void *)0), ((void *)0), (EVP_PKEY * *)key_ctx);
   else
     if (ssh2_pem_ecdsa_curve_type_from_name(buf, buf_len, &curve) == 0 && (!want_method || !strcmp("ssh-ecdsa", want_method)))
