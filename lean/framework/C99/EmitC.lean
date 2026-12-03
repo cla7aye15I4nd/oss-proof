@@ -39,19 +39,6 @@ def emitStrLit (s : String) : String :=
   let body := String.join (s.toUTF8.toList.map (escapeByte true))
   s!"\"{body}\""
 
-private def toRadix (base : Nat) (n : Nat) : String :=
-  if h : 1 < base then
-    let rec go (k : Nat) (acc : List Char) : List Char :=
-      if hk : k == 0 then acc
-      else
-        let d := k % base
-        let ch := Char.ofNat (if d < 10 then '0'.toNat + d else 'a'.toNat + (d - 10))
-        have : k / base < k := Nat.div_lt_self (Nat.pos_of_ne_zero (by simpa using hk)) h
-        go (k / base) (ch :: acc)
-      termination_by k
-    if n == 0 then "0" else String.ofList (go n [])
-  else toString n
-
 def emitSuffix : LitSuffix → String
   | .none => "" | .U => "U" | .L => "L" | .UL => "UL" | .LL => "LL" | .ULL => "ULL"
 
@@ -65,10 +52,10 @@ def emitIntLit (v : Int) (_k : IntKind) (suf : LitSuffix) (rad : LitRadix) (sym?
     | .char =>
       let b := UInt8.ofNat (v.toNat % 256)
       s!"'{escapeByte false b}'"
-    | .hex =>
-      if v < 0 then s!"-0x{toRadix 16 (-v).toNat}{s}" else s!"0x{toRadix 16 v.toNat}{s}"
-    | .oct =>
-      if v < 0 then s!"-0{toRadix 8 (-v).toNat}{s}" else s!"0{toRadix 8 v.toNat}{s}"
+    | .hex | .oct =>
+      let (base, radixPrefix) := if rad == .hex then (16, "0x") else (8, "0")
+      let digits := String.ofList (Nat.toDigits base v.natAbs)
+      (if v < 0 then "-" else "") ++ radixPrefix ++ digits ++ s
     | .dec => s!"{v}{s}"
 
 mutual
@@ -153,17 +140,17 @@ def exprPrec : CExpr → Nat
   | .incDec .preInc _ | .incDec .preDec _ => 14
   | _ => 15
 
+private def splitRows (stride : Nat) (xs : List α) : List (List α) :=
+  if h : stride > 0 ∧ !xs.isEmpty then
+    have : (xs.drop stride).length < xs.length := by
+      cases xs with | nil => simp at h | cons _ _ => simp; omega
+    xs.take stride :: splitRows stride (xs.drop stride)
+  else []
+termination_by xs.length
+
 private def chunkLines (ind : String) (items : List String) (perLine : Nat := 8) : String :=
-  let lim := max 1 perLine
-  let rec go (cur : List String) (cnt : Nat) : List String → List String
-    | [] => if cur.isEmpty then [] else [ind ++ String.intercalate ", " cur.reverse]
-    | x :: xs =>
-      let cur' := x :: cur
-      if cnt + 1 ≥ lim then
-        (ind ++ String.intercalate ", " cur'.reverse) :: go [] 0 xs
-      else
-        go cur' (cnt + 1) xs
-  String.intercalate ",\n" (go [] 0 items)
+  let rows := splitRows (max 1 perLine) items
+  String.intercalate ",\n" (rows.map fun row => ind ++ String.intercalate ", " row)
 
 private def fmtArrayInt (k : IntKind) (rad : LitRadix) (v : Int) : String :=
   let suf := match k, rad with
@@ -173,14 +160,6 @@ private def fmtArrayInt (k : IntKind) (rad : LitRadix) (v : Int) : String :=
     | .u32, _ => if v ≥ 2147483648 then LitSuffix.U else LitSuffix.none
     | _, _ => LitSuffix.none
   emitIntLit v k suf rad
-
-private def splitRows (stride : Nat) (xs : List Int) : List (List Int) :=
-  if h : stride > 0 ∧ xs ≠ [] then
-    have : (xs.drop stride).length < xs.length := by
-      cases xs with | nil => exact absurd rfl h.2 | cons _ _ => simp; omega
-    xs.take stride :: splitRows stride (xs.drop stride)
-  else []
-termination_by xs.length
 
 partial def emitIntSeq (ind : Nat) (k : IntKind) (rad : LitRadix) : CTy → List Int → String
   | .const_ t, vs => emitIntSeq ind k rad t vs
@@ -359,9 +338,8 @@ def emitVarDecl (ind : Nat) (d : VarDecl) (skipStatic : Bool := false) : String 
 
 private def emitArm (ind : Nat) (pfx : String) (body : CStmt) (emitS : Nat → CStmt → String) : String :=
   match body with
-  | .caseStmt _ _ | .defaultStmt _ | .labelStmt _ _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
+  | .caseStmt _ _ | .defaultStmt _ | .labelStmt _ _ | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
   | .nop => s!"{indentStr ind}{pfx} ;"
-  | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
   | _ => s!"{indentStr ind}{pfx}\n{emitS (ind + 1) body}"
 
 private def isLbl : CStmt → Bool
