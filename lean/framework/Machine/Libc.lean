@@ -62,11 +62,18 @@ def memchrStep (m : Mem) (b : BlockId) (off : Int64) (target : UInt8) (n : Nat) 
   termination_by n - i
   go 0
 
-def hasPctN : List UInt8 → Bool
-  | 37 :: 110 :: _ => true  -- '%' 'n'
-  | 37 :: 37 :: rest => hasPctN rest
-  | _ :: rest => hasPctN rest
-  | [] => false
+/-- Recognize count conversions in a printf format. Within a directive, flags, widths,
+precisions, positional selectors and length modifiers precede the conversion character.
+A conversion (including a literal percent) ends the directive. -/
+def hasPctN (bytes : List UInt8) : Bool := scan false bytes
+where
+  scan : Bool → List UInt8 → Bool
+    | _, [] => false
+    | false, b :: rest => scan (b == 37) rest  -- '%'
+    | true, 110 :: _ => true                  -- 'n'
+    | true, 119 :: 102 :: rest => scan true rest  -- C23 'wf' length prefix
+    | true, b :: rest =>
+      scan ("0123456789$#- +'I*.hljztLqZw".toUTF8.data.toList.contains b) rest
 
 def writeErrno (m : Mem) (os : OSState) (e : Int32) : Option Mem :=
   m.writeBytes os.errnoBlk 0 (Mem.encodeInt .i32 (BitVec.ofInt 32 e.toInt))

@@ -65,7 +65,7 @@ def CString (m : Mem) (p : Val) : Prop :=
 def OptCString (m : Mem) (p : Val) : Prop :=
   p = .null ∨ CString m p
 
-/-- Format string safe for `vsnprintf`/`snprintf` (NUL-terminated, no `%n`). -/
+/-- Concrete, NUL-terminated printf format bytes without a count conversion. The caller supplies valid variadic arguments. -/
 def SafeFmtString (m : Mem) (p : Val) : Prop :=
   ∃ b off, p = .ptr b off ∧ Libc.printfFmtOk m b off
 
