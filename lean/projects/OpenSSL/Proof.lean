@@ -2,6 +2,7 @@ import C99.Proof.InitNames
 import OpenSSL.Safety
 import VCGen.Call
 import VCGen.AutoCore
+import OpenSSL.Proof.Inferred
 
 namespace OpenSSL.Proof
 
