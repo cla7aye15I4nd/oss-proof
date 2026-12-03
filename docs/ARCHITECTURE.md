@@ -29,7 +29,7 @@ Four libraries. `Machine` is what a program runs on. `C99` is a language on that
 | [`BitField.lean`](../lean/framework/C99/BitField.lean) | 25 | x86-64 System V bit-field layout and bit extraction/replacement |
 | [`AST.lean`](../lean/framework/C99/AST.lean) | 426 | C types with LP64 sizes and layouts, expressions, statements, translation units |
 | [`Semantics.lean`](../lean/framework/C99/Semantics.lean) | 1,055 | small-step semantics; `Safe` (never reaches undefined behaviour), `TerminatesSafely` |
-| [`Threads.lean`](../lean/framework/C99/Threads.lean) | 222 | small-step interleaving of `ThreadPool` cohorts over shared memory, redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), and ISO C11 §5.1.2.4 `HasDataRace` / `DRFSafe` |
+| [`Threads.lean`](../lean/framework/C99/Threads.lean) | 187 | small-step interleaving of `ThreadPool` cohorts over shared memory, redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`), and ISO C11 §5.1.2.4 `HasDataRace` / `DRFSafe` |
 | [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 355 | prints the syntax tree as C, one to one |
 | [`Spec.lean`](../lean/framework/C99/Spec.lean), [`Contract.lean`](../lean/framework/C99/Contract.lean) | 156 | the words contracts and statements are written in: readable, writable, frame preserved, no leak, the state that calls a function; the contract record |
 | [`DSL/`](../lean/framework/C99/DSL.lean) | 2,635 | the C-like surface language: grammar, C-preprocessor-style macros, elaborator |
