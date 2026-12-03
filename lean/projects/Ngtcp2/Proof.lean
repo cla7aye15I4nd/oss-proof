@@ -3,6 +3,7 @@ import Ngtcp2.Proof.Cmemeq
 import Ngtcp2.Proof.VecLen
 import Ngtcp2.Proof.EncodeHex
 import Ngtcp2.Proof.Inferred
+import Ngtcp2.Proof.Inferred2
 
 namespace Ngtcp2.Proof
 

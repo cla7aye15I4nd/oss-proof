@@ -3,6 +3,7 @@ import OpenLDAP.Safety
 import VCGen.Call
 import VCGen.AutoCore
 import OpenLDAP.Proof.Inferred
+import OpenLDAP.Proof.Inferred2
 
 /-!
 # Proof of OpenLDAP `libraries/liblutil/hash.c` (`OpenLDAP.Proof`)

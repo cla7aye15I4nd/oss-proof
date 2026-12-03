@@ -1,4 +1,5 @@
 import SepLogic.PCM.AutoSegment
+import SepLogic.PCM.Handed
 
 /-!
 # Footprint Inference for Loop-Free Functions (`SepLogic.PCM.AutoInfer`)
@@ -79,7 +80,19 @@ cells the callee's precondition asks for become cells of the caller. After the c
 holds what the callee's postcondition hands back: a cell the callee may write comes back without
 its value.
 
-Not handled (the inference stops there): calls of other functions, loops, bit-field members that are not within one
+A callee without such a specification (it has a loop, is defined in another unit, is a library
+function) is handed a precondition: the caller's specification and theorem take a parameter
+`P<k> : G<k> → List Val → PProp`, the theorem assumes that the callee is safe under it and
+returns a canonical result (`hcv<k>`, at the specification `PCMFnSpec.handed … P<k>`), and the
+caller's precondition owns `P<k> g [arguments]` for each call the body makes on a path, next to
+its own cells. The theorem so holds for every specification of the callee and says what the
+body itself touches; where the callee's real precondition overlaps the cells the body reads
+itself, the caller's precondition does not hold of any state. The arguments must be values of
+the specification's ghosts (an argument of the body, the value of a cell, a constant), not
+computed values or results of calls. Option `pcm.infer.handed` (default true) turns this off.
+
+Not handled (the inference stops there): variadic callees without a specification, calls
+through a pointer, loops, bit-field members that are not within one
 byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index
 that is not a literal into an array that does not start where a pointer of the footprint points
 (an array member of a struct, a pointer moved first) or whose elements are not scalars, an index
@@ -303,6 +316,9 @@ structure CallDep where
   spec : Name
   /-- The number of its `BlockId` parameters (the globals it touches), after `tags`. -/
   blocks : Nat
+  /-- The callee has no specification: its type `(result, parameters, variadic)`. The caller is
+  handed a precondition `P<k>` of it (`PCMFnSpec.handed`), `k` the index of the call. -/
+  handed? : Option C99.FnSig := none
   deriving Inhabited
 
 structure Footprint where
@@ -328,6 +344,10 @@ structure Footprint where
   /-- The proof replaces the value of an integer argument by its ghost, so that a condition
   on it is stated over the ghost. -/
   substInts : Bool := false
+  /-- The preconditions handed to callees without a specification, one for each call the body
+  makes on a path: `(index of the callee, the list of the arguments as source over the ghost
+  components)`. The ghost of entry `j` is the component `gc<j>`. -/
+  handed : Array (Nat × String) := #[]
 
 structure FnInfo where
   /-- The `FnDef` constant. -/
@@ -395,6 +415,17 @@ def mapIdents (s : String) (f : String → Option String) : String := Id.run do
   if !cur.isEmpty then out := out ++ (if afterDot then cur else (f cur).getD cur)
   return out
 
+/-- Does the source `s` use the identifier `x`? -/
+def usesIdent (s x : String) : Bool := Id.run do
+  let mut cur := ""
+  let mut found := false
+  for c in s.toList do
+    if c.isAlphanum || c == '_' then cur := cur.push c
+    else
+      if cur == x then found := true
+      cur := ""
+  return found || cur == x
+
 /-- The ghost components: `(name, type)`. -/
 def ghostComps (fi : FnInfo) (fp : Footprint) : Array (String × String) := Id.run do
   let mut cs : Array (String × String) := #[]
@@ -419,6 +450,8 @@ def ghostComps (fi : FnInfo) (fp : Footprint) : Array (String × String) := Id.r
     let s := fp.slices[j]!
     if s.byte || s.write then cs := cs.push (s!"bi{j}", "BlockMeta")
     cs := cs.push (if s.byte then (s!"bs{j}", "List UInt8") else (s!"vs{j}", "List Val"))
+  for j in [0:fp.handed.size] do
+    cs := cs.push (s!"gc{j}", s!"G{fp.handed[j]!.1}")
   return cs
 
 /-- The source of the specification and of the theorem, and its tactic proof lines. -/
@@ -497,7 +530,13 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     atoms := atoms.push a
     backAtoms := backAtoms.push a
     backGhost := true
-  let usesTags := !cells.isEmpty || fp.slices.any (!·.byte)
+  -- the precondition handed to a callee without a specification, at the arguments of a call
+  for j in [0:fp.handed.size] do
+    let (k, a) := fp.handed[j]!
+    let a := mapIdents a (fun t => if comps.any (·.1 == t) then some (idx t) else none)
+    atoms := atoms.push s!"P{k} {idx s!"gc{j}"} {a}"
+  let usesTags := !cells.isEmpty || fp.slices.any (!·.byte) ||
+    fp.handed.any (fun (_, a) => usesIdent a "tags")
   let fnS := fi.fnConst.toString
   let ghostLine := if n == 0 then "" else
     s!"  ghost := {" × ".intercalate (comps.map (·.2)).toList}\n"
@@ -519,8 +558,15 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     else s!"fun _ _ rv => ⌜PCMRetCanon {fnS}.retTy rv⌝"
   let tagsVar := if usesTags then "tags" else "_tags"
   let globalBinders := String.join (globals.toList.map fun (d, _, _) =>
-    if cells.any (·.2.node == d) || fp.slices.any (·.node == d) then s!" (b{d} : BlockId)"
+    if cells.any (·.2.node == d) || fp.slices.any (·.node == d) ||
+        fp.handed.any (fun (_, a) => usesIdent a s!"b{d}") then s!" (b{d} : BlockId)"
     else s!" (_b{d} : BlockId)")
+  -- the callees without a specification: `(index of the call, its type)`
+  let handedCalls := (fp.calls.mapIdx fun k c => (k, c)).filter (·.2.handed?.isSome)
+  let handedSpecBinders := String.join (handedCalls.toList.map fun (k, _) =>
+    s!" \{G{k} : Type} (P{k} : G{k} → List Val → PProp)")
+  let specCalls := fp.calls.filter (·.handed?.isNone)
+  let handedNames := ", ".intercalate (handedCalls.toList.map fun (_, c) => s!"`{c.fn}`")
   let doc := s!"/-- `{fi.cName}`: footprint inferred by `pcm_infer_fn`.\n\n" ++
     "Precondition: every pointer the specification dereferences (an argument, or a pointer stored in\n" ++
     "a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is\n" ++
@@ -538,18 +584,23 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
       "(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe\n" ++
       "without " ++ (if fp.needs.size == 1 then "it" else "them") ++
       ", and a caller has to establish " ++ (if fp.needs.size == 1 then "it" else "them") ++ ".\n") ++
-    (if fp.calls.isEmpty then "" else
-      "The body calls " ++ ", ".intercalate (fp.calls.toList.map fun c => s!"`{c.fn}`") ++
+    (if specCalls.isEmpty then "" else
+      "The body calls " ++ ", ".intercalate (specCalls.toList.map fun c => s!"`{c.fn}`") ++
       ": the theorem assumes that " ++
-      (if fp.calls.size == 1 then "it meets its" else "each meets its own") ++
+      (if specCalls.size == 1 then "it meets its" else "each meets its own") ++
       " inferred\nspecification (`hcv…`), and the cells that specification asks for are owned here.\n") ++
+    (if handedCalls.isEmpty then "" else
+      s!"No specification is known here for {handedNames}: the theorem holds for every\n" ++
+      "precondition `P…` of such a callee (`hcv…` assumes that the callee is safe under it and returns\n" ++
+      "a canonical result), and the precondition here owns `P…` at the arguments of each call the\n" ++
+      "body makes, next to (disjoint from) the cells the body touches itself.\n") ++
     (if back then
       "The postcondition says that the result is canonical and hands the footprint back: a cell\n" ++
       "that is only read as it was, any other cell without its value. -/\n"
     else
       "The postcondition is weak: it says only that the result is canonical and does not hand the\n" ++
       "footprint back. -/\n")
-  let spec := doc ++ s!"def {fi.specName} ({tagsVar} : TypeEnv){globalBinders} : PCMFnSpec where\n" ++
+  let spec := doc ++ s!"def {fi.specName} ({tagsVar} : TypeEnv){globalBinders}{handedSpecBinders} : PCMFnSpec where\n" ++
     s!"  paramTys := {fnS}.params.map (·.ty)\n" ++
     s!"  retTy := {fnS}.retTy\n" ++ ghostLine ++
     s!"  pre := fun {gVar} args =>\n    {preBody}\n" ++
@@ -557,10 +608,17 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
   let intSrc (i : Int) : String := if i < 0 then s!"({i})" else s!"{i}"
   -- a callee: its specification at blocks of its own, and what the call steps need
   let calleeSpec (k : Nat) (c : CallDep) : String :=
-    s!"({c.spec} prog.tags" ++
-      String.join ((List.range c.blocks).map fun j => s!" cb{k}_{j}") ++ ")"
+    match c.handed? with
+    | some (ret, ptys, variadic) =>
+      let tys := if ptys.isEmpty then "([] : List CTy)"
+        else "[" ++ ", ".intercalate (ptys.map ctySrc) ++ "]"
+      s!"(PCMFnSpec.handed {tys} {variadic} {ctySrc ret} P{k})"
+    | none =>
+      s!"({c.spec} prog.tags" ++
+        String.join ((List.range c.blocks).map fun j => s!" cb{k}_{j}") ++ ")"
   let callBinders := String.join (fp.calls.toList.mapIdx fun k c =>
-    String.join ((List.range c.blocks).map fun j => s!" \{cb{k}_{j} : BlockId}"))
+    if c.handed?.isSome then s!" \{G{k} : Type} \{P{k} : G{k} → List Val → PProp}"
+    else String.join ((List.range c.blocks).map fun j => s!" \{cb{k}_{j} : BlockId}"))
   let callHyps := fp.calls.mapIdx fun k c =>
     s!"\n    (hcl{k} : (prog.fnStatics {fi.cName.quote} ++ prog.globalEnv).lookup {c.fn.quote} = none)" ++
     s!"\n    (hce{k} : enumConst? prog.tags {c.fn.quote} = none)" ++
@@ -574,7 +632,8 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     globals.map (fun (d, x, ty) =>
       s!"\n    (hgv{d} : (prog.fnStatics {fi.cName.quote} ++ prog.globalEnv).lookup {x.quote} = some (b{d}, {ctySrc ty}))")
   let blockBinders := String.join (globals.toList.map fun (d, _, _) => s!" \{b{d} : BlockId}")
-  let specArgs := String.join (globals.toList.map fun (d, _, _) => s!" b{d}")
+  let specArgs := String.join (globals.toList.map fun (d, _, _) => s!" b{d}") ++
+    String.join (handedCalls.toList.map fun (k, _) => s!" P{k}")
   let stmt := s!"theorem {fi.thmName} \{prog : Prog} \{cfg : PointerConfig} \{ext : ExtHandler} \{n : Nat}" ++
     blockBinders ++ callBinders ++ String.join hyps.toList ++ " :\n" ++
     s!"    PCMBodyValid prog cfg ext n {fi.cName.quote} {fnS} ({fi.specName} prog.tags{specArgs}) := by\n"
@@ -679,6 +738,11 @@ structure ProbeStuck where
   /-- At a call: the cells `(node, offset)` the callee asks for holding a pointer it
   dereferences (the value of its atom is `.ptr _ _`). -/
   callPtrCells : Array (Nat × Nat) := #[]
+  /-- At a call of a callee without a specification, the precondition `P<k>` that the assertion
+  does not hold: `k`, and the list of the arguments as source when it is over ghosts only. -/
+  handed? : Option (Nat × Option String) := none
+  /-- Those arguments, printed (for the failure line). -/
+  handedShown : String := ""
   /-- At `a[i]` with `a` the pointer of node `d` itself (offset 0 of it): `(d, element type)`. -/
   index? : Option (Nat × C99.CTy) := none
   /-- At a store whose place is in the block of node `d`. -/
@@ -773,6 +837,21 @@ def ghostOnly (e : Expr) : MetaM Bool := do
       t.startsWith pre && t.length > pre.length && (t.drop pre.length).all Char.isDigit
     unless t == "_g" || numbered "v" || numbered "_x" || numbered "o" || numbered "bs" ||
         numbered "vs" do return false
+  return true
+
+/-- Is every free variable of the arguments of a call a ghost of the specification, under the
+name the printed proof gives it (as `ghostOnly`, and the block `b<i>` of a node), or the
+program (of which the specification has the tags: `sizeof` among the arguments)? -/
+def argGhostOnly (e : Expr) : MetaM Bool := do
+  for x in (collectFVars {} e).fvarIds do
+    let nm ← x.getUserName
+    if nm.hasMacroScopes then return false
+    let t := nm.toString
+    let numbered (pre : String) : Bool :=
+      t.startsWith pre && t.length > pre.length && (t.drop pre.length).all Char.isDigit
+    unless t == "_g" || t == "prog" || numbered "v" || numbered "_x" || numbered "o" ||
+        numbered "b" do
+      return false
   return true
 
 /-- The condition `c` of an arithmetic step in the form `pcm_bound` gives to its hypotheses,
@@ -935,7 +1014,27 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       | return { res with stepError := "the step succeeded when retried" }
     let mut cells : Array (Nat × Nat × C99.CTy × Name) := frameCells
     let mut ptrCells : Array (Nat × Nat) := #[]
+    let mut handed? : Option (Nat × Option String) := none
+    let mut handedShown := ""
     for a in ← Call.missed.get do
+      -- the precondition `P<k> ?g [arguments]` of a callee without a specification
+      let a' := a.consumeMData
+      if handed?.isNone && a'.getAppNumArgs == 2 && a'.getAppFn.isFVar then
+        let nm := (← a'.getAppFn.fvarId!.getUserName).toString
+        if nm.startsWith "P" then
+          if let some k := (nm.drop 1).toString.toNat? then
+            let args ← instantiateMVars a'.appArg!
+            let src? ← if !args.hasMVar && (← argGhostOnly args) then
+                let fmt ← withOptions (fun o => ((o.setBool `pp.coercions.types true).setBool
+                  `pp.deepTerms true).set `pp.maxSteps (1000000 : Nat)) (ppExpr args)
+                -- the specification is a function of the program's tags only
+                let src := (((toString fmt).replace "\n" " ").replace "  " " ").replace "prog.tags" "tags"
+                pure (if usesIdent src "prog" then none else some src)
+              else pure none
+            handed? := some (k, src?)
+            let shown := (toString (← ppExpr args)).replace "\n" " "
+            handedShown := if shown.length > 240 then (shown.take 240).toString ++ "…" else shown
+            continue
       let some (h, b, o, ty) := cellArgs? a | continue
       let b := b.consumeMData
       unless b.isFVar do continue
@@ -945,7 +1044,7 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
       cells := cells.push (d, k, cty, h)
       if a.appArg!.consumeMData.isAppOfArity ``Machine.Val.ptr 2 then ptrCells := ptrCells.push (d, k)
-    return { res with stepError := err, cells, callPtrCells := ptrCells }
+    return { res with stepError := err, cells, callPtrCells := ptrCells, handed?, handedShown }
   -- at an element of an array the assertion owns: the condition on the index the step could
   -- not prove
   if (pos.splitOn "under indexIdxF").length > 1 then
@@ -1102,6 +1201,8 @@ structure UnitInfo where
   globals : List (String × C99.CTy) := []
   /-- Functions defined or declared in the unit. -/
   fns : List String := []
+  /-- Their types, as the program's table of prototypes has them (`C99.Sem.progOfTUs`). -/
+  protos : List (String × C99.FnSig) := []
 
 /-- Short reason for a step that cannot be repaired by a cell or a layout fact. -/
 def classify (st : ProbeStuck) : String :=
@@ -1150,23 +1251,46 @@ def findSpecs (fn : String) : CoreM (Array Name) := do
     | .str _ last => if last == target then acc.push n else acc
     | _ => acc
 
+/-- Callees without an inferred specification are handed a precondition (`PCMFnSpec.handed`);
+without this option the inference stops at their call. -/
+register_option pcm.infer.handed : Bool :=
+  { defValue := true, descr := "pcm_infer_fn: hand a precondition to a callee without a specification" }
+
+/-- Is the specification one a call is stepped with: a function of `tags` and blocks? One that
+is handed a precondition itself has more parameters. -/
+def plainSpec (n : Name) : CoreM Bool := do
+  let rec go (t : Expr) : Bool := match t with
+    | .forallE _ d b bi => bi == .default && !d.isSort && !d.isForall && go b
+    | _ => true
+  return go (← getConstInfo n).type
+
 /-- At the name of a function the body calls: assume that the callee meets the specification
 inferred for it (a constant `<fn>_inferred_spec` of the environment, the one of the caller's
-unit when there are several). `none` when this is not the case to handle; an error when no
-specification is found. -/
+unit when there are several). A callee without one is handed a precondition, a parameter of
+the caller's specification. `none` when this is not the case to handle; an error when there is
+no specification and the callee is variadic or not declared in the unit. -/
 def callUpdate (fi : FnInfo) (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
     CoreM (Option (Except String Footprint)) := do
   let some x := st.var? | return none
-  unless (st.pos.splitOn "callFnF").length > 1 && ui.fns.contains x do return none
+  unless (st.pos.splitOn "callFnF").length > 1 &&
+    (ui.fns.contains x || (ui.protos.lookup x).isSome) do return none
   if fp.calls.any (·.fn == x) then return none
-  let specs ← findSpecs x
+  let specs ← (← findSpecs x).filterM plainSpec
   let pre := fi.fnConst.getPrefix
   let spec? := match specs.filter (fun n => pre.isPrefixOf n || n.getPrefix.isPrefixOf pre) with
     | #[n] => some n
     | _ => if specs.size == 1 then some specs[0]! else none
   let some spec := spec?
-    | return some (.error (if specs.isEmpty then s!"call: no inferred specification for {x}"
-        else s!"call: {specs.size} inferred specifications for {x}"))
+    | unless specs.isEmpty do
+        return some (.error s!"call: {specs.size} inferred specifications for {x}")
+      unless pcm.infer.handed.get (← getOptions) do
+        return some (.error s!"call: no inferred specification for {x}")
+      match ui.protos.lookup x with
+      | some (ret, ptys, false) =>
+        return some (.ok { fp with
+          calls := fp.calls.push { fn := x, spec := .anonymous, blocks := 0, handed? := some (ret, ptys, false) } })
+      | some _ => return some (.error s!"call: {x} is variadic and has no specification")
+      | none => return some (.error s!"call: no inferred specification for {x}, and no prototype in the unit")
   -- `TypeEnv → BlockId → … → PCMFnSpec`
   let ty := (← getConstInfo spec).type
   let rec arity (t : Expr) (n : Nat) : Nat := match t with
@@ -1174,6 +1298,29 @@ def callUpdate (fi : FnInfo) (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) 
     | _ => n
   let blocks := arity ty 0 - 1
   return some (.ok { fp with calls := fp.calls.push { fn := x, spec, blocks } })
+
+/-- At a call of a callee without a specification: own its precondition at the arguments of the
+call. The arguments must be over the ghosts of the specification (where an integer argument of
+the body is passed on, the proof is first made to replace its value by its ghost). -/
+def handedUpdate (fi : FnInfo) (fp : Footprint) (st : ProbeStuck) :
+    Option (Except String Footprint) := do
+  let (k, src?) ← st.handed?
+  let fn := (fp.calls[k]?.map (·.fn)).getD "?"
+  match src? with
+  | none =>
+    if !fp.substInts && fi.params.any (fun | .int _ => true | _ => false) then
+      return .ok { fp with substInts := true }
+    return .error s!"call: an argument of {fn}, which has no specification, is not over the ghosts of the specification (it is computed, the address of a local, or the result of a call): {st.handedShown}"
+  | some src =>
+    let comps := ghostComps fi fp
+    -- the names of the proof (`_x<i>`; `_g` for a single ghost) as ghost components
+    let src := mapIdents src fun t =>
+      if t == "_g" then comps[0]?.map (·.1)
+      else if t.startsWith "_x" then some (t.drop 1).toString
+      else none
+    if (fp.handed.filter (· == (k, src))).size ≥ 3 then
+      return .error s!"call: the precondition handed to {fn} is owned but the call still fails: {firstLine st.stepError}"
+    return .ok { fp with handed := fp.handed.push (k, src) }
 
 /-- Turn a probe result into an update of the footprint, or a failure reason. -/
 def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
@@ -1309,7 +1456,9 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
   -- an enumeration constant or a global (a function name under a call frame is a call)
   let isCall := (st.pos.splitOn "callFnF").length > 1 || (st.pos.splitOn "callArgF").length > 1
   if let some x := st.var? then
-    if isCall then return .error (classify st)
+    -- an enumeration constant or a global among the arguments of a call is not the callee
+    if isCall && (ui.fns.contains x || (ui.protos.lookup x).isSome) then
+      return .error (classify st)
     if let some tags := ui.tags? then
       if let some i := C99.Sem.enumConst? tags x then
         if fp.enums.any (·.1 == x) then
@@ -1385,7 +1534,11 @@ print a specification and its proof. -/
         fns := items.filterMap fun
           | .fnDef f => some f.name
           | .fnProto _ _ nm _ _ => some nm
-          | _ => none }
+          | _ => none
+        protos := items.filterMap (fun
+          | .fnDef f => some (f.name, (f.retTy, f.params.map (·.ty), f.variadic))
+          | .fnProto _ r nm ps v => some (nm, (r, ps.map (·.ty), v))
+          | _ => none) ++ C99.Sem.stdLibcProtos }
     | none => {}
   let mut fp : Footprint := { nodes := (Array.range params.size).map Node.param }
   let mut runs := 0
@@ -1419,6 +1572,14 @@ print a specification and its proof. -/
         result := .error e
         break
       | none => pure ()
+      match handedUpdate fi fp st with
+      | some (.ok fp') =>
+        fp := fp'
+        continue
+      | some (.error e) =>
+        result := .error e
+        break
+      | none => pure ()
       match update ui fp st with
       | .ok fp' => fp := fp'
       | .error e =>
@@ -1433,7 +1594,8 @@ print a specification and its proof. -/
     let atoms := (sortedCells fpDone).size + fpDone.slices.size
     let needsNote := (if fpDone.slices.isEmpty then "" else s!" arrays={fpDone.slices.size}") ++
       (if fpDone.needs.isEmpty then "" else s!" needs={fpDone.needs.size}") ++
-      (if fpDone.calls.isEmpty then "" else s!" calls={fpDone.calls.size}")
+      (if fpDone.calls.isEmpty then "" else s!" calls={fpDone.calls.size}") ++
+      (if fpDone.handed.isEmpty then "" else s!" handed={fpDone.handed.size}")
     -- with the footprint handed back, when the body proves that too
     let backText := render fi fpDone false true
     let backErrs ← if atoms > 0 && !fpDone.slices.any (·.write) then elabText backText

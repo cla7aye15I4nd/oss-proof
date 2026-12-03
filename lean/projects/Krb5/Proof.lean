@@ -5,6 +5,7 @@ import Krb5.Proof.PrivsafeHeimdalSeq
 import Krb5.Proof.VertoK5evBackends
 import VCGen.AutoCore
 import Krb5.Proof.Inferred
+import Krb5.Proof.Inferred2
 
 set_option maxRecDepth 16384
 set_option maxHeartbeats 2000000

@@ -54,9 +54,11 @@ A small translation unit, and for each of its functions the output of `pcm_infer
   full);
 - `in_bmp`, `low_half`: an unsigned value compared with a large numeral (`uc < 55296`,
   `p->a < 65536`) in `||`, `&&` and `if`;
+- `call_ext`: a call of a function without a specification, which is handed a precondition
+  (with the option `pcm.infer.handed` off, the inference gives up at the call);
 
-and functions the inference must give up on, with the position it gives up at: a call of a
-function without an inferred specification (`call_ext`), a pointer merged at a join before it is dereferenced (`pick_a`), a bit-field
+and functions the inference must give up on, with the position it gives up at: a pointer
+merged at a join before it is dereferenced (`pick_a`), a bit-field
 that is not within one byte (`wide_get`), an arithmetic step that may overflow on a value
 merged at a join (`merged_mul`), and an index before the pointer its array is owned from
 (`prev1`: `s[-1]`, whose condition holds for no value).
@@ -4838,9 +4840,109 @@ end
 #print axioms get_then_set_inferred
 
 /--
-info: PCM_INFER_FAILED fn=call_ext at=expr eval var under callFnF reason=call: no inferred specification for ext_fn
+info: PCM_INFERRED fn=call_ext atoms=0 runs=4 calls=1 handed=1
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `call_ext`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+No specification is known here for `ext_fn`: the theorem holds for every
+precondition `P…` of such a callee (`hcv…` assumes that the callee is safe under it and returns
+a canonical result), and the precondition here owns `P…` at the arguments of each call the
+body makes, next to (disjoint from) the cells the body touches itself.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def call_ext_inferred_spec (_tags : TypeEnv) {G0 : Type} (P0 : G0 → List Val → PProp) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_call_ext.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_call_ext.retTy
+  ghost := BitVec 32 × G0
+  pre := fun g args =>
+    ⌜args = [.int .i32 g.1]⌝ ∗
+    P0 g.2 [Val.int IntKind.i32 g.1]
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_call_ext.retTy rv⌝
+
+theorem call_ext_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {G0 : Type} {P0 : G0 → List Val → PProp}
+    (hcl0 : (prog.fnStatics "call_ext" ++ prog.globalEnv).lookup "ext_fn" = none)
+    (hce0 : enumConst? prog.tags "ext_fn" = none)
+    (hcp0 : prog.fnProtos "ext_fn" = some ((PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0).retTy, (PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0).paramTys, (PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0).variadic))
+    (hcv0 : ∀ i, PCMFnValid prog cfg ext i "ext_fn" (PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0)) :
+    PCMBodyValid prog cfg ext n "call_ext" SepLogic.PCM.AutoInferTests.testTU_fn_call_ext (call_ext_inferred_spec prog.tags P0) := by
+  have _hcv0 := hcv0 n
+  pcm_enter
+  rcases _g with ⟨_x0, gc0⟩
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt
+  injection heq with _ha0 _
+  injection _ha0 with _ _hb0
+  replace _hb0 := _hb0.symm
+  subst _hb0
+  pcm_run
+
+end
 -/
 #guard_msgs in
 pcm_infer_fn testTU_fn_call_ext
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `call_ext`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+No specification is known here for `ext_fn`: the theorem holds for every
+precondition `P…` of such a callee (`hcv…` assumes that the callee is safe under it and returns
+a canonical result), and the precondition here owns `P…` at the arguments of each call the
+body makes, next to (disjoint from) the cells the body touches itself.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def call_ext_inferred_spec (_tags : TypeEnv) {G0 : Type} (P0 : G0 → List Val → PProp) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_call_ext.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_call_ext.retTy
+  ghost := BitVec 32 × G0
+  pre := fun g args =>
+    ⌜args = [.int .i32 g.1]⌝ ∗
+    P0 g.2 [Val.int IntKind.i32 g.1]
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_call_ext.retTy rv⌝
+
+theorem call_ext_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {G0 : Type} {P0 : G0 → List Val → PProp}
+    (hcl0 : (prog.fnStatics "call_ext" ++ prog.globalEnv).lookup "ext_fn" = none)
+    (hce0 : enumConst? prog.tags "ext_fn" = none)
+    (hcp0 : prog.fnProtos "ext_fn" = some ((PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0).retTy, (PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0).paramTys, (PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0).variadic))
+    (hcv0 : ∀ i, PCMFnValid prog cfg ext i "ext_fn" (PCMFnSpec.handed [(.int .i32)] false (.int .i32) P0)) :
+    PCMBodyValid prog cfg ext n "call_ext" SepLogic.PCM.AutoInferTests.testTU_fn_call_ext (call_ext_inferred_spec prog.tags P0) := by
+  have _hcv0 := hcv0 n
+  pcm_enter
+  rcases _g with ⟨_x0, gc0⟩
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt
+  injection heq with _ha0 _
+  injection _ha0 with _ _hb0
+  replace _hb0 := _hb0.symm
+  subst _hb0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.call_ext_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms call_ext_inferred
+
+/--
+info: PCM_INFER_FAILED fn=call_ext at=expr eval var under callFnF reason=call: no inferred specification for ext_fn
+-/
+#guard_msgs in
+set_option pcm.infer.handed false in
+pcm_infer_fn testTU_fn_call_ext as call_ext_alone
 
 end SepLogic.PCM.AutoInferTests

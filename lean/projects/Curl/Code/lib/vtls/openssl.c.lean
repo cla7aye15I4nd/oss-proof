@@ -41,7 +41,6 @@ c_typedef __socklen_t socklen_t;
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];
@@ -2576,8 +2575,6 @@ c_typedef void (*SSL_CTX_keylog_cb_func)(const SSL *, const char *);
 c_proto void SSL_CTX_set_keylog_callback(SSL_CTX * ctx, SSL_CTX_keylog_cb_func cb);
 
 c_proto int SSL_get_peer_signature_type_nid(const SSL * s, int * pnid);
-
-c_proto const char * SSL_get0_group_name(SSL * s);
 
 c_proto int SSL_CTX_set_cipher_list(SSL_CTX * arg0, const char * str);
 
@@ -5502,7 +5499,7 @@ c_fn void Curl_ossl_report_handshake(struct Curl_easy * data, struct ossl_ctx * 
     int psigtype_nid = 0;
     const char * negotiated_group_name = ((void *)0);
     SSL_get_peer_signature_type_nid(octx->ssl, &psigtype_nid);
-    negotiated_group_name = SSL_get0_group_name(octx->ssl);
+    negotiated_group_name = OBJ_nid2sn(SSL_ctrl(octx->ssl, 134, 0, ((void *)0)) & 0x0000FFFF);
     do {
       if (((data) && (data)->set.verbose && (!(data)->state.feat || ((data)->state.feat->log_level >= 1))))
         Curl_infof(data, "SSL connection using %s / %s / %s / %s", SSL_get_version(octx->ssl), SSL_CIPHER_get_name(SSL_get_current_cipher(octx->ssl)), negotiated_group_name ? negotiated_group_name : "[blank]", OBJ_nid2sn(psigtype_nid));

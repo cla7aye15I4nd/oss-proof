@@ -5,6 +5,7 @@ import Libssh2.Proof.ChannelSftp
 import Libssh2.Proof.Misc
 import Libssh2.Proof.TimingsafeBcmp
 import VCGen.AutoCore
+import Libssh2.Proof.Inferred2
 
 namespace Libssh2.Proof
 

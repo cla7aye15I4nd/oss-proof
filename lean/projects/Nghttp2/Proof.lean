@@ -14,6 +14,7 @@ import Nghttp2.Proof.SessionCore
 import Nghttp2.Proof.Lws
 import VCGen.AutoCore
 import Nghttp2.Proof.Inferred
+import Nghttp2.Proof.Inferred2
 
 namespace Nghttp2.Proof
 
