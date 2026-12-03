@@ -1,7 +1,7 @@
-From a82046cd9b8d052f7ff9e3141e0fb7697696b470 Mon Sep 17 00:00:00 2001
+From c75493a77b883508492f4e4d62e1be592e318b24 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 1/9] conn: guard conn->remote.transport_params against NULL
+Subject: [PATCH 01/14] conn: guard conn->remote.transport_params against NULL
  after TLS completion
 
 When TLS handshake completion is signaled without receiving QUIC
@@ -68,10 +68,10 @@ index 415a4b4..a558d9c 100644
 2.53.0
 
 
-From d8d57ab6e37a1d4469e0aafc75ed5a35c381048d Mon Sep 17 00:00:00 2001
+From 78f8b018e74ec5ea7c5467274d773cc9ad85d75d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 2/9] conn: guard conn->hs_pktns against NULL when Initial
+Subject: [PATCH 02/14] conn: guard conn->hs_pktns against NULL when Initial
  remnants remain
 
 After the server completes the handshake and discards handshake state
@@ -114,10 +114,10 @@ index a558d9c..e7c0c57 100644
 2.53.0
 
 
-From bf7afc5e9160c7b33f6ab91d90f3a3058ce6c806 Mon Sep 17 00:00:00 2001
+From 02c6875f4deaa841a6cc81265bffc2e848f81d82 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 3/9] conn/acktr: validate local ack_delay_exponent <= 20 to
+Subject: [PATCH 03/14] conn/acktr: validate local ack_delay_exponent <= 20 to
  avoid shift UB
 
 Neither conn_new() nor ngtcp2_conn_set_local_transport_params_versioned()
@@ -178,10 +178,10 @@ index e7c0c57..448e8f5 100644
 2.53.0
 
 
-From f0aaa1b5de7d8c20814612af6752ab7026ebe44e Mon Sep 17 00:00:00 2001
+From b6e532bfa209c4b109614eca690984991ce3344a Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 01:33:02 -0800
-Subject: [PATCH 4/9] addr: handle zero-length addresses in ngtcp2_addr_eq
+Subject: [PATCH 04/14] addr: handle zero-length addresses in ngtcp2_addr_eq
 
 ngtcp2_path_storage_zero() initializes paths with zero-length addresses
 (addrlen == 0) pointing to uninitialized storage. Calling public API
@@ -213,10 +213,10 @@ index 58694e3..8b9f299 100644
 2.53.0
 
 
-From 79418c7910a52f104816b7c663d77984a6a24645 Mon Sep 17 00:00:00 2001
+From 35de4486e58211b0d59e6c2b31c7df107eaf316d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 00:48:54 -0800
-Subject: [PATCH 5/9] conn: guard hs_pktns and in_pktns against NULL in loss
+Subject: [PATCH 05/14] conn: guard hs_pktns and in_pktns against NULL in loss
  detection and pktns discard
 
 ---
@@ -269,11 +269,11 @@ index 448e8f5..67a372f 100644
 2.53.0
 
 
-From aab96101a8fd14310c0f2689ef7c83a45e9b162d Mon Sep 17 00:00:00 2001
+From eccf096687175bb2a45ff997eb324c886338e93f Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 6/9] conn: clean up partial key update allocations on error in
- conn_prepare_key_update
+Subject: [PATCH 06/14] conn: clean up partial key update allocations on error
+ in conn_prepare_key_update
 
 ---
  lib/ngtcp2_conn.c | 15 ++++++++-------
@@ -325,10 +325,10 @@ index 67a372f..9400144 100644
 2.53.0
 
 
-From 65c0f93af7d6474134c5f905131555d4abd3afc0 Mon Sep 17 00:00:00 2001
+From 8dd1e6d1980d5251ae12e2a6bdfd509de44f2186 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 00:49:25 -0800
-Subject: [PATCH 7/9] conn: reject undersized buffer in
+Subject: [PATCH 07/14] conn: reject undersized buffer in
  ngtcp2_conn_write_aggregate_pkt2_versioned
 
 ---
@@ -354,10 +354,10 @@ index 9400144..7db15b4 100644
 2.53.0
 
 
-From 29b42893f9d60e53b6afe1d9633fb370d2eeca2f Mon Sep 17 00:00:00 2001
+From 821e27784a1e37c7c894841c903f9ad279145802 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 00:49:37 -0800
-Subject: [PATCH 8/9] conn: guard 0-RTT transport parameter encoding and
+Subject: [PATCH 08/14] conn: guard 0-RTT transport parameter encoding and
  prevent duplicate-set leak
 
 ---
@@ -397,10 +397,10 @@ index 7db15b4..d2d7b57 100644
 2.53.0
 
 
-From dcb2e8897b262fd2f56347022dbc19e7c32965a8 Mon Sep 17 00:00:00 2001
+From 92fb229e53943942e20746ae477df6a55008d99a Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 01:33:02 -0800
-Subject: [PATCH 9/9] conn: reject discarded/duplicate handshake keys and
+Subject: [PATCH 09/14] conn: reject discarded/duplicate handshake keys and
  post-discard crypto data
 
 ---
@@ -466,6 +466,405 @@ index d2d7b57..b8b71d0 100644
      pktns = conn->hs_pktns;
      break;
    case NGTCP2_ENCRYPTION_LEVEL_1RTT:
+-- 
+2.53.0
+
+
+From d677161671ca1138dbd81b8d1b2fcb3793fa0fef Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:10:47 -0800
+Subject: [PATCH 10/14] conn: revert negotiated_version on version_negotiation
+ failure and guard missing Initial/vneg keys
+
+When server compatible version negotiation fails in the version_negotiation
+callback (for example due to OOM inside ngtcp2_conn_install_vneg_initial_key),
+ngtcp2_conn_set_remote_transport_params previously left
+conn->negotiated_version != conn->client_chosen_version while
+conn->vneg.tx.ckm remained NULL. A subsequent call to
+ngtcp2_conn_write_connection_close then entered
+ngtcp2_conn_write_single_frame_pkt for an Initial packet and dereferenced
+the NULL conn->vneg.tx.ckm inside ngtcp2_ppe_final.
+
+Reset conn->negotiated_version on version_negotiation failure or missing
+vneg keys, clear conn->vneg.version when ngtcp2_conn_install_vneg_initial_key
+releases previous keys, and guard NULL pktns/ckm in
+conn_write_handshake_pkt, ngtcp2_conn_write_single_frame_pkt,
+conn_recv_handshake_pkt, and conn_write_connection_close.
+---
+ lib/ngtcp2_conn.c | 48 ++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 43 insertions(+), 5 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index b8b71d0..68d483c 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -2644,7 +2644,6 @@ conn_write_handshake_pkt(ngtcp2_conn *conn, ngtcp2_pkt_info *pi, uint8_t *dest,
+     if (!conn->in_pktns) {
+       return 0;
+     }
+-    assert(conn->in_pktns->crypto.tx.ckm);
+     pktns = conn->in_pktns;
+     version = conn->negotiated_version ? conn->negotiated_version
+                                        : conn->client_chosen_version;
+@@ -2652,11 +2651,16 @@ conn_write_handshake_pkt(ngtcp2_conn *conn, ngtcp2_pkt_info *pi, uint8_t *dest,
+       cc.ckm = pktns->crypto.tx.ckm;
+       cc.hp_ctx = pktns->crypto.tx.hp_ctx;
+     } else {
+-      assert(conn->vneg.version == version);
++      if (conn->vneg.version != version) {
++        return 0;
++      }
+ 
+       cc.ckm = conn->vneg.tx.ckm;
+       cc.hp_ctx = conn->vneg.tx.hp_ctx;
+     }
++    if (!cc.ckm) {
++      return 0;
++    }
+     break;
+   case NGTCP2_PKT_HANDSHAKE:
+     if (!conn->hs_pktns || !conn->hs_pktns->crypto.tx.ckm) {
+@@ -4855,6 +4859,9 @@ ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(
+   switch (type) {
+   case NGTCP2_PKT_INITIAL:
+     pktns = conn->in_pktns;
++    if (!pktns) {
++      return NGTCP2_ERR_INVALID_STATE;
++    }
+     hd_flags = conn_pkt_flags_long(conn);
+     scid = &conn->oscid;
+     version = conn->negotiated_version ? conn->negotiated_version
+@@ -4863,7 +4870,9 @@ ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(
+       cc.ckm = pktns->crypto.tx.ckm;
+       cc.hp_ctx = pktns->crypto.tx.hp_ctx;
+     } else {
+-      assert(version == conn->vneg.version);
++      if (version != conn->vneg.version) {
++        return NGTCP2_ERR_INVALID_STATE;
++      }
+ 
+       cc.ckm = conn->vneg.tx.ckm;
+       cc.hp_ctx = conn->vneg.tx.hp_ctx;
+@@ -4871,6 +4880,9 @@ ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(
+     break;
+   case NGTCP2_PKT_HANDSHAKE:
+     pktns = conn->hs_pktns;
++    if (!pktns) {
++      return NGTCP2_ERR_INVALID_STATE;
++    }
+     hd_flags = conn_pkt_flags_long(conn);
+     scid = &conn->oscid;
+     version = conn->negotiated_version;
+@@ -4884,6 +4896,9 @@ ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(
+     version = conn->negotiated_version;
+     cc.ckm = pktns->crypto.tx.ckm;
+     cc.hp_ctx = pktns->crypto.tx.hp_ctx;
++    if (!cc.ckm) {
++      return NGTCP2_ERR_INVALID_STATE;
++    }
+ 
+     rv = conn_handle_skip_pkt(conn, pktns, ts);
+     if (rv != 0) {
+@@ -4896,6 +4911,10 @@ ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(
+     ngtcp2_unreachable();
+   }
+ 
++  if (!cc.ckm) {
++    return NGTCP2_ERR_INVALID_STATE;
++  }
++
+   cc.aead = pktns->crypto.ctx.aead;
+   cc.hp = pktns->crypto.ctx.hp;
+   cc.encrypt = conn->callbacks.encrypt;
+@@ -7077,12 +7096,18 @@ conn_recv_handshake_pkt(ngtcp2_conn *conn, const ngtcp2_path *path,
+       ckm = pktns->crypto.rx.ckm;
+       hp_ctx = &pktns->crypto.rx.hp_ctx;
+     } else {
+-      assert(conn->vneg.version == hd.version);
++      if (conn->vneg.version != hd.version) {
++        return NGTCP2_ERR_DISCARD_PKT;
++      }
+ 
+       ckm = conn->vneg.rx.ckm;
+       hp_ctx = &conn->vneg.rx.hp_ctx;
+     }
+ 
++    if (!ckm) {
++      return NGTCP2_ERR_DISCARD_PKT;
++    }
++
+     break;
+   case NGTCP2_PKT_HANDSHAKE:
+     if (hd.version != conn->negotiated_version) {
+@@ -11519,6 +11544,8 @@ int ngtcp2_conn_install_vneg_initial_key(
+     conn->vneg.tx.ckm = NULL;
+   }
+ 
++  conn->vneg.version = 0;
++
+   rv = ngtcp2_crypto_km_new(&conn->vneg.rx.ckm, NULL, 0, NULL, rx_iv, ivlen,
+                             conn->mem);
+   if (rv != 0) {
+@@ -12240,8 +12267,14 @@ int ngtcp2_conn_set_remote_transport_params(
+         rv = conn_call_version_negotiation(conn, conn->negotiated_version,
+                                            &conn->rcid);
+         if (rv != 0) {
++          conn->negotiated_version = 0;
+           return rv;
+         }
++        if (conn->vneg.version != conn->negotiated_version ||
++            !conn->vneg.tx.ckm || !conn->vneg.rx.ckm) {
++          conn->negotiated_version = 0;
++          return NGTCP2_ERR_CALLBACK_FAILURE;
++        }
+       }
+     } else {
+       conn->negotiated_version = conn->client_chosen_version;
+@@ -13184,7 +13217,12 @@ conn_write_connection_close(ngtcp2_conn *conn, ngtcp2_pkt_info *pi,
+ 
+   if ((conn->server || !(conn->flags & NGTCP2_CONN_FLAG_HANDSHAKE_CONFIRMED)) &&
+       pkt_type != NGTCP2_PKT_INITIAL) {
+-    if (in_pktns && conn->server) {
++    if (in_pktns && conn->server &&
++        ((!conn->negotiated_version ||
++          conn->negotiated_version == conn->client_chosen_version)
++           ? in_pktns->crypto.tx.ckm != NULL
++           : (conn->vneg.version == conn->negotiated_version &&
++              conn->vneg.tx.ckm != NULL))) {
+       nwrite = ngtcp2_conn_write_single_frame_pkt(
+         conn, pi, dest, destlen, NGTCP2_PKT_INITIAL, NGTCP2_WRITE_PKT_FLAG_NONE,
+         &conn->dcid.current.cid, &fr, NGTCP2_RTB_ENTRY_FLAG_NONE, NULL, ts);
+-- 
+2.53.0
+
+
+From b92b0d957cb68c9ca860d8850ccb3deb57875727 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:11:39 -0800
+Subject: [PATCH 11/14] conn: preserve remote.transport_params on OOM in
+ ngtcp2_conn_set_remote_transport_params
+
+ngtcp2_conn_set_remote_transport_params previously freed and cleared
+conn->remote.transport_params before calling ngtcp2_transport_params_copy_new.
+If the allocation fails with NGTCP2_ERR_NOMEM on a 0-RTT client whose stream
+limits were already populated, conn->remote.transport_params becomes NULL
+while conn->tx.bidi.max_streams remains non-zero, causing a NULL pointer
+dereference in ngtcp2_conn_open_bidi_stream -> ngtcp2_conn_init_stream.
+
+Allocate the replacement copy into a temporary pointer first and only free
+and replace conn->remote.transport_params after allocation succeeds. Also
+guard against NULL conn->remote.transport_params in ngtcp2_conn_init_stream.
+---
+ lib/ngtcp2_conn.c | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 68d483c..6f5311b 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -7517,7 +7517,9 @@ int ngtcp2_conn_init_stream(ngtcp2_conn *conn, ngtcp2_strm *strm,
+   int local_stream = conn_local_stream(conn, stream_id);
+   int bidi = bidi_stream(stream_id);
+ 
+-  assert(conn->remote.transport_params);
++  if (!conn->remote.transport_params) {
++    return NGTCP2_ERR_INVALID_STATE;
++  }
+ 
+   if (bidi_stream(stream_id)) {
+     if (local_stream) {
+@@ -12208,6 +12210,7 @@ ngtcp2_conn_server_negotiate_version(ngtcp2_conn *conn,
+ int ngtcp2_conn_set_remote_transport_params(
+   ngtcp2_conn *conn, const ngtcp2_transport_params *params) {
+   const ngtcp2_preferred_addr *paddr;
++  ngtcp2_transport_params *new_params;
+   ngtcp2_stateless_reset_token token;
+   int rv;
+ 
+@@ -12316,14 +12319,13 @@ int ngtcp2_conn_set_remote_transport_params(
+ 
+   if ((conn->server && conn->pktns.crypto.tx.ckm) ||
+       (!conn->server && conn->pktns.crypto.rx.ckm)) {
+-    ngtcp2_transport_params_del(conn->remote.transport_params, conn->mem);
+-    conn->remote.transport_params = NULL;
+-
+-    rv = ngtcp2_transport_params_copy_new(&conn->remote.transport_params,
+-                                          params, conn->mem);
++    rv = ngtcp2_transport_params_copy_new(&new_params, params, conn->mem);
+     if (rv != 0) {
+       return rv;
+     }
++
++    ngtcp2_transport_params_del(conn->remote.transport_params, conn->mem);
++    conn->remote.transport_params = new_params;
+     conn_sync_stream_id_limit(conn);
+     conn->tx.max_offset = conn->remote.transport_params->initial_max_data;
+   } else {
+-- 
+2.53.0
+
+
+From c023f8d8433fba739babba5a116d917be376c60b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:12:01 -0800
+Subject: [PATCH 12/14] conn: guard missing remote.transport_params and RX keys
+ in conn_recv_pkt
+
+When a client installs the 1-RTT RX key before remote transport parameters
+are decoded (or a server processes 0-RTT before remote transport parameters
+are active), an incoming wire packet carrying an ACK or bidirectional STREAM
+frame enters conn_recv_pkt and dereferences NULL
+conn->remote.transport_params (in ACK delay scaling or
+ngtcp2_conn_init_stream). In addition, delayed Handshake and 1-RTT paths in
+conn_recv_pkt did not verify that rx.ckm is non-NULL before decrypting.
+
+Discard delayed Handshake packets when conn->hs_pktns->crypto.rx.ckm is
+NULL, ignore 0-RTT packets until conn->remote.transport_params is present,
+and reject 1-RTT packets when rx.ckm or remote.transport_params is missing.
+---
+ lib/ngtcp2_conn.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 6f5311b..2041dd2 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -9776,7 +9776,7 @@ static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn *conn, const ngtcp2_path *path,
+         return NGTCP2_ERR_DISCARD_PKT;
+       }
+ 
+-      if (!conn->hs_pktns) {
++      if (!conn->hs_pktns || !conn->hs_pktns->crypto.rx.ckm) {
+         ngtcp2_log_info(&conn->log, NGTCP2_LOG_EVENT_PKT,
+                         "delayed Handshake packet was discarded");
+         return (ngtcp2_ssize)pktlen;
+@@ -9801,7 +9801,8 @@ static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn *conn, const ngtcp2_path *path,
+          until 1-RTT tx key is installed.  Do not process 0-RTT packet
+          until then.  Server which sends HelloRetryRequest must not
+          process 0-RTT packets anyway. */
+-      if (!conn->early.ckm || !conn->pktns.crypto.tx.ckm) {
++      if (!conn->early.ckm || !conn->pktns.crypto.tx.ckm ||
++          !conn->remote.transport_params) {
+         return (ngtcp2_ssize)pktlen;
+       }
+ 
+@@ -9835,6 +9836,12 @@ static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn *conn, const ngtcp2_path *path,
+     aead = &pktns->crypto.ctx.aead;
+     hp = &pktns->crypto.ctx.hp;
+     ckm = pktns->crypto.rx.ckm;
++    if (!ckm) {
++      return NGTCP2_ERR_DISCARD_PKT;
++    }
++    if (!conn->remote.transport_params) {
++      return NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM;
++    }
+     hp_ctx = &pktns->crypto.rx.hp_ctx;
+     hp_mask = conn->callbacks.hp_mask;
+     decrypt = conn->callbacks.decrypt;
+-- 
+2.53.0
+
+
+From deb9708049d3b3a2e2e882e179834c7af22143cb Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:12:19 -0800
+Subject: [PATCH 13/14] conn: guard discarded in_pktns and hs_pktns in
+ crypto_ctx accessors
+
+Initial and Handshake packet number spaces (conn->in_pktns and
+conn->hs_pktns) are discarded automatically during a normal QUIC handshake,
+while ngtcp2_conn_get_initial_crypto_ctx{,2},
+ngtcp2_conn_set_initial_crypto_ctx, and ngtcp2_conn_set_crypto_ctx document
+no restriction against calls on a post-handshake connection. Calling them
+after discard triggered member access within a NULL pointer (returning a
+bogus non-NULL offset pointer in ngtcp2_conn_get_initial_crypto_ctx2) and
+immediate NULL pointer dereferences in the setters.
+
+Return NULL from ngtcp2_conn_get_initial_crypto_ctx2 when conn->in_pktns is
+NULL, ignore ngtcp2_conn_set_initial_crypto_ctx when conn->in_pktns is
+NULL, and update conn->hs_pktns->crypto.ctx only while conn->hs_pktns is
+non-NULL in ngtcp2_conn_set_crypto_ctx.
+---
+ lib/ngtcp2_conn.c | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 2041dd2..43d1b00 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -14720,7 +14720,9 @@ ngtcp2_duration ngtcp2_conn_get_pto2(const ngtcp2_conn *conn) {
+ 
+ void ngtcp2_conn_set_initial_crypto_ctx(ngtcp2_conn *conn,
+                                         const ngtcp2_crypto_ctx *ctx) {
+-  assert(conn->in_pktns);
++  if (!conn->in_pktns) {
++    return;
++  }
+   conn->in_pktns->crypto.ctx = *ctx;
+ }
+ 
+@@ -14730,7 +14732,9 @@ const ngtcp2_crypto_ctx *ngtcp2_conn_get_initial_crypto_ctx(ngtcp2_conn *conn) {
+ 
+ const ngtcp2_crypto_ctx *
+ ngtcp2_conn_get_initial_crypto_ctx2(const ngtcp2_conn *conn) {
+-  assert(conn->in_pktns);
++  if (!conn->in_pktns) {
++    return NULL;
++  }
+   return &conn->in_pktns->crypto.ctx;
+ }
+ 
+@@ -14745,8 +14749,9 @@ void ngtcp2_conn_set_retry_aead(ngtcp2_conn *conn,
+ 
+ void ngtcp2_conn_set_crypto_ctx(ngtcp2_conn *conn,
+                                 const ngtcp2_crypto_ctx *ctx) {
+-  assert(conn->hs_pktns);
+-  conn->hs_pktns->crypto.ctx = *ctx;
++  if (conn->hs_pktns) {
++    conn->hs_pktns->crypto.ctx = *ctx;
++  }
+   conn->pktns.crypto.ctx = *ctx;
+ }
+ 
+-- 
+2.53.0
+
+
+From a4042457937b10f5a5c8fb00c0cac2b795c73365 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:12:37 -0800
+Subject: [PATCH 14/14] conn: delete previous retry_aead_ctx before replacing
+ in ngtcp2_conn_set_retry_aead
+
+ngtcp2_conn_set_retry_aead takes ownership of aead_ctx and documents that
+delete_crypto_aead_ctx will be called when it is no longer used. Calling
+ngtcp2_conn_set_retry_aead again to replace the Retry AEAD context (for
+instance, when switching between QUIC v1 and QUIC v2 Retry keys)
+overwrote conn->crypto.retry_aead_ctx without deleting the previous handle,
+leaking the heap-allocated AEAD context.
+
+Invoke conn_call_delete_crypto_aead_ctx on the existing retry_aead_ctx
+before installing a different context handle.
+---
+ lib/ngtcp2_conn.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 43d1b00..65b6314 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -14741,7 +14741,10 @@ ngtcp2_conn_get_initial_crypto_ctx2(const ngtcp2_conn *conn) {
+ void ngtcp2_conn_set_retry_aead(ngtcp2_conn *conn,
+                                 const ngtcp2_crypto_aead *aead,
+                                 const ngtcp2_crypto_aead_ctx *aead_ctx) {
+-  assert(!conn->crypto.retry_aead_ctx.native_handle);
++  if (conn->crypto.retry_aead_ctx.native_handle &&
++      conn->crypto.retry_aead_ctx.native_handle != aead_ctx->native_handle) {
++    conn_call_delete_crypto_aead_ctx(conn, &conn->crypto.retry_aead_ctx);
++  }
+ 
+   conn->crypto.retry_aead = *aead;
+   conn->crypto.retry_aead_ctx = *aead_ctx;
 -- 
 2.53.0
 

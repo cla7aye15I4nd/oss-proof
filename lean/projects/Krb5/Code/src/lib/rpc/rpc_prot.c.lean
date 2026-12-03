@@ -272,7 +272,15 @@ c_fn bool_t gssrpc_xdr_rejected_reply(XDR * xdrs, struct rejected_reply * rr) {
   return ((0));
 }
 
-c_global static struct xdr_discrim reply_dscrm[3] = { { (int)MSG_ACCEPTED, (xdrproc_t)gssrpc_xdr_accepted_reply }, { (int)MSG_DENIED, (xdrproc_t)gssrpc_xdr_rejected_reply }, { -1, ((xdrproc_t)0) } };
+c_fn static bool_t xdr_accepted_reply_void(XDR * xdrs, void * objp) {
+  return (gssrpc_xdr_accepted_reply(xdrs, (struct accepted_reply *)objp));
+}
+
+c_fn static bool_t xdr_rejected_reply_void(XDR * xdrs, void * objp) {
+  return (gssrpc_xdr_rejected_reply(xdrs, (struct rejected_reply *)objp));
+}
+
+c_global static struct xdr_discrim reply_dscrm[3] = { { (int)MSG_ACCEPTED, xdr_accepted_reply_void }, { (int)MSG_DENIED, xdr_rejected_reply_void }, { -1, ((xdrproc_t)0) } };
 
 c_fn bool_t gssrpc_xdr_replymsg(XDR * xdrs, struct rpc_msg * rmsg) {
   if (gssrpc_xdr_u_int32(xdrs, &(rmsg->rm_xid)) && gssrpc_xdr_enum(xdrs, (enum_t *)&(rmsg->rm_direction)) && (rmsg->rm_direction == REPLY))

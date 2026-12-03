@@ -102,15 +102,23 @@ c_proto extern const ASN1_ITEM * ASN1_ANY_it(void);
 
 c_proto int ASN1_TYPE_cmp(const ASN1_TYPE * a, const ASN1_TYPE * b);
 
+c_proto void ASN1_OBJECT_free(ASN1_OBJECT * a);
+
 c_proto extern const ASN1_ITEM * ASN1_OBJECT_it(void);
 
+c_proto void ASN1_STRING_free(ASN1_STRING * a);
+
 c_proto int ASN1_STRING_cmp(const ASN1_STRING * a, const ASN1_STRING * b);
+
+c_proto extern void ASN1_OCTET_STRING_free(ASN1_OCTET_STRING * a);
 
 c_proto extern const ASN1_ITEM * ASN1_OCTET_STRING_it(void);
 
 c_proto int ASN1_OCTET_STRING_cmp(const ASN1_OCTET_STRING * a, const ASN1_OCTET_STRING * b);
 
 c_proto extern const ASN1_ITEM * DIRECTORYSTRING_it(void);
+
+c_proto extern void ASN1_IA5STRING_free(ASN1_IA5STRING * a);
 
 c_proto extern const ASN1_ITEM * ASN1_IA5STRING_it(void);
 
@@ -153,6 +161,8 @@ c_proto extern const ASN1_ITEM * ASN1_SEQUENCE_it(void);
 c_proto int OBJ_cmp(const ASN1_OBJECT * a, const ASN1_OBJECT * b);
 
 c_proto extern X509_NAME * X509_NAME_new(void);
+
+c_proto extern void X509_NAME_free(X509_NAME * a);
 
 c_proto extern const ASN1_ITEM * X509_NAME_it(void);
 
@@ -211,7 +221,11 @@ c_proto extern const ASN1_ITEM * GENERAL_NAMES_it(void);
 
 c_proto extern OTHERNAME * OTHERNAME_new(void);
 
+c_proto extern void OTHERNAME_free(OTHERNAME * a);
+
 c_proto extern const ASN1_ITEM * OTHERNAME_it(void);
+
+c_proto extern void EDIPARTYNAME_free(EDIPARTYNAME * a);
 
 c_proto extern const ASN1_ITEM * EDIPARTYNAME_it(void);
 
@@ -404,6 +418,38 @@ c_fn int OTHERNAME_cmp(OTHERNAME * a, OTHERNAME * b) {
 }
 
 c_fn void GENERAL_NAME_set0_value(GENERAL_NAME * a, int type, void * value) {
+  if (a == ((void *)0))
+    return;
+  if (a->type == type && a->d.ptr == value)
+    return;
+  if (a->d.ptr != ((void *)0) && a->d.ptr != value) {
+    switch (a->type) {
+    case 3:
+      ASN1_STRING_free(a->d.x400Address);
+    break;
+    case 5:
+      EDIPARTYNAME_free(a->d.ediPartyName);
+    break;
+    case 0:
+      OTHERNAME_free(a->d.otherName);
+    break;
+    case 1:
+    case 2:
+    case 6:
+      ASN1_IA5STRING_free(a->d.ia5);
+    break;
+    case 4:
+      X509_NAME_free(a->d.dirn);
+    break;
+    case 7:
+      ASN1_OCTET_STRING_free(a->d.ip);
+    break;
+    case 8:
+      ASN1_OBJECT_free(a->d.rid);
+    break;
+    }
+    a->d.ptr = ((void *)0);
+  }
   switch (type) {
   case 3:
     a->d.x400Address = value;
@@ -470,7 +516,7 @@ c_fn int GENERAL_NAME_set0_othername(GENERAL_NAME * gen, ASN1_OBJECT * oid, ASN1
 }
 
 c_fn int GENERAL_NAME_get0_otherName(const GENERAL_NAME * gen, ASN1_OBJECT * * poid, ASN1_TYPE * * pvalue) {
-  if (gen->type != 0)
+  if (gen == ((void *)0) || gen->type != 0 || gen->d.otherName == ((void *)0))
     return 0;
   if (poid)
     *poid = gen->d.otherName->type_id;

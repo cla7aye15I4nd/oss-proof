@@ -703,36 +703,37 @@ c_struct x509_st {
 
 c_proto ASN1_OCTET_STRING * ossl_x509_pubkey_hash(X509_PUBKEY * pubkey);
 
-c_proto static struct stack_st_CONF_VALUE * i2v_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, AUTHORITY_KEYID * akeyid, struct stack_st_CONF_VALUE * extlist);
+c_proto static struct stack_st_CONF_VALUE * i2v_AUTHORITY_KEYID(const X509V3_EXT_METHOD * method, void * ext, struct stack_st_CONF_VALUE * extlist);
 
-c_proto static AUTHORITY_KEYID * v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values);
+c_proto static void * v2i_AUTHORITY_KEYID(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values);
 
 c_global const X509V3_EXT_METHOD ossl_v3_akey_id = {
   90, 4, (AUTHORITY_KEYID_it), 0, 0, 0, 0, 0,
-  0, (X509V3_EXT_I2V)i2v_AUTHORITY_KEYID, (X509V3_EXT_V2I)v2i_AUTHORITY_KEYID, 0, 0, ((void *)0)
+  0, i2v_AUTHORITY_KEYID, v2i_AUTHORITY_KEYID, 0, 0, ((void *)0)
 };
 
-c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, AUTHORITY_KEYID * akeyid, struct stack_st_CONF_VALUE * extlist) {
+c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_KEYID(const X509V3_EXT_METHOD * method, void * ext, struct stack_st_CONF_VALUE * extlist) {
+  AUTHORITY_KEYID * akeyid = ext;
   char * tmp = ((void *)0);
   struct stack_st_CONF_VALUE * origextlist = extlist;
   struct stack_st_CONF_VALUE * tmpextlist;
   if (akeyid->keyid) {
     tmp = i2s_ASN1_OCTET_STRING(((void *)0), akeyid->keyid);
     if (tmp == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 49, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 50, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       return ((void *)0);
     }
     if (!X509V3_add_value((akeyid->issuer || akeyid->serial) ? "keyid" : ((void *)0), tmp, &extlist)) {
-      CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 54);
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 55, __func__), ERR_set_error)((34), ((11 | (2 << 18L))), ((void *)0));
+      CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 55);
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 56, __func__), ERR_set_error)((34), ((11 | (2 << 18L))), ((void *)0));
       goto err;
     }
-    CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 58);
+    CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 59);
   }
   if (akeyid->issuer) {
     tmpextlist = i2v_GENERAL_NAMES(((void *)0), akeyid->issuer, extlist);
     if (tmpextlist == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 63, __func__), ERR_set_error)((34), ((11 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 64, __func__), ERR_set_error)((34), ((11 | (2 << 18L))), ((void *)0));
       goto err;
     }
     extlist = tmpextlist;
@@ -740,14 +741,14 @@ c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_KEYID(X509V3_EXT_METHOD *
   if (akeyid->serial) {
     tmp = i2s_ASN1_INTEGER(((void *)0), akeyid->serial);
     if (tmp == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 72, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 73, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if (!X509V3_add_value("serial", tmp, &extlist)) {
-      CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 76);
+      CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 77);
       goto err;
     }
-    CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 79);
+    CRYPTO_free(tmp, "crypto/x509/v3_akid.c", 80);
   }
   return extlist;
   err:
@@ -758,7 +759,7 @@ c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_KEYID(X509V3_EXT_METHOD *
 
 c_enum qualifier { NEVER, NONSS, MAYBE, GOTTO };
 
-c_fn static AUTHORITY_KEYID * v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values) {
+c_fn static void * v2i_AUTHORITY_KEYID(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * values) {
   int i;
   int n = OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(values));
   CONF_VALUE * cnf;
@@ -788,7 +789,7 @@ c_fn static AUTHORITY_KEYID * v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, X5
         if (strcmp(cnf->value, "nonss") == 0) {
           q = NONSS;
         } else {
-          (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 137, __func__), ERR_set_error)(34, 120, "name=%s option=%s", cnf->name, cnf->value);
+          (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 138, __func__), ERR_set_error)(34, 120, "name=%s option=%s", cnf->name, cnf->value);
           goto err;
         }
     }
@@ -799,21 +800,21 @@ c_fn static AUTHORITY_KEYID * v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, X5
         issuer = q;
       } else
         if (strcmp(cnf->name, "none") == 0 || strcmp(cnf->name, "keyid") == 0 || strcmp(cnf->name, "issuer") == 0) {
-          (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 149, __func__), ERR_set_error)(34, 171, "name=%s", cnf->name);
+          (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 150, __func__), ERR_set_error)(34, 171, "name=%s", cnf->name);
           goto err;
         } else {
-          (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 153, __func__), ERR_set_error)(34, 172, "name=%s", cnf->name);
+          (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 154, __func__), ERR_set_error)(34, 172, "name=%s", cnf->name);
           goto err;
         }
   }
   if (ctx != ((void *)0) && (ctx->flags & 1) != 0)
     return akeyid;
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 163, __func__), ERR_set_error)((34), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 164, __func__), ERR_set_error)((34), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   if ((issuer_cert = ctx->issuer_cert) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 167, __func__), ERR_set_error)((34), (121), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 168, __func__), ERR_set_error)((34), (121), ((void *)0));
     goto err;
   }
   same_issuer = ctx->subject_cert == ctx->issuer_cert;
@@ -840,7 +841,7 @@ c_fn static AUTHORITY_KEYID * v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, X5
       X509_PUBKEY_free(pubkey);
     }
     if (keyid == GOTTO && ikeyid == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 216, __func__), ERR_set_error)((34), (123), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 217, __func__), ERR_set_error)((34), (123), ((void *)0));
       goto err;
     }
   }
@@ -851,16 +852,16 @@ c_fn static AUTHORITY_KEYID * v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD * method, X5
     }
   }
   if (issuer == GOTTO && (isname == ((void *)0) || serial == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 238, __func__), ERR_set_error)((34), (122), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 239, __func__), ERR_set_error)((34), (122), ((void *)0));
     goto err;
   }
   if (isname != ((void *)0)) {
     if ((gens = ((struct stack_st_GENERAL_NAME *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_GENERAL_NAME_cmpfunc_thunk), sk_GENERAL_NAME_copyfunc_thunk), sk_GENERAL_NAME_freefunc_thunk))) == ((void *)0) || (gen = GENERAL_NAME_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 245, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 246, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if (!OPENSSL_sk_push(ossl_check_GENERAL_NAME_sk_type(gens), ossl_check_GENERAL_NAME_type(gen))) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 249, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_akid.c", 250, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
     gen->type = 4;

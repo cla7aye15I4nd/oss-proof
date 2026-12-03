@@ -423,18 +423,18 @@ c_proto GENERAL_NAME * v2i_GENERAL_NAME_ex(GENERAL_NAME * out, const X509V3_EXT_
 
 c_proto void X509V3_conf_free(CONF_VALUE * val);
 
-c_proto static struct stack_st_CONF_VALUE * i2v_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD * method, AUTHORITY_INFO_ACCESS * ainfo, struct stack_st_CONF_VALUE * ret);
+c_proto static struct stack_st_CONF_VALUE * i2v_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD * method, void * ext, struct stack_st_CONF_VALUE * ret);
 
-c_proto static AUTHORITY_INFO_ACCESS * v2i_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval);
+c_proto static void * v2i_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval);
 
 c_global const X509V3_EXT_METHOD ossl_v3_info = {
   177, 4, (AUTHORITY_INFO_ACCESS_it), 0, 0, 0, 0, 0,
-  0, (X509V3_EXT_I2V)i2v_AUTHORITY_INFO_ACCESS, (X509V3_EXT_V2I)v2i_AUTHORITY_INFO_ACCESS, 0, 0, ((void *)0)
+  0, i2v_AUTHORITY_INFO_ACCESS, v2i_AUTHORITY_INFO_ACCESS, 0, 0, ((void *)0)
 };
 
 c_global const X509V3_EXT_METHOD ossl_v3_sinfo = {
   398, 4, (AUTHORITY_INFO_ACCESS_it), 0, 0, 0, 0, 0,
-  0, (X509V3_EXT_I2V)i2v_AUTHORITY_INFO_ACCESS, (X509V3_EXT_V2I)v2i_AUTHORITY_INFO_ACCESS, 0, 0, ((void *)0)
+  0, i2v_AUTHORITY_INFO_ACCESS, v2i_AUTHORITY_INFO_ACCESS, 0, 0, ((void *)0)
 };
 
 c_global static const ASN1_TEMPLATE ACCESS_DESCRIPTION_seq_tt[2] = { { (0), (0), __builtin_offsetof(ACCESS_DESCRIPTION, method), "method", (ASN1_OBJECT_it) }, { (0), (0), __builtin_offsetof(ACCESS_DESCRIPTION, location), "location", (GENERAL_NAME_it) } };
@@ -483,7 +483,8 @@ c_fn void AUTHORITY_INFO_ACCESS_free(AUTHORITY_INFO_ACCESS * a) {
   ASN1_item_free((ASN1_VALUE *)a, (AUTHORITY_INFO_ACCESS_it()));
 }
 
-c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD * method, AUTHORITY_INFO_ACCESS * ainfo, struct stack_st_CONF_VALUE * ret) {
+c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD * method, void * ext, struct stack_st_CONF_VALUE * ret) {
+  AUTHORITY_INFO_ACCESS * ainfo = ext;
   ACCESS_DESCRIPTION * desc;
   int i;
   char objtmp[80];
@@ -493,7 +494,7 @@ c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_INFO_ACCESS(X509V3_EXT_ME
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_ACCESS_DESCRIPTION_sk_type(ainfo)); i++) {
     struct stack_st_CONF_VALUE * tmp;
     desc = ((ACCESS_DESCRIPTION *)OPENSSL_sk_value(ossl_check_const_ACCESS_DESCRIPTION_sk_type(ainfo), (i)));
-    tmp = i2v_GENERAL_NAME(method, desc->location, tret);
+    tmp = i2v_GENERAL_NAME(((void *)0), desc->location, tret);
     if (tmp == ((void *)0)) {
       (ERR_new(), ERR_set_debug("crypto/x509/v3_info.c", 76, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
@@ -515,7 +516,7 @@ c_fn static struct stack_st_CONF_VALUE * i2v_AUTHORITY_INFO_ACCESS(X509V3_EXT_ME
   return ((void *)0);
 }
 
-c_fn static AUTHORITY_INFO_ACCESS * v2i_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval) {
+c_fn static void * v2i_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval) {
   AUTHORITY_INFO_ACCESS * ainfo = ((void *)0);
   CONF_VALUE * cnf;
   CONF_VALUE ctmp;

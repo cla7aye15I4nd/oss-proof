@@ -597,7 +597,11 @@ c_fn int rewrite_map_apply(struct rewrite_info * info, struct rewrite_op * op, s
   }
   break;
   case 263:
-    rc = rewrite_session_var_get(info, op->lo_cookie, map->lm_name, val);
+    if (op->lo_cookie == ((void *)0)) {
+      rc = 80;
+      break;
+    }
+  rc = rewrite_session_var_get(info, op->lo_cookie, map->lm_name, val);
   break;
   case 264:
     rc = rewrite_param_get(info, map->lm_name, val);
@@ -620,7 +624,7 @@ c_fn int rewrite_map_apply(struct rewrite_info * info, struct rewrite_op * op, s
 
 c_fn void rewrite_builtin_map_free(void * tmp) {
   struct rewrite_builtin_map * map = (struct rewrite_builtin_map *)tmp;
-  ((void)(sizeof(((map != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (map != ((void *)0)) { } else __assert_fail("map != NULL", "map.c", 483, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((map != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (map != ((void *)0)) { } else __assert_fail("map != NULL", "map.c", 487, __PRETTY_FUNCTION__); }));
   if (map->lb_mapper && map->lb_mapper->rm_destroy)
     map->lb_mapper->rm_destroy(map->lb_private);
   ber_memfree(map->lb_name);
@@ -629,8 +633,8 @@ c_fn void rewrite_builtin_map_free(void * tmp) {
 
 c_fn int rewrite_map_destroy(struct rewrite_map * * pmap) {
   struct rewrite_map * map;
-  ((void)(sizeof(((pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pmap != ((void *)0)) { } else __assert_fail("pmap != NULL", "map.c", 499, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pmap != ((void *)0)) { } else __assert_fail("*pmap != NULL", "map.c", 500, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pmap != ((void *)0)) { } else __assert_fail("pmap != NULL", "map.c", 503, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pmap != ((void *)0)) { } else __assert_fail("*pmap != NULL", "map.c", 504, __PRETTY_FUNCTION__); }));
   map = *pmap;
   ldap_pvt_thread_mutex_lock(&map->lm_mutex);
   if (map->lm_name) {

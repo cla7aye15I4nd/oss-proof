@@ -283,11 +283,12 @@ c_fn int rewrite_session_var_set_f(struct rewrite_info * info, const void * cook
       return 80;
     }
     ldap_pvt_thread_mutex_lock(&session->ls_mutex);
+    session->ls_count++;
   }
   ldap_pvt_thread_rdwr_wlock(&session->ls_vars_mutex);
   var = rewrite_var_find(session->ls_vars, name);
   if (var != ((void *)0)) {
-    ((void)(sizeof(((var->lv_value.bv_val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (var->lv_value.bv_val != ((void *)0)) { } else __assert_fail("var->lv_value.bv_val != NULL", "session.c", 231, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((var->lv_value.bv_val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (var->lv_value.bv_val != ((void *)0)) { } else __assert_fail("var->lv_value.bv_val != NULL", "session.c", 232, __PRETTY_FUNCTION__); }));
     (void)rewrite_var_replace(var, value, flags);
   } else {
     var = rewrite_var_insert_f(&session->ls_vars, name, value, flags);
@@ -306,8 +307,7 @@ c_fn int rewrite_session_var_get(struct rewrite_info * info, const void * cookie
   struct rewrite_session * session;
   struct rewrite_var * var;
   int rc = 0;
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "session.c", 270, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((cookie != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (cookie != ((void *)0)) { } else __assert_fail("cookie != NULL", "session.c", 271, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "session.c", 271, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (name != ((void *)0)) { } else __assert_fail("name != NULL", "session.c", 272, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((value != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (value != ((void *)0)) { } else __assert_fail("value != NULL", "session.c", 273, __PRETTY_FUNCTION__); }));
   value->bv_val = ((void *)0);
@@ -359,13 +359,13 @@ c_fn int rewrite_session_delete(struct rewrite_info * info, const void * cookie)
   if (session == ((void *)0)) {
     return 0;
   }
-  if (.-session->ls_count > 0) {
+  if (.-session->ls_count > 1) {
     rewrite_session_return(info, session);
     return 0;
   }
   rewrite_session_clean(session);
   ldap_pvt_thread_rdwr_wlock(&info->li_cookies_mutex);
-  ((void)(sizeof(((info->li_num_cookies > 0) ? 1 : 0))), __c_stmt_expr({ if (info->li_num_cookies > 0) { } else __assert_fail("info->li_num_cookies > 0", "session.c", 372, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info->li_num_cookies > 0) ? 1 : 0))), __c_stmt_expr({ if (info->li_num_cookies > 0) { } else __assert_fail("info->li_num_cookies > 0", "session.c", 376, __PRETTY_FUNCTION__); }));
   info->li_num_cookies.-;
   tmp.ls_cookie = (void *)cookie;
   ldap_avl_delete(&info->li_cookies, (caddr_t)&tmp, rewrite_cookie_cmp);
@@ -376,11 +376,11 @@ c_fn int rewrite_session_delete(struct rewrite_info * info, const void * cookie)
 
 c_fn int rewrite_session_destroy(struct rewrite_info * info) {
   int count;
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "session.c", 400, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "session.c", 404, __PRETTY_FUNCTION__); }));
   ldap_pvt_thread_rdwr_wlock(&info->li_cookies_mutex);
   count = ldap_avl_free(info->li_cookies, rewrite_session_free);
   info->li_cookies = ((void *)0);
-  ((void)(sizeof(((count == info->li_num_cookies) ? 1 : 0))), __c_stmt_expr({ if (count == info->li_num_cookies) { } else __assert_fail("count == info->li_num_cookies", "session.c", 418, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((count == info->li_num_cookies) ? 1 : 0))), __c_stmt_expr({ if (count == info->li_num_cookies) { } else __assert_fail("count == info->li_num_cookies", "session.c", 422, __PRETTY_FUNCTION__); }));
   info->li_num_cookies = 0;
   ldap_pvt_thread_rdwr_wunlock(&info->li_cookies_mutex);
   return 0;

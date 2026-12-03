@@ -389,8 +389,12 @@ c_fn int i2d_KeyParams(const EVP_PKEY * a, unsigned char * * pp) {
   return -1;
 }
 
+c_fn static int i2d_keyparams_void(const void * a, unsigned char * * pp) {
+  return i2d_KeyParams(a, pp);
+}
+
 c_fn int i2d_KeyParams_bio(BIO * bp, const EVP_PKEY * pkey) {
-  return (ASN1_i2d_bio(((i2d_of_void *)(1 ? i2d_KeyParams : ((int (*)(const EVP_PKEY *, unsigned char **))0))), bp, ((void *)(1 ? pkey : (const EVP_PKEY *)0))));
+  return ASN1_i2d_bio(i2d_keyparams_void, bp, pkey);
 }
 
 c_fn static int i2d_PrivateKey_impl(const EVP_PKEY * a, unsigned char * * pp, int traditional) {
@@ -412,7 +416,7 @@ c_fn static int i2d_PrivateKey_impl(const EVP_PKEY * a, unsigned char * * pp, in
     }
     return ret;
   }
-  (ERR_new(), ERR_set_debug("crypto/asn1/i2d_evp.c", 127, __func__), ERR_set_error)((13), (167), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/asn1/i2d_evp.c", 132, __func__), ERR_set_error)((13), (167), ((void *)0));
   return -1;
 }
 
@@ -437,7 +441,7 @@ c_fn int i2d_PublicKey(const EVP_PKEY * a, unsigned char * * pp) {
   case 408:
     return i2o_ECPublicKey(EVP_PKEY_get0_EC_KEY(a), pp);
   default:
-    (ERR_new(), ERR_set_debug("crypto/asn1/i2d_evp.c", 166, __func__), ERR_set_error)((13), (167), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/i2d_evp.c", 171, __func__), ERR_set_error)((13), (167), ((void *)0));
   return -1;
   }
 }

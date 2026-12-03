@@ -1,7 +1,7 @@
-From 849eca6015e49e4469c41a5a0241c590284f5953 Mon Sep 17 00:00:00 2001
+From 5a1cd05ba36322f59593b5759b22d9066290de38 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 01/36] evp: fix off-by-one OOB read, NULL dereference, and
+Subject: [PATCH 01/48] evp: fix off-by-one OOB read, NULL dereference, and
  dangling pointer in keygen_info
 
 In EVP_PKEY_CTX_get_keygen_info(), the bounds check
@@ -70,10 +70,10 @@ index c8ca005..9a22295 100644
 2.53.0
 
 
-From 497d5bb039f0457d75e0a1e3424c93da88209ee6 Mon Sep 17 00:00:00 2001
+From de19a59ebb6cad9807b04630a70b3f39b8991456 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 02/36] asn1: fix memory leak in a2i_ASN1_INTEGER() and
+Subject: [PATCH 02/48] asn1: fix memory leak in a2i_ASN1_INTEGER() and
  a2i_ASN1_STRING()
 
 Both a2i_ASN1_INTEGER() and a2i_ASN1_STRING() assigned `bs->data = s` directly
@@ -120,10 +120,10 @@ index 3b96f91..6604372 100644
 2.53.0
 
 
-From 3a77057a29012be8419e4becebfd9bfc161ceee2 Mon Sep 17 00:00:00 2001
+From 5cf554762380ade98f227d9cb083a24eadd19cc7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 03/36] ssl/ui: fix incompatible function-pointer call UB in
+Subject: [PATCH 03/48] ssl/ui: fix incompatible function-pointer call UB in
  ssl3_cbc_digest_record and UI_process
 
 Calling a function through a pointer of an incompatible type violates C99
@@ -259,10 +259,10 @@ index 3f7ecfd..c4f7abe 100644
 2.53.0
 
 
-From 98c4833d7eebc97762a305b9e05561d56da5da10 Mon Sep 17 00:00:00 2001
+From c894ed2e4b4a319149a752f50990c6c379c692c2 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:04:48 -0800
-Subject: [PATCH 04/36] providers/encode_decode: fix incompatible
+Subject: [PATCH 04/48] providers/encode_decode: fix incompatible
  function-pointer call UB in MSBLOB and PVK codecs
 
 Calling functions through pointers of incompatible types violates C99
@@ -416,10 +416,10 @@ index a530182..666b119 100644
 2.53.0
 
 
-From d4351ba116406f209c91a0b119d203f767b975af Mon Sep 17 00:00:00 2001
+From bcf00e72a83f5f85e6fcd37600b801c3d0356905 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 05/36] ssl: fix OOB read and NULL cipher dereference in
+Subject: [PATCH 05/48] ssl: fix OOB read and NULL cipher dereference in
  SSL_trace()
 
 In ssl/t1_trce.c:
@@ -476,10 +476,10 @@ index d9e6c9f..1ea17d9 100644
 2.53.0
 
 
-From 28be7e0eea7c693400a14219c70afddb7b88b03b Mon Sep 17 00:00:00 2001
+From d293ae70bc6abb4d841ab199c467026ddcda94b0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 06/36] bio: fix size==0 OOB write and infinite loop in
+Subject: [PATCH 06/48] bio: fix size==0 OOB write and infinite loop in
  buffer_gets and mem_gets
 
 BIO_gets() accepts size == 0 (only rejecting size < 0), and readbuffer_gets()
@@ -528,10 +528,10 @@ index b39f186..20ed32a 100644
 2.53.0
 
 
-From 5e8b5f9dfc325a80322bfdb66ca787b0656cd6bf Mon Sep 17 00:00:00 2001
+From 39f1f4c418d296fd4fd94b0150ff9dd3b1204ef9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 07/36] bn: avoid one-before-start pointer arithmetic UB in
+Subject: [PATCH 07/48] bn: avoid one-before-start pointer arithmetic UB in
  bn2binpad()
 
 In bn2binpad() (reached via documented public BN_bn2bin() and BN_bn2binpad()),
@@ -564,10 +564,10 @@ index 494561b..8e358b7 100644
 2.53.0
 
 
-From 3eb3883b6dde17555f902e6c1d0ebcf6e4d41af8 Mon Sep 17 00:00:00 2001
+From ebc69e8c68f9e058aa10f2813b7f7faa9c4aa798 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 08/36] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
+Subject: [PATCH 08/48] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
  in PKCS7_{SIGNER,RECIP}_INFO_set
 
 PKCS7_SIGNER_INFO_set() incremented the reference count of pkey and
@@ -607,10 +607,10 @@ index b1ac74d..c7fe4c3 100644
 2.53.0
 
 
-From d6fced4055f86728022d0f70ec5c2eb420efde88 Mon Sep 17 00:00:00 2001
+From 694c27f84c8858c76c82e61962e5551bd0efc78d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 09/36] ct: fix X509 reference leaks on re-set in
+Subject: [PATCH 09/48] ct: fix X509 reference leaks on re-set in
  CT_POLICY_EVAL_CTX
 
 CT_POLICY_EVAL_CTX_set1_cert() and CT_POLICY_EVAL_CTX_set1_issuer()
@@ -649,10 +649,10 @@ index c7b8d8d..ffebdbd 100644
 2.53.0
 
 
-From bb2a1f3cfcfebd2823b258c37510229445a01b26 Mon Sep 17 00:00:00 2001
+From fe207f7a17824e3fb76c06d7912f0ad3e0ff8f5c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 10/36] crmf/ocsp: fix memory leaks on overwrite in
+Subject: [PATCH 10/48] crmf/ocsp: fix memory leaks on overwrite in
  OSSL_CRMF_MSG_set0_validity and OCSP_request_sign
 
 1. In crypto/crmf/crmf_lib.c, OSSL_CRMF_MSG_set0_validity() allocated a
@@ -699,10 +699,10 @@ index 5467bde..2e2d6ff 100644
 2.53.0
 
 
-From c656b35500a201108dc5987a05a2918990a81c54 Mon Sep 17 00:00:00 2001
+From 3c8231d30421851cacf6026e7d6aaee0a5f44d7e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 11/36] conf: fix UAF/double-free in _CONF_new_section and
+Subject: [PATCH 11/48] conf: fix UAF/double-free in _CONF_new_section and
  _CONF_free_data
 
 1. In _CONF_new_section(), inserting a section name that already exists
@@ -775,10 +775,10 @@ index 01bb1a4..b501d9b 100644
 2.53.0
 
 
-From e6d77e07b67b7ac0f71978b00fdae6e472a31edc Mon Sep 17 00:00:00 2001
+From 2189cee9518bb81c31f45a44f606e773db78e191 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:09:39 -0800
-Subject: [PATCH 12/36] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
+Subject: [PATCH 12/48] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
  ITAV constructors
 
 1. In OSSL_CMP_ITAV_new_rootCaKeyUpdate(), OSSL_CMP_ROOTCAKEYUPDATE_new()
@@ -843,10 +843,10 @@ index f088ed9..cdd833f 100644
 2.53.0
 
 
-From 8232f7c9dabda0731e41a4a75d6880de0225d8b4 Mon Sep 17 00:00:00 2001
+From 8b94cc375efe7c62b026f9e14bfae23e8a206bcd Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 13/36] ssl/conf: clear dangling pointers on non-connection SSL
+Subject: [PATCH 13/48] ssl/conf: clear dangling pointers on non-connection SSL
  in SSL_CONF_CTX_set_ssl()
 
 1. In SSL_CONF_CTX_set_ssl(), when SSL_CONNECTION_FROM_SSL(ssl) returns NULL
@@ -910,10 +910,10 @@ index a7ba0fd..db611bc 100644
 2.53.0
 
 
-From ea52673ffbe12517c5632f0b1c0b14c1b4041a8d Mon Sep 17 00:00:00 2001
+From da683fc8a5d6c4ff236ef280bd030bb338c8d7c4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 14/36] ssl/bio: fix heap-UAF, double-free, and BIO self-cycle
+Subject: [PATCH 14/48] ssl/bio: fix heap-UAF, double-free, and BIO self-cycle
  in BIO_set_ssl()
 
 1. In ssl_ctrl() case BIO_C_SET_SSL, re-setting the same SSL* with BIO_CLOSE
@@ -973,10 +973,10 @@ index eb3162b..ca55947 100644
 2.53.0
 
 
-From 80c621d669611344f3cef95ef20145a442add61c Mon Sep 17 00:00:00 2001
+From b78564c934da6d6e8c86d5498ac18a299de6696f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 15/36] x509: fix type-confusion OOB read, leaks, and UAF in
+Subject: [PATCH 15/48] x509: fix type-confusion OOB read, leaks, and UAF in
  X509_ATTRIBUTE setters
 
 1. In X509_ATTRIBUTE_set1_data(), when (attrtype & MBSTRING_FLAG) == 0 and
@@ -1038,10 +1038,10 @@ index 9f428e1..0731a8c 100644
 2.53.0
 
 
-From a5fe736fa639955c0348c9da521bdb411da4439a Mon Sep 17 00:00:00 2001
+From 75c96d4635b4af758f1d8ad026afb4b3cf6fce7a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 16/36] cms: check CMS_RECIPINFO_AGREE type in
+Subject: [PATCH 16/48] cms: check CMS_RECIPINFO_AGREE type in
  CMS_RecipientInfo_kari_set0_pkey_and_peer()
 
 CMS_RecipientInfo_kari_set0_pkey_and_peer() (and CMS_RecipientInfo_kari_set0_pkey())
@@ -1117,10 +1117,10 @@ index 3e40691..263ae72 100644
 2.53.0
 
 
-From 92ee49004232ce3bfd5476ea7afcac88177c45d6 Mon Sep 17 00:00:00 2001
+From b421ac3e17056c4673d80b5ae799fadb3995b367 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 17/36] srp: fix heap-buffer-overflow write in
+Subject: [PATCH 17/48] srp: fix heap-buffer-overflow write in
  SRP_create_verifier_ex() and VBASE leaks
 
 1. In SRP_create_verifier_ex(), vfsize was computed as BN_num_bytes(v) * 2
@@ -1204,10 +1204,10 @@ index 504c4ad..296c94b 100644
 2.53.0
 
 
-From f666acc39e859ffb38ecfbdfcde934e4827de3e3 Mon Sep 17 00:00:00 2001
+From fe341224355c191d3d6849068fe7bbd7001f4004 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 18/36] ocsp: fix union type-confusion crash and leaks in
+Subject: [PATCH 18/48] ocsp: fix union type-confusion crash and leaks in
  OCSP_RESPID setters
 
 1. OCSP_RESPID is a tagged union (ASN1_CHOICE) of X509_NAME *byName and
@@ -1280,10 +1280,10 @@ index 1f996c9..6de72a6 100644
 2.53.0
 
 
-From 62405a2eee112609d70dd1c359ca0885a15eab0c Mon Sep 17 00:00:00 2001
+From dca002734c1e2b9a6613c36f99657ef492872e95 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 19/36] asn1: fix V_ASN1_NULL crash in ASN1_TYPE_set1() and
+Subject: [PATCH 19/48] asn1: fix V_ASN1_NULL crash in ASN1_TYPE_set1() and
  self-assign UAF in ASN1_TYPE_set()
 
 1. Per ASN1_TYPE_get(3), ASN1_TYPE_set1() must ignore value when type is
@@ -1345,10 +1345,10 @@ index facd1b6..b6f56a7 100644
 2.53.0
 
 
-From 17944b58ef4e667544244bb4ef3ede05a0749f29 Mon Sep 17 00:00:00 2001
+From 223fdf31d2051a2062077d9fb91d1fa10f10d2e4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 20/36] cms: fix union type-confusion OOB read in
+Subject: [PATCH 20/48] cms: fix union type-confusion OOB read in
  CMS_RecipientInfo_decrypt() and NULL deref in CMS_get0_content()
 
 1. In cms_RecipientInfo_ktri_decrypt(), ossl_cms_get0_env_enc_content(cms)
@@ -1464,10 +1464,10 @@ index 0950cc0..5ff3d37 100644
 2.53.0
 
 
-From 1a9b3755429efa02415ebd16548d2e543073429a Mon Sep 17 00:00:00 2001
+From ec7d6ddf19d7429bae5406835a90814890444b06 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 21/36] pkcs7: fix union type-confusion crash in
+Subject: [PATCH 21/48] pkcs7: fix union type-confusion crash in
  PKCS7_set0_type_other() and leaks in PKCS7_set_type()/PKCS7_set_digest()
 
 1. PKCS7_set0_type_other() stored an ASN1_TYPE * into p7->d.other with any
@@ -1623,10 +1623,10 @@ index c7fe4c3..5ab0130 100644
 2.53.0
 
 
-From 5a51d5ab839f87de7adde0d52086cf58c1f6835b Mon Sep 17 00:00:00 2001
+From d66b16a94ed503fc5b80270691a3200cdd1c9436 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 22/36] txt_db: fix error-path row memory leaks in
+Subject: [PATCH 22/48] txt_db: fix error-path row memory leaks in
  TXT_DB_read()
 
 In TXT_DB_read(), when an input line after one or more valid rows failed
@@ -1661,10 +1661,10 @@ index 902ea2b..83369cc 100644
 2.53.0
 
 
-From fa531b7797a5a415e699b486c9ac52bf5caf8ebc Mon Sep 17 00:00:00 2001
+From 64267abb331d3e4763bb6a89e82839406a2e7285 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 23/36] x509: fix UAF/double-free, NULL deref, and name leak in
+Subject: [PATCH 23/48] x509: fix UAF/double-free, NULL deref, and name leak in
  X509_VERIFY_PARAM
 
 1. In X509_VERIFY_PARAM_add0_table(), re-adding an already registered
@@ -1850,10 +1850,10 @@ index ebc969c..09579cd 100644
 2.53.0
 
 
-From e60c114a97a2be5b3f051b5b1daee294885ba2c7 Mon Sep 17 00:00:00 2001
+From 65791c118286272e0f3411a7c67410b1e3c423c0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 24/36] cmp/ssl: fix cert chain leak in
+Subject: [PATCH 24/48] cmp/ssl: fix cert chain leak in
  OSSL_CMP_CTX_build_cert_chain() and heap-UAF in SSL_SESSION setters
 
 1. In OSSL_CMP_CTX_build_cert_chain(), assigning ctx->chain = chain without
@@ -1972,10 +1972,10 @@ index 2279851..2f72df5 100644
 2.53.0
 
 
-From a62e704634db04fbd4c2037df30e8d81aa13b2b3 Mon Sep 17 00:00:00 2001
+From ddd593051cfc36e6eed8bb154ccfe8c8cbc03fa6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 25/36] pkcs12: fix union type-confusion crashes and
+Subject: [PATCH 25/48] pkcs12: fix union type-confusion crashes and
  heap-buffer-overflows
 
 1. In PKCS12_decrypt_skey_ex(), bag->value.shkeybag was passed directly to
@@ -2117,10 +2117,10 @@ index 6a073cb..f95b9d5 100644
 2.53.0
 
 
-From f1b7024f3a23b56b3d04db1593191ad863f99f13 Mon Sep 17 00:00:00 2001
+From cecb823e1a29b20e8e0df3d7e87e280cee06ac17 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 26/36] cms: fix union type-confusion crash and key leak in
+Subject: [PATCH 26/48] cms: fix union type-confusion crash and key leak in
  CMS_EncryptedData_set1_key()
 
 1. In CMS_EncryptedData_set1_key(), when ciph != NULL and cms->d.other !=
@@ -2201,10 +2201,10 @@ index 1dfb19c..716c88a 100644
 2.53.0
 
 
-From af93f9dc1348eb1c4516145016a96074d9ec1767 Mon Sep 17 00:00:00 2001
+From 3032cb30d96b8bfea3f8958075bd3c55d8cfef71 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 27/36] x509: fix xptable corruption/leak and heap-UAF in
+Subject: [PATCH 27/48] x509: fix xptable corruption/leak and heap-UAF in
  X509_PURPOSE_add() and X509_TRUST_add()
 
 1. In X509_PURPOSE_add(), sk_X509_PURPOSE_set(xptable, idx, ptmp) passed the
@@ -2326,10 +2326,10 @@ index 4b9d82a..02ebf03 100644
 2.53.0
 
 
-From e824b945856a6df67916a33ee419570ba441f0f4 Mon Sep 17 00:00:00 2001
+From 5b92cea9fe78e9233ae04b76741c4c24f8b38714 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 28/36] asn1: fix in-place heap-UAF and memcpy overlap in
+Subject: [PATCH 28/48] asn1: fix in-place heap-UAF and memcpy overlap in
  ASN1_STRING and ASN1_mbstring_ncopy()
 
 1. In ossl_asn1_string_set_internal(), reallocating str->data before calling
@@ -2436,10 +2436,10 @@ index dfd48b6..7454bce 100644
 2.53.0
 
 
-From 2a14c6555ebc3fe1b688f26706d13bb977361c9a Mon Sep 17 00:00:00 2001
+From e7de35d22326424d1a49177e60cf9113c8c45ff9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 29/36] x509: fix leaks in a2i_GENERAL_NAME() and self-assign
+Subject: [PATCH 29/48] x509: fix leaks in a2i_GENERAL_NAME() and self-assign
  heap-UAF in X509 setters
 
 1. In a2i_GENERAL_NAME(), writing directly into a caller-supplied populated
@@ -2579,10 +2579,10 @@ index 7e24048..667a1dd 100644
 2.53.0
 
 
-From dd5de941dedfb501401c48bbff2028150bc8d28c Mon Sep 17 00:00:00 2001
+From 2445b0f107f8b7d639db7464422fb2de06dee643 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:11 -0800
-Subject: [PATCH 30/36] ct/store/ssl/ts: fix heap-UAF, double-free, and
+Subject: [PATCH 30/48] ct/store/ssl/ts: fix heap-UAF, double-free, and
  description leak in setters
 
 1. In SCT_set1_{log_id,extensions,signature}(), the existing buffer was
@@ -2800,10 +2800,10 @@ index 3a54ac0..46eb189 100644
 2.53.0
 
 
-From 4498870b600c559b76e17f335ffa94f51c306bb7 Mon Sep 17 00:00:00 2001
+From 29db9b4085b48fefb5a1f42f2d06947f3593724d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:48:47 -0800
-Subject: [PATCH 31/36] asn1: fix ASN1_TYPE union type-confusion heap-OOB read
+Subject: [PATCH 31/48] asn1: fix ASN1_TYPE union type-confusion heap-OOB read
  and NULL OID deref in a_strex.c
 
 In do_dump(), reject non-ASN1_STRING universal tags (V_ASN1_OBJECT,
@@ -2850,10 +2850,10 @@ index a6b022a..cc321e4 100644
 2.53.0
 
 
-From cf8af82dcd7a83d25e52bc02b1a97d2d153498ad Mon Sep 17 00:00:00 2001
+From f878bd85db623ff5622e7b6294c186b06cd18877 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:48:47 -0800
-Subject: [PATCH 32/36] asn1: fix PKCS5 salt heap-buffer-overflow reads when
+Subject: [PATCH 32/48] asn1: fix PKCS5 salt heap-buffer-overflow reads when
  saltlen == 0 in p5_pbe.c and p5_pbev2.c
 
 In PKCS5_pbe_set0_algor_ex() and PKCS5_pbkdf2_set_ex(), only replace
@@ -2938,10 +2938,10 @@ index 468e9fc..291451c 100644
 2.53.0
 
 
-From 61b6d6b2adb4ee79f553b5472d5460eecf61ddc6 Mon Sep 17 00:00:00 2001
+From 99a87be95c88ca3732aedd464bd653ee0b35969d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:49:28 -0800
-Subject: [PATCH 33/36] bio: fix AF_UNIX OOB read in BIO_ADDR_rawmake(),
+Subject: [PATCH 33/48] bio: fix AF_UNIX OOB read in BIO_ADDR_rawmake(),
  type-confusion OOB R/W in bio_make_pair(), and self-pair leak in dgram_pair
 
 In BIO_ADDR_rawmake() for AF_UNIX, copy exactly wherelen bytes with
@@ -3026,10 +3026,10 @@ index 167d527..662bb6e 100644
 2.53.0
 
 
-From 3cbe2edb7b7b617977096525d74c05e41911e280 Mon Sep 17 00:00:00 2001
+From 0cf08f4d7893353ce95f399fecc89a9ca5d61585 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:49:28 -0800
-Subject: [PATCH 34/36] ct/evp: fix heap-OOB read in
+Subject: [PATCH 34/48] ct/evp: fix heap-OOB read in
  CTLOG_STORE_get0_log_by_id(), BIO_set_cipher() type confusion, and
  BIO_set_md_ctx() leak
 
@@ -3104,10 +3104,10 @@ index b003e47..a1660cf 100644
 2.53.0
 
 
-From bcc8c894e63ac63a0e6030f2de32c04c82d13d2f Mon Sep 17 00:00:00 2001
+From c9b835b768325a82dd9213d026885ec9459b2baf Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:50:05 -0800
-Subject: [PATCH 35/36] x509: fix incompatible function-pointer call UB in
+Subject: [PATCH 35/48] x509: fix incompatible function-pointer call UB in
  v3_cpols.c/v3_pci.c and heap-UAF in X509_STORE_CTX_set0_*() and
  DIST_POINT_set_dpname()
 
@@ -3270,10 +3270,10 @@ index 03fbf1f..51b4701 100644
 2.53.0
 
 
-From 41c35d078c490b050acaf8f21801b4d7aac26746 Mon Sep 17 00:00:00 2001
+From dc0837ca54f8529ee2078bfb5d1fdda57ab9a02d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:50:57 -0800
-Subject: [PATCH 36/36] ssl/cmp/pkcs12/pkcs7: fix stale ticklen crash in
+Subject: [PATCH 36/48] ssl/cmp/pkcs12/pkcs7: fix stale ticklen crash in
  d2i_SSL_SESSION(), CMP server secretValue UAF, PKCS12 MAC/attr bugs, and
  PKCS7_dataDecode() BIO leak
 
@@ -3483,6 +3483,1748 @@ index 67adc9d..54de60f 100644
      }
  #ifndef OPENSSL_NO_COMP
      if (as->comp_id) {
+-- 
+2.53.0
+
+
+From 2e33db3a6147bea0d01b40faa7d83e0c8512de97 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:29:18 -0800
+Subject: [PATCH 37/48] pkcs7: guard missing DER content NULL derefs and
+ PKCS7_set_content() cycles/UAF
+
+An untrusted DER PKCS7 ContentInfo can validly omit the optional [0]
+content field so d.sign, d.digest, d.enveloped, or d.signed_and_enveloped
+is NULL even when type matches. Check for NULL content structs before
+dereferencing in PKCS7_set_content(), PKCS7_add_signer(),
+PKCS7_add_certificate(), PKCS7_add_crl(), PKCS7_add_recipient_info(),
+PKCS7_cert_from_signer_info(), and PKCS7_set_cipher().
+
+Also reject content cycles in PKCS7_set_content() (which otherwise cause
+infinite recursion stack overflow in PKCS7_free()) and guard
+self-assignment of the existing contents pointer before freeing it.
+---
+ crypto/pkcs7/pk7_lib.c | 80 +++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 79 insertions(+), 1 deletion(-)
+
+diff --git a/crypto/pkcs7/pk7_lib.c b/crypto/pkcs7/pk7_lib.c
+index 5ab0130..56250f7 100644
+--- a/crypto/pkcs7/pk7_lib.c
++++ b/crypto/pkcs7/pk7_lib.c
+@@ -86,17 +86,54 @@ err:
+     return 0;
+ }
+ 
++static int pkcs7_contains(const PKCS7 *root, const PKCS7 *target)
++{
++    const PKCS7 *cur = root;
++
++    while (cur != NULL) {
++        int nid;
++
++        if (cur == target)
++            return 1;
++        nid = OBJ_obj2nid(cur->type);
++        if (nid == NID_pkcs7_signed && cur->d.sign != NULL)
++            cur = cur->d.sign->contents;
++        else if (nid == NID_pkcs7_digest && cur->d.digest != NULL)
++            cur = cur->d.digest->contents;
++        else
++            break;
++    }
++    return 0;
++}
++
+ int PKCS7_set_content(PKCS7 *p7, PKCS7 *p7_data)
+ {
+     int i;
+ 
++    if (p7_data != NULL && pkcs7_contains(p7_data, p7)) {
++        ERR_raise(ERR_LIB_PKCS7, ERR_R_PASSED_INVALID_ARGUMENT);
++        goto err;
++    }
++
+     i = OBJ_obj2nid(p7->type);
+     switch (i) {
+     case NID_pkcs7_signed:
++        if (p7->d.sign == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            goto err;
++        }
++        if (p7->d.sign->contents == p7_data)
++            break;
+         PKCS7_free(p7->d.sign->contents);
+         p7->d.sign->contents = p7_data;
+         break;
+     case NID_pkcs7_digest:
++        if (p7->d.digest == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            goto err;
++        }
++        if (p7->d.digest->contents == p7_data)
++            break;
+         PKCS7_free(p7->d.digest->contents);
+         p7->d.digest->contents = p7_data;
+         break;
+@@ -253,10 +290,18 @@ int PKCS7_add_signer(PKCS7 *p7, PKCS7_SIGNER_INFO *psi)
+     i = OBJ_obj2nid(p7->type);
+     switch (i) {
+     case NID_pkcs7_signed:
++        if (p7->d.sign == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         signer_sk = p7->d.sign->signer_info;
+         md_sk = p7->d.sign->md_algs;
+         break;
+     case NID_pkcs7_signedAndEnveloped:
++        if (p7->d.signed_and_enveloped == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         signer_sk = p7->d.signed_and_enveloped->signer_info;
+         md_sk = p7->d.signed_and_enveloped->md_algs;
+         break;
+@@ -313,9 +358,17 @@ int PKCS7_add_certificate(PKCS7 *p7, X509 *x509)
+     i = OBJ_obj2nid(p7->type);
+     switch (i) {
+     case NID_pkcs7_signed:
++        if (p7->d.sign == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         sk = &(p7->d.sign->cert);
+         break;
+     case NID_pkcs7_signedAndEnveloped:
++        if (p7->d.signed_and_enveloped == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         sk = &(p7->d.signed_and_enveloped->cert);
+         break;
+     default:
+@@ -334,9 +387,17 @@ int PKCS7_add_crl(PKCS7 *p7, X509_CRL *crl)
+     i = OBJ_obj2nid(p7->type);
+     switch (i) {
+     case NID_pkcs7_signed:
++        if (p7->d.sign == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         sk = &(p7->d.sign->crl);
+         break;
+     case NID_pkcs7_signedAndEnveloped:
++        if (p7->d.signed_and_enveloped == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         sk = &(p7->d.signed_and_enveloped->crl);
+         break;
+     default:
+@@ -618,9 +679,17 @@ int PKCS7_add_recipient_info(PKCS7 *p7, PKCS7_RECIP_INFO *ri)
+     i = OBJ_obj2nid(p7->type);
+     switch (i) {
+     case NID_pkcs7_signedAndEnveloped:
++        if (p7->d.signed_and_enveloped == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         sk = p7->d.signed_and_enveloped->recipientinfo;
+         break;
+     case NID_pkcs7_enveloped:
++        if (p7->d.enveloped == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         sk = p7->d.enveloped->recipientinfo;
+         break;
+     default:
+@@ -703,7 +772,7 @@ err:
+ 
+ X509 *PKCS7_cert_from_signer_info(PKCS7 *p7, PKCS7_SIGNER_INFO *si)
+ {
+-    if (PKCS7_type_is_signed(p7))
++    if (PKCS7_type_is_signed(p7) && p7->d.sign != NULL)
+         return (X509_find_by_issuer_and_serial(p7->d.sign->cert,
+             si->issuer_and_serial->issuer,
+             si->issuer_and_serial->serial));
+@@ -719,9 +788,18 @@ int PKCS7_set_cipher(PKCS7 *p7, const EVP_CIPHER *cipher)
+     i = OBJ_obj2nid(p7->type);
+     switch (i) {
+     case NID_pkcs7_signedAndEnveloped:
++        if (p7->d.signed_and_enveloped == NULL
++            || p7->d.signed_and_enveloped->enc_data == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         ec = p7->d.signed_and_enveloped->enc_data;
+         break;
+     case NID_pkcs7_enveloped:
++        if (p7->d.enveloped == NULL || p7->d.enveloped->enc_data == NULL) {
++            ERR_raise(ERR_LIB_PKCS7, PKCS7_R_NO_CONTENT);
++            return 0;
++        }
+         ec = p7->d.enveloped->enc_data;
+         break;
+     default:
+-- 
+2.53.0
+
+
+From 73ebab7ff569821a5afb75208c6e4f59d2dc8c38 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:29:41 -0800
+Subject: [PATCH 38/48] ts: fix NULL pointer dereference in
+ TS_RESP_verify_response()
+
+TS_RESP_verify_response() checked ts_check_status_info() and then
+called int_ts_RESP_verify_token() without checking whether response->token
+or response->tst_info is NULL, causing an immediate NULL dereference on
+tst_info->tsa when verifying a granted TS_RESP with no timestamp token.
+
+Guard token == NULL || tst_info == NULL in TS_RESP_verify_response() and
+int_ts_RESP_verify_token(), and guard NULL imprint, nonce, and signer/tsa
+name pointers in the verification helpers.
+---
+ crypto/ts/ts_rsp_verify.c | 20 ++++++++++++++++++--
+ 1 file changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/crypto/ts/ts_rsp_verify.c b/crypto/ts/ts_rsp_verify.c
+index e58687b..f820252 100644
+--- a/crypto/ts/ts_rsp_verify.c
++++ b/crypto/ts/ts_rsp_verify.c
+@@ -286,6 +286,10 @@ int TS_RESP_verify_response(TS_VERIFY_CTX *ctx, TS_RESP *response)
+ 
+     if (!ts_check_status_info(response))
+         goto err;
++    if (token == NULL || tst_info == NULL) {
++        ERR_raise(ERR_LIB_TS, TS_R_TOKEN_NOT_PRESENT);
++        goto err;
++    }
+     if (!int_ts_RESP_verify_token(ctx, token, tst_info))
+         goto err;
+     ret = 1;
+@@ -325,13 +329,19 @@ static int int_ts_RESP_verify_token(TS_VERIFY_CTX *ctx,
+     PKCS7 *token, TS_TST_INFO *tst_info)
+ {
+     X509 *signer = NULL;
+-    GENERAL_NAME *tsa_name = tst_info->tsa;
++    GENERAL_NAME *tsa_name;
+     X509_ALGOR *md_alg = NULL;
+     unsigned char *imprint = NULL;
+     unsigned imprint_len = 0;
+     int ret = 0;
+     int flags = ctx->flags;
+ 
++    if (token == NULL || tst_info == NULL) {
++        ERR_raise(ERR_LIB_TS, TS_R_TOKEN_NOT_PRESENT);
++        goto err;
++    }
++    tsa_name = tst_info->tsa;
++
+     /* Some options require us to also check the signature */
+     if (((flags & TS_VFY_SIGNER) && tsa_name != NULL)
+         || (flags & TS_VFY_TSA_NAME)) {
+@@ -531,6 +541,9 @@ static int ts_check_imprints(X509_ALGOR *algor_a,
+             goto err;
+     }
+ 
++    if (imprint_a == NULL)
++        goto err;
++
+     len = ASN1_STRING_get_length(b->hashed_msg);
+     if (len > INT_MAX)
+         goto err;
+@@ -552,7 +565,7 @@ static int ts_check_nonces(const ASN1_INTEGER *a, TS_TST_INFO *tst_info)
+     }
+ 
+     /* No error if a nonce is returned without being requested. */
+-    if (ASN1_INTEGER_cmp(a, b) != 0) {
++    if (a == NULL || ASN1_INTEGER_cmp(a, b) != 0) {
+         ERR_raise(ERR_LIB_TS, TS_R_NONCE_MISMATCH);
+         return 0;
+     }
+@@ -570,6 +583,9 @@ static int ts_check_signer_name(GENERAL_NAME *tsa_name, X509 *signer)
+     int idx = -1;
+     int found = 0;
+ 
++    if (tsa_name == NULL || signer == NULL)
++        return 0;
++
+     if (tsa_name->type == GEN_DIRNAME
+         && X509_name_cmp(tsa_name->d.dirn, X509_get_subject_name(signer)) == 0)
+         return 1;
+-- 
+2.53.0
+
+
+From 33d257db1675291fe555cd88393b6e40e7c0072a Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:30:03 -0800
+Subject: [PATCH 39/48] ts: fix incompatible function-pointer call UB in TS
+ BIO/FP ASN.1 wrappers
+
+Replace ASN1_d2i_bio_of/ASN1_i2d_bio_of and ASN1_d2i_fp_of/ASN1_i2d_fp_of
+in crypto/ts/ts_asn1.c (which cast typed d2i_TS_*/i2d_TS_* functions to
+d2i_of_void/i2d_of_void and trigger -fsanitize=function UB on every call)
+with ASN1_item_d2i_bio/ASN1_item_i2d_bio and ASN1_item_d2i_fp/ASN1_item_i2d_fp.
+---
+ crypto/ts/ts_asn1.c | 36 ++++++++++++++++--------------------
+ 1 file changed, 16 insertions(+), 20 deletions(-)
+
+diff --git a/crypto/ts/ts_asn1.c b/crypto/ts/ts_asn1.c
+index 1aa21c9..9197920 100644
+--- a/crypto/ts/ts_asn1.c
++++ b/crypto/ts/ts_asn1.c
+@@ -21,24 +21,22 @@ IMPLEMENT_ASN1_FUNCTIONS(TS_MSG_IMPRINT)
+ IMPLEMENT_ASN1_DUP_FUNCTION(TS_MSG_IMPRINT)
+ TS_MSG_IMPRINT *d2i_TS_MSG_IMPRINT_bio(BIO *bp, TS_MSG_IMPRINT **a)
+ {
+-    return ASN1_d2i_bio_of(TS_MSG_IMPRINT, TS_MSG_IMPRINT_new,
+-        d2i_TS_MSG_IMPRINT, bp, a);
++    return ASN1_item_d2i_bio(ASN1_ITEM_rptr(TS_MSG_IMPRINT), bp, a);
+ }
+ 
+ int i2d_TS_MSG_IMPRINT_bio(BIO *bp, const TS_MSG_IMPRINT *a)
+ {
+-    return ASN1_i2d_bio_of(TS_MSG_IMPRINT, i2d_TS_MSG_IMPRINT, bp, a);
++    return ASN1_item_i2d_bio(ASN1_ITEM_rptr(TS_MSG_IMPRINT), bp, a);
+ }
+ #ifndef OPENSSL_NO_STDIO
+ TS_MSG_IMPRINT *d2i_TS_MSG_IMPRINT_fp(FILE *fp, TS_MSG_IMPRINT **a)
+ {
+-    return ASN1_d2i_fp_of(TS_MSG_IMPRINT, TS_MSG_IMPRINT_new,
+-        d2i_TS_MSG_IMPRINT, fp, a);
++    return ASN1_item_d2i_fp(ASN1_ITEM_rptr(TS_MSG_IMPRINT), fp, a);
+ }
+ 
+ int i2d_TS_MSG_IMPRINT_fp(FILE *fp, const TS_MSG_IMPRINT *a)
+ {
+-    return ASN1_i2d_fp_of(TS_MSG_IMPRINT, i2d_TS_MSG_IMPRINT, fp, a);
++    return ASN1_item_i2d_fp(ASN1_ITEM_rptr(TS_MSG_IMPRINT), fp, a);
+ }
+ #endif
+ 
+@@ -55,22 +53,22 @@ IMPLEMENT_ASN1_FUNCTIONS(TS_REQ)
+ IMPLEMENT_ASN1_DUP_FUNCTION(TS_REQ)
+ TS_REQ *d2i_TS_REQ_bio(BIO *bp, TS_REQ **a)
+ {
+-    return ASN1_d2i_bio_of(TS_REQ, TS_REQ_new, d2i_TS_REQ, bp, a);
++    return ASN1_item_d2i_bio(ASN1_ITEM_rptr(TS_REQ), bp, a);
+ }
+ 
+ int i2d_TS_REQ_bio(BIO *bp, const TS_REQ *a)
+ {
+-    return ASN1_i2d_bio_of(TS_REQ, i2d_TS_REQ, bp, a);
++    return ASN1_item_i2d_bio(ASN1_ITEM_rptr(TS_REQ), bp, a);
+ }
+ #ifndef OPENSSL_NO_STDIO
+ TS_REQ *d2i_TS_REQ_fp(FILE *fp, TS_REQ **a)
+ {
+-    return ASN1_d2i_fp_of(TS_REQ, TS_REQ_new, d2i_TS_REQ, fp, a);
++    return ASN1_item_d2i_fp(ASN1_ITEM_rptr(TS_REQ), fp, a);
+ }
+ 
+ int i2d_TS_REQ_fp(FILE *fp, const TS_REQ *a)
+ {
+-    return ASN1_i2d_fp_of(TS_REQ, i2d_TS_REQ, fp, a);
++    return ASN1_item_i2d_fp(ASN1_ITEM_rptr(TS_REQ), fp, a);
+ }
+ #endif
+ 
+@@ -100,24 +98,22 @@ IMPLEMENT_ASN1_FUNCTIONS(TS_TST_INFO)
+ IMPLEMENT_ASN1_DUP_FUNCTION(TS_TST_INFO)
+ TS_TST_INFO *d2i_TS_TST_INFO_bio(BIO *bp, TS_TST_INFO **a)
+ {
+-    return ASN1_d2i_bio_of(TS_TST_INFO, TS_TST_INFO_new, d2i_TS_TST_INFO, bp,
+-        a);
++    return ASN1_item_d2i_bio(ASN1_ITEM_rptr(TS_TST_INFO), bp, a);
+ }
+ 
+ int i2d_TS_TST_INFO_bio(BIO *bp, const TS_TST_INFO *a)
+ {
+-    return ASN1_i2d_bio_of(TS_TST_INFO, i2d_TS_TST_INFO, bp, a);
++    return ASN1_item_i2d_bio(ASN1_ITEM_rptr(TS_TST_INFO), bp, a);
+ }
+ #ifndef OPENSSL_NO_STDIO
+ TS_TST_INFO *d2i_TS_TST_INFO_fp(FILE *fp, TS_TST_INFO **a)
+ {
+-    return ASN1_d2i_fp_of(TS_TST_INFO, TS_TST_INFO_new, d2i_TS_TST_INFO, fp,
+-        a);
++    return ASN1_item_d2i_fp(ASN1_ITEM_rptr(TS_TST_INFO), fp, a);
+ }
+ 
+ int i2d_TS_TST_INFO_fp(FILE *fp, const TS_TST_INFO *a)
+ {
+-    return ASN1_i2d_fp_of(TS_TST_INFO, i2d_TS_TST_INFO, fp, a);
++    return ASN1_item_i2d_fp(ASN1_ITEM_rptr(TS_TST_INFO), fp, a);
+ }
+ #endif
+ 
+@@ -181,22 +177,22 @@ IMPLEMENT_ASN1_DUP_FUNCTION(TS_RESP)
+ 
+ TS_RESP *d2i_TS_RESP_bio(BIO *bp, TS_RESP **a)
+ {
+-    return ASN1_d2i_bio_of(TS_RESP, TS_RESP_new, d2i_TS_RESP, bp, a);
++    return ASN1_item_d2i_bio(ASN1_ITEM_rptr(TS_RESP), bp, a);
+ }
+ 
+ int i2d_TS_RESP_bio(BIO *bp, const TS_RESP *a)
+ {
+-    return ASN1_i2d_bio_of(TS_RESP, i2d_TS_RESP, bp, a);
++    return ASN1_item_i2d_bio(ASN1_ITEM_rptr(TS_RESP), bp, a);
+ }
+ #ifndef OPENSSL_NO_STDIO
+ TS_RESP *d2i_TS_RESP_fp(FILE *fp, TS_RESP **a)
+ {
+-    return ASN1_d2i_fp_of(TS_RESP, TS_RESP_new, d2i_TS_RESP, fp, a);
++    return ASN1_item_d2i_fp(ASN1_ITEM_rptr(TS_RESP), fp, a);
+ }
+ 
+ int i2d_TS_RESP_fp(FILE *fp, const TS_RESP *a)
+ {
+-    return ASN1_i2d_fp_of(TS_RESP, i2d_TS_RESP, fp, a);
++    return ASN1_item_i2d_fp(ASN1_ITEM_rptr(TS_RESP), fp, a);
+ }
+ #endif
+ 
+-- 
+2.53.0
+
+
+From b7079180846daf9f4aca50dfabc415d29b9c7fb2 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:30:23 -0800
+Subject: [PATCH 40/48] http: fix BIO leak on OSSL_HTTP_set1_request() failure
+ in OSSL_HTTP_get()
+
+When OSSL_HTTP_set1_request() fails after OSSL_HTTP_open() invoked
+bio_update_fn, OSSL_HTTP_get() called OSSL_HTTP_REQ_CTX_free(rctx)
+directly instead of OSSL_HTTP_close(rctx, 0), skipping the disconnect
+callback and unconditionally leaking any wrapper/TLS BIO prepended by
+bio_update_fn. Call OSSL_HTTP_close(rctx, 0) instead, and run the same
+disconnect cleanup on allocation failure in http_req_ctx_new().
+---
+ crypto/http/http_client.c | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/crypto/http/http_client.c b/crypto/http/http_client.c
+index 5ca2250..8b6331e 100644
+--- a/crypto/http/http_client.c
++++ b/crypto/http/http_client.c
+@@ -430,8 +430,17 @@ static OSSL_HTTP_REQ_CTX *http_req_ctx_new(int free_wbio, BIO *wbio, BIO *rbio,
+ {
+     OSSL_HTTP_REQ_CTX *rctx = OSSL_HTTP_REQ_CTX_new(wbio, rbio, buf_size);
+ 
+-    if (rctx == NULL)
++    if (rctx == NULL) {
++        if (bio_update_fn != NULL) {
++            BIO *upd = (*bio_update_fn)(wbio, arg, 0 /* disconnect */, 0);
++
++            if (upd != NULL)
++                wbio = upd;
++        }
++        if (free_wbio)
++            BIO_free_all(wbio);
+         return NULL;
++    }
+     rctx->free_wbio = free_wbio;
+     rctx->upd_fn = bio_update_fn;
+     rctx->upd_arg = arg;
+@@ -449,7 +458,7 @@ static OSSL_HTTP_REQ_CTX *http_req_ctx_new(int free_wbio, BIO *wbio, BIO *rbio,
+     return rctx;
+ 
+ err:
+-    OSSL_HTTP_REQ_CTX_free(rctx);
++    (void)OSSL_HTTP_close(rctx, 0);
+     return NULL;
+ }
+ 
+@@ -1342,7 +1351,7 @@ BIO *OSSL_HTTP_get(const char *url, const char *proxy, const char *no_proxy,
+                     expected_ct, expect_asn1, max_resp_len,
+                     -1 /* use same max time (timeout) */,
+                     0 /* no keep_alive */)) {
+-                OSSL_HTTP_REQ_CTX_free(rctx);
++                (void)OSSL_HTTP_close(rctx, 0);
+                 rctx = NULL;
+             } else {
+                 resp = OSSL_HTTP_exchange(rctx, &redirection_url);
+-- 
+2.53.0
+
+
+From 8fdba8ebf354421447872e2c68c85a88e20b47f3 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:31:07 -0800
+Subject: [PATCH 41/48] bio: fix BIO chain/NOCLOSE leaks and hostname/port
+ self-assign UAF in accept/connect BIOs
+
+In crypto/bio/bss_acpt.c:
+- Use BIO_free_all() instead of BIO_free() on bio_chain in BIO_ACCEPT_free()
+  and BIO_set_accept_bios(), preventing unconditional leaks of every BIO
+  after the first in a configured accept filter chain; guard self-assignment.
+- Always free the internal BIO_ACCEPT struct in acpt_free() even when
+  BIO_NOCLOSE is set (a->shutdown should only gate closing the socket).
+- Keep old param_addr/param_serv alive across BIO_parse_hostserv() and
+  OPENSSL_strdup() before freeing them.
+
+In crypto/bio/bss_conn.c:
+- Always free the internal BIO_CONNECT struct in conn_free() even when
+  BIO_NOCLOSE is set.
+- Keep old param_hostname/param_service alive across BIO_parse_hostserv()
+  and OPENSSL_strdup() so BIO_set_conn_hostname(b, BIO_get_conn_hostname(b))
+  and BIO_set_conn_port(b, BIO_get_conn_port(b)) do not heap-use-after-free.
+---
+ crypto/bio/bss_acpt.c | 25 ++++++++++++++++---------
+ crypto/bio/bss_conn.c | 19 +++++++++++++------
+ 2 files changed, 29 insertions(+), 15 deletions(-)
+
+diff --git a/crypto/bio/bss_acpt.c b/crypto/bio/bss_acpt.c
+index c9cdba0..24038ba 100644
+--- a/crypto/bio/bss_acpt.c
++++ b/crypto/bio/bss_acpt.c
+@@ -83,7 +83,7 @@ static void BIO_ACCEPT_free(BIO_ACCEPT *a)
+     OPENSSL_free(a->cache_accepting_serv);
+     OPENSSL_free(a->cache_peer_name);
+     OPENSSL_free(a->cache_peer_serv);
+-    BIO_free(a->bio_chain);
++    BIO_free_all(a->bio_chain);
+     OPENSSL_free(a);
+ }
+ 
+@@ -110,11 +110,11 @@ static int acpt_free(BIO *a)
+ 
+     if (a->shutdown) {
+         acpt_close_socket(a);
+-        BIO_ACCEPT_free(data);
+-        a->ptr = NULL;
+         a->flags = 0;
+         a->init = 0;
+     }
++    BIO_ACCEPT_free(data);
++    a->ptr = NULL;
+     return 1;
+ }
+ 
+@@ -399,32 +399,39 @@ static long acpt_ctrl(BIO *b, int cmd, long num, void *ptr)
+     case BIO_C_SET_ACCEPT:
+         if (ptr != NULL) {
+             if (num == 0) {
++                char *hold_addr = data->param_addr;
+                 char *hold_serv = data->param_serv;
+                 /* We affect the hostname regardless.  However, the input
+                  * string might contain a host:service spec, so we must
+                  * parse it, which might or might not affect the service
+                  */
+-                OPENSSL_free(data->param_addr);
+                 data->param_addr = NULL;
+                 ret = BIO_parse_hostserv(ptr,
+                     &data->param_addr,
+                     &data->param_serv,
+                     BIO_PARSE_PRIO_SERV);
++                OPENSSL_free(hold_addr);
+                 if (hold_serv != data->param_serv)
+                     OPENSSL_free(hold_serv);
+                 if (ret > 0)
+                     b->init = 1;
+             } else if (num == 1) {
+-                OPENSSL_free(data->param_serv);
+-                if ((data->param_serv = OPENSSL_strdup(ptr)) == NULL)
++                char *new_serv = OPENSSL_strdup(ptr);
++
++                if (new_serv == NULL) {
+                     ret = 0;
+-                else
++                } else {
++                    OPENSSL_free(data->param_serv);
++                    data->param_serv = new_serv;
+                     b->init = 1;
++                }
+             } else if (num == 2) {
+                 data->bind_mode |= BIO_SOCK_NONBLOCK;
+             } else if (num == 3) {
+-                BIO_free(data->bio_chain);
+-                data->bio_chain = (BIO *)ptr;
++                if (data->bio_chain != (BIO *)ptr) {
++                    BIO_free_all(data->bio_chain);
++                    data->bio_chain = (BIO *)ptr;
++                }
+             } else if (num == 4) {
+                 data->accept_family = *(int *)ptr;
+             } else if (num == 5) {
+diff --git a/crypto/bio/bss_conn.c b/crypto/bio/bss_conn.c
+index c435539..0da5a7c 100644
+--- a/crypto/bio/bss_conn.c
++++ b/crypto/bio/bss_conn.c
+@@ -303,15 +303,16 @@ static int conn_free(BIO *a)
+         return 0;
+     data = (BIO_CONNECT *)a->ptr;
+ 
+-    BIO_free(data->dgram_bio);
++    if (data != NULL)
++        BIO_free(data->dgram_bio);
+ 
+     if (a->shutdown) {
+         conn_close_socket(a);
+-        BIO_CONNECT_free(data);
+-        a->ptr = NULL;
+         a->flags = 0;
+         a->init = 0;
+     }
++    BIO_CONNECT_free(data);
++    a->ptr = NULL;
+     return 1;
+ }
+ 
+@@ -471,24 +472,30 @@ static long conn_ctrl(BIO *b, int cmd, long num, void *ptr)
+         if (ptr != NULL) {
+             b->init = 1;
+             if (num == 0) { /* BIO_set_conn_hostname */
++                char *hold_hostname = data->param_hostname;
+                 char *hold_service = data->param_service;
+                 /* We affect the hostname regardless.  However, the input
+                  * string might contain a host:service spec, so we must
+                  * parse it, which might or might not affect the service
+                  */
+ 
+-                OPENSSL_free(data->param_hostname);
+                 data->param_hostname = NULL;
+                 ret = BIO_parse_hostserv(ptr,
+                     &data->param_hostname,
+                     &data->param_service,
+                     BIO_PARSE_PRIO_HOST);
++                OPENSSL_free(hold_hostname);
+                 if (hold_service != data->param_service)
+                     OPENSSL_free(hold_service);
+             } else if (num == 1) { /* BIO_set_conn_port */
+-                OPENSSL_free(data->param_service);
+-                if ((data->param_service = OPENSSL_strdup(ptr)) == NULL)
++                char *new_service = OPENSSL_strdup(ptr);
++
++                if (new_service == NULL) {
+                     ret = 0;
++                } else {
++                    OPENSSL_free(data->param_service);
++                    data->param_service = new_service;
++                }
+             } else if (num == 2) { /* BIO_set_conn_address */
+                 const BIO_ADDR *addr = (const BIO_ADDR *)ptr;
+                 char *host = BIO_ADDR_hostname_string(addr, 1);
+-- 
+2.53.0
+
+
+From 61ed585ddb0bc658e14f1ce889964deee21dc0c2 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 03:31:20 -0800
+Subject: [PATCH 42/48] x509: fix incompatible function-pointer call UB in
+ v3_bcons.c, v3_akid.c, and v3_info.c
+
+Match i2v/v2i callbacks in v3_bcons.c (basicConstraints), v3_akid.c
+(authorityKeyIdentifier), and v3_info.c (authorityInfoAccess and
+subjectInfoAccess) to the X509V3_EXT_I2V and X509V3_EXT_V2I function-pointer
+signatures and remove the incompatible casts, fixing -fsanitize=function
+UB during standard X.509v3 extension creation and printing.
+---
+ crypto/x509/v3_akid.c  | 17 +++++++++--------
+ crypto/x509/v3_bcons.c | 18 ++++++++++--------
+ crypto/x509/v3_info.c  | 26 +++++++++++++-------------
+ 3 files changed, 32 insertions(+), 29 deletions(-)
+
+diff --git a/crypto/x509/v3_akid.c b/crypto/x509/v3_akid.c
+index dc660a4..a60b5e7 100644
+--- a/crypto/x509/v3_akid.c
++++ b/crypto/x509/v3_akid.c
+@@ -16,11 +16,11 @@
+ #include "crypto/x509.h"
+ #include "ext_dat.h"
+ 
+-static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_KEYID(X509V3_EXT_METHOD *method,
+-    AUTHORITY_KEYID *akeyid,
++static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_KEYID(const X509V3_EXT_METHOD *method,
++    void *ext,
+     STACK_OF(CONF_VALUE)
+         *extlist);
+-static AUTHORITY_KEYID *v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD *method,
++static void *v2i_AUTHORITY_KEYID(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *values);
+ 
+@@ -29,17 +29,18 @@ const X509V3_EXT_METHOD ossl_v3_akey_id = {
+     X509V3_EXT_MULTILINE, ASN1_ITEM_ref(AUTHORITY_KEYID),
+     0, 0, 0, 0,
+     0, 0,
+-    (X509V3_EXT_I2V)i2v_AUTHORITY_KEYID,
+-    (X509V3_EXT_V2I)v2i_AUTHORITY_KEYID,
++    i2v_AUTHORITY_KEYID,
++    v2i_AUTHORITY_KEYID,
+     0, 0,
+     NULL
+ };
+ 
+-static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_KEYID(X509V3_EXT_METHOD *method,
+-    AUTHORITY_KEYID *akeyid,
++static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_KEYID(const X509V3_EXT_METHOD *method,
++    void *ext,
+     STACK_OF(CONF_VALUE)
+         *extlist)
+ {
++    AUTHORITY_KEYID *akeyid = ext;
+     char *tmp = NULL;
+     STACK_OF(CONF_VALUE) *origextlist = extlist, *tmpextlist;
+ 
+@@ -101,7 +102,7 @@ enum qualifier {
+  * to only use this if 'keyid' is not present. With the option 'always'
+  * this is always included.
+  */
+-static AUTHORITY_KEYID *v2i_AUTHORITY_KEYID(X509V3_EXT_METHOD *method,
++static void *v2i_AUTHORITY_KEYID(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *values)
+ {
+diff --git a/crypto/x509/v3_bcons.c b/crypto/x509/v3_bcons.c
+index debfc9a..5be91ac 100644
+--- a/crypto/x509/v3_bcons.c
++++ b/crypto/x509/v3_bcons.c
+@@ -18,11 +18,11 @@
+ 
+ #include <crypto/asn1.h>
+ 
+-static STACK_OF(CONF_VALUE) *i2v_BASIC_CONSTRAINTS(X509V3_EXT_METHOD *method,
+-    BASIC_CONSTRAINTS *bcons,
++static STACK_OF(CONF_VALUE) *i2v_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD *method,
++    void *ext,
+     STACK_OF(CONF_VALUE)
+         *extlist);
+-static BASIC_CONSTRAINTS *v2i_BASIC_CONSTRAINTS(X509V3_EXT_METHOD *method,
++static void *v2i_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *values);
+ 
+@@ -31,8 +31,8 @@ const X509V3_EXT_METHOD ossl_v3_bcons = {
+     ASN1_ITEM_ref(BASIC_CONSTRAINTS),
+     0, 0, 0, 0,
+     0, 0,
+-    (X509V3_EXT_I2V)i2v_BASIC_CONSTRAINTS,
+-    (X509V3_EXT_V2I)v2i_BASIC_CONSTRAINTS,
++    i2v_BASIC_CONSTRAINTS,
++    v2i_BASIC_CONSTRAINTS,
+     NULL, NULL,
+     NULL
+ };
+@@ -44,17 +44,19 @@ ASN1_SEQUENCE(BASIC_CONSTRAINTS) = {
+ 
+ IMPLEMENT_ASN1_FUNCTIONS(BASIC_CONSTRAINTS)
+ 
+-static STACK_OF(CONF_VALUE) *i2v_BASIC_CONSTRAINTS(X509V3_EXT_METHOD *method,
+-    BASIC_CONSTRAINTS *bcons,
++static STACK_OF(CONF_VALUE) *i2v_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD *method,
++    void *ext,
+     STACK_OF(CONF_VALUE)
+         *extlist)
+ {
++    BASIC_CONSTRAINTS *bcons = ext;
++
+     X509V3_add_value_bool("CA", bcons->ca, &extlist);
+     X509V3_add_value_int("pathlen", bcons->pathlen, &extlist);
+     return extlist;
+ }
+ 
+-static BASIC_CONSTRAINTS *v2i_BASIC_CONSTRAINTS(X509V3_EXT_METHOD *method,
++static void *v2i_BASIC_CONSTRAINTS(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *values)
+ {
+diff --git a/crypto/x509/v3_info.c b/crypto/x509/v3_info.c
+index 3466414..ab7baa2 100644
+--- a/crypto/x509/v3_info.c
++++ b/crypto/x509/v3_info.c
+@@ -15,14 +15,13 @@
+ #include <openssl/x509v3.h>
+ #include "ext_dat.h"
+ 
+-static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD
++static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD
+                                                            *method,
+-    AUTHORITY_INFO_ACCESS
+-        *ainfo,
++    void *ext,
+     STACK_OF(CONF_VALUE)
+         *ret);
+-static AUTHORITY_INFO_ACCESS *v2i_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD
+-                                                            *method,
++static void *v2i_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD
++                                           *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE)
+         *nval);
+@@ -31,8 +30,8 @@ const X509V3_EXT_METHOD ossl_v3_info = { NID_info_access, X509V3_EXT_MULTILINE,
+     ASN1_ITEM_ref(AUTHORITY_INFO_ACCESS),
+     0, 0, 0, 0,
+     0, 0,
+-    (X509V3_EXT_I2V)i2v_AUTHORITY_INFO_ACCESS,
+-    (X509V3_EXT_V2I)v2i_AUTHORITY_INFO_ACCESS,
++    i2v_AUTHORITY_INFO_ACCESS,
++    v2i_AUTHORITY_INFO_ACCESS,
+     0, 0,
+     NULL };
+ 
+@@ -40,8 +39,8 @@ const X509V3_EXT_METHOD ossl_v3_sinfo = { NID_sinfo_access, X509V3_EXT_MULTILINE
+     ASN1_ITEM_ref(AUTHORITY_INFO_ACCESS),
+     0, 0, 0, 0,
+     0, 0,
+-    (X509V3_EXT_I2V)i2v_AUTHORITY_INFO_ACCESS,
+-    (X509V3_EXT_V2I)v2i_AUTHORITY_INFO_ACCESS,
++    i2v_AUTHORITY_INFO_ACCESS,
++    v2i_AUTHORITY_INFO_ACCESS,
+     0, 0,
+     NULL };
+ 
+@@ -58,9 +57,10 @@ ASN1_ITEM_TEMPLATE_END(AUTHORITY_INFO_ACCESS)
+ IMPLEMENT_ASN1_FUNCTIONS(AUTHORITY_INFO_ACCESS)
+ 
+ static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_INFO_ACCESS(
+-    X509V3_EXT_METHOD *method, AUTHORITY_INFO_ACCESS *ainfo,
++    const X509V3_EXT_METHOD *method, void *ext,
+     STACK_OF(CONF_VALUE) *ret)
+ {
++    AUTHORITY_INFO_ACCESS *ainfo = ext;
+     ACCESS_DESCRIPTION *desc;
+     int i;
+     char objtmp[80], *ntmp;
+@@ -71,7 +71,7 @@ static STACK_OF(CONF_VALUE) *i2v_AUTHORITY_INFO_ACCESS(
+         STACK_OF(CONF_VALUE) *tmp;
+ 
+         desc = sk_ACCESS_DESCRIPTION_value(ainfo, i);
+-        tmp = i2v_GENERAL_NAME(method, desc->location, tret);
++        tmp = i2v_GENERAL_NAME(NULL, desc->location, tret);
+         if (tmp == NULL) {
+             ERR_raise(ERR_LIB_X509V3, ERR_R_ASN1_LIB);
+             goto err;
+@@ -94,8 +94,8 @@ err:
+     return NULL;
+ }
+ 
+-static AUTHORITY_INFO_ACCESS *v2i_AUTHORITY_INFO_ACCESS(X509V3_EXT_METHOD
+-                                                            *method,
++static void *v2i_AUTHORITY_INFO_ACCESS(const X509V3_EXT_METHOD
++                                           *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE)
+         *nval)
+-- 
+2.53.0
+
+
+From 881bd776d03901d5f87b7f985650e959cc0fe72b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:05:25 -0800
+Subject: [PATCH 43/48] ocsp: fix signed integer overflow UB on version in
+ OCSP_REQUEST/RESPONSE_print()
+
+Both OCSP_REQUEST_print() and OCSP_RESPONSE_print() compute l + 1 after
+calling ASN1_INTEGER_get() on the untrusted DER version field. When an
+untrusted OCSP request or basic response encodes version = LONG_MAX
+(0x7fffffffffffffff), l + 1 triggers signed integer overflow UB
+(-fsanitize=signed-integer-overflow).
+
+Guard l >= 0 && l < LONG_MAX before printing l + 1 and fall back to
+"<unsupported>" otherwise, matching OpenSSL's existing guard in v3_sxnet.c.
+---
+ crypto/ocsp/ocsp_prn.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/crypto/ocsp/ocsp_prn.c b/crypto/ocsp/ocsp_prn.c
+index 2e3d43f..8dcfc58 100644
+--- a/crypto/ocsp/ocsp_prn.c
++++ b/crypto/ocsp/ocsp_prn.c
+@@ -98,8 +98,12 @@ int OCSP_REQUEST_print(BIO *bp, OCSP_REQUEST *o, unsigned long flags)
+     if (BIO_write(bp, "OCSP Request Data:\n", 19) <= 0)
+         goto err;
+     l = ASN1_INTEGER_get(inf->version);
+-    if (BIO_printf(bp, "    Version: %ld (0x%lx)", l + 1, l) <= 0)
++    if (l >= 0 && l < LONG_MAX) {
++        if (BIO_printf(bp, "    Version: %ld (0x%lx)", l + 1, l) <= 0)
++            goto err;
++    } else if (BIO_printf(bp, "    Version: <unsupported>") <= 0) {
+         goto err;
++    }
+     if (inf->requestorName != NULL) {
+         if (BIO_write(bp, "\n    Requestor Name: ", 21) <= 0)
+             goto err;
+@@ -166,8 +170,12 @@ int OCSP_RESPONSE_print(BIO *bp, OCSP_RESPONSE *o, unsigned long flags)
+         goto err;
+     rd = &br->tbsResponseData;
+     l = ASN1_INTEGER_get(rd->version);
+-    if (BIO_printf(bp, "\n    Version: %ld (0x%lx)\n", l + 1, l) <= 0)
++    if (l >= 0 && l < LONG_MAX) {
++        if (BIO_printf(bp, "\n    Version: %ld (0x%lx)\n", l + 1, l) <= 0)
++            goto err;
++    } else if (BIO_printf(bp, "\n    Version: <unsupported>\n") <= 0) {
+         goto err;
++    }
+     if (BIO_puts(bp, "    Responder Id: ") <= 0)
+         goto err;
+ 
+-- 
+2.53.0
+
+
+From e11723c7d46293bee86df6a89290d7703d89c270 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:05:25 -0800
+Subject: [PATCH 44/48] cmp: fix ADB union type confusion, set0 leaks, and
+ i2d_OSSL_CMP_MSG_bio() fn-ptr UB
+
+1. OSSL_CMP_ITAV and OSSL_CMP_ATAV are ASN1_ADB tagged unions whose value
+   field holds a typed pointer (X509 *, ASN1_INTEGER *, X509_ALGOR *, etc.)
+   rather than ASN1_TYPE * whenever infoType/type matches an ADB entry.
+   OSSL_CMP_ITAV_get0_value() and OSSL_CMP_ATAV_get0_value() returned
+   infoValue.other / value.other unconditionally, causing immediate heap
+   buffer overflows or misaligned pointer dereferences when callers pass
+   the returned ASN1_TYPE * to ASN.1 routines. Return NULL for typed ADB
+   entries.
+2. OSSL_CMP_ITAV_set0() and OSSL_CMP_ATAV_set0() overwrote existing
+   infoType/type and infoValue/value without freeing them, leaking memory
+   unconditionally on overwrite. Free the previous ADB-typed value and OID
+   with self-assignment guards.
+3. i2d_OSSL_CMP_MSG_bio() invoked i2d_OSSL_CMP_MSG through ASN1_i2d_bio_of()
+   (incompatible function-pointer cast UB caught by -fsanitize=function).
+   Switch to ASN1_item_i2d_bio(), matching d2i_OSSL_CMP_MSG_bio().
+---
+ crypto/cmp/cmp_asn.c | 172 ++++++++++++++++++++++++++++++++++++++++++-
+ crypto/cmp/cmp_msg.c |   2 +-
+ 2 files changed, 171 insertions(+), 3 deletions(-)
+
+diff --git a/crypto/cmp/cmp_asn.c b/crypto/cmp/cmp_asn.c
+index cdd833f..2b2967f 100644
+--- a/crypto/cmp/cmp_asn.c
++++ b/crypto/cmp/cmp_asn.c
+@@ -179,9 +179,116 @@ OSSL_CMP_ITAV *OSSL_CMP_ITAV_create(ASN1_OBJECT *type, ASN1_TYPE *value)
+     return itav;
+ }
+ 
++static int cmp_itav_is_typed(const ASN1_OBJECT *obj)
++{
++    switch (OBJ_obj2nid(obj)) {
++    case NID_id_it_caProtEncCert:
++    case NID_id_it_signKeyPairTypes:
++    case NID_id_it_encKeyPairTypes:
++    case NID_id_it_preferredSymmAlg:
++    case NID_id_it_caKeyUpdateInfo:
++    case NID_id_it_currentCRL:
++    case NID_id_it_unsupportedOIDs:
++    case NID_id_it_keyPairParamReq:
++    case NID_id_it_keyPairParamRep:
++    case NID_id_it_revPassphrase:
++    case NID_id_it_implicitConfirm:
++    case NID_id_it_confirmWaitTime:
++    case NID_id_it_origPKIMessage:
++    case NID_id_it_suppLangTags:
++    case NID_id_it_caCerts:
++    case NID_id_it_rootCaCert:
++    case NID_id_it_rootCaKeyUpdate:
++    case NID_id_it_certReqTemplate:
++    case NID_id_it_certProfile:
++    case NID_id_it_crlStatusList:
++    case NID_id_it_crls:
++        return 1;
++    default:
++        return 0;
++    }
++}
++
++static void cmp_itav_free_value(OSSL_CMP_ITAV *itav)
++{
++    if (itav->infoValue.other == NULL)
++        return;
++    switch (OBJ_obj2nid(itav->infoType)) {
++    case NID_id_it_caProtEncCert:
++    case NID_id_it_rootCaCert:
++        X509_free(itav->infoValue.rootCaCert);
++        break;
++    case NID_id_it_signKeyPairTypes:
++    case NID_id_it_encKeyPairTypes:
++        sk_X509_ALGOR_pop_free(itav->infoValue.signKeyPairTypes,
++            X509_ALGOR_free);
++        break;
++    case NID_id_it_preferredSymmAlg:
++    case NID_id_it_keyPairParamRep:
++        X509_ALGOR_free(itav->infoValue.preferredSymmAlg);
++        break;
++    case NID_id_it_caKeyUpdateInfo:
++        OSSL_CMP_CAKEYUPDANNCONTENT_free(itav->infoValue.caKeyUpdateInfo);
++        break;
++    case NID_id_it_currentCRL:
++        X509_CRL_free(itav->infoValue.currentCRL);
++        break;
++    case NID_id_it_unsupportedOIDs:
++        sk_ASN1_OBJECT_pop_free(itav->infoValue.unsupportedOIDs,
++            ASN1_OBJECT_free);
++        break;
++    case NID_id_it_keyPairParamReq:
++        ASN1_OBJECT_free(itav->infoValue.keyPairParamReq);
++        break;
++    case NID_id_it_revPassphrase:
++        OSSL_CRMF_ENCRYPTEDVALUE_free(itav->infoValue.revPassphrase);
++        break;
++    case NID_id_it_implicitConfirm:
++        ASN1_NULL_free(itav->infoValue.implicitConfirm);
++        break;
++    case NID_id_it_confirmWaitTime:
++        ASN1_GENERALIZEDTIME_free(itav->infoValue.confirmWaitTime);
++        break;
++    case NID_id_it_origPKIMessage:
++        ASN1_item_free((ASN1_VALUE *)itav->infoValue.origPKIMessage, ASN1_ITEM_rptr(OSSL_CMP_MSGS));
++        break;
++    case NID_id_it_suppLangTags:
++    case NID_id_it_certProfile:
++        sk_ASN1_UTF8STRING_pop_free(itav->infoValue.certProfile,
++            ASN1_UTF8STRING_free);
++        break;
++    case NID_id_it_caCerts:
++        sk_X509_pop_free(itav->infoValue.caCerts, X509_free);
++        break;
++    case NID_id_it_rootCaKeyUpdate:
++        OSSL_CMP_ROOTCAKEYUPDATE_free(itav->infoValue.rootCaKeyUpdate);
++        break;
++    case NID_id_it_certReqTemplate:
++        OSSL_CMP_CERTREQTEMPLATE_free(itav->infoValue.certReqTemplate);
++        break;
++    case NID_id_it_crlStatusList:
++        sk_OSSL_CMP_CRLSTATUS_pop_free(itav->infoValue.crlStatusList,
++            OSSL_CMP_CRLSTATUS_free);
++        break;
++    case NID_id_it_crls:
++        sk_X509_CRL_pop_free(itav->infoValue.crls, X509_CRL_free);
++        break;
++    default:
++        ASN1_TYPE_free(itav->infoValue.other);
++        break;
++    }
++    itav->infoValue.other = NULL;
++}
++
+ void OSSL_CMP_ITAV_set0(OSSL_CMP_ITAV *itav, ASN1_OBJECT *type,
+     ASN1_TYPE *value)
+ {
++    if (itav == NULL)
++        return;
++    if (itav->infoValue.other != value)
++        cmp_itav_free_value(itav);
++    if (itav->infoType != type)
++        ASN1_OBJECT_free(itav->infoType);
+     itav->infoType = type;
+     itav->infoValue.other = value;
+ }
+@@ -195,7 +302,7 @@ ASN1_OBJECT *OSSL_CMP_ITAV_get0_type(const OSSL_CMP_ITAV *itav)
+ 
+ ASN1_TYPE *OSSL_CMP_ITAV_get0_value(const OSSL_CMP_ITAV *itav)
+ {
+-    if (itav == NULL)
++    if (itav == NULL || cmp_itav_is_typed(itav->infoType))
+         return NULL;
+     return itav->infoValue.other;
+ }
+@@ -484,9 +591,70 @@ OSSL_CMP_ATAV *OSSL_CMP_ATAV_create(ASN1_OBJECT *type, ASN1_TYPE *value)
+     return atav;
+ }
+ 
++extern void OSSL_CRMF_CERTREQUEST_free(OSSL_CRMF_CERTREQUEST *a);
++
++static int cmp_atav_is_typed(const ASN1_OBJECT *obj)
++{
++    switch (OBJ_obj2nid(obj)) {
++    case NID_id_regCtrl_regToken:
++    case NID_id_regCtrl_authenticator:
++    case NID_id_regCtrl_pkiPublicationInfo:
++    case NID_id_regCtrl_oldCertID:
++    case NID_id_regCtrl_protocolEncrKey:
++    case NID_id_regCtrl_algId:
++    case NID_id_regCtrl_rsaKeyLen:
++    case NID_id_regInfo_utf8Pairs:
++    case NID_id_regInfo_certReq:
++        return 1;
++    default:
++        return 0;
++    }
++}
++
++static void cmp_atav_free_value(OSSL_CMP_ATAV *atav)
++{
++    if (atav->value.other == NULL)
++        return;
++    switch (OBJ_obj2nid(atav->type)) {
++    case NID_id_regCtrl_regToken:
++    case NID_id_regCtrl_authenticator:
++    case NID_id_regInfo_utf8Pairs:
++        ASN1_UTF8STRING_free(atav->value.regToken);
++        break;
++    case NID_id_regCtrl_pkiPublicationInfo:
++        OSSL_CRMF_PKIPUBLICATIONINFO_free(atav->value.pkiPublicationInfo);
++        break;
++    case NID_id_regCtrl_oldCertID:
++        OSSL_CRMF_CERTID_free(atav->value.oldCertID);
++        break;
++    case NID_id_regCtrl_protocolEncrKey:
++        X509_PUBKEY_free(atav->value.protocolEncrKey);
++        break;
++    case NID_id_regCtrl_algId:
++        X509_ALGOR_free(atav->value.algId);
++        break;
++    case NID_id_regCtrl_rsaKeyLen:
++        ASN1_INTEGER_free(atav->value.rsaKeyLen);
++        break;
++    case NID_id_regInfo_certReq:
++        OSSL_CRMF_CERTREQUEST_free(atav->value.certReq);
++        break;
++    default:
++        ASN1_TYPE_free(atav->value.other);
++        break;
++    }
++    atav->value.other = NULL;
++}
++
+ void OSSL_CMP_ATAV_set0(OSSL_CMP_ATAV *atav, ASN1_OBJECT *type,
+     ASN1_TYPE *value)
+ {
++    if (atav == NULL)
++        return;
++    if (atav->value.other != value)
++        cmp_atav_free_value(atav);
++    if (atav->type != type)
++        ASN1_OBJECT_free(atav->type);
+     atav->type = type;
+     atav->value.other = value;
+ }
+@@ -556,7 +724,7 @@ int OSSL_CMP_ATAV_get_rsaKeyLen(const OSSL_CMP_ATAV *atav)
+ 
+ ASN1_TYPE *OSSL_CMP_ATAV_get0_value(const OSSL_CMP_ATAV *atav)
+ {
+-    if (atav == NULL)
++    if (atav == NULL || cmp_atav_is_typed(atav->type))
+         return NULL;
+     return atav->value.other;
+ }
+diff --git a/crypto/cmp/cmp_msg.c b/crypto/cmp/cmp_msg.c
+index 5e5528a..9321271 100644
+--- a/crypto/cmp/cmp_msg.c
++++ b/crypto/cmp/cmp_msg.c
+@@ -1289,7 +1289,7 @@ OSSL_CMP_MSG *d2i_OSSL_CMP_MSG_bio(BIO *bio, OSSL_CMP_MSG **msg)
+ 
+ int i2d_OSSL_CMP_MSG_bio(BIO *bio, const OSSL_CMP_MSG *msg)
+ {
+-    return ASN1_i2d_bio_of(OSSL_CMP_MSG, i2d_OSSL_CMP_MSG, bio, msg);
++    return ASN1_item_i2d_bio(ASN1_ITEM_rptr(OSSL_CMP_MSG), bio, msg);
+ }
+ 
+ int ossl_cmp_is_error_with_waiting(const OSSL_CMP_MSG *msg)
+-- 
+2.53.0
+
+
+From b5384f9bb804271cfb64b5a8d056164678573489 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:05:25 -0800
+Subject: [PATCH 45/48] x509: fix overwrite leaks and NULL deref in
+ GENERAL_NAME_set0_value/get0_otherName
+
+GENERAL_NAME_set0_value() (and by extension GENERAL_NAME_set0_othername())
+overwrote the union payload without freeing the previously owned union
+member, unconditionally leaking memory whenever an existing GENERAL_NAME
+is re-assigned. Additionally, GENERAL_NAME_get0_otherName() dereferenced
+gen->d.otherName without checking for NULL.
+
+Free the previously owned union arm according to a->type (with a
+self-assignment guard) in GENERAL_NAME_set0_value(), and guard
+gen->d.otherName == NULL in GENERAL_NAME_get0_otherName().
+---
+ crypto/x509/v3_genn.c | 42 +++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 41 insertions(+), 1 deletion(-)
+
+diff --git a/crypto/x509/v3_genn.c b/crypto/x509/v3_genn.c
+index db42d5a..eed67e8 100644
+--- a/crypto/x509/v3_genn.c
++++ b/crypto/x509/v3_genn.c
+@@ -169,6 +169,46 @@ int OTHERNAME_cmp(OTHERNAME *a, OTHERNAME *b)
+ 
+ void GENERAL_NAME_set0_value(GENERAL_NAME *a, int type, void *value)
+ {
++    if (a == NULL)
++        return;
++    if (a->type == type && a->d.ptr == value)
++        return;
++
++    if (a->d.ptr != NULL && a->d.ptr != value) {
++        switch (a->type) {
++        case GEN_X400:
++            ASN1_STRING_free(a->d.x400Address);
++            break;
++
++        case GEN_EDIPARTY:
++            EDIPARTYNAME_free(a->d.ediPartyName);
++            break;
++
++        case GEN_OTHERNAME:
++            OTHERNAME_free(a->d.otherName);
++            break;
++
++        case GEN_EMAIL:
++        case GEN_DNS:
++        case GEN_URI:
++            ASN1_IA5STRING_free(a->d.ia5);
++            break;
++
++        case GEN_DIRNAME:
++            X509_NAME_free(a->d.dirn);
++            break;
++
++        case GEN_IPADD:
++            ASN1_OCTET_STRING_free(a->d.ip);
++            break;
++
++        case GEN_RID:
++            ASN1_OBJECT_free(a->d.rid);
++            break;
++        }
++        a->d.ptr = NULL;
++    }
++
+     switch (type) {
+     case GEN_X400:
+         a->d.x400Address = value;
+@@ -253,7 +293,7 @@ int GENERAL_NAME_set0_othername(GENERAL_NAME *gen,
+ int GENERAL_NAME_get0_otherName(const GENERAL_NAME *gen,
+     ASN1_OBJECT **poid, ASN1_TYPE **pvalue)
+ {
+-    if (gen->type != GEN_OTHERNAME)
++    if (gen == NULL || gen->type != GEN_OTHERNAME || gen->d.otherName == NULL)
+         return 0;
+     if (poid)
+         *poid = gen->d.otherName->type_id;
+-- 
+2.53.0
+
+
+From f10841a075182f56c7a4e5ba4be54853a4dd92fe Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:05:25 -0800
+Subject: [PATCH 46/48] ec/crmf: fix self-assignment heap-UAF in EC_KEY and
+ CRMF setters
+
+EC_KEY_set_group(), EC_KEY_set_public_key(), and
+OSSL_CRMF_CERTTEMPLATE_fill() (for serialNumber) freed the existing owned
+object before duplicating the caller-supplied const pointer, triggering an
+immediate heap-use-after-free on self-assignment (e.g., passing
+EC_KEY_get0_group(key), EC_KEY_get0_public_key(key), or
+OSSL_CRMF_CERTTEMPLATE_get0_serialNumber(tmpl)). Similarly,
+OSSL_CRMF_MSG_set0_extensions() and OSSL_CRMF_MSG_set0_SinglePubInfo()
+freed the existing pointer unconditionally before reassignment.
+
+Duplicate before freeing in EC_KEY_set_group(), EC_KEY_set_public_key(),
+and OSSL_CRMF_CERTTEMPLATE_fill(), and guard self-assignment in
+OSSL_CRMF_MSG_set0_extensions() and OSSL_CRMF_MSG_set0_SinglePubInfo().
+---
+ crypto/crmf/crmf_lib.c | 21 +++++++++++++++++----
+ crypto/ec/ec_key.c     | 12 ++++++++++--
+ 2 files changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/crypto/crmf/crmf_lib.c b/crypto/crmf/crmf_lib.c
+index 5b9ca3b..e16c2ac 100644
+--- a/crypto/crmf/crmf_lib.c
++++ b/crypto/crmf/crmf_lib.c
+@@ -127,8 +127,10 @@ int OSSL_CRMF_MSG_set0_SinglePubInfo(OSSL_CRMF_SINGLEPUBINFO *spi,
+ 
+     if (!ASN1_INTEGER_set(spi->pubMethod, method))
+         return 0;
+-    GENERAL_NAME_free(spi->pubLocation);
+-    spi->pubLocation = nm;
++    if (spi->pubLocation != nm) {
++        GENERAL_NAME_free(spi->pubLocation);
++        spi->pubLocation = nm;
++    }
+     return 1;
+ }
+ 
+@@ -315,6 +317,14 @@ int OSSL_CRMF_MSG_set0_extensions(OSSL_CRMF_MSG *crm,
+         return 0;
+     }
+ 
++    if (tmpl->extensions == exts) {
++        if (sk_X509_EXTENSION_num(exts) == 0) {
++            sk_X509_EXTENSION_free(exts);
++            tmpl->extensions = NULL;
++        }
++        return 1;
++    }
++
+     if (sk_X509_EXTENSION_num(exts) == 0) {
+         sk_X509_EXTENSION_free(exts);
+         exts = NULL; /* do not include empty extensions list */
+@@ -627,9 +637,12 @@ int OSSL_CRMF_CERTTEMPLATE_fill(OSSL_CRMF_CERTTEMPLATE *tmpl,
+     if (issuer != NULL && !X509_NAME_set((X509_NAME **)&tmpl->issuer, issuer))
+         return 0;
+     if (serial != NULL) {
+-        ASN1_INTEGER_free(tmpl->serialNumber);
+-        if ((tmpl->serialNumber = ASN1_INTEGER_dup(serial)) == NULL)
++        ASN1_INTEGER *dup = ASN1_INTEGER_dup(serial);
++
++        if (dup == NULL)
+             return 0;
++        ASN1_INTEGER_free(tmpl->serialNumber);
++        tmpl->serialNumber = dup;
+     }
+     if (pubkey != NULL && !X509_PUBKEY_set(&tmpl->publicKey, pubkey))
+         return 0;
+diff --git a/crypto/ec/ec_key.c b/crypto/ec/ec_key.c
+index 6e53f24..1466272 100644
+--- a/crypto/ec/ec_key.c
++++ b/crypto/ec/ec_key.c
+@@ -697,10 +697,14 @@ const EC_GROUP *EC_KEY_get0_group(const EC_KEY *key)
+ 
+ int EC_KEY_set_group(EC_KEY *key, const EC_GROUP *group)
+ {
++    EC_GROUP *new_group = NULL;
++
+     if (key->meth->set_group != NULL && key->meth->set_group(key, group) == 0)
+         return 0;
++    if (group != NULL)
++        new_group = EC_GROUP_dup(group);
+     EC_GROUP_free(key->group);
+-    key->group = EC_GROUP_dup(group);
++    key->group = new_group;
+     if (key->group != NULL && EC_GROUP_get_curve_name(key->group) == NID_sm2)
+         EC_KEY_set_flags(key, EC_FLAG_SM2_RANGE);
+ 
+@@ -815,11 +819,15 @@ const EC_POINT *EC_KEY_get0_public_key(const EC_KEY *key)
+ 
+ int EC_KEY_set_public_key(EC_KEY *key, const EC_POINT *pub_key)
+ {
++    EC_POINT *new_pub = NULL;
++
+     if (key->meth->set_public != NULL
+         && key->meth->set_public(key, pub_key) == 0)
+         return 0;
++    if (pub_key != NULL)
++        new_pub = EC_POINT_dup(pub_key, key->group);
+     EC_POINT_free(key->pub_key);
+-    key->pub_key = EC_POINT_dup(pub_key, key->group);
++    key->pub_key = new_pub;
+     key->dirty_cnt++;
+     return (key->pub_key == NULL) ? 0 : 1;
+ }
+-- 
+2.53.0
+
+
+From 3149f1fde03acbd64c8532286564fce12adc1d3f Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:05:25 -0800
+Subject: [PATCH 47/48] ssl: fix self-assignment heap-UAF in ECH, SRP, and
+ SSL_CTX setters
+
+SSL_ech_set1_server_names(), SSL_ech_set1_outer_server_name(),
+SSL_ech_set1_grease_suite(), and SSL_set_srp_server_param() freed the
+existing string field before calling OPENSSL_strdup() on the caller-supplied
+pointer, causing an immediate heap-use-after-free when a caller passes
+SSL_get_servername() or SSL_get_srp_userinfo() back into the setter.
+Similarly, SSL_CTX_set_cert_store(), SSL_CTX_set0_ctlog_store(), and
+SSL[_CTX]_set0_tmp_dh_pkey() freed the existing handle unconditionally,
+causing a heap-UAF/double-free on self-assignment.
+
+Duplicate strings before freeing old fields in the ECH and SRP setters,
+and guard pointer equality in SSL_CTX_set_cert_store() /
+SSL_CTX_set1_cert_store() / SSL_CTX_set0_ctlog_store() /
+SSL[_CTX]_set0_tmp_dh_pkey().
+---
+ ssl/ech/ech_ssl_apis.c | 45 +++++++++++++++++++++++++-----------------
+ ssl/ssl_lib.c          | 18 +++++++++++++----
+ ssl/tls_srp.c          |  8 +++++---
+ 3 files changed, 46 insertions(+), 25 deletions(-)
+
+diff --git a/ssl/ech/ech_ssl_apis.c b/ssl/ech/ech_ssl_apis.c
+index 09440df..9d3b4a1 100644
+--- a/ssl/ech/ech_ssl_apis.c
++++ b/ssl/ech/ech_ssl_apis.c
+@@ -92,24 +92,27 @@ int SSL_ech_set1_server_names(SSL *ssl, const char *inner_name,
+     const char *outer_name, int no_outer)
+ {
+     SSL_CONNECTION *s;
++    char *new_inner = NULL, *new_outer = NULL;
+ 
+     s = SSL_CONNECTION_FROM_SSL(ssl);
+     if (s == NULL)
+         return 0;
+-    OPENSSL_free(s->ext.hostname);
+-    s->ext.hostname = NULL;
+     if (inner_name != NULL) {
+-        s->ext.hostname = OPENSSL_strdup(inner_name);
+-        if (s->ext.hostname == NULL)
++        new_inner = OPENSSL_strdup(inner_name);
++        if (new_inner == NULL)
+             return 0;
+     }
+-    OPENSSL_free(s->ext.ech.outer_hostname);
+-    s->ext.ech.outer_hostname = NULL;
+     if (no_outer == 0 && outer_name != NULL && strlen(outer_name) > 0) {
+-        s->ext.ech.outer_hostname = OPENSSL_strdup(outer_name);
+-        if (s->ext.ech.outer_hostname == NULL)
++        new_outer = OPENSSL_strdup(outer_name);
++        if (new_outer == NULL) {
++            OPENSSL_free(new_inner);
+             return 0;
++        }
+     }
++    OPENSSL_free(s->ext.hostname);
++    s->ext.hostname = new_inner;
++    OPENSSL_free(s->ext.ech.outer_hostname);
++    s->ext.ech.outer_hostname = new_outer;
+     s->ext.ech.no_outer = no_outer;
+     s->ext.ech.attempted = 1;
+     return 1;
+@@ -119,17 +122,18 @@ int SSL_ech_set1_outer_server_name(SSL *ssl, const char *outer_name,
+     int no_outer)
+ {
+     SSL_CONNECTION *s;
++    char *new_outer = NULL;
+ 
+     s = SSL_CONNECTION_FROM_SSL(ssl);
+     if (s == NULL)
+         return 0;
+-    OPENSSL_free(s->ext.ech.outer_hostname);
+-    s->ext.ech.outer_hostname = NULL;
+     if (no_outer == 0 && outer_name != NULL && strlen(outer_name) > 0) {
+-        s->ext.ech.outer_hostname = OPENSSL_strdup(outer_name);
+-        if (s->ext.ech.outer_hostname == NULL)
++        new_outer = OPENSSL_strdup(outer_name);
++        if (new_outer == NULL)
+             return 0;
+     }
++    OPENSSL_free(s->ext.ech.outer_hostname);
++    s->ext.ech.outer_hostname = new_outer;
+     s->ext.ech.no_outer = no_outer;
+     s->ext.ech.attempted = 1;
+     return 1;
+@@ -265,13 +269,18 @@ int SSL_ech_set1_grease_suite(SSL *ssl, const char *suite)
+         ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT);
+         return 0;
+     }
+-    OPENSSL_free(s->ext.ech.grease_suite);
+-    s->ext.ech.grease_suite = NULL;
+-    if (suite == NULL)
++    if (suite == NULL) {
++        OPENSSL_free(s->ext.ech.grease_suite);
++        s->ext.ech.grease_suite = NULL;
+         return 1;
+-    s->ext.ech.grease_suite = OPENSSL_strdup(suite);
+-    if (s->ext.ech.grease_suite == NULL)
+-        return 0;
++    } else {
++        char *new_suite = OPENSSL_strdup(suite);
++
++        if (new_suite == NULL)
++            return 0;
++        OPENSSL_free(s->ext.ech.grease_suite);
++        s->ext.ech.grease_suite = new_suite;
++    }
+     s->ext.ech.grease = OSSL_ECH_IS_GREASE;
+     return 1;
+ }
+diff --git a/ssl/ssl_lib.c b/ssl/ssl_lib.c
+index 5c2df1f..6343ccc 100644
+--- a/ssl/ssl_lib.c
++++ b/ssl/ssl_lib.c
+@@ -6573,12 +6573,16 @@ X509_STORE *SSL_CTX_get_cert_store(const SSL_CTX *ctx)
+ 
+ void SSL_CTX_set_cert_store(SSL_CTX *ctx, X509_STORE *store)
+ {
++    if (ctx->cert_store == store)
++        return;
+     X509_STORE_free(ctx->cert_store);
+     ctx->cert_store = store;
+ }
+ 
+ void SSL_CTX_set1_cert_store(SSL_CTX *ctx, X509_STORE *store)
+ {
++    if (ctx->cert_store == store)
++        return;
+     if (store != NULL && !X509_STORE_up_ref(store))
+         return;
+ 
+@@ -7564,6 +7568,8 @@ int SSL_CTX_set_ctlog_list_file(SSL_CTX *ctx, const char *path)
+ 
+ void SSL_CTX_set0_ctlog_store(SSL_CTX *ctx, CTLOG_STORE *logs)
+ {
++    if (ctx->ctlog_store == logs)
++        return;
+     CTLOG_STORE_free(ctx->ctlog_store);
+     ctx->ctlog_store = logs;
+ }
+@@ -8363,8 +8369,10 @@ int SSL_set0_tmp_dh_pkey(SSL *s, EVP_PKEY *dhpkey)
+         ERR_raise(ERR_LIB_SSL, SSL_R_DH_KEY_TOO_SMALL);
+         return 0;
+     }
+-    EVP_PKEY_free(sc->cert->dh_tmp);
+-    sc->cert->dh_tmp = dhpkey;
++    if (sc->cert->dh_tmp != dhpkey) {
++        EVP_PKEY_free(sc->cert->dh_tmp);
++        sc->cert->dh_tmp = dhpkey;
++    }
+     return 1;
+ }
+ 
+@@ -8375,8 +8383,10 @@ int SSL_CTX_set0_tmp_dh_pkey(SSL_CTX *ctx, EVP_PKEY *dhpkey)
+         ERR_raise(ERR_LIB_SSL, SSL_R_DH_KEY_TOO_SMALL);
+         return 0;
+     }
+-    EVP_PKEY_free(ctx->cert->dh_tmp);
+-    ctx->cert->dh_tmp = dhpkey;
++    if (ctx->cert->dh_tmp != dhpkey) {
++        EVP_PKEY_free(ctx->cert->dh_tmp);
++        ctx->cert->dh_tmp = dhpkey;
++    }
+     return 1;
+ }
+ 
+diff --git a/ssl/tls_srp.c b/ssl/tls_srp.c
+index d493916..627b323 100644
+--- a/ssl/tls_srp.c
++++ b/ssl/tls_srp.c
+@@ -289,10 +289,12 @@ int SSL_set_srp_server_param(SSL *s, const BIGNUM *N, const BIGNUM *g,
+             sc->srp_ctx.v = BN_dup(v);
+     }
+     if (info != NULL) {
+-        if (sc->srp_ctx.info)
+-            OPENSSL_free(sc->srp_ctx.info);
+-        if ((sc->srp_ctx.info = OPENSSL_strdup(info)) == NULL)
++        char *new_info = OPENSSL_strdup(info);
++
++        if (new_info == NULL)
+             return -1;
++        OPENSSL_free(sc->srp_ctx.info);
++        sc->srp_ctx.info = new_info;
+     }
+ 
+     if (!(sc->srp_ctx.N) || !(sc->srp_ctx.g) || !(sc->srp_ctx.s) || !(sc->srp_ctx.v))
+-- 
+2.53.0
+
+
+From aee3fae8b1d0fc3cea2d4b6beaf0b45d2bcd82ff Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:05:25 -0800
+Subject: [PATCH 48/48] x509/asn1: fix incompatible function-pointer call UB in
+ SAN/SKID/int extensions and i2d_KeyParams_bio()
+
+X509V3_EXT_METHOD tables for subjectAltName/issuerAltName/certificateIssuer
+(v3_san.c), subjectKeyIdentifier (v3_skid.c), and crlNumber/deltaCRLIndicator/
+inhibitAnyPolicy (v3_int.c) cast typed callbacks to X509V3_EXT_{I2V,V2I,I2S,S2I},
+and i2d_KeyParams_bio() (i2d_evp.c) casts i2d_KeyParams to i2d_of_void via
+ASN1_i2d_bio_of(), causing incompatible function-pointer call UB
+(-fsanitize=function) on every invocation.
+
+Use exact void */const-method signatures for the static callbacks and
+thin static wrappers around the public i2v_GENERAL_NAMES(),
+i2s_ASN1_OCTET_STRING(), i2s_ASN1_INTEGER(), and i2d_KeyParams() APIs so
+public ABI signatures remain unchanged.
+---
+ crypto/asn1/i2d_evp.c |  7 ++++++-
+ crypto/x509/v3_int.c  | 17 +++++++++++------
+ crypto/x509/v3_san.c  | 26 +++++++++++++++++---------
+ crypto/x509/v3_skid.c | 20 +++++++++++++-------
+ 4 files changed, 47 insertions(+), 23 deletions(-)
+
+diff --git a/crypto/asn1/i2d_evp.c b/crypto/asn1/i2d_evp.c
+index fc219e2..5a9ee3a 100644
+--- a/crypto/asn1/i2d_evp.c
++++ b/crypto/asn1/i2d_evp.c
+@@ -88,9 +88,14 @@ int i2d_KeyParams(const EVP_PKEY *a, unsigned char **pp)
+     return -1;
+ }
+ 
++static int i2d_keyparams_void(const void *a, unsigned char **pp)
++{
++    return i2d_KeyParams(a, pp);
++}
++
+ int i2d_KeyParams_bio(BIO *bp, const EVP_PKEY *pkey)
+ {
+-    return ASN1_i2d_bio_of(EVP_PKEY, i2d_KeyParams, bp, pkey);
++    return ASN1_i2d_bio(i2d_keyparams_void, bp, pkey);
+ }
+ 
+ static int
+diff --git a/crypto/x509/v3_int.c b/crypto/x509/v3_int.c
+index d6d0d72..fbcbfc9 100644
+--- a/crypto/x509/v3_int.c
++++ b/crypto/x509/v3_int.c
+@@ -12,10 +12,15 @@
+ #include <openssl/x509v3.h>
+ #include "ext_dat.h"
+ 
++static char *i2s_asn1_int_ext(const X509V3_EXT_METHOD *meth, void *aint)
++{
++    return i2s_ASN1_INTEGER((X509V3_EXT_METHOD *)meth, aint);
++}
++
+ const X509V3_EXT_METHOD ossl_v3_crl_num = {
+     NID_crl_number, 0, ASN1_ITEM_ref(ASN1_INTEGER),
+     0, 0, 0, 0,
+-    (X509V3_EXT_I2S)i2s_ASN1_INTEGER,
++    i2s_asn1_int_ext,
+     0,
+     0, 0, 0, 0, NULL
+ };
+@@ -23,21 +28,21 @@ const X509V3_EXT_METHOD ossl_v3_crl_num = {
+ const X509V3_EXT_METHOD ossl_v3_delta_crl = {
+     NID_delta_crl, 0, ASN1_ITEM_ref(ASN1_INTEGER),
+     0, 0, 0, 0,
+-    (X509V3_EXT_I2S)i2s_ASN1_INTEGER,
++    i2s_asn1_int_ext,
+     0,
+     0, 0, 0, 0, NULL
+ };
+ 
+-static void *s2i_asn1_int(X509V3_EXT_METHOD *meth, X509V3_CTX *ctx,
++static void *s2i_asn1_int(const X509V3_EXT_METHOD *meth, X509V3_CTX *ctx,
+     const char *value)
+ {
+-    return s2i_ASN1_INTEGER(meth, value);
++    return s2i_ASN1_INTEGER((X509V3_EXT_METHOD *)meth, value);
+ }
+ 
+ const X509V3_EXT_METHOD ossl_v3_inhibit_anyp = {
+     NID_inhibit_any_policy, 0, ASN1_ITEM_ref(ASN1_INTEGER),
+     0, 0, 0, 0,
+-    (X509V3_EXT_I2S)i2s_ASN1_INTEGER,
+-    (X509V3_EXT_S2I)s2i_asn1_int,
++    i2s_asn1_int_ext,
++    s2i_asn1_int,
+     0, 0, 0, 0, NULL
+ };
+diff --git a/crypto/x509/v3_san.c b/crypto/x509/v3_san.c
+index 06f50ec..89a10f8 100644
+--- a/crypto/x509/v3_san.c
++++ b/crypto/x509/v3_san.c
+@@ -15,10 +15,12 @@
+ #include <openssl/bio.h>
+ #include "ext_dat.h"
+ 
+-static GENERAL_NAMES *v2i_subject_alt(X509V3_EXT_METHOD *method,
++static STACK_OF(CONF_VALUE) *i2v_general_names_ext(
++    const X509V3_EXT_METHOD *method, void *gens, STACK_OF(CONF_VALUE) *ret);
++static void *v2i_subject_alt(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *nval);
+-static GENERAL_NAMES *v2i_issuer_alt(X509V3_EXT_METHOD *method,
++static void *v2i_issuer_alt(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *nval);
+ static int copy_email(X509V3_CTX *ctx, GENERAL_NAMES *gens, int move_p);
+@@ -30,24 +32,30 @@ const X509V3_EXT_METHOD ossl_v3_alt[3] = {
+     { NID_subject_alt_name, 0, ASN1_ITEM_ref(GENERAL_NAMES),
+         0, 0, 0, 0,
+         0, 0,
+-        (X509V3_EXT_I2V)i2v_GENERAL_NAMES,
+-        (X509V3_EXT_V2I)v2i_subject_alt,
++        i2v_general_names_ext,
++        v2i_subject_alt,
+         NULL, NULL, NULL },
+ 
+     { NID_issuer_alt_name, 0, ASN1_ITEM_ref(GENERAL_NAMES),
+         0, 0, 0, 0,
+         0, 0,
+-        (X509V3_EXT_I2V)i2v_GENERAL_NAMES,
+-        (X509V3_EXT_V2I)v2i_issuer_alt,
++        i2v_general_names_ext,
++        v2i_issuer_alt,
+         NULL, NULL, NULL },
+ 
+     { NID_certificate_issuer, 0, ASN1_ITEM_ref(GENERAL_NAMES),
+         0, 0, 0, 0,
+         0, 0,
+-        (X509V3_EXT_I2V)i2v_GENERAL_NAMES,
++        i2v_general_names_ext,
+         NULL, NULL, NULL, NULL },
+ };
+ 
++static STACK_OF(CONF_VALUE) *i2v_general_names_ext(
++    const X509V3_EXT_METHOD *method, void *gens, STACK_OF(CONF_VALUE) *ret)
++{
++    return i2v_GENERAL_NAMES((X509V3_EXT_METHOD *)method, gens, ret);
++}
++
+ STACK_OF(CONF_VALUE) *i2v_GENERAL_NAMES(X509V3_EXT_METHOD *method,
+     GENERAL_NAMES *gens,
+     STACK_OF(CONF_VALUE) *ret)
+@@ -308,7 +316,7 @@ int GENERAL_NAME_print(BIO *out, GENERAL_NAME *gen)
+     return 1;
+ }
+ 
+-static GENERAL_NAMES *v2i_issuer_alt(X509V3_EXT_METHOD *method,
++static void *v2i_issuer_alt(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *nval)
+ {
+@@ -384,7 +392,7 @@ err:
+     return 0;
+ }
+ 
+-static GENERAL_NAMES *v2i_subject_alt(X509V3_EXT_METHOD *method,
++static void *v2i_subject_alt(const X509V3_EXT_METHOD *method,
+     X509V3_CTX *ctx,
+     STACK_OF(CONF_VALUE) *nval)
+ {
+diff --git a/crypto/x509/v3_skid.c b/crypto/x509/v3_skid.c
+index 469ff70..6ba51ff 100644
+--- a/crypto/x509/v3_skid.c
++++ b/crypto/x509/v3_skid.c
+@@ -13,17 +13,23 @@
+ #include "crypto/x509.h"
+ #include "ext_dat.h"
+ 
+-static ASN1_OCTET_STRING *s2i_skey_id(X509V3_EXT_METHOD *method,
+-    X509V3_CTX *ctx, char *str);
++static char *i2s_skey_id_ext(const X509V3_EXT_METHOD *method, void *oct);
++static void *s2i_skey_id(const X509V3_EXT_METHOD *method,
++    X509V3_CTX *ctx, const char *str);
+ const X509V3_EXT_METHOD ossl_v3_skey_id = {
+     NID_subject_key_identifier, 0, ASN1_ITEM_ref(ASN1_OCTET_STRING),
+     0, 0, 0, 0,
+-    (X509V3_EXT_I2S)i2s_ASN1_OCTET_STRING,
+-    (X509V3_EXT_S2I)s2i_skey_id,
++    i2s_skey_id_ext,
++    s2i_skey_id,
+     0, 0, 0, 0,
+     NULL
+ };
+ 
++static char *i2s_skey_id_ext(const X509V3_EXT_METHOD *method, void *oct)
++{
++    return i2s_ASN1_OCTET_STRING((X509V3_EXT_METHOD *)method, oct);
++}
++
+ char *i2s_ASN1_OCTET_STRING(X509V3_EXT_METHOD *method,
+     const ASN1_OCTET_STRING *oct)
+ {
+@@ -87,14 +93,14 @@ ASN1_OCTET_STRING *ossl_x509_pubkey_hash(X509_PUBKEY *pubkey)
+     return NULL;
+ }
+ 
+-static ASN1_OCTET_STRING *s2i_skey_id(X509V3_EXT_METHOD *method,
+-    X509V3_CTX *ctx, char *str)
++static void *s2i_skey_id(const X509V3_EXT_METHOD *method,
++    X509V3_CTX *ctx, const char *str)
+ {
+     if (strcmp(str, "none") == 0)
+         return ASN1_OCTET_STRING_new(); /* dummy */
+ 
+     if (strcmp(str, "hash") != 0)
+-        return s2i_ASN1_OCTET_STRING(method, ctx /* not used */, str);
++        return s2i_ASN1_OCTET_STRING((X509V3_EXT_METHOD *)method, ctx /* not used */, str);
+ 
+     if (ctx != NULL && (ctx->flags & X509V3_CTX_TEST) != 0)
+         return ASN1_OCTET_STRING_new();
 -- 
 2.53.0
 

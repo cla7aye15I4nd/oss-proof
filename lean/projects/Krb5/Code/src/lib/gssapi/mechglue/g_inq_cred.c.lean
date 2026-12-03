@@ -715,7 +715,7 @@ c_fn OM_uint32 gss_inquire_cred(OM_uint32 * minor_status, gss_cred_id_t cred_han
   gss_union_cred_t union_cred;
   gss_mechanism mech;
   gss_cred_id_t mech_cred;
-  gss_name_t mech_name;
+  gss_name_t mech_name = ((gss_name_t)0);
   gss_OID_set mechs = ((void *)0);
   if (minor_status != ((void *)0))
     *minor_status = 0;
@@ -746,7 +746,7 @@ c_fn OM_uint32 gss_inquire_cred(OM_uint32 * minor_status, gss_cred_id_t cred_han
       (*(minor_status) = gssint_mecherrmap_map(*(minor_status), &(mech)->mech_type));
       return (status);
     }
-    if (name) {
+    if (name && mech_name != ((gss_name_t)0)) {
       status = gssint_convert_name_to_union_name(&temp_minor_status, mech, mech_name, name);
       if (status != 0) {
         *minor_status = temp_minor_status;
@@ -785,7 +785,7 @@ c_fn OM_uint32 gss_inquire_cred_by_mech(OM_uint32 * minor_status, gss_cred_id_t 
   gss_mechanism mech;
   OM_uint32 status;
   OM_uint32 temp_minor_status;
-  gss_name_t internal_name;
+  gss_name_t internal_name = ((gss_name_t)0);
   gss_OID selected_mech;
   gss_OID public_mech;
   if (minor_status != ((void *)0))
@@ -812,7 +812,7 @@ c_fn OM_uint32 gss_inquire_cred_by_mech(OM_uint32 * minor_status, gss_cred_id_t 
     (*(minor_status) = gssint_mecherrmap_map(*(minor_status), &(mech)->mech_type));
     return (status);
   }
-  if (name) {
+  if (name && internal_name != ((gss_name_t)0)) {
     status = gssint_convert_name_to_union_name(&temp_minor_status, mech, internal_name, name);
     if (status != 0) {
       *minor_status = temp_minor_status;

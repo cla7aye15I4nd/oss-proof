@@ -200,6 +200,8 @@ c_proto long BIO_ctrl(BIO * bp, int cmd, long larg, void * parg);
 
 c_proto BIO * BIO_push(BIO * b, BIO * append);
 
+c_proto void BIO_free_all(BIO * a);
+
 c_proto BIO * BIO_dup_chain(BIO * in);
 
 c_proto const BIO_METHOD * BIO_s_accept(void);
@@ -389,7 +391,7 @@ c_fn static void BIO_ACCEPT_free(BIO_ACCEPT * a) {
   CRYPTO_free(a->cache_accepting_serv, "crypto/bio/bss_acpt.c", 83);
   CRYPTO_free(a->cache_peer_name, "crypto/bio/bss_acpt.c", 84);
   CRYPTO_free(a->cache_peer_serv, "crypto/bio/bss_acpt.c", 85);
-  BIO_free(a->bio_chain);
+  BIO_free_all(a->bio_chain);
   CRYPTO_free(a, "crypto/bio/bss_acpt.c", 87);
 }
 
@@ -411,11 +413,11 @@ c_fn static int acpt_free(BIO * a) {
   data = (BIO_ACCEPT *)a->ptr;
   if (a->shutdown) {
     acpt_close_socket(a);
-    BIO_ACCEPT_free(data);
-    a->ptr = ((void *)0);
     a->flags = 0;
     a->init = 0;
   }
+  BIO_ACCEPT_free(data);
+  a->ptr = ((void *)0);
   return 1;
 }
 
@@ -636,28 +638,34 @@ c_fn static long acpt_ctrl(BIO * b, int cmd, long num, void * ptr) {
   case 118:
     if (ptr != ((void *)0)) {
       if (num == 0) {
+        char * hold_addr = data->param_addr;
         char * hold_serv = data->param_serv;
-        CRYPTO_free(data->param_addr, "crypto/bio/bss_acpt.c", 407);
         data->param_addr = ((void *)0);
         ret = BIO_parse_hostserv(ptr, &data->param_addr, &data->param_serv, BIO_PARSE_PRIO_SERV);
+        CRYPTO_free(hold_addr, "crypto/bio/bss_acpt.c", 413);
         if (hold_serv != data->param_serv)
-          CRYPTO_free(hold_serv, "crypto/bio/bss_acpt.c", 414);
+          CRYPTO_free(hold_serv, "crypto/bio/bss_acpt.c", 415);
         if (ret > 0)
           b->init = 1;
       } else
         if (num == 1) {
-          CRYPTO_free(data->param_serv, "crypto/bio/bss_acpt.c", 418);
-          if ((data->param_serv = CRYPTO_strdup(ptr, "crypto/bio/bss_acpt.c", 419)) == ((void *)0))
+          char * new_serv = CRYPTO_strdup(ptr, "crypto/bio/bss_acpt.c", 419);
+          if (new_serv == ((void *)0)) {
             ret = 0;
-          else
+          } else {
+            CRYPTO_free(data->param_serv, "crypto/bio/bss_acpt.c", 424);
+            data->param_serv = new_serv;
             b->init = 1;
+          }
         } else
           if (num == 2) {
             data->bind_mode |= 8;
           } else
             if (num == 3) {
-              BIO_free(data->bio_chain);
-              data->bio_chain = (BIO *)ptr;
+              if (data->bio_chain != (BIO *)ptr) {
+                BIO_free_all(data->bio_chain);
+                data->bio_chain = (BIO *)ptr;
+              }
             } else
               if (num == 4) {
                 data->accept_family = *(int *)ptr;

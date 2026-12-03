@@ -946,7 +946,7 @@ c_fn static ber_tag_t try_read1msg(LDAP * ld, ber_int_t msgid, int all, LDAPConn
           }
           lr_res_error = ((void *)0);
         }
-        if (tag != ((ber_tag_t)97U) && (((&ld->ldc->ldc_options)->ldo_booleans & ((unsigned long)1 << (0)) ? -1 : 0) || lr->lr_parent != ((void *)0))) {
+        if (tag != ((ber_tag_t)97U) && lr != &dummy_lr && (((&ld->ldc->ldc_options)->ldo_booleans & ((unsigned long)1 << (0)) ? -1 : 0) || lr->lr_parent != ((void *)0))) {
           char * * refs = ((void *)0);
           ber_len_t len;
           if (ber_peek_tag(&tmpber, &len) == ((ber_tag_t)163U)) {

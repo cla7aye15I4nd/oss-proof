@@ -1865,10 +1865,11 @@ c_fn int SSL_set_srp_server_param(SSL * s, const BIGNUM * N, const BIGNUM * g, B
       sc->srp_ctx.v = BN_dup(v);
   }
   if (info != ((void *)0)) {
-    if (sc->srp_ctx.info)
-      CRYPTO_free(sc->srp_ctx.info, "ssl/tls_srp.c", 293);
-    if ((sc->srp_ctx.info = CRYPTO_strdup(info, "ssl/tls_srp.c", 294)) == ((void *)0))
+    char * new_info = CRYPTO_strdup(info, "ssl/tls_srp.c", 292);
+    if (new_info == ((void *)0))
       return -1;
+    CRYPTO_free(sc->srp_ctx.info, "ssl/tls_srp.c", 296);
+    sc->srp_ctx.info = new_info;
   }
   if (!(sc->srp_ctx.N) || !(sc->srp_ctx.g) || !(sc->srp_ctx.s) || !(sc->srp_ctx.v))
     return -1;
@@ -1889,8 +1890,8 @@ c_fn int srp_generate_server_master_secret(SSL_CONNECTION * s) {
   if ((K = SRP_Calc_server_key(s->srp_ctx.A, s->srp_ctx.v, u, s->srp_ctx.b, s->srp_ctx.N)) == ((void *)0))
     goto err;
   tmp_len = ((BN_num_bits(K) + 7) / 8);
-  if ((tmp = CRYPTO_malloc(tmp_len, "ssl/tls_srp.c", 323)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 324, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
+  if ((tmp = CRYPTO_malloc(tmp_len, "ssl/tls_srp.c", 325)) == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 326, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   BN_bn2bin(K, tmp);
@@ -1911,20 +1912,20 @@ c_fn int srp_generate_client_master_secret(SSL_CONNECTION * s) {
   unsigned char * tmp = ((void *)0);
   SSL_CTX * sctx = ((s)->ssl.ctx);
   if (SRP_Verify_B_mod_N(s->srp_ctx.B, s->srp_ctx.N) == 0 || (u = SRP_Calc_u_ex(s->srp_ctx.A, s->srp_ctx.B, s->srp_ctx.N, sctx->libctx, sctx->propq)) == ((void *)0) || s->srp_ctx.SRP_give_srp_client_pwd_callback == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 353, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 355, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   if ((passwd = s->srp_ctx.SRP_give_srp_client_pwd_callback(((s)->user_ssl), s->srp_ctx.SRP_cb_arg)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 359, __func__), ossl_statem_fatal)((s), (80), (234), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 361, __func__), ossl_statem_fatal)((s), (80), (234), ((void *)0));
     goto err;
   }
   if ((x = SRP_Calc_x_ex(s->srp_ctx.s, s->srp_ctx.login, passwd, sctx->libctx, sctx->propq)) == ((void *)0) || (K = SRP_Calc_client_key_ex(s->srp_ctx.N, s->srp_ctx.B, s->srp_ctx.g, x, s->srp_ctx.a, u, sctx->libctx, sctx->propq)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 371, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 373, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   tmp_len = ((BN_num_bits(K) + 7) / 8);
-  if ((tmp = CRYPTO_malloc(tmp_len, "ssl/tls_srp.c", 376)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 377, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
+  if ((tmp = CRYPTO_malloc(tmp_len, "ssl/tls_srp.c", 378)) == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 379, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   BN_bn2bin(K, tmp);
@@ -1933,7 +1934,7 @@ c_fn int srp_generate_client_master_secret(SSL_CONNECTION * s) {
   BN_clear_free(K);
   BN_clear_free(x);
   if (passwd != ((void *)0))
-    CRYPTO_clear_free(passwd, strlen(passwd), "ssl/tls_srp.c", 387);
+    CRYPTO_clear_free(passwd, strlen(passwd), "ssl/tls_srp.c", 389);
   BN_clear_free(u);
   return ret;
 }
@@ -1941,21 +1942,21 @@ c_fn int srp_generate_client_master_secret(SSL_CONNECTION * s) {
 c_fn int srp_verify_server_param(SSL_CONNECTION * s) {
   SRP_CTX * srp = &s->srp_ctx;
   if (BN_ucmp(srp->g, srp->N) >= 0 || BN_ucmp(srp->B, srp->N) >= 0 || BN_is_zero(srp->B)) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 401, __func__), ossl_statem_fatal)((s), (47), (390), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 403, __func__), ossl_statem_fatal)((s), (47), (390), ((void *)0));
     return 0;
   }
   if (BN_num_bits(srp->N) < srp->strength) {
-    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 406, __func__), ossl_statem_fatal)((s), (71), (241), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 408, __func__), ossl_statem_fatal)((s), (71), (241), ((void *)0));
     return 0;
   }
   if (srp->SRP_verify_param_callback) {
     if (srp->SRP_verify_param_callback(((s)->user_ssl), srp->SRP_cb_arg) <= 0) {
-      (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 414, __func__), ossl_statem_fatal)((s), (71), (234), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 416, __func__), ossl_statem_fatal)((s), (71), (234), ((void *)0));
       return 0;
     }
   } else
     if (!SRP_check_known_gN_param(srp->g, srp->N)) {
-      (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 419, __func__), ossl_statem_fatal)((s), (71), (241), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/tls_srp.c", 421, __func__), ossl_statem_fatal)((s), (71), (241), ((void *)0));
       return 0;
     }
   return 1;

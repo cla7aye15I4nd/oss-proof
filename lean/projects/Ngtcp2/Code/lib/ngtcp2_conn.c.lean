@@ -5023,16 +5023,20 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
     if (!conn->in_pktns) {
       return 0;
     }
-  ((void)(sizeof(((conn->in_pktns->crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns->crypto.tx.ckm) { } else __assert_fail("conn->in_pktns->crypto.tx.ckm", __FILE__, 2647, __PRETTY_FUNCTION__); }));
   pktns = conn->in_pktns;
   version = conn->negotiated_version ? conn->negotiated_version : conn->client_chosen_version;
   if (version == conn->client_chosen_version) {
     cc.ckm = pktns->crypto.tx.ckm;
     cc.hp_ctx = pktns->crypto.tx.hp_ctx;
   } else {
-    ((void)(sizeof(((conn->vneg.version == version) ? 1 : 0))), __c_stmt_expr({ if (conn->vneg.version == version) { } else __assert_fail("conn->vneg.version == version", __FILE__, 2655, __PRETTY_FUNCTION__); }));
+    if (conn->vneg.version != version) {
+      return 0;
+    }
     cc.ckm = conn->vneg.tx.ckm;
     cc.hp_ctx = conn->vneg.tx.hp_ctx;
+  }
+  if (!cc.ckm) {
+    return 0;
   }
   break;
   case NGTCP2_PKT_HANDSHAKE:
@@ -5045,7 +5049,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
   cc.hp_ctx = pktns->crypto.tx.hp_ctx;
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 2671, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 2675, __func__);
   }
   cc.aead = pktns->crypto.ctx.aead;
   cc.hp = pktns->crypto.ctx.hp;
@@ -5059,14 +5063,14 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
   ngtcp2_ppe_init(&ppe, dest, destlen, dgram_offset, &cc);
   rv = ngtcp2_ppe_encode_hd(&ppe, &hd);
   if (rv != 0) {
-    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 2693, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 2697, __PRETTY_FUNCTION__); }));
     return 0;
   }
   lfr.ack.ranges = ack_ranges;
   if (ngtcp2_acktr_create_ack_frame(&pktns->acktr, &lfr.ack, type, ts, 0, 3) == 0) {
     rv = conn_ppe_write_frame_hd_log(conn, &ppe, &hd_logged, &hd, &lfr);
     if (rv != 0) {
-      ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 2703, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 2707, __PRETTY_FUNCTION__); }));
     } else {
       ngtcp2_acktr_commit_ack(&pktns->acktr);
       ngtcp2_acktr_add_ack(&pktns->acktr, hd.pkt_num, lfr.ack.largest_ack);
@@ -5101,7 +5105,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
           }
           rv = conn_ppe_write_frame_hd_log(conn, &ppe, &hd_logged, &hd, &nfrc->fr);
           if (rv != 0) {
-            ngtcp2_unreachable_fail("ngtcp2_conn.c", 2752, __func__);
+            ngtcp2_unreachable_fail("ngtcp2_conn.c", 2756, __func__);
           }
           ++conn->frame_counts.crypto;
         } else {
@@ -5117,7 +5121,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
             }
             rv = conn_ppe_write_frame_hd_log(conn, &ppe, &hd_logged, &hd, &lfr);
             if (rv != 0) {
-              ngtcp2_unreachable_fail("ngtcp2_conn.c", 2778, __func__);
+              ngtcp2_unreachable_fail("ngtcp2_conn.c", 2782, __func__);
             }
           }
           conn->frame_counts.crypto += (size_t)datacnt;
@@ -5129,7 +5133,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
         }
         rv = ngtcp2_strm_streamfrq_pop(&pktns->crypto.strm, &nfrc, left);
         if (rv != 0) {
-          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 2792, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 2796, __PRETTY_FUNCTION__); }));
           ngtcp2_frame_chain_list_objalloc_del(frq, &conn->frc_objalloc, conn->mem);
           return rv;
         }
@@ -5138,7 +5142,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
         }
         rv = conn_ppe_write_frame_hd_log(conn, &ppe, &hd_logged, &hd, &nfrc->fr);
         if (rv != 0) {
-          ngtcp2_unreachable_fail("ngtcp2_conn.c", 2805, __func__);
+          ngtcp2_unreachable_fail("ngtcp2_conn.c", 2809, __func__);
         }
         ++conn->frame_counts.crypto;
       }
@@ -5164,7 +5168,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
       lfr.ping.type = 1U;
       rv = conn_ppe_write_frame_hd_log(conn, &ppe, &hd_logged, &hd, &lfr);
       if (rv != 0) {
-        ((void)(sizeof(((rv == -202) ? 1 : 0))), __c_stmt_expr({ if (rv == -202) { } else __assert_fail("rv == NGTCP2_ERR_NOBUF", __FILE__, 2851, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((rv == -202) ? 1 : 0))), __c_stmt_expr({ if (rv == -202) { } else __assert_fail("rv == NGTCP2_ERR_NOBUF", __FILE__, 2855, __PRETTY_FUNCTION__); }));
       } else {
         rtb_entry_flags |= 4U | 1U;
         pkt_empty = 0;
@@ -5176,7 +5180,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
           lfr.ping.type = 1U;
           rv = conn_ppe_write_frame_hd_log(conn, &ppe, &hd_logged, &hd, &lfr);
           if (rv != 0) {
-            ((void)(sizeof(((rv == -202) ? 1 : 0))), __c_stmt_expr({ if (rv == -202) { } else __assert_fail("rv == NGTCP2_ERR_NOBUF", __FILE__, 2867, __PRETTY_FUNCTION__); }));
+            ((void)(sizeof(((rv == -202) ? 1 : 0))), __c_stmt_expr({ if (rv == -202) { } else __assert_fail("rv == NGTCP2_ERR_NOBUF", __FILE__, 2871, __PRETTY_FUNCTION__); }));
           } else {
             rtb_entry_flags |= 4U;
             pktns->tx.non_ack_pkt_start_ts = (18446744073709551615UL);
@@ -5219,7 +5223,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
   }
   spktlen = ngtcp2_ppe_final(&ppe, ((void *)0));
   if (spktlen < 0) {
-    ((void)(sizeof(((ngtcp2_err_is_fatal((int)spktlen)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal((int)spktlen)) { } else __assert_fail("ngtcp2_err_is_fatal((int)spktlen)", __FILE__, 2920, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((ngtcp2_err_is_fatal((int)spktlen)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal((int)spktlen)) { } else __assert_fail("ngtcp2_err_is_fatal((int)spktlen)", __FILE__, 2924, __PRETTY_FUNCTION__); }));
     ngtcp2_frame_chain_list_objalloc_del(frq, &conn->frc_objalloc, conn->mem);
     return spktlen;
   }
@@ -5230,7 +5234,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkt(ngtcp2_conn * conn, ngtcp2_pkt
     }
     rv = ngtcp2_rtb_entry_objalloc_new(&rtbent, &hd, frq, ts, (size_t)spktlen, rtb_entry_flags, &conn->rtb_entry_objalloc);
     if (rv != 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 2936, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 2940, __PRETTY_FUNCTION__); }));
       ngtcp2_frame_chain_list_objalloc_del(frq, &conn->frc_objalloc, conn->mem);
       return rv;
     }
@@ -5266,10 +5270,10 @@ c_fn static ngtcp2_ssize conn_write_ack_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info 
   ngtcp2_ssize spktlen;
   ngtcp2_ack_range ack_ranges[32];
   ngtcp2_frame fr;
-  ((void)(sizeof(((!(conn->flags & 4096U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->flags & 4096U)) { } else __assert_fail("!(conn->flags & NGTCP2_CONN_FLAG_PPE_PENDING)", __FILE__, 3000, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!(conn->flags & 4096U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->flags & 4096U)) { } else __assert_fail("!(conn->flags & NGTCP2_CONN_FLAG_PPE_PENDING)", __FILE__, 3004, __PRETTY_FUNCTION__); }));
   switch (type) {
   case NGTCP2_PKT_INITIAL:
-    ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3004, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3008, __PRETTY_FUNCTION__); }));
   pktns = conn->in_pktns;
   ack_delay = 0;
   ack_delay_exponent = 3;
@@ -5285,7 +5289,7 @@ c_fn static ngtcp2_ssize conn_write_ack_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info 
   ack_delay_exponent = conn->local.transport_params.ack_delay_exponent;
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 3020, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 3024, __func__);
   }
   if (!pktns->crypto.tx.ckm) {
     return 0;
@@ -5306,7 +5310,7 @@ c_fn static void conn_discard_pktns(ngtcp2_conn * conn, ngtcp2_pktns * * ppktns,
   ngtcp2_pktns * pktns = *ppktns;
   uint64_t bytes_in_flight;
   bytes_in_flight = pktns->rtb.cc_bytes_in_flight;
-  ((void)(sizeof(((conn->cstat.bytes_in_flight >= bytes_in_flight) ? 1 : 0))), __c_stmt_expr({ if (conn->cstat.bytes_in_flight >= bytes_in_flight) { } else __assert_fail("conn->cstat.bytes_in_flight >= bytes_in_flight", __FILE__, 3053, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->cstat.bytes_in_flight >= bytes_in_flight) ? 1 : 0))), __c_stmt_expr({ if (conn->cstat.bytes_in_flight >= bytes_in_flight) { } else __assert_fail("conn->cstat.bytes_in_flight >= bytes_in_flight", __FILE__, 3057, __PRETTY_FUNCTION__); }));
   conn->cstat.bytes_in_flight -= bytes_in_flight;
   conn->cstat.pto_count = 0;
   conn->cstat.last_tx_pkt_ts[pktns->id] = (18446744073709551615UL);
@@ -5394,7 +5398,7 @@ c_fn void ngtcp2_conn_discard_handshake_state(ngtcp2_conn * conn, ngtcp2_tstamp 
 }
 
 c_fn static void conn_discard_early_key(ngtcp2_conn * conn) {
-  ((void)(sizeof(((conn->early.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->early.ckm) { } else __assert_fail("conn->early.ckm", __FILE__, 3106, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->early.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->early.ckm) { } else __assert_fail("conn->early.ckm", __FILE__, 3110, __PRETTY_FUNCTION__); }));
   do {
     if ((!((&conn->log))->log_write && !((&conn->log))->log_printf) || !(((&conn->log))->events & ((NGTCP2_LOG_EVENT_CON)))) {
       break;
@@ -5434,7 +5438,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_ack_pkts(ngtcp2_conn * conn, ngtcp
   if (conn->server && conn->in_pktns) {
     nwrite = conn_write_ack_pkt(conn, pi, dest, destlen, NGTCP2_PKT_INITIAL, ts);
     if (nwrite < 0) {
-      ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3139, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3143, __PRETTY_FUNCTION__); }));
       return nwrite;
     }
     res += nwrite;
@@ -5444,7 +5448,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_ack_pkts(ngtcp2_conn * conn, ngtcp
   if (conn->hs_pktns->crypto.tx.ckm) {
     nwrite = conn_write_ack_pkt(conn, pi, dest, destlen, NGTCP2_PKT_HANDSHAKE, ts);
     if (nwrite < 0) {
-      ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3152, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3156, __PRETTY_FUNCTION__); }));
       return nwrite;
     }
     res += nwrite;
@@ -5471,12 +5475,12 @@ c_fn static uint64_t dcid_tx_left(const ngtcp2_dcid * dcid) {
   if (dcid->flags & 1U) {
     return (18446744073709551615UL);
   }
-  ((void)(sizeof(((dcid->bytes_recv * 3 >= dcid->bytes_sent) ? 1 : 0))), __c_stmt_expr({ if (dcid->bytes_recv * 3 >= dcid->bytes_sent) { } else __assert_fail("dcid->bytes_recv * 3 >= dcid->bytes_sent", __FILE__, 3211, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((dcid->bytes_recv * 3 >= dcid->bytes_sent) ? 1 : 0))), __c_stmt_expr({ if (dcid->bytes_recv * 3 >= dcid->bytes_sent) { } else __assert_fail("dcid->bytes_recv * 3 >= dcid->bytes_sent", __FILE__, 3215, __PRETTY_FUNCTION__); }));
   return dcid->bytes_recv * 3 - dcid->bytes_sent;
 }
 
 c_fn static uint64_t conn_server_tx_left(const ngtcp2_conn * conn, const ngtcp2_dcid * dcid) {
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3222, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3226, __PRETTY_FUNCTION__); }));
   if (ngtcp2_path_eq(&dcid->ps.path, &conn->dcid.current.ps.path)) {
     return dcid_tx_left(&conn->dcid.current);
   }
@@ -5496,7 +5500,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkts(ngtcp2_conn * conn, ngtcp2_pk
     if (conn->in_pktns) {
       nwrite = conn_write_handshake_pkt(conn, pi, dest, destlen, 0, NGTCP2_PKT_INITIAL, 0U, write_datalen, ts);
       if (nwrite < 0) {
-        ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3284, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3288, __PRETTY_FUNCTION__); }));
         return nwrite;
       }
       if (nwrite == 0) {
@@ -5551,7 +5555,7 @@ c_fn static ngtcp2_ssize conn_write_handshake_pkts(ngtcp2_conn * conn, ngtcp2_pk
     }
   nwrite = conn_write_handshake_pkt(conn, pi, dest, destlen, (size_t)res, NGTCP2_PKT_HANDSHAKE, wflags, write_datalen, ts);
   if (nwrite < 0) {
-    ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3326, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 3330, __PRETTY_FUNCTION__); }));
     return nwrite;
   }
   res += nwrite;
@@ -5593,13 +5597,13 @@ c_fn static size_t conn_required_num_new_connection_id(const ngtcp2_conn * conn)
   if (len >= 8) {
     return 0;
   }
-  ((void)(sizeof(((8 >= conn->scid.num_in_flight) ? 1 : 0))), __c_stmt_expr({ if (8 >= conn->scid.num_in_flight) { } else __assert_fail("NGTCP2_MAX_SCID_POOL_SIZE >= conn->scid.num_in_flight", __FILE__, 3399, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((8 >= conn->scid.num_in_flight) ? 1 : 0))), __c_stmt_expr({ if (8 >= conn->scid.num_in_flight) { } else __assert_fail("NGTCP2_MAX_SCID_POOL_SIZE >= conn->scid.num_in_flight", __FILE__, 3403, __PRETTY_FUNCTION__); }));
   lim = 8 - conn->scid.num_in_flight;
   if (lim == 0) {
     return 0;
   }
-  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 3406, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->remote.transport_params->active_connection_id_limit) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params->active_connection_id_limit) { } else __assert_fail("conn->remote.transport_params->active_connection_id_limit", __FILE__, 3407, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 3410, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.transport_params->active_connection_id_limit) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params->active_connection_id_limit) { } else __assert_fail("conn->remote.transport_params->active_connection_id_limit", __FILE__, 3411, __PRETTY_FUNCTION__); }));
   n = (size_t)ngtcp2_min_unsigned_long_int((8), (conn->remote.transport_params->active_connection_id_limit + conn->scid.num_retired)) - len;
   return ngtcp2_min_unsigned_long_int((lim), (n));
 }
@@ -5647,7 +5651,7 @@ c_fn static int conn_enqueue_new_connection_id(ngtcp2_conn * conn) {
     }
     nfrc->next = pktns->tx.frq;
     pktns->tx.frq = nfrc;
-    ((void)(sizeof(((8 > conn->scid.num_in_flight) ? 1 : 0))), __c_stmt_expr({ if (8 > conn->scid.num_in_flight) { } else __assert_fail("NGTCP2_MAX_SCID_POOL_SIZE > conn->scid.num_in_flight", __FILE__, 3498, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((8 > conn->scid.num_in_flight) ? 1 : 0))), __c_stmt_expr({ if (8 > conn->scid.num_in_flight) { } else __assert_fail("NGTCP2_MAX_SCID_POOL_SIZE > conn->scid.num_in_flight", __FILE__, 3502, __PRETTY_FUNCTION__); }));
     ++conn->scid.num_in_flight;
   }
   return 0;
@@ -5670,7 +5674,7 @@ c_fn static int conn_remove_retired_connection_id(ngtcp2_conn * conn, ngtcp2_dur
     if (!ngtcp2_tstamp_elapsed(scid->retired_ts, timeout, ts)) {
       break;
     }
-    ((void)(sizeof(((scid->flags & 2U) ? 1 : 0))), __c_stmt_expr({ if (scid->flags & 2U) { } else __assert_fail("scid->flags & NGTCP2_SCID_FLAG_RETIRED", __FILE__, 3544, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((scid->flags & 2U) ? 1 : 0))), __c_stmt_expr({ if (scid->flags & 2U) { } else __assert_fail("scid->flags & NGTCP2_SCID_FLAG_RETIRED", __FILE__, 3548, __PRETTY_FUNCTION__); }));
     rv = conn_call_remove_connection_id(conn, &scid->cid);
     if (rv != 0) {
       return rv;
@@ -5678,7 +5682,7 @@ c_fn static int conn_remove_retired_connection_id(ngtcp2_conn * conn, ngtcp2_dur
     ngtcp2_ksl_remove(&conn->scid.set, ((void *)0), &scid->cid);
     ngtcp2_pq_pop(&conn->scid.used);
     ngtcp2_mem_free(conn->mem, scid);
-    ((void)(sizeof(((conn->scid.num_retired) ? 1 : 0))), __c_stmt_expr({ if (conn->scid.num_retired) { } else __assert_fail("conn->scid.num_retired", __FILE__, 3555, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->scid.num_retired) ? 1 : 0))), __c_stmt_expr({ if (conn->scid.num_retired) { } else __assert_fail("conn->scid.num_retired", __FILE__, 3559, __PRETTY_FUNCTION__); }));
     .-conn->scid.num_retired;
   }
   rv = ngtcp2_dcidtr_remove_stale_retired_dcid(&conn->dcid.dtr, timeout, ts, dcidtr_on_deactivate, conn);
@@ -5814,7 +5818,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     cc->hp = pktns->crypto.ctx.hp;
     cc->ckm = pktns->crypto.tx.ckm;
     cc->hp_ctx = pktns->crypto.tx.hp_ctx;
-    ((void)(sizeof(((conn->negotiated_version) ? 1 : 0))), __c_stmt_expr({ if (conn->negotiated_version) { } else __assert_fail("conn->negotiated_version", __FILE__, 3745, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->negotiated_version) ? 1 : 0))), __c_stmt_expr({ if (conn->negotiated_version) { } else __assert_fail("conn->negotiated_version", __FILE__, 3749, __PRETTY_FUNCTION__); }));
     version = conn->negotiated_version;
     if (conn->oscid.datalen && (conn->server || conn_is_tls_handshake_completed(conn))) {
       rv = conn_enqueue_new_connection_id(conn);
@@ -5824,7 +5828,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     }
     break;
     case NGTCP2_PKT_0RTT:
-      ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 3765, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 3769, __PRETTY_FUNCTION__); }));
     if (!conn->early.ckm) {
       return 0;
     }
@@ -5837,7 +5841,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     version = conn->client_chosen_version;
     break;
     default:
-      ngtcp2_unreachable_fail("ngtcp2_conn.c", 3779, __func__);
+      ngtcp2_unreachable_fail("ngtcp2_conn.c", 3783, __func__);
     }
     cc->encrypt = conn->callbacks.encrypt;
     cc->hp_mask = conn->callbacks.hp_mask;
@@ -5873,7 +5877,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     ngtcp2_ppe_init(ppe, dest, destlen, dgram_offset, cc);
     rv = ngtcp2_ppe_encode_hd(ppe, hd);
     if (rv != 0) {
-      ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3837, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3841, __PRETTY_FUNCTION__); }));
       return 0;
     }
     if (ngtcp2_ringbuf_len(&conn->rx.path_challenge.rb)) {
@@ -5882,7 +5886,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         lfr.path_response = (ngtcp2_path_response){ 27U, pcent->data };
         rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &lfr);
         if (rv != 0) {
-          ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3854, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3858, __PRETTY_FUNCTION__); }));
         } else {
           ngtcp2_ringbuf_pop_front(&conn->rx.path_challenge.rb);
           pkt_empty = 0;
@@ -5891,7 +5895,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
           lfr.ping.type = 1U;
           rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &lfr);
           if (rv != 0) {
-            ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3873, __PRETTY_FUNCTION__); }));
+            ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3877, __PRETTY_FUNCTION__); }));
           }
         }
       }
@@ -5900,11 +5904,11 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     if (ngtcp2_acktr_create_ack_frame(&pktns->acktr, &lfr.ack, type, ts, conn_compute_ack_delay(conn), conn->local.transport_params.ack_delay_exponent) == 0) {
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &lfr);
       if (rv != 0) {
-        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3885, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 3889, __PRETTY_FUNCTION__); }));
       } else {
         ngtcp2_acktr_commit_ack(&pktns->acktr);
         ngtcp2_acktr_add_ack(&pktns->acktr, hd->pkt_num, lfr.ack.largest_ack);
-        ((void)(sizeof(((NGTCP2_PKT_1RTT == type) ? 1 : 0))), __c_stmt_expr({ if (NGTCP2_PKT_1RTT == type) { } else __assert_fail("NGTCP2_PKT_1RTT == type", __FILE__, 3889, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((NGTCP2_PKT_1RTT == type) ? 1 : 0))), __c_stmt_expr({ if (NGTCP2_PKT_1RTT == type) { } else __assert_fail("NGTCP2_PKT_1RTT == type", __FILE__, 3893, __PRETTY_FUNCTION__); }));
         conn_handle_unconfirmed_key_update_from_remote(conn, lfr.ack.largest_ack, ts);
         pkt_empty = 0;
       }
@@ -5937,7 +5941,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       }
       break;
       case 8U:
-        ngtcp2_unreachable_fail("ngtcp2_conn.c", 3930, __func__);
+        ngtcp2_unreachable_fail("ngtcp2_conn.c", 3934, __func__);
       case 18U:
         if ((*pfrc)->fr.max_streams.max_streams < conn->rx.bidi.max_streams) {
           frc = *pfrc;
@@ -5989,7 +5993,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         }
       break;
       case 6U:
-        ngtcp2_unreachable_fail("ngtcp2_conn.c", 3986, __func__);
+        ngtcp2_unreachable_fail("ngtcp2_conn.c", 3990, __func__);
       case 7U:
         if ((*pfrc)->fr.new_token.seq + 16 < conn->tx.token.next_seq) {
           frc = *pfrc;
@@ -6001,7 +6005,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       }
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &(*pfrc)->fr);
       if (rv != 0) {
-        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4000, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4004, __PRETTY_FUNCTION__); }));
         break;
       }
       pkt_empty = 0;
@@ -6022,7 +6026,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         }
         rv = ngtcp2_strm_streamfrq_pop(&pktns->crypto.strm, &nfrc, left);
         if (rv != 0) {
-          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4030, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4034, __PRETTY_FUNCTION__); }));
           return rv;
         }
         if (nfrc == ((void *)0)) {
@@ -6030,7 +6034,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         }
         rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
         if (rv != 0) {
-          ngtcp2_unreachable_fail("ngtcp2_conn.c", 4040, __func__);
+          ngtcp2_unreachable_fail("ngtcp2_conn.c", 4044, __func__);
         }
         *pfrc = nfrc;
         pfrc = &(*pfrc)->next;
@@ -6052,7 +6056,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
           strm->flags &= ~1024U;
           rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
           if (rv != 0) {
-            ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4078, __PRETTY_FUNCTION__); }));
+            ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4082, __PRETTY_FUNCTION__); }));
             break;
           }
           pkt_empty = 0;
@@ -6065,7 +6069,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
           } else {
             rv = conn_call_stream_stop_sending(conn, strm->stream_id, strm->tx.stop_sending_app_error_code, strm->stream_user_data);
             if (rv != 0) {
-              ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4099, __PRETTY_FUNCTION__); }));
+              ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4103, __PRETTY_FUNCTION__); }));
               return rv;
             }
             rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
@@ -6077,7 +6081,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
             strm->flags &= ~512U;
             rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
             if (rv != 0) {
-              ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4121, __PRETTY_FUNCTION__); }));
+              ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4125, __PRETTY_FUNCTION__); }));
               break;
             }
             pkt_empty = 0;
@@ -6100,7 +6104,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
               conn->tx.last_blocked_offset = conn->tx.max_offset;
               rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
               if (rv != 0) {
-                ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4163, __PRETTY_FUNCTION__); }));
+                ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4167, __PRETTY_FUNCTION__); }));
                 break;
               }
               pkt_empty = 0;
@@ -6117,7 +6121,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
               strm->tx.last_blocked_offset = strm->tx.max_offset;
               rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
               if (rv != 0) {
-                ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4193, __PRETTY_FUNCTION__); }));
+                ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4197, __PRETTY_FUNCTION__); }));
                 break;
               }
               pkt_empty = 0;
@@ -6130,7 +6134,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         if (!(strm->flags & (1U | 16U)) && conn_should_send_max_stream_data(conn, strm)) {
           rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
           if (rv != 0) {
-            ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4214, __PRETTY_FUNCTION__); }));
+            ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4218, __PRETTY_FUNCTION__); }));
             return rv;
           }
           if (conn->local.settings.max_stream_window && strm->tx.last_max_stream_data_ts != (18446744073709551615UL) && ts - strm->tx.last_max_stream_data_ts < 2 * cstat->smoothed_rtt && conn->local.settings.max_stream_window > strm->rx.window) {
@@ -6152,7 +6156,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
           strm->rx.max_offset = strm->rx.unsent_max_offset = nfrc->fr.max_stream_data.max_stream_data;
           rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
           if (rv != 0) {
-            ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4254, __PRETTY_FUNCTION__); }));
+            ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4258, __PRETTY_FUNCTION__); }));
             break;
           }
           pkt_empty = 0;
@@ -6176,7 +6180,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         }
         rv = ngtcp2_strm_streamfrq_pop(strm, &nfrc, left);
         if (rv != 0) {
-          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4288, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4292, __PRETTY_FUNCTION__); }));
           return rv;
         }
         if (nfrc == ((void *)0)) {
@@ -6188,7 +6192,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         }
         rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
         if (rv != 0) {
-          ngtcp2_unreachable_fail("ngtcp2_conn.c", 4308, __func__);
+          ngtcp2_unreachable_fail("ngtcp2_conn.c", 4312, __func__);
         }
         *pfrc = nfrc;
         pfrc = &(*pfrc)->next;
@@ -6203,7 +6207,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         ++strm->cycle;
         rv = ngtcp2_conn_tx_strmq_push(conn, strm);
         if (rv != 0) {
-          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4330, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4334, __PRETTY_FUNCTION__); }));
           return rv;
         }
       }
@@ -6211,12 +6215,12 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     if (*pfrc == ((void *)0) && conn->rx.bidi.unsent_max_streams > conn->rx.bidi.max_streams) {
       rv = conn_call_extend_max_remote_streams_bidi(conn, conn->rx.bidi.unsent_max_streams);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4343, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4347, __PRETTY_FUNCTION__); }));
         return rv;
       }
       rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4349, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4353, __PRETTY_FUNCTION__); }));
         return rv;
       }
       nfrc->fr.max_streams = (ngtcp2_max_streams){ 18U, conn->rx.bidi.unsent_max_streams };
@@ -6224,7 +6228,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       conn->rx.bidi.max_streams = conn->rx.bidi.unsent_max_streams;
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &(*pfrc)->fr);
       if (rv != 0) {
-        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4362, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4366, __PRETTY_FUNCTION__); }));
       } else {
         pkt_empty = 0;
         rtb_entry_flags |= 4U | 256U | 2U;
@@ -6234,12 +6238,12 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     if (*pfrc == ((void *)0) && conn->rx.uni.unsent_max_streams > conn->rx.uni.max_streams) {
       rv = conn_call_extend_max_remote_streams_uni(conn, conn->rx.uni.unsent_max_streams);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4377, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4381, __PRETTY_FUNCTION__); }));
         return rv;
       }
       rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4383, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4387, __PRETTY_FUNCTION__); }));
         return rv;
       }
       nfrc->fr.max_streams = (ngtcp2_max_streams){ 19U, conn->rx.uni.unsent_max_streams };
@@ -6247,7 +6251,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       conn->rx.uni.max_streams = conn->rx.uni.unsent_max_streams;
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &(*pfrc)->fr);
       if (rv != 0) {
-        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4396, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4400, __PRETTY_FUNCTION__); }));
       } else {
         pkt_empty = 0;
         rtb_entry_flags |= 4U | 256U | 2U;
@@ -6274,10 +6278,10 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
   if (*pfrc == ((void *)0) && send_stream && ngtcp2_pq_empty(&conn->tx.strmq) && !(vmsg->stream.strm->flags & 2U) && (wdatalen = ngtcp2_pkt_stream_max_datalen(vmsg->stream.strm->stream_id, vmsg->stream.strm->tx.offset, ndatalen, left)) != (size_t)-1 && (wdatalen == ndatalen || wdatalen >= 256) && (wdatalen || datalen == 0)) {
     datacnt = ngtcp2_vec_copy_at_most(data, 256, &tail_split, vmsg->stream.data, vmsg->stream.datacnt, (size_t)wdatalen);
     wdatalen = ngtcp2_vec_len(data, datacnt);
-    ((void)(sizeof((((datacnt == 0 && datalen == 0) || (datacnt && datalen)) ? 1 : 0))), __c_stmt_expr({ if ((datacnt == 0 && datalen == 0) || (datacnt && datalen)) { } else __assert_fail("(datacnt == 0 && datalen == 0) || (datacnt && datalen)", __FILE__, 4446, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((((datacnt == 0 && datalen == 0) || (datacnt && datalen)) ? 1 : 0))), __c_stmt_expr({ if ((datacnt == 0 && datalen == 0) || (datacnt && datalen)) { } else __assert_fail("(datacnt == 0 && datalen == 0) || (datacnt && datalen)", __FILE__, 4450, __PRETTY_FUNCTION__); }));
     rv = ngtcp2_frame_chain_stream_datacnt_objalloc_new(&nfrc, datacnt, &conn->frc_objalloc, conn->mem);
     if (rv != 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4451, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4455, __PRETTY_FUNCTION__); }));
       return rv;
     }
     if (tail_split && (vmsg->stream.flags & 8U)) {
@@ -6292,7 +6296,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     ngtcp2_vec_copy(nfrc->fr.stream.data, data, datacnt);
     rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
     if (rv != 0) {
-      ngtcp2_unreachable_fail("ngtcp2_conn.c", 4471, __func__);
+      ngtcp2_unreachable_fail("ngtcp2_conn.c", 4475, __func__);
     }
     *pfrc = nfrc;
     pfrc = &(*pfrc)->next;
@@ -6316,13 +6320,13 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     if (conn_should_send_data_blocked(conn)) {
       rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4508, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4512, __PRETTY_FUNCTION__); }));
         return rv;
       }
       nfrc->fr.data_blocked = (ngtcp2_data_blocked){ 20U, conn->tx.offset };
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
       if (rv != 0) {
-        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4520, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4524, __PRETTY_FUNCTION__); }));
         ngtcp2_frame_chain_objalloc_del(nfrc, &conn->frc_objalloc, conn->mem);
         strm->flags |= 131072U;
         rv = ngtcp2_conn_tx_strmq_push_if_not(conn, strm);
@@ -6340,13 +6344,13 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     if (strm_should_send_stream_data_blocked(strm)) {
       rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4547, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4551, __PRETTY_FUNCTION__); }));
         return rv;
       }
       nfrc->fr.stream_data_blocked = (ngtcp2_stream_data_blocked){ 21U, strm->stream_id, strm->tx.max_offset };
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
       if (rv != 0) {
-        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4560, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4564, __PRETTY_FUNCTION__); }));
         ngtcp2_frame_chain_objalloc_del(nfrc, &conn->frc_objalloc, conn->mem);
         strm->flags |= 131072U;
         rv = ngtcp2_conn_tx_strmq_push_if_not(conn, strm);
@@ -6366,7 +6370,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     if (conn->callbacks.ack_datagram || conn->callbacks.lost_datagram) {
       rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4590, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4594, __PRETTY_FUNCTION__); }));
         return rv;
       }
       nfrc->fr.datagram.type = 49U;
@@ -6374,7 +6378,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       nfrc->fr.datagram.datacnt = vmsg->datagram.datacnt;
       nfrc->fr.datagram.data = (ngtcp2_vec *)vmsg->datagram.data;
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &nfrc->fr);
-      ((void)(sizeof(((rv == 0) ? 1 : 0))), __c_stmt_expr({ if (rv == 0) { } else __assert_fail("rv == 0", __FILE__, 4600, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == 0) ? 1 : 0))), __c_stmt_expr({ if (rv == 0) { } else __assert_fail("rv == 0", __FILE__, 4604, __PRETTY_FUNCTION__); }));
       nfrc->fr.datagram.datacnt = 0;
       nfrc->fr.datagram.data = ((void *)0);
       *pfrc = nfrc;
@@ -6384,7 +6388,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       lfr.datagram.datacnt = vmsg->datagram.datacnt;
       lfr.datagram.data = (ngtcp2_vec *)vmsg->datagram.data;
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &lfr);
-      ((void)(sizeof(((rv == 0) ? 1 : 0))), __c_stmt_expr({ if (rv == 0) { } else __assert_fail("rv == 0", __FILE__, 4617, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == 0) ? 1 : 0))), __c_stmt_expr({ if (rv == 0) { } else __assert_fail("rv == 0", __FILE__, 4621, __PRETTY_FUNCTION__); }));
     }
     pkt_empty = 0;
     rtb_entry_flags |= 4U | 256U | 64U;
@@ -6421,7 +6425,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       conn->pkt.hd_logged = hd_logged;
       conn->pkt.require_padding = require_padding;
       conn->flags |= 4096U;
-      ((void)(sizeof(((vmsg) ? 1 : 0))), __c_stmt_expr({ if (vmsg) { } else __assert_fail("vmsg", __FILE__, 4672, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((vmsg) ? 1 : 0))), __c_stmt_expr({ if (vmsg) { } else __assert_fail("vmsg", __FILE__, 4676, __PRETTY_FUNCTION__); }));
       switch (vmsg->type) {
       case NGTCP2_VMSG_TYPE_STREAM:
         if (send_stream) {
@@ -6443,7 +6447,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
         }
       break;
       default:
-        ngtcp2_unreachable_fail("ngtcp2_conn.c", 4704, __func__);
+        ngtcp2_unreachable_fail("ngtcp2_conn.c", 4708, __func__);
       }
     }
   if (!(rtb_entry_flags & 4U)) {
@@ -6451,8 +6455,8 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
       lfr.ping.type = 1U;
       rv = conn_ppe_write_frame_hd_log(conn, ppe, &hd_logged, hd, &lfr);
       if (rv != 0) {
-        ((void)(sizeof(((rv == -202) ? 1 : 0))), __c_stmt_expr({ if (rv == -202) { } else __assert_fail("rv == NGTCP2_ERR_NOBUF", __FILE__, 4716, __PRETTY_FUNCTION__); }));
-        ((void)(sizeof(((!pkt_empty) ? 1 : 0))), __c_stmt_expr({ if (!pkt_empty) { } else __assert_fail("!pkt_empty", __FILE__, 4720, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((rv == -202) ? 1 : 0))), __c_stmt_expr({ if (rv == -202) { } else __assert_fail("rv == NGTCP2_ERR_NOBUF", __FILE__, 4720, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((!pkt_empty) ? 1 : 0))), __c_stmt_expr({ if (!pkt_empty) { } else __assert_fail("!pkt_empty", __FILE__, 4724, __PRETTY_FUNCTION__); }));
       } else {
         rtb_entry_flags |= 4U | 256U;
         if (conn->pktns.rtb.probe_pkt_left) {
@@ -6491,7 +6495,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
   }
   nwrite = ngtcp2_ppe_final(ppe, ((void *)0));
   if (nwrite < 0) {
-    ((void)(sizeof(((ngtcp2_err_is_fatal((int)nwrite)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal((int)nwrite)) { } else __assert_fail("ngtcp2_err_is_fatal((int)nwrite)", __FILE__, 4767, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((ngtcp2_err_is_fatal((int)nwrite)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal((int)nwrite)) { } else __assert_fail("ngtcp2_err_is_fatal((int)nwrite)", __FILE__, 4771, __PRETTY_FUNCTION__); }));
     return nwrite;
   }
   ++cc->ckm->use_count;
@@ -6502,7 +6506,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     }
     rv = ngtcp2_rtb_entry_objalloc_new(&ent, hd, ((void *)0), ts, (size_t)nwrite, rtb_entry_flags, &conn->rtb_entry_objalloc);
     if (rv != 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4786, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4790, __PRETTY_FUNCTION__); }));
       return rv;
     }
     if (*pfrc != pktns->tx.frq) {
@@ -6512,7 +6516,7 @@ c_fn static ngtcp2_ssize conn_write_pkt(ngtcp2_conn * conn, ngtcp2_pkt_info * pi
     }
     rv = conn_on_pkt_sent(conn, pktns, ent);
     if (rv != 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4798, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 4802, __PRETTY_FUNCTION__); }));
       ngtcp2_rtb_entry_objalloc_del(ent, &conn->rtb_entry_objalloc, &conn->frc_objalloc, conn->mem);
       return rv;
     }
@@ -6580,6 +6584,9 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(ngtcp2_conn * conn, ngtcp2_
   switch (type) {
   case NGTCP2_PKT_INITIAL:
     pktns = conn->in_pktns;
+  if (!pktns) {
+    return -204;
+  }
   hd_flags = conn_pkt_flags_long(conn);
   scid = &conn->oscid;
   version = conn->negotiated_version ? conn->negotiated_version : conn->client_chosen_version;
@@ -6587,13 +6594,18 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(ngtcp2_conn * conn, ngtcp2_
     cc.ckm = pktns->crypto.tx.ckm;
     cc.hp_ctx = pktns->crypto.tx.hp_ctx;
   } else {
-    ((void)(sizeof(((version == conn->vneg.version) ? 1 : 0))), __c_stmt_expr({ if (version == conn->vneg.version) { } else __assert_fail("version == conn->vneg.version", __FILE__, 4866, __PRETTY_FUNCTION__); }));
+    if (version != conn->vneg.version) {
+      return -204;
+    }
     cc.ckm = conn->vneg.tx.ckm;
     cc.hp_ctx = conn->vneg.tx.hp_ctx;
   }
   break;
   case NGTCP2_PKT_HANDSHAKE:
     pktns = conn->hs_pktns;
+  if (!pktns) {
+    return -204;
+  }
   hd_flags = conn_pkt_flags_long(conn);
   scid = &conn->oscid;
   version = conn->negotiated_version;
@@ -6607,13 +6619,19 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(ngtcp2_conn * conn, ngtcp2_
   version = conn->negotiated_version;
   cc.ckm = pktns->crypto.tx.ckm;
   cc.hp_ctx = pktns->crypto.tx.hp_ctx;
+  if (!cc.ckm) {
+    return -204;
+  }
   rv = conn_handle_skip_pkt(conn, pktns, ts);
   if (rv != 0) {
     return rv;
   }
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 4896, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 4911, __func__);
+  }
+  if (!cc.ckm) {
+    return -204;
   }
   cc.aead = pktns->crypto.ctx.aead;
   cc.hp = pktns->crypto.ctx.hp;
@@ -6623,14 +6641,14 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_single_frame_pkt(ngtcp2_conn * conn, ngtcp2_
   ngtcp2_ppe_init(&ppe, dest, destlen, 0, &cc);
   rv = ngtcp2_ppe_encode_hd(&ppe, &hd);
   if (rv != 0) {
-    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4912, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4931, __PRETTY_FUNCTION__); }));
     return 0;
   }
   ngtcp2_log_tx_pkt_hd(&conn->log, &hd);
   ngtcp2_qlog_pkt_sent_start(&conn->qlog);
   rv = conn_ppe_write_frame(conn, &ppe, &hd, fr);
   if (rv != 0) {
-    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4921, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 4940, __PRETTY_FUNCTION__); }));
     return 0;
   }
   lfr.padding.type = 0U;
@@ -6803,7 +6821,7 @@ c_fn static int dcidtr_on_retire(ngtcp2_dcid * dcid, void * user_data) {
 
 c_fn static int conn_retire_active_dcid(ngtcp2_conn * conn, const ngtcp2_dcid * dcid, ngtcp2_tstamp ts) {
   int rv;
-  ((void)(sizeof(((dcid->cid.datalen) ? 1 : 0))), __c_stmt_expr({ if (dcid->cid.datalen) { } else __assert_fail("dcid->cid.datalen", __FILE__, 5148, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((dcid->cid.datalen) ? 1 : 0))), __c_stmt_expr({ if (dcid->cid.datalen) { } else __assert_fail("dcid->cid.datalen", __FILE__, 5167, __PRETTY_FUNCTION__); }));
   rv = ngtcp2_dcidtr_retire_active_dcid(&conn->dcid.dtr, dcid, ts, dcidtr_on_deactivate, conn);
   if (rv != 0) {
     return rv;
@@ -6812,9 +6830,9 @@ c_fn static int conn_retire_active_dcid(ngtcp2_conn * conn, const ngtcp2_dcid * 
 }
 
 c_fn static int conn_bind_dcid(ngtcp2_conn * conn, ngtcp2_dcid * * pdcid, const ngtcp2_path * path, ngtcp2_tstamp ts) {
-  ((void)(sizeof(((!ngtcp2_path_eq(&conn->dcid.current.ps.path, path)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_path_eq(&conn->dcid.current.ps.path, path)) { } else __assert_fail("!ngtcp2_path_eq(&conn->dcid.current.ps.path, path)", __FILE__, 5177, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->pv || !ngtcp2_path_eq(&conn->pv->dcid.ps.path, path)) ? 1 : 0))), __c_stmt_expr({ if (!conn->pv || !ngtcp2_path_eq(&conn->pv->dcid.ps.path, path)) { } else __assert_fail("!conn->pv || !ngtcp2_path_eq(&conn->pv->dcid.ps.path, path)", __FILE__, 5178, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->pv || !(conn->pv->flags & 4U) || !ngtcp2_path_eq(&conn->pv->fallback_dcid.ps.path, path)) ? 1 : 0))), __c_stmt_expr({ if (!conn->pv || !(conn->pv->flags & 4U) || !ngtcp2_path_eq(&conn->pv->fallback_dcid.ps.path, path)) { } else __assert_fail("!conn->pv || !(conn->pv->flags & NGTCP2_PV_FLAG_FALLBACK_PRESENT) || !ngtcp2_path_eq(&conn->pv->fallback_dcid.ps.path, path)", __FILE__, 5180, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!ngtcp2_path_eq(&conn->dcid.current.ps.path, path)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_path_eq(&conn->dcid.current.ps.path, path)) { } else __assert_fail("!ngtcp2_path_eq(&conn->dcid.current.ps.path, path)", __FILE__, 5196, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->pv || !ngtcp2_path_eq(&conn->pv->dcid.ps.path, path)) ? 1 : 0))), __c_stmt_expr({ if (!conn->pv || !ngtcp2_path_eq(&conn->pv->dcid.ps.path, path)) { } else __assert_fail("!conn->pv || !ngtcp2_path_eq(&conn->pv->dcid.ps.path, path)", __FILE__, 5197, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->pv || !(conn->pv->flags & 4U) || !ngtcp2_path_eq(&conn->pv->fallback_dcid.ps.path, path)) ? 1 : 0))), __c_stmt_expr({ if (!conn->pv || !(conn->pv->flags & 4U) || !ngtcp2_path_eq(&conn->pv->fallback_dcid.ps.path, path)) { } else __assert_fail("!conn->pv || !(conn->pv->flags & NGTCP2_PV_FLAG_FALLBACK_PRESENT) || !ngtcp2_path_eq(&conn->pv->fallback_dcid.ps.path, path)", __FILE__, 5199, __PRETTY_FUNCTION__); }));
   *pdcid = ngtcp2_dcidtr_find_bound_dcid(&conn->dcid.dtr, path);
   if (*pdcid) {
     return 0;
@@ -6832,11 +6850,11 @@ c_fn static int conn_bind_dcid(ngtcp2_conn * conn, ngtcp2_dcid * * pdcid, const 
 c_fn static int conn_start_pmtud(ngtcp2_conn * conn) {
   int rv;
   size_t hard_max_udp_payload_size;
-  ((void)(sizeof(((!conn->local.settings.no_pmtud) ? 1 : 0))), __c_stmt_expr({ if (!conn->local.settings.no_pmtud) { } else __assert_fail("!conn->local.settings.no_pmtud", __FILE__, 5205, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->pmtud) ? 1 : 0))), __c_stmt_expr({ if (!conn->pmtud) { } else __assert_fail("!conn->pmtud", __FILE__, 5206, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn_is_tls_handshake_completed(conn)) ? 1 : 0))), __c_stmt_expr({ if (conn_is_tls_handshake_completed(conn)) { } else __assert_fail("conn_is_tls_handshake_completed(conn)", __FILE__, 5207, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 5208, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->remote.transport_params->max_udp_payload_size >= 1200) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params->max_udp_payload_size >= 1200) { } else __assert_fail("conn->remote.transport_params->max_udp_payload_size >= NGTCP2_MAX_UDP_PAYLOAD_SIZE", __FILE__, 5210, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->local.settings.no_pmtud) ? 1 : 0))), __c_stmt_expr({ if (!conn->local.settings.no_pmtud) { } else __assert_fail("!conn->local.settings.no_pmtud", __FILE__, 5224, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->pmtud) ? 1 : 0))), __c_stmt_expr({ if (!conn->pmtud) { } else __assert_fail("!conn->pmtud", __FILE__, 5225, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn_is_tls_handshake_completed(conn)) ? 1 : 0))), __c_stmt_expr({ if (conn_is_tls_handshake_completed(conn)) { } else __assert_fail("conn_is_tls_handshake_completed(conn)", __FILE__, 5226, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 5227, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.transport_params->max_udp_payload_size >= 1200) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params->max_udp_payload_size >= 1200) { } else __assert_fail("conn->remote.transport_params->max_udp_payload_size >= NGTCP2_MAX_UDP_PAYLOAD_SIZE", __FILE__, 5229, __PRETTY_FUNCTION__); }));
   hard_max_udp_payload_size = (size_t)ngtcp2_min_unsigned_long_int((conn->remote.transport_params->max_udp_payload_size), ((uint64_t)conn->local.settings.max_tx_udp_payload_size));
   rv = ngtcp2_pmtud_new(&conn->pmtud, conn->dcid.current.max_udp_payload_size, hard_max_udp_payload_size, conn->pktns.tx.last_pkt_num + 1, conn->local.settings.pmtud_probes, conn->local.settings.pmtud_probeslen, conn->mem);
   if (rv != 0) {
@@ -6864,8 +6882,8 @@ c_fn static ngtcp2_ssize conn_write_pmtud_probe(ngtcp2_conn * conn, ngtcp2_pkt_i
   size_t probelen;
   ngtcp2_ssize nwrite;
   ngtcp2_frame lfr;
-  ((void)(sizeof(((conn->pmtud) ? 1 : 0))), __c_stmt_expr({ if (conn->pmtud) { } else __assert_fail("conn->pmtud", __FILE__, 5253, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!ngtcp2_pmtud_finished(conn->pmtud)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_pmtud_finished(conn->pmtud)) { } else __assert_fail("!ngtcp2_pmtud_finished(conn->pmtud)", __FILE__, 5254, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->pmtud) ? 1 : 0))), __c_stmt_expr({ if (conn->pmtud) { } else __assert_fail("conn->pmtud", __FILE__, 5272, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!ngtcp2_pmtud_finished(conn->pmtud)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_pmtud_finished(conn->pmtud)) { } else __assert_fail("!ngtcp2_pmtud_finished(conn->pmtud)", __FILE__, 5273, __PRETTY_FUNCTION__); }));
   if (!ngtcp2_pmtud_require_probe(conn->pmtud)) {
     return 0;
   }
@@ -6905,7 +6923,7 @@ c_fn static ngtcp2_ssize conn_write_pmtud_probe(ngtcp2_conn * conn, ngtcp2_pkt_i
   if (nwrite < 0) {
     return nwrite;
   }
-  ((void)(sizeof(((nwrite) ? 1 : 0))), __c_stmt_expr({ if (nwrite) { } else __assert_fail("nwrite", __FILE__, 5280, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((nwrite) ? 1 : 0))), __c_stmt_expr({ if (nwrite) { } else __assert_fail("nwrite", __FILE__, 5299, __PRETTY_FUNCTION__); }));
   ngtcp2_pmtud_probe_sent(conn->pmtud, ngtcp2_conn_compute_pto(conn, &conn->pktns), ts);
   return nwrite;
 }
@@ -6945,7 +6963,7 @@ c_fn static int conn_stop_pv(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
 c_fn static int conn_abort_pv(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
   ngtcp2_pv * pv = conn->pv;
   int rv;
-  ((void)(sizeof(((pv) ? 1 : 0))), __c_stmt_expr({ if (pv) { } else __assert_fail("pv", __FILE__, 5367, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((pv) ? 1 : 0))), __c_stmt_expr({ if (pv) { } else __assert_fail("pv", __FILE__, 5386, __PRETTY_FUNCTION__); }));
   if (!(pv->flags & 1U)) {
     rv = conn_call_path_validation(conn, pv, NGTCP2_PATH_VALIDATION_RESULT_ABORTED);
     if (rv != 0) {
@@ -6957,7 +6975,7 @@ c_fn static int conn_abort_pv(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
 
 c_fn static size_t conn_shape_udp_payload(const ngtcp2_conn * conn, const ngtcp2_dcid * dcid, size_t payloadlen) {
   if (conn->remote.transport_params && conn->remote.transport_params->max_udp_payload_size) {
-    ((void)(sizeof(((conn->remote.transport_params->max_udp_payload_size >= 1200) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params->max_udp_payload_size >= 1200) { } else __assert_fail("conn->remote.transport_params->max_udp_payload_size >= NGTCP2_MAX_UDP_PAYLOAD_SIZE", __FILE__, 5386, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->remote.transport_params->max_udp_payload_size >= 1200) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params->max_udp_payload_size >= 1200) { } else __assert_fail("conn->remote.transport_params->max_udp_payload_size >= NGTCP2_MAX_UDP_PAYLOAD_SIZE", __FILE__, 5405, __PRETTY_FUNCTION__); }));
     payloadlen = (size_t)ngtcp2_min_unsigned_long_int(((uint64_t)payloadlen), (conn->remote.transport_params->max_udp_payload_size));
   }
   payloadlen = ngtcp2_min_unsigned_long_int((payloadlen), (conn->local.settings.max_tx_udp_payload_size));
@@ -7431,7 +7449,7 @@ c_fn static int conn_recv_max_stream_data(ngtcp2_conn * conn, const ngtcp2_max_s
       if (ngtcp2_err_is_fatal(rv)) {
         return rv;
       }
-      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 6050, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 6069, __PRETTY_FUNCTION__); }));
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
         return -503;
       }
@@ -7526,7 +7544,7 @@ c_fn static int conn_ensure_decrypt_buffer(ngtcp2_conn * conn, size_t n) {
 c_fn static ngtcp2_ssize decrypt_pkt(uint8_t * dest, const ngtcp2_crypto_aead * aead, const uint8_t * payload, size_t payloadlen, const uint8_t * aad, size_t aadlen, int64_t pkt_num, ngtcp2_crypto_km * ckm, ngtcp2_decrypt decrypt) {
   uint8_t nonce[64];
   int rv;
-  ((void)(sizeof((((sizeof((nonce))) >= ckm->iv.len) ? 1 : 0))), __c_stmt_expr({ if ((sizeof((nonce))) >= ckm->iv.len) { } else __assert_fail("sizeof(nonce) >= ckm->iv.len", __FILE__, 6235, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((((sizeof((nonce))) >= ckm->iv.len) ? 1 : 0))), __c_stmt_expr({ if ((sizeof((nonce))) >= ckm->iv.len) { } else __assert_fail("sizeof(nonce) >= ckm->iv.len", __FILE__, 6254, __PRETTY_FUNCTION__); }));
   ngtcp2_crypto_create_nonce(nonce, ckm->iv.base, ckm->iv.len, pkt_num);
   rv = decrypt(dest, aead, &ckm->aead_ctx, payload, payloadlen, nonce, ckm->iv.len, aad, aadlen);
   if (rv != 0) {
@@ -7535,7 +7553,7 @@ c_fn static ngtcp2_ssize decrypt_pkt(uint8_t * dest, const ngtcp2_crypto_aead * 
     }
     return -502;
   }
-  ((void)(sizeof(((payloadlen >= aead->max_overhead) ? 1 : 0))), __c_stmt_expr({ if (payloadlen >= aead->max_overhead) { } else __assert_fail("payloadlen >= aead->max_overhead", __FILE__, 6249, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((payloadlen >= aead->max_overhead) ? 1 : 0))), __c_stmt_expr({ if (payloadlen >= aead->max_overhead) { } else __assert_fail("payloadlen >= aead->max_overhead", __FILE__, 6268, __PRETTY_FUNCTION__); }));
   return (ngtcp2_ssize)(payloadlen - aead->max_overhead);
 }
 
@@ -7545,7 +7563,7 @@ c_fn static ngtcp2_ssize decrypt_hp(ngtcp2_pkt_hd * hd, uint8_t * dest, const ng
   uint8_t mask[16];
   size_t i;
   int rv;
-  ((void)(sizeof(((hp_mask) ? 1 : 0))), __c_stmt_expr({ if (hp_mask) { } else __assert_fail("hp_mask", __FILE__, 6279, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((hp_mask) ? 1 : 0))), __c_stmt_expr({ if (hp_mask) { } else __assert_fail("hp_mask", __FILE__, 6298, __PRETTY_FUNCTION__); }));
   if (pkt_num_offset + 4 + 16 > pktlen) {
     return -203;
   }
@@ -7584,7 +7602,7 @@ c_fn static int conn_emit_pending_crypto_data(ngtcp2_conn * conn, ngtcp2_encrypt
   for (; ; ) {
     datalen = ngtcp2_rob_data_at(strm->rx.rob, &data, rx_offset);
     if (datalen == 0) {
-      ((void)(sizeof(((rx_offset == ngtcp2_strm_rx_offset(strm)) ? 1 : 0))), __c_stmt_expr({ if (rx_offset == ngtcp2_strm_rx_offset(strm)) { } else __assert_fail("rx_offset == ngtcp2_strm_rx_offset(strm)", __FILE__, 6344, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rx_offset == ngtcp2_strm_rx_offset(strm)) ? 1 : 0))), __c_stmt_expr({ if (rx_offset == ngtcp2_strm_rx_offset(strm)) { } else __assert_fail("rx_offset == ngtcp2_strm_rx_offset(strm)", __FILE__, 6363, __PRETTY_FUNCTION__); }));
       return 0;
     }
     offset = rx_offset;
@@ -7679,7 +7697,7 @@ c_fn static void conn_reset_congestion_state(ngtcp2_conn * conn, ngtcp2_tstamp t
 
 c_fn static int conn_server_preferred_addr_migration(const ngtcp2_conn * conn, const ngtcp2_addr * local_addr) {
   const ngtcp2_preferred_addr * paddr;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 6471, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 6490, __PRETTY_FUNCTION__); }));
   if (!conn->local.transport_params.preferred_addr_present) {
     return 0;
   }
@@ -7709,7 +7727,7 @@ c_fn static int conn_recv_path_response(ngtcp2_conn * conn, ngtcp2_path_response
   }
   rv = ngtcp2_pv_validate(pv, &ent_flags, &fr->data);
   if (rv != 0) {
-    ((void)(sizeof(((!ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_err_is_fatal(rv)) { } else __assert_fail("!ngtcp2_err_is_fatal(rv)", __FILE__, 6511, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((!ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_err_is_fatal(rv)) { } else __assert_fail("!ngtcp2_err_is_fatal(rv)", __FILE__, 6530, __PRETTY_FUNCTION__); }));
     return 0;
   }
   if (!(pv->flags & 1U)) {
@@ -7727,7 +7745,7 @@ c_fn static int conn_recv_path_response(ngtcp2_conn * conn, ngtcp2_path_response
       conn_reset_congestion_state(conn, ts);
       conn_reset_ecn_validation_state(conn);
     }
-    ((void)(sizeof(((ngtcp2_path_eq(&pv->dcid.ps.path, &conn->dcid.current.ps.path)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_path_eq(&pv->dcid.ps.path, &conn->dcid.current.ps.path)) { } else __assert_fail("ngtcp2_path_eq(&pv->dcid.ps.path, &conn->dcid.current.ps.path)", __FILE__, 6537, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((ngtcp2_path_eq(&pv->dcid.ps.path, &conn->dcid.current.ps.path)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_path_eq(&pv->dcid.ps.path, &conn->dcid.current.ps.path)) { } else __assert_fail("ngtcp2_path_eq(&pv->dcid.ps.path, &conn->dcid.current.ps.path)", __FILE__, 6556, __PRETTY_FUNCTION__); }));
     conn->dcid.current.flags |= 1U;
     if (!conn->local.settings.no_pmtud) {
       ngtcp2_conn_stop_pmtud(conn);
@@ -7746,7 +7764,7 @@ c_fn static int conn_recv_path_response(ngtcp2_conn * conn, ngtcp2_path_response
     }
   }
   if ((ent_flags & 1U) && !(pv->flags & 1U)) {
-    ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 6563, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 6582, __PRETTY_FUNCTION__); }));
     rv = ngtcp2_pv_new(&npv, &pv->dcid, conn_compute_pv_timeout(conn), 0U, &conn->log, conn->mem);
     if (rv != 0) {
       return rv;
@@ -7808,7 +7826,7 @@ c_fn static int pktns_commit_recv_pkt_num(ngtcp2_pktns * pktns, int64_t pkt_num,
   ngtcp2_acktr_increase_ecn_counts(acktr, pi);
   rv = ngtcp2_acktr_add(acktr, pkt_num, require_ack, ts);
   if (rv != 0) {
-    ((void)(sizeof(((rv != -201) ? 1 : 0))), __c_stmt_expr({ if (rv != -201) { } else __assert_fail("rv != NGTCP2_ERR_INVALID_ARGUMENT", __FILE__, 6665, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((rv != -201) ? 1 : 0))), __c_stmt_expr({ if (rv != -201) { } else __assert_fail("rv != NGTCP2_ERR_INVALID_ARGUMENT", __FILE__, 6684, __PRETTY_FUNCTION__); }));
     return rv;
   }
   return 0;
@@ -7824,7 +7842,7 @@ c_fn static int verify_token(const uint8_t * token, size_t tokenlen, const ngtcp
 c_fn static int vneg_available_versions_includes(const uint8_t * available_versions, size_t available_versionslen, uint32_t version) {
   size_t i;
   uint32_t v;
-  ((void)(sizeof(((!(available_versionslen & 3)) ? 1 : 0))), __c_stmt_expr({ if (!(available_versionslen & 3)) { } else __assert_fail("!(available_versionslen & 0x3)", __FILE__, 6697, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!(available_versionslen & 3)) ? 1 : 0))), __c_stmt_expr({ if (!(available_versionslen & 3)) { } else __assert_fail("!(available_versionslen & 0x3)", __FILE__, 6716, __PRETTY_FUNCTION__); }));
   if (available_versionslen == 0) {
     return 0;
   }
@@ -7922,7 +7940,7 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
     } while (0);
     rv = conn_buffer_pkt(conn, &conn->pktns, path, pi, pkt, pktlen, dgramlen, ts);
     if (rv != 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 6851, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 6870, __PRETTY_FUNCTION__); }));
       return rv;
     }
     return (ngtcp2_ssize)pktlen;
@@ -8126,7 +8144,7 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
   } while (0);
   rv = conn_buffer_pkt(conn, conn->in_pktns, path, pi, pkt, pktlen, dgramlen, ts);
   if (rv != 0) {
-    ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 6999, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 7018, __PRETTY_FUNCTION__); }));
     return rv;
   }
   return (ngtcp2_ssize)pktlen;
@@ -8160,7 +8178,7 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
       } while (0);
       return (ngtcp2_ssize)pktlen;
     }
-  ((void)(sizeof(((conn->in_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns) { } else __assert_fail("conn->in_pktns", __FILE__, 7012, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->in_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns) { } else __assert_fail("conn->in_pktns", __FILE__, 7031, __PRETTY_FUNCTION__); }));
   if (conn->server) {
     if (dgramlen < 1200) {
       do {
@@ -8270,7 +8288,7 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
       if (rv != 0) {
         return rv;
       }
-      ((void)(sizeof(((conn->vneg.version == hd.version) ? 1 : 0))), __c_stmt_expr({ if (conn->vneg.version == hd.version) { } else __assert_fail("conn->vneg.version == hd.version", __FILE__, 7068, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((conn->vneg.version == hd.version) ? 1 : 0))), __c_stmt_expr({ if (conn->vneg.version == hd.version) { } else __assert_fail("conn->vneg.version == hd.version", __FILE__, 7087, __PRETTY_FUNCTION__); }));
     }
   }
   pktns = conn->in_pktns;
@@ -8280,9 +8298,14 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
     ckm = pktns->crypto.rx.ckm;
     hp_ctx = &pktns->crypto.rx.hp_ctx;
   } else {
-    ((void)(sizeof(((conn->vneg.version == hd.version) ? 1 : 0))), __c_stmt_expr({ if (conn->vneg.version == hd.version) { } else __assert_fail("conn->vneg.version == hd.version", __FILE__, 7080, __PRETTY_FUNCTION__); }));
+    if (conn->vneg.version != hd.version) {
+      return -226;
+    }
     ckm = conn->vneg.rx.ckm;
     hp_ctx = &conn->vneg.rx.hp_ctx;
+  }
+  if (!ckm) {
+    return -226;
   }
   break;
   case NGTCP2_PKT_HANDSHAKE:
@@ -8348,7 +8371,7 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
     } while (0);
     rv = conn_buffer_pkt(conn, conn->hs_pktns, path, pi, pkt, pktlen, dgramlen, ts);
     if (rv != 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 7105, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 7130, __PRETTY_FUNCTION__); }));
       return rv;
     }
     return (ngtcp2_ssize)pktlen;
@@ -8360,15 +8383,15 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
   hp_ctx = &pktns->crypto.rx.hp_ctx;
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 7119, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 7144, __func__);
   }
   hp_mask = conn->callbacks.hp_mask;
   decrypt = conn->callbacks.decrypt;
   aead = &pktns->crypto.ctx.aead;
   hp = &pktns->crypto.ctx.hp;
-  ((void)(sizeof(((ckm) ? 1 : 0))), __c_stmt_expr({ if (ckm) { } else __assert_fail("ckm", __FILE__, 7127, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((hp_mask) ? 1 : 0))), __c_stmt_expr({ if (hp_mask) { } else __assert_fail("hp_mask", __FILE__, 7128, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((decrypt) ? 1 : 0))), __c_stmt_expr({ if (decrypt) { } else __assert_fail("decrypt", __FILE__, 7129, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ckm) ? 1 : 0))), __c_stmt_expr({ if (ckm) { } else __assert_fail("ckm", __FILE__, 7152, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((hp_mask) ? 1 : 0))), __c_stmt_expr({ if (hp_mask) { } else __assert_fail("hp_mask", __FILE__, 7153, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((decrypt) ? 1 : 0))), __c_stmt_expr({ if (decrypt) { } else __assert_fail("decrypt", __FILE__, 7154, __PRETTY_FUNCTION__); }));
   rv = conn_ensure_decrypt_hp_buffer(conn, (size_t)nread + 4);
   if (rv != 0) {
     return rv;
@@ -8620,7 +8643,7 @@ c_fn static ngtcp2_ssize conn_recv_handshake_pkt(ngtcp2_conn * conn, const ngtcp
   }
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 7237, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 7262, __func__);
   }
   if (payloadlen == 0) {
     if (hd.type == NGTCP2_PKT_INITIAL) {
@@ -8828,10 +8851,10 @@ c_fn static ngtcp2_ssize conn_recv_handshake_cpkt(ngtcp2_conn * conn, const ngtc
       return nread;
     }
     if (nread == 0) {
-      ((void)(sizeof(((!(pkt[0] & 128U)) ? 1 : 0))), __c_stmt_expr({ if (!(pkt[0] & 128U)) { } else __assert_fail("!(pkt[0] & NGTCP2_HEADER_FORM_BIT)", __FILE__, 7469, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!(pkt[0] & 128U)) ? 1 : 0))), __c_stmt_expr({ if (!(pkt[0] & 128U)) { } else __assert_fail("!(pkt[0] & NGTCP2_HEADER_FORM_BIT)", __FILE__, 7494, __PRETTY_FUNCTION__); }));
       return pkt - origpkt;
     }
-    ((void)(sizeof(((pktlen >= (size_t)nread) ? 1 : 0))), __c_stmt_expr({ if (pktlen >= (size_t)nread) { } else __assert_fail("pktlen >= (size_t)nread", __FILE__, 7473, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((pktlen >= (size_t)nread) ? 1 : 0))), __c_stmt_expr({ if (pktlen >= (size_t)nread) { } else __assert_fail("pktlen >= (size_t)nread", __FILE__, 7498, __PRETTY_FUNCTION__); }));
     pkt += nread;
     pktlen -= (size_t)nread;
     ++conn->cstat.pkt_recv;
@@ -8875,7 +8898,9 @@ c_fn int ngtcp2_conn_init_stream(ngtcp2_conn * conn, ngtcp2_strm * strm, int64_t
   uint64_t max_tx_offset;
   int local_stream = conn_local_stream(conn, stream_id);
   int bidi = bidi_stream(stream_id);
-  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 7495, __PRETTY_FUNCTION__); }));
+  if (!conn->remote.transport_params) {
+    return -204;
+  }
   if (bidi_stream(stream_id)) {
     if (local_stream) {
       max_rx_offset = conn->local.transport_params.initial_max_stream_data_bidi_local;
@@ -8903,7 +8928,7 @@ c_fn int ngtcp2_conn_init_stream(ngtcp2_conn * conn, ngtcp2_strm * strm, int64_t
   }
   rv = ngtcp2_map_insert(&conn->strms, (ngtcp2_map_key_type)strm->stream_id, strm);
   if (rv != 0) {
-    ((void)(sizeof(((rv != -201) ? 1 : 0))), __c_stmt_expr({ if (rv != -201) { } else __assert_fail("rv != NGTCP2_ERR_INVALID_ARGUMENT", __FILE__, 7533, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((rv != -201) ? 1 : 0))), __c_stmt_expr({ if (rv != -201) { } else __assert_fail("rv != NGTCP2_ERR_INVALID_ARGUMENT", __FILE__, 7560, __PRETTY_FUNCTION__); }));
     goto fail;
   }
   return 0;
@@ -8932,7 +8957,7 @@ c_fn static int conn_emit_pending_stream_data(ngtcp2_conn * conn, ngtcp2_strm * 
     }
     datalen = ngtcp2_rob_data_at(strm->rx.rob, &data, rx_offset);
     if (datalen == 0) {
-      ((void)(sizeof(((rx_offset == ngtcp2_strm_rx_offset(strm)) ? 1 : 0))), __c_stmt_expr({ if (rx_offset == ngtcp2_strm_rx_offset(strm)) { } else __assert_fail("rx_offset == ngtcp2_strm_rx_offset(strm)", __FILE__, 7587, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rx_offset == ngtcp2_strm_rx_offset(strm)) ? 1 : 0))), __c_stmt_expr({ if (rx_offset == ngtcp2_strm_rx_offset(strm)) { } else __assert_fail("rx_offset == ngtcp2_strm_rx_offset(strm)", __FILE__, 7614, __PRETTY_FUNCTION__); }));
       return 0;
     }
     offset = rx_offset;
@@ -8980,7 +9005,7 @@ c_fn static int conn_recv_crypto(ngtcp2_conn * conn, ngtcp2_encryption_level enc
     max_offset = (256 * 1024);
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 7677, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 7704, __func__);
   }
   if (fr_end_offset > max_offset) {
     return -229;
@@ -9083,7 +9108,7 @@ c_fn static int conn_recv_stream(ngtcp2_conn * conn, const ngtcp2_stream * fr, n
       if (ngtcp2_err_is_fatal(rv)) {
         return rv;
       }
-      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 7857, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 7884, __PRETTY_FUNCTION__); }));
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
         return -503;
       }
@@ -9168,7 +9193,7 @@ c_fn static int conn_recv_stream(ngtcp2_conn * conn, const ngtcp2_stream * fr, n
       ngtcp2_conn_extend_max_offset(conn, datalen);
     } else {
       fin = (strm->flags & 1U) && rx_offset == strm->rx.last_offset;
-      ((void)(sizeof(((fin || datalen) ? 1 : 0))), __c_stmt_expr({ if (fin || datalen) { } else __assert_fail("fin || datalen", __FILE__, 7965, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((fin || datalen) ? 1 : 0))), __c_stmt_expr({ if (fin || datalen) { } else __assert_fail("fin || datalen", __FILE__, 7992, __PRETTY_FUNCTION__); }));
       if (fin) {
         sdflags |= 1U;
         strm->flags |= 262144U;
@@ -9257,7 +9282,7 @@ c_fn static int conn_recv_reset_stream(ngtcp2_conn * conn, const ngtcp2_reset_st
       if (ngtcp2_err_is_fatal(rv)) {
         return rv;
       }
-      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 8129, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 8156, __PRETTY_FUNCTION__); }));
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
         return -503;
       }
@@ -9347,7 +9372,7 @@ c_fn static int conn_recv_stop_sending(ngtcp2_conn * conn, const ngtcp2_stop_sen
       if (ngtcp2_err_is_fatal(rv)) {
         return rv;
       }
-      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 8269, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 8296, __PRETTY_FUNCTION__); }));
       if (ngtcp2_ratelim_drain(&conn->glitch_rlim, 1, ts) != 0) {
         return -503;
       }
@@ -9703,7 +9728,7 @@ c_fn static int conn_recv_stream_data_blocked(ngtcp2_conn * conn, ngtcp2_stream_
       if (ngtcp2_err_is_fatal(rv)) {
         return rv;
       }
-      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 8815, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == -207) ? 1 : 0))), __c_stmt_expr({ if (rv == -207) { } else __assert_fail("rv == NGTCP2_ERR_STREAM_IN_USE", __FILE__, 8842, __PRETTY_FUNCTION__); }));
       return 0;
     }
     strm = ngtcp2_objalloc_strm_get(&conn->strm_objalloc);
@@ -9764,7 +9789,7 @@ c_fn static int conn_select_preferred_addr(ngtcp2_conn * conn) {
   if (ngtcp2_addr_empty(&ps.path.remote) || ngtcp2_addr_eq(&conn->dcid.current.ps.path.remote, &ps.path.remote)) {
     return 0;
   }
-  ((void)(sizeof(((conn->pv == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (conn->pv == ((void *)0)) { } else __assert_fail("conn->pv == NULL", __FILE__, 8916, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->pv == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (conn->pv == ((void *)0)) { } else __assert_fail("conn->pv == NULL", __FILE__, 8943, __PRETTY_FUNCTION__); }));
   ngtcp2_dcidtr_pop_unused(&conn->dcid.dtr, &dcid);
   ngtcp2_dcid_set_path(&dcid, &ps.path);
   rv = ngtcp2_pv_new(&pv, &dcid, conn_compute_pv_timeout(conn), 16U, &conn->log, conn->mem);
@@ -9793,7 +9818,7 @@ c_fn static int conn_recv_handshake_done(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
   conn->flags |= 128U | 16384U;
   conn->handshake_confirmed_ts = ts;
   ngtcp2_conn_discard_handshake_state(conn, ts);
-  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 8981, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 9008, __PRETTY_FUNCTION__); }));
   if (conn->remote.transport_params->preferred_addr_present) {
     rv = conn_select_preferred_addr(conn);
     if (rv != 0) {
@@ -9809,7 +9834,7 @@ c_fn static int conn_recv_handshake_done(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
 }
 
 c_fn static int conn_recv_datagram(ngtcp2_conn * conn, ngtcp2_datagram * fr) {
-  ((void)(sizeof(((conn->local.transport_params.max_datagram_frame_size) ? 1 : 0))), __c_stmt_expr({ if (conn->local.transport_params.max_datagram_frame_size) { } else __assert_fail("conn->local.transport_params.max_datagram_frame_size", __FILE__, 9012, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->local.transport_params.max_datagram_frame_size) ? 1 : 0))), __c_stmt_expr({ if (conn->local.transport_params.max_datagram_frame_size) { } else __assert_fail("conn->local.transport_params.max_datagram_frame_size", __FILE__, 9039, __PRETTY_FUNCTION__); }));
   return conn_call_recv_datagram(conn, fr);
 }
 
@@ -9843,8 +9868,8 @@ c_fn static int conn_prepare_key_update(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
     return 0;
   }
   if (conn->crypto.key_update.new_rx_ckm || conn->crypto.key_update.new_tx_ckm) {
-    ((void)(sizeof(((conn->crypto.key_update.new_rx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_rx_ckm) { } else __assert_fail("conn->crypto.key_update.new_rx_ckm", __FILE__, 9061, __PRETTY_FUNCTION__); }));
-    ((void)(sizeof(((conn->crypto.key_update.new_tx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_tx_ckm) { } else __assert_fail("conn->crypto.key_update.new_tx_ckm", __FILE__, 9062, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->crypto.key_update.new_rx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_rx_ckm) { } else __assert_fail("conn->crypto.key_update.new_rx_ckm", __FILE__, 9088, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->crypto.key_update.new_tx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_tx_ckm) { } else __assert_fail("conn->crypto.key_update.new_tx_ckm", __FILE__, 9089, __PRETTY_FUNCTION__); }));
     return 0;
   }
   secretlen = rx_ckm->secret.len;
@@ -9882,15 +9907,15 @@ c_fn static int conn_prepare_key_update(ngtcp2_conn * conn, ngtcp2_tstamp ts) {
 
 c_fn static void conn_rotate_keys(ngtcp2_conn * conn, int64_t pkt_num, int initiator) {
   ngtcp2_pktns * pktns = &conn->pktns;
-  ((void)(sizeof(((conn->crypto.key_update.new_rx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_rx_ckm) { } else __assert_fail("conn->crypto.key_update.new_rx_ckm", __FILE__, 9120, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->crypto.key_update.new_tx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_tx_ckm) { } else __assert_fail("conn->crypto.key_update.new_tx_ckm", __FILE__, 9121, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->crypto.key_update.old_rx_ckm) ? 1 : 0))), __c_stmt_expr({ if (!conn->crypto.key_update.old_rx_ckm) { } else __assert_fail("!conn->crypto.key_update.old_rx_ckm", __FILE__, 9122, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!(conn->flags & 4096U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->flags & 4096U)) { } else __assert_fail("!(conn->flags & NGTCP2_CONN_FLAG_PPE_PENDING)", __FILE__, 9123, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->crypto.key_update.new_rx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_rx_ckm) { } else __assert_fail("conn->crypto.key_update.new_rx_ckm", __FILE__, 9147, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->crypto.key_update.new_tx_ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->crypto.key_update.new_tx_ckm) { } else __assert_fail("conn->crypto.key_update.new_tx_ckm", __FILE__, 9148, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->crypto.key_update.old_rx_ckm) ? 1 : 0))), __c_stmt_expr({ if (!conn->crypto.key_update.old_rx_ckm) { } else __assert_fail("!conn->crypto.key_update.old_rx_ckm", __FILE__, 9149, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!(conn->flags & 4096U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->flags & 4096U)) { } else __assert_fail("!(conn->flags & NGTCP2_CONN_FLAG_PPE_PENDING)", __FILE__, 9150, __PRETTY_FUNCTION__); }));
   conn->crypto.key_update.old_rx_ckm = pktns->crypto.rx.ckm;
   pktns->crypto.rx.ckm = conn->crypto.key_update.new_rx_ckm;
   conn->crypto.key_update.new_rx_ckm = ((void *)0);
   pktns->crypto.rx.ckm->pkt_num = pkt_num;
-  ((void)(sizeof(((pktns->crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (pktns->crypto.tx.ckm) { } else __assert_fail("pktns->crypto.tx.ckm", __FILE__, 9131, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((pktns->crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (pktns->crypto.tx.ckm) { } else __assert_fail("pktns->crypto.tx.ckm", __FILE__, 9158, __PRETTY_FUNCTION__); }));
   conn_call_delete_crypto_aead_ctx(conn, &pktns->crypto.tx.ckm->aead_ctx);
   ngtcp2_crypto_km_del(pktns->crypto.tx.ckm, conn->mem);
   pktns->crypto.tx.ckm = conn->crypto.key_update.new_tx_ckm;
@@ -9954,7 +9979,7 @@ c_fn static int conn_recv_non_probing_pkt_on_new_path(ngtcp2_conn * conn, const 
   const ngtcp2_path_history_entry * validated_path;
   int pv_fallback_dcid_used = 0;
   int pv_dcid_used = 0;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 9221, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 9248, __PRETTY_FUNCTION__); }));
   do {
     if ((!((&conn->log))->log_write && !((&conn->log))->log_printf) || !(((&conn->log))->events & ((NGTCP2_LOG_EVENT_CON)))) {
       break;
@@ -10203,7 +10228,7 @@ c_fn static int conn_recv_delayed_handshake_pkt(ngtcp2_conn * conn, const ngtcp2
   int require_ack = 0;
   ngtcp2_pktns * pktns;
   size_t num_ack_processed = 0;
-  ((void)(sizeof(((hd->type == NGTCP2_PKT_HANDSHAKE) ? 1 : 0))), __c_stmt_expr({ if (hd->type == NGTCP2_PKT_HANDSHAKE) { } else __assert_fail("hd->type == NGTCP2_PKT_HANDSHAKE", __FILE__, 9543, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((hd->type == NGTCP2_PKT_HANDSHAKE) ? 1 : 0))), __c_stmt_expr({ if (hd->type == NGTCP2_PKT_HANDSHAKE) { } else __assert_fail("hd->type == NGTCP2_PKT_HANDSHAKE", __FILE__, 9570, __PRETTY_FUNCTION__); }));
   pktns = conn->hs_pktns;
   if (payloadlen == 0) {
     return -203;
@@ -10405,7 +10430,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
       if (hd.version != conn->negotiated_version) {
         return -226;
       }
-    if (!conn->hs_pktns) {
+    if (!conn->hs_pktns || !conn->hs_pktns->crypto.rx.ckm) {
       do {
         if ((!((&conn->log))->log_write && !((&conn->log))->log_printf) || !(((&conn->log))->events & ((NGTCP2_LOG_EVENT_PKT)))) {
           break;
@@ -10446,7 +10471,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
       if (!conn->server || hd.version != conn->client_chosen_version) {
         return -226;
       }
-    if (!conn->early.ckm || !conn->pktns.crypto.tx.ckm) {
+    if (!conn->early.ckm || !conn->pktns.crypto.tx.ckm || !conn->remote.transport_params) {
       return (ngtcp2_ssize)pktlen;
     }
     pktns = &conn->pktns;
@@ -10527,6 +10552,12 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
     aead = &pktns->crypto.ctx.aead;
     hp = &pktns->crypto.ctx.hp;
     ckm = pktns->crypto.rx.ckm;
+    if (!ckm) {
+      return -226;
+    }
+    if (!conn->remote.transport_params) {
+      return -215;
+    }
     hp_ctx = &pktns->crypto.rx.hp_ctx;
     hp_mask = conn->callbacks.hp_mask;
     decrypt = conn->callbacks.decrypt;
@@ -10612,7 +10643,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
     return rv;
   }
   if (key_phase_bit_changed) {
-    ((void)(sizeof(((hd.type == NGTCP2_PKT_1RTT) ? 1 : 0))), __c_stmt_expr({ if (hd.type == NGTCP2_PKT_1RTT) { } else __assert_fail("hd.type == NGTCP2_PKT_1RTT", __FILE__, 9856, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((hd.type == NGTCP2_PKT_1RTT) ? 1 : 0))), __c_stmt_expr({ if (hd.type == NGTCP2_PKT_1RTT) { } else __assert_fail("hd.type == NGTCP2_PKT_1RTT", __FILE__, 9890, __PRETTY_FUNCTION__); }));
     do {
       if ((!((&conn->log))->log_write && !((&conn->log))->log_printf) || !(((&conn->log))->events & ((NGTCP2_LOG_EVENT_PKT)))) {
         break;
@@ -10673,7 +10704,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
       }
     } else
       if (pktns->acktr.max_pkt_num < hd.pkt_num) {
-        ((void)(sizeof(((ckm->pkt_num < hd.pkt_num) ? 1 : 0))), __c_stmt_expr({ if (ckm->pkt_num < hd.pkt_num) { } else __assert_fail("ckm->pkt_num < hd.pkt_num", __FILE__, 9869, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ckm->pkt_num < hd.pkt_num) ? 1 : 0))), __c_stmt_expr({ if (ckm->pkt_num < hd.pkt_num) { } else __assert_fail("ckm->pkt_num < hd.pkt_num", __FILE__, 9903, __PRETTY_FUNCTION__); }));
         if (!conn->crypto.key_update.new_rx_ckm) {
           do {
             if ((!((&conn->log))->log_write && !((&conn->log))->log_printf) || !(((&conn->log))->events & ((NGTCP2_LOG_EVENT_PKT)))) {
@@ -10743,7 +10774,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
     if (ngtcp2_err_is_fatal((int)nwrite)) {
       return nwrite;
     }
-    ((void)(sizeof(((-218 == nwrite) ? 1 : 0))), __c_stmt_expr({ if (-218 == nwrite) { } else __assert_fail("NGTCP2_ERR_DECRYPT == nwrite", __FILE__, 9897, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((-218 == nwrite) ? 1 : 0))), __c_stmt_expr({ if (-218 == nwrite) { } else __assert_fail("NGTCP2_ERR_DECRYPT == nwrite", __FILE__, 9931, __PRETTY_FUNCTION__); }));
     if (++conn->crypto.decryption_failure_count >= (hd.type == NGTCP2_PKT_0RTT ? conn->early.ctx.max_decryption_failure : pktns->crypto.ctx.max_decryption_failure)) {
       return -233;
     }
@@ -10947,7 +10978,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
       }
     break;
     default:
-      ngtcp2_unreachable_fail("ngtcp2_conn.c", 9976, __func__);
+      ngtcp2_unreachable_fail("ngtcp2_conn.c", 10010, __func__);
     }
   } else {
     rv = conn_verify_dcid(conn, &scid_seq, &hd);
@@ -10998,7 +11029,7 @@ c_fn static ngtcp2_ssize conn_recv_pkt(ngtcp2_conn * conn, const ngtcp2_path * p
       if ((hd.flags & 1U) && hd.type == NGTCP2_PKT_0RTT) {
         return -203;
       }
-    ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 10008, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 10042, __PRETTY_FUNCTION__); }));
     assign_recved_ack_delay_unscaled(&fr.ack, conn->remote.transport_params->ack_delay_exponent);
     rv = ngtcp2_pkt_validate_ack(&fr.ack, conn->local.settings.initial_pkt_num);
     if (rv != 0) {
@@ -11382,7 +11413,7 @@ c_fn static int conn_process_buffered_handshake_pkt(ngtcp2_conn * conn, ngtcp2_t
 
 c_fn static void conn_sync_stream_id_limit(ngtcp2_conn * conn) {
   ngtcp2_transport_params * params = conn->remote.transport_params;
-  ((void)(sizeof(((params) ? 1 : 0))), __c_stmt_expr({ if (params) { } else __assert_fail("params", __FILE__, 10388, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((params) ? 1 : 0))), __c_stmt_expr({ if (params) { } else __assert_fail("params", __FILE__, 10422, __PRETTY_FUNCTION__); }));
   conn->tx.bidi.max_streams = params->initial_max_streams_bidi;
   conn->tx.uni.max_streams = params->initial_max_streams_uni;
 }
@@ -11393,7 +11424,7 @@ c_fn static int strm_set_max_offset(void * data, void * ptr) {
   ngtcp2_strm * strm = data;
   uint64_t max_offset;
   int rv;
-  ((void)(sizeof(((params) ? 1 : 0))), __c_stmt_expr({ if (params) { } else __assert_fail("params", __FILE__, 10401, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((params) ? 1 : 0))), __c_stmt_expr({ if (params) { } else __assert_fail("params", __FILE__, 10435, __PRETTY_FUNCTION__); }));
   if (!conn_local_stream(conn, strm->stream_id)) {
     return 0;
   }
@@ -11505,7 +11536,7 @@ c_fn static int conn_recv_cpkt(ngtcp2_conn * conn, const ngtcp2_path * path, con
       }
       return (int)nread;
     }
-    ((void)(sizeof(((pktlen >= (size_t)nread) ? 1 : 0))), __c_stmt_expr({ if (pktlen >= (size_t)nread) { } else __assert_fail("pktlen >= (size_t)nread", __FILE__, 10533, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((pktlen >= (size_t)nread) ? 1 : 0))), __c_stmt_expr({ if (pktlen >= (size_t)nread) { } else __assert_fail("pktlen >= (size_t)nread", __FILE__, 10567, __PRETTY_FUNCTION__); }));
     pkt += nread;
     pktlen -= (size_t)nread;
     ++conn->cstat.pkt_recv;
@@ -11547,7 +11578,7 @@ c_fn static int conn_enqueue_handshake_done(ngtcp2_conn * conn) {
   ngtcp2_pktns * pktns = &conn->pktns;
   ngtcp2_frame_chain * nfrc;
   int rv;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 10556, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 10590, __PRETTY_FUNCTION__); }));
   rv = ngtcp2_frame_chain_objalloc_new(&nfrc, &conn->frc_objalloc);
   if (rv != 0) {
     return rv;
@@ -11572,7 +11603,7 @@ c_fn static ngtcp2_ssize conn_read_handshake(ngtcp2_conn * conn, const ngtcp2_pa
   if (conn->state == NGTCP2_CS_CLIENT_INITIAL) {
     return (ngtcp2_ssize)pktlen;
   }
-  ((void)(sizeof(((conn->hs_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->hs_pktns) { } else __assert_fail("conn->hs_pktns", __FILE__, 10609, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->hs_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->hs_pktns) { } else __assert_fail("conn->hs_pktns", __FILE__, 10643, __PRETTY_FUNCTION__); }));
   if (conn->hs_pktns->crypto.rx.ckm && conn->in_pktns) {
     rv = conn_process_buffered_handshake_pkt(conn, ts);
     if (rv != 0) {
@@ -11608,7 +11639,7 @@ c_fn static ngtcp2_ssize conn_read_handshake(ngtcp2_conn * conn, const ngtcp2_pa
     return -232;
   }
   if (conn->early.ckm) {
-    ((void)(sizeof(((conn->in_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns) { } else __assert_fail("conn->in_pktns", __FILE__, 10665, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->in_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns) { } else __assert_fail("conn->in_pktns", __FILE__, 10699, __PRETTY_FUNCTION__); }));
     rv = conn_process_buffered_protected_pkt(conn, conn->in_pktns, ts);
     if (rv != 0) {
       return rv;
@@ -11669,7 +11700,7 @@ c_fn static ngtcp2_ssize conn_read_handshake(ngtcp2_conn * conn, const ngtcp2_pa
       } while (0);
       rv = conn_buffer_pkt(conn, &conn->pktns, path, pi, pkt + nread, pktlen - (size_t)nread, pktlen, ts);
       if (rv != 0) {
-        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 10723, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((ngtcp2_err_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal(rv)) { } else __assert_fail("ngtcp2_err_is_fatal(rv)", __FILE__, 10757, __PRETTY_FUNCTION__); }));
         return rv;
       }
       return (ngtcp2_ssize)pktlen;
@@ -11794,7 +11825,7 @@ c_fn int ngtcp2_conn_read_pkt_versioned(ngtcp2_conn * conn, const ngtcp2_path * 
   if ((size_t)nread == pktlen) {
     return 0;
   }
-  ((void)(sizeof(((conn->pktns.crypto.rx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.rx.ckm) { } else __assert_fail("conn->pktns.crypto.rx.ckm", __FILE__, 10842, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->pktns.crypto.rx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.rx.ckm) { } else __assert_fail("conn->pktns.crypto.rx.ckm", __FILE__, 10876, __PRETTY_FUNCTION__); }));
   pkt += nread;
   pktlen -= (size_t)nread;
   break;
@@ -11839,7 +11870,7 @@ c_fn int ngtcp2_conn_read_pkt_versioned(ngtcp2_conn * conn, const ngtcp2_path * 
   if ((size_t)nread == pktlen) {
     return 0;
   }
-  ((void)(sizeof(((conn->pktns.crypto.rx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.rx.ckm) { } else __assert_fail("conn->pktns.crypto.rx.ckm", __FILE__, 10873, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->pktns.crypto.rx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.rx.ckm) { } else __assert_fail("conn->pktns.crypto.rx.ckm", __FILE__, 10907, __PRETTY_FUNCTION__); }));
   pkt += nread;
   pktlen -= (size_t)nread;
   break;
@@ -11854,7 +11885,7 @@ c_fn int ngtcp2_conn_read_pkt_versioned(ngtcp2_conn * conn, const ngtcp2_path * 
   }
   break;
   default:
-    ngtcp2_unreachable_fail("ngtcp2_conn.c", 10890, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_conn.c", 10924, __func__);
   }
   rv = conn_recv_cpkt(conn, path, pi, pkt, pktlen, ts);
   if (rv != 0) {
@@ -11916,8 +11947,8 @@ c_fn static int conn_handshake_probe_left(const ngtcp2_conn * conn) {
 
 c_fn static int conn_validate_early_transport_params_limits(const ngtcp2_conn * conn) {
   const ngtcp2_transport_params * params = conn->remote.transport_params;
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 11001, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((params) ? 1 : 0))), __c_stmt_expr({ if (params) { } else __assert_fail("params", __FILE__, 11002, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 11035, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((params) ? 1 : 0))), __c_stmt_expr({ if (params) { } else __assert_fail("params", __FILE__, 11036, __PRETTY_FUNCTION__); }));
   if (conn->early.transport_params.active_connection_id_limit > params->active_connection_id_limit || conn->early.transport_params.initial_max_data > params->initial_max_data || conn->early.transport_params.initial_max_stream_data_bidi_local > params->initial_max_stream_data_bidi_local || conn->early.transport_params.initial_max_stream_data_bidi_remote > params->initial_max_stream_data_bidi_remote || conn->early.transport_params.initial_max_stream_data_uni > params->initial_max_stream_data_uni || conn->early.transport_params.initial_max_streams_bidi > params->initial_max_streams_bidi || conn->early.transport_params.initial_max_streams_uni > params->initial_max_streams_uni || conn->early.transport_params.max_datagram_frame_size > params->max_datagram_frame_size) {
     return -203;
   }
@@ -11952,7 +11983,7 @@ c_fn static ngtcp2_ssize conn_write_handshake(ngtcp2_conn * conn, ngtcp2_pkt_inf
   if (pending_early_datalen) {
     early_spktlen = conn_retransmit_retry_early(conn, pi, dest + nwrite, destlen - (size_t)nwrite, (size_t)nwrite, wflags | (nwrite ? 1U : 0U), ts);
     if (early_spktlen < 0) {
-      ((void)(sizeof(((ngtcp2_err_is_fatal((int)early_spktlen)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal((int)early_spktlen)) { } else __assert_fail("ngtcp2_err_is_fatal((int)early_spktlen)", __FILE__, 11089, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((ngtcp2_err_is_fatal((int)early_spktlen)) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_err_is_fatal((int)early_spktlen)) { } else __assert_fail("ngtcp2_err_is_fatal((int)early_spktlen)", __FILE__, 11123, __PRETTY_FUNCTION__); }));
       return early_spktlen;
     }
   }
@@ -12012,9 +12043,9 @@ c_fn static ngtcp2_ssize conn_write_handshake(ngtcp2_conn * conn, ngtcp2_pkt_inf
     return rv;
   }
   conn->state = NGTCP2_CS_POST_HANDSHAKE;
-  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 11179, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.transport_params) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.transport_params) { } else __assert_fail("conn->remote.transport_params", __FILE__, 11213, __PRETTY_FUNCTION__); }));
   if (conn->remote.transport_params->stateless_reset_token_present && conn->dcid.current.seq == 0) {
-    ((void)(sizeof(((!(conn->dcid.current.flags & 2U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->dcid.current.flags & 2U)) { } else __assert_fail("!(conn->dcid.current.flags & NGTCP2_DCID_FLAG_TOKEN_PRESENT)", __FILE__, 11183, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((!(conn->dcid.current.flags & 2U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->dcid.current.flags & 2U)) { } else __assert_fail("!(conn->dcid.current.flags & NGTCP2_DCID_FLAG_TOKEN_PRESENT)", __FILE__, 11217, __PRETTY_FUNCTION__); }));
     memcpy(token.data, conn->remote.transport_params->stateless_reset_token, (sizeof((token.data))));
     ngtcp2_dcid_set_token(&conn->dcid.current, &token);
   }
@@ -12074,7 +12105,7 @@ c_fn static ngtcp2_ssize conn_client_write_handshake(ngtcp2_conn * conn, ngtcp2_
   int ppe_pending = (conn->flags & 4096U) != 0;
   uint32_t version;
   int no_cwnd;
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 11283, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 11317, __PRETTY_FUNCTION__); }));
   if (vmsg) {
     switch (vmsg->type) {
     case NGTCP2_VMSG_TYPE_STREAM:
@@ -12117,9 +12148,9 @@ c_fn static ngtcp2_ssize conn_client_write_handshake(ngtcp2_conn * conn, ngtcp2_
       wflags |= 1U;
     }
   } else {
-    ((void)(sizeof(((!conn->pktns.crypto.rx.ckm) ? 1 : 0))), __c_stmt_expr({ if (!conn->pktns.crypto.rx.ckm) { } else __assert_fail("!conn->pktns.crypto.rx.ckm", __FILE__, 11346, __PRETTY_FUNCTION__); }));
-    ((void)(sizeof(((!conn->pktns.crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (!conn->pktns.crypto.tx.ckm) { } else __assert_fail("!conn->pktns.crypto.tx.ckm", __FILE__, 11347, __PRETTY_FUNCTION__); }));
-    ((void)(sizeof(((conn->early.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->early.ckm) { } else __assert_fail("conn->early.ckm", __FILE__, 11348, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((!conn->pktns.crypto.rx.ckm) ? 1 : 0))), __c_stmt_expr({ if (!conn->pktns.crypto.rx.ckm) { } else __assert_fail("!conn->pktns.crypto.rx.ckm", __FILE__, 11380, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((!conn->pktns.crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (!conn->pktns.crypto.tx.ckm) { } else __assert_fail("!conn->pktns.crypto.tx.ckm", __FILE__, 11381, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->early.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->early.ckm) { } else __assert_fail("conn->early.ckm", __FILE__, 11382, __PRETTY_FUNCTION__); }));
     spktlen = conn->pkt.hs_spktlen;
   }
   dest += spktlen;
@@ -12201,7 +12232,7 @@ c_fn int ngtcp2_accept(ngtcp2_pkt_hd * dest, const uint8_t * pkt, size_t pktlen)
 c_fn int ngtcp2_conn_install_initial_key(ngtcp2_conn * conn, const ngtcp2_crypto_aead_ctx * rx_aead_ctx, const uint8_t * rx_iv, const ngtcp2_crypto_cipher_ctx * rx_hp_ctx, const ngtcp2_crypto_aead_ctx * tx_aead_ctx, const uint8_t * tx_iv, const ngtcp2_crypto_cipher_ctx * tx_hp_ctx, size_t ivlen) {
   ngtcp2_pktns * pktns = conn->in_pktns;
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11446, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11480, __PRETTY_FUNCTION__); }));
   if (!pktns) {
     return -204;
   }
@@ -12238,7 +12269,7 @@ c_fn int ngtcp2_conn_install_initial_key(ngtcp2_conn * conn, const ngtcp2_crypto
 
 c_fn int ngtcp2_conn_install_vneg_initial_key(ngtcp2_conn * conn, uint32_t version, const ngtcp2_crypto_aead_ctx * rx_aead_ctx, const uint8_t * rx_iv, const ngtcp2_crypto_cipher_ctx * rx_hp_ctx, const ngtcp2_crypto_aead_ctx * tx_aead_ctx, const uint8_t * tx_iv, const ngtcp2_crypto_cipher_ctx * tx_hp_ctx, size_t ivlen) {
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11502, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11536, __PRETTY_FUNCTION__); }));
   conn_call_delete_crypto_cipher_ctx(conn, &conn->vneg.rx.hp_ctx);
   conn->vneg.rx.hp_ctx.native_handle = ((void *)0);
   if (conn->vneg.rx.ckm) {
@@ -12253,6 +12284,7 @@ c_fn int ngtcp2_conn_install_vneg_initial_key(ngtcp2_conn * conn, uint32_t versi
     ngtcp2_crypto_km_del(conn->vneg.tx.ckm, conn->mem);
     conn->vneg.tx.ckm = ((void *)0);
   }
+  conn->vneg.version = 0;
   rv = ngtcp2_crypto_km_new(&conn->vneg.rx.ckm, ((void *)0), 0, ((void *)0), rx_iv, ivlen, conn->mem);
   if (rv != 0) {
     return rv;
@@ -12274,7 +12306,7 @@ c_fn int ngtcp2_conn_install_vneg_initial_key(ngtcp2_conn * conn, uint32_t versi
 c_fn int ngtcp2_conn_install_rx_handshake_key(ngtcp2_conn * conn, const ngtcp2_crypto_aead_ctx * aead_ctx, const uint8_t * iv, size_t ivlen, const ngtcp2_crypto_cipher_ctx * hp_ctx) {
   ngtcp2_pktns * pktns = conn->hs_pktns;
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11554, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11590, __PRETTY_FUNCTION__); }));
   if (!pktns || pktns->crypto.rx.hp_ctx.native_handle || pktns->crypto.rx.ckm) {
     return -204;
   }
@@ -12296,7 +12328,7 @@ c_fn int ngtcp2_conn_install_rx_handshake_key(ngtcp2_conn * conn, const ngtcp2_c
 c_fn int ngtcp2_conn_install_tx_handshake_key(ngtcp2_conn * conn, const ngtcp2_crypto_aead_ctx * aead_ctx, const uint8_t * iv, size_t ivlen, const ngtcp2_crypto_cipher_ctx * hp_ctx) {
   ngtcp2_pktns * pktns = conn->hs_pktns;
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11585, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11621, __PRETTY_FUNCTION__); }));
   if (!pktns || pktns->crypto.tx.hp_ctx.native_handle || pktns->crypto.tx.ckm) {
     return -204;
   }
@@ -12325,7 +12357,7 @@ c_fn int ngtcp2_conn_install_tx_handshake_key(ngtcp2_conn * conn, const ngtcp2_c
 
 c_fn int ngtcp2_conn_install_0rtt_key(ngtcp2_conn * conn, const ngtcp2_crypto_aead_ctx * aead_ctx, const uint8_t * iv, size_t ivlen, const ngtcp2_crypto_cipher_ctx * hp_ctx) {
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11629, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11665, __PRETTY_FUNCTION__); }));
   if (conn->early.ckm) {
     conn_call_delete_crypto_aead_ctx(conn, &conn->early.ckm->aead_ctx);
     ngtcp2_crypto_km_del(conn->early.ckm, conn->mem);
@@ -12359,7 +12391,7 @@ c_fn int ngtcp2_conn_install_0rtt_key(ngtcp2_conn * conn, const ngtcp2_crypto_ae
 c_fn int ngtcp2_conn_install_rx_key(ngtcp2_conn * conn, const uint8_t * secret, size_t secretlen, const ngtcp2_crypto_aead_ctx * aead_ctx, const uint8_t * iv, size_t ivlen, const ngtcp2_crypto_cipher_ctx * hp_ctx) {
   ngtcp2_pktns * pktns = &conn->pktns;
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11681, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11717, __PRETTY_FUNCTION__); }));
   if (pktns->crypto.rx.hp_ctx.native_handle || pktns->crypto.rx.ckm) {
     return -204;
   }
@@ -12393,7 +12425,7 @@ c_fn int ngtcp2_conn_install_rx_key(ngtcp2_conn * conn, const uint8_t * secret, 
 c_fn int ngtcp2_conn_install_tx_key(ngtcp2_conn * conn, const uint8_t * secret, size_t secretlen, const ngtcp2_crypto_aead_ctx * aead_ctx, const uint8_t * iv, size_t ivlen, const ngtcp2_crypto_cipher_ctx * hp_ctx) {
   ngtcp2_pktns * pktns = &conn->pktns;
   int rv;
-  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11732, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ivlen >= 8) ? 1 : 0))), __c_stmt_expr({ if (ivlen >= 8) { } else __assert_fail("ivlen >= 8", __FILE__, 11768, __PRETTY_FUNCTION__); }));
   if (pktns->crypto.tx.hp_ctx.native_handle || pktns->crypto.tx.ckm) {
     return -204;
   }
@@ -12693,14 +12725,14 @@ c_fn static int conn_client_validate_transport_params(const ngtcp2_conn * conn, 
     if (conn->negotiated_version != params->version_info.chosen_version) {
       return -237;
     }
-    ((void)(sizeof(((vneg_available_versions_includes(conn->vneg.available_versions, conn->vneg.available_versionslen, conn->negotiated_version)) ? 1 : 0))), __c_stmt_expr({ if (vneg_available_versions_includes(conn->vneg.available_versions, conn->vneg.available_versionslen, conn->negotiated_version)) { } else __assert_fail("vneg_available_versions_includes(conn->vneg.available_versions, conn->vneg.available_versionslen, conn->negotiated_version)", __FILE__, 12120, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((vneg_available_versions_includes(conn->vneg.available_versions, conn->vneg.available_versionslen, conn->negotiated_version)) ? 1 : 0))), __c_stmt_expr({ if (vneg_available_versions_includes(conn->vneg.available_versions, conn->vneg.available_versionslen, conn->negotiated_version)) { } else __assert_fail("vneg_available_versions_includes(conn->vneg.available_versions, conn->vneg.available_versionslen, conn->negotiated_version)", __FILE__, 12156, __PRETTY_FUNCTION__); }));
   } else
     if (conn->client_chosen_version != conn->negotiated_version) {
       return -237;
     }
   if (conn->local.settings.original_version != conn->client_chosen_version) {
     if (!params->version_info_present) {
-      ((void)(sizeof(((conn->client_chosen_version == conn->negotiated_version) ? 1 : 0))), __c_stmt_expr({ if (conn->client_chosen_version == conn->negotiated_version) { } else __assert_fail("conn->client_chosen_version == conn->negotiated_version", __FILE__, 12128, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((conn->client_chosen_version == conn->negotiated_version) ? 1 : 0))), __c_stmt_expr({ if (conn->client_chosen_version == conn->negotiated_version) { } else __assert_fail("conn->client_chosen_version == conn->negotiated_version", __FILE__, 12164, __PRETTY_FUNCTION__); }));
       if (conn->client_chosen_version == ((uint32_t)1U)) {
         return 0;
       }
@@ -12720,13 +12752,14 @@ c_fn static int conn_client_validate_transport_params(const ngtcp2_conn * conn, 
 }
 
 c_fn uint32_t ngtcp2_conn_server_negotiate_version(ngtcp2_conn * conn, const ngtcp2_version_info * version_info) {
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 12172, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->client_chosen_version == version_info->chosen_version) ? 1 : 0))), __c_stmt_expr({ if (conn->client_chosen_version == version_info->chosen_version) { } else __assert_fail("conn->client_chosen_version == version_info->chosen_version", __FILE__, 12173, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 12208, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->client_chosen_version == version_info->chosen_version) ? 1 : 0))), __c_stmt_expr({ if (conn->client_chosen_version == version_info->chosen_version) { } else __assert_fail("conn->client_chosen_version == version_info->chosen_version", __FILE__, 12209, __PRETTY_FUNCTION__); }));
   return select_preferred_version(conn->vneg.preferred_versions, conn->vneg.preferred_versionslen, version_info->chosen_version, version_info->available_versions, version_info->available_versionslen, version_info->chosen_version);
 }
 
 c_fn int ngtcp2_conn_set_remote_transport_params(ngtcp2_conn * conn, const ngtcp2_transport_params * params) {
   const ngtcp2_preferred_addr * paddr;
+  ngtcp2_transport_params * new_params;
   ngtcp2_stateless_reset_token token;
   int rv;
   if (conn->flags & 4U) {
@@ -12759,7 +12792,12 @@ c_fn int ngtcp2_conn_set_remote_transport_params(ngtcp2_conn * conn, const ngtcp
       if (conn->negotiated_version != conn->client_chosen_version) {
         rv = conn_call_version_negotiation(conn, conn->negotiated_version, &conn->rcid);
         if (rv != 0) {
+          conn->negotiated_version = 0;
           return rv;
+        }
+        if (conn->vneg.version != conn->negotiated_version || !conn->vneg.tx.ckm || !conn->vneg.rx.ckm) {
+          conn->negotiated_version = 0;
+          return -502;
         }
       }
     } else {
@@ -12799,7 +12837,7 @@ c_fn int ngtcp2_conn_set_remote_transport_params(ngtcp2_conn * conn, const ngtcp
       return rv;
     }
     if (params->preferred_addr_present) {
-      ((void)(sizeof(((!ngtcp2_dcidtr_unused_full(&conn->dcid.dtr)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_dcidtr_unused_full(&conn->dcid.dtr)) { } else __assert_fail("!ngtcp2_dcidtr_unused_full(&conn->dcid.dtr)", __FILE__, 12266, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!ngtcp2_dcidtr_unused_full(&conn->dcid.dtr)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_dcidtr_unused_full(&conn->dcid.dtr)) { } else __assert_fail("!ngtcp2_dcidtr_unused_full(&conn->dcid.dtr)", __FILE__, 12309, __PRETTY_FUNCTION__); }));
       rv = ngtcp2_gaptr_push(&conn->dcid.seqgap, 1, 1);
       if (rv != 0) {
         return rv;
@@ -12812,16 +12850,16 @@ c_fn int ngtcp2_conn_set_remote_transport_params(ngtcp2_conn * conn, const ngtcp
   ngtcp2_log_remote_tp(&conn->log, params);
   ngtcp2_qlog_parameters_set_transport_params(&conn->qlog, params, NGTCP2_QLOG_INITIATOR_REMOTE);
   if ((conn->server && conn->pktns.crypto.tx.ckm) || (!conn->server && conn->pktns.crypto.rx.ckm)) {
-    ngtcp2_transport_params_del(conn->remote.transport_params, conn->mem);
-    conn->remote.transport_params = ((void *)0);
-    rv = ngtcp2_transport_params_copy_new(&conn->remote.transport_params, params, conn->mem);
+    rv = ngtcp2_transport_params_copy_new(&new_params, params, conn->mem);
     if (rv != 0) {
       return rv;
     }
+    ngtcp2_transport_params_del(conn->remote.transport_params, conn->mem);
+    conn->remote.transport_params = new_params;
     conn_sync_stream_id_limit(conn);
     conn->tx.max_offset = conn->remote.transport_params->initial_max_data;
   } else {
-    ((void)(sizeof(((!conn->remote.pending_transport_params) ? 1 : 0))), __c_stmt_expr({ if (!conn->remote.pending_transport_params) { } else __assert_fail("!conn->remote.pending_transport_params", __FILE__, 12297, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((!conn->remote.pending_transport_params) ? 1 : 0))), __c_stmt_expr({ if (!conn->remote.pending_transport_params) { } else __assert_fail("!conn->remote.pending_transport_params", __FILE__, 12339, __PRETTY_FUNCTION__); }));
     rv = ngtcp2_transport_params_copy_new(&conn->remote.pending_transport_params, params, conn->mem);
     if (rv != 0) {
       return rv;
@@ -12926,9 +12964,9 @@ c_fn int ngtcp2_conn_set_0rtt_remote_transport_params(ngtcp2_conn * conn, const 
 c_fn int ngtcp2_conn_set_local_transport_params_versioned(ngtcp2_conn * conn, int transport_params_version, const ngtcp2_transport_params * params) {
   ngtcp2_transport_params paramsbuf;
   params = ngtcp2_transport_params_convert_to_latest(&paramsbuf, transport_params_version, params);
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 12468, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((params->active_connection_id_limit >= 2) ? 1 : 0))), __c_stmt_expr({ if (params->active_connection_id_limit >= 2) { } else __assert_fail("params->active_connection_id_limit >= NGTCP2_DEFAULT_ACTIVE_CONNECTION_ID_LIMIT", __FILE__, 12470, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((params->active_connection_id_limit <= 8) ? 1 : 0))), __c_stmt_expr({ if (params->active_connection_id_limit <= 8) { } else __assert_fail("params->active_connection_id_limit <= NGTCP2_DCIDTR_MAX_UNUSED_DCID_SIZE", __FILE__, 12472, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 12510, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((params->active_connection_id_limit >= 2) ? 1 : 0))), __c_stmt_expr({ if (params->active_connection_id_limit >= 2) { } else __assert_fail("params->active_connection_id_limit >= NGTCP2_DEFAULT_ACTIVE_CONNECTION_ID_LIMIT", __FILE__, 12512, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((params->active_connection_id_limit <= 8) ? 1 : 0))), __c_stmt_expr({ if (params->active_connection_id_limit <= 8) { } else __assert_fail("params->active_connection_id_limit <= NGTCP2_DCIDTR_MAX_UNUSED_DCID_SIZE", __FILE__, 12514, __PRETTY_FUNCTION__); }));
   if (params->ack_delay_exponent > 20) {
     return -201;
   }
@@ -12944,7 +12982,7 @@ c_fn int ngtcp2_conn_commit_local_transport_params(ngtcp2_conn * conn) {
   ngtcp2_transport_params * params = &conn->local.transport_params;
   ngtcp2_scid * scident;
   int rv;
-  ((void)(sizeof(((1 == ngtcp2_ksl_len(&conn->scid.set)) ? 1 : 0))), __c_stmt_expr({ if (1 == ngtcp2_ksl_len(&conn->scid.set)) { } else __assert_fail("1 == ngtcp2_ksl_len(&conn->scid.set)", __FILE__, 12493, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((1 == ngtcp2_ksl_len(&conn->scid.set)) ? 1 : 0))), __c_stmt_expr({ if (1 == ngtcp2_ksl_len(&conn->scid.set)) { } else __assert_fail("1 == ngtcp2_ksl_len(&conn->scid.set)", __FILE__, 12535, __PRETTY_FUNCTION__); }));
   params->initial_scid = conn->oscid;
   params->initial_scid_present = 1;
   if (conn->oscid.datalen == 0) {
@@ -13064,7 +13102,7 @@ c_fn static ngtcp2_ssize conn_write_vmsg_wrapper(ngtcp2_conn * conn, ngtcp2_path
   if (nwrite < 0) {
     return nwrite;
   }
-  ((void)(sizeof((((size_t)nwrite <= destlen) ? 1 : 0))), __c_stmt_expr({ if ((size_t)nwrite <= destlen) { } else __assert_fail("(size_t)nwrite <= destlen", __FILE__, 12665, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((((size_t)nwrite <= destlen) ? 1 : 0))), __c_stmt_expr({ if ((size_t)nwrite <= destlen) { } else __assert_fail("(size_t)nwrite <= destlen", __FILE__, 12707, __PRETTY_FUNCTION__); }));
   if (cstat->bytes_in_flight >= cstat->cwnd) {
     conn->rst.is_cwnd_limited = 1;
   } else
@@ -13185,7 +13223,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn * conn, ngtcp2_path * path,
   case NGTCP2_CS_CLIENT_INITIAL:
   case NGTCP2_CS_CLIENT_WAIT_HANDSHAKE:
     if (!conn_pacing_pkt_tx_allowed(conn, ts)) {
-      ((void)(sizeof(((!ppe_pending) ? 1 : 0))), __c_stmt_expr({ if (!ppe_pending) { } else __assert_fail("!ppe_pending", __FILE__, 12859, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!ppe_pending) ? 1 : 0))), __c_stmt_expr({ if (!ppe_pending) { } else __assert_fail("!ppe_pending", __FILE__, 12901, __PRETTY_FUNCTION__); }));
       return conn_write_handshake_ack_pkts(conn, pi, dest, origlen, ts);
     }
   nwrite = conn_client_write_handshake(conn, pi, dest, destlen, wflags, vmsg, ts);
@@ -13196,8 +13234,8 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn * conn, ngtcp2_path * path,
     return nwrite;
   }
   if (nwrite) {
-    ((void)(sizeof(((dest[0] & 128U) ? 1 : 0))), __c_stmt_expr({ if (dest[0] & 128U) { } else __assert_fail("dest[0] & NGTCP2_HEADER_FORM_BIT", __FILE__, 12879, __PRETTY_FUNCTION__); }));
-    ((void)(sizeof(((conn->negotiated_version) ? 1 : 0))), __c_stmt_expr({ if (conn->negotiated_version) { } else __assert_fail("conn->negotiated_version", __FILE__, 12880, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((dest[0] & 128U) ? 1 : 0))), __c_stmt_expr({ if (dest[0] & 128U) { } else __assert_fail("dest[0] & NGTCP2_HEADER_FORM_BIT", __FILE__, 12921, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->negotiated_version) ? 1 : 0))), __c_stmt_expr({ if (conn->negotiated_version) { } else __assert_fail("conn->negotiated_version", __FILE__, 12922, __PRETTY_FUNCTION__); }));
     if (ngtcp2_pkt_get_type_long(conn->negotiated_version, dest[0]) == NGTCP2_PKT_INITIAL) {
       wflags |= 1U;
     }
@@ -13209,7 +13247,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn * conn, ngtcp2_path * path,
   case NGTCP2_CS_SERVER_INITIAL:
   case NGTCP2_CS_SERVER_WAIT_HANDSHAKE:
     if (!conn_pacing_pkt_tx_allowed(conn, ts)) {
-      ((void)(sizeof(((!ppe_pending) ? 1 : 0))), __c_stmt_expr({ if (!ppe_pending) { } else __assert_fail("!ppe_pending", __FILE__, 12896, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!ppe_pending) ? 1 : 0))), __c_stmt_expr({ if (!ppe_pending) { } else __assert_fail("!ppe_pending", __FILE__, 12938, __PRETTY_FUNCTION__); }));
       if (!(conn->dcid.current.flags & 1U)) {
         server_tx_left = conn_server_tx_left(conn, &conn->dcid.current);
         if (server_tx_left == 0) {
@@ -13286,7 +13324,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn * conn, ngtcp2_path * path,
   break;
   case NGTCP2_CS_POST_HANDSHAKE:
     if (!conn_pacing_pkt_tx_allowed(conn, ts)) {
-      ((void)(sizeof(((!ppe_pending) ? 1 : 0))), __c_stmt_expr({ if (!ppe_pending) { } else __assert_fail("!ppe_pending", __FILE__, 12962, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!ppe_pending) ? 1 : 0))), __c_stmt_expr({ if (!ppe_pending) { } else __assert_fail("!ppe_pending", __FILE__, 13004, __PRETTY_FUNCTION__); }));
       if (conn->server && !(conn->dcid.current.flags & 1U)) {
         server_tx_left = conn_server_tx_left(conn, &conn->dcid.current);
         if (server_tx_left == 0) {
@@ -13308,7 +13346,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn * conn, ngtcp2_path * path,
   default:
     return 0;
   }
-  ((void)(sizeof(((conn->pktns.crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.tx.ckm) { } else __assert_fail("conn->pktns.crypto.tx.ckm", __FILE__, 12991, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->pktns.crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.tx.ckm) { } else __assert_fail("conn->pktns.crypto.tx.ckm", __FILE__, 13033, __PRETTY_FUNCTION__); }));
   if (conn_check_pkt_num_exhausted(conn)) {
     return -214;
   }
@@ -13456,7 +13494,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn * conn, ngtcp2_path * path,
   }
   nwrite = conn_write_pkt(conn, pi, dest, destlen, (size_t)res, vmsg, NGTCP2_PKT_1RTT, wflags, ts);
   if (nwrite) {
-    ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 13134, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((nwrite != -202) ? 1 : 0))), __c_stmt_expr({ if (nwrite != -202) { } else __assert_fail("nwrite != NGTCP2_ERR_NOBUF", __FILE__, 13176, __PRETTY_FUNCTION__); }));
     goto fin;
   }
   if (res == 0) {
@@ -13492,7 +13530,7 @@ c_fn static ngtcp2_ssize conn_write_connection_close(ngtcp2_conn * conn, ngtcp2_
   uint8_t flags = 0U;
   fr.connection_close = (ngtcp2_connection_close){ 28U, error_code, 0, reasonlen, (uint8_t *)reason };
   if ((conn->server || !(conn->flags & 128U)) && pkt_type != NGTCP2_PKT_INITIAL) {
-    if (in_pktns && conn->server) {
+    if (in_pktns && conn->server && ((!conn->negotiated_version || conn->negotiated_version == conn->client_chosen_version) ? in_pktns->crypto.tx.ckm != ((void *)0) : (conn->vneg.version == conn->negotiated_version && conn->vneg.tx.ckm != ((void *)0)))) {
       nwrite = ngtcp2_conn_write_single_frame_pkt(conn, pi, dest, destlen, NGTCP2_PKT_INITIAL, 0U, &conn->dcid.current.cid, &fr, 0U, ((void *)0), ts);
       if (nwrite < 0) {
         return nwrite;
@@ -13624,7 +13662,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_application_close_pkt(ngtcp2_conn * conn, ng
   if (conn->state != NGTCP2_CS_POST_HANDSHAKE && (!conn->server || !conn->pktns.crypto.tx.ckm)) {
     goto fin;
   }
-  ((void)(sizeof(((conn->pktns.crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.tx.ckm) { } else __assert_fail("conn->pktns.crypto.tx.ckm", __FILE__, 13366, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->pktns.crypto.tx.ckm) ? 1 : 0))), __c_stmt_expr({ if (conn->pktns.crypto.tx.ckm) { } else __assert_fail("conn->pktns.crypto.tx.ckm", __FILE__, 13413, __PRETTY_FUNCTION__); }));
   fr.connection_close = (ngtcp2_connection_close){ 29U, app_error_code, 0, reasonlen, (uint8_t *)reason };
   nwrite = ngtcp2_conn_write_single_frame_pkt(conn, pi, dest, destlen, NGTCP2_PKT_1RTT, 0U, &conn->dcid.current.cid, &fr, 0U, ((void *)0), ts);
   if (nwrite < 0) {
@@ -13726,7 +13764,7 @@ c_fn int ngtcp2_conn_close_stream(ngtcp2_conn * conn, ngtcp2_strm * strm) {
   }
   rv = ngtcp2_map_remove(&conn->strms, (ngtcp2_map_key_type)strm->stream_id);
   if (rv != 0) {
-    ((void)(sizeof(((rv != -201) ? 1 : 0))), __c_stmt_expr({ if (rv != -201) { } else __assert_fail("rv != NGTCP2_ERR_INVALID_ARGUMENT", __FILE__, 13507, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((rv != -201) ? 1 : 0))), __c_stmt_expr({ if (rv != -201) { } else __assert_fail("rv != NGTCP2_ERR_INVALID_ARGUMENT", __FILE__, 13554, __PRETTY_FUNCTION__); }));
     return rv;
   }
   if (ngtcp2_strm_is_tx_queued(strm)) {
@@ -13925,7 +13963,7 @@ c_fn static int delete_strms_pq_each(void * data, void * ptr) {
 c_fn static void conn_discard_early_data_state(ngtcp2_conn * conn) {
   ngtcp2_frame_chain * * pfrc;
   ngtcp2_frame_chain * frc;
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 13775, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 13822, __PRETTY_FUNCTION__); }));
   ngtcp2_rtb_remove_early_data(&conn->pktns.rtb, &conn->cstat);
   ngtcp2_map_each(&conn->strms, delete_strms_pq_each, conn);
   ngtcp2_map_clear(&conn->strms);
@@ -13944,7 +13982,7 @@ c_fn static void conn_discard_early_data_state(ngtcp2_conn * conn) {
 }
 
 c_fn int ngtcp2_conn_tls_early_data_rejected(ngtcp2_conn * conn) {
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 13805, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 13852, __PRETTY_FUNCTION__); }));
   if (conn->flags & 32U) {
     return 0;
   }
@@ -13975,7 +14013,7 @@ c_fn int ngtcp2_conn_get_tls_early_data_rejected2(const ngtcp2_conn * conn)
 
 c_fn void ngtcp2_conn_update_rtt(ngtcp2_conn * conn, ngtcp2_duration rtt, ngtcp2_duration ack_delay, ngtcp2_tstamp ts) {
   ngtcp2_conn_stat * cstat = &conn->cstat;
-  ((void)(sizeof(((rtt > 0) ? 1 : 0))), __c_stmt_expr({ if (rtt > 0) { } else __assert_fail("rtt > 0", __FILE__, 13838, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rtt > 0) ? 1 : 0))), __c_stmt_expr({ if (rtt > 0) { } else __assert_fail("rtt > 0", __FILE__, 13885, __PRETTY_FUNCTION__); }));
   if (cstat->min_rtt == (18446744073709551615UL)) {
     cstat->latest_rtt = rtt;
     cstat->min_rtt = rtt;
@@ -14281,7 +14319,7 @@ c_fn int ngtcp2_conn_on_loss_detection_timer(ngtcp2_conn * conn, ngtcp2_tstamp t
     } while (0);
   } while (0);
   if (earliest_loss_time != (18446744073709551615UL)) {
-    ((void)(sizeof(((loss_pktns) ? 1 : 0))), __c_stmt_expr({ if (loss_pktns) { } else __assert_fail("loss_pktns", __FILE__, 14046, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((loss_pktns) ? 1 : 0))), __c_stmt_expr({ if (loss_pktns) { } else __assert_fail("loss_pktns", __FILE__, 14093, __PRETTY_FUNCTION__); }));
     rv = ngtcp2_conn_detect_lost_pkt(conn, loss_pktns, cstat, ts);
     if (rv != 0) {
       return rv;
@@ -14417,9 +14455,9 @@ c_fn int ngtcp2_conn_submit_crypto_data(ngtcp2_conn * conn, ngtcp2_encryption_le
 c_fn int ngtcp2_conn_submit_new_token(ngtcp2_conn * conn, const uint8_t * token, size_t tokenlen) {
   int rv;
   ngtcp2_frame_chain * nfrc;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 14186, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((token) ? 1 : 0))), __c_stmt_expr({ if (token) { } else __assert_fail("token", __FILE__, 14187, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((tokenlen) ? 1 : 0))), __c_stmt_expr({ if (tokenlen) { } else __assert_fail("tokenlen", __FILE__, 14188, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 14233, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((token) ? 1 : 0))), __c_stmt_expr({ if (token) { } else __assert_fail("token", __FILE__, 14234, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((tokenlen) ? 1 : 0))), __c_stmt_expr({ if (tokenlen) { } else __assert_fail("tokenlen", __FILE__, 14235, __PRETTY_FUNCTION__); }));
   rv = ngtcp2_frame_chain_new_token_objalloc_new(&nfrc, token, tokenlen, &conn->frc_objalloc, conn->mem);
   if (rv != 0) {
     return rv;
@@ -14431,13 +14469,13 @@ c_fn int ngtcp2_conn_submit_new_token(ngtcp2_conn * conn, const uint8_t * token,
 }
 
 c_fn ngtcp2_strm * ngtcp2_conn_tx_strmq_top(ngtcp2_conn * conn) {
-  ((void)(sizeof(((!ngtcp2_pq_empty(&conn->tx.strmq)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_pq_empty(&conn->tx.strmq)) { } else __assert_fail("!ngtcp2_pq_empty(&conn->tx.strmq)", __FILE__, 14204, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!ngtcp2_pq_empty(&conn->tx.strmq)) ? 1 : 0))), __c_stmt_expr({ if (!ngtcp2_pq_empty(&conn->tx.strmq)) { } else __assert_fail("!ngtcp2_pq_empty(&conn->tx.strmq)", __FILE__, 14251, __PRETTY_FUNCTION__); }));
   return ((ngtcp2_strm *)(void *)((char *)(ngtcp2_pq_top(&conn->tx.strmq)) - __builtin_offsetof(ngtcp2_strm, pe)));
 }
 
 c_fn void ngtcp2_conn_tx_strmq_pop(ngtcp2_conn * conn) {
   ngtcp2_strm * strm = ngtcp2_conn_tx_strmq_top(conn);
-  ((void)(sizeof(((strm) ? 1 : 0))), __c_stmt_expr({ if (strm) { } else __assert_fail("strm", __FILE__, 14210, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((strm) ? 1 : 0))), __c_stmt_expr({ if (strm) { } else __assert_fail("strm", __FILE__, 14257, __PRETTY_FUNCTION__); }));
   ngtcp2_pq_pop(&conn->tx.strmq);
   strm->pe.index = (18446744073709551615UL);
 }
@@ -14568,7 +14606,7 @@ c_fn size_t ngtcp2_conn_get_active_dcid4(const ngtcp2_conn * conn, ngtcp2_cid_to
 
 c_fn void ngtcp2_conn_set_local_addr(ngtcp2_conn * conn, const ngtcp2_addr * addr) {
   ngtcp2_addr * dest = &conn->dcid.current.ps.path.local;
-  ((void)(sizeof(((addr->addrlen <= (ngtcp2_socklen)(sizeof((conn->dcid.current.ps.local_addrbuf)))) ? 1 : 0))), __c_stmt_expr({ if (addr->addrlen <= (ngtcp2_socklen)(sizeof((conn->dcid.current.ps.local_addrbuf)))) { } else __assert_fail("addr->addrlen <= (ngtcp2_socklen)sizeof(conn->dcid.current.ps.local_addrbuf)", __FILE__, 14379, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((addr->addrlen <= (ngtcp2_socklen)(sizeof((conn->dcid.current.ps.local_addrbuf)))) ? 1 : 0))), __c_stmt_expr({ if (addr->addrlen <= (ngtcp2_socklen)(sizeof((conn->dcid.current.ps.local_addrbuf)))) { } else __assert_fail("addr->addrlen <= (ngtcp2_socklen)sizeof(conn->dcid.current.ps.local_addrbuf)", __FILE__, 14426, __PRETTY_FUNCTION__); }));
   ngtcp2_addr_copy(dest, addr);
 }
 
@@ -14637,7 +14675,7 @@ c_fn int ngtcp2_conn_initiate_immediate_migration(ngtcp2_conn * conn, const ngtc
   ngtcp2_dcid dcid;
   ngtcp2_pv * pv;
   const ngtcp2_path_history_entry * validated_path;
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 14443, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 14490, __PRETTY_FUNCTION__); }));
   conn_update_timestamp(conn, ts);
   rv = conn_initiate_migration_precheck(conn, &path->local);
   if (rv != 0) {
@@ -14691,7 +14729,7 @@ c_fn int ngtcp2_conn_initiate_migration(ngtcp2_conn * conn, const ngtcp2_path * 
   int rv;
   ngtcp2_dcid dcid;
   ngtcp2_pv * pv;
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 14521, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 14568, __PRETTY_FUNCTION__); }));
   if (ngtcp2_conn_find_path_history(conn, path, ts)) {
     return ngtcp2_conn_initiate_immediate_migration(conn, path, ts);
   }
@@ -14834,7 +14872,9 @@ c_fn ngtcp2_duration ngtcp2_conn_get_pto2(const ngtcp2_conn * conn) {
 }
 
 c_fn void ngtcp2_conn_set_initial_crypto_ctx(ngtcp2_conn * conn, const ngtcp2_crypto_ctx * ctx) {
-  ((void)(sizeof(((conn->in_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns) { } else __assert_fail("conn->in_pktns", __FILE__, 14676, __PRETTY_FUNCTION__); }));
+  if (!conn->in_pktns) {
+    return;
+  }
   conn->in_pktns->crypto.ctx = *ctx;
 }
 
@@ -14843,19 +14883,24 @@ c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_initial_crypto_ctx(ngtcp2_conn * 
 }
 
 c_fn const ngtcp2_crypto_ctx * ngtcp2_conn_get_initial_crypto_ctx2(const ngtcp2_conn * conn) {
-  ((void)(sizeof(((conn->in_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->in_pktns) { } else __assert_fail("conn->in_pktns", __FILE__, 14686, __PRETTY_FUNCTION__); }));
+  if (!conn->in_pktns) {
+    return ((void *)0);
+  }
   return &conn->in_pktns->crypto.ctx;
 }
 
 c_fn void ngtcp2_conn_set_retry_aead(ngtcp2_conn * conn, const ngtcp2_crypto_aead * aead, const ngtcp2_crypto_aead_ctx * aead_ctx) {
-  ((void)(sizeof(((!conn->crypto.retry_aead_ctx.native_handle) ? 1 : 0))), __c_stmt_expr({ if (!conn->crypto.retry_aead_ctx.native_handle) { } else __assert_fail("!conn->crypto.retry_aead_ctx.native_handle", __FILE__, 14693, __PRETTY_FUNCTION__); }));
+  if (conn->crypto.retry_aead_ctx.native_handle && conn->crypto.retry_aead_ctx.native_handle != aead_ctx->native_handle) {
+    conn_call_delete_crypto_aead_ctx(conn, &conn->crypto.retry_aead_ctx);
+  }
   conn->crypto.retry_aead = *aead;
   conn->crypto.retry_aead_ctx = *aead_ctx;
 }
 
 c_fn void ngtcp2_conn_set_crypto_ctx(ngtcp2_conn * conn, const ngtcp2_crypto_ctx * ctx) {
-  ((void)(sizeof(((conn->hs_pktns) ? 1 : 0))), __c_stmt_expr({ if (conn->hs_pktns) { } else __assert_fail("conn->hs_pktns", __FILE__, 14701, __PRETTY_FUNCTION__); }));
-  conn->hs_pktns->crypto.ctx = *ctx;
+  if (conn->hs_pktns) {
+    conn->hs_pktns->crypto.ctx = *ctx;
+  }
   conn->pktns.crypto.ctx = *ctx;
 }
 
@@ -15123,7 +15168,7 @@ c_fn ngtcp2_ssize ngtcp2_conn_write_aggregate_pkt2_versioned(ngtcp2_conn * conn,
     buflen -= (size_t)nwrite;
     .-num_pkts;
     if (first_pkt) {
-      ((void)(sizeof(((!(conn->flags & 131072U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->flags & 131072U)) { } else __assert_fail("!(conn->flags & NGTCP2_CONN_FLAG_AGGREGATE_PKTS)", __FILE__, 14951, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((!(conn->flags & 131072U)) ? 1 : 0))), __c_stmt_expr({ if (!(conn->flags & 131072U)) { } else __assert_fail("!(conn->flags & NGTCP2_CONN_FLAG_AGGREGATE_PKTS)", __FILE__, 15006, __PRETTY_FUNCTION__); }));
       *pgsolen = (size_t)nwrite;
       if ((size_t)nwrite != path_max_udp_payloadlen || buflen < path_max_udp_payloadlen || ecn_state != conn->tx.ecn.state || num_pkts == 0 || (path && !ngtcp2_path_eq(path, &path_start.path)) || !ngtcp2_path_eq(&conn->dcid.current.ps.path, &path_start.path)) {
         nwrite = wbuf - buf;
@@ -15199,13 +15244,13 @@ c_fn ngtcp2_ssize ngtcp2_pkt_write_connection_close(uint8_t * dest, size_t destl
   ngtcp2_ppe_init(&ppe, dest, destlen, 0, &cc);
   rv = ngtcp2_ppe_encode_hd(&ppe, &hd);
   if (rv != 0) {
-    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 15063, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 15118, __PRETTY_FUNCTION__); }));
     return rv;
   }
   fr.connection_close = (ngtcp2_connection_close){ 28U, error_code, 0, reasonlen, (uint8_t *)reason };
   rv = ngtcp2_ppe_encode_frame(&ppe, &fr);
   if (rv != 0) {
-    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 15076, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((-202 == rv) ? 1 : 0))), __c_stmt_expr({ if (-202 == rv) { } else __assert_fail("NGTCP2_ERR_NOBUF == rv", __FILE__, 15131, __PRETTY_FUNCTION__); }));
     return rv;
   }
   return ngtcp2_ppe_final(&ppe, ((void *)0));
@@ -15225,7 +15270,7 @@ c_fn uint32_t ngtcp2_select_version(const uint32_t * preferred_versions, size_t 
     return 0;
   }
   for (i = 0; i < preferred_versionslen; ++i) {
-    ((void)(sizeof(((ngtcp2_is_supported_version(preferred_versions[i])) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_is_supported_version(preferred_versions[i])) { } else __assert_fail("ngtcp2_is_supported_version(preferred_versions[i])", __FILE__, 15096, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((ngtcp2_is_supported_version(preferred_versions[i])) ? 1 : 0))), __c_stmt_expr({ if (ngtcp2_is_supported_version(preferred_versions[i])) { } else __assert_fail("ngtcp2_is_supported_version(preferred_versions[i])", __FILE__, 15151, __PRETTY_FUNCTION__); }));
     for (j = 0; j < offered_versionslen; ++j) {
       if (preferred_versions[i] == offered_versions[j]) {
         return preferred_versions[i];

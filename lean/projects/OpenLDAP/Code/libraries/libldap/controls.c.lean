@@ -542,13 +542,23 @@ c_fn int ldap_pvt_get_controls(BerElement * ber, LDAPControl * * * ctrls) {
     }
     tag = ber_peek_tag(ber, &len);
     if (tag == ((ber_tag_t)1UL)) {
-      ber_int_t crit;
+      ber_int_t crit = 0;
       tag = ber_scanf(ber, "b", &crit);
+      if (tag == ((ber_tag_t)-1)) {
+        *ctrls = ((void *)0);
+        ldap_controls_free(tctrls);
+        return (-4);
+      }
       tctrl->ldctl_iscritical = crit ? (char)0 : (char)~0;
       tag = ber_peek_tag(ber, &len);
     }
     if (tag == ((ber_tag_t)4UL)) {
       tag = ber_scanf(ber, "o", &tctrl->ldctl_value);
+      if (tag == ((ber_tag_t)-1)) {
+        *ctrls = ((void *)0);
+        ldap_controls_free(tctrls);
+        return (-4);
+      }
     } else {
       do {
         (&tctrl->ldctl_value)->bv_len = 0;
@@ -676,8 +686,8 @@ c_fn LDAPControl * ldap_control_find(const char * oid, LDAPControl * * ctrls, LD
 
 c_fn int ldap_create_control(const char * requestOID, BerElement * ber, int iscritical, LDAPControl * * ctrlp) {
   LDAPControl * ctrl;
-  ((void)(sizeof(((requestOID != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (requestOID != ((void *)0)) { } else __assert_fail("requestOID != NULL", "controls.c", 448, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "controls.c", 449, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((requestOID != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (requestOID != ((void *)0)) { } else __assert_fail("requestOID != NULL", "controls.c", 458, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "controls.c", 459, __PRETTY_FUNCTION__); }));
   ctrl = (LDAPControl *)(ber_memalloc_x(((sizeof(LDAPControl))), ((void *)0)));
   if (ctrl == ((void *)0)) {
     return (-10);
@@ -702,8 +712,8 @@ c_fn int ldap_create_control(const char * requestOID, BerElement * ber, int iscr
 
 c_fn int ldap_control_create(const char * requestOID, int iscritical, struct berval * value, int dupval, LDAPControl * * ctrlp) {
   LDAPControl * ctrl;
-  ((void)(sizeof(((requestOID != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (requestOID != ((void *)0)) { } else __assert_fail("requestOID != NULL", "controls.c", 487, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "controls.c", 488, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((requestOID != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (requestOID != ((void *)0)) { } else __assert_fail("requestOID != NULL", "controls.c", 497, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "controls.c", 498, __PRETTY_FUNCTION__); }));
   ctrl = (LDAPControl *)(ber_memcalloc_x(((sizeof(LDAPControl))), (1), ((void *)0)));
   if (ctrl == ((void *)0)) {
     return (-10);
@@ -733,8 +743,8 @@ c_fn int ldap_control_create(const char * requestOID, int iscritical, struct ber
 
 c_fn int ldap_int_client_controls(LDAP * ld, LDAPControl * * ctrls) {
   LDAPControl *const * c;
-  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "controls.c", 532, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "controls.c", 533, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "controls.c", 542, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "controls.c", 543, __PRETTY_FUNCTION__); }));
   if (ctrls == ((void *)0)) {
     ctrls = ld->ldc->ldc_options.ldo_cctrls;
   }

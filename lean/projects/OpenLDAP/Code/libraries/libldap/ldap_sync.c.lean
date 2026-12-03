@@ -620,6 +620,9 @@ c_fn static int ldap_sync_search_entry(ldap_sync_t * ls, LDAPMessage * res) {
   if (ctrls[i] == ((void *)0)) {
     goto done;
   }
+  if (ctrls[i]->ldctl_value.bv_val == ((void *)0)) {
+    goto done;
+  }
   ber = ber_init(&ctrls[i]->ldctl_value);
   if (ber == ((void *)0)) {
     goto done;
@@ -659,8 +662,8 @@ c_fn static int ldap_sync_search_entry(ldap_sync_t * ls, LDAPMessage * res) {
 
 c_fn static int ldap_sync_search_reference(ldap_sync_t * ls, LDAPMessage * res) {
   int rc = 0;
-  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 253, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "ldap_sync.c", 254, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 256, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "ldap_sync.c", 257, __PRETTY_FUNCTION__); }));
   if (ls->ls_search_reference) {
     rc = ls->ls_search_reference(ls, res);
   }
@@ -674,8 +677,8 @@ c_fn static int ldap_sync_search_result(ldap_sync_t * ls, LDAPMessage * res) {
   LDAPControl * * ctrls = ((void *)0);
   int rc;
   int refreshDeletes = -1;
-  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 280, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "ldap_sync.c", 281, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 283, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "ldap_sync.c", 284, __PRETTY_FUNCTION__); }));
   rc = ldap_parse_result(ls->ls_ld, res, &err, &matched, &msg, ((void *)0), &ctrls, 0);
   if (rc == 0) {
     rc = err;
@@ -700,7 +703,10 @@ c_fn static int ldap_sync_search_result(ldap_sync_t * ls, LDAPMessage * res) {
       if (ctrls[i] == ((void *)0)) {
         goto done;
       }
-      ber = ber_init(&ctrls[i]->ldctl_value);
+      if (ctrls[i]->ldctl_value.bv_val == ((void *)0)) {
+    goto done;
+  }
+  ber = ber_init(&ctrls[i]->ldctl_value);
       if (ber == ((void *)0)) {
         goto done;
       }
@@ -774,9 +780,9 @@ c_fn static int ldap_sync_search_intermediate(ldap_sync_t * ls, LDAPMessage * re
   int refreshDeletes = 0;
   BerVarray syncUUIDs = ((void *)0);
   ldap_sync_refresh_t phase;
-  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 438, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "ldap_sync.c", 439, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((refreshDone != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (refreshDone != ((void *)0)) { } else __assert_fail("refreshDone != NULL", "ldap_sync.c", 440, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 444, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "ldap_sync.c", 445, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((refreshDone != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (refreshDone != ((void *)0)) { } else __assert_fail("refreshDone != NULL", "ldap_sync.c", 446, __PRETTY_FUNCTION__); }));
   *refreshDone = 0;
   rc = ldap_parse_intermediate(ls->ls_ld, res, &retoid, &retdata, ((void *)0), 0);
   if (rc != 0) {
@@ -784,6 +790,9 @@ c_fn static int ldap_sync_search_intermediate(ldap_sync_t * ls, LDAPMessage * re
   }
   rc = 80;
   if (retoid == ((void *)0) || strcmp(retoid, "1.3.6.1.4.1.4203.1.9.1.4") != 0) {
+    goto done;
+  }
+  if (retdata == ((void *)0) || retdata->bv_val == ((void *)0)) {
     goto done;
   }
   ber = ber_init(retdata);
@@ -903,8 +912,8 @@ c_fn int ldap_sync_init(ldap_sync_t * ls, int mode) {
   struct timeval tv = { 0, 0 };
   struct timeval * tvp = ((void *)0);
   LDAPMessage * res = ((void *)0);
-  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 669, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ls->ls_ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls->ls_ld != ((void *)0)) { } else __assert_fail("ls->ls_ld != NULL", "ldap_sync.c", 670, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 678, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls->ls_ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls->ls_ld != ((void *)0)) { } else __assert_fail("ls->ls_ld != NULL", "ldap_sync.c", 679, __PRETTY_FUNCTION__); }));
   switch (mode) {
   case 3:
   case 1:
@@ -960,16 +969,16 @@ c_fn int ldap_sync_init(ldap_sync_t * ls, int mode) {
         int refreshDone;
         switch (ldap_msgtype(msg)) {
         case ((ber_tag_t)100U):
-          rc = ldap_sync_search_entry(ls, res);
+          rc = ldap_sync_search_entry(ls, msg);
         break;
         case ((ber_tag_t)115U):
-          rc = ldap_sync_search_reference(ls, res);
+          rc = ldap_sync_search_reference(ls, msg);
         break;
         case ((ber_tag_t)101U):
-          rc = ldap_sync_search_result(ls, res);
+          rc = ldap_sync_search_result(ls, msg);
         goto done_search;
         case ((ber_tag_t)121U):
-          rc = ldap_sync_search_intermediate(ls, res, &refreshDone);
+          rc = ldap_sync_search_intermediate(ls, msg, &refreshDone);
         if (rc != 0 || refreshDone) {
           goto done_search;
         }
@@ -1010,8 +1019,8 @@ c_fn int ldap_sync_poll(ldap_sync_t * ls) {
   LDAPMessage * res = ((void *)0);
   LDAPMessage * msg;
   int rc = 0;
-  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 870, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ls->ls_ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls->ls_ld != ((void *)0)) { } else __assert_fail("ls->ls_ld != NULL", "ldap_sync.c", 871, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls != ((void *)0)) { } else __assert_fail("ls != NULL", "ldap_sync.c", 879, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ls->ls_ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ls->ls_ld != ((void *)0)) { } else __assert_fail("ls->ls_ld != NULL", "ldap_sync.c", 880, __PRETTY_FUNCTION__); }));
   if (ls->ls_timeout != -1) {
     tv.tv_sec = ls->ls_timeout;
     tv.tv_usec = 0;
@@ -1025,16 +1034,16 @@ c_fn int ldap_sync_poll(ldap_sync_t * ls) {
     int refreshDone;
     switch (ldap_msgtype(msg)) {
     case ((ber_tag_t)100U):
-      rc = ldap_sync_search_entry(ls, res);
+      rc = ldap_sync_search_entry(ls, msg);
     break;
     case ((ber_tag_t)115U):
-      rc = ldap_sync_search_reference(ls, res);
+      rc = ldap_sync_search_reference(ls, msg);
     break;
     case ((ber_tag_t)101U):
-      rc = ldap_sync_search_result(ls, res);
+      rc = ldap_sync_search_result(ls, msg);
     goto done_search;
     case ((ber_tag_t)121U):
-      rc = ldap_sync_search_intermediate(ls, res, &refreshDone);
+      rc = ldap_sync_search_intermediate(ls, msg, &refreshDone);
     if (rc != 0 || refreshDone) {
       goto done_search;
     }

@@ -930,10 +930,13 @@ c_fn const EC_GROUP * EC_KEY_get0_group(const EC_KEY * key) {
 }
 
 c_fn int EC_KEY_set_group(EC_KEY * key, const EC_GROUP * group) {
+  EC_GROUP * new_group = ((void *)0);
   if (key->meth->set_group != ((void *)0) && key->meth->set_group(key, group) == 0)
     return 0;
+  if (group != ((void *)0))
+    new_group = EC_GROUP_dup(group);
   EC_GROUP_free(key->group);
-  key->group = EC_GROUP_dup(group);
+  key->group = new_group;
   if (key->group != ((void *)0) && EC_GROUP_get_curve_name(key->group) == 1172)
     EC_KEY_set_flags(key, 4);
   key->dirty_cnt++;
@@ -982,10 +985,13 @@ c_fn const EC_POINT * EC_KEY_get0_public_key(const EC_KEY * key) {
 }
 
 c_fn int EC_KEY_set_public_key(EC_KEY * key, const EC_POINT * pub_key) {
+  EC_POINT * new_pub = ((void *)0);
   if (key->meth->set_public != ((void *)0) && key->meth->set_public(key, pub_key) == 0)
     return 0;
+  if (pub_key != ((void *)0))
+    new_pub = EC_POINT_dup(pub_key, key->group);
   EC_POINT_free(key->pub_key);
-  key->pub_key = EC_POINT_dup(pub_key, key->group);
+  key->pub_key = new_pub;
   key->dirty_cnt++;
   return (key->pub_key == ((void *)0)) ? 0 : 1;
 }
@@ -1064,7 +1070,7 @@ c_fn size_t EC_KEY_priv2oct(const EC_KEY * eckey, unsigned char * buf, size_t le
   if (eckey->group == ((void *)0) || eckey->group->meth == ((void *)0))
     return 0;
   if (eckey->group->meth->priv2oct == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 929, __func__), ERR_set_error)((16), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 937, __func__), ERR_set_error)((16), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return eckey->group->meth->priv2oct(eckey, buf, len);
@@ -1081,7 +1087,7 @@ c_fn size_t ossl_ec_key_simple_priv2oct(const EC_KEY * eckey, unsigned char * bu
     if (len < (size_t)buf_len)
       return 0;
   if (BN_bn2binpad(eckey->priv_key, buf, buf_len) == -1) {
-    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 952, __func__), ERR_set_error)((16), (100), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 960, __func__), ERR_set_error)((16), (100), ((void *)0));
     return 0;
   }
   return buf_len;
@@ -1092,7 +1098,7 @@ c_fn int EC_KEY_oct2priv(EC_KEY * eckey, const unsigned char * buf, size_t len) 
   if (eckey->group == ((void *)0) || eckey->group->meth == ((void *)0))
     return 0;
   if (eckey->group->meth->oct2priv == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 966, __func__), ERR_set_error)((16), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 974, __func__), ERR_set_error)((16), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   ret = eckey->group->meth->oct2priv(eckey, buf, len);
@@ -1103,17 +1109,17 @@ c_fn int EC_KEY_oct2priv(EC_KEY * eckey, const unsigned char * buf, size_t len) 
 
 c_fn int ossl_ec_key_simple_oct2priv(EC_KEY * eckey, const unsigned char * buf, size_t len) {
   if (len > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 979, __func__), ERR_set_error)((16), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 987, __func__), ERR_set_error)((16), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   if (eckey->priv_key == ((void *)0))
     eckey->priv_key = BN_secure_new();
   if (eckey->priv_key == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 985, __func__), ERR_set_error)((16), ((3 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 993, __func__), ERR_set_error)((16), ((3 | (2 << 18L))), ((void *)0));
     return 0;
   }
   if (BN_bin2bn(buf, (int)len, eckey->priv_key) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 989, __func__), ERR_set_error)((16), ((3 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ec/ec_key.c", 997, __func__), ERR_set_error)((16), ((3 | (2 << 18L))), ((void *)0));
     return 0;
   }
   eckey->dirty_cnt++;
@@ -1126,11 +1132,11 @@ c_fn size_t EC_KEY_priv2buf(const EC_KEY * eckey, unsigned char * * pbuf) {
   len = EC_KEY_priv2oct(eckey, ((void *)0), 0);
   if (len == 0)
     return 0;
-  if ((buf = CRYPTO_malloc(len, "crypto/ec/ec_key.c", 1004)) == ((void *)0))
+  if ((buf = CRYPTO_malloc(len, "crypto/ec/ec_key.c", 1012)) == ((void *)0))
     return 0;
   len = EC_KEY_priv2oct(eckey, buf, len);
   if (len == 0) {
-    CRYPTO_free(buf, "crypto/ec/ec_key.c", 1008);
+    CRYPTO_free(buf, "crypto/ec/ec_key.c", 1016);
     return 0;
   }
   *pbuf = buf;

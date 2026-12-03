@@ -542,22 +542,30 @@ c_fn static int add1_headers(OSSL_HTTP_REQ_CTX * rctx, const struct stack_st_CON
 
 c_fn static OSSL_HTTP_REQ_CTX * http_req_ctx_new(int free_wbio, BIO * wbio, BIO * rbio, OSSL_HTTP_bio_cb_t bio_update_fn, void * arg, int use_ssl, const char * proxy, const char * server, const char * port, int buf_size, int overall_timeout) {
   OSSL_HTTP_REQ_CTX * rctx = OSSL_HTTP_REQ_CTX_new(wbio, rbio, buf_size);
-  if (rctx == ((void *)0))
+  if (rctx == ((void *)0)) {
+    if (bio_update_fn != ((void *)0)) {
+      BIO * upd = (*bio_update_fn)(wbio, arg, 0, 0);
+      if (upd != ((void *)0))
+        wbio = upd;
+    }
+    if (free_wbio)
+      BIO_free_all(wbio);
     return ((void *)0);
+  }
   rctx->free_wbio = free_wbio;
   rctx->upd_fn = bio_update_fn;
   rctx->upd_arg = arg;
   rctx->use_ssl = use_ssl;
-  if (proxy != ((void *)0) && (rctx->proxy = CRYPTO_strdup(proxy, "crypto/http/http_client.c", 440)) == ((void *)0))
+  if (proxy != ((void *)0) && (rctx->proxy = CRYPTO_strdup(proxy, "crypto/http/http_client.c", 449)) == ((void *)0))
     goto err;
-  if (server != ((void *)0) && (rctx->server = CRYPTO_strdup(server, "crypto/http/http_client.c", 443)) == ((void *)0))
+  if (server != ((void *)0) && (rctx->server = CRYPTO_strdup(server, "crypto/http/http_client.c", 452)) == ((void *)0))
     goto err;
-  if (port != ((void *)0) && (rctx->port = CRYPTO_strdup(port, "crypto/http/http_client.c", 446)) == ((void *)0))
+  if (port != ((void *)0) && (rctx->port = CRYPTO_strdup(port, "crypto/http/http_client.c", 455)) == ((void *)0))
     goto err;
   rctx->max_total_time = overall_timeout > 0 ? time(((void *)0)) + overall_timeout : 0;
   return rctx;
   err:
-  OSSL_HTTP_REQ_CTX_free(rctx);
+  (void)OSSL_HTTP_close(rctx, 0);
   return ((void *)0);
 }
 
@@ -599,7 +607,7 @@ c_fn static int parse_http_line1(char * line, int * found_keep_alive) {
     return retcode;
   default:
     if (retcode == 404 || retcode < 400) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 522, __func__), ERR_set_error)(61, 114, "code=%s", code);
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 531, __func__), ERR_set_error)(61, 114, "code=%s", code);
       if (*reason != '\x00')
         ERR_add_error_data(2, ", reason=", reason);
     }
@@ -610,13 +618,13 @@ c_fn static int parse_http_line1(char * line, int * found_keep_alive) {
     if (!(ossl_ctype_check((line[i]), 256)))
       line[i] = ' ';
   line[i] = '\x00';
-  (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 534, __func__), ERR_set_error)(61, 126, "content=%s", line);
+  (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 543, __func__), ERR_set_error)(61, 126, "content=%s", line);
   return 0;
 }
 
 c_fn static int check_max_len(const char * desc, size_t max_len, size_t len) {
   if (max_len != 0 && len > max_len) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 541, __func__), ERR_set_error)(61, 117, "%s length=%zu, max=%zu", desc, len, max_len);
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 550, __func__), ERR_set_error)(61, 117, "%s length=%zu, max=%zu", desc, len, max_len);
     return 0;
   }
   return 1;
@@ -626,7 +634,7 @@ c_fn static int check_set_resp_len(const char * desc, OSSL_HTTP_REQ_CTX * rctx, 
   if (!check_max_len(desc, rctx->max_resp_len, len))
     return 0;
   if (rctx->resp_len != 0 && rctx->resp_len != len) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 553, __func__), ERR_set_error)(61, 120, "%s length=%zu, Content-Length=%zu", desc, len, rctx->resp_len);
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 562, __func__), ERR_set_error)(61, 120, "%s length=%zu, Content-Length=%zu", desc, len, rctx->resp_len);
     return 0;
   }
   rctx->resp_len = len;
@@ -638,7 +646,7 @@ c_fn static int may_still_retry(time_t max_time, int * ptimeout) {
   time_t now = time(((void *)0));
   if (max_time != 0) {
     if (max_time < now) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 567, __func__), ERR_set_error)((61), (129), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 576, __func__), ERR_set_error)((61), (129), ((void *)0));
       return 0;
     }
     time_diff = max_time - now;
@@ -657,11 +665,11 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
   char * value;
   char * line_end = ((void *)0);
   if (rctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 589, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 598, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (rctx->mem == ((void *)0) || rctx->wbio == ((void *)0) || rctx->rbio == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 593, __func__), ERR_set_error)((61), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 602, __func__), ERR_set_error)((61), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   rctx->redirection_url = ((void *)0);
@@ -689,7 +697,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
       }
       if (BIO_test_flags(rctx->rbio, 8))
         return -1;
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 624, __func__), ERR_set_error)((61), (128), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 633, __func__), ERR_set_error)((61), (128), ((void *)0));
       return 0;
     }
     if (BIO_write(rctx->mem, buf, n) != n)
@@ -747,7 +755,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
     if (n <= 0) {
       if (BIO_test_flags(rctx->req, 8))
         return -1;
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 693, __func__), ERR_set_error)((61), (128), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 702, __func__), ERR_set_error)((61), (128), ((void *)0));
       return 0;
     }
     rctx->pos = rctx->buf;
@@ -807,12 +815,12 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
   }
   rctx->resp_hdr_lines++;
   if (rctx->max_hdr_lines != 0 && rctx->max_hdr_lines < rctx->resp_hdr_lines) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 770, __func__), ERR_set_error)((61), (130), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 779, __func__), ERR_set_error)((61), (130), ((void *)0));
     rctx->state = (0 | 4096);
     return 0;
   }
   if (n == rctx->buf_size) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 777, __func__), ERR_set_error)((61), (113), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 786, __func__), ERR_set_error)((61), (113), ((void *)0));
     rctx->state = (0 | 4096);
     return 0;
   }
@@ -838,7 +846,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
         rctx->state = 4;
         goto next_line;
       }
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 802, __func__), ERR_set_error)((61), (116), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 811, __func__), ERR_set_error)((61), (116), ((void *)0));
     default:
       rctx->state = rctx->status_code < 400 ? 3 : 2;
     goto next_line;
@@ -867,14 +875,14 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
     if (OPENSSL_strcasecmp(key, "Content-Type") == 0) {
       rctx->got_text = (OPENSSL_strncasecmp(value, "text/", (sizeof(("text/"))) - 1) == 0);
       if (rctx->got_text && rctx->state == 2 && rctx->expect_asn1 && (rctx->status_code >= 400 || rctx->status_code == 200)) {
-        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 842, __func__), ERR_set_error)(61, 131, "expected ASN.1 content but got http code %d with Content-Type: %s", rctx->status_code, value);
+        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 851, __func__), ERR_set_error)(61, 131, "expected ASN.1 content but got http code %d with Content-Type: %s", rctx->status_code, value);
         rctx->state = 3;
         goto next_line;
       }
       if (rctx->state == 2 && rctx->expected_ct != ((void *)0)) {
         const char * semicolon;
         if (OPENSSL_strcasecmp(rctx->expected_ct, value) != 0 && (strchr(rctx->expected_ct, ';') != ((void *)0) || (semicolon = strchr(value, ';')) == ((void *)0) || (size_t)(semicolon - value) != strlen(rctx->expected_ct) || OPENSSL_strncasecmp(rctx->expected_ct, value, semicolon - value) != 0)) {
-          (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 860, __func__), ERR_set_error)(61, 118, "expected=%s, actual=%s", rctx->expected_ct, value);
+          (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 869, __func__), ERR_set_error)(61, 118, "expected=%s, actual=%s", rctx->expected_ct, value);
           return 0;
         }
         rctx->found_expected_ct = 1;
@@ -890,7 +898,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
       if (OPENSSL_strcasecmp(key, "Content-Length") == 0) {
         size_t content_len = (size_t)strtoul(value, &line_end, 10);
         if (line_end == value || *line_end != '\x00') {
-          (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 880, __func__), ERR_set_error)(61, 119, "input=%s", value);
+          (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 889, __func__), ERR_set_error)(61, 119, "input=%s", value);
           return 0;
         }
         if (!check_set_resp_len("response content-length", rctx, content_len))
@@ -908,7 +916,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
   if (rctx->keep_alive != 0 && !rctx->found_keep_alive) {
     if (rctx->keep_alive == 2) {
       rctx->keep_alive = 0;
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 906, __func__), ERR_set_error)((61), (127), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 915, __func__), ERR_set_error)((61), (127), ((void *)0));
       return 0;
     }
     rctx->keep_alive = 0;
@@ -923,11 +931,11 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
     return 0;
   }
   if (rctx->expected_ct != ((void *)0) && !rctx->found_expected_ct) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 925, __func__), ERR_set_error)(61, 121, "expected=%s", rctx->expected_ct);
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 934, __func__), ERR_set_error)(61, 121, "expected=%s", rctx->expected_ct);
     return 0;
   }
   if (rctx->state == 4) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 931, __func__), ERR_set_error)((61), (111), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 940, __func__), ERR_set_error)((61), (111), ((void *)0));
     return 0;
   }
   if (!rctx->expect_asn1) {
@@ -944,7 +952,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
   if (n < 2)
     goto next_io;
   if (*p++ != (16 | 32)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 960, __func__), ERR_set_error)((61), (110), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 969, __func__), ERR_set_error)((61), (110), ((void *)0));
     return 0;
   }
   if ((*p & 128) != 0) {
@@ -952,7 +960,7 @@ c_fn int OSSL_HTTP_REQ_CTX_nbio(OSSL_HTTP_REQ_CTX * rctx) {
       goto next_io;
     n = *p & 127;
     if (n == 0 || (n > 4)) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 975, __func__), ERR_set_error)((61), (109), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 984, __func__), ERR_set_error)((61), (109), ((void *)0));
       return 0;
     }
     p++;
@@ -998,7 +1006,7 @@ c_fn static const char * explict_or_default_port(const char * hostserv, const ch
       return ((void *)0);
     if (service == ((void *)0))
       port = use_ssl ? "443" : "80";
-    CRYPTO_free(service, "crypto/http/http_client.c", 1032);
+    CRYPTO_free(service, "crypto/http/http_client.c", 1041);
   }
   return port;
 }
@@ -1026,7 +1034,7 @@ c_fn static BIO * http_new_bio(const char * server, const char * server_port, in
 c_fn BIO * OSSL_HTTP_REQ_CTX_exchange(OSSL_HTTP_REQ_CTX * rctx) {
   int rv;
   if (rctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1075, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1084, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   for (; ; ) {
@@ -1039,9 +1047,9 @@ c_fn BIO * OSSL_HTTP_REQ_CTX_exchange(OSSL_HTTP_REQ_CTX * rctx) {
   if (rv == 0) {
     if (rctx->redirection_url == ((void *)0)) {
       if (rctx->len_to_send > 0)
-        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1092, __func__), ERR_set_error)((61), (102), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1101, __func__), ERR_set_error)((61), (102), ((void *)0));
       else
-        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1094, __func__), ERR_set_error)((61), (103), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1103, __func__), ERR_set_error)((61), (103), ((void *)0));
     }
     return ((void *)0);
   }
@@ -1056,24 +1064,24 @@ c_fn OSSL_HTTP_REQ_CTX * OSSL_HTTP_open(const char * server, const char * port, 
   BIO * cbio;
   OSSL_HTTP_REQ_CTX * rctx = ((void *)0);
   if (use_ssl && bio_update_fn == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1119, __func__), ERR_set_error)((61), (107), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1128, __func__), ERR_set_error)((61), (107), ((void *)0));
     return ((void *)0);
   }
   if (rbio != ((void *)0) && (bio == ((void *)0) || bio_update_fn != ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1123, __func__), ERR_set_error)((61), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1132, __func__), ERR_set_error)((61), ((262 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if (bio != ((void *)0)) {
     cbio = bio;
     if (proxy != ((void *)0) || no_proxy != ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1130, __func__), ERR_set_error)((61), ((262 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1139, __func__), ERR_set_error)((61), ((262 | (2 << 18L))), ((void *)0));
       return ((void *)0);
     }
   } else {
     char * proxy_host = ((void *)0);
     char * proxy_port = ((void *)0);
     if (server == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1138, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1147, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       return ((void *)0);
     }
     if (port != ((void *)0) && *port == '\x00')
@@ -1082,8 +1090,8 @@ c_fn OSSL_HTTP_REQ_CTX * OSSL_HTTP_open(const char * server, const char * port, 
     if (proxy != ((void *)0) && !OSSL_HTTP_parse_url(proxy, ((void *)0), ((void *)0), &proxy_host, &proxy_port, ((void *)0), ((void *)0), ((void *)0), ((void *)0)))
       return ((void *)0);
     cbio = http_new_bio(server, port, use_ssl, proxy_host, proxy_port);
-    CRYPTO_free(proxy_host, "crypto/http/http_client.c", 1150);
-    CRYPTO_free(proxy_port, "crypto/http/http_client.c", 1151);
+    CRYPTO_free(proxy_host, "crypto/http/http_client.c", 1159);
+    CRYPTO_free(proxy_port, "crypto/http/http_client.c", 1160);
     if (cbio == ((void *)0))
       return ((void *)0);
   }
@@ -1114,12 +1122,12 @@ c_fn OSSL_HTTP_REQ_CTX * OSSL_HTTP_open(const char * server, const char * port, 
 c_fn int OSSL_HTTP_set1_request(OSSL_HTTP_REQ_CTX * rctx, const char * path, const struct stack_st_CONF_VALUE * headers, const char * content_type, BIO * req, const char * expected_content_type, int expect_asn1, size_t max_resp_len, int timeout, int keep_alive) {
   int use_http_proxy;
   if (rctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1204, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1213, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   use_http_proxy = rctx->proxy != ((void *)0) && !rctx->use_ssl;
   if (use_http_proxy && rctx->server == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1209, __func__), ERR_set_error)((61), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1218, __func__), ERR_set_error)((61), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   rctx->max_resp_len = max_resp_len;
@@ -1129,7 +1137,7 @@ c_fn int OSSL_HTTP_set1_request(OSSL_HTTP_REQ_CTX * rctx, const char * path, con
 c_fn BIO * OSSL_HTTP_exchange(OSSL_HTTP_REQ_CTX * rctx, char * * redirection_url) {
   BIO * resp;
   if (rctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1234, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1243, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   if (redirection_url != ((void *)0))
@@ -1138,9 +1146,9 @@ c_fn BIO * OSSL_HTTP_exchange(OSSL_HTTP_REQ_CTX * rctx, char * * redirection_url
   if (resp == ((void *)0)) {
     if (rctx->redirection_url != ((void *)0)) {
       if (redirection_url == ((void *)0))
-        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1245, __func__), ERR_set_error)((61), (116), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1254, __func__), ERR_set_error)((61), (116), ((void *)0));
       else
-        *redirection_url = CRYPTO_strdup(rctx->redirection_url, "crypto/http/http_client.c", 1248);
+        *redirection_url = CRYPTO_strdup(rctx->redirection_url, "crypto/http/http_client.c", 1257);
     } else {
       char buf[200];
       unsigned long err = ERR_peek_error();
@@ -1167,13 +1175,13 @@ c_fn BIO * OSSL_HTTP_exchange(OSSL_HTTP_REQ_CTX * rctx, char * * redirection_url
 
 c_fn static int redirection_ok(int n_redir, int use_ssl, const char * new_url) {
   if (n_redir >= 50) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1289, __func__), ERR_set_error)((61), (115), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1298, __func__), ERR_set_error)((61), (115), ((void *)0));
     return 0;
   }
   if (*new_url == '/')
     return 1;
   if (use_ssl && !(strncmp(new_url, "https:", (sizeof(("https:"))) - 1) == 0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1295, __func__), ERR_set_error)((61), (112), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1304, __func__), ERR_set_error)((61), (112), ((void *)0));
     return 0;
   }
   return 1;
@@ -1189,10 +1197,10 @@ c_fn BIO * OSSL_HTTP_get(const char * url, const char * proxy, const char * no_p
   BIO * resp = ((void *)0);
   time_t max_time = timeout > 0 ? time(((void *)0)) + timeout : 0;
   if (url == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1319, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1328, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
-  if ((current_url = CRYPTO_strdup(url, "crypto/http/http_client.c", 1322)) == ((void *)0))
+  if ((current_url = CRYPTO_strdup(url, "crypto/http/http_client.c", 1331)) == ((void *)0))
     return ((void *)0);
   for (; ; ) {
     OSSL_HTTP_REQ_CTX * rctx;
@@ -1204,46 +1212,46 @@ c_fn BIO * OSSL_HTTP_get(const char * url, const char * proxy, const char * no_p
     redirection_url = ((void *)0);
     if (rctx != ((void *)0)) {
       if (!OSSL_HTTP_set1_request(rctx, path, headers, ((void *)0), ((void *)0), expected_ct, expect_asn1, max_resp_len, -1, 0)) {
-        OSSL_HTTP_REQ_CTX_free(rctx);
+        (void)OSSL_HTTP_close(rctx, 0);
         rctx = ((void *)0);
       } else {
         resp = OSSL_HTTP_exchange(rctx, &redirection_url);
       }
     }
-    CRYPTO_free(path, "crypto/http/http_client.c", 1351);
+    CRYPTO_free(path, "crypto/http/http_client.c", 1360);
     if (resp == ((void *)0) && redirection_url != ((void *)0)) {
       if (redirection_ok(++n_redirs, use_ssl, redirection_url) && may_still_retry(max_time, &timeout)) {
         (void)(int)BIO_ctrl(bio, 1, 0, ((void *)0));
-        CRYPTO_free(current_url, "crypto/http/http_client.c", 1356);
+        CRYPTO_free(current_url, "crypto/http/http_client.c", 1365);
         current_url = redirection_url;
         if (*redirection_url == '/') {
-          path = CRYPTO_strdup(redirection_url, "crypto/http/http_client.c", 1359);
+          path = CRYPTO_strdup(redirection_url, "crypto/http/http_client.c", 1368);
           if (path == ((void *)0)) {
-            CRYPTO_free(host, "crypto/http/http_client.c", 1361);
-            CRYPTO_free(port, "crypto/http/http_client.c", 1362);
+            CRYPTO_free(host, "crypto/http/http_client.c", 1370);
+            CRYPTO_free(port, "crypto/http/http_client.c", 1371);
             (void)OSSL_HTTP_close(rctx, 1);
             BIO_free(resp);
-            CRYPTO_free(current_url, "crypto/http/http_client.c", 1365);
+            CRYPTO_free(current_url, "crypto/http/http_client.c", 1374);
             return ((void *)0);
           }
           goto new_rpath;
         }
-        CRYPTO_free(host, "crypto/http/http_client.c", 1370);
-        CRYPTO_free(port, "crypto/http/http_client.c", 1371);
+        CRYPTO_free(host, "crypto/http/http_client.c", 1379);
+        CRYPTO_free(port, "crypto/http/http_client.c", 1380);
         (void)OSSL_HTTP_close(rctx, 1);
         continue;
       }
-      CRYPTO_free(redirection_url, "crypto/http/http_client.c", 1376);
+      CRYPTO_free(redirection_url, "crypto/http/http_client.c", 1385);
     }
-    CRYPTO_free(host, "crypto/http/http_client.c", 1378);
-    CRYPTO_free(port, "crypto/http/http_client.c", 1379);
+    CRYPTO_free(host, "crypto/http/http_client.c", 1387);
+    CRYPTO_free(port, "crypto/http/http_client.c", 1388);
     if (!OSSL_HTTP_close(rctx, resp != ((void *)0))) {
       BIO_free(resp);
       resp = ((void *)0);
     }
     break;
   }
-  CRYPTO_free(current_url, "crypto/http/http_client.c", 1386);
+  CRYPTO_free(current_url, "crypto/http/http_client.c", 1395);
   return resp;
 }
 
@@ -1293,12 +1301,12 @@ c_fn static char * base64encode(const void * buf, size_t len) {
   if (len % 3 > 0)
     outl++;
   outl <<= 2;
-  out = CRYPTO_malloc(outl + 1, "crypto/http/http_client.c", 1460);
+  out = CRYPTO_malloc(outl + 1, "crypto/http/http_client.c", 1469);
   if (out == ((void *)0))
     return 0;
   i = EVP_EncodeBlock((unsigned char *)out, buf, (int)len);
   if (!__builtin_expect(!!((0 <= i && (size_t)i <= outl) != 0), 1)) {
-    CRYPTO_free(out, "crypto/http/http_client.c", 1466);
+    CRYPTO_free(out, "crypto/http/http_client.c", 1475);
     return ((void *)0);
   }
   return out;
@@ -1313,14 +1321,14 @@ c_fn int OSSL_HTTP_proxy_connect(BIO * bio, const char * server, const char * po
   int rv;
   time_t max_time = timeout > 0 ? time(((void *)0)) + timeout : 0;
   if (bio == ((void *)0) || server == ((void *)0) || (bio_err != ((void *)0) && prog == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1493, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1502, __func__), ERR_set_error)((61), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto end;
   }
   if (port == ((void *)0) || *port == '\x00')
     port = "443";
   if (!no_crlf("server", server) || !no_crlf("port", port))
     goto end;
-  if ((mbuf = CRYPTO_malloc((8 * 1024), "crypto/http/http_client.c", 1501)) == ((void *)0) || (fbio = BIO_new(BIO_f_buffer())) == ((void *)0)) {
+  if ((mbuf = CRYPTO_malloc((8 * 1024), "crypto/http/http_client.c", 1510)) == ((void *)0) || (fbio = BIO_new(BIO_f_buffer())) == ((void *)0)) {
     BIO_printf(bio_err, "%s: out of memory", prog);
     goto end;
   }
@@ -1340,9 +1348,9 @@ c_fn int OSSL_HTTP_proxy_connect(BIO * bio, const char * server, const char * po
     proxyauthenc = base64encode(proxyauth, (size_t)len);
     if (proxyauthenc != ((void *)0)) {
       BIO_printf(fbio, "Proxy-Authorization: Basic %s\x0d\x0a", proxyauthenc);
-      CRYPTO_clear_free(proxyauthenc, strlen(proxyauthenc), "crypto/http/http_client.c", 1532);
+      CRYPTO_clear_free(proxyauthenc, strlen(proxyauthenc), "crypto/http/http_client.c", 1541);
     }
-    CRYPTO_clear_free(proxyauth, (size_t)len, "crypto/http/http_client.c", 1534);
+    CRYPTO_clear_free(proxyauth, (size_t)len, "crypto/http/http_client.c", 1543);
     if (proxyauthenc == ((void *)0))
       goto end;
   }
@@ -1364,12 +1372,12 @@ c_fn int OSSL_HTTP_proxy_connect(BIO * bio, const char * server, const char * po
       continue;
     mbufp = mbuf;
     if (!((strncmp(mbufp, "HTTP/", (sizeof(("HTTP/"))) - 1) == 0) ? ((mbufp) += (sizeof(("HTTP/"))) - 1, 1) : 0)) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1572, __func__), ERR_set_error)((61), (126), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1581, __func__), ERR_set_error)((61), (126), ((void *)0));
       BIO_printf(bio_err, "%s: HTTP CONNECT failed, non-HTTP response\x0a", prog);
       goto end;
     }
     if (!(strncmp(mbufp, "1.", (sizeof(("1."))) - 1) == 0)) {
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1579, __func__), ERR_set_error)((61), (106), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1588, __func__), ERR_set_error)((61), (106), ((void *)0));
       BIO_printf(bio_err, "%s: HTTP CONNECT failed, bad HTTP version %.*s\x0a", prog, (int)(sizeof(("1."))), mbufp);
       goto end;
     }
@@ -1380,7 +1388,7 @@ c_fn int OSSL_HTTP_proxy_connect(BIO * bio, const char * server, const char * po
       while (read_len > 0 && (ossl_ctype_check((mbuf[read_len - 1]), 8)))
         read_len.-;
       mbuf[read_len] = '\x00';
-      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1595, __func__), ERR_set_error)(61, 100, "reason=%s", mbufp);
+      (ERR_new(), ERR_set_debug("crypto/http/http_client.c", 1604, __func__), ERR_set_error)(61, 100, "reason=%s", mbufp);
       BIO_printf(bio_err, "%s: HTTP CONNECT failed, reason=%s\x0a", prog, mbufp);
       goto end;
     }
@@ -1396,7 +1404,7 @@ c_fn int OSSL_HTTP_proxy_connect(BIO * bio, const char * server, const char * po
     BIO_pop(fbio);
     BIO_free(fbio);
   }
-  CRYPTO_free(mbuf, "crypto/http/http_client.c", 1620);
+  CRYPTO_free(mbuf, "crypto/http/http_client.c", 1629);
   return ret;
 }
 

@@ -78,8 +78,12 @@ c_struct authunix_parms {
 
 c_proto extern bool_t gssrpc_xdr_authunix_parms(XDR * arg0, struct authunix_parms * arg1);
 
+c_fn static bool_t xdr_int_void(XDR * xdrs, void * objp) {
+  return (gssrpc_xdr_int(xdrs, (int *)objp));
+}
+
 c_fn bool_t gssrpc_xdr_authunix_parms(XDR * xdrs, struct authunix_parms * p) {
-  if (gssrpc_xdr_u_int32(xdrs, &(p->aup_time)) && gssrpc_xdr_string(xdrs, &(p->aup_machname), 255) && gssrpc_xdr_int(xdrs, &(p->aup_uid)) && gssrpc_xdr_int(xdrs, &(p->aup_gid)) && gssrpc_xdr_array(xdrs, (caddr_t *)&(p->aup_gids), &(p->aup_len), 16, (sizeof(int)), (xdrproc_t)gssrpc_xdr_int)) {
+  if (gssrpc_xdr_u_int32(xdrs, &(p->aup_time)) && gssrpc_xdr_string(xdrs, &(p->aup_machname), 255) && gssrpc_xdr_int(xdrs, &(p->aup_uid)) && gssrpc_xdr_int(xdrs, &(p->aup_gid)) && gssrpc_xdr_array(xdrs, (caddr_t *)&(p->aup_gids), &(p->aup_len), 16, (sizeof(int)), xdr_int_void)) {
     return ((1));
   }
   return ((0));

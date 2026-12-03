@@ -780,9 +780,11 @@ c_proto int x509v3_add_len_value_uchar(const char * name, const unsigned char * 
 
 c_proto int ossl_v3_name_cmp(const char * name, const char * cmp);
 
-c_proto static GENERAL_NAMES * v2i_subject_alt(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval);
+c_proto static struct stack_st_CONF_VALUE * i2v_general_names_ext(const X509V3_EXT_METHOD * method, void * gens, struct stack_st_CONF_VALUE * ret);
 
-c_proto static GENERAL_NAMES * v2i_issuer_alt(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval);
+c_proto static void * v2i_subject_alt(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval);
+
+c_proto static void * v2i_issuer_alt(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval);
 
 c_proto static int copy_email(X509V3_CTX * ctx, GENERAL_NAMES * gens, int move_p);
 
@@ -794,14 +796,18 @@ c_proto static int do_dirname(GENERAL_NAME * gen, const char * value, X509V3_CTX
 
 c_global const X509V3_EXT_METHOD ossl_v3_alt[3] = { {
     85, 0, (GENERAL_NAMES_it), 0, 0, 0, 0, 0,
-    0, (X509V3_EXT_I2V)i2v_GENERAL_NAMES, (X509V3_EXT_V2I)v2i_subject_alt, ((void *)0), ((void *)0), ((void *)0)
+    0, i2v_general_names_ext, v2i_subject_alt, ((void *)0), ((void *)0), ((void *)0)
   }, {
     86, 0, (GENERAL_NAMES_it), 0, 0, 0, 0, 0,
-    0, (X509V3_EXT_I2V)i2v_GENERAL_NAMES, (X509V3_EXT_V2I)v2i_issuer_alt, ((void *)0), ((void *)0), ((void *)0)
+    0, i2v_general_names_ext, v2i_issuer_alt, ((void *)0), ((void *)0), ((void *)0)
   }, {
     771, 0, (GENERAL_NAMES_it), 0, 0, 0, 0, 0,
-    0, (X509V3_EXT_I2V)i2v_GENERAL_NAMES, ((void *)0), ((void *)0), ((void *)0), ((void *)0)
+    0, i2v_general_names_ext, ((void *)0), ((void *)0), ((void *)0), ((void *)0)
   } };
+
+c_fn static struct stack_st_CONF_VALUE * i2v_general_names_ext(const X509V3_EXT_METHOD * method, void * gens, struct stack_st_CONF_VALUE * ret) {
+  return i2v_GENERAL_NAMES((X509V3_EXT_METHOD *)method, gens, ret);
+}
 
 c_fn struct stack_st_CONF_VALUE * i2v_GENERAL_NAMES(X509V3_EXT_METHOD * method, GENERAL_NAMES * gens, struct stack_st_CONF_VALUE * ret) {
   int i;
@@ -896,7 +902,7 @@ c_fn struct stack_st_CONF_VALUE * i2v_GENERAL_NAME(X509V3_EXT_METHOD * method, G
     tmp = ossl_ipaddr_to_asc(gen->d.ip->data, gen->d.ip->length);
   if (tmp == ((void *)0) || !X509V3_add_value("IP Address", tmp, &ret))
     ret = ((void *)0);
-  CRYPTO_free(tmp, "crypto/x509/v3_san.c", 195);
+  CRYPTO_free(tmp, "crypto/x509/v3_san.c", 203);
   break;
   case 8:
     i2t_ASN1_OBJECT(oline, 256, gen->d.rid);
@@ -965,7 +971,7 @@ c_fn int GENERAL_NAME_print(BIO * out, GENERAL_NAME * gen) {
   if (tmp == ((void *)0))
     return 0;
   BIO_printf(out, "IP Address:%s", tmp);
-  CRYPTO_free(tmp, "crypto/x509/v3_san.c", 300);
+  CRYPTO_free(tmp, "crypto/x509/v3_san.c", 308);
   break;
   case 8:
     BIO_printf(out, "Registered ID:");
@@ -975,12 +981,12 @@ c_fn int GENERAL_NAME_print(BIO * out, GENERAL_NAME * gen) {
   return 1;
 }
 
-c_fn static GENERAL_NAMES * v2i_issuer_alt(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval) {
+c_fn static void * v2i_issuer_alt(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval) {
   const int num = OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(nval));
   GENERAL_NAMES * gens = ((struct stack_st_GENERAL_NAME *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_reserve(ossl_check_GENERAL_NAME_compfunc_type(((void *)0)), (num)), sk_GENERAL_NAME_cmpfunc_thunk), sk_GENERAL_NAME_copyfunc_thunk), sk_GENERAL_NAME_freefunc_thunk));
   int i;
   if (gens == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 320, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 328, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   for (i = 0; i < num; i++) {
@@ -1010,19 +1016,19 @@ c_fn static int copy_issuer(X509V3_CTX * ctx, GENERAL_NAMES * gens) {
   if (ctx != ((void *)0) && (ctx->flags & 1) != 0)
     return 1;
   if (!ctx || !ctx->issuer_cert) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 356, __func__), ERR_set_error)((34), (127), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 364, __func__), ERR_set_error)((34), (127), ((void *)0));
     goto err;
   }
   i = X509_get_ext_by_NID(ctx->issuer_cert, 85, -1);
   if (i < 0)
     return 1;
   if ((ext = X509_get_ext(ctx->issuer_cert, i)) == ((void *)0) || (ialt = X509V3_EXT_d2i(ext)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 364, __func__), ERR_set_error)((34), (126), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 372, __func__), ERR_set_error)((34), (126), ((void *)0));
     goto err;
   }
   num = OPENSSL_sk_num(ossl_check_const_GENERAL_NAME_sk_type(ialt));
   if (!OPENSSL_sk_reserve(ossl_check_GENERAL_NAME_sk_type(gens), (num))) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 370, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 378, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   for (i = 0; i < num; i++) {
@@ -1036,14 +1042,14 @@ c_fn static int copy_issuer(X509V3_CTX * ctx, GENERAL_NAMES * gens) {
   return 0;
 }
 
-c_fn static GENERAL_NAMES * v2i_subject_alt(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval) {
+c_fn static void * v2i_subject_alt(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, struct stack_st_CONF_VALUE * nval) {
   GENERAL_NAMES * gens;
   CONF_VALUE * cnf;
   const int num = OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(nval));
   int i;
   gens = ((struct stack_st_GENERAL_NAME *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_reserve(ossl_check_GENERAL_NAME_compfunc_type(((void *)0)), (num)), sk_GENERAL_NAME_cmpfunc_thunk), sk_GENERAL_NAME_copyfunc_thunk), sk_GENERAL_NAME_freefunc_thunk));
   if (gens == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 398, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 406, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   for (i = 0; i < num; i++) {
@@ -1077,7 +1083,7 @@ c_fn static int copy_email(X509V3_CTX * ctx, GENERAL_NAMES * gens, int move_p) {
   if (ctx != ((void *)0) && (ctx->flags & 1) != 0)
     return 1;
   if (ctx == ((void *)0) || (ctx->subject_cert == ((void *)0) && ctx->subject_req == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 441, __func__), ERR_set_error)((34), (125), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 449, __func__), ERR_set_error)((34), (125), ((void *)0));
     return 0;
   }
   nm = ctx->subject_cert != ((void *)0) ? X509_get_subject_name(ctx->subject_cert) : X509_REQ_get_subject_name(ctx->subject_req);
@@ -1088,14 +1094,14 @@ c_fn static int copy_email(X509V3_CTX * ctx, GENERAL_NAMES * gens, int move_p) {
     ne = (X509_NAME_ENTRY *)X509_NAME_get_entry(nm, i);
     email = ASN1_STRING_dup(X509_NAME_ENTRY_get_data(ne));
     if (email == ((void *)0) || (gen = GENERAL_NAME_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 463, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 471, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     gen->d.ia5 = email;
     email = ((void *)0);
     gen->type = 1;
     if (!OPENSSL_sk_push(ossl_check_GENERAL_NAME_sk_type(gens), ossl_check_GENERAL_NAME_type(gen))) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 470, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 478, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
     gen = ((void *)0);
@@ -1115,7 +1121,7 @@ c_fn GENERAL_NAMES * v2i_GENERAL_NAMES(const X509V3_EXT_METHOD * method, X509V3_
   int i;
   gens = ((struct stack_st_GENERAL_NAME *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_reserve(ossl_check_GENERAL_NAME_compfunc_type(((void *)0)), (num)), sk_GENERAL_NAME_cmpfunc_thunk), sk_GENERAL_NAME_copyfunc_thunk), sk_GENERAL_NAME_freefunc_thunk));
   if (gens == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 495, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 503, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   for (i = 0; i < num; i++) {
@@ -1138,12 +1144,12 @@ c_fn GENERAL_NAME * a2i_GENERAL_NAME(GENERAL_NAME * out, const X509V3_EXT_METHOD
   char is_string = 0;
   GENERAL_NAME * gen = ((void *)0);
   if (!value) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 526, __func__), ERR_set_error)((34), (124), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 534, __func__), ERR_set_error)((34), (124), ((void *)0));
     return ((void *)0);
   }
   gen = GENERAL_NAME_new();
   if (gen == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 532, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 540, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   switch (gen_type) {
@@ -1156,7 +1162,7 @@ c_fn GENERAL_NAME * a2i_GENERAL_NAME(GENERAL_NAME * out, const X509V3_EXT_METHOD
     {
       ASN1_OBJECT * obj;
       if ((obj = OBJ_txt2obj(value, 0)) == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 546, __func__), ERR_set_error)(34, 119, "value=%s", value);
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 554, __func__), ERR_set_error)(34, 119, "value=%s", value);
         goto err;
       }
       gen->d.rid = obj;
@@ -1168,31 +1174,31 @@ c_fn GENERAL_NAME * a2i_GENERAL_NAME(GENERAL_NAME * out, const X509V3_EXT_METHOD
     else
       gen->d.ip = a2i_IPADDRESS(value);
   if (gen->d.ip == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 559, __func__), ERR_set_error)(34, 118, "value=%s", value);
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 567, __func__), ERR_set_error)(34, 118, "value=%s", value);
     goto err;
   }
   break;
   case 4:
     if (!do_dirname(gen, value, ctx)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 567, __func__), ERR_set_error)((34), (149), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 575, __func__), ERR_set_error)((34), (149), ((void *)0));
       goto err;
     }
   break;
   case 0:
     if (!do_othername(gen, value, ctx)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 574, __func__), ERR_set_error)((34), (147), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 582, __func__), ERR_set_error)((34), (147), ((void *)0));
       goto err;
     }
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 579, __func__), ERR_set_error)((34), (167), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 587, __func__), ERR_set_error)((34), (167), ((void *)0));
   goto err;
   }
   if (is_string) {
     if ((gen->d.ia5 = ASN1_IA5STRING_new()) == ((void *)0) || !ossl_asn1_string_set1_string(gen->d.ia5, value)) {
       ASN1_IA5STRING_free(gen->d.ia5);
       gen->d.ia5 = ((void *)0);
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 588, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 596, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
@@ -1217,7 +1223,7 @@ c_fn GENERAL_NAME * v2i_GENERAL_NAME_ex(GENERAL_NAME * out, const X509V3_EXT_MET
   name = cnf->name;
   value = cnf->value;
   if (!value) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 622, __func__), ERR_set_error)((34), (124), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 630, __func__), ERR_set_error)((34), (124), ((void *)0));
     return ((void *)0);
   }
   if (!ossl_v3_name_cmp(name, "email"))
@@ -1241,7 +1247,7 @@ c_fn GENERAL_NAME * v2i_GENERAL_NAME_ex(GENERAL_NAME * out, const X509V3_EXT_MET
               if (!ossl_v3_name_cmp(name, "otherName"))
                 type = 0;
               else {
-                (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 641, __func__), ERR_set_error)(34, 117, "name=%s", name);
+                (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 649, __func__), ERR_set_error)(34, 117, "name=%s", name);
                 return ((void *)0);
               }
   return a2i_GENERAL_NAME(out, method, ctx, type, value, is_nc);
@@ -1259,11 +1265,11 @@ c_fn static int do_othername(GENERAL_NAME * gen, const char * value, X509V3_CTX 
   if ((gen->d.otherName->value = ASN1_generate_v3(p + 1, ctx)) == ((void *)0))
     goto err;
   objlen = p - value;
-  objtmp = CRYPTO_strndup(value, objlen, "crypto/x509/v3_san.c", 667);
+  objtmp = CRYPTO_strndup(value, objlen, "crypto/x509/v3_san.c", 675);
   if (objtmp == ((void *)0))
     goto err;
   gen->d.otherName->type_id = OBJ_txt2obj(objtmp, 0);
-  CRYPTO_free(objtmp, "crypto/x509/v3_san.c", 671);
+  CRYPTO_free(objtmp, "crypto/x509/v3_san.c", 679);
   if (!gen->d.otherName->type_id)
     goto err;
   return 1;
@@ -1281,7 +1287,7 @@ c_fn static int do_dirname(GENERAL_NAME * gen, const char * value, X509V3_CTX * 
     goto err;
   sk = X509V3_get_section(ctx, value);
   if (!sk) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 692, __func__), ERR_set_error)(34, 150, "section=%s", value);
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_san.c", 700, __func__), ERR_set_error)(34, 150, "section=%s", value);
     goto err;
   }
   ret = X509V3_NAME_from_section(nm, sk, (4096 | 1));

@@ -574,14 +574,15 @@ c_fn static int conn_free(BIO * a) {
   if (a == ((void *)0))
     return 0;
   data = (BIO_CONNECT *)a->ptr;
-  BIO_free(data->dgram_bio);
+  if (data != ((void *)0))
+    BIO_free(data->dgram_bio);
   if (a->shutdown) {
     conn_close_socket(a);
-    BIO_CONNECT_free(data);
-    a->ptr = ((void *)0);
     a->flags = 0;
     a->init = 0;
   }
+  BIO_CONNECT_free(data);
+  a->ptr = ((void *)0);
   return 1;
 }
 
@@ -706,17 +707,22 @@ c_fn static long conn_ctrl(BIO * b, int cmd, long num, void * ptr) {
     if (ptr != ((void *)0)) {
       b->init = 1;
       if (num == 0) {
+        char * hold_hostname = data->param_hostname;
         char * hold_service = data->param_service;
-        CRYPTO_free(data->param_hostname, "crypto/bio/bss_conn.c", 480);
         data->param_hostname = ((void *)0);
         ret = BIO_parse_hostserv(ptr, &data->param_hostname, &data->param_service, BIO_PARSE_PRIO_HOST);
+        CRYPTO_free(hold_hostname, "crypto/bio/bss_conn.c", 487);
         if (hold_service != data->param_service)
-          CRYPTO_free(hold_service, "crypto/bio/bss_conn.c", 487);
+          CRYPTO_free(hold_service, "crypto/bio/bss_conn.c", 489);
       } else
         if (num == 1) {
-          CRYPTO_free(data->param_service, "crypto/bio/bss_conn.c", 489);
-          if ((data->param_service = CRYPTO_strdup(ptr, "crypto/bio/bss_conn.c", 490)) == ((void *)0))
+          char * new_service = CRYPTO_strdup(ptr, "crypto/bio/bss_conn.c", 491);
+          if (new_service == ((void *)0)) {
             ret = 0;
+          } else {
+            CRYPTO_free(data->param_service, "crypto/bio/bss_conn.c", 496);
+            data->param_service = new_service;
+          }
         } else
           if (num == 2) {
             const BIO_ADDR * addr = (const BIO_ADDR *)ptr;
@@ -724,16 +730,16 @@ c_fn static long conn_ctrl(BIO * b, int cmd, long num, void * ptr) {
             char * service = BIO_ADDR_service_string(addr, 1);
             ret = host != ((void *)0) && service != ((void *)0);
             if (ret) {
-              CRYPTO_free(data->param_hostname, "crypto/bio/bss_conn.c", 499);
+              CRYPTO_free(data->param_hostname, "crypto/bio/bss_conn.c", 506);
               data->param_hostname = host;
-              CRYPTO_free(data->param_service, "crypto/bio/bss_conn.c", 501);
+              CRYPTO_free(data->param_service, "crypto/bio/bss_conn.c", 508);
               data->param_service = service;
               BIO_ADDRINFO_free(data->addr_first);
               data->addr_first = ((void *)0);
               data->addr_iter = ((void *)0);
             } else {
-              CRYPTO_free(host, "crypto/bio/bss_conn.c", 507);
-              CRYPTO_free(service, "crypto/bio/bss_conn.c", 508);
+              CRYPTO_free(host, "crypto/bio/bss_conn.c", 514);
+              CRYPTO_free(service, "crypto/bio/bss_conn.c", 515);
             }
           } else
             if (num == 3) {
@@ -889,16 +895,16 @@ c_fn static int conn_gets(BIO * bio, char * buf, int size) {
   char * ptr = buf;
   int ret = 0;
   if (buf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 716, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 723, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return -1;
   }
   if (size <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 720, __func__), ERR_set_error)((32), (125), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 727, __func__), ERR_set_error)((32), (125), ((void *)0));
     return -1;
   }
   *buf = '\x00';
   if (bio == ((void *)0) || bio->ptr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 726, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 733, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return -1;
   }
   data = (BIO_CONNECT *)bio->ptr;
@@ -908,7 +914,7 @@ c_fn static int conn_gets(BIO * bio, char * buf, int size) {
       return ret;
   }
   if (data->dgram_bio != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 737, __func__), ERR_set_error)((32), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 744, __func__), ERR_set_error)((32), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return -1;
   }
   (*__errno_location()) = 0;
@@ -936,7 +942,7 @@ c_fn static int conn_sendmmsg(BIO * bio, BIO_MSG * msg, size_t stride, size_t nu
   BIO_CONNECT * data;
   if (bio == ((void *)0)) {
     *msgs_processed = 0;
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 773, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 780, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   data = (BIO_CONNECT *)bio->ptr;
@@ -949,7 +955,7 @@ c_fn static int conn_sendmmsg(BIO * bio, BIO_MSG * msg, size_t stride, size_t nu
   }
   if (data->dgram_bio == ((void *)0)) {
     *msgs_processed = 0;
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 788, __func__), ERR_set_error)((32), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 795, __func__), ERR_set_error)((32), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return BIO_sendmmsg(data->dgram_bio, msg, stride, num_msgs, flags, msgs_processed);
@@ -960,7 +966,7 @@ c_fn static int conn_recvmmsg(BIO * bio, BIO_MSG * msg, size_t stride, size_t nu
   BIO_CONNECT * data;
   if (bio == ((void *)0)) {
     *msgs_processed = 0;
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 804, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 811, __func__), ERR_set_error)((32), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   data = (BIO_CONNECT *)bio->ptr;
@@ -973,7 +979,7 @@ c_fn static int conn_recvmmsg(BIO * bio, BIO_MSG * msg, size_t stride, size_t nu
   }
   if (data->dgram_bio == ((void *)0)) {
     *msgs_processed = 0;
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 819, __func__), ERR_set_error)((32), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_conn.c", 826, __func__), ERR_set_error)((32), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return BIO_recvmmsg(data->dgram_bio, msg, stride, num_msgs, flags, msgs_processed);

@@ -477,6 +477,8 @@ c_fn void ldif_sput_wrap(char * * out, int type, const char * name, const char *
   ber_len_t i;
   if (!wrap)
     wrap = 78;
+  else if (wrap == 1)
+    wrap = 2;
   switch (type) {
   case 16:
     *(*out)++ = '#';
@@ -500,7 +502,7 @@ c_fn void ldif_sput_wrap(char * * out, int type, const char * name, const char *
       len++;
     }
   } else {
-    ((void)(sizeof(((type == 16) ? 1 : 0))), __c_stmt_expr({ if (type == 16) { } else __assert_fail("type == LDIF_PUT_COMMENT", "ldif.c", 520, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((type == 16) ? 1 : 0))), __c_stmt_expr({ if (type == 16) { } else __assert_fail("type == LDIF_PUT_COMMENT", "ldif.c", 522, __PRETTY_FUNCTION__); }));
   }
   if (vlen == 0) {
     *(*out)++ = '\x0a';
@@ -614,6 +616,8 @@ c_fn char * ldif_put_wrap(int type, const char * name, const char * val, ber_len
   char * buf;
   char * p;
   ber_len_t nlen;
+  if (wrap == 1)
+    wrap = 2;
   nlen = (name != ((void *)0)) ? strlen(name) : 0;
   buf = (char *)ber_memalloc(((nlen) + 4 + (((vlen) * 4 / 3) + 3) + ((wrap) == 0 ? (((((vlen) * 4 / 3) + 3) + (nlen) + 3) / (78 - 1) * 2) : ((wrap) == ((ber_len_t)-1) ? 0 : (((((vlen) * 4 / 3) + 3) + (nlen) + 3) / (wrap - 1) * 2)))) + 1);
   if (buf == ((void *)0)) {
