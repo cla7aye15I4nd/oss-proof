@@ -1496,7 +1496,7 @@ c_fn int nghttp2_submit_data_shared(nghttp2_session * session, uint8_t flags, in
   uint8_t nflags = flags & NGHTTP2_FLAG_END_STREAM;
   nghttp2_mem * mem;
   mem = &session->mem;
-  if (stream_id == 0) {
+  if (stream_id == 0 || dpw == ((void *)0) || !nghttp2_data_provider_wrap_contains_read_callback(dpw)) {
     return NGHTTP2_ERR_INVALID_ARGUMENT;
   }
   item = nghttp2_mem_malloc(mem, (sizeof(nghttp2_outbound_item)));
@@ -1518,13 +1518,11 @@ c_fn int nghttp2_submit_data_shared(nghttp2_session * session, uint8_t flags, in
 
 c_fn int nghttp2_submit_data(nghttp2_session * session, uint8_t flags, int32_t stream_id, const nghttp2_data_provider * data_prd) {
   nghttp2_data_provider_wrap dpw;
-  ((void)(sizeof(((data_prd) ? 1 : 0))), __c_stmt_expr({ if (data_prd) { } else __assert_fail("data_prd", __FILE__, 820, __PRETTY_FUNCTION__); }));
   return nghttp2_submit_data_shared(session, flags, stream_id, nghttp2_data_provider_wrap_v1(&dpw, data_prd));
 }
 
 c_fn int nghttp2_submit_data2(nghttp2_session * session, uint8_t flags, int32_t stream_id, const nghttp2_data_provider2 * data_prd) {
   nghttp2_data_provider_wrap dpw;
-  ((void)(sizeof(((data_prd) ? 1 : 0))), __c_stmt_expr({ if (data_prd) { } else __assert_fail("data_prd", __FILE__, 831, __PRETTY_FUNCTION__); }));
   return nghttp2_submit_data_shared(session, flags, stream_id, nghttp2_data_provider_wrap_v2(&dpw, data_prd));
 }
 
