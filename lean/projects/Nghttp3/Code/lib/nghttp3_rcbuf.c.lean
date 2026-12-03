@@ -15,6 +15,7 @@ c_spec_pred rcbuf_decref_pre [tags, owned, m] := Nghttp3.Spec.RcbufDecrefPre
 c_spec_pred rcbuf_decref_post [tags, m, m'] := Nghttp3.Spec.RcbufDecrefPost
 c_spec_pred rcbuf_is_static_pre [tags, m] := Nghttp3.Spec.RcbufIsStaticPre
 c_spec_pred rcbuf_is_static_post [tags, m] := Nghttp3.Spec.RcbufIsStaticPost
+c_spec_pred rcbuf_get_buf_pre [tags, m] := Nghttp3.Spec.RcbufGetBufPre
 
 c_tu_begin rcbufTU "lib/nghttp3_rcbuf.c"
 
@@ -153,7 +154,10 @@ c_fn void nghttp3_rcbuf_decref(nghttp3_rcbuf * rcbuf)
   }
 }
 
-c_fn nghttp3_vec nghttp3_rcbuf_get_buf(const nghttp3_rcbuf * rcbuf) {
+c_fn nghttp3_vec nghttp3_rcbuf_get_buf(const nghttp3_rcbuf * rcbuf)
+  requires rcbuf_get_buf_pre(rcbuf);
+  ensures true;
+{
   nghttp3_vec res = { rcbuf->base, rcbuf->len };
   return res;
 }

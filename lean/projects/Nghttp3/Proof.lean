@@ -22,6 +22,8 @@ import Nghttp3.Proof.Gaptr
 import Nghttp3.Proof.Tnode
 import Nghttp3.Proof.StreamHelpers
 import Nghttp3.Proof.Qpack
+import Nghttp3.Proof.StructReturn
+import Nghttp3.Proof.Frame
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof

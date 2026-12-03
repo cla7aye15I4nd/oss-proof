@@ -2,6 +2,7 @@ import Nghttp3.Proof.PCMHelpers
 import Nghttp3.Proof.RingbufAlloc
 import Nghttp3.Proof.LoopFreeTerm
 import Nghttp3.Proof.Buf
+import Nghttp3.Proof.StructReturn
 import SepLogic.PCM.AutoPCM
 
 /-!
@@ -1995,9 +1996,10 @@ theorem rcbuf_calls {gb sb str eb prog env m0 os0}
     ⟨_, _, hfMF, hpMF, hfDF, hfFree, hpFree, _, _, hstat, hgenv, henum⟩,
     ⟨hszR, halR, hflM, hflB, hflL, hflR, hlay_ud, _, hlay_free⟩⟩ := rcbuf_link hi
   obtain ⟨hlay_m, hlay_c, hlay_r, _⟩ := mem_fn_layouts hi
-  change c ∈ [nghttp3_rcbuf_incref_contract, nghttp3_rcbuf_decref_contract, nghttp3_rcbuf_is_static_contract] at hc
+  change c ∈ [nghttp3_rcbuf_incref_contract, nghttp3_rcbuf_decref_contract,
+    nghttp3_rcbuf_get_buf_contract, nghttp3_rcbuf_is_static_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl
+  rcases hc with rfl | rfl | rfl | rfl
   · -- 1. `nghttp3_rcbuf_incref`
     rcases args with _ | ⟨p, _ | _⟩ <;> try cases hlen
     have hp_ty := hty _ _ (List.Mem.head _)
@@ -2086,7 +2088,9 @@ theorem rcbuf_calls {gb sb str eb prog env m0 os0}
     have hkept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne hgk =>
       (hown x ⟨blkx, hb0, hne, hgk⟩).trans (kept x blkx hb0 hne hgk)
     refine ⟨fun h => absurd h (by decide), rfl, hpost, hfr, hkept'⟩
-  · -- 3. `nghttp3_rcbuf_is_static`
+  · -- 3. `nghttp3_rcbuf_get_buf`
+    exact StructReturn.rcbuf_get_buf_callState hi kept hlen hty hpre
+  · -- 4. `nghttp3_rcbuf_is_static`
     rcases args with _ | ⟨p, _ | _⟩ <;> try cases hlen
     have hp_ty := hty _ _ (List.Mem.head _)
     have hcall : ∃ s, callState prog env m os "nghttp3_rcbuf_is_static" [p] = some s := by

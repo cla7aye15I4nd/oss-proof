@@ -41,6 +41,7 @@ private def checkLayout (dir : System.FilePath) : IO UInt32 := do
     "_Static_assert(_Generic(&nghttp3_settings_default_versioned, void (*)(int, nghttp3_settings *): 1, default: 0), \"nghttp3_settings_default_versioned ABI\");",
     "_Static_assert(_Generic(&nghttp3_rcbuf_incref, void (*)(nghttp3_rcbuf *): 1, default: 0), \"nghttp3_rcbuf_incref ABI\");",
     "_Static_assert(_Generic(&nghttp3_rcbuf_decref, void (*)(nghttp3_rcbuf *): 1, default: 0), \"nghttp3_rcbuf_decref ABI\");",
+    "_Static_assert(_Generic(&nghttp3_rcbuf_get_buf, nghttp3_vec (*)(const nghttp3_rcbuf *): 1, default: 0), \"nghttp3_rcbuf_get_buf ABI\");",
     "_Static_assert(_Generic(&nghttp3_rcbuf_is_static, int (*)(const nghttp3_rcbuf *): 1, default: 0), \"nghttp3_rcbuf_is_static ABI\");",
     "_Static_assert(_Generic(&nghttp3_check_header_name, int (*)(const uint8_t *, size_t): 1, default: 0), \"nghttp3_check_header_name ABI\");",
     "_Static_assert(_Generic(&nghttp3_check_header_value, int (*)(const uint8_t *, size_t): 1, default: 0), \"nghttp3_check_header_value ABI\");",
@@ -94,7 +95,7 @@ def project : C99.Tool.Project where
       "lean/projects/Nghttp3/Code/lib/nghttp3_tnode.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_unreachable.c.lean",
       "lean/projects/Nghttp3/Code/lib/sfparse/sfparse.c.lean"]
-    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror", "vecTU", "nghttp3_vec", "nghttp3_vec_len", "memTU", "nghttp3_mem", "nghttp3_mem_default", "bufTU", "nghttp3_buf", "nghttp3_buf_init", "rangeTU", "nghttp3_range", "oplTU", "nghttp3_opl", "strTU", "nghttp3_cpymem", "nghttp3_downcase", "convTU", "nghttp3_get_uvarint", "nghttp3_put_uvarint", "settingsTU", "nghttp3_settings", "nghttp3_settings_default_versioned", "ringbufTU", "nghttp3_ringbuf", "nghttp3_ringbuf_init", "rcbufTU", "nghttp3_rcbuf", "nghttp3_rcbuf_incref", "nghttp3_rcbuf_decref", "nghttp3_rcbuf_is_static", "callbacksTU", "nghttp3_callbacks", "ratelimTU", "nghttp3_ratelim", "httpTU", "nghttp3_check_header_name", "nghttp3_check_header_value"] }
+    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror", "vecTU", "nghttp3_vec", "nghttp3_vec_len", "memTU", "nghttp3_mem", "nghttp3_mem_default", "bufTU", "nghttp3_buf", "nghttp3_buf_init", "rangeTU", "nghttp3_range", "oplTU", "nghttp3_opl", "strTU", "nghttp3_cpymem", "nghttp3_downcase", "convTU", "nghttp3_get_uvarint", "nghttp3_put_uvarint", "settingsTU", "nghttp3_settings", "nghttp3_settings_default_versioned", "ringbufTU", "nghttp3_ringbuf", "nghttp3_ringbuf_init", "rcbufTU", "nghttp3_rcbuf", "nghttp3_rcbuf_incref", "nghttp3_rcbuf_decref", "nghttp3_rcbuf_get_buf", "nghttp3_rcbuf_is_static", "callbacksTU", "nghttp3_callbacks", "ratelimTU", "nghttp3_ratelim", "httpTU", "nghttp3_check_header_name", "nghttp3_check_header_value"] }
 
 /-- The reference object's external functions and the subset declared by the public header. -/
 def checkSurface (publicFile exportFile : System.FilePath) : IO UInt32 := do

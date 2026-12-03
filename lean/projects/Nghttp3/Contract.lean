@@ -117,6 +117,7 @@ def RcbufDecrefPost (tags : TypeEnv) (m m' : Mem) (p : Val) : Prop :=
 def RcbufIsStaticPre (tags : TypeEnv) (m : Mem) (p : Val) : Prop := ∃ v : BitVec 32, readField? tags m p "nghttp3_rcbuf" "ref" = some (.int .i32 v)
 def RcbufIsStaticPost (tags : TypeEnv) (m : Mem) (p : Val) (ret : Int32) : Prop :=
   ∀ v : BitVec 32, readField? tags m p "nghttp3_rcbuf" "ref" = some (.int .i32 v) → ret = if v.toInt = -1 then 1 else 0
+def RcbufGetBufPre (tags : TypeEnv) (m : Mem) (p : Val) : Prop := (readField? tags m p "nghttp3_rcbuf" "base").isSome ∧ (readField? tags m p "nghttp3_rcbuf" "len").isSome
 /-- HTTP field name / value validation (`nghttp3_check_header_{name,value}` per RFC 7230 §3.2). -/
 def isValidHdNameByte (c : UInt8) : Bool :=
   ([33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126] : List UInt8).contains c ||
