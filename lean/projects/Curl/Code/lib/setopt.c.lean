@@ -2967,7 +2967,7 @@ c_fn static CURLcode setopt_long_misc(struct Curl_easy * data, CURLoption option
       }
       data->hsts->flags = (unsigned int)arg;
     } else
-      if (!data->share || !data->share->hsts) {
+      if (!data->share || (data->hsts != data->share->hsts)) {
         Curl_hsts_cleanup(&data->hsts);
         Curl_frzn_strs_safefree(&data->set.a.hsts_files);
       } else
@@ -3189,7 +3189,7 @@ c_fn static CURLcode cookiefile(struct Curl_easy * data, const char * ptr) {
   } else {
     curl_slist_free_all(data->state.cookielist);
     data->state.cookielist = ((void *)0);
-    if (!data->share || !data->share->cookies) {
+    if (!data->share || (data->cookies != data->share->cookies)) {
       Curl_cookie_clearall(data->cookies);
       Curl_cookie_cleanup(data->cookies);
     }
@@ -3691,7 +3691,7 @@ c_fn static CURLcode setopt_cptr_misc(struct Curl_easy * data, CURLoption option
     data->set.a.hsts_files = nfiles;
   } else {
     Curl_frzn_strs_safefree(&data->set.a.hsts_files);
-    if (!data->share || !data->share->hsts)
+    if (!data->share || (data->hsts != data->share->hsts))
       Curl_hsts_cleanup(&data->hsts);
   }
   break;

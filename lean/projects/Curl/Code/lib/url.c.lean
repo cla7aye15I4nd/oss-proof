@@ -2470,7 +2470,7 @@ c_fn CURLcode Curl_close(struct Curl_easy * * datap) {
   Curl_altsvc_save(data, data->asi, Curl_u8_strset_get(&(data)->set.strings, (uint8_t)(STRING_ALTSVC)));
   Curl_altsvc_cleanup(&data->asi);
   Curl_hsts_save(data, data->hsts, Curl_u8_strset_get(&(data)->set.strings, (uint8_t)(STRING_HSTS)));
-  if (!data->share || !data->share->hsts)
+  if (!data->share || (data->hsts != data->share->hsts))
     Curl_hsts_cleanup(&data->hsts);
   Curl_http_auth_cleanup_digest(data);
   do {
