@@ -142,13 +142,22 @@ private theorem filterMap_flatMap {α β γ : Type} (f : α → List β) (g : β
   | nil => rfl
   | cons _ _ ih => simp only [List.flatMap_cons, List.filterMap_append, ih]
 
-private theorem progOfTUs_fnProtos_head {h : TU} {rest : List TU} {sym : String} {sig : FnSig}
-    (hlu : (tuProtoEntries h).lookup sym = some sig) :
-    (progOfTUs (h :: rest)).fnProtos sym = some sig := by
+private theorem progOfTUs_fnProtos_head {rest : List TU} {sym : String} {sig : FnSig}
+    (hlu : (tuProtoEntries Zlib.Headers.abiCommonH).lookup sym = some sig) :
+    (progOfTUs (Zlib.Headers.abiCommonH :: rest)).fnProtos sym = some sig := by
+  -- This header declares only external names, so linking preserves it for every suffix.
+  have ⟨tail, hhead⟩ : ∃ tail, linkTUs (Zlib.Headers.abiCommonH :: rest) =
+      Zlib.Headers.abiCommonH :: tail := by
+    unfold linkTUs fnScopes
+    dsimp only
+    split
+    · exact ⟨rest, rfl⟩
+    · exact ⟨_, rfl⟩
   unfold progOfTUs
   dsimp only
-  rw [filterMap_flatMap]
-  change ((tuProtoEntries h ++ rest.flatMap tuProtoEntries) ++ stdLibcProtos).lookup sym = some sig
+  rw [hhead, filterMap_flatMap]
+  change ((tuProtoEntries Zlib.Headers.abiCommonH ++ tail.flatMap tuProtoEntries) ++
+    stdLibcProtos).lookup sym = some sig
   rw [List.append_assoc]
   exact lookup_append_some hlu
 
