@@ -1,4 +1,4 @@
-import C99.Proof.CallSignature
+import VCGen.CallSignature
 import Zlib.Proof.Core.ProgLookup
 
 /-! Internal dispatch signatures for the linked archive and its public ABI entry states. -/
@@ -71,5 +71,20 @@ theorem callbackFieldSignatures :
        | _ => false)
      | _ => false) = true := by
   decide +kernel
+
+set_option maxRecDepth 200000 in
+set_option maxHeartbeats 4000000 in
+private theorem linkedContractSignatures : internalContractsOK Zlib.allFiles = true := by decide +kernel
+
+/-- Every VCGen contract pinned to its zlib definition satisfies the signature
+certificate used by `VCGen.CallContract.checkedStep_iff`. -/
+theorem contractSignatureOK {gb sb strs errno prog gEnv m0 os0 fn}
+    (init : Zlib.Spec.initLibz gb sb strs errno = some (prog, gEnv, m0, os0))
+    (c : VCGen.CallContract) (found : prog.fns c.sym = some fn)
+    (ret : c.retTy = fn.retTy) (params : c.paramTys = fn.params.map (·.ty))
+    (variadic : c.variadic = fn.variadic) : c.signatureOK prog = true := by
+  simp only [VCGen.CallContract.signatureOK, found, Option.all, ret, params, variadic]
+  rw [(initLibz_props init).prog_fns_eq] at found
+  exact internalContractOK_of_lookup linkedContractSignatures found
 
 end Zlib.Proof

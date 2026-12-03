@@ -2,8 +2,6 @@ import C99.Semantics
 
 namespace C99.Sem
 
-open Machine
-
 mutual
 private def typeDepth : CTy → Nat
   | .typedef _ t | .aligned _ t | .const_ t | .atomic t | .ptr t | .array t _
@@ -59,18 +57,22 @@ private def compatibleType : Nat → Bool → CTy → CTy → Bool
     | .int128 i, .int128 j => i == j
     | _, _ => false
 
+def dispatchParameter (p : CTy) : CTy :=
+  match p.unqual with
+  | .array .. | .anonStruct .. | .anonUnion .. | .aligned .. | .atomic .. => p
+  | t => t
+
 /-- The type carried by the callee expression must be compatible with the resolved definition. -/
 def internalCallCompatible (ty : CTy) (fn : FnDef) : Bool :=
+  let ty := match ty.unqual with | .fnPtr r ps v => .fnPtr r (ps.map dispatchParameter) v | _ => ty
   let target := CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic
   compatibleType (typeDepth ty + typeDepth target + 1) true ty target
 
-/-- The prototype used to evaluate a named internal function agrees with its definition. -/
 def internalPrototypeOK (prog : Prog) (sym : String) : Bool :=
   match prog.fnProtos sym, prog.fns sym with
   | some (r, ps, v), some fn => internalCallCompatible (.fnPtr r ps v) fn
   | _, _ => false
 
-/-- Check the signature on the dispatch descriptor for either zero or multiple arguments. -/
 def internalCallSignatureOK (prog : Prog) (cfg : PointerConfig) (s : RunState) : Bool :=
   match stepDet prog cfg s with
   | some (.callFn sym ty ..) => (prog.fns sym).all (internalCallCompatible ty)
