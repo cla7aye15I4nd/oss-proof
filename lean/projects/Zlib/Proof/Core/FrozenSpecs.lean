@@ -86,7 +86,8 @@ noncomputable def FrozenCallSpec.of_vcFn_local {prog : Prog} {cfg : PointerConfi
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) :
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog cfg ext fn pre post where
   spec := CallSpec.of_vcFn_local specs fn annBody pre post
     hfn herase hsc hret_ty hpost_ext hpre_mono hpost_stack hpost_drop hvc
@@ -122,7 +123,8 @@ noncomputable def FrozenCallSafeSpec.of_vcFnSafe_local {prog : Prog} {cfg : Poin
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafe prog cfg specs fn annBody pre post) :
+    (hvc : vcFnSafe prog cfg specs fn annBody pre post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSafeSpec prog cfg ext fn pre post where
   spec := CallSafeSpec.of_vcFnSafe_local specs fn annBody pre post
     hfn herase hsc hret_ty hpost_ext hpre_mono hpost_stack hpost_drop hvc
@@ -159,7 +161,8 @@ noncomputable def FrozenCallSafeSpec.of_vcFnSafeSplit_local {prog : Prog} {cfg :
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
+    (hvc : vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSafeSpec prog cfg ext fn pre post where
   spec := CallSafeSpec.of_vcFnSafeSplit_local specs fn annSafe annTerm pre post
     hfn heraseSafe heraseTerm hsc hret_ty hpost_ext hpre_mono hpost_stack hpost_drop hvc
@@ -250,7 +253,9 @@ theorem callSpec_to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig} {e
   have hstep : Sem.Step prog cfg ext sEntry
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) :=
-    Sem.Step.call_internal hd hfn (by simpa [hvar.2] using hco)
+    Sem.Step.call_internal hd hfn
+      (Sem.coerceInternalArgs_eq_some.mpr ⟨internalCallCompatible_of_safe hw0.safe hd hfn,
+        by simpa [hvar.2] using hco⟩)
       (by rw [List.take_of_length_le (by omega)]; exact hpush)
   exact wpTerm_step_of_stepDet_callFn_fs hd hw0 hstep
 

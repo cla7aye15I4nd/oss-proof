@@ -200,7 +200,7 @@ theorem inflateBack_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           (userWrite b ∨ userIn b) ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         NoHeapLeak m m' owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) s0 := by
-    refine WPSafe.of_call_internal hstep h.prog_fns_inflateBack hcoerce
+    refine WPSafe.of_call_internal hstep h.prog_fns_inflateBack (h.base.compatiblePrototype hproto h.prog_fns_inflateBack) hcoerce
       (hpush0 m _ hawt) ?_ (fun hb => (ib_callState_budget hproto hcs).mp hb)
     intro base callEnv callBlks m1 hpush _
     exact modeW_to_wpsafe fun hm hb =>

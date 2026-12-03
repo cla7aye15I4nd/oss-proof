@@ -44,7 +44,9 @@ private theorem dm_crc32zProto_sound {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         WPTerm prog zlibPointerConfig ext Q
           (.running (.expr (.ret (.rval rv Zlib.Crc32.crc32TU_fn_crc32_z.retTy) fs) ctx []) env blks m' os' k)) →
       WPTerm prog zlibPointerConfig ext Q s := by
-  intro s fnTy ptys argVals args fs ctx env blks m os k Q hd _ _ hco hpre hcont
+  intro s fnTy ptys argVals args fs ctx env blks m os k Q hd shape params hco hpre hcont
+  have hsig : internalCallCompatible fnTy Zlib.Crc32.crc32TU_fn_crc32_z = true :=
+    internalCallCompatible_of_callTypes shape params rfl rfl
   have hco0 := (dm_coerceCallArgs_crc32zProto m argVals).symm.trans hco
   have hsimp : ∀ p ∈ Zlib.Crc32.crc32TU_fn_crc32_z.params, IsSimpleParamTy p.ty := fun p hp => by
     simp only [Zlib.Crc32.crc32TU_fn_crc32_z, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -65,7 +67,9 @@ private theorem dm_crc32zProto_sound_safe {prog : Prog} {gEnv : Env} {m0 : Mem} 
         SafeUntil prog zlibPointerConfig ext Q R
           (.running (.expr (.ret (.rval rv Zlib.Crc32.crc32TU_fn_crc32_z.retTy) fs) ctx []) env blks m' os' k)) →
       SafeUntil prog zlibPointerConfig ext Q R s := by
-  intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd _ _ hco hpre hcont
+  intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd shape params hco hpre hcont
+  have hsig : internalCallCompatible fnTy Zlib.Crc32.crc32TU_fn_crc32_z = true :=
+    internalCallCompatible_of_callTypes shape params rfl rfl
   let fn := Zlib.Crc32.crc32TU_fn_crc32_z
   have hfn : prog.fns fn.name = some fn := prog_fns_crc32_z hlib
   have hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true := fun p hp =>
@@ -84,7 +88,7 @@ private theorem dm_crc32zProto_sound_safe {prog : Prog} {gEnv : Env} {m0 : Mem} 
     { regs := [], stack := [], mem := m, os := os }
     (prog.fnStatics fn.name ++ prog.globalEnv) [] m 0 hr_init rfl
     (fn.params.zip (args.take fn.params.length)) hvt
-  refine SafeUntil.of_call_internal hd hfn hco0 ⟨cEnv0, cBlks0, cm0', hpush0⟩
+  refine SafeUntil.of_call_internal hd hfn hsig hco0 ⟨cEnv0, cBlks0, cm0', hpush0⟩
     fun baseAddr callEnv callBlks m1 hpush => ?_
   rw [htake] at hpush
   have ht_bot : WPTerm prog zlibPointerConfig ext
