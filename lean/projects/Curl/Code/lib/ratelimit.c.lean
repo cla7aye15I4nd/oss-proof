@@ -12,6 +12,8 @@ c_tu_begin sourceTU "lib/ratelimit.c"
 
 c_typedef long __int64_t;
 
+c_typedef unsigned long __uint64_t;
+
 c_typedef long __time_t;
 
 c_typedef unsigned long size_t;
@@ -19,6 +21,8 @@ c_typedef unsigned long size_t;
 c_typedef __time_t time_t;
 
 c_typedef __int64_t int64_t;
+
+c_typedef __uint64_t uint64_t;
 
 c_typedef long curl_off_t;
 
@@ -393,7 +397,10 @@ c_fn static void rlimit_update(struct Curl_rlimit * r, const struct curltime * p
     } while (0);
     return;
   }
-  elapsed_us += r->spare_us;
+  if (elapsed_us > ((9223372036854775807L) - r->spare_us))
+    elapsed_us = (9223372036854775807L);
+  else
+    elapsed_us += r->spare_us;
   if (elapsed_us < r->step_us)
     return;
   r->ts = *pts;
@@ -444,15 +451,21 @@ c_fn static void rlimit_tune_steps(struct Curl_rlimit * r, int64_t tokens_total)
       curl_off_t ms_unaccounted = (msteps % 1000);
       curl_off_t mstep_inc = (ms_unaccounted / (msteps / 1000));
       if (mstep_inc) {
-        curl_off_t rate_inc = ((r->rate_per_step * mstep_inc) / 1000);
+        curl_off_t rate_inc = (r->rate_per_step > ((9223372036854775807L) / mstep_inc)) ? ((r->rate_per_step / 1000) * mstep_inc) : ((r->rate_per_step * mstep_inc) / 1000);
         if (rate_inc) {
           r->step_us = 1000000 + ((timediff_t)mstep_inc * 1000);
-          r->rate_per_step += rate_inc;
+          if (rate_inc > ((9223372036854775807L) - r->rate_per_step))
+            r->rate_per_step = (9223372036854775807L);
+          else
+            r->rate_per_step += rate_inc;
           r->tokens = r->rate_per_step;
           if (r->burst_per_step) {
-            curl_off_t burst_inc = ((r->burst_per_step * mstep_inc) / 1000);
-            if (burst_inc)
-              r->burst_per_step += burst_inc;
+            curl_off_t burst_inc = (r->burst_per_step > ((9223372036854775807L) / mstep_inc)) ? ((r->burst_per_step / 1000) * mstep_inc) : ((r->burst_per_step * mstep_inc) / 1000);
+            if (burst_inc > ((9223372036854775807L) - r->burst_per_step))
+              r->burst_per_step = (9223372036854775807L);
+            else
+              if (burst_inc)
+                r->burst_per_step += burst_inc;
           }
         }
       }
@@ -540,14 +553,37 @@ c_fn timediff_t Curl_rlimit_wait_ms(struct Curl_rlimit * r, const struct curltim
     return 0;
   wait_us = r->step_us - r->spare_us;
   if (r->tokens < 0) {
-    curl_off_t debt_pct = ((-r->tokens) * 100 / r->rate_per_step);
-    if (debt_pct)
-      wait_us += (r->step_us * debt_pct / 100);
+    uint64_t debt = (uint64_t)0 - (uint64_t)r->tokens;
+    uint64_t rate = (uint64_t)r->rate_per_step;
+    uint64_t step = (uint64_t)r->step_us;
+    uint64_t debt_steps = debt / rate;
+    uint64_t extra_us;
+    if (debt_steps >= ((uint64_t)(9223372036854775807L) / step)) {
+      extra_us = (uint64_t)(9223372036854775807L);
+    } else {
+      uint64_t debt_pct = (debt > ((18446744073709551615UL) / 100)) ? (debt_steps * 100) : ((debt * 100) / rate);
+      if (debt_pct > ((18446744073709551615UL) / step))
+        extra_us = (uint64_t)(9223372036854775807L);
+      else
+        extra_us = (step * debt_pct) / 100;
+    }
+    if (extra_us >= (uint64_t)((9223372036854775807L) - wait_us))
+      wait_us = (9223372036854775807L);
+    else
+      wait_us += (timediff_t)extra_us;
   }
   elapsed_us = curlx_ptimediff_us(pts, &r->ts);
   if (elapsed_us >= wait_us)
     return 0;
-  wait_us -= elapsed_us;
+  if (elapsed_us > 0)
+    wait_us -= elapsed_us;
+  else
+    if (elapsed_us < (wait_us - (9223372036854775807L)))
+      wait_us = (9223372036854775807L);
+    else
+      wait_us -= elapsed_us;
+  if (wait_us > ((9223372036854775807L) - 999))
+    return (9223372036854775807L) / 1000;
   return (wait_us + 999) / 1000;
 }
 
@@ -555,9 +591,18 @@ c_fn timediff_t Curl_rlimit_next_step_ms(struct Curl_rlimit * r, const struct cu
   if (!r->blocked && r->rate_per_step) {
     timediff_t elapsed_us;
     timediff_t next_us;
-    elapsed_us = curlx_ptimediff_us(pts, &r->ts) + r->spare_us;
+    elapsed_us = curlx_ptimediff_us(pts, &r->ts);
+    if (elapsed_us > ((9223372036854775807L) - r->spare_us))
+      elapsed_us = (9223372036854775807L);
+    else
+      elapsed_us += r->spare_us;
     if (r->step_us > elapsed_us) {
-      next_us = r->step_us - elapsed_us;
+      if ((elapsed_us < 0) && (elapsed_us < (r->step_us - (9223372036854775807L))))
+        next_us = (9223372036854775807L);
+      else
+        next_us = r->step_us - elapsed_us;
+      if (next_us > ((9223372036854775807L) - 999))
+        return (9223372036854775807L) / 1000;
       return (next_us + 999) / 1000;
     }
   }

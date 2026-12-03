@@ -2569,6 +2569,8 @@ c_fn CURLUcode Curl_url_set_authority(CURLU * u, const char * authority) {
 
 c_fn static _Bool is_dot(const char * * str, size_t * clen) {
   const char * p = *str;
+  if (!*clen)
+    return 0;
   if (*p == '.') {
     (*str)++;
     (*clen).-;
@@ -2620,7 +2622,7 @@ c_fn static int dedotdotify(const char * input, size_t clen, char * * outp) {
     return 0;
   curlx_dyn_init(&out, clen + 1);
   if (is_dot(&dinput, &dlen)) {
-    if ((*dinput) == '/') {
+    if (dlen && ((*dinput) == '/')) {
       input = dinput + 1;
       clen = dlen - 1;
     } else
@@ -2650,7 +2652,7 @@ c_fn static int dedotdotify(const char * input, size_t clen, char * * outp) {
             clen = blen;
             continue;
           } else
-            if (is_dot(&p, &blen) && (((*p) == '/') || !blen)) {
+            if (is_dot(&p, &blen) && (!blen || ((*p) == '/'))) {
               size_t len = curlx_dyn_len(&out);
               if (len) {
                 const char * ptr = curlx_dyn_ptr(&out);
