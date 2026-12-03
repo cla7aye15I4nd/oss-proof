@@ -4,6 +4,15 @@ namespace C99.DSL.Smoke
 
 open Machine
 
+-- Count conversions in printf directives, including positional and length-qualified forms.
+example : ["%n", "%hhn", "%hn", "%ln", "%lln", "%jn", "%zn", "%tn", "%1$hn",
+    "%wf32n", "%w16n", "%qn", "%Zn", "%%n%%%hhn", "%2$*1$d%3$n"].all
+    (fun fmt => Libc.hasPctN fmt.toUTF8.data.toList) = true := by decide
+
+example : ["", "n", "%%n", "%%%%n", "%%hhn", "%lldn",
+    "%fn", "%3$*1$.*2$fn", "%wf32dn", "%s%s%s", "<fd:%d>"].all
+    (fun fmt => !Libc.hasPctN fmt.toUTF8.data.toList) = true := by decide
+
 c_header_begin smokeHdr "smoke.h"
 
 c_include "stdarg.h"
