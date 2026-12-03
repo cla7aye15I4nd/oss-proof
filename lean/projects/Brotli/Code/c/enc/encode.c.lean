@@ -6069,10 +6069,15 @@ c_fn static void ChooseDistanceParams(BrotliEncoderParams * params) {
       distance_postfix_bits = params->dist.distance_postfix_bits;
       num_direct_distance_codes = params->dist.num_direct_distance_codes;
     }
-    ndirect_msb = (num_direct_distance_codes >> distance_postfix_bits) & 15;
-    if (distance_postfix_bits > 3 || num_direct_distance_codes > 120 || (ndirect_msb << distance_postfix_bits) != num_direct_distance_codes) {
+    if (distance_postfix_bits > 3 || num_direct_distance_codes > 120) {
       distance_postfix_bits = 0;
       num_direct_distance_codes = 0;
+    } else {
+      ndirect_msb = (num_direct_distance_codes >> distance_postfix_bits) & 15;
+      if ((ndirect_msb << distance_postfix_bits) != num_direct_distance_codes) {
+        distance_postfix_bits = 0;
+        num_direct_distance_codes = 0;
+      }
     }
   }
   BrotliInitDistanceParams(&params->dist, distance_postfix_bits, num_direct_distance_codes, params->large_window);
@@ -7025,8 +7030,12 @@ c_fn void BrotliEncoderDestroyPreparedDictionary(BrotliEncoderPreparedDictionary
 c_pp "int BrotliEncoderAttachPreparedDictionary(BrotliEncoderStateInternal *, const BrotliEncoderPreparedDictionary *) __attribute__((cold));"
 c_fn int BrotliEncoderAttachPreparedDictionary(BrotliEncoderStateInternal * state, const BrotliEncoderPreparedDictionary * dictionary) {
   const BrotliEncoderPreparedDictionary * dict = dictionary;
-  uint32_t magic = *((const uint32_t *)dict);
+  uint32_t magic;
   SharedEncoderDictionary * current = ((void *)0);
+  if (!state || !dict) {
+    return 0;
+  }
+  magic = *((const uint32_t *)dict);
   if (magic == kManagedDictionaryMagic) {
     ManagedDictionary * managed_dictionary = (ManagedDictionary *)dict;
     magic = *managed_dictionary->dictionary;
@@ -7119,8 +7128,12 @@ c_fn size_t C2L_HIDDEN BrotliEncoderEstimatePeakMemoryUsage(int quality, int lgw
 c_pp "size_t BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDictionary *) __attribute__((cold));"
 c_fn size_t C2L_HIDDEN BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDictionary * prepared_dictionary) {
   const BrotliEncoderPreparedDictionary * prepared = prepared_dictionary;
-  uint32_t magic = *((const uint32_t *)prepared);
+  uint32_t magic;
   size_t overhead = 0;
+  if (!prepared) {
+    return 0;
+  }
+  magic = *((const uint32_t *)prepared);
   if (magic == kManagedDictionaryMagic) {
     const ManagedDictionary * managed = (const ManagedDictionary *)prepared;
     overhead = (sizeof(ManagedDictionary));

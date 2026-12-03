@@ -325,7 +325,10 @@ c_fn const BrotliTransforms * BrotliGetTransforms(void) {
   return &kBrotliTransforms;
 }
 
-c_fn static int ToUpperCase(uint8_t * p) {
+c_fn static int ToUpperCase(uint8_t * p, int len) {
+  if (len <= 0) {
+    return 0;
+  }
   if (p[0] < 192) {
     if (p[0] >= 'a' && p[0] <= 'z') {
       p[0] ^= 32;
@@ -333,8 +336,14 @@ c_fn static int ToUpperCase(uint8_t * p) {
     return 1;
   }
   if (p[0] < 224) {
+    if (len < 2) {
+      return len;
+    }
     p[1] ^= 32;
     return 2;
+  }
+  if (len < 3) {
+    return len;
   }
   p[2] ^= 5;
   return 3;
@@ -410,19 +419,21 @@ c_fn int BrotliTransformDictionaryWord(uint8_t * dst, const uint8_t * word, int 
       dst[idx++] = word[i++];
     }
     if (t == BROTLI_TRANSFORM_UPPERCASE_FIRST) {
-      ToUpperCase(&dst[idx - len]);
+      ToUpperCase(&dst[idx - len], len);
     } else
       if (t == BROTLI_TRANSFORM_UPPERCASE_ALL) {
         uint8_t * uppercase = &dst[idx - len];
         while (len > 0) {
-          int step = ToUpperCase(uppercase);
+          int step = ToUpperCase(uppercase, len);
           uppercase += step;
           len -= step;
         }
       } else
         if (t == BROTLI_TRANSFORM_SHIFT_FIRST) {
-          uint16_t param = (uint16_t)(transforms->params[transform_idx * 2] + (transforms->params[transform_idx * 2 + 1] << 8U));
-          Shift(&dst[idx - len], len, param);
+          if (len > 0) {
+            uint16_t param = (uint16_t)(transforms->params[transform_idx * 2] + (transforms->params[transform_idx * 2 + 1] << 8U));
+            Shift(&dst[idx - len], len, param);
+          }
         } else
           if (t == BROTLI_TRANSFORM_SHIFT_ALL) {
             uint16_t param = (uint16_t)(transforms->params[transform_idx * 2] + (transforms->params[transform_idx * 2 + 1] << 8U));

@@ -299,8 +299,13 @@ c_fn int idn2_to_unicode_8z8z(const char * input, char * * output, int flags) {
   uint8_t * output_u8;
   size_t length;
   int rc;
+  if (!input) {
+    if (output)
+      *output = ((void *)0);
+    return IDN2_OK;
+  }
   rc = idn2_to_unicode_8z4z(input, &output_u32, flags);
-  if (rc != IDN2_OK || !input)
+  if (rc != IDN2_OK)
     return rc;
   output_u8 = u32_to_u8(output_u32, u32_strlen(output_u32) + 1, ((void *)0), &length);
   free(output_u32);
@@ -321,8 +326,13 @@ c_fn int idn2_to_unicode_8zlz(const char * input, char * * output, int flags) {
   uint8_t * output_u8;
   uint8_t * output_l8;
   const char * encoding;
+  if (!input) {
+    if (output)
+      *output = ((void *)0);
+    return IDN2_OK;
+  }
   rc = idn2_to_unicode_8z8z(input, (char * *)&output_u8, flags);
-  if (rc != IDN2_OK || !input)
+  if (rc != IDN2_OK)
     return rc;
   encoding = locale_charset();
   output_l8 = (uint8_t *)u8_strconv_to_encoding(output_u8, encoding, iconveh_error);

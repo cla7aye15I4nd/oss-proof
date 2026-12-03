@@ -1772,6 +1772,12 @@ c_fn static void COVER_map_clear(COVER_map_t * map) {
 }
 
 c_fn static int COVER_map_init(COVER_map_t * map, U32 size) {
+  if (size == 0 || size >= ((U32)1 << 30)) {
+    map->data = 0;
+    map->sizeLog = 0;
+    map->size = 0;
+    return 0;
+  }
   map->sizeLog = ZSTD_highbit32(size) + 2;
   map->size = (U32)1 << map->sizeLog;
   map->sizeMask = map->size - 1;
@@ -1865,6 +1871,9 @@ c_fn size_t COVER_sum(const size_t * samplesSizes, unsigned int nbSamples) {
   size_t sum = 0;
   unsigned int i;
   for (i = 0; i < nbSamples; ++i) {
+    if (samplesSizes[i] > (size_t)-1 - sum) {
+      return (size_t)-1;
+    }
     sum += samplesSizes[i];
   }
   return sum;

@@ -1,7 +1,7 @@
-From 5007b726c63f7986d97dcf7736f025ff753360da Mon Sep 17 00:00:00 2001
+From edec3007d446797cfbd0326caac18793b84db8a6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:56:03 -0800
-Subject: [PATCH 1/2] common/transform: avoid out-of-bounds word += skip when
+Subject: [PATCH 1/5] common/transform: avoid out-of-bounds word += skip when
  skip >= len
 
 In BrotliTransformDictionaryWord(), BROTLI_TRANSFORM_OMIT_FIRST_1..9
@@ -39,10 +39,10 @@ index 968b912..3211035 100644
 2.53.0
 
 
-From c33fa2a8eacd2c6aea1bd9dd4a27ad0e74e9d404 Mon Sep 17 00:00:00 2001
+From 2986186cf4f4e5de9b9538173b84b3204068730e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:56:21 -0800
-Subject: [PATCH 2/2] dec/decode: guard int64_t new_lim *= 8 against signed
+Subject: [PATCH 2/5] dec/decode: guard int64_t new_lim *= 8 against signed
  overflow
 
 In BrotliCopyPreloadedSymbolsToU8(), new_lim is computed as the pointer
@@ -87,6 +87,187 @@ index f746e16..31c747e 100644
    }
    if (pos_limit < 0) {
      pos_limit = 0;
+-- 
+2.53.0
+
+
+From daa2441a6f786443ea94f77a2296f4a6f4164bb8 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 19:01:53 -0800
+Subject: [PATCH 3/5] common/transform: bounds-check ToUpperCase and
+ SHIFT_FIRST on truncated/empty words
+
+In BrotliTransformDictionaryWord(), ToUpperCase() unconditionally read and
+mutated p[1] for bytes in [0xC0, 0xDF] and p[2] for bytes >= 0xE0 without
+checking remaining word length, causing heap/stack buffer overflow reads
+and writes (and past-the-end pointer advancement in UPPERCASE_ALL) on
+truncated UTF-8 or empty words. Similarly, BROTLI_TRANSFORM_SHIFT_FIRST
+called Shift() when len <= 0, accessing dst[idx] out of bounds.
+
+Pass remaining len into ToUpperCase() and return early when len <= 0 or
+fewer than 2/3 bytes remain (matching Shift()), and guard SHIFT_FIRST with
+len > 0.
+---
+ c/common/transform.c | 23 +++++++++++++++++------
+ 1 file changed, 17 insertions(+), 6 deletions(-)
+
+diff --git a/c/common/transform.c b/c/common/transform.c
+index 3211035..ade5d3f 100644
+--- a/c/common/transform.c
++++ b/c/common/transform.c
+@@ -176,7 +176,10 @@ const BrotliTransforms* BrotliGetTransforms(void) {
+   return &kBrotliTransforms;
+ }
+ 
+-static int ToUpperCase(uint8_t* p) {
++static int ToUpperCase(uint8_t* p, int len) {
++  if (len <= 0) {
++    return 0;
++  }
+   if (p[0] < 0xC0) {
+     if (p[0] >= 'a' && p[0] <= 'z') {
+       p[0] ^= 32;
+@@ -185,10 +188,16 @@ static int ToUpperCase(uint8_t* p) {
+   }
+   /* An overly simplified uppercasing model for UTF-8. */
+   if (p[0] < 0xE0) {
++    if (len < 2) {
++      return len;
++    }
+     p[1] ^= 32;
+     return 2;
+   }
+   /* An arbitrary transform for three byte characters. */
++  if (len < 3) {
++    return len;
++  }
+   p[2] ^= 5;
+   return 3;
+ }
+@@ -262,18 +271,20 @@ int BrotliTransformDictionaryWord(uint8_t* dst, const uint8_t* word, int len,
+     }
+     while (i < len) { dst[idx++] = word[i++]; }
+     if (t == BROTLI_TRANSFORM_UPPERCASE_FIRST) {
+-      ToUpperCase(&dst[idx - len]);
++      ToUpperCase(&dst[idx - len], len);
+     } else if (t == BROTLI_TRANSFORM_UPPERCASE_ALL) {
+       uint8_t* uppercase = &dst[idx - len];
+       while (len > 0) {
+-        int step = ToUpperCase(uppercase);
++        int step = ToUpperCase(uppercase, len);
+         uppercase += step;
+         len -= step;
+       }
+     } else if (t == BROTLI_TRANSFORM_SHIFT_FIRST) {
+-      uint16_t param = (uint16_t)(transforms->params[transform_idx * 2]
+-          + (transforms->params[transform_idx * 2 + 1] << 8u));
+-      Shift(&dst[idx - len], len, param);
++      if (len > 0) {
++        uint16_t param = (uint16_t)(transforms->params[transform_idx * 2]
++            + (transforms->params[transform_idx * 2 + 1] << 8u));
++        Shift(&dst[idx - len], len, param);
++      }
+     } else if (t == BROTLI_TRANSFORM_SHIFT_ALL) {
+       uint16_t param = (uint16_t)(transforms->params[transform_idx * 2]
+           + (transforms->params[transform_idx * 2 + 1] << 8u));
+-- 
+2.53.0
+
+
+From 70f130faa8c5985cc52ac729f50583d11cad9efd Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 19:01:53 -0800
+Subject: [PATCH 4/5] enc/encode: validate distance_postfix_bits before
+ shifting in ChooseDistanceParams
+
+BrotliEncoderSetParameter(state, BROTLI_PARAM_NPOSTFIX, value) accepts
+arbitrary uint32_t values and defers validation to ChooseDistanceParams().
+ChooseDistanceParams() computed (num_direct_distance_codes >> distance_postfix_bits)
+before checking distance_postfix_bits > BROTLI_MAX_NPOSTFIX, causing shift-exponent
+undefined behavior whenever value >= 32.
+
+Check distance_postfix_bits > BROTLI_MAX_NPOSTFIX and
+num_direct_distance_codes > BROTLI_MAX_NDIRECT before performing the shift.
+---
+ c/enc/encode.c | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/c/enc/encode.c b/c/enc/encode.c
+index 99a10b8..bc0275c 100644
+--- a/c/enc/encode.c
++++ b/c/enc/encode.c
+@@ -636,12 +636,16 @@ static void ChooseDistanceParams(BrotliEncoderParams* params) {
+       distance_postfix_bits = params->dist.distance_postfix_bits;
+       num_direct_distance_codes = params->dist.num_direct_distance_codes;
+     }
+-    ndirect_msb = (num_direct_distance_codes >> distance_postfix_bits) & 0x0F;
+     if (distance_postfix_bits > BROTLI_MAX_NPOSTFIX ||
+-        num_direct_distance_codes > BROTLI_MAX_NDIRECT ||
+-        (ndirect_msb << distance_postfix_bits) != num_direct_distance_codes) {
++        num_direct_distance_codes > BROTLI_MAX_NDIRECT) {
+       distance_postfix_bits = 0;
+       num_direct_distance_codes = 0;
++    } else {
++      ndirect_msb = (num_direct_distance_codes >> distance_postfix_bits) & 0x0F;
++      if ((ndirect_msb << distance_postfix_bits) != num_direct_distance_codes) {
++        distance_postfix_bits = 0;
++        num_direct_distance_codes = 0;
++      }
+     }
+   }
+ 
+-- 
+2.53.0
+
+
+From 77bcc2e0c4cde16acb632b0c6ae3c67e31a04961 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 19:01:53 -0800
+Subject: [PATCH 5/5] enc/encode: guard NULL pointers in prepared dictionary
+ APIs
+
+BrotliEncoderAttachPreparedDictionary() and
+BrotliEncoderGetPreparedDictionarySize() dereferenced the dictionary pointer
+to read its leading magic word without checking for NULL (and without checking
+state != NULL in AttachPreparedDictionary).
+
+Return BROTLI_FALSE / 0 when required pointers are NULL.
+---
+ c/enc/encode.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/c/enc/encode.c b/c/enc/encode.c
+index bc0275c..b69f75e 100644
+--- a/c/enc/encode.c
++++ b/c/enc/encode.c
+@@ -1846,8 +1846,12 @@ BROTLI_BOOL BROTLI_COLD BrotliEncoderAttachPreparedDictionary(
+     const BrotliEncoderPreparedDictionary* dictionary) {
+   /* First field of dictionary structs */
+   const BrotliEncoderPreparedDictionary* dict = dictionary;
+-  uint32_t magic = *((const uint32_t*)dict);
++  uint32_t magic;
+   SharedEncoderDictionary* current = NULL;
++  if (!state || !dict) {
++    return BROTLI_FALSE;
++  }
++  magic = *((const uint32_t*)dict);
+   if (magic == kManagedDictionaryMagic) {
+     /* Unwrap managed dictionary. */
+     ManagedDictionary* managed_dictionary = (ManagedDictionary*)dict;
+@@ -1971,8 +1975,12 @@ size_t BROTLI_COLD BrotliEncoderGetPreparedDictionarySize(
+     const BrotliEncoderPreparedDictionary* prepared_dictionary) {
+   /* First field of dictionary structs */
+   const BrotliEncoderPreparedDictionary* prepared = prepared_dictionary;
+-  uint32_t magic = *((const uint32_t*)prepared);
++  uint32_t magic;
+   size_t overhead = 0;
++  if (!prepared) {
++    return 0;
++  }
++  magic = *((const uint32_t*)prepared);
+   if (magic == kManagedDictionaryMagic) {
+     const ManagedDictionary* managed = (const ManagedDictionary*)prepared;
+     overhead = sizeof(ManagedDictionary);
 -- 
 2.53.0
 

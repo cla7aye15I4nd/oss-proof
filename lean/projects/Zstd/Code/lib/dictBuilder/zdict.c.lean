@@ -3872,8 +3872,11 @@ c_fn static void ZDICT_countEStats(EStats_ress_t esr, const ZSTD_parameters * pa
 c_fn static size_t ZDICT_totalSampleSize(const size_t * fileSizes, unsigned int nbFiles) {
   size_t total = 0;
   unsigned int u;
-  for (u = 0; u < nbFiles; u++)
+  for (u = 0; u < nbFiles; u++) {
+    if (fileSizes[u] > (size_t)-1 - total)
+      return (size_t)-1;
     total += fileSizes[u];
+  }
   return total;
 }
 
@@ -4410,8 +4413,8 @@ c_fn static size_t ZDICT_trainFromBuffer_unsafe_legacy(void * dictBuffer, size_t
       }
     }
     if ((dictContentSize > targetDictSize * 3) && (nbSamples > 2 * 4) && (selectivity > 1)) {
-      unsigned int proposedSelectivity = selectivity - 1;
-      while ((nbSamples >> proposedSelectivity) <= 4) {
+      unsigned int proposedSelectivity = selectivity > 31 ? 30 : selectivity - 1;
+      while (proposedSelectivity > 0 && (nbSamples >> proposedSelectivity) <= 4) {
         proposedSelectivity.-;
       }
       do {
@@ -4478,6 +4481,8 @@ c_fn size_t ZDICT_trainFromBuffer_legacy(void * dictBuffer, size_t dictBufferCap
   const size_t sBuffSize = ZDICT_totalSampleSize(samplesSizes, nbSamples);
   if (sBuffSize < (128 * 4))
     return 0;
+  if (sBuffSize > (size_t)-1 - 32)
+    return ((size_t)-ZSTD_error_memory_allocation);
   newBuff = malloc(sBuffSize + 32);
   if (!newBuff)
     return ((size_t)-ZSTD_error_memory_allocation);

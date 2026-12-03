@@ -165,8 +165,16 @@ c_fn static inline int u32_uctomb(uint32_t * s, ucs4_t uc, ptrdiff_t n) {
 }
 
 c_fn char * u16_conv_to_encoding(const char * tocode, enum iconv_ilseq_handler handler, const uint16_t * src, size_t srclen, size_t * offsets, char * resultbuf, size_t * lengthp) {
+  if (srclen > (size_t)-1 / (sizeof(uint16_t))) {
+    (*__errno_location()) = 12;
+    return ((void *)0);
+  }
   size_t * scaled_offsets;
   if (offsets != ((void *)0) && srclen > 0) {
+    if (srclen > (size_t)-1 / ((sizeof(uint16_t)) * (sizeof(size_t)))) {
+      (*__errno_location()) = 12;
+      return ((void *)0);
+    }
     scaled_offsets = (size_t *)malloc(srclen * (sizeof(uint16_t)) * (sizeof(size_t)));
     if (scaled_offsets == ((void *)0)) {
       (*__errno_location()) = 12;
