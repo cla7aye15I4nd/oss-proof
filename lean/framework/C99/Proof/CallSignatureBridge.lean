@@ -38,6 +38,18 @@ def internalContractOK (fn : FnDef) : Bool :=
   (qs.map CTy.unqual).all qualifierErasureOK &&
     internalCallCompatible (.fnPtr fn.retTy qs fn.variadic) fn
 
+theorem internalContractOK.compatible {fn : FnDef} {site : CTy} {ps : List CTy}
+    (cert : internalContractOK fn = true)
+    (shape : site.unqual = .fnPtr fn.retTy ps fn.variadic)
+    (params : ps.map CTy.unqual = (fn.params.map (·.ty)).map CTy.unqual) :
+    internalCallCompatible site fn = true := by
+  obtain ⟨erasable, ok⟩ := Bool.and_eq_true_iff.mp cert
+  exact internalCallCompatible_of_callTypes shape params erasable ok
+
+theorem internalContractOK.self {fn : FnDef} (cert : internalContractOK fn = true) :
+    internalCallCompatible (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic) fn = true :=
+  (Bool.and_eq_true_iff.mp cert).2
+
 /-- Test the definitions in the same order and with the same lookup as the linker. -/
 def internalContractsOK (tus : List TU) : Bool :=
   (tus.flatMap TU.items).all (fun
