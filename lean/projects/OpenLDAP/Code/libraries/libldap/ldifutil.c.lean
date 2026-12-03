@@ -678,6 +678,7 @@ c_fn int ldap_parse_ldif_record_x(struct berval * rbuf, unsigned long linenum, L
     if (((lr->lr_btype + i)->bv_len == (&BV_CONTROL)->bv_len && 0 == strcasecmp((lr->lr_btype + i)->bv_val, (&BV_CONTROL)->bv_val))) {
       if (!(flags & 4)) {
         rc = parse_ldif_control(lr->lr_vals + i, &pctrls);
+        lr->lr_ctrls = pctrls;
         if (rc != 0) {
           do {
             if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
@@ -804,8 +805,16 @@ c_fn int ldap_parse_ldif_record_x(struct berval * rbuf, unsigned long linenum, L
   if (new_entry) {
     int fv;
     for (; i < lr->lr_lines; i++) {
+      if ((lr->lr_btype + i)->bv_len == 0) {
+        do {
+          if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
+            ldap_log_printf(((void *)0), ((-1)), "%s: missing attributeDescription (line %lu, entry \"%s\")\x0a", errstr, linenum + i, dn);
+        } while (0);
+        rc = (-9);
+        goto leave;
+      }
       for (j = i + 1; j < lr->lr_lines; j++) {
-        if (!lr->lr_btype[j].bv_val) {
+        if ((lr->lr_btype + j)->bv_len == 0) {
           do {
             if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
               ldap_log_printf(((void *)0), ((-1)), "%s: missing attributeDescription (line %lu, entry \"%s\")\x0a", errstr, linenum + j, dn);
@@ -960,7 +969,7 @@ c_fn int ldap_parse_ldif_record_x(struct berval * rbuf, unsigned long linenum, L
   for (i = idn; i < lr->lr_lines; i++) {
     if (lr->lr_mops[i] == 127)
       continue;
-    if (lr->lr_mops[i] != lr->lr_mops[i - 1] || !((lr->lr_btype + i)->bv_len == (&bv)->bv_len && 0 == strcasecmp((lr->lr_btype + i)->bv_val, (&bv)->bv_val))) {
+    if (i == idn || lr->lr_mops[i] != lr->lr_mops[i - 1] || !((lr->lr_btype + i)->bv_len == (&bv)->bv_len && 0 == strcasecmp((lr->lr_btype + i)->bv_val, (&bv)->bv_val))) {
       bvl[k++] = ((void *)0);
       bv = lr->lr_btype[i];
       lr->lr_lm[j].mod_op = lr->lr_mops[i] | (128);

@@ -222,6 +222,12 @@ c_fn struct berval * UTF8bvnormalize(struct berval * bv, struct berval * newbv, 
   }
   for (; ; ) {
     while (i < len) {
+      clen = ((!(*(const unsigned char *)(s + i) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(s + i) ^ 128]);
+      if (clen == 0 || clen > len - i) {
+        ber_memfree_x(ucs, ctx);
+        ber_memfree_x(out, ctx);
+        goto fail;
+      }
       clen = (((clen = ((!(*(const unsigned char *)(s + i) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(s + i) ^ 128])) < 3 || (ldap_utf8_mintab[*(const unsigned char *)(s + i) & 31] & (s + i)[1])) ? clen : 0);
       if (clen == 0) {
         ber_memfree_x(ucs, ctx);
@@ -252,7 +258,7 @@ c_fn struct berval * UTF8bvnormalize(struct berval * bv, struct berval * newbv, 
     if (approx) {
       for (j = 0; j < ucsoutlen; j++) {
         if (ucsout[j] < 128) {
-          if (outpos >= outsize) {
+          if (outpos + 1 >= outsize) {
             outsize += (ucsoutlen - j) + 1;
             outtmp = (char *)ber_memrealloc_x(out, outsize, ctx);
             if (outtmp == ((void *)0)) {
@@ -384,12 +390,16 @@ c_fn int UTF8bvnormcmp(struct berval * bv1, struct berval * bv2, unsigned int fl
     return l1 > l2 ? 1 : -1;
   }
   for (i = 0, ulen = 0; i < l1; i += len, ulen++) {
+    len = ((!(*(const unsigned char *)(s1 + i) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(s1 + i) ^ 128]);
+    if (len == 0 || len > l1 - i) {
+      ber_memfree_x(ucs, ctx);
+      return -1;
+    }
     ucs[ulen] = ldap_x_utf8_to_ucs4(s1 + i);
     if (ucs[ulen] == (2147483648U)) {
       ber_memfree_x(ucs, ctx);
       return -1;
     }
-    len = ((!(*(const unsigned char *)(s1 + i) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(s1 + i) ^ 128]);
   }
   if (norm1) {
     ucsout1 = ucs;
@@ -404,13 +414,18 @@ c_fn int UTF8bvnormcmp(struct berval * bv1, struct berval * bv2, unsigned int fl
     l1 = uccanoncomp(ucsout1, l1);
   }
   for (i = 0, ulen = 0; i < l2; i += len, ulen++) {
+    len = ((!(*(const unsigned char *)(s2 + i) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(s2 + i) ^ 128]);
+    if (len == 0 || len > l2 - i) {
+      ber_memfree_x(ucsout1, ctx);
+      ber_memfree_x(ucs, ctx);
+      return 1;
+    }
     ucs[ulen] = ldap_x_utf8_to_ucs4(s2 + i);
     if (ucs[ulen] == (2147483648U)) {
       ber_memfree_x(ucsout1, ctx);
       ber_memfree_x(ucs, ctx);
       return 1;
     }
-    len = ((!(*(const unsigned char *)(s2 + i) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(s2 + i) ^ 128]);
   }
   if (norm2) {
     ucsout2 = ucs;
