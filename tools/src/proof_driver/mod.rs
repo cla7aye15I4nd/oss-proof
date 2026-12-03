@@ -5,6 +5,7 @@
 mod classify;
 mod dag;
 mod dedup;
+mod harvest;
 pub(crate) mod json;
 mod parser;
 mod synth;
@@ -23,6 +24,7 @@ use std::time::Instant;
 use classify::{classify_bottom_up, extract_all_features, FnAnalysis, Tier};
 use dag::{build_call_graph_and_waves, dag_library_to_json, summarize_waves, CallGraphResult};
 use dedup::{dedup_library_to_json, emit_dedup_plan, parse_and_deduplicate_library, DedupLibrary};
+use harvest::{harvest_outcome_to_json, run_harvest, HarvestConfig};
 use json::{to_pretty_string, JsonValue};
 use parser::{discover_files, DiscoveredFile};
 use synth::{synthesize_library, SynthLibraryReport, SynthMode};
@@ -83,7 +85,14 @@ Subcommands:
   synth <dir>... --out <out_dir> [--engine pcm] [--project NAME]
         [--module-prefix MOD] [--mode per-fn|per-unit] [--threads N] [--json <out>]
       Synthesize standalone SepLogic.PCM.AutoPCM Lean 4 proof modules (zero sorry)
-      for all supported C0 & C1 patterns plus per-project manifest.json.
+      for all supported C0, C1 & C2 patterns plus per-project manifest.json.
+
+  harvest --project <Name> [--max-fns N] [--max-tus N] [--dry-run]
+          [--verify-cmd <cmd>] [--public-only[=true|false]] [--no-public-only]
+          [--root <repo>] [--threads N] [--json <out>]
+      End-to-end auto-prover: inject wide Verus-style contracts into Code/*.c.lean,
+      generate SepLogic.PCM.ContractBridge proofs in Proof/AutoHarvest.lean, run
+      verify-and-auto-prune, and update tools/symbol_exclusions.json.
 
   verify <dir> --lean-cwd <repo> [--jobs N] [--max-rss-mb M] [--timeout-s S] [--json <out>]
       Execute `lake env lean -DwarningAsError=true` with bounded concurrency,
@@ -822,10 +831,10 @@ fn cmd_synth(args: &[String]) -> Result<ExitCode, String> {
         .map_err(|e| format!("failed to create {}: {}", out_dir.display(), e))?;
 
     println!(
-        "{:<14} | {:>7} | {:>6} | {:>6} | {:>5} | {:>5} | {:>6} | {:>6}",
-        "Project", "Unique", "C0..C3", "Synth", "C0Syn", "C1Syn", "Files", "Time"
+        "{:<14} | {:>7} | {:>6} | {:>6} | {:>5} | {:>5} | {:>5} | {:>6} | {:>6}",
+        "Project", "Unique", "C0..C3", "Synth", "C0Syn", "C1Syn", "C2Syn", "Files", "Time"
     );
-    println!("{}", "-".repeat(78));
+    println!("{}", "-".repeat(86));
 
     let mut total_uniq = 0usize;
     let mut total_c03 = 0usize;
@@ -847,13 +856,14 @@ fn cmd_synth(args: &[String]) -> Result<ExitCode, String> {
         let lib_elapsed = lib_t0.elapsed().as_secs_f64();
 
         println!(
-            "{:<14} | {:>7} | {:>6} | {:>6} | {:>5} | {:>5} | {:>6} | {:>5.2}s",
+            "{:<14} | {:>7} | {:>6} | {:>6} | {:>5} | {:>5} | {:>5} | {:>6} | {:>5.2}s",
             rep.library,
             rep.total_unique_fns,
             rep.c0_to_c3_fns,
             rep.synthesized_total,
             rep.synthesized_by_tier[Tier::C0 as usize],
             rep.synthesized_by_tier[Tier::C1 as usize],
+            rep.synthesized_by_tier[Tier::C2 as usize],
             rep.generated_files.len(),
             lib_elapsed
         );
@@ -874,15 +884,16 @@ fn cmd_synth(args: &[String]) -> Result<ExitCode, String> {
     let elapsed_all = t_all.elapsed().as_secs_f64();
     let peak_rss = read_self_peak_rss_mb();
 
-    println!("{}", "=".repeat(78));
+    println!("{}", "=".repeat(86));
     println!(
-        "{:<14} | {:>7} | {:>6} | {:>6} | {:>5} | {:>5} | {:>6} | {:>5.2}s",
+        "{:<14} | {:>7} | {:>6} | {:>6} | {:>5} | {:>5} | {:>5} | {:>6} | {:>5.2}s",
         "TOTAL",
         total_uniq,
         total_c03,
         total_synth,
         total_by_tier[Tier::C0 as usize],
         total_by_tier[Tier::C1 as usize],
+        total_by_tier[Tier::C2 as usize],
         total_files,
         elapsed_all
     );
@@ -1079,6 +1090,164 @@ fn cmd_verify(args: &[String]) -> Result<ExitCode, String> {
 }
 
 // ---------------------------------------------------------------------------
+// Subcommand 6: `harvest`
+// ---------------------------------------------------------------------------
+
+fn parse_bool_flag(flag: &str, val: &str) -> Result<bool, String> {
+    match val {
+        "true" | "1" | "yes" => Ok(true),
+        "false" | "0" | "no" => Ok(false),
+        _ => Err(format!("invalid boolean for {}: `{}`", flag, val)),
+    }
+}
+
+fn cmd_harvest(args: &[String]) -> Result<ExitCode, String> {
+    let mut project: Option<String> = None;
+    let mut max_fns: Option<usize> = None;
+    let mut max_tus: Option<usize> = None;
+    let mut dry_run = false;
+    let mut verify_cmd: Option<String> = None;
+    let mut public_only = true;
+    let mut repo_root: Option<PathBuf> = None;
+    let mut threads = default_threads();
+    let mut json_out: Option<PathBuf> = None;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print_usage();
+                return Ok(ExitCode::SUCCESS);
+            }
+            "--project" => {
+                i += 1;
+                let v = args.get(i).ok_or("--project requires a project name")?;
+                project = Some(v.clone());
+            }
+            "--max-fns" => {
+                i += 1;
+                let v = args.get(i).ok_or("--max-fns requires a positive integer")?;
+                max_fns = Some(parse_usize_arg("--max-fns", v)?);
+            }
+            "--max-tus" => {
+                i += 1;
+                let v = args.get(i).ok_or("--max-tus requires a positive integer")?;
+                max_tus = Some(parse_usize_arg("--max-tus", v)?);
+            }
+            "--dry-run" => {
+                dry_run = true;
+            }
+            "--verify-cmd" => {
+                i += 1;
+                let v = args.get(i).ok_or("--verify-cmd requires a shell command")?;
+                verify_cmd = Some(v.clone());
+            }
+            "--public-only" => {
+                public_only = true;
+            }
+            "--no-public-only" => {
+                public_only = false;
+            }
+            "--root" => {
+                i += 1;
+                let v = args.get(i).ok_or("--root requires a directory path")?;
+                repo_root = Some(PathBuf::from(v));
+            }
+            "--threads" => {
+                i += 1;
+                let v = args.get(i).ok_or("--threads requires a value")?;
+                threads = parse_usize_arg("--threads", v)?;
+            }
+            "--json" => {
+                i += 1;
+                let v = args.get(i).ok_or("--json requires a path")?;
+                json_out = Some(PathBuf::from(v));
+            }
+            other if other.starts_with("--project=") => {
+                project = Some(other[10..].to_string());
+            }
+            other if other.starts_with("--max-fns=") => {
+                max_fns = Some(parse_usize_arg("--max-fns", &other[10..])?);
+            }
+            other if other.starts_with("--max-tus=") => {
+                max_tus = Some(parse_usize_arg("--max-tus", &other[10..])?);
+            }
+            other if other.starts_with("--verify-cmd=") => {
+                verify_cmd = Some(other[13..].to_string());
+            }
+            other if other.starts_with("--public-only=") => {
+                public_only = parse_bool_flag("--public-only", &other[14..])?;
+            }
+            other if other.starts_with("--root=") => {
+                repo_root = Some(PathBuf::from(&other[7..]));
+            }
+            other if other.starts_with("--threads=") => {
+                threads = parse_usize_arg("--threads", &other[10..])?;
+            }
+            other if other.starts_with("--json=") => {
+                json_out = Some(PathBuf::from(&other[7..]));
+            }
+            other => {
+                return Err(format!("unknown option for `harvest`: {}", other));
+            }
+        }
+        i += 1;
+    }
+
+    let project = project.ok_or("harvest requires --project <Name>")?;
+    let root = match repo_root {
+        Some(r) => r,
+        None => std::env::current_dir()
+            .map_err(|e| format!("failed to determine current directory: {}", e))?,
+    };
+
+    let cfg = HarvestConfig {
+        project,
+        repo_root: root,
+        max_fns,
+        max_tus,
+        dry_run,
+        verify_cmd,
+        public_only,
+        threads,
+    };
+    let outcome = run_harvest(&cfg)?;
+    let peak_rss = read_self_peak_rss_mb();
+
+    println!(
+        "Harvest [{}]{}: initial_public={}, verified_public={}, helpers={}, pruned={}, skipped_tus={}, rounds={}, exclusions_removed={}, wall={:.2}s, peak_rss={:.1} MB",
+        outcome.project,
+        if outcome.dry_run { " DRY-RUN" } else { "" },
+        outcome.initial_public_candidates,
+        outcome.verified_public_fns.len(),
+        outcome.verified_helper_fns.len(),
+        outcome.pruned_fns.len(),
+        outcome.skipped_tus.len(),
+        outcome.rounds,
+        outcome.exclusions_removed.len(),
+        outcome.elapsed_sec,
+        peak_rss
+    );
+    if !outcome.verified_public_fns.is_empty() {
+        println!(
+            "  {} public functions: {}",
+            if outcome.dry_run { "Planned" } else { "Verified" },
+            outcome.verified_public_fns.join(", ")
+        );
+    }
+    if !outcome.pruned_fns.is_empty() {
+        println!("  Pruned ({}):", outcome.pruned_fns.len());
+        for (f, r) in &outcome.pruned_fns {
+            println!("    - {}: {}", f, r);
+        }
+    }
+
+    let report_json = harvest_outcome_to_json(&outcome);
+    write_json_if_requested(json_out.as_deref(), &report_json)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+// ---------------------------------------------------------------------------
 // Entrypoint
 // ---------------------------------------------------------------------------
 
@@ -1093,6 +1262,7 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
         "dag" => cmd_dag(&args[1..]),
         "synth" => cmd_synth(&args[1..]),
         "verify" => cmd_verify(&args[1..]),
+        "harvest" => cmd_harvest(&args[1..]),
         other => Err(format!("unknown subcommand `{}` (try --help)", other)),
     }
 }

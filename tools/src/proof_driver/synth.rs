@@ -1,6 +1,6 @@
 //! `SepLogic.PCM.AutoPCM` specification and zero-`sorry` Lean 4 proof synthesizer.
 //!
-//! Synthesizes standalone `SepLogic.PCM` Lean 4 proof modules for C0 and C1 patterns:
+//! Synthesizes standalone `SepLogic.PCM` Lean 4 proof modules for C0, C1, and C2 patterns:
 //!   - `c0_leaf_pcm` / `c0_switch_pcm`       : pure scalar/const/void leaves & switches
 //!   - `c0_str_leaf_pcm` / `c0_str_switch_pcm`: M8 `CStrVal` string-literal returns (incl. string `c_define_const`)
 //!   - `c0_str_opt_leaf_pcm`                 : M8 nullable `por ⌜rv = .null⌝ (∃ bs, CStrVal rv full bs)` returns
@@ -8,9 +8,13 @@
 //!   - `c1_global_get_pcm` / `c1_global_set_pcm`: read-only global getters & `PointsToRW` mutable global setters
 //!   - `c1_struct_get_pcm` / `c1_struct_multi_get_pcm`: M3 arbitrary-offset 1..4-field partial-struct getters
 //!   - `c1_null_struct_get_pcm`              : M3+M4 null-guarded `OptStruct` struct getters
-//!   - `c1_struct_set_pcm` / `c1_struct_multi_set_pcm`: M3 arbitrary-offset 1..4-field `PointsToRW` struct setters
+//!   - `c1_struct_set_pcm` / `c1_struct_multi_set_pcm`: M3 arbitrary-offset 1..4-field `PointsToRW`/`PointsToAny` struct setters
 //!   - `c1_multi_struct_get_pcm`             : M3 arbitrary-offset 2-struct read-only comparators
 //!   - `c1_scalar_ptr_get_pcm` / `c1_scalar_ptr_set_pcm`: M3 arbitrary-offset scalar `*p` accessors
+//!   - `c2_free_wrapper_pcm`                 : C2 wide `free(p)` / `if (p) free(p);` wrappers (`pcmFreeSpec`, `PCMOrNullHeap`)
+//!   - `c2_malloc_wrapper_pcm`               : C2 `malloc(n)` / `if (n == 0) return NULL;` wrappers (`pcmMallocSpec`, M8 `PCMHeapBlock`)
+//!   - `c2_memcpy_memset_wrapper_pcm`        : C2 `memcpy`/`memset` wrappers (`pcmMemcpySpec`/`pcmMemsetSpec`, ISO C2y `n == 0`)
+//!   - `c2_forward_pcm`                      : C2 bottom-up topological forwarding wrappers over Wave `< k` callees
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -32,6 +36,102 @@ pub enum SynthMode {
     PerUnit,
 }
 
+/// High-level semantic shape of a synthesized function's return postcondition (used by `harvest`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReturnContractKind {
+    Void,
+    Scalar,
+    Bool,
+    CStr,
+    OptCStr,
+    NullPtr,
+    SameAsParam(usize),
+    ReadFieldPtr { nullable: bool },
+    GlobalAddr { global_name: String, nullable: bool },
+}
+
+/// High-level wide contract summary attached to provable `GeneratedSpec`s so `proof-driver harvest`
+/// can inject exact Verus-style `requires`/`modifies`/`ensures` and `ContractBridge` proofs directly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContractSummary {
+    PureLeaf {
+        ret: ReturnContractKind,
+    },
+    GlobalGetter {
+        globals: Vec<String>,
+        ret: ReturnContractKind,
+    },
+    GlobalSetter {
+        global: String,
+        write_only: bool,
+    },
+    StructGetter {
+        ptr_param_idx: usize,
+        ptr_param_name: String,
+        struct_tag: String,
+        is_union: bool,
+        fields: Vec<(String, String)>,
+        nullable: bool,
+        ret: ReturnContractKind,
+    },
+    MultiStructGetter {
+        p1_name: String,
+        s1_tag: String,
+        s1_fields: Vec<(String, String)>,
+        p2_name: String,
+        s2_tag: String,
+        s2_fields: Vec<(String, String)>,
+    },
+    StructSetter {
+        ptr_param_idx: usize,
+        ptr_param_name: String,
+        struct_tag: String,
+        is_union: bool,
+        fields: Vec<(String, String, bool)>,
+    },
+    ScalarPtrGetter {
+        ptr_param_name: String,
+        elem_cty: String,
+        ret: ReturnContractKind,
+    },
+    ScalarPtrSetter {
+        ptr_param_name: String,
+        elem_cty: String,
+        write_only: bool,
+    },
+    FreeWrapper {
+        ptr_param_idx: usize,
+        ptr_param_name: String,
+    },
+    MallocWrapper {
+        size_param_idx: usize,
+        size_param_name: String,
+    },
+    MemcpyWrapper {
+        dst_param_idx: usize,
+        dst_param_name: String,
+        src_param_idx: usize,
+        src_param_name: String,
+        len_param_idx: usize,
+        len_param_name: String,
+        ret: ReturnContractKind,
+    },
+    MemsetWrapper {
+        dst_param_idx: usize,
+        dst_param_name: String,
+        val_param_idx: Option<usize>,
+        len_param_idx: usize,
+        len_param_name: String,
+        ret: ReturnContractKind,
+    },
+    ForwardWrapper {
+        callee_cid: usize,
+        callee_name: String,
+        null_guarded: bool,
+        inner: Box<ContractSummary>,
+    },
+}
+
 #[derive(Debug, Clone)]
 pub struct GeneratedSpec {
     pub canonical_id: usize,
@@ -50,6 +150,10 @@ pub struct GeneratedSpec {
     pub body_code: String,
     pub fnvalid_code: String,
     pub notes: Vec<String>,
+    /// Earlier-wave internal callee canonical IDs referenced by `c2_forward_pcm`.
+    pub callee_cids: Vec<usize>,
+    /// Structured wide contract metadata for `proof-driver harvest`.
+    pub contract: Option<ContractSummary>,
 }
 
 #[derive(Debug, Clone)]
@@ -1149,6 +1253,19 @@ theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}} {{n : Na
         body_code: String::new(),
         fnvalid_code: String::new(),
         notes: vec!["requires manual representation predicate or callee contract".to_string()],
+        callee_cids: Vec::new(),
+        contract: None,
+    }
+}
+
+fn scalar_ret_contract_kind(ret_type: &str, decls: &LibraryDecls, tu_idx: usize) -> ReturnContractKind {
+    let (cty, _) = c_type_to_lean_cty(ret_type, decls, tu_idx);
+    if cty == ".void" {
+        ReturnContractKind::Void
+    } else if cty == ".bool" {
+        ReturnContractKind::Bool
+    } else {
+        ReturnContractKind::Scalar
     }
 }
 
@@ -1156,10 +1273,20 @@ theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}} {{n : Na
 // Core `SepLogic.PCM` Specification & Proof Synthesizer
 // ---------------------------------------------------------------------------
 
+#[allow(dead_code)]
 pub fn synthesize_pcm_spec(
     cf: &CanonicalFn,
     a: &FnAnalysis,
     lib: &DedupLibrary,
+) -> GeneratedSpec {
+    synthesize_pcm_spec_with_callees(cf, a, lib, &HashMap::new())
+}
+
+pub fn synthesize_pcm_spec_with_callees(
+    cf: &CanonicalFn,
+    a: &FnAnalysis,
+    lib: &DedupLibrary,
+    prev_specs: &HashMap<usize, GeneratedSpec>,
 ) -> GeneratedSpec {
     let fn_rec = &cf.rep;
     let decls = &lib.decls;
@@ -1332,6 +1459,8 @@ def {} : PCMFnSpec where
                     body_code,
                     fnvalid_code: String::new(),
                     notes: vec!["PCM leaf/switch with static local".to_string()],
+                    callee_cids: Vec::new(),
+                    contract: None,
                 };
             }
             return make_template(cf, a);
@@ -1404,6 +1533,12 @@ def {} : PCMFnSpec where
             (StringRetKind::None, true) => "c0_switch_pcm",
             (StringRetKind::None, false) => "c0_leaf_pcm",
         };
+        let ret_kind = match str_kind {
+            StringRetKind::AlwaysLiteral => ReturnContractKind::CStr,
+            StringRetKind::LiteralOrNull => ReturnContractKind::OptCStr,
+            StringRetKind::None if is_ptr_ret => ReturnContractKind::NullPtr,
+            StringRetKind::None => scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx),
+        };
         return GeneratedSpec {
             canonical_id: cf.id,
             fn_name: fn_rec.name.clone(),
@@ -1421,6 +1556,8 @@ def {} : PCMFnSpec where
             body_code,
             fnvalid_code,
             notes: vec![format!("PCM empty-heap leaf{}", desc_suffix)],
+            callee_cids: Vec::new(),
+            contract: Some(ContractSummary::PureLeaf { ret: ret_kind }),
         };
     }
 
@@ -1533,6 +1670,11 @@ def {} (tags : TypeEnv) (b_{} : BlockId) : PCMFnSpec where
                             body_code,
                             fnvalid_code: String::new(),
                             notes: vec![note],
+                            callee_cids: Vec::new(),
+                            contract: Some(ContractSummary::GlobalSetter {
+                                global: g0.name.clone(),
+                                write_only,
+                            }),
                         };
                     }
                 }
@@ -1733,6 +1875,25 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
                                     "reads/addresses global(s) via PCM: {}",
                                     g_infos.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ")
                                 )],
+                                callee_cids: Vec::new(),
+                                contract: Some(ContractSummary::GlobalGetter {
+                                    globals: g_infos.iter().map(|g| g.name.clone()).collect(),
+                                    ret: if is_ptr_ret && scalar_globs.is_empty() && g_infos.len() == 1 {
+                                        ReturnContractKind::GlobalAddr {
+                                            global_name: g_infos[0].name.clone(),
+                                            nullable: matches!(
+                                                classify_ptr_returns(&fn_rec.body_src, &body_toks, |e| {
+                                                    is_global_addr_tokens(&fn_rec.body_src, e, g_infos[0])
+                                                }),
+                                                PtrRetMatch::MatchOrNull
+                                            ),
+                                        }
+                                    } else if is_ptr_ret {
+                                        ReturnContractKind::ReadFieldPtr { nullable: false }
+                                    } else {
+                                        scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx)
+                                    },
+                                }),
                             };
                         }
                     }
@@ -1752,6 +1913,32 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
             if let Some(res) = try_synth_pcm_scalar_ptr_accessor(cf, a, lib, &body_toks, &ehyps) {
                 return res;
             }
+        }
+
+        // 1d: Thin forwarding wrapper to a C0 callee (classified as Tier::C1 by classify.rs)
+        if !a.internal_calls.is_empty() && a.external_calls.is_empty() {
+            if let Some(res) = try_synth_pcm_c2_forward(cf, a, lib, &body_toks, &ehyps, prev_specs)
+            {
+                return res;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // C2: Thin wrappers (`free`, `malloc`, `memcpy`, `memset`, bottom-up forwarders)
+    // ------------------------------------------------------------------
+    if a.tier == Tier::C2 {
+        if let Some(res) = try_synth_pcm_c2_free_wrapper(cf, a, lib, &body_toks, &ehyps) {
+            return res;
+        }
+        if let Some(res) = try_synth_pcm_c2_malloc_wrapper(cf, a, lib, &body_toks, &ehyps) {
+            return res;
+        }
+        if let Some(res) = try_synth_pcm_c2_memcpy_memset_wrapper(cf, a, lib, &body_toks, &ehyps) {
+            return res;
+        }
+        if let Some(res) = try_synth_pcm_c2_forward(cf, a, lib, &body_toks, &ehyps, prev_specs) {
+            return res;
         }
     }
 
@@ -1994,6 +2181,21 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
                 "2-struct arbitrary-offset PCM comparator (`{}`, `{}`)",
                 s1.tag, s2.tag
             )],
+            callee_cids: Vec::new(),
+            contract: Some(ContractSummary::MultiStructGetter {
+                p1_name: p1.name.clone(),
+                s1_tag: s1.tag.clone(),
+                s1_fields: acc1
+                    .iter()
+                    .map(|f| (f.clone(), fm1[f.as_str()].0.clone()))
+                    .collect(),
+                p2_name: p2.name.clone(),
+                s2_tag: s2.tag.clone(),
+                s2_fields: acc2
+                    .iter()
+                    .map(|f| (f.clone(), fm2[f.as_str()].0.clone()))
+                    .collect(),
+            }),
         });
     }
 
@@ -2149,6 +2351,20 @@ def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
                     "null-guarded arbitrary-offset PCM getter on `{}.{}`",
                     si.tag, f0_name
                 )],
+                callee_cids: Vec::new(),
+                contract: Some(ContractSummary::StructGetter {
+                    ptr_param_idx: p_idx,
+                    ptr_param_name: pp.name.clone(),
+                    struct_tag: si.tag.clone(),
+                    is_union: si.is_union,
+                    fields: vec![(f0_name.clone(), f0_cty.clone())],
+                    nullable: true,
+                    ret: if is_ptr_ret {
+                        ReturnContractKind::ReadFieldPtr { nullable: true }
+                    } else {
+                        scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx)
+                    },
+                }),
             });
         }
 
@@ -2263,6 +2479,23 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
                     si.tag,
                     accessed.join(", ")
                 )],
+                callee_cids: Vec::new(),
+                contract: Some(ContractSummary::StructGetter {
+                    ptr_param_idx: p_idx,
+                    ptr_param_name: pp.name.clone(),
+                    struct_tag: si.tag.clone(),
+                    is_union: si.is_union,
+                    fields: accessed
+                        .iter()
+                        .map(|f| (f.clone(), field_map[f.as_str()].0.clone()))
+                        .collect(),
+                    nullable: false,
+                    ret: if is_ptr_ret {
+                        ReturnContractKind::ReadFieldPtr { nullable: false }
+                    } else {
+                        scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx)
+                    },
+                }),
             });
         }
     }
@@ -2382,6 +2615,23 @@ def {} (tags : TypeEnv) {} : PCMFnSpec where
                     si.tag,
                     accessed.join(", ")
                 )],
+                callee_cids: Vec::new(),
+                contract: Some(ContractSummary::StructSetter {
+                    ptr_param_idx: p_idx,
+                    ptr_param_name: pp.name.clone(),
+                    struct_tag: si.tag.clone(),
+                    is_union: si.is_union,
+                    fields: accessed
+                        .iter()
+                        .map(|f| {
+                            (
+                                f.clone(),
+                                field_map[f.as_str()].0.clone(),
+                                is_field_write_only(&fn_rec.body_src, body_toks, &pp.name, f),
+                            )
+                        })
+                        .collect(),
+                }),
             });
         }
     }
@@ -2549,6 +2799,16 @@ def {} (tags : TypeEnv) : PCMFnSpec where
             body_code,
             fnvalid_code: String::new(),
             notes: vec![format!("arbitrary-offset scalar-pointer PCM getter on `*{}`", pp.name)],
+            callee_cids: Vec::new(),
+            contract: Some(ContractSummary::ScalarPtrGetter {
+                ptr_param_name: pp.name.clone(),
+                elem_cty: el_cty.clone(),
+                ret: if is_ptr_ret {
+                    ReturnContractKind::ReadFieldPtr { nullable: false }
+                } else {
+                    scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx)
+                },
+            }),
         });
     }
 
@@ -2642,6 +2902,12 @@ def {} (tags : TypeEnv) : PCMFnSpec where
                 body_code,
                 fnvalid_code: String::new(),
                 notes: vec![format!("arbitrary-offset scalar-pointer PCM setter on `*{}`", pp.name)],
+                callee_cids: Vec::new(),
+                contract: Some(ContractSummary::ScalarPtrSetter {
+                    ptr_param_name: pp.name.clone(),
+                    elem_cty: el_cty.clone(),
+                    write_only,
+                }),
             });
         }
     }
@@ -2650,7 +2916,2426 @@ def {} (tags : TypeEnv) : PCMFnSpec where
 }
 
 // ---------------------------------------------------------------------------
-// Lean 4 Module Rendering & Parallel Synthesis Driver
+// C2 Wrapper Synthesis (`free`, `malloc`, `memcpy`/`memset`, Bottom-Up Forward)
+// ---------------------------------------------------------------------------
+
+fn strip_outer_braces(mut slice: &[Token]) -> &[Token] {
+    while slice.len() >= 2
+        && slice.first().unwrap().kind == TokKind::LBrace
+        && find_matching(slice, 0, TokKind::LBrace, TokKind::RBrace) == Some(slice.len() - 1)
+    {
+        slice = &slice[1..slice.len() - 1];
+    }
+    slice
+}
+
+fn is_all_params_scalar_or_ptr(
+    params: &[super::parser::ParamInfo],
+    decls: &LibraryDecls,
+    tu_idx: usize,
+) -> bool {
+    params.iter().all(|p| {
+        !p.name.is_empty() && c_type_to_lean_cty(&p.type_str, decls, tu_idx).1.is_some()
+    })
+}
+
+fn is_u64_param(type_str: &str, decls: &LibraryDecls, tu_idx: usize) -> bool {
+    let (cty, _) = c_type_to_lean_cty(type_str, decls, tu_idx);
+    cty == ".int .u64" || cty == ".const_ (.int .u64)"
+}
+
+fn is_memset_val_param(type_str: &str, decls: &LibraryDecls, tu_idx: usize) -> bool {
+    let (cty, _) = c_type_to_lean_cty(type_str, decls, tu_idx);
+    matches!(
+        cty.as_str(),
+        ".int .i32"
+            | ".const_ (.int .i32)"
+            | ".int .u8"
+            | ".const_ (.int .u8)"
+            | ".int .i8"
+            | ".const_ (.int .i8)"
+    )
+}
+
+#[derive(Debug, Clone)]
+enum C2Stmt<'a> {
+    If {
+        cond: &'a [Token],
+        then_body: Vec<C2Stmt<'a>>,
+        else_body: Option<Vec<C2Stmt<'a>>>,
+    },
+    Return(Option<&'a [Token]>),
+    LocalPtrInit {
+        var_name: &'a str,
+        init_expr: &'a [Token],
+    },
+    Expr(&'a [Token]),
+}
+
+fn is_void_discard_stmt(src: &str, expr: &[Token]) -> bool {
+    // `(void)x` or `(void)(x)`
+    if expr.len() >= 4
+        && expr[0].kind == TokKind::LParen
+        && expr[1].kind == TokKind::Ident
+        && expr[1].text(src) == "void"
+        && expr[2].kind == TokKind::RParen
+    {
+        let inner = strip_outer_parens(&expr[3..]);
+        return inner.len() == 1 && inner[0].kind == TokKind::Ident;
+    }
+    false
+}
+
+fn parse_one_c2_stmt<'a>(src: &'a str, toks: &'a [Token], pos: usize) -> Option<(C2Stmt<'a>, usize)> {
+    let n = toks.len();
+    if pos >= n {
+        return None;
+    }
+    if toks[pos].kind == TokKind::LBrace {
+        let close = find_matching(toks, pos, TokKind::LBrace, TokKind::RBrace)?;
+        let inner = parse_c2_block(src, &toks[pos + 1..close])?;
+        if inner.len() == 1 {
+            return Some((inner.into_iter().next().unwrap(), close + 1));
+        }
+        return None;
+    }
+    if toks[pos].kind == TokKind::Ident && toks[pos].text(src) == "if" {
+        if pos + 1 >= n || toks[pos + 1].kind != TokKind::LParen {
+            return None;
+        }
+        let rp = find_matching(toks, pos + 1, TokKind::LParen, TokKind::RParen)?;
+        let cond = &toks[pos + 2..rp];
+        let mut next = rp + 1;
+        let then_body = if next < n && toks[next].kind == TokKind::LBrace {
+            let close = find_matching(toks, next, TokKind::LBrace, TokKind::RBrace)?;
+            next = close + 1;
+            parse_c2_block(src, &toks[rp + 2..close])?
+        } else {
+            let (st, nxt) = parse_one_c2_stmt(src, toks, next)?;
+            next = nxt;
+            vec![st]
+        };
+        let else_body = if next < n && toks[next].kind == TokKind::Ident && toks[next].text(src) == "else" {
+            let epos = next + 1;
+            if epos < n && toks[epos].kind == TokKind::LBrace {
+                let close = find_matching(toks, epos, TokKind::LBrace, TokKind::RBrace)?;
+                next = close + 1;
+                Some(parse_c2_block(src, &toks[epos + 1..close])?)
+            } else {
+                let (st, nxt) = parse_one_c2_stmt(src, toks, epos)?;
+                next = nxt;
+                Some(vec![st])
+            }
+        } else {
+            None
+        };
+        return Some((
+            C2Stmt::If {
+                cond,
+                then_body,
+                else_body,
+            },
+            next,
+        ));
+    }
+    // Statement ending at top-level `;`
+    let mut j = pos;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    while j < n {
+        match toks[j].kind {
+            TokKind::LParen => paren += 1,
+            TokKind::RParen => paren = paren.saturating_sub(1),
+            TokKind::LBracket => bracket += 1,
+            TokKind::RBracket => bracket = bracket.saturating_sub(1),
+            TokKind::LBrace | TokKind::RBrace if paren == 0 && bracket == 0 => return None,
+            TokKind::Semi if paren == 0 && bracket == 0 => break,
+            _ => {}
+        }
+        j += 1;
+    }
+    if j >= n {
+        return None;
+    }
+    let slice = &toks[pos..j];
+    if slice.is_empty() {
+        return Some((C2Stmt::Expr(slice), j + 1));
+    }
+    if slice[0].kind == TokKind::Ident && slice[0].text(src) == "return" {
+        let ret_expr = if slice.len() > 1 {
+            Some(&slice[1..])
+        } else {
+            None
+        };
+        return Some((C2Stmt::Return(ret_expr), j + 1));
+    }
+    // Check simple pointer local initialization: `T *p = expr;` (no commas, single `=`)
+    if let Some(eq_idx) = slice.iter().position(|t| t.kind == TokKind::Eq) {
+        let lhs = &slice[..eq_idx];
+        let rhs = &slice[eq_idx + 1..];
+        if lhs.len() >= 3
+            && !rhs.is_empty()
+            && lhs.last().unwrap().kind == TokKind::Ident
+            && lhs[..lhs.len() - 1].iter().any(|t| t.kind == TokKind::Star)
+            && !lhs.iter().any(|t| matches!(t.kind, TokKind::LParen | TokKind::LBracket | TokKind::Arrow | TokKind::Dot))
+        {
+            return Some((
+                C2Stmt::LocalPtrInit {
+                    var_name: lhs.last().unwrap().text(src),
+                    init_expr: rhs,
+                },
+                j + 1,
+            ));
+        }
+    }
+    Some((C2Stmt::Expr(slice), j + 1))
+}
+
+fn parse_c2_block<'a>(src: &'a str, toks: &'a [Token]) -> Option<Vec<C2Stmt<'a>>> {
+    let inner = strip_outer_braces(toks);
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos < inner.len() {
+        if inner[pos].kind == TokKind::Semi {
+            pos += 1;
+            continue;
+        }
+        let (st, next) = parse_one_c2_stmt(src, inner, pos)?;
+        pos = next;
+        match &st {
+            C2Stmt::Expr(e) if e.is_empty() || is_void_discard_stmt(src, e) => continue,
+            _ => out.push(st),
+        }
+    }
+    Some(out)
+}
+
+/// Strip outer parens and leading simple C casts (`(void *)`, `(int)`, `(size_t)`, `(const T *)`).
+fn strip_parens_and_casts<'a>(src: &str, mut slice: &'a [Token]) -> &'a [Token] {
+    loop {
+        slice = strip_outer_parens(slice);
+        if slice.len() >= 3 && slice[0].kind == TokKind::LParen {
+            if let Some(rp) = find_matching(slice, 0, TokKind::LParen, TokKind::RParen) {
+                if rp + 1 < slice.len() {
+                    let inside = &slice[1..rp];
+                    let looks_like_cast = inside.iter().any(|t| t.kind == TokKind::Star)
+                        || inside.iter().all(|t| {
+                            t.kind == TokKind::Ident
+                                && matches!(
+                                    t.text(src),
+                                    "void"
+                                        | "const"
+                                        | "signed"
+                                        | "unsigned"
+                                        | "char"
+                                        | "short"
+                                        | "int"
+                                        | "long"
+                                        | "size_t"
+                                        | "ssize_t"
+                                        | "uint8_t"
+                                        | "int8_t"
+                                        | "uint16_t"
+                                        | "int16_t"
+                                        | "uint32_t"
+                                        | "int32_t"
+                                        | "uint64_t"
+                                        | "int64_t"
+                                        | "uintptr_t"
+                                        | "intptr_t"
+                                        | "ptrdiff_t"
+                                        | "struct"
+                                        | "enum"
+                                        | "union"
+                                )
+                        });
+                    if looks_like_cast && !matches!(slice[rp + 1].kind, TokKind::Semi | TokKind::Comma | TokKind::RParen) {
+                        slice = &slice[rp + 1..];
+                        continue;
+                    }
+                }
+            }
+        }
+        return slice;
+    }
+}
+
+/// Parse a top-level call `callee(arg0, arg1, ...)` (after stripping casts/parens).
+fn parse_call_tokens<'a>(src: &'a str, expr: &'a [Token]) -> Option<(&'a str, Vec<&'a [Token]>)> {
+    let s = strip_parens_and_casts(src, expr);
+    if s.len() < 3 || s[0].kind != TokKind::Ident || s[1].kind != TokKind::LParen {
+        return None;
+    }
+    let rp = find_matching(s, 1, TokKind::LParen, TokKind::RParen)?;
+    if rp != s.len() - 1 {
+        return None;
+    }
+    let callee = s[0].text(src);
+    let inner = &s[2..rp];
+    if inner.is_empty() {
+        return Some((callee, Vec::new()));
+    }
+    let mut args = Vec::new();
+    let mut start = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    for i in 0..inner.len() {
+        match inner[i].kind {
+            TokKind::LParen => paren += 1,
+            TokKind::RParen => paren = paren.saturating_sub(1),
+            TokKind::LBracket => bracket += 1,
+            TokKind::RBracket => bracket = bracket.saturating_sub(1),
+            TokKind::Comma if paren == 0 && bracket == 0 => {
+                args.push(&inner[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    args.push(&inner[start..]);
+    Some((callee, args))
+}
+
+/// Returns `Some(true)` for non-null check (`p`, `p != NULL`, `NULL != p`),
+/// `Some(false)` for null check (`!p`, `p == NULL`, `NULL == p`).
+fn parse_null_check_cond(src: &str, cond: &[Token], param_name: &str) -> Option<bool> {
+    let c = strip_outer_parens(cond);
+    if is_ident_tokens(src, c, param_name) {
+        return Some(true);
+    }
+    if c.len() >= 2 && c[0].kind == TokKind::Bang && is_ident_tokens(src, strip_outer_parens(&c[1..]), param_name) {
+        return Some(false);
+    }
+    // Find top-level `==` or `!=`
+    let mut paren = 0usize;
+    for (i, t) in c.iter().enumerate() {
+        match t.kind {
+            TokKind::LParen => paren += 1,
+            TokKind::RParen => paren = paren.saturating_sub(1),
+            TokKind::EqEq | TokKind::BangEq if paren == 0 => {
+                let lhs = strip_outer_parens(&c[..i]);
+                let rhs = strip_outer_parens(&c[i + 1..]);
+                let is_eq = t.kind == TokKind::EqEq;
+                if (is_ident_tokens(src, lhs, param_name) && is_null_expr_tokens(src, rhs))
+                    || (is_null_expr_tokens(src, lhs) && is_ident_tokens(src, rhs, param_name))
+                {
+                    return Some(!is_eq);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Returns `Some(true)` for non-zero / positive check (`n`, `n != 0`, `n > 0`, `0 < n`),
+/// `Some(false)` for zero check (`!n`, `n == 0`, `0 == n`, `n <= 0`).
+fn parse_zero_check_cond(src: &str, cond: &[Token], param_name: &str) -> Option<bool> {
+    let c = strip_outer_parens(cond);
+    if is_ident_tokens(src, c, param_name) {
+        return Some(true);
+    }
+    if c.len() >= 2 && c[0].kind == TokKind::Bang && is_ident_tokens(src, strip_outer_parens(&c[1..]), param_name) {
+        return Some(false);
+    }
+    let is_zero = |ts: &[Token]| {
+        let s = strip_outer_parens(ts);
+        s.len() == 1 && s[0].kind == TokKind::Number && parse_c_int_literal(s[0].text(src)) == Some(0)
+    };
+    let mut paren = 0usize;
+    for (i, t) in c.iter().enumerate() {
+        match t.kind {
+            TokKind::LParen => paren += 1,
+            TokKind::RParen => paren = paren.saturating_sub(1),
+            TokKind::EqEq | TokKind::BangEq | TokKind::Gt | TokKind::Lt | TokKind::LtEq if paren == 0 => {
+                let lhs = strip_outer_parens(&c[..i]);
+                let rhs = strip_outer_parens(&c[i + 1..]);
+                match t.kind {
+                    TokKind::EqEq
+                        if (is_ident_tokens(src, lhs, param_name) && is_zero(rhs))
+                            || (is_zero(lhs) && is_ident_tokens(src, rhs, param_name)) =>
+                    {
+                        return Some(false);
+                    }
+                    TokKind::BangEq
+                        if (is_ident_tokens(src, lhs, param_name) && is_zero(rhs))
+                            || (is_zero(lhs) && is_ident_tokens(src, rhs, param_name)) =>
+                    {
+                        return Some(true);
+                    }
+                    TokKind::Gt if is_ident_tokens(src, lhs, param_name) && is_zero(rhs) => {
+                        return Some(true);
+                    }
+                    TokKind::Lt if is_zero(lhs) && is_ident_tokens(src, rhs, param_name) => {
+                        return Some(true);
+                    }
+                    TokKind::LtEq if is_ident_tokens(src, lhs, param_name) && is_zero(rhs) => {
+                        return Some(false);
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn is_plain_ident_param(src: &str, expr: &[Token], param_name: &str) -> bool {
+    let s = strip_parens_and_casts(src, expr);
+    is_ident_tokens(src, s, param_name)
+}
+
+/// Pattern 1: C2 `free` wrapper (`free(p);`, `if (p) free(p);`, `if (!p) return; free(p);`).
+fn try_synth_pcm_c2_free_wrapper(
+    cf: &CanonicalFn,
+    a: &FnAnalysis,
+    lib: &DedupLibrary,
+    body_toks: &[Token],
+    ehyps: &[String],
+) -> Option<GeneratedSpec> {
+    let fn_rec = &cf.rep;
+    let decls = &lib.decls;
+    if fn_rec.ret_type.trim() != "void"
+        || a.external_calls.len() != 1
+        || a.external_calls[0] != "free"
+        || !a.internal_calls.is_empty()
+        || !a.features.uses_globals.is_empty()
+        || a.features.has_ptr_deref
+        || a.features.has_ptr_write
+        || a.features.loop_count > 0
+        || fn_rec.params.is_empty()
+        || !is_all_params_scalar_or_ptr(&fn_rec.params, decls, cf.rep_tu_idx)
+    {
+        return None;
+    }
+
+    let mut stmts = parse_c2_block(&fn_rec.body_src, body_toks)?;
+    while matches!(stmts.last(), Some(C2Stmt::Return(None))) {
+        stmts.pop();
+    }
+
+    let match_free_call = |stmt: &C2Stmt| -> Option<usize> {
+        if let C2Stmt::Expr(e) = stmt {
+            let (callee, args) = parse_call_tokens(&fn_rec.body_src, e)?;
+            if callee == "free" && args.len() == 1 {
+                for (idx, p) in fn_rec.params.iter().enumerate() {
+                    if p.is_ptr && is_plain_ident_param(&fn_rec.body_src, args[0], &p.name) {
+                        return Some(idx);
+                    }
+                }
+            }
+        }
+        None
+    };
+
+    let (ptr_idx, guarded) = match stmts.as_slice() {
+        [s0] => {
+            if let Some(idx) = match_free_call(s0) {
+                (idx, false)
+            } else if let C2Stmt::If {
+                cond,
+                then_body,
+                else_body,
+            } = s0
+            {
+                if then_body.len() == 1 && else_body.is_none() {
+                    let idx = match_free_call(&then_body[0])?;
+                    if parse_null_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                        == Some(true)
+                    {
+                        (idx, true)
+                    } else {
+                        return None;
+                    }
+                } else if then_body.len() == 1
+                    && matches!(then_body[0], C2Stmt::Return(None))
+                    && else_body.as_ref().map(Vec::len) == Some(1)
+                {
+                    let eb = else_body.as_ref().unwrap();
+                    let idx = match_free_call(&eb[0])?;
+                    if parse_null_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                        == Some(false)
+                    {
+                        (idx, true)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: None,
+        }, s1] => {
+            if then_body.len() == 1 && matches!(then_body[0], C2Stmt::Return(None)) {
+                let idx = match_free_call(s1)?;
+                if parse_null_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                    == Some(false)
+                {
+                    (idx, true)
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+
+    let sym = format!("{}_fn_{}", fn_rec.tu_name, fn_rec.name);
+    let ident = sanitize_ident(&fn_rec.name);
+    let spec_name = format!("{}AutoSpec", ident);
+    let body_thm = format!("{}_auto_body", ident);
+    let fnvalid_thm = format!("{}_auto_fnValid", ident);
+    let ptr_name = fn_rec.params[ptr_idx].name.clone();
+
+    let (arg_eq_expr, subst_lines) = if fn_rec.params.len() == 1 {
+        (
+            "args = [g.1]".to_string(),
+            "  injection heq.symm with harg\n  subst harg".to_string(),
+        )
+    } else if ptr_idx == 0 {
+        (
+            "args[0]? = some g.1".to_string(),
+            "  simp only [List.getElem?_cons_zero, Option.some.injEq] at heq\n  subst heq".to_string(),
+        )
+    } else {
+        (
+            format!("args[{}]? = some g.1", ptr_idx),
+            "  simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq] at heq\n  subst heq".to_string(),
+        )
+    };
+
+    let spec_code = format!(
+        "/-- C2 `free`-wrapper PCM specification for `{}` (`CLASS_2_WRAPPER`, wide `PCMOrNullHeap`). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := Val × BlockId × Nat
+  pre := fun g args => ⌜{}⌝ ∗ PCMOrNullHeap g.1 g.2.1 g.2.2
+  post := fun _ _ rv => ⌜rv = .void⌝",
+        fn_rec.name, spec_name, sym, sym, arg_eq_expr
+    );
+
+    let mut hyps = ehyps.to_vec();
+    hyps.push(format!(
+        "    (_hlook_free : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"free\" = none)",
+        fn_rec.name
+    ));
+    hyps.push("    (_henum_free : enumConst? prog.tags \"free\" = none)".to_string());
+    hyps.push(
+        "    (_hproto_free : prog.fnProtos \"free\" = some (.void, [.ptr .void], false))"
+            .to_string(),
+    );
+    hyps.push("    (hFree : PCMFnValid prog cfg ext n \"free\" pcmFreeSpec)".to_string());
+
+    let body_code = format!(
+        "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} {} := by
+  pcm_enter
+  rcases _g with ⟨pV, b, sz⟩
+  dsimp only at _hSt hk
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+{}
+  pcm_steps
+  refine WP.call_free_pcm hFree rfl (by pcm_get_st) ?_
+  intro _m' _os' _hSt
+  pcm_steps",
+        hb_prefix(a, &fn_rec.body_src, 1),
+        body_thm,
+        hyps.join("\n"),
+        fn_rec.name,
+        sym,
+        spec_name,
+        subst_lines
+    );
+
+    Some(GeneratedSpec {
+        canonical_id: cf.id,
+        fn_name: fn_rec.name.clone(),
+        canonical_name: cf.canonical_name.clone(),
+        tier: a.tier,
+        wave: a.wave,
+        scc_id: a.scc_id,
+        pattern: "c2_free_wrapper_pcm".to_string(),
+        is_provable: true,
+        tactic_name: "pcm_auto_wrapper".to_string(),
+        spec_name,
+        body_thm,
+        fnvalid_thm,
+        spec_code,
+        body_code,
+        fnvalid_code: String::new(),
+        notes: vec![if guarded {
+            format!("null-guarded C2 `free` wrapper on `{}` (`PCMOrNullHeap`)", ptr_name)
+        } else {
+            format!("direct C2 `free` wrapper on `{}` (`PCMOrNullHeap`)", ptr_name)
+        }],
+        callee_cids: Vec::new(),
+        contract: Some(ContractSummary::FreeWrapper {
+            ptr_param_idx: ptr_idx,
+            ptr_param_name: ptr_name,
+        }),
+    })
+}
+
+/// Pattern 2: C2 `malloc` wrapper (`return malloc(n);`, `if (n == 0) return NULL; return malloc(n);`).
+fn try_synth_pcm_c2_malloc_wrapper(
+    cf: &CanonicalFn,
+    a: &FnAnalysis,
+    lib: &DedupLibrary,
+    body_toks: &[Token],
+    ehyps: &[String],
+) -> Option<GeneratedSpec> {
+    let fn_rec = &cf.rep;
+    let decls = &lib.decls;
+    if !is_ptr_return_type(&fn_rec.ret_type, decls, cf.rep_tu_idx)
+        || a.external_calls.len() != 1
+        || a.external_calls[0] != "malloc"
+        || !a.internal_calls.is_empty()
+        || !a.features.uses_globals.is_empty()
+        || a.features.has_ptr_deref
+        || a.features.has_ptr_write
+        || a.features.loop_count > 0
+        || fn_rec.params.is_empty()
+        || !is_all_params_scalar_or_ptr(&fn_rec.params, decls, cf.rep_tu_idx)
+    {
+        return None;
+    }
+
+    let stmts = parse_c2_block(&fn_rec.body_src, body_toks)?;
+
+    let match_malloc_expr = |expr: &[Token]| -> Option<usize> {
+        let (callee, args) = parse_call_tokens(&fn_rec.body_src, expr)?;
+        if callee == "malloc" && args.len() == 1 {
+            for (idx, p) in fn_rec.params.iter().enumerate() {
+                if is_u64_param(&p.type_str, decls, cf.rep_tu_idx)
+                    && is_plain_ident_param(&fn_rec.body_src, args[0], &p.name)
+                {
+                    return Some(idx);
+                }
+            }
+        }
+        None
+    };
+
+    let match_ret_malloc = |stmt: &C2Stmt| -> Option<usize> {
+        if let C2Stmt::Return(Some(e)) = stmt {
+            match_malloc_expr(e)
+        } else {
+            None
+        }
+    };
+
+    let match_ret_null = |stmt: &C2Stmt| -> bool {
+        matches!(stmt, C2Stmt::Return(Some(e)) if is_null_expr_tokens(&fn_rec.body_src, e))
+    };
+
+    let (sz_idx, guarded) = match stmts.as_slice() {
+        [C2Stmt::Return(Some(e))] => {
+            if let Some(idx) = match_malloc_expr(e) {
+                (idx, false)
+            } else {
+                let s = strip_parens_and_casts(&fn_rec.body_src, e);
+                let (t_br, e_br) = split_top_level_ternary(s)?;
+                let q_pos = s.iter().position(|t| t.kind == TokKind::Question)?;
+                let cond = &s[..q_pos];
+                if let Some(idx) = match_malloc_expr(t_br) {
+                    if is_null_expr_tokens(&fn_rec.body_src, e_br)
+                        && parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                            == Some(true)
+                    {
+                        (idx, true)
+                    } else {
+                        return None;
+                    }
+                } else if let Some(idx) = match_malloc_expr(e_br) {
+                    if is_null_expr_tokens(&fn_rec.body_src, t_br)
+                        && parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                            == Some(false)
+                    {
+                        (idx, true)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+        }
+        [C2Stmt::LocalPtrInit { var_name, init_expr }, C2Stmt::Return(Some(ret_e))] => {
+            let idx = match_malloc_expr(init_expr)?;
+            if is_plain_ident_param(&fn_rec.body_src, ret_e, var_name) {
+                (idx, false)
+            } else {
+                return None;
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: None,
+        }, s1] => {
+            if then_body.len() == 1 && match_ret_null(&then_body[0]) {
+                let idx = match_ret_malloc(s1)?;
+                if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                    == Some(false)
+                {
+                    (idx, true)
+                } else {
+                    return None;
+                }
+            } else if then_body.len() == 1 && match_ret_null(s1) {
+                let idx = match_ret_malloc(&then_body[0])?;
+                if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                    == Some(true)
+                {
+                    (idx, true)
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: Some(eb),
+        }] => {
+            if then_body.len() == 1 && eb.len() == 1 {
+                if match_ret_null(&then_body[0]) {
+                    let idx = match_ret_malloc(&eb[0])?;
+                    if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                        == Some(false)
+                    {
+                        (idx, true)
+                    } else {
+                        return None;
+                    }
+                } else if match_ret_null(&eb[0]) {
+                    let idx = match_ret_malloc(&then_body[0])?;
+                    if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                        == Some(true)
+                    {
+                        (idx, true)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: None,
+        }, C2Stmt::LocalPtrInit { var_name, init_expr }, C2Stmt::Return(Some(ret_e))] => {
+            if then_body.len() == 1
+                && match_ret_null(&then_body[0])
+                && is_plain_ident_param(&fn_rec.body_src, ret_e, var_name)
+            {
+                let idx = match_malloc_expr(init_expr)?;
+                if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[idx].name)
+                    == Some(false)
+                {
+                    (idx, true)
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+
+    let sym = format!("{}_fn_{}", fn_rec.tu_name, fn_rec.name);
+    let ident = sanitize_ident(&fn_rec.name);
+    let spec_name = format!("{}AutoSpec", ident);
+    let body_thm = format!("{}_auto_body", ident);
+    let fnvalid_thm = format!("{}_auto_fnValid", ident);
+    let sz_name = fn_rec.params[sz_idx].name.clone();
+
+    let (arg_eq_expr, subst_lines) = if fn_rec.params.len() == 1 {
+        (
+            "args = [.int .u64 g]".to_string(),
+            "  injection heq.symm with harg\n  injection harg with _ hbv\n  subst hbv".to_string(),
+        )
+    } else if sz_idx == 0 {
+        (
+            "args[0]? = some (.int .u64 g)".to_string(),
+            "  simp only [List.getElem?_cons_zero, Option.some.injEq] at heq\n  injection heq with _ hbv\n  subst hbv".to_string(),
+        )
+    } else {
+        (
+            format!("args[{}]? = some (.int .u64 g)", sz_idx),
+            "  simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq] at heq\n  injection heq with _ hbv\n  subst hbv".to_string(),
+        )
+    };
+
+    let spec_code = format!(
+        "/-- C2 `malloc`-wrapper PCM specification for `{}` (`CLASS_2_WRAPPER`, M8 non-vacuous heap return). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BitVec 64
+  pre := fun g args => ⌜{}⌝
+  post := fun g _ rv =>
+    por ⌜rv = .null⌝ (pexists fun (b : BlockId) => ⌜rv = .ptr b 0⌝ ∗ PCMHeapBlock b g.toNat)",
+        fn_rec.name, spec_name, sym, sym, arg_eq_expr
+    );
+
+    let mut hyps = ehyps.to_vec();
+    hyps.push(format!(
+        "    (_hlook_malloc : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"malloc\" = none)",
+        fn_rec.name
+    ));
+    hyps.push("    (_henum_malloc : enumConst? prog.tags \"malloc\" = none)".to_string());
+    hyps.push(
+        "    (_hproto_malloc : prog.fnProtos \"malloc\" = some (.ptr .void, [.int .u64], false))"
+            .to_string(),
+    );
+    hyps.push("    (hMalloc : PCMFnValid prog cfg ext n \"malloc\" pcmMallocSpec)".to_string());
+
+    let body_code = format!(
+        "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} {} := by
+  pcm_enter
+  have ⟨heq, _hSt⟩ := (_hSt.conseq (psep_comm _ _).mp).elim_pure_left
+{}
+  pcm_steps
+  refine WP.call_malloc_pcm hMalloc rfl (by assumption) ?_
+  intro _rv _m' _os' _hcanRv _hSt
+  pcm_steps",
+        hb_prefix(a, &fn_rec.body_src, 1),
+        body_thm,
+        hyps.join("\n"),
+        fn_rec.name,
+        sym,
+        spec_name,
+        subst_lines
+    );
+
+    Some(GeneratedSpec {
+        canonical_id: cf.id,
+        fn_name: fn_rec.name.clone(),
+        canonical_name: cf.canonical_name.clone(),
+        tier: a.tier,
+        wave: a.wave,
+        scc_id: a.scc_id,
+        pattern: "c2_malloc_wrapper_pcm".to_string(),
+        is_provable: true,
+        tactic_name: "pcm_auto_wrapper".to_string(),
+        spec_name,
+        body_thm,
+        fnvalid_thm,
+        spec_code,
+        body_code,
+        fnvalid_code: String::new(),
+        notes: vec![if guarded {
+            format!("zero-guarded C2 `malloc` wrapper on `{}` (M8 `PCMHeapBlock`)", sz_name)
+        } else {
+            format!("direct C2 `malloc` wrapper on `{}` (M8 `PCMHeapBlock`)", sz_name)
+        }],
+        callee_cids: Vec::new(),
+        contract: Some(ContractSummary::MallocWrapper {
+            size_param_idx: sz_idx,
+            size_param_name: sz_name,
+        }),
+    })
+}
+
+/// Pattern 3: C2 `memcpy` / `memset` wrappers using `pcmMemcpySpec` / `pcmMemsetSpec`
+/// (ISO C2y `n == 0` null-tolerant, arbitrary-offset disjoint slices via `OptUninitSlice`/`OptBytesSlice`).
+fn try_synth_pcm_c2_memcpy_memset_wrapper(
+    cf: &CanonicalFn,
+    a: &FnAnalysis,
+    lib: &DedupLibrary,
+    body_toks: &[Token],
+    ehyps: &[String],
+) -> Option<GeneratedSpec> {
+    let fn_rec = &cf.rep;
+    let decls = &lib.decls;
+    if a.external_calls.len() != 1
+        || !a.internal_calls.is_empty()
+        || !a.features.uses_globals.is_empty()
+        || a.features.has_ptr_deref
+        || a.features.has_ptr_write
+        || a.features.loop_count > 0
+        || !is_all_params_scalar_or_ptr(&fn_rec.params, decls, cf.rep_tu_idx)
+    {
+        return None;
+    }
+
+    let ext_sym = a.external_calls[0].as_str();
+    let is_void = fn_rec.ret_type.trim() == "void";
+    let is_ptr_ret = is_ptr_return_type(&fn_rec.ret_type, decls, cf.rep_tu_idx);
+    if !is_void && !is_ptr_ret {
+        return None;
+    }
+
+    let mut stmts = parse_c2_block(&fn_rec.body_src, body_toks)?;
+    if is_void {
+        while matches!(stmts.last(), Some(C2Stmt::Return(None))) {
+            stmts.pop();
+        }
+    }
+
+    let sym = format!("{}_fn_{}", fn_rec.tu_name, fn_rec.name);
+    let ident = sanitize_ident(&fn_rec.name);
+    let spec_name = format!("{}AutoSpec", ident);
+    let body_thm = format!("{}_auto_body", ident);
+    let fnvalid_thm = format!("{}_auto_fnValid", ident);
+
+    // Subpattern 3a: `memcpy(dst, src, n)`
+    if ext_sym == "memcpy" && fn_rec.params.len() == 3 {
+        let match_memcpy_expr = |expr: &[Token]| -> Option<(usize, usize, usize)> {
+            let (callee, args) = parse_call_tokens(&fn_rec.body_src, expr)?;
+            if callee != "memcpy" || args.len() != 3 {
+                return None;
+            }
+            let mut dst_i = None;
+            let mut src_i = None;
+            let mut len_i = None;
+            for (idx, p) in fn_rec.params.iter().enumerate() {
+                if p.is_ptr && is_plain_ident_param(&fn_rec.body_src, args[0], &p.name) {
+                    dst_i = Some(idx);
+                }
+                if p.is_ptr && is_plain_ident_param(&fn_rec.body_src, args[1], &p.name) {
+                    src_i = Some(idx);
+                }
+                if is_u64_param(&p.type_str, decls, cf.rep_tu_idx)
+                    && is_plain_ident_param(&fn_rec.body_src, args[2], &p.name)
+                {
+                    len_i = Some(idx);
+                }
+            }
+            let (di, si, li) = (dst_i?, src_i?, len_i?);
+            if di != si && di != li && si != li {
+                Some((di, si, li))
+            } else {
+                None
+            }
+        };
+
+        let is_ret_dst = |stmt: &C2Stmt, dst_i: usize| -> bool {
+            if is_void {
+                matches!(stmt, C2Stmt::Return(None))
+            } else {
+                matches!(stmt, C2Stmt::Return(Some(e)) if is_plain_ident_param(&fn_rec.body_src, e, &fn_rec.params[dst_i].name))
+            }
+        };
+
+        let (dst_i, src_i, len_i, guarded) = match stmts.as_slice() {
+            [C2Stmt::Expr(e)] if is_void => {
+                let (d, s, l) = match_memcpy_expr(e)?;
+                (d, s, l, false)
+            }
+            [C2Stmt::Return(Some(e))] if is_ptr_ret => {
+                let (d, s, l) = match_memcpy_expr(e)?;
+                (d, s, l, false)
+            }
+            [C2Stmt::Expr(e), C2Stmt::Return(Some(re))] if is_ptr_ret => {
+                let (d, s, l) = match_memcpy_expr(e)?;
+                if is_plain_ident_param(&fn_rec.body_src, re, &fn_rec.params[d].name) {
+                    (d, s, l, false)
+                } else {
+                    return None;
+                }
+            }
+            [C2Stmt::If {
+                cond,
+                then_body,
+                else_body: None,
+            }] if is_void && then_body.len() == 1 => {
+                if let C2Stmt::Expr(e) = &then_body[0] {
+                    let (d, s, l) = match_memcpy_expr(e)?;
+                    if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[l].name)
+                        == Some(true)
+                    {
+                        (d, s, l, true)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            [C2Stmt::If {
+                cond,
+                then_body,
+                else_body: None,
+            }, s1] => {
+                if then_body.len() == 1 {
+                    if let C2Stmt::Expr(e) = &then_body[0] {
+                        let (d, s, l) = match_memcpy_expr(e)?;
+                        if is_ptr_ret
+                            && is_ret_dst(s1, d)
+                            && parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[l].name)
+                                == Some(true)
+                        {
+                            (d, s, l, true)
+                        } else {
+                            return None;
+                        }
+                    } else if let Some((d, s, l)) = match s1 {
+                        C2Stmt::Expr(e) if is_void => match_memcpy_expr(e),
+                        C2Stmt::Return(Some(e)) if is_ptr_ret => match_memcpy_expr(e),
+                        _ => None,
+                    } {
+                        if is_ret_dst(&then_body[0], d)
+                            && parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[l].name)
+                                == Some(false)
+                        {
+                            (d, s, l, true)
+                        } else {
+                            return None;
+                        }
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        };
+
+        let mut arg_slots = vec![String::new(); 3];
+        arg_slots[dst_i] = "g.1".to_string();
+        arg_slots[src_i] = "g.2.1".to_string();
+        arg_slots[len_i] = ".int .u64 g.2.2.2.2".to_string();
+
+        let post_ret = if is_void { ".void" } else { "g.1" };
+        let spec_code = format!(
+            "/-- C2 `memcpy`-wrapper PCM specification for `{}` (`CLASS_2_WRAPPER`, ISO C2y `n = 0` null-tolerant). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := Val × Val × Frac × List UInt8 × BitVec 64
+  pre := fun g args =>
+    ⌜args = [{}] ∧ g.2.2.2.1.length = g.2.2.2.2.toNat⌝ ∗
+    OptUninitSlice g.1 g.2.2.2.2.toNat ∗
+    OptBytesSlice g.2.1 g.2.2.1 g.2.2.2.1
+  post := fun g _ rv =>
+    ⌜rv = {}⌝ ∗
+    OptBytesSliceRW g.1 g.2.2.2.1 ∗
+    OptBytesSlice g.2.1 g.2.2.1 g.2.2.2.1",
+            fn_rec.name,
+            spec_name,
+            sym,
+            sym,
+            arg_slots.join(", "),
+            post_ret
+        );
+
+        let mut hyps = ehyps.to_vec();
+        hyps.push(format!(
+            "    (_hlook_memcpy : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"memcpy\" = none)",
+            fn_rec.name
+        ));
+        hyps.push("    (_henum_memcpy : enumConst? prog.tags \"memcpy\" = none)".to_string());
+        hyps.push(
+            "    (_hproto_memcpy : prog.fnProtos \"memcpy\" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false))".to_string(),
+        );
+        hyps.push("    (hMemcpy : PCMFnValid prog cfg ext n \"memcpy\" pcmMemcpySpec)".to_string());
+
+        let mut subst_steps = Vec::new();
+        subst_steps.push("  injection heq.symm with ha0 htail1".to_string());
+        subst_steps.push("  injection htail1 with ha1 htail2".to_string());
+        subst_steps.push("  injection htail2 with ha2 _".to_string());
+        for i in 0..3 {
+            if i == len_i {
+                subst_steps.push(format!("  injection ha{} with _ hlenBv; subst hlenBv", i));
+            } else {
+                subst_steps.push(format!("  subst ha{}", i));
+            }
+        }
+
+        let tail_proof = if guarded {
+            concat!(
+                "  all_goals first\n",
+                "    | (refine WP.call_memcpy_pcm hMemcpy rfl hlen (by pcm_get_st) ?_\n",
+                "       intro _m' _os' _hcanDst _hSt\n",
+                "       pcm_steps)\n",
+                "    | (have _hn0 : lenBV.toNat = 0 := by\n",
+                "         by_cases _hz : lenBV.toNat = 0\n",
+                "         · exact _hz\n",
+                "         · exfalso\n",
+                "           first\n",
+                "           | exact _hz _hbr\n",
+                "           | (have _hlt := lenBV.isLt\n",
+                "              have _hua : Machine.IntKind.u64.usualArith Machine.IntKind.i32 = .u64 := rfl\n",
+                "              simp [_hua, C99.Sem.cmpOrd, Machine.IntKind.signed, Machine.IntKind.bits, Nat.mod_eq_of_lt _hlt] at _hbr\n",
+                "              first\n",
+                "              | simp [_hz] at _hbr\n",
+                "              | (have _hpos : 0 < lenBV.toNat := Nat.pos_of_ne_zero _hz; simp [_hpos] at _hbr))\n",
+                "       exact psep_mono_left (OptUninitSlice.to_optBytesSliceRW_zero _hn0 hlen))"
+            )
+        } else {
+            concat!(
+                "  refine WP.call_memcpy_pcm hMemcpy rfl hlen (by pcm_get_st) ?_\n",
+                "  intro _m' _os' _hcanDst _hSt\n",
+                "  pcm_steps"
+            )
+        };
+
+        let body_code = format!(
+            "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} {} := by
+  pcm_enter
+  rcases _g with ⟨dstV, srcV, q, bs, lenBV⟩
+  dsimp only at _hSt hk
+  have ⟨⟨heq, hlen⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+{}
+  pcm_steps
+{}",
+            hb_prefix(a, &fn_rec.body_src, 1),
+            body_thm,
+            hyps.join("\n"),
+            fn_rec.name,
+            sym,
+            spec_name,
+            subst_steps.join("\n"),
+            tail_proof
+        );
+
+        return Some(GeneratedSpec {
+            canonical_id: cf.id,
+            fn_name: fn_rec.name.clone(),
+            canonical_name: cf.canonical_name.clone(),
+            tier: a.tier,
+            wave: a.wave,
+            scc_id: a.scc_id,
+            pattern: "c2_memcpy_memset_wrapper_pcm".to_string(),
+            is_provable: true,
+            tactic_name: "pcm_auto_wrapper".to_string(),
+            spec_name,
+            body_thm,
+            fnvalid_thm,
+            spec_code,
+            body_code,
+            fnvalid_code: String::new(),
+            notes: vec![format!(
+                "C2 `memcpy` wrapper (`{}`, `{}`, `{}`) via `pcmMemcpySpec`",
+                fn_rec.params[dst_i].name, fn_rec.params[src_i].name, fn_rec.params[len_i].name
+            )],
+            callee_cids: Vec::new(),
+            contract: Some(ContractSummary::MemcpyWrapper {
+                dst_param_idx: dst_i,
+                dst_param_name: fn_rec.params[dst_i].name.clone(),
+                src_param_idx: src_i,
+                src_param_name: fn_rec.params[src_i].name.clone(),
+                len_param_idx: len_i,
+                len_param_name: fn_rec.params[len_i].name.clone(),
+                ret: if is_void {
+                    ReturnContractKind::Void
+                } else {
+                    ReturnContractKind::SameAsParam(dst_i)
+                },
+            }),
+        });
+    }
+
+    // Subpattern 3b: `memset(dst, c, n)` or `memset(dst, K, n)` (2-arg zeroing/fill wrapper)
+    if ext_sym == "memset" && (fn_rec.params.len() == 2 || fn_rec.params.len() == 3) {
+        let match_memset_expr = |expr: &[Token]| -> Option<(usize, Option<usize>, Option<i64>, usize)> {
+            let (callee, args) = parse_call_tokens(&fn_rec.body_src, expr)?;
+            if callee != "memset" || args.len() != 3 {
+                return None;
+            }
+            let mut dst_i = None;
+            let mut val_i = None;
+            let mut len_i = None;
+            for (idx, p) in fn_rec.params.iter().enumerate() {
+                if p.is_ptr && is_plain_ident_param(&fn_rec.body_src, args[0], &p.name) {
+                    dst_i = Some(idx);
+                }
+                if is_memset_val_param(&p.type_str, decls, cf.rep_tu_idx)
+                    && is_plain_ident_param(&fn_rec.body_src, args[1], &p.name)
+                {
+                    val_i = Some(idx);
+                }
+                if is_u64_param(&p.type_str, decls, cf.rep_tu_idx)
+                    && is_plain_ident_param(&fn_rec.body_src, args[2], &p.name)
+                {
+                    len_i = Some(idx);
+                }
+            }
+            let (di, li) = (dst_i?, len_i?);
+            if di == li {
+                return None;
+            }
+            if fn_rec.params.len() == 3 {
+                let vi = val_i?;
+                if vi != di && vi != li {
+                    // Require `int` (`.int .i32`) param for 3-arg direct `pcmMemsetSpec` ghost
+                    let (vcty, _) = c_type_to_lean_cty(&fn_rec.params[vi].type_str, decls, cf.rep_tu_idx);
+                    if vcty == ".int .i32" || vcty == ".const_ (.int .i32)" {
+                        return Some((di, Some(vi), None, li));
+                    }
+                }
+                None
+            } else {
+                // 2-arg wrapper with constant fill byte `K` (e.g. `memset(dst, 0, n)`)
+                let vtoks = strip_parens_and_casts(&fn_rec.body_src, args[1]);
+                if vtoks.len() == 1 && vtoks[0].kind == TokKind::Number {
+                    let k = parse_c_int_literal(vtoks[0].text(&fn_rec.body_src))?;
+                    if (0..=255).contains(&k) {
+                        return Some((di, None, Some(k), li));
+                    }
+                }
+                None
+            }
+        };
+
+        let is_ret_dst = |stmt: &C2Stmt, dst_i: usize| -> bool {
+            if is_void {
+                matches!(stmt, C2Stmt::Return(None))
+            } else {
+                matches!(stmt, C2Stmt::Return(Some(e)) if is_plain_ident_param(&fn_rec.body_src, e, &fn_rec.params[dst_i].name))
+            }
+        };
+
+        let (dst_i, val_i, const_k, len_i, guarded) = match stmts.as_slice() {
+            [C2Stmt::Expr(e)] if is_void => {
+                let (d, v, k, l) = match_memset_expr(e)?;
+                (d, v, k, l, false)
+            }
+            [C2Stmt::Return(Some(e))] if is_ptr_ret => {
+                let (d, v, k, l) = match_memset_expr(e)?;
+                (d, v, k, l, false)
+            }
+            [C2Stmt::Expr(e), C2Stmt::Return(Some(re))] if is_ptr_ret => {
+                let (d, v, k, l) = match_memset_expr(e)?;
+                if is_plain_ident_param(&fn_rec.body_src, re, &fn_rec.params[d].name) {
+                    (d, v, k, l, false)
+                } else {
+                    return None;
+                }
+            }
+            [C2Stmt::If {
+                cond,
+                then_body,
+                else_body: None,
+            }] if is_void && then_body.len() == 1 => {
+                if let C2Stmt::Expr(e) = &then_body[0] {
+                    let (d, v, k, l) = match_memset_expr(e)?;
+                    if parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[l].name)
+                        == Some(true)
+                    {
+                        (d, v, k, l, true)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            [C2Stmt::If {
+                cond,
+                then_body,
+                else_body: None,
+            }, s1] => {
+                if then_body.len() == 1 {
+                    if let C2Stmt::Expr(e) = &then_body[0] {
+                        let (d, v, k, l) = match_memset_expr(e)?;
+                        if is_ptr_ret
+                            && is_ret_dst(s1, d)
+                            && parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[l].name)
+                                == Some(true)
+                        {
+                            (d, v, k, l, true)
+                        } else {
+                            return None;
+                        }
+                    } else if let Some((d, v, k, l)) = match s1 {
+                        C2Stmt::Expr(e) if is_void => match_memset_expr(e),
+                        C2Stmt::Return(Some(e)) if is_ptr_ret => match_memset_expr(e),
+                        _ => None,
+                    } {
+                        if is_ret_dst(&then_body[0], d)
+                            && parse_zero_check_cond(&fn_rec.body_src, cond, &fn_rec.params[l].name)
+                                == Some(false)
+                        {
+                            (d, v, k, l, true)
+                        } else {
+                            return None;
+                        }
+                    } else {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        };
+
+        let post_ret = if is_void { ".void" } else { "g.1" };
+        let (ghost_ty, arg_eq_expr, pre_len_expr, post_byte_expr, rcases_pat, subst_lines) =
+            if let Some(vi) = val_i {
+                let mut slots = vec![String::new(); 3];
+                slots[dst_i] = "g.1".to_string();
+                slots[vi] = ".int .i32 g.2.1".to_string();
+                slots[len_i] = ".int .u64 g.2.2".to_string();
+                let mut ss = vec![
+                    "  injection heq.symm with ha0 htail1".to_string(),
+                    "  injection htail1 with ha1 htail2".to_string(),
+                    "  injection htail2 with ha2 _".to_string(),
+                ];
+                for i in 0..3 {
+                    if i == vi {
+                        ss.push(format!("  injection ha{} with _ hcBv; subst hcBv", i));
+                    } else if i == len_i {
+                        ss.push(format!("  injection ha{} with _ hlenBv; subst hlenBv", i));
+                    } else {
+                        ss.push(format!("  subst ha{}", i));
+                    }
+                }
+                (
+                    "Val × BitVec 32 × BitVec 64",
+                    format!("args = [{}]", slots.join(", ")),
+                    "g.2.2.toNat",
+                    "UInt8.ofNat g.2.1.toNat".to_string(),
+                    "dstV, cBV, lenBV",
+                    ss.join("\n"),
+                )
+            } else {
+                let k = const_k.unwrap();
+                let mut slots = vec![String::new(); 2];
+                slots[dst_i] = "g.1".to_string();
+                slots[len_i] = ".int .u64 g.2".to_string();
+                let mut ss = vec![
+                    "  injection heq.symm with ha0 htail1".to_string(),
+                    "  injection htail1 with ha1 _".to_string(),
+                ];
+                for i in 0..2 {
+                    if i == len_i {
+                        ss.push(format!("  injection ha{} with _ hlenBv; subst hlenBv", i));
+                    } else {
+                        ss.push(format!("  subst ha{}", i));
+                    }
+                }
+                (
+                    "Val × BitVec 64",
+                    format!("args = [{}]", slots.join(", ")),
+                    "g.2.toNat",
+                    format!("UInt8.ofNat (BitVec.ofInt 32 {}).toNat", k),
+                    "dstV, lenBV",
+                    ss.join("\n"),
+                )
+            };
+
+        let spec_code = format!(
+            "/-- C2 `memset`-wrapper PCM specification for `{}` (`CLASS_2_WRAPPER`, ISO C2y `n = 0` null-tolerant). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := {}
+  pre := fun g args =>
+    ⌜{}⌝ ∗
+    OptUninitSlice g.1 {}
+  post := fun g _ rv =>
+    ⌜rv = {}⌝ ∗
+    OptBytesSliceRW g.1 (List.replicate {} ({}))",
+            fn_rec.name,
+            spec_name,
+            sym,
+            sym,
+            ghost_ty,
+            arg_eq_expr,
+            pre_len_expr,
+            post_ret,
+            pre_len_expr,
+            post_byte_expr
+        );
+
+        let mut hyps = ehyps.to_vec();
+        hyps.push(format!(
+            "    (_hlook_memset : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"memset\" = none)",
+            fn_rec.name
+        ));
+        hyps.push("    (_henum_memset : enumConst? prog.tags \"memset\" = none)".to_string());
+        hyps.push(
+            "    (_hproto_memset : prog.fnProtos \"memset\" = some (.ptr .void, [.ptr .void, .int .i32, .int .u64], false))".to_string(),
+        );
+        hyps.push("    (hMemset : PCMFnValid prog cfg ext n \"memset\" pcmMemsetSpec)".to_string());
+
+        let tail_proof = if guarded {
+            concat!(
+                "  all_goals first\n",
+                "    | (refine WP.call_memset_pcm hMemset rfl (by pcm_cast) (by pcm_get_st) ?_\n",
+                "       intro _m' _os' _hcanDst _hSt\n",
+                "       pcm_steps)\n",
+                "    | (have _hn0 : lenBV.toNat = 0 := by\n",
+                "         by_cases _hz : lenBV.toNat = 0\n",
+                "         · exact _hz\n",
+                "         · exfalso\n",
+                "           first\n",
+                "           | exact _hz _hbr\n",
+                "           | (have _hlt := lenBV.isLt\n",
+                "              have _hua : Machine.IntKind.u64.usualArith Machine.IntKind.i32 = .u64 := rfl\n",
+                "              simp [_hua, C99.Sem.cmpOrd, Machine.IntKind.signed, Machine.IntKind.bits, Nat.mod_eq_of_lt _hlt] at _hbr\n",
+                "              first\n",
+                "              | simp [_hz] at _hbr\n",
+                "              | (have _hpos : 0 < lenBV.toNat := Nat.pos_of_ne_zero _hz; simp [_hpos] at _hbr))\n",
+                "       exact OptUninitSlice.to_optBytesSliceRW_zero _hn0 List.length_replicate)"
+            )
+        } else {
+            concat!(
+                "  refine WP.call_memset_pcm hMemset rfl (by pcm_cast) (by pcm_get_st) ?_\n",
+                "  intro _m' _os' _hcanDst _hSt\n",
+                "  pcm_steps"
+            )
+        };
+
+        let body_code = format!(
+            "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} {} := by
+  pcm_enter
+  rcases _g with ⟨{}⟩
+  dsimp only at _hSt hk
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+{}
+  pcm_steps
+{}",
+            hb_prefix(a, &fn_rec.body_src, 1),
+            body_thm,
+            hyps.join("\n"),
+            fn_rec.name,
+            sym,
+            spec_name,
+            rcases_pat,
+            subst_lines,
+            tail_proof
+        );
+
+        return Some(GeneratedSpec {
+            canonical_id: cf.id,
+            fn_name: fn_rec.name.clone(),
+            canonical_name: cf.canonical_name.clone(),
+            tier: a.tier,
+            wave: a.wave,
+            scc_id: a.scc_id,
+            pattern: "c2_memcpy_memset_wrapper_pcm".to_string(),
+            is_provable: true,
+            tactic_name: "pcm_auto_wrapper".to_string(),
+            spec_name,
+            body_thm,
+            fnvalid_thm,
+            spec_code,
+            body_code,
+            fnvalid_code: String::new(),
+            notes: vec![format!(
+                "C2 `memset` wrapper (`{}`, `{}`) via `pcmMemsetSpec`",
+                fn_rec.params[dst_i].name, fn_rec.params[len_i].name
+            )],
+            callee_cids: Vec::new(),
+            contract: Some(ContractSummary::MemsetWrapper {
+                dst_param_idx: dst_i,
+                dst_param_name: fn_rec.params[dst_i].name.clone(),
+                val_param_idx: val_i,
+                len_param_idx: len_i,
+                len_param_name: fn_rec.params[len_i].name.clone(),
+                ret: if is_void {
+                    ReturnContractKind::Void
+                } else {
+                    ReturnContractKind::SameAsParam(dst_i)
+                },
+            }),
+        });
+    }
+
+    None
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum FwdArg {
+    Param(usize),
+    IntLit(i64),
+    Null,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FwdFallback {
+    Void,
+    ScalarConst,
+    Null,
+    StrLit,
+}
+
+#[derive(Debug, Clone)]
+enum ForwardShape {
+    Direct {
+        call_args: Vec<FwdArg>,
+    },
+    NullGuarded {
+        ptr_param_idx: usize,
+        call_args: Vec<FwdArg>,
+        fallback: FwdFallback,
+    },
+    ScalarGuarded {
+        fallback: FwdFallback,
+    },
+}
+
+fn is_safe_scalar_guard_cond(
+    src: &str,
+    cond: &[Token],
+    params: &[super::parser::ParamInfo],
+    decls: &LibraryDecls,
+) -> bool {
+    if cond.is_empty() {
+        return false;
+    }
+    let mut has_param = false;
+    for t in cond {
+        match t.kind {
+            TokKind::LParen
+            | TokKind::RParen
+            | TokKind::Bang
+            | TokKind::EqEq
+            | TokKind::BangEq
+            | TokKind::Lt
+            | TokKind::LtEq
+            | TokKind::Gt
+            | TokKind::GtEq
+            | TokKind::AmpAmp
+            | TokKind::PipePipe
+            | TokKind::Amp
+            | TokKind::Pipe
+            | TokKind::Caret
+            | TokKind::Number => {}
+            TokKind::Ident => {
+                let nm = t.text(src);
+                if let Some(p) = params.iter().find(|p| p.name == nm) {
+                    if p.is_ptr {
+                        return false;
+                    }
+                    has_param = true;
+                } else if decls.enum_consts.contains_key(nm) {
+                    // safe enum constant
+                } else {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    has_param
+}
+
+fn unwrap_inner_contract(c: &ContractSummary) -> &ContractSummary {
+    match c {
+        ContractSummary::ForwardWrapper { inner, .. } => unwrap_inner_contract(inner),
+        other => other,
+    }
+}
+
+/// Pattern 4: C2 bottom-up forwarding wrapper calling a single Wave `< k` provable callee.
+fn try_synth_pcm_c2_forward(
+    cf: &CanonicalFn,
+    a: &FnAnalysis,
+    lib: &DedupLibrary,
+    body_toks: &[Token],
+    ehyps: &[String],
+    prev_specs: &HashMap<usize, GeneratedSpec>,
+) -> Option<GeneratedSpec> {
+    let fn_rec = &cf.rep;
+    let decls = &lib.decls;
+    if a.internal_call_ids.len() != 1
+        || !a.external_calls.is_empty()
+        || !a.features.uses_globals.is_empty()
+        || a.features.has_ptr_deref
+        || a.features.has_ptr_write
+        || a.features.loop_count > 0
+        || !is_all_params_scalar_or_ptr(&fn_rec.params, decls, cf.rep_tu_idx)
+    {
+        return None;
+    }
+
+    let callee_cid = a.internal_call_ids[0];
+    let callee_spec = prev_specs.get(&callee_cid)?;
+    if !callee_spec.is_provable || callee_spec.wave >= a.wave {
+        return None;
+    }
+    let callee_contract = callee_spec.contract.as_ref()?;
+    let callee_cf = &lib.canonical_fns[callee_cid];
+    let callee_name = callee_cf.rep.name.as_str();
+    let callee_sym = format!("{}_fn_{}", callee_cf.rep.tu_name, callee_cf.rep.name);
+
+    let is_void = fn_rec.ret_type.trim() == "void";
+    let is_ptr_ret = is_ptr_return_type(&fn_rec.ret_type, decls, cf.rep_tu_idx);
+
+    let mut stmts = parse_c2_block(&fn_rec.body_src, body_toks)?;
+    if is_void {
+        while matches!(stmts.last(), Some(C2Stmt::Return(None))) {
+            stmts.pop();
+        }
+    }
+
+    let parse_fwd_arg = |arg_toks: &[Token]| -> Option<FwdArg> {
+        if is_null_expr_tokens(&fn_rec.body_src, arg_toks) {
+            return Some(FwdArg::Null);
+        }
+        let s = strip_parens_and_casts(&fn_rec.body_src, arg_toks);
+        if s.len() == 1 && s[0].kind == TokKind::Ident {
+            let nm = s[0].text(&fn_rec.body_src);
+            if let Some(idx) = fn_rec.params.iter().position(|p| p.name == nm) {
+                return Some(FwdArg::Param(idx));
+            }
+            if let Some(&v) = decls.enum_consts.get(nm) {
+                return Some(FwdArg::IntLit(v));
+            }
+        }
+        if s.len() == 1 && s[0].kind == TokKind::Number {
+            return parse_c_int_literal(s[0].text(&fn_rec.body_src)).map(FwdArg::IntLit);
+        }
+        if s.len() == 2 && s[0].kind == TokKind::Minus && s[1].kind == TokKind::Number {
+            return parse_c_int_literal(s[1].text(&fn_rec.body_src)).map(|v| FwdArg::IntLit(-v));
+        }
+        None
+    };
+
+    let parse_callee_call = |expr: &[Token]| -> Option<Vec<FwdArg>> {
+        let (cname, args) = parse_call_tokens(&fn_rec.body_src, expr)?;
+        if cname != callee_name || args.len() != callee_cf.rep.params.len() {
+            return None;
+        }
+        let mut out = Vec::with_capacity(args.len());
+        for a_toks in args {
+            out.push(parse_fwd_arg(a_toks)?);
+        }
+        Some(out)
+    };
+
+    let parse_fallback_expr = |expr: &[Token]| -> Option<FwdFallback> {
+        if is_null_expr_tokens(&fn_rec.body_src, expr) {
+            return Some(FwdFallback::Null);
+        }
+        if is_string_literal_expr(&fn_rec.body_src, expr, decls) {
+            return Some(FwdFallback::StrLit);
+        }
+        let s = strip_parens_and_casts(&fn_rec.body_src, expr);
+        if s.len() == 1 && s[0].kind == TokKind::Number && parse_c_int_literal(s[0].text(&fn_rec.body_src)).is_some() {
+            return Some(FwdFallback::ScalarConst);
+        }
+        if s.len() == 2 && s[0].kind == TokKind::Minus && s[1].kind == TokKind::Number && parse_c_int_literal(s[1].text(&fn_rec.body_src)).is_some() {
+            return Some(FwdFallback::ScalarConst);
+        }
+        if s.len() == 1 && s[0].kind == TokKind::Ident && decls.enum_consts.contains_key(s[0].text(&fn_rec.body_src)) {
+            return Some(FwdFallback::ScalarConst);
+        }
+        None
+    };
+
+    let parse_fallback_stmt = |stmt: &C2Stmt| -> Option<FwdFallback> {
+        match stmt {
+            C2Stmt::Return(None) if is_void => Some(FwdFallback::Void),
+            C2Stmt::Return(Some(e)) if !is_void => parse_fallback_expr(e),
+            _ => None,
+        }
+    };
+
+    let find_null_guard_param = |cond: &[Token], expected_nonnull: bool| -> Option<usize> {
+        for (idx, p) in fn_rec.params.iter().enumerate() {
+            if p.is_ptr
+                && parse_null_check_cond(&fn_rec.body_src, cond, &p.name) == Some(expected_nonnull)
+            {
+                return Some(idx);
+            }
+        }
+        None
+    };
+
+    let shape = match stmts.as_slice() {
+        [C2Stmt::Expr(e)] if is_void => ForwardShape::Direct {
+            call_args: parse_callee_call(e)?,
+        },
+        [C2Stmt::Return(Some(e))] if !is_void => {
+            if let Some(call_args) = parse_callee_call(e) {
+                ForwardShape::Direct { call_args }
+            } else {
+                let s = strip_parens_and_casts(&fn_rec.body_src, e);
+                let (t_br, e_br) = split_top_level_ternary(s)?;
+                let q_pos = s.iter().position(|t| t.kind == TokKind::Question)?;
+                let cond = &s[..q_pos];
+                if let Some(call_args) = parse_callee_call(t_br) {
+                    let fb = parse_fallback_expr(e_br)?;
+                    let p_idx = find_null_guard_param(cond, true)?;
+                    ForwardShape::NullGuarded {
+                        ptr_param_idx: p_idx,
+                        call_args,
+                        fallback: fb,
+                    }
+                } else if let Some(call_args) = parse_callee_call(e_br) {
+                    let fb = parse_fallback_expr(t_br)?;
+                    let p_idx = find_null_guard_param(cond, false)?;
+                    ForwardShape::NullGuarded {
+                        ptr_param_idx: p_idx,
+                        call_args,
+                        fallback: fb,
+                    }
+                } else {
+                    return None;
+                }
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: None,
+        }] if is_void && then_body.len() == 1 => {
+            if let C2Stmt::Expr(e) = &then_body[0] {
+                let call_args = parse_callee_call(e)?;
+                let p_idx = find_null_guard_param(cond, true)?;
+                ForwardShape::NullGuarded {
+                    ptr_param_idx: p_idx,
+                    call_args,
+                    fallback: FwdFallback::Void,
+                }
+            } else {
+                return None;
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: None,
+        }, s1]
+            if then_body.len() == 1 =>
+        {
+            if let Some(fb) = parse_fallback_stmt(&then_body[0]) {
+                let call_args = match s1 {
+                    C2Stmt::Expr(e) if is_void => parse_callee_call(e)?,
+                    C2Stmt::Return(Some(e)) if !is_void => parse_callee_call(e)?,
+                    _ => return None,
+                };
+                if let Some(p_idx) = find_null_guard_param(cond, false) {
+                    ForwardShape::NullGuarded {
+                        ptr_param_idx: p_idx,
+                        call_args,
+                        fallback: fb,
+                    }
+                } else if is_safe_scalar_guard_cond(&fn_rec.body_src, cond, &fn_rec.params, decls) {
+                    let _ = call_args;
+                    ForwardShape::ScalarGuarded { fallback: fb }
+                } else {
+                    return None;
+                }
+            } else if let Some(fb) = parse_fallback_stmt(s1) {
+                let call_args = match &then_body[0] {
+                    C2Stmt::Expr(e) if is_void => parse_callee_call(e)?,
+                    C2Stmt::Return(Some(e)) if !is_void => parse_callee_call(e)?,
+                    _ => return None,
+                };
+                if let Some(p_idx) = find_null_guard_param(cond, true) {
+                    ForwardShape::NullGuarded {
+                        ptr_param_idx: p_idx,
+                        call_args,
+                        fallback: fb,
+                    }
+                } else if is_safe_scalar_guard_cond(&fn_rec.body_src, cond, &fn_rec.params, decls) {
+                    let _ = call_args;
+                    ForwardShape::ScalarGuarded { fallback: fb }
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        [C2Stmt::If {
+            cond,
+            then_body,
+            else_body: Some(eb),
+        }] if then_body.len() == 1 && eb.len() == 1 => {
+            if let Some(fb) = parse_fallback_stmt(&then_body[0]) {
+                let call_args = match &eb[0] {
+                    C2Stmt::Expr(e) if is_void => parse_callee_call(e)?,
+                    C2Stmt::Return(Some(e)) if !is_void => parse_callee_call(e)?,
+                    _ => return None,
+                };
+                if let Some(p_idx) = find_null_guard_param(cond, false) {
+                    ForwardShape::NullGuarded {
+                        ptr_param_idx: p_idx,
+                        call_args,
+                        fallback: fb,
+                    }
+                } else if is_safe_scalar_guard_cond(&fn_rec.body_src, cond, &fn_rec.params, decls) {
+                    let _ = call_args;
+                    ForwardShape::ScalarGuarded { fallback: fb }
+                } else {
+                    return None;
+                }
+            } else if let Some(fb) = parse_fallback_stmt(&eb[0]) {
+                let call_args = match &then_body[0] {
+                    C2Stmt::Expr(e) if is_void => parse_callee_call(e)?,
+                    C2Stmt::Return(Some(e)) if !is_void => parse_callee_call(e)?,
+                    _ => return None,
+                };
+                if let Some(p_idx) = find_null_guard_param(cond, true) {
+                    ForwardShape::NullGuarded {
+                        ptr_param_idx: p_idx,
+                        call_args,
+                        fallback: fb,
+                    }
+                } else if is_safe_scalar_guard_cond(&fn_rec.body_src, cond, &fn_rec.params, decls) {
+                    let _ = call_args;
+                    ForwardShape::ScalarGuarded { fallback: fb }
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+
+    let sym = format!("{}_fn_{}", fn_rec.tu_name, fn_rec.name);
+    let ident = sanitize_ident(&fn_rec.name);
+    let spec_name = format!("{}AutoSpec", ident);
+    let body_thm = format!("{}_auto_body", ident);
+    let fnvalid_thm = format!("{}_auto_fnValid", ident);
+    let callee_id = sanitize_ident(callee_name);
+
+    let coerce_tac = if callee_cf.rep.params.is_empty() {
+        "coerceCallArgs_nil".to_string()
+    } else {
+        format!(
+            "(by dsimp only [{}, {}, List.map, List.nil_append, List.cons_append]; repeat (apply coerceCallArgs_cons; case hcast => pcm_cast); exact coerceCallArgs_nil)",
+            callee_spec.spec_name, callee_sym
+        )
+    };
+
+    let base_callee = unwrap_inner_contract(callee_contract);
+
+    // ------------------------------------------------------------------
+    // Case 4A: Forwarding to a `pemp`-precondition leaf (C0 scalar/void/str/opt_str/null)
+    // ------------------------------------------------------------------
+    if let ContractSummary::PureLeaf { ret: callee_ret } = base_callee {
+        let fallback_opt = match &shape {
+            ForwardShape::Direct { .. } => None,
+            ForwardShape::NullGuarded { fallback, .. }
+            | ForwardShape::ScalarGuarded { fallback, .. } => Some(*fallback),
+        };
+        let (caller_ret, post_expr, after_call_tac) = if is_void {
+            (
+                ReturnContractKind::Void,
+                "⌜rv = .void⌝".to_string(),
+                match callee_ret {
+                    ReturnContractKind::CStr => "have _hcanRv := PCMSt.cstrVal_canon _hSt\n       pcm_steps".to_string(),
+                    ReturnContractKind::OptCStr => "have _hcanRv := PCMSt.optCstrVal_canon _hSt\n       pcm_steps".to_string(),
+                    _ => "have ⟨_, _hSt⟩ := _hSt.elim_pure_left\n       pcm_steps".to_string(),
+                },
+            )
+        } else if is_ptr_ret {
+            // Strict M8 non-vacuous pointer return check!
+            match (callee_ret, fallback_opt) {
+                (ReturnContractKind::CStr, None)
+                | (ReturnContractKind::CStr, Some(FwdFallback::StrLit))
+                    if is_char_ptr_type(&fn_rec.ret_type) =>
+                {
+                    (
+                        ReturnContractKind::CStr,
+                        "pexists fun bs => CStrVal rv Frac.full bs".to_string(),
+                        "have _hcanRv := PCMSt.cstrVal_canon _hSt\n       pcm_steps".to_string(),
+                    )
+                }
+                (ReturnContractKind::CStr, Some(FwdFallback::Null))
+                | (ReturnContractKind::OptCStr, None)
+                | (ReturnContractKind::OptCStr, Some(FwdFallback::Null))
+                | (ReturnContractKind::OptCStr, Some(FwdFallback::StrLit))
+                    if is_char_ptr_type(&fn_rec.ret_type) =>
+                {
+                    let canon_line = if *callee_ret == ReturnContractKind::CStr {
+                        "have _hcanRv := PCMSt.cstrVal_canon _hSt\n       have _hSt := _hSt.conseq (psep_mono_left (por_inr (P := ⌜_rv = .null⌝)))\n       pcm_steps"
+                    } else {
+                        "have _hcanRv := PCMSt.optCstrVal_canon _hSt\n       pcm_steps"
+                    };
+                    (
+                        ReturnContractKind::OptCStr,
+                        "por ⌜rv = .null⌝ (pexists fun bs => CStrVal rv Frac.full bs)".to_string(),
+                        canon_line.to_string(),
+                    )
+                }
+                (ReturnContractKind::NullPtr, None)
+                | (ReturnContractKind::NullPtr, Some(FwdFallback::Null)) => (
+                    ReturnContractKind::NullPtr,
+                    "⌜rv = .null⌝".to_string(),
+                    "have ⟨_hnull, _hSt⟩ := _hSt.elim_pure_left\n       subst _hnull\n       pcm_steps".to_string(),
+                ),
+                _ => return None,
+            }
+        } else {
+            // Non-pointer scalar/bool return; callee must also be scalar/bool
+            if !matches!(callee_ret, ReturnContractKind::Scalar | ReturnContractKind::Bool) {
+                return None;
+            }
+            let rk = scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx);
+            let extract = "have ⟨_hrc, _hSt⟩ := _hSt.elim_pure_left\n       dsimp only [SepLogic.PCM.PCMRetCanon, C99.Logic.RetCanon, C99.CTy.isVoid, C99.CTy.unqual, C99.Logic.scalarKind?] at _hrc\n       pcm_steps".to_string();
+            (rk, format!("⌜PCMRetCanon {}.retTy rv⌝", sym), extract)
+        };
+
+        let spec_code = format!(
+            "/-- C2 bottom-up forwarding PCM specification for `{}` -> `{}` (`CLASS_2_WRAPPER`). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  pre := fun _ _ => pemp
+  post := fun _ _ rv => {}",
+            fn_rec.name, callee_name, spec_name, sym, sym, post_expr
+        );
+
+        let mut hyps = ehyps.to_vec();
+        hyps.push(format!(
+            "    (_hlook_{} : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"{}\" = none)",
+            callee_id, fn_rec.name, callee_name
+        ));
+        hyps.push(format!(
+            "    (_henum_{} : enumConst? prog.tags \"{}\" = none)",
+            callee_id, callee_name
+        ));
+        hyps.push(format!(
+            "    (_hproto_{} : prog.fnProtos \"{}\" = some ({}.retTy, {}.params.map (·.ty), false))",
+            callee_id, callee_name, callee_sym, callee_sym
+        ));
+        hyps.push(format!(
+            "    (hCallee : PCMFnValid prog cfg ext n \"{}\" {})",
+            callee_name, callee_spec.spec_name
+        ));
+
+        let call_step_4a = if callee_cf.rep.params.is_empty() {
+            format!(
+                "(refine WP.call_direct_pcm () hCallee rfl\n         coerceCallArgs_nil\n         (_hSt.conseq (psep_emp_left _).mpr)\n         trivial ?_\n       intro _rv _m' _os' _hSt _hpostOS\n       dsimp only [{}, {}] at _hSt ⊢\n       {})",
+                callee_spec.spec_name, callee_sym, after_call_tac
+            )
+        } else {
+            format!(
+                "(refine WP.call_args_pcm_ex () hCallee rfl ?hco\n         (fun _ => _hSt.conseq (psep_emp_left _).mpr)\n         (fun _ => trivial) ?_\n       case hco =>\n         dsimp only [{}, {}, List.map, List.nil_append, List.cons_append]\n         repeat (apply coerceCallArgs_ex_cons; case hcast => apply Exists.intro; pcm_cast)\n         exact coerceCallArgs_ex_nil\n       intro _ _rv _m' _os' _hSt _hpostOS\n       dsimp only [{}, {}] at _hSt ⊢\n       {})",
+                callee_spec.spec_name, callee_sym, callee_spec.spec_name, callee_sym, after_call_tac
+            )
+        };
+
+        let body_code = format!(
+            "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} {} := by
+  pcm_enter
+  pcm_steps
+  all_goals first
+    | {}
+    | (refine (psep_emp_left _).mp.trans (ppure_intro ?_); first | exact RetCanon.of_void rfl | (refine RetCanon.of_canon rfl rfl ?_; first | exact rfl | exact trivial | (dsimp only [ofIntCast]; exact rfl)))
+    | exact (psep_emp_left _).mp.trans ((ppure_intro rfl).trans por_inl)
+    | exact (ppure_intro rfl).trans por_inl
+    | (refine (psep_emp_right _).mp.trans ?_; first | exact pexists_intro _ (Entails.refl _) | exact (pexists_intro _ (Entails.refl _)).trans por_inr)
+    | exact (pexists_intro _ (Entails.refl _)).trans por_inr
+{}",
+            hb_prefix(a, &fn_rec.body_src, 1),
+            body_thm,
+            hyps.join("\n"),
+            fn_rec.name,
+            sym,
+            spec_name,
+            call_step_4a,
+            pcm_leaf_closer()
+        );
+
+        let null_guarded = matches!(shape, ForwardShape::NullGuarded { .. });
+        return Some(GeneratedSpec {
+            canonical_id: cf.id,
+            fn_name: fn_rec.name.clone(),
+            canonical_name: cf.canonical_name.clone(),
+            tier: a.tier,
+            wave: a.wave,
+            scc_id: a.scc_id,
+            pattern: "c2_forward_pcm".to_string(),
+            is_provable: true,
+            tactic_name: "pcm_auto_wrapper".to_string(),
+            spec_name,
+            body_thm,
+            fnvalid_thm,
+            spec_code,
+            body_code,
+            fnvalid_code: String::new(),
+            notes: vec![format!(
+                "bottom-up C2 forwarder to Wave {} callee `{}`",
+                callee_spec.wave, callee_name
+            )],
+            callee_cids: vec![callee_cid],
+            contract: Some(ContractSummary::ForwardWrapper {
+                callee_cid,
+                callee_name: callee_name.to_string(),
+                null_guarded,
+                inner: Box::new(ContractSummary::PureLeaf { ret: caller_ret }),
+            }),
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Case 4B: Forwarding to a 1-arg `c2_free_wrapper_pcm` (`PCMOrNullHeap`)
+    // ------------------------------------------------------------------
+    if let ContractSummary::FreeWrapper {
+        ptr_param_idx: callee_pidx,
+        ..
+    } = base_callee
+    {
+        if !is_void || callee_cf.rep.params.len() != 1 || *callee_pidx != 0 {
+            return None;
+        }
+        let (call_args, null_guarded) = match &shape {
+            ForwardShape::Direct { call_args } => (call_args, false),
+            ForwardShape::NullGuarded {
+                ptr_param_idx,
+                call_args,
+                fallback: FwdFallback::Void,
+            } => {
+                if call_args.first() != Some(&FwdArg::Param(*ptr_param_idx)) {
+                    return None;
+                }
+                (call_args, true)
+            }
+            _ => return None,
+        };
+        let FwdArg::Param(p_idx) = *call_args.first()? else {
+            return None;
+        };
+        if !fn_rec.params[p_idx].is_ptr {
+            return None;
+        }
+        let (arg_eq_expr, subst_lines) = if fn_rec.params.len() == 1 {
+            (
+                "args = [g.1]".to_string(),
+                "  injection heq.symm with harg\n  subst harg".to_string(),
+            )
+        } else if p_idx == 0 {
+            (
+                "args[0]? = some g.1".to_string(),
+                "  simp only [List.getElem?_cons_zero, Option.some.injEq] at heq\n  subst heq".to_string(),
+            )
+        } else {
+            (
+                format!("args[{}]? = some g.1", p_idx),
+                "  simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq] at heq\n  subst heq".to_string(),
+            )
+        };
+        let spec_code = format!(
+            "/-- C2 bottom-up `free`-forwarder PCM specification for `{}` -> `{}` (`CLASS_2_WRAPPER`). -/
+def {} : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := Val × BlockId × Nat
+  pre := fun g args => ⌜{}⌝ ∗ PCMOrNullHeap g.1 g.2.1 g.2.2
+  post := fun _ _ rv => ⌜rv = .void⌝",
+            fn_rec.name, callee_name, spec_name, sym, sym, arg_eq_expr
+        );
+        let mut hyps = ehyps.to_vec();
+        hyps.push(format!(
+            "    (_hlook_{} : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"{}\" = none)",
+            callee_id, fn_rec.name, callee_name
+        ));
+        hyps.push(format!(
+            "    (_henum_{} : enumConst? prog.tags \"{}\" = none)",
+            callee_id, callee_name
+        ));
+        hyps.push(format!(
+            "    (_hproto_{} : prog.fnProtos \"{}\" = some ({}.retTy, {}.params.map (·.ty), false))",
+            callee_id, callee_name, callee_sym, callee_sym
+        ));
+        hyps.push(format!(
+            "    (hCallee : PCMFnValid prog cfg ext n \"{}\" {})",
+            callee_name, callee_spec.spec_name
+        ));
+        let body_code = format!(
+            "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} {} := by
+  pcm_enter
+  rcases _g with ⟨pV, b, sz⟩
+  dsimp only at _hSt hk
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+{}
+  pcm_steps
+  refine WP.call_args_pcm (_, b, sz) hCallee rfl
+    {}
+    ((_hSt.intro_pure_left (rfl : [_] = [_])).conseq (by dsimp only [{}]; pcm_frame))
+    trivial ?_
+  intro _rv _m' _os' _hSt _hpostOS
+  dsimp only [{}] at _hSt
+  have ⟨_, _hSt⟩ := _hSt.elim_pure_left
+  pcm_steps",
+            hb_prefix(a, &fn_rec.body_src, 1),
+            body_thm,
+            hyps.join("\n"),
+            fn_rec.name,
+            sym,
+            spec_name,
+            subst_lines,
+            coerce_tac,
+            callee_spec.spec_name,
+            callee_spec.spec_name
+        );
+        return Some(GeneratedSpec {
+            canonical_id: cf.id,
+            fn_name: fn_rec.name.clone(),
+            canonical_name: cf.canonical_name.clone(),
+            tier: a.tier,
+            wave: a.wave,
+            scc_id: a.scc_id,
+            pattern: "c2_forward_pcm".to_string(),
+            is_provable: true,
+            tactic_name: "pcm_auto_wrapper".to_string(),
+            spec_name,
+            body_thm,
+            fnvalid_thm,
+            spec_code,
+            body_code,
+            fnvalid_code: String::new(),
+            notes: vec![format!(
+                "bottom-up C2 `free`-forwarder to Wave {} callee `{}`",
+                callee_spec.wave, callee_name
+            )],
+            callee_cids: vec![callee_cid],
+            contract: Some(ContractSummary::ForwardWrapper {
+                callee_cid,
+                callee_name: callee_name.to_string(),
+                null_guarded,
+                inner: Box::new(ContractSummary::FreeWrapper {
+                    ptr_param_idx: p_idx,
+                    ptr_param_name: fn_rec.params[p_idx].name.clone(),
+                }),
+            }),
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Case 4C: Forwarding to a 1-arg single-field struct getter (`c1_struct_get_pcm` / `c1_null_struct_get_pcm`)
+    // ------------------------------------------------------------------
+    if let ContractSummary::StructGetter {
+        ptr_param_idx: callee_pidx,
+        struct_tag,
+        is_union,
+        fields,
+        nullable: callee_nullable,
+        ret: callee_ret,
+        ..
+    } = base_callee
+    {
+        if fields.len() != 1
+            || *callee_pidx != 0
+            || callee_cf.rep.params.len() != 1
+            || fn_rec.params.len() != 1
+            || is_void
+        {
+            return None;
+        }
+        let (call_args, caller_null_guarded, fallback_opt) = match &shape {
+            ForwardShape::Direct { call_args } => (call_args, false, None),
+            ForwardShape::NullGuarded {
+                ptr_param_idx,
+                call_args,
+                fallback,
+            } => {
+                if *ptr_param_idx != 0 {
+                    return None;
+                }
+                (call_args, true, Some(*fallback))
+            }
+            ForwardShape::ScalarGuarded { .. } => return None,
+        };
+        if call_args.as_slice() != [FwdArg::Param(0)] || !fn_rec.params[0].is_ptr {
+            return None;
+        }
+        let (fld_name, fld_cty) = &fields[0];
+        let ov = format!("off_{}", sanitize_ident(fld_name));
+        let eff_nullable = *callee_nullable || caller_null_guarded;
+
+        // M8 pointer return soundness check
+        let (caller_ret, post_pure_expr) = if is_ptr_ret {
+            if !matches!(callee_ret, ReturnContractKind::ReadFieldPtr { .. }) {
+                return None;
+            }
+            if eff_nullable {
+                if caller_null_guarded && fallback_opt != Some(FwdFallback::Null) {
+                    return None;
+                }
+                (
+                    ReturnContractKind::ReadFieldPtr { nullable: true },
+                    format!("⌜(rv = .null ∨ rv = g.2.2) ∧ PCMRetCanon {}.retTy rv⌝", sym),
+                )
+            } else {
+                (
+                    ReturnContractKind::ReadFieldPtr { nullable: false },
+                    format!("⌜rv = v0 ∧ PCMRetCanon {}.retTy rv⌝", sym),
+                )
+            }
+        } else {
+            if !matches!(callee_ret, ReturnContractKind::Scalar | ReturnContractKind::Bool) {
+                return None;
+            }
+            (
+                scalar_ret_contract_kind(&fn_rec.ret_type, decls, cf.rep_tu_idx),
+                format!("⌜PCMRetCanon {}.retTy rv⌝", sym),
+            )
+        };
+
+        let mut hyps = ehyps.to_vec();
+        hyps.push(format!("    {{{} : Nat}}", ov));
+        hyps.push(format!(
+            "    (_hlook_{} : (prog.fnStatics \"{}\" ++ prog.globalEnv).lookup \"{}\" = none)",
+            callee_id, fn_rec.name, callee_name
+        ));
+        hyps.push(format!(
+            "    (_henum_{} : enumConst? prog.tags \"{}\" = none)",
+            callee_id, callee_name
+        ));
+        hyps.push(format!(
+            "    (_hproto_{} : prog.fnProtos \"{}\" = some ({}.retTy, {}.params.map (·.ty), false))",
+            callee_id, callee_name, callee_sym, callee_sym
+        ));
+        hyps.push(format!(
+            "    (hCallee : PCMFnValid prog cfg ext n \"{}\" ({} prog.tags {}))",
+            callee_name, callee_spec.spec_name, ov
+        ));
+
+        let (spec_code, body_code) = if eff_nullable {
+            let sc = format!(
+                "/-- Null-guarded C2 forwarding PCM struct getter for `{}` -> `{}` (`CLASS_2_WRAPPER`). -/
+def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := Val × Frac × Val
+  pre := fun g args =>
+    ⌜args = [g.1]⌝ ∗
+    OptStruct g.1 (fun b o => ⌜o + {} < ptrDiffLimit⌝ ∗ PointsTo tags b (o + {}) g.2.1 ({}) g.2.2)
+  post := fun g _ rv =>
+    {} ∗
+    OptStruct g.1 (fun b o => ⌜o + {} < ptrDiffLimit⌝ ∗ PointsTo tags b (o + {}) g.2.1 ({}) g.2.2)",
+                fn_rec.name,
+                callee_name,
+                spec_name,
+                ov,
+                sym,
+                sym,
+                ov,
+                ov,
+                fld_cty,
+                post_pure_expr,
+                ov,
+                ov,
+                fld_cty
+            );
+            let bc = if *callee_nullable {
+                format!(
+                    "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} ({} prog.tags {}) := by
+  pcm_enter
+  rcases _g with ⟨pV, q, hv⟩
+  dsimp only at _hSt hk
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+  injection heq.symm with harg; subst harg
+  pcm_steps
+  refine WP.call_args_pcm (_, q, hv) hCallee rfl
+    {}
+    ((_hSt.intro_pure_left (rfl : [_] = [_])).conseq (by dsimp only [{}]; pcm_frame))
+    trivial ?_
+  intro _rv _m' _os' _hSt _hpostOS
+  dsimp only [{}, {}] at _hSt ⊢
+  have ⟨_hrc, _hSt⟩ := _hSt.elim_pure_left
+  dsimp only [SepLogic.PCM.PCMRetCanon, C99.Logic.RetCanon, C99.CTy.isVoid, C99.CTy.unqual, C99.Logic.scalarKind?] at _hrc
+  pcm_steps
+{}",
+                    hb_prefix(a, &fn_rec.body_src, 1),
+                    body_thm,
+                    hyps.join("\n"),
+                    fn_rec.name,
+                    sym,
+                    spec_name,
+                    ov,
+                    coerce_tac,
+                    callee_spec.spec_name,
+                    callee_spec.spec_name,
+                    callee_sym,
+                    pcm_accessor_closer()
+                )
+            } else {
+                // Caller adds null guard on top of non-null callee `c1_struct_get_pcm`!
+                format!(
+                    "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} ({} prog.tags {}) := by
+  pcm_enter
+  rcases _g with ⟨pV, q, hv⟩
+  dsimp only at _hSt hk
+  have ⟨heq, _hSt⟩ := _hSt.elim_pure_sep_right
+  injection heq.symm with harg; subst harg
+  pcm_steps
+  obtain ⟨o, rfl, ho, _hSt⟩ := PCMSt.elim_optStruct_ptr (_hSt.conseq (by pcm_frame))
+  have ⟨_hlim, _hSt⟩ := (_hSt.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  refine WP.call_args_pcm (_bp, o, q, hv) hCallee rfl
+    {}
+    ((_hSt.intro_pure_left (⟨rfl, _hlim⟩ : [Val.ptr _bp (Int64.ofInt (o : Int))].head? = some (Val.ptr _bp (Int64.ofInt (o : Int))) ∧ o + {} < ptrDiffLimit)).conseq (by dsimp only [{}]; pcm_frame))
+    trivial ?_
+  intro _rv _m' _os' _hSt _hpostOS
+  dsimp only [{}, {}] at _hSt ⊢
+  have ⟨_hrc, _hSt⟩ := (_hSt.conseq (psep_assoc _ _ _).mp).elim_pure_left
+  have ⟨_, _hSt⟩ := (_hSt.conseq ((psep_comm _ _).mp.trans (psep_assoc _ _ _).mp)).elim_pure_left
+  dsimp only [SepLogic.PCM.PCMRetCanon, C99.Logic.RetCanon, C99.CTy.isVoid, C99.CTy.unqual, C99.Logic.scalarKind?] at _hrc
+  pcm_steps
+  refine (psep_pure_intro_left _hlim (Entails.refl _)).trans (OptStruct.intro_ptr (body := fun b o => ⌜o + {} < ptrDiffLimit⌝ ∗ PointsTo prog.tags b (o + {}) q ({}) hv) ho)",
+                    hb_prefix(a, &fn_rec.body_src, 1),
+                    body_thm,
+                    hyps.join("\n"),
+                    fn_rec.name,
+                    sym,
+                    spec_name,
+                    ov,
+                    coerce_tac,
+                    ov,
+                    callee_spec.spec_name,
+                    callee_spec.spec_name,
+                    callee_sym,
+                    ov,
+                    ov,
+                    fld_cty
+                )
+            };
+            (sc, bc)
+        } else {
+            let sc = format!(
+                "/-- C2 forwarding PCM struct getter for `{}` -> `{}` (`CLASS_2_WRAPPER`). -/
+def {} (tags : TypeEnv) ({} : Nat) : PCMFnSpec where
+  paramTys := {}.params.map (·.ty)
+  retTy := {}.retTy
+  ghost := BlockId × Nat × Frac × Val
+  pre := fun g args =>
+    let (b, o, q, v0) := g
+    ⌜args.head? = some (.ptr b (Int64.ofInt (o : Int))) ∧ o + {} < ptrDiffLimit⌝ ∗
+    PointsTo tags b (o + {}) q ({}) v0
+  post := fun g _ rv =>
+    let (b, o, q, v0) := g
+    {} ∗
+    PointsTo tags b (o + {}) q ({}) v0",
+                fn_rec.name,
+                callee_name,
+                spec_name,
+                ov,
+                sym,
+                sym,
+                ov,
+                ov,
+                fld_cty,
+                post_pure_expr,
+                ov,
+                fld_cty
+            );
+            let bc = format!(
+                "{}theorem {} {{prog : Prog}} {{cfg : PointerConfig}} {{ext : ExtHandler}}
+    {{n : Nat}}
+{} :
+    PCMBodyValid prog cfg ext n \"{}\" {} ({} prog.tags {}) := by
+  pcm_enter
+  rcases _g with ⟨b, o, q, v0⟩
+  have ⟨⟨heq, _hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  pcm_steps
+  refine WP.call_args_pcm (b, o, q, v0) hCallee rfl
+    {}
+    ((_hSt.intro_pure_left (⟨rfl, _hlim⟩ : [Val.ptr b (Int64.ofInt (o : Int))].head? = some (Val.ptr b (Int64.ofInt (o : Int))) ∧ o + {} < ptrDiffLimit)).conseq (by dsimp only [{}]; pcm_frame))
+    trivial ?_
+  intro _rv _m' _os' _hSt _hpostOS
+  dsimp only [{}, {}] at _hSt ⊢
+  have ⟨_hrc, _hSt⟩ := _hSt.elim_pure_left
+  dsimp only [SepLogic.PCM.PCMRetCanon, C99.Logic.RetCanon, C99.CTy.isVoid, C99.CTy.unqual, C99.Logic.scalarKind?] at _hrc
+  pcm_steps
+{}",
+                hb_prefix(a, &fn_rec.body_src, 1),
+                body_thm,
+                hyps.join("\n"),
+                fn_rec.name,
+                sym,
+                spec_name,
+                ov,
+                coerce_tac,
+                ov,
+                callee_spec.spec_name,
+                callee_spec.spec_name,
+                callee_sym,
+                pcm_accessor_closer()
+            );
+            (sc, bc)
+        };
+
+        return Some(GeneratedSpec {
+            canonical_id: cf.id,
+            fn_name: fn_rec.name.clone(),
+            canonical_name: cf.canonical_name.clone(),
+            tier: a.tier,
+            wave: a.wave,
+            scc_id: a.scc_id,
+            pattern: "c2_forward_pcm".to_string(),
+            is_provable: true,
+            tactic_name: "pcm_auto_wrapper".to_string(),
+            spec_name,
+            body_thm,
+            fnvalid_thm,
+            spec_code,
+            body_code,
+            fnvalid_code: String::new(),
+            notes: vec![format!(
+                "bottom-up C2 struct-getter forwarder to Wave {} callee `{}`",
+                callee_spec.wave, callee_name
+            )],
+            callee_cids: vec![callee_cid],
+            contract: Some(ContractSummary::ForwardWrapper {
+                callee_cid,
+                callee_name: callee_name.to_string(),
+                null_guarded: caller_null_guarded,
+                inner: Box::new(ContractSummary::StructGetter {
+                    ptr_param_idx: 0,
+                    ptr_param_name: fn_rec.params[0].name.clone(),
+                    struct_tag: struct_tag.clone(),
+                    is_union: *is_union,
+                    fields: fields.clone(),
+                    nullable: eff_nullable,
+                    ret: caller_ret,
+                }),
+            }),
+        });
+    }
+
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Lean 4 Module Rendering & Wave-Ordered Parallel Synthesis Driver
 // ---------------------------------------------------------------------------
 
 fn unit_stem(path: &Path) -> String {
@@ -2662,16 +5347,36 @@ fn unit_stem(path: &Path) -> String {
         .to_string()
 }
 
-pub fn render_standalone_fn_lean(
+pub fn render_standalone_fn_lean_with_deps(
     project: &str,
     cf: &CanonicalFn,
     g: &GeneratedSpec,
+    lib_opt: Option<&DedupLibrary>,
+    all_specs: &[GeneratedSpec],
 ) -> String {
     let stem = unit_stem(&cf.rep.file);
-    let ns_open = if cf.rep.namespace.is_empty() {
+    let mut imports: BTreeSet<String> = BTreeSet::new();
+    imports.insert(cf.rep.lean_module.clone());
+    let mut namespaces: BTreeSet<String> = BTreeSet::new();
+    if !cf.rep.namespace.is_empty() {
+        namespaces.insert(cf.rep.namespace.clone());
+    }
+    let mut dep_spec_codes: Vec<String> = Vec::new();
+    if let Some(lib) = lib_opt {
+        for &cid in &g.callee_cids {
+            if let (Some(dep_cf), Some(dep_sp)) = (lib.canonical_fns.get(cid), all_specs.get(cid)) {
+                imports.insert(dep_cf.rep.lean_module.clone());
+                if !dep_cf.rep.namespace.is_empty() {
+                    namespaces.insert(dep_cf.rep.namespace.clone());
+                }
+                dep_spec_codes.push(dep_sp.spec_code.clone());
+            }
+        }
+    }
+    let ns_open = if namespaces.is_empty() {
         String::new()
     } else {
-        format!(" {}", cf.rep.namespace)
+        format!(" {}", namespaces.into_iter().collect::<Vec<_>>().join(" "))
     };
     let ns_name = format!(
         "{}.Proof.AutoPCM.{}.Fn_{}",
@@ -2681,7 +5386,9 @@ pub fn render_standalone_fn_lean(
     );
 
     let mut out = String::with_capacity(2048);
-    out.push_str(&format!("import {}\n", cf.rep.lean_module));
+    for imp in imports {
+        out.push_str(&format!("import {}\n", imp));
+    }
     out.push_str("import SepLogic.PCM\n\n");
     out.push_str(&format!(
         "/-!\n# Auto-Synthesized `SepLogic.PCM` Proof for `{}`\n
@@ -2699,6 +5406,10 @@ pub fn render_standalone_fn_lean(
         "open C99 Machine C99.Sem C99.Logic SepLogic.PCM{}\n\n",
         ns_open
     ));
+    for dep_sc in dep_spec_codes {
+        out.push_str(&dep_sc);
+        out.push_str("\n\n");
+    }
     out.push_str(&g.spec_code);
     out.push_str("\n\n");
     if !g.body_code.is_empty() {
@@ -2713,17 +5424,29 @@ pub fn render_standalone_fn_lean(
     out
 }
 
-pub fn render_unit_lean(
+fn render_unit_lean_with_deps(
     project: &str,
     lean_module: &str,
     namespace: &str,
     stem: &str,
     specs: &[&GeneratedSpec],
+    extra_imports: &[String],
+    extra_namespaces: &[String],
+    extra_dep_spec_codes: &[String],
 ) -> String {
-    let ns_open = if namespace.is_empty() {
+    let mut ns_set: BTreeSet<String> = BTreeSet::new();
+    if !namespace.is_empty() {
+        ns_set.insert(namespace.to_string());
+    }
+    for ns in extra_namespaces {
+        if !ns.is_empty() {
+            ns_set.insert(ns.clone());
+        }
+    }
+    let ns_open = if ns_set.is_empty() {
         String::new()
     } else {
-        format!(" {}", namespace)
+        format!(" {}", ns_set.into_iter().collect::<Vec<_>>().join(" "))
     };
     let ns_name = format!(
         "{}.Proof.AutoPCM.{}",
@@ -2732,13 +5455,21 @@ pub fn render_unit_lean(
     );
     let provable_cnt = specs.iter().filter(|s| s.is_provable).count();
 
+    let mut imp_set: BTreeSet<String> = BTreeSet::new();
+    imp_set.insert(lean_module.to_string());
+    for imp in extra_imports {
+        imp_set.insert(imp.clone());
+    }
+
     let mut out = String::with_capacity(4096);
-    out.push_str(&format!("import {}\n", lean_module));
+    for imp in imp_set {
+        out.push_str(&format!("import {}\n", imp));
+    }
     out.push_str("import SepLogic.PCM\n\n");
     out.push_str(&format!(
         "/-!\n# Auto-Synthesized `SepLogic.PCM` Proof Module for `{}.c`\n
 - Generated by `tools/proof-driver synth --engine pcm`
-- Auto-synthesized C0/C1 functions: {}\n-/\n\n",
+- Auto-synthesized C0/C1/C2 functions: {}\n-/\n\n",
         stem, provable_cnt
     ));
     out.push_str(&format!("namespace {}\n\n", ns_name));
@@ -2746,6 +5477,10 @@ pub fn render_unit_lean(
         "open C99 Machine C99.Sem C99.Logic SepLogic.PCM{}\n\n",
         ns_open
     ));
+    for dep_sc in extra_dep_spec_codes {
+        out.push_str(dep_sc);
+        out.push_str("\n\n");
+    }
     for g in specs {
         if g.is_provable {
             out.push_str(&g.spec_code);
@@ -2764,8 +5499,94 @@ pub fn render_unit_lean(
     out
 }
 
-/// Synthesize all supported `SepLogic.PCM` proofs for a library in parallel, write `.lean` files
-/// and `manifest.json`, and return a structured report.
+/// Synthesize all `SepLogic.PCM` specs in ascending topological wave order (`Wave 0, 1, 2, ...`),
+/// parallelizing within each wave so C2 forwarders in Wave `k` see all provable Wave `< k` callees.
+pub fn synthesize_all_specs(
+    lib: &DedupLibrary,
+    analyses: &[FnAnalysis],
+    threads: usize,
+) -> Vec<GeneratedSpec> {
+    let total = lib.canonical_fns.len();
+    if total == 0 {
+        return Vec::new();
+    }
+
+    let mut by_wave: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (cid, a) in analyses.iter().enumerate() {
+        by_wave.entry(a.wave).or_default().push(cid);
+    }
+
+    let mut results: Vec<Option<GeneratedSpec>> = vec![None; total];
+    let mut completed: HashMap<usize, GeneratedSpec> = HashMap::new();
+
+    for (_wave, cids) in by_wave {
+        let wave_len = cids.len();
+        let worker_count = threads.max(1).min(wave_len);
+        let wave_specs: Vec<(usize, GeneratedSpec)> = if worker_count == 1 || wave_len < 64 {
+            cids.iter()
+                .map(|&cid| {
+                    let sp = synthesize_pcm_spec_with_callees(
+                        &lib.canonical_fns[cid],
+                        &analyses[cid],
+                        lib,
+                        &completed,
+                    );
+                    (cid, sp)
+                })
+                .collect()
+        } else {
+            let next_idx = Mutex::new(0usize);
+            let slots: Vec<Mutex<Option<(usize, GeneratedSpec)>>> =
+                (0..wave_len).map(|_| Mutex::new(None)).collect();
+            let completed_ref = &completed;
+            let cids_ref = &cids;
+            thread::scope(|s| {
+                for _ in 0..worker_count {
+                    let next_idx = &next_idx;
+                    let slots = &slots;
+                    s.spawn(move || loop {
+                        let start = {
+                            let mut g = next_idx.lock().unwrap();
+                            if *g >= wave_len {
+                                break;
+                            }
+                            let cur = *g;
+                            *g = (cur + 32).min(wave_len);
+                            cur
+                        };
+                        let end = (start + 32).min(wave_len);
+                        for pos in start..end {
+                            let cid = cids_ref[pos];
+                            let sp = synthesize_pcm_spec_with_callees(
+                                &lib.canonical_fns[cid],
+                                &analyses[cid],
+                                lib,
+                                completed_ref,
+                            );
+                            *slots[pos].lock().unwrap() = Some((cid, sp));
+                        }
+                    });
+                }
+            });
+            slots
+                .into_iter()
+                .map(|sl| sl.into_inner().unwrap().unwrap())
+                .collect()
+        };
+
+        for (cid, sp) in wave_specs {
+            if sp.is_provable {
+                completed.insert(cid, sp.clone());
+            }
+            results[cid] = Some(sp);
+        }
+    }
+
+    results.into_iter().map(Option::unwrap).collect()
+}
+
+/// Synthesize all supported `SepLogic.PCM` proofs for a library in wave-ordered parallel batches,
+/// write `.lean` files and `manifest.json`, and return a structured report.
 pub fn synthesize_library(
     lib: &DedupLibrary,
     analyses: &[FnAnalysis],
@@ -2777,52 +5598,7 @@ pub fn synthesize_library(
         .map_err(|e| format!("failed to create synth output dir {}: {}", out_dir.display(), e))?;
 
     let total = lib.canonical_fns.len();
-    let specs: Vec<GeneratedSpec> = if total == 0 {
-        Vec::new()
-    } else {
-        let worker_count = threads.max(1).min(total);
-        if worker_count == 1 || total < 64 {
-            lib.canonical_fns
-                .iter()
-                .enumerate()
-                .map(|(i, cf)| synthesize_pcm_spec(cf, &analyses[i], lib))
-                .collect()
-        } else {
-            let next_idx = Mutex::new(0usize);
-            let slots: Vec<Mutex<Option<GeneratedSpec>>> =
-                (0..total).map(|_| Mutex::new(None)).collect();
-            thread::scope(|s| {
-                for _ in 0..worker_count {
-                    let next_idx = &next_idx;
-                    let slots = &slots;
-                    s.spawn(move || loop {
-                        let start = {
-                            let mut g = next_idx.lock().unwrap();
-                            if *g >= total {
-                                break;
-                            }
-                            let cur = *g;
-                            *g = (cur + 32).min(total);
-                            cur
-                        };
-                        let end = (start + 32).min(total);
-                        for idx in start..end {
-                            let sp = synthesize_pcm_spec(
-                                &lib.canonical_fns[idx],
-                                &analyses[idx],
-                                lib,
-                            );
-                            *slots[idx].lock().unwrap() = Some(sp);
-                        }
-                    });
-                }
-            });
-            slots
-                .into_iter()
-                .map(|sl| sl.into_inner().unwrap().unwrap())
-                .collect()
-        }
-    };
+    let specs = synthesize_all_specs(lib, analyses, threads);
 
     // Prepare file writes
     let mut write_jobs: Vec<(PathBuf, String)> = Vec::new();
@@ -2845,7 +5621,13 @@ pub fn synthesize_library(
                     used_filenames.insert(fname.clone());
                 }
                 let fpath = out_dir.join(&fname);
-                let code = render_standalone_fn_lean(&lib.library, cf, sp);
+                let code = render_standalone_fn_lean_with_deps(
+                    &lib.library,
+                    cf,
+                    sp,
+                    Some(lib),
+                    &specs,
+                );
                 gen_file_for_cid.insert(cf.id, fpath.display().to_string());
                 generated_files.push(fpath.display().to_string());
                 write_jobs.push((fpath, code));
@@ -2864,6 +5646,21 @@ pub fn synthesize_library(
             let mut used_filenames: BTreeSet<String> = BTreeSet::new();
             for (src_path, mut cids) in by_file {
                 cids.sort_by_key(|&id| (analyses[id].wave, analyses[id].scc_id, lib.canonical_fns[id].rep.start_line));
+                let in_unit: BTreeSet<usize> = cids.iter().copied().collect();
+                let mut extra_imports = Vec::new();
+                let mut extra_namespaces = Vec::new();
+                let mut extra_dep_specs = Vec::new();
+                let mut seen_ext_deps: BTreeSet<usize> = BTreeSet::new();
+                for &id in &cids {
+                    for &dep_cid in &specs[id].callee_cids {
+                        if !in_unit.contains(&dep_cid) && seen_ext_deps.insert(dep_cid) {
+                            let dep_cf = &lib.canonical_fns[dep_cid];
+                            extra_imports.push(dep_cf.rep.lean_module.clone());
+                            extra_namespaces.push(dep_cf.rep.namespace.clone());
+                            extra_dep_specs.push(specs[dep_cid].spec_code.clone());
+                        }
+                    }
+                }
                 let first_cf = &lib.canonical_fns[cids[0]];
                 let stem = unit_stem(&src_path);
                 let mut fname = format!("AutoPCM_{}.lean", sanitize_ident(&stem));
@@ -2874,12 +5671,15 @@ pub fn synthesize_library(
                 }
                 let fpath = out_dir.join(&fname);
                 let unit_specs: Vec<&GeneratedSpec> = cids.iter().map(|&id| &specs[id]).collect();
-                let code = render_unit_lean(
+                let code = render_unit_lean_with_deps(
                     &lib.library,
                     &first_cf.rep.lean_module,
                     &first_cf.rep.namespace,
                     &stem,
                     &unit_specs,
+                    &extra_imports,
+                    &extra_namespaces,
+                    &extra_dep_specs,
                 );
                 for &id in &cids {
                     gen_file_for_cid.insert(id, fpath.display().to_string());
