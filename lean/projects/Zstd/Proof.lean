@@ -3,6 +3,7 @@ import Zstd.Proof.ErrorFlag
 import VCGen.Stateless
 import VCGen.AutoCore
 import Zstd.Proof.Inferred
+import Zstd.Proof.Inferred2
 
 namespace Zstd.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Zstd.Spec Zstd.Common

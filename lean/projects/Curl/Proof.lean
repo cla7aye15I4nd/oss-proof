@@ -8,6 +8,7 @@ import Curl.Proof.Timediff
 import VCGen.Call
 import VCGen.AutoCore
 import VCGen.LibcSpecs
+import Curl.Proof.Inferred2
 
 namespace Curl.Proof
 

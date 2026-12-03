@@ -8,6 +8,7 @@ import Libidn2.Proof.Unistr
 import Libidn2.Proof.AsciiP
 import Libidn2.Proof.U32Strlen
 import Libidn2.Proof.Inferred
+import Libidn2.Proof.Inferred2
 
 set_option maxRecDepth 2000000
 

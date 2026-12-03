@@ -3,6 +3,7 @@ import OpenSSL.Safety
 import VCGen.Call
 import VCGen.AutoCore
 import OpenSSL.Proof.Inferred
+import OpenSSL.Proof.Inferred2
 
 namespace OpenSSL.Proof
 

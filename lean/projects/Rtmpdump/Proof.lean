@@ -13,6 +13,7 @@ import VCGen.AutoCore
 import VCGen.Call
 import VCGen.Solve
 import Rtmpdump.Proof.Inferred
+import Rtmpdump.Proof.Inferred2
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 2000000
