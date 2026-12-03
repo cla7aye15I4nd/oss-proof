@@ -16,27 +16,27 @@ Four libraries. `Machine` is what a program runs on. `C99` is a language on that
 
 **`Machine`**, shared by every language and engine
 
-| Part | Lines | Content |
-| --- | ---: | --- |
-| [`Int.lean`](../lean/framework/Machine/Int.lean) | 42 | fixed-width integers: width, signedness, range |
-| [`Mem.lean`](../lean/framework/Machine/Mem.lean) | 222 | untyped byte-array memory model (blocks of `.byte`, `.ptrFrag`, `.fnFrag`, `.undef`) |
-| [`Libc.lean`](../lean/framework/Machine/Libc.lean) | 229 | values, the OS state, and what safety needs of libc and POSIX (`malloc`, `memcpy`, `read`, `write`, …) |
+| Part | Content |
+| --- | --- |
+| [`Int.lean`](../lean/framework/Machine/Int.lean) | fixed-width integers: width, signedness, range |
+| [`Mem.lean`](../lean/framework/Machine/Mem.lean) | untyped byte-array memory model (blocks of `.byte`, `.ptrFrag`, `.fnFrag`, `.undef`) |
+| [`Libc.lean`](../lean/framework/Machine/Libc.lean) | values, the OS state, and what safety needs of libc and POSIX (`malloc`, `memcpy`, `read`, `write`, …) |
 
 **`C99`**, the language
 
-| Part | Lines | Content |
-| --- | ---: | --- |
-| [`BitField.lean`](../lean/framework/C99/BitField.lean) | 25 | x86-64 System V bit-field layout and bit extraction/replacement |
-| [`AST.lean`](../lean/framework/C99/AST.lean) | 426 | C types with LP64 sizes and layouts, expressions, statements, translation units |
-| [`Semantics.lean`](../lean/framework/C99/Semantics.lean) | 1,055 | small-step semantics. `Safe` excludes reachable undefined behaviour. `TerminatesSafely` also requires at least one finite execution to a return. |
-| [`Threads.lean`](../lean/framework/C99/Threads.lean) | 187 | small-step interleaving of `ThreadPool` cohorts over shared memory, redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`), and ISO C11 §5.1.2.4 `HasDataRace` / `DRFSafe` |
-| [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 355 | prints the syntax tree as C, one to one |
-| [`Spec.lean`](../lean/framework/C99/Spec.lean), [`Contract.lean`](../lean/framework/C99/Contract.lean) | 156 | the words contracts and statements are written in: readable, writable, frame preserved, no leak, the state that calls a function; the contract record |
-| [`DSL/`](../lean/framework/C99/DSL.lean) | 2,635 | the C-like surface language: grammar, C-preprocessor-style macros, elaborator |
-| [`Proof/`](../lean/framework/C99/Proof.lean) | 4,386 | lemmas about the semantics that every proof engine builds on: memory and representation facts, thread-interleaving lemmas, and `WPTerm` |
-| [`Tool.lean`](../lean/framework/C99/Tool.lean) | 568 | compiled Lean 4 CLI tooling for each project: C emission, layout assertions, API comparison, trusted-base audit |
+| Part | Content |
+| --- | --- |
+| [`BitField.lean`](../lean/framework/C99/BitField.lean) | x86-64 System V bit-field layout and bit extraction/replacement |
+| [`AST.lean`](../lean/framework/C99/AST.lean) | C types with LP64 sizes and layouts, expressions, statements, translation units |
+| [`Semantics.lean`](../lean/framework/C99/Semantics.lean) | small-step semantics. `Safe` excludes reachable undefined behaviour. `TerminatesSafely` also requires at least one finite execution to a return. |
+| [`Threads.lean`](../lean/framework/C99/Threads.lean) | small-step interleavings over shared memory. `ThreadPool.HasDataRace` checks conflicts between step footprints. `stepFootprint` covers all bytes and blocks for a dispatched external call. |
+| [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | prints the syntax tree as C, one to one |
+| [`Spec.lean`](../lean/framework/C99/Spec.lean), [`Contract.lean`](../lean/framework/C99/Contract.lean) | the words contracts and statements are written in: readable, writable, frame preserved, no leak, the state that calls a function; the contract record |
+| [`DSL/`](../lean/framework/C99/DSL.lean) | the C-like surface language: grammar, C-preprocessor-style macros, elaborator |
+| [`Proof/`](../lean/framework/C99/Proof.lean) | lemmas about the semantics that every proof engine builds on: memory and representation facts, thread-interleaving lemmas, and `WPTerm` |
+| [`Tool.lean`](../lean/framework/C99/Tool.lean) | compiled Lean 4 CLI tooling for each project: C emission, layout assertions, API comparison, trusted-base audit |
 
-The machine, and the first six rows of `C99`, are what a proof's reader has to trust. The rest is checked or irrelevant to trust: the surface language only produces syntax trees (and the printed C is compared with the original), the lemmas are proved, the tool only reports.
+The audit counts the machine, the C model and printer, and the shared contract vocabulary. The DSL produces syntax trees, and the Lean kernel checks the proof lemmas. Run `lake exe zlib check-tcb` for the current line counts and limits of the model, vocabulary and zlib statement. [Audit implementation](../lean/framework/C99/Tool.lean)
 
 **`VCGen`**, the verification-condition generator ([`VCGen.lean`](../lean/framework/VCGen.lean), ~28,150 lines): a sound VC generator against the semantics ([`Core.lean`](../lean/framework/VCGen/Core.lean)), predicates for local buffers, structs and a symbolic heap, and [`Call.lean`](../lean/framework/VCGen/Call.lean), which turns a discharged function VC into safety of a call.
 
