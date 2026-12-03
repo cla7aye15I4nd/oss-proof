@@ -651,18 +651,21 @@ def stepCompInit (ty : CTy) (buf : List MemByte) (fs : List ExprFrame) (m : Mem)
   | (off, _, .inr bs) :: rest => do stepCompInit ty (← spliceBytes buf off (bs.map .byte)) fs m mods rest
   | (off, fty, .inl e) :: rest => some (.eval .rval e (.compInitF ty buf off fty rest :: fs), m, mods)
 
-/-- Direct named read followed by an unsequenced modification of the same
-scalar. Parentheses preserve the object and the sequencing of its operands. -/
+/-- Parentheses preserve the object and the sequencing of its operands. -/
 def bareOperand : CExpr → CExpr
   | .paren e => bareOperand e
   | e => e
 
+/-- Recognize a direct named read and a sibling modification that does not
+have to evaluate a call before storing. A callee could fail to return. -/
 def readsThenModifies (left right : CExpr) : Bool :=
-  match bareOperand right with
-  | .incDec _ target | .assign _ target _ =>
+  let sameTarget (target : CExpr) :=
     match bareOperand left, bareOperand target with
     | .var x, .var y => x == y
     | _, _ => false
+  match bareOperand right with
+  | .incDec _ target => sameTarget target
+  | .assign _ target rhs => match bareOperand rhs with | .lit .. => sameTarget target | _ => false
   | _ => false
 
 def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods : ModSet) :

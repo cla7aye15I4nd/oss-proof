@@ -12,6 +12,13 @@ example {prog cfg ext x bop how fs ctx mods env blks m os k} :
     (.eval .rval (.binary bop (.var x) (.incDec how (.var x))) fs)) = none
   simp [stepExprPure, readsThenModifies, bareOperand]
 
+-- A call can diverge before the assignment has updated its destination.
+example {prog cfg env m mods x f fs} :
+    stepExprPure prog cfg env m mods (.eval .rval
+      (.binary .add (.var x) (.assign .eq (.var x) (.call (.var f) []))) fs) =
+      some (.eval .rval (.var x) (.binLhsF .add (.assign .eq (.var x) (.call (.var f) [])) :: fs), m, mods) :=
+  rfl
+
 private inductive Result where
   | value (n : Nat)
   | ub
