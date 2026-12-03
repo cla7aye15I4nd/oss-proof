@@ -550,6 +550,12 @@ fn test_json_parse_and_roundtrip() {
     let reparsed = json::parse(&serialized).expect("round-trip JSON");
     assert_eq!(parsed, reparsed);
 
+    let unicode = r#"{"é中😀":"😀中é\uD83D\uDE00"}"#;
+    let parsed = json::parse(unicode).unwrap();
+    assert_eq!(parsed.as_object().unwrap()["é中😀"].as_str(), Some("😀中é😀"));
+    assert_eq!(json::parse(&json::to_pretty_string(&parsed)).unwrap(), parsed);
+    assert!(json::parse(r#""\u123中""#).is_err());
+
     assert!(json::parse("{bad}").is_err());
     assert!(json::parse("[1, 2,]").is_err());
     assert!(json::parse("123 trailing").is_err());

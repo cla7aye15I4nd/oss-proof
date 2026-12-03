@@ -38,14 +38,11 @@ impl JsonValue {
 }
 
 pub fn parse(input: &str) -> Result<JsonValue, String> {
-    let mut parser = Parser {
-        bytes: input.as_bytes(),
-        pos: 0,
-    };
+    let mut parser = Parser { input, pos: 0 };
     parser.skip_ws();
     let val = parser.parse_value()?;
     parser.skip_ws();
-    if parser.pos < parser.bytes.len() {
+    if parser.pos < input.len() {
         return Err(format!(
             "JSON trailing data at byte offset {}",
             parser.pos
@@ -55,13 +52,13 @@ pub fn parse(input: &str) -> Result<JsonValue, String> {
 }
 
 struct Parser<'a> {
-    bytes: &'a [u8],
+    input: &'a str,
     pos: usize,
 }
 
 impl<'a> Parser<'a> {
     fn peek(&self) -> Option<u8> {
-        self.bytes.get(self.pos).copied()
+        self.input.as_bytes().get(self.pos).copied()
     }
 
     fn bump(&mut self) -> Option<u8> {
@@ -99,7 +96,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_literal(&mut self, expected: &[u8], value: JsonValue) -> Result<JsonValue, String> {
-        if self.bytes[self.pos..].starts_with(expected) {
+        if self.input.as_bytes()[self.pos..].starts_with(expected) {
             self.pos += expected.len();
             Ok(value)
         } else {
@@ -193,7 +190,7 @@ impl<'a> Parser<'a> {
                             let code = self.parse_hex4()?;
                             if (0xD800..=0xDBFF).contains(&code) {
                                 // UTF-16 surrogate pair
-                                if self.bytes[self.pos..].starts_with(b"\\u") {
+                                if self.input.as_bytes()[self.pos..].starts_with(b"\\u") {
                                     self.pos += 2;
                                     let low = self.parse_hex4()?;
                                     if !(0xDC00..=0xDFFF).contains(&low) {
@@ -236,12 +233,10 @@ impl<'a> Parser<'a> {
                     ))
                 }
                 _ => {
-                    // Decode UTF-8 sequence starting at pos - 1
-                    let slice_start = self.pos - 1;
-                    let s = std::str::from_utf8(&self.bytes[slice_start..])
-                        .map_err(|e| format!("JSON invalid UTF-8 at byte {}: {}", slice_start, e))?;
-                    let ch = s.chars().next().unwrap();
-                    self.pos = slice_start + ch.len_utf8();
+                    // bump consumed the first byte of this scalar in the validated input.
+                    let start = self.pos - 1;
+                    let ch = self.input[start..].chars().next().unwrap();
+                    self.pos = start + ch.len_utf8();
                     out.push(ch);
                 }
             }
@@ -250,11 +245,11 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_hex4(&mut self) -> Result<u16, String> {
-        if self.pos + 4 > self.bytes.len() {
+        if self.pos + 4 > self.input.len() {
             return Err(format!("JSON truncated \\u escape at byte {}", self.pos));
         }
-        let s = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
-            .map_err(|_| format!("JSON invalid \\u hex at byte {}", self.pos))?;
+        let s = self.input.get(self.pos..self.pos + 4)
+            .ok_or_else(|| format!("JSON invalid \\u hex at byte {}", self.pos))?;
         let val = u16::from_str_radix(s, 16)
             .map_err(|_| format!("JSON invalid \\u hex '{}' at byte {}", s, self.pos))?;
         self.pos += 4;
@@ -301,8 +296,7 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
         }
-        let raw = std::str::from_utf8(&self.bytes[start..self.pos])
-            .map_err(|_| format!("JSON invalid number bytes at {}", start))?;
+        let raw = &self.input[start..self.pos];
         if !is_float {
             if let Ok(i) = raw.parse::<i64>() {
                 return Ok(JsonValue::Int(i));
