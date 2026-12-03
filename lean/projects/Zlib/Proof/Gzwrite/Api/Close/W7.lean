@@ -22,8 +22,9 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (heff : OSLocalEffect m m' os os' mr mb al fr)
     (hmod : ∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList ∨ (m.blocks b).isNone = true)
     (hfr : ∀ b, fr b → b ∈ gw.ownedList ∨ (m.blocks b).isNone = true)
-    (hgone : m'.blocks gw.gzBid = none) :
+    (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
     ∃ owned', (∀ b, owned' b → owned b) ∧
+      (∀ b, owned b → m'.blocks b = none ∨ owned' b) ∧
       ZlibInv prog gEnv m0 os0 (v.closeGz (.ptr gw.gzBid 0) m') owned' m' os' := by
   have hc := hinv
   have hbase := hc.toBaseInv
@@ -77,7 +78,7 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     · exact (hdisj_gw _ hg0).2.1 (List.mem_flatMap.mpr ⟨g, hg, hgg⟩)
     · exact (hdisj_gw _ hg0).2.2 (List.mem_flatMap.mpr ⟨g, hg, hgg⟩)
   have hv' : v.closeGz (.ptr gw0.gzBid 0) m' = { v with gzFiles := v.gzFiles.filter (· != gw0.gzBid) } := by
-    simp [ClientView.closeGz, PtrBlock, hgone]
+    simp [ClientView.closeGz, PtrBlock, hgone gw0.gzBid (by simp [GzWitness.ownedList])]
   have hmg' : (l1 ++ l2).map GzWitness.gzBid = (v.closeGz (.ptr gw0.gzBid 0) m').gzFiles := by
     rw [hv', ← hmg]
     simp only [List.map_append, List.map_cons, List.filter_append, List.filter_cons, bne_self_eq_false,
@@ -216,7 +217,17 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     intro g hg
     have hgv : g.gzBid ∈ v.gzFiles := by rw [← hmg]; exact List.mem_map_of_mem (hgz_mem g hg)
     exact (hc.gzRest g.gzBid hgv).congr_block (hgb_eq g hg)
-  refine ⟨owned', hown'_sub, ?_⟩
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b := by
+    intro b hb
+    have old := (hown b).mp hb
+    simp only [allOwnedList, List.flatMap_append, List.flatMap_cons, List.mem_append] at old
+    simp only [owned', allOwnedList, List.flatMap_append, List.mem_append]
+    rcases old with hs | hl | ht | hr
+    · exact Or.inr (Or.inl hs)
+    · exact Or.inr (Or.inr (Or.inl hl))
+    · exact Or.inl (hgone _ ht)
+    · exact Or.inr (Or.inr (Or.inr hr))
+  refine ⟨owned', hown'_sub, retained, ?_⟩
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ l2) (by rw [hms, hv']) hmg'
     (by rw [hv']; exact hnd_v) hnd_all' (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩)
     (fun g hg => hothers.2 g (List.mem_append.mp hg)) (fun g hg => hsafe_other g (List.mem_append.mp hg))
@@ -266,19 +277,18 @@ theorem gzwa_closeW_finalR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · cases hc
     simp only [PtrBlock, Option.some.injEq] at hpb
     subst hpb
-    obtain ⟨owned', hsub, hInv'⟩ := gzwa_zlibInv_remove_gzR hInv hhas hgw heff hmod hfr
-      (hgone _ (by simp [GzWitness.ownedList]))
+    obtain ⟨owned', hsub, retained, hInv'⟩ := gzwa_zlibInv_remove_gzR hInv hhas hgw heff hmod hfr hgone
     have hgo : ∀ b ∈ gw.ownedList, owned b := by
       obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, ho0, _⟩ := hInv.lookup_gz hhas
       have e : gw0 = gw := gzWitness_eq_of_inv hb0 hi0 hgw
       subst e; exact ho0
     have hkey : ∀ b, (m.blocks b).isSome = true → b ∈ gw.ownedList ∨ (m.blocks b).isNone = true →
         b ∈ gw.ownedList := fun b hs h => h.elim id (fun hn => by cases hm : m.blocks b <;> simp_all)
-    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', fun b hb => Or.inl (hsub b hb),
+    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', ⟨fun b hb => Or.inl (hsub b hb), retained⟩,
       OSLocalEffect.to_osStepPreserved heff, ?_, OSLocalEffect.to_noHeapLeak heff (fun b ha => (hal b ha).elim),
       hInv'.empty_owned, gzwa_stackPost_libR hInv heff
         (fun b blk hb hk => ⟨fun ht => ?_, fun hm => ?_⟩), hbud⟩
-    · simp [Zlib.Gzwrite.gzclose_w_contract]
+    · exact ⟨rfl, fun empty b hb => (retained b hb).resolve_right (hInv'.empty_owned empty b)⟩
     · refine OSLocalEffect.to_framePreserved heff (fun b hs hna => ⟨fun ht => hna (Or.inl (hgo b
           (hkey b hs (hmod b (Or.inl ht))))),
         fun hm => hna (Or.inl (hgo b (hkey b hs (hmod b (Or.inr hm))))),

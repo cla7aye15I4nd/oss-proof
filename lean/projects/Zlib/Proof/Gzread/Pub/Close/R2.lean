@@ -74,7 +74,7 @@ theorem gzrp_gzclose_r_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
           have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
         have hnot_own' : ¬ owned' key.1 := fun ho' =>
-          (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+          (hownf.1 key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
         have hnot_mod : ¬ gzclose_r_contract.modSet prog.tags owned v m [file] key.1 := fun hm => by
           have hbad := (hmodStream key k hmem hm).1
           dsimp only [gzclose_r_contract, Option.map, CTy.unqual] at hbad
@@ -126,14 +126,15 @@ theorem gzrp_closeR_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       fun _ h => absurd h (List.not_mem_nil)⟩
   refine ⟨fun v owned file hargs hInv hrdy => ?_, fun v owned file hargs hInv hrdy => ?_⟩
   · obtain ⟨owned', v', hcp, hInv', hof, hosp, hfr, hnhl, hemp, hspp, hbud⟩ := hpo.1 v owned file hargs hInv hrdy
-    refine ⟨owned', v', ?_, gzrp_zlibInv_slot hInv' hslot0, hof, hosp,
+    refine ⟨owned', v', ?_, gzrp_zlibInv_slot hInv' hslot0,
+      ⟨hof.1, fun b hb => (hof.2 b hb).imp_left ((hblks b).trans ·)⟩, hosp,
       ⟨fun b hs hna => (hblks b).trans (hfr.1 b hs hna),
         fun b blk hn hs hna => hfr.2 b blk hn ((hblks b).symm.trans hs) hna⟩,
       fun b blk hs hk => hnhl b blk ((hblks b).symm.trans hs) hk, hemp,
       ⟨Nat.le_trans hspp.1 hle, fun b blk hb hk =>
         let ⟨a, blk', hb', hk'⟩ := hspp.2 b blk hb hk
         ⟨fun hn => (hblks b).trans (a hn), blk', (hblks b).trans hb', hk'⟩⟩, hbud⟩
-    simpa only [gzclose_r_contract, gzrp_closeGz_congr hblks] using hcp
+    simpa only [gzclose_r_contract, gzrp_closeGz_congr hblks, ReleasedOnLastClose, hblks] using hcp
   · obtain ⟨mr, mb, al, fr, heff, hb, hm, ha⟩ := hpo.2 v owned file hargs hInv hrdy
     exact ⟨mr, mb, al, fr, heff.post_ext hle hblks, hb, hm, ha⟩
 

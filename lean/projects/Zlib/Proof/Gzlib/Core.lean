@@ -1976,7 +1976,35 @@ theorem gw_msg_owned_not_clear {gw : GzWitness} (hnd : gw.ownedList.Nodup) {b : 
     · exact h3 (by simp)
     · exact h5 hrest⟩
 
+/-- Clearing the message drops exactly its allocation from the handle's owned blocks. -/
+theorem gz_msg_eq_iff_dropped {gw : GzWitness} (distinct : gw.ownedList.Nodup) (b : BlockId) :
+    gw.msg? = some b ↔ b ∈ gw.ownedList ∧ b ∉ ({ gw with msg? := none } : GzWitness).ownedList := by
+  refine ⟨gw_msg_owned_not_clear distinct, ?_⟩
+  intro ⟨wasOwned, dropped⟩
+  simp only [GzWitness.ownedList, List.mem_append, List.mem_cons, Option.mem_toList,
+    Option.toList_none, List.not_mem_nil] at wasOwned dropped
+  grind
+
 /-! ## 6. `ZlibInv` Gz Combinators -/
+
+/-- Replacing a gzip handle's witness preserves all previously owned blocks that remain live.
+The read and write step relations mark exactly the blocks dropped by the handle as freed. -/
+theorem owned_after_gz_step {streams}
+    {before after : List GzWitness} {old new : GzWitness} {m m' : Mem} {os os' : OSState}
+    {ranges : List (BlockId × Nat × Nat)} {changed allocated : BlockId → Prop}
+    (effect : OSLocalEffect m m' os os' ranges changed allocated
+      (fun b => b ∈ old.ownedList ∧ b ∉ new.ownedList))
+    {b : BlockId} (wasOwned : b ∈ allOwnedList streams (before ++ old :: after)) :
+    m'.blocks b = none ∨ b ∈ allOwnedList streams (before ++ new :: after) := by
+  simp only [allOwnedList, List.flatMap_append, List.flatMap_cons, List.mem_append] at wasOwned ⊢
+  rcases wasOwned with stream | earlier | handle | later
+  · exact Or.inr (Or.inl stream)
+  · exact Or.inr (Or.inr (Or.inl earlier))
+  · by_cases retained : b ∈ new.ownedList
+    · exact Or.inr (Or.inr (Or.inr (Or.inl retained)))
+    · obtain ⟨_, _, _, freed⟩ := effect.2.2.2.2.2.2.2.1 b ⟨handle, retained⟩
+      exact Or.inl freed
+  · exact Or.inr (Or.inr (Or.inr (Or.inr later)))
 
 theorem _root_.Zlib.Proof.LibGlobalsOk.fresh_not_m0 {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os) {b : BlockId} (hnone : m.blocks b = none) :
@@ -2052,7 +2080,7 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
     (halloc_sub : ∀ b, alloced b → b ∈ gw.ownedList) (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
     (hsafe_new : GzStrmMsgSafe prog.tags m' os' gw.gzBid) (hrest_new : GzRest prog.tags m' gw.gzBid) :
     let owned' : BlockSet := fun b => owned b ∨ b ∈ gw.ownedList
-    (∀ b, alloced b → owned' b) ∧ OwnedFresh m owned owned' ∧
+    (∀ b, alloced b → owned' b) ∧ OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addGz (.ptr gw.gzBid 0)) owned' m' os' := by
   have hc := hinv; rcases hinv with ⟨hbase, _, _, _, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, _⟩
   let owned' : BlockSet := fun b => owned b ∨ b ∈ gw.ownedList
@@ -2084,7 +2112,7 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
           have hss := (hst p hp).1; rw [heq] at hss; rcases hss.2.2.2.2.2.1 with ⟨_, _, _, hpeq, hwb, _⟩; cases hpeq; have hn := hfresh_m ibw.winBid hmgw; simp [hwb] at hn⟩,
         fun ho' => ho'.elim (hst p hp).2.1 hp_not_gw⟩)
     (fun _ hg _ b hb => ⟨touchesBlock_nil b, id, id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 ((hown b).mpr (mem_allOwnedList_of_gz hg hb))).2.2, fun _ => hstr_eq⟩)
-  exact ⟨fun b ha => Or.inr (halloc_sub b ha), fun b hb => hb.imp id (hfresh_m b),
+  exact ⟨fun b ha => Or.inr (halloc_sub b ha), ⟨fun b hb => hb.imp id (hfresh_m b), fun _ hb => Or.inr (Or.inl hb)⟩,
     OSLocalEffect_to_ZlibInv hc heff (fun b _ _ => ⟨touchesBlock_nil b, id, id, fun _ => hstr_eq⟩)
       streamWits (gw :: gzWits) hms (by simp [ClientView.addGz, PtrBlock, hmg]) hnd_v hnd_all' hown'
       (fun p hp => hsw' p hp trivial) (fun g hg => (List.mem_cons.mp hg).elim (fun r => r ▸ hgz_new) (fun ht => hgz' g ht trivial))
@@ -2099,15 +2127,16 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) (hhas : gb ∈ v.gzFiles) (gw' : GzWitness)
     (hupd : ∀ gw, gw.gzBid = gb → GzStateInv prog.tags gEnv m gw →
       gw'.gzBid = gw.gzBid ∧ (∀ b ∈ gw'.ownedList, b ∈ gw.ownedList) ∧ GzStateInv prog.tags gEnv m' gw' ∧
-      (∀ b, freed b → b ∈ gw.ownedList ∧ b ∉ gw'.ownedList))
+      (∀ b, freed b ↔ b ∈ gw.ownedList ∧ b ∉ gw'.ownedList))
     (heff : OSLocalEffect m m' os os' [] (fun b => b = gb) (fun _ => False) freed)
     (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
     (hsafe : GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb)
     (hrest : GzRest prog.tags m gb → GzRest prog.tags m' gb) :
-    ∃ owned' : BlockSet, (∀ b, owned' b → owned b) ∧ OwnedFresh m owned owned' ∧ ZlibInv prog gEnv m0 os0 v owned' m' os' := by
+    ∃ owned' : BlockSet, (∀ b, owned' b → owned b) ∧ OwnershipStep m m' owned owned' ∧ ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
   obtain ⟨streamWits, gzWits, gw, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hgw_mem, hgw_bid, hgw_inv, hgw_own, hfresh⟩ := hinv.lookup_gz hhas
-  obtain ⟨hbid', hsub', hgz'_inv, hfr_sub⟩ := hupd gw hgw_bid hgw_inv
+  obtain ⟨hbid', hsub', hgz'_inv, hfreed⟩ := hupd gw hgw_bid hgw_inv
+  have hfr_sub := fun b => (hfreed b).mp
   obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hgw_mem
   let gzWits' := l1 ++ gw' :: l2; let owned' : BlockSet := fun b => b ∈ allOwnedList streamWits gzWits'
   have hown'_sub : ∀ b, owned' b → owned b := fun b hb => by
@@ -2154,7 +2183,8 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
       fun heq => h12.elim (fun h1 => (hdisj_gw gb hgb_mem).2.1 (heq ▸ List.mem_flatMap.mpr ⟨g, h1, hb⟩)) (fun h2 => (hdisj_gw gb hgb_mem).2.2 (heq ▸ List.mem_flatMap.mpr ⟨g, h2, hb⟩)),
       fun hf => h12.elim (fun h1 => (hdisj_gw b (hfr_sub b hf).1).2.1 (List.mem_flatMap.mpr ⟨g, h1, hb⟩)) (fun h2 => (hdisj_gw b (hfr_sub b hf).1).2.2 (List.mem_flatMap.mpr ⟨g, h2, hb⟩)),
       by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 ((hown b).mpr (mem_allOwnedList_of_gz hg hb))).2.2, fun _ => hstr_eq⟩)
-  exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb),
+  exact ⟨owned', hown'_sub, ⟨fun b hb => Or.inl (hown'_sub b hb),
+    fun b hb => owned_after_gz_step (heff.congr_freed hfreed) ((hown b).mp hb)⟩,
     OSLocalEffect_to_ZlibInv hc heff hm0 streamWits gzWits' hms hmg' hnd_v hnd_all' (fun _ => Iff.rfl) (fun p hp => hsw' p hp trivial)
       (fun g hg => by simp only [gzWits', List.mem_append, List.mem_cons] at hg; rcases hg with h1 | rfl | h2; exact hgz_other' g (by simp [h1]) (Or.inl h1); exact hgz'_inv; exact hgz_other' g (by simp [h2]) (Or.inr h2))
       (fun g hg => by

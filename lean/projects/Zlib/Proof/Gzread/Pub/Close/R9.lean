@@ -56,17 +56,17 @@ theorem gzrp_closeR_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · cases hc
     simp only [PtrBlock, Option.some.injEq] at hpb
     subst hpb
-    obtain ⟨owned', hsub, hInv'⟩ := gzrp_zlibInv_remove_gz hInv hhas hgw hmode heff (fun b hb => Or.inl (hmod b hb)) hfr hstr
-      (hgone _ (by simp [GzWitness.ownedList])) hmod
+    obtain ⟨owned', hsub, retained, hInv'⟩ := gzrp_zlibInv_remove_gz hInv hhas hgw hmode heff (fun b hb => Or.inl (hmod b hb)) hfr hstr
+      hgone hmod
     have hgo : ∀ b ∈ gw.ownedList, owned b := by
       obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, ho0, _⟩ := hInv.lookup_gz hhas
       have e : gw0 = gw := GzStateInvBase.gzr_witness_unique hi0 hgw hb0 (by rw [hb0]; exact hmode)
       subst e; exact ho0
-    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', fun b hb => Or.inl (hsub b hb),
+    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', ⟨fun b hb => Or.inl (hsub b hb), retained⟩,
       OSLocalEffect.to_osStepPreserved heff, ?_, OSLocalEffect.to_noHeapLeak heff (fun b ha => (hal b ha).elim),
       hInv'.empty_owned, OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
         (fun b blk hb hk => ⟨fun ht => ?_, fun hm => ?_⟩), hbud⟩
-    · simp [gzclose_r_contract]
+    · exact ⟨rfl, fun empty b hb => (retained b hb).resolve_right (hInv'.empty_owned empty b)⟩
     · refine OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨fun ht => hna (Or.inl (hgo b (hmod b (Or.inl ht)))),
         fun hm => hna (Or.inl (hgo b (hmod b (Or.inr hm)))), fun hf => hna (Or.inl (hgo b (hfr b hf))),
         fun he => hna (Or.inr (Or.inr (Or.inr (Or.inl he)))), fun _ => hstr⟩)
@@ -149,13 +149,13 @@ theorem gzrp_closeR_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         | none => rw [hmb] at this; cases this
         | some _ => simp
       · rfl
-    refine ⟨owned, v, ?_, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+    refine ⟨owned, v, ?_, hInv', C99.Proof.ownershipStep_same, OSLocalEffect.to_osStepPreserved heff,
       OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
         fun he => hna (Or.inr (Or.inr (Or.inr (Or.inl he)))), fun _ => hstr⟩) (fun _ _ _ h => h),
       OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned,
       OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
         (fun b _ _ _ => ⟨touchesBlock_nil b, id⟩), hbud⟩
-    simp only [gzclose_r_contract]; exact hc.symm
+    exact ⟨hc.symm, fun empty b hb => (hInv.empty_owned empty b hb).elim⟩
   · exact ⟨[], fun _ => False, fun _ => False, fun _ => False, heff, hbud,
       fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) (fun h => h.elim False.elim False.elim),
       fun _ h => h⟩

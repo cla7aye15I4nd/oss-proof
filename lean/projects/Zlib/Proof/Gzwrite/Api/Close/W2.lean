@@ -21,9 +21,10 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (heff : OSLocalEffect m m' os os' mr mb al fr)
     (hmod : ∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList ∨ b = os.errnoBlk)
     (hfr : ∀ b, fr b → b ∈ gw.ownedList)
-    (hstr : os'.strerrorBlk = os.strerrorBlk) (hgone : m'.blocks gw.gzBid = none)
+    (hstr : os'.strerrorBlk = os.strerrorBlk) (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none)
     (hmodO : ∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList) :
     ∃ owned', (∀ b, owned' b → owned b) ∧
+      (∀ b, owned b → m'.blocks b = none ∨ owned' b) ∧
       ZlibInv prog gEnv m0 os0 (v.closeGz (.ptr gw.gzBid 0) m') owned' m' os' := by
   obtain ⟨streamWits, gzWits, gw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hgw0_mem, hgw0_bid, hgw0_inv,
     hgw0_own, _⟩ := hInv.lookup_gz hhas
@@ -33,7 +34,7 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   let gzWits' := gzWits.filter (fun g => g.gzBid != gw0.gzBid)
   let owned' : BlockSet := fun b => b ∈ allOwnedList streamWits gzWits'
   have hv' : v.closeGz (.ptr gw0.gzBid 0) m' = { v with gzFiles := v.gzFiles.filter (· != gw0.gzBid) } := by
-    simp [ClientView.closeGz, PtrBlock, hgone]
+    simp [ClientView.closeGz, PtrBlock, hgone gw0.gzBid (by simp [GzWitness.ownedList])]
   have hmg' : gzWits'.map GzWitness.gzBid = (v.closeGz (.ptr gw0.gzBid 0) m').gzFiles := by
     rw [hv', ← hmg, List.filter_map]; rfl
   have hnd_gflat' : (gzWits'.flatMap GzWitness.ownedList).Nodup :=
@@ -108,7 +109,9 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hpg : ∀ g ∈ gzWits', g ∈ gzWits ∧ g.gzBid ≠ gw0.gzBid := fun g hg => by
     obtain ⟨hm, hne⟩ := List.mem_filter.mp hg
     exact ⟨hm, by simpa [bne_iff_ne] using hne⟩
-  refine ⟨owned', hown'_sub, OSLocalEffect_to_ZlibInv hInv heff hm0_ok streamWits gzWits'
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b :=
+    fun b hb => owned_after_remove_gz hgz hgw0_inv hgone ((hown b).mp hb)
+  refine ⟨owned', hown'_sub, retained, OSLocalEffect_to_ZlibInv hInv heff hm0_ok streamWits gzWits'
     (by rw [hms, hv']) hmg' (by rw [hv']; exact hnd_v) hnd_all' (fun _ => Iff.rfl) hsw_inv'
     (fun g hg => hunt_gz g (hpg g hg).1 (hpg g hg).2)
     (fun g hg => hInv.gzSafe_of_blocks hmg (hpg g hg).1
@@ -137,17 +140,17 @@ theorem gzwa_closeW_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · cases hc
     simp only [PtrBlock, Option.some.injEq] at hpb
     subst hpb
-    obtain ⟨owned', hsub, hInv'⟩ := gzwa_zlibInv_remove_gz hInv hhas hgw heff (fun b hb => Or.inl (hmod b hb)) hfr hstr
-      (hgone _ (by simp [GzWitness.ownedList])) hmod
+    obtain ⟨owned', hsub, retained, hInv'⟩ := gzwa_zlibInv_remove_gz hInv hhas hgw heff (fun b hb => Or.inl (hmod b hb)) hfr hstr
+      hgone hmod
     have hgo : ∀ b ∈ gw.ownedList, owned b := by
       obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, ho0, _⟩ := hInv.lookup_gz hhas
       have e : gw0 = gw := gzWitness_eq_of_inv hb0 hi0 hgw
       subst e; exact ho0
-    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', fun b hb => Or.inl (hsub b hb),
+    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', ⟨fun b hb => Or.inl (hsub b hb), retained⟩,
       OSLocalEffect.to_osStepPreserved heff, ?_, OSLocalEffect.to_noHeapLeak heff (fun b ha => (hal b ha).elim),
       hInv'.empty_owned, OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
         (fun b blk hb hk => ⟨fun ht => ?_, fun hm => ?_⟩), hbud⟩
-    · simp [gzclose_w_contract]
+    · exact ⟨rfl, fun empty b hb => (retained b hb).resolve_right (hInv'.empty_owned empty b)⟩
     · refine OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨fun ht => hna (Or.inl (hgo b (hmod b (Or.inl ht)))),
         fun hm => hna (Or.inl (hgo b (hmod b (Or.inr hm)))), fun hf => hna (Or.inl (hgo b (hfr b hf))),
         fun he => hna (Or.inr (Or.inr (Or.inr (Or.inl he)))), fun _ => hstr⟩)
@@ -220,13 +223,13 @@ theorem gzwa_closeW_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         | none => rw [hmb] at this; cases this
         | some _ => simp
       · rfl
-    refine ⟨owned, v, ?_, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+    refine ⟨owned, v, ?_, hInv', C99.Proof.ownershipStep_same, OSLocalEffect.to_osStepPreserved heff,
       OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
         fun he => hna (Or.inr (Or.inr (Or.inr (Or.inl he)))), fun _ => hstr⟩) (fun _ _ _ h => h),
       OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned,
       OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
         (fun b _ _ _ => ⟨touchesBlock_nil b, id⟩), hbud⟩
-    simp only [gzclose_w_contract]; exact hc.symm
+    exact ⟨hc.symm, fun empty b hb => (hInv.empty_owned empty b hb).elim⟩
   · exact Or.inl ⟨heff, hstr, hbud⟩
 
 end Zlib.Proof.GzwriteApi

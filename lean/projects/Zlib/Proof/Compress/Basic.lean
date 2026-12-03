@@ -3093,7 +3093,7 @@ theorem compress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
-      fun _ h => Or.inl h,
+      ownershipStep_same,
       by dsimp [Zlib.Compress.compress2_z_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress2_z, CTy.isVoid, CTy.unqual,
@@ -3583,7 +3583,7 @@ theorem compress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
-      fun _ h => Or.inl h,
+      ownershipStep_same,
       by dsimp [Zlib.Compress.compress2_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress2, CTy.isVoid, CTy.unqual,
@@ -3921,7 +3921,7 @@ theorem compress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
-      fun _ h => Or.inl h,
+      ownershipStep_same,
       by dsimp [Zlib.Compress.compress_z_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress_z, CTy.isVoid, CTy.unqual,
@@ -4214,7 +4214,7 @@ theorem compress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
-      fun _ h => Or.inl h,
+      ownershipStep_same,
       by dsimp [Zlib.Compress.compress_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress, CTy.isVoid, CTy.unqual,

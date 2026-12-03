@@ -23,7 +23,7 @@ theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (F : FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw')
     (hinv' : GzStateInv prog.tags gEnv m' gw')
     (hrr : GzReadRest prog.tags m' gw'.gzBid) :
-    ∃ owned' : BlockSet, OwnedFresh m owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
+    ∃ owned' : BlockSet, OwnershipStep m m' owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
   have hbase := hc.toBaseInv
@@ -226,7 +226,7 @@ theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       obtain ⟨h1, h2, h3, h4, h5⟩ := hS_gz g hg g.gzBid (by simp [GzWitness.ownedList])
       exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
     exact hc.gzRest_of_blocks hmg (hgz_mem g hg) hgb
-  refine ⟨owned', hfreshO, hgw'_own, ?_⟩
+  refine ⟨owned', ⟨hfreshO, fun b hb => owned_after_gz_step heff ((hown b).mp hb)⟩, hgw'_own, ?_⟩
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ gw' :: l2) hms hmg' hnd_v hnd_all'
     (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_) (fun g hg => ?_)
     (noNewStreams (fun _ h => h))

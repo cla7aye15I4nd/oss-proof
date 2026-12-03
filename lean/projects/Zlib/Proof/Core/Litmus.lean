@@ -4,8 +4,8 @@ import Zlib.Safety
 # Black-Box Client Compositional Litmus Tests (`Zlib.Proof.Core.Litmus`)
 
 Imports **only** `Zlib.Safety` (zero `Zlib.Proof.*` imports) and proves end-to-end
-multi-call client safety, bounded termination, caller-frame preservation, and leak freedom
-directly from `Goal.libz_safety`:
+that consecutive calls preserve caller memory, avoid undefined behavior, admit returns under a
+finite read budget, and free stream allocations. Both proofs use `Goal.libz_safety`.
 
 1. `litmus_deflate_pipeline`: `deflateInit_` → client buffer setup (`ClientFrame`) →
    `deflate(Z_NO_FLUSH)` → chained `deflate(Z_FINISH)` (without touching `strm`) → `deflateEnd`.
@@ -368,15 +368,14 @@ private theorem disjointFrom_of_ptrBlock {p : Val} {b : BlockId} {s : BlockSet}
 /-! ## 3. Litmus Test 1: Multi-Step `deflateInit_` → `deflate` → `deflate` → `deflateEnd` -/
 
 /-- Black-box client pipeline theorem for `deflate`:
-1. `deflateInit_(&strm, 6, ver, 112)` is safe and terminates under any finite read budget.
+1. `deflateInit_(&strm, 6, ver, 112)` is safe and admits a return under any finite read budget.
 2. After setting `next_in`/`avail_in`/`next_out`/`avail_out` on `strm` (`ClientFrame`),
-   `deflate(&strm, Z_NO_FLUSH)` is safe and terminates.
+   `deflate(&strm, Z_NO_FLUSH)` is safe and admits a return.
 3. Without touching `strm` at all, an immediately chained `deflate(&strm, Z_FINISH)` call
-   is safe and terminates (proving `StreamStepPost` + `OwnedFresh` + `OSStepPreserved` are
-   closed under composition).
-4. `deflateEnd(&strm)` is safe, terminates, empties `ClientView`, guarantees zero leaked
-   library-owned blocks (`∀ b, ¬ owned5 b`), and preserves both `inBuf` and an unrelated
-   caller stack block `secret` end-to-end (`m5.blocks secretBid = some secretBlk`). -/
+   is safe and admits a return.
+4. Each heap block acquired at initialization is freed by one of the two data calls or
+   the successful final close. The close also frees live heap blocks newly allocated
+   by the preceding call and preserves the caller's `inBuf` and `secret` stack blocks. -/
 theorem litmus_deflate_pipeline
     (hsafety : Goal.libz_safety)
     {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
@@ -445,6 +444,10 @@ theorem litmus_deflate_pipeline
                     ∀ m5 os5, Star (Step prog zlibPointerConfig ext) sEnd (.returned (.int .i32 0) m5 os5) →
                       m5.blocks inBid = some inBlk ∧
                       m5.blocks secretBid = some secretBlk ∧
+                      (∀ b blk, m1.blocks b = none → m2.blocks b = some blk → blk.kind = .heap →
+                        m3.blocks b = none ∨ m4.blocks b = none ∨ m5.blocks b = none) ∧
+                      (∀ b blk, m3.blocks b = none → m4.blocks b = some blk → blk.kind = .heap →
+                        m5.blocks b = none) ∧
                       ∃ owned5, NoHeapLeak m4 m5 owned5 ∧ ∀ b, ¬ owned5 b := by
   intro strm ver inBuf outBuf ext argsInit
   obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := hsafety _ _ _ _ _ _ _ _ hinit
@@ -484,7 +487,7 @@ theorem litmus_deflate_pipeline
     hInv1 hPreInit hAwtInit hDisjInit (fun _ _ hm => nomatch hm) hsInit
   refine ⟨sInit, hsInit, hCS1.1, hCS1.2.1 hbud1, ?_⟩
   intro m2 os2 hstar1
-  obtain ⟨owned1, v1, hPost1, _, hInv2, hOwnF1, hOSS1, hFr1, _, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
+  obtain ⟨owned1, v1, hPost1, _, hInv2, ⟨hOwnF1, _⟩, hOSS1, hFr1, hNHL1, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
   have hbud2 : os2.readBudget.isSome = true := hOSS1.2.1 hbud1
   dsimp [Zlib.Deflate.deflateInit__contract, argsInit] at hPost1
   rcases hPost1 with ⟨hv1_eq, hInitOr⟩
@@ -591,7 +594,7 @@ theorem litmus_deflate_pipeline
     hInv2' hPreDef1 (hAwtDef 0) hDisjDef1 hModDef1 hsDef1
   refine ⟨sDef1, hsDef1, hCS2.1, hCS2.2.1 hbud2, ?_⟩
   intro ret2 m3 os3 hstar2
-  obtain ⟨owned2, v2, hPost2, _, hInv3, hOwnF2, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
+  obtain ⟨owned2, v2, hPost2, _, hInv3, ⟨hOwnF2, keep2⟩, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
   have hbud3 : os3.readBudget.isSome = true := hOSS2.2.1 hbud2
   have hv2_and_step : v2 = v1 ∧ StreamStepPost prog.tags m2' m3 strm true := by
     dsimp [Zlib.Deflate.deflate_contract] at hPost2
@@ -673,7 +676,7 @@ theorem litmus_deflate_pipeline
     hInv3 hPreDef2 (hAwtDef 4) hDisjDef2 hModDef2 hsDef2
   refine ⟨sDef2, hsDef2, hCS3.1, hCS3.2.1 hbud3, ?_⟩
   intro ret3 m4 os4 hstar3
-  obtain ⟨owned3, v3, hPost3, _, hInv4, hOwnF3, hOSS3, hFr3, _, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
+  obtain ⟨owned3, v3, hPost3, _, hInv4, ⟨hOwnF3, keep3⟩, hOSS3, hFr3, hNHL3, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
   have hbud4 : os4.readBudget.isSome = true := hOSS3.2.1 hbud3
   have hv3_and_step : v3 = v1 ∧ StreamStepPost prog.tags m3 m4 strm true := by
     dsimp [Zlib.Deflate.deflate_contract] at hPost3
@@ -725,12 +728,12 @@ theorem litmus_deflate_pipeline
     hInv4 hPreEnd hAwtEnd hDisjEnd hModEnd hsEnd
   refine ⟨sEnd, hsEnd, hCS4.1, hCS4.2.1 hbud4, ?_⟩
   intro m5 os5 hstar4
-  obtain ⟨owned5, v5, hPost4, _, _, hOwnF4, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
+  obtain ⟨owned5, v5, hPost4, _, _, ⟨hOwnF4, _⟩, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
     hCS4.2.2 (.int .i32 0) m5 os5 hstar4
   dsimp [Zlib.Deflate.deflateEnd_contract] at hPost4
   have hv5_s : v5 = v1.removeStream strm := by
     have h0 : (Int32.ofBitVec 0#IntKind.i32.bits == 0 || Int32.ofBitVec 0#IntKind.i32.bits == -3) = true := by decide
-    rw [h0] at hPost4; exact hPost4
+    rw [h0] at hPost4; exact hPost4.1
   have hv5_empty : v5.isEmpty := by
     rw [hv5_s, hv1_s]
     simp [ClientView.removeStream, ClientView.isEmpty, strm]
@@ -742,12 +745,20 @@ theorem litmus_deflate_pipeline
     stack_frame_preserved hInvObs hInv4 hOwnF4 hOSS4 hFr4 hsec_m4 (Or.inl hsec_k) hno_sec3
       (by simp [Zlib.Deflate.deflateEnd_contract, writes, PtrBlock, strm]; exact hdistinct.2.2.1)
       hne_err.2.2.2.2
-  exact ⟨hin_m5, hsec_m5, owned5, hNHL4, hEmpty5 hv5_empty⟩
+  refine ⟨hin_m5, hsec_m5, ?_, ?_, owned5, hNHL4, hEmpty5 hv5_empty⟩
+  · intro b blk absent live heap
+    have allocated := (hNHL1 b blk live heap).resolve_left (by simp [absent])
+    rcases keep2 b allocated with freed | ownedAfterFirst
+    · exact Or.inl freed
+    · apply Or.inr
+      exact (keep3 b ownedAfterFirst).imp_right (hPost4.2 hv5_empty b)
+  · intro b blk absent live heap
+    exact hPost4.2 hv5_empty b ((hNHL3 b blk live heap).resolve_left (by simp [absent]))
 
 /-! ## 4. Litmus Test 2: Multi-Step `inflateInit_` → `inflate` → `inflate` → `inflateEnd` -/
 
 /-- Black-box client pipeline theorem for `inflate`, including full-output / window-allocated
-chained `inflate` continuation without manual `strm` adjustments. -/
+chained `inflate` continuation and release of the heap blocks acquired at initialization. -/
 theorem litmus_inflate_pipeline
     (hsafety : Goal.libz_safety)
     {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
@@ -816,6 +827,10 @@ theorem litmus_inflate_pipeline
                     ∀ m5 os5, Star (Step prog zlibPointerConfig ext) sEnd (.returned (.int .i32 0) m5 os5) →
                       m5.blocks inBid = some inBlk ∧
                       m5.blocks secretBid = some secretBlk ∧
+                      (∀ b blk, m1.blocks b = none → m2.blocks b = some blk → blk.kind = .heap →
+                        m3.blocks b = none ∨ m4.blocks b = none ∨ m5.blocks b = none) ∧
+                      (∀ b blk, m3.blocks b = none → m4.blocks b = some blk → blk.kind = .heap →
+                        m5.blocks b = none) ∧
                       ∃ owned5, NoHeapLeak m4 m5 owned5 ∧ ∀ b, ¬ owned5 b := by
   intro strm ver inBuf outBuf ext argsInit
   obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := hsafety _ _ _ _ _ _ _ _ hinit
@@ -853,7 +868,7 @@ theorem litmus_inflate_pipeline
     hInv1 hPreInit hAwtInit hDisjInit (fun _ _ hm => nomatch hm) hsInit
   refine ⟨sInit, hsInit, hCS1.1, hCS1.2.1 hbud1, ?_⟩
   intro m2 os2 hstar1
-  obtain ⟨owned1, v1, hPost1, _, hInv2, hOwnF1, hOSS1, hFr1, _, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
+  obtain ⟨owned1, v1, hPost1, _, hInv2, ⟨hOwnF1, _⟩, hOSS1, hFr1, hNHL1, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
   have hbud2 : os2.readBudget.isSome = true := hOSS1.2.1 hbud1
   dsimp [Zlib.Inflate.inflateInit__contract, argsInit] at hPost1
   rcases hPost1 with ⟨hv1_eq, hInitOr⟩
@@ -960,7 +975,7 @@ theorem litmus_inflate_pipeline
     hInv2' hPreInf1 (hAwtInf 0) hDisjInf1 hModInf1 hsInf1
   refine ⟨sInf1, hsInf1, hCS2.1, hCS2.2.1 hbud2, ?_⟩
   intro ret2 m3 os3 hstar2
-  obtain ⟨owned2, v2, hPost2, _, hInv3, hOwnF2, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
+  obtain ⟨owned2, v2, hPost2, _, hInv3, ⟨hOwnF2, keep2⟩, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
   have hbud3 : os3.readBudget.isSome = true := hOSS2.2.1 hbud2
   have hv2_and_step : v2 = v1 ∧ StreamStepPost prog.tags m2' m3 strm false := by
     dsimp [Zlib.Inflate.inflate_contract] at hPost2
@@ -1051,7 +1066,7 @@ theorem litmus_inflate_pipeline
     hInv3 hPreInf2 (hAwtInf 4) hDisjInf2 hModInf2 hsInf2
   refine ⟨sInf2, hsInf2, hCS3.1, hCS3.2.1 hbud3, ?_⟩
   intro ret3 m4 os4 hstar3
-  obtain ⟨owned3, v3, hPost3, _, hInv4, hOwnF3, hOSS3, hFr3, _, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
+  obtain ⟨owned3, v3, hPost3, _, hInv4, ⟨hOwnF3, keep3⟩, hOSS3, hFr3, hNHL3, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
   have hbud4 : os4.readBudget.isSome = true := hOSS3.2.1 hbud3
   have hv3_and_step : v3 = v1 ∧ StreamStepPost prog.tags m3 m4 strm false := by
     dsimp [Zlib.Inflate.inflate_contract] at hPost3
@@ -1105,12 +1120,12 @@ theorem litmus_inflate_pipeline
     hInv4 hPreEnd hAwtEnd hDisjEnd hModEnd hsEnd
   refine ⟨sEnd, hsEnd, hCS4.1, hCS4.2.1 hbud4, ?_⟩
   intro m5 os5 hstar4
-  obtain ⟨owned5, v5, hPost4, _, _, hOwnF4, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
+  obtain ⟨owned5, v5, hPost4, _, _, ⟨hOwnF4, _⟩, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
     hCS4.2.2 (.int .i32 0) m5 os5 hstar4
   dsimp [Zlib.Inflate.inflateEnd_contract] at hPost4
   have hv5_s : v5 = v1.removeStream strm := by
     have h0 : (Int32.ofBitVec 0#IntKind.i32.bits == 0) = true := by decide
-    rw [h0] at hPost4; exact hPost4
+    rw [h0] at hPost4; exact hPost4.1
   have hv5_empty : v5.isEmpty := by
     rw [hv5_s, hv1_s]
     simp [ClientView.removeStream, ClientView.isEmpty, strm]
@@ -1122,7 +1137,15 @@ theorem litmus_inflate_pipeline
     stack_frame_preserved hInvObs hInv4 hOwnF4 hOSS4 hFr4 hsec_m4 (Or.inl hsec_k) hno_sec3
       (by simp [Zlib.Inflate.inflateEnd_contract, writes, PtrBlock, strm]; exact hdistinct.2.2.1)
       hne_err.2.2.2.2
-  exact ⟨hin_m5, hsec_m5, owned5, hNHL4, hEmpty5 hv5_empty⟩
+  refine ⟨hin_m5, hsec_m5, ?_, ?_, owned5, hNHL4, hEmpty5 hv5_empty⟩
+  · intro b blk absent live heap
+    have allocated := (hNHL1 b blk live heap).resolve_left (by simp [absent])
+    rcases keep2 b allocated with freed | ownedAfterFirst
+    · exact Or.inl freed
+    · apply Or.inr
+      exact (keep3 b ownedAfterFirst).imp_right (hPost4.2 hv5_empty b)
+  · intro b blk absent live heap
+    exact hPost4.2 hv5_empty b ((hNHL3 b blk live heap).resolve_left (by simp [absent]))
 
 /-- Once header emission reaches BUSY or FINISH, `deflate` needs no live header or payload. -/
 theorem deflate_pre_after_header {tags : TypeEnv} {owned : BlockSet} {v : ClientView}

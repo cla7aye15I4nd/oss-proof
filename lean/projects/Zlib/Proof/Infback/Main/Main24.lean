@@ -24,7 +24,7 @@ theorem ib_retQ_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           m_ret.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
           m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m_ret os_ret ∧
-        OwnedFresh m owned owned' ∧
+        OwnershipStep m m_ret owned owned' ∧
         OSStepPreserved m os os_ret ∧
         FramePreserved m m_ret (fun b =>
           owned b ∨ owned' b ∨
@@ -42,7 +42,7 @@ theorem ib_retQ_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           m_ret.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
         simp [Mem.readBytes, hb key.1]
       exact hrb.trans (hnt key k hmem hnt'),
-    ?_, hof, hos,
+    ?_, ⟨hof.1, fun b hb₀ => (hof.2 b hb₀).imp (fun freed => (hb b).trans freed) id⟩, hos,
     ⟨fun b hs hna => (hb b).trans (hfp.1 b hs hna), fun b blk hn hs hna => hfp.2 b blk hn ((hb b).symm.trans hs) hna⟩,
     fun b blk hs hk => hnhl b blk ((hb b).symm.trans hs) hk, hemp⟩
   exact hInv'.roExt ⟨hle, fun b _ => hb b, fun b blk hge hs => by

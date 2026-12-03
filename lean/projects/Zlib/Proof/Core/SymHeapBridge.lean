@@ -876,7 +876,7 @@ theorem FrozenCallSpec.to_contractSafe_ro
       · exact False.elim hf
       · exact False.elim hf),
     (fun _ hf => False.elim hf),
-    (fun b ho => Or.inl ho),
+    ownershipStep_same,
     hc_post owned v m os args ret cv m' hpre_m hpr hcv,
     LocalEffect_to_ZlibInv_ro hinv (MemUnchanged.roExt hmu)⟩
 
@@ -1108,8 +1108,57 @@ private theorem eq_of_nodup_map_fst {α β : Type _} {l : List (α × β)}
     · exact False.elim (hnd.1 ⟨p1, h1t, heq⟩)
     · exact ih hnd.2 h1t h2t
 
-/-- One-shot `ZlibInv` & `OwnedFresh` update for any `inflate` stream mutation/window-free
-(`iw'.stBid = iw.stBid`, `iw'.ownedList ⊆ iw.ownedList`, `freed ⊆ iw.ownedList`),
+/-- Removing a stream can drop only its own freed blocks. All other owners survive,
+including other streams at different offsets within the same client allocation. -/
+theorem owned_after_remove_stream {streams : List ((BlockId × Int64) × StreamWit)}
+    {gzFiles : List GzWitness} {key : BlockId × Int64} {sw : StreamWit} {m' : Mem}
+    (keys : (streams.map Prod.fst).Nodup) (target : (key, sw) ∈ streams)
+    (freed : ∀ b ∈ sw.ownedList, m'.blocks b = none) {b : BlockId}
+    (old : b ∈ allOwnedList streams gzFiles) :
+    m'.blocks b = none ∨ b ∈ allOwnedList (streams.filter (fun p => p.1 != key)) gzFiles := by
+  rcases List.mem_append.mp old with fromStream | fromGz
+  · obtain ⟨p, hp, hb⟩ := List.mem_flatMap.mp fromStream
+    by_cases same : p.1 = key
+    · have eq := eq_of_nodup_map_fst keys hp target same
+      subst p
+      exact Or.inl (freed _ hb)
+    · exact Or.inr (mem_allOwnedList_of_stream (List.mem_filter.mpr ⟨hp, by simpa using same⟩) hb)
+  · exact Or.inr (List.mem_append_right _ fromGz)
+
+/-- Replacing a stream witness preserves every other handle's ownership. -/
+theorem owned_after_update_stream {streams : List ((BlockId × Int64) × StreamWit)}
+    {gzFiles : List GzWitness} {key : BlockId × Int64} {sw sw' : StreamWit} {gone : BlockId → Prop}
+    (keys : (streams.map Prod.fst).Nodup) (target : (key, sw) ∈ streams)
+    (retain : ∀ b ∈ sw.ownedList, gone b ∨ b ∈ sw'.ownedList) {b : BlockId}
+    (old : b ∈ allOwnedList streams gzFiles) :
+    gone b ∨ b ∈ allOwnedList (streams.map (fun p => if p.1 = key then (key, sw') else p)) gzFiles := by
+  rcases List.mem_append.mp old with hs | hg
+  · obtain ⟨p, hp, hb⟩ := List.mem_flatMap.mp hs
+    by_cases same : p.1 = key
+    · have eq := eq_of_nodup_map_fst keys hp target same
+      subst p
+      exact (retain _ hb).imp_right (fun h => mem_allOwnedList_of_stream (p := (key, sw'))
+        (List.mem_map.mpr ⟨(key, sw), target, by simp⟩) h)
+    · exact Or.inr (mem_allOwnedList_of_stream (List.mem_map.mpr ⟨p, hp, by simp [same]⟩) hb)
+  · exact Or.inr (List.mem_append_right _ hg)
+
+/-- An inflate handle owns its state block and, if allocated, its window. -/
+theorem inflate_owned_retained {iw iw' : InflateWitness} {gone : BlockId → Prop}
+    (hs : iw'.stBid = iw.stBid)
+    (hw : ∀ w, iw.win? = some w → gone w ∨ iw'.win? = some w) :
+    ∀ b ∈ iw.ownedList, gone b ∨ b ∈ iw'.ownedList := by
+  intro b hb
+  rcases List.mem_cons.mp hb with hb | hb
+  · exact Or.inr (List.mem_cons.mpr (Or.inl (hb.trans hs.symm)))
+  · cases hwin : iw.win? with
+    | none => simp [hwin] at hb
+    | some w =>
+      have eq : b = w := by simpa [hwin] using hb
+      subst b
+      exact (hw w hwin).imp_right (fun h => by simp [InflateWitness.ownedList, h])
+
+/-- Preserve `ZlibInv` and establish `OwnershipStep` across an `inflate` stream mutation
+that retains or frees each block of the original stream witness,
 supporting arbitrary stream offset `soff` and sibling streams in the same allocation. -/
 theorem ZlibInv.update_inflate_stream
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1125,10 +1174,11 @@ theorem ZlibInv.update_inflate_stream
     (_hst_eq : iw'.stBid = iw.stBid)
     (hsub_own : ∀ b ∈ iw'.ownedList, b ∈ iw.ownedList)
     (hfr_own : ∀ b, freed b → b ∈ iw.ownedList)
+    (retain : ∀ b ∈ iw.ownedList, m'.blocks b = none ∨ b ∈ iw'.ownedList)
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun b => b = iw.stBid) (fun _ => False) freed) :
     ∃ owned',
       (∀ b, owned' b → owned b) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -1339,7 +1389,8 @@ theorem ZlibInv.update_inflate_stream
       (Or.inl ⟨fun ⟨r, hr, hrb⟩ => by
           simp only [List.mem_singleton] at hr; subst hr; exact hInv.stream_ne_errno hhas hrb,
         fun h => hInv.owned_ne_errno (hsw0_own _ (by simp [StreamWit.ownedList, InflateWitness.ownedList])) h.symm⟩)
-  exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb), hInv'⟩
+  exact ⟨owned', hown'_sub, ⟨fun b hb => Or.inl (hown'_sub b hb), fun b hb =>
+    owned_after_update_stream (sw' := .inflate iw') hnd_sw_fst hsw0_mem retain ((hown b).mp hb)⟩, hInv'⟩
 
 private theorem args_map_void_rev_bridge (args : List Val) :
     match args.reverse with
@@ -1409,7 +1460,7 @@ theorem FrozenCallSpec.to_contractSafe_inv
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           (c.fnName ∈ streamMultiOps →
@@ -1440,7 +1491,7 @@ theorem FrozenCallSpec.to_contractSafe_inv
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
       ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b =>
         owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
@@ -1462,7 +1513,7 @@ theorem FrozenCallSpec.to_contractSafe_inv
           (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
-      refine OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hguard ?_
+      refine OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf.1 hmut_ok hguard ?_
       intro key k hmem hmod hfnIn hne
       obtain ⟨hmr, hmb, hfr⟩ := hcell hfnIn
       have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 :=
@@ -1477,7 +1528,7 @@ theorem FrozenCallSpec.to_contractSafe_inv
         have hkey : p.1 = key := congrArg Prod.fst hpe
         subst hkey; exact (hst p hp).2.1
       have hnot_own' : ¬ owned' key.1 := fun ho' =>
-        (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+        (hownf.1 key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
       obtain ⟨_, hcase⟩ := hguard key k hmem hmod
       rcases hcase with hbad | ⟨target, htar, hsep, _⟩
       · exact absurd hbad hne

@@ -158,7 +158,7 @@ theorem ZlibInv.add_inflateBack_stream
     (heff : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun b => b = ibw.stBid) (fun _ => False)) :
     ∃ owned',
       (∀ b, owned' b ↔ owned b ∨ b = ibw.stBid) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addStream (.ptr sb so) .inflateBack) owned' m' os := by
   rcases hInv with ⟨hBase, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
   have hInv : ZlibInv prog gEnv m0 os0 v owned m os :=
@@ -267,7 +267,7 @@ theorem ZlibInv.add_inflateBack_stream
       injection heq with heq_ibw; subst ibw'
       exact ((hown'_iff ibw.winBid).mp ho').elim hwin_not_own hibw_inv.2.2.1
     · exact hunt_sw p' hpt trivial
-  exact ⟨owned', hown'_iff, hownf,
+  exact ⟨owned', hown'_iff, ⟨hownf, fun b hb => Or.inr ((hown'_iff b).mpr (Or.inl hb))⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -345,10 +345,13 @@ theorem ZlibInv.remove_inflateBack_stream
     (heff : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun b => b = ibw.stBid)) :
     ∃ owned',
       (∀ b, owned' b → owned b) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.removeStream (.ptr sb so)) owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
+  have hnd_sw_fst : (streamWits.map Prod.fst).Nodup := by
+    have heq : streamWits.map Prod.fst = v.streams.map Prod.fst := by rw [← hms, List.map_map]; rfl
+    rw [heq]; exact hnd_v.1
   obtain ⟨hnd_sflat, hnd_gflat, hdisj_sg⟩ := nodup_append_disj_ib hnd_all
   have hsw0_eq : sw0 = .inflateBack ibw := by
     cases sw0 with
@@ -448,7 +451,13 @@ theorem ZlibInv.remove_inflateBack_stream
     intro p' hp'
     obtain ⟨hmem, hne_b⟩ := List.mem_filter.mp hp'
     exact hunt_sw p' hmem (by simpa using hne_b)
-  exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb),
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b := by
+    intro b hb
+    apply owned_after_remove_stream hnd_sw_fst hsw0_mem _ ((hown b).mp hb)
+    intro x hx
+    have freed := heff.2.2.2.2.1 x (by simpa [StreamWit.ownedList, InflateBackWitness.ownedList] using hx)
+    exact freed.choose_spec.2.2
+  exact ⟨owned', hown'_sub, ⟨fun b hb => Or.inl (hown'_sub b hb), retained⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -888,6 +897,7 @@ private def inflateBackInitTailAnn : List AnnStmt :=
   | .block (_ :: _ :: _ :: rest) => rest
   | _ => []
 
+set_option maxHeartbeats 400000 in
 private theorem inflateBackInitTail_vc {prog : Prog} {gEnv : Env} {m0 m m_str : Mem} {os0 os : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     {sb wbid vb : BlockId} {so woff voff : Int64} {wb streamSz : BV32} {k : ContPost}
@@ -1620,7 +1630,7 @@ theorem inflateBackInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       · change decide (15 < wbBv.toInt) = true at hgt15
         have := of_decide_eq_true hgt15; omega
       · exact hdisj_w ibw.winBid (by simp [hwin_eq, PtrBlock])
-    obtain ⟨owned', hown_iff, hownf, hInv'⟩ :=
+    obtain ⟨owned', hown_iff, ownership, hInv'⟩ :=
       ZlibInv.add_inflateBack_stream hInv hsep112 htc0 hsb_not_own hwin_not_own hibw
         ⟨hnm, hm0n, hne_err, hne_sb⟩ heff0
     have hr_z : Int32.ofBitVec r = 0 := by
@@ -1635,7 +1645,7 @@ theorem inflateBackInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
         · exact False.elim h
         · exact False.elim h),
-      (fun b ha => (hown_iff b).mpr (Or.inr ha)), hownf,
+      (fun b ha => (hown_iff b).mpr (Or.inr ha)), ownership,
       by simp [Zlib.Infback.inflateBackInit__contract, hr_z],
       hInv',
       fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
@@ -1659,7 +1669,7 @@ theorem inflateBackInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
         LocalEffect.to_osLocalEffect heff_n,
         (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-        (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+        (fun _ h => False.elim h), C99.Proof.ownershipStep_same,
         by simp [Zlib.Infback.inflateBackInit__contract, hr_nz],
         hInv.roExt hro_n,
         fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -1674,7 +1684,7 @@ theorem inflateBackInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
         LocalEffect.to_osLocalEffect heff_p,
         (fun b _ htm => by rcases htm with ⟨rg, hrg, hrb⟩ | h | h; (simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))); exact False.elim h; exact False.elim h),
-        (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+        (fun _ h => False.elim h), C99.Proof.ownershipStep_same,
         by simp [Zlib.Infback.inflateBackInit__contract, hr_nz], hInv',
         fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
           (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -1707,8 +1717,8 @@ theorem inflateBackEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     exact ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
-      by simp [Zlib.Infback.inflateBackEnd_contract, hr_nz], hInv.roExt (MemUnchanged.roExt hmu),
+      (fun _ h => False.elim h), C99.Proof.ownershipStep_same,
+      by simp [Zlib.Infback.inflateBackEnd_contract, hr_nz]; exact fun empty b hb => (hInv.empty_owned empty b hb).elim, hInv.roExt (MemUnchanged.roExt hmu),
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
   · rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc0, hdisj0⟩; · cases hbad
     injection hzp with h1 h2; subst h1 h2
@@ -1719,12 +1729,14 @@ theorem inflateBackEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     | deflate _ | inflate _ => cases hk
     | inflateBack ibw0 =>
       have hibw_eq := hibw.unique hsw_inv; subst hibw_eq
-      obtain ⟨owned', _, hownf, hInv'⟩ := ZlibInv.remove_inflateBack_stream hInv hhas htc0 (hdisj0 sb rfl) hibw heff0
+      obtain ⟨owned', _, ownership, hInv'⟩ := ZlibInv.remove_inflateBack_stream hInv hhas htc0 (hdisj0 sb rfl) hibw heff0
+      have released : ReleasedOnLastClose owned m' (v.removeStream (.ptr sb so)) :=
+        fun empty b hb => (ownership.2 b hb).resolve_right (hInv'.empty_owned empty b)
       exact ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0, [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun b => b = ibw.stBid),
         owned', v.removeStream (.ptr sb so), LocalEffect.to_osLocalEffect heff0,
         (fun b _ htm => by rcases htm with ⟨rg, hrg, hrb⟩ | h | rfl; (simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))); exact False.elim h; exact Or.inl (hsw_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))),
-        (fun _ h => False.elim h), hownf,
-        by simp [Zlib.Infback.inflateBackEnd_contract, show Int32.ofBitVec 0#IntKind.i32.bits = 0 from rfl], hInv',
+        (fun _ h => False.elim h), ownership,
+        ⟨rfl, released⟩, hInv',
         fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
           (fun _ h => h.elim), fun b hb => by subst hb; exact hsw_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])⟩⟩
 

@@ -92,7 +92,7 @@ theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
               OSLocalEffect.blocks_eq_of_isSome heff (hInv.stream_blk_some hmem)
                 (touchesBlock_nil _) id id (hInv.stream_ne_errno hmem) (fun _ => hstr)
             simp [Mem.readBytes, hbeq],
-          hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+          hInv', ownershipStep_same, OSLocalEffect.to_osStepPreserved heff,
           OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
             fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))), fun _ => hstr⟩) (fun _ _ _ h => h),
           OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned⟩
@@ -124,7 +124,7 @@ theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
             rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
             have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
           have hnot_own' : ¬ owned' key.1 := fun ho' =>
-            (hfr key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+            (hfr.1 key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
           have hbeq : m'.blocks key.1 = m.blocks key.1 :=
             OSLocalEffect.blocks_eq_of_isSome heff hsome
               (fun ht => by

@@ -142,6 +142,18 @@ def OSLocalEffect (m m' : Mem) (os os' : OSState)
     ((blk.kind = .global ∧ blk.perm = .ro) ∨
      (alloced b ∧ blk.kind = .heap ∧ blk.perm = .rw)))
 
+/-- Lift a local free effect when it covers every block removed from the ownership set. -/
+theorem OSLocalEffect.ownershipStep {m m' : Mem} {os os' : OSState} {mr mb allocated freed}
+    {owned owned' : Spec.BlockSet} (effect : OSLocalEffect m m' os os' mr mb allocated freed)
+    (fresh : Spec.OwnedFresh m owned owned') (removed : ∀ b, owned b → ¬ owned' b → freed b) :
+    Spec.OwnershipStep m m' owned owned' := by
+  refine ⟨fresh, fun b hb => ?_⟩
+  by_cases kept : owned' b
+  · exact Or.inr kept
+  · obtain ⟨_, _, _, _, _, _, _, freeBlocks, _⟩ := effect
+    obtain ⟨_, _, _, gone⟩ := freeBlocks b (removed b hb kept)
+    exact Or.inl gone
+
 /-- Pure-OS (`os' = os`, `errnoBlk` untouched unless in `mutRanges`/`mutBlocks`) local footprint effect. -/
 def LocalEffect (m m' : Mem) (os os' : OSState)
     (mutRanges : List (BlockId × Nat × Nat))

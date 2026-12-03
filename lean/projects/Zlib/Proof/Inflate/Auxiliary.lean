@@ -205,7 +205,7 @@ theorem ZlibInv.update_inflate_stream_alloc
     ∃ owned',
       (∀ b, owned' b → owned b ∨ alloced b) ∧
       (∀ b, alloced b → owned' b) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -403,7 +403,15 @@ theorem ZlibInv.update_inflate_stream_alloc
         · rw [hws'] at hws; injection hws with heq; exact hne_wb heq
     · simp only [upd, hpsb, ↓reduceIte]
       exact hunt_sw p hp hpsb
-  exact ⟨owned', hown'_sub_alloc, hown'_alloc, hownf,
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b := by
+    intro b hb
+    apply owned_after_update_stream (sw' := .inflate iw') hnd_sw_fst hsw0_mem _ ((hown b).mp hb)
+    apply inflate_owned_retained hst_eq
+    intro w hw
+    rcases hwin_rel with h | ⟨hn, _⟩
+    · exact Or.inr (h.trans hw)
+    · simp [hn] at hw
+  exact ⟨owned', hown'_sub_alloc, hown'_alloc, ⟨hownf, retained⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -427,7 +435,7 @@ theorem ZlibInv.add_inflate_stream
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False)) :
     ∃ owned',
       (∀ b, owned' b ↔ owned b ∨ b ∈ iw.ownedList) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addStream (.ptr sb soff) .inflate) owned' m' os := by
   rcases hInv with ⟨hBase, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
   have hInv : ZlibInv prog gEnv m0 os0 v owned m os :=
@@ -549,7 +557,7 @@ theorem ZlibInv.add_inflate_stream
     · refine ⟨hiw_inv, fun ho' => ((hown'_iff sb).mp ho').elim hsb_not_own
         (fun hm => (hiw_fresh sb hm).2.2.2 rfl), fun _ h => by cases h⟩
     · exact hunt_sw p' hpt trivial
-  exact ⟨owned', hown'_iff, hownf,
+  exact ⟨owned', hown'_iff, ⟨hownf, fun b hb => Or.inr ((hown'_iff b).mpr (Or.inl hb))⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -575,7 +583,7 @@ theorem ZlibInv.remove_inflate_stream
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun b => b ∈ iw.ownedList)) :
     ∃ owned',
       (∀ b, owned' b → owned b) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.removeStream (.ptr sb soff)) owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -685,7 +693,12 @@ theorem ZlibInv.remove_inflate_stream
     intro p' hp'
     obtain ⟨hm, hne⟩ := List.mem_filter.mp hp'
     exact hunt_sw p' hm (by simpa [bne_iff_ne] using hne)
-  exact ⟨owned', hown'_sub, fun _ hb => Or.inl (hown'_sub _ hb),
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b := by
+    intro b hb
+    apply owned_after_remove_stream hnd_sw_fst hsw0_mem _ ((hown b).mp hb)
+    intro x hx
+    exact (heff.2.2.2.2.1 x hx).choose_spec.2.2
+  exact ⟨owned', hown'_sub, ⟨fun _ hb => Or.inl (hown'_sub _ hb), retained⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -2579,7 +2592,7 @@ theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
   · have hmr_ok : ∀ rg ∈ mr, (∃ db doff, dict = .ptr db doff ∧ rg.1 = db) ∨
         (∃ lb loff, dlen = .ptr lb loff ∧ rg.1 = lb) := by
       intro rg hrg
@@ -2694,7 +2707,7 @@ theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
           · exact Or.inr (Or.inr (Or.inl ⟨.ptr lb loff, .tail _ (.head _), by simp [PtrBlock, hrb]⟩))
         · exact False.elim h
         · exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv'⟩
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv'⟩
 
 
 /-! ## 5. Shared `LocalEffect` & `LibGlobalsOk` Combinators for Downstream Inflate Modules -/

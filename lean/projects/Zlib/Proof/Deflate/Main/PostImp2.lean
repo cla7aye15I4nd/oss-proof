@@ -246,7 +246,7 @@ theorem dmp_to_contractSafe_inv
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           (∀ key k, (key, k) ∈ v.streams →
             (args[0]? ≠ some (.ptr key.1 key.2) ∨
@@ -277,7 +277,7 @@ theorem dmp_to_contractSafe_inv
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
       Inv v' owned' m' os' ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b =>
         owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
@@ -336,7 +336,7 @@ theorem dmp_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
           owned b ∨ owned' b ∨ deflate_contract.modSet prog.tags owned v m args b ∨
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         (∀ b, alloced b → owned' b) ∧
-        OwnedFresh m owned owned' ∧
+        OwnershipStep m m' owned owned' ∧
         deflate_contract.post prog.tags owned v m args cv m' v' ∧
         (∀ key k, (key, k) ∈ v.streams →
           (args[0]? ≠ some (.ptr key.1 key.2) ∨
@@ -360,7 +360,7 @@ theorem dmp_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h <;> first | exact False.elim (touchesBlock_nil b h) | exact h.elim),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
+      (fun _ h => False.elim h), ownershipStep_same, ?_,
       (fun key _ _ _ => by simp [Mem.readBytes, hmu.2 key.1]),
       hInv.roExt (MemUnchanged.roExt hmu)⟩
     dsimp only [deflate_contract]
@@ -459,7 +459,7 @@ theorem dmp_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
           heff.2.2.1 key.1 (hInv.stream_blk_some hmem) hnt_k.1 hnt_k.2 id
         simp [Mem.readBytes, hbeq]
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, mr, mb, (fun _ => False), (fun _ => False), owned, v,
-      LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
+      LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), ownershipStep_same, ?_,
       hnt, hInv'⟩
     · have htm' : TouchesBlock mr b ∨ mb b := by rcases htm with h | h | h; exact Or.inl h; exact Or.inr h; exact h.elim
       rcases hfoot' b htm' with rfl | hm | ⟨_, hpb⟩

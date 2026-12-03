@@ -249,7 +249,7 @@ theorem gzseek64_copy_body_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : 
           (fun _ => ⟨rfl, hav8⟩) (fun _ _ _ _ => ⟨Or.inr hav8, Nat.zero_le _, Or.inl rfl⟩) (fun _ _ _ hc => by rw [hmr_eq] at hc; cases hc)
       refine ⟨⟨pos1, rfl⟩, rfl, Or.inr ⟨gw.gzBid, true, fun b => gw.msg? = some b, rfl, OSLocalEffect.ranges_to_block1 (fun r hr => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> rfl) heff8, fun gw2 hbid2 hinv2 => ?_⟩⟩
       cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
-      exact ⟨hgz_inv8, fun _ hmb => gw_msg_owned_not_clear hnd hmb,
+      exact ⟨hgz_inv8, gz_msg_eq_iff_dropped hnd,
         gzStrmMsgSafe_of_osLocalEffect h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
           (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)),
         fun _ => ⟨gzWriteRest_of_osLocalEffect_read h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl

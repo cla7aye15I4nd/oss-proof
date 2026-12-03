@@ -807,6 +807,21 @@ theorem gzWitness_eq_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw1 gw2 : G
   exact gzWitness_unique_of_mem hbid h1.2.2.1.choose_spec.2.2 h2.2.2.1.choose_spec.2.2 (hmsg gw1 h1) (hmsg gw2 h2)
     (hsz0 gw1 h1) (hsz0 gw2 h2) (fun _ _ _ => h1) (fun _ _ _ => h2) ⟨sz, hsz⟩
 
+/-- Removing a gzip witness preserves every old block outside its freed allocation list. -/
+theorem owned_after_remove_gz {streams : List ((BlockId × Int64) × StreamWit)}
+    {gzFiles : List GzWitness} {target : GzWitness} {tags : TypeEnv} {env : Env} {m m' : Mem}
+    (valid : ∀ g ∈ gzFiles, GzStateInv tags env m g) (targetValid : GzStateInv tags env m target)
+    (gone : ∀ b ∈ target.ownedList, m'.blocks b = none) {b : BlockId}
+    (old : b ∈ allOwnedList streams gzFiles) :
+    m'.blocks b = none ∨ b ∈ allOwnedList streams (gzFiles.filter (fun g => g.gzBid != target.gzBid)) := by
+  rcases List.mem_append.mp old with hs | hg
+  · exact Or.inr (List.mem_append_left _ hs)
+  obtain ⟨g, hg, howned⟩ := List.mem_flatMap.mp hg
+  by_cases same : g.gzBid = target.gzBid
+  · have eq := gzWitness_eq_of_inv same (valid g hg) targetValid
+    exact Or.inl (gone _ (eq ▸ howned))
+  · exact Or.inr (mem_allOwnedList_of_gz (List.mem_filter.mpr ⟨hg, by simpa using same⟩) howned)
+
 theorem gzStateInv_to_gzResetPre {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState} {gw : GzWitness}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os) (hinv : GzStateInv prog.tags gEnv m gw) (hfresh : HeapBlocksFreshFromLib m0 os0 gw.ownedList) :
     GzResetPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] := by
@@ -1039,7 +1054,7 @@ def GzFileMutPost (prog : Prog) (gEnv : Env) (retOk : Val → Prop) (m : Mem) (o
      args.head? = some (.ptr gb 0) ∧ OSLocalEffect m m' os os' [] (fun b => b = gb) (fun _ => False) freed ∧
      ∀ gw : GzWitness, gw.gzBid = gb → GzStateInv prog.tags gEnv m gw →
        let gw' := if clearMsg then { gw with msg? := none } else gw
-       GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b → b ∈ gw.ownedList ∧ b ∉ gw'.ownedList) ∧
+       GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b ↔ b ∈ gw.ownedList ∧ b ∉ gw'.ownedList) ∧
        (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) ∧
        (GzRest prog.tags m gb → GzRest prog.tags m' gb))
 

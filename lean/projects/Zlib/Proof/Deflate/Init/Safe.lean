@@ -270,7 +270,7 @@ theorem deflateInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact False.elim (touchesBlock_nil b h')
           · exact False.elim h'
           · exact False.elim h'),
-        (fun _ h' => False.elim h'), (fun _ ho => Or.inl ho),
+        (fun _ h' => False.elim h'), ownershipStep_same,
         by simp only [Zlib.Deflate.deflateInit__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]
            exact ⟨trivial, Or.inl hr_ne0⟩,
         hInv.roExt (le_roExt_empty_i2 heff_n),
@@ -314,7 +314,7 @@ theorem deflateInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h'
           · exact False.elim h'),
-        (fun _ h' => False.elim h'), (fun _ ho => Or.inl ho),
+        (fun _ h' => False.elim h'), ownershipStep_same,
         by simp only [Zlib.Deflate.deflateInit__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]
            exact ⟨trivial, Or.inl hr_ne0⟩,
         hInv',

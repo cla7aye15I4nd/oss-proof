@@ -2037,7 +2037,7 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst os'
   injection hargs1 with hp; subst hp
   rcases hpost_or with ⟨rfl, rfl, hmu⟩ |
-    ⟨sb, so, iw, iw', freed, rfl, rfl, hiw, hiw', hsteq, hsub, hfr, _,
+    ⟨sb, so, iw, iw', freed, rfl, rfl, hiw, hiw', hsteq, hsub, hfr, hwd,
       htc', htin', htout', _, _, h5f, _, _, _, hwz, _, _, hhd, _, _, _, _, _, heff⟩
   · -- `strm == Z_NULL` -> returns `-2 ≠ 0`, `MemBlocksUnchanged`
     let r_err : BV32 := BitVec.ofInt IntKind.i32.bits (-2)
@@ -2050,7 +2050,7 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact False.elim hf
         · exact False.elim hf),
       (fun _ hf => False.elim hf),
-      (fun _ ho => Or.inl ho),
+      ownershipStep_same,
       by simp only [Zlib.Inflate.inflateReset_contract, r_err]; exact ⟨trivial, Or.inl (by decide)⟩,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -2074,9 +2074,11 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact hsw0_own
     have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
       simpa using heff
+    have retained := inflate_owned_retained (gone := fun b => m'.blocks b = none) hsteq
+      (fun w hw => hwd.elim (fun h => Or.inr (h.1.trans hw)) (fun h => Or.inl (h.2.1 w hw)))
     obtain ⟨owned', _, hownf, hInv'⟩ :=
       ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own
-        hiw.2.2.1 hiw hiw' hsteq hsub hfr heff0
+        hiw.2.2.1 hiw hiw' hsteq hsub hfr retained heff0
     have hne_sb_st : sb ≠ iw'.stBid :=
       fun heq => hsb_not_own (hiw_own sb (heq ▸ hsteq.symm ▸ by simp [InflateWitness.ownedList]))
     have hsrp : StreamResetPost prog.tags m m' (.ptr sb so) false :=

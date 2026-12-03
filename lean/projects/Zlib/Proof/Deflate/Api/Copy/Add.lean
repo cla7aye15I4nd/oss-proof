@@ -41,7 +41,7 @@ theorem ZlibInv.add_deflate_stream_local
     (heff : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False)) :
     ∃ owned',
       (∀ b, owned' b ↔ owned b ∨ b ∈ iw.ownedList) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addStream (.ptr sb so) .deflate) owned' m' os := by
   rcases hInv with ⟨hBase, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
   have hInv : ZlibInv prog gEnv m0 os0 v owned m os :=
@@ -156,7 +156,7 @@ theorem ZlibInv.add_deflate_stream_local
     · refine ⟨⟨hiw_inv, hdt⟩, fun ho' => ((hown'_iff sb).mp ho').elim hsb_not_own
         (fun hm => (hiw_fresh sb hm).2.2.2 rfl), fun _ h => by cases h⟩
     · exact hunt_sw p' hpt trivial
-  exact ⟨owned', hown'_iff, hownf,
+  exact ⟨owned', hown'_iff, ⟨hownf, fun b hb => Or.inr ((hown'_iff b).mpr (Or.inl hb))⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))

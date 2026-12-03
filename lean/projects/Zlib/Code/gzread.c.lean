@@ -582,7 +582,7 @@ c_fn int ZEXPORT gzdirect(gzFile file)
 
 c_fn int ZEXPORT gzclose_r(gzFile file)
   requires gz_ready(file);
-  ensures  view' == view.closeGz(file, m');
+  ensures  view' == view.closeGz(file, m') && released_on_last_close();
 {
   int ret, err;
   gz_statep state;

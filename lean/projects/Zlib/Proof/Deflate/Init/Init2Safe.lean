@@ -63,7 +63,7 @@ theorem ZlibInv.add_deflate_stream
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False)) :
     ∃ owned',
       (∀ b, owned' b ↔ owned b ∨ b ∈ iw.ownedList) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addStream (.ptr sb soff) .deflate) owned' m' os := by
   rcases hInv with ⟨hBase, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
   have hInv : ZlibInv prog gEnv m0 os0 v owned m os :=
@@ -182,7 +182,7 @@ theorem ZlibInv.add_deflate_stream
     · refine ⟨⟨hiw_inv, hdt, hslk'⟩, fun ho' => ((hown'_iff sb).mp ho').elim hsb_not_own
         (fun hm => (hiw_fresh sb hm).2.2.2 rfl), fun _ h => by cases h⟩
     · exact hunt_sw p' hpt trivial
-  exact ⟨owned', hown'_iff, hownf,
+  exact ⟨owned', hown'_iff, ⟨hownf, fun b hb => Or.inr ((hown'_iff b).mpr (Or.inl hb))⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -431,7 +431,7 @@ theorem deflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact False.elim (touchesBlock_nil b h')
           · exact False.elim h'
           · exact False.elim h'),
-        (fun _ h' => False.elim h'), (fun _ ho => Or.inl ho),
+        (fun _ h' => False.elim h'), ownershipStep_same,
         by simp only [Zlib.Deflate.deflateInit2__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]
            exact ⟨trivial, Or.inl hr_ne0⟩,
         hInv.roExt (le_roExt_empty_i2 heff_n),
@@ -475,7 +475,7 @@ theorem deflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h'
           · exact False.elim h'),
-        (fun _ h' => False.elim h'), (fun _ ho => Or.inl ho),
+        (fun _ h' => False.elim h'), ownershipStep_same,
         by simp only [Zlib.Deflate.deflateInit2__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]
            exact ⟨trivial, Or.inl hr_ne0⟩,
         hInv',

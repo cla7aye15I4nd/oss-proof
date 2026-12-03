@@ -16,7 +16,7 @@ c_include_local "abi_gz.h"
 c_fn int ZEXPORT gzclose(gzFile file)
   requires gz_ready(file);
   modifies file;
-  ensures  view' == view.closeGz(file, m');
+  ensures  view' == view.closeGz(file, m') && released_on_last_close();
 {
   gz_statep state;
 

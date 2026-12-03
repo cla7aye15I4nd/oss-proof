@@ -544,7 +544,7 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
   · rcases hcp with ⟨hsa, hdw, hopt_dl, hdisj_dl, hpd_dl⟩
     have hmr_rw : ∀ rg ∈ mr, ∃ blk, m.blocks rg.1 = some blk ∧ blk.perm = .rw := by
       intro rg hrg
@@ -648,6 +648,6 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
           · exact Or.inr (Or.inr (Or.inl ⟨.ptr lb loff, .tail _ (.head _), by simp [PtrBlock, hrb]⟩))
         · exact False.elim h
         · exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv'⟩
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv'⟩
 
 end Zlib.Proof.DeflateApi

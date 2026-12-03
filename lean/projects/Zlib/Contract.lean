@@ -15,7 +15,7 @@ open C99 Machine
 export C99.Spec (
   BlockSet DisjointSets PtrBlock ZeroPtr PtrDisjoint DisjointFrom writes Readable Writable
   OptReadable OptWritable TypedCell OptTypedCell CString OptCString SafeFmtString FramePreserved
-  NoHeapLeak OwnedFresh OSStepPreserved readField? readNatField? readU64? callState ValHasCTy)
+  NoHeapLeak OwnedFresh OwnershipStep OSStepPreserved readField? readNatField? readU64? callState ValHasCTy)
 
 /-- These nonempty byte ranges are in different allocations or have disjoint half-open intervals. -/
 def DisjointByteRanges (b₁ : BlockId) (off₁ : Int64) (len₁ : Nat) (b₂ : BlockId) (off₂ : Int64) (len₂ : Nat) : Prop :=
@@ -55,6 +55,10 @@ def closeGz (v : ClientView) (p : Val) (m' : Mem) : ClientView :=
 def separatedStream (tags : TypeEnv) (v : ClientView) (p : Val) : Prop :=
   ∀ key ∈ v.streams, SeparatedSlices p (sizeofTy tags (.structTy "z_stream_s")) (.ptr key.1.1 key.1.2) (sizeofTy tags (.structTy "z_stream_s"))
 end ClientView
+
+/-- With no open handles, the heap blocks owned on entry to this call have been freed. -/
+def ReleasedOnLastClose (owned : BlockSet) (m' : Mem) (v' : ClientView) : Prop :=
+  v'.isEmpty → ∀ b, owned b → m'.blocks b = none
 
 def InitStreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
   strm = .null ∨
