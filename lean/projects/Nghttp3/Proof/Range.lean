@@ -4,7 +4,7 @@ import VCGen.AutoCore
 namespace Nghttp3.Proof.Range
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call
-open Nghttp3.Range
+open Nghttp3.Spec Nghttp3.Range Nghttp3.Proof
 
 private theorem readVal_u64_block_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {v : Val} (h : readVal tags m b off u64Ty = some v) :
@@ -447,5 +447,272 @@ theorem not_after_body (prog : Prog) (ba bb : BlockId) (oa ob : Int64)
   simp only [valIntNum, IntKind.signed, Bool.false_eq_true, ↓reduceIte, bitVec_ofInt_toNat, Sem.cmpOrd,
     Int.ofNat_le, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual, ofIntCast]
   by_cases h : ae.toNat ≤ bev.toNat <;> simp [h]
+
+/-! ## 6. `Goal.safety` Bridge (`range_calls`) -/
+
+private theorem readField_u64_of_readNatField {tags : TypeEnv} {m : Mem} {p : Val} {fld : String}
+    {foff : Nat} {v : Nat}
+    (hfl : fieldLayout? tags (.structTy "nghttp3_range") fld = some (foff, u64Ty))
+    (hr : readNatField? tags m p "nghttp3_range" fld = some v) :
+    ∃ b off, ∃ bv : BitVec IntKind.u64.bits, p = .ptr b off ∧
+      readField? tags m p "nghttp3_range" fld = some (.int .u64 bv) ∧ bv.toNat = v := by
+  unfold readNatField? at hr
+  cases hrf : readField? tags m p "nghttp3_range" fld with
+  | none => simp [hrf] at hr
+  | some val =>
+    rw [hrf] at hr; dsimp only [bind, Option.bind] at hr
+    cases p with
+    | ptr b off =>
+      unfold readField? at hrf; simp only [hfl, bind, Option.bind] at hrf
+      cases val with
+      | «int» k bv =>
+        have hk : k = .u64 := by
+          unfold readVal at hrf
+          simp only [CTy.unqual, CTy.intKind?, bind, Option.bind_eq_some_iff, pure, Pure.pure,
+            Option.some.injEq] at hrf
+          rcases hrf with ⟨_, h1, _, _, _, _, _, _, _, _, heq⟩
+          cases h1; cases heq; rfl
+        subst hk
+        simp only [IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq] at hr
+        refine ⟨b, off, bv, rfl, ?_, hr⟩
+        rfl
+      | _ => simp at hr
+    | _ => unfold readField? at hrf; cases hrf
+
+private theorem readField_eq_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {p : Val} {st fld : String}
+    (heq : ∀ b, m2.blocks b = m1.blocks b) :
+    readField? tags m2 p st fld = readField? tags m1 p st fld := by
+  unfold readField?
+  cases p with
+  | ptr b off =>
+    simp only [bind, Option.bind]
+    cases fieldLayout? tags (.structTy st) fld with
+    | none => rfl
+    | some fl =>
+      dsimp only; unfold readVal
+      cases fl.2.unqual <;> simp only [bind, Option.bind, Mem.readBytes, heq]
+  | _ => rfl
+
+theorem range_calls {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    {c} (hc : c ∈ Nghttp3.Range.rangeTUContracts)
+    {m} (kept : GlobalsKept os0.errnoBlk m0 m) {os args}
+    (hlen : args.length = c.paramTys.length)
+    (hty : ∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v)
+    (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    ∃ s, callState prog env m os c.fnName args = some s ∧
+      Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
+        (c.fnName = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+          (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+          rv = .ptr b 0) ∧ ValHasCTy c.retTy rv ∧
+        c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
+        FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
+        GlobalsKept os0.errnoBlk m0 m' := by
+  obtain ⟨⟨hfInit, _, hfLen, hfEq, _, hfNA⟩, ⟨hsz, hal, hB, hE⟩⟩ := range_link hi
+  obtain ⟨⟨hpInit, hpLen, hpEq, hpNA, _, _, _, _, _, _, _⟩, _, _⟩ := wave6_protos hi
+  change c ∈ [nghttp3_range_init_contract, nghttp3_range_len_contract,
+    nghttp3_range_eq_contract, nghttp3_range_not_after_contract] at hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl | rfl | rfl
+  · -- 1. `nghttp3_range_init`
+    rcases args with _ | ⟨rArg, _ | ⟨bArg, _ | ⟨eArg, _ | _⟩⟩⟩ <;> try cases hlen
+    obtain ⟨bv, rfl⟩ := hty u64Ty bArg (List.Mem.tail _ (List.Mem.head _))
+    obtain ⟨ev, rfl⟩ := hty u64Ty eArg (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
+    obtain ⟨⟨b, off, blk, rfl, hb, hrw, hin, hsal⟩, hdisj⟩ := hpre
+    have hcall : ∃ s, callState prog env m os "nghttp3_range_init" [.ptr b off, .int .u64 bv, .int .u64 ev] = some s := by
+      unfold callState; rw [hpInit]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := rangeTU_fn_nghttp3_range_init)
+      hfInit hpInit rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"r", .ptr rangeTy⟩, ⟨"begin", u64Ty⟩, ⟨"end", u64Ty⟩] at hq
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl | rfl <;> rfl)
+      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+      (fun _ _ _ _ _ _ _ _ heq h =>
+        ⟨h.1, by rw [readField_eq_of_blocks_eq heq]; exact h.2.1,
+         by rw [readField_eq_of_blocks_eq heq]; exact h.2.2.1,
+         FramePreserved.of_blocks_eq heq h.2.2.2⟩)
+      (init_body prog b off bv ev hsz hal hB hE) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"r", .ptr rangeTy⟩, .ptr b off), (⟨"begin", u64Ty⟩, .int .u64 bv), (⟨"end", u64Ty⟩, .int .u64 ev)] at hpv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+        rcases hpv with rfl | rfl | rfl
+        · exact Or.inr ⟨b, off, rfl⟩
+        · exact ⟨bv, rfl⟩
+        · exact ⟨ev, rfl⟩)
+      ⟨rfl, ⟨blk, hb, fun _ => hrw, hin, hsal⟩⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hrB, hrE, hfr⟩ := hwt.post hstar
+    have hrBn : readNatField? prog.tags m' (.ptr b off) "nghttp3_range" "begin" = some bv.toNat := by
+      simp [readNatField?, hrB, IntKind.signed]
+    have hrEn : readNatField? prog.tags m' (.ptr b off) "nghttp3_range" "end" = some ev.toNat := by
+      simp [readNatField?, hrE, IntKind.signed]
+    have kept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne hgk => by
+      have hnot : ¬ writes [.ptr b off] x := by
+        rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+        exact hdisj x hqb ⟨blkx, hb0, hne, hgk⟩
+      have hpres := kept x blkx hb0 hne hgk
+      exact (hfr.1 x (by simp [hpres]) hnot).trans hpres
+    refine ⟨fun h => absurd h (by decide), rfl, ?_, hfr, kept'⟩
+    dsimp only [nghttp3_range_init_contract]
+    exact ⟨⟨bv.toNat, hrBn⟩, fun v hv => by rw [hrBn] at hv; cases hv; rfl,
+      ⟨ev.toNat, hrEn⟩, fun v hv => by rw [hrEn] at hv; cases hv; rfl⟩
+  · -- 2. `nghttp3_range_len`
+    rcases args with _ | ⟨rArg, _ | _⟩ <;> try cases hlen
+    obtain ⟨⟨vb, hrb⟩, ⟨ve, hre⟩⟩ := hpre
+    obtain ⟨b, off, bv, rfl, hrB, hbv⟩ := readField_u64_of_readNatField hB hrb
+    obtain ⟨b', off', ev, heq, hrE, hev⟩ := readField_u64_of_readNatField hE hre
+    injection heq with hbEq hoEq; subst hbEq hoEq
+    have hcall : ∃ s, callState prog env m os "nghttp3_range_len" [.ptr b off] = some s := by
+      unfold callState; rw [hpLen]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := rangeTU_fn_nghttp3_range_len)
+      hfLen hpLen rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"r", .ptr (.const_ rangeTy)⟩] at hq; rw [List.mem_singleton] at hq; subst hq; rfl)
+      (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => ⟨ev - bv, h.1⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun x => (heq x).trans (h.2 x)⟩)
+      (len_body prog b off bv ev hB hE) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"r", .ptr (.const_ rangeTy)⟩, .ptr b off)] at hpv
+        rw [List.mem_singleton] at hpv; subst hpv; exact Or.inr ⟨b, off, rfl⟩)
+      ⟨rfl, hrB, hrE⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hunch⟩ := hwt.post hstar
+    refine ⟨fun h => absurd h (by decide), ⟨ev - bv, rfl⟩, ?_,
+      FramePreserved.of_unchanged (fun x _ => hunch x),
+      fun x blkx hb0 hne hgk => (hunch x).trans (kept x blkx hb0 hne hgk)⟩
+    dsimp only [nghttp3_range_len_contract]
+    have hrb' : readNatField? prog.tags m' (.ptr b off) "nghttp3_range" "begin" = some bv.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hrB, IntKind.signed, bind, Option.bind]; rfl
+    have hre' : readNatField? prog.tags m' (.ptr b off) "nghttp3_range" "end" = some ev.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hrE, IntKind.signed, bind, Option.bind]; rfl
+    by_cases hlt : ev.toNat < bv.toNat
+    · left; intro v1 hv1 v2 hv2
+      rw [hrb'] at hv1; rw [hre'] at hv2
+      injection hv1 with hv1; injection hv2 with hv2; subst hv1 hv2
+      exact hlt
+    · right; intro v1 hv1 v2 hv2
+      rw [hre'] at hv1; rw [hrb'] at hv2
+      injection hv1 with hv1; injection hv2 with hv2; subst hv1 hv2
+      change (ev - bv).toNat = ev.toNat - bv.toNat
+      rw [BitVec.toNat_sub]
+      have h1 : bv.toNat < 2 ^ IntKind.u64.bits := bv.isLt
+      have h2 : ev.toNat < 2 ^ IntKind.u64.bits := ev.isLt
+      change (2 ^ 64 - bv.toNat + ev.toNat) % 2 ^ 64 = ev.toNat - bv.toNat
+      change bv.toNat < 2 ^ 64 at h1; change ev.toNat < 2 ^ 64 at h2
+      omega
+  · -- 3. `nghttp3_range_eq`
+    rcases args with _ | ⟨aArg, _ | ⟨bArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨⟨_, hrab⟩, ⟨_, hrae⟩, ⟨_, hrbb⟩, ⟨_, hrbe⟩⟩ := hpre
+    obtain ⟨ba, oa, ab, rfl, hAB, _⟩ := readField_u64_of_readNatField hB hrab
+    obtain ⟨ba', oa', ae, hqa, hAE, _⟩ := readField_u64_of_readNatField hE hrae
+    injection hqa with h1 h2; subst h1 h2
+    obtain ⟨bb, ob, bbv, rfl, hBB, _⟩ := readField_u64_of_readNatField hB hrbb
+    obtain ⟨bb', ob', bev, hqb, hBE, _⟩ := readField_u64_of_readNatField hE hrbe
+    injection hqb with h1 h2; subst h1 h2
+    have hcall : ∃ s, callState prog env m os "nghttp3_range_eq" [.ptr ba oa, .ptr bb ob] = some s := by
+      unfold callState; rw [hpEq]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := rangeTU_fn_nghttp3_range_eq)
+      hfEq hpEq rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"a", .ptr (.const_ rangeTy)⟩, ⟨"b", .ptr (.const_ rangeTy)⟩] at hq
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => ⟨_, h.1⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun x => (heq x).trans (h.2 x)⟩)
+      (eq_body prog ba bb oa ob ab ae bbv bev hB hE) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"a", .ptr (.const_ rangeTy)⟩, .ptr ba oa), (⟨"b", .ptr (.const_ rangeTy)⟩, .ptr bb ob)] at hpv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+        rcases hpv with rfl | rfl
+        · exact Or.inr ⟨ba, oa, rfl⟩
+        · exact Or.inr ⟨bb, ob, rfl⟩)
+      ⟨rfl, hAB, hAE, hBB, hBE⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hunch⟩ := hwt.post hstar
+    refine ⟨fun h => absurd h (by decide), ⟨_, rfl⟩, ?_,
+      FramePreserved.of_unchanged (fun x _ => hunch x),
+      fun x blkx hb0 hne hgk => (hunch x).trans (kept x blkx hb0 hne hgk)⟩
+    dsimp only [nghttp3_range_eq_contract]
+    intro v1 hv1 v2 hv2 v3 hv3 v4 hv4
+    have h1' : readNatField? prog.tags m' (.ptr ba oa) "nghttp3_range" "begin" = some ab.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hAB, IntKind.signed, bind, Option.bind]; rfl
+    have h2' : readNatField? prog.tags m' (.ptr bb ob) "nghttp3_range" "begin" = some bbv.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hBB, IntKind.signed, bind, Option.bind]; rfl
+    have h3' : readNatField? prog.tags m' (.ptr ba oa) "nghttp3_range" "end" = some ae.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hAE, IntKind.signed, bind, Option.bind]; rfl
+    have h4' : readNatField? prog.tags m' (.ptr bb ob) "nghttp3_range" "end" = some bev.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hBE, IntKind.signed, bind, Option.bind]; rfl
+    rw [h1'] at hv1; rw [h2'] at hv2; rw [h3'] at hv3; rw [h4'] at hv4
+    injection hv1 with hv1; injection hv2 with hv2; injection hv3 with hv3; injection hv4 with hv4
+    subst hv1 hv2 hv3 hv4
+    by_cases h1 : ab = bbv <;> by_cases h2 : ae = bev
+    · subst h1 h2
+      have hL : (ab == ab && ae == ae) = true := by simp
+      have hR : (ab.toNat == ab.toNat && ae.toNat == ae.toNat) = true := by simp
+      rw [hL, hR]; rfl
+    · subst h1
+      have hne : ae.toNat ≠ bev.toNat := fun h => h2 (BitVec.eq_of_toNat_eq h)
+      have hL : (ab == ab && ae == bev) = false := by simp [beq_false_of_ne h2]
+      have hR : (ab.toNat == ab.toNat && ae.toNat == bev.toNat) = false := by simp [beq_false_of_ne hne]
+      rw [hL, hR]; rfl
+    · have hne : ab.toNat ≠ bbv.toNat := fun h => h1 (BitVec.eq_of_toNat_eq h)
+      have hL : (ab == bbv && ae == bev) = false := by simp [beq_false_of_ne h1]
+      have hR : (ab.toNat == bbv.toNat && ae.toNat == bev.toNat) = false := by simp [beq_false_of_ne hne]
+      rw [hL, hR]; rfl
+    · have hne : ab.toNat ≠ bbv.toNat := fun h => h1 (BitVec.eq_of_toNat_eq h)
+      have hL : (ab == bbv && ae == bev) = false := by simp [beq_false_of_ne h1]
+      have hR : (ab.toNat == bbv.toNat && ae.toNat == bev.toNat) = false := by simp [beq_false_of_ne hne]
+      rw [hL, hR]; rfl
+  · -- 4. `nghttp3_range_not_after`
+    rcases args with _ | ⟨aArg, _ | ⟨bArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨⟨_, hrae⟩, ⟨_, hrbe⟩⟩ := hpre
+    obtain ⟨ba, oa, ae, rfl, hAE, _⟩ := readField_u64_of_readNatField hE hrae
+    obtain ⟨bb, ob, bev, rfl, hBE, _⟩ := readField_u64_of_readNatField hE hrbe
+    have hcall : ∃ s, callState prog env m os "nghttp3_range_not_after" [.ptr ba oa, .ptr bb ob] = some s := by
+      unfold callState; rw [hpNA]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := rangeTU_fn_nghttp3_range_not_after)
+      hfNA hpNA rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"a", .ptr (.const_ rangeTy)⟩, ⟨"b", .ptr (.const_ rangeTy)⟩] at hq
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => ⟨_, h.1⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun x => (heq x).trans (h.2 x)⟩)
+      (not_after_body prog ba bb oa ob ae bev hE) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"a", .ptr (.const_ rangeTy)⟩, .ptr ba oa), (⟨"b", .ptr (.const_ rangeTy)⟩, .ptr bb ob)] at hpv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+        rcases hpv with rfl | rfl
+        · exact Or.inr ⟨ba, oa, rfl⟩
+        · exact Or.inr ⟨bb, ob, rfl⟩)
+      ⟨rfl, hAE, hBE⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hunch⟩ := hwt.post hstar
+    refine ⟨fun h => absurd h (by decide), ⟨_, rfl⟩, ?_,
+      FramePreserved.of_unchanged (fun x _ => hunch x),
+      fun x blkx hb0 hne hgk => (hunch x).trans (kept x blkx hb0 hne hgk)⟩
+    dsimp only [nghttp3_range_not_after_contract]
+    intro v1 hv1 v2 hv2
+    have h1' : readNatField? prog.tags m' (.ptr ba oa) "nghttp3_range" "end" = some ae.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hAE, IntKind.signed, bind, Option.bind]; rfl
+    have h2' : readNatField? prog.tags m' (.ptr bb ob) "nghttp3_range" "end" = some bev.toNat := by
+      simp only [readNatField?, readField_eq_of_blocks_eq hunch, hBE, IntKind.signed, bind, Option.bind]; rfl
+    rw [h1'] at hv1; rw [h2'] at hv2
+    injection hv1 with hv1; injection hv2 with hv2; subst hv1 hv2
+    by_cases hle : ae.toNat ≤ bev.toNat
+    · have h1 : (if ae.toNat ≤ bev.toNat then (1 : BitVec IntKind.i32.bits) else 0) = 1 := by simp [hle]
+      rw [h1]; simp [hle]; rfl
+    · have h0 : (if ae.toNat ≤ bev.toNat then (1 : BitVec IntKind.i32.bits) else 0) = 0 := by simp [hle]
+      rw [h0]; simp [hle]; rfl
 
 end Nghttp3.Proof.Range

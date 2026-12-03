@@ -515,6 +515,92 @@ theorem len_body (prog : Prog) (buf : Val)
     · simp only [readField?, hP, bind, Option.bind]; exact hrP
   | _ => cases hrL
 
+theorem cap_body (prog : Prog) (buf : Val)
+    (hsz1 : sizeofTy prog.tags u8Ty = 1)
+    (hB : fieldLayout? prog.tags (.structTy "nghttp3_buf") "begin" = some (0, .ptr u8Ty))
+    (hE : fieldLayout? prog.tags (.structTy "nghttp3_buf") "end" = some (8, .ptr u8Ty)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) bufTU_fn_nghttp3_buf_cap
+      (annotateCStmt {} bufTU_fn_nghttp3_buf_cap.body)
+      (fun m _ args => args = [buf] ∧ BufSpan prog.tags m buf "end" "begin")
+      (fun m _ _ rv m' _ =>
+        (∃ v : BitVec 64, rv = .int .u64 v ∧ BufSpanVal prog.tags m buf "end" "begin" (UInt64.ofBitVec v)) ∧
+        ∀ b, m'.blocks b = m.blocks b) := by
+  intro m os args _ _ ⟨hargs, b, blk, o1, o2, hrE, hrB, hb, h1lo, h1hi, h2lo, h2hi⟩
+  subst args
+  dsimp only [bufTU_fn_nghttp3_buf_cap, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk]
+  dsimp only
+  have hdiff := evalPtrDiff_u8 hsz1 hb h1lo h1hi h2lo h2hi
+  unfold readField? at hrE hrB
+  cases buf with
+  | ptr sb soff =>
+    simp only [hE, hB, bind, Option.bind] at hrE hrB
+    have hsb : ∃ sblk, m.blocks sb = some sblk := readVal_ptr_block_some hrE
+    have hEC : fieldLayout? prog.tags (.const_ bufTy) "end" = some (8, .ptr u8Ty) := by
+      simpa [fieldLayout?, CTy.unqual, bufTy] using hE
+    have hBC : fieldLayout? prog.tags (.const_ bufTy) "begin" = some (0, .ptr u8Ty) := by
+      simpa [fieldLayout?, CTy.unqual, bufTy] using hB
+    iterate 6 vc_unfold
+    rw [hEC, hBC]; dsimp only
+    refine ⟨rfl, hsb, ?_⟩
+    rw [hrE]; dsimp only
+    refine ⟨rfl, hsb, ?_⟩
+    rw [hrB]; dsimp only
+    unfold vcBinary
+    simp only [CTy.isPtr, CTy.decay, CTy.unqual, Bool.true_or, Bool.and_self, Bool.false_eq_true,
+      ↓reduceIte, applyBinary, hdiff, Option.map, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?,
+      ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt, bitVec_ofInt_toNat]
+    refine ⟨BitVec.ofInt 64 (o1.toInt - o2.toInt), rfl, ?_⟩
+    refine ⟨b, o1, o2, ?_, ?_, rfl⟩
+    · simp only [readField?, hE, bind, Option.bind]; exact hrE
+    · simp only [readField?, hB, bind, Option.bind]; exact hrB
+  | _ => cases hrE
+
+theorem offset_body (prog : Prog) (buf : Val)
+    (hsz1 : sizeofTy prog.tags u8Ty = 1)
+    (hB : fieldLayout? prog.tags (.structTy "nghttp3_buf") "begin" = some (0, .ptr u8Ty))
+    (hP : fieldLayout? prog.tags (.structTy "nghttp3_buf") "pos" = some (16, .ptr u8Ty)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) bufTU_fn_nghttp3_buf_offset
+      (annotateCStmt {} bufTU_fn_nghttp3_buf_offset.body)
+      (fun m _ args => args = [buf] ∧ BufSpan prog.tags m buf "pos" "begin")
+      (fun m _ _ rv m' _ =>
+        (∃ v : BitVec 64, rv = .int .u64 v ∧ BufSpanVal prog.tags m buf "pos" "begin" (UInt64.ofBitVec v)) ∧
+        ∀ b, m'.blocks b = m.blocks b) := by
+  intro m os args _ _ ⟨hargs, b, blk, o1, o2, hrP, hrB, hb, h1lo, h1hi, h2lo, h2hi⟩
+  subst args
+  dsimp only [bufTU_fn_nghttp3_buf_offset, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk]
+  dsimp only
+  have hdiff := evalPtrDiff_u8 hsz1 hb h1lo h1hi h2lo h2hi
+  unfold readField? at hrP hrB
+  cases buf with
+  | ptr sb soff =>
+    simp only [hP, hB, bind, Option.bind] at hrP hrB
+    have hsb : ∃ sblk, m.blocks sb = some sblk := readVal_ptr_block_some hrP
+    have hPC : fieldLayout? prog.tags (.const_ bufTy) "pos" = some (16, .ptr u8Ty) := by
+      simpa [fieldLayout?, CTy.unqual, bufTy] using hP
+    have hBC : fieldLayout? prog.tags (.const_ bufTy) "begin" = some (0, .ptr u8Ty) := by
+      simpa [fieldLayout?, CTy.unqual, bufTy] using hB
+    iterate 6 vc_unfold
+    rw [hPC, hBC]; dsimp only
+    refine ⟨rfl, hsb, ?_⟩
+    rw [hrP]; dsimp only
+    refine ⟨rfl, hsb, ?_⟩
+    rw [hrB]; dsimp only
+    unfold vcBinary
+    simp only [CTy.isPtr, CTy.decay, CTy.unqual, Bool.true_or, Bool.and_self, Bool.false_eq_true,
+      ↓reduceIte, applyBinary, hdiff, Option.map, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?,
+      ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt, bitVec_ofInt_toNat]
+    refine ⟨BitVec.ofInt 64 (o1.toInt - o2.toInt), rfl, ?_⟩
+    refine ⟨b, o1, o2, ?_, ?_, rfl⟩
+    · simp only [readField?, hP, bind, Option.bind]; exact hrP
+    · simp only [readField?, hB, bind, Option.bind]; exact hrB
+  | _ => cases hrP
+
 /-! ## 4. `nghttp3_buf_reset` -/
 
 private theorem valScalarTyped_of_readVal_ptr {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
@@ -773,5 +859,70 @@ theorem free_body (prog : Prog) (owned : BlockSet) (mEntry : Mem) (buf mem : Val
         · exact hnull rfl b
         · exact (hptr hb_id rfl).2 b (fun h => hnot_own (h ▸ hown))
   | _ => cases hp
+
+theorem mem_free_calls {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    {m} (kept : GlobalsKept os0.errnoBlk m0 m) {os args}
+    (hlen : args.length = nghttp3_mem_free_contract.paramTys.length)
+    (hty : ∀ ty v, (ty, v) ∈ nghttp3_mem_free_contract.paramTys.zip args → ValHasCTy ty v)
+    (hpre : nghttp3_mem_free_contract.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    ∃ s, callState prog env m os "nghttp3_mem_free" args = some s ∧
+      Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
+        ("nghttp3_mem_free" = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+          (prog.fnStatics "nghttp3_mem_free" ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+          rv = .ptr b 0) ∧ ValHasCTy nghttp3_mem_free_contract.retTy rv ∧
+        nghttp3_mem_free_contract.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
+        FramePreserved m m' (nghttp3_mem_free_contract.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
+        GlobalsKept os0.errnoBlk m0 m' := by
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, hfMF, hpMF, hfDF, _, hfLibcFree, hpLibcFree⟩,
+    ⟨_, _, _, hlLibcFree, henum⟩, ⟨_, _, _, _, _, _, _, hUD, hMFree⟩, _⟩ := buf_init_facts hi
+  rcases args with _ | ⟨mem, _ | ⟨ptr, _ | _⟩⟩ <;> try cases hlen
+  have hmem_ty := hty _ _ (List.Mem.head _)
+  have hptr_ty := hty _ _ (List.Mem.tail _ (List.Mem.head _))
+  obtain ⟨hmem_info, hfp_raw⟩ := hpre
+  have hfp : FreePre m os [ptr] := by
+    rcases hfp_raw with rfl | ⟨b, blk, rfl, _, hb, hk⟩
+    · exact Or.inl rfl
+    · exact Or.inr ⟨b, rfl, blk, hb, hk⟩
+  have hcall : ∃ s, callState prog env m os "nghttp3_mem_free" [mem, ptr] = some s := by
+    unfold callState; rw [hpMF]; exact ⟨_, rfl⟩
+  obtain ⟨s, hcall⟩ := hcall
+  refine ⟨s, hcall, ?_⟩
+  have wp := WPTerm.callState_of_vcFn (fn := memTU_fn_nghttp3_mem_free) hfMF hpMF rfl (erase_annotateCStmt {} _)
+    (fun p hp => by
+      change p ∈ [⟨"mem", .ptr (.const_ memTy)⟩, ⟨"ptr", .ptr .void⟩] at hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl <;> rfl)
+    (Or.inl ⟨rfl, fun _ _ _ _ _ _ ⟨_, _, _, _, _, hpost⟩ => hpost.1⟩)
+    (fun _ _ _ _ _ _ _ hle heq ⟨mem', ptr', hargs, hinfo, hfp', hrv, hos, hnb, hnull, hptr⟩ =>
+      ⟨mem', ptr', hargs, hinfo, hfp', hrv, hos, Nat.le_trans hnb hle,
+        fun h x => (heq x).trans (hnull h x),
+        fun b h => ⟨(heq b).trans (hptr b h).1, fun x hx => (heq x).trans ((hptr b h).2 x hx)⟩⟩)
+    (mem_free_body prog hfDF hfLibcFree hpLibcFree hlLibcFree henum hUD hMFree) rfl
+    (fun pv hpv => by
+      change pv ∈ [(⟨"mem", .ptr (.const_ memTy)⟩, mem), (⟨"ptr", .ptr .void⟩, ptr)] at hpv
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+      rcases hpv with rfl | rfl
+      · exact valScalarTyped_of_valHasCTy rfl hmem_ty
+      · exact valScalarTyped_of_valHasCTy rfl hptr_ty)
+    ⟨mem, ptr, rfl, hmem_info, hfp⟩ hcall
+  refine ⟨wp.safe, wp.terminatesSafely, fun rv m' os' hr => ?_⟩
+  obtain ⟨mem', ptr', hargs', _, _, hrv, _, _, hnull, hptr⟩ := wp.post hr
+  injection hargs' with h1 h2; injection h2 with h2; subst h1 h2 hrv
+  refine ⟨fun h => absurd h (by decide), rfl, ?_, ?_, ?_⟩
+  · refine ⟨fun hn b => hnull (by subst hn; rfl) b, fun b hb => (hptr b (by subst hb; rfl)).1⟩
+  · rcases hfp_raw with rfl | ⟨bp, blk, rfl, _, _, _⟩
+    · exact FramePreserved.of_unchanged (fun x _ => hnull rfl x)
+    · obtain ⟨_, hne⟩ := hptr bp rfl
+      exact ⟨fun x _ hnot => hne x (fun h => hnot ⟨.ptr bp 0, List.Mem.head _, by subst h; rfl⟩),
+        fun x blkx habs hpres hnot => by
+          rw [hne x (fun h => hnot ⟨.ptr bp 0, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
+          cases hpres⟩
+  · intro x blkx hb0 hne hgk
+    have hpres := kept x blkx hb0 hne hgk
+    rcases hfp_raw with rfl | ⟨bp, blk, rfl, hnot_own, _, _⟩
+    · exact (hnull rfl x).trans hpres
+    · exact ((hptr bp rfl).2 x (fun h => hnot_own (h ▸ ⟨blkx, hb0, hne, hgk⟩))).trans hpres
 
 end Nghttp3.Proof.Buf

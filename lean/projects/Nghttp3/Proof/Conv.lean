@@ -186,8 +186,24 @@ private theorem castVal_u64_self (m : Mem) (ty : CTy) (hu : ty.unqual = .int .u6
   have hlt : v.toNat < 2 ^ 64 := v.isLt
   simp only [BitVec.toNat_ofInt, IntKind.bits]; omega
 
+private theorem readable_of_readBytes_bytes {m : Mem} {b : BlockId} {off : Int64} {bs : List UInt8}
+    (hr : m.readBytes b off bs.length = some (bs.map MemByte.byte)) :
+    Readable m (.ptr b off) bs.length := by
+  unfold Mem.readBytes at hr
+  cases hb : m.blocks b with
+  | none => rw [hb] at hr; cases hr
+  | some blk =>
+    rw [hb] at hr
+    by_cases hin : Mem.inBounds blk off bs.length = true
+    · simp only [bind, Option.bind, hin, guard_true, pure, Pure.pure, Option.some.injEq] at hr
+      refine ⟨b, off, blk, rfl, hb, hin, fun i hi => ⟨bs[i]'hi, ?_⟩⟩
+      have hget := congrArg (fun l => l[i]?) hr
+      simp [hi] at hget
+      exact hget
+    · simp only [bind, Option.bind, hin, guard, Bool.false_eq_true, ↓reduceIte] at hr; cases hr
+
 set_option maxRecDepth 20000 in
-/-- Top-level `Goal.safety` proof for all 5 public contracts in `Nghttp3.Conv.convTUContracts`! -/
+/-- Top-level `Goal.safety` proof for all 9 public contracts in `Nghttp3.Conv.convTUContracts`! -/
 theorem conv_calls {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
     (c : FnContract Unit) (hc : c ∈ Nghttp3.Conv.convTUContracts)
@@ -208,6 +224,7 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
   obtain ⟨⟨hfGU, hpGU, hfGUL, hpGUL, hfGV, hpGV, hfPU, hpPU, hfPUL, hpPUL⟩,
     ⟨hfP64, hpP64, hfP32, hpP32, hfP16, hpP16, hfOrd, hfCpy, hpCpy, hfMemcpy, hpMemcpy⟩,
     ⟨hstat, hgenv, henum, hszU8, hszCU8⟩⟩ := conv_link hi
+  obtain ⟨_, ⟨_, _, _, _, _, _, hpOrd, _, _, _, _⟩, _⟩ := wave6_protos hi
   have hextMemcpy : ∀ args m os out, ngExtNoAlloc "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out := by
     intro args m os out
     have h := restrictExt_mem Libc.ExtStep ["memcpy", "memset", "free"] (f := "memcpy") (by decide)
@@ -279,11 +296,13 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
   have hGUValid : ∀ n, PCMFnValid prog strict ngExtNoAlloc n "nghttp3_get_uvarint" (getUvarintSpec prog.tags) :=
     fun n => PCMBodyValid.to_fnValid hfGU ⟨rfl, rfl, rfl⟩
       (fun i => get_uvarint_body (n := i) hfMemcpy hpMemcpy (by rw [hstat, hgenv]; rfl) (henum "memcpy" (by decide)) hextMemcpy) n
-  -- Split into the 5 public contracts in `convTUContracts`
+  -- Split into the 9 public contracts in `convTUContracts`
   change c ∈ [nghttp3_get_uvarint_contract, nghttp3_get_uvarintlen_contract,
-    nghttp3_get_varint_contract, nghttp3_put_uvarint_contract, nghttp3_put_uvarintlen_contract] at hc
+    nghttp3_get_varint_contract, nghttp3_put_uint64be_contract, nghttp3_put_uint32be_contract,
+    nghttp3_put_uint16be_contract, nghttp3_put_uvarint_contract, nghttp3_put_uvarintlen_contract,
+    nghttp3_ord_stream_id_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- 1. nghttp3_get_uvarint
     rcases args with _ | ⟨dest, _ | ⟨p, _ | _⟩⟩ <;> try cases hlen
     have hcall : ∃ s, callState prog env m os "nghttp3_get_uvarint" [dest, p] = some s := by
@@ -525,7 +544,163 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
     have hbsEq : bs1 = bs0 := VarintAt_unique hvar1 ⟨bp, offP, b0, rfl, hhead0, hlen0, hread0⟩
     subst hbsEq
     refine ⟨⟨bp, offP, rfl, by congr 2; omega⟩, bd, offD, rfl, hreadI64⟩
-  · -- 4. nghttp3_put_uvarint
+  · -- 4. nghttp3_put_uint64be
+    rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨v, rfl⟩ := hty u64Ty nArg (List.Mem.tail _ (List.Mem.head _))
+    have hcall : ∃ s, callState prog env m os "nghttp3_put_uint64be" [p, .int .u64 v] = some s := by
+      unfold callState; rw [hpP64]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    obtain ⟨⟨bp, offP, blkP, rfl, hbp, hrwP, hinP⟩, hdisj⟩ := hpre
+    obtain ⟨hloP, hhiP⟩ := inBounds_iff.mp hinP
+    have hlimP : offP.toInt.toNat + 8 < ptrDiffLimit := Nat.lt_of_le_of_lt hhiP blkP.sizeLt
+    have hoffP_eq : Int64.ofInt (offP.toInt.toNat : Int) = offP := int64_ofInt_toInt_toNat hloP
+    have hallowP : writes [.ptr bp offP] bp := ⟨.ptr bp offP, List.Mem.head _, rfl⟩
+    have hd : stepDet prog strict s = some (.callFn "nghttp3_put_uint64be"
+        (.fnPtr (.ptr u8Ty) [.ptr u8Ty, u64Ty] false)
+        [(.ptr bp offP, .void), (.int .u64 v, .void)]
+        [] .returnVal env [] m os (.stop (.ptr u8Ty))) := by
+      unfold callState at hcall; rw [hpP64] at hcall; injection hcall with hs; subst hs; rfl
+    have hco : coerceCallArgs m [.ptr u8Ty, u64Ty] false
+        [(.ptr bp offP, .void), (.int .u64 v, .void)] =
+        some [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u64 v] := by
+      rw [hoffP_eq]
+      simp [coerceCallArgs, castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, u8Ty, IntKind.signed, ofIntCast]
+    have hsInit := of_frameHalf_fullSlice (allowed := writes [.ptr bp offP]) hallowP hbp hhiP
+    have hwp_all : ∀ n, WP prog strict ngExtNoAlloc n s
+        (fun rv m' _ =>
+          PCMSt m' (PointsToRaw bp offP.toInt.toNat Frac.full ((be64Bytes v).map MemByte.byte))
+            (frameHalfPCM m (writes [.ptr bp offP])) ∧
+          rv = .ptr bp (Int64.ofInt ((offP.toInt.toNat + 8 : Nat) : Int))) := by
+      intro n
+      have hsInit' : PCMSt m (putUint64beSpec.pre (bp, offP.toInt.toNat, v)
+          [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u64 v])
+          (frameHalfPCM m (writes [.ptr bp offP])) :=
+        (hsInit.conseq (psep_mono_left (pexists_intro (BlockMeta.ofBlock blkP)
+          (psep_pure_intro_left ⟨hrwP, hhiP⟩ (Entails.refl _))))).intro_pure_left ⟨rfl, hlimP⟩
+      refine wp_of_callState hd (hP64Valid n) rfl hco hsInit' trivial rfl ?_
+      intro rv m' os' hsPost _
+      obtain ⟨hrv, hsPost'⟩ := hsPost.elim_pure_left; subst hrv
+      exact ⟨_, rfl, hsPost'.drop_left, rfl⟩
+    obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
+    have hsafe := PCM.safe_of_safe_restrict hsafeR
+    have hterm := terminatesSafely_of_safe_call (fun s => s == "nghttp3_cpymem") hd hfP64 (by decide)
+      (by intro p hp; simp [convTU_fn_nghttp3_put_uint64be] at hp; rcases hp with rfl | rfl <;> rfl)
+      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctCpy) hsafe
+    refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
+    obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
+    have hrb := PCMSt.readBytes (hs := hsPCM.conseq (psep_emp_right _).mpr) (by simp [be64Bytes])
+    rw [hoffP_eq, List.length_map] at hrb
+    have hlen8 : (be64Bytes v).length = 8 := by simp [be64Bytes]
+    refine ⟨fun h => absurd h (by decide), Or.inr ⟨_, _, rfl⟩,
+      ⟨⟨bp, offP, rfl, by congr 2; omega⟩, hlen8 ▸ readable_of_readBytes_bytes hrb⟩,
+      hfr, hkept_frame hdisj hfr⟩
+  · -- 5. nghttp3_put_uint32be
+    rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨v, rfl⟩ := hty (.typedef "uint32_t" (.int .u32)) nArg (List.Mem.tail _ (List.Mem.head _))
+    have hcall : ∃ s, callState prog env m os "nghttp3_put_uint32be" [p, .int .u32 v] = some s := by
+      unfold callState; rw [hpP32]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    obtain ⟨⟨bp, offP, blkP, rfl, hbp, hrwP, hinP⟩, hdisj⟩ := hpre
+    obtain ⟨hloP, hhiP⟩ := inBounds_iff.mp hinP
+    have hlimP : offP.toInt.toNat + 4 < ptrDiffLimit := Nat.lt_of_le_of_lt hhiP blkP.sizeLt
+    have hoffP_eq : Int64.ofInt (offP.toInt.toNat : Int) = offP := int64_ofInt_toInt_toNat hloP
+    have hallowP : writes [.ptr bp offP] bp := ⟨.ptr bp offP, List.Mem.head _, rfl⟩
+    have hd : stepDet prog strict s = some (.callFn "nghttp3_put_uint32be"
+        (.fnPtr (.ptr u8Ty) [.ptr u8Ty, .typedef "uint32_t" (.int .u32)] false)
+        [(.ptr bp offP, .void), (.int .u32 v, .void)]
+        [] .returnVal env [] m os (.stop (.ptr u8Ty))) := by
+      unfold callState at hcall; rw [hpP32] at hcall; injection hcall with hs; subst hs; rfl
+    have hco : coerceCallArgs m [.ptr u8Ty, .typedef "uint32_t" (.int .u32)] false
+        [(.ptr bp offP, .void), (.int .u32 v, .void)] =
+        some [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u32 v] := by
+      rw [hoffP_eq]
+      simp [coerceCallArgs, castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, u8Ty, IntKind.signed, ofIntCast]
+    have hsInit := of_frameHalf_fullSlice (allowed := writes [.ptr bp offP]) hallowP hbp hhiP
+    have hwp_all : ∀ n, WP prog strict ngExtNoAlloc n s
+        (fun rv m' _ =>
+          PCMSt m' (PointsToRaw bp offP.toInt.toNat Frac.full ((be32Bytes v).map MemByte.byte))
+            (frameHalfPCM m (writes [.ptr bp offP])) ∧
+          rv = .ptr bp (Int64.ofInt ((offP.toInt.toNat + 4 : Nat) : Int))) := by
+      intro n
+      have hsInit' : PCMSt m (putUint32beSpec.pre (bp, offP.toInt.toNat, v)
+          [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u32 v])
+          (frameHalfPCM m (writes [.ptr bp offP])) :=
+        (hsInit.conseq (psep_mono_left (pexists_intro (BlockMeta.ofBlock blkP)
+          (psep_pure_intro_left ⟨hrwP, hhiP⟩ (Entails.refl _))))).intro_pure_left ⟨rfl, hlimP⟩
+      refine wp_of_callState hd (hP32Valid n) rfl hco hsInit' trivial rfl ?_
+      intro rv m' os' hsPost _
+      obtain ⟨hrv, hsPost'⟩ := hsPost.elim_pure_left; subst hrv
+      exact ⟨_, rfl, hsPost'.drop_left, rfl⟩
+    obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
+    have hsafe := PCM.safe_of_safe_restrict hsafeR
+    have hterm := terminatesSafely_of_safe_call (fun s => s == "nghttp3_cpymem") hd hfP32 (by decide)
+      (by intro p hp; simp [convTU_fn_nghttp3_put_uint32be] at hp; rcases hp with rfl | rfl <;> rfl)
+      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctCpy) hsafe
+    refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
+    obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
+    have hrb := PCMSt.readBytes (hs := hsPCM.conseq (psep_emp_right _).mpr) (by simp [be32Bytes])
+    rw [hoffP_eq, List.length_map] at hrb
+    have hlen4 : (be32Bytes v).length = 4 := by simp [be32Bytes]
+    refine ⟨fun h => absurd h (by decide), Or.inr ⟨_, _, rfl⟩,
+      ⟨⟨bp, offP, rfl, by congr 2; omega⟩, hlen4 ▸ readable_of_readBytes_bytes hrb⟩,
+      hfr, hkept_frame hdisj hfr⟩
+  · -- 6. nghttp3_put_uint16be
+    rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨v, rfl⟩ := hty (.typedef "uint16_t" (.int .u16)) nArg (List.Mem.tail _ (List.Mem.head _))
+    have hcall : ∃ s, callState prog env m os "nghttp3_put_uint16be" [p, .int .u16 v] = some s := by
+      unfold callState; rw [hpP16]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    obtain ⟨⟨bp, offP, blkP, rfl, hbp, hrwP, hinP⟩, hdisj⟩ := hpre
+    obtain ⟨hloP, hhiP⟩ := inBounds_iff.mp hinP
+    have hlimP : offP.toInt.toNat + 2 < ptrDiffLimit := Nat.lt_of_le_of_lt hhiP blkP.sizeLt
+    have hoffP_eq : Int64.ofInt (offP.toInt.toNat : Int) = offP := int64_ofInt_toInt_toNat hloP
+    have hallowP : writes [.ptr bp offP] bp := ⟨.ptr bp offP, List.Mem.head _, rfl⟩
+    have hd : stepDet prog strict s = some (.callFn "nghttp3_put_uint16be"
+        (.fnPtr (.ptr u8Ty) [.ptr u8Ty, .typedef "uint16_t" (.int .u16)] false)
+        [(.ptr bp offP, .void), (.int .u16 v, .void)]
+        [] .returnVal env [] m os (.stop (.ptr u8Ty))) := by
+      unfold callState at hcall; rw [hpP16] at hcall; injection hcall with hs; subst hs; rfl
+    have hco : coerceCallArgs m [.ptr u8Ty, .typedef "uint16_t" (.int .u16)] false
+        [(.ptr bp offP, .void), (.int .u16 v, .void)] =
+        some [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u16 v] := by
+      rw [hoffP_eq]
+      simp [coerceCallArgs, castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, u8Ty, IntKind.signed, ofIntCast]
+    have hsInit := of_frameHalf_fullSlice (allowed := writes [.ptr bp offP]) hallowP hbp hhiP
+    have hwp_all : ∀ n, WP prog strict ngExtNoAlloc n s
+        (fun rv m' _ =>
+          PCMSt m' (PointsToRaw bp offP.toInt.toNat Frac.full ((be16Bytes v).map MemByte.byte))
+            (frameHalfPCM m (writes [.ptr bp offP])) ∧
+          rv = .ptr bp (Int64.ofInt ((offP.toInt.toNat + 2 : Nat) : Int))) := by
+      intro n
+      have hsInit' : PCMSt m (putUint16beSpec.pre (bp, offP.toInt.toNat, v)
+          [.ptr bp (Int64.ofInt (offP.toInt.toNat : Int)), .int .u16 v])
+          (frameHalfPCM m (writes [.ptr bp offP])) :=
+        (hsInit.conseq (psep_mono_left (pexists_intro (BlockMeta.ofBlock blkP)
+          (psep_pure_intro_left ⟨hrwP, hhiP⟩ (Entails.refl _))))).intro_pure_left ⟨rfl, hlimP⟩
+      refine wp_of_callState hd (hP16Valid n) rfl hco hsInit' trivial rfl ?_
+      intro rv m' os' hsPost _
+      obtain ⟨hrv, hsPost'⟩ := hsPost.elim_pure_left; subst hrv
+      exact ⟨_, rfl, hsPost'.drop_left, rfl⟩
+    obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
+    have hsafe := PCM.safe_of_safe_restrict hsafeR
+    have hterm := terminatesSafely_of_safe_call (fun s => s == "nghttp3_cpymem") hd hfP16 (by decide)
+      (by intro p hp; simp [convTU_fn_nghttp3_put_uint16be] at hp; rcases hp with rfl | rfl <;> rfl)
+      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl)) (fun g hg => by simp at hg; subst hg; exact hctCpy) hsafe
+    refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
+    obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
+    have hrb := PCMSt.readBytes (hs := hsPCM.conseq (psep_emp_right _).mpr) (by simp [be16Bytes])
+    rw [hoffP_eq, List.length_map] at hrb
+    have hlen2 : (be16Bytes v).length = 2 := by simp [be16Bytes]
+    refine ⟨fun h => absurd h (by decide), Or.inr ⟨_, _, rfl⟩,
+      ⟨⟨bp, offP, rfl, by congr 2; omega⟩, hlen2 ▸ readable_of_readBytes_bytes hrb⟩,
+      hfr, hkept_frame hdisj hfr⟩
+  · -- 7. nghttp3_put_uvarint
     rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
     obtain ⟨v, rfl⟩ := hty u64Ty nArg (List.Mem.tail _ (List.Mem.head _))
     have hcall : ∃ s, callState prog env m os "nghttp3_put_uvarint" [p, .int .u64 v] = some s := by
@@ -646,5 +821,39 @@ theorem conv_calls {gb sb str eb prog env m0 os0}
       putUvarintLen (UInt64.ofBitVec v)
     simp [UInt64.toNat, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt (by omega : putUvarintLen (UInt64.ofBitVec v) < 2 ^ 64)]
+  · -- 9. nghttp3_ord_stream_id
+    obtain ⟨sidArg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+    obtain ⟨v, rfl⟩ := hty (.typedef "int64_t" (.int .i64)) sidArg (List.Mem.head _)
+    have hcall : ∃ s, callState prog env m os "nghttp3_ord_stream_id" [.int .i64 v] = some s := by
+      unfold callState; rw [hpOrd]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hd : stepDet prog strict s = some (.callFn "nghttp3_ord_stream_id"
+        (.fnPtr u64Ty [.typedef "int64_t" (.int .i64)] false)
+        [(.int .i64 v, .void)]
+        [] .returnVal env [] m os (.stop u64Ty)) := by
+      unfold callState at hcall; rw [hpOrd] at hcall; injection hcall with hs; subst hs; rfl
+    have hco : coerceCallArgs m [.typedef "int64_t" (.int .i64)] false [(.int .i64 v, .void)] =
+        some [.int .i64 v] := by
+      simp [coerceCallArgs, castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast]
+    have hwp_all : ∀ n, WP prog strict ngExtNoAlloc n s
+        (fun rv m' _ => PCMSt m' pemp (frameHalfPCM m (writes [])) ∧ ∃ w : BitVec 64, rv = .int .u64 w) := by
+      intro n
+      have hOrdValid := PCMBodyValid.to_fnValid hfOrd ⟨rfl, rfl, rfl⟩
+        (fun i => ord_stream_id_body (prog := prog) (cfg := strict) (ext := ngExtNoAlloc) (n := i)) n
+      refine wp_of_callState hd hOrdValid rfl hco
+        (g := (v : BitVec 64)) ((of_frameHalf_emp m (writes [])).intro_pure_only rfl) trivial rfl ?_
+      intro rv m' os' hsPost _
+      obtain ⟨⟨w, hrv⟩, hsPost'⟩ := hsPost.elim_pure_only; subst hrv
+      exact ⟨_, castVal_u64_self m' u64Ty rfl w, hsPost', w, rfl⟩
+    obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
+    have hsafe := PCM.safe_of_safe_restrict hsafeR
+    have hterm := terminatesSafely_of_safe_call (fun _ => false) hd hfOrd (by decide)
+      (by intro p hp; rfl) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h) hsafe
+    refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
+    obtain ⟨_, ⟨w, rfl⟩, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
+    have hfr0 : FramePreserved m m' (nghttp3_ord_stream_id_contract.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m [.int .i64 v]) :=
+      ⟨fun b hb _ => hfr.1 b hb (by simp [writes]), fun b blk h1 h2 _ => hfr.2 b blk h1 h2 (by simp [writes])⟩
+    exact ⟨fun h => absurd h (by decide), ⟨w, rfl⟩, trivial, hfr0, hkept_empty hfr⟩
 
 end Nghttp3.Proof.Conv

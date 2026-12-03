@@ -1,4 +1,5 @@
 import Nghttp3.Code.lib.«nghttp3_str.h»
+import Nghttp3.Contract
 
 /-! Byte copy and ASCII lowercasing from nghttp3 upstream main (`lib/nghttp3_str.c`).
 Copyright 2019 nghttp3, 2017 ngtcp2, and 2012 nghttp2 contributors, MIT license. -/
@@ -7,11 +8,19 @@ namespace Nghttp3.Str
 
 open C99 Machine
 
+c_spec_lib C99.Spec
+c_spec_pred separated_slices [] := Nghttp3.Spec.SeparatedSlices
+c_spec_pred ptr_add_val [] := Nghttp3.Spec.PtrAddVal
+
 c_tu_begin strTU "lib/nghttp3_str.c"
 c_include_local "nghttp3_str.h"
 c_include "string.h"
 
-c_fn uint8_t *nghttp3_cpymem(uint8_t *dest, const uint8_t *src, size_t n) {
+c_fn uint8_t *nghttp3_cpymem(uint8_t *dest, const uint8_t *src, size_t n)
+  requires writable(dest, n) && readable(src, n) && separated_slices(dest, n.toNat, src, n.toNat) && disjoint_owned(dest);
+  modifies dest;
+  ensures ptr_add_val(dest, n.toNat, ret) && readable(dest, n);
+{
   memcpy(dest, src, n);
   return dest + n;
 }
@@ -51,7 +60,11 @@ c_global const uint8_t nghttp3_downcase_tbl[256] = {
   0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF
 };
 
-c_fn void nghttp3_downcase(uint8_t *s, size_t len) {
+c_fn void nghttp3_downcase(uint8_t *s, size_t len)
+  requires len == 0 || (writable(s, len) && readable(s, len) && disjoint_owned(s));
+  modifies s;
+  ensures len == 0 || readable(s, len);
+{
   size_t i;
   for (i = 0; i < len; ++i) {
     s[i] = nghttp3_downcase_tbl[s[i]];

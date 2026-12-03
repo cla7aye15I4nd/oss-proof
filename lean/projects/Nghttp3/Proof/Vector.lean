@@ -1,11 +1,11 @@
-import Nghttp3.Safety
+import Nghttp3.Proof.Init
 import Nghttp3.Code.lib.«nghttp3_vec.c»
 import VCGen.Call
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof.Vector
 
-open C99 C99.Sem C99.Spec C99.Proof Machine VCGen VCGen.Call Nghttp3.Spec Nghttp3.Vec
+open C99 C99.Sem C99.Spec C99.Proof Machine VCGen VCGen.Call Nghttp3.Spec Nghttp3.Vec Nghttp3.Proof
 
 private abbrev vecTy := CTy.typedef "nghttp3_vec" (.structTy "nghttp3_vec")
 private abbrev sizeTy := CTy.typedef "size_t" (.int .u64)
@@ -622,5 +622,188 @@ theorem uvarint_body (prog : Prog) (dest p : Val) (n : BitVec IntKind.u64.bits)
       refine ⟨⟨dblk, hdb⟩, ⟨_, rfl⟩, ?_⟩
       rw [hm1]
       exact Or.inl ⟨hle, db, doff, m1, rfl, hm1, fun _ => by simp [SymState.exitFn_of_stack_nil]⟩
+
+/-! ## 3. `Goal.safety` Bridge (`vec_calls`) -/
+
+private theorem vecNatSum_toBitVec (mem : Mem) (p : Val) :
+    ∀ k, BitVec.ofNat 64 (vecNatSum mem p k) = vecSum mem p k
+  | 0 => rfl
+  | k + 1 => by
+    unfold vecNatSum vecSum
+    have ih := vecNatSum_toBitVec mem p k
+    rw [← ih]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_add, BitVec.toNat_ofNat]
+
+private theorem writeVal_u64_post {m m1 : Mem} {db : BlockId} {doff : Int64} {v : BitVec IntKind.u64.bits}
+    (hw : writeVal m db doff resultTy (.int .u64 v) = some m1) :
+    readU64? m1 (.ptr db doff) = some v.toNat ∧ FramePreserved m m1 (writes [.ptr db doff]) := by
+  have hbv : BitVec.ofInt IntKind.u64.bits (v.toNat : Int) = v := by
+    apply BitVec.eq_of_toNat_eq
+    have hlt : v.toNat < 2 ^ 64 := v.isLt
+    simp only [BitVec.toNat_ofInt, IntKind.bits]; omega
+  unfold writeVal at hw
+  simp only [CTy.unqual, CTy.intKind?, CTy.isConst, bind, Option.bind,
+    show IntKind.u64.align = 8 from rfl, Bool.not_false, valAsInt?, IntKind.signed,
+    Bool.false_eq_true, ↓reduceIte, hbv] at hw
+  cases hmb : m.blocks db with
+  | none => simp [hmb] at hw
+  | some blk =>
+    simp only [hmb] at hw
+    cases hal : Mem.isAligned blk doff 8 with
+    | false => simp [hal, guard] at hw
+    | true =>
+      simp only [hal, guard_true] at hw
+      have hwb : m.writeBytes db doff (Mem.encodeInt .u64 v) = some m1 := hw
+      have hne : ∀ x, x ≠ db → m1.blocks x = m.blocks x := fun x hx => writeBytes_blocks_ne hwb hx
+      have hfr : FramePreserved m m1 (writes [.ptr db doff]) := by
+        constructor
+        · intro x _ hnot
+          exact hne x (fun h => hnot ⟨.ptr db doff, List.Mem.head _, by subst h; rfl⟩)
+        · intro x blkx habs hpres hnot
+          rw [hne x (fun h => hnot ⟨.ptr db doff, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
+          cases hpres
+      refine ⟨?_, hfr⟩
+      unfold readU64? readVal
+      simp only [CTy.unqual, CTy.intKind?, bind, Option.bind, show IntKind.u64.align = 8 from rfl,
+        show IntKind.u64.bytes = 8 from rfl]
+      unfold Mem.writeBytes at hwb
+      split at hwb
+      · rename_i hnone; rw [hmb] at hnone; cases hnone
+      · rename_i blk0 hsome
+        rw [hmb] at hsome; injection hsome with hbeq; subst hbeq
+        split at hwb
+        · rename_i hcond
+          injection hwb with hm1
+          have hlen8 : (Mem.encodeInt .u64 v).length = 8 := by simp [Mem.encodeInt, IntKind.bytes, IntKind.bits]
+          simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+          let newBytes : Nat → MemByte := fun i =>
+            if doff.toInt.toNat ≤ i ∧ i < doff.toInt.toNat + (Mem.encodeInt .u64 v).length then
+              (Mem.encodeInt .u64 v)[i - doff.toInt.toNat]?.getD .undef
+            else blk.bytes i
+          let blk1 : Block := { blk with bytes := newBytes }
+          have hb1 : m1.blocks db = some blk1 := by
+            rw [← hm1]; simp [blk1, newBytes]
+          have hal1 : Mem.isAligned blk1 doff 8 = true := hal
+          have hrb1 : m1.readBytes db doff 8 = some (Mem.encodeInt .u64 v) := by
+            unfold Mem.readBytes
+            rw [hb1]
+            have hin8 : Mem.inBounds blk1 doff 8 = true := by
+              change Mem.inBounds blk doff 8 = true
+              simpa [hlen8] using hcond.2
+            simp only [hin8, guard_true, bind, Option.bind, pure, Pure.pure, Option.some.injEq]
+            apply List.ext_getElem
+            · simp [hlen8]
+            · intro i h1 h2
+              simp only [List.length_map, List.length_range] at h1
+              simp only [List.getElem_map, List.getElem_range, blk1, newBytes, hlen8]
+              have hcondI : doff.toInt.toNat ≤ doff.toInt.toNat + i ∧ doff.toInt.toNat + i < doff.toInt.toNat + 8 := by omega
+              simp only [hcondI, and_self, ↓reduceIte, Nat.add_sub_cancel_left]
+              have hlt : i < (Mem.encodeInt .u64 v).length := by omega
+              simp [List.getElem?_eq_getElem hlt]
+          have hdec : Mem.decodeInt .u64 (Mem.encodeInt .u64 v) = some v := decodeInt_encodeInt .u64 v
+          simp only [hb1, hal1, guard_true, hrb1, hdec, pure, Pure.pure]
+        · cases hwb
+
+theorem vec_calls {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    {c} (hc : c ∈ Nghttp3.Vec.vecTUContracts)
+    {m} (kept : GlobalsKept os0.errnoBlk m0 m) {os args}
+    (hlen : args.length = c.paramTys.length)
+    (hty : ∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v)
+    (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    ∃ s, callState prog env m os c.fnName args = some s ∧
+      Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
+        (c.fnName = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+          (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+          rv = .ptr b 0) ∧ ValHasCTy c.retTy rv ∧
+        c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
+        FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
+        GlobalsKept os0.errnoBlk m0 m' := by
+  obtain ⟨hfLen, hpLen, hsz, hlay⟩ := vec_link hi
+  obtain ⟨_, ⟨_, _, _, _, hfUv, hpUv, _, _, _, _, _⟩, _⟩ := wave6_protos hi
+  change c ∈ [nghttp3_vec_len_contract, nghttp3_vec_len_uvarint_contract] at hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · -- 1. `nghttp3_vec_len`
+    rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
+    have hp_ty := hty _ _ (List.Mem.head _)
+    obtain ⟨n, rfl⟩ := hty sizeTy nArg (List.Mem.tail _ (List.Mem.head _))
+    have hcall : ∃ s, callState prog env m os "nghttp3_vec_len" [p, .int .u64 n] = some s := by
+      unfold callState; rw [hpLen]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have wp := WPTerm.callState_of_vcFn (fn := vecTU_fn_nghttp3_vec_len) hfLen hpLen rfl (erase_annotateCStmt _ _)
+      (fun param h => by
+        change param ∈ [⟨"vec", _⟩, ⟨"n", _⟩] at h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => ⟨_, h.1⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+      (body prog p n m os hpre hsz hlay) rfl
+      (fun pv h => by
+        change pv ∈ [(⟨"vec", _⟩, p), (⟨"n", _⟩, .int .u64 n)] at h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl
+        · exact valScalarTyped_of_valHasCTy rfl hp_ty
+        · exact ⟨n, rfl⟩)
+      ⟨rfl, rfl, rfl⟩ hcall
+    refine ⟨wp.safe, wp.terminatesSafely, fun rv m' os' hr => ?_⟩
+    obtain ⟨rfl, unchanged⟩ := wp.post hr
+    refine ⟨fun h => absurd h (by decide), ⟨_, rfl⟩, rfl,
+      FramePreserved.of_unchanged (fun b _ => unchanged b),
+      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
+  · -- 2. `nghttp3_vec_len_uvarint`
+    rcases args with _ | ⟨dest, _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩⟩ <;> try cases hlen
+    have hp_ty := hty _ _ (List.Mem.tail _ (List.Mem.head _))
+    obtain ⟨n, rfl⟩ := hty sizeTy nArg (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
+    obtain ⟨hvalid, ⟨db, doff, dblk, rfl, hdb, hrwd, hind, hald⟩, hdisj⟩ := hpre
+    have hszU64 : sizeofTy prog.tags (.int .u64) = 8 := by simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+    have halU64 : alignofTy prog.tags (.int .u64) = 8 := by simp only [alignofTy, alignofAux, IntKind.align, IntKind.bytes, IntKind.bits]
+    rw [hszU64] at hind; rw [halU64] at hald
+    have hcall : ∃ s, callState prog env m os "nghttp3_vec_len_uvarint" [.ptr db doff, p, .int .u64 n] = some s := by
+      unfold callState; rw [hpUv]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have wp := WPTerm.callState_of_vcFn (fn := vecTU_fn_nghttp3_vec_len_uvarint) hfUv hpUv rfl (erase_annotateCStmt _ _)
+      (fun param h => by
+        change param ∈ [⟨"dest", _⟩, ⟨"vec", _⟩, ⟨"n", _⟩] at h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => by rcases h with ⟨_, hrv, _⟩ | ⟨_, hrv, _⟩ <;> exact ⟨_, hrv⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => by
+        rcases h with ⟨h1, h2, db', doff', m1, h3, h4, h5⟩ | ⟨h1, h2, h3⟩
+        · exact Or.inl ⟨h1, h2, db', doff', m1, h3, h4, fun x => (heq x).trans (h5 x)⟩
+        · exact Or.inr ⟨h1, h2, fun x => (heq x).trans (h3 x)⟩)
+      (uvarint_body prog (.ptr db doff) p n m os hvalid (fun _ => ⟨db, doff, dblk, rfl, hdb, hrwd, hind, hald⟩) hsz hlay) rfl
+      (fun pv h => by
+        change pv ∈ [(⟨"dest", _⟩, .ptr db doff), (⟨"vec", _⟩, p), (⟨"n", _⟩, .int .u64 n)] at h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl | rfl
+        · exact Or.inr ⟨db, doff, rfl⟩
+        · exact valScalarTyped_of_valHasCTy rfl hp_ty
+        · exact ⟨n, rfl⟩)
+      ⟨rfl, rfl, rfl⟩ hcall
+    refine ⟨wp.safe, wp.terminatesSafely, fun rv m' os' hr => ?_⟩
+    rcases wp.post hr with ⟨hle, rfl, db', doff', m1, hpeq, hw1, heq1⟩ | ⟨_, rfl, hunch⟩
+    · injection hpeq with h1 h2; subst h1 h2
+      obtain ⟨hrd1, hfr1⟩ := writeVal_u64_post hw1
+      have hfr : FramePreserved m m' (writes [.ptr db doff]) := FramePreserved.of_blocks_eq heq1 hfr1
+      have hrd' : readU64? m' (.ptr db doff) = some (vecSum m p n.toNat).toNat := by
+        have heqR : readU64? m' (.ptr db doff) = readU64? m1 (.ptr db doff) := by
+          unfold readU64? readVal; simp only [CTy.unqual, CTy.intKind?, bind, Option.bind, Mem.readBytes, heq1]
+        rw [heqR, hrd1]
+        exact congrArg (fun x => some x.toNat) (vecNatSum_toBitVec m p n.toNat)
+      have kept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne hgk => by
+        have hnot : ¬ writes [.ptr db doff] x := by
+          rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+          exact hdisj x hqb ⟨blkx, hb0, hne, hgk⟩
+        have hpres := kept x blkx hb0 hne hgk
+        exact (hfr.1 x (by simp [hpres]) hnot).trans hpres
+      refine ⟨fun h => absurd h (by decide), ⟨0, rfl⟩, Or.inl ⟨rfl, hrd'⟩, hfr, kept'⟩
+    · refine ⟨fun h => absurd h (by decide), ⟨_, rfl⟩, Or.inr ⟨rfl, hunch⟩,
+        FramePreserved.of_unchanged (fun x _ => hunch x),
+        fun x blkx hb0 hne hgk => (hunch x).trans (kept x blkx hb0 hne hgk)⟩
 
 end Nghttp3.Proof.Vector

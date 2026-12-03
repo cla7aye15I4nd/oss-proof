@@ -51,7 +51,8 @@ def allFiles : List C99.TU := contractedFiles ++ [
 
 def allContracts : List (C99.FnContract Unit) :=
   Version.versionTUContracts ++ Debug.debugTUContracts ++ Err.errTUContracts ++ Vec.vecTUContracts ++
-    Mem.memTUContracts ++ Buf.bufTUContracts ++ Conv.convTUContracts ++ Lib.Settings.settingsTUContracts ++
+    Mem.memTUContracts ++ Buf.bufTUContracts ++ Range.rangeTUContracts ++ Opl.oplTUContracts ++
+    Str.strTUContracts ++ Conv.convTUContracts ++ Lib.Settings.settingsTUContracts ++
     Lib.Rcbuf.rcbufTUContracts ++ Lib.Http.httpTUContracts
 
 end Nghttp3

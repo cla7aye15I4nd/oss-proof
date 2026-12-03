@@ -1996,10 +1996,54 @@ theorem rcbuf_calls {gb sb str eb prog env m0 os0}
     ⟨_, _, hfMF, hpMF, hfDF, hfFree, hpFree, _, _, hstat, hgenv, henum⟩,
     ⟨hszR, halR, hflM, hflB, hflL, hflR, hlay_ud, _, hlay_free⟩⟩ := rcbuf_link hi
   obtain ⟨hlay_m, hlay_c, hlay_r, _⟩ := mem_fn_layouts hi
-  change c ∈ [nghttp3_rcbuf_incref_contract, nghttp3_rcbuf_decref_contract,
+  change c ∈ [nghttp3_rcbuf_del_contract, nghttp3_rcbuf_incref_contract, nghttp3_rcbuf_decref_contract,
     nghttp3_rcbuf_get_buf_contract, nghttp3_rcbuf_is_static_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl | rfl
+  rcases hc with rfl | rfl | rfl | rfl | rfl
+  · -- 0. `nghttp3_rcbuf_del`
+    rcases args with _ | ⟨p, _ | _⟩ <;> try cases hlen
+    obtain ⟨b, blk, mem, rfl, hnotOwn, hb, hheap, hrmem, hinfo⟩ := hpre
+    have hcall : ∃ s, callState prog env m os "nghttp3_rcbuf_del" [.ptr b 0] = some s := by
+      unfold callState; rw [hpDel]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hlkMF : (prog.fnStatics "nghttp3_rcbuf_del" ++ prog.globalEnv).lookup "nghttp3_mem_free" = none := by
+      rw [hstat, hgenv]; rfl
+    have hlkFree : (prog.fnStatics "default_free" ++ prog.globalEnv).lookup "free" = none := by
+      rw [hstat, hgenv]; rfl
+    have hwt := WPTerm.callState_of_vcFn (fn := rcbufTU_fn_nghttp3_rcbuf_del)
+      hfDel hpDel rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"rcbuf", .ptr rcbufTy⟩] at hq
+        rw [List.mem_singleton] at hq; subst hq; rfl)
+      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => by
+        rcases h with ⟨_, _, _, _, _, _, _, _, hfp⟩; exact hfp.1⟩)
+      (fun _ _ _ _ _ _ _ hnb_ext heq h => by
+        rcases h with ⟨b', blk', mem', h1, h2, h3, h4, h5, ⟨hrv, hos, hnb, hnull, hptr⟩⟩
+        exact ⟨b', blk', mem', h1, h2, h3, h4, h5,
+          ⟨hrv, hos, Nat.le_trans hnb hnb_ext, fun h0 x => (heq x).trans (hnull h0 x),
+           fun bx hbx => ⟨(heq bx).trans (hptr bx hbx).1, fun x hx => (heq x).trans ((hptr bx hbx).2 x hx)⟩⟩⟩)
+      (rcbuf_del_vcFn prog hfMF hpMF hfDF hfFree hpFree hlkMF hlkFree henum hflM hlay_ud hlay_m hlay_free hlay_c hlay_r) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"rcbuf", .ptr rcbufTy⟩, .ptr b 0)] at hpv
+        rw [List.mem_singleton] at hpv; subst hpv; exact Or.inr ⟨b, 0, rfl⟩)
+      ⟨b, blk, mem, rfl, hb, hheap, hrmem, hinfo⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨b', _, _, hargs', _, _, _, _, ⟨rfl, _, _, _, hptr⟩⟩ := hwt.post hstar
+    injection hargs' with h1; injection h1 with h1; subst h1
+    obtain ⟨hnone, hne⟩ := hptr b rfl
+    have hfr : FramePreserved m m' (writes [.ptr b 0]) := by
+      constructor
+      · intro x _ hnot
+        exact hne x (fun h => hnot ⟨.ptr b 0, List.Mem.head _, by subst h; rfl⟩)
+      · intro x blkx habs hpres hnot
+        rw [hne x (fun h => hnot ⟨.ptr b 0, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
+        cases hpres
+    have hkept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne0 hgk => by
+      have hxb : x ≠ b := fun h => by subst h; exact hnotOwn ⟨blkx, hb0, hne0, hgk⟩
+      exact (hne x hxb).trans (kept x blkx hb0 hne0 hgk)
+    refine ⟨fun h => absurd h (by decide), rfl,
+      ⟨(fun h => by cases h), (fun bx hbx => by injection hbx with hbx; subst hbx; exact hnone)⟩, hfr, hkept'⟩
   · -- 1. `nghttp3_rcbuf_incref`
     rcases args with _ | ⟨p, _ | _⟩ <;> try cases hlen
     have hp_ty := hty _ _ (List.Mem.head _)
