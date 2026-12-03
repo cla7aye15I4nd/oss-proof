@@ -1942,9 +1942,9 @@ c_fn static int strval2ADstrlen(struct berval * val, unsigned int flags, ber_len
     return (0);
   }
   end = val->bv_val + val->bv_len;
-  for (l = 0, p = val->bv_val; p < end && *p; p += cl) {
+  for (l = 0, p = val->bv_val; p < end; p += cl) {
     cl = (((cl = ((!(*(const unsigned char *)(p) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(p) ^ 128])) < 3 || (ldap_utf8_mintab[*(const unsigned char *)(p) & 31] & (p)[1])) ? cl : 0);
-    if (cl == 0) {
+    if (cl == 0 || cl > (ber_len_t)(end - p)) {
       return -1;
     } else
       if ((cl == 1) && ((((p[0]) == '/') || ((p[0]) == ',')) || ((p[0]) == '='))) {
@@ -1953,8 +1953,6 @@ c_fn static int strval2ADstrlen(struct berval * val, unsigned int flags, ber_len
         l += cl;
       }
   }
-  if (p > end)
-    return -1;
   *len = l;
   return (0);
 }
@@ -1963,16 +1961,16 @@ c_fn static int strval2ADstr(struct berval * val, char * str, unsigned int flags
   ber_len_t s;
   ber_len_t d;
   ber_len_t cl;
-  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "getdn.c", 2446, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "getdn.c", 2447, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "getdn.c", 2448, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "getdn.c", 2443, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "getdn.c", 2444, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "getdn.c", 2445, __PRETTY_FUNCTION__); }));
   if (val->bv_len == 0) {
     *len = 0;
     return (0);
   }
   for (s = 0, d = 0; s < val->bv_len; ) {
     cl = (((cl = ((!(*(const unsigned char *)(val->bv_val + s) & 128)) ? 1 : ldap_utf8_lentab[*(const unsigned char *)(val->bv_val + s) ^ 128])) < 3 || (ldap_utf8_mintab[*(const unsigned char *)(val->bv_val + s) & 31] & (val->bv_val + s)[1])) ? cl : 0);
-    if (cl == 0) {
+    if (cl == 0 || cl > val->bv_len - s) {
       return -1;
     } else
       if ((cl == 1) && ((((val->bv_val[s]) == '/') || ((val->bv_val[s]) == ',')) || ((val->bv_val[s]) == '='))) {
@@ -1992,17 +1990,17 @@ c_fn static int dn2domain(LDAPDN dn, struct berval * bv, int pos, int * iRDN) {
   int first = 1;
   ber_len_t l = 1;
   char * str;
-  ((void)(sizeof(((dn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (dn != ((void *)0)) { } else __assert_fail("dn != NULL", "getdn.c", 2495, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "getdn.c", 2496, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((iRDN != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (iRDN != ((void *)0)) { } else __assert_fail("iRDN != NULL", "getdn.c", 2497, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*iRDN >= 0) ? 1 : 0))), __c_stmt_expr({ if (*iRDN >= 0) { } else __assert_fail("*iRDN >= 0", "getdn.c", 2498, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((dn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (dn != ((void *)0)) { } else __assert_fail("dn != NULL", "getdn.c", 2492, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "getdn.c", 2493, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((iRDN != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (iRDN != ((void *)0)) { } else __assert_fail("iRDN != NULL", "getdn.c", 2494, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*iRDN >= 0) ? 1 : 0))), __c_stmt_expr({ if (*iRDN >= 0) { } else __assert_fail("*iRDN >= 0", "getdn.c", 2495, __PRETTY_FUNCTION__); }));
   str = bv->bv_val + pos;
   for (i = *iRDN; i >= 0; i.-) {
     LDAPRDN rdn;
     LDAPAVA * ava;
-    ((void)(sizeof(((dn[i] != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (dn[i] != ((void *)0)) { } else __assert_fail("dn[ i ] != NULL", "getdn.c", 2506, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((dn[i] != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (dn[i] != ((void *)0)) { } else __assert_fail("dn[ i ] != NULL", "getdn.c", 2503, __PRETTY_FUNCTION__); }));
     rdn = dn[i];
-    ((void)(sizeof(((rdn[0] != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rdn[0] != ((void *)0)) { } else __assert_fail("rdn[ 0 ] != NULL", "getdn.c", 2509, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((rdn[0] != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rdn[0] != ((void *)0)) { } else __assert_fail("rdn[ 0 ] != NULL", "getdn.c", 2506, __PRETTY_FUNCTION__); }));
     ava = rdn[0];
     if (!((rdn) && (rdn)[0] && !(rdn)[1] && ((rdn)[0]->la_flags & 1U) && ((rdn)[0]->la_attr.bv_len == 2) && (((rdn)[0]->la_attr.bv_val[0] == "dc"[0]) || ((rdn)[0]->la_attr.bv_val[0] == "DC"[0])) && (((rdn)[0]->la_attr.bv_val[1] == "dc"[1]) || ((rdn)[0]->la_attr.bv_val[1] == "DC"[1])))) {
       break;
@@ -2139,8 +2137,8 @@ c_fn static int rdn2DCEstr(LDAPRDN rdn, char * str, unsigned int flags, ber_len_
 c_fn static int rdn2UFNstrlen(LDAPRDN rdn, unsigned int flags, ber_len_t * len) {
   int iAVA;
   ber_len_t l = 0;
-  ((void)(sizeof(((rdn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rdn != ((void *)0)) { } else __assert_fail("rdn != NULL", "getdn.c", 2705, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "getdn.c", 2706, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rdn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rdn != ((void *)0)) { } else __assert_fail("rdn != NULL", "getdn.c", 2702, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "getdn.c", 2703, __PRETTY_FUNCTION__); }));
   *len = 0;
   for (iAVA = 0; rdn[iAVA]; iAVA++) {
     LDAPAVA * ava = rdn[iAVA];
@@ -2196,8 +2194,8 @@ c_fn static int rdn2UFNstr(LDAPRDN rdn, char * str, unsigned int flags, ber_len_
 c_fn static int rdn2ADstrlen(LDAPRDN rdn, unsigned int flags, ber_len_t * len) {
   int iAVA;
   ber_len_t l = 0;
-  ((void)(sizeof(((rdn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rdn != ((void *)0)) { } else __assert_fail("rdn != NULL", "getdn.c", 2786, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "getdn.c", 2787, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rdn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rdn != ((void *)0)) { } else __assert_fail("rdn != NULL", "getdn.c", 2783, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "getdn.c", 2784, __PRETTY_FUNCTION__); }));
   *len = 0;
   for (iAVA = 0; rdn[iAVA]; iAVA++) {
     LDAPAVA * ava = rdn[iAVA];
@@ -2251,7 +2249,7 @@ c_fn static int rdn2ADstr(LDAPRDN rdn, char * str, unsigned int flags, ber_len_t
 c_fn int ldap_rdn2str(LDAPRDN rdn, char * * str, unsigned int flags) {
   struct berval bv;
   int rc;
-  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "getdn.c", 2869, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "getdn.c", 2866, __PRETTY_FUNCTION__); }));
   if ((flags & 240U) == 240U) {
     return (-9);
   }
@@ -2268,7 +2266,7 @@ c_fn int ldap_rdn2bv_x(LDAPRDN rdn, struct berval * bv, unsigned int flags, void
   int rc;
   int back;
   ber_len_t l;
-  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "getdn.c", 2892, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "getdn.c", 2889, __PRETTY_FUNCTION__); }));
   bv->bv_len = 0;
   bv->bv_val = ((void *)0);
   if (rdn == ((void *)0)) {
@@ -2344,7 +2342,7 @@ c_fn int ldap_rdn2bv_x(LDAPRDN rdn, struct berval * bv, unsigned int flags, void
 c_fn int ldap_dn2str(LDAPDN dn, char * * str, unsigned int flags) {
   struct berval bv;
   int rc;
-  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "getdn.c", 3005, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((str != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (str != ((void *)0)) { } else __assert_fail("str != NULL", "getdn.c", 3002, __PRETTY_FUNCTION__); }));
   if ((flags & 240U) == 240U) {
     return (-9);
   }
@@ -2364,7 +2362,7 @@ c_fn int ldap_dn2bv_x(LDAPDN dn, struct berval * bv, unsigned int flags, void * 
   ber_len_t l;
   int (*sv2l)(struct berval *, unsigned int, ber_len_t *);
   int (*sv2s)(struct berval *, char *, unsigned int, ber_len_t *);
-  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "getdn.c", 3031, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "getdn.c", 3028, __PRETTY_FUNCTION__); }));
   bv->bv_len = 0;
   bv->bv_val = ((void *)0);
   do {
@@ -2404,7 +2402,7 @@ c_fn int ldap_dn2bv_x(LDAPDN dn, struct berval * bv, unsigned int flags, void * 
     }
     l += rdnl;
   }
-  ((void)(sizeof(((l == len) ? 1 : 0))), __c_stmt_expr({ if (l == len) { } else __assert_fail("l == len", "getdn.c", 3083, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((l == len) ? 1 : 0))), __c_stmt_expr({ if (l == len) { } else __assert_fail("l == len", "getdn.c", 3080, __PRETTY_FUNCTION__); }));
   bv->bv_len = len - 1;
   bv->bv_val[bv->bv_len] = '\x00';
   rc = 0;
@@ -2484,7 +2482,7 @@ c_fn int ldap_dn2bv_x(LDAPDN dn, struct berval * bv, unsigned int flags, void * 
     }
     l += rdnl;
   }
-  ((void)(sizeof(((l == len) ? 1 : 0))), __c_stmt_expr({ if (l == len) { } else __assert_fail("l == len", "getdn.c", 3237, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((l == len) ? 1 : 0))), __c_stmt_expr({ if (l == len) { } else __assert_fail("l == len", "getdn.c", 3234, __PRETTY_FUNCTION__); }));
   bv->bv_len = len;
   bv->bv_val[bv->bv_len] = '\x00';
   rc = 0;

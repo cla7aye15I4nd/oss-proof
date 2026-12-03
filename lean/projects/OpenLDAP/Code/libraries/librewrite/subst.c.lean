@@ -477,6 +477,10 @@ c_fn int rewrite_subst_apply(struct rewrite_info * info, struct rewrite_op * op,
     break;
     }
     if (rc != 0) {
+      if (submatch[n].bv_val != ((void *)0)) {
+        ber_memfree(submatch[n].bv_val);
+        submatch[n].bv_val = ((void *)0);
+      }
       rc = (-1);
       goto cleanup;
     }
@@ -519,8 +523,8 @@ c_fn int rewrite_subst_apply(struct rewrite_info * info, struct rewrite_op * op,
 c_fn int rewrite_subst_destroy(struct rewrite_subst * * psubst) {
   int n;
   struct rewrite_subst * subst;
-  ((void)(sizeof(((psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (psubst != ((void *)0)) { } else __assert_fail("psubst != NULL", "subst.c", 490, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*psubst != ((void *)0)) { } else __assert_fail("*psubst != NULL", "subst.c", 491, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (psubst != ((void *)0)) { } else __assert_fail("psubst != NULL", "subst.c", 494, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*psubst != ((void *)0)) { } else __assert_fail("*psubst != NULL", "subst.c", 495, __PRETTY_FUNCTION__); }));
   subst = *psubst;
   for (n = 0; n < subst->lt_num_submatch; n++) {
     if (subst->lt_subs[n].bv_val) {

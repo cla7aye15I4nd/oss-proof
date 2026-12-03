@@ -445,6 +445,9 @@ c_fn int rewrite_context_apply(struct rewrite_info * info, struct rewrite_op * o
   }
   rc_end_of_context:
   ;
+  if (s != string && s != res) {
+    ber_memfree(s);
+  }
   *result = res;
   do {
     if ((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))) & ((1)))
@@ -452,24 +455,24 @@ c_fn int rewrite_context_apply(struct rewrite_info * info, struct rewrite_op * o
     if (ldap_syslog & ((1)))
       syslog(((ldap_syslog_level)), "==> rewrite_context_apply [depth=%d] res={%d,'%s'}\x0a", op->lo_depth, return_code, (res ? res : "NULL"));
   } while (0);
-  ((void)(sizeof(((op->lo_depth > 0) ? 1 : 0))), __c_stmt_expr({ if (op->lo_depth > 0) { } else __assert_fail("op->lo_depth > 0", "context.c", 423, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((op->lo_depth > 0) ? 1 : 0))), __c_stmt_expr({ if (op->lo_depth > 0) { } else __assert_fail("op->lo_depth > 0", "context.c", 426, __PRETTY_FUNCTION__); }));
   op->lo_depth.-;
   return return_code;
 }
 
 c_fn void rewrite_context_free(void * tmp) {
   struct rewrite_context * context = (struct rewrite_context *)tmp;
-  ((void)(sizeof(((tmp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (tmp != ((void *)0)) { } else __assert_fail("tmp != NULL", "context.c", 436, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((tmp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (tmp != ((void *)0)) { } else __assert_fail("tmp != NULL", "context.c", 439, __PRETTY_FUNCTION__); }));
   rewrite_context_destroy(&context);
 }
 
 c_fn int rewrite_context_destroy(struct rewrite_context * * pcontext) {
   struct rewrite_context * context;
   struct rewrite_rule * r;
-  ((void)(sizeof(((pcontext != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pcontext != ((void *)0)) { } else __assert_fail("pcontext != NULL", "context.c", 449, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*pcontext != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pcontext != ((void *)0)) { } else __assert_fail("*pcontext != NULL", "context.c", 450, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((pcontext != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pcontext != ((void *)0)) { } else __assert_fail("pcontext != NULL", "context.c", 452, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*pcontext != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pcontext != ((void *)0)) { } else __assert_fail("*pcontext != NULL", "context.c", 453, __PRETTY_FUNCTION__); }));
   context = *pcontext;
-  ((void)(sizeof(((context->lc_rule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (context->lc_rule != ((void *)0)) { } else __assert_fail("context->lc_rule != NULL", "context.c", 454, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((context->lc_rule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (context->lc_rule != ((void *)0)) { } else __assert_fail("context->lc_rule != NULL", "context.c", 457, __PRETTY_FUNCTION__); }));
   for (r = context->lc_rule->lr_next; r; ) {
     struct rewrite_rule * cr = r;
     r = r->lr_next;
@@ -477,7 +480,7 @@ c_fn int rewrite_context_destroy(struct rewrite_context * * pcontext) {
   }
   ber_memfree(context->lc_rule);
   context->lc_rule = ((void *)0);
-  ((void)(sizeof(((context->lc_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (context->lc_name != ((void *)0)) { } else __assert_fail("context->lc_name != NULL", "context.c", 466, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((context->lc_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (context->lc_name != ((void *)0)) { } else __assert_fail("context->lc_name != NULL", "context.c", 469, __PRETTY_FUNCTION__); }));
   ber_memfree(context->lc_name);
   context->lc_name = ((void *)0);
   ber_memfree(context);

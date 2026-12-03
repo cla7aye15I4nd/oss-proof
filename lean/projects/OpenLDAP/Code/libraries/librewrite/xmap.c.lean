@@ -451,11 +451,14 @@ c_fn struct rewrite_map * rewrite_xmap_parse(struct rewrite_info * info, const c
         }
         rc = ldap_url_parse(url, &lud);
         ber_memfree(url);
-        if (rc != 0) {
+        if (rc != 0 || lud->lud_filter == ((void *)0) || lud->lud_attrs == ((void *)0) || lud->lud_attrs[0] == ((void *)0)) {
+          if (rc == 0) {
+            ldap_free_urldesc(lud);
+          }
           ber_memfree(map);
           return ((void *)0);
         }
-        ((void)(sizeof(((lud != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (lud != ((void *)0)) { } else __assert_fail("lud != NULL", "xmap.c", 217, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((lud != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (lud != ((void *)0)) { } else __assert_fail("lud != NULL", "xmap.c", 222, __PRETTY_FUNCTION__); }));
         map->lm_union._lm_args = (void *)lud;
         map->lm_type = 3;
         if (ldap_pvt_thread_mutex_init(&map->lm_mutex)) {
@@ -471,11 +474,11 @@ c_fn struct rewrite_map * rewrite_xmap_parse(struct rewrite_info * info, const c
 
 c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, struct rewrite_map * map, struct berval * key, struct berval * val) {
   int rc = 0;
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "xmap.c", 255, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((op != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (op != ((void *)0)) { } else __assert_fail("op != NULL", "xmap.c", 256, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((map != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (map != ((void *)0)) { } else __assert_fail("map != NULL", "xmap.c", 257, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((key != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (key != ((void *)0)) { } else __assert_fail("key != NULL", "xmap.c", 258, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "xmap.c", 259, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "xmap.c", 260, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((op != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (op != ((void *)0)) { } else __assert_fail("op != NULL", "xmap.c", 261, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((map != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (map != ((void *)0)) { } else __assert_fail("map != NULL", "xmap.c", 262, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((key != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (key != ((void *)0)) { } else __assert_fail("key != NULL", "xmap.c", 263, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "xmap.c", 264, __PRETTY_FUNCTION__); }));
   val->bv_val = ((void *)0);
   val->bv_len = 0;
   switch (map->lm_type) {
@@ -516,7 +519,7 @@ c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, 
         char * p;
         int blen;
         blen = strlen(buf);
-        if (buf[blen - 1] == '\x0a') {
+        if (blen > 0 && buf[blen - 1] == '\x0a') {
           buf[blen - 1] = '\x00';
         }
         p = strtok(buf, " ");
@@ -550,7 +553,7 @@ c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, 
       LDAPURLDesc * lud = (LDAPURLDesc *)map->lm_union._lm_args;
       int attrsonly = 0;
       char * * values;
-      ((void)(sizeof(((lud != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (lud != ((void *)0)) { } else __assert_fail("lud != NULL", "xmap.c", 377, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((lud != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (lud != ((void *)0)) { } else __assert_fail("lud != NULL", "xmap.c", 382, __PRETTY_FUNCTION__); }));
       ld = ldap_init(lud->lud_host, lud->lud_port);
       if (ld == ((void *)0)) {
         rc = 80;
@@ -605,8 +608,8 @@ c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, 
 
 c_fn int rewrite_xmap_destroy(struct rewrite_map * * pmap) {
   struct rewrite_map * map;
-  ((void)(sizeof(((pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pmap != ((void *)0)) { } else __assert_fail("pmap != NULL", "xmap.c", 452, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pmap != ((void *)0)) { } else __assert_fail("*pmap != NULL", "xmap.c", 453, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pmap != ((void *)0)) { } else __assert_fail("pmap != NULL", "xmap.c", 457, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pmap != ((void *)0)) { } else __assert_fail("*pmap != NULL", "xmap.c", 458, __PRETTY_FUNCTION__); }));
   map = *pmap;
   switch (map->lm_type) {
   case 2:
