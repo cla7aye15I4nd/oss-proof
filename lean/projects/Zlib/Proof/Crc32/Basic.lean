@@ -1321,7 +1321,7 @@ private theorem pureEval_crcb {prog env m tbl b_tbl w b_w ty_w} {row : Nat} {wbv
         crcConstTy (idxBv.toNat : Int) (.elements 256) false =
         some (.ptr b_tbl (Int64.ofNat (1024 * row + 4 * idxBv.toNat))) := by
       simpa [Sem.evalSubscript, hfin] using hadd_el
-    simp only [Sem.stepExprPure, hdec_1d, hval, hchecked, hread_el, bind, Option.bind, pure, Pure.pure]
+    simp only [Sem.stepExprPure, hdec_1d, hval, Sem.subscriptAddress, hchecked, hread_el, bind, Option.bind, pure, Pure.pure]
   exact WPTerm.of_exprPure (by simp only [crcbExpr, Sem.stepExprPure, hbound]; rfl) (WPTerm.of_exprPure (by rfl) (WPTerm.of_exprPure hstep1
     (WPTerm.of_exprPure (by rfl)
       ((pureEval_lit (val := (row : Int)) (k := .i32) (s := .none) (r := .dec)).run
