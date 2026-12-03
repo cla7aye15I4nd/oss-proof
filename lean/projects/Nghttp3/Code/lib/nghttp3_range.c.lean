@@ -53,7 +53,13 @@ c_fn int nghttp3_range_eq(const nghttp3_range *a, const nghttp3_range *b)
 }
 
 c_fn void nghttp3_range_cut(nghttp3_range *left, nghttp3_range *right,
-                            const nghttp3_range *a, const nghttp3_range *b) {
+                            const nghttp3_range *a, const nghttp3_range *b)
+  requires valid(left) && valid(right) && disjoint_owned(left, right);
+  requires initialized(a->begin) && initialized(a->end) && initialized(b->begin) && initialized(b->end);
+  requires lean(Nghttp3.Spec.SeparatedSlices left 16 right 16 ∧ Nghttp3.Spec.SeparatedSlices left 16 a 16 ∧ Nghttp3.Spec.SeparatedSlices left 16 b 16);
+  modifies left, right;
+  ensures lean(C99.Spec.readField? tags m' left "nghttp3_range" "begin" = C99.Spec.readField? tags m a "nghttp3_range" "begin" ∧ C99.Spec.readField? tags m' left "nghttp3_range" "end" = C99.Spec.readField? tags m b "nghttp3_range" "begin" ∧ C99.Spec.readField? tags m' right "nghttp3_range" "begin" = C99.Spec.readField? tags m b "nghttp3_range" "end" ∧ C99.Spec.readField? tags m' right "nghttp3_range" "end" = C99.Spec.readField? tags m a "nghttp3_range" "end");
+{
   uint64_t l_begin = a->begin;
   uint64_t l_end = b->begin;
   uint64_t r_begin;

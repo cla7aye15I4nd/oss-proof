@@ -390,17 +390,21 @@ c_proto const char * ossl_pkcs7_ctx_get0_propq(const PKCS7_CTX * ctx);
 c_fn PKCS12_SAFEBAG * PKCS12_item_pack_safebag(void * obj, const ASN1_ITEM * it, int nid1, int nid2) {
   PKCS12_BAGS * bag;
   PKCS12_SAFEBAG * safebag;
+  if ((nid1 != 158 && nid1 != 160 && nid1 != 159) || (nid2 != 152 && nid2 != 153 && nid2 != 154)) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 30, __func__), ERR_set_error)((35), (112), ((void *)0));
+    return ((void *)0);
+  }
   if ((bag = PKCS12_BAGS_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 27, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 34, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   bag->type = OBJ_nid2obj(nid1);
   if (!ASN1_item_pack(obj, it, &bag->value.octet)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 32, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 39, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if ((safebag = PKCS12_SAFEBAG_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 36, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 43, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   safebag->value.bag = bag;
@@ -414,16 +418,16 @@ c_fn PKCS12_SAFEBAG * PKCS12_item_pack_safebag(void * obj, const ASN1_ITEM * it,
 c_fn PKCS7 * PKCS12_pack_p7data(struct stack_st_PKCS12_SAFEBAG * sk) {
   PKCS7 * p7;
   if ((p7 = PKCS7_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 54, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 61, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   p7->type = OBJ_nid2obj(21);
   if ((p7->d.data = ASN1_OCTET_STRING_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 59, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 66, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (!ASN1_item_pack(sk, (PKCS12_SAFEBAGS_it()), &p7->d.data)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 64, __func__), ERR_set_error)((35), (100), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 71, __func__), ERR_set_error)((35), (100), ((void *)0));
     goto err;
   }
   return p7;
@@ -434,11 +438,11 @@ c_fn PKCS7 * PKCS12_pack_p7data(struct stack_st_PKCS12_SAFEBAG * sk) {
 
 c_fn struct stack_st_PKCS12_SAFEBAG * PKCS12_unpack_p7data(PKCS7 * p7) {
   if (!(OBJ_obj2nid((p7)->type) == 21)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 78, __func__), ERR_set_error)((35), (121), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 85, __func__), ERR_set_error)((35), (121), ((void *)0));
     return ((void *)0);
   }
   if (p7->d.data == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 83, __func__), ERR_set_error)((35), (101), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 90, __func__), ERR_set_error)((35), (101), ((void *)0));
     return ((void *)0);
   }
   return ASN1_item_unpack_ex(p7->d.data, (PKCS12_SAFEBAGS_it()), ossl_pkcs7_ctx_get0_libctx(&p7->ctx), ossl_pkcs7_ctx_get0_propq(&p7->ctx));
@@ -449,11 +453,11 @@ c_fn PKCS7 * PKCS12_pack_p7encdata_ex(int pbe_nid, const char * pass, int passle
   X509_ALGOR * pbe;
   EVP_CIPHER * pbe_ciph = ((void *)0);
   if ((p7 = PKCS7_new_ex(ctx, propq)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 104, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 111, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if (!PKCS7_set_type(p7, 26)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 108, __func__), ERR_set_error)((35), (120), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 115, __func__), ERR_set_error)((35), (120), ((void *)0));
     goto err;
   }
   ERR_set_mark();
@@ -465,14 +469,14 @@ c_fn PKCS7 * PKCS12_pack_p7encdata_ex(int pbe_nid, const char * pass, int passle
     pbe = PKCS5_pbe_set_ex(pbe_nid, iter, salt, saltlen, ctx);
   }
   if (pbe == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 123, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 130, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   X509_ALGOR_free(p7->d.encrypted->enc_data->algorithm);
   p7->d.encrypted->enc_data->algorithm = pbe;
   ASN1_OCTET_STRING_free(p7->d.encrypted->enc_data->enc_data);
   if (!(p7->d.encrypted->enc_data->enc_data = PKCS12_item_i2d_encrypt_ex(pbe, (PKCS12_SAFEBAGS_it()), pass, passlen, bags, 1, ctx, propq))) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 131, __func__), ERR_set_error)((35), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 138, __func__), ERR_set_error)((35), (103), ((void *)0));
     goto err;
   }
   EVP_CIPHER_free(pbe_ciph);
@@ -491,7 +495,7 @@ c_fn struct stack_st_PKCS12_SAFEBAG * ossl_pkcs12_unpack_p7encdata_ex(PKCS7 * p7
   if (!(OBJ_obj2nid((p7)->type) == 26))
     return ((void *)0);
   if (p7->d.encrypted == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 160, __func__), ERR_set_error)((35), (101), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 167, __func__), ERR_set_error)((35), (101), ((void *)0));
     return ((void *)0);
   }
   return PKCS12_item_decrypt_d2i_ex(p7->d.encrypted->enc_data->algorithm, (PKCS12_SAFEBAGS_it()), pass, passlen, p7->d.encrypted->enc_data->enc_data, 1, libctx, propq);
@@ -502,6 +506,8 @@ c_fn struct stack_st_PKCS12_SAFEBAG * PKCS12_unpack_p7encdata(PKCS7 * p7, const 
 }
 
 c_fn PKCS8_PRIV_KEY_INFO * PKCS12_decrypt_skey_ex(const PKCS12_SAFEBAG * bag, const char * pass, int passlen, OSSL_LIB_CTX * ctx, const char * propq) {
+  if (bag == ((void *)0) || PKCS12_SAFEBAG_get_nid(bag) != 151 || bag->value.shkeybag == ((void *)0))
+    return ((void *)0);
   return PKCS8_decrypt_ex(bag->value.shkeybag, pass, passlen, ctx, propq);
 }
 
@@ -531,6 +537,10 @@ c_fn PKCS8_PRIV_KEY_INFO * PKCS12_decrypt_secretbag(const PKCS12_SAFEBAG * bag, 
 }
 
 c_fn int PKCS12_pack_authsafes(PKCS12 * p12, struct stack_st_PKCS7 * safes) {
+  if (p12 == ((void *)0) || p12->authsafes == ((void *)0) || !(OBJ_obj2nid((p12->authsafes)->type) == 21)) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 235, __func__), ERR_set_error)((35), (121), ((void *)0));
+    return 0;
+  }
   if (ASN1_item_pack(safes, (PKCS12_AUTHSAFES_it()), &p12->authsafes->d.data))
     return 1;
   return 0;
@@ -541,11 +551,11 @@ c_fn struct stack_st_PKCS7 * ossl_pkcs12_unpack_authsafes_ex(const PKCS12 * p12,
   PKCS7 * p7;
   int i;
   if (!(OBJ_obj2nid((p12->authsafes)->type) == 21)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 236, __func__), ERR_set_error)((35), (121), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 252, __func__), ERR_set_error)((35), (121), ((void *)0));
     return ((void *)0);
   }
   if (p12->authsafes->d.data == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 241, __func__), ERR_set_error)((35), (101), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_add.c", 257, __func__), ERR_set_error)((35), (101), ((void *)0));
     return ((void *)0);
   }
   p7s = ASN1_item_unpack_ex(p12->authsafes->d.data, (PKCS12_AUTHSAFES_it()), libctx, propq);

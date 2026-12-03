@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp3.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,8 @@ set_option maxHeartbeats 0
 namespace Nghttp3.Lib.Callbacks
 
 open C99
+
+c_spec_lib C99.Spec
 
 c_tu_begin callbacksTU "lib/nghttp3_callbacks.c"
 
@@ -158,7 +161,14 @@ c_fn static void callbacks_copy(nghttp3_callbacks * dest, const nghttp3_callback
   memcpy(dest, src, nghttp3_callbackslen_version(callbacks_version));
 }
 
-c_fn const nghttp3_callbacks * nghttp3_callbacks_convert_to_latest(nghttp3_callbacks * dest, int callbacks_version, const nghttp3_callbacks * src) {
+c_fn const nghttp3_callbacks * nghttp3_callbacks_convert_to_latest(nghttp3_callbacks * dest, int callbacks_version, const nghttp3_callbacks * src)
+  requires callbacks_version >= 1 && callbacks_version <= 4;
+  requires lean(C99.Spec.Writable m dest 160) && disjoint_owned(dest);
+  requires lean(∃ b off bs, src = Machine.Val.ptr b off ∧ m.readBytes b off (Nghttp3.Spec.callbacksLen callbacks_version.toInt) = some bs);
+  requires lean(Nghttp3.Spec.SeparatedSlices dest 160 src (Nghttp3.Spec.callbacksLen callbacks_version.toInt));
+  modifies dest;
+  ensures (callbacks_version == 4 ==> ret == src) && (callbacks_version != 4 ==> ret == dest && lean(∀ b1 o1 b2 o2 bs, dest = Machine.Val.ptr b1 o1 → src = Machine.Val.ptr b2 o2 → m.readBytes b2 o2 (Nghttp3.Spec.callbacksLen callbacks_version.toInt) = some bs → m'.readBytes b1 o1 160 = some (bs ++ List.replicate (160 - Nghttp3.Spec.callbacksLen callbacks_version.toInt) (.byte 0))));
+{
   if (callbacks_version == 4) {
     return src;
   }
@@ -167,12 +177,22 @@ c_fn const nghttp3_callbacks * nghttp3_callbacks_convert_to_latest(nghttp3_callb
   return dest;
 }
 
-c_fn void nghttp3_callbacks_convert_to_old(int callbacks_version, nghttp3_callbacks * dest, const nghttp3_callbacks * src) {
+c_fn void nghttp3_callbacks_convert_to_old(int callbacks_version, nghttp3_callbacks * dest, const nghttp3_callbacks * src)
+  requires callbacks_version >= 1 && callbacks_version <= 3;
+  requires lean(C99.Spec.Writable m dest (Nghttp3.Spec.callbacksLen callbacks_version.toInt)) && disjoint_owned(dest);
+  requires lean(∃ b off bs, src = Machine.Val.ptr b off ∧ m.readBytes b off (Nghttp3.Spec.callbacksLen callbacks_version.toInt) = some bs);
+  requires lean(Nghttp3.Spec.SeparatedSlices dest (Nghttp3.Spec.callbacksLen callbacks_version.toInt) src (Nghttp3.Spec.callbacksLen callbacks_version.toInt));
+  modifies dest;
+  ensures lean(∀ b1 o1 b2 o2 bs, dest = Machine.Val.ptr b1 o1 → src = Machine.Val.ptr b2 o2 → m.readBytes b2 o2 (Nghttp3.Spec.callbacksLen callbacks_version.toInt) = some bs → m'.readBytes b1 o1 (Nghttp3.Spec.callbacksLen callbacks_version.toInt) = some bs);
+{
   if (callbacks_version != 4) { } else { __assert_fail("callbacks_version != NGHTTP3_CALLBACKS_VERSION", __FILE__, 58, __PRETTY_FUNCTION__); }
   callbacks_copy(dest, src, callbacks_version);
 }
 
-c_fn size_t nghttp3_callbackslen_version(int callbacks_version) {
+c_fn size_t nghttp3_callbackslen_version(int callbacks_version)
+  requires callbacks_version >= 1 && callbacks_version <= 4;
+  ensures ret == (callbacks_version == 1 ? 120 : callbacks_version == 2 ? 144 : callbacks_version == 3 ? 152 : 160);
+{
   nghttp3_callbacks callbacks;
   switch (callbacks_version) {
   case 4:

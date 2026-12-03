@@ -388,13 +388,16 @@ c_fn X509_NAME_ENTRY * X509_NAME_ENTRY_create_by_OBJ(X509_NAME_ENTRY * * ne, con
 }
 
 c_fn int X509_NAME_ENTRY_set_object(X509_NAME_ENTRY * ne, const ASN1_OBJECT * obj) {
+  ASN1_OBJECT * new_obj;
   if ((ne == ((void *)0)) || (obj == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509name.c", 318, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509name.c", 320, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
+  if ((new_obj = OBJ_dup(obj)) == ((void *)0))
+    return 0;
   ASN1_OBJECT_free(ne->object);
-  ne->object = OBJ_dup(obj);
-  return ((ne->object == ((void *)0)) ? 0 : 1);
+  ne->object = new_obj;
+  return 1;
 }
 
 c_fn int X509_NAME_ENTRY_set_data(X509_NAME_ENTRY * ne, int type, const unsigned char * bytes, int len) {

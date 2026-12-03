@@ -163,6 +163,8 @@ c_proto extern ASN1_TYPE * ASN1_TYPE_new(void);
 
 c_proto extern void ASN1_TYPE_free(ASN1_TYPE * a);
 
+c_proto void ASN1_OBJECT_free(ASN1_OBJECT * a);
+
 c_proto ASN1_VALUE * ASN1_item_new(const ASN1_ITEM * it);
 
 c_proto void ASN1_item_free(ASN1_VALUE * val, const ASN1_ITEM * it);
@@ -700,43 +702,53 @@ c_fn BIO * ossl_cms_EncryptedContent_init_bio(CMS_EncryptedContentInfo * ec, con
 }
 
 c_fn int ossl_cms_EncryptedContent_init(CMS_EncryptedContentInfo * ec, const EVP_CIPHER * cipher, const unsigned char * key, size_t keylen, const CMS_CTX * cms_ctx) {
-  ec->cipher = cipher;
-  if (key) {
-    if ((ec->key = CRYPTO_malloc(keylen, "crypto/cms/cms_enc.c", 229)) == ((void *)0))
+  unsigned char * newkey = ((void *)0);
+  if (key != ((void *)0)) {
+    if ((newkey = CRYPTO_malloc(keylen, "crypto/cms/cms_enc.c", 230)) == ((void *)0))
       return 0;
-    memcpy(ec->key, key, keylen);
+    memcpy(newkey, key, keylen);
   }
+  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_enc.c", 234);
+  ec->key = newkey;
   ec->keylen = keylen;
-  if (cipher != ((void *)0))
+  ec->cipher = cipher;
+  if (cipher != ((void *)0)) {
+    ASN1_OBJECT_free(ec->contentType);
     ec->contentType = OBJ_nid2obj(21);
+  }
   return 1;
 }
 
 c_fn int CMS_EncryptedData_set1_key(CMS_ContentInfo * cms, const EVP_CIPHER * ciph, const unsigned char * key, size_t keylen) {
   CMS_EncryptedContentInfo * ec;
   if (!key || !keylen) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 245, __func__), ERR_set_error)((46), (130), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 251, __func__), ERR_set_error)((46), (130), ((void *)0));
     return 0;
   }
   if (ciph) {
     if ((EVP_CIPHER_get_flags(ciph) & 2097152) != 0) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 250, __func__), ERR_set_error)((46), (194), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 256, __func__), ERR_set_error)((46), (194), ((void *)0));
       return 0;
     }
-    if (cms->d.encryptedData != ((void *)0)) {
+    if (cms->d.other != ((void *)0)) {
+      if (OBJ_obj2nid(cms->contentType) != 26) {
+        (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 261, __func__), ERR_set_error)((46), (122), ((void *)0));
+        return 0;
+      }
       ASN1_item_free(((void *)(1 ? cms->d.encryptedData : (CMS_EncryptedData *)0)), (CMS_EncryptedData_it()));
       cms->d.encryptedData = ((void *)0);
     }
     cms->d.encryptedData = (CMS_EncryptedData *)ASN1_item_new((CMS_EncryptedData_it()));
     if (!cms->d.encryptedData) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 259, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 269, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
       return 0;
     }
+    ASN1_OBJECT_free(cms->contentType);
     cms->contentType = OBJ_nid2obj(26);
     cms->d.encryptedData->version = 0;
   } else
-    if (OBJ_obj2nid(cms->contentType) != 26) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 265, __func__), ERR_set_error)((46), (122), ((void *)0));
+    if (OBJ_obj2nid(cms->contentType) != 26 || cms->d.encryptedData == ((void *)0)) {
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_enc.c", 277, __func__), ERR_set_error)((46), (122), ((void *)0));
       return 0;
     }
   ec = cms->d.encryptedData->encryptedContentInfo;

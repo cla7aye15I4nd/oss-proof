@@ -23,7 +23,12 @@ c_fn void nghttp3_opl_init(nghttp3_opl *opl)
   opl->head = ((void *)0);
 }
 
-c_fn void nghttp3_opl_push(nghttp3_opl *opl, nghttp3_opl_entry *ent) {
+c_fn void nghttp3_opl_push(nghttp3_opl *opl, nghttp3_opl_entry *ent)
+  requires valid(opl) && valid(ent) && disjoint_owned(opl, ent) && initialized(opl->head);
+  requires lean(Nghttp3.Spec.SeparatedSlices opl 8 ent 8);
+  modifies opl, ent;
+  ensures opl->head == ent && lean(C99.Spec.readField? tags m' ent "nghttp3_opl_entry" "next" = C99.Spec.readField? tags m opl "nghttp3_opl" "head");
+{
   ent->next = opl->head;
   opl->head = ent;
 }

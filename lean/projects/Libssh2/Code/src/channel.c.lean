@@ -2494,7 +2494,12 @@ c_fn int ssh2_channel_free(LIBSSH2_CHANNEL * channel) {
     rc = ssh2_channel_close(channel);
     if (rc == (-37))
       return rc;
-  }
+  } else
+    if (!channel->local.close) {
+      channel->local.close = 1;
+      if (channel->close_cb)
+        (channel)->close_cb(session, &(session)->abstract, channel, &(channel)->abstract);
+    }
   channel->free_state = ssh2_NB_state_idle;
   if (channel->exit_signal)
     (session)->free(channel->exit_signal, &(session)->abstract);

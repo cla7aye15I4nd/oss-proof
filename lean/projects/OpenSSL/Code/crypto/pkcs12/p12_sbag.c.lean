@@ -599,14 +599,14 @@ c_fn int PKCS12_SAFEBAG_get_nid(const PKCS12_SAFEBAG * bag) {
 
 c_fn int PKCS12_SAFEBAG_get_bag_nid(const PKCS12_SAFEBAG * bag) {
   int btype = PKCS12_SAFEBAG_get_nid(bag);
-  if (btype != 152 && btype != 153 && btype != 154)
+  if ((btype != 152 && btype != 153 && btype != 154) || bag->value.bag == ((void *)0))
     return -1;
   return OBJ_obj2nid(bag->value.bag->type);
 }
 
 c_fn const ASN1_OBJECT * PKCS12_SAFEBAG_get0_bag_type(const PKCS12_SAFEBAG * bag) {
   int btype = PKCS12_SAFEBAG_get_nid(bag);
-  if (btype != 152 && btype != 153 && btype != 154)
+  if ((btype != 152 && btype != 153 && btype != 154) || bag->value.bag == ((void *)0))
     return ((void *)0);
   return bag->value.bag->type;
 }
@@ -619,7 +619,7 @@ c_fn const ASN1_TYPE * PKCS12_SAFEBAG_get0_bag_obj(const PKCS12_SAFEBAG * bag) {
 }
 
 c_fn X509 * PKCS12_SAFEBAG_get1_cert(const PKCS12_SAFEBAG * bag) {
-  if (PKCS12_SAFEBAG_get_nid(bag) != 152)
+  if (PKCS12_SAFEBAG_get_nid(bag) != 152 || bag->value.bag == ((void *)0))
     return ((void *)0);
   if (OBJ_obj2nid(bag->value.bag->type) != 158)
     return ((void *)0);
@@ -627,7 +627,7 @@ c_fn X509 * PKCS12_SAFEBAG_get1_cert(const PKCS12_SAFEBAG * bag) {
 }
 
 c_fn X509_CRL * PKCS12_SAFEBAG_get1_crl(const PKCS12_SAFEBAG * bag) {
-  if (PKCS12_SAFEBAG_get_nid(bag) != 153)
+  if (PKCS12_SAFEBAG_get_nid(bag) != 153 || bag->value.bag == ((void *)0))
     return ((void *)0);
   if (OBJ_obj2nid(bag->value.bag->type) != 160)
     return ((void *)0);
@@ -635,7 +635,7 @@ c_fn X509_CRL * PKCS12_SAFEBAG_get1_crl(const PKCS12_SAFEBAG * bag) {
 }
 
 c_fn X509 * PKCS12_SAFEBAG_get1_cert_ex(const PKCS12_SAFEBAG * bag, OSSL_LIB_CTX * libctx, const char * propq) {
-  if (PKCS12_SAFEBAG_get_nid(bag) != 152)
+  if (PKCS12_SAFEBAG_get_nid(bag) != 152 || bag->value.bag == ((void *)0))
     return ((void *)0);
   if (OBJ_obj2nid(bag->value.bag->type) != 158)
     return ((void *)0);
@@ -644,7 +644,7 @@ c_fn X509 * PKCS12_SAFEBAG_get1_cert_ex(const PKCS12_SAFEBAG * bag, OSSL_LIB_CTX
 
 c_fn X509_CRL * PKCS12_SAFEBAG_get1_crl_ex(const PKCS12_SAFEBAG * bag, OSSL_LIB_CTX * libctx, const char * propq) {
   X509_CRL * ret = ((void *)0);
-  if (PKCS12_SAFEBAG_get_nid(bag) != 153)
+  if (PKCS12_SAFEBAG_get_nid(bag) != 153 || bag->value.bag == ((void *)0))
     return ((void *)0);
   if (OBJ_obj2nid(bag->value.bag->type) != 160)
     return ((void *)0);
@@ -750,8 +750,8 @@ c_fn EVP_SKEY * PKCS8_PRIV_KEY_INFO_get1_skey(const PKCS8_PRIV_KEY_INFO * p8inf,
   err:
   OSSL_PARAM_BLD_free(bld);
   OSSL_PARAM_clear_free(params);
-  CRYPTO_free(oid_der, "crypto/pkcs12/p12_sbag.c", 268);
-  CRYPTO_free(params_der, "crypto/pkcs12/p12_sbag.c", 269);
+  CRYPTO_free(oid_der, "crypto/pkcs12/p12_sbag.c", 270);
+  CRYPTO_free(params_der, "crypto/pkcs12/p12_sbag.c", 271);
   return skey;
 }
 
@@ -766,8 +766,12 @@ c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create_crl(X509_CRL * crl) {
 c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create_secret(int type, int vtype, const unsigned char * value, int len) {
   PKCS12_BAGS * bag;
   PKCS12_SAFEBAG * safebag;
+  if (type == 158 || type == 160 || type == 159 || OBJ_nid2obj(type) == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 294, __func__), ERR_set_error)((35), (112), ((void *)0));
+    return ((void *)0);
+  }
   if ((bag = PKCS12_BAGS_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 291, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 298, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   bag->type = OBJ_nid2obj(type);
@@ -776,29 +780,29 @@ c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create_secret(int type, int vtype, const un
     {
       ASN1_OCTET_STRING * strtmp = ASN1_OCTET_STRING_new();
       if (strtmp == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 301, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 308, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
         goto err;
       }
       if (!ASN1_OCTET_STRING_set(strtmp, value, len)) {
         ASN1_OCTET_STRING_free(strtmp);
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 307, __func__), ERR_set_error)((35), (102), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 314, __func__), ERR_set_error)((35), (102), ((void *)0));
         goto err;
       }
       bag->value.other = ASN1_TYPE_new();
       if (bag->value.other == ((void *)0)) {
         ASN1_OCTET_STRING_free(strtmp);
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 313, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 320, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
         goto err;
       }
       ASN1_TYPE_set(bag->value.other, vtype, strtmp);
     }
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 320, __func__), ERR_set_error)((35), (112), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 327, __func__), ERR_set_error)((35), (112), ((void *)0));
   goto err;
   }
   if ((safebag = PKCS12_SAFEBAG_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 325, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 332, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   safebag->value.bag = bag;
@@ -812,7 +816,7 @@ c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create_secret(int type, int vtype, const un
 c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create0_p8inf(PKCS8_PRIV_KEY_INFO * p8) {
   PKCS12_SAFEBAG * bag = PKCS12_SAFEBAG_new();
   if (bag == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 344, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 351, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   bag->type = OBJ_nid2obj(150);
@@ -823,7 +827,7 @@ c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create0_p8inf(PKCS8_PRIV_KEY_INFO * p8) {
 c_fn PKCS12_SAFEBAG * PKCS12_SAFEBAG_create0_pkcs8(X509_SIG * p8) {
   PKCS12_SAFEBAG * bag = PKCS12_SAFEBAG_new();
   if (bag == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 360, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_sbag.c", 367, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   bag->type = OBJ_nid2obj(151);

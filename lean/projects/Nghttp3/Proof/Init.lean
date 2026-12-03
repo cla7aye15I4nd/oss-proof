@@ -2024,4 +2024,40 @@ theorem wave6_protos {gb sb str eb prog env m0 os0}
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       ⟨tblBlock (gb 3) downcaseByte, rfl, by decide, rfl⟩⟩⟩
 
+theorem wave7_protos {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fnProtos "nghttp3_range_cut" =
+       some (.void, [.ptr rangeTy, .ptr rangeTy, .ptr (.const_ rangeTy), .ptr (.const_ rangeTy)], false) ∧
+     prog.fnProtos "nghttp3_range_intersect" =
+       some (rangeTy, [.ptr (.const_ rangeTy), .ptr (.const_ rangeTy)], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_init" =
+       some (.int .i32, [.ptr ringbufTy, sizeTy, sizeTy, .ptr (.const_ memTy)], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_reserve" =
+       some (.int .i32, [.ptr ringbufTy, sizeTy], false) ∧
+     prog.fnProtos "default_malloc" = some (.ptr .void, [sizeTy, .ptr .void], false) ∧
+     prog.fnProtos "default_free" = some (.void, [.ptr .void, .ptr .void], false) ∧
+     prog.fnProtos "malloc" = some (.ptr .void, [.int .u64], false) ∧
+     prog.fnProtos "free" = some (.void, [.ptr .void], false) ∧
+     prog.fnProtos "nghttp3_rcbuf_new2" =
+       some (.int .i32, [.ptr (.ptr rcbufTy), .ptr (.const_ u8sTy), sizeTy, .ptr (.const_ memTy)], false)) ∧
+    (prog.fns "nghttp3_buf_wrap_init" = some bufTU_fn_nghttp3_buf_wrap_init ∧
+     prog.fnProtos "nghttp3_buf_wrap_init" = some (.void, [.ptr bufTy, .ptr u8Ty, sizeTy], false) ∧
+     prog.fns "nghttp3_buf_swap" = some bufTU_fn_nghttp3_buf_swap ∧
+     prog.fnProtos "nghttp3_buf_swap" = some (.void, [.ptr bufTy, .ptr bufTy], false) ∧
+     prog.fns "nghttp3_typed_buf_init" = some bufTU_fn_nghttp3_typed_buf_init ∧
+     prog.fns "nghttp3_typed_buf_shared_init" = some bufTU_fn_nghttp3_typed_buf_shared_init) ∧
+    (prog.fns "__assert_fail" = none ∧
+     prog.fns "nghttp3_unreachable_fail" = none ∧
+     (∀ f, prog.fnStatics f = []) ∧
+     prog.globalEnv = initEnv ∧
+     (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, fun _ => rfl, rfl, baseProg_enumConst_none⟩⟩
+
 end Nghttp3.Proof

@@ -274,6 +274,9 @@ c_fn int rewrite_info_delete(struct rewrite_info * * pinfo) {
   ((void)(sizeof(((pinfo != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pinfo != ((void *)0)) { } else __assert_fail("pinfo != NULL", "info.c", 109, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((*pinfo != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pinfo != ((void *)0)) { } else __assert_fail("*pinfo != NULL", "info.c", 110, __PRETTY_FUNCTION__); }));
   info = *pinfo;
+  if (rewrite_int_curr_context != ((void *)0) && (rewrite_int_curr_context->lc_name == ((void *)0) || rewrite_context_find(info, rewrite_int_curr_context->lc_name) == rewrite_int_curr_context)) {
+    rewrite_int_curr_context = ((void *)0);
+  }
   if (info->li_context) {
     ldap_avl_free(info->li_context, rewrite_context_free);
   }
@@ -299,10 +302,10 @@ c_fn int rewrite_session(struct rewrite_info * info, const char * rewriteContext
   struct rewrite_context * context;
   struct rewrite_op op = { 0, 0, ((void *)0), ((void *)0), ((void *)0) };
   int rc;
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "info.c", 182, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((rewriteContext != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rewriteContext != ((void *)0)) { } else __assert_fail("rewriteContext != NULL", "info.c", 183, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((string != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (string != ((void *)0)) { } else __assert_fail("string != NULL", "info.c", 184, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((result != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (result != ((void *)0)) { } else __assert_fail("result != NULL", "info.c", 185, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "info.c", 189, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rewriteContext != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rewriteContext != ((void *)0)) { } else __assert_fail("rewriteContext != NULL", "info.c", 190, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((string != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (string != ((void *)0)) { } else __assert_fail("string != NULL", "info.c", 191, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((result != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (result != ((void *)0)) { } else __assert_fail("result != NULL", "info.c", 192, __PRETTY_FUNCTION__); }));
   *result = ((void *)0);
   op.lo_cookie = cookie;
   if (info->li_state != 1) {
@@ -328,7 +331,7 @@ c_fn int rewrite_session(struct rewrite_info * info, const char * rewriteContext
     }
   }
   rc = rewrite_context_apply(info, &op, context, string, result);
-  ((void)(sizeof(((op.lo_depth == 0) ? 1 : 0))), __c_stmt_expr({ if (op.lo_depth == 0) { } else __assert_fail("op.lo_depth == 0", "info.c", 241, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((op.lo_depth == 0) ? 1 : 0))), __c_stmt_expr({ if (op.lo_depth == 0) { } else __assert_fail("op.lo_depth == 0", "info.c", 248, __PRETTY_FUNCTION__); }));
   switch (rc) {
   case (0):
   case (-2):

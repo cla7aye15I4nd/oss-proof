@@ -53,6 +53,7 @@ def allContracts : List (C99.FnContract Unit) :=
   Version.versionTUContracts ++ Debug.debugTUContracts ++ Err.errTUContracts ++ Vec.vecTUContracts ++
     Mem.memTUContracts ++ Buf.bufTUContracts ++ Range.rangeTUContracts ++ Opl.oplTUContracts ++
     Str.strTUContracts ++ Conv.convTUContracts ++ Lib.Settings.settingsTUContracts ++
+    Lib.Callbacks.callbacksTUContracts ++ Lib.Ratelim.ratelimTUContracts ++
     Lib.Rcbuf.rcbufTUContracts ++ Lib.Http.httpTUContracts
 
 end Nghttp3

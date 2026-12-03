@@ -2937,20 +2937,21 @@ c_fn long ssl3_ctrl(SSL * s, int cmd, long larg, void * parg) {
   case 55:
     if (larg == 0) {
       size_t len;
-      CRYPTO_free(sc->ext.hostname, "ssl/s3_lib.c", 4044);
-      sc->ext.hostname = ((void *)0);
+      char * newhost = ((void *)0);
+      if (parg != ((void *)0)) {
+        len = strlen((char *)parg);
+        if (len == 0 || len > 255) {
+          (ERR_new(), ERR_set_debug("ssl/s3_lib.c", 4048, __func__), ERR_set_error)((20), (319), ((void *)0));
+          return 0;
+        }
+        if ((newhost = CRYPTO_strdup((char *)parg, "ssl/s3_lib.c", 4051)) == ((void *)0)) {
+          (ERR_new(), ERR_set_debug("ssl/s3_lib.c", 4052, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+          return 0;
+        }
+      }
+      CRYPTO_free(sc->ext.hostname, "ssl/s3_lib.c", 4056);
+      sc->ext.hostname = newhost;
       ret = 1;
-      if (parg == ((void *)0))
-        break;
-      len = strlen((char *)parg);
-      if (len == 0 || len > 255) {
-        (ERR_new(), ERR_set_debug("ssl/s3_lib.c", 4052, __func__), ERR_set_error)((20), (319), ((void *)0));
-        return 0;
-      }
-      if ((sc->ext.hostname = CRYPTO_strdup((char *)parg, "ssl/s3_lib.c", 4055)) == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("ssl/s3_lib.c", 4056, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
-        return 0;
-      }
     } else {
       (ERR_new(), ERR_set_debug("ssl/s3_lib.c", 4060, __func__), ERR_set_error)((20), (320), ((void *)0));
       return 0;

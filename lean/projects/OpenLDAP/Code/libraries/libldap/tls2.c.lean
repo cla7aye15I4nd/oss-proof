@@ -1564,6 +1564,7 @@ c_fn int ldap_pvt_tls_set_option(LDAP * ld, int option, void * arg) {
       char *const * uris = (char *const *)arg;
       if (lo->ldo_tls_info.lt_uris) {
         (ber_memvfree_x((void * *)(lo->ldo_tls_info.lt_uris), ((void *)0)));
+        lo->ldo_tls_info.lt_uris = ((void *)0);
       }
       if (uris) {
         lo->ldo_tls_info.lt_uris = ldap_value_dup(uris);
@@ -1575,6 +1576,7 @@ c_fn int ldap_pvt_tls_set_option(LDAP * ld, int option, void * arg) {
       char *const * uris = (char *const *)arg;
       if (lo->ldo_tls_info.lt_cacerturis) {
         (ber_memvfree_x((void * *)(lo->ldo_tls_info.lt_cacerturis), ((void *)0)));
+        lo->ldo_tls_info.lt_cacerturis = ((void *)0);
       }
       if (uris) {
         lo->ldo_tls_info.lt_cacerturis = ldap_value_dup(uris);
@@ -1861,7 +1863,7 @@ c_fn int ldap_X509dn2bv(void * x509_name, struct berval * bv, LDAPDN_rewrite_fun
   struct berval Val;
   struct berval oid2;
   struct berval * in = x509_name;
-  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "tls2.c", 1588, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "tls2.c", 1590, __PRETTY_FUNCTION__); }));
   bv->bv_len = 0;
   bv->bv_val = ((void *)0);
   navas = 0;
@@ -1876,9 +1878,13 @@ c_fn int ldap_X509dn2bv(void * x509_name, struct berval * bv, LDAPDN_rewrite_fun
       if (rdn_end > dn_end)
         return (-4);
       tag = ber_skip_tag(ber, &len);
+      if (tag == ((ber_tag_t)-1) || len > (ber_len_t)(rdn_end - ber->ber_ptr))
+        return (-4);
       ber_skip_data(ber, len);
       navas++;
     }
+    if (rdn_end != ((void *)0) && ber->ber_ptr != rdn_end)
+      return (-4);
   }
   ber_rewind(ber);
   tag = ber_first_element(ber, &len, &dn_end);
@@ -1901,8 +1907,18 @@ c_fn int ldap_X509dn2bv(void * x509_name, struct berval * bv, LDAPDN_rewrite_fun
   for (i = nrdns - 1; i >= 0; i.-) {
     newDN[i] = newRDN;
     for (tag = ber_first_element(ber, &len, &rdn_end); tag == ((ber_tag_t)48UL); tag = ber_next_element(ber, &len, rdn_end)) {
+      char * ava_end;
+      if (newAVA - baseAVA >= navas) {
+        rc = (-4);
+        goto nomem;
+      }
       *newRDN++ = newAVA;
       tag = ber_skip_tag(ber, &len);
+      if (tag == ((ber_tag_t)-1) || len > (ber_len_t)(rdn_end - ber->ber_ptr)) {
+        rc = (-4);
+        goto nomem;
+      }
+      ava_end = ber->ber_ptr + len;
       tag = ber_get_stringbv(ber, &Oid, 2);
       if (tag != ((ber_tag_t)6UL)) {
         rc = (-4);
@@ -1990,6 +2006,10 @@ c_fn int ldap_X509dn2bv(void * x509_name, struct berval * bv, LDAPDN_rewrite_fun
       break;
       }
       newAVA++;
+      if (ber->ber_ptr != ava_end) {
+        rc = (-4);
+        goto nomem;
+      }
     }
     *newRDN++ = ((void *)0);
     tag = ber_next_element(ber, &len, dn_end);

@@ -238,7 +238,8 @@ c_fn int SCT_set0_log_id(SCT * sct, unsigned char * log_id, size_t log_id_len) {
     (ERR_new(), ERR_set_debug("crypto/ct/ct_sct.c", 81, __func__), ERR_set_error)((50), (100), ((void *)0));
     return 0;
   }
-  CRYPTO_free(sct->log_id, "crypto/ct/ct_sct.c", 85);
+  if (sct->log_id != log_id)
+    CRYPTO_free(sct->log_id, "crypto/ct/ct_sct.c", 86);
   sct->log_id = log_id;
   sct->log_id_len = log_id_len;
   sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
@@ -246,20 +247,20 @@ c_fn int SCT_set0_log_id(SCT * sct, unsigned char * log_id, size_t log_id_len) {
 }
 
 c_fn int SCT_set1_log_id(SCT * sct, const unsigned char * log_id, size_t log_id_len) {
+  unsigned char * copy = ((void *)0);
   if (sct->version == SCT_VERSION_V1 && log_id_len != 32) {
-    (ERR_new(), ERR_set_debug("crypto/ct/ct_sct.c", 95, __func__), ERR_set_error)((50), (100), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ct/ct_sct.c", 98, __func__), ERR_set_error)((50), (100), ((void *)0));
     return 0;
   }
-  CRYPTO_free(sct->log_id, "crypto/ct/ct_sct.c", 99);
-  sct->log_id = ((void *)0);
-  sct->log_id_len = 0;
-  sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
   if (log_id != ((void *)0) && log_id_len > 0) {
-    sct->log_id = CRYPTO_memdup((log_id), log_id_len, "crypto/ct/ct_sct.c", 105);
-    if (sct->log_id == ((void *)0))
+    copy = CRYPTO_memdup((log_id), log_id_len, "crypto/ct/ct_sct.c", 103);
+    if (copy == ((void *)0))
       return 0;
-    sct->log_id_len = log_id_len;
   }
+  CRYPTO_free(sct->log_id, "crypto/ct/ct_sct.c", 107);
+  sct->log_id = copy;
+  sct->log_id_len = copy != ((void *)0) ? log_id_len : 0;
+  sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
   return 1;
 }
 
@@ -281,50 +282,52 @@ c_fn int SCT_set_signature_nid(SCT * sct, int nid) {
   sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
   return 1;
   default:
-    (ERR_new(), ERR_set_debug("crypto/ct/ct_sct.c", 133, __func__), ERR_set_error)((50), (101), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ct/ct_sct.c", 134, __func__), ERR_set_error)((50), (101), ((void *)0));
   return 0;
   }
 }
 
 c_fn void SCT_set0_extensions(SCT * sct, unsigned char * ext, size_t ext_len) {
-  CRYPTO_free(sct->ext, "crypto/ct/ct_sct.c", 140);
+  if (sct->ext != ext)
+    CRYPTO_free(sct->ext, "crypto/ct/ct_sct.c", 142);
   sct->ext = ext;
   sct->ext_len = ext_len;
   sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
 }
 
 c_fn int SCT_set1_extensions(SCT * sct, const unsigned char * ext, size_t ext_len) {
-  CRYPTO_free(sct->ext, "crypto/ct/ct_sct.c", 148);
-  sct->ext = ((void *)0);
-  sct->ext_len = 0;
-  sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
+  unsigned char * copy = ((void *)0);
   if (ext != ((void *)0) && ext_len > 0) {
-    sct->ext = CRYPTO_memdup((ext), ext_len, "crypto/ct/ct_sct.c", 154);
-    if (sct->ext == ((void *)0))
+    copy = CRYPTO_memdup((ext), ext_len, "crypto/ct/ct_sct.c", 153);
+    if (copy == ((void *)0))
       return 0;
-    sct->ext_len = ext_len;
   }
+  CRYPTO_free(sct->ext, "crypto/ct/ct_sct.c", 157);
+  sct->ext = copy;
+  sct->ext_len = copy != ((void *)0) ? ext_len : 0;
+  sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
   return 1;
 }
 
 c_fn void SCT_set0_signature(SCT * sct, unsigned char * sig, size_t sig_len) {
-  CRYPTO_free(sct->sig, "crypto/ct/ct_sct.c", 164);
+  if (sct->sig != sig)
+    CRYPTO_free(sct->sig, "crypto/ct/ct_sct.c", 167);
   sct->sig = sig;
   sct->sig_len = sig_len;
   sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
 }
 
 c_fn int SCT_set1_signature(SCT * sct, const unsigned char * sig, size_t sig_len) {
-  CRYPTO_free(sct->sig, "crypto/ct/ct_sct.c", 172);
-  sct->sig = ((void *)0);
-  sct->sig_len = 0;
-  sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
+  unsigned char * copy = ((void *)0);
   if (sig != ((void *)0) && sig_len > 0) {
-    sct->sig = CRYPTO_memdup((sig), sig_len, "crypto/ct/ct_sct.c", 178);
-    if (sct->sig == ((void *)0))
+    copy = CRYPTO_memdup((sig), sig_len, "crypto/ct/ct_sct.c", 178);
+    if (copy == ((void *)0))
       return 0;
-    sct->sig_len = sig_len;
   }
+  CRYPTO_free(sct->sig, "crypto/ct/ct_sct.c", 182);
+  sct->sig = copy;
+  sct->sig_len = copy != ((void *)0) ? sig_len : 0;
+  sct->validation_status = SCT_VALIDATION_STATUS_NOT_SET;
   return 1;
 }
 

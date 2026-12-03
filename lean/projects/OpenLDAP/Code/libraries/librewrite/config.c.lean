@@ -435,6 +435,9 @@ c_fn int rewrite_parse(struct rewrite_info * info, const char * fname, int linen
                   syslog(((ldap_syslog_level)), "[%s:%d] extra fields in rewriteRule will be discarded\x0a", fname, lineno);
               } while (0);
             }
+          if (rewrite_int_curr_context != ((void *)0) && (rewrite_int_curr_context->lc_name == ((void *)0) || rewrite_context_find(info, rewrite_int_curr_context->lc_name) != rewrite_int_curr_context)) {
+            rewrite_int_curr_context = ((void *)0);
+          }
           if (rewrite_int_curr_context == ((void *)0)) {
             do {
               if ((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))) & (((-1))))
@@ -443,7 +446,7 @@ c_fn int rewrite_parse(struct rewrite_info * info, const char * fname, int linen
                 syslog(((ldap_syslog_level)), "[%s:%d] rewriteRule outside a context; will add to default\x0a", fname, lineno);
             } while (0);
             rewrite_int_curr_context = rewrite_context_find(info, "default");
-            ((void)(sizeof(((rewrite_int_curr_context != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rewrite_int_curr_context != ((void *)0)) { } else __assert_fail("rewrite_int_curr_context != NULL", "config.c", 250, __PRETTY_FUNCTION__); }));
+            ((void)(sizeof(((rewrite_int_curr_context != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rewrite_int_curr_context != ((void *)0)) { } else __assert_fail("rewrite_int_curr_context != NULL", "config.c", 257, __PRETTY_FUNCTION__); }));
           }
           rc = rewrite_rule_compile(info, rewrite_int_curr_context, argv[1], argv[2], (argc == 4 ? argv[3] : ""));
         } else
@@ -487,10 +490,10 @@ c_fn static int rewrite_builtin_map_cmp(const void * c1, const void * c2) {
   const struct rewrite_builtin_map * m2;
   m1 = (const struct rewrite_builtin_map *)c1;
   m2 = (const struct rewrite_builtin_map *)c2;
-  ((void)(sizeof(((m1 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1 != ((void *)0)) { } else __assert_fail("m1 != NULL", "config.c", 312, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((m2 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2 != ((void *)0)) { } else __assert_fail("m2 != NULL", "config.c", 313, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((m1->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1->lb_name != ((void *)0)) { } else __assert_fail("m1->lb_name != NULL", "config.c", 314, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((m2->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2->lb_name != ((void *)0)) { } else __assert_fail("m2->lb_name != NULL", "config.c", 315, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m1 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1 != ((void *)0)) { } else __assert_fail("m1 != NULL", "config.c", 319, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m2 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2 != ((void *)0)) { } else __assert_fail("m2 != NULL", "config.c", 320, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m1->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1->lb_name != ((void *)0)) { } else __assert_fail("m1->lb_name != NULL", "config.c", 321, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m2->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2->lb_name != ((void *)0)) { } else __assert_fail("m2->lb_name != NULL", "config.c", 322, __PRETTY_FUNCTION__); }));
   return strcasecmp(m1->lb_name, m2->lb_name);
 }
 
@@ -499,10 +502,10 @@ c_fn static int rewrite_builtin_map_dup(void * c1, void * c2) {
   struct rewrite_builtin_map * m2;
   m1 = (struct rewrite_builtin_map *)c1;
   m2 = (struct rewrite_builtin_map *)c2;
-  ((void)(sizeof(((m1 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1 != ((void *)0)) { } else __assert_fail("m1 != NULL", "config.c", 334, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((m2 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2 != ((void *)0)) { } else __assert_fail("m2 != NULL", "config.c", 335, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((m1->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1->lb_name != ((void *)0)) { } else __assert_fail("m1->lb_name != NULL", "config.c", 336, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((m2->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2->lb_name != ((void *)0)) { } else __assert_fail("m2->lb_name != NULL", "config.c", 337, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m1 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1 != ((void *)0)) { } else __assert_fail("m1 != NULL", "config.c", 341, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m2 != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2 != ((void *)0)) { } else __assert_fail("m2 != NULL", "config.c", 342, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m1->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m1->lb_name != ((void *)0)) { } else __assert_fail("m1->lb_name != NULL", "config.c", 343, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((m2->lb_name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (m2->lb_name != ((void *)0)) { } else __assert_fail("m2->lb_name != NULL", "config.c", 344, __PRETTY_FUNCTION__); }));
   return (strcasecmp(m1->lb_name, m2->lb_name) == 0 ? -1 : 0);
 }
 
@@ -512,19 +515,19 @@ c_fn static int rewrite_builtin_map_insert(struct rewrite_info * info, struct re
 
 c_fn struct rewrite_builtin_map * rewrite_builtin_map_find(struct rewrite_info * info, const char * name) {
   struct rewrite_builtin_map tmp;
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "config.c", 370, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (name != ((void *)0)) { } else __assert_fail("name != NULL", "config.c", 371, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "config.c", 377, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((name != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (name != ((void *)0)) { } else __assert_fail("name != NULL", "config.c", 378, __PRETTY_FUNCTION__); }));
   tmp.lb_name = (char *)name;
   return (struct rewrite_builtin_map *)ldap_avl_find(info->li_maps, (caddr_t)&tmp, rewrite_builtin_map_cmp);
 }
 
 c_fn static int rewrite_parse_builtin_map(struct rewrite_info * info, const char * fname, int lineno, int argc, char * * argv) {
   struct rewrite_builtin_map * map;
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "config.c", 396, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((fname != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fname != ((void *)0)) { } else __assert_fail("fname != NULL", "config.c", 397, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((argc > 2) ? 1 : 0))), __c_stmt_expr({ if (argc > 2) { } else __assert_fail("argc > 2", "config.c", 398, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((argv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (argv != ((void *)0)) { } else __assert_fail("argv != NULL", "config.c", 399, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((strcasecmp(argv[0], "rewriteMap") == 0) ? 1 : 0))), __c_stmt_expr({ if (strcasecmp(argv[0], "rewriteMap") == 0) { } else __assert_fail("strcasecmp( argv[ 0 ], \"rewriteMap\" ) == 0", "config.c", 400, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "config.c", 403, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fname != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fname != ((void *)0)) { } else __assert_fail("fname != NULL", "config.c", 404, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((argc > 2) ? 1 : 0))), __c_stmt_expr({ if (argc > 2) { } else __assert_fail("argc > 2", "config.c", 405, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((argv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (argv != ((void *)0)) { } else __assert_fail("argv != NULL", "config.c", 406, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((strcasecmp(argv[0], "rewriteMap") == 0) ? 1 : 0))), __c_stmt_expr({ if (strcasecmp(argv[0], "rewriteMap") == 0) { } else __assert_fail("strcasecmp( argv[ 0 ], \"rewriteMap\" ) == 0", "config.c", 407, __PRETTY_FUNCTION__); }));
   map = ber_memcalloc((sizeof(struct rewrite_builtin_map)), 1);
   if (map == ((void *)0)) {
     return 80;

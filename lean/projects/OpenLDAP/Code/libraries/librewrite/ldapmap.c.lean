@@ -267,7 +267,7 @@ c_fn static void * map_ldap_parse(const char * fname, int lineno, int argc, char
   if ((p = strchr(p + 2, '/')) != ((void *)0)) {
     p[0] = '\x00';
   }
-  if (data->lm_lud->lud_attrs == ((void *)0)) {
+  if (data->lm_lud->lud_attrs == ((void *)0) || data->lm_lud->lud_attrs[0] == ((void *)0)) {
     data->lm_attrs[0] = "1.1";
     data->lm_wantdn = 1;
   } else {

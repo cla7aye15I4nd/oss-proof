@@ -107,7 +107,13 @@ c_struct escape_map_data {
 };
 
 c_fn static int map_escape_to_filter(struct berval * input, struct berval * output) {
-  return ldap_bv2escaped_filter_value(input, output);
+  int rc = ldap_bv2escaped_filter_value(input, output);
+  if (rc == 0 && output->bv_val == ((void *)0)) {
+    if (ber_str2bv("", 0, 1, output) == ((void *)0)) {
+      return 80;
+    }
+  }
+  return rc;
 }
 
 c_fn static int map_unescape_filter(struct berval * input, struct berval * output) {
@@ -115,9 +121,19 @@ c_fn static int map_unescape_filter(struct berval * input, struct berval * outpu
   if (ber_dupbv(output, input) == ((void *)0)) {
     return 80;
   }
+  if (output->bv_val == ((void *)0)) {
+    if (ber_str2bv("", 0, 1, output) == ((void *)0)) {
+      return 80;
+    }
+    return 0;
+  }
   len = ldap_pvt_filter_value_unescape(output->bv_val);
   if (len < 0) {
     ber_memfree(output->bv_val);
+    do {
+      (output)->bv_len = 0;
+      (output)->bv_val = ((void *)0);
+    } while (0);
     return 80;
   }
   output->bv_len = len;
@@ -179,8 +195,8 @@ c_fn static int map_unescape_dn(struct berval * input, struct berval * output) {
 c_fn static void * map_escape_parse(const char * fname, int lineno, int argc, char * * argv) {
   escape_fn * * fns;
   int i;
-  ((void)(sizeof(((fname != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fname != ((void *)0)) { } else __assert_fail("fname != NULL", "escapemap.c", 144, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((argv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (argv != ((void *)0)) { } else __assert_fail("argv != NULL", "escapemap.c", 145, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fname != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fname != ((void *)0)) { } else __assert_fail("fname != NULL", "escapemap.c", 157, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((argv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (argv != ((void *)0)) { } else __assert_fail("argv != NULL", "escapemap.c", 158, __PRETTY_FUNCTION__); }));
   if (argc < 1) {
     do {
       if ((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))) & (((-1))))
@@ -225,9 +241,9 @@ c_fn static int map_escape_apply(void * private, const char * input, struct berv
   struct berval tmpin;
   struct berval tmpout = { 0L, ((void *)0) };
   int i;
-  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "escapemap.c", 190, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((input != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (input != ((void *)0)) { } else __assert_fail("input != NULL", "escapemap.c", 191, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((output != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (output != ((void *)0)) { } else __assert_fail("output != NULL", "escapemap.c", 192, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "escapemap.c", 203, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((input != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (input != ((void *)0)) { } else __assert_fail("input != NULL", "escapemap.c", 204, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((output != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (output != ((void *)0)) { } else __assert_fail("output != NULL", "escapemap.c", 205, __PRETTY_FUNCTION__); }));
   ber_str2bv(input, 0, 1, &tmpin);
   for (i = 0; fns[i]; i++) {
     int rc = fns[i](&tmpin, &tmpout);
@@ -249,7 +265,7 @@ c_fwd struct ldap_map_data;
 
 c_fn static int map_escape_destroy(void * private) {
   struct ldap_map_data * data = private;
-  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "escapemap.c", 217, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "escapemap.c", 230, __PRETTY_FUNCTION__); }));
   ber_memfree(data);
   return 0;
 }

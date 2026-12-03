@@ -4473,6 +4473,7 @@ c_fn CURLMcode curl_multi_cleanup(CURLM * m) {
           continue;
         if (!data->state.done && data->conn)
           (void)multi_done(data, CURLE_OK, 1);
+        Curl_expire_clear_all(data);
         data->multi = ((void *)0);
         Curl_uint32_tbl_remove(&multi->xfers, mid);
         data->mid = (4294967295U);
@@ -4488,6 +4489,7 @@ c_fn CURLMcode curl_multi_cleanup(CURLM * m) {
         if ((((multi->admin) && (multi->admin)->set.verbose && (!(multi->admin)->state.feat || ((multi->admin)->state.feat->log_level >= 1))) && (&Curl_trc_feat_multi)->log_level >= 1))
           Curl_trc_multi(multi->admin, "multi_cleanup, closing admin handle, done");
       } while (0);
+      Curl_expire_clear_all(multi->admin);
       multi->admin->multi = ((void *)0);
       Curl_uint32_tbl_remove(&multi->xfers, multi->admin->mid);
       Curl_close(&multi->admin);

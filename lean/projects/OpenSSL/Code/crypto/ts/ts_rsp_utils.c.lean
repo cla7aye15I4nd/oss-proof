@@ -400,9 +400,11 @@ c_fn TS_STATUS_INFO * TS_RESP_get_status_info(TS_RESP * a) {
 }
 
 c_fn void TS_RESP_set_tst_info(TS_RESP * a, PKCS7 * p7, TS_TST_INFO * tst_info) {
-  PKCS7_free(a->token);
+  if (a->token != p7)
+    PKCS7_free(a->token);
   a->token = p7;
-  TS_TST_INFO_free(a->tst_info);
+  if (a->tst_info != tst_info)
+    TS_TST_INFO_free(a->tst_info);
   a->tst_info = tst_info;
 }
 
@@ -428,7 +430,7 @@ c_fn int TS_TST_INFO_set_policy_id(TS_TST_INFO * a, ASN1_OBJECT * policy) {
     return 1;
   new_policy = OBJ_dup(policy);
   if (new_policy == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 76, __func__), ERR_set_error)((47), ((8 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 78, __func__), ERR_set_error)((47), ((8 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ASN1_OBJECT_free(a->policy_id);
@@ -446,7 +448,7 @@ c_fn int TS_TST_INFO_set_msg_imprint(TS_TST_INFO * a, TS_MSG_IMPRINT * msg_impri
     return 1;
   new_msg_imprint = TS_MSG_IMPRINT_dup(msg_imprint);
   if (new_msg_imprint == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 97, __func__), ERR_set_error)((47), ((47 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 99, __func__), ERR_set_error)((47), ((47 | (2 << 18L))), ((void *)0));
     return 0;
   }
   TS_MSG_IMPRINT_free(a->msg_imprint);
@@ -464,7 +466,7 @@ c_fn int TS_TST_INFO_set_serial(TS_TST_INFO * a, const ASN1_INTEGER * serial) {
     return 1;
   new_serial = ASN1_INTEGER_dup(serial);
   if (new_serial == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 118, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 120, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ASN1_INTEGER_free(a->serial);
@@ -482,7 +484,7 @@ c_fn int TS_TST_INFO_set_time(TS_TST_INFO * a, const ASN1_GENERALIZEDTIME * gtim
     return 1;
   new_time = ASN1_STRING_dup(gtime);
   if (new_time == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 139, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 141, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ASN1_GENERALIZEDTIME_free(a->time);
@@ -500,7 +502,7 @@ c_fn int TS_TST_INFO_set_accuracy(TS_TST_INFO * a, TS_ACCURACY * accuracy) {
     return 1;
   new_accuracy = TS_ACCURACY_dup(accuracy);
   if (new_accuracy == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 160, __func__), ERR_set_error)((47), ((47 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 162, __func__), ERR_set_error)((47), ((47 | (2 << 18L))), ((void *)0));
     return 0;
   }
   TS_ACCURACY_free(a->accuracy);
@@ -518,7 +520,7 @@ c_fn int TS_ACCURACY_set_seconds(TS_ACCURACY * a, const ASN1_INTEGER * seconds) 
     return 1;
   new_seconds = ASN1_INTEGER_dup(seconds);
   if (new_seconds == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 181, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 183, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ASN1_INTEGER_free(a->seconds);
@@ -537,7 +539,7 @@ c_fn int TS_ACCURACY_set_millis(TS_ACCURACY * a, const ASN1_INTEGER * millis) {
   if (millis != ((void *)0)) {
     new_millis = ASN1_INTEGER_dup(millis);
     if (new_millis == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 203, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 205, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
       return 0;
     }
   }
@@ -557,7 +559,7 @@ c_fn int TS_ACCURACY_set_micros(TS_ACCURACY * a, const ASN1_INTEGER * micros) {
   if (micros != ((void *)0)) {
     new_micros = ASN1_INTEGER_dup(micros);
     if (new_micros == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 226, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 228, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
       return 0;
     }
   }
@@ -585,7 +587,7 @@ c_fn int TS_TST_INFO_set_nonce(TS_TST_INFO * a, const ASN1_INTEGER * nonce) {
     return 1;
   new_nonce = ASN1_INTEGER_dup(nonce);
   if (new_nonce == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 259, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 261, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ASN1_INTEGER_free(a->nonce);
@@ -603,7 +605,7 @@ c_fn int TS_TST_INFO_set_tsa(TS_TST_INFO * a, GENERAL_NAME * tsa) {
     return 1;
   new_tsa = GENERAL_NAME_dup(tsa);
   if (new_tsa == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 280, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ts/ts_rsp_utils.c", 282, __func__), ERR_set_error)((47), ((13 | (2 << 18L))), ((void *)0));
     return 0;
   }
   GENERAL_NAME_free(a->tsa);

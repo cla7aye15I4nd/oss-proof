@@ -52,6 +52,81 @@ private theorem structCell_of_block_eq {tags : TypeEnv} {m1 m2 : Mem} {b : Block
   rcases hs with ⟨blk, hb, hw, hin, hal⟩
   exact ⟨blk, h.trans hb, hw, hin, hal⟩
 
+private theorem structCell_of_writeBytes {tags : TypeEnv} {m1 m2 : Mem} {bw b : BlockId} {ow off : Int64}
+    {bs : List MemByte} {st : String} {w : Bool}
+    (hwb : m1.writeBytes bw ow bs = some m2)
+    (hs : StructCell tags m1 b off st w) : StructCell tags m2 b off st w := by
+  by_cases hbe : b = bw
+  · subst hbe
+    rcases hs with ⟨blk, hb, hw, hin, hal⟩
+    unfold Mem.writeBytes at hwb
+    split at hwb
+    · cases hwb
+    · next blk' hblk' =>
+      rw [hb] at hblk'; injection hblk' with hblk'; subst hblk'
+      split at hwb
+      · cases hwb
+        let blk1 : Block := { blk with bytes := fun i =>
+          if ow.toInt.toNat ≤ i ∧ i < ow.toInt.toNat + bs.length then bs[i - ow.toInt.toNat]?.getD .undef else blk.bytes i }
+        exact ⟨blk1, by simp [blk1], hw, hin, hal⟩
+      · cases hwb
+  · exact structCell_of_block_eq (writeBytes_blocks_ne hwb hbe) hs
+
+private theorem readVal_ptr_of_writeBytes_sep {tags : TypeEnv} {m1 m2 : Mem} {bw br : BlockId}
+    {ow or_ : Int64} {bs : List MemByte} {el : CTy}
+    (hwb : m1.writeBytes bw ow bs = some m2)
+    (hsep : SeparatedSlices (.ptr bw ow) bs.length (.ptr br or_) 8) :
+    readVal tags m2 br or_ (.ptr el) = readVal tags m1 br or_ (.ptr el) := by
+  by_cases hbe : br = bw
+  · subst hbe
+    unfold Mem.writeBytes at hwb
+    split at hwb
+    · cases hwb
+    · next blk hb =>
+      split at hwb
+      · next hcond =>
+        cases hwb
+        simp only [Bool.and_eq_true] at hcond
+        have hloW := (inBounds_iff.mp hcond.2).1
+        let blk1 : Block := { blk with bytes := fun i =>
+          if ow.toInt.toNat ≤ i ∧ i < ow.toInt.toNat + bs.length then bs[i - ow.toInt.toNat]?.getD .undef else blk.bytes i }
+        have halEq : Mem.isAligned blk1 or_ 8 = Mem.isAligned blk or_ 8 := rfl
+        have hinEq : Mem.inBounds blk1 or_ 8 = Mem.inBounds blk or_ 8 := rfl
+        unfold readVal
+        simp only [CTy.unqual, bind, Option.bind, hb, beq_self_eq_true, ↓reduceIte]
+        change (guard (f := Option) (Mem.isAligned blk1 or_ 8 = true) >>= _) = _
+        rw [halEq]
+        cases hal : Mem.isAligned blk or_ 8 with
+        | false => rfl
+        | true =>
+          simp only [guard_true]
+          unfold Mem.readBytes
+          simp only [hb, beq_self_eq_true, ↓reduceIte]
+          change ((guard (f := Option) (Mem.inBounds blk1 or_ 8 = true) >>= _) >>= _) = _
+          rw [hinEq]
+          cases hinR : Mem.inBounds blk or_ 8 with
+          | false => simp [hinR, guard, Alternative.failure]
+          | true =>
+            have hloR := (inBounds_iff.mp hinR).1
+            simp only [hinR, guard_true, bind, Option.bind, pure, Pure.pure]
+            have hmapEq : List.map (fun i => blk1.bytes (or_.toInt.toNat + i)) (List.range 8) =
+                List.map (fun i => blk.bytes (or_.toInt.toNat + i)) (List.range 8) := by
+              apply List.map_congr_left
+              intro i hi
+              rw [List.mem_range] at hi
+              have hnot : ¬ (ow.toInt.toNat ≤ or_.toInt.toNat + i ∧ or_.toInt.toNat + i < ow.toInt.toNat + bs.length) := by
+                dsimp only [SeparatedSlices] at hsep
+                rcases hsep with h0 | h0 | hne | hle1 | hle2
+                · omega
+                · omega
+                · exact absurd rfl hne
+                · omega
+                · omega
+              dsimp only [blk1]; simp only [hnot, ↓reduceIte]
+            rw [hmapEq]
+      · cases hwb
+  · exact readVal_eq_of_block_eq (writeBytes_blocks_ne hwb hbe)
+
 private theorem vcCast_ptr (m : Mem) (el : CTy) (v : Val) (hv : ValScalarTyped (.ptr el) v)
     (K : Val → CTy → Prop) :
     vcCast m (.ptr el) v K ↔ K v (.ptr el) := by
@@ -168,12 +243,12 @@ theorem push_body (prog : Prog) (bo be : BlockId) (oo oe : Int64) (oldHead : Val
         StructCell prog.tags m bo oo "nghttp3_opl" true ∧
         StructCell prog.tags m be oe "nghttp3_opl_entry" true ∧
         readField? prog.tags m (.ptr bo oo) "nghttp3_opl" "head" = some oldHead ∧
-        bo ≠ be)
+        SeparatedSlices (.ptr bo oo) 8 (.ptr be oe) 8)
       (fun m _ _ rv m' _ => rv = .void ∧
         readField? prog.tags m' (.ptr be oe) "nghttp3_opl_entry" "next" = some oldHead ∧
         readField? prog.tags m' (.ptr bo oo) "nghttp3_opl" "head" = some (.ptr be oe) ∧
         FramePreserved m m' (writes [.ptr bo oo, .ptr be oe])) := by
-  intro m os args _ _ ⟨hargs, hso0, hse0, hrH, hne_ob⟩
+  intro m os args _ _ ⟨hargs, hso0, hse0, hrH, hsep⟩
   subst args
   unfold readField? at hrH
   simp only [hH, bind, Option.bind] at hrH
@@ -191,17 +266,22 @@ theorem push_body (prog : Prog) (bo be : BlockId) (oo oe : Int64) (oldHead : Val
     StructCell.writeField_some hse0 hN rfl (by rw [hszE, hsz_ptr]; decide)
       (by rw [halE, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8) hold_ty
   have hso1 : StructCell prog.tags m1 bo oo "nghttp3_opl" true :=
-    structCell_of_block_eq (writeBytes_blocks_ne hwb1 hne_ob) hso0
+    structCell_of_writeBytes hwb1 hso0
   have hbo1 : ∃ blk, m1.blocks bo = some blk := ⟨hso1.choose, hso1.choose_spec.1⟩
   -- Write 2: opl->head = ent
-  obtain ⟨m2, hw2, _, hf2H, _, _, hwb2⟩ :=
+  obtain ⟨m2, hw2, _, hf2H, bs2, hbs2, hwb2⟩ :=
     StructCell.writeField_some hso1 hH rfl (by rw [hszO, hsz_ptr]; decide)
       (by rw [halO, hal_ptr]; exact Nat.dvd_refl 8) (by rw [hal_ptr]; exact Nat.dvd_zero 8)
       (Or.inr ⟨be, oe, rfl⟩)
   have hr1N : readVal prog.tags m1 be (Int64.ofInt (oe.toInt + (0 : Nat))) (.ptr oplEntryTy) = some oldHead := by
     rcases hf1N with ⟨f, t, hfl, hr⟩; rw [hN] at hfl; injection hfl with hfl; cases hfl; exact hr
+  have hadd0 : ∀ x : Int64, Int64.ofInt (x.toInt + ((0 : Nat) : Int)) = x := fun x => by
+    simp only [Int.ofNat_zero, Int.add_zero]
+    rcases x with ⟨⟨bv⟩⟩; change Int64.ofUInt64 ⟨BitVec.ofInt 64 bv.toInt⟩ = _; congr 2; exact BitVec.ofInt_toInt
   have hr2N : readVal prog.tags m2 be (Int64.ofInt (oe.toInt + (0 : Nat))) (.ptr oplEntryTy) = some oldHead := by
-    rw [readVal_eq_of_block_eq (writeBytes_blocks_ne hwb2 (Ne.symm hne_ob))]; exact hr1N
+    have hbs2Len : bs2.length = 8 := hbs2.trans hsz_ptr
+    rw [readVal_ptr_of_writeBytes_sep hwb2 (by rw [hadd0, hadd0, hbs2Len]; exact hsep)]
+    exact hr1N
   have hr2H : readVal prog.tags m2 bo (Int64.ofInt (oo.toInt + (0 : Nat))) (.ptr oplEntryTy) = some (.ptr be oe) := by
     rcases hf2H with ⟨f, t, hfl, hr⟩; rw [hH] at hfl; injection hfl with hfl; cases hfl; exact hr
   have hm2_ne : ∀ x, x ≠ bo → x ≠ be → m2.blocks x = m.blocks x := fun x hxo hxe =>
@@ -367,8 +447,8 @@ theorem opl_calls {gb sb str eb prog env m0 os0}
         c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
         FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
         GlobalsKept os0.errnoBlk m0 m' := by
-  obtain ⟨⟨hfInit, _, hfPop, hfClear⟩, ⟨hszO, halO, hH, _, _, hN⟩⟩ := opl_link hi
-  obtain ⟨⟨_, _, _, _, hpInit, hpClear, hpPop, _, _, _, _⟩, _, _⟩ := wave6_protos hi
+  obtain ⟨⟨hfInit, hfPush, hfPop, hfClear⟩, ⟨hszO, halO, hH, hszE, halE, hN⟩⟩ := opl_link hi
+  obtain ⟨⟨_, _, _, _, hpInit, hpClear, hpPop, hpPush, _, _, _⟩, _, _⟩ := wave6_protos hi
   have kept_of_frame : ∀ {m' : Mem} {p : Val},
       DisjointFrom p (LibGlobals os0.errnoBlk m0) →
       FramePreserved m m' (writes [p]) → GlobalsKept os0.errnoBlk m0 m' := by
@@ -378,9 +458,10 @@ theorem opl_calls {gb sb str eb prog env m0 os0}
       exact hdisj b hqb ⟨blk, hb0, hne, hgk⟩
     have hpres := kept b blk hb0 hne hgk
     exact (hfr.1 b (by simp [hpres]) hnot).trans hpres
-  change c ∈ [nghttp3_opl_init_contract, nghttp3_opl_pop_contract, nghttp3_opl_clear_contract] at hc
+  change c ∈ [nghttp3_opl_init_contract, nghttp3_opl_push_contract, nghttp3_opl_pop_contract,
+    nghttp3_opl_clear_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl
+  rcases hc with rfl | rfl | rfl | rfl
   · -- 1. `nghttp3_opl_init`
     rcases args with _ | ⟨pArg, _ | _⟩ <;> try cases hlen
     obtain ⟨⟨b, off, blk, rfl, hb, hrw, hin, hsal⟩, hdisj⟩ := hpre
@@ -404,7 +485,49 @@ theorem opl_calls {gb sb str eb prog env m0 os0}
     refine ⟨fun h => absurd h (by decide), rfl, ?_, hfr, kept_of_frame hdisj hfr⟩
     dsimp only [nghttp3_opl_init_contract]
     exact ⟨⟨.null, hrH⟩, fun v hv => by rw [hrH] at hv; cases hv; rfl⟩
-  · -- 2. `nghttp3_opl_pop`
+  · -- 2. `nghttp3_opl_push`
+    rcases args with _ | ⟨oArg, _ | ⟨eArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨⟨⟨bo, oo, blkO, rfl, hbO, hrwO, hinO, halO_⟩, ⟨be, oe, blkE, rfl, hbE, hrwE, hinE, halE_⟩,
+      ⟨hdisjO, hdisjE⟩, ⟨oldHead, hrH⟩⟩, hsep⟩ := hpre
+    have hcall : ∃ s, callState prog env m os "nghttp3_opl_push" [.ptr bo oo, .ptr be oe] = some s := by
+      unfold callState; rw [hpPush]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := oplTU_fn_nghttp3_opl_push)
+      hfPush hpPush rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"opl", .ptr oplTy⟩, ⟨"ent", .ptr oplEntryTy⟩] at hq
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl <;> rfl)
+      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+      (fun _ _ _ _ _ _ _ _ heq h =>
+        ⟨h.1, by rw [readField_eq_of_blocks_eq heq]; exact h.2.1,
+         by rw [readField_eq_of_blocks_eq heq]; exact h.2.2.1,
+         FramePreserved.of_blocks_eq heq h.2.2.2⟩)
+      (push_body prog bo be oo oe oldHead hszO halO hH hszE halE hN) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"opl", .ptr oplTy⟩, .ptr bo oo), (⟨"ent", .ptr oplEntryTy⟩, .ptr be oe)] at hpv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+        rcases hpv with rfl | rfl
+        · exact Or.inr ⟨bo, oo, rfl⟩
+        · exact Or.inr ⟨be, oe, rfl⟩)
+      ⟨rfl, ⟨blkO, hbO, fun _ => hrwO, hinO, halO_⟩, ⟨blkE, hbE, fun _ => hrwE, hinE, halE_⟩, hrH, hsep⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hrN', hrH', hfr⟩ := hwt.post hstar
+    have kept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne hgk => by
+      have hnot : ¬ writes [.ptr bo oo, .ptr be oe] x := by
+        rintro ⟨q, hq, hqb⟩
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl
+        · exact hdisjO x hqb ⟨blkx, hb0, hne, hgk⟩
+        · exact hdisjE x hqb ⟨blkx, hb0, hne, hgk⟩
+      have hpres := kept x blkx hb0 hne hgk
+      exact (hfr.1 x (by simp [hpres]) hnot).trans hpres
+    refine ⟨fun h => absurd h (by decide), rfl, ?_, hfr, kept'⟩
+    dsimp only [nghttp3_opl_push_contract]
+    refine ⟨fun v hv => by rw [hrH'] at hv; cases hv; rfl, ?_⟩
+    rw [hrN', hrH]
+  · -- 3. `nghttp3_opl_pop`
     rcases args with _ | ⟨pArg, _ | _⟩ <;> try cases hlen
     obtain ⟨⟨bo, oo, blk, rfl, hb, hrw, hin, hsal⟩, hdisj, headVal, hrH, hnext⟩ := hpre
     have hhead_raw : readVal prog.tags m bo (Int64.ofInt (oo.toInt + (0 : Nat))) (.ptr oplEntryTy) = some headVal := by

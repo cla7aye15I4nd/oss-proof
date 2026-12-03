@@ -369,17 +369,24 @@ c_fn int ossl_asn1_string_set_internal(ASN1_STRING * str, const uint8_t * data, 
     str->length = 0;
     return 1;
   }
-  if ((size_t)str->length != alloc_len) {
-    uint8_t * c;
-    c = CRYPTO_realloc(str->data, alloc_len, "crypto/asn1/asn1_lib.c", 436);
+  if (data != ((void *)0)) {
+    uint8_t * c = CRYPTO_malloc(alloc_len, "crypto/asn1/asn1_lib.c", 435);
     if (c == ((void *)0))
       return 0;
+    if (len > 0)
+      memcpy(c, data, len);
+    CRYPTO_free(str->data, "crypto/asn1/asn1_lib.c", 441);
     str->data = c;
-    unpoison_buffer(str->data, alloc_len);
-  }
+  } else
+    if ((size_t)str->length != alloc_len) {
+      uint8_t * c;
+      c = CRYPTO_realloc(str->data, alloc_len, "crypto/asn1/asn1_lib.c", 445);
+      if (c == ((void *)0))
+        return 0;
+      str->data = c;
+      unpoison_buffer(str->data, alloc_len);
+    }
   str->length = (int)len;
-  if (data != ((void *)0) && str->data != ((void *)0))
-    memcpy(str->data, data, len);
   if (add_nul_byte) {
     unpoison_terminator(&str->data[len]);
     if (data != ((void *)0))
@@ -395,11 +402,11 @@ c_fn int ASN1_STRING_set(ASN1_STRING * str, const void * _data, int len_in) {
 }
 
 c_fn void ASN1_STRING_set0(ASN1_STRING * str, void * data, int len) {
-  if (!(str->flags & 256)) {
+  if (str->data != data && !(str->flags & 256)) {
     if (str->length > 0)
-      CRYPTO_clear_free(str->data, str->length, "crypto/asn1/asn1_lib.c", 475);
+      CRYPTO_clear_free(str->data, str->length, "crypto/asn1/asn1_lib.c", 482);
     else
-      CRYPTO_free(str->data, "crypto/asn1/asn1_lib.c", 477);
+      CRYPTO_free(str->data, "crypto/asn1/asn1_lib.c", 484);
   }
   str->flags &= ~256;
   str->data = data;
@@ -408,11 +415,11 @@ c_fn void ASN1_STRING_set0(ASN1_STRING * str, void * data, int len) {
 
 c_fn int ASN1_STRING_set1_data(ASN1_STRING * str, const uint8_t * data, size_t len_in) {
   if (str->type == 3) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 487, __func__), ERR_set_error)((13), (175), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 494, __func__), ERR_set_error)((13), (175), ((void *)0));
     return 0;
   }
   if (len_in > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 492, __func__), ERR_set_error)((13), (223), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 499, __func__), ERR_set_error)((13), (223), ((void *)0));
     return 0;
   }
   return ossl_asn1_string_set_internal(str, data, (int)len_in, 0);
@@ -424,11 +431,11 @@ c_fn int ASN1_STRING_set1_string(ASN1_STRING * str, const char * c_string) {
 
 c_fn int ossl_asn1_string_set1_data(ASN1_STRING * str, const uint8_t * data, size_t len_in) {
   if (str->type == 3) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 508, __func__), ERR_set_error)((13), (175), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 515, __func__), ERR_set_error)((13), (175), ((void *)0));
     return 0;
   }
   if (len_in > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 513, __func__), ERR_set_error)((13), (223), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/asn1_lib.c", 520, __func__), ERR_set_error)((13), (223), ((void *)0));
     return 0;
   }
   return ossl_asn1_string_set_internal(str, data, (int)len_in, 1);
@@ -444,7 +451,7 @@ c_fn ASN1_STRING * ASN1_STRING_new(void) {
 
 c_fn ASN1_STRING * ASN1_STRING_type_new(int type) {
   ASN1_STRING * ret;
-  ret = CRYPTO_zalloc((sizeof((*ret))), "crypto/asn1/asn1_lib.c", 534);
+  ret = CRYPTO_zalloc((sizeof((*ret))), "crypto/asn1/asn1_lib.c", 541);
   if (ret == ((void *)0))
     return ((void *)0);
   ret->type = type;
@@ -459,7 +466,7 @@ c_fn ASN1_STRING * ASN1_STRING_new_not_owned(int type, const uint8_t * data, siz
     return ((void *)0);
   if (length > 2147483647)
     return ((void *)0);
-  ret = CRYPTO_zalloc((sizeof((*ret))), "crypto/asn1/asn1_lib.c", 555);
+  ret = CRYPTO_zalloc((sizeof((*ret))), "crypto/asn1/asn1_lib.c", 562);
   if (ret == ((void *)0))
     return ((void *)0);
   ret->type = type;
@@ -479,15 +486,15 @@ c_fn void ossl_asn1_string_free_internal(ASN1_STRING * a, int clear, int embed) 
   }
   if (!(a->flags & 16)) {
     if (clear && a->length > 0)
-      CRYPTO_clear_free(a->data, a->length, "crypto/asn1/asn1_lib.c", 580);
+      CRYPTO_clear_free(a->data, a->length, "crypto/asn1/asn1_lib.c", 587);
     else
-      CRYPTO_free(a->data, "crypto/asn1/asn1_lib.c", 582);
+      CRYPTO_free(a->data, "crypto/asn1/asn1_lib.c", 589);
   }
   if (!embed && !(a->flags & 128)) {
     if (clear)
-      CRYPTO_clear_free(a, (sizeof((*a))), "crypto/asn1/asn1_lib.c", 590);
+      CRYPTO_clear_free(a, (sizeof((*a))), "crypto/asn1/asn1_lib.c", 597);
     else
-      CRYPTO_free(a, "crypto/asn1/asn1_lib.c", 592);
+      CRYPTO_free(a, "crypto/asn1/asn1_lib.c", 599);
   }
 }
 
@@ -556,7 +563,7 @@ c_fn char * ossl_sk_ASN1_UTF8STRING2text(struct stack_st_ASN1_UTF8STRING * text,
     if (max_len != 0 && length > max_len)
       return ((void *)0);
   }
-  if ((result = CRYPTO_malloc(length + 1, "crypto/asn1/asn1_lib.c", 679)) == ((void *)0))
+  if ((result = CRYPTO_malloc(length + 1, "crypto/asn1/asn1_lib.c", 686)) == ((void *)0))
     return ((void *)0);
   p = result;
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_ASN1_UTF8STRING_sk_type(text)); i++) {

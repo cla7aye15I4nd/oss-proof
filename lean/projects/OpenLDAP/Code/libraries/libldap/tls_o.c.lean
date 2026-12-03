@@ -1090,9 +1090,13 @@ c_proto int OSSL_STORE_INFO_get_type(const OSSL_STORE_INFO * info);
 
 c_proto EVP_PKEY * OSSL_STORE_INFO_get0_PARAMS(const OSSL_STORE_INFO * info);
 
+c_proto EVP_PKEY * OSSL_STORE_INFO_get1_PARAMS(const OSSL_STORE_INFO * info);
+
 c_proto EVP_PKEY * OSSL_STORE_INFO_get0_PKEY(const OSSL_STORE_INFO * info);
 
 c_proto X509 * OSSL_STORE_INFO_get0_CERT(const OSSL_STORE_INFO * info);
+
+c_proto X509 * OSSL_STORE_INFO_get1_CERT(const OSSL_STORE_INFO * info);
 
 c_proto X509_CRL * OSSL_STORE_INFO_get0_CRL(const OSSL_STORE_INFO * info);
 
@@ -1197,15 +1201,14 @@ c_fn static void tlso_ctx_free(tls_ctx * ctx) {
 c_fn static char * tlso_stecpy(char * dst, const char * src, const char * end) {
   while (dst < end && *src)
     *dst++ = *src++;
-  if (dst < end)
-    *dst = '\x00';
+  *dst = '\x00';
   return dst;
 }
 
 c_fn static int tlso_ctx_cipher13(tlso_ctx * ctx, char * suites, char * * oldsuites) {
   char tls13_suites[1024];
   char * ts = tls13_suites;
-  char * te = tls13_suites + (sizeof((tls13_suites)));
+  char * te = tls13_suites + (sizeof((tls13_suites))) - 1;
   char * ptr;
   char * colon;
   char * nptr;
@@ -1400,6 +1403,7 @@ c_fn static int tlso_ctx_init(struct ldapoptions * lo, struct ldaptls * lt, int 
                     ldap_log_printf(((void *)0), ((-1)), "TLS: could not use certificate from uri `%s'.\x0a", lo->ldo_tls_info.lt_cacerturis[i]);
                 } while (0);
                 tlso_report_error(errmsg);
+                OSSL_STORE_INFO_free(info);
                 OSSL_STORE_close(sctx);
                 return -1;
               }
@@ -1423,7 +1427,7 @@ c_fn static int tlso_ctx_init(struct ldapoptions * lo, struct ldaptls * lt, int 
         if (!OSSL_STORE_eof(sctx) && OSSL_STORE_error(sctx)) {
           do {
             if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
-              ldap_log_printf(((void *)0), ((-1)), "TLS: could not load from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
+              ldap_log_printf(((void *)0), ((-1)), "TLS: could not load from uri `%s'.\x0a", lo->ldo_tls_info.lt_cacerturis[i]);
           } while (0);
           tlso_report_error(errmsg);
           OSSL_STORE_close(sctx);
@@ -1535,16 +1539,21 @@ c_fn static int tlso_ctx_init(struct ldapoptions * lo, struct ldaptls * lt, int 
       while ((info = OSSL_STORE_load(sctx))) {
         switch (OSSL_STORE_INFO_get_type(info)) {
         case 2:
-          if (!SSL_CTX_set0_tmp_dh_pkey(ctx, OSSL_STORE_INFO_get0_PARAMS(info))) {
-            do {
-              if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
-                ldap_log_printf(((void *)0), ((-1)), "TLS: could not use params from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
-            } while (0);
-            tlso_report_error(errmsg);
-            OSSL_STORE_close(sctx);
-            return -1;
+          {
+            EVP_PKEY * params = OSSL_STORE_INFO_get1_PARAMS(info);
+            if (!params || !SSL_CTX_set0_tmp_dh_pkey(ctx, params)) {
+              EVP_PKEY_free(params);
+              do {
+                if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
+                  ldap_log_printf(((void *)0), ((-1)), "TLS: could not use params from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
+              } while (0);
+              tlso_report_error(errmsg);
+              OSSL_STORE_INFO_free(info);
+              OSSL_STORE_close(sctx);
+              return -1;
+            }
+            break;
           }
-        break;
         case 4:
           if (!SSL_CTX_use_PrivateKey(ctx, OSSL_STORE_INFO_get0_PKEY(info))) {
             do {
@@ -1552,6 +1561,7 @@ c_fn static int tlso_ctx_init(struct ldapoptions * lo, struct ldaptls * lt, int 
                 ldap_log_printf(((void *)0), ((-1)), "TLS: could not use private key from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
             } while (0);
             tlso_report_error(errmsg);
+            OSSL_STORE_INFO_free(info);
             OSSL_STORE_close(sctx);
             return -1;
           }
@@ -1566,17 +1576,23 @@ c_fn static int tlso_ctx_init(struct ldapoptions * lo, struct ldaptls * lt, int 
                   ldap_log_printf(((void *)0), ((-1)), "TLS: could not use leaf certificate from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
               } while (0);
               tlso_report_error(errmsg);
+              OSSL_STORE_INFO_free(info);
               OSSL_STORE_close(sctx);
               return -1;
             }
-            if (is_ca && !SSL_CTX_ctrl(ctx, 14, 0, (char *)(cert))) {
-              do {
-                if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
-                  ldap_log_printf(((void *)0), ((-1)), "TLS: could not use intermediate certificate from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
-              } while (0);
-              tlso_report_error(errmsg);
-              OSSL_STORE_close(sctx);
-              return -1;
+            if (is_ca) {
+              X509 * ca = OSSL_STORE_INFO_get1_CERT(info);
+              if (!ca || !SSL_CTX_ctrl(ctx, 14, 0, (char *)(ca))) {
+                X509_free(ca);
+                do {
+                  if (((((&ldap_int_global_options))->ldo_debug) & ((-1))))
+                    ldap_log_printf(((void *)0), ((-1)), "TLS: could not use intermediate certificate from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
+                } while (0);
+                tlso_report_error(errmsg);
+                OSSL_STORE_INFO_free(info);
+                OSSL_STORE_close(sctx);
+                return -1;
+              }
             }
             break;
           }
@@ -1589,6 +1605,7 @@ c_fn static int tlso_ctx_init(struct ldapoptions * lo, struct ldaptls * lt, int 
                   ldap_log_printf(((void *)0), ((-1)), "TLS: could not use crl from uri `%s'.\x0a", lo->ldo_tls_info.lt_uris[i]);
               } while (0);
               tlso_report_error(errmsg);
+              OSSL_STORE_INFO_free(info);
               OSSL_STORE_close(sctx);
               return -1;
             }
@@ -2154,7 +2171,7 @@ c_fn static BIO_METHOD * tlso_bio_setup(void) {
 c_fn static int tlso_sb_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
   struct tls_data * p;
   BIO * bio;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1549, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1560, __PRETTY_FUNCTION__); }));
   p = ber_memalloc(((sizeof((*p)))));
   if (p == ((void *)0)) {
     return -1;
@@ -2170,8 +2187,8 @@ c_fn static int tlso_sb_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
 
 c_fn static int tlso_sb_remove(Sockbuf_IO_Desc * sbiod) {
   struct tls_data * p;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1570, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "tls_o.c", 1571, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1581, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "tls_o.c", 1582, __PRETTY_FUNCTION__); }));
   p = (struct tls_data *)sbiod->sbiod_pvt;
   SSL_free(p->session);
   ber_memfree((sbiod->sbiod_pvt));
@@ -2181,8 +2198,8 @@ c_fn static int tlso_sb_remove(Sockbuf_IO_Desc * sbiod) {
 
 c_fn static int tlso_sb_close(Sockbuf_IO_Desc * sbiod) {
   struct tls_data * p;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1585, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "tls_o.c", 1586, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1596, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "tls_o.c", 1597, __PRETTY_FUNCTION__); }));
   p = (struct tls_data *)sbiod->sbiod_pvt;
   SSL_shutdown(p->session);
   return 0;
@@ -2190,8 +2207,8 @@ c_fn static int tlso_sb_close(Sockbuf_IO_Desc * sbiod) {
 
 c_fn static int tlso_sb_ctrl(Sockbuf_IO_Desc * sbiod, int opt, void * arg) {
   struct tls_data * p;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1598, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "tls_o.c", 1599, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1609, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "tls_o.c", 1610, __PRETTY_FUNCTION__); }));
   p = (struct tls_data *)sbiod->sbiod_pvt;
   if (opt == 7) {
     *((tlso_session * *)arg) = p->session;
@@ -2209,8 +2226,8 @@ c_fn static ber_slen_t tlso_sb_read(Sockbuf_IO_Desc * sbiod, void * buf, ber_len
   struct tls_data * p;
   ber_slen_t ret;
   int err;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1623, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "tls_o.c", 1624, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1634, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "tls_o.c", 1635, __PRETTY_FUNCTION__); }));
   p = (struct tls_data *)sbiod->sbiod_pvt;
   ERR_clear_error();
   ret = SSL_read(p->session, (char *)buf, len);
@@ -2232,8 +2249,8 @@ c_fn static ber_slen_t tlso_sb_write(Sockbuf_IO_Desc * sbiod, void * buf, ber_le
   struct tls_data * p;
   ber_slen_t ret;
   int err;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1654, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "tls_o.c", 1655, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "tls_o.c", 1665, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "tls_o.c", 1666, __PRETTY_FUNCTION__); }));
   p = (struct tls_data *)sbiod->sbiod_pvt;
   ERR_clear_error();
   ret = SSL_write(p->session, (char *)buf, len);
@@ -2330,9 +2347,9 @@ c_fn static int tlso_verify_cb(int ok, X509_STORE_CTX * ctx) {
     } while (0);
   }
   if (sname)
-    CRYPTO_free(sname, "tls_o.c", 1798);
+    CRYPTO_free(sname, "tls_o.c", 1809);
   if (iname)
-    CRYPTO_free(iname, "tls_o.c", 1800);
+    CRYPTO_free(iname, "tls_o.c", 1811);
   return ok;
 }
 
