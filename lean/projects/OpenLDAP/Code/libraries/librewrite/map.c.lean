@@ -509,7 +509,7 @@ c_fn struct rewrite_map * rewrite_map_parse(struct rewrite_info * info, const ch
   ber_memfree(s);
   if (rc) {
     if (subst != ((void *)0)) {
-      ber_memfree(subst);
+      rewrite_subst_destroy(&subst);
     }
     if (map) {
       if (mtx) {

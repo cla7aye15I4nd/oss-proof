@@ -289,16 +289,21 @@ c_fn int ber_log_dump(int errlvl, int loglvl, BerElement * ber, int inout) {
 c_fn void ber_dump(BerElement * ber, int inout) {
   char buf[132];
   ber_len_t len;
-  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "bprint.c", 259, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "bprint.c", 260, __PRETTY_FUNCTION__); }));
+  const char * ptr;
+  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "bprint.c", 260, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "bprint.c", 261, __PRETTY_FUNCTION__); }));
   if (inout == 1) {
     len = ((ber)->ber_end - (ber)->ber_ptr);
+    ptr = ber->ber_ptr;
   } else {
     len = ((ber)->ber_ptr - (ber)->ber_buf);
+    ptr = ber->ber_buf;
   }
   sprintf(buf, "ber_dump: buf=%p ptr=%p end=%p len=%ld\x0a", (void *)ber->ber_buf, (void *)ber->ber_ptr, (void *)ber->ber_end, (long)len);
   (void)(*ber_pvt_log_print)(buf);
-  ber_bprint(ber->ber_ptr, len);
+  if (ptr != ((void *)0)) {
+    ber_bprint(ptr, len);
+  }
 }
 
 c_fwd struct seqorset;

@@ -579,6 +579,8 @@ c_fn int ldap_parse_derefresponse_control(LDAP * ld, LDAPControl * ctrl, LDAPDer
       ld->ld_errno = (-10);
       return ld->ld_errno;
     }
+    *drp = dr;
+    drp = &dr->next;
     dvp = &dr->attrVals;
     tag = ber_scanf(ber, "{ao", &dr->derefAttr, &dr->derefVal);
     if (tag == ((ber_tag_t)-1)) {
@@ -591,25 +593,22 @@ c_fn int ldap_parse_derefresponse_control(LDAP * ld, LDAPControl * ctrl, LDAPDer
         dv = (ber_memcalloc_x((1), ((sizeof(LDAPDerefVal))), ((void *)0)));
         if (dv == ((void *)0)) {
           ldap_derefresponse_free(drhead);
-          (ber_memfree_x((dr), ((void *)0)));
           *drp2 = ((void *)0);
           ld->ld_errno = (-10);
           return ld->ld_errno;
         }
+        *dvp = dv;
+        dvp = &dv->next;
         tag = ber_scanf(ber, "{a[W]}", &dv->type, &dv->vals);
         if (tag == ((ber_tag_t)-1)) {
           goto done;
         }
-        *dvp = dv;
-        dvp = &dv->next;
       }
     }
     tag = ber_scanf(ber, "}");
     if (tag == ((ber_tag_t)-1)) {
       goto done;
     }
-    *drp = dr;
-    drp = &dr->next;
   }
   tag = 0;
   done:

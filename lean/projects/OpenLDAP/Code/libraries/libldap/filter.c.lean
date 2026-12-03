@@ -1152,6 +1152,8 @@ c_fn static int put_simple_vrFilter(BerElement * ber, char * str) {
     if (((((&ldap_int_global_options))->ldo_debug) & (1)))
       ldap_log_printf(((void *)0), (1), "put_simple_vrFilter: \"%s\"\x0a", str);
   } while (0);
+  if (str[0] == '=')
+    return -1;
   str = (ber_strdup_x((str), ((void *)0)));
   if (str == ((void *)0))
     return -1;

@@ -1525,6 +1525,8 @@ c_fn int ldap_url_parsehosts(LDAPURLDesc * * ludlist, const char * hosts, int po
           if (p == ((void *)0)) {
             (ber_memfree_x((ludp), ((void *)0)));
             ldap_charray_free(specs);
+            ldap_free_urllist(*ludlist);
+            *ludlist = ((void *)0);
             return (-9);
           }
           *p = '\x00';
@@ -1534,6 +1536,8 @@ c_fn int ldap_url_parsehosts(LDAPURLDesc * * ludlist, const char * hosts, int po
             if (*p != '\x00') {
               (ber_memfree_x((ludp), ((void *)0)));
               ldap_charray_free(specs);
+              ldap_free_urllist(*ludlist);
+              *ludlist = ((void *)0);
               return (-9);
             }
             p = ((void *)0);
@@ -1550,6 +1554,8 @@ c_fn int ldap_url_parsehosts(LDAPURLDesc * * ludlist, const char * hosts, int po
         if (next == p || next[0] != '\x00') {
           (ber_memfree_x((ludp), ((void *)0)));
           ldap_charray_free(specs);
+          ldap_free_urllist(*ludlist);
+          *ludlist = ((void *)0);
           return (-9);
         }
       }
@@ -1558,6 +1564,8 @@ c_fn int ldap_url_parsehosts(LDAPURLDesc * * ludlist, const char * hosts, int po
     if (ludp->lud_scheme == ((void *)0)) {
       (ber_memfree_x((ludp), ((void *)0)));
       ldap_charray_free(specs);
+      ldap_free_urllist(*ludlist);
+      *ludlist = ((void *)0);
       return (-10);
     }
     specs[i] = ((void *)0);
@@ -1640,7 +1648,7 @@ c_fn char * ldap_url_list2urls(LDAPURLDesc * ludlist) {
     size -= len;
     s[sofar++] = ' ';
     size.-;
-    ((void)(sizeof(((size >= 0) ? 1 : 0))), __c_stmt_expr({ if (size >= 0) { } else __assert_fail("size >= 0", "url.c", 1593, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((size >= 0) ? 1 : 0))), __c_stmt_expr({ if (size >= 0) { } else __assert_fail("size >= 0", "url.c", 1601, __PRETTY_FUNCTION__); }));
   }
   s[sofar - 1] = '\x00';
   return s;
