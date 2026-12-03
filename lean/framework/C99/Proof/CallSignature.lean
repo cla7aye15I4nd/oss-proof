@@ -40,43 +40,29 @@ theorem signatureChecked_step_iff {p cfg ext s t} :
       | true => simp [sig, Option.all]
       | false => simpa [sig, Option.all] using (incompatible_internal_step_iff (ext := ext) (t := t) hd found sig).symm
 
-/-- A proof of the ordinary semantics transfers to checked executions when every reachable
-dispatch has a compatible signature. This includes every intermediate state, not only entry. -/
-theorem signatureChecked_reachable_iff {p cfg ext start finish}
-    (checked : ∀ s, Star (Step p cfg ext) start s → internalCallSignatureOK p cfg s = true) :
-    Star (SignatureCheckedStep p cfg ext) start finish ↔ Star (Step p cfg ext) start finish := by
-  constructor
-  · intro run
-    induction run with
-    | refl => exact .refl _
-    | tail _ tick ih => exact .tail ih (by simpa [SignatureCheckedStep, checked _ ih] using tick)
-  · intro run
-    induction run with
-    | refl => exact .refl _
-    | tail past tick ih => exact .tail ih (by simpa [SignatureCheckedStep, checked _ past] using tick)
+/-- Safety of ordinary C executions covers the signature of every reachable internal dispatch. -/
+theorem signatureOK_of_reachable_safe {p cfg ext start s}
+    (safe : Safe p cfg ext start) (run : Star (Step p cfg ext) start s) :
+    internalCallSignatureOK p cfg s = true := by
+  cases h : internalCallSignatureOK p cfg s with
+  | true => rfl
+  | false =>
+    have next : SignatureCheckedStep p cfg ext s .ub := by simp [SignatureCheckedStep, h]
+    exact False.elim (safe .ub (.tail run (signatureChecked_step_iff.mp next)) rfl)
 
-/-- When the checked semantics is safe, every ordinary execution follows a compatible
-prefix. In particular, transfer cannot discard a path merely because its next call mismatches. -/
+/-- The checked presentation reaches exactly the ordinary C execution states. -/
+theorem signatureChecked_reachable_iff {p cfg ext start finish} :
+    Star (SignatureCheckedStep p cfg ext) start finish ↔ Star (Step p cfg ext) start finish := by
+  simp only [funext (fun s => funext (fun t => propext (signatureChecked_step_iff
+    (p := p) (cfg := cfg) (ext := ext) (s := s) (t := t))))]
+
+/-- Safe checked executions are ordinary safe executions with compatible reachable signatures. -/
 theorem signatureChecked_safe_iff {p cfg ext start} :
     (∀ s, Star (SignatureCheckedStep p cfg ext) start s → ¬ s.isUB) ↔
     Safe p cfg ext start ∧
       ∀ s, Star (Step p cfg ext) start s → internalCallSignatureOK p cfg s = true := by
-  constructor
-  · intro safe
-    have compatible : ∀ s, Star (SignatureCheckedStep p cfg ext) start s →
-        internalCallSignatureOK p cfg s = true := by
-      intro s hs
-      cases h : internalCallSignatureOK p cfg s with
-      | true => rfl
-      | false => exact False.elim (safe .ub (.tail hs (by simp [SignatureCheckedStep, h])) rfl)
-    have lift : ∀ s, Star (Step p cfg ext) start s → Star (SignatureCheckedStep p cfg ext) start s := by
-      intro s run
-      induction run with
-      | refl => exact .refl _
-      | tail _ tick ih => exact .tail ih (by simpa [SignatureCheckedStep, compatible _ ih] using tick)
-    exact ⟨fun s hs => safe s (lift s hs), fun s hs => compatible s (lift s hs)⟩
-  · rintro ⟨safe, compatible⟩ s run
-    exact safe s ((signatureChecked_reachable_iff compatible).mp run)
+  simp only [signatureChecked_reachable_iff]
+  exact ⟨fun h => ⟨h, fun _ => signatureOK_of_reachable_safe h⟩, And.left⟩
 
 /-- A resolved definition comes from the input and carries its lookup name. -/
 theorem resolvedFunction_mem {tus : List TU} {sym : String} {fn : FnDef}
