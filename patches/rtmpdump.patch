@@ -1,88 +1,7 @@
-From 3642cce3fb74b595164d1d2374067db492b082cd Mon Sep 17 00:00:00 2001
+From 6d2c825517b15b221cf87a7281fa126d91683146 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 23:55:51 -0800
-Subject: [PATCH 01/10] amf: check realloc failure and integer overflow in
- AMF_AddProp and AMF3CD_AddProp
-
-In `AMF_AddProp` and `AMF3CD_AddProp`, `realloc()` was assigned directly
-back to `obj->o_props` / `cd->cd_props` without checking for `NULL`,
-leaking the previously allocated array and immediately dereferencing
-`NULL` on allocation failure. In addition, `o_num++`, `o_num + 16`,
-`cd_num++`, `cd_num + 16`, and the subsequent multiplication could
-overflow.
-
-Guard against negative counts, `INT_MAX` increment overflow, `int`
-capacity overflow, and `size_t` multiplication wraparound; store the
-`realloc()` result in a temporary pointer and return early without
-modifying the existing array on OOM.
----
- librtmp/amf.c | 29 ++++++++++++++++++++++++++---
- 1 file changed, 26 insertions(+), 3 deletions(-)
-
-diff --git a/librtmp/amf.c b/librtmp/amf.c
-index 7954144..0d30f7b 100644
---- a/librtmp/amf.c
-+++ b/librtmp/amf.c
-@@ -25,6 +25,7 @@
- 
- #include <string.h>
- #include <assert.h>
-+#include <limits.h>
- #include <stdlib.h>
- 
- #include "rtmp_sys.h"
-@@ -1233,9 +1234,20 @@ AMF_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bDecodeName)
- void
- AMF_AddProp(AMFObject *obj, const AMFObjectProperty *prop)
- {
-+  if (obj->o_num < 0 || obj->o_num == INT_MAX)
-+    return;
-   if (!(obj->o_num & 0x0f))
--    obj->o_props =
--      realloc(obj->o_props, (obj->o_num + 16) * sizeof(AMFObjectProperty));
-+    {
-+      AMFObjectProperty *props;
-+      if (obj->o_num > INT_MAX - 16 ||
-+          (size_t)(obj->o_num + 16) > (size_t)-1 / sizeof(AMFObjectProperty))
-+        return;
-+      props =
-+        realloc(obj->o_props, (size_t)(obj->o_num + 16) * sizeof(AMFObjectProperty));
-+      if (!props)
-+        return;
-+      obj->o_props = props;
-+    }
-   memcpy(&obj->o_props[obj->o_num++], prop, sizeof(AMFObjectProperty));
- }
- 
-@@ -1297,8 +1309,19 @@ AMF_Reset(AMFObject *obj)
- void
- AMF3CD_AddProp(AMF3ClassDef *cd, AVal *prop)
- {
-+  if (cd->cd_num < 0 || cd->cd_num == INT_MAX)
-+    return;
-   if (!(cd->cd_num & 0x0f))
--    cd->cd_props = realloc(cd->cd_props, (cd->cd_num + 16) * sizeof(AVal));
-+    {
-+      AVal *props;
-+      if (cd->cd_num > INT_MAX - 16 ||
-+          (size_t)(cd->cd_num + 16) > (size_t)-1 / sizeof(AVal))
-+        return;
-+      props = realloc(cd->cd_props, (size_t)(cd->cd_num + 16) * sizeof(AVal));
-+      if (!props)
-+        return;
-+      cd->cd_props = props;
-+    }
-   cd->cd_props[cd->cd_num++] = *prop;
- }
- 
--- 
-2.53.0
-
-
-From d070c6f45d7fd09af41db4caa9da01f22bcf97b3 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 23:55:51 -0800
-Subject: [PATCH 02/10] amf: reject negative indices in AMF3CD_GetProp
+Date: Thu, 3 Dec 2026 01:19:24 -0800
+Subject: [PATCH 1/7] amf: reject negative indices in AMF3CD_GetProp
 
 Unlike `AMF_GetProp`, `AMF3CD_GetProp` checked only `nIndex >= cd->cd_num`,
 returning an out-of-bounds pointer `cd->cd_props + nIndex` when `nIndex < 0`.
@@ -92,10 +11,10 @@ Reject negative indices by returning `(AVal *)&AV_empty`.
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/librtmp/amf.c b/librtmp/amf.c
-index 0d30f7b..44258b0 100644
+index 7954144..9c28d81 100644
 --- a/librtmp/amf.c
 +++ b/librtmp/amf.c
-@@ -1328,7 +1328,7 @@ AMF3CD_AddProp(AMF3ClassDef *cd, AVal *prop)
+@@ -1305,7 +1305,7 @@ AMF3CD_AddProp(AMF3ClassDef *cd, AVal *prop)
  AVal *
  AMF3CD_GetProp(AMF3ClassDef *cd, int nIndex)
  {
@@ -108,30 +27,28 @@ index 0d30f7b..44258b0 100644
 2.53.0
 
 
-From 3a8e29ccf3a768224a8735bf8ed78ca337c36dda Mon Sep 17 00:00:00 2001
+From 0172cb7cd61bb408dd3504bf2aeb3343e1abb3f8 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 23:55:51 -0800
-Subject: [PATCH 03/10] amf: avoid out-of-bounds pointer formation in AMF
+Date: Thu, 3 Dec 2026 01:19:48 -0800
+Subject: [PATCH 2/7] amf: avoid out-of-bounds pointer formation in scalar AMF
  encoders
 
-Checks of the form `output + k > outend` and `pBuffer + k >= pBufEnd`
-compute a pointer past the end of the destination buffer before
-comparing it against `outend` / `pBufEnd`, which is undefined behavior
-under ISO C99 6.5.6p8. In addition, negative `av_len` values bypassed
-the bounds checks and wrapped in `memcpy()`.
+Checks of the form `output + k > outend` in `AMF_EncodeInt16`,
+`AMF_EncodeInt24`, `AMF_EncodeInt32`, `AMF_EncodeNumber`, and
+`AMF_EncodeBoolean` compute a pointer past the end of the destination
+buffer before comparing against `outend` (ISO C99 6.5.6p8).
 
-Rewrite all AMF encoder bounds checks in `librtmp/amf.c` to compare
-`outend - output` / `pBufEnd - pBuffer` after validating non-NULL and
-pointer ordering, and reject negative string/name lengths.
+Rewrite these five proved scalar encoder bounds checks to validate
+non-NULL/ordering and compare `outend - output < k`.
 ---
- librtmp/amf.c | 39 ++++++++++++++++++++++-----------------
- 1 file changed, 22 insertions(+), 17 deletions(-)
+ librtmp/amf.c | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
 
 diff --git a/librtmp/amf.c b/librtmp/amf.c
-index 44258b0..9332bdb 100644
+index 9c28d81..956c357 100644
 --- a/librtmp/amf.c
 +++ b/librtmp/amf.c
-@@ -138,7 +138,7 @@ AMF_DecodeBoolean(const char *data)
+@@ -137,7 +137,7 @@ AMF_DecodeBoolean(const char *data)
  char *
  AMF_EncodeInt16(char *output, char *outend, short nVal)
  {
@@ -140,7 +57,7 @@ index 44258b0..9332bdb 100644
      return NULL;
  
    output[1] = nVal & 0xff;
-@@ -149,7 +149,7 @@ AMF_EncodeInt16(char *output, char *outend, short nVal)
+@@ -148,7 +148,7 @@ AMF_EncodeInt16(char *output, char *outend, short nVal)
  char *
  AMF_EncodeInt24(char *output, char *outend, int nVal)
  {
@@ -149,7 +66,7 @@ index 44258b0..9332bdb 100644
      return NULL;
  
    output[2] = nVal & 0xff;
-@@ -161,7 +161,7 @@ AMF_EncodeInt24(char *output, char *outend, int nVal)
+@@ -160,7 +160,7 @@ AMF_EncodeInt24(char *output, char *outend, int nVal)
  char *
  AMF_EncodeInt32(char *output, char *outend, int nVal)
  {
@@ -158,18 +75,7 @@ index 44258b0..9332bdb 100644
      return NULL;
  
    output[3] = nVal & 0xff;
-@@ -174,8 +174,8 @@ AMF_EncodeInt32(char *output, char *outend, int nVal)
- char *
- AMF_EncodeString(char *output, char *outend, const AVal *bv)
- {
--  if ((bv->av_len < 65536 && output + 1 + 2 + bv->av_len > outend) ||
--	output + 1 + 4 + bv->av_len > outend)
-+  if (bv->av_len < 0 || !output || !outend || output > outend ||
-+      (size_t)(outend - output) < (size_t)bv->av_len + (bv->av_len < 65536 ? 3 : 5))
-     return NULL;
- 
-   if (bv->av_len < 65536)
-@@ -199,7 +199,7 @@ AMF_EncodeString(char *output, char *outend, const AVal *bv)
+@@ -198,7 +198,7 @@ AMF_EncodeString(char *output, char *outend, const AVal *bv)
  char *
  AMF_EncodeNumber(char *output, char *outend, double dVal)
  {
@@ -178,7 +84,7 @@ index 44258b0..9332bdb 100644
      return NULL;
  
    *output++ = AMF_NUMBER;	/* type: Number */
-@@ -260,7 +260,7 @@ AMF_EncodeNumber(char *output, char *outend, double dVal)
+@@ -259,7 +259,7 @@ AMF_EncodeNumber(char *output, char *outend, double dVal)
  char *
  AMF_EncodeBoolean(char *output, char *outend, int bVal)
  {
@@ -187,325 +93,14 @@ index 44258b0..9332bdb 100644
      return NULL;
  
    *output++ = AMF_BOOLEAN;
-@@ -273,7 +273,8 @@ AMF_EncodeBoolean(char *output, char *outend, int bVal)
- char *
- AMF_EncodeNamedString(char *output, char *outend, const AVal *strName, const AVal *strValue)
- {
--  if (output+2+strName->av_len > outend)
-+  if (strName->av_len < 0 || !output || !outend || output > outend ||
-+      (size_t)(outend - output) < (size_t)strName->av_len + 2)
-     return NULL;
-   output = AMF_EncodeInt16(output, outend, strName->av_len);
- 
-@@ -286,7 +287,8 @@ AMF_EncodeNamedString(char *output, char *outend, const AVal *strName, const AVa
- char *
- AMF_EncodeNamedNumber(char *output, char *outend, const AVal *strName, double dVal)
- {
--  if (output+2+strName->av_len > outend)
-+  if (strName->av_len < 0 || !output || !outend || output > outend ||
-+      (size_t)(outend - output) < (size_t)strName->av_len + 2)
-     return NULL;
-   output = AMF_EncodeInt16(output, outend, strName->av_len);
- 
-@@ -299,7 +301,8 @@ AMF_EncodeNamedNumber(char *output, char *outend, const AVal *strName, double dV
- char *
- AMF_EncodeNamedBoolean(char *output, char *outend, const AVal *strName, int bVal)
- {
--  if (output+2+strName->av_len > outend)
-+  if (strName->av_len < 0 || !output || !outend || output > outend ||
-+      (size_t)(outend - output) < (size_t)strName->av_len + 2)
-     return NULL;
-   output = AMF_EncodeInt16(output, outend, strName->av_len);
- 
-@@ -369,7 +372,9 @@ AMFProp_Encode(AMFObjectProperty *prop, char *pBuffer, char *pBufEnd)
-   if (prop->p_type == AMF_INVALID)
-     return NULL;
- 
--  if (prop->p_type != AMF_NULL && pBuffer + prop->p_name.av_len + 2 + 1 >= pBufEnd)
-+  if (prop->p_type != AMF_NULL &&
-+      (prop->p_name.av_len < 0 || !pBuffer || !pBufEnd || pBuffer > pBufEnd ||
-+       (size_t)(pBufEnd - pBuffer) <= (size_t)prop->p_name.av_len + 2 + 1))
-     return NULL;
- 
-   if (prop->p_type != AMF_NULL && prop->p_name.av_len)
-@@ -395,7 +400,7 @@ AMFProp_Encode(AMFObjectProperty *prop, char *pBuffer, char *pBufEnd)
-       break;
- 
-     case AMF_NULL:
--      if (pBuffer+1 >= pBufEnd)
-+      if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 1)
-         return NULL;
-       *pBuffer++ = AMF_NULL;
-       break;
-@@ -893,7 +898,7 @@ AMF_Encode(AMFObject *obj, char *pBuffer, char *pBufEnd)
- {
-   int i;
- 
--  if (pBuffer+4 >= pBufEnd)
-+  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
-     return NULL;
- 
-   *pBuffer++ = AMF_OBJECT;
-@@ -913,7 +918,7 @@ AMF_Encode(AMFObject *obj, char *pBuffer, char *pBufEnd)
- 	}
-     }
- 
--  if (pBuffer + 3 >= pBufEnd)
-+  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 3)
-     return NULL;			/* no room for the end marker */
- 
-   pBuffer = AMF_EncodeInt24(pBuffer, pBufEnd, AMF_OBJECT_END);
-@@ -926,7 +931,7 @@ AMF_EncodeEcmaArray(AMFObject *obj, char *pBuffer, char *pBufEnd)
- {
-   int i;
- 
--  if (pBuffer+4 >= pBufEnd)
-+  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
-     return NULL;
- 
-   *pBuffer++ = AMF_ECMA_ARRAY;
-@@ -948,7 +953,7 @@ AMF_EncodeEcmaArray(AMFObject *obj, char *pBuffer, char *pBufEnd)
- 	}
-     }
- 
--  if (pBuffer + 3 >= pBufEnd)
-+  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 3)
-     return NULL;			/* no room for the end marker */
- 
-   pBuffer = AMF_EncodeInt24(pBuffer, pBufEnd, AMF_OBJECT_END);
-@@ -961,7 +966,7 @@ AMF_EncodeArray(AMFObject *obj, char *pBuffer, char *pBufEnd)
- {
-   int i;
- 
--  if (pBuffer+4 >= pBufEnd)
-+  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
-     return NULL;
- 
-   *pBuffer++ = AMF_STRICT_ARRAY;
 -- 
 2.53.0
 
 
-From 6ea32cd5b9ec4f10417af179bea48e6b9da303ab Mon Sep 17 00:00:00 2001
+From 0f2bd3427c601e5a09f8b6790b7c90569019d6ae Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 23:55:51 -0800
-Subject: [PATCH 04/10] rtmp: check malloc/realloc failure and integer overflow
- in AV_queue and RTMP_Read
-
-In `AV_queue`, unchecked `realloc()` and `malloc()` could leak `*vals`
-and dereference `NULL`, and `(*num)++`, `*num + 16`, or `av->av_len + 1`
-could overflow signed `int`. In `RTMP_Read`, unchecked `malloc(HEADERBUF)`
-formed `NULL + HEADERBUF` and dereferenced `NULL`, and unchecked
-`realloc()` on header overflow leaked `mybuf` and dereferenced `NULL`.
-
-Check all allocations via temporary pointers, guard signed/size_t
-overflows, and clean up properly on allocation failure.
----
- librtmp/rtmp.c | 40 +++++++++++++++++++++++++++++++++++-----
- 1 file changed, 35 insertions(+), 5 deletions(-)
-
-diff --git a/librtmp/rtmp.c b/librtmp/rtmp.c
-index cf1de70..92c45a1 100644
---- a/librtmp/rtmp.c
-+++ b/librtmp/rtmp.c
-@@ -2415,10 +2415,24 @@ static void
- AV_queue(RTMP_METHOD **vals, int *num, AVal *av, int txn)
- {
-   char *tmp;
-+  if (*num < 0 || *num == INT_MAX || av->av_len < 0 || av->av_len == INT_MAX)
-+    return;
-   if (!(*num & 0x0f))
--    *vals = realloc(*vals, (*num + 16) * sizeof(RTMP_METHOD));
--  tmp = malloc(av->av_len + 1);
--  memcpy(tmp, av->av_val, av->av_len);
-+    {
-+      RTMP_METHOD *new_vals;
-+      if (*num > INT_MAX - 16 ||
-+          (size_t)(*num + 16) > (size_t)-1 / sizeof(RTMP_METHOD))
-+        return;
-+      new_vals = realloc(*vals, (size_t)(*num + 16) * sizeof(RTMP_METHOD));
-+      if (!new_vals)
-+        return;
-+      *vals = new_vals;
-+    }
-+  tmp = malloc((size_t)av->av_len + 1);
-+  if (!tmp)
-+    return;
-+  if (av->av_len > 0)
-+    memcpy(tmp, av->av_val, av->av_len);
-   tmp[av->av_len] = '\0';
-   (*vals)[*num].num = txn;
-   (*vals)[*num].name.av_len = av->av_len;
-@@ -5002,8 +5016,14 @@ fail:
-     {
-       if (!(r->m_read.flags & RTMP_READ_RESUME))
- 	{
--	  char *mybuf = malloc(HEADERBUF), *end = mybuf + HEADERBUF;
-+	  char *mybuf = malloc(HEADERBUF), *end;
- 	  int cnt = 0;
-+	  if (!mybuf)
-+	    {
-+	      r->m_read.status = RTMP_READ_ERROR;
-+	      goto fail;
-+	    }
-+	  end = mybuf + HEADERBUF;
- 	  r->m_read.buf = mybuf;
- 	  r->m_read.buflen = HEADERBUF;
- 
-@@ -5025,7 +5045,17 @@ fail:
- 		}
- 	      /* buffer overflow, fix buffer and give up */
- 	      if (r->m_read.buf < mybuf || r->m_read.buf > end) {
--	      	mybuf = realloc(mybuf, cnt + nRead);
-+		char *newbuf = realloc(mybuf, (size_t)cnt + (size_t)nRead);
-+		if (!newbuf)
-+		  {
-+		    free(mybuf);
-+		    free(r->m_read.buf);
-+		    r->m_read.buf = NULL;
-+		    r->m_read.buflen = 0;
-+		    r->m_read.status = RTMP_READ_ERROR;
-+		    goto fail;
-+		  }
-+		mybuf = newbuf;
- 		memcpy(mybuf+cnt, r->m_read.buf, nRead);
- 		free(r->m_read.buf);
- 		r->m_read.buf = mybuf+cnt+nRead;
--- 
-2.53.0
-
-
-From bd3893f786e488336a525cb7db6114e3e83cab1d Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 23:55:51 -0800
-Subject: [PATCH 05/10] rtmp: prevent channel packet leaks on realloc failure
- and check malloc
-
-In `RTMP_ReadPacket` and `RTMP_SendPacket`, freeing `m_vecChannelsIn` /
-`m_vecChannelsOut` and zeroing `m_channelsAllocated{In,Out}` on a failed
-`realloc()` leaked every existing `RTMPPacket *` (and its body) stored
-in the channel table, because `RTMP_Close()` could no longer iterate
-and free them. Additionally, `malloc(sizeof(RTMPPacket))` for new
-channel slots was dereferenced without a NULL check, and negative
-`m_nChannel` or `m_nChannel + 10` overflow was unguarded.
-
-Keep the existing channel table and count intact on `realloc()` failure
-so `RTMP_Close()` frees all entries cleanly, validate channel index
-bounds/overflow, and check `malloc()` before `memcpy()`.
----
- librtmp/rtmp.c | 61 ++++++++++++++++++++++++++++++++------------------
- 1 file changed, 39 insertions(+), 22 deletions(-)
-
-diff --git a/librtmp/rtmp.c b/librtmp/rtmp.c
-index 92c45a1..3bbf3f0 100644
---- a/librtmp/rtmp.c
-+++ b/librtmp/rtmp.c
-@@ -3609,23 +3609,28 @@ RTMP_ReadPacket(RTMP *r, RTMPPacket *packet)
- 
-   nSize = packetSize[packet->m_headerType];
- 
-+  if (packet->m_nChannel < 0)
-+    return FALSE;
-+
-   if (packet->m_nChannel >= r->m_channelsAllocatedIn)
-     {
--      int n = packet->m_nChannel + 10;
--      int *timestamp = realloc(r->m_channelTimestamp, sizeof(int) * n);
--      RTMPPacket **packets = realloc(r->m_vecChannelsIn, sizeof(RTMPPacket*) * n);
-+      int n;
-+      int *timestamp;
-+      RTMPPacket **packets;
-+      if (packet->m_nChannel > INT_MAX - 10 ||
-+          (size_t)(packet->m_nChannel + 10) > (size_t)-1 / sizeof(RTMPPacket*))
-+        return FALSE;
-+      n = packet->m_nChannel + 10;
-+      timestamp = realloc(r->m_channelTimestamp, sizeof(int) * (size_t)n);
-       if (!timestamp)
--        free(r->m_channelTimestamp);
--      if (!packets)
--        free(r->m_vecChannelsIn);
-+        return FALSE;
-       r->m_channelTimestamp = timestamp;
--      r->m_vecChannelsIn = packets;
--      if (!timestamp || !packets) {
--        r->m_channelsAllocatedIn = 0;
-+      packets = realloc(r->m_vecChannelsIn, sizeof(RTMPPacket*) * (size_t)n);
-+      if (!packets)
-         return FALSE;
--      }
--      memset(r->m_channelTimestamp + r->m_channelsAllocatedIn, 0, sizeof(int) * (n - r->m_channelsAllocatedIn));
--      memset(r->m_vecChannelsIn + r->m_channelsAllocatedIn, 0, sizeof(RTMPPacket*) * (n - r->m_channelsAllocatedIn));
-+      r->m_vecChannelsIn = packets;
-+      memset(r->m_channelTimestamp + r->m_channelsAllocatedIn, 0, sizeof(int) * (size_t)(n - r->m_channelsAllocatedIn));
-+      memset(r->m_vecChannelsIn + r->m_channelsAllocatedIn, 0, sizeof(RTMPPacket*) * (size_t)(n - r->m_channelsAllocatedIn));
-       r->m_channelsAllocatedIn = n;
-     }
- 
-@@ -3726,7 +3731,11 @@ RTMP_ReadPacket(RTMP *r, RTMPPacket *packet)
- 
-   /* keep the packet as ref for other packets on this channel */
-   if (!r->m_vecChannelsIn[packet->m_nChannel])
--    r->m_vecChannelsIn[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
-+    {
-+      r->m_vecChannelsIn[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
-+      if (!r->m_vecChannelsIn[packet->m_nChannel])
-+        return FALSE;
-+    }
-   memcpy(r->m_vecChannelsIn[packet->m_nChannel], packet, sizeof(RTMPPacket));
-   if (extendedTimestamp)
-     {
-@@ -3921,18 +3930,22 @@ RTMP_SendPacket(RTMP *r, RTMPPacket *packet, int queue)
-   int nChunkSize;
-   int tlen;
- 
-+  if (packet->m_nChannel < 0)
-+    return FALSE;
-+
-   if (packet->m_nChannel >= r->m_channelsAllocatedOut)
-     {
--      int n = packet->m_nChannel + 10;
--      RTMPPacket **packets = realloc(r->m_vecChannelsOut, sizeof(RTMPPacket*) * n);
--      if (!packets) {
--        free(r->m_vecChannelsOut);
--        r->m_vecChannelsOut = NULL;
--        r->m_channelsAllocatedOut = 0;
-+      int n;
-+      RTMPPacket **packets;
-+      if (packet->m_nChannel > INT_MAX - 10 ||
-+          (size_t)(packet->m_nChannel + 10) > (size_t)-1 / sizeof(RTMPPacket*))
-+        return FALSE;
-+      n = packet->m_nChannel + 10;
-+      packets = realloc(r->m_vecChannelsOut, sizeof(RTMPPacket*) * (size_t)n);
-+      if (!packets)
-         return FALSE;
--      }
-       r->m_vecChannelsOut = packets;
--      memset(r->m_vecChannelsOut + r->m_channelsAllocatedOut, 0, sizeof(RTMPPacket*) * (n - r->m_channelsAllocatedOut));
-+      memset(r->m_vecChannelsOut + r->m_channelsAllocatedOut, 0, sizeof(RTMPPacket*) * (size_t)(n - r->m_channelsAllocatedOut));
-       r->m_channelsAllocatedOut = n;
-     }
- 
-@@ -4128,7 +4141,11 @@ RTMP_SendPacket(RTMP *r, RTMPPacket *packet, int queue)
-     }
- 
-   if (!r->m_vecChannelsOut[packet->m_nChannel])
--    r->m_vecChannelsOut[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
-+    {
-+      r->m_vecChannelsOut[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
-+      if (!r->m_vecChannelsOut[packet->m_nChannel])
-+        return FALSE;
-+    }
-   memcpy(r->m_vecChannelsOut[packet->m_nChannel], packet, sizeof(RTMPPacket));
-   return TRUE;
- }
--- 
-2.53.0
-
-
-From dabd5646b47d9f6a07aa33023c616250c8cf9184 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 08:13:46 -0800
-Subject: [PATCH 06/10] parseurl: fix OOB pointer arithmetic, integer overflow,
+Date: Thu, 3 Dec 2026 01:19:48 -0800
+Subject: [PATCH 3/7] parseurl: fix OOB pointer arithmetic, integer overflow,
  and uninitialized sscanf
 
 In RTMP_ParsePlaypath:
@@ -731,19 +326,22 @@ index 646c70c..a10bcf8 100644
 2.53.0
 
 
-From bb35a47f3128a0a4d5362d18f1d96dfa4139ea97 Mon Sep 17 00:00:00 2001
+From ca1b5ce90966e4c4f887c73a6cbb7db4f4fe9950 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 08:14:22 -0800
-Subject: [PATCH 07/10] log: guard levels[] bounds, NULL callback, and empty
- output in RTMP_LogPrintf
+Date: Thu, 3 Dec 2026 01:20:43 -0800
+Subject: [PATCH 4/7] log: guard levels[] bounds and empty output in
+ RTMP_LogPrintf
 
-In rtmp_log_default, indexing levels[level] read out of bounds for level < 0 or level >= 6 (such as RTMP_LOGALL). In RTMP_Log/RTMP_LogHex, calling cb after RTMP_LogSetCallback(NULL) dereferenced a NULL function pointer. In RTMP_LogPrintf, str[len - 1] read str[-1] when vsnprintf returned 0 or a negative error.
+In rtmp_log_default, indexing levels[level] read out of bounds for
+level < 0 or level >= 6 (including public enum RTMP_LOGALL == 6).
+In RTMP_LogPrintf, str[len - 1] read str[-1] when vsnprintf returned 0
+or a negative error (e.g., RTMP_LogPrintf("")).
 ---
- librtmp/log.c | 10 ++++++----
- 1 file changed, 6 insertions(+), 4 deletions(-)
+ librtmp/log.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/librtmp/log.c b/librtmp/log.c
-index 1b52000..2714f7e 100644
+index 1b52000..f4ca214 100644
 --- a/librtmp/log.c
 +++ b/librtmp/log.c
 @@ -62,7 +62,9 @@ static void rtmp_log_default(int level, const char *format, va_list vl)
@@ -757,24 +355,6 @@ index 1b52000..2714f7e 100644
  #ifdef _DEBUG
  		fflush(fmsg);
  #endif
-@@ -93,7 +95,7 @@ void RTMP_Log(int level, const char *format, ...)
- {
- 	va_list args;
- 
--	if ( level > RTMP_debuglevel )
-+	if ( level > RTMP_debuglevel || !cb )
- 		return;
- 
- 	va_start(args, format);
-@@ -108,7 +110,7 @@ void RTMP_LogHex(int level, const uint8_t *data, unsigned long len)
- 	unsigned long i;
- 	char line[50], *ptr;
- 
--	if ( level > RTMP_debuglevel )
-+	if ( level > RTMP_debuglevel || !cb )
- 		return;
- 
- 	ptr = line;
 @@ -201,7 +203,7 @@ void RTMP_LogPrintf(const char *format, ...)
      if (len > MAX_PRINT_LEN-1)
            len = MAX_PRINT_LEN-1;
@@ -788,25 +368,32 @@ index 1b52000..2714f7e 100644
 2.53.0
 
 
-From f8333f93482c9f57e63c0a7500b21deb20e4fb48 Mon Sep 17 00:00:00 2001
+From e246b84a981b00ffa70478b6388b2b5584c9aa2f Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 08:16:13 -0800
-Subject: [PATCH 08/10] amf: fix AMF_DecodeInt32 signed shift, zero-len
- memcpy/memcmp, decoder bounds, and AMF3_Decode leak
+Date: Thu, 3 Dec 2026 01:21:31 -0800
+Subject: [PATCH 5/7] amf: fix AMF_DecodeInt32 signed shift, wire decoder
+ bounds, and AMF3_Decode leaks
 
 - Cast c[0..2] to unsigned int before shifting in AMF_DecodeInt32 to eliminate signed left-shift UB when c[0] >= 0x80.
-- Guard zero-length memcpy/memcmp calls in AMF_EncodeString, AMF_EncodeNamed*, and AMF_GetProp so empty AVals ({NULL, 0}) do not pass NULL to memcpy/memcmp.
 - Reject non-positive nSize and validate remaining byte counts before decoding strings, ECMA/strict arrays, and long strings in AMFProp_Decode.
-- Add bounded AMF3ReadInteger_n / AMF3ReadString_n helpers, initialize prop->p_type to AMF_INVALID, check -1 returns in AMF3_Decode instead of advancing pBuffer backwards, avoid OOB *pBuffer in AMF3Prop_Decode default branch, and free cd.cd_props + reset partially decoded AMFObjects on error paths.
+- Add bounded AMF3ReadInteger_n / AMF3ReadString_n helpers, initialize prop->p_type to AMF_INVALID, check -1 returns in AMF3_Decode instead of advancing pBuffer backwards, avoid OOB *pBuffer in AMF3Prop_Decode default branch, use bounded %.*s logging, and free cd.cd_props + reset partially decoded AMFObjects on error paths.
 ---
- librtmp/amf.c | 224 ++++++++++++++++++++++++++++++++++++++++----------
- 1 file changed, 179 insertions(+), 45 deletions(-)
+ librtmp/amf.c | 193 ++++++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 157 insertions(+), 36 deletions(-)
 
 diff --git a/librtmp/amf.c b/librtmp/amf.c
-index 9332bdb..548b297 100644
+index 956c357..90c6e7c 100644
 --- a/librtmp/amf.c
 +++ b/librtmp/amf.c
-@@ -61,7 +61,7 @@ AMF_DecodeInt32(const char *data)
+@@ -25,6 +25,7 @@
+ 
+ #include <string.h>
+ #include <assert.h>
++#include <limits.h>
+ #include <stdlib.h>
+ 
+ #include "rtmp_sys.h"
+@@ -60,7 +61,7 @@ AMF_DecodeInt32(const char *data)
  {
    unsigned char *c = (unsigned char *)data;
    unsigned int val;
@@ -815,63 +402,7 @@ index 9332bdb..548b297 100644
    return val;
  }
  
-@@ -190,8 +190,11 @@ AMF_EncodeString(char *output, char *outend, const AVal *bv)
- 
-       output = AMF_EncodeInt32(output, outend, bv->av_len);
-     }
--  memcpy(output, bv->av_val, bv->av_len);
--  output += bv->av_len;
-+  if (bv->av_len > 0)
-+    {
-+      memcpy(output, bv->av_val, bv->av_len);
-+      output += bv->av_len;
-+    }
- 
-   return output;
- }
-@@ -278,8 +281,11 @@ AMF_EncodeNamedString(char *output, char *outend, const AVal *strName, const AVa
-     return NULL;
-   output = AMF_EncodeInt16(output, outend, strName->av_len);
- 
--  memcpy(output, strName->av_val, strName->av_len);
--  output += strName->av_len;
-+  if (strName->av_len > 0)
-+    {
-+      memcpy(output, strName->av_val, strName->av_len);
-+      output += strName->av_len;
-+    }
- 
-   return AMF_EncodeString(output, outend, strValue);
- }
-@@ -292,8 +298,11 @@ AMF_EncodeNamedNumber(char *output, char *outend, const AVal *strName, double dV
-     return NULL;
-   output = AMF_EncodeInt16(output, outend, strName->av_len);
- 
--  memcpy(output, strName->av_val, strName->av_len);
--  output += strName->av_len;
-+  if (strName->av_len > 0)
-+    {
-+      memcpy(output, strName->av_val, strName->av_len);
-+      output += strName->av_len;
-+    }
- 
-   return AMF_EncodeNumber(output, outend, dVal);
- }
-@@ -306,8 +315,11 @@ AMF_EncodeNamedBoolean(char *output, char *outend, const AVal *strName, int bVal
-     return NULL;
-   output = AMF_EncodeInt16(output, outend, strName->av_len);
- 
--  memcpy(output, strName->av_val, strName->av_len);
--  output += strName->av_len;
-+  if (strName->av_len > 0)
-+    {
-+      memcpy(output, strName->av_val, strName->av_len);
-+      output += strName->av_len;
-+    }
- 
-   return AMF_EncodeBoolean(output, outend, bVal);
- }
-@@ -500,6 +512,81 @@ AMF3ReadString(const char *data, AVal *str)
+@@ -494,6 +495,81 @@ AMF3ReadString(const char *data, AVal *str)
    return len;
  }
  
@@ -953,7 +484,7 @@ index 9332bdb..548b297 100644
  int
  AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
  		int bDecodeName)
-@@ -509,8 +596,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -503,8 +579,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
  
    prop->p_name.av_len = 0;
    prop->p_name.av_val = NULL;
@@ -964,7 +495,7 @@ index 9332bdb..548b297 100644
      {
        RTMP_Log(RTMP_LOGDEBUG, "empty buffer/no buffer pointer!");
        return -1;
-@@ -520,8 +608,10 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -514,8 +591,10 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
    if (bDecodeName)
      {
        AVal name;
@@ -976,7 +507,7 @@ index 9332bdb..548b297 100644
        if (name.av_len <= 0)
  	return nRes;
  
-@@ -553,7 +643,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -547,7 +626,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
      case AMF3_INTEGER:
        {
  	int32_t res = 0;
@@ -987,7 +518,7 @@ index 9332bdb..548b297 100644
  	prop->p_vu.p_number = (double)res;
  	prop->p_type = AMF_NUMBER;
  	nSize -= len;
-@@ -570,7 +662,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -564,7 +645,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
      case AMF3_XML_DOC:
      case AMF3_XML:
        {
@@ -998,7 +529,7 @@ index 9332bdb..548b297 100644
  	prop->p_type = AMF_STRING;
  	nSize -= len;
  	break;
-@@ -578,7 +672,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -572,7 +655,9 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
      case AMF3_DATE:
        {
  	int32_t res = 0;
@@ -1009,7 +540,7 @@ index 9332bdb..548b297 100644
  
  	nSize -= len;
  	pBuffer += len;
-@@ -612,7 +708,7 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -606,7 +691,7 @@ AMF3Prop_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
      case AMF3_BYTE_ARRAY:
      default:
        RTMP_Log(RTMP_LOGDEBUG, "%s - AMF3 unknown/unsupported datatype 0x%02x, @%p",
@@ -1018,7 +549,7 @@ index 9332bdb..548b297 100644
        return -1;
      }
    if (nSize < 0)
-@@ -630,8 +726,9 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -624,8 +709,9 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
  
    prop->p_name.av_len = 0;
    prop->p_name.av_val = NULL;
@@ -1029,7 +560,7 @@ index 9332bdb..548b297 100644
      {
        RTMP_Log(RTMP_LOGDEBUG, "%s: Empty buffer/no buffer pointer!", __FUNCTION__);
        return -1;
-@@ -661,7 +758,7 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -655,7 +741,7 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
        pBuffer += 2 + nNameSize;
      }
  
@@ -1038,7 +569,7 @@ index 9332bdb..548b297 100644
      {
        return -1;
      }
-@@ -685,7 +782,10 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -679,7 +765,10 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
        break;
      case AMF_STRING:
        {
@@ -1050,7 +581,7 @@ index 9332bdb..548b297 100644
  
  	if (nSize < (long)nStringSize + 2)
  	  return -1;
-@@ -720,6 +820,8 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -714,6 +803,8 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
        }
      case AMF_ECMA_ARRAY:
        {
@@ -1059,7 +590,7 @@ index 9332bdb..548b297 100644
  	nSize -= 4;
  
  	/* next comes the rest, mixed array has a final 0x000009 mark and names, so its an object */
-@@ -736,11 +838,16 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -730,11 +821,16 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
        }
      case AMF_STRICT_ARRAY:
        {
@@ -1078,7 +609,7 @@ index 9332bdb..548b297 100644
  	if (nRes == -1)
  	  return -1;
  	nSize -= nRes;
-@@ -762,7 +869,10 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
+@@ -756,7 +852,10 @@ AMFProp_Decode(AMFObjectProperty *prop, const char *pBuffer, int nSize,
      case AMF_LONG_STRING:
      case AMF_XML_DOC:
        {
@@ -1090,7 +621,7 @@ index 9332bdb..548b297 100644
  	if (nSize < (long)nStringSize + 4)
  	  return -1;
  	AMF_DecodeLongString(pBuffer, &prop->p_vu.p_aval);
-@@ -1030,7 +1140,10 @@ AMF_DecodeArray(AMFObject *obj, const char *pBuffer, int nSize,
+@@ -1024,7 +1123,10 @@ AMF_DecodeArray(AMFObject *obj, const char *pBuffer, int nSize,
  	}
      }
    if (bError)
@@ -1102,7 +633,7 @@ index 9332bdb..548b297 100644
  
    return nOriginalSize - nSize;
  }
-@@ -1044,6 +1157,8 @@ AMF3_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bAMFData)
+@@ -1038,6 +1140,8 @@ AMF3_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bAMFData)
  
    obj->o_num = 0;
    obj->o_props = NULL;
@@ -1111,7 +642,7 @@ index 9332bdb..548b297 100644
    if (bAMFData)
      {
        if (*pBuffer != AMF3_OBJECT)
-@@ -1054,7 +1169,9 @@ AMF3_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bAMFData)
+@@ -1048,7 +1152,9 @@ AMF3_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bAMFData)
      }
  
    ref = 0;
@@ -1122,7 +653,7 @@ index 9332bdb..548b297 100644
    pBuffer += len;
    nSize -= len;
  
-@@ -1089,29 +1206,29 @@ AMF3_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bAMFData)
+@@ -1083,29 +1189,29 @@ AMF3_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bAMFData)
  
  	  /* class name */
  
@@ -1165,7 +696,7 @@ index 9332bdb..548b297 100644
  	      AMF3CD_AddProp(&cd, &memberName);
  	      nSize -= len;
  	      pBuffer += len;
-@@ -1129,13 +1246,13 @@ invalid:
+@@ -1123,13 +1229,13 @@ invalid:
  
  	  nRes = AMF3Prop_Decode(&prop, pBuffer, nSize, FALSE);
  	  if (nRes == -1)
@@ -1184,7 +715,7 @@ index 9332bdb..548b297 100644
  
  	  AMFProp_SetName(&prop, &name);
  	  AMF_AddProp(obj, &prop);
-@@ -1149,8 +1266,11 @@ invalid:
+@@ -1143,8 +1249,11 @@ invalid:
  	        goto invalid;
  	      nRes = AMF3Prop_Decode(&prop, pBuffer, nSize, FALSE);
  	      if (nRes == -1)
@@ -1198,7 +729,7 @@ index 9332bdb..548b297 100644
  
  	      AMFProp_SetName(&prop, AMF3CD_GetProp(&cd, i));
  	      AMF_AddProp(obj, &prop);
-@@ -1167,6 +1287,8 @@ invalid:
+@@ -1161,6 +1270,8 @@ invalid:
  		  if (nSize <=0)
  		    goto invalid;
  		  nRes = AMF3Prop_Decode(&prop, pBuffer, nSize, TRUE);
@@ -1207,7 +738,7 @@ index 9332bdb..548b297 100644
  		  AMF_AddProp(obj, &prop);
  
  		  pBuffer += nRes;
-@@ -1177,7 +1299,14 @@ invalid:
+@@ -1171,7 +1282,14 @@ invalid:
  	      while (len > 0);
  	    }
  	}
@@ -1222,7 +753,7 @@ index 9332bdb..548b297 100644
      }
    return nOriginalSize - nSize;
  }
-@@ -1231,7 +1360,10 @@ AMF_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bDecodeName)
+@@ -1225,7 +1343,10 @@ AMF_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bDecodeName)
      }
  
    if (bError)
@@ -1234,25 +765,14 @@ index 9332bdb..548b297 100644
  
    return nOriginalSize - nSize;
  }
-@@ -1275,7 +1407,9 @@ AMF_GetProp(AMFObject *obj, const AVal *name, int nIndex)
-       int n;
-       for (n = 0; n < obj->o_num; n++)
- 	{
--	  if (AVMATCH(&obj->o_props[n].p_name, name))
-+	  if (obj->o_props[n].p_name.av_len == name->av_len &&
-+	      (name->av_len <= 0 ||
-+	       !memcmp(obj->o_props[n].p_name.av_val, name->av_val, name->av_len)))
- 	    return &obj->o_props[n];
- 	}
-     }
 -- 
 2.53.0
 
 
-From b9755f5e9d752240fe36ebfbd57e1c9de1d6e2ed Mon Sep 17 00:00:00 2001
+From be3c9cf91bf8f685eca69e4330f1c5d14f670b61 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 08:16:51 -0800
-Subject: [PATCH 09/10] hashswf: fix NULL deref, stack/sprintf overflows, and
+Date: Thu, 3 Dec 2026 01:21:45 -0800
+Subject: [PATCH 6/7] hashswf: fix NULL deref, stack/sprintf overflows, and
  header bounds in HTTP_get
 
 - Check path != NULL and (size_t)(path - host) < sizeof(hbuf) before copying into hbuf[256].
@@ -1260,11 +780,11 @@ Subject: [PATCH 09/10] hashswf: fix NULL deref, stack/sprintf overflows, and
 - Validate sb.sb_size >= 6 and use bounded memchr() for '\n' and ' ' before atoi(p2 + 1) instead of unchecked strchr() on non-NUL-terminated receive data.
 - Guard header line lengths, sb.sb_size >= 2 / linelen + 2 <= sb.sb_size before advancing past CRLF, and INT_MAX overflow on http->size += sb.sb_size.
 ---
- librtmp/hashswf.c | 107 +++++++++++++++++++++++++++++++++++-----------
- 1 file changed, 82 insertions(+), 25 deletions(-)
+ librtmp/hashswf.c | 102 ++++++++++++++++++++++++++++++++++------------
+ 1 file changed, 77 insertions(+), 25 deletions(-)
 
 diff --git a/librtmp/hashswf.c b/librtmp/hashswf.c
-index fc5f824..eae95cd 100644
+index fc5f824..8b315ac 100644
 --- a/librtmp/hashswf.c
 +++ b/librtmp/hashswf.c
 @@ -26,6 +26,7 @@
@@ -1288,7 +808,7 @@ index fc5f824..eae95cd 100644
    hbuf[hlen] = '\0';
    host = hbuf;
    p1 = strrchr(host, ':');
-@@ -151,13 +154,40 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
+@@ -151,13 +154,35 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
    sb.sb_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
    if (sb.sb_socket == -1)
      return HTTPRES_LOST_CONNECTION;
@@ -1301,11 +821,6 @@ index fc5f824..eae95cd 100644
 -  i += sprintf(sb.sb_buf + i, "\r\n");
 +  {
 +    int n;
-+    if (path - url < 0 || path - url > INT_MAX - 1)
-+      {
-+        ret = HTTPRES_BAD_REQUEST;
-+        goto leave;
-+      }
 +    i = snprintf(sb.sb_buf, sizeof(sb.sb_buf),
 +                 "GET %s HTTP/1.0\r\nUser-Agent: %s\r\nHost: %s\r\nReferer: %.*s\r\n",
 +                 path, AGENT, host, (int)(path - url + 1), url);
@@ -1336,7 +851,7 @@ index fc5f824..eae95cd 100644
  
    if (connect
        (sb.sb_socket, (struct sockaddr *)&sa, sizeof(struct sockaddr)) < 0)
-@@ -205,14 +235,25 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
+@@ -205,14 +230,25 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
        ret = HTTPRES_LOST_CONNECTION;
        goto leave;
      }
@@ -1365,7 +880,7 @@ index fc5f824..eae95cd 100644
    http->status = rc;
  
    if (rc >= 300)
-@@ -232,27 +273,29 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
+@@ -232,27 +268,29 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
  	ret = HTTPRES_REDIRECTED;
      }
  
@@ -1404,7 +919,7 @@ index fc5f824..eae95cd 100644
  	  flen = strtol(sb.sb_start + sizeof("Content-Length: ") - 1, NULL, 10);
  	  if (flen < 1 || flen > INT_MAX)
  	  {
-@@ -261,15 +304,24 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
+@@ -261,15 +299,24 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
  	  }
  	}
        else
@@ -1433,7 +948,7 @@ index fc5f824..eae95cd 100644
        sb.sb_start = p2;
        if (sb.sb_size < 1)
  	{
-@@ -288,6 +340,11 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
+@@ -288,6 +335,11 @@ HTTP_get(struct HTTP_ctx *http, const char *url, HTTP_read_callback *cb)
        cb(sb.sb_start, 1, sb.sb_size, http->data);
        if (len_known)
  	flen -= sb.sb_size;
@@ -1449,23 +964,21 @@ index fc5f824..eae95cd 100644
 2.53.0
 
 
-From e487764c6d1c45b8d7a3a84e58c6fe36fe1684f0 Mon Sep 17 00:00:00 2001
+From 5173b007a7fa9f774b0ff00e5740ac7bcc144aad Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 08:17:38 -0800
-Subject: [PATCH 10/10] rtmp: fix RTMPPacket_Alloc wraparound, DecodeTEA
- bounds/NULL, HTTP_read OOB, and encoder checks
+Date: Thu, 3 Dec 2026 01:21:45 -0800
+Subject: [PATCH 7/7] rtmp: fix RTMPPacket_Alloc wraparound, DecodeTEA
+ bounds/shifts, and HTTP_read OOB
 
 - Cast nSize to size_t before adding RTMP_MAX_HEADER_SIZE in RTMPPacket_Alloc so nSize >= 0xffffffee does not wrap in 32-bit uint32_t and leave ptr + 18 out of bounds.
-- Rewrite enc + 3 >= pend in SendConnectPacket and SendPlaylist as pend - enc <= 3 to avoid OOB pointer formation.
-- In DecodeTEA, validate key/text lengths, avoid division by zero and OOB hex reads, cast byte shifts to uint32_t, and check malloc() for NULL and overflow.
-- In HTTP_read, validate strlen(ptr) >= 16 before ptr + 16, check remaining buffer space via subtraction instead of forming OOB ptr + hlen, and compute (size_t)hlen + 1 in malloc.
-- In RTMP_Read, guard cnt + nRead overflow before realloc().
+- In DecodeTEA, require text->av_len >= 8 to avoid division by zero and OOB hex reads, use n = text->av_len / 8 and text->av_len = n * 4, cast byte shifts to uint32_t, and check malloc() for NULL.
+- In HTTP_read, validate strlen(ptr) >= 16 before ptr + 16 and check remaining buffer space via subtraction instead of forming OOB ptr + hlen.
 ---
- librtmp/rtmp.c | 41 +++++++++++++++++++++++++----------------
- 1 file changed, 25 insertions(+), 16 deletions(-)
+ librtmp/rtmp.c | 29 +++++++++++++++++------------
+ 1 file changed, 17 insertions(+), 12 deletions(-)
 
 diff --git a/librtmp/rtmp.c b/librtmp/rtmp.c
-index 3bbf3f0..45817dc 100644
+index cf1de70..3bfe91e 100644
 --- a/librtmp/rtmp.c
 +++ b/librtmp/rtmp.c
 @@ -192,7 +192,7 @@ RTMPPacket_Alloc(RTMPPacket *p, uint32_t nSize)
@@ -1477,36 +990,17 @@ index 3bbf3f0..45817dc 100644
    if (!ptr)
      return FALSE;
    p->m_body = ptr + RTMP_MAX_HEADER_SIZE;
-@@ -1656,7 +1656,7 @@ SendConnectPacket(RTMP *r, RTMPPacket *cp)
-       if (!enc)
- 	return FALSE;
-     }
--  if (enc + 3 >= pend)
-+  if (pend - enc <= 3)
-     return FALSE;
-   *enc++ = 0;
-   *enc++ = 0;			/* end of object - 0x00 0x00 0x09 */
-@@ -2281,7 +2281,7 @@ SendPlaylist(RTMP *r)
-   enc = AMF_EncodeNamedString(enc, pend, &av_0, &r->Link.playpath);
-   if (!enc)
-     return FALSE;
--  if (enc + 3 >= pend)
-+  if (pend - enc <= 3)
-     return FALSE;
-   *enc++ = 0;
-   *enc++ = 0;
-@@ -4375,6 +4375,10 @@ DecodeTEA(AVal *key, AVal *text)
+@@ -4344,6 +4344,9 @@ DecodeTEA(AVal *key, AVal *text)
    int i, n;
    unsigned char *ptr, *out;
  
-+  if (!key || !text || key->av_len < 0 || text->av_len < 8 ||
-+      text->av_len > INT_MAX - 7)
++  if (text->av_len < 8)
 +    return;
 +
    /* prep key: pack 1st 16 chars into 4 LittleEndian ints */
    ptr = (unsigned char *)key->av_val;
    u = 0;
-@@ -4383,7 +4387,7 @@ DecodeTEA(AVal *key, AVal *text)
+@@ -4352,7 +4355,7 @@ DecodeTEA(AVal *key, AVal *text)
    p = key->av_len > 16 ? 16 : key->av_len;
    for (i = 0; i < p; i++)
      {
@@ -1515,15 +1009,13 @@ index 3bbf3f0..45817dc 100644
        if (n == 3)
  	{
  	  *v++ = u;
-@@ -4400,16 +4404,20 @@ DecodeTEA(AVal *key, AVal *text)
+@@ -4369,16 +4372,18 @@ DecodeTEA(AVal *key, AVal *text)
      *v = u;
  
    /* prep text: hex2bin, multiples of 4 */
 -  n = (text->av_len + 7) / 8;
 -  out = malloc(n * 8);
 +  n = text->av_len / 8;
-+  if ((size_t)n > SIZE_MAX / 8)
-+    return;
 +  out = malloc((size_t)n * 8);
 +  if (!out)
 +    return;
@@ -1542,7 +1034,7 @@ index 3bbf3f0..45817dc 100644
        *v++ = u;
        ptr += 8;
      }
-@@ -4431,8 +4439,8 @@ DecodeTEA(AVal *key, AVal *text)
+@@ -4400,8 +4405,8 @@ DecodeTEA(AVal *key, AVal *text)
        sum -= DELTA;
      }
  
@@ -1553,7 +1045,7 @@ index 3bbf3f0..45817dc 100644
    free(out);
  }
  
-@@ -4486,7 +4494,7 @@ restart:
+@@ -4455,7 +4460,7 @@ restart:
      if (!strncasecmp(ptr+8, "length:", 7)) break;
      ptr += 8;
    }
@@ -1562,7 +1054,7 @@ index 3bbf3f0..45817dc 100644
      return -1;
    hlen = strtol(ptr+16, NULL, 10);
    if (hlen < 1 || hlen > INT_MAX)
-@@ -4495,7 +4503,7 @@ restart:
+@@ -4464,7 +4469,7 @@ restart:
    if (!ptr)
      return -1;
    ptr += 4;
@@ -1571,25 +1063,6 @@ index 3bbf3f0..45817dc 100644
      {
        if (fill)
          goto restart;
-@@ -4508,7 +4516,7 @@ restart:
-   if (!r->m_clientID.av_val)
-     {
-       r->m_clientID.av_len = hlen;
--      r->m_clientID.av_val = malloc(hlen+1);
-+      r->m_clientID.av_val = malloc((size_t)hlen + 1);
-       if (!r->m_clientID.av_val)
-         return -1;
-       r->m_clientID.av_val[0] = '/';
-@@ -5062,7 +5070,8 @@ fail:
- 		}
- 	      /* buffer overflow, fix buffer and give up */
- 	      if (r->m_read.buf < mybuf || r->m_read.buf > end) {
--		char *newbuf = realloc(mybuf, (size_t)cnt + (size_t)nRead);
-+		char *newbuf = (cnt < 0 || nRead < 0 || cnt > INT_MAX - nRead) ? NULL :
-+		  realloc(mybuf, (size_t)cnt + (size_t)nRead);
- 		if (!newbuf)
- 		  {
- 		    free(mybuf);
 -- 
 2.53.0
 

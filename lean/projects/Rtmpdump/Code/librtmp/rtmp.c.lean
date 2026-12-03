@@ -1835,7 +1835,7 @@ c_fn static int SendConnectPacket(RTMP * r, RTMPPacket * cp) {
     if (!enc)
       return 0;
   }
-  if (pend - enc <= 3)
+  if (enc + 3 >= pend)
     return 0;
   *enc++ = 0;
   *enc++ = 0;
@@ -2308,7 +2308,7 @@ c_fn static int SendPlaylist(RTMP * r) {
   enc = AMF_EncodeNamedString(enc, pend, &av_0, &r->Link.playpath);
   if (!enc)
     return 0;
-  if (pend - enc <= 3)
+  if (enc + 3 >= pend)
     return 0;
   *enc++ = 0;
   *enc++ = 0;
@@ -2402,22 +2402,10 @@ c_fn void RTMP_DropRequest(RTMP * r, int i, int freeit) {
 
 c_fn static void AV_queue(RTMP_METHOD * * vals, int * num, AVal * av, int txn) {
   char * tmp;
-  if (*num < 0 || *num == 2147483647 || av->av_len < 0 || av->av_len == 2147483647)
-    return;
-  if (!(*num & 15)) {
-    RTMP_METHOD * new_vals;
-    if (*num > 2147483647 - 16 || (size_t)(*num + 16) > (size_t)-1 / (sizeof(RTMP_METHOD)))
-      return;
-    new_vals = realloc(*vals, (size_t)(*num + 16) * (sizeof(RTMP_METHOD)));
-    if (!new_vals)
-      return;
-    *vals = new_vals;
-  }
-  tmp = malloc((size_t)av->av_len + 1);
-  if (!tmp)
-    return;
-  if (av->av_len > 0)
-    memcpy(tmp, av->av_val, av->av_len);
+  if (!(*num & 15))
+    *vals = realloc(*vals, (*num + 16) * (sizeof(RTMP_METHOD)));
+  tmp = malloc(av->av_len + 1);
+  memcpy(tmp, av->av_val, av->av_len);
   tmp[av->av_len] = '\x00';
   (*vals)[*num].num = txn;
   (*vals)[*num].name.av_len = av->av_len;
@@ -2904,25 +2892,22 @@ c_fn int RTMP_ReadPacket(RTMP * r, RTMPPacket * packet) {
       header += 2;
     }
   nSize = packetSize[packet->m_headerType];
-  if (packet->m_nChannel < 0)
-    return 0;
   if (packet->m_nChannel >= r->m_channelsAllocatedIn) {
-    int n;
-    int * timestamp;
-    RTMPPacket * * packets;
-    if (packet->m_nChannel > 2147483647 - 10 || (size_t)(packet->m_nChannel + 10) > (size_t)-1 / (sizeof(RTMPPacket *)))
-      return 0;
-    n = packet->m_nChannel + 10;
-    timestamp = realloc(r->m_channelTimestamp, (sizeof(int)) * (size_t)n);
+    int n = packet->m_nChannel + 10;
+    int * timestamp = realloc(r->m_channelTimestamp, (sizeof(int)) * n);
+    RTMPPacket * * packets = realloc(r->m_vecChannelsIn, (sizeof(RTMPPacket *)) * n);
     if (!timestamp)
-      return 0;
-    r->m_channelTimestamp = timestamp;
-    packets = realloc(r->m_vecChannelsIn, (sizeof(RTMPPacket *)) * (size_t)n);
+      free(r->m_channelTimestamp);
     if (!packets)
-      return 0;
+      free(r->m_vecChannelsIn);
+    r->m_channelTimestamp = timestamp;
     r->m_vecChannelsIn = packets;
-    memset(r->m_channelTimestamp + r->m_channelsAllocatedIn, 0, (sizeof(int)) * (size_t)(n - r->m_channelsAllocatedIn));
-    memset(r->m_vecChannelsIn + r->m_channelsAllocatedIn, 0, (sizeof(RTMPPacket *)) * (size_t)(n - r->m_channelsAllocatedIn));
+    if (!timestamp || !packets) {
+      r->m_channelsAllocatedIn = 0;
+      return 0;
+    }
+    memset(r->m_channelTimestamp + r->m_channelsAllocatedIn, 0, (sizeof(int)) * (n - r->m_channelsAllocatedIn));
+    memset(r->m_vecChannelsIn + r->m_channelsAllocatedIn, 0, (sizeof(RTMPPacket *)) * (n - r->m_channelsAllocatedIn));
     r->m_channelsAllocatedIn = n;
   }
   if (nSize == 12)
@@ -2986,11 +2971,8 @@ c_fn int RTMP_ReadPacket(RTMP * r, RTMPPacket * packet) {
   }
   RTMP_LogHexString(RTMP_LOGDEBUG2, (uint8_t *)packet->m_body + packet->m_nBytesRead, nChunk);
   packet->m_nBytesRead += nChunk;
-  if (!r->m_vecChannelsIn[packet->m_nChannel]) {
+  if (!r->m_vecChannelsIn[packet->m_nChannel])
     r->m_vecChannelsIn[packet->m_nChannel] = malloc((sizeof(RTMPPacket)));
-    if (!r->m_vecChannelsIn[packet->m_nChannel])
-      return 0;
-  }
   memcpy(r->m_vecChannelsIn[packet->m_nChannel], packet, (sizeof(RTMPPacket)));
   if (extendedTimestamp) {
     r->m_vecChannelsIn[packet->m_nChannel]->m_nTimeStamp = 16777215;
@@ -3119,19 +3101,17 @@ c_fn int RTMP_SendPacket(RTMP * r, RTMPPacket * packet, int queue) {
   char * toff = ((void *)0);
   int nChunkSize;
   int tlen;
-  if (packet->m_nChannel < 0)
-    return 0;
   if (packet->m_nChannel >= r->m_channelsAllocatedOut) {
-    int n;
-    RTMPPacket * * packets;
-    if (packet->m_nChannel > 2147483647 - 10 || (size_t)(packet->m_nChannel + 10) > (size_t)-1 / (sizeof(RTMPPacket *)))
+    int n = packet->m_nChannel + 10;
+    RTMPPacket * * packets = realloc(r->m_vecChannelsOut, (sizeof(RTMPPacket *)) * n);
+    if (!packets) {
+      free(r->m_vecChannelsOut);
+      r->m_vecChannelsOut = ((void *)0);
+      r->m_channelsAllocatedOut = 0;
       return 0;
-    n = packet->m_nChannel + 10;
-    packets = realloc(r->m_vecChannelsOut, (sizeof(RTMPPacket *)) * (size_t)n);
-    if (!packets)
-      return 0;
+    }
     r->m_vecChannelsOut = packets;
-    memset(r->m_vecChannelsOut + r->m_channelsAllocatedOut, 0, (sizeof(RTMPPacket *)) * (size_t)(n - r->m_channelsAllocatedOut));
+    memset(r->m_vecChannelsOut + r->m_channelsAllocatedOut, 0, (sizeof(RTMPPacket *)) * (n - r->m_channelsAllocatedOut));
     r->m_channelsAllocatedOut = n;
   }
   prevPacket = r->m_vecChannelsOut[packet->m_nChannel];
@@ -3276,11 +3256,8 @@ c_fn int RTMP_SendPacket(RTMP * r, RTMPPacket * packet, int queue) {
       AV_queue(&r->m_methodCalls, &r->m_numCalls, &method, txn);
     }
   }
-  if (!r->m_vecChannelsOut[packet->m_nChannel]) {
+  if (!r->m_vecChannelsOut[packet->m_nChannel])
     r->m_vecChannelsOut[packet->m_nChannel] = malloc((sizeof(RTMPPacket)));
-    if (!r->m_vecChannelsOut[packet->m_nChannel])
-      return 0;
-  }
   memcpy(r->m_vecChannelsOut[packet->m_nChannel], packet, (sizeof(RTMPPacket)));
   return 1;
 }
@@ -3429,7 +3406,7 @@ c_fn static void DecodeTEA(AVal * key, AVal * text) {
   int n;
   unsigned char * ptr;
   unsigned char * out;
-  if (!key || !text || key->av_len < 0 || text->av_len < 8 || text->av_len > 2147483647 - 7)
+  if (text->av_len < 8)
     return;
   ptr = (unsigned char *)key->av_val;
   u = 0;
@@ -3449,8 +3426,6 @@ c_fn static void DecodeTEA(AVal * key, AVal * text) {
   if (u)
     *v = u;
   n = text->av_len / 8;
-  if ((size_t)n > (18446744073709551615UL) / 8)
-    return;
   out = malloc((size_t)n * 8);
   if (!out)
     return;
@@ -3538,7 +3513,7 @@ c_fn static int HTTP_read(RTMP * r, int fill) {
   r->m_unackd.-;
   if (!r->m_clientID.av_val) {
     r->m_clientID.av_len = hlen;
-    r->m_clientID.av_val = malloc((size_t)hlen + 1);
+    r->m_clientID.av_val = malloc(hlen + 1);
     if (!r->m_clientID.av_val)
       return -1;
     r->m_clientID.av_val[0] = '/';
@@ -3798,13 +3773,8 @@ c_fn int RTMP_Read(RTMP * r, char * buf, int size) {
   if (!(r->m_read.flags & 1)) {
     if (!(r->m_read.flags & 2)) {
       char * mybuf = malloc((128 * 1024));
-      char * end;
+      char * end = mybuf + (128 * 1024);
       int cnt = 0;
-      if (!mybuf) {
-        r->m_read.status = -2;
-        goto fail;
-      }
-      end = mybuf + (128 * 1024);
       r->m_read.buf = mybuf;
       r->m_read.buflen = (128 * 1024);
       memcpy(mybuf, flvHeader, (sizeof((flvHeader))));
@@ -3821,16 +3791,7 @@ c_fn int RTMP_Read(RTMP * r, char * buf, int size) {
           goto fail;
         }
         if (r->m_read.buf < mybuf || r->m_read.buf > end) {
-          char * newbuf = (cnt < 0 || nRead < 0 || cnt > 2147483647 - nRead) ? ((void *)0) : realloc(mybuf, (size_t)cnt + (size_t)nRead);
-          if (!newbuf) {
-            free(mybuf);
-            free(r->m_read.buf);
-            r->m_read.buf = ((void *)0);
-            r->m_read.buflen = 0;
-            r->m_read.status = -2;
-            goto fail;
-          }
-          mybuf = newbuf;
+          mybuf = realloc(mybuf, cnt + nRead);
           memcpy(mybuf + cnt, r->m_read.buf, nRead);
           free(r->m_read.buf);
           r->m_read.buf = mybuf + cnt + nRead;
