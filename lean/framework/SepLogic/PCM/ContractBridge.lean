@@ -2401,13 +2401,13 @@ theorem flatMap_map_fst {α β γ : Type} (f : α → List (β × γ)) (xs : Lis
   | cons h t ih => simp [List.map_append, ih]
 
 theorem progOfTUs_fns_eq (tus : List TU) (name : String) :
-    (progOfTUs tus).fns name = (tus.flatMap tuFnDefs).lookup name := by
-  change ((tus.flatMap (·.items)).filterMap _).lookup name = _
+    (progOfTUs tus).fns name = ((linkTUs tus).flatMap tuFnDefs).lookup name := by
+  change (((linkTUs tus).flatMap (·.items)).filterMap _).lookup name = _
   rw [filterMap_flatMap_tu]; rfl
 
 theorem progOfTUs_fnProtos_eq (tus : List TU) (name : String) :
-    (progOfTUs tus).fnProtos name = ((tus.flatMap tuProtos) ++ stdLibcProtos).lookup name := by
-  change (((tus.flatMap (fun tu : TU => tu.items)).filterMap _) ++ stdLibcProtos).lookup name = _
+    (progOfTUs tus).fnProtos name = (((linkTUs tus).flatMap tuProtos) ++ stdLibcProtos).lookup name := by
+  change ((((linkTUs tus).flatMap (fun tu : TU => tu.items)).filterMap _) ++ stdLibcProtos).lookup name = _
   rw [filterMap_flatMap_tu]; rfl
 
 theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}
@@ -2447,7 +2447,7 @@ theorem lookup_none_of_keys {α : Type} {l : List (String × α)} {ks : List Str
       exact ih hkeys.2 hnot.2
 
 theorem lookup_fns_by_keys {tus xs rest : List TU} {x : TU} {ks : List String} {k : String} {fn : FnDef}
-    (hsplit : tus = xs ++ x :: rest)
+    (hsplit : linkTUs tus = xs ++ x :: rest)
     (hkeys : (xs.flatMap tuFnDefs).map Prod.fst = ks)
     (hnot : ks.all (· != k) = true)
     (hsome : (tuFnDefs x).lookup k = some fn) :
@@ -2457,7 +2457,7 @@ theorem lookup_fns_by_keys {tus xs rest : List TU} {x : TU} {ks : List String} {
   exact lookup_append_some hsome
 
 theorem lookup_protos_by_keys {tus xs rest : List TU} {x : TU} {ks : List String} {k : String} {sig : FnSig}
-    (hsplit : tus = xs ++ x :: rest)
+    (hsplit : linkTUs tus = xs ++ x :: rest)
     (hkeys : (xs.flatMap tuProtos).map Prod.fst = ks)
     (hnot : ks.all (· != k) = true)
     (hsome : (tuProtos x).lookup k = some sig) :

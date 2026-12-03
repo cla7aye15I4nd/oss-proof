@@ -469,6 +469,35 @@ private def sem5Call (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
     (fn.params.zip (coerced.take fn.params.length)) (prog.fnStatics name ++ gEnv) []
   return .running (.stmt fn.body) cEnv cBlks m' os (.callFrame [] [] fn.retTy fn.body [] .returnVal (.stop fn.retTy))
 
+c_tu_begin linkageA "linkage-a.c"
+c_fn static int next_value(void) {
+  static int count = 1;
+  return ++count;
+}
+c_fn int from_a(void) { return next_value(); }
+c_tu_end linkageA
+
+c_tu_begin linkageB "linkage-b.c"
+c_fn static int next_value(void) {
+  static int count = 7;
+  return ++count;
+}
+c_typedef int (*linkage_cb)(void);
+c_global static linkage_cb callback_b = &next_value;
+c_fn int from_b(void) { return callback_b(); }
+c_proto int from_a(void);
+c_fn int both(void) { return 10 * from_a() + from_b(); }
+c_tu_end linkageB
+
+private def runLinked (files : List TU) : Option Val := do
+  let base := fun i => UInt64.ofNat ((i + 1) * 4096)
+  let (prog, env, m, os) ← Sem.initProg files base base base 4096
+  let entry ← sem5Call prog env m os "both" []
+  sem5Exec prog entry 250
+
+#guard runLinked [linkageA, linkageB] == some (.int .i32 28)
+#guard runLinked [linkageB, linkageA] == some (.int .i32 28)
+
 -- Gaps 1, 2, 3, 4, 5 end-to-end:
 -- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,
 -- sem5_len1=5, sem5_len2=5, sem5_zero_u.tag=7 => 10+0+8+5+5+7 = 35

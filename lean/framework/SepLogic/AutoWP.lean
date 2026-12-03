@@ -2834,7 +2834,7 @@ theorem wp_addrOf_ret {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {b : BlockId} {off : Int64} {ty : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
-    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.rval (.ptr b off) (.ptr ty)) fs) ctx mods) env blks m os k)) :
+    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.rval (addressOf prog.fnProtos b off ty).1 (addressOf prog.fnProtos b off ty).2) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off ty) (.addrOfF :: fs)) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 

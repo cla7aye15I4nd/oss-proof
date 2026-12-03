@@ -54,9 +54,10 @@ theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : Strin
     (hi : initProg files gb sb str eb = some (prog, env, m, os))
     (errno : name ≠ "errno")
     (globals : (progOfTUs files).globals.all (fun p => p.2.name != name) = true)
-    (statics : (files.flatMap (·.items)).all (fun
+    (statics : ((linkTUs files).flatMap (·.items)).all (fun
       | .fnDef f => f.name != fn || (collectFnStatics f.body).isEmpty
-      | _ => true) = true) :
+      | _ => true) = true)
+    (scope : ((progOfTUs files).fnStatics fn).lookup name = none := by rfl) :
     (prog.fnStatics fn ++ prog.globalEnv).lookup name = none := by
   unfold initProg at hi
   simp only [bind, Option.bind] at hi
@@ -83,8 +84,7 @@ theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : Strin
         cases eq
         have h := List.all_eq_true.mp statics (.fnDef f) member
         simpa [same] using h) hs
-  change ((fnEnv.lookup fn).getD [] ++ gEnv).lookup name = none
-  rw [noStatics, List.nil_append]
-  exact noGlobs
+  change (((fnEnv.lookup fn).getD [] ++ (progOfTUs files).fnStatics fn) ++ gEnv).lookup name = none
+  simp [noStatics, List.lookup_append, scope, noGlobs]
 
 end C99.Proof

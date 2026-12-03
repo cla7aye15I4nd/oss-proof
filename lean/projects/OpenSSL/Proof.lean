@@ -8,6 +8,25 @@ namespace OpenSSL.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call OpenSSL.Spec OpenSSL.AesMisc
 
+/-- Dispatch ID 1026 in the provider and ID 9 in the cipher each point to the file-local callback. -/
+private def dispatchTarget (prog : Prog) (table : String) (slot : Nat) : Option String := do
+  let (_, d) ← prog.globals.find? fun (_, d) => d.name == table
+  let .list entries ← d.init? | none
+  let .list [_, .expr expr] ← entries[slot]? | none
+  let (.fnPtr fn, _, _, _) ← evalConstExpr prog (prog.globalFnScope table) Mem.empty (fun _ => 0) 0 expr | none
+  return fn
+
+private def providerDispatchLinked (files : List TU) : Bool := Id.run do
+  let prog := progOfTUs files
+  let some provider := dispatchTarget prog "null_dispatch_table" 1 | return false
+  let some cipher := dispatchTarget prog "ossl_null_functions" 8 | return false
+  return provider != cipher &&
+    ((prog.fns provider).map (·.params.length)) == some 2 &&
+    ((prog.fns cipher).map (·.params.length)) == some 1
+
+#guard providerDispatchLinked [OpenSSL.Providers.Nullprov.sourceTU, OpenSSL.ProvidersImplementationsCiphers.CipherNull.sourceTU]
+#guard providerDispatchLinked [OpenSSL.ProvidersImplementationsCiphers.CipherNull.sourceTU, OpenSSL.Providers.Nullprov.sourceTU]
+
 private theorem aes_options_literal (m : Mem) (b : BlockId) (hle : m.nextBlock ≤ b) (base : UInt64)
     (hsz : AesOptionsString.utf8ByteSize + 1 < ptrDiffLimit) :
     let m' := allocAt m b hle (AesOptionsString.utf8ByteSize + 1) 1 .ro .global base

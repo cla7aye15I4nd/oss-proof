@@ -1146,7 +1146,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcExprR prog cfg contracts baseEnv s1 [] [] r K
   | .addrOf l, K =>
     vcExprL prog cfg contracts baseEnv s mv mh l fun b off ty s1 mv1 mh1 =>
-      K (.ptr b off) (.ptr ty) s1 mv1 mh1
+      K (addressOf prog.fnProtos b off ty).1 (addressOf prog.fnProtos b off ty).2 s1 mv1 mh1
   | .deref e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
@@ -3026,7 +3026,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.lval, l⟩ s mv mh m mods (.addrOfF :: fs) _ hr hm hvc ?_
       intro b off ty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
-      exact hrules.of_exprPure rfl (hcont (.ptr b off) (.ptr ty) s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+      exact hrules.of_exprPure rfl (hcont (addressOf prog.fnProtos b off ty).1 (addressOf prog.fnProtos b off ty).2 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
     | deref e1 =>
       unfold vcExprR at hvc
       refine hrules.of_exprPure rfl ?_
