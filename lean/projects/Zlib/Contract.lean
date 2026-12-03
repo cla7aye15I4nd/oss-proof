@@ -15,7 +15,7 @@ open C99 Machine
 export C99.Spec (
   BlockSet DisjointSets PtrBlock ZeroPtr PtrDisjoint DisjointFrom writes Readable Writable
   OptReadable OptWritable TypedCell OptTypedCell CString OptCString SafeFmtString FramePreserved
-  NoHeapLeak OwnedFresh OSStepPreserved readField? readNatField? readU64? callState ValHasCTy)
+  NoHeapLeak OwnedFresh OwnershipStep OSStepPreserved readField? readNatField? readU64? callState ValHasCTy)
 
 /-- These nonempty byte ranges are in different allocations or have disjoint half-open intervals. -/
 def DisjointByteRanges (b₁ : BlockId) (off₁ : Int64) (len₁ : Nat) (b₂ : BlockId) (off₂ : Int64) (len₂ : Nat) : Prop :=

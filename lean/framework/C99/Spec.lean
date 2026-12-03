@@ -83,6 +83,10 @@ def NoHeapLeak (m m' : Mem) (owned' : BlockSet) : Prop :=
 def OwnedFresh (m : Mem) (owned owned' : BlockSet) : Prop :=
   ∀ b, owned' b → owned b ∨ (m.blocks b).isNone = true
 
+/-- An owned block can leave the ownership set only when the returned memory has freed it. -/
+def OwnershipStep (m m' : Mem) (owned owned' : BlockSet) : Prop :=
+  OwnedFresh m owned owned' ∧ ∀ b, owned b → m'.blocks b = none ∨ owned' b
+
 /-- OS state invariants preserved across one library API call. -/
 def OSStepPreserved (m : Mem) (os os' : OSState) : Prop :=
   os'.errnoBlk = os.errnoBlk ∧
