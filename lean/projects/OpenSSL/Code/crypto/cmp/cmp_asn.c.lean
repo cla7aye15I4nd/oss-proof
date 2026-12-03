@@ -470,6 +470,8 @@ c_proto extern X509_ALGOR * X509_ALGOR_dup(const X509_ALGOR * a);
 
 c_proto extern X509_CRL * X509_CRL_dup(const X509_CRL * a);
 
+c_proto extern void X509_CRL_free(X509_CRL * a);
+
 c_proto extern void X509_ALGOR_free(X509_ALGOR * a);
 
 c_proto extern const ASN1_ITEM * X509_ALGOR_it(void);
@@ -1796,11 +1798,14 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new_rootCaKeyUpdate(const X509 * newWithNew, 
   OSSL_CMP_ITAV * itav;
   OSSL_CMP_ROOTCAKEYUPDATE * upd = ((void *)0);
   if (newWithNew != ((void *)0)) {
+    X509 * dup;
     upd = OSSL_CMP_ROOTCAKEYUPDATE_new();
     if (upd == ((void *)0))
       return ((void *)0);
-    if ((upd->newWithNew = X509_dup(newWithNew)) == ((void *)0))
+    if ((dup = X509_dup(newWithNew)) == ((void *)0))
       goto err;
+    X509_free(upd->newWithNew);
+    upd->newWithNew = dup;
     if (newWithOld != ((void *)0) && (upd->newWithOld = X509_dup(newWithOld)) == ((void *)0))
       goto err;
     if (oldWithNew != ((void *)0) && (upd->oldWithNew = X509_dup(oldWithNew)) == ((void *)0))
@@ -1819,11 +1824,11 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new_rootCaKeyUpdate(const X509 * newWithNew, 
 c_fn int OSSL_CMP_ITAV_get0_rootCaKeyUpdate(const OSSL_CMP_ITAV * itav, X509 * * newWithNew, X509 * * newWithOld, X509 * * oldWithNew) {
   OSSL_CMP_ROOTCAKEYUPDATE * upd;
   if (itav == ((void *)0) || newWithNew == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 357, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 361, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (OBJ_obj2nid(itav->infoType) != 1224) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 361, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 365, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   upd = itav->infoValue.rootCaKeyUpdate;
@@ -1839,7 +1844,7 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new0_certReqTemplate(OSSL_CRMF_CERTTEMPLATE *
   OSSL_CMP_ITAV * itav;
   OSSL_CMP_CERTREQTEMPLATE * tmpl;
   if (certTemplate == ((void *)0) && keySpec != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 381, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 385, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if ((itav = OSSL_CMP_ITAV_new()) == ((void *)0))
@@ -1852,6 +1857,7 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new0_certReqTemplate(OSSL_CRMF_CERTTEMPLATE *
     return ((void *)0);
   }
   itav->infoValue.certReqTemplate = tmpl;
+  OSSL_CRMF_CERTTEMPLATE_free(tmpl->certTemplate);
   tmpl->certTemplate = certTemplate;
   tmpl->keySpec = keySpec;
   return itav;
@@ -1860,14 +1866,14 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new0_certReqTemplate(OSSL_CRMF_CERTTEMPLATE *
 c_fn int OSSL_CMP_ITAV_get1_certReqTemplate(const OSSL_CMP_ITAV * itav, OSSL_CRMF_CERTTEMPLATE * * certTemplate, OSSL_CMP_ATAVS * * keySpec) {
   OSSL_CMP_CERTREQTEMPLATE * tpl;
   if (itav == ((void *)0) || certTemplate == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 407, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 412, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   *certTemplate = ((void *)0);
   if (keySpec != ((void *)0))
     *keySpec = ((void *)0);
   if (OBJ_obj2nid(itav->infoType) != 1225) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 416, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 421, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   tpl = itav->infoValue.certReqTemplate;
@@ -1887,7 +1893,7 @@ c_fn int OSSL_CMP_ITAV_get1_certReqTemplate(const OSSL_CMP_ITAV * itav, OSSL_CRM
       int nid;
       const char * name;
       if (type == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 438, __func__), ERR_set_error)(58, 202, "keySpec with index %d in certReqTemplate does not exist", i);
+        (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 443, __func__), ERR_set_error)(58, 202, "keySpec with index %d in certReqTemplate does not exist", i);
         goto err;
       }
       nid = OBJ_obj2nid(type);
@@ -1897,7 +1903,7 @@ c_fn int OSSL_CMP_ITAV_get1_certReqTemplate(const OSSL_CMP_ITAV * itav, OSSL_CRM
           name = OBJ_nid2sn(nid);
         if (name == ((void *)0))
           name = "<undef>";
-        (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 452, __func__), ERR_set_error)(58, 202, "keySpec with index %d in certReqTemplate has invalid type %s", i, name);
+        (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 457, __func__), ERR_set_error)(58, 202, "keySpec with index %d in certReqTemplate has invalid type %s", i, name);
         goto err;
       }
       OSSL_CMP_ATAV_push1(keySpec, atav);
@@ -1937,7 +1943,7 @@ c_fn OSSL_CMP_ATAV * OSSL_CMP_ATAV_new_algId(const X509_ALGOR * alg) {
   X509_ALGOR * dup;
   OSSL_CMP_ATAV * res;
   if (alg == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 502, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 507, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   if ((dup = X509_ALGOR_dup(alg)) == ((void *)0))
@@ -1958,7 +1964,7 @@ c_fn OSSL_CMP_ATAV * OSSL_CMP_ATAV_new_rsaKeyLen(int len) {
   ASN1_INTEGER * aint;
   OSSL_CMP_ATAV * res = ((void *)0);
   if (len <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 527, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 532, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if ((aint = ASN1_INTEGER_new()) == ((void *)0))
@@ -1987,7 +1993,7 @@ c_fn int OSSL_CMP_ATAV_push1(OSSL_CMP_ATAVS * * sk_p, const OSSL_CMP_ATAV * atav
   int created = 0;
   OSSL_CMP_ATAV * dup;
   if (sk_p == ((void *)0) || atav == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 565, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 570, __func__), ERR_set_error)((58), (103), ((void *)0));
     goto err;
   }
   if (*sk_p == ((void *)0)) {
@@ -2019,11 +2025,11 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new0_crlStatusList(struct stack_st_OSSL_CMP_C
 
 c_fn int OSSL_CMP_ITAV_get0_crlStatusList(const OSSL_CMP_ITAV * itav, struct stack_st_OSSL_CMP_CRLSTATUS * * out) {
   if (itav == ((void *)0) || out == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 605, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 610, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (OBJ_obj2nid(itav->infoType) != 1256) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 609, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 614, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   *out = itav->infoValue.crlStatusList;
@@ -2034,11 +2040,11 @@ c_fn OSSL_CMP_CRLSTATUS * OSSL_CMP_CRLSTATUS_new1(const DIST_POINT_NAME * dpn, c
   OSSL_CMP_CRLSOURCE * crlsource;
   OSSL_CMP_CRLSTATUS * crlstatus;
   if (dpn == ((void *)0) && issuer == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 624, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 629, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   if (dpn != ((void *)0) && issuer != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 628, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 633, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if ((crlstatus = OSSL_CMP_CRLSTATUS_new()) == ((void *)0))
@@ -2108,7 +2114,7 @@ c_fn OSSL_CMP_CRLSTATUS * OSSL_CMP_CRLSTATUS_create(const X509_CRL * crl, const 
     }
   } else {
     if (crl == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 719, __func__), ERR_set_error)((58), (103), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 724, __func__), ERR_set_error)((58), (103), ((void *)0));
       return ((void *)0);
     }
     idp = X509_CRL_get_ext_d2i(crl, 770, ((void *)0), ((void *)0));
@@ -2145,11 +2151,11 @@ c_fn OSSL_CMP_CRLSTATUS * OSSL_CMP_CRLSTATUS_create(const X509_CRL * crl, const 
 c_fn int OSSL_CMP_CRLSTATUS_get0(const OSSL_CMP_CRLSTATUS * crlstatus, DIST_POINT_NAME * * dpn, GENERAL_NAMES * * issuer, ASN1_TIME * * thisUpdate) {
   OSSL_CMP_CRLSOURCE * crlsource;
   if (crlstatus == ((void *)0) || dpn == ((void *)0) || issuer == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 763, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 768, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   if ((crlsource = crlstatus->source) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 767, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 772, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   if (crlsource->type == 0) {
@@ -2160,7 +2166,7 @@ c_fn int OSSL_CMP_CRLSTATUS_get0(const OSSL_CMP_CRLSTATUS * crlstatus, DIST_POIN
       *dpn = ((void *)0);
       *issuer = crlsource->value.issuer;
     } else {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 778, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 783, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
       return 0;
     }
   if (thisUpdate != ((void *)0))
@@ -2183,7 +2189,7 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new_crls(const X509_CRL * crl) {
   itav->infoValue.crls = crls;
   return itav;
   err:
-  CRYPTO_free(crl_copy, "crypto/cmp/cmp_asn.c", 808);
+  X509_CRL_free(crl_copy);
   OPENSSL_sk_free(ossl_check_X509_CRL_sk_type(crls));
   OSSL_CMP_ITAV_free(itav);
   return ((void *)0);
@@ -2191,11 +2197,11 @@ c_fn OSSL_CMP_ITAV * OSSL_CMP_ITAV_new_crls(const X509_CRL * crl) {
 
 c_fn int OSSL_CMP_ITAV_get0_crls(const OSSL_CMP_ITAV * itav, struct stack_st_X509_CRL * * out) {
   if (itav == ((void *)0) || out == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 817, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 822, __func__), ERR_set_error)((58), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (OBJ_obj2nid(itav->infoType) != 1257) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 821, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 826, __func__), ERR_set_error)((58), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   *out = itav->infoValue.crls;
@@ -2205,15 +2211,15 @@ c_fn int OSSL_CMP_ITAV_get0_crls(const OSSL_CMP_ITAV * itav, struct stack_st_X50
 c_fn int ossl_cmp_asn1_get_int(const ASN1_INTEGER * a) {
   int64_t res;
   if (!ASN1_INTEGER_get_int64(&res, a)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 834, __func__), ERR_set_error)((58), (187), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 839, __func__), ERR_set_error)((58), (187), ((void *)0));
     return -2;
   }
   if (res < (-2147483647 - 1)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 838, __func__), ERR_set_error)((58), (224), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 843, __func__), ERR_set_error)((58), (224), ((void *)0));
     return -2;
   }
   if (res > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 842, __func__), ERR_set_error)((58), (223), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_asn.c", 847, __func__), ERR_set_error)((58), (223), ((void *)0));
     return -2;
   }
   return (int)res;
@@ -2223,7 +2229,7 @@ c_fn static int ossl_cmp_msg_cb(int operation, ASN1_VALUE * * pval, const ASN1_I
   OSSL_CMP_MSG * msg = (OSSL_CMP_MSG *)*pval;
   switch (operation) {
   case 3:
-    CRYPTO_free(msg->propq, "crypto/cmp/cmp_asn.c", 855);
+    CRYPTO_free(msg->propq, "crypto/cmp/cmp_asn.c", 860);
   break;
   case 15:
     {

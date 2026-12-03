@@ -377,12 +377,14 @@ c_fn void _CONF_free_data(CONF * conf) {
   if (conf == ((void *)0))
     return;
   CRYPTO_free(conf->includedir, "crypto/conf/conf_api.c", 146);
+  conf->includedir = ((void *)0);
   if (conf->data == ((void *)0))
     return;
   OPENSSL_LH_set_down_load(ossl_check_CONF_VALUE_lh_type(conf->data), 0);
   lh_CONF_VALUE_doall_LH_CONF_VALUE(conf->data, value_free_hash, conf->data);
   OPENSSL_LH_doall(ossl_check_CONF_VALUE_lh_type(conf->data), ossl_check_CONF_VALUE_lh_doallfunc_type(value_free_stack_doall));
   OPENSSL_LH_free(ossl_check_CONF_VALUE_lh_type(conf->data));
+  conf->data = ((void *)0);
 }
 
 c_fn static void value_free_hash(const CONF_VALUE * a, struct lhash_st_CONF_VALUE * conf) {
@@ -399,28 +401,34 @@ c_fn static void value_free_stack_doall(CONF_VALUE * a) {
   sk = (struct stack_st_CONF_VALUE *)a->value;
   for (i = OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(sk)) - 1; i >= 0; i.-) {
     vv = ((CONF_VALUE *)OPENSSL_sk_value(ossl_check_const_CONF_VALUE_sk_type(sk), (i)));
-    CRYPTO_free(vv->value, "crypto/conf/conf_api.c", 181);
-    CRYPTO_free(vv->name, "crypto/conf/conf_api.c", 182);
-    CRYPTO_free(vv, "crypto/conf/conf_api.c", 183);
+    CRYPTO_free(vv->value, "crypto/conf/conf_api.c", 183);
+    CRYPTO_free(vv->name, "crypto/conf/conf_api.c", 184);
+    CRYPTO_free(vv, "crypto/conf/conf_api.c", 185);
   }
   OPENSSL_sk_free(ossl_check_CONF_VALUE_sk_type(sk));
-  CRYPTO_free(a->section, "crypto/conf/conf_api.c", 186);
-  CRYPTO_free(a, "crypto/conf/conf_api.c", 187);
+  CRYPTO_free(a->section, "crypto/conf/conf_api.c", 188);
+  CRYPTO_free(a, "crypto/conf/conf_api.c", 189);
 }
 
 c_fn CONF_VALUE * _CONF_new_section(CONF * conf, const char * section) {
   struct stack_st_CONF_VALUE * sk = ((void *)0);
-  int i;
+  size_t len;
   CONF_VALUE * v = ((void *)0);
   CONF_VALUE * vv;
+  if (conf == ((void *)0) || conf->data == ((void *)0) || section == ((void *)0))
+    return ((void *)0);
+  if (_CONF_get_section(conf, section) != ((void *)0))
+    return ((void *)0);
+  len = strlen(section);
+  if (len >= 2147483647)
+    return ((void *)0);
   if ((sk = ((struct stack_st_CONF_VALUE *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_CONF_VALUE_cmpfunc_thunk), sk_CONF_VALUE_copyfunc_thunk), sk_CONF_VALUE_freefunc_thunk))) == ((void *)0))
     goto err;
-  if ((v = CRYPTO_malloc((sizeof((*v))), "crypto/conf/conf_api.c", 198)) == ((void *)0))
+  if ((v = CRYPTO_malloc((sizeof((*v))), "crypto/conf/conf_api.c", 207)) == ((void *)0))
     goto err;
-  i = (int)strlen(section) + 1;
-  if ((v->section = CRYPTO_malloc(i, "crypto/conf/conf_api.c", 201)) == ((void *)0))
+  if ((v->section = CRYPTO_malloc(len + 1, "crypto/conf/conf_api.c", 209)) == ((void *)0))
     goto err;
-  memcpy(v->section, section, i);
+  memcpy(v->section, section, len + 1);
   v->name = ((void *)0);
   v->value = (char *)sk;
   vv = ((CONF_VALUE *)OPENSSL_LH_insert(ossl_check_CONF_VALUE_lh_type(conf->data), ossl_check_CONF_VALUE_lh_plain_type(v)));
@@ -430,8 +438,8 @@ c_fn CONF_VALUE * _CONF_new_section(CONF * conf, const char * section) {
   err:
   OPENSSL_sk_free(ossl_check_CONF_VALUE_sk_type(sk));
   if (v != ((void *)0))
-    CRYPTO_free(v->section, "crypto/conf/conf_api.c", 216);
-  CRYPTO_free(v, "crypto/conf/conf_api.c", 217);
+    CRYPTO_free(v->section, "crypto/conf/conf_api.c", 224);
+  CRYPTO_free(v, "crypto/conf/conf_api.c", 225);
   return ((void *)0);
 }
 
