@@ -154,22 +154,40 @@ structure ApiSurface where
   documented : List String
   exports : List String
 
-/-- Contracts = documented functions, contract signatures = program prototypes, exported symbols =
-expected exports. Prints the first mismatch. -/
+/-- Type-check each exported definition against a declaration in the independently supplied header.
+Expand DSL typedefs before printing so a changed typedef in the header cannot change both types. -/
+private def checkHeaderSignatures (path : System.FilePath) (flags : Array String)
+    (exports : List FnDef) : IO Bool := do
+  let assertions := exports.map fun f =>
+    let ty := tyCanon (.fnPtr f.retTy (f.params.map (·.ty)) f.variadic)
+    let expected := EmitC.emitDecl "" ty
+    s!"_Static_assert(__builtin_types_compatible_p(__typeof__(&{f.name}), {expected}), \"{f.name} signature mismatch\");"
+  let result ← IO.Process.output {
+    cmd := "cc", args := #["-std=gnu17", "-Werror=strict-prototypes"] ++ flags ++
+      #["-include", path.toString, "-x", "c", "-fsyntax-only", "-"] } (String.intercalate "\n" assertions)
+  if result.exitCode != 0 then IO.eprint result.stderr
+  return result.exitCode == 0
+
+/-- Check contract and export coverage, signatures of program prototypes and definitions, and
+optionally all exported function types in an independent public header. -/
 def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnContract View))
-    (api : ApiSurface) : IO UInt32 := do
+    (api : ApiSurface) (header? : Option System.FilePath := none)
+    (headerFlags : Array String := #[]) : IO UInt32 := do
   let docApis := uniqueSorted api.documented
   let expectedExports := uniqueSorted api.exports
   let cNames := contracts.map (·.fnName)
   let mismatches := contracts.filterMap fun c =>
     match prog.fns c.fnName, prog.fnProtos c.fnName with
-    | some _, some (rt, ps, v) =>
-      if tyCanon rt == tyCanon c.retTy && ps.map tyCanon == c.paramTys.map tyCanon && v == c.variadic
+    | some f, some (rt, ps, v) =>
+      let contractTy := tyCanon (.fnPtr c.retTy c.paramTys c.variadic)
+      if tyCanon (.fnPtr rt ps v) == contractTy &&
+          tyCanon (.fnPtr f.retTy (f.params.map (·.ty)) f.variadic) == contractTy
       then none else some c.fnName
     | _, _ => some c.fnName
-  let exports := (tus.flatMap TU.items).filterMap fun
-    | TopItem.fnDef f => if f.linkage == Linkage.export_ then some f.name else none
+  let exportedFns := (tus.flatMap TU.items).filterMap fun
+    | TopItem.fnDef f => if f.linkage == Linkage.export_ then some f else none
     | _ => none
+  let exports := exportedFns.map (·.name)
   let dupContracts := findDuplicates cNames
   let dupExports := findDuplicates exports
   if !dupContracts.isEmpty then
@@ -193,6 +211,8 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
   if !missingExports.isEmpty || !extraExports.isEmpty then
     IO.eprintln s!"Export/API mismatch: missing={missingExports}, extra={extraExports}"
     return 1
+  if let some path := header? then
+    unless ← checkHeaderSignatures path headerFlags exportedFns do return 1
   IO.println s!"Public API coverage OK: {contractSet.length}/{docApis.length} contracts; {exportSet.length}/{expectedExports.length} exports; all signatures match."
   return 0
 

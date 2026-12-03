@@ -74,23 +74,23 @@ theorem p16 (hlu : regs.lookup "state" = some (.ptr st 0, infStatePtrTy))
   exact hk
 
 theorem p19 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr sb soff, strmParamTy)) (hln : regs.lookup "next" = none)
-    (hls : stk.lookup "next" = some (nb, u8ConstPtrTy))
+    (hls : stk.lookup "next" = some (nb, inNextPtrTy))
     (hok : StructLayoutOK prog.tags zStreamSchema) (hblk : ∃ blk, mem.blocks sb = some blk)
     (hblkn : ∃ blk, mem.blocks nb = some blk) {nin : Val}
     (hrd : Sem.readVal prog.tags mem sb (Int64.ofInt (soff.toInt + ((0 : Nat) : Int)))
       (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some nin)
     (hnin : nin = .null ∨ ∃ b o, nin = .ptr b o)
-    (hwr : Sem.writeVal mem nb 0 u8ConstPtrTy nin = some m1)
+    (hwr : Sem.writeVal mem nb 0 inNextPtrTy nin = some m1)
     (hk : kp.normal ⟨regs, stk, m1, os⟩) :
     vcStmtGen strict prog zlibPointerConfig contracts baseEnv (.int .i32) kp ⟨regs, stk, mem, os⟩
-      (.expr (CExpr.assign AssignOp.eq (CExpr.var "next") ((CExpr.var "strm").arrow "next_in"))) := by
+      (.expr (CExpr.assign AssignOp.eq (CExpr.var "next") (.cast inNextPtrTy ((CExpr.var "strm").arrow "next_in")))) := by
   rw [vcStmtGen_expr_mk]
   unfold vcExprDiscard
   vc_unfold_to_loop
   rw [hln]
   vc_unfold_to_loop
   rw [hls]
-  simp only [u8ConstPtrTy, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
+  simp only [inNextPtrTy, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
   rw [vcExprR_arrow_mk, vcExprR_var_mk, hlu, vcVarCont_some]
   refine ⟨rfl, by simp, Val.noConfusion, ?_⟩
   have hfl : fieldLayout? prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "next_in" =
@@ -103,6 +103,9 @@ theorem p19 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr
   dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
   rw [hrd]
   refine ⟨rfl, hblk, (fun _ hp => by cases hp), ?_⟩
+  have hcast : vcPureCast? inNextPtrTy nin = some nin := by
+    rcases hnin with rfl | ⟨b, o, rfl⟩ <;> rfl
+  simp only [vcCast, hcast]
   simp only [vcAssignPlaceFinish, Sem.assignOpToBin?]
   refine ⟨hblkn, (fun _ hp => by cases hp), ?_⟩
   rcases hnin with rfl | ⟨b, o, rfl⟩
@@ -114,9 +117,9 @@ theorem p19 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr
     rw [hwr]; exact hk
 
 theorem p20 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr sb soff, strmParamTy)) (hln : regs.lookup "next" = none)
-    (hls : stk.lookup "next" = some (nb, u8ConstPtrTy)) (hlh : regs.lookup "have" = some (.undef, .int .u32))
+    (hls : stk.lookup "next" = some (nb, inNextPtrTy)) (hlh : regs.lookup "have" = some (.undef, .int .u32))
     (hblkn : ∃ blk, mem.blocks nb = some blk) {nin : Val}
-    (hrdn : Sem.readVal prog.tags mem nb 0 u8ConstPtrTy = some nin)
+    (hrdn : Sem.readVal prog.tags mem nb 0 inNextPtrTy = some nin)
     (hnin : nin = .null ∨ ∃ b o, nin = .ptr b o)
     (hok : StructLayoutOK prog.tags zStreamSchema) (hblk : ∃ blk, mem.blocks sb = some blk) {av : BitVec 32}
     (hra : nin ≠ .null → Sem.readVal prog.tags mem sb (Int64.ofInt (soff.toInt + ((8 : Nat) : Int)))
@@ -137,7 +140,7 @@ theorem p20 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr
   rw [hls]
   try dsimp only
   unfold vcReadHeapPlace
-  dsimp only [u8ConstPtrTy, CTy.unqual, isNonAggRvalTy, CTy.decay]
+  dsimp only [inNextPtrTy, CTy.unqual, isNonAggRvalTy, CTy.decay]
   refine ⟨rfl, hblkn, (fun _ hp => by cases hp), ?_⟩
   erw [hrdn]
   vc_unfold_to_loop

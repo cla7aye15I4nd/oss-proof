@@ -28,7 +28,7 @@ theorem vc_load {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     (r_h : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 96 (.int .u64) = some (.int .u64 (BitVec.ofNat 64 hd)))
     (r_b : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 104 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 bt)))
     (hk : ∀ m', MemMutRange m m' ctx.nextBid 0 8 →
-      Sem.readVal ctx.prog.tags m' ctx.nextBid 0 u8ConstPtrTy = some nx →
+      Sem.readVal ctx.prog.tags m' ctx.nextBid 0 inNextPtrTy = some nx →
       k.normal { regs := mkIbRegs ctx { rv with put := .ptr ob oo, left := lft, have_ := hv, hold := hd, bits := bt }, stack := ctx.stkEnv, mem := m', os := os }) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k
       { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m, os := os } ibLoadA := by
@@ -41,7 +41,7 @@ theorem vc_load {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     (fun _ => rfl) (fun _ => rfl) (vc_load_left hsb r_ao rfl) ?_
   rintro s2 rfl
   refine ib_seq1 (fun s' => ∃ m', s' = { regs := mkIbRegs ctx { rv with put := .ptr ob oo, left := lft }, stack := ctx.stkEnv, mem := m', os := os } ∧
-      MemMutRange m m' ctx.nextBid 0 8 ∧ Sem.readVal ctx.prog.tags m' ctx.nextBid 0 u8ConstPtrTy = some nx)
+      MemMutRange m m' ctx.nextBid 0 8 ∧ Sem.readVal ctx.prog.tags m' ctx.nextBid 0 inNextPtrTy = some nx)
     (fun _ => rfl) (fun _ => rfl) (vc_load_next hsb r_ni hnx hnb hnsz hnperm hnba (fun m' h1 h2 => ⟨m', rfl, h1, h2⟩)) ?_
   rintro s3 ⟨m', rfl, hmut, hrdn⟩
   have hne_sb : ctx.sb ≠ ctx.nextBid := (IbFrame.sb_ne_stk ctx).1
