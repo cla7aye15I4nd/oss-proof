@@ -822,6 +822,8 @@ c_fn static errcode_t write_data_to_file(prf_data_t data, const char * outfile, 
   profile_filespec_t new_file;
   profile_filespec_t old_file;
   errcode_t retval = 0;
+  if (data->root == ((void *)0))
+    return 2;
   retval = 12;
   new_file = old_file = 0;
   if (asprintf(&new_file, "%s.$$$", outfile) < 0) {
@@ -882,6 +884,11 @@ c_fn static errcode_t write_data_to_file(prf_data_t data, const char * outfile, 
 c_fn errcode_t profile_flush_file_data_to_buffer(prf_data_t data, char * * bufp) {
   errcode_t retval;
   k5_mutex_lock(&data->lock);
+  if (data->root == ((void *)0)) {
+    k5_mutex_unlock(&data->lock);
+    *bufp = ((void *)0);
+    return 2;
+  }
   retval = profile_write_tree_to_buffer(data->root, bufp);
   k5_mutex_unlock(&data->lock);
   return retval;
@@ -956,7 +963,7 @@ c_fn prf_file_t profile_copy_file(prf_file_t oldfile) {
   file->data->flags = oldfile->data->flags;
   file->data->last_stat = oldfile->data->last_stat;
   file->data->frac_ts = oldfile->data->frac_ts;
-  file->data->root = profile_copy_node(oldfile->data->root);
+  file->data->root = (oldfile->data->root != ((void *)0)) ? profile_copy_node(oldfile->data->root) : ((void *)0);
   k5_mutex_unlock(&oldfile->data->lock);
   if (file->data->root == ((void *)0)) {
     profile_free_file(file);
@@ -999,10 +1006,8 @@ c_fn static void profile_free_file_data(prf_data_t data) {
 c_fn errcode_t profile_close_file(prf_file_t prf) {
   errcode_t retval;
   retval = (((prf) && (prf)->magic == (-1429577703L)) ? profile_flush_file_data((prf)->data) : (-1429577703L));
-  if (retval)
-    return retval;
   profile_free_file(prf);
-  return 0;
+  return retval;
 }
 
 c_tu_end sourceTU
