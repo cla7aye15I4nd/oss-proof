@@ -620,17 +620,19 @@ c_fn static int do_dump(unsigned long lflags, char_io * io_ch, void * arg, const
       return -1;
     return outlen + 1;
   }
+  if (str->type == 6 || str->type == 1 || str->type == 5 || str->type == -1 || str->type == -4)
+    return -1;
   t.type = str->type;
   t.value.ptr = (char *)str;
   der_len = i2d_ASN1_TYPE(&t, ((void *)0));
   if (der_len <= 0)
     return -1;
-  if ((der_buf = CRYPTO_malloc(der_len, "crypto/asn1/a_strex.c", 294)) == ((void *)0))
+  if ((der_buf = CRYPTO_malloc(der_len, "crypto/asn1/a_strex.c", 298)) == ((void *)0))
     return -1;
   p = der_buf;
   i2d_ASN1_TYPE(&t, &p);
   outlen = do_hex_dump(io_ch, arg, der_buf, der_len);
-  CRYPTO_free(der_buf, "crypto/asn1/a_strex.c", 299);
+  CRYPTO_free(der_buf, "crypto/asn1/a_strex.c", 303);
   if (outlen < 0)
     return -1;
   return outlen + 1;
@@ -826,6 +828,11 @@ c_fn static int do_name_ex(char_io * io_ch, void * arg, const X509_NAME * n, int
             fld_len = 0;
             objbuf = "";
           }
+        if (objbuf == ((void *)0)) {
+          OBJ_obj2txt(objtmp, (sizeof((objtmp))), fn, 1);
+          fld_len = 0;
+          objbuf = objtmp;
+        }
       }
       objlen = (int)strlen(objbuf);
       if (!io_ch(arg, objbuf, objlen))

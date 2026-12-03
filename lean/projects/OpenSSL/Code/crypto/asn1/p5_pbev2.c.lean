@@ -527,49 +527,51 @@ c_fn X509_ALGOR * PKCS5_pbkdf2_set_ex(int iter, unsigned char * salt, int saltle
     (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 201, __func__), ERR_set_error)((13), ((262 | (2 << 18L))), ((void *)0));
     goto err;
   }
-  if (saltlen == 0)
+  if (salt == ((void *)0) && saltlen == 0)
     saltlen = 16;
-  if ((osalt->data = CRYPTO_malloc(saltlen, "crypto/asn1/p5_pbev2.c", 206)) == ((void *)0))
-    goto err;
-  osalt->length = saltlen;
-  if (salt) {
-    memcpy(osalt->data, salt, saltlen);
-  } else
-    if (RAND_bytes_ex(libctx, osalt->data, saltlen, 0) <= 0) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 214, __func__), ERR_set_error)((13), ((36 | (2 << 18L))), ((void *)0));
+  if (saltlen > 0) {
+    if ((osalt->data = CRYPTO_malloc(saltlen, "crypto/asn1/p5_pbev2.c", 207)) == ((void *)0))
       goto err;
-    }
+    osalt->length = saltlen;
+    if (salt) {
+      memcpy(osalt->data, salt, saltlen);
+    } else
+      if (RAND_bytes_ex(libctx, osalt->data, saltlen, 0) <= 0) {
+        (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 215, __func__), ERR_set_error)((13), ((36 | (2 << 18L))), ((void *)0));
+        goto err;
+      }
+  }
   if (iter <= 0)
     iter = 2048;
   if (!ASN1_INTEGER_set(kdf->iter, iter)) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 222, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 224, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (keylen > 0) {
     if ((kdf->keylength = ASN1_INTEGER_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 230, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 232, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if (!ASN1_INTEGER_set(kdf->keylength, keylen)) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 234, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 236, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
   if (prf_nid > 0 && prf_nid != 163) {
     kdf->prf = ossl_X509_ALGOR_from_nid(prf_nid, 5, ((void *)0));
     if (kdf->prf == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 243, __func__), ERR_set_error)((13), ((11 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 245, __func__), ERR_set_error)((13), ((11 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
   keyfunc = X509_ALGOR_new();
   if (keyfunc == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 252, __func__), ERR_set_error)((13), ((11 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 254, __func__), ERR_set_error)((13), ((11 | (2 << 18L))), ((void *)0));
     goto err;
   }
   keyfunc->algorithm = OBJ_nid2obj(69);
   if (!ASN1_TYPE_pack_sequence((PBKDF2PARAM_it()), kdf, &keyfunc->parameter)) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 262, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbev2.c", 264, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   PBKDF2PARAM_free(kdf);

@@ -886,9 +886,9 @@ c_struct X509_POLICY_NODE_st {
 
 c_proto int ossl_v3_name_cmp(const char * name, const char * cmp);
 
-c_proto static int i2r_certpol(X509V3_EXT_METHOD * method, struct stack_st_POLICYINFO * pol, BIO * out, int indent);
+c_proto static int i2r_certpol(const X509V3_EXT_METHOD * method, void * ext, BIO * out, int indent);
 
-c_proto static struct stack_st_POLICYINFO * r2i_certpol(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * value);
+c_proto static void * r2i_certpol(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * value);
 
 c_proto static void print_qualifiers(BIO * out, struct stack_st_POLICYQUALINFO * quals, int indent);
 
@@ -906,7 +906,7 @@ c_proto static int displaytext_get_tag_len(const char * tagstr);
 
 c_global const X509V3_EXT_METHOD ossl_v3_cpols = {
   89, 0, (CERTIFICATEPOLICIES_it), 0, 0, 0, 0, 0,
-  0, 0, 0, (X509V3_EXT_I2R)i2r_certpol, (X509V3_EXT_R2I)r2i_certpol, ((void *)0)
+  0, 0, 0, i2r_certpol, r2i_certpol, ((void *)0)
 };
 
 c_global static const ASN1_TEMPLATE CERTIFICATEPOLICIES_item_tt = { ((2 << 1)), (0), 0, "CERTIFICATEPOLICIES", (POLICYINFO_it) };
@@ -1035,7 +1035,7 @@ c_fn void NOTICEREF_free(NOTICEREF * a) {
   ASN1_item_free((ASN1_VALUE *)a, (NOTICEREF_it()));
 }
 
-c_fn static struct stack_st_POLICYINFO * r2i_certpol(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * value) {
+c_fn static void * r2i_certpol(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * value) {
   struct stack_st_POLICYINFO * pols;
   char * pstr;
   POLICYINFO * pol;
@@ -1344,7 +1344,8 @@ c_fn static int nref_nos(struct stack_st_ASN1_INTEGER * nnums, struct stack_st_C
   return 1;
 }
 
-c_fn static int i2r_certpol(X509V3_EXT_METHOD * method, struct stack_st_POLICYINFO * pol, BIO * out, int indent) {
+c_fn static int i2r_certpol(const X509V3_EXT_METHOD * method, void * ext, BIO * out, int indent) {
+  struct stack_st_POLICYINFO * pol = ext;
   int i;
   POLICYINFO * pinfo;
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_POLICYINFO_sk_type(pol)); i++) {
@@ -1404,7 +1405,7 @@ c_fn static void print_notice(BIO * out, USERNOTICE * notice, int indent) {
         if (tmp == ((void *)0))
           return;
         BIO_puts(out, tmp);
-        CRYPTO_free(tmp, "crypto/x509/v3_cpols.c", 504);
+        CRYPTO_free(tmp, "crypto/x509/v3_cpols.c", 505);
       }
     }
     if (notice->exptext)

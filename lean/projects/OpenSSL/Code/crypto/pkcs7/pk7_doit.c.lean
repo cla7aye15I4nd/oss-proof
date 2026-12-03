@@ -1526,14 +1526,17 @@ c_fn BIO * PKCS7_dataDecode(PKCS7 * p7, EVP_PKEY * pkey, BIO * in_bio, X509 * pc
     if (bio == ((void *)0))
       goto err;
   }
-  BIO_push(out, bio);
+  if (out == ((void *)0))
+    out = bio;
+  else
+    BIO_push(out, bio);
   bio = ((void *)0);
   EVP_CIPHER_free(cipher);
   return out;
   err:
   EVP_CIPHER_free(cipher);
-  CRYPTO_clear_free(ek, eklen, "crypto/pkcs7/pk7_doit.c", 695);
-  CRYPTO_clear_free(tkey, tkeylen, "crypto/pkcs7/pk7_doit.c", 696);
+  CRYPTO_clear_free(ek, eklen, "crypto/pkcs7/pk7_doit.c", 698);
+  CRYPTO_clear_free(tkey, tkeylen, "crypto/pkcs7/pk7_doit.c", 699);
   BIO_free_all(out);
   BIO_free_all(btmp);
   BIO_free_all(etmp);
@@ -1545,12 +1548,12 @@ c_fn static BIO * PKCS7_find_digest(EVP_MD_CTX * * pmd, BIO * bio, int nid) {
   for (; ; ) {
     bio = BIO_find_type(bio, (8 | 512));
     if (bio == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 709, __func__), ERR_set_error)((33), (108), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 712, __func__), ERR_set_error)((33), (108), ((void *)0));
       return ((void *)0);
     }
     BIO_ctrl(bio, 120, 0, (pmd));
     if (*pmd == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 714, __func__), ERR_set_error)((33), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 717, __func__), ERR_set_error)((33), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       return ((void *)0);
     }
     if (EVP_MD_get_type(EVP_MD_CTX_get0_md(*pmd)) == nid)
@@ -1565,16 +1568,16 @@ c_fn static int do_pkcs7_signed_attrib(PKCS7_SIGNER_INFO * si, EVP_MD_CTX * mctx
   unsigned int md_len;
   if (!PKCS7_get_signed_attribute(si, 52)) {
     if (!PKCS7_add0_attrib_signing_time(si, ((void *)0))) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 732, __func__), ERR_set_error)((33), ((33 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 735, __func__), ERR_set_error)((33), ((33 | (2 << 18L))), ((void *)0));
       return 0;
     }
   }
   if (!EVP_DigestFinal_ex(mctx, md_data, &md_len)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 739, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 742, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
     return 0;
   }
   if (!PKCS7_add1_attrib_digest(si, md_data, md_len)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 743, __func__), ERR_set_error)((33), ((33 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 746, __func__), ERR_set_error)((33), ((33 | (2 << 18L))), ((void *)0));
     return 0;
   }
   if (!PKCS7_SIGNER_INFO_sign(si))
@@ -1595,17 +1598,17 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
   ASN1_OCTET_STRING * os = ((void *)0);
   const PKCS7_CTX * p7_ctx;
   if (p7 == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 767, __func__), ERR_set_error)((33), (143), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 770, __func__), ERR_set_error)((33), (143), ((void *)0));
     return 0;
   }
   p7_ctx = ossl_pkcs7_get0_ctx(p7);
   if (p7->d.ptr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 774, __func__), ERR_set_error)((33), (122), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 777, __func__), ERR_set_error)((33), (122), ((void *)0));
     return 0;
   }
   ctx_tmp = EVP_MD_CTX_new();
   if (ctx_tmp == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 780, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 783, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
     return 0;
   }
   i = OBJ_obj2nid(p7->type);
@@ -1619,7 +1622,7 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
   if (os == ((void *)0)) {
     os = ASN1_OCTET_STRING_new();
     if (os == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 797, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 800, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     p7->d.signed_and_enveloped->enc_data->enc_data = os;
@@ -1630,7 +1633,7 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
   if (os == ((void *)0)) {
     os = ASN1_OCTET_STRING_new();
     if (os == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 809, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 812, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     p7->d.enveloped->enc_data->enc_data = os;
@@ -1639,7 +1642,7 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
   case 22:
     si_sk = p7->d.sign->signer_info;
   if (p7->d.sign->contents == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 818, __func__), ERR_set_error)((33), (122), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 821, __func__), ERR_set_error)((33), (122), ((void *)0));
     goto err;
   }
   os = PKCS7_get_octet_string(p7->d.sign->contents);
@@ -1651,7 +1654,7 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
   break;
   case 25:
     if (p7->d.digest->contents == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 832, __func__), ERR_set_error)((33), (122), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 835, __func__), ERR_set_error)((33), (122), ((void *)0));
       goto err;
     }
   os = PKCS7_get_octet_string(p7->d.digest->contents);
@@ -1662,7 +1665,7 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
   }
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 845, __func__), ERR_set_error)((33), (112), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 848, __func__), ERR_set_error)((33), (112), ((void *)0));
   goto err;
   }
   if (si_sk != ((void *)0)) {
@@ -1684,11 +1687,11 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
       } else {
         unsigned char * abuf = ((void *)0);
         unsigned int abuflen = EVP_PKEY_get_size(si->pkey);
-        if (abuflen == 0 || (abuf = CRYPTO_malloc(abuflen, "crypto/pkcs7/pk7_doit.c", 883)) == ((void *)0))
+        if (abuflen == 0 || (abuf = CRYPTO_malloc(abuflen, "crypto/pkcs7/pk7_doit.c", 886)) == ((void *)0))
           goto err;
         if (!EVP_SignFinal_ex(ctx_tmp, abuf, &abuflen, si->pkey, ossl_pkcs7_ctx_get0_libctx(p7_ctx), ossl_pkcs7_ctx_get0_propq(p7_ctx))) {
-          CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 889);
-          (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 890, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
+          CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 892);
+          (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 893, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
           goto err;
         }
         ASN1_STRING_set0(si->enc_digest, abuf, abuflen);
@@ -1713,7 +1716,7 @@ c_fn int PKCS7_dataFinal(PKCS7 * p7, BIO * bio) {
       long contlen;
       btmp = BIO_find_type(bio, (1 | 1024));
       if (btmp == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 920, __func__), ERR_set_error)((33), (107), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 923, __func__), ERR_set_error)((33), (107), ((void *)0));
         goto err;
       }
       contlen = BIO_ctrl(btmp, 3, 0, (char *)(&cont));
@@ -1741,7 +1744,7 @@ c_fn int PKCS7_SIGNER_INFO_sign(PKCS7_SIGNER_INFO * si) {
     return 0;
   mctx = EVP_MD_CTX_new();
   if (mctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 955, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 958, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (EVP_DigestSignInit_ex(mctx, &pctx, EVP_MD_get0_name(md), ossl_pkcs7_ctx_get0_libctx(ctx), ossl_pkcs7_ctx_get0_propq(ctx), si->pkey, ((void *)0)) <= 0)
@@ -1751,11 +1754,11 @@ c_fn int PKCS7_SIGNER_INFO_sign(PKCS7_SIGNER_INFO * si) {
     goto err;
   if (EVP_DigestSignUpdate(mctx, abuf, alen) <= 0)
     goto err;
-  CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 972);
+  CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 975);
   abuf = ((void *)0);
   if (EVP_DigestSignFinal(mctx, ((void *)0), &siglen) <= 0)
     goto err;
-  abuf = CRYPTO_malloc(siglen, "crypto/pkcs7/pk7_doit.c", 976);
+  abuf = CRYPTO_malloc(siglen, "crypto/pkcs7/pk7_doit.c", 979);
   if (abuf == ((void *)0))
     goto err;
   if (EVP_DigestSignFinal(mctx, abuf, &siglen) <= 0)
@@ -1764,7 +1767,7 @@ c_fn int PKCS7_SIGNER_INFO_sign(PKCS7_SIGNER_INFO * si) {
   ASN1_STRING_set0(si->enc_digest, abuf, (int)siglen);
   return 1;
   err:
-  CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 989);
+  CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 992);
   EVP_MD_CTX_free(mctx);
   return 0;
 }
@@ -1777,11 +1780,11 @@ c_fn int PKCS7_dataVerify(X509_STORE * cert_store, X509_STORE_CTX * ctx, BIO * b
   struct stack_st_X509_CRL * crls;
   X509 * signer;
   if (p7 == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1005, __func__), ERR_set_error)((33), (143), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1008, __func__), ERR_set_error)((33), (143), ((void *)0));
     return 0;
   }
   if (p7->d.ptr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1010, __func__), ERR_set_error)((33), (122), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1013, __func__), ERR_set_error)((33), (122), ((void *)0));
     return 0;
   }
   if (OBJ_obj2nid((p7)->type) == 22) {
@@ -1792,24 +1795,24 @@ c_fn int PKCS7_dataVerify(X509_STORE * cert_store, X509_STORE_CTX * ctx, BIO * b
       untrusted = p7->d.signed_and_enveloped->cert;
       crls = p7->d.signed_and_enveloped->crl;
     } else {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1021, __func__), ERR_set_error)((33), (114), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1024, __func__), ERR_set_error)((33), (114), ((void *)0));
       goto err;
     }
   X509_STORE_CTX_set0_crls(ctx, crls);
   ias = si->issuer_and_serial;
   signer = X509_find_by_issuer_and_serial(untrusted, ias->issuer, ias->serial);
   if (signer == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1033, __func__), ERR_set_error)((33), (106), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1036, __func__), ERR_set_error)((33), (106), ((void *)0));
     goto err;
   }
   if (!X509_STORE_CTX_init(ctx, cert_store, signer, untrusted)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1039, __func__), ERR_set_error)((33), ((11 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1042, __func__), ERR_set_error)((33), ((11 | (2 << 18L))), ((void *)0));
     goto err;
   }
   X509_STORE_CTX_set_purpose(ctx, 4);
   i = X509_verify_cert(ctx);
   if (i <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1045, __func__), ERR_set_error)((33), ((11 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1048, __func__), ERR_set_error)((33), ((11 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (PKCS7_signatureVerify(bio, p7, si, signer) <= 0)
@@ -1836,23 +1839,23 @@ c_fn int PKCS7_signatureVerify(BIO * bio, PKCS7 * p7, PKCS7_SIGNER_INFO * si, co
   const char * propq = ossl_pkcs7_ctx_get0_propq(ctx);
   mdc_tmp = EVP_MD_CTX_new();
   if (mdc_tmp == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1074, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1077, __func__), ERR_set_error)((33), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (!(OBJ_obj2nid((p7)->type) == 22) && !(OBJ_obj2nid((p7)->type) == 24)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1079, __func__), ERR_set_error)((33), (114), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1082, __func__), ERR_set_error)((33), (114), ((void *)0));
     goto err;
   }
   md_type = OBJ_obj2nid(si->digest_alg->algorithm);
   btmp = bio;
   for (; ; ) {
     if ((btmp == ((void *)0)) || ((btmp = BIO_find_type(btmp, (8 | 512))) == ((void *)0))) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1088, __func__), ERR_set_error)((33), (108), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1091, __func__), ERR_set_error)((33), (108), ((void *)0));
       goto err;
     }
     BIO_ctrl(btmp, 120, 0, (&mdc));
     if (mdc == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1093, __func__), ERR_set_error)((33), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1096, __func__), ERR_set_error)((33), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       goto err;
     }
     if (EVP_MD_get_type(EVP_MD_CTX_get0_md(mdc)) == md_type)
@@ -1873,11 +1876,11 @@ c_fn int PKCS7_signatureVerify(BIO * bio, PKCS7 * p7, PKCS7_SIGNER_INFO * si, co
       goto err;
     message_digest = PKCS7_digest_from_attributes(sk);
     if (!message_digest) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1125, __func__), ERR_set_error)((33), (108), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1128, __func__), ERR_set_error)((33), (108), ((void *)0));
       goto err;
     }
     if ((ASN1_STRING_get_length(message_digest) != md_len) || (memcmp(ASN1_STRING_get0_data(message_digest), md_dat, md_len))) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1130, __func__), ERR_set_error)((33), (101), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1133, __func__), ERR_set_error)((33), (101), ((void *)0));
       ret = -1;
       goto err;
     }
@@ -1887,7 +1890,7 @@ c_fn int PKCS7_signatureVerify(BIO * bio, PKCS7 * p7, PKCS7_SIGNER_INFO * si, co
     }
     alen = ASN1_item_i2d((ASN1_VALUE *)sk, &abuf, (PKCS7_ATTR_VERIFY_it()));
     if (alen <= 0 || abuf == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1144, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1147, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
       ret = -1;
       goto err;
     }
@@ -1908,13 +1911,13 @@ c_fn int PKCS7_signatureVerify(BIO * bio, PKCS7 * p7, PKCS7_SIGNER_INFO * si, co
   }
   i = EVP_VerifyFinal_ex(mdc_tmp, sig_data, (int)sig_len, pkey, libctx, propq);
   if (i <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1167, __func__), ERR_set_error)((33), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_doit.c", 1170, __func__), ERR_set_error)((33), (105), ((void *)0));
     ret = -1;
     goto err;
   }
   ret = 1;
   err:
-  CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 1173);
+  CRYPTO_free(abuf, "crypto/pkcs7/pk7_doit.c", 1176);
   EVP_MD_CTX_free(mdc_tmp);
   EVP_MD_free(md);
   return ret;

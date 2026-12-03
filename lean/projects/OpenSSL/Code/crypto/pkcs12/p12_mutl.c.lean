@@ -650,6 +650,10 @@ c_fn static int pkcs12_gen_mac(PKCS12 * p12, const char * pass, int passlen, uns
     (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 205, __func__), ERR_set_error)((35), (101), ((void *)0));
     return 0;
   }
+  if (p12->mac == ((void *)0) || p12->mac->salt == ((void *)0) || p12->mac->dinfo == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 209, __func__), ERR_set_error)((35), (108), ((void *)0));
+    return 0;
+  }
   salt = p12->mac->salt->data;
   saltlen = p12->mac->salt->length;
   if (p12->mac->iter == ((void *)0))
@@ -667,7 +671,7 @@ c_fn static int pkcs12_gen_mac(PKCS12 * p12, const char * pass, int passlen, uns
   }
   md = EVP_MD_fetch(libctx, md_name, propq);
   if (md == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 227, __func__), ERR_set_error)((35), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 231, __func__), ERR_set_error)((35), (118), ((void *)0));
     return 0;
   }
   keylen = EVP_MD_get_size(md);
@@ -683,7 +687,7 @@ c_fn static int pkcs12_gen_mac(PKCS12 * p12, const char * pass, int passlen, uns
     if ((md_nid == 809 || md_nid == 982 || md_nid == 983) && ossl_safe_getenv("LEGACY_GOST_PKCS12") == ((void *)0)) {
       keylen = 32;
       if (!pkcs12_gen_gost_mac_key(pass, passlen, salt, saltlen, iter, keylen, key, md)) {
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 249, __func__), ERR_set_error)((35), (107), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 253, __func__), ERR_set_error)((35), (107), ((void *)0));
         goto err;
       }
     } else {
@@ -703,14 +707,14 @@ c_fn static int pkcs12_gen_mac(PKCS12 * p12, const char * pass, int passlen, uns
         if (fetched)
           EVP_MD_free(hmac_md);
         if (res != 1) {
-          (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 273, __func__), ERR_set_error)((35), (107), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 277, __func__), ERR_set_error)((35), (107), ((void *)0));
           goto err;
         }
       } else {
         if (fetched)
           EVP_MD_free(hmac_md);
         if (!PKCS12_key_gen_utf8_ex(pass, passlen, salt, saltlen, 3, iter, keylen, key, md, libctx, propq)) {
-          (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 282, __func__), ERR_set_error)((35), (107), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 286, __func__), ERR_set_error)((35), (107), ((void *)0));
           goto err;
         }
       }
@@ -738,7 +742,7 @@ c_fn int ossl_pkcs12_verify_mac(PKCS12 * p12, const char * pass, int passlen, OS
   const X509_ALGOR * macalg;
   const ASN1_OBJECT * macoid;
   if (p12->mac == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 318, __func__), ERR_set_error)((35), (108), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 322, __func__), ERR_set_error)((35), (108), ((void *)0));
     return 0;
   }
   X509_SIG_get0(p12->mac->dinfo, &macalg, ((void *)0));
@@ -749,20 +753,20 @@ c_fn int ossl_pkcs12_verify_mac(PKCS12 * p12, const char * pass, int passlen, OS
     int md_nid = 0;
     param = ASN1_TYPE_unpack_sequence((PBMAC1PARAM_it()), macalg->parameter);
     if (param == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 331, __func__), ERR_set_error)((35), ((268 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 335, __func__), ERR_set_error)((35), ((268 | (2 << 18L))), ((void *)0));
       return 0;
     }
     X509_ALGOR_get0(&hmac_oid, ((void *)0), ((void *)0), param->messageAuthScheme);
     md_nid = ossl_hmac2mdnid(OBJ_obj2nid(hmac_oid));
     if (!pkcs12_gen_mac(p12, pass, passlen, mac, &maclen, md_nid, 0, ((void *)0), libctx, propq)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 338, __func__), ERR_set_error)((35), (109), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 342, __func__), ERR_set_error)((35), (109), ((void *)0));
       PBMAC1PARAM_free(param);
       return 0;
     }
     PBMAC1PARAM_free(param);
   } else {
     if (!pkcs12_gen_mac(p12, pass, passlen, mac, &maclen, 0, 0, ((void *)0), libctx, propq)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 345, __func__), ERR_set_error)((35), (109), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 349, __func__), ERR_set_error)((35), (109), ((void *)0));
       return 0;
     }
   }
@@ -785,16 +789,16 @@ c_fn int PKCS12_set_mac(PKCS12 * p12, const char * pass, int passlen, unsigned c
   if (!iter)
     iter = 2048;
   if (PKCS12_setup_mac(p12, iter, salt, saltlen, md_type) == 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 378, __func__), ERR_set_error)((35), (110), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 382, __func__), ERR_set_error)((35), (110), ((void *)0));
     return 0;
   }
   if (!pkcs12_gen_mac(p12, pass, passlen, mac, &maclen, 0, 0, ((void *)0), p12->authsafes->ctx.libctx, p12->authsafes->ctx.propq)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 385, __func__), ERR_set_error)((35), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 389, __func__), ERR_set_error)((35), (109), ((void *)0));
     return 0;
   }
   X509_SIG_getm(p12->mac->dinfo, ((void *)0), &macoct);
   if (!ASN1_OCTET_STRING_set(macoct, mac, maclen)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 390, __func__), ERR_set_error)((35), (111), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 394, __func__), ERR_set_error)((35), (111), ((void *)0));
     return 0;
   }
   return 1;
@@ -806,40 +810,45 @@ c_fn static int pkcs12_pbmac1_pbkdf2_key_gen(const char * pass, int passlen, uns
 
 c_fn static int pkcs12_setup_mac(PKCS12 * p12, int iter, unsigned char * salt, int saltlen, int nid) {
   X509_ALGOR * macalg;
-  PKCS12_MAC_DATA_free(p12->mac);
-  p12->mac = ((void *)0);
-  if ((p12->mac = PKCS12_MAC_DATA_new()) == ((void *)0))
+  PKCS12_MAC_DATA * mac;
+  if ((mac = PKCS12_MAC_DATA_new()) == ((void *)0))
     return 0;
   if (iter > 1) {
-    if ((p12->mac->iter = ASN1_INTEGER_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 419, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
-      return 0;
+    if ((mac->iter = ASN1_INTEGER_new()) == ((void *)0)) {
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 421, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+      goto err;
     }
-    if (!ASN1_INTEGER_set(p12->mac->iter, iter)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 423, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
-      return 0;
+    if (!ASN1_INTEGER_set(mac->iter, iter)) {
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 425, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+      goto err;
     }
   }
-  if (saltlen == 0)
+  if (saltlen < 0)
+    goto err;
+  if (salt == ((void *)0) && saltlen == 0)
     saltlen = 16;
-  else
-    if (saltlen < 0)
-      return 0;
-  if ((p12->mac->salt->data = CRYPTO_malloc(saltlen, "crypto/pkcs12/p12_mutl.c", 431)) == ((void *)0))
-    return 0;
-  p12->mac->salt->length = saltlen;
-  if (salt == ((void *)0)) {
-    if (RAND_bytes_ex(p12->authsafes->ctx.libctx, p12->mac->salt->data, (size_t)saltlen, 0) <= 0)
-      return 0;
-  } else {
-    memcpy(p12->mac->salt->data, salt, saltlen);
+  if (saltlen > 0) {
+    if ((mac->salt->data = CRYPTO_malloc(saltlen, "crypto/pkcs12/p12_mutl.c", 434)) == ((void *)0))
+      goto err;
+    mac->salt->length = saltlen;
+    if (salt == ((void *)0)) {
+      if (RAND_bytes_ex(p12->authsafes->ctx.libctx, mac->salt->data, (size_t)saltlen, 0) <= 0)
+        goto err;
+    } else {
+      memcpy(mac->salt->data, salt, saltlen);
+    }
   }
-  X509_SIG_getm(p12->mac->dinfo, &macalg, ((void *)0));
+  X509_SIG_getm(mac->dinfo, &macalg, ((void *)0));
   if (!X509_ALGOR_set0(macalg, OBJ_nid2obj(nid), 5, ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 444, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
-    return 0;
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 448, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    goto err;
   }
+  PKCS12_MAC_DATA_free(p12->mac);
+  p12->mac = mac;
   return 1;
+  err:
+  PKCS12_MAC_DATA_free(mac);
+  return 0;
 }
 
 c_fn int PKCS12_setup_mac(PKCS12 * p12, int iter, unsigned char * salt, int saltlen, const EVP_MD * md_type) {
@@ -873,20 +882,20 @@ c_fn int PKCS12_set_pbmac1_pbkdf2(PKCS12 * p12, const char * pass, int passlen, 
   prf_nid = ossl_md2hmacnid(prf_md_nid);
   hmac_nid = ossl_md2hmacnid(EVP_MD_get_type(md_type));
   if (prf_nid == 0 || hmac_nid == 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 492, __func__), ERR_set_error)((35), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 501, __func__), ERR_set_error)((35), (118), ((void *)0));
     goto err;
   }
   if (salt == ((void *)0)) {
     if (saltlen < 0) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 498, __func__), ERR_set_error)((35), (117), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 507, __func__), ERR_set_error)((35), (117), ((void *)0));
       goto err;
     }
     if (saltlen > 0) {
-      known_salt = CRYPTO_malloc(saltlen, "crypto/pkcs12/p12_mutl.c", 502);
+      known_salt = CRYPTO_malloc(saltlen, "crypto/pkcs12/p12_mutl.c", 511);
       if (known_salt == ((void *)0))
         goto err;
       if (RAND_bytes_ex(libctx, known_salt, saltlen, 0) <= 0) {
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 507, __func__), ERR_set_error)((35), ((36 | (2 << 18L))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 516, __func__), ERR_set_error)((35), ((36 | (2 << 18L))), ((void *)0));
         goto err;
       }
     }
@@ -897,11 +906,11 @@ c_fn int PKCS12_set_pbmac1_pbkdf2(PKCS12 * p12, const char * pass, int passlen, 
   if (param == ((void *)0) || hmac_alg == ((void *)0) || alg == ((void *)0))
     goto err;
   if (pkcs12_setup_mac(p12, iter, salt ? salt : known_salt, saltlen, 162) == 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 523, __func__), ERR_set_error)((35), (110), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 532, __func__), ERR_set_error)((35), (110), ((void *)0));
     goto err;
   }
   if (!X509_ALGOR_set0(hmac_alg, OBJ_nid2obj(hmac_nid), 5, ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 528, __func__), ERR_set_error)((35), (110), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 537, __func__), ERR_set_error)((35), (110), ((void *)0));
     goto err;
   }
   X509_ALGOR_free(param->keyDerivationFunc);
@@ -914,11 +923,11 @@ c_fn int PKCS12_set_pbmac1_pbkdf2(PKCS12 * p12, const char * pass, int passlen, 
   if (!ASN1_TYPE_pack_sequence((PBMAC1PARAM_it()), param, &macalg->parameter))
     goto err;
   if (!pkcs12_gen_mac(p12, pass, passlen, mac, &maclen, EVP_MD_get_type(md_type), prf_md_nid, pkcs12_pbmac1_pbkdf2_key_gen, p12->authsafes->ctx.libctx, p12->authsafes->ctx.propq)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 549, __func__), ERR_set_error)((35), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 558, __func__), ERR_set_error)((35), (109), ((void *)0));
     goto err;
   }
   if (!ASN1_OCTET_STRING_set(macoct, mac, maclen)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 553, __func__), ERR_set_error)((35), (111), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_mutl.c", 562, __func__), ERR_set_error)((35), (111), ((void *)0));
     goto err;
   }
   ret = 1;
@@ -926,7 +935,7 @@ c_fn int PKCS12_set_pbmac1_pbkdf2(PKCS12 * p12, const char * pass, int passlen, 
   X509_ALGOR_free(alg);
   X509_ALGOR_free(hmac_alg);
   PBMAC1PARAM_free(param);
-  CRYPTO_free(known_salt, "crypto/pkcs12/p12_mutl.c", 562);
+  CRYPTO_free(known_salt, "crypto/pkcs12/p12_mutl.c", 571);
   return ret;
 }
 

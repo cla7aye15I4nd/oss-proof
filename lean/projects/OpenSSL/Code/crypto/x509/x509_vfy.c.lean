@@ -3441,7 +3441,8 @@ c_fn void X509_STORE_CTX_set0_untrusted(X509_STORE_CTX * ctx, struct stack_st_X5
 }
 
 c_fn void X509_STORE_CTX_set0_verified_chain(X509_STORE_CTX * ctx, struct stack_st_X509 * sk) {
-  OSSL_STACK_OF_X509_free(ctx->chain);
+  if (ctx->chain != sk)
+    OSSL_STACK_OF_X509_free(ctx->chain);
   ctx->chain = sk;
 }
 
@@ -3521,7 +3522,7 @@ c_fn int X509_STORE_CTX_set_default(X509_STORE_CTX * ctx, const char * name) {
   const X509_VERIFY_PARAM * param;
   param = X509_VERIFY_PARAM_lookup(name);
   if (param == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3475, __func__), ERR_set_error)(11, 121, "name=%s", name);
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3476, __func__), ERR_set_error)(11, 121, "name=%s", name);
     return 0;
   }
   return X509_VERIFY_PARAM_inherit(ctx->param, param);
@@ -3532,7 +3533,8 @@ c_fn X509_VERIFY_PARAM * X509_STORE_CTX_get0_param(const X509_STORE_CTX * ctx) {
 }
 
 c_fn void X509_STORE_CTX_set0_param(X509_STORE_CTX * ctx, X509_VERIFY_PARAM * param) {
-  X509_VERIFY_PARAM_free(ctx->param);
+  if (ctx->param != param)
+    X509_VERIFY_PARAM_free(ctx->param);
   ctx->param = param;
 }
 
@@ -3551,11 +3553,11 @@ c_fn static unsigned char * dane_i2d(X509 * cert, uint8_t selector, unsigned int
     len = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(cert), &buf);
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3514, __func__), ERR_set_error)((11), (133), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3516, __func__), ERR_set_error)((11), (133), ((void *)0));
   return ((void *)0);
   }
   if (len < 0 || buf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3519, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3521, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   *i2dlen = (unsigned int)len;
@@ -3595,7 +3597,7 @@ c_fn static int dane_match_cert(X509_STORE_CTX * ctx, X509 * cert, int depth) {
     }
     if (t->selector != selector) {
       selector = t->selector;
-      CRYPTO_free(i2dbuf, "crypto/x509/x509_vfy.c", 3606);
+      CRYPTO_free(i2dbuf, "crypto/x509/x509_vfy.c", 3608);
       i2dbuf = dane_i2d(cert, selector, &i2dlen);
       if (i2dbuf == ((void *)0))
         return -1;
@@ -3634,7 +3636,7 @@ c_fn static int dane_match_cert(X509_STORE_CTX * ctx, X509 * cert, int depth) {
       break;
     }
   }
-  CRYPTO_free(i2dbuf, "crypto/x509/x509_vfy.c", 3671);
+  CRYPTO_free(i2dbuf, "crypto/x509/x509_vfy.c", 3673);
   return matched;
 }
 
@@ -3721,7 +3723,7 @@ c_fn static int dane_match_rpk(X509_STORE_CTX * ctx, EVP_PKEY * rpk) {
       break;
     }
   }
-  CRYPTO_free(i2dbuf, "crypto/x509/x509_vfy.c", 3801);
+  CRYPTO_free(i2dbuf, "crypto/x509/x509_vfy.c", 3803);
   return matched;
 }
 
@@ -3823,15 +3825,15 @@ c_fn static int build_chain(X509_STORE_CTX * ctx) {
     may_trusted = 1;
   }
   if ((sk_untrusted = ((struct stack_st_X509 *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_X509_cmpfunc_thunk), sk_X509_copyfunc_thunk), sk_X509_freefunc_thunk))) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3976, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3978, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
     goto memerr;
   }
   if (((dane) != ((void *)0) && sk_danetls_record_num((dane)->trecs) > 0) && dane->certs != ((void *)0) && !X509_add_certs(sk_untrusted, dane->certs, 0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3986, __func__), ERR_set_error)((11), ((11 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3988, __func__), ERR_set_error)((11), ((11 | (2 << 18L))), ((void *)0));
     goto memerr;
   }
   if (!X509_add_certs(sk_untrusted, ctx->untrusted, 0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3996, __func__), ERR_set_error)((11), ((11 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 3998, __func__), ERR_set_error)((11), ((11 | (2 << 18L))), ((void *)0));
     goto memerr;
   }
   if (ctx->param->depth > 2147483647 / 2)
@@ -3880,7 +3882,7 @@ c_fn static int build_chain(X509_STORE_CTX * ctx) {
         if (!self_signed) {
           if (!OPENSSL_sk_push(ossl_check_X509_sk_type(ctx->chain), ossl_check_X509_type(issuer))) {
             X509_free(issuer);
-            (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 4108, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
+            (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 4110, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
             goto memerr;
           }
           if ((self_signed = X509_self_signed(issuer, 0)) < 0)
@@ -3973,7 +3975,7 @@ c_fn static int build_chain(X509_STORE_CTX * ctx) {
   return verify_cb_cert(ctx, ((void *)0), num - 1, ctx->num_untrusted < num ? 2 : 20);
   }
   int_err:
-  (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 4268, __func__), ERR_set_error)((11), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 4270, __func__), ERR_set_error)((11), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
   ctx->error = 1;
   OPENSSL_sk_free(ossl_check_X509_sk_type(sk_untrusted));
   return -1;
@@ -3989,7 +3991,7 @@ c_fn struct stack_st_X509 * X509_build_chain(const X509 * target, struct stack_s
   int flags = 1;
   struct stack_st_X509 * result = ((void *)0);
   if (target == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 4289, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vfy.c", 4291, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   if ((ctx = X509_STORE_CTX_new_ex(libctx, propq)) == ((void *)0))

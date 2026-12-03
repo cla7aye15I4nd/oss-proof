@@ -641,7 +641,7 @@ c_fn static int dgram_pair_ctrl_make_bio_pair(BIO * bio1, BIO * bio2) {
   struct bio_dgram_pair_st * b1;
   struct bio_dgram_pair_st * b2;
   struct bio_dgram_peer_st * pair;
-  if (bio1 == ((void *)0) || bio2 == ((void *)0)) {
+  if (bio1 == ((void *)0) || bio2 == ((void *)0) || bio1 == bio2) {
     (ERR_new(), ERR_set_debug("crypto/bio/bss_dgram_pair.c", 498, __func__), ERR_set_error)((32), (125), ((void *)0));
     return 0;
   }

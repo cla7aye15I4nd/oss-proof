@@ -443,6 +443,8 @@ c_fn int CTLOG_STORE_add0_log(CTLOG_STORE * store, CTLOG * log) {
 
 c_fn const CTLOG * CTLOG_STORE_get0_log_by_id(const CTLOG_STORE * store, const uint8_t * log_id, size_t log_id_len) {
   int i;
+  if (log_id_len != 32)
+    return ((void *)0);
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_CTLOG_sk_type(store->logs)); ++i) {
     const CTLOG * log = ((CTLOG *)OPENSSL_sk_value(ossl_check_const_CTLOG_sk_type(store->logs), (i)));
     if (memcmp(log->log_id, log_id, log_id_len) == 0)
