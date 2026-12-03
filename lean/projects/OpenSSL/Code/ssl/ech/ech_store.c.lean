@@ -1564,7 +1564,7 @@ c_fn int OSSL_ECHSTORE_write_pem(OSSL_ECHSTORE * es, int index, BIO * out) {
   WPACKET epkt;
   BUF_MEM * epkt_mem = ((void *)0);
   size_t allencoded_len;
-  if (es == ((void *)0) || out == ((void *)0)) {
+  if (es == ((void *)0)) {
     (ERR_new(), ERR_set_debug("ssl/ech/ech_store.c", 857, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
@@ -1608,7 +1608,7 @@ c_fn int OSSL_ECHSTORE_write_pem(OSSL_ECHSTORE * es, int index, BIO * out) {
       ee = sk_OSSL_ECHSTORE_ENTRY_value(es->entries, chosen);
       if (ee == ((void *)0) || ee->encoded == ((void *)0)) {
         (ERR_new(), ERR_set_debug("ssl/ech/ech_store.c", 907, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
-        goto err;
+        return 0;
       }
       if (!WPACKET_memcpy(&epkt, ee->encoded, ee->encoded_len)) {
         (ERR_new(), ERR_set_debug("ssl/ech/ech_store.c", 911, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
@@ -1855,7 +1855,7 @@ c_fn int OSSL_ECHSTORE_flush_keys(OSSL_ECHSTORE * es, time_t age) {
       (ERR_new(), ERR_set_debug("ssl/ech/ech_store.c", 1184, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
       return 0;
     }
-    if (ee->keyshare != ((void *)0) && ((age < 0 && ee->loadtime < (-9223372036854775807L - 1L) - age) || (!(age > 0 && ee->loadtime > 9223372036854775807L - age) && ee->loadtime + age <= now))) {
+    if (ee->keyshare != ((void *)0) && ee->loadtime + age <= now) {
       ossl_echstore_entry_free(ee);
       sk_OSSL_ECHSTORE_ENTRY_delete(es->entries, i);
     }

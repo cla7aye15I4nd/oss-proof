@@ -723,11 +723,9 @@ c_fn int PEM_def_callback(char * buf, int num, int rwflag, void * userdata) {
   int i;
   int min_len;
   const char * prompt;
-  if (buf == ((void *)0) || num < 0)
-    return -1;
   if (userdata) {
-    size_t len = strlen(userdata);
-    i = (len > (size_t)num) ? num : (int)len;
+    i = (int)strlen(userdata);
+    i = (i > num) ? num : i;
     memcpy(buf, userdata, i);
     return i;
   }
@@ -737,7 +735,7 @@ c_fn int PEM_def_callback(char * buf, int num, int rwflag, void * userdata) {
   min_len = rwflag ? 4 : 0;
   i = EVP_read_pw_string_min(buf, min_len, num, prompt, rwflag);
   if (i != 0) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 68, __func__), ERR_set_error)((9), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 64, __func__), ERR_set_error)((9), (109), ((void *)0));
     memset(buf, 0, (unsigned int)num);
     return -1;
   }
@@ -746,14 +744,7 @@ c_fn int PEM_def_callback(char * buf, int num, int rwflag, void * userdata) {
 
 c_fn void PEM_proc_type(char * buf, int type) {
   const char * str;
-  size_t len;
-  char * p;
-  if (buf == ((void *)0))
-    return;
-  len = strlen(buf);
-  if (len >= 1024)
-    return;
-  p = buf + len;
+  char * p = buf + strlen(buf);
   if (type == 10)
     str = "ENCRYPTED";
   else
@@ -764,22 +755,14 @@ c_fn void PEM_proc_type(char * buf, int type) {
         str = "MIC-ONLY";
       else
         str = "BAD-TYPE";
-  snprintf(p, 1024 - len, "Proc-Type: 4,%s\x0a", str);
+  snprintf(p, 1024 - (size_t)(p - buf), "Proc-Type: 4,%s\x0a", str);
 }
 
 c_fn void PEM_dek_info(char * buf, const char * type, int len, const char * str) {
   long i;
-  size_t blen;
-  char * p;
-  int j;
+  char * p = buf + strlen(buf);
+  int j = 1024 - (int)(p - buf);
   int n;
-  if (buf == ((void *)0))
-    return;
-  blen = strlen(buf);
-  if (blen >= 1024)
-    return;
-  p = buf + blen;
-  j = (int)(1024 - blen);
   n = snprintf(p, j, "DEK-Info: %s,", type);
   if (n > 0 && n < j) {
     j -= n;
@@ -800,7 +783,7 @@ c_fn void * PEM_ASN1_read(d2i_of_void * d2i, const char * name, FILE * fp, void 
   BIO * b;
   void * ret;
   if ((b = BIO_new(BIO_s_file())) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 139, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 118, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
     return 0;
   }
   BIO_ctrl(b, 106, 0, (char *)(fp));
@@ -884,9 +867,9 @@ c_fn static int pem_bytes_read_bio_flags(unsigned char * * pdata, long * plen, c
   long len = 0;
   int ret = 0;
   do {
-    pem_free((nm), (flags), (0), "crypto/pem/pem_lib.c", 272);
-    pem_free((header), (flags), (0), "crypto/pem/pem_lib.c", 273);
-    pem_free((data), (flags), (len), "crypto/pem/pem_lib.c", 274);
+    pem_free((nm), (flags), (0), "crypto/pem/pem_lib.c", 251);
+    pem_free((header), (flags), (0), "crypto/pem/pem_lib.c", 252);
+    pem_free((data), (flags), (len), "crypto/pem/pem_lib.c", 253);
     if (!PEM_read_bio_ex(bp, &nm, &header, &data, &len, flags)) {
       if (ERR_GET_REASON(ERR_peek_error()) == 108)
         ERR_add_error_data(2, "Expecting: ", name);
@@ -904,10 +887,10 @@ c_fn static int pem_bytes_read_bio_flags(unsigned char * * pdata, long * plen, c
   ret = 1;
   err:
   if (!ret || pnm == ((void *)0))
-    pem_free((nm), (flags), (0), "crypto/pem/pem_lib.c", 296);
-  pem_free((header), (flags), (0), "crypto/pem/pem_lib.c", 297);
+    pem_free((nm), (flags), (0), "crypto/pem/pem_lib.c", 275);
+  pem_free((header), (flags), (0), "crypto/pem/pem_lib.c", 276);
   if (!ret)
-    pem_free((data), (flags), (len), "crypto/pem/pem_lib.c", 299);
+    pem_free((data), (flags), (len), "crypto/pem/pem_lib.c", 278);
   return ret;
 }
 
@@ -923,7 +906,7 @@ c_fn int PEM_ASN1_write(i2d_of_void * i2d, const char * name, FILE * fp, const v
   BIO * b;
   int ret;
   if ((b = BIO_new(BIO_s_file())) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 329, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 308, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
     return 0;
   }
   BIO_ctrl(b, 106, 0, (char *)(fp));
@@ -947,22 +930,22 @@ c_fn static int PEM_ASN1_write_bio_internal(i2d_of_void * i2d, OSSL_i2d_of_void_
   if (enc != ((void *)0)) {
     objstr = EVP_CIPHER_get0_name(enc);
     if (objstr == ((void *)0) || EVP_CIPHER_get_iv_length(enc) == 0 || EVP_CIPHER_get_iv_length(enc) > (int)(sizeof((iv))) || strlen(objstr) + 23 + 2 * EVP_CIPHER_get_iv_length(enc) + 13 > (sizeof((buf)))) {
-      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 363, __func__), ERR_set_error)((9), (113), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 342, __func__), ERR_set_error)((9), (113), ((void *)0));
       goto err;
     }
   }
   if (i2d == ((void *)0) && i2d_ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 369, __func__), ERR_set_error)((15), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 348, __func__), ERR_set_error)((15), (109), ((void *)0));
     dsize = 0;
     goto err;
   }
   dsize = i2d != ((void *)0) ? i2d(x, ((void *)0)) : i2d_ctx(x, ((void *)0), vctx);
   if (dsize <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 375, __func__), ERR_set_error)((9), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 354, __func__), ERR_set_error)((9), ((13 | (2 << 18L))), ((void *)0));
     dsize = 0;
     goto err;
   }
-  data = CRYPTO_malloc((unsigned int)dsize + 32, "crypto/pem/pem_lib.c", 380);
+  data = CRYPTO_malloc((unsigned int)dsize + 32, "crypto/pem/pem_lib.c", 359);
   if (data == ((void *)0))
     goto err;
   p = data;
@@ -974,7 +957,7 @@ c_fn static int PEM_ASN1_write_bio_internal(i2d_of_void * i2d, OSSL_i2d_of_void_
       else
         klen = (*callback)(buf, 1024, 1, u);
       if (klen <= 0) {
-        (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 393, __func__), ERR_set_error)((9), (111), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 372, __func__), ERR_set_error)((9), (111), ((void *)0));
         goto err;
       }
       kstr = (unsigned char *)buf;
@@ -1006,7 +989,7 @@ c_fn static int PEM_ASN1_write_bio_internal(i2d_of_void * i2d, OSSL_i2d_of_void_
   OPENSSL_cleanse(iv, (sizeof((iv))));
   EVP_CIPHER_CTX_free(ctx);
   OPENSSL_cleanse(buf, 1024);
-  CRYPTO_clear_free(data, (unsigned int)dsize, "crypto/pem/pem_lib.c", 441);
+  CRYPTO_clear_free(data, (unsigned int)dsize, "crypto/pem/pem_lib.c", 420);
   return ret;
 }
 
@@ -1027,7 +1010,7 @@ c_fn int PEM_do_header(EVP_CIPHER_INFO * cipher, unsigned char * data, long * pl
   unsigned char key[64];
   char buf[1024];
   if (len > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 476, __func__), ERR_set_error)((9), (128), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 455, __func__), ERR_set_error)((9), (128), ((void *)0));
     return 0;
   }
   if (cipher->cipher == ((void *)0))
@@ -1037,7 +1020,7 @@ c_fn int PEM_do_header(EVP_CIPHER_INFO * cipher, unsigned char * data, long * pl
   else
     keylen = callback(buf, 1024, 0, u);
   if (keylen < 0) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 488, __func__), ERR_set_error)((9), (104), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 467, __func__), ERR_set_error)((9), (104), ((void *)0));
     return 0;
   }
   if (!EVP_BytesToKey(cipher->cipher, EVP_md5(), &(cipher->iv[0]), (unsigned char *)buf, keylen, 1, key, ((void *)0)))
@@ -1055,7 +1038,7 @@ c_fn int PEM_do_header(EVP_CIPHER_INFO * cipher, unsigned char * data, long * pl
   if (ok)
     *plen += ilen;
   else
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 515, __func__), ERR_set_error)((9), (101), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 494, __func__), ERR_set_error)((9), (101), ((void *)0));
   EVP_CIPHER_CTX_free(ctx);
   OPENSSL_cleanse((char *)buf, (sizeof((buf))));
   OPENSSL_cleanse((char *)key, (sizeof((key))));
@@ -1072,7 +1055,7 @@ c_fn int PEM_get_EVP_CIPHER_INFO(char * header, EVP_CIPHER_INFO * cipher) {
   if ((header == ((void *)0)) || (*header == '\x00') || (*header == '\x0a'))
     return 1;
   if (!((strncmp(header, "Proc-Type:", (sizeof(("Proc-Type:"))) - 1) == 0) ? ((header) += (sizeof(("Proc-Type:"))) - 1, 1) : 0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 550, __func__), ERR_set_error)((9), (107), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 529, __func__), ERR_set_error)((9), (107), ((void *)0));
     return 0;
   }
   header += strspn(header, " \x09");
@@ -1080,16 +1063,16 @@ c_fn int PEM_get_EVP_CIPHER_INFO(char * header, EVP_CIPHER_INFO * cipher) {
     return 0;
   header += strspn(header, " \x09");
   if (!((strncmp(header, "ENCRYPTED", (sizeof(("ENCRYPTED"))) - 1) == 0) ? ((header) += (sizeof(("ENCRYPTED"))) - 1, 1) : 0) || strspn(header, " \x09\x0d\x0a") == 0) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 561, __func__), ERR_set_error)((9), (106), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 540, __func__), ERR_set_error)((9), (106), ((void *)0));
     return 0;
   }
   header += strspn(header, " \x09\x0d");
   if (*header++ != '\x0a') {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 566, __func__), ERR_set_error)((9), (112), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 545, __func__), ERR_set_error)((9), (112), ((void *)0));
     return 0;
   }
   if (!((strncmp(header, "DEK-Info:", (sizeof(("DEK-Info:"))) - 1) == 0) ? ((header) += (sizeof(("DEK-Info:"))) - 1, 1) : 0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 575, __func__), ERR_set_error)((9), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 554, __func__), ERR_set_error)((9), (105), ((void *)0));
     return 0;
   }
   header += strspn(header, " \x09");
@@ -1101,16 +1084,16 @@ c_fn int PEM_get_EVP_CIPHER_INFO(char * header, EVP_CIPHER_INFO * cipher) {
   *header = c;
   header += strspn(header, " \x09");
   if (enc == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 593, __func__), ERR_set_error)((9), (114), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 572, __func__), ERR_set_error)((9), (114), ((void *)0));
     return 0;
   }
   ivlen = EVP_CIPHER_get_iv_length(enc);
   if (ivlen > 0 && *header++ != ',') {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 598, __func__), ERR_set_error)((9), (129), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 577, __func__), ERR_set_error)((9), (129), ((void *)0));
     return 0;
   } else
     if (ivlen == 0 && *header == ',') {
-      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 601, __func__), ERR_set_error)((9), (130), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 580, __func__), ERR_set_error)((9), (130), ((void *)0));
       return 0;
     }
   if (!load_iv(&header, cipher->iv, EVP_CIPHER_get_iv_length(enc)))
@@ -1129,7 +1112,7 @@ c_fn static int load_iv(char * * fromp, unsigned char * to, int num) {
   for (i = 0; i < num; i++) {
     v = OPENSSL_hexchar2int(*from);
     if (v < 0) {
-      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 623, __func__), ERR_set_error)((9), (103), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 602, __func__), ERR_set_error)((9), (103), ((void *)0));
       return 0;
     }
     from++;
@@ -1143,7 +1126,7 @@ c_fn int PEM_write(FILE * fp, const char * name, const char * header, const unsi
   BIO * b;
   int ret;
   if ((b = BIO_new(BIO_s_file())) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 642, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 621, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
     return 0;
   }
   BIO_ctrl(b, 106, 0, (char *)(fp));
@@ -1179,7 +1162,7 @@ c_fn int PEM_write_bio(BIO * bp, const char * name, const char * header, const u
       goto err;
     }
   }
-  buf = CRYPTO_malloc_array(1024, 8, "crypto/pem/pem_lib.c", 682);
+  buf = CRYPTO_malloc_array(1024, 8, "crypto/pem/pem_lib.c", 661);
   if (buf == ((void *)0))
     goto err;
   i = j = 0;
@@ -1209,9 +1192,9 @@ c_fn int PEM_write_bio(BIO * bp, const char * name, const char * header, const u
   retval = i + outl;
   err:
   if (retval == 0 && reason != 0)
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 714, __func__), ERR_set_error)((9), (reason), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 693, __func__), ERR_set_error)((9), (reason), ((void *)0));
   EVP_ENCODE_CTX_free(ctx);
-  CRYPTO_clear_free(buf, 1024 * 8, "crypto/pem/pem_lib.c", 716);
+  CRYPTO_clear_free(buf, 1024 * 8, "crypto/pem/pem_lib.c", 695);
   return retval;
 }
 
@@ -1219,7 +1202,7 @@ c_fn int PEM_read(FILE * fp, char * * name, char * * header, unsigned char * * d
   BIO * b;
   int ret;
   if ((b = BIO_new(BIO_s_file())) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 728, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 707, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
     return 0;
   }
   BIO_ctrl(b, 106, 0, (char *)(fp));
@@ -1268,13 +1251,13 @@ c_fn static int get_name(BIO * bp, char * * name, unsigned int flags) {
   int ret = 0;
   int len;
   int first_call = 1;
-  linebuf = pem_malloc((255 + 1), (flags), "crypto/pem/pem_lib.c", 803);
+  linebuf = pem_malloc((255 + 1), (flags), "crypto/pem/pem_lib.c", 782);
   if (linebuf == ((void *)0))
     return 0;
   do {
     len = BIO_gets(bp, linebuf, 255);
     if (len <= 0) {
-      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 811, __func__), ERR_set_error)((9), (108), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 790, __func__), ERR_set_error)((9), (108), ((void *)0));
       goto err;
     }
     len = sanitize_line(linebuf, len, flags & ~4, first_call);
@@ -1282,13 +1265,13 @@ c_fn static int get_name(BIO * bp, char * * name, unsigned int flags) {
   } while (!(strncmp(linebuf, "-----BEGIN ", (sizeof(("-----BEGIN "))) - 1) == 0) || len < ((int)((sizeof(("-----\x0a"))) - 1)) || !(strncmp(linebuf + len - ((int)((sizeof(("-----\x0a"))) - 1)), "-----\x0a", (sizeof(("-----\x0a"))) - 1) == 0));
   linebuf[len - ((int)((sizeof(("-----\x0a"))) - 1))] = '\x00';
   len = len - ((int)((sizeof(("-----BEGIN "))) - 1)) - ((int)((sizeof(("-----\x0a"))) - 1)) + 1;
-  *name = pem_malloc((len), (flags), "crypto/pem/pem_lib.c", 825);
+  *name = pem_malloc((len), (flags), "crypto/pem/pem_lib.c", 804);
   if (*name == ((void *)0))
     goto err;
   memcpy(*name, linebuf + ((int)((sizeof(("-----BEGIN "))) - 1)), len);
   ret = 1;
   err:
-  pem_free((linebuf), (flags), (255 + 1), "crypto/pem/pem_lib.c", 832);
+  pem_free((linebuf), (flags), (255 + 1), "crypto/pem/pem_lib.c", 811);
   return ret;
 }
 
@@ -1306,14 +1289,14 @@ c_fn static int get_header_and_data(BIO * bp, BIO * * header, BIO * * data, char
   enum header_status got_header = MAYBE_HEADER;
   unsigned int flags_mask;
   size_t namelen;
-  linebuf = pem_malloc((255 + 1), (flags), "crypto/pem/pem_lib.c", 867);
+  linebuf = pem_malloc((255 + 1), (flags), "crypto/pem/pem_lib.c", 846);
   if (linebuf == ((void *)0))
     return 0;
   while (1) {
     flags_mask = ~0U;
     len = BIO_gets(bp, linebuf, 255);
     if (len <= 0) {
-      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 875, __func__), ERR_set_error)((9), (102), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 854, __func__), ERR_set_error)((9), (102), ((void *)0));
       goto err;
     }
     prev_partial_line_read = partial_line_read;
@@ -1328,7 +1311,7 @@ c_fn static int get_header_and_data(BIO * bp, BIO * * header, BIO * * data, char
     if (linebuf[0] == '\x0a') {
       if (!prev_partial_line_read) {
         if (got_header == POST_HEADER) {
-          (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 904, __func__), ERR_set_error)((9), (102), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 883, __func__), ERR_set_error)((9), (102), ((void *)0));
           goto err;
         }
         got_header = POST_HEADER;
@@ -1340,7 +1323,7 @@ c_fn static int get_header_and_data(BIO * bp, BIO * * header, BIO * * data, char
     if (((strncmp(p, "-----END ", (sizeof(("-----END "))) - 1) == 0) ? ((p) += (sizeof(("-----END "))) - 1, 1) : 0)) {
       namelen = strlen(name);
       if (strncmp(p, name, namelen) != 0 || !(strncmp(p + namelen, "-----\x0a", (sizeof(("-----\x0a"))) - 1) == 0)) {
-        (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 918, __func__), ERR_set_error)((9), (102), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 897, __func__), ERR_set_error)((9), (102), ((void *)0));
         goto err;
       }
       if (got_header == MAYBE_HEADER) {
@@ -1350,7 +1333,7 @@ c_fn static int get_header_and_data(BIO * bp, BIO * * header, BIO * * data, char
       break;
     } else
       if (end) {
-        (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 928, __func__), ERR_set_error)((9), (102), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 907, __func__), ERR_set_error)((9), (102), ((void *)0));
         goto err;
       }
     if (BIO_puts(tmp, linebuf) < 0)
@@ -1364,7 +1347,7 @@ c_fn static int get_header_and_data(BIO * bp, BIO * * header, BIO * * data, char
   }
   ret = 1;
   err:
-  pem_free((linebuf), (flags), (255 + 1), "crypto/pem/pem_lib.c", 951);
+  pem_free((linebuf), (flags), (255 + 1), "crypto/pem/pem_lib.c", 930);
   return ret;
 }
 
@@ -1383,14 +1366,14 @@ c_fn int PEM_read_bio_ex(BIO * bp, char * * name_out, char * * header, unsigned 
   *name_out = *header = ((void *)0);
   *data = ((void *)0);
   if ((flags & 2) && (flags & 4)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 976, __func__), ERR_set_error)((9), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 955, __func__), ERR_set_error)((9), ((262 | (2 << 18L))), ((void *)0));
     goto end;
   }
   bmeth = (flags & 1) ? BIO_s_secmem() : BIO_s_mem();
   headerB = BIO_new(bmeth);
   dataB = BIO_new(bmeth);
   if (headerB == ((void *)0) || dataB == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 984, __func__), ERR_set_error)((9), ((32 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 963, __func__), ERR_set_error)((9), ((32 | (2 << 18L))), ((void *)0));
     goto end;
   }
   if (!get_name(bp, &name, flags))
@@ -1399,7 +1382,7 @@ c_fn int PEM_read_bio_ex(BIO * bp, char * * name_out, char * * header, unsigned 
     goto end;
   BIO_ctrl(dataB, 115, 0, (char *)(&buf_mem));
   if (buf_mem->length > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 995, __func__), ERR_set_error)((9), (100), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 974, __func__), ERR_set_error)((9), (100), ((void *)0));
     goto end;
   }
   len = (int)buf_mem->length;
@@ -1407,19 +1390,19 @@ c_fn int PEM_read_bio_ex(BIO * bp, char * * name_out, char * * header, unsigned 
     goto end;
   ctx = EVP_ENCODE_CTX_new();
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 1006, __func__), ERR_set_error)((9), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 985, __func__), ERR_set_error)((9), ((6 | (2 << 18L))), ((void *)0));
     goto end;
   }
   EVP_DecodeInit(ctx);
   if (EVP_DecodeUpdate(ctx, (unsigned char *)buf_mem->data, &len, (unsigned char *)buf_mem->data, len) < 0 || EVP_DecodeFinal(ctx, (unsigned char *)&(buf_mem->data[len]), &taillen) < 0) {
-    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 1017, __func__), ERR_set_error)((9), (100), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pem/pem_lib.c", 996, __func__), ERR_set_error)((9), (100), ((void *)0));
     goto end;
   }
   len += taillen;
   buf_mem->length = len;
   headerlen = BIO_ctrl(headerB, 3, 0, (char *)(((void *)0)));
-  *header = pem_malloc((headerlen + 1), (flags), "crypto/pem/pem_lib.c", 1024);
-  *data = pem_malloc((len), (flags), "crypto/pem/pem_lib.c", 1025);
+  *header = pem_malloc((headerlen + 1), (flags), "crypto/pem/pem_lib.c", 1003);
+  *data = pem_malloc((len), (flags), "crypto/pem/pem_lib.c", 1004);
   if (*header == ((void *)0) || *data == ((void *)0))
     goto out_free;
   if (headerlen != 0 && BIO_read(headerB, *header, headerlen) != headerlen)
@@ -1433,13 +1416,13 @@ c_fn int PEM_read_bio_ex(BIO * bp, char * * name_out, char * * header, unsigned 
   ret = 1;
   goto end;
   out_free:
-  pem_free((*header), (flags), (0), "crypto/pem/pem_lib.c", 1040);
+  pem_free((*header), (flags), (0), "crypto/pem/pem_lib.c", 1019);
   *header = ((void *)0);
-  pem_free((*data), (flags), (0), "crypto/pem/pem_lib.c", 1042);
+  pem_free((*data), (flags), (0), "crypto/pem/pem_lib.c", 1021);
   *data = ((void *)0);
   end:
   EVP_ENCODE_CTX_free(ctx);
-  pem_free((name), (flags), (0), "crypto/pem/pem_lib.c", 1046);
+  pem_free((name), (flags), (0), "crypto/pem/pem_lib.c", 1025);
   BIO_free(headerB);
   BIO_free(dataB);
   return ret;

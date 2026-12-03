@@ -130,7 +130,7 @@ c_fn int a2d_ASN1_OBJECT(unsigned char * out, int olen, const char * buf, int nu
   const char * p;
   unsigned long l;
   BIGNUM * bl = ((void *)0);
-  if (num == 0 || num < -1 || buf == ((void *)0)) {
+  if (num == 0) {
     return 0;
   } else
     if (num == -1) {

@@ -642,8 +642,6 @@ c_fn int OCSP_request_add1_cert(OCSP_REQUEST * req, X509 * cert) {
 c_fn int OCSP_request_sign(OCSP_REQUEST * req, X509 * signer, EVP_PKEY * key, const EVP_MD * dgst, const struct stack_st_X509 * certs, unsigned long flags) {
   OSSL_LIB_CTX * libctx;
   const char * propq;
-  if (req == ((void *)0) || signer == ((void *)0))
-    return 0;
   if (!OCSP_request_set1_name(req, X509_get_subject_name(signer)))
     goto err;
   OCSP_SIGNATURE_free(req->optionalSignature);
@@ -651,7 +649,7 @@ c_fn int OCSP_request_sign(OCSP_REQUEST * req, X509 * signer, EVP_PKEY * key, co
     goto err;
   if (key != ((void *)0)) {
     if (!X509_check_private_key(signer, key)) {
-      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 90, __func__), ERR_set_error)((39), (110), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 88, __func__), ERR_set_error)((39), (110), ((void *)0));
       goto err;
     }
     ossl_x509_get0_libctx(signer, &libctx, &propq);
@@ -676,11 +674,11 @@ c_fn int OCSP_response_status(OCSP_RESPONSE * resp) {
 c_fn OCSP_BASICRESP * OCSP_response_get1_basic(OCSP_RESPONSE * resp) {
   OCSP_RESPBYTES * rb = resp->responseBytes;
   if (rb == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 127, __func__), ERR_set_error)((39), (108), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 125, __func__), ERR_set_error)((39), (108), ((void *)0));
     return ((void *)0);
   }
   if (OBJ_obj2nid(rb->responseType) != 365) {
-    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 131, __func__), ERR_set_error)((39), (104), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 129, __func__), ERR_set_error)((39), (104), ((void *)0));
     return ((void *)0);
   }
   return ASN1_item_unpack(rb->response, (OCSP_BASICRESP_it()));
@@ -830,28 +828,28 @@ c_fn int OCSP_check_validity(ASN1_GENERALIZEDTIME * thisupd, ASN1_GENERALIZEDTIM
     nsec = 0;
   t_now = (int64_t)time(((void *)0));
   if (!gentime_to_posix(thisupd, &this_time)) {
-    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 337, __func__), ERR_set_error)((39), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 335, __func__), ERR_set_error)((39), (123), ((void *)0));
     goto err;
   }
   if (this_time > t_now + nsec) {
-    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 342, __func__), ERR_set_error)((39), (126), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 340, __func__), ERR_set_error)((39), (126), ((void *)0));
     goto err;
   }
   if (maxsec >= 0 && this_time < t_now - maxsec) {
-    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 350, __func__), ERR_set_error)((39), (127), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 348, __func__), ERR_set_error)((39), (127), ((void *)0));
     goto err;
   }
   if (nextupd != ((void *)0)) {
     if (!gentime_to_posix(nextupd, &next_time)) {
-      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 356, __func__), ERR_set_error)((39), (122), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 354, __func__), ERR_set_error)((39), (122), ((void *)0));
       goto err;
     }
     if (next_time < t_now - nsec) {
-      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 361, __func__), ERR_set_error)((39), (125), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 359, __func__), ERR_set_error)((39), (125), ((void *)0));
       goto err;
     }
     if (next_time < this_time) {
-      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 366, __func__), ERR_set_error)((39), (124), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/ocsp/ocsp_cl.c", 364, __func__), ERR_set_error)((39), (124), ((void *)0));
       goto err;
     }
   }

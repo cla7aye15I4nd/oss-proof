@@ -1680,27 +1680,23 @@ c_fn static int ssl_ctx_make_profiles(const char * profiles_string, struct stack
   char * col;
   char * ptr = (char *)profiles_string;
   const SRTP_PROTECTION_PROFILE * p;
-  if (profiles_string == ((void *)0) || out == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 104, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
-    return 1;
-  }
   if ((profiles = ((struct stack_st_SRTP_PROTECTION_PROFILE *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_SRTP_PROTECTION_PROFILE_cmpfunc_thunk), sk_SRTP_PROTECTION_PROFILE_copyfunc_thunk), sk_SRTP_PROTECTION_PROFILE_freefunc_thunk))) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 109, __func__), ERR_set_error)((20), (362), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 104, __func__), ERR_set_error)((20), (362), ((void *)0));
     return 1;
   }
   do {
     col = strchr(ptr, ':');
     if (!find_profile_by_name(ptr, &p, col ? (size_t)(col - ptr) : strlen(ptr))) {
       if (OPENSSL_sk_find(ossl_check_SRTP_PROTECTION_PROFILE_sk_type(profiles), ossl_check_SRTP_PROTECTION_PROFILE_type((SRTP_PROTECTION_PROFILE *)p)) >= 0) {
-        (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 120, __func__), ERR_set_error)((20), (353), ((void *)0));
+        (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 115, __func__), ERR_set_error)((20), (353), ((void *)0));
         goto err;
       }
       if (!OPENSSL_sk_push(ossl_check_SRTP_PROTECTION_PROFILE_sk_type(profiles), ossl_check_SRTP_PROTECTION_PROFILE_type((SRTP_PROTECTION_PROFILE *)p))) {
-        (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 126, __func__), ERR_set_error)((20), (362), ((void *)0));
+        (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 121, __func__), ERR_set_error)((20), (362), ((void *)0));
         goto err;
       }
     } else {
-      (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 130, __func__), ERR_set_error)((20), (364), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/d1_srtp.c", 125, __func__), ERR_set_error)((20), (364), ((void *)0));
       goto err;
     }
     if (col)
@@ -1715,8 +1711,6 @@ c_fn static int ssl_ctx_make_profiles(const char * profiles_string, struct stack
 }
 
 c_fn int SSL_CTX_set_tlsext_use_srtp(SSL_CTX * ctx, const char * profiles) {
-  if (ctx == ((void *)0) || profiles == ((void *)0))
-    return 1;
   if (((ctx->method) == OSSL_QUIC_client_method() || (ctx->method) == OSSL_QUIC_client_thread_method() || (ctx->method) == OSSL_QUIC_server_method() || (ctx->method) == OSSL_QUIC_method()))
     return 1;
   return ssl_ctx_make_profiles(profiles, &ctx->srtp_profiles);
