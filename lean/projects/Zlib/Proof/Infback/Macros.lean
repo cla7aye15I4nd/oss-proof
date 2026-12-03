@@ -287,7 +287,7 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
     unfold vcExprDiscard vcExprL vcExprR
     have hlu_strm : (mkIbRegs ctx rv1).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
     have hlu_nx_r : (mkIbRegs ctx rv1).lookup "next" = none := rfl
-    have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, u8ConstPtrTy) := rfl
+    have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, inNextPtrTy) := rfl
     rw [hlu_strm]
     refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
     have hfl_ni : fieldLayout? ctx.prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "next_in" =
@@ -1201,7 +1201,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
       contractsFor_lookup (strict := strict) ctx.inSpecs_inSym
     dsimp only [CTy.decay, CTy.unqual]
     rw [hc_in_lu]
-    have hptys_eq : ([.ptr .void, .ptr u8ConstPtrTy] : List CTy).map CTy.unqual =
+    have hptys_eq : ([.ptr .void, .ptr inNextPtrTy] : List CTy).map CTy.unqual =
         c_in.paramTys.map CTy.unqual := by rw [hc_ptys]; rfl
     refine ⟨hc_sym, hc_ret.symm, hptys_eq, hc_var.symm, ?_⟩
     have hid_ne_undef : ctx.inDesc ≠ .undef := by
@@ -1210,7 +1210,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
     refine ⟨by decide, by decide, hid_ne_undef, ?_⟩
     rw [vcCallArgs_cons_mk, vcExprR_addrOf_mk, vcExprL_var_mk]
     have hlu_nx_r : (mkIbRegs ctx rv).lookup "next" = none := rfl
-    have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, u8ConstPtrTy) := rfl
+    have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, inNextPtrTy) := rfl
     rw [hlu_nx_r]
     refine ⟨rfl, ?_⟩
     rw [hlu_nx_s]
@@ -1219,8 +1219,8 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
     dsimp only [List.nil_append, List.cons_append, CTy.decay]
     rw [hc_ptys, hc_var]
     dsimp only [ibInCbSpec2]
-    have hco_in : Sem.coerceCallArgs m [.ptr .void, .ptr u8ConstPtrTy] false
-        [(ctx.inDesc, .ptr .void), (.ptr ctx.nextBid 0, .ptr u8ConstPtrTy)] =
+    have hco_in : Sem.coerceCallArgs m [.ptr .void, .ptr inNextPtrTy] false
+        [(ctx.inDesc, .ptr .void), (.ptr ctx.nextBid 0, .ptr inNextPtrTy)] =
         some [ctx.inDesc, .ptr ctx.nextBid 0] := by
       rcases ctx.hinDesc_ty with hid | ⟨_, _, hid⟩ <;>
         simp [hid, Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, bind, Option.bind]
@@ -1313,12 +1313,12 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
       dsimp only [isAggTy, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
       rw [vcExprR_lit_mk]
       unfold vcAssignPlaceFinish
-      have hsz_nx : sizeofTy ctx.prog.tags u8ConstPtrTy = 8 := sizeofTy_ptr _ _
-      have hal_nx : alignofTy ctx.prog.tags u8ConstPtrTy = 8 := by unfold alignofTy alignofAux; rfl
+      have hsz_nx : sizeofTy ctx.prog.tags inNextPtrTy = 8 := sizeofTy_ptr _ _
+      have hal_nx : alignofTy ctx.prog.tags inNextPtrTy = 8 := by unfold alignofTy alignofAux; rfl
       have hnb_some : m_cb.blocks ctx.nextBid = some nblk := hnb_cb'
-      have hin_nx : Mem.inBounds nblk 0 (sizeofTy ctx.prog.tags u8ConstPtrTy) = true := by
+      have hin_nx : Mem.inBounds nblk 0 (sizeofTy ctx.prog.tags inNextPtrTy) = true := by
         rw [inBounds_iff, hsz_nx, hnsz]; decide
-      have hal_nx_ok : Mem.isAligned nblk 0 (alignofTy ctx.prog.tags u8ConstPtrTy) = true := by
+      have hal_nx_ok : Mem.isAligned nblk 0 (alignofTy ctx.prog.tags inNextPtrTy) = true := by
         unfold Mem.isAligned
         rw [hal_nx]
         have h0i : (0 : Int64).toInt = 0 := rfl
@@ -1326,10 +1326,10 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
         simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
         exact ⟨⟨by decide, by decide⟩, by omega⟩
       obtain ⟨m_nx, hwr_null, hrd_null, hmut_null⟩ :=
-        writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m_cb) (off := 0) (ty := u8ConstPtrTy)
+        writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m_cb) (off := 0) (ty := inNextPtrTy)
           (v := .null) hnb_some hnperm hin_nx hal_nx_ok rfl (Or.inl rfl)
-      have hcast0 : vcCast m_cb u8ConstPtrTy (Sem.ofIntCast .i32 0) =
-          fun K => K .null u8ConstPtrTy := by
+      have hcast0 : vcCast m_cb inNextPtrTy (Sem.ofIntCast .i32 0) =
+          fun K => K .null inNextPtrTy := by
         funext K; rfl
       dsimp only [Sem.assignOpToBin?]
       rw [hcast0]
@@ -1413,7 +1413,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
         rw [h0i]
         simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
         exact ⟨⟨by decide, by decide⟩, by omega⟩
-      have hrd_nx_cb : Sem.readVal ctx.prog.tags m_cb ctx.nextBid 0 u8ConstPtrTy = some (.ptr pb po) := by
+      have hrd_nx_cb : Sem.readVal ctx.prog.tags m_cb ctx.nextBid 0 inNextPtrTy = some (.ptr pb po) := by
         simp only [Sem.readVal, CTy.unqual, hnb_some, hal8_nb, hrd_bs, hdec_ptr,
           guard, pure, ↓reduceIte, bind, Option.bind]
       have hpb_not_stk : pb ∉ ctx.stkBlks := by
@@ -1545,7 +1545,7 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
   have hlu_hold2 : (mkIbRegs ctx rv2).lookup "hold" =
       some (.int .u64 (BitVec.ofNat IntKind.u64.bits rv.hold), .int .u64) := rfl
   have hlu_nx2 : (mkIbRegs ctx rv2).lookup "next" = none := rfl
-  have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, u8ConstPtrTy) := rfl
+  have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, inNextPtrTy) := rfl
   rw [hlu_hold2, vcDiscardAssignVarCont_some, vcExprR_binary_mk, vcExprR_cast_mk,
     vcExprR_paren_mk, vcExprR_deref_mk, vcExprR_incDec_var_mk, hlu_nx2, vcIncDecVarCont_none,
     vcExprL_var_mk, hlu_nx2]
@@ -1566,23 +1566,23 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
   dsimp only
   have hbs_i : BufSlice m1 ib io hv1 := ⟨iblk, hiblk, hin_i, hcon_i⟩
   have hadv_bin := BufSlice.applyBinary_add_nat (cfg := zlibPointerConfig) (tags := ctx.prog.tags)
-    (k := 1) hbs_i hhv1_pos (pty := u8ConstPtrTy) (el := .const_ (.int .u8)) rfl rfl (by decide)
+    (k := 1) hbs_i hhv1_pos (pty := inNextPtrTy) (el := .int .u8) rfl rfl (by decide)
   rw [Int.natCast_one] at hadv_bin
   rw [vcBinary_ptr_add_int, hadv_bin]
   let nx' : Val := .ptr ib (Int64.ofInt (io.toInt + (1 : Nat)))
-  have hsz_nx : sizeofTy ctx.prog.tags u8ConstPtrTy = 8 := sizeofTy_ptr _ _
-  have hal_nx : alignofTy ctx.prog.tags u8ConstPtrTy = 8 := by unfold alignofTy alignofAux; rfl
-  have hin_nb : Mem.inBounds nblk1 0 (sizeofTy ctx.prog.tags u8ConstPtrTy) = true := by
+  have hsz_nx : sizeofTy ctx.prog.tags inNextPtrTy = 8 := sizeofTy_ptr _ _
+  have hal_nx : alignofTy ctx.prog.tags inNextPtrTy = 8 := by unfold alignofTy alignofAux; rfl
+  have hin_nb : Mem.inBounds nblk1 0 (sizeofTy ctx.prog.tags inNextPtrTy) = true := by
     rw [inBounds_iff, hsz_nx, hnsz1]; decide
-  have hal_nb : Mem.isAligned nblk1 0 (alignofTy ctx.prog.tags u8ConstPtrTy) = true := by
+  have hal_nb : Mem.isAligned nblk1 0 (alignofTy ctx.prog.tags inNextPtrTy) = true := by
     unfold Mem.isAligned; rw [hal_nx]
     have h0i : (0 : Int64).toInt = 0 := rfl; rw [h0i]
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
     exact ⟨⟨by decide, by decide⟩, by omega⟩
   obtain ⟨m2, hwr_nx2, hrd_nx2, hmut_nx2⟩ :=
-    writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m1) (off := 0) (ty := u8ConstPtrTy)
+    writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m1) (off := 0) (ty := inNextPtrTy)
       (v := nx') hnb1 hnperm1 hin_nb hal_nb rfl (Or.inr ⟨_, _, rfl⟩)
-  have hwr_nx2' : Sem.writeVal m1 ctx.nextBid 0 u8ConstPtrTy
+  have hwr_nx2' : Sem.writeVal m1 ctx.nextBid 0 inNextPtrTy
       (.ptr ib (Int64.ofInt (io.toInt + 1))) = some m2 := hwr_nx2
   dsimp only
   rw [hwr_nx2']
@@ -1590,10 +1590,10 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
   have hib_ne_nx : ctx.nextBid ≠ ib := fun h => hnot_stk (h ▸ by simp [IbCtx.stkBlks])
   have hiblk2 : m2.blocks ib = some iblk := (hmut_nx2.2.1 ib hib_ne_nx.symm).trans hiblk
   obtain ⟨blk0, hblk0, hrd_b0_m1⟩ := BufSlice.read_byte_0 (tags := ctx.prog.tags) hbs_i hhv1_pos
-    (el := .const_ (.int .u8)) rfl
+    (el := .int .u8) rfl
   rw [hiblk] at hblk0; cases hblk0
   let byteBv : BitVec 8 := blockByteAt iblk io 0
-  have hrd_b0_m2 : Sem.readVal ctx.prog.tags m2 ib io (.const_ (.int .u8)) =
+  have hrd_b0_m2 : Sem.readVal ctx.prog.tags m2 ib io (.int .u8) =
       some (.int .u8 byteBv) :=
     (readVal_eq_of_blocks_eq ctx.prog.tags (hmut_nx2.2.1 ib hib_ne_nx.symm) io _).trans hrd_b0_m1
   unfold vcReadDerefPlace
@@ -1690,7 +1690,7 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
     · refine Or.inr ⟨by omega, ib, Int64.ofInt (io.toInt + (1 : Nat)), rfl, ?_,
         hne_win, hne_sb, hne_st, hnot_stk, hnot_uw⟩
       have hb_adv := (BufSlice.advance (cfg := zlibPointerConfig) (tags := ctx.prog.tags)
-        hbs_i hhv1_pos (el := .const_ (.int .u8)) rfl).2
+        hbs_i hhv1_pos (el := .int .u8) rfl).2
       rcases hb_adv with ⟨_, hib1, hin_adv, hcon_adv⟩
       rw [hiblk] at hib1; cases hib1
       exact ⟨ib, Int64.ofInt (io.toInt + (1 : Nat)), iblk, rfl, hiblk2, hin_adv, hcon_adv⟩

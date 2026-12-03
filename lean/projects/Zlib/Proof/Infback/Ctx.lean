@@ -604,10 +604,11 @@ theorem vcStmtGen_doWhileZero {strict : Bool} {prog : Prog} {cfg : PointerConfig
 /-! ## 3. Callback Preservation & `Infback` Callback `CallSafeSpec`s -/
 
 abbrev u8ConstPtrTy : CTy := .ptr (.const_ (.int .u8))
+abbrev inNextPtrTy : CTy := .ptr (.int .u8)
 abbrev strmParamTy : CTy := .typedef "z_streamp" (.ptr (.typedef "z_stream" (.structTy "z_stream_s")))
 abbrev infStatePtrTy : CTy := .ptr (.structTy "inflate_state")
 abbrev inFuncParamTy : CTy :=
-  .typedef "in_func" (.fnPtr (.int .u32) [.ptr .void, .ptr u8ConstPtrTy] false)
+  .typedef "in_func" (.fnPtr (.int .u32) [.ptr .void, .ptr inNextPtrTy] false)
 abbrev outFuncParamTy : CTy :=
   .typedef "out_func" (.fnPtr (.int .i32) [.ptr .void, .ptr (.int .u8), .int .u32] false)
 

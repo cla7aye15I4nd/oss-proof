@@ -52,6 +52,16 @@ check-Zlib: api-Zlib
 api-Zlib: build-Zlib
 	scripts/verify.sh reference build/reference
 	$(LAKE) exe zlib check-api build/reference/zlib.h
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	  cp build/reference/zconf.h "$$tmp/"; \
+	  sed -e 's/const char \* ZEXPORT zlibVersion(void)/void ZEXPORT zlibVersion(void)/' \
+	      -e 's/gzprintf(gzFile file, const char \*format, \.\.\.)/gzprintf(gzFile file, const char *format)/' \
+	      -e 's/inflateValidate(z_streamp, int)/inflateValidate(z_streamp, unsigned)/' \
+	      build/reference/zlib.h > "$$tmp/zlib.h"; \
+	  if $(LAKE) exe zlib check-api "$$tmp/zlib.h" > "$$tmp/log" 2>&1; then \
+	    echo 'check-api accepted incompatible header declarations' >&2; exit 1; fi; \
+	  for fn in zlibVersion gzprintf inflateValidate; do \
+	    grep -q "$$fn signature mismatch" "$$tmp/log" || { cat "$$tmp/log" >&2; exit 1; }; done
 
 # A second opinion on the kernel: the project's theorem and everything it depends on, checked
 # by con-leche, an independent checker with a machine-checked consistency proof (pinned commit).

@@ -108,6 +108,7 @@ private def apiCheck (zlibHPath : System.FilePath) : IO UInt32 := do
   -- `gzopen_w` exists on Windows only.
   checkApi Zlib.prog Zlib.allTUs Zlib.allContracts
     { documented, exports := documented ++ undocumented.filter (· != "gzopen_w") }
+    zlibHPath #["-D_LARGEFILE64_SOURCE=1"]
 
 /-! ## Trusted-base audit -/
 
