@@ -1320,6 +1320,8 @@ c_fn static inline krb5_error_code data_to_gss(krb5_data * input_k5data, gss_buf
 c_fn gss_OID krb5_gss_convert_static_mech_oid(gss_OID oid) {
   const gss_OID_desc * p;
   OM_uint32 minor_status;
+  if (oid == ((void *)0))
+    return ((void *)0);
   for (p = krb5_gss_oid_array; p->length; p++) {
     if ((oid->length == p->length) && (memcmp(oid->elements, p->elements, p->length) == 0)) {
       generic_gss_release_oid(&minor_status, &oid);

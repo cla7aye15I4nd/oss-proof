@@ -2837,6 +2837,7 @@ c_fn krb5_error_code krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entr
   krb5_mkey_aux_node * new_data = ((void *)0);
   krb5_mkey_aux_node * prev_data = ((void *)0);
   krb5_octet * curloc;
+  krb5_octet * endloc;
   krb5_error_code code;
   tl_data.tl_data_type = 10;
   if ((code = krb5_dbe_lookup_tl_data(context, entry, &tl_data)))
@@ -2845,12 +2846,19 @@ c_fn krb5_error_code krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entr
     *mkey_aux_data_list = ((void *)0);
     return (0);
   } else {
+    if (tl_data.tl_data_length < (sizeof((version))))
+      return ((-1780008439L));
     *((krb5_int16 *)&(version)) = load_16_le(tl_data.tl_data_contents);
     if (version == 1) {
       if (tl_data.tl_data_length < 10)
         return ((-1780008439L));
       curloc = tl_data.tl_data_contents + (sizeof((version)));
-      while (curloc < (tl_data.tl_data_contents + tl_data.tl_data_length)) {
+      endloc = tl_data.tl_data_contents + tl_data.tl_data_length;
+      while (curloc < endloc) {
+        if ((size_t)(endloc - curloc) < 4 * (sizeof(krb5_ui_2))) {
+          krb5_dbe_free_mkey_aux_list(context, head_data);
+          return ((-1780008439L));
+        }
         new_data = (krb5_mkey_aux_node *)malloc((sizeof(krb5_mkey_aux_node)));
         if (new_data == ((void *)0)) {
           krb5_dbe_free_mkey_aux_list(context, head_data);
@@ -2866,6 +2874,11 @@ c_fn krb5_error_code krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entr
         curloc += (sizeof(krb5_ui_2));
         *((krb5_int16 *)&(new_data->latest_mkey.key_data_length[0])) = load_16_le(curloc);
         curloc += (sizeof(krb5_ui_2));
+        if (new_data->latest_mkey.key_data_length[0] < 0 || (size_t)new_data->latest_mkey.key_data_length[0] > (size_t)(endloc - curloc)) {
+          krb5_dbe_free_mkey_aux_list(context, head_data);
+          free(new_data);
+          return ((-1780008439L));
+        }
         new_data->latest_mkey.key_data_contents[0] = (krb5_octet *)malloc(new_data->latest_mkey.key_data_length[0]);
         if (new_data->latest_mkey.key_data_contents[0] == ((void *)0)) {
           krb5_dbe_free_mkey_aux_list(context, head_data);
@@ -2898,16 +2911,24 @@ c_fn krb5_error_code krb5_dbe_update_mkey_aux(krb5_context context, krb5_db_entr
   krb5_int16 tmp_kvno;
   unsigned char * nextloc;
   krb5_mkey_aux_node * aux_data_entry;
+  size_t total_len;
+  size_t entry_len;
   if (!mkey_aux_data_list) {
     krb5_dbe_delete_tl_data(context, entry, 10);
     return (0);
   }
   memset(&tl_data, 0, (sizeof((tl_data))));
   tl_data.tl_data_type = 10;
-  tl_data.tl_data_length = (sizeof((version)));
+  total_len = (sizeof((version)));
   for (aux_data_entry = mkey_aux_data_list; aux_data_entry != ((void *)0); aux_data_entry = aux_data_entry->next) {
-    tl_data.tl_data_length += ((sizeof(krb5_ui_2)) + (sizeof(krb5_ui_2)) + (sizeof(krb5_ui_2)) + (sizeof(krb5_ui_2)) + aux_data_entry->latest_mkey.key_data_length[0]);
+    if (aux_data_entry->latest_mkey.key_data_length[0] < 0)
+      return (22);
+    entry_len = ((sizeof(krb5_ui_2)) + (sizeof(krb5_ui_2)) + (sizeof(krb5_ui_2)) + (sizeof(krb5_ui_2)) + (size_t)aux_data_entry->latest_mkey.key_data_length[0]);
+    if (entry_len > (size_t)65535 - total_len)
+      return (34);
+    total_len += entry_len;
   }
+  tl_data.tl_data_length = (krb5_ui_2)total_len;
   tl_data.tl_data_contents = (krb5_octet *)malloc(tl_data.tl_data_length);
   if (tl_data.tl_data_contents == ((void *)0))
     return (12);
@@ -2962,6 +2983,8 @@ c_fn krb5_error_code krb5_dbe_lookup_actkvno(krb5_context context, krb5_db_entry
     head_data->act_time = 0;
     head_data->act_kvno = earliest_kvno;
   } else {
+    if (tl_data.tl_data_length < (sizeof((version))))
+      return ((-1780008439L));
     *((krb5_int16 *)&(version)) = load_16_le(tl_data.tl_data_contents);
     if (version == 1) {
       if (tl_data.tl_data_length < 8)
@@ -3013,6 +3036,10 @@ c_fn krb5_error_code krb5_dbe_update_actkvno(krb5_context context, krb5_db_entry
   version = 1;
   store_16_le(version, (unsigned char *)new_tl_data.tl_data_contents);
   for (cur_actkvno = actkvno_list; cur_actkvno != ((void *)0); cur_actkvno = cur_actkvno->next) {
+    if ((size_t)new_tl_data.tl_data_length > (size_t)65535 - ((sizeof(krb5_int16)) + (sizeof(krb5_int32)))) {
+      free(new_tl_data.tl_data_contents);
+      return 34;
+    }
     new_tl_data.tl_data_length += ((sizeof(krb5_int16)) + (sizeof(krb5_int32)));
     tmpptr = realloc(new_tl_data.tl_data_contents, new_tl_data.tl_data_length);
     if (tmpptr == ((void *)0)) {

@@ -1,0 +1,623 @@
+From fbcaae737cb04ec614a21fe95c470b2066560be2 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:14:15 -0800
+Subject: [PATCH 1/6] libkrad/attrset: fix size_t underflow heap overflow in
+ append_attr and short attribute underflow in kr_attrset_decode
+
+In append_attr(), the capacity check (attrlen > MAX_ATTRSETSIZE - *i - 2)
+subtracts 2 in unsigned size_t without first verifying *i <= MAX_ATTRSETSIZE - 2.
+When encoded attributes reach MAX_ATTRSETSIZE - 1 (4075 bytes) and another
+attribute is appended, MAX_ATTRSETSIZE - *i - 2 underflows to SIZE_MAX,
+bypassing the check and writing up to 255 bytes past pkt->buffer into adjacent
+struct krad_packet_st fields and past the heap allocation (confirmed by Clang
+ASan as a 253-byte heap-buffer-overflow WRITE via krad_packet_new_request).
+
+In kr_attrset_decode(), an attribute length byte less than 2 caused
+(uint8_t)in->data[i] - 2 to wrap to 0xffffffff (for length 1), wrapping
+tmp.length + 1 to 0 in 32-bit unsigned arithmetic and bypassing the
+in->length < i bounds check.
+
+Guard *i > MAX_ATTRSETSIZE - 2 in append_attr() and reject attribute length
+bytes < 2 with EBADMSG in kr_attrset_decode().
+---
+ src/lib/krad/attrset.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/krad/attrset.c b/src/lib/krad/attrset.c
+index d52622f..daedac9 100644
+--- a/src/lib/krad/attrset.c
++++ b/src/lib/krad/attrset.c
+@@ -179,7 +179,7 @@ append_attr(krb5_context ctx, const char *secret,
+     if (retval)
+         return retval;
+ 
+-    if (attrlen > MAX_ATTRSETSIZE - *i - 2)
++    if (*i > MAX_ATTRSETSIZE - 2 || attrlen > MAX_ATTRSETSIZE - *i - 2)
+         return EMSGSIZE;
+ 
+     outbuf[(*i)++] = type;
+@@ -247,6 +247,10 @@ kr_attrset_decode(krb5_context ctx, const krb5_data *in, const char *secret,
+ 
+     for (i = 0; i + 2 < in->length; ) {
+         type = in->data[i++];
++        if ((uint8_t)in->data[i] < 2) {
++            retval = EBADMSG;
++            goto cleanup;
++        }
+         tmp = make_data(&in->data[i + 1], (uint8_t)in->data[i] - 2);
+         i += tmp.length + 1;
+ 
+-- 
+2.53.0
+
+
+From 9e52d1c533bf935e7c3d36b9215ba07fabad4a57 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:14:41 -0800
+Subject: [PATCH 2/6] libkdb5: fix heap buffer over-reads and uint16 wraparound
+ writes in mkey_aux and actkvno helpers
+
+In krb5_dbe_lookup_mkey_aux(), the 2-byte version was decoded before checking
+tl_data_length >= sizeof(version), the loop decoded 8 bytes of tuple header
+without checking remaining space, and signed key_data_length[0] was passed to
+malloc()/memcpy() without verifying 0 <= key_data_length[0] <= endloc - curloc
+(confirmed by Clang ASan as a 200-byte heap-buffer-overflow READ).
+
+In krb5_dbe_lookup_actkvno(), the 2-byte version was likewise decoded before
+verifying tl_data_length >= sizeof(version) (confirmed by Clang ASan as a
+2-byte heap-buffer-overflow READ on a 1-byte record).
+
+In krb5_dbe_update_actkvno() and krb5_dbe_update_mkey_aux(), accumulating into
+uint16_t tl_data_length wrapped modulo 65536 on long lists, causing realloc()
+to shrink the buffer and subsequent writes to underflow/overflow the heap
+allocation (confirmed by Clang ASan as a heap-buffer-overflow WRITE located 2
+bytes before a 4-byte region in krb5_dbe_update_actkvno).
+
+Validate remaining record lengths in both lookup functions and guard uint16_t
+length accumulation against UINT16_MAX in both update functions.
+---
+ src/lib/kdb/kdb5.c | 48 ++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 38 insertions(+), 10 deletions(-)
+
+diff --git a/src/lib/kdb/kdb5.c b/src/lib/kdb/kdb5.c
+index 91638b5..80a6ec3 100644
+--- a/src/lib/kdb/kdb5.c
++++ b/src/lib/kdb/kdb5.c
+@@ -1746,7 +1746,7 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
+     krb5_int16 version, mkey_kvno;
+     krb5_mkey_aux_node *head_data = NULL, *new_data = NULL,
+         *prev_data = NULL;
+-    krb5_octet *curloc; /* current location pointer */
++    krb5_octet *curloc, *endloc; /* current location pointer */
+     krb5_error_code code;
+ 
+     tl_data.tl_data_type = KRB5_TL_MKEY_AUX;
+@@ -1757,6 +1757,8 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
+         *mkey_aux_data_list = NULL;
+         return (0);
+     } else {
++        if (tl_data.tl_data_length < sizeof(version))
++            return (KRB5_KDB_TRUNCATED_RECORD);
+         /* get version to determine how to parse the data */
+         krb5_kdb_decode_int16(tl_data.tl_data_contents, version);
+         if (version == 1) {
+@@ -1766,8 +1768,13 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
+ 
+             /* curloc points to first tuple entry in the tl_data_contents */
+             curloc = tl_data.tl_data_contents + sizeof(version);
++            endloc = tl_data.tl_data_contents + tl_data.tl_data_length;
+ 
+-            while (curloc < (tl_data.tl_data_contents + tl_data.tl_data_length)) {
++            while (curloc < endloc) {
++                if ((size_t)(endloc - curloc) < 4 * sizeof(krb5_ui_2)) {
++                    krb5_dbe_free_mkey_aux_list(context, head_data);
++                    return (KRB5_KDB_TRUNCATED_RECORD);
++                }
+ 
+                 new_data = (krb5_mkey_aux_node *) malloc(sizeof(krb5_mkey_aux_node));
+                 if (new_data == NULL) {
+@@ -1786,6 +1793,14 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
+                 krb5_kdb_decode_int16(curloc, new_data->latest_mkey.key_data_length[0]);
+                 curloc += sizeof(krb5_ui_2);
+ 
++                if (new_data->latest_mkey.key_data_length[0] < 0 ||
++                    (size_t)new_data->latest_mkey.key_data_length[0] >
++                    (size_t)(endloc - curloc)) {
++                    krb5_dbe_free_mkey_aux_list(context, head_data);
++                    free(new_data);
++                    return (KRB5_KDB_TRUNCATED_RECORD);
++                }
++
+                 new_data->latest_mkey.key_data_contents[0] = (krb5_octet *)
+                     malloc(new_data->latest_mkey.key_data_length[0]);
+ 
+@@ -1829,6 +1844,7 @@ krb5_dbe_update_mkey_aux(krb5_context context, krb5_db_entry *entry,
+     krb5_int16 version, tmp_kvno;
+     unsigned char *nextloc;
+     krb5_mkey_aux_node *aux_data_entry;
++    size_t total_len, entry_len;
+ 
+     if (!mkey_aux_data_list) {
+         /* delete the KRB5_TL_MKEY_AUX from the entry */
+@@ -1843,16 +1859,21 @@ krb5_dbe_update_mkey_aux(krb5_context context, krb5_db_entry *entry,
+      * as this is hard coded to one and is accounted for in
+      * krb5_dbe_lookup_mkey_aux.
+      */
+-    tl_data.tl_data_length = sizeof(version); /* version */
++    total_len = sizeof(version); /* version */
+     for (aux_data_entry = mkey_aux_data_list; aux_data_entry != NULL;
+          aux_data_entry = aux_data_entry->next) {
+-
+-        tl_data.tl_data_length += (sizeof(krb5_ui_2) + /* mkey_kvno */
+-                                   sizeof(krb5_ui_2) + /* latest_mkey kvno */
+-                                   sizeof(krb5_ui_2) + /* latest_mkey enctype */
+-                                   sizeof(krb5_ui_2) + /* latest_mkey length */
+-                                   aux_data_entry->latest_mkey.key_data_length[0]);
+-    }
++        if (aux_data_entry->latest_mkey.key_data_length[0] < 0)
++            return (EINVAL);
++        entry_len = (sizeof(krb5_ui_2) + /* mkey_kvno */
++                     sizeof(krb5_ui_2) + /* latest_mkey kvno */
++                     sizeof(krb5_ui_2) + /* latest_mkey enctype */
++                     sizeof(krb5_ui_2) + /* latest_mkey length */
++                     (size_t)aux_data_entry->latest_mkey.key_data_length[0]);
++        if (entry_len > (size_t)UINT16_MAX - total_len)
++            return (ERANGE);
++        total_len += entry_len;
++    }
++    tl_data.tl_data_length = (krb5_ui_2)total_len;
+ 
+     tl_data.tl_data_contents = (krb5_octet *) malloc(tl_data.tl_data_length);
+     if (tl_data.tl_data_contents == NULL)
+@@ -1943,6 +1964,8 @@ krb5_dbe_lookup_actkvno(krb5_context context, krb5_db_entry *entry,
+         head_data->act_time = 0; /* earliest time possible */
+         head_data->act_kvno = earliest_kvno;
+     } else {
++        if (tl_data.tl_data_length < sizeof(version))
++            return (KRB5_KDB_TRUNCATED_RECORD);
+         /* get version to determine how to parse the data */
+         krb5_kdb_decode_int16(tl_data.tl_data_contents, version);
+         if (version == 1) {
+@@ -2023,6 +2046,11 @@ krb5_dbe_update_actkvno(krb5_context context, krb5_db_entry *entry,
+     for (cur_actkvno = actkvno_list; cur_actkvno != NULL;
+          cur_actkvno = cur_actkvno->next) {
+ 
++        if ((size_t)new_tl_data.tl_data_length >
++            (size_t)UINT16_MAX - ACTKVNO_TUPLE_SIZE) {
++            free(new_tl_data.tl_data_contents);
++            return ERANGE;
++        }
+         new_tl_data.tl_data_length += ACTKVNO_TUPLE_SIZE;
+         tmpptr = realloc(new_tl_data.tl_data_contents, new_tl_data.tl_data_length);
+         if (tmpptr == NULL) {
+-- 
+2.53.0
+
+
+From d4c02f137d9e373dd8e2e313e41ee257b25951aa Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:15:08 -0800
+Subject: [PATCH 3/6] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
+ import_name and NULL deref, dangling pointer, and error leaks in
+ gss_import_sec_context
+
+In import_name(), importing GSS_C_NT_MACHINE_UID_NAME read *(uid_t *)value
+without verifying input_name_buffer->length == sizeof(uid_t) or alignment.
+Passing a 1-byte buffer via gss_import_name() + gss_canonicalize_name() causes
+a 4-byte heap-buffer-overflow READ (confirmed by Clang ASan).
+
+In kg_ctx_internalize() / krb5_gss_import_sec_context(), omitting the mech_used
+OID in a serialized context left ctx->mech_used NULL, causing an immediate NULL
+pointer dereference in krb5_gss_convert_static_mech_oid() (confirmed by Clang
+UBSan). Additionally, kg_seqstate_internalize() freed *argp on invalid trailer
+without clearing *argp to NULL, and kg_ctx_internalize()'s error path leaked
+mech_used, seqstate, k5_context, auth_context, acceptor_subkey, and authdata
+(confirmed by Clang LSan).
+
+Validate length == sizeof(uid_t) and use memcpy() in import_name(), guard NULL
+oid in krb5_gss_convert_static_mech_oid(), reject missing ctx->mech_used, clear
+*argp after g_seqstate_free(), and release all partially internalized fields on
+error in kg_ctx_internalize().
+---
+ src/lib/gssapi/krb5/import_name.c        |  6 +++++-
+ src/lib/gssapi/krb5/import_sec_context.c |  2 ++
+ src/lib/gssapi/krb5/ser_sctx.c           | 18 +++++++++++++++++-
+ 3 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/src/lib/gssapi/krb5/import_name.c b/src/lib/gssapi/krb5/import_name.c
+index 842d804..fadc3f6 100644
+--- a/src/lib/gssapi/krb5/import_name.c
++++ b/src/lib/gssapi/krb5/import_name.c
+@@ -218,7 +218,11 @@ import_name(OM_uint32 *minor_status, gss_buffer_t input_name_buffer,
+             flags |= KRB5_PRINCIPAL_PARSE_ENTERPRISE;
+ #ifndef NO_PASSWORD
+         } else if (g_OID_equal(input_name_type, gss_nt_machine_uid_name)) {
+-            uid = *(uid_t *) input_name_buffer->value;
++            if (input_name_buffer->length != sizeof(uid_t)) {
++                code = G_WRONG_SIZE;
++                goto fail_name;
++            }
++            memcpy(&uid, input_name_buffer->value, sizeof(uid_t));
+         do_getpwuid:
+             if (k5_getpwuid_r(uid, &pwx, pwbuf, sizeof(pwbuf), &pw) == 0)
+                 stringrep = pw->pw_name;
+diff --git a/src/lib/gssapi/krb5/import_sec_context.c b/src/lib/gssapi/krb5/import_sec_context.c
+index e39c036..94b3f9a 100644
+--- a/src/lib/gssapi/krb5/import_sec_context.c
++++ b/src/lib/gssapi/krb5/import_sec_context.c
+@@ -37,6 +37,8 @@ gss_OID krb5_gss_convert_static_mech_oid(gss_OID oid)
+     const gss_OID_desc      *p;
+     OM_uint32               minor_status;
+ 
++    if (oid == NULL)
++        return NULL;
+     for (p = krb5_gss_oid_array; p->length; p++) {
+         if ((oid->length == p->length) &&
+             (memcmp(oid->elements, p->elements, p->length) == 0)) {
+diff --git a/src/lib/gssapi/krb5/ser_sctx.c b/src/lib/gssapi/krb5/ser_sctx.c
+index 0c18f37..6d2c03d 100644
+--- a/src/lib/gssapi/krb5/ser_sctx.c
++++ b/src/lib/gssapi/krb5/ser_sctx.c
+@@ -175,11 +175,13 @@ kg_seqstate_internalize(g_seqnum_state *argp, krb5_octet **buffer,
+     /* Read in and check our trailing magic number */
+     if (krb5_ser_unpack_int32(&ibuf, &bp, &remain)) {
+         g_seqstate_free(*argp);
++        *argp = NULL;
+         return (EINVAL);
+     }
+ 
+     if (ibuf != KV5M_GSS_QUEUE) {
+         g_seqstate_free(*argp);
++        *argp = NULL;
+         return (EINVAL);
+     }
+ 
+@@ -661,7 +663,7 @@ kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t *argp,
+             /* Get trailer */
+             if (!kret)
+                 kret = krb5_ser_unpack_int32(&ibuf, &bp, &remain);
+-            if (!kret && ibuf != KG_CONTEXT)
++            if (!kret && (ibuf != KG_CONTEXT || ctx->mech_used == NULL))
+                 kret = EINVAL;
+ 
+             if (!kret) {
+@@ -669,6 +671,16 @@ kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t *argp,
+                 *lenremain = remain;
+                 *argp = ctx;
+             } else {
++                if (ctx->authdata)
++                    krb5_free_authdata(kcontext, ctx->authdata);
++                if (ctx->acceptor_subkey)
++                    krb5_k_free_key(kcontext, ctx->acceptor_subkey);
++                if (ctx->auth_context)
++                    krb5_auth_con_free(kcontext, ctx->auth_context);
++                if (ctx->k5_context)
++                    krb5_free_context(ctx->k5_context);
++                if (ctx->seqstate)
++                    g_seqstate_free(ctx->seqstate);
+                 if (ctx->seq)
+                     krb5_k_free_key(kcontext, ctx->seq);
+                 if (ctx->enc)
+@@ -679,6 +691,10 @@ kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t *argp,
+                     kg_release_name(kcontext, &ctx->there);
+                 if (ctx->here)
+                     kg_release_name(kcontext, &ctx->here);
++                if (ctx->mech_used) {
++                    free(ctx->mech_used->elements);
++                    free(ctx->mech_used);
++                }
+                 xfree(ctx);
+             }
+         }
+-- 
+2.53.0
+
+
+From 36d6568b898c69e78db1b1c64ba5f03fcb993ccb Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:15:27 -0800
+Subject: [PATCH 4/6] libgssapi/generic: fix signed shift UB in
+ g_display_major_status and generic_gss_oid_decompose
+
+In g_display_major_status(), LSBMASK(*message_context - 3) shifted signed int 1
+left without checking *message_context - 3 < 32, triggering signed shift
+overflow on *message_context == 34 and shift-exponent >= 32 UB for larger
+values (confirmed by Clang UBSan).
+
+In generic_gss_oid_decompose(), (*suffix << 7) shifted signed int into or past
+the sign bit on 5-byte OID suffixes (confirmed by Clang UBSan), and
+generic_gss_oid_compose() looped forever on negative suffix values.
+
+Use unsigned OM_uint32 shifts and guard *message_context - 3 >= 32 in
+disp_major_status.c, reject negative suffix in generic_gss_oid_compose(), and
+accumulate in unsigned int with an INT_MAX overflow check in
+generic_gss_oid_decompose().
+---
+ src/lib/gssapi/generic/disp_major_status.c | 15 ++++++++++-----
+ src/lib/gssapi/generic/oid_ops.c           | 11 +++++++++--
+ 2 files changed, 19 insertions(+), 7 deletions(-)
+
+diff --git a/src/lib/gssapi/generic/disp_major_status.c b/src/lib/gssapi/generic/disp_major_status.c
+index 848af8f..a2fe888 100644
+--- a/src/lib/gssapi/generic/disp_major_status.c
++++ b/src/lib/gssapi/generic/disp_major_status.c
+@@ -95,10 +95,10 @@ static const char * const sinfo_string[] = {
+ static const char * const sinfo_code = N_("supplementary info code");
+ 
+ #define LSBGET(x) ((((x)^((x)-1))+1)>>1)
+-#define LSBMASK(n) ((1<<(n))^((1<<(n))-1))
++#define LSBMASK(n) ((((OM_uint32)1<<(n))^(((OM_uint32)1<<(n))-1)))
+ 
+ #define GSS_SINFO_STR(x)                                                \
+-    ((((1<<(x)) < GSS_S_CONTINUE_NEEDED) || ((1<<(x)) > GSS_S_UNSEQ_TOKEN)) ? \
++    (((x) >= 32 || (((OM_uint32)1<<(x)) < GSS_S_CONTINUE_NEEDED) || (((OM_uint32)1<<(x)) > GSS_S_UNSEQ_TOKEN)) ? \
+      /**/NULL:sinfo_string[(x)])
+ 
+ /**/
+@@ -184,7 +184,7 @@ display_bit(OM_uint32 *minor_status, OM_uint32 code,
+             return(GSS_S_FAILURE);
+         }
+     } else {
+-        if (! display_unknown(_(sinfo_code), 1<<code, status_string)) {
++        if (! display_unknown(_(sinfo_code), ((OM_uint32)1)<<code, status_string)) {
+             *minor_status = ENOMEM;
+             return(GSS_S_FAILURE);
+         }
+@@ -270,8 +270,13 @@ g_display_major_status(OM_uint32 *minor_status, OM_uint32 status_value,
+     tmp = GSS_SUPPLEMENTARY_INFO_FIELD(status_value);
+     /* mask off the bits which have been done */
+     if (*message_context > 2) {
+-        tmp &= ~LSBMASK(*message_context-3);
+-        status_value &= ~LSBMASK(*message_context-3);
++        if (*message_context - 3 >= 32) {
++            tmp = 0;
++            status_value = 0;
++        } else {
++            tmp &= ~LSBMASK(*message_context-3);
++            status_value &= ~LSBMASK(*message_context-3);
++        }
+     }
+ 
+     if (!tmp) {
+diff --git a/src/lib/gssapi/generic/oid_ops.c b/src/lib/gssapi/generic/oid_ops.c
+index 0d65a95..5e945d1 100644
+--- a/src/lib/gssapi/generic/oid_ops.c
++++ b/src/lib/gssapi/generic/oid_ops.c
+@@ -422,7 +422,7 @@ generic_gss_oid_compose(OM_uint32 *minor_status,
+     size_t nbytes;
+     unsigned char *op;
+ 
+-    if (oid == GSS_C_NO_OID) {
++    if (oid == GSS_C_NO_OID || suffix < 0) {
+         *minor_status = EINVAL;
+         return GSS_S_FAILURE;
+     }
+@@ -471,6 +471,7 @@ generic_gss_oid_decompose(OM_uint32 *minor_status,
+ {
+     size_t i, slen;
+     unsigned char *op;
++    unsigned int val;
+ 
+     if (oid->length < prefix_len ||
+         memcmp(oid->elements, prefix, prefix_len) != 0) {
+@@ -480,17 +481,23 @@ generic_gss_oid_decompose(OM_uint32 *minor_status,
+     op = (unsigned char *) oid->elements + prefix_len;
+ 
+     *suffix = 0;
++    val = 0;
+ 
+     slen = oid->length - prefix_len;
+ 
+     for (i = 0; i < slen; i++) {
+-        *suffix = (*suffix << 7) | (op[i] & 0x7f);
++        if (val > ((unsigned int)INT_MAX - (op[i] & 0x7f)) >> 7) {
++            *minor_status = ERANGE;
++            return GSS_S_FAILURE;
++        }
++        val = (val << 7) | (op[i] & 0x7f);
+         if (i + 1 != slen && (op[i] & 0x80) == 0) {
+             *minor_status = EINVAL;
+             return GSS_S_FAILURE;
+         }
+     }
+ 
++    *suffix = (int)val;
+     return GSS_S_COMPLETE;
+ }
+ 
+-- 
+2.53.0
+
+
+From 37d74a37ca5c5c35c029ef7d08becb12ecbd638b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:15:44 -0800
+Subject: [PATCH 5/6] libgssrpc: fix 1-element heap over-read in DynDelete,
+ shift/negation UB in svcauth_gss_check_call, and incompatible fn-ptr call in
+ gssrpc__svcauth_gss
+
+In DynDelete(), deleting an element at idx < num_el - 1 shifted
+el_size * (num_el - idx) bytes instead of el_size * (num_el - idx - 1) bytes
+from idx + 1 to idx, reading one element past the end of obj->array whenever
+num_el == size (confirmed by Clang ASan as a heap-buffer-overflow READ).
+
+In svcauth_gss_check_call(), checking the replay window evaluated (1 << offset)
+in signed int for offset == 31 (< gd->win == 32), triggering signed shift
+overflow (confirmed by Clang UBSan). When gc_seq > seqlast, evaluating
+(0 - offset) overflows signed int for gc_seq == MAXSEQ (0x80000000) and
+gd->seqmask <<= (0 - offset) triggers shift-exponent >= 32 UB (failing to clear
+the replay bitmap on x86-64 when the jump is a multiple of 32).
+
+In gssrpc__svcauth_gss(), freeing gc via xdr_free((xdrproc_t)xdr_rpc_gss_cred, gc)
+invoked xdr_rpc_gss_cred(XDR *, struct rpc_gss_cred *) through an incompatible
+function pointer type int (*)(XDR *, void *) (confirmed by Clang UBSan
+function-type-mismatch).
+
+Shift only (num_el - idx - 1) elements in DynDelete(), use unsigned offset
+arithmetic with (uint32_t)1 << offset and an explicit >= 32 clear in
+svcauth_gss_check_call(), and call xdr_rpc_gss_cred(&xdrs, gc) directly with
+xdrs.x_op = XDR_FREE.
+---
+ src/lib/rpc/dyn.c          |  4 ++--
+ src/lib/rpc/svc_auth_gss.c | 29 +++++++++++++++++++----------
+ 2 files changed, 21 insertions(+), 12 deletions(-)
+
+diff --git a/src/lib/rpc/dyn.c b/src/lib/rpc/dyn.c
+index a505f34..6b0af7a 100644
+--- a/src/lib/rpc/dyn.c
++++ b/src/lib/rpc/dyn.c
+@@ -183,12 +183,12 @@ DynDelete(DynObjectP obj, int idx)
+ 	  if (obj->debug)
+ 	       fprintf(stderr,
+ 		       "dyn: delete: copying %d bytes from %p + %d to + %d.\n",
+-		       obj->el_size*(obj->num_el - idx), obj->array,
++		       obj->el_size*(obj->num_el - idx - 1), obj->array,
+ 		       (idx+1)*obj->el_size, idx*obj->el_size);
+ 
+ 	  memmove(obj->array + idx*obj->el_size,
+ 		  obj->array + (idx+1)*obj->el_size,
+-		  (size_t) obj->el_size*(obj->num_el - idx));
++		  (size_t) obj->el_size*(obj->num_el - idx - 1));
+ 	  if (obj->paranoid) {
+ 	       if (obj->debug)
+ 		    fprintf(stderr,
+diff --git a/src/lib/rpc/svc_auth_gss.c b/src/lib/rpc/svc_auth_gss.c
+index 977c219..7a89bec 100644
+--- a/src/lib/rpc/svc_auth_gss.c
++++ b/src/lib/rpc/svc_auth_gss.c
+@@ -398,7 +398,7 @@ svcauth_gss_check_call(struct svc_req *rqst, struct svc_rpc_gss_data *gd,
+ 		       struct rpc_gss_cred *gc, struct rpc_msg *msg,
+ 		       bool_t *no_dispatch)
+ {
+-	int	offset;
++	u_int	offset;
+ 
+ 	if (!gd->established)
+ 		return (RPCSEC_GSS_CREDPROBLEM);
+@@ -406,22 +406,30 @@ svcauth_gss_check_call(struct svc_req *rqst, struct svc_rpc_gss_data *gd,
+ 	if (gc->gc_seq > MAXSEQ)
+ 		return (RPCSEC_GSS_CTXPROBLEM);
+ 
+-	offset = gd->seqlast - gc->gc_seq;
+-	if (offset >= 0 && ((u_int)offset >= gd->win ||
+-			    (gd->seqmask & (1 << offset)))) {
+-		*no_dispatch = 1;
+-		return (RPCSEC_GSS_CTXPROBLEM);
++	if (gd->seqlast >= gc->gc_seq) {
++		offset = gd->seqlast - gc->gc_seq;
++		if (offset >= gd->win ||
++		    (gd->seqmask & ((uint32_t)1 << offset))) {
++			*no_dispatch = 1;
++			return (RPCSEC_GSS_CTXPROBLEM);
++		}
+ 	}
+ 
+ 	if (!svcauth_gss_validate(rqst, gd, msg))
+ 		return (RPCSEC_GSS_CREDPROBLEM);
+ 
+-	if (offset < 0) {
++	if (gc->gc_seq > gd->seqlast) {
++		offset = gc->gc_seq - gd->seqlast;
+ 		gd->seqlast = gc->gc_seq;
+-		gd->seqmask <<= 0 - offset;
++		if (offset >= sizeof(gd->seqmask) * 8)
++			gd->seqmask = 0;
++		else
++			gd->seqmask <<= offset;
+ 		offset = 0;
++	} else {
++		offset = gd->seqlast - gc->gc_seq;
+ 	}
+-	gd->seqmask |= (1 << offset);
++	gd->seqmask |= ((uint32_t)1 << offset);
+ 	gd->seq = gc->gc_seq;
+ 
+ 	/*
+@@ -589,7 +597,8 @@ gssrpc__svcauth_gss(struct svc_req *rqst, struct rpc_msg *msg,
+ 	}
+ 	retstat = AUTH_OK;
+ freegc:
+-	xdr_free((xdrproc_t)xdr_rpc_gss_cred, gc);
++	xdrs.x_op = XDR_FREE;
++	(void)xdr_rpc_gss_cred(&xdrs, gc);
+ 	log_debug("returning %d from svcauth_gss()", retstat);
+ 	return (retstat);
+ }
+-- 
+2.53.0
+
+
+From 7393382cb4bd4df3a23dd73da0546d05b1c5af79 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:15:59 -0800
+Subject: [PATCH 6/6] libkrb5/profile: fix caller buffer leak in
+ krb5_unparse_name_ext and NULL deref in profile_flush_to_buffer
+
+In k5_unparse_name(), the buffer reuse branch for krb5_unparse_name_ext() and
+krb5_unparse_name_flags_ext() tested if (*name && (*size < totalsize)) and
+allocated a brand-new buffer in the else branch even when *name was non-NULL
+and already large enough (*size >= totalsize), unconditionally overwriting and
+leaking the caller's existing buffer (confirmed by Clang LSan). In addition, a
+failed realloc() lost the original pointer without freeing it.
+
+In profile_flush_to_buffer(), neither profile/magic nor profile->first_file
+was checked before dereferencing profile->first_file->data, causing an
+immediate NULL pointer dereference on any empty profile created by
+profile_init(NULL, &prof) (confirmed by Clang UBSan).
+
+Reuse *name when *size >= totalsize and free old *name on realloc() failure in
+k5_unparse_name(), and validate profile, buf, and profile->first_file in
+profile_flush_to_buffer().
+---
+ src/lib/krb5/krb/unparse.c   | 13 +++++++++++--
+ src/util/profile/prof_init.c |  8 ++++++++
+ 2 files changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/src/lib/krb5/krb/unparse.c b/src/lib/krb5/krb/unparse.c
+index 76b1894..65e9b9e 100644
+--- a/src/lib/krb5/krb/unparse.c
++++ b/src/lib/krb5/krb/unparse.c
+@@ -180,8 +180,17 @@ k5_unparse_name(krb5_context context, krb5_const_principal principal,
+      * an extra byte for the NUL at the end.
+      */
+     if (size) {
+-        if (*name && (*size < totalsize)) {
+-            *name = realloc(*name, totalsize);
++        if (*name) {
++            if (*size < totalsize) {
++                char *newname = realloc(*name, totalsize);
++                if (!newname) {
++                    free(*name);
++                    *name = NULL;
++                    ret = ENOMEM;
++                    goto cleanup;
++                }
++                *name = newname;
++            }
+         } else {
+             *name = malloc(totalsize);
+         }
+diff --git a/src/util/profile/prof_init.c b/src/util/profile/prof_init.c
+index 54ae6e3..dc61584 100644
+--- a/src/util/profile/prof_init.c
++++ b/src/util/profile/prof_init.c
+@@ -458,8 +458,16 @@ profile_flush_to_file(profile_t profile, const_profile_filespec_t outfile)
+ errcode_t KRB5_CALLCONV
+ profile_flush_to_buffer(profile_t profile, char **buf)
+ {
++    if (!profile || profile->magic != PROF_MAGIC_PROFILE)
++        return PROF_MAGIC_PROFILE;
++    if (!buf)
++        return EINVAL;
+     if (profile->vt)
+         return PROF_UNSUPPORTED;
++    if (!profile->first_file) {
++        *buf = strdup("");
++        return (*buf == NULL) ? ENOMEM : 0;
++    }
+     return profile_flush_file_data_to_buffer(profile->first_file->data, buf);
+ }
+ 
+-- 
+2.53.0
+

@@ -834,8 +834,16 @@ c_fn long profile_flush_to_file(profile_t profile, const_profile_filespec_t outf
 }
 
 c_fn long profile_flush_to_buffer(profile_t profile, char * * buf) {
+  if (!profile || profile->magic != (-1429577710L))
+    return (-1429577710L);
+  if (!buf)
+    return 22;
   if (profile->vt)
     return (-1429577695L);
+  if (!profile->first_file) {
+    *buf = strdup("");
+    return (*buf == ((void *)0)) ? 12 : 0;
+  }
   return profile_flush_file_data_to_buffer(profile->first_file->data, buf);
 }
 

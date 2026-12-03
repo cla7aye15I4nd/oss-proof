@@ -1455,7 +1455,11 @@ c_fn static OM_uint32 import_name(OM_uint32 * minor_status, gss_buffer_t input_n
               flags |= 4;
             } else
               if ((((input_name_type)->length == (gss_nt_machine_uid_name)->length) && (memcmp((input_name_type)->elements, (gss_nt_machine_uid_name)->elements, (input_name_type)->length) == 0))) {
-                uid = *(uid_t *)input_name_buffer->value;
+                if (input_name_buffer->length != (sizeof(uid_t))) {
+                  code = (-2045022970L);
+                  goto fail_name;
+                }
+                memcpy(&uid, input_name_buffer->value, (sizeof(uid_t)));
                 do_getpwuid:
                 if ((getpwuid_r(uid, &pwx, pwbuf, (sizeof((pwbuf))), &pw) == 0 ? (*(&pw) == ((void *)0) ? -1 : 0) : -1) == 0)
                   stringrep = pw->pw_name;

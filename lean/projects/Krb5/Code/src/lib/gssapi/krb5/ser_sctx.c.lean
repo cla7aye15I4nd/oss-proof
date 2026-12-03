@@ -494,6 +494,12 @@ c_struct _krb5_authdata {
 
 c_typedef struct _krb5_authdata krb5_authdata;
 
+c_proto void krb5_free_context(krb5_context context);
+
+c_proto void krb5_free_authdata(krb5_context context, krb5_authdata * * val);
+
+c_proto krb5_error_code krb5_auth_con_free(krb5_context context, krb5_auth_context auth_context);
+
 c_struct _krb5_transited {
   krb5_magic magic;
   krb5_octet tr_type;
@@ -1659,10 +1665,12 @@ c_fn static krb5_error_code kg_seqstate_internalize(g_seqnum_state * argp, krb5_
     return err;
   if (krb5_ser_unpack_int32(&ibuf, &bp, &remain)) {
     gssint_g_seqstate_free(*argp);
+    *argp = ((void *)0);
     return (22);
   }
   if (ibuf != (-1760647368L)) {
     gssint_g_seqstate_free(*argp);
+    *argp = ((void *)0);
     return (22);
   }
   *buffer = bp;
@@ -1976,13 +1984,23 @@ c_fn krb5_error_code kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t
       }
       if (!kret)
         kret = krb5_ser_unpack_int32(&ibuf, &bp, &remain);
-      if (!kret && ibuf != (39756040L))
+      if (!kret && (ibuf != (39756040L) || ctx->mech_used == ((void *)0)))
         kret = 22;
       if (!kret) {
         *buffer = bp;
         *lenremain = remain;
         *argp = ctx;
       } else {
+        if (ctx->authdata)
+          krb5_free_authdata(kcontext, ctx->authdata);
+        if (ctx->acceptor_subkey)
+          krb5_k_free_key(kcontext, ctx->acceptor_subkey);
+        if (ctx->auth_context)
+          krb5_auth_con_free(kcontext, ctx->auth_context);
+        if (ctx->k5_context)
+          krb5_free_context(ctx->k5_context);
+        if (ctx->seqstate)
+          gssint_g_seqstate_free(ctx->seqstate);
         if (ctx->seq)
           krb5_k_free_key(kcontext, ctx->seq);
         if (ctx->enc)
@@ -1993,6 +2011,10 @@ c_fn krb5_error_code kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t
           kg_release_name(kcontext, &ctx->there);
         if (ctx->here)
           kg_release_name(kcontext, &ctx->here);
+        if (ctx->mech_used) {
+          free(ctx->mech_used->elements);
+          free(ctx->mech_used);
+        }
         free(ctx);
       }
     }

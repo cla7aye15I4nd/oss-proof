@@ -814,7 +814,7 @@ c_fn OM_uint32 generic_gss_oid_compose(OM_uint32 * minor_status, const char * pr
   int i;
   size_t nbytes;
   unsigned char * op;
-  if (oid == ((gss_OID)0)) {
+  if (oid == ((gss_OID)0) || suffix < 0) {
     *minor_status = 22;
     return (((OM_uint32)13UL) << 16);
   }
@@ -852,19 +852,26 @@ c_fn OM_uint32 generic_gss_oid_decompose(OM_uint32 * minor_status, const char * 
   size_t i;
   size_t slen;
   unsigned char * op;
+  unsigned int val;
   if (oid->length < prefix_len || memcmp(oid->elements, prefix, prefix_len) != 0) {
     return (((OM_uint32)1UL) << 16);
   }
   op = (unsigned char *)oid->elements + prefix_len;
   *suffix = 0;
+  val = 0;
   slen = oid->length - prefix_len;
   for (i = 0; i < slen; i++) {
-    *suffix = (*suffix << 7) | (op[i] & 127);
+    if (val > ((unsigned int)2147483647 - (op[i] & 127)) >> 7) {
+      *minor_status = 34;
+      return (((OM_uint32)13UL) << 16);
+    }
+    val = (val << 7) | (op[i] & 127);
     if (i + 1 != slen && (op[i] & 128) == 0) {
       *minor_status = 22;
       return (((OM_uint32)13UL) << 16);
     }
   }
+  *suffix = (int)val;
   return 0;
 }
 

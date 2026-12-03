@@ -1018,8 +1018,17 @@ c_fn static krb5_error_code k5_unparse_name(krb5_context context, krb5_const_pri
   if (principal->length == 0)
     totalsize++;
   if (size) {
-    if (*name && (*size < totalsize)) {
-      *name = realloc(*name, totalsize);
+    if (*name) {
+      if (*size < totalsize) {
+        char * newname = realloc(*name, totalsize);
+        if (!newname) {
+          free(*name);
+          *name = ((void *)0);
+          ret = 12;
+          goto cleanup;
+        }
+        *name = newname;
+      }
     } else {
       *name = malloc(totalsize);
     }

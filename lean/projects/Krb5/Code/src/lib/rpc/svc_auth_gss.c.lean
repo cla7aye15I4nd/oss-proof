@@ -908,24 +908,32 @@ c_fn static bool_t svcauth_gss_nextverf(struct svc_req * rqst, u_int num) {
 }
 
 c_fn static enum auth_stat svcauth_gss_check_call(struct svc_req * rqst, struct svc_rpc_gss_data * gd, struct rpc_gss_cred * gc, struct rpc_msg * msg, bool_t * no_dispatch) {
-  int offset;
+  u_int offset;
   if (!gd->established)
     return (RPCSEC_GSS_CREDPROBLEM);
   if (gc->gc_seq > 2147483648U)
     return (RPCSEC_GSS_CTXPROBLEM);
-  offset = gd->seqlast - gc->gc_seq;
-  if (offset >= 0 && ((u_int)offset >= gd->win || (gd->seqmask & (1 << offset)))) {
-    *no_dispatch = 1;
-    return (RPCSEC_GSS_CTXPROBLEM);
+  if (gd->seqlast >= gc->gc_seq) {
+    offset = gd->seqlast - gc->gc_seq;
+    if (offset >= gd->win || (gd->seqmask & ((uint32_t)1 << offset))) {
+      *no_dispatch = 1;
+      return (RPCSEC_GSS_CTXPROBLEM);
+    }
   }
   if (!svcauth_gss_validate(rqst, gd, msg))
     return (RPCSEC_GSS_CREDPROBLEM);
-  if (offset < 0) {
+  if (gc->gc_seq > gd->seqlast) {
+    offset = gc->gc_seq - gd->seqlast;
     gd->seqlast = gc->gc_seq;
-    gd->seqmask <<= 0 - offset;
+    if (offset >= (sizeof((gd->seqmask))) * 8)
+      gd->seqmask = 0;
+    else
+      gd->seqmask <<= offset;
     offset = 0;
+  } else {
+    offset = gd->seqlast - gc->gc_seq;
   }
-  gd->seqmask |= (1 << offset);
+  gd->seqmask |= ((uint32_t)1 << offset);
   gd->seq = gc->gc_seq;
   gd->sec.svc = gc->gc_svc;
   return (AUTH_OK);
@@ -1079,7 +1087,8 @@ c_fn enum auth_stat gssrpc__svcauth_gss(struct svc_req * rqst, struct rpc_msg * 
   }
   retstat = AUTH_OK;
   freegc:
-  gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_cred, gc);
+  xdrs.x_op = XDR_FREE;
+  (void)gssrpc_xdr_rpc_gss_cred(&xdrs, gc);
   gssrpc_log_debug("returning %d from svcauth_gss()", retstat);
   return (retstat);
 }

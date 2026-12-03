@@ -1096,7 +1096,7 @@ c_fn static krb5_error_code append_attr(krb5_context ctx, const char * secret, c
   retval = kr_attr_encode(ctx, secret, auth, type, data, buffer, &attrlen);
   if (retval)
     return retval;
-  if (attrlen > (4096 - 20) - *i - 2)
+  if (*i > (4096 - 20) - 2 || attrlen > (4096 - 20) - *i - 2)
     return 90;
   outbuf[(*i)++] = type;
   outbuf[(*i)++] = attrlen + 2;
@@ -1144,6 +1144,10 @@ c_fn krb5_error_code kr_attrset_decode(krb5_context ctx, const krb5_data * in, c
     return retval;
   for (i = 0; i + 2 < in->length; ) {
     type = in->data[i++];
+    if ((uint8_t)in->data[i] < 2) {
+      retval = 74;
+      goto cleanup;
+    }
     tmp = make_data(&in->data[i + 1], (uint8_t)in->data[i] - 2);
     i += tmp.length + 1;
     retval = (in->length < i) ? 74 : 0;
