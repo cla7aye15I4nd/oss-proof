@@ -565,6 +565,8 @@ c_proto void krb5_free_authdata(krb5_context context, krb5_authdata * * val);
 
 c_proto void krb5_free_ticket(krb5_context context, krb5_ticket * val);
 
+c_proto void krb5_free_authenticator(krb5_context context, krb5_authenticator * val);
+
 c_proto void krb5_free_data(krb5_context context, krb5_data * val);
 
 c_proto krb5_error_code krb5_us_timeofday(krb5_context context, krb5_timestamp * seconds, krb5_int32 * microseconds);
@@ -1298,7 +1300,11 @@ c_fn krb5_error_code krb5_mk_req_extended(krb5_context context, krb5_auth_contex
     }
     checksump = &checksum;
   }
-  if (((*auth_context)->authentp = (krb5_authenticator *)malloc((sizeof(krb5_authenticator)))) == ((void *)0)) {
+  if ((*auth_context)->authentp != ((void *)0)) {
+    krb5_free_authenticator(context, (*auth_context)->authentp);
+    (*auth_context)->authentp = ((void *)0);
+  }
+  if (((*auth_context)->authentp = (krb5_authenticator *)calloc(1, (sizeof(krb5_authenticator)))) == ((void *)0)) {
     retval = 12;
     goto cleanup_cksum;
   }

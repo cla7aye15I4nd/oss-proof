@@ -1059,6 +1059,10 @@ c_typedef struct _krb5_authdata_context * krb5_authdata_context;
 
 c_proto krb5_error_code krb5_authdata_context_init(krb5_context kcontext, krb5_authdata_context * pcontext);
 
+c_proto void krb5_authdata_context_free(krb5_context kcontext, krb5_authdata_context context);
+
+c_proto void krb5_free_authenticator(krb5_context context, krb5_authenticator * val);
+
 c_fwd struct plugin_mapping;
 
 c_struct plugin_interface {
@@ -1664,6 +1668,10 @@ c_fn static krb5_error_code rd_req_decoded_opt(krb5_context context, krb5_auth_c
       retval = (-1765328239L);
       goto cleanup;
     }
+    if ((*auth_context)->ad_context != ((void *)0)) {
+      krb5_authdata_context_free(context, (*auth_context)->ad_context);
+      (*auth_context)->ad_context = ((void *)0);
+    }
     if ((retval = krb5_authdata_context_init(context, &(*auth_context)->ad_context)))
       goto cleanup;
     if ((retval = krb5int_authdata_verify(context, (*auth_context)->ad_context, 47, auth_context, &decrypt_key, req)))
@@ -1706,8 +1714,16 @@ c_fn static krb5_error_code rd_req_decoded_opt(krb5_context context, krb5_auth_c
     if (context->trace_callback != ((void *)0))
       krb5int_trace(context, "Negotiated enctype based on authenticator: {etype}", (*auth_context)->negotiated_etype);
   } while (0);
-  ((void)(sizeof((__assert_single_arg((*auth_context)->negotiated_etype != 0)))), __c_stmt_expr({ if ((*auth_context)->negotiated_etype != 0) { } else __assert_fail("(*auth_context)->negotiated_etype != ENCTYPE_NULL", "rd_req_dec.c", 727, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg((*auth_context)->negotiated_etype != 0)))), __c_stmt_expr({ if ((*auth_context)->negotiated_etype != 0) { } else __assert_fail("(*auth_context)->negotiated_etype != ENCTYPE_NULL", "rd_req_dec.c", 731, __PRETTY_FUNCTION__); }));
   (*auth_context)->remote_seq_number = (*auth_context)->authentp->seq_number;
+  if ((*auth_context)->recv_subkey != ((void *)0)) {
+    krb5_k_free_key(context, (*auth_context)->recv_subkey);
+    (*auth_context)->recv_subkey = ((void *)0);
+  }
+  if ((*auth_context)->send_subkey != ((void *)0)) {
+    krb5_k_free_key(context, (*auth_context)->send_subkey);
+    (*auth_context)->send_subkey = ((void *)0);
+  }
   if ((*auth_context)->authentp->subkey) {
     do {
       if (context->trace_callback != ((void *)0))
@@ -1721,9 +1737,6 @@ c_fn static krb5_error_code rd_req_decoded_opt(krb5_context context, krb5_auth_c
       (*auth_context)->recv_subkey = ((void *)0);
       goto cleanup;
     }
-  } else {
-    (*auth_context)->recv_subkey = 0;
-    (*auth_context)->send_subkey = 0;
   }
   if ((retval = krb5_k_create_key(context, req->ticket->enc_part2->session, &((*auth_context)->key))))
     goto cleanup;
@@ -1776,8 +1789,10 @@ c_fn static krb5_error_code decrypt_authenticator(krb5_context context, const kr
     free(scratch.data);
     return (retval);
   }
-  if (!(retval = decode_krb5_authenticator(&scratch, &local_auth)))
+  if (!(retval = decode_krb5_authenticator(&scratch, &local_auth))) {
+    krb5_free_authenticator(context, *authpp);
     *authpp = local_auth;
+  }
   {
     memset(scratch.data, 0, scratch.length);
     free(scratch.data);

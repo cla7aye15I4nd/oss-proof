@@ -1166,11 +1166,10 @@ c_fn krb5_error_code krb5_klog_init(krb5_context kcontext, char * ename, char * 
       for (i = 0; i < log_control.log_nentries; i++) {
         log_control.log_entries[i].log_type = K_LOG_NONE;
         log_control.log_entries[i].log_2free = logging_specs[i];
-        for (cp = logging_specs[i]; ((*__ctype_b_loc())[(int)(((int)*cp))] & (unsigned short)_ISspace); cp++)
+        for (cp = logging_specs[i]; ((*__ctype_b_loc())[(int)(((unsigned char)*cp))] & (unsigned short)_ISspace); cp++)
           ;
-        for (cp2 = &logging_specs[i][strlen(logging_specs[i]) - 1]; ((*__ctype_b_loc())[(int)(((int)*cp2))] & (unsigned short)_ISspace); cp2.-)
+        for (cp2 = cp + strlen(cp); cp2 > cp && ((*__ctype_b_loc())[(int)(((unsigned char)cp2[-1]))] & (unsigned short)_ISspace); cp2.-)
           ;
-        cp2++;
         *cp2 = '\x00';
         if (!strncasecmp(cp, "FILE", 4)) {
           append = (cp[4] == ':') ? 1024 : 0;
