@@ -469,9 +469,9 @@ c_fn static void ksl_set_nth_key(const nghttp3_ksl * ksl, nghttp3_ksl_blk * blk,
 
 c_fn void nghttp3_ksl_init(nghttp3_ksl * ksl, nghttp3_ksl_compar compar, nghttp3_ksl_search search, size_t keylen, const nghttp3_mem * mem) {
   size_t aligned_keylen;
-  ((void)(sizeof(((keylen >= (sizeof(uint64_t))) ? 1 : 0))), __c_stmt_expr({ if (keylen >= (sizeof(uint64_t))) { } else __assert_fail("keylen >= sizeof(uint64_t)", __FILE__, 60, __PRETTY_FUNCTION__); }));
+  if (keylen >= (sizeof(uint64_t))) { } else { __assert_fail("keylen >= sizeof(uint64_t)", __FILE__, 60, __PRETTY_FUNCTION__); }
   aligned_keylen = (keylen + 7U) & ~(size_t)7U;
-  ((void)(sizeof(((aligned_keylen <= (65535)) ? 1 : 0))), __c_stmt_expr({ if (aligned_keylen <= (65535)) { } else __assert_fail("aligned_keylen <= UINT16_MAX", __FILE__, 64, __PRETTY_FUNCTION__); }));
+  if (aligned_keylen <= (65535)) { } else { __assert_fail("aligned_keylen <= UINT16_MAX", __FILE__, 64, __PRETTY_FUNCTION__); }
   nghttp3_objalloc_init(&ksl->blkalloc, (ksl_blklen(aligned_keylen) + 15U) & ~(size_t)15U, mem);
   ksl->root = ((void *)0);
   ksl->front = ksl->back = ((void *)0);
@@ -951,7 +951,7 @@ c_fn void nghttp3_ksl_it_init(nghttp3_ksl_it * it, nghttp3_ksl_blk * blk, size_t
 }
 
 c_fn void nghttp3_ksl_it_prev(nghttp3_ksl_it * it) {
-  ((void)(sizeof(((!nghttp3_ksl_it_begin(it)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_ksl_it_begin(it)) { } else __assert_fail("!nghttp3_ksl_it_begin(it)", __FILE__, 806, __PRETTY_FUNCTION__); }));
+  if (!nghttp3_ksl_it_begin(it)) { } else { __assert_fail("!nghttp3_ksl_it_begin(it)", __FILE__, 806, __PRETTY_FUNCTION__); }
   if (it->i == 0) {
     it->blk = it->blk->prev;
     it->i = it->blk->n - 1;
