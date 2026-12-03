@@ -6,23 +6,25 @@ import Rtmpdump.Proof.Amf.Decode
 import Rtmpdump.Proof.Amf.Props
 import Rtmpdump.Proof.Amf.Codec
 import Rtmpdump.Proof.Amf.StringsAndLookup
+import Rtmpdump.Proof.Rtmp.Init
+import Rtmpdump.Proof.Rtmp.Core
 import C99.Proof.GlobalBindings
 import VCGen.AutoCore
 import VCGen.Call
 import VCGen.Solve
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1000000
+set_option maxRecDepth 200000
+set_option maxHeartbeats 2000000
 
 namespace Rtmpdump.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Rtmpdump.Spec Rtmpdump.Log
-  Rtmpdump.Hashswf Rtmpdump.Parseurl Rtmpdump.Amf Rtmpdump.External.Strings
+  Rtmpdump.Hashswf Rtmpdump.Parseurl Rtmpdump.Amf Rtmpdump.Rtmp Rtmpdump.External.Strings
 
 /-! ## 1. Program Initialization Helpers -/
 
 private abbrev baseProg : Prog := progOfTUs Rtmpdump.contractedFiles
-private abbrev logTags : TypeEnv := baseProg.tags
+private abbrev logTags : TypeEnv := Amf.baseTags
 
 private theorem initStatics_mem_eq_of_nil {prog : Prog} {base strBase : Nat → UInt64}
     {gEnv : Env} {idx ns : Nat} {m m' : Mem} {acc acc' : List (String × Env)} {fns : List FnDef}
@@ -258,9 +260,7 @@ private def LogInit (prog : Prog) (env : Env) (m0 : Mem) (os0 : OSState) : Prop 
   prog.fnProtos = baseProg.fnProtos ∧
   (∀ fn, prog.fnStatics fn = []) ∧
   os0.errnoBlk = 0 ∧
-  (∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
-      "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
-    env.lookup k = none) ∧
+  (∀ k, k ∉ Amf.allGlobalNames → env.lookup k = none) ∧
   ∃ b_dbg blk_dbg b_fmsg blk_fmsg b_cb blk_cb,
     (b_dbg ≠ 0 ∧ env.lookup "RTMP_debuglevel" = some (b_dbg, logLevelTy) ∧
      m0.blocks b_dbg = some blk_dbg ∧ blk_dbg.kind = .global ∧ blk_dbg.perm = .rw ∧
@@ -301,7 +301,8 @@ private theorem enumConst_RTMP_LOGERROR : enumConst? logTags "RTMP_LOGERROR" = s
 
 private theorem fnProto_rtmp_log_default :
     baseProg.fnProtos "rtmp_log_default" =
-      some (.void, [.int .i32, .ptr (.const_ (.int .i8)), .vaList], false) := by cbv
+      some (.void, [.int .i32, .ptr (.const_ (.int .i8)), .vaList], false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
 private theorem baseProg_globals_eq :
     baseProg.globals =
@@ -313,7 +314,13 @@ private theorem baseProg_globals_eq :
        (.static_, logTU_global_hexdig),
        (.static_, amfTU_global_AMFProp_Invalid),
        (.static_, amfTU_global_AMFObj_Invalid),
-       (.static_, amfTU_global_AV_empty)] := by cbv
+       (.static_, amfTU_global_AV_empty)] ++
+      tuOwnGlobals Rtmp.rtmpTU.items := by
+  dsimp only [baseProg, progOfTUs]; rfl
+
+private theorem all_globals_in_names :
+    baseProg.globals.all (fun g => g.2.name ∈ Amf.allGlobalNames) = true := by
+  decide
 
 private theorem allocVarInit_dbg {e : Env} {mem : Mem} {base strBase : Nat → UInt64}
     {i n : Nat} {bid : BlockId} {ty : CTy} {mm : Mem} {nn : Nat}
@@ -325,7 +332,7 @@ private theorem allocVarInit_dbg {e : Env} {mem : Mem} {base strBase : Nat → U
       blk.size = 4 ∧ blk.align = 4 ∧
       Sem.readVal logTags mm bid 0 logLevelTy = some (.int .u32 1#32) := by
   rw [allocVarInit.eq_1] at ha
-  simp only [logTU_global_RTMP_debuglevel, resolveDeclTy, bind, Option.bind] at ha
+  simp only [logTU_global_RTMP_debuglevel, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy logTags logLevelTy) = 4 := by cbv
   have hal : max 1 (alignofTy logTags logLevelTy) = 4 := by cbv
   rw [hsz, hal] at ha
@@ -340,7 +347,7 @@ private theorem allocVarInit_dbg {e : Env} {mem : Mem} {base strBase : Nat → U
         (.expr (.var "RTMP_LOGERROR")) n =
         (Sem.writeVal m1 mem.nextBlock 0 logLevelTy (.int .u32 1#32)).map (·, n) := by
       unfold writeInitVal
-      simp only [logLevelTy, evalConstExpr, he_none, enumConst_RTMP_LOGERROR,
+      simp only [logLevelTy, evalConstExpr, Amf.baseProg_tags_eq, he_none, enumConst_RTMP_LOGERROR,
         CTy.stripConst, bind, Option.bind]
       change (Sem.writeVal m1 mem.nextBlock 0 logLevelTy (Sem.ofIntCast .i32 1)).map (·, n) = _
       unfold Sem.writeVal
@@ -369,7 +376,7 @@ private theorem allocVarInit_fmsg {e : Env} {mem : Mem} {base strBase : Nat → 
     ∃ blk, mm.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .rw ∧
       blk.size = 8 ∧ blk.align = 8 := by
   rw [allocVarInit.eq_1] at ha
-  simp only [logTU_global_fmsg, resolveDeclTy, bind, Option.bind] at ha
+  simp only [logTU_global_fmsg, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy logTags filePtrTy) = 8 := by cbv
   have hal : max 1 (alignofTy logTags filePtrTy) = 8 := by cbv
   rw [hsz, hal] at ha
@@ -393,7 +400,7 @@ private theorem allocVarInit_cb {e : Env} {mem : Mem} {base strBase : Nat → UI
     ∃ blk, mm.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .rw ∧
       blk.size = 8 ∧ blk.align = 8 := by
   rw [allocVarInit.eq_1] at ha
-  simp only [logTU_global_cb, resolveDeclTy, bind, Option.bind] at ha
+  simp only [logTU_global_cb, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy logTags cbFnPtrTy) = 8 := by cbv
   have hal : max 1 (alignofTy logTags cbFnPtrTy) = 8 := by cbv
   rw [hsz, hal] at ha
@@ -409,7 +416,7 @@ private theorem allocVarInit_cb {e : Env} {mem : Mem} {base strBase : Nat → UI
         (.expr (.var "rtmp_log_default")) n =
         (Sem.writeVal m1 mem.nextBlock 0 cbFnPtrTy (.fnPtr "rtmp_log_default")).map (·, n) := by
       unfold writeInitVal
-      simp only [cbFnPtrTy, evalConstExpr, he_none, henum_none,
+      simp only [cbFnPtrTy, evalConstExpr, Amf.baseProg_tags_eq, he_none, henum_none,
         fnProto_rtmp_log_default, CTy.stripConst, Option.map_some, bind, Option.bind]
     rw [hw_eq] at ha
     have hv : ValHasCTy cbFnPtrTy (.fnPtr "rtmp_log_default") := Or.inr ⟨"rtmp_log_default", rfl⟩
@@ -434,7 +441,7 @@ private theorem writeInitList_strPtrs_some {e : Env} {m : Mem} {b : BlockId} {bl
     unfold writeInitList
     have hesz : sizeofTy logTags (.ptr (.const_ (.int .i8))) = 8 := by cbv
     dsimp only [List.map, bind, Option.bind]
-    rw [hesz]
+    rw [Amf.baseProg_tags_eq, hesz]
     have hslen : s.utf8ByteSize + 1 < ptrDiffLimit := hstrs s (.head _)
     obtain ⟨sb, m1, hsalloc⟩ := allocChecked_zero_some (m := m) (sz := s.utf8ByteSize + 1) (al := 1)
       (perm := .ro) (kind := .global) (init := fun i => .byte ((s.toUTF8[i]?).getD 0)) hslen (by decide)
@@ -486,6 +493,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   change (initProg.initGlobs (fun _ => 0) (fun _ => 0) baseProg 0 0 [("errno", 0, .int .i32)] mE
     baseProg.globals >>= _).isSome = true
   rw [baseProg_globals_eq]
+  simp only [List.cons_append, List.nil_append]
   -- 1. RTMP_debuglevel
   unfold initProg.initGlobs
   have hs1 : (([("errno", 0, .int .i32)] : Env).lookup logTU_global_RTMP_debuglevel.name).isSome = false := rfl
@@ -493,7 +501,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   have hdbg_some : ∃ r1, allocVarInit baseProg [("errno", 0, .int .i32)] mE (fun _ => 0) (fun _ => 0)
       0 0 logTU_global_RTMP_debuglevel = some r1 := by
     rw [allocVarInit.eq_1]
-    simp only [logTU_global_RTMP_debuglevel, resolveDeclTy, bind, Option.bind]
+    simp only [logTU_global_RTMP_debuglevel, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind]
     have hsz : max 1 (sizeofTy logTags logLevelTy) = 4 := by cbv
     have hal : max 1 (alignofTy logTags logLevelTy) = 4 := by cbv
     rw [hsz, hal]
@@ -505,7 +513,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
     have hw_eq : writeInitVal baseProg [("errno", 0, .int .i32)] m1 (fun _ => 0) mE.nextBlock 0
         logLevelTy (.expr (.var "RTMP_LOGERROR")) 0 = some (m2, 0) := by
       unfold writeInitVal
-      simp only [evalConstExpr, List.lookup, enumConst_RTMP_LOGERROR, CTy.stripConst,
+      simp only [evalConstExpr, Amf.baseProg_tags_eq, List.lookup, enumConst_RTMP_LOGERROR, CTy.stripConst,
         bind, Option.bind]
       change (Sem.writeVal m1 mE.nextBlock 0 logLevelTy (Sem.ofIntCast .i32 1)).map (·, 0) = _
       have heq : Sem.writeVal m1 mE.nextBlock 0 logLevelTy (Sem.ofIntCast .i32 1) =
@@ -529,7 +537,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   have hnl_some : ∃ r2, allocVarInit baseProg e1 m1 (fun _ => 0) (fun _ => 0) (0 + 1) ns1
       logTU_global_neednl = some r2 := by
     rw [allocVarInit.eq_1]
-    simp only [logTU_global_neednl, resolveDeclTy, bind, Option.bind]
+    simp only [logTU_global_neednl, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind]
     have hsz : max 1 (sizeofTy logTags (.int .i32)) = 4 := by cbv
     have hal : max 1 (alignofTy logTags (.int .i32)) = 4 := by cbv
     rw [hsz, hal]
@@ -546,7 +554,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   have hfmsg_some : ∃ r3, allocVarInit baseProg e2 m2 (fun _ => 0) (fun _ => 0) (0 + 1 + 1) ns2
       logTU_global_fmsg = some r3 := by
     rw [allocVarInit.eq_1]
-    simp only [logTU_global_fmsg, resolveDeclTy, bind, Option.bind]
+    simp only [logTU_global_fmsg, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind]
     have hsz : max 1 (sizeofTy logTags filePtrTy) = 8 := by cbv
     have hal : max 1 (alignofTy logTags filePtrTy) = 8 := by cbv
     rw [hsz, hal]
@@ -563,7 +571,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   have hcb_some : ∃ r4, allocVarInit baseProg e3 m3 (fun _ => 0) (fun _ => 0) (0 + 1 + 1 + 1) ns3
       logTU_global_cb = some r4 := by
     rw [allocVarInit.eq_1]
-    simp only [logTU_global_cb, resolveDeclTy, bind, Option.bind]
+    simp only [logTU_global_cb, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind]
     have hsz : max 1 (sizeofTy logTags cbFnPtrTy) = 8 := by cbv
     have hal : max 1 (alignofTy logTags cbFnPtrTy) = 8 := by cbv
     rw [hsz, hal]
@@ -578,7 +586,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
     have hw_eq : writeInitVal baseProg e3 m4 (fun _ => 0) m3.nextBlock 0 cbFnPtrTy
         (.expr (.var "rtmp_log_default")) ns3 = some (m4', ns3) := by
       unfold writeInitVal
-      simp only [cbFnPtrTy, evalConstExpr, he_none, henum_none, fnProto_rtmp_log_default,
+      simp only [cbFnPtrTy, evalConstExpr, Amf.baseProg_tags_eq, he_none, henum_none, fnProto_rtmp_log_default,
         CTy.stripConst, Option.map_some, bind, Option.bind, hwr]
     dsimp only
     rw [hw_eq]; exact ⟨_, rfl⟩
@@ -592,7 +600,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   have hlv_some : ∃ r5, allocVarInit baseProg e4 m4 (fun _ => 0) (fun _ => 0) (0 + 1 + 1 + 1 + 1) ns4
       logTU_global_levels = some r5 := by
     rw [allocVarInit.eq_1]
-    simp only [logTU_global_levels, resolveDeclTy, List.length, bind, Option.bind]
+    simp only [logTU_global_levels, resolveDeclTy, Amf.baseProg_tags_eq, List.length, bind, Option.bind]
     have h6 : (0 + 1 + 1 + 1 + 1 + 1 + 1 : Nat) = 6 := rfl
     rw [h6]
     have hsz : max 1 (sizeofTy logTags (.array (.ptr (.const_ (.int .i8))) (some 6))) = 48 := by cbv
@@ -628,7 +636,7 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   have hhd_some : ∃ r6, allocVarInit baseProg e5 m5 (fun _ => 0) (fun _ => 0)
       (0 + 1 + 1 + 1 + 1 + 1) ns5 logTU_global_hexdig = some r6 := by
     rw [allocVarInit.eq_1]
-    simp only [logTU_global_hexdig, resolveDeclTy, bind, Option.bind]
+    simp only [logTU_global_hexdig, resolveDeclTy, Amf.baseProg_tags_eq, bind, Option.bind]
     have hlen16 : "0123456789abcdef".utf8ByteSize = 16 := rfl
     rw [hlen16]
     have hsz : max 1 (sizeofTy logTags (.array (.const_ (.int .i8)) (some (16 + 1)))) = 17 := by cbv
@@ -680,20 +688,28 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
   obtain ⟨⟨b9, ty9, m9, ns9⟩, ha9⟩ := Amf.allocVarInit_avEmpty_some (e := e8) (mem := m8)
     (i := 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) (n := ns8)
   rw [ha9]; dsimp only
-  unfold initProg.initGlobs
+  -- 10..86. librtmp/rtmp.c globals
+  let e9 : Env := (amfTU_global_AV_empty.name, b9, ty9) :: e8
+  have hdfv_none : e9.lookup "DEFAULT_FLASH_VER" = none := rfl
+  have hopt_none : ∀ k ∈ ["OPT_STR", "OPT_INT", "OPT_BOOL", "OPT_CONN"], e9.lookup k = none := by
+    intro k hk; simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
+    rcases hk with rfl | rfl | rfl | rfl <;> rfl
+  obtain ⟨⟨envF, mF, nsF⟩, hrtmp⟩ := Rtmp.initGlobs_rtmp_some
+    (idx := 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) (ns := ns9) (env := e9) (m := m9) hdfv_none hopt_none
+  rw [hrtmp]; dsimp only
   obtain ⟨acc', m10, hst⟩ := initStatics_some_of_nil (prog := progOfTUs Rtmpdump.contractedFiles)
     (base := fun _ => 0) (strBase := fun _ => 0)
-    (gEnv := (amfTU_global_AV_empty.name, b9, ty9) :: e8) (idx := 0) (ns := ns9) (m := m9)
+    (gEnv := envF) (idx := 0) (ns := nsF) (m := mF)
     (acc := []) all_fn_statics_nil
   change (Option.bind (initProg.initStatics (fun _ => 0) (fun _ => 0) (progOfTUs Rtmpdump.contractedFiles)
-    ((amfTU_global_AV_empty.name, b9, ty9) :: e8) 0 ns9 m9 []
+    envF 0 nsF mF []
     ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)) _).isSome = true
   rw [hst]
   rfl
 
 private theorem unpack_init {gb sb str eb prog env m0 os0}
     (hinit : initProg Rtmpdump.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
-    LogInit prog env m0 os0 ∧ Amf.AmfInit prog env m0 os0 := by
+    LogInit prog env m0 os0 ∧ Amf.AmfInit prog env m0 os0 ∧ Rtmp.RtmpInit prog env m0 os0 := by
   unfold initProg at hinit
   simp only [bind, Option.bind] at hinit
   cases herr : allocChecked Mem.empty 4 4 .rw .global eb (fun _ => .byte 0) with
@@ -735,21 +751,15 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
       subst m2
       have hstat_nil : ∀ fn, (statEnv.lookup fn).getD [] = [] := fun fn =>
         initStatics_lookup_getD_nil all_fn_statics_nil (by simp) hst
-      rw [baseProg_globals_eq] at hgl
-      have henv_no : ∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
-          "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
-          env1.lookup k = none := fun k hk =>
+      have henv_no : ∀ k, k ∉ Amf.allGlobalNames → env1.lookup k = none := fun k hk =>
         initGlobs_lookup_none
           (by
-            have hne : (k == "errno") = false := beq_false_of_ne (fun heq => hk (by simp [heq]))
+            have hne : (k == "errno") = false := beq_false_of_ne (fun heq => hk (by simp [heq, Amf.allGlobalNames]))
             simp only [List.lookup, hne])
-          (fun g hg => by
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-            rcases hg with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-              exact fun heq => hk (by simp [← heq, logTU_global_RTMP_debuglevel, logTU_global_neednl,
-                logTU_global_fmsg, logTU_global_cb, logTU_global_levels, logTU_global_hexdig,
-                amfTU_global_AMFProp_Invalid, amfTU_global_AMFObj_Invalid, amfTU_global_AV_empty]))
+          (fun g hg heq => hk (heq ▸ decide_eq_true_eq.mp (List.all_eq_true.mp all_globals_in_names g hg)))
           hgl
+      rw [baseProg_globals_eq] at hgl
+      simp only [List.cons_append, List.nil_append] at hgl
       unfold initProg.initGlobs at hgl
       have hdbg_skip : (([("errno", 0, .int .i32)] : Env).lookup
           logTU_global_RTMP_debuglevel.name).isSome = false := rfl
@@ -940,15 +950,96 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
                             some (Mem.encodeNull ++ Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0)) := by
                           unfold Mem.readBytes at hrd_av ⊢
                           rw [hb_av] at hrd_av; rw [hav_m1]; exact hrd_av
-                        exact ⟨⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
-                          b_dbg, blk_dbg, b_fmsg, blk_fmsg, b_cb, blk_cb,
-                          ⟨hdbg_ne0, hdbg_in, hdbg_m1, hk_dbg, hp_dbg, hsz_dbg, hal_dbg, hval_m1⟩,
-                          ⟨hfmsg_ne0, hfmsg_in, hfmsg_m1, hk_fmsg, hp_fmsg, hsz_fmsg, hal_fmsg⟩,
-                          ⟨hcb_ne0, hcb_in, hcb_m1, hk_cb, hp_cb, hsz_cb, hal_cb⟩⟩,
-                          ⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
-                           ⟨b_pi, blk_pi, hpi_ne0, hpi_in, hpi_m1, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi, hty_pi⟩,
-                           ⟨b_oi, blk_oi, hoi_ne0, hoi_in, hoi_m1, hk_oi, hp_oi, hsz_oi, hal_oi, hrd_oi1⟩,
-                           ⟨b_av, blk_av, hav_ne0, hav_in, hav_m1, hk_av, hp_av, hsz_av, hal_av, hrd_av1⟩⟩⟩
+                        -- 10. packetSize (first global of librtmp/rtmp.c)
+                        rw [Rtmp.rtmpTU_globals_split] at hgl
+                        simp only [List.cons_append, List.nil_append] at hgl
+                        unfold initProg.initGlobs at hgl
+                        have hpkt_skip : (((amfTU_global_AV_empty.name, b_av, .const_ Amf.avalTy) ::
+                            (amfTU_global_AMFObj_Invalid.name, b_oi, .const_ Amf.amfObjTy) ::
+                            (amfTU_global_AMFProp_Invalid.name, b_pi, .const_ Amf.amfPropTy) ::
+                            (logTU_global_hexdig.name, b_hd, ty_hd) ::
+                            (logTU_global_levels.name, b_lv, ty_lv) ::
+                            (logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                            (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                            (logTU_global_neednl.name, b_nl, ty_nl) ::
+                            (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                            rtmpTU_global_packetSize.name).isSome = false := rfl
+                        simp only [hpkt_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+                        cases h10 : allocVarInit baseProg _ m_av gb str (0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) ns_av rtmpTU_global_packetSize with
+                        | none => rw [h10] at hgl; cases hgl
+                        | some r10 =>
+                          rcases r10 with ⟨b_pkt, ty_pkt, m_pkt, ns_pkt⟩
+                          rw [h10] at hgl; dsimp only at hgl
+                          -- 11. RTMP_ctrlC
+                          unfold initProg.initGlobs at hgl
+                          have hcc_skip : (((rtmpTU_global_packetSize.name, b_pkt, ty_pkt) ::
+                              (amfTU_global_AV_empty.name, b_av, .const_ Amf.avalTy) ::
+                              (amfTU_global_AMFObj_Invalid.name, b_oi, .const_ Amf.amfObjTy) ::
+                              (amfTU_global_AMFProp_Invalid.name, b_pi, .const_ Amf.amfPropTy) ::
+                              (logTU_global_hexdig.name, b_hd, ty_hd) ::
+                              (logTU_global_levels.name, b_lv, ty_lv) ::
+                              (logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                              (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                              (logTU_global_neednl.name, b_nl, ty_nl) ::
+                              (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                              rtmpTU_global_RTMP_ctrlC.name).isSome = false := rfl
+                          simp only [hcc_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+                          cases h11 : allocVarInit baseProg _ m_pkt gb str
+                              (0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) ns_pkt rtmpTU_global_RTMP_ctrlC with
+                          | none => rw [h11] at hgl; cases hgl
+                          | some r11 =>
+                            rcases r11 with ⟨b_cc, ty_cc, m_cc, ns_cc⟩
+                            rw [h11] at hgl; dsimp only at hgl
+                            have hbE10 : m_pkt.blocks 0 = some blkE :=
+                              allocVarInit_preserves_block (allocVarInit_preserves_block hbE8 h9) h10
+                            have hpkt_nb_ne0 : m_pkt.nextBlock ≠ 0 :=
+                              Nat.ne_of_gt (C99.Proof.lt_nextBlock_of_some hbE10)
+                            obtain ⟨hcc_ne0, rfl, blk_cc, hb_cc, hk_cc, hp_cc, hsz_cc, hal_cc⟩ :=
+                              Rtmp.allocVarInit_ctrlC_prop hpkt_nb_ne0 h11
+                            have hcc_in : env1.lookup "RTMP_ctrlC" = some (b_cc, .int .i32) :=
+                              initGlobs_preserves_lookup rfl hgl
+                            have hcc_m1 : m1.blocks b_cc = some blk_cc := initGlobs_preserves_block hb_cc hgl
+                            have hb_dbg10 : m_pkt.blocks b_dbg = some blk_dbg :=
+                              allocVarInit_preserves_block
+                                (allocVarInit_preserves_block
+                                  (allocVarInit_preserves_block
+                                    (allocVarInit_preserves_block
+                                      (allocVarInit_preserves_block
+                                        (allocVarInit_preserves_block
+                                          (allocVarInit_preserves_block
+                                            (allocVarInit_preserves_block
+                                              (allocVarInit_preserves_block hb_dbg h2) h3) h4) h5) h6) h7) h8) h9) h10
+                            have hb_cc_eq : b_cc = m_pkt.nextBlock := by
+                              rw [allocVarInit.eq_1] at h11
+                              simp only [rtmpTU_global_RTMP_ctrlC, resolveDeclTy, Amf.baseProg_tags_eq,
+                                bind, Option.bind] at h11
+                              cases hc : allocChecked m_pkt (max 1 (sizeofTy logTags (.int .i32)))
+                                  (max 1 (alignofTy logTags (.int .i32))) .rw .global
+                                  (gb (0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)) (fun _ => .byte 0) with
+                              | none => rw [hc] at h11; cases h11
+                              | some p =>
+                                rcases p with ⟨bid0, m1'⟩; rw [hc] at h11
+                                have hro : (CTy.int .i32).isReadOnly = false := rfl
+                                simp only [hro, Option.pure_def, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+                                  Prod.mk.injEq] at h11
+                                exact h11.1.symm.trans (allocChecked_bid_eq_nextBlock hc)
+                            have hdbg_ne_cc : ∀ bd td, env1.lookup "RTMP_debuglevel" = some (bd, td) → bd ≠ b_cc := by
+                              intro bd td hdl
+                              have := hdl.symm.trans hdbg_in; cases this
+                              exact Nat.ne_of_lt (hb_cc_eq ▸ C99.Proof.lt_nextBlock_of_some hb_dbg10)
+                            have hamf : Amf.AmfInit { baseProg with globalEnv := env1, fnStatics := fun fn => (statEnv.lookup fn).getD [] }
+                                env1 m1 { errnoBlk := 0 } :=
+                              ⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
+                               ⟨b_pi, blk_pi, hpi_ne0, hpi_in, hpi_m1, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi, hty_pi⟩,
+                               ⟨b_oi, blk_oi, hoi_ne0, hoi_in, hoi_m1, hk_oi, hp_oi, hsz_oi, hal_oi, hrd_oi1⟩,
+                               ⟨b_av, blk_av, hav_ne0, hav_in, hav_m1, hk_av, hp_av, hsz_av, hal_av, hrd_av1⟩⟩
+                            exact ⟨⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
+                              b_dbg, blk_dbg, b_fmsg, blk_fmsg, b_cb, blk_cb,
+                              ⟨hdbg_ne0, hdbg_in, hdbg_m1, hk_dbg, hp_dbg, hsz_dbg, hal_dbg, hval_m1⟩,
+                              ⟨hfmsg_ne0, hfmsg_in, hfmsg_m1, hk_fmsg, hp_fmsg, hsz_fmsg, hal_fmsg⟩,
+                              ⟨hcb_ne0, hcb_in, hcb_m1, hk_cb, hp_cb, hsz_cb, hal_cb⟩⟩,
+                              hamf,
+                              ⟨hamf, b_cc, blk_cc, hcc_ne0, hcc_in, hcc_m1, hk_cc, hp_cc, hsz_cc, hal_cc, hdbg_ne_cc⟩⟩
 
 private theorem linkedProgFacts {prog env m0 os0} (hi : LogInit prog env m0 os0) :
     ParseurlProgFacts prog env := by
@@ -962,7 +1053,7 @@ private theorem linkedProgFacts {prog env m0 os0} (hi : LogInit prog env m0 os0)
       noGlobal := by
         intro sym hsym
         apply henv_no
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hsym ⊢
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hsym
         rcases hsym with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
           rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
       noEnum := by
@@ -973,20 +1064,20 @@ private theorem linkedProgFacts {prog env m0 os0} (hi : LogInit prog env m0 os0)
       enumLogWarning := by rw [htags]; cbv
       enumLogDebug := by rw [htags]; cbv
       noFn_ext := by
-        intro sym hsym; rw [hfns]
+        intro sym hsym; rw [hfns]; dsimp only [baseProg, progOfTUs]
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hsym
         rcases hsym with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cbv
-      proto_strlen := by rw [hprotos]; cbv
-      proto_strstr := by rw [hprotos]; cbv
-      proto_strchr := by rw [hprotos]; cbv
-      proto_strncmp := by rw [hprotos]; cbv
-      proto_strncasecmp := by rw [hprotos]; cbv
-      proto_malloc := by rw [hprotos]; cbv
-      proto_strcpy := by rw [hprotos]; cbv
-      proto_atoi := by rw [hprotos]; cbv
-      proto_sscanf := by rw [hprotos]; cbv
-      proto_RTMP_Log := by rw [hprotos]; cbv
-      proto_RTMP_ParsePlaypath := by rw [hprotos]; cbv
+      proto_strlen := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_strstr := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_strchr := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_strncmp := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_strncasecmp := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_malloc := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_strcpy := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_atoi := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_sscanf := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_RTMP_Log := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
+      proto_RTMP_ParsePlaypath := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
       fnStatics_pp := hstat "RTMP_ParsePlaypath" }
 
 /-! ## 3. Shared `LogGlobals` Preservation & Cast Helpers -/
@@ -1328,7 +1419,7 @@ private theorem framePreserved_weaken_left {m m' : Mem} {S1 S2 : BlockSet}
 private theorem linked_safety : LinkedSafety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hinit
-  obtain ⟨hi, hai⟩ := unpack_init hinit
+  obtain ⟨hi, hai, hri⟩ := unpack_init hinit
   have hgenv := hi.2.1
   have hfns := hi.2.2.1
   have hprotos := hi.2.2.2.1
@@ -1356,19 +1447,29 @@ private theorem linked_safety : LinkedSafety := by
     AMFProp_GetType_contract, AMFProp_GetNumber_contract,
     AMFProp_GetBoolean_contract, AMFProp_GetString_contract,
     AMFProp_GetObject_contract, AMFProp_IsValid_contract,
-    AMF_CountProp_contract, AMF3CD_GetProp_contract] at hc
+    AMF_CountProp_contract, AMF3CD_GetProp_contract,
+    RTMP_UserInterrupt_contract, RTMPPacket_Reset_contract,
+    RTMPPacket_Free_contract,
+    RTMP_LibVersion_contract, RTMP_TLS_AllocServerContext_contract,
+    RTMP_TLS_FreeServerContext_contract, 
+    RTMP_Free_contract, 
+    RTMP_GetDuration_contract, RTMP_IsConnected_contract,
+    RTMP_Socket_contract, RTMP_IsTimedout_contract,
+    RTMP_TLS_Accept_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl
   · -- RTMP_LogSetOutput
     obtain ⟨file, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
     have hfile : ValHasCTy filePtrTy file := htyped _ _ (.head _)
-    have hfn : prog.fns "RTMP_LogSetOutput" = some logTU_fn_RTMP_LogSetOutput := by rw [hfns]; rfl
+    have hfn : prog.fns "RTMP_LogSetOutput" = some logTU_fn_RTMP_LogSetOutput := by rw [hfns]; dsimp only [baseProg, progOfTUs]; cbv
     have hsig : prog.fnProtos "RTMP_LogSetOutput" = some (logTU_fn_RTMP_LogSetOutput.retTy,
-        logTU_fn_RTMP_LogSetOutput.params.map (·.ty), false) := by rw [hprotos]; rfl
+        logTU_fn_RTMP_LogSetOutput.params.map (·.ty), false) := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
     obtain ⟨s, hs⟩ : ∃ s, callState prog env m os "RTMP_LogSetOutput" [file] = some s := by
       unfold callState; rw [hsig]; exact ⟨_, rfl⟩
     have wp := WPTerm.callState_of_vcFn (fn := logTU_fn_RTMP_LogSetOutput)
@@ -1389,9 +1490,9 @@ private theorem linked_safety : LinkedSafety := by
     obtain ⟨lvl, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
     obtain ⟨bv, rfl⟩ : ValHasCTy logLevelTy lvl := htyped _ _ (.head _)
-    have hfn : prog.fns "RTMP_LogSetLevel" = some logTU_fn_RTMP_LogSetLevel := by rw [hfns]; rfl
+    have hfn : prog.fns "RTMP_LogSetLevel" = some logTU_fn_RTMP_LogSetLevel := by rw [hfns]; dsimp only [baseProg, progOfTUs]; cbv
     have hsig : prog.fnProtos "RTMP_LogSetLevel" = some (logTU_fn_RTMP_LogSetLevel.retTy,
-        logTU_fn_RTMP_LogSetLevel.params.map (·.ty), false) := by rw [hprotos]; rfl
+        logTU_fn_RTMP_LogSetLevel.params.map (·.ty), false) := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
     obtain ⟨s, hs⟩ : ∃ s, callState prog env m os "RTMP_LogSetLevel" [.int .u32 bv] = some s := by
       unfold callState; rw [hsig]; exact ⟨_, rfl⟩
     have wp := WPTerm.callState_of_vcFn (fn := logTU_fn_RTMP_LogSetLevel)
@@ -1411,9 +1512,9 @@ private theorem linked_safety : LinkedSafety := by
     obtain ⟨cbp, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
     have hcbp : ValHasCTy cbFnPtrTy cbp := htyped _ _ (.head _)
-    have hfn : prog.fns "RTMP_LogSetCallback" = some logTU_fn_RTMP_LogSetCallback := by rw [hfns]; rfl
+    have hfn : prog.fns "RTMP_LogSetCallback" = some logTU_fn_RTMP_LogSetCallback := by rw [hfns]; dsimp only [baseProg, progOfTUs]; cbv
     have hsig : prog.fnProtos "RTMP_LogSetCallback" = some (logTU_fn_RTMP_LogSetCallback.retTy,
-        logTU_fn_RTMP_LogSetCallback.params.map (·.ty), false) := by rw [hprotos]; rfl
+        logTU_fn_RTMP_LogSetCallback.params.map (·.ty), false) := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
     obtain ⟨s, hs⟩ : ∃ s, callState prog env m os "RTMP_LogSetCallback" [cbp] = some s := by
       unfold callState; rw [hsig]; exact ⟨_, rfl⟩
     have wp := WPTerm.callState_of_vcFn (fn := logTU_fn_RTMP_LogSetCallback)
@@ -1433,9 +1534,9 @@ private theorem linked_safety : LinkedSafety := by
   · -- RTMP_LogGetLevel
     obtain rfl : args = [] := by
       cases args with | nil => rfl | cons _ _ => cases hlen
-    have hfn : prog.fns "RTMP_LogGetLevel" = some logTU_fn_RTMP_LogGetLevel := by rw [hfns]; rfl
+    have hfn : prog.fns "RTMP_LogGetLevel" = some logTU_fn_RTMP_LogGetLevel := by rw [hfns]; dsimp only [baseProg, progOfTUs]; cbv
     have hsig : prog.fnProtos "RTMP_LogGetLevel" = some (logTU_fn_RTMP_LogGetLevel.retTy,
-        logTU_fn_RTMP_LogGetLevel.params.map (·.ty), false) := by rw [hprotos]; rfl
+        logTU_fn_RTMP_LogGetLevel.params.map (·.ty), false) := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
     obtain ⟨s, hs⟩ : ∃ s, callState prog env m os "RTMP_LogGetLevel" [] = some s := by
       unfold callState; rw [hsig]; exact ⟨_, rfl⟩
     have wp := WPTerm.callState_of_vcFn (fn := logTU_fn_RTMP_LogGetLevel)
@@ -1456,9 +1557,9 @@ private theorem linked_safety : LinkedSafety := by
       rcases args with _ | ⟨a0, _ | ⟨a1, _ | ⟨a2, _ | ⟨a3, _ | _⟩⟩⟩⟩ <;>
         first | exact ⟨a0, a1, a2, a3, rfl⟩ | cases hlen
     obtain ⟨age_bv, rfl⟩ : ValHasCTy (.int .i32) age := htyped _ _ (.tail _ (.tail _ (.tail _ (.head _))))
-    have hfn : prog.fns "RTMP_HashSWF" = some hashswfTU_fn_RTMP_HashSWF := by rw [hfns]; cbv
+    have hfn : prog.fns "RTMP_HashSWF" = some hashswfTU_fn_RTMP_HashSWF := by rw [hfns]; dsimp only [baseProg, progOfTUs]; cbv
     have hsig : prog.fnProtos "RTMP_HashSWF" = some (hashswfTU_fn_RTMP_HashSWF.retTy,
-        hashswfTU_fn_RTMP_HashSWF.params.map (·.ty), false) := by rw [hprotos]; cbv
+        hashswfTU_fn_RTMP_HashSWF.params.map (·.ty), false) := by rw [hprotos]; dsimp only [baseProg, progOfTUs]; cbv
     obtain ⟨s, hs⟩ : ∃ s, callState prog env m os "RTMP_HashSWF" [u, sz, h, .int .i32 age_bv] = some s := by
       unfold callState; rw [hsig]; exact ⟨_, rfl⟩
     have hst : ∀ pv ∈ hashswfTU_fn_RTMP_HashSWF.params.zip [u, sz, h, .int .i32 age_bv], ValScalarTyped pv.1.ty pv.2 := by
@@ -1482,7 +1583,7 @@ private theorem linked_safety : LinkedSafety := by
       ⟨fun b hb _ => hfr.1 b hb id, fun b blk h0 hs' _ => hfr.2 b blk h0 hs' id⟩, hlg'⟩
   · -- RTMP_ParsePlaypath
     have hP := linkedProgFacts hi
-    have hfn : prog.fns "RTMP_ParsePlaypath" = some parseurlTU_fn_RTMP_ParsePlaypath := by rw [hfns]; cbv
+    have hfn : prog.fns "RTMP_ParsePlaypath" = some parseurlTU_fn_RTMP_ParsePlaypath := by rw [hfns]; dsimp only [baseProg, progOfTUs]; cbv
     exact parsePlaypath_linked hP hgenv hfn hdbg hlg hlen htyped hpre
   · -- AMF_DecodeInt16
     exact Amf.Decode.decodeInt16_linked hai hdbg hlg hlen hpre
@@ -1536,6 +1637,30 @@ private theorem linked_safety : LinkedSafety := by
     exact Amf.Props.countProp_linked hai hdbg hlg hlen hpre
   · -- AMF3CD_GetProp
     exact Amf.Props.amf3cdGetProp_linked hai hdbg hlg hlen hpre
+  · -- RTMP_UserInterrupt
+    exact Rtmp.Core.userInterrupt_linked hri hdbg hlg hlen
+  · -- RTMPPacket_Reset
+    exact Rtmp.Core.pktReset_linked hai hdbg hlg hlen hpre
+  · -- RTMPPacket_Free
+    exact Rtmp.Core.pktFree_linked hai hdbg hlg hlen hpre
+  · -- RTMP_LibVersion
+    exact Rtmp.Core.libVersion_linked hai hdbg hlg hlen
+  · -- RTMP_TLS_AllocServerContext
+    exact Rtmp.Core.tlsAllocServerContext_linked hai hdbg hlg hlen htyped
+  · -- RTMP_TLS_FreeServerContext
+    exact Rtmp.Core.tlsFreeServerContext_linked hai hdbg hlg hlen htyped
+  · -- RTMP_Free
+    exact Rtmp.Core.rtmpFree_linked hai hdbg hlg hlen hpre
+  · -- RTMP_GetDuration
+    exact Rtmp.Core.getDuration_linked hai hdbg hlg hlen hpre
+  · -- RTMP_IsConnected
+    exact Rtmp.Core.isConnected_linked hai hdbg hlg hlen hpre
+  · -- RTMP_Socket
+    exact Rtmp.Core.socket_linked hai hdbg hlg hlen hpre
+  · -- RTMP_IsTimedout
+    exact Rtmp.Core.isTimedout_linked hai hdbg hlg hlen hpre
+  · -- RTMP_TLS_Accept
+    exact Rtmp.Core.tlsAccept_linked hai hdbg hlg hlen htyped
 
 theorem safety : Goal.safety := ⟨linked_safety, parseURL_safety⟩
 
