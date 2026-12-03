@@ -250,16 +250,17 @@ c_struct asn1_object_st {
   int flags;
 };
 
-c_proto static int i2r_pci(X509V3_EXT_METHOD * method, PROXY_CERT_INFO_EXTENSION * ext, BIO * out, int indent);
+c_proto static int i2r_pci(const X509V3_EXT_METHOD * method, void * ext, BIO * out, int indent);
 
-c_proto static PROXY_CERT_INFO_EXTENSION * r2i_pci(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, char * str);
+c_proto static void * r2i_pci(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * str);
 
 c_global const X509V3_EXT_METHOD ossl_v3_pci = {
   663, 0, (PROXY_CERT_INFO_EXTENSION_it), 0, 0, 0, 0, 0,
-  0, ((void *)0), ((void *)0), (X509V3_EXT_I2R)i2r_pci, (X509V3_EXT_R2I)r2i_pci, ((void *)0)
+  0, ((void *)0), ((void *)0), i2r_pci, r2i_pci, ((void *)0)
 };
 
-c_fn static int i2r_pci(X509V3_EXT_METHOD * method, PROXY_CERT_INFO_EXTENSION * pci, BIO * out, int indent) {
+c_fn static int i2r_pci(const X509V3_EXT_METHOD * method, void * ext, BIO * out, int indent) {
+  PROXY_CERT_INFO_EXTENSION * pci = ext;
   BIO_printf(out, "%*sPath Length Constraint: ", indent, "");
   if (pci->pcPathLengthConstraint)
     i2a_ASN1_INTEGER(out, pci->pcPathLengthConstraint);
@@ -277,24 +278,24 @@ c_fn static int process_pci_value(CONF_VALUE * val, ASN1_OBJECT * * language, AS
   int free_policy = 0;
   if (strcmp(val->name, "language") == 0) {
     if (*language) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 102, __func__), ERR_set_error)((34), (155), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 103, __func__), ERR_set_error)((34), (155), ((void *)0));
       ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
       return 0;
     }
     if ((*language = OBJ_txt2obj(val->value, 0)) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 107, __func__), ERR_set_error)((34), (110), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 108, __func__), ERR_set_error)((34), (110), ((void *)0));
       ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
       return 0;
     }
   } else
     if (strcmp(val->name, "pathlen") == 0) {
       if (*pathlen) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 114, __func__), ERR_set_error)((34), (157), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 115, __func__), ERR_set_error)((34), (157), ((void *)0));
         ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
         return 0;
       }
       if (!X509V3_get_value_int(val, pathlen)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 119, __func__), ERR_set_error)((34), (156), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 120, __func__), ERR_set_error)((34), (156), ((void *)0));
         ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
         return 0;
       }
@@ -306,7 +307,7 @@ c_fn static int process_pci_value(CONF_VALUE * val, ASN1_OBJECT * * language, AS
         if (*policy == ((void *)0)) {
           *policy = ASN1_OCTET_STRING_new();
           if (*policy == ((void *)0)) {
-            (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 131, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+            (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 132, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
             ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
             return 0;
           }
@@ -318,37 +319,37 @@ c_fn static int process_pci_value(CONF_VALUE * val, ASN1_OBJECT * * language, AS
             ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
             goto err;
           }
-          tmp_data = CRYPTO_realloc((*policy)->data, (*policy)->length + val_len + 1, "crypto/x509/v3_pci.c", 146);
+          tmp_data = CRYPTO_realloc((*policy)->data, (*policy)->length + val_len + 1, "crypto/x509/v3_pci.c", 147);
           if (tmp_data) {
             (*policy)->data = tmp_data;
             memcpy(&(*policy)->data[(*policy)->length], tmp_data2, val_len);
             (*policy)->length += val_len;
             (*policy)->data[(*policy)->length] = '\x00';
           } else {
-            CRYPTO_free(tmp_data2, "crypto/x509/v3_pci.c", 154);
-            CRYPTO_free((*policy)->data, "crypto/x509/v3_pci.c", 159);
+            CRYPTO_free(tmp_data2, "crypto/x509/v3_pci.c", 155);
+            CRYPTO_free((*policy)->data, "crypto/x509/v3_pci.c", 160);
             (*policy)->data = ((void *)0);
             (*policy)->length = 0;
             ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
             goto err;
           }
-          CRYPTO_free(tmp_data2, "crypto/x509/v3_pci.c", 165);
+          CRYPTO_free(tmp_data2, "crypto/x509/v3_pci.c", 166);
         } else
           if (((strncmp(valp, "file:", (sizeof(("file:"))) - 1) == 0) ? ((valp) += (sizeof(("file:"))) - 1, 1) : 0)) {
             unsigned char buf[2048];
             int n;
             BIO * b = BIO_new_file(valp, "r");
             if (!b) {
-              (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 178, __func__), ERR_set_error)((34), ((32 | (2 << 18L))), ((void *)0));
+              (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 179, __func__), ERR_set_error)((34), ((32 | (2 << 18L))), ((void *)0));
               ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
               goto err;
             }
             while ((n = BIO_read(b, buf, (sizeof((buf))))) > 0 || (n == 0 && BIO_test_flags(b, 8))) {
               if (!n)
                 continue;
-              tmp_data = CRYPTO_realloc((*policy)->data, (*policy)->length + n + 1, "crypto/x509/v3_pci.c", 188);
+              tmp_data = CRYPTO_realloc((*policy)->data, (*policy)->length + n + 1, "crypto/x509/v3_pci.c", 189);
               if (!tmp_data) {
-                CRYPTO_free((*policy)->data, "crypto/x509/v3_pci.c", 191);
+                CRYPTO_free((*policy)->data, "crypto/x509/v3_pci.c", 192);
                 (*policy)->data = ((void *)0);
                 (*policy)->length = 0;
                 ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
@@ -362,28 +363,28 @@ c_fn static int process_pci_value(CONF_VALUE * val, ASN1_OBJECT * * language, AS
             }
             BIO_free_all(b);
             if (n < 0) {
-              (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 207, __func__), ERR_set_error)((34), ((32 | (2 << 18L))), ((void *)0));
+              (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 208, __func__), ERR_set_error)((34), ((32 | (2 << 18L))), ((void *)0));
               ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
               goto err;
             }
           } else
             if (((strncmp(valp, "text:", (sizeof(("text:"))) - 1) == 0) ? ((valp) += (sizeof(("text:"))) - 1, 1) : 0)) {
               val_len = (int)strlen(valp);
-              tmp_data = CRYPTO_realloc((*policy)->data, (*policy)->length + val_len + 1, "crypto/x509/v3_pci.c", 214);
+              tmp_data = CRYPTO_realloc((*policy)->data, (*policy)->length + val_len + 1, "crypto/x509/v3_pci.c", 215);
               if (tmp_data) {
                 (*policy)->data = tmp_data;
                 memcpy(&(*policy)->data[(*policy)->length], val->value + 5, val_len);
                 (*policy)->length += val_len;
                 (*policy)->data[(*policy)->length] = '\x00';
               } else {
-                CRYPTO_free((*policy)->data, "crypto/x509/v3_pci.c", 226);
+                CRYPTO_free((*policy)->data, "crypto/x509/v3_pci.c", 227);
                 (*policy)->data = ((void *)0);
                 (*policy)->length = 0;
                 ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
                 goto err;
               }
             } else {
-              (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 233, __func__), ERR_set_error)((34), (152), ((void *)0));
+              (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 234, __func__), ERR_set_error)((34), (152), ((void *)0));
               ERR_add_error_data(6, "section:", (val)->section, ",name:", (val)->name, ",value:", (val)->value);
               goto err;
             }
@@ -401,7 +402,7 @@ c_fn static int process_pci_value(CONF_VALUE * val, ASN1_OBJECT * * language, AS
   return 0;
 }
 
-c_fn static PROXY_CERT_INFO_EXTENSION * r2i_pci(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, char * value) {
+c_fn static void * r2i_pci(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * value) {
   PROXY_CERT_INFO_EXTENSION * pci = ((void *)0);
   struct stack_st_CONF_VALUE * vals;
   ASN1_OBJECT * language = ((void *)0);
@@ -413,7 +414,7 @@ c_fn static PROXY_CERT_INFO_EXTENSION * r2i_pci(X509V3_EXT_METHOD * method, X509
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(vals)); i++) {
     CONF_VALUE * cnf = ((CONF_VALUE *)OPENSSL_sk_value(ossl_check_const_CONF_VALUE_sk_type(vals), (i)));
     if (!cnf->name || (*cnf->name != '@' && !cnf->value)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 266, __func__), ERR_set_error)((34), (153), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 267, __func__), ERR_set_error)((34), (153), ((void *)0));
       ERR_add_error_data(6, "section:", (cnf)->section, ",name:", (cnf)->name, ",value:", (cnf)->value);
       goto err;
     }
@@ -422,7 +423,7 @@ c_fn static PROXY_CERT_INFO_EXTENSION * r2i_pci(X509V3_EXT_METHOD * method, X509
       int success_p = 1;
       sect = X509V3_get_section(ctx, cnf->name + 1);
       if (!sect) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 276, __func__), ERR_set_error)((34), (135), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 277, __func__), ERR_set_error)((34), (135), ((void *)0));
         ERR_add_error_data(6, "section:", (cnf)->section, ",name:", (cnf)->name, ",value:", (cnf)->value);
         goto err;
       }
@@ -440,17 +441,17 @@ c_fn static PROXY_CERT_INFO_EXTENSION * r2i_pci(X509V3_EXT_METHOD * method, X509
     }
   }
   if (!language) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 298, __func__), ERR_set_error)((34), (154), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 299, __func__), ERR_set_error)((34), (154), ((void *)0));
     goto err;
   }
   i = OBJ_obj2nid(language);
   if ((i == 667 || i == 665) && policy) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 304, __func__), ERR_set_error)((34), (159), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 305, __func__), ERR_set_error)((34), (159), ((void *)0));
     goto err;
   }
   pci = PROXY_CERT_INFO_EXTENSION_new();
   if (pci == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 310, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_pci.c", 311, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   pci->proxyPolicy->policyLanguage = language;

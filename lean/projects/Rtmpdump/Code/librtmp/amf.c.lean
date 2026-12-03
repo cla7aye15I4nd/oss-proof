@@ -179,6 +179,126 @@ abbrev Amf3CDGetPropPost (tags : TypeEnv) (m' : Mem) (cd : Val) (idx : Int32) (r
       ∃ br or_, r = .ptr br or_ ∧
         m'.readBytes br or_ 16 = some (Mem.encodeNull ++ Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0))
 
+/-- Byte-granular range disjointness (allows non-overlapping slices within the same allocation). -/
+abbrev AmfDisjRange (p1 : Val) (n1 : Nat) (p2 : Val) (n2 : Nat) : Prop :=
+  ∀ b1 o1 b2 o2, p1 = .ptr b1 o1 → p2 = .ptr b2 o2 →
+    b1 ≠ b2 ∨ o1.toInt + n1 ≤ o2.toInt ∨ o2.toInt + n2 ≤ o1.toInt
+
+abbrev AmfAValPtr (tags : TypeEnv) (m : Mem) (av : Val) (len : BitVec 32) : Prop :=
+  StructPtr tags m av (.structTy "AVal") ∧
+  readField? tags m av "AVal" "av_len" = some (.int .i32 len) ∧
+  0 ≤ len.toInt
+
+abbrev AmfEncStrPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (output outend bv : Val) : Prop :=
+  DisjointFrom output owned ∧
+  ∃ b o1 o2 blk len, output = .ptr b o1 ∧ outend = .ptr b o2 ∧
+    m.blocks b = some blk ∧ blk.perm = .rw ∧
+    0 ≤ o1.toInt ∧ o1.toInt ≤ (blk.size : Int) ∧
+    0 ≤ o2.toInt ∧ o2.toInt ≤ (blk.size : Int) ∧
+    AmfAValPtr tags m bv len ∧
+    (o1.toInt + 5 + len.toInt ≤ (blk.size : Int) ∨
+      (len.toInt < 65536 ∧ o1.toInt + 3 + len.toInt ≤ (blk.size : Int) ∧ o2.toInt < o1.toInt + 3 + len.toInt)) ∧
+    (o1.toInt + 5 + len.toInt ≤ o2.toInt →
+      let hdr : Nat := if len.toInt < 65536 then 3 else 5
+      AmfDisjRange output (hdr + len.toInt.toNat) bv 16 ∧
+      ∃ bs os_ blkS, readField? tags m bv "AVal" "av_val" = some (.ptr bs os_) ∧
+        m.blocks bs = some blkS ∧ Mem.inBounds blkS os_ len.toInt.toNat = true ∧
+        AmfDisjRange output (hdr + len.toInt.toNat) (.ptr bs os_) len.toInt.toNat)
+
+abbrev AmfEncStrPost (tags : TypeEnv) (m m' : Mem) (output outend bv r : Val) : Prop :=
+  ∃ b o1 o2 len, output = .ptr b o1 ∧ outend = .ptr b o2 ∧
+    readField? tags m bv "AVal" "av_len" = some (.int .i32 len) ∧
+    ((o1.toInt + 5 + len.toInt ≤ o2.toInt ∧
+      let hdr : Nat := if len.toInt < 65536 then 3 else 5
+      r = .ptr b (Int64.ofInt (o1.toInt + hdr + len.toInt)) ∧
+      m'.readBytes b o1 1 = some [.byte (if len.toInt < 65536 then 2 else 12)] ∧
+      BeBytes m' (.ptr b (Int64.ofInt (o1.toInt + 1))) (hdr - 1) len.toInt.toNat ∧
+      ∃ bs os_ raw, readField? tags m bv "AVal" "av_val" = some (.ptr bs os_) ∧
+        m.readBytes bs os_ len.toInt.toNat = some raw ∧
+        m'.readBytes b (Int64.ofInt (o1.toInt + hdr)) len.toInt.toNat = some raw) ∨
+     (o2.toInt < o1.toInt + 5 + len.toInt ∧ r = .null))
+
+abbrev AmfNamePrefixPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (output outend strName : Val) : Prop :=
+  DisjointFrom output owned ∧
+  ∃ b o1 o2 blk nlen, output = .ptr b o1 ∧ outend = .ptr b o2 ∧
+    m.blocks b = some blk ∧ blk.perm = .rw ∧
+    0 ≤ o1.toInt ∧ o1.toInt ≤ (blk.size : Int) ∧
+    0 ≤ o2.toInt ∧ o2.toInt ≤ (blk.size : Int) ∧
+    AmfAValPtr tags m strName nlen ∧
+    o1.toInt + 2 + nlen.toInt ≤ (blk.size : Int) ∧
+    (o1.toInt + 2 + nlen.toInt ≤ o2.toInt →
+      AmfDisjRange output (2 + nlen.toInt.toNat) strName 16 ∧
+      ∃ bs os_ blkS, readField? tags m strName "AVal" "av_val" = some (.ptr bs os_) ∧
+        m.blocks bs = some blkS ∧ Mem.inBounds blkS os_ nlen.toInt.toNat = true ∧
+        AmfDisjRange output (2 + nlen.toInt.toNat) (.ptr bs os_) nlen.toInt.toNat)
+
+abbrev AmfEncNamedStrPre (tags : TypeEnv) (owned : BlockSet) (m : Mem)
+    (output outend strName strValue : Val) : Prop :=
+  AmfNamePrefixPre tags owned m output outend strName ∧
+  ∀ b o1 o2 nlen, output = .ptr b o1 → outend = .ptr b o2 →
+    readField? tags m strName "AVal" "av_len" = some (.int .i32 nlen) →
+    o1.toInt + 2 + nlen.toInt ≤ o2.toInt →
+    AmfDisjRange output (2 + nlen.toInt.toNat) strValue 16 ∧
+    AmfEncStrPre tags owned m (.ptr b (Int64.ofInt (o1.toInt + 2 + nlen.toInt))) outend strValue
+
+abbrev AmfEncNamedStrPost (tags : TypeEnv) (m m' : Mem)
+    (output outend strName strValue r : Val) : Prop :=
+  ∃ b o1 o2 nlen, output = .ptr b o1 ∧ outend = .ptr b o2 ∧
+    readField? tags m strName "AVal" "av_len" = some (.int .i32 nlen) ∧
+    ((o2.toInt < o1.toInt + 2 + nlen.toInt ∧ r = .null) ∨
+     (o1.toInt + 2 + nlen.toInt ≤ o2.toInt ∧
+      BeBytes m' output 2 (nlen.toInt.toNat % 65536) ∧
+      (∃ bns ons rawN, readField? tags m strName "AVal" "av_val" = some (.ptr bns ons) ∧
+        m.readBytes bns ons nlen.toInt.toNat = some rawN ∧
+        m'.readBytes b (Int64.ofInt (o1.toInt + 2)) nlen.toInt.toNat = some rawN) ∧
+      ∃ vlen, readField? tags m strValue "AVal" "av_len" = some (.int .i32 vlen) ∧
+        ((o2.toInt < o1.toInt + 2 + nlen.toInt + 5 + vlen.toInt ∧ r = .null) ∨
+         (o1.toInt + 2 + nlen.toInt + 5 + vlen.toInt ≤ o2.toInt ∧
+          let mid := o1.toInt + 2 + nlen.toInt
+          let hdr : Nat := if vlen.toInt < 65536 then 3 else 5
+          r = .ptr b (Int64.ofInt (mid + hdr + vlen.toInt)) ∧
+          m'.readBytes b (Int64.ofInt mid) 1 = some [.byte (if vlen.toInt < 65536 then 2 else 12)] ∧
+          BeBytes m' (.ptr b (Int64.ofInt (mid + 1))) (hdr - 1) vlen.toInt.toNat ∧
+          ∃ bvs ovs rawV, readField? tags m strValue "AVal" "av_val" = some (.ptr bvs ovs) ∧
+            rawV.length = vlen.toInt.toNat ∧
+            m'.readBytes b (Int64.ofInt (mid + hdr)) vlen.toInt.toNat = some rawV ∧
+            (AmfDisjRange output (2 + nlen.toInt.toNat) (.ptr bvs ovs) vlen.toInt.toNat →
+              m.readBytes bvs ovs vlen.toInt.toNat = some rawV)))))
+
+abbrev AmfEncNamedNumPre (tags : TypeEnv) (owned : BlockSet) (m : Mem)
+    (output outend strName dVal : Val) : Prop :=
+  AmfNamePrefixPre tags owned m output outend strName ∧
+  ∃ bits : BitVec 64, dVal = .int .u64 bits
+
+abbrev AmfEncNamedNumPost (tags : TypeEnv) (m m' : Mem)
+    (output outend strName dVal r : Val) : Prop :=
+  ∃ b o1 o2 nlen bits, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ dVal = .int .u64 bits ∧
+    readField? tags m strName "AVal" "av_len" = some (.int .i32 nlen) ∧
+    ((o1.toInt + 2 + nlen.toInt + 9 ≤ o2.toInt ∧
+      let mid := o1.toInt + 2 + nlen.toInt
+      r = .ptr b (Int64.ofInt (mid + 9)) ∧
+      BeBytes m' output 2 (nlen.toInt.toNat % 65536) ∧
+      (∃ bns ons rawN, readField? tags m strName "AVal" "av_val" = some (.ptr bns ons) ∧
+        m.readBytes bns ons nlen.toInt.toNat = some rawN ∧
+        m'.readBytes b (Int64.ofInt (o1.toInt + 2)) nlen.toInt.toNat = some rawN) ∧
+      m'.readBytes b (Int64.ofInt mid) 1 = some [.byte 0] ∧
+      BeBytes m' (.ptr b (Int64.ofInt (mid + 1))) 8 bits.toNat) ∨
+     (o2.toInt < o1.toInt + 2 + nlen.toInt + 9 ∧ r = .null))
+
+abbrev AmfEncNamedBoolPost (tags : TypeEnv) (m m' : Mem)
+    (output outend strName : Val) (bVal : Int32) (r : Val) : Prop :=
+  ∃ b o1 o2 nlen, output = .ptr b o1 ∧ outend = .ptr b o2 ∧
+    readField? tags m strName "AVal" "av_len" = some (.int .i32 nlen) ∧
+    ((o1.toInt + 2 + nlen.toInt + 2 ≤ o2.toInt ∧
+      let mid := o1.toInt + 2 + nlen.toInt
+      r = .ptr b (Int64.ofInt (mid + 2)) ∧
+      BeBytes m' output 2 (nlen.toInt.toNat % 65536) ∧
+      (∃ bns ons rawN, readField? tags m strName "AVal" "av_val" = some (.ptr bns ons) ∧
+        m.readBytes bns ons nlen.toInt.toNat = some rawN ∧
+        m'.readBytes b (Int64.ofInt (o1.toInt + 2)) nlen.toInt.toNat = some rawN) ∧
+      m'.readBytes b (Int64.ofInt mid) 2 = some [.byte 1, .byte (if bVal == 0 then 0 else 1)]) ∨
+     (o2.toInt < o1.toInt + 2 + nlen.toInt + 2 ∧ r = .null))
+
 c_spec_lib C99.Spec
 c_spec_pred amf_rd1 [m] := Rtmpdump.Amf.AmfRd1
 c_spec_pred amf_rd2 [m] := Rtmpdump.Amf.AmfRd2
@@ -219,6 +339,14 @@ c_spec_pred amf_count_prop_pre [tags, m] := Rtmpdump.Amf.AmfCountPropPre
 c_spec_pred amf_count_prop_post [tags, m'] := Rtmpdump.Amf.AmfCountPropPost
 c_spec_pred amf3cd_get_prop_pre [tags, m] := Rtmpdump.Amf.Amf3CDGetPropPre
 c_spec_pred amf3cd_get_prop_post [tags, m'] := Rtmpdump.Amf.Amf3CDGetPropPost
+c_spec_pred amf_enc_str_pre [tags, owned, m] := Rtmpdump.Amf.AmfEncStrPre
+c_spec_pred amf_enc_str_post [tags, m, m'] := Rtmpdump.Amf.AmfEncStrPost
+c_spec_pred amf_enc_named_str_pre [tags, owned, m] := Rtmpdump.Amf.AmfEncNamedStrPre
+c_spec_pred amf_enc_named_str_post [tags, m, m'] := Rtmpdump.Amf.AmfEncNamedStrPost
+c_spec_pred amf_enc_named_num_pre [tags, owned, m] := Rtmpdump.Amf.AmfEncNamedNumPre
+c_spec_pred amf_enc_named_num_post [tags, m, m'] := Rtmpdump.Amf.AmfEncNamedNumPost
+c_spec_pred amf_enc_named_bool_pre [tags, owned, m] := Rtmpdump.Amf.AmfNamePrefixPre
+c_spec_pred amf_enc_named_bool_post [tags, m, m'] := Rtmpdump.Amf.AmfEncNamedBoolPost
 
 c_tu_begin amfTU "librtmp/amf.c"
 
@@ -514,7 +642,11 @@ c_fn char * AMF_EncodeInt32(char * output, char * outend, int nVal)
   return output + 4;
 }
 
-c_fn char * AMF_EncodeString(char * output, char * outend, const AVal * bv) {
+c_fn char * AMF_EncodeString(char * output, char * outend, const AVal * bv)
+  requires amf_enc_str_pre(output, outend, bv);
+  modifies output;
+  ensures amf_enc_str_post(output, outend, bv, ret);
+{
   if ((bv->av_len < 65536 && output + 1 + 2 + bv->av_len > outend) || output + 1 + 4 + bv->av_len > outend)
     return ((void *)0);
   if (bv->av_len < 65536) {
@@ -566,7 +698,11 @@ c_fn char * AMF_EncodeBoolean(char * output, char * outend, int bVal)
   return output;
 }
 
-c_fn char * AMF_EncodeNamedString(char * output, char * outend, const AVal * strName, const AVal * strValue) {
+c_fn char * AMF_EncodeNamedString(char * output, char * outend, const AVal * strName, const AVal * strValue)
+  requires amf_enc_named_str_pre(output, outend, strName, strValue);
+  modifies output;
+  ensures amf_enc_named_str_post(output, outend, strName, strValue, ret);
+{
   if (output + 2 + strName->av_len > outend)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
@@ -575,7 +711,11 @@ c_fn char * AMF_EncodeNamedString(char * output, char * outend, const AVal * str
   return AMF_EncodeString(output, outend, strValue);
 }
 
-c_fn char * AMF_EncodeNamedNumber(char * output, char * outend, const AVal * strName, double dVal) {
+c_fn char * AMF_EncodeNamedNumber(char * output, char * outend, const AVal * strName, double dVal)
+  requires amf_enc_named_num_pre(output, outend, strName, dVal);
+  modifies output;
+  ensures amf_enc_named_num_post(output, outend, strName, dVal, ret);
+{
   if (output + 2 + strName->av_len > outend)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
@@ -584,7 +724,11 @@ c_fn char * AMF_EncodeNamedNumber(char * output, char * outend, const AVal * str
   return AMF_EncodeNumber(output, outend, dVal);
 }
 
-c_fn char * AMF_EncodeNamedBoolean(char * output, char * outend, const AVal * strName, int bVal) {
+c_fn char * AMF_EncodeNamedBoolean(char * output, char * outend, const AVal * strName, int bVal)
+  requires amf_enc_named_bool_pre(output, outend, strName);
+  modifies output;
+  ensures amf_enc_named_bool_post(output, outend, strName, bVal, ret);
+{
   if (output + 2 + strName->av_len > outend)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);

@@ -333,11 +333,12 @@ c_fn int BIO_ADDR_make(BIO_ADDR * ap, const struct sockaddr * sa) {
 
 c_fn int BIO_ADDR_rawmake(BIO_ADDR * ap, int family, const void * where, size_t wherelen, unsigned short port) {
   if (family == 1) {
-    if (wherelen + 1 > (sizeof((ap->s_un.sun_path))))
+    if (wherelen >= (sizeof((ap->s_un.sun_path))))
       return 0;
     memset(&ap->s_un, 0, (sizeof((ap->s_un))));
     ap->s_un.sun_family = family;
-    strncpy(ap->s_un.sun_path, where, (sizeof((ap->s_un.sun_path))) - 1);
+    if (wherelen > 0)
+      memcpy(ap->s_un.sun_path, where, wherelen);
     return 1;
   }
   if (family == 2) {
@@ -410,9 +411,9 @@ c_fn static int addr_strings(const BIO_ADDR * ap, int numeric, char * * hostname
       flags |= 1 | 2;
     if ((ret = getnameinfo(BIO_ADDR_sockaddr(ap), BIO_ADDR_sockaddr_size(ap), host, (sizeof((host))), serv, (sizeof((serv))), flags)) != 0) {
       if (ret == -11) {
-        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 256, __func__), ERR_set_error)(2, (*__errno_location()), "calling getnameinfo()");
+        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 257, __func__), ERR_set_error)(2, (*__errno_location()), "calling getnameinfo()");
       } else {
-        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 261, __func__), ERR_set_error)(32, (2 | (2 << 18L)), gai_strerror(ret));
+        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 262, __func__), ERR_set_error)(32, (2 | (2 << 18L)), gai_strerror(ret));
       }
       return 0;
     }
@@ -420,25 +421,25 @@ c_fn static int addr_strings(const BIO_ADDR * ap, int numeric, char * * hostname
       snprintf(serv, (sizeof((serv))), "%d", __bswap_16(BIO_ADDR_rawport(ap)));
     }
     if (hostname != ((void *)0))
-      *hostname = CRYPTO_strdup(host, "crypto/bio/bio_addr.c", 278);
+      *hostname = CRYPTO_strdup(host, "crypto/bio/bio_addr.c", 279);
     if (service != ((void *)0))
-      *service = CRYPTO_strdup(serv, "crypto/bio/bio_addr.c", 280);
+      *service = CRYPTO_strdup(serv, "crypto/bio/bio_addr.c", 281);
   } else {
     if (hostname != ((void *)0))
-      *hostname = CRYPTO_strdup(inet_ntoa(ap->s_in.sin_addr), "crypto/bio/bio_addr.c", 284);
+      *hostname = CRYPTO_strdup(inet_ntoa(ap->s_in.sin_addr), "crypto/bio/bio_addr.c", 285);
     if (service != ((void *)0)) {
       char serv[6];
       snprintf(serv, (sizeof((serv))), "%d", __bswap_16(ap->s_in.sin_port));
-      *service = CRYPTO_strdup(serv, "crypto/bio/bio_addr.c", 288);
+      *service = CRYPTO_strdup(serv, "crypto/bio/bio_addr.c", 289);
     }
   }
   if ((hostname != ((void *)0) && *hostname == ((void *)0)) || (service != ((void *)0) && *service == ((void *)0))) {
     if (hostname != ((void *)0)) {
-      CRYPTO_free(*hostname, "crypto/bio/bio_addr.c", 295);
+      CRYPTO_free(*hostname, "crypto/bio/bio_addr.c", 296);
       *hostname = ((void *)0);
     }
     if (service != ((void *)0)) {
-      CRYPTO_free(*service, "crypto/bio/bio_addr.c", 299);
+      CRYPTO_free(*service, "crypto/bio/bio_addr.c", 300);
       *service = ((void *)0);
     }
     return 0;
@@ -462,7 +463,7 @@ c_fn char * BIO_ADDR_service_string(const BIO_ADDR * ap, int numeric) {
 
 c_fn char * BIO_ADDR_path_string(const BIO_ADDR * ap) {
   if (ap->sa.sa_family == 1)
-    return CRYPTO_strdup(ap->s_un.sun_path, "crypto/bio/bio_addr.c", 332);
+    return CRYPTO_strdup(ap->s_un.sun_path, "crypto/bio/bio_addr.c", 333);
   return ((void *)0);
 }
 
@@ -547,8 +548,8 @@ c_fn void BIO_ADDRINFO_free(BIO_ADDRINFO * bai) {
   }
   while (bai != ((void *)0)) {
     BIO_ADDRINFO * next = bai->ai_next;
-    CRYPTO_free(bai->ai_addr, "crypto/bio/bio_addr.c", 480);
-    CRYPTO_free(bai, "crypto/bio/bio_addr.c", 481);
+    CRYPTO_free(bai->ai_addr, "crypto/bio/bio_addr.c", 481);
+    CRYPTO_free(bai, "crypto/bio/bio_addr.c", 482);
     bai = next;
   }
 }
@@ -598,7 +599,7 @@ c_fn int BIO_parse_hostserv(const char * hostserv, char * * host, char * * servi
     if (hl == 0 || (hl == 1 && h[0] == '*')) {
       *host = ((void *)0);
     } else {
-      *host = CRYPTO_strndup(h, hl, "crypto/bio/bio_addr.c", 572);
+      *host = CRYPTO_strndup(h, hl, "crypto/bio/bio_addr.c", 573);
       if (*host == ((void *)0))
         return 0;
     }
@@ -607,10 +608,10 @@ c_fn int BIO_parse_hostserv(const char * hostserv, char * * host, char * * servi
     if (pl == 0 || (pl == 1 && p[0] == '*')) {
       *service = ((void *)0);
     } else {
-      *service = CRYPTO_strndup(p, pl, "crypto/bio/bio_addr.c", 582);
+      *service = CRYPTO_strndup(p, pl, "crypto/bio/bio_addr.c", 583);
       if (*service == ((void *)0)) {
         if (h != ((void *)0) && host != ((void *)0)) {
-          CRYPTO_free(*host, "crypto/bio/bio_addr.c", 585);
+          CRYPTO_free(*host, "crypto/bio/bio_addr.c", 586);
           *host = ((void *)0);
         }
         return 0;
@@ -619,15 +620,15 @@ c_fn int BIO_parse_hostserv(const char * hostserv, char * * host, char * * servi
   }
   return 1;
   amb_err:
-  (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 595, __func__), ERR_set_error)((32), (129), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 596, __func__), ERR_set_error)((32), (129), ((void *)0));
   return 0;
   spec_err:
-  (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 598, __func__), ERR_set_error)((32), (130), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 599, __func__), ERR_set_error)((32), (130), ((void *)0));
   return 0;
 }
 
 c_fn static int addrinfo_wrap(int family, int socktype, const void * where, size_t wherelen, unsigned short port, BIO_ADDRINFO * * bai) {
-  if ((*bai = CRYPTO_zalloc((sizeof((**bai))), "crypto/bio/bio_addr.c", 616)) == ((void *)0))
+  if ((*bai = CRYPTO_zalloc((sizeof((**bai))), "crypto/bio/bio_addr.c", 617)) == ((void *)0))
     return 0;
   (*bai)->ai_family = family;
   (*bai)->ai_socktype = socktype;
@@ -684,14 +685,14 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
   case 0:
     break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 708, __func__), ERR_set_error)((32), (131), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 709, __func__), ERR_set_error)((32), (131), ((void *)0));
   return 0;
   }
   if (family == 1) {
     if (addrinfo_wrap(family, socktype, host, strlen(host), 0, res))
       return 1;
     else
-      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 717, __func__), ERR_set_error)((32), ((32 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 718, __func__), ERR_set_error)((32), ((32 | (2 << 18L))), ((void *)0));
     return 0;
   }
   if (BIO_sock_init() != 1)
@@ -711,11 +712,11 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
     retry:
     switch ((gai_ret = getaddrinfo(host, service, &hints, res))) {
     case -11:
-      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 754, __func__), ERR_set_error)(2, (*__errno_location()), "calling getaddrinfo()");
-    (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 756, __func__), ERR_set_error)((32), ((2 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 755, __func__), ERR_set_error)(2, (*__errno_location()), "calling getaddrinfo()");
+    (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 757, __func__), ERR_set_error)((32), ((2 | (2 << 18L))), ((void *)0));
     break;
     case -10:
-      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 761, __func__), ERR_set_error)(32, (2 | (2 << 18L)), gai_strerror(old_ret ? old_ret : gai_ret));
+      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 762, __func__), ERR_set_error)(32, (2 | (2 << 18L)), gai_strerror(old_ret ? old_ret : gai_ret));
     break;
     case 0:
       ret = 1;
@@ -727,7 +728,7 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
         old_ret = gai_ret;
         goto retry;
       }
-    (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 777, __func__), ERR_set_error)(32, (2 | (2 << 18L)), gai_strerror(old_ret ? old_ret : gai_ret));
+    (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 778, __func__), ERR_set_error)(32, (2 | (2 << 18L)), gai_strerror(old_ret ? old_ret : gai_ret));
     break;
     }
   } else {
@@ -738,7 +739,7 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
     struct servent * se;
     struct servent se_fallback = { ((void *)0), ((void *)0), 0, ((void *)0) };
     if (!(CRYPTO_THREAD_run_once(&bio_lookup_init, do_bio_lookup_init_ossl_) ? do_bio_lookup_init_ossl_ret_ : 0)) {
-      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 823, __func__), ERR_set_error)((32), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 824, __func__), ERR_set_error)((32), ((15 | (2 << 18L))), ((void *)0));
       return 0;
     }
     if (!CRYPTO_THREAD_write_lock(bio_lookup_lock))
@@ -755,14 +756,14 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
       break;
       default:
         ((void)(0));
-      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 843, __func__), ERR_set_error)((32), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 844, __func__), ERR_set_error)((32), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       ret = 0;
       goto err;
       }
     } else {
       he = gethostbyname(host);
       if (he == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 868, __func__), ERR_set_error)(2, 1000 + (*__h_errno_location()), "calling gethostbyname()");
+        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 869, __func__), ERR_set_error)(2, 1000 + (*__h_errno_location()), "calling gethostbyname()");
         ret = 0;
         goto err;
       }
@@ -791,11 +792,11 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
         if (endp == service) {
           se = getservbyname(service, proto);
           if (se == ((void *)0)) {
-            (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 919, __func__), ERR_set_error)(2, (*__errno_location()), "calling getservbyname()");
+            (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 920, __func__), ERR_set_error)(2, (*__errno_location()), "calling getservbyname()");
             goto err;
           }
         } else {
-          (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 924, __func__), ERR_set_error)((32), (130), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 925, __func__), ERR_set_error)((32), (130), ((void *)0));
           goto err;
         }
     }
@@ -815,7 +816,7 @@ c_fn int BIO_lookup_ex(const char * host, const char * service, int lookup_type,
         addrinfo_wrap_err:
         BIO_ADDRINFO_free(*res);
         *res = ((void *)0);
-        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 966, __func__), ERR_set_error)((32), ((32 | (2 << 18L))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/bio/bio_addr.c", 967, __func__), ERR_set_error)((32), ((32 | (2 << 18L))), ((void *)0));
         ret = 0;
         goto err;
       }

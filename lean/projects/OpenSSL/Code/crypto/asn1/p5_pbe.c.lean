@@ -225,22 +225,24 @@ c_fn int PKCS5_pbe_set0_algor_ex(X509_ALGOR * algor, int alg, int iter, const un
     (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbe.c", 45, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
-  if (!saltlen)
-    saltlen = 8;
   if (saltlen < 0)
     goto err;
-  sstr = CRYPTO_malloc(saltlen, "crypto/asn1/p5_pbe.c", 53);
-  if (sstr == ((void *)0))
-    goto err;
-  if (salt)
-    memcpy(sstr, salt, saltlen);
-  else
-    if (RAND_bytes_ex(ctx, sstr, saltlen, 0) <= 0)
+  if (salt == ((void *)0) && saltlen == 0)
+    saltlen = 8;
+  if (saltlen > 0) {
+    sstr = CRYPTO_malloc(saltlen, "crypto/asn1/p5_pbe.c", 54);
+    if (sstr == ((void *)0))
       goto err;
+    if (salt)
+      memcpy(sstr, salt, saltlen);
+    else
+      if (RAND_bytes_ex(ctx, sstr, saltlen, 0) <= 0)
+        goto err;
+  }
   ASN1_STRING_set0(pbe->salt, sstr, saltlen);
   sstr = ((void *)0);
   if (!ASN1_item_pack(pbe, (PBEPARAM_it()), &pbe_str)) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbe.c", 65, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbe.c", 67, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   PBEPARAM_free(pbe);
@@ -248,7 +250,7 @@ c_fn int PKCS5_pbe_set0_algor_ex(X509_ALGOR * algor, int alg, int iter, const un
   if (X509_ALGOR_set0(algor, OBJ_nid2obj(alg), 16, pbe_str))
     return 1;
   err:
-  CRYPTO_free(sstr, "crypto/asn1/p5_pbe.c", 76);
+  CRYPTO_free(sstr, "crypto/asn1/p5_pbe.c", 78);
   PBEPARAM_free(pbe);
   ASN1_STRING_free(pbe_str);
   return 0;
@@ -262,7 +264,7 @@ c_fn X509_ALGOR * PKCS5_pbe_set_ex(int alg, int iter, const unsigned char * salt
   X509_ALGOR * ret;
   ret = X509_ALGOR_new();
   if (ret == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbe.c", 97, __func__), ERR_set_error)((13), ((11 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/p5_pbe.c", 99, __func__), ERR_set_error)((13), ((11 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if (PKCS5_pbe_set0_algor_ex(ret, alg, iter, salt, saltlen, ctx))

@@ -85,15 +85,15 @@ c_fn static bool_t x_setpostn(XDR * xdrs, u_int pos) {
 }
 
 c_fn static rpc_inline_t * x_inline(XDR * xdrs, int len) {
-  if (len == 0) {
+  if (len <= 0) {
     return (((void *)0));
   }
   if (xdrs->x_op != XDR_ENCODE) {
     return (((void *)0));
   }
-  if (len < (int)((caddr_t)xdrs->x_private - xdrs->x_base)) {
+  if (xdrs->x_base != ((void *)0) && len <= (int)((caddr_t)xdrs->x_private - xdrs->x_base)) {
     xdrs->x_handy += len;
-    return ((rpc_inline_t *)xdrs->x_private);
+    return ((rpc_inline_t *)(void *)xdrs->x_base);
   } else {
     if (xdrs->x_base)
       free(xdrs->x_base);
@@ -107,8 +107,12 @@ c_fn static rpc_inline_t * x_inline(XDR * xdrs, int len) {
   }
 }
 
-c_fn static int harmless(void) {
-  return (0);
+c_fn static bool_t x_getlong(XDR * xdrs, long * lp) {
+  return ((0));
+}
+
+c_fn static bool_t x_getbytes(XDR * xdrs, caddr_t addr, u_int len) {
+  return ((0));
 }
 
 c_fn static void x_destroy(XDR * xdrs) {
@@ -121,10 +125,6 @@ c_fn static void x_destroy(XDR * xdrs) {
   return;
 }
 
-c_typedef bool_t (*dummyfunc1)(XDR *, long *);
-
-c_typedef bool_t (*dummyfunc2)(XDR *, caddr_t, u_int);
-
 c_fn unsigned long gssrpc_xdr_sizeof(xdrproc_t func, void * data) {
   XDR x;
   struct xdr_ops ops;
@@ -135,8 +135,8 @@ c_fn unsigned long gssrpc_xdr_sizeof(xdrproc_t func, void * data) {
   ops.x_getpostn = x_getpostn;
   ops.x_setpostn = x_setpostn;
   ops.x_destroy = x_destroy;
-  ops.x_getlong = (dummyfunc1)harmless;
-  ops.x_getbytes = (dummyfunc2)harmless;
+  ops.x_getlong = x_getlong;
+  ops.x_getbytes = x_getbytes;
   x.x_op = XDR_ENCODE;
   x.x_ops = &ops;
   x.x_handy = 0;

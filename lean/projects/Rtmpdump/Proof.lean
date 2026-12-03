@@ -5,6 +5,7 @@ import Rtmpdump.Proof.Amf.Init
 import Rtmpdump.Proof.Amf.Decode
 import Rtmpdump.Proof.Amf.Props
 import Rtmpdump.Proof.Amf.Codec
+import Rtmpdump.Proof.Amf.StringsAndLookup
 import C99.Proof.GlobalBindings
 import VCGen.AutoCore
 import VCGen.Call
@@ -879,7 +880,7 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
                             (allocVarInit_preserves_block
                               (allocVarInit_preserves_block (allocVarInit_preserves_block hbE h1) h2) h3) h4) h5) h6
                     have hhd_nb_ne0 : m_hd.nextBlock ≠ 0 := Nat.ne_of_gt (C99.Proof.lt_nextBlock_of_some hbE6)
-                    obtain ⟨hpi_ne0, rfl, blk_pi, hb_pi, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi⟩ :=
+                    obtain ⟨hpi_ne0, rfl, blk_pi, hb_pi, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi, hty_pi⟩ :=
                       Amf.allocVarInit_amfPropInvalid_prop hhd_nb_ne0 rfl h7
                     have hpi_in : env1.lookup "AMFProp_Invalid" = some (b_pi, .const_ Amf.amfPropTy) :=
                       initGlobs_preserves_lookup rfl hgl
@@ -945,7 +946,7 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
                           ⟨hfmsg_ne0, hfmsg_in, hfmsg_m1, hk_fmsg, hp_fmsg, hsz_fmsg, hal_fmsg⟩,
                           ⟨hcb_ne0, hcb_in, hcb_m1, hk_cb, hp_cb, hsz_cb, hal_cb⟩⟩,
                           ⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
-                           ⟨b_pi, blk_pi, hpi_ne0, hpi_in, hpi_m1, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi⟩,
+                           ⟨b_pi, blk_pi, hpi_ne0, hpi_in, hpi_m1, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi, hty_pi⟩,
                            ⟨b_oi, blk_oi, hoi_ne0, hoi_in, hoi_m1, hk_oi, hp_oi, hsz_oi, hal_oi, hrd_oi1⟩,
                            ⟨b_av, blk_av, hav_ne0, hav_in, hav_m1, hk_av, hp_av, hsz_av, hal_av, hrd_av1⟩⟩⟩
 
@@ -1347,7 +1348,10 @@ private theorem linked_safety : LinkedSafety := by
     AMF_DecodeLongString_contract, AMF_DecodeNumber_contract,
     AMF_DecodeBoolean_contract, AMF_EncodeInt16_contract,
     AMF_EncodeInt24_contract, AMF_EncodeInt32_contract,
+    AMF_EncodeString_contract,
     AMF_EncodeNumber_contract, AMF_EncodeBoolean_contract,
+    AMF_EncodeNamedString_contract, AMF_EncodeNamedNumber_contract,
+    AMF_EncodeNamedBoolean_contract,
     AMFProp_GetName_contract, AMFProp_SetName_contract,
     AMFProp_GetType_contract, AMFProp_GetNumber_contract,
     AMFProp_GetBoolean_contract, AMFProp_GetString_contract,
@@ -1356,7 +1360,8 @@ private theorem linked_safety : LinkedSafety := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl
   · -- RTMP_LogSetOutput
     obtain ⟨file, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
@@ -1499,10 +1504,18 @@ private theorem linked_safety : LinkedSafety := by
     exact Amf.Codec.encodeInt24_linked hai hdbg hlg hlen htyped hpre
   · -- AMF_EncodeInt32
     exact Amf.Codec.encodeInt32_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeString
+    exact Amf.StringsAndLookup.encodeString_linked hai hdbg hlg hlen hpre
   · -- AMF_EncodeNumber
     exact Amf.Codec.encodeNumber_linked hai hdbg hlg hlen htyped hpre
   · -- AMF_EncodeBoolean
     exact Amf.Codec.encodeBoolean_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeNamedString
+    exact Amf.StringsAndLookup.encodeNamedString_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeNamedNumber
+    exact Amf.StringsAndLookup.encodeNamedNumber_linked hai hdbg hlg hlen hpre
+  · -- AMF_EncodeNamedBoolean
+    exact Amf.StringsAndLookup.encodeNamedBoolean_linked hai hdbg hlg hlen htyped hpre
   · -- AMFProp_GetName
     exact Amf.Props.getName_linked hai hdbg hlg hlen hpre
   · -- AMFProp_SetName

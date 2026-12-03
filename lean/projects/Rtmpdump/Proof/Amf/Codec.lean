@@ -1746,6 +1746,7 @@ theorem wpt_call_EncodeInt16 {prog : Prog} {ext : ExtHandler}
       0 ≤ o1.toInt → o1.toInt + 2 ≤ o2.toInt → o2.toInt ≤ (blk.size : Int) →
       m.nextBlock ≤ m'.nextBlock →
       m'.blocks b = some blk' → blk'.size = blk.size → blk'.perm = .rw → blk'.align = blk.align →
+      blk'.baseAddr = blk.baseAddr →
       (∀ x, (m.blocks x).isSome → x ≠ b → m'.blocks x = m.blocks x) →
       (∀ i, i < o1.toInt.toNat ∨ o1.toInt.toNat + 2 ≤ i → blk'.bytes i = blk.bytes i) →
       BeBytes m' (.ptr b o1) 2 nVal.toNat →
@@ -1823,7 +1824,7 @@ theorem wpt_call_EncodeInt16 {prog : Prog} {ext : ExtHandler}
       rw [show (BitVec.ofInt 32 1).toInt = 1 by decide]
       exact evalPtrAdd_byte hb4 hszI8 (by omega) (by omega)
     let u1_bv : BitVec 8 := BitVec.ofInt 8 (BitVec.ofInt 32 nVal.toInt &&& 255#32).toInt
-    obtain ⟨m5, blk5, hwr5, _, hb5, hsz5, hp5, hal5, _, hby5, hnb5, hne5⟩ :=
+    obtain ⟨m5, blk5, hwr5, _, hb5, hsz5, hp5, hal5, hba5, hby5, hnb5, hne5⟩ :=
       writeVal_i8_some u1_bv hb4 hp4 (by rw [h1_64]; omega) (by rw [h1_64]; omega)
     refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl (WPTermSep.of_exprPure rfl ?_)))
     refine wpt_var_rval (by rfl) trivial rfl hrdOut4 ?_
@@ -1845,7 +1846,7 @@ theorem wpt_call_EncodeInt16 {prog : Prog} {ext : ExtHandler}
       rw [show (BitVec.ofInt 32 0).toInt = 0 by decide]
       exact evalPtrAdd_byte hb5 hszI8 (by omega) (by rw [hsz5]; omega)
     let u0_bv : BitVec 8 := BitVec.ofInt 8 ((BitVec.ofInt 32 nVal.toInt).sshiftRight 8).toInt
-    obtain ⟨m6, blk6, hwr6, _, hb6, hsz6, hp6, hal6, _, hby6, hnb6, hne6⟩ :=
+    obtain ⟨m6, blk6, hwr6, _, hb6, hsz6, hp6, hal6, hba6, hby6, hnb6, hne6⟩ :=
       writeVal_i8_some u0_bv hb5 hp5 (by rw [h0_64]; omega) (by rw [h0_64, hsz5]; omega)
     refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl (WPTermSep.of_exprPure rfl ?_)))
     refine wpt_var_rval (by rfl) trivial rfl hrdOut5 ?_
@@ -1876,7 +1877,7 @@ theorem wpt_call_EncodeInt16 {prog : Prog} {ext : ExtHandler}
       rw [freeStack_blocks_of_not_mem (by simp [hneB.1, hneB.2.1, hneB.2.2]),
         freeStack_blocks_of_not_mem (by simp)]; exact hb6
     refine hkOk b o1 o2 blk _ blk6 rfl rfl hbOrig hp4 ho1lo hroom ho2hi
-      (by simp only [Props.freeStack_nextBlock, hnb6, hnb5, hnb4, hnb3, hnb2, Nat.add_assoc]; exact blk_le_add_nat _ _) hbm' (hsz6.trans hsz5) hp6 (hal6.trans hal5)
+      (by simp only [Props.freeStack_nextBlock, hnb6, hnb5, hnb4, hnb3, hnb2, Nat.add_assoc]; exact blk_le_add_nat _ _) hbm' (hsz6.trans hsz5) hp6 (hal6.trans hal5) (hba6.trans hba5)
       (fun x hx hxb => ?_) (fun i hi => ?_) ?_
     · have hltx : x < m.nextBlock := by
         cases hmb : m.blocks x with | none => rw [hmb] at hx; cases hx | some _ => exact C99.Proof.lt_nextBlock_of_some hmb
@@ -1941,7 +1942,7 @@ theorem encodeInt16_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSSt
   · intro hfail m' hnb heq
     refine wpt_return_stop rfl (castVal_ptr_self (Or.inl rfl)) ⟨⟨by simp [hnb], fun x hx _ => by
       rw [freeStack_blocks_of_not_mem (by simp)]; exact heq x hx⟩, Or.inl rfl, Or.inr ⟨hfail, rfl⟩⟩
-  · intro b o1 o2 blk m' blk' rfl rfl _ _ _ hroom _ hnb _ _ _ _ heq _ hbe
+  · intro b o1 o2 blk m' blk' rfl rfl _ _ _ hroom _ hnb _ _ _ _ _ heq _ hbe
     refine wpt_return_stop rfl (castVal_ptr_self (Or.inr ⟨_, _, rfl⟩)) ⟨⟨by simp [hnb], fun x hx hna => ?_⟩,
       Or.inr ⟨_, _, rfl⟩, Or.inl ⟨b, o1, o2, rfl, rfl, hroom, rfl, ?_⟩⟩
     · have hxb : x ≠ b := fun h => hna (by subst h; simp [AMF_EncodeInt16_contract, writes, PtrBlock])
@@ -2174,6 +2175,7 @@ theorem wpt_call_EncodeInt32 {prog : Prog} {ext : ExtHandler}
       0 ≤ o1.toInt → o1.toInt + 4 ≤ o2.toInt → o2.toInt ≤ (blk.size : Int) →
       m.nextBlock ≤ m'.nextBlock →
       m'.blocks b = some blk' → blk'.size = blk.size → blk'.perm = .rw → blk'.align = blk.align →
+      blk'.baseAddr = blk.baseAddr →
       (∀ x, (m.blocks x).isSome → x ≠ b → m'.blocks x = m.blocks x) →
       (∀ i, i < o1.toInt.toNat ∨ o1.toInt.toNat + 4 ≤ i → blk'.bytes i = blk.bytes i) →
       BeBytes m' (.ptr b o1) 4 nVal.toNat →
@@ -2247,7 +2249,7 @@ theorem wpt_call_EncodeInt32 {prog : Prog} {ext : ExtHandler}
     have h0_64 : (Int64.ofInt (o1.toInt + (0 : Int))).toInt = o1.toInt := by rw [Int.add_zero, Props.int64_ofInt_toInt]
     -- `output[3] = nVal & 255;`
     let u3_bv : BitVec 8 := BitVec.ofInt 8 (nVal &&& 255#32).toInt
-    obtain ⟨m5, blk5, hwr5, _, hb5, hsz5, hp5, hal5, _, hby5, hnb5, hne5⟩ :=
+    obtain ⟨m5, blk5, hwr5, _, hb5, hsz5, hp5, hal5, hba5, hby5, hnb5, hne5⟩ :=
       writeVal_i8_some u3_bv hb4 hp4 (by rw [h3_64]; omega) (by rw [h3_64]; omega)
     refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl (WPTermSep.of_exprPure rfl ?_)))
     refine wpt_var_rval (by rfl) trivial rfl hrdOut4 ?_
@@ -2265,7 +2267,7 @@ theorem wpt_call_EncodeInt32 {prog : Prog} {ext : ExtHandler}
     have hrdN5 : Sem.readVal prog.tags m5 bN 0 (.int .i32) = some (.int .i32 nVal) := by
       rw [readVal_of_block_eq' (hne5 _ hneB.2.2.symm)]; exact hrdN
     let u2_bv : BitVec 8 := BitVec.ofInt 8 (nVal.sshiftRight 8).toInt
-    obtain ⟨m6, blk6, hwr6, _, hb6, hsz6, hp6, hal6, _, hby6, hnb6, hne6⟩ :=
+    obtain ⟨m6, blk6, hwr6, _, hb6, hsz6, hp6, hal6, hba6, hby6, hnb6, hne6⟩ :=
       writeVal_i8_some u2_bv hb5 hp5 (by rw [h2_64]; omega) (by rw [h2_64, hsz5]; omega)
     refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl (WPTermSep.of_exprPure rfl ?_)))
     refine wpt_var_rval (by rfl) trivial rfl hrdOut5 ?_
@@ -2283,7 +2285,7 @@ theorem wpt_call_EncodeInt32 {prog : Prog} {ext : ExtHandler}
     have hrdN6 : Sem.readVal prog.tags m6 bN 0 (.int .i32) = some (.int .i32 nVal) := by
       rw [readVal_of_block_eq' (hne6 _ hneB.2.2.symm)]; exact hrdN5
     let u1_bv : BitVec 8 := BitVec.ofInt 8 (nVal.sshiftRight 16).toInt
-    obtain ⟨m7, blk7, hwr7, _, hb7, hsz7, hp7, hal7, _, hby7, hnb7, hne7⟩ :=
+    obtain ⟨m7, blk7, hwr7, _, hb7, hsz7, hp7, hal7, hba7, hby7, hnb7, hne7⟩ :=
       writeVal_i8_some u1_bv hb6 hp6 (by rw [h1_64]; omega) (by rw [h1_64, hsz6, hsz5]; omega)
     refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl (WPTermSep.of_exprPure rfl ?_)))
     refine wpt_var_rval (by rfl) trivial rfl hrdOut6 ?_
@@ -2301,7 +2303,7 @@ theorem wpt_call_EncodeInt32 {prog : Prog} {ext : ExtHandler}
     have hrdN7 : Sem.readVal prog.tags m7 bN 0 (.int .i32) = some (.int .i32 nVal) := by
       rw [readVal_of_block_eq' (hne7 _ hneB.2.2.symm)]; exact hrdN6
     let u0_bv : BitVec 8 := BitVec.ofInt 8 (nVal.sshiftRight 24).toInt
-    obtain ⟨m8, blk8, hwr8, _, hb8, hsz8, hp8, hal8, _, hby8, hnb8, hne8⟩ :=
+    obtain ⟨m8, blk8, hwr8, _, hb8, hsz8, hp8, hal8, hba8, hby8, hnb8, hne8⟩ :=
       writeVal_i8_some u0_bv hb7 hp7 (by rw [h0_64]; omega) (by rw [h0_64, hsz7, hsz6, hsz5]; omega)
     refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl (WPTermSep.of_exprPure rfl ?_)))
     refine wpt_var_rval (by rfl) trivial rfl hrdOut7 ?_
@@ -2332,7 +2334,7 @@ theorem wpt_call_EncodeInt32 {prog : Prog} {ext : ExtHandler}
         freeStack_blocks_of_not_mem (by simp)]; exact hb8
     refine hkOk b o1 o2 blk _ blk8 rfl rfl hbOrig hp4 ho1lo hroom ho2hi
       (by simp only [Props.freeStack_nextBlock, hnb8, hnb7, hnb6, hnb5, hnb4, hnb3, hnb2, Nat.add_assoc]; exact blk_le_add_nat _ _) hbm' (hsz8.trans (hsz7.trans (hsz6.trans hsz5)))
-      hp8 (hal8.trans (hal7.trans (hal6.trans hal5)))
+      hp8 (hal8.trans (hal7.trans (hal6.trans hal5))) (hba8.trans (hba7.trans (hba6.trans hba5)))
       (fun x hx hxb => ?_) (fun i hi => ?_) ?_
     · have hltx : x < m.nextBlock := by
         cases hmb : m.blocks x with | none => rw [hmb] at hx; cases hx | some _ => exact C99.Proof.lt_nextBlock_of_some hmb
@@ -2413,7 +2415,7 @@ theorem encodeInt32_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSSt
   · intro hfail m' hnb heq
     refine wpt_return_stop rfl (castVal_ptr_self (Or.inl rfl)) ⟨⟨by simp [hnb], fun x hx _ => by
       rw [freeStack_blocks_of_not_mem (by simp)]; exact heq x hx⟩, Or.inl rfl, Or.inr ⟨hfail, rfl⟩⟩
-  · intro b o1 o2 blk m' blk' rfl rfl _ _ _ hroom _ hnb _ _ _ _ heq _ hbe
+  · intro b o1 o2 blk m' blk' rfl rfl _ _ _ hroom _ hnb _ _ _ _ _ heq _ hbe
     refine wpt_return_stop rfl (castVal_ptr_self (Or.inr ⟨_, _, rfl⟩)) ⟨⟨by simp [hnb], fun x hx hna => ?_⟩,
       Or.inr ⟨_, _, rfl⟩, Or.inl ⟨b, o1, o2, rfl, rfl, hroom, rfl, ?_⟩⟩
     · have hxb : x ≠ b := fun h => hna (by subst h; simp [AMF_EncodeInt32_contract, writes, PtrBlock])

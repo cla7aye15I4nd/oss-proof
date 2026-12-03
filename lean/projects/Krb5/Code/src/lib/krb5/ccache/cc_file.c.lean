@@ -2024,7 +2024,7 @@ c_fn static krb5_error_code fcc_ptcursor_next(krb5_context context, krb5_cc_ptcu
   if (strncmp(defname, "FILE:", 5) == 0)
     residual = defname + 5;
   else
-    if ((const char *)(strchr(defname + 2, ':')) == ((void *)0))
+    if ((const char *)(strchr(defname, ':')) == ((void *)0) || (((defname[0] >= 'A' && defname[0] <= 'Z') || (defname[0] >= 'a' && defname[0] <= 'z')) && defname[1] == ':' && (const char *)(strchr(defname + 2, ':')) == ((void *)0)))
       residual = defname;
     else
       return 0;

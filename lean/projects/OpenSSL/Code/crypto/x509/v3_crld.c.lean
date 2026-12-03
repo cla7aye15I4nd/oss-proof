@@ -1402,10 +1402,12 @@ c_fn X509_NAME * ossl_dist_point_name_full(const DIST_POINT_NAME * dpn, const X5
 }
 
 c_fn int DIST_POINT_set_dpname(DIST_POINT_NAME * dpn, const X509_NAME * iname) {
+  X509_NAME * dpname;
   if (dpn == ((void *)0) || dpn->type != 1)
     return 1;
+  dpname = ossl_dist_point_name_full(dpn, iname);
   X509_NAME_free(dpn->dpname);
-  dpn->dpname = ossl_dist_point_name_full(dpn, iname);
+  dpn->dpname = dpname;
   return dpn->dpname != ((void *)0);
 }
 
@@ -1498,20 +1500,20 @@ c_fn static void * v2i_aaidp(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx,
     if ((gen = v2i_GENERAL_NAME(method, ctx, cnf)) == ((void *)0))
       goto err;
     if ((gens = GENERAL_NAMES_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 650, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 653, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if (!OPENSSL_sk_push(ossl_check_GENERAL_NAME_sk_type(gens), ossl_check_GENERAL_NAME_type(gen))) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 654, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 657, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
     gen = ((void *)0);
     if ((point = OSSL_AA_DIST_POINT_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 659, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 662, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if ((point->distpoint = DIST_POINT_NAME_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 663, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_crld.c", 666, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
     point->distpoint->name.fullname = gens;

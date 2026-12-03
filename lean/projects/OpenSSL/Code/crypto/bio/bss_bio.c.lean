@@ -612,23 +612,29 @@ c_fn static int bio_puts(BIO * bio, const char * str) {
 c_fn static int bio_make_pair(BIO * bio1, BIO * bio2) {
   struct bio_bio_st * b1;
   struct bio_bio_st * b2;
-  ((void)(0));
-  ((void)(0));
+  if (bio1 == ((void *)0) || bio2 == ((void *)0) || bio1 == bio2 || bio1->method != &methods_biop || bio2->method != &methods_biop) {
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 612, __func__), ERR_set_error)((32), (125), ((void *)0));
+    return 0;
+  }
   b1 = bio1->ptr;
   b2 = bio2->ptr;
+  if (b1 == ((void *)0) || b2 == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 619, __func__), ERR_set_error)((32), (120), ((void *)0));
+    return 0;
+  }
   if (b1->peer != ((void *)0) || b2->peer != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 617, __func__), ERR_set_error)((32), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 624, __func__), ERR_set_error)((32), (123), ((void *)0));
     return 0;
   }
   if (b1->buf == ((void *)0)) {
-    b1->buf = CRYPTO_malloc(b1->size, "crypto/bio/bss_bio.c", 622);
+    b1->buf = CRYPTO_malloc(b1->size, "crypto/bio/bss_bio.c", 629);
     if (b1->buf == ((void *)0))
       return 0;
     b1->len = 0;
     b1->offset = 0;
   }
   if (b2->buf == ((void *)0)) {
-    b2->buf = CRYPTO_malloc(b2->size, "crypto/bio/bss_bio.c", 630);
+    b2->buf = CRYPTO_malloc(b2->size, "crypto/bio/bss_bio.c", 637);
     if (b2->buf == ((void *)0))
       return 0;
     b2->len = 0;
@@ -721,7 +727,7 @@ c_fn int BIO_ctrl_reset_read_request(BIO * bio) {
 c_fn int BIO_nread0(BIO * bio, char * * buf) {
   long ret;
   if (!bio->init) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 750, __func__), ERR_set_error)((32), (120), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 757, __func__), ERR_set_error)((32), (120), ((void *)0));
     return -2;
   }
   ret = BIO_ctrl(bio, 143, 0, buf);
@@ -734,7 +740,7 @@ c_fn int BIO_nread0(BIO * bio, char * * buf) {
 c_fn int BIO_nread(BIO * bio, char * * buf, int num) {
   int ret;
   if (!bio->init) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 766, __func__), ERR_set_error)((32), (120), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 773, __func__), ERR_set_error)((32), (120), ((void *)0));
     return -2;
   }
   ret = (int)BIO_ctrl(bio, 144, num, buf);
@@ -746,7 +752,7 @@ c_fn int BIO_nread(BIO * bio, char * * buf, int num) {
 c_fn int BIO_nwrite0(BIO * bio, char * * buf) {
   long ret;
   if (!bio->init) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 781, __func__), ERR_set_error)((32), (120), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 788, __func__), ERR_set_error)((32), (120), ((void *)0));
     return -2;
   }
   ret = BIO_ctrl(bio, 145, 0, buf);
@@ -759,7 +765,7 @@ c_fn int BIO_nwrite0(BIO * bio, char * * buf) {
 c_fn int BIO_nwrite(BIO * bio, char * * buf, int num) {
   int ret;
   if (!bio->init) {
-    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 797, __func__), ERR_set_error)((32), (120), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/bio/bss_bio.c", 804, __func__), ERR_set_error)((32), (120), ((void *)0));
     return -2;
   }
   ret = BIO_ctrl(bio, 146, num, buf);

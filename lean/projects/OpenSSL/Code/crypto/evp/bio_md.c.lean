@@ -233,10 +233,14 @@ c_fn static long md_ctrl(BIO * b, int cmd, long num, void * ptr) {
   BIO_set_init(b, 1);
   break;
   case 148:
-    if (BIO_get_init(b))
-      BIO_set_data(b, ptr);
-    else
+    if (BIO_get_init(b)) {
+      if (ctx != ptr) {
+        EVP_MD_CTX_free(ctx);
+        BIO_set_data(b, ptr);
+      }
+    } else {
       ret = 0;
+    }
   break;
   case 2:
     if (ctx == ((void *)0) || next == ((void *)0))

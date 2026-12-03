@@ -87,10 +87,14 @@ c_struct pmaplist {
 
 c_proto extern bool_t gssrpc_xdr_pmaplist(XDR * arg0, struct pmaplist * * arg1);
 
+c_fn static bool_t xdr_pmap_void(XDR * xdrs, void * regs) {
+  return (gssrpc_xdr_pmap(xdrs, (struct pmap *)regs));
+}
+
 c_fn bool_t gssrpc_xdr_pmaplist(XDR * xdrs, struct pmaplist * * rp) {
   bool_t more_elements;
   int freeing = (xdrs->x_op == XDR_FREE);
-  struct pmaplist * * next = ((void *)0);
+  struct pmaplist * next = ((void *)0);
   while ((1)) {
     more_elements = (bool_t)(*rp != ((void *)0));
     if (!gssrpc_xdr_bool(xdrs, &more_elements))
@@ -98,10 +102,13 @@ c_fn bool_t gssrpc_xdr_pmaplist(XDR * xdrs, struct pmaplist * * rp) {
     if (!more_elements)
       return ((1));
     if (freeing)
-      next = &((*rp)->pml_next);
-    if (!gssrpc_xdr_reference(xdrs, (caddr_t *)rp, (u_int)(sizeof(struct pmaplist)), (xdrproc_t)gssrpc_xdr_pmap))
+      next = (*rp)->pml_next;
+    if (!gssrpc_xdr_reference(xdrs, (caddr_t *)rp, (u_int)(sizeof(struct pmaplist)), xdr_pmap_void))
       return ((0));
-    rp = (freeing) ? next : &((*rp)->pml_next);
+    if (freeing)
+      *rp = next;
+    else
+      rp = &((*rp)->pml_next);
   }
 }
 

@@ -1956,10 +1956,11 @@ c_fn SSL_SESSION * d2i_SSL_SESSION_ex(SSL_SESSION * * a, const unsigned char * *
     as->tlsext_tick->data = ((void *)0);
   } else {
     ret->ext.tick = ((void *)0);
+    ret->ext.ticklen = 0;
   }
   if (as->comp_id) {
     if (as->comp_id->length != 1) {
-      (ERR_new(), ERR_set_debug("ssl/ssl_asn1.c", 384, __func__), ERR_set_error)((20), (271), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_asn1.c", 385, __func__), ERR_set_error)((20), (271), ((void *)0));
       goto err;
     }
     ret->compress_meth = as->comp_id->data[0];
@@ -1970,7 +1971,7 @@ c_fn SSL_SESSION * d2i_SSL_SESSION_ex(SSL_SESSION * * a, const unsigned char * *
     goto err;
   ret->flags = (int32_t)as->flags;
   ret->ext.max_early_data = as->max_early_data;
-  CRYPTO_free(ret->ext.alpn_selected, "ssl/ssl_asn1.c", 401);
+  CRYPTO_free(ret->ext.alpn_selected, "ssl/ssl_asn1.c", 402);
   if (as->alpn_selected != ((void *)0)) {
     ret->ext.alpn_selected = as->alpn_selected->data;
     ret->ext.alpn_selected_len = as->alpn_selected->length;
@@ -1980,7 +1981,7 @@ c_fn SSL_SESSION * d2i_SSL_SESSION_ex(SSL_SESSION * * a, const unsigned char * *
     ret->ext.alpn_selected_len = 0;
   }
   ret->ext.max_fragment_len_mode = as->tlsext_max_fragment_len_mode;
-  CRYPTO_free(ret->ticket_appdata, "ssl/ssl_asn1.c", 413);
+  CRYPTO_free(ret->ticket_appdata, "ssl/ssl_asn1.c", 414);
   if (as->ticket_appdata != ((void *)0)) {
     ret->ticket_appdata = as->ticket_appdata->data;
     ret->ticket_appdata_len = as->ticket_appdata->length;

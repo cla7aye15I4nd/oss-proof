@@ -234,6 +234,10 @@ c_fwd struct stack_st_ASN1_INTEGER;
 
 c_proto int ASN1_OCTET_STRING_cmp(const ASN1_OCTET_STRING * a, const ASN1_OCTET_STRING * b);
 
+c_proto void OPENSSL_cleanse(void * ptr, size_t len);
+
+c_proto extern void ASN1_OCTET_STRING_free(ASN1_OCTET_STRING * a);
+
 c_fwd struct stack_st_ASN1_UTF8STRING;
 
 c_fwd struct stack_st_X509;
@@ -1593,7 +1597,7 @@ c_fn static int transaction_reinit(OSSL_CMP_SRV_CTX * srv_ctx) {
 
 c_fn OSSL_CMP_MSG * OSSL_CMP_SRV_process_request(OSSL_CMP_SRV_CTX * srv_ctx, const OSSL_CMP_MSG * req) {
   OSSL_CMP_CTX * ctx;
-  ASN1_OCTET_STRING * backup_secret;
+  ASN1_OCTET_STRING * backup_secret = ((void *)0);
   OSSL_CMP_PKIHEADER * hdr;
   int req_type;
   int rsp_type;
@@ -1604,11 +1608,10 @@ c_fn OSSL_CMP_MSG * OSSL_CMP_SRV_process_request(OSSL_CMP_SRV_CTX * srv_ctx, con
     return 0;
   }
   ctx = srv_ctx->ctx;
-  backup_secret = ctx->secretValue;
   req_type = OSSL_CMP_MSG_get_bodytype(req);
-  ossl_cmp_print_log(7, ctx, __func__, "crypto/cmp/cmp_server.c", 650, "DEBUG", "received %s", ossl_cmp_bodytype_to_string(req_type));
+  ossl_cmp_print_log(7, ctx, __func__, "crypto/cmp/cmp_server.c", 649, "DEBUG", "received %s", ossl_cmp_bodytype_to_string(req_type));
   if (hdr->sender->type != 4) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 657, __func__), ERR_set_error)((58), (150), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 656, __func__), ERR_set_error)((58), (150), ((void *)0));
     goto err;
   }
   if (!OSSL_CMP_CTX_set1_recipient(ctx, hdr->sender->d.directoryName))
@@ -1616,27 +1619,29 @@ c_fn OSSL_CMP_MSG * OSSL_CMP_SRV_process_request(OSSL_CMP_SRV_CTX * srv_ctx, con
   if (assuming_new_transaction(ctx, req)) {
     (void)OSSL_CMP_CTX_set1_transactionID(ctx, ((void *)0));
     if (!transaction_reinit(srv_ctx)) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 671, __func__), ERR_set_error)((58), (158), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 670, __func__), ERR_set_error)((58), (158), ((void *)0));
       goto err;
     }
   } else {
     if (ctx->transactionID == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 678, __func__), ERR_set_error)((58), (133), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 677, __func__), ERR_set_error)((58), (133), ((void *)0));
       goto err;
     }
     if (srv_ctx->polling && req_type != 25 && req_type != 23) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 684, __func__), ERR_set_error)((58), (104), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 683, __func__), ERR_set_error)((58), (104), ((void *)0));
       goto err;
     }
   }
   req_verified = ossl_cmp_msg_check_update(ctx, req, unprotected_exception, srv_ctx->acceptUnprotected);
-  if (ctx->secretValue != ((void *)0) && ctx->pkey != ((void *)0) && ossl_cmp_hdr_get_protection_nid(hdr) != 782)
+  if (ctx->secretValue != ((void *)0) && ctx->pkey != ((void *)0) && ossl_cmp_hdr_get_protection_nid(hdr) != 782) {
+    backup_secret = ctx->secretValue;
     ctx->secretValue = ((void *)0);
+  }
   if (!req_verified)
     goto err;
   if (req_type == 25) {
     if (srv_ctx->process_pollReq == ((void *)0))
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 699, __func__), ERR_set_error)((58), (101), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 700, __func__), ERR_set_error)((58), (101), ((void *)0));
     else
       rsp = process_pollReq(srv_ctx, req);
   } else {
@@ -1667,12 +1672,19 @@ c_fn OSSL_CMP_MSG * OSSL_CMP_SRV_process_request(OSSL_CMP_SRV_CTX * srv_ctx, con
     }
   }
   OSSL_CMP_CTX_print_errors(ctx);
-  ctx->secretValue = backup_secret;
+  if (backup_secret != ((void *)0)) {
+    if (ctx->secretValue == ((void *)0)) {
+      ctx->secretValue = backup_secret;
+    } else {
+      OPENSSL_cleanse(backup_secret->data, backup_secret->length);
+      ASN1_OCTET_STRING_free(backup_secret);
+    }
+  }
   rsp_type = rsp != ((void *)0) ? OSSL_CMP_MSG_get_bodytype(rsp) : 23;
   if (rsp != ((void *)0))
-    ossl_cmp_print_log(7, ctx, __func__, "crypto/cmp/cmp_server.c", 749, "DEBUG", "sending %s", ossl_cmp_bodytype_to_string(rsp_type));
+    ossl_cmp_print_log(7, ctx, __func__, "crypto/cmp/cmp_server.c", 757, "DEBUG", "sending %s", ossl_cmp_bodytype_to_string(rsp_type));
   else
-    ossl_cmp_print_log(3, ctx, __func__, "crypto/cmp/cmp_server.c", 751, "ERR", "%s", "cannot send proper CMP response");
+    ossl_cmp_print_log(3, ctx, __func__, "crypto/cmp/cmp_server.c", 759, "ERR", "%s", "cannot send proper CMP response");
   ctx->status = -2;
   switch (rsp_type) {
   case 1:
@@ -1696,11 +1708,11 @@ c_fn OSSL_CMP_MSG * OSSL_CMP_SRV_process_request(OSSL_CMP_SRV_CTX * srv_ctx, con
 c_fn OSSL_CMP_MSG * OSSL_CMP_CTX_server_perform(OSSL_CMP_CTX * client_ctx, const OSSL_CMP_MSG * req) {
   OSSL_CMP_SRV_CTX * srv_ctx = ((void *)0);
   if (client_ctx == ((void *)0) || req == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 794, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 802, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   if ((srv_ctx = OSSL_CMP_CTX_get_transfer_cb_arg(client_ctx)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 799, __func__), ERR_set_error)((58), (159), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_server.c", 807, __func__), ERR_set_error)((58), (159), ((void *)0));
     return ((void *)0);
   }
   return OSSL_CMP_SRV_process_request(srv_ctx, req);

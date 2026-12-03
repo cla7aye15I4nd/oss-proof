@@ -13,7 +13,11 @@ c_fwd struct stack_st;
 
 c_typedef struct stack_st OPENSSL_STACK;
 
+c_typedef void (*OPENSSL_sk_freefunc)(void *);
+
 c_proto void OPENSSL_sk_free(OPENSSL_STACK * arg0);
+
+c_proto void OPENSSL_sk_pop_free(OPENSSL_STACK * st, OPENSSL_sk_freefunc func);
 
 c_fwd struct asn1_string_st;
 
@@ -106,6 +110,15 @@ c_pp "__attribute__((unused))"
 c_fn static inline OPENSSL_STACK * ossl_check_X509_ATTRIBUTE_sk_type(struct stack_st_X509_ATTRIBUTE * sk) {
   return (OPENSSL_STACK *)sk;
 }
+
+c_typedef void (*sk_X509_ATTRIBUTE_freefunc)(X509_ATTRIBUTE *);
+
+c_pp "__attribute__((unused))"
+c_fn static inline OPENSSL_sk_freefunc ossl_check_X509_ATTRIBUTE_freefunc_type(sk_X509_ATTRIBUTE_freefunc fr) {
+  return (OPENSSL_sk_freefunc)fr;
+}
+
+c_proto extern void X509_ATTRIBUTE_free(X509_ATTRIBUTE * a);
 
 c_proto int X509at_get_attr_by_NID(const struct stack_st_X509_ATTRIBUTE * x, int nid, int lastpos);
 
@@ -246,7 +259,7 @@ c_fn const struct stack_st_X509_ATTRIBUTE * PKCS12_SAFEBAG_get0_attrs(const PKCS
 
 c_fn void PKCS12_SAFEBAG_set0_attrs(PKCS12_SAFEBAG * bag, struct stack_st_X509_ATTRIBUTE * attrs) {
   if (bag->attrib != attrs)
-    OPENSSL_sk_free(ossl_check_X509_ATTRIBUTE_sk_type(bag->attrib));
+    OPENSSL_sk_pop_free(ossl_check_X509_ATTRIBUTE_sk_type(bag->attrib), ossl_check_X509_ATTRIBUTE_freefunc_type(X509_ATTRIBUTE_free));
   bag->attrib = attrs;
 }
 

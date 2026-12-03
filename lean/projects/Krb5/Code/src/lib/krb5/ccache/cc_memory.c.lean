@@ -1243,8 +1243,10 @@ c_fn static krb5_error_code krb5_mcc_destroy(krb5_context context, krb5_ccache i
   krb5_mcc_data * d = id->data;
   krb5_boolean removed_from_table = 0;
   k5_cc_mutex_lock(context, &krb5int_mcc_mutex);
-  if (k5_hashtab_remove(mcc_hashtab, d->name, strlen(d->name)))
+  if (k5_hashtab_get(mcc_hashtab, d->name, strlen(d->name)) == d) {
+    k5_hashtab_remove(mcc_hashtab, d->name, strlen(d->name));
     removed_from_table = 1;
+  }
   k5_cc_mutex_unlock(context, &krb5int_mcc_mutex);
   k5_cc_mutex_lock(context, &d->lock);
   empty_mcc_cache(context, d);

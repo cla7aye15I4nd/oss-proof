@@ -78,6 +78,8 @@ c_proto void BIO_set_data(BIO * a, void * ptr);
 
 c_proto void * BIO_get_data(BIO * a);
 
+c_proto int BIO_method_type(const BIO * b);
+
 c_proto void BIO_set_init(BIO * a, int init);
 
 c_proto int BIO_read(BIO * b, void * data, int dlen);
@@ -445,6 +447,8 @@ c_fn int BIO_set_cipher(BIO * b, const EVP_CIPHER * c, const unsigned char * k, 
   BIO_ENC_CTX * ctx;
   BIO_callback_fn_ex callback_ex;
   long (*callback)(struct bio_st *, int, const char *, int, long, long) = ((void *)0);
+  if (b == ((void *)0) || BIO_method_type(b) != (10 | 512))
+    return 0;
   ctx = BIO_get_data(b);
   if (ctx == ((void *)0))
     return 0;

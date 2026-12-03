@@ -292,6 +292,7 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
     ∃ m' blk',
       m'.blocks b = some blk' ∧ blk'.kind = blk.kind ∧ blk'.size = 48 ∧ blk'.align = 8 ∧
       (∀ j < 48, ∃ u, blk'.bytes j = .byte u) ∧
+      ((List.range 4).map (fun j => blk'.bytes (16 + j)) = Mem.encodeInt .u32 255) ∧
       writeInitVal baseProg e m strBase b 0 (.const_ amfPropTy)
         (.list [
           .list [.expr (.lit 0 .i32 .none .dec none), .expr (.lit 0 .i32 .none .dec none)],
@@ -341,8 +342,31 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
   obtain ⟨blk5, hb5, hk5, _, hsz5, hal5⟩ := writeBytes_block_meta hb4 hw5
   have hall5 := writeBytes_preserves_allConcrete hb4 hw5 hb5 hall4 (hintC .i16 _)
   have hsz5' : blk5.size = 48 := hsz5.trans hsz4'
+  have htype255 : (List.range 4).map (fun j => blk5.bytes (16 + j)) = Mem.encodeInt .u32 255 := by
+    have h3eq := writeBytes_blocks_eq hb2 hw3
+    have h4eq := writeBytes_blocks_eq hb3 hw4
+    have h5eq := writeBytes_blocks_eq hb4 hw5
+    rw [h5eq] at hb5; cases hb5
+    rw [h4eq] at hb4; cases hb4
+    rw [h3eq] at hb3; cases hb3
+    apply List.ext_getElem
+    · simp [encodeInt_length]; rfl
+    · intro j hj1 hj2
+      simp only [List.getElem_map, List.getElem_range]
+      have hj4 : j < 4 := by simp at hj1; exact hj1
+      have h16 : (Int64.ofNat 16).toInt.toNat = 16 := rfl
+      have h24 : (Int64.ofNat 24).toInt.toNat = 24 := rfl
+      have h40 : (Int64.ofNat 40).toInt.toNat = 40 := rfl
+      have hl16 : (Mem.encodeInt .u32 255).length = 4 := encodeInt_length .u32 255
+      have hl24 : (Mem.encodeInt .u64 0).length = 8 := encodeInt_length .u64 0
+      have hl40 : (Mem.encodeInt .i16 0).length = 2 := encodeInt_length .i16 0
+      have hc5 : ¬ (40 ≤ 16 + j ∧ 16 + j < 40 + (Mem.encodeInt .i16 0).length) := by omega
+      have hc4 : ¬ (24 ≤ 16 + j ∧ 16 + j < 24 + (Mem.encodeInt .u64 0).length) := by omega
+      have hc3 : 16 ≤ 16 + j ∧ 16 + j < 16 + (Mem.encodeInt .u32 255).length := by omega
+      simp only [h40, h24, h16, hc5, hc4, hc3, and_self, ↓reduceIte, Nat.add_sub_cancel_left]
+      rw [List.getElem?_eq_getElem hj2, Option.getD_some]
   refine ⟨m5, blk5, hb5, hk5.trans (hk4.trans (hk3.trans (hk2.trans hk1))), hsz5',
-    hal5.trans hal4', fun j hj => hall5 j (hsz5' ▸ hj), ?_⟩
+    hal5.trans hal4', fun j hj => hall5 j (hsz5' ▸ hj), htype255, ?_⟩
   unfold writeInitVal
   simp only [CTy.unqual, tag_AMFObjectProperty, Int64.toInt_zero, Int.toNat_zero]
   unfold writeInitFields
@@ -452,7 +476,7 @@ theorem allocVarInit_amfPropInvalid_some {e : Env} {mem : Mem} {i n : Nat}
     (perm := .rw) (kind := .global) (init := fun _ => .byte 0) (by decide) (by decide)
   rw [hc]
   obtain ⟨rfl, blk1, hb1, _, hp1, hsz1, hal1, hby1⟩ := allocChecked_block_prop hc
-  obtain ⟨m', _, _, _, _, _, _, hwr⟩ := writeInit_amfProp_invalid (e := e) (strBase := fun _ => 0) (n := n)
+  obtain ⟨m', _, _, _, _, _, _, _, hwr⟩ := writeInit_amfProp_invalid (e := e) (strBase := fun _ => 0) (n := n)
     he_none hb1 hp1 hsz1 hal1 (fun j _ => ⟨0, by rw [hby1]⟩)
   dsimp only; rw [hwr]; exact ⟨_, rfl⟩
 
@@ -462,7 +486,8 @@ theorem allocVarInit_amfPropInvalid_prop {e : Env} {mem : Mem} {base strBase : N
     (ha : allocVarInit baseProg e mem base strBase i n amfTU_global_AMFProp_Invalid = some (bid, ty, mm, nn)) :
     bid ≠ 0 ∧ ty = .const_ amfPropTy ∧
     ∃ blk, mm.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧
-      blk.size = 48 ∧ blk.align = 8 ∧ (∀ j < 48, ∃ u, blk.bytes j = .byte u) := by
+      blk.size = 48 ∧ blk.align = 8 ∧ (∀ j < 48, ∃ u, blk.bytes j = .byte u) ∧
+      ((List.range 4).map (fun j => blk.bytes (16 + j)) = Mem.encodeInt .u32 255) := by
   rw [allocVarInit.eq_1] at ha
   simp only [amfTU_global_AMFProp_Invalid, resolveDeclTy, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy baseTags (.const_ amfPropTy)) = 48 := by cbv
@@ -474,7 +499,7 @@ theorem allocVarInit_amfPropInvalid_prop {e : Env} {mem : Mem} {base strBase : N
     rcases p with ⟨bid0, m1⟩
     rw [hc] at ha
     obtain ⟨rfl, blk1, hb1, hk1, hp1, hsz1, hal1, hby1⟩ := allocChecked_block_prop hc
-    obtain ⟨m', blk', hb', hk', hsz', hal', hall', hwr⟩ :=
+    obtain ⟨m', blk', hb', hk', hsz', hal', hall', htype', hwr⟩ :=
       writeInit_amfProp_invalid (e := e) (strBase := strBase) (n := n)
         he_none hb1 hp1 hsz1 hal1 (fun j _ => ⟨0, by rw [hby1]⟩)
     dsimp only at ha
@@ -482,7 +507,7 @@ theorem allocVarInit_amfPropInvalid_prop {e : Env} {mem : Mem} {base strBase : N
     have hro : (CTy.const_ amfPropTy).isReadOnly = true := rfl
     simp only [hro, ↓reduceIte] at ha
     obtain ⟨rfl, rfl, rfl, rfl⟩ := ha
-    exact ⟨hne0, rfl, { blk' with perm := .ro }, by simp [hb'], hk'.trans hk1, rfl, hsz', hal', hall'⟩
+    exact ⟨hne0, rfl, { blk' with perm := .ro }, by simp [hb'], hk'.trans hk1, rfl, hsz', hal', hall', htype'⟩
 
 private theorem readBytes16_of_writes {m0 m1 m2 : Mem} {b : BlockId} {blk0 blk1 blk2 : Block}
     {bs1 bs2 expected : List MemByte}
@@ -619,7 +644,8 @@ def AmfInit (prog : Prog) (env : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   (∃ b_pi blk_pi,
     b_pi ≠ 0 ∧ env.lookup "AMFProp_Invalid" = some (b_pi, .const_ amfPropTy) ∧
     m0.blocks b_pi = some blk_pi ∧ blk_pi.kind = .global ∧ blk_pi.perm = .ro ∧
-    blk_pi.size = 48 ∧ blk_pi.align = 8 ∧ ∀ j < 48, ∃ u, blk_pi.bytes j = .byte u) ∧
+    blk_pi.size = 48 ∧ blk_pi.align = 8 ∧ (∀ j < 48, ∃ u, blk_pi.bytes j = .byte u) ∧
+    (List.range 4).map (fun j => blk_pi.bytes (16 + j)) = Mem.encodeInt .u32 255) ∧
   (∃ b_oi blk_oi,
     b_oi ≠ 0 ∧ env.lookup "AMFObj_Invalid" = some (b_oi, .const_ amfObjTy) ∧
     m0.blocks b_oi = some blk_oi ∧ blk_oi.kind = .global ∧ blk_oi.perm = .ro ∧
