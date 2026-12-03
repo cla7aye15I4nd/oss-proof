@@ -1437,6 +1437,8 @@ c_fn static int json_to_etypes(k5_json_value v, krb5_enctype * * etypes_out) {
   array = v;
   len = k5_json_array_length(array);
   etypes = calloc(len + 1, (sizeof((*etypes))));
+  if (etypes == ((void *)0))
+    return -1;
   for (i = 0; i < len; i++) {
     n = check_element(array, i, 0);
     if (n == ((void *)0))
@@ -1575,6 +1577,8 @@ c_fn static int json_to_addresses(krb5_context context, k5_json_value v, krb5_ad
   array = v;
   len = k5_json_array_length(array);
   addrs = calloc(len + 1, (sizeof((*addrs))));
+  if (addrs == ((void *)0))
+    return -1;
   for (i = 0; i < len; i++) {
     if (json_to_address(k5_json_array_get(array, i), &addrs[i]))
       goto invalid;
@@ -1632,6 +1636,8 @@ c_fn static int json_to_authdata(krb5_context context, k5_json_value v, krb5_aut
   array = v;
   len = k5_json_array_length(array);
   authdata = calloc(len + 1, (sizeof((*authdata))));
+  if (authdata == ((void *)0))
+    return -1;
   for (i = 0; i < len; i++) {
     if (json_to_authdata_element(k5_json_array_get(array, i), &authdata[i]))
       goto invalid;
@@ -1657,9 +1663,9 @@ c_fn static int json_to_creds(krb5_context context, k5_json_value v, krb5_creds 
   array = v;
   if (k5_json_array_length(array) != 13)
     return -1;
-  if (json_to_principal(context, k5_json_array_get(array, 0), &creds->client))
+  if (json_to_principal(context, k5_json_array_get(array, 0), &creds->client) || creds->client == ((void *)0))
     goto invalid;
-  if (json_to_principal(context, k5_json_array_get(array, 1), &creds->server))
+  if (json_to_principal(context, k5_json_array_get(array, 1), &creds->server) || creds->server == ((void *)0))
     goto invalid;
   if (json_to_keyblock(k5_json_array_get(array, 2), &creds->keyblock))
     goto invalid;
@@ -1736,7 +1742,7 @@ c_fn static int json_to_ccache(krb5_context context, k5_json_value v, krb5_ccach
     return -1;
   if (krb5_cc_new_unique(context, "MEMORY", ((void *)0), &ccache))
     return -1;
-  if (json_to_principal(context, k5_json_array_get(array, 0), &princ))
+  if (json_to_principal(context, k5_json_array_get(array, 0), &princ) || princ == ((void *)0))
     goto invalid;
   ret = krb5_cc_initialize(context, ccache, princ);
   krb5_free_principal(context, princ);
@@ -1851,6 +1857,8 @@ c_fn OM_uint32 krb5_gss_import_cred(OM_uint32 * minor_status, gss_buffer_t token
     goto invalid;
   str = check_element(array, 0, 131);
   if (str == ((void *)0) || strcmp(k5_json_string_utf8(str), "K5C1") != 0)
+    goto invalid;
+  if (k5_json_get_tid(k5_json_array_get(array, 1)) != 129)
     goto invalid;
   if (json_to_kgcred(context, k5_json_array_get(array, 1), &cred))
     goto invalid;

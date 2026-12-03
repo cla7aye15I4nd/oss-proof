@@ -1601,6 +1601,7 @@ c_fn static krb5_responder_otp_challenge * codec_decode_challenge(krb5_context c
   if (chl != ((void *)0)) {
     for (i = 0; chl->tokeninfo != ((void *)0) && chl->tokeninfo[i] != ((void *)0); i++)
       free_tokeninfo(chl->tokeninfo[i]);
+    free(chl->service);
     free(chl->tokeninfo);
     free(chl);
   }
@@ -1612,15 +1613,17 @@ c_fn static krb5_error_code codec_decode_answer(krb5_context context, const char
   krb5_error_code retval;
   k5_json_value val = ((void *)0);
   krb5_int32 indx;
-  krb5_data tmp;
+  krb5_data tmp = empty_data();
   size_t i;
   if (answer == ((void *)0))
     return 74;
   retval = k5_json_decode(answer, &val);
   if (retval != 0)
     goto cleanup;
-  if (k5_json_get_tid(val) != 130)
+  if (k5_json_get_tid(val) != 130) {
+    retval = 22;
     goto cleanup;
+  }
   retval = codec_value_to_int32(val, "tokeninfo", &indx);
   if (retval != 0)
     goto cleanup;
@@ -1894,7 +1897,7 @@ c_fn static krb5_error_code prompt_for_token(krb5_context context, krb5_prompter
         return retval;
     }
   }
-  ((void)(sizeof((__assert_single_arg(ti != ((void *)0))))), __c_stmt_expr({ if (ti != ((void *)0)) { } else __assert_fail("ti != NULL", "preauth_otp.c", 797, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(ti != ((void *)0))))), __c_stmt_expr({ if (ti != ((void *)0)) { } else __assert_fail("ti != NULL", "preauth_otp.c", 800, __PRETTY_FUNCTION__); }));
   value = make_data(strdup(otpvalue), strlen(otpvalue));
   if (value.data == ((void *)0))
     return 12;

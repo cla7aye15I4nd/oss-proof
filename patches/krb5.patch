@@ -1,7 +1,7 @@
-From fbcaae737cb04ec614a21fe95c470b2066560be2 Mon Sep 17 00:00:00 2001
+From 5318c74a48aadfa9e284ddfe9ccee1443b7dcf08 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:14:15 -0800
-Subject: [PATCH 1/6] libkrad/attrset: fix size_t underflow heap overflow in
+Subject: [PATCH 01/12] libkrad/attrset: fix size_t underflow heap overflow in
  append_attr and short attribute underflow in kr_attrset_decode
 
 In append_attr(), the capacity check (attrlen > MAX_ATTRSETSIZE - *i - 2)
@@ -51,11 +51,11 @@ index d52622f..daedac9 100644
 2.53.0
 
 
-From 9e52d1c533bf935e7c3d36b9215ba07fabad4a57 Mon Sep 17 00:00:00 2001
+From 16c4c55ce4b99afd86000c849a86534a215bf613 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:14:41 -0800
-Subject: [PATCH 2/6] libkdb5: fix heap buffer over-reads and uint16 wraparound
- writes in mkey_aux and actkvno helpers
+Subject: [PATCH 02/12] libkdb5: fix heap buffer over-reads and uint16
+ wraparound writes in mkey_aux and actkvno helpers
 
 In krb5_dbe_lookup_mkey_aux(), the 2-byte version was decoded before checking
 tl_data_length >= sizeof(version), the loop decoded 8 bytes of tuple header
@@ -194,10 +194,10 @@ index 91638b5..80a6ec3 100644
 2.53.0
 
 
-From d4c02f137d9e373dd8e2e313e41ee257b25951aa Mon Sep 17 00:00:00 2001
+From ea3458637750712d3591c38bda3b14df2482e16b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:15:08 -0800
-Subject: [PATCH 3/6] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
+Subject: [PATCH 03/12] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
  import_name and NULL deref, dangling pointer, and error leaks in
  gss_import_sec_context
 
@@ -313,10 +313,10 @@ index 0c18f37..6d2c03d 100644
 2.53.0
 
 
-From 36d6568b898c69e78db1b1c64ba5f03fcb993ccb Mon Sep 17 00:00:00 2001
+From c21cd594698c8b79424ddca6ad1d5bfdad5b2dc4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:15:27 -0800
-Subject: [PATCH 4/6] libgssapi/generic: fix signed shift UB in
+Subject: [PATCH 04/12] libgssapi/generic: fix signed shift UB in
  g_display_major_status and generic_gss_oid_decompose
 
 In g_display_major_status(), LSBMASK(*message_context - 3) shifted signed int 1
@@ -429,10 +429,10 @@ index 0d65a95..5e945d1 100644
 2.53.0
 
 
-From 37d74a37ca5c5c35c029ef7d08becb12ecbd638b Mon Sep 17 00:00:00 2001
+From 72fe293944ef0eb2bc3424e96f8bb706945e48df Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:15:44 -0800
-Subject: [PATCH 5/6] libgssrpc: fix 1-element heap over-read in DynDelete,
+Subject: [PATCH 05/12] libgssrpc: fix 1-element heap over-read in DynDelete,
  shift/negation UB in svcauth_gss_check_call, and incompatible fn-ptr call in
  gssrpc__svcauth_gss
 
@@ -547,10 +547,10 @@ index 977c219..7a89bec 100644
 2.53.0
 
 
-From 7393382cb4bd4df3a23dd73da0546d05b1c5af79 Mon Sep 17 00:00:00 2001
+From 4bb3c9bebb640036f120a5f1cddc8911aacf4182 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:15:59 -0800
-Subject: [PATCH 6/6] libkrb5/profile: fix caller buffer leak in
+Subject: [PATCH 06/12] libkrb5/profile: fix caller buffer leak in
  krb5_unparse_name_ext and NULL deref in profile_flush_to_buffer
 
 In k5_unparse_name(), the buffer reuse branch for krb5_unparse_name_ext() and
@@ -618,6 +618,513 @@ index 54ae6e3..dc61584 100644
      return profile_flush_file_data_to_buffer(profile->first_file->data, buf);
  }
  
+-- 
+2.53.0
+
+
+From 515d76cc7ade35cc02f5ec9915def4d0e36a47f0 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 21:34:32 -0800
+Subject: [PATCH 07/12] libgssapi_krb5/import_cred: fix JSON type-confusion
+ heap OOB read and NULL principal derefs
+
+In krb5_gss_import_cred(), array element 1 was passed directly to json_to_kgcred() without verifying K5_JSON_TID_ARRAY, causing an 8-byte heap-buffer-overflow READ in k5_json_array_length() on tokens such as ["K5C1", null] (confirmed by Clang ASan).
+
+In json_to_ccache() and json_to_creds(), JSON null principals returned 0 with a NULL krb5_principal, causing immediate NULL pointer dereferences in krb5_copy_principal() via krb5_cc_initialize() and krb5_cc_store_cred() (confirmed by Clang ASan).
+
+Validate K5_JSON_TID_ARRAY before calling json_to_kgcred(), reject NULL principals in json_to_ccache() and json_to_creds(), and check calloc() allocations in json_to_etypes(), json_to_addresses(), and json_to_authdata().
+---
+ src/lib/gssapi/krb5/import_cred.c | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/src/lib/gssapi/krb5/import_cred.c b/src/lib/gssapi/krb5/import_cred.c
+index 0bea5e6..4e2785f 100644
+--- a/src/lib/gssapi/krb5/import_cred.c
++++ b/src/lib/gssapi/krb5/import_cred.c
+@@ -93,6 +93,8 @@ json_to_etypes(k5_json_value v, krb5_enctype **etypes_out)
+     array = v;
+     len = k5_json_array_length(array);
+     etypes = calloc(len + 1, sizeof(*etypes));
++    if (etypes == NULL)
++        return -1;
+     for (i = 0; i < len; i++) {
+         n = check_element(array, i, K5_JSON_TID_NUMBER);
+         if (n == NULL)
+@@ -264,6 +266,8 @@ json_to_addresses(krb5_context context, k5_json_value v,
+     array = v;
+     len = k5_json_array_length(array);
+     addrs = calloc(len + 1, sizeof(*addrs));
++    if (addrs == NULL)
++        return -1;
+     for (i = 0; i < len; i++) {
+         if (json_to_address(k5_json_array_get(array, i), &addrs[i]))
+             goto invalid;
+@@ -332,6 +336,8 @@ json_to_authdata(krb5_context context, k5_json_value v,
+     array = v;
+     len = k5_json_array_length(array);
+     authdata = calloc(len + 1, sizeof(*authdata));
++    if (authdata == NULL)
++        return -1;
+     for (i = 0; i < len; i++) {
+         if (json_to_authdata_element(k5_json_array_get(array, i),
+                                      &authdata[i]))
+@@ -365,11 +371,11 @@ json_to_creds(krb5_context context, k5_json_value v, krb5_creds *creds)
+         return -1;
+ 
+     if (json_to_principal(context, k5_json_array_get(array, 0),
+-                          &creds->client))
++                          &creds->client) || creds->client == NULL)
+         goto invalid;
+ 
+     if (json_to_principal(context, k5_json_array_get(array, 1),
+-                          &creds->server))
++                          &creds->server) || creds->server == NULL)
+         goto invalid;
+ 
+     if (json_to_keyblock(k5_json_array_get(array, 2), &creds->keyblock))
+@@ -473,7 +479,8 @@ json_to_ccache(krb5_context context, k5_json_value v, krb5_ccache *ccache_out,
+      * entry.*/
+     if (krb5_cc_new_unique(context, "MEMORY", NULL, &ccache))
+         return -1;
+-    if (json_to_principal(context, k5_json_array_get(array, 0), &princ))
++    if (json_to_principal(context, k5_json_array_get(array, 0), &princ) ||
++        princ == NULL)
+         goto invalid;
+     ret = krb5_cc_initialize(context, ccache, princ);
+     krb5_free_principal(context, princ);
+@@ -627,6 +634,8 @@ krb5_gss_import_cred(OM_uint32 *minor_status, gss_buffer_t token,
+     if (str == NULL ||
+         strcmp(k5_json_string_utf8(str), CRED_EXPORT_MAGIC) != 0)
+         goto invalid;
++    if (k5_json_get_tid(k5_json_array_get(array, 1)) != K5_JSON_TID_ARRAY)
++        goto invalid;
+     if (json_to_kgcred(context, k5_json_array_get(array, 1), &cred))
+         goto invalid;
+ 
+-- 
+2.53.0
+
+
+From 5e1cccef2129e4f7496f75568e0b96e7222257e7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 21:34:52 -0800
+Subject: [PATCH 08/12] libgssapi_krb5/k5unsealiov: fix NULL key deref and OOB
+ trailer pointer in kg_unseal_stream_iov
+
+In kg_unseal_stream_iov(), handling RFC 1964 token types (KG_TOK_WRAP_MSG, KG_TOK_MIC_MSG, KG_TOK_DEL_CTX) dereferenced ctx->enc->keyblock.enctype without checking ctx->enc == NULL || ctx->seq == NULL. Modern CFX (AES/Camellia) GSS contexts leave ctx->enc and ctx->seq NULL, so passing an RFC 1964 STREAM token to gss_unwrap_iov() triggered an immediate NULL pointer dereference (confirmed by Clang UBSan).
+
+Additionally, ttrailer->buffer.value was computed by subtracting ttrailer->buffer.length from stream->buffer.value + stream->buffer.length before verifying stream->buffer.length >= theader + tpadding + ttrailer, forming an out-of-bounds pointer before stream->buffer.value on short tokens.
+
+Validate ctx->enc/ctx->seq (and ctx->acceptor_subkey/ctx->subkey in the CFX branch) against NULL, and defer computing ttrailer->buffer.value until after the buffer length check.
+---
+ src/lib/gssapi/krb5/k5unsealiov.c | 25 +++++++++++++++++++++----
+ 1 file changed, 21 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/gssapi/krb5/k5unsealiov.c b/src/lib/gssapi/krb5/k5unsealiov.c
+index de79f30..25738c9 100644
+--- a/src/lib/gssapi/krb5/k5unsealiov.c
++++ b/src/lib/gssapi/krb5/k5unsealiov.c
+@@ -460,10 +460,19 @@ kg_unseal_stream_iov(OM_uint32 *minor_status,
+         unsigned int k5_headerlen = 0;
+         unsigned int k5_trailerlen = 0;
+ 
+-        if (ctx->have_acceptor_subkey)
++        if (ctx->have_acceptor_subkey) {
++            if (ctx->acceptor_subkey == NULL) {
++                major_status = GSS_S_DEFECTIVE_TOKEN;
++                goto cleanup;
++            }
+             enctype = ctx->acceptor_subkey->keyblock.enctype;
+-        else
++        } else {
++            if (ctx->subkey == NULL) {
++                major_status = GSS_S_DEFECTIVE_TOKEN;
++                goto cleanup;
++            }
+             enctype = ctx->subkey->keyblock.enctype;
++        }
+         conf_req_flag = ((ptr[0] & FLAG_WRAP_CONFIDENTIAL) != 0);
+         ec = conf_req_flag ? load_16_be(ptr + 2) : 0;
+         rrc = load_16_be(ptr + 4);
+@@ -492,13 +501,16 @@ kg_unseal_stream_iov(OM_uint32 *minor_status,
+             goto cleanup;
+ 
+         ttrailer->buffer.length = ec + (conf_req_flag ? 16 : 0 /* E(Header) */) + k5_trailerlen;
+-        ttrailer->buffer.value = (unsigned char *)stream->buffer.value +
+-            stream->buffer.length - ttrailer->buffer.length;
++        ttrailer->buffer.value = NULL;
+         break;
+     }
+     case KG_TOK_MIC_MSG:
+     case KG_TOK_WRAP_MSG:
+     case KG_TOK_DEL_CTX:
++        if (ctx->enc == NULL || ctx->seq == NULL) {
++            major_status = GSS_S_DEFECTIVE_TOKEN;
++            goto cleanup;
++        }
+         theader->buffer.length += ctx->cksum_size +
+             kg_confounder_size(context, ctx->enc->keyblock.enctype);
+ 
+@@ -536,6 +548,11 @@ kg_unseal_stream_iov(OM_uint32 *minor_status,
+         goto cleanup;
+     }
+ 
++    if (ttrailer->buffer.length > 0) {
++        ttrailer->buffer.value = (unsigned char *)stream->buffer.value +
++            stream->buffer.length - ttrailer->buffer.length;
++    }
++
+     /* setup data */
+     tdata->buffer.length = stream->buffer.length - ttrailer->buffer.length -
+         tpadding->buffer.length - theader->buffer.length;
+-- 
+2.53.0
+
+
+From 8bbd7364b483ffdd65be83423f371ee4f94e459e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 21:36:07 -0800
+Subject: [PATCH 09/12] libkrb5/authdata: fix heap OOB read in mspac_attr2type
+ and context leak in k5_internalize_authdata_context
+
+In mspac_attr2type(), length-delimited krb5_data attributes beginning with "urn:mspac:" were passed directly to strtoul() without NUL-termination or length bounds, causing a heap-buffer-overflow READ on non-NUL-terminated buffers (confirmed by Clang ASan via krb5_authdata_set_attribute()).
+
+In k5_internalize_authdata_context(), failing to unpack the trailing magic int32 returned without freeing the allocated krb5_authdata_context (confirmed by Clang LSan).
+
+Copy the numeric suffix with k5memdup0() and validate errno/range/full consumption in mspac_attr2type(), and free context on trailing-magic unpack failure in k5_internalize_authdata_context().
+---
+ src/lib/krb5/krb/authdata.c |  4 +++-
+ src/lib/krb5/krb/pac.c      | 19 +++++++++++++++----
+ 2 files changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/src/lib/krb5/krb/authdata.c b/src/lib/krb5/krb/authdata.c
+index 733370c..08b2e31 100644
+--- a/src/lib/krb5/krb/authdata.c
++++ b/src/lib/krb5/krb/authdata.c
+@@ -1236,8 +1236,10 @@ k5_internalize_authdata_context(krb5_context kcontext,
+     }
+ 
+     code = krb5_ser_unpack_int32(&ibuf, &bp, &remain);
+-    if (code != 0)
++    if (code != 0) {
++        krb5_authdata_context_free(kcontext, context);
+         return code;
++    }
+ 
+     if (ibuf != KV5M_AUTHDATA_CONTEXT) {
+         krb5_authdata_context_free(kcontext, context);
+diff --git a/src/lib/krb5/krb/pac.c b/src/lib/krb5/krb/pac.c
+index 35b55f3..59cbf2e 100644
+--- a/src/lib/krb5/krb/pac.c
++++ b/src/lib/krb5/krb/pac.c
+@@ -945,12 +945,23 @@ mspac_attr2type(const krb5_data *attr, uint32_t *type)
+     if (attr->length > STRLENOF("urn:mspac:") &&
+         strncasecmp(attr->data, "urn:mspac:", STRLENOF("urn:mspac:")) == 0)
+     {
+-        char *p = &attr->data[STRLENOF("urn:mspac:")];
+-        char *endptr;
++        size_t numlen = attr->length - STRLENOF("urn:mspac:");
++        char *copy, *endptr;
++        krb5_error_code ret;
++        unsigned long val;
+ 
+-        *type = strtoul(p, &endptr, 10);
+-        if (*type != 0 && *endptr == '\0')
++        copy = k5memdup0(&attr->data[STRLENOF("urn:mspac:")], numlen, &ret);
++        if (copy == NULL)
++            return ret;
++        errno = 0;
++        val = strtoul(copy, &endptr, 10);
++        if (errno == 0 && val != 0 && val <= UINT32_MAX &&
++            endptr == copy + numlen) {
++            free(copy);
++            *type = val;
+             return 0;
++        }
++        free(copy);
+     }
+ 
+     return ENOENT;
+-- 
+2.53.0
+
+
+From cf9df2c51978339cba555ddf7c2969de82621892 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 21:36:07 -0800
+Subject: [PATCH 10/12] libkrb5/preauth_otp: fix error-path leak in
+ codec_decode_challenge and uninit free in codec_decode_answer
+
+In codec_decode_challenge(), chl->service was allocated via strdup() before decoding tokenInfo, and the error cleanup path freed chl->tokeninfo and chl without freeing chl->service (confirmed by Clang LSan via krb5_responder_otp_get_challenge()).
+
+In codec_decode_answer(), non-object JSON jumped to cleanup with retval == 0 (reporting success), and krb5_data tmp was left uninitialized when "value" was absent, passing an uninitialized pointer to krb5_free_data_contents() if "pin" decoding failed.
+
+Free chl->service on error in codec_decode_challenge(), initialize tmp = empty_data(), and return EINVAL on non-object JSON in codec_decode_answer().
+---
+ src/lib/krb5/krb/preauth_otp.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/lib/krb5/krb/preauth_otp.c b/src/lib/krb5/krb/preauth_otp.c
+index 5b734a3..4ef163f 100644
+--- a/src/lib/krb5/krb/preauth_otp.c
++++ b/src/lib/krb5/krb/preauth_otp.c
+@@ -363,6 +363,7 @@ error:
+     if (chl != NULL) {
+         for (i = 0; chl->tokeninfo != NULL && chl->tokeninfo[i] != NULL; i++)
+             free_tokeninfo(chl->tokeninfo[i]);
++        free(chl->service);
+         free(chl->tokeninfo);
+         free(chl);
+     }
+@@ -379,7 +380,7 @@ codec_decode_answer(krb5_context context, const char *answer,
+     krb5_error_code retval;
+     k5_json_value val = NULL;
+     krb5_int32 indx;
+-    krb5_data tmp;
++    krb5_data tmp = empty_data();
+     size_t i;
+ 
+     if (answer == NULL)
+@@ -389,8 +390,10 @@ codec_decode_answer(krb5_context context, const char *answer,
+     if (retval != 0)
+         goto cleanup;
+ 
+-    if (k5_json_get_tid(val) != K5_JSON_TID_OBJECT)
++    if (k5_json_get_tid(val) != K5_JSON_TID_OBJECT) {
++        retval = EINVAL;
+         goto cleanup;
++    }
+ 
+     retval = codec_value_to_int32(val, "tokeninfo", &indx);
+     if (retval != 0)
+-- 
+2.53.0
+
+
+From 084e0134a5881b470431fcb3b1d6816cb9ccb564 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 21:36:27 -0800
+Subject: [PATCH 11/12] libgssrpc: fix 3-arg incompatible fn-ptr call UB in
+ xdr_rpc_gss_unwrap_data and error-path leaks in xdr_callmsg
+
+In xdr_rpc_gss_unwrap_data(), six calls to xdr_free((xdrproc_t)xdr_rpc_gss_buf, ...) invoked the 3-argument function xdr_rpc_gss_buf(XDR *, gss_buffer_t, u_int) through a 2-argument xdrproc_t function pointer, violating C99 6.3.2.3/8 and passing an uninitialized third argument (confirmed by Clang UBSan function-type-mismatch).
+
+In xdr_callmsg(), XDR_DECODE allocated cb_cred.oa_base and cb_verf.oa_base via mem_alloc() without NULL checks and returned FALSE on truncated or malformed call messages without freeing those allocations (confirmed by Clang LSan).
+
+Invoke xdr_rpc_gss_buf() directly with XDR_FREE in xdr_rpc_gss_unwrap_data(), and check mem_alloc() returns and free newly allocated oa_base buffers on decode error in xdr_callmsg().
+---
+ src/lib/rpc/authgss_prot.c | 15 ++++++++-------
+ src/lib/rpc/rpc_callmsg.c  | 30 ++++++++++++++++++++++++++----
+ 2 files changed, 34 insertions(+), 11 deletions(-)
+
+diff --git a/src/lib/rpc/authgss_prot.c b/src/lib/rpc/authgss_prot.c
+index 017fa9a..d40b68d 100644
+--- a/src/lib/rpc/authgss_prot.c
++++ b/src/lib/rpc/authgss_prot.c
+@@ -190,7 +190,7 @@ xdr_rpc_gss_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
+ 			gss_ctx_id_t ctx, gss_qop_t qop,
+ 			rpc_gss_svc_t svc, uint32_t seq)
+ {
+-	XDR		tmpxdrs;
++	XDR		tmpxdrs, fxdrs;
+ 	gss_buffer_desc	databuf, wrapbuf;
+ 	OM_uint32	maj_stat, min_stat;
+ 	uint32_t	seq_num;
+@@ -203,21 +203,22 @@ xdr_rpc_gss_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
+ 
+ 	memset(&databuf, 0, sizeof(databuf));
+ 	memset(&wrapbuf, 0, sizeof(wrapbuf));
++	fxdrs.x_op = XDR_FREE;
+ 
+ 	if (svc == RPCSEC_GSS_SVC_INTEGRITY) {
+ 		u_int mem_budget = GSSRPC_MAX_MESSAGE_SIZE;
+ 
+ 		/* Decode databody_integ. */
+ 		if (!xdr_rpc_gss_buf(xdrs, &databuf, mem_budget)) {
+-			xdr_free((xdrproc_t)xdr_rpc_gss_buf, &databuf);
++			(void)xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
+ 			log_debug("xdr decode databody_integ failed");
+ 			return (FALSE);
+ 		}
+ 		mem_budget -= databuf.length;
+ 		/* Decode checksum. */
+ 		if (!xdr_rpc_gss_buf(xdrs, &wrapbuf, mem_budget)) {
+-			xdr_free((xdrproc_t)xdr_rpc_gss_buf, &wrapbuf);
+-			xdr_free((xdrproc_t)xdr_rpc_gss_buf, &databuf);
++			(void)xdr_rpc_gss_buf(&fxdrs, &wrapbuf, 0);
++			(void)xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
+ 			log_debug("xdr decode checksum failed");
+ 			return (FALSE);
+ 		}
+@@ -227,7 +228,7 @@ xdr_rpc_gss_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
+ 		free(wrapbuf.value);
+ 
+ 		if (maj_stat != GSS_S_COMPLETE || qop_state != qop) {
+-			xdr_free((xdrproc_t)xdr_rpc_gss_buf, &databuf);
++			(void)xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
+ 			log_status("gss_verify_mic", maj_stat, min_stat);
+ 			return (FALSE);
+ 		}
+@@ -235,7 +236,7 @@ xdr_rpc_gss_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
+ 	else if (svc == RPCSEC_GSS_SVC_PRIVACY) {
+ 		/* Decode databody_priv. */
+ 		if (!xdr_rpc_gss_buf(xdrs, &wrapbuf, GSSRPC_MAX_MESSAGE_SIZE)) {
+-			xdr_free((xdrproc_t)xdr_rpc_gss_buf, &wrapbuf);
++			(void)xdr_rpc_gss_buf(&fxdrs, &wrapbuf, 0);
+ 			log_debug("xdr decode databody_priv failed");
+ 			return (FALSE);
+ 		}
+@@ -259,7 +260,7 @@ xdr_rpc_gss_unwrap_data(XDR *xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr,
+ 		    (*xdr_func)(&tmpxdrs, xdr_ptr));
+ 	XDR_DESTROY(&tmpxdrs);
+ 	if (svc == RPCSEC_GSS_SVC_INTEGRITY)
+-		xdr_free((xdrproc_t)xdr_rpc_gss_buf, &databuf);
++		(void)xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
+ 	else if (svc == RPCSEC_GSS_SVC_PRIVACY)
+ 		gss_release_buffer(&min_stat, &databuf);
+ 
+diff --git a/src/lib/rpc/rpc_callmsg.c b/src/lib/rpc/rpc_callmsg.c
+index 27d298f..4d8f9e2 100644
+--- a/src/lib/rpc/rpc_callmsg.c
++++ b/src/lib/rpc/rpc_callmsg.c
+@@ -101,6 +101,8 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
+ 	if (xdrs->x_op == XDR_DECODE) {
+ 		buf = (rpc_inline_t *) XDR_INLINE(xdrs, 8 * BYTES_PER_XDR_UNIT);
+ 		if (buf != NULL) {
++			bool_t cred_alloc = FALSE, verf_alloc = FALSE;
++
+ 			cmsg->rm_xid = IXDR_GET_LONG(buf);
+ 			cmsg->rm_direction = IXDR_GET_ENUM(buf, enum msg_type);
+ 			if (cmsg->rm_direction != CALL) {
+@@ -123,13 +125,17 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
+ 				if (oa->oa_base == NULL) {
+ 					oa->oa_base = (caddr_t)
+ 						mem_alloc(oa->oa_length);
++					if (oa->oa_base == NULL) {
++						return (FALSE);
++					}
++					cred_alloc = TRUE;
+ 				}
+ 				buf = (rpc_inline_t *)
+ 				   XDR_INLINE(xdrs, (int)RNDUP(oa->oa_length));
+ 				if (buf == NULL) {
+ 					if (xdr_opaque(xdrs, oa->oa_base,
+ 					    oa->oa_length) == FALSE) {
+-						return (FALSE);
++						goto decode_fail;
+ 					}
+ 				} else {
+ 					memmove(oa->oa_base, (caddr_t)buf,
+@@ -146,7 +152,7 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
+ 			if (buf == NULL) {
+ 				if (xdr_enum(xdrs, &oa->oa_flavor) == FALSE ||
+ 				    xdr_u_int(xdrs, &oa->oa_length) == FALSE) {
+-					return (FALSE);
++					goto decode_fail;
+ 				}
+ 			} else {
+ 				oa->oa_flavor = IXDR_GET_ENUM(buf, enum_t);
+@@ -154,18 +160,22 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
+ 			}
+ 			if (oa->oa_length) {
+ 				if (oa->oa_length > MAX_AUTH_BYTES) {
+-					return (FALSE);
++					goto decode_fail;
+ 				}
+ 				if (oa->oa_base == NULL) {
+ 					oa->oa_base = (caddr_t)
+ 						mem_alloc(oa->oa_length);
++					if (oa->oa_base == NULL) {
++						goto decode_fail;
++					}
++					verf_alloc = TRUE;
+ 				}
+ 				buf = (rpc_inline_t *)
+ 				   XDR_INLINE(xdrs, (int)RNDUP(oa->oa_length));
+ 				if (buf == NULL) {
+ 					if (xdr_opaque(xdrs, oa->oa_base,
+ 					    oa->oa_length) == FALSE) {
+-						return (FALSE);
++						goto decode_fail;
+ 					}
+ 				} else {
+ 					memmove(oa->oa_base, (caddr_t) buf,
+@@ -177,6 +187,18 @@ xdr_callmsg(XDR *xdrs, struct rpc_msg *cmsg)
+ 				}
+ 			}
+ 			return (TRUE);
++		decode_fail:
++			if (cred_alloc) {
++				mem_free(cmsg->rm_call.cb_cred.oa_base,
++					 cmsg->rm_call.cb_cred.oa_length);
++				cmsg->rm_call.cb_cred.oa_base = NULL;
++			}
++			if (verf_alloc) {
++				mem_free(cmsg->rm_call.cb_verf.oa_base,
++					 cmsg->rm_call.cb_verf.oa_length);
++				cmsg->rm_call.cb_verf.oa_base = NULL;
++			}
++			return (FALSE);
+ 		}
+ 	}
+ 	if (
+-- 
+2.53.0
+
+
+From 5776a45e7a138f57c004e0c7e53c05fef5640185 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 21:36:27 -0800
+Subject: [PATCH 12/12] libkadm5: fix shift-exponent UB in
+ krb5_flagnum_to_string and incompatible fn-ptr call UB in xdr_krb5_tl_data
+
+In krb5_flagnum_to_string(), 1UL << flagnum had no bounds check on flagnum, triggering negative and out-of-range shift-exponent UB for flagnum < 0 or flagnum >= 64 (confirmed by Clang UBSan).
+
+In xdr_krb5_tl_data(), the decode_fail cleanup path invoked xdr_krb5_tl_data(XDR *, krb5_tl_data **) through xdr_free((xdrproc_t)...) with incompatible parameter type void * (confirmed by Clang UBSan function-type-mismatch).
+
+Reject flagnum < 0 || flagnum >= 32 with EINVAL in krb5_flagnum_to_string(), and invoke xdr_krb5_tl_data() directly with XDR_FREE in xdr_krb5_tl_data().
+---
+ src/lib/kadm5/kadm_rpc_xdr.c | 6 ++++--
+ src/lib/kadm5/str_conv.c     | 2 ++
+ 2 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/lib/kadm5/kadm_rpc_xdr.c b/src/lib/kadm5/kadm_rpc_xdr.c
+index 7fe66c4..af8ce1f 100644
+--- a/src/lib/kadm5/kadm_rpc_xdr.c
++++ b/src/lib/kadm5/kadm_rpc_xdr.c
+@@ -305,6 +305,7 @@ bool_t xdr_krb5_tl_data(XDR *xdrs, krb5_tl_data **tl_data_head)
+      krb5_tl_data *tl = NULL, *tl2 = NULL;
+      bool_t more;
+      unsigned int len;
++     XDR fxdrs;
+ 
+      switch (xdrs->x_op) {
+      case XDR_FREE:
+@@ -366,8 +367,9 @@ bool_t xdr_krb5_tl_data(XDR *xdrs, krb5_tl_data **tl_data_head)
+      return TRUE;
+ 
+ decode_fail:
+-     xdr_free((xdrproc_t)xdr_krb5_tl_data, &tl);
+-     xdr_free((xdrproc_t)xdr_krb5_tl_data, &tl2);
++     fxdrs.x_op = XDR_FREE;
++     (void)xdr_krb5_tl_data(&fxdrs, &tl);
++     (void)xdr_krb5_tl_data(&fxdrs, &tl2);
+      return FALSE;
+ }
+ 
+diff --git a/src/lib/kadm5/str_conv.c b/src/lib/kadm5/str_conv.c
+index f2fae83..c493be1 100644
+--- a/src/lib/kadm5/str_conv.c
++++ b/src/lib/kadm5/str_conv.c
+@@ -207,6 +207,8 @@ krb5_flagnum_to_string(int flagnum, char **outstr)
+     const char *s = NULL;
+ 
+     *outstr = NULL;
++    if (flagnum < 0 || flagnum >= 32)
++        return EINVAL;
+     if ((unsigned int)flagnum < NOUTFLAGS)
+         s = outflags[flagnum];
+     if (s == NULL) {
 -- 
 2.53.0
 

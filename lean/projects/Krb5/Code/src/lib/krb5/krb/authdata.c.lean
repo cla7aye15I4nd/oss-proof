@@ -1938,8 +1938,10 @@ c_fn krb5_error_code k5_internalize_authdata_context(krb5_context kcontext, krb5
     return code;
   }
   code = krb5_ser_unpack_int32(&ibuf, &bp, &remain);
-  if (code != 0)
+  if (code != 0) {
+    krb5_authdata_context_free(kcontext, context);
     return code;
+  }
   if (ibuf != (-1760647364L)) {
     krb5_authdata_context_free(kcontext, context);
     return 22;

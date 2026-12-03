@@ -106,6 +106,9 @@ c_proto extern int strncasecmp(const char * __s1, const char * __s2, size_t __n)
 c_pp "extern void explicit_bzero(void *, size_t) __attribute__((nothrow, nonnull(1)));"
 c_proto extern void explicit_bzero(void * __s, size_t __n);
 
+c_pp "extern int * __errno_location(void) __attribute__((nothrow, const));"
+c_proto extern int * __errno_location(void);
+
 c_typedef __uint8_t uint8_t;
 
 c_typedef __uint16_t uint16_t;
@@ -1861,11 +1864,22 @@ c_fn static krb5_error_code mspac_attr2type(const krb5_data * attr, uint32_t * t
     }
   }
   if (attr->length > ((sizeof((("urn:mspac:")))) - 1) && strncasecmp(attr->data, "urn:mspac:", ((sizeof((("urn:mspac:")))) - 1)) == 0) {
-    char * p = &attr->data[((sizeof((("urn:mspac:")))) - 1)];
+    size_t numlen = attr->length - ((sizeof((("urn:mspac:")))) - 1);
+    char * copy;
     char * endptr;
-    *type = strtoul(p, &endptr, 10);
-    if (*type != 0 && *endptr == '\x00')
+    krb5_error_code ret;
+    unsigned long val;
+    copy = k5memdup0(&attr->data[((sizeof((("urn:mspac:")))) - 1)], numlen, &ret);
+    if (copy == ((void *)0))
+      return ret;
+    (*__errno_location()) = 0;
+    val = strtoul(copy, &endptr, 10);
+    if ((*__errno_location()) == 0 && val != 0 && val <= (4294967295U) && endptr == copy + numlen) {
+      free(copy);
+      *type = val;
       return 0;
+    }
+    free(copy);
   }
   return 2;
 }
@@ -2069,8 +2083,8 @@ c_fn static krb5_error_code mspac_copy(krb5_context context, krb5_authdata_conte
   struct mspac_context * srcctx = (struct mspac_context *)request_context;
   struct mspac_context * dstctx = (struct mspac_context *)dst_request_context;
   krb5_error_code ret = 0;
-  ((void)(sizeof((__assert_single_arg(dstctx != ((void *)0))))), __c_stmt_expr({ if (dstctx != ((void *)0)) { } else __assert_fail("dstctx != NULL", "pac.c", 1252, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(dstctx->pac == ((void *)0))))), __c_stmt_expr({ if (dstctx->pac == ((void *)0)) { } else __assert_fail("dstctx->pac == NULL", "pac.c", 1253, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(dstctx != ((void *)0))))), __c_stmt_expr({ if (dstctx != ((void *)0)) { } else __assert_fail("dstctx != NULL", "pac.c", 1263, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(dstctx->pac == ((void *)0))))), __c_stmt_expr({ if (dstctx->pac == ((void *)0)) { } else __assert_fail("dstctx->pac == NULL", "pac.c", 1264, __PRETTY_FUNCTION__); }));
   if (srcctx->pac != ((void *)0))
     ret = copy_pac(context, srcctx->pac, &dstctx->pac);
   return ret;
