@@ -151,6 +151,8 @@ def mapExprFrame (π : BlockPerm) : ExprFrame → ExprFrame
   | .assignRhsF op b o lty => .assignRhsF op (π b) o lty
   | .callArgF sym fnTy done todo =>
       .callArgF sym fnTy (done.map fun (v, ty) => (mapVal π v, ty)) todo
+  | .compInitF ty buf off fty todo =>
+      .compInitF ty (buf.map (mapByte π)) off fty todo
   | f => f
 
 @[simp] theorem mapExprFrame_id (f : ExprFrame) : mapExprFrame .id f = f := by
@@ -217,6 +219,7 @@ def ExprFrameIn (P : BlockId → Prop) : ExprFrame → Prop
   | .indexIdxF _ p _ => ValIn P p
   | .assignRhsF _ b _ _ => P b
   | .callArgF _ _ done _ => ∀ v ty, (v, ty) ∈ done → ValIn P v
+  | .compInitF _ buf _ _ _ => ∀ mb ∈ buf, ByteIn P mb
   | _ => True
 
 def ExprStateIn (P : BlockId → Prop) : ExprState → Prop
@@ -297,6 +300,9 @@ theorem mapExprFrame_agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
     refine List.map_congr_left (fun p hm => ?_)
     rcases p with ⟨v, ty⟩
     simp [mapVal_agree h (hf v ty hm)]
+  | compInitF ty buf off fty todo =>
+    simp only [mapExprFrame, ExprFrame.compInitF.injEq, true_and, and_true]
+    exact List.map_congr_left (fun mb hm => mapByte_agree h (hf mb hm))
   | _ => rfl
 
 theorem mapExprState_agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
@@ -895,6 +901,10 @@ theorem MemSim.castVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem
         | int _ _ | null | ptr _ _ | fnPtr _ =>
           simp only [hu, Option.some.injEq] at hc ⊢; subst hc; rfl
         | _ => simp [hu] at hc
+      | flt fk =>
+        cases fk <;> cases v <;> simp only [hu, mapVal, Option.some.injEq] at hc ⊢ <;>
+          try (cases hc; done)
+        all_goals (subst hc; rfl)
       | _ => simp [hu] at hc
 
 theorem MemSim.coerceCallArgs {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
@@ -1065,6 +1075,18 @@ theorem MemSim.readVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem
       simp only [hbu, Bool.false_eq_true, ↓reduceIte] at hr ⊢
       rw [opt_bind_eq_some] at hr; obtain ⟨k, hk, hr⟩ := hr
       rw [hk, opt_bind_some]; exact hbody k hr
+  | flt fk =>
+    simp only [hu] at hr ⊢
+    rw [opt_bind_eq_some] at hr; obtain ⟨ik, hik, hr⟩ := hr
+    rw [opt_bind_eq_some] at hr; obtain ⟨blk, hb, hr⟩ := hr
+    rw [opt_guard_bind_eq_some] at hr; obtain ⟨hal, hr⟩ := hr
+    rw [opt_bind_eq_some] at hr; obtain ⟨bs, hrb', hr⟩ := hr
+    rw [opt_bind_eq_some] at hr; obtain ⟨bv, hd, hr⟩ := hr
+    cases hr
+    obtain ⟨_, hrb⟩ := hsim.blocks_some hb
+    have hal' : Mem.isAligned (mapBlock π blk) off ik.align = true := hal
+    rw [hik, opt_bind_some, hrb, opt_bind_some, opt_guard_true hal', opt_bind_some,
+      hsim.readBytes hrb', opt_bind_some, decodeInt_mapByte, hd, opt_bind_some]; rfl
   | _ => simp [hu] at hr
 
 theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
@@ -1190,6 +1212,16 @@ theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr 
           MemByte.byte (UInt8.ofNat (raw >>> (8 * i))) := by
       simp [List.map_map, Function.comp_def, mapByte]
     rw [hmb] at hwr'
+    exact ⟨mr', hwr', hrest⟩
+  | flt fk =>
+    simp only [hu] at hw ⊢
+    rw [opt_bind_eq_some] at hw; obtain ⟨ik, hik, hw⟩ := hw
+    rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
+    rw [opt_bind_eq_some] at hw; obtain ⟨⟨_, iv⟩, hv, hw⟩ := hw
+    have hal' : Mem.isAligned (mapBlock π blk) off ik.align = true := hal
+    rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+    obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
+    rw [encodeInt_mapByte] at hwr'
     exact ⟨mr', hwr', hrest⟩
   | _ => simp [hu] at hw
 
@@ -1444,7 +1476,7 @@ theorem MemSim.writePlace {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' m
       obtain ⟨mr', hwr', hrest⟩ := hsim.writeVal hw
       exact ⟨mr', by rw [hwr', opt_bind_some]; rfl, hrest⟩
     cases hu : ty.unqual with
-    | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool =>
+    | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool | flt _ =>
       simp only [hu] at h ⊢
       rw [opt_bind_eq_some] at h; obtain ⟨cv, hc, h⟩ := h
       obtain ⟨mr', hmr', hrest⟩ := hfinish cv h
@@ -1480,6 +1512,118 @@ theorem MemSim.writePlace {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' m
       exact hfinish v h
 
 /-! ## 5. `stepExprPure` and `stepDet` Equivariance -/
+
+private theorem spliceBytes_mapByte (π : BlockPerm) (buf : List MemByte) (off : Nat) (bs : List MemByte) :
+    Sem.spliceBytes (buf.map (mapByte π)) off (bs.map (mapByte π)) =
+      (Sem.spliceBytes buf off bs).map (List.map (mapByte π)) := by
+  unfold Sem.spliceBytes
+  simp only [List.length_map]
+  split
+  · simp [List.map_append, List.map_take, List.map_drop]
+  · rfl
+
+private theorem MemSim.encodeResBytes {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
+    (hsim : MemSim π hidden ms mr) {tags : TypeEnv} {buf buf' : List MemByte} {off : Nat}
+    {ty : CTy} {rv : ExprRes}
+    (he : Sem.encodeResBytes tags ms buf off ty rv = some buf') :
+    Sem.encodeResBytes tags mr (buf.map (mapByte π)) off ty (mapExprRes π rv) =
+      some (buf'.map (mapByte π)) := by
+  unfold Sem.encodeResBytes at he ⊢
+  cases rv with
+  | lval _ _ _ => cases he
+  | structVal bs _ =>
+    simp only [mapExprRes, List.length_map] at he ⊢
+    split at he
+    · rename_i hlen; simp only [hlen, ↓reduceIte, spliceBytes_mapByte, he, Option.map_some]
+    · cases he
+  | rval v _ =>
+    simp only [mapExprRes] at he ⊢
+    rw [Option.bind_eq_some_iff] at he ⊢
+    obtain ⟨bs, hbs, hsp⟩ := he
+    refine ⟨bs.map (mapByte π), ?_, by rw [spliceBytes_mapByte, hsp]; rfl⟩
+    cases hu : ty.unqual with
+    | int _ | enumTy _ _ =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨k, hk, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
+      rw [hk, opt_bind_some, hsim.castVal hc, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+      exact congrArg Option.some (Eq.symm (encodeInt_mapByte ..))
+    | ptr _ =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
+      rw [hsim.castVal hc, opt_bind_some]
+      cases cv with
+      | null => cases hbs; rfl
+      | ptr pb po => cases hbs; exact congrArg Option.some (Eq.symm (encodePtr_mapByte ..))
+      | _ => cases hbs
+    | fnPtr _ _ _ =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
+      rw [hsim.castVal hc, opt_bind_some]
+      cases cv with
+      | null => cases hbs; rfl
+      | fnPtr s => cases hbs; exact congrArg Option.some (Eq.symm (encodeFnPtr_mapByte ..))
+      | _ => cases hbs
+    | bool =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
+      rw [valAsInt?_mapVal, hv, opt_bind_some]
+      exact congrArg Option.some (Eq.symm (encodeInt_mapByte ..))
+    | flt k =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨ik, hik, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
+      rw [hik, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+      exact congrArg Option.some (Eq.symm (encodeInt_mapByte ..))
+    | vaList =>
+      simp only [hu] at hbs ⊢
+      cases v with
+      | vaList f =>
+        cases f <;> simp only [mapVal] at hbs ⊢
+        · cases hbs
+        · cases hbs; simp [mapByte]
+      | _ => simp at hbs
+    | bitField base w sh =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨k, hk, hbs⟩ := hbs
+      rw [opt_guard_bind_eq_some] at hbs; obtain ⟨hg1, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs
+      rw [opt_guard_bind_eq_some] at hbs; obtain ⟨hg2, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨oldRaw, hd, hbs⟩ := hbs; cases hbs
+      have hslice : ((buf.map (mapByte π)).drop off).take ((sh + w + 7) / 8) =
+          ((buf.drop off).take ((sh + w + 7) / 8)).map (mapByte π) := by
+        simp [List.map_drop, List.map_take]
+      have hlen : (buf.map (mapByte π)).length = buf.length := List.length_map ..
+      rw [hk, opt_bind_some, opt_guard_true hg1, opt_bind_some, valAsInt?_mapVal, hv,
+        opt_bind_some, hlen, opt_guard_true hg2, opt_bind_some, hslice,
+        decodeInt_go_mapByte, hd, opt_bind_some]
+      simp [List.map_map, Function.comp_def, mapByte]
+    | _ => simp [hu] at hbs
+
+private theorem stepCompInit_map (π : BlockPerm) (ty : CTy) (buf : List MemByte)
+    (fs : List ExprFrame) (ms mr : Mem) (mods : ModSet)
+    (todo : List (Nat × CTy × Sum CExpr (List UInt8)))
+    {es' : ExprState} {ms' : Mem} {mods' : ModSet}
+    (h : Sem.stepCompInit ty buf fs ms mods todo = some (es', ms', mods')) :
+    ms' = ms ∧ mods' = mods ∧
+    Sem.stepCompInit ty (buf.map (mapByte π)) (fs.map (mapExprFrame π)) mr (mapModSet π mods) todo =
+      some (mapExprState π es', mr, mapModSet π mods) := by
+  induction todo generalizing buf with
+  | nil =>
+    cases h; exact ⟨rfl, rfl, rfl⟩
+  | cons hd tl ih =>
+    rcases hd with ⟨off, fty, item⟩
+    cases item with
+    | inl e =>
+      cases h; exact ⟨rfl, rfl, rfl⟩
+    | inr bs =>
+      unfold Sem.stepCompInit at h ⊢
+      rw [opt_bind_eq_some] at h; obtain ⟨buf1, hsp, h⟩ := h
+      have hmb : (bs.map MemByte.byte).map (mapByte π) = bs.map MemByte.byte := by
+        simp [List.map_map, Function.comp_def, mapByte]
+      rw [← hmb, spliceBytes_mapByte, hsp, Option.map_some, opt_bind_some]
+      exact ih buf1 h
 
 theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
     {prog : Prog} {cfg : PointerConfig} (hnoZero : cfg.allowAddZeroAny = false)
@@ -1564,6 +1708,30 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
         refine ⟨mr', ?_, hsim', hhid, hnxt⟩
         rw [lookup_mapEnv, hl, Option.map_some, opt_bind_some, opt_guard_true hva, opt_bind_some,
           hwr', opt_bind_some]; rfl
+      | compoundLit ty iv =>
+        unfold Sem.stepExprPure at h ⊢
+        simp only [mapExprState] at h ⊢
+        cases hu : ty.unqual with
+        | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | array _ _ =>
+          simp only [hu] at h ⊢
+          rw [opt_bind_eq_some] at h; obtain ⟨todo, hfl, hsc⟩ := h
+          obtain ⟨rfl, rfl, hsc'⟩ := stepCompInit_map π ty _ fs ms mr mods todo hsc
+          have hrep : (List.replicate (sizeofTy prog.tags ty) (MemByte.byte 0)).map (mapByte π) =
+              List.replicate (sizeofTy prog.tags ty) (MemByte.byte 0) := by
+            simp [List.map_replicate, mapByte]
+          rw [hrep] at hsc'
+          rw [hfl, opt_bind_some]
+          exact ⟨mr, hsc', hsim, fun _ _ => rfl, rfl⟩
+        | _ =>
+          simp only [hu] at h ⊢
+          cases iv with
+          | expr e => cases h; exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
+          | list xs =>
+            cases xs with
+            | nil => cases h; exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
+            | cons x xs' =>
+              cases x <;> cases xs' <;> (try cases h) <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
+          | _ => cases h
       | _ =>
         unfold Sem.stepExprPure at h ⊢; dsimp only [mapExprState, mapExprFrame] at *
         cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
@@ -1753,6 +1921,13 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
         | nil => cases h
         | cons arg tl =>
           cases h; exact ⟨mr, by simp [mapExprState, mapExprFrame, mapExprRes], hsim, fun _ _ => rfl, rfl⟩
+      | compInitF ty buf off fty rest =>
+        unfold Sem.stepExprPure at h ⊢
+        simp only [mapExprState, mapExprFrame, List.map_cons] at h ⊢
+        rw [opt_bind_eq_some] at h; obtain ⟨buf', he, hsc⟩ := h
+        obtain ⟨rfl, rfl, hsc'⟩ := stepCompInit_map π ty buf' _ ms mr mods rest hsc
+        rw [hsim.encodeResBytes he, opt_bind_some]
+        exact ⟨mr, hsc', hsim, fun _ _ => rfl, rfl⟩
 
 /-! ### Continuation Unwinding Equivariance -/
 
@@ -2119,10 +2294,30 @@ theorem stepDet_sim {prog : Prog} {cfg : PointerConfig}
         | returnVal =>
           cases rv with
           | lval _ _ _ => unfold stepDet at hd; simp at hd
-          | structVal _ _ => unfold stepDet at hd; simp at hd
+          | structVal bs _ =>
+            unfold stepDet at hd
+            cases hsu : k.topRetTy.unqual with
+            | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+              simp only [hsu] at hd
+              by_cases hlen : (bs.length == sizeofTy prog.tags k.topRetTy) = true
+              · simp only [hlen, ↓reduceIte, Option.some.injEq] at hd; subst hd
+                cases hu : Sem.unwindReturn ms blks k with
+                | none =>
+                  have hun := hsim.unwindReturn_none hblks hk hu
+                  obtain ⟨hsim1, hhid1⟩ := hsim.freeStack hblks
+                  refine ⟨rfl, mr.freeStack (blks.map π), ?_, hsim1, hhid1, rfl⟩
+                  unfold stepDet
+                  simp [mapControl, mapExprState, mapExprRes, mapVal, topRetTy_mapCont, hsu, hlen, hun]
+                | some res =>
+                  rcases res with ⟨re, rb, rt, ms', fs', rctx, rk⟩
+                  obtain ⟨mr', hur, hsim', hhid', hnxt'⟩ := hsim.unwindReturn_some hblks hk hu
+                  refine ⟨rfl, mr', ?_, hsim', hhid', hnxt'⟩
+                  unfold stepDet
+                  simp [mapControl, mapExprState, mapExprRes, mapModSet, topRetTy_mapCont, hsu, hlen, hur]
+              · simp [hlen] at hd
+            | _ => simp [hsu] at hd
           | rval v ty =>
             unfold stepDet at hd
-            simp only [Option.bind_some] at hd
             by_cases hvd : k.topRetTy.isVoid = true
             · simp only [hvd, ↓reduceIte, Option.some.injEq] at hd
               subst hd
@@ -2325,7 +2520,10 @@ theorem stepDet_sim {prog : Prog} {cfg : PointerConfig}
               simp only [hi, Option.some.injEq] at hd; subst hd
               refine ⟨rfl, mr, ?_, hsim, fun _ _ => rfl, rfl⟩
               unfold stepDet; simp [mapControl, mapExprState, mapModSet, hst, hi]
-            | _ => simp [hi] at hd
+            | _ =>
+              simp only [hi, Option.some.injEq] at hd; subst hd
+              refine ⟨rfl, mr, ?_, hsim, fun _ _ => rfl, rfl⟩
+              unfold stepDet; simp [mapControl, mapExprState, mapModSet, hst, hi]
     | block ss =>
       cases ss with
       | nil => cases hd; exact ⟨rfl, mr, rfl, hsim, fun _ _ => rfl, rfl⟩

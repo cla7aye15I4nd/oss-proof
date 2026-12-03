@@ -1574,8 +1574,16 @@ theorem readVal_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off :
     | none => rfl
     | some blk => simp only [hrb]
   | vaList | bitField _ _ _ | bool => simp only [hrb]
+  | flt fk =>
+    simp only [heq, bind, Option.bind]
+    cases Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      cases m1.blocks b with
+      | none => rfl
+      | some blk => simp only [hrb]
   | array _ _ | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 theorem readPlace_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {mods : ModSet} {w : Want}
     {b : BlockId} {off : Int64} {ty : CTy}
@@ -1925,8 +1933,20 @@ theorem writeVal_eq_of_blocks_eq {m1 m2 m1' : Mem} {b : BlockId} {off : Int64} {
         | some p =>
           simp only [hvi] at hw
           exact writeBytes_eq_of_blocks_eq heq hw
+      | flt fk =>
+        simp only [hu] at hw ⊢
+        cases hik : Sem.fltIntKind? fk with
+        | none => simp [hik] at hw
+        | some ik =>
+          simp only [hik] at hw ⊢
+          by_cases ha : Mem.isAligned blk off ik.align = true
+          · simp only [ha, guard_true] at hw ⊢
+            cases hvi : Sem.valAsInt? v with
+            | none => simp [hvi] at hw
+            | some p => simp only [hvi] at hw ⊢; exact writeBytes_eq_of_blocks_eq heq hw
+          · simp [ha, guard] at hw
       | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-      | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
+      | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
         simp [hu] at hw
 
 namespace Refines

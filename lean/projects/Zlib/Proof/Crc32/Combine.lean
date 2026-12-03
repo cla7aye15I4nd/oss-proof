@@ -671,7 +671,7 @@ private theorem wp_return_pure {prog cfg ext Q e innerEnv innerBlks m0 callBlks 
       some (.next (.running (.expr (.ret (.rval cv fnRetTy) fs) ctx [])
         env blks ((m_cur.freeStack innerBlks).freeStack callBlks) os k)) := by
     unfold Sem.stepDet
-    simp only [htop, hnv, Bool.false_eq_true, ↓reduceIte, hcast, hretUnw, Option.bind_some, Option.map_some]
+    simp only [htop, hnv, Bool.false_eq_true, ↓reduceIte, hcast, hretUnw, Option.map_some]
   exact WPTerm.of_det rfl (he (WPTerm.of_det hstep (hcont cv _ hro rfl rfl)))
 
 /-! ## 5. Helper & Combine Proofs (`multmodp`, `x2nmodp`, `crc32_combine*`) -/
@@ -1529,7 +1529,7 @@ private theorem wp_return_val_u64 {prog cfg ext Q innerEnv innerBlks m0 callBlks
       some (.next (.running (.expr (.ret (.rval (.int .u64 v) fnRetTy) fs) ctx [])
         env blks ((m_cur.freeStack innerBlks).freeStack callBlks) os k)) := by
     unfold Sem.stepDet
-    simp only [htop, hnv, Bool.false_eq_true, ↓reduceIte, hcast, hretUnw, Option.bind_some, Option.map_some]
+    simp only [htop, hnv, Bool.false_eq_true, ↓reduceIte, hcast, hretUnw, Option.map_some]
   exact WPTerm.of_det hstep (hcont _ hro rfl)
 
 private theorem argsWellTyped_i64 {prog : Prog} {paramTys : List CTy} {args : List Val}

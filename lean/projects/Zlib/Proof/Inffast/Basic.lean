@@ -162,6 +162,9 @@ private theorem readNatField?_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId} 
           · simp [valid, guard, Mem.readBytes, hb] at hr
           · simp [valid, guard, failure] at hr
         | _ => simp [hbu, CTy.intKind?] at hr
+      | flt fk =>
+        simp [hq, hb] at hr
+        cases hf : Sem.fltIntKind? fk <;> simp [hf] at hr
       | _ => simp [hq, CTy.unqual, CTy.intKind?, hb, Mem.readBytes] at hr
     | some blk => exact ⟨blk, rfl⟩
 

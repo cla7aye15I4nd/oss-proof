@@ -830,24 +830,108 @@ theorem ExprResRef.agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
   | lval b o ty => rw [h b hin]; exact .lval b o ty
   | structVal ty hl => exact .structVal ty (byteRefines_list_agree h hl hin)
 
+inductive ExprFrameRef (π : BlockPerm) : ExprFrame → ExprFrame → Prop where
+  | map (f : ExprFrame) : ExprFrameRef π f (mapExprFrame π f)
+  | compInitF (ty : CTy) {bufs bufr : List MemByte} (off : Nat) (fty : CTy)
+      (todo : List (Nat × CTy × Sum CExpr (List UInt8)))
+      (href : BytesRef π bufs bufr) :
+      ExprFrameRef π (.compInitF ty bufs off fty todo) (.compInitF ty bufr off fty todo)
+
+theorem ExprFrameRef.agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
+    (h : ∀ b, P b → π1 b = π2 b) {fs fr : ExprFrame}
+    (href : ExprFrameRef π1 fs fr) (hin : ExprFrameIn P fs) : ExprFrameRef π2 fs fr := by
+  cases href with
+  | map => rw [mapExprFrame_agree h hin]; exact .map fs
+  | compInitF ty off fty todo hl => exact .compInitF ty off fty todo (byteRefines_list_agree h hl hin)
+
+theorem ExprFrameRef.inv_compInit {π : BlockPerm} {ty : CTy} {bufs : List MemByte} {off : Nat}
+    {fty : CTy} {todo : List (Nat × CTy × Sum CExpr (List UInt8))} {fr : ExprFrame}
+    (hf : ExprFrameRef π (.compInitF ty bufs off fty todo) fr) :
+    ∃ bufr, fr = .compInitF ty bufr off fty todo ∧ BytesRef π bufs bufr := by
+  cases hf with
+  | map _ => exact ⟨_, rfl, byteRefines_list_map π bufs⟩
+  | compInitF _ _ _ _ href => exact ⟨_, rfl, href⟩
+
+inductive FramesRef (π : BlockPerm) : List ExprFrame → List ExprFrame → Prop where
+  | nil : FramesRef π [] []
+  | cons {x y xs ys} : ExprFrameRef π x y → FramesRef π xs ys → FramesRef π (x :: xs) (y :: ys)
+
+theorem framesRef_map (π : BlockPerm) (fs : List ExprFrame) :
+    FramesRef π fs (fs.map (mapExprFrame π)) := by
+  induction fs with
+  | nil => exact .nil
+  | cons f rest ih => exact .cons (.map f) ih
+
+theorem framesRef_agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
+    (h : ∀ b, P b → π1 b = π2 b) {fss fsr : List ExprFrame}
+    (href : FramesRef π1 fss fsr) (hin : ∀ f ∈ fss, ExprFrameIn P f) :
+    FramesRef π2 fss fsr := by
+  induction href with
+  | nil => exact .nil
+  | cons h1 _ ih =>
+    exact .cons (h1.agree h (hin _ (by simp))) (ih (fun f hm => hin f (by simp [hm])))
+
 inductive ExprStateRef (π : BlockPerm) : ExprState → ExprState → Prop where
-  | eval (w : Want) (e : CExpr) (fs : List ExprFrame) :
-      ExprStateRef π (.eval w e fs) (.eval w e (fs.map (mapExprFrame π)))
-  | ret {rs rr : ExprRes} (fs : List ExprFrame) (href : ExprResRef π rs rr) :
-      ExprStateRef π (.ret rs fs) (.ret rr (fs.map (mapExprFrame π)))
+  | eval (w : Want) (e : CExpr) {fss fsr : List ExprFrame} (hfs : FramesRef π fss fsr) :
+      ExprStateRef π (.eval w e fss) (.eval w e fsr)
+  | ret {rs rr : ExprRes} {fss fsr : List ExprFrame}
+      (hfs : FramesRef π fss fsr) (href : ExprResRef π rs rr) :
+      ExprStateRef π (.ret rs fss) (.ret rr fsr)
 
 theorem ExprStateRef.agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
     (h : ∀ b, P b → π1 b = π2 b) {es er : ExprState}
     (href : ExprStateRef π1 es er) (hin : ExprStateIn P es) : ExprStateRef π2 es er := by
   cases href with
-  | eval w e fs =>
-    have hfs : fs.map (mapExprFrame π1) = fs.map (mapExprFrame π2) :=
-      List.map_congr_left (fun f hm => mapExprFrame_agree h (hin f hm))
-    rw [hfs]; exact .eval w e fs
-  | ret fs hrv =>
-    have hfs : fs.map (mapExprFrame π1) = fs.map (mapExprFrame π2) :=
-      List.map_congr_left (fun f hm => mapExprFrame_agree h (hin.2 f hm))
-    rw [hfs]; exact .ret fs (hrv.agree h hin.1)
+  | eval w e hfs => exact .eval w e (framesRef_agree h hfs hin)
+  | ret hfs hrv => exact .ret (framesRef_agree h hfs hin.2) (hrv.agree h hin.1)
+
+inductive ContRef (π : BlockPerm) : Cont → Cont → Prop where
+  | stop (rt : CTy) : ContRef π (.stop rt) (.stop rt)
+  | stmts (ss : List CStmt) {ks kr : Cont} : ContRef π ks kr → ContRef π (.stmts ss ks) (.stmts ss kr)
+  | blockEnd (env : Env) (blks : List BlockId) {ks kr : Cont} :
+      ContRef π ks kr → ContRef π (.blockEnd env blks ks) (.blockEnd (mapEnv π env) (blks.map π) kr)
+  | loop (c? stp? : Option CExpr) (body : CStmt) (isDo : Bool) {ks kr : Cont} :
+      ContRef π ks kr → ContRef π (.loop c? stp? body isDo ks) (.loop c? stp? body isDo kr)
+  | switchCont {ks kr : Cont} : ContRef π ks kr → ContRef π (.switchCont ks) (.switchCont kr)
+  | callFrame (re : Env) (rb : List BlockId) (rt : CTy) (body : CStmt)
+      {fss fsr : List ExprFrame} (ctx : ExprCtx) {ks kr : Cont} :
+      FramesRef π fss fsr → ContRef π ks kr →
+      ContRef π (.callFrame re rb rt body fss ctx ks)
+                (.callFrame (mapEnv π re) (rb.map π) rt body fsr ctx kr)
+
+theorem contRef_map (π : BlockPerm) (k : Cont) : ContRef π k (mapCont π k) := by
+  induction k with
+  | stop rt => exact .stop rt
+  | stmts ss _ ih => exact .stmts ss ih
+  | blockEnd e b _ ih => exact .blockEnd e b ih
+  | loop c s b d _ ih => exact .loop c s b d ih
+  | switchCont _ ih => exact .switchCont ih
+  | callFrame re rb rt body fs ctx _ ih =>
+      exact .callFrame re rb rt body ctx (framesRef_map π fs) ih
+
+theorem ContRef.agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
+    (h : ∀ b, P b → π1 b = π2 b) {ks kr : Cont}
+    (href : ContRef π1 ks kr) (hin : ContIn P ks) : ContRef π2 ks kr := by
+  induction href with
+  | stop rt => exact .stop rt
+  | stmts ss _ ih => exact .stmts ss (ih hin)
+  | blockEnd env blks _ ih =>
+      have hblks : blks.map π1 = blks.map π2 := List.map_congr_left (fun b hm => h b (hin.2.1 b hm))
+      rw [mapEnv_agree h hin.1, hblks]
+      exact .blockEnd env blks (ih hin.2.2)
+  | loop c s b d _ ih => exact .loop c s b d (ih hin)
+  | switchCont _ ih => exact .switchCont (ih hin)
+  | callFrame re rb rt body ctx hfs _ ih =>
+      have hrb : rb.map π1 = rb.map π2 := List.map_congr_left (fun b hm => h b (hin.2.1 b hm))
+      rw [mapEnv_agree h hin.1, hrb]
+      exact .callFrame re rb rt body ctx (framesRef_agree h hfs hin.2.2.1) (ih hin.2.2.2)
+
+theorem ContRef.topRetTy_eq {π : BlockPerm} {ks kr : Cont} (h : ContRef π ks kr) :
+    kr.topRetTy = ks.topRetTy := by
+  induction h with
+  | stop _ => rfl
+  | stmts _ _ ih | blockEnd _ _ _ ih | loop _ _ _ _ _ ih | switchCont _ ih => exact ih
+  | callFrame _ _ _ _ _ _ _ _ => rfl
 
 inductive ControlRef (π : BlockPerm) : Control → Control → Prop where
   | stmt (s : CStmt) : ControlRef π (.stmt s) (.stmt s)
@@ -922,6 +1006,10 @@ theorem PoolMemSim.castVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop
         | int _ _ | null | ptr _ _ | fnPtr _ =>
           simp only [hu, Option.some.injEq] at hc ⊢; subst hc; rfl
         | _ => simp [hu] at hc
+      | flt fk =>
+        cases fk <;> cases v <;> simp only [hu, mapVal, Option.some.injEq] at hc ⊢ <;>
+          try (cases hc; done)
+        all_goals (subst hc; rfl)
       | _ => simp [hu] at hc
 
 theorem castVal_valIn {m : Mem} {P : BlockId → Prop} {ty : CTy} {v cv : Val}
@@ -966,6 +1054,9 @@ theorem castVal_valIn {m : Mem} {P : BlockId → Prop} {ty : CTy} {v cv : Val}
       | bool =>
         simp only [hu] at hc
         cases v <;> (try cases hc) <;> trivial
+      | flt fk =>
+        simp only [hu] at hc
+        cases fk <;> cases v <;> (try cases hc) <;> trivial
       | _ => simp [hu] at hc
 
 theorem PoolMemSim.coerceCallArgs {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
@@ -1177,6 +1268,19 @@ theorem PoolMemSim.readVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop
       simp only [hbu, Bool.false_eq_true, ↓reduceIte] at hr ⊢
       rw [opt_bind_eq_some] at hr; obtain ⟨k, hk, hr⟩ := hr
       rw [hk, opt_bind_some]; exact hbody k hr
+  | flt fk =>
+    simp only [hu] at hr ⊢
+    rw [opt_bind_eq_some] at hr; obtain ⟨ik, hik, hr⟩ := hr
+    rw [opt_bind_eq_some] at hr; obtain ⟨blk, hb, hr⟩ := hr
+    rw [opt_guard_bind_eq_some] at hr; obtain ⟨hal, hr⟩ := hr
+    rw [opt_bind_eq_some] at hr; obtain ⟨bs, hrb', hr⟩ := hr
+    rw [opt_bind_eq_some] at hr; obtain ⟨bv, hd, hr⟩ := hr; cases hr
+    obtain ⟨_, rblk, hrb, hrel⟩ := hsim.blocks_some hb
+    obtain ⟨br, hrr, href, _⟩ := hsim.readBytes hrb'
+    have hal' : Mem.isAligned rblk off ik.align = true := by rw [hrel.isAligned_eq]; exact hal
+    refine ⟨?_, trivial⟩
+    rw [hik, opt_bind_some, hrb, opt_bind_some, opt_guard_true hal', opt_bind_some,
+      hrr, opt_bind_some, decodeInt_of_ref href hd, opt_bind_some]; rfl
   | _ => simp [hu] at hr
 
 theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
@@ -1321,6 +1425,16 @@ theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Pro
           MemByte.byte (UInt8.ofNat (raw >>> (8 * i))) := by
       simp [List.map_map, Function.comp_def, mapByte]
     rw [hmb] at hwr'
+    exact ⟨hge, mr', hwr', hrest⟩
+  | flt fk =>
+    simp only [hu] at hw ⊢
+    rw [opt_bind_eq_some] at hw; obtain ⟨ik, hik, hw⟩ := hw
+    rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
+    rw [opt_bind_eq_some] at hw; obtain ⟨⟨_, iv⟩, hv, hw⟩ := hw
+    have hal' : Mem.isAligned rblk off ik.align = true := by rw [hrel.isAligned_eq]; exact hal
+    rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+    obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_int ik _) hw
+    rw [encodeInt_mapByte] at hwr'
     exact ⟨hge, mr', hwr', hrest⟩
   | _ => simp [hu] at hw
 
@@ -1646,7 +1760,7 @@ theorem PoolMemSim.writePlace {N : Nat} {π : BlockPerm} {hidden : BlockId → P
       obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeVal hcv hw
       exact ⟨hge, .rval (mapVal π cv) ty, mr', by rw [hwr', opt_bind_some]; rfl, .rval cv ty, hcv, hrest⟩
     cases hu : ty.unqual with
-    | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool =>
+    | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool | flt _ =>
       simp only [hu] at h ⊢
       rw [opt_bind_eq_some] at h; obtain ⟨cv, hc, h⟩ := h
       obtain ⟨hge, res_r, mr', hmr', hrest⟩ := hfinish cv (castVal_valIn hrvIn hc) h
@@ -1717,6 +1831,181 @@ private theorem writeBytes_live {m m' : Mem} {b : BlockId} {off : Int64} {bs : L
   · cases hw
   · next blk hblk => simp [hblk]
 
+private theorem BytesRef.append {π : BlockPerm} {xs1 ys1 xs2 ys2 : List MemByte}
+    (h1 : BytesRef π xs1 ys1) (h2 : BytesRef π xs2 ys2) :
+    BytesRef π (xs1 ++ xs2) (ys1 ++ ys2) := by
+  induction h1 with
+  | nil => exact h2
+  | cons h _ ih => exact .cons h ih
+
+private theorem BytesRef.take {π : BlockPerm} : ∀ (n : Nat) {xs ys : List MemByte},
+    BytesRef π xs ys → BytesRef π (xs.take n) (ys.take n)
+  | 0, _, _, _ => .nil
+  | _ + 1, _, _, .nil => .nil
+  | n + 1, _, _, .cons h tl => .cons h (BytesRef.take n tl)
+
+private theorem BytesRef.drop {π : BlockPerm} : ∀ (n : Nat) {xs ys : List MemByte},
+    BytesRef π xs ys → BytesRef π (xs.drop n) (ys.drop n)
+  | 0, _, _, h => h
+  | _ + 1, _, _, .nil => .nil
+  | n + 1, _, _, .cons _ tl => BytesRef.drop n tl
+
+private theorem bytesRef_eq_map (π : BlockPerm) {xs ys : List MemByte}
+    (h : xs.map (mapByte π) = ys) : BytesRef π xs ys :=
+  h ▸ byteRefines_list_map π xs
+
+private theorem spliceBytes_ref {π : BlockPerm} {P : BlockId → Prop}
+    {bufs bufr bs br bufs' : List MemByte} {off : Nat}
+    (hbuf : BytesRef π bufs bufr) (hbs : BytesRef π bs br)
+    (hbufIn : ∀ mb ∈ bufs, ByteIn P mb) (hbsIn : ∀ mb ∈ bs, ByteIn P mb)
+    (hsp : Sem.spliceBytes bufs off bs = some bufs') :
+    ∃ bufr', Sem.spliceBytes bufr off br = some bufr' ∧
+      BytesRef π bufs' bufr' ∧ (∀ mb ∈ bufs', ByteIn P mb) := by
+  unfold Sem.spliceBytes at hsp ⊢
+  by_cases hle : off + bs.length ≤ bufs.length
+  · simp only [hle, ↓reduceIte, Option.some.injEq] at hsp; subst hsp
+    have hle' : off + br.length ≤ bufr.length := by rw [← hbs.length_eq, ← hbuf.length_eq]; exact hle
+    refine ⟨bufr.take off ++ br ++ bufr.drop (off + br.length), by simp [hle'], ?_, ?_⟩
+    · rw [← hbs.length_eq]
+      exact ((hbuf.take off).append hbs).append (hbuf.drop (off + bs.length))
+    · intro mb hm
+      simp only [List.mem_append] at hm
+      rcases hm with (h1 | h2) | h3
+      · exact hbufIn mb (List.mem_of_mem_take h1)
+      · exact hbsIn mb h2
+      · exact hbufIn mb (List.mem_of_mem_drop h3)
+  · simp [hle] at hsp
+
+private theorem PoolMemSim.encodeResBytes {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
+    {ms mr : Mem} (hsim : PoolMemSim N π hidden ms mr) {tags : TypeEnv}
+    {bufs bufr bufs' : List MemByte} {off : Nat} {ty : CTy} {rv_s rv_r : ExprRes}
+    (hbuf : BytesRef π bufs bufr) (hbufIn : ∀ mb ∈ bufs, ByteIn (· < ms.nextBlock) mb)
+    (hrv : ExprResRef π rv_s rv_r) (hrvIn : ExprResIn (· < ms.nextBlock) rv_s)
+    (he : Sem.encodeResBytes tags ms bufs off ty rv_s = some bufs') :
+    ∃ bufr', Sem.encodeResBytes tags mr bufr off ty rv_r = some bufr' ∧
+      BytesRef π bufs' bufr' ∧ (∀ mb ∈ bufs', ByteIn (· < ms.nextBlock) mb) := by
+  have hbyteIn_int : ∀ (k : IntKind) (bv : BitVec k.bits) mb, mb ∈ Mem.encodeInt k bv →
+      ByteIn (· < ms.nextBlock) mb := fun k bv mb hm => by
+    simp only [Mem.encodeInt, List.mem_map] at hm; obtain ⟨_, _, rfl⟩ := hm; trivial
+  have hbyteIn_null : ∀ mb, mb ∈ Mem.encodeNull → ByteIn (· < ms.nextBlock) mb := fun mb hm => by
+    simp [Mem.encodeNull] at hm; subst hm; trivial
+  have hbyteIn_fn : ∀ s mb, mb ∈ Mem.encodeFnPtr s → ByteIn (· < ms.nextBlock) mb := fun s mb hm => by
+    simp only [Mem.encodeFnPtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
+    by_cases hi : i < 8 <;> simp [hi, ByteIn]
+  have hbyteIn_ptr : ∀ pb poff, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff →
+      ByteIn (· < ms.nextBlock) mb := fun pb poff hpb mb hm => by
+    simp only [Mem.encodePtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
+    by_cases hi : i < 8 <;> simp [hi, ByteIn, hpb]
+  unfold Sem.encodeResBytes at he ⊢
+  cases hrv with
+  | lval _ _ _ => cases he
+  | @structVal bs_s bs_r _ hlist =>
+    by_cases hlen : (bs_s.length == sizeofTy tags ty) = true
+    · have hlen' : (bs_r.length == sizeofTy tags ty) = true := by rw [← hlist.length_eq]; exact hlen
+      simp only [hlen, hlen', ↓reduceIte] at he ⊢
+      exact spliceBytes_ref hbuf hlist hbufIn hrvIn he
+    · simp [hlen] at he
+  | rval v _ =>
+    rw [Option.bind_eq_some_iff] at he; obtain ⟨bs, hbs, hsp⟩ := he
+    have hfinish : ∀ br, BytesRef π bs br → (∀ mb ∈ bs, ByteIn (· < ms.nextBlock) mb) →
+        ∃ bufr', Sem.spliceBytes bufr off br = some bufr' ∧
+          BytesRef π bufs' bufr' ∧ (∀ mb ∈ bufs', ByteIn (· < ms.nextBlock) mb) :=
+      fun br hbr hin => spliceBytes_ref hbuf hbr hbufIn hin hsp
+    cases hu : ty.unqual with
+    | int _ | enumTy _ _ =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨k, hk, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
+      rw [hk, opt_bind_some, hsim.castVal hc, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+      exact hfinish _ (bytesRef_eq_map π (encodeInt_mapByte ..)) (hbyteIn_int k _)
+    | ptr _ =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
+      have hcvIn := castVal_valIn hrvIn hc
+      rw [hsim.castVal hc, opt_bind_some]
+      cases cv with
+      | null => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeNull_mapByte ..)) hbyteIn_null
+      | ptr pb po => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodePtr_mapByte ..)) (hbyteIn_ptr pb po hcvIn)
+      | _ => cases hbs
+    | fnPtr _ _ _ =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
+      rw [hsim.castVal hc, opt_bind_some]
+      cases cv with
+      | null => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeNull_mapByte ..)) hbyteIn_null
+      | fnPtr s => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeFnPtr_mapByte ..)) (hbyteIn_fn s)
+      | _ => cases hbs
+    | bool =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
+      rw [valAsInt?_mapVal, hv, opt_bind_some]
+      exact hfinish _ (bytesRef_eq_map π (encodeInt_mapByte ..)) (hbyteIn_int .u8 _)
+    | flt k =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨ik, hik, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
+      rw [hik, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+      exact hfinish _ (bytesRef_eq_map π (encodeInt_mapByte ..)) (hbyteIn_int ik _)
+    | vaList =>
+      simp only [hu] at hbs ⊢
+      cases v with
+      | vaList f =>
+        cases f <;> simp only [mapVal] at hbs ⊢
+        · cases hbs
+        · cases hbs
+          refine hfinish _ (bytesRef_eq_map π (by simp [mapByte]))
+            (fun mb hm => by rw [List.mem_replicate] at hm; rw [hm.2]; trivial)
+      | _ => simp at hbs
+    | bitField base w sh =>
+      simp only [hu] at hbs ⊢
+      rw [opt_bind_eq_some] at hbs; obtain ⟨k, hk, hbs⟩ := hbs
+      rw [opt_guard_bind_eq_some] at hbs; obtain ⟨hg1, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs
+      rw [opt_guard_bind_eq_some] at hbs; obtain ⟨hg2, hbs⟩ := hbs
+      rw [opt_bind_eq_some] at hbs; obtain ⟨oldRaw, hd, hbs⟩ := hbs; cases hbs
+      have hslice : BytesRef π ((bufs.drop off).take ((sh + w + 7) / 8))
+          ((bufr.drop off).take ((sh + w + 7) / 8)) := (hbuf.drop off).take _
+      rw [hk, opt_bind_some, opt_guard_true hg1, opt_bind_some, valAsInt?_mapVal, hv,
+        opt_bind_some, ← hbuf.length_eq, opt_guard_true hg2, opt_bind_some,
+        decodeInt_go_of_ref hslice hd, opt_bind_some]
+      exact hfinish _ (bytesRef_eq_map π (by simp [List.map_map, Function.comp_def, mapByte]))
+        (fun mb hm => by simp only [List.mem_map] at hm; obtain ⟨_, _, rfl⟩ := hm; trivial)
+    | _ => simp [hu] at hbs
+
+private theorem stepCompInit_ref {π : BlockPerm} {P : BlockId → Prop}
+    {ty : CTy} {bufs bufr : List MemByte} {fss fsr : List ExprFrame}
+    {ms mr : Mem} {mods : ModSet}
+    {todo : List (Nat × CTy × Sum CExpr (List UInt8))}
+    {es' : ExprState} {ms' : Mem} {mods' : ModSet}
+    (hbuf : BytesRef π bufs bufr) (hbufIn : ∀ mb ∈ bufs, ByteIn P mb)
+    (hfs : FramesRef π fss fsr) (hfsIn : ∀ f ∈ fss, ExprFrameIn P f)
+    (h : Sem.stepCompInit ty bufs fss ms mods todo = some (es', ms', mods')) :
+    ms' = ms ∧ mods' = mods ∧
+    ∃ er', Sem.stepCompInit ty bufr fsr mr (mapModSet π mods) todo = some (er', mr, mapModSet π mods) ∧
+      ExprStateRef π es' er' ∧ ExprStateIn P es' := by
+  induction todo generalizing bufs bufr with
+  | nil =>
+    cases h
+    exact ⟨rfl, rfl, _, rfl, .ret hfs (.structVal ty hbuf), ⟨hbufIn, hfsIn⟩⟩
+  | cons hd tl ih =>
+    rcases hd with ⟨off, fty, item⟩
+    cases item with
+    | inl e =>
+      cases h
+      refine ⟨rfl, rfl, _, rfl, .eval .rval e (.cons (.compInitF ty off fty tl hbuf) hfs), ?_⟩
+      intro f hm; rcases List.mem_cons.mp hm with rfl | hm'
+      · exact hbufIn
+      · exact hfsIn f hm'
+    | inr bs =>
+      unfold Sem.stepCompInit at h ⊢
+      rw [opt_bind_eq_some] at h; obtain ⟨bufs1, hsp, h⟩ := h
+      have hinBs : ∀ mb ∈ bs.map MemByte.byte, ByteIn P mb := by
+        intro mb hm; simp only [List.mem_map] at hm; obtain ⟨_, _, rfl⟩ := hm; trivial
+      obtain ⟨bufr1, hspr, hbuf1, hbuf1In⟩ := spliceBytes_ref hbuf (byteRefines_list_refl_bytes π bs) hbufIn hinBs hsp
+      rw [hspr, opt_bind_some]
+      exact ih hbuf1 hbuf1In h
+
 /-- `stepExprPure` lifts under `PoolMemSim`, preserving `ExprStateIn`/`ModSetIn`, leaving
 every `hidden` block, every `r < N`, and every block other than at most one modified block `≥ N`
 (owned by the stepping thread) unchanged. -/
@@ -1756,7 +2045,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
     fun hr hin hmi => ⟨hr, rfl, hin, hmi, hsim,
       fun _ hne => absurd rfl hne, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
   cases href with
-  | eval w e fs =>
+  | eval w e hfs =>
     cases w with
     | lval =>
       cases e with
@@ -1769,11 +2058,11 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           rcases p with ⟨b, ty⟩; rw [hl] at h
           simp only [Option.map_some, Option.some.injEq] at h; cases h
           have hbIn : b < ms.nextBlock := henvIn x b ty (lookup_mem hl)
-          exact ⟨_, mr, rfl, hnoop (.ret fs (.lval b 0 ty)) ⟨hbIn, hesIn⟩ hmodsIn⟩
+          exact ⟨_, mr, rfl, hnoop (.ret hfs (.lval b 0 ty)) ⟨hbIn, hesIn⟩ hmodsIn⟩
       | deref _ | index _ _ | member _ _ | arrow _ _ =>
         cases h
-        exact ⟨_, mr, rfl, hnoop (.eval _ _ _) (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
-      | paren _ => cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ _) hesIn hmodsIn⟩
+        exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map _) hfs)) (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
+      | paren _ => cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ hfs) hesIn hmodsIn⟩
       | _ => cases h
     | rval =>
       cases e with
@@ -1784,34 +2073,34 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
         | none =>
           rw [hl] at h
           cases he : enumConst? prog.tags x with
-          | some ev => rw [he] at h; simp only [Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret fs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
+          | some ev => rw [he] at h; simp only [Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
           | none =>
             rw [he] at h
             cases hp : prog.fnProtos x with
             | none => rw [hp] at h; cases h
-            | some sig => rw [hp] at h; simp only [Option.map_some, Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret fs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
+            | some sig => rw [hp] at h; simp only [Option.map_some, Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
         | some p =>
           rcases p with ⟨b, ty⟩; rw [hl] at h
           simp only [Option.map_eq_some_iff] at h
           obtain ⟨res, hr, hpair⟩ := h; cases hpair
           have hbIn : b < ms.nextBlock := henvIn x b ty (lookup_mem hl)
           obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hbIn hr
-          exact ⟨_, mr, by simp [hrr], hnoop (.ret fs hresRef) ⟨hresIn, hesIn⟩ hmodsIn⟩
-      | lit _ _ => cases h; exact ⟨_, mr, rfl, hnoop (.ret fs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
-      | sizeOfTy _ => cases h; exact ⟨_, mr, rfl, hnoop (.ret fs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
+          exact ⟨_, mr, by simp [hrr], hnoop (.ret hfs hresRef) ⟨hresIn, hesIn⟩ hmodsIn⟩
+      | lit _ _ => cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
+      | sizeOfTy _ => cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
       | sizeOfExpr e1 =>
         unfold Sem.stepExprPure at h ⊢
         simp only [exprType?_mapEnv] at h ⊢
         cases ht : exprType? prog.tags env prog.fnProtos e1 with
         | none => rw [ht] at h; cases h
-        | some ty => rw [ht] at h; simp only [Option.map_some, Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret fs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
+        | some ty => rw [ht] at h; simp only [Option.map_some, Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
       | offsetOf ty path =>
         unfold Sem.stepExprPure at h ⊢; dsimp only at h ⊢
         cases hm : memberPath? prog.tags ty path with
         | none => rw [hm] at h; cases h
         | some p =>
           rw [hm] at h; simp only [Option.map_some, Option.some.injEq] at h; cases h
-          exact ⟨_, mr, rfl, hnoop (.ret fs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
+          exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
       | vaStart ap =>
         unfold Sem.stepExprPure at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨⟨b, ty⟩, hl, h⟩ := h
@@ -1825,7 +2114,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           rw [hsim.hidden_none b hh] at hb_live; simp at hb_live
         have hmsNxt : ms'.nextBlock = ms.nextBlock := writeBytes_nextBlock' hw
         simp only [List.map_replicate, mapByte] at hwr'
-        refine ⟨_, mr', ?_, .ret fs (.rval .void .void), hmsNxt, ⟨trivial, hmsNxt ▸ hesIn⟩, hmsNxt ▸ hmodsIn,
+        refine ⟨_, mr', ?_, .ret hfs (.rval .void .void), hmsNxt, ⟨trivial, hmsNxt ▸ hesIn⟩, hmsNxt ▸ hmodsIn,
           hsim', fun r hdiff => ⟨b, Classical.byContradiction (fun hne' => hdiff (hne r hne')), hge, hnh⟩,
           hhid, hltN, hnxt⟩
         dsimp only
@@ -1843,87 +2132,120 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           rw [hsim.hidden_none b hh] at hb_live; simp at hb_live
         have hmsNxt : ms'.nextBlock = ms.nextBlock := writeBytes_nextBlock' hw
         simp only [List.map_replicate, mapByte] at hwr'
-        refine ⟨_, mr', ?_, .ret fs (.rval .void .void), hmsNxt, ⟨trivial, hmsNxt ▸ hesIn⟩, hmsNxt ▸ hmodsIn,
+        refine ⟨_, mr', ?_, .ret hfs (.rval .void .void), hmsNxt, ⟨trivial, hmsNxt ▸ hesIn⟩, hmsNxt ▸ hmodsIn,
           hsim', fun r hdiff => ⟨b, Classical.byContradiction (fun hne' => hdiff (hne r hne')), hge, hnh⟩,
           hhid, hltN, hnxt⟩
         dsimp only
         rw [lookup_mapEnv, hl, Option.map_some, opt_bind_some, opt_guard_true hva, opt_bind_some, hwr', opt_bind_some]; rfl
-      | paren _ => cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ _) hesIn hmodsIn⟩
+      | compoundLit ty iv =>
+        unfold Sem.stepExprPure at h ⊢
+        cases hu : ty.unqual with
+        | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | array _ _ =>
+          simp only [hu] at h ⊢
+          rw [opt_bind_eq_some] at h; obtain ⟨todo, hfl, hsc⟩ := h
+          have hbufRef : BytesRef π (List.replicate (sizeofTy prog.tags ty) (.byte 0))
+              (List.replicate (sizeofTy prog.tags ty) (.byte 0)) :=
+            bytesRef_eq_map π (by simp [mapByte])
+          have hbufIn : ∀ mb ∈ List.replicate (sizeofTy prog.tags ty) (MemByte.byte 0), ByteIn (· < ms.nextBlock) mb := by
+            intro mb hm; rw [List.mem_replicate] at hm; rw [hm.2]; trivial
+          obtain ⟨rfl, rfl, er', hsc', href', hesIn'⟩ := stepCompInit_ref hbufRef hbufIn hfs hesIn hsc
+          rw [hfl, opt_bind_some]
+          exact ⟨er', mr, hsc', hnoop href' hesIn' hmodsIn⟩
+        | _ =>
+          simp only [hu] at h ⊢
+          cases iv with
+          | expr e =>
+            cases h
+            exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map (.castF ty)) hfs))
+              (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
+          | list xs =>
+            cases xs with
+            | nil =>
+              cases h
+              exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map (.castF ty)) hfs))
+                (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
+            | cons x xs' =>
+              cases x <;> cases xs' <;> try (cases h; done)
+              cases h
+              exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map (.castF ty)) hfs))
+                (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
+          | _ => cases h
+      | paren _ => cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ hfs) hesIn hmodsIn⟩
       | unary _ _ | binary _ _ _ | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _
       | cast _ _ | deref _ | addrOf _ | index _ _ | member _ _ | arrow _ _
       | assign _ _ _ | incDec _ _ | call _ _ =>
-        cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ _) (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
+        cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map _) hfs)) (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
       | _ => cases h
-  | ret fs hrv =>
-    cases fs with
+  | ret hfs hrv =>
+    cases hfs with
     | nil => cases hrv <;> unfold Sem.stepExprPure at h <;> cases h
-    | cons f rest =>
+    | @cons f fr rest restr hf hrest =>
       have hrestIn : ∀ g ∈ rest, ExprFrameIn (· < ms.nextBlock) g := fun g hm => hesIn.2 g (by simp [hm])
       have hfIn : ExprFrameIn (· < ms.nextBlock) f := hesIn.2 f (by simp)
       cases f with
       | unaryF op =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, Option.map_eq_some_iff] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, Option.map_eq_some_iff] at h ⊢
         obtain ⟨⟨rv', rt'⟩, he, hpair⟩ := h; cases hpair
         exact ⟨_, mr, ⟨(mapVal π rv', rt'), by rw [evalUnary_mapVal, he]; rfl, rfl⟩,
-          hnoop (.ret rest (.rval rv' rt')) ⟨evalUnary_valIn he, hrestIn⟩ hmodsIn⟩
+          hnoop (.ret hrest (.rval rv' rt')) ⟨evalUnary_valIn he, hrestIn⟩ hmodsIn⟩
       | binLhsF op r =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.eval .rval r _) (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hesIn.1 | exact hrestIn g hm') hmodsIn⟩
+        exact ⟨_, mr, rfl, hnoop (.eval .rval r (.cons (.map _) hrest)) (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hesIn.1 | exact hrestIn g hm') hmodsIn⟩
       | binRhsF op v1 t1 =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, Option.map_eq_some_iff] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, Option.map_eq_some_iff] at h ⊢
         obtain ⟨⟨rv', rt'⟩, hb, hpair⟩ := h; cases hpair
         obtain ⟨hb', hvin⟩ := hsim.applyBinary hfIn hesIn.1 hb
-        exact ⟨_, mr, ⟨(mapVal π rv', rt'), hb', rfl⟩, hnoop (.ret rest (.rval rv' rt')) ⟨hvin, hrestIn⟩ hmodsIn⟩
+        exact ⟨_, mr, ⟨(mapVal π rv', rt'), hb', rfl⟩, hnoop (.ret hrest (.rval rv' rt')) ⟨hvin, hrestIn⟩ hmodsIn⟩
       | logAndF r =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, isTruthy_mapVal] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, isTruthy_mapVal] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨b, ht, h⟩ := h
         rw [ht, opt_bind_some]; cases b <;> cases h
-        · exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.int .i32 0) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
-        · exact ⟨_, mr, rfl, hnoop (.eval .rval r _) (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hrestIn g hm') (fun e hm => by cases hm)⟩
+        · exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.int .i32 0) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
+        · exact ⟨_, mr, rfl, hnoop (.eval .rval r (.cons (.map _) hrest)) (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hrestIn g hm') (fun e hm => by cases hm)⟩
       | logAndEndF =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, isTruthy_mapVal] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, isTruthy_mapVal] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨b, ht, h⟩ := h
         rw [ht, opt_bind_some]; cases b <;> cases h
-        · exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.int .i32 0) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
-        · exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.int .i32 1) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
+        · exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.int .i32 0) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
+        · exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.int .i32 1) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
       | logOrF r =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, isTruthy_mapVal] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, isTruthy_mapVal] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨b, ht, h⟩ := h
         rw [ht, opt_bind_some]; cases b <;> cases h
-        · exact ⟨_, mr, rfl, hnoop (.eval .rval r _) (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hrestIn g hm') (fun e hm => by cases hm)⟩
-        · exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.int .i32 1) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
+        · exact ⟨_, mr, rfl, hnoop (.eval .rval r (.cons (.map _) hrest)) (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hrestIn g hm') (fun e hm => by cases hm)⟩
+        · exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.int .i32 1) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
       | logOrEndF =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, isTruthy_mapVal] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, isTruthy_mapVal] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨b, ht, h⟩ := h
         rw [ht, opt_bind_some]; cases b <;> cases h
-        · exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.int .i32 0) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
-        · exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.int .i32 1) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
+        · exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.int .i32 0) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
+        · exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.int .i32 1) (.int .i32))) ⟨trivial, hrestIn⟩ hmodsIn⟩
       | condF t f_ =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, isTruthy_mapVal] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, isTruthy_mapVal] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨b, ht, h⟩ := h
         rw [ht, opt_bind_some]; cases h
-        exact ⟨_, mr, rfl, hnoop (.eval .rval _ _) hrestIn (fun e hm => by cases hm)⟩
+        exact ⟨_, mr, rfl, hnoop (.eval .rval _ hrest) hrestIn (fun e hm => by cases hm)⟩
       | commaF r =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> cases h <;>
-          exact ⟨_, mr, rfl, hnoop (.eval .rval r _) hrestIn (fun e hm => by cases hm)⟩
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> cases h <;>
+          exact ⟨_, mr, rfl, hnoop (.eval .rval r hrest) hrestIn (fun e hm => by cases hm)⟩
       | castF ty =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, Option.map_eq_some_iff] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, Option.map_eq_some_iff] at h ⊢
         obtain ⟨cv, hc, hpair⟩ := h; cases hpair
         exact ⟨_, mr, ⟨mapVal π cv, hsim.castVal hc, rfl⟩,
-          hnoop (.ret rest (.rval cv ty)) ⟨castVal_valIn hesIn.1 hc, hrestIn⟩ hmodsIn⟩
+          hnoop (.ret hrest (.rval cv ty)) ⟨castVal_valIn hesIn.1 hc, hrestIn⟩ hmodsIn⟩
       | derefF w =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         rename_i p pty
-        simp only [mapExprFrame, List.map_cons] at h ⊢
+        simp only [mapExprFrame] at h ⊢
         cases hu : pty.unqual with
         | ptr el =>
           simp only [hu] at h ⊢
@@ -1932,7 +2254,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             simp only [mapVal] at h ⊢
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
             obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hesIn.1 hr
-            exact ⟨_, mr, by rw [hrr, opt_bind_some]; rfl, hnoop (.ret rest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
+            exact ⟨_, mr, by rw [hrr, opt_bind_some]; rfl, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
           | _ => simp at h
         | fnPtr rt ps va =>
           simp only [hu] at h ⊢
@@ -1940,21 +2262,21 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           | lval => simp at h
           | rval =>
             cases p with
-            | fnPtr s => cases h; exact ⟨_, mr, rfl, hnoop (.ret rest (.rval _ _)) ⟨trivial, hrestIn⟩ hmodsIn⟩
+            | fnPtr s => cases h; exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval _ _)) ⟨trivial, hrestIn⟩ hmodsIn⟩
             | _ => simp at h
         | _ => simp [hu] at h
       | addrOfF =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.ret rest (.rval (.ptr _ _) _)) ⟨hesIn.1, hrestIn⟩ hmodsIn⟩
+        exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.ptr _ _) _)) ⟨hesIn.1, hrestIn⟩ hmodsIn⟩
       | indexBaseF w idx =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.eval .rval idx _)
+        exact ⟨_, mr, rfl, hnoop (.eval .rval idx (.cons (.map _) hrest))
           (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hesIn.1 | exact hrestIn g hm') hmodsIn⟩
       | indexIdxF w p pty =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons, valAsInt?_mapVal] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame, valAsInt?_mapVal] at h ⊢
         cases hu : pty.unqual with
         | ptr el =>
           simp only [hu] at h ⊢
@@ -1965,22 +2287,22 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
             obtain ⟨ha', hbIn⟩ := hsim.evalPtrAdd hfIn ha
             obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hbIn hr
-            refine ⟨_, mr, ?_, hnoop (.ret rest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
+            refine ⟨_, mr, ?_, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
             rw [show mapVal π (Val.ptr b o) = Val.ptr (π b) o from rfl] at ha'
             rw [hv, opt_bind_some]; dsimp only; rw [ha', opt_bind_some]; dsimp only; rw [hrr, opt_bind_some]; rfl
           | _ => simp at h
         | _ => simp [hu] at h
       | memberF w fld =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        simp only [mapExprFrame, List.map_cons] at h ⊢
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        simp only [mapExprFrame] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨⟨foff, fty⟩, hfl, h⟩ := h
         rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
         obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hesIn.1 hr
-        exact ⟨_, mr, by rw [hfl, opt_bind_some, hrr, opt_bind_some]; rfl, hnoop (.ret rest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
+        exact ⟨_, mr, by rw [hfl, opt_bind_some, hrr, opt_bind_some]; rfl, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
       | arrowF w fld =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         rename_i p pty
-        simp only [mapExprFrame, List.map_cons] at h ⊢
+        simp only [mapExprFrame] at h ⊢
         cases hu : pty.unqual with
         | ptr sty =>
           simp only [hu] at h ⊢
@@ -1990,17 +2312,18 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             rw [opt_bind_eq_some] at h; obtain ⟨⟨foff, fty⟩, hfl, h⟩ := h
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
             obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hesIn.1 hr
-            exact ⟨_, mr, by rw [hfl, opt_bind_some, hrr, opt_bind_some]; rfl, hnoop (.ret rest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
+            exact ⟨_, mr, by rw [hfl, opt_bind_some, hrr, opt_bind_some]; rfl, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
           | _ => simp at h
         | _ => simp [hu] at h
       | assignLhsF op rhs =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.eval .rval rhs _)
+        exact ⟨_, mr, rfl, hnoop (.eval .rval rhs (.cons (.map _) hrest))
           (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hesIn.1 | exact hrestIn g hm') hmodsIn⟩
       | assignRhsF op b off lty =>
+        cases hf
         unfold Sem.stepExprPure at h ⊢
-        simp only [mapExprFrame, List.map_cons] at h ⊢
+        simp only [mapExprFrame] at h ⊢
         rw [opt_guard_bind_eq_some] at h; obtain ⟨hc, h⟩ := h
         rw [conflicts_mapModSet, opt_guard_true hc, opt_bind_some]
         cases hop : assignOpToBin? op with
@@ -2014,7 +2337,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             obtain ⟨bs, hwb⟩ := C99.Proof.writePlace_writeBytes hw
             have hb_live := writeBytes_live hwb
             rw [hsim.hidden_none b hh] at hb_live; simp at hb_live
-          refine ⟨_, mr', by rw [hwr', opt_bind_some]; rfl, .ret rest hresRef, hmsNxt,
+          refine ⟨_, mr', by rw [hwr', opt_bind_some]; rfl, .ret hrest hresRef, hmsNxt,
             ⟨hmsNxt ▸ hresIn, hmsNxt ▸ hrestIn⟩,
             fun e hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hmsNxt ▸ hfIn | exact hmsNxt ▸ hmodsIn e hm',
             hsim', fun r hdiff => ⟨b, Classical.byContradiction (fun hne' => hdiff (hne r hne')), hge, hnh⟩,
@@ -2039,16 +2362,16 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
                 obtain ⟨bs, hwb⟩ := C99.Proof.writePlace_writeBytes hw
                 have hb_live := writeBytes_live hwb
                 rw [hsim.hidden_none b hh] at hb_live; simp at hb_live
-              refine ⟨_, mr', ?_, .ret rest hresRef, hmsNxt, ⟨hmsNxt ▸ hresIn, hmsNxt ▸ hrestIn⟩,
+              refine ⟨_, mr', ?_, .ret hrest hresRef, hmsNxt, ⟨hmsNxt ▸ hresIn, hmsNxt ▸ hrestIn⟩,
                 fun e hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hmsNxt ▸ hfIn | exact hmsNxt ▸ hmodsIn e hm',
                 hsim', fun r hdiff => ⟨b, Classical.byContradiction (fun hne' => hdiff (hne r hne')), hge, hnh⟩,
                 hhid, hltN, hnxt⟩
               dsimp only; rw [hab', opt_bind_some]; dsimp only; rw [hwr', opt_bind_some]; rfl
             | lval _ _ _ | structVal _ _ => simp at h
       | incDecF op =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         rename_i b off lty
-        simp only [mapExprFrame, List.map_cons] at h ⊢
+        simp only [mapExprFrame] at h ⊢
         rw [opt_guard_bind_eq_some] at h; obtain ⟨hc, h⟩ := h
         rw [conflicts_mapModSet, opt_guard_true hc, opt_bind_some]
         rw [opt_bind_eq_some] at h; obtain ⟨oldV, hrd, h⟩ := h
@@ -2066,26 +2389,26 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             obtain ⟨bs, hwb⟩ := C99.Proof.writeVal_writeBytes hw
             have hb_live := writeBytes_live hwb
             rw [hsim.hidden_none b hh] at hb_live; simp at hb_live
-          refine ⟨_, mr', ?_, .ret rest (.rval _ lty), hmsNxt,
+          refine ⟨_, mr', ?_, .ret hrest (.rval _ lty), hmsNxt,
             ⟨hmsNxt ▸ (by first | exact hnvIn | exact holdIn), hmsNxt ▸ hrestIn⟩,
             fun e hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hmsNxt ▸ hesIn.1 | exact hmsNxt ▸ hmodsIn e hm',
             hsim', fun r hdiff => ⟨b, Classical.byContradiction (fun hne' => hdiff (hne r hne')), hge, hnh⟩,
             hhid, hltN, hnxt⟩
           dsimp only; rw [hrd', opt_bind_some, hab', opt_bind_some]; dsimp only; rw [hwr', opt_bind_some]; rfl)
       | callFnF args =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         rename_i v ty
         cases v <;> cases args <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.eval .rval _ _)
+        exact ⟨_, mr, rfl, hnoop (.eval .rval _ (.cons (.map _) hrest))
           (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | (intro _ _ h'; cases h') | exact hrestIn g hm') hmodsIn⟩
       | callArgF sym fnTy done todo =>
-        cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases todo with
         | nil => cases h
         | cons arg tl =>
           cases h
-          exact ⟨_, mr, by simp [mapExprFrame], hnoop (.eval .rval arg _)
+          exact ⟨_, mr, by simp [mapExprFrame], hnoop (.eval .rval arg (.cons (.map _) hrest))
             (fun g hm => by
               rcases List.mem_cons.mp hm with rfl | hm'
               · intro v' t' hmem
@@ -2094,19 +2417,34 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
                 · simp only [List.mem_singleton, Prod.mk.injEq] at h2; exact h2.1 ▸ hesIn.1
               · exact hrestIn g hm')
             hmodsIn⟩
+      | compInitF ty buf off fty todo =>
+        obtain ⟨bufr, rfl, hbuf⟩ := hf.inv_compInit
+        have hstep : ∀ env1 m1 mods1 rv1 buf1 fs1,
+            Sem.stepExprPure prog cfg env1 m1 mods1
+              (.ret rv1 (.compInitF ty buf1 off fty todo :: fs1)) =
+            (Sem.encodeResBytes prog.tags m1 buf1 off fty rv1 >>= fun buf' =>
+              stepCompInit ty buf' fs1 m1 mods1 todo) := fun _ _ _ rv1 _ _ => by cases rv1 <;> rfl
+        rw [hstep] at h; rw [hstep]
+        rw [opt_bind_eq_some] at h; obtain ⟨bufs1, he, hsc⟩ := h
+        obtain ⟨bufr1, her, hbuf1, hbuf1In⟩ := hsim.encodeResBytes hbuf hfIn hrv hesIn.1 he
+        obtain ⟨rfl, rfl, er', hsc', href', hesIn'⟩ := stepCompInit_ref hbuf1 hbuf1In hrest hrestIn hsc
+        rw [her, opt_bind_some]
+        exact ⟨er', mr, hsc', hnoop href' hesIn' hmodsIn⟩
 
 /-! ### Continuation Unwinding under `PoolMemSim` -/
 
 theorem PoolMemSim.unwindBreak {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
-    {ms ms' mr : Mem} {env env' : Env} {blks blks' : List BlockId} {k k' : Cont}
+    {ms ms' mr : Mem} {env env' : Env} {blks blks' : List BlockId} {k kr k' : Cont}
     (hsim : PoolMemSim N π hidden ms mr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
     (henvIn : EnvIn (· < ms.nextBlock) env) (hblksIn : ∀ b ∈ blks, b < ms.nextBlock)
     (hkIn : ContIn (· < ms.nextBlock) k)
+    (hkRef : ContRef π k kr)
     (h : Sem.unwindBreak ms env blks k = some (env', blks', ms', k')) :
-    ∃ mr', Sem.unwindBreak mr (mapEnv π env) (blks.map π) (mapCont π k) =
-        some (mapEnv π env', blks'.map π, mr', mapCont π k') ∧
+    ∃ mr' kr', Sem.unwindBreak mr (mapEnv π env) (blks.map π) kr =
+        some (mapEnv π env', blks'.map π, mr', kr') ∧
+      ContRef π k' kr' ∧
       ms'.nextBlock = ms.nextBlock ∧
       (∀ b ∈ blks', N ≤ b) ∧ (∀ b ∈ blks', ¬ hidden (π b)) ∧
       ContBlksGe N k' ∧ ContBlksVis hidden π k' ∧
@@ -2117,12 +2455,12 @@ theorem PoolMemSim.unwindBreak {N : Nat} {π : BlockPerm} {hidden : BlockId → 
       (∀ r, hidden r → mr'.blocks r = mr.blocks r) ∧
       (∀ r, r < N → mr'.blocks r = mr.blocks r) ∧
       mr'.nextBlock = mr.nextBlock := by
-  induction k generalizing ms mr env blks with
-  | stmts _ rest ih => exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
-  | blockEnd se sb rest ih =>
+  induction hkRef generalizing ms mr env blks with
+  | stmts _ _ ih => exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
+  | blockEnd se sb _ ih =>
     obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
-    obtain ⟨mr', hu, hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.1 hkIn.2.1 hkIn.2.2 h
-    refine ⟨mr', hu, hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
+    obtain ⟨mr', kr', hu, hkr', hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.1 hkIn.2.1 hkIn.2.2 h
+    refine ⟨mr', kr', hu, hkr', hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
       hrest.2.2.2.2.1, hrest.2.2.2.2.2.1, hrest.2.2.2.2.2.2.1, hrest.2.2.2.2.2.2.2.1, ?_,
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.1 r hr).trans (hhid1 r hr),
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.2.1 r hr).trans (hlt1 r hr),
@@ -2134,25 +2472,27 @@ theorem PoolMemSim.unwindBreak {N : Nat} {π : BlockPerm} {hidden : BlockId → 
       simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
       exact ⟨b, rfl, hge b hb, hvis b hb⟩
     · exact hrest.2.2.2.2.2.2.2.2.1 r h1
-  | loop _ _ _ _ rest =>
-    cases h; exact ⟨mr, rfl, rfl, hge, hvis, hkGe, hkVis, henvIn, hblksIn, hkIn, hsim,
+  | loop _ _ _ _ hrestRef =>
+    cases h; exact ⟨mr, _, rfl, hrestRef, rfl, hge, hvis, hkGe, hkVis, henvIn, hblksIn, hkIn, hsim,
       fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
-  | switchCont rest =>
-    cases h; exact ⟨mr, rfl, rfl, hge, hvis, hkGe, hkVis, henvIn, hblksIn, hkIn, hsim,
+  | switchCont hrestRef =>
+    cases h; exact ⟨mr, _, rfl, hrestRef, rfl, hge, hvis, hkGe, hkVis, henvIn, hblksIn, hkIn, hsim,
       fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
   | stop _ | callFrame _ _ _ _ _ _ _ => cases h
 
 theorem PoolMemSim.unwindContinue {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
-    {ms ms' mr : Mem} {env env' : Env} {blks blks' : List BlockId} {k k' : Cont}
+    {ms ms' mr : Mem} {env env' : Env} {blks blks' : List BlockId} {k kr k' : Cont}
     {c? stp? : Option CExpr} {body : CStmt} {isDo : Bool}
     (hsim : PoolMemSim N π hidden ms mr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
     (henvIn : EnvIn (· < ms.nextBlock) env) (hblksIn : ∀ b ∈ blks, b < ms.nextBlock)
     (hkIn : ContIn (· < ms.nextBlock) k)
+    (hkRef : ContRef π k kr)
     (h : Sem.unwindContinue ms env blks k = some (c?, stp?, body, isDo, env', blks', ms', k')) :
-    ∃ mr', Sem.unwindContinue mr (mapEnv π env) (blks.map π) (mapCont π k) =
-        some (c?, stp?, body, isDo, mapEnv π env', blks'.map π, mr', mapCont π k') ∧
+    ∃ mr' kr', Sem.unwindContinue mr (mapEnv π env) (blks.map π) kr =
+        some (c?, stp?, body, isDo, mapEnv π env', blks'.map π, mr', kr') ∧
+      ContRef π k' kr' ∧
       ms'.nextBlock = ms.nextBlock ∧
       (∀ b ∈ blks', N ≤ b) ∧ (∀ b ∈ blks', ¬ hidden (π b)) ∧
       ContBlksGe N k' ∧ ContBlksVis hidden π k' ∧
@@ -2163,12 +2503,12 @@ theorem PoolMemSim.unwindContinue {N : Nat} {π : BlockPerm} {hidden : BlockId �
       (∀ r, hidden r → mr'.blocks r = mr.blocks r) ∧
       (∀ r, r < N → mr'.blocks r = mr.blocks r) ∧
       mr'.nextBlock = mr.nextBlock := by
-  induction k generalizing ms mr env blks with
-  | stmts _ rest ih | switchCont rest ih => exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
-  | blockEnd se sb rest ih =>
+  induction hkRef generalizing ms mr env blks with
+  | stmts _ _ ih | switchCont _ ih => exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
+  | blockEnd se sb _ ih =>
     obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
-    obtain ⟨mr', hu, hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.1 hkIn.2.1 hkIn.2.2 h
-    refine ⟨mr', hu, hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
+    obtain ⟨mr', kr', hu, hkr', hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.1 hkIn.2.1 hkIn.2.2 h
+    refine ⟨mr', kr', hu, hkr', hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
       hrest.2.2.2.2.1, hrest.2.2.2.2.2.1, hrest.2.2.2.2.2.2.1, hrest.2.2.2.2.2.2.2.1, ?_,
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.1 r hr).trans (hhid1 r hr),
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.2.1 r hr).trans (hlt1 r hr),
@@ -2180,8 +2520,8 @@ theorem PoolMemSim.unwindContinue {N : Nat} {π : BlockPerm} {hidden : BlockId �
       simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
       exact ⟨b, rfl, hge b hb, hvis b hb⟩
     · exact hrest.2.2.2.2.2.2.2.2.1 r h1
-  | loop _ _ _ _ rest =>
-    cases h; exact ⟨mr, rfl, rfl, hge, hvis, hkGe, hkVis, henvIn, hblksIn, hkIn, hsim,
+  | loop _ _ _ _ hrestRef =>
+    cases h; exact ⟨mr, _, rfl, hrestRef, rfl, hge, hvis, hkGe, hkVis, henvIn, hblksIn, hkIn, hsim,
       fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
   | stop _ | callFrame _ _ _ _ _ _ _ => cases h
 
@@ -2259,17 +2599,98 @@ theorem findInStmt_preserves {N : Nat} {π : BlockPerm} {hidden : BlockId → Pr
   | .gotoStmt _, _, _, _, _, h | .fallthrough, _, _, _, _, h | .asmStmt .., _, _, _, _, h => by cases h
 end
 
+private theorem findInStmt_labelStmt (lbl l : String) (env : Env) (blks : List BlockId)
+    (body : CStmt) (k : Cont) :
+    findInStmt lbl env blks (.labelStmt l body) k =
+      if l == lbl then some (body, env, blks, k) else findInStmt lbl env blks body k := rfl
+
+mutual
+private theorem findInStmts_ref (π : BlockPerm) (lbl : String) (env : Env) (blks : List BlockId)
+    {ks kr : Cont} (hkRef : ContRef π ks kr) : ∀ ss : List CStmt,
+    match findInStmts lbl env blks ks ss with
+    | none => findInStmts lbl (mapEnv π env) (blks.map π) kr ss = none
+    | some (s', e', b', ks') =>
+        ∃ kr', findInStmts lbl (mapEnv π env) (blks.map π) kr ss =
+          some (s', mapEnv π e', b'.map π, kr') ∧ ContRef π ks' kr'
+  | [] => rfl
+  | hd :: tl => by
+    have hk' : ContRef π (if tl.isEmpty then ks else .stmts tl ks)
+        (if tl.isEmpty then kr else .stmts tl kr) := by
+      cases tl with
+      | nil => exact hkRef
+      | cons _ _ => exact .stmts _ hkRef
+    have hhd := findInStmt_ref π lbl env blks hk' hd
+    change match (match findInStmt lbl env blks hd (if tl.isEmpty then ks else .stmts tl ks) with
+      | some res => some res
+      | none => findInStmts lbl env blks ks tl) with
+      | none => (match findInStmt lbl (mapEnv π env) (blks.map π) hd (if tl.isEmpty then kr else .stmts tl kr) with
+        | some res => some res
+        | none => findInStmts lbl (mapEnv π env) (blks.map π) kr tl) = none
+      | some (s', e', b', ks') =>
+        ∃ kr', (match findInStmt lbl (mapEnv π env) (blks.map π) hd (if tl.isEmpty then kr else .stmts tl kr) with
+          | some res => some res
+          | none => findInStmts lbl (mapEnv π env) (blks.map π) kr tl) =
+          some (s', mapEnv π e', b'.map π, kr') ∧ ContRef π ks' kr'
+    cases hf : findInStmt lbl env blks hd (if tl.isEmpty then ks else .stmts tl ks) with
+    | some res =>
+      rcases res with ⟨s', e', b', ks'⟩
+      rw [hf] at hhd; obtain ⟨kr', h1, h2⟩ := hhd
+      rw [h1]; exact ⟨kr', rfl, h2⟩
+    | none =>
+      rw [hf] at hhd; rw [hhd]
+      exact findInStmts_ref π lbl env blks hkRef tl
+
+private theorem findInStmt_ref (π : BlockPerm) (lbl : String) (env : Env) (blks : List BlockId)
+    {ks kr : Cont} (hkRef : ContRef π ks kr) : ∀ s : CStmt,
+    match findInStmt lbl env blks s ks with
+    | none => findInStmt lbl (mapEnv π env) (blks.map π) s kr = none
+    | some (s', e', b', ks') =>
+        ∃ kr', findInStmt lbl (mapEnv π env) (blks.map π) s kr =
+          some (s', mapEnv π e', b'.map π, kr') ∧ ContRef π ks' kr'
+  | .labelStmt l body => by
+    simp only [findInStmt_labelStmt]
+    by_cases h : (l == lbl) = true
+    · simp only [h, ↓reduceIte]
+      exact ⟨kr, rfl, hkRef⟩
+    · simp only [h, Bool.false_eq_true, ↓reduceIte]
+      exact findInStmt_ref π lbl env blks hkRef body
+  | .block ss => findInStmts_ref π lbl env [] (.blockEnd env blks hkRef) ss
+  | .ifStmt _ t f? => by
+    have ht := findInStmt_ref π lbl env blks hkRef t
+    simp only [findInStmt_ifStmt]
+    cases hf : findInStmt lbl env blks t ks with
+    | some res =>
+      rcases res with ⟨s', e', b', ks'⟩
+      rw [hf] at ht; obtain ⟨kr', h1, h2⟩ := ht
+      rw [h1]; exact ⟨kr', rfl, h2⟩
+    | none =>
+      rw [hf] at ht; rw [ht]
+      cases f? with
+      | none => rfl
+      | some f => exact findInStmt_ref π lbl env blks hkRef f
+  | .whileStmt c body => findInStmt_ref π lbl env blks (.loop (some c) none body false hkRef) body
+  | .doWhileStmt body c => findInStmt_ref π lbl env blks (.loop (some c) none body true hkRef) body
+  | .forStmt _ c? stp? body => findInStmt_ref π lbl env blks (.loop c? stp? body false hkRef) body
+  | .switchStmt _ body => findInStmt_ref π lbl env blks (.switchCont hkRef) body
+  | .caseStmt _ body => findInStmt_ref π lbl env blks hkRef body
+  | .defaultStmt body => findInStmt_ref π lbl env blks hkRef body
+  | .nop | .expr _ | .decl _ | .decls _ | .breakStmt | .continueStmt
+  | .returnStmt _ | .gotoStmt _ | .fallthrough | .asmStmt .. => rfl
+end
+
 theorem PoolMemSim.gotoInCont {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
     {ms ms' mr : Mem} {lbl : String} {env env' : Env} {blks blks' : List BlockId}
-    {k k' : Cont} {s' : CStmt}
+    {k kr k' : Cont} {s' : CStmt}
     (hsim : PoolMemSim N π hidden ms mr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
     (henvIn : EnvIn (· < ms.nextBlock) env) (hblksIn : ∀ b ∈ blks, b < ms.nextBlock)
     (hkIn : ContIn (· < ms.nextBlock) k)
+    (hkRef : ContRef π k kr)
     (h : Sem.gotoInCont lbl ms env blks k = some (s', env', blks', ms', k')) :
-    ∃ mr', Sem.gotoInCont lbl mr (mapEnv π env) (blks.map π) (mapCont π k) =
-        some (s', mapEnv π env', blks'.map π, mr', mapCont π k') ∧
+    ∃ mr' kr', Sem.gotoInCont lbl mr (mapEnv π env) (blks.map π) kr =
+        some (s', mapEnv π env', blks'.map π, mr', kr') ∧
+      ContRef π k' kr' ∧
       ms'.nextBlock = ms.nextBlock ∧
       (∀ b ∈ blks', N ≤ b) ∧ (∀ b ∈ blks', ¬ hidden (π b)) ∧
       ContBlksGe N k' ∧ ContBlksVis hidden π k' ∧
@@ -2280,23 +2701,26 @@ theorem PoolMemSim.gotoInCont {N : Nat} {π : BlockPerm} {hidden : BlockId → P
       (∀ r, hidden r → mr'.blocks r = mr.blocks r) ∧
       (∀ r, r < N → mr'.blocks r = mr.blocks r) ∧
       mr'.nextBlock = mr.nextBlock := by
-  induction k generalizing ms mr env blks with
+  induction hkRef generalizing ms mr env blks with
   | stop _ => cases h
-  | stmts ss rest ih =>
-    dsimp only [Sem.gotoInCont, mapCont] at h ⊢
-    rw [findInStmts_map]
+  | @stmts ss rest restr hrestRef ih =>
+    dsimp only [Sem.gotoInCont] at h ⊢
+    have hfr := findInStmts_ref π lbl env blks hrestRef ss
     cases hf : findInStmts lbl env blks rest ss with
     | some res =>
       rw [hf, Option.some.injEq] at h; rcases res with ⟨s1, e1, b1, k1⟩; cases h
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ :=
+      rw [hf] at hfr; obtain ⟨kr1, h1, h2⟩ := hfr
+      obtain ⟨h1', h2', h3, h4, h5, h6, h7⟩ :=
         findInStmts_preserves lbl env blks rest hge hvis hkGe hkVis henvIn hblksIn hkIn ss hf
-      exact ⟨mr, rfl, rfl, h1, h2, h3, h4, h5, h6, h7, hsim,
+      exact ⟨mr, kr1, by rw [h1], h2, rfl, h1', h2', h3, h4, h5, h6, h7, hsim,
         fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
-    | none => rw [hf] at h; exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
-  | blockEnd se sb rest ih =>
+    | none =>
+      rw [hf] at h hfr; rw [hfr]
+      exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
+  | blockEnd se sb _ ih =>
     obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
-    obtain ⟨mr', hg, hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.1 hkIn.2.1 hkIn.2.2 h
-    refine ⟨mr', hg, hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
+    obtain ⟨mr', kr', hg, hkr', hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.1 hkIn.2.1 hkIn.2.2 h
+    refine ⟨mr', kr', hg, hkr', hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
       hrest.2.2.2.2.1, hrest.2.2.2.2.2.1, hrest.2.2.2.2.2.2.1, hrest.2.2.2.2.2.2.2.1, ?_,
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.1 r hr).trans (hhid1 r hr),
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.2.1 r hr).trans (hlt1 r hr),
@@ -2308,57 +2732,62 @@ theorem PoolMemSim.gotoInCont {N : Nat} {π : BlockPerm} {hidden : BlockId → P
       simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
       exact ⟨b, rfl, hge b hb, hvis b hb⟩
     · exact hrest.2.2.2.2.2.2.2.2.1 r h1
-  | loop c? stp? body isDo rest ih =>
-    dsimp only [Sem.gotoInCont, mapCont] at h ⊢
-    have h1 := findInStmt_map π lbl env blks (.loop c? stp? body isDo rest) body
-    simp only [mapCont] at h1; rw [h1]
+  | @loop c? stp? body isDo rest restr hrestRef ih =>
+    dsimp only [Sem.gotoInCont] at h ⊢
+    have hfr := findInStmt_ref π lbl env blks (.loop c? stp? body isDo hrestRef) body
     cases hf : findInStmt lbl env blks body (.loop c? stp? body isDo rest) with
     | some res =>
       rw [hf, Option.some.injEq] at h; rcases res with ⟨s1, e1, b1, k1⟩; cases h
-      obtain ⟨h1', h2, h3, h4, h5, h6, h7⟩ :=
+      rw [hf] at hfr; obtain ⟨kr1, h1, h2⟩ := hfr
+      obtain ⟨h1', h2', h3, h4, h5, h6, h7⟩ :=
         findInStmt_preserves lbl env blks (.loop c? stp? body isDo rest) hge hvis hkGe hkVis henvIn hblksIn hkIn body hf
-      exact ⟨mr, rfl, rfl, h1', h2, h3, h4, h5, h6, h7, hsim,
+      exact ⟨mr, kr1, by rw [h1], h2, rfl, h1', h2', h3, h4, h5, h6, h7, hsim,
         fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
-    | none => rw [hf] at h; exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
-  | switchCont rest ih => exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
-  | callFrame re rb rt fnBody fs ctx rest =>
-    dsimp only [Sem.gotoInCont, mapCont] at h ⊢
-    have h1 := findInStmt_map π lbl env blks (.callFrame re rb rt fnBody fs ctx rest) fnBody
-    simp only [mapCont] at h1; rw [h1]
-    cases hf : findInStmt lbl env blks fnBody (.callFrame re rb rt fnBody fs ctx rest) with
+    | none =>
+      rw [hf] at h hfr; rw [hfr]
+      exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
+  | switchCont _ ih => exact ih hsim hge hvis hkGe hkVis henvIn hblksIn hkIn h
+  | @callFrame re rb rt fnBody fss fsr ctx rest restr hfsRef hrestRef =>
+    dsimp only [Sem.gotoInCont] at h ⊢
+    have hfr := findInStmt_ref π lbl env blks (.callFrame re rb rt fnBody ctx hfsRef hrestRef) fnBody
+    cases hf : findInStmt lbl env blks fnBody (.callFrame re rb rt fnBody fss ctx rest) with
     | some res =>
       rw [hf, Option.some.injEq] at h; rcases res with ⟨s1, e1, b1, k1⟩; cases h
-      obtain ⟨h1', h2, h3, h4, h5, h6, h7⟩ :=
-        findInStmt_preserves lbl env blks (.callFrame re rb rt fnBody fs ctx rest) hge hvis hkGe hkVis henvIn hblksIn hkIn fnBody hf
-      exact ⟨mr, rfl, rfl, h1', h2, h3, h4, h5, h6, h7, hsim,
+      rw [hf] at hfr; obtain ⟨kr1, h1, h2⟩ := hfr
+      obtain ⟨h1', h2', h3, h4, h5, h6, h7⟩ :=
+        findInStmt_preserves lbl env blks (.callFrame re rb rt fnBody fss ctx rest) hge hvis hkGe hkVis henvIn hblksIn hkIn fnBody hf
+      exact ⟨mr, kr1, by rw [h1], h2, rfl, h1', h2', h3, h4, h5, h6, h7, hsim,
         fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
     | none => rw [hf] at h; cases h
 
 theorem PoolMemSim.unwindReturn_none {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
-    {ms mr : Mem} {blks : List BlockId} {k : Cont}
+    {ms mr : Mem} {blks : List BlockId} {k kr : Cont}
     (hsim : PoolMemSim N π hidden ms mr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
+    (hkRef : ContRef π k kr)
     (h : Sem.unwindReturn ms blks k = none) :
-    Sem.unwindReturn mr (blks.map π) (mapCont π k) = none := by
-  induction k generalizing ms mr blks with
+    Sem.unwindReturn mr (blks.map π) kr = none := by
+  induction hkRef generalizing ms mr blks with
   | stop _ => rfl
-  | stmts _ rest ih | loop _ _ _ _ rest ih | switchCont rest ih => exact ih hsim hge hvis hkGe hkVis h
-  | blockEnd _ sb rest ih =>
+  | stmts _ _ ih | loop _ _ _ _ _ ih | switchCont _ ih => exact ih hsim hge hvis hkGe hkVis h
+  | blockEnd _ sb _ ih =>
     obtain ⟨hsim1, _⟩ := hsim.freeStack hge hvis
     exact ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 h
   | callFrame _ _ _ _ _ _ _ => cases h
 
 theorem PoolMemSim.unwindReturn_some {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
-    {ms ms' mr : Mem} {blks rb : List BlockId} {k rk : Cont} {re : Env} {rt : CTy}
+    {ms ms' mr : Mem} {blks rb : List BlockId} {k kr rk : Cont} {re : Env} {rt : CTy}
     {fs : List ExprFrame} {ctx : ExprCtx}
     (hsim : PoolMemSim N π hidden ms mr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
     (hkIn : ContIn (· < ms.nextBlock) k)
+    (hkRef : ContRef π k kr)
     (h : Sem.unwindReturn ms blks k = some (re, rb, rt, ms', fs, ctx, rk)) :
-    ∃ mr', Sem.unwindReturn mr (blks.map π) (mapCont π k) =
-        some (mapEnv π re, rb.map π, rt, mr', fs.map (mapExprFrame π), ctx, mapCont π rk) ∧
+    ∃ mr' fsr rkr, Sem.unwindReturn mr (blks.map π) kr =
+        some (mapEnv π re, rb.map π, rt, mr', fsr, ctx, rkr) ∧
+      FramesRef π fs fsr ∧ ContRef π rk rkr ∧
       ms'.nextBlock = ms.nextBlock ∧
       (∀ b ∈ rb, N ≤ b) ∧ (∀ b ∈ rb, ¬ hidden (π b)) ∧
       ContBlksGe N rk ∧ ContBlksVis hidden π rk ∧
@@ -2369,14 +2798,14 @@ theorem PoolMemSim.unwindReturn_some {N : Nat} {π : BlockPerm} {hidden : BlockI
       (∀ r, hidden r → mr'.blocks r = mr.blocks r) ∧
       (∀ r, r < N → mr'.blocks r = mr.blocks r) ∧
       mr'.nextBlock = mr.nextBlock := by
-  induction k generalizing ms mr blks with
+  induction hkRef generalizing ms mr blks with
   | stop _ => cases h
-  | stmts _ rest ih | loop _ _ _ _ rest ih | switchCont rest ih =>
+  | stmts _ _ ih | loop _ _ _ _ _ ih | switchCont _ ih =>
     exact ih hsim hge hvis hkGe hkVis hkIn h
-  | blockEnd _ sb rest ih =>
+  | blockEnd _ sb _ ih =>
     obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
-    obtain ⟨mr', hu, hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.2.2 h
-    refine ⟨mr', hu, hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
+    obtain ⟨mr', fsr, rkr, hu, hfsr, hrkr, hmsNxt, hrest⟩ := ih hsim1 hkGe.1 hkVis.1 hkGe.2 hkVis.2 hkIn.2.2 h
+    refine ⟨mr', fsr, rkr, hu, hfsr, hrkr, hmsNxt, hrest.1, hrest.2.1, hrest.2.2.1, hrest.2.2.2.1,
       hrest.2.2.2.2.1, hrest.2.2.2.2.2.1, hrest.2.2.2.2.2.2.1, hrest.2.2.2.2.2.2.2.1,
       hrest.2.2.2.2.2.2.2.2.1, ?_,
       fun r hr => (hrest.2.2.2.2.2.2.2.2.2.2.1 r hr).trans (hhid1 r hr),
@@ -2389,10 +2818,10 @@ theorem PoolMemSim.unwindReturn_some {N : Nat} {π : BlockPerm} {hidden : BlockI
       simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
       exact ⟨b, rfl, hge b hb, hvis b hb⟩
     · exact hrest.2.2.2.2.2.2.2.2.2.1 r h1
-  | callFrame _ _ _ _ _ _ _ =>
+  | callFrame _ _ _ _ _ hfsRef hrestRef =>
     cases h
     obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
-    refine ⟨mr.freeStack (blks.map π), rfl, rfl, hkGe.1, hkVis.1, hkGe.2, hkVis.2,
+    refine ⟨mr.freeStack (blks.map π), _, _, rfl, hfsRef, hrestRef, rfl, hkGe.1, hkVis.1, hkGe.2, hkVis.2,
       hkIn.1, hkIn.2.1, hkIn.2.2.1, hkIn.2.2.2, hsim1, ?_, hhid1, hlt1, rfl⟩
     intro r hdiff
     have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
@@ -2405,7 +2834,7 @@ theorem PoolMemSim.unwindReturn_some {N : Nat} {π : BlockPerm} {hidden : BlockI
 def PoolStepDetPost (prog : Prog) (cfg : PointerConfig) (N : Nat)
     (π : BlockPerm) (hidden : BlockId → Prop)
     (ctrl_r : Control) (env : Env) (blks : List BlockId) (ms mr : Mem)
-    (os_s os_r : OSState) (k : Cont) : DetStep → Prop
+    (os_s os_r : OSState) (k kr : Cont) : DetStep → Prop
   | .next ss' =>
       match ss' with
       | .running ctrl' env' blks' ms' os_s' k' =>
@@ -2414,10 +2843,11 @@ def PoolStepDetPost (prog : Prog) (cfg : PointerConfig) (N : Nat)
           ContBlksGe N k' ∧ ContBlksVis hidden π k' ∧
           ControlIn (· < ms'.nextBlock) ctrl' ∧ EnvIn (· < ms'.nextBlock) env' ∧
           (∀ b ∈ blks', b < ms'.nextBlock) ∧ ContIn (· < ms'.nextBlock) k' ∧
-          ∃ ctrl_r' mr',
-            stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) =
-              some (.next (.running ctrl_r' (mapEnv π env') (blks'.map π) mr' os_r (mapCont π k'))) ∧
+          ∃ ctrl_r' kr' mr',
+            stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) =
+              some (.next (.running ctrl_r' (mapEnv π env') (blks'.map π) mr' os_r kr')) ∧
             ControlRef π ctrl' ctrl_r' ∧
+            ContRef π k' kr' ∧
             PoolMemSim N π hidden ms' mr' ∧
             (∀ r, (mr'.blocks r ≠ mr.blocks r) → ∃ b, r = π b ∧ N ≤ b ∧ ¬ hidden (π b)) ∧
             (∀ r, hidden r → mr'.blocks r = mr.blocks r) ∧
@@ -2427,7 +2857,7 @@ def PoolStepDetPost (prog : Prog) (cfg : PointerConfig) (N : Nat)
           os_s' = os_s ∧ ms'.nextBlock = ms.nextBlock ∧
           ValIn (· < ms'.nextBlock) v ∧
           ∃ mr',
-            stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) =
+            stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) =
               some (.next (.returned (mapVal π v) mr' os_r)) ∧
             PoolMemSim N π hidden ms' mr' ∧
             (∀ r, (mr'.blocks r ≠ mr.blocks r) → ∃ b, r = π b ∧ N ≤ b ∧ ¬ hidden (π b)) ∧
@@ -2438,9 +2868,10 @@ def PoolStepDetPost (prog : Prog) (cfg : PointerConfig) (N : Nat)
   | .allocStr str fs ctx mods env' blks' ms' os_s' k' =>
       env' = env ∧ blks' = blks ∧ ms' = ms ∧ os_s' = os_s ∧ k' = k ∧
       (∀ f ∈ fs, ExprFrameIn (· < ms.nextBlock) f) ∧ ModSetIn (· < ms.nextBlock) mods ∧
-      stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) =
-        some (.allocStr str (fs.map (mapExprFrame π)) ctx (mapModSet π mods)
-          (mapEnv π env) (blks.map π) mr os_r (mapCont π k))
+      ∃ fsr, FramesRef π fs fsr ∧
+        stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) =
+          some (.allocStr str fsr ctx (mapModSet π mods)
+            (mapEnv π env) (blks.map π) mr os_r kr)
   | .allocLocal d init_s? rest env' blks' ms' os_s' k' =>
       env' = env ∧ blks' = blks ∧ ms' = ms ∧ os_s' = os_s ∧ k' = k ∧
       (∀ rv, init_s? = some rv → ExprResIn (· < ms.nextBlock) rv) ∧
@@ -2449,24 +2880,26 @@ def PoolStepDetPost (prog : Prog) (cfg : PointerConfig) (N : Nat)
           | none, none => True
           | some rs, some rr => ExprResRef π rs rr
           | _, _ => False) ∧
-        stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) =
-          some (.allocLocal d init_r? rest (mapEnv π env) (blks.map π) mr os_r (mapCont π k))
+        stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) =
+          some (.allocLocal d init_r? rest (mapEnv π env) (blks.map π) mr os_r kr)
   | .callFn sym fnTy argVals fs ctx env' blks' ms' os_s' k' =>
       env' = env ∧ blks' = blks ∧ ms' = ms ∧ os_s' = os_s ∧ k' = k ∧
       (∀ v t, (v, t) ∈ argVals → ValIn (· < ms.nextBlock) v) ∧
       (∀ f ∈ fs, ExprFrameIn (· < ms.nextBlock) f) ∧
-      stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) =
-        some (.callFn sym fnTy (argVals.map fun (v, ty) => (mapVal π v, ty))
-          (fs.map (mapExprFrame π)) ctx (mapEnv π env) (blks.map π) mr os_r (mapCont π k))
+      ∃ fsr, FramesRef π fs fsr ∧
+        stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) =
+          some (.callFn sym fnTy (argVals.map fun (v, ty) => (mapVal π v, ty))
+            fsr ctx (mapEnv π env) (blks.map π) mr os_r kr)
   | .readUndefInt .. => False
 
 theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
     (hnoZero : cfg.allowAddZeroAny = false) (hnoUndef : cfg.allowUndefUIntRead = false)
     {π : BlockPerm} {hidden : BlockId → Prop}
     {ctrl_s ctrl_r : Control} {env : Env} {blks : List BlockId} {ms mr : Mem}
-    {os_s os_r : OSState} {k : Cont}
+    {os_s os_r : OSState} {k kr : Cont}
     (hsim : PoolMemSim N π hidden ms mr)
     (hctrl : ControlRef π ctrl_s ctrl_r)
+    (hkRef : ContRef π k kr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
     (hctrlIn : ControlIn (· < ms.nextBlock) ctrl_s)
@@ -2475,53 +2908,54 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
     (hkIn : ContIn (· < ms.nextBlock) k)
     {ds : DetStep}
     (hd : stepDet prog cfg (.running ctrl_s env blks ms os_s k) = some ds) :
-    PoolStepDetPost prog cfg N π hidden ctrl_r env blks ms mr os_s os_r k ds := by
-  have hstay : ∀ {ctrl_s' ctrl_r' : Control} {k' : Cont} {blks' : List BlockId},
-      stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) =
-        some (.next (.running ctrl_r' (mapEnv π env) (blks'.map π) mr os_r (mapCont π k'))) →
+    PoolStepDetPost prog cfg N π hidden ctrl_r env blks ms mr os_s os_r k kr ds := by
+  have hstay : ∀ {ctrl_s' ctrl_r' : Control} {k' kr' : Cont} {blks' : List BlockId},
+      stepDet prog cfg (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) =
+        some (.next (.running ctrl_r' (mapEnv π env) (blks'.map π) mr os_r kr')) →
       ControlRef π ctrl_s' ctrl_r' →
+      ContRef π k' kr' →
       (∀ b ∈ blks', N ≤ b) → (∀ b ∈ blks', ¬ hidden (π b)) →
       ContBlksGe N k' → ContBlksVis hidden π k' →
       ControlIn (· < ms.nextBlock) ctrl_s' → (∀ b ∈ blks', b < ms.nextBlock) →
       ContIn (· < ms.nextBlock) k' →
-      PoolStepDetPost prog cfg N π hidden ctrl_r env blks ms mr os_s os_r k
+      PoolStepDetPost prog cfg N π hidden ctrl_r env blks ms mr os_s os_r k kr
         (.next (.running ctrl_s' env blks' ms os_s k')) :=
-    fun hsr hcr hge' hvis' hkGe' hkVis' hcIn' hbIn' hkIn' =>
+    fun hsr hcr hkr hge' hvis' hkGe' hkVis' hcIn' hbIn' hkIn' =>
       ⟨rfl, rfl, hge', hvis', hkGe', hkVis', hcIn', henvIn, hbIn', hkIn',
-        _, mr, hsr, hcr, hsim, fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
+        _, _, mr, hsr, hcr, hkr, hsim, fun _ h => absurd rfl h, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
   cases hctrl with
   | expr ctx mods hes =>
     cases hes with
-    | eval w e fs =>
+    | eval w e hfs =>
       cases w with
       | lval =>
         unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
         obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
         obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-          hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.eval .lval e fs) hp
+          hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.eval .lval e hfs) hp
         refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-          hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
+          hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
         unfold stepDet; simp only [Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
       | rval =>
         cases e with
         | strLit str =>
-          cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl, hctrlIn.1, hctrlIn.2, rfl⟩
+          cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl, hctrlIn.1, hctrlIn.2, _, hfs, rfl⟩
         | _ =>
           unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
           obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
           obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-            hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.eval .rval _ fs) hp
+            hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.eval .rval _ hfs) hp
           refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-            hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
+            hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
           unfold stepDet; simp only [Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
-    | ret fs hrv =>
-      cases fs with
+    | ret hfs hrv =>
+      cases hfs with
       | nil =>
         cases ctx with
         | discard =>
           cases hrv with
-          | rval v _ => cases v <;> (cases hd; exact hstay rfl (.stmt .nop) hge hvis hkGe hkVis trivial hblksIn hkIn)
-          | lval _ _ _ | structVal _ _ => cases hd; exact hstay rfl (.stmt .nop) hge hvis hkGe hkVis trivial hblksIn hkIn
+          | rval v _ => cases v <;> (cases hd; exact hstay rfl (.stmt .nop) hkRef hge hvis hkGe hkVis trivial hblksIn hkIn)
+          | lval _ _ _ | structVal _ _ => cases hd; exact hstay rfl (.stmt .nop) hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
         | varInit d rest =>
           cases hrv with
           | rval v _ =>
@@ -2535,91 +2969,134 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
               fun _ h => by cases h; exact hctrlIn.1.1, some _, .structVal ty hl, rfl⟩
         | returnVal =>
           cases hrv with
-          | lval _ _ _ | structVal _ _ => unfold stepDet at hd; simp at hd
+          | lval _ _ _ => unfold stepDet at hd; simp at hd
+          | @structVal bs_s bs_r _ hlist =>
+            unfold stepDet at hd
+            cases hsu : k.topRetTy.unqual with
+            | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+              simp only [hsu] at hd
+              by_cases hlen : (bs_s.length == sizeofTy prog.tags k.topRetTy) = true
+              · simp only [hlen, ↓reduceIte, Option.some.injEq] at hd; subst hd
+                cases hu : Sem.unwindReturn ms blks k with
+                | none =>
+                  have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hkRef hu
+                  obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
+                  refine ⟨rfl, rfl, trivial, mr.freeStack (blks.map π), ?_, hsim1, ?_, hhid1, hlt1, rfl⟩
+                  · unfold stepDet; simp [mapVal, hkRef.topRetTy_eq, hsu, hlen, ← hlist.length_eq, hun]
+                  · intro r hdiff
+                    have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
+                    simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
+                    exact ⟨b, rfl, hge b hb, hvis b hb⟩
+                | some res =>
+                  rcases res with ⟨re, rb, rt, ms', fs', rctx, rk⟩
+                  obtain ⟨mr', fsr', rkr, hur, hfsr', hrkr, hmsNxt, hge', hvis', hkGe', hkVis',
+                    hreIn, hrbIn, hfsIn, hrkIn, hsim', hdiff, hhid, hltN, hnxt⟩ :=
+                    hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hkRef hu
+                  refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis',
+                    ⟨⟨hmsNxt ▸ hctrlIn.1.1, hfsIn⟩, fun _ hm => by cases hm⟩, hreIn, hrbIn, hrkIn,
+                    _, rkr, mr', ?_, .expr rctx [] (.ret hfsr' (.structVal _ hlist)), hrkr,
+                    hsim', hdiff, hhid, hltN, hnxt⟩
+                  unfold stepDet; simp [mapModSet, hkRef.topRetTy_eq, hsu, hlen, ← hlist.length_eq, hur]
+              · simp [hlen] at hd
+            | _ => simp [hsu] at hd
           | rval v ty =>
-            unfold stepDet at hd; simp only [Option.bind_some] at hd
+            unfold stepDet at hd
             by_cases hvd : k.topRetTy.isVoid = true
             · simp only [hvd, ↓reduceIte, Option.some.injEq] at hd; subst hd
               cases hu : Sem.unwindReturn ms blks k with
               | none =>
-                have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hu
+                have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hkRef hu
                 obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
                 refine ⟨rfl, rfl, trivial, mr.freeStack (blks.map π), ?_, hsim1, ?_, hhid1, hlt1, rfl⟩
-                · unfold stepDet; simp [mapVal, topRetTy_mapCont, hvd, hun]
+                · unfold stepDet; simp [mapVal, hkRef.topRetTy_eq, hvd, hun]
                 · intro r hdiff
                   have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
                   simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
                   exact ⟨b, rfl, hge b hb, hvis b hb⟩
               | some res =>
                 rcases res with ⟨re, rb, rt, ms', fs', rctx, rk⟩
-                obtain ⟨mr', hur, hmsNxt, hge', hvis', hkGe', hkVis', hreIn, hrbIn, hfsIn, hrkIn,
-                  hsim', hdiff, hhid, hltN, hnxt⟩ := hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hu
+                obtain ⟨mr', fsr', rkr, hur, hfsr', hrkr, hmsNxt, hge', hvis', hkGe', hkVis',
+                  hreIn, hrbIn, hfsIn, hrkIn, hsim', hdiff, hhid, hltN, hnxt⟩ :=
+                  hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hkRef hu
                 refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis',
-                  ⟨⟨trivial, hfsIn⟩, fun _ hm => by cases hm⟩, hreIn, hrbIn, hrkIn, _, mr', ?_,
-                  .expr rctx [] (.ret fs' (.rval .void .void)), hsim', hdiff, hhid, hltN, hnxt⟩
-                unfold stepDet; simp [mapVal, mapModSet, topRetTy_mapCont, hvd, hur]
+                  ⟨⟨trivial, hfsIn⟩, fun _ hm => by cases hm⟩, hreIn, hrbIn, hrkIn, _, rkr, mr', ?_,
+                  .expr rctx [] (.ret hfsr' (.rval .void .void)), hrkr, hsim', hdiff, hhid, hltN, hnxt⟩
+                unfold stepDet; simp [mapVal, mapModSet, hkRef.topRetTy_eq, hvd, hur]
             · simp only [hvd, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff] at hd
               obtain ⟨cv, hc, rfl⟩ := hd
               have hcr := hsim.castVal hc
               have hcvIn := castVal_valIn hctrlIn.1.1 hc
               cases hu : Sem.unwindReturn ms blks k with
               | none =>
-                have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hu
+                have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hkRef hu
                 obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
                 refine ⟨rfl, rfl, hcvIn, mr.freeStack (blks.map π), ?_, hsim1, ?_, hhid1, hlt1, rfl⟩
-                · unfold stepDet; simp [topRetTy_mapCont, hvd, hcr, hun]
+                · unfold stepDet; simp [hkRef.topRetTy_eq, hvd, hcr, hun]
                 · intro r hdiff
                   have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
                   simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
                   exact ⟨b, rfl, hge b hb, hvis b hb⟩
               | some res =>
                 rcases res with ⟨re, rb, _rt, ms', fs', rctx, rk⟩
-                obtain ⟨mr', hur, hmsNxt, hge', hvis', hkGe', hkVis', hreIn, hrbIn, hfsIn, hrkIn,
-                  hsim', hdiff, hhid, hltN, hnxt⟩ := hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hu
+                obtain ⟨mr', fsr', rkr, hur, hfsr', hrkr, hmsNxt, hge', hvis', hkGe', hkVis',
+                  hreIn, hrbIn, hfsIn, hrkIn, hsim', hdiff, hhid, hltN, hnxt⟩ :=
+                  hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hkRef hu
                 refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis',
-                  ⟨⟨hmsNxt ▸ hcvIn, hfsIn⟩, (fun _ hm => by cases hm)⟩, hreIn, hrbIn, hrkIn, _, mr', ?_,
-                  .expr rctx [] (.ret fs' (.rval cv k.topRetTy)), hsim', hdiff, hhid, hltN, hnxt⟩
-                unfold stepDet; simp [mapModSet, topRetTy_mapCont, hvd, hcr, hur]
+                  ⟨⟨hmsNxt ▸ hcvIn, hfsIn⟩, (fun _ hm => by cases hm)⟩, hreIn, hrbIn, hrkIn, _, rkr, mr', ?_,
+                  .expr rctx [] (.ret hfsr' (.rval cv k.topRetTy)), hrkr, hsim', hdiff, hhid, hltN, hnxt⟩
+                unfold stepDet; simp [mapModSet, hkRef.topRetTy_eq, hvd, hcr, hur]
         | branch t f =>
           cases hrv <;> unfold stepDet at hd <;> try (simp at hd; done)
           simp only [Option.bind_some, Option.map_eq_some_iff] at hd
           obtain ⟨b, hb, rfl⟩ := hd
-          exact hstay (by unfold stepDet; simp [isTruthy_mapVal, hb]) (.stmt _) hge hvis hkGe hkVis trivial hblksIn hkIn
+          exact hstay (by unfold stepDet; simp [isTruthy_mapVal, hb]) (.stmt _) hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
         | whileCond c body | doWhileCond body c | forCond c stp? body =>
           cases hrv <;> unfold stepDet at hd <;> try (simp at hd; done)
           simp only [Option.bind_some, Option.map_eq_some_iff] at hd
           obtain ⟨b, hb, rfl⟩ := hd
-          cases b <;> exact hstay (by unfold stepDet; simp [mapCont, isTruthy_mapVal, hb]) (.stmt _) hge hvis hkGe hkVis trivial hblksIn hkIn
+          cases b with
+          | true =>
+            exact hstay (by unfold stepDet; simp [isTruthy_mapVal, hb]) (.stmt _)
+              (.loop _ _ _ _ hkRef) hge hvis hkGe hkVis trivial hblksIn hkIn
+          | false =>
+            exact hstay (by unfold stepDet; simp [isTruthy_mapVal, hb]) (.stmt _)
+              hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
         | forStep c? stp? body =>
           cases hrv with
           | rval v _ =>
             cases v <;> (
               cases hd
               cases c? with
-              | none => exact hstay rfl (.stmt body) hge hvis hkGe hkVis trivial hblksIn hkIn
-              | some c => exact hstay rfl (.expr (.forCond c stp? body) [] (.eval .rval c [])) hge hvis hkGe hkVis ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn)
+              | none => exact hstay rfl (.stmt body) (.loop none stp? body false hkRef) hge hvis hkGe hkVis trivial hblksIn hkIn
+              | some c => exact hstay rfl (.expr (.forCond c stp? body) [] (.eval .rval c .nil)) hkRef hge hvis hkGe hkVis ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn)
           | lval _ _ _ | structVal _ _ =>
             cases hd
             cases c? with
-            | none => exact hstay rfl (.stmt body) hge hvis hkGe hkVis trivial hblksIn hkIn
-            | some c => exact hstay rfl (.expr (.forCond c stp? body) [] (.eval .rval c [])) hge hvis hkGe hkVis ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn
+            | none => exact hstay rfl (.stmt body) (.loop none stp? body false hkRef) hge hvis hkGe hkVis trivial hblksIn hkIn
+            | some c => exact hstay rfl (.expr (.forCond c stp? body) [] (.eval .rval c .nil)) hkRef hge hvis hkGe hkVis ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn
         | switchScrut body =>
           cases hrv <;> unfold stepDet at hd <;> try (simp at hd; done)
           simp only [Option.bind_some, Option.map_eq_some_iff] at hd
           obtain ⟨⟨ik, iv⟩, hv, rfl⟩ := hd
-          cases hsw : findSwitchTarget iv body <;>
-            exact hstay (by unfold stepDet; simp [mapCont, valAsInt?_mapVal, hv, hsw]) (.stmt _) hge hvis hkGe hkVis trivial hblksIn hkIn
-      | cons f rest =>
+          cases hsw : findSwitchTarget iv body with
+          | none =>
+            exact hstay (by unfold stepDet; simp [valAsInt?_mapVal, hv, hsw]) (.stmt _)
+              hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
+          | some tgt =>
+            exact hstay (by unfold stepDet; simp [valAsInt?_mapVal, hv, hsw]) (.stmt _)
+              (.switchCont hkRef) hge hvis hkGe hkVis trivial hblksIn hkIn
+      | @cons f fr rest restr hf hrest =>
         have hrestIn : ∀ g ∈ rest, ExprFrameIn (· < ms.nextBlock) g := fun g hm => hctrlIn.1.2 g (by simp [hm])
         have hfIn : ExprFrameIn (· < ms.nextBlock) f := hctrlIn.1.2 f (by simp)
         cases f with
         | callFnF args =>
+          cases hf
           cases args with
           | nil =>
             cases hrv with
             | rval v ty =>
               cases v with
-              | fnPtr sym => cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl, (fun _ _ h => by cases h), hrestIn, rfl⟩
+              | fnPtr sym => cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl, (fun _ _ h => by cases h), hrestIn, _, hrest, rfl⟩
               | _ => unfold stepDet at hd; simp [Sem.stepExprPure] at hd
             | lval _ _ _ | structVal _ _ => unfold stepDet at hd; simp [Sem.stepExprPure] at hd
           | cons a tl =>
@@ -2627,20 +3104,21 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
             simp only [Option.map_eq_some_iff] at hd
             obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
             obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-              hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.callFnF (a :: tl) :: rest) hrv) hp
+              hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) hrv) hp
             refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-              hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-            change stepDet prog cfg (.running (.expr (.ret _ (.callFnF (a :: tl) :: rest.map (mapExprFrame π))) ctx (mapModSet π mods)) _ _ _ _ _) = _
+              hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+            change stepDet prog cfg (.running (.expr (.ret _ (.callFnF (a :: tl) :: restr)) ctx (mapModSet π mods)) _ _ _ _ _) = _
             rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)]
             exact Option.map_eq_some_iff.mpr ⟨_, hpr, rfl⟩
         | callArgF sym fnTy done todo =>
+          cases hf
           cases todo with
           | nil =>
             cases hrv with
             | rval v ty =>
               cases v <;> (
                 cases hd
-                refine ⟨rfl, rfl, rfl, rfl, rfl, (fun v' t' hm => ?_), hrestIn, by simp [mapExprFrame, mapVal, List.map_append]; rfl⟩
+                refine ⟨rfl, rfl, rfl, rfl, rfl, (fun v' t' hm => ?_), hrestIn, _, hrest, by simp [mapExprFrame, mapVal, List.map_append]; rfl⟩
                 rcases List.mem_append.mp hm with h1 | h2
                 · exact hfIn v' t' h1
                 · simp only [List.mem_singleton, Prod.mk.injEq] at h2; exact h2.1 ▸ hctrlIn.1.1)
@@ -2650,23 +3128,24 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
             simp only [Option.map_eq_some_iff] at hd
             obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
             obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-              hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.callArgF sym fnTy done (a :: tl) :: rest) hrv) hp
+              hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) hrv) hp
             refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-              hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-            change stepDet prog cfg (.running (.expr (.ret _ (.callArgF sym fnTy _ (a :: tl) :: rest.map (mapExprFrame π))) ctx (mapModSet π mods)) _ _ _ _ _) = _
+              hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+            change stepDet prog cfg (.running (.expr (.ret _ (.callArgF sym fnTy _ (a :: tl) :: restr)) ctx (mapModSet π mods)) _ _ _ _ _) = _
             rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)]
             exact Option.map_eq_some_iff.mpr ⟨_, hpr, rfl⟩
         | derefF w =>
+          cases hf
           cases w with
           | lval =>
             rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)] at hd
             simp only [Option.map_eq_some_iff] at hd
             obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
             obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-              hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.derefF .lval :: rest) hrv) hp
+              hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) hrv) hp
             refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-              hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-            change stepDet prog cfg (.running (.expr (.ret _ (.derefF .lval :: rest.map (mapExprFrame π))) ctx (mapModSet π mods)) _ _ _ _ _) = _
+              hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+            change stepDet prog cfg (.running (.expr (.ret _ (.derefF .lval :: restr)) ctx (mapModSet π mods)) _ _ _ _ _) = _
             rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)]
             exact Option.map_eq_some_iff.mpr ⟨_, hpr, rfl⟩
           | rval =>
@@ -2682,67 +3161,80 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
                   rcases pr with ⟨es', ms', mods'⟩
                   rw [hp, Option.some.injEq] at hd; subst hd
                   obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-                    hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.derefF .rval :: rest) (.rval (.ptr b off) pty)) hp
-                  simp only [mapExprFrame, mapVal, List.map_cons] at hpr
+                    hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.rval (.ptr b off) pty)) hp
+                  simp only [mapExprFrame, mapVal] at hpr
                   refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-                    hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-                  unfold stepDet; simp only [mapExprFrame, mapVal, List.map_cons, hpr]
+                    hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+                  unfold stepDet; simp only [mapExprFrame, mapVal, hpr]
               | _ =>
                 unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
                 obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
                 obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-                  hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.derefF .rval :: rest) (.rval _ pty)) hp
+                  hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.rval _ pty)) hp
                 refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-                  hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-                unfold stepDet; simp only [mapExprFrame, mapVal, List.map_cons, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
+                  hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+                unfold stepDet; simp only [mapExprFrame, mapVal, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
             | lval b o ty =>
               unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
               obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
               obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-                hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.derefF .rval :: rest) (.lval b o ty)) hp
+                hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.lval b o ty)) hp
               refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-                hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-              unfold stepDet; simp only [mapExprFrame, List.map_cons, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
+                hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+              unfold stepDet; simp only [mapExprFrame, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
             | structVal ty hl =>
               unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
               obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
               obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-                hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.derefF .rval :: rest) (.structVal ty hl)) hp
+                hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.structVal ty hl)) hp
               refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-                hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-              unfold stepDet; simp only [mapExprFrame, List.map_cons, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
-        | _ =>
+                hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+              unfold stepDet; simp only [mapExprFrame, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
+        | compInitF ty buf off fty todo =>
+          obtain ⟨bufr, rfl, hbuf⟩ := hf.inv_compInit
           rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)] at hd
           simp only [Option.map_eq_some_iff] at hd
           obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
           obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-            hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (_ :: rest) hrv) hp
+            hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.compInitF ty off fty todo hbuf) hrest) hrv) hp
           refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
-            hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, mr', ?_, .expr ctx mods' href', hsim', hdiff, hhid, hltN, hnxt⟩
-          change stepDet prog cfg (.running (.expr (.ret _ (mapExprFrame π _ :: rest.map (mapExprFrame π))) ctx (mapModSet π mods)) _ _ _ _ _) = _
+            hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+          rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)]
+          exact Option.map_eq_some_iff.mpr ⟨_, hpr, rfl⟩
+        | _ =>
+          cases hf
+          rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp) (by simp) (by simp)] at hd
+          simp only [Option.map_eq_some_iff] at hd
+          obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
+          obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
+            hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) hrv) hp
+          refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
+            hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
+          change stepDet prog cfg (.running (.expr (.ret _ (mapExprFrame π _ :: restr)) ctx (mapModSet π mods)) _ _ _ _ _) = _
           rw [stepDet_ret_cons_eq _ _ _ _ _ _ _ _ _ _ _ _ (by simp [mapExprFrame]) (by simp [mapExprFrame]) (by simp [mapExprFrame])]
           exact Option.map_eq_some_iff.mpr ⟨_, hpr, rfl⟩
   | stmt st =>
     cases st with
     | nop =>
-      cases k with
-      | stmts ss rest =>
-        cases ss <;> (cases hd; exact hstay rfl (.stmt _) hge hvis hkGe hkVis trivial hblksIn hkIn)
-      | switchCont rest =>
-        cases hd; exact hstay rfl (.stmt .nop) hge hvis hkGe hkVis trivial hblksIn hkIn
-      | blockEnd se sb rest =>
+      cases hkRef with
+      | stmts ss hrestRef =>
+        cases ss <;> (cases hd; exact hstay rfl (.stmt _) (by first | exact hrestRef | exact .stmts _ hrestRef) hge hvis hkGe hkVis trivial hblksIn hkIn)
+      | switchCont hrestRef =>
+        cases hd; exact hstay rfl (.stmt .nop) hrestRef hge hvis hkGe hkVis trivial hblksIn hkIn
+      | blockEnd se sb hrestRef =>
         cases hd
         obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
         refine ⟨rfl, rfl, hkGe.1, hkVis.1, hkGe.2, hkVis.2, trivial, hkIn.1, hkIn.2.1, hkIn.2.2,
-          .stmt .nop, mr.freeStack (blks.map π), rfl, .stmt .nop, hsim1, ?_, hhid1, hlt1, rfl⟩
+          .stmt .nop, _, mr.freeStack (blks.map π), rfl, .stmt .nop, hrestRef, hsim1, ?_, hhid1, hlt1, rfl⟩
         intro r hdiff
         have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
         simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
         exact ⟨b, rfl, hge b hb, hvis b hb⟩
-      | loop c? stp? body isDo rest =>
+      | loop c? stp? body isDo hrestRef =>
         cases hd
         cases isDo <;> cases stp? <;> cases c? <;>
-          exact hstay rfl (by first | exact .stmt _ | exact .expr _ [] (.eval .rval _ [])) hge hvis hkGe hkVis
+          exact hstay rfl (by first | exact .stmt _ | exact .expr _ [] (.eval .rval _ .nil))
+            (by first | exact .loop _ _ _ _ hrestRef | exact hrestRef) hge hvis hkGe hkVis
             (by first | trivial | exact ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩) hblksIn hkIn
       | stop rt =>
         cases hd
@@ -2755,7 +3247,7 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
         have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
         simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
         exact ⟨b, rfl, hge b hb, hvis b hb⟩
-      | callFrame re rb rt body fs ctx rest =>
+      | callFrame re rb rt body ctx hfsRef hrestRef =>
         cases hd
         obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
         have hmv : mapVal π (if rt.isVoid then .void else .undef) = if rt.isVoid then .void else .undef := by
@@ -2763,29 +3255,29 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
         have hvin : ValIn (· < ms.nextBlock) (if rt.isVoid then .void else .undef) := by split <;> trivial
         refine ⟨rfl, rfl, hkGe.1, hkVis.1, hkGe.2, hkVis.2,
           ⟨⟨hvin, hkIn.2.2.1⟩, (fun _ hm => by cases hm)⟩, hkIn.1, hkIn.2.1, hkIn.2.2.2,
-          _, mr.freeStack (blks.map π), ?_, .expr ctx [] (.ret fs (.rval _ rt)), hsim1, ?_, hhid1, hlt1, rfl⟩
+          _, _, mr.freeStack (blks.map π), ?_, .expr ctx [] (.ret hfsRef (.rval _ rt)), hrestRef, hsim1, ?_, hhid1, hlt1, rfl⟩
         · change some (DetStep.next (.running (.expr (.ret (.rval (if rt.isVoid then .void else .undef) rt)
-            (fs.map (mapExprFrame π))) ctx []) (mapEnv π re) (rb.map π) (mr.freeStack (blks.map π)) os_r (mapCont π rest))) = _
+            _) ctx []) (mapEnv π re) (rb.map π) (mr.freeStack (blks.map π)) os_r _)) = _
           simp only [mapModSet, List.map_nil, hmv]
         · intro r hdiff
           have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
           simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
           exact ⟨b, rfl, hge b hb, hvis b hb⟩
     | fallthrough | decl _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ | doWhileStmt _ _ =>
-      cases hd; exact hstay rfl (.stmt _) hge hvis hkGe hkVis trivial hblksIn hkIn
+      cases hd; exact hstay rfl (.stmt _) (by first | exact .loop _ _ _ _ hkRef | exact hkRef) hge hvis hkGe hkVis trivial hblksIn hkIn
     | expr _ | ifStmt _ _ _ | whileStmt _ _ | switchStmt _ _ =>
       cases hd
-      exact hstay rfl (.expr _ [] (.eval .rval _ [])) hge hvis hkGe hkVis
+      exact hstay rfl (.expr _ [] (.eval .rval _ .nil)) hkRef hge hvis hkGe hkVis
         ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn
     | asmStmt _ _ _ _ => cases hd
     | decls ds =>
       cases ds with
-      | nil => cases hd; exact hstay rfl (.stmt .nop) hge hvis hkGe hkVis trivial hblksIn hkIn
+      | nil => cases hd; exact hstay rfl (.stmt .nop) hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
       | cons d rest =>
         unfold stepDet at hd
         by_cases hst : d.isStatic = true
         · simp only [hst, ↓reduceIte, Option.some.injEq] at hd; subst hd
-          exact hstay (by unfold stepDet; simp [hst]) (.stmt _) hge hvis hkGe hkVis trivial hblksIn hkIn
+          exact hstay (by unfold stepDet; simp [hst]) (.stmt _) hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
         · simp only [hst, Bool.false_eq_true, ↓reduceIte] at hd
           cases hi : d.init? with
           | none =>
@@ -2796,56 +3288,61 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
             cases iv with
             | expr e =>
               simp only [hi, Option.some.injEq] at hd; subst hd
-              exact hstay (by unfold stepDet; simp [hst, hi, mapModSet]) (.expr _ [] (.eval .rval _ [])) hge hvis hkGe hkVis
+              exact hstay (by unfold stepDet; simp [hst, hi, mapModSet]) (.expr _ [] (.eval .rval _ .nil)) hkRef hge hvis hkGe hkVis
                 ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn
-            | _ => simp [hi] at hd
+            | _ =>
+              simp only [hi, Option.some.injEq] at hd; subst hd
+              exact hstay (by unfold stepDet; simp [hst, hi, mapModSet]) (.expr _ [] (.eval .rval _ .nil)) hkRef hge hvis hkGe hkVis
+                ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn
     | block ss =>
       cases ss with
-      | nil => cases hd; exact hstay rfl (.stmt .nop) hge hvis hkGe hkVis trivial hblksIn hkIn
+      | nil => cases hd; exact hstay rfl (.stmt .nop) hkRef hge hvis hkGe hkVis trivial hblksIn hkIn
       | cons hdS tl =>
         cases hd; cases tl
-        · exact hstay rfl (.stmt hdS) (fun _ hm => by cases hm) (fun _ hm => by cases hm)
+        · exact hstay rfl (.stmt hdS) (.blockEnd env blks hkRef) (fun _ hm => by cases hm) (fun _ hm => by cases hm)
             ⟨hge, hkGe⟩ ⟨hvis, hkVis⟩ trivial (fun _ hm => by cases hm) ⟨henvIn, hblksIn, hkIn⟩
-        · exact hstay rfl (.stmt hdS) (fun _ hm => by cases hm) (fun _ hm => by cases hm)
+        · exact hstay rfl (.stmt hdS) (.stmts _ (.blockEnd env blks hkRef)) (fun _ hm => by cases hm) (fun _ hm => by cases hm)
             ⟨hge, hkGe⟩ ⟨hvis, hkVis⟩ trivial (fun _ hm => by cases hm) ⟨henvIn, hblksIn, hkIn⟩
     | forStmt init? c? stp? body =>
       cases init? <;> cases c? <;> (
         cases hd
-        exact hstay rfl (by first | exact .stmt _ | exact .expr _ [] (.eval .rval _ [])) hge hvis hkGe hkVis
+        exact hstay rfl (by first | exact .stmt _ | exact .expr _ [] (.eval .rval _ .nil))
+          (by first | exact .loop _ _ _ _ hkRef | exact hkRef) hge hvis hkGe hkVis
           (by first | trivial | exact ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩) hblksIn hkIn)
     | breakStmt =>
       unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
       obtain ⟨⟨e', b', ms', k'⟩, hu, rfl⟩ := hd
-      obtain ⟨mr', hur, hmsNxt, hge', hvis', hkGe', hkVis', heIn', hbIn', hkIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-        hsim.unwindBreak hge hvis hkGe hkVis henvIn hblksIn hkIn hu
+      obtain ⟨mr', kr', hur, hkr', hmsNxt, hge', hvis', hkGe', hkVis', heIn', hbIn', hkIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
+        hsim.unwindBreak hge hvis hkGe hkVis henvIn hblksIn hkIn hkRef hu
       refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis', trivial, heIn', hbIn', hkIn',
-        .stmt .nop, mr', ?_, .stmt .nop, hsim', hdiff, hhid, hltN, hnxt⟩
+        .stmt .nop, kr', mr', ?_, .stmt .nop, hkr', hsim', hdiff, hhid, hltN, hnxt⟩
       unfold stepDet; simp [hur]
     | continueStmt =>
       unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
       obtain ⟨⟨c?, stp?, body, isDo, e', b', ms', k'⟩, hu, rfl⟩ := hd
-      obtain ⟨mr', hur, hmsNxt, hge', hvis', hkGe', hkVis', heIn', hbIn', hkIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-        hsim.unwindContinue hge hvis hkGe hkVis henvIn hblksIn hkIn hu
+      obtain ⟨mr', kr', hur, hkr', hmsNxt, hge', hvis', hkGe', hkVis', heIn', hbIn', hkIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
+        hsim.unwindContinue hge hvis hkGe hkVis henvIn hblksIn hkIn hkRef hu
       cases isDo <;> cases stp? <;> cases c? <;> (
         refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis',
           (by first | trivial | exact ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩),
-          heIn', hbIn', hkIn', _, mr', ?_,
-          (by first | exact .stmt _ | exact .expr _ [] (.eval .rval _ [])),
+          heIn', hbIn', hkIn', _, _, mr', ?_,
+          (by first | exact .stmt _ | exact .expr _ [] (.eval .rval _ .nil)),
+          (by first | exact .loop _ _ _ _ hkr' | exact hkr'),
           hsim', hdiff, hhid, hltN, hnxt⟩
         unfold stepDet; simp [hur]; rfl)
     | gotoStmt lbl =>
       unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
       obtain ⟨⟨s', e', b', ms', k'⟩, hg, rfl⟩ := hd
-      obtain ⟨mr', hgr, hmsNxt, hge', hvis', hkGe', hkVis', heIn', hbIn', hkIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-        hsim.gotoInCont hge hvis hkGe hkVis henvIn hblksIn hkIn hg
+      obtain ⟨mr', kr', hgr, hkr', hmsNxt, hge', hvis', hkGe', hkVis', heIn', hbIn', hkIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
+        hsim.gotoInCont hge hvis hkGe hkVis henvIn hblksIn hkIn hkRef hg
       refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis', trivial, heIn', hbIn', hkIn',
-        .stmt s', mr', ?_, .stmt s', hsim', hdiff, hhid, hltN, hnxt⟩
+        .stmt s', kr', mr', ?_, .stmt s', hkr', hsim', hdiff, hhid, hltN, hnxt⟩
       unfold stepDet; simp [hgr]
     | returnStmt e? =>
       cases e? with
       | some e =>
         cases hd
-        exact hstay rfl (.expr .returnVal [] (.eval .rval e [])) hge hvis hkGe hkVis
+        exact hstay rfl (.expr .returnVal [] (.eval .rval e .nil)) hkRef hge hvis hkGe hkVis
           ⟨(fun _ hm => by cases hm), (fun _ hm => by cases hm)⟩ hblksIn hkIn
       | none =>
         unfold stepDet at hd
@@ -2853,22 +3350,23 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
         · simp only [hvd, ↓reduceIte, Option.some.injEq] at hd; subst hd
           cases hu : Sem.unwindReturn ms blks k with
           | none =>
-            have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hu
+            have hun := hsim.unwindReturn_none hge hvis hkGe hkVis hkRef hu
             obtain ⟨hsim1, hnot1, hhid1, hlt1⟩ := hsim.freeStack hge hvis
             refine ⟨rfl, rfl, trivial, mr.freeStack (blks.map π), ?_, hsim1, ?_, hhid1, hlt1, rfl⟩
-            · unfold stepDet; simp [mapVal, topRetTy_mapCont, hvd, hun]
+            · unfold stepDet; simp [mapVal, hkRef.topRetTy_eq, hvd, hun]
             · intro r hdiff
               have hmem : r ∈ blks.map π := Classical.byContradiction (fun hn => hdiff (hnot1 r hn))
               simp only [List.mem_map] at hmem; obtain ⟨b, hb, rfl⟩ := hmem
               exact ⟨b, rfl, hge b hb, hvis b hb⟩
           | some res =>
             rcases res with ⟨re, rb, _rt, ms', fs', rctx, rk⟩
-            obtain ⟨mr', hur, hmsNxt, hge', hvis', hkGe', hkVis', hreIn, hrbIn, hfsIn, hrkIn,
-              hsim', hdiff, hhid, hltN, hnxt⟩ := hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hu
+            obtain ⟨mr', fsr', rkr, hur, hfsr', hrkr, hmsNxt, hge', hvis', hkGe', hkVis',
+              hreIn, hrbIn, hfsIn, hrkIn, hsim', hdiff, hhid, hltN, hnxt⟩ :=
+              hsim.unwindReturn_some hge hvis hkGe hkVis hkIn hkRef hu
             refine ⟨rfl, hmsNxt, hge', hvis', hkGe', hkVis',
-              ⟨⟨trivial, hfsIn⟩, (fun _ hm => by cases hm)⟩, hreIn, hrbIn, hrkIn, _, mr', ?_,
-              .expr rctx [] (.ret fs' (.rval .void .void)), hsim', hdiff, hhid, hltN, hnxt⟩
-            unfold stepDet; simp [mapVal, mapModSet, topRetTy_mapCont, hvd, hur]
+              ⟨⟨trivial, hfsIn⟩, (fun _ hm => by cases hm)⟩, hreIn, hrbIn, hrkIn, _, rkr, mr', ?_,
+              .expr rctx [] (.ret hfsr' (.rval .void .void)), hrkr, hsim', hdiff, hhid, hltN, hnxt⟩
+            unfold stepDet; simp [mapVal, mapModSet, hkRef.topRetTy_eq, hvd, hur]
         · simp [hvd] at hd
 
 /-! ## 6. Fresh-Allocation Backward & Forward Lifting (`localDecl`, `pushCallParams`) -/
@@ -3019,6 +3517,15 @@ theorem PoolMemSim.writeVal_rev_fresh {N : Nat} {π : BlockPerm} {hidden : Block
       | _ =>
         simp only [hbu, Bool.false_eq_true, ↓reduceIte] at he
         rw [opt_bind_eq_some] at he; obtain ⟨k, _, he⟩ := he; exact hfail k he
+    | flt fk =>
+      simp only [hu] at hwr ⊢
+      rw [opt_bind_eq_some] at hwr; obtain ⟨ik, hik, hwr⟩ := hwr
+      rw [opt_guard_bind_eq_some] at hwr; obtain ⟨hal, hwr⟩ := hwr
+      rw [valAsInt?_mapVal] at hwr
+      rw [opt_bind_eq_some] at hwr; obtain ⟨⟨_, iv⟩, hv, hwr⟩ := hwr
+      have hal' : Mem.isAligned sblk off ik.align = true := by rw [← hrel.isAligned_eq]; exact hal
+      rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, hv, opt_bind_some]
+      exact hms_wb _ (by rw [encodeInt_mapByte, hwr]; rfl)
     | _ => simp [hu] at hwr
   obtain ⟨ms', hws⟩ := hms_ex
   obtain ⟨_, mr1, hwr1, hsim1, hne1, hhid1, hlt1, hnxt1⟩ := hsim.writeVal hvIn hws
@@ -3115,7 +3622,7 @@ theorem PoolMemSim.writePlace_rev_fresh {N : Nat} {π : BlockPerm} {hidden : Blo
       obtain ⟨r0, m0', h0'⟩ := h0
       unfold Sem.writePlace at h0'
       cases hu : ty.unqual with
-      | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool =>
+      | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool | flt _ =>
         simp only [hu] at hwr h0' ⊢
         rw [opt_bind_eq_some] at h0'; obtain ⟨cv_s, hc0, _⟩ := h0'
         have hcs : Sem.castVal ms ty v = some cv_s := by

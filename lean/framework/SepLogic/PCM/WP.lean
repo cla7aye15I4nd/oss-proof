@@ -500,6 +500,19 @@ private theorem MemOOBPreserved.of_writePlace {tags : TypeEnv} {m m' : Mem} {b :
   let ⟨_, hwb⟩ := writePlace_writeBytes hw
   MemOOBPreserved.of_writeBytes hwb
 
+private theorem stepCompInit_mem_eq {ty : CTy} {buf : List MemByte} {fs : List ExprFrame}
+    {m m' : Mem} {mods mods' : ModSet} {es' : ExprState}
+    {todo : List (Nat × CTy × Sum CExpr (List UInt8))}
+    (h : stepCompInit ty buf fs m mods todo = some (es', m', mods')) : m' = m := by
+  induction todo generalizing buf with
+  | nil => cases h; rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨off, fty, e | bs⟩
+    · cases h; rfl
+    · simp only [stepCompInit, bind, Option.bind_eq_some_iff] at h
+      rcases h with ⟨buf1, _, hrest⟩
+      exact ih hrest
+
 private theorem MemOOBPreserved.of_stepExprPure {env : Env} {m m' : Mem} {mods mods' : ModSet}
     {es es' : ExprState}
     (h : stepExprPure prog cfg env m mods es = some (es', m', mods')) :
@@ -533,6 +546,12 @@ private theorem MemOOBPreserved.of_stepExprPure {env : Env} {m m' : Mem} {mods m
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, m1, hwb, _, rfl, _⟩
     exact MemOOBPreserved.of_writeBytes hwb
+  · -- compoundLit
+    split at h <;> first
+      | (simp only [bind, Option.bind_eq_some_iff] at h
+         rcases h with ⟨_, _, hsc⟩
+         rw [stepCompInit_mem_eq hsc]; exact MemOOBPreserved.refl m)
+      | (split at h <;> first | (cases h; exact MemOOBPreserved.refl m) | cases h)
   · -- logAndF
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure] at h
     rcases h with ⟨b, _, h1⟩
@@ -602,6 +621,10 @@ private theorem MemOOBPreserved.of_stepExprPure {env : Env} {m m' : Mem} {mods m
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, _, _, m1, hwv, _, rfl, _⟩
     exact MemOOBPreserved.of_writeVal hwv
+  · -- compInitF
+    simp only [bind, Option.bind_eq_some_iff] at h
+    rcases h with ⟨_, _, hsc⟩
+    rw [stepCompInit_mem_eq hsc]; exact MemOOBPreserved.refl m
 
 private theorem MemOOBPreserved.of_unwindReturn {m m' : Mem} {blks : List BlockId} {k : Cont}
     {re : Env} {rb : List BlockId} {rt : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {rk : Cont}
@@ -733,17 +756,31 @@ private theorem stepDet_mem_rel {s1 : RunState} {d : DetStep} {m1 : Mem}
         cases fs with
         | nil =>
           cases rv with
-          | lval _ _ _ | structVal _ _ =>
+          | lval _ _ _ =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
             all_goals try cases hd
             · intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m
             · rfl
             · intro m2 hm2; split at hm2 <;> (cases hm2; exact MemOOBPreserved.refl m)
+          | structVal bs _ =>
+            cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
+            all_goals try cases hd
+            · intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m
+            · cases hq : k.topRetTy.unqual <;> simp only [hq] at hd <;> try cases hd
+              all_goals (
+                by_cases hlen : (bs.length == sizeofTy prog.tags k.topRetTy) = true
+                · simp only [hlen, ↓reduceIte, Option.some.injEq] at hd; subst hd
+                  intro m2 hm2
+                  cases hu : unwindReturn m blks k with
+                  | none => rw [hu] at hm2; cases hm2; exact MemOOBPreserved.of_freeStack m blks
+                  | some r => rw [hu] at hm2; cases hm2; exact MemOOBPreserved.of_unwindReturn hu
+                · simp only [hlen, Bool.false_eq_true, ↓reduceIte] at hd; cases hd)
+            · rfl
+            · intro m2 hm2; split at hm2 <;> (cases hm2; exact MemOOBPreserved.refl m)
           | rval v ty =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
             · cases v <;> (cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m)
-            · simp only [Option.bind_some] at hd
-              cases hv : k.topRetTy.isVoid with
+            · cases hv : k.topRetTy.isVoid with
               | true =>
                 simp only [hv, ↓reduceIte, Option.some.injEq] at hd; subst hd
                 intro m2 hm2
@@ -912,7 +949,7 @@ private theorem stepDet_mem_rel {s1 : RunState} {d : DetStep} {m1 : Mem}
           · split at hd
             · cases hd; rfl
             · cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m
-            · cases hd
+            · cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m
       | block ss =>
         cases ss <;> (unfold stepDet at hd; cases hd; intro m2 hm2; cases hm2; exact MemOOBPreserved.refl m)
       | forStmt init? c? stp? body =>

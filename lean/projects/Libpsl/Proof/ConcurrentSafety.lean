@@ -368,6 +368,13 @@ private theorem readVal_freezeCleanBlock {N : Nat} {tags : TypeEnv} {m1 m2 : Mem
       obtain ⟨ik, hik, _, hguard, bs, hrb, raw, hgo, hret⟩ := hr
       exact ⟨ik, hik, (), hguard, bs.map (cleanByte N), readBytes_freezeCleanBlock hb1 hb2 hrb,
         raw, decodeInt_go_map_cleanByte 0 0 bs raw hgo, hret⟩
+  | flt fk =>
+    rw [hut] at hr; dsimp only at hr ⊢
+    cases hik : fltIntKind? fk with
+    | none => rw [hik] at hr; cases hr
+    | some ik =>
+      rw [hik] at hr
+      simpa using hIntBranch (ik := ik) (by simpa using hr)
   | _ => rw [hut] at hr; cases hr
 
 private theorem arrBlk_int_freezeClean {N : Nat} {tags : TypeEnv} {el : CTy} {k : IntKind}

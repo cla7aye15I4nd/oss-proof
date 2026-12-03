@@ -96,6 +96,15 @@ theorem readVal_cross_block {tags : TypeEnv} {m1 m2 : Mem} {b1 b2 : BlockId}
     have hle : 1 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hle]
+  | flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hle : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb1, hb2, isAligned_cross (off := off) hba1 hba2 (intKind_align_dvd8 ik), bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hle]
   | _ => rfl
 
 /-- `internal_state` field reads at the copy equal those at the original (non-array fields). -/

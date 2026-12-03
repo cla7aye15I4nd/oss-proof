@@ -224,7 +224,7 @@ theorem compressBound_z_spec
       (hcont (.int .u64 boundBv) ((m4.freeStack [bid]).freeStack [m.nextBlock]) hro ⟨boundBv, rfl⟩)
     unfold Sem.stepDet
     simp only [Zlib.Compress.compressTU_fn_compressBound_z, Sem.Cont.topRetTy,
-      CTy.isVoid, CTy.unqual, Sem.unwindReturn, ↓reduceIte, Bool.false_eq_true, Option.bind]
+      CTy.isVoid, CTy.unqual, Sem.unwindReturn, ↓reduceIte, Bool.false_eq_true]
     have hcast : Sem.castVal m4 zSizeTCTy (.int .u64 boundBv) = some (.int .u64 boundBv) := by
       rw [castVal_unqual]; exact castVal_int_self _ _ _
     rw [hcast]
@@ -422,7 +422,7 @@ theorem compressBound_spec {prog gEnv m0 os0} {ext : ExtHandler}
     (hcont (.int .u64 boundBv2) ((m4.freeStack [bid]).freeStack [m.nextBlock]) hro ⟨boundBv2, rfl⟩)
   unfold Sem.stepDet
   simp only [Zlib.Compress.compressTU_fn_compressBound, Sem.Cont.topRetTy,
-    CTy.isVoid, CTy.unqual, Sem.unwindReturn, ↓reduceIte, Bool.false_eq_true, Option.bind]
+    CTy.isVoid, CTy.unqual, Sem.unwindReturn, ↓reduceIte, Bool.false_eq_true]
   have hcastRet : Sem.castVal m4 uLongCTy (.int .u64 boundBv2) = some (.int .u64 boundBv2) := by
     rw [castVal_unqual]; exact castVal_int_self _ _ _
   rw [hcastRet]

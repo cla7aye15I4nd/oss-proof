@@ -587,8 +587,20 @@ theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} 
         cases he : encodedBitField m b off base w sh v with
         | none => simp [hty, he] at h
         | some raw => exact ⟨_, by simpa only [hty, he] using h⟩
+      | flt k =>
+        simp only [hty] at h
+        cases hik : fltIntKind? k with
+        | none => simp [hik] at h
+        | some ik =>
+          simp only [hik] at h
+          by_cases ha : Mem.isAligned blk off ik.align = true
+          · simp only [ha, guard_true] at h
+            cases hvi : valAsInt? v with
+            | none => simp [hvi] at h
+            | some p => simp only [hvi] at h; exact ⟨_, h⟩
+          · simp [ha, guard] at h
       | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-      | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
+      | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
         simp [hty] at h
 
 theorem writePlace_writeBytes {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
@@ -1136,7 +1148,31 @@ private theorem stepDet_ctx_ret_same {c1 c2 : ExprCtx} {prog : Prog} {cfg : Poin
           .running (.stmt .nop) env blks m os k2, rfl, rfl, .stmt hk⟩
   | returnVal =>
     cases rv with
-    | lval _ _ _ | structVal _ _ => exact Or.inl ⟨rfl, rfl⟩
+    | lval _ _ _ => exact Or.inl ⟨rfl, rfl⟩
+    | structVal bs _ =>
+      have hrt := hk.topRetTy_eq
+      cases hq : k2.topRetTy.unqual with
+      | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+        by_cases hlen : (bs.length == sizeofTy prog.tags k2.topRetTy) = true
+        · rcases hk.unwindReturn_rel (m := m) (blks := blks) with
+            ⟨hn1, hn2⟩ | ⟨re, rb, rt, m', fs, ctx1, ctx2, kr1, kr2, hu1, hu2, hctx, hkr⟩
+          · refine Or.inr <| Or.inl ⟨.returned .undef (m.freeStack blks) os,
+              .returned .undef (m.freeStack blks) os, ?_, ?_, .returned _ _ _⟩
+            · unfold stepDet; simp [hrt, hq, hlen, hn1]
+            · unfold stepDet; simp [hq, hlen, hn2]
+          · rcases hctx with rfl | ⟨hc1, hc2⟩
+            · refine Or.inr <| Or.inl ⟨.running (.expr (.ret (.structVal bs k1.topRetTy) fs) ctx1 []) re rb m' os kr1,
+                .running (.expr (.ret (.structVal bs k2.topRetTy) fs) ctx1 []) re rb m' os kr2, ?_, ?_, hrt ▸ .expr_same hkr⟩
+              · unfold stepDet; simp [hrt, hq, hlen, hu1]
+              · unfold stepDet; simp [hq, hlen, hu2]
+            · have hu1' : unwindReturn m blks k1 = some (re, rb, rt, m', fs, c1, kr1) := hc1 ▸ hu1
+              have hu2' : unwindReturn m blks k2 = some (re, rb, rt, m', fs, c2, kr2) := hc2 ▸ hu2
+              refine Or.inr <| Or.inl ⟨.running (.expr (.ret (.structVal bs k1.topRetTy) fs) c1 []) re rb m' os kr1,
+                .running (.expr (.ret (.structVal bs k2.topRetTy) fs) c2 []) re rb m' os kr2, ?_, ?_, hrt ▸ .expr_swap hkr⟩
+              · unfold stepDet; simp [hrt, hq, hlen, hu1']
+              · unfold stepDet; simp [hq, hlen, hu2']
+        · exact Or.inl ⟨by unfold stepDet; simp [hrt, hq, hlen], by unfold stepDet; simp [hq, hlen]⟩
+      | _ => exact Or.inl ⟨by unfold stepDet; simp [hrt, hq], by unfold stepDet; simp [hq]⟩
     | rval v _ =>
       have hrt := hk.topRetTy_eq
       by_cases hv : k1.topRetTy.isVoid
@@ -1543,13 +1579,30 @@ private theorem stepDet_ctx_sim {c : CExpr} {body : CStmt} {prog : Prog} {cfg : 
               ⟨d, none, rest, env, blks, m, os, k1, k2,
                 by unfold stepDet; simp [hs, hi], by unfold stepDet; simp [hs, hi], hk⟩
           | some iv =>
-            cases iv with
-            | expr e =>
+            match iv, hi with
+            | .expr e, hi =>
               refine Or.inr <| Or.inl ⟨.running (.expr (.eval .rval e []) (.varInit d rest) []) env blks m os k1,
                 .running (.expr (.eval .rval e []) (.varInit d rest) []) env blks m os k2, ?_, ?_, .expr_same hk⟩
               · unfold stepDet; simp [hs, hi]
               · unfold stepDet; simp [hs, hi]
-            | _ => exact Or.inl ⟨by unfold stepDet; simp [hs, hi], by unfold stepDet; simp [hs, hi]⟩
+            | .list xs, hi =>
+              let ty := resolveDeclTy d.ty (some (.list xs))
+              refine Or.inr <| Or.inl ⟨.running (.expr (.eval .rval (.compoundLit ty (.list xs)) []) (.varInit { d with ty } rest) []) env blks m os k1,
+                .running (.expr (.eval .rval (.compoundLit ty (.list xs)) []) (.varInit { d with ty } rest) []) env blks m os k2, ?_, ?_, .expr_same hk⟩
+              · unfold stepDet; simp [hs, hi, ty]
+              · unfold stepDet; simp [hs, hi, ty]
+            | .intSeq r vs, hi =>
+              let ty := resolveDeclTy d.ty (some (.intSeq r vs))
+              refine Or.inr <| Or.inl ⟨.running (.expr (.eval .rval (.compoundLit ty (.intSeq r vs)) []) (.varInit { d with ty } rest) []) env blks m os k1,
+                .running (.expr (.eval .rval (.compoundLit ty (.intSeq r vs)) []) (.varInit { d with ty } rest) []) env blks m os k2, ?_, ?_, .expr_same hk⟩
+              · unfold stepDet; simp [hs, hi, ty]
+              · unfold stepDet; simp [hs, hi, ty]
+            | .field nm fv, hi =>
+              let ty := resolveDeclTy d.ty (some (.field nm fv))
+              refine Or.inr <| Or.inl ⟨.running (.expr (.eval .rval (.compoundLit ty (.field nm fv)) []) (.varInit { d with ty } rest) []) env blks m os k1,
+                .running (.expr (.eval .rval (.compoundLit ty (.field nm fv)) []) (.varInit { d with ty } rest) []) env blks m os k2, ?_, ?_, .expr_same hk⟩
+              · unfold stepDet; simp [hs, hi, ty]
+              · unfold stepDet; simp [hs, hi, ty]
     | block ss =>
       cases ss with
       | nil =>

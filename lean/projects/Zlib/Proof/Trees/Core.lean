@@ -209,8 +209,17 @@ theorem readVal_eq_of_bytes_agree {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId}
   | bool =>
     have hle : 1 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hle]
+  | flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hle : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb1, hb2, hal_eq, bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hle]
   | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem readVal_int_inv_of_unqual_tr {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {ik : IntKind} {val : Val}

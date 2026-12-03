@@ -406,6 +406,8 @@ def vcPureCast? (target : CTy) (v : Val) : Option Val :=
     | .bool, .null => some (.int .u8 0)
     | .bool, .ptr _ _ => some (.int .u8 1)
     | .bool, .fnPtr _ => some (.int .u8 1)
+    | .flt .f32, .int _ bv => some (.int .u32 (BitVec.ofNat 32 bv.toNat))
+    | .flt .f64, .int _ bv => some (.int .u64 (BitVec.ofNat 64 bv.toNat))
     | _, _ => none
 
 theorem vcPureCast?_sound (m : Mem) {target : CTy} {v rv : Val}
@@ -949,8 +951,21 @@ theorem readVal_writeBytes_disjoint {tags : TypeEnv} {m m' : Mem} {b : BlockId} 
     have hrb' := hrb (sizeofTy tags .vaList) (by rw [hu]; exact Nat.le_refl _)
     simp only [bind, Option.bind]
     rw [hrb']
+  | flt fk =>
+    cases fk with
+    | f32 =>
+      have hsz : 4 ≤ sizeofTy tags (.flt .f32) := by unfold sizeofTy sizeofAux; decide
+      have hrb' := hrb 4 (by rw [hu]; exact hsz)
+      simp only [Sem.fltIntKind?, hb, hblk', bind, Option.bind, IntKind.bytes, IntKind.bits]
+      congr 2; funext _; rw [hrb']
+    | f64 =>
+      have hsz : 8 ≤ sizeofTy tags (.flt .f64) := by unfold sizeofTy sizeofAux; decide
+      have hrb' := hrb 8 (by rw [hu]; exact hsz)
+      simp only [Sem.fltIntKind?, hb, hblk', bind, Option.bind, IntKind.bytes, IntKind.bits]
+      congr 2; funext _; rw [hrb']
+    | f80 => rfl
   | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 /-- Writing scalar/pointer/fnPtr field `fld` of a `.rw` `StructCell` succeeds,
 preserves `StructCell`, and establishes `HasField` with the newly stored value. -/

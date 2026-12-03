@@ -1099,7 +1099,11 @@ private theorem castVal_idem_local {m1 m2 : Mem} {ty : CTy} {v cv : Val}
       cases hu : ty.unqual <;> simp only [hu] at h ⊢
       all_goals
         cases v with
-        | int _ bv => by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
+        | int _ bv =>
+          first
+          | (by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl)
+          | (rename_i fk _; cases fk <;> cases h <;>
+              (apply congrArg Option.some; apply congrArg (Val.int _); apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_ofNat]; exact Nat.mod_mod _ _))
         | vaList b => cases b <;> simp at h <;> subst h <;> rfl
         | void | undef | null | ptr _ _ | fnPtr _ => simp at h <;> subst h <;> rfl
 
@@ -1119,7 +1123,7 @@ private theorem castVal_undef_none_local {m : Mem} {ty : CTy} (hnot : ty.isVoid 
   | some k => rfl
   | none =>
     cases hu : ty.unqual <;> simp only [hu, CTy.intKind?] at hk <;> try cases hk
-    all_goals rfl
+    all_goals first | rfl | (rename_i fk; cases fk <;> rfl)
 
 /-- Continuation correspondence between a standalone call execution (`base = .stop rt`) and
 an arbitrary caller continuation (`k`). -/
@@ -1396,6 +1400,11 @@ inductive RunStateLift (env : Env) (blks : List BlockId) (rt : CTy) (fnBody : CS
       RunStateLift env blks rt fnBody fs ctx k
         (.running (.expr (.ret (.rval .undef rt) []) .returnVal []) [] [] m' os' (.stop rt))
         (.running (.expr (.ret (.rval .undef rt) fs) ctx []) env blks m' os' k)
+  | exitedStruct {bs : List MemByte} {m' : Mem} {os' : OSState} :
+      (match rt.unqual with | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => True | _ => False) →
+      RunStateLift env blks rt fnBody fs ctx k
+        (.running (.expr (.ret (.structVal bs rt) []) .returnVal []) [] [] m' os' (.stop rt))
+        (.running (.expr (.ret (.structVal bs rt) fs) ctx []) env blks m' os' k)
 
 private def DetStepLift (env : Env) (blks : List BlockId) (rt : CTy) (fnBody : CStmt)
     (fs : List Sem.ExprFrame) (ctx : Sem.ExprCtx) (k : Sem.Cont) :
@@ -1532,7 +1541,9 @@ private theorem stepDet_decls_cons (prog : Prog) (cfg : PointerConfig)
         | none => some (.allocLocal d none rest e b m os k)
         | some (.expr ex) =>
             some (.next (.running (.expr (.eval .rval ex []) (.varInit d rest) []) e b m os k))
-        | some _ => none := by
+        | some iv =>
+            let ty := Sem.resolveDeclTy d.ty (some iv)
+            some (.next (.running (.expr (.eval .rval (.compoundLit ty iv) []) (.varInit { d with ty } rest) []) e b m os k)) := by
   cases d with
   | mk _ _ isSt init? =>
     cases isSt with
@@ -1578,7 +1589,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
             (stepDet_eval_rval_nonStrLit _ _ ex hns _ _ _ _ _ _ _ _)
     | ret rv fs' =>
       cases rv with
-      | lval _ _ _ | structVal _ _ =>
+      | lval _ _ _ =>
         cases fs' with
         | nil =>
           cases ect with
@@ -1590,6 +1601,35 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
             | some _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
             | none => exact ⟨_, rfl, RunStateLift.inside (ContLift.loop hk)⟩
           | returnVal | branch _ _ | whileCond _ _ | doWhileCond _ _ | forCond _ _ _ | switchScrut _ =>
+            trivial
+        | cons _ _ =>
+          exact stepExprPure_lift hk _ _ rfl rfl
+      | structVal bs sty =>
+        cases fs' with
+        | nil =>
+          cases ect with
+          | discard => exact ⟨_, rfl, RunStateLift.inside hk⟩
+          | varInit d rest => exact ⟨k2, hk, rfl⟩
+          | forStep c? stp? body =>
+            dsimp only [DetStepLift]
+            cases c? with
+            | some _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
+            | none => exact ⟨_, rfl, RunStateLift.inside (ContLift.loop hk)⟩
+          | returnVal =>
+            dsimp only [Sem.stepDet, DetStepLift]
+            rw [ht]
+            cases hq : k2.topRetTy.unqual <;> try trivial
+            all_goals (
+              by_cases hlen : (bs.length == sizeofTy prog.tags k2.topRetTy) = true
+              · simp only [hlen, ↓reduceIte]
+                rcases ContLift.unwindReturn m b hk with
+                  ⟨m', hu1, hu2, _, hrt2⟩ | ⟨re, rb, rt', m', fs', ctx', k1', k2', hkl, hu1, hu2⟩
+                · rw [hu1, hu2]
+                  exact ⟨_, rfl, hrt2 ▸ RunStateLift.exitedStruct (by simp [hq])⟩
+                · rw [hu1, hu2]
+                  exact ⟨_, rfl, RunStateLift.inside hkl⟩
+              · simp only [hlen, Bool.false_eq_true, ↓reduceIte])
+          | branch _ _ | whileCond _ _ | doWhileCond _ _ | forCond _ _ _ | switchScrut _ =>
             trivial
         | cons _ _ =>
           exact stepExprPure_lift hk _ _ rfl rfl
@@ -1795,7 +1835,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
           | some iv =>
             cases iv with
             | expr _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
-            | list _ | intSeq _ _ | field _ _ => trivial
+            | list _ | intSeq _ _ | field _ _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
     | block ss =>
       cases ss with
       | nil => exact ⟨_, rfl, RunStateLift.inside hk⟩
@@ -1897,12 +1937,26 @@ theorem wpTerm_runStateLift_safeUntil {prog : Prog} {cfg : PointerConfig} {ext :
     (ht : WPTerm prog cfg ext Q_bot s1)
     (hlift : RunStateLift env blks rt fnBody fs ctx k s1 s2)
     (hdone : ∀ ret m' os', Q_bot ret m' os' →
-      SafeUntil prog cfg ext Q_real R (.running (.expr (.ret (.rval ret rt) fs) ctx []) env blks m' os' k)) :
+      SafeUntil prog cfg ext Q_real R (.running (.expr (.ret (.rval ret rt) fs) ctx []) env blks m' os' k))
+    (hns : (match rt.unqual with
+      | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => ∀ m' os', ¬ Q_bot .undef m' os'
+      | _ => True) := by trivial) :
     SafeUntil prog cfg ext Q_real R s2 := by
   induction ht generalizing s2 with
   | returned _ => cases hlift
   | @step s1 hnub1 hex1 hnext1 ih =>
     cases hlift with
+    | @exitedStruct bs m' os' hst =>
+      cases hq : rt.unqual <;> simp only [hq] at hst hns <;> try cases hst
+      all_goals (
+        by_cases hlen : (bs.length == sizeofTy prog.tags rt) = true
+        · have hd : Sem.stepDet prog cfg (.running (.expr (.ret (.structVal bs rt) []) .returnVal []) [] [] m' os' (.stop rt)) =
+              some (.next (.returned .undef m' os')) := by
+            unfold Sem.stepDet; simp [Sem.Cont.topRetTy, hq, hlen, Sem.unwindReturn, freeStack_nil]
+          exact False.elim (hns m' os' (wpTerm_returned_inv (hnext1 _ (.det hd))))
+        · have hd : Sem.stepDet prog cfg (.running (.expr (.ret (.structVal bs rt) []) .returnVal []) [] [] m' os' (.stop rt)) = none := by
+            unfold Sem.stepDet; simp [Sem.Cont.topRetTy, hq, hlen]
+          exact False.elim (wpTerm_not_ub (hnext1 Sem.RunState.ub (.det_ub hd))))
     | @exitedVoid m' os' rty hrt hrty =>
       have hrt_eq : rt = .void := hvoid hrt
       subst hrt_eq
@@ -2099,6 +2153,12 @@ def WPTermFnSpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
     exact wpTerm_runStateLift_safeUntil (env := env) (blks := blks) (rt := fn.retTy)
       (fnBody := fn.body) (fs := fs) (ctx := ctx) (k := k) wspec.hvoid ht_bot
       (RunStateLift.inside ContLift.base) hcont
+      (by
+        cases hq : fn.retTy.unqual <;> try trivial
+        all_goals (
+          intro m' os' hpo
+          have hrm := wspec.hret m os args .undef m' os' hpre hpo
+          simp [CTy.isVoid, hq, Sem.castVal, CTy.intKind?, CTy.unqual] at hrm))
 
 /-! ## 5. Lifting `VCGen.CallSafeSpec` into Body Execution (`SafeUntil` / `WPTerm`) -/
 

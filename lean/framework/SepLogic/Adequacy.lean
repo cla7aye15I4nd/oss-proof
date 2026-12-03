@@ -432,6 +432,16 @@ private inductive StepDetCase (prog : Prog) (cfg : PointerConfig) : RunState →
           | some (re, rb, _, m', fs, rctx, rk) =>
               .running (.expr (.ret (.rval cv k.topRetTy) fs) rctx []) re rb m' os rk
           | none => .returned cv (m.freeStack blks) os))
+  | retReturnStruct {bs ty mods env blks m os k}
+      (hag : match k.topRetTy.unqual with
+        | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => true | _ => false)
+      (hlen : (bs.length == sizeofTy prog.tags k.topRetTy) = true) :
+      StepDetCase prog cfg
+        (.running (.expr (.ret (.structVal bs ty) []) .returnVal mods) env blks m os k)
+        (.next (match unwindReturn m blks k with
+          | some (re, rb, _, m', fs, rctx, rk) =>
+              .running (.expr (.ret (.structVal bs k.topRetTy) fs) rctx []) re rb m' os rk
+          | none => .returned .undef (m.freeStack blks) os))
   | retVarInit {rv d rest mods env blks m os k} :
       StepDetCase prog cfg
         (.running (.expr (.ret rv []) (.varInit d rest) mods) env blks m os k)
@@ -518,6 +528,11 @@ private inductive StepDetCase (prog : Prog) (cfg : PointerConfig) : RunState →
   | stmtDeclsExpr {d rest e env blks m os k} (hs : d.isStatic = false) (hi : d.init? = some (.expr e)) :
       StepDetCase prog cfg (.running (.stmt (.decls (d :: rest))) env blks m os k)
         (.next (.running (.expr (.eval .rval e []) (.varInit d rest) []) env blks m os k))
+  | stmtDeclsInit {d rest iv env blks m os k} (hs : d.isStatic = false) (hi : d.init? = some iv)
+      (hne : ∀ e, iv ≠ .expr e) :
+      StepDetCase prog cfg (.running (.stmt (.decls (d :: rest))) env blks m os k)
+        (.next (.running (.expr (.eval .rval (.compoundLit (resolveDeclTy d.ty (some iv)) iv) [])
+          (.varInit { d with ty := resolveDeclTy d.ty (some iv) } rest) []) env blks m os k))
   | stmtFallthrough {env blks m os k} :
       StepDetCase prog cfg (.running (.stmt .fallthrough) env blks m os k)
         (.next (.running (.stmt .nop) env blks m os k))
@@ -600,17 +615,28 @@ private theorem stepDet_classify {prog : Prog} {cfg : PointerConfig}
         cases fs with
         | nil =>
           cases rv with
-          | lval _ _ _ | structVal _ _ =>
+          | lval _ _ _ =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
             all_goals try cases hd
             · exact .retDiscard
             · exact .retVarInit
             · exact .retForStep
+          | structVal bs ty =>
+            cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
+            all_goals try cases hd
+            · exact .retDiscard
+            · cases hq : k.topRetTy.unqual <;> simp only [hq] at hd <;> try cases hd
+              all_goals (
+                by_cases hlen : (bs.length == sizeofTy prog.tags k.topRetTy) = true
+                · simp only [hlen, ↓reduceIte, Option.some.injEq] at hd; subst hd
+                  exact .retReturnStruct (by simp [hq]) hlen
+                · simp only [hlen, Bool.false_eq_true, ↓reduceIte] at hd; cases hd)
+            · exact .retVarInit
+            · exact .retForStep
           | rval v ty =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
             · cases v <;> (cases hd; exact .retDiscard)
-            · simp only [Option.bind_some] at hd
-              cases hv : k.topRetTy.isVoid with
+            · cases hv : k.topRetTy.isVoid with
               | true => simp only [hv, ↓reduceIte, Option.some.injEq] at hd; subst hd; exact .retReturnVoid hv
               | false =>
                 simp only [hv, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff] at hd
@@ -675,7 +701,8 @@ private theorem stepDet_classify {prog : Prog} {cfg : PointerConfig}
             cases v <;> (dsimp only at hd; cases hd; exact .callArgF)
           | unaryF _ | binLhsF _ _ | binRhsF _ _ _ | logAndF _ | logAndEndF | logOrF _ | logOrEndF
           | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ | indexIdxF _ _ _
-          | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _ =>
+          | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _
+          | compInitF _ _ _ _ _ =>
             unfold stepDet at hd; dsimp only at hd
             simp only [Option.map_eq_some_iff] at hd
             rcases hd with ⟨⟨es', m', mods'⟩, hp, rfl⟩
@@ -707,9 +734,13 @@ private theorem stepDet_classify {prog : Prog} {cfg : PointerConfig}
             cases hi : d.init? with
             | none => simp only [hi, Option.some.injEq] at hd; subst hd; exact .stmtDeclsNone hs hi
             | some iv =>
-              cases iv <;> simp only [hi] at hd
-              all_goals try cases hd
-              exact .stmtDeclsExpr hs hi
+              cases d with | mk dn dt ds di =>
+              dsimp only at hs hi; subst hs hi
+              cases iv with
+              | expr e => cases hd; exact .stmtDeclsExpr rfl rfl
+              | list xs => cases hd; exact .stmtDeclsInit rfl rfl (fun _ h => by cases h)
+              | intSeq r vs => cases hd; exact .stmtDeclsInit rfl rfl (fun _ h => by cases h)
+              | field nm fv => cases hd; exact .stmtDeclsInit rfl rfl (fun _ h => by cases h)
       | block ss =>
         cases ss <;> (cases hd; first | exact .stmtBlockNil | exact .stmtBlockCons)
       | ifStmt _ _ _ => cases hd; exact .stmtIf
@@ -767,7 +798,7 @@ private theorem stepDet_preserves_os {prog : Prog} {cfg : PointerConfig}
     (hd : stepDet prog cfg s = some (.next s')) :
     stateOS? s' = some os := by
   cases stepDet_classify hd with
-  | retReturnVoid _ | retReturnVal _ _ | stmtReturnNone _ =>
+  | retReturnVoid _ | retReturnVal _ _ | retReturnStruct _ _ | stmtReturnNone _ =>
     cases hos; split <;> rfl
   | retWhileCond _ | retDoWhileCond _ | retForCond _ =>
     cases hos; split <;> rfl
@@ -918,6 +949,7 @@ private def NewBlocksInv (m0 : Mem) (allowed : BlockSet) : RunState → Prop
       (contHasCallFrame k = false →
         match ctrl with
         | .expr (.ret (.rval _ _) []) .returnVal _ => True
+        | .expr (.ret (.structVal _ _) []) .returnVal _ => True
         | .expr (.ret (.rval (.fnPtr _) _) [.callFnF []]) .returnVal _ => True
         | .expr (.ret (.rval _ _) [.callArgF _ _ _ []]) .returnVal _ => True
         | _ => False) ∧
@@ -965,6 +997,19 @@ private theorem writeVal_blocks_meta {m m' : Mem} {dst : BlockId} {off : Int64}
   obtain ⟨bs, hwb⟩ := writeVal_writeBytes hw
   exact writeBytes_blocks_meta hwb
 
+private theorem stepCompInit_mem_eq {ty : CTy} {buf : List MemByte} {fs : List ExprFrame}
+    {m m' : Mem} {mods mods' : ModSet} {es' : ExprState}
+    {todo : List (Nat × CTy × Sum CExpr (List UInt8))}
+    (h : stepCompInit ty buf fs m mods todo = some (es', m', mods')) : m' = m := by
+  induction todo generalizing buf with
+  | nil => cases h; rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨off, fty, e | bs⟩
+    · cases h; rfl
+    · simp only [stepCompInit, bind, Option.bind_eq_some_iff] at h
+      rcases h with ⟨buf1, _, hrest⟩
+      exact ih hrest
+
 private theorem stepExprPure_blocks_meta {prog : Prog} {cfg : PointerConfig}
     {env : Env} {m m' : Mem} {mods mods' : ModSet} {es es' : ExprState}
     (h : stepExprPure prog cfg env m mods es = some (es', m', mods')) :
@@ -999,6 +1044,12 @@ private theorem stepExprPure_blocks_meta {prog : Prog} {cfg : PointerConfig}
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, m1, hwb, _, rfl, _⟩
     exact writeBytes_blocks_meta hwb
+  · -- compoundLit
+    split at h <;> first
+      | (simp only [bind, Option.bind_eq_some_iff] at h
+         rcases h with ⟨_, _, hsc⟩
+         rw [stepCompInit_mem_eq hsc]; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩)
+      | (split at h <;> first | (cases h; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩) | cases h)
   · -- logAndF
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure] at h
     rcases h with ⟨b, _, h1⟩
@@ -1068,6 +1119,10 @@ private theorem stepExprPure_blocks_meta {prog : Prog} {cfg : PointerConfig}
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, _, _, m1, hwv, _, rfl, _⟩
     exact writeVal_blocks_meta hwv
+  · -- compInitF
+    simp only [bind, Option.bind_eq_some_iff] at h
+    rcases h with ⟨_, _, hsc⟩
+    rw [stepCompInit_mem_eq hsc]; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩
 
 private theorem newBlocks_of_meta {m0 m m' : Mem} {allowed : BlockSet} {blks : List BlockId}
     (hinv : ∀ b blk, m0.blocks b = none → m.blocks b = some blk →
@@ -1492,7 +1547,8 @@ private theorem newBlocksInv_step {prog : Prog} {cfg : PointerConfig} {ext : Ext
     | _, _, .retVarInit | _, _, .stmtDeclsNone .. =>
       intro hd_eq _; cases hd_eq
     | _, _, .retReturnVoid (m := m) (blks := blks) (k := k) _
-    | _, _, .retReturnVal (m := m) (blks := blks) (k := k) _ _ =>
+    | _, _, .retReturnVal (m := m) (blks := blks) (k := k) _ _
+    | _, _, .retReturnStruct (m := m) (blks := blks) (k := k) _ _ =>
       intro hd_eq hinv; cases hd_eq
       obtain ⟨hf, _, hnb⟩ := hinv
       cases hu : unwindReturn m blks k with
@@ -1653,7 +1709,7 @@ private theorem newBlocksInv_step {prog : Prog} {cfg : PointerConfig} {ext : Ext
       exact ⟨hf, (fun h => by rw [hcf] at h; cases h), hnb⟩
     | _, _, .retBranch (k := k) _ | _, _, .stmtExpr (k := k)
     | _, _, .stmtDecl (k := k) | _, _, .stmtDeclsNil (k := k) | _, _, .stmtDeclsStatic (k := k) _
-    | _, _, .stmtDeclsExpr (k := k) _ _ | _, _, .stmtFallthrough (k := k) | _, _, .stmtBlockNil (k := k) | _, _, .stmtIf (k := k)
+    | _, _, .stmtDeclsExpr (k := k) _ _ | _, _, .stmtDeclsInit (k := k) _ _ _ | _, _, .stmtFallthrough (k := k) | _, _, .stmtBlockNil (k := k) | _, _, .stmtIf (k := k)
     | _, _, .stmtWhile (k := k) | _, _, .stmtForInit (k := k) | _, _, .stmtForCond (k := k)
     | _, _, .stmtSwitch (k := k) | _, _, .stmtCase (k := k) | _, _, .stmtDefault (k := k)
     | _, _, .stmtLabel (k := k) | _, _, .stmtReturnSome (k := k) =>
@@ -1902,6 +1958,10 @@ private inductive ObsRel (rt : CTy) (env : Env) (fs_obs : List ExprFrame) (k0 k0
       ObsRel rt env fs_obs k0 k0_obs
         (.running (.expr (.ret (.rval rv ty) []) .returnVal []) env [] m os (.stop rt))
         (.running (.expr (.ret (.rval rv ty) fs_obs) .returnVal []) env [] m os (.stop .void))
+  | afterRetStruct (bs : List MemByte) (ty : CTy) (m : Mem) (os : OSState) :
+      ObsRel rt env fs_obs k0 k0_obs
+        (.running (.expr (.ret (.structVal bs ty) []) .returnVal []) env [] m os (.stop rt))
+        (.running (.expr (.ret (.structVal bs ty) fs_obs) .returnVal []) env [] m os (.stop .void))
 
 private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {rt fnRetTy : CTy} {env : Env} {fnBody : CStmt} {fs_obs : List ExprFrame}
@@ -1916,10 +1976,30 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         (.callFrame env [] fnRetTy fnBody [] .returnVal (.stop rt))
         (.callFrame env [] fnRetTy fnBody fs_obs .returnVal (.stop .void)) s2 t2) ∨
     (∃ ret m' os' rv ty, s2 = .returned ret m' os' ∧ castVal m' rt rv = some ret ∧
-      t1 = .running (.expr (.ret (.rval rv ty) fs_obs) .returnVal []) env [] m' os' (.stop .void)) := by
+      t1 = .running (.expr (.ret (.rval rv ty) fs_obs) .returnVal []) env [] m' os' (.stop .void)) ∨
+    (∃ bs ty m' os', s2 = .returned .undef m' os' ∧
+      t1 = .running (.expr (.ret (.structVal bs ty) fs_obs) .returnVal []) env [] m' os' (.stop .void)) := by
   let k0 := Cont.callFrame env [] fnRetTy fnBody [] .returnVal (.stop rt)
   let k0_obs := Cont.callFrame env [] fnRetTy fnBody fs_obs .returnVal (.stop .void)
   cases hrel with
+  | afterRetStruct bs ty m os =>
+    have hfs : m.freeStack [] = m := by cases m; rfl
+    cases hstep with
+    | det_ub _ | localDecl_ub _ | call_internal_ub _ | call_ext_ub _ => exact .inl rfl
+    | det hd' =>
+      unfold stepDet at hd'; dsimp only [Cont.topRetTy, unwindReturn] at hd'
+      cases hq : rt.unqual <;> simp only [hq] at hd' <;> try cases hd'
+      all_goals (
+        by_cases hlen : (bs.length == sizeofTy prog.tags rt) = true
+        · simp only [hlen, ↓reduceIte, Option.some.injEq, DetStep.next.injEq] at hd'
+          subst hd'; rw [hfs]
+          exact .inr (.inr (.inr ⟨bs, ty, m, os, rfl, rfl⟩))
+        · simp only [hlen, Bool.false_eq_true, ↓reduceIte] at hd'; cases hd')
+    | readUndefInt hd' _ | strLit hd' _ _ | localDecl hd' _ _ _ _ _
+    | call_internal hd' _ _ _ | call_ext hd' _ _ _ _ =>
+      unfold stepDet at hd'; dsimp only [Cont.topRetTy, unwindReturn] at hd'
+      cases hq : rt.unqual <;> simp only [hq] at hd' <;>
+        first | cases hd' | (by_cases hlen : (bs.length == sizeofTy prog.tags rt) = true <;> simp [hlen] at hd')
   | afterRet rv ty m os =>
     have hd : stepDet prog cfg (.running (.expr (.ret (.rval rv ty) []) .returnVal []) env [] m os (.stop rt)) =
         if rt.isVoid then some (.next (.returned .void (m.freeStack []) os))
@@ -1934,10 +2014,10 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       by_cases hv : rt.isVoid = true
       · simp only [hv, ↓reduceIte, Option.some.injEq, DetStep.next.injEq] at hd'
         subst hd'
-        exact .inr (.inr ⟨.void, m, os, rv, ty, rfl, castVal_of_isVoid m hv rv, rfl⟩)
+        exact .inr (.inr (.inl ⟨.void, m, os, rv, ty, rfl, castVal_of_isVoid m hv rv, rfl⟩))
       · simp only [hv, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff] at hd'
         rcases hd' with ⟨cv, hcv, hnext⟩; cases hnext
-        exact .inr (.inr ⟨cv, m, os, rv, ty, rfl, hcv, rfl⟩)
+        exact .inr (.inr (.inl ⟨cv, m, os, rv, ty, rfl, hcv, rfl⟩))
     | readUndefInt hd' _ | strLit hd' _ _ | localDecl hd' _ _ _ _ _
     | call_internal hd' _ _ _ | call_ext hd' _ _ _ _ =>
       rw [hd] at hd'
@@ -1968,13 +2048,13 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         rw [← hkfull]
         exact .inr (.inl ⟨_, .readUndefInt hd_obs v, .inside _ _ _ _ _ k⟩)
       | _, _, .allocStr | _, _, .callFnF | _, _, .callArgF | _, _, .retDiscard
-      | _, _, .retReturnVoid .. | _, _, .retReturnVal .. | _, _, .retBranch ..
+      | _, _, .retReturnVoid .. | _, _, .retReturnVal .. | _, _, .retReturnStruct .. | _, _, .retBranch ..
       | _, _, .retWhileCond .. | _, _, .retDoWhileCond .. | _, _, .retForCond ..
       | _, _, .retForStep | _, _, .retVarInit | _, _, .retSwitchScrut ..
       | _, _, .exprPure .. | _, _, .nopStmtsCons | _, _, .nopStmtsNil | _, _, .nopSwitch
       | _, _, .nopBlockEnd | _, _, .nopLoop | _, _, .nopStop | _, _, .nopCallFrame
       | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtDeclsStatic ..
-      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil
+      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtDeclsInit .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil
       | _, _, .stmtBlockCons | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtDoWhile
       | _, _, .stmtForInit | _, _, .stmtForCond | _, _, .stmtForNone | _, _, .stmtSwitch
       | _, _, .stmtCase | _, _, .stmtDefault | _, _, .stmtLabel | _, _, .stmtBreak ..
@@ -1995,13 +2075,13 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         rw [← hkfull]
         exact .inr (.inl ⟨_, .strLit rfl hsz halloc, .inside _ _ _ _ _ k⟩)
       | _, _, .readUndefInt .. | _, _, .callFnF | _, _, .callArgF | _, _, .retDiscard
-      | _, _, .retReturnVoid .. | _, _, .retReturnVal .. | _, _, .retBranch ..
+      | _, _, .retReturnVoid .. | _, _, .retReturnVal .. | _, _, .retReturnStruct .. | _, _, .retBranch ..
       | _, _, .retWhileCond .. | _, _, .retDoWhileCond .. | _, _, .retForCond ..
       | _, _, .retForStep | _, _, .retVarInit | _, _, .retSwitchScrut ..
       | _, _, .exprPure .. | _, _, .nopStmtsCons | _, _, .nopStmtsNil | _, _, .nopSwitch
       | _, _, .nopBlockEnd | _, _, .nopLoop | _, _, .nopStop | _, _, .nopCallFrame
       | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtDeclsStatic ..
-      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil
+      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtDeclsInit .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil
       | _, _, .stmtBlockCons | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtDoWhile
       | _, _, .stmtForInit | _, _, .stmtForCond | _, _, .stmtForNone | _, _, .stmtSwitch
       | _, _, .stmtCase | _, _, .stmtDefault | _, _, .stmtLabel | _, _, .stmtBreak ..
@@ -2034,13 +2114,13 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         rw [← hkfull]
         exact .inr (.inl ⟨_, .localDecl hd_obs hsz hal hba halloc hwr, .inside _ _ _ _ _ k⟩)
       | _, _, .readUndefInt .. | _, _, .allocStr | _, _, .callFnF | _, _, .callArgF
-      | _, _, .retDiscard | _, _, .retReturnVoid .. | _, _, .retReturnVal ..
+      | _, _, .retDiscard | _, _, .retReturnVoid .. | _, _, .retReturnVal .. | _, _, .retReturnStruct ..
       | _, _, .retBranch .. | _, _, .retWhileCond .. | _, _, .retDoWhileCond ..
       | _, _, .retForCond .. | _, _, .retForStep | _, _, .retSwitchScrut ..
       | _, _, .exprPure .. | _, _, .nopStmtsCons | _, _, .nopStmtsNil | _, _, .nopSwitch
       | _, _, .nopBlockEnd | _, _, .nopLoop | _, _, .nopStop | _, _, .nopCallFrame
       | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtDeclsStatic ..
-      | _, _, .stmtDeclsExpr .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil | _, _, .stmtBlockCons
+      | _, _, .stmtDeclsExpr .. | _, _, .stmtDeclsInit .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil | _, _, .stmtBlockCons
       | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtDoWhile | _, _, .stmtForInit
       | _, _, .stmtForCond | _, _, .stmtForNone | _, _, .stmtSwitch | _, _, .stmtCase
       | _, _, .stmtDefault | _, _, .stmtLabel | _, _, .stmtBreak .. | _, _, .stmtContinue ..
@@ -2144,6 +2224,36 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
               some (.next (.running (.expr (.ret (.rval cv (contReplaceStop k0 k).topRetTy) fs_obs) .returnVal []) env [] m' os (.stop .void))) := by
             cases v <;> (unfold stepDet; dsimp only; simp [← hrt, hnv, hcv, hu2])
           exact .inr (.inl ⟨_, .det hd_obs, .afterRet cv (contReplaceStop k0 k).topRetTy m' os⟩)
+      | _, _, .retReturnStruct (bs := bs) (ty := ty) (mods := mods) hag hlen =>
+        intro hd_eq hs1_eq; cases hd_eq
+        simp only [RunState.running.injEq] at hs1_eq
+        rcases hs1_eq with ⟨rfl, rfl, rfl, rfl, rfl, hkfull⟩
+        rw [← hkfull] at hag hlen ⊢
+        have hrt : (contReplaceStop k0 k).topRetTy = (contReplaceStop k0_obs k).topRetTy :=
+          topRetTy_replaceStop k rfl
+        rcases unwindReturn_replaceStop m blks k
+            (re := env) (rb := []) (rt := fnRetTy) (fnBody := fnBody)
+            (fs1 := []) (fs2 := fs_obs) (ctx1 := .returnVal) (ctx2 := .returnVal)
+            (r1 := .stop rt) (r2 := .stop .void) with
+          ⟨re', rb', rt', m', fs', ctx', rk', hu1, hu2⟩ | ⟨m', hu1, hu2⟩
+        · change unwindReturn m blks (contReplaceStop k0 k) = _ at hu1
+          change unwindReturn m blks (contReplaceStop k0_obs k) = _ at hu2
+          simp only [hu1]
+          have hd_obs : stepDet prog cfg (.running (.expr (.ret (.structVal bs ty) []) .returnVal mods) e blks m os (contReplaceStop k0_obs k)) =
+              some (.next (.running (.expr (.ret (.structVal bs (contReplaceStop k0 k).topRetTy) fs') ctx' []) re' rb' m' os (contReplaceStop k0_obs rk'))) := by
+            unfold stepDet; dsimp only; rw [← hrt]
+            cases hq : (contReplaceStop k0 k).topRetTy.unqual <;> simp [hq] at hag
+            all_goals (simp [hlen, hu2]; rfl)
+          exact .inr (.inl ⟨_, .det hd_obs, .inside _ _ _ _ _ rk'⟩)
+        · change unwindReturn m blks (contReplaceStop k0 k) = _ at hu1
+          change unwindReturn m blks (contReplaceStop k0_obs k) = _ at hu2
+          simp only [hu1]
+          have hd_obs : stepDet prog cfg (.running (.expr (.ret (.structVal bs ty) []) .returnVal mods) e blks m os (contReplaceStop k0_obs k)) =
+              some (.next (.running (.expr (.ret (.structVal bs (contReplaceStop k0 k).topRetTy) fs_obs) .returnVal []) env [] m' os (.stop .void))) := by
+            unfold stepDet; dsimp only; rw [← hrt]
+            cases hq : (contReplaceStop k0 k).topRetTy.unqual <;> simp [hq] at hag
+            all_goals simp [hlen, hu2]
+          exact .inr (.inl ⟨_, .det hd_obs, .afterRetStruct bs (contReplaceStop k0 k).topRetTy m' os⟩)
       | _, _, .retBranch (v := v) (ty := ty) (t := t) (f := f) (mods := mods) (b := b) hb =>
         intro hd_eq hs1_eq; cases hd_eq
         simp only [RunState.running.injEq] at hs1_eq
@@ -2340,6 +2450,18 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         rcases hs1_eq with ⟨rfl, rfl, rfl, rfl, rfl, hkfull⟩
         rw [← hkfull]
         exact .inr (.inl ⟨_, .det (by unfold stepDet; dsimp only; simp [hs, hi]), .inside _ _ _ _ _ k⟩)
+      | _, _, .stmtDeclsInit (d := decl) (rest := rest) (iv := iv) hs hi hne =>
+        intro hd_eq hs1_eq; cases hd_eq
+        simp only [RunState.running.injEq] at hs1_eq
+        rcases hs1_eq with ⟨rfl, rfl, rfl, rfl, rfl, hkfull⟩
+        rw [← hkfull]
+        have hd_obs : stepDet prog cfg (.running (.stmt (.decls (decl :: rest))) e blks m os (contReplaceStop k0_obs k)) =
+            some (.next (.running (.expr (.eval .rval (.compoundLit (resolveDeclTy decl.ty (some iv)) iv) [])
+              (.varInit { decl with ty := resolveDeclTy decl.ty (some iv) } rest) []) e blks m os (contReplaceStop k0_obs k))) := by
+          cases iv with
+          | expr e0 => exact False.elim (hne e0 rfl)
+          | list _ | intSeq _ _ | field _ _ => unfold stepDet; dsimp only; simp [hs, hi]
+        exact .inr (.inl ⟨_, .det hd_obs, .inside _ _ _ _ _ k⟩)
       | _, _, .stmtBlockCons (tl := tl) =>
         intro hd_eq hs1_eq; cases hd_eq
         simp only [RunState.running.injEq] at hs1_eq
@@ -2462,16 +2584,21 @@ private theorem obsRel_star {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         (.callFrame env [] fnRetTy fnBody fs_obs .returnVal (.stop .void)) u t2) ∨
     (∃ ret m' os' rv ty, u = .returned ret m' os' ∧ castVal m' rt rv = some ret ∧
       Star (Step prog cfg ext) t1
-        (.running (.expr (.ret (.rval rv ty) fs_obs) .returnVal []) env [] m' os' (.stop .void))) := by
+        (.running (.expr (.ret (.rval rv ty) fs_obs) .returnVal []) env [] m' os' (.stop .void))) ∨
+    (∃ bs ty m' os', u = .returned .undef m' os' ∧
+      Star (Step prog cfg ext) t1
+        (.running (.expr (.ret (.structVal bs ty) fs_obs) .returnVal []) env [] m' os' (.stop .void))) := by
   induction hstar with
   | refl => exact .inr (.inl ⟨t1, .refl _, hrel⟩)
   | tail _ hstep ih =>
-    rcases ih with rfl | ⟨t2, hst, hrel2⟩ | ⟨ret, m', os', rv, ty, rfl, _, _⟩
+    rcases ih with rfl | ⟨t2, hst, hrel2⟩ | ⟨ret, m', os', rv, ty, rfl, _, _⟩ | ⟨bs, ty, m', os', rfl, _⟩
     · exact False.elim (step_not_ub hstep)
-    · rcases obsRel_step hrel2 hstep with rfl | ⟨t3, htstep, hrel3⟩ | ⟨ret, m', os', rv, ty, rfl, hcast, rfl⟩
+    · rcases obsRel_step hrel2 hstep with rfl | ⟨t3, htstep, hrel3⟩ | ⟨ret, m', os', rv, ty, rfl, hcast, rfl⟩ | ⟨bs, ty, m', os', rfl, rfl⟩
       · exact .inl rfl
       · exact .inr (.inl ⟨t3, .tail hst htstep, hrel3⟩)
-      · exact .inr (.inr ⟨ret, m', os', rv, ty, rfl, hcast, hst⟩)
+      · exact .inr (.inr (.inl ⟨ret, m', os', rv, ty, rfl, hcast, hst⟩))
+      · exact .inr (.inr (.inr ⟨bs, ty, m', os', rfl, hst⟩))
+    · exact False.elim (step_not_returned hstep)
     · exact False.elim (step_not_returned hstep)
 
 /-! ## 6. Observer Adequacy Core -/
@@ -2601,11 +2728,12 @@ private theorem observer_extract {prog : Prog} {cfg : PointerConfig} {ext : ExtH
           (.running (.expr (.ret (.rval rv retTy') []) .returnVal []) env [] m1 os1 (.stop rt))
           (.running (.expr (.ret (.rval rv retTy') fs_obs) .returnVal []) env [] m1 os1 (.stop .void)) :=
         .afterRet rv retTy' m1 os1
-      rcases obsRel_star hrel hrest with hbad | ⟨_, _, hrel_end⟩ | ⟨ret2, m2, os2, rv2, ty2, heq, hcast, hst⟩
+      rcases obsRel_star hrel hrest with hbad | ⟨_, _, hrel_end⟩ | ⟨ret2, m2, os2, rv2, ty2, heq, hcast, hst⟩ | ⟨bs, ty2, m2, os2, _, hst⟩
       · cases hbad
       · cases hrel_end
       · cases heq
         exact hcheck rv2 ty2 hcast (star_head hstep1_obs hst)
+      · exact False.elim (hsafe_obs .ub (.tail (star_head hstep1_obs hst) (.det_ub rfl)) rfl)
   | call_internal hd' hfn' hco' hpush' =>
     rw [hd] at hd'; cases hd'
     rename_i fn coerced callEnv callBlks base m1
@@ -2621,11 +2749,12 @@ private theorem observer_extract {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         (.running (.stmt fn.body) callEnv callBlks m1 os
           (contReplaceStop (.callFrame env [] fn.retTy fn.body fs_obs .returnVal (.stop .void)) (.stop rt))) :=
       .inside (.stmt fn.body) callEnv callBlks m1 os (.stop rt)
-    rcases obsRel_star hrel hrest with hbad | ⟨_, _, hrel_end⟩ | ⟨ret2, m2, os2, rv2, ty2, heq, hcast, hst⟩
+    rcases obsRel_star hrel hrest with hbad | ⟨_, _, hrel_end⟩ | ⟨ret2, m2, os2, rv2, ty2, heq, hcast, hst⟩ | ⟨bs, ty2, m2, os2, _, hst⟩
     · cases hbad
     · cases hrel_end
     · cases heq
       exact hcheck rv2 ty2 hcast (star_head hstep1_obs hst)
+    · exact False.elim (hsafe_obs .ub (.tail (star_head hstep1_obs hst) (.det_ub rfl)) rfl)
 
 /-! ## 7. Main Adequacy Theorems -/
 

@@ -1218,7 +1218,15 @@ theorem evalConstExpr_preserves {prog : Prog} {env : Env} {strBase : Nat → UIn
       simp only [hm, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨_, _, rfl, _⟩ := h
       exact MemPreservedBelow.refl _ _
-  | sizeOfExpr _ | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | deref _
+  | sizeOfExpr e =>
+    simp only [evalConstExpr] at h
+    cases hm : exprType? prog.tags env prog.fnProtos e with
+    | none => simp [hm] at h
+    | some p =>
+      simp only [hm, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, _, rfl, _⟩ := h
+      exact MemPreservedBelow.refl _ _
+  | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | deref _
   | index _ _ | member _ _ | arrow _ _ | assign _ _ _ | incDec _ _ | call _ _
   | vaStart _ _ | vaEnd _ | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _
   | blockE _ _ | ifE _ _ _ | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ =>

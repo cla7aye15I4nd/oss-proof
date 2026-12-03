@@ -983,7 +983,7 @@ private theorem wp_return_pure {prog cfg ext Q e innerEnv innerBlks m0 callBlks 
   have hro : ROExt m0 ((m_cur.freeStack innerBlks).freeStack callBlks) := LocalFrameMem.roExt_freeStack hf_call
   refine WPTerm.of_det (by rfl) (he.run (WPTerm.of_det ?_ (hcont cv _ hro rfl rfl)))
   unfold Sem.stepDet
-  simp only [htop, hnv, Bool.false_eq_true, ↓reduceIte, hcast, Option.bind, Option.map_some, hretUnw]
+  simp only [htop, hnv, Bool.false_eq_true, ↓reduceIte, hcast, Option.map_some, hretUnw]
 
 private theorem intSlot_preserve_blocks {env m m' name b ty k v}
     (hs : IntSlot env m name b ty k v) (hb : m'.blocks b = m.blocks b) :
@@ -5162,7 +5162,7 @@ theorem crc32_z_spec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         refine WPTerm.of_det ?_ (hcont (.int .u64 retBv) _ hro_fin ⟨retBv, rfl⟩)
         unfold Sem.stepDet
         simp only [Sem.Cont.topRetTy, Zlib.Crc32.crc32TU_fn_crc32_z, CTy.isVoid, CTy.unqual,
-          Bool.false_eq_true, ↓reduceIte, Sem.unwindReturn, freeStack_nil, hcast_ret, Option.bind, Option.map_some]
+          Bool.false_eq_true, ↓reduceIte, Sem.unwindReturn, freeStack_nil, hcast_ret, Option.map_some]
       · -- `320 ≤ len0.toNat`: 5-way braid path
         have h23 : ¬ len0.toNat < 23 := by omega
         refine he_lt320.run ?_
@@ -5491,7 +5491,7 @@ theorem crc32_spec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (LocalFrameMem.roExt_freeStack (hf1.of_roExt hro)) ⟨retBv, rfl⟩)
   unfold Sem.stepDet
   simp only [Sem.Cont.topRetTy, Zlib.Crc32.crc32TU_fn_crc32, CTy.isVoid, CTy.unqual,
-    Bool.false_eq_true, ↓reduceIte, Sem.unwindReturn, freeStack_nil, hcast, Option.bind, Option.map_some]
+    Bool.false_eq_true, ↓reduceIte, Sem.unwindReturn, freeStack_nil, hcast, Option.map_some]
   rfl
 
 theorem crc32_safe

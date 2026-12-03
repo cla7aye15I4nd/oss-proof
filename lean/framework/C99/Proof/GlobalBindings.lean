@@ -90,6 +90,14 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
       simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at heval
       obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
       exact hblk
+  | .sizeOfExpr e =>
+      simp only [evalConstExpr] at heval
+      cases ht : exprType? prog.tags env prog.fnProtos e with
+      | none => simp [ht] at heval
+      | some ty =>
+          simp only [ht, Option.map_some, Option.some.injEq, Prod.mk.injEq] at heval
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+          exact hblk
   | .offsetOf ty path =>
       simp only [evalConstExpr] at heval
       cases hm : memberPath? prog.tags ty path with
@@ -147,7 +155,7 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
       cases e <;> simp [evalConstExpr] at heval
       rcases heval with ⟨a, t, _, _, _, hm, hns⟩
       cases hm; cases hns; exact hblk
-  | .sizeOfExpr _ | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _
+  | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _
   | .deref _ | .index _ _ | .member _ _ | .arrow _ _ | .assign _ _ _ | .incDec _ _
   | .call _ _ | .vaStart _ _ | .vaEnd _ | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _
   | .blockE _ _ | .ifE _ _ _ | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ =>

@@ -388,4 +388,120 @@ theorem fieldBits_replaceFieldBits_hi {raw w sh v w' sh' : Nat}
 
 example : Sem.bitFieldVal (.int .i32) 2 3 = some (Sem.ofIntCast .i32 (-1)) := by cbv
 
+/-! ## Smoke Tests for C99 Semantics 5-Gap Upgrade -/
+
+c_tu_begin sem5TU "sem5_smoke.c"
+
+c_struct sem5_pair {
+  int a;
+  int b;
+};
+
+c_struct sem5_uwrap {
+  union {
+    double d;
+    int i;
+  } u;
+  int tag;
+};
+
+c_global static const char sem5_msg[6] = "hello";
+c_global static const int sem5_len1 = (int)(sizeof("hello") - 1);
+c_global static const int sem5_len2 = (int)(sizeof(sem5_msg) - 1);
+c_global static const struct sem5_uwrap sem5_zero_u = { { 0 }, 7 };
+
+c_fn static struct sem5_pair sem5_make_pair(int x, int y) {
+  struct sem5_pair p = { x, y };
+  return p;
+}
+
+c_fn int sem5_run_all(int x, int y) {
+  int arr[4] = { 10 };
+  struct sem5_pair p = sem5_make_pair(x, y);
+  struct sem5_pair q = (struct sem5_pair){ p.a + 1, p.b + 2 };
+  unsigned diff = (unsigned){ (unsigned)q.b - (unsigned)q.a };
+  return arr[0] + arr[3] + (int)diff + sem5_len1 + sem5_len2 + sem5_zero_u.tag;
+}
+
+c_tu_end sem5TU
+
+private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
+  | 0 => none
+  | n + 1 => match s with
+    | .returned v _ _ => some v
+    | .ub => none
+    | _ => match Sem.stepDet prog {} s with
+      | none => none
+      | some (.next s') => sem5Exec prog s' n
+      | some (.allocLocal d init? rest env blks m os k) =>
+        let sz := max 1 (sizeofTy prog.tags d.ty)
+        let al := max 1 (alignofTy prog.tags d.ty)
+        match Sem.allocChecked m sz al .rw .stack (UInt64.ofNat ((m.nextBlock + 1) * 4096)) (fun _ => .undef) with
+        | none => none
+        | some (bid, m1) =>
+          let m2? := match init? with
+            | none => some m1
+            | some rv => (Sem.writePlace prog.tags m1 bid 0 d.ty.stripConst rv).map (·.2)
+          match m2? with
+          | none => none
+          | some m2 => sem5Exec prog (.running (.stmt (.decls rest)) ((d.name, bid, d.ty) :: env) (bid :: blks) m2 os k) n
+      | some (.callFn sym _ argVals fs ctx env blks m os k) =>
+        match prog.fns sym with
+        | none => none
+        | some fn =>
+          match Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals with
+          | none => none
+          | some coerced =>
+            let base := fun i => UInt64.ofNat ((m.nextBlock + i + 1) * 4096)
+            match Sem.pushCallParams prog.tags m base 0 (fn.params.zip (coerced.take fn.params.length))
+                (prog.fnStatics sym ++ prog.globalEnv) [] with
+            | none => none
+            | some (cEnv, cBlks, m') =>
+              sem5Exec prog (.running (.stmt fn.body) cEnv cBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) n
+      | some _ => none
+
+private def sem5Call (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
+    (name : String) (args : List (Val × CTy)) : Option Sem.RunState := do
+  let fn ← prog.fns name
+  let coerced ← Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic args
+  let base := fun i => UInt64.ofNat ((m.nextBlock + i + 1) * 4096)
+  let (cEnv, cBlks, m') ← Sem.pushCallParams prog.tags m base 0
+    (fn.params.zip (coerced.take fn.params.length)) (prog.fnStatics name ++ gEnv) []
+  return .running (.stmt fn.body) cEnv cBlks m' os (.callFrame [] [] fn.retTy fn.body [] .returnVal (.stop fn.retTy))
+
+-- Gaps 1, 2, 3, 4, 5 end-to-end:
+-- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,
+-- sem5_len1=5, sem5_len2=5, sem5_zero_u.tag=7 => 10+0+8+5+5+7 = 35
+#guard
+  (do
+    let (prog, gEnv, m, os) ← Sem.initProg [sem5TU]
+      (fun i => UInt64.ofNat ((i + 1) * 4096)) (fun i => UInt64.ofNat ((i + 100) * 4096))
+      (fun i => UInt64.ofNat ((i + 200) * 4096)) 4096
+    let s0 ← sem5Call prog gEnv m os "sem5_run_all" [(.int .i32 3, .int .i32), (.int .i32 10, .int .i32)]
+    sem5Exec prog s0 400) == some (.int .i32 35)
+
+-- Gap 4 top-level struct-by-value return (`.stop` returns `.undef` safely)
+#guard
+  (do
+    let (prog, gEnv, m, os) ← Sem.initProg [sem5TU]
+      (fun i => UInt64.ofNat ((i + 1) * 4096)) (fun i => UInt64.ofNat ((i + 100) * 4096))
+      (fun i => UInt64.ofNat ((i + 200) * 4096)) 4096
+    let s0 ← sem5Call prog gEnv m os "sem5_make_pair" [(.int .i32 1, .int .i32), (.int .i32 2, .int .i32)]
+    sem5Exec prog s0 200) == some .undef
+
+-- Gap 2 raw IEEE-754 double & float bit-pattern writeVal/readVal round-trip
+example :
+    (do
+      let (bid, m1) ← Sem.allocChecked Mem.empty 8 8 .rw .stack 4096 (fun _ => .undef)
+      let bits64 : BitVec 64 := 0x3ff0000000000000#64
+      let m2 ← Sem.writeVal m1 bid 0 (.flt .f64) (.int .u64 bits64)
+      Sem.readVal [] m2 bid 0 (.flt .f64)) = some (.int .u64 0x3ff0000000000000#64) := by decide
+
+example :
+    (do
+      let (bid, m1) ← Sem.allocChecked Mem.empty 4 4 .rw .stack 4096 (fun _ => .undef)
+      let bits32 : BitVec 32 := 0x3f800000#32
+      let m2 ← Sem.writeVal m1 bid 0 (.flt .f32) (.int .u32 bits32)
+      Sem.readVal [] m2 bid 0 (.flt .f32)) = some (.int .u32 0x3f800000#32) := by decide
+
 end C99.DSL.Smoke

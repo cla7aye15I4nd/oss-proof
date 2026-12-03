@@ -304,11 +304,12 @@ private theorem crc32Proto_sound_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
       unfold Sem.stepDet
       simp only [fn, Zlib.Crc32.crc32TU_fn_crc32, Sem.Cont.topRetTy, Sem.unwindReturn, Sem.castVal,
         CTy.isVoid, CTy.unqual, CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits,
-        Bool.false_eq_true, ↓reduceIte, Option.bind, Option.map, h64, freeStack_nil]
+        Bool.false_eq_true, ↓reduceIte, Option.map, h64, freeStack_nil]
     exact WPTerm.of_det hdet (.returned ⟨hos, hro, bv, rfl⟩)
   exact wpTerm_runStateLift_safeUntil (env := env) (blks := blks) (rt := fn.retTy)
     (fnBody := fn.body) (fs := fs) (ctx := ctx) (k := k)
     (by intro hv; simp [fn, Zlib.Crc32.crc32TU_fn_crc32, CTy.isVoid, CTy.unqual] at hv)
+    rfl
     ht_bot (RunStateLift.inside ContLift.base) hcont
 
 def crc32ProtoCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

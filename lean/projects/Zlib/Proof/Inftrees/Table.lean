@@ -1015,9 +1015,18 @@ theorem readVal_eq_of_bytes_eq {tags : TypeEnv} {m1 m2 : Mem}
   | CTy.bool =>
     have hszb : 1 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hszb]
+  | CTy.flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hszf : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb1, hb2, hal_eq, bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hszf]
   | CTy.void | CTy.const_ _ | CTy.structTy _ | CTy.unionTy _
   | CTy.anonStruct _ | CTy.anonUnion _ | CTy.typedef _ _
-  | CTy.flt _ | CTy.aligned _ _ | CTy.atomic _ | CTy.int128 _ | CTy.vector _ _ => rfl
+  | CTy.aligned _ _ | CTy.atomic _ | CTy.int128 _ | CTy.vector _ _ => rfl
 
 theorem readVal_eq_of_localEffect_disj {tags : TypeEnv} {m1 m2 : Mem} {os1 os2 : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}

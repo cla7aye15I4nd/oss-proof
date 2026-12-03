@@ -1346,6 +1346,19 @@ private theorem readVal_writeBytes_disjoint_known_block (tags : TypeEnv) {m m' :
     have hrb := hsz_eq (sizeofTy tags .vaList) hlen
     simp only [sizeofTy, sizeofAux, bind, Option.bind] at hrb ⊢
     rw [hrb]
+  | flt fk =>
+    cases fk with
+    | f80 => rfl
+    | f32 =>
+      have hlen : 4 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux, FloatKind.bytes]
+      have hrb := hsz_eq 4 hlen
+      have hal : Mem.isAligned blk' off IntKind.u32.align = Mem.isAligned blk off IntKind.u32.align := rfl
+      simp only [fltIntKind?, hb, hblk'_eq, hal, IntKind.bytes, IntKind.bits, hrb, bind, Option.bind]
+    | f64 =>
+      have hlen : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux, FloatKind.bytes]
+      have hrb := hsz_eq 8 hlen
+      have hal : Mem.isAligned blk' off IntKind.u64.align = Mem.isAligned blk off IntKind.u64.align := rfl
+      simp only [fltIntKind?, hb, hblk'_eq, hal, IntKind.bytes, IntKind.bits, hrb, bind, Option.bind]
   | _ => rfl
 
 theorem Slot.preserve_env_cons {env : Env} {m : Mem} {name dname : String}
@@ -2281,7 +2294,7 @@ theorem wp_return_val {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     WPTerm prog cfg ext Q (.running (.expr (.ret (.rval v ty) []) .returnVal mods) env blks m os k) := by
   refine WPTerm.of_det ?_ hw
   unfold stepDet
-  simp only [hnv, Bool.false_eq_true, ↓reduceIte, Option.bind, hcast, Option.map]
+  simp only [hnv, Bool.false_eq_true, ↓reduceIte, hcast, Option.map]
   rcases unwindReturn m blks k with _ | ⟨re, rb, rr, m', fs, rctx, rk⟩ <;> rfl
 
 theorem wp_return_val_stop {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -2426,7 +2439,7 @@ private theorem readPlace_of_slot {tags : TypeEnv} {env : Env} {m : Mem} {mods :
     · cases hrd
     · simp only [hnc, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
     · simp only [hnc, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
-    · cases hrd
+    · simp only [hnc, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
     · cases hrd
     · cases hrd
     · cases hrd
@@ -2974,7 +2987,7 @@ private theorem readPlace_of_field {tags : TypeEnv} {m : Mem} {mods : ModSet}
     · cases hrd
     · simp only [hncf, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
     · simp only [hncf, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
-    · cases hrd
+    · simp only [hncf, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
     · cases hrd
     · cases hrd
     · cases hrd

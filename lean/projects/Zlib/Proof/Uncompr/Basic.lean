@@ -430,8 +430,17 @@ private theorem readVal_of_memMutRange_disj (tags : TypeEnv) {m m' : Mem} {b : B
     simp only [bind, Option.bind]
     have hsz_b : 1 = sizeofTy tags ty := by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]
     rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [hsz_b]; exact hdisj)]
+  | flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      simp only [hal_eq, bind, Option.bind]
+      have hsz_f : ik.bytes = sizeofTy tags ty := by
+        rw [← hsz_unq, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> simp [sizeofTy, sizeofAux] <;> rfl
+      rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [hsz_f]; exact hdisj)]
   | «void» | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _
-  | const_ _ | typedef _ _ | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | const_ _ | typedef _ _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem separatedCellBounds {b c : BlockId} {off1 off2 : Int64} {n k : Nat}
     (hn : n = 8) (hk : k = 8)

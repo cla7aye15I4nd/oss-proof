@@ -777,6 +777,8 @@ private theorem exprFrameIn_mono {P Q : BlockId → Prop} (h : ∀ b, P b → Q 
   | assignRhsF _ b _ _ => exact h b hf
   | callArgF _ _ done _ =>
     intro v t hm; have hv := hf v t hm; cases v with | ptr b _ => exact h b hv | _ => trivial
+  | compInitF _ buf _ _ _ =>
+    intro mb hm; have hb := hf mb hm; cases mb with | ptrFrag b _ _ => exact h b hb | _ => trivial
   | _ => trivial
 
 private theorem modSetIn_mono {P Q : BlockId → Prop} (h : ∀ b, P b → Q b) {mods : ModSet}
@@ -835,13 +837,14 @@ private theorem star_step_safe_mono {prog : Prog} {cfg : PointerConfig} {ext : E
 /-- Single-thread backward simulation for any `Sem.Step` under `PoolMemSim`. -/
 theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId → Prop}
     {ext : ExtHandler} {ctrl_s ctrl_r : Control} {env : Env} {blks : List BlockId}
-    {ms mr : Mem} {os_s os_r : OSState} {k : Cont} {π : BlockPerm} {out : RunState}
+    {ms mr : Mem} {os_s os_r : OSState} {k kr : Cont} {π : BlockPerm} {out : RunState}
     (hCore : CoreLibcContracts ext) (hStr : Strings.StringsContracts ext)
     (hGlobalIn : ∀ sym, EnvIn (· < N) ((prog.fnStatics sym) ++ prog.globalEnv))
     (hsub : ∀ r, hidden0 r → hidden r)
     (herrnoHid : hidden0 os_r.errnoBlk)
     (hsim : PoolMemSim N π hidden ms mr)
     (hctrl : ControlRef π ctrl_s ctrl_r)
+    (hkRef : ContRef π k kr)
     (hge : ∀ b ∈ blks, N ≤ b) (hvis : ∀ b ∈ blks, ¬ hidden (π b))
     (hkGe : ContBlksGe N k) (hkVis : ContBlksVis hidden π k)
     (hctrlIn : ControlIn (· < ms.nextBlock) ctrl_s)
@@ -850,7 +853,7 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
     (hkIn : ContIn (· < ms.nextBlock) k)
     (hSafe : Safe prog strictPointerConfig shadowQueryExt (.running ctrl_s env blks ms os_s k))
     (hStep : Step prog strictPointerConfig ext
-      (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r (mapCont π k)) out) :
+      (.running ctrl_r (mapEnv π env) (blks.map π) mr os_r kr) out) :
     (∃ ret_s ms' os_s' ret_r mr' os_r',
       out = .returned ret_r mr' os_r' ∧
       Step prog strictPointerConfig shadowQueryExt
@@ -858,12 +861,13 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
       ret_r = mapVal π ret_s ∧ os_r'.errnoBlk = os_r.errnoBlk ∧
       PoolMemSim N π hidden ms' mr' ∧
       PoolStepEffect N π hidden0 hidden mr mr') ∨
-    (∃ ctrl_s' ctrl_r' env' blks' ms' os_s' os_r' k' mr' π',
-      out = .running ctrl_r' (mapEnv π' env') (blks'.map π') mr' os_r' (mapCont π' k') ∧
+    (∃ ctrl_s' ctrl_r' env' blks' ms' os_s' os_r' k' kr' mr' π',
+      out = .running ctrl_r' (mapEnv π' env') (blks'.map π') mr' os_r' kr' ∧
       Step prog strictPointerConfig shadowQueryExt
         (.running ctrl_s env blks ms os_s k) (.running ctrl_s' env' blks' ms' os_s' k') ∧
       os_r'.errnoBlk = os_r.errnoBlk ∧
       ControlRef π' ctrl_s' ctrl_r' ∧
+      ContRef π' k' kr' ∧
       (∀ b ∈ blks', N ≤ b) ∧ (∀ b ∈ blks', ¬ hidden (π' b)) ∧
       ContBlksGe N k' ∧ ContBlksVis hidden π' k' ∧
       ControlIn (· < ms'.nextBlock) ctrl_s' ∧ EnvIn (· < ms'.nextBlock) env' ∧
@@ -878,7 +882,7 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
       exfalso; exact hSafe .ub (.tail (.refl _) (.det_ub hd)) rfl
     | some ds => exact ⟨ds, rfl⟩
   obtain ⟨ds, hdS⟩ := hdet_ex
-  have hpost := pool_stepDet_sim (os_r := os_r) hnoZero hnoUndef hsim hctrl hge hvis hkGe hkVis hctrlIn henvIn hblksIn hkIn hdS
+  have hpost := pool_stepDet_sim (os_r := os_r) hnoZero hnoUndef hsim hctrl hkRef hge hvis hkGe hkVis hctrlIn henvIn hblksIn hkIn hdS
   cases ds with
   | next ss' =>
     cases ss' with
@@ -897,13 +901,13 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
         rw [hdR] at hd'; cases hd'
     | running ctrl_s' env' blks' ms' os_s' k' =>
       obtain ⟨hosEq, _, hge', hvis', hkGe', hkVis', hctrlIn', henvIn', hblksIn', hkIn',
-        ctrl_r', mr', hdR, hctrl', hsim', hdiff, _, hltN, hnxt⟩ := hpost
+        ctrl_r', kr', mr', hdR, hctrl', hkr', hsim', hdiff, _, hltN, hnxt⟩ := hpost
       subst os_s'
       cases hStep with
       | det hd' =>
         rw [hdR, Option.some.injEq] at hd'; cases hd'
-        exact .inr ⟨ctrl_s', ctrl_r', env', blks', ms', os_s, os_r, k', mr', π, rfl, .det hdS,
-          rfl, hctrl', hge', hvis', hkGe', hkVis', hctrlIn', henvIn', hblksIn', hkIn', hsim',
+        exact .inr ⟨ctrl_s', ctrl_r', env', blks', ms', os_s, os_r, k', kr', mr', π, rfl, .det hdS,
+          rfl, hctrl', hkr', hge', hvis', hkGe', hkVis', hctrlIn', henvIn', hblksIn', hkIn', hsim',
           .inl ⟨hnxt, fun r hne => .inr (hdiff r hne), fun r hlt _ => hltN r hlt⟩⟩
       | det_ub hd' => rw [hdR] at hd'; cases hd'
       | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd'
@@ -912,7 +916,7 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
   | readUndefInt _ _ _ _ _ _ _ _ _ _ =>
     exact absurd hpost (by simp [PoolStepDetPost])
   | allocStr str fs ctx mods env1 blks1 ms1 os1 k1 =>
-    obtain ⟨he1, hb1, hm1, ho1, hk1, hfsIn, hmodsIn, hdR⟩ := hpost
+    obtain ⟨he1, hb1, hm1, ho1, hk1, hfsIn, hmodsIn, fsr, hfsRef, hdR⟩ := hpost
     subst env1 blks1 ms1 os1 k1
     cases hStep with
     | strLit hd' hsz hallocR =>
@@ -931,20 +935,19 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
         Nat.le_succ _
       have hm'_eq : m' = (mr.alloc (str.utf8ByteSize + 1) 1 .ro .global base initFn hsz (by decide) (Nat.mod_one _)).2 :=
         (congrArg Prod.snd hallocR).symm
-      have hfs_eq : fs.map (mapExprFrame π) = fs.map (mapExprFrame π1) :=
-        List.map_congr_left (fun f hm => (mapExprFrame_agree hagree (hfsIn f hm)).symm)
+      have hfsRef1 : FramesRef π1 fs fsr := framesRef_agree (fun b hb => (hagree b hb).symm) hfsRef hfsIn
       have hmods_eq : mapModSet π mods = mapModSet π1 mods := (mapModSet_agree hagree hmodsIn).symm
       have henv_eq : mapEnv π env = mapEnv π1 env := (mapEnv_agree hagree henvIn).symm
       have hblks_eq : blks.map π = blks.map π1 := (mapList_agree hagree hblksIn).symm
-      have hk_eq : mapCont π k = mapCont π1 k := (mapCont_agree hagree hkIn).symm
+      have hkRef1 : ContRef π1 k kr := hkRef.agree (fun b hb => (hagree b hb).symm) hkIn
       have hctrl1 : ControlRef π1
           (.expr (.ret (.rval (.ptr sa.1 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods)
-          (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) (fs.map (mapExprFrame π))) ctx (mapModSet π mods)) := by
-        rw [hfs_eq, hmods_eq]
+          (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fsr) ctx (mapModSet π mods)) := by
+        rw [hmods_eq]
         have hpt : mapVal π1 (.ptr sa.1 0) = .ptr bid 0 := by simp [mapVal, hπBs]
-        rw [← hpt]; exact .expr ctx mods (.ret fs (.rval (.ptr sa.1 0) _))
-      refine .inr ⟨_, _, env, blks, sa.2, os_s, os_r, k, m', π1,
-        by rw [henv_eq, hblks_eq, hk_eq], .strLit hdS hsz rfl, rfl, hctrl1, hge,
+        rw [← hpt]; exact .expr ctx mods (.ret hfsRef1 (.rval (.ptr sa.1 0) _))
+      refine .inr ⟨_, _, env, blks, sa.2, os_s, os_r, k, kr, m', π1,
+        by rw [henv_eq, hblks_eq], .strLit hdS hsz rfl, rfl, hctrl1, hkRef1, hge,
         fun b hb => by rw [hagree b (hblksIn b hb)]; exact hvis b hb,
         hkGe, contBlksVis_agree (fun b hb => (hagree b hb).symm) hkVis hkIn,
         ⟨⟨by change sa.1 < ms.nextBlock + 1; rw [hbs]; exact Nat.lt_succ_self _,
@@ -1082,10 +1085,10 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
         rw [hπBs, mapEnv_agree hagree henvIn]
       have hblks_eq : bid :: blks.map π = (sa.1 :: blks).map π1 := by
         rw [List.map_cons, hπBs, ← mapList_agree hagree hblksIn]
-      have hk_eq : mapCont π k = mapCont π1 k := (mapCont_agree hagree hkIn).symm
+      have hkRef1 : ContRef π1 k kr := hkRef.agree (fun b hb => (hagree b hb).symm) hkIn
       refine .inr ⟨.stmt (.decls rest), .stmt (.decls rest), (d.name, sa.1, d.ty) :: env, sa.1 :: blks,
-        ms2, os_s, os_r, k, mr2, π1, by rw [henv_eq, hblks_eq, hk_eq],
-        .localDecl hdS hsz hal hba rfl hwrS, rfl, .stmt (.decls rest),
+        ms2, os_s, os_r, k, kr, mr2, π1, by rw [henv_eq, hblks_eq],
+        .localDecl hdS hsz hal hba rfl hwrS, rfl, .stmt (.decls rest), hkRef1,
         fun b hb => by rcases List.mem_cons.mp hb with rfl | hb' <;> first | exact hgeBs | exact hge b hb',
         fun b hb => by
           rcases List.mem_cons.mp hb with rfl | hb'
@@ -1107,7 +1110,7 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
     | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
       rw [hdR] at hd'; cases hd'
   | callFn sym fnTy argVals fs ctx env1 blks1 ms1 os1 k1 =>
-    obtain ⟨he1, hb1, hm1, ho1, hk1, hargsIn, hfsIn, hdR⟩ := hpost
+    obtain ⟨he1, hb1, hm1, ho1, hk1, hargsIn, hfsIn, fsr, hfsRef, hdR⟩ := hpost
     subst env1 blks1 ms1 os1 k1
     cases hStep with
     | call_internal_ub hd' hfn hbad =>
@@ -1173,13 +1176,16 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
         hge', hvis', henv', hblks', hsim', hltMr, _, hltN⟩ :=
         hsim.pushCallParams_rev 0 _ _ [] hzipIn hglobIn
           (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h) hpushR
-      have hk_eq : mapCont π' (.callFrame env blks fn.retTy fn.body fs ctx k) =
-          .callFrame (mapEnv π env) (blks.map π) fn.retTy fn.body (fs.map (mapExprFrame π)) ctx (mapCont π k) := by
-        simp only [mapCont, mapEnv_agree hagree henvIn, mapList_agree hagree hblksIn,
-          mapCont_agree hagree hkIn, List.map_congr_left (fun f hm => mapExprFrame_agree hagree (hfsIn f hm))]
+      have hfsRef' : FramesRef π' fs fsr := framesRef_agree (fun b hb => (hagree b hb).symm) hfsRef hfsIn
+      have hkRef' : ContRef π' k kr := hkRef.agree (fun b hb => (hagree b hb).symm) hkIn
+      have hcfRef : ContRef π' (.callFrame env blks fn.retTy fn.body fs ctx k)
+          (.callFrame (mapEnv π env) (blks.map π) fn.retTy fn.body fsr ctx kr) := by
+        rw [mapEnv_agree (fun b hb => (hagree b hb).symm) henvIn,
+          mapList_agree (fun b hb => (hagree b hb).symm) hblksIn]
+        exact .callFrame env blks fn.retTy fn.body ctx hfsRef' hkRef'
       refine .inr ⟨.stmt fn.body, .stmt fn.body, callEnv_s, callBlks_s, ms', os_s, os_r,
-        .callFrame env blks fn.retTy fn.body fs ctx k, _, π',
-        by rw [hceEq, hcbEq, hk_eq], .call_internal hdS hfn hcoS hpushS, rfl, .stmt fn.body,
+        .callFrame env blks fn.retTy fn.body fs ctx k, _, _, π',
+        by rw [hceEq, hcbEq], .call_internal hdS hfn hcoS hpushS, rfl, .stmt fn.body, hcfRef,
         hge', hvis', ⟨hge, hkGe⟩,
         ⟨fun b hb => by rw [hagree b (hblksIn b hb)]; exact hvis b hb,
          contBlksVis_agree (fun b hb => (hagree b hb).symm) hkVis hkIn⟩,
@@ -1215,21 +1221,20 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
       obtain ⟨rv_r, mr', os_r', rv_s, ms', os_s', π', rfl, hshOk, hrvEq, hosEq, hrvIn,
         hagree, hmsNxt, hsim', hextEff⟩ :=
         hsim.ext_sim hCore hStr hsub herrnoHid hcoIn hShadowNoUb hextR
-      have hfs_eq : fs.map (mapExprFrame π) = fs.map (mapExprFrame π') :=
-        List.map_congr_left (fun f hm => (mapExprFrame_agree hagree (hfsIn f hm)).symm)
+      have hfsRef' : FramesRef π' fs fsr := framesRef_agree (fun b hb => (hagree b hb).symm) hfsRef hfsIn
       have henv_eq : mapEnv π env = mapEnv π' env := (mapEnv_agree hagree henvIn).symm
       have hblks_eq : blks.map π = blks.map π' := (mapList_agree hagree hblksIn).symm
-      have hk_eq : mapCont π k = mapCont π' k := (mapCont_agree hagree hkIn).symm
+      have hkRef' : ContRef π' k kr := hkRef.agree (fun b hb => (hagree b hb).symm) hkIn
       have hctrl' : ControlRef π' (.expr (.ret (.rval rv_s retTy) fs) ctx [])
-          (.expr (.ret (.rval rv_r retTy) (fs.map (mapExprFrame π))) ctx []) := by
-        rw [hfs_eq, hrvEq]; exact .expr ctx [] (.ret fs (.rval rv_s retTy))
+          (.expr (.ret (.rval rv_r retTy) fsr) ctx []) := by
+        rw [hrvEq]; exact .expr ctx [] (.ret hfsRef' (.rval rv_s retTy))
       have heff : PoolStepEffect N π hidden0 hidden mr mr' := by
         rcases hextEff with ⟨_, h1, h2, h3⟩ | ⟨_, h1, h2, h3⟩
         · exact .inl ⟨h1, h2, h3⟩
         · exact .inr ⟨by rw [h1]; exact Nat.le_succ _, h2, h3⟩
-      refine .inr ⟨_, _, env, blks, ms', os_s', os_r', k, mr', π',
-        by rw [henv_eq, hblks_eq, hk_eq], .call_ext hdS hnfn hsig hcoS hshOk,
-        hosEq, hctrl', hge,
+      refine .inr ⟨_, _, env, blks, ms', os_s', os_r', k, kr, mr', π',
+        by rw [henv_eq, hblks_eq], .call_ext hdS hnfn hsig hcoS hshOk,
+        hosEq, hctrl', hkRef', hge,
         fun b hb => by rw [hagree b (hblksIn b hb)]; exact hvis b hb,
         hkGe, contBlksVis_agree (fun b hb => (hagree b hb).symm) hkVis hkIn,
         ⟨⟨hrvIn, fun f hm => exprFrameIn_mono (fun _ h => Nat.lt_of_lt_of_le h hmsNxt) (hfsIn f hm)⟩,
@@ -1259,11 +1264,12 @@ def ThreadShadow {ι : Type} (prog : Prog) (N : Nat) (hidden0 : BlockId → Prop
     Star (Step prog strictPointerConfig shadowQueryExt) ss0 (.returned ret_s ms' os_s') ∧
     ret_r = mapVal π' ret_s ∧ os_r'.errnoBlk = os0_i.errnoBlk ∧
     PoolMemSim N π' (threadHidden hidden0 owner i) ms' mr) ∨
-  (∃ ctrl_s ctrl_r env blks ms os_s os_r k π,
-    tc = .running ctrl_r (mapEnv π env) (blks.map π) os_r (mapCont π k) ∧
+  (∃ ctrl_s ctrl_r env blks ms os_s os_r k kr π,
+    tc = .running ctrl_r (mapEnv π env) (blks.map π) os_r kr ∧
     Star (Step prog strictPointerConfig shadowQueryExt) ss0 (.running ctrl_s env blks ms os_s k) ∧
     os_r.errnoBlk = os0_i.errnoBlk ∧
     ControlRef π ctrl_s ctrl_r ∧
+    ContRef π k kr ∧
     (∀ b ∈ blks, N ≤ b) ∧ (∀ b ∈ blks, ¬ threadHidden hidden0 owner i (π b)) ∧
     ContBlksGe N k ∧ ContBlksVis (threadHidden hidden0 owner i) π k ∧
     ControlIn (· < ms.nextBlock) ctrl_s ∧ EnvIn (· < ms.nextBlock) env ∧
@@ -1297,11 +1303,11 @@ private theorem threadShadow_frame_peer {ι : Type} {prog : Prog} {N : Nat}
     | inl h0 => exact h0
     | inr hge => exact absurd hlt (Nat.not_lt.mpr hge)
   rcases hts with ⟨ret_s, ms', os_s', π', ret_r, os_r', htc, hstar, hret, hos, hsim⟩ |
-    ⟨ctrl_s, ctrl_r, env, blks, ms, os_s, os_r, k, π, htc, hstar, hos, hctrl, hge, hvis,
+    ⟨ctrl_s, ctrl_r, env, blks, ms, os_s, os_r, k, kr, π, htc, hstar, hos, hctrl, hkRef, hge, hvis,
       hkGe, hkVis, hctrlIn, henvIn, hblksIn, hkIn, hsim⟩
   · exact .inl ⟨ret_s, ms', os_s', π', ret_r, os_r', htc, hstar, hret, hos,
       hsim.frame_peer hnxt hmono hnewHid hhidLt hkeep⟩
-  · exact .inr ⟨ctrl_s, ctrl_r, env, blks, ms, os_s, os_r, k, π, htc, hstar, hos, hctrl, hge,
+  · exact .inr ⟨ctrl_s, ctrl_r, env, blks, ms, os_s, os_r, k, kr, π, htc, hstar, hos, hctrl, hkRef, hge,
       fun b hb hh' => hvis b hb (hrevLt (π b) (hsim.lt_next b (hblksIn b hb)) hh'),
       hkGe, contBlksVis_mono_lt (fun b hb => hsim.lt_next b hb) hrevLt hkVis hkIn,
       hctrlIn, henvIn, hblksIn, hkIn,
@@ -1324,13 +1330,13 @@ theorem pool_step_preserves_inv {ι : Type} [DecidableEq ι] {prog : Prog} {N : 
     obtain ⟨owner, hNle, hownGe, hownLt, hgeOwned, hpresInit, hTS⟩ := hInv
     have hti := hTS i
     rcases hti with ⟨ret_s, ms', os_s', π', ret_r, os_r', htc, _, _, _, _⟩ |
-      ⟨ctrl_s, ctrl_r, env, blks, ms, os_s, os_r, k, π, htc, hstar_i, hos_i, hctrl, hge, hvis,
+      ⟨ctrl_s, ctrl_r, env, blks, ms, os_s, os_r, k, kr, π, htc, hstar_i, hos_i, hctrl, hkRef, hge, hvis,
         hkGe, hkVis, hctrlIn, henvIn, hblksIn, hkIn, hsim_i⟩
     · rw [htc] at hstep; exact False.elim (step_from_returned_false hstep)
     · rw [htc] at hstep
       have hSafe_i := star_step_safe_mono (hSafeAll i) hstar_i
       have hres := pool_thread_step_sim hCore hStr hGlobalIn
-        (fun r h => .inl h) (hos_i ▸ herrnoHid i) hsim_i hctrl hge hvis hkGe hkVis
+        (fun r h => .inl h) (hos_i ▸ herrnoHid i) hsim_i hctrl hkRef hge hvis hkGe hkVis
         hctrlIn henvIn hblksIn hkIn hSafe_i hstep
       -- Unify the `mr'` and effect from both branches (returned vs running)
       have hstep_post : ∀ {mr' : Mem} (heff : PoolStepEffect N π hidden0 (threadHidden hidden0 owner i) pool.memory mr')
@@ -1428,13 +1434,13 @@ theorem pool_step_preserves_inv {ι : Type} [DecidableEq ι] {prog : Prog} {N : 
                     exact hnhk (.inr ⟨i, Ne.symm hki, by dsimp only [owner']; simp [Nat.le_of_not_lt hlt, hlt']⟩)
                   · rw [mr'.fresh r (Nat.le_of_not_lt hlt'), pool.memory.fresh r (Nat.le_of_not_lt hlt)]
       rcases hres with ⟨ret_s, ms', os_s', ret_r, mr', os_r', rfl, hshStep, hretEq, hosEq, hsim', heff⟩ |
-        ⟨ctrl_s', ctrl_r', env', blks', ms', os_s', os_r', k', mr', π', rfl, hshStep, hosEq,
-          hctrl', hge', hvis', hkGe', hkVis', hctrlIn', henvIn', hblksIn', hkIn', hsim', heff⟩
+        ⟨ctrl_s', ctrl_r', env', blks', ms', os_s', os_r', k', kr', mr', π', rfl, hshStep, hosEq,
+          hctrl', hkr', hge', hvis', hkGe', hkVis', hctrlIn', henvIn', hblksIn', hkIn', hsim', heff⟩
       · refine hstep_post heff (fun owner' heqI => .inl ⟨ret_s, ms', os_s', π, ret_r, os_r', rfl,
           .tail hstar_i hshStep, hretEq, hosEq.trans hos_i,
           hsim'.congr_hidden (fun r => (heqI r).symm)⟩) rfl
-      · refine hstep_post heff (fun owner' heqI => .inr ⟨ctrl_s', ctrl_r', env', blks', ms', os_s', os_r', k', π',
-          rfl, .tail hstar_i hshStep, hosEq.trans hos_i, hctrl', hge',
+      · refine hstep_post heff (fun owner' heqI => .inr ⟨ctrl_s', ctrl_r', env', blks', ms', os_s', os_r', k', kr', π',
+          rfl, .tail hstar_i hshStep, hosEq.trans hos_i, hctrl', hkr', hge',
           fun b hb hh => hvis' b hb ((heqI _).mp hh),
           hkGe', contBlksVis_congr (fun r => (heqI r).symm) hkVis',
           hctrlIn', henvIn', hblksIn', hkIn',
@@ -1465,7 +1471,7 @@ private theorem controlRef_id_callState_ctrl {prog : Prog} {gEnv : Env} {m : Mem
       · have h1 : mapModSet .id [] = [] := rfl
         have h2 : ([ExprFrame.callFnF []]).map (mapExprFrame .id) = [.callFnF []] := rfl
         rw [← h1, ← h2]
-        exact .expr .returnVal [] (.ret [.callFnF []] (.rval (.fnPtr fnName) (.fnPtr retTy paramTys variadic)))
+        exact .expr .returnVal [] (.ret (framesRef_map .id [.callFnF []]) (.rval (.fnPtr fnName) (.fnPtr retTy paramTys variadic)))
       · refine ⟨⟨trivial, fun f hm => ?_⟩, fun _ h => by cases h⟩
         simp only [List.mem_singleton] at hm; subst hm; trivial
     | cons last revInit =>
@@ -1483,7 +1489,7 @@ private theorem controlRef_id_callState_ctrl {prog : Prog} {gEnv : Env} {m : Mem
         have href0 : ControlRef .id
             (.expr (.ret (.rval last .void) [.callArgF fnName (.fnPtr retTy paramTys variadic) (revInit.reverse.map (·, .void)) []]) .returnVal [])
             (.expr (.ret (.rval (mapVal .id last) .void) ([.callArgF fnName (.fnPtr retTy paramTys variadic) (revInit.reverse.map (·, .void)) []].map (mapExprFrame .id))) .returnVal (mapModSet .id [])) :=
-          .expr .returnVal [] (.ret _ (.rval last .void))
+          .expr .returnVal [] (.ret (framesRef_map .id _) (.rval last .void))
         rw [mapVal_id] at href0
         simp only [mapModSet, List.map_cons, List.map_nil, mapExprFrame, hdone_id] at href0
         exact href0
@@ -1536,8 +1542,8 @@ theorem pool_init_inv {ι : Type} {prog : Prog} {gEnv : Env} {m : Mem}
     exact (poolMemSim_init hhid0Lt).congr_hidden (fun r => by simp [threadHidden])
   have hmapEnv : mapEnv .id gEnv = gEnv := mapEnv_id_of_lt_N (fun _ _ => rfl) hEnvIn
   refine .inr ⟨(hEx i).choose, (hEx i).choose, gEnv, [], freezeCleanMem m.nextBlock hidden0 m,
-    os i, os i, .stop (hEx i).choose_spec.choose, .id, ?_, .refl _, rfl,
-    hspec.2.2.1, (fun _ h => by cases h), (fun _ h => by cases h), trivial, trivial,
+    os i, os i, .stop (hEx i).choose_spec.choose, .stop (hEx i).choose_spec.choose, .id, ?_, .refl _, rfl,
+    hspec.2.2.1, .stop _, (fun _ h => by cases h), (fun _ h => by cases h), trivial, trivial,
     hspec.2.2.2, hEnvIn, (fun _ h => by cases h), trivial, hsim0⟩
   rw [hmapEnv]; exact hspec.1
 
@@ -1578,10 +1584,10 @@ theorem pool_star_sim {ι : Type} [DecidableEq ι] {prog : Prog} {gEnv : Env} {m
       exact pool_step_preserves_inv hCore hStr hGlobalIn hhid0Lt herrnoHid hSafeAll ih hstep
   obtain ⟨owner, _, _, _, _, hpres, hTS⟩ := hInvF
   refine ⟨fun i hub => ?_, hpres, fun i ret_r os_r' hret => ?_⟩
-  · rcases hTS i with ⟨_, _, _, _, _, _, htc, _⟩ | ⟨_, _, _, _, _, _, _, _, _, htc, _⟩ <;>
+  · rcases hTS i with ⟨_, _, _, _, _, _, htc, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, htc, _⟩ <;>
       rw [hub] at htc <;> cases htc
   · rcases hTS i with ⟨ret_s, ms', os_s', π', ret_r', os_r'', htc, hstar_i, hretEq, hosEq, hsim_i⟩ |
-      ⟨_, _, _, _, _, _, _, _, _, htc, _⟩
+      ⟨_, _, _, _, _, _, _, _, _, _, htc, _⟩
     · rw [hret] at htc; cases htc
       exact ⟨ss0 i, ret_s, ms', os_s', π', threadHidden hidden0 owner i, hss0 i, hstar_i, hretEq, hosEq, hsim_i⟩
     · rw [hret] at htc; cases htc

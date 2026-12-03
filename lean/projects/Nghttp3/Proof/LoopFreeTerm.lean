@@ -68,7 +68,7 @@ def frameOk (ok : String → Bool) : ExprFrame → Bool
   | .binLhsF _ r | .logAndF r | .logOrF r | .commaF r
   | .indexBaseF _ r | .assignLhsF _ r => exprOk ok r
   | .condF t f => exprOk ok t && exprOk ok f
-  | .callFnF _ => false
+  | .callFnF _ | .compInitF _ _ _ _ _ => false
   | .callArgF sym _ _ rest => ok sym && exprsOk ok rest
   | _ => true
 
@@ -395,7 +395,7 @@ def FrameExit (bottom : Cont) (s : RunState) : Prop :=
   match bottom with
   | .stop _ => ∃ v m os, s = .returned v m os
   | .callFrame re rb _ _ fs ctx rk =>
-      ∃ rv rty m os, s = .running (.expr (.ret (.rval rv rty) fs) ctx []) re rb m os rk
+      ∃ rv m os, s = .running (.expr (.ret rv fs) ctx []) re rb m os rk
   | _ => False
 
 private theorem unwindReturn_frameCont {ok : String → Bool} {bottom : Cont} (hbot : IsFrameBottom bottom)
@@ -961,6 +961,8 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
                   | some m1 => simp [hw] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
           · simp [hc] at h
         | _ => simp [stepExprPure] at h
+      | compInitF _ _ _ _ _ =>
+        simp [esOk, framesOk, frameOk] at hes
 
 /-! ## 4. Compositional `Safe → TerminatesSafely` on the Real `(prog, cfg, ext)` -/
 
@@ -970,9 +972,9 @@ def CalleeTerminates (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (sym
     {m : Mem} {os : OSState} {k : Cont},
     stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     Safe prog cfg ext s →
-    ∃ rv retTy m' os',
+    ∃ rv m' os',
       Star (Step prog cfg ext) s
-        (.running (.expr (.ret (.rval rv retTy) fs) ctx []) env blks m' os' k)
+        (.running (.expr (.ret rv fs) ctx []) env blks m' os' k)
 
 theorem calleeTerminates_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {sym : String}
     (hnfn : prog.fns sym = none)
@@ -989,7 +991,7 @@ theorem calleeTerminates_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
   cases out with
   | ub => exact False.elim (hsafe .ub (.tail (.refl _) (Step.call_ext hd hnfn hsig hco hext)) rfl)
   | ok ret m' os' =>
-    exact ⟨ret, retTy, m', os', .tail (.refl _) (Step.call_ext hd hnfn hsig hco hext)⟩
+    exact ⟨.rval ret retTy, m', os', .tail (.refl _) (Step.call_ext hd hnfn hsig hco hext)⟩
 
 private theorem star_trans {α : Type} {R : α → α → Prop} {a b c : α}
     (h1 : Star R a b) (h2 : Star R b c) : Star R a c := by
@@ -1030,7 +1032,7 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
         | base =>
           cases bottom with
           | stop rt => exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) (.det (by rfl))⟩
-          | callFrame re rb rt _ fs ctx rk => exact ⟨_, ⟨_, _, _, _, rfl⟩, .tail (.refl _) (.det (by rfl))⟩
+          | callFrame re rb rt _ fs ctx rk => exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) (.det (by rfl))⟩
           | _ => simp [IsFrameBottom] at hbot
         | stmts _ _ | blockEnd _ _ | switchCont _ => simp [ctrlWt, contWt] at hle
       | _ => simp [ctrlWt] at hle
@@ -1097,8 +1099,32 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
             exact ⟨sEnd, hex, star_trans (.tail (.refl _) hstep) hst⟩
           | returnVal =>
             cases rv with
-            | lval _ _ _ | structVal _ _ =>
+            | lval _ _ _ =>
               exact False.elim (hsafe .ub (.tail (.refl _) (.det_ub rfl)) rfl)
+            | structVal bs sty =>
+              have hu := unwindReturn_frameCont hbot hfc m blks
+              cases hsu : k.topRetTy.unqual with
+              | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+                by_cases hlen : (bs.length == sizeofTy prog.tags k.topRetTy) = true
+                · have hd : stepDet prog cfg (.running (.expr (.ret (.structVal bs sty) []) .returnVal mods) env blks m os k) =
+                      some (.next (match unwindReturn m blks k with
+                        | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.structVal bs k.topRetTy) fs) rctx []) re rb m' os rk
+                        | none => .returned .undef (m.freeStack blks) os)) := by
+                    unfold stepDet; simp [hsu, hlen]; rfl
+                  have hstep := Step.det (ext := ext) hd
+                  cases bottom with
+                  | stop _ => rw [hu] at hstep; exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
+                  | callFrame re rb rt fnBody rfs rctx rk =>
+                    obtain ⟨m', hm'⟩ := hu; rw [hm'] at hstep
+                    exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
+                  | _ => simp [IsFrameBottom] at hbot
+                · have hd : stepDet prog cfg (.running (.expr (.ret (.structVal bs sty) []) .returnVal mods) env blks m os k) = none := by
+                    unfold stepDet; simp [hsu, hlen]
+                  exact False.elim (hsafe .ub (.tail (.refl _) (.det_ub hd)) rfl)
+              | _ =>
+                have hd : stepDet prog cfg (.running (.expr (.ret (.structVal bs sty) []) .returnVal mods) env blks m os k) = none := by
+                  unfold stepDet; simp [hsu]
+                exact False.elim (hsafe .ub (.tail (.refl _) (.det_ub hd)) rfl)
             | rval v vty =>
               have hu := unwindReturn_frameCont hbot hfc m blks
               cases hv : k.topRetTy.isVoid with
@@ -1113,7 +1139,7 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
                 | stop _ => rw [hu] at hstep; exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
                 | callFrame re rb rt fnBody rfs rctx rk =>
                   obtain ⟨m', hm'⟩ := hu; rw [hm'] at hstep
-                  exact ⟨_, ⟨_, _, _, _, rfl⟩, .tail (.refl _) hstep⟩
+                  exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
                 | _ => simp [IsFrameBottom] at hbot
               | false =>
                 cases hc : castVal m k.topRetTy v with
@@ -1132,7 +1158,7 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
                   | stop _ => rw [hu] at hstep; exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
                   | callFrame re rb rt fnBody rfs rctx rk =>
                     obtain ⟨m', hm'⟩ := hu; rw [hm'] at hstep
-                    exact ⟨_, ⟨_, _, _, _, rfl⟩, .tail (.refl _) hstep⟩
+                    exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
                   | _ => simp [IsFrameBottom] at hbot
           | varInit d rest =>
             have hd : stepDet prog cfg (.running (.expr (.ret rv []) (.varInit d rest) mods) env blks m os k) =
@@ -1228,8 +1254,8 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
               obtain ⟨⟨sym, fnTy, rfl, hsym⟩, _, hrest⟩ := hok.1
               have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.fnPtr sym) fnTy) (.callFnF [] :: rest)) ctx mods) env blks m os k) =
                   some (.callFn sym fnTy [] rest ctx env blks m os k) := rfl
-              obtain ⟨rv', retTy, mRet, osRet, hcall⟩ := hcallees sym hsym hd hsafe
-              have hwt' : ctrlWt (.expr (.ret (.rval rv' retTy) rest) ctx []) + contWt k ≤ N := by
+              obtain ⟨rv', mRet, osRet, hcall⟩ := hcallees sym hsym hd hsafe
+              have hwt' : ctrlWt (.expr (.ret rv' rest) ctx []) + contWt k ≤ N := by
                 simp only [ctrlWt, esWt, framesWt, frameWt] at hle ⊢; omega
               obtain ⟨sEnd, hex, hst⟩ := ih _ _ _ _ _ _ hwt' ⟨esOk_ret_cons hrest, hok.2⟩ henv hfc (safe_after_star hsafe hcall)
               exact ⟨sEnd, hex, star_trans hcall hst⟩
@@ -1246,8 +1272,8 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
                 have hd : stepDet prog cfg (.running (.expr (.ret (.rval v ty) (.callArgF sym fnTy done [] :: rest)) ctx mods) env blks m os k) =
                     some (.callFn sym fnTy (done ++ [(v, ty)]) rest ctx env blks m os k) := by
                   cases v <;> rfl
-                obtain ⟨rv', retTy, mRet, osRet, hcall⟩ := hcallees sym h1.1.1 hd hsafe
-                have hwt' : ctrlWt (.expr (.ret (.rval rv' retTy) rest) ctx []) + contWt k ≤ N := by
+                obtain ⟨rv', mRet, osRet, hcall⟩ := hcallees sym h1.1.1 hd hsafe
+                have hwt' : ctrlWt (.expr (.ret rv' rest) ctx []) + contWt k ≤ N := by
                   simp only [ctrlWt, esWt, framesWt, frameWt] at hle ⊢; omega
                 obtain ⟨sEnd, hex, hst⟩ := ih _ _ _ _ _ _ hwt' ⟨esOk_ret_cons h1.2, hok.2⟩ henv hfc (safe_after_star hsafe hcall)
                 exact ⟨sEnd, hex, star_trans hcall hst⟩
@@ -1301,7 +1327,7 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
         | base =>
           cases bottom with
           | stop rt => exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) (.det rfl)⟩
-          | callFrame re rb rt _ fs ctx rk => exact ⟨_, ⟨_, _, _, _, rfl⟩, .tail (.refl _) (.det rfl)⟩
+          | callFrame re rb rt _ fs ctx rk => exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) (.det rfl)⟩
           | _ => simp [IsFrameBottom] at hbot
         | stmts hss hrest =>
           rename_i ss rest
@@ -1508,7 +1534,7 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
             | stop _ => rw [hu] at hstep; exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
             | callFrame re rb rt fnBody rfs rctx rk =>
               obtain ⟨m', hm'⟩ := hu; rw [hm'] at hstep
-              exact ⟨_, ⟨_, _, _, _, rfl⟩, .tail (.refl _) hstep⟩
+              exact ⟨_, ⟨_, _, _, rfl⟩, .tail (.refl _) hstep⟩
             | _ => simp [IsFrameBottom] at hbot
         | some e =>
           have hstep : Step prog cfg ext (.running (.stmt (.returnStmt (some e))) env blks m os k)
@@ -1552,8 +1578,8 @@ theorem calleeTerminates_internal {prog : Prog} {cfg : PointerConfig} {ext : Ext
     trivial (ctrlWt (.stmt fn.body) + contWt (.callFrame env blks fn.retTy fn.body fs ctx k))
     (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)
     (Nat.le_refl _) hok henvCall .base (safe_after_star hsafe (.tail (.refl _) hstep))
-  obtain ⟨rv, rty, mRet, osRet, rfl⟩ := hex
-  exact ⟨rv, rty, mRet, osRet, star_trans (.tail (.refl _) hstep) hstar⟩
+  obtain ⟨rv, mRet, osRet, rfl⟩ := hex
+  exact ⟨rv, mRet, osRet, star_trans (.tail (.refl _) hstep) hstar⟩
 
 /-- Top-level `Safe → TerminatesSafely` for any `callState` calling a loop-free function `sym`
 on the real `(prog, cfg, ext)`! -/
@@ -1573,13 +1599,13 @@ theorem terminatesSafely_of_safe_call {prog : Prog} {cfg : PointerConfig} {ext :
   refine ⟨hsafe, ?_⟩
   have hct : CalleeTerminates prog cfg ext sym :=
     calleeTerminates_internal ok hfn hok hparams hgenv henum hcallees
-  obtain ⟨rv, rty, mRet, osRet, hstar1⟩ := hct hd hsafe
+  obtain ⟨rv, mRet, osRet, hstar1⟩ := hct hd hsafe
   have hsafe1 := safe_after_star hsafe hstar1
   have hnone : ∀ g, (fun _ => false) g = true → CalleeTerminates prog cfg ext g := fun _ h => by cases h
   have henum0 : ∀ g, (fun _ => false) g = true → enumConst? prog.tags g = none := fun _ h => by cases h
   obtain ⟨sRet, hex2, hstar2⟩ := frame_reaches_exit henum0 hnone (bottom := .stop rt)
-    trivial (ctrlWt (.expr (.ret (.rval rv rty) []) .returnVal []) + contWt (.stop rt))
-    (.expr (.ret (.rval rv rty) []) .returnVal []) env [] mRet osRet (.stop rt)
+    trivial (ctrlWt (.expr (.ret rv []) .returnVal []) + contWt (.stop rt))
+    (.expr (.ret rv []) .returnVal []) env [] mRet osRet (.stop rt)
     (Nat.le_refl _) ⟨rfl, rfl⟩ (fun _ h => by cases h) .base hsafe1
   obtain ⟨vFin, mFin, osFin, rfl⟩ := hex2
   exact ⟨vFin, mFin, osFin, star_trans hstar1 hstar2⟩

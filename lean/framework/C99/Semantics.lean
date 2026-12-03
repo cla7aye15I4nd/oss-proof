@@ -97,6 +97,8 @@ def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
     | .bool, .null => some (.int .u8 0)
     | .bool, .ptr _ _ => some (.int .u8 1)
     | .bool, .fnPtr _ => some (.int .u8 1)
+    | .flt .f32, .int _ bv => some (.int .u32 (BitVec.ofNat 32 bv.toNat))
+    | .flt .f64, .int _ bv => some (.int .u64 (BitVec.ofNat 64 bv.toNat))
     | _, _ => none
 
 def promoteVariadicArg : Val → Val
@@ -242,6 +244,8 @@ def bitFieldVal (base : CTy) (w raw : Nat) : Option Val := do
   let v : Int := if k.signed && 2 ^ (w - 1) ≤ raw then (raw : Int) - 2 ^ w else raw
   return ofIntCast (if k.bits ≤ 32 ∧ (w < 32 ∨ k.signed) then .i32 else k) v
 
+def fltIntKind? : FloatKind → Option IntKind | .f32 => some .u32 | .f64 => some .u64 | .f80 => none
+
 def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : Option Val := do
   let ut := ty.unqual
   match ut with
@@ -274,6 +278,9 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     guard (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)
     let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
     bitFieldVal base w (fieldBits raw w sh)
+  | .flt k =>
+    let ik ← fltIntKind? k; let blk ← m.blocks b; guard (Mem.isAligned blk off ik.align)
+    return .int ik (← Mem.decodeInt ik (← m.readBytes b off ik.bytes))
   | _ => none
 
 /-- Compute the replacement bytes from the previous contents of the field's storage. -/
@@ -319,6 +326,9 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     let raw ← encodedBitField m b off base w sh v
     let n := (sh + w + 7) / 8
     m.writeBytes b off ((List.range n).map fun i => .byte (UInt8.ofNat (raw >>> (8 * i))))
+  | .flt k =>
+    let ik ← fltIntKind? k; guard (Mem.isAligned blk off ik.align)
+    let (_, iv) ← valAsInt? v; m.writeBytes b off (Mem.encodeInt ik (BitVec.ofInt ik.bits iv))
   | _ => none
 
 /-! ## `sizeof(expr)`, Enum Lookup, Continuations, and Jump Unwinding -/
@@ -408,6 +418,7 @@ inductive ExprFrame where
   | assignRhsF (op : AssignOp) (b : BlockId) (off : Int64) (lty : CTy)
   | incDecF (op : IncDecOp) | callFnF (args : List CExpr)
   | callArgF (sym : String) (fnTy : CTy) (done : List (Val × CTy)) (todo : List CExpr)
+  | compInitF (ty : CTy) (buf : List MemByte) (off : Nat) (fty : CTy) (todo : List (Nat × CTy × Sum CExpr (List UInt8)))
 
 inductive ExprState where
   | eval (want : Want) (e : CExpr) (frames : List ExprFrame)
@@ -549,11 +560,96 @@ def writePlace (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy)
     if bs.length == sizeofTy tags ty then (m.writeBytes b off bs).map (ExprRes.structVal bs ty, ·) else none
   | .rval v _ => do
     let cv ← match ty.unqual with
-      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .bool => castVal m ty v
+      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .bool | .flt _ => castVal m ty v
       | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
       | _ => some v
     return (.rval cv ty, ← writeVal m b off ty cv)
   | .lval _ _ _ => none
+
+def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
+  match ty, init? with
+  | .array el none, some (.expr (.strLit s)) => .array el (some (s.utf8ByteSize + 1))
+  | .array el none, some (.expr (.bytesLit bs)) => .array el (some (bs.length + 1))
+  | .array el none, some (.list xs) => .array el (some xs.length)
+  | .array el none, some (.intSeq _ vals) => .array el (some (vals.size / max 1 el.flatElemCount))
+  | .const_ t, _ => .const_ (resolveDeclTy t init?)
+  | _, _ => ty
+
+/-- Next named member for a positional struct initializer. Unnamed bit-fields consume
+storage without consuming an initializer. Offsets are relative to the containing struct. -/
+def nextInitMember (tags : TypeEnv) (byte bit : Nat) :
+    List (String × CTy) → Option (Nat × CTy × Nat × Nat × List (String × CTy))
+  | [] => none
+  | (name, ty) :: rest =>
+    let al := max 1 (alignofTy tags ty)
+    match ty with
+    | .bitField base w _ =>
+      let start := memberBit (8 * byte + bit) al al (some w)
+      let stop := start + w
+      if name.isEmpty then nextInitMember tags (stop / 8) (stop % 8) rest
+      else some (start / 8, .bitField base.stripConst w (start % 8), stop / 8, stop % 8, rest)
+    | _ =>
+      let off := alignUp (if bit = 0 then byte else byte + 1) al
+      some (off, ty, off + sizeofTy tags ty, 0, rest)
+
+def spliceBytes (buf : List MemByte) (off : Nat) (bs : List MemByte) : Option (List MemByte) :=
+  if off + bs.length ≤ buf.length then some (buf.take off ++ bs ++ buf.drop (off + bs.length)) else none
+
+def encodeResBytes (tags : TypeEnv) (m : Mem) (buf : List MemByte) (off : Nat) (ty : CTy) : ExprRes → Option (List MemByte)
+  | .structVal bs _ => if bs.length == sizeofTy tags ty then spliceBytes buf off bs else none
+  | .rval v _ =>
+    (match ty.unqual with
+      | .int _ | .enumTy _ _ => do let k ← ty.unqual.intKind?; let (_, iv) ← valAsInt? (← castVal m ty v); return Mem.encodeInt k (BitVec.ofInt k.bits iv)
+      | .ptr _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .ptr pb po => return Mem.encodePtr pb po | _ => none
+      | .fnPtr _ _ _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .fnPtr s => return Mem.encodeFnPtr s | _ => none
+      | .bool => do let (_, iv) ← valAsInt? v; return Mem.encodeInt .u8 (if iv = 0 then 0 else 1)
+      | .flt k => do let ik ← fltIntKind? k; let (_, iv) ← valAsInt? v; return Mem.encodeInt ik (BitVec.ofInt ik.bits iv)
+      | .vaList => match v with | .vaList true => some (List.replicate 24 (.byte 1)) | _ => none
+      | .bitField base w sh => do
+        let k ← (if base.unqual matches .bool then some IntKind.u8 else base.intKind?); guard (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)
+        let (_, iv) ← valAsInt? v; let n := (sh + w + 7) / 8; guard (off + n ≤ buf.length)
+        let rep := replaceFieldBits (← Mem.decodeInt.go 0 0 ((buf.drop off).take n)) w sh (bitFieldBits base w iv)
+        return (List.range n).map fun i => .byte (UInt8.ofNat (rep >>> (8 * i)))
+      | _ => none).bind (spliceBytes buf off)
+  | .lval _ _ _ => none
+
+mutual
+def flattenInitList (tags : TypeEnv) (baseOff : Nat) (elem : CTy) (idx : Nat) : List InitVal → Option (List (Nat × CTy × Sum CExpr (List UInt8)))
+  | [] => some []
+  | iv :: rest => do return (← flattenInit tags (baseOff + idx * sizeofTy tags elem) elem iv) ++ (← flattenInitList tags baseOff elem (idx + 1) rest)
+
+def flattenInitFields (tags : TypeEnv) (baseOff offAcc bit : Nat) (ty : CTy) (fields : List (String × CTy)) :
+    List InitVal → Option (List (Nat × CTy × Sum CExpr (List UInt8)))
+  | [] => some []
+  | .field fname fiv :: irest => do
+    let (foff, fty) ← fieldLayout? tags ty fname
+    return (← flattenInit tags (baseOff + foff) fty fiv) ++ (← flattenInitFields tags baseOff (foff + sizeofTy tags fty) 0 ty ((fields.dropWhile (·.1 != fname)).drop 1) irest)
+  | iv :: irest => do
+    let (off, fty, nb, nbit, rest) ← nextInitMember tags offAcc bit fields
+    return (← flattenInit tags (baseOff + off) fty iv) ++ (← flattenInitFields tags baseOff nb nbit ty rest irest)
+
+def flattenInit (tags : TypeEnv) (baseOff : Nat) (ty : CTy) (iv : InitVal) : Option (List (Nat × CTy × Sum CExpr (List UInt8))) :=
+  match iv, ty.unqual with
+  | .expr (.strLit s), .array _ len? =>
+    let bs := (List.range s.utf8ByteSize).map fun i => (s.toUTF8[i]?).getD 0
+    if len?.all (bs.length ≤ ·) then some [(baseOff, ty, .inr bs)] else none
+  | .expr (.bytesLit bs), .array _ len? => if len?.all (bs.length ≤ ·) then some [(baseOff, ty, .inr bs)] else none
+  | .expr e, _ => some [(baseOff, ty.stripConst, .inl e)]
+  | .list xs, .array el len? => if len?.all (xs.length ≤ ·) then flattenInitList tags baseOff el 0 xs else none
+  | .list xs, .anonStruct flds => flattenInitFields tags baseOff 0 0 ty flds xs
+  | .list xs, .structTy tag => match tags.lookup tag with | some (.structDef flds _) => flattenInitFields tags baseOff 0 0 ty flds xs | _ => none
+  | .list [], .anonUnion _ | .list [], .unionTy _ | .list [], _ => some []
+  | .list (.field fname fiv :: _), .anonUnion _ | .list (.field fname fiv :: _), .unionTy _ => do let (foff, fty) ← fieldLayout? tags ty fname; flattenInit tags (baseOff + foff) fty fiv
+  | .list (x :: _), .anonUnion ((_, fty) :: _) => flattenInit tags baseOff fty x
+  | .list (x :: _), .unionTy tag => match tags.lookup tag with | some (.unionDef ((_, fty) :: _) _) => flattenInit tags baseOff fty x | _ => none
+  | .intSeq _ vals, .array _ _ => ty.arrayLeafIntKind?.map fun k => [(baseOff, ty, .inr (vals.toList.flatMap fun v => (List.range k.bytes).map fun i => UInt8.ofNat (((BitVec.ofInt k.bits v).toNat >>> (8 * i)) % 256)))]
+  | .list [x], _ => flattenInit tags baseOff ty x
+  | _, _ => none
+end
+def stepCompInit (ty : CTy) (buf : List MemByte) (fs : List ExprFrame) (m : Mem) (mods : ModSet) : List (Nat × CTy × Sum CExpr (List UInt8)) → Option (ExprState × Mem × ModSet)
+  | [] => some (.ret (.structVal buf ty) fs, m, mods)
+  | (off, _, .inr bs) :: rest => do stepCompInit ty (← spliceBytes buf off (bs.map .byte)) fs m mods rest
+  | (off, fty, .inl e) :: rest => some (.eval .rval e (.compInitF ty buf off fty rest :: fs), m, mods)
 
 def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods : ModSet) :
     ExprState → Option (ExprState × Mem × ModSet)
@@ -594,6 +690,12 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
     let (b, ty) ← env.lookup ap; guard ty.isVaList
     let m' ← m.writeBytes b 0 (List.replicate (sizeofTy prog.tags .vaList) .undef)
     return (.ret (.rval .void .void) fs, m', mods)
+  | .eval .rval (.compoundLit ty iv) fs => match ty.unqual with
+    | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .array _ _ => do
+      stepCompInit ty (List.replicate (sizeofTy prog.tags ty) (.byte 0)) fs m mods (← flattenInit prog.tags 0 ty iv)
+    | _ => match iv with
+      | .expr e | .list [.expr e] => some (.eval .rval e (.castF ty :: fs), m, mods)
+      | .list [] => some (.eval .rval (.lit 0 .i32) (.castF ty :: fs), m, mods) | _ => none
   | .ret (.rval v _) (.unaryF op :: fs) => (evalUnary op v).map fun (rv, rt) => (.ret (.rval rv rt) fs, m, mods)
   | .ret (.rval v1 t1) (.binLhsF op r :: fs) => some (.eval .rval r (.binRhsF op v1 t1 :: fs), m, mods)
   | .ret (.rval v2 t2) (.binRhsF op v1 t1 :: fs) =>
@@ -670,6 +772,8 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
     some (.eval .rval arg (.callArgF sym fnTy [] rest :: fs), m, mods)
   | .ret (.rval v ty) (.callArgF sym fnTy done (arg :: rest) :: fs) =>
     some (.eval .rval arg (.callArgF sym fnTy (done ++ [(v, ty)]) rest :: fs), m, mods)
+  | .ret rv (.compInitF ty buf off fty rest :: fs) => do
+    stepCompInit ty (← encodeResBytes prog.tags m buf off fty rv) fs m mods rest
   | _ => none
 
 def loopNext (c? stp? : Option CExpr) (body : CStmt) (isDo : Bool)
@@ -724,7 +828,15 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
     let asRval? : Option Val := match rv with | .rval v _ => some v | _ => none
     match ctx with
     | .discard => some (.next (.running (.stmt .nop) env blks m os k))
-    | .returnVal => asRval?.bind doReturn
+    | .returnVal => match rv with
+      | .rval v _ => doReturn v
+      | .structVal bs _ => match k.topRetTy.unqual with
+        | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ =>
+          if bs.length == sizeofTy prog.tags k.topRetTy then some (.next (match unwindReturn m blks k with
+            | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.structVal bs k.topRetTy) fs) rctx []) re rb m' os rk
+            | none => .returned .undef (m.freeStack blks) os)) else none
+        | _ => none
+      | .lval _ _ _ => none
     | .varInit d rest => some (.allocLocal d (some rv) rest env blks m os k)
     | .branch t f => asRval?.bind isTruthy |>.map fun b =>
       .next (.running (.stmt (if b then t else f)) env blks m os k)
@@ -773,7 +885,8 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
       else match d.init? with
         | none => some (.allocLocal d none rest env blks m os k)
         | some (.expr e) => some (.next (.running (.expr (.eval .rval e []) (.varInit d rest) []) env blks m os k))
-        | some _ => none
+        | some iv => let ty := resolveDeclTy d.ty (some iv)
+          some (.next (.running (.expr (.eval .rval (.compoundLit ty iv) []) (.varInit { d with ty } rest) []) env blks m os k))
     | .block [] => some (.next (.running (.stmt .nop) env blks m os k))
     | .block (hd :: tl) =>
       let kBlk := .blockEnd env blks k
@@ -936,15 +1049,6 @@ def progOfTUs (tus : List TU) : Prog :=
     | .fnProto _ r n ps v => some (n, (r, ps.map (·.ty), v)) | _ => none) ++ stdLibcProtos
   { tags, globals, fns := (List.lookup · fnDefs), fnProtos := (List.lookup · protos), fnStatics := fun _ => [] }
 
-def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
-  match ty, init? with
-  | .array el none, some (.expr (.strLit s)) => .array el (some (s.utf8ByteSize + 1))
-  | .array el none, some (.expr (.bytesLit bs)) => .array el (some (bs.length + 1))
-  | .array el none, some (.list xs) => .array el (some xs.length)
-  | .array el none, some (.intSeq _ vals) => .array el (some (vals.size / max 1 el.flatElemCount))
-  | .const_ t, _ => .const_ (resolveDeclTy t init?)
-  | _, _ => ty
-
 def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
     (init : Nat → MemByte) : Option (BlockId × Mem) :=
   if hsz : sz < ptrDiffLimit then if hal : 0 < al then if hba : ba.toNat % al = 0 then
@@ -967,6 +1071,8 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.fnPtr x, .fnPtr r ps v, m, ns)
   | .addrOf (.var x) => (env.lookup x).map fun (b, ty) => (.ptr b 0, .ptr ty, m, ns)
   | .sizeOfTy ty => some (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
+  | .sizeOfExpr e => (exprType? prog.tags env prog.fnProtos e).map fun ty =>
+    (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
   | .offsetOf ty path => (memberPath? prog.tags ty path).map fun (foff, _) =>
     (.int .u64 (BitVec.ofNat 64 foff), .int .u64, m, ns)
   | .cast ty e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; return (← castVal m' ty v, ty, m', ns')
@@ -977,23 +1083,6 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     let (rv, rt) ← applyBinary {} prog.tags m2 op v1 t1 v2 t2
     return (rv, rt, m2, ns2)
   | _ => none
-
-/-- Next named member for a positional struct initializer. Unnamed bit-fields consume
-storage without consuming an initializer. Offsets are relative to the containing struct. -/
-def nextInitMember (tags : TypeEnv) (byte bit : Nat) :
-    List (String × CTy) → Option (Nat × CTy × Nat × Nat × List (String × CTy))
-  | [] => none
-  | (name, ty) :: rest =>
-    let al := max 1 (alignofTy tags ty)
-    match ty with
-    | .bitField base w _ =>
-      let start := memberBit (8 * byte + bit) al al (some w)
-      let stop := start + w
-      if name.isEmpty then nextInitMember tags (stop / 8) (stop % 8) rest
-      else some (start / 8, .bitField base.stripConst w (start % 8), stop / 8, stop % 8, rest)
-    | _ =>
-      let off := alignUp (if bit = 0 then byte else byte + 1) al
-      some (off, ty, off + sizeofTy tags ty, 0, rest)
 
 mutual
 def writeInitList (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)

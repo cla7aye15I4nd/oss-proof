@@ -663,8 +663,15 @@ theorem readVal_eq_of_cell112_bytes_eq {tags : TypeEnv} {m m' : Mem} {b : BlockI
   | bool =>
     have hk : (1 : Nat) = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy, sizeofAux]
     simp only [hrb 1 (by omega)]
+  | flt fk =>
+    cases hik : Sem.fltIntKind? fk with
+    | none => simp [hik]
+    | some ik =>
+      have hk : ik.bytes = fsz := by
+        rw [← hsz_unq, hut]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> simp [sizeofTy, sizeofAux] <;> rfl
+      simp [hik, hb', hb, hal, hrb ik.bytes (by omega)]
   | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 /-- All 6 `ClientFrame`-protected `z_stream_s` fields agree when metadata and bytes in `[off, off + 112)` agree. -/
 theorem readField?_zstream_protected_eq {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}

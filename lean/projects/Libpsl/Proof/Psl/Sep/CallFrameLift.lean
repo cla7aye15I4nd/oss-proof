@@ -410,6 +410,7 @@ private theorem stepDet_swapBase_cf {prog : Prog} {cfg : PointerConfig}
     {rt : CTy} {fnBody : CStmt} {re : Env} {rb : List BlockId}
     {fs : List ExprFrame} {ctx : ExprCtx} {kCaller : Cont}
     {ctrl : Control} {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hnotStruct : match rt.unqual with | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => False | _ => True)
     (hk : HasBaseFrame rt fnBody k) :
     SwapStepPost prog cfg rt fnBody re rb fs ctx kCaller ctrl env blks m os k
       (stepDet prog cfg (.running ctrl env blks m os (contSwapBase (.callFrame re rb rt fnBody fs ctx kCaller) k))) := by
@@ -513,7 +514,24 @@ private theorem stepDet_swapBase_cf {prog : Prog} {cfg : PointerConfig}
               exact .inl ⟨.switchCont k, hk, rfl, by rw [stepDet_ret_nil]; simp only [hv, Option.map_some, hsw]⟩
         | returnVal =>
           cases rv with
-          | lval _ _ _ | structVal _ _ => rfl
+          | lval _ _ _ => rfl
+          | structVal bs sty =>
+            have hrtEq : (contSwapBase rep k).topRetTy = k.topRetTy := hk.topRetTy_swap
+            have hu := unwindReturn_swapBase_cf (re := re) (rb := rb) (fs := fs) (ctx := ctx) (kCaller := kCaller) (m := m) (blks := blks) hk
+            unfold stepDet; dsimp only; rw [hrtEq]
+            cases hsu : k.topRetTy.unqual with
+            | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+              simp only
+              by_cases hlen : (bs.length == sizeofTy prog.tags k.topRetTy) = true
+              · simp only [hlen, ↓reduceIte]
+                rcases hu with ⟨re', rb', rt', m', fs', ctx', rk', hbf', hu1, hu2⟩ | ⟨m', hkRt, _, _⟩
+                · rw [hu2]
+                  exact .inl ⟨rk', hbf', rfl, by unfold stepDet; simp only [hsu, hlen, ↓reduceIte, hu1]⟩
+                · rw [hkRt] at hsu; rw [hsu] at hnotStruct; exact False.elim hnotStruct
+              · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
+                dsimp only [SwapStepPost]; unfold stepDet; simp only [hsu, hlen, Bool.false_eq_true, ↓reduceIte]
+            | _ =>
+              dsimp only [SwapStepPost]; unfold stepDet; simp only [hsu]
           | rval v ty =>
             have hrtEq : (contSwapBase rep k).topRetTy = k.topRetTy := hk.topRetTy_swap
             have hu := unwindReturn_swapBase_cf (re := re) (rb := rb) (fs := fs) (ctx := ctx) (kCaller := kCaller) (m := m) (blks := blks) hk
@@ -639,7 +657,7 @@ private theorem stepDet_swapBase_cf {prog : Prog} {cfg : PointerConfig}
           | some iv =>
             cases iv with
             | expr e => exact .inl ⟨k, hk, rfl, by unfold stepDet; simp only [hst, Bool.false_eq_true, ↓reduceIte, hi]⟩
-            | list _ | field _ _ | intSeq _ _ => dsimp only [SwapStepPost]; unfold stepDet; simp only [hst, Bool.false_eq_true, ↓reduceIte, hi]
+            | list _ | field _ _ | intSeq _ _ => exact .inl ⟨k, hk, rfl, by unfold stepDet; simp only [hst, Bool.false_eq_true, ↓reduceIte, hi]⟩
     | block ss =>
       cases ss with
       | nil => exact .inl ⟨k, hk, rfl, rfl⟩
@@ -720,7 +738,8 @@ theorem safeN_swapBase_of_top_safe {prog : Prog} {cfg : PointerConfig} {ext : Ex
     {Q : Val → Mem → OSState → Prop}
     (hnonvoid : rt.isVoid = false)
     (hnonvoidU : rt.unqual.isVoid = false)
-    (hcastIdem : ∀ m0 m1 v rv cv, Sem.castVal m0 rt v = some rv → Sem.castVal m1 rt rv = some cv → cv = rv) :
+    (hcastIdem : ∀ m0 m1 v rv cv, Sem.castVal m0 rt v = some rv → Sem.castVal m1 rt rv = some cv → cv = rv)
+    (hnotStruct : match rt.unqual with | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => False | _ => True := by trivial) :
     ∀ (n : Nat) (ctrl : Control) (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont),
       (∀ rv m' os', Q rv m' os' →
         SafeN prog cfg ext n (.running (.expr (.ret (.rval rv rt) fs) ctx []) re rb m' os' kCaller)) →
@@ -743,7 +762,7 @@ theorem safeN_swapBase_of_top_safe {prog : Prog} {cfg : PointerConfig} {ext : Ex
     refine ⟨Bool.false_ne_true, fun s' hstep => ?_⟩
     have hsp := stepDet_swapBase_cf (prog := prog) (cfg := cfg) (re := re) (rb := rb)
       (fs := fs) (ctx := ctx) (kCaller := kCaller) (ctrl := ctrl) (env := env) (blks := blks)
-      (m := m) (os := os) hk
+      (m := m) (os := os) hnotStruct hk
     cases hstep with
     | det hd =>
       rw [hd] at hsp
@@ -769,7 +788,7 @@ theorem safeN_swapBase_of_top_safe {prog : Prog} {cfg : PointerConfig} {ext : Ex
           | none =>
             have hd_none : stepDet prog cfg
                 (.running (.expr (.ret (.rval rv rt) []) .returnVal []) [] [] m' os' (.stop rt)) = none := by
-              unfold stepDet; simp only [Option.bind_some, Cont.topRetTy, hnonvoid, Bool.false_eq_true, ↓reduceIte, hc, Option.map_none]
+              unfold stepDet; simp only [Cont.topRetTy, hnonvoid, Bool.false_eq_true, ↓reduceIte, hc, Option.map_none]
             exact absurd (by rfl) (hsafe1 .ub (Star.tail (Star.refl _) (Step.det_ub hd_none)))
           | some cv =>
             have hcvEq : cv = rv := by
@@ -781,7 +800,7 @@ theorem safeN_swapBase_of_top_safe {prog : Prog} {cfg : PointerConfig} {ext : Ex
             have hd_ret : stepDet prog cfg
                 (.running (.expr (.ret (.rval cv rt) []) .returnVal []) [] [] m' os' (.stop rt)) =
                 some (.next (.returned cv m' os')) := by
-              unfold stepDet; simp only [Option.bind_some, Cont.topRetTy, hnonvoid, Bool.false_eq_true, ↓reduceIte, hc, Option.map_some, Sem.unwindReturn, freeStack_nil]
+              unfold stepDet; simp only [Cont.topRetTy, hnonvoid, Bool.false_eq_true, ↓reduceIte, hc, Option.map_some, Sem.unwindReturn, freeStack_nil]
             have hstar_ret : Star (Step prog cfg ext) (.running ctrl env blks m os k) (.returned cv m' os') :=
               Star.tail (Star.tail (Star.refl _) hstep1) (Step.det hd_ret)
             exact hretPred cv m' os' (hpost cv m' os' hstar_ret)
@@ -859,10 +878,11 @@ theorem safeN_callFrame_of_top_safe {prog : Prog} {cfg : PointerConfig} {ext : E
         (.returned rv m' os') → Q rv m' os')
     {n : Nat}
     (hretCont : ∀ rv m' os', Q rv m' os' →
-      SafeN prog cfg ext n (.running (.expr (.ret (.rval rv rt) fs) ctx []) re rb m' os' kCaller)) :
+      SafeN prog cfg ext n (.running (.expr (.ret (.rval rv rt) fs) ctx []) re rb m' os' kCaller))
+    (hnotStruct : match rt.unqual with | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => False | _ => True := by trivial) :
     SafeN prog cfg ext n
       (.running (.stmt fnBody) callEnv callBlks m os (.callFrame re rb rt fnBody fs ctx kCaller)) :=
-  safeN_swapBase_of_top_safe hnonvoid hnonvoidU hcastIdem
+  safeN_swapBase_of_top_safe hnonvoid hnonvoidU hcastIdem hnotStruct
     n (.stmt fnBody) callEnv callBlks m os
     (.callFrame [] [] rt fnBody [] .returnVal (.stop rt))
     hretCont ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hsafe hpost

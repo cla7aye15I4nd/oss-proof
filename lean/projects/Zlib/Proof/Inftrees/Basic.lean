@@ -159,9 +159,18 @@ private theorem readField?_eq_of_memMutRange_disjoint {tags : TypeEnv} {m m' : M
   | CTy.bool =>
     have hsz : 1 ≤ sizeofTy tags fty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hsz]
+  | CTy.flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hsz : ik.bytes ≤ sizeofTy tags fty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb, hb', hal_eq, bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hsz]
   | CTy.void | CTy.const_ _ | CTy.structTy _ | CTy.unionTy _
   | CTy.anonStruct _ | CTy.anonUnion _ | CTy.typedef _ _
-  | CTy.flt _ | CTy.aligned _ _ | CTy.atomic _ | CTy.int128 _ | CTy.vector _ _ => rfl
+  | CTy.aligned _ _ | CTy.atomic _ | CTy.int128 _ | CTy.vector _ _ => rfl
 
 private theorem inflate_fixed_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :

@@ -224,6 +224,13 @@ private theorem readVal_congr_bytes_same
   | bitField base w sh =>
     simp only [CTy.intKind?, bind, Option.bind]
     rw [hrb_eq ((sh + w + 7) / 8) (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux])]
+  | flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      simp only [hal_eq, bind, Option.bind]
+      rw [hrb_eq ik.bytes (by rw [← hsz_unq, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> simp [sizeofTy, sizeofAux] <;> rfl)]
   | _ => rfl
 
 /-- Congruence of `Sem.readVal` across DIFFERENT blocks/offsets `(b1, off1)` and `(b2, off2)` for any
@@ -357,7 +364,21 @@ theorem readVal_congr_bytes_copy
   | anonUnion _ => rw [hu] at hrd; simp at hrd
   | typedef _ _ => rw [hu] at hrd; simp at hrd
   | const_ _ => rw [hu] at hrd; simp at hrd
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rw [hu] at hrd; simp at hrd
+  | flt fk =>
+    rw [hu] at hrd; simp only [bind, Option.bind, guard] at hrd ⊢
+    cases hik : Sem.fltIntKind? fk with
+    | none => rw [hik] at hrd; simp at hrd
+    | some ik =>
+      rw [hik] at hrd
+      cases ha1 : Mem.isAligned blk1 off1 ik.align
+      · simp [ha1] at hrd
+      simp only [ha1, ↓reduceIte, hal2 ik.align (hk_div8 ik) ha1] at hrd ⊢
+      cases h1 : m1.readBytes b1 off1 ik.bytes with
+      | none => simp [h1] at hrd
+      | some bs =>
+        rw [hrb ik.bytes (by rw [← hsz_unq, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> simp [sizeofTy, sizeofAux] <;> rfl) bs h1]
+        simpa [h1] using hrd
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rw [hu] at hrd; simp at hrd
 
 /-- `readField?` on `inflate_state` is unchanged when bytes outside a given `[lo, hi)` are unchanged
 and `fld`'s byte range is disjoint from `[lo, hi)`. -/

@@ -54,8 +54,22 @@ private theorem stepDet_preserves_runStateOS {prog : Prog} {cfg : PointerConfig}
         cases fs with
         | nil =>
           cases rv with
-          | lval _ _ _ | structVal _ _ =>
+          | lval _ _ _ =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd <;>
+              first
+              | (cases hd; rfl)
+              | (cases hd; dsimp only [detStepOS]; split <;> rfl)
+              | cases hd
+          | structVal bs _ =>
+            cases ctx with
+            | returnVal =>
+              unfold stepDet at hd; dsimp only at hd
+              cases hsu : k.topRetTy.unqual <;> simp only [hsu] at hd
+              all_goals first
+                | cases hd
+                | (split at hd <;> cases hd <;> (dsimp only [detStepOS]; cases unwindReturn m blks k <;> rfl))
+            | _ =>
+              unfold stepDet at hd; dsimp only at hd
               first
               | (cases hd; rfl)
               | (cases hd; dsimp only [detStepOS]; split <;> rfl)
@@ -63,8 +77,7 @@ private theorem stepDet_preserves_runStateOS {prog : Prog} {cfg : PointerConfig}
           | rval v ty =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
             · cases v <;> (cases hd; rfl)
-            · simp only [Option.bind_some] at hd
-              cases hv : k.topRetTy.isVoid with
+            · cases hv : k.topRetTy.isVoid with
               | true =>
                 simp only [hv, ↓reduceIte, Option.some.injEq] at hd; subst hd
                 dsimp only [detStepOS]; cases unwindReturn m blks k <;> rfl
@@ -122,7 +135,8 @@ private theorem stepDet_preserves_runStateOS {prog : Prog} {cfg : PointerConfig}
               | (rename_i v _; cases v <;> (dsimp only at hd; cases hd; rfl))
           | unaryF _ | binLhsF _ _ | binRhsF _ _ _ | logAndF _ | logAndEndF | logOrF _ | logOrEndF
           | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ | indexIdxF _ _ _
-          | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _ =>
+          | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _
+          | compInitF _ _ _ _ _ =>
             unfold stepDet at hd; dsimp only at hd
             simp only [Option.map_eq_some_iff] at hd
             rcases hd with ⟨⟨_, _, _⟩, _, rfl⟩; rfl

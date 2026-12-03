@@ -177,6 +177,21 @@ private theorem pushCallParams_preserves_errnoGlobal4 {tags : TypeEnv} {eBlk : B
       · cases hp
     · cases hp
 
+private theorem stepCompInit_mem_eq {ty : CTy} {buf : List MemByte} {fs : List ExprFrame}
+    {m m' : Mem} {mods mods' : ModSet} {todo : List (Nat × CTy × Sum CExpr (List UInt8))}
+    {es' : ExprState} (h : Sem.stepCompInit ty buf fs m mods todo = some (es', m', mods')) :
+    m' = m := by
+  induction todo generalizing buf with
+  | nil => cases h; rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨off, fty, item⟩
+    cases item with
+    | inl _ => cases h; rfl
+    | inr _ =>
+      unfold Sem.stepCompInit at h
+      simp only [bind, Option.bind_eq_some_iff] at h
+      obtain ⟨buf1, _, h1⟩ := h; exact ih h1
+
 private theorem stepExprPure_preserves_errnoGlobal4 {prog : Prog} {cfg : PointerConfig}
     {eBlk : BlockId} {env : Env} {m m' : Mem} {mods mods' : ModSet} {es es' : ExprState}
     (hg : ErrnoGlobal4 eBlk m)
@@ -204,6 +219,10 @@ private theorem stepExprPure_preserves_errnoGlobal4 {prog : Prog} {cfg : Pointer
   · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, m1, hwb, _, rfl, _⟩
     exact writeBytes_preserves_errnoGlobal4 hg hwb
+  · split at h
+    all_goals first
+      | (simp only [bind, Option.bind_eq_some_iff] at h; rcases h with ⟨_, _, hsc⟩; rw [stepCompInit_mem_eq hsc]; exact hg)
+      | (split at h <;> cases h <;> exact hg)
   · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure] at h
     rcases h with ⟨b, _, h1⟩; cases b <;> (cases h1; exact hg)
   · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure] at h
@@ -262,6 +281,8 @@ private theorem stepExprPure_preserves_errnoGlobal4 {prog : Prog} {cfg : Pointer
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, _, _, m1, hwv, _, rfl, _⟩
     exact writeVal_preserves_errnoGlobal4 hg hwv
+  · simp only [bind, Option.bind_eq_some_iff] at h
+    rcases h with ⟨_, _, hsc⟩; rw [stepCompInit_mem_eq hsc]; exact hg
 
 private theorem stepDet_preserves_os_errnoGlobal4 {prog : Prog} {cfg : PointerConfig}
     {eBlk : BlockId} {s : RunState} {d : DetStep}
@@ -289,8 +310,36 @@ private theorem stepDet_preserves_os_errnoGlobal4 {prog : Prog} {cfg : PointerCo
         cases fs with
         | nil =>
           cases rv with
-          | lval _ _ _ | structVal _ _ =>
+          | lval _ _ _ =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd <;>
+              first
+              | (cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩)
+              | (cases hd; dsimp only [seqDetStepOSMem]; split <;> (intro o' m' h; cases h; exact ⟨hos0, hgl0⟩))
+              | cases hd
+          | structVal bs _ =>
+            cases ctx with
+            | returnVal =>
+              unfold stepDet at hd; dsimp only at hd
+              cases hsu : k.topRetTy.unqual <;> simp only [hsu] at hd
+              all_goals first
+                | cases hd
+                | (split at hd <;> cases hd <;> (
+                    cases hu : unwindReturn m blks k with
+                    | none =>
+                      intro o' m' h
+                      simp only [seqDetStepOSMem, seqStateOS?, seqStateMem?, bind, Option.bind, pure,
+                        Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
+                      rcases h with ⟨rfl, rfl⟩
+                      exact ⟨hos0, freeStack_preserves_errnoGlobal4 blks hgl0⟩
+                    | some res =>
+                      rcases res with ⟨_, _, _, m', _, _, _⟩
+                      intro o' m'' h
+                      simp only [seqDetStepOSMem, seqStateOS?, seqStateMem?, bind, Option.bind, pure,
+                        Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
+                      rcases h with ⟨rfl, rfl⟩
+                      exact ⟨hos0, unwindReturn_preserves_errnoGlobal4 hgl0 hu⟩))
+            | _ =>
+              unfold stepDet at hd; dsimp only at hd
               first
               | (cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩)
               | (cases hd; dsimp only [seqDetStepOSMem]; split <;> (intro o' m' h; cases h; exact ⟨hos0, hgl0⟩))
@@ -298,8 +347,7 @@ private theorem stepDet_preserves_os_errnoGlobal4 {prog : Prog} {cfg : PointerCo
           | rval v ty =>
             cases ctx <;> unfold stepDet at hd <;> dsimp only at hd
             · cases v <;> (cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩)
-            · simp only [Option.bind_some] at hd
-              cases hv : k.topRetTy.isVoid with
+            · cases hv : k.topRetTy.isVoid with
               | true =>
                 simp only [hv, ↓reduceIte, Option.some.injEq] at hd; subst hd
                 cases hu : unwindReturn m blks k with
@@ -391,7 +439,8 @@ private theorem stepDet_preserves_os_errnoGlobal4 {prog : Prog} {cfg : PointerCo
               | (rename_i v _; cases v <;> (dsimp only at hd; cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩))
           | unaryF _ | binLhsF _ _ | binRhsF _ _ _ | logAndF _ | logAndEndF | logOrF _ | logOrEndF
           | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ | indexIdxF _ _ _
-          | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _ =>
+          | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _
+          | compInitF _ _ _ _ _ =>
             unfold stepDet at hd; dsimp only at hd
             simp only [Option.map_eq_some_iff] at hd
             rcases hd with ⟨⟨_, m', _⟩, hp, rfl⟩

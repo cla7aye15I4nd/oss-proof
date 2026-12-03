@@ -79,6 +79,15 @@ theorem dapi_readVal_cross2 {tags : TypeEnv} {m1 m2 : Mem} {b1 b2 : BlockId}
     have hle : 1 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hle]
+  | flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => simp only [bind, Option.bind]
+    | some ik =>
+      have hle : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb1, hb2, hal _ (intKind_align_dvd8 ik), bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hle]
   | _ => rfl
 
 set_option maxHeartbeats 40000000 in

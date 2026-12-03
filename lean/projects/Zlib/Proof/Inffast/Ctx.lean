@@ -663,8 +663,17 @@ theorem localEffect_inffast_readVal_st_outside {tags : TypeEnv} {mInit m' : Mem}
     have hszb : 1 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hszb]
+  | .flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hszf : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb, hb', hal_eq, bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hszf]
   | .void | .const_ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .typedef _ _
-  | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
+  | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     rfl
 
 theorem localEffect_inffast_readVal_sb_outside {tags : TypeEnv} {mInit m' : Mem}
@@ -741,8 +750,17 @@ theorem localEffect_inffast_readVal_sb_outside {tags : TypeEnv} {mInit m' : Mem}
     have hszb : 1 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hszb]
+  | .flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hszf : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb, hb', hal_eq, bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hszf]
   | .void | .const_ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .typedef _ _
-  | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
+  | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     rfl
 
 structure InffastMut (ctx : InffastCtx) (rv : InffastRegs) (m : Mem) (os : OSState)

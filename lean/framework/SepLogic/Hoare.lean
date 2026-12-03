@@ -2573,7 +2573,24 @@ theorem readVal_writeBytes_disjoint (tags : TypeEnv) {m m' : Mem} {b : BlockId} 
     cases hq : ty'.unqual with
     | array _ _ => rfl
     | void | structTy _ | unionTy _ | anonStruct _ | anonUnion _
-    | const_ _ | typedef _ _ | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+    | const_ _ | typedef _ _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+    | flt fk =>
+      cases fk with
+      | f80 => rfl
+      | f32 =>
+        have hsz : sizeofTy tags ty' = 4 := by rw [← sizeofTy_unqual, hq]; simp [sizeofTy, sizeofAux, FloatKind.bytes]
+        simp only [Sem.fltIntKind?, hb, hb', hal_eq, bind, opt_bind_some, IntKind.bytes, IntKind.bits]
+        by_cases ha : Mem.isAligned blk off' IntKind.u32.align = true
+        · simp only [ha, guard_true, opt_bind_some, hr_eq 4 (by omega)]
+        · have haf : Mem.isAligned blk off' IntKind.u32.align = false := Bool.eq_false_iff.mpr ha
+          simp only [haf, guard, Bool.false_eq_true, ↓reduceIte]; rfl
+      | f64 =>
+        have hsz : sizeofTy tags ty' = 8 := by rw [← sizeofTy_unqual, hq]; simp [sizeofTy, sizeofAux, FloatKind.bytes]
+        simp only [Sem.fltIntKind?, hb, hb', hal_eq, bind, opt_bind_some, IntKind.bytes, IntKind.bits]
+        by_cases ha : Mem.isAligned blk off' IntKind.u64.align = true
+        · simp only [ha, guard_true, opt_bind_some, hr_eq 8 (by omega)]
+        · have haf : Mem.isAligned blk off' IntKind.u64.align = false := Bool.eq_false_iff.mpr ha
+          simp only [haf, guard, Bool.false_eq_true, ↓reduceIte]; rfl
     | int k =>
       have hsz := sizeofTy_eq_bytes (tags := tags) hq
       simp only [CTy.intKind?, CTy.unqual, hb, hb', hal_eq, bind, opt_bind_some]
@@ -2637,7 +2654,33 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
       rw [hq] at hw
       cases ut with
       | void | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _
-      | const_ _ | typedef _ _ | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => cases hw
+      | const_ _ | typedef _ _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => cases hw
+      | flt fk =>
+        dsimp only at hw
+        cases fk with
+        | f80 => cases hw
+        | f32 =>
+          simp only [Sem.fltIntKind?, opt_bind_some] at hw
+          by_cases ha : Mem.isAligned blk off IntKind.u32.align = true
+          · simp only [ha, guard_true, opt_bind_some] at hw
+            cases hv : valAsInt? v with
+            | none => simp only [hv] at hw; cases hw
+            | some pair =>
+              simp only [hv] at hw
+              exact ⟨_, by rw [encodeInt_length, ← sizeofTy_unqual, hq]; simp [sizeofTy, sizeofAux, FloatKind.bytes, IntKind.bytes, IntKind.bits], hw⟩
+          · have haf : Mem.isAligned blk off IntKind.u32.align = false := Bool.eq_false_iff.mpr ha
+            rw [haf] at hw; cases hw
+        | f64 =>
+          simp only [Sem.fltIntKind?, opt_bind_some] at hw
+          by_cases ha : Mem.isAligned blk off IntKind.u64.align = true
+          · simp only [ha, guard_true, opt_bind_some] at hw
+            cases hv : valAsInt? v with
+            | none => simp only [hv] at hw; cases hw
+            | some pair =>
+              simp only [hv] at hw
+              exact ⟨_, by rw [encodeInt_length, ← sizeofTy_unqual, hq]; simp [sizeofTy, sizeofAux, FloatKind.bytes, IntKind.bytes, IntKind.bits], hw⟩
+          · have haf : Mem.isAligned blk off IntKind.u64.align = false := Bool.eq_false_iff.mpr ha
+            rw [haf] at hw; cases hw
       | int k =>
         dsimp only at hw
         simp only [CTy.intKind?, CTy.unqual, opt_bind_some] at hw
@@ -6525,7 +6568,7 @@ theorem StmtSpecEx.returnStmt_some {prog : Prog} {cfg : PointerConfig} {ext : Ex
       (.running (.expr (.ret (.rval v ty) []) .returnVal mods') env blks m' os' k) =
       some (.next (.running (.expr (.ret (.rval cv rt) fs) rctx []) re rb m2 os' rk)) := by
     unfold Sem.stepDet
-    cases v <;> simp only [Option.bind_some, hkrt, hnv, Bool.false_eq_true, ↓reduceIte, hcv,
+    cases v <;> simp only [hkrt, hnv, Bool.false_eq_true, ↓reduceIte, hcv,
       Option.map_some, hu]
   have hrtOut : (if rt.isVoid = true then CTy.void else rt) = rt := by
     simp only [hnv, Bool.false_eq_true, ↓reduceIte]
@@ -6551,7 +6594,7 @@ theorem StmtSpecEx.returnStmt_some_void {prog : Prog} {cfg : PointerConfig} {ext
       (.running (.expr (.ret (.rval v ty) []) .returnVal mods') env blks m' os' k) =
       some (.next (.running (.expr (.ret (.rval .void .void) fs) rctx []) re rb m2 os' rk)) := by
     unfold Sem.stepDet
-    cases v <;> simp only [Option.bind_some, hkrt, hvoid, ↓reduceIte, hu]
+    cases v <;> simp only [hkrt, hvoid, ↓reduceIte, hu]
   have hrtOut : (if rt.isVoid = true then CTy.void else rt) = .void := by
     simp only [hvoid, ↓reduceIte]
   rw [hrtOut] at hw

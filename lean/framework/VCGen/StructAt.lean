@@ -470,8 +470,21 @@ private theorem readVal_eq_of_memMutRange_disjoint {tags : TypeEnv} {m m' : Mem}
     have hsz : 1 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [hrb 1 hsz]
+  | flt fk =>
+    cases fk with
+    | f80 => rfl
+    | f32 =>
+      have hsz : 4 ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux FloatKind.bytes; decide
+      simp only [Sem.fltIntKind?, hb, hb', hal_eq, IntKind.bytes, IntKind.bits, bind, Option.bind]
+      congr 2; funext _; rw [hrb 4 hsz]
+    | f64 =>
+      have hsz : 8 ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux FloatKind.bytes; decide
+      simp only [Sem.fltIntKind?, hb, hb', hal_eq, IntKind.bytes, IntKind.bits, bind, Option.bind]
+      congr 2; funext _; rw [hrb 8 hsz]
   | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 theorem StructAt.of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}

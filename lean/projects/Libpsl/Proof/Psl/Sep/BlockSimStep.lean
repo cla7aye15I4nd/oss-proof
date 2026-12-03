@@ -227,6 +227,18 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
           cases he : encodedBitField mr b off base w sh v with
           | none => rw [he] at hw; cases hw
           | some raw => rw [he] at hw; exact hwb _ hw
+        | flt fk =>
+          simp only [hu] at hw ⊢
+          cases hik : fltIntKind? fk with
+          | none => rw [hik] at hw; cases hw
+          | some ik =>
+            rw [hik] at hw; dsimp only at hw ⊢
+            by_cases hal : Mem.isAligned blk off ik.align = true
+            · simp only [hal, ↓reduceIte] at hw ⊢
+              cases hv : valAsInt? v with
+              | none => rw [hv] at hw; cases hw
+              | some p => rw [hv] at hw; exact hwb _ hw
+            · simp [hal, failure] at hw
         | _ => simp [hu] at hw
     · simp [hnc, guard, failure] at hw
   obtain ⟨ms', hws⟩ := hms_ex
@@ -413,7 +425,7 @@ theorem MemHide.writePlace_rev {hidden : BlockId → Prop} {ms mr mr' m0 : Mem}
         exact ⟨ms', by rw [hws]; rfl, hrest⟩
     obtain ⟨r0, m0', h0'⟩ := h0
     cases hu : ty.unqual with
-    | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool =>
+    | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | bool | flt _ =>
       simp only [hu] at hr h0' ⊢
       cases hcr : Sem.castVal mr ty v with
       | none => rw [hcr] at hr; cases hr
@@ -623,9 +635,24 @@ private theorem stepDet_preserves_vis {prog : Prog} {cfg : PointerConfig}
         | varInit _ _ => cases rv with | rval v _ => cases v <;> cases hd | _ => cases hd
         | returnVal =>
           cases rv with
-          | lval _ _ _ | structVal _ _ => unfold stepDet at hd; simp at hd
+          | lval _ _ _ => unfold stepDet at hd; simp at hd
+          | structVal bs _ =>
+            unfold stepDet at hd
+            cases hsu : k.topRetTy.unqual with
+            | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+              simp only [hsu] at hd
+              split at hd
+              · simp only [Option.some.injEq, DetStep.next.injEq] at hd
+                cases hu : Sem.unwindReturn m blks k with
+                | none => rw [hu] at hd; cases hd
+                | some res =>
+                  rcases res with ⟨re, rb, rt, m1, fs1, rctx, rk⟩
+                  rw [hu] at hd; cases hd
+                  exact contBlksVis_unwindReturn hk hu
+              · cases hd
+            | _ => simp [hsu] at hd
           | rval v ty =>
-            unfold stepDet at hd; simp only [Option.bind_some] at hd
+            unfold stepDet at hd
             by_cases hvd : k.topRetTy.isVoid = true
             · simp only [hvd, ↓reduceIte, Option.some.injEq, DetStep.next.injEq] at hd
               cases hu : Sem.unwindReturn m blks k with
@@ -738,7 +765,7 @@ private theorem stepDet_preserves_vis {prog : Prog} {cfg : PointerConfig}
           | some iv =>
             cases iv with
             | expr _ => rw [hi] at hd; cases hd; exact ⟨hblks, hk⟩
-            | list _ | field _ _ | intSeq _ _ => rw [hi] at hd; cases hd
+            | list _ | field _ _ | intSeq _ _ => rw [hi] at hd; cases hd; exact ⟨hblks, hk⟩
     | block ss =>
       cases ss with
       | nil => cases hd; exact ⟨hblks, hk⟩

@@ -69,8 +69,17 @@ theorem ds_readVal_memMut {tags : TypeEnv} {m m' : Mem}
     have hsz : 1 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [bind, Option.bind]; rw [hrb 1 hsz]
+  | flt fk =>
+    dsimp only
+    cases hik : Sem.fltIntKind? fk with
+    | none => rfl
+    | some ik =>
+      have hsz : ik.bytes ≤ sizeofTy tags ty := by
+        rw [← sizeofTy_unqual, hu]; cases fk <;> simp [Sem.fltIntKind?] at hik <;> subst hik <;> unfold sizeofTy sizeofAux <;> decide
+      simp only [hb, hb', hal_eq, bind, Option.bind]
+      congr 2; funext _; rw [hrb ik.bytes hsz]
   | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
-  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 
 theorem ds_bs_val (bks : Int) (lft : BitVec IntKind.u32.bits) (h0 : 0 ≤ bks) (h1 : bks < 2 ^ 62) :

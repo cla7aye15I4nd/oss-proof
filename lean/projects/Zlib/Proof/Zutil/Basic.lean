@@ -265,7 +265,7 @@ theorem zlibCompileFlags_spec
     (hcont (.int .u64 169) (m6.freeStack [bid]) hro ⟨169, rfl⟩)
   unfold Sem.stepDet
   simp only [Zlib.Zutil.zutilTU_fn_zlibCompileFlags, Sem.Cont.topRetTy, CTy.isVoid, CTy.unqual,
-    Sem.unwindReturn, freeStack_nil, ↓reduceIte, Bool.false_eq_true, Option.bind]
+    Sem.unwindReturn, freeStack_nil, ↓reduceIte, Bool.false_eq_true]
   have hcast : Sem.castVal m6 (CTy.typedef "uLong" (CTy.int IntKind.u64))
       (.int .u64 (169 : BitVec IntKind.u64.bits)) =
       some (.int .u64 (169 : BitVec IntKind.u64.bits)) := by
