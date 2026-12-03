@@ -134,7 +134,8 @@ theorem WPTerm.callState_of_vcFn {ext : ExtHandler} {prog : Prog} {cfg : Pointer
     (hlen : args.length = fn.params.length)
     (hvt : ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
     (hpre : pre m os args)
-    (hcs : callState prog gEnv m os fn.name args = some s0) :
+    (hcs : callState prog gEnv m os fn.name args = some s0)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext (fun rv m' os' => post m os args rv m' os') s0 := by
   have hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) := by
@@ -146,7 +147,7 @@ theorem WPTerm.callState_of_vcFn {ext : ExtHandler} {prog : Prog} {cfg : Pointer
     rw [hnonva]
     exact coerceCallArgs_of_valScalarTyped hlen hvt
   refine vcFn_call_sound hfn herase hsc hret_ty hpost_ext hvc
-    (stepDet_callState (cfg := cfg) hproto hcs) hco hpre fun rv m' os' hp => ?_
+    (stepDet_callState (cfg := cfg) hproto hcs) (by simpa [hnonva] using internalContractOK.self cert) hco hpre fun rv m' os' hp => ?_
   have hret : (fn.retTy = .void ∧ rv = .void) ∨ (fn.retTy.isVoid = false ∧ ValScalarTyped fn.retTy rv) := by
     rcases hret_ok with ⟨h1, h2⟩ | ⟨h1, h2⟩
     · exact Or.inl ⟨h1, h2 _ _ _ _ _ _ hp⟩
