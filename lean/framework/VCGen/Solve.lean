@@ -1849,6 +1849,7 @@ theorem vcExprR_binary_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {op : BinOp} {l rhs : CExpr} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.binary op l rhs) K =
+      if Sem.readsThenModifies l rhs then False else
       vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh l
         fun v1 t1 s1 mv1 mh1 =>
           vcExprR prog cfg contracts baseEnv s1 mv1 mh1 rhs fun v2 t2 s2 mv2 mh2 =>

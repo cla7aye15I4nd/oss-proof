@@ -4230,10 +4230,11 @@ theorem ExprSpec.binary {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 r
         (fun v2 t2 m2 os2 mods2 =>
           ∃ rv rt, Sem.applyBinary cfg prog.tags m2 op v1 t1 v2 t2 = some (rv, rt) ∧
-            Post rv rt m2 os2 mods2)) :
+            Post rv rt m2 os2 mods2))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     ExprSpec prog cfg ext Q env blks m os mods (.binary op l r) Post := by
   intro fs ctx cont hcont
-  refine WPTerm.of_exprPure rfl ?_
+  refine WPTerm.of_exprPure (C99.Proof.stepExprPure_binary hs) ?_
   refine hl (.binLhsF op r :: fs) ctx cont ?_
   intro v1 t1 m1 os1 mods1 hp1
   refine WPTerm.of_exprPure rfl ?_
@@ -4252,9 +4253,10 @@ theorem PureExprSpec.binary {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
     (hl : PureExprSpec prog cfg ext Q env blks m os mods l P1)
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r P2)
     (hb : ∀ v1 t1 v2 t2, P1 v1 t1 → P2 v2 t2 →
-      ∃ rv rt, Sem.applyBinary cfg prog.tags m op v1 t1 v2 t2 = some (rv, rt) ∧ Post rv rt) :
+      ∃ rv rt, Sem.applyBinary cfg prog.tags m op v1 t1 v2 t2 = some (rv, rt) ∧ Post rv rt)
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary op l r) Post := by
-  refine ExprSpec.binary hl ?_
+  refine ExprSpec.binary hl ?_ hs
   intro v1 t1 m1 os1 mods1 ⟨hp1, rfl, rfl, rfl⟩
   refine ExprSpec.mono hr ?_
   intro v2 t2 m2 os2 mods2 ⟨hp2, rfl, rfl, rfl⟩
@@ -4268,9 +4270,10 @@ theorem PureExprSpec.binary_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     {rv : Val} {rt : CTy}
     (hl : PureExprSpec prog cfg ext Q env blks m os mods l (fun x t => x = .int k1 v1 ∧ t = .int k1))
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r (fun x t => x = .int k2 v2 ∧ t = .int k2))
-    (heval : Sem.evalIntBinary op (.int k1 v1) (.int k2 v2) = some (rv, rt)) :
+    (heval : Sem.evalIntBinary op (.int k1 v1) (.int k2 v2) = some (rv, rt))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary op l r) (fun x t => x = rv ∧ t = rt) := by
-  refine PureExprSpec.binary hl hr ?_
+  refine PureExprSpec.binary hl hr ?_ hs
   rintro x1 t1 x2 t2 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
   refine ⟨rv, rt, ?_, rfl, rfl⟩
   rw [applyBinary_int_eq (k1 := k1) (k2 := k2) rfl rfl]
@@ -4283,10 +4286,11 @@ theorem PureExprSpec.binary_ptrAdd {prog : Prog} {cfg : PointerConfig} {ext : Ex
     (hl : PureExprSpec prog cfg ext Q env blks m os mods l (fun x t => x = p ∧ t = pty))
     (hptr : pty.unqual = .ptr el)
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r (fun x _ => x = .int k idxBv))
-    (heval : Sem.evalPtrAdd cfg prog.tags m p el (if k.signed then idxBv.toInt else (idxBv.toNat : Int)) = some res) :
+    (heval : Sem.evalPtrAdd cfg prog.tags m p el (if k.signed then idxBv.toInt else (idxBv.toNat : Int)) = some res)
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary .add l r)
       (fun x t => x = res ∧ t = .ptr el) := by
-  refine PureExprSpec.binary hl hr ?_
+  refine PureExprSpec.binary hl hr ?_ hs
   rintro x1 t1 x2 t2 ⟨rfl, rfl⟩ rfl
   exact ⟨res, .ptr el, applyBinary_ptrAdd_r hptr heval, rfl, rfl⟩
 
@@ -4299,10 +4303,11 @@ theorem PureExprSpec.binary_ptrAdd_l {prog : Prog} {cfg : PointerConfig} {ext : 
       (fun x t => x = .int k idxBv ∧ ∃ ti, t = ti ∧ ti.unqual = .int k))
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r (fun x t => x = pv ∧ t = pty ∧ p x t))
     (hptr : pty.unqual = .ptr el)
-    (heval : Sem.evalPtrAdd cfg prog.tags m pv el (if k.signed then idxBv.toInt else (idxBv.toNat : Int)) = some res) :
+    (heval : Sem.evalPtrAdd cfg prog.tags m pv el (if k.signed then idxBv.toInt else (idxBv.toNat : Int)) = some res)
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary .add l r)
       (fun x t => x = res ∧ t = .ptr el) := by
-  refine PureExprSpec.binary hl hr ?_
+  refine PureExprSpec.binary hl hr ?_ hs
   rintro x1 t1 x2 t2 ⟨rfl, ti, rfl, hit⟩ ⟨rfl, rfl, _⟩
   exact ⟨res, .ptr el, applyBinary_ptrAdd_l hit hptr heval, rfl, rfl⟩
 
@@ -4313,10 +4318,11 @@ theorem PureExprSpec.binary_ptrSub {prog : Prog} {cfg : PointerConfig} {ext : Ex
     (hl : PureExprSpec prog cfg ext Q env blks m os mods l (fun x t => x = p ∧ t = pty))
     (hptr : pty.unqual = .ptr el)
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r (fun x t => x = .int k idxBv ∧ t.unqual = .int k))
-    (heval : Sem.evalPtrAdd cfg prog.tags m p el (-(if k.signed then idxBv.toInt else (idxBv.toNat : Int))) = some res) :
+    (heval : Sem.evalPtrAdd cfg prog.tags m p el (-(if k.signed then idxBv.toInt else (idxBv.toNat : Int))) = some res)
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary .sub l r)
       (fun x t => x = res ∧ t = .ptr el) := by
-  refine PureExprSpec.binary hl hr ?_
+  refine PureExprSpec.binary hl hr ?_ hs
   rintro x1 t1 x2 t2 ⟨rfl, rfl⟩ ⟨rfl, hit⟩
   exact ⟨res, .ptr el, applyBinary_ptrSub hptr hit heval, rfl, rfl⟩
 
@@ -4328,10 +4334,11 @@ theorem PureExprSpec.binary_ptrDiff {prog : Prog} {cfg : PointerConfig} {ext : E
     (hp1 : pt1.unqual = .ptr el1)
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r (fun x t => x = p2 ∧ t = pt2))
     (hp2 : pt2.unqual = .ptr el2)
-    (heval : Sem.evalPtrDiff cfg prog.tags m p1 p2 el1 = some res) :
+    (heval : Sem.evalPtrDiff cfg prog.tags m p1 p2 el1 = some res)
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary .sub l r)
       (fun x t => x = res ∧ t = .int .i64) := by
-  refine PureExprSpec.binary hl hr ?_
+  refine PureExprSpec.binary hl hr ?_ hs
   rintro x1 t1 x2 t2 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
   exact ⟨res, .int .i64, applyBinary_ptrDiff hp1 hp2 heval, rfl, rfl⟩
 
@@ -4345,10 +4352,11 @@ theorem PureExprSpec.binary_ptrCmp {prog : Prog} {cfg : PointerConfig} {ext : Ex
       (∃ r ps va, t2.unqual = .fnPtr r ps va))
     (hl : PureExprSpec prog cfg ext Q env blks m os mods l (fun x t => x = p1 ∧ t = t1))
     (hr : PureExprSpec prog cfg ext Q env blks m os mods r (fun x t => x = p2 ∧ t = t2))
-    (hcmp : Sem.evalPtrCmp m op p1 p2 = some res) :
+    (hcmp : Sem.evalPtrCmp m op p1 p2 = some res)
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureExprSpec prog cfg ext Q env blks m os mods (.binary op l r)
       (fun x t => x = res ∧ t = .int .i32) := by
-  refine PureExprSpec.binary hl hr ?_
+  refine PureExprSpec.binary hl hr ?_ hs
   rintro x1 s1 x2 s2 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
   exact ⟨res, .int .i32, applyBinary_ptrCmp hop hptr hcmp, rfl, rfl⟩
 

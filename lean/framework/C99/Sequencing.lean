@@ -1,8 +1,6 @@
 import C99.Threads
 
-/-! Access tracking for the two unsequenced operands of an ordinary binary
-operator. The tracked ranges use the addresses resolved by the expression
-machine, including loads and stores through pointers. -/
+/-! Dynamic scalar access ranges of unsequenced binary operands. -/
 
 namespace C99.Sem.BinarySequencing
 
@@ -26,18 +24,14 @@ def Access.ofPlace (writes : Bool) (tags : TypeEnv) (b : BlockId) (off : Int64) 
 def Access.conflicts (a b : Access) : Bool :=
   (a.writes || b.writes) && a.bid == b.bid && a.firstBit < b.pastLastBit && b.firstBit < a.pastLastBit
 
-/-- One entry per enclosing ordinary binary operator. The left operand collects
-its accesses. Each access by the right operand is checked against that list. -/
+/-- The right operand checks accesses collected during the left operand. -/
 inductive Operand where
   | left (seen : List Access)
   | right (seen : List Access)
 
-private def record (a : Access) : List Operand → Option (List Operand)
-  | [] => some []
-  | .left seen :: outer => return .left (a :: seen) :: (← record a outer)
-  | .right seen :: outer => do
-    guard (!(seen.any (a.conflicts ·)))
-    return .right seen :: (← record a outer)
+private def record (a : Access) := List.mapM (m := Option) fun
+  | Operand.left seen => some (.left (a :: seen) : Operand)
+  | .right seen => if seen.any (a.conflicts ·) then none else some (.right seen)
 
 def nextHistory (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem)
     (es : ExprState) (history : List Operand) : Option (List Operand) := do
@@ -55,9 +49,7 @@ private def callDepth : Cont → Nat
   | .callFrame _ _ _ _ _ _ k => callDepth k + 1
   | .stmts _ k | .blockEnd _ _ k | .loop _ _ _ _ k | .switchCont k => callDepth k
 
-/-- Histories of active binary operands for each internal call. An argument
-expression belongs to the caller. The body of the function starts a fresh
-history; returning resumes any binary operands still active in the caller. -/
+/-- Histories by call depth. Arguments belong to the caller and a callee starts fresh. -/
 abbrev History := Nat → List Operand
 
 def advance (p : Prog) (cfg : PointerConfig) (h : History) : RunState → Option History
@@ -67,8 +59,7 @@ def advance (p : Prog) (cfg : PointerConfig) (h : History) : RunState → Option
     return fun d => if d == n then active else if d < n then h d else []
   | _ => some h
 
-/-- Follow an actual machine transition, including internal calls, allocations
-and nondeterministic reads. A conflict at the current redex leads to UB. -/
+/-- Follow the core step, sending an operand conflict to UB. -/
 def Step (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) (s t : RunState × History) : Prop :=
   ∃ out, Sem.Step p cfg ext s.1 out ∧ t = (advance p cfg s.2 s.1).elim (.ub, s.2) (out, ·)
 

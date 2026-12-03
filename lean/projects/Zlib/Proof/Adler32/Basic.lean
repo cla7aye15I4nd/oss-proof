@@ -688,10 +688,11 @@ private theorem pureIntEval_cast_int {prog cfg ext env m mods cty e k1 bv1 rty1 
 private theorem pureIntEval_bin {prog cfg ext env m mods op l r k1 bv1 t1 k2 bv2 t2 rk rbv}
     (hl : PureIntEval prog cfg ext env m mods l k1 bv1 t1)
     (hr : PureIntEval prog cfg ext env m mods r k2 bv2 t2)
-    (hbin : evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk)) :
+    (hbin : evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureIntEval prog cfg ext env m mods (.binary op l r) rk rbv (.int rk) := by
   refine ⟨rfl, fun fs ctx blks os k_cont Q hw => ?_⟩
-  refine WPTerm.of_exprPure rfl ?_
+  refine WPTerm.of_exprPure (C99.Proof.stepExprPure_binary hs) ?_
   refine hl.2 (.binLhsF op r :: fs) ctx blks os k_cont Q ?_
   refine WPTerm.of_exprPure rfl ?_
   refine hr.2 (.binRhsF op (.int k1 bv1) t1 :: fs) ctx blks os k_cont Q ?_
@@ -702,11 +703,12 @@ private theorem pureIntEval_bin_exists {prog cfg ext env m mods op l r k1 bv1 t1
     (hl : PureIntEval prog cfg ext env m mods l k1 bv1 t1)
     (hr : PureIntEval prog cfg ext env m mods r k2 bv2 t2)
     (hbin : ∃ rbv : BitVec rk.bits,
-      evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk)) :
+      evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     ∃ rbv : BitVec rk.bits,
       PureIntEval prog cfg ext env m mods (.binary op l r) rk rbv (.int rk) :=
   let ⟨rbv, h⟩ := hbin
-  ⟨rbv, pureIntEval_bin hl hr h⟩
+  ⟨rbv, pureIntEval_bin hl hr h hs⟩
 
 private theorem castVal_int_eq_some {m : Mem} {ty : CTy} {k k1 : IntKind}
     (hk : ty.unqual = .int k) (bv : BitVec k1.bits) :
@@ -1591,6 +1593,13 @@ private def evalSmallI32? : CExpr → Option Int
     if 0 ≤ s ∧ s < 1000 then some s else none
   | _ => none
 
+private theorem smallI32_no_modification (l r : CExpr) {iv} (h : evalSmallI32? r = some iv) :
+    Sem.readsThenModifies l r = false := by
+  cases r with
+  | paren inner => exact smallI32_no_modification l inner h
+  | incDec _ _ | assign _ _ _ => simp [evalSmallI32?] at h
+  | _ => rfl
+
 private theorem pureIntEval_smallI32 {prog cfg ext env m mods} :
     ∀ {e iv}, evalSmallI32? e = some iv →
       0 ≤ iv ∧ iv < 1000 ∧
@@ -1621,7 +1630,7 @@ private theorem pureIntEval_smallI32 {prog cfg ext env m mods} :
           cases h
           obtain ⟨ha0, ha1, hpl⟩ := pureIntEval_smallI32 (e := l) hl
           obtain ⟨hb0, hb1, hpr⟩ := pureIntEval_smallI32 (e := r) hr
-          exact ⟨hs.1, hs.2, pureIntEval_bin hpl hpr (evalIntBinary_add_smallI32 ha0 ha1 hb0 hb1 hs.2)⟩
+          exact ⟨hs.1, hs.2, pureIntEval_bin hpl hpr (evalIntBinary_add_smallI32 ha0 ha1 hb0 hb1 hs.2) (smallI32_no_modification l r hr)⟩
         · cases h
   | .lit _ .i32 .none .dec (some _), _, h | .lit _ .i32 .none .hex _, _, h
   | .lit _ .i32 .none .oct _, _, h | .lit _ .i32 .U _ _, _, h

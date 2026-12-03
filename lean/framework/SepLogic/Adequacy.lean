@@ -1036,6 +1036,9 @@ private theorem stepExprPure_blocks_meta {prog : Prog} {cfg : PointerConfig}
       · cases h; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩
       · simp only [Option.map_eq_some_iff] at h; rcases h with ⟨_, _, h1⟩; cases h1
         intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩
+  · -- binary
+    split at h <;> cases h
+    intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩
   · -- vaStart
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, m1, hwb, _, rfl, _⟩

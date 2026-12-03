@@ -198,16 +198,13 @@ partial def emitIntSeq (ind : Nat) (k : IntKind) (rad : LitRadix) : CTy → List
         "{\n" ++ chunkLines (indentStr (ind + 1)) items ++ "\n" ++ indentStr ind ++ "}"
   | _, _ => "{ 0 }"
 
-private def stripParen : CExpr → CExpr
-  | .paren e => stripParen e | e => e
-
 private def isNullPtrLit (e : CExpr) : Bool :=
-  match stripParen e with
-  | .cast (.ptr .void) inner => match stripParen inner with | .lit 0 .. => true | _ => false
+  match Sem.bareOperand e with
+  | .cast (.ptr .void) inner => match Sem.bareOperand inner with | .lit 0 .. => true | _ => false
   | _ => false
 
 private def mayBeAddrOrArray (e : CExpr) : Bool :=
-  match stripParen e with
+  match Sem.bareOperand e with
   | .addrOf _ | .var _ | .member .. | .arrow .. | .index .. => true | _ => false
 
 private def isCmpOp : BinOp → Bool
@@ -235,11 +232,11 @@ private partial def emitCondP (minPrec : Nat) (e : CExpr) : String :=
   match e with | .lit .. => s!"({emitExpr e})" | _ => emitExprP minPrec e
 
 private partial def emitOverlapRhs (l r : CExpr) (minPrec : Nat) : String :=
-  let lhsVar? (e : CExpr) := match stripParen e with
-    | .binary op x _ => if isCmpOp op then some (emitExpr (stripParen x)) else none | _ => none
-  match lhsVar? l, stripParen r with
+  let lhsVar? (e : CExpr) := match Sem.bareOperand e with
+    | .binary op x _ => if isCmpOp op then some (emitExpr (Sem.bareOperand x)) else none | _ => none
+  match lhsVar? l, Sem.bareOperand r with
   | some lv, .binary op x y =>
-    if isCmpOp op && emitExpr (stripParen x) == lv then
+    if isCmpOp op && emitExpr (Sem.bareOperand x) == lv then
       let (opStr, p) := emitBinOp op; let xs := emitExprP 3 x
       let s := s!"((1) ? {xs} : {xs}) {opStr} {emitExprP (p + 1) y}"
       if p < minPrec then s!"({s})" else s
@@ -247,7 +244,7 @@ private partial def emitOverlapRhs (l r : CExpr) (minPrec : Nat) : String :=
   | _, _ => emitCondP minPrec r
 
 private partial def emitCommaVoid (e : CExpr) : String :=
-  match stripParen e with
+  match Sem.bareOperand e with
   | .comma a b => s!"{emitCommaVoid a}, {emitCommaVoid b}"
   | .assign .. | .strLit _ | .lit .. => s!"(void)({emitExpr e})"
   | .cast ty _ => if ty == CTy.void then emitExpr e else s!"(void)({emitExpr e})"
@@ -265,13 +262,13 @@ partial def emitExpr : CExpr → String
   | .asmE t outs ins clob => emitAsm t outs ins clob
   | .var name => name
   | .sizeOfTy ty => s!"sizeof({emitDecl "" ty})"
-  | .sizeOfExpr e => match stripParen e with
+  | .sizeOfExpr e => match Sem.bareOperand e with
     | .cond _ (.lit _ .i32 ..) (.lit _ .i32 ..) => "sizeof(int)"
     | _ => s!"sizeof({emitExpr e})"
   | .unary op e => s!"{emitUnOp op}{emitExprP 14 e}"
   | .binary op l r =>
     let (opStr, p) := emitBinOp op
-    if isCmpOp op && emitExpr (stripParen l) == emitExpr (stripParen r) then
+    if isCmpOp op && emitExpr (Sem.bareOperand l) == emitExpr (Sem.bareOperand r) then
       let rs := emitExprP 3 r; s!"{emitExprP p l} {opStr} ((1) ? {rs} : {rs})"
     else if (op == .eq || op == .ne) && isNullPtrLit r && mayBeAddrOrArray l then
       s!"((1) ? {emitExprP 3 l} : ((void *)0)) {opStr} {emitExprP (p + 1) r}"
@@ -286,7 +283,7 @@ partial def emitExpr : CExpr → String
   | .logOr l r => s!"{emitCondP 4 l} || {emitOverlapRhs l r 5}"
   | .cond c t f => s!"{emitExprP 4 c} ? {emitExprP 3 t} : {emitExprP 3 f}"
   | .comma l r =>
-    let ls := match stripParen l with
+    let ls := match Sem.bareOperand l with
       | .strLit _ | .lit .. => s!"(void)({emitExprP 1 l})"
       | .cast ty _ => if ty == CTy.void then emitExprP 1 l else s!"(void)({emitExprP 1 l})"
       | _ => emitExprP 1 l
@@ -375,7 +372,7 @@ partial def emitStmt (ind : Nat) : CStmt → String
   | .nop => indentStr ind ++ ";"
   | .fallthrough => indentStr ind ++ "__attribute__((fallthrough));"
   | .expr e =>
-    let s := match stripParen e with
+    let s := match Sem.bareOperand e with
       | .cast ty _ => if ty == CTy.void then emitExpr e else s!"(void)({emitExpr e})"
       | .comma a b => s!"{emitCommaVoid a}, {emitExprP 2 b}"
       | _ => emitExpr e
