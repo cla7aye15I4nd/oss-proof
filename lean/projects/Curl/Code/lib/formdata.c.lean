@@ -2154,7 +2154,7 @@ c_fn static CURLFORMcode formadd(struct curl_httppost * * httppost, struct curl_
         break;
       }
     case CURLFORM_FILECONTENT:
-      if (curr->flags & ((1 << 3) | (1 << 1)))
+      if (Curl_bufref_ptr(&curr->value) || (curr->flags & ((1 << 3) | (1 << 1))))
         retval = CURL_FORMADD_OPTION_TWICE;
       else {
         avalue = (forms ? (char *)(void *)avalue : va_arg(params, char *));

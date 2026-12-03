@@ -1,7 +1,7 @@
-From 3a79216c17a7a60a513b4d6c514dac569b7f5c4c Mon Sep 17 00:00:00 2001
+From 9681540a3c1818546ff490422eaf994f744159ed Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Tue, 1 Dec 2026 23:51:25 -0800
-Subject: [PATCH 1/7] strequal: check max before dereferencing *first in
+Subject: [PATCH 1/9] strequal: check max before dereferencing *first in
  ncasecompare
 
 In ncasecompare() (called by curl_strnequal()), the loop condition
@@ -34,10 +34,10 @@ index a352fda..843bfed 100644
 2.53.0
 
 
-From 0d5a9a006682b8fedef2e94eabe9b39912265d93 Mon Sep 17 00:00:00 2001
+From 9a5122e447d80e7745ea700e52584d54ab9bd5c4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:57 -0800
-Subject: [PATCH 2/7] hash: use unsigned modulo in hash_socket to avoid
+Subject: [PATCH 2/9] hash: use unsigned modulo in hash_socket to avoid
  negative bucket index
 
 In hash_socket(), computing (size_t)(socket % (curl_socket_t)slots_num)
@@ -75,10 +75,10 @@ index f603300..a5faa15 100644
 2.53.0
 
 
-From 38848c24b10b70ecc6ac07d9025a93f2e0368fa1 Mon Sep 17 00:00:00 2001
+From b6336a161ba85115de607f7a6571f18a8807ec65 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 18:33:57 -0800
-Subject: [PATCH 3/7] mprintf: prevent signed integer overflow in out_number
+Subject: [PATCH 3/9] mprintf: prevent signed integer overflow in out_number
  and normalize negative precision
 
 Two signed 32-bit integer overflows occur in curl_msnprintf() /
@@ -128,10 +128,10 @@ index e86b8db..282580f 100644
 2.53.0
 
 
-From 6ea14a2a52edb764a638112d98b934768a581ef8 Mon Sep 17 00:00:00 2001
+From 2ed045c8cdfd120a72df78c0ebfa106fb5b63ff2 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:24:21 -0800
-Subject: [PATCH 4/7] multi: clear transfer timers before detaching in
+Subject: [PATCH 4/9] multi: clear transfer timers before detaching in
  curl_multi_cleanup
 
 In curl_multi_cleanup(), remaining easy handles were detached
@@ -178,10 +178,10 @@ index b565c1f..0a99948 100644
 2.53.0
 
 
-From 8ac33f26480ef4a4a187bf2dd17f66b2664790a4 Mon Sep 17 00:00:00 2001
+From f295b3524d93b09e37a81d564265f0fa9eb6fbcf Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:24:21 -0800
-Subject: [PATCH 5/7] share: destroy connection pool on CURLSHOPT_UNSHARE and
+Subject: [PATCH 5/9] share: destroy connection pool on CURLSHOPT_UNSHARE and
  share_destroy
 
 Calling curl_share_setopt(sh, CURLSHOPT_UNSHARE, CURL_LOCK_DATA_CONNECT)
@@ -240,10 +240,10 @@ index 47f7011..e94dfc9 100644
 2.53.0
 
 
-From 36e61dc3ed3da8a8dd135c61e2226cbb85cfe95f Mon Sep 17 00:00:00 2001
+From 2ecf970b81057bf3ace1c955f583d4a3918b9e0a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:24:21 -0800
-Subject: [PATCH 6/7] setopt: check cookie pointer identity before skipping
+Subject: [PATCH 6/9] setopt: check cookie pointer identity before skipping
  cleanup on shared handle
 
 In cookiefile() (CURLOPT_COOKIEFILE set to NULL), skipping cleanup of
@@ -280,10 +280,10 @@ index b5d5168..0b69728 100644
 2.53.0
 
 
-From b2dfb73ce362b2337cf3599fc7bd9eb7c21c32af Mon Sep 17 00:00:00 2001
+From 8a93702b617a7367eb760bcd637d2ef653ae44a7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:24:21 -0800
-Subject: [PATCH 7/7] hsts: check pointer identity before skipping cleanup on
+Subject: [PATCH 7/9] hsts: check pointer identity before skipping cleanup on
  shared handle
 
 CURLOPT_HSTS_CTRL (setopt_long_misc), CURLOPT_HSTS (setopt_cptr_misc),
@@ -339,6 +339,98 @@ index 85ea5de..e70111d 100644
      Curl_hsts_cleanup(&data->hsts);
  #endif
  #if !defined(CURL_DISABLE_HTTP) && !defined(CURL_DISABLE_DIGEST_AUTH)
+-- 
+2.53.0
+
+
+From 8e916db03ffc1b84bfb3dc504e652b02cee3dc8d Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:19:08 -0800
+Subject: [PATCH 8/9] setopt: allocate new COPYPOSTFIELDS string before freeing
+ old buffer
+
+In setopt_copypostfields(), when postfieldsize is -1 and ptr is
+non-NULL, curlx_safefree(s->a.str_copypostfields) freed the existing
+buffer before curlx_strdup(ptr) allocated the replacement. If
+curlx_strdup() failed with CURLE_OUT_OF_MEMORY, the function returned
+early without updating s->postfields, leaving data->set.postfields
+dangling. A subsequent curl_easy_perform() then dereferenced the freed
+buffer in Curl_pretransfer() (confirmed by AddressSanitizer as a
+heap-use-after-free).
+
+Allocate the duplicate via curlx_strdup(ptr) first and only free the
+previous s->a.str_copypostfields on success, matching the non-negative
+postfieldsize branch below it.
+---
+ lib/setopt.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/lib/setopt.c b/lib/setopt.c
+index b106818..4f391ba 100644
+--- a/lib/setopt.c
++++ b/lib/setopt.c
+@@ -1815,12 +1815,15 @@ static CURLcode setopt_copypostfields(const char *ptr, struct UserDefined *s)
+   if(!ptr || s->postfieldsize == -1) {
+     if(ptr && (strlen(ptr) > CURL_MAX_INPUT_LENGTH))
+       return CURLE_BAD_FUNCTION_ARGUMENT;
+-    curlx_safefree(s->a.str_copypostfields);
+     if(ptr) {
+-      s->a.str_copypostfields = curlx_strdup(ptr);
+-      if(!s->a.str_copypostfields)
++      char *p = curlx_strdup(ptr);
++      if(!p)
+         return CURLE_OUT_OF_MEMORY;
++      curlx_free(s->a.str_copypostfields);
++      s->a.str_copypostfields = p;
+     }
++    else
++      curlx_safefree(s->a.str_copypostfields);
+   }
+   else {
+     size_t pflen = curlx_sotouz_range(s->postfieldsize, 0, SIZE_MAX);
+-- 
+2.53.0
+
+
+From daed9cb1e1b49251b22f0a13b84cdd122848f7a6 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 04:19:31 -0800
+Subject: [PATCH 9/9] formdata: reject CURLFORM_FILECONTENT when value is
+ already set
+
+In formadd(), CURLFORM_COPYCONTENTS, CURLFORM_PTRCONTENTS, and
+CURLFORM_FILE all check Curl_bufref_ptr(&curr->value) to prevent
+combining multiple content sources on the same form part, whereas
+CURLFORM_FILECONTENT only tested curr->flags against
+HTTPPOST_PTRCONTENTS | HTTPPOST_READFILE.
+
+Passing CURLFORM_STREAM (HTTPPOST_CALLBACK) or CURLFORM_BUFFERPTR
+(HTTPPOST_BUFFER) followed by CURLFORM_FILECONTENT therefore returned
+CURL_FORMADD_OK with a heap-allocated filename in form->contents while
+keeping HTTPPOST_CALLBACK/HTTPPOST_BUFFER set in form->flags. Because
+curl_formfree() skips freeing form->contents whenever those flags are
+set, the allocation leaked permanently (confirmed by LeakSanitizer).
+
+Check Curl_bufref_ptr(&curr->value) before accepting
+CURLFORM_FILECONTENT.
+---
+ lib/formdata.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/lib/formdata.c b/lib/formdata.c
+index 7edb2b4..e2be19e 100644
+--- a/lib/formdata.c
++++ b/lib/formdata.c
+@@ -425,7 +425,8 @@ static CURLFORMcode formadd(struct curl_httppost **httppost,
+ 
+       /* Get contents from a given filename */
+     case CURLFORM_FILECONTENT:
+-      if(curr->flags & (HTTPPOST_PTRCONTENTS | HTTPPOST_READFILE))
++      if(Curl_bufref_ptr(&curr->value) ||
++         (curr->flags & (HTTPPOST_PTRCONTENTS | HTTPPOST_READFILE)))
+         retval = CURL_FORMADD_OPTION_TWICE;
+       else {
+         avalue = form_ptr_arg(char *);
 -- 
 2.53.0
 

@@ -3311,15 +3311,17 @@ c_fn static CURLcode setopt_copypostfields(const char * ptr, struct UserDefined 
   if (!ptr || s->postfieldsize == -1) {
     if (ptr && (strlen(ptr) > 8000000))
       return CURLE_BAD_FUNCTION_ARGUMENT;
-    do {
-      Curl_cfree(s->a.str_copypostfields);
-      (s->a.str_copypostfields) = ((void *)0);
-    } while (0);
     if (ptr) {
-      s->a.str_copypostfields = Curl_cstrdup(ptr);
-      if (!s->a.str_copypostfields)
+      char * p = Curl_cstrdup(ptr);
+      if (!p)
         return CURLE_OUT_OF_MEMORY;
-    }
+      Curl_cfree(s->a.str_copypostfields);
+      s->a.str_copypostfields = p;
+    } else
+      do {
+        Curl_cfree(s->a.str_copypostfields);
+        (s->a.str_copypostfields) = ((void *)0);
+      } while (0);
   } else {
     size_t pflen = curlx_sotouz_range(s->postfieldsize, 0, (18446744073709551615UL));
     if (pflen == (18446744073709551615UL))

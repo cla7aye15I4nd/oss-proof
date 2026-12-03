@@ -3336,18 +3336,26 @@ c_fn size_t ZDICT_getDictHeaderSize(const void * dictBuffer, size_t dictSize) {
   return headerSize;
 }
 
-c_fn static size_t ZDICT_count(const void * pIn, const void * pMatch) {
-  const char *const pStart = (const char *)pIn;
-  for (; ; ) {
-    const size_t diff = MEM_readST(pMatch) ^ MEM_readST(pIn);
+c_fn static size_t ZDICT_count(const void * pIn, const void * pMatch, const void * pEnd) {
+  const BYTE *const pStart = (const BYTE *)pIn;
+  const BYTE * ip = (const BYTE *)pIn;
+  const BYTE * mp = (const BYTE *)pMatch;
+  const BYTE *const end = (const BYTE *)pEnd;
+  while ((size_t)(end - ip) >= (sizeof(size_t)) && (size_t)(end - mp) >= (sizeof(size_t))) {
+    const size_t diff = MEM_readST(mp) ^ MEM_readST(ip);
     if (!diff) {
-      pIn = (const char *)pIn + (sizeof(size_t));
-      pMatch = (const char *)pMatch + (sizeof(size_t));
+      ip += (sizeof(size_t));
+      mp += (sizeof(size_t));
       continue;
     }
-    pIn = (const char *)pIn + ZSTD_NbCommonBytes(diff);
-    return (size_t)((const char *)pIn - pStart);
+    ip += ZSTD_NbCommonBytes(diff);
+    return (size_t)(ip - pStart);
   }
+  while (ip < end && mp < end && *ip == *mp) {
+    ip++;
+    mp++;
+  }
+  return (size_t)(ip - pStart);
 }
 
 c_typedef struct {
@@ -3362,24 +3370,25 @@ c_fn static void ZDICT_initDictItem(dictItem * d) {
   d->savings = (U32)(-1);
 }
 
-c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suffix, U32 start, const void * buffer, U32 minRatio, U32 notificationLevel) {
+c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suffix, U32 start, const void * buffer, size_t bufferSize, U32 minRatio, U32 notificationLevel) {
   U32 lengthList[64] = { 0 };
   U32 cumulLength[64] = { 0 };
   U32 savings[64] = { 0 };
   const BYTE * b = (const BYTE *)buffer;
+  const BYTE *const bEnd = b + bufferSize;
   size_t maxLength = 64;
   size_t pos = (size_t)suffix[start];
   U32 end = start;
   dictItem solution;
   memset(&solution, 0, (sizeof((solution))));
   doneMarks[pos] = 1;
-  if ((MEM_read16(b + pos + 0) == MEM_read16(b + pos + 2)) || (MEM_read16(b + pos + 1) == MEM_read16(b + pos + 3)) || (MEM_read16(b + pos + 2) == MEM_read16(b + pos + 4))) {
+  if ((pos + 6 <= bufferSize) && ((MEM_read16(b + pos + 0) == MEM_read16(b + pos + 2)) || (MEM_read16(b + pos + 1) == MEM_read16(b + pos + 3)) || (MEM_read16(b + pos + 2) == MEM_read16(b + pos + 4)))) {
     const U16 pattern16 = MEM_read16(b + pos + 4);
     U32 u;
     U32 patternEnd = 6;
-    while (MEM_read16(b + pos + patternEnd) == pattern16)
+    while (pos + patternEnd + 2 <= bufferSize && MEM_read16(b + pos + patternEnd) == pattern16)
       patternEnd += 2;
-    if (b[pos + patternEnd] == b[pos + patternEnd - 1])
+    if (pos + patternEnd < bufferSize && b[pos + patternEnd] == b[pos + patternEnd - 1])
       patternEnd++;
     for (u = 1; u < patternEnd; u++)
       doneMarks[pos + u] = 1;
@@ -3389,16 +3398,19 @@ c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suf
     size_t length;
     do {
       end++;
-      length = ZDICT_count(b + pos, b + suffix[end]);
+      if (end >= bufferSize)
+        break;
+      length = ZDICT_count(b + pos, b + suffix[end], bEnd);
     } while (length >= 7);
   }
   {
     size_t length;
-    do {
-      length = ZDICT_count(b + pos, b + *(suffix + start - 1));
-      if (length >= 7)
-        start.-;
-    } while (length >= 7);
+    while (start > 0) {
+      length = ZDICT_count(b + pos, b + suffix[start - 1], bEnd);
+      if (length < 7)
+        break;
+      start.-;
+    }
   }
   if (end - start < minRatio) {
     U32 idx;
@@ -3443,7 +3455,16 @@ c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suf
       U32 selectedCount = 0;
       U32 selectedID = currentID;
       for (id = refinedStart; id < refinedEnd; id++) {
-        if (b[suffix[id] + mml] != currentChar) {
+        if ((size_t)suffix[id] + mml >= bufferSize) {
+          if (currentCount > selectedCount) {
+            selectedCount = currentCount;
+            selectedID = currentID;
+          }
+          currentID = id + 1;
+          currentCount = 0;
+          continue;
+        }
+        if (currentCount == 0 || b[suffix[id] + mml] != currentChar) {
           if (currentCount > selectedCount) {
             selectedCount = currentCount;
             selectedID = currentID;
@@ -3471,7 +3492,9 @@ c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suf
       size_t length;
       do {
         end++;
-        length = ZDICT_count(b + pos, b + suffix[end]);
+        if (end >= bufferSize)
+          break;
+        length = ZDICT_count(b + pos, b + suffix[end], bEnd);
         if (length >= 64)
           length = 64 - 1;
         lengthList[length]++;
@@ -3479,8 +3502,8 @@ c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suf
     }
     {
       size_t length = 7;
-      while ((length >= 7) & (start > 0)) {
-        length = ZDICT_count(b + pos, b + suffix[start - 1]);
+      while ((length >= 7) && (start > 0)) {
+        length = ZDICT_count(b + pos, b + suffix[start - 1], bEnd);
         if (length >= 64)
           length = 64 - 1;
         lengthList[length]++;
@@ -3499,10 +3522,16 @@ c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suf
           break;
       maxLength = u;
     }
+    if (maxLength < 7)
+      return solution;
+    if (pos + maxLength > bufferSize)
+      maxLength = bufferSize - pos;
+    if (maxLength < 7)
+      return solution;
     {
       U32 l = (U32)maxLength;
       const BYTE c = b[pos + maxLength - 1];
-      while (b[pos + l - 2] == c)
+      while (l >= 2 && b[pos + l - 2] == c)
         l.-;
       maxLength = l;
     }
@@ -3535,11 +3564,13 @@ c_fn static dictItem ZDICT_analyzePos(BYTE * doneMarks, const unsigned int * suf
         if (testedPos == pos)
           length = solution.length;
         else {
-          length = (U32)ZDICT_count(b + pos, b + testedPos);
+          length = (U32)ZDICT_count(b + pos, b + testedPos, bEnd);
           if (length > solution.length)
             length = solution.length;
         }
         pEnd = (U32)(testedPos + length);
+        if (pEnd > (U32)bufferSize)
+          pEnd = (U32)bufferSize;
         for (p = testedPos; p < pEnd; p++)
           doneMarks[p] = 1;
       }
@@ -3559,7 +3590,7 @@ c_fn static int isIncluded(const void * in, const void * container, size_t lengt
   return u == length;
 }
 
-c_fn static U32 ZDICT_tryMerge(dictItem * table, dictItem elt, U32 eltNbToSkip, const void * buffer) {
+c_fn static U32 ZDICT_tryMerge(dictItem * table, dictItem elt, U32 eltNbToSkip, const void * buffer, size_t bufferSize) {
   const U32 tableSize = table->pos;
   const U32 eltEnd = elt.pos + elt.length;
   const char *const buf = (const char *)buffer;
@@ -3596,7 +3627,7 @@ c_fn static U32 ZDICT_tryMerge(dictItem * table, dictItem elt, U32 eltNbToSkip, 
       table[u] = elt;
       return u;
     }
-    if (MEM_read64(buf + table[u].pos) == MEM_read64(buf + elt.pos + 1)) {
+    if ((size_t)table[u].pos + 8 <= bufferSize && (size_t)elt.pos + 9 <= bufferSize && (size_t)elt.pos + 1 + table[u].length <= bufferSize && MEM_read64(buf + table[u].pos) == MEM_read64(buf + elt.pos + 1)) {
       if (isIncluded(buf + table[u].pos, buf + elt.pos + 1, table[u].length)) {
         const size_t addedLength = ((elt.length - table[u].length) > (1) ? (elt.length - table[u].length) : (1));
         table[u].pos = elt.pos;
@@ -3619,12 +3650,12 @@ c_fn static void ZDICT_removeDictItem(dictItem * table, U32 id) {
   table->pos.-;
 }
 
-c_fn static void ZDICT_insertDictItem(dictItem * table, U32 maxSize, dictItem elt, const void * buffer) {
-  U32 mergeId = ZDICT_tryMerge(table, elt, 0, buffer);
+c_fn static void ZDICT_insertDictItem(dictItem * table, U32 maxSize, dictItem elt, const void * buffer, size_t bufferSize) {
+  U32 mergeId = ZDICT_tryMerge(table, elt, 0, buffer, bufferSize);
   if (mergeId) {
     U32 newMerge = 1;
     while (newMerge) {
-      newMerge = ZDICT_tryMerge(table, table[mergeId], mergeId, buffer);
+      newMerge = ZDICT_tryMerge(table, table[mergeId], mergeId, buffer, bufferSize);
       if (newMerge)
         ZDICT_removeDictItem(table, mergeId);
       mergeId = newMerge;
@@ -3739,12 +3770,12 @@ c_fn static size_t ZDICT_trainBuffer_legacy(dictItem * dictList, U32 dictListSiz
         cursor++;
         continue;
       }
-      solution = ZDICT_analyzePos(doneMarks, suffix, reverseSuffix[cursor], buffer, minRatio, notificationLevel);
+      solution = ZDICT_analyzePos(doneMarks, suffix, reverseSuffix[cursor], buffer, bufferSize, minRatio, notificationLevel);
       if (solution.length == 0) {
         cursor++;
         continue;
       }
-      ZDICT_insertDictItem(dictList, dictListSize, solution, buffer);
+      ZDICT_insertDictItem(dictList, dictListSize, solution, buffer, bufferSize);
       cursor += solution.length;
       do {
         if (notificationLevel >= 2) {
@@ -4255,6 +4286,8 @@ c_fn static size_t ZDICT_addEntropyTablesFromBuffer_advanced(void * dictBuffer, 
   const int compressionLevel = (params.compressionLevel == 0) ? 3 : params.compressionLevel;
   const U32 notificationLevel = params.notificationLevel;
   size_t hSize = 8;
+  if (dictBufferCapacity < hSize || dictContentSize > dictBufferCapacity)
+    return ((size_t)-ZSTD_error_dstSize_tooSmall);
   do {
     if (notificationLevel >= 2) {
       do {
@@ -4284,9 +4317,11 @@ c_fn static size_t ZDICT_addEntropyTablesFromBuffer_advanced(void * dictBuffer, 
     const U32 dictID = params.dictID ? params.dictID : compliantID;
     MEM_writeLE32((char *)dictBuffer + 4, dictID);
   }
-  if (hSize + dictContentSize < dictBufferCapacity)
+  if (hSize < dictBufferCapacity - dictContentSize) {
     memmove((char *)dictBuffer + hSize, (char *)dictBuffer + dictBufferCapacity - dictContentSize, dictContentSize);
-  return ((dictBufferCapacity) < (hSize + dictContentSize) ? (dictBufferCapacity) : (hSize + dictContentSize));
+    return hSize + dictContentSize;
+  }
+  return dictBufferCapacity;
 }
 
 c_fn static size_t ZDICT_trainFromBuffer_unsafe_legacy(void * dictBuffer, size_t maxDictSize, const void * samplesBuffer, const size_t * samplesSizes, unsigned int nbSamples, ZDICT_legacy_params_t params) {
