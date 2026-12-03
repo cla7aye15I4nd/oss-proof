@@ -1241,11 +1241,12 @@ theorem psl_load_fp_errno_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
     exact absurd rfl (hsafeTop .ub (Star.tail (Star.refl _) (Step.call_internal_ub hdTop hfnFp hbad)))
   | call_internal hd' hfn' hco' hpush =>
     rw [hd] at hd'; cases hd'; rw [hfnFp] at hfn'; cases hfn'
-    rw [hparamsEq, hvarEq, hco] at hco'; cases hco'
+    have argsOk := (Sem.coerceInternalArgs_eq_some.mp hco').2
+    rw [hparamsEq, hvarEq, hco] at argsOk; cases argsOk
     have hstepTop : Step prog strictPointerConfig extW sTop
         (.running (.stmt pslTU_fn_psl_load_fp.body) _ _ _ os
           (.callFrame [] [] rt pslTU_fn_psl_load_fp.body [] .returnVal (.stop rt))) :=
-      Step.call_internal hdTop hfnFp (by rw [hparamsEq, hvarEq]; exact hco) hpush
+      Step.call_internal hdTop hfnFp hco' hpush
     have hsafeBody : Safe prog strictPointerConfig extW
         (.running (.stmt pslTU_fn_psl_load_fp.body) _ _ _ os
           (.callFrame [] [] rt pslTU_fn_psl_load_fp.body [] .returnVal (.stop rt))) :=

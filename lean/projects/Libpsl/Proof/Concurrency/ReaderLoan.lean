@@ -1564,6 +1564,13 @@ theorem pslSuffixCount_null_body_path (p : Prog) {ext : ExtHandler}
     exact p0
   simpa [kcall, suffixCountNullBody, suffixCountNullRetMinusOne, target] using path
 
+private theorem suffixCount_coerce_null (m : Mem) :
+    coerceInternalArgs m (.fnPtr pslTU_fn_psl_suffix_count.retTy
+      (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) pslTU_fn_psl_suffix_count
+      [(.null, .void)] = some [.null] := by
+  refine coerceInternalArgs_eq_some.mpr ⟨rfl, ?_⟩
+  simp [coerceCallArgs, pslTU_fn_psl_suffix_count, castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+
 /-- From the actual public `callState` control, the internal call is enabled
 without a capacity assumption. Its parameter slot is allocated at the current
 `nextBlock`, initialized to null, and the post-call body starts the exact
@@ -1599,10 +1606,6 @@ theorem pslSuffixCount_null_call_enters_body (p : Prog) (caller : Env) (m : Mem)
   obtain ⟨env', blks', m', hpush, henv, hblks, hnull⟩ :=
     pslSuffixCount_push_null_exists p m (p.fnStatics "psl_suffix_count" ++ p.globalEnv)
   have hparams : pslTU_fn_psl_suffix_count.params = [suffixCountNullParam] := rfl
-  have hcoerce : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
-      [(.null, .void)] = some [.null] := by
-    simp [coerceCallArgs, hparams, suffixCountNullParam, suffixCountNullPslTy,
-      castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
   have hpushActual : pushCallParams p.tags m (fun _ => 0) 0
       (pslTU_fn_psl_suffix_count.params.zip ([.null].take pslTU_fn_psl_suffix_count.params.length))
       ((p.fnStatics "psl_suffix_count") ++ p.globalEnv) [] = some (env', blks', m') := by
@@ -1627,7 +1630,7 @@ theorem pslSuffixCount_null_call_enters_body (p : Prog) (caller : Env) (m : Mem)
       (.running (.stmt pslTU_fn_psl_suffix_count.body) env' blks' m' os
         (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy pslTU_fn_psl_suffix_count.body
           [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy))) :=
-    Sem.Step.call_internal hdet found hcoerce hpushActual
+    Sem.Step.call_internal hdet found (suffixCount_coerce_null m) hpushActual
   have hslot := hnull
   have hpsl : env'.lookup "psl" = some (m.nextBlock, suffixCountNullPslTy) := by
     rw [henv]
@@ -1692,17 +1695,7 @@ theorem pslSuffixCount_null_call_any_step (p : Prog) (caller : Env) (m : Mem)
     cases hd
     rw [found] at hfn
     cases hfn
-    have hc' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
-        [(.null, .void)] = some [.null] := by
-      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
-        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
-    have hc'' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
-        [(.null, .void)] = some coerced := by
-      simpa [pslTU_fn_psl_suffix_count] using hc
-    have hcoerced : coerced = [.null] := by
-      rw [hc'] at hc''
-      injection hc'' with val_eq
-      exact val_eq.symm
+    have hcoerced : coerced = [.null] := Option.some.inj (hc.symm.trans (suffixCount_coerce_null m))
     have hpush' : pushCallParams p.tags m base 0
         [(suffixCountNullParam, .null)]
         (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] =
@@ -1736,19 +1729,12 @@ theorem pslSuffixCount_null_call_any_step (p : Prog) (caller : Env) (m : Mem)
     cases hd
     rw [found] at hfn
     cases hfn
-    have hcoerce : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
-        [(.null, .void)] = some [.null] := by
-      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
-        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
     obtain ⟨env', blks', m', hp, _, _, _⟩ := hpushExists
-    have hcoerce' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty))
-        pslTU_fn_psl_suffix_count.variadic [(.null, .void)] = some [.null] := by
-      simpa [pslTU_fn_psl_suffix_count] using hcoerce
     have hpush : pushCallParams p.tags m (fun _ => 0) 0
         (pslTU_fn_psl_suffix_count.params.zip ([.null].take pslTU_fn_psl_suffix_count.params.length))
         (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (env', blks', m') := by
       simpa [hparams, suffixCountNullParam] using hp
-    exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' hcoerce' hpush)
+    exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' (suffixCount_coerce_null m) hpush)
   | det hd | det_ub hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd =>
     rw [hdet] at hd
     cases hd
@@ -1793,17 +1779,7 @@ theorem pslSuffixCount_null_call_step_preserves_old_block (p : Prog) (caller : E
     cases hd
     rw [found] at hfn
     cases hfn
-    have hc' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
-        [(.null, .void)] = some [.null] := by
-      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
-        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
-    have hc'' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
-        [(.null, .void)] = some coerced := by
-      simpa [pslTU_fn_psl_suffix_count] using hc
-    have hcoerced : coerced = [.null] := by
-      rw [hc'] at hc''
-      injection hc'' with valueEq
-      exact valueEq.symm
+    have hcoerced : coerced = [.null] := Option.some.inj (hc.symm.trans (suffixCount_coerce_null m))
     have hpush : pushCallParams p.tags m base 0 [(suffixCountNullParam, .null)]
         (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (callEnv, callBlks, m') := by
       simpa [hparams, hcoerced, suffixCountNullParam] using hp
@@ -1816,16 +1792,12 @@ theorem pslSuffixCount_null_call_step_preserves_old_block (p : Prog) (caller : E
     cases hfn
     obtain ⟨env', blks', m', hpush, _, _, _⟩ :=
       pslSuffixCount_push_null_exists p m (p.fnStatics "psl_suffix_count" ++ p.globalEnv)
-    have hc : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty))
-        pslTU_fn_psl_suffix_count.variadic [(.null, .void)] = some [.null] := by
-      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
-        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
     have hp : pushCallParams p.tags m (fun _ => 0) 0
         (pslTU_fn_psl_suffix_count.params.zip
           ([.null].take pslTU_fn_psl_suffix_count.params.length))
         (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (env', blks', m') := by
       simpa [hparams, suffixCountNullParam] using hpush
-    exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' hc hp)
+    exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' (suffixCount_coerce_null m) hp)
   | det hd | det_ub hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd =>
     rw [hdet] at hd
     cases hd

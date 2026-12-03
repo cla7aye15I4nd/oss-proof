@@ -493,7 +493,8 @@ def mkSpec {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerC
     (hframe : ∀ m args rv m', P m args → Q m args rv m' → Frame m m' (cs args))
     (hcs : ∀ m args, P m args → ∀ c ∈ cs args, (m.blocks c).isSome = true)
     (hvc : vcFn prog strictPointerConfig specs fn ann (fun m _ args => P m args)
-      (fun m os args rv m' os' => os' = os ∧ Q m args rv m')) :
+      (fun m os args rv m' os' => os' = os ∧ Q m args rv m'))
+    (signature : internalContractOK fn = true := by rfl) :
     CallSpec prog strictPointerConfig ext :=
   CallSpec.of_vcFn_frame specs fn ann (fun m _ args => P m args)
     (fun m os args rv m' os' => os' = os ∧ Q m args rv m') hfn herase hsc
@@ -519,7 +520,7 @@ def mkSpec {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerC
         · exact ⟨blk, (hfr.2.1 b hm).trans hbm, hk⟩)
     (fun bs hnb habs hag hlt hstk hp hq =>
       ⟨hq.1, hQdrop bs _ _ _ _ _ ⟨hnb, habs, hag, hlt, hstk⟩ hp hq.2⟩)
-    hvc
+    hvc signature
 
 /-- `sp` is the spec of `fn` with precondition `P` and postcondition `Q` (OS state unchanged). A
 caller's VC is proved against any spec environment with such entries for its callees. -/
@@ -536,7 +537,8 @@ def mkPureSpec {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPoin
     (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true) (hret : fn.retTy.isVoid = false)
     (hPmono : ∀ bs m_clean m args, StackSlotExt bs m_clean m → P m_clean args → P m args)
     (hvc : vcFn prog strictPointerConfig specs fn ann (fun m _ args => P m args)
-      (fun m os args rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ R args rv))) :
+      (fun m os args rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ R args rv)))
+    (signature : internalContractOK fn = true := by rfl) :
     CallSpec prog strictPointerConfig ext :=
   mkSpec fn ann P (fun m args rv m' => MemUnchanged m m' ∧ R args rv) (fun _ => []) hfn herase hsc
     (Or.inl hret)
@@ -546,7 +548,7 @@ def mkPureSpec {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPoin
       ⟨MemUnchanged.post_drop hslot.next_le hslot.abs_clean hslot.agree hq.1, hq.2⟩)
     (fun _ _ _ _ _ hq => Frame.of_memUnchanged _ hq.1)
     (fun _ _ _ _ h => by cases h)
-    hvc
+    hvc signature
 
 theorem Region.of_slot {bs : List BlockId} {m_clean m : Mem} {b : BlockId} {o0 : Int64} {len : Nat}
     (hslot : StackSlotExt bs m_clean m) (h : Region m_clean b o0 len) : Region m b o0 len := by
@@ -570,15 +572,15 @@ theorem dropBlks_blocks_of_isSome {bs : List BlockId} {m_clean m m_after : Mem} 
 
 theorem mkSpec_is {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerConfig ext} {fn : FnDef}
     {ann : AnnStmt} {P : Mem → List Val → Prop} {Q : Mem → List Val → Val → Mem → Prop}
-    {cs : List Val → List BlockId} {hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc} :
-    SpecIs (@mkSpec prog ext specs fn ann P Q cs hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc)
+    {cs : List Val → List BlockId} {hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc signature} :
+    SpecIs (@mkSpec prog ext specs fn ann P Q cs hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc signature)
       fn P Q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem mkPureSpec_is {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerConfig ext} {fn : FnDef}
     {ann : AnnStmt} {P : Mem → List Val → Prop} {R : List Val → Val → Prop}
-    {hfn herase hsc hret hPmono hvc} :
-    SpecIs (@mkPureSpec prog ext specs fn ann P R hfn herase hsc hret hPmono hvc)
+    {hfn herase hsc hret hPmono hvc signature} :
+    SpecIs (@mkPureSpec prog ext specs fn ann P R hfn herase hsc hret hPmono hvc signature)
       fn P (fun m args rv m' => MemUnchanged m m' ∧ R args rv) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 

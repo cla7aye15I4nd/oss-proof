@@ -563,7 +563,8 @@ private theorem apiCallSafe_of_countVc {prog : Prog} {gEnv : Env} {ext : ExtHand
     (hpre : ∀ os args, c.pre prog.tags (fun _ => False) view m args →
       ArgsWellTyped c.paramTys args → pre m os args)
     (hcontractPost : ∀ args bv m', ArgsWellTyped c.paramTys args →
-      c.post prog.tags (fun _ => False) view m args (.int .i32 bv) m' view) :
+      c.post prog.tags (fun _ => False) view m args (.int .i32 bv) m' view)
+    (signature : internalContractOK fn = true := by rfl) :
     ApiCallSafeAt prog gEnv ext view m c := by
   intro os args s0 herrno hrequires htyped hcall
   have htyped' : ArgsWellTyped (fn.params.map (·.ty)) args := by
@@ -576,7 +577,7 @@ private theorem apiCallSafe_of_countVc {prog : Prog} {gEnv : Env} {ext : ExtHand
     exact (htyped'.2 ty v) (by simpa [List.zip_map_left] using hmem)
   have hw : WPTerm prog strictPointerConfig ext
       (fun rv m' os' => countBodyPost m os args rv m' os') s0 := by
-    apply WPTerm.callState_of_vcFn (fn := fn) hfn hproto hnonva herase hsc
+    apply WPTerm.callState_of_vcFn (cert := signature) (fn := fn) hfn hproto hnonva herase hsc
     · right
       constructor
       · rw [hretTy]

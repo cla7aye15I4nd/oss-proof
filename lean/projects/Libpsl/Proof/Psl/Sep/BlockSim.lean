@@ -969,6 +969,15 @@ theorem MemSim.coerceCallArgs {π : BlockPerm} {hidden : BlockId → Prop} {ms m
     rw [opt_guard_true heq', opt_bind_some]
     exact hmapM _ _ _ hc
 
+theorem MemSim.coerceInternalArgs {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
+    (hsim : MemSim π hidden ms mr) {fnTy : CTy} {fn : FnDef}
+    {args : List (Val × CTy)} {coerced : List Val}
+    (hc : Sem.coerceInternalArgs ms fnTy fn args = some coerced) :
+    Sem.coerceInternalArgs mr fnTy fn (args.map fun (v, t) => (mapVal π v, t)) =
+      some (coerced.map (mapVal π)) := by
+  obtain ⟨compatible, argsOk⟩ := Sem.coerceInternalArgs_eq_some.mp hc
+  exact Sem.coerceInternalArgs_eq_some.mpr ⟨compatible, hsim.coerceCallArgs argsOk⟩
+
 theorem MemSim.readVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : MemSim π hidden ms mr) {tags : TypeEnv} {b : BlockId} {off : Int64} {ty : CTy} {v : Val}
     (hr : Sem.readVal tags ms b off ty = some v) :

@@ -46,7 +46,8 @@ theorem contractSafe_of_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {c : FnContra
       c.post prog.tags (fun _ => False) () m args rv m1 () →
       c.post prog.tags (fun _ => False) () m args rv m2 ())
     (hvc : vcFn prog strictPointerConfig (noSpecs (ext := libcExt) prog) fn annBody
-      (vcPre prog.tags c) (vcPost prog.tags c)) :
+      (vcPre prog.tags c) (vcPost prog.tags c))
+    (signature : internalContractOK fn = true := by rfl) :
     ContractSafe prog gEnv m0 c := by
   intro m _ os args s0 hpre hawt hcs
   have hlen : args.length = fn.params.length := by rw [hawt.1, hptys, List.length_map]
@@ -61,7 +62,7 @@ theorem contractSafe_of_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {c : FnContra
     · exact Or.inr ⟨h1, fun _ _ _ _ _ _ hp => h2 _ _ _ _ hp.1⟩
   have hw := WPTerm.callState_of_vcFn hfn hproto hnonva herase hsc hret'
     (fun _ _ _ _ _ _ _ _ hblks hp => ⟨hpost_blocks _ _ _ _ _ hblks hp.1, hp.2.of_blocks_eq hblks⟩)
-    hvc hlen hvt hpre hcs
+    hvc hlen hvt hpre hcs signature
   exact ⟨hw.safe, hw.terminatesSafely, fun _ _ _ hstar => hw.post hstar⟩
 
 /-! ## The Initialised Program -/
