@@ -1,3 +1,4 @@
+import C99.Proof.WP
 import C99.Spec
 import C99.Sequencing
 
@@ -92,6 +93,7 @@ private def choose (p : Prog) (s : RunState) : Option {out // Sem.Step p {} Libc
 private def observe (p : Prog) : Nat → RunState × History → Observation
   | _, (.ub, _) => .stuck
   | _, (.returned (.int _ v) _ _, _) => .value v.toNat
+  | _, (.returned .., _) => .unexpectedResult
   | 0, _ => .fuelExhausted
   | fuel + 1, (s, h) =>
     match choose p s with
@@ -137,5 +139,93 @@ private def qVal : CExpr := .deref (.var "q")
 #guard evaluate (add i (.call (.var "increment") [])) == .value 0
 #guard evaluate (add i (.comma (.call (.var "increment") []) (inc i))) == .stuck
 #guard evaluate (add i (.call (.var "identity") [inc i])) == .stuck
+
+private def aliasState : RunState :=
+  let (b, m) := Mem.empty.alloc 4 4 .rw .stack 16 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+  let ptr (i : Nat) := (Mem.encodePtr b 0)[i]?.getD .undef
+  let (p, m) := m.alloc 8 8 .rw .stack 24 ptr (by decide) (by decide) (by decide)
+  let (q, m) := m.alloc 8 8 .rw .stack 32 ptr (by decide) (by decide) (by decide)
+  let e := CExpr.binary .add (.deref (.var "p")) (.incDec .postInc (.deref (.var "q")))
+  .running (.stmt (.returnStmt (some e))) [("p", p, .ptr (.int .i32)), ("q", q, .ptr (.int .i32))]
+    [] m ⟨0, none, none⟩ (.stop (.int .i32))
+
+private def coreReturns (p : Prog) (cfg : PointerConfig) : Nat → RunState → Bool
+  | _ + 1, .returned .. => true
+  | fuel + 1, s@(.running ..) =>
+    match stepDet p cfg s with | some (.next out) => coreReturns p cfg fuel out | _ => false
+  | _, _ => false
+
+private theorem coreReturns_wp {p cfg ext fuel s} (run : coreReturns p cfg fuel s = true) :
+    C99.Proof.WPTerm p cfg ext (fun _ _ _ => True) s := by
+  induction fuel generalizing s with
+  | zero => cases s <;> cases run
+  | succ fuel ih =>
+    cases s with
+    | ub => cases run
+    | returned => exact .returned trivial
+    | running ctrl env blks m os k =>
+      simp only [coreReturns] at run
+      split at run
+      · rename_i out hd
+        exact C99.Proof.WPTerm.of_det_state hd (ih run)
+      · contradiction
+
+private def deterministicConflict (p : Prog) (track : History → RunState → Option History) : Nat → RunState → History → Bool
+  | fuel + 1, s@(.running ..), h =>
+    match stepDet p {} s with
+    | some (.next out) =>
+      match track h s with
+      | none => true
+      | some h' => deterministicConflict p track fuel out h'
+    | _ => false
+  | _, _, _ => false
+
+private theorem deterministicConflict_trace {p ext fuel s h}
+    (run : deterministicConflict p (advance p {}) fuel s h = true) :
+    ∃ h', Star (Step p {} ext) (s, h) (.ub, h') := by
+  induction fuel generalizing s h with
+  | zero => cases s <;> cases run
+  | succ fuel ih =>
+    cases s with
+    | ub | returned => cases run
+    | running ctrl env blks m os k =>
+      simp only [deterministicConflict] at run
+      split at run
+      · rename_i out hd
+        split at run
+        · rename_i hh
+          exact ⟨h, .tail (.refl _) ⟨out, .det hd, by simp [hh, Option.elim]⟩⟩
+        · rename_i h' hh
+          obtain ⟨h₂, rest⟩ := ih run
+          exact ⟨h₂, C99.Proof.star_head ⟨out, .det hd, by simp [hh, Option.elim]⟩ rest⟩
+      · contradiction
+
+-- Reduce scalar sizes with the proved layout equations when checking a
+-- concrete trace in the kernel.
+private def witnessSize (tags : TypeEnv) : CTy → Nat
+  | .int k => k.bytes
+  | .ptr _ => 8
+  | ty => sizeofTy tags ty
+
+private theorem witnessSize_eq : witnessSize = sizeofTy := by
+  funext tags ty
+  cases ty <;> simp [witnessSize]
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 500000 in
+/-- Two pointers to the same integer give a complete program state where the
+core machine returns normally but the checked machine reaches UB. -/
+theorem exists_coreSafe_checkedUnsafe :
+    ∃ p s, Sem.Safe p {} Libc.ExtStep s ∧ ¬ Safe p {} Libc.ExtStep s := by
+  refine ⟨progOfTUs [], aliasState, ?_, ?_⟩
+  · exact (coreReturns_wp (fuel := 24) (by decide +kernel)).safe
+  · intro safe
+    have run : deterministicConflict (progOfTUs []) (advance (progOfTUs []) {}) 24 aliasState
+        (fun _ => []) = true := by
+      unfold advance nextHistory Access.ofPlace
+      rw [← witnessSize_eq]
+      decide +kernel
+    obtain ⟨h, trace⟩ := deterministicConflict_trace (ext := Libc.ExtStep) run
+    exact safe _ trace rfl
 
 end C99.Sem.BinarySequencing

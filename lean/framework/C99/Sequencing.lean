@@ -14,7 +14,7 @@ structure Access where
   pastLastBit : Int
   writes : Bool
 
-private def access (writes : Bool) (tags : TypeEnv) (b : BlockId) (off : Int64) (ty : CTy) :
+def Access.ofPlace (writes : Bool) (tags : TypeEnv) (b : BlockId) (off : Int64) (ty : CTy) :
     Option Access :=
   if !writes && ty.isArray then none else
   let base := off.toInt * 8
@@ -41,7 +41,7 @@ private def record (a : Access) : List Operand → Option (List Operand)
 
 def nextHistory (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem)
     (es : ExprState) (history : List Operand) : Option (List Operand) := do
-  let event := foldExprAccess none (access false) (access true) (access true) prog cfg env m es
+  let event := foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) prog cfg env m es
   let history ← match event with | some a => record a history | none => some history
   match es, history with
   | .eval .rval (.binary ..) _, hist => some (.left [] :: hist)
