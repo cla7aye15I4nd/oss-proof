@@ -2152,7 +2152,12 @@ c_fn static int ssl_print_server_hello(BIO * bio, int indent, const unsigned cha
 }
 
 c_fn static int ssl_get_keyex(const char * * pname, const SSL_CONNECTION * sc) {
-  unsigned long alg_k = sc->s3.tmp.new_cipher->algorithm_mkey;
+  unsigned long alg_k;
+  if (sc->s3.tmp.new_cipher == ((void *)0)) {
+    *pname = "UNKNOWN";
+    return 0;
+  }
+  alg_k = sc->s3.tmp.new_cipher->algorithm_mkey;
   if (alg_k & 1U) {
     *pname = "rsa";
     return 1U;
@@ -2634,6 +2639,8 @@ c_fn void SSL_trace(int write_p, int version, int content_type, const void * buf
   }
   if (sc == ((void *)0))
     return;
+  if (bio == ((void *)0) || (msg == ((void *)0) && msglen > 0))
+    return;
   switch (content_type) {
   case 256:
     {
@@ -2653,7 +2660,10 @@ c_fn void SSL_trace(int write_p, int version, int content_type, const void * buf
     }
   break;
   case 257:
-    BIO_printf(bio, "  Inner Content Type = %s (%d)", do_ssl_trace_str(msg[0], ssl_content_tbl, ((sizeof((ssl_content_tbl))) / (sizeof(((ssl_content_tbl)[0]))))), msg[0]);
+    if (msglen < 1 || msg == ((void *)0))
+      BIO_puts(bio, "  Inner Content Type = <EMPTY>");
+    else
+      BIO_printf(bio, "  Inner Content Type = %s (%d)", do_ssl_trace_str(msg[0], ssl_content_tbl, ((sizeof((ssl_content_tbl))) / (sizeof(((ssl_content_tbl)[0]))))), msg[0]);
   break;
   case 22:
     if (!ssl_print_handshake(bio, sc, sc->server ? write_p : !write_p, msg, msglen, 4))

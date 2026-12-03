@@ -372,11 +372,27 @@ c_fn static int pvk2key_export_object(void * vctx, const void * reference, size_
   return 0;
 }
 
+c_fn static void * dsa_private_key_bio(BIO * in, pem_password_cb * cb, void * u, OSSL_LIB_CTX * libctx, const char * propq) {
+  return b2i_DSA_PVK_bio_ex(in, cb, u, libctx, propq);
+}
+
+c_fn static void dsa_free(void * key) {
+  DSA_free(key);
+}
+
+c_fn static void * rsa_private_key_bio(BIO * in, pem_password_cb * cb, void * u, OSSL_LIB_CTX * libctx, const char * propq) {
+  return b2i_RSA_PVK_bio_ex(in, cb, u, libctx, propq);
+}
+
 c_fn static void rsa_adjust(void * key, struct pvk2key_ctx_st * ctx) {
   ossl_rsa_set0_libctx(key, ossl_prov_ctx_get0_libctx((ctx->provctx)));
 }
 
-c_global static const struct keytype_desc_st pvk2dsa_desc = { 116, "DSA", ossl_dsa_keymgmt_functions, (b2i_PVK_of_bio_pw_fn *)b2i_DSA_PVK_bio_ex, ((void *)0), (void (*)(void *))DSA_free };
+c_fn static void rsa_free(void * key) {
+  RSA_free(key);
+}
+
+c_global static const struct keytype_desc_st pvk2dsa_desc = { 116, "DSA", ossl_dsa_keymgmt_functions, dsa_private_key_bio, ((void *)0), dsa_free };
 
 c_proto static void * pvk2dsa_newctx(void * arg0);
 
@@ -386,7 +402,7 @@ c_fn static void * pvk2dsa_newctx(void * provctx) {
 
 c_global const OSSL_DISPATCH ossl_pvk_to_dsa_decoder_functions[8] = { { 1, (void (*)(void))pvk2dsa_newctx }, { 2, (void (*)(void))pvk2key_freectx }, { 10, (void (*)(void))pvk2key_does_selection }, { 11, (void (*)(void))pvk2key_decode }, { 20, (void (*)(void))pvk2key_export_object }, { 6, (void (*)(void))pvk2key_settable_ctx_params }, { 5, (void (*)(void))pvk2key_set_ctx_params }, { 0, ((void *)0) } };
 
-c_global static const struct keytype_desc_st pvk2rsa_desc = { 6, "RSA", ossl_rsa_keymgmt_functions, (b2i_PVK_of_bio_pw_fn *)b2i_RSA_PVK_bio_ex, rsa_adjust, (void (*)(void *))RSA_free };
+c_global static const struct keytype_desc_st pvk2rsa_desc = { 6, "RSA", ossl_rsa_keymgmt_functions, rsa_private_key_bio, rsa_adjust, rsa_free };
 
 c_proto static void * pvk2rsa_newctx(void * arg0);
 

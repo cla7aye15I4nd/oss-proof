@@ -307,6 +307,14 @@ c_fn static int key2pvk_encode(void * vctx, const void * key, int selection, OSS
   return ok;
 }
 
+c_fn static int dsa_set1(EVP_PKEY * pkey, const void * key) {
+  return EVP_PKEY_set1_DSA(pkey, (struct dsa_st *)key);
+}
+
+c_fn static int rsa_set1(EVP_PKEY * pkey, const void * key) {
+  return EVP_PKEY_set1_RSA(pkey, (struct rsa_st *)key);
+}
+
 c_proto static void * dsa2pvk_import_object(void * arg0, int arg1, const OSSL_PARAM * arg2);
 
 c_proto static void dsa2pvk_free_object(void * arg0);
@@ -323,10 +331,10 @@ c_fn static void dsa2pvk_free_object(void * key) {
 
 c_fn static int dsa2pvk_encode(void * vctx, OSSL_CORE_BIO * cout, const void * key, const OSSL_PARAM * key_abstract, int selection, OSSL_PASSPHRASE_CALLBACK * cb, void * cbarg) {
   if (key_abstract != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 229, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 238, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
-  return key2pvk_encode(vctx, key, selection, cout, (evp_pkey_set1_fn *)EVP_PKEY_set1_DSA, cb, cbarg);
+  return key2pvk_encode(vctx, key, selection, cout, dsa_set1, cb, cbarg);
 }
 
 c_global const OSSL_DISPATCH ossl_dsa_to_pvk_encoder_functions[9] = {
@@ -350,10 +358,10 @@ c_fn static void dsa2msblob_free_object(void * key) {
 
 c_fn static int dsa2msblob_encode(void * vctx, OSSL_CORE_BIO * cout, const void * key, const OSSL_PARAM * key_abstract, int selection, OSSL_PASSPHRASE_CALLBACK * cb, void * cbarg) {
   if (key_abstract != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 230, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 239, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
-  return key2msblob_encode(vctx, key, selection, cout, (evp_pkey_set1_fn *)EVP_PKEY_set1_DSA, cb, cbarg);
+  return key2msblob_encode(vctx, key, selection, cout, dsa_set1, cb, cbarg);
 }
 
 c_global const OSSL_DISPATCH ossl_dsa_to_msblob_encoder_functions[7] = { { 1, (void (*)(void))key2ms_newctx }, { 2, (void (*)(void))key2ms_freectx }, { 10, (void (*)(void))key2ms_does_selection }, { 20, (void (*)(void))dsa2msblob_import_object }, { 21, (void (*)(void))dsa2msblob_free_object }, { 11, (void (*)(void))dsa2msblob_encode }, { 0, ((void *)0) } };
@@ -374,10 +382,10 @@ c_fn static void rsa2pvk_free_object(void * key) {
 
 c_fn static int rsa2pvk_encode(void * vctx, OSSL_CORE_BIO * cout, const void * key, const OSSL_PARAM * key_abstract, int selection, OSSL_PASSPHRASE_CALLBACK * cb, void * cbarg) {
   if (key_abstract != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 233, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 242, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
-  return key2pvk_encode(vctx, key, selection, cout, (evp_pkey_set1_fn *)EVP_PKEY_set1_RSA, cb, cbarg);
+  return key2pvk_encode(vctx, key, selection, cout, rsa_set1, cb, cbarg);
 }
 
 c_global const OSSL_DISPATCH ossl_rsa_to_pvk_encoder_functions[9] = {
@@ -401,10 +409,10 @@ c_fn static void rsa2msblob_free_object(void * key) {
 
 c_fn static int rsa2msblob_encode(void * vctx, OSSL_CORE_BIO * cout, const void * key, const OSSL_PARAM * key_abstract, int selection, OSSL_PASSPHRASE_CALLBACK * cb, void * cbarg) {
   if (key_abstract != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 234, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("providers/implementations/encode_decode/encode_key2ms.c", 243, __func__), ERR_set_error)((57), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
-  return key2msblob_encode(vctx, key, selection, cout, (evp_pkey_set1_fn *)EVP_PKEY_set1_RSA, cb, cbarg);
+  return key2msblob_encode(vctx, key, selection, cout, rsa_set1, cb, cbarg);
 }
 
 c_global const OSSL_DISPATCH ossl_rsa_to_msblob_encoder_functions[7] = { { 1, (void (*)(void))key2ms_newctx }, { 2, (void (*)(void))key2ms_freectx }, { 10, (void (*)(void))key2ms_does_selection }, { 20, (void (*)(void))rsa2msblob_import_object }, { 21, (void (*)(void))rsa2msblob_free_object }, { 11, (void (*)(void))rsa2msblob_encode }, { 0, ((void *)0) } };

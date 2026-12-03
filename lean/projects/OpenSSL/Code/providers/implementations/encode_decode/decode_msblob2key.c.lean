@@ -332,11 +332,27 @@ c_fn static int msblob2key_export_object(void * vctx, const void * reference, si
   return 0;
 }
 
+c_fn static void * dsa_decode_key(const unsigned char * * in, unsigned int bitlen, int ispub) {
+  return ossl_b2i_DSA_after_header(in, bitlen, ispub);
+}
+
+c_fn static void dsa_free(void * key) {
+  DSA_free(key);
+}
+
+c_fn static void * rsa_decode_key(const unsigned char * * in, unsigned int bitlen, int ispub) {
+  return ossl_b2i_RSA_after_header(in, bitlen, ispub);
+}
+
 c_fn static void rsa_adjust(void * key, struct msblob2key_ctx_st * ctx) {
   ossl_rsa_set0_libctx(key, ossl_prov_ctx_get0_libctx((ctx->provctx)));
 }
 
-c_global static const struct keytype_desc_st mstype2dsa_desc = { 116, "DSA", ossl_dsa_keymgmt_functions, (b2i_of_void_fn *)ossl_b2i_DSA_after_header, (b2i_of_void_fn *)ossl_b2i_DSA_after_header, ((void *)0), (void (*)(void *))DSA_free };
+c_fn static void rsa_free(void * key) {
+  RSA_free(key);
+}
+
+c_global static const struct keytype_desc_st mstype2dsa_desc = { 116, "DSA", ossl_dsa_keymgmt_functions, dsa_decode_key, dsa_decode_key, ((void *)0), dsa_free };
 
 c_proto static void * msblob2dsa_newctx(void * arg0);
 
@@ -346,7 +362,7 @@ c_fn static void * msblob2dsa_newctx(void * provctx) {
 
 c_global const OSSL_DISPATCH ossl_msblob_to_dsa_decoder_functions[6] = { { 1, (void (*)(void))msblob2dsa_newctx }, { 2, (void (*)(void))msblob2key_freectx }, { 10, (void (*)(void))msblob2key_does_selection }, { 11, (void (*)(void))msblob2key_decode }, { 20, (void (*)(void))msblob2key_export_object }, { 0, ((void *)0) } };
 
-c_global static const struct keytype_desc_st mstype2rsa_desc = { 6, "RSA", ossl_rsa_keymgmt_functions, (b2i_of_void_fn *)ossl_b2i_RSA_after_header, (b2i_of_void_fn *)ossl_b2i_RSA_after_header, rsa_adjust, (void (*)(void *))RSA_free };
+c_global static const struct keytype_desc_st mstype2rsa_desc = { 6, "RSA", ossl_rsa_keymgmt_functions, rsa_decode_key, rsa_decode_key, rsa_adjust, rsa_free };
 
 c_proto static void * msblob2rsa_newctx(void * arg0);
 

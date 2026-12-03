@@ -463,60 +463,62 @@ c_fn static long buffer_ctrl(BIO * b, int cmd, long num, void * ptr) {
   }
   break;
   case 122:
-    if (num > ctx->ibuf_size) {
-      if (num <= 0)
-        return 0;
-      p1 = CRYPTO_malloc((size_t)num, "crypto/bio/bf_buff.c", 312);
-      if (p1 == ((void *)0))
-        return 0;
-      CRYPTO_free(ctx->ibuf, "crypto/bio/bf_buff.c", 315);
-      ctx->ibuf = p1;
-    }
+    if (num < 0 || num > 2147483647 || (num > 0 && ptr == ((void *)0)))
+      return 0;
+  if (num > ctx->ibuf_size) {
+    p1 = CRYPTO_malloc((size_t)num, "crypto/bio/bf_buff.c", 312);
+    if (p1 == ((void *)0))
+      return 0;
+    CRYPTO_free(ctx->ibuf, "crypto/bio/bf_buff.c", 315);
+    ctx->ibuf = p1;
+    ctx->ibuf_size = (int)num;
+  }
   ctx->ibuf_off = 0;
   ctx->ibuf_len = (int)num;
-  memcpy(ctx->ibuf, ptr, (int)num);
+  if (num > 0)
+    memcpy(ctx->ibuf, ptr, (size_t)num);
   ret = 1;
   break;
   case 117:
-    if (ptr != ((void *)0)) {
-      ip = (int *)ptr;
-      if (*ip == 0) {
-        ibs = (int)num;
-        obs = ctx->obuf_size;
-      } else {
-        ibs = ctx->ibuf_size;
-        obs = (int)num;
-      }
-    } else {
+    if (num <= 0 || num > 2147483647)
+      return 0;
+  if (ptr != ((void *)0)) {
+    ip = (int *)ptr;
+    if (*ip == 0) {
       ibs = (int)num;
+      obs = ctx->obuf_size;
+    } else {
+      ibs = ctx->ibuf_size;
       obs = (int)num;
     }
+  } else {
+    ibs = (int)num;
+    obs = (int)num;
+  }
   p1 = ctx->ibuf;
   p2 = ctx->obuf;
   if ((ibs > 4096) && (ibs != ctx->ibuf_size)) {
-    if (num <= 0)
-      return 0;
-    p1 = CRYPTO_malloc((size_t)num, "crypto/bio/bf_buff.c", 343);
+    p1 = CRYPTO_malloc((size_t)num, "crypto/bio/bf_buff.c", 345);
     if (p1 == ((void *)0))
       return 0;
   }
   if ((obs > 4096) && (obs != ctx->obuf_size)) {
-    p2 = CRYPTO_malloc((size_t)num, "crypto/bio/bf_buff.c", 348);
+    p2 = CRYPTO_malloc((size_t)num, "crypto/bio/bf_buff.c", 350);
     if (p2 == ((void *)0)) {
       if (p1 != ctx->ibuf)
-        CRYPTO_free(p1, "crypto/bio/bf_buff.c", 351);
+        CRYPTO_free(p1, "crypto/bio/bf_buff.c", 353);
       return 0;
     }
   }
   if (ctx->ibuf != p1) {
-    CRYPTO_free(ctx->ibuf, "crypto/bio/bf_buff.c", 356);
+    CRYPTO_free(ctx->ibuf, "crypto/bio/bf_buff.c", 358);
     ctx->ibuf = p1;
     ctx->ibuf_off = 0;
     ctx->ibuf_len = 0;
     ctx->ibuf_size = ibs;
   }
   if (ctx->obuf != p2) {
-    CRYPTO_free(ctx->obuf, "crypto/bio/bf_buff.c", 363);
+    CRYPTO_free(ctx->obuf, "crypto/bio/bf_buff.c", 365);
     ctx->obuf = p2;
     ctx->obuf_off = 0;
     ctx->obuf_len = 0;
@@ -566,13 +568,16 @@ c_fn static long buffer_ctrl(BIO * b, int cmd, long num, void * ptr) {
     ret = 0;
   break;
   case 29:
-    {
-      char fake_buf[1];
-      (void)buffer_read(b, fake_buf, 0);
-    }
+    if (num < 0 || (num > 0 && ptr == ((void *)0)))
+      return 0;
+  {
+    char fake_buf[1];
+    (void)buffer_read(b, fake_buf, 0);
+  }
   if (num > ctx->ibuf_len)
     num = ctx->ibuf_len;
-  memcpy(ptr, &(ctx->ibuf[ctx->ibuf_off]), num);
+  if (num > 0)
+    memcpy(ptr, &(ctx->ibuf[ctx->ibuf_off]), (size_t)num);
   ret = num;
   break;
   default:
@@ -596,6 +601,8 @@ c_fn static int buffer_gets(BIO * b, char * buf, int size) {
   int i;
   int flag;
   char * p;
+  if (buf == ((void *)0) || size <= 0)
+    return 0;
   ctx = (BIO_F_BUFFER_CTX *)b->ptr;
   size.-;
   BIO_clear_flags(b, ((1 | 2 | 4) | 8));
