@@ -405,6 +405,12 @@ c_struct sem5_uwrap {
   int tag;
 };
 
+c_struct sem5_tagged_char {
+  char tag;
+  char value[1];
+};
+c_global static struct sem5_tagged_char sem5_full_member = { 7, "x" };
+
 c_global static const char sem5_msg[6] = "hello";
 c_global static const int sem5_len1 = (int)(sizeof("hello") - 1);
 c_global static const int sem5_len2 = (int)(sizeof(sem5_msg) - 1);
@@ -488,6 +494,22 @@ private def sem5Call (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
       (fun i => UInt64.ofNat ((i + 200) * 4096)) 4096
     let s0 ← sem5Call prog gEnv m os "sem5_make_pair" [(.int .i32 1, .int .i32), (.int .i32 2, .int .i32)]
     sem5Exec prog s0 200) == some .undef
+
+-- The array initializer selects the first member of a larger writable allocation.
+-- A full string has no trailing nul; an oversized initializer cannot write the next member.
+private def memberInit (ty : CTy) (iv : InitVal) : Option (List MemByte) := do
+  let (b, m) ← Sem.allocChecked Mem.empty 8 4 .rw .global 4096 (fun _ => .byte 42)
+  let (m', _) ← Sem.writeInitVal (Sem.progOfTUs []) [] m (fun _ => 0) b 0 ty iv 0
+  m'.readBytes b 0 8
+
+#guard memberInit (.array (.int .i8) (some 1)) (.expr (.strLit "a")) ==
+  some (.byte 97 :: List.replicate 7 (.byte 42))
+#guard memberInit (.array (.int .i8) (some 2)) (.expr (.bytesLit [97])) ==
+  some (.byte 97 :: .byte 0 :: List.replicate 6 (.byte 42))
+#guard (memberInit (.array (.int .i8) (some 1)) (.expr (.bytesLit [97, 98]))).isNone
+#guard (memberInit (.array (.int .i32) (some 1)) (.list [.expr (.lit 1), .expr (.lit 2)])).isNone
+#guard (memberInit (.array (.int .i32) (some 1)) (.intSeq .dec #[1, 2])).isNone
+#guard (Sem.flattenInit [] 0 (.array (.int .i32) (some 1)) (.intSeq .dec #[1, 2])).isNone
 
 -- Gap 2 raw IEEE-754 double & float bit-pattern writeVal/readVal round-trip
 example :

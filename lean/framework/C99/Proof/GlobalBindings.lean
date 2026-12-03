@@ -12,6 +12,10 @@ namespace C99.Proof
 
 open C99 Machine C99.Sem
 
+theorem initWrite_of_withinBound {ok : Bool} {write : Unit → Option α} {result : α}
+    (h : withinInitBound ok write = some result) : write () = some result := by
+  cases ok <;> simp_all [withinInitBound]
+
 /-- A successful checked allocation leaves every previously allocated block intact. -/
 theorem allocChecked_preserves_block {m m' : Mem} {sz al : Nat} {perm : Perm}
     {kind : AllocKind} {ba : UInt64} {init : Nat → MemByte} {bid b : BlockId}
@@ -181,13 +185,15 @@ theorem writeInitVal_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
   have hP : P2 m off ty iv ns := by
     apply writeInitVal.induct prog P1 P2 P3
     · intro m0 off0 ty0 ns0 s elem len hty out nsOut hwrite hblk0
-      rw [writeInitVal.eq_1 prog env m0 strBase bid off0 ty0 ns0 s elem len hty] at hwrite
+      rw [writeInitVal.eq_1 prog env m0 strBase bid off0 ty0 ns0 s len elem hty] at hwrite
+      replace hwrite := initWrite_of_withinBound hwrite
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
       rcases hwrite with ⟨w, hwr, hw, hns⟩
       subst w
       rw [writeBytes_blocks_ne hwr hne, hblk0]
     · intro m0 off0 ty0 ns0 bs elem len hty out nsOut hwrite hblk0
-      rw [writeInitVal.eq_2 prog env m0 strBase bid off0 ty0 ns0 bs elem len hty] at hwrite
+      rw [writeInitVal.eq_2 prog env m0 strBase bid off0 ty0 ns0 bs len elem hty] at hwrite
+      replace hwrite := initWrite_of_withinBound hwrite
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
       rcases hwrite with ⟨w, hwr, hw, hns⟩
       subst w
@@ -209,6 +215,7 @@ theorem writeInitVal_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
               rw [writeVal_blocks_ne hval hne, hm1]
     · intro m0 off0 ty0 ns0 xs el len hty hrec out nsOut hwrite hblk0
       rw [writeInitVal.eq_4 prog env m0 strBase bid off0 ty0 ns0 xs el len hty] at hwrite
+      replace hwrite := initWrite_of_withinBound hwrite
       exact hrec out nsOut hwrite hblk0
     · intro m0 off0 ty0 ns0 xs flds hty hrec out nsOut hwrite hblk0
       rw [writeInitVal.eq_5 prog env m0 strBase bid off0 ty0 ns0 xs flds hty] at hwrite
@@ -257,6 +264,7 @@ theorem writeInitVal_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
     · intro m0 off0 ty0 ns0 radix vals elem len hty k hk out nsOut hwrite hblk0
       rw [writeInitVal.eq_11 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
       simp only [hk] at hwrite
+      replace hwrite := initWrite_of_withinBound hwrite
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
       rcases hwrite with ⟨w, hwr, hw, hns⟩
       subst w

@@ -1,5 +1,5 @@
 import Zlib.Safety
-import C99.Proof.WP
+import C99.Proof.GlobalBindings
 import Lean
 
 /-!
@@ -1317,8 +1317,8 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
             rw [hwr] at h
             cases h
             exact ((evalConstExpr_preserves (.strLit s) hev).mono hm).trans (writeVal_preservedBelow hb hwr))
-      cases hwb : m.writeBytes b off
-          ((List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0)) ++ [.byte 0]) with
+      replace h := initWrite_of_withinBound h
+      cases hwb : m.writeBytes b off _ with
       | none => rw [hwb] at h; cases h
       | some m1 =>
         rw [hwb] at h
@@ -1328,7 +1328,8 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
       unfold writeInitVal at h
       cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only [bind, Option.bind] at h
       all_goals try (simp only [evalConstExpr] at h; cases h)
-      cases hwb : m.writeBytes b off (bs.map .byte ++ [.byte 0]) with
+      replace h := initWrite_of_withinBound h
+      cases hwb : m.writeBytes b off _ with
       | none => rw [hwb] at h; cases h
       | some m1 =>
         rw [hwb] at h
@@ -1355,7 +1356,7 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
     · cases h
     · cases h
     · cases h
-    · exact writeInitList_preserves hb hm h
+    · exact writeInitList_preserves hb hm (initWrite_of_withinBound h)
     · rename_i tag
       cases hlu : prog.tags.lookup tag with
       | none => simp [hlu] at h
@@ -1413,7 +1414,9 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
     cases hk : ty.arrayLeafIntKind? with
     | none => simp [hk] at h
     | some k =>
-      simp only [hk, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      rw [hk] at h
+      replace h := initWrite_of_withinBound h
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
       rcases h with ⟨m1, hwb, rfl, _⟩
       exact writeBytes_preservedBelow hb hwb
 termination_by sizeOf iv
@@ -1534,6 +1537,7 @@ theorem allocVarInit_intSeq_inv {prog : Prog} {env : Env} {m m' : Mem}
       rw [hinit] at hty' hk'
       rw [hty', hk'] at hwr
       dsimp at hwr
+      replace hwr := initWrite_of_withinBound hwr
       cases hwb : m1.writeBytes m.nextBlock 0
           (vals.toList.flatMap fun v => Mem.encodeInt k (BitVec.ofInt k.bits v)) with
       | none => simp [hwb] at hwr
@@ -1886,7 +1890,7 @@ theorem allocVarInit_zErrmsg_inv {prog : Prog} {env : Env} {m m' : Mem}
         rw [hsz1, Nat.zero_add]; exact Nat.le_max_right _ _
       obtain ⟨hm2next, hm2lt, blk2, hblk2, hsz2, hal2, hperm2, hk2, hba2, _, hptrs⟩ :=
         writeInitList_strPtr_inv hblk1 (by rw [hm1next]; exact Nat.lt_succ_self _) hperm1
-          (by rw [hal1]; exact Nat.dvd_refl 8) h0len hok hwr
+          (by rw [hal1]; exact Nat.dvd_refl 8) h0len hok (initWrite_of_withinBound hwr)
       rw [hres'] at h
       simp only [zErrmsgElemTy, CTy.isReadOnly, ↓reduceIte,
         Option.some.injEq, Prod.mk.injEq] at h

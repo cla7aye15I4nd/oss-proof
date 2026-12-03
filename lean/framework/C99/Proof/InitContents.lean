@@ -188,14 +188,16 @@ theorem writeInitVal_preserves_metadata {prog : Prog} {env : Env} {m m' : Mem}
   have hP : P2 m off ty iv ns := by
     apply writeInitVal.induct prog P1 P2 P3
     · intro m0 off0 ty0 ns0 s elem len hty out nsOut hw blk hblk
-      rw [writeInitVal.eq_1 prog env m0 strBase b off0 ty0 ns0 s elem len hty] at hw
+      rw [writeInitVal.eq_1 prog env m0 strBase b off0 ty0 ns0 s len elem hty] at hw
+      replace hw := initWrite_of_withinBound hw
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hw
       rcases hw with ⟨mW, hwr, hout, _⟩
       have hmeta := writeBytes_preserves_metadata hblk hwr
       rcases hmeta with ⟨blk', hb', hsame⟩
       exact ⟨blk', hout ▸ hb', hsame⟩
     · intro m0 off0 ty0 ns0 bs elem len hty out nsOut hw blk hblk
-      rw [writeInitVal.eq_2 prog env m0 strBase b off0 ty0 ns0 bs elem len hty] at hw
+      rw [writeInitVal.eq_2 prog env m0 strBase b off0 ty0 ns0 bs len elem hty] at hw
+      replace hw := initWrite_of_withinBound hw
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hw
       rcases hw with ⟨mW, hwr, hout, _⟩
       have hmeta := writeBytes_preserves_metadata hblk hwr
@@ -218,6 +220,7 @@ theorem writeInitVal_preserves_metadata {prog : Prog} {env : Env} {m m' : Mem}
               exact writeVal_preserves_metadata hblk1 hval
     · intro m0 off0 ty0 ns0 xs el len hty hrec out nsOut hw blk hblk
       rw [writeInitVal.eq_4 prog env m0 strBase b off0 ty0 ns0 xs el len hty] at hw
+      replace hw := initWrite_of_withinBound hw
       exact hrec out nsOut hw blk hblk
     · intro m0 off0 ty0 ns0 xs flds hty hrec out nsOut hw blk hblk
       rw [writeInitVal.eq_5 prog env m0 strBase b off0 ty0 ns0 xs flds hty] at hw
@@ -263,7 +266,9 @@ theorem writeInitVal_preserves_metadata {prog : Prog} {env : Env} {m m' : Mem}
       exact ⟨blk, hblk, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
     · intro m0 off0 ty0 ns0 radix vals elem len hty k hk out nsOut hw blk hblk
       rw [writeInitVal.eq_11 prog env m0 strBase b off0 ty0 ns0 radix vals elem len hty] at hw
-      simp only [hk, Option.map_eq_some_iff, Prod.mk.injEq] at hw
+      rw [hk] at hw
+      replace hw := initWrite_of_withinBound hw
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hw
       rcases hw with ⟨mW, hwr, hout, _⟩
       have hmeta := writeBytes_preserves_metadata hblk hwr
       rcases hmeta with ⟨blk', hb', hsame⟩
@@ -336,8 +341,9 @@ theorem writeInitVal_str_block {prog : Prog} {env : Env} {m m' : Mem}
     have hty : (CTy.array el (some (s.utf8ByteSize + 1))).unqual =
         CTy.array el (some (s.utf8ByteSize + 1)) := rfl
     rw [writeInitVal.eq_1 prog env m strBase b 0
-      (.array el (some (s.utf8ByteSize + 1))) ns s el
-      (some (s.utf8ByteSize + 1)) hty] at hwrite
+      (.array el (some (s.utf8ByteSize + 1))) ns s (some (s.utf8ByteSize + 1))
+      el hty] at hwrite
+    replace hwrite := initWrite_of_withinBound hwrite
     simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
     rcases hwrite with ⟨mW, hw, heq, hns⟩
     rcases heq with rfl

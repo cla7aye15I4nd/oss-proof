@@ -1,4 +1,5 @@
 import Libpsl.Proof.Spec
+import C99.Proof.GlobalBindings
 
 /-!
 # The Initialised Program (`Libpsl.Proof.Init`)
@@ -122,7 +123,9 @@ theorem allocVarInit_table {prog0 : Prog} {env : Env} {m m' : Mem}
       have hun : tblTy.unqual = .array (.const_ (.int .i8)) (some 16) := rfl
       have hleaf : tblTy.arrayLeafIntKind? = some .i8 := rfl
       unfold writeInitVal at hwr
-      simp only [hun, hleaf, Option.map_eq_some_iff, Prod.mk.injEq] at hwr
+      rw [hun, hleaf] at hwr
+      replace hwr := initWrite_of_withinBound hwr
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwr
       obtain ⟨m2', hw, rfl, -⟩ := hwr
       split at halloc
       · split at halloc

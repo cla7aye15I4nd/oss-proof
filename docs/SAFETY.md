@@ -47,6 +47,7 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 ### Additional Source-Level Modeling Boundaries
 
+- **Array members within an allocation.** On array-to-pointer conversion, `Sem.readPlace` retains the block ID and byte offset and drops the declared array length. `Sem.evalPtrAdd` permits a result anywhere from the start through one past the end of the enclosing block. `Sem.evalPtrDiff` checks the common block, offset bounds and element stride but has no record of a common array. Scalar reads and writes check the block, width and alignment. A pointer one past an array member can therefore designate an initialized sibling in the model. This also applies with all permissive pointer flags disabled. In patched zlib, `deflate.h:210` declares `bl_count[MAX_BITS+1]` inside the deflate state and `trees.c:555` indexes it for `0 ≤ bits ≤ MAX_BITS`. The upper bound follows from that loop; block safety alone does not establish it. [Pointer arithmetic and array decay](../lean/framework/C99/Semantics.lean) · [Block access checks](../lean/framework/Machine/Mem.lean) · [Member declaration](../lean/projects/Zlib/Code/abi.h.lean#L381) · [Loop guard](../lean/projects/Zlib/Code/trees.c.lean#L201).
 - **Implementation-defined signed right-shift (`>>`)**: Following C99/C17 §6.5.7/5 on x86-64 LP64 Clang, [`evalIntBinary`](../lean/framework/C99/Semantics.lean#L172-L185) models signed right-shift `>>` on negative operands as two's-complement arithmetic right-shift (`BitVec.sshiftRight`) while retaining UB (`0 ≤ i1`) for signed left-shift `<<` (exercised by `state->flags >> 9` at [`lean/projects/Zlib/Code/inflate.c.lean`](../lean/projects/Zlib/Code/inflate.c.lean#L498) and `value >>= put` at [`lean/projects/Zlib/Code/deflate.c.lean`](../lean/projects/Zlib/Code/deflate.c.lean#L533)).
 - **Strict aliasing / word-braid checksums**: [`Machine.Mem`](../lean/framework/Machine/Mem.lean) models memory as untyped byte arrays without C effective-type tags. In [`crc32_z`](../lean/projects/Zlib/Code/crc32.c.lean#L169-L249), aligned word-sized pointer casts (`(z_word_t const *)buf`) assume target compliance under Clang's LP64 ABI / `-fno-strict-aliasing` or compiler code generation verified via `make binary-equal`.
 - **Variadic arguments (`gzprintf`)**: [`Libc.ExtOk`](../lean/framework/Machine/Libc.lean#L93-L113) requires a NUL-terminated format string without `%n` (`SafeFmtString`) for `snprintf`/`vsnprintf`, without type-checking C variadic argument conversions at runtime; callers of [`gzprintf`](../lean/projects/Zlib/Code/gzwrite.c.lean#L421-L426) must supply format-matching variadic arguments.
@@ -148,6 +149,19 @@ Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_
 - Planned concrete Layer 1 upgrades: VIP exposed-block `int ↔ ptr` provenance, undef-tolerant bit-field RMW, and byte-footprint C11 Data-Race Freedom in [`C99/Threads.lean`](../lean/framework/C99/Threads.lean).
 
 ### C. Open Model Discrepancies
+
+**Subobject bounds in ordinary expressions.** On the audited LP64 layout, `p.a + 1` and `&p.tail` have the same block and byte offset. C permits forming the first pointer but dereferencing it has undefined behavior. Reading through `int *q = p.a; q[i]` with `i == 1` succeeds under the model’s allocation checks and yields `42`. The direct subscript below retains enough type information for Clang to diagnose the C error. Compiling with `clang -O1 -fsanitize=array-bounds -fno-sanitize-recover=array-bounds` and running the program reports an out-of-bounds index for `int[1]`.
+
+```c
+struct Pair { int a[1]; int tail; };
+int main(void) {
+    struct Pair p = {{1}, 42};
+    volatile int i = 1;
+    return p.a[i];
+}
+```
+
+Array initializers for fixed-size members check the declared length. For `char value[1] = "x"`, only the byte for `x` fits. The zlib Clang binary comparison rejects diagnosed array subscripts and pointer arithmetic outside a known array. Subscripts through pointers reloaded from memory still lack an originating array bound. Full enforcement requires retaining the originating array extent through decay, pointer arithmetic, pointer storage and reload, and distinguishing a one-past pointer from a dereferenceable element in the execution and proof rules. [Binary comparison](../scripts/verify.sh) · [Stored pointer fragments](../lean/framework/Machine/Mem.lean) · [Index evaluation](../lean/framework/C99/Semantics.lean).
 
 - **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
 
