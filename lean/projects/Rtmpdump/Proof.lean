@@ -1,6 +1,8 @@
 import Rtmpdump.Safety
 import Rtmpdump.Proof.ParsePlaypath
 import Rtmpdump.Proof.ParseURL
+import Rtmpdump.Proof.Amf.Init
+import Rtmpdump.Proof.Amf.Decode
 import C99.Proof.GlobalBindings
 import VCGen.AutoCore
 import VCGen.Call
@@ -12,7 +14,7 @@ set_option maxHeartbeats 1000000
 namespace Rtmpdump.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Rtmpdump.Spec Rtmpdump.Log
-  Rtmpdump.Hashswf Rtmpdump.Parseurl Rtmpdump.External.Strings
+  Rtmpdump.Hashswf Rtmpdump.Parseurl Rtmpdump.Amf Rtmpdump.External.Strings
 
 /-! ## 1. Program Initialization Helpers -/
 
@@ -49,17 +51,13 @@ private theorem initStatics_some_of_nil {prog : Prog} {base strBase : Nat → UI
 private theorem all_fn_statics_nil :
     ∀ f ∈ ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none),
       collectFnStatics f.body = [] := by
+  have hall : (((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none).all
+      fun f => (collectFnStatics f.body).isEmpty) = true := by cbv
   intro f hf
-  have hlist : ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none) =
-      [logTU_fn_rtmp_log_default, logTU_fn_RTMP_LogSetOutput, logTU_fn_RTMP_LogSetLevel,
-       logTU_fn_RTMP_LogSetCallback, logTU_fn_RTMP_LogGetLevel, logTU_fn_RTMP_Log,
-       logTU_fn_RTMP_LogHex, logTU_fn_RTMP_LogHexString, logTU_fn_RTMP_LogPrintf,
-       logTU_fn_RTMP_LogStatus, hashswfTU_fn___bswap_16, hashswfTU_fn_HTTP_get,
-       hashswfTU_fn_RTMP_HashSWF, parseurlTU_fn_RTMP_ParseURL,
-       parseurlTU_fn_RTMP_ParsePlaypath] := rfl
-  rw [hlist] at hf
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cbv
+  have h := List.all_eq_true.mp hall f hf
+  cases hcs : collectFnStatics f.body with
+  | nil => rfl
+  | cons _ _ => rw [hcs] at h; cases h
 
 private theorem mem_isAligned_zero (blk : Block) : Mem.isAligned blk 0 blk.align = true := by
   unfold Mem.isAligned
@@ -257,7 +255,8 @@ private def LogInit (prog : Prog) (env : Env) (m0 : Mem) (os0 : OSState) : Prop 
   prog.fnProtos = baseProg.fnProtos ∧
   (∀ fn, prog.fnStatics fn = []) ∧
   os0.errnoBlk = 0 ∧
-  (∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig"] →
+  (∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
+      "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
     env.lookup k = none) ∧
   ∃ b_dbg blk_dbg b_fmsg blk_fmsg b_cb blk_cb,
     (b_dbg ≠ 0 ∧ env.lookup "RTMP_debuglevel" = some (b_dbg, logLevelTy) ∧
@@ -308,7 +307,10 @@ private theorem baseProg_globals_eq :
        (.static_, logTU_global_fmsg),
        (.static_, logTU_global_cb),
        (.static_, logTU_global_levels),
-       (.static_, logTU_global_hexdig)] := by cbv
+       (.static_, logTU_global_hexdig),
+       (.static_, amfTU_global_AMFProp_Invalid),
+       (.static_, amfTU_global_AMFObj_Invalid),
+       (.static_, amfTU_global_AV_empty)] := by cbv
 
 private theorem allocVarInit_dbg {e : Env} {mem : Mem} {base strBase : Nat → UInt64}
     {i n : Nat} {bid : BlockId} {ty : CTy} {mm : Mem} {nn : Nat}
@@ -650,20 +652,45 @@ private theorem init_exists : ∃ gb sb str eb, (initProg Rtmpdump.contractedFil
     rw [hw_eq]; exact ⟨_, rfl⟩
   obtain ⟨⟨b6, ty6, m6, ns6⟩, ha6⟩ := hhd_some
   rw [ha6]; dsimp only
+  -- 7. AMFProp_Invalid
   unfold initProg.initGlobs
-  obtain ⟨acc', m7, hst⟩ := initStatics_some_of_nil (prog := progOfTUs Rtmpdump.contractedFiles)
+  let e6 : Env := (logTU_global_hexdig.name, b6, ty6) :: e5
+  have hs7 : (e6.lookup amfTU_global_AMFProp_Invalid.name).isSome = false := rfl
+  rw [hs7]; simp only [Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
+  have hpi_none : e6.lookup "AMF_INVALID" = none := rfl
+  obtain ⟨⟨b7, ty7, m7, ns7⟩, ha7⟩ := Amf.allocVarInit_amfPropInvalid_some (e := e6) (mem := m6)
+    (i := 0 + 1 + 1 + 1 + 1 + 1 + 1) (n := ns6) hpi_none
+  rw [ha7]; dsimp only
+  -- 8. AMFObj_Invalid
+  unfold initProg.initGlobs
+  let e7 : Env := (amfTU_global_AMFProp_Invalid.name, b7, ty7) :: e6
+  have hs8 : (e7.lookup amfTU_global_AMFObj_Invalid.name).isSome = false := rfl
+  rw [hs8]; simp only [Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
+  obtain ⟨⟨b8, ty8, m8, ns8⟩, ha8⟩ := Amf.allocVarInit_amfObjInvalid_some (e := e7) (mem := m7)
+    (i := 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1) (n := ns7)
+  rw [ha8]; dsimp only
+  -- 9. AV_empty
+  unfold initProg.initGlobs
+  let e8 : Env := (amfTU_global_AMFObj_Invalid.name, b8, ty8) :: e7
+  have hs9 : (e8.lookup amfTU_global_AV_empty.name).isSome = false := rfl
+  rw [hs9]; simp only [Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
+  obtain ⟨⟨b9, ty9, m9, ns9⟩, ha9⟩ := Amf.allocVarInit_avEmpty_some (e := e8) (mem := m8)
+    (i := 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) (n := ns8)
+  rw [ha9]; dsimp only
+  unfold initProg.initGlobs
+  obtain ⟨acc', m10, hst⟩ := initStatics_some_of_nil (prog := progOfTUs Rtmpdump.contractedFiles)
     (base := fun _ => 0) (strBase := fun _ => 0)
-    (gEnv := (logTU_global_hexdig.name, b6, ty6) :: e5) (idx := 0) (ns := ns6) (m := m6)
+    (gEnv := (amfTU_global_AV_empty.name, b9, ty9) :: e8) (idx := 0) (ns := ns9) (m := m9)
     (acc := []) all_fn_statics_nil
   change (Option.bind (initProg.initStatics (fun _ => 0) (fun _ => 0) (progOfTUs Rtmpdump.contractedFiles)
-    ((logTU_global_hexdig.name, b6, ty6) :: e5) 0 ns6 m6 []
+    ((amfTU_global_AV_empty.name, b9, ty9) :: e8) 0 ns9 m9 []
     ((Rtmpdump.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)) _).isSome = true
   rw [hst]
   rfl
 
 private theorem unpack_init {gb sb str eb prog env m0 os0}
     (hinit : initProg Rtmpdump.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
-    LogInit prog env m0 os0 := by
+    LogInit prog env m0 os0 ∧ Amf.AmfInit prog env m0 os0 := by
   unfold initProg at hinit
   simp only [bind, Option.bind] at hinit
   cases herr : allocChecked Mem.empty 4 4 .rw .global eb (fun _ => .byte 0) with
@@ -706,7 +733,8 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
       have hstat_nil : ∀ fn, (statEnv.lookup fn).getD [] = [] := fun fn =>
         initStatics_lookup_getD_nil all_fn_statics_nil (by simp) hst
       rw [baseProg_globals_eq] at hgl
-      have henv_no : ∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig"] →
+      have henv_no : ∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
+          "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
           env1.lookup k = none := fun k hk =>
         initGlobs_lookup_none
           (by
@@ -714,9 +742,10 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
             simp only [List.lookup, hne])
           (fun g hg => by
             simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-            rcases hg with rfl | rfl | rfl | rfl | rfl | rfl <;>
+            rcases hg with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
               exact fun heq => hk (by simp [← heq, logTU_global_RTMP_debuglevel, logTU_global_neednl,
-                logTU_global_fmsg, logTU_global_cb, logTU_global_levels, logTU_global_hexdig]))
+                logTU_global_fmsg, logTU_global_cb, logTU_global_levels, logTU_global_hexdig,
+                amfTU_global_AMFProp_Invalid, amfTU_global_AMFObj_Invalid, amfTU_global_AV_empty]))
           hgl
       unfold initProg.initGlobs at hgl
       have hdbg_skip : (([("errno", 0, .int .i32)] : Env).lookup
@@ -799,11 +828,124 @@ private theorem unpack_init {gb sb str eb prog env m0 os0}
                 initGlobs_preserves_lookup rfl hgl
               have hcb_m1 : m1.blocks b_cb = some blk_cb :=
                 initGlobs_preserves_block hb_cb hgl
-              exact ⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
-                b_dbg, blk_dbg, b_fmsg, blk_fmsg, b_cb, blk_cb,
-                ⟨hdbg_ne0, hdbg_in, hdbg_m1, hk_dbg, hp_dbg, hsz_dbg, hal_dbg, hval_m1⟩,
-                ⟨hfmsg_ne0, hfmsg_in, hfmsg_m1, hk_fmsg, hp_fmsg, hsz_fmsg, hal_fmsg⟩,
-                ⟨hcb_ne0, hcb_in, hcb_m1, hk_cb, hp_cb, hsz_cb, hal_cb⟩⟩
+              -- 5. levels
+              unfold initProg.initGlobs at hgl
+              have hlv_skip : (((logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                  (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                  (logTU_global_neednl.name, b_nl, ty_nl) ::
+                  (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                  logTU_global_levels.name).isSome = false := rfl
+              simp only [hlv_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+              cases h5 : allocVarInit baseProg _ m_cb gb str (0 + 1 + 1 + 1 + 1) ns_cb logTU_global_levels with
+              | none => rw [h5] at hgl; cases hgl
+              | some r5 =>
+                rcases r5 with ⟨b_lv, ty_lv, m_lv, ns_lv⟩
+                rw [h5] at hgl; dsimp only at hgl
+                -- 6. hexdig
+                unfold initProg.initGlobs at hgl
+                have hhd_skip : (((logTU_global_levels.name, b_lv, ty_lv) ::
+                    (logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                    (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                    (logTU_global_neednl.name, b_nl, ty_nl) ::
+                    (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                    logTU_global_hexdig.name).isSome = false := rfl
+                simp only [hhd_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+                cases h6 : allocVarInit baseProg _ m_lv gb str (0 + 1 + 1 + 1 + 1 + 1) ns_lv logTU_global_hexdig with
+                | none => rw [h6] at hgl; cases hgl
+                | some r6 =>
+                  rcases r6 with ⟨b_hd, ty_hd, m_hd, ns_hd⟩
+                  rw [h6] at hgl; dsimp only at hgl
+                  -- 7. AMFProp_Invalid
+                  unfold initProg.initGlobs at hgl
+                  have hpi_skip : (((logTU_global_hexdig.name, b_hd, ty_hd) ::
+                      (logTU_global_levels.name, b_lv, ty_lv) ::
+                      (logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                      (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                      (logTU_global_neednl.name, b_nl, ty_nl) ::
+                      (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                      amfTU_global_AMFProp_Invalid.name).isSome = false := rfl
+                  simp only [hpi_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+                  cases h7 : allocVarInit baseProg _ m_hd gb str (0 + 1 + 1 + 1 + 1 + 1 + 1) ns_hd amfTU_global_AMFProp_Invalid with
+                  | none => rw [h7] at hgl; cases hgl
+                  | some r7 =>
+                    rcases r7 with ⟨b_pi, ty_pi, m_pi, ns_pi⟩
+                    rw [h7] at hgl; dsimp only at hgl
+                    have hbE6 : m_hd.blocks 0 = some blkE :=
+                      allocVarInit_preserves_block
+                        (allocVarInit_preserves_block
+                          (allocVarInit_preserves_block
+                            (allocVarInit_preserves_block
+                              (allocVarInit_preserves_block (allocVarInit_preserves_block hbE h1) h2) h3) h4) h5) h6
+                    have hhd_nb_ne0 : m_hd.nextBlock ≠ 0 := Nat.ne_of_gt (C99.Proof.lt_nextBlock_of_some hbE6)
+                    obtain ⟨hpi_ne0, rfl, blk_pi, hb_pi, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi⟩ :=
+                      Amf.allocVarInit_amfPropInvalid_prop hhd_nb_ne0 rfl h7
+                    have hpi_in : env1.lookup "AMFProp_Invalid" = some (b_pi, .const_ Amf.amfPropTy) :=
+                      initGlobs_preserves_lookup rfl hgl
+                    have hpi_m1 : m1.blocks b_pi = some blk_pi := initGlobs_preserves_block hb_pi hgl
+                    -- 8. AMFObj_Invalid
+                    unfold initProg.initGlobs at hgl
+                    have hoi_skip : (((amfTU_global_AMFProp_Invalid.name, b_pi, .const_ Amf.amfPropTy) ::
+                        (logTU_global_hexdig.name, b_hd, ty_hd) ::
+                        (logTU_global_levels.name, b_lv, ty_lv) ::
+                        (logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                        (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                        (logTU_global_neednl.name, b_nl, ty_nl) ::
+                        (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                        amfTU_global_AMFObj_Invalid.name).isSome = false := rfl
+                    simp only [hoi_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+                    cases h8 : allocVarInit baseProg _ m_pi gb str (0 + 1 + 1 + 1 + 1 + 1 + 1 + 1) ns_pi amfTU_global_AMFObj_Invalid with
+                    | none => rw [h8] at hgl; cases hgl
+                    | some r8 =>
+                      rcases r8 with ⟨b_oi, ty_oi, m_oi, ns_oi⟩
+                      rw [h8] at hgl; dsimp only at hgl
+                      have hbE7 : m_pi.blocks 0 = some blkE := allocVarInit_preserves_block hbE6 h7
+                      have hpi_nb_ne0 : m_pi.nextBlock ≠ 0 := Nat.ne_of_gt (C99.Proof.lt_nextBlock_of_some hbE7)
+                      obtain ⟨hoi_ne0, rfl, blk_oi, hb_oi, hk_oi, hp_oi, hsz_oi, hal_oi, hrd_oi⟩ :=
+                        Amf.allocVarInit_amfObjInvalid_prop hpi_nb_ne0 h8
+                      have hoi_in : env1.lookup "AMFObj_Invalid" = some (b_oi, .const_ Amf.amfObjTy) :=
+                        initGlobs_preserves_lookup rfl hgl
+                      have hoi_m1 : m1.blocks b_oi = some blk_oi := initGlobs_preserves_block hb_oi hgl
+                      have hrd_oi1 : m1.readBytes b_oi 0 16 =
+                          some (Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0) ++ Mem.encodeNull) := by
+                        unfold Mem.readBytes at hrd_oi ⊢
+                        rw [hb_oi] at hrd_oi; rw [hoi_m1]; exact hrd_oi
+                      -- 9. AV_empty
+                      unfold initProg.initGlobs at hgl
+                      have hav_skip : (((amfTU_global_AMFObj_Invalid.name, b_oi, .const_ Amf.amfObjTy) ::
+                          (amfTU_global_AMFProp_Invalid.name, b_pi, .const_ Amf.amfPropTy) ::
+                          (logTU_global_hexdig.name, b_hd, ty_hd) ::
+                          (logTU_global_levels.name, b_lv, ty_lv) ::
+                          (logTU_global_cb.name, b_cb, cbFnPtrTy) ::
+                          (logTU_global_fmsg.name, b_fmsg, filePtrTy) ::
+                          (logTU_global_neednl.name, b_nl, ty_nl) ::
+                          (logTU_global_RTMP_debuglevel.name, b_dbg, logLevelTy) :: [("errno", 0, .int .i32)]).lookup
+                          amfTU_global_AV_empty.name).isSome = false := rfl
+                      simp only [hav_skip, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hgl
+                      cases h9 : allocVarInit baseProg _ m_oi gb str (0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) ns_oi amfTU_global_AV_empty with
+                      | none => rw [h9] at hgl; cases hgl
+                      | some r9 =>
+                        rcases r9 with ⟨b_av, ty_av, m_av, ns_av⟩
+                        rw [h9] at hgl; dsimp only at hgl
+                        have hbE8 : m_oi.blocks 0 = some blkE := allocVarInit_preserves_block hbE7 h8
+                        have hoi_nb_ne0 : m_oi.nextBlock ≠ 0 := Nat.ne_of_gt (C99.Proof.lt_nextBlock_of_some hbE8)
+                        obtain ⟨hav_ne0, rfl, blk_av, hb_av, hk_av, hp_av, hsz_av, hal_av, hrd_av⟩ :=
+                          Amf.allocVarInit_avEmpty_prop hoi_nb_ne0 h9
+                        have hav_in : env1.lookup "AV_empty" = some (b_av, .const_ Amf.avalTy) :=
+                          initGlobs_preserves_lookup rfl hgl
+                        have hav_m1 : m1.blocks b_av = some blk_av := initGlobs_preserves_block hb_av hgl
+                        have hrd_av1 : m1.readBytes b_av 0 16 =
+                            some (Mem.encodeNull ++ Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0)) := by
+                          unfold Mem.readBytes at hrd_av ⊢
+                          rw [hb_av] at hrd_av; rw [hav_m1]; exact hrd_av
+                        exact ⟨⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
+                          b_dbg, blk_dbg, b_fmsg, blk_fmsg, b_cb, blk_cb,
+                          ⟨hdbg_ne0, hdbg_in, hdbg_m1, hk_dbg, hp_dbg, hsz_dbg, hal_dbg, hval_m1⟩,
+                          ⟨hfmsg_ne0, hfmsg_in, hfmsg_m1, hk_fmsg, hp_fmsg, hsz_fmsg, hal_fmsg⟩,
+                          ⟨hcb_ne0, hcb_in, hcb_m1, hk_cb, hp_cb, hsz_cb, hal_cb⟩⟩,
+                          ⟨rfl, rfl, rfl, rfl, hstat_nil, rfl, henv_no,
+                           ⟨b_pi, blk_pi, hpi_ne0, hpi_in, hpi_m1, hk_pi, hp_pi, hsz_pi, hal_pi, hby_pi⟩,
+                           ⟨b_oi, blk_oi, hoi_ne0, hoi_in, hoi_m1, hk_oi, hp_oi, hsz_oi, hal_oi, hrd_oi1⟩,
+                           ⟨b_av, blk_av, hav_ne0, hav_in, hav_m1, hk_av, hp_av, hsz_av, hal_av, hrd_av1⟩⟩⟩
 
 private theorem linkedProgFacts {prog env m0 os0} (hi : LogInit prog env m0 os0) :
     ParseurlProgFacts prog env := by
@@ -1183,17 +1325,25 @@ private theorem framePreserved_weaken_left {m m' : Mem} {S1 S2 : BlockSet}
 private theorem linked_safety : LinkedSafety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hinit
-  have hi := unpack_init hinit
+  obtain ⟨hi, hai⟩ := unpack_init hinit
   have hgenv := hi.2.1
   have hfns := hi.2.2.1
   have hprotos := hi.2.2.2.1
+  have hdbg : ∀ bd td, env.lookup "RTMP_debuglevel" = some (bd, td) → LibGlobals os0.errnoBlk m0 bd := by
+    intro bd td hdl
+    obtain ⟨_, _, _, _, _, herrno, _, b_dbg, blk_dbg, _, _, _, _,
+      ⟨hdbg_ne0, hdbg_l, hdbg_b, hdbg_k, _⟩, _, _⟩ := hi
+    have heq := hdl.symm.trans hdbg_l; cases heq
+    exact ⟨blk_dbg, hdbg_b, herrno ▸ hdbg_ne0, hdbg_k⟩
   refine ⟨logGlobals_init hi, ?_⟩
   intro c hc m os args hlg hlen htyped hpre
   change c ∈ [RTMP_LogSetOutput_contract, RTMP_LogSetLevel_contract,
     RTMP_LogSetCallback_contract, RTMP_LogGetLevel_contract,
-    RTMP_HashSWF_contract, RTMP_ParsePlaypath_contract] at hc
+    RTMP_HashSWF_contract, RTMP_ParsePlaypath_contract,
+    AMF_DecodeInt16_contract, AMF_DecodeInt24_contract,
+    AMF_DecodeInt32_contract, AMF_DecodeBoolean_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- RTMP_LogSetOutput
     obtain ⟨file, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
@@ -1315,13 +1465,15 @@ private theorem linked_safety : LinkedSafety := by
   · -- RTMP_ParsePlaypath
     have hP := linkedProgFacts hi
     have hfn : prog.fns "RTMP_ParsePlaypath" = some parseurlTU_fn_RTMP_ParsePlaypath := by rw [hfns]; cbv
-    have hdbg : ∀ bd td, env.lookup "RTMP_debuglevel" = some (bd, td) → LibGlobals os0.errnoBlk m0 bd := by
-      intro bd td hdl
-      obtain ⟨_, _, _, _, _, herrno, _, b_dbg, blk_dbg, _, _, _, _,
-        ⟨hdbg_ne0, hdbg_l, hdbg_b, hdbg_k, _⟩, _, _⟩ := hi
-      have heq := hdl.symm.trans hdbg_l; cases heq
-      exact ⟨blk_dbg, hdbg_b, herrno ▸ hdbg_ne0, hdbg_k⟩
     exact parsePlaypath_linked hP hgenv hfn hdbg hlg hlen htyped hpre
+  · -- AMF_DecodeInt16
+    exact Amf.Decode.decodeInt16_linked hai hdbg hlg hlen hpre
+  · -- AMF_DecodeInt24
+    exact Amf.Decode.decodeInt24_linked hai hdbg hlg hlen hpre
+  · -- AMF_DecodeInt32
+    exact Amf.Decode.decodeInt32_linked hai hdbg hlg hlen hpre
+  · -- AMF_DecodeBoolean
+    exact Amf.Decode.decodeBoolean_linked hai hdbg hlg hlen hpre
 
 theorem safety : Goal.safety := ⟨linked_safety, parseURL_safety⟩
 

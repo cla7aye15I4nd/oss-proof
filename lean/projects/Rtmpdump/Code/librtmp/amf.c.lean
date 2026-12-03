@@ -1,11 +1,41 @@
 import C99.DSL
+import C99.Spec
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Rtmpdump.Amf
 
-open C99
+open C99 Machine C99.Spec
+
+/-! Wide, byte-granular specification predicates for `librtmp/amf.c`. -/
+
+abbrev BeBytes (m : Mem) (p : Val) (n : Nat) (v : Nat) : Prop :=
+  ∃ (b : BlockId) (off : Int64) (bs : List UInt8),
+    p = .ptr b off ∧ m.readBytes b off n = some (bs.map .byte) ∧
+    bs.length = n ∧ bs.foldl (fun acc u => acc * 256 + u.toNat) 0 = v
+
+abbrev AmfRd1 (m : Mem) (p : Val) : Prop := Readable m p 1
+abbrev AmfRd2 (m : Mem) (p : Val) : Prop := Readable m p 2
+abbrev AmfRd3 (m : Mem) (p : Val) : Prop := Readable m p 3
+abbrev AmfRd4 (m : Mem) (p : Val) : Prop := Readable m p 4
+
+abbrev AmfDec16Post (m' : Mem) (p : Val) (r : UInt16) : Prop := BeBytes m' p 2 r.toNat
+abbrev AmfDec24Post (m' : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m' p 3 r.toNat
+abbrev AmfDec32Post (m' : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m' p 4 r.toNat
+abbrev AmfDecBoolPost (m' : Mem) (p : Val) (r : Int32) : Prop :=
+  ∃ b off u, p = .ptr b off ∧ m'.readBytes b off 1 = some [.byte u] ∧
+    r = (if u == 0 then 0 else 1)
+
+c_spec_lib C99.Spec
+c_spec_pred amf_rd1 [m] := Rtmpdump.Amf.AmfRd1
+c_spec_pred amf_rd2 [m] := Rtmpdump.Amf.AmfRd2
+c_spec_pred amf_rd3 [m] := Rtmpdump.Amf.AmfRd3
+c_spec_pred amf_rd4 [m] := Rtmpdump.Amf.AmfRd4
+c_spec_pred amf_dec16_post [m'] := Rtmpdump.Amf.AmfDec16Post
+c_spec_pred amf_dec24_post [m'] := Rtmpdump.Amf.AmfDec24Post
+c_spec_pred amf_dec32_post [m'] := Rtmpdump.Amf.AmfDec32Post
+c_spec_pred amf_dec_bool_post [m'] := Rtmpdump.Amf.AmfDecBoolPost
 
 c_tu_begin amfTU "librtmp/amf.c"
 
@@ -187,21 +217,30 @@ c_global static const AMFObject AMFObj_Invalid = { 0, 0 };
 
 c_global static const AVal AV_empty = { 0, 0 };
 
-c_fn unsigned short AMF_DecodeInt16(const char * data) {
+c_fn unsigned short AMF_DecodeInt16(const char * data)
+  requires amf_rd2(data);
+  ensures amf_dec16_post(data, ret);
+{
   unsigned char * c = (unsigned char *)data;
   unsigned short val;
   val = (c[0] << 8) | c[1];
   return val;
 }
 
-c_fn unsigned int AMF_DecodeInt24(const char * data) {
+c_fn unsigned int AMF_DecodeInt24(const char * data)
+  requires amf_rd3(data);
+  ensures amf_dec24_post(data, ret);
+{
   unsigned char * c = (unsigned char *)data;
   unsigned int val;
   val = (c[0] << 16) | (c[1] << 8) | c[2];
   return val;
 }
 
-c_fn unsigned int AMF_DecodeInt32(const char * data) {
+c_fn unsigned int AMF_DecodeInt32(const char * data)
+  requires amf_rd4(data);
+  ensures amf_dec32_post(data, ret);
+{
   unsigned char * c = (unsigned char *)data;
   unsigned int val;
   val = ((unsigned int)c[0] << 24) | ((unsigned int)c[1] << 16) | ((unsigned int)c[2] << 8) | c[3];
@@ -235,7 +274,10 @@ c_fn double AMF_DecodeNumber(const char * data) {
   return dVal;
 }
 
-c_fn int AMF_DecodeBoolean(const char * data) {
+c_fn int AMF_DecodeBoolean(const char * data)
+  requires amf_rd1(data);
+  ensures amf_dec_bool_post(data, ret);
+{
   return *data != 0;
 }
 
