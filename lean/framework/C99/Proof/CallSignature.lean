@@ -3,6 +3,43 @@ import C99.Spec
 
 namespace C99.Sem
 
+/-- The ordinary internal-call rule has exactly the UB successor at a mismatched call. -/
+theorem incompatible_internal_step_iff {p cfg ext s t name ty vals frames ctx env blocks m os k fn}
+    (dispatch : stepDet p cfg s = some (.callFn name ty vals frames ctx env blocks m os k))
+    (found : p.fns name = some fn) (mismatch : internalCallCompatible ty fn = false) :
+    Step p cfg ext s t ↔ t = .ub := by
+  constructor
+  · intro one
+    cases one with
+    | det hd | det_ub hd | strLit hd | readUndefInt hd | localDecl hd | localDecl_ub hd =>
+      rw [dispatch] at hd <;> cases hd
+    | call_ext hd missing | call_ext_ub hd missing =>
+      rw [dispatch] at hd <;> cases hd <;> rw [found] at missing <;> cases missing
+    | call_internal hd fn' args _ =>
+      rw [dispatch] at hd; cases hd; rw [found] at fn'; cases fn'
+      simp [coerceInternalArgs, mismatch] at args
+    | call_internal_ub => rfl
+  · rintro rfl
+    apply Step.call_internal_ub dispatch found
+    simp [coerceInternalArgs, mismatch]
+
+/-- The guarded presentation and the ordinary C step agree for every source and destination. -/
+theorem signatureChecked_step_iff {p cfg ext s t} :
+    SignatureCheckedStep p cfg ext s t ↔ Step p cfg ext s t := by
+  unfold SignatureCheckedStep internalCallSignatureOK
+  cases hd : stepDet p cfg s with
+  | none => rfl
+  | some d =>
+    cases d <;> try rfl
+    rename_i sym ty argVals fs ctx env blks m os k
+    change (if (p.fns sym).all (internalCallCompatible ty) then _ else _) ↔ _
+    cases found : p.fns sym with
+    | none => rfl
+    | some fn =>
+      cases sig : internalCallCompatible ty fn with
+      | true => simp [sig, Option.all]
+      | false => simpa [sig, Option.all] using (incompatible_internal_step_iff (ext := ext) (t := t) hd found sig).symm
+
 /-- A proof of the ordinary semantics transfers to checked executions when every reachable
 dispatch has a compatible signature. This includes every intermediate state, not only entry. -/
 theorem signatureChecked_reachable_iff {p cfg ext start finish}

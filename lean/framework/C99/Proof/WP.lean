@@ -361,6 +361,15 @@ theorem _root_.C99.Sem.coerceInternalArgs_eq_some {m fnTy fn argVals coerced} :
       coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced := by
   cases h : internalCallCompatible fnTy fn <;> simp [coerceInternalArgs, h]
 
+theorem internalCallCompatible_of_safe {prog cfg ext s sym fnTy argVals fs ctx env blks m os k fn}
+    (safe : Safe prog cfg ext s)
+    (dispatch : stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
+    (found : prog.fns sym = some fn) : internalCallCompatible fnTy fn = true := by
+  cases h : internalCallCompatible fnTy fn with
+  | true => rfl
+  | false =>
+    exact False.elim (safe .ub (.tail (.refl _) (.call_internal_ub dispatch found (by simp [coerceInternalArgs, h]))) rfl)
+
 theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {s : RunState}
     {sym : String} {fnTy : CTy} {fn : FnDef} {argVals : List (Val × CTy)} {coerced : List Val}
