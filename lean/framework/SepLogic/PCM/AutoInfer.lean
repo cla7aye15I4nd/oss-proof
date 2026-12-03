@@ -1,0 +1,864 @@
+import SepLogic.PCM.AutoSegment
+
+/-!
+# Footprint Inference for Loop-Free Functions (`SepLogic.PCM.AutoInfer`)
+
+`pcm_infer_fn f` (with `f` the `FnDef` of a function, `<tu>_fn_<name>` as the C DSL defines it)
+infers the memory footprint of a loop-free function body and prints a specification and its
+proof as Lean source.
+
+The footprint is a tree of *nodes*, each a block the specification owns cells in:
+
+- a pointer parameter `i`: ghosts `b<i>`, `o<i>`, the argument is `.ptr b<i> (Int64.ofInt o<i>)`;
+- the pointee of a pointer cell `c` that the body dereferences (`p->q->x`, `p->buf[2]`): ghosts
+  `b<d>`, `o<d>`, and the cell holds `.ptr b<d> (Int64.ofInt o<d>)` instead of an opaque value;
+- a global or function-local static variable `x`: a block `b<d>` that is a variable of the
+  theorem, with the hypothesis `(prog.fnStatics f ++ prog.globalEnv).lookup "x" = some (b<d>, ty)`
+  (`ty` is the declared type, completed by its initialiser, as `initProg` allocates it); its
+  cells are at fixed offsets.
+
+On each node a list of cells `(offset, type, mode)`, with mode `read` (`PointsTo`, any fraction),
+`rw` (`PointsToRW`) or `any` (`PointsToAny`, writable and possibly uninitialised). Every node with
+an offset ghost `o` carries `o + (largest cell offset) < ptrDiffLimit`.
+
+1. The specification is rendered as text from the current footprint, with the struct layout
+   facts (`fieldLayout? prog.tags (.structTy "S") "f" = some (off, ty)`), the enumeration
+   constants (`enumConst? prog.tags "X" = some i` and `… .lookup "X" = none`) and the global
+   lookup facts the theorem assumes. The text is elaborated as written.
+2. The proof runs `pcm_run`. Where a goal is stuck, the step is retried once with the frame
+   solver watched: the atom it could not find in the current assertion is recorded. A missing
+   cell of a node is added (or its mode widened); a dereferenced value that is the ghost value
+   of a pointer cell makes that cell's pointee a new node; a missing layout fact or enumeration
+   constant is computed from the function's own translation unit (`<tu>.items`); a name that is
+   a global or static variable of that unit becomes a global node; and the run starts again.
+3. When no goal is left, the exact text is elaborated once more and printed. Anything else ends
+   the inference with one line `PCM_INFER_FAILED fn=… at=… reason=…` and no source.
+
+The printed specification is deliberately modest: every pointer the specification dereferences
+(a pointer argument, or a pointer stored in a cell) is assumed non-NULL and pointing into a valid
+block, and distinct pointer cells are assumed to point at disjoint cells (they are separate atoms
+of a separating conjunction); it is not a hostile-input contract. The postcondition only says
+that the result is canonical (`⌜PCMRetCanon retTy rv⌝`, which in this affine logic is the same as
+`⌜…⌝ ∗ (fun _ => True)`); the footprint is not handed back.
+
+The new cell's mode follows the atom the step asked for: a read asks for `PointsTo` (then
+`PointsToRW`), a store for `PointsToRW` (then `PointsToAny`). A new cell is `read` if a read was
+asked for and `any` if only a store was; a `read` cell that is stored to, or an `any` cell that is
+read before it is stored to, becomes `rw`.
+
+Not handled (the inference stops there): calls, loops, `_Bool` parameters and `_Bool` cells (the
+engine has no scalar kind for `_Bool`: `PCMBodyValid.enter` needs every parameter scalar and
+`PointsTo` encodes scalars only), bit-field members, struct members reached through `.`,
+non-scalar cells (a whole struct or array), an index that is not a literal, a pointer that is
+computed or merged at a join before it is dereferenced, and every side condition the
+single-step engine cannot discharge by itself.
+-/
+
+namespace SepLogic.PCM
+
+namespace Infer
+
+open Lean Meta Elab Tactic Command
+
+/-! ## 1. Watching the frame solver -/
+
+/-- A required atom the frame solver could not find, as the stepper asked for it. -/
+structure Miss where
+  head : Name
+  /-- The user name of the block variable, if the block is a variable. -/
+  block : Option Name
+  off : Expr
+  ty : Expr
+  deriving Inhabited
+
+initialize recording : IO.Ref Bool ← IO.mkRef false
+initialize misses : IO.Ref (Array Miss) ← IO.mkRef #[]
+
+/-- The block, offset and type arguments of a cell atom. -/
+def cellArgs? (e : Expr) : Option (Name × Expr × Expr × Expr) :=
+  let e := e.consumeMData
+  let a := e.getAppArgs
+  if e.isAppOfArity ``SepLogic.PCM.PointsTo 6 then some (``SepLogic.PCM.PointsTo, a[1]!, a[2]!, a[4]!)
+  else if e.isAppOfArity ``SepLogic.PCM.PointsToRW 5 then
+    some (``SepLogic.PCM.PointsToRW, a[1]!, a[2]!, a[3]!)
+  else if e.isAppOfArity ``SepLogic.PCM.PointsToAny 4 then
+    some (``SepLogic.PCM.PointsToAny, a[1]!, a[2]!, a[3]!)
+  else none
+
+/-- On `P ⊢ Q ∗ ?F`, find the first atom of `Q` that the frame solver cannot take from `P`. -/
+def firstMissing (g : MVarId) : MetaM (Option Expr) := g.withContext do
+  let t ← instantiateMVars (← g.getType)
+  unless t.isAppOfArity ``SepLogic.PCM.Entails 2 do return none
+  let lhs := t.appFn!.appArg!
+  let rhs ← instantiateMVars t.appArg!
+  unless rhs.isAppOfArity ``SepLogic.PCM.psep 2 do return none
+  let r1 ← instantiateMVars rhs.appFn!.appArg!
+  let r2 ← instantiateMVars rhs.appArg!
+  let q ← if r2.isMVar then pure r1 else if r1.isMVar then pure r2 else return none
+  let s ← saveState
+  try
+    let (ls, _) ← Solver.flatten lhs
+    let (qs, _) ← Solver.flatten q
+    let mut cur := ls
+    for a in qs do
+      match ← Solver.matchOneAtom cur a (keepDup := true) (allowUnify := true) with
+      | some (after, _) => cur := after
+      | none => return some (← instantiateMVars a)
+    return none
+  finally
+    s.restore
+
+/-- A second elaborator for `pcm_frame`: while `recording` is on it records the atom the frame
+solver will not find, then hands the goal to the real `pcm_frame`. -/
+@[tactic SepLogic.PCM.tacticPcm_frame] def watchFrame : Tactic := fun _ => do
+  if !(← recording.get) then throwUnsupportedSyntax
+  let g ← getMainGoal
+  if let some a ← (try firstMissing g catch _ => pure none) then
+    if let some (h, b, o, ty) := cellArgs? a then
+      let b ← instantiateMVars b
+      let block ← g.withContext do
+        if b.consumeMData.isFVar then pure (some (← b.consumeMData.fvarId!.getUserName))
+        else pure none
+      misses.modify (·.push { head := h, block, off := ← instantiateMVars o, ty := ← instantiateMVars ty })
+  throwUnsupportedSyntax
+
+/-! ## 2. Evaluating closed terms -/
+
+unsafe def evalCTyUnsafe (e : Expr) : MetaM C99.CTy := Meta.evalExpr C99.CTy (mkConst ``C99.CTy) e
+@[implemented_by evalCTyUnsafe] opaque evalCTy (e : Expr) : MetaM C99.CTy
+
+unsafe def evalFnDefUnsafe (e : Expr) : MetaM C99.FnDef := Meta.evalExpr C99.FnDef (mkConst ``C99.FnDef) e
+@[implemented_by evalFnDefUnsafe] opaque evalFnDef (e : Expr) : MetaM C99.FnDef
+
+unsafe def evalItemsUnsafe (e : Expr) : MetaM (List C99.TopItem) :=
+  Meta.evalExpr (List C99.TopItem) (mkApp (mkConst ``List [Level.zero]) (mkConst ``C99.TopItem)) e
+@[implemented_by evalItemsUnsafe] opaque evalItems (e : Expr) : MetaM (List C99.TopItem)
+
+unsafe def evalIntUnsafe (e : Expr) : MetaM Int := Meta.evalExpr Int (mkConst ``Int) e
+@[implemented_by evalIntUnsafe] opaque evalInt (e : Expr) : MetaM Int
+
+/-! ## 3. Printing types -/
+
+def intKindSrc : Machine.IntKind → String
+  | .i8 => ".i8" | .u8 => ".u8" | .i16 => ".i16" | .u16 => ".u16"
+  | .i32 => ".i32" | .u32 => ".u32" | .i64 => ".i64" | .u64 => ".u64"
+
+def floatKindSrc : C99.FloatKind → String
+  | .f32 => ".f32" | .f64 => ".f64" | .f80 => ".f80"
+
+/-- A type as Lean source, in dot notation (the expected type is always `CTy`). -/
+partial def ctySrc : C99.CTy → String
+  | .void => ".void"
+  | .int k => s!"(.int {intKindSrc k})"
+  | .const_ t => s!"(.const_ {ctySrc t})"
+  | .ptr t => s!"(.ptr {ctySrc t})"
+  | .array e none => s!"(.array {ctySrc e} none)"
+  | .array e (some n) => s!"(.array {ctySrc e} (some {n}))"
+  | .structTy s => s!"(.structTy {s.quote})"
+  | .unionTy s => s!"(.unionTy {s.quote})"
+  | .anonStruct fs => s!"(.anonStruct {fieldsSrc fs})"
+  | .anonUnion fs => s!"(.anonUnion {fieldsSrc fs})"
+  | .enumTy s u => s!"(.enumTy {s.quote} {u})"
+  | .fnPtr r ps v => s!"(.fnPtr {ctySrc r} [{", ".intercalate (ps.map ctySrc)}] {v})"
+  | .vaList => ".vaList"
+  | .typedef n t => s!"(.typedef {n.quote} {ctySrc t})"
+  | .bitField b w s => s!"(.bitField {ctySrc b} {w} {s})"
+  | .bool => ".bool"
+  | .flt k => s!"(.flt {floatKindSrc k})"
+  | .aligned n t => s!"(.aligned {n} {ctySrc t})"
+  | .atomic t => s!"(.atomic {ctySrc t})"
+  | .int128 s => s!"(.int128 {s})"
+  | .vector e n => s!"(.vector {ctySrc e} {n})"
+where
+  fieldsSrc (fs : List (String × C99.CTy)) : String :=
+    "[" ++ ", ".intercalate (fs.map fun (n, t) => s!"({n.quote}, {ctySrc t})") ++ "]"
+
+/-- The integer kind a value of this type is stored as, if it is an integer. -/
+def intKindOf? (ty : C99.CTy) : Option Machine.IntKind :=
+  match C99.Logic.scalarKind? ty with
+  | some (.int k) => some k
+  | _ => none
+
+/-! ## 4. The footprint and its rendering -/
+
+inductive Mode where
+  | read | rw | any
+  deriving BEq, Inhabited, Repr
+
+/-- A node of the footprint tree: a block (and a base offset in it) whose cells the
+specification owns. Node `d` has the block `b<d>`. -/
+inductive Node where
+  /-- Parameter `i` (node `i`). A pointer parameter has the offset ghost `o<i>`; a parameter
+  that is not a pointer has no cells. -/
+  | param (i : Nat)
+  /-- The block the pointer stored in cell `c` points into; it has the offset ghost `o<d>`. -/
+  | pointee (c : Nat)
+  /-- The block of the global or static variable `x` of type `ty`; its cells are at fixed
+  offsets, and the block is a variable of the theorem. -/
+  | global (x : String) (ty : C99.CTy)
+  deriving Inhabited
+
+structure Cell where
+  node : Nat
+  off : Nat
+  ty : C99.CTy
+  mode : Mode
+  /-- The node this pointer cell points into, if the body dereferences the pointer. -/
+  pointee : Option Nat := none
+  deriving Inhabited
+
+structure Layout where
+  sty : C99.CTy
+  field : String
+  off : Nat
+  fty : C99.CTy
+
+/-- What a parameter is, for the specification. -/
+inductive ParamKind where
+  | ptr
+  | int (k : Machine.IntKind)
+  | other
+  deriving Inhabited
+
+structure Footprint where
+  nodes : Array Node := #[]
+  /-- The cells; a cell's index is its identity (its value ghost is `v<index>`). -/
+  cells : Array Cell := #[]
+  layouts : Array Layout := #[]
+  /-- Enumeration constants the body uses, with their values. -/
+  enums : Array (String × Int) := #[]
+  /-- The weak postcondition leaves `… ⊢ fun _ => True` goals after `pcm_run`. -/
+  closeTrue : Bool := false
+  /-- Offsets a node's pointer must stay below the limit with even where no cell is owned
+  (`&p->f`, or a field whose cell is not read yet): `(node, offset)`. -/
+  reach : Array (Nat × Nat) := #[]
+
+structure FnInfo where
+  /-- The `FnDef` constant. -/
+  fnConst : Name
+  /-- The C name. -/
+  cName : String
+  params : Array ParamKind
+  isVoid : Bool
+  specName : Name
+  thmName : Name
+
+/-- The projection of component `j` of a right-nested tuple of `n` components. -/
+def projSrc (n j : Nat) : String :=
+  if n == 1 then "g"
+  else if j + 1 == n then "g" ++ String.join (List.replicate j ".2")
+  else "g" ++ String.join (List.replicate j ".2") ++ ".1"
+
+def Footprint.isGlobal (fp : Footprint) (d : Nat) : Bool :=
+  match fp.nodes[d]? with
+  | some (.global ..) => true
+  | _ => false
+
+/-- Does node `d` have the ghosts `b<d>`, `o<d>` (a pointer parameter or a pointee)? -/
+def hasOffset (fi : FnInfo) (fp : Footprint) (d : Nat) : Bool :=
+  match fp.nodes[d]? with
+  | some (.param i) => (fi.params[i]? matches some .ptr)
+  | some (.pointee _) => true
+  | _ => false
+
+/-- Is node `d` a pointee or a parameter (the nodes with an offset ghost, if a pointer)? -/
+def hasOffsetNode (fp : Footprint) (d : Nat) : Bool :=
+  match fp.nodes[d]? with
+  | some (.global ..) | none => false
+  | _ => true
+
+/-- The cells with their indices, by node and offset. -/
+def sortedCells (fp : Footprint) : Array (Nat × Cell) :=
+  (fp.cells.mapIdx fun i c => (i, c)).qsort fun (_, a) (_, b) =>
+    a.node < b.node || (a.node == b.node && a.off < b.off)
+
+/-- The global nodes: `(node, name, type)`. -/
+def globalsOf (fp : Footprint) : Array (Nat × String × C99.CTy) := Id.run do
+  let mut out := #[]
+  for d in [0:fp.nodes.size] do
+    if let .global x ty := fp.nodes[d]! then out := out.push (d, x, ty)
+  return out
+
+/-- The ghost components: `(name, type)`. -/
+def ghostComps (fi : FnInfo) (fp : Footprint) : Array (String × String) := Id.run do
+  let mut cs : Array (String × String) := #[]
+  for d in [0:fp.nodes.size] do
+    match fp.nodes[d]! with
+    | .param i =>
+      match fi.params[i]! with
+      | .ptr => cs := cs.push (s!"b{d}", "BlockId") |>.push (s!"o{d}", "Nat")
+      | .int k => cs := cs.push (s!"x{d}", s!"BitVec {k.bits}")
+      | .other => cs := cs.push (s!"x{d}", "Val")
+    | .pointee _ => cs := cs.push (s!"b{d}", "BlockId") |>.push (s!"o{d}", "Nat")
+    | .global .. => pure ()
+  let cells := sortedCells fp
+  if cells.any (·.2.mode == .read) then cs := cs.push ("q", "Frac")
+  for (ci, c) in cells do
+    if c.mode != .any && c.pointee.isNone then
+      let ty := match intKindOf? c.ty with
+        | some k => s!"BitVec {k.bits}"
+        | none => "Val"
+      cs := cs.push (s!"v{ci}", ty)
+  return cs
+
+/-- The source of the specification and of the theorem, and its tactic proof lines. -/
+def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
+  let comps := ghostComps fi fp
+  let n := comps.size
+  let idx (nm : String) : String :=
+    match comps.findIdx? (·.1 == nm) with
+    | some j => projSrc n j
+    | none => nm
+  let cells := sortedCells fp
+  let globals := globalsOf fp
+  -- the pure part
+  let mut args : Array String := #[]
+  for i in [0:fi.params.size] do
+    match fi.params[i]! with
+    | .ptr => args := args.push s!".ptr {idx s!"b{i}"} (Int64.ofInt ({idx s!"o{i}"} : Int))"
+    | .int k => args := args.push s!".int {intKindSrc k} {idx s!"x{i}"}"
+    | .other => args := args.push (idx s!"x{i}")
+  let mut lims : Array String := #[]
+  for d in [0:fp.nodes.size] do
+    if hasOffset fi fp d then
+      -- every pointer the body dereferences points into its block (`p->f` needs
+      -- `o < ptrDiffLimit` even before a cell is owned there)
+      let mx := ((cells.filter (·.2.node == d)).map (·.2.off)).foldl max 0
+      let mx := ((fp.reach.filter (·.1 == d)).map (·.2)).foldl max mx
+      lims := lims.push <|
+        if mx == 0 then s!"{idx s!"o{d}"} < ptrDiffLimit"
+        else s!"{idx s!"o{d}"} + {mx} < ptrDiffLimit"
+  let pure := "⌜" ++ " ∧ ".intercalate (#[s!"args = [{", ".intercalate args.toList}]"] ++ lims).toList ++ "⌝"
+  -- the atoms
+  let mut atoms : Array String := #[]
+  for (ci, c) in cells do
+    let b := idx s!"b{c.node}"
+    let o := if fp.isGlobal c.node then s!"{c.off}" else s!"({idx s!"o{c.node}"} + {c.off})"
+    let val : String := match c.pointee with
+      | some d => s!"(.ptr {idx s!"b{d}"} (Int64.ofInt ({idx s!"o{d}"} : Int)))"
+      | none => match intKindOf? c.ty with
+        | some k => s!"(.int {intKindSrc k} {idx s!"v{ci}"})"
+        | none => idx s!"v{ci}"
+    match c.mode with
+    | .read => atoms := atoms.push s!"PointsTo tags {b} {o} {idx "q"} {ctySrc c.ty} {val}"
+    | .rw => atoms := atoms.push s!"PointsToRW tags {b} {o} {ctySrc c.ty} {val}"
+    | .any => atoms := atoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
+  let fnS := fi.fnConst.toString
+  let ghostLine := if n == 0 then "" else
+    s!"  ghost := {" × ".intercalate (comps.map (·.2)).toList}\n"
+  let gVar := if n == 0 then "_" else "g"
+  -- with a pointer parameter or an atom the proof destructures the pure part, which needs
+  -- `⌜…⌝ ∗ R`
+  let hasPtr := fi.params.any fun | .ptr => true | _ => false
+  let hasHeap := hasPtr || !atoms.isEmpty
+  let heap := if atoms.isEmpty then #["pemp"] else atoms
+  let preBody := if !hasHeap then pure
+    else pure ++ " ∗\n    " ++ " ∗\n    ".intercalate heap.toList
+  -- pure only: the logic is affine, so this is `⌜…⌝ ∗ (fun _ => True)`, and the stepper
+  -- closes it where the function returns (`PCMSt.intro_pure_only`)
+  let post := s!"fun _ _ rv => ⌜PCMRetCanon {fnS}.retTy rv⌝"
+  let tagsVar := if atoms.isEmpty then "_tags" else "tags"
+  let globalBinders := String.join (globals.toList.map fun (d, _, _) =>
+    if cells.any (·.2.node == d) then s!" (b{d} : BlockId)" else s!" (_b{d} : BlockId)")
+  let doc := s!"/-- `{fi.cName}`: footprint inferred by `pcm_infer_fn`.\n\n" ++
+    "Precondition: every pointer the specification dereferences (an argument, or a pointer stored in\n" ++
+    "a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is\n" ++
+    "not a hostile-input contract), and the cells below are owned there, disjoint from each other:\n" ++
+    "`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly\n" ++
+    "uninitialised. The postcondition is weak: it says only that the result is canonical and does\n" ++
+    "not hand the footprint back. -/\n"
+  let spec := doc ++ s!"def {fi.specName} ({tagsVar} : TypeEnv){globalBinders} : PCMFnSpec where\n" ++
+    s!"  paramTys := {fnS}.params.map (·.ty)\n" ++
+    s!"  retTy := {fnS}.retTy\n" ++ ghostLine ++
+    s!"  pre := fun {gVar} args =>\n    {preBody}\n" ++
+    s!"  post := {post}\n"
+  let intSrc (i : Int) : String := if i < 0 then s!"({i})" else s!"{i}"
+  let hyps := fp.layouts.mapIdx (fun k l =>
+    s!"\n    (hfl{k} : fieldLayout? prog.tags {ctySrc l.sty} {l.field.quote} = some ({l.off}, {ctySrc l.fty}))") ++
+    fp.enums.mapIdx (fun k (x, i) =>
+      s!"\n    (hen{k} : enumConst? prog.tags {x.quote} = some {intSrc i})" ++
+      s!"\n    (hgl{k} : (prog.fnStatics {fi.cName.quote} ++ prog.globalEnv).lookup {x.quote} = none)") ++
+    globals.map (fun (d, x, ty) =>
+      s!"\n    (hgv{d} : (prog.fnStatics {fi.cName.quote} ++ prog.globalEnv).lookup {x.quote} = some (b{d}, {ctySrc ty}))")
+  let blockBinders := String.join (globals.toList.map fun (d, _, _) => s!" \{b{d} : BlockId}")
+  let specArgs := String.join (globals.toList.map fun (d, _, _) => s!" b{d}")
+  let stmt := s!"theorem {fi.thmName} \{prog : Prog} \{cfg : PointerConfig} \{ext : ExtHandler} \{n : Nat}" ++
+    blockBinders ++ String.join hyps.toList ++ " :\n" ++
+    s!"    PCMBodyValid prog cfg ext n {fi.cName.quote} {fnS} ({fi.specName} prog.tags{specArgs}) := by\n"
+  let mut tac : Array String := #["pcm_enter"]
+  if hasHeap then
+    -- the ghosts of integer parameters are not needed by the proof; a single ghost is `_g`
+    if n ≥ 2 then
+      let pnames := comps.map fun (nm, _) => if nm.startsWith "x" then "_" ++ nm else nm
+      tac := tac.push s!"rcases _g with ⟨{", ".intercalate pnames.toList}⟩"
+    let np := fi.params.size
+    let heq := if np == 0 then "_heq" else "heq"
+    let limNames := (List.range lims.size).map (s!"_hlim{·}")
+    let pureP := if limNames.isEmpty then heq else s!"⟨{", ".intercalate (heq :: limNames)}⟩"
+    tac := tac.push s!"have ⟨{pureP}, _hSt⟩ := _hSt.elim_pure_sep_right"
+    -- with one ghost there is no projection to reduce
+    if n ≥ 2 then
+      let hs := if np == 0 then "_hSt" :: limNames else "heq" :: "_hSt" :: limNames
+      tac := tac.push s!"dsimp only at {" ".intercalate hs}"
+    -- one equation per argument; the pointer ones are substituted
+    for i in [0:np] do
+      let rest := if i + 1 == np then "_" else "heq"
+      tac := tac.push s!"injection heq with _ha{i} {rest}"
+    for i in [0:np] do
+      if let .ptr := fi.params[i]! then tac := tac.push s!"subst _ha{i}"
+  tac := tac.push "pcm_run"
+  if probe then tac := tac.push "pcm_infer_probe"
+  else if fp.closeTrue then tac := tac.push "all_goals exact fun _ _ => trivial"
+  let proof := String.join (tac.toList.map (s!"  {·}\n"))
+  return "section\n\nopen C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM\n\n" ++
+    spec ++ "\n" ++ stmt ++ proof ++ "\nend\n"
+
+/-! ## 5. The probe: what the first stuck goal needs -/
+
+/-- The node of a block variable `b<d>`. -/
+def nodeOfBlock? (nm : Name) : Option Nat :=
+  let s := nm.toString
+  if s.startsWith "b" then (s.drop 1).toString.toNat? else none
+
+/-- The offset `k` of `o<d> + k` (or `o<d>`, `o<d> + i * sz`, or a closed offset of a global). -/
+def offsetOf? (d : Nat) (off : Expr) : MetaM (Option Nat) := do
+  let off ← instantiateMVars off
+  if off.hasMVar then return none
+  let oName := Name.mkSimple s!"o{d}"
+  -- the offset variable is the only free variable allowed
+  let mut bad := false
+  let mut oFVar : Option Expr := none
+  for f in (collectFVars {} off).fvarIds do
+    match (← getLCtx).find? f with
+    | some dcl => if dcl.userName == oName then oFVar := some (mkFVar f) else bad := true
+    | none => bad := true
+  if bad then return none
+  let e := match oFVar with
+    | some fv => off.replaceFVar fv (mkNatLit 0)
+    | none => off
+  if let some k ← (evalNat e).run then return some k
+  let e' ← whnf e
+  return e'.rawNatLit?
+
+
+structure ProbeStuck where
+  pos : String
+  stepError : String := ""
+  /-- The missing cells: `(node, offset, type, atom head)`. -/
+  cells : Array (Nat × Nat × C99.CTy × Name) := #[]
+  /-- At `p->f` with `p` a pointer to a value of type `sty`: `(sty.unqual, f)`. -/
+  arrow? : Option (C99.CTy × String) := none
+  /-- At `p->f`, the node `p` points into and the offset `k` of `p` (`.ptr b<d> (o<d> + k)`),
+  if it is a node's pointer. -/
+  arrowNode? : Option (Nat × Nat) := none
+  /-- The pointer being dereferenced is not `.ptr b<d> _` of a node's block. -/
+  foreignPtr : Bool := false
+  /-- The cell `(node, offset)` that holds that pointer in the current assertion, if any. -/
+  derefCell? : Option (Nat × Nat) := none
+  /-- That pointer, printed. -/
+  derefSrc : String := ""
+  /-- The step evaluates the name `x` (a local, a global or an enumeration constant). -/
+  var? : Option String := none
+
+inductive ProbeResult where
+  | none
+  | done (closeTrue : Bool)
+  | stuck (s : ProbeStuck)
+
+instance : Inhabited ProbeResult := ⟨.none⟩
+
+initialize probeOut : IO.Ref ProbeResult ← IO.mkRef .none
+
+/-- Close a goal `P ⊢ fun _ => True` left by the weak postcondition. -/
+def closeTrue (g : MVarId) : TacticM Bool := do
+  let s ← saveState
+  try
+    setGoals [g]
+    Tactic.withoutRecover <| Term.withoutErrToSorry <|
+      evalTactic (← `(tactic| exact fun _ _ => trivial))
+    return (← getGoals).isEmpty
+  catch _ =>
+    s.restore
+    return false
+
+/-- Is the value a pointer `.ptr b _` with `b` a variable named `b<d>` (a node's block)? -/
+def isNodePtr (v : Expr) : MetaM Bool := do
+  let v := (← instantiateMVars v).consumeMData
+  unless v.isAppOfArity ``Machine.Val.ptr 2 do return false
+  let b := v.getAppArgs[0]!.consumeMData
+  unless b.isFVar do return false
+  let nm := (← b.fvarId!.getUserName).toString
+  return nm.startsWith "b" && (nm.drop 1).all Char.isDigit && nm.length > 1
+
+/-- The cell atoms in an assertion: `(block, offset, value)`. -/
+partial def cellAtoms (e : Expr) (acc : Array (Expr × Expr × Expr) := #[]) :
+    Array (Expr × Expr × Expr) :=
+  let e := e.consumeMData
+  let a := e.getAppArgs
+  if e.isAppOfArity ``SepLogic.PCM.PointsTo 6 then acc.push (a[1]!, a[2]!, a[5]!)
+  else if e.isAppOfArity ``SepLogic.PCM.PointsToRW 5 then acc.push (a[1]!, a[2]!, a[4]!)
+  else if e.isApp then a.foldl (fun acc x => cellAtoms x acc) (cellAtoms e.getAppFn acc)
+  else acc
+
+/-- The offset `k` of a pointer offset `Int64.ofInt (o<d> + k)` of node `d`. -/
+def ptrOffset? (d : Nat) (off : Expr) : MetaM (Option Nat) := do
+  let off := (← instantiateMVars off).consumeMData
+  unless off.isAppOfArity ``Int64.ofInt 1 do return none
+  let e := off.appArg!
+  if e.hasMVar then return none
+  let oName := Name.mkSimple s!"o{d}"
+  let mut e := e
+  for f in (collectFVars {} e).fvarIds do
+    match (← getLCtx).find? f with
+    | some dcl => if dcl.userName == oName then e := e.replaceFVar (mkFVar f) (mkNatLit 0) else return none
+    | none => return none
+  let some k ← (try some <$> evalInt e catch _ => pure none) | return none
+  return if k ≥ 0 then some k.toNat else none
+
+/-- Record a dereferenced value that is not a node's pointer, and find the cell of a node that
+holds it in an assertion of the context (the opaque ghost value of a pointer cell, or what a
+`NULL` test split it into). -/
+def foreign (res : ProbeStuck) (v : Expr) : MetaM ProbeStuck := do
+  let v := (← instantiateMVars v).consumeMData
+  let src := (toString (← ppExpr v)).replace "\n" " "
+  let src := if src.length > 80 then (src.take 80).toString ++ "…" else src
+  let mut cell? : Option (Nat × Nat) := none
+  for dcl in ← getLCtx do
+    if dcl.isImplementationDetail || cell?.isSome then continue
+    let t ← instantiateMVars dcl.type
+    unless t.isAppOf ``SepLogic.PCM.PCMSt do continue
+    for (b, o, val) in cellAtoms t do
+      if cell?.isSome then break
+      unless val.consumeMData == v do continue
+      let b := b.consumeMData
+      unless b.isFVar do continue
+      let some d := nodeOfBlock? (← b.fvarId!.getUserName) | continue
+      if let some k ← offsetOf? d o then cell? := some (d, k)
+  return { res with foreignPtr := true, derefCell? := cell?, derefSrc := src }
+
+def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
+  let some v ← Seg.viewWP? (← g.getType) |
+    let t ← instantiateMVars (← g.getType)
+    return { pos := s!"side goal {t.getAppFn.constName?.getD `unknown}" }
+  let pos := Seg.describeCtrl v.ctrl
+  let mut res : ProbeStuck := { pos }
+  -- the pending frame and the value it is applied to
+  if v.ctrl.isAppOfArity ``C99.Sem.Control.expr 3 then
+    let es := v.ctrl.getAppArgs[0]!.consumeMData
+    if es.isAppOfArity ``C99.Sem.ExprState.eval 3 then
+      let e := (← instantiateMVars es.getAppArgs[1]!).consumeMData
+      if e.isAppOfArity ``C99.CExpr.var 1 then
+        if let .lit (.strVal x) := e.appArg!.consumeMData then res := { res with var? := some x }
+    if es.isAppOfArity ``C99.Sem.ExprState.ret 2 then
+      let er := (← instantiateMVars es.getAppArgs[0]!).consumeMData
+      let fs := (← instantiateMVars es.getAppArgs[1]!).consumeMData
+      if fs.isAppOfArity ``List.cons 3 && er.isAppOfArity ``C99.Sem.ExprRes.rval 2 then
+        let f := fs.getAppArgs[1]!.consumeMData
+        let val := er.getAppArgs[0]!
+        let isDerefLike := f.isAppOf ``C99.Sem.ExprFrame.arrowF || f.isAppOf ``C99.Sem.ExprFrame.derefF
+        if isDerefLike && !(← isNodePtr val) then res ← foreign res val
+        if ← isNodePtr val then
+          let pa := (← instantiateMVars val).consumeMData.getAppArgs
+          if let some d := nodeOfBlock? (← pa[0]!.consumeMData.fvarId!.getUserName) then
+            if let some k ← ptrOffset? d pa[1]! then res := { res with arrowNode? := some (d, k) }
+        if f.isAppOfArity ``C99.Sem.ExprFrame.arrowF 2 then
+          if let some fld := (Seg.strArgs f)[0]? then
+            let pty ← instantiateMVars er.getAppArgs[1]!
+            if !pty.hasMVar && !pty.hasFVar then
+              if let some ptyV ← (try some <$> evalCTy pty catch _ => pure none) then
+                if let .ptr sty := C99.CTy.unqual ptyV then
+                  res := { res with arrow? := some (C99.CTy.unqual sty, fld) }
+      if fs.isAppOfArity ``List.cons 3 then
+        let f := fs.getAppArgs[1]!.consumeMData
+        if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF then
+          let base := f.getAppArgs[1]!
+          if !(← isNodePtr base) then res ← foreign res base
+  -- retry the step with the frame solver watched
+  misses.set #[]
+  let s ← saveState
+  let err ← try
+      recording.set true
+      let g' ← Seg.promoteFieldFacts g
+      setGoals [g']
+      let before := (← Core.getMessageLog).toList.length
+      Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← `(tactic| pcm_step))
+      -- a step can succeed while a nested side proof logs its error
+      let logged := (← Core.getMessageLog).toList.drop before |>.filter (·.severity == .error)
+      match logged with
+      | m :: _ => pure s!"the step logs: {← m.data.toString}"
+      | [] => pure "the step succeeded when retried"
+    catch e => e.toMessageData.toString
+    finally recording.set false
+  s.restore
+  let mut cells : Array (Nat × Nat × C99.CTy × Name) := #[]
+  for m in ← misses.get do
+    let some b := m.block | continue
+    let some d := nodeOfBlock? b | continue
+    let some k ← offsetOf? d m.off | continue
+    let ty ← instantiateMVars m.ty
+    if ty.hasMVar || ty.hasFVar then continue
+    let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
+    cells := cells.push (d, k, cty, m.head)
+  return { res with stepError := err, cells }
+
+/-- Run after `pcm_run` by the inference: closes the goals the weak postcondition leaves and
+reports the first goal that is still open. -/
+elab "pcm_infer_probe" : tactic => do
+  let gs ← getGoals
+  let mut rest : List MVarId := []
+  let mut closed := false
+  for g in gs do
+    if ← g.isAssigned then continue
+    if ← closeTrue g then closed := true else rest := rest ++ [g]
+  match rest with
+  | [] =>
+    probeOut.set (.done closed)
+    setGoals []
+  | g :: _ =>
+    let st ← analyse g
+    probeOut.set (.stuck st)
+    throwError "pcm_infer_probe: stuck"
+
+/-! ## 6. The command -/
+
+/-- Elaborate a text of commands in the current scope; the state is restored afterwards.
+Returns the error and warning messages. -/
+def elabText (text : String) : CommandElabM (Array String) := do
+  let saved ← get
+  modify fun s => { s with messages := {} }
+  let ictx := Parser.mkInputContext text "<pcm_infer_fn>"
+  let parseMsgs ← try
+      withScope (fun sc => { sc with opts := Elab.async.set sc.opts false }) do
+        let mut mps : Parser.ModuleParserState := {}
+        let mut parseMsgs : MessageLog := {}
+        repeat
+          let scope ← getScope
+          let pmctx : Parser.ParserModuleContext :=
+            { env := ← getEnv, options := scope.opts, currNamespace := scope.currNamespace,
+              openDecls := scope.openDecls }
+          let (cmd, mps', msgs') := Parser.parseCommand ictx pmctx mps parseMsgs
+          mps := mps'
+          parseMsgs := msgs'
+          if Parser.isTerminalCommand cmd then break
+          elabCommand cmd
+        pure parseMsgs
+    catch e =>
+      logError e.toMessageData
+      pure {}
+  let msgs := (← get).messages.toList ++ parseMsgs.toList
+  let mut out : Array String := #[]
+  for m in msgs do
+    if m.severity == .error || m.severity == .warning then
+      out := out.push (← m.data.toString)
+  set saved
+  return out
+
+/-- The first lines of a message, on one line (for reports). -/
+def firstLine (s : String) : String :=
+  let ls := (s.splitOn "\n").map (·.trimAscii.toString) |>.filter (!·.isEmpty)
+  -- metavariable numbers change with every run: leave them out
+  let ls := (ls.take 3).map fun l =>
+    " ".intercalate ((l.splitOn " ").filter (!·.startsWith "?m."))
+  let l := " ".intercalate ls
+  if l.length > 200 then (l.take 200).toString else l
+
+/-- What the translation unit says about names. -/
+structure UnitInfo where
+  tags? : Option C99.TypeEnv := none
+  /-- Global variables of the unit with their allocated types, then the extern declarations. -/
+  globals : List (String × C99.CTy) := []
+  /-- Functions defined or declared in the unit. -/
+  fns : List String := []
+
+/-- Short reason for a step that cannot be repaired by a cell or a layout fact. -/
+def classify (st : ProbeStuck) : String :=
+  let has (s : String) := (st.pos.splitOn s).length > 1
+  if st.foreignPtr then
+    s!"dereferenced pointer is not in the footprint (computed, or merged at a join): {st.derefSrc}"
+  else if has "callFnF" || has "callArgF" then "call: " ++ firstLine st.stepError
+  else if has "under indexIdxF" && st.cells.isEmpty then
+    "index is not a literal (a cell atom needs a literal offset): " ++ firstLine st.stepError
+  else if has "whileStmt" || has "forStmt" || has "doWhileStmt" || has "forCond" ||
+      has "whileCond" then "loop: " ++ firstLine st.stepError
+  else "step failed: " ++ firstLine st.stepError
+
+/-- Turn a probe result into an update of the footprint, or a failure reason. -/
+def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
+    Except String Footprint := Id.run do
+  -- a dereferenced pointer that is the ghost value `v<c>` of a pointer cell: a new node
+  if st.foreignPtr then
+    if let some (nd, k) := st.derefCell? then
+      if let some ci := fp.cells.findIdx? (fun c => c.node == nd && c.off == k) then
+        let c := fp.cells[ci]!
+        if C99.Logic.scalarKind? c.ty matches some .ptr then
+          if c.pointee.isNone && c.mode != .any then
+            let d := fp.nodes.size
+            return .ok { fp with
+              nodes := fp.nodes.push (.pointee ci)
+              cells := fp.cells.set! ci { c with pointee := some d } }
+    return .error (classify st)
+  let found := st.cells
+  if let some (i, k, cty, _) := found[0]? then
+    if let .bitField .. := C99.CTy.unqual cty then
+      return .error s!"bit-field member (offset {k} of node {i}): the cell atoms hold scalars only"
+    if let .bool := C99.CTy.unqual cty then
+      return .error s!"_Bool cell (offset {k} of node {i}): no scalar kind for _Bool, so no PointsTo atom"
+    if C99.Logic.scalarKind? cty matches none then
+      return .error s!"cell of non-scalar type {ctySrc cty} (offset {k} of node {i})"
+    let heads := (found.filter fun (i', k', _, _) => i' == i && k' == k).map (·.2.2.2)
+    match fp.cells.findIdx? (fun c => c.node == i && c.off == k) with
+    | some ci =>
+      let c := fp.cells[ci]!
+      if !(c.ty == cty) && !(C99.CTy.unqual c.ty == C99.CTy.unqual cty) then
+        return .error s!"cell at offset {k} of node {i} needed with two types"
+      let widen := match c.mode with
+        | .read => heads.contains ``SepLogic.PCM.PointsToRW || heads.contains ``SepLogic.PCM.PointsToAny
+        | .any => heads.contains ``SepLogic.PCM.PointsTo || heads.contains ``SepLogic.PCM.PointsToRW
+        | .rw => false
+      if widen then
+        if c.pointee.isSome then
+          return .error s!"pointer cell at offset {k} of node {i} is dereferenced and stored to"
+        return .ok { fp with cells := fp.cells.set! ci { c with mode := .rw } }
+      return .error s!"cell at offset {k} of node {i} is owned but the step still fails: {firstLine st.stepError}"
+    | none =>
+      let mode :=
+        if heads.contains ``SepLogic.PCM.PointsTo then Mode.read
+        else if heads.contains ``SepLogic.PCM.PointsToAny then Mode.any
+        else Mode.rw
+      return .ok { fp with cells := fp.cells.push { node := i, off := k, ty := cty, mode } }
+  -- a layout fact
+  if let some (sty, fld) := st.arrow? then
+    if let some l := fp.layouts.find? (fun l => l.sty == sty && l.field == fld) then
+      -- the field's offset must be in reach of the node's pointer
+      if let some (d, k) := st.arrowNode? then
+        if hasOffsetNode fp d && !fp.reach.contains (d, k + l.off) &&
+            !fp.cells.any (fun c => c.node == d && c.off ≥ k + l.off) &&
+            !fp.reach.any (fun (d', r) => d' == d && r ≥ k + l.off) then
+          return .ok { fp with reach := fp.reach.push (d, k + l.off) }
+      return .error s!"layout of {fld} is assumed but the step still fails: {firstLine st.stepError}"
+    let some tags := ui.tags? | return .error "no translation unit to compute a layout from"
+    match C99.fieldLayout? tags sty fld with
+    | some (off, fty) =>
+      return .ok { fp with layouts := fp.layouts.push { sty, field := fld, off, fty } }
+    | none => return .error s!"no layout for field {fld}"
+  -- an enumeration constant or a global (a function name under a call frame is a call)
+  let isCall := (st.pos.splitOn "callFnF").length > 1 || (st.pos.splitOn "callArgF").length > 1
+  if let some x := st.var? then
+    if isCall then return .error (classify st)
+    if let some tags := ui.tags? then
+      if let some i := C99.Sem.enumConst? tags x then
+        if fp.enums.any (·.1 == x) then
+          return .error s!"enumeration constant {x} is assumed but the step still fails: {firstLine st.stepError}"
+        return .ok { fp with enums := fp.enums.push (x, i) }
+    if let some ty := ui.globals.lookup x then
+      if fp.nodes.any (fun | .global y _ => y == x | _ => false) then
+        return .error s!"global {x} is assumed but the step still fails: {firstLine st.stepError}"
+      return .ok { fp with nodes := fp.nodes.push (.global x ty) }
+    if ui.fns.contains x then
+      return .error s!"function designator {x} (not under a call): {firstLine st.stepError}"
+    return .error s!"reading name {x} (not an enumeration constant or a variable of the unit): {firstLine st.stepError}"
+  return .error (classify st)
+
+/-- On a failed inference, also print the last candidate (with `pcm_infer_probe` in its proof). -/
+register_option pcm.infer.debug : Bool := { defValue := false, descr := "print the last candidate of a failed pcm_infer_fn" }
+
+syntax (name := pcmInferFn) "pcm_infer_fn " ident (" as " ident)? : command
+
+/-- Run the elaboration of one candidate text and read the probe. -/
+def runOnce (text : String) : CommandElabM (ProbeResult × Array String) := do
+  probeOut.set .none
+  let errs ← elabText text
+  return (← probeOut.get, errs)
+
+/-- The variables a name can denote in the body of `fn`: its statics first (they come first in
+the environment the body starts with), then the unit's own globals with the type `initProg`
+allocates them with, then the extern declarations. -/
+def unitGlobals (items : List C99.TopItem) (fn : C99.FnDef) : List (String × C99.CTy) :=
+  let statics := (C99.Sem.collectFnStatics fn.body).map fun d =>
+    (d.name, C99.Sem.resolveDeclTy d.ty d.init?)
+  let own := (C99.Sem.tuOwnGlobals items).map fun (_, d) => (d.name, C99.Sem.resolveDeclTy d.ty d.init?)
+  let ext := items.filterMap fun
+    | .globalDecl _ d => some (d.name, C99.Sem.resolveDeclTy d.ty d.init?)
+    | _ => none
+  statics ++ own ++ ext
+
+/-- `pcm_infer_fn f [as thm]`: infer the footprint of the loop-free function `f` (a `FnDef`) and
+print a specification and its proof. -/
+@[command_elab pcmInferFn] def elabInferFn : CommandElab := fun stx => do
+  let fnId := stx[1]
+  let fnConst ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo fnId
+  let fnDef ← liftTermElabM <| evalFnDef (mkConst fnConst)
+  let cName := fnDef.name
+  let thmName : Name :=
+    if stx[2].getNumArgs > 0 then stx[2][1].getId else Name.mkSimple s!"{cName}_inferred"
+  let specName := thmName.appendAfter "_spec"
+  -- `_Bool` parameters: `PCMBodyValid.enter` needs `paramsAllScalar`
+  if let some p := fnDef.params.find? (fun p => C99.CTy.unqual p.ty matches .bool) then
+    logInfo m!"PCM_INFER_FAILED fn={cName} at=entry reason=_Bool parameter {p.name}: no scalar kind for _Bool (PCMBodyValid.enter needs every parameter scalar)"
+    return
+  let params := fnDef.params.toArray.map fun p =>
+    match C99.Logic.scalarKind? p.ty with
+    | some (.int k) => ParamKind.int k
+    | some .ptr => ParamKind.ptr
+    | _ => ParamKind.other
+  let isVoid := C99.CTy.unqual fnDef.retTy == .void
+  let fi : FnInfo := { fnConst, cName, params, isVoid, specName, thmName }
+  -- the translation unit: `<prefix>.<tu>_fn_<name>` was defined next to `<prefix>.<tu>`
+  let last := fnConst.getString!
+  let items? ← liftTermElabM do
+    match last.splitOn "_fn_" with
+    | tu :: _ :: _ =>
+      let tuConst := fnConst.getPrefix ++ Name.mkSimple tu
+      if (← getEnv).contains tuConst then
+        try some <$> evalItems (mkApp (mkConst ``C99.TU.items) (mkConst tuConst))
+        catch _ => pure none
+      else pure none
+    | _ => pure none
+  let ui : UnitInfo := match items? with
+    | some items =>
+      { tags? := some (C99.collectTagEnv items), globals := unitGlobals items fnDef
+        fns := items.filterMap fun
+          | .fnDef f => some f.name
+          | .fnProto _ _ nm _ _ => some nm
+          | _ => none }
+    | none => {}
+  let mut fp : Footprint := { nodes := (Array.range params.size).map Node.param }
+  let mut runs := 0
+  let mut result : Except String Footprint := .error "run limit (40) reached"
+  let mut stuckAt := "-"
+  while runs < 40 do
+    runs := runs + 1
+    let text := render fi fp true
+    let (pr, errs) ← runOnce text
+    match pr with
+    | .done ct =>
+      result := .ok { fp with closeTrue := ct }
+      break
+    | .none =>
+      stuckAt := "elaboration"
+      result := .error s!"the candidate did not elaborate: {firstLine (errs[0]?.getD "")}"
+      break
+    | .stuck st =>
+      stuckAt := st.pos
+      match update ui fp st with
+      | .ok fp' => fp := fp'
+      | .error e =>
+        result := .error e
+        break
+  match result with
+  | .error reason =>
+    logInfo m!"PCM_INFER_FAILED fn={cName} at={stuckAt} reason={reason}"
+    if pcm.infer.debug.get (← getOptions) then
+      logInfo m!"PCM_INFER_LAST_CANDIDATE\n{render fi fp true}"
+  | .ok fpDone =>
+    let text := render fi fpDone false
+    let errs ← elabText text
+    if errs.isEmpty then
+      let atoms := fpDone.cells.size
+      logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}\n{text}"
+    else
+      logInfo m!"PCM_INFER_FAILED fn={cName} at=final-check reason={firstLine errs[0]!}"
+
+end Infer
+
+end SepLogic.PCM
