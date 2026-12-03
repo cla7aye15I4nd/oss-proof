@@ -19,10 +19,13 @@ abbrev AmfRd1 (m : Mem) (p : Val) : Prop := Readable m p 1
 abbrev AmfRd2 (m : Mem) (p : Val) : Prop := Readable m p 2
 abbrev AmfRd3 (m : Mem) (p : Val) : Prop := Readable m p 3
 abbrev AmfRd4 (m : Mem) (p : Val) : Prop := Readable m p 4
+abbrev AmfRd8 (m : Mem) (p : Val) : Prop := Readable m p 8
 
 abbrev AmfDec16Post (m' : Mem) (p : Val) (r : UInt16) : Prop := BeBytes m' p 2 r.toNat
 abbrev AmfDec24Post (m' : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m' p 3 r.toNat
 abbrev AmfDec32Post (m' : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m' p 4 r.toNat
+abbrev AmfDecNumPost (m' : Mem) (p : Val) (r : Val) : Prop :=
+  ∃ bits : BitVec 64, r = .int .u64 bits ∧ BeBytes m' p 8 bits.toNat
 abbrev AmfDecBoolPost (m' : Mem) (p : Val) (r : Int32) : Prop :=
   ∃ b off u, p = .ptr b off ∧ m'.readBytes b off 1 = some [.byte u] ∧
     r = (if u == 0 then 0 else 1)
@@ -32,6 +35,62 @@ abbrev StructPtr (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
   ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
     Mem.inBounds blk off (sizeofTy tags ty) = true ∧
     Mem.isAligned blk off (alignofTy tags ty) = true
+
+abbrev AmfDecStrPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (data bv : Val) : Prop :=
+  Readable m data 2 ∧ TypedCell tags m bv (.structTy "AVal") ∧ DisjointFrom bv owned
+
+abbrev AmfDecStrPost (tags : TypeEnv) (m m' : Mem) (data bv : Val) : Prop :=
+  ∃ b off len, data = .ptr b off ∧ BeBytes m data 2 len ∧
+    readField? tags m' bv "AVal" "av_len" = some (.int .i32 (BitVec.ofNat 32 len)) ∧
+    readField? tags m' bv "AVal" "av_val" =
+      some (if len > 0 then .ptr b (Int64.ofInt (off.toInt + 2)) else .null)
+
+abbrev AmfDecLongStrPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (data bv : Val) : Prop :=
+  Readable m data 4 ∧ TypedCell tags m bv (.structTy "AVal") ∧ DisjointFrom bv owned
+
+abbrev AmfDecLongStrPost (tags : TypeEnv) (m m' : Mem) (data bv : Val) : Prop :=
+  ∃ b off len, data = .ptr b off ∧ BeBytes m data 4 len ∧
+    readField? tags m' bv "AVal" "av_len" = some (.int .i32 (BitVec.ofNat 32 len)) ∧
+    readField? tags m' bv "AVal" "av_val" =
+      some (if (BitVec.ofNat 32 len).toInt > 0 then .ptr b (Int64.ofInt (off.toInt + 4)) else .null)
+
+abbrev AmfOutBuf (owned : BlockSet) (m : Mem) (output outend : Val) : Prop :=
+  DisjointFrom output owned ∧
+  (output = .null ∨ outend = .null ∨
+    ∃ b o1 o2 blk, output = .ptr b o1 ∧ outend = .ptr b o2 ∧
+      m.blocks b = some blk ∧ blk.perm = .rw ∧
+      0 ≤ o1.toInt ∧ o1.toInt ≤ (blk.size : Int) ∧
+      0 ≤ o2.toInt ∧ o2.toInt ≤ (blk.size : Int))
+
+abbrev AmfEncBePost (m' : Mem) (output outend : Val) (k : Nat) (v : Nat) (r : Val) : Prop :=
+  (∃ b o1 o2, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ o1.toInt + k ≤ o2.toInt ∧
+    r = .ptr b (Int64.ofInt (o1.toInt + k)) ∧ BeBytes m' output k v) ∨
+  ((∀ b o1 o2, output = .ptr b o1 → outend = .ptr b o2 → o2.toInt < o1.toInt + k) ∧ r = .null)
+
+abbrev AmfEnc16Post (m' : Mem) (output outend : Val) (nVal : Int16) (r : Val) : Prop :=
+  AmfEncBePost m' output outend 2 nVal.toBitVec.toNat r
+
+abbrev AmfEnc24Post (m' : Mem) (output outend : Val) (nVal : Int32) (r : Val) : Prop :=
+  AmfEncBePost m' output outend 3 (nVal.toBitVec.toNat % 16777216) r
+
+abbrev AmfEnc32Post (m' : Mem) (output outend : Val) (nVal : Int32) (r : Val) : Prop :=
+  AmfEncBePost m' output outend 4 nVal.toBitVec.toNat r
+
+abbrev AmfEncBoolPost (m' : Mem) (output outend : Val) (bVal : Int32) (r : Val) : Prop :=
+  (∃ b o1 o2, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ o1.toInt + 2 ≤ o2.toInt ∧
+    r = .ptr b (Int64.ofInt (o1.toInt + 2)) ∧
+    m'.readBytes b o1 2 = some [.byte 1, .byte (if bVal == 0 then 0 else 1)]) ∨
+  ((∀ b o1 o2, output = .ptr b o1 → outend = .ptr b o2 → o2.toInt < o1.toInt + 2) ∧ r = .null)
+
+abbrev AmfEncNumPre (owned : BlockSet) (m : Mem) (output outend dVal : Val) : Prop :=
+  AmfOutBuf owned m output outend ∧ ∃ bits : BitVec 64, dVal = .int .u64 bits
+
+abbrev AmfEncNumPost (m' : Mem) (output outend dVal r : Val) : Prop :=
+  (∃ b o1 o2 bits, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ dVal = .int .u64 bits ∧
+    o1.toInt + 9 ≤ o2.toInt ∧ r = .ptr b (Int64.ofInt (o1.toInt + 9)) ∧
+    m'.readBytes b o1 1 = some [.byte 0] ∧
+    BeBytes m' (.ptr b (Int64.ofInt (o1.toInt + 1))) 8 bits.toNat) ∨
+  ((∀ b o1 o2, output = .ptr b o1 → outend = .ptr b o2 → o2.toInt < o1.toInt + 9) ∧ r = .null)
 
 abbrev AmfPropTypePre (tags : TypeEnv) (m : Mem) (prop : Val) : Prop :=
   StructPtr tags m prop (.structTy "AMFObjectProperty") ∧
@@ -125,10 +184,23 @@ c_spec_pred amf_rd1 [m] := Rtmpdump.Amf.AmfRd1
 c_spec_pred amf_rd2 [m] := Rtmpdump.Amf.AmfRd2
 c_spec_pred amf_rd3 [m] := Rtmpdump.Amf.AmfRd3
 c_spec_pred amf_rd4 [m] := Rtmpdump.Amf.AmfRd4
+c_spec_pred amf_rd8 [m] := Rtmpdump.Amf.AmfRd8
 c_spec_pred amf_dec16_post [m'] := Rtmpdump.Amf.AmfDec16Post
 c_spec_pred amf_dec24_post [m'] := Rtmpdump.Amf.AmfDec24Post
 c_spec_pred amf_dec32_post [m'] := Rtmpdump.Amf.AmfDec32Post
+c_spec_pred amf_dec_num_post [m'] := Rtmpdump.Amf.AmfDecNumPost
 c_spec_pred amf_dec_bool_post [m'] := Rtmpdump.Amf.AmfDecBoolPost
+c_spec_pred amf_dec_str_pre [tags, owned, m] := Rtmpdump.Amf.AmfDecStrPre
+c_spec_pred amf_dec_str_post [tags, m, m'] := Rtmpdump.Amf.AmfDecStrPost
+c_spec_pred amf_dec_long_str_pre [tags, owned, m] := Rtmpdump.Amf.AmfDecLongStrPre
+c_spec_pred amf_dec_long_str_post [tags, m, m'] := Rtmpdump.Amf.AmfDecLongStrPost
+c_spec_pred amf_out_buf [owned, m] := Rtmpdump.Amf.AmfOutBuf
+c_spec_pred amf_enc16_post [m'] := Rtmpdump.Amf.AmfEnc16Post
+c_spec_pred amf_enc24_post [m'] := Rtmpdump.Amf.AmfEnc24Post
+c_spec_pred amf_enc32_post [m'] := Rtmpdump.Amf.AmfEnc32Post
+c_spec_pred amf_enc_bool_post [m'] := Rtmpdump.Amf.AmfEncBoolPost
+c_spec_pred amf_enc_num_pre [owned, m] := Rtmpdump.Amf.AmfEncNumPre
+c_spec_pred amf_enc_num_post [m'] := Rtmpdump.Amf.AmfEncNumPost
 c_spec_pred amf_prop_type_pre [tags, m] := Rtmpdump.Amf.AmfPropTypePre
 c_spec_pred amf_prop_get_type_post [tags, m'] := Rtmpdump.Amf.AmfPropGetTypePost
 c_spec_pred amf_prop_is_valid_post [tags, m'] := Rtmpdump.Amf.AmfPropIsValidPost
@@ -358,17 +430,28 @@ c_fn unsigned int AMF_DecodeInt32(const char * data)
   return val;
 }
 
-c_fn void AMF_DecodeString(const char * data, AVal * bv) {
+c_fn void AMF_DecodeString(const char * data, AVal * bv)
+  requires amf_dec_str_pre(data, bv);
+  modifies bv;
+  ensures amf_dec_str_post(data, bv);
+{
   bv->av_len = AMF_DecodeInt16(data);
   bv->av_val = (bv->av_len > 0) ? (char *)data + 2 : ((void *)0);
 }
 
-c_fn void AMF_DecodeLongString(const char * data, AVal * bv) {
+c_fn void AMF_DecodeLongString(const char * data, AVal * bv)
+  requires amf_dec_long_str_pre(data, bv);
+  modifies bv;
+  ensures amf_dec_long_str_post(data, bv);
+{
   bv->av_len = AMF_DecodeInt32(data);
   bv->av_val = (bv->av_len > 0) ? (char *)data + 4 : ((void *)0);
 }
 
-c_fn double AMF_DecodeNumber(const char * data) {
+c_fn double AMF_DecodeNumber(const char * data)
+  requires amf_rd8(data);
+  ensures amf_dec_num_post(data, ret);
+{
   double dVal;
   unsigned char * ci;
   unsigned char * co;
@@ -392,7 +475,11 @@ c_fn int AMF_DecodeBoolean(const char * data)
   return *data != 0;
 }
 
-c_fn char * AMF_EncodeInt16(char * output, char * outend, short nVal) {
+c_fn char * AMF_EncodeInt16(char * output, char * outend, short nVal)
+  requires amf_out_buf(output, outend);
+  modifies output;
+  ensures amf_enc16_post(output, outend, nVal, ret);
+{
   if (!output || !outend || output > outend || outend - output < 2)
     return ((void *)0);
   output[1] = nVal & 255;
@@ -400,7 +487,11 @@ c_fn char * AMF_EncodeInt16(char * output, char * outend, short nVal) {
   return output + 2;
 }
 
-c_fn char * AMF_EncodeInt24(char * output, char * outend, int nVal) {
+c_fn char * AMF_EncodeInt24(char * output, char * outend, int nVal)
+  requires amf_out_buf(output, outend);
+  modifies output;
+  ensures amf_enc24_post(output, outend, nVal, ret);
+{
   if (!output || !outend || output > outend || outend - output < 3)
     return ((void *)0);
   output[2] = nVal & 255;
@@ -409,7 +500,11 @@ c_fn char * AMF_EncodeInt24(char * output, char * outend, int nVal) {
   return output + 3;
 }
 
-c_fn char * AMF_EncodeInt32(char * output, char * outend, int nVal) {
+c_fn char * AMF_EncodeInt32(char * output, char * outend, int nVal)
+  requires amf_out_buf(output, outend);
+  modifies output;
+  ensures amf_enc32_post(output, outend, nVal, ret);
+{
   if (!output || !outend || output > outend || outend - output < 4)
     return ((void *)0);
   output[3] = nVal & 255;
@@ -436,7 +531,11 @@ c_fn char * AMF_EncodeString(char * output, char * outend, const AVal * bv) {
   return output;
 }
 
-c_fn char * AMF_EncodeNumber(char * output, char * outend, double dVal) {
+c_fn char * AMF_EncodeNumber(char * output, char * outend, double dVal)
+  requires amf_enc_num_pre(output, outend, dVal);
+  modifies output;
+  ensures amf_enc_num_post(output, outend, dVal, ret);
+{
   if (!output || !outend || output > outend || outend - output < 1 + 8)
     return ((void *)0);
   *output++ = AMF_NUMBER;
@@ -457,7 +556,11 @@ c_fn char * AMF_EncodeNumber(char * output, char * outend, double dVal) {
   return output + 8;
 }
 
-c_fn char * AMF_EncodeBoolean(char * output, char * outend, int bVal) {
+c_fn char * AMF_EncodeBoolean(char * output, char * outend, int bVal)
+  requires amf_out_buf(output, outend);
+  modifies output;
+  ensures amf_enc_bool_post(output, outend, bVal, ret);
+{
   if (!output || !outend || output > outend || outend - output < 2)
     return ((void *)0);
   *output++ = AMF_BOOLEAN;
