@@ -1761,10 +1761,22 @@ c_fn int ssh2_userauth_publickey(LIBSSH2_SESSION * session, const char * usernam
   retry_auth:
   auth_attempts++;
   if (session->userauth_pblc_state == ssh2_NB_state_idle) {
-    if (pubkeydata_len < 4)
+    if (pubkeydata_len < 4) {
+      if (session->userauth_pblc_method)
+        do {
+          (session)->free(session->userauth_pblc_method, &(session)->abstract);
+          (session->userauth_pblc_method) = ((void *)0);
+        } while (0);
       return ssh2_err(session, (-19), "Invalid public key, too short");
-    if (username_len > (35000 - 256) || pubkeydata_len > (35000 - 256))
+    }
+    if (username_len > (35000 - 256) || pubkeydata_len > (35000 - 256)) {
+      if (session->userauth_pblc_method)
+        do {
+          (session)->free(session->userauth_pblc_method, &(session)->abstract);
+          (session->userauth_pblc_method) = ((void *)0);
+        } while (0);
       return ssh2_err(session, (-41), "Username or public key length too large");
+    }
     memset(&session->userauth_pblc_packet_requirev_state, 0, (sizeof((session->userauth_pblc_packet_requirev_state))));
     if (!session->userauth_pblc_method) {
       method_len = ssh2_ntohu32(pubkeydata);
@@ -1937,8 +1949,18 @@ c_fn int ssh2_userauth_publickey(LIBSSH2_SESSION * session, const char * usernam
           session->userauth_pblc_state = ssh2_NB_state_idle;
           return ssh2_err(session, (-19), "Callback returned error");
         }
-    if (!sig)
+    if (!sig) {
+      do {
+        (session)->free(session->userauth_pblc_method, &(session)->abstract);
+        (session->userauth_pblc_method) = ((void *)0);
+      } while (0);
+      do {
+        (session)->free(session->userauth_pblc_packet, &(session)->abstract);
+        (session->userauth_pblc_packet) = ((void *)0);
+      } while (0);
+      session->userauth_pblc_state = ssh2_NB_state_idle;
       return ssh2_err(session, (-19), "Callback did not return signature");
+    }
     if (sig_len > pubkeydata_len) {
       unsigned char * newpckt;
       newpckt = ((session->userauth_pblc_packet) ? (session)->realloc(session->userauth_pblc_packet, 4 + session->userauth_pblc_packet_len + 4 + strlen(session->userauth_pblc_method) + 4 + sig_len, &(session)->abstract) : (session)->alloc(4 + session->userauth_pblc_packet_len + 4 + strlen(session->userauth_pblc_method) + 4 + sig_len, &(session)->abstract));
