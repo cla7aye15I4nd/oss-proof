@@ -614,8 +614,13 @@ c_fn int OCSP_REQUEST_print(BIO * bp, OCSP_REQUEST * o, unsigned long flags) {
   if (BIO_write(bp, "OCSP Request Data:\x0a", 19) <= 0)
     goto err;
   l = ASN1_INTEGER_get(inf->version);
-  if (BIO_printf(bp, "    Version: %ld (0x%lx)", l + 1, l) <= 0)
-    goto err;
+  if (l >= 0 && l < 9223372036854775807L) {
+    if (BIO_printf(bp, "    Version: %ld (0x%lx)", l + 1, l) <= 0)
+      goto err;
+  } else
+    if (BIO_printf(bp, "    Version: <unsupported>") <= 0) {
+      goto err;
+    }
   if (inf->requestorName != ((void *)0)) {
     if (BIO_write(bp, "\x0a    Requestor Name: ", 21) <= 0)
       goto err;
@@ -675,8 +680,13 @@ c_fn int OCSP_RESPONSE_print(BIO * bp, OCSP_RESPONSE * o, unsigned long flags) {
     goto err;
   rd = &br->tbsResponseData;
   l = ASN1_INTEGER_get(rd->version);
-  if (BIO_printf(bp, "\x0a    Version: %ld (0x%lx)\x0a", l + 1, l) <= 0)
-    goto err;
+  if (l >= 0 && l < 9223372036854775807L) {
+    if (BIO_printf(bp, "\x0a    Version: %ld (0x%lx)\x0a", l + 1, l) <= 0)
+      goto err;
+  } else
+    if (BIO_printf(bp, "\x0a    Version: <unsupported>\x0a") <= 0) {
+      goto err;
+    }
   if (BIO_puts(bp, "    Responder Id: ") <= 0)
     goto err;
   rid = &rd->responderId;

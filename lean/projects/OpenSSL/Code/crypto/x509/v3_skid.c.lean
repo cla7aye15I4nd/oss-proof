@@ -534,12 +534,18 @@ c_proto int ossl_x509_PUBKEY_get0_libctx(OSSL_LIB_CTX * * plibctx, const char * 
 
 c_proto ASN1_OCTET_STRING * ossl_x509_pubkey_hash(X509_PUBKEY * pubkey);
 
-c_proto static ASN1_OCTET_STRING * s2i_skey_id(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, char * str);
+c_proto static char * i2s_skey_id_ext(const X509V3_EXT_METHOD * method, void * oct);
+
+c_proto static void * s2i_skey_id(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * str);
 
 c_global const X509V3_EXT_METHOD ossl_v3_skey_id = {
-  82, 0, (ASN1_OCTET_STRING_it), 0, 0, 0, 0, (X509V3_EXT_I2S)i2s_ASN1_OCTET_STRING,
-  (X509V3_EXT_S2I)s2i_skey_id, 0, 0, 0, 0, ((void *)0)
+  82, 0, (ASN1_OCTET_STRING_it), 0, 0, 0, 0, i2s_skey_id_ext,
+  s2i_skey_id, 0, 0, 0, 0, ((void *)0)
 };
+
+c_fn static char * i2s_skey_id_ext(const X509V3_EXT_METHOD * method, void * oct) {
+  return i2s_ASN1_OCTET_STRING((X509V3_EXT_METHOD *)method, oct);
+}
 
 c_fn char * i2s_ASN1_OCTET_STRING(X509V3_EXT_METHOD * method, const ASN1_OCTET_STRING * oct) {
   return OPENSSL_buf2hexstr(oct->data, oct->length);
@@ -549,7 +555,7 @@ c_fn ASN1_OCTET_STRING * s2i_ASN1_OCTET_STRING(X509V3_EXT_METHOD * method, X509V
   ASN1_OCTET_STRING * oct;
   long length;
   if ((oct = ASN1_OCTET_STRING_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_skid.c", 40, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_skid.c", 46, __func__), ERR_set_error)((34), ((13 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if ((oct->data = OPENSSL_hexstr2buf(str, &length)) == ((void *)0)) {
@@ -570,7 +576,7 @@ c_fn ASN1_OCTET_STRING * ossl_x509_pubkey_hash(X509_PUBKEY * pubkey) {
   OSSL_LIB_CTX * libctx;
   EVP_MD * md;
   if (pubkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_skid.c", 66, __func__), ERR_set_error)((34), (114), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_skid.c", 72, __func__), ERR_set_error)((34), (114), ((void *)0));
     return ((void *)0);
   }
   if (!ossl_x509_PUBKEY_get0_libctx(&libctx, &propq, pubkey))
@@ -591,15 +597,15 @@ c_fn ASN1_OCTET_STRING * ossl_x509_pubkey_hash(X509_PUBKEY * pubkey) {
   return ((void *)0);
 }
 
-c_fn static ASN1_OCTET_STRING * s2i_skey_id(X509V3_EXT_METHOD * method, X509V3_CTX * ctx, char * str) {
+c_fn static void * s2i_skey_id(const X509V3_EXT_METHOD * method, X509V3_CTX * ctx, const char * str) {
   if (strcmp(str, "none") == 0)
     return ASN1_OCTET_STRING_new();
   if (strcmp(str, "hash") != 0)
-    return s2i_ASN1_OCTET_STRING(method, ctx, str);
+    return s2i_ASN1_OCTET_STRING((X509V3_EXT_METHOD *)method, ctx, str);
   if (ctx != ((void *)0) && (ctx->flags & 1) != 0)
     return ASN1_OCTET_STRING_new();
   if (ctx == ((void *)0) || (ctx->subject_cert == ((void *)0) && ctx->subject_req == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_skid.c", 103, __func__), ERR_set_error)((34), (125), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_skid.c", 109, __func__), ERR_set_error)((34), (125), ((void *)0));
     return ((void *)0);
   }
   return ossl_x509_pubkey_hash(ctx->subject_cert != ((void *)0) ? ctx->subject_cert->cert_info.key : ctx->subject_req->req_info.pubkey);

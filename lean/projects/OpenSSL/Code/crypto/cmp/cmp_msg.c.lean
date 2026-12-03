@@ -242,8 +242,6 @@ c_fwd struct ASN1_VALUE_st;
 
 c_typedef struct ASN1_VALUE_st ASN1_VALUE;
 
-c_typedef_fn int i2d_of_void(const void *, unsigned char * *);
-
 c_struct asn1_type_st {
   int type;
   union {
@@ -322,7 +320,7 @@ c_proto int ASN1_ENUMERATED_set(ASN1_ENUMERATED * a, long v);
 
 c_proto void * ASN1_item_d2i_bio_ex(const ASN1_ITEM * it, BIO * in, void * pval, OSSL_LIB_CTX * libctx, const char * propq);
 
-c_proto int ASN1_i2d_bio(i2d_of_void * i2d, BIO * out, const void * x);
+c_proto int ASN1_item_i2d_bio(const ASN1_ITEM * it, BIO * out, const void * x);
 
 c_proto ASN1_VALUE * ASN1_item_new_ex(const ASN1_ITEM * it, OSSL_LIB_CTX * libctx, const char * propq);
 
@@ -766,8 +764,6 @@ c_typedef struct ossl_cmp_pkiheader_st OSSL_CMP_PKIHEADER;
 c_fwd struct ossl_cmp_msg_st;
 
 c_typedef struct ossl_cmp_msg_st OSSL_CMP_MSG;
-
-c_proto extern int i2d_OSSL_CMP_MSG(const OSSL_CMP_MSG * a, unsigned char * * out);
 
 c_proto extern const ASN1_ITEM * OSSL_CMP_MSG_it(void);
 
@@ -2453,7 +2449,7 @@ c_fn OSSL_CMP_MSG * d2i_OSSL_CMP_MSG_bio(BIO * bio, OSSL_CMP_MSG * * msg) {
 }
 
 c_fn int i2d_OSSL_CMP_MSG_bio(BIO * bio, const OSSL_CMP_MSG * msg) {
-  return (ASN1_i2d_bio(((i2d_of_void *)(1 ? i2d_OSSL_CMP_MSG : ((int (*)(const OSSL_CMP_MSG *, unsigned char **))0))), bio, ((void *)(1 ? msg : (const OSSL_CMP_MSG *)0))));
+  return ASN1_item_i2d_bio((OSSL_CMP_MSG_it()), bio, msg);
 }
 
 c_fn int ossl_cmp_is_error_with_waiting(const OSSL_CMP_MSG * msg) {
