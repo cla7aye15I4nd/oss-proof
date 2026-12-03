@@ -21,6 +21,10 @@ The step fails, and changes nothing, when no theorem about the callee is in the 
 the ghost is not determined by the precondition, or when a pure fact of the precondition does
 not follow: the message names it.
 
+A cell the callee asks for without its value (`PointsToAny`) may be one the caller holds with a
+value (`PointsToRW`): the value is forgotten for the call. `pcm_weaken_any` does the same for an
+entailment `P ⊢ Q` (a postcondition that hands a written cell back as `PointsToAny`).
+
 Not handled: variadic callees, calls through a pointer, a precondition under a quantifier.
 -/
 
@@ -110,12 +114,6 @@ theorem retCanon_scalar {ty : CTy} {rv : Val} {sk : ScalarKind} (h : PCMRetCanon
   rw [hv, hk] at h
   exact h
 
-theorem canon_int {k : IntKind} {v : Val} (h : Canon (.int k) v) :
-    ∃ bv : BitVec k.bits, v = .int k bv := by
-  cases v with
-  | int k' bv => have hk' : k' = k := h; subst hk'; exact ⟨bv, rfl⟩
-  | _ => exact absurd h (by simp [Canon])
-
 open Lean Elab Tactic Meta
 
 /-! ## 4. The step -/
@@ -138,6 +136,41 @@ partial def leaves (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
   if e.isAppOfArity ``SepLogic.PCM.psep 2 then
     leaves e.appArg! (leaves e.appFn!.appArg! acc)
   else acc.push e
+
+/-- `P ⊢ P'`, where `P'` is `P` with every leaf `PointsToRW tags b o ty v` whose cell
+`PointsToAny tags b o ty` is among `cells` replaced by that cell: a callee, a postcondition or
+another path asks for the cell without its value. `none` when no leaf changes. -/
+partial def weakenLeaves (p : Expr) (cells : Array Expr) : MetaM (Option (Expr × Expr)) := do
+  let p := p.consumeMData
+  if p.isAppOfArity ``SepLogic.PCM.psep 2 then
+    let a := p.appFn!.appArg!
+    let b := p.appArg!
+    let ra ← weakenLeaves a cells
+    let rb ← weakenLeaves b cells
+    if ra.isNone && rb.isNone then return none
+    let (a', pa) ← match ra with
+      | some r => pure r
+      | none => pure (a, ← mkAppM ``SepLogic.PCM.Entails.refl #[a])
+    let (b', pb) ← match rb with
+      | some r => pure r
+      | none => pure (b, ← mkAppM ``SepLogic.PCM.Entails.refl #[b])
+    return some (← mkAppM ``SepLogic.PCM.psep #[a', b'],
+      ← mkAppM ``SepLogic.PCM.psep_mono #[pa, pb])
+  else if p.isAppOfArity ``SepLogic.PCM.PointsToRW 5 then
+    let x := p.getAppArgs
+    let any ← mkAppM ``SepLogic.PCM.PointsToAny #[x[0]!, x[1]!, x[2]!, x[3]!]
+    if cells.contains any then
+      return some (any, ← mkAppOptM ``SepLogic.PCM.PointsToRW.to_pointsToAny
+        #[x[0]!, x[1]!, x[2]!, x[3]!, x[4]!])
+    return none
+  else return none
+
+/-- The cell of a `PointsToRW` leaf, as the `PointsToAny` atom. -/
+def anyOfRW? (e : Expr) : MetaM (Option Expr) := do
+  if e.isAppOfArity ``SepLogic.PCM.PointsToRW 5 then
+    let x := e.getAppArgs
+    return some (← mkAppM ``SepLogic.PCM.PointsToAny #[x[0]!, x[1]!, x[2]!, x[3]!])
+  return none
 
 /-- For a precondition `Q`: its atoms `Q'`, a proof of `Q' ⊢ Q`, and one goal for each of its
 pure facts. -/
@@ -176,23 +209,27 @@ partial def splitAnd (g : MVarId) : MetaM (Array MVarId) := do
     return (← splitAnd a.mvarId!) ++ (← splitAnd b.mvarId!)
   else return #[g]
 
-/-- The constant at the head of a specification, to unfold it. -/
-def specHead? (s : Expr) : Option Name :=
-  match s.consumeMData.getAppFn with
-  | .const n _ => some n
-  | _ => none
+/-- The constants to unfold to see the fields of a specification: its head, and what that
+is defined as, down to the structure (`def specA := specB` is common). -/
+partial def specHeads (s : Expr) (acc : Array Name := #[]) : MetaM (Array Name) := do
+  let s ← whnfCore s
+  if s.isAppOf ``SepLogic.PCM.PCMFnSpec.mk || acc.size ≥ 8 then return acc
+  match s.getAppFn with
+  | .const n _ =>
+    match ← unfoldDefinition? s with
+    | some s' => specHeads s' (acc.push n)
+    | none => return acc
+  | _ => return acc
 
 /-- Unfold the specification at the goal (and, when `atState`, at what the call rule
 introduces: `_hStC`, `_hpostOS`). -/
 def unfoldSpec (s : Expr) (atState : Bool) : TacticM Unit := do
-  match specHead? s, atState with
-  | some n, false => evalTactic (← `(tactic| try dsimp only [$(mkIdent n):ident]))
-  | some n, true =>
-    evalTactic (← `(tactic| try dsimp only [$(mkIdent n):ident]
+  let ids := (← specHeads s).map fun n => mkIdent n
+  if atState then
+    evalTactic (← `(tactic| try dsimp only [$[$ids:ident],*]
       at $(mkIdent `_hStC):ident $(mkIdent `_hpostOS):ident ⊢))
-  | none, false => evalTactic (← `(tactic| try dsimp only))
-  | none, true =>
-    evalTactic (← `(tactic| try dsimp only at $(mkIdent `_hStC):ident $(mkIdent `_hpostOS):ident ⊢))
+  else
+    evalTactic (← `(tactic| try dsimp only [$[$ids:ident],*]))
 
 /-- The goal `P ⊢ pre ∗ ?R` of a call: fix the ghost, take the atoms of `pre` out of `P`, prove
 the pure facts. -/
@@ -223,25 +260,44 @@ def solvePre (fname : String) : TacticM Unit := do
           continue
         catch _ => st.restore
       later := later.push pg
-    -- atoms with unknowns left are found in the current assertion
+    -- atoms with unknowns left are found in the current assertion; a cell asked for without
+    -- its value (`PointsToAny`) may be one the caller holds with a value (`PointsToRW`)
     let have_ := leaves p
+    let unify (a h : Expr) : MetaM Bool := do
+      let st ← saveState
+      if ← (try isDefEq a h catch _ => pure false) then return true
+      st.restore
+      return false
+    let mut weak : Array Expr := #[]
     for a in leaves atoms do
       let a ← instantiateMVars a
-      unless a.hasExprMVar do continue
       let mut found := false
-      for h in have_ do
-        if h.getAppFn == a.getAppFn && h.getAppNumArgs == a.getAppNumArgs then
-          let st ← saveState
-          if ← (try isDefEq a h catch _ => pure false) then
-            found := true
-            break
-          st.restore
-      unless found do
+      if a.hasExprMVar then
+        for h in have_ do
+          if h.getAppFn == a.getAppFn && h.getAppNumArgs == a.getAppNumArgs then
+            if ← unify a h then
+              found := true
+              break
+      else if have_.contains a then found := true
+      if !found && a.isAppOfArity ``SepLogic.PCM.PointsToAny 4 then
+        for h in have_ do
+          if let some cell ← anyOfRW? h then
+            if ← unify a cell then
+              weak := weak.push cell
+              found := true
+              break
+      if !found && a.hasExprMVar then
         throwError "PCM_CALL_MISS fn={fname} atom={← ppExpr a}"
     -- the frame
+    let (p', hw?) ← match ← weakenLeaves p weak with
+      | some (p', hw) => pure (p', some hw)
+      | none => pure (p, none)
     let g2 ← mkFreshExprSyntheticOpaqueMVar
-      (← mkAppM ``SepLogic.PCM.Entails #[p, ← mkAppM ``SepLogic.PCM.psep #[atoms, frame]])
-    g.assign (← mkAppM ``SepLogic.PCM.Call.frame_via #[prf, g2])
+      (← mkAppM ``SepLogic.PCM.Entails #[p', ← mkAppM ``SepLogic.PCM.psep #[atoms, frame]])
+    let main ← match hw? with
+      | some hw => mkAppM ``SepLogic.PCM.Entails.trans #[hw, g2]
+      | none => pure g2
+    g.assign (← mkAppM ``SepLogic.PCM.Call.frame_via #[prf, main])
     setGoals [g2.mvarId!]
     try
       evalTactic (← `(tactic| pcm_frame))
@@ -289,35 +345,6 @@ partial def usePost (h : FVarId) : TacticM Unit := do
     else if ty.isAppOfArity ``Eq 3 then
       evalTactic (← `(tactic| first | subst $hStx:ident | skip))
     else pure ()
-
-/-- An argument that is a variable known only to be a canonical integer (a value read from
-memory) becomes `.int k bv`, the form a callee's precondition speaks of. -/
-def openCanonArgs : TacticM Unit := do
-  let g ← getMainGoal
-  let xs ← g.withContext do
-    let tgt := (← instantiateMVars (← g.getType)).consumeMData
-    let some st := tgt.find? (·.isAppOfArity ``C99.Sem.ExprState.ret 2) | return #[]
-    let mut xs : Array FVarId := #[]
-    for d in (← getLCtx) do
-      if d.isImplementationDetail then continue
-      let ty := (← instantiateMVars d.type).consumeMData
-      if ty.isAppOfArity ``C99.Logic.Canon 2 && ty.appArg!.isFVar
-          && ty.appFn!.appArg!.isAppOfArity ``C99.Logic.ScalarKind.int 1
-          && st.containsFVar ty.appArg!.fvarId! && !xs.contains ty.appArg!.fvarId! then
-        xs := xs.push ty.appArg!.fvarId!
-    return xs
-  for x in xs do
-    let g ← getMainGoal
-    g.withContext do
-      for d in (← getLCtx) do
-        if d.isImplementationDetail then continue
-        let ty := (← instantiateMVars d.type).consumeMData
-        if ty.isAppOfArity ``C99.Logic.Canon 2 && ty.appArg! == mkFVar x then
-          let h ← Term.exprToSyntax d.toExpr
-          evalTactic (← `(tactic| (
-            obtain ⟨$(mkIdent `_bv):ident, _hv⟩ := SepLogic.PCM.Call.canon_int $h
-            subst _hv)))
-          break
 
 /-- The goals of a rule application, by the name of the rule's argument. -/
 def goalNamed? (gs : List MVarId) (n : Name) : MetaM (Option MVarId) :=
@@ -420,7 +447,7 @@ elab "pcm_call_step" : tactic => withMainContext do
     e.isAppOfArity ``C99.Sem.ExprFrame.callArgF 4 || e.isAppOfArity ``C99.Sem.ExprFrame.callFnF 1
   let some frame := frame? | throwError "pcm_call_step: the goal is not at a call"
   let zeroArg := frame.isAppOfArity ``C99.Sem.ExprFrame.callFnF 1
-  Call.openCanonArgs
+  evalTactic (← `(tactic| try pcm_open_canon))
   let g ← getMainGoal
   g.withContext do
     let mut errs : Array MessageData := #[]
@@ -441,7 +468,27 @@ elab "pcm_call_step" : tactic => withMainContext do
         st.restore
         errs := errs.push e.toMessageData
     if errs.isEmpty then
-      throwError "PCM_CALL_NOSPEC: no theorem about the callee in the context"
+      let callee := match frame.getAppArgs[0]!.consumeMData with
+        | .lit (.strVal f) => f
+        | _ => "?"
+      throwError "PCM_CALL_NOSPEC fn={callee}: no theorem about the callee in the context"
     throwError "pcm_call_step: {MessageData.joinSep errs.toList "; "}"
+
+open Lean Elab Tactic Meta in
+/-- `P ⊢ Q`, where `Q` asks for a cell without its value (`PointsToAny`) and `P` holds the cell
+with a value (`PointsToRW`): forget the value in `P`. Fails when there is no such cell. -/
+elab "pcm_weaken_any" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt := (← instantiateMVars (← g.getType)).consumeMData
+  unless tgt.isAppOfArity ``SepLogic.PCM.Entails 2 do
+    throwError "pcm_weaken_any: the goal is not an entailment"
+  let p := tgt.appFn!.appArg!
+  let q := tgt.appArg!
+  let cells := (Call.leaves q).filter (·.isAppOfArity ``SepLogic.PCM.PointsToAny 4)
+  let some (p', hw) ← Call.weakenLeaves p cells
+    | throwError "pcm_weaken_any: no writable cell to weaken"
+  let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``SepLogic.PCM.Entails #[p', q])
+  g.assign (← mkAppM ``SepLogic.PCM.Entails.trans #[hw, g2])
+  replaceMainGoal [g2.mvarId!]
 
 end SepLogic.PCM

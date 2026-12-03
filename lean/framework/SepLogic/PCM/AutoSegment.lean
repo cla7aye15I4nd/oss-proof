@@ -1,5 +1,6 @@
 import SepLogic.PCM.AutoPCM
 import SepLogic.PCM.AutoCall
+import SepLogic.PCM.AutoStepExt
 import SepLogic.PCM.Segment
 
 /-!
@@ -37,7 +38,10 @@ its paths:
   hypotheses are contradictory (`Val.null = Val.ptr b o` after a NULL test), proves that a
   signed `*`, `/`, `<<` is defined when that follows from a branch guard or from the
   precondition (`AutoArith.lean`), steps over a call when the context holds the callee's
-  theorem (`AutoCall.lean`), and closes the side goals of a postcondition that keeps nothing.
+  theorem (`AutoCall.lean`), steps members of struct lvalues and `_Bool` objects
+  (`AutoStepExt.lean`), and closes the side goals of a postcondition that keeps nothing or
+  hands a written cell back without its value. `pcm_explore` is `pcm_run` that goes on past an
+  arithmetic operation it cannot show defined and reports the condition it needs.
 - **Same goals as `pcm_steps`.** The goals a run leaves open come in the order a path-by-path
   execution leaves them, with the assertion under the same name (`_hSt`), so `pcm_big` can
   stand where `pcm_steps` stands in an existing proof.
@@ -877,6 +881,13 @@ structure BigConfig extends JoinConfig where
   /-- Where `pcm_step` cannot show that an arithmetic operation is defined, try
   `pcm_arith_step`, which uses the branch guards and the precondition. -/
   arith : Bool := false
+  /-- Where an arithmetic operation cannot be shown defined, split on its condition
+  (`pcm_arith_split`): the run goes on under the condition, and the path on which it fails is
+  left open and reported with the condition (`need=`). -/
+  explore : Bool := false
+  /-- Try `pcm_step_ext` (`AutoStepExt.lean`: a member of a struct lvalue, a `_Bool` object)
+  before `pcm_step`. -/
+  ext : Bool := false
   /-- At a call whose arguments are evaluated, try `pcm_call_step`, which uses the callee's
   theorem `PCMFnValid … "f" S` when the context holds one. -/
   call : Bool := false
@@ -924,7 +935,8 @@ def closeAbsurd (g : MVarId) : MetaM Bool := g.withContext do
   return false
 
 def tryStep (g : MVarId) (prune : Bool := false) (arith : Bool := false)
-    (call : Bool := false) : BigM (Option (List MVarId)) := do
+    (call : Bool := false) (explore : Bool := false) (ext : Bool := false) :
+    BigM (Option (List MVarId)) := do
   let st ← (Tactic.saveState : TacticM _)
   let t0 ← IO.monoMsNow
   try
@@ -939,26 +951,38 @@ def tryStep (g : MVarId) (prune : Bool := false) (arith : Bool := false)
     let run (t : TacticM (TSyntax `tactic)) (what : String) : TacticM Unit := do
       (st1.restore : TacticM Unit)
       setGoals [g]
-      Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← t)
+      -- where arithmetic is reasoned about, an abstracted value keeps its definition
+      withOptions (fun o => if arith then o.setBool `pcm.step.keepDefs true else o) <|
+        Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← t)
       if (← errors) > errs0 then throwError "{what} logged an error"
-    -- the fallbacks, each from the state before the step
+    -- the alternatives, each from the state before the step. The extension goes first: it
+    -- fails at once anywhere but at its own positions, where the stepper either has no rule
+    -- and fails only after a frame search (a `_Bool` object), or has a generic rule that
+    -- leaves an offset it cannot use afterwards (a member of a struct lvalue).
     let mut alts : List (TacticM (TSyntax `tactic) × String) := []
+    if ext then alts := alts ++ [(`(tactic| pcm_step_ext), "pcm_step_ext")]
+    alts := alts ++ [(`(tactic| pcm_step), "pcm_step")]
     if arith then alts := alts ++ [(`(tactic| pcm_arith_step), "pcm_arith_step")]
     if call then alts := alts ++ [(`(tactic| pcm_call_step), "pcm_call_step")]
-    try
-      run `(tactic| pcm_step) "pcm_step"
-    catch e =>
-      let mut done := false
-      for (t, what) in alts do
-        try
-          run t what
-          done := true
-          break
-        catch _ => pure ()
-      unless done do throw e
+    if explore then alts := alts ++ [(`(tactic| pcm_arith_split), "pcm_arith_split")]
+    let mut done := false
+    let mut err? : Option Exception := none
+    for (t, what) in alts do
+      try
+        run t what
+        done := true
+        break
+      catch e =>
+        if what == "pcm_step" then err? := some e
+    unless done do
+      match err? with
+      | some e => throw e
+      | none => throwError "no step"
     let gs ← getGoals
     let gs ← if prune then gs.filterM (fun g => do pure !(← closeAbsurd g)) else pure gs
     let gs ← gs.mapM (fun g => cleanStale g)
+    -- the kind of a result as a constructor, not as the computation that gave it
+    let gs ← if arith then gs.mapM (fun g => Arith.normKinds g) else pure gs
     let t1 ← IO.monoMsNow
     modify fun s => { s with steps := s.steps + 1, stepMs := s.stepMs + (t1 - t0) }
     if t1 - t0 ≥ 500 && pcm.big.trace.get (← getOptions) then
@@ -999,6 +1023,30 @@ inductive Item where
   | stuck (g : MVarId)
   | exit (g : MVarId)
 
+/-- Before a merge: a cell that one path holds without a value (`PointsToAny`, written on no
+path yet or handed to a callee) and another with one (`PointsToRW`) is held without a value on
+all of them. -/
+def weakenForJoin (ends : Array MVarId) : MetaM (Array MVarId) := do
+  let infos ← ends.mapM fun g => g.withContext do
+    let some v ← viewWP? (← g.getType) | return none
+    let some (h, a, _) ← findState? g v.m | return none
+    return some (h, ← instantiateMVars a)
+  let mut cells : Array Expr := #[]
+  for i in infos do
+    if let some (_, a) := i then
+      for x in sepAtoms a do
+        if x.isAppOfArity ``SepLogic.PCM.PointsToAny 4 && !cells.contains x then
+          cells := cells.push x
+  if cells.isEmpty then return ends
+  (ends.zip infos).mapM fun (g, info) => do
+    let some (h, a) := info | return g
+    g.withContext do
+      let some (_, hw) ← Call.weakenLeaves a cells | return g
+      let prf ← mkAppM ``SepLogic.PCM.PCMSt.conseq #[mkFVar h, hw]
+      let g ← g.assert `_hSt (← inferType prf) prf
+      let (_, g) ← g.intro1P
+      g.tryClear h
+
 /-- Merge the paths at the end of a join statement, or keep them apart if they do not merge.
 Returns what each path goes on as: the merged goal for the first of the merged paths and
 nothing for the others, or each path's own goal. -/
@@ -1027,7 +1075,7 @@ def joinOrKeep (cfg : BigConfig) (T hc : Expr) (ends : List MVarId) :
   | first :: others =>
     let st ← (Tactic.saveState : TacticM _)
     try
-      let leaves ← ends.toArray.mapM fun g => do
+      let leaves ← (← weakenForJoin ends.toArray).mapM fun g => do
         let some v ← viewWP? (← g.getType) | throwError "join: not a `WP` goal"
         let some (h, a, f) ← findState? g v.m | throwError "join: a path has no assertion"
         let some jc := (← g.getDecl).lctx.findDecl? fun d =>
@@ -1081,7 +1129,7 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
           let body ← mkFreshExprSyntheticOpaqueMVar G (tag := tag)
           g.assign (mkApp4 (mkConst ``SepLogic.PCM.JoinCut) T G hc (← mkLambdaFVars #[c] body))
           pure (T, hc, body.mvarId!)
-      match ← tryStep body cfg.prune cfg.arith cfg.call with
+      match ← tryStep body cfg.prune cfg.arith cfg.call cfg.explore cfg.ext with
       | none =>
         (st.restore : TacticM Unit)
         out := out.push (.stuck g)
@@ -1100,7 +1148,7 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
             | some (_, some g') => out := out ++ (← run cfg [g']).toArray
             | _ => pure ()
       continue
-    match ← tryStep g cfg.prune cfg.arith cfg.call with
+    match ← tryStep g cfg.prune cfg.arith cfg.call cfg.explore cfg.ext with
     | some gs => work := gs ++ work
     | none =>
       -- a stuck goal may be stuck only because a join forgot a fact
@@ -1113,7 +1161,7 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
           let mut ok := !cases.isEmpty
           for c in cases do
             let c ← cleanStale c
-            match ← tryStep c cfg.prune cfg.arith cfg.call with
+            match ← tryStep c cfg.prune cfg.arith cfg.call cfg.explore cfg.ext with
             | some gs => next := next ++ gs
             | none => ok := false
           if ok then
@@ -1146,7 +1194,8 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
 /-- Report a run, one line per fact, in a form a script can read
 (`tools … proof-driver segments` turns these lines into a ledger):
 
-- `PCM_STUCK decl=<theorem> at=<where the goal stands>` for every goal left open;
+- `PCM_STUCK decl=<theorem> at=<where the goal stands>` for every goal left open, with
+  `why=<what the call step misses>` when the goal stands at a call;
 - `PCM_JOIN_SKIPPED decl=<theorem> reason=<why paths were not merged>`;
 - `PCM_STATS decl=<theorem> steps=… branches=… joined=… single=… unjoins=… assists=… stuck=…
   step_ms=… join_ms=…`.
@@ -1160,7 +1209,21 @@ def reportStuck (stuck : List MVarId) (stats : BigStats) : TacticM Unit := do
     let where_ ← match ← viewWP? (← g.getType) with
       | some v => pure (describeCtrl v.ctrl)
       | none => pure "side goal"
-    lines := lines.push s!"PCM_STUCK decl={decl} at={where_}"
+    -- at a call, say what the call step misses
+    let mut why := ""
+    if (where_.splitOn "under call").length > 1 then
+      let st ← (Tactic.saveState : TacticM _)
+      try
+        setGoals [g]
+        Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← `(tactic| pcm_call_step))
+      catch e =>
+        let msg := ((← e.toMessageData.toString).replace "\n" " ").replace "pcm_call_step: " ""
+        why := s!" why={msg.take 300}"
+      (st.restore : TacticM Unit)
+    -- on a path that reaches an undefined operation, say which condition would exclude it
+    if let some c ← Arith.undefinedPath? g then
+      why := s!" need={(← Arith.describeNeed g c).take 600}"
+    lines := lines.push s!"PCM_STUCK decl={decl} at={where_}{why}"
   for m in stats.failedJoins do
     lines := lines.push s!"PCM_JOIN_SKIPPED decl={decl} reason={m.replace "\n" " "}"
   lines := lines.push <|
@@ -1189,7 +1252,14 @@ def runBigCore (cfg : BigConfig) : TacticM (List MVarId × BigStats) := do
           pure !(← getGoals).isEmpty
         catch _ =>
           (st.restore : TacticM Unit)
-          pure true
+          -- a postcondition that hands a written cell back without its value
+          try
+            setGoals [g]
+            Tactic.withoutRecover <| evalTactic (← `(tactic| (pcm_weaken_any; pcm_cancel; done)))
+            pure !(← getGoals).isEmpty
+          catch _ =>
+            (st.restore : TacticM Unit)
+            pure true
     else pure stuck
   return (stuck, stats)
 
@@ -1311,11 +1381,21 @@ signed operation is defined (`pcm_arith_step`), steps over a call whose callee h
 `PCMFnValid … "f" S` in the context (`pcm_call_step`), and closes the side goals
 `P ⊢ fun _ => True`. -/
 elab "pcm_run" : tactic =>
-  Seg.runBig { prune := true, closeTrivial := true, arith := true, call := true }
+  Seg.runBig { prune := true, closeTrivial := true, arith := true, call := true, ext := true }
+
+/-- `pcm_explore`: `pcm_run` that does not stop at an arithmetic operation it cannot show
+defined. It splits on the operation's condition, goes on under it, and leaves the other path
+open: the `PCM_STUCK … need=…` lines of the report are the arithmetic facts a precondition has
+to provide (each with the guards of its path as premises). With those facts in the context
+`pcm_run` proves the body. -/
+elab "pcm_explore" : tactic =>
+  Seg.runBig
+    { prune := true, closeTrivial := true, arith := true, call := true, ext := true, explore := true }
 
 /-- `pcm_run with tac`: `pcm_run`, handing the goals the stepper cannot advance to `tac`. -/
 elab "pcm_run" " with " t:tacticSeq : tactic =>
-  Seg.runBig { prune := true, closeTrivial := true, arith := true, call := true, assist := some t }
+  Seg.runBig
+    { prune := true, closeTrivial := true, arith := true, call := true, ext := true, assist := some t }
 
 /-- Run straight-line code up to the next `if`, `switch` or loop and stop in front of it:
 the place to `pcm_cut` a segment or to state a loop invariant. -/

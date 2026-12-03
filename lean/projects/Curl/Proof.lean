@@ -3,6 +3,7 @@ import Curl.Safety
 import Curl.Proof.Ftplistparser
 import Curl.Proof.Progress
 import Curl.Proof.Setopt
+import Curl.Proof.Timediff
 import VCGen.Call
 import VCGen.AutoCore
 import VCGen.LibcSpecs

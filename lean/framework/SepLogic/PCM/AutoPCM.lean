@@ -3771,7 +3771,7 @@ set_option hygiene false in
 /-- Discharge `mods.conflicts ... = false` goals cleanly. -/
 macro "pcm_nomods" : tactic => `(tactic| first
   | rfl
-  | (simp [C99.ModSet.conflicts]; try omega))
+  | (simp [C99.Sem.ModSet.conflicts]; try omega))
 
 /-- Extract canonical pointer validity (`Canon .ptr p`) from `OptUninitSlice p n`. -/
 theorem PCMSt.optUninitSlice_canon {m : Mem} {p : Val} {n : Nat} {R : PProp} {F : Heaplet}
@@ -4113,6 +4113,18 @@ theorem WP.abstract_rval_int {n : Nat} {k : IntKind} {bv : BitVec k.bits} {ty : 
       env blks m os kCont) Φ :=
   hk bv
 
+/-- `WP.abstract_rval_int` that keeps what the fresh variable stands for. -/
+theorem WP.abstract_rval_int_def {n : Nat} {k : IntKind} {bv : BitVec k.bits} {ty : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {kCont : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (hk : ∀ bv' : BitVec k.bits, bv' = bv →
+      WP prog cfg ext n (.running (.expr (.ret (.rval (.int k bv') ty) fs) ctx mods)
+        env blks m os kCont) Φ) :
+    WP prog cfg ext n (.running (.expr (.ret (.rval (.int k bv) ty) fs) ctx mods)
+      env blks m os kCont) Φ :=
+  hk bv rfl
+
 /-- One-line value abstraction on a `StackSlot` integer assignment (0 proof-term overhead):
 abstracts a deep symbolic `BitVec` simultaneously in both the updated `StackSlot` and the
 returned expression value, keeping symbolic state strictly O(1) per variable! -/
@@ -4146,6 +4158,12 @@ private partial def exprExceedsSize (e : Lean.Expr) (limit : Nat) : Bool :=
         | _ => go rest (count + 1)
   go [e] 0
 
+register_option pcm.step.keepDefs : Bool := {
+  defValue := false
+  descr := "pcm_step: when a large integer expression is replaced by a fresh variable `_abv`, \
+    keep the equation `_habv : _abv = …` (for tactics that reason about the value)"
+}
+
 /-- If the current `WP` goal holds a large symbolic integer `Val.int k bv` (`bv.hasFVar` and
 AST size > `limit`), abstract `bv` via `WP.abstract_assign_int` (if `assignMode`) or
 `WP.abstract_rval_int` — keeping symbolic execution strictly O(N) with zero `Eq.mpr`! -/
@@ -4178,6 +4196,10 @@ private def maybeAbstractInt (limit : Nat) (assignMode : Bool) : Lean.Elab.Tacti
         Lean.Elab.Tactic.evalTactic (← `(tactic| (
           refine SepLogic.PCM.WP.abstract_assign_int (by assumption) ?_
           intro _abv _hSt)))
+      else if pcm.step.keepDefs.get (← Lean.getOptions) then
+        Lean.Elab.Tactic.evalTactic (← `(tactic| (
+          refine SepLogic.PCM.WP.abstract_rval_int_def ?_
+          intro _abv _habv)))
       else
         Lean.Elab.Tactic.evalTactic (← `(tactic| (
           refine SepLogic.PCM.WP.abstract_rval_int ?_

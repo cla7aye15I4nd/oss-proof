@@ -204,6 +204,27 @@ def evalKinds (e : Expr) : MetaM Expr :=
       | none => return .continue
     return .done v)
 
+/-- Evaluate the closed kind computations of a term that are themselves kinds
+(`usualArith k1 k2`, `k.promote`): the result type of an operator, which the stepper leaves as
+it was computed and which grows with every operator applied to the value. -/
+def evalKindTerms (e : Expr) : MetaM Expr :=
+  Meta.transform e (pre := fun t => do
+    if t.hasLooseBVars || t.hasFVar || t.hasMVar then return .continue
+    let some c := t.getAppFn.constName? | return .continue
+    unless c.getPrefix == ``Machine.IntKind && t.getAppNumArgs > 0 do return .continue
+    unless (← inferType t).isConstOf ``Machine.IntKind do return .continue
+    return .done (← reduce t))
+
+/-- `evalKindTerms` on the target of a goal, when it has such a computation. -/
+def normKinds (g : MVarId) : MetaM MVarId := g.withContext do
+  let tgt ← instantiateMVars (← g.getType)
+  let has := tgt.find? fun e =>
+    e.isAppOf ``Machine.IntKind.usualArith || e.isAppOf ``Machine.IntKind.promote
+  if has.isNone then return g
+  let tgt' ← evalKindTerms tgt
+  if tgt' == tgt then return g
+  try g.replaceTargetDefEq tgt' catch _ => return g
+
 /-- State the type of every bit-vector variable with its width as a numeral
 (`BitVec IntKind.i64.bits` as `BitVec 64`), so that rewriting can match it. -/
 def literalWidths (g : MVarId) : MetaM MVarId := g.withContext do
@@ -239,7 +260,8 @@ macro "pcm_arith_simp" : tactic => `(tactic|
     Nat.reducePow, Nat.reduceMul, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv, Nat.reduceMod,
     Nat.reduceLeDiff, Nat.reduceEqDiff,
     Int.reducePow, Int.reduceMul, Int.reduceAdd, Int.reduceSub, Int.reduceNeg, Int.reduceDiv,
-    Int.reduceMod, Int.reduceToNat, Int.reduceLT, Int.reduceLE, Int.reduceEq, Int.reduceNe])
+    Int.reduceMod, Int.reduceTDiv, Int.reduceTMod, Int.reduceBmod, Int.reduceToNat, Int.reduceLT,
+    Int.reduceLE, Int.reduceEq, Int.reduceNe])
 
 /-- Run `omega` on a statement in the context of `g`. -/
 def Arith.tryOmega (g : MVarId) (ty : Expr) : TacticM (Option Expr) := g.withContext do
@@ -254,6 +276,24 @@ def Arith.tryOmega (g : MVarId) (ty : Expr) : TacticM (Option Expr) := g.withCon
     s.restore
     return none
 
+/-- Replace the variables the stepper introduced for large values by what they stand for
+(`_habv : _abv = …`, kept when `pcm.step.keepDefs` is set). -/
+partial def Arith.substDefs (g : MVarId) : MetaM MVarId := do
+  let h? ← g.withContext do
+    for d in (← getLCtx) do
+      if d.isImplementationDetail || d.userName.eraseMacroScopes != `_habv then continue
+      let ty := (← instantiateMVars d.type).consumeMData
+      if ty.isAppOfArity ``Eq 3 && ty.appFn!.appArg!.isFVar
+          && !ty.appArg!.containsFVar ty.appFn!.appArg!.fvarId! then
+        return some d.fvarId
+    return none
+  match h? with
+  | none => return g
+  | some h =>
+    match ← (try some <$> subst g h catch _ => pure none) with
+    | some g' => Arith.substDefs g'
+    | none => return g
+
 /-- Prove a linear fact about machine integers from the guards and preconditions in the
 context.
 
@@ -261,7 +301,8 @@ The facts about the conversions are added from the inside out, and a fact that h
 premise (`0 ≤ a → a.tdiv b = a / b`) is added outright when the premise is already provable and
 dropped when it is refutable, so that `omega` is left with few case distinctions. -/
 elab "pcm_bound" : tactic => withMainContext do
-  let g ← Arith.literalWidths (← getMainGoal)
+  let g ← Arith.substDefs (← getMainGoal)
+  let g ← Arith.literalWidths g
   let hyps ← g.withContext Arith.arithHyps
   let (_, g) ← g.revert hyps (preserveOrder := true)
   let g ← g.change (← Arith.evalKinds (← instantiateMVars (← g.getType)))
@@ -341,23 +382,154 @@ macro "pcm_arith_unfold" : tactic => `(tactic| (
   simp only [↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, guard,
     Bool.decide_and, Bool.decide_eq_true]))
 
+theorem Arith.canon_int {k : Machine.IntKind} {v : Machine.Val}
+    (h : C99.Logic.Canon (.int k) v) : ∃ bv : BitVec k.bits, v = .int k bv := by
+  cases v with
+  | int k' bv => have hk' : k' = k := h; subst hk'; exact ⟨bv, rfl⟩
+  | _ => exact absurd h (by simp [C99.Logic.Canon])
+
+open Lean Elab Tactic Meta in
+/-- A value under evaluation that is a variable known only to be a canonical integer (read
+from a cell whose content the specification leaves open) becomes `.int k bv`: the form the
+rules for operators and the preconditions of callees speak of. Fails if there is none. -/
+elab "pcm_open_canon" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt := (← instantiateMVars (← g.getType)).consumeMData
+  let some st := tgt.find? (·.isAppOfArity ``C99.Sem.ExprState.ret 2)
+    | throwError "pcm_open_canon: no value under evaluation"
+  let mut xs : Array FVarId := #[]
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).consumeMData
+    if ty.isAppOfArity ``C99.Logic.Canon 2 && ty.appArg!.isFVar
+        && ty.appFn!.appArg!.isAppOfArity ``C99.Logic.ScalarKind.int 1
+        && st.containsFVar ty.appArg!.fvarId! && !xs.contains ty.appArg!.fvarId! then
+      xs := xs.push ty.appArg!.fvarId!
+  if xs.isEmpty then throwError "pcm_open_canon: no canonical integer variable under evaluation"
+  for x in xs do
+    let g ← getMainGoal
+    g.withContext do
+      for d in (← getLCtx) do
+        if d.isImplementationDetail then continue
+        let ty := (← instantiateMVars d.type).consumeMData
+        if ty.isAppOfArity ``C99.Logic.Canon 2 && ty.appArg! == mkFVar x then
+          let h ← Term.exprToSyntax d.toExpr
+          evalTactic (← `(tactic| (
+            obtain ⟨$(mkIdent `_bv):ident, _hv⟩ := SepLogic.PCM.Arith.canon_int $h
+            subst _hv)))
+          break
+
 /-- Close `stepExprPure … = some _` at a binary operator: unfold the operator's semantics and
 decide each of its conditions with `pcm_bound`. -/
 macro "pcm_arith" : tactic => `(tactic| (
   pcm_arith_unfold
   repeat (first
     | rfl
-    | rw [SepLogic.PCM.Arith.ite_pos (by pcm_bound)]
-    | rw [SepLogic.PCM.Arith.ite_neg (by pcm_bound)])))
+    | rw [SepLogic.PCM.Arith.ite_pos (by first | assumption | pcm_bound)]
+    | rw [SepLogic.PCM.Arith.ite_neg (by first | assumption | pcm_bound)])))
 
 /-- Advance a goal that stands at a binary operator whose result is defined because of a guard
 or a precondition in the context. -/
 macro "pcm_arith_step" : tactic => `(tactic| (
+  try pcm_open_canon
   refine SepLogic.PCM.WP.of_exprPure (by
     unfold C99.Sem.stepExprPure
     dsimp only
     pcm_arith) ?_
   -- the result comes back as the components of a pair
   try dsimp only))
+
+namespace Arith
+
+open Lean Elab Tactic Meta
+
+/-- The condition under which the operator the goal stands at is defined, when `pcm_arith`
+cannot decide it: the condition of the first `if … then some _ else none` (or its negation,
+for `if … then none else some _`) that is left of the operator's semantics. -/
+def needOf (g : MVarId) : TacticM (Option Expr) := do
+  let st ← saveState
+  try
+    setGoals [g]
+    evalTactic (← `(tactic| apply SepLogic.PCM.WP.of_exprPure))
+    let some eqg ← (← getGoals).findM? fun x => do
+        return (← x.getTag).components.getLast? == some `h
+      | throwError "no step goal"
+    setGoals [eqg]
+    evalTactic (← `(tactic| (
+      unfold C99.Sem.stepExprPure
+      dsimp only
+      pcm_arith_unfold
+      repeat (first
+        | rw [SepLogic.PCM.Arith.ite_pos (by pcm_bound)]
+        | rw [SepLogic.PCM.Arith.ite_neg (by pcm_bound)]))))
+    let some eqg := (← getGoals).head? | throwError "the step is decided"
+    let tgt ← instantiateMVars (← eqg.getType)
+    let isNone (e : Expr) : Bool := e.consumeMData.isAppOf ``Option.none
+    let some ite := tgt.find? fun e =>
+        e.isAppOfArity ``ite 5 && !e.hasLooseBVars && !e.getAppArgs[1]!.hasExprMVar &&
+        (isNone e.getAppArgs[3]! || isNone e.getAppArgs[4]!)
+      | throwError "no condition"
+    let c := ite.getAppArgs[1]!
+    let need := if isNone ite.getAppArgs[3]! then mkNot c else c
+    st.restore
+    return some need
+  catch _ =>
+    st.restore
+    return none
+
+/-- A hypothesis `_hneed : ¬ c`: this path reaches an operation that is not defined. -/
+def undefinedPath? (g : MVarId) : MetaM (Option Expr) := g.withContext do
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    if d.userName.eraseMacroScopes == `_hneed then
+      let ty := (← instantiateMVars d.type).consumeMData
+      if ty.isAppOfArity ``Not 1 then return some ty.appArg!
+  return none
+
+/-- The condition of an undefined path and the guards it was reached under, as text: the
+condition in the form `pcm_bound` gives to its hypotheses, the guards being the arithmetic
+hypotheses that share a variable with it. -/
+def describeNeed (g : MVarId) (c : Expr) : TacticM String := do
+  let st ← saveState
+  let out ← try
+      g.withContext do
+        let fvs := (collectFVars {} c).fvarIds
+        let hyps ← (← arithHyps).filterM fun h => do
+          let d ← h.getDecl
+          if d.userName.eraseMacroScopes == `_hneed then return false
+          let ty ← instantiateMVars d.type
+          return fvs.any fun x => ty.containsFVar x
+        let tmp ← mkFreshExprSyntheticOpaqueMVar c
+        let tg ← literalWidths tmp.mvarId!
+        let (_, tg) ← tg.revert hyps (preserveOrder := true)
+        let tg ← tg.change (← evalKinds (← instantiateMVars (← tg.getType)))
+        setGoals [tg]
+        evalTactic (← `(tactic| pcm_arith_simp))
+        match (← getGoals).head? with
+        | some r => pure (toString (← ppExpr (← instantiateMVars (← r.getType))))
+        | none => pure "True"
+    catch _ => pure (toString (← g.withContext (ppExpr c)))
+  st.restore
+  return (out.replace "\n" " ").replace "  " " "
+
+end Arith
+
+open Lean Elab Tactic Meta in
+/-- At a binary operator whose definedness `pcm_arith_step` cannot prove: split on the
+condition. The first goal is the path on which the operation is not defined (hypothesis
+`_hneed : ¬ c`), left where it stands; the second assumes `c` and is past the operator. Fails
+on a path that already has such a hypothesis. -/
+elab "pcm_arith_split" : tactic => withMainContext do
+  let g ← getMainGoal
+  if (← Arith.undefinedPath? g).isSome then
+    throwError "pcm_arith_split: this path already reaches an undefined operation"
+  evalTactic (← `(tactic| try pcm_open_canon))
+  let g ← getMainGoal
+  let some c ← Arith.needOf g | throwError "pcm_arith_split: no undecided condition"
+  let (pos, neg) ← g.byCases c `_hneed
+  setGoals [pos.mvarId]
+  evalTactic (← `(tactic| pcm_arith_step))
+  let after ← getGoals
+  setGoals (neg.mvarId :: after)
 
 end SepLogic.PCM

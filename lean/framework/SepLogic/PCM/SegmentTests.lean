@@ -17,7 +17,9 @@ path-by-path stepper cannot afford or cannot express:
    by `SegValid.append`, and *assumed*: a function proved relative to a segment hypothesis.
 5. A segment with an abnormal exit (`return`), used with `pcm_cut` and `pcm_exit_cases`.
 6. `pcm_big with tac`: a goal the stepper cannot advance is handed to `tac`, and the run
-   resumes inside the same joins.
+   resumes inside the same joins. `pcm_run` (6b to 6e): a pointer that may be `NULL`, signed
+   arithmetic defined because of a guard, calls of proved callees, and cells handed over
+   without their value. `pcm_explore` (6f): arithmetic that needs a precondition.
 -/
 
 set_option maxRecDepth 100000
@@ -168,6 +170,35 @@ def fnUse : FnDef :=
             (.call (.var "min2") [.var "x", .arrow (.var "r") "f1"]))) none
       , .returnStmt (some (.call (.var "min2") [.var "x", .var "a"])) ] }
 
+/-- A writer: one field always, another on one path only. -/
+def fnSet0 : FnDef :=
+  { name := "set0"
+    retTy := .void
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .expr (.assign .eq (.arrow (.var "r") "f0") (.var "a"))
+      , .ifStmt (.binary .lt (.var "a") (.lit 5 .u64))
+          (.expr (.assign .eq (.arrow (.var "r") "f1") (.var "a"))) none ] }
+
+/-- A caller that has written one of the fields before it calls the writer. -/
+def fnInit : FnDef :=
+  { name := "init"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .expr (.assign .eq (.arrow (.var "r") "f1") (.var "a"))
+      , .expr (.call (.var "set0") [.var "r", .var "a"])
+      , .returnStmt (some (.var "a")) ] }
+
+/-- `if (a < 0) return 0; return a * 1000;` -/
+def fnKilo : FnDef :=
+  { name := "kilo"
+    retTy := .int .i64
+    params := [{ name := "a", ty := .int .i64 }]
+    body := .block
+      [ .ifStmt (.binary .lt (.var "a") (.lit 0 .i64)) (.returnStmt (some (.lit 0 .i64))) none
+      , .returnStmt (some (.binary .mul (.var "a") (.lit 1000 .i64))) ] }
+
 def prog : Prog :=
   { tags := [("q_s", sQ)], globals := [], globalEnv := []
     fnProtos := fun s => match s with
@@ -181,6 +212,9 @@ def prog : Prog :=
       | "min2" => some (.int .u64, [.int .u64, .int .u64], false)
       | "get0" => some (.int .u64, [qPtr], false)
       | "use" => some (.int .u64, [qPtr, .int .u64], false)
+      | "set0" => some (.void, [qPtr, .int .u64], false)
+      | "init" => some (.int .u64, [qPtr, .int .u64], false)
+      | "kilo" => some (.int .i64, [.int .i64], false)
       | _ => none
     fns := fun s => match s with
       | "pick" => some fnPick
@@ -193,6 +227,9 @@ def prog : Prog :=
       | "min2" => some fnMin2
       | "get0" => some fnGet0
       | "use" => some fnUse
+      | "set0" => some fnSet0
+      | "init" => some fnInit
+      | "kilo" => some fnKilo
       | _ => none
     fnStatics := fun _ => [] }
 
@@ -596,7 +633,96 @@ theorem valid_use (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
   dsimp only at _hSt hk hlim
   pcm_run
 
+/-! ## 6e. Cells handed over without their value
+
+`set0` takes two cells it may write (`PointsToAny`) and hands them back the same way. On the
+path that writes only one of them the other is still without a value, so the paths merge on
+cells without values, and the postcondition forgets the values written. `init` has written one
+of the cells when it calls `set0`: the call forgets that value. -/
+
+def specWriter (ret : CTy) : PCMFnSpec where
+  paramTys := [qPtr, .int .u64]
+  retTy := ret
+  ghost := BlockId × Nat
+  pre := fun g args =>
+    ⌜args.head? = some (.ptr g.1 (Int64.ofInt (g.2 : Int))) ∧ g.2 + 16 < ptrDiffLimit⌝ ∗
+    PointsToAny prog.tags g.1 (g.2 + 0) (.int .u64) ∗
+    PointsToAny prog.tags g.1 (g.2 + 8) (.int .u64)
+  post := fun g _ rv =>
+    ⌜PCMRetCanon ret rv⌝ ∗
+    PointsToAny prog.tags g.1 (g.2 + 0) (.int .u64) ∗
+    PointsToAny prog.tags g.1 (g.2 + 8) (.int .u64)
+
+theorem valid_set0 (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "set0" (specWriter .void) := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only at _hSt hk hlim
+  pcm_run
+
+theorem valid_init (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "init" (specWriter (.int .u64)) := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hSet := valid_set0 cfg ext i
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only at _hSt hk hlim
+  pcm_run
+
+/-! ## 6f. Arithmetic that needs a precondition
+
+`a * 1000` overflows for a large `a`, and the bound that excludes it is stated with a
+predicate the arithmetic procedure does not look into. `pcm_explore` does not stop at the
+product: it assumes the product defined, finishes that path, and leaves the path on which
+the product is not defined, with the missing fact as `_hneed`. That path is closed from the
+precondition by hand here; with `pcm.big.trace` the report line
+`PCM_STUCK … need=¬a.toInt < 0 → … ≤ a.toInt * 1000 ∧ a.toInt * 1000 ≤ …` is what a
+precondition has to provide. -/
+
+/-- A bound `pcm_bound` does not see through. -/
+def Small (a : BitVec 64) : Prop := a.toInt ≤ 1000000
+
+def specKilo : PCMFnSpec where
+  paramTys := [.int .i64]
+  retTy := .int .i64
+  ghost := BitVec 64
+  pre := fun g args => ⌜args = [.int .i64 g] ∧ Small g⌝
+  post := fun _ _ rv => ⌜PCMRetCanon (.int .i64) rv⌝
+
+-- the run reports the open path (`PCM_STUCK … need=…`) whether or not it is closed afterwards
+#guard_msgs (drop info) in
+theorem valid_kilo (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "kilo" specKilo := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_enter
+  have ⟨heq, hsmall⟩ := _hSt.drop_left.elim_pure_only.1
+  injection heq with heq _
+  injection heq with _ heq
+  subst heq
+  pcm_explore
+  -- the path on which the product is not defined
+  unfold Small at hsmall
+  exact absurd (by pcm_bound) _hneed
+
 /-! ## 7. Nothing but the three standard axioms -/
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_kilo' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_kilo
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_init' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_init
 
 /-- info: 'SepLogic.PCM.SegmentTests.valid_use' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
