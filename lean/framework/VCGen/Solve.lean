@@ -2877,6 +2877,7 @@ macro "vc_unfold" : tactic => `(tactic| (
     vcStmtGen_returnStmt_none_mk, vcStmtGen_returnStmt_some_mk
   ]
   try simp only [
+    Sem.subscriptBound_var, Sem.evalSubscript,
     vcExprL_paren_mk, vcExprL_var_mk, vcExprL_deref_mk, vcExprL_index_mk, vcExprL_member_mk, vcExprL_arrow_mk,
     vcExprR_paren_mk, vcExprR_lit_mk, vcExprR_strLit_mk, vcExprR_sizeOfTy_mk, vcExprR_sizeOfExpr_mk,
     vcExprR_var_mk, vcVarCont_some, vcVarCont_none,
