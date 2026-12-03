@@ -1,5 +1,6 @@
 import Ngtcp2.Code.lib.«ngtcp2_vec.c»
 import SepLogic.PCM.AutoSegment
+import SepLogic.PCM.LoopLemmas
 
 /-!
 # `lib/ngtcp2_vec.c`: `ngtcp2_vec_len`
@@ -16,7 +17,7 @@ The loop is `WP.forCond_inv_exit` (the loop rule `WP.forCond_framed` with the wh
 invariant, so that the exit `return res` can use the function's postcontinuation, which is
 stated for the caller's frame). The invariant is `i = k ≤ n`, `res` the wrapped sum of the first
 `k` lengths, and the cells split into the first `k` and the rest. The lvalue `vec[i]` of a
-struct element has no rule in the engine (`index_lval_elem` here).
+struct element is not stepped by `pcm_run`; the proof uses `WP.index_lval_elem`.
 
 This theorem is a statement about the body in the PCM logic and is not a conjunct of the
 project's `Goal.safety`.
@@ -29,59 +30,6 @@ namespace Ngtcp2.Proof.VecLen
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
 open Ngtcp2.Vec
-
-section
-variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-
-/-- The lvalue `p[i]` of a pointer to elements of size `sz` into a live block, `i` within it. -/
-theorem index_lval_elem {n : Nat} {b o i sz : Nat}
-    {pty el ity : CTy} {ik : IntKind} {bv : BitVec ik.bits}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
-    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
-    {Φ : Val → Mem → OSState → Prop}
-    (hpty : pty.unqual = .ptr el)
-    (hszEl : sizeofTy prog.tags el = sz)
-    (hsz0 : 0 < sz)
-    (hidx : (if ik.signed then bv.toInt else (bv.toNat : Int)) = (i : Int))
-    (hlive : ∃ blk, m.blocks b = some blk ∧ o + i * sz ≤ blk.size)
-    (hk : WP prog cfg ext n
-      (.running (.expr (.ret (.lval b (Int64.ofInt ((o + i * sz : Nat) : Int)) el) fs)
-        ctx mods) env blks m os k) Φ) :
-    WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.int ik bv) ity)
-        (.indexIdxF .lval (.ptr b (Int64.ofInt (o : Int))) pty :: fs)) ctx mods)
-        env blks m os k) Φ := by
-  obtain ⟨blk, hblk, hbound⟩ := hlive
-  have hoLt : o < ptrDiffLimit := Nat.lt_of_le_of_lt (by omega) blk.sizeLt
-  have hmaxSz : (max 1 (sizeofTy prog.tags el) : Int) = (sz : Int) := by
-    rw [hszEl]; omega
-  have hadd : evalPtrAdd cfg prog.tags m (.ptr b (Int64.ofInt (o : Int))) el (i : Int) =
-      some (.ptr b (Int64.ofInt ((o + i * sz : Nat) : Int))) := by
-    unfold evalPtrAdd
-    by_cases h0 : i = 0
-    · subst h0
-      have hle : o ≤ blk.size := by omega
-      simp only [Int.natCast_zero, Nat.zero_mul, Nat.add_zero, BEq.beq, decide_true, Bool.true_and]
-      cases cfg.allowAddZeroAny
-      · simp only [Bool.false_eq_true, ↓reduceIte, hblk, int64_ofInt_nat_toInt hoLt, hmaxSz,
-          Int.zero_mul, Int.add_zero]
-        simp [hle]
-      · simp
-    · have hne : ((i : Int) == 0) = false := by simp [BEq.beq]; omega
-      simp only [hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hblk,
-        int64_ofInt_nat_toInt hoLt, hmaxSz]
-      have hcast : ((o : Int) + (i : Int) * (sz : Int)) = ((o + i * sz : Nat) : Int) := by
-        push_cast; rfl
-      have hcond : (decide ((0 : Int) ≤ ((o + i * sz : Nat) : Int)) &&
-          decide (((o + i * sz : Nat) : Int) ≤ (blk.size : Int))) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
-      simp only [bind, Option.bind, hcast, hcond, guard_true]; rfl
-  refine WP.of_exprPure ?_ hk
-  unfold stepExprPure
-  simp only [hpty, valAsInt?, hidx, hadd, readPlace, bind, Option.bind, pure]
-
-
-end
 
 /-- `size_t`, the type of `ngtcp2_vec.len`. -/
 abbrev lenTy : CTy := .typedef "size_t" (.int .u64)
@@ -198,7 +146,7 @@ theorem vec_len_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n :
       obtain ⟨blk, hblk, hbound⟩ := PCMSt.pointsTo_live
         (hIa.conseq (by pcm_frame : _ ⊢ PointsTo prog.tags b (o + k * sz + foff) q lenTy
           (Val.int .u64 lens[k]) ∗ _))
-      refine index_lval_elem (i := k) (sz := sz) rfl ((sizeofTy_unqual prog.tags _).symm.trans hsz)
+      refine WP.index_lval_elem (i := k) (sz := sz) rfl ((sizeofTy_unqual prog.tags _).symm.trans hsz)
         (by omega) (by change ((BitVec.ofNat 64 k).toNat : Int) = (k : Int); rw [h1]) ⟨blk, hblk, by omega⟩ ?_
       pcm_run
       refine WP.member_read_pointsTo (o := o + k * sz) (foff := foff) (q := q) hfl

@@ -491,7 +491,7 @@ elab "pcm_index_fold" : tactic => withMainContext do
 `int`, as floor division) and closed arithmetic (the bound `sizeof(a) / sizeof(a[0])` of a
 guard) are put in a form it reads. -/
 macro "pcm_index_bound" : tactic => `(tactic| first
-  | assumption
+  | pcm_guarded assumption
   | pcm_bound
   | (try dsimp only
      try simp only [List.length_set, BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow]
@@ -547,7 +547,7 @@ def closeSides (gs : List MVarId) : TacticM (List MVarId) := do
             catch _ => pure none
           else pure none
         solve (← `(tactic| first
-          | rfl
+          | pcm_guarded rfl
           | (rw [SepLogic.PCM.Arith.ite_pos (by decide)]
              exact (Int.toNat_of_nonneg (by pcm_index_bound)).symm)))
           "that the index is not negative" need?

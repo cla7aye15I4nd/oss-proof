@@ -1,5 +1,6 @@
 import Ngtcp2.Code.lib.«ngtcp2_str.c»
 import SepLogic.PCM.AutoSegment
+import SepLogic.PCM.LoopLemmas
 
 /-!
 # `lib/ngtcp2_str.c`: `ngtcp2_cmemeq`
@@ -46,34 +47,6 @@ structure Ghost where
   bmb : BlockMeta
   bs : List UInt8
   nv : BitVec 64
-
-/-- The guard `i < n` of a `size_t` loop, evaluated to false. -/
-theorem lt_guard_false {x : BitVec 64} {y : BitVec IntKind.u64.bits}
-    (h : (if cmpOrd .lt ((BitVec.ofInt 64 (x.toNat : Int)).toNat : Int)
-        ((BitVec.ofInt 64 (y.toNat : Int)).toNat : Int) = true then (1 : BitVec 32) else 0) = 0) :
-    ¬ x.toNat < y.toNat := by
-  intro hlt
-  have hy : y.toNat < 2 ^ 64 := y.isLt
-  simp [cmpOrd, BitVec.ofInt_natCast] at h
-  omega
-
-/-- The guard `i < n` of a `size_t` loop, evaluated to true. -/
-theorem lt_guard_true {x : BitVec 64} {y : BitVec IntKind.u64.bits}
-    (h : (if cmpOrd .lt ((BitVec.ofInt 64 (x.toNat : Int)).toNat : Int)
-        ((BitVec.ofInt 64 (y.toNat : Int)).toNat : Int) = true then (1 : BitVec 32) else 0) ≠ 0) :
-    x.toNat < y.toNat := by
-  apply Classical.byContradiction
-  intro hlt
-  have hy : y.toNat < 2 ^ 64 := y.isLt
-  apply h
-  simp [cmpOrd, BitVec.ofInt_natCast]
-  omega
-
-/-- Name the value of the first slot of an assertion. -/
-theorem PCMSt.name_slot {m : Mem} {tags : TypeEnv} {b : BlockId} {ty : CTy} {v : Val} {R : PProp}
-    {F : Heaplet} (h : PCMSt m (StackSlot tags b ty v ∗ R) F) :
-    ∃ v', v' = v ∧ PCMSt m (StackSlot tags b ty v' ∗ R) F :=
-  ⟨v, rfl, h⟩
 
 def cmemeqSpec : PCMFnSpec where
   paramTys := sourceTU_fn_ngtcp2_cmemeq.params.map (·.ty)

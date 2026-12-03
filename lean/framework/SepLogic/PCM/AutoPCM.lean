@@ -4074,11 +4074,19 @@ macro "pcm_close_post" : tactic => `(tactic| (
        | (refine (SepLogic.PCM.psep_emp_left _).mpr.trans ?_; pcm_cancel; done)))
 ))
 
+register_option pcm.step.longSwitch : Bool := {
+  defValue := false
+  descr := "pcm_step: at a `switch` whose list of cases is not printed in full (some sixty \
+    cases), hand the list to the rule as it is and go on into every case, instead of failing \
+    there (`pcm_run` sets it)"
+}
+
 set_option hygiene false in
 /-- Elaborator for reducing `SwitchCasesSafe` and `SwitchDefaultSafe` cleanly via `whnf`
 with zero `unusedSimpArgs` warnings! The reduced list of cases is handed to the rule printed and
-read back, or as it is where the printed form does not read back (`printedReadsBack`: a long
-list is printed with `⋯`). -/
+read back. A long list is printed with `⋯` and does not read back (`printedReadsBack`): the
+tactic then fails, and `pcm_step` stops in front of the `switch`, unless
+`pcm.step.longSwitch` is set, under which the list is handed over as it is. -/
 elab "pcm_reduce_switch_cases" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal
   let target ← Lean.instantiateMVars (← goal.getType)
@@ -4087,8 +4095,8 @@ elab "pcm_reduce_switch_cases" : tactic => Lean.Elab.Tactic.withMainContext do
     throwError "pcm_reduce_switch_cases: expected `SwitchCasesSafe`"
   let l2 ← Lean.Meta.reduce args[1]!
   let l2Stx ← Lean.PrettyPrinter.delab l2
-  -- a long list of cases is printed with `⋯`: it is handed over as it is
-  let l2Stx ← if ← printedReadsBack l2Stx l2 then pure l2Stx else Lean.Elab.Term.exprToSyntax l2
+  let l2Stx ← if !pcm.step.longSwitch.get (← Lean.getOptions) || (← printedReadsBack l2Stx l2)
+    then pure l2Stx else Lean.Elab.Term.exprToSyntax l2
   Lean.Elab.Tactic.evalTactic (← `(tactic| (
     refine SepLogic.PCM.switchCasesSafe_of_eq (l2 := $l2Stx) rfl ?_
     dsimp only [C99.Logic.SwitchCasesSafe]
@@ -4105,7 +4113,8 @@ elab "pcm_reduce_switch_default" : tactic => Lean.Elab.Tactic.withMainContext do
       throwError "pcm_reduce_switch_default: expected `SwitchDefaultSafe`"
     let t2 ← Lean.Meta.reduce args[2]!
     let t2Stx ← Lean.PrettyPrinter.delab t2
-    let t2Stx ← if ← printedReadsBack t2Stx t2 then pure t2Stx else Lean.Elab.Term.exprToSyntax t2
+    let t2Stx ← if !pcm.step.longSwitch.get (← Lean.getOptions) || (← printedReadsBack t2Stx t2)
+      then pure t2Stx else Lean.Elab.Term.exprToSyntax t2
     Lean.Elab.Tactic.evalTactic (← `(tactic| (
       refine SepLogic.PCM.switchDefaultSafe_of_eq (t2 := $t2Stx) rfl ?_
       dsimp only [C99.Logic.SwitchDefaultSafe])))

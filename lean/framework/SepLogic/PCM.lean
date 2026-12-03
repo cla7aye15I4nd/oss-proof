@@ -10,6 +10,7 @@ import SepLogic.PCM.ApiTemplate
 import SepLogic.PCM.AutoPCM
 import SepLogic.PCM.Segment
 import SepLogic.PCM.AutoSegment
+import SepLogic.PCM.LoopLemmas
 import SepLogic.PCM.Component
 import SepLogic.PCM.LoopFreeTerm
 import SepLogic.PCM.ContractBridge

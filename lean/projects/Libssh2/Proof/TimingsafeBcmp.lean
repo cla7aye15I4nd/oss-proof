@@ -1,5 +1,6 @@
 import Libssh2.Code.src.«misc.c»
 import SepLogic.PCM.AutoSegment
+import SepLogic.PCM.LoopLemmas
 
 /-!
 # `src/misc.c`: `ssh2_timingsafe_bcmp`
@@ -42,115 +43,6 @@ namespace Libssh2.Proof.TimingsafeBcmp
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
 open Libssh2.Misc
 
-/-- `n - 1` on a `size_t` holding `nb > 0`: the step of `n--`. -/
-theorem applyBinary_u64_dec {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {lty : CTy}
-    {nb : BitVec 64} (hu : lty.unqual = .int .u64) (hpos : 0 < nb.toNat) :
-    applyBinary cfg tags m .add (.int .u64 nb) lty (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32) =
-      some (.int .u64 (BitVec.ofNat 64 (nb.toNat - 1)), .int .u64) := by
-  have hua : IntKind.u64.usualArith IntKind.i32 = .u64 := rfl
-  unfold applyBinary evalIntBinary valAsInt? ofIntExact
-  simp only [hu, hua, CTy.isPtr, CTy.unqual, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-    IntKind.signed, IntKind.bits, bind, Option.bind, pure]
-  change some (Val.int .u64 (BitVec.ofInt 64 (↑(BitVec.ofInt 64 ↑nb.toNat).toNat +
-    ↑(BitVec.ofInt 64 (BitVec.ofInt 32 (-1)).toInt).toNat)), CTy.int .u64) = _
-  have hn : nb.toNat < 2 ^ 64 := nb.isLt
-  have e : BitVec.ofInt 64 (↑(BitVec.ofInt 64 ↑nb.toNat).toNat +
-      ↑(BitVec.ofInt 64 (BitVec.ofInt 32 (-1)).toInt).toNat) = BitVec.ofNat 64 (nb.toNat - 1) := by
-    apply BitVec.eq_of_toNat_eq
-    have e1 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
-    rw [e1]
-    simp only [BitVec.toNat_ofInt, BitVec.toNat_ofNat]
-    omega
-  rw [e]
-
-/-- The guard `n > 0` of a `size_t` loop, evaluated to true. -/
-theorem gt_guard_true {y : BitVec IntKind.u64.bits}
-    (h : (if cmpOrd .gt ((BitVec.ofInt 64 (y.toNat : Int)).toNat : Int)
-        ((BitVec.ofInt 64 (BitVec.ofInt 32 0).toInt).toNat : Int) = true then (1 : BitVec 32) else 0) ≠ 0) :
-    0 < y.toNat := by
-  apply Classical.byContradiction
-  intro hlt
-  have hy : y.toNat < 2 ^ 64 := y.isLt
-  apply h
-  simp [cmpOrd, BitVec.ofInt_natCast]
-  omega
-
-/-- A fully owned byte list at offset 0 and a byte list at an offset inside it are in
-different blocks. -/
-theorem full_raw_ne_raw {m : Mem} {b1 b2 o2 : Nat} {q : Frac} {bs1 bs2 : List MemByte}
-    {R : PProp} {F : Heaplet} (ho : o2 < bs1.length) (hne : 0 < bs2.length)
-    (hs : PCMSt m (PointsToRaw b1 0 Frac.full bs1 ∗ PointsToRaw b2 o2 q bs2 ∗ R) F) : b1 ≠ b2 := by
-  intro heq; subst heq
-  have h0 : PCMSt m (PointsToRaw b1 0 Frac.full bs1 ∗ PointsToRaw b1 o2 q bs2) F :=
-    (hs.conseq (psep_assoc _ _ _).mpr).drop_right
-  obtain ⟨_, ⟨h1, h2, hcompat, _, rfl, rfl⟩, _, _⟩ := h0
-  have e1 : (Heaplet.bytesSlice b1 0 Frac.full bs1).bytes (b1, o2) = some (Frac.full, bs1[o2]'ho) := by
-    simp [Heaplet.bytesSlice, ho]
-  have e2 : (Heaplet.bytesSlice b1 o2 q bs2).bytes (b1, o2) = some (q, bs2[0]'hne) := by
-    simp [Heaplet.bytesSlice, hne]
-  have hc := (hcompat.1 (b1, o2) Frac.full _ q _ e1 e2).1
-  simp only [Frac.Compat, Frac.full] at hc; have := q.numPos; omega
-
-/-- The block of a pointer variable is not the block of bytes owned at an offset inside its
-block (`BlockInfo`): the variable owns its whole block. -/
-theorem stackSlot_ptr_ne_bytes {tags : TypeEnv} {m : Mem} {b1 b2 o2 : Nat}
-    {el : CTy} {v : Val} {bm2 : BlockMeta} {q : Frac} {bs2 : List UInt8}
-    {R : PProp} {F : Heaplet} (hhi : o2 + 1 ≤ bm2.size) (hne : 0 < bs2.length)
-    (hs : PCMSt m ((StackSlot tags b1 (.ptr el) v ∗ BlockInfo b2 bm2 ∗ BytesAt b2 o2 q bs2) ∗ R) F) :
-    b1 ≠ b2 := by
-  intro heq; subst heq
-  have hs := hs.conseq (psep_assoc _ _ _).mp
-  unfold StackSlot at hs
-  obtain ⟨bm1, hs1⟩ := PCMSt.elim_exists_sep hs
-  obtain ⟨⟨_, _, hsz1, _⟩, hs2⟩ := (hs1.conseq (psep_assoc _ _ _).mp).elim_pure_left
-  have hs3 : PCMSt m ((BlockInfo b1 bm1 ∗ BlockInfo b1 bm2) ∗
-      (PointsTo tags b1 0 Frac.full (CTy.ptr el).stripConst v ∗ BytesAt b1 o2 q bs2 ∗
-        Dealloc b1 bm1.size .stack ∗ R)) F :=
-    hs2.conseq (by pcm_cancel)
-  have hs4 := hs3.conseq (psep_mono_left (BlockInfo_agree b1 bm1 bm2))
-  obtain ⟨hbm, hs5⟩ := (hs4.conseq (psep_assoc _ _ _).mp).elim_pure_left
-  subst hbm
-  have hsP : PCMSt m (PointsTo tags b1 0 Frac.full (CTy.ptr el).stripConst v ∗ BytesAt b1 o2 q bs2 ∗
-      (BlockInfo b1 bm1 ∗ Dealloc b1 bm1.size .stack ∗ R)) F :=
-    hs5.conseq (by pcm_cancel)
-  unfold PointsTo at hsP
-  obtain ⟨bm1', hsP1⟩ := PCMSt.elim_exists_sep hsP
-  obtain ⟨bs1, hsP2⟩ := PCMSt.elim_exists_sep hsP1
-  obtain ⟨⟨henc, _, _⟩, hsP3⟩ := (hsP2.conseq (psep_assoc _ _ _).mp).elim_pure_left
-  have hlen1 : bs1.length = 8 := by
-    have h1 := encodeTyped?_length tags henc
-    have h2 : sizeofTy tags (CTy.ptr el).stripConst = 8 :=
-      sizeofTy_scalar tags (rfl : scalarKind? (CTy.ptr el).stripConst = some .ptr)
-    omega
-  have hsz1' : bm1.size = 8 := by
-    have h2 : sizeofTy tags (.ptr el) = 8 := sizeofTy_scalar tags (rfl : scalarKind? (.ptr el) = some .ptr)
-    omega
-  have hrotRaw : ∀ {A B C D : PProp}, (A ∗ B) ∗ C ∗ D ⊢ B ∗ C ∗ (A ∗ D) :=
-    fun {_ _ _ _} => by pcm_cancel
-  exact full_raw_ne_raw (bs2 := bs2.map MemByte.byte) (by omega) (by simpa using hne)
-    (hsP3.conseq hrotRaw) rfl
-
-/-- Two variables are in different blocks. -/
-theorem stackSlot_ne_stackSlot {tags : TypeEnv} {m : Mem} {b1 b2 : BlockId}
-    {t1 t2 : CTy} {v1 v2 : Val} {R : PProp} {F : Heaplet}
-    (hs : PCMSt m ((StackSlot tags b1 t1 v1 ∗ StackSlot tags b2 t2 v2) ∗ R) F) : b1 ≠ b2 := by
-  intro heq; subst heq
-  have h1 : PCMSt m (StackSlot tags b1 t1 v1 ∗ StackSlot tags b1 t2 v2) F := hs.drop_right
-  unfold StackSlot at h1
-  obtain ⟨bm1, h1⟩ := PCMSt.elim_exists_sep h1
-  obtain ⟨⟨_, _, _, _⟩, h1⟩ := (h1.conseq (psep_assoc _ _ _).mp).elim_pure_left
-  have h2 := h1.conseq (psep_comm _ _).mp
-  obtain ⟨bm2, h2⟩ := PCMSt.elim_exists_sep h2
-  obtain ⟨⟨_, _, _, _⟩, h2⟩ := (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left
-  have hrot : ∀ {A B C D : PProp}, (A ∗ B) ∗ (C ∗ D) ⊢ (A ∗ C) ∗ (B ∗ D) :=
-    fun {_ _ _ _} => by pcm_cancel
-  have hd : PCMSt m (Dealloc b1 bm2.size .stack ∗ Dealloc b1 bm1.size .stack) F :=
-    (h2.conseq hrot).drop_right
-  obtain ⟨_, ⟨x, y, hcompat, _, rfl, rfl⟩, _, _⟩ := hd
-  rcases hcompat.2.2 b1 with hx | hy
-  · simp [Heaplet.deallocOnly] at hx
-  · simp [Heaplet.deallocOnly] at hy
-
 /-- Ghost of `ssh2_timingsafe_bcmp(b1, b2, n)`. -/
 structure Ghost where
   ba : BlockId
@@ -164,12 +56,6 @@ structure Ghost where
   bmb : BlockMeta
   bs : List UInt8
   nv : BitVec 64
-
-/-- Name the value of the first slot of an assertion. -/
-theorem PCMSt.name_slot {m : Mem} {tags : TypeEnv} {b : BlockId} {ty : CTy} {v : Val} {R : PProp}
-    {F : Heaplet} (h : PCMSt m (StackSlot tags b ty v ∗ R) F) :
-    ∃ v', v' = v ∧ PCMSt m (StackSlot tags b ty v' ∗ R) F :=
-  ⟨v, rfl, h⟩
 
 def bcmpSpec : PCMFnSpec where
   paramTys := sourceTU_fn_ssh2_timingsafe_bcmp.params.map (·.ty)

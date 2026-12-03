@@ -1247,7 +1247,9 @@ def reportStuck (stuck : List MVarId) (stats : BigStats) : TacticM Unit := do
   logInfo m!"{"\n".intercalate lines.toList}"
 
 /-- Run the driver on all goals: the goals it could not finish, and the statistics. -/
-def runBigCore (cfg : BigConfig) : TacticM (List MVarId × BigStats) := do
+def runBigCore (cfg : BigConfig) : TacticM (List MVarId × BigStats) :=
+  -- a `switch` with a long list of cases is entered, not stopped at
+  withOptions (fun o => o.setBool `pcm.step.longSwitch true) do
   let goals ← getGoals
   let (items, stats) ← (run cfg goals).run {}
   let stuck ← items.mapM fun
