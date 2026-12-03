@@ -9,6 +9,27 @@ Zlib-agnostic lemmas for `Machine.Mem`, LP64 integer/pointer encoding,
 extension frames (`ROExt`, `LocalFrameMem`).
 -/
 
+namespace C99.Sem
+
+/-- An index valid for a read or write is also valid when taking its address. -/
+theorem evalSubscript_of_access {cfg tags m p el idx bound result}
+    (h : evalSubscript cfg tags m p el idx bound false = some result) (address : Bool) :
+    evalSubscript cfg tags m p el idx bound address = some result := by
+  cases bound with
+  | allocation => exact h
+  | unknown => exact h
+  | elements n =>
+    by_cases hlo : 0 ≤ idx <;> by_cases hhi : idx < (n : Int) <;>
+      simp_all [evalSubscript]
+
+@[simp] theorem evalSubscript_allocation {cfg tags m p el idx address} :
+    evalSubscript cfg tags m p el idx .allocation address = evalPtrAdd cfg tags m p el idx := rfl
+
+@[simp] theorem subscriptBound_var {tags env protos x} :
+    subscriptBound tags env protos (.var x) = .allocation := rfl
+
+end C99.Sem
+
 namespace C99.Proof
 
 open C99 Machine C99.Sem C99.Spec
