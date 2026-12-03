@@ -1644,6 +1644,29 @@ theorem evalPtrAdd_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
         exact h
     | _ => simp at h
 
+theorem subscriptBound_eq {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {outer : List FrameScope}
+    {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {protos : String → Option FnSig} (base : CExpr) :
+    Sem.subscriptBound tags (s.typeEnv baseEnv) protos base = Sem.subscriptBound tags env protos base := by
+  unfold Sem.subscriptBound
+  rw [hr.exprType?_eq]
+
+theorem evalSubscript_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {p : Val} {el : CTy} {i : Int}
+    {bound : Sem.SubscriptBound} {pv : Val}
+    (h : Sem.evalSubscript cfg tags s.mem p el i bound false = some pv) (address : Bool) :
+    Sem.evalSubscript cfg tags m p el i bound address = some pv := by
+  cases bound with
+  | allocation => exact hr.evalPtrAdd_mem h
+  | unknown => cases h
+  | elements n =>
+    simp only [Sem.evalSubscript, Bool.false_and, Bool.or_false] at h
+    split at h <;> rename_i hi
+    · have hin := Bool.and_eq_true_iff.mp hi
+      simpa [Sem.evalSubscript, hin.1, hin.2] using hr.evalPtrAdd_mem h
+    · contradiction
+
 theorem evalPtrDiff_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope}
     {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}

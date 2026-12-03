@@ -405,6 +405,32 @@ inductive ExprRes where
   | lval (b : BlockId) (off : Int64) (ty : CTy)
   | structVal (bs : List MemByte) (ty : CTy)
 
+/-- Array dimensions of a member or nested subscript before array-to-pointer decay. -/
+inductive SubscriptBound where
+  | allocation | elements (n : Nat) | unknown
+  deriving DecidableEq, Repr
+
+def needsSubscriptBound : CExpr → Bool
+  | .paren base => needsSubscriptBound base
+  | .member .. | .arrow .. | .index .. => true
+  | _ => false
+
+def subscriptBound (tags : TypeEnv) (env : Env) (protos : String → Option FnSig) (base : CExpr) : SubscriptBound :=
+  if needsSubscriptBound base then
+    match (exprType? tags env protos base).map CTy.unqual with
+    | some (.array _ (some n)) => .elements n
+    | some _ => .allocation
+    | none => .unknown
+  else .allocation
+
+def evalSubscript (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (p : Val) (el : CTy)
+    (idx : Int) (bound : SubscriptBound) (address : Bool) : Option Val :=
+  match bound with
+  | .allocation => evalPtrAdd cfg tags m p el idx
+  | .elements n => if 0 ≤ idx && (idx < (n : Int) || (address && idx == (n : Int))) then
+      evalPtrAdd cfg tags m p el idx else none
+  | .unknown => none
+
 inductive ExprFrame where
   | unaryF (op : UnOp)
   | binLhsF (op : BinOp) (r : CExpr)
@@ -412,7 +438,8 @@ inductive ExprFrame where
   | logAndF (r : CExpr) | logAndEndF | logOrF (r : CExpr) | logOrEndF
   | condF (t f : CExpr) | commaF (r : CExpr) | castF (ty : CTy)
   | derefF (want : Want) | addrOfF
-  | indexBaseF (want : Want) (idx : CExpr) | indexIdxF (want : Want) (p : Val) (pty : CTy)
+  | indexBaseF (want : Want) (idx : CExpr) (bound : SubscriptBound := .allocation)
+  | indexIdxF (want : Want) (p : Val) (pty : CTy) (bound : SubscriptBound := .allocation)
   | memberF (want : Want) (fld : String) | arrowF (want : Want) (fld : String)
   | assignLhsF (op : AssignOp) (rhs : CExpr)
   | assignRhsF (op : AssignOp) (b : BlockId) (off : Int64) (lty : CTy)
@@ -676,7 +703,7 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
   | .eval .rval (.cast ty e) fs => some (.eval .rval e (.castF ty :: fs), m, mods)
   | .eval w (.deref e) fs => some (.eval .rval e (.derefF w :: fs), m, mods)
   | .eval .rval (.addrOf e) fs => some (.eval .lval e (.addrOfF :: fs), m, mods)
-  | .eval w (.index b i) fs => some (.eval .rval b (.indexBaseF w i :: fs), m, mods)
+  | .eval w (.index b i) fs => some (.eval .rval b (.indexBaseF w i (subscriptBound prog.tags env prog.fnProtos b) :: fs), m, mods)
   | .eval w (.member b f) fs => some (.eval .lval b (.memberF w f :: fs), m, mods)
   | .eval w (.arrow b f) fs => some (.eval .rval b (.arrowF w f :: fs), m, mods)
   | .eval .rval (.assign op l r) fs => some (.eval .lval l (.assignLhsF op r :: fs), m, mods)
@@ -725,11 +752,12 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
       return (.ret (.rval (.fnPtr sym) (.fnPtr rt ps va)) fs, m, mods)
     | _ => none
   | .ret (.lval b off ty) (.addrOfF :: fs) => some (.ret (.rval (.ptr b off) (.ptr ty)) fs, m, mods)
-  | .ret (.rval p pty) (.indexBaseF w idx :: fs) => some (.eval .rval idx (.indexIdxF w p pty :: fs), m, mods)
-  | .ret (.rval iv _) (.indexIdxF w p pty :: fs) => do
+  | .ret (.rval p pty) (.indexBaseF w idx bound :: fs) => some (.eval .rval idx (.indexIdxF w p pty bound :: fs), m, mods)
+  | .ret (.rval iv _) (.indexIdxF w p pty bound :: fs) => do
     let .ptr el := pty.unqual | none
     let (_, idx) ← valAsInt? iv
-    let (.ptr b off) ← evalPtrAdd cfg prog.tags m p el idx | none
+    let address := match w, fs with | .lval, .addrOfF :: _ => true | _, _ => false
+    let (.ptr b off) ← evalSubscript cfg prog.tags m p el idx bound address | none
     return (.ret (← readPlace prog.tags m mods w b off el) fs, m, mods)
   | .ret (.lval b off ty) (.memberF w fld :: fs) => do
     let (foff, fty) ← fieldLayout? prog.tags ty fld
