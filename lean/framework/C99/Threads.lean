@@ -85,10 +85,6 @@ def rwAt (b : BlockId) (off : Int64) (n : Nat) : AccessFootprint :=
 def freeList (bs : List BlockId) : AccessFootprint := .unionList (bs.map .freeBlock)
 def readPlaceFp (tags : TypeEnv) (b : BlockId) (off : Int64) (ty : CTy) : AccessFootprint :=
   if ty.isArray then .empty else readAt b off (sizeofTy tags ty)
-def readCStr (m : Mem) (b : BlockId) (off : Int64) : AccessFootprint :=
-  match m.strlenAt b off with | some len => readAt b off (len + 1) | none => .empty
-def readCStrN (m : Mem) (b : BlockId) (off : Int64) (n : Nat) : AccessFootprint :=
-  match m.strlenAt b off with | some len => readAt b off (min (len + 1) n) | none => readAt b off n
 
 def returnFreeBlks (blks : List BlockId) : Cont → Option (List BlockId)
   | .stmts _ rest | .loop _ _ _ _ rest | .switchCont rest => returnFreeBlks blks rest
@@ -113,45 +109,15 @@ def gotoFreeBlks (lbl : String) (env : Env) (blks : List BlockId) : Cont → Opt
   | .callFrame re rb rt fb fs ctx rest =>
     if (findInStmt lbl env blks fb (.callFrame re rb rt fb fs ctx rest)).isSome then some [] else none
 
-/-- Access footprint of a modeled external libc/POSIX call; unknown calls return `AccessFootprint.all`. -/
-def extFootprint (m : Mem) (os : OSState) (sym : String) (args : List Val) : AccessFootprint :=
-  let errnoWr := AccessFootprint.writeRange os.errnoBlk 0 4
-  match sym, args with
-  | "malloc", [.int .u64 _] | "calloc", [.int .u64 _, .int .u64 _]
-  | "free", [.null] | "realloc", [.null, _] => .empty
-  | "free", [.ptr b _] | "realloc", [.ptr b _, _] => .freeBlock b
-  | "memcpy", [.ptr bd od, .ptr bs os_, .int .u64 n]
-  | "memmove", [.ptr bd od, .ptr bs os_, .int .u64 n] => (readAt bs os_ n.toNat).union (writeAt bd od n.toNat)
-  | "memset", [.ptr bd od, _, .int .u64 n] => writeAt bd od n.toNat
-  | "memcmp", [.ptr b1 o1, .ptr b2 o2, .int .u64 n] => (readAt b1 o1 n.toNat).union (readAt b2 o2 n.toNat)
-  | "strlen", [.ptr b off] | "strchr", [.ptr b off, _] => readCStr m b off
-  | "strcmp", [.ptr b1 o1, .ptr b2 o2] | "strstr", [.ptr b1 o1, .ptr b2 o2] =>
-    (readCStr m b1 o1).union (readCStr m b2 o2)
-  | "strncmp", [.ptr b1 o1, .ptr b2 o2, .int .u64 n] =>
-    (readCStrN m b1 o1 n.toNat).union (readCStrN m b2 o2 n.toNat)
-  | "strcpy", [.ptr bd od, .ptr bs os_] =>
-    match m.strlenAt bs os_ with
-    | some len => (readAt bs os_ (len + 1)).union (writeAt bd od (len + 1)) | none => .empty
-  | "memchr", [.ptr b off, _, .int .u64 n] => readAt b off n.toNat
-  | "open", .ptr b off :: _ :: _ => (readCStr m b off).union errnoWr
-  | "close", [_] | "fcntl", _ :: _ :: _ | "lseek", [_, _, _] | "lseek64", [_, _, _] => errnoWr
-  | "read", [_, .ptr b off, .int .u64 n] => (writeAt b off n.toNat).union errnoWr
-  | "write", [_, .ptr b off, .int .u64 n] => (readAt b off n.toNat).union errnoWr
-  | "strerror", [_] => match os.strerrorBlk with | some old => .freeBlock old | none => .empty
-  | "snprintf", buf :: .int .u64 sz :: .ptr bf of_ :: _
-  | "vsnprintf", buf :: .int .u64 sz :: .ptr bf of_ :: _ =>
-    let base := (readCStr m bf of_).union errnoWr
-    match buf with | .ptr bb ob => if sz.toNat > 0 then base.union (writeAt bb ob sz.toNat) else base | _ => base
-  | "stat64", [.ptr bp op, .ptr bs os_] => (readCStr m bp op).union ((writeAt bs os_ 144).union errnoWr)
-  | _, _ => .all
-
-def callFnFootprint (p : Prog) (m : Mem) (os : OSState)
+/-- Internal calls bind arguments in fresh stack blocks. External handlers carry no
+access specification, so a dispatched call may read, write, or free any block. -/
+def callFnFootprint (p : Prog) (m : Mem)
     (sym : String) (fnTy : CTy) (argVals : List (Val × CTy)) : AccessFootprint :=
   if (p.fns sym).isSome then .empty
   else match fnTy.unqual with
     | .fnPtr _ paramTys variadic =>
       match coerceCallArgs m paramTys variadic argVals with
-      | some coerced => extFootprint m os sym coerced | none => .empty
+      | some _ => .all | none => .empty
     | _ => .empty
 
 def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
@@ -184,16 +150,15 @@ def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
   | .ret (.lval b off lty) (.incDecF _ :: _) => rwAt b off (sizeofTy p.tags lty)
   | _ => .empty
 
-/-- Access footprint of the next C small step from `s`. Fresh allocations (`strLit`,
-`localDecl`, internal parameter slots, `malloc`/`calloc`) allocate disjoint blocks
-and have empty conflict footprint on pre-existing memory. -/
+/-- Access footprint of the next C small step from `s`. String literals, local declarations
+and internal parameter slots allocate fresh blocks. External calls include all accesses. -/
 def stepFootprint (p : Prog) (cfg : PointerConfig) : RunState → AccessFootprint
   | .returned _ _ _ | .ub => .empty
   | .running (.expr (.eval .rval (.strLit _) _) _ _) _ _ _ _ _ => .empty
-  | .running (.expr (.ret (.rval (.fnPtr sym) fnTy) (.callFnF [] :: _)) _ _) _ _ m os _ =>
-    callFnFootprint p m os sym fnTy []
-  | .running (.expr (.ret (.rval v ty) (.callArgF sym fnTy done [] :: _)) _ _) _ _ m os _ =>
-    callFnFootprint p m os sym fnTy (done ++ [(v, ty)])
+  | .running (.expr (.ret (.rval (.fnPtr sym) fnTy) (.callFnF [] :: _)) _ _) _ _ m _ _ =>
+    callFnFootprint p m sym fnTy []
+  | .running (.expr (.ret (.rval v ty) (.callArgF sym fnTy done [] :: _)) _ _) _ _ m _ _ =>
+    callFnFootprint p m sym fnTy (done ++ [(v, ty)])
   | .running (.expr (.ret _ []) ctx _) _ blks _ _ k =>
     match ctx with | .returnVal => freeList ((returnFreeBlks blks k).getD blks) | _ => .empty
   | .running (.expr es _ _) env _ m _ _ => stepExprFootprint p cfg env m es
