@@ -817,6 +817,7 @@ c_fn static inline int packet_queue_listener(LIBSSH2_SESSION * session, unsigned
           if (!channel->channel_type) {
             ssh2_err(session, (-6), "Unable to allocate a channel for new connection");
             (session)->free(channel, &(session)->abstract);
+            listen_state->channel = ((void *)0);
             failure_code = 4;
             listen_state->state = ssh2_NB_state_sent;
             break;
@@ -846,12 +847,24 @@ c_fn static inline int packet_queue_listener(LIBSSH2_SESSION * session, unsigned
             return rc;
           else
             if (rc) {
+              if (listen_state->channel) {
+                if (listen_state->channel->channel_type)
+                  do {
+                    (session)->free(listen_state->channel->channel_type, &(session)->abstract);
+                    (listen_state->channel->channel_type) = ((void *)0);
+                  } while (0);
+                do {
+                  (session)->free(listen_state->channel, &(session)->abstract);
+                  (listen_state->channel) = ((void *)0);
+                } while (0);
+              }
               listen_state->state = ssh2_NB_state_idle;
               return ssh2_err(session, rc, "Unable to send channel open confirmation");
             }
           if (listen_state->channel) {
             ssh2_list_add(&listn->queue, &listen_state->channel->node);
             listn->queue_size++;
+            listen_state->channel = ((void *)0);
           }
           listen_state->state = ssh2_NB_state_idle;
           return 0;
@@ -958,6 +971,7 @@ c_fn static inline int packet_x11_open(LIBSSH2_SESSION * session, unsigned char 
       if (!channel->channel_type) {
         ssh2_err(session, (-6), "allocate a channel for new connection");
         (session)->free(channel, &(session)->abstract);
+        x11open_state->channel = ((void *)0);
         failure_code = 4;
         goto x11_exit;
       }
@@ -986,6 +1000,17 @@ c_fn static inline int packet_x11_open(LIBSSH2_SESSION * session, unsigned char 
         return rc;
       else
         if (rc) {
+          if (x11open_state->channel) {
+            if (x11open_state->channel->channel_type)
+              do {
+                (session)->free(x11open_state->channel->channel_type, &(session)->abstract);
+                (x11open_state->channel->channel_type) = ((void *)0);
+              } while (0);
+            do {
+              (session)->free(x11open_state->channel, &(session)->abstract);
+              (x11open_state->channel) = ((void *)0);
+            } while (0);
+          }
           do {
             (session)->free(x11open_state->shost, &(session)->abstract);
             (x11open_state->shost) = ((void *)0);
@@ -994,6 +1019,7 @@ c_fn static inline int packet_x11_open(LIBSSH2_SESSION * session, unsigned char 
           return ssh2_err(session, (-7), "Unable to send channel open confirmation");
         }
       ssh2_list_add(&session->channels, &channel->node);
+      x11open_state->channel = ((void *)0);
       (channel)->session->x11((channel)->session, channel, (char *)x11open_state->shost, x11open_state->sport, &(channel)->session->abstract);
       do {
         (session)->free(x11open_state->shost, &(session)->abstract);
@@ -1073,6 +1099,7 @@ c_fn static inline int packet_authagent_open(LIBSSH2_SESSION * session, unsigned
       if (!channel->channel_type) {
         ssh2_err(session, (-6), "allocate a channel for new connection");
         (session)->free(channel, &(session)->abstract);
+        authagent_state->channel = ((void *)0);
         failure_code = 4;
         goto authagent_exit;
       }
@@ -1101,10 +1128,22 @@ c_fn static inline int packet_authagent_open(LIBSSH2_SESSION * session, unsigned
         return rc;
       else
         if (rc) {
+          if (authagent_state->channel) {
+            if (authagent_state->channel->channel_type)
+              do {
+                (session)->free(authagent_state->channel->channel_type, &(session)->abstract);
+                (authagent_state->channel->channel_type) = ((void *)0);
+              } while (0);
+            do {
+              (session)->free(authagent_state->channel, &(session)->abstract);
+              (authagent_state->channel) = ((void *)0);
+            } while (0);
+          }
           authagent_state->state = ssh2_NB_state_idle;
           return ssh2_err(session, (-7), "Unable to send channel open confirmation");
         }
       ssh2_list_add(&session->channels, &channel->node);
+      authagent_state->channel = ((void *)0);
       session->packet.total_num = 0;
       session->fullpacket_state = ssh2_NB_state_idle;
       (channel)->session->authagent((channel)->session, channel, &(channel)->session->abstract);

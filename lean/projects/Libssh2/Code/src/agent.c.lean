@@ -942,6 +942,8 @@ c_fn static int agent_sign(LIBSSH2_SESSION * session, unsigned char * * sig, siz
   if (identity->external.blob_len > (4294967295U) - len || data_len > (4294967295U) - len - identity->external.blob_len)
     return ssh2_err(session, (-41), "Agent sign request too large");
   len += identity->external.blob_len + data_len;
+  if (!agent->ops)
+    return ssh2_err(session, (-39), "agent not connected");
   if (transctx->state == agent_NB_state_init) {
     s = transctx->request = (session)->alloc(len, &(session)->abstract);
     if (!transctx->request)
@@ -963,8 +965,6 @@ c_fn static int agent_sign(LIBSSH2_SESSION * session, unsigned char * * sig, siz
   }
   if (*transctx->request != 13)
     return ssh2_err(session, (-39), "illegal request");
-  if (!agent->ops)
-    return ssh2_err(session, (-39), "agent not connected");
   rc = agent->ops->transact(agent, transctx);
   if (rc)
     goto error;
@@ -1275,7 +1275,7 @@ c_fn int libssh2_agent_sign(LIBSSH2_AGENT * agent, struct libssh2_agent_publicke
   void * abstract = agent;
   int rc;
   uint32_t key_kind_len;
-  if (!agent)
+  if (!agent || !identity || !method)
     return (-39);
   if (agent->session->userauth_pblc_state == ssh2_NB_state_idle) {
     memset(&agent->transctx, 0, (sizeof((agent->transctx))));
@@ -1284,8 +1284,10 @@ c_fn int libssh2_agent_sign(LIBSSH2_AGENT * agent, struct libssh2_agent_publicke
   if (identity->blob_len < (sizeof(uint32_t)))
     return (-38);
   key_kind_len = ssh2_ntohu32(identity->blob);
-  if (identity->blob_len < (sizeof(uint32_t)) + key_kind_len)
+  if (identity->blob_len - (sizeof(uint32_t)) < key_kind_len)
     return (-38);
+  if (method_len > 40000)
+    return (-41);
   agent->session->userauth_pblc_method = (agent->session)->alloc(method_len + 1, &(agent->session)->abstract);
   if (!agent->session->userauth_pblc_method)
     return (-6);
@@ -1319,6 +1321,16 @@ c_fn void libssh2_agent_free(LIBSSH2_AGENT * agent) {
     libssh2_agent_disconnect(agent);
   if (agent->identity_agent_path)
     (agent->session)->free(agent->identity_agent_path, &(agent->session)->abstract);
+  if (agent->transctx.request)
+    do {
+      (agent->session)->free(agent->transctx.request, &(agent->session)->abstract);
+      (agent->transctx.request) = ((void *)0);
+    } while (0);
+  if (agent->transctx.response)
+    do {
+      (agent->session)->free(agent->transctx.response, &(agent->session)->abstract);
+      (agent->transctx.response) = ((void *)0);
+    } while (0);
   agent_free_identities(agent);
   (agent->session)->free(agent, &(agent->session)->abstract);
 }

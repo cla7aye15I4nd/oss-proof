@@ -1369,6 +1369,8 @@ c_fn static int channel_setenv(LIBSSH2_CHANNEL * channel, const char * varname, 
   size_t data_len;
   int rc;
   if (channel->setenv_state == ssh2_NB_state_idle) {
+    if (varname_len > (4294967295U) - 21 || value_len > (4294967295U) - 21 - varname_len)
+      return ssh2_err(session, (-41), "Environment variable name or value too large");
     channel->setenv_packet_len = varname_len + value_len + 21;
     memset(&channel->setenv_packet_requirev_state, 0, (sizeof((channel->setenv_packet_requirev_state))));
     do {
@@ -1450,7 +1452,7 @@ c_fn static int channel_request_pty(LIBSSH2_CHANNEL * channel, const char * term
   unsigned char * s;
   int rc;
   if (channel->reqPTY_state == ssh2_NB_state_idle) {
-    if (term_len + modes_len > 256)
+    if (term_len > 256 || modes_len > 256 - term_len)
       return ssh2_err(session, (-34), "term + mode lengths too large");
     channel->reqPTY_packet_len = term_len + modes_len + 41;
     memset(&channel->reqPTY_packet_requirev_state, 0, (sizeof((channel->reqPTY_packet_requirev_state))));
@@ -2510,6 +2512,8 @@ c_fn int ssh2_channel_free(LIBSSH2_CHANNEL * channel) {
     (session)->free(channel->reqX11_packet, &(session)->abstract);
   if (channel->process_packet)
     (session)->free(channel->process_packet, &(session)->abstract);
+  if (channel->sendsignal_packet)
+    (session)->free(channel->sendsignal_packet, &(session)->abstract);
   if (session->open_channel == channel) {
     session->open_channel = ((void *)0);
     session->open_state = ssh2_NB_state_idle;
@@ -2621,6 +2625,8 @@ c_fn static int channel_signal(LIBSSH2_CHANNEL * channel, const char * signame, 
   int retcode = (-14);
   if (channel->sendsignal_state == ssh2_NB_state_idle) {
     unsigned char * s;
+    if (signame_len > (4294967295U) - 20)
+      return ssh2_err(session, (-41), "Signal name too large");
     channel->sendsignal_packet_len = 20 + signame_len;
     s = channel->sendsignal_packet = (session)->alloc(channel->sendsignal_packet_len, &(session)->abstract);
     if (!channel->sendsignal_packet)
@@ -2640,11 +2646,17 @@ c_fn static int channel_signal(LIBSSH2_CHANNEL * channel, const char * signame, 
       return rc;
     } else
       if (rc) {
-        (session)->free(channel->sendsignal_packet, &(session)->abstract);
+        do {
+          (session)->free(channel->sendsignal_packet, &(session)->abstract);
+          (channel->sendsignal_packet) = ((void *)0);
+        } while (0);
         channel->sendsignal_state = ssh2_NB_state_idle;
         return ssh2_err(session, rc, "Unable to send signal packet");
       }
-    (session)->free(channel->sendsignal_packet, &(session)->abstract);
+    do {
+      (session)->free(channel->sendsignal_packet, &(session)->abstract);
+      (channel->sendsignal_packet) = ((void *)0);
+    } while (0);
     retcode = 0;
   }
   channel->sendsignal_state = ssh2_NB_state_idle;

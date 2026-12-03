@@ -189,59 +189,71 @@ c_fn unsigned char * PKCS12_pbe_crypt_ex(const X509_ALGOR * algor, const char * 
   int max_out_len;
   int mac_len = 0;
   int block_size;
+  if (algor == ((void *)0) || inlen < 0 || (in == ((void *)0) && inlen > 0)) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 35, __func__), ERR_set_error)((35), ((262 | (2 << 18L))), ((void *)0));
+    goto err;
+  }
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 34, __func__), ERR_set_error)((35), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 40, __func__), ERR_set_error)((35), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (!EVP_PBE_CipherInit_ex(algor->algorithm, pass, passlen, algor->parameter, ctx, en_de, libctx, propq))
     goto err;
   block_size = EVP_CIPHER_CTX_get_block_size(ctx);
-  if (block_size == 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 52, __func__), ERR_set_error)((35), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+  if (block_size <= 0) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 58, __func__), ERR_set_error)((35), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    goto err;
+  }
+  if (inlen > 2147483647 - block_size) {
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 63, __func__), ERR_set_error)((35), ((262 | (2 << 18L))), ((void *)0));
     goto err;
   }
   max_out_len = inlen + block_size;
   if ((EVP_CIPHER_get_flags(EVP_CIPHER_CTX_get0_cipher(ctx)) & 33554432) != 0) {
     if (EVP_CIPHER_CTX_ctrl(ctx, 22, 0, &mac_len) <= 0) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 62, __func__), ERR_set_error)((35), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 73, __func__), ERR_set_error)((35), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       goto err;
     }
     if (EVP_CIPHER_CTX_is_encrypting(ctx)) {
+      if (mac_len < 0 || max_out_len > 2147483647 - mac_len) {
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 79, __func__), ERR_set_error)((35), ((262 | (2 << 18L))), ((void *)0));
+        goto err;
+      }
       max_out_len += mac_len;
     } else {
       if (inlen < mac_len) {
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 70, __func__), ERR_set_error)((35), (119), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 85, __func__), ERR_set_error)((35), (119), ((void *)0));
         goto err;
       }
       inlen -= mac_len;
       if (EVP_CIPHER_CTX_ctrl(ctx, 17, (int)mac_len, (unsigned char *)in + inlen) <= 0) {
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 77, __func__), ERR_set_error)((35), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 92, __func__), ERR_set_error)((35), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
         goto err;
       }
     }
   }
-  if ((out = CRYPTO_zalloc(max_out_len, "crypto/pkcs12/p12_decr.c", 83)) == ((void *)0))
+  if ((out = CRYPTO_zalloc(max_out_len, "crypto/pkcs12/p12_decr.c", 98)) == ((void *)0))
     goto err;
   if (!EVP_CipherUpdate(ctx, out, &i, in, inlen)) {
-    CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 87);
+    CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 102);
     out = ((void *)0);
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 89, __func__), ERR_set_error)((35), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 104, __func__), ERR_set_error)((35), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   outlen = i;
   if (!EVP_CipherFinal_ex(ctx, out + i, &i)) {
-    CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 95);
+    CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 110);
     out = ((void *)0);
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 97, __func__), ERR_set_error)(35, 116, passlen == 0 ? "empty password" : "maybe wrong password");
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 112, __func__), ERR_set_error)(35, 116, passlen == 0 ? "empty password" : "maybe wrong password");
     goto err;
   }
   outlen += i;
   if ((EVP_CIPHER_get_flags(EVP_CIPHER_CTX_get0_cipher(ctx)) & 33554432) != 0) {
     if (EVP_CIPHER_CTX_is_encrypting(ctx)) {
       if (EVP_CIPHER_CTX_ctrl(ctx, 16, (int)mac_len, out + outlen) <= 0) {
-        CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 110);
+        CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 125);
         out = ((void *)0);
-        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 112, __func__), ERR_set_error)((35), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 127, __func__), ERR_set_error)((35), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
         goto err;
       }
       outlen += mac_len;
@@ -266,7 +278,7 @@ c_fn void * PKCS12_item_decrypt_d2i_ex(const X509_ALGOR * algor, const ASN1_ITEM
   void * ret;
   int outlen = 0;
   if (oct == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 153, __func__), ERR_set_error)((35), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 168, __func__), ERR_set_error)((35), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   if (!PKCS12_pbe_crypt_ex(algor, pass, passlen, oct->data, oct->length, &out, &outlen, 0, libctx, propq))
@@ -284,8 +296,8 @@ c_fn void * PKCS12_item_decrypt_d2i_ex(const X509_ALGOR * algor, const ASN1_ITEM
   if (zbuf)
     OPENSSL_cleanse(out, outlen);
   if (!ret)
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 172, __func__), ERR_set_error)((35), (101), ((void *)0));
-  CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 173);
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 187, __func__), ERR_set_error)((35), (101), ((void *)0));
+  CRYPTO_free(out, "crypto/pkcs12/p12_decr.c", 188);
   return ret;
 }
 
@@ -298,22 +310,22 @@ c_fn ASN1_OCTET_STRING * PKCS12_item_i2d_encrypt_ex(X509_ALGOR * algor, const AS
   unsigned char * in = ((void *)0);
   int inlen;
   if ((oct = ASN1_OCTET_STRING_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 202, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 217, __func__), ERR_set_error)((35), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   inlen = ASN1_item_i2d(obj, &in, it);
   if (!in) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 207, __func__), ERR_set_error)((35), (102), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 222, __func__), ERR_set_error)((35), (102), ((void *)0));
     goto err;
   }
   if (!PKCS12_pbe_crypt_ex(algor, pass, passlen, in, inlen, &oct->data, &oct->length, 1, ctx, propq)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 212, __func__), ERR_set_error)((35), (103), ((void *)0));
-    CRYPTO_free(in, "crypto/pkcs12/p12_decr.c", 213);
+    (ERR_new(), ERR_set_debug("crypto/pkcs12/p12_decr.c", 227, __func__), ERR_set_error)((35), (103), ((void *)0));
+    CRYPTO_free(in, "crypto/pkcs12/p12_decr.c", 228);
     goto err;
   }
   if (zbuf)
     OPENSSL_cleanse(in, inlen);
-  CRYPTO_free(in, "crypto/pkcs12/p12_decr.c", 218);
+  CRYPTO_free(in, "crypto/pkcs12/p12_decr.c", 233);
   return oct;
   err:
   ASN1_OCTET_STRING_free(oct);

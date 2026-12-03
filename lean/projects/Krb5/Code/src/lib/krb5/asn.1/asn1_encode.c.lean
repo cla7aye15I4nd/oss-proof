@@ -1038,7 +1038,7 @@ c_fn void k5_asn1_encode_uint(asn1buf * buf, uintmax_t val) {
 }
 
 c_fn krb5_error_code k5_asn1_encode_bytestring(asn1buf * buf, uint8_t *const * val, size_t len) {
-  if (len > 0 && val == ((void *)0))
+  if (len > 0 && (val == ((void *)0) || *val == ((void *)0)))
     return (1859794433L);
   insert_bytes(buf, *val, len);
   return 0;
@@ -1069,6 +1069,8 @@ c_fn krb5_error_code k5_asn1_encode_generaltime(asn1buf * buf, time_t val) {
 }
 
 c_fn krb5_error_code k5_asn1_encode_bitstring(asn1buf * buf, uint8_t *const * val, size_t len) {
+  if (len > 0 && (val == ((void *)0) || *val == ((void *)0)))
+    return (1859794433L);
   insert_bytes(buf, *val, len);
   insert_byte(buf, 0);
   return 0;
@@ -1274,12 +1276,12 @@ c_fn static size_t get_nullterm_sequence_len(const void * valp, const struct aty
   const void * eltptr;
   a = seq;
   i = 0;
-  ((void)(sizeof((__assert_single_arg(a->type == atype_ptr)))), __c_stmt_expr({ if (a->type == atype_ptr) { } else __assert_fail("a->type == atype_ptr", "asn1_encode.c", 462, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(seq->size != 0)))), __c_stmt_expr({ if (seq->size != 0) { } else __assert_fail("seq->size != 0", "asn1_encode.c", 463, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(a->type == atype_ptr)))), __c_stmt_expr({ if (a->type == atype_ptr) { } else __assert_fail("a->type == atype_ptr", "asn1_encode.c", 464, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(seq->size != 0)))), __c_stmt_expr({ if (seq->size != 0) { } else __assert_fail("seq->size != 0", "asn1_encode.c", 465, __PRETTY_FUNCTION__); }));
   ptr = a->tinfo;
   while (1) {
     eltptr = (const char *)valp + i * seq->size;
-    elt = (((void)(sizeof((__assert_single_arg((ptr)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptr)->loadptr != ((void *)0)) { } else __assert_fail("(ptr)->loadptr != NULL", "asn1_encode.c", 468, __PRETTY_FUNCTION__); })), (ptr)->loadptr(eltptr));
+    elt = (((void)(sizeof((__assert_single_arg((ptr)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptr)->loadptr != ((void *)0)) { } else __assert_fail("(ptr)->loadptr != NULL", "asn1_encode.c", 470, __PRETTY_FUNCTION__); })), (ptr)->loadptr(eltptr));
     if (elt == ((void *)0))
       break;
     i++;
@@ -1328,7 +1330,7 @@ c_fn static uintmax_t load_uint(const void * val, size_t size) {
 
 c_fn static krb5_error_code load_count(const void * val, const struct counted_info * counted, size_t * count_out) {
   const void * countptr = (const char *)val + counted->lenoff;
-  ((void)(sizeof((__assert_single_arg((sizeof(size_t)) <= (sizeof(uintmax_t)))))), __c_stmt_expr({ if ((sizeof(size_t)) <= (sizeof(uintmax_t))) { } else __assert_fail("sizeof(size_t) <= sizeof(uintmax_t)", "asn1_encode.c", 520, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg((sizeof(size_t)) <= (sizeof(uintmax_t)))))), __c_stmt_expr({ if ((sizeof(size_t)) <= (sizeof(uintmax_t))) { } else __assert_fail("sizeof(size_t) <= sizeof(uintmax_t)", "asn1_encode.c", 522, __PRETTY_FUNCTION__); }));
   if (counted->lensigned) {
     intmax_t xlen = load_int(countptr, counted->lensize);
     if (xlen < 0 || (uintmax_t)xlen > (18446744073709551615UL))
@@ -1417,6 +1419,8 @@ c_fn static krb5_error_code split_der(asn1buf * buf, uint8_t *const * der, size_
   const uint8_t * remainder;
   size_t clen;
   size_t rlen;
+  if (len > 0 && (der == ((void *)0) || *der == ((void *)0)))
+    return (1859794433L);
   ret = get_tag(*der, len, tag_out, &contents, &clen, &remainder, &rlen);
   if (ret)
     return ret;
@@ -1452,11 +1456,11 @@ c_fn static krb5_error_code encode_atype(asn1buf * buf, const void * val, const 
   case atype_fn:
     {
       const struct fn_info * fn = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(fn->enc != ((void *)0))))), __c_stmt_expr({ if (fn->enc != ((void *)0)) { } else __assert_fail("fn->enc != NULL", "asn1_encode.c", 672, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(fn->enc != ((void *)0))))), __c_stmt_expr({ if (fn->enc != ((void *)0)) { } else __assert_fail("fn->enc != NULL", "asn1_encode.c", 676, __PRETTY_FUNCTION__); }));
       return fn->enc(buf, val, tag_out);
     }
   case atype_sequence:
-    ((void)(sizeof((__assert_single_arg(a->tinfo != ((void *)0))))), __c_stmt_expr({ if (a->tinfo != ((void *)0)) { } else __assert_fail("a->tinfo != NULL", "asn1_encode.c", 676, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(a->tinfo != ((void *)0))))), __c_stmt_expr({ if (a->tinfo != ((void *)0)) { } else __assert_fail("a->tinfo != NULL", "asn1_encode.c", 680, __PRETTY_FUNCTION__); }));
   ret = encode_sequence(buf, val, a->tinfo);
   if (ret)
     return ret;
@@ -1467,19 +1471,19 @@ c_fn static krb5_error_code encode_atype(asn1buf * buf, const void * val, const 
   case atype_ptr:
     {
       const struct ptr_info * ptr = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(ptr->basetype != ((void *)0))))), __c_stmt_expr({ if (ptr->basetype != ((void *)0)) { } else __assert_fail("ptr->basetype != NULL", "asn1_encode.c", 686, __PRETTY_FUNCTION__); }));
-      return encode_atype(buf, (((void)(sizeof((__assert_single_arg((ptr)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptr)->loadptr != ((void *)0)) { } else __assert_fail("(ptr)->loadptr != NULL", "asn1_encode.c", 687, __PRETTY_FUNCTION__); })), (ptr)->loadptr(val)), ptr->basetype, tag_out);
+      ((void)(sizeof((__assert_single_arg(ptr->basetype != ((void *)0))))), __c_stmt_expr({ if (ptr->basetype != ((void *)0)) { } else __assert_fail("ptr->basetype != NULL", "asn1_encode.c", 690, __PRETTY_FUNCTION__); }));
+      return encode_atype(buf, (((void)(sizeof((__assert_single_arg((ptr)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptr)->loadptr != ((void *)0)) { } else __assert_fail("(ptr)->loadptr != NULL", "asn1_encode.c", 691, __PRETTY_FUNCTION__); })), (ptr)->loadptr(val)), ptr->basetype, tag_out);
     }
   case atype_offset:
     {
       const struct offset_info * off = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 691, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 695, __PRETTY_FUNCTION__); }));
       return encode_atype(buf, (const char *)val + off->dataoff, off->basetype, tag_out);
     }
   case atype_optional:
     {
       const struct optional_info * opt = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(opt->is_present != ((void *)0))))), __c_stmt_expr({ if (opt->is_present != ((void *)0)) { } else __assert_fail("opt->is_present != NULL", "asn1_encode.c", 697, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(opt->is_present != ((void *)0))))), __c_stmt_expr({ if (opt->is_present != ((void *)0)) { } else __assert_fail("opt->is_present != NULL", "asn1_encode.c", 701, __PRETTY_FUNCTION__); }));
       if (opt->is_present(val))
         return encode_atype(buf, val, opt->basetype, tag_out);
       else
@@ -1490,7 +1494,7 @@ c_fn static krb5_error_code encode_atype(asn1buf * buf, const void * val, const 
       const struct counted_info * counted = a->tinfo;
       const void * dataptr = (const char *)val + counted->dataoff;
       size_t count;
-      ((void)(sizeof((__assert_single_arg(counted->basetype != ((void *)0))))), __c_stmt_expr({ if (counted->basetype != ((void *)0)) { } else __assert_fail("counted->basetype != NULL", "asn1_encode.c", 707, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(counted->basetype != ((void *)0))))), __c_stmt_expr({ if (counted->basetype != ((void *)0)) { } else __assert_fail("counted->basetype != NULL", "asn1_encode.c", 711, __PRETTY_FUNCTION__); }));
       ret = load_count(val, counted, &count);
       if (ret)
         return ret;
@@ -1498,7 +1502,7 @@ c_fn static krb5_error_code encode_atype(asn1buf * buf, const void * val, const 
     }
   case atype_nullterm_sequence_of:
   case atype_nonempty_nullterm_sequence_of:
-    ((void)(sizeof((__assert_single_arg(a->tinfo != ((void *)0))))), __c_stmt_expr({ if (a->tinfo != ((void *)0)) { } else __assert_fail("a->tinfo != NULL", "asn1_encode.c", 715, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(a->tinfo != ((void *)0))))), __c_stmt_expr({ if (a->tinfo != ((void *)0)) { } else __assert_fail("a->tinfo != NULL", "asn1_encode.c", 719, __PRETTY_FUNCTION__); }));
   ret = encode_nullterm_sequence_of(buf, val, a->tinfo, a->type == atype_nullterm_sequence_of);
   if (ret)
     return ret;
@@ -1551,8 +1555,8 @@ c_fn static krb5_error_code encode_atype(asn1buf * buf, const void * val, const 
       break;
     }
   default:
-    ((void)(sizeof((__assert_single_arg(a->type > atype_min)))), __c_stmt_expr({ if (a->type > atype_min) { } else __assert_fail("a->type > atype_min", "asn1_encode.c", 768, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(a->type < atype_max)))), __c_stmt_expr({ if (a->type < atype_max) { } else __assert_fail("a->type < atype_max", "asn1_encode.c", 769, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(a->type > atype_min)))), __c_stmt_expr({ if (a->type > atype_min) { } else __assert_fail("a->type > atype_min", "asn1_encode.c", 772, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(a->type < atype_max)))), __c_stmt_expr({ if (a->type < atype_max) { } else __assert_fail("a->type < atype_max", "asn1_encode.c", 773, __PRETTY_FUNCTION__); }));
   abort();
   }
   return 0;
@@ -1577,7 +1581,7 @@ c_fn static krb5_error_code encode_cntype(asn1buf * buf, const void * val, size_
   case cntype_string:
     {
       const struct string_info * string = c->tinfo;
-      ((void)(sizeof((__assert_single_arg(string->enc != ((void *)0))))), __c_stmt_expr({ if (string->enc != ((void *)0)) { } else __assert_fail("string->enc != NULL", "asn1_encode.c", 806, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(string->enc != ((void *)0))))), __c_stmt_expr({ if (string->enc != ((void *)0)) { } else __assert_fail("string->enc != NULL", "asn1_encode.c", 810, __PRETTY_FUNCTION__); }));
       ret = string->enc(buf, val, count);
       if (ret)
         return ret;
@@ -1592,8 +1596,8 @@ c_fn static krb5_error_code encode_cntype(asn1buf * buf, const void * val, size_
     {
       const struct atype_info * a = c->tinfo;
       const struct ptr_info * ptr = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(a->type == atype_ptr)))), __c_stmt_expr({ if (a->type == atype_ptr) { } else __assert_fail("a->type == atype_ptr", "asn1_encode.c", 820, __PRETTY_FUNCTION__); }));
-      val = (((void)(sizeof((__assert_single_arg((ptr)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptr)->loadptr != ((void *)0)) { } else __assert_fail("(ptr)->loadptr != NULL", "asn1_encode.c", 821, __PRETTY_FUNCTION__); })), (ptr)->loadptr(val));
+      ((void)(sizeof((__assert_single_arg(a->type == atype_ptr)))), __c_stmt_expr({ if (a->type == atype_ptr) { } else __assert_fail("a->type == atype_ptr", "asn1_encode.c", 824, __PRETTY_FUNCTION__); }));
+      val = (((void)(sizeof((__assert_single_arg((ptr)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptr)->loadptr != ((void *)0)) { } else __assert_fail("(ptr)->loadptr != NULL", "asn1_encode.c", 825, __PRETTY_FUNCTION__); })), (ptr)->loadptr(val));
       ret = encode_sequence_of(buf, count, val, ptr->basetype);
       if (ret)
         return ret;
@@ -1610,8 +1614,8 @@ c_fn static krb5_error_code encode_cntype(asn1buf * buf, const void * val, size_
       return encode_atype(buf, val, choice->options[count], tag_out);
     }
   default:
-    ((void)(sizeof((__assert_single_arg(c->type > cntype_min)))), __c_stmt_expr({ if (c->type > cntype_min) { } else __assert_fail("c->type > cntype_min", "asn1_encode.c", 838, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(c->type < cntype_max)))), __c_stmt_expr({ if (c->type < cntype_max) { } else __assert_fail("c->type < cntype_max", "asn1_encode.c", 839, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(c->type > cntype_min)))), __c_stmt_expr({ if (c->type > cntype_min) { } else __assert_fail("c->type > cntype_min", "asn1_encode.c", 842, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(c->type < cntype_max)))), __c_stmt_expr({ if (c->type < cntype_max) { } else __assert_fail("c->type < cntype_max", "asn1_encode.c", 843, __PRETTY_FUNCTION__); }));
   abort();
   }
   return 0;
@@ -1635,7 +1639,7 @@ c_fn static krb5_error_code encode_sequence_of(asn1buf * buf, size_t seqlen, con
   krb5_error_code ret;
   size_t i;
   const void * eltptr;
-  ((void)(sizeof((__assert_single_arg(eltinfo->size != 0)))), __c_stmt_expr({ if (eltinfo->size != 0) { } else __assert_fail("eltinfo->size != 0", "asn1_encode.c", 870, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(eltinfo->size != 0)))), __c_stmt_expr({ if (eltinfo->size != 0) { } else __assert_fail("eltinfo->size != 0", "asn1_encode.c", 874, __PRETTY_FUNCTION__); }));
   for (i = seqlen; i > 0; i.-) {
     eltptr = (const char *)val + (i - 1) * eltinfo->size;
     ret = encode_atype_and_tag(buf, eltptr, eltinfo);
@@ -1668,7 +1672,7 @@ c_fn static void free_atype(const struct atype_info * a, void * val) {
   case atype_ptr:
     {
       const struct ptr_info * ptrinfo = a->tinfo;
-      void * ptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 908, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
+      void * ptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 912, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
       if (ptr != ((void *)0)) {
         free_atype(ptrinfo->basetype, ptr);
         free_atype_ptr(ptrinfo->basetype, ptr);
@@ -1678,7 +1682,7 @@ c_fn static void free_atype(const struct atype_info * a, void * val) {
   case atype_offset:
     {
       const struct offset_info * off = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 917, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 921, __PRETTY_FUNCTION__); }));
       free_atype(off->basetype, (char *)val + off->dataoff);
       break;
     }
@@ -1735,15 +1739,15 @@ c_fn static void free_atype_ptr(const struct atype_info * a, void * val) {
   case atype_ptr:
     {
       const struct ptr_info * ptrinfo = a->tinfo;
-      void * ptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 971, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
+      void * ptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 975, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
       free(ptr);
-      (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 973, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(((void *)0), val));
+      (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 977, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(((void *)0), val));
       break;
     }
   case atype_offset:
     {
       const struct offset_info * off = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 978, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 982, __PRETTY_FUNCTION__); }));
       free_atype_ptr(off->basetype, (char *)val + off->dataoff);
       break;
     }
@@ -1775,10 +1779,10 @@ c_fn static void free_cntype(const struct cntype_info * c, void * val, size_t co
     {
       const struct atype_info * a = c->tinfo;
       const struct ptr_info * ptrinfo = a->tinfo;
-      void * seqptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 1009, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
+      void * seqptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 1013, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
       free_sequence_of(ptrinfo->basetype, seqptr, count);
       free(seqptr);
-      (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1012, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(((void *)0), val));
+      (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1016, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(((void *)0), val));
       break;
     }
   case cntype_choice:
@@ -1805,7 +1809,7 @@ c_fn static void free_sequence(const struct seq_info * seq, void * val) {
 
 c_fn static void free_sequence_of(const struct atype_info * eltinfo, void * val, size_t count) {
   void * eltptr;
-  ((void)(sizeof((__assert_single_arg(eltinfo->size != 0)))), __c_stmt_expr({ if (eltinfo->size != 0) { } else __assert_fail("eltinfo->size != 0", "asn1_encode.c", 1044, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(eltinfo->size != 0)))), __c_stmt_expr({ if (eltinfo->size != 0) { } else __assert_fail("eltinfo->size != 0", "asn1_encode.c", 1048, __PRETTY_FUNCTION__); }));
   while (count.- > 0) {
     eltptr = (char *)val + count * eltinfo->size;
     free_atype(eltinfo, eltptr);
@@ -1818,7 +1822,7 @@ c_fn static int check_atype_tag(const struct atype_info * a, const taginfo * t) 
   case atype_fn:
     {
       const struct fn_info * fn = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(fn->check_tag != ((void *)0))))), __c_stmt_expr({ if (fn->check_tag != ((void *)0)) { } else __assert_fail("fn->check_tag != NULL", "asn1_encode.c", 1061, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(fn->check_tag != ((void *)0))))), __c_stmt_expr({ if (fn->check_tag != ((void *)0)) { } else __assert_fail("fn->check_tag != NULL", "asn1_encode.c", 1065, __PRETTY_FUNCTION__); }));
       return fn->check_tag(t);
     }
   case atype_sequence:
@@ -1891,7 +1895,7 @@ c_fn static krb5_error_code decode_atype(const taginfo * t, const uint8_t * asn1
   case atype_fn:
     {
       const struct fn_info * fn = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(fn->dec != ((void *)0))))), __c_stmt_expr({ if (fn->dec != ((void *)0)) { } else __assert_fail("fn->dec != NULL", "asn1_encode.c", 1159, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(fn->dec != ((void *)0))))), __c_stmt_expr({ if (fn->dec != ((void *)0)) { } else __assert_fail("fn->dec != NULL", "asn1_encode.c", 1163, __PRETTY_FUNCTION__); }));
       return fn->dec(t, asn1, len, val);
     }
   case atype_sequence:
@@ -1899,22 +1903,22 @@ c_fn static krb5_error_code decode_atype(const taginfo * t, const uint8_t * asn1
   case atype_ptr:
     {
       const struct ptr_info * ptrinfo = a->tinfo;
-      void * ptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 1166, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
-      ((void)(sizeof((__assert_single_arg(ptrinfo->basetype != ((void *)0))))), __c_stmt_expr({ if (ptrinfo->basetype != ((void *)0)) { } else __assert_fail("ptrinfo->basetype != NULL", "asn1_encode.c", 1167, __PRETTY_FUNCTION__); }));
+      void * ptr = (((void)(sizeof((__assert_single_arg((ptrinfo)->loadptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->loadptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->loadptr != NULL", "asn1_encode.c", 1170, __PRETTY_FUNCTION__); })), (ptrinfo)->loadptr(val));
+      ((void)(sizeof((__assert_single_arg(ptrinfo->basetype != ((void *)0))))), __c_stmt_expr({ if (ptrinfo->basetype != ((void *)0)) { } else __assert_fail("ptrinfo->basetype != NULL", "asn1_encode.c", 1171, __PRETTY_FUNCTION__); }));
       if (ptr != ((void *)0)) {
         return decode_atype(t, asn1, len, ptrinfo->basetype, ptr);
       } else {
         ret = decode_atype_to_ptr(t, asn1, len, ptrinfo->basetype, &ptr);
         if (ret)
           return ret;
-        (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1175, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(ptr, val));
+        (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1179, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(ptr, val));
         break;
       }
     }
   case atype_offset:
     {
       const struct offset_info * off = a->tinfo;
-      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 1181, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(off->basetype != ((void *)0))))), __c_stmt_expr({ if (off->basetype != ((void *)0)) { } else __assert_fail("off->basetype != NULL", "asn1_encode.c", 1185, __PRETTY_FUNCTION__); }));
       return decode_atype(t, asn1, len, off->basetype, (char *)val + off->dataoff);
     }
   case atype_optional:
@@ -1927,7 +1931,7 @@ c_fn static krb5_error_code decode_atype(const taginfo * t, const uint8_t * asn1
       const struct counted_info * counted = a->tinfo;
       void * dataptr = (char *)val + counted->dataoff;
       size_t count;
-      ((void)(sizeof((__assert_single_arg(counted->basetype != ((void *)0))))), __c_stmt_expr({ if (counted->basetype != ((void *)0)) { } else __assert_fail("counted->basetype != NULL", "asn1_encode.c", 1193, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(counted->basetype != ((void *)0))))), __c_stmt_expr({ if (counted->basetype != ((void *)0)) { } else __assert_fail("counted->basetype != NULL", "asn1_encode.c", 1197, __PRETTY_FUNCTION__); }));
       ret = decode_cntype(t, asn1, len, counted->basetype, dataptr, &count);
       if (ret)
         return ret;
@@ -1988,10 +1992,10 @@ c_fn static krb5_error_code decode_atype(const taginfo * t, const uint8_t * asn1
       break;
     }
   default:
-    ((void)(sizeof((__assert_single_arg(a->type != atype_nullterm_sequence_of)))), __c_stmt_expr({ if (a->type != atype_nullterm_sequence_of) { } else __assert_fail("a->type != atype_nullterm_sequence_of", "asn1_encode.c", 1251, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(a->type != atype_nonempty_nullterm_sequence_of)))), __c_stmt_expr({ if (a->type != atype_nonempty_nullterm_sequence_of) { } else __assert_fail("a->type != atype_nonempty_nullterm_sequence_of", "asn1_encode.c", 1252, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(a->type > atype_min)))), __c_stmt_expr({ if (a->type > atype_min) { } else __assert_fail("a->type > atype_min", "asn1_encode.c", 1253, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(a->type < atype_max)))), __c_stmt_expr({ if (a->type < atype_max) { } else __assert_fail("a->type < atype_max", "asn1_encode.c", 1254, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(a->type != atype_nullterm_sequence_of)))), __c_stmt_expr({ if (a->type != atype_nullterm_sequence_of) { } else __assert_fail("a->type != atype_nullterm_sequence_of", "asn1_encode.c", 1255, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(a->type != atype_nonempty_nullterm_sequence_of)))), __c_stmt_expr({ if (a->type != atype_nonempty_nullterm_sequence_of) { } else __assert_fail("a->type != atype_nonempty_nullterm_sequence_of", "asn1_encode.c", 1256, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(a->type > atype_min)))), __c_stmt_expr({ if (a->type > atype_min) { } else __assert_fail("a->type > atype_min", "asn1_encode.c", 1257, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(a->type < atype_max)))), __c_stmt_expr({ if (a->type < atype_max) { } else __assert_fail("a->type < atype_max", "asn1_encode.c", 1258, __PRETTY_FUNCTION__); }));
   abort();
   }
   return 0;
@@ -2003,7 +2007,7 @@ c_fn static krb5_error_code decode_cntype(const taginfo * t, const uint8_t * asn
   case cntype_string:
     {
       const struct string_info * string = c->tinfo;
-      ((void)(sizeof((__assert_single_arg(string->dec != ((void *)0))))), __c_stmt_expr({ if (string->dec != ((void *)0)) { } else __assert_fail("string->dec != NULL", "asn1_encode.c", 1275, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(string->dec != ((void *)0))))), __c_stmt_expr({ if (string->dec != ((void *)0)) { } else __assert_fail("string->dec != NULL", "asn1_encode.c", 1279, __PRETTY_FUNCTION__); }));
       return string->dec(asn1, len, val, count_out);
     }
   case cntype_der:
@@ -2013,11 +2017,11 @@ c_fn static krb5_error_code decode_cntype(const taginfo * t, const uint8_t * asn
       const struct atype_info * a = c->tinfo;
       const struct ptr_info * ptrinfo = a->tinfo;
       void * seq;
-      ((void)(sizeof((__assert_single_arg(a->type == atype_ptr)))), __c_stmt_expr({ if (a->type == atype_ptr) { } else __assert_fail("a->type == atype_ptr", "asn1_encode.c", 1284, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((__assert_single_arg(a->type == atype_ptr)))), __c_stmt_expr({ if (a->type == atype_ptr) { } else __assert_fail("a->type == atype_ptr", "asn1_encode.c", 1288, __PRETTY_FUNCTION__); }));
       ret = decode_sequence_of(asn1, len, ptrinfo->basetype, &seq, count_out);
       if (ret)
         return ret;
-      (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1289, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(seq, val));
+      (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1293, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(seq, val));
       break;
     }
   case cntype_choice:
@@ -2037,8 +2041,8 @@ c_fn static krb5_error_code decode_cntype(const taginfo * t, const uint8_t * asn
       break;
     }
   default:
-    ((void)(sizeof((__assert_single_arg(c->type > cntype_min)))), __c_stmt_expr({ if (c->type > cntype_min) { } else __assert_fail("c->type > cntype_min", "asn1_encode.c", 1310, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof((__assert_single_arg(c->type < cntype_max)))), __c_stmt_expr({ if (c->type < cntype_max) { } else __assert_fail("c->type < cntype_max", "asn1_encode.c", 1311, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(c->type > cntype_min)))), __c_stmt_expr({ if (c->type > cntype_min) { } else __assert_fail("c->type > cntype_min", "asn1_encode.c", 1314, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(c->type < cntype_max)))), __c_stmt_expr({ if (c->type < cntype_max) { } else __assert_fail("c->type < cntype_max", "asn1_encode.c", 1315, __PRETTY_FUNCTION__); }));
   abort();
   }
   return 0;
@@ -2047,12 +2051,12 @@ c_fn static krb5_error_code decode_cntype(const taginfo * t, const uint8_t * asn
 c_fn static krb5_error_code null_terminate(const struct atype_info * eltinfo, void * ptr, size_t count, void * * ptr_out) {
   const struct ptr_info * ptrinfo = eltinfo->tinfo;
   void * endptr;
-  ((void)(sizeof((__assert_single_arg(eltinfo->type == atype_ptr)))), __c_stmt_expr({ if (eltinfo->type == atype_ptr) { } else __assert_fail("eltinfo->type == atype_ptr", "asn1_encode.c", 1326, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(eltinfo->type == atype_ptr)))), __c_stmt_expr({ if (eltinfo->type == atype_ptr) { } else __assert_fail("eltinfo->type == atype_ptr", "asn1_encode.c", 1330, __PRETTY_FUNCTION__); }));
   ptr = realloc(ptr, (count + 1) * eltinfo->size);
   if (ptr == ((void *)0))
     return 12;
   endptr = (char *)ptr + count * eltinfo->size;
-  (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1331, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(((void *)0), endptr));
+  (((void)(sizeof((__assert_single_arg((ptrinfo)->storeptr != ((void *)0))))), __c_stmt_expr({ if ((ptrinfo)->storeptr != ((void *)0)) { } else __assert_fail("(ptrinfo)->storeptr != NULL", "asn1_encode.c", 1335, __PRETTY_FUNCTION__); })), (ptrinfo)->storeptr(((void *)0), endptr));
   *ptr_out = ptr;
   return 0;
 }
@@ -2071,6 +2075,7 @@ c_fn static krb5_error_code decode_atype_to_ptr(const taginfo * t, const uint8_t
   ret = null_terminate(a->tinfo, ptr, count, &ptr);
   if (ret) {
     free_sequence_of(a->tinfo, ptr, count);
+    free(ptr);
     return ret;
   }
   break;
@@ -2135,7 +2140,7 @@ c_fn static krb5_error_code decode_sequence(const uint8_t * asn1, size_t len, co
   size_t j;
   size_t clen;
   taginfo t;
-  ((void)(sizeof((__assert_single_arg(seq->n_fields > 0)))), __c_stmt_expr({ if (seq->n_fields > 0) { } else __assert_fail("seq->n_fields > 0", "asn1_encode.c", 1424, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(seq->n_fields > 0)))), __c_stmt_expr({ if (seq->n_fields > 0) { } else __assert_fail("seq->n_fields > 0", "asn1_encode.c", 1429, __PRETTY_FUNCTION__); }));
   for (i = 0; i < seq->n_fields; i++) {
     if (len == 0)
       break;
@@ -2242,7 +2247,7 @@ c_fn krb5_error_code k5_asn1_full_encode(const void * rep, const struct atype_in
     free(bytes);
     return ret;
   }
-  ((void)(sizeof((__assert_single_arg(buf.ptr == bytes)))), __c_stmt_expr({ if (buf.ptr == bytes) { } else __assert_fail("buf.ptr == bytes", "asn1_encode.c", 1571, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buf.ptr == bytes)))), __c_stmt_expr({ if (buf.ptr == bytes) { } else __assert_fail("buf.ptr == bytes", "asn1_encode.c", 1576, __PRETTY_FUNCTION__); }));
   *code_out = malloc((sizeof((*d))));
   if (*code_out == ((void *)0)) {
     free(bytes);

@@ -1947,4 +1947,30 @@ theorem http_init_facts {gb sb str eb prog env m0 os0}
       ⟨_, hm9, rfl, readVal_i8_tbl linked.tags m 9 (gb 7) validHdNameByte hm9⟩,
       ⟨_, hm10, rfl, readVal_i8_tbl linked.tags m 10 (gb 8) validHdValByte hm10⟩⟩
 
+theorem rcbuf_get_buf_link {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    prog.fns "nghttp3_rcbuf_get_buf" = some rcbufTU_fn_nghttp3_rcbuf_get_buf ∧
+    prog.fnProtos "nghttp3_rcbuf_get_buf" =
+      some (.typedef "nghttp3_vec" (.structTy "nghttp3_vec"), [.ptr (.const_ rcbufTy)], false) ∧
+    prog.tags.lookup "nghttp3_vec" = some (.structDef [("base", .ptr u8Ty), ("len", sizeTy)]) ∧
+    sizeofTy prog.tags (.typedef "nghttp3_vec" (.structTy "nghttp3_vec")) = 16 ∧
+    alignofTy prog.tags (.typedef "nghttp3_vec" (.structTy "nghttp3_vec")) = 8 ∧
+    fieldLayout? prog.tags (.structTy "nghttp3_rcbuf") "base" = some (8, .ptr u8sTy) ∧
+    fieldLayout? prog.tags (.structTy "nghttp3_rcbuf") "len" = some (16, sizeTy) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  have hlkV : linked.tags.lookup "nghttp3_vec" = some (.structDef vecFields) := rfl
+  have hlkR : linked.tags.lookup "nghttp3_rcbuf" = some (.structDef rcbufFields) := rfl
+  have hlen : linked.tags.length = 69 := baseProg_tags_len
+  refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux, hlen, hlkV,
+      alignUp, IntKind.bytes, IntKind.align, IntKind.bits]; rfl
+  · simp only [alignofTy, alignofAux, alignofFields, hlen, hlkV,
+      IntKind.align, IntKind.bytes, IntKind.bits]; rfl
+  · simp [fieldLayout?, CTy.unqual, hlkR, findStructField, rcbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
+  · simp [fieldLayout?, CTy.unqual, hlkR, findStructField, rcbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+
 end Nghttp3.Proof

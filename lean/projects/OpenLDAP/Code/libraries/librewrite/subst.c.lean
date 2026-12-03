@@ -248,6 +248,7 @@ c_fn struct rewrite_subst * rewrite_subst_compile(struct rewrite_info * info, co
       goto cleanup;
     }
     submatch = tmpsm;
+    submatch[nsub].ls_type = 0;
     submatch[nsub].ls_map = ((void *)0);
     l = p - begin;
     if (l > 0) {
@@ -342,7 +343,19 @@ c_fn struct rewrite_subst * rewrite_subst_compile(struct rewrite_info * info, co
   }
   if (submatch) {
     for (l = 0; l < nsub; l++) {
-      ber_memfree(submatch[l].ls_map);
+      if (submatch[l].ls_map != ((void *)0)) {
+        switch (submatch[l].ls_type) {
+        case 1:
+          rewrite_xmap_destroy(&submatch[l].ls_map);
+        break;
+        case 2:
+          rewrite_map_destroy(&submatch[l].ls_map);
+        break;
+        default:
+          ber_memfree(submatch[l].ls_map);
+        break;
+        }
+      }
     }
     ber_memfree(submatch);
   }
@@ -354,13 +367,22 @@ c_fn static int submatch_copy(struct rewrite_submatch * submatch, const char * s
   int c;
   int l;
   const char * s;
-  ((void)(sizeof(((submatch != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (submatch != ((void *)0)) { } else __assert_fail("submatch != NULL", "subst.c", 246, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((submatch->ls_type == 0 || submatch->ls_type == 1) ? 1 : 0))), __c_stmt_expr({ if (submatch->ls_type == 0 || submatch->ls_type == 1) { } else __assert_fail("submatch->ls_type == REWRITE_SUBMATCH_ASIS || submatch->ls_type == REWRITE_SUBMATCH_XMAP", "subst.c", 248, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((string != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (string != ((void *)0)) { } else __assert_fail("string != NULL", "subst.c", 249, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((match != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (match != ((void *)0)) { } else __assert_fail("match != NULL", "subst.c", 250, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "subst.c", 251, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((val->bv_val == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val->bv_val == ((void *)0)) { } else __assert_fail("val->bv_val == NULL", "subst.c", 252, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((submatch != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (submatch != ((void *)0)) { } else __assert_fail("submatch != NULL", "subst.c", 259, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((submatch->ls_type == 0 || submatch->ls_type == 1) ? 1 : 0))), __c_stmt_expr({ if (submatch->ls_type == 0 || submatch->ls_type == 1) { } else __assert_fail("submatch->ls_type == REWRITE_SUBMATCH_ASIS || submatch->ls_type == REWRITE_SUBMATCH_XMAP", "subst.c", 261, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((string != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (string != ((void *)0)) { } else __assert_fail("string != NULL", "subst.c", 262, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((match != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (match != ((void *)0)) { } else __assert_fail("match != NULL", "subst.c", 263, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "subst.c", 264, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val->bv_val == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val->bv_val == ((void *)0)) { } else __assert_fail("val->bv_val == NULL", "subst.c", 265, __PRETTY_FUNCTION__); }));
   c = submatch->ls_submatch;
+  if (match[c].rm_so < 0 || match[c].rm_eo < match[c].rm_so) {
+    val->bv_len = 0;
+    val->bv_val = ber_memalloc(1);
+    if (val->bv_val == ((void *)0)) {
+      return 80;
+    }
+    val->bv_val[0] = '\x00';
+    return 0;
+  }
   s = string + match[c].rm_so;
   l = match[c].rm_eo - match[c].rm_so;
   val->bv_len = l;
@@ -380,13 +402,13 @@ c_fn int rewrite_subst_apply(struct rewrite_info * info, struct rewrite_op * op,
   int l;
   int cl;
   int rc = (0);
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "subst.c", 289, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((op != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (op != ((void *)0)) { } else __assert_fail("op != NULL", "subst.c", 290, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((subst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (subst != ((void *)0)) { } else __assert_fail("subst != NULL", "subst.c", 291, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((string != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (string != ((void *)0)) { } else __assert_fail("string != NULL", "subst.c", 292, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((match != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (match != ((void *)0)) { } else __assert_fail("match != NULL", "subst.c", 293, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "subst.c", 294, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((val->bv_val == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val->bv_val == ((void *)0)) { } else __assert_fail("val->bv_val == NULL", "subst.c", 296, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "subst.c", 311, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((op != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (op != ((void *)0)) { } else __assert_fail("op != NULL", "subst.c", 312, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((subst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (subst != ((void *)0)) { } else __assert_fail("subst != NULL", "subst.c", 313, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((string != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (string != ((void *)0)) { } else __assert_fail("string != NULL", "subst.c", 314, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((match != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (match != ((void *)0)) { } else __assert_fail("match != NULL", "subst.c", 315, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "subst.c", 316, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val->bv_val == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val->bv_val == ((void *)0)) { } else __assert_fail("val->bv_val == NULL", "subst.c", 318, __PRETTY_FUNCTION__); }));
   val->bv_val = ((void *)0);
   val->bv_len = 0;
   if (subst->lt_num_submatch > 0) {
@@ -497,8 +519,8 @@ c_fn int rewrite_subst_apply(struct rewrite_info * info, struct rewrite_op * op,
 c_fn int rewrite_subst_destroy(struct rewrite_subst * * psubst) {
   int n;
   struct rewrite_subst * subst;
-  ((void)(sizeof(((psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (psubst != ((void *)0)) { } else __assert_fail("psubst != NULL", "subst.c", 468, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*psubst != ((void *)0)) { } else __assert_fail("*psubst != NULL", "subst.c", 469, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (psubst != ((void *)0)) { } else __assert_fail("psubst != NULL", "subst.c", 490, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*psubst != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*psubst != ((void *)0)) { } else __assert_fail("*psubst != NULL", "subst.c", 491, __PRETTY_FUNCTION__); }));
   subst = *psubst;
   for (n = 0; n < subst->lt_num_submatch; n++) {
     if (subst->lt_subs[n].bv_val) {

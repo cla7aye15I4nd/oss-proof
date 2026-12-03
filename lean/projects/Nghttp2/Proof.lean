@@ -7,6 +7,9 @@ import Nghttp2.Proof.DataStructs
 import Nghttp2.Proof.OutboundItem
 import Nghttp2.Proof.Frame
 import Nghttp2.Proof.MemBufSubmit
+import Nghttp2.Proof.HelperCore
+import Nghttp2.Proof.HttpCore
+import Nghttp2.Proof.SessionCore
 import VCGen.AutoCore
 
 namespace Nghttp2.Proof
@@ -102,7 +105,7 @@ theorem safety : Goal.safety := by
   intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
   obtain ⟨_, _, rfl⟩ := init_linked hi
   simp only [Nghttp2.allContracts, List.mem_append] at hc
-  rcases hc with (((((((((((((((((hc | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc
+  rcases hc with (((((((((((((((((((hc | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc) | hc
   · exact version_calls hi c hc m kept os args hlen hty
   · exact Simple.debug_calls hi c hc m kept os args hlen hty hpre
   · exact Callbacks.callbacks_calls hi c hc m kept os args hlen hty hpre
@@ -120,7 +123,22 @@ theorem safety : Goal.safety := by
   · exact Frame.frame_calls hi c hc m kept os args hlen hty hpre
   · exact MemBufSubmit.mem_calls hi c hc m kept os args hlen hty hpre
   · exact MemBufSubmit.buf_calls hi c hc m kept os args hlen hty hpre
-  · exact MemBufSubmit.session_calls hi c hc m kept os args hlen hty hpre
+  · simp only [Lib.Session.sessionTUContracts, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact MemBufSubmit.session_calls hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact MemBufSubmit.session_calls hi _ (by simp) m kept os args hlen hty hpre
+    · exact SessionCore.session_calls_new hi _ (by simp) m kept os args hlen hty hpre
+    · exact MemBufSubmit.session_calls hi _ (by simp) m kept os args hlen hty hpre
+    · exact MemBufSubmit.session_calls hi _ (by simp) m kept os args hlen hty hpre
   · exact MemBufSubmit.submit_calls hi c hc m kept os args hlen hty hpre
+  · exact HelperCore.helper_calls hi c hc m kept os args hlen hty hpre
+  · exact HttpCore.http_calls hi c hc m kept os args hlen hty hpre
 
 end Nghttp2.Proof

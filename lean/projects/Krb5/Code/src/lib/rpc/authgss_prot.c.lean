@@ -244,6 +244,7 @@ c_fn bool_t gssrpc_xdr_rpc_gss_wrap_data(XDR * xdrs, xdrproc_t xdr_func, caddr_t
 
 c_fn bool_t gssrpc_xdr_rpc_gss_unwrap_data(XDR * xdrs, xdrproc_t xdr_func, caddr_t xdr_ptr, gss_ctx_id_t ctx, gss_qop_t qop, rpc_gss_svc_t svc, uint32_t seq) {
   XDR tmpxdrs;
+  XDR fxdrs;
   gss_buffer_desc databuf;
   gss_buffer_desc wrapbuf;
   OM_uint32 maj_stat;
@@ -256,31 +257,32 @@ c_fn bool_t gssrpc_xdr_rpc_gss_unwrap_data(XDR * xdrs, xdrproc_t xdr_func, caddr
     return ((1));
   memset(&databuf, 0, (sizeof((databuf))));
   memset(&wrapbuf, 0, (sizeof((wrapbuf))));
+  fxdrs.x_op = XDR_FREE;
   if (svc == RPCSEC_GSS_SVC_INTEGRITY) {
     u_int mem_budget = (64U * 1024U * 1024U);
     if (!gssrpc_xdr_rpc_gss_buf(xdrs, &databuf, mem_budget)) {
-      gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_buf, &databuf);
+      (void)gssrpc_xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
       gssrpc_log_debug("xdr decode databody_integ failed");
       return ((0));
     }
     mem_budget -= databuf.length;
     if (!gssrpc_xdr_rpc_gss_buf(xdrs, &wrapbuf, mem_budget)) {
-      gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_buf, &wrapbuf);
-      gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_buf, &databuf);
+      (void)gssrpc_xdr_rpc_gss_buf(&fxdrs, &wrapbuf, 0);
+      (void)gssrpc_xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
       gssrpc_log_debug("xdr decode checksum failed");
       return ((0));
     }
     maj_stat = gss_verify_mic(&min_stat, ctx, &databuf, &wrapbuf, &qop_state);
     free(wrapbuf.value);
     if (maj_stat != 0 || qop_state != qop) {
-      gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_buf, &databuf);
+      (void)gssrpc_xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
       gssrpc_log_status("gss_verify_mic", maj_stat, min_stat);
       return ((0));
     }
   } else
     if (svc == RPCSEC_GSS_SVC_PRIVACY) {
       if (!gssrpc_xdr_rpc_gss_buf(xdrs, &wrapbuf, (64U * 1024U * 1024U))) {
-        gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_buf, &wrapbuf);
+        (void)gssrpc_xdr_rpc_gss_buf(&fxdrs, &wrapbuf, 0);
         gssrpc_log_debug("xdr decode databody_priv failed");
         return ((0));
       }
@@ -297,7 +299,7 @@ c_fn bool_t gssrpc_xdr_rpc_gss_unwrap_data(XDR * xdrs, xdrproc_t xdr_func, caddr
   if ((&tmpxdrs)->x_ops->x_destroy)
     (*(&tmpxdrs)->x_ops->x_destroy)(&tmpxdrs);
   if (svc == RPCSEC_GSS_SVC_INTEGRITY)
-    gssrpc_xdr_free((xdrproc_t)gssrpc_xdr_rpc_gss_buf, &databuf);
+    (void)gssrpc_xdr_rpc_gss_buf(&fxdrs, &databuf, 0);
   else
     if (svc == RPCSEC_GSS_SVC_PRIVACY)
       gss_release_buffer(&min_stat, &databuf);

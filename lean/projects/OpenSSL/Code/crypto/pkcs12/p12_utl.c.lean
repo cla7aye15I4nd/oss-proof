@@ -488,18 +488,22 @@ c_fn unsigned char * OPENSSL_asc2uni(const char * asc, int asclen, unsigned char
   int i;
   int err = 0;
   unsigned char * unitmp;
-  if (asclen == -1) {
-    size_t len = strlen(asc);
-    if (len > 2147483647)
+  if (asc == ((void *)0)) {
+    if (asclen != 0)
       return ((void *)0);
-    asclen = (int)len;
-  }
+  } else
+    if (asclen == -1) {
+      size_t len = strlen(asc);
+      if (len > 2147483647)
+        return ((void *)0);
+      asclen = (int)len;
+    }
   if (asclen < 0)
     return ((void *)0);
   ulen = safe_add_int(safe_mul_int(asclen, 2, &err), 2, &err);
   if (err)
     return ((void *)0);
-  if ((unitmp = CRYPTO_malloc(ulen, "crypto/pkcs12/p12_utl.c", 42)) == ((void *)0))
+  if ((unitmp = CRYPTO_malloc(ulen, "crypto/pkcs12/p12_utl.c", 45)) == ((void *)0))
     return ((void *)0);
   for (i = 0; i < ulen - 2; i += 2) {
     unitmp[i] = 0;
@@ -525,7 +529,7 @@ c_fn char * OPENSSL_uni2asc(const unsigned char * uni, int unilen) {
   asclen = unilen / 2;
   if (!unilen || uni[unilen - 1])
     asclen++;
-  if ((asctmp = CRYPTO_malloc(asclen, "crypto/pkcs12/p12_utl.c", 72)) == ((void *)0))
+  if ((asctmp = CRYPTO_malloc(asclen, "crypto/pkcs12/p12_utl.c", 75)) == ((void *)0))
     return ((void *)0);
   for (i = 0; i < unilen; i += 2)
     asctmp[i >> 1] = uni[i + 1];
@@ -540,13 +544,25 @@ c_fn unsigned char * OPENSSL_utf82uni(const char * asc, int asclen, unsigned cha
   unsigned char * unitmp;
   unsigned char * ret;
   uint32_t utf32chr = 0;
-  if (asclen == -1)
-    asclen = (int)strlen(asc);
+  if (asc == ((void *)0)) {
+    if (asclen != 0)
+      return ((void *)0);
+  } else
+    if (asclen == -1) {
+      size_t len = strlen(asc);
+      if (len > 2147483647)
+        return ((void *)0);
+      asclen = (int)len;
+    }
+  if (asclen < 0)
+    return ((void *)0);
   for (ulen = 0, i = 0; i < asclen; i += j) {
     j = ossl_utf8_getc_internal((const unsigned char *)asc + i, asclen - i, &utf32chr);
     if (j < 0)
       return OPENSSL_asc2uni(asc, asclen, uni, unilen);
     if (utf32chr > 1114111)
+      return ((void *)0);
+    if (ulen > 2147483647 - 6)
       return ((void *)0);
     if (utf32chr >= 65536)
       ulen += 2 * 2;
@@ -554,7 +570,7 @@ c_fn unsigned char * OPENSSL_utf82uni(const char * asc, int asclen, unsigned cha
       ulen += 2;
   }
   ulen += 2;
-  if ((ret = CRYPTO_malloc(ulen, "crypto/pkcs12/p12_utl.c", 138)) == ((void *)0))
+  if ((ret = CRYPTO_malloc(ulen, "crypto/pkcs12/p12_utl.c", 153)) == ((void *)0))
     return ((void *)0);
   for (unitmp = ret, i = 0; i < asclen; i += j) {
     j = ossl_utf8_getc_internal((const unsigned char *)asc + i, asclen - i, &utf32chr);
@@ -625,12 +641,12 @@ c_fn char * OPENSSL_uni2utf8(const unsigned char * uni, int unilen) {
   }
   if (!unilen || (uni[unilen - 2] || uni[unilen - 1]))
     asclen++;
-  if ((asctmp = CRYPTO_malloc(asclen, "crypto/pkcs12/p12_utl.c", 230)) == ((void *)0))
+  if ((asctmp = CRYPTO_malloc(asclen, "crypto/pkcs12/p12_utl.c", 245)) == ((void *)0))
     return ((void *)0);
   for (asclen = 0, i = 0; i < unilen; ) {
     j = bmp_to_utf8(asctmp + asclen, uni + i, unilen - i);
     if (j < 0) {
-      CRYPTO_free(asctmp, "crypto/pkcs12/p12_utl.c", 238);
+      CRYPTO_free(asctmp, "crypto/pkcs12/p12_utl.c", 253);
       return ((void *)0);
     }
     if (j == 4)

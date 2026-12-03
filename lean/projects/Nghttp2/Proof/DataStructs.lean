@@ -1,4 +1,5 @@
 import Nghttp2.Proof.Simple
+import Nghttp2.Proof.StructReturn
 
 /-!
 # Verified Safety & Termination Proofs for `rcbuf`, `pq`, `queue`, `map`, `hd_huffman` (`Nghttp2.Proof.DataStructs`)
@@ -1204,7 +1205,7 @@ theorem rcbuf_calls {gb sb str eb prog env m0 os0}
         GlobalsKept 0 m0 m' := by
   obtain ⟨rfl, rfl, rfl⟩ := init_linked hi
   simp only [rcbufTUContracts, List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl
+  rcases hc with rfl | rfl | rfl
   · -- 1. nghttp2_rcbuf_incref
     dsimp only [nghttp2_rcbuf_incref_contract] at hlen hty hpre ⊢
     rcases args with _ | ⟨rcbuf, _ | _⟩ <;> try cases hlen
@@ -1329,7 +1330,15 @@ theorem rcbuf_calls {gb sb str eb prog env m0 os0}
         (by rw [hnat']; exact hsQ.conseq (psep_emp_right _).mpr)
       exact ⟨fun h => absurd h (by decide), rfl, by simp [FieldInit, hrfOut], hfr,
         globalsKept_of_framePreserved_writes kept hdisj hfr⟩
-  · -- 2. nghttp2_rcbuf_is_static
+  · -- 2. nghttp2_rcbuf_get_buf
+    dsimp only [nghttp2_rcbuf_get_buf_contract] at hlen hty hpre ⊢
+    rcases args with _ | ⟨rcbuf, _ | _⟩ <;> try cases hlen
+    obtain ⟨hpreB, hpreL⟩ := hpre
+    obtain ⟨s, hs, hsafe, hterm, hres⟩ := StructReturn.rcbuf_get_buf_call kept hpreB hpreL
+    exact ⟨s, hs, hsafe, hterm, fun rv m' os' hstar =>
+      let ⟨hvt, hfr, hgk⟩ := hres rv m' os' hstar
+      ⟨fun h => absurd h (by decide), hvt, trivial, hfr, hgk⟩⟩
+  · -- 3. nghttp2_rcbuf_is_static
     dsimp only [nghttp2_rcbuf_is_static_contract] at hlen hty hpre ⊢
     rcases args with _ | ⟨rcbuf, _ | _⟩ <;> try cases hlen
     obtain ⟨b, off, rfl⟩ := ptr_of_readField_isSome hpre

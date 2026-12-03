@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,10 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Http
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred readable [m] := C99.Spec.Readable
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
 
 c_tu_begin httpTU "lib/nghttp2_http.c"
 
@@ -1394,7 +1399,14 @@ c_fn int nghttp2_http_on_trailer_headers(nghttp2_stream * stream, nghttp2_frame 
   return 0;
 }
 
-c_fn int nghttp2_http_on_remote_end_stream(nghttp2_stream * stream) {
+c_fn int nghttp2_http_on_remote_end_stream(nghttp2_stream * stream)
+  requires readable(stream, 0) &&
+           field_init(stream, lean("nghttp2_stream"), lean("http_flags")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("content_length")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("recv_content_length"));
+  modifies nothing;
+  ensures ret == -1 || ret == 0;
+{
   if (stream->http_flags & 16384U) {
     return -1;
   }

@@ -2726,8 +2726,10 @@ c_fn int libssh2_session_method_pref(LIBSSH2_SESSION * session, int method_type,
     size_t kex_extensions_len = (sizeof((kex_extensions))) - 1;
     size_t tmp_len = kex_extensions_len + strlen(newprefs);
     tmpprefs = (session)->alloc(tmp_len + 1, &(session)->abstract);
-    if (!tmpprefs)
+    if (!tmpprefs) {
+      (session)->free(newprefs, &(session)->abstract);
       return ssh2_err(session, (-6), "Error allocated space for kex method preferences");
+    }
     memcpy(tmpprefs, kex_extensions, kex_extensions_len);
     memcpy(tmpprefs + kex_extensions_len, newprefs, strlen(newprefs));
     tmpprefs[tmp_len] = '\x00';

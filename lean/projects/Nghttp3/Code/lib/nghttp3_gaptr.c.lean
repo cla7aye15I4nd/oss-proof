@@ -481,7 +481,7 @@ c_fn void nghttp3_gaptr_drop_first_gap(nghttp3_gaptr * gaptr) {
     return;
   }
   it = nghttp3_ksl_begin(&gaptr->gap);
-  ((void)(sizeof(((!nghttp3_ksl_it_end(&it)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_ksl_it_end(&it)) { } else __assert_fail("!nghttp3_ksl_it_end(&it)", __FILE__, 200, __PRETTY_FUNCTION__); }));
+  if (!nghttp3_ksl_it_end(&it)) { } else { __assert_fail("!nghttp3_ksl_it_end(&it)", __FILE__, 200, __PRETTY_FUNCTION__); }
   r = *(nghttp3_range *)nghttp3_ksl_it_key(&it);
   nghttp3_ksl_remove_hint(&gaptr->gap, ((void *)0), &it, &r);
 }

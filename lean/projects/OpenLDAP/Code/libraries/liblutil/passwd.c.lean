@@ -21,6 +21,9 @@ c_proto extern void * memmove(void * __dest, const void * __src, size_t __n);
 c_pp "extern int memcmp(const void *, const void *, size_t) __attribute__((nothrow, pure, nonnull(1, 2)));"
 c_proto extern int memcmp(const void * __s1, const void * __s2, size_t __n);
 
+c_pp "extern void * memchr(const void *, int, size_t) __attribute__((nothrow, pure, nonnull(1)));"
+c_proto extern void * memchr(const void * __s, int __c, size_t __n);
+
 c_pp "extern char * strchr(const char *, int) __attribute__((nothrow, pure, nonnull(1)));"
 c_proto extern char * strchr(const char * __s, int __c);
 
@@ -170,6 +173,8 @@ c_fn void lutil_passwd_destroy(void) {
     next = ptr->next;
     ber_memfree(ptr);
   }
+  pw_schemes = ((void *)0);
+  pw_inited = 0;
 }
 
 c_fn static const struct pw_scheme * get_scheme(const char * scheme) {
@@ -316,11 +321,33 @@ c_fn int lutil_passwd_string64(const struct berval * sc, const struct berval * h
   if (salt)
     ber_memfree(string.bv_val);
   if (rc < 0) {
+    ber_memfree(b64->bv_val);
+    do {
+      (b64)->bv_len = 0;
+      (b64)->bv_val = ((void *)0);
+    } while (0);
     return (-1);
   }
   b64->bv_len = sc->bv_len + rc;
-  ((void)(sizeof(((strlen(b64->bv_val) == b64->bv_len) ? 1 : 0))), __c_stmt_expr({ if (strlen(b64->bv_val) == b64->bv_len) { } else __assert_fail("strlen(b64->bv_val) == b64->bv_len", "passwd.c", 446, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((strlen(b64->bv_val) == b64->bv_len) ? 1 : 0))), __c_stmt_expr({ if (strlen(b64->bv_val) == b64->bv_len) { } else __assert_fail("strlen(b64->bv_val) == b64->bv_len", "passwd.c", 450, __PRETTY_FUNCTION__); }));
   return (0);
+}
+
+c_fn static int decode_b64_bv(const struct berval * b64, unsigned char * buf, size_t len) {
+  char * tmp;
+  int rc;
+  if (b64->bv_val == ((void *)0) || memchr(b64->bv_val, '\x00', b64->bv_len) != ((void *)0)) {
+    return -1;
+  }
+  tmp = ber_memalloc(b64->bv_len + 1);
+  if (tmp == ((void *)0)) {
+    return -1;
+  }
+  (memmove(((tmp)), ((b64->bv_val)), ((b64->bv_len))));
+  tmp[b64->bv_len] = '\x00';
+  rc = lutil_b64_pton(tmp, buf, len);
+  ber_memfree(tmp);
+  return rc;
 }
 
 c_fn static int chk_ssha1(const struct berval * sc, const struct berval * passwd, const struct berval * cred, const char * * text) {
@@ -335,7 +362,7 @@ c_fn static int chk_ssha1(const struct berval * sc, const struct berval * passwd
   orig_pass = (unsigned char *)ber_memalloc(decode_len + 1);
   if (orig_pass == ((void *)0))
     return (-1);
-  rc = lutil_b64_pton(passwd->bv_val, orig_pass, decode_len);
+  rc = decode_b64_bv(passwd, orig_pass, decode_len);
   if (rc <= (int)((sizeof((SHA1digest))))) {
     ber_memfree(orig_pass);
     return (-1);
@@ -361,7 +388,7 @@ c_fn static int chk_sha1(const struct berval * sc, const struct berval * passwd,
   orig_pass = (unsigned char *)ber_memalloc(decode_len + 1);
   if (orig_pass == ((void *)0))
     return (-1);
-  rc = lutil_b64_pton(passwd->bv_val, orig_pass, decode_len);
+  rc = decode_b64_bv(passwd, orig_pass, decode_len);
   if (rc != (sizeof((SHA1digest)))) {
     ber_memfree(orig_pass);
     return (-1);
@@ -386,7 +413,7 @@ c_fn static int chk_smd5(const struct berval * sc, const struct berval * passwd,
   orig_pass = (unsigned char *)ber_memalloc(decode_len + 1);
   if (orig_pass == ((void *)0))
     return (-1);
-  rc = lutil_b64_pton(passwd->bv_val, orig_pass, decode_len);
+  rc = decode_b64_bv(passwd, orig_pass, decode_len);
   if (rc <= (int)((sizeof((MD5digest))))) {
     ber_memfree(orig_pass);
     return (-1);
@@ -412,7 +439,7 @@ c_fn static int chk_md5(const struct berval * sc, const struct berval * passwd, 
   orig_pass = (unsigned char *)ber_memalloc(decode_len + 1);
   if (orig_pass == ((void *)0))
     return (-1);
-  rc = lutil_b64_pton(passwd->bv_val, orig_pass, decode_len);
+  rc = decode_b64_bv(passwd, orig_pass, decode_len);
   if (rc != (sizeof((MD5digest)))) {
     ber_memfree(orig_pass);
     return (-1);

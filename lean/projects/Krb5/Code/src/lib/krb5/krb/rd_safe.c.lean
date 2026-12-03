@@ -1224,7 +1224,7 @@ c_fn static krb5_error_code read_krbsafe(krb5_context context, krb5_auth_context
   krb5_checksum zero_cksum;
   krb5_checksum * safe_cksum = ((void *)0);
   krb5_octet zero_octet = 0;
-  krb5_boolean valid;
+  krb5_boolean valid = 0;
   struct krb5_safe_with_body swb;
   *userdata_out = empty_data();
   *cksum_out = ((void *)0);
@@ -1256,8 +1256,12 @@ c_fn static krb5_error_code read_krbsafe(krb5_context context, krb5_auth_context
   if (ret)
     goto cleanup;
   ret = krb5_k_verify_checksum(context, key, 15, der_zerosafe, safe_cksum, &valid);
+  if (ret)
+    goto cleanup;
   if (!valid) {
     ret = krb5_k_verify_checksum(context, key, 15, safe_body, safe_cksum, &valid);
+    if (ret)
+      goto cleanup;
     if (!valid) {
       ret = (-1765328343L);
       goto cleanup;
@@ -1289,6 +1293,8 @@ c_fn krb5_error_code krb5_rd_safe(krb5_context context, krb5_auth_context authco
   if (((flags & 2) || (flags & 8)) && rdata_out == ((void *)0))
     return (-1765328169L);
   key = (authcon->recv_subkey != ((void *)0)) ? authcon->recv_subkey : authcon->key;
+  if (key == ((void *)0))
+    return 22;
   memset(&rdata, 0, (sizeof((rdata))));
   ret = read_krbsafe(context, authcon, inbuf, key, &rdata, &userdata, &cksum);
   if (ret)

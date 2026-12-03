@@ -151,7 +151,7 @@ c_fn char * X509_NAME_oneline(const X509_NAME * a, char * buf, int len) {
     b->data[0] = '\x00';
     len = 200;
   } else
-    if (len == 0) {
+    if (len <= 0) {
       return ((void *)0);
     }
   if (a == ((void *)0)) {

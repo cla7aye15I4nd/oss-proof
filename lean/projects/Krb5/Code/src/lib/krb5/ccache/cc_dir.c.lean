@@ -1209,7 +1209,7 @@ c_fn static krb5_error_code read_primary_file(krb5_context context, const char *
   if (ret == ((void *)0))
     return (-1765328191L);
   len = strlen(buf);
-  if (buf[len - 1] != '\x0a' || !filename_is_cache(buf) || strchr(buf, '/') || strchr(buf, '\x5c')) {
+  if (len == 0 || buf[len - 1] != '\x0a' || !filename_is_cache(buf) || strchr(buf, '/') || strchr(buf, '\x5c')) {
     krb5_set_error_message(context, (-1765328185L), dcgettext("mit-krb5", "%s contains invalid filename", 5), primary_path);
     return (-1765328185L);
   }

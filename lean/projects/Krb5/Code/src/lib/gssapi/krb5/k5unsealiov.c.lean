@@ -1768,10 +1768,19 @@ c_fn static OM_uint32 kg_unseal_stream_iov(OM_uint32 * minor_status, krb5_gss_ct
       krb5_enctype enctype;
       unsigned int k5_headerlen = 0;
       unsigned int k5_trailerlen = 0;
-      if (ctx->have_acceptor_subkey)
+      if (ctx->have_acceptor_subkey) {
+        if (ctx->acceptor_subkey == ((void *)0)) {
+          major_status = (((OM_uint32)9UL) << 16);
+          goto cleanup;
+        }
         enctype = ctx->acceptor_subkey->keyblock.enctype;
-      else
+      } else {
+        if (ctx->subkey == ((void *)0)) {
+          major_status = (((OM_uint32)9UL) << 16);
+          goto cleanup;
+        }
         enctype = ctx->subkey->keyblock.enctype;
+      }
       conf_req_flag = ((ptr[0] & 2) != 0);
       ec = conf_req_flag ? load_16_be(ptr + 2) : 0;
       rrc = load_16_be(ptr + 4);
@@ -1792,12 +1801,16 @@ c_fn static OM_uint32 kg_unseal_stream_iov(OM_uint32 * minor_status, krb5_gss_ct
       if (code != 0)
         goto cleanup;
       ttrailer->buffer.length = ec + (conf_req_flag ? 16 : 0) + k5_trailerlen;
-      ttrailer->buffer.value = (unsigned char *)stream->buffer.value + stream->buffer.length - ttrailer->buffer.length;
+      ttrailer->buffer.value = ((void *)0);
       break;
     }
   case 257:
   case 513:
   case 258:
+    if (ctx->enc == ((void *)0) || ctx->seq == ((void *)0)) {
+      major_status = (((OM_uint32)9UL) << 16);
+      goto cleanup;
+    }
     theader->buffer.length += ctx->cksum_size + kg_confounder_size(context, ctx->enc->keyblock.enctype);
   tpadding->buffer.length = 1;
   tpadding->buffer.value = (unsigned char *)stream->buffer.value + stream->buffer.length - 1;
@@ -1815,8 +1828,11 @@ c_fn static OM_uint32 kg_unseal_stream_iov(OM_uint32 * minor_status, krb5_gss_ct
     major_status = (((OM_uint32)9UL) << 16);
     goto cleanup;
   }
+  if (ttrailer->buffer.length > 0) {
+    ttrailer->buffer.value = (unsigned char *)stream->buffer.value + stream->buffer.length - ttrailer->buffer.length;
+  }
   tdata->buffer.length = stream->buffer.length - ttrailer->buffer.length - tpadding->buffer.length - theader->buffer.length;
-  ((void)(sizeof((__assert_single_arg(data != ((void *)0))))), __c_stmt_expr({ if (data != ((void *)0)) { } else __assert_fail("data != NULL", "k5unsealiov.c", 543, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(data != ((void *)0))))), __c_stmt_expr({ if (data != ((void *)0)) { } else __assert_fail("data != NULL", "k5unsealiov.c", 560, __PRETTY_FUNCTION__); }));
   if (data->type & 65536) {
     code = kg_allocate_iov(tdata, tdata->buffer.length);
     if (code != 0)
@@ -1824,7 +1840,7 @@ c_fn static OM_uint32 kg_unseal_stream_iov(OM_uint32 * minor_status, krb5_gss_ct
     memcpy(tdata->buffer.value, (unsigned char *)stream->buffer.value + theader->buffer.length, tdata->buffer.length);
   } else
     tdata->buffer.value = (unsigned char *)stream->buffer.value + theader->buffer.length;
-  ((void)(sizeof((__assert_single_arg(i <= iov_count + 2)))), __c_stmt_expr({ if (i <= iov_count + 2) { } else __assert_fail("i <= iov_count + 2", "k5unsealiov.c", 554, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(i <= iov_count + 2)))), __c_stmt_expr({ if (i <= iov_count + 2) { } else __assert_fail("i <= iov_count + 2", "k5unsealiov.c", 571, __PRETTY_FUNCTION__); }));
   major_status = kg_unseal_iov_token(&code, ctx, conf_state, qop_state, tiov, i, toktype);
   if (major_status == 0)
     *data = *tdata;

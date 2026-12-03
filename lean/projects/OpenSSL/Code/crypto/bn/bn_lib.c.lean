@@ -617,6 +617,8 @@ c_fn static int bn2binpad(const BIGNUM * a, unsigned char * to, int tolen, endia
       if (tolen < n + ext)
         return -1;
     }
+  if (tolen == 0)
+    return 0;
   atop = a->dmax * 8;
   if (atop == 0) {
     if (tolen != 0)
@@ -1019,7 +1021,7 @@ c_fn void BN_with_flags(BIGNUM * dest, const BIGNUM * b, int flags) {
 
 c_fn BN_GENCB * BN_GENCB_new(void) {
   BN_GENCB * ret;
-  if ((ret = CRYPTO_malloc((sizeof((*ret))), "crypto/bn/bn_lib.c", 1113)) == ((void *)0))
+  if ((ret = CRYPTO_malloc((sizeof((*ret))), "crypto/bn/bn_lib.c", 1116)) == ((void *)0))
     return ((void *)0);
   return ret;
 }
@@ -1027,7 +1029,7 @@ c_fn BN_GENCB * BN_GENCB_new(void) {
 c_fn void BN_GENCB_free(BN_GENCB * cb) {
   if (cb == ((void *)0))
     return;
-  CRYPTO_free(cb, "crypto/bn/bn_lib.c", 1123);
+  CRYPTO_free(cb, "crypto/bn/bn_lib.c", 1126);
 }
 
 c_fn void BN_set_flags(BIGNUM * b, int n) {

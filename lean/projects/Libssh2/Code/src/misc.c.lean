@@ -1109,6 +1109,8 @@ c_fn size_t ssh2_base64_encode(LIBSSH2_SESSION * session, const char * inp, size
   *outptr = ((void *)0);
   if (insize == 0)
     return 0;
+  if (insize > ((18446744073709551615UL) - 4) / 4)
+    return 0;
   base64data = output = (session)->alloc(insize * 4 / 3 + 4, &(session)->abstract);
   if (!output)
     return 0;

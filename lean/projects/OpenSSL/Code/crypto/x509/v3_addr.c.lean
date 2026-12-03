@@ -1349,22 +1349,24 @@ c_fn static int range_should_be_prefix(const unsigned char * min, const unsigned
 }
 
 c_fn static int make_addressPrefix(IPAddressOrRange * * result, unsigned char * addr, const int prefixlen, const int afilen) {
-  int bytelen = (prefixlen + 7) / 8;
-  int bitlen = prefixlen % 8;
+  int bytelen;
+  int bitlen;
   IPAddressOrRange * aor;
   unsigned char * prefix = ((void *)0);
   uint8_t unused_bits = 0;
+  if (prefixlen < 0 || prefixlen > (afilen * 8) || (prefixlen > 0 && addr == ((void *)0)))
+    return 0;
+  bytelen = (prefixlen + 7) / 8;
+  bitlen = prefixlen % 8;
   if (bitlen > 0)
     unused_bits = 8 - bitlen;
-  if (prefixlen < 0 || prefixlen > (afilen * 8))
-    return 0;
   if ((aor = IPAddressOrRange_new()) == ((void *)0))
     return 0;
   aor->type = 0;
   if (aor->u.addressPrefix == ((void *)0) && (aor->u.addressPrefix = ASN1_BIT_STRING_new()) == ((void *)0))
     goto err;
   if (bytelen > 0) {
-    prefix = CRYPTO_malloc(bytelen, "crypto/x509/v3_addr.c", 443);
+    prefix = CRYPTO_malloc(bytelen, "crypto/x509/v3_addr.c", 446);
     if (prefix == ((void *)0))
       goto err;
     memcpy(prefix, addr, bytelen);
@@ -1374,10 +1376,10 @@ c_fn static int make_addressPrefix(IPAddressOrRange * * result, unsigned char * 
   if (!ASN1_BIT_STRING_set1(aor->u.addressPrefix, prefix, bytelen, unused_bits))
     goto err;
   *result = aor;
-  CRYPTO_free(prefix, "crypto/x509/v3_addr.c", 454);
+  CRYPTO_free(prefix, "crypto/x509/v3_addr.c", 457);
   return 1;
   err:
-  CRYPTO_free(prefix, "crypto/x509/v3_addr.c", 458);
+  CRYPTO_free(prefix, "crypto/x509/v3_addr.c", 461);
   IPAddressOrRange_free(aor);
   return 0;
 }
@@ -1695,7 +1697,7 @@ c_fn static int IPAddressOrRanges_canonize(IPAddressOrRanges * aors, const unsig
 c_fn int X509v3_addr_canonize(IPAddrBlocks * addr) {
   int i;
   if (addr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 984, __func__), ERR_set_error)((34), (107), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 987, __func__), ERR_set_error)((34), (107), ((void *)0));
     return 0;
   }
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_IPAddressFamily_sk_type(addr)); i++) {
@@ -1720,7 +1722,7 @@ c_fn static void * v2i_IPAddrBlocks(const struct v3_ext_method * method, struct 
   char * t;
   int i;
   if ((addr = ((struct stack_st_IPAddressFamily *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new(ossl_check_IPAddressFamily_compfunc_type(IPAddressFamily_cmp)), sk_IPAddressFamily_cmpfunc_thunk), sk_IPAddressFamily_copyfunc_thunk), sk_IPAddressFamily_freefunc_thunk))) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1018, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1021, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_CONF_VALUE_sk_type(values)); i++) {
@@ -1750,7 +1752,7 @@ c_fn static void * v2i_IPAddrBlocks(const struct v3_ext_method * method, struct 
             afi = 2;
             safi = &safi_;
           } else {
-            (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1040, __func__), ERR_set_error)(34, 115, "%s", val->name);
+            (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1043, __func__), ERR_set_error)(34, 115, "%s", val->name);
             goto err;
           }
     switch (afi) {
@@ -1764,30 +1766,30 @@ c_fn static void * v2i_IPAddrBlocks(const struct v3_ext_method * method, struct 
     length = length_from_afi(afi);
     if (safi != ((void *)0)) {
       if (val->value == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1062, __func__), ERR_set_error)((34), (124), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1065, __func__), ERR_set_error)((34), (124), ((void *)0));
         goto err;
       }
       *safi = strtoul(val->value, &t, 0);
       t += strspn(t, " \x09");
       if (*safi > 255 || *t++ != ':') {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1068, __func__), ERR_set_error)((34), (164), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1071, __func__), ERR_set_error)((34), (164), ((void *)0));
         ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
         goto err;
       }
       t += strspn(t, " \x09");
-      s = CRYPTO_strdup(t, "crypto/x509/v3_addr.c", 1073);
+      s = CRYPTO_strdup(t, "crypto/x509/v3_addr.c", 1076);
     } else {
-      s = CRYPTO_strdup(val->value, "crypto/x509/v3_addr.c", 1075);
+      s = CRYPTO_strdup(val->value, "crypto/x509/v3_addr.c", 1078);
     }
     if (s == ((void *)0))
       goto err;
     if (strcmp(s, "inherit") == 0) {
       if (!X509v3_addr_add_inherit(addr, afi, safi)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1086, __func__), ERR_set_error)((34), (165), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1089, __func__), ERR_set_error)((34), (165), ((void *)0));
         ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
         goto err;
       }
-      CRYPTO_free(s, "crypto/x509/v3_addr.c", 1090);
+      CRYPTO_free(s, "crypto/x509/v3_addr.c", 1093);
       s = ((void *)0);
       continue;
     }
@@ -1796,7 +1798,7 @@ c_fn static void * v2i_IPAddrBlocks(const struct v3_ext_method * method, struct 
     delim = s[i2++];
     s[i1] = '\x00';
     if (ossl_a2i_ipadd(min, s) != length) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1101, __func__), ERR_set_error)((34), (166), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1104, __func__), ERR_set_error)((34), (166), ((void *)0));
       ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
       goto err;
     }
@@ -1804,12 +1806,12 @@ c_fn static void * v2i_IPAddrBlocks(const struct v3_ext_method * method, struct 
     case '/':
       prefixlen = (int)strtoul(s + i2, &t, 10);
     if (t == s + i2 || *t != '\x00' || prefixlen > (length * 8) || prefixlen < 0) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1113, __func__), ERR_set_error)((34), (116), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1116, __func__), ERR_set_error)((34), (116), ((void *)0));
       ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
       goto err;
     }
     if (!X509v3_addr_add_prefix(addr, afi, safi, min, prefixlen)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1118, __func__), ERR_set_error)((34), ((34 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1121, __func__), ERR_set_error)((34), ((34 | (2 << 18L))), ((void *)0));
       goto err;
     }
     break;
@@ -1817,44 +1819,44 @@ c_fn static void * v2i_IPAddrBlocks(const struct v3_ext_method * method, struct 
       i1 = i2 + (int)strspn(s + i2, " \x09");
     i2 = i1 + (int)strspn(s + i1, addr_chars);
     if (i1 == i2 || s[i2] != '\x00') {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1126, __func__), ERR_set_error)((34), (116), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1129, __func__), ERR_set_error)((34), (116), ((void *)0));
       ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
       goto err;
     }
     if (ossl_a2i_ipadd(max, s + i1) != length) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1131, __func__), ERR_set_error)((34), (166), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1134, __func__), ERR_set_error)((34), (166), ((void *)0));
       ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
       goto err;
     }
     if (memcmp(min, max, length_from_afi(afi)) > 0) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1136, __func__), ERR_set_error)((34), (116), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1139, __func__), ERR_set_error)((34), (116), ((void *)0));
       ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
       goto err;
     }
     if (!X509v3_addr_add_range(addr, afi, safi, min, max)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1141, __func__), ERR_set_error)((34), ((34 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1144, __func__), ERR_set_error)((34), ((34 | (2 << 18L))), ((void *)0));
       goto err;
     }
     break;
     case '\x00':
       if (!X509v3_addr_add_prefix(addr, afi, safi, min, length * 8)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1147, __func__), ERR_set_error)((34), ((34 | (2 << 18L))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1150, __func__), ERR_set_error)((34), ((34 | (2 << 18L))), ((void *)0));
         goto err;
       }
     break;
     default:
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1152, __func__), ERR_set_error)((34), (116), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1155, __func__), ERR_set_error)((34), (116), ((void *)0));
     ERR_add_error_data(4, "name=", (val)->name, ", value=", (val)->value);
     goto err;
     }
-    CRYPTO_free(s, "crypto/x509/v3_addr.c", 1157);
+    CRYPTO_free(s, "crypto/x509/v3_addr.c", 1160);
     s = ((void *)0);
   }
   if (!X509v3_addr_canonize(addr))
     goto err;
   return addr;
   err:
-  CRYPTO_free(s, "crypto/x509/v3_addr.c", 1169);
+  CRYPTO_free(s, "crypto/x509/v3_addr.c", 1172);
   OPENSSL_sk_pop_free(ossl_check_IPAddressFamily_sk_type(addr), ossl_check_IPAddressFamily_freefunc_type(IPAddressFamily_free));
   return ((void *)0);
 }
@@ -1964,7 +1966,7 @@ c_fn static int addr_validate_path_internal(X509_STORE_CTX * ctx, const struct s
     } while (0);
   (void)((sk_IPAddressFamily_compfunc)OPENSSL_sk_set_cmp_func(ossl_check_IPAddressFamily_sk_type(ext), ossl_check_IPAddressFamily_compfunc_type(IPAddressFamily_cmp)));
   if ((child = ((struct stack_st_IPAddressFamily *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_dup(ossl_check_const_IPAddressFamily_sk_type(ext)), sk_IPAddressFamily_cmpfunc_thunk), sk_IPAddressFamily_copyfunc_thunk), sk_IPAddressFamily_freefunc_thunk))) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1336, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_addr.c", 1339, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
     if (ctx != ((void *)0))
       ctx->error = 17;
     goto done;

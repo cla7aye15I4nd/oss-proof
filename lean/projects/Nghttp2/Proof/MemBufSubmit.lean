@@ -1713,7 +1713,9 @@ private theorem session_noop3_body (prog : Prog) (fn : FnDef)
 
 theorem session_calls {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp2.contractedFiles gb sb str eb = some (prog, env, m0, os0))
-    (c : FnContract Unit) (hc : c ∈ sessionTUContracts)
+    (c : FnContract Unit)
+    (hc : c ∈ [nghttp2_is_fatal_contract, nghttp2_session_get_root_stream_contract,
+      nghttp2_session_change_stream_priority_contract, nghttp2_session_create_idle_stream_contract])
     (m : Mem) (kept : GlobalsKept os0.errnoBlk m0 m) (os : OSState) (args : List Val)
     (hlen : args.length = c.paramTys.length)
     (hty : ∀ ty a, (ty, a) ∈ c.paramTys.zip args → ValHasCTy ty a)
@@ -1729,8 +1731,6 @@ theorem session_calls {gb sb str eb prog env m0 os0}
         FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
         GlobalsKept os0.errnoBlk m0 m' := by
   obtain ⟨rfl, rfl, rfl⟩ := init_linked hi
-  change c ∈ [nghttp2_is_fatal_contract, nghttp2_session_get_root_stream_contract,
-    nghttp2_session_change_stream_priority_contract, nghttp2_session_create_idle_stream_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl | rfl
   · -- 1. nghttp2_is_fatal

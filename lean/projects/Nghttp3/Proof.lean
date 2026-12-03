@@ -16,6 +16,14 @@ import Nghttp3.Proof.Http
 import Nghttp3.Proof.Idtr
 import Nghttp3.Proof.Objalloc
 import Nghttp3.Proof.PqOps
+import Nghttp3.Proof.Map
+import Nghttp3.Proof.Ksl
+import Nghttp3.Proof.Gaptr
+import Nghttp3.Proof.Tnode
+import Nghttp3.Proof.StreamHelpers
+import Nghttp3.Proof.Qpack
+import Nghttp3.Proof.StructReturn
+import Nghttp3.Proof.Frame
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof

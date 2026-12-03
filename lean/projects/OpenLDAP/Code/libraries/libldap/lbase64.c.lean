@@ -409,7 +409,16 @@ c_fn int ldap_int_decode_b64_inplace(struct berval * value) {
   char * p;
   char * end;
   char * byte;
-  char nib;
+  unsigned char nib;
+  if (value == ((void *)0)) {
+    return (-1);
+  }
+  if (value->bv_len == 0) {
+    return 0;
+  }
+  if (value->bv_val == ((void *)0) || (value->bv_len & 3) != 0) {
+    return (-1);
+  }
   byte = value->bv_val;
   end = value->bv_val + value->bv_len;
   for (p = value->bv_val, value->bv_len = 0; p < end; p += 4, value->bv_len += 3) {
@@ -422,6 +431,9 @@ c_fn int ldap_int_decode_b64_inplace(struct berval * value) {
         } while (0);
         return (-1);
       }
+    }
+    if (p[0] == '=' || p[1] == '=' || (p[2] == '=' && p[3] != '=') || ((p[2] == '=' || p[3] == '=') && p + 4 < end)) {
+      return (-1);
     }
     nib = b642nib[p[0] & 127];
     byte[0] = nib << 2;

@@ -1112,8 +1112,10 @@ c_fn krb5_error_code k5_expand_path_tokens_extra(krb5_context context, const cha
   while (va_arg(ap, const char *) != ((void *)0))
     nargs++;
   __builtin_va_end(ap);
-  if (nargs % 2 != 0)
-    return 22;
+  if (nargs % 2 != 0) {
+    ret = 22;
+    goto cleanup;
+  }
   if (nargs > 0) {
     extra_tokens = k5calloc(nargs + 1, (sizeof(char *)), &ret);
     if (extra_tokens == ((void *)0))

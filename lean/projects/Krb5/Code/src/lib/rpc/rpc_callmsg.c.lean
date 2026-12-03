@@ -38,6 +38,9 @@ c_typedef __uint32_t uint32_t;
 c_pp "extern void * malloc(size_t) __attribute__((nothrow, malloc));"
 c_proto extern void * malloc(size_t __size);
 
+c_pp "extern void free(void *) __attribute__((nothrow));"
+c_proto extern void free(void * __ptr);
+
 c_typedef uint32_t rpcprog_t;
 
 c_typedef uint32_t rpcvers_t;
@@ -223,6 +226,8 @@ c_fn bool_t gssrpc_xdr_callmsg(XDR * xdrs, struct rpc_msg * cmsg) {
   if (xdrs->x_op == XDR_DECODE) {
     buf = (rpc_inline_t *)(*(xdrs)->x_ops->x_inline)(xdrs, 8 * (4));
     if (buf != ((void *)0)) {
+      bool_t cred_alloc = (0);
+      bool_t verf_alloc = (0);
       cmsg->rm_xid = ((long)((int32_t)(__bswap_32((uint32_t)*(buf)++))));
       cmsg->rm_direction = ((enum msg_type)((int32_t)(__bswap_32((uint32_t)*(buf)++))));
       if (cmsg->rm_direction != CALL) {
@@ -244,11 +249,15 @@ c_fn bool_t gssrpc_xdr_callmsg(XDR * xdrs, struct rpc_msg * cmsg) {
         }
         if (oa->oa_base == ((void *)0)) {
           oa->oa_base = (caddr_t)malloc(oa->oa_length);
+          if (oa->oa_base == ((void *)0)) {
+            return ((0));
+          }
+          cred_alloc = (1);
         }
         buf = (rpc_inline_t *)(*(xdrs)->x_ops->x_inline)(xdrs, (int)((((oa->oa_length) + (4) - 1) / (4)) * (4)));
         if (buf == ((void *)0)) {
           if (gssrpc_xdr_opaque(xdrs, oa->oa_base, oa->oa_length) == (0)) {
-            return ((0));
+            goto decode_fail;
           }
         } else {
           memmove(oa->oa_base, (caddr_t)buf, oa->oa_length);
@@ -258,7 +267,7 @@ c_fn bool_t gssrpc_xdr_callmsg(XDR * xdrs, struct rpc_msg * cmsg) {
       buf = (rpc_inline_t *)(*(xdrs)->x_ops->x_inline)(xdrs, 2 * (4));
       if (buf == ((void *)0)) {
         if (gssrpc_xdr_enum(xdrs, &oa->oa_flavor) == (0) || gssrpc_xdr_u_int(xdrs, &oa->oa_length) == (0)) {
-          return ((0));
+          goto decode_fail;
         }
       } else {
         oa->oa_flavor = ((enum_t)((int32_t)(__bswap_32((uint32_t)*(buf)++))));
@@ -266,21 +275,35 @@ c_fn bool_t gssrpc_xdr_callmsg(XDR * xdrs, struct rpc_msg * cmsg) {
       }
       if (oa->oa_length) {
         if (oa->oa_length > 400) {
-          return ((0));
+          goto decode_fail;
         }
         if (oa->oa_base == ((void *)0)) {
           oa->oa_base = (caddr_t)malloc(oa->oa_length);
+          if (oa->oa_base == ((void *)0)) {
+            goto decode_fail;
+          }
+          verf_alloc = (1);
         }
         buf = (rpc_inline_t *)(*(xdrs)->x_ops->x_inline)(xdrs, (int)((((oa->oa_length) + (4) - 1) / (4)) * (4)));
         if (buf == ((void *)0)) {
           if (gssrpc_xdr_opaque(xdrs, oa->oa_base, oa->oa_length) == (0)) {
-            return ((0));
+            goto decode_fail;
           }
         } else {
           memmove(oa->oa_base, (caddr_t)buf, oa->oa_length);
         }
       }
       return ((1));
+      decode_fail:
+      if (cred_alloc) {
+        free(cmsg->ru.RM_cmb.cb_cred.oa_base);
+        cmsg->ru.RM_cmb.cb_cred.oa_base = ((void *)0);
+      }
+      if (verf_alloc) {
+        free(cmsg->ru.RM_cmb.cb_verf.oa_base);
+        cmsg->ru.RM_cmb.cb_verf.oa_base = ((void *)0);
+      }
+      return ((0));
     }
   }
   if (gssrpc_xdr_u_int32(xdrs, &(cmsg->rm_xid)) && gssrpc_xdr_enum(xdrs, (enum_t *)&(cmsg->rm_direction)) && (cmsg->rm_direction == CALL) && gssrpc_xdr_u_int32(xdrs, &(cmsg->ru.RM_cmb.cb_rpcvers)) && (cmsg->ru.RM_cmb.cb_rpcvers == ((uint32_t)2)) && gssrpc_xdr_u_int32(xdrs, &(cmsg->ru.RM_cmb.cb_prog)) && gssrpc_xdr_u_int32(xdrs, &(cmsg->ru.RM_cmb.cb_vers)) && gssrpc_xdr_u_int32(xdrs, &(cmsg->ru.RM_cmb.cb_proc)) && gssrpc_xdr_opaque_auth(xdrs, &(cmsg->ru.RM_cmb.cb_cred)))

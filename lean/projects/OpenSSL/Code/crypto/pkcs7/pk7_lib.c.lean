@@ -414,6 +414,8 @@ c_proto int EVP_PKEY_get_id(const EVP_PKEY * pkey);
 
 c_proto int EVP_PKEY_up_ref(EVP_PKEY * pkey);
 
+c_proto void EVP_PKEY_free(EVP_PKEY * pkey);
+
 c_proto int EVP_PKEY_get_default_digest_nid(EVP_PKEY * pkey, int * pnid);
 
 c_fwd struct stack_st_X509;
@@ -690,6 +692,8 @@ c_proto const ASN1_INTEGER * X509_get0_serialNumber(const X509 * x);
 c_proto const X509_NAME * X509_get_issuer_name(const X509 * a);
 
 c_proto int X509_up_ref(X509 * x);
+
+c_proto void X509_free(X509 * a);
 
 c_proto EVP_PKEY * X509_get0_pubkey(const X509 * x);
 
@@ -1356,6 +1360,7 @@ c_fn int PKCS7_SIGNER_INFO_set(PKCS7_SIGNER_INFO * p7i, X509 * x509, EVP_PKEY * 
     return 0;
   if (!EVP_PKEY_up_ref(pkey))
     return 0;
+  EVP_PKEY_free(p7i->pkey);
   p7i->pkey = pkey;
   if (!X509_ALGOR_set0(p7i->digest_alg, OBJ_nid2obj(EVP_MD_get_type(dgst)), 5, ((void *)0)))
     return 0;
@@ -1368,11 +1373,11 @@ c_fn int PKCS7_SIGNER_INFO_set(PKCS7_SIGNER_INFO * p7i, X509 * x509, EVP_PKEY * 
     if (ret > 0)
       return 1;
     if (ret != -2) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 388, __func__), ERR_set_error)((33), (147), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 389, __func__), ERR_set_error)((33), (147), ((void *)0));
       return 0;
     }
   }
-  (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 392, __func__), ERR_set_error)((33), (148), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 393, __func__), ERR_set_error)((33), (148), ((void *)0));
   return 0;
 }
 
@@ -1384,7 +1389,7 @@ c_fn PKCS7_SIGNER_INFO * PKCS7_add_signature(PKCS7 * p7, X509 * x509, EVP_PKEY *
       goto err;
     dgst = EVP_get_digestbyname(OBJ_nid2sn(def_nid));
     if (dgst == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 407, __func__), ERR_set_error)((33), (151), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 408, __func__), ERR_set_error)((33), (151), ((void *)0));
       goto err;
     }
   }
@@ -1434,11 +1439,11 @@ c_fn void ossl_pkcs7_set0_libctx(PKCS7 * p7, OSSL_LIB_CTX * ctx) {
 
 c_fn int ossl_pkcs7_set1_propq(PKCS7 * p7, const char * propq) {
   if (p7->ctx.propq != ((void *)0)) {
-    CRYPTO_free(p7->ctx.propq, "crypto/pkcs7/pk7_lib.c", 468);
+    CRYPTO_free(p7->ctx.propq, "crypto/pkcs7/pk7_lib.c", 469);
     p7->ctx.propq = ((void *)0);
   }
   if (propq != ((void *)0)) {
-    p7->ctx.propq = CRYPTO_strdup(propq, "crypto/pkcs7/pk7_lib.c", 472);
+    p7->ctx.propq = CRYPTO_strdup(propq, "crypto/pkcs7/pk7_lib.c", 473);
     if (p7->ctx.propq == ((void *)0))
       return 0;
   }
@@ -1464,14 +1469,14 @@ c_fn const char * ossl_pkcs7_ctx_get0_propq(const PKCS7_CTX * ctx) {
 c_fn int PKCS7_set_digest(PKCS7 * p7, const EVP_MD * md) {
   if (OBJ_obj2nid((p7)->type) == 25) {
     if ((p7->d.digest->md->parameter = ASN1_TYPE_new()) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 502, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 503, __func__), ERR_set_error)((33), ((13 | (2 << 18L))), ((void *)0));
       return 0;
     }
     p7->d.digest->md->parameter->type = 5;
     p7->d.digest->md->algorithm = OBJ_nid2obj(EVP_MD_get_type(md));
     return 1;
   }
-  (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 510, __func__), ERR_set_error)((33), (113), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 511, __func__), ERR_set_error)((33), (113), ((void *)0));
   return 0;
 }
 
@@ -1528,7 +1533,7 @@ c_fn int PKCS7_add_recipient_info(PKCS7 * p7, PKCS7_RECIP_INFO * ri) {
     sk = p7->d.enveloped->recipientinfo;
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 574, __func__), ERR_set_error)((33), (113), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 575, __func__), ERR_set_error)((33), (113), ((void *)0));
   return 0;
   }
   if (!OPENSSL_sk_push(ossl_check_PKCS7_RECIP_INFO_sk_type(sk), ossl_check_PKCS7_RECIP_INFO_type(ri)))
@@ -1567,21 +1572,22 @@ c_fn int PKCS7_RECIP_INFO_set(PKCS7_RECIP_INFO * p7i, X509 * x509) {
     goto finished;
   }
   if (pkey->ameth == ((void *)0) || pkey->ameth->pkey_ctrl == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 624, __func__), ERR_set_error)((33), (150), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 625, __func__), ERR_set_error)((33), (150), ((void *)0));
     goto err;
   }
   ret = pkey->ameth->pkey_ctrl(pkey, 2, 0, p7i);
   if (ret == -2) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 631, __func__), ERR_set_error)((33), (150), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 632, __func__), ERR_set_error)((33), (150), ((void *)0));
     goto err;
   }
   if (ret <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 635, __func__), ERR_set_error)((33), (149), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 636, __func__), ERR_set_error)((33), (149), ((void *)0));
     goto err;
   }
   finished:
   if (!X509_up_ref(x509))
     goto err;
+  X509_free(p7i->cert);
   p7i->cert = x509;
   return 1;
   err:
@@ -1607,12 +1613,12 @@ c_fn int PKCS7_set_cipher(PKCS7 * p7, const EVP_CIPHER * cipher) {
     ec = p7->d.enveloped->enc_data;
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 674, __func__), ERR_set_error)((33), (113), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 676, __func__), ERR_set_error)((33), (113), ((void *)0));
   return 0;
   }
   i = EVP_CIPHER_get_type(cipher);
   if (i == 0) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 681, __func__), ERR_set_error)((33), (144), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 683, __func__), ERR_set_error)((33), (144), ((void *)0));
     return 0;
   }
   ec->cipher = cipher;
@@ -1628,7 +1634,7 @@ c_fn ASN1_OCTET_STRING * ossl_pkcs7_get0_stream_content(PKCS7 * p7) {
   break;
   case 24:
     if (p7->d.signed_and_enveloped == ((void *)0) || p7->d.signed_and_enveloped->enc_data == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 702, __func__), ERR_set_error)((33), (122), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 704, __func__), ERR_set_error)((33), (122), ((void *)0));
       break;
     }
   os = p7->d.signed_and_enveloped->enc_data->enc_data;
@@ -1639,7 +1645,7 @@ c_fn ASN1_OCTET_STRING * ossl_pkcs7_get0_stream_content(PKCS7 * p7) {
   break;
   case 23:
     if (p7->d.enveloped == ((void *)0) || p7->d.enveloped->enc_data == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 714, __func__), ERR_set_error)((33), (122), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 716, __func__), ERR_set_error)((33), (122), ((void *)0));
       break;
     }
   os = p7->d.enveloped->enc_data->enc_data;
@@ -1650,11 +1656,11 @@ c_fn ASN1_OCTET_STRING * ossl_pkcs7_get0_stream_content(PKCS7 * p7) {
   break;
   case 22:
     if (p7->d.sign == ((void *)0) || p7->d.sign->contents == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 726, __func__), ERR_set_error)((33), (122), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 728, __func__), ERR_set_error)((33), (122), ((void *)0));
       break;
     }
   if (!(OBJ_obj2nid((p7->d.sign->contents)->type) == 21)) {
-    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 731, __func__), ERR_set_error)((33), (112), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/pkcs7/pk7_lib.c", 733, __func__), ERR_set_error)((33), (112), ((void *)0));
     break;
   }
   os = PKCS7_get_octet_string(p7->d.sign->contents);
