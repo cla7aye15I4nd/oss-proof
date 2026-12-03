@@ -155,7 +155,7 @@ Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_
 
 ### C. Open Model Discrepancies
 
-- **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
+- **Concurrent safety and race detection.** [`ThreadPool.DRFSafe`](../lean/framework/C99/Threads.lean) checks reachable pools for undefined behavior and for conflicting byte accesses or block frees. A call dispatched to an `ExtHandler` has a conservative footprint covering every byte and block. The handler interface gives no bound on reads, writes, or frees, even for a known libc name. For example, [a failing libpsl allocator](../lean/projects/Libpsl/Proof/Concurrency/PoolSim.lean) may write the caller's errno slot. This approximation can flag independent external calls as races. The [fractional ownership rules](../lean/framework/SepLogic/PCM/DRF.lean) prove race freedom when their footprint obligations hold. [Libpsl's concurrent goal](../lean/projects/Libpsl/ConcurrentSafety.lean) proves interleaving safety.
 
 ---
 
