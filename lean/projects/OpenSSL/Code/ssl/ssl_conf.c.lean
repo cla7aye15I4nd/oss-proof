@@ -2000,6 +2000,8 @@ c_fn static int protocol_from_string(const char * value) {
 c_fn static int min_max_proto(SSL_CONF_CTX * cctx, const char * value, int * bound) {
   int method_version;
   int new_version;
+  if (bound == ((void *)0))
+    return 0;
   if (cctx->ctx != ((void *)0))
     method_version = cctx->ctx->method->version;
   else
@@ -2065,8 +2067,8 @@ c_fn static int cmd_Certificate(SSL_CONF_CTX * cctx, const char * value) {
       rv = 0;
     } else {
       char * * pfilename = &cctx->cert_filename[c->key - c->pkeys];
-      CRYPTO_free(*pfilename, "ssl/ssl_conf.c", 467);
-      *pfilename = CRYPTO_strdup(value, "ssl/ssl_conf.c", 468);
+      CRYPTO_free(*pfilename, "ssl/ssl_conf.c", 469);
+      *pfilename = CRYPTO_strdup(value, "ssl/ssl_conf.c", 470);
       if (*pfilename == ((void *)0))
         rv = 0;
     }
@@ -2238,7 +2240,7 @@ c_fn static int cmd_RecordPadding(SSL_CONF_CTX * cctx, const char * value) {
   char * commap = ((void *)0);
   char * copy = ((void *)0);
   char * endptr = ((void *)0);
-  copy = CRYPTO_strdup(value, "ssl/ssl_conf.c", 677);
+  copy = CRYPTO_strdup(value, "ssl/ssl_conf.c", 679);
   if (copy == ((void *)0))
     goto out;
   commap = strstr(copy, ",");
@@ -2266,7 +2268,7 @@ c_fn static int cmd_RecordPadding(SSL_CONF_CTX * cctx, const char * value) {
       rv = SSL_set_block_padding_ex(cctx->ssl, (size_t)block_padding, (size_t)hs_padding);
   }
   out:
-  CRYPTO_free(copy, "ssl/ssl_conf.c", 722);
+  CRYPTO_free(copy, "ssl/ssl_conf.c", 724);
   return rv;
 }
 
@@ -2365,7 +2367,7 @@ c_fn static int ctrl_switch_option(SSL_CONF_CTX * cctx, const ssl_conf_cmd_tbl *
   size_t idx = cmd - ssl_conf_cmds;
   const ssl_switch_tbl * scmd;
   if (idx >= ((sizeof((ssl_cmd_switches))) / (sizeof(((ssl_cmd_switches)[0]))))) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 966, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 968, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   scmd = ssl_cmd_switches + idx;
@@ -2376,7 +2378,7 @@ c_fn static int ctrl_switch_option(SSL_CONF_CTX * cctx, const ssl_conf_cmd_tbl *
 c_fn int SSL_CONF_cmd(SSL_CONF_CTX * cctx, const char * cmd, const char * value) {
   const ssl_conf_cmd_tbl * runcmd;
   if (cmd == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 979, __func__), ERR_set_error)((20), (385), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 981, __func__), ERR_set_error)((20), (385), ((void *)0));
     return 0;
   }
   if (!ssl_conf_cmd_skip_prefix(cctx, &cmd))
@@ -2396,12 +2398,12 @@ c_fn int SSL_CONF_cmd(SSL_CONF_CTX * cctx, const char * cmd, const char * value)
       rv = 0;
     bad_value:
     if (cctx->flags & 16)
-      (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 1004, __func__), ERR_set_error)(20, 384, "cmd=%s, value=%s", cmd, value != ((void *)0) ? value : "<EMPTY>");
+      (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 1006, __func__), ERR_set_error)(20, 384, "cmd=%s, value=%s", cmd, value != ((void *)0) ? value : "<EMPTY>");
     return rv;
   }
   unknown_cmd:
   if (cctx->flags & 16)
-    (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 1012, __func__), ERR_set_error)(20, 386, "cmd=%s", cmd);
+    (ERR_new(), ERR_set_debug("ssl/ssl_conf.c", 1014, __func__), ERR_set_error)(20, 386, "cmd=%s", cmd);
   return -2;
 }
 
@@ -2446,7 +2448,7 @@ c_fn int SSL_CONF_cmd_value_type(SSL_CONF_CTX * cctx, const char * cmd) {
 }
 
 c_fn SSL_CONF_CTX * SSL_CONF_CTX_new(void) {
-  SSL_CONF_CTX * ret = CRYPTO_zalloc((sizeof((*ret))), "ssl/ssl_conf.c", 1064);
+  SSL_CONF_CTX * ret = CRYPTO_zalloc((sizeof((*ret))), "ssl/ssl_conf.c", 1066);
   return ret;
 }
 
@@ -2486,8 +2488,8 @@ c_fn int SSL_CONF_CTX_finish(SSL_CONF_CTX * cctx) {
 c_fn static void free_cert_filename(SSL_CONF_CTX * cctx) {
   size_t i;
   for (i = 0; i < cctx->num_cert_filename; i++)
-    CRYPTO_free(cctx->cert_filename[i], "ssl/ssl_conf.c", 1113);
-  CRYPTO_free(cctx->cert_filename, "ssl/ssl_conf.c", 1114);
+    CRYPTO_free(cctx->cert_filename[i], "ssl/ssl_conf.c", 1115);
+  CRYPTO_free(cctx->cert_filename, "ssl/ssl_conf.c", 1116);
   cctx->cert_filename = ((void *)0);
   cctx->num_cert_filename = 0;
 }
@@ -2495,9 +2497,9 @@ c_fn static void free_cert_filename(SSL_CONF_CTX * cctx) {
 c_fn void SSL_CONF_CTX_free(SSL_CONF_CTX * cctx) {
   if (cctx) {
     free_cert_filename(cctx);
-    CRYPTO_free(cctx->prefix, "ssl/ssl_conf.c", 1123);
+    CRYPTO_free(cctx->prefix, "ssl/ssl_conf.c", 1125);
     OPENSSL_sk_pop_free(ossl_check_X509_NAME_sk_type(cctx->canames), ossl_check_X509_NAME_freefunc_type(X509_NAME_free));
-    CRYPTO_free(cctx, "ssl/ssl_conf.c", 1125);
+    CRYPTO_free(cctx, "ssl/ssl_conf.c", 1127);
   }
 }
 
@@ -2518,11 +2520,11 @@ c_fn unsigned int SSL_CONF_CTX_clear_flags(SSL_CONF_CTX * cctx, unsigned int fla
 c_fn int SSL_CONF_CTX_set1_prefix(SSL_CONF_CTX * cctx, const char * pre) {
   char * tmp = ((void *)0);
   if (pre) {
-    tmp = CRYPTO_strdup(pre, "ssl/ssl_conf.c", 1153);
+    tmp = CRYPTO_strdup(pre, "ssl/ssl_conf.c", 1155);
     if (tmp == ((void *)0))
       return 0;
   }
-  CRYPTO_free(cctx->prefix, "ssl/ssl_conf.c", 1157);
+  CRYPTO_free(cctx->prefix, "ssl/ssl_conf.c", 1159);
   cctx->prefix = tmp;
   if (tmp)
     cctx->prefixlen = strlen(tmp);
@@ -2532,19 +2534,28 @@ c_fn int SSL_CONF_CTX_set1_prefix(SSL_CONF_CTX * cctx, const char * pre) {
 }
 
 c_fn void SSL_CONF_CTX_set_ssl(SSL_CONF_CTX * cctx, SSL * ssl) {
+  if (cctx == ((void *)0))
+    return;
   cctx->ssl = ssl;
   cctx->ctx = ((void *)0);
   free_cert_filename(cctx);
   if (ssl != ((void *)0)) {
     SSL_CONNECTION * sc = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
-    if (sc == ((void *)0))
+    if (sc == ((void *)0)) {
+      cctx->ssl = ((void *)0);
+      cctx->poptions = ((void *)0);
+      cctx->min_version = ((void *)0);
+      cctx->max_version = ((void *)0);
+      cctx->pcert_flags = ((void *)0);
+      cctx->pvfy_flags = ((void *)0);
       return;
+    }
     cctx->poptions = &sc->options;
     cctx->min_version = &sc->min_proto_version;
     cctx->max_version = &sc->max_proto_version;
     cctx->pcert_flags = &sc->cert->cert_flags;
     cctx->pvfy_flags = &sc->verify_mode;
-    cctx->cert_filename = CRYPTO_zalloc(sc->ssl_pkey_num * (sizeof((*cctx->cert_filename))), "ssl/ssl_conf.c", 1182);
+    cctx->cert_filename = CRYPTO_zalloc(sc->ssl_pkey_num * (sizeof((*cctx->cert_filename))), "ssl/ssl_conf.c", 1193);
     if (cctx->cert_filename != ((void *)0))
       cctx->num_cert_filename = sc->ssl_pkey_num;
   } else {
@@ -2566,7 +2577,7 @@ c_fn void SSL_CONF_CTX_set_ssl_ctx(SSL_CONF_CTX * cctx, SSL_CTX * ctx) {
     cctx->max_version = &ctx->max_proto_version;
     cctx->pcert_flags = &ctx->cert->cert_flags;
     cctx->pvfy_flags = &ctx->verify_mode;
-    cctx->cert_filename = CRYPTO_zalloc((9 + ctx->sigalg_list_len) * (sizeof((*cctx->cert_filename))), "ssl/ssl_conf.c", 1206);
+    cctx->cert_filename = CRYPTO_zalloc((9 + ctx->sigalg_list_len) * (sizeof((*cctx->cert_filename))), "ssl/ssl_conf.c", 1217);
     if (cctx->cert_filename != ((void *)0))
       cctx->num_cert_filename = 9 + ctx->sigalg_list_len;
   } else {

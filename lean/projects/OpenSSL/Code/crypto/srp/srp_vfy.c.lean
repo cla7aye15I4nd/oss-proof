@@ -108,6 +108,9 @@ c_struct ossl_param_st {
 c_pp "void * CRYPTO_malloc(size_t, const char *, int) __attribute__((malloc));"
 c_proto void * CRYPTO_malloc(size_t num, const char * file, int line);
 
+c_pp "void * CRYPTO_zalloc(size_t, const char *, int) __attribute__((malloc));"
+c_proto void * CRYPTO_zalloc(size_t num, const char * file, int line);
+
 c_pp "void * CRYPTO_malloc_array(size_t, size_t, const char *, int) __attribute__((malloc));"
 c_proto void * CRYPTO_malloc_array(size_t num, size_t size, const char * file, int line);
 
@@ -483,6 +486,8 @@ c_fn static int t_fromb64(unsigned char * a, size_t alen, const char * src) {
   size_t size;
   size_t padsize;
   const unsigned char * pad = (const unsigned char *)"00";
+  if (src == ((void *)0))
+    return -1;
   while (*src == ' ' || *src == '\x09' || *src == '\x0a')
     ++src;
   size = strlen(src);
@@ -558,14 +563,14 @@ c_fn void SRP_user_pwd_free(SRP_user_pwd * user_pwd) {
     return;
   BN_free(user_pwd->s);
   BN_clear_free(user_pwd->v);
-  CRYPTO_free(user_pwd->id, "crypto/srp/srp_vfy.c", 184);
-  CRYPTO_free(user_pwd->info, "crypto/srp/srp_vfy.c", 185);
-  CRYPTO_free(user_pwd, "crypto/srp/srp_vfy.c", 186);
+  CRYPTO_free(user_pwd->id, "crypto/srp/srp_vfy.c", 186);
+  CRYPTO_free(user_pwd->info, "crypto/srp/srp_vfy.c", 187);
+  CRYPTO_free(user_pwd, "crypto/srp/srp_vfy.c", 188);
 }
 
 c_fn SRP_user_pwd * SRP_user_pwd_new(void) {
   SRP_user_pwd * ret;
-  if ((ret = CRYPTO_malloc((sizeof((*ret))), "crypto/srp/srp_vfy.c", 193)) == ((void *)0))
+  if ((ret = CRYPTO_malloc((sizeof((*ret))), "crypto/srp/srp_vfy.c", 195)) == ((void *)0))
     return ((void *)0);
   ret->N = ((void *)0);
   ret->g = ((void *)0);
@@ -582,13 +587,13 @@ c_fn void SRP_user_pwd_set_gN(SRP_user_pwd * vinfo, const BIGNUM * g, const BIGN
 }
 
 c_fn int SRP_user_pwd_set1_ids(SRP_user_pwd * vinfo, const char * id, const char * info) {
-  CRYPTO_free(vinfo->id, "crypto/srp/srp_vfy.c", 214);
-  CRYPTO_free(vinfo->info, "crypto/srp/srp_vfy.c", 215);
+  CRYPTO_free(vinfo->id, "crypto/srp/srp_vfy.c", 216);
+  CRYPTO_free(vinfo->info, "crypto/srp/srp_vfy.c", 217);
   vinfo->id = ((void *)0);
   vinfo->info = ((void *)0);
-  if (id != ((void *)0) && ((void *)0) == (vinfo->id = CRYPTO_strdup(id, "crypto/srp/srp_vfy.c", 218)))
+  if (id != ((void *)0) && ((void *)0) == (vinfo->id = CRYPTO_strdup(id, "crypto/srp/srp_vfy.c", 220)))
     return 0;
-  return (info == ((void *)0) || ((void *)0) != (vinfo->info = CRYPTO_strdup(info, "crypto/srp/srp_vfy.c", 220)));
+  return (info == ((void *)0) || ((void *)0) != (vinfo->info = CRYPTO_strdup(info, "crypto/srp/srp_vfy.c", 222)));
 }
 
 c_fn static int SRP_user_pwd_set_sv(SRP_user_pwd * vinfo, const char * s, const char * v) {
@@ -637,60 +642,65 @@ c_fn static SRP_user_pwd * srp_user_pwd_dup(SRP_user_pwd * src) {
 }
 
 c_fn SRP_VBASE * SRP_VBASE_new(char * seed_key) {
-  SRP_VBASE * vb = CRYPTO_malloc((sizeof((*vb))), "crypto/srp/srp_vfy.c", 279);
+  SRP_VBASE * vb = CRYPTO_malloc((sizeof((*vb))), "crypto/srp/srp_vfy.c", 281);
   if (vb == ((void *)0))
     return ((void *)0);
   if ((vb->users_pwd = ((struct stack_st_SRP_user_pwd *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_SRP_user_pwd_cmpfunc_thunk), sk_SRP_user_pwd_copyfunc_thunk), sk_SRP_user_pwd_freefunc_thunk))) == ((void *)0) || (vb->gN_cache = ((struct stack_st_SRP_gN_cache *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_SRP_gN_cache_cmpfunc_thunk), sk_SRP_gN_cache_copyfunc_thunk), sk_SRP_gN_cache_freefunc_thunk))) == ((void *)0)) {
     OPENSSL_sk_free(ossl_check_SRP_user_pwd_sk_type(vb->users_pwd));
-    CRYPTO_free(vb, "crypto/srp/srp_vfy.c", 286);
+    CRYPTO_free(vb, "crypto/srp/srp_vfy.c", 288);
     return ((void *)0);
   }
   vb->default_g = ((void *)0);
   vb->default_N = ((void *)0);
   vb->seed_key = ((void *)0);
-  if ((seed_key != ((void *)0)) && (vb->seed_key = CRYPTO_strdup(seed_key, "crypto/srp/srp_vfy.c", 292)) == ((void *)0)) {
+  if ((seed_key != ((void *)0)) && (vb->seed_key = CRYPTO_strdup(seed_key, "crypto/srp/srp_vfy.c", 294)) == ((void *)0)) {
     OPENSSL_sk_free(ossl_check_SRP_user_pwd_sk_type(vb->users_pwd));
     OPENSSL_sk_free(ossl_check_SRP_gN_cache_sk_type(vb->gN_cache));
-    CRYPTO_free(vb, "crypto/srp/srp_vfy.c", 295);
+    CRYPTO_free(vb, "crypto/srp/srp_vfy.c", 297);
     return ((void *)0);
   }
   return vb;
 }
 
+c_proto static void SRP_gN_free(SRP_gN_cache * gN_cache);
+
 c_fn void SRP_VBASE_free(SRP_VBASE * vb) {
+  int i;
   if (!vb)
     return;
   OPENSSL_sk_pop_free(ossl_check_SRP_user_pwd_sk_type(vb->users_pwd), ossl_check_SRP_user_pwd_freefunc_type(SRP_user_pwd_free));
+  for (i = 0; i < OPENSSL_sk_num(ossl_check_const_SRP_gN_cache_sk_type(vb->gN_cache)); i++)
+    SRP_gN_free(((SRP_gN_cache *)OPENSSL_sk_value(ossl_check_const_SRP_gN_cache_sk_type(vb->gN_cache), (i))));
   OPENSSL_sk_free(ossl_check_SRP_gN_cache_sk_type(vb->gN_cache));
-  CRYPTO_free(vb->seed_key, "crypto/srp/srp_vfy.c", 307);
-  CRYPTO_free(vb, "crypto/srp/srp_vfy.c", 308);
+  CRYPTO_free(vb->seed_key, "crypto/srp/srp_vfy.c", 315);
+  CRYPTO_free(vb, "crypto/srp/srp_vfy.c", 316);
 }
 
 c_fn static SRP_gN_cache * SRP_gN_new_init(const char * ch) {
   unsigned char tmp[2500];
   int len;
-  SRP_gN_cache * newgN = CRYPTO_malloc((sizeof((*newgN))), "crypto/srp/srp_vfy.c", 315);
+  SRP_gN_cache * newgN = CRYPTO_malloc((sizeof((*newgN))), "crypto/srp/srp_vfy.c", 323);
   if (newgN == ((void *)0))
     return ((void *)0);
   len = t_fromb64(tmp, (sizeof((tmp))), ch);
   if (len < 0)
     goto err;
-  if ((newgN->b64_bn = CRYPTO_strdup(ch, "crypto/srp/srp_vfy.c", 324)) == ((void *)0))
+  if ((newgN->b64_bn = CRYPTO_strdup(ch, "crypto/srp/srp_vfy.c", 332)) == ((void *)0))
     goto err;
   if ((newgN->bn = BN_bin2bn(tmp, len, ((void *)0))))
     return newgN;
-  CRYPTO_free(newgN->b64_bn, "crypto/srp/srp_vfy.c", 330);
+  CRYPTO_free(newgN->b64_bn, "crypto/srp/srp_vfy.c", 338);
   err:
-  CRYPTO_free(newgN, "crypto/srp/srp_vfy.c", 332);
+  CRYPTO_free(newgN, "crypto/srp/srp_vfy.c", 340);
   return ((void *)0);
 }
 
 c_fn static void SRP_gN_free(SRP_gN_cache * gN_cache) {
   if (gN_cache == ((void *)0))
     return;
-  CRYPTO_free(gN_cache->b64_bn, "crypto/srp/srp_vfy.c", 340);
+  CRYPTO_free(gN_cache->b64_bn, "crypto/srp/srp_vfy.c", 348);
   BN_free(gN_cache->bn);
-  CRYPTO_free(gN_cache, "crypto/srp/srp_vfy.c", 342);
+  CRYPTO_free(gN_cache, "crypto/srp/srp_vfy.c", 350);
 }
 
 c_fn static SRP_gN * SRP_get_gN_by_id(const char * id, struct stack_st_SRP_gN * gN_tab) {
@@ -740,7 +750,7 @@ c_fn int SRP_VBASE_init(SRP_VBASE * vb, char * verifier_file) {
     goto err;
   error_code = 3;
   if (verifier_file == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/srp/srp_vfy.c", 414, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/srp/srp_vfy.c", 422, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   if (in == ((void *)0) || (int)BIO_ctrl(in, 108, 1 | 2, (char *)(verifier_file)) <= 0)
@@ -755,9 +765,9 @@ c_fn int SRP_VBASE_init(SRP_VBASE * vb, char * verifier_file) {
   for (i = 0; i < sk_OPENSSL_PSTRING_num(tmpdb->data); i++) {
     pp = sk_OPENSSL_PSTRING_value(tmpdb->data, i);
     if (pp[0][0] == 'I') {
-      if ((gN = CRYPTO_malloc((sizeof((*gN))), "crypto/srp/srp_vfy.c", 438)) == ((void *)0))
+      if ((gN = CRYPTO_malloc((sizeof((*gN))), "crypto/srp/srp_vfy.c", 446)) == ((void *)0))
         goto err;
-      if ((gN->id = CRYPTO_strdup(pp[3], "crypto/srp/srp_vfy.c", 441)) == ((void *)0) || (gN->N = SRP_gN_place_bn(vb->gN_cache, pp[1])) == ((void *)0) || (gN->g = SRP_gN_place_bn(vb->gN_cache, pp[2])) == ((void *)0) || OPENSSL_sk_insert(ossl_check_SRP_gN_sk_type(SRP_gN_tab), ossl_check_SRP_gN_type(gN), (0)) == 0)
+      if ((gN->id = CRYPTO_strdup(pp[3], "crypto/srp/srp_vfy.c", 449)) == ((void *)0) || (gN->N = SRP_gN_place_bn(vb->gN_cache, pp[1])) == ((void *)0) || (gN->g = SRP_gN_place_bn(vb->gN_cache, pp[2])) == ((void *)0) || OPENSSL_sk_insert(ossl_check_SRP_gN_sk_type(SRP_gN_tab), ossl_check_SRP_gN_type(gN), (0)) == 0)
         goto err;
       gN = ((void *)0);
       if (vb->seed_key != ((void *)0)) {
@@ -794,12 +804,19 @@ c_fn int SRP_VBASE_init(SRP_VBASE * vb, char * verifier_file) {
   error_code = 0;
   err:
   if (gN != ((void *)0)) {
-    CRYPTO_free(gN->id, "crypto/srp/srp_vfy.c", 498);
-    CRYPTO_free(gN, "crypto/srp/srp_vfy.c", 499);
+    CRYPTO_free(gN->id, "crypto/srp/srp_vfy.c", 506);
+    CRYPTO_free(gN, "crypto/srp/srp_vfy.c", 507);
   }
   SRP_user_pwd_free(user_pwd);
   TXT_DB_free(tmpdb);
   BIO_free_all(in);
+  for (i = 0; i < OPENSSL_sk_num(ossl_check_const_SRP_gN_sk_type(SRP_gN_tab)); i++) {
+    SRP_gN * entry = ((SRP_gN *)OPENSSL_sk_value(ossl_check_const_SRP_gN_sk_type(SRP_gN_tab), (i)));
+    if (entry != ((void *)0)) {
+      CRYPTO_free(entry->id, "crypto/srp/srp_vfy.c", 519);
+      CRYPTO_free(entry, "crypto/srp/srp_vfy.c", 520);
+    }
+  }
   OPENSSL_sk_free(ossl_check_SRP_gN_sk_type(SRP_gN_tab));
   return error_code;
 }
@@ -916,19 +933,19 @@ c_fn char * SRP_create_verifier_ex(const char * user, const char * pass, char * 
     goto err;
   if (!SRP_create_verifier_BN_ex(user, pass, &s, &v, N_bn, g_bn, libctx, propq))
     goto err;
-  if (BN_bn2bin(v, tmp) < 0)
+  if (((BN_num_bits(v) + 7) / 8) > (int)(sizeof((tmp))) || BN_bn2bin(v, tmp) < 0)
     goto err;
-  vfsize = ((BN_num_bits(v) + 7) / 8) * 2;
-  if ((vf = CRYPTO_malloc(vfsize, "crypto/srp/srp_vfy.c", 670)) == ((void *)0))
+  vfsize = ((((BN_num_bits(v) + 7) / 8) + 2) / 3) * 4 + 1;
+  if ((vf = CRYPTO_zalloc(vfsize, "crypto/srp/srp_vfy.c", 686)) == ((void *)0))
     goto err;
   if (!t_tob64(vf, tmp, ((BN_num_bits(v) + 7) / 8)))
     goto err;
   if (*salt == ((void *)0)) {
     char * tmp_salt;
-    if ((tmp_salt = CRYPTO_malloc_array(20, 2, "crypto/srp/srp_vfy.c", 678)) == ((void *)0))
+    if ((tmp_salt = CRYPTO_malloc_array(20, 2, "crypto/srp/srp_vfy.c", 694)) == ((void *)0))
       goto err;
     if (!t_tob64(tmp_salt, tmp2, 20)) {
-      CRYPTO_free(tmp_salt, "crypto/srp/srp_vfy.c", 681);
+      CRYPTO_free(tmp_salt, "crypto/srp/srp_vfy.c", 697);
       goto err;
     }
     *salt = tmp_salt;
@@ -939,7 +956,7 @@ c_fn char * SRP_create_verifier_ex(const char * user, const char * pass, char * 
   err:
   BN_free(N_bn_alloc);
   BN_free(g_bn_alloc);
-  CRYPTO_clear_free(vf, vfsize, "crypto/srp/srp_vfy.c", 694);
+  CRYPTO_clear_free(vf, vfsize, "crypto/srp/srp_vfy.c", 710);
   BN_clear_free(s);
   BN_clear_free(v);
   return result;

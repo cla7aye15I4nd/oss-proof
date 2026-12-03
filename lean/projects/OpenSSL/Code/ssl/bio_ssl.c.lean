@@ -1997,16 +1997,31 @@ c_fn static long ssl_ctrl(BIO * b, int cmd, long num, void * ptr) {
     ret = bs->num_renegotiates;
   break;
   case 109:
+    if (ptr == ((void *)0)) {
+      if (ssl != ((void *)0)) {
+        ssl_free(b);
+        if (!ssl_new(b))
+          return 0;
+      }
+      BIO_set_shutdown(b, num);
+      BIO_set_init(b, 0);
+      break;
+    }
+    if ((SSL *)ptr == ssl) {
+      BIO_set_shutdown(b, num);
+      break;
+    }
     if (ssl != ((void *)0)) {
       ssl_free(b);
       if (!ssl_new(b))
         return 0;
       bs = BIO_get_data(b);
+      next = BIO_next(b);
     }
   BIO_set_shutdown(b, num);
   ssl = (SSL *)ptr;
   bio = SSL_get_rbio(ssl);
-  if (bio != ((void *)0)) {
+  if (bio != ((void *)0) && next != bio) {
     if (!BIO_up_ref(bio)) {
       ret = 0;
       break;

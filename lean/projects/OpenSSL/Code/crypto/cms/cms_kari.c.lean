@@ -767,7 +767,12 @@ c_fn int CMS_RecipientEncryptedKey_cert_cmp(CMS_RecipientEncryptedKey * rek, X50
 
 c_fn int CMS_RecipientInfo_kari_set0_pkey_and_peer(CMS_RecipientInfo * ri, EVP_PKEY * pk, X509 * peer) {
   EVP_PKEY_CTX * pctx;
-  CMS_KeyAgreeRecipientInfo * kari = ri->d.kari;
+  CMS_KeyAgreeRecipientInfo * kari;
+  if (ri == ((void *)0) || ri->type != 1) {
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 163, __func__), ERR_set_error)((46), (181), ((void *)0));
+    return 0;
+  }
+  kari = ri->d.kari;
   EVP_PKEY_CTX_free(kari->pctx);
   kari->pctx = ((void *)0);
   if (pk == ((void *)0))
@@ -792,7 +797,7 @@ c_fn int CMS_RecipientInfo_kari_set0_pkey(CMS_RecipientInfo * ri, EVP_PKEY * pk)
 }
 
 c_fn EVP_CIPHER_CTX * CMS_RecipientInfo_kari_get0_ctx(CMS_RecipientInfo * ri) {
-  if (ri->type == 1)
+  if (ri != ((void *)0) && ri->type == 1)
     return ri->d.kari->ctx;
   return ((void *)0);
 }
@@ -815,7 +820,7 @@ c_fn static int cms_kek_cipher(unsigned char * * pout, size_t * poutlen, const u
   if (!EVP_CipherUpdate(kari->ctx, ((void *)0), &outlen, in, (int)inlen))
     goto err;
   outsize = (size_t)outlen < inlen ? inlen : (size_t)outlen;
-  out = CRYPTO_malloc(outsize, "crypto/cms/cms_kari.c", 235);
+  out = CRYPTO_malloc(outsize, "crypto/cms/cms_kari.c", 241);
   if (out == ((void *)0))
     goto err;
   out_alloc_len = (size_t)outlen;
@@ -827,7 +832,7 @@ c_fn static int cms_kek_cipher(unsigned char * * pout, size_t * poutlen, const u
   err:
   OPENSSL_cleanse(kek, keklen);
   if (!rv)
-    CRYPTO_clear_free(out, out_alloc_len, "crypto/cms/cms_kari.c", 248);
+    CRYPTO_clear_free(out, out_alloc_len, "crypto/cms/cms_kari.c", 254);
   EVP_CIPHER_CTX_reset(kari->ctx);
   EVP_PKEY_CTX_free(kari->pctx);
   kari->pctx = ((void *)0);
@@ -841,20 +846,30 @@ c_fn int CMS_RecipientInfo_kari_decrypt(CMS_ContentInfo * cms, CMS_RecipientInfo
   size_t enckeylen;
   size_t ceklen;
   CMS_EncryptedContentInfo * ec;
+  if (cms == ((void *)0) || ri == ((void *)0) || rek == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 273, __func__), ERR_set_error)((46), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    return 0;
+  }
+  if (ri->type != 1) {
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 277, __func__), ERR_set_error)((46), (181), ((void *)0));
+    return 0;
+  }
+  ec = ossl_cms_get0_env_enc_content(cms);
+  if (ec == ((void *)0))
+    return 0;
   enckeylen = rek->encryptedKey->length;
   enckey = rek->encryptedKey->data;
   if (!ossl_cms_env_asn1_ctrl(ri, 1))
     goto err;
   if (!cms_kek_cipher(&cek, &ceklen, enckey, enckeylen, ri->d.kari, 0))
     goto err;
-  ec = ossl_cms_get0_env_enc_content(cms);
-  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_kari.c", 275);
+  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_kari.c", 292);
   ec->key = cek;
   ec->keylen = ceklen;
   cek = ((void *)0);
   rv = 1;
   err:
-  CRYPTO_free(cek, "crypto/cms/cms_kari.c", 281);
+  CRYPTO_free(cek, "crypto/cms/cms_kari.c", 298);
   return rv;
 }
 
@@ -968,7 +983,7 @@ c_fn int ossl_cms_RecipientInfo_kari_encrypt(const CMS_ContentInfo * cms, CMS_Re
   struct stack_st_CMS_RecipientEncryptedKey * reks;
   int i;
   if (ri->type != 1) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 430, __func__), ERR_set_error)((46), (181), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 447, __func__), ERR_set_error)((46), (181), ((void *)0));
     return 0;
   }
   kari = ri->d.kari;
@@ -983,7 +998,7 @@ c_fn int ossl_cms_RecipientInfo_kari_encrypt(const CMS_ContentInfo * cms, CMS_Re
     if (!oik->d.originatorKey)
       return 0;
   } else {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 454, __func__), ERR_set_error)((46), (196), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kari.c", 471, __func__), ERR_set_error)((46), (196), ((void *)0));
     return 0;
   }
   if (!ossl_cms_env_asn1_ctrl(ri, 0))
