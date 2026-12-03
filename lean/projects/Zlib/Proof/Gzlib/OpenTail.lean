@@ -786,11 +786,11 @@ theorem gz_open_tail11_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
               exact ⟨rfl, rfl, rfl, hgbeq.trans hgbC, hpeq.trans hpC, by rwa [strlenAt_of_blocks_eq hpeq], hsatC.of_blocks_eq hgbeq, OSLocalEffect.step_errnoOnly_valid heffF1 (LibGlobalsOk.validErrno (hlib_eff heffF1)) hef2⟩
             unfold vcStmtGen; have hJ14 : J_fc { regs := _, stack := [], mem := m14, os := os } := ⟨rfl, rfl, rfl, hgb14, hp_m14, hplen'_str, hsat14, heff14⟩
             refine vcStmtListGen_split1 J_fc (by intro _; rfl) (by intro _; rfl)
-              (by unfold vcStmtGen; gz_steps h; refine vcBinary_i32_bit (Or.inr rfl) ?_; unfold vcBranch; dsimp only [vcTruthy]; exact ⟨fun _ => hdo_fcntl _ 4 3 4 .hex hJ14 rfl, fun _ => hJ14⟩) ?_
+              (by unfold vcStmtGen; gz_steps h; refine vcBinary_i32_bit (Or.inr rfl) ?_; unfold vcBranch; dsimp only [vcTruthy]; exact ⟨fun _ => hdo_fcntl _ _ _ _ _ hJ14 rfl, fun _ => hJ14⟩) ?_
             rintro ⟨rC1, stkC1, mC1, osC1⟩ ⟨hstk1, hos1, hregs1, hgb1, hp1, hpl1, hsat1, heff1⟩; dsimp only at hstk1 hos1 hregs1 hgb1 hp1 hpl1 hsat1 heff1; subst stkC1; subst osC1; subst rC1
             have hJC1' : J_fc { regs := _, stack := [], mem := mC1, os := os } := ⟨rfl, rfl, rfl, hgb1, hp1, hpl1, hsat1, heff1⟩
             refine vcStmtListGen_split1 J_fc (by intro _; rfl) (by intro _; rfl)
-              (by unfold vcStmtGen; gz_steps h; refine vcBinary_i32_bit (Or.inr rfl) ?_; unfold vcBranch; dsimp only [vcTruthy]; exact ⟨fun _ => hdo_fcntl _ 2 1 1 .dec hJC1' rfl, fun _ => hJC1'⟩) ?_
+              (by unfold vcStmtGen; gz_steps h; refine vcBinary_i32_bit (Or.inr rfl) ?_; unfold vcBranch; dsimp only [vcTruthy]; exact ⟨fun _ => hdo_fcntl _ _ _ _ _ hJC1' rfl, fun _ => hJC1'⟩) ?_
             rintro ⟨rC2, stkC2, mC2, osC2⟩ ⟨hstk2, hos2, hregs2, hgb2, hp2, hpl2, hsat2, heff2⟩; dsimp only at hstk2 hos2 hregs2 hgb2 hp2 hpl2 hsat2 heff2; subst stkC2; subst osC2; subst rC2
             rw [vcStmtListGen_singleton_mk]; unfold vcStmtGen; gz_write_discard h, hsat2, "fd"; apply vcCast_i32; refine ⟨vst_int _, fun m16 _ hsat16 hmut16 => ?_⟩
             obtain ⟨gzBlk16, hgb16, hm16, _⟩ := hmut16.2.2 gzBlk12 hgb2; (try dsimp only); rw [exitBlock_same_len]
