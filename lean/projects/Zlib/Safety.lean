@@ -131,7 +131,7 @@ def ContractCallSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
           (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
-      Inv v' owned' m' os' ∧ OwnedFresh m owned owned' ∧ OSStepPreserved m os os' ∧
+      Inv v' owned' m' os' ∧ OwnershipStep m m' owned owned' ∧ OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b =>
         owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
         userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧

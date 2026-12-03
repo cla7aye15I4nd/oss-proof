@@ -3783,7 +3783,7 @@ def GzCloseRPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ owned' v',
     Zlib.Gzread.gzclose_r_contract.post prog.tags owned v m [file] ret m' v' ∧
     ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-    OwnedFresh m owned owned' ∧
+    OwnershipStep m m' owned owned' ∧
     OSStepPreserved m os os' ∧
     FramePreserved m m' (fun b =>
       owned b ∨ owned' b ∨ Zlib.Gzread.gzclose_r_contract.modSet prog.tags owned v m [file] b ∨
@@ -4269,7 +4269,7 @@ def GzCloseWPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ owned' v',
     Zlib.Gzwrite.gzclose_w_contract.post prog.tags owned v m [file] ret m' v' ∧
     ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-    OwnedFresh m owned owned' ∧
+    OwnershipStep m m' owned owned' ∧
     OSStepPreserved m os os' ∧
     FramePreserved m m' (fun b =>
       owned b ∨ owned' b ∨ Zlib.Gzwrite.gzclose_w_contract.modSet prog.tags owned v m [file] b ∨

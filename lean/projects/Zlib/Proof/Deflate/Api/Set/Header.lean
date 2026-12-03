@@ -313,7 +313,7 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+      (fun _ h => False.elim h), ownershipStep_same,
       by dsimp only [Zlib.Deflate.deflateSetHeader_contract]; try simp,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun h => absurd h (by decide)⟩
@@ -331,7 +331,7 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         · exact False.elim (touchesBlock_nil b h)
         · exact Or.inl hst_own
         · exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+      (fun _ h => False.elim h), ownershipStep_same,
       by dsimp only [Zlib.Deflate.deflateSetHeader_contract]; try simp, hInv',
       fun h => absurd h (by decide)⟩
 

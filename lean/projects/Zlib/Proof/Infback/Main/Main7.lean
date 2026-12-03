@@ -83,7 +83,7 @@ def IbBodyW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
             m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OwnershipStep m m' owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
           FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ inflateBack_contract.modSet prog.tags owned v m args b ∨

@@ -36,7 +36,7 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (F : FrozenGzReadStepPost prog gEnv m0 os0 m os gw U m' os' gw')
     (hinv' : GzStateInv prog.tags gEnv m' gw')
     (hrr : GzReadRest prog.tags m' gw'.gzBid) (hU_err : ∀ b, U b → b ≠ os.errnoBlk) :
-    ∃ owned' : BlockSet, OwnedFresh m owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
+    ∃ owned' : BlockSet, OwnershipStep m m' owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
   have hbase := hc.toBaseInv
@@ -246,7 +246,7 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       obtain ⟨h1, h2, h3, h4, h5⟩ := hS_gz g hg g.gzBid (by simp [GzWitness.ownedList])
       exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
     exact hc.gzRest_of_blocks hmg (hgz_mem g hg) hgb
-  refine ⟨owned', hfreshO, hgw'_own, ?_⟩
+  refine ⟨owned', ⟨hfreshO, fun b hb => owned_after_gz_step heff ((hown b).mp hb)⟩, hgw'_own, ?_⟩
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ gw' :: l2) hms hmg' hnd_v hnd_all'
     (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_) (fun g hg => ?_)
     (noNewStreams (fun _ h => h))
@@ -399,7 +399,7 @@ theorem gzra_safe_of_bodyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨cv, hcv, ?_⟩
     rcases hcase with ⟨heff, hstr⟩ | ⟨gb, hhd, hmode, hstep⟩
     · have hInv' := hInv.os_ro heff hstr
-      refine ⟨owned, v, hcpost, ?_, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+      refine ⟨owned, v, hcpost, ?_, hInv', ownershipStep_same, OSLocalEffect.to_osStepPreserved heff,
         OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
           fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))), fun _ => hstr⟩) (fun _ _ _ h => h),
         OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned⟩
@@ -447,7 +447,7 @@ theorem gzra_safe_of_bodyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
         have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
       have hnot_own' : ¬ owned' key.1 := fun ho' =>
-        (hfr key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+        (hfr.1 key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
       have hbeq : m'.blocks key.1 = m.blocks key.1 :=
         OSLocalEffect.blocks_eq_of_isSome heff hsome
           (fun ht => by

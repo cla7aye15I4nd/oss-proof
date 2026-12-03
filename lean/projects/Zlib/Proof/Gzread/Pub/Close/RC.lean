@@ -216,7 +216,7 @@ theorem gzrp_gzclose_r_safeC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
           rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
           have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
         have hnot_own' : ¬ owned' key.1 := fun ho' =>
-          (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+          (hownf.1 key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
         have hnot_mod : ¬ gzclose_r_contract.modSet prog.tags owned v m [file] key.1 := fun hm => by
           have hbad := (hmodStream key k hmem hm).1
           dsimp only [gzclose_r_contract, Option.map, CTy.unqual] at hbad

@@ -2710,7 +2710,7 @@ theorem inflateReset2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ hf => False.elim hf),
-      (fun _ ho => Or.inl ho),
+      ownershipStep_same,
       by simp only [Zlib.Inflate.inflateReset2_contract]; exact ⟨trivial, Or.inl (fun h0 => by have hr : r = 0 := congrArg Int32.toBitVec h0; subst hr; cases hrm2)⟩,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -2743,9 +2743,11 @@ theorem inflateReset2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           simp [InflateWitness.ownedList, (hfr b hf).1]
         have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun b => b = iw0.stBid) (fun _ => False) freed := by
           simpa using heff
+        have retained := inflate_owned_retained (gone := fun b => m'.blocks b = none) hsteq
+          (fun w hw => hwd.elim (fun he => Or.inr (he.trans hw)) (fun h => Or.inl (h.2 w hw)))
         obtain ⟨owned', _, hownf, hInv'⟩ :=
           ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own
-            hsw0_inv.2.2.1 hsw0_inv hiw' hsteq hsub hfr_own heff0
+            hsw0_inv.2.2.1 hsw0_inv hiw' hsteq hsub hfr_own retained heff0
         have hne_sb_st : sb ≠ iw'.stBid :=
           fun heq => hsb_not_own (hsw0_own sb (by rw [heq, hsteq]; exact .head _))
         have hsrp : StreamResetPost prog.tags m m' (.ptr sb so) false :=
@@ -2771,7 +2773,7 @@ theorem inflateReset2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
           (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
           (fun _ hf => False.elim hf),
-          (fun _ ho => Or.inl ho),
+          ownershipStep_same,
           by simp only [Zlib.Inflate.inflateReset2_contract]; exact ⟨trivial, Or.inl (fun h0 => by have hr : r = 0 := congrArg Int32.toBitVec h0; subst hr; cases hrm2)⟩,
           hInv.roExt (MemUnchanged.roExt hmu),
           fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩

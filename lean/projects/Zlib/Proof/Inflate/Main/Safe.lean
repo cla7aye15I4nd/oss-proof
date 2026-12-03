@@ -179,7 +179,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨owned, v, ⟨rfl, Or.inl rfl⟩,
       fun key k _ _ => by unfold Mem.readBytes; rw [hmu.2 key.1],
       hInv.roExt (MemUnchanged.roExt ⟨hmu.1, hmu.2⟩),
-      fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved hosl, ?_,
+      ownershipStep_same, OSLocalEffect.to_osStepPreserved hosl, ?_,
       OSLocalEffect.to_noHeapLeak hosl (fun b hb => (hal b hb).elim), fun he => hInv.empty_owned he⟩
     exact OSLocalEffect.to_framePreserved hosl
       (fun b _ hna => ⟨touchesBlock_nil b, hmb b, fun h => h,

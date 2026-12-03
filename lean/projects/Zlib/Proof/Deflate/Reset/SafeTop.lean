@@ -219,7 +219,7 @@ theorem deflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact False.elim (touchesBlock_nil b h')
           · exact False.elim h'
           · exact False.elim h'),
-        (fun _ h' => False.elim h'), (fun _ ho => Or.inl ho), ?_,
+        (fun _ h' => False.elim h'), ownershipStep_same, ?_,
         hInv.roExt (MemUnchanged.roExt hmu),
         fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
       simp [Zlib.Deflate.deflateReset_contract]
@@ -255,7 +255,7 @@ theorem deflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hsb_st : sb1 ≠ dwF.stBid := fun e => hsb_not_own (e ▸ hown0 _ (by simp [DeflateWitness.ownedList]))
     refine ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0,
       [(sb1, soff1.toInt.toNat, soff1.toInt.toNat + 112)], (fun b => b ∈ dwF.ownedList), (fun _ => False), (fun _ => False), owned, v,
-      LocalEffect.to_osLocalEffect heff0, ?_, (fun _ h' => False.elim h'), (fun _ hb => Or.inl hb), ?_, hInv',
+      LocalEffect.to_osLocalEffect heff0, ?_, (fun _ h' => False.elim h'), ownershipStep_same, ?_, hInv',
       fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb1, soff1, rfl, hso0, rfl, rfl, rfl⟩,
         fun b hb => Or.inl (hown0 b hb), (fun _ h => h.elim)⟩⟩
     · intro b _ htm

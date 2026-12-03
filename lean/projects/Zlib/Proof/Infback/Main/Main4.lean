@@ -34,7 +34,7 @@ theorem vc_main_tail {ctx : IbCtx} {strict : Bool} (htail : LenTailW ctx strict)
           m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
           ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os_ret ∧
-        OwnedFresh ctx.mInit ctx.owned owned' ∧
+        OwnershipStep ctx.mInit m_ret ctx.owned owned' ∧
         OSStepPreserved ctx.mInit ctx.osInit os_ret ∧
         FramePreserved ctx.mInit m_ret (fun b =>
           ctx.owned b ∨ owned' b ∨

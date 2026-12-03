@@ -200,7 +200,7 @@ theorem deflateSetDictionary_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+      (fun _ h => False.elim h), ownershipStep_same,
       by dsimp only [Zlib.Deflate.deflateSetDictionary_contract]; try simp,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -226,7 +226,7 @@ theorem deflateSetDictionary_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
         · exact Or.inl (hown0 b hm)
         · exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+      (fun _ h => False.elim h), ownershipStep_same,
       by dsimp only [Zlib.Deflate.deflateSetDictionary_contract]; try simp, hInv',
       fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
         fun b hb => Or.inl (hown0 b hb), (fun _ h => h.elim)⟩⟩

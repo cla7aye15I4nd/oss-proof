@@ -552,7 +552,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
   · rcases hcp with ⟨hsa, ⟨hopt_p, hdisj_p, hpd_p⟩, hopt_b, hdisj_b, hpd_b⟩
     rcases hsa with hbad | ⟨⟨sb', so', hbase, _⟩, hcell, _⟩
     · cases hbad
@@ -649,7 +649,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           · exact Or.inr (Or.inr (Or.inl ⟨.ptr pb poff, .head _, by simp [PtrBlock, hrb]⟩))
         · exact False.elim h
         · exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv'⟩
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv'⟩
 
 /-- Every actual return from the public call satisfies the closed body post. -/
 theorem deflatePending_callPost {prog : Prog} {gEnv : Env} {m0 m m' : Mem}

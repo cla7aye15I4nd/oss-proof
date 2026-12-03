@@ -143,7 +143,7 @@ theorem gz_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         ∃ mr mb alloced freed owned' v', OSLocalEffect m m' os os' mr mb alloced freed ∧
           (∀ b, (m.blocks b).isSome = true → (TouchesBlock mr b ∨ mb b ∨ freed b) →
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-          (∀ b, alloced b → owned' b) ∧ OwnedFresh m owned owned' ∧ c.post prog.tags owned v m args cv m' v' ∧ ZlibInv prog gEnv m0 os0 v' owned' m' os')
+          (∀ b, alloced b → owned' b) ∧ OwnershipStep m m' owned owned' ∧ c.post prog.tags owned v m args cv m' v' ∧ ZlibInv prog gEnv m0 os0 v' owned' m' os')
     (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   intro v owned m os args s0 hInv hcp hawt hdisj_os hmod_stream hcs
@@ -166,7 +166,7 @@ theorem gz_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
       m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
     ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-    OwnedFresh m owned owned' ∧ OSStepPreserved m os os' ∧
+    OwnershipStep m m' owned owned' ∧ OSStepPreserved m os os' ∧
     FramePreserved m m' (fun b => owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
     NoHeapLeak m m' owned' ∧ (v'.isEmpty → ∀ b, ¬ owned' b)
   have hwp : WPTerm prog zlibPointerConfig ext Q s0 := by
@@ -186,7 +186,7 @@ theorem gz_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))
     have hq : Q cv m' os' := ⟨owned', v', hpost,
-      OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmod_stream
+      OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf.1 hmut_ok hmod_stream
         (fun _ _ _ _ hm => absurd hm hnotMulti),
       hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
       OSLocalEffect.to_framePreserved heff (fun b hsome hna => ⟨fun htr => hna (hmut_widen (hmut_ok b hsome (Or.inl htr))), fun hmb => hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inl hmb)))),
@@ -231,7 +231,7 @@ theorem gzFileRo_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       let ⟨cv, hcv, hcp'⟩ := hret v owned m m' args ret hcp hrok
       ⟨cv, hcv, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff,
        fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-       fun _ hf => False.elim hf, fun _ h => Or.inl h, hcp', hInv.os_ro heff hstr⟩)
+       fun _ hf => False.elim hf, ownershipStep_same, hcp', hInv.os_ro heff hstr⟩)
     hnotMulti
 
 theorem gzFileMut_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet} {userExt : ExtHandler}
@@ -252,18 +252,18 @@ theorem gzFileMut_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       rcases hdisj with heff | ⟨gb, cm, freed, hhd, heff, hall⟩
       · exact ⟨cv, hcv, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff,
           fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-          fun _ hf => False.elim hf, fun _ h => Or.inl h, hcp', hInv.os_ro heff hstr⟩
+          fun _ hf => False.elim hf, ownershipStep_same, hcp', hInv.os_ro heff hstr⟩
       · obtain ⟨file, rest, hargs, hrdy, _⟩ := hpre v owned m args hcp hawt; rw [hargs] at hhd; simp only [List.head?_cons, Option.some.injEq] at hhd; subst hhd
         rcases hrdy with hc | ⟨_, ⟨gb', hpb, hhas⟩⟩; cases hc; injection hpb with hgb; subst hgb
         obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hbid, hgw_inv, hgw_own, _⟩ := hInv.lookup_gz hhas
         let gw' : GzWitness := if cm then { gw with msg? := none } else gw
-        have hupd : ∀ gw0, gw0.gzBid = gb → GzStateInv prog.tags gEnv m gw0 → gw'.gzBid = gw0.gzBid ∧ (∀ b ∈ gw'.ownedList, b ∈ gw0.ownedList) ∧ GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b → b ∈ gw0.ownedList ∧ b ∉ gw'.ownedList) := by
+        have hupd : ∀ gw0, gw0.gzBid = gb → GzStateInv prog.tags gEnv m gw0 → gw'.gzBid = gw0.gzBid ∧ (∀ b ∈ gw'.ownedList, b ∈ gw0.ownedList) ∧ GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b ↔ b ∈ gw0.ownedList ∧ b ∉ gw'.ownedList) := by
           intro gw0 hbid0 hinv0; cases gzWitness_eq_of_inv (hbid.trans hbid0.symm) hgw_inv hinv0
           obtain ⟨hi', hfr, _⟩ := hall gw hbid hgw_inv
           exact ⟨by cases cm <;> rfl, fun b hb => by cases cm; exact hb; exact gw_clear_msg_owned_sub hb, hi', hfr⟩
         obtain ⟨owned', _, hownf, hInv'⟩ := hInv.update_gz hhas gw' hupd heff hstr (hall gw hbid hgw_inv).2.2.1 (hall gw hbid hgw_inv).2.2.2
         exact ⟨cv, hcv, [], fun b => b = gb, fun _ => False, freed, owned', v, heff,
-          fun b _ hmut => hmut.elim (fun ht => False.elim (touchesBlock_nil _ ht)) fun h2 => h2.elim (fun heq => Or.inl (heq ▸ hgw_own gb (hbid ▸ by simp [GzWitness.ownedList]))) (fun hfr => Or.inl (hgw_own b ((hall gw hbid hgw_inv).2.1 b hfr).1)),
+          fun b _ hmut => hmut.elim (fun ht => False.elim (touchesBlock_nil _ ht)) fun h2 => h2.elim (fun heq => Or.inl (heq ▸ hgw_own gb (hbid ▸ by simp [GzWitness.ownedList]))) (fun hfr => Or.inl (hgw_own b (((hall gw hbid hgw_inv).2.1 b).mp hfr).1)),
           fun _ hf => False.elim hf, hownf, hcp', hInv'⟩)
     hnotMulti
 

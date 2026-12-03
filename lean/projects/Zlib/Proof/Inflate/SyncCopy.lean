@@ -554,6 +554,7 @@ def InflateSyncPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
        iw'.stBid = iw.stBid ∧
        (∀ b ∈ iw'.ownedList, b ∈ iw.ownedList) ∧
        (∀ b, freed b → b ∈ iw.ownedList) ∧
+       (∀ b ∈ iw.ownedList, freed b ∨ b ∈ iw'.ownedList) ∧
        LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
          (fun b => b = iw.stBid) (fun _ => False) freed)
 
@@ -1165,6 +1166,18 @@ private theorem inflateSync_stage2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     subst iw'2
     have hfr_own : ∀ b, freed_r b → b ∈ iw.ownedList := fun b hf => by
       simp [InflateWitness.ownedList, (hfr_r b hf).1]
+    have retained := inflate_owned_retained (gone := freed_r) hst_eq' (fun w hw => by
+      rcases hwd' with heq | ⟨_, hd⟩
+      · exact Or.inr (heq.trans hw)
+      · left
+        refine Classical.byContradiction fun hnf => ?_
+        obtain ⟨blk, hsome, _⟩ := hiw_sh3.owned_heap w (by simp [InflateWitness.ownedList, hw])
+        have same := heff_rst.2.2.1 w (by simp [hsome])
+          (by rintro ⟨r, hr, hrw⟩; simp at hr; subst r; dsimp only at hrw; subst w
+              exact hsb_not_own (by simp [InflateWitness.ownedList, hw]))
+          (hiw_sh3.2.1 w hw) hnf
+        have impossible := (hd w hw).symm.trans (same.trans hsome)
+        cases impossible)
     have hsub_iw' : ∀ b ∈ iw'.ownedList, b ∈ iw.ownedList := by
       intro b hb; simp only [InflateWitness.ownedList, List.mem_cons] at hb ⊢
       rcases hb with rfl | hwm
@@ -1456,7 +1469,7 @@ private theorem inflateSync_stage2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
           Or.inr ⟨sb, soff, iw, iw', freed_r, rfl, hiw,
             drop_buf_inflateStateInv hsb_ne_buf
               (let ⟨b0, hb0, hk0, _⟩ := hbuf_blk0; (hstk_drop.2 bufBid b0 hb0 hk0).2) hiw'_fin,
-            hst_eq', hsub_iw', hfr_own, heff_drop⟩⟩
+            hst_eq', hsub_iw', hfr_own, retained, heff_drop⟩⟩
   · -- `state->have != 4`: `return Z_DATA_ERROR;` (`-3`)
     rw [decide_eq_true (by simp [bne_iff_ne]; omega)]
     try dsimp only [↓reduceIte]
@@ -1484,7 +1497,7 @@ private theorem inflateSync_stage2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       Or.inr ⟨sb, soff, iw, iw, (fun _ => False), rfl, hiw,
         drop_buf_inflateStateInv hsb_ne_buf
           (let ⟨b0, hb0, hk0, _⟩ := hbuf_blk0; (hstk_drop.2 bufBid b0 hb0 hk0).2) hiw_sh3,
-        rfl, fun _ hb => hb, fun _ hf => False.elim hf, heff_drop⟩⟩
+        rfl, fun _ hb => hb, fun _ hf => False.elim hf, fun _ hb => Or.inr hb, heff_drop⟩⟩
 
 set_option maxHeartbeats 1600000 in
 theorem inflateSync_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -2434,7 +2447,7 @@ noncomputable def inflateSyncSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (by
       rintro m_clean m m' os os' args rv bs hslot ⟨_, strm0, rfl, hpre_or⟩ ⟨hos, _, strm1, _, hargs1, _, hpost_or⟩
       subst os'; injection hargs1 with ha; subst ha
-      rcases hpost_or with hmu | ⟨sb, so, iw, _, freed, rfl, hiw_m, _, _, _, hfr_own, heff⟩
+      rcases hpost_or with hmu | ⟨sb, so, iw, _, freed, rfl, hiw_m, _, _, _, hfr_own, _, heff⟩
       · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
           LocalEffect.of_roExt (MemUnchanged.roExt hmu), fun x _ => ⟨touchesBlock_nil x, id⟩⟩
       · rcases hpre_or with hbad | ⟨sb0, so0, iw0, _, _, _, _, hpt, ⟨_, _, sblk0, hp2, hsb0, _⟩, hiw0, _⟩
@@ -2451,9 +2464,9 @@ noncomputable def inflateSyncSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       rintro m0' m1 m2 os0' os' args rv hle hblks ⟨hos, hlib, strm, r, hargs, hret, hpost_or⟩
       refine ⟨hos, LibGlobalsOk.congr_blocks hblks hlib, strm, r, hargs, hret, hpost_or.imp
         (fun hmu => ⟨Nat.le_trans hmu.1 hle, fun b => (hblks b).trans (hmu.2 b)⟩)
-        (fun ⟨sb, so, iw, iw', freed, hpt, hiw, hiw', hsteq, hsub, hfr, heff⟩ => by
+        (fun ⟨sb, so, iw, iw', freed, hpt, hiw, hiw', hsteq, hsub, hfr, hretained, heff⟩ => by
           subst hpt
-          exact ⟨sb, so, iw, iw', freed, rfl, hiw, InflateStateInv.congr_all_blocks hblks hiw', hsteq, hsub, hfr,
+          exact ⟨sb, so, iw, iw', freed, rfl, hiw, InflateStateInv.congr_all_blocks hblks hiw', hsteq, hsub, hfr, hretained,
             heff.post_ext hle hblks⟩)⟩)
     (by
       rintro m_clean m os args bs hslot ⟨hlib, strm, rfl, hpre_or⟩
@@ -2476,7 +2489,7 @@ noncomputable def inflateSyncSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         ⟨hlib_c, strm0, rfl, hpre_or⟩ ⟨rfl, hlib_a, strm1, r, hargs1, hret, hpost_or⟩
       injection hargs1 with ha; subst ha
       refine ⟨rfl, hslot.drop_libGlobalsOk hlib_c hlib_a, strm0, r, rfl, hret, ?_⟩
-      rcases hpost_or with hmu | ⟨sb, so, iw, iw', freed, rfl, hiw_m, hiw'_a, hsteq, hsub, hfr, heff⟩
+      rcases hpost_or with hmu | ⟨sb, so, iw, iw', freed, rfl, hiw_m, hiw'_a, hsteq, hsub, hfr, hretained, heff⟩
       · exact Or.inl (hslot.drop_memBlocksUnchanged hmu)
       · rcases hpre_or with hbad | ⟨sb0, so0, iw0, _, _, _, _, hpt, ⟨_, _, sblk0, hp2, hsb0, _⟩, hiw0, _⟩
         · cases hbad
@@ -2485,7 +2498,7 @@ noncomputable def inflateSyncSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         have hiw_eq := hiw_m.toPreReset.unique (hslot.inflateStateInv (by simp [hsb0]) hiw0).toPreReset
         subst iw
         exact Or.inr ⟨sb, so, iw0, iw', freed, rfl, hiw0, hslot.drop_inflateStateInv hstk hnot_sb hiw'_a,
-          hsteq, hsub, hfr, heff.post_drop hslot (fun b hb hf =>
+          hsteq, hsub, hfr, hretained, heff.post_drop hslot (fun b hb hf =>
             hslot.not_mem_of_some (hiw0.owned_heap b (hfr b hf)).choose_spec.1 hb)⟩)
     (inflateSync_vcFn h userExt)
 
@@ -2540,12 +2553,12 @@ theorem inflateSync_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
   rcases hpo with ⟨hos, _, strm1, r, hargs1, rfl, hpost_or⟩
   subst os'; injection hargs1 with ha; subst ha
-  rcases hpost_or with hmu | ⟨sb, so, iw, iw', freed, rfl, hiw, hiw', hsteq, hsub, hfr, heff⟩
+  rcases hpost_or with hmu | ⟨sb, so, iw, iw', freed, rfl, hiw, hiw', hsteq, hsub, hfr, hretained, heff⟩
   · refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+      (fun _ h => False.elim h), ownershipStep_same,
       by dsimp only [Zlib.Inflate.inflateSync_contract]; try simp,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -2563,7 +2576,8 @@ theorem inflateSync_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
         simpa using heff
       obtain ⟨owned', _, hownf, hInv'⟩ :=
-        ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own hiw.2.2.1 hiw hiw' hsteq hsub hfr heff0
+        ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own hiw.2.2.1 hiw hiw' hsteq hsub hfr
+          (fun b hb => (hretained b hb).imp (fun hf => (heff.2.2.2.2.1 b hf).choose_spec.2.2) id) heff0
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun b => b = iw.stBid), (fun _ => False), freed, owned', v,
         LocalEffect.to_osLocalEffect heff0,
@@ -3077,7 +3091,7 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+      (fun _ h => False.elim h), ownershipStep_same,
       by dsimp only [Zlib.Inflate.inflatePrime_contract]; try simp,
       hInv.roExt (MemUnchanged.roExt hmu),
       fun h => absurd h (by decide)⟩
@@ -3100,7 +3114,7 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact False.elim (touchesBlock_nil b h)
           · exact Or.inl (hsw_own iw.stBid (by simp [StreamWit.ownedList, InflateWitness.ownedList]))
           · exact False.elim h),
-        (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
+        (fun _ h => False.elim h), ownershipStep_same,
         by dsimp only [Zlib.Inflate.inflatePrime_contract]; try simp, hInv',
         fun h => absurd h (by decide)⟩
 

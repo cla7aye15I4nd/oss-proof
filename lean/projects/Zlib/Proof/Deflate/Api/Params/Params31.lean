@@ -36,7 +36,7 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h <;> first | exact False.elim (touchesBlock_nil b h) | exact h.elim),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
+      (fun _ h => False.elim h), ownershipStep_same, ?_,
       (fun key _ _ _ => by simp [Mem.readBytes, hmu.2 key.1]),
       hInv.roExt (MemUnchanged.roExt hmu)⟩
     dsimp only [deflateParams_contract]
@@ -124,7 +124,7 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
           heff.2.2.1 key.1 (hInv.stream_blk_some hmem) hnt_k.1 hnt_k.2 id
         simp [Mem.readBytes, hbeq]
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, mr, mb, (fun _ => False), (fun _ => False), owned, v,
-      LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
+      LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), ownershipStep_same, ?_,
       hnt, hInv'⟩
     · have htm' : TouchesBlock mr b ∨ mb b := by rcases htm with h | h | h; exact Or.inl h; exact Or.inr h; exact h.elim
       rcases hfoot' b htm' with rfl | hm | ⟨_, hpb⟩

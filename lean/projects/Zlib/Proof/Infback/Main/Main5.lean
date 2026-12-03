@@ -43,7 +43,7 @@ def IbTailOK (ctx : IbCtx) : Prop :=
           m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
           ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os_ret ∧
-        OwnedFresh ctx.mInit ctx.owned owned' ∧
+        OwnershipStep ctx.mInit m_ret ctx.owned owned' ∧
         OSStepPreserved ctx.mInit ctx.osInit os_ret ∧
         FramePreserved ctx.mInit m_ret (fun b =>
           ctx.owned b ∨ owned' b ∨
@@ -151,7 +151,7 @@ def IbPrologueW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
             m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OwnershipStep m m' owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
           FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ inflateBack_contract.modSet prog.tags owned v m args b ∨
@@ -193,7 +193,7 @@ theorem inflateBack_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
           m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-        Zlib.Spec.OwnedFresh m owned owned' ∧
+        Zlib.Spec.OwnershipStep m m' owned owned' ∧
         Zlib.Spec.OSStepPreserved m os os' ∧
         FramePreserved m m' (fun b =>
           owned b ∨ owned' b ∨ inflateBack_contract.modSet prog.tags owned v m [a0, a1, a2, a3, a4] b ∨

@@ -1257,7 +1257,7 @@ theorem LocalCall_to_ContractSafe
               owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
               False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
             (∀ b, alloced b → owned' b) ∧
-            OwnedFresh m owned owned' ∧
+            OwnershipStep m m' owned owned' ∧
             c.post prog.tags owned v m args ret m' v' ∧
             ZlibInv prog gEnv m0 os0 v' owned' m' os')
         (.running (.stmt fn.body) callEnv callBlks m1 os
@@ -1270,7 +1270,7 @@ theorem LocalCall_to_ContractSafe
     hInv hpre hawt hargDisj hmodStream hpush)
   intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩
   refine ⟨owned', v', hpost,
-    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf.1 hmut_ok hmodStream
       (fun _ _ _ _ hm => absurd hm hnotMulti),
     hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
     ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
@@ -1314,7 +1314,7 @@ theorem LocalCall_to_ContractSafe_variadic
               owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
               False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
             (∀ b, alloced b → owned' b) ∧
-            OwnedFresh m owned owned' ∧
+            OwnershipStep m m' owned owned' ∧
             c.post prog.tags owned v m args ret m' v' ∧
             ZlibInv prog gEnv m0 os0 v' owned' m' os')
         (.running (.stmt fn.body) callEnv callBlks m1 os
@@ -1327,7 +1327,7 @@ theorem LocalCall_to_ContractSafe_variadic
     hInv hpre hawt hargDisj hmodStream hpush)
   intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩
   refine ⟨owned', v', hpost,
-    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf.1 hmut_ok hmodStream
       (fun _ _ _ _ hm => absurd hm hnotMulti),
     hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
     ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
@@ -1387,7 +1387,7 @@ theorem LocalCallSpec_to_ContractSafe
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os')
     (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
@@ -1398,7 +1398,7 @@ theorem LocalCallSpec_to_ContractSafe
     hmut_ok, hown_alloc, hownf, hcp, hInv'⟩ :=
     hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpost
   refine ⟨cv, hcv, owned', v', hcp,
-    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf.1 hmut_ok hmodStream
       (fun _ _ _ _ hm => absurd hm hnotMulti),
     hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
     ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
@@ -1575,7 +1575,7 @@ theorem vcCallSafeSpec_to_ContractSafe
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os')
     (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
@@ -1604,7 +1604,7 @@ theorem vcCallSafeSpec_to_ContractSafe
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
       ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b =>
         owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
@@ -1622,7 +1622,7 @@ theorem vcCallSafeSpec_to_ContractSafe
       hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpo
     have hq_ok : Q_ret cv m' os' := by
       refine ⟨owned', v', hcp,
-        OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+        OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf.1 hmut_ok hmodStream
           (fun _ _ _ _ hm => absurd hm hnotMulti),
         hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
         ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
@@ -1694,7 +1694,7 @@ theorem _root_.VCGen.CallSafeSpec.to_contractSafe_local
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os')
     (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
@@ -1744,7 +1744,7 @@ theorem vcCallSpec_to_ContractSafe
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os')
     (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
@@ -1793,7 +1793,7 @@ theorem _root_.VCGen.CallSpec.to_contractSafe_local
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
+          OwnershipStep m m' owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os')
     (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
@@ -1947,7 +1947,7 @@ theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         by simp [Zlib.Adler32.adler32_z_contract],
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       simpa [Zlib.Adler32.adler32TU_fn_adler32_z, fnDefSig, CTy.isVoid, castVal_unqual, CTy.unqual] using
@@ -2110,7 +2110,7 @@ private theorem smoke_zlibVersion_callSpec_to_ContractSafe
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         ?_,
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       · simp [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,
@@ -2175,7 +2175,7 @@ private theorem smoke_zlibVersion_callSafeSpec_to_ContractSafe
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         ?_,
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       · simp [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,
@@ -2234,7 +2234,7 @@ private theorem smoke_zlibVersion_vcCallSafeSpec_direct
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         ?_,
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       · simp [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,

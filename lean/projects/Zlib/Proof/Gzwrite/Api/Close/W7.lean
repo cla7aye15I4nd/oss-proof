@@ -284,7 +284,7 @@ theorem gzwa_closeW_finalR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       subst e; exact ho0
     have hkey : ∀ b, (m.blocks b).isSome = true → b ∈ gw.ownedList ∨ (m.blocks b).isNone = true →
         b ∈ gw.ownedList := fun b hs h => h.elim id (fun hn => by cases hm : m.blocks b <;> simp_all)
-    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', fun b hb => Or.inl (hsub b hb),
+    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', ⟨fun b hb => Or.inl (hsub b hb), retained⟩,
       OSLocalEffect.to_osStepPreserved heff, ?_, OSLocalEffect.to_noHeapLeak heff (fun b ha => (hal b ha).elim),
       hInv'.empty_owned, gzwa_stackPost_libR hInv heff
         (fun b blk hb hk => ⟨fun ht => ?_, fun hm => ?_⟩), hbud⟩
