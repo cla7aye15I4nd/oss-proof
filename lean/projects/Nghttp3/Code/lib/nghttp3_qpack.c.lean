@@ -3177,6 +3177,9 @@ c_fn int nghttp3_qpack_decoder_dtable_dynamic_add(nghttp3_qpack_decoder * decode
   nghttp3_qpack_nv qnv;
   int rv;
   nghttp3_qpack_entry * ent;
+  if (qpack_decoder_validate_index(decoder, &decoder->rstate) != 0) {
+    return -402;
+  }
   ent = nghttp3_qpack_context_dtable_get(&decoder->ctx, decoder->rstate.absidx);
   if (table_space(ent->nv.name->len, decoder->rstate.value->len) > decoder->ctx.max_dtable_capacity) {
     return -402;
@@ -3290,7 +3293,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_RICNT:
       nread = qpack_read_varint(&rfin, &sctx->rstate, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3426, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3430, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3315,7 +3318,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_DBASE:
       nread = qpack_read_varint(&rfin, &sctx->rstate, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3457, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3461, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3346,8 +3349,8 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     sctx->rstate.shift = 0;
     break;
     case NGHTTP3_QPACK_RS_STATE_OPCODE:
-      ((void)(sizeof(((sctx->rstate.left == 0) ? 1 : 0))), __c_stmt_expr({ if (sctx->rstate.left == 0) { } else __assert_fail("sctx->rstate.left == 0", __FILE__, 3494, __PRETTY_FUNCTION__); }));
-    ((void)(sizeof(((sctx->rstate.shift == 0) ? 1 : 0))), __c_stmt_expr({ if (sctx->rstate.shift == 0) { } else __assert_fail("sctx->rstate.shift == 0", __FILE__, 3495, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((sctx->rstate.left == 0) ? 1 : 0))), __c_stmt_expr({ if (sctx->rstate.left == 0) { } else __assert_fail("sctx->rstate.left == 0", __FILE__, 3498, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((sctx->rstate.shift == 0) ? 1 : 0))), __c_stmt_expr({ if (sctx->rstate.shift == 0) { } else __assert_fail("sctx->rstate.shift == 0", __FILE__, 3499, __PRETTY_FUNCTION__); }));
     switch ((*p) >> 4) {
     case 0U:
       do {
@@ -3400,7 +3403,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_READ_INDEX:
       nread = qpack_read_varint(&rfin, &sctx->rstate, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3547, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3551, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3446,7 +3449,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     sctx->state = NGHTTP3_QPACK_RS_STATE_CHECK_VALUE_HUFFMAN;
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_qpack.c", 3600, __func__);
+      nghttp3_unreachable_fail("nghttp3_qpack.c", 3604, __func__);
     }
     break;
     case NGHTTP3_QPACK_RS_STATE_CHECK_NAME_HUFFMAN:
@@ -3457,7 +3460,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_READ_NAMELEN:
       nread = qpack_read_varint(&rfin, &sctx->rstate, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3612, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3616, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3490,7 +3493,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_READ_NAME_HUFFMAN:
       nread = qpack_read_huffman_string(&sctx->rstate, &sctx->rstate.namebuf, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3655, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3659, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3524,7 +3527,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_READ_VALUELEN:
       nread = qpack_read_varint(&rfin, &sctx->rstate, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3698, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3702, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3558,7 +3561,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
     case NGHTTP3_QPACK_RS_STATE_READ_VALUE_HUFFMAN:
       nread = qpack_read_huffman_string(&sctx->rstate, &sctx->rstate.valuebuf, p, end);
     if (nread < 0) {
-      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3744, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((-108 == nread) ? 1 : 0))), __c_stmt_expr({ if (-108 == nread) { } else __assert_fail("NGHTTP3_ERR_QPACK_FATAL == nread", __FILE__, 3748, __PRETTY_FUNCTION__); }));
       rv = -401;
       goto fail;
     }
@@ -3579,7 +3582,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
       nghttp3_qpack_decoder_emit_literal(decoder, sctx, nv);
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_qpack.c", 3770, __func__);
+      nghttp3_unreachable_fail("nghttp3_qpack.c", 3774, __func__);
     }
     *pflags |= 1U;
     sctx->state = NGHTTP3_QPACK_RS_STATE_OPCODE;
@@ -3608,7 +3611,7 @@ c_fn nghttp3_ssize nghttp3_qpack_decoder_read_request(nghttp3_qpack_decoder * de
       nghttp3_qpack_decoder_emit_literal(decoder, sctx, nv);
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_qpack.c", 3807, __func__);
+      nghttp3_unreachable_fail("nghttp3_qpack.c", 3811, __func__);
     }
     *pflags |= 1U;
     sctx->state = NGHTTP3_QPACK_RS_STATE_OPCODE;
@@ -3695,7 +3698,7 @@ c_fn void nghttp3_qpack_decoder_write_decoder(nghttp3_qpack_decoder * decoder, n
     n = decoder->ctx.next_absidx - decoder->written_icnt;
     len = nghttp3_qpack_put_varint_len(n, 6);
   }
-  ((void)(sizeof(((nghttp3_buf_left(dbuf) >= nghttp3_buf_len(&decoder->dbuf) + len) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_buf_left(dbuf) >= nghttp3_buf_len(&decoder->dbuf) + len) { } else __assert_fail("nghttp3_buf_left(dbuf) >= nghttp3_buf_len(&decoder->dbuf) + len", __FILE__, 3918, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((nghttp3_buf_left(dbuf) >= nghttp3_buf_len(&decoder->dbuf) + len) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_buf_left(dbuf) >= nghttp3_buf_len(&decoder->dbuf) + len) { } else __assert_fail("nghttp3_buf_left(dbuf) >= nghttp3_buf_len(&decoder->dbuf) + len", __FILE__, 3922, __PRETTY_FUNCTION__); }));
   if (nghttp3_buf_len(&decoder->dbuf)) {
     dbuf->last = nghttp3_cpymem(dbuf->last, decoder->dbuf.pos, nghttp3_buf_len(&decoder->dbuf));
   }
@@ -3711,8 +3714,8 @@ c_fn void nghttp3_qpack_decoder_write_decoder(nghttp3_qpack_decoder * decoder, n
 c_fn int nghttp3_qpack_decoder_cancel_stream(nghttp3_qpack_decoder * decoder, int64_t stream_id) {
   uint8_t * p;
   int rv;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3941, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3942, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3945, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3946, __PRETTY_FUNCTION__); }));
   if (qpack_decoder_dbuf_overflow(decoder)) {
     return -108;
   }
@@ -3799,7 +3802,7 @@ c_fn int nghttp3_qpack_decoder_pbrel2abs(const nghttp3_qpack_decoder * decoder, 
   nghttp3_qpack_read_state * rstate = &sctx->rstate;
   do {
   } while (0);
-  ((void)(sizeof(((rstate->dynamic) ? 1 : 0))), __c_stmt_expr({ if (rstate->dynamic) { } else __assert_fail("rstate->dynamic", __FILE__, 4052, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rstate->dynamic) ? 1 : 0))), __c_stmt_expr({ if (rstate->dynamic) { } else __assert_fail("rstate->dynamic", __FILE__, 4056, __PRETTY_FUNCTION__); }));
   rstate->absidx = rstate->left + sctx->base;
   if (rstate->absidx >= sctx->ricnt) {
     return -401;
@@ -3911,8 +3914,8 @@ c_fn void nghttp3_qpack_encoder_del(nghttp3_qpack_encoder * encoder) {
 
 c_fn int nghttp3_qpack_stream_context_new(nghttp3_qpack_stream_context * * psctx, int64_t stream_id, const nghttp3_mem * mem) {
   nghttp3_qpack_stream_context * p;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 4226, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 4227, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 4230, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 4231, __PRETTY_FUNCTION__); }));
   p = nghttp3_mem_malloc(mem, (sizeof(nghttp3_qpack_stream_context)));
   if (p == ((void *)0)) {
     return -901;

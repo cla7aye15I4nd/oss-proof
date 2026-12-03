@@ -1,0 +1,402 @@
+From 06933ea950b66460c01dc919397e238b7039526e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 1/6] conn: validate ivlen bounds in ngtcp2_conn_install_*_key
+
+The 7 ngtcp2_conn_install_*_key() functions checked ivlen >= 8 only via
+assert() and imposed no upper bound on ivlen. In ngtcp2_ppe_final(),
+ngtcp2_crypto_create_nonce() copies ivlen bytes into the 32-byte stack
+buffer ppe->nonce[32] and advances dest by ivlen - sizeof(uint64_t).
+Passing ivlen > 32 causes a stack-buffer-overflow even in debug builds
+(confirmed by Clang ASan), and passing ivlen < 8 under -DNDEBUG wraps
+ivlen - 8 and underflows ppe->nonce (confirmed by Clang UBSan).
+
+Reject ivlen < 8 || ivlen > 32 with NGTCP2_ERR_INVALID_ARGUMENT before
+mutating connection key state in all 7 key-installation functions.
+---
+ lib/ngtcp2_conn.c | 28 +++++++++++++++++++++-------
+ 1 file changed, 21 insertions(+), 7 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 415a4b4..1583790 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -11430,7 +11430,9 @@ int ngtcp2_conn_install_initial_key(
+   ngtcp2_pktns *pktns = conn->in_pktns;
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+   assert(pktns);
+ 
+   conn_call_delete_crypto_cipher_ctx(conn, &pktns->crypto.rx.hp_ctx);
+@@ -11484,7 +11486,9 @@ int ngtcp2_conn_install_vneg_initial_key(
+   const ngtcp2_crypto_cipher_ctx *tx_hp_ctx, size_t ivlen) {
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+ 
+   conn_call_delete_crypto_cipher_ctx(conn, &conn->vneg.rx.hp_ctx);
+   conn->vneg.rx.hp_ctx.native_handle = NULL;
+@@ -11536,7 +11540,9 @@ int ngtcp2_conn_install_rx_handshake_key(
+   ngtcp2_pktns *pktns = conn->hs_pktns;
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+   assert(pktns);
+   assert(!pktns->crypto.rx.hp_ctx.native_handle);
+   assert(!pktns->crypto.rx.ckm);
+@@ -11567,7 +11573,9 @@ int ngtcp2_conn_install_tx_handshake_key(
+   ngtcp2_pktns *pktns = conn->hs_pktns;
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+   assert(pktns);
+   assert(!pktns->crypto.tx.hp_ctx.native_handle);
+   assert(!pktns->crypto.tx.ckm);
+@@ -11611,7 +11619,9 @@ int ngtcp2_conn_install_0rtt_key(ngtcp2_conn *conn,
+                                  const ngtcp2_crypto_cipher_ctx *hp_ctx) {
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+ 
+   /* Some TLS stack (e.g., OpenSSL 3.6) attempts to install 0RTT key
+      twice when it receives HRR from server.  After HRR, TLS client
+@@ -11663,7 +11673,9 @@ int ngtcp2_conn_install_rx_key(ngtcp2_conn *conn, const uint8_t *secret,
+   ngtcp2_pktns *pktns = &conn->pktns;
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+ 
+   /* Graceful connection closure for TLS stack does not follow RFC
+      9001, section 6. */
+@@ -11714,7 +11726,9 @@ int ngtcp2_conn_install_tx_key(ngtcp2_conn *conn, const uint8_t *secret,
+   ngtcp2_pktns *pktns = &conn->pktns;
+   int rv;
+ 
+-  assert(ivlen >= 8);
++  if (ivlen < 8 || ivlen > 32) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+ 
+   /* See the comment in ngtcp2_conn_install_rx_key. */
+   if (pktns->crypto.tx.hp_ctx.native_handle || pktns->crypto.tx.ckm) {
+-- 
+2.53.0
+
+
+From d9e5a20c44763e1dc62f6309407b28e179e0c6ac Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 2/6] conn: guard conn->remote.transport_params against NULL
+ after TLS completion
+
+When TLS handshake completion is signaled without receiving QUIC
+transport parameters, conn->remote.transport_params remains NULL.
+conn_read_handshake() in NGTCP2_CS_CLIENT_WAIT_HANDSHAKE omitted the
+NGTCP2_CONN_FLAG_TRANSPORT_PARAM_RECVED check, and
+ngtcp2_conn_get_idle_expiry(), ngtcp2_conn_update_rtt(), and
+conn_get_earliest_pto_expiry() dereferenced conn->remote.transport_params
+without a NULL check (confirmed by Clang UBSan in debug and release).
+
+Check NGTCP2_CONN_FLAG_TRANSPORT_PARAM_RECVED in client
+conn_read_handshake() and guard conn->remote.transport_params against
+NULL in idle expiry, RTT update, and PTO expiry helpers.
+---
+ lib/ngtcp2_conn.c | 13 ++++++++-----
+ 1 file changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 1583790..2c29b2d 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -10608,6 +10608,10 @@ static ngtcp2_ssize conn_read_handshake(ngtcp2_conn *conn,
+ 
+     if (conn_is_tls_handshake_completed(conn) &&
+         !(conn->flags & NGTCP2_CONN_FLAG_HANDSHAKE_COMPLETED)) {
++      if (!(conn->flags & NGTCP2_CONN_FLAG_TRANSPORT_PARAM_RECVED)) {
++        return NGTCP2_ERR_REQUIRED_TRANSPORT_PARAM;
++      }
++
+       rv = conn_handshake_completed(conn);
+       if (rv != 0) {
+         return rv;
+@@ -13837,9 +13841,8 @@ void ngtcp2_conn_update_rtt(ngtcp2_conn *conn, ngtcp2_duration rtt,
+     cstat->rttvar = rtt / 2;
+     cstat->first_rtt_sample_ts = ts;
+   } else {
+-    if (conn->flags & NGTCP2_CONN_FLAG_HANDSHAKE_CONFIRMED) {
+-      assert(conn->remote.transport_params);
+-
++    if ((conn->flags & NGTCP2_CONN_FLAG_HANDSHAKE_CONFIRMED) &&
++        conn->remote.transport_params) {
+       ack_delay =
+         ngtcp2_min(ack_delay, conn->remote.transport_params->max_ack_delay);
+     } else if (ack_delay > 0 && rtt >= cstat->min_rtt &&
+@@ -13938,8 +13941,7 @@ static ngtcp2_tstamp conn_get_earliest_pto_expiry(const ngtcp2_conn *conn,
+ 
+     t = times[i] + duration;
+ 
+-    if (i == NGTCP2_PKTNS_ID_APPLICATION) {
+-      assert(conn->remote.transport_params);
++    if (i == NGTCP2_PKTNS_ID_APPLICATION && conn->remote.transport_params) {
+       t += conn->remote.transport_params->max_ack_delay *
+            (1ULL << cstat->pto_count);
+     }
+@@ -14627,6 +14629,7 @@ ngtcp2_tstamp ngtcp2_conn_get_idle_expiry(const ngtcp2_conn *conn) {
+      completion. */
+ 
+   if (!conn_is_tls_handshake_completed(conn) ||
++      !conn->remote.transport_params ||
+       conn->remote.transport_params->max_idle_timeout == 0 ||
+       (conn->local.transport_params.max_idle_timeout &&
+        conn->local.transport_params.max_idle_timeout <
+-- 
+2.53.0
+
+
+From 0cf2d30151ce26895a38bbfba8e67eaf8b0a51d7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 3/6] conn: guard conn->hs_pktns against NULL when Initial
+ remnants remain
+
+After the server completes the handshake and discards handshake state
+(setting conn->hs_pktns = NULL), conn->in_pktns can still hold unacked
+Initial packets. conn_handshake_remnants_left() explicitly handles
+in_pktns != NULL && hs_pktns == NULL and returns true, causing
+ngtcp2_conn_write_vmsg() to call conn_handshake_probe_left() and then
+inspect conn->hs_pktns->rtb.num_pto_eliciting without checking
+conn->hs_pktns != NULL (confirmed by Clang UBSan in debug and release).
+
+Guard conn->hs_pktns before dereferencing in conn_handshake_probe_left()
+and ngtcp2_conn_write_vmsg().
+---
+ lib/ngtcp2_conn.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index 2c29b2d..f4a7cae 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -10976,7 +10976,7 @@ conn_retransmit_retry_early(ngtcp2_conn *conn, ngtcp2_pkt_info *pi,
+  */
+ static int conn_handshake_probe_left(const ngtcp2_conn *conn) {
+   return (conn->in_pktns && conn->in_pktns->rtb.probe_pkt_left) ||
+-         conn->hs_pktns->rtb.probe_pkt_left;
++         (conn->hs_pktns && conn->hs_pktns->rtb.probe_pkt_left);
+ }
+ 
+ /*
+@@ -13079,7 +13079,7 @@ ngtcp2_ssize ngtcp2_conn_write_vmsg(ngtcp2_conn *conn, ngtcp2_path *path,
+              bytes (e.g., some large requests and PMTUD), and
+              Handshake packet loss shrinks CWND, and we may get in the
+              situation that we are unable to send Handshake packet. */
+-          (conn->hs_pktns->rtb.num_pto_eliciting == 0 &&
++          (conn->hs_pktns && conn->hs_pktns->rtb.num_pto_eliciting == 0 &&
+            !ngtcp2_strm_streamfrq_empty(&conn->hs_pktns->crypto.strm))) {
+         destlen = origlen;
+       }
+-- 
+2.53.0
+
+
+From 48d29a9a380f91c70548252662f8aeba7c7b5c33 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 4/6] conn/acktr: validate local ack_delay_exponent <= 20 to
+ avoid shift UB
+
+Neither conn_new() nor ngtcp2_conn_set_local_transport_params_versioned()
+validated params->ack_delay_exponent against the RFC 9000 section 18.2
+maximum of 20. Passing ack_delay_exponent >= 64 reached
+1ULL << ack_delay_exponent in ngtcp2_acktr_create_ack_frame(), invoking
+shift-exponent undefined behavior in both debug and release builds
+(confirmed by Clang UBSan).
+
+Reject params->ack_delay_exponent > 20 with NGTCP2_ERR_INVALID_ARGUMENT
+when configuring local transport parameters, and defensively clamp the
+shift exponent in ngtcp2_acktr_create_ack_frame().
+---
+ lib/ngtcp2_acktr.c | 2 +-
+ lib/ngtcp2_conn.c  | 8 ++++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/lib/ngtcp2_acktr.c b/lib/ngtcp2_acktr.c
+index 9aa976b..900dd07 100644
+--- a/lib/ngtcp2_acktr.c
++++ b/lib/ngtcp2_acktr.c
+@@ -362,7 +362,7 @@ int ngtcp2_acktr_create_ack_frame(ngtcp2_acktr *acktr, ngtcp2_ack *ack,
+   if (type == NGTCP2_PKT_1RTT) {
+     ack->ack_delay_unscaled = ts - acktr->max_pkt_ts;
+     ack->ack_delay = ack->ack_delay_unscaled / NGTCP2_MICROSECONDS /
+-                     (1ULL << ack_delay_exponent);
++                     (1ULL << (ack_delay_exponent > 20 ? 20 : ack_delay_exponent));
+   } else {
+     ack->ack_delay_unscaled = 0;
+     ack->ack_delay = 0;
+diff --git a/lib/ngtcp2_conn.c b/lib/ngtcp2_conn.c
+index f4a7cae..e96e07c 100644
+--- a/lib/ngtcp2_conn.c
++++ b/lib/ngtcp2_conn.c
+@@ -1342,6 +1342,10 @@ static int conn_new(ngtcp2_conn **pconn, const ngtcp2_cid *dcid,
+     assert(settings->pmtud_probes[i] <= NGTCP2_MAX_TX_UDP_PAYLOAD_SIZE);
+   }
+ 
++  if (params->ack_delay_exponent > 20) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
++
+   if (mem == NULL) {
+     mem = ngtcp2_mem_default();
+   }
+@@ -12472,6 +12476,10 @@ int ngtcp2_conn_set_local_transport_params_versioned(
+   assert(params->active_connection_id_limit <=
+          NGTCP2_DCIDTR_MAX_UNUSED_DCID_SIZE);
+ 
++  if (params->ack_delay_exponent > 20) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
++
+   if (conn->hs_pktns == NULL || conn->hs_pktns->crypto.tx.ckm) {
+     return NGTCP2_ERR_INVALID_STATE;
+   }
+-- 
+2.53.0
+
+
+From cbd2e444175703c7de8c7a0a11c75f6d5b10d1b5 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 5/6] pkt: validate dcidlen at runtime in decode_hd_short and
+ decode_version_cid
+
+ngtcp2_pkt_decode_hd_short() and ngtcp2_pkt_decode_version_cid()
+enforced dcidlen <= NGTCP2_MAX_CIDLEN only via assert() and computed
+1 + dcidlen before checking bounds. Under -DNDEBUG, dcidlen > 20
+overflows dest->dcid.data[20] in ngtcp2_cid_init(), and
+dcidlen == SIZE_MAX wraps 1 + dcidlen to 0, bypassing pktlen < len
+(confirmed by Clang ASan).
+
+Validate dcidlen <= NGTCP2_MAX_CIDLEN at runtime before adding 1 and
+return NGTCP2_ERR_INVALID_ARGUMENT on violation.
+---
+ lib/ngtcp2_pkt.c | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/lib/ngtcp2_pkt.c b/lib/ngtcp2_pkt.c
+index 06595fe..bc41464 100644
+--- a/lib/ngtcp2_pkt.c
++++ b/lib/ngtcp2_pkt.c
+@@ -131,7 +131,9 @@ int ngtcp2_pkt_decode_version_cid(ngtcp2_version_cid *dest, const uint8_t *data,
+     return 0;
+   }
+ 
+-  assert(short_dcidlen <= NGTCP2_MAX_CIDLEN);
++  if (short_dcidlen > NGTCP2_MAX_CIDLEN) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
+ 
+   len = 1 + short_dcidlen;
+   if (datalen < len) {
+@@ -346,11 +348,15 @@ ngtcp2_ssize ngtcp2_pkt_decode_hd_long(ngtcp2_pkt_hd *dest, const uint8_t *pkt,
+ 
+ ngtcp2_ssize ngtcp2_pkt_decode_hd_short(ngtcp2_pkt_hd *dest, const uint8_t *pkt,
+                                         size_t pktlen, size_t dcidlen) {
+-  size_t len = 1 + dcidlen;
++  size_t len;
+   const uint8_t *p = pkt;
+   uint8_t flags = NGTCP2_PKT_FLAG_NONE;
+ 
+-  assert(dcidlen <= NGTCP2_MAX_CIDLEN);
++  if (dcidlen > NGTCP2_MAX_CIDLEN) {
++    return NGTCP2_ERR_INVALID_ARGUMENT;
++  }
++
++  len = 1 + dcidlen;
+ 
+   if (pktlen < len) {
+     return NGTCP2_ERR_INVALID_ARGUMENT;
+-- 
+2.53.0
+
+
+From d9128fa19e8b1701a8ef5e3bc1cc29d0098e351e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 6/6] addr: validate addrlen and sa_family in ngtcp2_addr_eq
+
+ngtcp2_addr_eq() (called by public API ngtcp2_path_eq()) delegated to
+ngtcp2_sockaddr_eq() while ignoring a->addrlen and b->addrlen. Passing
+empty addresses (addr = NULL, addrlen = 0) caused a NULL pointer
+dereference, passing a 16-byte sockaddr with AF_INET6 caused a 16-byte
+heap-buffer-overflow read, and comparing paths initialized with
+ngtcp2_path_storage_zero() read uninitialized memory or aborted in
+ngtcp2_unreachable() (all confirmed by Clang ASan/UBSan).
+
+Handle addrlen == 0, NULL pointers, insufficient sockaddr lengths for
+AF_INET/AF_INET6, and unsupported address families safely in
+ngtcp2_addr_eq().
+---
+ lib/ngtcp2_addr.c | 28 +++++++++++++++++++++++++++-
+ 1 file changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/lib/ngtcp2_addr.c b/lib/ngtcp2_addr.c
+index 58694e3..5dff580 100644
+--- a/lib/ngtcp2_addr.c
++++ b/lib/ngtcp2_addr.c
+@@ -76,7 +76,33 @@ int ngtcp2_sockaddr_eq(const ngtcp2_sockaddr *a, const ngtcp2_sockaddr *b) {
+ }
+ 
+ int ngtcp2_addr_eq(const ngtcp2_addr *a, const ngtcp2_addr *b) {
+-  return ngtcp2_sockaddr_eq(a->addr, b->addr);
++  if (a->addrlen == 0 || b->addrlen == 0) {
++    return a->addrlen == b->addrlen;
++  }
++
++  if (a->addr == NULL || b->addr == NULL ||
++      a->addrlen < (ngtcp2_socklen)sizeof(a->addr->sa_family) ||
++      b->addrlen < (ngtcp2_socklen)sizeof(b->addr->sa_family) ||
++      a->addr->sa_family != b->addr->sa_family) {
++    return 0;
++  }
++
++  switch (a->addr->sa_family) {
++  case NGTCP2_AF_INET:
++    if (a->addrlen < (ngtcp2_socklen)sizeof(ngtcp2_sockaddr_in) ||
++        b->addrlen < (ngtcp2_socklen)sizeof(ngtcp2_sockaddr_in)) {
++      return 0;
++    }
++    return ngtcp2_sockaddr_eq(a->addr, b->addr);
++  case NGTCP2_AF_INET6:
++    if (a->addrlen < (ngtcp2_socklen)sizeof(ngtcp2_sockaddr_in6) ||
++        b->addrlen < (ngtcp2_socklen)sizeof(ngtcp2_sockaddr_in6)) {
++      return 0;
++    }
++    return ngtcp2_sockaddr_eq(a->addr, b->addr);
++  default:
++    return 0;
++  }
+ }
+ 
+ uint32_t ngtcp2_addr_cmp(const ngtcp2_addr *aa, const ngtcp2_addr *bb) {
+-- 
+2.53.0
+

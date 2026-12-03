@@ -232,6 +232,9 @@ c_proto uint8_t * nghttp2_cpymem(uint8_t * dest, const void * src, size_t len);
 
 c_fn int nghttp2_rcbuf_new(nghttp2_rcbuf * * rcbuf_ptr, size_t size, nghttp2_mem * mem) {
   uint8_t * p;
+  if (size > (18446744073709551615UL) - (sizeof(nghttp2_rcbuf))) {
+    return NGHTTP2_ERR_NOMEM;
+  }
   p = nghttp2_mem_malloc(mem, (sizeof(nghttp2_rcbuf)) + size);
   if (p == ((void *)0)) {
     return NGHTTP2_ERR_NOMEM;
@@ -243,6 +246,9 @@ c_fn int nghttp2_rcbuf_new(nghttp2_rcbuf * * rcbuf_ptr, size_t size, nghttp2_mem
 
 c_fn int nghttp2_rcbuf_new2(nghttp2_rcbuf * * rcbuf_ptr, const uint8_t * src, size_t srclen, nghttp2_mem * mem) {
   int rv;
+  if (srclen == (18446744073709551615UL)) {
+    return NGHTTP2_ERR_NOMEM;
+  }
   rv = nghttp2_rcbuf_new(rcbuf_ptr, srclen + 1, mem);
   if (rv != 0) {
     return rv;
@@ -275,7 +281,7 @@ c_fn void nghttp2_rcbuf_decref(nghttp2_rcbuf * rcbuf) {
   if (rcbuf == ((void *)0) || rcbuf->ref == -1) {
     return;
   }
-  ((void)(sizeof(((rcbuf->ref > 0) ? 1 : 0))), __c_stmt_expr({ if (rcbuf->ref > 0) { } else __assert_fail("rcbuf->ref > 0", __FILE__, 90, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rcbuf->ref > 0) ? 1 : 0))), __c_stmt_expr({ if (rcbuf->ref > 0) { } else __assert_fail("rcbuf->ref > 0", __FILE__, 98, __PRETTY_FUNCTION__); }));
   if (.-rcbuf->ref == 0) {
     nghttp2_rcbuf_del(rcbuf);
   }

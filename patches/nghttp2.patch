@@ -1,0 +1,361 @@
+From 09f4af199681aba03b4ea8a8a64942f89a8cb128 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 1/7] submit: prevent size_t wraparound in
+ nghttp2_submit_altsvc
+
+In nghttp2_submit_altsvc(), 2 + origin_len + field_value_len wrapped
+modulo SIZE_MAX + 1 for large lengths (e.g., origin_len = 0 and
+field_value_len = SIZE_MAX - 1), bypassing the NGHTTP2_MAX_PAYLOADLEN
+check, allocating a 0-byte buffer via nghttp2_mem_malloc(), and causing
+a heap buffer overflow in nghttp2_cpymem() (confirmed by Clang ASan).
+
+Compare origin_len and field_value_len against the remaining payload
+budget using subtraction without overflow.
+---
+ lib/nghttp2_submit.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/lib/nghttp2_submit.c b/lib/nghttp2_submit.c
+index ab90e99..f6958f2 100644
+--- a/lib/nghttp2_submit.c
++++ b/lib/nghttp2_submit.c
+@@ -452,7 +452,8 @@ int nghttp2_submit_altsvc(nghttp2_session *session, uint8_t flags,
+     return NGHTTP2_ERR_INVALID_STATE;
+   }
+ 
+-  if (2 + origin_len + field_value_len > NGHTTP2_MAX_PAYLOADLEN) {
++  if (origin_len > NGHTTP2_MAX_PAYLOADLEN - 2 ||
++      field_value_len > NGHTTP2_MAX_PAYLOADLEN - 2 - origin_len) {
+     return NGHTTP2_ERR_INVALID_ARGUMENT;
+   }
+ 
+-- 
+2.53.0
+
+
+From 093c17f807a2838dc1047d535e1ebb1d54d0f9c0 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 2/7] submit: prevent size_t wraparound in
+ nghttp2_submit_origin
+
+In nghttp2_submit_origin(), accumulating len += ov[i].origin_len and
+testing 2 * nov + len > NGHTTP2_MAX_PAYLOADLEN wrapped in size_t
+(e.g., two entries of length (SIZE_MAX / 2) + 1 wrapped len to 0),
+allocating an undersized buffer and overflowing it in nghttp2_cpymem()
+(confirmed by Clang ASan).
+
+Bound nov against NGHTTP2_MAX_PAYLOADLEN / 2 and check each
+ov[i].origin_len against the remaining payload budget before adding.
+---
+ lib/nghttp2_submit.c | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/lib/nghttp2_submit.c b/lib/nghttp2_submit.c
+index f6958f2..26e18ba 100644
+--- a/lib/nghttp2_submit.c
++++ b/lib/nghttp2_submit.c
+@@ -538,12 +538,16 @@ int nghttp2_submit_origin(nghttp2_session *session, uint8_t flags,
+   }
+ 
+   if (nov) {
+-    for (i = 0; i < nov; ++i) {
+-      len += ov[i].origin_len;
++    if (nov > NGHTTP2_MAX_PAYLOADLEN / 2) {
++      return NGHTTP2_ERR_INVALID_ARGUMENT;
+     }
+ 
+-    if (2 * nov + len > NGHTTP2_MAX_PAYLOADLEN) {
+-      return NGHTTP2_ERR_INVALID_ARGUMENT;
++    for (i = 0; i < nov; ++i) {
++      if (ov[i].origin_len > NGHTTP2_MAX_PAYLOADLEN - 2 * nov - len) {
++        return NGHTTP2_ERR_INVALID_ARGUMENT;
++      }
++
++      len += ov[i].origin_len;
+     }
+ 
+     /* The last nov is added for terminal NULL character. */
+-- 
+2.53.0
+
+
+From 68834ba7039ffb54ac38956f19442de202759bcd Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 3/7] submit: prevent size_t wraparound in
+ nghttp2_submit_priority_update
+
+In nghttp2_submit_priority_update(), 4 + field_value_len wrapped in
+size_t for field_value_len >= SIZE_MAX - 3 (e.g., SIZE_MAX), bypassing
+the NGHTTP2_MAX_PAYLOADLEN check, calling malloc(0) via field_value_len
++ 1, and overflowing the heap in nghttp2_cpymem() (confirmed by Clang
+ASan).
+
+Compare field_value_len directly against NGHTTP2_MAX_PAYLOADLEN - 4.
+---
+ lib/nghttp2_submit.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/nghttp2_submit.c b/lib/nghttp2_submit.c
+index 26e18ba..90bee15 100644
+--- a/lib/nghttp2_submit.c
++++ b/lib/nghttp2_submit.c
+@@ -627,7 +627,7 @@ int nghttp2_submit_priority_update(nghttp2_session *session, uint8_t flags,
+     return 0;
+   }
+ 
+-  if (stream_id == 0 || 4 + field_value_len > NGHTTP2_MAX_PAYLOADLEN) {
++  if (stream_id == 0 || field_value_len > NGHTTP2_MAX_PAYLOADLEN - 4) {
+     return NGHTTP2_ERR_INVALID_ARGUMENT;
+   }
+ 
+-- 
+2.53.0
+
+
+From 1dca945953f78f80044950d18a78ad3eb6c6c09a Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 4/7] rcbuf/hd/session: guard size_t additions in rcbuf_new and
+ HPACK sizing
+
+When deflating a header with a very large value length (such as
+valuelen = SIZE_MAX - 35 with static name "host"), entry_room() wrapped
+modulo SIZE_MAX + 1 to 0 <= hd_table_bufsize_max * 3 / 4, causing
+deflate_nv() to index the entry and invoke nghttp2_rcbuf_new2() ->
+nghttp2_rcbuf_new(sizeof(nghttp2_rcbuf) + size). The allocation size
+wrapped to 5 bytes, triggering an immediate 40-byte heap buffer
+overflow when initializing **rcbuf_ptr (confirmed by Clang ASan).
+
+Guard sizeof(nghttp2_rcbuf) + size and srclen + 1 in nghttp2_rcbuf_new
+and nghttp2_rcbuf_new2, check entry_room bounds without overflow in
+hd_deflate_decide_indexing(), and saturate size_t sums in
+nghttp2_hd_deflate_bound() and session_estimate_headers_payload().
+---
+ lib/nghttp2_hd.c      | 25 ++++++++++++++++++++++---
+ lib/nghttp2_rcbuf.c   |  8 ++++++++
+ lib/nghttp2_session.c |  9 +++++++--
+ 3 files changed, 37 insertions(+), 5 deletions(-)
+
+diff --git a/lib/nghttp2_hd.c b/lib/nghttp2_hd.c
+index 6322781..3add0ff 100644
+--- a/lib/nghttp2_hd.c
++++ b/lib/nghttp2_hd.c
+@@ -1357,13 +1357,18 @@ static const nghttp2_nv *nghttp2_hd_table_get2(nghttp2_hd_context *context,
+ 
+ static int hd_deflate_decide_indexing(nghttp2_hd_deflater *deflater,
+                                       const nghttp2_nv *nv, int32_t token) {
++  size_t max_entry_room =
++    (deflater->ctx.hd_table_bufsize_max / 4) * 3 +
++    ((deflater->ctx.hd_table_bufsize_max % 4) * 3) / 4;
++
+   if (token == NGHTTP2_TOKEN__PATH || token == NGHTTP2_TOKEN_AGE ||
+       token == NGHTTP2_TOKEN_CONTENT_LENGTH || token == NGHTTP2_TOKEN_ETAG ||
+       token == NGHTTP2_TOKEN_IF_MODIFIED_SINCE ||
+       token == NGHTTP2_TOKEN_IF_NONE_MATCH || token == NGHTTP2_TOKEN_LOCATION ||
+       token == NGHTTP2_TOKEN_SET_COOKIE ||
+-      entry_room(nv->namelen, nv->valuelen) >
+-        deflater->ctx.hd_table_bufsize_max * 3 / 4) {
++      max_entry_room < NGHTTP2_HD_ENTRY_OVERHEAD ||
++      nv->namelen > max_entry_room - NGHTTP2_HD_ENTRY_OVERHEAD ||
++      nv->valuelen > max_entry_room - NGHTTP2_HD_ENTRY_OVERHEAD - nv->namelen) {
+     return NGHTTP2_HD_WITHOUT_INDEXING;
+   }
+ 
+@@ -1611,10 +1616,24 @@ size_t nghttp2_hd_deflate_bound(nghttp2_hd_deflater *deflater,
+ 
+      Encoding (1u << 31) - 1 using 7 bit prefix requires 6 bytes.  We
+      need 2 of this for |nvlen| header fields. */
++  if (nvlen > (SIZE_MAX - n) / (6 * 2)) {
++    return SIZE_MAX;
++  }
++
+   n += 6 * 2 * nvlen;
+ 
+   for (i = 0; i < nvlen; ++i) {
+-    n += nva[i].namelen + nva[i].valuelen;
++    if (nva[i].namelen > SIZE_MAX - n) {
++      return SIZE_MAX;
++    }
++
++    n += nva[i].namelen;
++
++    if (nva[i].valuelen > SIZE_MAX - n) {
++      return SIZE_MAX;
++    }
++
++    n += nva[i].valuelen;
+   }
+ 
+   return n;
+diff --git a/lib/nghttp2_rcbuf.c b/lib/nghttp2_rcbuf.c
+index a05493b..e88f84b 100644
+--- a/lib/nghttp2_rcbuf.c
++++ b/lib/nghttp2_rcbuf.c
+@@ -34,6 +34,10 @@ int nghttp2_rcbuf_new(nghttp2_rcbuf **rcbuf_ptr, size_t size,
+                       nghttp2_mem *mem) {
+   uint8_t *p;
+ 
++  if (size > SIZE_MAX - sizeof(nghttp2_rcbuf)) {
++    return NGHTTP2_ERR_NOMEM;
++  }
++
+   p = nghttp2_mem_malloc(mem, sizeof(nghttp2_rcbuf) + size);
+   if (p == NULL) {
+     return NGHTTP2_ERR_NOMEM;
+@@ -56,6 +60,10 @@ int nghttp2_rcbuf_new2(nghttp2_rcbuf **rcbuf_ptr, const uint8_t *src,
+                        size_t srclen, nghttp2_mem *mem) {
+   int rv;
+ 
++  if (srclen == SIZE_MAX) {
++    return NGHTTP2_ERR_NOMEM;
++  }
++
+   rv = nghttp2_rcbuf_new(rcbuf_ptr, srclen + 1, mem);
+   if (rv != 0) {
+     return rv;
+diff --git a/lib/nghttp2_session.c b/lib/nghttp2_session.c
+index 87aee61..2954d3c 100644
+--- a/lib/nghttp2_session.c
++++ b/lib/nghttp2_session.c
+@@ -1971,8 +1971,13 @@ static size_t session_estimate_headers_payload(nghttp2_session *session,
+                                                const nghttp2_nv *nva,
+                                                size_t nvlen,
+                                                size_t additional) {
+-  return nghttp2_hd_deflate_bound(&session->hd_deflater, nva, nvlen) +
+-         additional;
++  size_t n = nghttp2_hd_deflate_bound(&session->hd_deflater, nva, nvlen);
++
++  if (additional > SIZE_MAX - n) {
++    return SIZE_MAX;
++  }
++
++  return n + additional;
+ }
+ 
+ static int session_pack_extension(nghttp2_session *session, nghttp2_bufs *bufs,
+-- 
+2.53.0
+
+
+From edffc708de0859a0fcbb6b037b10dc7017954743 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 5/7] alpn: avoid unsigned int wraparound and OOB read in
+ select_alpn
+
+In select_alpn(), i + keylen <= inlen and i += (unsigned int)(in[i] + 1)
+can wrap around 32-bit unsigned int when inlen is near UINT_MAX. When i
+reaches 0xFFFFFFFE on an input of length 0xFFFFFFFE, i + 3 wraps to
+1 <= inlen and memcmp(&in[i], key, 3) reads 3 bytes past the end of the
+heap buffer (confirmed by Clang ASan), or wraps i backward into an
+infinite loop.
+
+Check keylen <= inlen - i and inlen - i <= (unsigned int)in[i] using
+subtraction before advancing i.
+---
+ lib/nghttp2_alpn.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/lib/nghttp2_alpn.c b/lib/nghttp2_alpn.c
+index 025bd34..06b876a 100644
+--- a/lib/nghttp2_alpn.c
++++ b/lib/nghttp2_alpn.c
+@@ -32,12 +32,16 @@ static int select_alpn(const unsigned char **out, unsigned char *outlen,
+                        const unsigned char *in, unsigned int inlen,
+                        const char *key, unsigned int keylen) {
+   unsigned int i;
+-  for (i = 0; i + keylen <= inlen; i += (unsigned int)(in[i] + 1)) {
++  for (i = 0; i < inlen && keylen <= inlen - i;) {
+     if (memcmp(&in[i], key, keylen) == 0) {
+       *out = (unsigned char *)&in[i + 1];
+       *outlen = in[i];
+       return 0;
+     }
++    if (inlen - i <= (unsigned int)in[i]) {
++      break;
++    }
++    i += (unsigned int)(in[i] + 1);
+   }
+   return -1;
+ }
+-- 
+2.53.0
+
+
+From bc8257859ab1e243f6be97a1c84b76e01dfcad50 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 6/7] session: reject send callback return values exceeding
+ datalen
+
+Unlike session_recv() and other length-returning callbacks,
+nghttp2_session_send() did not verify sentlen <= datalen before
+computing framebufs->cur->buf.pos -= datalen - sentlen. When a send
+callback returned sentlen > datalen, pos advanced past buf.last (and
+potentially buf.end), causing nghttp2_buf_len() to wrap to SIZE_MAX and
+triggering pointer-overflow undefined behavior on the next iteration
+(confirmed by Clang UBSan).
+
+Return NGHTTP2_ERR_CALLBACK_FAILURE when sentlen > datalen.
+---
+ lib/nghttp2_session.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/lib/nghttp2_session.c b/lib/nghttp2_session.c
+index 2954d3c..82ba8c9 100644
+--- a/lib/nghttp2_session.c
++++ b/lib/nghttp2_session.c
+@@ -3300,6 +3300,10 @@ int nghttp2_session_send(nghttp2_session *session) {
+       return NGHTTP2_ERR_CALLBACK_FAILURE;
+     }
+ 
++    if (sentlen > datalen) {
++      return NGHTTP2_ERR_CALLBACK_FAILURE;
++    }
++
+     if (sentlen > 0 && session->aob.item) {
+       frame = &session->aob.item->frame;
+ 
+-- 
+2.53.0
+
+
+From 90d260bbda0dadcd0a4d066d3e070f3ea3bac124 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 7/7] hd: release pending namercbuf/valuercbuf in
+ nghttp2_hd_inflate_end_headers
+
+When nghttp2_hd_inflate_end_headers() is called after an incomplete
+incremental inflation (in_final = 0) that already allocated
+inflater->namercbuf or inflater->valuercbuf, resetting state without
+releasing those reference-counted buffers caused subsequent inflation
+calls to overwrite and leak them (confirmed by Clang LSan).
+
+Decref and clear inflater->valuercbuf and inflater->namercbuf in
+nghttp2_hd_inflate_end_headers().
+---
+ lib/nghttp2_hd.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/lib/nghttp2_hd.c b/lib/nghttp2_hd.c
+index 3add0ff..06dac8e 100644
+--- a/lib/nghttp2_hd.c
++++ b/lib/nghttp2_hd.c
+@@ -2320,6 +2320,10 @@ fail:
+ 
+ int nghttp2_hd_inflate_end_headers(nghttp2_hd_inflater *inflater) {
+   hd_inflate_keep_free(inflater);
++  nghttp2_rcbuf_decref(inflater->valuercbuf);
++  nghttp2_rcbuf_decref(inflater->namercbuf);
++  inflater->valuercbuf = NULL;
++  inflater->namercbuf = NULL;
+   inflater->state = NGHTTP2_HD_STATE_INFLATE_START;
+   return 0;
+ }
+-- 
+2.53.0
+

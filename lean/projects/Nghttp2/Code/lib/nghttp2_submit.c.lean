@@ -1266,7 +1266,7 @@ c_fn int nghttp2_submit_altsvc(nghttp2_session * session, uint8_t flags, int32_t
   if (!session->server) {
     return NGHTTP2_ERR_INVALID_STATE;
   }
-  if (2 + origin_len + field_value_len > 16384) {
+  if (origin_len > 16384 - 2 || field_value_len > 16384 - 2 - origin_len) {
     return NGHTTP2_ERR_INVALID_ARGUMENT;
   }
   if (stream_id == 0) {
@@ -1331,11 +1331,14 @@ c_fn int nghttp2_submit_origin(nghttp2_session * session, uint8_t flags, const n
     return NGHTTP2_ERR_INVALID_STATE;
   }
   if (nov) {
-    for (i = 0; i < nov; ++i) {
-      len += ov[i].origin_len;
-    }
-    if (2 * nov + len > 16384) {
+    if (nov > 16384 / 2) {
       return NGHTTP2_ERR_INVALID_ARGUMENT;
+    }
+    for (i = 0; i < nov; ++i) {
+      if (ov[i].origin_len > 16384 - 2 * nov - len) {
+        return NGHTTP2_ERR_INVALID_ARGUMENT;
+      }
+      len += ov[i].origin_len;
     }
     ov_copy = nghttp2_mem_malloc(mem, nov * (sizeof(nghttp2_origin_entry)) + len + nov);
     if (ov_copy == ((void *)0)) {
@@ -1348,7 +1351,7 @@ c_fn int nghttp2_submit_origin(nghttp2_session * session, uint8_t flags, const n
       p = nghttp2_cpymem(p, ov[i].origin, ov[i].origin_len);
       *p++ = '\x00';
     }
-    ((void)(sizeof((((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) ? 1 : 0))), __c_stmt_expr({ if ((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) { } else __assert_fail("(size_t)(p - (uint8_t *)ov_copy) == nov * sizeof(nghttp2_origin_entry) + len + nov", __FILE__, 565, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) ? 1 : 0))), __c_stmt_expr({ if ((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) { } else __assert_fail("(size_t)(p - (uint8_t *)ov_copy) == nov * sizeof(nghttp2_origin_entry) + len + nov", __FILE__, 570, __PRETTY_FUNCTION__); }));
   } else {
     ov_copy = ((void *)0);
   }
@@ -1391,7 +1394,7 @@ c_fn int nghttp2_submit_priority_update(nghttp2_session * session, uint8_t flags
   if (session->remote_settings.no_rfc7540_priorities == 0) {
     return 0;
   }
-  if (stream_id == 0 || 4 + field_value_len > 16384) {
+  if (stream_id == 0 || field_value_len > 16384 - 4) {
     return NGHTTP2_ERR_INVALID_ARGUMENT;
   }
   if (field_value_len) {
@@ -1515,13 +1518,13 @@ c_fn int nghttp2_submit_data_shared(nghttp2_session * session, uint8_t flags, in
 
 c_fn int nghttp2_submit_data(nghttp2_session * session, uint8_t flags, int32_t stream_id, const nghttp2_data_provider * data_prd) {
   nghttp2_data_provider_wrap dpw;
-  ((void)(sizeof(((data_prd) ? 1 : 0))), __c_stmt_expr({ if (data_prd) { } else __assert_fail("data_prd", __FILE__, 815, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((data_prd) ? 1 : 0))), __c_stmt_expr({ if (data_prd) { } else __assert_fail("data_prd", __FILE__, 820, __PRETTY_FUNCTION__); }));
   return nghttp2_submit_data_shared(session, flags, stream_id, nghttp2_data_provider_wrap_v1(&dpw, data_prd));
 }
 
 c_fn int nghttp2_submit_data2(nghttp2_session * session, uint8_t flags, int32_t stream_id, const nghttp2_data_provider2 * data_prd) {
   nghttp2_data_provider_wrap dpw;
-  ((void)(sizeof(((data_prd) ? 1 : 0))), __c_stmt_expr({ if (data_prd) { } else __assert_fail("data_prd", __FILE__, 826, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((data_prd) ? 1 : 0))), __c_stmt_expr({ if (data_prd) { } else __assert_fail("data_prd", __FILE__, 831, __PRETTY_FUNCTION__); }));
   return nghttp2_submit_data_shared(session, flags, stream_id, nghttp2_data_provider_wrap_v2(&dpw, data_prd));
 }
 

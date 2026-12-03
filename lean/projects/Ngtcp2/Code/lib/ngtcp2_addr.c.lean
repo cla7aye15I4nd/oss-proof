@@ -153,7 +153,26 @@ c_fn int ngtcp2_sockaddr_eq(const ngtcp2_sockaddr * a, const ngtcp2_sockaddr * b
 }
 
 c_fn int ngtcp2_addr_eq(const ngtcp2_addr * a, const ngtcp2_addr * b) {
-  return ngtcp2_sockaddr_eq(a->addr, b->addr);
+  if (a->addrlen == 0 || b->addrlen == 0) {
+    return a->addrlen == b->addrlen;
+  }
+  if (a->addr == ((void *)0) || b->addr == ((void *)0) || a->addrlen < (ngtcp2_socklen)(sizeof((a->addr->sa_family))) || b->addrlen < (ngtcp2_socklen)(sizeof((b->addr->sa_family))) || a->addr->sa_family != b->addr->sa_family) {
+    return 0;
+  }
+  switch (a->addr->sa_family) {
+  case 2:
+    if (a->addrlen < (ngtcp2_socklen)(sizeof(ngtcp2_sockaddr_in)) || b->addrlen < (ngtcp2_socklen)(sizeof(ngtcp2_sockaddr_in))) {
+      return 0;
+    }
+    return ngtcp2_sockaddr_eq(a->addr, b->addr);
+  case 10:
+    if (a->addrlen < (ngtcp2_socklen)(sizeof(ngtcp2_sockaddr_in6)) || b->addrlen < (ngtcp2_socklen)(sizeof(ngtcp2_sockaddr_in6))) {
+      return 0;
+    }
+    return ngtcp2_sockaddr_eq(a->addr, b->addr);
+  default:
+    return 0;
+  }
 }
 
 c_fn uint32_t ngtcp2_addr_cmp(const ngtcp2_addr * aa, const ngtcp2_addr * bb) {
@@ -189,7 +208,7 @@ c_fn uint32_t ngtcp2_addr_cmp(const ngtcp2_addr * aa, const ngtcp2_addr * bb) {
       return flags;
     }
   default:
-    ngtcp2_unreachable_fail("ngtcp2_addr.c", 113, __func__);
+    ngtcp2_unreachable_fail("ngtcp2_addr.c", 139, __func__);
   }
 }
 

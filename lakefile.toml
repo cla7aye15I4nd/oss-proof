@@ -185,6 +185,7 @@ files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
 [upstream.nghttp3]
 url = "https://github.com/ngtcp2/nghttp3.git"
 commit = "27268d13047ce22e9849c74427bafd19688c3785"
+patch = "patches/nghttp3.patch"
 files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c", "lib/nghttp3_vec.c", "lib/nghttp3_mem.c", "lib/nghttp3_buf.c", "lib/nghttp3_range.c", "lib/nghttp3_opl.c", "lib/nghttp3_str.c", "lib/nghttp3_balloc.c", "lib/nghttp3_callbacks.c", "lib/nghttp3_conn.c", "lib/nghttp3_conv.c", "lib/nghttp3_frame.c", "lib/nghttp3_gaptr.c", "lib/nghttp3_http.c", "lib/nghttp3_idtr.c", "lib/nghttp3_ksl.c", "lib/nghttp3_map.c", "lib/nghttp3_objalloc.c", "lib/nghttp3_pq.c", "lib/nghttp3_qpack.c", "lib/nghttp3_qpack_huffman.c", "lib/nghttp3_qpack_huffman_data.c", "lib/nghttp3_ratelim.c", "lib/nghttp3_rcbuf.c", "lib/nghttp3_ringbuf.c", "lib/nghttp3_settings.c", "lib/nghttp3_stream.c", "lib/nghttp3_tnode.c", "lib/nghttp3_unreachable.c", "lib/sfparse/sfparse.c"]
 
 [upstream.zlib]
@@ -239,11 +240,13 @@ files = ["src/version.c", "src/agent.c", "src/bcrypt_pbkdf.c", "src/chacha.c", "
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
 commit = "00f2328847648589c0c140df93c35102f2c9238f"
+patch = "patches/nghttp2.patch"
 files = ["lib/nghttp2_version.c", "lib/nghttp2_alpn.c", "lib/nghttp2_buf.c", "lib/nghttp2_callbacks.c", "lib/nghttp2_debug.c", "lib/nghttp2_extpri.c", "lib/nghttp2_frame.c", "lib/nghttp2_hd.c", "lib/nghttp2_hd_huffman.c", "lib/nghttp2_hd_huffman_data.c", "lib/nghttp2_helper.c", "lib/nghttp2_http.c", "lib/nghttp2_map.c", "lib/nghttp2_mem.c", "lib/nghttp2_option.c", "lib/nghttp2_outbound_item.c", "lib/nghttp2_pq.c", "lib/nghttp2_priority_spec.c", "lib/nghttp2_queue.c", "lib/nghttp2_ratelim.c", "lib/nghttp2_rcbuf.c", "lib/nghttp2_session.c", "lib/nghttp2_stream.c", "lib/nghttp2_submit.c", "lib/nghttp2_time.c", "lib/sfparse.c"]
 
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"
 commit = "4f7affe5723648a7ab75dff0e4683e06a83f8460"
+patch = "patches/ngtcp2.patch"
 files = ["lib/ngtcp2_acktr.c", "lib/ngtcp2_addr.c", "lib/ngtcp2_balloc.c", "lib/ngtcp2_bbr.c", "lib/ngtcp2_buf.c", "lib/ngtcp2_callbacks.c", "lib/ngtcp2_cc.c", "lib/ngtcp2_cid.c", "lib/ngtcp2_conn.c", "lib/ngtcp2_conn_info.c", "lib/ngtcp2_conv.c", "lib/ngtcp2_crypto.c", "lib/ngtcp2_dcidtr.c", "lib/ngtcp2_err.c", "lib/ngtcp2_fmt.c", "lib/ngtcp2_frame_chain.c", "lib/ngtcp2_gaptr.c", "lib/ngtcp2_idtr.c", "lib/ngtcp2_ksl.c", "lib/ngtcp2_log.c", "lib/ngtcp2_map.c", "lib/ngtcp2_mem.c", "lib/ngtcp2_objalloc.c", "lib/ngtcp2_opl.c", "lib/ngtcp2_path.c", "lib/ngtcp2_pcg.c", "lib/ngtcp2_pkt.c", "lib/ngtcp2_pmtud.c", "lib/ngtcp2_ppe.c", "lib/ngtcp2_pq.c", "lib/ngtcp2_pv.c", "lib/ngtcp2_qlog.c", "lib/ngtcp2_range.c", "lib/ngtcp2_ratelim.c", "lib/ngtcp2_ringbuf.c", "lib/ngtcp2_rob.c", "lib/ngtcp2_rst.c", "lib/ngtcp2_rtb.c", "lib/ngtcp2_settings.c", "lib/ngtcp2_str.c", "lib/ngtcp2_strm.c", "lib/ngtcp2_transport_params.c", "lib/ngtcp2_unreachable.c", "lib/ngtcp2_vec.c", "lib/ngtcp2_version.c", "lib/ngtcp2_wf.c"]
 
 [upstream.openldap]

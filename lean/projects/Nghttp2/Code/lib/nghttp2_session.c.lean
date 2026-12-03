@@ -2604,7 +2604,11 @@ c_fn static int session_headers_add_pad(nghttp2_session * session, nghttp2_frame
 }
 
 c_fn static size_t session_estimate_headers_payload(nghttp2_session * session, const nghttp2_nv * nva, size_t nvlen, size_t additional) {
-  return nghttp2_hd_deflate_bound(&session->hd_deflater, nva, nvlen) + additional;
+  size_t n = nghttp2_hd_deflate_bound(&session->hd_deflater, nva, nvlen);
+  if (additional > (18446744073709551615UL) - n) {
+    return (18446744073709551615UL);
+  }
+  return n + additional;
 }
 
 c_fn static int session_pack_extension(nghttp2_session * session, nghttp2_bufs * bufs, nghttp2_frame * frame) {
@@ -2612,7 +2616,7 @@ c_fn static int session_pack_extension(nghttp2_session * session, nghttp2_bufs *
   nghttp2_buf * buf;
   size_t buflen;
   size_t framelen;
-  ((void)(sizeof(((session->callbacks.pack_extension_callback2 || session->callbacks.pack_extension_callback) ? 1 : 0))), __c_stmt_expr({ if (session->callbacks.pack_extension_callback2 || session->callbacks.pack_extension_callback) { } else __assert_fail("session->callbacks.pack_extension_callback2 || session->callbacks.pack_extension_callback", __FILE__, 1986, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((session->callbacks.pack_extension_callback2 || session->callbacks.pack_extension_callback) ? 1 : 0))), __c_stmt_expr({ if (session->callbacks.pack_extension_callback2 || session->callbacks.pack_extension_callback) { } else __assert_fail("session->callbacks.pack_extension_callback2 || session->callbacks.pack_extension_callback", __FILE__, 1991, __PRETTY_FUNCTION__); }));
   buf = &bufs->head->buf;
   buflen = nghttp2_min_size(((size_t)((buf)->end - (buf)->last)), 16384);
   if (session->callbacks.pack_extension_callback2) {
@@ -2628,7 +2632,7 @@ c_fn static int session_pack_extension(nghttp2_session * session, nghttp2_bufs *
   }
   framelen = (size_t)rv;
   frame->hd.length = framelen;
-  ((void)(sizeof(((buf->pos == buf->last) ? 1 : 0))), __c_stmt_expr({ if (buf->pos == buf->last) { } else __assert_fail("buf->pos == buf->last", __FILE__, 2010, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((buf->pos == buf->last) ? 1 : 0))), __c_stmt_expr({ if (buf->pos == buf->last) { } else __assert_fail("buf->pos == buf->last", __FILE__, 2015, __PRETTY_FUNCTION__); }));
   buf->last += framelen;
   buf->pos -= 9;
   nghttp2_frame_pack_frame_hd(buf->pos, &frame->hd);
@@ -2648,7 +2652,7 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
       nghttp2_stream * stream;
       stream = nghttp2_session_get_stream(session, frame->hd.stream_id);
       if (stream) {
-        ((void)(sizeof(((stream->item == item) ? 1 : 0))), __c_stmt_expr({ if (stream->item == item) { } else __assert_fail("stream->item == item", __FILE__, 2042, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((stream->item == item) ? 1 : 0))), __c_stmt_expr({ if (stream->item == item) { } else __assert_fail("stream->item == item", __FILE__, 2047, __PRETTY_FUNCTION__); }));
       }
       rv = nghttp2_session_predicate_data_send(session, stream);
       if (rv != 0) {
@@ -2658,10 +2662,10 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
         }
         return rv;
       }
-      ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 2058, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 2063, __PRETTY_FUNCTION__); }));
       next_readmax = nghttp2_session_next_data_read(session, stream);
       if (next_readmax == 0) {
-        ((void)(sizeof(((session->remote_window_size > 0) ? 1 : 0))), __c_stmt_expr({ if (session->remote_window_size > 0) { } else __assert_fail("session->remote_window_size > 0", __FILE__, 2064, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((session->remote_window_size > 0) ? 1 : 0))), __c_stmt_expr({ if (session->remote_window_size > 0) { } else __assert_fail("session->remote_window_size > 0", __FILE__, 2069, __PRETTY_FUNCTION__); }));
         session_defer_stream_item(session, stream, 4U);
         session->aob.item = ((void *)0);
         active_outbound_item_reset(&session->aob, mem);
@@ -2749,7 +2753,7 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
       do {
       } while (0);
       if (frame->headers.cat == NGHTTP2_HCAT_REQUEST) {
-        ((void)(sizeof(((session->last_sent_stream_id < frame->hd.stream_id) ? 1 : 0))), __c_stmt_expr({ if (session->last_sent_stream_id < frame->hd.stream_id) { } else __assert_fail("session->last_sent_stream_id < frame->hd.stream_id", __FILE__, 2188, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((session->last_sent_stream_id < frame->hd.stream_id) ? 1 : 0))), __c_stmt_expr({ if (session->last_sent_stream_id < frame->hd.stream_id) { } else __assert_fail("session->last_sent_stream_id < frame->hd.stream_id", __FILE__, 2193, __PRETTY_FUNCTION__); }));
         session->last_sent_stream_id = frame->hd.stream_id;
       }
       return 0;
@@ -2774,7 +2778,7 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
   case NGHTTP2_SETTINGS:
     {
       if (frame->hd.flags & NGHTTP2_FLAG_ACK) {
-        ((void)(sizeof(((session->obq_flood_counter_ > 0) ? 1 : 0))), __c_stmt_expr({ if (session->obq_flood_counter_ > 0) { } else __assert_fail("session->obq_flood_counter_ > 0", __FILE__, 2222, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((session->obq_flood_counter_ > 0) ? 1 : 0))), __c_stmt_expr({ if (session->obq_flood_counter_ > 0) { } else __assert_fail("session->obq_flood_counter_ > 0", __FILE__, 2227, __PRETTY_FUNCTION__); }));
         .-session->obq_flood_counter_;
         if (session_is_closing(session)) {
           return NGHTTP2_ERR_SESSION_CLOSING;
@@ -2795,7 +2799,7 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
       if (rv != 0) {
         return rv;
       }
-      ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 2253, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 2258, __PRETTY_FUNCTION__); }));
       estimated_payloadlen = session_estimate_headers_payload(session, frame->push_promise.nva, frame->push_promise.nvlen, 0);
       if (estimated_payloadlen > session->max_send_header_block_length) {
         return NGHTTP2_ERR_FRAME_SIZE_ERROR;
@@ -2808,13 +2812,13 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
       if (rv != 0) {
         return rv;
       }
-      ((void)(sizeof(((session->last_sent_stream_id + 2 <= frame->push_promise.promised_stream_id) ? 1 : 0))), __c_stmt_expr({ if (session->last_sent_stream_id + 2 <= frame->push_promise.promised_stream_id) { } else __assert_fail("session->last_sent_stream_id + 2 <= frame->push_promise.promised_stream_id", __FILE__, 2273, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((session->last_sent_stream_id + 2 <= frame->push_promise.promised_stream_id) ? 1 : 0))), __c_stmt_expr({ if (session->last_sent_stream_id + 2 <= frame->push_promise.promised_stream_id) { } else __assert_fail("session->last_sent_stream_id + 2 <= frame->push_promise.promised_stream_id", __FILE__, 2278, __PRETTY_FUNCTION__); }));
       session->last_sent_stream_id = frame->push_promise.promised_stream_id;
       return 0;
     }
   case NGHTTP2_PING:
     if (frame->hd.flags & NGHTTP2_FLAG_ACK) {
-      ((void)(sizeof(((session->obq_flood_counter_ > 0) ? 1 : 0))), __c_stmt_expr({ if (session->obq_flood_counter_ > 0) { } else __assert_fail("session->obq_flood_counter_ > 0", __FILE__, 2280, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((session->obq_flood_counter_ > 0) ? 1 : 0))), __c_stmt_expr({ if (session->obq_flood_counter_ > 0) { } else __assert_fail("session->obq_flood_counter_ > 0", __FILE__, 2285, __PRETTY_FUNCTION__); }));
       .-session->obq_flood_counter_;
     }
   if (session->goaway_flags & 1U) {
@@ -2836,7 +2840,7 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
   nghttp2_frame_pack_window_update(&session->aob.framebufs, &frame->window_update);
   return 0;
   case NGHTTP2_CONTINUATION:
-    ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 2307, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 2312, __PRETTY_FUNCTION__); }));
   return 0;
   default:
     {
@@ -2877,7 +2881,7 @@ c_fn static int session_prep_frame(nghttp2_session * session, nghttp2_outbound_i
           return 0;
         }
       default:
-        ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 2360, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 2365, __PRETTY_FUNCTION__); }));
       return 0;
       }
     }
@@ -2969,7 +2973,7 @@ c_fn static int find_stream_on_goaway_func(void * entry, void * ptr) {
       return 0;
     }
   if (stream->state != NGHTTP2_STREAM_IDLE && (stream->flags & 2U) == 0 && stream->stream_id > arg->last_stream_id) {
-    ((void)(sizeof(((stream->closed_next == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (stream->closed_next == ((void *)0)) { } else __assert_fail("stream->closed_next == NULL", __FILE__, 2475, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((stream->closed_next == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (stream->closed_next == ((void *)0)) { } else __assert_fail("stream->closed_next == NULL", __FILE__, 2480, __PRETTY_FUNCTION__); }));
     if (arg->head) {
       stream->closed_next = arg->head;
       arg->head = stream;
@@ -2986,7 +2990,7 @@ c_fn static int session_close_stream_on_goaway(nghttp2_session * session, int32_
   nghttp2_stream * next_stream;
   nghttp2_close_stream_on_goaway_arg arg = { session, ((void *)0), last_stream_id, incoming };
   rv = nghttp2_map_each(&session->streams, find_stream_on_goaway_func, &arg);
-  ((void)(sizeof(((rv == 0) ? 1 : 0))), __c_stmt_expr({ if (rv == 0) { } else __assert_fail("rv == 0", __FILE__, 2500, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rv == 0) ? 1 : 0))), __c_stmt_expr({ if (rv == 0) { } else __assert_fail("rv == 0", __FILE__, 2505, __PRETTY_FUNCTION__); }));
   stream = arg.head;
   while (stream) {
     next_stream = stream->closed_next;
@@ -3125,7 +3129,7 @@ c_fn static int session_after_frame_sent1(nghttp2_session * session) {
       }
       return 0;
       default:
-        ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 2709, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 2714, __PRETTY_FUNCTION__); }));
       return 0;
       }
     }
@@ -3408,7 +3412,7 @@ c_fn static nghttp2_ssize nghttp2_session_mem_send_internal(nghttp2_session * se
           } else {
             rv = session_after_frame_sent1(session);
             if (rv < 0) {
-              ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3124, __PRETTY_FUNCTION__); }));
+              ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3129, __PRETTY_FUNCTION__); }));
               return rv;
             }
             session_after_frame_sent2(session);
@@ -3455,7 +3459,7 @@ c_fn static nghttp2_ssize nghttp2_session_mem_send_internal(nghttp2_session * se
         pause = (rv == NGHTTP2_ERR_PAUSE);
         rv = session_after_frame_sent1(session);
         if (rv < 0) {
-          ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3190, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3195, __PRETTY_FUNCTION__); }));
           return rv;
         }
         session_after_frame_sent2(session);
@@ -3504,7 +3508,7 @@ c_fn nghttp2_ssize nghttp2_session_mem_send2(nghttp2_session * session, const ui
     }
     rv = session_after_frame_sent1(session);
     if (rv < 0) {
-      ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3259, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3264, __PRETTY_FUNCTION__); }));
       return (nghttp2_ssize)rv;
     }
   }
@@ -3533,6 +3537,9 @@ c_fn int nghttp2_session_send(nghttp2_session * session) {
         framebufs->cur->buf.pos -= datalen;
         return 0;
       }
+      return NGHTTP2_ERR_CALLBACK_FAILURE;
+    }
+    if (sentlen > datalen) {
       return NGHTTP2_ERR_CALLBACK_FAILURE;
     }
     if (sentlen > 0 && session->aob.item) {
@@ -3932,11 +3939,11 @@ c_fn static int inflate_header_block(nghttp2_session * session, nghttp2_frame * 
 
 c_fn static int session_end_stream_headers_received(nghttp2_session * session, nghttp2_frame * frame, nghttp2_stream * stream) {
   int rv;
-  ((void)(sizeof(((frame->hd.type == NGHTTP2_HEADERS) ? 1 : 0))), __c_stmt_expr({ if (frame->hd.type == NGHTTP2_HEADERS) { } else __assert_fail("frame->hd.type == NGHTTP2_HEADERS", __FILE__, 3906, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((frame->hd.type == NGHTTP2_HEADERS) ? 1 : 0))), __c_stmt_expr({ if (frame->hd.type == NGHTTP2_HEADERS) { } else __assert_fail("frame->hd.type == NGHTTP2_HEADERS", __FILE__, 3915, __PRETTY_FUNCTION__); }));
   if (session->server && session_enforce_http_messaging(session) && frame->headers.cat == NGHTTP2_HCAT_REQUEST && !(stream->flags & 32U) && (stream->http_flags & 65536U)) {
     rv = session_update_stream_priority(session, stream, stream->http_extpri);
     if (rv != 0) {
-      ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3914, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 3923, __PRETTY_FUNCTION__); }));
       return rv;
     }
   }
@@ -3977,7 +3984,7 @@ c_fn static int session_after_header_block_received(nghttp2_session * session) {
     if (frame->hd.type == NGHTTP2_PUSH_PROMISE) {
       rv = nghttp2_http_on_request_headers(subject_stream, frame);
     } else {
-      ((void)(sizeof(((frame->hd.type == NGHTTP2_HEADERS) ? 1 : 0))), __c_stmt_expr({ if (frame->hd.type == NGHTTP2_HEADERS) { } else __assert_fail("frame->hd.type == NGHTTP2_HEADERS", __FILE__, 3974, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((frame->hd.type == NGHTTP2_HEADERS) ? 1 : 0))), __c_stmt_expr({ if (frame->hd.type == NGHTTP2_HEADERS) { } else __assert_fail("frame->hd.type == NGHTTP2_HEADERS", __FILE__, 3983, __PRETTY_FUNCTION__); }));
       switch (frame->headers.cat) {
       case NGHTTP2_HCAT_REQUEST:
         rv = nghttp2_http_on_request_headers(stream, frame);
@@ -3988,14 +3995,14 @@ c_fn static int session_after_header_block_received(nghttp2_session * session) {
       break;
       case NGHTTP2_HCAT_HEADERS:
         if (stream->http_flags & 16384U) {
-          ((void)(sizeof(((!session->server) ? 1 : 0))), __c_stmt_expr({ if (!session->server) { } else __assert_fail("!session->server", __FILE__, 3985, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((!session->server) ? 1 : 0))), __c_stmt_expr({ if (!session->server) { } else __assert_fail("!session->server", __FILE__, 3994, __PRETTY_FUNCTION__); }));
           rv = nghttp2_http_on_response_headers(stream);
         } else {
           rv = nghttp2_http_on_trailer_headers(stream, frame);
         }
       break;
       default:
-        ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 3992, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 4001, __PRETTY_FUNCTION__); }));
       }
       if (rv == 0 && (frame->hd.flags & NGHTTP2_FLAG_END_STREAM)) {
         rv = nghttp2_http_on_remote_end_stream(stream);
@@ -4047,7 +4054,7 @@ c_fn int nghttp2_session_on_request_headers_received(nghttp2_session * session, 
     }
     return NGHTTP2_ERR_IGN_HEADER_BLOCK;
   }
-  ((void)(sizeof(((session->server) ? 1 : 0))), __c_stmt_expr({ if (session->server) { } else __assert_fail("session->server", __FILE__, 4067, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((session->server) ? 1 : 0))), __c_stmt_expr({ if (session->server) { } else __assert_fail("session->server", __FILE__, 4076, __PRETTY_FUNCTION__); }));
   if (!session_is_new_peer_stream_id(session, frame->hd.stream_id)) {
     if (frame->hd.stream_id == 0 || nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)) {
       return session_inflate_handle_invalid_connection(session, frame, NGHTTP2_ERR_PROTO, "request HEADERS: invalid stream_id");
@@ -4092,7 +4099,7 @@ c_fn int nghttp2_session_on_request_headers_received(nghttp2_session * session, 
 
 c_fn int nghttp2_session_on_response_headers_received(nghttp2_session * session, nghttp2_frame * frame, nghttp2_stream * stream) {
   int rv;
-  ((void)(sizeof(((stream->state == NGHTTP2_STREAM_OPENING && nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)) ? 1 : 0))), __c_stmt_expr({ if (stream->state == NGHTTP2_STREAM_OPENING && nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)) { } else __assert_fail("stream->state == NGHTTP2_STREAM_OPENING && nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)", __FILE__, 4163, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream->state == NGHTTP2_STREAM_OPENING && nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)) ? 1 : 0))), __c_stmt_expr({ if (stream->state == NGHTTP2_STREAM_OPENING && nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)) { } else __assert_fail("stream->state == NGHTTP2_STREAM_OPENING && nghttp2_session_is_my_stream_id(session, frame->hd.stream_id)", __FILE__, 4172, __PRETTY_FUNCTION__); }));
   if (frame->hd.stream_id == 0) {
     return session_inflate_handle_invalid_connection(session, frame, NGHTTP2_ERR_PROTO, "response HEADERS: stream_id == 0");
   }
@@ -4109,7 +4116,7 @@ c_fn int nghttp2_session_on_response_headers_received(nghttp2_session * session,
 
 c_fn int nghttp2_session_on_push_response_headers_received(nghttp2_session * session, nghttp2_frame * frame, nghttp2_stream * stream) {
   int rv = 0;
-  ((void)(sizeof(((stream->state == NGHTTP2_STREAM_RESERVED) ? 1 : 0))), __c_stmt_expr({ if (stream->state == NGHTTP2_STREAM_RESERVED) { } else __assert_fail("stream->state == NGHTTP2_STREAM_RESERVED", __FILE__, 4192, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream->state == NGHTTP2_STREAM_RESERVED) ? 1 : 0))), __c_stmt_expr({ if (stream->state == NGHTTP2_STREAM_RESERVED) { } else __assert_fail("stream->state == NGHTTP2_STREAM_RESERVED", __FILE__, 4201, __PRETTY_FUNCTION__); }));
   if (frame->hd.stream_id == 0) {
     return session_inflate_handle_invalid_connection(session, frame, NGHTTP2_ERR_PROTO, "push response HEADERS: stream_id == 0");
   }
@@ -4492,7 +4499,7 @@ c_fn static int session_process_settings_frame(nghttp2_session * session) {
           break;
         }
       }
-      ((void)(sizeof(((i < iframe->niv) ? 1 : 0))), __c_stmt_expr({ if (i < iframe->niv) { } else __assert_fail("i < iframe->niv", __FILE__, 4807, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((i < iframe->niv) ? 1 : 0))), __c_stmt_expr({ if (i < iframe->niv) { } else __assert_fail("i < iframe->niv", __FILE__, 4816, __PRETTY_FUNCTION__); }));
       if (min_header_size_entry.value != iframe->iv[i].value) {
         iframe->iv[iframe->niv++] = iframe->iv[i];
         iframe->iv[i] = min_header_size_entry;
@@ -4713,7 +4720,7 @@ c_fn int nghttp2_session_on_priority_update_received(nghttp2_session * session, 
   nghttp2_stream * stream;
   nghttp2_extpri extpri;
   int rv;
-  ((void)(sizeof(((session->server) ? 1 : 0))), __c_stmt_expr({ if (session->server) { } else __assert_fail("session->server", __FILE__, 5148, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((session->server) ? 1 : 0))), __c_stmt_expr({ if (session->server) { } else __assert_fail("session->server", __FILE__, 5157, __PRETTY_FUNCTION__); }));
   priority_update = frame->ext.payload;
   if (frame->hd.stream_id != 0) {
     return session_handle_invalid_connection(session, frame, NGHTTP2_ERR_PROTO, "PRIORITY_UPDATE: stream_id == 0");
@@ -5121,7 +5128,7 @@ c_fn static nghttp2_ssize session_mem_recv(nghttp2_session * session, const uint
   size_t pri_fieldlen;
   nghttp2_mem * mem;
   if (in == ((void *)0)) {
-    ((void)(sizeof(((inlen == 0) ? 1 : 0))), __c_stmt_expr({ if (inlen == 0) { } else __assert_fail("inlen == 0", __FILE__, 5783, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((inlen == 0) ? 1 : 0))), __c_stmt_expr({ if (inlen == 0) { } else __assert_fail("inlen == 0", __FILE__, 5792, __PRETTY_FUNCTION__); }));
     in = static_in;
   }
   first = in;
@@ -5935,7 +5942,7 @@ c_fn static nghttp2_ssize session_mem_recv(nghttp2_session * session, const uint
     if (nghttp2_is_fatal(rv)) {
       return rv;
     }
-    ((void)(sizeof(((iframe->state == NGHTTP2_IB_IGN_ALL) ? 1 : 0))), __c_stmt_expr({ if (iframe->state == NGHTTP2_IB_IGN_ALL) { } else __assert_fail("iframe->state == NGHTTP2_IB_IGN_ALL", __FILE__, 6955, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((iframe->state == NGHTTP2_IB_IGN_ALL) ? 1 : 0))), __c_stmt_expr({ if (iframe->state == NGHTTP2_IB_IGN_ALL) { } else __assert_fail("iframe->state == NGHTTP2_IB_IGN_ALL", __FILE__, 6964, __PRETTY_FUNCTION__); }));
     return (nghttp2_ssize)inlen;
     case NGHTTP2_IB_READ_SETTINGS:
       do {
@@ -5976,7 +5983,7 @@ c_fn static nghttp2_ssize session_mem_recv(nghttp2_session * session, const uint
     do {
     } while (0);
     if (iframe->payloadleft) {
-      ((void)(sizeof(((((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) { } else __assert_fail("nghttp2_buf_avail(&iframe->lbuf) > 0", __FILE__, 7009, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) { } else __assert_fail("nghttp2_buf_avail(&iframe->lbuf) > 0", __FILE__, 7018, __PRETTY_FUNCTION__); }));
       break;
     }
     rv = session_process_goaway_frame(session);
@@ -6233,7 +6240,7 @@ c_fn static nghttp2_ssize session_mem_recv(nghttp2_session * session, const uint
     do {
     } while (0);
     if (iframe->payloadleft) {
-      ((void)(sizeof(((((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) { } else __assert_fail("nghttp2_buf_avail(&iframe->lbuf) > 0", __FILE__, 7385, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) { } else __assert_fail("nghttp2_buf_avail(&iframe->lbuf) > 0", __FILE__, 7394, __PRETTY_FUNCTION__); }));
       break;
     }
     rv = session_process_altsvc_frame(session);
@@ -6257,7 +6264,7 @@ c_fn static nghttp2_ssize session_mem_recv(nghttp2_session * session, const uint
     do {
     } while (0);
     if (iframe->payloadleft) {
-      ((void)(sizeof(((((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) { } else __assert_fail("nghttp2_buf_avail(&iframe->lbuf) > 0", __FILE__, 7418, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((&iframe->lbuf)->end - (&iframe->lbuf)->last)) > 0) { } else __assert_fail("nghttp2_buf_avail(&iframe->lbuf) > 0", __FILE__, 7427, __PRETTY_FUNCTION__); }));
       break;
     }
     rv = session_process_origin_frame(session);
@@ -6275,7 +6282,7 @@ c_fn static nghttp2_ssize session_mem_recv(nghttp2_session * session, const uint
     }
     busy = 0;
   }
-  ((void)(sizeof(((in == last) ? 1 : 0))), __c_stmt_expr({ if (in == last) { } else __assert_fail("in == last", __FILE__, 7445, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((in == last) ? 1 : 0))), __c_stmt_expr({ if (in == last) { } else __assert_fail("in == last", __FILE__, 7454, __PRETTY_FUNCTION__); }));
   return (nghttp2_ssize)(in - first);
 }
 
@@ -6301,7 +6308,7 @@ c_fn int nghttp2_session_recv(nghttp2_session * session) {
       if (proclen < 0) {
         return (int)proclen;
       }
-      ((void)(sizeof(((proclen == readlen) ? 1 : 0))), __c_stmt_expr({ if (proclen == readlen) { } else __assert_fail("proclen == readlen", __FILE__, 7478, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((proclen == readlen) ? 1 : 0))), __c_stmt_expr({ if (proclen == readlen) { } else __assert_fail("proclen == readlen", __FILE__, 7487, __PRETTY_FUNCTION__); }));
     } else
       if (readlen == 0 || readlen == NGHTTP2_ERR_WOULDBLOCK) {
         return 0;
@@ -6490,7 +6497,7 @@ c_fn int nghttp2_session_add_settings(nghttp2_session * session, uint8_t flags, 
   if ((flags & NGHTTP2_FLAG_ACK) == 0) {
     rv = inflight_settings_new(&inflight_settings, iv, niv, mem);
     if (rv != 0) {
-      ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 7756, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 7765, __PRETTY_FUNCTION__); }));
       nghttp2_mem_free(mem, iv_copy);
       nghttp2_mem_free(mem, item);
       return rv;
@@ -6501,7 +6508,7 @@ c_fn int nghttp2_session_add_settings(nghttp2_session * session, uint8_t flags, 
   nghttp2_frame_settings_init(&frame->settings, flags, iv_copy, niv);
   rv = nghttp2_session_add_item(session, item);
   if (rv != 0) {
-    ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 7771, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((nghttp2_is_fatal(rv)) ? 1 : 0))), __c_stmt_expr({ if (nghttp2_is_fatal(rv)) { } else __assert_fail("nghttp2_is_fatal(rv)", __FILE__, 7780, __PRETTY_FUNCTION__); }));
     inflight_settings_del(inflight_settings, mem);
     nghttp2_frame_settings_free(&frame->settings, mem);
     nghttp2_mem_free(mem, item);
@@ -6551,7 +6558,7 @@ c_fn int nghttp2_session_pack_data(nghttp2_session * session, nghttp2_bufs * buf
   nghttp2_ssize padded_payloadlen;
   nghttp2_buf * buf;
   size_t max_payloadlen;
-  ((void)(sizeof(((bufs->head == bufs->cur) ? 1 : 0))), __c_stmt_expr({ if (bufs->head == bufs->cur) { } else __assert_fail("bufs->head == bufs->cur", __FILE__, 7839, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bufs->head == bufs->cur) ? 1 : 0))), __c_stmt_expr({ if (bufs->head == bufs->cur) { } else __assert_fail("bufs->head == bufs->cur", __FILE__, 7848, __PRETTY_FUNCTION__); }));
   buf = &bufs->cur->buf;
   if (session->callbacks.read_length_callback2 || session->callbacks.read_length_callback) {
     if (session->callbacks.read_length_callback2) {
@@ -6576,13 +6583,13 @@ c_fn int nghttp2_session_pack_data(nghttp2_session * session, nghttp2_bufs * buf
         do {
         } while (0);
       } else {
-        ((void)(sizeof(((&session->aob.framebufs == bufs) ? 1 : 0))), __c_stmt_expr({ if (&session->aob.framebufs == bufs) { } else __assert_fail("&session->aob.framebufs == bufs", __FILE__, 7882, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((&session->aob.framebufs == bufs) ? 1 : 0))), __c_stmt_expr({ if (&session->aob.framebufs == bufs) { } else __assert_fail("&session->aob.framebufs == bufs", __FILE__, 7891, __PRETTY_FUNCTION__); }));
         buf = &bufs->cur->buf;
       }
     }
     datamax = (size_t)payloadlen;
   }
-  ((void)(sizeof(((((size_t)((buf)->end - (buf)->last)) >= datamax) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((buf)->end - (buf)->last)) >= datamax) { } else __assert_fail("nghttp2_buf_avail(buf) >= datamax", __FILE__, 7891, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((size_t)((buf)->end - (buf)->last)) >= datamax) ? 1 : 0))), __c_stmt_expr({ if (((size_t)((buf)->end - (buf)->last)) >= datamax) { } else __assert_fail("nghttp2_buf_avail(buf) >= datamax", __FILE__, 7900, __PRETTY_FUNCTION__); }));
   data_flags = NGHTTP2_DATA_FLAG_NONE;
   switch (aux_data->dpw.version) {
   case 1:
@@ -6592,7 +6599,7 @@ c_fn int nghttp2_session_pack_data(nghttp2_session * session, nghttp2_bufs * buf
     payloadlen = aux_data->dpw.data_prd.v2.read_callback(session, frame->hd.stream_id, buf->pos, datamax, &data_flags, &aux_data->dpw.data_prd.v2.source, session->user_data);
   break;
   default:
-    ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 7908, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 7917, __PRETTY_FUNCTION__); }));
   abort();
   }
   if (payloadlen == NGHTTP2_ERR_DEFERRED || payloadlen == NGHTTP2_ERR_TEMPORAL_CALLBACK_FAILURE || payloadlen == NGHTTP2_ERR_PAUSE) {
@@ -6777,7 +6784,7 @@ c_fn uint32_t nghttp2_session_get_remote_settings(nghttp2_session * session, ngh
   case NGHTTP2_SETTINGS_NO_RFC7540_PRIORITIES:
     return session->remote_settings.no_rfc7540_priorities;
   }
-  ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 8173, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 8182, __PRETTY_FUNCTION__); }));
   abort();
 }
 
@@ -6800,7 +6807,7 @@ c_fn uint32_t nghttp2_session_get_local_settings(nghttp2_session * session, nght
   case NGHTTP2_SETTINGS_NO_RFC7540_PRIORITIES:
     return session->local_settings.no_rfc7540_priorities;
   }
-  ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 8198, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", __FILE__, 8207, __PRETTY_FUNCTION__); }));
   abort();
 }
 
@@ -6864,7 +6871,7 @@ c_fn int nghttp2_session_upgrade(nghttp2_session * session, const uint8_t * sett
     return rv;
   }
   stream = nghttp2_session_get_stream(session, 1);
-  ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 8289, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 8298, __PRETTY_FUNCTION__); }));
   stream->http_flags |= 1024U;
   return 0;
 }
@@ -6877,7 +6884,7 @@ c_fn int nghttp2_session_upgrade2(nghttp2_session * session, const uint8_t * set
     return rv;
   }
   stream = nghttp2_session_get_stream(session, 1);
-  ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 8318, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream) ? 1 : 0))), __c_stmt_expr({ if (stream) { } else __assert_fail("stream", __FILE__, 8327, __PRETTY_FUNCTION__); }));
   if (head_request) {
     stream->http_flags |= 256U;
   }

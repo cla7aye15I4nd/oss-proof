@@ -1680,8 +1680,9 @@ c_fn nghttp3_ssize nghttp3_conn_read_stream2(nghttp3_conn * conn, int64_t stream
   nghttp3_stream * stream;
   size_t bidi_nproc;
   int rv;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 522, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 523, __PRETTY_FUNCTION__); }));
+  if (stream_id < 0 || stream_id > (int64_t)((1ULL << 62) - 1)) {
+    return -101;
+  }
   stream = nghttp3_conn_find_stream(conn, stream_id);
   if (stream == ((void *)0)) {
     if (conn->server) {
@@ -1741,9 +1742,9 @@ c_fn nghttp3_ssize nghttp3_conn_read_stream2(nghttp3_conn * conn, int64_t stream
       }
   } else
     if (conn->server) {
-      ((void)(sizeof(((nghttp3_client_stream_bidi(stream_id) || nghttp3_client_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream_id) || nghttp3_client_stream_uni(stream_id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream_id) || nghttp3_client_stream_uni(stream_id)", __FILE__, 614, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nghttp3_client_stream_bidi(stream_id) || nghttp3_client_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream_id) || nghttp3_client_stream_uni(stream_id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream_id) || nghttp3_client_stream_uni(stream_id)", __FILE__, 615, __PRETTY_FUNCTION__); }));
     } else {
-      ((void)(sizeof(((nghttp3_client_stream_bidi(stream_id) || nghttp3_server_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream_id) || nghttp3_server_stream_uni(stream_id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream_id) || nghttp3_server_stream_uni(stream_id)", __FILE__, 617, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((nghttp3_client_stream_bidi(stream_id) || nghttp3_server_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream_id) || nghttp3_server_stream_uni(stream_id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream_id) || nghttp3_server_stream_uni(stream_id)", __FILE__, 618, __PRETTY_FUNCTION__); }));
     }
   if (srclen == 0 && !fin) {
     return 0;
@@ -1762,7 +1763,7 @@ c_fn static nghttp3_ssize conn_read_type(nghttp3_conn * conn, nghttp3_stream * s
   nghttp3_varint_read_state * rvint = &rstate->rvint;
   nghttp3_ssize nread;
   uint64_t stream_type;
-  ((void)(sizeof(((srclen) ? 1 : 0))), __c_stmt_expr({ if (srclen) { } else __assert_fail("srclen", __FILE__, 644, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((srclen) ? 1 : 0))), __c_stmt_expr({ if (srclen) { } else __assert_fail("srclen", __FILE__, 645, __PRETTY_FUNCTION__); }));
   nread = nghttp3_read_varint(rvint, src, src + srclen, fin);
   if (nread < 0) {
     return -606;
@@ -1811,7 +1812,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_uni(nghttp3_conn * conn, nghttp3_stream * s
   nghttp3_ssize nread = 0;
   nghttp3_ssize nconsumed = 0;
   int rv;
-  ((void)(sizeof(((srclen || fin) ? 1 : 0))), __c_stmt_expr({ if (srclen || fin) { } else __assert_fail("srclen || fin", __FILE__, 704, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((srclen || fin) ? 1 : 0))), __c_stmt_expr({ if (srclen || fin) { } else __assert_fail("srclen || fin", __FILE__, 705, __PRETTY_FUNCTION__); }));
   if (!(stream->flags & 1U)) {
     if (srclen == 0 && fin) {
       if (stream->rstate.rvint.left) {
@@ -1827,7 +1828,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_uni(nghttp3_conn * conn, nghttp3_stream * s
       return (int)nread;
     }
     if (!(stream->flags & 1U)) {
-      ((void)(sizeof((((size_t)nread == srclen) ? 1 : 0))), __c_stmt_expr({ if ((size_t)nread == srclen) { } else __assert_fail("(size_t)nread == srclen", __FILE__, 729, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof((((size_t)nread == srclen) ? 1 : 0))), __c_stmt_expr({ if ((size_t)nread == srclen) { } else __assert_fail("(size_t)nread == srclen", __FILE__, 730, __PRETTY_FUNCTION__); }));
       return (nghttp3_ssize)srclen;
     }
     src += nread;
@@ -1870,7 +1871,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_uni(nghttp3_conn * conn, nghttp3_stream * s
     nconsumed = (nghttp3_ssize)srclen;
   break;
   default:
-    nghttp3_unreachable_fail("nghttp3_conn.c", 779, __func__);
+    nghttp3_unreachable_fail("nghttp3_conn.c", 780, __func__);
   }
   if (nconsumed < 0) {
     return nconsumed;
@@ -1899,12 +1900,12 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
   size_t len;
   const uint8_t * pri_field_value = ((void *)0);
   size_t pri_field_valuelen = 0;
-  ((void)(sizeof(((srclen) ? 1 : 0))), __c_stmt_expr({ if (srclen) { } else __assert_fail("srclen", __FILE__, 813, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((srclen) ? 1 : 0))), __c_stmt_expr({ if (srclen) { } else __assert_fail("srclen", __FILE__, 814, __PRETTY_FUNCTION__); }));
   for (; p != end || busy; ) {
     busy = 0;
     switch (rstate->state) {
     case NGHTTP3_CTRL_STREAM_STATE_FRAME_TYPE:
-      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 819, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 820, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, end, 0);
     if (nread < 0) {
       return -606;
@@ -1921,7 +1922,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
       return (nghttp3_ssize)nconsumed;
     }
     case NGHTTP3_CTRL_STREAM_STATE_FRAME_LENGTH:
-      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 839, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 840, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, end, 0);
     if (nread < 0) {
       return -602;
@@ -2036,7 +2037,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
           return (nghttp3_ssize)nconsumed;
         }
         len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-        ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 980, __PRETTY_FUNCTION__); }));
+        ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 981, __PRETTY_FUNCTION__); }));
         nread = nghttp3_read_varint(rvint, p, p + len, frame_fin(rstate, len));
         if (nread < 0) {
           return -602;
@@ -2079,7 +2080,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     break;
     case NGHTTP3_CTRL_STREAM_STATE_SETTINGS_ID:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1031, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1032, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, p + len, frame_fin(rstate, len));
     if (nread < 0) {
       return -602;
@@ -2101,7 +2102,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     }
     case NGHTTP3_CTRL_STREAM_STATE_SETTINGS_VALUE:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1058, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1059, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, p + len, frame_fin(rstate, len));
     if (nread < 0) {
       return -602;
@@ -2130,7 +2131,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     break;
     case NGHTTP3_CTRL_STREAM_STATE_GOAWAY:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1092, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1093, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, p + len, frame_fin(rstate, len));
     if (nread < 0) {
       return -602;
@@ -2163,7 +2164,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     break;
     case NGHTTP3_CTRL_STREAM_STATE_MAX_PUSH_ID:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1137, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1138, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, p + len, frame_fin(rstate, len));
     if (nread < 0) {
       return -602;
@@ -2186,7 +2187,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     break;
     case NGHTTP3_CTRL_STREAM_STATE_PRIORITY_UPDATE_PRI_ELEM_ID:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1171, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1172, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, p + len, frame_fin(rstate, len));
     if (nread < 0) {
       return -602;
@@ -2219,12 +2220,12 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     }
     case NGHTTP3_CTRL_STREAM_STATE_PRIORITY_UPDATE:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1221, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1222, __PRETTY_FUNCTION__); }));
     if (conn->rx.pri_fieldbuflen == 0 && rstate->left == len) {
       pri_field_value = p;
       pri_field_valuelen = len;
     } else {
-      ((void)(sizeof(((len + conn->rx.pri_fieldbuflen <= (sizeof((conn->rx.pri_fieldbuf)))) ? 1 : 0))), __c_stmt_expr({ if (len + conn->rx.pri_fieldbuflen <= (sizeof((conn->rx.pri_fieldbuf)))) { } else __assert_fail("len + conn->rx.pri_fieldbuflen <= sizeof(conn->rx.pri_fieldbuf)", __FILE__, 1227, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((len + conn->rx.pri_fieldbuflen <= (sizeof((conn->rx.pri_fieldbuf)))) ? 1 : 0))), __c_stmt_expr({ if (len + conn->rx.pri_fieldbuflen <= (sizeof((conn->rx.pri_fieldbuf)))) { } else __assert_fail("len + conn->rx.pri_fieldbuflen <= sizeof(conn->rx.pri_fieldbuf)", __FILE__, 1228, __PRETTY_FUNCTION__); }));
       memcpy(conn->rx.pri_fieldbuf + conn->rx.pri_fieldbuflen, p, len);
       conn->rx.pri_fieldbuflen += len;
       if (rstate->left == len) {
@@ -2250,7 +2251,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     break;
     case NGHTTP3_CTRL_STREAM_STATE_ORIGIN_ORIGIN_LEN:
       len = (size_t)nghttp3_min_unsigned_long_int((rstate->left), ((uint64_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1267, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1268, __PRETTY_FUNCTION__); }));
     for (; ; ) {
       nread = 0;
       for (; conn->rx.originlen_offset < (sizeof((conn->rx.originlen))) && (size_t)nread < len; ++conn->rx.originlen_offset, ++nread) {
@@ -2310,7 +2311,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     break;
     case NGHTTP3_CTRL_STREAM_STATE_ORIGIN_ASCII_ORIGIN:
       len = nghttp3_min_unsigned_long_int((conn->rx.originlen - conn->rx.originbuflen), ((size_t)(end - p)));
-    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1362, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((len > 0) ? 1 : 0))), __c_stmt_expr({ if (len > 0) { } else __assert_fail("len > 0", __FILE__, 1363, __PRETTY_FUNCTION__); }));
     memcpy(conn->rx.originbuf + conn->rx.originbuflen, p, len);
     conn->rx.originbuflen += len;
     p += len;
@@ -2345,7 +2346,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_control(nghttp3_conn * conn, nghttp3_stream
     nghttp3_stream_read_state_reset(rstate);
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_conn.c", 1409, __func__);
+      nghttp3_unreachable_fail("nghttp3_conn.c", 1410, __func__);
     }
   }
   return (nghttp3_ssize)nconsumed;
@@ -2361,7 +2362,7 @@ c_fn static int conn_delete_stream(nghttp3_conn * conn, nghttp3_stream * stream,
   if (stream->qpack_blocked_pe.index != (18446744073709551615UL)) {
     nghttp3_conn_qpack_blocked_streams_remove(conn, stream);
     if (stream->flags & 512U) {
-      ((void)(sizeof(((conn->qpack_blocked_streams_cancelled > 0) ? 1 : 0))), __c_stmt_expr({ if (conn->qpack_blocked_streams_cancelled > 0) { } else __assert_fail("conn->qpack_blocked_streams_cancelled > 0", __FILE__, 1432, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((conn->qpack_blocked_streams_cancelled > 0) ? 1 : 0))), __c_stmt_expr({ if (conn->qpack_blocked_streams_cancelled > 0) { } else __assert_fail("conn->qpack_blocked_streams_cancelled > 0", __FILE__, 1433, __PRETTY_FUNCTION__); }));
       .-conn->qpack_blocked_streams_cancelled;
     }
     rv = nghttp3_qpack_decoder_cancel_stream(&conn->qdec, stream->node.id);
@@ -2390,11 +2391,11 @@ c_fn static int conn_delete_stream(nghttp3_conn * conn, nghttp3_stream * stream,
     }
   nghttp3_conn_unschedule_stream(conn, stream);
   if (conn->server && nghttp3_client_stream_bidi(stream->node.id)) {
-    ((void)(sizeof(((conn->remote.bidi.num_streams > 0) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.bidi.num_streams > 0) { } else __assert_fail("conn->remote.bidi.num_streams > 0", __FILE__, 1476, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->remote.bidi.num_streams > 0) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.bidi.num_streams > 0) { } else __assert_fail("conn->remote.bidi.num_streams > 0", __FILE__, 1477, __PRETTY_FUNCTION__); }));
     .-conn->remote.bidi.num_streams;
   }
   rv = nghttp3_map_remove(&conn->streams, (nghttp3_map_key_type)stream->node.id);
-  ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1484, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1485, __PRETTY_FUNCTION__); }));
   nghttp3_stream_del(stream);
   return 0;
 }
@@ -2405,13 +2406,13 @@ c_fn static int conn_process_blocked_stream_data(nghttp3_conn * conn, nghttp3_st
   nghttp3_ssize nconsumed;
   int rv;
   size_t len;
-  ((void)(sizeof(((nghttp3_client_stream_bidi(stream->node.id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream->node.id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream->node.id)", __FILE__, 1500, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((nghttp3_client_stream_bidi(stream->node.id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream->node.id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream->node.id)", __FILE__, 1501, __PRETTY_FUNCTION__); }));
   if (nghttp3_ringbuf_len(&stream->inq) == 0) {
     nconsumed = nghttp3_conn_read_bidi(conn, &nproc, stream, ((void *)0), 0, (stream->flags & 32U) != 0, ts);
     if (nconsumed < 0) {
       return (int)nconsumed;
     }
-    ((void)(sizeof(((0 == nconsumed) ? 1 : 0))), __c_stmt_expr({ if (0 == nconsumed) { } else __assert_fail("0 == nconsumed", __FILE__, 1514, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((0 == nconsumed) ? 1 : 0))), __c_stmt_expr({ if (0 == nconsumed) { } else __assert_fail("0 == nconsumed", __FILE__, 1515, __PRETTY_FUNCTION__); }));
   } else {
     for (; ; ) {
       len = nghttp3_ringbuf_len(&stream->inq);
@@ -2438,7 +2439,7 @@ c_fn static int conn_process_blocked_stream_data(nghttp3_conn * conn, nghttp3_st
     }
   }
   if (!(stream->flags & 16U) && (stream->flags & 64U)) {
-    ((void)(sizeof(((stream->qpack_blocked_pe.index == (18446744073709551615UL)) ? 1 : 0))), __c_stmt_expr({ if (stream->qpack_blocked_pe.index == (18446744073709551615UL)) { } else __assert_fail("stream->qpack_blocked_pe.index == NGHTTP3_PQ_BAD_INDEX", __FILE__, 1551, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((stream->qpack_blocked_pe.index == (18446744073709551615UL)) ? 1 : 0))), __c_stmt_expr({ if (stream->qpack_blocked_pe.index == (18446744073709551615UL)) { } else __assert_fail("stream->qpack_blocked_pe.index == NGHTTP3_PQ_BAD_INDEX", __FILE__, 1552, __PRETTY_FUNCTION__); }));
     return conn_delete_stream(conn, stream, stream->close_flags, stream->close_rx_app_error_code, stream->close_tx_app_error_code);
   }
   return 0;
@@ -2460,7 +2461,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_qpack_encoder(nghttp3_conn * conn, const ui
     stream->qpack_blocked_pe.index = (18446744073709551615UL);
     stream->flags &= (uint16_t)~16U;
     if (stream->flags & 512U) {
-      ((void)(sizeof(((conn->qpack_blocked_streams_cancelled > 0) ? 1 : 0))), __c_stmt_expr({ if (conn->qpack_blocked_streams_cancelled > 0) { } else __assert_fail("conn->qpack_blocked_streams_cancelled > 0", __FILE__, 1586, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((conn->qpack_blocked_streams_cancelled > 0) ? 1 : 0))), __c_stmt_expr({ if (conn->qpack_blocked_streams_cancelled > 0) { } else __assert_fail("conn->qpack_blocked_streams_cancelled > 0", __FILE__, 1587, __PRETTY_FUNCTION__); }));
       .-conn->qpack_blocked_streams_cancelled;
     }
     rv = conn_process_blocked_stream_data(conn, stream, ts);
@@ -2480,7 +2481,7 @@ c_fn static nghttp3_tnode * stream_get_sched_node(nghttp3_stream * stream) {
 }
 
 c_fn static int conn_update_stream_priority(nghttp3_conn * conn, nghttp3_stream * stream, const nghttp3_pri * pri) {
-  ((void)(sizeof(((nghttp3_client_stream_bidi(stream->node.id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream->node.id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream->node.id)", __FILE__, 1613, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((nghttp3_client_stream_bidi(stream->node.id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream->node.id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream->node.id)", __FILE__, 1614, __PRETTY_FUNCTION__); }));
   if (nghttp3_pri_eq(&stream->node.pri, pri)) {
     return 0;
   }
@@ -2530,7 +2531,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
     busy = 0;
     switch (rstate->state) {
     case NGHTTP3_REQ_STREAM_STATE_FRAME_TYPE:
-      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 1682, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 1683, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, end, fin);
     if (nread < 0) {
       return -606;
@@ -2547,7 +2548,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
       goto almost_done;
     }
     case NGHTTP3_REQ_STREAM_STATE_FRAME_LENGTH:
-      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 1702, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((end - p > 0) ? 1 : 0))), __c_stmt_expr({ if (end - p > 0) { } else __assert_fail("end - p > 0", __FILE__, 1703, __PRETTY_FUNCTION__); }));
     nread = nghttp3_read_varint(rvint, p, end, fin);
     if (nread < 0) {
       return -602;
@@ -2567,7 +2568,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
     }
     if (rstate->left == 0) {
       rv = nghttp3_stream_transit_rx_http_state(stream, NGHTTP3_HTTP_EVENT_DATA_END);
-      ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1728, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1729, __PRETTY_FUNCTION__); }));
       nghttp3_stream_read_state_reset(rstate);
       break;
     }
@@ -2584,7 +2585,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
         return rv;
       }
       rv = nghttp3_stream_transit_rx_http_state(stream, NGHTTP3_HTTP_EVENT_HEADERS_END);
-      ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1749, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1750, __PRETTY_FUNCTION__); }));
       nghttp3_stream_read_state_reset(rstate);
       break;
     }
@@ -2598,7 +2599,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
       rv = conn_call_begin_trailers(conn, stream);
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_conn.c", 1765, __func__);
+      nghttp3_unreachable_fail("nghttp3_conn.c", 1766, __func__);
     }
     if (rv != 0) {
       return rv;
@@ -2638,7 +2639,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
       goto almost_done;
     }
     rv = nghttp3_stream_transit_rx_http_state(stream, NGHTTP3_HTTP_EVENT_DATA_END);
-    ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1813, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1814, __PRETTY_FUNCTION__); }));
     nghttp3_stream_read_state_reset(rstate);
     break;
     case NGHTTP3_REQ_STREAM_STATE_HEADERS:
@@ -2683,7 +2684,7 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
       rv = 0;
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_conn.c", 1868, __func__);
+      nghttp3_unreachable_fail("nghttp3_conn.c", 1869, __func__);
     }
     if (rv != 0) {
       return rv;
@@ -2704,13 +2705,13 @@ c_fn nghttp3_ssize nghttp3_conn_read_bidi(nghttp3_conn * conn, size_t * pnproc, 
       rv = conn_call_end_trailers(conn, stream, p == end && fin);
     break;
     default:
-      nghttp3_unreachable_fail("nghttp3_conn.c", 1897, __func__);
+      nghttp3_unreachable_fail("nghttp3_conn.c", 1898, __func__);
     }
     if (rv != 0) {
       return rv;
     }
     rv = nghttp3_stream_transit_rx_http_state(stream, NGHTTP3_HTTP_EVENT_HEADERS_END);
-    ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1906, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((0 == rv) ? 1 : 0))), __c_stmt_expr({ if (0 == rv) { } else __assert_fail("0 == rv", __FILE__, 1907, __PRETTY_FUNCTION__); }));
     nghttp3_stream_read_state_reset(rstate);
     break;
     case NGHTTP3_REQ_STREAM_STATE_IGN_FRAME:
@@ -2776,7 +2777,7 @@ c_fn static size_t conn_qpack_blocked_streams(const nghttp3_conn * conn) {
 }
 
 c_fn static nghttp3_pq * conn_get_sched_pq(nghttp3_conn * conn, nghttp3_tnode * tnode) {
-  ((void)(sizeof(((tnode->pri.urgency < (7 + 1)) ? 1 : 0))), __c_stmt_expr({ if (tnode->pri.urgency < (7 + 1)) { } else __assert_fail("tnode->pri.urgency < NGHTTP3_URGENCY_LEVELS", __FILE__, 1990, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((tnode->pri.urgency < (7 + 1)) ? 1 : 0))), __c_stmt_expr({ if (tnode->pri.urgency < (7 + 1)) { } else __assert_fail("tnode->pri.urgency < NGHTTP3_URGENCY_LEVELS", __FILE__, 1991, __PRETTY_FUNCTION__); }));
   return &conn->sched[tnode->pri.urgency].spq;
 }
 
@@ -2805,7 +2806,7 @@ c_fn static nghttp3_ssize conn_decode_headers(nghttp3_conn * conn, nghttp3_strea
   recv_header = conn->callbacks.recv_trailer;
   break;
   default:
-    nghttp3_unreachable_fail("nghttp3_conn.c", 2026, __func__);
+    nghttp3_unreachable_fail("nghttp3_conn.c", 2027, __func__);
   }
   http = &stream->rx.http;
   if (srclen == 0) {
@@ -2877,7 +2878,7 @@ c_fn static nghttp3_ssize conn_decode_headers(nghttp3_conn * conn, nghttp3_strea
         }
       break;
       default:
-        nghttp3_unreachable_fail("nghttp3_conn.c", 2132, __func__);
+        nghttp3_unreachable_fail("nghttp3_conn.c", 2133, __func__);
       }
       nghttp3_rcbuf_decref(nv.name);
       nghttp3_rcbuf_decref(nv.value);
@@ -2981,7 +2982,7 @@ c_fn static int conn_on_priority_update_stream(nghttp3_conn * conn, const nghttp
       if (nghttp3_err_is_fatal(rv)) {
         return rv;
       }
-      ((void)(sizeof(((rv == -104) ? 1 : 0))), __c_stmt_expr({ if (rv == -104) { } else __assert_fail("rv == NGHTTP3_ERR_STREAM_IN_USE", __FILE__, 2285, __PRETTY_FUNCTION__); }));
+      ((void)(sizeof(((rv == -104) ? 1 : 0))), __c_stmt_expr({ if (rv == -104) { } else __assert_fail("rv == NGHTTP3_ERR_STREAM_IN_USE", __FILE__, 2286, __PRETTY_FUNCTION__); }));
       return 0;
     }
     conn->rx.max_stream_id_bidi = nghttp3_max_long_int((conn->rx.max_stream_id_bidi), (stream_id));
@@ -3002,8 +3003,8 @@ c_fn static int conn_on_priority_update_stream(nghttp3_conn * conn, const nghttp
 }
 
 c_fn int nghttp3_conn_on_priority_update(nghttp3_conn * conn, const nghttp3_frame_priority_update * fr) {
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2316, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((fr->type == 984832U) ? 1 : 0))), __c_stmt_expr({ if (fr->type == 984832U) { } else __assert_fail("fr->type == NGHTTP3_FRAME_PRIORITY_UPDATE", __FILE__, 2317, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2317, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fr->type == 984832U) ? 1 : 0))), __c_stmt_expr({ if (fr->type == 984832U) { } else __assert_fail("fr->type == NGHTTP3_FRAME_PRIORITY_UPDATE", __FILE__, 2318, __PRETTY_FUNCTION__); }));
   return conn_on_priority_update_stream(conn, fr);
 }
 
@@ -3049,10 +3050,10 @@ c_fn int nghttp3_conn_bind_control_stream(nghttp3_conn * conn, int64_t stream_id
   nghttp3_stream * stream;
   nghttp3_frame * fr;
   int rv;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 2383, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2384, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->server || nghttp3_server_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (!conn->server || nghttp3_server_stream_uni(stream_id)) { } else __assert_fail("!conn->server || nghttp3_server_stream_uni(stream_id)", __FILE__, 2385, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->server || nghttp3_client_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (conn->server || nghttp3_client_stream_uni(stream_id)) { } else __assert_fail("conn->server || nghttp3_client_stream_uni(stream_id)", __FILE__, 2386, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 2384, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2385, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server || nghttp3_server_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (!conn->server || nghttp3_server_stream_uni(stream_id)) { } else __assert_fail("!conn->server || nghttp3_server_stream_uni(stream_id)", __FILE__, 2386, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server || nghttp3_client_stream_uni(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (conn->server || nghttp3_client_stream_uni(stream_id)) { } else __assert_fail("conn->server || nghttp3_client_stream_uni(stream_id)", __FILE__, 2387, __PRETTY_FUNCTION__); }));
   if (conn->tx.ctrl) {
     return -102;
   }
@@ -3072,7 +3073,7 @@ c_fn int nghttp3_conn_bind_control_stream(nghttp3_conn * conn, int64_t stream_id
   }
   fr->settings = (nghttp3_frame_settings){ 4U, 0, 0, &conn->local.settings };
   if (conn->local.settings.origin_list) {
-    ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2417, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2418, __PRETTY_FUNCTION__); }));
     rv = nghttp3_stream_frq_emplace(stream, &fr);
     if (rv != 0) {
       return rv;
@@ -3085,14 +3086,14 @@ c_fn int nghttp3_conn_bind_control_stream(nghttp3_conn * conn, int64_t stream_id
 c_fn int nghttp3_conn_bind_qpack_streams(nghttp3_conn * conn, int64_t qenc_stream_id, int64_t qdec_stream_id) {
   nghttp3_stream * stream;
   int rv;
-  ((void)(sizeof(((qenc_stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (qenc_stream_id >= 0) { } else __assert_fail("qenc_stream_id >= 0", __FILE__, 2438, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((qenc_stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (qenc_stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("qenc_stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2439, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((qdec_stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (qdec_stream_id >= 0) { } else __assert_fail("qdec_stream_id >= 0", __FILE__, 2440, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((qdec_stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (qdec_stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("qdec_stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2441, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->server || nghttp3_server_stream_uni(qenc_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (!conn->server || nghttp3_server_stream_uni(qenc_stream_id)) { } else __assert_fail("!conn->server || nghttp3_server_stream_uni(qenc_stream_id)", __FILE__, 2442, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((!conn->server || nghttp3_server_stream_uni(qdec_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (!conn->server || nghttp3_server_stream_uni(qdec_stream_id)) { } else __assert_fail("!conn->server || nghttp3_server_stream_uni(qdec_stream_id)", __FILE__, 2443, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->server || nghttp3_client_stream_uni(qenc_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (conn->server || nghttp3_client_stream_uni(qenc_stream_id)) { } else __assert_fail("conn->server || nghttp3_client_stream_uni(qenc_stream_id)", __FILE__, 2444, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->server || nghttp3_client_stream_uni(qdec_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (conn->server || nghttp3_client_stream_uni(qdec_stream_id)) { } else __assert_fail("conn->server || nghttp3_client_stream_uni(qdec_stream_id)", __FILE__, 2445, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((qenc_stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (qenc_stream_id >= 0) { } else __assert_fail("qenc_stream_id >= 0", __FILE__, 2439, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((qenc_stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (qenc_stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("qenc_stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2440, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((qdec_stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (qdec_stream_id >= 0) { } else __assert_fail("qdec_stream_id >= 0", __FILE__, 2441, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((qdec_stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (qdec_stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("qdec_stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2442, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server || nghttp3_server_stream_uni(qenc_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (!conn->server || nghttp3_server_stream_uni(qenc_stream_id)) { } else __assert_fail("!conn->server || nghttp3_server_stream_uni(qenc_stream_id)", __FILE__, 2443, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server || nghttp3_server_stream_uni(qdec_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (!conn->server || nghttp3_server_stream_uni(qdec_stream_id)) { } else __assert_fail("!conn->server || nghttp3_server_stream_uni(qdec_stream_id)", __FILE__, 2444, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server || nghttp3_client_stream_uni(qenc_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (conn->server || nghttp3_client_stream_uni(qenc_stream_id)) { } else __assert_fail("conn->server || nghttp3_client_stream_uni(qenc_stream_id)", __FILE__, 2445, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server || nghttp3_client_stream_uni(qdec_stream_id)) ? 1 : 0))), __c_stmt_expr({ if (conn->server || nghttp3_client_stream_uni(qdec_stream_id)) { } else __assert_fail("conn->server || nghttp3_client_stream_uni(qdec_stream_id)", __FILE__, 2446, __PRETTY_FUNCTION__); }));
   if (conn->tx.qenc || conn->tx.qdec) {
     return -102;
   }
@@ -3118,7 +3119,7 @@ c_fn int nghttp3_conn_bind_qpack_streams(nghttp3_conn * conn, int64_t qenc_strea
 c_fn static nghttp3_ssize conn_writev_stream(nghttp3_conn * conn, int64_t * pstream_id, int * pfin, nghttp3_vec * vec, size_t veccnt, nghttp3_stream * stream) {
   int rv;
   size_t n;
-  ((void)(sizeof(((veccnt > 0) ? 1 : 0))), __c_stmt_expr({ if (veccnt > 0) { } else __assert_fail("veccnt > 0", __FILE__, 2483, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((veccnt > 0) ? 1 : 0))), __c_stmt_expr({ if (veccnt > 0) { } else __assert_fail("veccnt > 0", __FILE__, 2484, __PRETTY_FUNCTION__); }));
   if (!(stream->flags & 4U)) {
     rv = nghttp3_stream_fill_outq(stream);
     if (rv != 0) {
@@ -3292,11 +3293,13 @@ c_fn void nghttp3_conn_unschedule_stream(nghttp3_conn * conn, nghttp3_stream * s
 c_fn int nghttp3_conn_submit_request(nghttp3_conn * conn, int64_t stream_id, const nghttp3_nv * nva, size_t nvlen, const nghttp3_data_reader * dr, void * stream_user_data) {
   nghttp3_stream * stream;
   int rv;
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 2731, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->tx.qenc) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.qenc) { } else __assert_fail("conn->tx.qenc", __FILE__, 2732, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 2733, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2734, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((nghttp3_client_stream_bidi(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream_id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream_id)", __FILE__, 2735, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 2732, __PRETTY_FUNCTION__); }));
+  if (conn->tx.qenc == ((void *)0)) {
+    return -102;
+  }
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 2736, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 2737, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((nghttp3_client_stream_bidi(stream_id)) ? 1 : 0))), __c_stmt_expr({ if (nghttp3_client_stream_bidi(stream_id)) { } else __assert_fail("nghttp3_client_stream_bidi(stream_id)", __FILE__, 2738, __PRETTY_FUNCTION__); }));
   if (nvlen == 0) {
     return -101;
   }
@@ -3323,8 +3326,10 @@ c_fn int nghttp3_conn_submit_request(nghttp3_conn * conn, int64_t stream_id, con
 
 c_fn int nghttp3_conn_submit_info(nghttp3_conn * conn, int64_t stream_id, const nghttp3_nv * nva, size_t nvlen) {
   nghttp3_stream * stream;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2775, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->tx.qenc) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.qenc) { } else __assert_fail("conn->tx.qenc", __FILE__, 2776, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2778, __PRETTY_FUNCTION__); }));
+  if (conn->tx.qenc == ((void *)0)) {
+    return -102;
+  }
   stream = nghttp3_conn_find_stream(conn, stream_id);
   if (stream == ((void *)0)) {
     return -110;
@@ -3334,8 +3339,10 @@ c_fn int nghttp3_conn_submit_info(nghttp3_conn * conn, int64_t stream_id, const 
 
 c_fn int nghttp3_conn_submit_response(nghttp3_conn * conn, int64_t stream_id, const nghttp3_nv * nva, size_t nvlen, const nghttp3_data_reader * dr) {
   nghttp3_stream * stream;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2792, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->tx.qenc) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.qenc) { } else __assert_fail("conn->tx.qenc", __FILE__, 2793, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 2797, __PRETTY_FUNCTION__); }));
+  if (conn->tx.qenc == ((void *)0)) {
+    return -102;
+  }
   if (nvlen == 0) {
     return -101;
   }
@@ -3351,7 +3358,9 @@ c_fn int nghttp3_conn_submit_response(nghttp3_conn * conn, int64_t stream_id, co
 
 c_fn int nghttp3_conn_submit_trailers(nghttp3_conn * conn, int64_t stream_id, const nghttp3_nv * nva, size_t nvlen) {
   nghttp3_stream * stream;
-  ((void)(sizeof(((conn->tx.qenc) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.qenc) { } else __assert_fail("conn->tx.qenc", __FILE__, 2816, __PRETTY_FUNCTION__); }));
+  if (conn->tx.qenc == ((void *)0)) {
+    return -102;
+  }
   stream = nghttp3_conn_find_stream(conn, stream_id);
   if (stream == ((void *)0)) {
     return -110;
@@ -3366,7 +3375,9 @@ c_fn int nghttp3_conn_submit_trailers(nghttp3_conn * conn, int64_t stream_id, co
 c_fn int nghttp3_conn_submit_shutdown_notice(nghttp3_conn * conn) {
   nghttp3_frame * fr;
   int rv;
-  ((void)(sizeof(((conn->tx.ctrl) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.ctrl) { } else __assert_fail("conn->tx.ctrl", __FILE__, 2836, __PRETTY_FUNCTION__); }));
+  if (conn->tx.ctrl == ((void *)0)) {
+    return -102;
+  }
   if (conn->flags & 16U) {
     return 0;
   }
@@ -3375,7 +3386,7 @@ c_fn int nghttp3_conn_submit_shutdown_notice(nghttp3_conn * conn) {
     return rv;
   }
   fr->goaway = (nghttp3_frame_goaway){ 7U, conn->server ? ((1ULL << 62) - 4) : ((1ULL << 62) - 1) };
-  ((void)(sizeof(((fr->goaway.id <= conn->tx.goaway_id) ? 1 : 0))), __c_stmt_expr({ if (fr->goaway.id <= conn->tx.goaway_id) { } else __assert_fail("fr->goaway.id <= conn->tx.goaway_id", __FILE__, 2853, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fr->goaway.id <= conn->tx.goaway_id) ? 1 : 0))), __c_stmt_expr({ if (fr->goaway.id <= conn->tx.goaway_id) { } else __assert_fail("fr->goaway.id <= conn->tx.goaway_id", __FILE__, 2864, __PRETTY_FUNCTION__); }));
   conn->tx.goaway_id = fr->goaway.id;
   conn->flags |= 64U;
   return 0;
@@ -3384,7 +3395,9 @@ c_fn int nghttp3_conn_submit_shutdown_notice(nghttp3_conn * conn) {
 c_fn int nghttp3_conn_shutdown(nghttp3_conn * conn) {
   nghttp3_frame * fr;
   int rv;
-  ((void)(sizeof(((conn->tx.ctrl) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.ctrl) { } else __assert_fail("conn->tx.ctrl", __FILE__, 2865, __PRETTY_FUNCTION__); }));
+  if (conn->tx.ctrl == ((void *)0)) {
+    return -102;
+  }
   if (conn->flags & 16U) {
     return 0;
   }
@@ -3393,7 +3406,7 @@ c_fn int nghttp3_conn_shutdown(nghttp3_conn * conn) {
     return rv;
   }
   fr->goaway = (nghttp3_frame_goaway){ 7U, conn->server ? nghttp3_min_long_long_int(((1LL << 62) - 4), (conn->rx.max_stream_id_bidi + 4)) : 0 };
-  ((void)(sizeof(((fr->goaway.id <= conn->tx.goaway_id) ? 1 : 0))), __c_stmt_expr({ if (fr->goaway.id <= conn->tx.goaway_id) { } else __assert_fail("fr->goaway.id <= conn->tx.goaway_id", __FILE__, 2883, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fr->goaway.id <= conn->tx.goaway_id) ? 1 : 0))), __c_stmt_expr({ if (fr->goaway.id <= conn->tx.goaway_id) { } else __assert_fail("fr->goaway.id <= conn->tx.goaway_id", __FILE__, 2896, __PRETTY_FUNCTION__); }));
   conn->tx.goaway_id = fr->goaway.id;
   conn->flags |= 64U | 16U;
   return 0;
@@ -3473,8 +3486,12 @@ c_fn int nghttp3_conn_close_stream(nghttp3_conn * conn, int64_t stream_id, uint6
 }
 
 c_fn int nghttp3_conn_close_stream2(nghttp3_conn * conn, uint32_t flags, int64_t stream_id, uint64_t rx_app_error_code, uint64_t tx_app_error_code) {
-  nghttp3_stream * stream = nghttp3_conn_find_stream(conn, stream_id);
+  nghttp3_stream * stream;
   int rv;
+  if (stream_id < 0 || stream_id > (int64_t)((1ULL << 62) - 1)) {
+    return -101;
+  }
+  stream = nghttp3_conn_find_stream(conn, stream_id);
   if (stream == ((void *)0)) {
     if (conn->server && nghttp3_client_stream_bidi(stream_id)) {
       rv = conn_bidi_idtr_open(conn, stream_id);
@@ -3500,8 +3517,8 @@ c_fn int nghttp3_conn_close_stream2(nghttp3_conn * conn, uint32_t flags, int64_t
 
 c_fn int nghttp3_conn_shutdown_stream_read(nghttp3_conn * conn, int64_t stream_id) {
   nghttp3_stream * stream;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3046, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3047, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3065, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3066, __PRETTY_FUNCTION__); }));
   if (!nghttp3_client_stream_bidi(stream_id)) {
     return 0;
   }
@@ -3519,24 +3536,24 @@ c_fn int nghttp3_conn_shutdown_stream_read(nghttp3_conn * conn, int64_t stream_i
 }
 
 c_fn int nghttp3_conn_qpack_blocked_streams_push(nghttp3_conn * conn, nghttp3_stream * stream) {
-  ((void)(sizeof(((stream->qpack_blocked_pe.index == (18446744073709551615UL)) ? 1 : 0))), __c_stmt_expr({ if (stream->qpack_blocked_pe.index == (18446744073709551615UL)) { } else __assert_fail("stream->qpack_blocked_pe.index == NGHTTP3_PQ_BAD_INDEX", __FILE__, 3075, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream->qpack_blocked_pe.index == (18446744073709551615UL)) ? 1 : 0))), __c_stmt_expr({ if (stream->qpack_blocked_pe.index == (18446744073709551615UL)) { } else __assert_fail("stream->qpack_blocked_pe.index == NGHTTP3_PQ_BAD_INDEX", __FILE__, 3094, __PRETTY_FUNCTION__); }));
   return nghttp3_pq_push(&conn->qpack_blocked_streams, &stream->qpack_blocked_pe);
 }
 
 c_fn void nghttp3_conn_qpack_blocked_streams_pop(nghttp3_conn * conn) {
-  ((void)(sizeof(((!nghttp3_pq_empty(&conn->qpack_blocked_streams)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_pq_empty(&conn->qpack_blocked_streams)) { } else __assert_fail("!nghttp3_pq_empty(&conn->qpack_blocked_streams)", __FILE__, 3082, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!nghttp3_pq_empty(&conn->qpack_blocked_streams)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_pq_empty(&conn->qpack_blocked_streams)) { } else __assert_fail("!nghttp3_pq_empty(&conn->qpack_blocked_streams)", __FILE__, 3101, __PRETTY_FUNCTION__); }));
   nghttp3_pq_pop(&conn->qpack_blocked_streams);
 }
 
 c_fn void nghttp3_conn_qpack_blocked_streams_remove(nghttp3_conn * conn, nghttp3_stream * stream) {
-  ((void)(sizeof(((!nghttp3_pq_empty(&conn->qpack_blocked_streams)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_pq_empty(&conn->qpack_blocked_streams)) { } else __assert_fail("!nghttp3_pq_empty(&conn->qpack_blocked_streams)", __FILE__, 3088, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream->qpack_blocked_pe.index != (18446744073709551615UL)) ? 1 : 0))), __c_stmt_expr({ if (stream->qpack_blocked_pe.index != (18446744073709551615UL)) { } else __assert_fail("stream->qpack_blocked_pe.index != NGHTTP3_PQ_BAD_INDEX", __FILE__, 3089, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!nghttp3_pq_empty(&conn->qpack_blocked_streams)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_pq_empty(&conn->qpack_blocked_streams)) { } else __assert_fail("!nghttp3_pq_empty(&conn->qpack_blocked_streams)", __FILE__, 3107, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream->qpack_blocked_pe.index != (18446744073709551615UL)) ? 1 : 0))), __c_stmt_expr({ if (stream->qpack_blocked_pe.index != (18446744073709551615UL)) { } else __assert_fail("stream->qpack_blocked_pe.index != NGHTTP3_PQ_BAD_INDEX", __FILE__, 3108, __PRETTY_FUNCTION__); }));
   nghttp3_pq_remove(&conn->qpack_blocked_streams, &stream->qpack_blocked_pe);
 }
 
 c_fn void nghttp3_conn_set_max_client_streams_bidi(nghttp3_conn * conn, uint64_t max_streams) {
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3096, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((conn->remote.bidi.max_client_streams <= max_streams) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.bidi.max_client_streams <= max_streams) { } else __assert_fail("conn->remote.bidi.max_client_streams <= max_streams", __FILE__, 3097, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3115, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->remote.bidi.max_client_streams <= max_streams) ? 1 : 0))), __c_stmt_expr({ if (conn->remote.bidi.max_client_streams <= max_streams) { } else __assert_fail("conn->remote.bidi.max_client_streams <= max_streams", __FILE__, 3116, __PRETTY_FUNCTION__); }));
   conn->remote.bidi.max_client_streams = max_streams;
 }
 
@@ -3556,8 +3573,8 @@ c_fn int nghttp3_conn_set_stream_user_data(nghttp3_conn * conn, int64_t stream_i
 
 c_fn void * nghttp3_conn_get_stream_user_data(const nghttp3_conn * conn, int64_t stream_id) {
   nghttp3_stream * stream;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3127, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3128, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3146, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3147, __PRETTY_FUNCTION__); }));
   stream = nghttp3_conn_find_stream(conn, stream_id);
   if (stream == ((void *)0)) {
     return ((void *)0);
@@ -3572,8 +3589,8 @@ c_fn uint64_t nghttp3_conn_get_frame_payload_left(nghttp3_conn * conn, int64_t s
 c_fn uint64_t nghttp3_conn_get_frame_payload_left2(const nghttp3_conn * conn, int64_t stream_id) {
   const nghttp3_stream * stream;
   int uni = 0;
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3148, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3149, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3167, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3168, __PRETTY_FUNCTION__); }));
   if (!nghttp3_client_stream_bidi(stream_id)) {
     uni = conn_remote_stream_uni(conn, stream_id);
     if (!uni) {
@@ -3597,9 +3614,9 @@ c_fn int nghttp3_conn_get_stream_priority_versioned(nghttp3_conn * conn, int pri
 c_fn int nghttp3_conn_get_stream_priority2_versioned(const nghttp3_conn * conn, int pri_version, nghttp3_pri * dest, int64_t stream_id) {
   const nghttp3_stream * stream;
   (void)pri_version;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3185, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3186, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3187, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3204, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3205, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3206, __PRETTY_FUNCTION__); }));
   if (!nghttp3_client_stream_bidi(stream_id)) {
     return -101;
   }
@@ -3616,15 +3633,18 @@ c_fn int nghttp3_conn_set_client_stream_priority(nghttp3_conn * conn, int64_t st
   nghttp3_frame * fr;
   int rv;
   uint8_t * buf = ((void *)0);
-  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 3212, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3213, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3214, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!conn->server) ? 1 : 0))), __c_stmt_expr({ if (!conn->server) { } else __assert_fail("!conn->server", __FILE__, 3231, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3232, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3233, __PRETTY_FUNCTION__); }));
   if (!nghttp3_client_stream_bidi(stream_id)) {
     return -101;
   }
   stream = nghttp3_conn_find_stream(conn, stream_id);
   if (stream == ((void *)0)) {
     return -110;
+  }
+  if (conn->tx.ctrl == ((void *)0)) {
+    return -102;
   }
   if (datalen) {
     buf = nghttp3_mem_malloc(conn->mem, datalen);
@@ -3633,7 +3653,6 @@ c_fn int nghttp3_conn_set_client_stream_priority(nghttp3_conn * conn, int64_t st
     }
     memcpy(buf, data, datalen);
   }
-  ((void)(sizeof(((conn->tx.ctrl) ? 1 : 0))), __c_stmt_expr({ if (conn->tx.ctrl) { } else __assert_fail("conn->tx.ctrl", __FILE__, 3234, __PRETTY_FUNCTION__); }));
   rv = nghttp3_stream_frq_emplace(conn->tx.ctrl, &fr);
   if (rv != 0) {
     nghttp3_mem_free(conn->mem, buf);
@@ -3646,12 +3665,8 @@ c_fn int nghttp3_conn_set_client_stream_priority(nghttp3_conn * conn, int64_t st
 c_fn int nghttp3_conn_set_server_stream_priority_versioned(nghttp3_conn * conn, int64_t stream_id, int pri_version, const nghttp3_pri * pri) {
   nghttp3_stream * stream;
   (void)pri_version;
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3259, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((pri->urgency < (7 + 1)) ? 1 : 0))), __c_stmt_expr({ if (pri->urgency < (7 + 1)) { } else __assert_fail("pri->urgency < NGHTTP3_URGENCY_LEVELS", __FILE__, 3260, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((pri->inc == 0 || pri->inc == 1) ? 1 : 0))), __c_stmt_expr({ if (pri->inc == 0 || pri->inc == 1) { } else __assert_fail("pri->inc == 0 || pri->inc == 1", __FILE__, 3261, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id >= 0) ? 1 : 0))), __c_stmt_expr({ if (stream_id >= 0) { } else __assert_fail("stream_id >= 0", __FILE__, 3262, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((stream_id <= (int64_t)((1ULL << 62) - 1)) ? 1 : 0))), __c_stmt_expr({ if (stream_id <= (int64_t)((1ULL << 62) - 1)) { } else __assert_fail("stream_id <= (int64_t)NGHTTP3_MAX_VARINT", __FILE__, 3263, __PRETTY_FUNCTION__); }));
-  if (!nghttp3_client_stream_bidi(stream_id)) {
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3280, __PRETTY_FUNCTION__); }));
+  if (pri->urgency >= (7 + 1) || pri->inc > 1 || stream_id < 0 || stream_id > (int64_t)((1ULL << 62) - 1) || !nghttp3_client_stream_bidi(stream_id)) {
     return -101;
   }
   stream = nghttp3_conn_find_stream(conn, stream_id);
@@ -3667,7 +3682,7 @@ c_fn int nghttp3_conn_is_drained(nghttp3_conn * conn) {
 }
 
 c_fn int nghttp3_conn_is_drained2(const nghttp3_conn * conn) {
-  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3284, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((conn->server) ? 1 : 0))), __c_stmt_expr({ if (conn->server) { } else __assert_fail("conn->server", __FILE__, 3303, __PRETTY_FUNCTION__); }));
   return (conn->flags & 16U) && conn->remote.bidi.num_streams == 0 && nghttp3_stream_outq_write_done(conn->tx.ctrl) && nghttp3_ringbuf_len(&conn->tx.ctrl->frq) == 0;
 }
 

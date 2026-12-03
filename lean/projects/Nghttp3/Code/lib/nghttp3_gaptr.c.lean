@@ -411,6 +411,7 @@ c_fn int nghttp3_gaptr_push(nghttp3_gaptr * gaptr, uint64_t offset, uint64_t dat
       if (nghttp3_range_len(&r)) {
         rv = nghttp3_ksl_insert(&gaptr->gap, &it, &r, ((void *)0));
         if (rv != 0) {
+          nghttp3_ksl_update_key(&gaptr->gap, &l, &k);
           return rv;
         }
       }
@@ -438,20 +439,37 @@ c_fn nghttp3_range nghttp3_gaptr_get_first_gap_after(const nghttp3_gaptr * gaptr
     nghttp3_range r = { 0, (18446744073709551615UL) };
     return r;
   }
+  if (offset == (18446744073709551615UL)) {
+    nghttp3_range r = { (18446744073709551615UL), (18446744073709551615UL) };
+    return r;
+  }
   it = nghttp3_ksl_lower_bound_search(&gaptr->gap, &(nghttp3_range){ offset, offset + 1 }, nghttp3_ksl_range_exclusive_search);
-  ((void)(sizeof(((!nghttp3_ksl_it_end(&it)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_ksl_it_end(&it)) { } else __assert_fail("!nghttp3_ksl_it_end(&it)", __FILE__, 137, __PRETTY_FUNCTION__); }));
+  if (nghttp3_ksl_it_end(&it)) {
+    nghttp3_range r = { (18446744073709551615UL), (18446744073709551615UL) };
+    return r;
+  }
   return *(nghttp3_range *)nghttp3_ksl_it_key(&it);
 }
 
 c_fn int nghttp3_gaptr_is_pushed(const nghttp3_gaptr * gaptr, uint64_t offset, uint64_t datalen) {
-  nghttp3_range q = { offset, offset + datalen };
+  nghttp3_range q;
   nghttp3_ksl_it it;
   nghttp3_range m;
+  if (datalen == 0) {
+    return 1;
+  }
+  if (datalen > (18446744073709551615UL) - offset) {
+    return 0;
+  }
   if (nghttp3_ksl_len(&gaptr->gap) == 0) {
     return 0;
   }
+  q.begin = offset;
+  q.end = offset + datalen;
   it = nghttp3_ksl_lower_bound_search(&gaptr->gap, &q, nghttp3_ksl_range_exclusive_search);
-  ((void)(sizeof(((!nghttp3_ksl_it_end(&it)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_ksl_it_end(&it)) { } else __assert_fail("!nghttp3_ksl_it_end(&it)", __FILE__, 158, __PRETTY_FUNCTION__); }));
+  if (nghttp3_ksl_it_end(&it)) {
+    return 1;
+  }
   m = nghttp3_range_intersect(&q, (nghttp3_range *)nghttp3_ksl_it_key(&it));
   return nghttp3_range_len(&m) == 0;
 }
@@ -463,7 +481,7 @@ c_fn void nghttp3_gaptr_drop_first_gap(nghttp3_gaptr * gaptr) {
     return;
   }
   it = nghttp3_ksl_begin(&gaptr->gap);
-  ((void)(sizeof(((!nghttp3_ksl_it_end(&it)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_ksl_it_end(&it)) { } else __assert_fail("!nghttp3_ksl_it_end(&it)", __FILE__, 175, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((!nghttp3_ksl_it_end(&it)) ? 1 : 0))), __c_stmt_expr({ if (!nghttp3_ksl_it_end(&it)) { } else __assert_fail("!nghttp3_ksl_it_end(&it)", __FILE__, 200, __PRETTY_FUNCTION__); }));
   r = *(nghttp3_range *)nghttp3_ksl_it_key(&it);
   nghttp3_ksl_remove_hint(&gaptr->gap, ((void *)0), &it, &r);
 }

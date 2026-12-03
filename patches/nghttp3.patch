@@ -1,0 +1,385 @@
+From a057664802e95feac2f501cc90b2444eba44f6e2 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 1/5] qpack: re-validate dynamic index in
+ nghttp3_qpack_decoder_dtable_dynamic_add
+
+If nghttp3_qpack_decoder_set_max_dtable_capacity() shrinks the dynamic
+table between two chunks of an Insert With Name Reference encoder
+instruction, the entry referenced by decoder->rstate.absidx can be
+evicted and freed before the value finishes arriving. Unlike
+qpack_decoder_emit_dynamic_indexed_name(),
+nghttp3_qpack_decoder_dtable_dynamic_add() did not re-validate
+rstate.absidx, causing a heap-use-after-free read of the evicted
+nghttp3_qpack_entry (confirmed by Clang ASan).
+
+Call qpack_decoder_validate_index() before indexing the dynamic table.
+---
+ lib/nghttp3_qpack.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/lib/nghttp3_qpack.c b/lib/nghttp3_qpack.c
+index a0b5e98..aaa9e6f 100644
+--- a/lib/nghttp3_qpack.c
++++ b/lib/nghttp3_qpack.c
+@@ -3268,6 +3268,10 @@ int nghttp3_qpack_decoder_dtable_dynamic_add(nghttp3_qpack_decoder *decoder) {
+   int rv;
+   nghttp3_qpack_entry *ent;
+ 
++  if (qpack_decoder_validate_index(decoder, &decoder->rstate) != 0) {
++    return NGHTTP3_ERR_QPACK_ENCODER_STREAM_ERROR;
++  }
++
+   ent = nghttp3_qpack_context_dtable_get(&decoder->ctx, decoder->rstate.absidx);
+ 
+   if (table_space(ent->nv.name->len, decoder->rstate.value->len) >
+-- 
+2.53.0
+
+
+From ffe042c84e9ba4c3e78c6028f8499fbfe84b5ed2 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 2/5] conn/gaptr: validate stream_id and guard gaptr against
+ end-iterator OOB read
+
+nghttp3_conn_close_stream2() did not validate stream_id (and
+nghttp3_conn_read_stream2() only used assert()). Passing a negative
+client-bidi stream_id such as -4 shifted to UINT64_MAX in
+id_from_stream_id(), wrapping offset + datalen to 0 in
+nghttp3_gaptr_is_pushed() and returning an end iterator that
+dereferenced 9 bytes past the end of the 823-byte ksl balloc chunk
+(confirmed by Clang ASan). Additionally, nghttp3_gaptr_push() failed to
+restore the shrunk range key if splitting via nghttp3_ksl_insert() hit
+OOM.
+
+Reject out-of-range stream_id in nghttp3_conn_close_stream2() and
+nghttp3_conn_read_stream2(), guard overflow and end iterators in
+nghttp3_gaptr_is_pushed() and nghttp3_gaptr_get_first_gap_after(), and
+roll back nghttp3_ksl_update_key() on insert failure in
+nghttp3_gaptr_push().
+---
+ lib/nghttp3_conn.c  | 13 ++++++++++---
+ lib/nghttp3_gaptr.c | 37 +++++++++++++++++++++++++++++++------
+ 2 files changed, 41 insertions(+), 9 deletions(-)
+
+diff --git a/lib/nghttp3_conn.c b/lib/nghttp3_conn.c
+index 71eb89f..c534407 100644
+--- a/lib/nghttp3_conn.c
++++ b/lib/nghttp3_conn.c
+@@ -519,8 +519,9 @@ nghttp3_ssize nghttp3_conn_read_stream2(nghttp3_conn *conn, int64_t stream_id,
+   size_t bidi_nproc;
+   int rv;
+ 
+-  assert(stream_id >= 0);
+-  assert(stream_id <= (int64_t)NGHTTP3_MAX_VARINT);
++  if (stream_id < 0 || stream_id > (int64_t)NGHTTP3_MAX_VARINT) {
++    return NGHTTP3_ERR_INVALID_ARGUMENT;
++  }
+ 
+   stream = nghttp3_conn_find_stream(conn, stream_id);
+   if (stream == NULL) {
+@@ -2994,9 +2995,15 @@ int nghttp3_conn_close_stream(nghttp3_conn *conn, int64_t stream_id,
+ int nghttp3_conn_close_stream2(nghttp3_conn *conn, uint32_t flags,
+                                int64_t stream_id, uint64_t rx_app_error_code,
+                                uint64_t tx_app_error_code) {
+-  nghttp3_stream *stream = nghttp3_conn_find_stream(conn, stream_id);
++  nghttp3_stream *stream;
+   int rv;
+ 
++  if (stream_id < 0 || stream_id > (int64_t)NGHTTP3_MAX_VARINT) {
++    return NGHTTP3_ERR_INVALID_ARGUMENT;
++  }
++
++  stream = nghttp3_conn_find_stream(conn, stream_id);
++
+   if (stream == NULL) {
+     if (conn->server && nghttp3_client_stream_bidi(stream_id)) {
+       /* The stream has been closed without reading any stream data
+diff --git a/lib/nghttp3_gaptr.c b/lib/nghttp3_gaptr.c
+index bd557d0..7b562e0 100644
+--- a/lib/nghttp3_gaptr.c
++++ b/lib/nghttp3_gaptr.c
+@@ -91,6 +91,7 @@ int nghttp3_gaptr_push(nghttp3_gaptr *gaptr, uint64_t offset,
+       if (nghttp3_range_len(&r)) {
+         rv = nghttp3_ksl_insert(&gaptr->gap, &it, &r, NULL);
+         if (rv != 0) {
++          nghttp3_ksl_update_key(&gaptr->gap, &l, &k);
+           return rv;
+         }
+       }
+@@ -127,6 +128,14 @@ nghttp3_range nghttp3_gaptr_get_first_gap_after(const nghttp3_gaptr *gaptr,
+     return r;
+   }
+ 
++  if (offset == UINT64_MAX) {
++    nghttp3_range r = {
++      .begin = UINT64_MAX,
++      .end = UINT64_MAX,
++    };
++    return r;
++  }
++
+   it = nghttp3_ksl_lower_bound_search(&gaptr->gap,
+                                       &(nghttp3_range){
+                                         .begin = offset,
+@@ -134,28 +143,44 @@ nghttp3_range nghttp3_gaptr_get_first_gap_after(const nghttp3_gaptr *gaptr,
+                                       },
+                                       nghttp3_ksl_range_exclusive_search);
+ 
+-  assert(!nghttp3_ksl_it_end(&it));
++  if (nghttp3_ksl_it_end(&it)) {
++    nghttp3_range r = {
++      .begin = UINT64_MAX,
++      .end = UINT64_MAX,
++    };
++    return r;
++  }
+ 
+   return *(nghttp3_range *)nghttp3_ksl_it_key(&it);
+ }
+ 
+ int nghttp3_gaptr_is_pushed(const nghttp3_gaptr *gaptr, uint64_t offset,
+                             uint64_t datalen) {
+-  nghttp3_range q = {
+-    .begin = offset,
+-    .end = offset + datalen,
+-  };
++  nghttp3_range q;
+   nghttp3_ksl_it it;
+   nghttp3_range m;
+ 
++  if (datalen == 0) {
++    return 1;
++  }
++
++  if (datalen > UINT64_MAX - offset) {
++    return 0;
++  }
++
+   if (nghttp3_ksl_len(&gaptr->gap) == 0) {
+     return 0;
+   }
+ 
++  q.begin = offset;
++  q.end = offset + datalen;
++
+   it = nghttp3_ksl_lower_bound_search(&gaptr->gap, &q,
+                                       nghttp3_ksl_range_exclusive_search);
+ 
+-  assert(!nghttp3_ksl_it_end(&it));
++  if (nghttp3_ksl_it_end(&it)) {
++    return 1;
++  }
+ 
+   m = nghttp3_range_intersect(&q, (nghttp3_range *)nghttp3_ksl_it_key(&it));
+ 
+-- 
+2.53.0
+
+
+From 9333f18fef03f3fecdef715aaf3c7caea832e37e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 3/5] http: avoid signed int64_t overflow in
+ nghttp3_http_on_data_chunk
+
+nghttp3_http_on_data_chunk() unconditionally executed
+stream->rx.http.recv_content_length += (int64_t)n on signed int64_t
+even when no Content-Length header was present (content_length == -1)
+and before checking whether n exceeded the remaining content_length,
+triggering signed integer overflow undefined behavior on large DATA
+streams (confirmed by Clang UBSan).
+
+Only update recv_content_length when content_length != -1, and compare
+(uint64_t)n against the remaining unsigned budget before adding.
+---
+ lib/nghttp3_http.c | 15 ++++++++++-----
+ 1 file changed, 10 insertions(+), 5 deletions(-)
+
+diff --git a/lib/nghttp3_http.c b/lib/nghttp3_http.c
+index 7476639..bf21e65 100644
+--- a/lib/nghttp3_http.c
++++ b/lib/nghttp3_http.c
+@@ -643,14 +643,19 @@ int nghttp3_http_on_remote_end_stream(const nghttp3_stream *stream) {
+ }
+ 
+ int nghttp3_http_on_data_chunk(nghttp3_stream *stream, size_t n) {
+-  stream->rx.http.recv_content_length += (int64_t)n;
+-
+-  if ((stream->rx.http.flags & NGHTTP3_HTTP_FLAG_EXPECT_FINAL_RESPONSE) ||
+-      (stream->rx.http.content_length != -1 &&
+-       stream->rx.http.recv_content_length > stream->rx.http.content_length)) {
++  if (stream->rx.http.flags & NGHTTP3_HTTP_FLAG_EXPECT_FINAL_RESPONSE) {
+     return NGHTTP3_ERR_MALFORMED_HTTP_MESSAGING;
+   }
+ 
++  if (stream->rx.http.content_length != -1) {
++    if ((uint64_t)n > (uint64_t)(stream->rx.http.content_length -
++                                 stream->rx.http.recv_content_length)) {
++      return NGHTTP3_ERR_MALFORMED_HTTP_MESSAGING;
++    }
++
++    stream->rx.http.recv_content_length += (int64_t)n;
++  }
++
+   return 0;
+ }
+ 
+-- 
+2.53.0
+
+
+From 5220f3f72493c3a4d7601c5b26c136023c61e8eb Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 4/5] conn: check tx.ctrl and tx.qenc for NULL before
+ dereferencing
+
+nghttp3_conn_shutdown(), nghttp3_conn_submit_shutdown_notice(), and
+nghttp3_conn_set_client_stream_priority() only asserted conn->tx.ctrl,
+and nghttp3_conn_submit_{request,info,response,trailers}() only
+asserted conn->tx.qenc. Under -DNDEBUG, invoking these public APIs
+before binding the control or QPACK encoder stream dereferenced a NULL
+nghttp3_stream pointer (confirmed by Clang UBSan).
+
+Return NGHTTP3_ERR_INVALID_STATE when the required outbound stream is
+not yet bound.
+---
+ lib/nghttp3_conn.c | 30 ++++++++++++++++++++++--------
+ 1 file changed, 22 insertions(+), 8 deletions(-)
+
+diff --git a/lib/nghttp3_conn.c b/lib/nghttp3_conn.c
+index c534407..0f75d18 100644
+--- a/lib/nghttp3_conn.c
++++ b/lib/nghttp3_conn.c
+@@ -2730,7 +2730,9 @@ int nghttp3_conn_submit_request(nghttp3_conn *conn, int64_t stream_id,
+   int rv;
+ 
+   assert(!conn->server);
+-  assert(conn->tx.qenc);
++  if (conn->tx.qenc == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
+   assert(stream_id >= 0);
+   assert(stream_id <= (int64_t)NGHTTP3_MAX_VARINT);
+   assert(nghttp3_client_stream_bidi(stream_id));
+@@ -2774,7 +2776,9 @@ int nghttp3_conn_submit_info(nghttp3_conn *conn, int64_t stream_id,
+   /* TODO Verify that it is allowed to send info (non-final response)
+      now. */
+   assert(conn->server);
+-  assert(conn->tx.qenc);
++  if (conn->tx.qenc == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
+ 
+   stream = nghttp3_conn_find_stream(conn, stream_id);
+   if (stream == NULL) {
+@@ -2791,7 +2795,9 @@ int nghttp3_conn_submit_response(nghttp3_conn *conn, int64_t stream_id,
+ 
+   /* TODO Verify that it is allowed to send response now. */
+   assert(conn->server);
+-  assert(conn->tx.qenc);
++  if (conn->tx.qenc == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
+ 
+   if (nvlen == 0) {
+     return NGHTTP3_ERR_INVALID_ARGUMENT;
+@@ -2814,7 +2820,9 @@ int nghttp3_conn_submit_trailers(nghttp3_conn *conn, int64_t stream_id,
+   nghttp3_stream *stream;
+ 
+   /* TODO Verify that it is allowed to send trailer now. */
+-  assert(conn->tx.qenc);
++  if (conn->tx.qenc == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
+ 
+   stream = nghttp3_conn_find_stream(conn, stream_id);
+   if (stream == NULL) {
+@@ -2834,7 +2842,9 @@ int nghttp3_conn_submit_shutdown_notice(nghttp3_conn *conn) {
+   nghttp3_frame *fr;
+   int rv;
+ 
+-  assert(conn->tx.ctrl);
++  if (conn->tx.ctrl == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
+ 
+   if (conn->flags & NGHTTP3_CONN_FLAG_SHUTDOWN_COMMENCED) {
+     return 0;
+@@ -2863,7 +2873,9 @@ int nghttp3_conn_shutdown(nghttp3_conn *conn) {
+   nghttp3_frame *fr;
+   int rv;
+ 
+-  assert(conn->tx.ctrl);
++  if (conn->tx.ctrl == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
+ 
+   if (conn->flags & NGHTTP3_CONN_FLAG_SHUTDOWN_COMMENCED) {
+     return 0;
+@@ -3229,6 +3241,10 @@ int nghttp3_conn_set_client_stream_priority(nghttp3_conn *conn,
+     return NGHTTP3_ERR_STREAM_NOT_FOUND;
+   }
+ 
++  if (conn->tx.ctrl == NULL) {
++    return NGHTTP3_ERR_INVALID_STATE;
++  }
++
+   if (datalen) {
+     buf = nghttp3_mem_malloc(conn->mem, datalen);
+     if (buf == NULL) {
+@@ -3238,8 +3254,6 @@ int nghttp3_conn_set_client_stream_priority(nghttp3_conn *conn,
+     memcpy(buf, data, datalen);
+   }
+ 
+-  assert(conn->tx.ctrl);
+-
+   rv = nghttp3_stream_frq_emplace(conn->tx.ctrl, &fr);
+   if (rv != 0) {
+     nghttp3_mem_free(conn->mem, buf);
+-- 
+2.53.0
+
+
+From cbb6f4eded82c67235084bdf63a0ac127dce339c Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:50:07 -0800
+Subject: [PATCH 5/5] conn: validate priority bounds at runtime in
+ set_server_stream_priority
+
+nghttp3_conn_set_server_stream_priority_versioned() checked
+pri->urgency < NGHTTP3_URGENCY_LEVELS only via assert(). Under -DNDEBUG,
+passing pri->urgency >= 8 indexed conn->sched[tnode->pri.urgency] out
+of bounds in conn_get_sched_pq() (confirmed by Clang UBSan).
+
+Validate pri->urgency, pri->inc, and stream_id at runtime and return
+NGHTTP3_ERR_INVALID_ARGUMENT on invalid inputs.
+---
+ lib/nghttp3_conn.c | 8 +++-----
+ 1 file changed, 3 insertions(+), 5 deletions(-)
+
+diff --git a/lib/nghttp3_conn.c b/lib/nghttp3_conn.c
+index 0f75d18..d9c6d08 100644
+--- a/lib/nghttp3_conn.c
++++ b/lib/nghttp3_conn.c
+@@ -3278,12 +3278,10 @@ int nghttp3_conn_set_server_stream_priority_versioned(nghttp3_conn *conn,
+   (void)pri_version;
+ 
+   assert(conn->server);
+-  assert(pri->urgency < NGHTTP3_URGENCY_LEVELS);
+-  assert(pri->inc == 0 || pri->inc == 1);
+-  assert(stream_id >= 0);
+-  assert(stream_id <= (int64_t)NGHTTP3_MAX_VARINT);
+ 
+-  if (!nghttp3_client_stream_bidi(stream_id)) {
++  if (pri->urgency >= NGHTTP3_URGENCY_LEVELS || pri->inc > 1 ||
++      stream_id < 0 || stream_id > (int64_t)NGHTTP3_MAX_VARINT ||
++      !nghttp3_client_stream_bidi(stream_id)) {
+     return NGHTTP3_ERR_INVALID_ARGUMENT;
+   }
+ 
+-- 
+2.53.0
+

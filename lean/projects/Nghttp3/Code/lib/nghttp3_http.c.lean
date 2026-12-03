@@ -1310,9 +1310,14 @@ c_fn int nghttp3_http_on_remote_end_stream(const nghttp3_stream * stream) {
 }
 
 c_fn int nghttp3_http_on_data_chunk(nghttp3_stream * stream, size_t n) {
-  stream->rx.http.recv_content_length += (int64_t)n;
-  if ((stream->rx.http.flags & 8192U) || (stream->rx.http.content_length != -1 && stream->rx.http.recv_content_length > stream->rx.http.content_length)) {
+  if (stream->rx.http.flags & 8192U) {
     return -107;
+  }
+  if (stream->rx.http.content_length != -1) {
+    if ((uint64_t)n > (uint64_t)(stream->rx.http.content_length - stream->rx.http.recv_content_length)) {
+      return -107;
+    }
+    stream->rx.http.recv_content_length += (int64_t)n;
   }
   return 0;
 }

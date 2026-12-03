@@ -1543,7 +1543,8 @@ c_fn static const nghttp2_nv * nghttp2_hd_table_get2(nghttp2_hd_context * contex
 }
 
 c_fn static int hd_deflate_decide_indexing(nghttp2_hd_deflater * deflater, const nghttp2_nv * nv, int32_t token) {
-  if (token == NGHTTP2_TOKEN__PATH || token == NGHTTP2_TOKEN_AGE || token == NGHTTP2_TOKEN_CONTENT_LENGTH || token == NGHTTP2_TOKEN_ETAG || token == NGHTTP2_TOKEN_IF_MODIFIED_SINCE || token == NGHTTP2_TOKEN_IF_NONE_MATCH || token == NGHTTP2_TOKEN_LOCATION || token == NGHTTP2_TOKEN_SET_COOKIE || entry_room(nv->namelen, nv->valuelen) > deflater->ctx.hd_table_bufsize_max * 3 / 4) {
+  size_t max_entry_room = (deflater->ctx.hd_table_bufsize_max / 4) * 3 + ((deflater->ctx.hd_table_bufsize_max % 4) * 3) / 4;
+  if (token == NGHTTP2_TOKEN__PATH || token == NGHTTP2_TOKEN_AGE || token == NGHTTP2_TOKEN_CONTENT_LENGTH || token == NGHTTP2_TOKEN_ETAG || token == NGHTTP2_TOKEN_IF_MODIFIED_SINCE || token == NGHTTP2_TOKEN_IF_NONE_MATCH || token == NGHTTP2_TOKEN_LOCATION || token == NGHTTP2_TOKEN_SET_COOKIE || max_entry_room < 32 || nv->namelen > max_entry_room - 32 || nv->valuelen > max_entry_room - 32 - nv->namelen) {
     return NGHTTP2_HD_WITHOUT_INDEXING;
   }
   return NGHTTP2_HD_WITH_INDEXING;
@@ -1713,9 +1714,19 @@ c_fn size_t nghttp2_hd_deflate_bound(nghttp2_hd_deflater * deflater, const nghtt
   size_t i;
   (void)deflater;
   n += 12;
+  if (nvlen > ((18446744073709551615UL) - n) / (6 * 2)) {
+    return (18446744073709551615UL);
+  }
   n += 6 * 2 * nvlen;
   for (i = 0; i < nvlen; ++i) {
-    n += nva[i].namelen + nva[i].valuelen;
+    if (nva[i].namelen > (18446744073709551615UL) - n) {
+      return (18446744073709551615UL);
+    }
+    n += nva[i].namelen;
+    if (nva[i].valuelen > (18446744073709551615UL) - n) {
+      return (18446744073709551615UL);
+    }
+    n += nva[i].valuelen;
   }
   return n;
 }
@@ -2165,7 +2176,7 @@ c_fn nghttp2_ssize nghttp2_hd_inflate_hd_nv(nghttp2_hd_inflater * inflater, nght
     return (nghttp2_ssize)(in - first);
     }
   }
-  ((void)(sizeof(((in == last) ? 1 : 0))), __c_stmt_expr({ if (in == last) { } else __assert_fail("in == last", __FILE__, 2267, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((in == last) ? 1 : 0))), __c_stmt_expr({ if (in == last) { } else __assert_fail("in == last", __FILE__, 2286, __PRETTY_FUNCTION__); }));
   do {
   } while (0);
   if (in_final) {
@@ -2197,6 +2208,10 @@ c_fn nghttp2_ssize nghttp2_hd_inflate_hd_nv(nghttp2_hd_inflater * inflater, nght
 
 c_fn int nghttp2_hd_inflate_end_headers(nghttp2_hd_inflater * inflater) {
   hd_inflate_keep_free(inflater);
+  nghttp2_rcbuf_decref(inflater->valuercbuf);
+  nghttp2_rcbuf_decref(inflater->namercbuf);
+  inflater->valuercbuf = ((void *)0);
+  inflater->namercbuf = ((void *)0);
   inflater->state = NGHTTP2_HD_STATE_INFLATE_START;
   return 0;
 }

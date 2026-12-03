@@ -764,7 +764,7 @@ c_fn int ngtcp2_acktr_create_ack_frame(ngtcp2_acktr * acktr, ngtcp2_ack * ack, u
     }
   if (type == NGTCP2_PKT_1RTT) {
     ack->ack_delay_unscaled = ts - acktr->max_pkt_ts;
-    ack->ack_delay = ack->ack_delay_unscaled / ((ngtcp2_duration)(1000ULL * ((ngtcp2_duration)1ULL))) / (1ULL << ack_delay_exponent);
+    ack->ack_delay = ack->ack_delay_unscaled / ((ngtcp2_duration)(1000ULL * ((ngtcp2_duration)1ULL))) / (1ULL << (ack_delay_exponent > 20 ? 20 : ack_delay_exponent));
   } else {
     ack->ack_delay_unscaled = 0;
     ack->ack_delay = 0;
