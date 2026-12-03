@@ -525,8 +525,8 @@ theorem ibIn2_sound_safe
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
       Sem.stepDet prog zlibPointerConfig s = some (.callFn sym fnTy argVals fs ectx env blks m os k) →
       fnTy.unqual = .fnPtr (.int .u32) ptys false →
-      ptys.map CTy.unqual = ([.ptr .void, .ptr u8ConstPtrTy] : List CTy).map CTy.unqual →
-      Sem.coerceCallArgs m [.ptr .void, .ptr u8ConstPtrTy] false argVals = some args →
+      ptys.map CTy.unqual = ([.ptr .void, .ptr inNextPtrTy] : List CTy).map CTy.unqual →
+      Sem.coerceCallArgs m [.ptr .void, .ptr inNextPtrTy] false argVals = some args →
       InfbackInPre prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
         SafeUntil prog zlibPointerConfig (zlibExt userExt) Q R
@@ -556,8 +556,8 @@ theorem ibIn2_sound_term
       os.readBudget.isSome = true →
       Sem.stepDet prog zlibPointerConfig s = some (.callFn sym fnTy argVals fs ectx env blks m os k) →
       fnTy.unqual = .fnPtr (.int .u32) ptys false →
-      ptys.map CTy.unqual = ([.ptr .void, .ptr u8ConstPtrTy] : List CTy).map CTy.unqual →
-      Sem.coerceCallArgs m [.ptr .void, .ptr u8ConstPtrTy] false argVals = some args →
+      ptys.map CTy.unqual = ([.ptr .void, .ptr inNextPtrTy] : List CTy).map CTy.unqual →
+      Sem.coerceCallArgs m [.ptr .void, .ptr inNextPtrTy] false argVals = some args →
       InfbackInPre prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
         WPTerm prog zlibPointerConfig (zlibExt userExt) Q
@@ -584,7 +584,7 @@ def ibInCbSpec2
     (hnstd : isStdLibcSym sym = false) :
     VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
   sym := sym
-  paramTys := [.ptr .void, .ptr u8ConstPtrTy]
+  paramTys := [.ptr .void, .ptr inNextPtrTy]
   retTy := .int .u32
   variadic := false
   pre := InfbackInPre prog.tags sb soff ibw

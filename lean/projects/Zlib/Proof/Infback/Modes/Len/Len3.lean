@@ -27,7 +27,7 @@ def ibLoadA : AnnStmt :=
     (.block [
       .expr (.assign .eq (.var "put") (.arrow (.var "strm") "next_out")),
       .expr (.assign .eq (.var "left") (.arrow (.var "strm") "avail_out")),
-      .expr (.assign .eq (.var "next") (.arrow (.var "strm") "next_in")),
+      .expr (.assign .eq (.var "next") (.cast inNextPtrTy (.arrow (.var "strm") "next_in"))),
       .expr (.assign .eq (.var "have") (.arrow (.var "strm") "avail_in")),
       .expr (.assign .eq (.var "hold") (.arrow (.var "state") "hold")),
       .expr (.assign .eq (.var "bits") (.arrow (.var "state") "bits")) ])

@@ -54,7 +54,7 @@ c_fn int ZEXPORT inflateBackInit_(z_streamp strm, int windowBits,
 c_stmt_macro LOAD() := do {
   put = strm->next_out;
   left = strm->avail_out;
-  next = strm->next_in;
+  next = (unsigned char *)strm->next_in;
   have = strm->avail_in;
   hold = state->hold;
   bits = state->bits;
@@ -134,7 +134,7 @@ c_fn int ZEXPORT inflateBack(z_streamp strm, in_func in, void FAR *in_desc,
   ensures  view' == view;
 {
   struct inflate_state FAR *state;
-  z_const unsigned char FAR *next;
+  unsigned char FAR *next;
   unsigned char FAR *put;
   unsigned have, left;
   unsigned long hold;
@@ -157,7 +157,7 @@ c_fn int ZEXPORT inflateBack(z_streamp strm, in_func in, void FAR *in_desc,
   state->mode = TYPE;
   state->last = 0;
   state->whave = 0;
-  next = strm->next_in;
+  next = (unsigned char *)strm->next_in;
   have = next != Z_NULL ? strm->avail_in : 0;
   hold = 0;
   bits = 0;

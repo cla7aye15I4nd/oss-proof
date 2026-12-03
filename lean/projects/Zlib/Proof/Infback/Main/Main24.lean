@@ -240,7 +240,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       readVal_eq_of_memMutRange_disjoint_ib hmut2' (hsbm.trans hsb0) (by rw [hoff]; omega)
         (by rw [htn, hsz]; omega) (Or.inr (by rw [htn, hsz]; omega)),
       readVal_eq_of_blocks_eq _ hsbm]
-  -- 19: `next = strm->next_in;`
+  -- 19: `next = (unsigned char *)strm->next_in;`
   have hrn0 : Sem.readVal prog.tags m sb (ctx.sOff 0)
       (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some nIn :=
     (readField?_z_stream_eq (ctx := ctx) (m := m) (fld := "next_in")
@@ -255,16 +255,16 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     have h2 : nb ≠ sb := fun e => (hfresh sb (by simp [hsb0])).1 e.symm
     rw [hmut5.2.1 _ h1, hmut4.2.1 _ h1, hmut3.2.1 _ h1, hmut2.2.1 _ h2]
     exact hnbm
-  have hsz_nx : sizeofTy prog.tags u8ConstPtrTy = 8 := sizeofTy_ptr _ _
-  have hal_nx : alignofTy prog.tags u8ConstPtrTy = 8 := by unfold alignofTy alignofAux; rfl
+  have hsz_nx : sizeofTy prog.tags inNextPtrTy = 8 := sizeofTy_ptr _ _
+  have hal_nx : alignofTy prog.tags inNextPtrTy = 8 := by unfold alignofTy alignofAux; rfl
   rw [hsz_nx] at hnsz
   rw [hal_nx] at hnal
-  have hin_nx : Mem.inBounds nblk 0 (sizeofTy prog.tags u8ConstPtrTy) = true := by
+  have hin_nx : Mem.inBounds nblk 0 (sizeofTy prog.tags inNextPtrTy) = true := by
     rw [inBounds_iff, hsz_nx, hnsz]; decide
   have hnal8 : nblk.align = 8 := by rw [hnal]; rfl
   have hba_n := nblk.baseAligned
   rw [hnal8] at hba_n
-  have hal_nx_ok : Mem.isAligned nblk 0 (alignofTy prog.tags u8ConstPtrTy) = true := by
+  have hal_nx_ok : Mem.isAligned nblk 0 (alignofTy prog.tags inNextPtrTy) = true := by
     unfold Mem.isAligned
     rw [hal_nx]
     have h0i : (0 : Int64).toInt = 0 := rfl
@@ -272,7 +272,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
     exact ⟨⟨by decide, by decide⟩, by omega⟩
   obtain ⟨m6, hwr6, hrd6, hmut6⟩ := writeVal_scalar_some_readVal_memMut (tags := prog.tags)
-    (ty := u8ConstPtrTy) (v := nIn) hnb_m5 hnp hin_nx hal_nx_ok rfl hnshape
+    (ty := inNextPtrTy) (v := nIn) hnb_m5 hnp hin_nx hal_nx_ok rfl hnshape
   rw [hsz_nx] at hmut6
   have hnb_ne := hfresh sb (by simp [hsb0])
   have hnst_ne := hfresh ibw.stBid (by simp [hstb0])
@@ -282,7 +282,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hf6 := hf5.step_memMutRange hmut6 (Or.inr (Or.inr (Or.inr (by
     show nb ∈ [lb, hb, nb]; simp))))
   rw [show infbackFnStmts.drop 19 = (AnnStmt.expr (CExpr.assign AssignOp.eq (CExpr.var "next")
-      ((CExpr.var "strm").arrow "next_in"))).erase :: infbackFnStmts.drop 20 from rfl]
+      (.cast inNextPtrTy ((CExpr.var "strm").arrow "next_in")))).erase :: infbackFnStmts.drop 20 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
     (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), ctx.stkEnv, m6, os⟩) hk hr5
