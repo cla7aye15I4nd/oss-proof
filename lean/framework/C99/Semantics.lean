@@ -423,7 +423,7 @@ def subscriptBound (tags : TypeEnv) (env : Env) (protos : String → Option FnSi
     | none => .unknown
   else .allocation
 
-def evalSubscript (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (p : Val) (el : CTy)
+abbrev evalSubscript (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (p : Val) (el : CTy)
     (idx : Int) (bound : SubscriptBound) (address : Bool) : Option Val :=
   match bound with
   | .allocation => evalPtrAdd cfg tags m p el idx
