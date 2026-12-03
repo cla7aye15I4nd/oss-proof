@@ -550,7 +550,8 @@ c_fn int UI_get_result_length(UI * ui, int i) {
   return UI_get_result_string_length(((UI_STRING *)OPENSSL_sk_value(ossl_check_const_UI_STRING_sk_type(ui->strings), (i))));
 }
 
-c_fn static int print_error(const char * str, size_t len, UI * ui) {
+c_fn static int print_error(const char * str, size_t len, void * u) {
+  UI * ui = u;
   UI_STRING uis;
   memset(&uis, 0, (sizeof((uis))));
   uis.type = UIT_ERROR;
@@ -570,7 +571,7 @@ c_fn int UI_process(UI * ui) {
     goto err;
   }
   if (ui->flags & 256)
-    ERR_print_errors_cb((int (*)(const char *, size_t, void *))print_error, (void *)ui);
+    ERR_print_errors_cb(print_error, ui);
   for (i = 0; i < OPENSSL_sk_num(ossl_check_const_UI_STRING_sk_type(ui->strings)); i++) {
     if (ui->meth->ui_write_string != ((void *)0) && (ui->meth->ui_write_string(ui, ((UI_STRING *)OPENSSL_sk_value(ossl_check_const_UI_STRING_sk_type(ui->strings), (i)))) <= 0)) {
       state = "writing strings";
@@ -621,13 +622,13 @@ c_fn int UI_process(UI * ui) {
     ok = -1;
   }
   if (ok == -1)
-    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 543, __func__), ERR_set_error)(40, 107, "while %s", state);
+    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 542, __func__), ERR_set_error)(40, 107, "while %s", state);
   return ok;
 }
 
 c_fn int UI_ctrl(UI * ui, int cmd, long i, void * p, void (*f)(void)) {
   if (ui == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 550, __func__), ERR_set_error)((40), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 549, __func__), ERR_set_error)((40), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return -1;
   }
   switch (cmd) {
@@ -645,7 +646,7 @@ c_fn int UI_ctrl(UI * ui, int cmd, long i, void * p, void (*f)(void)) {
   default:
     break;
   }
-  (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 567, __func__), ERR_set_error)((40), (106), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 566, __func__), ERR_set_error)((40), (106), ((void *)0));
   return -1;
 }
 
@@ -668,13 +669,13 @@ c_fn const UI_METHOD * UI_set_method(UI * ui, const UI_METHOD * meth) {
 
 c_fn UI_METHOD * UI_create_method(const char * name) {
   UI_METHOD * ui_method = ((void *)0);
-  if ((ui_method = CRYPTO_zalloc((sizeof((*ui_method))), "crypto/ui/ui_lib.c", 596)) == ((void *)0) || (ui_method->name = CRYPTO_strdup(name, "crypto/ui/ui_lib.c", 597)) == ((void *)0) || !CRYPTO_new_ex_data(14, ui_method, &ui_method->ex_data)) {
+  if ((ui_method = CRYPTO_zalloc((sizeof((*ui_method))), "crypto/ui/ui_lib.c", 595)) == ((void *)0) || (ui_method->name = CRYPTO_strdup(name, "crypto/ui/ui_lib.c", 596)) == ((void *)0) || !CRYPTO_new_ex_data(14, ui_method, &ui_method->ex_data)) {
     if (ui_method != ((void *)0)) {
       if (ui_method->name != ((void *)0))
-        (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 607, __func__), ERR_set_error)((40), ((15 | (2 << 18L))), ((void *)0));
-      CRYPTO_free(ui_method->name, "crypto/ui/ui_lib.c", 608);
+        (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 606, __func__), ERR_set_error)((40), ((15 | (2 << 18L))), ((void *)0));
+      CRYPTO_free(ui_method->name, "crypto/ui/ui_lib.c", 607);
     }
-    CRYPTO_free(ui_method, "crypto/ui/ui_lib.c", 610);
+    CRYPTO_free(ui_method, "crypto/ui/ui_lib.c", 609);
     return ((void *)0);
   }
   return ui_method;
@@ -684,9 +685,9 @@ c_fn void UI_destroy_method(UI_METHOD * ui_method) {
   if (ui_method == ((void *)0))
     return;
   CRYPTO_free_ex_data(14, ui_method, &ui_method->ex_data);
-  CRYPTO_free(ui_method->name, "crypto/ui/ui_lib.c", 627);
+  CRYPTO_free(ui_method->name, "crypto/ui/ui_lib.c", 626);
   ui_method->name = ((void *)0);
-  CRYPTO_free(ui_method, "crypto/ui/ui_lib.c", 629);
+  CRYPTO_free(ui_method, "crypto/ui/ui_lib.c", 628);
 }
 
 c_fn int UI_method_set_opener(UI_METHOD * method, int (*opener)(UI *)) {
@@ -919,16 +920,16 @@ c_fn int UI_set_result_ex(UI * ui, UI_STRING * uis, const char * result, int len
   case UIT_VERIFY:
     if (len < uis->_.string_data.result_minsize) {
       ui->flags |= 1;
-      (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 888, __func__), ERR_set_error)(40, 101, "You must type in %d to %d characters", uis->_.string_data.result_minsize, uis->_.string_data.result_maxsize);
+      (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 887, __func__), ERR_set_error)(40, 101, "You must type in %d to %d characters", uis->_.string_data.result_minsize, uis->_.string_data.result_maxsize);
       return -1;
     }
   if (len > uis->_.string_data.result_maxsize) {
     ui->flags |= 1;
-    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 896, __func__), ERR_set_error)(40, 100, "You must type in %d to %d characters", uis->_.string_data.result_minsize, uis->_.string_data.result_maxsize);
+    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 895, __func__), ERR_set_error)(40, 100, "You must type in %d to %d characters", uis->_.string_data.result_minsize, uis->_.string_data.result_maxsize);
     return -1;
   }
   if (uis->result_buf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 904, __func__), ERR_set_error)((40), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 903, __func__), ERR_set_error)((40), (105), ((void *)0));
     return -1;
   }
   memcpy(uis->result_buf, result, len);
@@ -940,7 +941,7 @@ c_fn int UI_set_result_ex(UI * ui, UI_STRING * uis, const char * result, int len
     {
       const char * p;
       if (uis->result_buf == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 917, __func__), ERR_set_error)((40), (105), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/ui/ui_lib.c", 916, __func__), ERR_set_error)((40), (105), ((void *)0));
         return -1;
       }
       uis->result_buf[0] = '\x00';

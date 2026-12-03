@@ -180,6 +180,10 @@ c_fn static void tls1_md5_final_raw(void * ctx, unsigned char * md_out) {
   (*((md_out)++) = (unsigned char)(md5->D), *((md_out)++) = (unsigned char)(md5->D >> 8), *((md_out)++) = (unsigned char)(md5->D >> 16), *((md_out)++) = (unsigned char)(md5->D >> 24));
 }
 
+c_fn static void tls1_md5_transform(void * ctx, const unsigned char * block) {
+  MD5_Transform(ctx, block);
+}
+
 c_fn static void tls1_sha1_final_raw(void * ctx, unsigned char * md_out) {
   SHA_CTX * sha1 = ctx;
   (*((md_out)++) = (unsigned char)(((sha1->h0) >> 24) & 255), *((md_out)++) = (unsigned char)(((sha1->h0) >> 16) & 255), *((md_out)++) = (unsigned char)(((sha1->h0) >> 8) & 255), *((md_out)++) = (unsigned char)(((sha1->h0)) & 255));
@@ -201,6 +205,18 @@ c_fn static void tls1_sha512_final_raw(void * ctx, unsigned char * md_out) {
   unsigned int i;
   for (i = 0; i < 8; i++)
     (*((md_out)++) = (unsigned char)(((sha512->h[i]) >> 56) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i]) >> 48) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i]) >> 40) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i]) >> 32) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i]) >> 24) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i]) >> 16) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i]) >> 8) & 255), *((md_out)++) = (unsigned char)(((sha512->h[i])) & 255));
+}
+
+c_fn static void tls1_sha1_transform(void * ctx, const unsigned char * block) {
+  SHA1_Transform(ctx, block);
+}
+
+c_fn static void tls1_sha256_transform(void * ctx, const unsigned char * block) {
+  SHA256_Transform(ctx, block);
+}
+
+c_fn static void tls1_sha512_transform(void * ctx, const unsigned char * block) {
+  SHA512_Transform(ctx, block);
 }
 
 c_union c2lean_anon_1 {
@@ -245,7 +261,7 @@ c_fn int ssl3_cbc_digest_record(const EVP_MD * md, unsigned char * md_out, size_
     if (MD5_Init((MD5_CTX *)md_state.c) <= 0)
       return 0;
     md_final_raw = tls1_md5_final_raw;
-    md_transform = (void (*)(void *, const unsigned char *))MD5_Transform;
+    md_transform = tls1_md5_transform;
     md_size = 16;
     length_is_big_endian = 0;
   } else
@@ -253,28 +269,28 @@ c_fn int ssl3_cbc_digest_record(const EVP_MD * md, unsigned char * md_out, size_
       if (SHA1_Init((SHA_CTX *)md_state.c) <= 0)
         return 0;
       md_final_raw = tls1_sha1_final_raw;
-      md_transform = (void (*)(void *, const unsigned char *))SHA1_Transform;
+      md_transform = tls1_sha1_transform;
       md_size = 20;
     } else
       if (EVP_MD_is_a(md, "SHA2-224")) {
         if (SHA224_Init((SHA256_CTX *)md_state.c) <= 0)
           return 0;
         md_final_raw = tls1_sha256_final_raw;
-        md_transform = (void (*)(void *, const unsigned char *))SHA256_Transform;
+        md_transform = tls1_sha256_transform;
         md_size = 224 / 8;
       } else
         if (EVP_MD_is_a(md, "SHA2-256")) {
           if (SHA256_Init((SHA256_CTX *)md_state.c) <= 0)
             return 0;
           md_final_raw = tls1_sha256_final_raw;
-          md_transform = (void (*)(void *, const unsigned char *))SHA256_Transform;
+          md_transform = tls1_sha256_transform;
           md_size = 32;
         } else
           if (EVP_MD_is_a(md, "SHA2-384")) {
             if (SHA384_Init((SHA512_CTX *)md_state.c) <= 0)
               return 0;
             md_final_raw = tls1_sha512_final_raw;
-            md_transform = (void (*)(void *, const unsigned char *))SHA512_Transform;
+            md_transform = tls1_sha512_transform;
             md_size = 384 / 8;
             md_block_size = 128;
             md_length_size = 16;
@@ -283,7 +299,7 @@ c_fn int ssl3_cbc_digest_record(const EVP_MD * md, unsigned char * md_out, size_
               if (SHA512_Init((SHA512_CTX *)md_state.c) <= 0)
                 return 0;
               md_final_raw = tls1_sha512_final_raw;
-              md_transform = (void (*)(void *, const unsigned char *))SHA512_Transform;
+              md_transform = tls1_sha512_transform;
               md_size = 64;
               md_block_size = 128;
               md_length_size = 16;

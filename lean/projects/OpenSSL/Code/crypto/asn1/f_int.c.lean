@@ -20,6 +20,8 @@ c_proto int ossl_ctype_check(int c, unsigned int mask);
 
 c_fwd struct asn1_string_st;
 
+c_typedef struct asn1_string_st ASN1_STRING;
+
 c_typedef struct asn1_string_st ASN1_INTEGER;
 
 c_typedef struct asn1_string_st ASN1_ENUMERATED;
@@ -39,6 +41,8 @@ c_proto int BIO_gets(BIO * bp, char * buf, int size);
 c_proto int BIO_write(BIO * b, const void * data, int dlen);
 
 c_proto int i2a_ASN1_INTEGER(BIO * bp, const ASN1_INTEGER * a);
+
+c_proto void ASN1_STRING_set0(ASN1_STRING * str, void * data, int len);
 
 c_proto int a2i_ASN1_INTEGER(BIO * bp, ASN1_INTEGER * bs, char * buf, int size);
 
@@ -170,12 +174,11 @@ c_fn int a2i_ASN1_INTEGER(BIO * bp, ASN1_INTEGER * bs, char * buf, int size) {
     else
       break;
   }
-  bs->length = num;
-  bs->data = s;
+  ASN1_STRING_set0(bs, s, num);
   return 1;
   err:
-  (ERR_new(), ERR_set_debug("crypto/asn1/f_int.c", 137, __func__), ERR_set_error)((13), (150), ((void *)0));
-  CRYPTO_free(s, "crypto/asn1/f_int.c", 138);
+  (ERR_new(), ERR_set_debug("crypto/asn1/f_int.c", 136, __func__), ERR_set_error)((13), (150), ((void *)0));
+  CRYPTO_free(s, "crypto/asn1/f_int.c", 137);
   return 0;
 }
 

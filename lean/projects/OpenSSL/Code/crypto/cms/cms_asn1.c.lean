@@ -1308,11 +1308,14 @@ c_fn int CMS_SharedInfo_encode(unsigned char * * pder, X509_ALGOR * kekalg, ASN1
   ASN1_OCTET_STRING oklen;
   unsigned char kl[4];
   CMS_SharedInfo ecsi;
-  keylen <<= 3;
-  kl[0] = (keylen >> 24) & 255;
-  kl[1] = (keylen >> 16) & 255;
-  kl[2] = (keylen >> 8) & 255;
-  kl[3] = keylen & 255;
+  uint32_t klen;
+  if (keylen < 0 || (unsigned int)keylen > (4294967295U >> 3))
+    return 0;
+  klen = (uint32_t)keylen << 3;
+  kl[0] = (klen >> 24) & 255;
+  kl[1] = (klen >> 16) & 255;
+  kl[2] = (klen >> 8) & 255;
+  kl[3] = klen & 255;
   oklen.length = 4;
   oklen.data = kl;
   oklen.type = 4;

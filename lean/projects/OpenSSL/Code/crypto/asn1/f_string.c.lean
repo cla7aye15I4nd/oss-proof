@@ -36,6 +36,8 @@ c_proto int BIO_gets(BIO * bp, char * buf, int size);
 
 c_proto int BIO_write(BIO * b, const void * data, int dlen);
 
+c_proto void ASN1_STRING_set0(ASN1_STRING * str, void * data, int len);
+
 c_proto void ERR_new(void);
 
 c_proto void ERR_set_debug(const char * file, int line, const char * func);
@@ -157,12 +159,11 @@ c_fn int a2i_ASN1_STRING(BIO * bp, ASN1_STRING * bs, char * buf, int size) {
     else
       break;
   }
-  bs->length = num;
-  bs->data = s;
+  ASN1_STRING_set0(bs, s, num);
   return 1;
   err:
-  (ERR_new(), ERR_set_debug("crypto/asn1/f_string.c", 131, __func__), ERR_set_error)((13), (150), ((void *)0));
-  CRYPTO_free(s, "crypto/asn1/f_string.c", 132);
+  (ERR_new(), ERR_set_debug("crypto/asn1/f_string.c", 130, __func__), ERR_set_error)((13), (150), ((void *)0));
+  CRYPTO_free(s, "crypto/asn1/f_string.c", 131);
   return 0;
 }
 

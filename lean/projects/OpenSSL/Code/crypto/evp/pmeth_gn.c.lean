@@ -844,12 +844,16 @@ c_fn int EVP_PKEY_generate(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey) {
   if (ctx->pkey != ((void *)0)) {
     EVP_KEYMGMT * tmp_keymgmt = ctx->keymgmt;
     void * keydata = evp_pkey_export_to_provider(ctx->pkey, ctx->libctx, &tmp_keymgmt, ctx->propquery);
-    if (tmp_keymgmt == ((void *)0))
+    if (tmp_keymgmt == ((void *)0)) {
+      ctx->keygen_info = ((void *)0);
+      ctx->keygen_info_count = 0;
       goto not_supported;
+    }
     ret = evp_keymgmt_gen_set_template(ctx->keymgmt, ctx->op.keymgmt.genctx, keydata);
   }
   ret = ret && (evp_keymgmt_util_gen(*ppkey, ctx->keymgmt, ctx->op.keymgmt.genctx, ossl_callback_to_pkey_gencb, ctx) != ((void *)0));
   ctx->keygen_info = ((void *)0);
+  ctx->keygen_info_count = 0;
   if (ret)
     evp_pkey_free_legacy(*ppkey);
   (*ppkey)->type = ctx->legacy_keytype;
@@ -862,18 +866,18 @@ c_fn int EVP_PKEY_generate(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey) {
   }
   return ret;
   not_supported:
-  (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 191, __func__), ERR_set_error)((6), (150), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 195, __func__), ERR_set_error)((6), (150), ((void *)0));
   ret = -2;
   goto end;
   not_initialized:
-  (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 195, __func__), ERR_set_error)((6), (151), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 199, __func__), ERR_set_error)((6), (151), ((void *)0));
   ret = -1;
   goto end;
 }
 
 c_fn int EVP_PKEY_paramgen(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey) {
   if (ctx->operation != (1 << 1)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 203, __func__), ERR_set_error)((6), (151), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 207, __func__), ERR_set_error)((6), (151), ((void *)0));
     return -1;
   }
   return EVP_PKEY_generate(ctx, ppkey);
@@ -881,7 +885,7 @@ c_fn int EVP_PKEY_paramgen(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey) {
 
 c_fn int EVP_PKEY_keygen(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey) {
   if (ctx->operation != (1 << 2)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 212, __func__), ERR_set_error)((6), (151), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 216, __func__), ERR_set_error)((6), (151), ((void *)0));
     return -1;
   }
   return EVP_PKEY_generate(ctx, ppkey);
@@ -907,9 +911,11 @@ c_fn void evp_pkey_set_cb_translate(BN_GENCB * cb, EVP_PKEY_CTX * ctx) {
 }
 
 c_fn int EVP_PKEY_CTX_get_keygen_info(EVP_PKEY_CTX * ctx, int idx) {
+  if (ctx == ((void *)0))
+    return 0;
   if (idx == -1)
     return ctx->keygen_info_count;
-  if (idx < 0 || idx > ctx->keygen_info_count)
+  if (idx < 0 || idx >= ctx->keygen_info_count || ctx->keygen_info == ((void *)0))
     return 0;
   return ctx->keygen_info[idx];
 }
@@ -944,7 +950,7 @@ c_fn static int fromdata_init(EVP_PKEY_CTX * ctx, int operation) {
   not_supported:
   if (ctx != ((void *)0))
     ctx->operation = 0;
-  (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 298, __func__), ERR_set_error)((6), (150), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 304, __func__), ERR_set_error)((6), (150), ((void *)0));
   return -2;
 }
 
@@ -956,7 +962,7 @@ c_fn int EVP_PKEY_fromdata(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey, int selection
   void * keydata = ((void *)0);
   EVP_PKEY * allocated_pkey = ((void *)0);
   if (ctx == ((void *)0) || (ctx->operation & (1 << 3)) == 0) {
-    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 314, __func__), ERR_set_error)((6), (150), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 320, __func__), ERR_set_error)((6), (150), ((void *)0));
     return -2;
   }
   if (ppkey == ((void *)0))
@@ -964,7 +970,7 @@ c_fn int EVP_PKEY_fromdata(EVP_PKEY_CTX * ctx, EVP_PKEY * * ppkey, int selection
   if (*ppkey == ((void *)0))
     allocated_pkey = *ppkey = EVP_PKEY_new();
   if (*ppkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 325, __func__), ERR_set_error)((6), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 331, __func__), ERR_set_error)((6), ((6 | (2 << 18L))), ((void *)0));
     return -1;
   }
   keydata = evp_keymgmt_util_fromdata(*ppkey, ctx->keymgmt, selection, params);
@@ -1012,7 +1018,7 @@ c_fn static int pkey_fake_import(void * fake_keydata, int ignored_selection, con
 
 c_fn int EVP_PKEY_export(const EVP_PKEY * pkey, int selection, OSSL_CALLBACK * export_cb, void * export_cbarg) {
   if (pkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 386, __func__), ERR_set_error)((6), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/pmeth_gn.c", 392, __func__), ERR_set_error)((6), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (((pkey)->type != 0 && (pkey)->keymgmt == ((void *)0))) {

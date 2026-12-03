@@ -1,0 +1,434 @@
+From 2b9bce80de8d56d37d9e3da03f521e1c88e57ddc Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:46:50 -0800
+Subject: [PATCH 1/6] evp: fix off-by-one OOB read, NULL dereference, and
+ dangling pointer in keygen_info
+
+In EVP_PKEY_CTX_get_keygen_info(), the bounds check
+`if (idx < 0 || idx > ctx->keygen_info_count)` is off by one:
+- When idx == ctx->keygen_info_count, it reads one int past the end of
+  ctx->keygen_info (4-byte heap-buffer-overflow READ or stack-buffer-overflow
+  READ past gentmp[2], confirmed by Clang ASan).
+- On a freshly initialized EVP_PKEY_CTX (keygen_info == NULL,
+  keygen_info_count == 0), calling EVP_PKEY_CTX_get_keygen_info(ctx, 0) passes
+  `0 > 0` and dereferences NULL (confirmed by Clang UBSan).
+
+In EVP_PKEY_generate(), ctx->keygen_info is set to the stack-local array
+gentmp[2] with keygen_info_count = 2, but:
+- Jumping to not_supported when tmp_keymgmt == NULL skipped clearing
+  ctx->keygen_info, leaving a dangling pointer to gentmp on the stack.
+- Normal return cleared ctx->keygen_info = NULL without resetting
+  ctx->keygen_info_count = 0.
+
+Use `idx >= ctx->keygen_info_count || ctx->keygen_info == NULL` (and check
+ctx == NULL) in EVP_PKEY_CTX_get_keygen_info(), and clear both
+ctx->keygen_info and ctx->keygen_info_count on all exit paths of
+EVP_PKEY_generate().
+---
+ crypto/evp/pmeth_gn.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/crypto/evp/pmeth_gn.c b/crypto/evp/pmeth_gn.c
+index c8ca005..9a22295 100644
+--- a/crypto/evp/pmeth_gn.c
++++ b/crypto/evp/pmeth_gn.c
+@@ -145,8 +145,11 @@ int EVP_PKEY_generate(EVP_PKEY_CTX *ctx, EVP_PKEY **ppkey)
+         void *keydata = evp_pkey_export_to_provider(ctx->pkey, ctx->libctx,
+             &tmp_keymgmt, ctx->propquery);
+ 
+-        if (tmp_keymgmt == NULL)
++        if (tmp_keymgmt == NULL) {
++            ctx->keygen_info = NULL;
++            ctx->keygen_info_count = 0;
+             goto not_supported;
++        }
+         /*
+          * It's ok if keydata is NULL here.  The backend is expected to deal
+          * with that as it sees fit.
+@@ -165,6 +168,7 @@ int EVP_PKEY_generate(EVP_PKEY_CTX *ctx, EVP_PKEY **ppkey)
+             != NULL);
+ 
+     ctx->keygen_info = NULL;
++    ctx->keygen_info_count = 0;
+ 
+ #if !defined(FIPS_MODULE) && !defined(OPENSSL_NO_DEPRECATED_3_6)
+     /* In case |*ppkey| was originally a legacy key */
+@@ -245,9 +249,11 @@ void evp_pkey_set_cb_translate(BN_GENCB *cb, EVP_PKEY_CTX *ctx)
+ 
+ int EVP_PKEY_CTX_get_keygen_info(EVP_PKEY_CTX *ctx, int idx)
+ {
++    if (ctx == NULL)
++        return 0;
+     if (idx == -1)
+         return ctx->keygen_info_count;
+-    if (idx < 0 || idx > ctx->keygen_info_count)
++    if (idx < 0 || idx >= ctx->keygen_info_count || ctx->keygen_info == NULL)
+         return 0;
+     return ctx->keygen_info[idx];
+ }
+-- 
+2.53.0
+
+
+From 2fc14540970ddae867e895e402d33792e6796da9 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:46:50 -0800
+Subject: [PATCH 2/6] cms: fix signed left-shift UB in CMS_SharedInfo_encode()
+
+CMS_SharedInfo_encode() computes the 32-bit big-endian bit length by executing
+`keylen <<= 3` directly on the signed int parameter keylen. Calling it with
+keylen < 0 or keylen > (INT_MAX >> 3) triggers C99 6.5.7/4 signed left-shift
+undefined behavior (confirmed by Clang UBSan for both negative values and
+values >= 0x20000000).
+
+Validate that 0 <= keylen <= (0xffffffffU >> 3) and perform the shift and byte
+extraction in unsigned uint32_t arithmetic.
+---
+ crypto/cms/cms_asn1.c | 14 +++++++++-----
+ 1 file changed, 9 insertions(+), 5 deletions(-)
+
+diff --git a/crypto/cms/cms_asn1.c b/crypto/cms/cms_asn1.c
+index 4381651..4620693 100644
+--- a/crypto/cms/cms_asn1.c
++++ b/crypto/cms/cms_asn1.c
+@@ -455,12 +455,16 @@ int CMS_SharedInfo_encode(unsigned char **pder, X509_ALGOR *kekalg, ASN1_OCTET_S
+     ASN1_OCTET_STRING oklen;
+     unsigned char kl[4];
+     CMS_SharedInfo ecsi;
++    uint32_t klen;
+ 
+-    keylen <<= 3;
+-    kl[0] = (keylen >> 24) & 0xff;
+-    kl[1] = (keylen >> 16) & 0xff;
+-    kl[2] = (keylen >> 8) & 0xff;
+-    kl[3] = keylen & 0xff;
++    if (keylen < 0 || (unsigned int)keylen > (0xffffffffU >> 3))
++        return 0;
++
++    klen = (uint32_t)keylen << 3;
++    kl[0] = (klen >> 24) & 0xff;
++    kl[1] = (klen >> 16) & 0xff;
++    kl[2] = (klen >> 8) & 0xff;
++    kl[3] = klen & 0xff;
+     oklen.length = 4;
+     oklen.data = kl;
+     oklen.type = V_ASN1_OCTET_STRING;
+-- 
+2.53.0
+
+
+From 021d767297ab46850ce22d96fa88505a3a186a63 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:46:50 -0800
+Subject: [PATCH 3/6] asn1: reject num < -1 and NULL buf in a2d_ASN1_OBJECT()
+
+a2d_ASN1_OBJECT() only handled num == 0 and num == -1 before dereferencing buf
+and executing `num--`. Passing num == INT_MIN caused signed integer underflow
+UB on `num--` (confirmed by Clang UBSan: -2147483648 - 1), wrapping num to
+INT_MAX and reading past the end of buf; passing num < -1 or buf == NULL with
+num != 0 also read invalid memory.
+
+Return 0 immediately when num == 0 || num < -1 || buf == NULL.
+---
+ crypto/asn1/a_object.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/crypto/asn1/a_object.c b/crypto/asn1/a_object.c
+index 126636d..48673cb 100644
+--- a/crypto/asn1/a_object.c
++++ b/crypto/asn1/a_object.c
+@@ -58,7 +58,7 @@ int a2d_ASN1_OBJECT(unsigned char *out, int olen, const char *buf, int num)
+     unsigned long l;
+     BIGNUM *bl = NULL;
+ 
+-    if (num == 0) {
++    if (num == 0 || num < -1 || buf == NULL) {
+         return 0;
+     } else if (num == -1) {
+         size_t num_s = strlen(buf);
+-- 
+2.53.0
+
+
+From dc27ea7938f998244b8b87c42b633a8285108475 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:46:50 -0800
+Subject: [PATCH 4/6] asn1: fix memory leak in a2i_ASN1_INTEGER() and
+ a2i_ASN1_STRING()
+
+Both a2i_ASN1_INTEGER() and a2i_ASN1_STRING() assigned `bs->data = s` directly
+without releasing any previously allocated buffer owned by bs. When called on
+an already populated ASN1_INTEGER or ASN1_STRING, the old heap buffer was
+unconditionally leaked (confirmed by Clang LeakSanitizer).
+
+Use ASN1_STRING_set0(bs, s, num) so any prior owned buffer is properly cleared
+and freed before storing the newly decoded bytes.
+---
+ crypto/asn1/f_int.c    | 3 +--
+ crypto/asn1/f_string.c | 3 +--
+ 2 files changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/crypto/asn1/f_int.c b/crypto/asn1/f_int.c
+index c6d8bfd..3274a1a 100644
+--- a/crypto/asn1/f_int.c
++++ b/crypto/asn1/f_int.c
+@@ -130,8 +130,7 @@ int a2i_ASN1_INTEGER(BIO *bp, ASN1_INTEGER *bs, char *buf, int size)
+         else
+             break;
+     }
+-    bs->length = num;
+-    bs->data = s;
++    ASN1_STRING_set0(bs, s, num);
+     return 1;
+ err:
+     ERR_raise(ERR_LIB_ASN1, ASN1_R_SHORT_LINE);
+diff --git a/crypto/asn1/f_string.c b/crypto/asn1/f_string.c
+index 3b96f91..6604372 100644
+--- a/crypto/asn1/f_string.c
++++ b/crypto/asn1/f_string.c
+@@ -123,8 +123,7 @@ int a2i_ASN1_STRING(BIO *bp, ASN1_STRING *bs, char *buf, int size)
+         else
+             break;
+     }
+-    bs->length = num;
+-    bs->data = s;
++    ASN1_STRING_set0(bs, s, num);
+     return 1;
+ 
+ err:
+-- 
+2.53.0
+
+
+From 979f465c264e3c741ed803581fefe53c18b9c922 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:46:50 -0800
+Subject: [PATCH 5/6] pem: fix negative-size memcpy in PEM_def_callback and
+ buffer underflow writes in PEM_proc_type/PEM_dek_info
+
+In PEM_def_callback(), passing num < 0 with non-NULL userdata caused
+`i = (i > num) ? num : i` to select the negative num and pass it to memcpy()
+as a huge size_t (and to memset() on error), triggering an ASan
+negative-size-param crash. Truncating strlen(userdata) to int before comparing
+against num could also wrap on > INT_MAX strings.
+
+In PEM_proc_type() and PEM_dek_info(), when strlen(buf) > PEM_BUFSIZE,
+`PEM_BUFSIZE - (size_t)(p - buf)` underflowed size_t and
+`PEM_BUFSIZE - (int)(p - buf)` became negative before conversion to size_t in
+snprintf(), causing heap/stack buffer-overflow WRITEs past buf (confirmed by
+Clang ASan).
+
+Reject buf == NULL or num < 0 in PEM_def_callback(), compare strlen() in
+size_t, and return early in PEM_proc_type() and PEM_dek_info() when buf is
+NULL or strlen(buf) >= PEM_BUFSIZE.
+---
+ crypto/pem/pem_lib.c | 33 +++++++++++++++++++++++++++------
+ 1 file changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/crypto/pem/pem_lib.c b/crypto/pem/pem_lib.c
+index 6c6df85..4d81a0e 100644
+--- a/crypto/pem/pem_lib.c
++++ b/crypto/pem/pem_lib.c
+@@ -38,10 +38,14 @@ int PEM_def_callback(char *buf, int num, int rwflag, void *userdata)
+     int i, min_len;
+     const char *prompt;
+ 
++    if (buf == NULL || num < 0)
++        return -1;
++
+     /* We assume that the user passes a default password as userdata */
+     if (userdata) {
+-        i = (int)strlen(userdata);
+-        i = (i > num) ? num : i;
++        size_t len = strlen(userdata);
++
++        i = (len > (size_t)num) ? num : (int)len;
+         memcpy(buf, userdata, i);
+         return i;
+     }
+@@ -71,7 +75,15 @@ int PEM_def_callback(char *buf, int num, int rwflag, void *userdata)
+ void PEM_proc_type(char *buf, int type)
+ {
+     const char *str;
+-    char *p = buf + strlen(buf);
++    size_t len;
++    char *p;
++
++    if (buf == NULL)
++        return;
++    len = strlen(buf);
++    if (len >= PEM_BUFSIZE)
++        return;
++    p = buf + len;
+ 
+     if (type == PEM_TYPE_ENCRYPTED)
+         str = "ENCRYPTED";
+@@ -82,14 +94,23 @@ void PEM_proc_type(char *buf, int type)
+     else
+         str = "BAD-TYPE";
+ 
+-    snprintf(p, PEM_BUFSIZE - (size_t)(p - buf), "Proc-Type: 4,%s\n", str);
++    snprintf(p, PEM_BUFSIZE - len, "Proc-Type: 4,%s\n", str);
+ }
+ 
+ void PEM_dek_info(char *buf, const char *type, int len, const char *str)
+ {
+     long i;
+-    char *p = buf + strlen(buf);
+-    int j = PEM_BUFSIZE - (int)(p - buf), n;
++    size_t blen;
++    char *p;
++    int j, n;
++
++    if (buf == NULL)
++        return;
++    blen = strlen(buf);
++    if (blen >= PEM_BUFSIZE)
++        return;
++    p = buf + blen;
++    j = (int)(PEM_BUFSIZE - blen);
+ 
+     n = snprintf(p, j, "DEK-Info: %s,", type);
+     if (n > 0 && n < j) {
+-- 
+2.53.0
+
+
+From e15845470ff0fa3ec4adafb38cee197016786bb7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 17:46:50 -0800
+Subject: [PATCH 6/6] ssl/ui: fix incompatible function-pointer call UB in
+ ssl3_cbc_digest_record and UI_process
+
+Calling a function through a pointer of an incompatible type violates C99
+6.3.2.3/8 and triggers Clang UBSan (-fsanitize=function):
+
+1. In ssl/record/methods/ssl3_cbc.c, ssl3_cbc_digest_record() cast
+   MD5_Transform, SHA1_Transform, SHA256_Transform, and SHA512_Transform
+   (taking typed *_CTX * pointers) to void (*)(void *, const unsigned char *)
+   and invoked them via md_transform(). Wrap each in a void *-accepting static
+   helper matching the existing tls1_*_final_raw() helpers.
+2. In crypto/ui/ui_lib.c, UI_process() cast print_error (taking UI *) to
+   int (*)(const char *, size_t, void *) for ERR_print_errors_cb(). Give
+   print_error() a void * parameter matching ERR_print_errors_cb() directly and
+   drop the cast.
+---
+ crypto/ui/ui_lib.c            |  7 +++----
+ ssl/record/methods/ssl3_cbc.c | 32 ++++++++++++++++++++++++++------
+ 2 files changed, 29 insertions(+), 10 deletions(-)
+
+diff --git a/crypto/ui/ui_lib.c b/crypto/ui/ui_lib.c
+index 40b977d..b95f63e 100644
+--- a/crypto/ui/ui_lib.c
++++ b/crypto/ui/ui_lib.c
+@@ -449,8 +449,9 @@ int UI_get_result_length(UI *ui, int i)
+     return UI_get_result_string_length(sk_UI_STRING_value(ui->strings, i));
+ }
+ 
+-static int print_error(const char *str, size_t len, UI *ui)
++static int print_error(const char *str, size_t len, void *u)
+ {
++    UI *ui = u;
+     UI_STRING uis;
+ 
+     memset(&uis, 0, sizeof(uis));
+@@ -476,9 +477,7 @@ int UI_process(UI *ui)
+     }
+ 
+     if (ui->flags & UI_FLAG_PRINT_ERRORS)
+-        ERR_print_errors_cb((int (*)(const char *, size_t, void *))
+-                                print_error,
+-            (void *)ui);
++        ERR_print_errors_cb(print_error, ui);
+ 
+     for (i = 0; i < sk_UI_STRING_num(ui->strings); i++) {
+         if (ui->meth->ui_write_string != NULL
+diff --git a/ssl/record/methods/ssl3_cbc.c b/ssl/record/methods/ssl3_cbc.c
+index 3f7ecfd..c4f7abe 100644
+--- a/ssl/record/methods/ssl3_cbc.c
++++ b/ssl/record/methods/ssl3_cbc.c
+@@ -70,6 +70,11 @@ static void tls1_md5_final_raw(void *ctx, unsigned char *md_out)
+     u32toLE(md5->C, md_out);
+     u32toLE(md5->D, md_out);
+ }
++
++static void tls1_md5_transform(void *ctx, const unsigned char *block)
++{
++    MD5_Transform(ctx, block);
++}
+ #endif /* FIPS_MODULE */
+ 
+ static void tls1_sha1_final_raw(void *ctx, unsigned char *md_out)
+@@ -101,6 +106,21 @@ static void tls1_sha512_final_raw(void *ctx, unsigned char *md_out)
+         l2n8(sha512->h[i], md_out);
+ }
+ 
++static void tls1_sha1_transform(void *ctx, const unsigned char *block)
++{
++    SHA1_Transform(ctx, block);
++}
++
++static void tls1_sha256_transform(void *ctx, const unsigned char *block)
++{
++    SHA256_Transform(ctx, block);
++}
++
++static void tls1_sha512_transform(void *ctx, const unsigned char *block)
++{
++    SHA512_Transform(ctx, block);
++}
++
+ #undef LARGEST_DIGEST_CTX
+ #define LARGEST_DIGEST_CTX SHA512_CTX
+ 
+@@ -171,7 +191,7 @@ int ssl3_cbc_digest_record(const EVP_MD *md,
+         if (MD5_Init((MD5_CTX *)md_state.c) <= 0)
+             return 0;
+         md_final_raw = tls1_md5_final_raw;
+-        md_transform = (void (*)(void *ctx, const unsigned char *block))MD5_Transform;
++        md_transform = tls1_md5_transform;
+         md_size = 16;
+         length_is_big_endian = 0;
+ #endif
+@@ -179,25 +199,25 @@ int ssl3_cbc_digest_record(const EVP_MD *md,
+         if (SHA1_Init((SHA_CTX *)md_state.c) <= 0)
+             return 0;
+         md_final_raw = tls1_sha1_final_raw;
+-        md_transform = (void (*)(void *ctx, const unsigned char *block))SHA1_Transform;
++        md_transform = tls1_sha1_transform;
+         md_size = 20;
+     } else if (EVP_MD_is_a(md, "SHA2-224")) {
+         if (SHA224_Init((SHA256_CTX *)md_state.c) <= 0)
+             return 0;
+         md_final_raw = tls1_sha256_final_raw;
+-        md_transform = (void (*)(void *ctx, const unsigned char *block))SHA256_Transform;
++        md_transform = tls1_sha256_transform;
+         md_size = 224 / 8;
+     } else if (EVP_MD_is_a(md, "SHA2-256")) {
+         if (SHA256_Init((SHA256_CTX *)md_state.c) <= 0)
+             return 0;
+         md_final_raw = tls1_sha256_final_raw;
+-        md_transform = (void (*)(void *ctx, const unsigned char *block))SHA256_Transform;
++        md_transform = tls1_sha256_transform;
+         md_size = 32;
+     } else if (EVP_MD_is_a(md, "SHA2-384")) {
+         if (SHA384_Init((SHA512_CTX *)md_state.c) <= 0)
+             return 0;
+         md_final_raw = tls1_sha512_final_raw;
+-        md_transform = (void (*)(void *ctx, const unsigned char *block))SHA512_Transform;
++        md_transform = tls1_sha512_transform;
+         md_size = 384 / 8;
+         md_block_size = 128;
+         md_length_size = 16;
+@@ -205,7 +225,7 @@ int ssl3_cbc_digest_record(const EVP_MD *md,
+         if (SHA512_Init((SHA512_CTX *)md_state.c) <= 0)
+             return 0;
+         md_final_raw = tls1_sha512_final_raw;
+-        md_transform = (void (*)(void *ctx, const unsigned char *block))SHA512_Transform;
++        md_transform = tls1_sha512_transform;
+         md_size = 64;
+         md_block_size = 128;
+         md_length_size = 16;
+-- 
+2.53.0
+
