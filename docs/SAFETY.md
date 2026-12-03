@@ -6,6 +6,8 @@
 
 The statement is about patched zlib (`1.4.0.1-motley`: commit `617e19a8` plus [`patches/zlib.patch`](../patches/zlib.patch); the commit is pinned in [`lakefile.toml`](../lakefile.toml), `[upstream.zlib]`), built as the default static library for x86-64 Linux (LP64).
 
+The API check matches each of the 86 contracts to its definition and prototype. The system C compiler checks the types of all 95 exports against the patched Linux large-file header, including callback parameters and variadic declarations. [API check](../lean/projects/Zlib/Tool.lean)
+
 It has this shape. There is an invariant `Inv` over the client's view of open streams and files, the set of library-owned heap blocks, the memory and the OS state, such that:
 
 - `Inv` holds after library initialisation, with no stream open and nothing allocated.
@@ -26,7 +28,7 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 | --- | --- | --- |
 | The model. The machine: [`Int.lean`](../lean/framework/Machine/Int.lean), [`Mem.lean`](../lean/framework/Machine/Mem.lean), [`Libc.lean`](../lean/framework/Machine/Libc.lean). The C language: [`BitField.lean`](../lean/framework/C99/BitField.lean), [`AST.lean`](../lean/framework/C99/AST.lean), [`Semantics.lean`](../lean/framework/C99/Semantics.lean), [`Threads.lean`](../lean/framework/C99/Threads.lean), [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 2,416 lines (limit 3,000) | Small, and knows nothing about zlib (`make check` rejects zlib identifiers in it). |
 | The contract vocabulary, shared by every project: the contract record [`Contract.lean`](../lean/framework/C99/Contract.lean) (22) and [`Spec.lean`](../lean/framework/C99/Spec.lean) (132: readable, writable, frame, leak, the state that calls a function) | 156 lines (limit 160) | Knows nothing about zlib either. |
-| zlib's statement: [`Contract.lean`](../lean/projects/Zlib/Contract.lean) (206: streams, `gzFile`s) and [`Safety.lean`](../lean/projects/Zlib/Safety.lean) (177: the goal) | 383 lines (limit 400) | Short enough to read; each of the 86 contracts matches its definition and prototype. The system C compiler checks the function-pointer types of all 95 exports against the patched Linux large-file `zlib.h`, including callback parameters and variadic declarations. |
+| zlib's statement: [`Contract.lean`](../lean/projects/Zlib/Contract.lean) (206: streams, `gzFile`s) and [`Safety.lean`](../lean/projects/Zlib/Safety.lean) (177: the goal) | 383 lines (limit 400) | Short enough to read; the contracts are checked against `zlib.h` (86/86 functions, ABI signatures). |
 | The Lean kernel | | Replayed in a fresh kernel (`make check`) and re-checked by [con-leche](https://github.com/leanprover/con-leche), an independent checker with a machine-checked consistency proof (`make check-external`). con-leche's `.olean` parser, the Lean compiler and runtime remain trusted. |
 | That the Lean sources are zlib | | `make binary-equal`: the C printed from the Lean sources compiles to the same bytes as patched zlib, for all 15 object files and `libz.a`, with layout `_Static_assert`s for 10 ABI structs (163 fields). |
 | The C compiler and the libc / kernel behind the model | | Not verified. [`Libc.lean`](../lean/framework/Machine/Libc.lean) models only what safety needs of `malloc`, `free`, `memcpy`, `read`, `write`, `lseek`, `vsnprintf` (rejecting `%n`) and friends. |
