@@ -290,8 +290,10 @@ partial def Arith.substDefs (g : MVarId) : MetaM MVarId := do
   match h? with
   | none => return g
   | some h =>
-    match ← (try some <$> subst g h catch _ => pure none) with
-    | some g' => Arith.substDefs g'
+    -- not `subst`: it reduces the other side to see whether that is a variable, and the
+    -- definition of a comparison with a large numeral does not survive being reduced
+    match ← (try some <$> substCore g h (symm := false) catch _ => pure none) with
+    | some (_, g') => Arith.substDefs g'
     | none => return g
 
 /-- Prove a linear fact about machine integers from the guards and preconditions in the
@@ -445,19 +447,26 @@ open Lean Elab Tactic Meta
 
 /-- The condition under which the operator the goal stands at is defined, when `pcm_arith`
 cannot decide it: the condition of the first `if … then some _ else none` (or its negation,
-for `if … then none else some _`) that is left of the operator's semantics. -/
-def needOf (g : MVarId) : TacticM (Option Expr) := do
+for `if … then none else some _`) that is left of the operator's semantics. `openStep`, for a
+goal that is not at a pure step of an expression, leaves the operator's equation as a goal
+tagged `h`. -/
+def needOf (g : MVarId) (openStep : Option (TSyntax `tactic) := none) :
+    TacticM (Option Expr) := do
   let st ← saveState
   try
     setGoals [g]
-    evalTactic (← `(tactic| apply SepLogic.PCM.WP.of_exprPure))
+    match openStep with
+    | some t => evalTactic t
+    | none => evalTactic (← `(tactic| apply SepLogic.PCM.WP.of_exprPure))
     let some eqg ← (← getGoals).findM? fun x => do
-        return (← x.getTag).components.getLast? == some `h
+        return (← x.getTag).eraseMacroScopes.components.getLast? == some `h
       | throwError "no step goal"
     setGoals [eqg]
+    if openStep.isNone then
+      evalTactic (← `(tactic| (
+        unfold C99.Sem.stepExprPure
+        dsimp only)))
     evalTactic (← `(tactic| (
-      unfold C99.Sem.stepExprPure
-      dsimp only
       pcm_arith_unfold
       repeat (first
         | rw [SepLogic.PCM.Arith.ite_pos (by pcm_bound)]

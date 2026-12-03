@@ -60,13 +60,25 @@ the bit-fields of one byte are one cell.
 A `_Bool` parameter is its byte too: the argument is `.int .u8 c`, and the body is entered with
 `pcm_enter_ext` (`AutoBoolParam.lean`).
 
-Not handled (the inference stops there): calls, loops, bit-field members that are not within one
+A call of a function for which the environment holds an inferred specification (a constant
+`<callee>_inferred_spec`, from an earlier run of the command) is stepped under the hypothesis
+that the callee meets it: the theorem takes `hcv<k> : ∀ i, PCMFnValid prog cfg ext i "<callee>"
+(<callee>_inferred_spec …)` and the facts that make the name a function of the program, and the
+cells the callee's precondition asks for become cells of the caller. After the call the caller
+holds what the callee's postcondition hands back: a cell the callee may write comes back without
+its value.
+
+Not handled (the inference stops there): calls of other functions, loops, bit-field members that are not within one
 byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index
 that is not a literal, a pointer that is computed or merged at a join before it is dereferenced, and every side
 condition the single-step engine cannot discharge by itself. Where the body reaches an arithmetic
 operation that its guards do not show defined (a signed overflow, a shift out of range, a
-division by zero), the failure line gives the condition the operation needs (`need=…`): the body
-is not safe for every input, and a precondition or a change of the code has to exclude the rest.
+division by zero), the body is not safe for every input. When the condition the operation needs
+is over the ghosts of the specification (the values of the cells and of the integer arguments),
+the precondition assumes it, under the guards of its path where they are over the ghosts too:
+the specification then says under which condition the body is safe, its docstring and the
+result line (`needs=<n>`) say so, and a caller has to establish the condition. Otherwise (the
+operands are computed, or merged at a join) the failure line gives the condition (`need=…`).
 -/
 
 namespace SepLogic.PCM
@@ -245,8 +257,20 @@ inductive ParamKind where
   | other
   deriving Inhabited
 
+/-- A function the body calls, with the specification inferred for it. -/
+structure CallDep where
+  /-- The C name. -/
+  fn : String
+  /-- The specification, a constant `<fn>_inferred_spec`. -/
+  spec : Name
+  /-- The number of its `BlockId` parameters (the globals it touches), after `tags`. -/
+  blocks : Nat
+  deriving Inhabited
+
 structure Footprint where
   nodes : Array Node := #[]
+  /-- The functions the body calls. -/
+  calls : Array CallDep := #[]
   /-- The cells; a cell's index is its identity (its value ghost is `v<index>`). -/
   cells : Array Cell := #[]
   layouts : Array Layout := #[]
@@ -257,6 +281,13 @@ structure Footprint where
   /-- Offsets a node's pointer must stay below the limit with even where no cell is owned
   (`&p->f`, or a field whose cell is not read yet): `(node, offset)`. -/
   reach : Array (Nat × Nat) := #[]
+  /-- The conditions under which the arithmetic of the body is defined, assumed by the
+  precondition: `(condition, the same without the guards of its path)`, as source over the
+  ghost components (`v<cell>`, `x<node>`, `o<node>`). -/
+  needs : Array (String × String) := #[]
+  /-- The proof replaces the value of an integer argument by its ghost, so that a condition
+  on it is stated over the ghost. -/
+  substInts : Bool := false
 
 structure FnInfo where
   /-- The `FnDef` constant. -/
@@ -304,6 +335,24 @@ def globalsOf (fp : Footprint) : Array (Nat × String × C99.CTy) := Id.run do
   let mut out := #[]
   for d in [0:fp.nodes.size] do
     if let .global x ty := fp.nodes[d]! then out := out.push (d, x, ty)
+  return out
+
+/-- `s` with the identifiers `f` maps replaced. An identifier is a maximal run of letters,
+digits and `_` that does not follow a `.` (a field name is kept). -/
+def mapIdents (s : String) (f : String → Option String) : String := Id.run do
+  let isId (c : Char) : Bool := c.isAlphanum || c == '_'
+  let mut out := ""
+  let mut cur := ""
+  let mut afterDot := false
+  for c in s.toList do
+    if isId c then cur := cur.push c
+    else
+      if !cur.isEmpty then
+        out := out ++ (if afterDot then cur else (f cur).getD cur)
+        cur := ""
+      afterDot := c == '.'
+      out := out.push c
+  if !cur.isEmpty then out := out ++ (if afterDot then cur else (f cur).getD cur)
   return out
 
 /-- The ghost components: `(name, type)`. -/
@@ -357,7 +406,11 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
         else s!"{idx s!"o{d}"} + {mx} < ptrDiffLimit"
   for (ci, c) in cells do
     if c.isBool && c.mode != .any then lims := lims.push s!"{idx s!"v{ci}"}.toNat ≤ 1"
-  let pure := "⌜" ++ " ∧ ".intercalate (#[s!"args = [{", ".intercalate args.toList}]"] ++ lims).toList ++ "⌝"
+  -- the conditions the arithmetic needs, over the ghost
+  let reqs := fp.needs.map fun (c, _) =>
+    "(" ++ mapIdents c (fun t => if comps.any (·.1 == t) then some (idx t) else none) ++ ")"
+  let pure := "⌜" ++ " ∧ ".intercalate
+    (#[s!"args = [{", ".intercalate args.toList}]"] ++ lims ++ reqs).toList ++ "⌝"
   -- the atoms
   let mut atoms : Array String := #[]
   -- what the postcondition hands back: a cell that is only read as it was, any other cell
@@ -391,7 +444,7 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
   -- with a pointer parameter or an atom the proof destructures the pure part, which needs
   -- `⌜…⌝ ∗ R`
   let hasPtr := fi.params.any fun | .ptr => true | _ => false
-  let hasHeap := hasPtr || !atoms.isEmpty
+  let hasHeap := hasPtr || !atoms.isEmpty || fp.substInts || !fp.needs.isEmpty
   let heap := if atoms.isEmpty then #["pemp"] else atoms
   let preBody := if !hasHeap then pure
     else pure ++ " ∗\n    " ++ " ∗\n    ".intercalate heap.toList
@@ -410,19 +463,43 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     "a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is\n" ++
     "not a hostile-input contract), and the cells below are owned there, disjoint from each other:\n" ++
     "`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly\n" ++
+    "uninitialised.\n" ++
+    (if fp.needs.isEmpty then "" else
+      "The pure part ends with the " ++
+      (if fp.needs.size == 1 then "condition" else s!"{fp.needs.size} conditions") ++
+      " under which the arithmetic of the body is defined\n" ++
+      "(no signed overflow, no shift out of range, no division by zero): the body is not safe\n" ++
+      "without " ++ (if fp.needs.size == 1 then "it" else "them") ++
+      ", and a caller has to establish " ++ (if fp.needs.size == 1 then "it" else "them") ++ ".\n") ++
+    (if fp.calls.isEmpty then "" else
+      "The body calls " ++ ", ".intercalate (fp.calls.toList.map fun c => s!"`{c.fn}`") ++
+      ": the theorem assumes that " ++
+      (if fp.calls.size == 1 then "it meets its" else "each meets its own") ++
+      " inferred\nspecification (`hcv…`), and the cells that specification asks for are owned here.\n") ++
     (if back then
-      "uninitialised. The postcondition says that the result is canonical and hands the footprint\n" ++
-      "back: a cell that is only read as it was, any other cell without its value. -/\n"
+      "The postcondition says that the result is canonical and hands the footprint back: a cell\n" ++
+      "that is only read as it was, any other cell without its value. -/\n"
     else
-      "uninitialised. The postcondition is weak: it says only that the result is canonical and does\n" ++
-      "not hand the footprint back. -/\n")
+      "The postcondition is weak: it says only that the result is canonical and does not hand the\n" ++
+      "footprint back. -/\n")
   let spec := doc ++ s!"def {fi.specName} ({tagsVar} : TypeEnv){globalBinders} : PCMFnSpec where\n" ++
     s!"  paramTys := {fnS}.params.map (·.ty)\n" ++
     s!"  retTy := {fnS}.retTy\n" ++ ghostLine ++
     s!"  pre := fun {gVar} args =>\n    {preBody}\n" ++
     s!"  post := {post}\n"
   let intSrc (i : Int) : String := if i < 0 then s!"({i})" else s!"{i}"
-  let hyps := fp.layouts.mapIdx (fun k l =>
+  -- a callee: its specification at blocks of its own, and what the call steps need
+  let calleeSpec (k : Nat) (c : CallDep) : String :=
+    s!"({c.spec} prog.tags" ++
+      String.join ((List.range c.blocks).map fun j => s!" cb{k}_{j}") ++ ")"
+  let callBinders := String.join (fp.calls.toList.mapIdx fun k c =>
+    String.join ((List.range c.blocks).map fun j => s!" \{cb{k}_{j} : BlockId}"))
+  let callHyps := fp.calls.mapIdx fun k c =>
+    s!"\n    (hcl{k} : (prog.fnStatics {fi.cName.quote} ++ prog.globalEnv).lookup {c.fn.quote} = none)" ++
+    s!"\n    (hce{k} : enumConst? prog.tags {c.fn.quote} = none)" ++
+    s!"\n    (hcp{k} : prog.fnProtos {c.fn.quote} = some ({calleeSpec k c}.retTy, {calleeSpec k c}.paramTys, {calleeSpec k c}.variadic))" ++
+    s!"\n    (hcv{k} : ∀ i, PCMFnValid prog cfg ext i {c.fn.quote} {calleeSpec k c})"
+  let hyps := callHyps ++ fp.layouts.mapIdx (fun k l =>
     s!"\n    (hfl{k} : fieldLayout? prog.tags {ctySrc l.sty} {l.field.quote} = some ({l.off}, {ctySrc l.fty}))") ++
     fp.enums.mapIdx (fun k (x, i) =>
       s!"\n    (hen{k} : enumConst? prog.tags {x.quote} = some {intSrc i})" ++
@@ -432,9 +509,11 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
   let blockBinders := String.join (globals.toList.map fun (d, _, _) => s!" \{b{d} : BlockId}")
   let specArgs := String.join (globals.toList.map fun (d, _, _) => s!" b{d}")
   let stmt := s!"theorem {fi.thmName} \{prog : Prog} \{cfg : PointerConfig} \{ext : ExtHandler} \{n : Nat}" ++
-    blockBinders ++ String.join hyps.toList ++ " :\n" ++
+    blockBinders ++ callBinders ++ String.join hyps.toList ++ " :\n" ++
     s!"    PCMBodyValid prog cfg ext n {fi.cName.quote} {fnS} ({fi.specName} prog.tags{specArgs}) := by\n"
-  let mut tac : Array String := #[if fi.boolParam then "pcm_enter_ext" else "pcm_enter"]
+  -- the callees' theorems at the index of the body
+  let mut tac : Array String := (fp.calls.mapIdx fun k _ => s!"have _hcv{k} := hcv{k} n")
+  tac := tac.push (if fi.boolParam then "pcm_enter_ext" else "pcm_enter")
   if hasHeap then
     -- the ghosts of integer parameters are not needed by the proof; a single ghost is `_g`
     if n ≥ 2 then
@@ -442,7 +521,8 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
       tac := tac.push s!"rcases _g with ⟨{", ".intercalate pnames.toList}⟩"
     let np := fi.params.size
     let heq := if np == 0 then "_heq" else "heq"
-    let limNames := (List.range lims.size).map (s!"_hlim{·}")
+    let limNames := (List.range lims.size).map (s!"_hlim{·}") ++
+      (List.range reqs.size).map (s!"_hreq{·}")
     let pureP := if limNames.isEmpty then heq else s!"⟨{", ".intercalate (heq :: limNames)}⟩"
     tac := tac.push s!"have ⟨{pureP}, _hSt⟩ := _hSt.elim_pure_sep_right"
     -- with one ghost there is no projection to reduce
@@ -455,6 +535,13 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
       tac := tac.push s!"injection heq with _ha{i} {rest}"
     for i in [0:np] do
       if let .ptr := fi.params[i]! then tac := tac.push s!"subst _ha{i}"
+    -- an integer argument becomes its ghost
+    if fp.substInts then
+      for i in [0:np] do
+        if let .int _ := fi.params[i]! then
+          tac := tac.push s!"injection _ha{i} with _ _hb{i}"
+          tac := tac.push s!"replace _hb{i} := _hb{i}.symm"
+          tac := tac.push s!"subst _hb{i}"
   tac := tac.push "pcm_run"
   if probe then tac := tac.push "pcm_infer_probe"
   else if fp.closeTrue && !back then tac := tac.push "all_goals exact fun _ _ => trivial"
@@ -493,6 +580,8 @@ def offsetOf? (d : Nat) (off : Expr) : MetaM (Option Nat) := do
 structure ProbeStuck where
   pos : String
   stepError : String := ""
+  /-- At a binary operator: the operator and its two operands, printed. -/
+  operands : String := ""
   /-- The missing cells: `(node, offset, type, atom head)`. -/
   cells : Array (Nat × Nat × C99.CTy × Name) := #[]
   /-- At `p->f` with `p` a pointer to a value of type `sty`: `(sty.unqual, f)`. -/
@@ -514,6 +603,12 @@ structure ProbeStuck where
   /-- The step is an arithmetic operation that is not shown defined: the condition under which
   it is, with the guards of its path (`Arith.describeNeed`). -/
   need? : Option String := none
+  /-- That condition as source, where it is over ghosts of the specification only: with the
+  guards of its path (when they are over ghosts too), then without them. -/
+  needSrcs : Array String := #[]
+  /-- At a call: the cells `(node, offset)` the callee asks for holding a pointer it
+  dereferences (the value of its atom is `.ptr _ _`). -/
+  callPtrCells : Array (Nat × Nat) := #[]
 
 inductive ProbeResult where
   | none
@@ -591,6 +686,54 @@ def foreign (res : ProbeStuck) (v : Expr) : MetaM ProbeStuck := do
       if let some k ← offsetOf? d o then cell? := some (d, k)
   return { res with foreignPtr := true, derefCell? := cell?, derefSrc := src }
 
+/-- Is every free variable of `e` a ghost of the specification, under the name the printed
+proof gives it (`v<i>`, `_x<i>`, `o<i>`, or `_g` for a single ghost)? -/
+def ghostOnly (e : Expr) : MetaM Bool := do
+  for x in (collectFVars {} e).fvarIds do
+    let nm ← x.getUserName
+    if nm.hasMacroScopes then return false
+    let t := nm.toString
+    let numbered (pre : String) : Bool :=
+      t.startsWith pre && t.length > pre.length && (t.drop pre.length).all Char.isDigit
+    unless t == "_g" || numbered "v" || numbered "_x" || numbered "o" do return false
+  return true
+
+/-- The condition `c` of an arithmetic step in the form `pcm_bound` gives to its hypotheses,
+as source, when it is over ghosts only; with `guards`, under the arithmetic hypotheses of the
+path that share a variable with it. -/
+def needSource (g : MVarId) (c : Expr) (guards : Bool) : TacticM (Option String) := do
+  let st ← saveState
+  let out ← try
+      g.withContext do
+        let fvs := (collectFVars {} c).fvarIds
+        let hyps ← if guards then (← Arith.arithHyps).filterM fun h => do
+            let d ← h.getDecl
+            let nm := d.userName.eraseMacroScopes.toString
+            -- what the precondition already says
+            if nm == "_hneed" || nm.startsWith "_hreq" || nm.startsWith "_hlim" then return false
+            let ty ← instantiateMVars d.type
+            return fvs.any fun x => ty.containsFVar x
+          else pure #[]
+        let tmp ← mkFreshExprSyntheticOpaqueMVar c
+        let tg ← Arith.literalWidths tmp.mvarId!
+        let (_, tg) ← tg.revert hyps (preserveOrder := true)
+        let tg ← tg.change (← Arith.evalKinds (← instantiateMVars (← tg.getType)))
+        setGoals [tg]
+        evalTactic (← `(tactic| pcm_arith_simp))
+        match (← getGoals).head? with
+        | some r => r.withContext do
+          let ty ← instantiateMVars (← r.getType)
+          if ← ghostOnly ty then
+            -- printed to be read back: a coercion with its type, no term left out
+            let fmt ← withOptions (fun o => ((o.setBool `pp.coercions.types true).setBool
+              `pp.deepTerms true).set `pp.maxSteps (1000000 : Nat)) (ppExpr ty)
+            pure (some (((toString fmt).replace "\n" " ").replace "  " " "))
+          else pure none
+        | none => pure none
+    catch _ => pure none
+  st.restore
+  return out
+
 def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
   let some v ← Seg.viewWP? (← g.getType) |
     let t ← instantiateMVars (← g.getType)
@@ -610,6 +753,12 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       if fs.isAppOfArity ``List.cons 3 && er.isAppOfArity ``C99.Sem.ExprRes.rval 2 then
         let f := fs.getAppArgs[1]!.consumeMData
         let val := er.getAppArgs[0]!
+        if f.isAppOfArity ``C99.Sem.ExprFrame.binRhsF 3 then
+          let short (e : Expr) : MetaM String := do
+            let t := (toString (← ppExpr (← instantiateMVars e))).replace "\n" " "
+            return if t.length > 60 then (t.take 60).toString ++ "…" else t
+          res := { res with operands :=
+            s!" ({← short f.getAppArgs[1]!} {← short f.getAppArgs[0]!} {← short val})" }
         let isDerefLike := f.isAppOf ``C99.Sem.ExprFrame.arrowF || f.isAppOf ``C99.Sem.ExprFrame.derefF
         if isDerefLike && !(← isNodePtr val) then res ← foreign res val
         if ← isNodePtr val then
@@ -675,6 +824,27 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
       cells := cells.push (d, k, cty, m.head)
     return some (err, cells)
+  -- at a call whose arguments are evaluated: the atoms of the callee's precondition that the
+  -- assertion does not hold
+  let atCall := (pos.splitOn "under callArgF").length > 1 || (pos.splitOn "under callFnF").length > 1
+  if atCall && res.var?.isNone then
+    Call.missed.set #[]
+    -- an atom without unknowns is left to the frame solver, which is watched
+    let some (err, frameCells) ← watched (← `(tactic| pcm_call_step))
+      | return { res with stepError := "the step succeeded when retried" }
+    let mut cells : Array (Nat × Nat × C99.CTy × Name) := frameCells
+    let mut ptrCells : Array (Nat × Nat) := #[]
+    for a in ← Call.missed.get do
+      let some (h, b, o, ty) := cellArgs? a | continue
+      let b := b.consumeMData
+      unless b.isFVar do continue
+      let some d := nodeOfBlock? (← b.fvarId!.getUserName) | continue
+      let some k ← offsetOf? d o | continue
+      if ty.hasMVar || ty.hasFVar then continue
+      let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
+      cells := cells.push (d, k, cty, h)
+      if a.appArg!.consumeMData.isAppOfArity ``Machine.Val.ptr 2 then ptrCells := ptrCells.push (d, k)
+    return { res with stepError := err, cells, callPtrCells := ptrCells }
   let some (_, extCells) ← watched (← `(tactic| first | pcm_step_ext | pcm_step_bits))
     | return { res with stepError := "the step succeeded when retried" }
   let some (err, stepCells) ← watched (← `(tactic| pcm_step))
@@ -693,17 +863,32 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       cells := cells.push c
   -- an arithmetic operation that the guards do not show defined: say what it needs
   let mut need? : Option String := none
+  let mut needSrcs : Array String := #[]
   if cells.isEmpty then
     let s ← saveState
     try
       setGoals [g]
-      evalTactic (← `(tactic| try pcm_open_canon))
+      -- at an increment of a cell the operator is under the rule for the cell
+      let atIncDec := (pos.splitOn "under incDecF").length > 1
+      if atIncDec then
+        evalTactic (← `(tactic| (
+          refine SepLogic.PCM.WP.incDec_pointsToRW rfl rfl rfl
+            (by first | pcm_nomods | pcm_ext_mods) (by pcm_get_st) ?_
+          intro _hcan
+          try (obtain ⟨_rbv, _hveq⟩ := SepLogic.PCM.canon_int_eq _hcan; subst _hveq))))
+      else
+        evalTactic (← `(tactic| try pcm_open_canon))
       let g' ← getMainGoal
-      if let some c ← Arith.needOf g' then
+      let openStep ← if atIncDec then some <$> `(tactic| refine ⟨?_, ?_, ?h, ?_, ?_⟩) else pure none
+      if let some c ← Arith.needOf g' openStep then
         need? := some ((← Arith.describeNeed g' c).replace "\n" " ")
+        let bare? ← needSource g' c false
+        if let some guarded ← needSource g' c true then
+          if bare?.isSome && bare? != some guarded then needSrcs := needSrcs.push guarded
+        if let some bare := bare? then needSrcs := needSrcs.push bare
     catch _ => pure ()
     s.restore
-  return { res with stepError := err, cells, need? }
+  return { res with stepError := err, cells, need?, needSrcs }
 
 /-- Run after `pcm_run` by the inference: closes the goals the weak postcondition leaves and
 reports the first goal that is still open. -/
@@ -786,7 +971,64 @@ def classify (st : ProbeStuck) : String :=
       has "whileCond" then "loop: " ++ firstLine st.stepError
   else if let some need := st.need? then
     s!"an arithmetic operation is not shown defined; need={need.take 400}"
-  else "step failed: " ++ firstLine st.stepError
+  else s!"step failed{st.operands}: " ++ firstLine st.stepError
+
+/-- At an arithmetic operation that is not shown defined: assume its condition. The condition
+is first assumed under the guards of its path; if the step still fails, without them; if it
+still fails, the inference gives up. Where the condition is not over the ghosts and the body
+has integer parameters, the proof is first made to replace their values by their ghosts. -/
+def needUpdate (fi : FnInfo) (fp : Footprint) (st : ProbeStuck) : Option Footprint := do
+  guard (st.need?.isSome && !st.foreignPtr)
+  let comps := ghostComps fi fp
+  -- the names of the proof (`_x<i>`; `_g` for a single ghost) as ghost components
+  let canon (c : String) : String := mapIdents c fun t =>
+    if t == "_g" then comps[0]?.map (·.1)
+    else if t.startsWith "_x" then some (t.drop 1).toString
+    else none
+  let cands := st.needSrcs.map canon
+  match cands.back? with
+  | none =>
+    guard (!fp.substInts && fi.params.any fun | .int _ => true | _ => false)
+    return { fp with substInts := true }
+  | some bare =>
+    match fp.needs.findIdx? (·.2 == bare) with
+    | some j =>
+      guard (fp.needs[j]!.1 != bare)
+      return { fp with needs := fp.needs.set! j (bare, bare) }
+    | none => return { fp with needs := fp.needs.push (cands[0]!, bare) }
+
+/-- The constants `<fn>_inferred_spec` of the environment. -/
+def findSpecs (fn : String) : CoreM (Array Name) := do
+  let target := s!"{fn}_inferred_spec"
+  return (← getEnv).constants.fold (init := #[]) fun acc n _ =>
+    match n with
+    | .str _ last => if last == target then acc.push n else acc
+    | _ => acc
+
+/-- At the name of a function the body calls: assume that the callee meets the specification
+inferred for it (a constant `<fn>_inferred_spec` of the environment, the one of the caller's
+unit when there are several). `none` when this is not the case to handle; an error when no
+specification is found. -/
+def callUpdate (fi : FnInfo) (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
+    CoreM (Option (Except String Footprint)) := do
+  let some x := st.var? | return none
+  unless (st.pos.splitOn "callFnF").length > 1 && ui.fns.contains x do return none
+  if fp.calls.any (·.fn == x) then return none
+  let specs ← findSpecs x
+  let pre := fi.fnConst.getPrefix
+  let spec? := match specs.filter (fun n => pre.isPrefixOf n || n.getPrefix.isPrefixOf pre) with
+    | #[n] => some n
+    | _ => if specs.size == 1 then some specs[0]! else none
+  let some spec := spec?
+    | return some (.error (if specs.isEmpty then s!"call: no inferred specification for {x}"
+        else s!"call: {specs.size} inferred specifications for {x}"))
+  -- `TypeEnv → BlockId → … → PCMFnSpec`
+  let ty := (← getConstInfo spec).type
+  let rec arity (t : Expr) (n : Nat) : Nat := match t with
+    | .forallE _ _ b _ => arity b (n + 1)
+    | _ => n
+  let blocks := arity ty 0 - 1
+  return some (.ok { fp with calls := fp.calls.push { fn := x, spec, blocks } })
 
 /-- Turn a probe result into an update of the footprint, or a failure reason. -/
 def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
@@ -836,6 +1078,13 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
         if c.pointee.isSome then
           return .error s!"pointer cell at offset {k} of node {i} is dereferenced and stored to"
         return .ok { fp with cells := fp.cells.set! ci { c with mode := .rw } }
+      -- a callee dereferences the pointer the cell holds: its pointee is a node
+      if st.callPtrCells.contains (i, k) && c.pointee.isNone && c.mode == .read &&
+          C99.Logic.scalarKind? c.ty matches some .ptr then
+        let d := fp.nodes.size
+        return .ok { fp with
+          nodes := fp.nodes.push (.pointee ci)
+          cells := fp.cells.set! ci { c with pointee := some d } }
       return .error s!"cell at offset {k} of node {i} is owned but the step still fails: {firstLine st.stepError}"
     | none =>
       let mode :=
@@ -976,6 +1225,17 @@ print a specification and its proof. -/
       break
     | .stuck st =>
       stuckAt := st.pos
+      if let some fp' := needUpdate fi fp st then
+        fp := fp'
+        continue
+      match ← liftCoreM (callUpdate fi ui fp st) with
+      | some (.ok fp') =>
+        fp := fp'
+        continue
+      | some (.error e) =>
+        result := .error e
+        break
+      | none => pure ()
       match update ui fp st with
       | .ok fp' => fp := fp'
       | .error e =>
@@ -988,18 +1248,20 @@ print a specification and its proof. -/
       logInfo m!"PCM_INFER_LAST_CANDIDATE\n{render fi fp true}"
   | .ok fpDone =>
     let atoms := fpDone.cells.size
+    let needsNote := (if fpDone.needs.isEmpty then "" else s!" needs={fpDone.needs.size}") ++
+      (if fpDone.calls.isEmpty then "" else s!" calls={fpDone.calls.size}")
     -- with the footprint handed back, when the body proves that too
     let backText := render fi fpDone false true
     let backErrs ← if atoms > 0 then elabText backText else pure #["no cell"]
     if backErrs.isEmpty then
-      logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs} post=footprint\n{backText}"
+      logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}{needsNote} post=footprint\n{backText}"
     else
       if atoms > 0 && pcm.infer.debug.get (← getOptions) then
         logInfo m!"PCM_INFER_NO_FOOTPRINT_POST fn={cName}: {backErrs[0]!}"
       let text := render fi fpDone false
       let errs ← elabText text
       if errs.isEmpty then
-        logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}\n{text}"
+        logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}{needsNote}\n{text}"
       else
         logInfo m!"PCM_INFER_FAILED fn={cName} at=final-check reason={firstLine errs[0]!}"
 

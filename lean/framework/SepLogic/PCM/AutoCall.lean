@@ -231,9 +231,14 @@ def unfoldSpec (s : Expr) (atState : Bool) : TacticM Unit := do
   else
     evalTactic (← `(tactic| try dsimp only [$[$ids:ident],*]))
 
+/-- The atoms of a callee's precondition that the last call step did not find in the caller's
+assertion: what the caller would have to own for the call (read by the footprint inference). -/
+initialize missed : IO.Ref (Array Expr) ← IO.mkRef #[]
+
 /-- The goal `P ⊢ pre ∗ ?R` of a call: fix the ghost, take the atoms of `pre` out of `P`, prove
 the pure facts. -/
 def solvePre (fname : String) : TacticM Unit := do
+  missed.set #[]
   let g ← getMainGoal
   g.withContext do
     let tgt := (← instantiateMVars (← g.getType)).consumeMData
@@ -269,6 +274,7 @@ def solvePre (fname : String) : TacticM Unit := do
       st.restore
       return false
     let mut weak : Array Expr := #[]
+    let mut miss? : Option Expr := none
     for a in leaves atoms do
       let a ← instantiateMVars a
       let mut found := false
@@ -287,7 +293,10 @@ def solvePre (fname : String) : TacticM Unit := do
               found := true
               break
       if !found && a.hasExprMVar then
-        throwError "PCM_CALL_MISS fn={fname} atom={← ppExpr a}"
+        missed.modify (·.push a)
+        if miss?.isNone then miss? := some a
+    if let some a := miss? then
+      throwError "PCM_CALL_MISS fn={fname} atom={← ppExpr a}"
     -- the frame
     let (p', hw?) ← match ← weakenLeaves p weak with
       | some (p', hw) => pure (p', some hw)
