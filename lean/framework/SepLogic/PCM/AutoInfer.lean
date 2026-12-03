@@ -54,11 +54,14 @@ value, where it is read, is assumed to be 0 or 1 (`v.toNat ≤ 1`): the atoms ho
 A bit-field member within one byte is that byte, a cell of type `.int .u8` (`AutoBitField.lean`);
 the bit-fields of one byte are one cell.
 
-Not handled (the inference stops there): calls, loops, `_Bool` parameters
-(`PCMBodyValid.enter` needs every parameter scalar), bit-field members that are not within one
-byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index that is not a literal, a pointer that is computed or merged at
-a join before it is dereferenced, and every side condition the single-step engine cannot
-discharge by itself.
+Not handled (the inference stops there): calls, loops, `_Bool` parameters (`PCMBodyValid.enter`
+needs every parameter scalar), bit-field members that are not within one byte, compound
+assignment to a bit-field, non-scalar cells (a whole struct or array), an index that is not a
+literal, a pointer that is computed or merged at a join before it is dereferenced, and every side
+condition the single-step engine cannot discharge by itself. Where the body reaches an arithmetic
+operation that its guards do not show defined (a signed overflow, a shift out of range, a
+division by zero), the failure line gives the condition the operation needs (`need=…`): the body
+is not safe for every input, and a precondition or a change of the code has to exclude the rest.
 -/
 
 namespace SepLogic.PCM
@@ -481,6 +484,9 @@ structure ProbeStuck where
   derefSrc : String := ""
   /-- The step evaluates the name `x` (a local, a global or an enumeration constant). -/
   var? : Option String := none
+  /-- The step is an arithmetic operation that is not shown defined: the condition under which
+  it is, with the guards of its path (`Arith.describeNeed`). -/
+  need? : Option String := none
 
 inductive ProbeResult where
   | none
@@ -658,7 +664,19 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
         cells := cells ++ extCells.filter fun e =>
           e.1 == c.1 && e.2.1 == c.2.1 && !isByteOwned e.2.2.1
       cells := cells.push c
-  return { res with stepError := err, cells }
+  -- an arithmetic operation that the guards do not show defined: say what it needs
+  let mut need? : Option String := none
+  if cells.isEmpty then
+    let s ← saveState
+    try
+      setGoals [g]
+      evalTactic (← `(tactic| try pcm_open_canon))
+      let g' ← getMainGoal
+      if let some c ← Arith.needOf g' then
+        need? := some ((← Arith.describeNeed g' c).replace "\n" " ")
+    catch _ => pure ()
+    s.restore
+  return { res with stepError := err, cells, need? }
 
 /-- Run after `pcm_run` by the inference: closes the goals the weak postcondition leaves and
 reports the first goal that is still open. -/
@@ -739,6 +757,8 @@ def classify (st : ProbeStuck) : String :=
     "index is not a literal (a cell atom needs a literal offset): " ++ firstLine st.stepError
   else if has "whileStmt" || has "forStmt" || has "doWhileStmt" || has "forCond" ||
       has "whileCond" then "loop: " ++ firstLine st.stepError
+  else if let some need := st.need? then
+    s!"an arithmetic operation is not shown defined; need={need.take 400}"
   else "step failed: " ++ firstLine st.stepError
 
 /-- Turn a probe result into an update of the footprint, or a failure reason. -/

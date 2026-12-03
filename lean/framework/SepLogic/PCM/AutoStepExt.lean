@@ -22,6 +22,10 @@ calls it only where `pcm_step` fails:
    `PointsTo tags b o q (.int .u8) (.int .u8 bv)` with `bv.toNat ≤ 1` (the semantics reads a
    `_Bool` as that byte and is undefined on any other value). Reads through `p->f`, `s.f`, `*p`
    and writes through any lvalue of type `_Bool` are stepped by the `*_bool` lemmas below.
+3. **A store after a store of the same full expression** (`p->a = p->b = 0`), when the two
+   objects are scalars at offsets that make them disjoint (`ModSet.conflicts_cons_scalar`);
+   `pcm_step` proves the absence of a conflict only when nothing has been modified yet.
+
 Not covered: `_Bool` parameters (`pcm_enter` needs every parameter to be of a scalar kind),
 a struct-typed local accessed member by member (its slot is one object), `sizeof` of an
 expression, and an index that is not a literal. Bit-field members are stepped by
@@ -645,6 +649,54 @@ def extHasAtom (atoms : Array Lean.Expr) (h : Lean.Name) (u8 : Bool) : Bool :=
           t.consumeMData.appArg!.consumeMData.isConstOf ``Machine.IntKind.u8
       | none => false)
 
+/-! ## A store after a store of the same full expression
+
+`p->a = p->b = 0`: when the outer store is made, the set of objects the full expression has
+modified holds the inner one, and the store must not conflict with it. The two ranges are
+disjoint by their offsets. -/
+
+theorem ModSet.conflicts_cons_disjoint {ms : ModSet} {b b' : BlockId} {o o' n n' : Nat}
+    (hd : o' + n' ≤ o ∨ o + n ≤ o')
+    (ho : o < ptrDiffLimit) (ho' : o' < ptrDiffLimit)
+    (hms : ModSet.conflicts ms b (Int64.ofInt (o : Int)) n = false) :
+    ModSet.conflicts (⟨b', Int64.ofInt (o' : Int), n'⟩ :: ms) b (Int64.ofInt (o : Int)) n =
+      false := by
+  have e1 : (Int64.ofInt (o : Int)).toInt = (o : Int) := by
+    rw [ptrDiffLimit_val] at ho
+    exact int64_ofInt_toInt (by omega) (by omega)
+  have e2 : (Int64.ofInt (o' : Int)).toInt = (o' : Int) := by
+    rw [ptrDiffLimit_val] at ho'
+    exact int64_ofInt_toInt (by omega) (by omega)
+  unfold ModSet.conflicts at hms ⊢
+  rw [List.any_cons, hms, Bool.or_false]
+  simp only [e1, e2, Bool.and_eq_false_iff, Bool.not_eq_false', Bool.or_eq_true,
+    decide_eq_true_eq]
+  right
+  omega
+
+/-- `ModSet.conflicts_cons_disjoint` for two scalar objects, as the store rules state it. -/
+theorem ModSet.conflicts_cons_scalar {tags : TypeEnv} {ms : ModSet} {b b' : BlockId}
+    {o o' : Nat} {ty ty' : CTy} {sk sk' : ScalarKind}
+    (hsk : scalarKind? ty = some sk) (hsk' : scalarKind? ty' = some sk')
+    (hd : o' + sk'.bytes ≤ o ∨ o + sk.bytes ≤ o')
+    (ho : o < ptrDiffLimit) (ho' : o' < ptrDiffLimit)
+    (hms : ModSet.conflicts ms b (Int64.ofInt (o : Int)) (sizeofTy tags ty) = false) :
+    ModSet.conflicts (⟨b', Int64.ofInt (o' : Int), sizeofTy tags ty'⟩ :: ms) b
+      (Int64.ofInt (o : Int)) (sizeofTy tags ty) = false := by
+  simp only [sizeofTy_scalar tags hsk, sizeofTy_scalar tags hsk'] at hms ⊢
+  exact ModSet.conflicts_cons_disjoint hd ho ho' hms
+
+/-- No conflict with the objects the full expression has modified: none so far, or scalar
+objects at other offsets. -/
+syntax "pcm_ext_mods" : tactic
+macro_rules
+  | `(tactic| pcm_ext_mods) => `(tactic| first
+      | rfl
+      | (refine SepLogic.PCM.ModSet.conflicts_cons_scalar rfl rfl ?_ (by pcm_ext_bound)
+          (by pcm_ext_bound) (by pcm_ext_mods)
+         simp only [C99.Logic.ScalarKind.bytes, Machine.IntKind.bytes, Machine.IntKind.bits]
+         omega))
+
 open Lean Elab Tactic in
 /-- Try the alternatives in order; one whose atom is absent from the current assertion is
 skipped (a frame search for an atom that is not there can cost seconds). The rules that read a
@@ -743,7 +795,19 @@ elab "pcm_step_ext" : tactic => withMainContext do
             any_goals (show BitVec.toNat _ ≤ 1; pcm_ext_boolv))))]
         return
       if f.isAppOf ``C99.Sem.ExprFrame.assignRhsF then
-        extFirst [
+        let mods := (← instantiateMVars ctrl.getAppArgs[2]!).consumeMData
+        let chained ←
+          if mods.isAppOf ``List.cons then pure [
+            (some (rw, false), ← `(tactic| (
+              refine SepLogic.PCM.WP.assign_pointsToRW rfl rfl rfl (by pcm_ext_mods) (by pcm_cast) (by pcm_get_st) ?_
+              intro _mW _hSt
+              try dsimp only [C99.Sem.ofIntCast] at _hSt ⊢))),
+            (some (any, false), ← `(tactic| (
+              refine SepLogic.PCM.WP.assign_pointsToAny rfl rfl rfl (by pcm_ext_mods) (by pcm_cast) (by pcm_get_st) ?_
+              intro _mW _hSt
+              try dsimp only [C99.Sem.ofIntCast] at _hSt ⊢)))]
+          else pure []
+        extFirst <| chained ++ [
           (some (slot, true), ← `(tactic| (
             refine SepLogic.PCM.WP.assign_bool_stackSlot rfl rfl (by pcm_nomods) (by pcm_cast) (by pcm_get_st) ?_
             intro _mW _bb _hbb _hSt _hbool
