@@ -34,6 +34,22 @@ private def gzAbiStructs : List AbiStruct := [
   { tag := "gz_state", refCTy := "gz_state",        leanCTy := "gz_state" }
 ]
 
+/-- Compare the DSL's platform constants with the C preprocessor on the proof target. -/
+private def linuxConstantAssertions : List String := by_elab
+  let env ← Lean.getEnv
+  let names := ["OS_CODE", "O_RDONLY", "O_WRONLY", "O_CREAT", "O_TRUNC", "O_APPEND",
+    "O_EXCL", "O_NONBLOCK", "O_CLOEXEC", "O_LARGEFILE", "F_GETFD", "F_SETFD", "F_GETFL",
+    "F_SETFL", "FD_CLOEXEC", "SEEK_SET", "SEEK_CUR", "SEEK_END", "EAGAIN", "EWOULDBLOCK",
+    "CHAR_BIT", "INT_MAX"]
+  let checks ← names.mapM fun name => do
+    let some val := C99.DSL.lookupConst? env name | throwError "unknown C constant {name}"
+    return s!"_Static_assert({name} == {val}, \"{name} disagrees with the Lean model\");"
+  return Lean.toExpr checks
+
+private def linuxConstantChecks (prelude : List String) : List String :=
+  ["#if defined(__linux__) && defined(__x86_64__) && defined(__LP64__)"] ++
+  prelude ++ linuxConstantAssertions ++ ["#endif"]
+
 private def abiCheck (dir : System.FilePath) : IO UInt32 := do
   let allSpecs := deflateAbiStructs ++ inflateAbiStructs ++ gzAbiStructs
   let units : List AbiCheckUnit := [
@@ -42,9 +58,12 @@ private def abiCheck (dir : System.FilePath) : IO UInt32 := do
     { fileName := "abi_check_ref_inflate.c", structs := inflateAbiStructs, useLeanTy := false,
       includes := ["#include <stddef.h>", "#include \"zutil.h\"", "#include \"inftrees.h\"", "#include \"inflate.h\""] },
     { fileName := "abi_check_ref_gz.c", structs := gzAbiStructs, useLeanTy := false,
-      includes := ["#include <stddef.h>", "#include \"gzguts.h\""] },
+      -- gz_open omits the O_LARGEFILE bit when the system header does not define it.
+      includes := ["#include <stddef.h>", "#include \"gzguts.h\""] ++ linuxConstantChecks
+        ["#include \"zutil.h\"", "#ifndef O_LARGEFILE", "#define O_LARGEFILE 0", "#endif"] },
     { fileName := "abi_check_lean.c", structs := allSpecs, useLeanTy := true,
-      includes := ["#include <stddef.h>", "#include \"abi_deflate.h\"", "#include \"abi_inflate.h\"", "#include \"abi_gz.h\""] }
+      includes := ["#include <stddef.h>", "#include \"abi_deflate.h\"", "#include \"abi_inflate.h\"",
+        "#include \"abi_gz.h\""] ++ linuxConstantChecks [] }
   ]
   match ← emitAbiChecks Zlib.prog.tags units dir with
   | .error err =>

@@ -204,7 +204,7 @@ c_define MIN_MATCH := 3
 c_define MAX_MATCH := 258
 c_define PRESET_DICT := 0x20
 
-c_define_const OS_CODE := 19
+c_define_const OS_CODE := 3
 
 -- Utility globals, prototypes, and macros
 c_global extern z_const char * const z_errmsg[10];
@@ -545,15 +545,15 @@ c_pp "#else"
 c_pp "#  define LSEEK lseek"
 c_pp "#endif"
 
--- Portable POSIX constants with LP64/macOS fallback values for Lean Semantics
+-- Values in the Lean AST for the pinned x86-64 Linux ABI.
 c_define_const O_RDONLY := 0
 c_define_const O_WRONLY := 1
-c_define_const O_CREAT := 0x0200
-c_define_const O_TRUNC := 0x0400
-c_define_const O_APPEND := 0x0008
-c_define_const O_EXCL := 0x0800
-c_define_const O_NONBLOCK := 0x0004
-c_define_const O_CLOEXEC := 0x1000000
+c_define_const O_CREAT := 0x0040
+c_define_const O_TRUNC := 0x0200
+c_define_const O_APPEND := 0x0400
+c_define_const O_EXCL := 0x0080
+c_define_const O_NONBLOCK := 0x0800
+c_define_const O_CLOEXEC := 0x80000
 c_define_const O_LARGEFILE := 0
 c_define_const F_GETFD := 1
 c_define_const F_SETFD := 2
@@ -563,8 +563,8 @@ c_define_const FD_CLOEXEC := 1
 c_define_const SEEK_SET := 0
 c_define_const SEEK_CUR := 1
 c_define_const SEEK_END := 2
-c_define_const EAGAIN := 35
-c_define_const EWOULDBLOCK := 35
+c_define_const EAGAIN := 11
+c_define_const EWOULDBLOCK := 11
 c_define_const CHAR_BIT := 8
 c_define_const INT_MAX := 2147483647
 
