@@ -407,6 +407,31 @@ theorem vcExprR_arrow_array
   rw [hoff_eq]
   exact hk
 
+/-- Recover a fixed tree member's extent from the `deflate_state` register and layout. -/
+theorem internalState_containsIndex
+    {prog : Prog} {baseEnv : Env} {s : SymState} {stBid : BlockId} {x fld : String}
+    {fd : FieldDesc} {el : CTy} {n idx : Nat}
+    (htags : prog.tags = (progOfTUs Zlib.allFiles).tags)
+    (hreg : s.regs.lookup x = some (.ptr stBid 0, .ptr (.typedef "deflate_state" (.structTy "internal_state"))))
+    (hfd : internalStateSchema.field? fld = some fd)
+    (harr : fd.ty = .array el (some n)) (hi : idx < n) :
+    (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos (.arrow (.var x) fld)).containsIndex idx := by
+  have hok : StructLayoutOK prog.tags internalStateSchema := htags ▸ internalStateLayoutOK
+  exact hok.containsIndex_reg_arrow hreg rfl rfl hfd harr hi
+
+/-- Discharge a tree lookup from the register type, field declaration and loop index invariant. -/
+macro "trees_subscript" : tactic => `(tactic|
+  first
+  | assumption
+  | exact True.intro
+  | apply internalState_containsIndex
+    · solve_by_elim [InitLibzAllProps.prog_tags_eq, InitLibzProps.prog_tags_eq]
+    · first | assumption | rfl | simp [RegEnv.lookup]
+    · first | assumption | exact fd_bl_tree | exact fd_dyn_ltree | exact fd_dyn_dtree | exact fd_heap |
+        exact fd_depth | exact fd_bl_count
+    · first | assumption | rfl
+    · first | decide | omega)
+
 /-- Evaluate `baseExpr[idxExpr]` as an L-value at `(b, Int64.ofNat (baseOff + elemSz * idx), el)`. -/
 theorem vcExprL_arr_elem
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -422,7 +447,9 @@ theorem vcExprL_arr_elem
     (hidx : vcExprR prog cfg contracts baseEnv s [] [] idxExpr fun iv _ s2 mv2 mh2 =>
       s2 = s ∧ mv2 = [] ∧ mh2 = [] ∧ ∃ (ik : IntKind) (ibv : BitVec ik.bits), iv = .int ik ibv ∧
         (if ik.signed then ibv.toInt else (ibv.toNat : Int)) = (idx : Int))
-    (hk : K b (Int64.ofNat (baseOff + elemSz * idx)) el s [] []) :
+    (hk : K b (Int64.ofNat (baseOff + elemSz * idx)) el s [] [])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprL prog cfg contracts baseEnv s [] [] (.index baseExpr idxExpr) K := by
   rcases s with ⟨r, stk, m, os⟩
   dsimp only at hb
@@ -455,7 +482,7 @@ theorem vcExprL_arr_elem
       have hsum : (baseOff : Int) + (idx : Int) * (elemSz : Int) = ((baseOff + elemSz * idx : Nat) : Int) := by omega
       rw [hsum]; exact int64_ofInt_natCast_b (baseOff + elemSz * idx)
   dsimp only
-  rw [hptrAdd]
+  rw [Sem.evalSubscript_of_containsIndex hbound, hptrAdd]
   exact hk
 
 /-- Evaluate `baseExpr[idxExpr]` as an R-value on an integer array. -/
@@ -474,7 +501,9 @@ theorem vcExprR_arr_elem
       s2 = s ∧ mv2 = [] ∧ mh2 = [] ∧ ∃ (ik : IntKind) (ibv : BitVec ik.bits), iv = .int ik ibv ∧
         (if ik.signed then ibv.toInt else (ibv.toNat : Int)) = (idx : Int))
     (hrd : Sem.readVal prog.tags s.mem b (Int64.ofNat (baseOff + elemSz * idx)) (.int k) = some (.int k bv))
-    (hk : K (.int k bv) el.decay s [] []) :
+    (hk : K (.int k bv) el.decay s [] [])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprR prog cfg contracts baseEnv s [] [] (.index baseExpr idxExpr) K := by
   rcases s with ⟨r, stk, m, os⟩
   dsimp only at hb hrd
@@ -507,7 +536,7 @@ theorem vcExprR_arr_elem
       have hsum : (baseOff : Int) + (idx : Int) * (elemSz : Int) = ((baseOff + elemSz * idx : Nat) : Int) := by omega
       rw [hsum]; exact int64_ofInt_natCast_b (baseOff + elemSz * idx)
   dsimp only
-  rw [hptrAdd]
+  rw [Sem.evalSubscript_of_containsIndex hbound, hptrAdd]
   unfold vcReadHeapPlace
   rw [hel]; dsimp only
   have hna : isNonAggRvalTy el = true := by unfold isNonAggRvalTy; dsimp only; rw [hel]
@@ -538,7 +567,9 @@ theorem vcExprL_ctData_field
     (hidx : vcExprR prog cfg contracts baseEnv s [] [] idxExpr fun iv _ s2 mv2 mh2 =>
       s2 = s ∧ mv2 = [] ∧ mh2 = [] ∧ ∃ (ik : IntKind) (ibv : BitVec ik.bits), iv = .int ik ibv ∧
         (if ik.signed then ibv.toInt else (ibv.toNat : Int)) = (idx : Int))
-    (hk : K b (Int64.ofNat (baseOff + 4 * idx + foff)) (.typedef "ush" (.int .u16)) s [] []) :
+    (hk : K b (Int64.ofNat (baseOff + 4 * idx + foff)) (.typedef "ush" (.int .u16)) s [] [])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprL prog cfg contracts baseEnv s [] [] (.member (.member (.index baseExpr idxExpr) fld1) fld2) K := by
   rcases s with ⟨r, stk, m, os⟩
   rw [vcExprL_member_mk, vcExprL_member_mk]
@@ -606,7 +637,9 @@ theorem vcExprR_ctData_read
       s2 = s ∧ mv2 = [] ∧ mh2 = [] ∧ ∃ (ik : IntKind) (ibv : BitVec ik.bits), iv = .int ik ibv ∧
         (if ik.signed then ibv.toInt else (ibv.toNat : Int)) = (idx : Int))
     (hrd : Sem.readVal prog.tags s.mem b (Int64.ofNat (baseOff + 4 * idx + foff)) (.int .u16) = some (.int .u16 v))
-    (hk : K (.int .u16 v) (.int .u16) s [] []) :
+    (hk : K (.int .u16 v) (.int .u16) s [] [])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprR prog cfg contracts baseEnv s [] [] (.member (.member (.index baseExpr idxExpr) fld1) fld2) K := by
   rcases s with ⟨r, stk, m, os⟩
   dsimp only at hb hrd
@@ -665,7 +698,9 @@ theorem vcExprDiscard_ctData_write_eq
     (hk : ∀ m',
       BlkMut s.mem m' b (fun i => baseOff + 4 * idx + foff ≤ i ∧ i < baseOff + 4 * idx + foff + 2) →
       Sem.readVal prog.tags m' b (Int64.ofNat (baseOff + 4 * idx + foff)) (.int .u16) = some (.int .u16 v) →
-      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 4 * idx + foff), 2)]) :
+      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 4 * idx + foff), 2)])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprDiscard prog cfg contracts baseEnv s [] []
       (.assign .eq (.member (.member (.index baseExpr idxExpr) fld1) fld2) rhsExpr) K := by
   rcases s with ⟨r, stk, m, os⟩
@@ -1966,7 +2001,9 @@ theorem vcExprDiscard_arr_write_int
     (hk : ∀ m',
       BlkMut s.mem m' b (fun i => baseOff + elemSz * idx ≤ i ∧ i < baseOff + elemSz * idx + k.bytes) →
       Sem.readVal prog.tags m' b (Int64.ofNat (baseOff + elemSz * idx)) (.int k) = some (.int k v) →
-      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + elemSz * idx), k.bytes)]) :
+      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + elemSz * idx), k.bytes)])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprDiscard prog cfg contracts baseEnv s [] [] (.assign .eq (.index baseExpr idxExpr) rhsExpr) K := by
   rcases s with ⟨r, stk, m, os⟩
   dsimp only at hb
@@ -3202,6 +3239,7 @@ private theorem pqdownheapAnn_erase (prog : Prog) :
     (pqdownheapAnn prog).erase = treesTU_fn_pqdownheap.body :=
   erase_annotateCStmt _ treesTU_fn_pqdownheap.body
 
+set_option maxHeartbeats 300000 in
 theorem pqdownheap_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     vcFn prog zlibPointerConfig (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt))
@@ -4414,7 +4452,9 @@ theorem vcD_arr_incDec_u16
       BlkMut s.mem m' b (fun i => baseOff + 2 * idx ≤ i ∧ i < baseOff + 2 * idx + 2) →
       Sem.readVal prog.tags m' b (Int64.ofNat (baseOff + 2 * idx)) (.int .u16) =
         some (.int .u16 (BitVec.ofNat 16 newV)) →
-      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 2 * idx), 2)]) :
+      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 2 * idx), 2)])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprDiscard prog cfg contracts baseEnv s [] [] (.incDec op (.index baseExpr idxExpr)) K := by
   rcases s with ⟨r, stk, m, os⟩
   have hsz : sizeofTy prog.tags el = 2 := by rw [← sizeofTy_unqual, hel]; exact sizeofTy_int _ .u16
@@ -4467,7 +4507,9 @@ theorem vcD_arr_addEq_u16
       BlkMut s.mem m' b (fun i => baseOff + 2 * idx ≤ i ∧ i < baseOff + 2 * idx + 2) →
       Sem.readVal prog.tags m' b (Int64.ofNat (baseOff + 2 * idx)) (.int .u16) =
         some (.int .u16 (BitVec.ofNat 16 (oldV + delta))) →
-      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 2 * idx), 2)]) :
+      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 2 * idx), 2)])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprDiscard prog cfg contracts baseEnv s [] [] (.assign .addEq (.index baseExpr idxExpr) rhsExpr) K := by
   rcases s with ⟨r, stk, m, os⟩
   have hsz : sizeofTy prog.tags el = 2 := by rw [← sizeofTy_unqual, hel]; exact sizeofTy_int _ .u16
@@ -4707,7 +4749,9 @@ theorem vcD_ctData_inc_u16
       BlkMut s.mem m' b (fun i => baseOff + 4 * idx + foff ≤ i ∧ i < baseOff + 4 * idx + foff + 2) →
       Sem.readVal prog.tags m' b (Int64.ofNat (baseOff + 4 * idx + foff)) (.int .u16) =
         some (.int .u16 (BitVec.ofNat 16 (oldV + 1))) →
-      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 4 * idx + foff), 2)]) :
+      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 4 * idx + foff), 2)])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprDiscard prog cfg contracts baseEnv s [] []
       (.incDec .postInc (.member (.member (.index baseExpr idxExpr) fld1) fld2)) K := by
   rcases s with ⟨r, stk, m, os⟩
@@ -4764,7 +4808,9 @@ theorem vcD_ctData_addEq_u16
       BlkMut s.mem m' b (fun i => baseOff + 4 * idx + foff ≤ i ∧ i < baseOff + 4 * idx + foff + 2) →
       Sem.readVal prog.tags m' b (Int64.ofNat (baseOff + 4 * idx + foff)) (.int .u16) =
         some (.int .u16 (BitVec.ofNat 16 (oldV + delta))) →
-      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 4 * idx + foff), 2)]) :
+      K { s with mem := m' } [] [(b, Int64.ofNat (baseOff + 4 * idx + foff), 2)])
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx := by
+      trees_subscript) :
     vcExprDiscard prog cfg contracts baseEnv s [] []
       (.assign .addEq (.member (.member (.index baseExpr idxExpr) fld1) fld2) rhsExpr) K := by
   rcases s with ⟨r, stk, m, os⟩
