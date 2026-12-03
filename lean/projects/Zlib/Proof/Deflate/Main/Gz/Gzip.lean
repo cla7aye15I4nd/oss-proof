@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Main.Init.Hdr
 `dmgThen 0` = `{ strm->adler = crc32(0L, Z_NULL, 0); put_byte(s, 31); put_byte(s, 139); put_byte(s, 8);
 if (s->gzhead == Z_NULL) { … } else { … } }`. `dmGzBody0_of`: `DMGzBody 0` from three sub-segments:
 `DMGzCrc` (the `crc32` assignment), `DMGzMagic` (the three magic bytes), `DMGzIfNull` (the `gzhead` test
-with both branches). Note: the patched build's `OS_CODE` is 19.
+with both branches). Note: the pinned x86-64 Linux build's `OS_CODE` is 3.
 -/
 
 namespace Zlib.Proof.DeflateMainGz

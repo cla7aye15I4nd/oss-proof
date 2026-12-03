@@ -77,7 +77,7 @@ theorem gzComp_dirErrBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true FieldVals.empty)
     (hblk : (m.blocks os0.errnoBlk).isSome = true)
     (hrd : Sem.readVal prog.tags m os0.errnoBlk 0 (.int .i32) = some (.int .i32 e))
-    (H : ∀ m1, ((¬ e.toInt = 35 ∧ m1 = m) ∨ (e.toInt = 35 ∧ MemMutRange m m1 gz 76 80 ∧
+    (H : ∀ m1, ((¬ e.toInt = 11 ∧ m1 = m) ∨ (e.toInt = 11 ∧ MemMutRange m m1 gz 76 80 ∧
         readIntField? prog.tags m1 (.ptr gz 0) "gz_state" "again" = some 1)) →
       (m1.blocks os0.errnoBlk).isSome = true ∧
       Sem.readVal prog.tags m1 os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) ∧
@@ -94,13 +94,13 @@ theorem gzComp_dirErrBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   simp only [List.drop, hjoins, hl0]
   rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk]
   refine vcExprR_gzw_blocked h rfl rfl hblk hrd ?_
-  have tail := fun m1 (hm1 : (¬ e.toInt = 35 ∧ m1 = m) ∨ (e.toInt = 35 ∧ MemMutRange m m1 gz 76 80 ∧
+  have tail := fun m1 (hm1 : (¬ e.toInt = 11 ∧ m1 = m) ∨ (e.toInt = 11 ∧ MemMutRange m m1 gz 76 80 ∧
         readIntField? prog.tags m1 (.ptr gz 0) "gz_state" "again" = some 1)) =>
     let ⟨hb1, hr1, ho1, H1⟩ := H m1 hm1
     gzComp_errnoTail (kk := gzwKBlk kk 8)
       (r := gzCompRegsV gz flush (.int .u32 pb) hv (.int .i32 wb) ret) (os := os)
       h rfl rfl rfl rfl hc2 hsym2 hret2 hpt2 hva2 hc3 hsym3 hret3 hpt3 hva3 hpre3 hpost3 hb1 hr1 ho1 H1
-  by_cases he : e.toInt = 35
+  by_cases he : e.toInt = 11
   · simp only [he, ↓reduceIte]
     refine vcBranch_int_ne_zero (by decide) ?_
     rw [vcStmtGen_expr_mk]

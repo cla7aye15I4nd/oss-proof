@@ -54,7 +54,7 @@ def GzDirStep (prog : Prog) (os0 : OSState) (c2 : CallContract) (kret : Val → 
           StructAt prog.tags m3 gz 0 gzStateSchema true FieldVals.empty ∧
           ∃ e : BitVec 32, (m3.blocks os0.errnoBlk).isSome = true ∧
             Sem.readVal prog.tags m3 os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) ∧
-            ∀ m4, ((¬ e.toInt = 35 ∧ m4 = m3) ∨ (e.toInt = 35 ∧ MemMutRange m3 m4 gz 76 80 ∧
+            ∀ m4, ((¬ e.toInt = 11 ∧ m4 = m3) ∨ (e.toInt = 11 ∧ MemMutRange m3 m4 gz 76 80 ∧
                 readIntField? prog.tags m4 (.ptr gz 0) "gz_state" "again" = some 1)) →
               (m4.blocks os0.errnoBlk).isSome = true ∧
               Sem.readVal prog.tags m4 os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) ∧

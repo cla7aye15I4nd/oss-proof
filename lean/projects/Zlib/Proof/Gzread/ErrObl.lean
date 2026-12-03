@@ -20,7 +20,7 @@ def GzLoadErrAliasObl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (str
       (.int .i64 v) m' os' →
     (BitVec.ofInt 32 v.toInt).toInt < 0 →
     ∀ e : BitVec 32, Sem.readVal prog.tags m' os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) →
-    ∀ mX, (mX = m' ∨ (e.toInt = 35 ∧ hv.toNat = 0 ∧
+    ∀ mX, (mX = m' ∨ (e.toInt = 11 ∧ hv.toNat = 0 ∧
         Sem.writeVal m' gw.gzBid (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some mX)) →
       ∀ sb m'' os'', StrerrorPost mX os' [.int .i32 e] (.ptr sb 0) m'' os'' →
         GzErrorCorePre prog gEnv m0 os0 m'' os'' [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-1)), .ptr sb 0] ∧
