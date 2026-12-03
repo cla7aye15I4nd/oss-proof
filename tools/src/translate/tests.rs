@@ -872,7 +872,7 @@ fn cache_manifest_confines_extra_files_before_copying() {
 
 #[cfg(unix)]
 #[test]
-fn cache_preserves_private_artifact_permissions() {
+fn cache_preserves_access_permissions_without_importing_special_bits() {
     let temp = TempDirGuard::new("cache-permissions").unwrap();
     let root = temp.path();
     let model = root.join("private.lean");
@@ -880,11 +880,17 @@ fn cache_preserves_private_artifact_permissions() {
     let restore = root.join("restore");
     let key = "a".repeat(64);
     fs::write(&model, "private model").unwrap();
-    fs::set_permissions(&model, fs::Permissions::from_mode(0o600)).unwrap();
-    let meta = cache_store_unit(&cache, &key, &model, BTreeMap::new(), None).unwrap();
-    assert!(cache_restore_unit(&cache, &key, &restore, Path::new("u.lean"), false).unwrap().is_some());
-    for path in [meta.with_extension("lean"), restore.join("u.lean")] {
-        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+    for (mode, expected) in [(0o600, 0o600), (0o7751, 0o751)] {
+        let permissions = fs::Permissions::from_mode(mode);
+        fs::set_permissions(&model, permissions.clone()).unwrap();
+        let meta = cache_store_unit(&cache, &key, &model, BTreeMap::new(), None).unwrap();
+        let cached = meta.with_extension("lean");
+        assert_eq!(fs::metadata(&cached).unwrap().permissions().mode() & 0o7777, expected);
+        fs::set_permissions(cached, permissions).unwrap();
+        assert!(cache_restore_unit(&cache, &key, &restore, Path::new("u.lean"), false).unwrap().is_some());
+        assert_eq!(
+            fs::metadata(restore.join("u.lean")).unwrap().permissions().mode() & 0o7777, expected
+        );
     }
 }
 

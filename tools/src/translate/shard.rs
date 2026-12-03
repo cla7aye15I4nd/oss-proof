@@ -77,6 +77,13 @@ pub(super) fn copy_artifact(src: &Path, dest: &Path) -> Result<(), String> {
         .map_err(|e| format!("failed to open {}: {e}", src.display()))?;
     let permissions = input.metadata()
         .map_err(|e| format!("failed to inspect {}: {e}", src.display()))?.permissions();
+    // The new inode belongs to this process's user. Imported set-ID bits must
+    // never grant privileges associated with the new owner or group.
+    #[cfg(unix)]
+    let permissions = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::Permissions::from_mode(permissions.mode() & 0o777)
+    };
     atomic_write(dest, Some(permissions), |file| std::io::copy(&mut input, file).map(|_| ()))
 }
 
