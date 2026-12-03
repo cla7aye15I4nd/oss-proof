@@ -491,7 +491,7 @@ c_fn int ZEXPORT gzsetparams(gzFile file, int level, int strategy)
 
 c_fn int ZEXPORT gzclose_w(gzFile file)
   requires gz_ready(file);
-  ensures  view' == view.closeGz(file, m');
+  ensures  view' == view.closeGz(file, m') && released_on_last_close();
 {
   int ret = Z_OK;
   gz_statep state;

@@ -31,7 +31,7 @@ theorem gzwa_closeW_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
     refine ⟨owned, v, ?_, hInv, fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved (OSLocalEffect.refl m os),
       ⟨fun _ _ _ => rfl, fun b blk h1 h2 _ => by rw [h1] at h2; cases h2⟩, fun b blk hb _ => Or.inl (by simp [hb]),
       hInv.empty_owned, StackPostPreserved.refl m _, rfl⟩
-    simp only [gzclose_w_contract]; exact hc.symm
+    exact ⟨hc.symm, fun empty b hb => (hInv.empty_owned empty b hb).elim⟩
   · exact Or.inl ⟨OSLocalEffect.refl m os, rfl, rfl⟩
 
 def gzwaCloseWTail : List AnnStmt :=

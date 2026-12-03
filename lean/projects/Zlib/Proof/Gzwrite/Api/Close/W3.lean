@@ -43,7 +43,7 @@ theorem gzwa_closeW_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       ⟨Nat.le_trans hspp.1 hle, fun b blk hb hk =>
         let ⟨a, blk', hb', hk'⟩ := hspp.2 b blk hb hk
         ⟨fun hn => (hblks b).trans (a hn), blk', (hblks b).trans hb', hk'⟩⟩, hbud⟩
-    simpa only [gzclose_w_contract, gzwa_cw_closeGz_congr hblks] using hcp
+    simpa only [gzclose_w_contract, gzwa_cw_closeGz_congr hblks, ReleasedOnLastClose, hblks] using hcp
   · rcases hpo.2 v owned file hargs hInv hrdy with ⟨heff, hs, hb⟩ |
       ⟨gw, hf, hgw, hmd, ⟨mr, mb, al, fr, heff, hmod, hfr, hal, hbud⟩, hg⟩
     · exact Or.inl ⟨heff.post_ext hle hblks, hs, hb⟩
