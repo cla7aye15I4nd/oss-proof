@@ -3771,7 +3771,7 @@ set_option hygiene false in
 /-- Discharge `mods.conflicts ... = false` goals cleanly. -/
 macro "pcm_nomods" : tactic => `(tactic| first
   | rfl
-  | (simp [C99.Sem.ModSet.conflicts]; try omega))
+  | (simp [C99.ModSet.conflicts]; try omega))
 
 /-- Extract canonical pointer validity (`Canon .ptr p`) from `OptUninitSlice p n`. -/
 theorem PCMSt.optUninitSlice_canon {m : Mem} {p : Val} {n : Nat} {R : PProp} {F : Heaplet}

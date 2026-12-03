@@ -128,6 +128,18 @@ def fnOpt : FnDef :=
       [ .ifStmt (.unary .logNot (.var "r")) (.returnStmt (some (.lit 0 .u64))) none
       , .returnStmt (some (.arrow (.var "r") "f0")) ] }
 
+/-- Signed arithmetic that is defined only because of the tests in front of it. -/
+def fnScale : FnDef :=
+  { name := "scale"
+    retTy := .int .i64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .i64 }]
+    body := .block
+      [ .ifStmt (.binary .lt (.var "a") (.lit 1 .i64)) (.returnStmt (some (.lit 0 .i64))) none
+      , .ifStmt (.binary .ge (.var "a") (.lit 1000 .i64))
+          (.returnStmt (some (.binary .div (.lit 7 .i64)
+            (.binary .div (.var "a") (.lit 1000 .i64))))) none
+      , .returnStmt (some (.binary .mul (.var "a") (.lit 1000 .i64))) ] }
+
 def prog : Prog :=
   { tags := [("q_s", sQ)], globals := [], globalEnv := []
     fnProtos := fun s => match s with
@@ -137,6 +149,7 @@ def prog : Prog :=
       | "pick2" => some (.int .u64, [qPtr, .int .u64], false)
       | "mask" => some (.int .u32, [qPtr, .int .u64], false)
       | "opt" => some (.int .u64, [qPtr, .int .u64], false)
+      | "scale" => some (.int .i64, [qPtr, .int .i64], false)
       | _ => none
     fns := fun s => match s with
       | "pick" => some fnPick
@@ -145,6 +158,7 @@ def prog : Prog :=
       | "pick2" => some fnPick2
       | "mask" => some fnMask
       | "opt" => some fnOpt
+      | "scale" => some fnScale
       | _ => none
     fnStatics := fun _ => [] }
 
@@ -454,7 +468,36 @@ theorem valid_opt (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
     dsimp only [OptOwn] at _hSt hk
     pcm_run
 
+/-! ## 6c. Arithmetic that is defined because of a guard
+
+`7 / (a / 1000)` is defined because `a >= 1000`, and `a * 1000` does not overflow because
+`1 <= a < 1000`: `pcm_run` proves both from the branch guards (`AutoArith.lean`). -/
+
+def specScale : PCMFnSpec where
+  paramTys := [qPtr, .int .i64]
+  retTy := .int .i64
+  ghost := BlockId × Nat × Frac × (Nat → Val)
+  pre := fun g args =>
+    ⌜args.head? = some (.ptr g.1 (Int64.ofInt (g.2.1 : Int))) ∧ g.2.1 + 56 < ptrDiffLimit⌝ ∗
+    Fields g.1 g.2.1 g.2.2.1 g.2.2.2
+  post := fun g _ rv => ⌜PCMRetCanon (.int .i64) rv⌝ ∗ Fields g.1 g.2.1 g.2.2.1 g.2.2.2
+
+theorem valid_scale (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "scale" specScale := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_run
+
 /-! ## 7. Nothing but the three standard axioms -/
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_scale' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_scale
 
 /-- info: 'SepLogic.PCM.SegmentTests.valid_opt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
