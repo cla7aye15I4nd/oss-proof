@@ -25,7 +25,7 @@ use super::build::which;
 use super::elf::difference;
 use super::report::{read_tsv_dicts, stable_members, summarize};
 use super::shard::{
-    build_workflow_matrix, cache_extra_dir, cache_lookup, cache_restore_unit, cache_store_unit,
+    build_workflow_matrix, cache_lookup, cache_restore_unit, cache_store_unit,
     compute_dsl_hash, compute_preprocessed_sha256, load_lakefile, make_cache_key, partition_units,
     read_json, run_shard_cli,
 };
@@ -701,7 +701,7 @@ fn test_preprocessed_cache_key_stability_and_invalidation() {
     cache_store_unit(&cache_dir, &key1, &lean_artifact, meta, None).unwrap();
 
     let restored = root.join("restored/foo.c.lean");
-    let hit = cache_restore_unit(&cache_dir, &key2, &restored, None);
+    let hit = cache_restore_unit(&cache_dir, &key2, root, Path::new("restored/foo.c.lean"), false).unwrap();
     assert!(hit.is_some());
     assert_eq!(fs::read_to_string(&restored).unwrap(), "-- cached lean TU\n");
 
@@ -736,18 +736,185 @@ fn test_dialect_extra_files_and_corruption_detection() {
     let hit = cache_restore_unit(
         &cache_dir,
         &k_a,
-        &restore_dir.join("u.c.lean"),
-        Some(&restore_dir),
-    );
+        &restore_dir,
+        Path::new("u.c.lean"),
+        true,
+    ).unwrap();
     assert!(hit.is_some());
     assert_eq!(
         fs::read_to_string(restore_dir.join("index.json")).unwrap(),
         "[[\"u.c\", \"f\", 1, 1]]\n"
     );
 
-    let extra_cached = cache_extra_dir(&cache_dir, &k_a).join("index.json");
+    let extra_cached = cache_dir.join(&k_a[..2]).join(format!("{k_a}.extra/index.json"));
     fs::write(&extra_cached, "CORRUPTED").unwrap();
     assert!(cache_lookup(&cache_dir, &k_a).is_none());
+}
+
+#[test]
+fn cache_key_cli_confines_inventory_paths_and_reports_restore_errors() {
+    let temp = TempDirGuard::new("cache-key-restore").unwrap();
+    let root = temp.path();
+    let source = root.join("sample.c");
+    let inventory = root.join("inventory.json");
+    let cache = root.join("cache");
+    let restore = root.join("restore");
+    let result = root.join("result.json");
+    fs::write(&source, "int sample(void) { return 0; }").unwrap();
+    let row = |key: &str| JsonValue::obj([
+        ("key", JsonValue::str(key)), ("file", JsonValue::str(source.to_str().unwrap())),
+    ]);
+    let run = |key: &str| {
+        let inv = JsonValue::obj([("units", JsonValue::Array(vec![row(key)]))]);
+        fs::write(&inventory, to_pretty_string(&inv)).unwrap();
+        run_shard_cli(&sv(&[
+            "cache-key", "--inventory", inventory.to_str().unwrap(), "--hash-mode", "source",
+            "--frontend-rev", "rev", "--dsl-hash", "dsl", "--cache-dir", cache.to_str().unwrap(),
+            "--restore-dir", restore.to_str().unwrap(), "--out", result.to_str().unwrap(),
+        ]))
+    };
+    let sha = compute_preprocessed_sha256(&row("ok"), "source", None, 1).unwrap();
+    let digest = make_cache_key(&sha, "rev", "dsl", "frontend", "");
+    let model = root.join("cached.lean");
+    fs::write(&model, "-- cached").unwrap();
+    cache_store_unit(&cache, &digest, &model, BTreeMap::new(), None).unwrap();
+
+    let outside = root.join("outside");
+    for bad in ["../outside", outside.to_str().unwrap(), ".", "", "a/../outside"] {
+        assert!(run(bad).is_err(), "accepted key {bad:?}");
+        assert!(!outside.exists());
+    }
+    fs::create_dir_all(&restore).unwrap();
+    fs::write(restore.join("blocked"), "file").unwrap();
+    assert!(run("blocked").is_err());
+    #[cfg(unix)]
+    {
+        fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, restore.join("linked")).unwrap();
+        assert!(run("linked").is_err());
+        assert!(!outside.join("sample.c.lean").exists());
+    }
+    assert_eq!(run("00-00001").unwrap(), ExitCode::SUCCESS);
+    assert_eq!(read_json(&result).unwrap().get_usize("hits"), Some(1));
+    assert_eq!(fs::read(restore.join("00-00001/sample.c.lean")).unwrap(), b"-- cached");
+}
+
+#[test]
+fn batch_rejects_inventory_paths_before_writing_stage_results() {
+    let temp = TempDirGuard::new("batch-inventory-paths").unwrap();
+    let root = temp.path();
+    let out = root.join("batch");
+    let frontend = make_fake_frontend(&root.join("tool"));
+    let pipe = MockPipelineState::new(&[], &[], &[], false);
+    let hooks = pipe.make_hooks("tree");
+    let repo = detect_repo_root(None).unwrap();
+    let victim = root.join("victim");
+    fs::create_dir(&out).unwrap();
+    fs::create_dir(&victim).unwrap();
+    let result = victim.join("compare.json");
+    fs::write(&result, "outside").unwrap();
+    let run = |key: &str| {
+        let row = JsonValue::obj([("key", JsonValue::str(key))]);
+        let inv = JsonValue::obj([
+            ("frontend_tree", JsonValue::str("tree")),
+            ("units", JsonValue::Array(vec![row])),
+        ]);
+        fs::write(out.join("inventory.json"), to_pretty_string(&inv)).unwrap();
+        run_batch_with_hooks(
+            &sv(&["compare", "--out", out.to_str().unwrap(),
+                "--frontend", frontend.to_str().unwrap()]), &repo, &hooks,
+        )
+    };
+    for key in ["../../victim", victim.to_str().unwrap()] {
+        assert!(run(key).is_err());
+        assert_eq!(fs::read(&result).unwrap(), b"outside");
+    }
+    #[cfg(unix)]
+    {
+        fs::create_dir(out.join("frontend")).unwrap();
+        std::os::unix::fs::symlink(&victim, out.join("frontend/unit")).unwrap();
+        assert!(run("unit").is_err());
+        assert_eq!(fs::read(&result).unwrap(), b"outside");
+    }
+}
+
+#[test]
+fn cache_manifest_confines_extra_files_before_copying() {
+    let temp = TempDirGuard::new("cache-manifest").unwrap();
+    let root = temp.path();
+    let key = "a".repeat(64);
+    let cache = root.join("cache");
+    let restore = root.join("restore");
+    let model = root.join("source.lean");
+    let target = root.join("sentinel");
+    fs::write(&model, "model").unwrap();
+    fs::write(&target, "outside").unwrap();
+    let mut files = BTreeMap::from([("headers/index.h".into(), model.clone())]);
+    let meta_path = cache_store_unit(&cache, &key, &model, BTreeMap::new(), Some(&files)).unwrap();
+    let base = read_json(&meta_path).unwrap();
+    // Both the cache and the restore root have a reachable parent target.
+    fs::write(cache.join("aa/sentinel"), "cached outside extra").unwrap();
+    for bad in ["../sentinel", target.to_str().unwrap(), "headers/../../sentinel", "."] {
+        let mut meta = base.clone();
+        meta.as_object_mut().unwrap().insert("extra_files".into(), JsonValue::obj([(bad, JsonValue::str(""))]));
+        fs::write(&meta_path, to_pretty_string(&meta)).unwrap();
+        assert!(cache_restore_unit(&cache, &key, &restore, Path::new("u.lean"), true).unwrap().is_none());
+        assert!(!restore.exists());
+        assert_eq!(fs::read(&target).unwrap(), b"outside");
+        files.insert(bad.into(), model.clone());
+        assert!(cache_store_unit(&cache, &key, &model, BTreeMap::new(), Some(&files)).is_err());
+        files.remove(bad);
+    }
+    fs::write(&meta_path, to_pretty_string(&base)).unwrap();
+    assert!(cache_restore_unit(&cache, &key, &restore, Path::new("u.lean"), true).unwrap().is_some());
+    assert_eq!(fs::read(restore.join("headers/index.h")).unwrap(), b"model");
+}
+
+#[cfg(unix)]
+#[test]
+fn cache_rejects_links_in_cache_and_restore_paths() {
+    use std::os::unix::fs::symlink;
+    let temp = TempDirGuard::new("cache-links").unwrap();
+    let root = temp.path();
+    let key = "a".repeat(64);
+    let cache = root.join("cache");
+    let restore = root.join("restore");
+    let model = root.join("source.lean");
+    fs::write(&model, "model").unwrap();
+    let files = BTreeMap::from([("headers/index.h".into(), model.clone())]);
+    cache_store_unit(&cache, &key, &model, BTreeMap::new(), Some(&files)).unwrap();
+    let bucket = cache.join("aa");
+    let extra = bucket.join(format!("{key}.extra"));
+    for path in [extra.join("headers/index.h"), extra.join("headers"), extra,
+                 bucket.join(format!("{key}.lean")), bucket.join(format!("{key}.json")), bucket] {
+        let external = root.join("external");
+        fs::rename(&path, &external).unwrap();
+        symlink(&external, &path).unwrap();
+        assert!(cache_lookup(&cache, &key).is_none(), "followed {}", path.display());
+        assert!(cache_store_unit(&cache, &key, &model, BTreeMap::new(), Some(&files)).is_err());
+        fs::remove_file(&path).unwrap();
+        fs::rename(&external, &path).unwrap();
+    }
+
+    let outside = root.join("outside");
+    fs::create_dir(&outside).unwrap();
+    let marker = outside.join("index.h");
+    fs::write(&marker, "outside").unwrap();
+    fs::create_dir(&restore).unwrap();
+    let check = || cache_restore_unit(&cache, &key, &restore, Path::new("u.lean"), true);
+    symlink(&outside, restore.join("headers")).unwrap();
+    assert!(check().is_err());
+    assert!(!restore.join("u.lean").exists());
+    fs::remove_file(restore.join("headers")).unwrap();
+    fs::create_dir(restore.join("headers")).unwrap();
+    let header = restore.join("headers/index.h");
+    symlink(&marker, &header).unwrap();
+    assert!(check().is_err());
+    fs::remove_file(&header).unwrap();
+    fs::hard_link(&marker, &header).unwrap();
+    assert!(check().unwrap().is_some());
+    assert_eq!(fs::read(&header).unwrap(), b"model");
+    assert_eq!(fs::read(marker).unwrap(), b"outside");
 }
 
 #[test]

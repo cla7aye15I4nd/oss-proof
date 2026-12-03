@@ -35,13 +35,36 @@ pub fn save_json(path: &Path, value: &JsonValue) -> Result<(), String> {
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
     }
-    let tmp = atomic_tmp_path(path);
-    fs::write(&tmp, to_pretty_string(value))
-        .map_err(|e| format!("failed to write {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| {
+    atomic_write(path, |file| file.write_all(to_pretty_string(value).as_bytes()))
+}
+
+// Never open an existing temporary name for writing. Shared cache directories
+// can contain stale files or links, and destination files can have hard links.
+fn atomic_write(
+    path: &Path,
+    write: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let (tmp, mut file) = loop {
+        let tmp = atomic_tmp_path(path);
+        match fs::OpenOptions::new().create_new(true).write(true).open(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("failed to create {}: {e}", tmp.display())),
+        }
+    };
+    let result = write(&mut file);
+    drop(file);
+    let result = result.and_then(|()| fs::rename(&tmp, path));
+    result.map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("failed to rename {} -> {}: {e}", tmp.display(), path.display())
+        format!("failed to write {}: {e}", path.display())
     })
+}
+
+pub(super) fn copy_artifact(src: &Path, dest: &Path) -> Result<(), String> {
+    let mut input = fs::File::open(src)
+        .map_err(|e| format!("failed to open {}: {e}", src.display()))?;
+    atomic_write(dest, |file| std::io::copy(&mut input, file).map(|_| ()))
 }
 
 pub fn read_json(path: &Path) -> Result<JsonValue, String> {
@@ -532,25 +555,78 @@ pub fn make_cache_key(
     sha256_bytes(payload.as_bytes())
 }
 
-pub fn cache_entry_paths(cache_dir: &Path, cache_key: &str) -> (PathBuf, PathBuf) {
-    let bucket = cache_dir.join(&cache_key[..2]);
-    (
-        bucket.join(format!("{cache_key}.json")),
-        bucket.join(format!("{cache_key}.lean")),
-    )
+// Inventory keys name a single directory. Cache extras can contain subdirectories.
+pub(super) fn relative_artifact(name: &str) -> Result<&Path, String> {
+    let path = Path::new(name);
+    if name.contains(['\\', '\0'])
+        || name.split('/').any(|part| matches!(part, "" | "." | ".."))
+        || path.components().any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(format!("unsafe artifact path: `{name}`"));
+    }
+    Ok(path)
 }
 
-pub fn cache_extra_dir(cache_dir: &Path, cache_key: &str) -> PathBuf {
-    cache_dir
-        .join(&cache_key[..2])
-        .join(format!("{cache_key}.extra"))
+pub(super) fn unit_dir_name(key: &str) -> Result<&Path, String> {
+    let path = relative_artifact(key)?;
+    if path.components().count() != 1 {
+        return Err(format!("invalid unit directory name: `{key}`"));
+    }
+    Ok(path)
+}
+
+// The caller selects the root. Every directory component below it must be a
+// real directory, including those already present in an unpacked cache.
+pub(super) fn artifact_dir(root: &Path, rel: &Path, create: bool) -> Result<PathBuf, String> {
+    let mut dir = root.to_path_buf();
+    if create {
+        fs::create_dir_all(root)
+            .map_err(|e| format!("failed to create {}: {e}", root.display()))?;
+    }
+    for component in rel.components() {
+        let Component::Normal(name) = component else {
+            return Err(format!("unsafe artifact directory: {}", rel.display()));
+        };
+        dir.push(name);
+        if create {
+            match fs::create_dir(&dir) {
+                Ok(()) => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(format!("failed to create {}: {e}", dir.display())),
+            }
+        }
+        let meta = fs::symlink_metadata(&dir)
+            .map_err(|e| format!("failed to inspect {}: {e}", dir.display()))?;
+        if !meta.is_dir() {
+            return Err(format!("expected directory at {}", dir.display()));
+        }
+    }
+    Ok(dir)
+}
+
+pub(super) fn artifact_file(root: &Path, rel: &Path, create: bool) -> Result<PathBuf, String> {
+    let name = rel.file_name().ok_or_else(|| format!("invalid file: {}", rel.display()))?;
+    let parent = artifact_dir(root, rel.parent().unwrap(), create)?;
+    let path = parent.join(name);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => Ok(path),
+        Err(e) if create && e.kind() == std::io::ErrorKind::NotFound => Ok(path),
+        Ok(_) => Err(format!("expected regular file at {}", path.display())),
+        Err(e) => Err(format!("failed to inspect {}: {e}", path.display())),
+    }
+}
+
+fn cache_bucket(cache_dir: &Path, key: &str, create: bool) -> Result<PathBuf, String> {
+    if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("invalid translation cache digest".into());
+    }
+    artifact_dir(cache_dir, Path::new(&key[..2]), create)
 }
 
 pub fn cache_lookup(cache_dir: &Path, cache_key: &str) -> Option<JsonValue> {
-    let (meta_path, lean_path) = cache_entry_paths(cache_dir, cache_key);
-    if !(meta_path.is_file() && lean_path.is_file()) {
-        return None;
-    }
+    let bucket = cache_bucket(cache_dir, cache_key, false).ok()?;
+    let meta_path = artifact_file(&bucket, Path::new(&format!("{cache_key}.json")), false).ok()?;
+    let lean_path = artifact_file(&bucket, Path::new(&format!("{cache_key}.lean")), false).ok()?;
     let meta = read_json(&meta_path).ok()?;
     if meta.get_str("cache_key") != Some(cache_key) {
         return None;
@@ -561,12 +637,10 @@ pub fn cache_lookup(cache_dir: &Path, cache_key: &str) -> Option<JsonValue> {
         }
     }
     if let Some(extra_manifest) = meta.get_object("extra_files") {
-        let extra_root = cache_extra_dir(cache_dir, cache_key);
+        let extra_dir = PathBuf::from(format!("{cache_key}.extra"));
         for (relname, expected_val) in extra_manifest {
-            let extra_path = extra_root.join(relname);
-            if !extra_path.is_file() {
-                return None;
-            }
+            let rel = relative_artifact(relname).ok()?;
+            let extra_path = artifact_file(&bucket, &extra_dir.join(rel), false).ok()?;
             if let Some(exp_sha) = expected_val.as_str() {
                 if !exp_sha.is_empty() && sha256_file(&extra_path).ok().as_deref() != Some(exp_sha) {
                     return None;
@@ -584,47 +658,25 @@ pub fn cache_store_unit(
     metadata: BTreeMap<String, JsonValue>,
     extra_files: Option<&BTreeMap<String, PathBuf>>,
 ) -> Result<PathBuf, String> {
-    let (meta_path, lean_path) = cache_entry_paths(cache_dir, cache_key);
-    if let Some(parent) = meta_path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("failed to create cache dir {}: {e}", parent.display()))?;
-    }
-    let tmp_lean = atomic_tmp_path(&lean_path);
-    fs::copy(lean_source_path, &tmp_lean)
-        .map_err(|e| format!("failed to copy lean cache artifact: {e}"))?;
-    fs::rename(&tmp_lean, &lean_path)
-        .map_err(|e| format!("failed to move lean cache artifact: {e}"))?;
-
-    let mut extra_manifest: BTreeMap<String, JsonValue> = BTreeMap::new();
-    if let Some(extras) = extra_files {
-        let extra_root = cache_extra_dir(cache_dir, cache_key);
-        fs::create_dir_all(&extra_root)
-            .map_err(|e| format!("failed to create {}: {e}", extra_root.display()))?;
-        for (relname, src_path) in extras {
-            let safe_rel = Path::new(relname);
-            if safe_rel.is_absolute()
-                || safe_rel
-                    .components()
-                    .any(|c| matches!(c, Component::ParentDir))
-            {
-                return Err(format!("unsafe extra cache filename: `{relname}`"));
-            }
-            let dest_extra = extra_root.join(safe_rel);
-            if let Some(p) = dest_extra.parent() {
-                fs::create_dir_all(p)
-                    .map_err(|e| format!("failed to create {}: {e}", p.display()))?;
-            }
-            let tmp_extra = atomic_tmp_path(&dest_extra);
-            fs::copy(src_path, &tmp_extra)
-                .map_err(|e| format!("failed to copy extra cache file {relname}: {e}"))?;
-            fs::rename(&tmp_extra, &dest_extra)
-                .map_err(|e| format!("failed to move extra cache file {relname}: {e}"))?;
-            let fsha = sha256_file(&dest_extra)
-                .map_err(|e| format!("failed to hash cached {relname}: {e}"))?;
-            extra_manifest.insert(relname.clone(), JsonValue::str(fsha));
+    let bucket = cache_bucket(cache_dir, cache_key, true)?;
+    let meta_path = artifact_file(&bucket, Path::new(&format!("{cache_key}.json")), true)?;
+    let lean_path = artifact_file(&bucket, Path::new(&format!("{cache_key}.lean")), true)?;
+    let mut extras = Vec::new();
+    if let Some(files) = extra_files {
+        let extra_dir = PathBuf::from(format!("{cache_key}.extra"));
+        for (name, src) in files {
+            let rel = relative_artifact(name)?;
+            let dest = artifact_file(&bucket, &extra_dir.join(rel), true)?;
+            extras.push((name, src, dest));
         }
     }
-
+    copy_artifact(lean_source_path, &lean_path)?;
+    let mut extra_manifest = BTreeMap::new();
+    for (name, src, dest) in extras {
+        copy_artifact(src, &dest)?;
+        let sha = sha256_file(&dest).map_err(|e| format!("failed to hash {}: {e}", dest.display()))?;
+        extra_manifest.insert(name.clone(), JsonValue::str(sha));
+    }
     let lean_sha = sha256_file(&lean_path)
         .map_err(|e| format!("failed to hash {}: {e}", lean_path.display()))?;
     let mut full_meta = metadata;
@@ -640,28 +692,32 @@ pub fn cache_store_unit(
 pub fn cache_restore_unit(
     cache_dir: &Path,
     cache_key: &str,
-    dest_lean_path: &Path,
-    extra_dest_dir: Option<&Path>,
-) -> Option<JsonValue> {
-    let meta = cache_lookup(cache_dir, cache_key)?;
-    let (_, lean_path) = cache_entry_paths(cache_dir, cache_key);
-    if let Some(parent) = dest_lean_path.parent() {
-        fs::create_dir_all(parent).ok()?;
-    }
-    fs::copy(&lean_path, dest_lean_path).ok()?;
-    if let (Some(extra_manifest), Some(dest_dir)) = (meta.get_object("extra_files"), extra_dest_dir)
-    {
-        let extra_root = cache_extra_dir(cache_dir, cache_key);
-        fs::create_dir_all(dest_dir).ok()?;
-        for relname in extra_manifest.keys() {
-            let dest_extra = dest_dir.join(relname);
-            if let Some(p) = dest_extra.parent() {
-                fs::create_dir_all(p).ok()?;
+    dest_dir: &Path,
+    lean_rel: &Path,
+    restore_extras: bool,
+) -> Result<Option<JsonValue>, String> {
+    let Some(meta) = cache_lookup(cache_dir, cache_key) else {
+        return Ok(None);
+    };
+    let bucket = cache_bucket(cache_dir, cache_key, false)?;
+    let mut copies = vec![(
+        bucket.join(format!("{cache_key}.lean")),
+        artifact_file(dest_dir, lean_rel, true)?,
+    )];
+    if let Some(manifest) = meta.get_object("extra_files").filter(|_| restore_extras) {
+        let extra_dir = bucket.join(format!("{cache_key}.extra"));
+        for name in manifest.keys() {
+            let rel = relative_artifact(name)?;
+            if lean_rel.starts_with(rel) || rel.starts_with(lean_rel) {
+                return Err(format!("extra cache file conflicts with model: `{name}`"));
             }
-            fs::copy(extra_root.join(relname), &dest_extra).ok()?;
+            copies.push((extra_dir.join(rel), artifact_file(dest_dir, rel, true)?));
         }
     }
-    Some(meta)
+    for (src, dest) in copies {
+        copy_artifact(&src, &dest)?;
+    }
+    Ok(Some(meta))
 }
 
 pub fn build_workflow_matrix(root: &Path) -> Result<JsonValue, String> {
@@ -1120,26 +1176,19 @@ fn cmd_cache_key(args: &[String]) -> Result<ExitCode, String> {
         }
         let pp_sha = compute_preprocessed_sha256(row, &hash_mode, cc.as_deref(), timeout)?;
         let cache_key = make_cache_key(&pp_sha, &f_rev, &dsl_h, &engine, "");
-        let hit_meta = cache_dir
-            .as_deref()
-            .and_then(|cd| cache_lookup(cd, &cache_key));
+        let hit_meta = match (cache_dir.as_deref(), restore_dir.as_deref()) {
+            (Some(cd), Some(rd)) => {
+                let fname = Path::new(row.get_str("file").unwrap_or(""))
+                    .file_name().and_then(|s| s.to_str()).unwrap_or("unit.c");
+                let fallback = ckey.replace('/', "_");
+                let sub = unit_dir_name(row.get_str("key").unwrap_or(&fallback))?;
+                cache_restore_unit(cd, &cache_key, rd, &sub.join(format!("{fname}.lean")), false)?
+            }
+            (Some(cd), None) => cache_lookup(cd, &cache_key),
+            _ => None,
+        };
         let status = if hit_meta.is_some() {
             hits += 1;
-            if let (Some(cd), Some(rd)) = (cache_dir.as_deref(), restore_dir.as_deref()) {
-                let fname = format!(
-                    "{}.lean",
-                    Path::new(row.get_str("file").unwrap_or(""))
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("unit.c")
-                );
-                let sub = row
-                    .get_str("key")
-                    .map(String::from)
-                    .unwrap_or_else(|| ckey.replace('/', "_"));
-                let dest = rd.join(sub).join(fname);
-                let _ = cache_restore_unit(cd, &cache_key, &dest, None);
-            }
             "hit"
         } else {
             misses += 1;
