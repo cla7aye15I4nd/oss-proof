@@ -728,7 +728,8 @@ noncomputable def FrozenCallSpec.of_vcFn_ro
     (hpre_mono : ∀ {m_clean m : Mem} {os : OSState} {args : List Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → pre m os args)
     (hvc : vcFn prog cfg specs fn annBody pre
-      (fun m os args rv m' os' => MemBlocksUnchanged m m' ∧ os' = os ∧ pureRet args rv)) :
+      (fun m os args rv m' os' => MemBlocksUnchanged m m' ∧ os' = os ∧ pureRet args rv))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog cfg ext fn pre
       (fun m os args rv m' os' => MemBlocksUnchanged m m' ∧ os' = os ∧ pureRet args rv) :=
   FrozenCallSpec.of_vcFn_local specs fn annBody pre _
@@ -763,7 +764,8 @@ noncomputable def FrozenCallSpec.of_vcFn_ro_lib
       StackSlotExt bs m_clean m → pre m_clean os args → retPred m args rv → retPred m_clean args rv)
     (hvc : vcFn prog cfg specs fn annBody pre
       (fun m os args rv m' os' =>
-        MemBlocksUnchanged m m' ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧ retPred m args rv)) :
+        MemBlocksUnchanged m m' ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧ retPred m args rv))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog cfg ext fn pre
       (fun m os args rv m' os' =>
         MemBlocksUnchanged m m' ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧ retPred m args rv) :=
@@ -808,7 +810,8 @@ noncomputable def FrozenCallSpec.of_vcFn_localEffect
       (∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0) →
       pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) :
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog cfg ext fn pre post :=
   have hstk_lem : ∀ {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m' os' →
