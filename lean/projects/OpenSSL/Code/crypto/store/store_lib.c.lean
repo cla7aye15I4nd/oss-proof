@@ -837,6 +837,8 @@ c_fn int OSSL_STORE_INFO_set0_NAME_description(OSSL_STORE_INFO * info, char * de
     (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 645, __func__), ERR_set_error)((44), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
+  if (info->_.name.desc != desc)
+    CRYPTO_free(info->_.name.desc, "crypto/store/store_lib.c", 650);
   info->_.name.desc = desc;
   return 1;
 }
@@ -844,42 +846,42 @@ c_fn int OSSL_STORE_INFO_set0_NAME_description(OSSL_STORE_INFO * info, char * de
 c_fn OSSL_STORE_INFO * OSSL_STORE_INFO_new_PARAMS(EVP_PKEY * params) {
   OSSL_STORE_INFO * info = OSSL_STORE_INFO_new(2, params);
   if (info == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 658, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 660, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
   return info;
 }
 
 c_fn OSSL_STORE_INFO * OSSL_STORE_INFO_new_PUBKEY(EVP_PKEY * pkey) {
   OSSL_STORE_INFO * info = OSSL_STORE_INFO_new(3, pkey);
   if (info == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 667, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 669, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
   return info;
 }
 
 c_fn OSSL_STORE_INFO * OSSL_STORE_INFO_new_PKEY(EVP_PKEY * pkey) {
   OSSL_STORE_INFO * info = OSSL_STORE_INFO_new(4, pkey);
   if (info == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 676, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 678, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
   return info;
 }
 
 c_fn OSSL_STORE_INFO * OSSL_STORE_INFO_new_CERT(X509 * x509) {
   OSSL_STORE_INFO * info = OSSL_STORE_INFO_new(5, x509);
   if (info == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 685, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 687, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
   return info;
 }
 
 c_fn OSSL_STORE_INFO * OSSL_STORE_INFO_new_CRL(X509_CRL * crl) {
   OSSL_STORE_INFO * info = OSSL_STORE_INFO_new(6, crl);
   if (info == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 694, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 696, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
   return info;
 }
 
 c_fn OSSL_STORE_INFO * OSSL_STORE_INFO_new_SKEY(EVP_SKEY * skey) {
   OSSL_STORE_INFO * info = OSSL_STORE_INFO_new(7, skey);
   if (info == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 703, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 705, __func__), ERR_set_error)((44), ((44 | (2 << 18L))), ((void *)0));
   return info;
 }
 
@@ -901,8 +903,8 @@ c_fn const char * OSSL_STORE_INFO_get0_NAME(const OSSL_STORE_INFO * info) {
 
 c_fn char * OSSL_STORE_INFO_get1_NAME(const OSSL_STORE_INFO * info) {
   if (info->type == 1)
-    return CRYPTO_strdup(info->_.name.name, "crypto/store/store_lib.c", 732);
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 733, __func__), ERR_set_error)((44), (103), ((void *)0));
+    return CRYPTO_strdup(info->_.name.name, "crypto/store/store_lib.c", 734);
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 735, __func__), ERR_set_error)((44), (103), ((void *)0));
   return ((void *)0);
 }
 
@@ -914,8 +916,8 @@ c_fn const char * OSSL_STORE_INFO_get0_NAME_description(const OSSL_STORE_INFO * 
 
 c_fn char * OSSL_STORE_INFO_get1_NAME_description(const OSSL_STORE_INFO * info) {
   if (info->type == 1)
-    return CRYPTO_strdup(info->_.name.desc ? info->_.name.desc : "", "crypto/store/store_lib.c", 747);
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 748, __func__), ERR_set_error)((44), (103), ((void *)0));
+    return CRYPTO_strdup(info->_.name.desc ? info->_.name.desc : "", "crypto/store/store_lib.c", 749);
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 750, __func__), ERR_set_error)((44), (103), ((void *)0));
   return ((void *)0);
 }
 
@@ -931,7 +933,7 @@ c_fn EVP_PKEY * OSSL_STORE_INFO_get1_PARAMS(const OSSL_STORE_INFO * info) {
       return ((void *)0);
     return info->_.params;
   }
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 766, __func__), ERR_set_error)((44), (104), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 768, __func__), ERR_set_error)((44), (104), ((void *)0));
   return ((void *)0);
 }
 
@@ -947,7 +949,7 @@ c_fn EVP_PKEY * OSSL_STORE_INFO_get1_PUBKEY(const OSSL_STORE_INFO * info) {
       return ((void *)0);
     return info->_.pubkey;
   }
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 784, __func__), ERR_set_error)((44), (122), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 786, __func__), ERR_set_error)((44), (122), ((void *)0));
   return ((void *)0);
 }
 
@@ -963,7 +965,7 @@ c_fn EVP_PKEY * OSSL_STORE_INFO_get1_PKEY(const OSSL_STORE_INFO * info) {
       return ((void *)0);
     return info->_.pkey;
   }
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 802, __func__), ERR_set_error)((44), (102), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 804, __func__), ERR_set_error)((44), (102), ((void *)0));
   return ((void *)0);
 }
 
@@ -979,7 +981,7 @@ c_fn X509 * OSSL_STORE_INFO_get1_CERT(const OSSL_STORE_INFO * info) {
       return ((void *)0);
     return info->_.x509;
   }
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 820, __func__), ERR_set_error)((44), (100), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 822, __func__), ERR_set_error)((44), (100), ((void *)0));
   return ((void *)0);
 }
 
@@ -995,7 +997,7 @@ c_fn X509_CRL * OSSL_STORE_INFO_get1_CRL(const OSSL_STORE_INFO * info) {
       return ((void *)0);
     return info->_.crl;
   }
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 838, __func__), ERR_set_error)((44), (101), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 840, __func__), ERR_set_error)((44), (101), ((void *)0));
   return ((void *)0);
 }
 
@@ -1011,7 +1013,7 @@ c_fn EVP_SKEY * OSSL_STORE_INFO_get1_SKEY(const OSSL_STORE_INFO * info) {
       return ((void *)0);
     return info->_.skey;
   }
-  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 856, __func__), ERR_set_error)((44), (124), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 858, __func__), ERR_set_error)((44), (124), ((void *)0));
   return ((void *)0);
 }
 
@@ -1019,8 +1021,8 @@ c_fn void OSSL_STORE_INFO_free(OSSL_STORE_INFO * info) {
   if (info != ((void *)0)) {
     switch (info->type) {
     case 1:
-      CRYPTO_free(info->_.name.name, "crypto/store/store_lib.c", 868);
-    CRYPTO_free(info->_.name.desc, "crypto/store/store_lib.c", 869);
+      CRYPTO_free(info->_.name.name, "crypto/store/store_lib.c", 870);
+    CRYPTO_free(info->_.name.desc, "crypto/store/store_lib.c", 871);
     break;
     case 2:
       EVP_PKEY_free(info->_.params);
@@ -1041,7 +1043,7 @@ c_fn void OSSL_STORE_INFO_free(OSSL_STORE_INFO * info) {
       EVP_SKEY_free(info->_.skey);
     break;
     }
-    CRYPTO_free(info, "crypto/store/store_lib.c", 890);
+    CRYPTO_free(info, "crypto/store/store_lib.c", 892);
   }
 }
 
@@ -1089,7 +1091,7 @@ c_fn int OSSL_STORE_supports_search(OSSL_STORE_CTX * ctx, int search_type) {
 }
 
 c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_name(const X509_NAME * name) {
-  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 948);
+  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 950);
   if (search == ((void *)0))
     return ((void *)0);
   search->search_type = 1;
@@ -1098,7 +1100,7 @@ c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_name(const X509_NAME * name) {
 }
 
 c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_issuer_serial(const X509_NAME * name, const ASN1_INTEGER * serial) {
-  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 961);
+  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 963);
   if (search == ((void *)0))
     return ((void *)0);
   search->search_type = 2;
@@ -1108,18 +1110,18 @@ c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_issuer_serial(const X509_NAME * na
 }
 
 c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_key_fingerprint(const EVP_MD * digest, const unsigned char * bytes, size_t len) {
-  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 977);
+  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 979);
   int md_size;
   if (search == ((void *)0))
     return ((void *)0);
   md_size = EVP_MD_get_size(digest);
   if (md_size <= 0) {
-    CRYPTO_free(search, "crypto/store/store_lib.c", 985);
+    CRYPTO_free(search, "crypto/store/store_lib.c", 987);
     return ((void *)0);
   }
   if (digest != ((void *)0) && len != (size_t)md_size) {
-    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 990, __func__), ERR_set_error)(44, 121, "%s size is %d, fingerprint size is %zu", EVP_MD_get0_name(digest), md_size, len);
-    CRYPTO_free(search, "crypto/store/store_lib.c", 994);
+    (ERR_new(), ERR_set_debug("crypto/store/store_lib.c", 992, __func__), ERR_set_error)(44, 121, "%s size is %d, fingerprint size is %zu", EVP_MD_get0_name(digest), md_size, len);
+    CRYPTO_free(search, "crypto/store/store_lib.c", 996);
     return ((void *)0);
   }
   search->search_type = 3;
@@ -1130,7 +1132,7 @@ c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_key_fingerprint(const EVP_MD * dig
 }
 
 c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_alias(const char * alias) {
-  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 1007);
+  OSSL_STORE_SEARCH * search = CRYPTO_zalloc((sizeof((*search))), "crypto/store/store_lib.c", 1009);
   if (search == ((void *)0))
     return ((void *)0);
   search->search_type = 4;
@@ -1140,7 +1142,7 @@ c_fn OSSL_STORE_SEARCH * OSSL_STORE_SEARCH_by_alias(const char * alias) {
 }
 
 c_fn void OSSL_STORE_SEARCH_free(OSSL_STORE_SEARCH * search) {
-  CRYPTO_free(search, "crypto/store/store_lib.c", 1021);
+  CRYPTO_free(search, "crypto/store/store_lib.c", 1023);
 }
 
 c_fn int OSSL_STORE_SEARCH_get_type(const OSSL_STORE_SEARCH * criterion) {
@@ -1199,7 +1201,7 @@ c_fn OSSL_STORE_CTX * OSSL_STORE_attach(BIO * bp, const char * scheme, OSSL_LIB_
   if (loader_ctx == ((void *)0)) {
     goto err;
   }
-  if ((ctx = CRYPTO_zalloc((sizeof((*ctx))), "crypto/store/store_lib.c", 1107)) == ((void *)0)) {
+  if ((ctx = CRYPTO_zalloc((sizeof((*ctx))), "crypto/store/store_lib.c", 1109)) == ((void *)0)) {
     goto err;
   }
   if (ui_method != ((void *)0) && !ossl_pw_set_ui_method(&ctx->pwdata, ui_method, ui_data)) {
@@ -1223,7 +1225,7 @@ c_fn OSSL_STORE_CTX * OSSL_STORE_attach(BIO * bp, const char * scheme, OSSL_LIB_
     fetched_loader = ((void *)0);
   }
   OSSL_STORE_LOADER_free(fetched_loader);
-  CRYPTO_free(ctx, "crypto/store/store_lib.c", 1152);
+  CRYPTO_free(ctx, "crypto/store/store_lib.c", 1154);
   return ((void *)0);
 }
 

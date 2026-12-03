@@ -901,12 +901,14 @@ c_fn int X509_PURPOSE_add(int id, int trust, int flags, int (*ck)(const X509_PUR
   int old_id = 0;
   int idx;
   X509_PURPOSE * ptmp;
+  char * new_name = ((void *)0);
+  char * new_sname = ((void *)0);
   if (id < 1) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 187, __func__), ERR_set_error)((34), (146), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 188, __func__), ERR_set_error)((34), (146), ((void *)0));
     return 0;
   }
   if (trust < 0 || name == ((void *)0) || sname == ((void *)0) || ck == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 191, __func__), ERR_set_error)((34), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 192, __func__), ERR_set_error)((34), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
   flags &= ~1;
@@ -914,28 +916,34 @@ c_fn int X509_PURPOSE_add(int id, int trust, int flags, int (*ck)(const X509_PUR
   idx = X509_PURPOSE_get_by_sname(sname);
   if (idx == -1) {
     if (X509_PURPOSE_get_by_id(id) != -1) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 204, __func__), ERR_set_error)((34), (173), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 205, __func__), ERR_set_error)((34), (173), ((void *)0));
       return 0;
     }
-    if ((ptmp = CRYPTO_malloc((sizeof((*ptmp))), "crypto/x509/v3_purp.c", 207)) == ((void *)0))
+    if ((ptmp = CRYPTO_malloc((sizeof((*ptmp))), "crypto/x509/v3_purp.c", 208)) == ((void *)0))
       return 0;
     ptmp->flags = 1;
+    ptmp->name = ((void *)0);
+    ptmp->sname = ((void *)0);
   } else {
     ptmp = X509_PURPOSE_get0(idx);
     old_id = ptmp->purpose;
     if (id != old_id && X509_PURPOSE_get_by_id(id) != -1) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 214, __func__), ERR_set_error)((34), (173), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 217, __func__), ERR_set_error)((34), (173), ((void *)0));
       return 0;
     }
   }
-  if ((ptmp->flags & 2) != 0) {
-    CRYPTO_free(ptmp->name, "crypto/x509/v3_purp.c", 221);
-    CRYPTO_free(ptmp->sname, "crypto/x509/v3_purp.c", 222);
-  }
-  ptmp->name = CRYPTO_strdup(name, "crypto/x509/v3_purp.c", 225);
-  ptmp->sname = CRYPTO_strdup(sname, "crypto/x509/v3_purp.c", 226);
-  if (ptmp->name == ((void *)0) || ptmp->sname == ((void *)0))
+  new_name = CRYPTO_strdup(name, "crypto/x509/v3_purp.c", 223);
+  new_sname = CRYPTO_strdup(sname, "crypto/x509/v3_purp.c", 224);
+  if (new_name == ((void *)0) || new_sname == ((void *)0))
     goto err;
+  if ((ptmp->flags & 2) != 0) {
+    CRYPTO_free(ptmp->name, "crypto/x509/v3_purp.c", 229);
+    CRYPTO_free(ptmp->sname, "crypto/x509/v3_purp.c", 230);
+  }
+  ptmp->name = new_name;
+  ptmp->sname = new_sname;
+  new_name = ((void *)0);
+  new_sname = ((void *)0);
   ptmp->flags &= 1;
   ptmp->flags |= flags;
   ptmp->purpose = id;
@@ -944,23 +952,25 @@ c_fn int X509_PURPOSE_add(int id, int trust, int flags, int (*ck)(const X509_PUR
   ptmp->usr_data = arg;
   if (idx == -1) {
     if (xptable == ((void *)0) && (xptable = ((struct stack_st_X509_PURPOSE *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new(ossl_check_X509_PURPOSE_compfunc_type(xp_cmp)), sk_X509_PURPOSE_cmpfunc_thunk), sk_X509_PURPOSE_copyfunc_thunk), sk_X509_PURPOSE_freefunc_thunk))) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 243, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 250, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if (!OPENSSL_sk_push(ossl_check_X509_PURPOSE_sk_type(xptable), ossl_check_X509_PURPOSE_type(ptmp))) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 247, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 254, __func__), ERR_set_error)((34), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
   } else
-    if (id != old_id) {
-      (void)((X509_PURPOSE *)OPENSSL_sk_set(ossl_check_X509_PURPOSE_sk_type(xptable), (idx), ossl_check_X509_PURPOSE_type(ptmp)));
+    if (id != old_id && idx >= (int)((sizeof((xstandard))) / (sizeof(((xstandard)[0]))))) {
+      (void)((X509_PURPOSE *)OPENSSL_sk_set(ossl_check_X509_PURPOSE_sk_type(xptable), (idx - (int)((sizeof((xstandard))) / (sizeof(((xstandard)[0]))))), ossl_check_X509_PURPOSE_type(ptmp)));
     }
   return 1;
   err:
+  CRYPTO_free(new_name, "crypto/x509/v3_purp.c", 263);
+  CRYPTO_free(new_sname, "crypto/x509/v3_purp.c", 264);
   if (idx == -1) {
-    CRYPTO_free(ptmp->name, "crypto/x509/v3_purp.c", 257);
-    CRYPTO_free(ptmp->sname, "crypto/x509/v3_purp.c", 258);
-    CRYPTO_free(ptmp, "crypto/x509/v3_purp.c", 259);
+    CRYPTO_free(ptmp->name, "crypto/x509/v3_purp.c", 266);
+    CRYPTO_free(ptmp->sname, "crypto/x509/v3_purp.c", 267);
+    CRYPTO_free(ptmp, "crypto/x509/v3_purp.c", 268);
   }
   return 0;
 }
@@ -970,10 +980,10 @@ c_fn static void xptable_free(X509_PURPOSE * p) {
     return;
   if ((p->flags & 1) != 0) {
     if ((p->flags & 2) != 0) {
-      CRYPTO_free(p->name, "crypto/x509/v3_purp.c", 270);
-      CRYPTO_free(p->sname, "crypto/x509/v3_purp.c", 271);
+      CRYPTO_free(p->name, "crypto/x509/v3_purp.c", 279);
+      CRYPTO_free(p->sname, "crypto/x509/v3_purp.c", 280);
     }
-    CRYPTO_free(p, "crypto/x509/v3_purp.c", 273);
+    CRYPTO_free(p, "crypto/x509/v3_purp.c", 282);
   }
 }
 
@@ -1033,7 +1043,7 @@ c_fn int X509_supported_extension(const X509_EXTENSION * ex) {
 
 c_fn static int setup_dp(DIST_POINT * dp) {
   if (dp->distpoint == ((void *)0) && OPENSSL_sk_num(ossl_check_const_GENERAL_NAME_sk_type(dp->CRLissuer)) <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 364, __func__), ERR_set_error)((11), (143), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 373, __func__), ERR_set_error)((11), (143), ((void *)0));
     return 0;
   }
   if (dp->reasons != ((void *)0)) {
@@ -1125,7 +1135,7 @@ c_fn static void scan_ext_flags(const X509 * x509, uint32_t * flags) {
         if (h == ((void *)0)) {
           OSSL_LIB_CTX * libctx = ((void *)0);
           ossl_x509_get0_libctx(x509, &libctx, ((void *)0));
-          if (!ossl_rand_hash_salt(libctx, (unsigned char *)k, (sizeof((k)))) || (arr = CRYPTO_malloc_array(count - i, (sizeof((*arr))), "crypto/x509/v3_purp.c", 529)) == ((void *)0) || (h = OPENSSL_LH_new(oid_hash, oid_cmp)) == ((void *)0)) {
+          if (!ossl_rand_hash_salt(libctx, (unsigned char *)k, (sizeof((k)))) || (arr = CRYPTO_malloc_array(count - i, (sizeof((*arr))), "crypto/x509/v3_purp.c", 538)) == ((void *)0) || (h = OPENSSL_LH_new(oid_hash, oid_cmp)) == ((void *)0)) {
             *flags |= 128;
             break;
           }
@@ -1153,7 +1163,7 @@ c_fn static void scan_ext_flags(const X509 * x509, uint32_t * flags) {
     }
   }
   OPENSSL_LH_free(h);
-  CRYPTO_free(arr, "crypto/x509/v3_purp.c", 557);
+  CRYPTO_free(arr, "crypto/x509/v3_purp.c", 566);
 }
 
 c_fn int ossl_x509v3_cache_extensions(const X509 * const_x) {
@@ -1205,12 +1215,12 @@ c_fn int ossl_x509v3_cache_extensions(const X509 * const_x) {
       tmp_ex_flags |= 16;
     if (bs->pathlen != ((void *)0)) {
       if (bs->pathlen->type == (2 | 256)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 649, __func__), ERR_set_error)((34), (168), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 658, __func__), ERR_set_error)((34), (168), ((void *)0));
         tmp_ex_flags |= 128;
       } else {
         tmp_ex_pathlen = ASN1_INTEGER_get(bs->pathlen);
         if (tmp_ex_pathlen < 0 || tmp_ex_pathlen > 255) {
-          (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 654, __func__), ERR_set_error)((34), (175), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 663, __func__), ERR_set_error)((34), (175), ((void *)0));
           tmp_ex_flags |= 128;
           tmp_ex_pathlen = -1;
         }
@@ -1228,13 +1238,13 @@ c_fn int ossl_x509v3_cache_extensions(const X509 * const_x) {
     }
     if (pci->pcPathLengthConstraint != ((void *)0)) {
       if (pci->pcPathLengthConstraint->type == (2 | 256)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 675, __func__), ERR_set_error)((34), (168), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 684, __func__), ERR_set_error)((34), (168), ((void *)0));
         tmp_ex_flags |= 128;
         tmp_ex_pcpathlen = -1;
       } else {
         tmp_ex_pcpathlen = ASN1_INTEGER_get(pci->pcPathLengthConstraint);
         if (tmp_ex_pcpathlen < 0 || tmp_ex_pcpathlen > 255) {
-          (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 681, __func__), ERR_set_error)((34), (175), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 690, __func__), ERR_set_error)((34), (175), ((void *)0));
           tmp_ex_flags |= 128;
           tmp_ex_pcpathlen = -1;
         }
@@ -1258,7 +1268,7 @@ c_fn int ossl_x509v3_cache_extensions(const X509 * const_x) {
     tmp_ex_flags |= 2;
     ASN1_BIT_STRING_free(usage);
     if (tmp_ex_kusage == 0) {
-      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 707, __func__), ERR_set_error)((34), (169), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 716, __func__), ERR_set_error)((34), (169), ((void *)0));
       tmp_ex_flags |= 128;
     }
   } else
@@ -1392,7 +1402,7 @@ c_fn int ossl_x509v3_cache_extensions(const X509 * const_x) {
   __c11_atomic_store(((_Atomic(int) *)&const_x->ex_cached), (1), memory_order_release);
   CRYPTO_THREAD_unlock(const_x->lock);
   if (tmp_ex_flags & 128) {
-    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 897, __func__), ERR_set_error)((34), (158), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 906, __func__), ERR_set_error)((34), (158), ((void *)0));
     goto done;
   }
   ret = 1;
@@ -1585,7 +1595,7 @@ c_fn static int check_name_constraints(const NAME_CONSTRAINTS * nc) {
     for (; nc->permittedSubtrees != ((void *)0) && i < OPENSSL_sk_num(ossl_check_const_GENERAL_SUBTREE_sk_type(nc->permittedSubtrees)); i++) {
       sub = ((GENERAL_SUBTREE *)OPENSSL_sk_value(ossl_check_const_GENERAL_SUBTREE_sk_type(nc->permittedSubtrees), (i)));
       if (sub->base->type == 0 && OBJ_obj2nid(sub->base->d.otherName->type_id) == 1208) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 1236, __func__), ERR_set_error)((34), (51), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 1245, __func__), ERR_set_error)((34), (51), ((void *)0));
         ret = 0;
         goto done;
       }
@@ -1596,7 +1606,7 @@ c_fn static int check_name_constraints(const NAME_CONSTRAINTS * nc) {
     for (; nc->excludedSubtrees != ((void *)0) && i < OPENSSL_sk_num(ossl_check_const_GENERAL_SUBTREE_sk_type(nc->excludedSubtrees)); i++) {
       sub = ((GENERAL_SUBTREE *)OPENSSL_sk_value(ossl_check_const_GENERAL_SUBTREE_sk_type(nc->excludedSubtrees), (i)));
       if (sub->base->type == 0 && OBJ_obj2nid(sub->base->d.otherName->type_id) == 1208) {
-        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 1249, __func__), ERR_set_error)((34), (51), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/v3_purp.c", 1258, __func__), ERR_set_error)((34), (51), ((void *)0));
         ret = 0;
         goto done;
       }

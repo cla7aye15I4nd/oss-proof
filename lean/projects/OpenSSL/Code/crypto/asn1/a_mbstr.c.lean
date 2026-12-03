@@ -218,19 +218,17 @@ c_fn int ASN1_mbstring_ncopy(ASN1_STRING * * out, const unsigned char * in, int 
   if (*out) {
     free_out = 0;
     dest = *out;
-    ASN1_STRING_set0(dest, ((void *)0), 0);
-    dest->type = str_type;
   } else {
     free_out = 1;
     dest = ASN1_STRING_type_new(str_type);
     if (dest == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 167, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 165, __func__), ERR_set_error)((13), ((13 | (2 << 18L))), ((void *)0));
       return -1;
     }
     *out = dest;
   }
   if (inform == outform) {
-    if ((p = CRYPTO_malloc((size_t)len + 1, "crypto/asn1/a_mbstr.c", 174)) == ((void *)0)) {
+    if ((p = CRYPTO_malloc((size_t)len + 1, "crypto/asn1/a_mbstr.c", 172)) == ((void *)0)) {
       if (free_out) {
         ASN1_STRING_free(dest);
         *out = ((void *)0);
@@ -240,8 +238,8 @@ c_fn int ASN1_mbstring_ncopy(ASN1_STRING * * out, const unsigned char * in, int 
     if (len > 0)
       memcpy(p, in, (size_t)len);
     p[len] = '\x00';
-    dest->data = p;
-    dest->length = len;
+    ASN1_STRING_set0(dest, p, len);
+    dest->type = str_type;
     return str_type;
   }
   switch (outform) {
@@ -251,7 +249,7 @@ c_fn int ASN1_mbstring_ncopy(ASN1_STRING * * out, const unsigned char * in, int 
   break;
   case (4096 | 2):
     if (nchar > 2147483647 / 2) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 198, __func__), ERR_set_error)((13), (151), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 196, __func__), ERR_set_error)((13), (151), ((void *)0));
       if (free_out) {
         ASN1_STRING_free(dest);
         *out = ((void *)0);
@@ -263,7 +261,7 @@ c_fn int ASN1_mbstring_ncopy(ASN1_STRING * * out, const unsigned char * in, int 
   break;
   case (4096 | 4):
     if (nchar > 2147483647 / 4) {
-      (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 211, __func__), ERR_set_error)((13), (151), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 209, __func__), ERR_set_error)((13), (151), ((void *)0));
       if (free_out) {
         ASN1_STRING_free(dest);
         *out = ((void *)0);
@@ -286,17 +284,20 @@ c_fn int ASN1_mbstring_ncopy(ASN1_STRING * * out, const unsigned char * in, int 
   cpyfunc = cpy_utf8;
   break;
   }
-  if ((p = CRYPTO_malloc(outlen + 1, "crypto/asn1/a_mbstr.c", 235)) == ((void *)0)) {
+  if ((p = CRYPTO_malloc(outlen + 1, "crypto/asn1/a_mbstr.c", 233)) == ((void *)0)) {
     if (free_out) {
       ASN1_STRING_free(dest);
       *out = ((void *)0);
     }
     return -1;
   }
-  dest->length = outlen;
-  dest->data = p;
-  p[outlen] = 0;
-  traverse_string(in, len, inform, cpyfunc, &p);
+  {
+    unsigned char * q = p;
+    p[outlen] = 0;
+    traverse_string(in, len, inform, cpyfunc, &q);
+  }
+  ASN1_STRING_set0(dest, p, outlen);
+  dest->type = str_type;
   return str_type;
 }
 
@@ -347,12 +348,12 @@ c_fn static int out_utf8(uint32_t value, void * arg) {
   int len;
   len = ossl_utf8_putc_internal(((void *)0), -1, value);
   if (len <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 311, __func__), ERR_set_error)((13), (134), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 313, __func__), ERR_set_error)((13), (134), ((void *)0));
     return len;
   }
   outlen = arg;
   if (*outlen >= 2147483647 - len) {
-    (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 316, __func__), ERR_set_error)((13), (151), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/asn1/a_mbstr.c", 318, __func__), ERR_set_error)((13), (151), ((void *)0));
     return -1;
   }
   *outlen += len;

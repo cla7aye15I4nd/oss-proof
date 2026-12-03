@@ -339,11 +339,14 @@ c_fn X509_EXTENSION * X509_EXTENSION_create_by_OBJ(X509_EXTENSION * * ex, const 
 }
 
 c_fn int X509_EXTENSION_set_object(X509_EXTENSION * ex, const ASN1_OBJECT * obj) {
+  ASN1_OBJECT * new_obj;
   if ((ex == ((void *)0)) || (obj == ((void *)0)))
     return 0;
+  if ((new_obj = OBJ_dup(obj)) == ((void *)0))
+    return 0;
   ASN1_OBJECT_free(ex->object);
-  ex->object = OBJ_dup(obj);
-  return ex->object != ((void *)0);
+  ex->object = new_obj;
+  return 1;
 }
 
 c_fn int X509_EXTENSION_set_critical(X509_EXTENSION * ex, int crit) {

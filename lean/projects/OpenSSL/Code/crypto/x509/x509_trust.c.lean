@@ -516,19 +516,22 @@ c_fn int X509_TRUST_set(int * t, int trust) {
 c_fn int X509_TRUST_add(int id, int flags, int (*ck)(X509_TRUST *, const X509 *, int), const char * name, int arg1, void * arg2) {
   int idx;
   X509_TRUST * trtmp;
+  char * new_name;
   flags &= ~(1U << 0);
   flags |= (1U << 1);
   idx = X509_TRUST_get_by_id(id);
   if (idx < 0) {
-    if ((trtmp = CRYPTO_malloc((sizeof((*trtmp))), "crypto/x509/x509_trust.c", 142)) == ((void *)0))
+    if ((trtmp = CRYPTO_malloc((sizeof((*trtmp))), "crypto/x509/x509_trust.c", 143)) == ((void *)0))
       return 0;
     trtmp->flags = (1U << 0);
+    trtmp->name = ((void *)0);
   } else
     trtmp = X509_TRUST_get0(idx);
-  if (trtmp->flags & (1U << 1))
-    CRYPTO_free(trtmp->name, "crypto/x509/x509_trust.c", 150);
-  if ((trtmp->name = CRYPTO_strdup(name, "crypto/x509/x509_trust.c", 152)) == ((void *)0))
+  if ((new_name = CRYPTO_strdup(name, "crypto/x509/x509_trust.c", 151)) == ((void *)0))
     goto err;
+  if (trtmp->flags & (1U << 1))
+    CRYPTO_free(trtmp->name, "crypto/x509/x509_trust.c", 155);
+  trtmp->name = new_name;
   trtmp->flags &= (1U << 0);
   trtmp->flags |= flags;
   trtmp->trust = id;
@@ -537,19 +540,19 @@ c_fn int X509_TRUST_add(int id, int flags, int (*ck)(X509_TRUST *, const X509 *,
   trtmp->arg2 = arg2;
   if (idx < 0) {
     if (trtable == ((void *)0) && (trtable = ((struct stack_st_X509_TRUST *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new(ossl_check_X509_TRUST_compfunc_type(tr_cmp)), sk_X509_TRUST_cmpfunc_thunk), sk_X509_TRUST_copyfunc_thunk), sk_X509_TRUST_freefunc_thunk))) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/x509_trust.c", 168, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/x509_trust.c", 171, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
     if (!OPENSSL_sk_push(ossl_check_X509_TRUST_sk_type(trtable), ossl_check_X509_TRUST_type(trtmp))) {
-      (ERR_new(), ERR_set_debug("crypto/x509/x509_trust.c", 172, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/x509_trust.c", 175, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
   return 1;
   err:
   if (idx < 0) {
-    CRYPTO_free(trtmp->name, "crypto/x509/x509_trust.c", 179);
-    CRYPTO_free(trtmp, "crypto/x509/x509_trust.c", 180);
+    CRYPTO_free(trtmp->name, "crypto/x509/x509_trust.c", 182);
+    CRYPTO_free(trtmp, "crypto/x509/x509_trust.c", 183);
   }
   return 0;
 }
@@ -559,8 +562,8 @@ c_fn static void trtable_free(X509_TRUST * p) {
     return;
   if (p->flags & (1U << 0)) {
     if (p->flags & (1U << 1))
-      CRYPTO_free(p->name, "crypto/x509/x509_trust.c", 191);
-    CRYPTO_free(p, "crypto/x509/x509_trust.c", 192);
+      CRYPTO_free(p->name, "crypto/x509/x509_trust.c", 194);
+    CRYPTO_free(p, "crypto/x509/x509_trust.c", 195);
   }
 }
 

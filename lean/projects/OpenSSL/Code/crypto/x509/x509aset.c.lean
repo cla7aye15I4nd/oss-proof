@@ -403,12 +403,16 @@ c_fn int OSSL_ISSUER_SERIAL_set1_serial(OSSL_ISSUER_SERIAL * isss, const ASN1_IN
 }
 
 c_fn int OSSL_ISSUER_SERIAL_set1_issuerUID(OSSL_ISSUER_SERIAL * isss, const ASN1_BIT_STRING * uid) {
-  ASN1_BIT_STRING_free(isss->issuerUID);
-  isss->issuerUID = ASN1_STRING_dup(uid);
-  if (isss->issuerUID == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509aset.c", 115, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+  ASN1_BIT_STRING * new_uid;
+  if (isss->issuerUID == uid)
+    return 1;
+  new_uid = ASN1_STRING_dup(uid);
+  if (new_uid == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("crypto/x509/x509aset.c", 118, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
     return 0;
   }
+  ASN1_BIT_STRING_free(isss->issuerUID);
+  isss->issuerUID = new_uid;
   return 1;
 }
 
@@ -437,7 +441,7 @@ c_fn int X509_ACERT_set1_issuerName(X509_ACERT * x, const X509_NAME * name) {
   if (issuer->type != 1 || issuer->u.v2Form == ((void *)0)) {
     v2Form = X509_ACERT_ISSUER_V2FORM_new();
     if (v2Form == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/x509aset.c", 155, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/x509aset.c", 160, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
       return 0;
     }
     if (issuer->type != 1)
