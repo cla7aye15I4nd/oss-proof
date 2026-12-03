@@ -1121,6 +1121,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     vcExprR prog cfg contracts baseEnv s mv mh e fun v _ s1 mv1 mh1 =>
       vcCast s1.mem target v fun cv _ => K cv target s1 mv1 mh1
   | .binary op l r, K =>
+    if Sem.readsThenModifies l r then False else
     vcExprR prog cfg contracts baseEnv s mv mh l fun v1 t1 s1 mv1 mh1 =>
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 r fun v2 t2 s2 mv2 mh2 =>
         vcBinary cfg prog.tags s2.mem op v1 t1 v2 t2 fun rv rt => K rv rt s2 mv2 mh2
@@ -2920,7 +2921,10 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       exact hrules.of_exprPure hstep (hcont cv target s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
     | binary op l r =>
       unfold vcExprR at hvc
-      refine hrules.of_exprPure rfl ?_
+      split at hvc
+      · exact hvc.elim
+      rename_i hsafe
+      refine hrules.of_exprPure (C99.Proof.stepExprPure_binary (by simpa using hsafe)) ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.rval, l⟩ s mv mh m mods (.binLhsF op r :: fs) _ hr hm hvc ?_
       intro v1 t1 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
@@ -3862,7 +3866,10 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     exact hrules.of_exprPure hstep (hcont cv target s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
   | binary op l r =>
     unfold vcExprR at hvc
-    refine SafeNext.of_exprPure rfl ?_
+    split at hvc
+    · exact hvc.elim
+    rename_i hsafe
+    refine SafeNext.of_exprPure (C99.Proof.stepExprPure_binary (by simpa using hsafe)) ?_
     refine vcExprR_sound_gen hrules hcs hr hm hvc ?_
     intro v1 t1 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
     refine hrules.of_exprPure rfl ?_

@@ -538,6 +538,9 @@ private theorem MemOOBPreserved.of_stepExprPure {env : Env} {m m' : Mem} {mods m
       · cases h; exact MemOOBPreserved.refl m
       · simp only [Option.map_eq_some_iff] at h; rcases h with ⟨_, _, h1⟩; cases h1
         exact MemOOBPreserved.refl m
+  · -- binary
+    split at h <;> cases h
+    exact MemOOBPreserved.refl m
   · -- vaStart
     simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, m1, hwb, _, rfl, _⟩

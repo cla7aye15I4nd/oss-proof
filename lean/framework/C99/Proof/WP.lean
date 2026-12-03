@@ -16,6 +16,12 @@ open Machine
 
 open C99 Machine C99.Sem
 
+theorem stepExprPure_binary {prog cfg env m mods op l r fs}
+    (h : readsThenModifies l r = false) :
+    stepExprPure prog cfg env m mods (.eval .rval (.binary op l r) fs) =
+      some (.eval .rval l (.binLhsF op r :: fs), m, mods) := by
+  simp [stepExprPure, h]
+
 /-! ## `Star` Utilities & Basic `Step` Inversion -/
 
 theorem star_trans {α : Type} {R : α → α → Prop} {x y z : α}

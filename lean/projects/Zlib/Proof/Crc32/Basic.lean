@@ -550,9 +550,10 @@ private theorem pureEval_unary {prog cfg env m mods op e v ty rv rt}
 private theorem pureEval_binary {prog cfg env m mods op l r v1 t1 v2 t2 rv rt}
     (hl : PureEval prog cfg env m mods l v1 t1)
     (hr : PureEval prog cfg env m mods r v2 t2)
-    (hbin : Sem.applyBinary cfg prog.tags m op v1 t1 v2 t2 = some (rv, rt)) :
+    (hbin : Sem.applyBinary cfg prog.tags m op v1 t1 v2 t2 = some (rv, rt))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureEval prog cfg env m mods (.binary op l r) rv rt := by
-  refine ⟨fun hw => WPTerm.of_exprPure rfl (hl.run (WPTerm.of_exprPure rfl (hr.run (WPTerm.of_exprPure ?_ hw))))⟩
+  refine ⟨fun hw => WPTerm.of_exprPure (C99.Proof.stepExprPure_binary hs) (hl.run (WPTerm.of_exprPure rfl (hr.run (WPTerm.of_exprPure ?_ hw))))⟩
   unfold Sem.stepExprPure
   simp only [hbin, Option.map_some]
 
@@ -560,9 +561,10 @@ private theorem pureEval_binary_int {prog cfg env m mods op l r k1 v1 t1 k2 v2 t
     (hl : PureEval prog cfg env m mods l (.int k1 v1) t1)
     (hr : PureEval prog cfg env m mods r (.int k2 v2) t2)
     (ht1 : t1.unqual = .int k1) (ht2 : t2.unqual = .int k2)
-    (hev : Sem.evalIntBinary op (.int k1 v1) (.int k2 v2) = some (rv, rt)) :
+    (hev : Sem.evalIntBinary op (.int k1 v1) (.int k2 v2) = some (rv, rt))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureEval prog cfg env m mods (.binary op l r) rv rt :=
-  pureEval_binary hl hr (by rw [applyBinary_int ht1 ht2]; exact hev)
+  pureEval_binary hl hr (by rw [applyBinary_int ht1 ht2]; exact hev) hs
 
 private theorem pureEval_cast {prog cfg env m mods cty e v ty cv}
     (he : PureEval prog cfg env m mods e v ty)

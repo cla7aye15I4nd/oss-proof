@@ -227,6 +227,8 @@ private theorem stepExprPure_preserves_globalAt {prog : Prog} {cfg : PointerConf
     · split at h
       · cases h; exact hg
       · simp only [Option.map_eq_some_iff] at h; rcases h with ⟨_, _, h1⟩; cases h1; exact hg
+  · split at h <;> cases h
+    exact hg
   · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, _, m1, hwb, _, rfl, _⟩
     exact writeBytes_preserves_globalAt hg hwb
