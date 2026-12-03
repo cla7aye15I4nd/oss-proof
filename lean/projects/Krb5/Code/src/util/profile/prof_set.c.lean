@@ -479,6 +479,10 @@ c_fn long profile_update_relation(profile_t profile, const char * * names, const
   struct profile_node * node;
   void * state;
   const char * * cpp;
+  if (!profile)
+    return (-1429577704L);
+  if (profile->magic != (-1429577710L))
+    return (-1429577710L);
   if (profile->vt) {
     if (!profile->vt->update_relation)
       return (-1429577695L);
@@ -521,6 +525,10 @@ c_fn long profile_clear_relation(profile_t profile, const char * * names) {
   struct profile_node * node;
   void * state;
   const char * * cpp;
+  if (!profile)
+    return (-1429577704L);
+  if (profile->magic != (-1429577710L))
+    return (-1429577710L);
   if (profile->vt) {
     if (!profile->vt->update_relation)
       return (-1429577695L);
@@ -557,6 +565,10 @@ c_fn long profile_rename_section(profile_t profile, const char * * names, const 
   struct profile_node * node;
   void * state;
   const char * * cpp;
+  if (!profile)
+    return (-1429577704L);
+  if (profile->magic != (-1429577710L))
+    return (-1429577710L);
   if (profile->vt) {
     if (!profile->vt->rename_section)
       return (-1429577695L);
@@ -596,6 +608,10 @@ c_fn long profile_add_relation(profile_t profile, const char * * names, const ch
   struct profile_node * section;
   const char * * cpp;
   void * state;
+  if (!profile)
+    return (-1429577704L);
+  if (profile->magic != (-1429577710L))
+    return (-1429577710L);
   if (profile->vt) {
     if (!profile->vt->add_relation)
       return (-1429577695L);

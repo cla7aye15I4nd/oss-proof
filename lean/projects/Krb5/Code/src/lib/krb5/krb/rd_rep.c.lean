@@ -1210,6 +1210,8 @@ c_fn krb5_error_code krb5_rd_rep(krb5_context context, krb5_auth_context auth_co
   *repl = ((void *)0);
   if (!((inbuf != ((void *)0)) && (inbuf)->length && ((((inbuf)->data[0] & ~32) == ((15) | 64)))))
     return (-1765328344L);
+  if (auth_context->key == ((void *)0))
+    return 22;
   retval = decode_krb5_ap_rep(inbuf, &reply);
   if (retval)
     return retval;
@@ -1225,7 +1227,7 @@ c_fn krb5_error_code krb5_rd_rep(krb5_context context, krb5_auth_context auth_co
   retval = decode_krb5_ap_rep_enc_part(&scratch, &enc);
   if (retval)
     goto clean_scratch;
-  if ((enc->ctime != auth_context->authentp->ctime) || (enc->cusec != auth_context->authentp->cusec)) {
+  if (auth_context->authentp == ((void *)0) || (enc->ctime != auth_context->authentp->ctime) || (enc->cusec != auth_context->authentp->cusec)) {
     retval = (-1765328226L);
     goto clean_scratch;
   }
@@ -1263,6 +1265,8 @@ c_fn krb5_error_code krb5_rd_rep_dce(krb5_context context, krb5_auth_context aut
   krb5_ap_rep_enc_part * repl = ((void *)0);
   if (!((inbuf != ((void *)0)) && (inbuf)->length && ((((inbuf)->data[0] & ~32) == ((15) | 64)))))
     return (-1765328344L);
+  if (auth_context->key == ((void *)0))
+    return 22;
   if ((retval = decode_krb5_ap_rep(inbuf, &reply)))
     return retval;
   scratch.length = reply->enc_part.ciphertext.length;

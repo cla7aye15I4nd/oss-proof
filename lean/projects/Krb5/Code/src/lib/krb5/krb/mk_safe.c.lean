@@ -1286,6 +1286,10 @@ c_fn krb5_error_code krb5_mk_safe(krb5_context context, krb5_auth_context authco
   if (ret)
     goto cleanup;
   key = (authcon->send_subkey != ((void *)0)) ? authcon->send_subkey : authcon->key;
+  if (key == ((void *)0)) {
+    ret = 22;
+    goto cleanup;
+  }
   sumtype = safe_cksumtype(context, authcon, key->keyblock.enctype);
   ret = create_krbsafe(context, userdata, key, &rdata, local_addr, remote_addr, sumtype, &der_krbsafe, &cksum);
   if (ret)

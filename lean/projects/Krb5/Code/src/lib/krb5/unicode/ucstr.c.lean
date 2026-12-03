@@ -1029,11 +1029,11 @@ c_fn int krb5int_utf8_normcmp(const krb5_data * data1, const krb5_data * data2, 
     return l1 > l2 ? 1 : -1;
   }
   for (i = 0, ulen = 0; i < l1; i += len, ulen++) {
-    if (krb5int_utf8_to_ucs4(s1 + i, &ucs[ulen]) == -1) {
+    len = ((!((*(const unsigned char *)(s1 + i)) & 128)) ? 1 : krb5int_utf8_lentab[(*(const unsigned char *)(s1 + i)) ^ 128]);
+    if (len < 1 || len > l1 - i || krb5int_utf8_to_ucs4(s1 + i, &ucs[ulen]) == -1) {
       free(ucs);
       return -1;
     }
-    len = ((!((*(const unsigned char *)(s1 + i)) & 128)) ? 1 : krb5int_utf8_lentab[(*(const unsigned char *)(s1 + i)) ^ 128]);
   }
   if (norm1) {
     ucsout1 = ucs;
@@ -1048,12 +1048,12 @@ c_fn int krb5int_utf8_normcmp(const krb5_data * data1, const krb5_data * data2, 
     l1 = uccanoncomp(ucsout1, l1);
   }
   for (i = 0, ulen = 0; i < l2; i += len, ulen++) {
-    if (krb5int_utf8_to_ucs4(s2 + i, &ucs[ulen]) == -1) {
+    len = ((!((*(const unsigned char *)(s2 + i)) & 128)) ? 1 : krb5int_utf8_lentab[(*(const unsigned char *)(s2 + i)) ^ 128]);
+    if (len < 1 || len > l2 - i || krb5int_utf8_to_ucs4(s2 + i, &ucs[ulen]) == -1) {
       free(ucsout1);
       free(ucs);
       return 1;
     }
-    len = ((!((*(const unsigned char *)(s2 + i)) & 128)) ? 1 : krb5int_utf8_lentab[(*(const unsigned char *)(s2 + i)) ^ 128]);
   }
   if (norm2) {
     ucsout2 = ucs;
