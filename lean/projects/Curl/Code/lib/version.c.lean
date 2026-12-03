@@ -38,7 +38,6 @@ c_typedef __socklen_t socklen_t;
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];
@@ -2005,7 +2004,7 @@ c_fn curl_version_info_data * curl_version_info(CURLversion stamp) {
   Curl_ssl_version(ssl_buffer, (sizeof((ssl_buffer))));
   version_info.ssl_version = ssl_buffer;
   version_info.libz_version = zlibVersion();
-  version_info.libidn = idn2_check_version("2.3.8");
+  version_info.libidn = idn2_check_version("2.3.7");
   version_info.zstd_ver_num = ZSTD_versionNumber();
   zstd_version(zstd_buffer, (sizeof((zstd_buffer))));
   version_info.zstd_version = zstd_buffer;

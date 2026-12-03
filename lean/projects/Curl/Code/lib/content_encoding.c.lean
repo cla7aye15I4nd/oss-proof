@@ -38,7 +38,6 @@ c_typedef __socklen_t socklen_t;
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];
@@ -2153,7 +2152,7 @@ c_fn static CURLcode deflate_do_init(struct Curl_easy * data, struct Curl_cwrite
   z_stream * z = &zp->z;
   z->zalloc = (alloc_func)zalloc_cb;
   z->zfree = (free_func)zfree_cb;
-  if (inflateInit_((z), "1.3.1", (int)(sizeof(z_stream))) != 0)
+  if (inflateInit_((z), "1.3", (int)(sizeof(z_stream))) != 0)
     return process_zlib_error(data, z);
   zp->zlib_init = ZLIB_INIT;
   zp->sstate = SSTATE_INIT;
@@ -2194,7 +2193,7 @@ c_fn static CURLcode gzip_do_init(struct Curl_easy * data, struct Curl_cwriter *
   z_stream * z = &zp->z;
   z->zalloc = (alloc_func)zalloc_cb;
   z->zfree = (free_func)zfree_cb;
-  if (inflateInit2_((z), (15 + 32), "1.3.1", (int)(sizeof(z_stream))) != 0)
+  if (inflateInit2_((z), (15 + 32), "1.3", (int)(sizeof(z_stream))) != 0)
     return process_zlib_error(data, z);
   zp->zlib_init = ZLIB_INIT_GZIP;
   zp->sstate = SSTATE_INIT;
