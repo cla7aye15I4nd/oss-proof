@@ -167,6 +167,8 @@ theorem vectorReadable_entryReadExpr
       rfl, rfl, Libpsl.Proof.Loader.vectorEntryFieldLayout _,
       readPlace_scalar rfl rfl hentryRead, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   refine ⟨out, object, hout, ?_⟩
+  have hbound := vslot.subscriptBound_arrow_ptr (protos := p.fnProtos)
+    (Libpsl.Proof.Loader.vectorEntryFieldLayout p.tags)
   refine ExprSpec.index base.to_expr ?_
   rintro _ _ _ _ _ ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   refine (PureExprSpec.var_int (prog := p) (cfg := cfg) (ext := ext) (Q := Q)
@@ -174,7 +176,7 @@ theorem vectorReadable_entryReadExpr
   rintro _ _ _ _ _ ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   exact ⟨entryPtrTy, .i32, iv.toInt, storage,
     Libpsl.Proof.Loader.vectorSlotOffset p.tags index, out, _, rfl, rfl,
-    Libpsl.Proof.Loader.evalPtrAdd_vectorSlot hmem rep hslotBound hptrLimit,
+    (by rw [hbound]; exact Libpsl.Proof.Loader.evalPtrAdd_vectorSlot hmem rep hslotBound hptrLimit),
     readPlace_scalar rfl rfl hslotRead, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 /-- The successful source return statement evaluates the actual vector slot and leaves
