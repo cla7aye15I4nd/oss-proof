@@ -577,13 +577,13 @@ c_fn static OM_uint32 display_routine(OM_uint32 * minor_status, OM_uint32 code, 
 
 c_fn static OM_uint32 display_bit(OM_uint32 * minor_status, OM_uint32 code, gss_buffer_t status_string) {
   const char * str;
-  if ((str = (((code) >= 32 || (((OM_uint32)1 << (code)) < (1 << (0 + 0))) || (((OM_uint32)1 << (code)) > (1 << (0 + 3)))) ? ((void *)0) : sinfo_string[(code)]))) {
+  if ((str = ((((1 << (code)) < (1 << (0 + 0))) || ((1 << (code)) > (1 << (0 + 3)))) ? ((void *)0) : sinfo_string[(code)]))) {
     if (!gssint_g_make_string_buffer(str, status_string)) {
       *minor_status = 12;
       return ((((OM_uint32)13UL) << 16));
     }
   } else {
-    if (!display_unknown(dcgettext("mit-krb5", sinfo_code, 5), ((OM_uint32)1) << code, status_string)) {
+    if (!display_unknown(dcgettext("mit-krb5", sinfo_code, 5), 1 << code, status_string)) {
       *minor_status = 12;
       return ((((OM_uint32)13UL) << 16));
     }
@@ -645,13 +645,8 @@ c_fn OM_uint32 gssint_g_display_major_status(OM_uint32 * minor_status, OM_uint32
   }
   tmp = (((status_value) >> 0) & ((OM_uint32)65535UL));
   if (*message_context > 2) {
-    if (*message_context - 3 >= 32) {
-      tmp = 0;
-      status_value = 0;
-    } else {
-      tmp &= ~((((OM_uint32)1 << (*message_context - 3)) ^ (((OM_uint32)1 << (*message_context - 3)) - 1)));
-      status_value &= ~((((OM_uint32)1 << (*message_context - 3)) ^ (((OM_uint32)1 << (*message_context - 3)) - 1)));
-    }
+    tmp &= ~((1 << (*message_context - 3)) ^ ((1 << (*message_context - 3)) - 1));
+    status_value &= ~((1 << (*message_context - 3)) ^ ((1 << (*message_context - 3)) - 1));
   }
   if (!tmp) {
     *minor_status = (OM_uint32)(-2045022971L);

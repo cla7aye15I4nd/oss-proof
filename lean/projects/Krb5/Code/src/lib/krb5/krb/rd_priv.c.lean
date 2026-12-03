@@ -1259,8 +1259,6 @@ c_fn krb5_error_code krb5_rd_priv(krb5_context context, krb5_auth_context authco
   if (((flags & 2) || (flags & 8)) && rdata_out == ((void *)0))
     return (-1765328169L);
   key = (authcon->recv_subkey != ((void *)0)) ? authcon->recv_subkey : authcon->key;
-  if (key == ((void *)0))
-    return 22;
   memset(&rdata, 0, (sizeof((rdata))));
   ret = read_krbpriv(context, authcon, inbuf, key, &rdata, &userdata, &enc);
   if (ret)

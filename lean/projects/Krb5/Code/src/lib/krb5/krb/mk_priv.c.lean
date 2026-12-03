@@ -1274,10 +1274,6 @@ c_fn krb5_error_code krb5_mk_priv(krb5_context context, krb5_auth_context authco
   if (ret)
     goto cleanup;
   key = (authcon->send_subkey != ((void *)0)) ? authcon->send_subkey : authcon->key;
-  if (key == ((void *)0)) {
-    ret = 22;
-    goto cleanup;
-  }
   ret = create_krbpriv(context, userdata, key, &rdata, local_addr, remote_addr, &authcon->cstate, &der_krbpriv, &enc);
   if (ret)
     goto cleanup;
