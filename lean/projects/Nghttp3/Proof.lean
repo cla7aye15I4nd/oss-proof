@@ -95,6 +95,8 @@ theorem safety : Goal.safety := by
       c ∈ Nghttp3.Range.rangeTUContracts ∨ c ∈ Nghttp3.Opl.oplTUContracts ∨
       c ∈ Nghttp3.Str.strTUContracts ∨ c ∈ Nghttp3.Conv.convTUContracts ∨
       c ∈ Nghttp3.Lib.Settings.settingsTUContracts ∨
+      c ∈ Nghttp3.Lib.Callbacks.callbacksTUContracts ∨
+      c ∈ Nghttp3.Lib.Ratelim.ratelimTUContracts ∨
       c ∈ Nghttp3.Lib.Rcbuf.rcbufTUContracts ∨ c ∈ Nghttp3.Lib.Http.httpTUContracts := by
     change c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ++
       (Nghttp3.Err.errTUContracts ++ (Nghttp3.Vec.vecTUContracts ++
@@ -102,10 +104,12 @@ theorem safety : Goal.safety := by
           (Nghttp3.Range.rangeTUContracts ++ (Nghttp3.Opl.oplTUContracts ++
             (Nghttp3.Str.strTUContracts ++ (Nghttp3.Conv.convTUContracts ++
               (Nghttp3.Lib.Settings.settingsTUContracts ++
-                (Nghttp3.Lib.Rcbuf.rcbufTUContracts ++ Nghttp3.Lib.Http.httpTUContracts)))))))))) at hc
+                (Nghttp3.Lib.Callbacks.callbacksTUContracts ++
+                  (Nghttp3.Lib.Ratelim.ratelimTUContracts ++
+                    (Nghttp3.Lib.Rcbuf.rcbufTUContracts ++ Nghttp3.Lib.Http.httpTUContracts)))))))))))) at hc
     simp only [List.mem_append] at hc
     exact hc
-  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc
+  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
     · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
@@ -437,6 +441,8 @@ theorem safety : Goal.safety := by
   · exact Str.str_calls hi hc kept hlen hty hpre
   · exact Conv.conv_calls hi c hc m kept os args hlen hty hpre
   · exact Settings.settings_calls hi hc kept hlen hty hpre
+  · exact Callbacks.callbacks_calls hi hc kept hlen hty hpre
+  · exact Ratelim.ratelim_calls hi hc kept hlen hty hpre
   · exact Rcbuf.rcbuf_calls hi hc kept hlen hty hpre
   · exact Http.http_calls hi hc kept hlen hty hpre
 

@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp3.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,8 @@ set_option maxHeartbeats 0
 namespace Nghttp3.Lib.Ratelim
 
 open C99
+
+c_spec_lib C99.Spec
 
 c_tu_begin ratelimTU "lib/nghttp3_ratelim.c"
 
@@ -122,7 +125,11 @@ c_fn static inline unsigned char nghttp3_min_unsigned_char(unsigned char a, unsi
   return a < b ? a : b;
 }
 
-c_fn void nghttp3_ratelim_init(nghttp3_ratelim * rlim, uint64_t burst, uint64_t rate, nghttp3_tstamp ts) {
+c_fn void nghttp3_ratelim_init(nghttp3_ratelim * rlim, uint64_t burst, uint64_t rate, nghttp3_tstamp ts)
+  requires valid(rlim) && disjoint_owned(rlim);
+  modifies rlim;
+  ensures initialized(rlim->burst) && initialized(rlim->rate) && initialized(rlim->tokens) && initialized(rlim->carry) && initialized(rlim->ts) && rlim->rate == rate && rlim->carry == 0 && rlim->ts == ts && rlim->tokens == rlim->burst;
+{
   burst = nghttp3_min_unsigned_long_int((burst), (((18446744073709551615UL) / ((nghttp3_duration)(1000ULL * ((nghttp3_duration)(1000ULL * ((nghttp3_duration)(1000ULL * ((nghttp3_duration)1ULL))))))))));
   rlim->burst = burst;
   rlim->rate = rate;
@@ -154,7 +161,13 @@ c_fn static void ratelim_update(nghttp3_ratelim * rlim, nghttp3_tstamp ts) {
   rlim->carry = 0;
 }
 
-c_fn int nghttp3_ratelim_drain(nghttp3_ratelim * rlim, uint64_t n, nghttp3_tstamp ts) {
+c_fn int nghttp3_ratelim_drain(nghttp3_ratelim * rlim, uint64_t n, nghttp3_tstamp ts)
+  requires valid(rlim) && disjoint_owned(rlim);
+  requires initialized(rlim->burst) && initialized(rlim->rate) && initialized(rlim->tokens) && initialized(rlim->carry) && initialized(rlim->ts);
+  requires rlim->ts <= ts;
+  modifies rlim;
+  ensures (ret == 0 || ret == -1) && initialized(rlim->burst) && initialized(rlim->rate) && initialized(rlim->tokens) && initialized(rlim->carry) && initialized(rlim->ts) && rlim->ts == ts;
+{
   ratelim_update(rlim, ts);
   if (rlim->tokens < n) {
     return -1;

@@ -96,7 +96,14 @@ c_fn static void settings_copy(nghttp3_settings * dest, const nghttp3_settings *
   memcpy(dest, src, nghttp3_settingslen_version(settings_version));
 }
 
-c_fn const nghttp3_settings * nghttp3_settings_convert_to_latest(nghttp3_settings * dest, int settings_version, const nghttp3_settings * src) {
+c_fn const nghttp3_settings * nghttp3_settings_convert_to_latest(nghttp3_settings * dest, int settings_version, const nghttp3_settings * src)
+  requires settings_version >= 1 && settings_version <= 4;
+  requires valid(dest) && disjoint_owned(dest);
+  requires lean(∃ b off bs, src = Machine.Val.ptr b off ∧ m.readBytes b off (Nghttp3.Spec.settingsLen settings_version.toInt) = some bs);
+  requires lean(Nghttp3.Spec.SeparatedSlices dest 72 src (Nghttp3.Spec.settingsLen settings_version.toInt));
+  modifies dest;
+  ensures (settings_version == 4 ==> ret == src) && (settings_version != 4 ==> ret == dest && lean(∀ b1 o1 b2 o2 bs, dest = Machine.Val.ptr b1 o1 → src = Machine.Val.ptr b2 o2 → m.readBytes b2 o2 (Nghttp3.Spec.settingsLen settings_version.toInt) = some bs → m'.readBytes b1 o1 (Nghttp3.Spec.settingsLen settings_version.toInt) = some bs));
+{
   if (settings_version == 4) {
     return src;
   }
@@ -105,7 +112,14 @@ c_fn const nghttp3_settings * nghttp3_settings_convert_to_latest(nghttp3_setting
   return dest;
 }
 
-c_fn void nghttp3_settings_convert_to_old(int settings_version, nghttp3_settings * dest, const nghttp3_settings * src) {
+c_fn void nghttp3_settings_convert_to_old(int settings_version, nghttp3_settings * dest, const nghttp3_settings * src)
+  requires settings_version >= 1 && settings_version <= 3;
+  requires lean(C99.Spec.Writable m dest (Nghttp3.Spec.settingsLen settings_version.toInt)) && disjoint_owned(dest);
+  requires lean(∃ b off bs, src = Machine.Val.ptr b off ∧ m.readBytes b off (Nghttp3.Spec.settingsLen settings_version.toInt) = some bs);
+  requires lean(Nghttp3.Spec.SeparatedSlices dest (Nghttp3.Spec.settingsLen settings_version.toInt) src (Nghttp3.Spec.settingsLen settings_version.toInt));
+  modifies dest;
+  ensures lean(∀ b1 o1 b2 o2 bs, dest = Machine.Val.ptr b1 o1 → src = Machine.Val.ptr b2 o2 → m.readBytes b2 o2 (Nghttp3.Spec.settingsLen settings_version.toInt) = some bs → m'.readBytes b1 o1 (Nghttp3.Spec.settingsLen settings_version.toInt) = some bs);
+{
   if (settings_version != 4) { } else { __assert_fail("settings_version != NGHTTP3_SETTINGS_VERSION", __FILE__, 83, __PRETTY_FUNCTION__); }
   settings_copy(dest, src, settings_version);
 }

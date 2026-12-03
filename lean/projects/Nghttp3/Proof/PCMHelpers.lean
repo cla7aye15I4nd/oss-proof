@@ -1251,4 +1251,348 @@ def ngMemFreeSpec (memPred : BlockId → Nat → PProp) : PCMFnSpec where
     let (mb, mo, _, _, _) := g
     ⌜rv = .void⌝ ∗ memPred mb mo
 
+/-! ## 6. Shared `Goal.safety` Bridge Lemmas (Wave 7) -/
+
+theorem int64_ofInt_toInt_toNat {x : Int64} (h : 0 ≤ x.toInt) :
+    Int64.ofInt (x.toInt.toNat : Int) = x := by
+  rw [Int.toNat_of_nonneg h]
+  rcases x with ⟨⟨bv⟩⟩
+  change Int64.ofUInt64 ⟨BitVec.ofInt 64 bv.toInt⟩ = Int64.ofUInt64 ⟨bv⟩
+  congr 2; exact BitVec.ofInt_toInt
+
+theorem wp_of_callState_void {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {n : Nat} {s : RunState} {f : String} {S : PCMFnSpec} {fnTy : CTy}
+    {argVals : List (Val × CTy)} {args : List Val}
+    {env : Env} {m : Mem} {os : OSState}
+    {g : S.ghost} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hd : stepDet prog cfg s = some (.callFn f fnTy argVals [] .returnVal env [] m os (.stop .void)))
+    (hValid : PCMFnValid prog cfg ext n f S)
+    (hsig : fnTy.unqual = .fnPtr S.retTy S.paramTys S.variadic)
+    (hco : coerceCallArgs m S.paramTys S.variadic argVals = some args)
+    (hs : PCMSt m (S.pre g args) F)
+    (hpreOS : S.preOS g args os)
+    (hk : ∀ rv m' os', PCMSt m' (S.post g args rv) F → S.postOS g args os rv os' → Φ .void m' os') :
+    WP prog cfg ext n s Φ := by
+  refine WP.call g hd hValid hsig hco (hs.conseq (psep_emp_right _).mpr) hpreOS ?_
+  intro rv m' os' hsPost hpostOS
+  have hΦ := hk rv m' os' (hsPost.conseq (psep_emp_right _).mp) hpostOS
+  have hfs : m'.freeStack [] = m' := freeStack_nil m'
+  refine WP.of_det (s' := .returned .void m' os') ?_ (WP.ret hΦ)
+  unfold stepDet; simp [Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, hfs]
+
+theorem wp_of_callState_ret {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {n : Nat} {s : RunState} {f : String} {S : PCMFnSpec} {fnTy : CTy}
+    {argVals : List (Val × CTy)} {args : List Val}
+    {env : Env} {m : Mem} {os : OSState} {rt : CTy}
+    {g : S.ghost} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hd : stepDet prog cfg s = some (.callFn f fnTy argVals [] .returnVal env [] m os (.stop rt)))
+    (hValid : PCMFnValid prog cfg ext n f S)
+    (hsig : fnTy.unqual = .fnPtr S.retTy S.paramTys S.variadic)
+    (hco : coerceCallArgs m S.paramTys S.variadic argVals = some args)
+    (hs : PCMSt m (S.pre g args) F)
+    (hpreOS : S.preOS g args os)
+    (hnv : rt.isVoid = false)
+    (hk : ∀ rv m' os', PCMSt m' (S.post g args rv) F → S.postOS g args os rv os' →
+      ∃ cv, castVal m' rt rv = some cv ∧ Φ cv m' os') :
+    WP prog cfg ext n s Φ := by
+  refine WP.call g hd hValid hsig hco (hs.conseq (psep_emp_right _).mpr) hpreOS ?_
+  intro rv m' os' hsPost hpostOS
+  obtain ⟨cv, hcv, hΦ⟩ := hk rv m' os' (hsPost.conseq (psep_emp_right _).mp) hpostOS
+  have hfs : m'.freeStack [] = m' := freeStack_nil m'
+  refine WP.of_det (s' := .returned cv m' os') ?_ (WP.ret hΦ)
+  unfold stepDet; simp [Cont.topRetTy, hnv, hcv, unwindReturn, hfs]
+
+/-- Byte-granular separation version of `of_frameHalf_full_and_half`: works even when `b1 = b2`
+at non-overlapping offsets (`SeparatedSlices (.ptr b1 off1) n1 (.ptr b2 off2) n2`). -/
+theorem of_frameHalf_sep_full_and_half {m : Mem} {allowed : BlockSet}
+    {b1 b2 : BlockId} {blk1 : Block} {off1 : Int64} {n1 : Nat} {off2 : Int64} {n2 : Nat} {bs2 : List MemByte}
+    (hsep : Nghttp3.Spec.SeparatedSlices (.ptr b1 off1) n1 (.ptr b2 off2) n2)
+    (hall1 : allowed b1) (hb1 : m.blocks b1 = some blk1)
+    (hlo1 : 0 ≤ off1.toInt) (hhi1 : off1.toInt.toNat + n1 ≤ blk1.size)
+    (hr2 : m.readBytes b2 off2 n2 = some bs2) :
+    ∃ blk2, m.blocks b2 = some blk2 ∧ 0 ≤ off2.toInt ∧ off2.toInt.toNat + n2 ≤ blk2.size ∧
+      bs2.length = n2 ∧
+      PCMSt m (BlockInfo b1 (BlockMeta.ofBlock blk1) ∗ Uninit b1 off1.toInt.toNat n1 ∗
+               BlockInfo b2 (BlockMeta.ofBlock blk2) ∗ PointsToRaw b2 off2.toInt.toNat Frac.half bs2)
+        (frameHalfPCM m allowed) := by
+  obtain ⟨blk2, hb2, hlo2, hhi2, hlen2, hs2⟩ := of_frameHalf_readBytes (allowed := allowed) hr2
+  refine ⟨blk2, hb2, hlo2, hhi2, hlen2, ?_⟩
+  obtain ⟨h2, hP2, hc2F, hv2F⟩ := hs2
+  let o1 := off1.toInt.toNat
+  let o2 := off2.toInt.toNat
+  let bs1 := (List.range n1).map fun i => blk1.bytes (o1 + i)
+  have hlen1 : bs1.length = n1 := by simp [bs1]
+  let h1 := Heaplet.bytesSlice b1 o1 Frac.full bs1
+  have h2_eq : h2 = Heaplet.op (Heaplet.metaOnly b2 (BlockMeta.ofBlock blk2))
+      (Heaplet.bytesSlice b2 o2 Frac.half bs2) := by
+    obtain ⟨ha, hb_, _, rfl, rfl, rfl⟩ := hP2; rfl
+  have hc12 : Heaplet.Compat h1 h2 := by
+    rw [h2_eq]
+    refine ⟨?_, (fun _ _ _ e _ => by cases e), fun _ => Or.inl rfl⟩
+    intro ⟨x, i⟩ q1 v1 q2 v2 e1 e2
+    simp only [h1, Heaplet.bytesSlice, hlen1] at e1
+    split at e1
+    · next hc1 =>
+      obtain ⟨rfl, hlo1', hhi1'⟩ := hc1
+      simp only [Heaplet.op, Heaplet.metaOnly, Heaplet.bytesSlice, hlen2] at e2
+      split at e2
+      · next hc2 =>
+        obtain ⟨hbeq, hlo2', hhi2'⟩ := hc2
+        subst hbeq
+        dsimp only [Nghttp3.Spec.SeparatedSlices] at hsep
+        rcases hsep with h0 | h0 | hne | hle1 | hle2
+        · omega
+        · omega
+        · exact absurd rfl hne
+        · omega
+        · omega
+      · cases e2
+    · cases e1
+  have hc_op : Heaplet.Compat (Heaplet.op h1 h2) (frameHalfPCM m allowed) := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro ⟨x, i⟩ q1 v1 q2 v2 e1 e2
+      simp only [Heaplet.op] at e1
+      cases eh1 : h1.bytes (x, i) with
+      | none =>
+        rw [eh1] at e1
+        exact hc2F.1 (x, i) q1 v1 q2 v2 e1 e2
+      | some pv1 =>
+        simp only [h1, Heaplet.bytesSlice] at eh1
+        split at eh1
+        · next hcond =>
+          obtain ⟨rfl, _, _⟩ := hcond
+          simp [frameHalfPCM, C99.Logic.frameOutside_of_allowed hall1] at e2
+        · cases eh1
+    · intro x bm1 bm2 e1 e2
+      simp only [Heaplet.op, h1, Heaplet.bytesSlice] at e1
+      exact hc2F.2.1 x bm1 bm2 e1 e2
+    · intro x
+      rcases hc2F.2.2 x with hh2 | hF
+      · exact Or.inl (by simp [Heaplet.op, h1, Heaplet.bytesSlice, hh2])
+      · exact Or.inr hF
+  have hv1 : Heaplet.ValidIn m h1 := by
+    refine ⟨?_, (fun _ _ e => by cases e), (fun _ _ _ e => by cases e)⟩
+    intro x i q v e
+    simp only [h1, Heaplet.bytesSlice, hlen1] at e
+    split at e
+    · next hcond =>
+      obtain ⟨rfl, hlo', hhi'⟩ := hcond
+      injection e with hqv; simp only [Prod.mk.injEq] at hqv
+      obtain ⟨_, hv'⟩ := hqv
+      refine ⟨blk1, hb1, by omega, ?_⟩
+      rw [← hv']; simp only [bs1, List.getElem_map, List.getElem_range]; congr 1; omega
+    · cases e
+  have hs_u : PCMSt m (Uninit b1 o1 n1 ∗ (BlockInfo b2 (BlockMeta.ofBlock blk2) ∗
+      PointsToRaw b2 o2 Frac.half bs2)) (frameHalfPCM m allowed) := by
+    refine ⟨Heaplet.op h1 h2, ⟨h1, h2, hc12, rfl,
+      ⟨bs1, ⟨Heaplet.empty, h1, Heaplet.compat_empty_left _, (Heaplet.op_empty_left _).symm, ⟨hlen1, rfl⟩, rfl⟩⟩, hP2⟩,
+      hc_op, ?_⟩
+    rw [Heaplet.ValidIn.op_iff hc_op, Heaplet.ValidIn.op_iff hc12]
+    exact ⟨⟨hv1, ((Heaplet.ValidIn.op_iff hc2F).mp hv2F).1⟩, ((Heaplet.ValidIn.op_iff hc2F).mp hv2F).2⟩
+  exact (add_blockInfo_frameHalf hb1 hs_u).conseq (by pcm_cancel)
+
+/-- Adequacy for allocating calls whose `allowed` block set permits fresh blocks `(m0.blocks b).isNone`. -/
+theorem adequacy_frameHalf_alloc_call {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {s0 : RunState} {f : String} {fnTy : CTy}
+    {argVals : List (Val × CTy)} {env : Env} {m0 : Mem} {os0 : OSState} {rt : CTy}
+    {allowed : BlockSet} {Q : Val → PProp} {Post : Val → Mem → OSState → Prop}
+    (hd : stepDet prog cfg s0 = some (.callFn f fnTy argVals [] .returnVal env [] m0 os0 (.stop rt)))
+    (hoobExt : ExtOOBPreserved ext)
+    (hfresh : ∀ b, m0.blocks b = none → allowed b)
+    (hwp : ∀ n, WP prog cfg ext n s0
+      (fun rv m' os' => PCMSt m' (Q rv) (frameHalfPCM m0 allowed) ∧ Post rv m' os')) :
+    C99.Sem.Safe prog cfg ext s0 ∧
+    ∀ rv m' os', Star (Step prog cfg ext) s0 (.returned rv m' os') →
+      PCMSt m' (Q rv) (frameHalfPCM m0 allowed) ∧
+      Post rv m' os' ∧
+      C99.Spec.FramePreserved m0 m' allowed := by
+  have hm0 : stateMem s0 = some m0 := by
+    obtain ⟨ctrl, rfl, _⟩ := C99.Logic.stepDet_callFn_inv hd
+    rfl
+  obtain ⟨hsafe, hpost⟩ := WP.adequacy hwp
+  refine ⟨hsafe, fun rv m' os' hstar => ?_⟩
+  obtain ⟨hsPCM, hP⟩ := hpost rv m' os' hstar
+  have hoob := star_oob_preserved hoobExt hstar hm0 rfl
+  have hnew : ∀ b blk, m0.blocks b = none → m'.blocks b = some blk → ¬ allowed b →
+      blk.kind = .global ∧ blk.perm = .ro := fun b _ hnone _ hna =>
+    False.elim (hna (hfresh b hnone))
+  exact ⟨hsPCM, hP, framePreserved_half hsPCM hoob hnew⟩
+
+/-- Add a full owned block (`Dealloc b blk.size blk.kind ∗ BlockInfo b bm ∗ PointsToRaw b 0 full bs`)
+on an `allowed` block `b` disjoint from all bytes/dealloc already held in `P`. -/
+theorem add_dealloc_fullBlock_frameHalf {m : Mem} {allowed : BlockSet} {b : BlockId} {blk : Block}
+    {P : PProp} (hall : allowed b) (hb : m.blocks b = some blk)
+    (hs : PCMSt m P (frameHalfPCM m allowed))
+    (hdisj : ∀ h, P h → (∀ o, h.bytes (b, o) = none) ∧ h.dealloc b = none) :
+    let bs := (List.range blk.size).map fun i => blk.bytes i
+    bs.length = blk.size ∧
+    PCMSt m (Dealloc b blk.size blk.kind ∗ BlockInfo b (BlockMeta.ofBlock blk) ∗
+        PointsToRaw b 0 Frac.full bs ∗ P) (frameHalfPCM m allowed) := by
+  let bs := (List.range blk.size).map fun i => blk.bytes i
+  have hlen : bs.length = blk.size := by simp [bs]
+  refine ⟨hlen, ?_⟩
+  obtain ⟨h, hP, hcF, hvF⟩ := hs
+  have hv_all := (Heaplet.ValidIn.op_iff hcF).mp hvF
+  have ⟨hnoB, hnoD⟩ := hdisj h hP
+  let hd := Heaplet.deallocOnly b blk.size blk.kind
+  let hbS := Heaplet.bytesSlice b 0 Frac.full bs
+  have hcd : Heaplet.Compat hd hbS := by
+    refine ⟨(fun _ _ _ _ _ e _ => by cases e), (fun _ _ _ e _ => by cases e), fun _ => Or.inr rfl⟩
+  have hcdb : Heaplet.Compat (Heaplet.op hd hbS) h := by
+    refine ⟨?_, (fun _ _ _ e _ => by cases e), ?_⟩
+    · intro ⟨x, i⟩ q1 v1 q2 v2 e1 e2
+      simp only [Heaplet.op, hd, Heaplet.deallocOnly, hbS, Heaplet.bytesSlice, hlen] at e1
+      split at e1
+      · next hc1 => obtain ⟨rfl, _, _⟩ := hc1; rw [hnoB i] at e2; cases e2
+      · cases e1
+    · intro x
+      by_cases hx : x = b
+      · subst hx; exact Or.inr hnoD
+      · exact Or.inl (by simp [Heaplet.op, hd, Heaplet.deallocOnly, hbS, Heaplet.bytesSlice, hx])
+  have hc_op : Heaplet.Compat (Heaplet.op (Heaplet.op hd hbS) h) (frameHalfPCM m allowed) := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro ⟨x, i⟩ q1 v1 q2 v2 e1 e2
+      simp only [Heaplet.op, hd, Heaplet.deallocOnly] at e1
+      cases ebs : hbS.bytes (x, i) with
+      | none => rw [ebs] at e1; exact hcF.1 (x, i) q1 v1 q2 v2 e1 e2
+      | some pv1 =>
+        simp only [hbS, Heaplet.bytesSlice] at ebs
+        split at ebs
+        · next hc1 => obtain ⟨rfl, _, _⟩ := hc1; simp [frameHalfPCM, C99.Logic.frameOutside_of_allowed hall] at e2
+        · cases ebs
+    · intro x bm1 bm2 e1 e2
+      simp only [Heaplet.op, hd, Heaplet.deallocOnly, hbS, Heaplet.bytesSlice] at e1
+      exact hcF.2.1 x bm1 bm2 e1 e2
+    · intro x
+      by_cases hx : x = b
+      · subst hx; exact Or.inr (by simp [frameHalfPCM, C99.Logic.frameOutside_of_allowed hall])
+      · rcases hcF.2.2 x with hh | hF
+        · exact Or.inl (by simp [Heaplet.op, hd, Heaplet.deallocOnly, hbS, Heaplet.bytesSlice, hx, hh])
+        · exact Or.inr hF
+  have hvd : Heaplet.ValidIn m hd := by
+    refine ⟨(fun _ _ _ _ e => by cases e), (fun _ _ e => by cases e), ?_⟩
+    intro x sz k e
+    simp only [hd, Heaplet.deallocOnly] at e
+    split at e
+    · next hxb => subst hxb; injection e with hsk; simp only [Prod.mk.injEq] at hsk; obtain ⟨rfl, rfl⟩ := hsk; exact ⟨blk, hb, rfl, rfl⟩
+    · cases e
+  have hvbs : Heaplet.ValidIn m hbS := by
+    refine ⟨?_, (fun _ _ e => by cases e), (fun _ _ _ e => by cases e)⟩
+    intro x i q v e
+    simp only [hbS, Heaplet.bytesSlice, hlen] at e
+    split at e
+    · next hc1 =>
+      obtain ⟨rfl, _, hhi⟩ := hc1
+      injection e with hqv; simp only [Prod.mk.injEq] at hqv; obtain ⟨_, hv'⟩ := hqv
+      refine ⟨blk, hb, by omega, ?_⟩
+      rw [← hv']; simp only [bs, List.getElem_map, List.getElem_range, Nat.sub_zero]
+    · cases e
+  have hs1 : PCMSt m ((Dealloc b blk.size blk.kind ∗ PointsToRaw b 0 Frac.full bs) ∗ P) (frameHalfPCM m allowed) := by
+    refine ⟨Heaplet.op (Heaplet.op hd hbS) h, ⟨Heaplet.op hd hbS, h, hcdb, rfl, ⟨hd, hbS, hcd, rfl, rfl, rfl⟩, hP⟩, hc_op, ?_⟩
+    rw [Heaplet.ValidIn.op_iff hc_op, Heaplet.ValidIn.op_iff hcdb, Heaplet.ValidIn.op_iff hcd]
+    exact ⟨⟨⟨hvd, hvbs⟩, hv_all.1⟩, hv_all.2⟩
+  exact (add_blockInfo_frameHalf hb hs1).conseq (by pcm_cancel)
+
+/-- Build `BlockInfo b bm ∗ PointsToRaw b o Frac.full slice` on an `allowed` block `b`. -/
+theorem of_frameHalf_fullBytes {m : Mem} {allowed : BlockSet} {b : BlockId} {blk : Block}
+    {o n : Nat} (hall : allowed b) (hb : m.blocks b = some blk) (hhi : o + n ≤ blk.size) :
+    PCMSt m (BlockInfo b (BlockMeta.ofBlock blk) ∗
+        PointsToRaw b o Frac.full ((List.range n).map fun i => blk.bytes (o + i)))
+      (frameHalfPCM m allowed) := by
+  refine add_blockInfo_frameHalf hb ?_
+  let bs := (List.range n).map fun i => blk.bytes (o + i)
+  have hlen : bs.length = n := by simp [bs]
+  let h := Heaplet.bytesSlice b o Frac.full bs
+  have hc : Heaplet.Compat h (frameHalfPCM m allowed) := by
+    refine ⟨?_, (fun _ _ _ e _ => by cases e), fun _ => Or.inl rfl⟩
+    intro ⟨x, i⟩ q1 v1 q2 v2 e1 e2
+    simp only [h, Heaplet.bytesSlice] at e1
+    split at e1
+    · next hcond => obtain ⟨rfl, _, _⟩ := hcond; simp [frameHalfPCM, C99.Logic.frameOutside_of_allowed hall] at e2
+    · cases e1
+  have hv : Heaplet.ValidIn m h := by
+    refine ⟨?_, (fun _ _ e => by cases e), (fun _ _ _ e => by cases e)⟩
+    intro x i q v e
+    simp only [h, Heaplet.bytesSlice, hlen] at e
+    split at e
+    · next hcond =>
+      obtain ⟨rfl, hlo', hhi'⟩ := hcond
+      injection e with hqv; obtain ⟨_, hv'⟩ := Prod.mk.inj hqv
+      refine ⟨blk, hb, by omega, ?_⟩
+      rw [← hv']; simp only [bs, List.getElem_map, List.getElem_range]; congr 1; omega
+    · cases e
+  exact ⟨h, rfl, hc, (Heaplet.ValidIn.op_iff hc).mpr ⟨hv, validIn_frameHalfPCM m allowed⟩⟩
+
+/-- Split a concrete byte slice `((List.range (a + b)).map f)` at `a` into `PointsToRaw ... a ∗ PointsToRaw ... b`. -/
+theorem pointsToRaw_split_range (blk : Block) (bid : BlockId) (o a b : Nat) (q : Frac) :
+    PointsToRaw bid o q ((List.range (a + b)).map fun i => blk.bytes (o + i)) ⊢
+    PointsToRaw bid o q ((List.range a).map fun i => blk.bytes (o + i)) ∗
+    PointsToRaw bid (o + a) q ((List.range b).map fun i => blk.bytes (o + a + i)) := by
+  have heq : (List.range (a + b)).map (fun i => blk.bytes (o + i)) =
+      ((List.range a).map fun i => blk.bytes (o + i)) ++
+      ((List.range b).map fun i => blk.bytes (o + a + i)) := by
+    rw [List.range_add, List.map_append, List.map_map]
+    congr 1; apply List.map_congr_left; intro i _; dsimp; congr 1; omega
+  rw [heq]
+  have h := (PointsToRaw_append bid o q ((List.range a).map fun i => blk.bytes (o + i))
+    ((List.range b).map fun i => blk.bytes (o + a + i))).mp
+  simpa using h
+
+/-- Upgrade concrete `BlockInfo b bm ∗ PointsToRaw b o full slice` into `PointsToRW` via `Sem.readVal`. -/
+theorem pointsToRW_of_concrete_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block}
+    {o : Nat} {ty : CTy} {v : Val}
+    (hb : m.blocks b = some blk) (hrw : blk.perm = .rw)
+    (hval : SepLogic.PCM.ContractBridge.isValueTy ty = true)
+    (hlim : o < ptrDiffLimit)
+    (hrd : Sem.readVal tags m b (Int64.ofInt (o : Int)) ty = some v) :
+    BlockInfo b (BlockMeta.ofBlock blk) ∗
+      PointsToRaw b o Frac.full ((List.range (sizeofTy tags ty)).map fun i => blk.bytes (o + i)) ⊢
+    PointsToRW tags b o ty v := by
+  obtain ⟨blk', bs, hb', hrb, hal, henc⟩ := SepLogic.PCM.ContractBridge.encodeTyped?_of_readVal hval hrd
+  rw [hb, Option.some.injEq] at hb'; subst hb'
+  have hoInt : (Int64.ofInt (o : Int)).toInt = (o : Int) := int64_ofNat_toInt hlim
+  have hlen : bs.length = sizeofTy tags ty := (encodeTyped?_length tags henc).1
+  unfold Mem.readBytes at hrb
+  rw [hb] at hrb; simp only [bind, Option.bind] at hrb
+  cases hin : Mem.inBounds blk (Int64.ofInt (o : Int)) (sizeofTy tags ty) with
+  | false => simp [hin, guard, Alternative.failure] at hrb
+  | true =>
+    simp only [hin, guard_true, pure, Pure.pure, Option.some.injEq] at hrb
+    have ⟨_, hhi⟩ := inBounds_iff.mp hin
+    rw [hoInt, Int.toNat_natCast] at hhi hrb
+    have halNat : (blk.baseAddr.toNat + o) % alignofTy tags ty = 0 := by
+      unfold Mem.isAligned at hal
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal
+      rw [hoInt, Int.toNat_natCast] at hal; exact hal.2
+    rw [hrb]
+    unfold PointsToRW PointsTo
+    refine pexists_intro (BlockMeta.ofBlock blk) ?_
+    refine psep_pure_intro_left hrw ?_
+    refine (psep_mono_left (duplicable_dup (BlockInfo b (BlockMeta.ofBlock blk)))).trans ?_
+    refine (psep_assoc _ _ _).mp.trans (psep_mono_right ?_)
+    refine pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs ?_)
+    exact psep_pure_intro_left ⟨henc, halNat, by dsimp [BlockMeta.ofBlock]; omega⟩ (Entails.refl _)
+
+/-- Build `PointsToAny tags b o ty` from `BlockInfo b bm ∗ Uninit b o (sizeofTy tags ty)`. -/
+theorem pointsToAny_of_blockInfo_uninit {tags : TypeEnv} {b : BlockId} {bm : BlockMeta}
+    {o : Nat} {ty : CTy}
+    (hrw : bm.perm = .rw) (hal : (bm.baseAddr.toNat + o) % alignofTy tags ty = 0)
+    (hhi : o + sizeofTy tags ty ≤ bm.size) :
+    BlockInfo b bm ∗ Uninit b o (sizeofTy tags ty) ⊢ PointsToAny tags b o ty :=
+  pexists_intro bm (psep_pure_intro_left ⟨hrw, hal, hhi⟩ (Entails.refl _))
+
+/-- Upgrade `PointsToRW` into `readField?` equality in `m'`. -/
+theorem readField_of_pointsToRW {tags : TypeEnv} {m' : Mem} {b : BlockId} {o foff : Nat}
+    {st fld : String} {fty : CTy} {v : Val} {R : PProp} {F : Heaplet}
+    (hfl : fieldLayout? tags (.structTy st) fld = some (foff, fty))
+    (hlim : o + foff < ptrDiffLimit)
+    (hs : PCMSt m' (PointsToRW tags b (o + foff) fty v ∗ R) F) :
+    readField? tags m' (.ptr b (Int64.ofInt (o : Int))) st fld = some v := by
+  have hrd : readVal tags m' b (Int64.ofInt ((o + foff : Nat) : Int)) fty = some v :=
+    PCMSt.readPointsToRW rfl hs
+  unfold readField?
+  simp only [hfl, bind, Option.bind]
+  rw [int64_ofNat_toInt (by omega), ← Int.natCast_add]
+  exact hrd
+
 end Nghttp3.Proof.PCM

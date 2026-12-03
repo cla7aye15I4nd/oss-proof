@@ -1,4 +1,5 @@
 import Nghttp3.Proof.PCMHelpers
+import Nghttp3.Proof.LoopFreeTerm
 import Nghttp3.Proof.Ringbuf
 import SepLogic.PCM.AutoPCM
 
@@ -17,7 +18,7 @@ preservation (`tokens ≤ burst`, `d ≠ 0` division safety, zero `uint64_t` ove
 namespace Nghttp3.Proof.Ratelim
 
 open Machine C99 C99.Sem C99.Spec C99.Proof C99.Logic SepLogic.PCM
-open Nghttp3.Lib.Ratelim Nghttp3.Proof Nghttp3.Proof.PCM
+open Nghttp3.Spec Nghttp3.Lib.Ratelim Nghttp3.Proof Nghttp3.Proof.PCM Nghttp3.Proof.LoopFreeTerm
 
 /-! ## 1. Layout, Token-Bucket State Predicate, and Pure Model -/
 
@@ -477,5 +478,467 @@ theorem ratelim_drain_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
       have := tokens1.isLt; have := req.isLt; omega
     rw [hsubEq]
     refine psep_pure_intro_left rfl ?_; pcm_cancel
+
+/-! ## 6. `Goal.safety` Bridge (`ratelim_calls`) -/
+
+private theorem ratelimFieldsAny_of_typedCell {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
+    {b : BlockId} {off : Int64}
+    (hszR : sizeofTy tags (.structTy "nghttp3_ratelim") = 40)
+    (halR : alignofTy tags (.structTy "nghttp3_ratelim") = 8)
+    (hall : allowed b) (htc : TypedCell tags m (.ptr b off) (.structTy "nghttp3_ratelim")) :
+    0 ≤ off.toInt ∧ off.toInt.toNat + 40 < ptrDiffLimit ∧
+      PCMSt m (RatelimFieldsAny tags b off.toInt.toNat) (frameHalfPCM m allowed) := by
+  obtain ⟨b', off', blk, heq, hb, hrw, hin, hal⟩ := htc
+  injection heq with h1 h2; subst h1 h2
+  rw [hszR] at hin; rw [halR] at hal
+  obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
+  have hlim : off.toInt.toNat + 40 < ptrDiffLimit := Nat.lt_of_le_of_lt hhi blk.sizeLt
+  have halNat : (blk.baseAddr.toNat + off.toInt.toNat) % 8 = 0 := by
+    unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
+  have hs := of_frameHalf_fullSlice (allowed := allowed) (o := off.toInt.toNat) (n := 40) hall hb hhi
+  refine ⟨hlo, hlim, hs.conseq ?_⟩
+  let o := off.toInt.toNat
+  let bm := BlockMeta.ofBlock blk
+  have hsplit : Uninit b o 40 ⊢
+      Uninit b (o + 0) 8 ∗ Uninit b (o + 8) 8 ∗ Uninit b (o + 16) 8 ∗
+      Uninit b (o + 24) 8 ∗ Uninit b (o + 32) 8 := by
+    have s1 := (Uninit_add b o 8 32).mp
+    have s2 := (Uninit_add b (o + 8) 8 24).mp
+    have s3 := (Uninit_add b (o + 16) 8 16).mp
+    have s4 := (Uninit_add b (o + 24) 8 8).mp
+    have e0 : o + 0 = o := Nat.add_zero o
+    have e16 : o + 8 + 8 = o + 16 := by omega
+    have e24 : o + 16 + 8 = o + 24 := by omega
+    have e32 : o + 24 + 8 = o + 32 := by omega
+    rw [e0]
+    refine s1.trans (psep_mono_right (s2.trans (psep_mono_right ?_)))
+    rw [e16]; refine s3.trans (psep_mono_right ?_)
+    rw [e24]; simpa [e32] using s4
+  have hszU : sizeofTy tags u64sTy = 8 := by simp [sizeofTy, IntKind.bytes, IntKind.bits]
+  have halU : alignofTy tags u64sTy = 8 := by simp [alignofTy, IntKind.align, IntKind.bytes, IntKind.bits]
+  have hszT : sizeofTy tags tstampTy = 8 := by simp [sizeofTy, IntKind.bytes, IntKind.bits]
+  have halT : alignofTy tags tstampTy = 8 := by simp [alignofTy, IntKind.align, IntKind.bytes, IntKind.bits]
+  have hA0 : BlockInfo b bm ∗ Uninit b (o + 0) 8 ⊢ PointsToAny tags b (o + 0) u64sTy := by
+    simpa [hszU] using pointsToAny_of_blockInfo_uninit (tags := tags) (ty := u64sTy) (b := b) (bm := bm)
+      (o := o + 0) hrw (by rw [halU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega) (by rw [hszU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega)
+  have hA1 : BlockInfo b bm ∗ Uninit b (o + 8) 8 ⊢ PointsToAny tags b (o + 8) u64sTy := by
+    simpa [hszU] using pointsToAny_of_blockInfo_uninit (tags := tags) (ty := u64sTy) (b := b) (bm := bm)
+      (o := o + 8) hrw (by rw [halU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega) (by rw [hszU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega)
+  have hA2 : BlockInfo b bm ∗ Uninit b (o + 16) 8 ⊢ PointsToAny tags b (o + 16) u64sTy := by
+    simpa [hszU] using pointsToAny_of_blockInfo_uninit (tags := tags) (ty := u64sTy) (b := b) (bm := bm)
+      (o := o + 16) hrw (by rw [halU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega) (by rw [hszU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega)
+  have hA3 : BlockInfo b bm ∗ Uninit b (o + 24) 8 ⊢ PointsToAny tags b (o + 24) u64sTy := by
+    simpa [hszU] using pointsToAny_of_blockInfo_uninit (tags := tags) (ty := u64sTy) (b := b) (bm := bm)
+      (o := o + 24) hrw (by rw [halU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega) (by rw [hszU]; dsimp only [bm, o, BlockMeta.ofBlock]; omega)
+  have hA4 : BlockInfo b bm ∗ Uninit b (o + 32) 8 ⊢ PointsToAny tags b (o + 32) tstampTy := by
+    simpa [hszT] using pointsToAny_of_blockInfo_uninit (tags := tags) (ty := tstampTy) (b := b) (bm := bm)
+      (o := o + 32) hrw (by rw [halT]; dsimp only [bm, o, BlockMeta.ofBlock]; omega) (by rw [hszT]; dsimp only [bm, o, BlockMeta.ofBlock]; omega)
+  have hdup5 : BlockInfo b bm ⊢ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm := by
+    have d := duplicable_dup (BlockInfo b bm)
+    calc BlockInfo b bm ⊢ BlockInfo b bm ∗ BlockInfo b bm := d
+      _ ⊢ BlockInfo b bm ∗ (BlockInfo b bm ∗ BlockInfo b bm) := psep_mono_right d
+      _ ⊢ BlockInfo b bm ∗ (BlockInfo b bm ∗ (BlockInfo b bm ∗ BlockInfo b bm)) := psep_mono_right (psep_mono_right d)
+      _ ⊢ _ := psep_mono_right (psep_mono_right (psep_mono_right d))
+  unfold RatelimFieldsAny
+  calc BlockInfo b bm ∗ Uninit b o 40
+      ⊢ (BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm) ∗
+        (Uninit b (o + 0) 8 ∗ Uninit b (o + 8) 8 ∗ Uninit b (o + 16) 8 ∗ Uninit b (o + 24) 8 ∗ Uninit b (o + 32) 8) :=
+          psep_mono hdup5 hsplit
+    _ ⊢ (BlockInfo b bm ∗ Uninit b (o + 0) 8) ∗ (BlockInfo b bm ∗ Uninit b (o + 8) 8) ∗
+        (BlockInfo b bm ∗ Uninit b (o + 16) 8) ∗ (BlockInfo b bm ∗ Uninit b (o + 24) 8) ∗
+        (BlockInfo b bm ∗ Uninit b (o + 32) 8) := by pcm_cancel
+    _ ⊢ _ := psep_mono hA0 (psep_mono hA1 (psep_mono hA2 (psep_mono hA3 hA4)))
+
+private theorem readField_u64_of_readNatField_rl {tags : TypeEnv} {m : Mem} {p : Val} {fld : String}
+    {foff : Nat} {fty : CTy} {v : Nat}
+    (hfl : fieldLayout? tags (.structTy "nghttp3_ratelim") fld = some (foff, fty))
+    (hu : fty.unqual = .int .u64)
+    (hr : readNatField? tags m p "nghttp3_ratelim" fld = some v) :
+    ∃ b off, ∃ bv : BitVec 64, p = .ptr b off ∧
+      readField? tags m p "nghttp3_ratelim" fld = some (.int .u64 bv) ∧ bv.toNat = v := by
+  unfold readNatField? at hr
+  cases hrf : readField? tags m p "nghttp3_ratelim" fld with
+  | none => simp [hrf] at hr
+  | some val =>
+    rw [hrf] at hr; dsimp only [bind, Option.bind] at hr
+    cases p with
+    | ptr b off =>
+      unfold readField? at hrf; simp only [hfl, bind, Option.bind] at hrf
+      cases val with
+      | «int» k bv =>
+        have hk : k = .u64 := by
+          unfold readVal at hrf; dsimp only at hrf; rw [hu] at hrf
+          rw [show (CTy.int .u64).intKind? = some .u64 from rfl] at hrf
+          simp only [bind, Option.bind, pure, Pure.pure] at hrf
+          cases h1 : m.blocks b with
+          | none => rw [h1] at hrf; cases hrf
+          | some blk =>
+            rw [h1] at hrf; dsimp only at hrf
+            cases h2 : Mem.isAligned blk (Int64.ofInt (off.toInt + (foff : Nat))) IntKind.u64.align with
+            | false => rw [h2] at hrf; simp [guard, Alternative.failure] at hrf
+            | true =>
+              rw [h2] at hrf; simp only [guard_true] at hrf
+              cases h3 : m.readBytes b (Int64.ofInt (off.toInt + (foff : Nat))) IntKind.u64.bytes with
+              | none => rw [h3] at hrf; cases hrf
+              | some bs =>
+                rw [h3] at hrf; dsimp only at hrf
+                cases h4 : Mem.decodeInt .u64 bs with
+                | none => rw [h4] at hrf; cases hrf
+                | some dv => rw [h4] at hrf; dsimp only at hrf; injection hrf with hv; injection hv with hk; exact hk.symm
+        subst hk
+        simp only [IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq] at hr
+        exact ⟨b, off, bv, rfl, rfl, hr⟩
+      | _ => simp at hr
+    | _ => unfold readField? at hrf; cases hrf
+
+private theorem ratelimFields_of_typedCell {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
+    {b : BlockId} {off : Int64} {burst rate tokens carry ts : BitVec 64}
+    (L : RatelimLayout tags)
+    (hszR : sizeofTy tags (.structTy "nghttp3_ratelim") = 40)
+    (hall : allowed b) (htc : TypedCell tags m (.ptr b off) (.structTy "nghttp3_ratelim"))
+    (hrB : readField? tags m (.ptr b off) "nghttp3_ratelim" "burst" = some (.int .u64 burst))
+    (hrR : readField? tags m (.ptr b off) "nghttp3_ratelim" "rate" = some (.int .u64 rate))
+    (hrT : readField? tags m (.ptr b off) "nghttp3_ratelim" "tokens" = some (.int .u64 tokens))
+    (hrC : readField? tags m (.ptr b off) "nghttp3_ratelim" "carry" = some (.int .u64 carry))
+    (hrTs : readField? tags m (.ptr b off) "nghttp3_ratelim" "ts" = some (.int .u64 ts)) :
+    0 ≤ off.toInt ∧ off.toInt.toNat + 40 < ptrDiffLimit ∧
+      PCMSt m (RatelimFields tags b off.toInt.toNat burst rate tokens carry ts) (frameHalfPCM m allowed) := by
+  obtain ⟨b', off', blk, heq, hb, hrw, hin, _⟩ := htc
+  injection heq with h1 h2; subst h1 h2
+  rw [hszR] at hin
+  obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
+  have hlim : off.toInt.toNat + 40 < ptrDiffLimit := Nat.lt_of_le_of_lt hhi blk.sizeLt
+  let o := off.toInt.toNat
+  have ho_eq : off.toInt = (o : Int) := (Int.toNat_of_nonneg hlo).symm
+  have hs := of_frameHalf_fullBytes (allowed := allowed) (o := o) (n := 40) hall hb hhi
+  refine ⟨hlo, hlim, hs.conseq ?_⟩
+  have hszU : sizeofTy tags u64sTy = 8 := by simp [sizeofTy, IntKind.bytes, IntKind.bits]
+  have hszT : sizeofTy tags tstampTy = 8 := by simp [sizeofTy, IntKind.bytes, IntKind.bits]
+  have hmk : ∀ {foff : Nat} {fty : CTy} {v : BitVec 64} {fld : String},
+      fieldLayout? tags (.structTy "nghttp3_ratelim") fld = some (foff, fty) →
+      readField? tags m (.ptr b off) "nghttp3_ratelim" fld = some (.int .u64 v) →
+      SepLogic.PCM.ContractBridge.isValueTy fty = true →
+      sizeofTy tags fty = 8 →
+      foff ≤ 32 →
+      BlockInfo b (BlockMeta.ofBlock blk) ∗
+        PointsToRaw b (o + foff) Frac.full ((List.range 8).map fun i => blk.bytes (o + foff + i)) ⊢
+      PointsToRW tags b (o + foff) fty (.int .u64 v) := by
+    intro foff fty v fld hfl hrf hvt hfsz hfle
+    unfold readField? at hrf; simp only [hfl, bind, Option.bind] at hrf
+    rw [ho_eq, ← Int.natCast_add] at hrf
+    have h := pointsToRW_of_concrete_readVal (tags := tags) (o := o + foff) hb hrw hvt (by omega) hrf
+    simpa [hfsz] using h
+  have hR0 := hmk L.hBurst hrB rfl hszU (by decide)
+  have hR1 := hmk L.hRate hrR rfl hszU (by decide)
+  have hR2 := hmk L.hTokens hrT rfl hszU (by decide)
+  have hR3 := hmk L.hCarry hrC rfl hszU (by decide)
+  have hR4 := hmk L.hTs hrTs rfl hszT (by decide)
+  have hsplit : PointsToRaw b o Frac.full ((List.range 40).map fun i => blk.bytes (o + i)) ⊢
+      PointsToRaw b (o + 0) Frac.full ((List.range 8).map fun i => blk.bytes (o + 0 + i)) ∗
+      PointsToRaw b (o + 8) Frac.full ((List.range 8).map fun i => blk.bytes (o + 8 + i)) ∗
+      PointsToRaw b (o + 16) Frac.full ((List.range 8).map fun i => blk.bytes (o + 16 + i)) ∗
+      PointsToRaw b (o + 24) Frac.full ((List.range 8).map fun i => blk.bytes (o + 24 + i)) ∗
+      PointsToRaw b (o + 32) Frac.full ((List.range 8).map fun i => blk.bytes (o + 32 + i)) := by
+    have s1 := pointsToRaw_split_range blk b o 8 32 Frac.full
+    have s2 := pointsToRaw_split_range blk b (o + 8) 8 24 Frac.full
+    have s3 := pointsToRaw_split_range blk b (o + 16) 8 16 Frac.full
+    have s4 := pointsToRaw_split_range blk b (o + 24) 8 8 Frac.full
+    have e16 : o + 8 + 8 = o + 16 := by omega
+    have e24 : o + 16 + 8 = o + 24 := by omega
+    have e32 : o + 24 + 8 = o + 32 := by omega
+    simp only [Nat.add_zero]
+    refine s1.trans (psep_mono_right (s2.trans (psep_mono_right ?_)))
+    rw [e16]; refine s3.trans (psep_mono_right ?_)
+    rw [e24]; simpa [e32] using s4
+  let bm := BlockMeta.ofBlock blk
+  have hdup5 : BlockInfo b bm ⊢ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm := by
+    have d := duplicable_dup (BlockInfo b bm)
+    calc BlockInfo b bm ⊢ BlockInfo b bm ∗ BlockInfo b bm := d
+      _ ⊢ BlockInfo b bm ∗ (BlockInfo b bm ∗ BlockInfo b bm) := psep_mono_right d
+      _ ⊢ BlockInfo b bm ∗ (BlockInfo b bm ∗ (BlockInfo b bm ∗ BlockInfo b bm)) := psep_mono_right (psep_mono_right d)
+      _ ⊢ _ := psep_mono_right (psep_mono_right (psep_mono_right d))
+  unfold RatelimFields
+  calc BlockInfo b bm ∗ PointsToRaw b o Frac.full ((List.range 40).map fun i => blk.bytes (o + i))
+      ⊢ (BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm ∗ BlockInfo b bm) ∗
+        (PointsToRaw b (o + 0) Frac.full ((List.range 8).map fun i => blk.bytes (o + 0 + i)) ∗
+         PointsToRaw b (o + 8) Frac.full ((List.range 8).map fun i => blk.bytes (o + 8 + i)) ∗
+         PointsToRaw b (o + 16) Frac.full ((List.range 8).map fun i => blk.bytes (o + 16 + i)) ∗
+         PointsToRaw b (o + 24) Frac.full ((List.range 8).map fun i => blk.bytes (o + 24 + i)) ∗
+         PointsToRaw b (o + 32) Frac.full ((List.range 8).map fun i => blk.bytes (o + 32 + i))) :=
+          psep_mono hdup5 hsplit
+    _ ⊢ (BlockInfo b bm ∗ PointsToRaw b (o + 0) Frac.full ((List.range 8).map fun i => blk.bytes (o + 0 + i))) ∗
+        (BlockInfo b bm ∗ PointsToRaw b (o + 8) Frac.full ((List.range 8).map fun i => blk.bytes (o + 8 + i))) ∗
+        (BlockInfo b bm ∗ PointsToRaw b (o + 16) Frac.full ((List.range 8).map fun i => blk.bytes (o + 16 + i))) ∗
+        (BlockInfo b bm ∗ PointsToRaw b (o + 24) Frac.full ((List.range 8).map fun i => blk.bytes (o + 24 + i))) ∗
+        (BlockInfo b bm ∗ PointsToRaw b (o + 32) Frac.full ((List.range 8).map fun i => blk.bytes (o + 32 + i))) := by pcm_cancel
+    _ ⊢ _ := psep_mono hR0 (psep_mono hR1 (psep_mono hR2 (psep_mono hR3 hR4)))
+
+private theorem readNatField_of_ratelimFields {tags : TypeEnv} {m' : Mem} {b : BlockId} {o : Nat}
+    {burst rate tokens carry ts : BitVec 64} {F : Heaplet}
+    (L : RatelimLayout tags) (hlim : o + 40 < ptrDiffLimit)
+    (hs : PCMSt m' (RatelimFields tags b o burst rate tokens carry ts) F) :
+    readNatField? tags m' (.ptr b (Int64.ofInt (o : Int))) "nghttp3_ratelim" "burst" = some burst.toNat ∧
+    readNatField? tags m' (.ptr b (Int64.ofInt (o : Int))) "nghttp3_ratelim" "rate" = some rate.toNat ∧
+    readNatField? tags m' (.ptr b (Int64.ofInt (o : Int))) "nghttp3_ratelim" "tokens" = some tokens.toNat ∧
+    readNatField? tags m' (.ptr b (Int64.ofInt (o : Int))) "nghttp3_ratelim" "carry" = some carry.toNat ∧
+    readNatField? tags m' (.ptr b (Int64.ofInt (o : Int))) "nghttp3_ratelim" "ts" = some ts.toNat := by
+  unfold RatelimFields at hs
+  have hB := readField_of_pointsToRW L.hBurst (by omega) hs
+  have hR := readField_of_pointsToRW L.hRate (by omega)
+    (hs.conseq (show _ ⊢ PointsToRW tags b (o + 8) u64sTy (.int .u64 rate) ∗
+      (PointsToRW tags b (o + 0) u64sTy (.int .u64 burst) ∗
+       PointsToRW tags b (o + 16) u64sTy (.int .u64 tokens) ∗
+       PointsToRW tags b (o + 24) u64sTy (.int .u64 carry) ∗
+       PointsToRW tags b (o + 32) tstampTy (.int .u64 ts)) by pcm_cancel))
+  have hT := readField_of_pointsToRW L.hTokens (by omega)
+    (hs.conseq (show _ ⊢ PointsToRW tags b (o + 16) u64sTy (.int .u64 tokens) ∗
+      (PointsToRW tags b (o + 0) u64sTy (.int .u64 burst) ∗
+       PointsToRW tags b (o + 8) u64sTy (.int .u64 rate) ∗
+       PointsToRW tags b (o + 24) u64sTy (.int .u64 carry) ∗
+       PointsToRW tags b (o + 32) tstampTy (.int .u64 ts)) by pcm_cancel))
+  have hC := readField_of_pointsToRW L.hCarry (by omega)
+    (hs.conseq (show _ ⊢ PointsToRW tags b (o + 24) u64sTy (.int .u64 carry) ∗
+      (PointsToRW tags b (o + 0) u64sTy (.int .u64 burst) ∗
+       PointsToRW tags b (o + 8) u64sTy (.int .u64 rate) ∗
+       PointsToRW tags b (o + 16) u64sTy (.int .u64 tokens) ∗
+       PointsToRW tags b (o + 32) tstampTy (.int .u64 ts)) by pcm_cancel))
+  have hTs := readField_of_pointsToRW L.hTs (by omega)
+    (hs.conseq (show _ ⊢ PointsToRW tags b (o + 32) tstampTy (.int .u64 ts) ∗
+      (PointsToRW tags b (o + 0) u64sTy (.int .u64 burst) ∗
+       PointsToRW tags b (o + 8) u64sTy (.int .u64 rate) ∗
+       PointsToRW tags b (o + 16) u64sTy (.int .u64 tokens) ∗
+       PointsToRW tags b (o + 24) u64sTy (.int .u64 carry)) by pcm_cancel))
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> (simp [readNatField?, hB, hR, hT, hC, hTs, IntKind.signed]; rfl)
+
+private theorem castVal_i32_id_rl (m : Mem) (v : BitVec 32) :
+    castVal m (.int .i32) (.int .i32 v) = some (.int .i32 v) := by
+  unfold castVal CTy.isVoid CTy.intKind? CTy.unqual ofIntCast
+  simp only [Bool.false_eq_true, ↓reduceIte, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt]
+
+private theorem castVal_u64_id_rl (m : Mem) (ty : CTy) (hu : ty.unqual = .int .u64) (v : BitVec 64) :
+    castVal m ty (.int .u64 v) = some (.int .u64 v) := by
+  unfold castVal; dsimp only; rw [hu]
+  change some (Val.int .u64 (BitVec.ofInt 64 (v.toNat : Int))) = some (Val.int .u64 v)
+  congr 1; congr 1; apply BitVec.eq_of_toNat_eq
+  simp
+
+theorem ratelim_calls {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    {c} (hc : c ∈ Lib.Ratelim.ratelimTUContracts)
+    {m} (kept : GlobalsKept os0.errnoBlk m0 m) {os args}
+    (hlen : args.length = c.paramTys.length)
+    (hty : ∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v)
+    (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    ∃ s, callState prog env m os c.fnName args = some s ∧
+      Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
+        (c.fnName = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+          (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+          rv = .ptr b 0) ∧ ValHasCTy c.retTy rv ∧
+        c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
+        FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
+        GlobalsKept os0.errnoBlk m0 m' := by
+  obtain ⟨⟨hfInit, hfUpd, hpUpd, hfDrain, hfMin, hpMin, hfAssert, hstat, hgenv, henum⟩,
+    ⟨hszR, halR, hflB, hflR, hflT, hflC, hflTs⟩⟩ := ratelim_link hi
+  obtain ⟨_, ⟨_, _, _, _, _, _, _, _, _, hpInit, hpDrain⟩, _⟩ := wave6_protos hi
+  let L : RatelimLayout prog.tags := ⟨hflB, hflR, hflT, hflC, hflTs⟩
+  have hMinValid : ∀ i, PCMFnValid prog strict ngExtNoAlloc i "nghttp3_min_unsigned_long_int" minU64Spec :=
+    fun i => PCMBodyValid.to_fnValid hfMin ⟨rfl, rfl, rfl⟩ (fun j => min_u64_body (n := j)) i
+  have hUpdValid : ∀ i, PCMFnValid prog strict ngExtNoAlloc i "ratelim_update" (ratelimUpdateSpec prog.tags) :=
+    fun i => PCMBodyValid.to_fnValid hfUpd ⟨rfl, rfl, rfl⟩ (fun j => ratelim_update_body (n := j) L) i
+  have hctAssert : CalleeTerminates prog strict Libc.ExtStep "__assert_fail" :=
+    calleeTerminates_ext hfAssert (libcExtStep_total "__assert_fail")
+  have hctMin : CalleeTerminates prog strict Libc.ExtStep "nghttp3_min_unsigned_long_int" :=
+    calleeTerminates_internal (fun _ => false) hfMin (by decide)
+      (by intro p hp; simp [ratelimTU_fn_nghttp3_min_unsigned_long_int] at hp; rcases hp with rfl | rfl <;> rfl)
+      (by intro sym hsym; simp at hsym)
+      (fun g hg => by simp at hg) (fun g hg => by simp at hg)
+  have hctUpd : CalleeTerminates prog strict Libc.ExtStep "ratelim_update" :=
+    calleeTerminates_internal (fun s => s == "__assert_fail") hfUpd (by decide)
+      (by intro p hp; simp [ratelimTU_fn_ratelim_update] at hp; rcases hp with rfl | rfl <;> rfl)
+      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl))
+      (fun g hg => by simp at hg; subst hg; exact hctAssert)
+  change c ∈ [nghttp3_ratelim_init_contract, nghttp3_ratelim_drain_contract] at hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · -- 1. `nghttp3_ratelim_init`
+    rcases args with _ | ⟨rArg, _ | ⟨bArg, _ | ⟨rtArg, _ | ⟨tsArg, _ | _⟩⟩⟩⟩ <;> try cases hlen
+    obtain ⟨(burstBV : BitVec 64), rfl⟩ := hty u64sTy bArg (List.Mem.tail _ (List.Mem.head _))
+    obtain ⟨(rateBV : BitVec 64), rfl⟩ := hty u64sTy rtArg (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
+    obtain ⟨(tsBV : BitVec 64), rfl⟩ := hty tstampTy tsArg (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))))
+    obtain ⟨htc, hdisj⟩ := hpre
+    have ⟨b, off, blk, hrEq, _, _, _, _⟩ := htc
+    subst hrEq
+    have hallow : writes [.ptr b off] b := ⟨.ptr b off, List.Mem.head _, rfl⟩
+    obtain ⟨hlo, hlim, hsAny⟩ := ratelimFieldsAny_of_typedCell hszR halR hallow htc
+    have hoffEq : Int64.ofInt (off.toInt.toNat : Int) = off := int64_ofInt_toInt_toNat hlo
+    have hcall : ∃ s, callState prog env m os "nghttp3_ratelim_init"
+        [.ptr b off, .int .u64 burstBV, .int .u64 rateBV, .int .u64 tsBV] = some s := by
+      unfold callState; rw [hpInit]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hd : stepDet prog strict s = some (.callFn "nghttp3_ratelim_init"
+        (.fnPtr .void [.ptr ratelimTy, u64sTy, u64sTy, tstampTy] false)
+        [(.ptr b off, .void), (.int .u64 burstBV, .void), (.int .u64 rateBV, .void), (.int .u64 tsBV, .void)]
+        [] .returnVal env [] m os (.stop .void)) := by
+      unfold callState at hcall; rw [hpInit] at hcall; injection hcall with hs; subst hs; rfl
+    have hco : coerceCallArgs m [.ptr ratelimTy, u64sTy, u64sTy, tstampTy] false
+        [(.ptr b off, .void), (.int .u64 burstBV, .void), (.int .u64 rateBV, .void), (.int .u64 tsBV, .void)] =
+        some [.ptr b (Int64.ofInt (off.toInt.toNat : Int)), .int .u64 burstBV, .int .u64 rateBV, .int .u64 tsBV] := by
+      rw [hoffEq]
+      unfold coerceCallArgs
+      have hu1 := castVal_u64_id_rl m u64sTy rfl burstBV
+      have hu2 := castVal_u64_id_rl m u64sTy rfl rateBV
+      have hu3 := castVal_u64_id_rl m tstampTy rfl tsBV
+      simp only [List.length_cons, List.length_nil, Bool.false_eq_true, ↓reduceIte,
+        List.zip_cons_cons, List.zip_nil_right, List.mapM, List.mapM.loop, List.reverse_cons, List.reverse_nil,
+        List.nil_append, List.cons_append, bind, Option.bind, pure, Pure.pure,
+        show castVal m (.ptr ratelimTy) (.ptr b off) = some (.ptr b off) from rfl, hu1, hu2, hu3]
+      rfl
+    let burst' := if burstBV.toNat < maxBurst.toNat then burstBV else maxBurst
+    have hwp_all : ∀ n, WP prog strict ngExtNoAlloc n s
+        (fun rv m' _ =>
+          PCMSt m' (RatelimFields prog.tags b off.toInt.toNat burst' rateBV burst' 0#64 tsBV)
+            (frameHalfPCM m (writes [.ptr b off])) ∧ rv = .void) := by
+      intro n
+      have hInitValid := PCMBodyValid.to_fnValid hfInit ⟨rfl, rfl, rfl⟩
+        (fun i => ratelim_init_body (n := i) L (hMinValid i) hpMin
+          (by rw [hstat, hgenv]; rfl) (henum _ (by decide))) n
+      have hsInit : PCMSt m ((ratelimInitSpec prog.tags).pre (b, off.toInt.toNat, burstBV, rateBV, tsBV)
+          [.ptr b (Int64.ofInt (off.toInt.toNat : Int)), .int .u64 burstBV, .int .u64 rateBV, .int .u64 tsBV])
+          (frameHalfPCM m (writes [.ptr b off])) :=
+        hsAny.intro_pure_left ⟨rfl, hlim⟩
+      refine wp_of_callState_void hd hInitValid rfl hco hsInit trivial ?_
+      intro rv m' os' hsPost _
+      obtain ⟨⟨rfl, _⟩, hs'⟩ := hsPost.elim_pure_left
+      exact ⟨hs', rfl⟩
+    obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
+    have hsafe := PCM.safe_of_safe_restrict hsafeR
+    have hterm := terminatesSafely_of_safe_call (fun s => s == "nghttp3_min_unsigned_long_int")
+      hd hfInit (by decide)
+      (by intro p hp; simp [ratelimTU_fn_nghttp3_ratelim_init] at hp; rcases hp with rfl | rfl | rfl | rfl <;> rfl)
+      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl))
+      (fun g hg => by simp at hg; subst hg; exact hctMin) hsafe
+    refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
+    obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
+    have hkept' : GlobalsKept os0.errnoBlk m0 m' := fun bx blkx hb0 hne hgk => by
+      have hnot : ¬ writes [.ptr b off] bx := by
+        rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+        exact hdisj bx hqb ⟨blkx, hb0, hne, hgk⟩
+      have hpres := kept bx blkx hb0 hne hgk
+      exact (hfr.1 bx (by simp [hpres]) hnot).trans hpres
+    obtain ⟨hrB', hrR', hrT', hrC', hrTs'⟩ := readNatField_of_ratelimFields L hlim hsPCM
+    rw [hoffEq] at hrB' hrR' hrT' hrC' hrTs'
+    refine ⟨fun h => absurd h (by decide), rfl, ?_, hfr, hkept'⟩
+    dsimp only [nghttp3_ratelim_init_contract]
+    refine ⟨⟨_, hrB'⟩, ⟨_, hrR'⟩, ⟨_, hrT'⟩, ⟨_, hrC'⟩, ⟨_, hrTs'⟩, ?_, ?_, ?_, ?_⟩
+    · intro v hv; rw [hrR'] at hv; cases hv; rfl
+    · intro v hv; rw [hrC'] at hv; cases hv; rfl
+    · intro v hv; rw [hrTs'] at hv; cases hv; rfl
+    · intro v1 hv1 v2 hv2; rw [hrT'] at hv1; rw [hrB'] at hv2; cases hv1; cases hv2; rfl
+  · -- 2. `nghttp3_ratelim_drain`
+    rcases args with _ | ⟨rArg, _ | ⟨nArg, _ | ⟨tsArg, _ | _⟩⟩⟩ <;> try cases hlen
+    obtain ⟨(reqBV : BitVec 64), rfl⟩ := hty u64sTy nArg (List.Mem.tail _ (List.Mem.head _))
+    obtain ⟨(newTsBV : BitVec 64), rfl⟩ := hty tstampTy tsArg (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
+    obtain ⟨⟨htc, hdisj⟩, ⟨⟨_, hrBn⟩, ⟨_, hrRn⟩, ⟨_, hrTn⟩, ⟨_, hrCn⟩, ⟨_, hrTsn⟩⟩, hmono⟩ := hpre
+    obtain ⟨b, off, burstBV, rfl, hrB, _⟩ := readField_u64_of_readNatField_rl L.hBurst rfl hrBn
+    obtain ⟨_, _, rateBV, heqR, hrR, _⟩ := readField_u64_of_readNatField_rl L.hRate rfl hrRn
+    injection heqR with h1 h2; subst h1 h2
+    obtain ⟨_, _, tokensBV, heqT, hrT, _⟩ := readField_u64_of_readNatField_rl L.hTokens rfl hrTn
+    injection heqT with h1 h2; subst h1 h2
+    obtain ⟨_, _, carryBV, heqC, hrC, _⟩ := readField_u64_of_readNatField_rl L.hCarry rfl hrCn
+    injection heqC with h1 h2; subst h1 h2
+    obtain ⟨_, _, tsBV, heqTs, hrTs, htsNat⟩ := readField_u64_of_readNatField_rl L.hTs rfl hrTsn
+    injection heqTs with h1 h2; subst h1 h2
+    have htsLe : tsBV.toNat ≤ newTsBV.toNat := by
+      have h := hmono _ hrTsn; rw [← htsNat] at h; exact h
+    have hallow : writes [.ptr b off] b := ⟨.ptr b off, List.Mem.head _, rfl⟩
+    obtain ⟨hlo, hlim, hsRL⟩ := ratelimFields_of_typedCell L hszR hallow htc hrB hrR hrT hrC hrTs
+    have hoffEq : Int64.ofInt (off.toInt.toNat : Int) = off := int64_ofInt_toInt_toNat hlo
+    have hcall : ∃ s, callState prog env m os "nghttp3_ratelim_drain"
+        [.ptr b off, .int .u64 reqBV, .int .u64 newTsBV] = some s := by
+      unfold callState; rw [hpDrain]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hd : stepDet prog strict s = some (.callFn "nghttp3_ratelim_drain"
+        (.fnPtr (.int .i32) [.ptr ratelimTy, u64sTy, tstampTy] false)
+        [(.ptr b off, .void), (.int .u64 reqBV, .void), (.int .u64 newTsBV, .void)]
+        [] .returnVal env [] m os (.stop (.int .i32))) := by
+      unfold callState at hcall; rw [hpDrain] at hcall; injection hcall with hs; subst hs; rfl
+    have hco : coerceCallArgs m [.ptr ratelimTy, u64sTy, tstampTy] false
+        [(.ptr b off, .void), (.int .u64 reqBV, .void), (.int .u64 newTsBV, .void)] =
+        some [.ptr b (Int64.ofInt (off.toInt.toNat : Int)), .int .u64 reqBV, .int .u64 newTsBV] := by
+      rw [hoffEq]
+      unfold coerceCallArgs
+      have hu1 := castVal_u64_id_rl m u64sTy rfl reqBV
+      have hu2 := castVal_u64_id_rl m tstampTy rfl newTsBV
+      simp only [List.length_cons, List.length_nil, Bool.false_eq_true, ↓reduceIte,
+        List.zip_cons_cons, List.zip_nil_right, List.mapM, List.mapM.loop, List.reverse_cons, List.reverse_nil,
+        List.nil_append, List.cons_append, bind, Option.bind, pure, Pure.pure,
+        show castVal m (.ptr ratelimTy) (.ptr b off) = some (.ptr b off) from rfl, hu1, hu2]
+      rfl
+    rcases hupd : ratelimUpdateModel burstBV rateBV tokensBV carryBV tsBV newTsBV with ⟨tok1, car1, ts1⟩
+    have hts1Eq : ts1 = newTsBV := by
+      unfold ratelimUpdateModel at hupd
+      by_cases he : newTsBV = tsBV
+      · simp only [he, ↓reduceIte] at hupd; cases hupd; exact he.symm
+      · simp only [he, ↓reduceIte] at hupd
+        split at hupd
+        · split at hupd <;> (cases hupd; rfl)
+        · cases hupd; rfl
+    let tokFin := if tok1.toNat < reqBV.toNat then tok1 else tok1 - reqBV
+    let retFin : BitVec 32 := if tok1.toNat < reqBV.toNat then -1#32 else 0#32
+    have hwp_all : ∀ n, WP prog strict ngExtNoAlloc n s
+        (fun rv m' _ =>
+          PCMSt m' (RatelimFields prog.tags b off.toInt.toNat burstBV rateBV tokFin car1 ts1)
+            (frameHalfPCM m (writes [.ptr b off])) ∧ rv = .int .i32 retFin) := by
+      intro n
+      have hDrainValid := PCMBodyValid.to_fnValid hfDrain ⟨rfl, rfl, rfl⟩
+        (fun i => ratelim_drain_body (n := i) L (hUpdValid i) hpUpd
+          (by rw [hstat, hgenv]; rfl) (henum _ (by decide))) n
+      have hsInit : PCMSt m ((ratelimDrainSpec prog.tags).pre
+          (b, off.toInt.toNat, burstBV, rateBV, tokensBV, carryBV, tsBV, reqBV, newTsBV)
+          [.ptr b (Int64.ofInt (off.toInt.toNat : Int)), .int .u64 reqBV, .int .u64 newTsBV])
+          (frameHalfPCM m (writes [.ptr b off])) :=
+        hsRL.intro_pure_left ⟨rfl, htsLe, hlim⟩
+      refine wp_of_callState_ret hd hDrainValid rfl hco hsInit trivial rfl ?_
+      intro rv m' os' hsPost _
+      dsimp only [ratelimDrainSpec] at hsPost
+      rw [hupd] at hsPost; dsimp only at hsPost
+      by_cases hlt : tok1.toNat < reqBV.toNat
+      · simp only [hlt, ↓reduceIte] at hsPost
+        obtain ⟨rfl, hs'⟩ := hsPost.elim_pure_left
+        exact ⟨.int .i32 (-1#32), castVal_i32_id_rl m' (-1#32), by simpa [tokFin, hlt] using hs', by simp [retFin, hlt]⟩
+      · simp only [hlt, ↓reduceIte] at hsPost
+        obtain ⟨rfl, hs'⟩ := hsPost.elim_pure_left
+        exact ⟨.int .i32 0#32, castVal_i32_id_rl m' 0#32, by simpa [tokFin, hlt] using hs', by simp [retFin, hlt]⟩
+    obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
+    have hsafe := PCM.safe_of_safe_restrict hsafeR
+    have hterm := terminatesSafely_of_safe_call (fun s => s == "ratelim_update")
+      hd hfDrain (by decide)
+      (by intro p hp; simp [ratelimTU_fn_nghttp3_ratelim_drain] at hp; rcases hp with rfl | rfl | rfl <;> rfl)
+      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
+      (fun g hg => henum g (by simp at hg; subst hg; rfl))
+      (fun g hg => by simp at hg; subst hg; exact hctUpd) hsafe
+    refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
+    obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
+    have hkept' : GlobalsKept os0.errnoBlk m0 m' := fun bx blkx hb0 hne hgk => by
+      have hnot : ¬ writes [.ptr b off] bx := by
+        rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+        exact hdisj bx hqb ⟨blkx, hb0, hne, hgk⟩
+      have hpres := kept bx blkx hb0 hne hgk
+      exact (hfr.1 bx (by simp [hpres]) hnot).trans hpres
+    obtain ⟨hrB', hrR', hrT', hrC', hrTs'⟩ := readNatField_of_ratelimFields L hlim hsPCM
+    rw [hoffEq] at hrB' hrR' hrT' hrC' hrTs'
+    rw [hts1Eq] at hrTs'
+    refine ⟨fun h => absurd h (by decide), ⟨retFin, rfl⟩, ?_, hfr, hkept'⟩
+    dsimp only [nghttp3_ratelim_drain_contract]
+    refine ⟨?_, ⟨_, hrB'⟩, ⟨_, hrR'⟩, ⟨_, hrT'⟩, ⟨_, hrC'⟩, ⟨_, hrTs'⟩, ?_⟩
+    · dsimp only [retFin]; split
+      · exact Or.inr (by decide)
+      · exact Or.inl (by decide)
+    · intro v hv; rw [hrTs'] at hv; cases hv; rfl
 
 end Nghttp3.Proof.Ratelim
