@@ -872,6 +872,24 @@ fn cache_manifest_confines_extra_files_before_copying() {
 
 #[cfg(unix)]
 #[test]
+fn cache_preserves_private_artifact_permissions() {
+    let temp = TempDirGuard::new("cache-permissions").unwrap();
+    let root = temp.path();
+    let model = root.join("private.lean");
+    let cache = root.join("cache");
+    let restore = root.join("restore");
+    let key = "a".repeat(64);
+    fs::write(&model, "private model").unwrap();
+    fs::set_permissions(&model, fs::Permissions::from_mode(0o600)).unwrap();
+    let meta = cache_store_unit(&cache, &key, &model, BTreeMap::new(), None).unwrap();
+    assert!(cache_restore_unit(&cache, &key, &restore, Path::new("u.lean"), false).unwrap().is_some());
+    for path in [meta.with_extension("lean"), restore.join("u.lean")] {
+        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn cache_rejects_links_in_cache_and_restore_paths() {
     use std::os::unix::fs::symlink;
     let temp = TempDirGuard::new("cache-links").unwrap();

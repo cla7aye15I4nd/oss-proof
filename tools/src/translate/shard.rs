@@ -35,24 +35,35 @@ pub fn save_json(path: &Path, value: &JsonValue) -> Result<(), String> {
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
     }
-    atomic_write(path, |file| file.write_all(to_pretty_string(value).as_bytes()))
+    atomic_write(path, None, |file| file.write_all(to_pretty_string(value).as_bytes()))
 }
 
 // Never open an existing temporary name for writing. Shared cache directories
 // can contain stale files or links, and destination files can have hard links.
 fn atomic_write(
     path: &Path,
+    permissions: Option<fs::Permissions>,
     write: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
 ) -> Result<(), String> {
+    let mut options = fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    if permissions.is_some() {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
     let (tmp, mut file) = loop {
         let tmp = atomic_tmp_path(path);
-        match fs::OpenOptions::new().create_new(true).write(true).open(&tmp) {
+        match options.open(&tmp) {
             Ok(file) => break (tmp, file),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("failed to create {}: {e}", tmp.display())),
         }
     };
-    let result = write(&mut file);
+    let result = write(&mut file).and_then(|()| match permissions {
+        Some(perms) => file.set_permissions(perms),
+        None => Ok(()),
+    });
     drop(file);
     let result = result.and_then(|()| fs::rename(&tmp, path));
     result.map_err(|e| {
@@ -64,7 +75,9 @@ fn atomic_write(
 pub(super) fn copy_artifact(src: &Path, dest: &Path) -> Result<(), String> {
     let mut input = fs::File::open(src)
         .map_err(|e| format!("failed to open {}: {e}", src.display()))?;
-    atomic_write(dest, |file| std::io::copy(&mut input, file).map(|_| ()))
+    let permissions = input.metadata()
+        .map_err(|e| format!("failed to inspect {}: {e}", src.display()))?.permissions();
+    atomic_write(dest, Some(permissions), |file| std::io::copy(&mut input, file).map(|_| ()))
 }
 
 pub fn read_json(path: &Path) -> Result<JsonValue, String> {
