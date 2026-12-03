@@ -20,6 +20,10 @@ A small translation unit, and for each of its functions the output of `pcm_infer
 - `guarded_next`: the same pointer tested against `NULL` first;
 - `get_count`, `set_count`, `tab2`, `count_addr`: a global scalar read and written, a literal
   index into a global `const` table, the address of a global;
+- `inner_y`, `set_inner_x`: a member of a struct member read and written (`p->in.y`,
+  `p->in.x = v`), whose cell is at the sum of the two offsets;
+- `is_on`, `set_on`, `both_on`, `flip`: `_Bool` objects (fields and the target of a
+  `_Bool *`), owned as bytes that hold 0 or 1 where they are read;
 
 and functions the inference must give up on, with the position it gives up at: a call
 (`call_ext`), a `_Bool` parameter (`flag_of`), a pointer merged at a join before it is
@@ -39,6 +43,22 @@ c_struct pt_s {
   int b;
   unsigned char c;
   struct pt_s * next;
+};
+
+c_struct in_s {
+  int x;
+  unsigned long y;
+};
+
+c_struct out_s {
+  int tag;
+  struct in_s in;
+};
+
+c_struct flag_s {
+  int n;
+  _Bool on;
+  _Bool seen;
 };
 
 c_proto int ext_fn(int x);
@@ -128,6 +148,32 @@ c_fn unsigned int tab2(void) {
 
 c_fn int * count_addr(void) {
   return &g_count;
+}
+
+c_fn unsigned long inner_y(const struct out_s * p) {
+  return p->in.y;
+}
+
+c_fn void set_inner_x(struct out_s * p, int v) {
+  p->in.x = v;
+}
+
+c_fn int is_on(const struct flag_s * p) {
+  return p->on;
+}
+
+c_fn void set_on(struct flag_s * p) {
+  p->on = 1;
+}
+
+c_fn int both_on(const struct flag_s * p) {
+  if (p->on && p->seen)
+    return p->n;
+  return 0;
+}
+
+c_fn void flip(_Bool * b) {
+  *b = !*b;
 }
 
 c_fn int flag_of(_Bool f) {
@@ -1286,6 +1332,480 @@ end
 /-- info: 'SepLogic.PCM.AutoInferTests.count_addr_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms count_addr_inferred
+
+/--
+info: PCM_INFERRED fn=inner_y atoms=1 runs=4
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `inner_y`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy
+  ghost := BlockId × Nat × Frac × BitVec 64
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy rv⌝
+
+theorem inner_y_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "y" = some (8, (.int .u64))) :
+    PCMBodyValid prog cfg ext n "inner_y" SepLogic.PCM.AutoInferTests.testTU_fn_inner_y (inner_y_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_inner_y
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `inner_y`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy
+  ghost := BlockId × Nat × Frac × BitVec 64
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy rv⌝
+
+theorem inner_y_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "y" = some (8, (.int .u64))) :
+    PCMBodyValid prog cfg ext n "inner_y" SepLogic.PCM.AutoInferTests.testTU_fn_inner_y (inner_y_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.inner_y_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms inner_y_inferred
+
+/--
+info: PCM_INFERRED fn=set_inner_x atoms=1 runs=5
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `set_inner_x`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy
+  ghost := BlockId × Nat × BitVec 32
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy rv⌝
+
+theorem set_inner_x_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "x" = some (0, (.int .i32))) :
+    PCMBodyValid prog cfg ext n "set_inner_x" SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x (set_inner_x_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_set_inner_x
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `set_inner_x`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy
+  ghost := BlockId × Nat × BitVec 32
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy rv⌝
+
+theorem set_inner_x_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "x" = some (0, (.int .i32))) :
+    PCMBodyValid prog cfg ext n "set_inner_x" SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x (set_inner_x_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.set_inner_x_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms set_inner_x_inferred
+
+/--
+info: PCM_INFERRED fn=is_on atoms=1 runs=3
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `is_on`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def is_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy
+  ghost := BlockId × Nat × Frac × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit ∧ g.2.2.2.toNat ≤ 1⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy rv⌝
+
+theorem is_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
+    PCMBodyValid prog cfg ext n "is_on" SepLogic.PCM.AutoInferTests.testTU_fn_is_on (is_on_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0, _hlim1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_is_on
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `is_on`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def is_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy
+  ghost := BlockId × Nat × Frac × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit ∧ g.2.2.2.toNat ≤ 1⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy rv⌝
+
+theorem is_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
+    PCMBodyValid prog cfg ext n "is_on" SepLogic.PCM.AutoInferTests.testTU_fn_is_on (is_on_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0, _hlim1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.is_on_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms is_on_inferred
+
+/--
+info: PCM_INFERRED fn=set_on atoms=1 runs=3
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `set_on`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def set_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy
+  ghost := BlockId × Nat
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 4 < ptrDiffLimit⌝ ∗
+    PointsToAny tags g.1 (g.2 + 4) (.int .u8)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy rv⌝
+
+theorem set_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
+    PCMBodyValid prog cfg ext n "set_on" SepLogic.PCM.AutoInferTests.testTU_fn_set_on (set_on_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_set_on
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `set_on`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def set_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy
+  ghost := BlockId × Nat
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 4 < ptrDiffLimit⌝ ∗
+    PointsToAny tags g.1 (g.2 + 4) (.int .u8)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy rv⌝
+
+theorem set_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
+    PCMBodyValid prog cfg ext n "set_on" SepLogic.PCM.AutoInferTests.testTU_fn_set_on (set_on_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.set_on_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms set_on_inferred
+
+/--
+info: PCM_INFERRED fn=both_on atoms=3 runs=7
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `both_on`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def both_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy
+  ghost := BlockId × Nat × Frac × BitVec 32 × BitVec 8 × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 5 < ptrDiffLimit ∧ g.2.2.2.2.1.toNat ≤ 1 ∧ g.2.2.2.2.2.toNat ≤ 1⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .i32) (.int .i32 g.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 5) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy rv⌝
+
+theorem both_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool))
+    (hfl1 : fieldLayout? prog.tags (.structTy "flag_s") "seen" = some (5, .bool))
+    (hfl2 : fieldLayout? prog.tags (.structTy "flag_s") "n" = some (0, (.int .i32))) :
+    PCMBodyValid prog cfg ext n "both_on" SepLogic.PCM.AutoInferTests.testTU_fn_both_on (both_on_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v2, v0, v1⟩
+  have ⟨⟨heq, _hlim0, _hlim1, _hlim2⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1 _hlim2
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_both_on
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `both_on`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def both_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy
+  ghost := BlockId × Nat × Frac × BitVec 32 × BitVec 8 × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 5 < ptrDiffLimit ∧ g.2.2.2.2.1.toNat ≤ 1 ∧ g.2.2.2.2.2.toNat ≤ 1⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .i32) (.int .i32 g.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 5) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy rv⌝
+
+theorem both_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool))
+    (hfl1 : fieldLayout? prog.tags (.structTy "flag_s") "seen" = some (5, .bool))
+    (hfl2 : fieldLayout? prog.tags (.structTy "flag_s") "n" = some (0, (.int .i32))) :
+    PCMBodyValid prog cfg ext n "both_on" SepLogic.PCM.AutoInferTests.testTU_fn_both_on (both_on_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v2, v0, v1⟩
+  have ⟨⟨heq, _hlim0, _hlim1, _hlim2⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1 _hlim2
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.both_on_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms both_on_inferred
+
+/--
+info: PCM_INFERRED fn=flip atoms=1 runs=3
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `flip`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def flip_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_flip.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy
+  ghost := BlockId × Nat × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.toNat ≤ 1⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy rv⌝
+
+theorem flip_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "flip" SepLogic.PCM.AutoInferTests.testTU_fn_flip (flip_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, v0⟩
+  have ⟨⟨heq, _hlim0, _hlim1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_flip
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `flip`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def flip_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_flip.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy
+  ghost := BlockId × Nat × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.toNat ≤ 1⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy rv⌝
+
+theorem flip_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "flip" SepLogic.PCM.AutoInferTests.testTU_fn_flip (flip_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, v0⟩
+  have ⟨⟨heq, _hlim0, _hlim1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.flip_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms flip_inferred
 
 /--
 info: PCM_INFER_FAILED fn=call_ext at=expr eval var under callFnF reason=call: Tactic `assumption` failed prog : C99.Prog cfg : C99.PointerConfig

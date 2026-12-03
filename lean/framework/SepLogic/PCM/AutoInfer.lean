@@ -27,7 +27,8 @@ an offset ghost `o` carries `o + (largest cell offset) < ptrDiffLimit`.
    lookup facts the theorem assumes. The text is elaborated as written.
 2. The proof runs `pcm_run`. Where a goal is stuck, the step is retried once with the frame
    solver watched: the atom it could not find in the current assertion is recorded. A missing
-   cell of a node is added (or its mode widened); a dereferenced value that is the ghost value
+   cell of a node is added (or its mode widened); a member of a struct lvalue read as a value
+   (`p->s.f`) adds the cell at the member's offset; a dereferenced value that is the ghost value
    of a pointer cell makes that cell's pointee a new node; a missing layout fact or enumeration
    constant is computed from the function's own translation unit (`<tu>.items`); a name that is
    a global or static variable of that unit becomes a global node; and the run starts again.
@@ -46,12 +47,15 @@ The new cell's mode follows the atom the step asked for: a read asks for `Points
 asked for and `any` if only a store was; a `read` cell that is stored to, or an `any` cell that is
 read before it is stored to, becomes `rw`.
 
-Not handled (the inference stops there): calls, loops, `_Bool` parameters and `_Bool` cells (the
-engine has no scalar kind for `_Bool`: `PCMBodyValid.enter` needs every parameter scalar and
-`PointsTo` encodes scalars only), bit-field members, struct members reached through `.`,
-non-scalar cells (a whole struct or array), an index that is not a literal, a pointer that is
-computed or merged at a join before it is dereferenced, and every side condition the
-single-step engine cannot discharge by itself.
+A `_Bool` object (a field, or the target of a `_Bool *`) is a cell of type `.int .u8` whose
+value, where it is read, is assumed to be 0 or 1 (`v.toNat ≤ 1`): the atoms hold scalars, and
+`_Bool` is not a scalar kind (`AutoStepExt.lean`).
+
+Not handled (the inference stops there): calls, loops, `_Bool` parameters
+(`PCMBodyValid.enter` needs every parameter scalar), bit-field members, non-scalar cells (a
+whole struct or array), an index that is not a literal, a pointer that is computed or merged at
+a join before it is dereferenced, and every side condition the single-step engine cannot
+discharge by itself.
 -/
 
 namespace SepLogic.PCM
@@ -205,6 +209,9 @@ structure Cell where
   mode : Mode
   /-- The node this pointer cell points into, if the body dereferences the pointer. -/
   pointee : Option Nat := none
+  /-- A `_Bool` object: owned as its byte (`ty` is `.int .u8`), and a value it holds is at
+  most 1 (`AutoStepExt.lean`). -/
+  isBool : Bool := false
   deriving Inhabited
 
 structure Layout where
@@ -328,6 +335,8 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
       lims := lims.push <|
         if mx == 0 then s!"{idx s!"o{d}"} < ptrDiffLimit"
         else s!"{idx s!"o{d}"} + {mx} < ptrDiffLimit"
+  for (ci, c) in cells do
+    if c.isBool && c.mode != .any then lims := lims.push s!"{idx s!"v{ci}"}.toNat ≤ 1"
   let pure := "⌜" ++ " ∧ ".intercalate (#[s!"args = [{", ".intercalate args.toList}]"] ++ lims).toList ++ "⌝"
   -- the atoms
   let mut atoms : Array String := #[]
@@ -451,6 +460,9 @@ structure ProbeStuck where
   /-- At `p->f`, the node `p` points into and the offset `k` of `p` (`.ptr b<d> (o<d> + k)`),
   if it is a node's pointer. -/
   arrowNode? : Option (Nat × Nat) := none
+  /-- At `s.f` read as a value, with the struct lvalue `s` at offset `k` of node `d`: `(d, k)`.
+  The cell read is at `k` plus the member's offset. -/
+  memberRead? : Option (Nat × Nat) := none
   /-- The pointer being dereferenced is not `.ptr b<d> _` of a node's block. -/
   foreignPtr : Bool := false
   /-- The cell `(node, offset)` that holds that pointer in the current assertion, if any. -/
@@ -568,37 +580,74 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
               if let some ptyV ← (try some <$> evalCTy pty catch _ => pure none) then
                 if let .ptr sty := C99.CTy.unqual ptyV then
                   res := { res with arrow? := some (C99.CTy.unqual sty, fld) }
+      -- a member of a struct lvalue (`s.f`, `p->s.f`): its layout fact, and for a read its cell
+      if fs.isAppOfArity ``List.cons 3 && er.isAppOfArity ``C99.Sem.ExprRes.lval 3 then
+        let f := fs.getAppArgs[1]!.consumeMData
+        if f.isAppOfArity ``C99.Sem.ExprFrame.memberF 2 then
+          if let some fld := (Seg.strArgs f)[0]? then
+            let sty ← instantiateMVars er.getAppArgs[2]!
+            if !sty.hasMVar && !sty.hasFVar then
+              if let some styV ← (try some <$> evalCTy sty catch _ => pure none) then
+                res := { res with arrow? := some (C99.CTy.unqual styV, fld) }
+            let b := (← instantiateMVars er.getAppArgs[0]!).consumeMData
+            if b.isFVar then
+              if let some d := nodeOfBlock? (← b.fvarId!.getUserName) then
+                if let some k ← ptrOffset? d er.getAppArgs[1]! then
+                  res := { res with arrowNode? := some (d, k) }
+                  if f.getAppArgs[0]!.consumeMData.isConstOf ``C99.Sem.Want.rval then
+                    res := { res with memberRead? := some (d, k) }
       if fs.isAppOfArity ``List.cons 3 then
         let f := fs.getAppArgs[1]!.consumeMData
         if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF then
           let base := f.getAppArgs[1]!
           if !(← isNodePtr base) then res ← foreign res base
-  -- retry the step with the frame solver watched
-  misses.set #[]
-  let s ← saveState
-  let err ← try
-      recording.set true
-      let g' ← Seg.promoteFieldFacts g
-      setGoals [g']
-      let before := (← Core.getMessageLog).toList.length
-      Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← `(tactic| pcm_step))
-      -- a step can succeed while a nested side proof logs its error
-      let logged := (← Core.getMessageLog).toList.drop before |>.filter (·.severity == .error)
-      match logged with
-      | m :: _ => pure s!"the step logs: {← m.data.toString}"
-      | [] => pure "the step succeeded when retried"
-    catch e => e.toMessageData.toString
-    finally recording.set false
-  s.restore
+  -- retry the step with the frame solver watched, once with each stepper: `none` when the
+  -- step succeeds, else its error and the cells it asked for
+  let watched (tac : TSyntax `tactic) :
+      TacticM (Option (String × Array (Nat × Nat × C99.CTy × Name))) := do
+    misses.set #[]
+    let s ← saveState
+    let err ← try
+        recording.set true
+        let g' ← Seg.promoteFieldFacts g
+        setGoals [g']
+        let before := (← Core.getMessageLog).toList.length
+        Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic tac
+        -- a step can succeed while a nested side proof logs its error
+        let logged := (← Core.getMessageLog).toList.drop before |>.filter (·.severity == .error)
+        match logged with
+        | m :: _ => pure (some s!"the step logs: {← m.data.toString}")
+        | [] => pure none
+      catch e => pure (some (← e.toMessageData.toString))
+      finally recording.set false
+    s.restore
+    let some err := err | return none
+    let mut cells : Array (Nat × Nat × C99.CTy × Name) := #[]
+    for m in ← misses.get do
+      let some b := m.block | continue
+      let some d := nodeOfBlock? b | continue
+      let some k ← offsetOf? d m.off | continue
+      let ty ← instantiateMVars m.ty
+      if ty.hasMVar || ty.hasFVar then continue
+      let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
+      cells := cells.push (d, k, cty, m.head)
+    return some (err, cells)
+  let some (_, extCells) ← watched (← `(tactic| pcm_step_ext))
+    | return { res with stepError := "the step succeeded when retried" }
+  let some (err, stepCells) ← watched (← `(tactic| pcm_step))
+    | return { res with stepError := "the step succeeded when retried" }
+  -- `pcm_step` asks for a cell with the declared type of the object, so its requests are the
+  -- ones to follow. An alternative of `pcm_step_ext` that does not apply may have asked for a
+  -- byte before it failed: its requests count where `pcm_step` asks for a `_Bool` (which
+  -- only `pcm_step_ext` reads and writes), and where `pcm_step` asks for nothing.
+  let isBoolTy (t : C99.CTy) : Bool := C99.CTy.unqual t matches .bool
   let mut cells : Array (Nat × Nat × C99.CTy × Name) := #[]
-  for m in ← misses.get do
-    let some b := m.block | continue
-    let some d := nodeOfBlock? b | continue
-    let some k ← offsetOf? d m.off | continue
-    let ty ← instantiateMVars m.ty
-    if ty.hasMVar || ty.hasFVar then continue
-    let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
-    cells := cells.push (d, k, cty, m.head)
+  if stepCells.isEmpty then cells := extCells
+  else
+    for c in stepCells do
+      if isBoolTy c.2.2.1 then
+        cells := cells ++ extCells.filter fun e => e.1 == c.1 && e.2.1 == c.2.1 && !isBoolTy e.2.2.1
+      cells := cells.push c
   return { res with stepError := err, cells }
 
 /-- Run after `pcm_run` by the inference: closes the goals the weak postcondition leaves and
@@ -697,18 +746,26 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
               nodes := fp.nodes.push (.pointee ci)
               cells := fp.cells.set! ci { c with pointee := some d } }
     return .error (classify st)
-  let found := st.cells
+  -- A `_Bool` object is owned as its byte. The rules for `_Bool` ask for the byte, the
+  -- general rules for a cell of type `_Bool` that no atom can be: such a miss says that the
+  -- object is a `_Bool`, and counts as a request only when it is the only one.
+  let isBoolTy (t : C99.CTy) : Bool := C99.CTy.unqual t matches .bool
+  let boolAt (i k : Nat) : Bool := st.cells.any fun (i', k', t, _) => i' == i && k' == k && isBoolTy t
+  let bytes := st.cells.filter fun (_, _, t, _) => !isBoolTy t
+  let found := if bytes.isEmpty then st.cells else bytes
   if let some (i, k, cty, _) := found[0]? then
     if let .bitField .. := C99.CTy.unqual cty then
       return .error s!"bit-field member (offset {k} of node {i}): the cell atoms hold scalars only"
-    if let .bool := C99.CTy.unqual cty then
-      return .error s!"_Bool cell (offset {k} of node {i}): no scalar kind for _Bool, so no PointsTo atom"
+    let isBool := boolAt i k
+    let cty := if isBoolTy cty then C99.CTy.int .u8 else cty
     if C99.Logic.scalarKind? cty matches none then
       return .error s!"cell of non-scalar type {ctySrc cty} (offset {k} of node {i})"
     let heads := (found.filter fun (i', k', _, _) => i' == i && k' == k).map (·.2.2.2)
     match fp.cells.findIdx? (fun c => c.node == i && c.off == k) with
     | some ci =>
       let c := fp.cells[ci]!
+      if isBool && !c.isBool then
+        return .ok { fp with cells := fp.cells.set! ci { c with isBool := true } }
       if !(c.ty == cty) && !(C99.CTy.unqual c.ty == C99.CTy.unqual cty) then
         return .error s!"cell at offset {k} of node {i} needed with two types"
       let widen := match c.mode with
@@ -725,10 +782,28 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
         if heads.contains ``SepLogic.PCM.PointsTo then Mode.read
         else if heads.contains ``SepLogic.PCM.PointsToAny then Mode.any
         else Mode.rw
-      return .ok { fp with cells := fp.cells.push { node := i, off := k, ty := cty, mode } }
+      return .ok { fp with cells := fp.cells.push { node := i, off := k, ty := cty, mode, isBool } }
   -- a layout fact
   if let some (sty, fld) := st.arrow? then
     if let some l := fp.layouts.find? (fun l => l.sty == sty && l.field == fld) then
+      -- a member read as a value: its cell, unless the member is an array (which decays)
+      if let some (d, k) := st.memberRead? then
+        if !(C99.CTy.unqual l.fty matches .array ..) then
+          if let .bitField .. := C99.CTy.unqual l.fty then
+            return .error s!"bit-field member (offset {k + l.off} of node {d}): the cell atoms hold scalars only"
+          let isBool := C99.CTy.unqual l.fty matches .bool
+          let fty := if isBool then C99.CTy.int .u8 else l.fty
+          if C99.Logic.scalarKind? fty matches none then
+            return .error s!"cell of non-scalar type {ctySrc l.fty} (offset {k + l.off} of node {d})"
+          match fp.cells.findIdx? (fun c => c.node == d && c.off == k + l.off) with
+          | none =>
+            return .ok { fp with
+              cells := fp.cells.push
+                { node := d, off := k + l.off, ty := fty, mode := .read, isBool } }
+          | some ci =>
+            let c := fp.cells[ci]!
+            if c.mode == .any then
+              return .ok { fp with cells := fp.cells.set! ci { c with mode := .rw } }
       -- the field's offset must be in reach of the node's pointer
       if let some (d, k) := st.arrowNode? then
         if hasOffsetNode fp d && !fp.reach.contains (d, k + l.off) &&
