@@ -3424,6 +3424,17 @@ c_fn static size_t FASTCOVER_ctx_init(FASTCOVER_ctx_t * ctx, const void * sample
   const size_t testSamplesSize = splitPoint < __c_flt "1.0" ? COVER_sum(samplesSizes + nbTrainSamples, nbTestSamples) : totalSamplesSize;
   const size_t readLength = ((d) > ((sizeof(U64))) ? (d) : ((sizeof(U64))));
   ctx->displayLevel = displayLevel;
+  if (f == 0 || f > 31) {
+    if (displayLevel >= 1) {
+      {
+        fprintf(stderr, "Total f is out of range\x0a");
+        fflush(stderr);
+      }
+      ;
+    }
+    ;
+    return ((size_t)-ZSTD_error_parameter_outOfBound);
+  }
   if (totalSamplesSize < readLength || totalSamplesSize >= (size_t)((sizeof(size_t)) == 8 ? ((unsigned int)-1) : ((unsigned int)1 * (1U << 30)))) {
     if (displayLevel >= 1) {
       {
@@ -3748,22 +3759,28 @@ c_fn size_t ZDICT_trainFromBuffer_fastCover(void * dictBuffer, size_t dictBuffer
   ;
   {
     U16 * segmentFreqs = (U16 *)calloc(((U64)1 << parameters.f), (sizeof(U16)));
-    const size_t tail = FASTCOVER_buildDictionary(&ctx, ctx.freqs, dictBuffer, dictBufferCapacity, coverParams, segmentFreqs);
-    const unsigned int nbFinalizeSamples = (unsigned int)(ctx.nbTrainSamples * ctx.accelParams.finalize / 100);
-    const size_t dictionarySize = ZDICT_finalizeDictionary(dict, dictBufferCapacity, dict + tail, dictBufferCapacity - tail, samplesBuffer, samplesSizes, nbFinalizeSamples, coverParams.zParams);
-    if (!ERR_isError(dictionarySize)) {
-      if (displayLevel >= 2) {
-        {
-          fprintf(stderr, "Constructed dictionary of size %u\x0a", (unsigned int)dictionarySize);
-          fflush(stderr);
+    if (!segmentFreqs) {
+      FASTCOVER_ctx_destroy(&ctx);
+      return ((size_t)-ZSTD_error_memory_allocation);
+    }
+    {
+      const size_t tail = FASTCOVER_buildDictionary(&ctx, ctx.freqs, dictBuffer, dictBufferCapacity, coverParams, segmentFreqs);
+      const unsigned int nbFinalizeSamples = (unsigned int)(ctx.nbTrainSamples * ctx.accelParams.finalize / 100);
+      const size_t dictionarySize = ZDICT_finalizeDictionary(dict, dictBufferCapacity, dict + tail, dictBufferCapacity - tail, samplesBuffer, samplesSizes, nbFinalizeSamples, coverParams.zParams);
+      if (!ERR_isError(dictionarySize)) {
+        if (displayLevel >= 2) {
+          {
+            fprintf(stderr, "Constructed dictionary of size %u\x0a", (unsigned int)dictionarySize);
+            fflush(stderr);
+          }
+          ;
         }
         ;
       }
-      ;
+      FASTCOVER_ctx_destroy(&ctx);
+      free(segmentFreqs);
+      return dictionarySize;
     }
-    FASTCOVER_ctx_destroy(&ctx);
-    free(segmentFreqs);
-    return dictionarySize;
   }
 }
 
@@ -3785,6 +3802,7 @@ c_fn size_t ZDICT_optimizeTrainFromBuffer_fastCover(void * dictBuffer, size_t di
   const int displayLevel = (int)parameters->zParams.notificationLevel;
   unsigned int iteration = 1;
   unsigned int d;
+  U64 k64;
   unsigned int k;
   COVER_best_t best;
   POOL_ctx * pool = 0;
@@ -3805,6 +3823,28 @@ c_fn size_t ZDICT_optimizeTrainFromBuffer_fastCover(void * dictBuffer, size_t di
     if (displayLevel >= 1) {
       {
         fprintf(stderr, "Incorrect accel\x0a");
+        fflush(stderr);
+      }
+      ;
+    }
+    ;
+    return ((size_t)-ZSTD_error_parameter_outOfBound);
+  }
+  if (f == 0 || f > 31) {
+    if (displayLevel >= 1) {
+      {
+        fprintf(stderr, "Incorrect f\x0a");
+        fflush(stderr);
+      }
+      ;
+    }
+    ;
+    return ((size_t)-ZSTD_error_parameter_outOfBound);
+  }
+  if ((kMinD != 6 && kMinD != 8) || (kMaxD != 6 && kMaxD != 8)) {
+    if (displayLevel >= 1) {
+      {
+        fprintf(stderr, "Incorrect d\x0a");
         fflush(stderr);
       }
       ;
@@ -3894,8 +3934,9 @@ c_fn size_t ZDICT_optimizeTrainFromBuffer_fastCover(void * dictBuffer, size_t di
       COVER_warnOnSmallCorpus(dictBufferCapacity, ctx.nbDmers, displayLevel);
       warned = 1;
     }
-    for (k = kMinK; k <= kMaxK; k += kStepSize) {
+    for (k64 = kMinK; k64 <= kMaxK; k64 += kStepSize) {
       FASTCOVER_tryParameters_data_t * data = (FASTCOVER_tryParameters_data_t *)malloc((sizeof(FASTCOVER_tryParameters_data_t)));
+      k = (unsigned int)k64;
       if (displayLevel >= 3) {
         {
           fprintf(stderr, "k=%u\x0a", k);

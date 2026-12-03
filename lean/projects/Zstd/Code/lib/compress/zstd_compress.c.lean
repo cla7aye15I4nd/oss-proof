@@ -5691,26 +5691,26 @@ c_fn size_t ZSTD_CCtx_loadDictionary_advanced(ZSTD_CCtx * cctx, const void * dic
   ZSTD_clearAllDicts(cctx);
   if (dict == 0 || dictSize == 0)
     return 0;
+  do {
+    if (cctx->staticSize) {
+      do {
+      } while (0);
+      do {
+        if (0) {
+          _force_has_format_string("static CCtx can't allocate for an internal dictionary");
+        }
+      } while (0);
+      do {
+      } while (0);
+      do {
+      } while (0);
+      return ((size_t)-ZSTD_error_memory_allocation);
+    }
+  } while (0);
   if (dictLoadMethod == ZSTD_dlm_byRef) {
     cctx->localDict.dict = dict;
   } else {
     void * dictBuffer;
-    do {
-      if (cctx->staticSize) {
-        do {
-        } while (0);
-        do {
-          if (0) {
-            _force_has_format_string("static CCtx can't allocate for an internal copy of dictionary");
-          }
-        } while (0);
-        do {
-        } while (0);
-        do {
-        } while (0);
-        return ((size_t)-ZSTD_error_memory_allocation);
-      }
-    } while (0);
     dictBuffer = ZSTD_customMalloc(dictSize, cctx->customMem);
     do {
       if (dictBuffer == 0) {
@@ -7805,6 +7805,8 @@ c_fn size_t ZSTD_generateSequences(ZSTD_CCtx * zc, ZSTD_Sequence * outSeqs, size
   zc->seqCollector = seqCollector;
   {
     const size_t ret = ZSTD_compress2(zc, dst, dstCapacity, src, srcSize);
+    const size_t seqIndex = zc->seqCollector.seqIndex;
+    __builtin_memset((&zc->seqCollector), (0), ((sizeof((zc->seqCollector)))));
     ZSTD_customFree(dst, ZSTD_defaultCMem);
     do {
       const size_t err_code = (ret);
@@ -7823,9 +7825,9 @@ c_fn size_t ZSTD_generateSequences(ZSTD_CCtx * zc, ZSTD_Sequence * outSeqs, size
         return err_code;
       }
     } while (0);
+    ((void)0);
+    return seqIndex;
   }
-  ((void)0);
-  return zc->seqCollector.seqIndex;
 }
 
 c_fn size_t ZSTD_mergeBlockDelimiters(ZSTD_Sequence * sequences, size_t seqsSize) {
@@ -11703,12 +11705,12 @@ c_fn size_t ZSTD_compress2(ZSTD_CCtx * cctx, void * dst, size_t dstCapacity, con
   }
 }
 
-c_fn static size_t ZSTD_validateSequence(U32 offBase, U32 matchLength, U32 minMatch, size_t posInSrc, U32 windowLog, size_t dictSize, int useSequenceProducer) {
+c_fn static size_t ZSTD_validateSequence(U32 rawOffset, U32 matchLength, U32 minMatch, size_t posInSrc, U32 windowLog, size_t dictSize, int useSequenceProducer) {
   const U32 windowSize = 1U << windowLog;
   const size_t offsetBound = posInSrc > windowSize ? (size_t)windowSize : posInSrc + (size_t)dictSize;
   const size_t matchLenLowerBound = (minMatch == 3 || useSequenceProducer) ? 3 : 4;
   do {
-    if (offBase > (((void)0), offsetBound + 3)) {
+    if (rawOffset == 0 || (size_t)rawOffset > offsetBound || rawOffset > ((U32)(-1) - 3)) {
       do {
       } while (0);
       do {
@@ -11780,20 +11782,12 @@ c_fn static size_t ZSTD_transferSequences_wBlockDelim(ZSTD_CCtx * cctx, ZSTD_Seq
   for (; idx < inSeqsSize && (inSeqs[idx].matchLength != 0 || inSeqs[idx].offset != 0); ++idx) {
     const U32 litLength = inSeqs[idx].litLength;
     const U32 matchLength = inSeqs[idx].matchLength;
+    const U32 rawOffset = inSeqs[idx].offset;
     U32 offBase;
-    if (externalRepSearch == ZSTD_ps_disable) {
-      offBase = (((void)0), inSeqs[idx].offset + 3);
-    } else {
-      const U32 ll0 = (litLength == 0);
-      offBase = ZSTD_finalizeOffBase(inSeqs[idx].offset, updatedRepcodes.rep, ll0);
-      ZSTD_updateRep(updatedRepcodes.rep, offBase, ll0);
-    }
-    do {
-    } while (0);
     if (cctx->appliedParams.validateSequences) {
-      seqPos->posInSrc += litLength + matchLength;
+      seqPos->posInSrc += (size_t)litLength + matchLength;
       do {
-        const size_t err_code = (ZSTD_validateSequence(offBase, matchLength, cctx->appliedParams.cParams.minMatch, seqPos->posInSrc, cctx->appliedParams.cParams.windowLog, dictSize, ZSTD_hasExtSeqProd(&cctx->appliedParams)));
+        const size_t err_code = (ZSTD_validateSequence(rawOffset, matchLength, cctx->appliedParams.cParams.minMatch, seqPos->posInSrc, cctx->appliedParams.cParams.windowLog, dictSize, ZSTD_hasExtSeqProd(&cctx->appliedParams)));
         if (ERR_isError(err_code)) {
           do {
           } while (0);
@@ -11810,6 +11804,15 @@ c_fn static size_t ZSTD_transferSequences_wBlockDelim(ZSTD_CCtx * cctx, ZSTD_Seq
         }
       } while (0);
     }
+    if (externalRepSearch == ZSTD_ps_disable) {
+      offBase = (((void)0), rawOffset + 3);
+    } else {
+      const U32 ll0 = (litLength == 0);
+      offBase = ZSTD_finalizeOffBase(rawOffset, updatedRepcodes.rep, ll0);
+      ZSTD_updateRep(updatedRepcodes.rep, offBase, ll0);
+    }
+    do {
+    } while (0);
     do {
       if (idx - seqPos->idx >= cctx->seqStore.maxNbSeq) {
         do {
@@ -11962,15 +11965,10 @@ c_fn static size_t ZSTD_transferSequences_noDelim(ZSTD_CCtx * cctx, ZSTD_Sequenc
       }
     }
     ((void)0);
-    {
-      const U32 ll0 = (litLength == 0);
-      offBase = ZSTD_finalizeOffBase(rawOffset, updatedRepcodes.rep, ll0);
-      ZSTD_updateRep(updatedRepcodes.rep, offBase, ll0);
-    }
     if (cctx->appliedParams.validateSequences) {
-      seqPos->posInSrc += litLength + matchLength;
+      seqPos->posInSrc += (size_t)litLength + matchLength;
       do {
-        const size_t err_code = (ZSTD_validateSequence(offBase, matchLength, cctx->appliedParams.cParams.minMatch, seqPos->posInSrc, cctx->appliedParams.cParams.windowLog, dictSize, ZSTD_hasExtSeqProd(&cctx->appliedParams)));
+        const size_t err_code = (ZSTD_validateSequence(rawOffset, matchLength, cctx->appliedParams.cParams.minMatch, seqPos->posInSrc, cctx->appliedParams.cParams.windowLog, dictSize, ZSTD_hasExtSeqProd(&cctx->appliedParams)));
         if (ERR_isError(err_code)) {
           do {
           } while (0);
@@ -11986,6 +11984,11 @@ c_fn static size_t ZSTD_transferSequences_noDelim(ZSTD_CCtx * cctx, ZSTD_Sequenc
           return err_code;
         }
       } while (0);
+    }
+    {
+      const U32 ll0 = (litLength == 0);
+      offBase = ZSTD_finalizeOffBase(rawOffset, updatedRepcodes.rep, ll0);
+      ZSTD_updateRep(updatedRepcodes.rep, offBase, ll0);
     }
     do {
     } while (0);

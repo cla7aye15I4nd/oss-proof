@@ -1,7 +1,7 @@
-From 331f79e501149c12e4311b0b71285fa72acb2c49 Mon Sep 17 00:00:00 2001
+From b082abbc2e4a56c4283767e31a3ea4a6ac472733 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 00:10:22 -0800
-Subject: [PATCH 1/4] decompress: avoid before-start pointer arithmetic in
+Subject: [PATCH 01/10] decompress: avoid before-start pointer arithmetic in
  ZSTD_overlapCopy8
 
 When `*ip` begins near the start of the output buffer and `offset < 8`,
@@ -39,10 +39,10 @@ index a779bd5..0d4cbce 100644
 2.53.0
 
 
-From 5a91163c7ae76a5e00ffe6e22d2dfe09fd1fe4e1 Mon Sep 17 00:00:00 2001
+From 803d74bb75a84d074e9b0a0181ae358ae2fb8a26 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 01:01:05 -0800
-Subject: [PATCH 2/4] dictBuilder: avoid NULL+1 on allocation failure in
+Subject: [PATCH 02/10] dictBuilder: avoid NULL+1 on allocation failure in
  ZDICT_trainBuffer_legacy
 
 In ZDICT_trainBuffer_legacy() (called by ZDICT_trainFromBuffer_legacy()),
@@ -80,10 +80,10 @@ index befa616..d46a578 100644
 2.53.0
 
 
-From b604231a8a848b91b8c3a2e8cce20c349bb588d3 Mon Sep 17 00:00:00 2001
+From 1d9ea741c1d6b0caea3e88921d6bc702c54c0b52 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 01:01:05 -0800
-Subject: [PATCH 3/4] dictBuilder/cover: guard COVER_map_init shift bounds
+Subject: [PATCH 03/10] dictBuilder/cover: guard COVER_map_init shift bounds
 
 COVER_map_init() shifted (U32)1 by ZSTD_highbit32(size) + 2 without
 rejecting size == 0 or size >= (1U << 30). Calling public
@@ -118,10 +118,10 @@ index 9210526..fe1d276 100644
 2.53.0
 
 
-From caaa8fa4c9faed31efc3fbec6767940de6d19f36 Mon Sep 17 00:00:00 2001
+From e9cd84c1286adb288049aaae05c911aea38be286 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Thu, 3 Dec 2026 01:01:05 -0800
-Subject: [PATCH 4/4] dictBuilder/zdict: clamp proposedSelectivity shift in
+Subject: [PATCH 04/10] dictBuilder/zdict: clamp proposedSelectivity shift in
  legacy trainer
 
 In ZDICT_trainFromBuffer_unsafe_legacy() (called by public
@@ -150,6 +150,556 @@ index d46a578..fc258c0 100644
              DISPLAYLEVEL(2, "!  note : calculated dictionary significantly larger than requested (%u > %u) \n", dictContentSize, (unsigned)maxDictSize);
              DISPLAYLEVEL(2, "!  consider increasing dictionary size, or produce denser dictionary (-s%u) \n", proposedSelectivity);
              DISPLAYLEVEL(2, "!  always test dictionary efficiency on real samples \n");
+-- 
+2.53.0
+
+
+From ca0d0dbecdfadb79ca0225411d90a190ece1bf00 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:28:58 -0800
+Subject: [PATCH 05/10] dictBuilder/fastcover: validate f/d bounds, k loop, and
+ segmentFreqs OOM
+
+In ZDICT_optimizeTrainFromBuffer_fastCover(), parameters->f was not checked against [1, FASTCOVER_MAX_F] before calling FASTCOVER_ctx_init(), causing shift-exponent undefined behavior in ((U64)1 << f) when f >= 64 (and oversized shift/allocation for f > 31). Similarly, d was not checked against {6, 8} (allowing unsigned wraparound in d += 2) and k += kStepSize could wrap at UINT_MAX. Also check calloc() for NULL in ZDICT_trainFromBuffer_fastCover() before passing segmentFreqs to FASTCOVER_buildDictionary().
+---
+ lib/dictBuilder/fastcover.c | 22 +++++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/lib/dictBuilder/fastcover.c b/lib/dictBuilder/fastcover.c
+index f59170e..fa39b1d 100644
+--- a/lib/dictBuilder/fastcover.c
++++ b/lib/dictBuilder/fastcover.c
+@@ -321,6 +321,10 @@ FASTCOVER_ctx_init(FASTCOVER_ctx_t* ctx,
+     ctx->displayLevel = displayLevel;
+ 
+     /* Checks */
++    if (f == 0 || f > FASTCOVER_MAX_F) {
++        DISPLAYLEVEL(1, "Total f is out of range\n");
++        return ERROR(parameter_outOfBound);
++    }
+     if (totalSamplesSize < readLength ||
+         totalSamplesSize >= (size_t)FASTCOVER_MAX_SAMPLES_SIZE) {
+         DISPLAYLEVEL(1, "Total samples size is too large (%u MB), maximum size is %u MB\n",
+@@ -602,6 +606,11 @@ ZDICT_trainFromBuffer_fastCover(void* dictBuffer, size_t dictBufferCapacity,
+     {
+       /* Initialize array to keep track of frequency of dmer within activeSegment */
+       U16* segmentFreqs = (U16 *)calloc(((U64)1 << parameters.f), sizeof(U16));
++      if (!segmentFreqs) {
++        FASTCOVER_ctx_destroy(&ctx);
++        return ERROR(memory_allocation);
++      }
++      {
+       const size_t tail = FASTCOVER_buildDictionary(&ctx, ctx.freqs, dictBuffer,
+                                                 dictBufferCapacity, coverParams, segmentFreqs);
+       const unsigned nbFinalizeSamples = (unsigned)(ctx.nbTrainSamples * ctx.accelParams.finalize / 100);
+@@ -615,6 +624,7 @@ ZDICT_trainFromBuffer_fastCover(void* dictBuffer, size_t dictBufferCapacity,
+       FASTCOVER_ctx_destroy(&ctx);
+       free(segmentFreqs);
+       return dictionarySize;
++      }
+     }
+ }
+ 
+@@ -647,6 +657,7 @@ ZDICT_optimizeTrainFromBuffer_fastCover(
+     const int displayLevel = (int)parameters->zParams.notificationLevel;
+     unsigned iteration = 1;
+     unsigned d;
++    U64 k64;
+     unsigned k;
+     COVER_best_t best;
+     POOL_ctx *pool = NULL;
+@@ -661,6 +672,14 @@ ZDICT_optimizeTrainFromBuffer_fastCover(
+       DISPLAYLEVEL(1, "Incorrect accel\n");
+       return ERROR(parameter_outOfBound);
+     }
++    if (f == 0 || f > FASTCOVER_MAX_F) {
++      DISPLAYLEVEL(1, "Incorrect f\n");
++      return ERROR(parameter_outOfBound);
++    }
++    if ((kMinD != 6 && kMinD != 8) || (kMaxD != 6 && kMaxD != 8)) {
++      DISPLAYLEVEL(1, "Incorrect d\n");
++      return ERROR(parameter_outOfBound);
++    }
+     if (kMinK < kMaxD || kMaxK < kMinK) {
+       DISPLAYLEVEL(1, "Incorrect k\n");
+       return ERROR(parameter_outOfBound);
+@@ -707,10 +726,11 @@ ZDICT_optimizeTrainFromBuffer_fastCover(
+         warned = 1;
+       }
+       /* Loop through k reusing the same context */
+-      for (k = kMinK; k <= kMaxK; k += kStepSize) {
++      for (k64 = kMinK; k64 <= kMaxK; k64 += kStepSize) {
+         /* Prepare the arguments */
+         FASTCOVER_tryParameters_data_t *data = (FASTCOVER_tryParameters_data_t *)malloc(
+             sizeof(FASTCOVER_tryParameters_data_t));
++        k = (unsigned)k64;
+         DISPLAYLEVEL(3, "k=%u\n", k);
+         if (!data) {
+           DISPLAYLEVEL(1, "Failed to allocate parameters\n");
+-- 
+2.53.0
+
+
+From 58d457ea538e8a3eb00a1295435be3a9949034ce Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:29:29 -0800
+Subject: [PATCH 06/10] compress: validate raw sequence offset before
+ OFFSET_TO_OFFBASE and ZSTD_updateRep
+
+In ZSTD_transferSequences_wBlockDelim() and ZSTD_transferSequences_noDelim(), ZSTD_finalizeOffBase() and ZSTD_updateRep() ran before ZSTD_validateSequence(). When ZSTD_compressSequences() is called with ZSTD_c_validateSequences=1 and an invalid offset such as 0xFFFFFFFD, OFFSET_TO_OFFBASE(rawOffset) wraps in U32 to 0, causing ZSTD_updateRep() to index rep[0 - 1] (out-of-bounds read SEGV). Values 0xFFFFFFFE, 0xFFFFFFFF, and 0 likewise wrap into repcode offBase values and bypass validation.
+
+Validate the raw offset (0 < rawOffset <= offsetBound and rawOffset <= UINT32_MAX - ZSTD_REP_NUM) inside ZSTD_validateSequence() before computing offBase or updating repcodes.
+---
+ lib/compress/zstd_compress.c | 41 +++++++++++++++++++-----------------
+ 1 file changed, 22 insertions(+), 19 deletions(-)
+
+diff --git a/lib/compress/zstd_compress.c b/lib/compress/zstd_compress.c
+index e1f7ab0..2fc5e70 100644
+--- a/lib/compress/zstd_compress.c
++++ b/lib/compress/zstd_compress.c
+@@ -6652,11 +6652,11 @@ size_t ZSTD_compress2(ZSTD_CCtx* cctx,
+ }
+ 
+ /* ZSTD_validateSequence() :
+- * @offBase : must use the format required by ZSTD_storeSeq()
++ * @rawOffset : raw match offset (must be > 0 and <= offsetBound)
+  * @returns a ZSTD error code if sequence is not valid
+  */
+ static size_t
+-ZSTD_validateSequence(U32 offBase, U32 matchLength, U32 minMatch,
++ZSTD_validateSequence(U32 rawOffset, U32 matchLength, U32 minMatch,
+                       size_t posInSrc, U32 windowLog, size_t dictSize, int useSequenceProducer)
+ {
+     U32 const windowSize = 1u << windowLog;
+@@ -6667,7 +6667,8 @@ ZSTD_validateSequence(U32 offBase, U32 matchLength, U32 minMatch,
+      */
+     size_t const offsetBound = posInSrc > windowSize ? (size_t)windowSize : posInSrc + (size_t)dictSize;
+     size_t const matchLenLowerBound = (minMatch == 3 || useSequenceProducer) ? 3 : 4;
+-    RETURN_ERROR_IF(offBase > OFFSET_TO_OFFBASE(offsetBound), externalSequences_invalid, "Offset too large!");
++    RETURN_ERROR_IF(rawOffset == 0 || (size_t)rawOffset > offsetBound || rawOffset > ((U32)(-1) - ZSTD_REP_NUM),
++                    externalSequences_invalid, "Offset too large!");
+     /* Validate maxNbSeq is large enough for the given matchLength and minMatch */
+     RETURN_ERROR_IF(matchLength < matchLenLowerBound, externalSequences_invalid, "Matchlength too small for the minMatch");
+     return 0;
+@@ -6723,25 +6724,27 @@ ZSTD_transferSequences_wBlockDelim(ZSTD_CCtx* cctx,
+     for (; idx < inSeqsSize && (inSeqs[idx].matchLength != 0 || inSeqs[idx].offset != 0); ++idx) {
+         U32 const litLength = inSeqs[idx].litLength;
+         U32 const matchLength = inSeqs[idx].matchLength;
++        U32 const rawOffset = inSeqs[idx].offset;
+         U32 offBase;
+ 
++        if (cctx->appliedParams.validateSequences) {
++            seqPos->posInSrc += (size_t)litLength + matchLength;
++            FORWARD_IF_ERROR(ZSTD_validateSequence(rawOffset, matchLength, cctx->appliedParams.cParams.minMatch,
++                                                seqPos->posInSrc,
++                                                cctx->appliedParams.cParams.windowLog, dictSize,
++                                                ZSTD_hasExtSeqProd(&cctx->appliedParams)),
++                                                "Sequence validation failed");
++        }
++
+         if (externalRepSearch == ZSTD_ps_disable) {
+-            offBase = OFFSET_TO_OFFBASE(inSeqs[idx].offset);
++            offBase = OFFSET_TO_OFFBASE(rawOffset);
+         } else {
+             U32 const ll0 = (litLength == 0);
+-            offBase = ZSTD_finalizeOffBase(inSeqs[idx].offset, updatedRepcodes.rep, ll0);
++            offBase = ZSTD_finalizeOffBase(rawOffset, updatedRepcodes.rep, ll0);
+             ZSTD_updateRep(updatedRepcodes.rep, offBase, ll0);
+         }
+ 
+         DEBUGLOG(6, "Storing sequence: (of: %u, ml: %u, ll: %u)", offBase, matchLength, litLength);
+-        if (cctx->appliedParams.validateSequences) {
+-            seqPos->posInSrc += litLength + matchLength;
+-            FORWARD_IF_ERROR(ZSTD_validateSequence(offBase, matchLength, cctx->appliedParams.cParams.minMatch,
+-                                                seqPos->posInSrc,
+-                                                cctx->appliedParams.cParams.windowLog, dictSize,
+-                                                ZSTD_hasExtSeqProd(&cctx->appliedParams)),
+-                                                "Sequence validation failed");
+-        }
+         RETURN_ERROR_IF(idx - seqPos->idx >= cctx->seqStore.maxNbSeq, externalSequences_invalid,
+                         "Not enough memory allocated. Try adjusting ZSTD_c_minMatch.");
+         ZSTD_storeSeq(&cctx->seqStore, litLength, ip, iend, offBase, matchLength);
+@@ -6886,18 +6889,18 @@ ZSTD_transferSequences_noDelim(ZSTD_CCtx* cctx,
+         }
+         /* The sequence now fits in this block, so its lengths can be added in U32. */
+         assert((U64)litLength + matchLength <= blockSize);
++        if (cctx->appliedParams.validateSequences) {
++            seqPos->posInSrc += (size_t)litLength + matchLength;
++            FORWARD_IF_ERROR(ZSTD_validateSequence(rawOffset, matchLength, cctx->appliedParams.cParams.minMatch, seqPos->posInSrc,
++                                                   cctx->appliedParams.cParams.windowLog, dictSize, ZSTD_hasExtSeqProd(&cctx->appliedParams)),
++                                                   "Sequence validation failed");
++        }
+         /* Check if this offset can be represented with a repcode */
+         {   U32 const ll0 = (litLength == 0);
+             offBase = ZSTD_finalizeOffBase(rawOffset, updatedRepcodes.rep, ll0);
+             ZSTD_updateRep(updatedRepcodes.rep, offBase, ll0);
+         }
+ 
+-        if (cctx->appliedParams.validateSequences) {
+-            seqPos->posInSrc += litLength + matchLength;
+-            FORWARD_IF_ERROR(ZSTD_validateSequence(offBase, matchLength, cctx->appliedParams.cParams.minMatch, seqPos->posInSrc,
+-                                                   cctx->appliedParams.cParams.windowLog, dictSize, ZSTD_hasExtSeqProd(&cctx->appliedParams)),
+-                                                   "Sequence validation failed");
+-        }
+         DEBUGLOG(6, "Storing sequence: (of: %u, ml: %u, ll: %u)", offBase, matchLength, litLength);
+         RETURN_ERROR_IF(idx - seqPos->idx >= cctx->seqStore.maxNbSeq, externalSequences_invalid,
+                         "Not enough memory allocated. Try adjusting ZSTD_c_minMatch.");
+-- 
+2.53.0
+
+
+From ad55ac590c7fe6f83f71669a271fef2503b84d33 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:30:05 -0800
+Subject: [PATCH 07/10] compress: forbid loading local dictionary by reference
+ on static CCtx
+
+In ZSTD_CCtx_loadDictionary_advanced(), the cctx->staticSize guard was only checked in the ZSTD_dlm_byCopy branch. Calling ZSTD_CCtx_loadDictionary_byReference() on a static CCtx (created with ZSTD_initStaticCCtx()) succeeded, causing the next ZSTD_compress2() to heap-allocate a ZSTD_CDict in cctx->localDict.cdict that can never be freed because static CCtxs have no free function (unconditional memory leak).
+
+Check cctx->staticSize before branching on dictLoadMethod, matching ZSTD_DCtx_loadDictionary_advanced().
+---
+ lib/compress/zstd_compress.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/lib/compress/zstd_compress.c b/lib/compress/zstd_compress.c
+index 2fc5e70..3b0ffcd 100644
+--- a/lib/compress/zstd_compress.c
++++ b/lib/compress/zstd_compress.c
+@@ -1320,13 +1320,13 @@ size_t ZSTD_CCtx_loadDictionary_advanced(
+     ZSTD_clearAllDicts(cctx);  /* erase any previously set dictionary */
+     if (dict == NULL || dictSize == 0)  /* no dictionary */
+         return 0;
++    RETURN_ERROR_IF(cctx->staticSize, memory_allocation,
++                    "static CCtx can't allocate for an internal dictionary");
+     if (dictLoadMethod == ZSTD_dlm_byRef) {
+         cctx->localDict.dict = dict;
+     } else {
+         /* copy dictionary content inside CCtx to own its lifetime */
+         void* dictBuffer;
+-        RETURN_ERROR_IF(cctx->staticSize, memory_allocation,
+-                        "static CCtx can't allocate for an internal copy of dictionary");
+         dictBuffer = ZSTD_customMalloc(dictSize, cctx->customMem);
+         RETURN_ERROR_IF(dictBuffer==NULL, memory_allocation,
+                         "allocation failed for dictionary content");
+-- 
+2.53.0
+
+
+From f7aeb4528c3dfb5512538821fc3127dcc57d7f1a Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:30:21 -0800
+Subject: [PATCH 08/10] compress: clear seqCollector before returning from
+ ZSTD_generateSequences
+
+ZSTD_generateSequences() stored the caller's outSeqs pointer and collectSequences=1 in zc->seqCollector, then never cleared zc->seqCollector on return (success or error). Reusing the ZSTD_CCtx for subsequent compression after freeing outSeqs (even after ZSTD_CCtx_reset()) triggered a heap-use-after-free write in ZSTD_copyBlockSequences().
+
+Save zc->seqCollector.seqIndex and zero zc->seqCollector immediately after ZSTD_compress2() returns in ZSTD_generateSequences() (covering both success and error paths).
+---
+ lib/compress/zstd_compress.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/lib/compress/zstd_compress.c b/lib/compress/zstd_compress.c
+index 3b0ffcd..ab65b54 100644
+--- a/lib/compress/zstd_compress.c
++++ b/lib/compress/zstd_compress.c
+@@ -3519,11 +3519,13 @@ size_t ZSTD_generateSequences(ZSTD_CCtx* zc, ZSTD_Sequence* outSeqs,
+ 
+     {
+         const size_t ret = ZSTD_compress2(zc, dst, dstCapacity, src, srcSize);
++        const size_t seqIndex = zc->seqCollector.seqIndex;
++        ZSTD_memset(&zc->seqCollector, 0, sizeof(zc->seqCollector));
+         ZSTD_customFree(dst, ZSTD_defaultCMem);
+         FORWARD_IF_ERROR(ret, "ZSTD_compress2 failed");
++        assert(seqIndex <= ZSTD_sequenceBound(srcSize));
++        return seqIndex;
+     }
+-    assert(zc->seqCollector.seqIndex <= ZSTD_sequenceBound(srcSize));
+-    return zc->seqCollector.seqIndex;
+ }
+ 
+ size_t ZSTD_mergeBlockDelimiters(ZSTD_Sequence* sequences, size_t seqsSize) {
+-- 
+2.53.0
+
+
+From 27cd43a33ba35c288a80f99324d197212633b852 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:31:09 -0800
+Subject: [PATCH 09/10] dictBuilder/zdict: bound ZDICT_count, ZDICT_analyzePos,
+ and ZDICT_tryMerge by bufferSize
+
+ZDICT_trainFromBuffer_legacy() relies on a fixed deterministic 32-byte guard noise (ZDICT_fillNoise) to terminate unbounded loops in ZDICT_count(), ZDICT_analyzePos(), and ZDICT_tryMerge(). Untrusted training samples containing that noise sequence match into and past the guard band, triggering an 8-byte heap-buffer-overflow read in ZDICT_count(), unsigned U32 underflow of start in the first backward loop (reading suffix[-1] and then suffix[0xFFFFFFFF]), out-of-bounds reads in the refinement/repetition loops, and out-of-bounds writes past doneMarks.
+
+Pass bufferSize into ZDICT_analyzePos() and ZDICT_insertDictItem()/ZDICT_tryMerge(), bound ZDICT_count() by b + bufferSize, guard forward/backward suffix index bounds and repetition/refinement/doneMarks bounds.
+---
+ lib/dictBuilder/zdict.c | 94 +++++++++++++++++++++++++++--------------
+ 1 file changed, 62 insertions(+), 32 deletions(-)
+
+diff --git a/lib/dictBuilder/zdict.c b/lib/dictBuilder/zdict.c
+index fc258c0..fc61aca 100644
+--- a/lib/dictBuilder/zdict.c
++++ b/lib/dictBuilder/zdict.c
+@@ -134,19 +134,27 @@ size_t ZDICT_getDictHeaderSize(const void* dictBuffer, size_t dictSize)
+     Count the nb of common bytes between 2 pointers.
+     Note : this function presumes end of buffer followed by noisy guard band.
+ */
+-static size_t ZDICT_count(const void* pIn, const void* pMatch)
++static size_t ZDICT_count(const void* pIn, const void* pMatch, const void* pEnd)
+ {
+-    const char* const pStart = (const char*)pIn;
+-    for (;;) {
+-        size_t const diff = MEM_readST(pMatch) ^ MEM_readST(pIn);
++    const BYTE* const pStart = (const BYTE*)pIn;
++    const BYTE* ip = (const BYTE*)pIn;
++    const BYTE* mp = (const BYTE*)pMatch;
++    const BYTE* const end = (const BYTE*)pEnd;
++    while ((size_t)(end - ip) >= sizeof(size_t) && (size_t)(end - mp) >= sizeof(size_t)) {
++        size_t const diff = MEM_readST(mp) ^ MEM_readST(ip);
+         if (!diff) {
+-            pIn = (const char*)pIn+sizeof(size_t);
+-            pMatch = (const char*)pMatch+sizeof(size_t);
++            ip += sizeof(size_t);
++            mp += sizeof(size_t);
+             continue;
+         }
+-        pIn = (const char*)pIn+ZSTD_NbCommonBytes(diff);
+-        return (size_t)((const char*)pIn - pStart);
++        ip += ZSTD_NbCommonBytes(diff);
++        return (size_t)(ip - pStart);
+     }
++    while (ip < end && mp < end && *ip == *mp) {
++        ip++;
++        mp++;
++    }
++    return (size_t)(ip - pStart);
+ }
+ 
+ 
+@@ -169,12 +177,14 @@ static void ZDICT_initDictItem(dictItem* d)
+ static dictItem ZDICT_analyzePos(
+                        BYTE* doneMarks,
+                        const unsigned* suffix, U32 start,
+-                       const void* buffer, U32 minRatio, U32 notificationLevel)
++                       const void* buffer, size_t bufferSize,
++                       U32 minRatio, U32 notificationLevel)
+ {
+     U32 lengthList[LLIMIT] = {0};
+     U32 cumulLength[LLIMIT] = {0};
+     U32 savings[LLIMIT] = {0};
+     const BYTE* b = (const BYTE*)buffer;
++    const BYTE* const bEnd = b + bufferSize;
+     size_t maxLength = LLIMIT;
+     size_t pos = (size_t)suffix[start];
+     U32 end = start;
+@@ -185,14 +195,15 @@ static dictItem ZDICT_analyzePos(
+     doneMarks[pos] = 1;
+ 
+     /* trivial repetition cases */
+-    if ( (MEM_read16(b+pos+0) == MEM_read16(b+pos+2))
+-       ||(MEM_read16(b+pos+1) == MEM_read16(b+pos+3))
+-       ||(MEM_read16(b+pos+2) == MEM_read16(b+pos+4)) ) {
++    if ( (pos + 6 <= bufferSize)
++       && ( (MEM_read16(b+pos+0) == MEM_read16(b+pos+2))
++          ||(MEM_read16(b+pos+1) == MEM_read16(b+pos+3))
++          ||(MEM_read16(b+pos+2) == MEM_read16(b+pos+4)) ) ) {
+         /* skip and mark segment */
+         U16 const pattern16 = MEM_read16(b+pos+4);
+         U32 u, patternEnd = 6;
+-        while (MEM_read16(b+pos+patternEnd) == pattern16) patternEnd+=2 ;
+-        if (b[pos+patternEnd] == b[pos+patternEnd-1]) patternEnd++;
++        while (pos + patternEnd + 2 <= bufferSize && MEM_read16(b+pos+patternEnd) == pattern16) patternEnd+=2 ;
++        if (pos + patternEnd < bufferSize && b[pos+patternEnd] == b[pos+patternEnd-1]) patternEnd++;
+         for (u=1; u<patternEnd; u++)
+             doneMarks[pos+u] = 1;
+         return solution;
+@@ -202,16 +213,18 @@ static dictItem ZDICT_analyzePos(
+     {   size_t length;
+         do {
+             end++;
+-            length = ZDICT_count(b + pos, b + suffix[end]);
++            if (end >= bufferSize) break;
++            length = ZDICT_count(b + pos, b + suffix[end], bEnd);
+         } while (length >= MINMATCHLENGTH);
+     }
+ 
+     /* look backward */
+     {   size_t length;
+-        do {
+-            length = ZDICT_count(b + pos, b + *(suffix+start-1));
+-            if (length >=MINMATCHLENGTH) start--;
+-        } while(length >= MINMATCHLENGTH);
++        while (start > 0) {
++            length = ZDICT_count(b + pos, b + suffix[start - 1], bEnd);
++            if (length < MINMATCHLENGTH) break;
++            start--;
++        }
+     }
+ 
+     /* exit if not found a minimum nb of repetitions */
+@@ -239,7 +252,16 @@ static dictItem ZDICT_analyzePos(
+             U32 selectedCount = 0;
+             U32 selectedID = currentID;
+             for (id =refinedStart; id < refinedEnd; id++) {
+-                if (b[suffix[id] + mml] != currentChar) {
++                if ((size_t)suffix[id] + mml >= bufferSize) {
++                    if (currentCount > selectedCount) {
++                        selectedCount = currentCount;
++                        selectedID = currentID;
++                    }
++                    currentID = id + 1;
++                    currentCount = 0;
++                    continue;
++                }
++                if (currentCount == 0 || b[suffix[id] + mml] != currentChar) {
+                     if (currentCount > selectedCount) {
+                         selectedCount = currentCount;
+                         selectedID = currentID;
+@@ -271,7 +293,8 @@ static dictItem ZDICT_analyzePos(
+         {   size_t length;
+             do {
+                 end++;
+-                length = ZDICT_count(b + pos, b + suffix[end]);
++                if (end >= bufferSize) break;
++                length = ZDICT_count(b + pos, b + suffix[end], bEnd);
+                 if (length >= LLIMIT) length = LLIMIT-1;
+                 lengthList[length]++;
+             } while (length >=MINMATCHLENGTH);
+@@ -279,8 +302,8 @@ static dictItem ZDICT_analyzePos(
+ 
+         /* look backward */
+         {   size_t length = MINMATCHLENGTH;
+-            while ((length >= MINMATCHLENGTH) & (start > 0)) {
+-                length = ZDICT_count(b + pos, b + suffix[start - 1]);
++            while ((length >= MINMATCHLENGTH) && (start > 0)) {
++                length = ZDICT_count(b + pos, b + suffix[start - 1], bEnd);
+                 if (length >= LLIMIT) length = LLIMIT - 1;
+                 lengthList[length]++;
+                 if (length >= MINMATCHLENGTH) start--;
+@@ -297,11 +320,14 @@ static dictItem ZDICT_analyzePos(
+             for (u=LLIMIT-1; u>=MINMATCHLENGTH; u--) if (cumulLength[u]>=minRatio) break;
+             maxLength = u;
+         }
++        if (maxLength < MINMATCHLENGTH) return solution;   /* skip : no long-enough solution */
++        if (pos + maxLength > bufferSize) maxLength = bufferSize - pos;
++        if (maxLength < MINMATCHLENGTH) return solution;   /* skip : no long-enough solution */
+ 
+         /* reduce maxLength in case of final into repetitive data */
+         {   U32 l = (U32)maxLength;
+             BYTE const c = b[pos + maxLength-1];
+-            while (b[pos+l-2]==c) l--;
++            while (l >= 2 && b[pos+l-2]==c) l--;
+             maxLength = l;
+         }
+         if (maxLength < MINMATCHLENGTH) return solution;   /* skip : no long-enough solution */
+@@ -328,10 +354,11 @@ static dictItem ZDICT_analyzePos(
+                 if (testedPos == pos)
+                     length = solution.length;
+                 else {
+-                    length = (U32)ZDICT_count(b+pos, b+testedPos);
++                    length = (U32)ZDICT_count(b+pos, b+testedPos, bEnd);
+                     if (length > solution.length) length = solution.length;
+                 }
+                 pEnd = (U32)(testedPos + length);
++                if (pEnd > (U32)bufferSize) pEnd = (U32)bufferSize;
+                 for (p=testedPos; p<pEnd; p++)
+                     doneMarks[p] = 1;
+     }   }   }
+@@ -357,7 +384,7 @@ static int isIncluded(const void* in, const void* container, size_t length)
+     check if dictItem can be merged, do it if possible
+     @return : id of destination elt, 0 if not merged
+ */
+-static U32 ZDICT_tryMerge(dictItem* table, dictItem elt, U32 eltNbToSkip, const void* buffer)
++static U32 ZDICT_tryMerge(dictItem* table, dictItem elt, U32 eltNbToSkip, const void* buffer, size_t bufferSize)
+ {
+     const U32 tableSize = table->pos;
+     const U32 eltEnd = elt.pos + elt.length;
+@@ -401,7 +428,10 @@ static U32 ZDICT_tryMerge(dictItem* table, dictItem elt, U32 eltNbToSkip, const
+             return u;
+         }
+ 
+-        if (MEM_read64(buf + table[u].pos) == MEM_read64(buf + elt.pos + 1)) {
++        if ((size_t)table[u].pos + 8 <= bufferSize
++          && (size_t)elt.pos + 9 <= bufferSize
++          && (size_t)elt.pos + 1 + table[u].length <= bufferSize
++          && MEM_read64(buf + table[u].pos) == MEM_read64(buf + elt.pos + 1)) {
+             if (isIncluded(buf + table[u].pos, buf + elt.pos + 1, table[u].length)) {
+                 size_t const addedLength = MAX( elt.length - table[u].length , 1 );
+                 table[u].pos = elt.pos;
+@@ -428,14 +458,14 @@ static void ZDICT_removeDictItem(dictItem* table, U32 id)
+ }
+ 
+ 
+-static void ZDICT_insertDictItem(dictItem* table, U32 maxSize, dictItem elt, const void* buffer)
++static void ZDICT_insertDictItem(dictItem* table, U32 maxSize, dictItem elt, const void* buffer, size_t bufferSize)
+ {
+     /* merge if possible */
+-    U32 mergeId = ZDICT_tryMerge(table, elt, 0, buffer);
++    U32 mergeId = ZDICT_tryMerge(table, elt, 0, buffer, bufferSize);
+     if (mergeId) {
+         U32 newMerge = 1;
+         while (newMerge) {
+-            newMerge = ZDICT_tryMerge(table, table[mergeId], mergeId, buffer);
++            newMerge = ZDICT_tryMerge(table, table[mergeId], mergeId, buffer, bufferSize);
+             if (newMerge) ZDICT_removeDictItem(table, mergeId);
+             mergeId = newMerge;
+         }
+@@ -530,9 +560,9 @@ static size_t ZDICT_trainBuffer_legacy(dictItem* dictList, U32 dictListSize,
+     {   U32 cursor; for (cursor=0; cursor < bufferSize; ) {
+             dictItem solution;
+             if (doneMarks[cursor]) { cursor++; continue; }
+-            solution = ZDICT_analyzePos(doneMarks, suffix, reverseSuffix[cursor], buffer, minRatio, notificationLevel);
++            solution = ZDICT_analyzePos(doneMarks, suffix, reverseSuffix[cursor], buffer, bufferSize, minRatio, notificationLevel);
+             if (solution.length==0) { cursor++; continue; }
+-            ZDICT_insertDictItem(dictList, dictListSize, solution, buffer);
++            ZDICT_insertDictItem(dictList, dictListSize, solution, buffer, bufferSize);
+             cursor += solution.length;
+             DISPLAYUPDATE(2, "\r%4.2f %% \r", (double)cursor / (double)bufferSize * 100.0);
+     }   }
+-- 
+2.53.0
+
+
+From 76ab3ed799a7abf66f800fbb2b7298d08aeef0f8 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 04:31:30 -0800
+Subject: [PATCH 10/10] dictBuilder/zdict: validate dictBufferCapacity and
+ dictContentSize before entropy header
+
+In ZDICT_addEntropyTablesFromBuffer_advanced() (called by public ZDICT_addEntropyTablesFromBuffer()), dictBufferCapacity - hSize (hSize = 8) underflowed size_t when dictBufferCapacity < 8, causing pointer-addition overflow UB and heap-buffer-overflow writes in ZDICT_analyzeEntropy()/HUF_compressWeights(). Similarly, dictContentSize > dictBufferCapacity underflowed the dictionary content pointer before dictBuffer.
+
+Return ERROR(dstSize_tooSmall) when dictBufferCapacity < hSize or dictContentSize > dictBufferCapacity, and avoid size_t addition overflow when checking hSize < dictBufferCapacity - dictContentSize.
+---
+ lib/dictBuilder/zdict.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/lib/dictBuilder/zdict.c b/lib/dictBuilder/zdict.c
+index fc61aca..00bc1f9 100644
+--- a/lib/dictBuilder/zdict.c
++++ b/lib/dictBuilder/zdict.c
+@@ -981,6 +981,9 @@ static size_t ZDICT_addEntropyTablesFromBuffer_advanced(
+     U32 const notificationLevel = params.notificationLevel;
+     size_t hSize = 8;
+ 
++    if (dictBufferCapacity < hSize || dictContentSize > dictBufferCapacity)
++        return ERROR(dstSize_tooSmall);
++
+     /* calculate entropy tables */
+     DISPLAYLEVEL(2, "\r%70s\r", "");   /* clean display line */
+     DISPLAYLEVEL(2, "statistics ... \n");
+@@ -1001,9 +1004,11 @@ static size_t ZDICT_addEntropyTablesFromBuffer_advanced(
+         MEM_writeLE32((char*)dictBuffer+4, dictID);
+     }
+ 
+-    if (hSize + dictContentSize < dictBufferCapacity)
++    if (hSize < dictBufferCapacity - dictContentSize) {
+         memmove((char*)dictBuffer + hSize, (char*)dictBuffer + dictBufferCapacity - dictContentSize, dictContentSize);
+-    return MIN(dictBufferCapacity, hSize+dictContentSize);
++        return hSize + dictContentSize;
++    }
++    return dictBufferCapacity;
+ }
+ 
+ /*! ZDICT_trainFromBuffer_unsafe_legacy() :
 -- 
 2.53.0
 
