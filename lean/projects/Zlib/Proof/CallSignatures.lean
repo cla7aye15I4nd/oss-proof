@@ -14,6 +14,19 @@ theorem internalPrototypes :
     (Zlib.allFiles.flatMap TU.items).all (fun item => match item with
       | .fnDef fn => internalPrototypeOK Zlib.prog fn.name | _ => true) = true := by decide +kernel
 
+/-- The prototype selected by the initialized archive agrees with its definition. -/
+theorem InitLibzProps.compatiblePrototype {prog gEnv m0 os0 sym ret params variadic fn}
+    (hlib : InitLibzProps prog gEnv m0 os0)
+    (proto : prog.fnProtos sym = some (ret, params, variadic)) (found : prog.fns sym = some fn) :
+    Sem.internalCallCompatible (.fnPtr ret params variadic) fn = true := by
+  rw [hlib.prog_fns_eq] at found
+  obtain ⟨member, name⟩ := Sem.resolvedFunction_mem found
+  have linked := List.all_eq_true.mp internalPrototypes _ member
+  change Sem.internalPrototypeOK Zlib.prog fn.name = true at linked
+  rw [name] at linked
+  rw [hlib.prog_fnProtos_eq] at proto
+  simpa only [Sem.internalPrototypeOK, Zlib.prog, proto, found, Option.all] using linked
+
 /-- At any dispatch whose expression carries the resolved prototype, an initialized archive
 passes the signature check. This covers direct function designators throughout the library. -/
 theorem directCall_signatureOK {gb sb strs errno prog env m0 os0 cfg s name ret params variadic
@@ -26,14 +39,7 @@ theorem directCall_signatureOK {gb sb strs errno prog env m0 os0 cfg s name ret 
   cases found : prog.fns name with
   | none => rfl
   | some fn =>
-    have links := initLibz_props init
-    rw [links.prog_fns_eq] at found
-    obtain ⟨member, sym⟩ := resolvedFunction_mem found
-    have linked := List.all_eq_true.mp internalPrototypes _ member
-    change internalPrototypeOK Zlib.prog fn.name = true at linked
-    rw [sym] at linked
-    rw [links.prog_fnProtos_eq] at proto
-    simpa only [internalPrototypeOK, Zlib.prog, proto, found, Option.all] using linked
+    exact (initLibz_props init).compatiblePrototype proto found
 
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 3000000 in
@@ -75,6 +81,13 @@ theorem callbackFieldSignatures :
 set_option maxRecDepth 200000 in
 set_option maxHeartbeats 4000000 in
 private theorem linkedContractSignatures : internalContractsOK Zlib.allFiles = true := by decide +kernel
+
+/-- A function resolved in an initialized archive has a checked VCGen dispatch signature. -/
+theorem InitLibzProps.internalContractOK_of_fns {prog gEnv m0 os0 sym fn}
+    (hlib : InitLibzProps prog gEnv m0 os0) (found : prog.fns sym = some fn) :
+    Sem.internalContractOK fn = true := by
+  rw [hlib.prog_fns_eq] at found
+  exact internalContractOK_of_lookup linkedContractSignatures found
 
 /-- Every VCGen contract pinned to its zlib definition satisfies the signature
 certificate used by `VCGen.CallContract.checkedStep_iff`. -/

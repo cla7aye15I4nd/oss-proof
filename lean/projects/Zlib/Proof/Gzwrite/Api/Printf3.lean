@@ -100,7 +100,9 @@ theorem gzwa_toCallWPTermSpec_var {prog : Prog} {cfg : PointerConfig} {ext : Ext
   have hstep : Sem.Step prog cfg ext sEntry
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) :=
-    Sem.Step.call_internal hd hfn' (by simpa [hvar] using hco)
+    Sem.Step.call_internal hd hfn'
+      (Sem.coerceInternalArgs_eq_some.mpr ⟨internalCallCompatible_of_safe hw0.safe hd hfn',
+        by simpa [hvar] using hco⟩)
       (by rw [List.take_of_length_le (by omega)]; exact hpush')
   exact gzwa_wpTerm_step_callFn hd hw0 hstep
 
