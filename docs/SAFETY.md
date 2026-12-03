@@ -149,6 +149,8 @@ Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_
 
 ### C. Open Model Discrepancies
 
+- **Unsequenced accesses.** Ordinary binary operators evaluate their left operand first. At binary entry the machine rejects a direct read of a named scalar when the other operand increments, decrements, or assigns to that same name. Parentheses preserve this check. A read after an earlier write is checked against the byte ranges in `ModSet`. Both `i + i++` and `i++ + i` therefore reach UB, while `i = i + 1` can store the sum. The machine still has no general read history across unsequenced operands. For example, with `p == q`, a read through `*p` can escape detection before a write through `(*q)++` in `*p + (*q)++`. Function arguments and nested expressions also require a general treatment. See [the expression transitions](../lean/framework/C99/Semantics.lean) and [the sequencing regressions](../lean/framework/C99/Proof/Sequencing.lean).
+
 - **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
 
 ---

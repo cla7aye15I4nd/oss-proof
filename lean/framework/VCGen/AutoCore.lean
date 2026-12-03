@@ -461,6 +461,7 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
       (fun v _ s1 mv1 mh1 h1 => vcCast_mono h1 (fun cv _ => hk cv target s1 mv1 mh1)) h
   | binary op l r =>
     unfold vcExprR at h ⊢
+    cases hseq : Sem.readsThenModifies l r <;> simp [hseq] at h ⊢
     refine ihR l (by simp; try omega) s mv mh _ _ (fun v1 t1 s1 mv1 mh1 h1 => ?_) h
     refine ihR r (by simp; try omega) s1 mv1 mh1 _ _ (fun v2 t2 s2 mv2 mh2 h2 => ?_) h1
     exact vcBinary_mono h2 (fun rv rt => hk rv rt s2 mv2 mh2)

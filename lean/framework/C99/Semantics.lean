@@ -651,6 +651,20 @@ def stepCompInit (ty : CTy) (buf : List MemByte) (fs : List ExprFrame) (m : Mem)
   | (off, _, .inr bs) :: rest => do stepCompInit ty (← spliceBytes buf off (bs.map .byte)) fs m mods rest
   | (off, fty, .inl e) :: rest => some (.eval .rval e (.compInitF ty buf off fty rest :: fs), m, mods)
 
+/-- Direct named read followed by an unsequenced modification of the same
+scalar. Parentheses preserve the object and the sequencing of its operands. -/
+def bareOperand : CExpr → CExpr
+  | .paren e => bareOperand e
+  | e => e
+
+def readsThenModifies (left right : CExpr) : Bool :=
+  match bareOperand right with
+  | .incDec _ target | .assign _ target _ =>
+    match bareOperand left, bareOperand target with
+    | .var x, .var y => x == y
+    | _, _ => false
+  | _ => false
+
 def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods : ModSet) :
     ExprState → Option (ExprState × Mem × ModSet)
   | .eval w (.paren e) fs => some (.eval w e fs, m, mods)
@@ -668,7 +682,8 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
   | .eval .rval (.sizeOfExpr e) fs => (exprType? prog.tags env prog.fnProtos e).map fun ty =>
     (.ret (.rval (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty))) (.int .u64)) fs, m, mods)
   | .eval .rval (.unary op e) fs => some (.eval .rval e (.unaryF op :: fs), m, mods)
-  | .eval .rval (.binary op l r) fs => some (.eval .rval l (.binLhsF op r :: fs), m, mods)
+  | .eval .rval (.binary op l r) fs =>
+    if readsThenModifies l r then none else some (.eval .rval l (.binLhsF op r :: fs), m, mods)
   | .eval .rval (.logAnd l r) fs => some (.eval .rval l (.logAndF r :: fs), m, mods)
   | .eval .rval (.logOr l r) fs => some (.eval .rval l (.logOrF r :: fs), m, mods)
   | .eval .rval (.cond c t f) fs => some (.eval .rval c (.condF t f :: fs), m, mods)

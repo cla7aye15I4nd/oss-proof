@@ -484,7 +484,7 @@ private theorem stepExprPure_eval_nonCallFn {prog : Prog} {cfg : PointerConfig} 
     cases w with
     | lval => simp [stepExprPure] at h
     | rval =>
-      simp only [stepExprPure, Option.some.injEq, Prod.mk.injEq] at h
+      cases hseq : readsThenModifies l r <;> simp [stepExprPure, hseq] at h
       obtain ⟨rfl, _, _⟩ := h; simp only [exprOk, Bool.and_eq_true] at he
       exact ⟨by simp only [esWt, exprWt, framesWt, frameWt]; omega,
         esOk_eval_cons (fun _ hc => by cases hc) he.1 he.2 hfs⟩

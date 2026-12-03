@@ -2597,9 +2597,10 @@ theorem wp_binary {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : BinOp} {l r : CExpr} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
-    (hw : WPTerm prog cfg ext Q (.running (.expr (.eval .rval l (.binLhsF op r :: fs)) ctx mods) env blks m os k)) :
+    (hw : WPTerm prog cfg ext Q (.running (.expr (.eval .rval l (.binLhsF op r :: fs)) ctx mods) env blks m os k))
+    (hs : readsThenModifies l r = false := by rfl) :
     WPTerm prog cfg ext Q (.running (.expr (.eval .rval (.binary op l r) fs) ctx mods) env blks m os k) :=
-  WPTerm.of_exprPure rfl hw
+  WPTerm.of_exprPure (C99.Proof.stepExprPure_binary hs) hw
 
 theorem wp_binLhs {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}

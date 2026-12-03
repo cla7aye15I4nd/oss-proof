@@ -688,10 +688,11 @@ private theorem pureIntEval_cast_int {prog cfg ext env m mods cty e k1 bv1 rty1 
 private theorem pureIntEval_bin {prog cfg ext env m mods op l r k1 bv1 t1 k2 bv2 t2 rk rbv}
     (hl : PureIntEval prog cfg ext env m mods l k1 bv1 t1)
     (hr : PureIntEval prog cfg ext env m mods r k2 bv2 t2)
-    (hbin : evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk)) :
+    (hbin : evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     PureIntEval prog cfg ext env m mods (.binary op l r) rk rbv (.int rk) := by
   refine ⟨rfl, fun fs ctx blks os k_cont Q hw => ?_⟩
-  refine WPTerm.of_exprPure rfl ?_
+  refine WPTerm.of_exprPure (C99.Proof.stepExprPure_binary hs) ?_
   refine hl.2 (.binLhsF op r :: fs) ctx blks os k_cont Q ?_
   refine WPTerm.of_exprPure rfl ?_
   refine hr.2 (.binRhsF op (.int k1 bv1) t1 :: fs) ctx blks os k_cont Q ?_
@@ -702,11 +703,12 @@ private theorem pureIntEval_bin_exists {prog cfg ext env m mods op l r k1 bv1 t1
     (hl : PureIntEval prog cfg ext env m mods l k1 bv1 t1)
     (hr : PureIntEval prog cfg ext env m mods r k2 bv2 t2)
     (hbin : ∃ rbv : BitVec rk.bits,
-      evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk)) :
+      evalIntBinary op (.int k1 bv1) (.int k2 bv2) = some (.int rk rbv, .int rk))
+    (hs : Sem.readsThenModifies l r = false := by rfl) :
     ∃ rbv : BitVec rk.bits,
       PureIntEval prog cfg ext env m mods (.binary op l r) rk rbv (.int rk) :=
   let ⟨rbv, h⟩ := hbin
-  ⟨rbv, pureIntEval_bin hl hr h⟩
+  ⟨rbv, pureIntEval_bin hl hr h hs⟩
 
 private theorem castVal_int_eq_some {m : Mem} {ty : CTy} {k k1 : IntKind}
     (hk : ty.unqual = .int k) (bv : BitVec k1.bits) :
