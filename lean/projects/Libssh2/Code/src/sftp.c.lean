@@ -1366,6 +1366,8 @@ c_fn void sftp_dtor(LIBSSH2_SESSION * session, void * * session_abstract, LIBSSH
     (session)->free(sftp->partial_packet, &(session)->abstract);
   if (sftp->readdir_packet)
     (session)->free(sftp->readdir_packet, &(session)->abstract);
+  if (sftp->posix_rename_packet)
+    (session)->free(sftp->posix_rename_packet, &(session)->abstract);
   (session)->free(sftp, &(session)->abstract);
 }
 
@@ -1614,6 +1616,11 @@ c_fn static int sftp_shutdown(LIBSSH2_SFTP * sftp) {
     do {
       (session)->free(sftp->rename_packet, &(session)->abstract);
       (sftp->rename_packet) = ((void *)0);
+    } while (0);
+  if (sftp->posix_rename_packet)
+    do {
+      (session)->free(sftp->posix_rename_packet, &(session)->abstract);
+      (sftp->posix_rename_packet) = ((void *)0);
     } while (0);
   if (sftp->fstatvfs_packet)
     do {

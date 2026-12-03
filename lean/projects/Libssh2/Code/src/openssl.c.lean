@@ -2013,22 +2013,29 @@ c_fn static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, ssh
   if (!n)
     return -1;
   fromdata_ctx = EVP_PKEY_CTX_new_id(408, ((void *)0));
-  if (!fromdata_ctx)
+  if (!fromdata_ctx) {
+    rc = -1;
     goto fail;
+  }
   group_name = ssh2_calloc(session, strlen(n) + 1);
-  if (!group_name)
+  if (!group_name) {
+    rc = -1;
     goto fail;
+  }
   memcpy(group_name, n, strlen(n) + 1);
   ssh2_swap_bytes(exponent, exponent_len);
   params[0] = OSSL_PARAM_construct_utf8_string("group", group_name, 0);
   params[1] = OSSL_PARAM_construct_octet_string("pub", pointbuf, pointbuf_len);
   params[2] = OSSL_PARAM_construct_BN("priv", exponent, exponent_len);
   params[3] = OSSL_PARAM_construct_end();
-  if (EVP_PKEY_fromdata_init(fromdata_ctx) <= 0)
+  if (EVP_PKEY_fromdata_init(fromdata_ctx) <= 0) {
+    rc = -1;
     goto fail;
+  }
   rc = EVP_PKEY_fromdata(fromdata_ctx, &ctx, ((((4 | 128)) | 2) | 1), params);
   rc = rc != 1;
   ssh2_zero_free(session, group_name, strlen(n) + 1);
+  group_name = ((void *)0);
   if (rc == 0 && ctx && pubkeydata && method) {
     EVP_PKEY * pk = ctx;
     rc = ossl_ecdsa_evp_to_pubkey(session, method, pubkeydata, pubkeydata_len, 0, pk);
@@ -2041,6 +2048,8 @@ c_fn static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, ssh
     (EVP_PKEY_free(ctx), (void)(session));
   return rc;
   fail:
+  if (group_name)
+    ssh2_zero_free(session, group_name, strlen(n) + 1);
   if (fromdata_ctx)
     EVP_PKEY_CTX_free(fromdata_ctx);
   if (ctx)
@@ -2050,6 +2059,7 @@ c_fn static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, ssh
 
 c_fn static int ossl_ecdsa_sk_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, struct string_buf * decrypted, char * * method, unsigned char * * pubkeydata, size_t * pubkeydata_len, unsigned char * flags, const char * * application, const unsigned char * * key_handle, size_t * key_handle_len, EVP_PKEY * * ec_ctx) {
   int rc = 0;
+  int have_evp_pubkey = 0;
   size_t curvebuf_len;
   size_t pointbuf_len;
   size_t key_len;
@@ -2077,16 +2087,19 @@ c_fn static int ossl_ecdsa_sk_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, 
     goto fail;
   }
   if (ssh2_get_string(decrypted, &app, &app_len)) {
+    rc = -1;
     ssh2_err(session, (-14), "No SK application.");
     goto fail;
   }
   if (flags && ssh2_get_byte(decrypted, flags)) {
+    rc = -1;
     ssh2_err(session, (-14), "No SK flags.");
     goto fail;
   }
   if (key_handle && key_handle_len) {
     unsigned char * handle = ((void *)0);
     if (ssh2_get_string(decrypted, &handle, key_handle_len)) {
+      rc = -1;
       ssh2_err(session, (-14), "No SK key_handle.");
       goto fail;
     }
@@ -2099,6 +2112,8 @@ c_fn static int ossl_ecdsa_sk_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, 
   if (rc == 0 && ctx && pubkeydata && method) {
     EVP_PKEY * pk = ctx;
     rc = ossl_ecdsa_evp_to_pubkey(session, method, pubkeydata, pubkeydata_len, 1, pk);
+    if (rc == 0)
+      have_evp_pubkey = 1;
   }
   if (rc == 0 && pubkeydata) {
     key_len = *pubkeydata_len + app_len + 4;
@@ -2134,6 +2149,16 @@ c_fn static int ossl_ecdsa_sk_openssh_priv_to_pubkey(LIBSSH2_SESSION * session, 
     (EVP_PKEY_free(ctx), (void)(session));
   if (key)
     (session)->free(key, &(session)->abstract);
+  if (have_evp_pubkey) {
+    do {
+      (session)->free(*pubkeydata, &(session)->abstract);
+      (*pubkeydata) = ((void *)0);
+    } while (0);
+    do {
+      (session)->free(*method, &(session)->abstract);
+      (*method) = ((void *)0);
+    } while (0);
+  }
   if (application && *application) {
     (session)->free(((void *)(uintptr_t)(const void *)(*application)), &(session)->abstract);
     *application = ((void *)0);

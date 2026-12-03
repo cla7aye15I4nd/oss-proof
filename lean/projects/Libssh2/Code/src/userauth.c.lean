@@ -1128,7 +1128,7 @@ c_fn static int userauth_password(LIBSSH2_SESSION * session, const char * userna
       session->userauth_pswd_state = ssh2_NB_state_idle;
       return ssh2_err(session, (-14), "Unexpected packet size");
     }
-    if (session->userauth_pswd_data[0] == 60 || session->userauth_pswd_data0 == 60) {
+    if ((session->userauth_pswd_data && session->userauth_pswd_data[0] == 60) || session->userauth_pswd_data0 == 60) {
       session->userauth_pswd_data0 = 60;
       if (session->userauth_pswd_state == ssh2_NB_state_sent1 || session->userauth_pswd_state == ssh2_NB_state_sent2) {
         if (session->userauth_pswd_state == ssh2_NB_state_sent1) {
@@ -1185,12 +1185,15 @@ c_fn static int userauth_password(LIBSSH2_SESSION * session, const char * userna
               (session)->free(session->userauth_pswd_data, &(session)->abstract);
               (session->userauth_pswd_data) = ((void *)0);
             } while (0);
+            session->userauth_pswd_data_len = 0;
             do {
               (session)->free(session->userauth_pswd_newpw, &(session)->abstract);
               (session->userauth_pswd_newpw) = ((void *)0);
             } while (0);
-            if (rc)
+            if (rc) {
+              session->userauth_pswd_state = ssh2_NB_state_idle;
               return ssh2_err(session, (-7), "Unable to send userauth password-change request");
+            }
             session->userauth_pswd_state = ssh2_NB_state_sent;
             goto password_response;
           }

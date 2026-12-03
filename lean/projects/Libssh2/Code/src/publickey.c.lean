@@ -972,12 +972,17 @@ c_fn static LIBSSH2_PUBLICKEY * publickey_init(LIBSSH2_SESSION * session) {
       }
       do {
       } while (0);
-      do {
-        (session)->free(session->pkeyInit_data, &(session)->abstract);
-        (session->pkeyInit_data) = ((void *)0);
-      } while (0);
-      session->pkeyInit_state = ssh2_NB_state_idle;
-      return session->pkeyInit_pkey;
+      {
+        LIBSSH2_PUBLICKEY * pkey = session->pkeyInit_pkey;
+        do {
+          (session)->free(session->pkeyInit_data, &(session)->abstract);
+          (session->pkeyInit_data) = ((void *)0);
+        } while (0);
+        session->pkeyInit_pkey = ((void *)0);
+        session->pkeyInit_channel = ((void *)0);
+        session->pkeyInit_state = ssh2_NB_state_idle;
+        return pkey;
+      }
       default:
         ssh2_err(session, (-36), "Unexpected publickey subsystem response, ignoring");
       do {
@@ -996,11 +1001,17 @@ c_fn static LIBSSH2_PUBLICKEY * publickey_init(LIBSSH2_SESSION * session) {
       return ((void *)0);
     }
   }
-  if (session->pkeyInit_pkey)
+  if (session->pkeyInit_pkey) {
+    if (session->pkeyInit_pkey->receive_packet)
+      do {
+        (session)->free(session->pkeyInit_pkey->receive_packet, &(session)->abstract);
+        (session->pkeyInit_pkey->receive_packet) = ((void *)0);
+      } while (0);
     do {
       (session)->free(session->pkeyInit_pkey, &(session)->abstract);
       (session->pkeyInit_pkey) = ((void *)0);
     } while (0);
+  }
   if (session->pkeyInit_data)
     do {
       (session)->free(session->pkeyInit_data, &(session)->abstract);
@@ -1135,6 +1146,7 @@ c_fn int libssh2_publickey_add_ex(LIBSSH2_PUBLICKEY * pkey, const unsigned char 
           (session)->free(pkey->add_packet, &(session)->abstract);
           (pkey->add_packet) = ((void *)0);
         } while (0);
+        pkey->add_state = ssh2_NB_state_idle;
         return ssh2_err(session, (-7), "Unable to send publickey add packet");
       }
     do {

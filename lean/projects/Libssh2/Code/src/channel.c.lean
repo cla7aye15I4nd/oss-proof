@@ -2536,6 +2536,17 @@ c_fn int ssh2_channel_free(LIBSSH2_CHANNEL * channel) {
         (session)->free(session->pkeyInit_data, &(session)->abstract);
         (session->pkeyInit_data) = ((void *)0);
       } while (0);
+    if (session->pkeyInit_pkey) {
+      if (session->pkeyInit_pkey->receive_packet)
+        do {
+          (session)->free(session->pkeyInit_pkey->receive_packet, &(session)->abstract);
+          (session->pkeyInit_pkey->receive_packet) = ((void *)0);
+        } while (0);
+      do {
+        (session)->free(session->pkeyInit_pkey, &(session)->abstract);
+        (session->pkeyInit_pkey) = ((void *)0);
+      } while (0);
+    }
   }
   if (session->packAdd_channelp == channel) {
     session->packAdd_channelp = ((void *)0);

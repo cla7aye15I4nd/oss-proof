@@ -1473,6 +1473,11 @@ c_fn static int session_free(LIBSSH2_SESSION * session) {
     (session)->free(session->fwdLstn_packet, &(session)->abstract);
   if (session->pkeyInit_data)
     (session)->free(session->pkeyInit_data, &(session)->abstract);
+  if (session->pkeyInit_pkey) {
+    if (session->pkeyInit_pkey->receive_packet)
+      (session)->free(session->pkeyInit_pkey->receive_packet, &(session)->abstract);
+    (session)->free(session->pkeyInit_pkey, &(session)->abstract);
+  }
   if (session->scpRecv_command)
     (session)->free(session->scpRecv_command, &(session)->abstract);
   if (session->scpSend_command)
