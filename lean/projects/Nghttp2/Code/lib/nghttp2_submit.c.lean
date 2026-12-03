@@ -1266,7 +1266,7 @@ c_fn int nghttp2_submit_altsvc(nghttp2_session * session, uint8_t flags, int32_t
   if (!session->server) {
     return NGHTTP2_ERR_INVALID_STATE;
   }
-  if (origin_len > 16384 - 2 || field_value_len > 16384 - 2 - origin_len) {
+  if (2 + origin_len + field_value_len > 16384) {
     return NGHTTP2_ERR_INVALID_ARGUMENT;
   }
   if (stream_id == 0) {
@@ -1331,14 +1331,11 @@ c_fn int nghttp2_submit_origin(nghttp2_session * session, uint8_t flags, const n
     return NGHTTP2_ERR_INVALID_STATE;
   }
   if (nov) {
-    if (nov > 16384 / 2) {
-      return NGHTTP2_ERR_INVALID_ARGUMENT;
-    }
     for (i = 0; i < nov; ++i) {
-      if (ov[i].origin_len > 16384 - 2 * nov - len) {
-        return NGHTTP2_ERR_INVALID_ARGUMENT;
-      }
       len += ov[i].origin_len;
+    }
+    if (2 * nov + len > 16384) {
+      return NGHTTP2_ERR_INVALID_ARGUMENT;
     }
     ov_copy = nghttp2_mem_malloc(mem, nov * (sizeof(nghttp2_origin_entry)) + len + nov);
     if (ov_copy == ((void *)0)) {
@@ -1351,7 +1348,7 @@ c_fn int nghttp2_submit_origin(nghttp2_session * session, uint8_t flags, const n
       p = nghttp2_cpymem(p, ov[i].origin, ov[i].origin_len);
       *p++ = '\x00';
     }
-    ((void)(sizeof((((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) ? 1 : 0))), __c_stmt_expr({ if ((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) { } else __assert_fail("(size_t)(p - (uint8_t *)ov_copy) == nov * sizeof(nghttp2_origin_entry) + len + nov", __FILE__, 570, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) ? 1 : 0))), __c_stmt_expr({ if ((size_t)(p - (uint8_t *)ov_copy) == nov * (sizeof(nghttp2_origin_entry)) + len + nov) { } else __assert_fail("(size_t)(p - (uint8_t *)ov_copy) == nov * sizeof(nghttp2_origin_entry) + len + nov", __FILE__, 565, __PRETTY_FUNCTION__); }));
   } else {
     ov_copy = ((void *)0);
   }
@@ -1394,7 +1391,7 @@ c_fn int nghttp2_submit_priority_update(nghttp2_session * session, uint8_t flags
   if (session->remote_settings.no_rfc7540_priorities == 0) {
     return 0;
   }
-  if (stream_id == 0 || field_value_len > 16384 - 4) {
+  if (stream_id == 0 || 4 + field_value_len > 16384) {
     return NGHTTP2_ERR_INVALID_ARGUMENT;
   }
   if (field_value_len) {

@@ -131,16 +131,12 @@ c_fn static inline uint8_t nghttp2_downcase_byte(uint8_t c) {
 
 c_fn static int select_alpn(const unsigned char * * out, unsigned char * outlen, const unsigned char * in, unsigned int inlen, const char * key, unsigned int keylen) {
   unsigned int i;
-  for (i = 0; i < inlen && keylen <= inlen - i; ) {
+  for (i = 0; i + keylen <= inlen; i += (unsigned int)(in[i] + 1)) {
     if (memcmp(&in[i], key, keylen) == 0) {
       *out = (unsigned char *)&in[i + 1];
       *outlen = in[i];
       return 0;
     }
-    if (inlen - i <= (unsigned int)in[i]) {
-      break;
-    }
-    i += (unsigned int)(in[i] + 1);
   }
   return -1;
 }
