@@ -13,149 +13,12 @@ namespace Zlib.Proof.DeflateApiParams
 
 open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
-private theorem dap_args_map_void_rev (args : List Val) :
-    match args.reverse with
-    | [] => args = []
-    | last :: revInit => revInit.reverse.map (fun v => (v, CTy.void)) ++ [(last, CTy.void)] =
-        args.map (fun v => (v, CTy.void)) := by
-  split
-  · rename_i hr; have := congrArg List.reverse hr; simpa using this
-  · rename_i last revInit hr
-    have hrev : args = revInit.reverse ++ [last] := by have := congrArg List.reverse hr; simpa using this
-    rw [hrev, List.map_append, List.map_singleton]
-
-private theorem dap_callState_bridge
-    {prog : Prog} {gEnv : Env} {m : Mem} {os : OSState} {fnName : String}
-    {args : List Val} {s0 : Sem.RunState}
-    {protoRetTy : CTy} {protoParamTys : List CTy} {variadic : Bool}
-    (hproto : prog.fnProtos fnName = some (protoRetTy, protoParamTys, variadic))
-    (hcs : Zlib.Spec.callState prog gEnv m os fnName args = some s0) :
-    Sem.stepDet prog Zlib.Spec.zlibPointerConfig s0 =
-      some (.callFn fnName (CTy.fnPtr protoRetTy protoParamTys variadic)
-        (args.map (fun v => (v, CTy.void))) [] .returnVal gEnv [] m os (.stop protoRetTy)) := by
-  unfold Zlib.Spec.callState at hcs
-  simp only [hproto, bind, Option.bind, pure, Pure.pure] at hcs
-  have hm := dap_args_map_void_rev args
-  cases hr : args.reverse with
-  | nil => simp only [hr] at hcs hm; cases hcs; rw [hm]; rfl
-  | cons last revInit => simp only [hr] at hcs hm; cases hcs; rw [← hm]; unfold Sem.stepDet; simp only []
-
-private theorem dap_simple_cast_ok {ty : CTy} (h : IsSimpleParamTy ty) :
-    match ty.unqual with
-    | .void | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ | .vaList => True
-    | _ => False := by
-  unfold IsSimpleParamTy at h
-  cases hu : ty.unqual <;> simp [hu] at h <;> trivial
-
-/-- Lift any terminating `FrozenCallSpec` directly to `Zlib.Spec.ContractSafe` over an arbitrary
-invariant `Inv` (including `ZlibInv` or `ZlibInvSafe`) using `CallSpec.sound` + `LocalEffect`! -/
-theorem dap_to_contractSafe_inv
-    {prog : Prog} {gEnv : Env} {ext : ExtHandler} {userWrite : BlockSet}
-    {Inv : ClientView → BlockSet → Mem → OSState → Prop}
-    {fn : FnDef} {Pre : Mem → OSState → List Val → Prop}
-    {Post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
-    (fspec : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig ext fn Pre Post)
-    {c : FnContract Zlib.Spec.ClientView}
-    (hname : fn.name = c.fnName)
-    (hnonvar : c.variadic = false ∧ fn.variadic = false)
-    (hproto : prog.fnProtos c.fnName = some (fn.retTy, fn.params.map (·.ty), false))
-    (hptys : List.map (fun p => p.ty.unqual) fn.params = List.map CTy.unqual c.paramTys)
-    (hsimple : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
-    (hempty_inv : ∀ v' owned' m' os', Inv v' owned' m' os' → v'.isEmpty → ∀ b, ¬ owned' b)
-    (hpreImp : ∀ v owned m os args,
-      Inv v owned m os →
-      c.pre prog.tags owned v m args →
-      Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
-      Pre m os args)
-    (hpostImp : ∀ v owned m os args ret m' os',
-      Inv v owned m os →
-      c.pre prog.tags owned v m args →
-      Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind PtrBlock = some b) →
-      Post m os args ret m' os' →
-      ∃ cv,
-        (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧
-        ∃ mr mb alloced freed owned' v',
-          OSLocalEffect m m' os os' mr mb alloced freed ∧
-          (∀ b, (m.blocks b).isSome = true →
-            (TouchesBlock mr b ∨ mb b ∨ freed b) →
-            owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-          (∀ b, alloced b → owned' b) ∧
-          OwnedFresh m owned owned' ∧
-          c.post prog.tags owned v m args cv m' v' ∧
-          Inv v' owned' m' os') :
-    Zlib.Spec.ContractSafe prog gEnv ext Inv userWrite c := by
-  intro v owned m os args s0 hInv hcp hawt _ hmodS hcs
-  have hawt' : Zlib.Spec.ArgsWellTyped prog c.paramTys false args := by simpa [hnonvar.1] using hawt
-  have hd := dap_callState_bridge hproto hcs
-  rw [← hname, ← fspec.sym_eq] at hd
-  have hmapTy : (fn.params.map (·.ty)).map CTy.unqual = c.paramTys.map CTy.unqual := by
-    simpa [List.map_map, Function.comp_def] using hptys
-  have hco : Sem.coerceCallArgs m fspec.spec.paramTys fspec.spec.variadic (args.map (·, .void)) = some args := by
-    rw [fspec.paramTys_eq, fspec.variadic_eq, hnonvar.2]
-    exact coerceCallArgs_of_argsWellTyped hmapTy (argsWellTyped_to_haveCTy hawt') (fun p hp => by
-      rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩
-      exact dap_simple_cast_ok (hsimple q hq))
-  let Q : Val → Mem → OSState → Prop := fun cv m' os' =>
-    ∃ owned' v',
-      c.post prog.tags owned v m args cv m' v' ∧
-      Inv v' owned' m' os' ∧
-      OwnedFresh m owned owned' ∧
-      OSStepPreserved m os os' ∧
-      FramePreserved m m' (fun b =>
-        owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-        userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-      NoHeapLeak m m' owned' ∧
-      (v'.isEmpty → ∀ b, ¬ owned' b)
-  have hwp : C99.Proof.WPTerm prog Zlib.Spec.zlibPointerConfig ext Q s0 := by
-    refine fspec.spec.sound hd
-      (by rw [fspec.retTy_eq, fspec.variadic_eq, hnonvar.2]; rfl)
-      (by rw [fspec.paramTys_eq])
-      hco
-      (by rw [fspec.pre_eq]; exact hpreImp v owned m os args hInv hcp hawt')
-      (fun ret m' os' hpo => ?_)
-    rw [fspec.post_eq] at hpo
-    obtain ⟨cv, hcv, mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩ :=
-      hpostImp v owned m os args ret m' os' hInv hcp hawt' hmodS hpo
-    have hq : Q cv m' os' := by
-      refine ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
-        ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hempty_inv v' owned' m' os' hInv'⟩
-      refine OSLocalEffect.to_framePreserved heff (fun b hsome hna => ⟨?_, ?_, ?_, ?_, ?_⟩)
-        (fun b _ hna ha => hna (Or.inr (Or.inl (hown_alloc b ha))))
-      · exact fun htr => hna (hmut_ok b hsome (Or.inl htr))
-      · exact fun hmb => hna (hmut_ok b hsome (Or.inr (Or.inl hmb)))
-      · exact fun hfr => hna (hmut_ok b hsome (Or.inr (Or.inr hfr)))
-      · exact fun herr => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr)))))
-      · exact fun hstr => False.elim (hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr)))))))
-    have hdet_ret : Sem.stepDet prog Zlib.Spec.zlibPointerConfig
-        (.running (.expr (.ret (.rval ret fspec.spec.retTy) []) .returnVal []) gEnv [] m' os' (.stop fn.retTy)) =
-        some (.next (.returned cv m' os')) := by
-      unfold Sem.stepDet; dsimp only [bind, Option.bind]
-      by_cases hv : fn.retTy.isVoid = true
-      · simp only [hv, ↓reduceIte] at hcv; subst hcv
-        simp only [Sem.Cont.topRetTy, hv, ↓reduceIte, Sem.unwindReturn, freeStack_nil]
-      · have hnv : fn.retTy.isVoid = false := Bool.eq_false_iff.mpr hv
-        simp only [hnv, Bool.false_eq_true, ↓reduceIte] at hcv
-        simp only [Sem.Cont.topRetTy, hnv, Bool.false_eq_true, ↓reduceIte, Sem.unwindReturn,
-          hcv, Option.map_some, freeStack_nil]
-    exact C99.Proof.WPTerm.of_det hdet_ret (.returned hq)
-  exact ⟨hwp.safe, fun _ => hwp.terminatesSafely, fun _ _ _ hstar => hwp.post hstar⟩
-
 theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem)
     (os' : OSState) (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
     (hcp : deflateParams_contract.pre prog.tags owned v m args)
     (hawt : Zlib.Spec.ArgsWellTyped prog deflateParams_contract.paramTys false args)
-    (hmodS : ∀ b k, (b, k) ∈ v.streams → deflateParams_contract.modSet prog.tags owned v m args b →
-      (match deflateParams_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧
-      args[0]?.bind PtrBlock = some b)
+    (hmodS : StreamCallGuard prog.tags owned v m deflateParams_contract args)
     (hpo : DapPostE prog gEnv m0 os0 m os args ret m' os') :
     ∃ cv,
       (if deflateTU_fn_deflateParams.retTy.isVoid = true then cv = .void
@@ -169,6 +32,12 @@ theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
         (∀ b, alloced b → owned' b) ∧
         OwnedFresh m owned owned' ∧
         deflateParams_contract.post prog.tags owned v m args cv m' v' ∧
+        (∀ key k, (key, k) ∈ v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match deflateParams_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   obtain ⟨strm, a1, a2, rfl, _, ⟨b1, rfl⟩, ⟨b2, rfl⟩⟩ := argsWellTyped_3 hawt
   have hcp0 := hcp
@@ -184,16 +53,17 @@ theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h <;> first | exact False.elim (touchesBlock_nil b h) | exact h.elim),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_, hInv.roExt (MemUnchanged.roExt hmu)⟩
+      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
+      (fun key _ _ _ => by simp [Mem.readBytes, hmu.2 key.1]),
+      hInv.roExt (MemUnchanged.roExt hmu)⟩
     dsimp only [deflateParams_contract]
     exact ⟨rfl, Or.inl rfl⟩
   · subst e
     rcases hcp with ⟨hsr, _⟩
-    rcases hsr with hbad | ⟨⟨sb0, hz⟩, ⟨sb', hpb, hhas⟩, htc, hdisj, ⟨ti, hti⟩, ⟨to_, hto⟩, nI0, aI0, nO0, aO0, hni0,
+    rcases hsr with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc, hdisj, ⟨ti, hti⟩, ⟨to_, hto⟩, nI0, aI0, nO0, aO0, hni0,
       hai0, hno0, hao0, hrd, hwr, hsep⟩
     · cases hbad
-    injection hz with e1 e2; subst e1 e2
-    simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with e1 e2; subst e1 e2
     rw [hni0] at hni; injection hni with e; subst nI0
     rw [hai0] at hai; injection hai with e; subst aI0
     rw [hno0] at hno; injection hno with e; subst nO0
@@ -205,7 +75,7 @@ theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
     obtain ⟨hdw0, ⟨dt, hdt⟩, _⟩ := hsw_inv
     have e := deflateStateInv_unique_de hdw0 hinv0; subst e
     have hown : ∀ b ∈ dw0.ownedList, owned b := fun b hb => hsw_own b (by simpa [StreamWit.ownedList] using hb)
-    have hfoot' := fun b hb => hfoot sb 0 dw0 nO aO aO' rfl hinv0 hno0 hao0 hao' b hb
+    have hfoot' := fun b hb => hfoot sb soff dw0 nO aO aO' rfl hinv0 hno0 hao0 hao' b hb
     obtain ⟨ad, had⟩ := hinv0.1.2.2.2.2.2.2.1
     have hacc' := hacc ⟨⟨ti, hti⟩, ⟨to_, hto⟩, ⟨ad, had⟩, ⟨dt, hdt⟩⟩
     have hNBo : ∀ b, (aO' < aO ∧ PtrBlock nO = some b) → ¬ owned b := by
@@ -214,29 +84,82 @@ theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
       · omega
       · exact hdj b hpb (Or.inl hob)
     have hNB : ∀ b, (aO' < aO ∧ PtrBlock nO = some b) →
-        ¬ owned b ∧ (∀ p ∈ v.streams, p.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
+        ¬ owned b ∧ (∀ p ∈ v.streams, p.1.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
       rintro b ⟨hlt, hpb⟩
       refine ⟨hNBo b ⟨hlt, hpb⟩, (fun p hp heq => by
         obtain ⟨_, h2⟩ := hmodS p.1 p.2 hp (by
           dsimp only [deflateParams_contract, writesStream, writes]
           rw [hno0]; exact ⟨nO, List.mem_cons_of_mem _ (List.mem_cons_self ..), heq ▸ hpb⟩)
-        simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at h2
-        rcases hwr with h0 | ⟨_, hdj⟩
-        · omega
-        · exact hdj b hpb (Or.inr (by rw [← heq, ← h2]; rfl))), ?_⟩
+        rcases h2 with harg | ⟨target, htar, _, _, hdp, _⟩
+        · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at harg
+          rcases hwr with h0 | ⟨_, hdj⟩
+          · omega
+          · exact hdj b hpb (Or.inr (by rw [← heq, ← harg.1]; rfl))
+        · simp only [List.getElem?_cons_zero, Option.some.injEq] at htar; subst htar
+          rcases hdp (by simp [deflateParams_contract]) with hav0 | hno_ne
+          · rw [hao0] at hav0; injection hav0 with hav0; omega
+          · rw [hno0] at hno_ne; exact hno_ne (by simpa [heq] using hpb)), ?_⟩
       rcases hwr with h0 | ⟨⟨b5, o5, blk5, hp5, hb5, hrw5, _⟩, _⟩
       · omega
       · subst hp5; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; exact ⟨blk5, hb5, hrw5⟩
-    have hInv' := dap_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hfoot' hNB
+    have hInv' := dap_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hpor hfoot' hNB
       (hErr hInv.errnoReadable)
+    have hnt : ∀ key k, (key, k) ∈ v.streams →
+        ([Val.ptr sb soff, .int .i32 b1, .int .i32 b2][0]? ≠ some (.ptr key.1 key.2) ∨
+          (match deflateParams_contract.paramTys[0]?.map CTy.unqual with
+           | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+      intro key k hmem hne_or
+      have hne : key ≠ (sb, soff) := by
+        rcases hne_or with hne | hbad
+        · intro heq; subst heq; exact hne rfl
+        · dsimp only [deflateParams_contract, Option.map, CTy.unqual] at hbad; exact absurd rfl hbad
+      by_cases hkb : key.1 = sb
+      · have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hInv.toAllProps).sizeEq
+        rw [hsz]
+        obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp (hInv.stream_blk_some hmem)
+        have hk0 : 0 ≤ key.2.toInt := hInv.streamsDisjoint.2.1 _ hmem
+        have hblk_sb : m.blocks sb = some blk := hkb ▸ hblk
+        obtain ⟨blk', hblk', hbytes⟩ := hpor.2 blk hblk_sb
+        have hmeta : BlockMetaEq blk blk' := by
+          obtain ⟨blk'', hblk'', h1, h2, h3, h4, h5⟩ := hpor.1 blk hblk_sb
+          rw [hblk'] at hblk''; cases hblk''; exact ⟨h1, h2, h3, h4, h5⟩
+        have hsep_k := hInv.streamsDisjoint.2.2 ((sb, soff), .deflate) hhas (key, k) hmem (Ne.symm hne)
+        simp only [SeparatedSlices, DisjointByteRanges, Nat.reduceEqDiff, false_or] at hsep_k
+        have hbytes' : ∀ i, key.2.toInt.toNat ≤ i → i < key.2.toInt.toNat + 112 → blk'.bytes i = blk.bytes i := by
+          intro i h1 h2
+          apply hbytes i
+          rcases hsep_k with h | h | h
+          · exact absurd hkb.symm h
+          · right; omega
+          · left; omega
+        exact readBytes_eq_of_block_bytes_eq hblk (hkb ▸ hblk') hmeta hk0 hbytes'
+      · have hnot_own : ¬ owned key.1 := by
+          rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+          rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+          have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+        have hnt_k : ¬ TouchesBlock mr key.1 ∧ ¬ mb key.1 := by
+          refine ⟨fun ht => ?_, fun hm => ?_⟩
+          · rcases hfoot' key.1 (Or.inl ht) with heq | hm | hnb
+            · exact hkb heq
+            · exact hnot_own (hown _ hm)
+            · exact (hNB key.1 hnb).2.1 (key, k) hmem rfl
+          · rcases hfoot' key.1 (Or.inr hm) with heq | hmo | hnb
+            · exact hkb heq
+            · exact hnot_own (hown _ hmo)
+            · exact (hNB key.1 hnb).2.1 (key, k) hmem rfl
+        have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+          heff.2.2.1 key.1 (hInv.stream_blk_some hmem) hnt_k.1 hnt_k.2 id
+        simp [Mem.readBytes, hbeq]
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, mr, mb, (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
-      hInv'⟩
+      hnt, hInv'⟩
     · have htm' : TouchesBlock mr b ∨ mb b := by rcases htm with h | h | h; exact Or.inl h; exact Or.inr h; exact h.elim
       rcases hfoot' b htm' with rfl | hm | ⟨_, hpb⟩
       · right; right; left
         dsimp only [deflateParams_contract, writesStream, writes]
-        exact ⟨.ptr b 0, List.mem_cons_self .., rfl⟩
+        exact ⟨.ptr b soff, List.mem_cons_self .., rfl⟩
       · exact Or.inl (hown b hm)
       · right; right; left
         dsimp only [deflateParams_contract, writesStream, writes]
@@ -254,7 +177,7 @@ theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
       have hstO : owned dw0.stBid := hown _ (by simp [DeflateWitness.ownedList])
       obtain ⟨_, _, sblk, hpt, hsb, hrw, hin, hal⟩ := htc; cases hpt
       obtain ⟨blk', hb', ms, ma, mp, _, mbs⟩ := hpor.1 sblk hsb
-      refine ⟨rfl, Or.inr ⟨⟨sb, 0, blk', rfl, hb', mp.trans hrw, ?_, ?_⟩, hacc'.1, hacc'.2.1,
+      refine ⟨rfl, Or.inr ⟨⟨sb, soff, blk', rfl, hb', mp.trans hrw, ?_, ?_⟩, hacc'.1, hacc'.2.1,
         hinv'.1.2.2.1.trans hinv0.1.2.2.1.symm, nI, nI', aI, aI', nO, nO', aO, aO', hni0, hai0, hni', hai', hno0, hao0,
         hno', hao', hle1, hle2, ?_, ?_, ?_, ?_, dw0.stBid, fun h => hnot_sb (by
           simp only [PtrBlock, Option.some.injEq] at h; rw [h]; exact hstO), hinv'.1.2.2.1, hgz'⟩⟩
@@ -317,7 +240,7 @@ theorem deflateParams_safe_final_sym {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (hSym : DapSymHyp prog gEnv m0 os0) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateParams_contract :=
-  dap_to_contractSafe_inv (deflateParamsSpec h userExt fd hSym) rfl ⟨rfl, rfl⟩
+  dap2_to_contractSafe_inv (deflateParamsSpec h userExt fd hSym) rfl ⟨rfl, rfl⟩
     h.prog_fnProtos_deflateParams rfl
     (fun p hp => by
       simp [deflateTU_fn_deflateParams] at hp

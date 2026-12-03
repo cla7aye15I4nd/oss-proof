@@ -348,7 +348,7 @@ theorem dapiW_lib_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m1
     LibGlobalsOk prog gEnv m0 os0 m2 os := by
   rcases hlib with ⟨hall, hnon, hbase⟩
   refine ⟨hall, hnon, ⟨fun b hm0 hne => ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf,
-    fun _ _ hf => False.elim hf⟩⟩
+    fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩⟩
   · by_cases hs : S b
     · exfalso
       obtain ⟨blk, _, hb1, hp, _, _⟩ := hS b hs

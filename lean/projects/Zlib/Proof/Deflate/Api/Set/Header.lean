@@ -287,14 +287,13 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       obtain ⟨strm, head, rfl, _, hhead⟩ := argsWellTyped_2 hawt
       rcases hcp with ⟨hsa, hrest⟩
       refine ⟨hInv.toLibGlobalsOk, strm, head, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+      rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
+      · obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
         rcases hrest with hbad | hall
         · cases hbad
         have hst_or := hall _ hdw.1.2.2.1
-        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), hhead, ?_⟩
+        refine Or.inr ⟨sb, so, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), hhead, ?_⟩
         intro hnull st hst hin
         rcases hst_or with hne | ⟨c69, c73, c91, c103⟩
         · exact hne hnull
@@ -316,11 +315,12 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
       by dsimp only [Zlib.Deflate.deflateSetHeader_contract]; try simp,
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun h => absurd h (by decide)⟩
   · rcases hcp with ⟨hsa, _⟩
-    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
+    rcases hsa with hbad | ⟨⟨sb', so', hzp, hhas⟩, _, _⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
     have hInv' := ZlibInv.mut_deflate_state hInv hhas hdw hdw' hslk heff
     have hst_own := ZlibInv.deflate_st_owned hInv hhas hdw
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
@@ -332,6 +332,7 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         · exact Or.inl hst_own
         · exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
-      by dsimp only [Zlib.Deflate.deflateSetHeader_contract]; try simp, hInv'⟩
+      by dsimp only [Zlib.Deflate.deflateSetHeader_contract]; try simp, hInv',
+      fun h => absurd h (by decide)⟩
 
 end Zlib.Proof.DeflateApi

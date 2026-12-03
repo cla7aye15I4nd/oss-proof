@@ -172,11 +172,13 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       C99.Proof.castVal_int_self m' .i32 r, ?_⟩
   rcases hcase with ⟨rfl, _, hmu⟩ | ⟨sb, soff, iw, iw', nIn, nIn', nOut, nOut', aIn, aIn', aOut, aOut',
     rfl, hiw, hiw', hti', hto', _, hhead, hstEq, hwin, hni, hai, hno, hao, hni', hai', hno', hao',
-    hlei, hleo, heqi, hlti, heqo, hlto, _, _, _, _, _, _, _, _, hwsC⟩
+    hlei, hleo, heqi, hlti, heqo, hlto, _, _, _, _, hpor, _, _, _, hwsC⟩
   · -- `strm == Z_NULL`
     obtain ⟨hmr, hmb, hal⟩ := hnullE rfl
     subst hmr
-    refine ⟨owned, v, ⟨rfl, Or.inl rfl⟩, hInv.roExt (MemUnchanged.roExt ⟨hmu.1, hmu.2⟩),
+    refine ⟨owned, v, ⟨rfl, Or.inl rfl⟩,
+      fun key k _ _ => by unfold Mem.readBytes; rw [hmu.2 key.1],
+      hInv.roExt (MemUnchanged.roExt ⟨hmu.1, hmu.2⟩),
       fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved hosl, ?_,
       OSLocalEffect.to_noHeapLeak hosl (fun b hb => (hal b hb).elim), fun he => hInv.empty_owned he⟩
     exact OSLocalEffect.to_framePreserved hosl
@@ -188,11 +190,10 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hmtouch, hmalloc⟩ := hptrE sb soff iw nOut aOut aOut' rfl hiw hno hao hao'
   dsimp only [Zlib.Inflate.inflate_contract] at hcp
   obtain ⟨hsr, hrest⟩ := hcp
-  rcases hsr with hbad | ⟨⟨sb0, hz⟩, ⟨sb1, hpb, hhas⟩, htc, hdisj, _, _, nIn0, aIn0, nOut0, aOut0,
+  rcases hsr with hbad | ⟨⟨sb0, soff0, hpt, hhas⟩, htc, hdisj, _, _, nIn0, aIn0, nOut0, aOut0,
     hni0, hai0, hno0, hao0, hinb, houtb, hio⟩
   · cases hbad
-  cases hz
-  simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+  injection hpt with h1 h2; subst h1 h2
   rw [hni] at hni0; cases hni0
   rw [hai] at hai0; cases hai0
   rw [hno] at hno0; cases hno0
@@ -201,12 +202,12 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   cases sw with
   | deflate _ | inflateBack _ => cases hkind
   | inflate iw0 =>
-  have hiw0 : InflateStateInv prog.tags gEnv m (.ptr sb 0) iw0 := hsw_inv
+  have hiw0 : InflateStateInv prog.tags gEnv m (.ptr sb soff) iw0 := hsw_inv
   have he0 := hiw0.toPreReset.unique hiw.toPreReset
   subst he0
   have hown : ∀ b, b ∈ iw0.ownedList → owned b := hsw_own
   have hsb_no : ¬ owned sb := hdisj sb rfl
-  have hst : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr iw0.stBid 0) := hiw.2.2.1
+  have hst : readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" = some (.ptr iw0.stBid 0) := hiw.2.2.1
   have hiw2 := hiw
   rcases hiw2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨hd0, hhd0, _⟩, _⟩
   have hH := (hrest.resolve_left (fun h => by cases h)) _ hst hd0 hhd0
@@ -237,11 +238,11 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   let W : BlockId → Prop := fun b => (aOut' < aOut ∧ PtrBlock nOut = some b) ∨
     (∃ hh, readField? prog.tags m (.ptr iw0.stBid 0) "inflate_state" "head" = some hh ∧
       IfHeadBlk prog.tags m hh b)
-  have hWmod : ∀ b, W b → writesStream prog.tags m (.ptr sb 0) .inflate b := by
+  have hWmod : ∀ b, W b → writesStream prog.tags m (.ptr sb soff) .inflate b := by
     rintro b (⟨_, hb⟩ | ⟨hh, hhh, hb⟩)
     · exact ifz_ws_out hno hb
     · exact ifz_ws_head hst hhh hb
-  have hW : ∀ b, W b → ¬ owned b ∧ (∀ b' k, (b', k) ∈ v.streams → b ≠ b') ∧
+  have hW : ∀ b, W b → ¬ owned b ∧ (∀ key k, (key, k) ∈ v.streams → b ≠ key.1) ∧
       ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
     intro b hWb
     have hnsb : b ≠ sb := by
@@ -253,12 +254,31 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rcases hH.2 with hn | ⟨_, hdjS, _⟩
         · subst hn; exact absurd hb ifz_hb_null
         · intro he; subst he; exact ifz_hdisj hdjS hb rfl
-    have hstr : ∀ b' k, (b', k) ∈ v.streams → b ≠ b' := by
-      intro b' k hm he
+    have hstr : ∀ key k, (key, k) ∈ v.streams → b ≠ key.1 := by
+      intro key k hm he
       subst he
-      have := (hmodS b k hm (hWmod b hWb)).2
-      simp [PtrBlock] at this
-      exact hnsb this.symm
+      by_cases hk_eq : key = (sb, soff)
+      · exact hnsb (congrArg Prod.fst hk_eq)
+      · obtain ⟨_, hor⟩ := hmodS key k hm (hWmod key.1 hWb)
+        rcases hor with harg0 | ⟨target, harg0, _, _, hno_guard, hhd_guard⟩
+        · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at harg0
+          exact hk_eq (Prod.ext harg0.1.symm harg0.2.symm)
+        · simp only [List.getElem?_cons_zero, Option.some.injEq] at harg0
+          subst target
+          rcases hWb with ⟨hlt, hpo⟩ | ⟨hh, hhh, hb⟩
+          · rcases hno_guard (by decide) with ha0 | hne
+            · rw [hao] at ha0; cases ha0; omega
+            · rw [hno] at hne; exact hne hpo
+          · have hhd_g := hhd_guard rfl
+            rw [hst] at hhd_g; dsimp only [Option.getD] at hhd_g
+            rw [hhh] at hhd_g; dsimp only [Option.getD] at hhd_g
+            rcases hb with hpb | ⟨f, hf, p, hrd, hpb⟩
+            · exact hhd_g hh (by simp) hpb
+            · simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+              rcases hf with rfl | rfl | rfl
+              · exact hhd_g p (by simp [hrd]) hpb
+              · exact hhd_g p (by simp [hrd]) hpb
+              · exact hhd_g p (by simp [hrd]) hpb
     rcases hWb with ⟨hlt, hb⟩ | ⟨hh, hhh, hb⟩
     · rcases houtb with h0 | ⟨⟨ob, oo, oblk, hop, hob, hoperm, _⟩, hd⟩
       · omega
@@ -280,8 +300,11 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsb_rw : ∃ blk, m.blocks sb = some blk ∧ blk.perm = .rw := by
     obtain ⟨_, _, blk, hp, hb, hperm, _⟩ := htc
     cases hp; exact ⟨blk, hb, hperm⟩
+  have hso0 : 0 ≤ soff.toInt := by
+    obtain ⟨_, _, _, hp, _, _, hin, _⟩ := htc
+    cases hp; exact (inBounds_iff.mp hin).1
   obtain ⟨owned', _, halo, hownf, hInv'⟩ :=
-    ZlibInv.inflate_step hInv hhas hsb_no hsb_rw hiw hiw' hstEq hwin' halloc heff htouch hW
+    ZlibInv.inflate_step hInv hhas hsb_no hsb_rw hiw hiw' hstEq hwin' halloc heff hpor htouch hW
       (fun _ => hErrK hInv.errnoReadable)
   -- untouched blocks
   have huntouched : ∀ b, (m.blocks b).isSome = true → ¬ (b = sb ∨ b ∈ iw0.ownedList ∨ W b) →
@@ -289,12 +312,45 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     intro b hs hn
     refine heff.2.2.1 b hs (fun ht => hn (htouch b (Or.inl ht))) (fun hm => hn (htouch b (Or.inr hm)))
       (fun h => h)
-  have hstM' : readField? prog.tags m' (.ptr sb 0) "z_stream_s" "state" = some (.ptr iw0.stBid 0) := by
+  have hnt_streams : ∀ key k, (key, k) ∈ v.streams →
+      ([Val.ptr sb soff, .int .i32 fl][0]? ≠ some (.ptr key.1 key.2) ∨
+        (match Zlib.Inflate.inflate_contract.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+    intro key k hmem hne_or
+    have hne : [Val.ptr sb soff, .int .i32 fl][0]? ≠ some (.ptr key.1 key.2) := by
+      rcases hne_or with h1 | h2
+      · exact h1
+      · exfalso; dsimp only [Zlib.Inflate.inflate_contract, Option.map, CTy.unqual] at h2; exact h2 rfl
+    have hnot_own_k : ¬ owned key.1 := by
+      rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst', _⟩
+      rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+      have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst' p hp).2.1
+    by_cases hkb : key.1 = sb
+    · exact nonTarget_readBytes_of_por hInv hmodS rfl hso0 hpor
+        (fun key' k' hmem' _ hne_b => huntouched key'.1 (hInv.stream_blk_some hmem') (by
+          rintro (h1 | h2 | h3)
+          · exact hne_b h1
+          · rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst', _⟩
+            rw [← hms] at hmem'; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem'
+            have hkey : p.1 = key' := congrArg Prod.fst hpe; subst hkey
+            exact (hst' p hp).2.1 (hown _ h2)
+          · exact (hW _ h3).2.1 key' k' hmem' rfl))
+        key k hmem (ifz_ws_strm (by simp [PtrBlock, hkb])) (by decide) hne
+    · have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+        huntouched key.1 (hInv.stream_blk_some hmem) (by
+          rintro (h1 | h2 | h3)
+          · exact hkb h1
+          · exact hnot_own_k (hown _ h2)
+          · exact (hW _ h3).2.1 key k hmem rfl)
+      unfold Mem.readBytes; rw [hbeq]
+  have hstM' : readField? prog.tags m' (.ptr sb soff) "z_stream_s" "state" = some (.ptr iw0.stBid 0) := by
     rw [hiw'.2.2.1, hstEq]
   refine ⟨owned', v, ⟨rfl, Or.inr ⟨ifz_tc htc hM, hti', hto', by rw [hstM', hst], nIn, nIn', aIn, aIn',
     nOut, nOut', aOut, aOut', hni, hai, hni', hai', hno, hao, hno', hao', hlei, hleo, ?_, ?_, ?_, ?_,
     iw0.stBid, fun he => hsb_ne_st (by simpa [PtrBlock] using he), hstM', ?_, ?_⟩⟩,
-    hInv', hownf, OSLocalEffect.to_osStepPreserved hosl, ?_,
+    hnt_streams, hInv', hownf, OSLocalEffect.to_osStepPreserved hosl, ?_,
     OSLocalEffect.to_noHeapLeak hosl halo, fun he => hInv'.empty_owned he⟩
   · rcases Nat.lt_or_eq_of_le hlei with hlt | heq
     · obtain ⟨ib, ioff, rfl, rfl, _⟩ := hlti hlt; rfl
@@ -372,7 +428,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun b _ hna ha => hna (Or.inr (Or.inl (halo b ha))))
     have cls : (b = sb ∨ b ∈ iw0.ownedList ∨ W b) →
         owned b ∨ owned' b ∨ Zlib.Inflate.inflate_contract.modSet prog.tags owned v m
-          [.ptr sb 0, .int .i32 fl] b ∨ userWrite b ∨ b = os'.errnoBlk ∨ os'.strerrorBlk = some b ∨
+          [.ptr sb soff, .int .i32 fl] b ∨ userWrite b ∨ b = os'.errnoBlk ∨ os'.strerrorBlk = some b ∨
           os'.strerrorBlk = some b := by
       rintro (rfl | ho | hw)
       · exact Or.inr (Or.inr (Or.inl (ifz_ws_strm rfl)))

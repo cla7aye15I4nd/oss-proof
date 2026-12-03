@@ -464,15 +464,15 @@ noncomputable def deflatePendingSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (deflatePending_vcFn h userExt)
 
 theorem pending_field_frame {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OSState}
-    {sb : BlockId} {mr : List (BlockId × Nat × Nat)}
+    {sb : BlockId} {so : Int64} {mr : List (BlockId × Nat × Nat)}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (heff : LocalEffect m m' os os mr (fun _ => False) (fun _ => False) (fun _ => False))
-    (cell : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
+    (cell : TypedCell prog.tags m (.ptr sb so) (.structTy "z_stream_s"))
     (hne : sb ≠ os.errnoBlk)
-    (habove : ∀ rg ∈ mr, rg.1 = sb → 112 ≤ rg.2.1)
+    (hdisj : ∀ rg ∈ mr, rg.1 = sb → rg.2.2 ≤ so.toInt.toNat ∨ so.toInt.toNat + 112 ≤ rg.2.1)
     {fld : String} {fd : FieldDesc} (hfd : zStreamSchema.field? fld = some fd) :
-    readField? prog.tags m' (.ptr sb 0) "z_stream_s" fld =
-      readField? prog.tags m (.ptr sb 0) "z_stream_s" fld := by
+    readField? prog.tags m' (.ptr sb so) "z_stream_s" fld =
+      readField? prog.tags m (.ptr sb so) "z_stream_s" fld := by
   have layout := zStreamLayoutOK_of_init h
   obtain ⟨_, _, blk, hp, hb, _, hin, _⟩ := cell
   cases hp
@@ -482,27 +482,22 @@ theorem pending_field_frame {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os :
   have hschema : zStreamSchema.size = 112 := rfl
   rw [hschema] at hfits
   have hf := layout.fieldLayout?_some (sty := .structTy "z_stream_s") rfl hfd
+  have hlim := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlim
+  have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
+  rw [hsz] at hin
+  have hbnd := inBounds_iff.mp hin
+  have ho : (Int64.ofInt (so.toInt + (fd.off : Int))).toInt = so.toInt + (fd.off : Int) :=
+    int64_ofInt_toInt (by omega) (by omega)
   apply Zlib.Proof.GzlibCore.readField?_eq_of_osLocalEffect_ranges (LocalEffect.to_osLocalEffect heff)
     hb hne (fun x => x) (fun _ => rfl) hf
-  · have hlim := blk.sizeLt
-    rw [ptrDiffLimit_val] at hlim
-    have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
-    rw [hsz] at hin
-    have hbnd := inBounds_iff.mp hin
-    have ho : (Int64.ofInt (fd.off : Int)).toInt = (fd.off : Int) :=
-      int64_ofInt_toInt (by omega) (by omega)
-    simp only [show (0 : Int64).toInt = 0 from rfl, Int.zero_add, ho]; omega
+  · rw [ho]; omega
   · intro rg hrg hrb
-    have hab := habove rg hrg hrb
-    have hlim := blk.sizeLt
-    rw [ptrDiffLimit_val] at hlim
-    have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
-    rw [hsz] at hin
-    have hbnd := inBounds_iff.mp hin
-    have ho : (Int64.ofInt (fd.off : Int)).toInt = (fd.off : Int) :=
-      int64_ofInt_toInt (by omega) (by omega)
-    simp only [show (0 : Int64).toInt = 0 from rfl, Int.zero_add, ho, Int.toNat_natCast, hsize]
-    exact Or.inr (by omega)
+    have hd := hdisj rg hrg hrb
+    rw [ho, hsize]
+    rcases hd with h1 | h2
+    · exact Or.inl (by omega)
+    · exact Or.inr (by omega)
 
 theorem deflatePending_publicPre {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {v : ClientView} {owned : BlockSet} {args : List Val}
@@ -514,12 +509,11 @@ theorem deflatePending_publicPre {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os
   obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 typed
   rcases pre with ⟨hsa, ⟨hopt_p, hdisj_p, hpd_p⟩, hopt_b, hdisj_b, hpd_b⟩
   refine ⟨inv.toLibGlobalsOk, strm, pend, bits, rfl, ?_⟩
-  rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+  rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
   · exact Or.inl rfl
-  · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-    obtain ⟨dw, hdw, _, hown, _⟩ := ZlibInv.lookup_deflate inv hhas
+  · obtain ⟨dw, hdw, _, hown, _⟩ := ZlibInv.lookup_deflate inv hhas
     have hst_own : owned dw.stBid := hown _ (by simp [DeflateWitness.ownedList])
-    refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hopt_p.imp id fun ht => ⟨ht, fun pb poff he => ?_⟩,
+    refine Or.inr ⟨sb, so, dw, rfl, htc, hdw, hopt_p.imp id fun ht => ⟨ht, fun pb poff he => ?_⟩,
       hopt_b.imp id fun ht => ⟨ht, fun lb loff he => ?_⟩⟩
     · subst he
       refine ⟨fun heq => hdisj_p pb rfl (heq ▸ hst_own), ?_⟩
@@ -560,9 +554,11 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
   · rcases hcp with ⟨hsa, ⟨hopt_p, hdisj_p, hpd_p⟩, hopt_b, hdisj_b, hpd_b⟩
-    rcases hsa with hbad | ⟨⟨_, hbase⟩, _, hcell, _⟩
+    rcases hsa with hbad | ⟨⟨sb', so', hbase, _⟩, hcell, _⟩
     · cases hbad
-    cases hbase
+    injection hbase with h1 h2; subst h1 h2
+    have hso0 : 0 ≤ so.toInt := by
+      rcases hcell with ⟨_, _, _, hp, _, _, hin, _⟩; cases hp; exact (inBounds_iff.mp hin).1
     have hmr_rw : ∀ rg ∈ mr, ∃ blk, m.blocks rg.1 = some blk ∧ blk.perm = .rw := by
       intro rg hrg
       rcases hmr_ok rg hrg with ⟨lb, loff, rfl, hrb, _, _⟩ | ⟨pb, poff, rfl, hrb, _, _⟩
@@ -582,16 +578,19 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         rcases hmr_ok rg hrg with ⟨x, xo, rfl, hx, _, _⟩ | ⟨x, xo, rfl, hx, _, _⟩ <;>
           exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))))
       hInv heff hmr_rw hmr_not_own
-      (fun b k hbk => by
-        by_cases hit : TouchesBlock mr b
-        · have hms := hmodStream b k hbk (by
+      (fun key k hbk => by
+        by_cases hit : TouchesBlock mr key.1
+        · have hms := hmodStream key k hbk (by
             obtain ⟨rg, hrg, hrb⟩ := hit
             rcases hmr_ok rg hrg with ⟨lb, loff, rfl, hblock, _, _⟩ | ⟨pb, poff, rfl, hblock, _, _⟩
             · simp [Zlib.Deflate.deflatePending_contract, writes, PtrBlock, ← hrb, hblock]
             · simp [Zlib.Deflate.deflatePending_contract, writes, PtrBlock, ← hrb, hblock])
-          simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
-          have hbe : sb = b := hms.2
-          subst b
+          have hkey_eq : key = (sb, so) := by
+            rcases hms.2 with harg | ⟨_, _, _, hmulti, _⟩
+            · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at harg
+              exact Prod.ext harg.1.symm harg.2.symm
+            · exact False.elim (by simp [Zlib.Deflate.deflatePending_contract] at hmulti)
+          subst hkey_eq
           have hne : sb ≠ os'.errnoBlk := by
             obtain ⟨rg, hrg, hrb⟩ := hit
             rcases hmr_ok rg hrg with ⟨lb, loff, rfl, hblock, _, _⟩ | ⟨pb, poff, rfl, hblock, _, _⟩
@@ -599,9 +598,9 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
               exact hdo (.ptr lb loff) (by simp) lb rfl (Or.inl ((hblock.symm.trans hrb).trans he))
             · intro he
               exact hdo (.ptr pb poff) (by simp) pb rfl (Or.inl ((hblock.symm.trans hrb).trans he))
-          have habove : ∀ rg ∈ mr, rg.1 = sb → 112 ≤ rg.2.1 := by
+          have hdisj : ∀ rg ∈ mr, rg.1 = sb → rg.2.2 ≤ so.toInt.toNat ∨ so.toInt.toNat + 112 ≤ rg.2.1 := by
             intro rg hrg hrb
-            rcases hmr_ok rg hrg with ⟨lb, loff, hb, hblock, hlo, _⟩ | ⟨pb, poff, hp, hblock, hlo, _⟩
+            rcases hmr_ok rg hrg with ⟨lb, loff, hb, hblock, hlo, hhi⟩ | ⟨pb, poff, hp, hblock, hlo, hhi⟩
             · subst hb
               have he : lb = sb := hblock.symm.trans hrb
               subst lb
@@ -614,7 +613,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
               have hw : sizeofTy prog.tags (.int .i32) = 4 := sizeofTy_int _ _
               rw [hw, hs] at hpd_b
               simp [SeparatedSlices, Zlib.Spec.DisjointByteRanges, hrb] at hpd_b
-              rw [hlo]
+              rw [hlo, hhi]
               omega
             · subst hp
               have he : pb = sb := hblock.symm.trans hrb
@@ -628,7 +627,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
               have hw : sizeofTy prog.tags (.int .u32) = 4 := sizeofTy_int _ _
               rw [hw, hs] at hpd_p
               simp [SeparatedSlices, Zlib.Spec.DisjointByteRanges, hrb] at hpd_p
-              rw [hlo]
+              rw [hlo, hhi]
               omega
           right
           intro fld member
@@ -636,7 +635,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
             simp only [List.mem_cons, List.not_mem_nil, or_false] at member
             rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
           obtain ⟨fd, hfd⟩ := found
-          exact pending_field_frame h heff hcell hne habove hfd
+          exact pending_field_frame h heff hcell hne hdisj hfd
         · exact Or.inl hit)
       (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,

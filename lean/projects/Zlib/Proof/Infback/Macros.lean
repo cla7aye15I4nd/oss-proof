@@ -52,7 +52,7 @@ theorem vcStmtList_bad_msg {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
   subst hregs0 hstk0
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
   unfold vcExprDiscard vcExprL vcExprR
-  have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb 0, strmParamTy) := rfl
+  have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   rw [hlu_strm]
   refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
   have hfl_msg : fieldLayout? ctx.prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "msg" =
@@ -72,37 +72,22 @@ theorem vcStmtList_bad_msg {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
   have hc1 := hc.step_roExt hro1
   dsimp only [vcCast, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, vcAssignPlaceFinish,
     Sem.assignOpToBin?]
-  rcases hc1.sb_tc with ⟨_, _, sblk1, hinj1, hsb1, hsp1, hsin1, hsal1⟩; cases hinj1
-  have h48 : Int64.ofInt ((0 : Int64).toInt + (48 : Nat)) = 48 := rfl
-  rw [h48]
-  have hsz_z : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 :=
-    (zStreamLayoutOK_of_init ctx.h).sizeEq
-  have hal_z : alignofTy ctx.prog.tags (.structTy "z_stream_s") = 8 :=
-    (zStreamLayoutOK_of_init ctx.h).alignEq
+  rcases hc1.sb_tc with ⟨_, _, sblk1, hinj1, hsb1, hsp1, _, _⟩; cases hinj1
   have hsz_p : sizeofTy ctx.prog.tags (.ptr (.const_ (.int .i8))) = 8 := by
     unfold sizeofTy sizeofAux; rfl
   have hal_p : alignofTy ctx.prog.tags (.ptr (.const_ (.int .i8))) = 8 := by
     unfold alignofTy alignofAux; rfl
-  have hin48 : Mem.inBounds sblk1 48 (sizeofTy ctx.prog.tags (.ptr (.const_ (.int .i8)))) = true := by
-    have hbnd := inBounds_iff.mp hsin1
-    rw [hsz_z] at hbnd
-    have h48tn : (48 : Int64).toInt.toNat = 48 := rfl
-    rw [inBounds_iff, h48tn, hsz_p]; refine ⟨by decide, by omega⟩
-  have hal48 : Mem.isAligned sblk1 48 (alignofTy ctx.prog.tags (.ptr (.const_ (.int .i8)))) = true := by
-    rw [hal_z] at hsal1; rw [hal_p]
-    unfold Mem.isAligned at hsal1 ⊢
-    have h0 : (0 : Int64).toInt = 0 := rfl
-    have h48i : (48 : Int64).toInt = 48 := rfl
-    rw [h0] at hsal1; rw [h48i]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsal1 ⊢
-    exact ⟨⟨by decide, by decide⟩, by omega⟩
+  obtain ⟨hin48, hal48⟩ := ctx.sb_field_inBounds_aligned hc1.sb_tc hsb1 (off := 48)
+    (ty := .ptr (.const_ (.int .i8))) (by rw [hsz_p]; decide) (by rw [hal_p]; exact Nat.dvd_refl 8) (by rw [hal_p])
   obtain ⟨m2, hwr_msg, _, hmut_msg⟩ :=
-    writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (off := 48) (ty := .ptr (.const_ (.int .i8)))
+    writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (off := ctx.sOff 48)
+      (ty := .ptr (.const_ (.int .i8)))
       (v := .ptr bid 0) hsb1 hsp1 hin48 hal48 rfl (Or.inr ⟨bid, 0, rfl⟩)
-  have htn48 : (48 : Int64).toInt.toNat = 48 := rfl
-  rw [htn48, hsz_p] at hmut_msg
-  have hc2 := hc1.step_sb_mut hmut_msg (Or.inl (by decide))
+  rw [ctx.sOff_toInt_toNat (by decide), hsz_p] at hmut_msg
+  have hc2 := hc1.step_sb_mut hmut_msg (Or.inl (by omega))
   refine ⟨⟨sblk1, hsb1⟩, (fun _ hp => by cases hp), Or.inr ⟨bid, 0, rfl⟩, ?_⟩
+  change match Sem.writeVal m1 ctx.sb (ctx.sOff 48) (.ptr (.const_ (.int .i8))) (.ptr bid 0) with
+    | some m' => _ | none => False
   rw [hwr_msg]
   dsimp only
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
@@ -260,10 +245,16 @@ theorem vcBinary_sub_u32_u32_early {cfg : PointerConfig} {tags : TypeEnv} {m : M
 theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
     {s : SymState} {k : ContPost} {args : List Val}
     (hgoto : GotoLeavePost ctx strict s)
-    (hargs : ∃ a1 a2 a3 a4, args = [.ptr ctx.sb 0, a1, a2, a3, a4])
+    (hargs : ∃ a1 a2 a3 a4, args = [.ptr ctx.sb ctx.soff, a1, a2, a3, a4])
     (hk_ret : ∀ r m_ret os_ret,
       (∃ owned' v',
         inflateBack_contract.post ctx.prog.tags ctx.owned ctx.v ctx.mInit args (.int .i32 r) m_ret v' ∧
+        (∀ key k, (key, k) ∈ ctx.v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
+          ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os_ret ∧
         OwnedFresh ctx.mInit ctx.owned owned' ∧
         OSStepPreserved ctx.mInit ctx.osInit os_ret ∧
@@ -294,7 +285,7 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
     intro rv1 m1 os1 r1 hr1 hc1
     rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
     unfold vcExprDiscard vcExprL vcExprR
-    have hlu_strm : (mkIbRegs ctx rv1).lookup "strm" = some (.ptr ctx.sb 0, strmParamTy) := rfl
+    have hlu_strm : (mkIbRegs ctx rv1).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
     have hlu_nx_r : (mkIbRegs ctx rv1).lookup "next" = none := rfl
     have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, u8ConstPtrTy) := rfl
     rw [hlu_strm]
@@ -315,34 +306,25 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
     rw [hrn]
     refine ⟨rfl, ⟨nblk, hnb⟩, (fun _ hp => by cases hp), ?_⟩
     unfold vcAssignPlaceFinish
-    have h0 : Int64.ofInt ((0 : Int64).toInt + (0 : Nat)) = 0 := rfl
-    rw [h0]
-    rcases hc1.sb_tc with ⟨_, _, sblk1, hinj1, hsb1, hsp1, hsin1, hsal1⟩; cases hinj1
-    have hsz_z : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 :=
-      (zStreamLayoutOK_of_init ctx.h).sizeEq
-    have hal_z : alignofTy ctx.prog.tags (.structTy "z_stream_s") = 8 :=
-      (zStreamLayoutOK_of_init ctx.h).alignEq
+    rcases hc1.sb_tc with ⟨_, _, sblk1, hinj1, hsb1, hsp1, _, _⟩; cases hinj1
     let niTy : CTy := .ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))
     have hsz_p : sizeofTy ctx.prog.tags niTy = 8 := sizeofTy_ptr _ _
     have hal_p : alignofTy ctx.prog.tags niTy = 8 := by unfold alignofTy alignofAux; rfl
-    have htn0 : (0 : Int64).toInt.toNat = 0 := rfl
-    have hin0 : Mem.inBounds sblk1 0 (sizeofTy ctx.prog.tags niTy) = true := by
-      have hb := inBounds_iff.mp hsin1; rw [hsz_z, htn0] at hb
-      rw [inBounds_iff, htn0, hsz_p]; exact ⟨by decide, by omega⟩
-    have hal0 : Mem.isAligned sblk1 0 (alignofTy ctx.prog.tags niTy) = true := by
-      rw [hal_p]; simpa [hal_z] using hsal1
+    obtain ⟨hin0, hal0⟩ := ctx.sb_field_inBounds_aligned hc1.sb_tc hsb1 (off := 0) (ty := niTy)
+      (by rw [hsz_p]; decide) (by rw [hal_p]; exact Nat.dvd_refl 8) (by rw [hal_p])
     have hvt_nx : ValScalarTyped niTy sv.next := by
       simpa [ValScalarTyped, CTy.unqual] using hc1.in_buf.1
     have hcast_nx : vcPureCast? niTy sv.next = some sv.next := by
       rcases hc1.in_buf.1 with hnx | ⟨_, _, hnx⟩ <;> rw [hnx] <;> rfl
     obtain ⟨m2, hwr_ni, _, hmut_ni⟩ :=
-      writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m1) (off := 0) (ty := niTy)
+      writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m1) (off := ctx.sOff 0) (ty := niTy)
         hsb1 hsp1 hin0 hal0 rfl hvt_nx
-    rw [htn0, hsz_p] at hmut_ni
-    have hc2 := hc1.step_sb_mut hmut_ni (Or.inl (by decide))
+    rw [ctx.sOff_toInt_toNat (by decide), hsz_p] at hmut_ni
+    have hc2 := hc1.step_sb_mut hmut_ni (Or.inl (by omega))
     dsimp only [Sem.assignOpToBin?, vcCast]
     rw [hcast_nx]
     refine ⟨⟨sblk1, hsb1⟩, (fun _ hp => by cases hp), hvt_nx, ?_⟩
+    change match Sem.writeVal m1 ctx.sb (ctx.sOff 0) niTy sv.next with | some m' => _ | none => False
     rw [hwr_ni]
     dsimp only
     rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
@@ -362,36 +344,26 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
     rw [vcExprR_var_mk, hlu_hv, vcVarCont_some]
     refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
     unfold vcAssignPlaceFinish
-    have h8 : Int64.ofInt ((0 : Int64).toInt + (8 : Nat)) = 8 := rfl
-    rw [h8]
-    rcases hc2.sb_tc with ⟨_, _, sblk2, hinj2, hsb2, hsp2, hsin2, hsal2⟩; cases hinj2
+    rcases hc2.sb_tc with ⟨_, _, sblk2, hinj2, hsb2, hsp2, _, _⟩; cases hinj2
     let aiTy : CTy := .typedef "uInt" (.int .u32)
     have hsz_u32 : sizeofTy ctx.prog.tags aiTy = 4 := by
       rw [← sizeofTy_unqual]; exact sizeofTy_int _ _
     have hal_u32 : alignofTy ctx.prog.tags aiTy = 4 := by
       rw [← alignofTy_unqual]; exact alignofTy_int _ _
-    have htn8 : (8 : Int64).toInt.toNat = 8 := rfl
-    have hin8 : Mem.inBounds sblk2 8 (sizeofTy ctx.prog.tags aiTy) = true := by
-      have hb := inBounds_iff.mp hsin2; rw [hsz_z, htn0] at hb
-      rw [inBounds_iff, htn8, hsz_u32]; exact ⟨by decide, by omega⟩
-    have hal8 : Mem.isAligned sblk2 8 (alignofTy ctx.prog.tags aiTy) = true := by
-      rw [hal_z] at hsal2; rw [hal_u32]
-      unfold Mem.isAligned at hsal2 ⊢
-      have h0i : (0 : Int64).toInt = 0 := rfl
-      have h8i : (8 : Int64).toInt = 8 := rfl
-      rw [h0i] at hsal2; rw [h8i]
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsal2 ⊢
-      exact ⟨⟨by decide, by decide⟩, by omega⟩
+    obtain ⟨hin8, hal8⟩ := ctx.sb_field_inBounds_aligned hc2.sb_tc hsb2 (off := 8) (ty := aiTy)
+      (by rw [hsz_u32]; decide) ⟨2, by rw [hal_u32]⟩ (by rw [hal_u32])
     obtain ⟨m3, hwr_ai, _, hmut_ai⟩ :=
-      writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m2) (off := 8) (ty := aiTy)
+      writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (m := m2) (off := ctx.sOff 8) (ty := aiTy)
         (v := .int .u32 (BitVec.ofNat 32 rv1.have_)) hsb2 hsp2 hin8 hal8 rfl ⟨_, rfl⟩
-    rw [htn8, hsz_u32] at hmut_ai
-    have hc3 := hc2.step_sb_mut hmut_ai (Or.inl (by decide))
+    rw [ctx.sOff_toInt_toNat (by decide), hsz_u32] at hmut_ai
+    have hc3 := hc2.step_sb_mut hmut_ai (Or.inl (by omega))
     simp only [Sem.assignOpToBin?, vcCast, vcPureCast?, Sem.ofIntCast, CTy.unqual, CTy.isVoid,
       CTy.intKind?, IntKind.signed, Bool.false_eq_true, ↓reduceIte, valIntNum, BitVec.ofInt_natCast]
     dsimp only [IntKind.bits]
     rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
     refine ⟨⟨sblk2, hsb2⟩, (fun _ hp => by cases hp), ⟨_, rfl⟩, ?_⟩
+    change match Sem.writeVal m2 ctx.sb (ctx.sOff 8) aiTy (.int .u32 (BitVec.ofNat 32 rv1.have_)) with
+      | some m' => _ | none => False
     rw [hwr_ai]
     dsimp only
     rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_var_mk]
@@ -412,7 +384,7 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
     have hsb_fr := freeStack_blocks_not_mem m3 ctx.stkBlks hsb_not
     have hst_fr := freeStack_blocks_not_mem m3 ctx.stkBlks hst_not
     have hwin_fr := freeStack_blocks_not_mem m3 ctx.stkBlks hwin_not
-    have hibw_exit : InflateBackInv ctx.prog.tags (m3.freeStack ctx.stkBlks) (.ptr ctx.sb 0) ctx.ibw :=
+    have hibw_exit : InflateBackInv ctx.prog.tags (m3.freeStack ctx.stkBlks) (.ptr ctx.sb ctx.soff) ctx.ibw :=
       InflateBackInv.congr_blocks (m1 := m3) hst_fr (Writable.congr_block hwin_fr hc3.ibw_inv.2.2.2.2.2.1)
         ⟨readField?_congr_block _ hsb_fr, readField?_congr_block _ hsb_fr,
          readField?_congr_block _ hsb_fr, readField?_congr_block _ hsb_fr⟩ hc3.ibw_inv
@@ -1258,7 +1230,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
     obtain ⟨stblk, hstb, _⟩ := hc.ibw_inv.1
     have hwr_next : Writable m (.ptr ctx.nextBid 0) 8 :=
       ⟨ctx.nextBid, 0, nblk, rfl, hnb, hnperm, by rw [inBounds_iff, hnsz]; decide⟩
-    have hpre_in : InfbackInPre ctx.prog.tags ctx.sb ctx.ibw m os [ctx.inDesc, .ptr ctx.nextBid 0] :=
+    have hpre_in : InfbackInPre ctx.prog.tags ctx.sb ctx.soff ctx.ibw m os [ctx.inDesc, .ptr ctx.nextBid 0] :=
       ⟨ctx.inDesc, ctx.nextBid, rfl, hwr_next, Option.isSome_iff_exists.mpr ⟨_, hsb⟩,
         hc.ibw_inv.2.2.2.2.2.2.1, Option.isSome_iff_exists.mpr ⟨_, hstb⟩,
         hc.ibw_inv.2.2.2.2.2.2.2.2.2.2.1⟩
@@ -1323,7 +1295,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
       (IbPK.toKeep hc.frame (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
     have hlb_cb := hpres_cb ctx.lastBid (Option.isSome_iff_exists.mpr ⟨_, hlb⟩) ctx.hstk_nd.2.1.symm
       (IbPK.toKeep hc.frame (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
-    have hibw_cb : InflateBackInv ctx.prog.tags m_cb (.ptr ctx.sb 0) ctx.ibw :=
+    have hibw_cb : InflateBackInv ctx.prog.tags m_cb (.ptr ctx.sb ctx.soff) ctx.ibw :=
       InflateBackInv.congr_blocks hst_cb (Writable.congr_block hwin_cb hc.ibw_inv.2.2.2.2.2.1)
         ⟨readField?_congr_block _ hsb_cb, readField?_congr_block _ hsb_cb,
          readField?_congr_block _ hsb_cb, readField?_congr_block _ hsb_cb⟩ hc.ibw_inv

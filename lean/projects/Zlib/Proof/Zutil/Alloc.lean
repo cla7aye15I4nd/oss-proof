@@ -472,7 +472,7 @@ theorem ZcallocPost.baseInv {m0 m m' : Mem} {os0 os : OSState} {v : Zlib.Spec.Cl
     BaseInv m0 os0 v owned' m' os := by
   rcases hp with ⟨rfl, _, hblks⟩ | ⟨bid, blk, rfl, hnone, _, _, hsome, _, _, _, _, _, _, _, hne⟩
   · refine ⟨fun b hm0 hne0 => by rw [hblks b]; exact hb.roGlobals b hm0 hne0,
-      hb.errnoBlkEq, ?_, ?_, hempty⟩
+      hb.errnoBlkEq, ?_, ?_, hempty, fun key k hmem => by rw [hblks key.1]; exact hb.streamActive key k hmem⟩
     · rcases hb.errnoValid with ⟨eblk, heblk, he⟩
       exact ⟨eblk, by rw [hblks os.errnoBlk]; exact heblk, he⟩
     · intro b hb'
@@ -497,7 +497,7 @@ theorem ZcallocPost.baseInv {m0 m m' : Mem} {os0 os : OSState} {v : Zlib.Spec.Cl
       intro heq
       rw [heq, hnone] at heblk
       cases heblk
-    refine ⟨?_, hb.errnoBlkEq, ?_, ?_, hempty⟩
+    refine ⟨?_, hb.errnoBlkEq, ?_, ?_, hempty, ?_⟩
     · intro b hm0 hne0
       rw [hne b (hbid_ne_m0 b hm0)]
       exact hb.roGlobals b hm0 hne0
@@ -513,6 +513,11 @@ theorem ZcallocPost.baseInv {m0 m m' : Mem} {os0 os : OSState} {v : Zlib.Spec.Cl
       · cases hinj
         subst hbb
         simp [hsome]
+    · intro key k hmem
+      have hact := hb.streamActive key k hmem
+      have hnb : key.1 ≠ bid := fun heq => by subst heq; simp [hnone] at hact
+      rw [hne key.1 hnb]
+      exact hact
 
 theorem zcalloc_params_simple :
     ∀ p ∈ Zlib.Zutil.zutilTU_fn_zcalloc.params, IsSimpleParamTy p.ty := by

@@ -83,11 +83,13 @@ structure BaseInv (m0 : Mem) (os0 : OSState)
     blk.size = 4 ∧ blk.align = 4 ∧ blk.perm = .rw ∧ blk.kind = .global
   ownedActive : ∀ b, owned b → (m.blocks b).isSome = true
   emptyNoOwned : v.isEmpty → ∀ b, ¬ owned b
+  streamActive : ∀ key k, (key, k) ∈ v.streams → (m.blocks key.1).isSome = true
 
 theorem BaseInv.init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hlib : InitLibzProps prog gEnv m0 os0) :
     BaseInv m0 os0 Zlib.Spec.ClientView.empty (fun _ => False) m0 os0 := by
-  refine ⟨fun _ _ _ => rfl, rfl, ?_, fun _ h => False.elim h, fun _ _ h => False.elim h⟩
+  refine ⟨fun _ _ _ => rfl, rfl, ?_, fun _ h => False.elim h, fun _ _ h => False.elim h,
+    fun _ _ h => nomatch h⟩
   rcases hlib.errno_blk with ⟨blk, hblk, hsz, hal, hperm, hkind, _⟩
   exact ⟨blk, hblk, hsz, hal, hperm, hkind⟩
 
@@ -95,10 +97,11 @@ theorem BaseInv.clientFrame {tags : TypeEnv} {m0 : Mem} {os0 : OSState}
     {v : Zlib.Spec.ClientView} {owned : Zlib.Spec.BlockSet}
     {m m' : Mem} {os os' : OSState}
     (hb : BaseInv m0 os0 v owned m os)
-    (hcf : Zlib.Spec.ClientFrame tags m0 v owned m m' os os') :
+    (hcf : Zlib.Spec.ClientFrame tags m0 v owned m m' os os')
+    (hsa' : ∀ key k, (key, k) ∈ v.streams → (m'.blocks key.1).isSome = true) :
     BaseInv m0 os0 v owned m' os' := by
   rcases hcf with ⟨herrnoEq, _, hprot, _⟩
-  refine ⟨?_, ?_, ?_, ?_, hb.emptyNoOwned⟩
+  refine ⟨?_, ?_, ?_, ?_, hb.emptyNoOwned, hsa'⟩
   · intro b hm0 hne
     have hlibP : Zlib.Spec.LibProtected m0 owned os m b := Or.inr (Or.inr (Or.inr (Or.inl hm0)))
     rw [hprot b hlibP, hb.roGlobals b hm0 hne]
@@ -117,7 +120,7 @@ theorem BaseInv.roExt {m0 : Mem} {os0 : OSState}
     (hb : BaseInv m0 os0 v owned m os)
     (hro : ROExt m m') :
     BaseInv m0 os0 v owned m' os := by
-  refine ⟨?_, hb.errnoBlkEq, ?_, ?_, hb.emptyNoOwned⟩
+  refine ⟨?_, hb.errnoBlkEq, ?_, ?_, hb.emptyNoOwned, ?_⟩
   · intro b hm0 hne
     have hm := hb.roGlobals b hm0 hne
     have hmIsSome : (m.blocks b).isSome = true := by rw [hm]; exact hm0
@@ -129,6 +132,10 @@ theorem BaseInv.roExt {m0 : Mem} {os0 : OSState}
   · intro b hown
     rcases Option.isSome_iff_exists.mp (hb.ownedActive b hown) with ⟨blk, hblk⟩
     rw [hro.2.1 b (lt_nextBlock_of_some hblk)]
+    simp [hblk]
+  · intro key k hmem
+    rcases Option.isSome_iff_exists.mp (hb.streamActive key k hmem) with ⟨blk, hblk⟩
+    rw [hro.2.1 key.1 (lt_nextBlock_of_some hblk)]
     simp [hblk]
 
 section GlobalAccessors
@@ -785,7 +792,11 @@ theorem FuncBodySpec.to_contractSafe
   have hInvF : Inv v owned mFinal osFinal := by
     rw [hos]
     exact hInvRO v owned m mFinal os hInv hro
-  exact ⟨owned, v, hcpost, hInvF,
+  exact ⟨owned, v, hcpost,
+    (fun key k hmem _ => by
+      rcases Option.isSome_iff_exists.mp (hb.streamActive key k hmem) with ⟨blk, hblk⟩
+      simp [Mem.readBytes, hro.2.1 key.1 (lt_nextBlock_of_some hblk)]),
+    hInvF,
     fun _ h => Or.inl h,
     by rw [hos]; exact ⟨rfl, id, fun _ h => Or.inl h⟩,
     roExt_framePreserved hro _, roExt_noHeapLeak hro _,

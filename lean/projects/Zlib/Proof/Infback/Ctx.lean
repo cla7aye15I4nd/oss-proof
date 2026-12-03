@@ -611,12 +611,12 @@ abbrev inFuncParamTy : CTy :=
 abbrev outFuncParamTy : CTy :=
   .typedef "out_func" (.fnPtr (.int .i32) [.ptr .void, .ptr (.int .u8), .int .u32] false)
 
-def InfbackInPre (tags : TypeEnv) (sb : BlockId) (ibw : InflateBackWitness)
+def InfbackInPre (tags : TypeEnv) (sb : BlockId) (soff : Int64) (ibw : InflateBackWitness)
     (m : Mem) (_os : OSState) (args : List Val) : Prop :=
   ∃ op nb, args = [op, .ptr nb 0] ∧
     Writable m (.ptr nb 0) 8 ∧
     (m.blocks sb).isSome = true ∧
-    readField? tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) ∧
+    readField? tags m (.ptr sb soff) "z_stream_s" "state" = some (.ptr ibw.stBid 0) ∧
     (m.blocks ibw.stBid).isSome = true ∧
     readField? tags m (.ptr ibw.stBid 0) "inflate_state" "window" = some (.ptr ibw.winBid ibw.winOff)
 

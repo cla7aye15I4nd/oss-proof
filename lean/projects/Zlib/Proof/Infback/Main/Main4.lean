@@ -23,10 +23,16 @@ theorem vc_main_tail {ctx : IbCtx} {strict : Bool} (htail : LenTailW ctx strict)
     (hk : ContOKGen ctx.prog zlibPointerConfig W ctx.baseEnv Q (.int .i32) outer kp k)
     (hr : Refines ctx.prog.tags ctx.baseEnv cur outer s env blks m)
     (hinit : IbLoopInv ctx strict (ibMeas ctx s) s)
-    (hargs : ∃ a1 a2 a3 a4, args = [.ptr ctx.sb 0, a1, a2, a3, a4])
+    (hargs : ∃ a1 a2 a3 a4, args = [.ptr ctx.sb ctx.soff, a1, a2, a3, a4])
     (hk_ret : ∀ r m_ret os_ret,
       (∃ owned' v',
         inflateBack_contract.post ctx.prog.tags ctx.owned ctx.v ctx.mInit args (.int .i32 r) m_ret v' ∧
+        (∀ key k, (key, k) ∈ ctx.v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
+          ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os_ret ∧
         OwnedFresh ctx.mInit ctx.owned owned' ∧
         OSStepPreserved ctx.mInit ctx.osInit os_ret ∧

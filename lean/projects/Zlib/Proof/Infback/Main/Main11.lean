@@ -20,6 +20,12 @@ def IbRetQ (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite user
     Val → Mem → OSState → Prop :=
   fun ret m' os' => ∃ owned' v',
     inflateBack_contract.post prog.tags owned v m args ret m' v' ∧
+    (∀ key k, (key, k) ∈ v.streams →
+      (args[0]? ≠ some (.ptr key.1 key.2) ∨
+        (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
     ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
     Zlib.Spec.OwnedFresh m owned owned' ∧
     Zlib.Spec.OSStepPreserved m os os' ∧
@@ -40,6 +46,7 @@ def IbAfterDeclsW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     inflateBack_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false args →
     (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+    StreamCallGuard prog.tags owned v m inflateBack_contract args →
     ∀ {strict : Bool} {W : (Val → Mem → OSState → Prop) → RunState → Prop},
       ModeW prog zlibPointerConfig (zlibExt userExt) strict W →
       (strict = true → os.readBudget.isSome = true) →
@@ -65,11 +72,11 @@ theorem ibBodyW_of_afterDecls {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (hafter : IbAfterDeclsW prog gEnv m0 os0 userWrite userIn userExt) :
     IbBodyW prog gEnv m0 os0 userWrite userIn userExt := by
-  intro htl v owned m os args hInv hcbp hpre hawt hdisj strict W hm hb Q cur env blks m1 k hr hk
+  intro htl v owned m os args hInv hcbp hpre hawt hdisj hmodStream strict W hm hb Q cur env blks m1 k hr hk
   obtain ⟨a0, a1, a2, a3, a4, rfl, _⟩ := argsWellTyped_5 hawt
   exact vc_prologue_decls hm (fun _ => none) rfl rfl rfl hk hr
     (fun s' nb hb' lb cur1 env1 blks1 m1' hk' hpost hr' =>
-      hafter htl v owned m os _ hInv hcbp hpre hawt hdisj hm hb Q cur env blks k s' nb hb' lb cur1 env1
+      hafter htl v owned m os _ hInv hcbp hpre hawt hdisj hmodStream hm hb Q cur env blks k s' nb hb' lb cur1 env1
         blks1 m1' hk' hpost hr')
 
 /-- `inflateBack_safe` from `LenTailW` and the post-declaration prologue obligation. -/

@@ -894,7 +894,9 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at h1; subst h1
         rcases htc with hc | ⟨_, _, eblk, hpe, heb, heperm, _, _⟩; cases hc; cases hpe
         have hmod_eb : gzerror_contract.modSet prog.tags owned v m [f, .ptr eb eo] eb := by simp [gzerror_contract, writes, PtrBlock]
-        have hnot_str : ∀ k, (eb, k) ∉ v.streams := fun k hmem => by have hms := hmod_stream eb k hmem hmod_eb; simp [gzerror_contract, gzlibTU_fn_gzerror, CTy.unqual] at hms
+        have hnot_str : ∀ key k, (key, k) ∈ v.streams → key.1 ≠ eb := fun key k hmem heq => by
+          have hms := (hmod_stream key k hmem (heq ▸ hmod_eb)).1
+          simp [gzerror_contract, gzlibTU_fn_gzerror, CTy.unqual] at hms
         have hInv' := hInv.update_caller_cell heff hstr ⟨eblk, heb, heperm⟩ (hdisj_own eb rfl) hnot_str
           (fun he => hdo (.ptr eb eo) (by simp) eb rfl (Or.inl he))
         exact ⟨ret, hcast, [], fun b => b = eb, fun _ => False, fun _ => False, owned, v, heff,

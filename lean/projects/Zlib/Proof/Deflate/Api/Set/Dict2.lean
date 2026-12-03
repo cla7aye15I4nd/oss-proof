@@ -26,9 +26,9 @@ theorem sdEnt_congr {tags : TypeEnv} {m1 m2 : Mem} {sb : BlockId} {soff : Int64}
 
 theorem dapi_lookup_deflate_ent {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
-    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId}
-    (hhas : (sb, .deflate) ∈ v.streams) :
-    ∃ dw, DeflateStateInv prog.tags gEnv m (.ptr sb 0) dw ∧ SDEnt prog.tags m (.ptr sb 0) dw ∧
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId} {so : Int64}
+    (hhas : ((sb, so), .deflate) ∈ v.streams) :
+    ∃ dw, DeflateStateInv prog.tags gEnv m (.ptr sb so) dw ∧ SDEnt prog.tags m (.ptr sb so) dw ∧
       ¬ owned sb ∧ (∀ b ∈ dw.ownedList, owned b) := by
   obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, _⟩ := hInv.lookup_stream hhas
   cases sw with
@@ -178,13 +178,12 @@ theorem deflateSetDictionary_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       obtain ⟨strm, dict, dlen, rfl, _, _, ⟨dBv, rfl⟩⟩ := argsWellTyped_3 hawt
       rcases hcp with ⟨hsa, hinit, hdict_or⟩
       refine ⟨hInv.toLibGlobalsOk, strm, dict, dBv, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+      rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, hent, hnot_sb, hown⟩ := dapi_lookup_deflate_ent hInv hhas
+      · obtain ⟨dw, hdw, hent, hnot_sb, hown⟩ := dapi_lookup_deflate_ent hInv hhas
         rcases hinit with hbad | ⟨hni, hai, hti⟩
         · cases hbad
-        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hent, fun hm => hnot_sb (hown sb hm), hni, hai, hti, ?_⟩
+        refine Or.inr ⟨sb, so, dw, rfl, htc, hdw, hent, fun hm => hnot_sb (hown sb hm), hni, hai, hti, ?_⟩
         rcases hdict_or with hbad | rfl | ⟨hrd, hdisj_o, hpd⟩
         · cases hbad
         · exact Or.inl rfl
@@ -203,28 +202,33 @@ theorem deflateSetDictionary_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
       by dsimp only [Zlib.Deflate.deflateSetDictionary_contract]; try simp,
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
   · rcases hcp with ⟨hsa, _⟩
-    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, htc, _⟩
+    rcases hsa with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc, _⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
+    have hso0 : 0 ≤ so.toInt := by
+      rcases htc with ⟨_, _, _, hp, _, _, hin, _⟩; cases hp; exact (inBounds_iff.mp hin).1
     obtain ⟨dw0, hdw0, _, hown0, _⟩ := ZlibInv.lookup_deflate hInv hhas
     have hst_eq : dw0.stBid = dw.stBid := by
       have e := hdw0.1.2.2.1.symm.trans hdw.1.2.2.1
       injection e with e1; injection e1
     have := DeflateWitness.unique_of_alloc hst_eq hdw0.1.toAllocInv hdw.1.toAllocInv; subst this
-    have heff0 : LocalEffect m m' os os [(sb, 0, 112)] (fun b => b ∈ dw0.ownedList) (fun _ => False) (fun _ => False) := by
+    have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun b => b ∈ dw0.ownedList) (fun _ => False) (fun _ => False) := by
       simpa using heff
     have hInv' := ZlibInv.mut_deflate_strm_sd hInv hhas hdw hdw' hdt htc heff0
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
-      [(sb, 0, 112)], (fun b => b ∈ dw0.ownedList), (fun _ => False), (fun _ => False), owned, v,
+      [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun b => b ∈ dw0.ownedList), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff0,
       (fun b _ htm => by
         rcases htm with ⟨rg, hrg, hrb⟩ | hm | h
-        · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+        · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
         · exact Or.inl (hown0 b hm)
         · exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
-      by dsimp only [Zlib.Deflate.deflateSetDictionary_contract]; try simp, hInv'⟩
+      by dsimp only [Zlib.Deflate.deflateSetDictionary_contract]; try simp, hInv',
+      fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+        fun b hb => Or.inl (hown0 b hb), (fun _ h => h.elim)⟩⟩
 
 end Zlib.Proof.DeflateApi

@@ -15,7 +15,9 @@ def FastOut (ctx : IbCtx) (rv : IbRegs) (sv : IbStkVals) (m m' : Mem) (os : OSSt
   ∃ (nIn' nOut' : Val) (aIn' aOut' bts' hold' mode' : Nat) (ib : BlockId) (inOff : Int64),
     LibGlobalsOk ctx.prog ctx.gEnv ctx.m0 ctx.os0 m' os ∧
     LocalEffect m m' os os
-      [(ctx.sb, 0, 12), (ctx.sb, 24, 36), (ctx.sb, 48, 56),
+      [(ctx.sb, ctx.soff.toInt.toNat, ctx.soff.toInt.toNat + 12),
+       (ctx.sb, ctx.soff.toInt.toNat + 24, ctx.soff.toInt.toNat + 36),
+       (ctx.sb, ctx.soff.toInt.toNat + 48, ctx.soff.toInt.toNat + 56),
        (ctx.ibw.winBid, (Int64.ofInt (ctx.ibw.winOff.toInt + (2 ^ ctx.ibw.wbits - rv.left : Nat))).toInt.toNat,
          (Int64.ofInt (ctx.ibw.winOff.toInt + (2 ^ ctx.ibw.wbits - rv.left : Nat))).toInt.toNat + rv.left),
        (ctx.ibw.stBid, 8, 12), (ctx.ibw.stBid, 96, 108)]
@@ -33,15 +35,15 @@ def FastOut (ctx : IbCtx) (rv : IbRegs) (sv : IbStkVals) (m m' : Mem) (os : OSSt
     bts' < 8 ∧ hold' < 2 ^ bts' ∧
     (mode' = 16200 ∨ mode' = 16191 ∨ mode' = 16209) ∧
     (mode' = 16200 ∨ mode' = 16191 → 8 * aIn' + bts' < 8 * rv.have_ + rv.bits) ∧
-    Sem.readVal ctx.prog.tags m' ctx.sb 24 (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some nOut' ∧
-    Sem.readVal ctx.prog.tags m' ctx.sb 32 (.typedef "uInt" (.int .u32)) = some (.int .u32 (BitVec.ofNat 32 aOut')) ∧
-    Sem.readVal ctx.prog.tags m' ctx.sb 0 (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) =
+    Sem.readVal ctx.prog.tags m' ctx.sb (ctx.sOff 24) (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some nOut' ∧
+    Sem.readVal ctx.prog.tags m' ctx.sb (ctx.sOff 32) (.typedef "uInt" (.int .u32)) = some (.int .u32 (BitVec.ofNat 32 aOut')) ∧
+    Sem.readVal ctx.prog.tags m' ctx.sb (ctx.sOff 0) (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) =
       some nIn' ∧
-    Sem.readVal ctx.prog.tags m' ctx.sb 8 (.typedef "uInt" (.int .u32)) = some (.int .u32 (BitVec.ofNat 32 aIn')) ∧
+    Sem.readVal ctx.prog.tags m' ctx.sb (ctx.sOff 8) (.typedef "uInt" (.int .u32)) = some (.int .u32 (BitVec.ofNat 32 aIn')) ∧
     Sem.readVal ctx.prog.tags m' ctx.ibw.stBid 96 (.int .u64) = some (.int .u64 (BitVec.ofNat 64 hold')) ∧
     Sem.readVal ctx.prog.tags m' ctx.ibw.stBid 104 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 bts')) ∧
     Sem.readVal ctx.prog.tags m' ctx.ibw.stBid 8 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 mode')) ∧
-    InflateBackInv ctx.prog.tags m' (.ptr ctx.sb 0) ctx.ibw ∧
+    InflateBackInv ctx.prog.tags m' (.ptr ctx.sb ctx.soff) ctx.ibw ∧
     (readNatField? ctx.prog.tags m (.ptr ctx.ibw.stBid 0) "inflate_state" "whave" = some (2 ^ ctx.ibw.wbits) →
       Readable m (.ptr ctx.ibw.winBid ctx.ibw.winOff) (2 ^ ctx.ibw.wbits) →
       Readable m' (.ptr ctx.ibw.winBid ctx.ibw.winOff) (2 ^ ctx.ibw.wbits)) ∧
@@ -78,7 +80,7 @@ theorem ib_fast_out {ctx : IbCtx} {strict : Bool}
   subst e3
   injection hstp with e4
   subst e4
-  have hrno : Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofNat 24)
+  have hrno : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 24)
       (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some nOut := by
     rw [← hno_m, readField?_z_stream_eq (fld := "next_out") (by zlib_schema_field_tac)]
   rw [r_no] at hrno
@@ -101,7 +103,7 @@ theorem ib_fast_out {ctx : IbCtx} {strict : Bool}
     (readField?_inflate_state_eq (ctx := ctx) (m := m) (fld := "bits") (by zlib_schema_field_tac)) rfl
     (by show rv.bits < 2 ^ 32; have := hc.bits_le; omega) r_b
   rw [hbt0] at hbits_m; injection hbits_m with e10; subst e10
-  have hni0 : readField? ctx.prog.tags m (.ptr ctx.sb 0) "z_stream_s" "next_in" = some sv.next := by
+  have hni0 : readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" "next_in" = some sv.next := by
     rw [readField?_z_stream_eq (fld := "next_in") (by zlib_schema_field_tac)]; exact r_ni
   rw [hni0] at hni_m; injection hni_m with e11; subst e11
   simp only [ibFastArgs, Sem.ofIntCast, List.head?_cons, Option.some.injEq, Val.ptr.injEq] at hhead
@@ -109,7 +111,7 @@ theorem ib_fast_out {ctx : IbCtx} {strict : Bool}
   subst e12 e13
   rw [hao0] at hao2; injection hao2 with e9'; subst e9'
   rw [hstate] at hst2; injection hst2 with e14; injection e14 with e15; subst e15
-  have hno2' : Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofNat 24)
+  have hno2' : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 24)
       (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some (.ptr obB2 ooff2) := by
     rw [← hno2, readField?_z_stream_eq (fld := "next_out") (by zlib_schema_field_tac)]
   rw [r_no, hput] at hno2'
@@ -125,10 +127,10 @@ theorem ib_fast_out {ctx : IbCtx} {strict : Bool}
   refine ⟨rfl, nIn', nOut', aIn', aOut', bts', hold'', mode', ib, inOff, hlib', heff, hnIn, hnIn', hai_le,
     hrd_in', hnOut', hao_le, hrd_base', hbits8, hlt3, hmode3, hprog, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hibw' ctx.ibw hc.ibw_inv, hwfull ctx.ibw hc.ibw_inv, hcodes⟩
-  · rw [← hno', readField?_z_stream_eq (fld := "next_out") (by zlib_schema_field_tac)]; rfl
+  · rw [← hno', readField?_z_stream_eq (fld := "next_out") (by zlib_schema_field_tac)]
   · exact ib_readVal_of_readNat (k := .u32)
       (readField?_z_stream_eq (ctx := ctx) (m := m') (fld := "avail_out") (by zlib_schema_field_tac)) rfl rfl hao'
-  · rw [← hni', readField?_z_stream_eq (fld := "next_in") (by zlib_schema_field_tac)]; rfl
+  · rw [← hni', readField?_z_stream_eq (fld := "next_in") (by zlib_schema_field_tac)]
   · exact ib_readVal_of_readNat (k := .u32)
       (readField?_z_stream_eq (ctx := ctx) (m := m') (fld := "avail_in") (by zlib_schema_field_tac)) rfl rfl hai'
   · exact ib_readVal_of_readNat (k := .u64)

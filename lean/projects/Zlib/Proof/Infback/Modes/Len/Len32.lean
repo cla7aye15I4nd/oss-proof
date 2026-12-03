@@ -16,14 +16,14 @@ theorem vc_load {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     (hsb : m.blocks ctx.sb = some sblk) (hstb : m.blocks ctx.ibw.stBid = some stblk)
     (hnb : m.blocks ctx.nextBid = some nblk) (hnsz : nblk.size = 8) (hnperm : nblk.perm = .rw)
     (hnba : nblk.baseAddr.toNat % 8 = 0)
-    (r_no : Sem.readVal ctx.prog.tags m ctx.sb 24 (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) =
+    (r_no : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 24) (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) =
       some (.ptr ob oo))
-    (r_ao : Sem.readVal ctx.prog.tags m ctx.sb 32 (.typedef "uInt" (.int .u32)) =
+    (r_ao : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 32) (.typedef "uInt" (.int .u32)) =
       some (.int .u32 (BitVec.ofNat 32 lft)))
-    (r_ni : Sem.readVal ctx.prog.tags m ctx.sb 0 (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) =
+    (r_ni : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 0) (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) =
       some nx)
     (hnx : nx = .null ∨ ∃ b o, nx = .ptr b o)
-    (r_ai : Sem.readVal ctx.prog.tags m ctx.sb 8 (.typedef "uInt" (.int .u32)) =
+    (r_ai : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 8) (.typedef "uInt" (.int .u32)) =
       some (.int .u32 (BitVec.ofNat 32 hv)))
     (r_h : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 96 (.int .u64) = some (.int .u64 (BitVec.ofNat 64 hd)))
     (r_b : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 104 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 bt)))

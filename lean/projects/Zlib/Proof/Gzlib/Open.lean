@@ -431,7 +431,8 @@ private theorem gzopen_common_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (hbody : fn.body = .block [.returnStmt (some (.call (.var "gz_open") [.var "path", .unary .neg (.lit 1), .var "mode"]))])
     (hptys : c.paramTys = [.ptr (.const_ (.int .i8)), .ptr (.const_ (.int .i8))])
     (hpre_eq : ∀ owned v m args, c.pre prog.tags owned v m args → ∃ p md, args = [p, md] ∧ OptCString m p ∧ OptCString m md)
-    (hpost_mk : ∀ owned v m m' p md ret v', v' = (if ret == .null then v else v.addGz ret) → c.post prog.tags owned v m [p, md] ret m' v') :
+    (hpost_mk : ∀ owned v m m' p md ret v', v' = (if ret == .null then v else v.addGz ret) → c.post prog.tags owned v m [p, md] ret m' v')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c := by
   let Pre : Mem → OSState → List Val → Prop := fun m os args => LibGlobalsOk prog gEnv m0 os0 m os ∧ ∃ p md, args = [p, md] ∧ OptCString m p ∧ OptCString m md ∧
     DisjointFrom p (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b) ∧ DisjointFrom md (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)
@@ -488,6 +489,7 @@ private theorem gzopen_common_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
           (GzStrmMsgSafe.of_stream_none hgz_inv hstrm) (GzRest.of_in_none hgz_inv hin)
         exact ⟨.ptr gw.gzBid 0, by rw [hretTy]; rfl, [], fun _ => False, alloced, fun _ => False, (fun b => owned b ∨ b ∈ gw.ownedList), v.addGz (.ptr gw.gzBid 0), heff,
           fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), ha_own, hownf, hpost_mk owned v m m' p md (.ptr gw.gzBid 0) _ (by simp), hInv'⟩)
+    hnotMulti
 
 theorem gzopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite Zlib.Gzlib.gzopen_contract :=

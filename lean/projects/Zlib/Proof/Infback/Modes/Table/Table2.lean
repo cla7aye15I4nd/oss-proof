@@ -12,7 +12,7 @@ set_option maxRecDepth 200000
 
 /-- `IbStateAt` is unaffected by state writes at offsets `≥ 168` (`lens`, `work`, `codes`). -/
 theorem IbStateAt.congr_hi {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {lo hi : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid lo hi) (hlo168 : 168 ≤ lo) :
     IbStateAt ctx m' sf := by
@@ -636,7 +636,7 @@ theorem tbl_zero_loop_W {ctx : IbCtx} {strict : Bool}
 /-! ## Field writes before `inflate_table(CODES, ...)` -/
 
 theorem IbStateAt.set_snext {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Val}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 160 168)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 160) (.ptr codeCTy) = some v)
@@ -678,7 +678,7 @@ theorem IbStateAt.set_snext {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Val}
     fun _ => hrd⟩
 
 theorem IbStateAt.set_lencode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Val}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 120 128)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 120) (.ptr codeConstTy) = some v)
@@ -846,7 +846,7 @@ theorem ib_write_state_ptr {ctx : IbCtx} {strict : Bool}
   exact ⟨m3, hwr, hc3, fun b hb => hmut'.2.1 b hb, hmut'⟩
 
 theorem LensOk.mut {ctx : IbCtx} {m m' : Mem} {P : Nat → Prop} {bound lo hi : Nat}
-    (hl : LensOk ctx m P bound) (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hl : LensOk ctx m P bound) (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hmut : MemMutRange m m' ctx.ibw.stBid lo hi) (hhi : hi ≤ 168) : LensOk ctx m' P bound := by
   intro i hi'
   obtain ⟨hlt, w, hw, hwb⟩ := hl i hi'

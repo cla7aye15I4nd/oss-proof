@@ -55,7 +55,7 @@ theorem ib_read_wsize {ctx : IbCtx} {strict : Bool} {rv : IbRegs} {sf : IbFields
 
 
 def ibFastArgs (ctx : IbCtx) : List Val :=
-  [.ptr ctx.sb 0, Sem.ofIntCast .u32 (((BitVec.ofNat IntKind.u32.bits (2 ^ ctx.ibw.wbits)).toNat : Nat) : Int)]
+  [.ptr ctx.sb ctx.soff, Sem.ofIntCast .u32 (((BitVec.ofNat IntKind.u32.bits (2 ^ ctx.ibw.wbits)).toNat : Nat) : Int)]
 
 theorem vc_call_inflate_fast {ctx : IbCtx} {strict : Bool}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {m : Mem} {os : OSState} {k : ContPost}
@@ -83,7 +83,7 @@ theorem vc_call_inflate_fast {ctx : IbCtx} {strict : Bool}
     rw [hc_ptys]; exact ctx.inflateFast.paramTys_eq
   refine ⟨hsym, (hc_ret.trans ctx.inflateFast.retTy_eq).symm, by rw [hpt],
     (hc_var.trans ctx.inflateFast.variadic_eq).symm, ?_⟩
-  have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb 0, strmParamTy) := rfl
+  have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   have hlu_st : (mkIbRegs ctx rv).lookup "state" = some (.ptr ctx.ibw.stBid 0, infStatePtrTy) := rfl
   unfold vcCallArgs; rw [vcExprR_var_mk, hlu_strm, vcVarCont_some]
   refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
@@ -108,7 +108,7 @@ theorem vc_call_inflate_fast {ctx : IbCtx} {strict : Bool}
   have hvar' : c.variadic = false := hc_var.trans ctx.inflateFast.variadic_eq
   rw [hpt, hvar']
   have hco : Sem.coerceCallArgs m (Zlib.Inffast.inffastTU_fn_inflate_fast.params.map (·.ty)) false
-      [(.ptr ctx.sb 0, (CTy.typedef "z_stream" (CTy.structTy "z_stream_s")).ptr),
+      [(.ptr ctx.sb ctx.soff, (CTy.typedef "z_stream" (CTy.structTy "z_stream_s")).ptr),
        (.int .u32 (BitVec.ofNat IntKind.u32.bits (2 ^ ctx.ibw.wbits)), CTy.int .u32)] =
       some (ibFastArgs ctx) := by
     simp [Zlib.Inffast.inffastTU_fn_inflate_fast, ibFastArgs, Sem.coerceCallArgs, Sem.castVal,

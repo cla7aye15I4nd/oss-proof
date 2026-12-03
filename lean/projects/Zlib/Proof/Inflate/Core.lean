@@ -593,13 +593,12 @@ theorem inflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
       refine ⟨hInv.toLibGlobalsOk, strm, rfl, ?_⟩
-      rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj⟩
+      rcases hcp with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, hdisj⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
+      · obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hk
-        | inflate iw => exact Or.inr ⟨sb, 0, iw, rfl, htc, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr⟩)
+        | inflate iw => exact Or.inr ⟨sb, so, iw, rfl, htc, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
   rcases hpo with ⟨hos_eq, _, strm1, r, hargs1, rfl, hpost_or⟩
@@ -615,30 +614,36 @@ theorem inflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
       by simp [Zlib.Inflate.inflateEnd_contract],
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
-  · rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, htc0, hdisj0⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
+  · rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc0, hdisj0⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
     have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
+    have hso0 : 0 ≤ so.toInt := by
+      rcases htc0 with ⟨_, _, _, hpt, _, _, hin, _⟩; cases hpt; exact (inBounds_iff.mp hin).1
     obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _, hsw_own, _⟩ := hInv.lookup_stream hhas
     cases sw with
     | deflate _ | inflateBack _ => cases hk
     | inflate iw0 =>
       have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
-      have heff0 : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun b => b ∈ iw.ownedList) := by
+      have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun b => b ∈ iw.ownedList) := by
         simpa using heff
       obtain ⟨owned', _, hownf, hInv'⟩ := ZlibInv.remove_inflate_stream hInv hhas htc0 hsb_not_own hiw heff0
       refine ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0,
-        [(sb, 0, 112)], (fun _ => False), (fun _ => False), (fun b => b ∈ iw.ownedList),
-        owned', v.removeStream (.ptr sb 0),
+        [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun b => b ∈ iw.ownedList),
+        owned', v.removeStream (.ptr sb so),
         LocalEffect.to_osLocalEffect heff0,
         (fun b _ htm => by
           rcases htm with ⟨rg, hrg, hrb⟩ | h | hf
-          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h
           · exact Or.inl (hsw_own b hf)),
         (fun _ h => False.elim h), hownf,
-        by simp [Zlib.Inflate.inflateEnd_contract]; intro h0; exact False.elim (h0 rfl), hInv'⟩
+        by simp [Zlib.Inflate.inflateEnd_contract]; intro h0; exact False.elim (h0 rfl), hInv',
+        fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+          (fun _ h => h.elim),
+          fun b hb => hsw_own b hb⟩⟩
 
 
 /-! ## 2. `inflateInit2_` (`FrozenCallSpec` and `ContractSafe`) -/
@@ -1856,9 +1861,10 @@ theorem inflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨strm, wb, ver, ss, rfl, _, ⟨wbBv, rfl⟩, _, ⟨ssBv, rfl⟩⟩ := argsWellTyped_4 hawt
       rcases hcp with ⟨hisr, hver⟩
       refine ⟨hInv.toLibGlobalsOk, strm, wbBv, ssBv, ver, rfl, hver, hisr.imp id ?_⟩
-      rintro ⟨⟨sb, rfl⟩, htc, _, _, hza, hzf⟩
+      rintro ⟨htc, _, _, hza, hzf⟩
+      rcases id htc with ⟨sb, so, _, rfl, _⟩
       obtain ⟨hm0_none, hne_err⟩ := zStream_cell_fresh_m0 h hInv htc
-      exact ⟨sb, 0, rfl, htc, hm0_none, hne_err, ⟨.null, hza, Or.inl rfl⟩, ⟨.null, hzf, Or.inl rfl⟩⟩)
+      exact ⟨sb, so, rfl, htc, hm0_none, hne_err, ⟨.null, hza, Or.inl rfl⟩, ⟨.null, hzf, Or.inl rfl⟩⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, wb, ver, ss, rfl, _, ⟨wbBv, rfl⟩, _, ⟨ssBv, rfl⟩⟩ := argsWellTyped_4 hawt
   rcases hpo with ⟨⟨⟨hos_eq, _, strm1, wb1, ss1, ver1, r, hargs1, rfl, _, hor⟩, _⟩, htot⟩
@@ -1873,50 +1879,58 @@ theorem inflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have hiw_eq : iw' = iw := hiw'.toPreReset.unique hiw.toPreReset; subst iw'
       have hr0_bv : r = 0 := BitVec.eq_of_toInt_eq (by dsimp only [IntKind.bits] at *; rw [hr0]; rfl)
       subst hr0_bv
-      rcases hcp.1 with hbad | ⟨⟨sb'', hzp⟩, htc0, hdisj0, hno_st, _, _⟩
+      rcases hcp.1 with hbad | ⟨htc0, hdisj0, hsep_st, _, _⟩
       · cases hbad
-      injection hzp with h1 h2; subst h1 h2
       have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
+      have hso0 : 0 ≤ so.toInt := by
+        rcases htc0 with ⟨_, _, _, hpt, _, _, hin, _⟩; cases hpt; exact (inBounds_iff.mp hin).1
       have hown_eq : ∀ b, b ∈ iw.ownedList ↔ b = iw.stBid := fun b => by simp [InflateWitness.ownedList, hw0]
-      have heff_iw : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False) := by
+      have heff_iw : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False) := by
         simpa [hown_eq] using heff0
       have hiw_fresh : ∀ b ∈ iw.ownedList, (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧
           b ≠ os0.errnoBlk ∧ b ≠ sb := by
         intro b hb; rw [hown_eq] at hb; subst hb; exact ⟨hnm, hm0n, hne_err, hne_sb⟩
+      have hsep112 : ∀ key k, (key, k) ∈ v.streams → SeparatedSlices (.ptr sb so) 112 (.ptr key.1 key.2) 112 := by
+        intro key k hmem
+        have hs := hsep_st (key, k) hmem
+        have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
+        simpa only [hsz] using hs
       obtain ⟨owned', hown_iff, hownf, hInv'⟩ :=
-        ZlibInv.add_inflate_stream hInv hno_st htc0 hsb_not_own hiw hiw_fresh heff_iw
+        ZlibInv.add_inflate_stream hInv hsep112 htc0 hsb_not_own hiw hiw_fresh heff_iw
       -- Establish `StreamInitPost`
-      have htc' : TypedCell prog.tags m' (.ptr sb 0) (.structTy "z_stream_s") := by
+      have htc' : TypedCell prog.tags m' (.ptr sb so) (.structTy "z_stream_s") := by
         rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, hin0, hal0⟩; cases hp
         obtain ⟨sblk', hsb', hmeta, _⟩ := heff_iw.2.2.2.1 sb sblk0 hsb0 (Or.inl ⟨_, .head _, rfl⟩) id
-        exact ⟨sb, 0, sblk', rfl, hsb', hmeta.2.2.1.trans hp0,
+        exact ⟨sb, so, sblk', rfl, hsb', hmeta.2.2.1.trans hp0,
           by simpa [Mem.inBounds, hmeta.1] using hin0, by simpa [Mem.isAligned, hmeta.2.2.2.2] using hal0⟩
       obtain ⟨stblk', hst', hstk', _⟩ := hiw.1
       have hwsize0 : readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wsize" = some 0 := by
         rcases hiw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, ws, _, _, _, _, _, _, _, hws, _, _, _, _, _, _, _, _, _, _, hwm⟩
         rw [hw0] at hwm; rw [hwm.2.1] at hws; exact hws
-      have hsip : StreamInitPost prog.tags m m' (.ptr sb 0) false :=
+      have hsip : StreamInitPost prog.tags m m' (.ptr sb so) false :=
         ⟨htc', htin, htout, h4f, iw.stBid, stblk', hnm, hst', hstk', hiw.2.2.1, hhd_st, hwsize0⟩
       refine ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0,
-        [(sb, 0, 112)], (fun _ => False), (fun b => b ∈ iw.ownedList), (fun _ => False),
-        owned', v.addStream (.ptr sb 0) .inflate,
+        [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun b => b ∈ iw.ownedList), (fun _ => False),
+        owned', v.addStream (.ptr sb so) .inflate,
         LocalEffect.to_osLocalEffect heff_iw,
         (fun b _ htm => by
           rcases htm with ⟨rg, hrg, hrb⟩ | h | h
-          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h
           · exact False.elim h),
         (fun b ha => (hown_iff b).mpr (Or.inr ha)), hownf,
         by simp only [Zlib.Inflate.inflateInit2__contract, show (Int32.ofBitVec (0 : BV32) == 0) = true from rfl, ↓reduceIte]
            exact ⟨trivial, Or.inr hsip⟩,
-        hInv'⟩
+        hInv',
+        fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+          (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
     · exact absurd hr0 hbad
   · -- Failure (`r.toInt ≠ 0`)
     have hr_ne0 : Int32.ofBitVec r ≠ 0 := fun h0 => hne0 (by
       have hbv0 : r = 0 := congrArg Int32.toBitVec h0
       dsimp only [IntKind.bits] at *; rw [hbv0]; rfl)
     have hr_beq : (Int32.ofBitVec r == 0) = false := beq_false_of_ne hr_ne0
-    rcases hcp.1 with rfl | ⟨⟨sb, rfl⟩, htc0, hdisj0, hno_st, _, _⟩
+    rcases hcp.1 with rfl | ⟨htc0, hdisj0, hsep_st, _, _⟩
     · have heff_n := hnull_eff rfl
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
@@ -1924,30 +1938,52 @@ theorem inflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
         (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
         by simp only [Zlib.Inflate.inflateInit2__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]; exact ⟨trivial, Or.inl hr_ne0⟩,
-        hInv.roExt (LocalEffect.to_roExt_empty heff_n)⟩
-    · have heff_p : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
-        simpa using (hptr_eff sb 0 rfl).1
-      have hsb_ne_e := hInv.ne_errno_of_zstream htc0
-      rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, _, _⟩; cases hp
+        hInv.roExt (LocalEffect.to_roExt_empty heff_n),
+        fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
+    · obtain ⟨sb, so, sblk0, rfl, hsb0, hp0, hin0, _⟩ := htc0
+      have hso0 : 0 ≤ so.toInt := (inBounds_iff.mp hin0).1
+      have heff_p : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
+        simpa using (hptr_eff sb so rfl).1
+      have hsb_ne_e := hInv.ne_errno_of_zstream ⟨sb, so, sblk0, rfl, hsb0, hp0, hin0, ‹_›⟩
+      have hnd_v : StreamsDisjoint v := by rcases hInv with ⟨_, _, _, _, _, _, _, _, hnd, _⟩; exact hnd
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) hsb_ne_e id).1) hInv heff_p
+        ZlibInv.mut_user_ranges (hmr_err := (errno_fp_single (mb := fun _ => False) hsb_ne_e id).1) hInv heff_p
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨sblk0, hsb0, hp0⟩)
           (fun b hb => by rcases hb with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb; exact hdisj0 sb rfl)
-          (fun b k hbk ht => by
-            rcases ht with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb
-            exact hno_st k ⟨sb, by simp [PtrBlock], hbk⟩)
+          (fun key k hbk => Or.inr (by
+            have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
+            have hsep : SeparatedSlices (.ptr sb so) 112 (.ptr key.1 key.2) 112 := by
+              simpa only [hsz] using hsep_st (key, k) hbk
+            have hko0 : 0 ≤ key.2.toInt := hnd_v.2.1 (key, k) hbk
+            obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp (hInv.stream_blk_some hbk)
+            obtain ⟨blk', hblk', hmeta, hbytes⟩ := OSLocalEffect.block_bytes_eq_on_range
+              (LocalEffect.to_osLocalEffect heff_p) hblk
+              (lo := key.2.toInt.toNat) (hi := key.2.toInt.toNat + 112)
+              (fun rg hrg hrb => by
+                simp only [List.mem_singleton] at hrg; subst hrg; dsimp only at hrb ⊢
+                simp only [SeparatedSlices, DisjointByteRanges] at hsep
+                rcases hsep with h1 | h1 | h1 | h1 | h1
+                · omega
+                · omega
+                · exact False.elim (h1 hrb)
+                · exact Or.inl (by omega)
+                · exact Or.inr (by omega))
+              id id (hInv.stream_ne_errno hbk) (fun _ => rfl)
+            exact readField?_zstream_protected_eq (zStreamLayoutOK_of_init h) hblk hblk' hmeta hko0 hbytes))
           (fun _ h => False.elim h)
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
-        [(sb, 0, 112)], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
+        [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
         LocalEffect.to_osLocalEffect heff_p,
         (fun b _ htm => by
           rcases htm with ⟨rg, hrg, hrb⟩ | h | h
-          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h
           · exact False.elim h),
         (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
         by simp only [Zlib.Inflate.inflateInit2__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]; exact ⟨trivial, Or.inl hr_ne0⟩,
-        hInv'⟩
+        hInv',
+        fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+          (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
 
 /-! ## 3. `inflateInit_` (`FrozenCallSpec` and `ContractSafe`) -/
 
@@ -2258,9 +2294,10 @@ theorem inflateInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨strm, ver, ss, rfl, _, _, ⟨ssBv, rfl⟩⟩ := argsWellTyped_3 hawt
       rcases hcp with ⟨hisr, hver⟩
       refine ⟨hInv.toLibGlobalsOk, strm, ver, ssBv, rfl, hver, hisr.imp id ?_⟩
-      rintro ⟨⟨sb, rfl⟩, htc, _, _, hza, hzf⟩
+      rintro ⟨htc, _, _, hza, hzf⟩
+      rcases id htc with ⟨sb, so, _, rfl, _⟩
       obtain ⟨hm0_none, hne_err⟩ := zStream_cell_fresh_m0 h hInv htc
-      exact ⟨sb, 0, rfl, htc, hm0_none, hne_err, ⟨.null, hza, Or.inl rfl⟩, ⟨.null, hzf, Or.inl rfl⟩⟩)
+      exact ⟨sb, so, rfl, htc, hm0_none, hne_err, ⟨.null, hza, Or.inl rfl⟩, ⟨.null, hzf, Or.inl rfl⟩⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, ver, ss, rfl, _, _, ⟨ssBv, rfl⟩⟩ := argsWellTyped_3 hawt
   rcases hpo with ⟨⟨⟨hos_eq, _, strm1, ver1, ss1, r, hargs1, rfl, _, hor⟩, _⟩, htot⟩
@@ -2274,48 +2311,56 @@ theorem inflateInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have hiw_eq : iw' = iw := hiw'.toPreReset.unique hiw.toPreReset; subst iw'
       have hr0_bv : r = 0 := BitVec.eq_of_toInt_eq (by dsimp only [IntKind.bits] at *; rw [hr0]; rfl)
       subst hr0_bv
-      rcases hcp.1 with hbad | ⟨⟨sb'', hzp⟩, htc0, hdisj0, hno_st, _, _⟩
+      rcases hcp.1 with hbad | ⟨htc0, hdisj0, hsep_st, _, _⟩
       · cases hbad
-      injection hzp with h1 h2; subst h1 h2
       have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
+      have hso0 : 0 ≤ so.toInt := by
+        rcases htc0 with ⟨_, _, _, hpt, _, _, hin, _⟩; cases hpt; exact (inBounds_iff.mp hin).1
       have hown_eq : ∀ b, b ∈ iw.ownedList ↔ b = iw.stBid := fun b => by simp [InflateWitness.ownedList, hw0]
-      have heff_iw : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False) := by
+      have heff_iw : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False) := by
         simpa [hown_eq] using heff0
       have hiw_fresh : ∀ b ∈ iw.ownedList, (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧
           b ≠ os0.errnoBlk ∧ b ≠ sb := by
         intro b hb; rw [hown_eq] at hb; subst hb; exact ⟨hnm, hm0n, hne_err, hne_sb⟩
+      have hsep112 : ∀ key k, (key, k) ∈ v.streams → SeparatedSlices (.ptr sb so) 112 (.ptr key.1 key.2) 112 := by
+        intro key k hmem
+        have hs := hsep_st (key, k) hmem
+        have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
+        simpa only [hsz] using hs
       obtain ⟨owned', hown_iff, hownf, hInv'⟩ :=
-        ZlibInv.add_inflate_stream hInv hno_st htc0 hsb_not_own hiw hiw_fresh heff_iw
-      have htc' : TypedCell prog.tags m' (.ptr sb 0) (.structTy "z_stream_s") := by
+        ZlibInv.add_inflate_stream hInv hsep112 htc0 hsb_not_own hiw hiw_fresh heff_iw
+      have htc' : TypedCell prog.tags m' (.ptr sb so) (.structTy "z_stream_s") := by
         rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, hin0, hal0⟩; cases hp
         obtain ⟨sblk', hsb', hmeta, _⟩ := heff_iw.2.2.2.1 sb sblk0 hsb0 (Or.inl ⟨_, .head _, rfl⟩) id
-        exact ⟨sb, 0, sblk', rfl, hsb', hmeta.2.2.1.trans hp0,
+        exact ⟨sb, so, sblk', rfl, hsb', hmeta.2.2.1.trans hp0,
           by simpa [Mem.inBounds, hmeta.1] using hin0, by simpa [Mem.isAligned, hmeta.2.2.2.2] using hal0⟩
       obtain ⟨stblk', hst', hstk', _⟩ := hiw.1
       have hwsize0 : readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wsize" = some 0 := by
         rcases hiw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, ws, _, _, _, _, _, _, _, hws, _, _, _, _, _, _, _, _, _, _, hwm⟩
         rw [hw0] at hwm; rw [hwm.2.1] at hws; exact hws
-      have hsip : StreamInitPost prog.tags m m' (.ptr sb 0) false :=
+      have hsip : StreamInitPost prog.tags m m' (.ptr sb so) false :=
         ⟨htc', htin, htout, h4f, iw.stBid, stblk', hnm, hst', hstk', hiw.2.2.1, hhd_st, hwsize0⟩
       refine ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0,
-        [(sb, 0, 112)], (fun _ => False), (fun b => b ∈ iw.ownedList), (fun _ => False),
-        owned', v.addStream (.ptr sb 0) .inflate,
+        [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun b => b ∈ iw.ownedList), (fun _ => False),
+        owned', v.addStream (.ptr sb so) .inflate,
         LocalEffect.to_osLocalEffect heff_iw,
         (fun b _ htm => by
           rcases htm with ⟨rg, hrg, hrb⟩ | h | h
-          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h
           · exact False.elim h),
         (fun b ha => (hown_iff b).mpr (Or.inr ha)), hownf,
         by simp only [Zlib.Inflate.inflateInit__contract, show (Int32.ofBitVec (0 : BV32) == 0) = true from rfl, ↓reduceIte]
            exact ⟨trivial, Or.inr hsip⟩,
-        hInv'⟩
+        hInv',
+        fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+          (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
     · exact absurd hr0 hbad
   · have hr_ne0 : Int32.ofBitVec r ≠ 0 := fun h0 => hne0 (by
       have hbv0 : r = 0 := congrArg Int32.toBitVec h0
       dsimp only [IntKind.bits] at *; rw [hbv0]; rfl)
     have hr_beq : (Int32.ofBitVec r == 0) = false := beq_false_of_ne hr_ne0
-    rcases hcp.1 with rfl | ⟨⟨sb, rfl⟩, htc0, hdisj0, hno_st, _, _⟩
+    rcases hcp.1 with rfl | ⟨htc0, hdisj0, hsep_st, _, _⟩
     · have heff_n := hnull_eff rfl
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
@@ -2323,30 +2368,52 @@ theorem inflateInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
         (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
         by simp only [Zlib.Inflate.inflateInit__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]; exact ⟨trivial, Or.inl hr_ne0⟩,
-        hInv.roExt (LocalEffect.to_roExt_empty heff_n)⟩
-    · have heff_p : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
-        simpa using hptr_eff sb 0 rfl
-      have hsb_ne_e := hInv.ne_errno_of_zstream htc0
-      rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, _, _⟩; cases hp
+        hInv.roExt (LocalEffect.to_roExt_empty heff_n),
+        fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
+    · obtain ⟨sb, so, sblk0, rfl, hsb0, hp0, hin0, _⟩ := htc0
+      have hso0 : 0 ≤ so.toInt := (inBounds_iff.mp hin0).1
+      have heff_p : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
+        simpa using hptr_eff sb so rfl
+      have hsb_ne_e := hInv.ne_errno_of_zstream ⟨sb, so, sblk0, rfl, hsb0, hp0, hin0, ‹_›⟩
+      have hnd_v : StreamsDisjoint v := by rcases hInv with ⟨_, _, _, _, _, _, _, _, hnd, _⟩; exact hnd
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) hsb_ne_e id).1) hInv heff_p
+        ZlibInv.mut_user_ranges (hmr_err := (errno_fp_single (mb := fun _ => False) hsb_ne_e id).1) hInv heff_p
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨sblk0, hsb0, hp0⟩)
           (fun b hb => by rcases hb with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb; exact hdisj0 sb rfl)
-          (fun b k hbk ht => by
-            rcases ht with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb
-            exact hno_st k ⟨sb, by simp [PtrBlock], hbk⟩)
+          (fun key k hbk => Or.inr (by
+            have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
+            have hsep : SeparatedSlices (.ptr sb so) 112 (.ptr key.1 key.2) 112 := by
+              simpa only [hsz] using hsep_st (key, k) hbk
+            have hko0 : 0 ≤ key.2.toInt := hnd_v.2.1 (key, k) hbk
+            obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp (hInv.stream_blk_some hbk)
+            obtain ⟨blk', hblk', hmeta, hbytes⟩ := OSLocalEffect.block_bytes_eq_on_range
+              (LocalEffect.to_osLocalEffect heff_p) hblk
+              (lo := key.2.toInt.toNat) (hi := key.2.toInt.toNat + 112)
+              (fun rg hrg hrb => by
+                simp only [List.mem_singleton] at hrg; subst hrg; dsimp only at hrb ⊢
+                simp only [SeparatedSlices, DisjointByteRanges] at hsep
+                rcases hsep with h1 | h1 | h1 | h1 | h1
+                · omega
+                · omega
+                · exact False.elim (h1 hrb)
+                · exact Or.inl (by omega)
+                · exact Or.inr (by omega))
+              id id (hInv.stream_ne_errno hbk) (fun _ => rfl)
+            exact readField?_zstream_protected_eq (zStreamLayoutOK_of_init h) hblk hblk' hmeta hko0 hbytes))
           (fun _ h => False.elim h)
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
-        [(sb, 0, 112)], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
+        [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
         LocalEffect.to_osLocalEffect heff_p,
         (fun b _ htm => by
           rcases htm with ⟨rg, hrg, hrb⟩ | h | h
-          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact False.elim h
           · exact False.elim h),
         (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
         by simp only [Zlib.Inflate.inflateInit__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]; exact ⟨trivial, Or.inl hr_ne0⟩,
-        hInv'⟩
+        hInv',
+        fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+          (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
 
 
 /-! ## 4. `FrozenInflateInternalSpecs` Bundle & All Non-`inflate()` Re-Exports -/

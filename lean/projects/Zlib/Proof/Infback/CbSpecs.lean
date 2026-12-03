@@ -23,7 +23,7 @@ set_option maxRecDepth 200000
 
 section
 variable {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet}
-  {userExt : ExtHandler} {sb : BlockId} {ibw : InflateBackWitness}
+  {userExt : ExtHandler} {sb : BlockId} {soff : Int64} {ibw : InflateBackWitness}
 
 /-- Missing clause of the callback assumption: a callback does not turn an existing block into a
 heap block. -/
@@ -35,11 +35,11 @@ def HeapStable (userExt : ExtHandler) : Prop :=
 def IbCbKeepP (tags : TypeEnv) (m0 : Mem) (v : ClientView) (owned userWrite userIn : BlockSet)
     (sb : BlockId) (ibw : InflateBackWitness) (m : Mem) (os : OSState) (b : BlockId) : Prop :=
   b = sb ∨ b = ibw.stBid ∨ b = ibw.winBid ∨ (m0.blocks b).isSome = true ∨ b = os.errnoBlk ∨
-  owned b ∨ (∃ k, (b, k) ∈ v.streams) ∨
+  owned b ∨ (∃ key k, (key, k) ∈ v.streams ∧ key.1 = b) ∨
   (∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∨
-  (∃ sb' st', (sb', .inflateBack) ∈ v.streams ∧ (m.blocks sb').isSome = true ∧
+  (∃ key st', (key, .inflateBack) ∈ v.streams ∧ (m.blocks key.1).isSome = true ∧
     (m.blocks st').isSome = true ∧
-    readField? tags m (.ptr sb' 0) "z_stream_s" "state" = some (.ptr st' 0) ∧
+    readField? tags m (.ptr key.1 key.2) "z_stream_s" "state" = some (.ptr st' 0) ∧
     PtrBlock ((readField? tags m (.ptr st' 0) "inflate_state" "window").getD .null) = some b) ∨
   (¬ userWrite b ∧ ¬ userIn b) ∨ (∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
 
@@ -49,7 +49,7 @@ theorem IbCbKeepP.congr {tags : TypeEnv} {m1 m2 : Mem} {os : OSState} {b : Block
     IbCbKeepP tags m0 v owned userWrite userIn sb ibw m2 os b := by
   have hsm : ∀ x blk, m1.blocks x = some blk → m2.blocks x = some blk :=
     fun x blk hx => (heq x (by simp [hx])).trans hx
-  rcases h with h | h | h | h | h | h | h | ⟨blk, hbk, hk⟩ | ⟨sb', st', hs', h1, h2, h3, h4⟩ | h |
+  rcases h with h | h | h | h | h | h | h | ⟨blk, hbk, hk⟩ | ⟨key, st', hs', h1, h2, h3, h4⟩ | h |
     ⟨blk, hbk, hk⟩
   · exact Or.inl h
   · exact Or.inr (Or.inl h)
@@ -60,10 +60,10 @@ theorem IbCbKeepP.congr {tags : TypeEnv} {m1 m2 : Mem} {os : OSState} {b : Block
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨blk, hsm _ _ hbk, hk⟩)))))))
   · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-      ⟨sb', st', hs', ?_, ?_, ?_, ?_⟩))))))))
-    · rw [heq sb' h1]; exact h1
+      ⟨key, st', hs', ?_, ?_, ?_, ?_⟩))))))))
+    · rw [heq key.1 h1]; exact h1
     · rw [heq st' h2]; exact h2
-    · rw [readField?_congr_block tags (heq sb' h1)]; exact h3
+    · rw [readField?_congr_block tags (heq key.1 h1)]; exact h3
     · rw [readField?_congr_block tags (heq st' h2)]; exact h4
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
@@ -82,10 +82,10 @@ theorem IbCbKeepP.free {tags : TypeEnv} {m : Mem} {os : OSState} {b : BlockId}
 /-- Preservation across one callback for a kept block. -/
 theorem sucIn_keep_pres
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid)
     {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
     (hext : userExt sym args m os (.ok ret m' os'))
-    (hrst : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0))
+    (hrst : readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" = some (.ptr ibw.stBid 0))
     (hrwin : readField? prog.tags m (.ptr ibw.stBid 0) "inflate_state" "window" =
       some (.ptr ibw.winBid ibw.winOff))
     {b : BlockId} (hsome : (m.blocks b).isSome = true) (htgt : ∀ op noff, args ≠ [op, .ptr b noff])
@@ -101,22 +101,22 @@ theorem sucIn_keep_pres
       · exact hw h
       · exact hi hl h
       · exact htgt op noff h)
-  rcases hk with (h | h | h | h | h | h | ⟨k, h⟩ | ⟨blk, hb, hgk, hgp⟩ |
-      ⟨sb', st', hs', _, _, hrs', hpw⟩ | ⟨hw, hi⟩ | ⟨blk, hb, hkd⟩) | ⟨hw, hi⟩
-  · subst h; exact hfp.1 _ hsome (fun ha => ha.2.1 .inflateBack hhas)
+  rcases hk with (h | h | h | h | h | h | ⟨key, k, h, hkb⟩ | ⟨blk, hb, hgk, hgp⟩ |
+      ⟨key, st', hs', _, _, hrs', hpw⟩ | ⟨hw, hi⟩ | ⟨blk, hb, hkd⟩) | ⟨hw, hi⟩
+  · subst h; exact hfp.1 _ hsome (fun ha => ha.2.1 (b, soff) .inflateBack hhas rfl)
   · subst h; exact hfp.1 _ hsome (fun ha => ha.1 (Or.inl hown_st))
   · subst h
     refine hfp.1 _ hsome (fun ha => ?_)
-    have hw := ha.2.2.1 sb hhas
+    have hw := ha.2.2.1 (sb, soff) hhas
     simp only [hrst, hrwin, Option.getD_some, PtrBlock] at hw
     exact hw rfl
   · exact hfp.1 b hsome (fun ha => ha.1 (Or.inr (Or.inr (Or.inr (Or.inl h)))))
   · exact hfp.1 b hsome (fun ha => ha.1 (Or.inr (Or.inl h)))
   · exact hfp.1 b hsome (fun ha => ha.1 (Or.inl h))
-  · exact hfp.1 b hsome (fun ha => ha.2.1 k h)
+  · exact hfp.1 b hsome (fun ha => ha.2.1 key k h hkb)
   · exact hfp.1 b hsome (fun ha => ha.1 (Or.inr (Or.inr (Or.inr (Or.inr ⟨blk, hb, hgk, hgp⟩)))))
   · refine hfp.1 b hsome (fun ha => ?_)
-    have hw := ha.2.2.1 sb' hs'
+    have hw := ha.2.2.1 key hs'
     simp only [hrs', Option.getD_some] at hw
     exact hw hpw
   · exact hnot hw (fun _ => hi)
@@ -141,11 +141,11 @@ theorem sucIn_new_ro
 
 /-! ### `out()` -/
 
-def IbOutPre2 (tags : TypeEnv) (sb : BlockId) (ibw : InflateBackWitness)
+def IbOutPre2 (tags : TypeEnv) (sb : BlockId) (soff : Int64) (ibw : InflateBackWitness)
     (m : Mem) (_os : OSState) (args : List Val) : Prop :=
   (∃ op buf len, args = [op, buf, .int .u32 len]) ∧
   (m.blocks sb).isSome = true ∧
-  readField? tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) ∧
+  readField? tags m (.ptr sb soff) "z_stream_s" "state" = some (.ptr ibw.stBid 0) ∧
   (m.blocks ibw.stBid).isSome = true ∧
   readField? tags m (.ptr ibw.stBid 0) "inflate_state" "window" = some (.ptr ibw.winBid ibw.winOff)
 
@@ -174,8 +174,8 @@ theorem ibOut2_pre_mono {tags : TypeEnv} {m_clean m : Mem} {os : OSState} {args 
     (hag : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (hlt : ∀ b ∈ bs, b < m.nextBlock)
     (hstk : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
-    (hpre : IbOutPre2 tags sb ibw m_clean os args) :
-    IbOutPre2 tags sb ibw m os args := by
+    (hpre : IbOutPre2 tags sb soff ibw m_clean os args) :
+    IbOutPre2 tags sb soff ibw m os args := by
   rcases hpre with ⟨ha, hsb, hrst, hst, hrw⟩
   have hslot : StackSlotExt bs m_clean m := ⟨hle, habs, hag, hlt, hstk⟩
   have hsb_eq : m.blocks sb = m_clean.blocks sb := hag sb (hslot.not_mem_of_isSome hsb)
@@ -190,7 +190,7 @@ theorem ibOut2_post_stack {tags : TypeEnv} {m_clean m m' : Mem} {os os' : OSStat
     (_hag : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (_hlt : ∀ b ∈ bs, b < m.nextBlock)
     (_hstk : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
-    (_hpre : IbOutPre2 tags sb ibw m_clean os args)
+    (_hpre : IbOutPre2 tags sb soff ibw m_clean os args)
     (hpost : IbOutPost2 tags m0 v owned userWrite userIn sb ibw m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
@@ -209,7 +209,7 @@ theorem ibOut2_post_drop {tags : TypeEnv} {m_clean m m_after : Mem} {os os' : OS
     (hag : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (_hlt : ∀ b ∈ bs, b < m.nextBlock)
     (_hstk : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
-    (hpre : IbOutPre2 tags sb ibw m_clean os args)
+    (hpre : IbOutPre2 tags sb soff ibw m_clean os args)
     (hpost : IbOutPost2 tags m0 v owned userWrite userIn sb ibw m os args rv m_after os') :
     IbOutPost2 tags m0 v owned userWrite userIn sb ibw m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hpost with ⟨op, buf, len, r, rfl, rfl, herr, hstr, hbud, hnext, hnhl, hhk, hpres, hnew⟩
@@ -240,9 +240,9 @@ theorem ibOut2_post_drop {tags : TypeEnv} {m_clean m m_after : Mem} {os os' : OS
 
 theorem ibOut2_post_of
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     {sym : String} {op buf : Val} {len : BitVec IntKind.u32.bits} {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hpre : IbOutPre2 prog.tags sb ibw m os [op, buf, .int .u32 len])
+    (hpre : IbOutPre2 prog.tags sb soff ibw m os [op, buf, .int .u32 len])
     (he : userExt sym [op, buf, .int .u32 len] m os (.ok ret m' os')) :
     IbOutPost2 prog.tags m0 v owned userWrite userIn sb ibw m os [op, buf, .int .u32 len] ret m' os' := by
   obtain ⟨_, _, hrst, _, hrw⟩ := hpre
@@ -259,7 +259,7 @@ theorem ibOut2_post_of
 
 theorem ibOut2_sound_safe
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
     ∀ {s : RunState} {fnTy : CTy} {ptys : List CTy} {argVals : List (Val × CTy)} {args : List Val}
@@ -269,7 +269,7 @@ theorem ibOut2_sound_safe
       fnTy.unqual = .fnPtr (.int .i32) ptys false →
       ptys.map CTy.unqual = ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual →
       Sem.coerceCallArgs m [.ptr .void, .ptr (.int .u8), .int .u32] false argVals = some args →
-      IbOutPre2 prog.tags sb ibw m os args →
+      IbOutPre2 prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbOutPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
         SafeUntil prog zlibPointerConfig (zlibExt userExt) Q R
           (.running (.expr (.ret (.rval rv (.int .i32)) fs) ectx []) env blks m' os' k)) →
@@ -288,7 +288,7 @@ theorem ibOut2_sound_safe
 
 theorem ibOut2_sound_term
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
     ∀ {s : RunState} {fnTy : CTy} {ptys : List CTy} {argVals : List (Val × CTy)} {args : List Val}
@@ -299,7 +299,7 @@ theorem ibOut2_sound_term
       fnTy.unqual = .fnPtr (.int .i32) ptys false →
       ptys.map CTy.unqual = ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual →
       Sem.coerceCallArgs m [.ptr .void, .ptr (.int .u8), .int .u32] false argVals = some args →
-      IbOutPre2 prog.tags sb ibw m os args →
+      IbOutPre2 prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbOutPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
         WPTerm prog zlibPointerConfig (zlibExt userExt) Q
           (.running (.expr (.ret (.rval rv (.int .i32)) fs) ectx []) env blks m' os' k)) →
@@ -320,7 +320,7 @@ theorem ibOut2_sound_term
 
 def ibOutCbSpec2
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
     VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
@@ -328,7 +328,7 @@ def ibOutCbSpec2
   paramTys := [.ptr .void, .ptr (.int .u8), .int .u32]
   retTy := .int .i32
   variadic := false
-  pre := IbOutPre2 prog.tags sb ibw
+  pre := IbOutPre2 prog.tags sb soff ibw
   post := IbOutPost2 prog.tags m0 v owned userWrite userIn sb ibw
   pre_mono := ibOut2_pre_mono
   post_stack := ibOut2_post_stack
@@ -376,8 +376,8 @@ theorem ibIn2_pre_mono {tags : TypeEnv} {m_clean m : Mem} {os : OSState} {args :
     (hag : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (hlt : ∀ b ∈ bs, b < m.nextBlock)
     (hstk : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
-    (hpre : InfbackInPre tags sb ibw m_clean os args) :
-    InfbackInPre tags sb ibw m os args := by
+    (hpre : InfbackInPre tags sb soff ibw m_clean os args) :
+    InfbackInPre tags sb soff ibw m os args := by
   rcases hpre with ⟨op, nb, rfl, ⟨_, _, nblk, hinj, hnb, hnp, hnin⟩, hsb, hrf_st, hst, hrf_win⟩
   cases hinj
   have hslot : StackSlotExt bs m_clean m := ⟨hle, habs, hag, hlt, hstk⟩
@@ -394,7 +394,7 @@ theorem ibIn2_post_stack {tags : TypeEnv} {m_clean m m' : Mem} {os os' : OSState
     (hag : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (hlt : ∀ b ∈ bs, b < m.nextBlock)
     (hstk : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
-    (hpre : InfbackInPre tags sb ibw m_clean os args)
+    (hpre : InfbackInPre tags sb soff ibw m_clean os args)
     (hpost : IbInPost2 tags m0 v owned userWrite userIn sb ibw m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
@@ -423,7 +423,7 @@ theorem ibIn2_post_drop {tags : TypeEnv} {m_clean m m_after : Mem} {os os' : OSS
     (hag : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (_hlt : ∀ b ∈ bs, b < m.nextBlock)
     (hstk : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
-    (hpre : InfbackInPre tags sb ibw m_clean os args)
+    (hpre : InfbackInPre tags sb soff ibw m_clean os args)
     (hpost : IbInPost2 tags m0 v owned userWrite userIn sb ibw m os args rv m_after os') :
     IbInPost2 tags m0 v owned userWrite userIn sb ibw m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hpre with ⟨_, nb0, hargs0, ⟨_, _, nblk0, hinj0, hnb0, _⟩, _⟩
@@ -476,9 +476,9 @@ theorem ibIn2_post_drop {tags : TypeEnv} {m_clean m m_after : Mem} {os os' : OSS
 theorem ibIn2_post_of
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
     (hdisj : DisjointSets userIn userWrite) (hcellA : InCellMeta userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     {sym : String} {m m' : Mem} {os os' : OSState} {args : List Val} {ret : Val}
-    (hpre : InfbackInPre prog.tags sb ibw m os args)
+    (hpre : InfbackInPre prog.tags sb soff ibw m os args)
     (hext : match args with | [op, .ptr nb 0] => userExt sym [op, .ptr nb 0] m os (.ok ret m' os') | _ => False) :
     IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args ret m' os' := by
   rcases hpre with ⟨op, nb, rfl, ⟨_, _, nblk, hinj, hnb, _⟩, hsb, hrf_st, hst, hrf_win⟩
@@ -492,7 +492,7 @@ theorem ibIn2_post_of
     fun b hne _ _ h => by
       simp only [List.cons.injEq, Val.ptr.injEq, and_true] at h
       exact hne h.2.1.symm
-  have hsb' : m'.blocks sb = m.blocks sb := hfp.1 sb hsb (fun ha => ha.2.1 .inflateBack hhas)
+  have hsb' : m'.blocks sb = m.blocks sb := hfp.1 sb hsb (fun ha => ha.2.1 (sb, soff) .inflateBack hhas rfl)
   have hst' : m'.blocks ibw.stBid = m.blocks ibw.stBid := hfp.1 _ hst (fun ha => ha.1 (Or.inl hown_st))
   refine ⟨op, nb, avail, rfl, rfl, hraw.1, hraw.2.1, hnext, hraw.2.2.2.1, hheap sym _ m os _ m' os' he,
     fun b hb hne hk => sucIn_keep_pres hs hhas hown_st he hrf_st hrf_win hb (htgt b hne) (Or.inl hk),
@@ -501,23 +501,23 @@ theorem ibIn2_post_of
       (htgt b (fun h => by subst h; rw [hnb] at hn; cases hn)) hw (fun _ => hi),
     hbuf.imp id ?_, hbud⟩
   rintro ⟨bs, pb, po, hrd, hdec, hrd_pb, hnprot, hnv, hwin, hnstk, hin⟩
-  have hrf_st' : readField? prog.tags m' (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) := by
+  have hrf_st' : readField? prog.tags m' (.ptr sb soff) "z_stream_s" "state" = some (.ptr ibw.stBid 0) := by
     rwa [readField?_congr_block prog.tags hsb']
   have hrf_win' : readField? prog.tags m' (.ptr ibw.stBid 0) "inflate_state" "window" =
       some (.ptr ibw.winBid ibw.winOff) := by
     rwa [readField?_congr_block prog.tags hst']
   have hne_win : pb ≠ ibw.winBid := by
     intro heq; subst heq
-    have hw := hwin sb hhas
+    have hw := hwin (sb, soff) hhas
     simp [hrf_st', hrf_win', PtrBlock] at hw
-  have hne_sb : pb ≠ sb := fun heq => hnv .inflateBack (heq ▸ hhas)
+  have hne_sb : pb ≠ sb := fun heq => hnv (sb, soff) .inflateBack hhas heq.symm
   have hne_st : pb ≠ ibw.stBid := fun heq => hnprot (Or.inl (heq ▸ hown_st))
   exact ⟨bs, pb, po, hrd, hdec, hrd_pb, hne_win, hne_sb, hne_st, hnstk, fun hw => hdisj pb ⟨hin, hw⟩⟩
 
 theorem ibIn2_sound_safe
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
     (hdisj : DisjointSets userIn userWrite) (hcellA : InCellMeta userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
     ∀ {s : RunState} {fnTy : CTy} {ptys : List CTy} {argVals : List (Val × CTy)} {args : List Val}
@@ -527,7 +527,7 @@ theorem ibIn2_sound_safe
       fnTy.unqual = .fnPtr (.int .u32) ptys false →
       ptys.map CTy.unqual = ([.ptr .void, .ptr u8ConstPtrTy] : List CTy).map CTy.unqual →
       Sem.coerceCallArgs m [.ptr .void, .ptr u8ConstPtrTy] false argVals = some args →
-      InfbackInPre prog.tags sb ibw m os args →
+      InfbackInPre prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
         SafeUntil prog zlibPointerConfig (zlibExt userExt) Q R
           (.running (.expr (.ret (.rval rv (.int .u32)) fs) ectx []) env blks m' os' k)) →
@@ -547,7 +547,7 @@ theorem ibIn2_sound_safe
 theorem ibIn2_sound_term
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
     (hdisj : DisjointSets userIn userWrite) (hcellA : InCellMeta userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
     ∀ {s : RunState} {fnTy : CTy} {ptys : List CTy} {argVals : List (Val × CTy)} {args : List Val}
@@ -558,7 +558,7 @@ theorem ibIn2_sound_term
       fnTy.unqual = .fnPtr (.int .u32) ptys false →
       ptys.map CTy.unqual = ([.ptr .void, .ptr u8ConstPtrTy] : List CTy).map CTy.unqual →
       Sem.coerceCallArgs m [.ptr .void, .ptr u8ConstPtrTy] false argVals = some args →
-      InfbackInPre prog.tags sb ibw m os args →
+      InfbackInPre prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
         WPTerm prog zlibPointerConfig (zlibExt userExt) Q
           (.running (.expr (.ret (.rval rv (.int .u32)) fs) ectx []) env blks m' os' k)) →
@@ -579,7 +579,7 @@ theorem ibIn2_sound_term
 def ibInCbSpec2
     (hs : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
     (hdisj : DisjointSets userIn userWrite) (hcellA : InCellMeta userExt)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
     VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
@@ -587,7 +587,7 @@ def ibInCbSpec2
   paramTys := [.ptr .void, .ptr u8ConstPtrTy]
   retTy := .int .u32
   variadic := false
-  pre := InfbackInPre prog.tags sb ibw
+  pre := InfbackInPre prog.tags sb soff ibw
   post := IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw
   pre_mono := ibIn2_pre_mono
   post_stack := ibIn2_post_stack

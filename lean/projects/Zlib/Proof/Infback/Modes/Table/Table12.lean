@@ -11,7 +11,7 @@ open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.
 set_option maxRecDepth 200000
 
 theorem IbStateAt.set_distcode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Val}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 128 136)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 128) (.ptr codeConstTy) = some v)

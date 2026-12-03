@@ -32,7 +32,7 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) (hhas : gw.gzBid ∈ v.gzFiles)
     (hgw : GzStateInv prog.tags gEnv m gw) (hapart : StreamsApartStrerror v os)
     (hU_own : ∀ b, U b → ¬ owned b) (hU_rw : ∀ b, U b → ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
-    (hU_str : ∀ b k, U b → (b, k) ∉ v.streams)
+    (hU_str : ∀ key k, U key.1 → (key, k) ∉ v.streams)
     (F : FrozenGzReadStepPost prog gEnv m0 os0 m os gw U m' os' gw')
     (hinv' : GzStateInv prog.tags gEnv m' gw')
     (hrr : GzReadRest prog.tags m' gw'.gzBid) (hU_err : ∀ b, U b → b ≠ os.errnoBlk) :
@@ -146,21 +146,21 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     · exact List.mem_append_right _ (List.mem_cons_of_mem _ hg)
   -- the stream cell and inflateBack window of an untouched stream
   have hsb : ∀ p ∈ streamWits,
-      ¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ (p.1 ∈ gw0.ownedList ∧ p.1 ∉ gw'.ownedList) ∧ p.1 ≠ os.errnoBlk ∧
-        (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk) := fun p hp => by
+      ¬ TouchesBlock mr p.1.1 ∧ ¬ mb p.1.1 ∧ ¬ (p.1.1 ∈ gw0.ownedList ∧ p.1.1 ∉ gw'.ownedList) ∧ p.1.1 ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk) := fun p hp => by
     obtain ⟨hps, hpe⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
-    have hng : p.1 ∉ gw0.ownedList := fun h => (hst p hp).2.1 (hold p.1 (Or.inr (Or.inr (Or.inl h))))
+    have hng : p.1.1 ∉ gw0.ownedList := fun h => (hst p hp).2.1 (hold p.1.1 (Or.inr (Or.inr (Or.inl h))))
     have hpv : (p.1, p.2.kind) ∈ v.streams := by
       rw [← hms]; exact List.mem_map.mpr ⟨p, hp, rfl⟩
-    obtain ⟨h1, h2, h3⟩ := hunt_live p.1 hps hng (fun hu => hU_str p.1 p.2.kind hu hpv)
+    obtain ⟨h1, h2, h3⟩ := hunt_live p.1.1 hps hng (fun hu => hU_str p.1 p.2.kind hu hpv)
     exact ⟨h1, h2, h3, hpe, fun hs => False.elim (hapart p.1 p.2.kind hpv hs)⟩
   have hwin : ∀ p ∈ streamWits, ∀ ibw, p.2 = .inflateBack ibw →
       (m.blocks ibw.winBid).isSome = true ∧ ¬ (ibw.winBid ∈ gw0.ownedList ∧ ibw.winBid ∉ gw'.ownedList) ∧
         (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧ ¬ owned' ibw.winBid := by
     intro p hp ibw heq
-    have hib : InflateBackInv prog.tags m (.ptr p.1 0) ibw := by
+    have hib : InflateBackInv prog.tags m (.ptr p.1.1 p.1.2) ibw := by
       have h0 := (hst p hp).1
-      rcases p with ⟨pb, pw⟩
+      rcases p with ⟨key, pw⟩
       dsimp only at heq h0 ⊢; subst heq; exact h0
     obtain ⟨wb, wo, wblk, hwp, hwb, hwperm, _⟩ := hib.2.2.2.2.2.1
     cases hwp
@@ -185,8 +185,8 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   -- the other witnesses' invariants
   have hothers : (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2) ∧
       (∀ g, (g ∈ l1 ∨ g ∈ l2) → GzStateInv prog.tags gEnv m' g) := by
-    have hpno : ∀ p ∈ streamWits, ¬ (p.1 ∈ p.2.ownedList) := fun p hp hm =>
-      (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))
+    have hpno : ∀ p ∈ streamWits, ¬ (p.1.1 ∈ p.2.ownedList) := fun p hp hm =>
+      (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))
     have hwin' : ∀ p ∈ streamWits, ∀ ibw, p.2 = .inflateBack ibw →
         ¬ (ibw.winBid ∈ gw0.ownedList ∧ ibw.winBid ∉ gw'.ownedList) ∧
           (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) := fun p hp ibw heq =>
@@ -258,7 +258,7 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       exact ⟨(hunt_live _ herrS hng (fun hu => hU_err _ hu rfl)).1,
         (hunt_live _ herrS hng (fun hu => hU_err _ hu rfl)).2.1⟩))
   · obtain ⟨hps, _⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
-    exact hnot_own' p.1 hps (hst p hp).2.1
+    exact hnot_own' p.1.1 hps (hst p hp).2.1
   · exact fun ibw heq => (hwin p hp ibw heq).2.2.2
   · rcases List.mem_append.mp hg with h1 | h2
     · exact hothers.2 g (Or.inl h1)
@@ -399,10 +399,15 @@ theorem gzra_safe_of_bodyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨cv, hcv, ?_⟩
     rcases hcase with ⟨heff, hstr⟩ | ⟨gb, hhd, hmode, hstep⟩
     · have hInv' := hInv.os_ro heff hstr
-      exact ⟨owned, v, hcpost, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+      refine ⟨owned, v, hcpost, ?_, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
         OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
           fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))), fun _ => hstr⟩) (fun _ _ _ h => h),
         OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned⟩
+      intro key k hmem _
+      have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+        OSLocalEffect.blocks_eq_of_isSome heff (hInv.stream_blk_some hmem) (touchesBlock_nil _) id id
+          (hInv.stream_ne_errno hmem) (fun _ => hstr)
+      simp [Mem.readBytes, hbeq]
     obtain ⟨file, hfile, hrd⟩ := hrdy owned v m args hcp
     rw [hfile, Option.some.injEq] at hhd
     subst hhd
@@ -415,13 +420,51 @@ theorem gzra_safe_of_bodyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨gw', F, hT⟩ := hstep gw rfl hgwinv (gzraW_stepPre_of_inv hInv hhas hgwinv hgw_own hfresh hmode)
     have hrr : GzReadRest prog.tags m' gw'.gzBid := by
       rw [F.1.2.2.1]; exact hRI _ hfile (hInv.gzReadRest _ hhas)
-    have hU_str : ∀ b k, gzraBufSet m args bi b → (b, k) ∉ v.streams := fun b k hb hk => by
-      have h := (hstrm b k hk (hmod owned v m args b hcp hb.1)).1
-      exact hp0 h
+    have hnp0 : ¬ (match c.paramTys[0]?.map CTy.unqual with
+        | some (.ptr inner) => inner.unqual = .structTy "z_stream_s" | _ => False) := by
+      intro h
+      apply hp0
+      cases h0 : c.paramTys[0]?.map CTy.unqual with
+      | none => simp [h0] at h
+      | some t =>
+        cases t with
+        | ptr inner => simp [h0] at h ⊢; simp [h]
+        | _ => simp [h0] at h
+    have hU_str : ∀ key k, gzraBufSet m args bi key.1 → (key, k) ∉ v.streams := fun key k hb hk =>
+      hnp0 (hstrm key k hk (hmod owned v m args key.1 hcp hb.1)).1
     obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStepW_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv)
       (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr (gzraBufSet_ne_errno hdo)
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
-    refine ⟨owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
+    have hnt_streams : ∀ key k, (key, k) ∈ v.streams →
+        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+      intro key k hmem _
+      have hsome := hInv.stream_blk_some hmem
+      have hnot_own : ¬ owned key.1 := by
+        rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+        rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+        have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+      have hnot_own' : ¬ owned' key.1 := fun ho' =>
+        (hfr key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+      have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+        OSLocalEffect.blocks_eq_of_isSome heff hsome
+          (fun ht => by
+            rcases hmodF key.1 (Or.inl ht) with h | h | h
+            · exact hnot_own (hgw_own _ h)
+            · exact hnot_own' (hgw'own _ h)
+            · exact hU_str key k h hmem)
+          (fun hm => by
+            rcases hmodF key.1 (Or.inr hm) with h | h | h
+            · exact hnot_own (hgw_own _ h)
+            · exact hnot_own' (hgw'own _ h)
+            · exact hU_str key k h hmem)
+          (fun hf => hnot_own (hgw_own _ hf.1))
+          (hInv.stream_ne_errno hmem)
+          (fun hs => False.elim (hInv.strerrorApart key k hmem hs))
+      simp [Mem.readBytes, hbeq]
+    refine ⟨owned', v, hcpost, hnt_streams, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩
     refine OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨fun ht => hna ?_, fun hm => hna ?_,
       fun hf => hna (Or.inl (hgw_own b hf.1)), fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))),

@@ -31,9 +31,9 @@ macro "dapi_steps" : tactic => `(tactic| (
 /-- Lookup of a live `deflate` stream witness in `ZlibInv`. -/
 theorem ZlibInv.lookup_deflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
-    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId}
-    (hhas : (sb, .deflate) ∈ v.streams) :
-    ∃ dw, DeflateStateInv prog.tags gEnv m (.ptr sb 0) dw ∧ ¬ owned sb ∧
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId} {soff : Int64}
+    (hhas : ((sb, soff), .deflate) ∈ v.streams) :
+    ∃ dw, DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧ ¬ owned sb ∧
       (∀ b ∈ dw.ownedList, owned b) ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList := by
   obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
   cases sw with
@@ -349,11 +349,10 @@ theorem deflateUsed_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hcp with ⟨hsa, hopt_b, _, _⟩
       dsimp only [CallSpec.toSafeSpec]; rw [fspec.pre_eq]
       refine ⟨hInv.toLibGlobalsOk, strm, bits, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+      rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, _, _, _⟩ := ZlibInv.lookup_deflate hInv hhas
-        exact Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hopt_b⟩)
+      · obtain ⟨dw, hdw, _, _, _⟩ := ZlibInv.lookup_deflate hInv hhas
+        exact Or.inr ⟨sb, so, dw, rfl, htc, hdw, hopt_b⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, bits, rfl, _, _⟩ := argsWellTyped_2 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
@@ -366,35 +365,38 @@ theorem deflateUsed_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
   · rcases hcp with ⟨hsa, hopt_b, hdisj_b, hpd_b⟩
-    rcases hsa with hbad | ⟨⟨_, hbase⟩, _, hcell, _⟩
+    rcases hsa with hbad | ⟨⟨sb', so', hbase, _⟩, hcell, _⟩
     · cases hbad
-    cases hbase
+    injection hbase with h1 h2; subst h1 h2
     rcases hopt_b with hbad | ⟨_, _, lblk, hpt, hlb, hlp, hbitsIn, _⟩
     · cases hbad
     cases hpt
     have hInv' := InflateAux.ZlibInv.mut_user_ranges (hmr_err := (errno_fp_single (mb := fun _ => False) (fun he => hdo (.ptr lb loff) (by simp) lb rfl (Or.inl he)) id).1) hInv heff
       (fun rg hrg => by simp at hrg; subst hrg; exact ⟨lblk, hlb, hlp⟩)
       (fun b ⟨rg, hrg, hrb⟩ => by simp at hrg; subst hrg; subst hrb; exact hdisj_b lb rfl)
-      (fun b k hbk => by
-        by_cases hit : TouchesBlock [(lb, loff.toInt.toNat, loff.toInt.toNat + 4)] b
+      (fun key k hbk => by
+        by_cases hit : TouchesBlock [(lb, loff.toInt.toNat, loff.toInt.toNat + 4)] key.1
         · obtain ⟨rg, hrg, hrb⟩ := hit
           simp only [List.mem_singleton] at hrg
           subst rg
-          change lb = b at hrb
-          subst b
-          have hms := hmodStream lb k hbk (by simp [Zlib.Deflate.deflateUsed_contract, writes, PtrBlock])
-          simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
-          have heq : sb = lb := hms.2
-          subst sb
+          have hkb : key.1 = lb := hrb.symm
+          have hms := hmodStream key k hbk (by simp [Zlib.Deflate.deflateUsed_contract, writes, PtrBlock, hkb])
+          have hkey_eq : key = (sb, so) := by
+            rcases hms.2 with harg | ⟨_, _, _, hmulti, _⟩
+            · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at harg
+              exact Prod.ext harg.1.symm harg.2.symm
+            · exact False.elim (by simp [Zlib.Deflate.deflateUsed_contract] at hmulti)
+          subst hkey_eq
+          have hsb_lb : sb = lb := hkb
+          subst hsb_lb
           have layout := zStreamLayoutOK_of_init h
           have objectSize : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
           have wordSize : sizeofTy prog.tags (.int .i32) = 4 := sizeofTy_int _ _
-          rw [wordSize] at hpd_b
-          change SeparatedSlices (.ptr lb loff) 4 (.ptr lb 0) (sizeofTy prog.tags (.structTy "z_stream_s")) at hpd_b
-          simp only [SeparatedSlices, objectSize, Zlib.Spec.DisjointByteRanges, ne_eq, not_true_eq_false, false_or,
+          rw [wordSize, objectSize] at hpd_b
+          simp only [SeparatedSlices, Zlib.Spec.DisjointByteRanges, ne_eq, not_true_eq_false, false_or,
             Nat.reduceEqDiff] at hpd_b
           have lo := (inBounds_iff.mp hbitsIn).1
-          have pres : PreservesOutsideRange m m' lb loff 4 :=
+          have pres : PreservesOutsideRange m m' sb loff 4 :=
             LocalEffect.to_preservesOutsideRange heff id id (by
               rintro i ⟨rg, hrg, _, hlow, hhigh⟩
               simp only [List.mem_singleton] at hrg

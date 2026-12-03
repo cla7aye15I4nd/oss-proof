@@ -3820,7 +3820,77 @@ theorem GzWriteRest.inClause {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : M
 /-- W10: no stream cell of the client view is the current `strerror` buffer (the form of
 `GzwriteApi.GzwaStrerrorApart`). -/
 def StreamsApartStrerror (v : ClientView) (os : OSState) : Prop :=
-  ∀ b k, (b, k) ∈ v.streams → os.strerrorBlk ≠ some b
+  ∀ key k, (key, k) ∈ v.streams → os.strerrorBlk ≠ some key.1
+
+/-- Registered streams have unique `(block, offset)` keys, non-negative offsets, and pairwise
+disjoint 112-byte `z_stream_s` cells. -/
+def StreamsDisjoint (v : ClientView) : Prop :=
+  (v.streams.map Prod.fst).Nodup ∧
+  (∀ x ∈ v.streams, 0 ≤ x.1.2.toInt) ∧
+  (∀ x ∈ v.streams, ∀ y ∈ v.streams, x.1 ≠ y.1 →
+    SeparatedSlices (.ptr x.1.1 x.1.2) 112 (.ptr y.1.1 y.1.2) 112)
+
+theorem separatedSlices_112_ne {b1 b2 : BlockId} {o1 o2 : Int64}
+    (h : SeparatedSlices (.ptr b1 o1) 112 (.ptr b2 o2) 112) : (b1, o1) ≠ (b2, o2) := by
+  intro heq
+  injection heq with hb ho; subst hb ho
+  simp only [SeparatedSlices, DisjointByteRanges] at h
+  rcases h with h | h | h | h | h
+  · omega
+  · omega
+  · exact h rfl
+  · omega
+  · omega
+
+theorem separatedSlices_symm {p1 p2 : Val} {n1 n2 : Nat}
+    (h : SeparatedSlices p1 n1 p2 n2) : SeparatedSlices p2 n2 p1 n1 := by
+  cases p1 <;> cases p2 <;> simp only [SeparatedSlices, DisjointByteRanges] at h ⊢ <;> try trivial
+  rcases h with h | h | h | h | h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inl h
+  · exact Or.inr (Or.inr (Or.inl h.symm))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+
+theorem StreamsDisjoint.empty : StreamsDisjoint ClientView.empty :=
+  ⟨List.nodup_nil, (fun _ h => by cases h), (fun _ h => by cases h)⟩
+
+theorem StreamsDisjoint.addStream {v : ClientView} {b : BlockId} {off : Int64} {k : StreamKind}
+    (h : StreamsDisjoint v) (h0 : 0 ≤ off.toInt)
+    (hsep : ∀ x ∈ v.streams, SeparatedSlices (.ptr b off) 112 (.ptr x.1.1 x.1.2) 112) :
+    StreamsDisjoint (v.addStream (.ptr b off) k) := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [ClientView.addStream, List.map_cons, List.nodup_cons, List.mem_map]
+    refine ⟨?_, h.1⟩
+    rintro ⟨x, hx, heq⟩
+    exact separatedSlices_112_ne (hsep x hx) heq.symm
+  · intro x hx
+    simp only [ClientView.addStream, List.mem_cons] at hx
+    rcases hx with rfl | hxt
+    · exact h0
+    · exact h.2.1 x hxt
+  · intro x hx y hy hne
+    simp only [ClientView.addStream, List.mem_cons] at hx hy
+    rcases hx with rfl | hxt <;> rcases hy with rfl | hyt
+    · exact absurd rfl hne
+    · exact hsep y hyt
+    · exact separatedSlices_symm (hsep x hxt)
+    · exact h.2.2 x hxt y hyt hne
+
+theorem StreamsDisjoint.removeStream {v : ClientView} {b : BlockId} {off : Int64}
+    (h : StreamsDisjoint v) : StreamsDisjoint (v.removeStream (.ptr b off)) := by
+  refine ⟨?_, fun x hx => h.2.1 x (List.mem_filter.mp hx).1,
+    fun x hx y hy => h.2.2 x (List.mem_filter.mp hx).1 y (List.mem_filter.mp hy).1⟩
+  simp only [ClientView.removeStream]
+  have aux : ∀ (l : List ((BlockId × Int64) × StreamKind)),
+      (l.filter (fun x => x.1 != (b, off))).map Prod.fst =
+      (l.map Prod.fst).filter (fun x => x != (b, off)) := by
+    intro l; induction l with
+    | nil => rfl
+    | cons p tl ih =>
+      simp only [List.filter_cons, List.map_cons]
+      cases (p.1 != (b, off)) <;> simp only [Bool.false_eq_true, ↓reduceIte, List.map_cons, ih]
+  rw [aux]; exact h.1.filter _
 
 /-- The `errno` cell holds an initialised `int` (its four bytes are concrete). Needed where the library reads
 `errno` with no preceding store in the same call (`gzread`'s tail `zstrerror()` with a stale `again`). -/
@@ -3917,27 +3987,27 @@ theorem StreamWit.stBid_mem_ownedList (sw : StreamWit) : sw.stBid ∈ sw.ownedLi
   | inflate iw => simp [StreamWit.stBid, StreamWit.ownedList, InflateWitness.ownedList]
   | inflateBack ibw => simp [StreamWit.stBid, StreamWit.ownedList, InflateBackWitness.ownedList]
 
-/-- Memory invariant for an external live stream handle `(b, k)` at `(.ptr b 0)`. -/
-def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (b : BlockId) :
+/-- Memory invariant for an external live stream handle `(key, k)` at `(.ptr key.1 key.2)`. -/
+def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (key : BlockId × Int64) :
     StreamKind → StreamWit → Prop
   | .deflate, .deflate dw =>
-    DeflateStateInv tags gEnv m (.ptr b 0) dw ∧
-    (∃ dt, readIntField? tags m (.ptr b 0) "z_stream_s" "data_type" = some dt) ∧
+    DeflateStateInv tags gEnv m (.ptr key.1 key.2) dw ∧
+    (∃ dt, readIntField? tags m (.ptr key.1 key.2) "z_stream_s" "data_type" = some dt) ∧
     DeflateRestSlack tags m dw
-  | .inflate, .inflate iw => InflateStateInv tags gEnv m (.ptr b 0) iw
-  | .inflateBack, .inflateBack ibw => InflateBackInv tags m (.ptr b 0) ibw
+  | .inflate, .inflate iw => InflateStateInv tags gEnv m (.ptr key.1 key.2) iw
+  | .inflateBack, .inflateBack ibw => InflateBackInv tags m (.ptr key.1 key.2) ibw
   | _, _ => False
 
 /-- Combined list of all library-owned heap blocks across all live streams and `gzFile`s. -/
-def allOwnedList (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness) : List BlockId :=
+def allOwnedList (streamWits : List ((BlockId × Int64) × StreamWit)) (gzWits : List GzWitness) : List BlockId :=
   streamWits.flatMap (fun p => p.2.ownedList) ++ gzWits.flatMap GzWitness.ownedList
 
-theorem mem_allOwnedList_of_stream {streamWits : List (BlockId × StreamWit)} {gzWits : List GzWitness}
-    {p : BlockId × StreamWit} (hp : p ∈ streamWits) {b : BlockId} (hb : b ∈ p.2.ownedList) :
+theorem mem_allOwnedList_of_stream {streamWits : List ((BlockId × Int64) × StreamWit)} {gzWits : List GzWitness}
+    {p : (BlockId × Int64) × StreamWit} (hp : p ∈ streamWits) {b : BlockId} (hb : b ∈ p.2.ownedList) :
     b ∈ allOwnedList streamWits gzWits :=
   List.mem_append_left _ (List.mem_flatMap.mpr ⟨p, hp, hb⟩)
 
-theorem mem_allOwnedList_of_gz {streamWits : List (BlockId × StreamWit)} {gzWits : List GzWitness}
+theorem mem_allOwnedList_of_gz {streamWits : List ((BlockId × Int64) × StreamWit)} {gzWits : List GzWitness}
     {gw : GzWitness} (hg : gw ∈ gzWits) {b : BlockId} (hb : b ∈ gw.ownedList) :
     b ∈ allOwnedList streamWits gzWits :=
   List.mem_append_right _ (List.mem_flatMap.mpr ⟨gw, hg, hb⟩)
@@ -4013,9 +4083,9 @@ theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
     dsimp only at h
     exact readVal_ptr_ne_some_blk hne h
 
-theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
-    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
-    readField? tags m (.ptr b 0) "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
+theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {key : BlockId × Int64}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m key k sw) :
+    readField? tags m (.ptr key.1 key.2) "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
   match k, sw with
   | .deflate, .deflate dw => exact h.1.1.2.2.1
   | .inflate, .inflate iw => exact h.2.2.1
@@ -4074,8 +4144,8 @@ theorem InflateBackInv.owned_heap {tags : TypeEnv} {m : Mem}
   subst hx
   exact ⟨stblk, hst, hstk, hstp⟩
 
-theorem StreamStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
-    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+theorem StreamStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {key : BlockId × Int64}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m key k sw) :
     ∀ x ∈ sw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw := by
   match k, sw with
   | .deflate, .deflate dw => exact DeflateStateInv.owned_heap h.1
@@ -4372,13 +4442,13 @@ def ZlibInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   InitLibzAllProps prog gEnv m0 os0 ∧
   NonErrnoROGlobal os0.errnoBlk m0 ∧
   ZErrmsgReady prog.tags gEnv m0 ∧
-  ∃ (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness),
+  ∃ (streamWits : List ((BlockId × Int64) × StreamWit)) (gzWits : List GzWitness),
     streamWits.map (fun p => (p.1, p.2.kind)) = v.streams ∧
     gzWits.map GzWitness.gzBid = v.gzFiles ∧
-    (v.streams.map Prod.fst).Nodup ∧
+    StreamsDisjoint v ∧
     (allOwnedList streamWits gzWits).Nodup ∧
     (∀ b, owned b ↔ b ∈ allOwnedList streamWits gzWits) ∧
-    (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1 ∧
+    (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid)) ∧
     (∀ gw ∈ gzWits, GzStateInv prog.tags gEnv m gw) ∧
     (∀ b, os.strerrorBlk = some b →
@@ -4487,7 +4557,7 @@ private theorem gzBid_map_nodup_of_owned :
 theorem ZlibInv.stream_gz_nodup_disjoint {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (h : ZlibInv prog gEnv m0 os0 v owned m os) :
-    ∃ (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness),
+    ∃ (streamWits : List ((BlockId × Int64) × StreamWit)) (gzWits : List GzWitness),
       streamWits.map (fun p => (p.1, p.2.kind)) = v.streams ∧
       gzWits.map GzWitness.gzBid = v.gzFiles ∧
       streamWits.Nodup ∧
@@ -4502,7 +4572,7 @@ theorem ZlibInv.stream_gz_nodup_disjoint {prog : Prog} {gEnv : Env} {m0 : Mem} {
   have hnd_sfst : (streamWits.map Prod.fst).Nodup := by
     have heq : streamWits.map Prod.fst = v.streams.map Prod.fst := by
       rw [← hms, List.map_map]; rfl
-    rw [heq]; exact hnd_v
+    rw [heq]; exact hnd_v.1
   have hnd_sw : streamWits.Nodup := nodup_of_map_nodup Prod.fst hnd_sfst
   have hnd_gw : gzWits.Nodup := nodup_of_map_nodup GzWitness.gzBid (gzBid_map_nodup_of_owned hnd_gflat)
   refine ⟨streamWits, gzWits, hms, hmg, hnd_sw, hnd_gw, ?_, ?_, ?_⟩
@@ -4517,7 +4587,7 @@ theorem ZlibInv.init {globBase staticBase strBase : Nat → UInt64} {errnoBase :
     ZlibInv prog gEnv m0 os0 ClientView.empty (fun _ => False) m0 os0 := by
   have hall := initLibz_allProps hinit
   refine ⟨BaseInv.init hall.base, hall, initLibz_nonErrnoROGlobal hinit,
-    zErrmsgReady_of_initLibz hinit, [], [], rfl, rfl, List.nodup_nil, ?_,
+    zErrmsgReady_of_initLibz hinit, [], [], rfl, rfl, StreamsDisjoint.empty, ?_,
     ?_, (fun _ hmem => by cases hmem), (fun _ hmem => by cases hmem),
     (fun _ hb => by rw [hall.base.strerror_none] at hb; cases hb),
     (fun _ hgb => by simp [ClientView.empty] at hgb), (fun _ hgb => by simp [ClientView.empty] at hgb),
@@ -4540,39 +4610,29 @@ theorem ZlibInv.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       m'.blocks b = m.blocks b := by
     intro b blk hmb hbk hbp
     exact hcf.2.2.1 b (Or.inr (Or.inr (Or.inr (Or.inr ⟨blk, hmb, hbk, hbp⟩))))
-  refine ⟨BaseInv.clientFrame hbase hcf, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
-    fun b k hbk => by rw [hcf.2.1]; exact hapart b k hbk,
-    by obtain ⟨eb, heb, hc⟩ := herrno
-       exact ⟨eb, by rw [hcf.1, hcf.2.2.1 _ (Or.inr (Or.inl rfl))]; exact heb, hc⟩⟩
-  rotate_left 3
-  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
-    exact (hsafe gw.gzBid hgb).congr_block
-      (hcf.2.2.1 gw.gzBid (Or.inl ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList]))))) hcf.2.1
-  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
-    exact (hrest gw.gzBid hgb).congr_block
-      (hcf.2.2.1 gw.gzBid (Or.inl ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList])))))
-  · intro p hp
+  have hst' : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned p.1.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid) := by
+    intro p hp
     rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
     refine ⟨?_, hnotown, hnotwin⟩
     have hvmem : (p.1, p.2.kind) ∈ v.streams := by
       rw [← hms]
       exact List.mem_map.mpr ⟨p, hp, rfl⟩
     have hcf_s := hcf.2.2.2 p.1 p.2.kind hvmem
-    have hsa : readField? prog.tags m' (.ptr p.1 0) "z_stream_s" "state" =
-                 readField? prog.tags m (.ptr p.1 0) "z_stream_s" "state" ∧
-               readField? prog.tags m' (.ptr p.1 0) "z_stream_s" "zalloc" =
-                 readField? prog.tags m (.ptr p.1 0) "z_stream_s" "zalloc" ∧
-               readField? prog.tags m' (.ptr p.1 0) "z_stream_s" "zfree" =
-                 readField? prog.tags m (.ptr p.1 0) "z_stream_s" "zfree" ∧
-               readField? prog.tags m' (.ptr p.1 0) "z_stream_s" "opaque" =
-                 readField? prog.tags m (.ptr p.1 0) "z_stream_s" "opaque" :=
+    have hsa : readField? prog.tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "state" =
+                 readField? prog.tags m (.ptr p.1.1 p.1.2) "z_stream_s" "state" ∧
+               readField? prog.tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" =
+                 readField? prog.tags m (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" ∧
+               readField? prog.tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" =
+                 readField? prog.tags m (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" ∧
+               readField? prog.tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" =
+                 readField? prog.tags m (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" :=
       ⟨hcf_s.1 "state" (by simp), hcf_s.1 "zalloc" (by simp),
        hcf_s.1 "zfree" (by simp), hcf_s.1 "opaque" (by simp)⟩
     have hpres : ∀ b, b ∈ p.2.ownedList → m'.blocks b = m.blocks b := by
       intro b hb
       exact hcf.2.2.1 b (Or.inl ((hown b).mpr (mem_allOwnedList_of_stream hp hb)))
-    rcases p with ⟨sb, sw⟩
+    rcases p with ⟨key, sw⟩
     cases sw with
     | deflate dw =>
       refine ⟨DeflateStateInv.congr_blocks hpres
@@ -4592,6 +4652,29 @@ theorem ZlibInv.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         exact hw
       exact InflateBackInv.congr_blocks
         (hpres ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])) hwin' hsa hss
+  have hsa' : ∀ key k, (key, k) ∈ v.streams → (m'.blocks key.1).isSome = true := by
+    intro key k hmem
+    rw [← hms] at hmem
+    obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+    have hkey : p.1 = key := congrArg Prod.fst hpe
+    subst hkey
+    rcases hst' p hp with ⟨hss, hnotown, _⟩
+    have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+    rcases readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
+    simp [hblk]
+  refine ⟨BaseInv.clientFrame hbase hcf hsa', hall, hnon, hze0, streamWits, gzWits,
+    hms, hmg, hnd_v, hnd_all, hown, hst', ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
+    fun key k hbk => by rw [hcf.2.1]; exact hapart key k hbk,
+    by obtain ⟨eb, heb, hc⟩ := herrno
+       exact ⟨eb, by rw [hcf.1, hcf.2.2.1 _ (Or.inr (Or.inl rfl))]; exact heb, hc⟩⟩
+  rotate_left 2
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    exact (hsafe gw.gzBid hgb).congr_block
+      (hcf.2.2.1 gw.gzBid (Or.inl ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList]))))) hcf.2.1
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    exact (hrest gw.gzBid hgb).congr_block
+      (hcf.2.2.1 gw.gzBid (Or.inl ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList])))))
   · intro gw hg
     refine GzStateInv.congr_blocks ?_ hroG (hgz gw hg)
     intro b hb
@@ -4626,11 +4709,11 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨?_, hnotown, hnotwin⟩
     have hst_mem : p.2.stBid ∈ p.2.ownedList := p.2.stBid_mem_ownedList
     have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp hst_mem)
-    have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
-    have hsb_blk : (m.blocks p.1).isSome = true := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+    have hsb_blk : (m.blocks p.1.1).isSome = true := by
       rcases readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
       simp [hblk]
-    rcases p with ⟨sb, sw⟩
+    rcases p with ⟨⟨sb, soff⟩, sw⟩
     cases sw with
     | deflate dw =>
       refine ⟨DeflateStateInv.roExt rfl hsb_blk hro hss.1, ?_⟩
@@ -4653,18 +4736,15 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- The cell of every registered stream is an allocated block. -/
 theorem ZlibInv.stream_blk_some {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
-    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} {k : StreamKind}
-    (hbk : (b, k) ∈ v.streams) : (m.blocks b).isSome = true := by
-  rcases hinv with ⟨_, _, _, _, streamWits, gzWits, hms, _, _, _, hown, hst, _⟩
-  rw [← hms] at hbk
-  obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hbk
-  have hb : p.1 = b := congrArg Prod.fst hpe
-  subst hb
-  rcases hst p hp with ⟨hss, hnotown, _⟩
-  have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
-  have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
-  rcases readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
-  simp [hblk]
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {key : BlockId × Int64} {k : StreamKind}
+    (hbk : (key, k) ∈ v.streams) : (m.blocks key.1).isSome = true :=
+  hinv.1.streamActive key k hbk
+
+/-- Registered stream offsets are non-negative and pairwise disjoint. -/
+theorem ZlibInv.streamsDisjoint {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) : StreamsDisjoint v :=
+  let ⟨_, _, _, _, _, _, _, _, hnd, _⟩ := hinv; hnd
 
 theorem ZlibInv.strerrorValid {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
@@ -4727,7 +4807,7 @@ theorem ZlibInv.errnoInt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 /-- The bridge side condition on newly registered streams, for calls registering none. -/
 theorem noNewStreams {v v' : ClientView} {m : Mem} (h : ∀ x ∈ v'.streams, x ∈ v.streams) :
-    ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams → ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw :=
+    ∀ key k, (key, k) ∈ v'.streams → (key, k) ∉ v.streams → ∃ blk, m.blocks key.1 = some blk ∧ blk.perm = .rw :=
   fun _ _ h1 h2 => absurd (h _ h1) h2
 
 /-- Well-formedness and disjointness of `os.strerrorBlk` against a protected block set `disj`
@@ -5331,16 +5411,17 @@ theorem ZlibInv_to_ContractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
           (prog.fnStatics fn.name ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) →
       WPSafe prog Zlib.Spec.zlibPointerConfig ext
         (fun ret m' os' => ∃ owned' v',
           c.post prog.tags owned v m args ret m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -5395,6 +5476,11 @@ theorem ZlibInv_to_ContractSafe
   have hwpSafe : WPSafe prog Zlib.Spec.zlibPointerConfig ext
       (fun ret m' os' => ∃ owned' v',
         c.post prog.tags owned v m args ret m' v' ∧
+        (∀ key k, (key, k) ∈ v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
         Zlib.Spec.OwnedFresh m owned owned' ∧
         Zlib.Spec.OSStepPreserved m os os' ∧
@@ -5430,16 +5516,17 @@ theorem ZlibInv_to_ContractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip (args.take fn.params.length))
           (prog.fnStatics fn.name ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) →
       WPSafe prog Zlib.Spec.zlibPointerConfig ext
         (fun ret m' os' => ∃ owned' v',
           c.post prog.tags owned v m args ret m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -5489,6 +5576,11 @@ theorem ZlibInv_to_ContractSafe_variadic
   have hwpSafe : WPSafe prog Zlib.Spec.zlibPointerConfig ext
       (fun ret m' os' => ∃ owned' v',
         c.post prog.tags owned v m args ret m' v' ∧
+        (∀ key k, (key, k) ∈ v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
         Zlib.Spec.OwnedFresh m owned owned' ∧
         Zlib.Spec.OSStepPreserved m os os' ∧
@@ -6781,28 +6873,25 @@ theorem CallSafeSpec.to_contractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
          else Sem.castVal m' protoRetTy ret = some cv) ∧
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -6852,28 +6941,25 @@ theorem CallSafeSpec.to_contractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Pre m os (args.take fn.params.length))
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Post m os (args.take fn.params.length) ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
          else Sem.castVal m' protoRetTy ret = some cv) ∧
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -7419,9 +7505,9 @@ theorem safeUserCallbacks_framePreserved {tags : TypeEnv} {m0 : Mem} {v : Client
     os'.errnoBlk = os.errnoBlk ∧
     os'.strerrorBlk = os.strerrorBlk ∧
     Zlib.Spec.FramePreserved m m' (fun b =>
-      ¬ Zlib.Spec.LibProtected m0 owned os m b ∧ (∀ k, (b, k) ∉ v.streams) ∧
-      (∀ sb, (sb, .inflateBack) ∈ v.streams →
-        Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m ((Zlib.Spec.readField? tags m (.ptr sb 0) "z_stream_s" "state").getD .null)
+      ¬ Zlib.Spec.LibProtected m0 owned os m b ∧ (∀ key k, (key, k) ∈ v.streams → key.1 ≠ b) ∧
+      (∀ key, (key, .inflateBack) ∈ v.streams →
+        Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m ((Zlib.Spec.readField? tags m (.ptr key.1 key.2) "z_stream_s" "state").getD .null)
           "inflate_state" "window").getD .null) ≠ some b) ∧
       (userWrite b ∨ (args.length = 2 ∧ userIn b) ∨
         (∃ op noff, args = [op, .ptr b noff]))) ∧
@@ -7438,9 +7524,9 @@ theorem safeUserCallbacks_inFunc {tags : TypeEnv} {m0 : Mem} {v : ClientView}
     ∃ avail : BitVec 32, ret = .int .u32 avail ∧
       (avail.toNat = 0 ∨ ∃ bs pb po, m'.readBytes nb noff 8 = some bs ∧
         Mem.decodePtr bs = some (.ptr pb po) ∧ Readable m' (.ptr pb po) avail.toNat ∧
-        ¬ Zlib.Spec.LibProtected m0 owned os m' pb ∧ (∀ k, (pb, k) ∉ v.streams) ∧
-        (∀ sb, (sb, .inflateBack) ∈ v.streams →
-          Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m' ((Zlib.Spec.readField? tags m' (.ptr sb 0) "z_stream_s" "state").getD .null)
+        ¬ Zlib.Spec.LibProtected m0 owned os m' pb ∧ (∀ key k, (key, k) ∈ v.streams → key.1 ≠ pb) ∧
+        (∀ key, (key, .inflateBack) ∈ v.streams →
+          Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m' ((Zlib.Spec.readField? tags m' (.ptr key.1 key.2) "z_stream_s" "state").getD .null)
             "inflate_state" "window").getD .null) ≠ some pb) ∧
         (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack) ∧ userIn pb) ∧
       (∀ k, os.readBudget = some k → ∃ k', os'.readBudget = some k' ∧ (avail.toNat > 0 → k' < k)) :=
@@ -7596,7 +7682,7 @@ theorem ZlibInv.toLibGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hb := h.toBaseInv
   refine ⟨h.toAllProps, ⟨h.2.2.1, h.2.2.2.1⟩,
     hb.roGlobals, hb.errnoBlkEq, hb.errnoValid, (fun _ hf => False.elim hf),
-    (fun _ _ hf => False.elim hf)⟩
+    (fun _ _ hf => False.elim hf), (fun _ _ hf => nomatch hf)⟩
 
 theorem LibGlobalsOk.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os : OSState}
@@ -7614,7 +7700,7 @@ theorem LibGlobalsOk.of_framePreserved {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       blk.size = 4 ∧ blk.align = 4 ∧ blk.perm = .rw ∧ blk.kind = .global) :
     LibGlobalsOk prog gEnv m0 os0 m' os' := by
   refine ⟨h.1, h.2.1, ?_, herrEq.trans h.2.2.errnoBlkEq, herrOk, (fun _ hf => False.elim hf),
-    (fun _ _ hf => False.elim hf)⟩
+    (fun _ _ hf => False.elim hf), (fun _ _ hf => nomatch hf)⟩
   intro b hm0 hne
   have hm_old : (m.blocks b).isSome = true := by
     rw [h.2.2.roGlobals b hm0 hne]

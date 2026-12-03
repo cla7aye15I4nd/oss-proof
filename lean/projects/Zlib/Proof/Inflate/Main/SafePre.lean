@@ -42,26 +42,25 @@ theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rename_i strm bv
   obtain ⟨hsr, hrest⟩ := hcp
   refine ⟨hInv.toLibGlobalsOk, strm, bv, rfl, ?_⟩
-  rcases hsr with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj, hti, hto, nIn, avIn, nOut, avOut,
+  rcases hsr with rfl | ⟨⟨sb, soff, rfl, hhas⟩, htc, hdisj, hti, hto, nIn, avIn, nOut, avOut,
     hni, hai, hno, hao, hinb, houtb, hio⟩
   · exact Or.inl rfl
-  simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
   obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
   cases sw with
   | deflate _ | inflateBack _ => cases hkind
   | inflate iw =>
-  have hiw : InflateStateInv prog.tags gEnv m (.ptr sb 0) iw := hsw_inv
+  have hiw : InflateStateInv prog.tags gEnv m (.ptr sb soff) iw := hsw_inv
   obtain ⟨hm0, hne_e⟩ := Zlib.Proof.InflateSyncCopy.zStream_cell_fresh_m0 h hInv htc
-  have hown : ∀ b, (b ∈ iw.ownedList ∨ b = sb) → owned b ∨ PtrBlock (Val.ptr sb 0) = some b := by
+  have hown : ∀ b, (b ∈ iw.ownedList ∨ b = sb) → owned b ∨ PtrBlock (Val.ptr sb soff) = some b := by
     rintro b (hb | rfl)
     · exact Or.inl (hsw_own b hb)
     · exact Or.inr rfl
   have hHLZ := hiw.headLastZero
-  have hst : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr iw.stBid 0) := hiw.2.2.1
+  have hst : readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" = some (.ptr iw.stBid 0) := hiw.2.2.1
   rcases hrest with hnull | hrest
   · cases hnull
   have hR := fun hd hhd => hrest _ hst hd hhd
-  refine Or.inr ⟨sb, 0, iw, nIn, nOut, avIn, avOut, rfl, htc, hiw, hti, hto,
+  refine Or.inr ⟨sb, soff, iw, nIn, nOut, avIn, avOut, rfl, htc, hiw, hti, hto,
     fun hm => hnot_sb (hsw_own sb hm), hfr, hm0, hne_e, hni, hai, hno, hao, ?_, ?_, hio, ?_, ?_, hHLZ⟩
   · rcases hinb with h0 | ⟨hr, hd⟩
     · exact Or.inl h0

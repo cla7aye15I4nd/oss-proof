@@ -48,10 +48,9 @@ theorem dm_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   case h_2 => exact hcp.elim
   rename_i strm bv
   obtain ⟨hsr, hrest⟩ := hcp
-  rcases hsr with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj, hti, hto, nIn, avIn, nOut, avOut,
+  rcases hsr with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, hdisj, hti, hto, nIn, avIn, nOut, avOut,
     hni, hai, hno, hao, hinb, houtb, hio⟩
   · exact ⟨hInv.toLibGlobalsOk, _, bv, rfl, Or.inl rfl⟩
-  simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
   obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
   cases sw with
   | inflate _ | inflateBack _ => cases hkind
@@ -63,14 +62,14 @@ theorem dm_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hstatuses
     omega
   have hstatusN := dm_nat_of_int hstatus hstatus0
-  have hown : ∀ b, (b ∈ dw.ownedList ∨ b = sb) → owned b ∨ PtrBlock (Val.ptr sb 0) = some b := by
+  have hown : ∀ b, (b ∈ dw.ownedList ∨ b = sb) → owned b ∨ PtrBlock (Val.ptr sb so) = some b := by
     rintro b (hb | rfl)
     · exact Or.inl (hsw_own b hb)
     · exact Or.inr rfl
   rcases hrest with hnull | hrest
   · cases hnull
   have hhead := hrest _ r_state gzhd r_gzhd
-  refine ⟨hInv.toLibGlobalsOk, _, bv, rfl, Or.inr ⟨sb, 0, dw, nIn, nOut, avIn, avOut, owned, gzhd, rfl, htc, hdw, hti,
+  refine ⟨hInv.toLibGlobalsOk, _, bv, rfl, Or.inr ⟨sb, so, dw, nIn, nOut, avIn, avOut, owned, gzhd, rfl, htc, hdw, hti,
     hto, hdt, hsw_own, r_gzhd, ?_, fun hm => hnot_sb (hsw_own sb hm), hfr, hm0, hne_e, hni, hai, hno, hao, ?_,
     ?_, hio, hsl⟩⟩
   · rcases hhead with (hbusy | hfinish) | ⟨hready, hcl⟩

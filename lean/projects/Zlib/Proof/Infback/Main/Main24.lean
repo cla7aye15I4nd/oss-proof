@@ -17,6 +17,12 @@ theorem ib_retQ_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
     {m_ret : Mem} {os_ret : OSState}
     (hp : ∃ owned' v',
         inflateBack_contract.post prog.tags owned v m args (.int .i32 r) m_ret v' ∧
+        (∀ key k, (key, k) ∈ v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m_ret.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m_ret os_ret ∧
         OwnedFresh m owned owned' ∧
         OSStepPreserved m os os_ret ∧
@@ -29,8 +35,14 @@ theorem ib_retQ_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
         (v'.isEmpty → ∀ b, ¬ owned' b)) :
     IbPostC (IbRetQ prog gEnv m0 os0 userWrite userIn v owned m os args) m os args (.int .i32 r) m_ret os_ret := by
   intro m'' hb hle
-  obtain ⟨owned', v', hpost, hInv', hof, hos, hfp, hnhl, hemp⟩ := hp
-  refine ⟨_, castVal_int_self m'' .i32 _, owned', v', by simpa [Zlib.Infback.inflateBack_contract] using hpost, ?_, hof, hos,
+  obtain ⟨owned', v', hpost, hnt, hInv', hof, hos, hfp, hnhl, hemp⟩ := hp
+  refine ⟨_, castVal_int_self m'' .i32 _, owned', v', by simpa [Zlib.Infback.inflateBack_contract] using hpost,
+    fun key k hmem hnt' => by
+      have hrb : m''.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m_ret.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+        simp [Mem.readBytes, hb key.1]
+      exact hrb.trans (hnt key k hmem hnt'),
+    ?_, hof, hos,
     ⟨fun b hs hna => (hb b).trans (hfp.1 b hs hna), fun b blk hn hs hna => hfp.2 b blk hn ((hb b).symm.trans hs) hna⟩,
     fun b blk hs hk => hnhl b blk ((hb b).symm.trans hs) hk, hemp⟩
   exact hInv'.roExt ⟨hle, fun b _ => hb b, fun b blk hge hs => by
@@ -63,19 +75,29 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) :
     IbAfterStateW' prog gEnv m0 os0 userWrite userIn userExt := by
-  intro hcell hheap htl v owned m os sb a1 a2 a3 a4 ibw hInv hcbp hpre hawt _ hhas hibw hnowin strict W hm
+  intro hcell hheap htl v owned m os sb soff a1 a2 a3 a4 ibw hInv hcbp hpre hawt _ hmodStream hhas hibw hnowin strict W hm
     hbud Q cur env blks k regs stk mem nb hb lb cur1 env1 blks1 m1' kpB hk hret hpost hr
   have hsb_tc0 := (ib_arg_facts hInv hpre hawt hhas hibw).2.2.1
   obtain ⟨hown_st, hsb_not_own, _, ⟨inSym, rfl, hin1, hin2, hin3⟩, ⟨outSym, rfl, hout1, hout2, hout3⟩,
     hd2, hd4⟩ := ib_arg_facts hInv hpre hawt hhas hibw
+  have hsb_unique : ∀ key k, (key, k) ∈ v.streams → key.1 = sb → key = (sb, soff) := by
+    intro key k hmem hkb
+    have hmod_sb : inflateBack_contract.modSet prog.tags owned v m
+        [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4] key.1 := by
+      dsimp only [inflateBack_contract, writesStream, writes]
+      exact ⟨.ptr sb soff, .head _, by simp [PtrBlock, hkb]⟩
+    rcases (hmodStream key k hmem hmod_sb).2 with harg | ⟨_, _, _, hmulti, _⟩
+    · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at harg
+      exact Prod.ext harg.1.symm harg.2.symm
+    · exact False.elim (by simp [inflateBack_contract] at hmulti)
   obtain ⟨hdow, hdiw, hsafe, hnext0⟩ := hcbp
   have hpre' := hpre
   dsimp only [inflateBack_contract] at hpre'
   obtain ⟨hsr, _, hsep, _⟩ := hpre'
   obtain ⟨nIn, hrnin, hinput⟩ := hsr.2 (by simp)
   obtain ⟨avIn, hravin, hinR⟩ : ∃ avIn : Nat,
-      (nIn ≠ .null → readNatField? prog.tags m (.ptr sb 0) "z_stream_s" "avail_in" = some avIn) ∧
-      (avIn = 0 ∨ (Readable m nIn avIn ∧ DisjointFrom nIn (fun b => owned b ∨ PtrBlock (.ptr sb 0) = some b))) := by
+      (nIn ≠ .null → readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some avIn) ∧
+      (avIn = 0 ∨ (Readable m nIn avIn ∧ DisjointFrom nIn (fun b => owned b ∨ PtrBlock (.ptr sb soff) = some b))) := by
     rcases hinput with hn | ⟨n, hr, hin⟩
     · exact ⟨0, fun h => (h hn).elim, Or.inl rfl⟩
     · exact ⟨n, fun _ => hr, hin⟩
@@ -91,8 +113,8 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
      fun e => (by rw [e, m.fresh lb (Nat.le_trans hnb (Nat.le_of_lt (Nat.lt_trans hhb hlb)))] at hx; cases hx)⟩
   have hmem_eq : ∀ x, (m.blocks x).isSome = true → mem.blocks x = m.blocks x := fun x hx =>
     hoth x (hfresh x hx).1 (hfresh x hx).2.1 (hfresh x hx).2.2
-  let ctx : IbCtx := ibMkCtx h v owned userWrite userIn userExt m os hInv hsafe hdow hdiw hcell hheap sb ibw
-    hhas hown_st hsb_not_own hsb_tc0 hibw hnowin (fun b hb' => hnext0 (.ptr sb 0) b rfl hb') inSym outSym a2 a4
+  let ctx : IbCtx := ibMkCtx h v owned userWrite userIn userExt m os hInv hsafe hdow hdiw hcell hheap sb soff ibw
+    hhas hsb_unique hown_st hsb_not_own hsb_tc0 hibw hnowin (fun b hb' => hnext0 (.ptr sb soff) b rfl hb') inSym outSym a2 a4
     hin1 hin2 hin3 hout1 hout2 hout3 hd2 hd4 nb hb lb
     ⟨m.fresh nb hnb, m.fresh hb (Nat.le_trans hnb (Nat.le_of_lt hhb)), m.fresh lb (Nat.le_trans hnb (Nat.le_of_lt (Nat.lt_trans hhb hlb)))⟩
     ⟨Nat.ne_of_lt hhb, Nat.ne_of_lt (Nat.lt_trans hhb hlb), Nat.ne_of_lt hlb⟩
@@ -120,12 +142,12 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hne_win_st : ibw.winBid ≠ ibw.stBid := ctx.blocks_disj.2.2
   -- 15: `strm->msg = Z_NULL;`
   obtain ⟨m2, hwr2, hmut2⟩ := ib_write_msg hss0
-  have hss2 := hss0.step_sb hmut2 (Or.inl (by decide))
+  have hss2 := hss0.step_sb hmut2 (Or.inl (by omega))
   have hf2 := hf0.step_memMutRange hmut2 (Or.inl rfl)
   rw [show infbackFnStmts.drop 15 = (AnnStmt.expr (CExpr.assign AssignOp.eq ((CExpr.var "strm").arrow "msg")
       (CExpr.lit 0))).erase :: infbackFnStmts.drop 16 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
-    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), ctx.stkEnv, m2, os⟩) hk hr
     (p15 rfl hok ⟨sblk, hsbm.trans hsb0⟩ hwr2 rfl) ?_
   rintro cur2 s2 env2 blks2 mm2 hr2 rfl
@@ -149,7 +171,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (by zlib_schema_field_tac : inflateStateSchema.field? "mode" = some _)
   rw [show infbackFnStmts.drop 16 = (AnnStmt.expr (ibSetMode "TYPE")).erase :: infbackFnStmts.drop 17 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
-    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), ctx.stkEnv, m3, os⟩) hk hr2
     (p16 rfl rfl rfl (ib_baseEnv_lookup_none ctx _ (by decide) (ctx.h.base.gEnv_lookup_none _ (by decide)))
       (enumConst_TYPE_ctx h.prog_tags_eq) hfl_mode ⟨_, (hmut2.2.1 _ hne_sb_st.symm).trans (hstm.trans hstb0)⟩
@@ -172,7 +194,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rw [show infbackFnStmts.drop 17 = (AnnStmt.expr (CExpr.assign AssignOp.eq ((CExpr.var "state").arrow "last")
       (CExpr.lit 0))).erase :: infbackFnStmts.drop 18 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
-    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), ctx.stkEnv, m4, os⟩) hk hr3
     (p_st_lit0 (fld := "last") (off := 12) (k := .i32) rfl hfl_last ⟨_, hstb3⟩ hwr4 rfl) ?_
   rintro cur4 s4 env4 blks4 mm4 hr4 rfl
@@ -192,36 +214,34 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rw [show infbackFnStmts.drop 18 = (AnnStmt.expr (CExpr.assign AssignOp.eq ((CExpr.var "state").arrow "whave")
       (CExpr.lit 0))).erase :: infbackFnStmts.drop 19 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
-    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), ctx.stkEnv, m5, os⟩) hk hr4
     (p_st_lit0 (fld := "whave") (off := 76) (k := .u32) rfl hfl_wh ⟨_, hstb4⟩ hwr5 rfl) ?_
   rintro cur5 s5 env5 blks5 mm5 hr5 rfl
   -- sb facts at `m5`
-  have hsbsz : 112 ≤ sblk.size := by
+  have hsb_inb : 0 ≤ soff.toInt ∧ soff.toInt.toNat + 112 ≤ sblk.size := by
     rcases ctx.hsb_tc with ⟨_, _, sblk', hinj', hsb', _, hsin', _⟩; cases hinj'
     have : sblk' = sblk := by
       have e := hsb'; change m.blocks sb = some sblk' at e; rw [hsb0] at e; injection e with e; exact e.symm
     subst this
-    have hbnd := (inBounds_iff.mp hsin').2
+    have hbnd := inBounds_iff.mp hsin'
     have hsz112 : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init ctx.h).sizeEq
-    rw [hsz112] at hbnd
-    have h0tn : (0 : Int64).toInt.toNat = 0 := rfl
-    rw [h0tn] at hbnd; omega
-  have hmut2' : MemMutRange mem m2 sb 48 56 := hmut2
+    rw [hsz112] at hbnd; exact hbnd
+  have hmut2' : MemMutRange mem m2 sb (soff.toInt.toNat + 48) (soff.toInt.toNat + 56) := hmut2
   have hsb_m5 : m5.blocks sb = m2.blocks sb :=
     ((hmut5.2.1 _ hne_sb_st).trans (hmut4.2.1 _ hne_sb_st)).trans (hmut3.2.1 _ hne_sb_st)
   have hsb_rd : ∀ (off sz : Nat) (ty : CTy), sizeofTy prog.tags ty = sz → off + sz ≤ 48 →
       ∀ mm, mm.blocks sb = m2.blocks sb →
-      Sem.readVal prog.tags mm sb (Int64.ofNat off) ty = Sem.readVal prog.tags m sb (Int64.ofNat off) ty := by
+      Sem.readVal prog.tags mm sb (ctx.sOff off) ty = Sem.readVal prog.tags m sb (ctx.sOff off) ty := by
     intro off sz ty hsz hle mm hmm
-    have hoff : (Int64.ofNat off).toInt = (off : Int) := int64_ofNat_toInt (by omega)
-    have htn : (Int64.ofNat off).toInt.toNat = off := by rw [hoff]; rfl
+    have hoff : (ctx.sOff off).toInt = soff.toInt + (off : Int) := ctx.sOff_toInt (off := off) (by omega)
+    have htn : (ctx.sOff off).toInt.toNat = soff.toInt.toNat + off := ctx.sOff_toInt_toNat (off := off) (by omega)
     rw [readVal_eq_of_blocks_eq _ hmm,
       readVal_eq_of_memMutRange_disjoint_ib hmut2' (hsbm.trans hsb0) (by rw [hoff]; omega)
         (by rw [htn, hsz]; omega) (Or.inr (by rw [htn, hsz]; omega)),
       readVal_eq_of_blocks_eq _ hsbm]
   -- 19: `next = strm->next_in;`
-  have hrn0 : Sem.readVal prog.tags m sb (Int64.ofNat 0)
+  have hrn0 : Sem.readVal prog.tags m sb (ctx.sOff 0)
       (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some nIn :=
     (readField?_z_stream_eq (ctx := ctx) (m := m) (fld := "next_in")
       (fd := ⟨"next_in", 0, .ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8)))), 8, 8⟩)
@@ -264,18 +284,18 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rw [show infbackFnStmts.drop 19 = (AnnStmt.expr (CExpr.assign AssignOp.eq (CExpr.var "next")
       ((CExpr.var "strm").arrow "next_in"))).erase :: infbackFnStmts.drop 20 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
-    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+    (fun s2 => s2 = ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), ctx.stkEnv, m6, os⟩) hk hr5
     (p19 rfl rfl rfl hok ⟨_, hsb_m5.trans ((hmut2.2.2 sblk (hsbm.trans hsb0)).choose_spec.1)⟩ ⟨_, hnb_m5⟩
       hrn5 hnshape hwr6 rfl) ?_
   rintro cur6 s6 env6 blks6 mm6 hr6 rfl
   -- 20: `have = next != Z_NULL ? strm->avail_in : 0;`
-  have hrfav : readField? prog.tags m (.ptr sb 0) "z_stream_s" "avail_in" =
-      Sem.readVal prog.tags m sb (Int64.ofNat 8) (.typedef "uInt" (.int .u32)) :=
+  have hrfav : readField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" =
+      Sem.readVal prog.tags m sb (ctx.sOff 8) (.typedef "uInt" (.int .u32)) :=
     readField?_z_stream_eq (ctx := ctx) (m := m) (fld := "avail_in")
       (fd := ⟨"avail_in", 8, .typedef "uInt" (.int .u32), 4, 4⟩) (by zlib_schema_field_tac)
   obtain ⟨av, hra, hav⟩ : ∃ av : BitVec 32,
-      (nIn ≠ .null → Sem.readVal prog.tags m sb (Int64.ofNat 8) (.typedef "uInt" (.int .u32)) = some (.int .u32 av)) ∧
+      (nIn ≠ .null → Sem.readVal prog.tags m sb (ctx.sOff 8) (.typedef "uInt" (.int .u32)) = some (.int .u32 av)) ∧
       (nIn ≠ .null → av.toNat = avIn) := by
     by_cases hn : nIn = .null
     · exact ⟨0, fun h => (h hn).elim, fun h => (h hn).elim⟩
@@ -291,7 +311,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       ((CExpr.binary BinOp.ne (CExpr.var "next") (CExpr.lit 0)).cond ((CExpr.var "strm").arrow "avail_in")
         (CExpr.lit 0)))).erase :: infbackFnStmts.drop 21 from rfl]
   refine wpMode_cons_nogoto hm (fun _ => none) _ _
-    (fun s2 => s2 = ⟨((ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+    (fun s2 => s2 = ⟨((ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state"))).set "have" (.int .u32 hvB) (.int .u32),
       ctx.stkEnv, m6, os⟩) hk hr6
     (p20 rfl rfl rfl rfl ⟨_, hnb6⟩ hrd6 hnshape hok ⟨_, hsb_m6.trans hsb2⟩ hra6
@@ -341,7 +361,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     rw [hwsN]; exact (Nat.mod_eq_of_lt hpow32).symm
   subst hws'
   have hvB' : BitVec.ofNat 32 hvB.toNat = hvB := by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
-  have hR : (((((((ibDeclRegs ++ ibParamRegs [.ptr sb 0, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
+  have hR : (((((((ibDeclRegs ++ ibParamRegs [.ptr sb soff, .fnPtr inSym, a2, .fnPtr outSym, a4]).set "state"
       (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state"))).set "have" (.int .u32 hvB) (.int .u32)).set "hold"
       (.int .u64 (BitVec.ofInt IntKind.u64.bits 0)) (.int .u64)).set "bits"
       (.int .u32 (BitVec.ofInt IntKind.u32.bits 0)) (.int .u32)).set "put" (.ptr ibw.winBid ibw.winOff)
@@ -442,7 +462,7 @@ theorem ibAfterStateW'_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
           show ib ∉ [lb, hb, nb]
           simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
           exact ⟨h3, h2, h1⟩
-        · exact hnext0 (.ptr sb 0) ib rfl (by rw [hrnin, hp]; rfl)
+        · exact hnext0 (.ptr sb soff) ib rfl (by rw [hrnin, hp]; rfl)
   have hcore := ib_core_init (ctx := ctx) (strict := strict) (os := os) hf6 hss6 hbud hst6 hstk6 hin6 hvB.isLt
   exact htl ctx (s := ⟨mkIbRegs ctx (ibRegsInit ctx hvB.toNat), ctx.stkEnv, m6, os⟩) hm hk hr11
     (ib_loopInv_init hcore) ⟨_, _, _, _, rfl⟩

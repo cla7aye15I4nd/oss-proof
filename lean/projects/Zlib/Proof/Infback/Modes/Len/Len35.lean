@@ -26,7 +26,9 @@ theorem lenFastPostVC_holds {ctx : IbCtx} {strict : Bool} : LenFastPostVC ctx st
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
         rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> dsimp only at hrb <;>
           first | exact h1 hrb.symm | exact h2 hrb.symm | exact h3 hrb.symm) id id
-  have hallowed : ∀ b, (TouchesBlock [(ctx.sb, 0, 12), (ctx.sb, 24, 36), (ctx.sb, 48, 56),
+  have hallowed : ∀ b, (TouchesBlock [(ctx.sb, ctx.soff.toInt.toNat, ctx.soff.toInt.toNat + 12),
+       (ctx.sb, ctx.soff.toInt.toNat + 24, ctx.soff.toInt.toNat + 36),
+       (ctx.sb, ctx.soff.toInt.toNat + 48, ctx.soff.toInt.toNat + 56),
        (ctx.ibw.winBid, (Int64.ofInt (ctx.ibw.winOff.toInt + (2 ^ ctx.ibw.wbits - rv.left : Nat))).toInt.toNat,
          (Int64.ofInt (ctx.ibw.winOff.toInt + (2 ^ ctx.ibw.wbits - rv.left : Nat))).toInt.toNat + rv.left),
        (ctx.ibw.stBid, 8, 12), (ctx.ibw.stBid, 96, 108)] b ∨ False) →
@@ -38,7 +40,8 @@ theorem lenFastPostVC_holds {ctx : IbCtx} {strict : Bool} : LenFastPostVC ctx st
   have hf1 : IbFrame ctx m' os := IbFrame.step_localEffect hc.frame hlib' heff hallowed
   -- blocks at `m'`
   rcases hc.sb_tc with ⟨_, _, sblk, hinj, hsb, hsp, hsin, hsal⟩; cases hinj
-  obtain ⟨sblk', hsb', hmeta_s, _⟩ := heff.2.2.2.1 _ _ hsb (Or.inl ⟨(ctx.sb, 0, 12), by simp, rfl⟩) id
+  obtain ⟨sblk', hsb', hmeta_s, _⟩ := heff.2.2.2.1 _ _ hsb
+    (Or.inl ⟨(ctx.sb, ctx.soff.toInt.toNat, ctx.soff.toInt.toNat + 12), by simp, rfl⟩) id
   obtain ⟨stblk', hstb', _⟩ := hibw'.1
   obtain ⟨⟨nblk, hnb, hn1, hn2, hn3, hn4, hn5⟩, _, hereC, lastC⟩ := hc.stk_at
   have hnb' : m'.blocks ctx.nextBid = some nblk :=
@@ -69,10 +72,10 @@ theorem lenFastPostVC_holds {ctx : IbCtx} {strict : Bool} : LenFastPostVC ctx st
   have hwin_n : m''.blocks ctx.ibw.winBid = m'.blocks ctx.ibw.winBid := hmut.2.1 _ hwn
   -- frame, `strm`, `InflateBackInv`
   have hfF := hf1.step_memMutRange hmut (Or.inr (Or.inr (Or.inr (by simp [IbCtx.stkBlks]))))
-  have htc' : TypedCell ctx.prog.tags m' (.ptr ctx.sb 0) (.structTy "z_stream_s") :=
-    ⟨ctx.sb, 0, sblk', rfl, hsb', hmeta_s.2.2.1.trans hsp,
+  have htc' : TypedCell ctx.prog.tags m' (.ptr ctx.sb ctx.soff) (.structTy "z_stream_s") :=
+    ⟨ctx.sb, ctx.soff, sblk', rfl, hsb', hmeta_s.2.2.1.trans hsp,
       by simpa [Mem.inBounds, hmeta_s.1] using hsin, by simpa [Mem.isAligned, hmeta_s.2.2.2.2] using hsal⟩
-  have hibwF : InflateBackInv ctx.prog.tags m'' (.ptr ctx.sb 0) ctx.ibw :=
+  have hibwF : InflateBackInv ctx.prog.tags m'' (.ptr ctx.sb ctx.soff) ctx.ibw :=
     InflateBackInv.congr_blocks (m1 := m') hst_n (Writable.congr_block hwin_n hibw'.2.2.2.2.2.1)
       ⟨readField?_congr_block _ hsb_n, readField?_congr_block _ hsb_n,
        readField?_congr_block _ hsb_n, readField?_congr_block _ hsb_n⟩ hibw'

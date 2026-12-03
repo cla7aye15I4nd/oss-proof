@@ -115,24 +115,51 @@ private theorem gzwa_q_of_eff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     {c : FnContract ClientView} {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState}
     {args : List Val} {cv : Val} {mr : List (BlockId × Nat × Nat)} {mb al fr : BlockId → Prop}
     {owned' : BlockSet} {v' : ClientView}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
     (heff : OSLocalEffect m m' os os' mr mb al fr)
     (hmut_ok : ∀ b, (m.blocks b).isSome = true → (TouchesBlock mr b ∨ mb b ∨ fr b) →
-      owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨ b = os.errnoBlk ∨
-        os.strerrorBlk = some b ∨ os'.strerrorBlk = some b)
+      owned b ∨ owned' b)
     (hown_alloc : ∀ b, al b → owned' b) (hownf : OwnedFresh m owned owned')
     (hpost : c.post prog.tags owned v m args cv m' v') (hInv' : ZlibInv prog gEnv m0 os0 v' owned' m' os') :
-    ∃ owned' v', c.post prog.tags owned v m args cv m' v' ∧ ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+    ∃ owned' v', c.post prog.tags owned v m args cv m' v' ∧
+      (∀ key k, (key, k) ∈ v.streams →
+        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match c.paramTys[0]?.map CTy.unqual with
+           | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
+      ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
       OwnedFresh m owned owned' ∧ OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b => owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨
         b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-      NoHeapLeak m m' owned' ∧ (v'.isEmpty → ∀ b, ¬ owned' b) :=
-  ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
-    OSLocalEffect.to_framePreserved heff (fun b hsome hna => ⟨fun htr => hna (hmut_ok b hsome (Or.inl htr)),
-      fun hmb => hna (hmut_ok b hsome (Or.inr (Or.inl hmb))),
-      fun hfr => hna (hmut_ok b hsome (Or.inr (Or.inr hfr))), fun herr => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr))))),
+      NoHeapLeak m m' owned' ∧ (v'.isEmpty → ∀ b, ¬ owned' b) := by
+  have hmut' : ∀ b, (m.blocks b).isSome = true → (TouchesBlock mr b ∨ mb b ∨ fr b) →
+      owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨ b = os.errnoBlk ∨
+        os.strerrorBlk = some b ∨ os'.strerrorBlk = some b := fun b hs h =>
+    (hmut_ok b hs h).elim Or.inl (fun h2 => Or.inr (Or.inl h2))
+  refine ⟨owned', v', hpost, ?_, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+    OSLocalEffect.to_framePreserved heff (fun b hsome hna => ⟨fun htr => hna (hmut' b hsome (Or.inl htr)),
+      fun hmb => hna (hmut' b hsome (Or.inr (Or.inl hmb))),
+      fun hfr => hna (hmut' b hsome (Or.inr (Or.inr hfr))), fun herr => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr))))),
       fun hstr => False.elim (hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr)))))))⟩)
       (fun b _ hna ha => hna (Or.inr (Or.inl (hown_alloc b ha)))),
     OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
+  intro key k hmem _
+  have hsome := hInv.stream_blk_some hmem
+  have hnot_own : ¬ owned key.1 := by
+    rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+    rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+    have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+  have hnot_own' : ¬ owned' key.1 := fun ho' =>
+    (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+  have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+    OSLocalEffect.blocks_eq_of_isSome heff hsome
+      (fun ht => (hmut_ok key.1 hsome (Or.inl ht)).elim hnot_own hnot_own')
+      (fun hm => (hmut_ok key.1 hsome (Or.inr (Or.inl hm))).elim hnot_own hnot_own')
+      (fun hf => (hmut_ok key.1 hsome (Or.inr (Or.inr hf))).elim hnot_own hnot_own')
+      (hInv.stream_ne_errno hmem)
+      (fun hs => False.elim (hInv.strerrorApart key k hmem hs))
+  simp [Mem.readBytes, hbeq]
 
 /-- **`gzprintf_safe`** from the body spec and `GzwaInvStep`. -/
 theorem gzwa_gzprintf_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
@@ -221,7 +248,7 @@ theorem gzwa_gzprintf_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hpost : gzprintf_contract.post prog.tags owned v m (file :: format :: vaArgs) (.int .i32 r) m' v := by
       simp [gzprintf_contract]
     rcases hdisj with ⟨heff, hstr⟩ | ⟨gb, hhd, hall⟩
-    · exact gzwa_q_of_eff heff
+    · exact gzwa_q_of_eff hInv heff
         (fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim))
         (fun _ hf => False.elim hf) (fun _ h => Or.inl h) hpost (hInv.os_ro heff hstr)
     · simp only [gzwriteTU_fn_gzprintf, List.length, List.take, List.getElem?_cons_zero, Option.some.injEq] at hhd
@@ -234,14 +261,14 @@ theorem gzwa_gzprintf_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨owned', hownf, hown', hInv'⟩ := hstep.2 v owned m os m' os' gw gw' hInv (by rw [hbid]; exact hhas) hinv F
         (by rw [F.1.2.2.2.1, hbid]; exact hR)
       obtain ⟨_, mr, mb, heff, hbnd⟩ := F
-      refine gzwa_q_of_eff (owned' := owned') heff (fun b _ hb => ?_) (fun b ha => hown' b ha.1) hownf hpost hInv'
+      refine gzwa_q_of_eff (owned' := owned') hInv heff (fun b _ hb => ?_) (fun b ha => hown' b ha.1) hownf hpost hInv'
       rcases hb with h1 | h1 | h1
       · rcases hbnd b (Or.inl h1) with h2 | h2
         · exact Or.inl (hown b h2)
-        · exact Or.inr (Or.inl (hown' b h2))
+        · exact Or.inr (hown' b h2)
       · rcases hbnd b (Or.inr h1) with h2 | h2
         · exact Or.inl (hown b h2)
-        · exact Or.inr (Or.inl (hown' b h2))
+        · exact Or.inr (hown' b h2)
       · exact Or.inl (hown b h1.1)
 
 end Zlib.Proof.GzwriteApi

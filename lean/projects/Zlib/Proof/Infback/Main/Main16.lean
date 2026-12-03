@@ -10,9 +10,9 @@ section
 variable {prog : Prog} {strict : Bool} {contracts : ContractEnv} {baseEnv : Env}
     {kp : ContPost} {regs : RegEnv} {stk : Env} {mem : Mem} {os : OSState}
 
-theorem p15 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy))
+theorem p15 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr sb soff, strmParamTy))
     (hok : StructLayoutOK prog.tags zStreamSchema) (hblk : ∃ blk, mem.blocks sb = some blk)
-    (hwr : Sem.writeVal mem sb 48 (.ptr (.const_ (.int .i8))) .null = some m1)
+    (hwr : Sem.writeVal mem sb (Int64.ofInt (soff.toInt + ((48 : Nat) : Int))) (.ptr (.const_ (.int .i8))) .null = some m1)
     (hk : kp.normal ⟨regs, stk, m1, os⟩) :
     vcStmtGen strict prog zlibPointerConfig contracts baseEnv (.int .i32) kp ⟨regs, stk, mem, os⟩
       (.expr (CExpr.assign AssignOp.eq ((CExpr.var "strm").arrow "msg") (CExpr.lit 0))) := by
@@ -32,7 +32,8 @@ theorem p15 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy))
   refine ⟨hblk, (fun _ hp => by cases hp), ?_⟩
   simp [vcCast, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?]
   refine ⟨Or.inl rfl, ?_⟩
-  rw [hwr]
+  have h48 : Int64.ofInt (soff.toInt + ((48 : Nat) : Int)) = soff + 48 := by simp
+  rw [← h48, hwr]
   exact hk
 
 theorem p16 (hlu : regs.lookup "state" = some (.ptr st 0, infStatePtrTy))
@@ -72,11 +73,11 @@ theorem p16 (hlu : regs.lookup "state" = some (.ptr st 0, infStatePtrTy))
   rw [e, hwr]
   exact hk
 
-theorem p19 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy)) (hln : regs.lookup "next" = none)
+theorem p19 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr sb soff, strmParamTy)) (hln : regs.lookup "next" = none)
     (hls : stk.lookup "next" = some (nb, u8ConstPtrTy))
     (hok : StructLayoutOK prog.tags zStreamSchema) (hblk : ∃ blk, mem.blocks sb = some blk)
     (hblkn : ∃ blk, mem.blocks nb = some blk) {nin : Val}
-    (hrd : Sem.readVal prog.tags mem sb (Int64.ofInt (Int64.toInt 0 + ((0 : Nat) : Int)))
+    (hrd : Sem.readVal prog.tags mem sb (Int64.ofInt (soff.toInt + ((0 : Nat) : Int)))
       (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some nin)
     (hnin : nin = .null ∨ ∃ b o, nin = .ptr b o)
     (hwr : Sem.writeVal mem nb 0 u8ConstPtrTy nin = some m1)
@@ -112,13 +113,13 @@ theorem p19 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy)) (hln : re
     refine ⟨Or.inr ⟨b, o, rfl⟩, ?_⟩
     rw [hwr]; exact hk
 
-theorem p20 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy)) (hln : regs.lookup "next" = none)
+theorem p20 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr sb soff, strmParamTy)) (hln : regs.lookup "next" = none)
     (hls : stk.lookup "next" = some (nb, u8ConstPtrTy)) (hlh : regs.lookup "have" = some (.undef, .int .u32))
     (hblkn : ∃ blk, mem.blocks nb = some blk) {nin : Val}
     (hrdn : Sem.readVal prog.tags mem nb 0 u8ConstPtrTy = some nin)
     (hnin : nin = .null ∨ ∃ b o, nin = .ptr b o)
     (hok : StructLayoutOK prog.tags zStreamSchema) (hblk : ∃ blk, mem.blocks sb = some blk) {av : BitVec 32}
-    (hra : nin ≠ .null → Sem.readVal prog.tags mem sb (Int64.ofInt (Int64.toInt 0 + ((8 : Nat) : Int)))
+    (hra : nin ≠ .null → Sem.readVal prog.tags mem sb (Int64.ofInt (soff.toInt + ((8 : Nat) : Int)))
       (.typedef "uInt" (.int .u32)) = some (.int .u32 av))
     (hk0 : nin = .null → kp.normal ⟨regs.set "have" (.int .u32 0) (.int .u32), stk, mem, os⟩)
     (hk1 : nin ≠ .null → kp.normal ⟨regs.set "have" (.int .u32 av) (.int .u32), stk, mem, os⟩) :

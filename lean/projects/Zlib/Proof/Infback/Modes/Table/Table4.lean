@@ -136,7 +136,7 @@ theorem IbCore.step_table {ctx : IbCtx} {strict : Bool}
       readNatField? ctx.prog.tags m' (.ptr ctx.ibw.stBid 0) "inflate_state" fld =
         readNatField? ctx.prog.tags s.mem (.ptr ctx.ibw.stBid 0) "inflate_state" fld :=
     fun fld fd hfd hrng => by unfold readNatField?; rw [hrf fld fd hfd hrng]
-  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb 0) ctx.ibw := by
+  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb ctx.soff) ctx.ibw := by
     refine ⟨⟨stblk', hstb', by rw [hmeta.2.2.2.1]; exact hsk, by rw [hmeta.2.2.1]; exact hsp,
       by rw [hmeta.1]; exact hssz, by rw [hmeta.2.1]; exact hsal⟩, hptr, hwst, hw8, hw15,
       ⟨_, _, wblk, rfl, hwin_eq.trans hwb0, hwp, hwin0⟩,

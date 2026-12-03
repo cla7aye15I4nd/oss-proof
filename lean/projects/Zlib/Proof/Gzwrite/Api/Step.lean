@@ -106,9 +106,10 @@ theorem gzwa_safe_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         ∀ own : BlockSet, (∀ b, own b → owned b) → extra file own m os args)
     (hret : ∀ v owned m m' args ret, c.pre prog.tags owned v m args → retOk ret →
       ∃ cv, (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧
-        c.post prog.tags owned v m args cv m' v) :
+        c.post prog.tags owned v m args cv m' v)
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c := by
-  refine gz_to_contractSafe fspec hname hnonvar hproto hptys hsimple ?_ ?_
+  refine gz_to_contractSafe fspec hname hnonvar hproto hptys hsimple ?_ ?_ hnotMulti
   · intro v owned m os args hInv hcp _ hdo
     obtain ⟨file, hfile, hrdy, hex⟩ := hpre v owned m os args hcp hdo
     refine ⟨hInv.toLibGlobalsOk, file, hfile, ?_⟩

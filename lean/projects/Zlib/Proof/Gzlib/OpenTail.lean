@@ -137,14 +137,14 @@ theorem gz_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ArgsWellTyped prog c.paramTys false args → (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) → Pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os', ZlibInv prog gEnv m0 os0 v owned m os → c.pre prog.tags owned v m args →
       ArgsWellTyped prog c.paramTys false args → (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => (match inner.unqual with | .structTy "z_stream_s" => true | _ => false) | _ => false) ∧ args[0]?.bind PtrBlock = some b) →
+      StreamCallGuard prog.tags owned v m c args →
       Post m os args ret m' os' →
       ∃ cv, (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧
         ∃ mr mb alloced freed owned' v', OSLocalEffect m m' os os' mr mb alloced freed ∧
           (∀ b, (m.blocks b).isSome = true → (TouchesBlock mr b ∨ mb b ∨ freed b) →
-            owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-          (∀ b, alloced b → owned' b) ∧ OwnedFresh m owned owned' ∧ c.post prog.tags owned v m args cv m' v' ∧ ZlibInv prog gEnv m0 os0 v' owned' m' os') :
+            owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+          (∀ b, alloced b → owned' b) ∧ OwnedFresh m owned owned' ∧ c.post prog.tags owned v m args cv m' v' ∧ ZlibInv prog gEnv m0 os0 v' owned' m' os')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   intro v owned m os args s0 hInv hcp hawt hdisj_os hmod_stream hcs
   have hawt' : ArgsWellTyped prog c.paramTys false args := by simpa [hnonvar.1] using hawt
@@ -159,7 +159,13 @@ theorem gz_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [fspec.paramTys_eq, fspec.variadic_eq, hnonvar.2]
     exact coerceCallArgs_of_argsWellTyped (by simpa [List.map_map, Function.comp_def] using hptys) (argsWellTyped_to_haveCTy hawt') fun p hp => by
       rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩; have hq' := hsimple q hq; unfold IsSimpleParamTy at hq'; cases hu : q.ty.unqual <;> simp [hu] at hq' <;> trivial
-  let Q : Val → Mem → OSState → Prop := fun cv m' os' => ∃ owned' v', c.post prog.tags owned v m args cv m' v' ∧ ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+  let Q : Val → Mem → OSState → Prop := fun cv m' os' => ∃ owned' v', c.post prog.tags owned v m args cv m' v' ∧
+    (∀ key k, (key, k) ∈ v.streams →
+      (args[0]? ≠ some (.ptr key.1 key.2) ∨
+        (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
+    ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
     OwnedFresh m owned owned' ∧ OSStepPreserved m os os' ∧
     FramePreserved m m' (fun b => owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
     NoHeapLeak m m' owned' ∧ (v'.isEmpty → ∀ b, ¬ owned' b)
@@ -168,9 +174,23 @@ theorem gz_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (by rw [fspec.pre_eq]; exact hpreImp v owned m os args hInv hcp hawt' hdisj_os) fun ret m' os' hpo => ?_
     rw [fspec.post_eq] at hpo
     obtain ⟨cv, hcv, mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩ := hpostImp v owned m os args ret m' os' hInv hcp hawt' hdisj_os hmod_stream hpo
-    have hq : Q cv m' os' := ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
-      OSLocalEffect.to_framePreserved heff (fun b hsome hna => ⟨fun htr => hna (hmut_ok b hsome (Or.inl htr)), fun hmb => hna (hmut_ok b hsome (Or.inr (Or.inl hmb))),
-        fun hfr => hna (hmut_ok b hsome (Or.inr (Or.inr hfr))), fun herr => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr))))),
+    have hmut_widen : ∀ {b},
+        (owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) →
+        (owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) := fun h => by
+      rcases h with h | h | h | h | h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl h))
+      · cases h
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))
+    have hq : Q cv m' os' := ⟨owned', v', hpost,
+      OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmod_stream
+        (fun _ _ _ _ hm => absurd hm hnotMulti),
+      hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+      OSLocalEffect.to_framePreserved heff (fun b hsome hna => ⟨fun htr => hna (hmut_widen (hmut_ok b hsome (Or.inl htr))), fun hmb => hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inl hmb)))),
+        fun hfr => hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inr hfr)))), fun herr => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr))))),
         fun hstr => False.elim (hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr)))))))⟩) (fun b _ hna ha => hna (Or.inr (Or.inl (hown_alloc b ha)))),
       OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
     have hdet_ret : Sem.stepDet prog zlibPointerConfig (.running (.expr (.ret (.rval ret fspec.spec.retTy) []) .returnVal []) gEnv [] m' os' (.stop fn.retTy)) = some (.next (.returned cv m' os')) := by
@@ -202,7 +222,8 @@ theorem gzFileRo_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hptys : List.map (fun p => p.ty.unqual) fn.params = List.map CTy.unqual c.paramTys) (hsimple : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
     (hpre : ∀ v owned m args, c.pre prog.tags owned v m args → ArgsWellTyped prog c.paramTys false args → ∃ file rest, args = file :: rest ∧ GzReady v file ∧ extra rest)
     (hret : ∀ v owned m m' args ret, c.pre prog.tags owned v m args → retOk ret →
-      ∃ cv, (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧ c.post prog.tags owned v m args cv m' v) :
+      ∃ cv, (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧ c.post prog.tags owned v m args cv m' v)
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c :=
   gz_to_contractSafe fspec hname hnonvar hproto hptys hsimple
     (fun v owned m _ args hInv hcp hawt _ => let ⟨_, _, hargs, hrdy, hex⟩ := hpre v owned m args hcp hawt; hargs ▸ hInv.toGzFilePre hrdy hex)
@@ -211,6 +232,7 @@ theorem gzFileRo_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       ⟨cv, hcv, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff,
        fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
        fun _ hf => False.elim hf, fun _ h => Or.inl h, hcp', hInv.os_ro heff hstr⟩)
+    hnotMulti
 
 theorem gzFileMut_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet} {userExt : ExtHandler}
     {extra : List Val → Prop} {retOk : Val → Prop} {fn : FnDef} {c : FnContract ClientView}
@@ -220,7 +242,8 @@ theorem gzFileMut_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hptys : List.map (fun p => p.ty.unqual) fn.params = List.map CTy.unqual c.paramTys) (hsimple : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
     (hpre : ∀ v owned m args, c.pre prog.tags owned v m args → ArgsWellTyped prog c.paramTys false args → ∃ file rest, args = file :: rest ∧ GzReady v file ∧ extra rest)
     (hret : ∀ v owned m m' args ret, c.pre prog.tags owned v m args → retOk ret →
-      ∃ cv, (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧ c.post prog.tags owned v m args cv m' v) :
+      ∃ cv, (if fn.retTy.isVoid = true then cv = .void else Sem.castVal m' fn.retTy ret = some cv) ∧ c.post prog.tags owned v m args cv m' v)
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c :=
   gz_to_contractSafe fspec hname hnonvar hproto hptys hsimple
     (fun v owned m os args hInv hcp hawt _ => let ⟨file, rest, hargs, hrdy, hex⟩ := hpre v owned m args hcp hawt; hargs ▸ hInv.toGzFilePre hrdy hex)
@@ -242,6 +265,7 @@ theorem gzFileMut_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         exact ⟨cv, hcv, [], fun b => b = gb, fun _ => False, freed, owned', v, heff,
           fun b _ hmut => hmut.elim (fun ht => False.elim (touchesBlock_nil _ ht)) fun h2 => h2.elim (fun heq => Or.inl (heq ▸ hgw_own gb (hbid ▸ by simp [GzWitness.ownedList]))) (fun hfr => Or.inl (hgw_own b ((hall gw hbid hgw_inv).2.1 b hfr).1)),
           fun _ hf => False.elim hf, hownf, hcp', hInv'⟩)
+    hnotMulti
 
 theorem gzOff64Wrap_ret_vc {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env} {m : Mem} {os : OSState} {r : RegEnv} {k : ContPost} {rv : BitVec 64}
     (hr : r.lookup "ret" = some (.int .i64 rv, .typedef "z_off64_t" (.int .i64))) (hk : k.onReturn (.int .i64 rv) m os) :

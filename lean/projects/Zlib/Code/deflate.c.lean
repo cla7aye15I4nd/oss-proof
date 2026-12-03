@@ -1037,9 +1037,8 @@ c_fn int ZEXPORT deflateEnd(z_streamp strm)
 }
 
 c_fn int ZEXPORT deflateCopy(z_streamp dest, z_streamp source)
-  requires dest == NULL || (zero_ptr(dest) && valid(dest) && disjoint_owned(dest) && forall(k, !view.hasStream(dest, k)));
+  requires dest == NULL || (valid(dest) && disjoint_owned(dest) && separated_stream(dest));
   requires stream_alive(source, STREAM_DEFLATE);
-  requires dest == NULL || block(dest) != block(source);
   modifies dest;
   ensures  view' == (ret == 0 ? view.addStream(dest, STREAM_DEFLATE) : view);
 {

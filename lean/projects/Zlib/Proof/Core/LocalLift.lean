@@ -243,7 +243,7 @@ theorem OSLocalEffect.to_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     rw [hkind] at hk0; cases hk0
   obtain ⟨eblk', heblk', hmeta, _⟩ := heff.2.2.2.2.2.2.1 eblk heblk hnf_err hstr_err
   refine ⟨hall, hnon, ?_, herr_eq.trans hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne
     have hmeq : m.blocks b = m0.blocks b := hbase.roGlobals b hm0b hne
     have hms : (m.blocks b).isSome = true := by rw [hmeq]; exact hm0b
@@ -269,9 +269,9 @@ theorem LocalEffect.to_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
 
 private theorem owned_heap_of_witnesses {tags : TypeEnv} {gEnv : Env} {m' : Mem}
     {owned' : BlockSet}
-    {streamWits' : List (BlockId × StreamWit)} {gzWits' : List GzWitness}
+    {streamWits' : List ((BlockId × Int64) × StreamWit)} {gzWits' : List GzWitness}
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
-    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv tags gEnv m' gw)
     {b : BlockId} (hb : owned' b) :
@@ -283,7 +283,7 @@ private theorem owned_heap_of_witnesses {tags : TypeEnv} {gEnv : Env} {m' : Mem}
   · exact (hgz_inv gw hgw).owned_heap b hbgw
 
 private theorem empty_noOwned_of_witnesses {v' : ClientView} {owned' : BlockSet}
-    {streamWits' : List (BlockId × StreamWit)} {gzWits' : List GzWitness}
+    {streamWits' : List ((BlockId × Int64) × StreamWit)} {gzWits' : List GzWitness}
     (hsw_map : streamWits'.map (fun p => (p.1, p.2.kind)) = v'.streams)
     (hgz_map : gzWits'.map GzWitness.gzBid = v'.gzFiles)
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
@@ -320,8 +320,8 @@ theorem ZlibInv.ne_errno_of_inBounds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
 /-- A `z_stream` cell is not the 4-byte `errno` block. -/
 theorem ZlibInv.ne_errno_of_zstream {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
-    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId}
-    (htc : TypedCell prog.tags m (.ptr b 0) (.structTy "z_stream_s")) : b ≠ os.errnoBlk := by
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} {off : Int64}
+    (htc : TypedCell prog.tags m (.ptr b off) (.structTy "z_stream_s")) : b ≠ os.errnoBlk := by
   obtain ⟨_, _, blk, hp, hb, _, hin, _⟩ := htc
   cases hp
   have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hinv.toAllProps).sizeEq
@@ -345,23 +345,25 @@ theorem errno_fp_single {e sb : BlockId} {lo hi : Nat} {mb : BlockId → Prop} (
     ¬ TouchesBlock [(sb, lo, hi)] e ∧ ¬ mb e :=
   ⟨fun ⟨r, hr, hrb⟩ => by simp only [List.mem_singleton] at hr; subst hr; exact hne hrb, hmb⟩
 
-/-- A registered stream cell is not the 4-byte `errno` block (its `state` field at offset 56 is readable). -/
+/-- A registered stream cell is not the 4-byte `errno` block (its `state` field is 8 bytes wide). -/
 theorem ZlibInv.stream_ne_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
-    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} {k : StreamKind}
-    (hbk : (b, k) ∈ v.streams) : b ≠ os.errnoBlk := by
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {key : BlockId × Int64} {k : StreamKind}
+    (hbk : (key, k) ∈ v.streams) : key.1 ≠ os.errnoBlk := by
   intro he
   rcases hinv with ⟨hbase, hall, _, _, streamWits, gzWits, hms, _, _, _, _, hst, _⟩
   rw [← hms] at hbk
   obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hbk
-  have hb : p.1 = b := congrArg Prod.fst hpe
+  have hb : p.1 = key := congrArg Prod.fst hpe
   have hst_f := (hst p hp).1.state_eq
   rw [hb, he] at hst_f
   obtain ⟨eb0, heb0, hesz0, _⟩ := hbase.errnoValid
   unfold readField? Sem.readVal Mem.readBytes at hst_f
   rw [hall.base.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_f
-  have hbad : Mem.inBounds eb0 56 8 = false := by simp [Mem.inBounds, hesz0]
-  cases ha : Mem.isAligned eb0 56 8 <;> simp [ha, CTy.unqual, heb0, hbad, guard, bind, Option.bind] at hst_f
+  have hbad : Mem.inBounds eb0 (key.2 + 56) 8 = false := by
+    unfold Mem.inBounds; rw [hesz0]; simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+  cases ha : Mem.isAligned eb0 (key.2 + 56) 8 <;>
+    simp [ha, CTy.unqual, heb0, hbad, guard, bind, Option.bind] at hst_f
 
 /-- Preserve `ZlibInv` across an `OSLocalEffect` given updated stream and `gzFile` witnesses. -/
 theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -371,19 +373,19 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (heff : OSLocalEffect m m' os os' mr mb alloced freed)
     (hm0 : ∀ b, (m0.blocks b).isSome = true → b ≠ os0.errnoBlk →
       ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
-    (streamWits' : List (BlockId × StreamWit)) (gzWits' : List GzWitness)
+    (streamWits' : List ((BlockId × Int64) × StreamWit)) (gzWits' : List GzWitness)
     (hsw_map : streamWits'.map (fun p => (p.1, p.2.kind)) = v'.streams)
     (hgz_map : gzWits'.map GzWitness.gzBid = v'.gzFiles)
-    (hnd_v : (v'.streams.map Prod.fst).Nodup)
+    (hnd_v : StreamsDisjoint v')
     (hnd_all : (allOwnedList streamWits' gzWits').Nodup)
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
-    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
     (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
     (hgz_rest : ∀ gw ∈ gzWits', GzRest prog.tags m' gw.gzBid)
-    (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
-      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (hstr_new : ∀ key k, (key, k) ∈ v'.streams → (key, k) ∉ v.streams →
+      ∃ blk, m.blocks key.1 = some blk ∧ blk.perm = .rw)
     (herrno : (¬ TouchesBlock mr os.errnoBlk ∧ ¬ mb os.errnoBlk) ∨ ErrnoReadable m' os') :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   have hstr_err : os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk := by
@@ -397,8 +399,19 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     simp [hm'b]
   have hempty : v'.isEmpty → ∀ b, ¬ owned' b :=
     empty_noOwned_of_witnesses hsw_map hgz_map hown_iff
+  have hstr_active : ∀ key k, (key, k) ∈ v'.streams → (m'.blocks key.1).isSome = true := by
+    intro key k hmem
+    rw [← hsw_map] at hmem
+    obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+    have hkey : p.1 = key := congrArg Prod.fst hpe
+    subst hkey
+    rcases hsw_inv p hp with ⟨hss, hnotown, _⟩
+    have hown_st : owned' p.2.stBid := (hown_iff _).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+    rcases readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
+    simp [hblk]
   have hbase' : BaseInv m0 os0 v' owned' m' os' :=
-    ⟨hlib'.2.2.roGlobals, hlib'.2.2.errnoBlkEq, hlib'.2.2.errnoValid, hown_active, hempty⟩
+    ⟨hlib'.2.2.roGlobals, hlib'.2.2.errnoBlkEq, hlib'.2.2.errnoValid, hown_active, hempty, hstr_active⟩
   refine ⟨hbase', hinv.2.1, hinv.2.2.1, hinv.2.2.2.1, streamWits', gzWits',
     hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_, fun gb hgb => ?_, fun gb hgb => ?_, ?_, ?_⟩
   rotate_right
@@ -416,14 +429,14 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     exact hgz_safe gw hg
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits'.map GzWitness.gzBid by rw [hgz_map]; exact hgb)
     exact hgz_rest gw hg
-  · intro b k hbk hs
-    by_cases hold : (b, k) ∈ v.streams
+  · intro key k hbk hs
+    by_cases hold : (key, k) ∈ v.streams
     · rcases heff.2.2.2.1 with hstr_eq | ⟨bid, _, h3s, hm_none, _⟩
-      · exact hinv.strerrorApart b k hold (by rw [← hstr_eq]; exact hs)
+      · exact hinv.strerrorApart key k hold (by rw [← hstr_eq]; exact hs)
       · rw [h3s] at hs; cases hs
         have hsome := hinv.stream_blk_some hold
         rw [hm_none] at hsome; cases hsome
-    · obtain ⟨blk, hmb, hperm⟩ := hstr_new b k hbk hold
+    · obtain ⟨blk, hmb, hperm⟩ := hstr_new key k hbk hold
       rcases heff.2.2.2.1 with hstr_eq | ⟨bid, _, h3s, hm_none, _⟩
       · obtain ⟨_, _, _, sblk, hsb, _, hsp⟩ := hinv.strerrorValid (by rw [← hstr_eq]; exact hs)
         rw [hmb] at hsb; cases hsb; rw [hperm] at hsp; cases hsp
@@ -487,19 +500,19 @@ theorem LocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (heff : LocalEffect m m' os os' mr mb alloced freed)
     (hm0 : ∀ b, (m0.blocks b).isSome = true → b ≠ os0.errnoBlk →
       ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b)
-    (streamWits' : List (BlockId × StreamWit)) (gzWits' : List GzWitness)
+    (streamWits' : List ((BlockId × Int64) × StreamWit)) (gzWits' : List GzWitness)
     (hsw_map : streamWits'.map (fun p => (p.1, p.2.kind)) = v'.streams)
     (hgz_map : gzWits'.map GzWitness.gzBid = v'.gzFiles)
-    (hnd_v : (v'.streams.map Prod.fst).Nodup)
+    (hnd_v : StreamsDisjoint v')
     (hnd_all : (allOwnedList streamWits' gzWits').Nodup)
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
-    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
     (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
     (hgz_rest : ∀ gw ∈ gzWits', GzRest prog.tags m' gw.gzBid)
-    (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
-      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (hstr_new : ∀ key k, (key, k) ∈ v'.streams → (key, k) ∉ v.streams →
+      ∃ blk, m.blocks key.1 = some blk ∧ blk.perm = .rw)
     (herrno : (¬ TouchesBlock mr os.errnoBlk ∧ ¬ mb os.errnoBlk) ∨ ErrnoReadable m' os') :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   refine OSLocalEffect_to_ZlibInv hinv (LocalEffect.to_osLocalEffect heff) ?_ streamWits' gzWits'
@@ -534,14 +547,338 @@ private theorem OSLocalEffect.preservesBlockMeta {m m' : Mem} {os os' : OSState}
       have heq := OSLocalEffect.blocks_eq_of_isSome heff (by simp [hb]) hnot.1 hnot.2 hnf hne hse
       exact ⟨blk, heq.trans hb, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- Functions permitted by `StreamCallGuard` to share a block with another registered stream. -/
+def streamMultiOps : List String :=
+  ["deflateInit_", "deflateInit2_", "deflateReset", "deflateResetKeep", "deflateSetDictionary",
+   "deflateEnd", "deflateCopy", "deflate", "deflateParams", "inflateInit_", "inflateInit2_",
+   "inflateReset", "inflateReset2", "inflateResetKeep", "inflateSetDictionary", "inflateSync",
+   "inflateEnd", "inflateCopy", "inflate", "inflateBackInit_", "inflateBackEnd"]
+
+/-- If `mr` does not overlap `[lo, hi)` on block `b`, `OSLocalEffect` preserves block metadata and
+all bytes in `[lo, hi)`. -/
+theorem OSLocalEffect.block_bytes_eq_on_range {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+    (heff : OSLocalEffect m m' os os' mr mb a f)
+    {b : BlockId} {blk : Block} (hb : m.blocks b = some blk)
+    {lo hi : Nat}
+    (hdisj : ∀ r ∈ mr, r.1 = b → r.2.2 ≤ lo ∨ hi ≤ r.2.1)
+    (hnm : ¬ mb b) (hnf : ¬ f b) (hne : b ≠ os.errnoBlk)
+    (hse : os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk) :
+    ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk' ∧
+      ∀ i, lo ≤ i → i < hi → blk'.bytes i = blk.bytes i := by
+  by_cases ht : TouchesBlock mr b
+  · obtain ⟨blk', hb', hmeta, hbytes⟩ := heff.2.2.2.2.2.1 b blk hb hne (Or.inl ht) hnf hse
+    refine ⟨blk', hb', hmeta, fun i h1 h2 => hbytes hnm i ?_⟩
+    rintro ⟨r, hr, hrb, hlo, hhi⟩
+    rcases hdisj r hr hrb with hle | hge <;> omega
+  · exact ⟨blk, (OSLocalEffect.blocks_eq_of_isSome heff (by simp [hb]) ht hnm hnf hne hse).trans hb,
+      ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ _ _ => rfl⟩
+
+/-- Equality of `readBytes` on `[off, off + len)` from `BlockMetaEq` and byte agreement on `[off, off + len)`. -/
+theorem readBytes_eq_of_block_bytes_eq {m m' : Mem} {b : BlockId} {off : Int64} {len : Nat}
+    {blk blk' : Block} (hb : m.blocks b = some blk) (hb' : m'.blocks b = some blk')
+    (hmeta : BlockMetaEq blk blk') (_h0 : 0 ≤ off.toInt)
+    (hbytes : ∀ i, off.toInt.toNat ≤ i → i < off.toInt.toNat + len → blk'.bytes i = blk.bytes i) :
+    m'.readBytes b off len = m.readBytes b off len := by
+  unfold Mem.readBytes
+  have hin : Mem.inBounds blk' off len = Mem.inBounds blk off len := by
+    simp [Mem.inBounds, hmeta.1]
+  simp only [hb', hb, hin, bind, Option.bind]
+  cases Mem.inBounds blk off len
+  · rfl
+  · simp only [guard, Pure.pure]
+    apply congrArg some
+    apply List.map_congr_left
+    intro i hi
+    have hlt : i < len := List.mem_range.mp hi
+    exact hbytes (off.toInt.toNat + i) (by omega) (by omega)
+
+/-- Equality of `readVal` for a scalar/pointer field lying inside `[off, off + 112)` whenever
+block metadata and bytes in `[off, off + 112)` are preserved (works even if `off + foff` wraps `Int64`). -/
+theorem readVal_eq_of_cell112_bytes_eq {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
+    {foff fsz : Nat} {fty : CTy} {blk blk' : Block}
+    (hb : m.blocks b = some blk) (hb' : m'.blocks b = some blk')
+    (hmeta : BlockMetaEq blk blk') (h0 : 0 ≤ off.toInt)
+    (hsz : sizeofTy tags fty = fsz) (hin112 : foff + fsz ≤ 112)
+    (hbytes : ∀ i, off.toInt.toNat ≤ i → i < off.toInt.toNat + 112 → blk'.bytes i = blk.bytes i) :
+    Sem.readVal tags m' b (Int64.ofInt (off.toInt + foff)) fty =
+    Sem.readVal tags m b (Int64.ofInt (off.toInt + foff)) fty := by
+  have hrb : ∀ n, n ≤ fsz → m'.readBytes b (Int64.ofInt (off.toInt + foff)) n =
+      m.readBytes b (Int64.ofInt (off.toInt + foff)) n := by
+    intro n hn
+    let roff := Int64.ofInt (off.toInt + foff)
+    change m'.readBytes b roff n = m.readBytes b roff n
+    by_cases hneg : roff.toInt < 0
+    · unfold Mem.readBytes
+      have h1 : Mem.inBounds blk' roff n = false := by
+        unfold Mem.inBounds; simp [show ¬ (0 ≤ roff.toInt) by omega]
+      have h2 : Mem.inBounds blk roff n = false := by
+        unfold Mem.inBounds; simp [show ¬ (0 ≤ roff.toInt) by omega]
+      simp [hb', hb, h1, h2, guard, bind, Option.bind]
+      rfl
+    · have hr0 : 0 ≤ roff.toInt := by omega
+      have hhi : off.toInt + foff < 2 ^ 63 := by
+        have hlt := off.toInt_lt
+        refine Classical.byContradiction fun hge => ?_
+        have hrw : roff.toInt = off.toInt + foff - 2 ^ 64 := by
+          change (BitVec.ofInt 64 (off.toInt + foff)).toInt = _
+          rw [BitVec.toInt_ofInt, Int.bmod_def]
+          have hmod : (off.toInt + foff) % ((2 ^ 64 : Nat) : Int) = off.toInt + foff :=
+            Int.emod_eq_of_lt (by omega) (by omega)
+          rw [hmod]
+          split <;> omega
+        omega
+      have hreq : roff.toInt = off.toInt + foff := C99.Proof.int64_ofInt_toInt (by omega) hhi
+      exact readBytes_eq_of_block_bytes_eq hb hb' hmeta hr0 (fun i h1 h2 =>
+        hbytes i (by omega) (by omega))
+  have hal : Mem.isAligned blk' (Int64.ofInt (off.toInt + foff)) =
+      Mem.isAligned blk (Int64.ofInt (off.toInt + foff)) := by
+    funext al; simp [Mem.isAligned, hmeta.2.2.2.2]
+  have hsz_unq : sizeofTy tags fty.unqual = fsz := by
+    rw [sizeofTy_unqual, hsz]
+  generalize Int64.ofInt (off.toInt + foff) = roff at hrb hal ⊢
+  unfold Sem.readVal
+  cases hut : fty.unqual with
+  | array _ _ => rfl
+  | «int» k =>
+    have hk : k.bytes = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy]
+    simp [CTy.unqual, CTy.intKind?, hb', hb, hal, hrb k.bytes (by omega)]
+  | enumTy nm isU =>
+    have hk : (if isU then IntKind.u32 else IntKind.i32).bytes = fsz := by
+      rw [← hsz_unq, hut]; cases isU <;> simp [sizeofTy] <;> rfl
+    have hle : (if isU then IntKind.u32 else IntKind.i32).bytes ≤ fsz := by omega
+    simp [CTy.unqual, CTy.intKind?, hb', hb, hal, hrb _ hle]
+  | ptr _ =>
+    have hk : (8 : Nat) = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy]
+    simp [hb', hb, hal, hrb 8 (by omega)]
+  | fnPtr _ _ _ =>
+    have hk : (8 : Nat) = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy]
+    simp [hb', hb, hal, hrb 8 (by omega)]
+  | bitField base w sh =>
+    have hk : (sh + w + 7) / 8 = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy, sizeofAux]
+    simp only [hrb ((sh + w + 7) / 8) (by omega)]
+  | vaList =>
+    have hk : (24 : Nat) = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy]
+    simp [sizeofTy, hrb 24 (by omega)]
+  | bool =>
+    have hk : (1 : Nat) = fsz := by rw [← hsz_unq, hut]; simp [sizeofTy, sizeofAux]
+    simp only [hrb 1 (by omega)]
+  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+
+/-- All 6 `ClientFrame`-protected `z_stream_s` fields agree when metadata and bytes in `[off, off + 112)` agree. -/
+theorem readField?_zstream_protected_eq {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
+    {blk blk' : Block} (hok : StructLayoutOK tags zStreamSchema)
+    (hb : m.blocks b = some blk) (hb' : m'.blocks b = some blk')
+    (hmeta : BlockMetaEq blk blk') (h0 : 0 ≤ off.toInt)
+    (hbytes : ∀ i, off.toInt.toNat ≤ i → i < off.toInt.toNat + 112 → blk'.bytes i = blk.bytes i) :
+    ∀ fld ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
+      readField? tags m' (.ptr b off) "z_stream_s" fld =
+      readField? tags m (.ptr b off) "z_stream_s" fld := by
+  have hfd : ∀ (fd : FieldDesc), fd ∈ zStreamSchema.fields → fd.off + fd.sz ≤ 112 →
+      readField? tags m' (.ptr b off) "z_stream_s" fd.name =
+      readField? tags m (.ptr b off) "z_stream_s" fd.name := by
+    intro fd hmem hin
+    have hfl : fieldLayout? tags (.structTy "z_stream_s") fd.name = some (fd.off, fd.ty) :=
+      hok.fieldLayoutSome fd hmem
+    have hfsz := (hok.fieldSizesAligns fd hmem).1
+    unfold readField?
+    simp only [hfl, bind, Option.bind]
+    exact readVal_eq_of_cell112_bytes_eq hb hb' hmeta h0 hfsz hin hbytes
+  intro fld hfld
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hfld
+  rcases hfld with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact hfd ⟨"state", 56, .ptr (.structTy "internal_state"), 8, 8⟩ (by simp [zStreamSchema]) (by decide)
+  · exact hfd ⟨"zalloc", 64, .typedef "alloc_func" (.fnPtr (.typedef "voidpf" (.ptr .void))
+        [.typedef "voidpf" (.ptr .void), .typedef "uInt" (.int .u32), .typedef "uInt" (.int .u32)] false), 8, 8⟩ (by simp [zStreamSchema]) (by decide)
+  · exact hfd ⟨"zfree", 72, .typedef "free_func" (.fnPtr .void
+        [.typedef "voidpf" (.ptr .void), .typedef "voidpf" (.ptr .void)] false), 8, 8⟩ (by simp [zStreamSchema]) (by decide)
+  · exact hfd ⟨"opaque", 80, .typedef "voidpf" (.ptr .void), 8, 8⟩ (by simp [zStreamSchema]) (by decide)
+  · exact hfd ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩ (by simp [zStreamSchema]) (by decide)
+  · exact hfd ⟨"data_type", 88, .int .i32, 4, 4⟩ (by simp [zStreamSchema]) (by decide)
+
+/-- Non-target stream `readBytes` preservation from `OSLocalEffect` when `hmut_ok` excludes `userWrite`
+and any same-block multi-stream op preserves the disjoint stream cell. -/
+theorem OSLocalEffect.nonTarget_stream_readBytes_eq
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned owned' : BlockSet} {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    {c : FnContract ClientView} {args : List Val}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    (hownf : OwnedFresh m owned owned')
+    (hmut_ok : ∀ b, (m.blocks b).isSome = true → (TouchesBlock mr b ∨ mb b ∨ freed b) →
+      owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
+      False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b)
+    (hguard : StreamCallGuard prog.tags owned v m c args)
+    (hmulti : ∀ key k, (key, k) ∈ v.streams → c.modSet prog.tags owned v m args key.1 →
+      c.fnName ∈ streamMultiOps → args[0]? ≠ some (.ptr key.1 key.2) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) :
+    ∀ key k, (key, k) ∈ v.streams →
+      (args[0]? ≠ some (.ptr key.1 key.2) ∨
+        (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+  intro key k hmem hnt
+  by_cases hmod : c.modSet prog.tags owned v m args key.1
+  · obtain ⟨hpty, hcase⟩ := hguard key k hmem hmod
+    rcases hcase with harg0 | ⟨target, _, _, hfnIn, _⟩
+    · exfalso
+      rcases hnt with hne | hbad
+      · exact hne harg0
+      · cases h0 : c.paramTys[0]?.map CTy.unqual with
+        | none => simp [h0] at hpty
+        | some t =>
+          cases t with
+          | ptr inner => simp [h0] at hpty hbad; exact hbad hpty
+          | _ => simp [h0] at hpty
+    · have hne : args[0]? ≠ some (.ptr key.1 key.2) := by
+        rcases hnt with hne | hbad
+        · exact hne
+        · exfalso
+          cases h0 : c.paramTys[0]?.map CTy.unqual with
+          | none => simp [h0] at hpty
+          | some t =>
+            cases t with
+            | ptr inner => simp [h0] at hpty hbad; exact hbad hpty
+            | _ => simp [h0] at hpty
+      exact hmulti key k hmem hmod hfnIn hne
+  · have hsome := hInv.stream_blk_some hmem
+    have hnot_own : ¬ owned key.1 := by
+      rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+      rw [← hms] at hmem
+      obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+      have hkey : p.1 = key := congrArg Prod.fst hpe
+      subst hkey; exact (hst p hp).2.1
+    have hnot_own' : ¬ owned' key.1 := fun ho' =>
+      (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+    have hne_err : key.1 ≠ os.errnoBlk := hInv.stream_ne_errno hmem
+    have hne_str : os.strerrorBlk ≠ some key.1 := hInv.strerrorApart key k hmem
+    have hne_str' : os'.strerrorBlk ≠ some key.1 := by
+      rcases heff.2.2.2.1 with heq | ⟨bid, _, hbid, hnone, _⟩
+      · rwa [heq]
+      · rw [hbid]; intro heq; injection heq with hbe; subst hbe; rw [hnone] at hsome; cases hsome
+    have hnot_touch : ¬ TouchesBlock mr key.1 ∧ ¬ mb key.1 ∧ ¬ freed key.1 := by
+      have hbad : ¬ (TouchesBlock mr key.1 ∨ mb key.1 ∨ freed key.1) := by
+        intro htm
+        rcases hmut_ok key.1 hsome htm with h | h | h | h | h | h | h
+        · exact hnot_own h
+        · exact hnot_own' h
+        · exact hmod h
+        · exact h
+        · exact hne_err h
+        · exact hne_str h
+        · exact hne_str' h
+      exact ⟨fun h => hbad (Or.inl h), fun h => hbad (Or.inr (Or.inl h)), fun h => hbad (Or.inr (Or.inr h))⟩
+    have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+      OSLocalEffect.blocks_eq_of_isSome heff hsome hnot_touch.1 hnot_touch.2.1 hnot_touch.2.2 hne_err
+        (fun hs => absurd hs hne_str)
+    simp [Mem.readBytes, hbeq]
+
+/-- Helper for `hmulti` when a call's `OSLocalEffect` only mutates cell `[soff, soff+112)` on `sb`
+(with `args[0]? = some (.ptr sb soff)`) or blocks disjoint from all registered streams, and
+`mb`/`freed` do not hit any registered stream block. -/
+theorem OSLocalEffect.nonTarget_readBytes_of_cell
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    {c : FnContract ClientView} {args : List Val}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    (hguard : StreamCallGuard prog.tags owned v m c args)
+    {sb : BlockId} {soff : Int64} (harg0 : args[0]? = some (.ptr sb soff)) (hsoff0 : 0 ≤ soff.toInt)
+    (hmr : ∀ r ∈ mr,
+      (r.1 = sb ∧ r.2.1 = soff.toInt.toNat ∧ r.2.2 = soff.toInt.toNat + 112) ∨
+      (∀ key k, (key, k) ∈ v.streams → r.1 ≠ key.1))
+    (hmb : ∀ key k, (key, k) ∈ v.streams → ¬ mb key.1)
+    (hfr : ∀ key k, (key, k) ∈ v.streams → ¬ freed key.1) :
+    ∀ key k, (key, k) ∈ v.streams → c.modSet prog.tags owned v m args key.1 →
+      c.fnName ∈ streamMultiOps → args[0]? ≠ some (.ptr key.1 key.2) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+  intro key k hmem hmod _ hne
+  have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hInv.toAllProps).sizeEq
+  rw [hsz]
+  obtain ⟨_, hcase⟩ := hguard key k hmem hmod
+  rcases hcase with hbad | ⟨target, htar, hsep, _⟩
+  · exact absurd hbad hne
+  · rw [harg0] at htar; injection htar with htar; subst htar
+    rw [hsz] at hsep
+    obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp (hInv.stream_blk_some hmem)
+    have hk0 : 0 ≤ key.2.toInt := hInv.streamsDisjoint.2.1 _ hmem
+    have hdisj : ∀ r ∈ mr, r.1 = key.1 → r.2.2 ≤ key.2.toInt.toNat ∨ key.2.toInt.toNat + 112 ≤ r.2.1 := by
+      intro r hr hrb
+      rcases hmr r hr with ⟨h1, h2, h3⟩ | hne_r
+      · have hkb : key.1 = sb := hrb.symm.trans h1
+        subst hkb
+        simp only [SeparatedSlices, DisjointByteRanges] at hsep
+        rcases hsep with h | h | h | h | h
+        · omega
+        · omega
+        · exact absurd rfl h
+        · left; omega
+        · right; omega
+      · exact absurd hrb (hne_r key k hmem)
+    obtain ⟨blk', hb', hmeta, hbytes⟩ := OSLocalEffect.block_bytes_eq_on_range heff hblk hdisj
+      (hmb key k hmem) (hfr key k hmem) (hInv.stream_ne_errno hmem)
+      (fun hs => absurd hs (hInv.strerrorApart key k hmem))
+    exact readBytes_eq_of_block_bytes_eq hblk hb' hmeta hk0 hbytes
+
+/-- Helper for `hmulti` when writes inside `sb` are governed by `PreservesOutsideRange m m' sb soff 112`
+and any non-`sb` registered stream block is unchanged (`m'.blocks key.1 = m.blocks key.1`). -/
+theorem nonTarget_readBytes_of_por
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
+    {c : FnContract ClientView} {args : List Val}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (hguard : StreamCallGuard prog.tags owned v m c args)
+    {sb : BlockId} {soff : Int64} (harg0 : args[0]? = some (.ptr sb soff)) (_hsoff0 : 0 ≤ soff.toInt)
+    (hpor : PreservesOutsideRange m m' sb soff 112)
+    (hother : ∀ key k, (key, k) ∈ v.streams → c.modSet prog.tags owned v m args key.1 →
+      key.1 ≠ sb → m'.blocks key.1 = m.blocks key.1) :
+    ∀ key k, (key, k) ∈ v.streams → c.modSet prog.tags owned v m args key.1 →
+      c.fnName ∈ streamMultiOps → args[0]? ≠ some (.ptr key.1 key.2) →
+      m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+      m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+  intro key k hmem hmod _ hne
+  by_cases hkb : key.1 = sb
+  · have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hInv.toAllProps).sizeEq
+    rw [hsz]
+    obtain ⟨_, hcase⟩ := hguard key k hmem hmod
+    rcases hcase with hbad | ⟨target, htar, hsep, _⟩
+    · exact absurd hbad hne
+    · rw [harg0] at htar; injection htar with htar; subst htar
+      rw [hsz] at hsep
+      obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp (hInv.stream_blk_some hmem)
+      have hk0 : 0 ≤ key.2.toInt := hInv.streamsDisjoint.2.1 _ hmem
+      have hblk_sb : m.blocks sb = some blk := hkb ▸ hblk
+      obtain ⟨blk', hblk', hbytes⟩ := hpor.2 blk hblk_sb
+      have hmeta : BlockMetaEq blk blk' := by
+        obtain ⟨blk'', hblk'', h1, h2, h3, h4, h5⟩ := hpor.1 blk hblk_sb
+        rw [hblk'] at hblk''; cases hblk''; exact ⟨h1, h2, h3, h4, h5⟩
+      have hbytes' : ∀ i, key.2.toInt.toNat ≤ i → i < key.2.toInt.toNat + 112 → blk'.bytes i = blk.bytes i := by
+        intro i h1 h2
+        apply hbytes i
+        simp only [SeparatedSlices, DisjointByteRanges] at hsep
+        rcases hsep with h | h | h | h | h
+        · omega
+        · omega
+        · exact absurd hkb.symm h
+        · right; omega
+        · left; omega
+      exact readBytes_eq_of_block_bytes_eq hblk (hkb ▸ hblk') hmeta hk0 hbytes'
+  · have hbeq := hother key k hmem hmod hkb
+    simp [Mem.readBytes, hbeq]
+
 /-- Caller writes may share the stream allocation when they preserve the stream's protected fields. -/
 theorem StreamStateInv.of_preserved_fields {tags : TypeEnv} {gEnv : Env}
     {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
     (heff : OSLocalEffect m m' os os' mr mb alloced freed)
-    {p : BlockId × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
+    {p : (BlockId × Int64) × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
     (hfields : ∀ fld ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
-      readField? tags m' (.ptr p.1 0) "z_stream_s" fld = readField? tags m (.ptr p.1 0) "z_stream_s" fld)
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" fld = readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" fld)
     (hown : ∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
       (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
@@ -555,16 +892,16 @@ theorem StreamStateInv.of_preserved_fields {tags : TypeEnv} {gEnv : Env}
     obtain ⟨h1, h2, h3, h4, h5⟩ := hown b hb
     exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
   have hsa :
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "state" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "state" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "zalloc" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "zalloc" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "zfree" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "zfree" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "opaque" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "opaque" :=
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "state" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "state" ∧
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" ∧
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" ∧
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" :=
     ⟨hfields _ (by simp), hfields _ (by simp), hfields _ (by simp), hfields _ (by simp)⟩
-  rcases p with ⟨sb, sw⟩
+  rcases p with ⟨key, sw⟩
   cases sw with
   | deflate dw =>
     refine ⟨DeflateStateInv.congr_blocks hpres_own
@@ -585,15 +922,18 @@ theorem StreamStateInv.of_preserved_fields {tags : TypeEnv} {gEnv : Env}
       (hpres_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))
       hwin' hsa hp
 
-/-- Preserve `StreamStateInv` for an untouched stream witness `p` across an `OSLocalEffect`. -/
-theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
+/-- Preserve `StreamStateInv` for a sibling stream witness `p` in block `sb` using
+`PreservesOutsideRange m m' sb soff 112` when `p.1` is disjoint from `(sb, soff, 112)`. -/
+theorem StreamStateInv.of_por {tags : TypeEnv} {gEnv : Env}
     {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (hok : StructLayoutOK tags zStreamSchema)
     (heff : OSLocalEffect m m' os os' mr mb alloced freed)
-    {p : BlockId × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
-    (hp_not_own : ¬ (p.1 ∈ p.2.ownedList))
-    (hsb : ¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ freed p.1 ∧ p.1 ≠ os.errnoBlk ∧
-      (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk))
+    {sb : BlockId} {soff : Int64} (hpor : PreservesOutsideRange m m' sb soff 112)
+    {p : (BlockId × Int64) × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
+    (hp_not_own : ¬ (p.1.1 ∈ p.2.ownedList))
+    (hp0 : 0 ≤ p.1.2.toInt) (hkb : p.1.1 = sb)
+    (hdisj : DisjointByteRanges sb soff 112 p.1.1 p.1.2 112)
     (hown : ∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
       (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
@@ -601,16 +941,81 @@ theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
     (hwin_ib : ∀ ibw, p.2 = .inflateBack ibw →
       ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk)) :
     StreamStateInv tags gEnv m' p.1 p.2.kind p.2 := by
-  have hst_some : (m.blocks p.1).isSome = true := by
-    have hne : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
-    have hst_f : readField? tags m (.ptr p.1 0) "z_stream_s" "state" = some (.ptr p.2.stBid 0) :=
+  have hst_blk : ∃ blk, m.blocks p.1.1 = some blk := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
+    exact readField?_ptr_ne_some_blk hne hp.state_eq
+  obtain ⟨blk, hblk⟩ := hst_blk
+  have hblk_sb : m.blocks sb = some blk := hkb ▸ hblk
+  obtain ⟨blk', hblk', hbytes⟩ := hpor.2 blk hblk_sb
+  have hmeta : BlockMetaEq blk blk' := by
+    obtain ⟨blk'', hblk'', h1, h2, h3, h4, h5⟩ := hpor.1 blk hblk_sb
+    rw [hblk'] at hblk''; cases hblk''; exact ⟨h1, h2, h3, h4, h5⟩
+  have hbytes' : ∀ i, p.1.2.toInt.toNat ≤ i → i < p.1.2.toInt.toNat + 112 → blk'.bytes i = blk.bytes i := by
+    intro i h1 h2
+    apply hbytes i
+    simp only [DisjointByteRanges] at hdisj
+    rcases hdisj with h | h | h
+    · exact absurd hkb.symm h
+    · right; omega
+    · left; omega
+  exact StreamStateInv.of_preserved_fields heff hp
+    (readField?_zstream_protected_eq hok hblk (hkb ▸ hblk') hmeta hp0 hbytes') hown hroG hwin_ib
+
+/-- Preserve `StreamStateInv` for an untouched stream witness `p` across an `OSLocalEffect`. -/
+theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
+    {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    {p : (BlockId × Int64) × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
+    (hp_not_own : ¬ (p.1.1 ∈ p.2.ownedList))
+    (hsb : ¬ TouchesBlock mr p.1.1 ∧ ¬ mb p.1.1 ∧ ¬ freed p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk))
+    (hown : ∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b)
+    (hwin_ib : ∀ ibw, p.2 = .inflateBack ibw →
+      ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk)) :
+    StreamStateInv tags gEnv m' p.1 p.2.kind p.2 := by
+  have hst_some : (m.blocks p.1.1).isSome = true := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
+    have hst_f : readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "state" = some (.ptr p.2.stBid 0) :=
       hp.state_eq
     obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hne hst_f
     simp [live]
-  have hsb_eq : m'.blocks p.1 = m.blocks p.1 :=
+  have hsb_eq : m'.blocks p.1.1 = m.blocks p.1.1 :=
     OSLocalEffect.blocks_eq_of_isSome heff hst_some hsb.1 hsb.2.1 hsb.2.2.1 hsb.2.2.2.1 hsb.2.2.2.2
   exact StreamStateInv.of_preserved_fields heff hp
     (fun _ _ => readField?_congr_block tags hsb_eq) hown hroG hwin_ib
+
+/-- Preserve `StreamStateInv` for a stream witness `p` whose 112-byte cell is disjoint from `mr`
+(even if another stream in the same block `p.1.1` is mutated by `mr`). -/
+theorem LocalEffect_to_ZlibInv_untouched_stream_range {tags : TypeEnv} {gEnv : Env}
+    {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (hok : StructLayoutOK tags zStreamSchema)
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    {p : (BlockId × Int64) × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
+    (hp_not_own : ¬ (p.1.1 ∈ p.2.ownedList))
+    (hp0 : 0 ≤ p.1.2.toInt)
+    (hsb : (∀ r ∈ mr, r.1 = p.1.1 → r.2.2 ≤ p.1.2.toInt.toNat ∨ p.1.2.toInt.toNat + 112 ≤ r.2.1) ∧
+      ¬ mb p.1.1 ∧ ¬ freed p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk))
+    (hown : ∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b)
+    (hwin_ib : ∀ ibw, p.2 = .inflateBack ibw →
+      ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk)) :
+    StreamStateInv tags gEnv m' p.1 p.2.kind p.2 := by
+  have hst_blk : ∃ blk, m.blocks p.1.1 = some blk := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
+    exact readField?_ptr_ne_some_blk hne hp.state_eq
+  obtain ⟨blk, hblk⟩ := hst_blk
+  obtain ⟨blk', hblk', hmeta, hbytes⟩ := OSLocalEffect.block_bytes_eq_on_range heff hblk
+    hsb.1 hsb.2.1 hsb.2.2.1 hsb.2.2.2.1 hsb.2.2.2.2
+  exact StreamStateInv.of_preserved_fields heff hp
+    (readField?_zstream_protected_eq hok hblk hblk' hmeta hp0 hbytes) hown hroG hwin_ib
 
 /-- Preserve `GzStateInv` for an untouched `gzFile` witness `gw` across an `OSLocalEffect`. -/
 theorem LocalEffect_to_ZlibInv_untouched_gz {tags : TypeEnv} {gEnv : Env}
@@ -693,26 +1098,26 @@ theorem LocalEffect_to_ZlibInv_untouched_others {tags : TypeEnv} {gEnv : Env}
     {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
     {owned' : BlockSet}
     (heff : OSLocalEffect m m' os os' mr mb alloced freed)
-    {streamWits : List (BlockId × StreamWit)} {gzWits : List GzWitness}
-    (hsw_old : ∀ p ∈ streamWits, StreamStateInv tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList))
+    {streamWits : List ((BlockId × Int64) × StreamWit)} {gzWits : List GzWitness}
+    (hsw_old : ∀ p ∈ streamWits, StreamStateInv tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1.1 ∈ p.2.ownedList))
     (hgz_old : ∀ gw ∈ gzWits, GzStateInv tags gEnv m gw)
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
       m'.blocks b = m.blocks b)
-    (P_sw : BlockId × StreamWit → Prop)
+    (P_sw : (BlockId × Int64) × StreamWit → Prop)
     (P_gz : GzWitness → Prop)
     (hsw_unt : ∀ p ∈ streamWits, P_sw p →
-      (¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ freed p.1 ∧ p.1 ≠ os.errnoBlk ∧
-        (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk)) ∧
+      (¬ TouchesBlock mr p.1.1 ∧ ¬ mb p.1.1 ∧ ¬ freed p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk)) ∧
       (∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
         (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) ∧
       (∀ ibw, p.2 = .inflateBack ibw →
         ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧
         ¬ owned' ibw.winBid) ∧
-      ¬ owned' p.1)
+      ¬ owned' p.1.1)
     (hgz_unt : ∀ gw ∈ gzWits, P_gz gw →
       ∀ b ∈ gw.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
         (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) :
-    (∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+    (∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid)) ∧
     (∀ gw ∈ gzWits, P_gz gw → GzStateInv tags gEnv m' gw) := by
   refine ⟨fun p hp hps => ?_, fun gw hg hpg => ?_⟩
@@ -729,26 +1134,26 @@ theorem LocalEffect_to_ZlibInv_untouched_others' {tags : TypeEnv} {gEnv : Env}
     {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
     {owned' : BlockSet}
     (heff : OSLocalEffect m m' os os' mr mb alloced freed)
-    {streamWits : List (BlockId × StreamWit)} {gzWits : List GzWitness}
-    (hsw_old : ∀ p ∈ streamWits, StreamStateInv tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList))
+    {streamWits : List ((BlockId × Int64) × StreamWit)} {gzWits : List GzWitness}
+    (hsw_old : ∀ p ∈ streamWits, StreamStateInv tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1.1 ∈ p.2.ownedList))
     (hgz_old : ∀ gw ∈ gzWits, GzStateInv tags gEnv m gw)
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
       m'.blocks b = m.blocks b)
-    (P_sw : BlockId × StreamWit → Prop)
+    (P_sw : (BlockId × Int64) × StreamWit → Prop)
     (P_gz : GzWitness → Prop)
     (hsw_unt : ∀ p ∈ streamWits, P_sw p →
-      (¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ freed p.1 ∧ p.1 ≠ os.errnoBlk ∧
-        (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk)) ∧
+      (¬ TouchesBlock mr p.1.1 ∧ ¬ mb p.1.1 ∧ ¬ freed p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk)) ∧
       (∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
         (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) ∧
       (∀ ibw, p.2 = .inflateBack ibw →
         ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧
         ¬ owned' ibw.winBid) ∧
-      ¬ owned' p.1)
+      ¬ owned' p.1.1)
     (hgz_unt : ∀ gw ∈ gzWits, P_gz gw →
       ∀ b ∈ gw.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
         (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) :
-    ((∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+    ((∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid)) ∧
     (∀ gw ∈ gzWits, P_gz gw → GzStateInv tags gEnv m' gw)) ∧
     (∀ gw ∈ gzWits, P_gz gw → ∀ b ∈ gw.ownedList, m'.blocks b = m.blocks b) := by
@@ -758,7 +1163,62 @@ theorem LocalEffect_to_ZlibInv_untouched_others' {tags : TypeEnv} {gEnv : Env}
   obtain ⟨h1, h2, h3, h4, h5⟩ := hgz_unt gw hg hpg b hb
   exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
 
+/-- Range-disjoint version of `LocalEffect_to_ZlibInv_untouched_others'` preserving sibling streams
+in the same block whose 112-byte cells do not overlap `mr`. -/
+theorem LocalEffect_to_ZlibInv_untouched_others_range' {tags : TypeEnv} {gEnv : Env}
+    {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    {owned' : BlockSet}
+    (hok : StructLayoutOK tags zStreamSchema)
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    {streamWits : List ((BlockId × Int64) × StreamWit)} {gzWits : List GzWitness}
+    (hsw_old : ∀ p ∈ streamWits, StreamStateInv tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1.1 ∈ p.2.ownedList))
+    (hsw_off0 : ∀ p ∈ streamWits, 0 ≤ p.1.2.toInt)
+    (hgz_old : ∀ gw ∈ gzWits, GzStateInv tags gEnv m gw)
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b)
+    (P_sw : (BlockId × Int64) × StreamWit → Prop)
+    (P_gz : GzWitness → Prop)
+    (hsw_unt : ∀ p ∈ streamWits, P_sw p →
+      ((∀ r ∈ mr, r.1 = p.1.1 → r.2.2 ≤ p.1.2.toInt.toNat ∨ p.1.2.toInt.toNat + 112 ≤ r.2.1) ∧
+        ¬ mb p.1.1 ∧ ¬ freed p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk)) ∧
+      (∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) ∧
+      (∀ ibw, p.2 = .inflateBack ibw →
+        ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧
+        ¬ owned' ibw.winBid) ∧
+      ¬ owned' p.1.1)
+    (hgz_unt : ∀ gw ∈ gzWits, P_gz gw →
+      ∀ b ∈ gw.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) :
+    ((∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid)) ∧
+    (∀ gw ∈ gzWits, P_gz gw → GzStateInv tags gEnv m' gw)) ∧
+    (∀ gw ∈ gzWits, P_gz gw → ∀ b ∈ gw.ownedList, m'.blocks b = m.blocks b) := by
+  refine ⟨⟨fun p hp hps => ?_, fun gw hg hpg => LocalEffect_to_ZlibInv_untouched_gz heff (hgz_old gw hg) (hgz_unt gw hg hpg) hroG⟩,
+    fun gw hg hpg b hb => ?_⟩
+  · obtain ⟨hsb, hown, hwin, hnot⟩ := hsw_unt p hp hps
+    exact ⟨LocalEffect_to_ZlibInv_untouched_stream_range hok heff (hsw_old p hp).1 (hsw_old p hp).2
+      (hsw_off0 p hp) hsb hown hroG (fun ibw heq => ⟨(hwin ibw heq).1, (hwin ibw heq).2.1⟩),
+      hnot, fun ibw heq => (hwin ibw heq).2.2⟩
+  · obtain ⟨blk, hbm, _, _⟩ := (hgz_old gw hg).owned_heap b hb
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hgz_unt gw hg hpg b hb
+    exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
+
 /-! ## 3. Local-Effect `ContractSafe` Bridges -/
+
+private theorem hmut_widen {P1 P2 P3 P4 P5 P6 P7 : Prop}
+    (h : P1 ∨ P2 ∨ P3 ∨ False ∨ P5 ∨ P6 ∨ P7) :
+    P1 ∨ P2 ∨ P3 ∨ P4 ∨ P5 ∨ P6 ∨ P7 := by
+  rcases h with h | h | h | h | h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · cases h
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))
 
 /-- Lift a non-variadic API body proof returning `OSLocalEffect` + updated `ZlibInv` + `c.post`
 into `Zlib.Spec.ContractSafe` via `ZlibInv_to_ContractSafe`. -/
@@ -778,11 +1238,7 @@ theorem LocalCall_to_ContractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
         (prog.fnStatics fn.name ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) →
       Zlib.Proof.WPSafe prog Zlib.Spec.zlibPointerConfig ext
@@ -792,27 +1248,31 @@ theorem LocalCall_to_ContractSafe
             (∀ b, (m.blocks b).isSome = true →
               (TouchesBlock mr b ∨ mb b ∨ freed b) →
               owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-              userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+              False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
             (∀ b, alloced b → owned' b) ∧
             OwnedFresh m owned owned' ∧
             c.post prog.tags owned v m args ret m' v' ∧
             ZlibInv prog gEnv m0 os0 v' owned' m' os')
         (.running (.stmt fn.body) callEnv callBlks m1 os
-          (.callFrame gEnv [] fn.retTy fn.body [] .returnVal (.stop protoRetTy)))) :
+          (.callFrame gEnv [] fn.retTy fn.body [] .returnVal (.stop protoRetTy))))
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe hfn hname hnonvar hproto hptys hsimple ?_
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
   refine Zlib.Proof.WPSafe.mono ?_ (hbody v owned m os args base callEnv callBlks m1
     hInv hpre hawt hargDisj hmodStream hpush)
   intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩
-  refine ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+  refine ⟨owned', v', hpost,
+    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+      (fun _ _ _ _ hm => absurd hm hnotMulti),
+    hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
     ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
   refine OSLocalEffect.to_framePreserved heff ?_ ?_
   · intro b hsome hna
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro htr; exact hna (hmut_ok b hsome (Or.inl htr))
-    · intro hmb; exact hna (hmut_ok b hsome (Or.inr (Or.inl hmb)))
-    · intro hfr; exact hna (hmut_ok b hsome (Or.inr (Or.inr hfr)))
+    · intro htr; exact hna (hmut_widen (hmut_ok b hsome (Or.inl htr)))
+    · intro hmb; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inl hmb))))
+    · intro hfr; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inr hfr))))
     · intro herr; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr)))))
     · intro hstr; exfalso; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr))))))
   · intro b _ hna ha
@@ -835,11 +1295,7 @@ theorem LocalCall_to_ContractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip (args.take fn.params.length))
         (prog.fnStatics fn.name ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) →
       Zlib.Proof.WPSafe prog Zlib.Spec.zlibPointerConfig ext
@@ -849,27 +1305,31 @@ theorem LocalCall_to_ContractSafe_variadic
             (∀ b, (m.blocks b).isSome = true →
               (TouchesBlock mr b ∨ mb b ∨ freed b) →
               owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-              userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+              False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
             (∀ b, alloced b → owned' b) ∧
             OwnedFresh m owned owned' ∧
             c.post prog.tags owned v m args ret m' v' ∧
             ZlibInv prog gEnv m0 os0 v' owned' m' os')
         (.running (.stmt fn.body) callEnv callBlks m1 os
-          (.callFrame gEnv [] fn.retTy fn.body [] .returnVal (.stop protoRetTy)))) :
+          (.callFrame gEnv [] fn.retTy fn.body [] .returnVal (.stop protoRetTy))))
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe_variadic hfn hname hvar hproto hptys hsimple ?_
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
   refine Zlib.Proof.WPSafe.mono ?_ (hbody v owned m os args base callEnv callBlks m1
     hInv hpre hawt hargDisj hmodStream hpush)
   intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩
-  refine ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+  refine ⟨owned', v', hpost,
+    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+      (fun _ _ _ _ hm => absurd hm hnotMulti),
+    hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
     ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
   refine OSLocalEffect.to_framePreserved heff ?_ ?_
   · intro b hsome hna
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro htr; exact hna (hmut_ok b hsome (Or.inl htr))
-    · intro hmb; exact hna (hmut_ok b hsome (Or.inr (Or.inl hmb)))
-    · intro hfr; exact hna (hmut_ok b hsome (Or.inr (Or.inr hfr)))
+    · intro htr; exact hna (hmut_widen (hmut_ok b hsome (Or.inl htr)))
+    · intro hmb; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inl hmb))))
+    · intro hfr; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inr hfr))))
     · intro herr; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr)))))
     · intro hstr; exfalso; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr))))))
   · intro b _ hna ha
@@ -901,22 +1361,14 @@ theorem LocalCallSpec_to_ContractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       Pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       Post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -926,25 +1378,29 @@ theorem LocalCallSpec_to_ContractSafe
           (∀ b, (m.blocks b).isSome = true →
             (TouchesBlock mr b ∨ mb b ∨ freed b) →
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
           OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
-          ZlibInv prog gEnv m0 os0 v' owned' m' os') :
+          ZlibInv prog gEnv m0 os0 v' owned' m' os')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine CallSafeSpec.to_contractSafe hfn hname hnonvar hproto hptys hsimple hspec hpreImp ?_
   intro v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpost
   obtain ⟨cv, hcv, mr, mb, alloced, freed, owned', v', heff,
     hmut_ok, hown_alloc, hownf, hcp, hInv'⟩ :=
     hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpost
-  refine ⟨cv, hcv, owned', v', hcp, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+  refine ⟨cv, hcv, owned', v', hcp,
+    OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+      (fun _ _ _ _ hm => absurd hm hnotMulti),
+    hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
     ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
   refine OSLocalEffect.to_framePreserved heff ?_ ?_
   · intro b hsome hna
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro htr; exact hna (hmut_ok b hsome (Or.inl htr))
-    · intro hmb; exact hna (hmut_ok b hsome (Or.inr (Or.inl hmb)))
-    · intro hfr; exact hna (hmut_ok b hsome (Or.inr (Or.inr hfr)))
+    · intro htr; exact hna (hmut_widen (hmut_ok b hsome (Or.inl htr)))
+    · intro hmb; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inl hmb))))
+    · intro hfr; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inr hfr))))
     · intro herr; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr)))))
     · intro hstr; exfalso; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr))))))
   · intro b _ hna ha
@@ -1093,22 +1549,14 @@ theorem vcCallSafeSpec_to_ContractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1118,11 +1566,12 @@ theorem vcCallSafeSpec_to_ContractSafe
           (∀ b, (m.blocks b).isSome = true →
             (TouchesBlock mr b ∨ mb b ∨ freed b) →
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
           OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
-          ZlibInv prog gEnv m0 os0 v' owned' m' os') :
+          ZlibInv prog gEnv m0 os0 v' owned' m' os')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe hfn hname hnonvar hproto hptys hsimple ?_
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
@@ -1142,6 +1591,11 @@ theorem vcCallSafeSpec_to_ContractSafe
   let Q_ret : Val → Mem → OSState → Prop := fun ret m' os' =>
     ∃ owned' v',
       c.post prog.tags owned v m args ret m' v' ∧
+      (∀ key k, (key, k) ∈ v.streams →
+        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
       ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
       OwnedFresh m owned owned' ∧
       OSStepPreserved m os os' ∧
@@ -1160,14 +1614,17 @@ theorem vcCallSafeSpec_to_ContractSafe
       hmut_ok, hown_alloc, hownf, hcp, hInv'⟩ :=
       hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpo
     have hq_ok : Q_ret cv m' os' := by
-      refine ⟨owned', v', hcp, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+      refine ⟨owned', v', hcp,
+        OSLocalEffect.nonTarget_stream_readBytes_eq hInv heff hownf hmut_ok hmodStream
+          (fun _ _ _ _ hm => absurd hm hnotMulti),
+        hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
         ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
       refine OSLocalEffect.to_framePreserved heff ?_ ?_
       · intro b hsome hna
         refine ⟨?_, ?_, ?_, ?_, ?_⟩
-        · intro htr; exact hna (hmut_ok b hsome (Or.inl htr))
-        · intro hmb; exact hna (hmut_ok b hsome (Or.inr (Or.inl hmb)))
-        · intro hfr; exact hna (hmut_ok b hsome (Or.inr (Or.inr hfr)))
+        · intro htr; exact hna (hmut_widen (hmut_ok b hsome (Or.inl htr)))
+        · intro hmb; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inl hmb))))
+        · intro hfr; exact hna (hmut_widen (hmut_ok b hsome (Or.inr (Or.inr hfr))))
         · intro herr; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl herr)))))
         · intro hstr; exfalso; exact hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hstr))))))
       · intro b _ hna ha
@@ -1211,22 +1668,14 @@ theorem _root_.VCGen.CallSafeSpec.to_contractSafe_local
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1236,14 +1685,15 @@ theorem _root_.VCGen.CallSafeSpec.to_contractSafe_local
           (∀ b, (m.blocks b).isSome = true →
             (TouchesBlock mr b ∨ mb b ∨ freed b) →
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
           OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
-          ZlibInv prog gEnv m0 os0 v' owned' m' os') :
+          ZlibInv prog gEnv m0 os0 v' owned' m' os')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c :=
   vcCallSafeSpec_to_ContractSafe hfn hname hnonvar hproto hptys hsimple hspec hsym_eq hvar_eq
-    hret_eq hpty_eq hpreImp hpostImp
+    hret_eq hpty_eq hpreImp hpostImp hnotMulti
 
 /-- Lift a terminating non-variadic `VCGen.CallSpec` (e.g., from
 `CallSpec.of_vcFn_local`) directly into `Zlib.Spec.ContractSafe` with `OSLocalEffect` framing. -/
@@ -1268,22 +1718,14 @@ theorem vcCallSpec_to_ContractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1293,14 +1735,15 @@ theorem vcCallSpec_to_ContractSafe
           (∀ b, (m.blocks b).isSome = true →
             (TouchesBlock mr b ∨ mb b ∨ freed b) →
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
           OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
-          ZlibInv prog gEnv m0 os0 v' owned' m' os') :
+          ZlibInv prog gEnv m0 os0 v' owned' m' os')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c :=
   vcCallSafeSpec_to_ContractSafe hfn hname hnonvar hproto hptys hsimple hspec.toSafeSpec
-    hsym_eq hvar_eq hret_eq hpty_eq hpreImp hpostImp
+    hsym_eq hvar_eq hret_eq hpty_eq hpreImp hpostImp hnotMulti
 
 /-- Dot-notation alias for `vcCallSpec_to_ContractSafe`. -/
 theorem _root_.VCGen.CallSpec.to_contractSafe_local
@@ -1324,22 +1767,14 @@ theorem _root_.VCGen.CallSpec.to_contractSafe_local
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-        (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-         | _ => false) ∧
-        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+      Zlib.Spec.StreamCallGuard prog.tags owned v m c args →
       hspec.post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1349,14 +1784,15 @@ theorem _root_.VCGen.CallSpec.to_contractSafe_local
           (∀ b, (m.blocks b).isSome = true →
             (TouchesBlock mr b ∨ mb b ∨ freed b) →
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
           OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
-          ZlibInv prog gEnv m0 os0 v' owned' m' os') :
+          ZlibInv prog gEnv m0 os0 v' owned' m' os')
+    (hnotMulti : c.fnName ∉ streamMultiOps := by decide) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c :=
   vcCallSpec_to_ContractSafe hfn hname hnonvar hproto hptys hsimple hspec hsym_eq hvar_eq
-    hret_eq hpty_eq hpreImp hpostImp
+    hret_eq hpty_eq hpreImp hpostImp hnotMulti
 
 /-! ## 4. `SafeUserCallbacks` `CallSafeSpec` Wrappers (`in_func`, `out_func`) -/
 

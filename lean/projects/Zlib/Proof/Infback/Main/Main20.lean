@@ -18,12 +18,14 @@ noncomputable def ibMkCtx {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsafe : SafeUserCallbacksIn prog.tags m0 v owned userWrite userIn userExt)
     (hdisj_ow : DisjointSets owned userWrite) (hdisj_iw : DisjointSets userIn userWrite)
     (hcell : InCellMeta userExt) (hheap : HeapStable userExt)
-    (sb : BlockId) (ibw : InflateBackWitness)
-    (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hsb_not_own : ¬ owned sb)
-    (hsb_tc : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
-    (hibw : InflateBackInv prog.tags m (.ptr sb 0) ibw)
-    (hnowin : ∀ k, (ibw.winBid, k) ∉ v.streams)
-    (hnext0 : ∀ b, PtrBlock ((readField? prog.tags m (.ptr sb 0) "z_stream_s" "next_in").getD .null) = some b →
+    (sb : BlockId) (soff : Int64) (ibw : InflateBackWitness)
+    (hhas : ((sb, soff), .inflateBack) ∈ v.streams)
+    (hsb_unique : ∀ key k, (key, k) ∈ v.streams → key.1 = sb → key = (sb, soff))
+    (hown_st : owned ibw.stBid) (hsb_not_own : ¬ owned sb)
+    (hsb_tc : TypedCell prog.tags m (.ptr sb soff) (.structTy "z_stream_s"))
+    (hibw : InflateBackInv prog.tags m (.ptr sb soff) ibw)
+    (hnowin : ∀ key k, (key, k) ∈ v.streams → key.1 ≠ ibw.winBid)
+    (hnext0 : ∀ b, PtrBlock ((readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in").getD .null) = some b →
       ¬ userWrite b)
     (inSym outSym : String) (inDesc outDesc : Val)
     (hin_nfn : prog.fns inSym = none) (hin_nl : inSym ≠ "LSEEK") (hin_nstd : isStdLibcSym inSym = false)
@@ -52,8 +54,10 @@ noncomputable def ibMkCtx {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   hin_cell := hcell
   hheap := hheap
   sb := sb
+  soff := soff
   ibw := ibw
   hhas := hhas
+  hsb_unique := hsb_unique
   hown_st := hown_st
   hsb_not_own := hsb_not_own
   hsb_tc := hsb_tc

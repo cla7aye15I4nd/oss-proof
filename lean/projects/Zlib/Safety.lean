@@ -39,11 +39,11 @@ def ClientFrame (tags : TypeEnv) (m0 : Mem) (v : ClientView) (owned : BlockSet)
   os'.errnoBlk = os.errnoBlk ∧
   os'.strerrorBlk = os.strerrorBlk ∧
   (∀ b, LibProtected m0 owned os m b → m'.blocks b = m.blocks b) ∧
-  ∀ b k, (b, k) ∈ v.streams →
+  ∀ key k, (key, k) ∈ v.streams →
     (∀ f ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
-      readField? tags m' (.ptr b 0) "z_stream_s" f = readField? tags m (.ptr b 0) "z_stream_s" f) ∧
+      readField? tags m' (.ptr key.1 key.2) "z_stream_s" f = readField? tags m (.ptr key.1 key.2) "z_stream_s" f) ∧
     (k = .inflateBack →
-      let st := (readField? tags m (.ptr b 0) "z_stream_s" "state").getD .null
+      let st := (readField? tags m (.ptr key.1 key.2) "z_stream_s" "state").getD .null
       let win := (readField? tags m st "inflate_state" "window").getD .null
       let wsz := (readNatField? tags m st "inflate_state" "wsize").getD 0
       Writable m' win wsz)
@@ -58,9 +58,9 @@ def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
       os'.errnoBlk = os.errnoBlk ∧
       os'.strerrorBlk = os.strerrorBlk ∧
       FramePreserved m m' (fun b =>
-        ¬ LibProtected m0 owned os m b ∧ (∀ k, (b, k) ∉ v.streams) ∧
-        (∀ sb, (sb, .inflateBack) ∈ v.streams →
-          PtrBlock ((readField? tags m ((readField? tags m (.ptr sb 0) "z_stream_s" "state").getD .null)
+        ¬ LibProtected m0 owned os m b ∧ (∀ key k, (key, k) ∈ v.streams → key.1 ≠ b) ∧
+        (∀ key, (key, .inflateBack) ∈ v.streams →
+          PtrBlock ((readField? tags m ((readField? tags m (.ptr key.1 key.2) "z_stream_s" "state").getD .null)
             "inflate_state" "window").getD .null) ≠ some b) ∧
         (userWrite b ∨ (args.length = 2 ∧ userIn b) ∨ (∃ op noff, args = [op, .ptr b noff]))) ∧
       NoHeapLeak m m' owned ∧
@@ -69,9 +69,9 @@ def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
         ∃ avail : BitVec 32, ret = .int .u32 avail ∧
           (avail.toNat = 0 ∨ ∃ bs pb po, m'.readBytes nb noff 8 = some bs ∧
             Mem.decodePtr bs = some (.ptr pb po) ∧ Readable m' (.ptr pb po) avail.toNat ∧
-            ¬ LibProtected m0 owned os m' pb ∧ (∀ k, (pb, k) ∉ v.streams) ∧
-            (∀ sb, (sb, .inflateBack) ∈ v.streams →
-              PtrBlock ((readField? tags m' ((readField? tags m' (.ptr sb 0) "z_stream_s" "state").getD .null)
+            ¬ LibProtected m0 owned os m' pb ∧ (∀ key k, (key, k) ∈ v.streams → key.1 ≠ pb) ∧
+            (∀ key, (key, .inflateBack) ∈ v.streams →
+              PtrBlock ((readField? tags m' ((readField? tags m' (.ptr key.1 key.2) "z_stream_s" "state").getD .null)
                 "inflate_state" "window").getD .null) ≠ some pb) ∧
             (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack) ∧
             userIn pb) ∧
@@ -95,63 +95,56 @@ def ArgsWellTyped (prog : Prog) (paramTys : List CTy) (variadic : Bool) (args : 
     | .fnPtr _ _ _, some (.fnPtr sym) =>
         prog.fns sym = none ∧ sym ≠ "LSEEK" ∧ isStdLibcSym sym = false
     | _, _ => True
+/-- Protect every non-target registered stream from the call's writable footprint. -/
+def StreamCallGuard (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (c : FnContract ClientView) (args : List Val) : Prop :=
+  ∀ key k, (key, k) ∈ v.streams → c.modSet tags owned v m args key.1 →
+    (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual = .structTy "z_stream_s" | _ => False) ∧
+    (args[0]? = some (.ptr key.1 key.2) ∨ ∃ target, args[0]? = some target ∧
+      SeparatedSlices target (sizeofTy tags (.structTy "z_stream_s")) (.ptr key.1 key.2) (sizeofTy tags (.structTy "z_stream_s")) ∧
+      c.fnName ∈ ["deflateInit_", "deflateInit2_", "deflateReset", "deflateResetKeep", "deflateSetDictionary",
+        "deflateEnd", "deflateCopy", "deflate", "deflateParams", "inflateInit_", "inflateInit2_", "inflateReset",
+        "inflateReset2", "inflateResetKeep", "inflateSetDictionary", "inflateSync", "inflateEnd", "inflateCopy",
+        "inflate", "inflateBackInit_", "inflateBackEnd"] ∧
+      (c.fnName ∈ ["deflate", "deflateParams", "inflate"] →
+        readNatField? tags m target "z_stream_s" "avail_out" = some 0 ∨
+        PtrBlock ((readField? tags m target "z_stream_s" "next_out").getD .null) ≠ some key.1) ∧
+      (c.fnName = "inflate" →
+        let st := (readField? tags m target "z_stream_s" "state").getD .null
+        let hd := (readField? tags m st "inflate_state" "head").getD .null
+        ∀ p ∈ [hd, (readField? tags m hd "gz_header_s" "extra").getD .null,
+          (readField? tags m hd "gz_header_s" "name").getD .null,
+          (readField? tags m hd "gz_header_s" "comment").getD .null], PtrBlock p ≠ some key.1))
+/-- Safety, bounded termination, frame, and leak-freedom obligations for one call. -/
+def ContractCallSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
+    (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView)
+    (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) (args : List Val) (s0 : RunState) : Prop :=
+  c.pre prog.tags owned v m args → ArgsWellTyped prog c.paramTys c.variadic args →
+  (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+  StreamCallGuard prog.tags owned v m c args → callState prog gEnv m os c.fnName args = some s0 →
+  Safe prog zlibPointerConfig ext s0 ∧
+  (os.readBudget.isSome → TerminatesSafely prog zlibPointerConfig ext s0) ∧
+  (∀ ret m' os', Star (Step prog zlibPointerConfig ext) s0 (.returned ret m' os') →
+    ∃ owned' v',
+      c.post prog.tags owned v m args ret m' v' ∧
+      (∀ key k, (key, k) ∈ v.streams →
+        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
+      Inv v' owned' m' os' ∧ OwnedFresh m owned owned' ∧ OSStepPreserved m os os' ∧
+      FramePreserved m m' (fun b =>
+        owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
+        userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+      NoHeapLeak m m' owned' ∧ (v'.isEmpty → ∀ b, ¬ owned' b))
 /-- Safety, bounded termination, frame, and leak-freedom obligations for one Verus contract `c`. -/
 def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
-    (Inv : ClientView → BlockSet → Mem → OSState → Prop)
-    (userWrite : BlockSet) (c : FnContract ClientView) : Prop :=
-  ∀ v owned m os args s0,
-    Inv v owned m os →
-    c.pre prog.tags owned v m args →
-    ArgsWellTyped prog c.paramTys c.variadic args →
-    (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-    (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-      (match c.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧
-      args[0]?.bind PtrBlock = some b) →
-    callState prog gEnv m os c.fnName args = some s0 →
-    Safe prog zlibPointerConfig ext s0 ∧
-    (os.readBudget.isSome → TerminatesSafely prog zlibPointerConfig ext s0) ∧
-    (∀ ret m' os', Star (Step prog zlibPointerConfig ext) s0 (.returned ret m' os') →
-      ∃ owned' v',
-        c.post prog.tags owned v m args ret m' v' ∧
-        Inv v' owned' m' os' ∧
-        OwnedFresh m owned owned' ∧
-        OSStepPreserved m os os' ∧
-        FramePreserved m m' (fun b =>
-          owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-          userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-        NoHeapLeak m m' owned' ∧
-        (v'.isEmpty → ∀ b, ¬ owned' b))
-/-- `ContractSafe` under a per-call client obligation `cb v owned m args`, evaluated at the actual client view, library-owned set, memory and arguments of the call. -/
+    (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView) : Prop :=
+  ∀ v owned m os args s0, Inv v owned m os → ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0
+/-- `ContractSafe` under a per-call client obligation `cb v owned m args`. -/
 def ContractSafeCb (cb : ClientView → BlockSet → Mem → List Val → Prop) (prog : Prog) (gEnv : Env) (ext : ExtHandler)
-    (Inv : ClientView → BlockSet → Mem → OSState → Prop)
-    (userWrite : BlockSet) (c : FnContract ClientView) : Prop :=
-  ∀ v owned m os args s0,
-    Inv v owned m os →
-    cb v owned m args →
-    c.pre prog.tags owned v m args →
-    ArgsWellTyped prog c.paramTys c.variadic args →
-    (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-    (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
-      (match c.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧
-      args[0]?.bind PtrBlock = some b) →
-    callState prog gEnv m os c.fnName args = some s0 →
-    Safe prog zlibPointerConfig ext s0 ∧
-    (os.readBudget.isSome → TerminatesSafely prog zlibPointerConfig ext s0) ∧
-    (∀ ret m' os', Star (Step prog zlibPointerConfig ext) s0 (.returned ret m' os') →
-      ∃ owned' v',
-        c.post prog.tags owned v m args ret m' v' ∧
-        Inv v' owned' m' os' ∧
-        OwnedFresh m owned owned' ∧
-        OSStepPreserved m os os' ∧
-        FramePreserved m m' (fun b =>
-          owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
-          userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
-        NoHeapLeak m m' owned' ∧
-        (v'.isEmpty → ∀ b, ¬ owned' b))
+    (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView) : Prop :=
+  ∀ v owned m os args s0, Inv v owned m os → cb v owned m args →
+    ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0
 /-- Top-level whole-library safety claim across all 86 Verus-contracted public `zlib.h` APIs. -/
 def Goal.libz_safety : Prop :=
   ∀ globBase staticBase strBase errnoBase prog gEnv m0 os0,

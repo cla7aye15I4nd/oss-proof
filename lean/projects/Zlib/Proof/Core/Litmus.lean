@@ -36,7 +36,7 @@ private theorem streamAllocationUnowned {tags : TypeEnv} {owned : BlockSet} {v :
     (off : Int64) : DisjointFrom (.ptr b off) owned := by
   rcases alive with impossible | h
   · cases impossible
-  · exact h.2.2.2
+  · exact h.2.2
 
 /-- Two result pointers may designate the same integer immediately after an active stream. -/
 theorem deflatePendingSharedResult {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
@@ -463,8 +463,8 @@ theorem litmus_deflate_pipeline
     (initLibz_fnProto hinit (by decide) (by rfl))
   have hPreInit : Zlib.Deflate.deflateInit__contract.pre prog.tags (fun _ => False) ClientView.empty m1 argsInit := by
     dsimp [Zlib.Deflate.deflateInit__contract, argsInit]
-    refine ⟨Or.inr ⟨⟨strmBid, rfl⟩, hstrm_tc, fun _ _ h => h, ?_, hzalloc, hzfree⟩, Or.inr hver_cs⟩
-    intro k ⟨_, _, hmem⟩; cases hmem
+    refine ⟨Or.inr ⟨hstrm_tc, fun _ _ h => h, ?_, hzalloc, hzfree⟩, Or.inr hver_cs⟩
+    intro _ hmem; cases hmem
   have hAwtInit : ArgsWellTyped prog Zlib.Deflate.deflateInit__contract.paramTys
       Zlib.Deflate.deflateInit__contract.variadic argsInit := by
     refine ⟨rfl, ?_, ?_⟩
@@ -484,11 +484,11 @@ theorem litmus_deflate_pipeline
     hInv1 hPreInit hAwtInit hDisjInit (fun _ _ hm => nomatch hm) hsInit
   refine ⟨sInit, hsInit, hCS1.1, hCS1.2.1 hbud1, ?_⟩
   intro m2 os2 hstar1
-  obtain ⟨owned1, v1, hPost1, hInv2, hOwnF1, hOSS1, hFr1, _, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
+  obtain ⟨owned1, v1, hPost1, _, hInv2, hOwnF1, hOSS1, hFr1, _, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
   have hbud2 : os2.readBudget.isSome = true := hOSS1.2.1 hbud1
   dsimp [Zlib.Deflate.deflateInit__contract, argsInit] at hPost1
   rcases hPost1 with ⟨hv1_eq, hInitOr⟩
-  have hv1_s : v1 = { streams := [(strmBid, .deflate)], gzFiles := [] } := by
+  have hv1_s : v1 = { streams := [((strmBid, 0), .deflate)], gzFiles := [] } := by
     have h0 : (Int32.ofBitVec 0#IntKind.i32.bits == 0) = true := by decide
     rw [h0] at hv1_eq; exact hv1_eq
   have hInitPost : StreamInitPost prog.tags m1 m2 strm true :=
@@ -531,7 +531,7 @@ theorem litmus_deflate_pipeline
         · simp [hm0_strm] at hm0s
         · rw [hs2] at hgb; injection hgb with h; subst h; rw [hsp2] at hgp; cases hgp
       · exact hm2'_other b hb_eq
-    · intro b k hmem
+    · intro key k hmem
       rw [hv1_s] at hmem
       simp only [List.mem_singleton, Prod.mk.injEq] at hmem
       rcases hmem with ⟨rfl, rfl⟩
@@ -554,10 +554,10 @@ theorem litmus_deflate_pipeline
     (readNatField_of_readField_eq (hpres_flds "total_in" (by simp))).trans hti_m2
   have hto_m2' : readNatField? prog.tags m2' strm "z_stream_s" "total_out" = some 0 :=
     (readNatField_of_readField_eq (hpres_flds "total_out" (by simp))).trans hto_m2
-  have hHas1 : v1.hasStream strm .deflate := ⟨strmBid, rfl, by rw [hv1_s]; simp⟩
+  have hHas1 : v1.hasStream strm .deflate := ⟨strmBid, 0, rfl, by rw [hv1_s]; simp⟩
   have hPreDef1 : Zlib.Deflate.deflate_contract.pre prog.tags owned1 v1 m2' [strm, .int .i32 0] := by
     dsimp [Zlib.Deflate.deflate_contract]
-    refine ⟨Or.inr ⟨⟨strmBid, rfl⟩, hHas1, htc2',
+    refine ⟨Or.inr ⟨hHas1, htc2',
       disjointFrom_of_ptrBlock rfl hno_strm1, ⟨0, hti_m2'⟩, ⟨0, hto_m2'⟩,
       inBuf, inLen, outBuf, outLen, hnIn2', havIn2', hnOut2', havOut2',
       Or.inr ⟨readable_congr_block (hin_m2'.trans hin_b.symm) hin_rd.2,
@@ -581,21 +581,17 @@ theorem litmus_deflate_pipeline
     rcases ha with rfl | rfl
     · exact hDisjStrm2'
     · intro _ h; cases h
-  have hModDef1 : ∀ b k, (b, k) ∈ v1.streams →
-      Zlib.Deflate.deflate_contract.modSet prog.tags owned1 v1 m2' [strm, .int .i32 0] b →
-      (match Zlib.Deflate.deflate_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧ [strm, Val.int .i32 0][0]?.bind PtrBlock = some b := by
-    intro b k hmem _
+  have hModDef1 : StreamCallGuard prog.tags owned1 v1 m2' Zlib.Deflate.deflate_contract [strm, .int .i32 0] := by
+    intro key k hmem _
     rw [hv1_s] at hmem
     simp only [List.mem_singleton, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl⟩
   have hCS2 := hContracts _ hMemDef v1 owned1 m2' os2 [strm, .int .i32 0] sDef1
     hInv2' hPreDef1 (hAwtDef 0) hDisjDef1 hModDef1 hsDef1
   refine ⟨sDef1, hsDef1, hCS2.1, hCS2.2.1 hbud2, ?_⟩
   intro ret2 m3 os3 hstar2
-  obtain ⟨owned2, v2, hPost2, hInv3, hOwnF2, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
+  obtain ⟨owned2, v2, hPost2, _, hInv3, hOwnF2, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
   have hbud3 : os3.readBudget.isSome = true := hOSS2.2.1 hbud2
   have hv2_and_step : v2 = v1 ∧ StreamStepPost prog.tags m2' m3 strm true := by
     dsimp [Zlib.Deflate.deflate_contract] at hPost2
@@ -639,7 +635,7 @@ theorem litmus_deflate_pipeline
     (fnName := "deflate") (args := [strm, .int .i32 4]) (initLibz_fnProto hinit (by decide) (by rfl))
   have hPreDef2 : Zlib.Deflate.deflate_contract.pre prog.tags owned2 v1 m3 [strm, .int .i32 4] := by
     dsimp [Zlib.Deflate.deflate_contract]
-    refine ⟨Or.inr ⟨⟨strmBid, rfl⟩, hHas1, htc3,
+    refine ⟨Or.inr ⟨hHas1, htc3,
       disjointFrom_of_ptrBlock rfl hno_strm2, ⟨ti3, hti3⟩, ⟨to3, hto3⟩,
       nIn3, avIn3, nOut3, avOut3, hnIn3, havIn3, hnOut3, havOut3,
       hrdIn3.imp id (fun hr => ⟨hr, disjointFrom_of_ptrBlock hpbIn3
@@ -667,21 +663,17 @@ theorem litmus_deflate_pipeline
     rcases ha with rfl | rfl
     · exact hDisjStrm3
     · intro _ h; cases h
-  have hModDef2 : ∀ b k, (b, k) ∈ v1.streams →
-      Zlib.Deflate.deflate_contract.modSet prog.tags owned2 v1 m3 [strm, .int .i32 4] b →
-      (match Zlib.Deflate.deflate_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧ [strm, Val.int .i32 4][0]?.bind PtrBlock = some b := by
-    intro b k hmem _
+  have hModDef2 : StreamCallGuard prog.tags owned2 v1 m3 Zlib.Deflate.deflate_contract [strm, .int .i32 4] := by
+    intro key k hmem _
     rw [hv1_s] at hmem
     simp only [List.mem_singleton, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl⟩
   have hCS3 := hContracts _ hMemDef v1 owned2 m3 os3 [strm, .int .i32 4] sDef2
     hInv3 hPreDef2 (hAwtDef 4) hDisjDef2 hModDef2 hsDef2
   refine ⟨sDef2, hsDef2, hCS3.1, hCS3.2.1 hbud3, ?_⟩
   intro ret3 m4 os4 hstar3
-  obtain ⟨owned3, v3, hPost3, hInv4, hOwnF3, hOSS3, hFr3, _, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
+  obtain ⟨owned3, v3, hPost3, _, hInv4, hOwnF3, hOSS3, hFr3, _, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
   have hbud4 : os4.readBudget.isSome = true := hOSS3.2.1 hbud3
   have hv3_and_step : v3 = v1 ∧ StreamStepPost prog.tags m3 m4 strm true := by
     dsimp [Zlib.Deflate.deflate_contract] at hPost3
@@ -714,7 +706,7 @@ theorem litmus_deflate_pipeline
   obtain ⟨sEnd, hsEnd⟩ := callState_exists_of_proto (gEnv := gEnv) (m := m4) (os := os4)
     (fnName := "deflateEnd") (args := [strm]) (initLibz_fnProto hinit (by decide) (by rfl))
   have hPreEnd : Zlib.Deflate.deflateEnd_contract.pre prog.tags owned3 v1 m4 [strm] :=
-    Or.inr ⟨⟨strmBid, rfl⟩, hHas1, htc4, disjointFrom_of_ptrBlock rfl hno_strm3⟩
+    Or.inr ⟨hHas1, htc4, disjointFrom_of_ptrBlock rfl hno_strm3⟩
   have hAwtEnd : ArgsWellTyped prog Zlib.Deflate.deflateEnd_contract.paramTys
       Zlib.Deflate.deflateEnd_contract.variadic [strm] := by
     refine ⟨rfl, ?_, ?_⟩
@@ -723,21 +715,17 @@ theorem litmus_deflate_pipeline
   obtain ⟨hDisjStrm4, _⟩ := disjoint_errno_str_of_typedCell hInvObs hInv4 htc4 hne_err.1
   have hDisjEnd : ∀ a ∈ [strm], DisjointFrom a (fun b => b = os4.errnoBlk ∨ os4.strerrorBlk = some b) := by
     intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact hDisjStrm4
-  have hModEnd : ∀ b k, (b, k) ∈ v1.streams →
-      Zlib.Deflate.deflateEnd_contract.modSet prog.tags owned3 v1 m4 [strm] b →
-      (match Zlib.Deflate.deflateEnd_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧ [strm][0]?.bind PtrBlock = some b := by
-    intro b k hmem _
+  have hModEnd : StreamCallGuard prog.tags owned3 v1 m4 Zlib.Deflate.deflateEnd_contract [strm] := by
+    intro key k hmem _
     rw [hv1_s] at hmem
     simp only [List.mem_singleton, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl⟩
   have hCS4 := hContracts _ hMemEnd v1 owned3 m4 os4 [strm] sEnd
     hInv4 hPreEnd hAwtEnd hDisjEnd hModEnd hsEnd
   refine ⟨sEnd, hsEnd, hCS4.1, hCS4.2.1 hbud4, ?_⟩
   intro m5 os5 hstar4
-  obtain ⟨owned5, v5, hPost4, _, hOwnF4, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
+  obtain ⟨owned5, v5, hPost4, _, _, hOwnF4, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
     hCS4.2.2 (.int .i32 0) m5 os5 hstar4
   dsimp [Zlib.Deflate.deflateEnd_contract] at hPost4
   have hv5_s : v5 = v1.removeStream strm := by
@@ -745,7 +733,7 @@ theorem litmus_deflate_pipeline
     rw [h0] at hPost4; exact hPost4
   have hv5_empty : v5.isEmpty := by
     rw [hv5_s, hv1_s]
-    simp [ClientView.removeStream, ClientView.isEmpty, PtrBlock, strm]
+    simp [ClientView.removeStream, ClientView.isEmpty, strm]
   have hin_m5 : m5.blocks inBid = some inBlk :=
     stack_frame_preserved hInvObs hInv4 hOwnF4 hOSS4 hFr4 hin_m4 (Or.inl hin_k) hno_in3
       (by simp [Zlib.Deflate.deflateEnd_contract, writes, PtrBlock, strm]; exact hdistinct.1)
@@ -846,8 +834,8 @@ theorem litmus_inflate_pipeline
     (initLibz_fnProto hinit (by decide) (by rfl))
   have hPreInit : Zlib.Inflate.inflateInit__contract.pre prog.tags (fun _ => False) ClientView.empty m1 argsInit := by
     dsimp [Zlib.Inflate.inflateInit__contract, argsInit]
-    refine ⟨Or.inr ⟨⟨strmBid, rfl⟩, hstrm_tc, fun _ _ h => h, ?_, hzalloc, hzfree⟩, Or.inr hver_cs⟩
-    intro k ⟨_, _, hmem⟩; cases hmem
+    refine ⟨Or.inr ⟨hstrm_tc, fun _ _ h => h, ?_, hzalloc, hzfree⟩, Or.inr hver_cs⟩
+    intro _ hmem; cases hmem
   have hAwtInit : ArgsWellTyped prog Zlib.Inflate.inflateInit__contract.paramTys
       Zlib.Inflate.inflateInit__contract.variadic argsInit := by
     refine ⟨rfl, ?_, ?_⟩
@@ -865,11 +853,11 @@ theorem litmus_inflate_pipeline
     hInv1 hPreInit hAwtInit hDisjInit (fun _ _ hm => nomatch hm) hsInit
   refine ⟨sInit, hsInit, hCS1.1, hCS1.2.1 hbud1, ?_⟩
   intro m2 os2 hstar1
-  obtain ⟨owned1, v1, hPost1, hInv2, hOwnF1, hOSS1, hFr1, _, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
+  obtain ⟨owned1, v1, hPost1, _, hInv2, hOwnF1, hOSS1, hFr1, _, _⟩ := hCS1.2.2 (.int .i32 0) m2 os2 hstar1
   have hbud2 : os2.readBudget.isSome = true := hOSS1.2.1 hbud1
   dsimp [Zlib.Inflate.inflateInit__contract, argsInit] at hPost1
   rcases hPost1 with ⟨hv1_eq, hInitOr⟩
-  have hv1_s : v1 = { streams := [(strmBid, .inflate)], gzFiles := [] } := by
+  have hv1_s : v1 = { streams := [((strmBid, 0), .inflate)], gzFiles := [] } := by
     have h0 : (Int32.ofBitVec 0#IntKind.i32.bits == 0) = true := by decide
     rw [h0] at hv1_eq; exact hv1_eq
   have hInitPost : StreamInitPost prog.tags m1 m2 strm false :=
@@ -911,7 +899,7 @@ theorem litmus_inflate_pipeline
         · simp [hm0_strm] at hm0s
         · rw [hs2] at hgb; injection hgb with h; subst h; rw [hsp2] at hgp; cases hgp
       · exact hm2'_other b hb_eq
-    · intro b k hmem
+    · intro key k hmem
       rw [hv1_s] at hmem
       simp only [List.mem_singleton, Prod.mk.injEq] at hmem
       rcases hmem with ⟨rfl, rfl⟩
@@ -934,10 +922,10 @@ theorem litmus_inflate_pipeline
     (readNatField_of_readField_eq (hpres_flds "total_in" (by simp))).trans hti_m2
   have hto_m2' : readNatField? prog.tags m2' strm "z_stream_s" "total_out" = some 0 :=
     (readNatField_of_readField_eq (hpres_flds "total_out" (by simp))).trans hto_m2
-  have hHas1 : v1.hasStream strm .inflate := ⟨strmBid, rfl, by rw [hv1_s]; simp⟩
+  have hHas1 : v1.hasStream strm .inflate := ⟨strmBid, 0, rfl, by rw [hv1_s]; simp⟩
   have hPreInf1 : Zlib.Inflate.inflate_contract.pre prog.tags owned1 v1 m2' [strm, .int .i32 0] := by
     dsimp [Zlib.Inflate.inflate_contract]
-    refine ⟨Or.inr ⟨⟨strmBid, rfl⟩, hHas1, htc2',
+    refine ⟨Or.inr ⟨hHas1, htc2',
       disjointFrom_of_ptrBlock rfl hno_strm1, ⟨0, hti_m2'⟩, ⟨0, hto_m2'⟩,
       inBuf, inLen, outBuf, outLen, hnIn2', havIn2', hnOut2', havOut2',
       Or.inr ⟨readable_congr_block (hin_m2'.trans hin_b.symm) hin_rd.2,
@@ -962,21 +950,17 @@ theorem litmus_inflate_pipeline
     rcases ha with rfl | rfl
     · exact hDisjStrm2'
     · intro _ h; cases h
-  have hModInf1 : ∀ b k, (b, k) ∈ v1.streams →
-      Zlib.Inflate.inflate_contract.modSet prog.tags owned1 v1 m2' [strm, .int .i32 0] b →
-      (match Zlib.Inflate.inflate_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧ [strm, Val.int .i32 0][0]?.bind PtrBlock = some b := by
-    intro b k hmem _
+  have hModInf1 : StreamCallGuard prog.tags owned1 v1 m2' Zlib.Inflate.inflate_contract [strm, .int .i32 0] := by
+    intro key k hmem _
     rw [hv1_s] at hmem
     simp only [List.mem_singleton, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl⟩
   have hCS2 := hContracts _ hMemInf v1 owned1 m2' os2 [strm, .int .i32 0] sInf1
     hInv2' hPreInf1 (hAwtInf 0) hDisjInf1 hModInf1 hsInf1
   refine ⟨sInf1, hsInf1, hCS2.1, hCS2.2.1 hbud2, ?_⟩
   intro ret2 m3 os3 hstar2
-  obtain ⟨owned2, v2, hPost2, hInv3, hOwnF2, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
+  obtain ⟨owned2, v2, hPost2, _, hInv3, hOwnF2, hOSS2, hFr2, _, _⟩ := hCS2.2.2 ret2 m3 os3 hstar2
   have hbud3 : os3.readBudget.isSome = true := hOSS2.2.1 hbud2
   have hv2_and_step : v2 = v1 ∧ StreamStepPost prog.tags m2' m3 strm false := by
     dsimp [Zlib.Inflate.inflate_contract] at hPost2
@@ -1022,7 +1006,7 @@ theorem litmus_inflate_pipeline
     (fnName := "inflate") (args := [strm, .int .i32 4]) (initLibz_fnProto hinit (by decide) (by rfl))
   have hPreInf2 : Zlib.Inflate.inflate_contract.pre prog.tags owned2 v1 m3 [strm, .int .i32 4] := by
     dsimp [Zlib.Inflate.inflate_contract]
-    refine ⟨Or.inr ⟨⟨strmBid, rfl⟩, hHas1, htc3,
+    refine ⟨Or.inr ⟨hHas1, htc3,
       disjointFrom_of_ptrBlock rfl hno_strm2, ⟨ti3, hti3⟩, ⟨to3, hto3⟩,
       nIn3, avIn3, nOut3, avOut3, hnIn3, havIn3, hnOut3, havOut3,
       hrdIn3.imp id (fun hr => ⟨hr, disjointFrom_of_ptrBlock hpbIn3
@@ -1057,21 +1041,17 @@ theorem litmus_inflate_pipeline
     rcases ha with rfl | rfl
     · exact hDisjStrm3
     · intro _ h; cases h
-  have hModInf2 : ∀ b k, (b, k) ∈ v1.streams →
-      Zlib.Inflate.inflate_contract.modSet prog.tags owned2 v1 m3 [strm, .int .i32 4] b →
-      (match Zlib.Inflate.inflate_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧ [strm, Val.int .i32 4][0]?.bind PtrBlock = some b := by
-    intro b k hmem _
+  have hModInf2 : StreamCallGuard prog.tags owned2 v1 m3 Zlib.Inflate.inflate_contract [strm, .int .i32 4] := by
+    intro key k hmem _
     rw [hv1_s] at hmem
     simp only [List.mem_singleton, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl⟩
   have hCS3 := hContracts _ hMemInf v1 owned2 m3 os3 [strm, .int .i32 4] sInf2
     hInv3 hPreInf2 (hAwtInf 4) hDisjInf2 hModInf2 hsInf2
   refine ⟨sInf2, hsInf2, hCS3.1, hCS3.2.1 hbud3, ?_⟩
   intro ret3 m4 os4 hstar3
-  obtain ⟨owned3, v3, hPost3, hInv4, hOwnF3, hOSS3, hFr3, _, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
+  obtain ⟨owned3, v3, hPost3, _, hInv4, hOwnF3, hOSS3, hFr3, _, _⟩ := hCS3.2.2 ret3 m4 os4 hstar3
   have hbud4 : os4.readBudget.isSome = true := hOSS3.2.1 hbud3
   have hv3_and_step : v3 = v1 ∧ StreamStepPost prog.tags m3 m4 strm false := by
     dsimp [Zlib.Inflate.inflate_contract] at hPost3
@@ -1106,7 +1086,7 @@ theorem litmus_inflate_pipeline
   obtain ⟨sEnd, hsEnd⟩ := callState_exists_of_proto (gEnv := gEnv) (m := m4) (os := os4)
     (fnName := "inflateEnd") (args := [strm]) (initLibz_fnProto hinit (by decide) (by rfl))
   have hPreEnd : Zlib.Inflate.inflateEnd_contract.pre prog.tags owned3 v1 m4 [strm] :=
-    Or.inr ⟨⟨strmBid, rfl⟩, hHas1, htc4, disjointFrom_of_ptrBlock rfl hno_strm3⟩
+    Or.inr ⟨hHas1, htc4, disjointFrom_of_ptrBlock rfl hno_strm3⟩
   have hAwtEnd : ArgsWellTyped prog Zlib.Inflate.inflateEnd_contract.paramTys
       Zlib.Inflate.inflateEnd_contract.variadic [strm] := by
     refine ⟨rfl, ?_, ?_⟩
@@ -1115,21 +1095,17 @@ theorem litmus_inflate_pipeline
   obtain ⟨hDisjStrm4, _⟩ := disjoint_errno_str_of_typedCell hInvObs hInv4 htc4 hne_err.1
   have hDisjEnd : ∀ a ∈ [strm], DisjointFrom a (fun b => b = os4.errnoBlk ∨ os4.strerrorBlk = some b) := by
     intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact hDisjStrm4
-  have hModEnd : ∀ b k, (b, k) ∈ v1.streams →
-      Zlib.Inflate.inflateEnd_contract.modSet prog.tags owned3 v1 m4 [strm] b →
-      (match Zlib.Inflate.inflateEnd_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧ [strm][0]?.bind PtrBlock = some b := by
-    intro b k hmem _
+  have hModEnd : StreamCallGuard prog.tags owned3 v1 m4 Zlib.Inflate.inflateEnd_contract [strm] := by
+    intro key k hmem _
     rw [hv1_s] at hmem
     simp only [List.mem_singleton, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl⟩
   have hCS4 := hContracts _ hMemEnd v1 owned3 m4 os4 [strm] sEnd
     hInv4 hPreEnd hAwtEnd hDisjEnd hModEnd hsEnd
   refine ⟨sEnd, hsEnd, hCS4.1, hCS4.2.1 hbud4, ?_⟩
   intro m5 os5 hstar4
-  obtain ⟨owned5, v5, hPost4, _, hOwnF4, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
+  obtain ⟨owned5, v5, hPost4, _, _, hOwnF4, hOSS4, hFr4, hNHL4, hEmpty5⟩ :=
     hCS4.2.2 (.int .i32 0) m5 os5 hstar4
   dsimp [Zlib.Inflate.inflateEnd_contract] at hPost4
   have hv5_s : v5 = v1.removeStream strm := by
@@ -1137,7 +1113,7 @@ theorem litmus_inflate_pipeline
     rw [h0] at hPost4; exact hPost4
   have hv5_empty : v5.isEmpty := by
     rw [hv5_s, hv1_s]
-    simp [ClientView.removeStream, ClientView.isEmpty, PtrBlock, strm]
+    simp [ClientView.removeStream, ClientView.isEmpty, strm]
   have hin_m5 : m5.blocks inBid = some inBlk :=
     stack_frame_preserved hInvObs hInv4 hOwnF4 hOSS4 hFr4 hin_m4 (Or.inl hin_k) hno_in3
       (by simp [Zlib.Inflate.inflateEnd_contract, writes, PtrBlock, strm]; exact hdistinct.1)
@@ -1182,5 +1158,45 @@ theorem deflateParams_pre_after_header {tags : TypeEnv} {owned : BlockSet} {v : 
   rcases phase with hb | hf
   · exact Or.inl (Or.inl (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
   · exact Or.inl (Or.inr (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+
+/-- Two `z_stream` values embedded at nonzero offsets (`64` and `176`) inside the SAME allocation
+satisfy `deflateCopy`'s precondition, `inflateCopy`'s precondition, and `StreamCallGuard`. -/
+theorem sameAllocationEmbeddedStreamsCopy {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} {k : StreamKind}
+    (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (hv : v = { streams := [((b, 64), k)], gzFiles := [] })
+    (srcAlive : StreamAlive tags owned v m (.ptr b 64) k)
+    (destCell : TypedCell tags m (.ptr b 176) (.structTy "z_stream_s")) :
+    v.separatedStream tags (.ptr b 176) ∧
+    (k = .deflate →
+      Zlib.Deflate.deflateCopy_contract.pre tags owned v m [.ptr b 176, .ptr b 64] ∧
+      StreamCallGuard tags owned v m Zlib.Deflate.deflateCopy_contract [.ptr b 176, .ptr b 64]) ∧
+    (k = .inflate →
+      Zlib.Inflate.inflateCopy_contract.pre tags owned v m [.ptr b 176, .ptr b 64] ∧
+      StreamCallGuard tags owned v m Zlib.Inflate.inflateCopy_contract [.ptr b 176, .ptr b 64]) := by
+  have hsep : SeparatedSlices (Val.ptr b 176) (sizeofTy tags (.structTy "z_stream_s"))
+      (.ptr b 64) (sizeofTy tags (.structTy "z_stream_s")) := by
+    rw [layout]; exact Or.inr (Or.inr (Or.inr (Or.inr (by decide))))
+  have hsepStream : v.separatedStream tags (.ptr b 176) := by
+    intro e hmem
+    rw [hv] at hmem; simp only [List.mem_singleton] at hmem
+    subst hmem; exact hsep
+  have hdisj : DisjointFrom (.ptr b 176) owned := by
+    rcases srcAlive with h | ⟨_, _, hd⟩
+    · cases h
+    · exact fun x hx => hd x (by simpa [PtrBlock] using hx)
+  refine ⟨hsepStream, fun hk => ?_, fun hk => ?_⟩
+  · subst hk
+    refine ⟨by dsimp [Zlib.Deflate.deflateCopy_contract]; exact ⟨Or.inr ⟨destCell, hdisj, hsepStream⟩, srcAlive⟩,
+      fun key k' hmem _ => ?_⟩
+    rw [hv] at hmem; simp only [List.mem_singleton, Prod.mk.injEq] at hmem
+    rcases hmem with ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inr ⟨.ptr b 176, rfl, hsep, by decide, fun h => absurd h (by decide), fun h => absurd h (by decide)⟩⟩
+  · subst hk
+    refine ⟨by dsimp [Zlib.Inflate.inflateCopy_contract]; exact ⟨Or.inr ⟨destCell, hdisj, hsepStream⟩, srcAlive⟩,
+      fun key k' hmem _ => ?_⟩
+    rw [hv] at hmem; simp only [List.mem_singleton, Prod.mk.injEq] at hmem
+    rcases hmem with ⟨rfl, rfl⟩
+    exact ⟨rfl, Or.inr ⟨.ptr b 176, rfl, hsep, by decide, fun h => absurd h (by decide), fun h => absurd h (by decide)⟩⟩
 
 end Zlib.Spec.Litmus

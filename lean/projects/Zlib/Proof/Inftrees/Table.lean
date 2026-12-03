@@ -41,7 +41,7 @@ theorem localEffect_preserves_libGlobalsOk {prog : Prog} {gEnv : Env}
   subst hos
   obtain ⟨eblk, heblk, hsz, hal, hperm, hkind⟩ := hbase.errnoValid
   refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0 hne
     have hmeq : m.blocks b = m0.blocks b := hbase.roGlobals b hm0 hne
     have hms : (m.blocks b).isSome = true := by rw [hmeq]; exact hm0

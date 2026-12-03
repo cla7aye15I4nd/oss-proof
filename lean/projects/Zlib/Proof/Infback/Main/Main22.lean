@@ -52,35 +52,19 @@ theorem ib_readVal_int_shape {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
 
 /-- `strm->msg = Z_NULL` write. -/
 theorem ib_write_msg {ctx : IbCtx} {m : Mem} (h : IbSbSt ctx m) :
-    ∃ m', Sem.writeVal m ctx.sb 48 (.ptr (.const_ (.int .i8))) .null = some m' ∧
-      MemMutRange m m' ctx.sb 48 56 := by
-  rcases h.1 with ⟨_, _, sblk1, hinj1, hsb1, hsp1, hsin1, hsal1⟩; cases hinj1
-  have hsz_z : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 :=
-    (zStreamLayoutOK_of_init ctx.h).sizeEq
-  have hal_z : alignofTy ctx.prog.tags (.structTy "z_stream_s") = 8 :=
-    (zStreamLayoutOK_of_init ctx.h).alignEq
+    ∃ m', Sem.writeVal m ctx.sb (ctx.sOff 48) (.ptr (.const_ (.int .i8))) .null = some m' ∧
+      MemMutRange m m' ctx.sb (ctx.soff.toInt.toNat + 48) (ctx.soff.toInt.toNat + 56) := by
+  rcases h.1 with ⟨_, _, sblk1, hinj1, hsb1, hsp1, _, _⟩; cases hinj1
   have hsz_p : sizeofTy ctx.prog.tags (.ptr (.const_ (.int .i8))) = 8 := by
     unfold sizeofTy sizeofAux; rfl
   have hal_p : alignofTy ctx.prog.tags (.ptr (.const_ (.int .i8))) = 8 := by
     unfold alignofTy alignofAux; rfl
-  have hin48 : Mem.inBounds sblk1 48 (sizeofTy ctx.prog.tags (.ptr (.const_ (.int .i8)))) = true := by
-    have hbnd := inBounds_iff.mp hsin1
-    rw [hsz_z] at hbnd
-    have h48tn : (48 : Int64).toInt.toNat = 48 := rfl
-    rw [inBounds_iff, h48tn, hsz_p]; refine ⟨by decide, by omega⟩
-  have hal48 : Mem.isAligned sblk1 48 (alignofTy ctx.prog.tags (.ptr (.const_ (.int .i8)))) = true := by
-    rw [hal_z] at hsal1; rw [hal_p]
-    unfold Mem.isAligned at hsal1 ⊢
-    have h0 : (0 : Int64).toInt = 0 := rfl
-    have h48i : (48 : Int64).toInt = 48 := rfl
-    rw [h0] at hsal1; rw [h48i]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsal1 ⊢
-    exact ⟨⟨by decide, by decide⟩, by omega⟩
+  obtain ⟨hin48, hal48⟩ := ctx.sb_field_inBounds_aligned h.1 hsb1 (off := 48)
+    (ty := .ptr (.const_ (.int .i8))) (by rw [hsz_p]; decide) (by rw [hal_p]; exact Nat.dvd_refl 8) (by rw [hal_p])
   obtain ⟨m2, hwr, _, hmut⟩ := writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags)
-    (ty := .ptr (.const_ (.int .i8))) (v := .null) hsb1 hsp1 hin48 hal48 rfl (Or.inl rfl)
-  refine ⟨m2, hwr, ?_⟩
-  rw [hsz_p] at hmut
-  exact hmut
+    (off := ctx.sOff 48) (ty := .ptr (.const_ (.int .i8))) (v := .null) hsb1 hsp1 hin48 hal48 rfl (Or.inl rfl)
+  rw [ctx.sOff_toInt_toNat (by decide), hsz_p] at hmut
+  exact ⟨m2, hwr, hmut⟩
 
 /-- `readNatField?` of an inflate-state `u32` field, unchanged by a disjoint state write. -/
 theorem ib_st_readNat_unch {ctx : IbCtx} {m m' : Mem} {lo hi : Nat} (h : IbSbSt ctx m)

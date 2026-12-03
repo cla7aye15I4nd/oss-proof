@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 theorem vc_load_next {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {m : Mem} {os : OSState} {k : ContPost} {sblk nblk : Block} {nx : Val}
     (hsb : m.blocks ctx.sb = some sblk)
-    (hrd : Sem.readVal ctx.prog.tags m ctx.sb 0
+    (hrd : Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff 0)
       (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some nx)
     (hnx : nx = .null ∨ ∃ b o, nx = .ptr b o)
     (hnb : m.blocks ctx.nextBid = some nblk) (hnsz : nblk.size = 8) (hnperm : nblk.perm = .rw)
@@ -32,7 +32,7 @@ theorem vc_load_next {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   rw [hlu_nx_s]
   dsimp only [isAggTy, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
   rw [vcExprR_arrow_mk, vcExprR_var_mk]
-  have hlu_p : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb 0, strmParamTy) := rfl
+  have hlu_p : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   rw [hlu_p, vcVarCont_some]
   refine ⟨by decide, by simp, Val.noConfusion, ?_⟩
   have hfl : fieldLayout? ctx.prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "next_in" =
@@ -44,8 +44,9 @@ theorem vc_load_next {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   rw [hfl]
   unfold vcReadHeapPlace
   dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
-  have hoff : Int64.ofInt ((0 : Int64).toInt + (0 : Nat)) = 0 := rfl
-  rw [hoff, hrd]
+  have hrd' : Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + (0 : Nat)))
+      (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some nx := hrd
+  rw [hrd']
   refine ⟨rfl, ⟨sblk, hsb⟩, (fun _ hp => by cases hp), ?_⟩
   unfold vcAssignPlaceFinish
   have hsz_nx : sizeofTy ctx.prog.tags u8ConstPtrTy = 8 := sizeofTy_ptr _ _

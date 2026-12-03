@@ -93,7 +93,13 @@ theorem gzra_safe_of_bodyWX_meta {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     · obtain ⟨cv, hcv, hcpost⟩ := hcast owned v m os args m' ret hcp hr hdo
         (fun b blk hb _ hne hns => osLocalEffect_meta_of_not_freed heff hb id hne hns)
       have hInv' := hInv.os_ro heff hstr
-      exact ⟨cv, hcv, owned, v, hcpost, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+      exact ⟨cv, hcv, owned, v, hcpost,
+        fun key k hmem _ => by
+          have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+            OSLocalEffect.blocks_eq_of_isSome heff (hInv.stream_blk_some hmem)
+              (touchesBlock_nil _) id id (hInv.stream_ne_errno hmem) (fun _ => hstr)
+          simp [Mem.readBytes, hbeq],
+        hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
         OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
           fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))), fun _ => hstr⟩) (fun _ _ _ h => h),
         OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned⟩
@@ -109,15 +115,51 @@ theorem gzra_safe_of_bodyWX_meta {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     obtain ⟨gw', F, hT⟩ := hstep gw rfl hgwinv (gzraW_stepPre_of_inv hInv hhas hgwinv hgw_own hfresh hmode)
     have hrr : GzReadRest prog.tags m' gw'.gzBid := by
       rw [F.1.2.2.1]; exact hRI _ hfile (hInv.gzReadRest _ hhas)
-    have hU_str : ∀ b k, gzraBufSet m args bi b → (b, k) ∉ v.streams := fun b k hb hk => by
-      have h := (hstrm b k hk (hmod owned v m args b hcp hb.1)).1
-      exact hp0 h
+    have hU_str : ∀ key k, gzraBufSet m args bi key.1 → (key, k) ∉ v.streams := fun key k hb hk => by
+      have h := (hstrm key k hk (hmod owned v m args key.1 hcp hb.1)).1
+      exact hp0 (by
+        cases h0 : c.paramTys[0]?.map CTy.unqual with
+        | none => simp [h0] at h
+        | some t =>
+          cases t with
+          | ptr inner => simp [h0] at h ⊢; simp [h]
+          | _ => simp [h0] at h)
     obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStepW_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv)
       (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr (gzraBufSet_ne_errno hdo)
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
+    have hnt_streams : ∀ key k, (key, k) ∈ v.streams →
+        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match c.paramTys[0]?.map CTy.unqual with
+           | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+      intro key k hmem _
+      have hsome := hInv.stream_blk_some hmem
+      have hnot_own : ¬ owned key.1 := by
+        rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+        rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+        have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+      have hnot_own' : ¬ owned' key.1 := fun ho' =>
+        (hfr key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+      have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+        OSLocalEffect.blocks_eq_of_isSome heff hsome
+          (fun ht => by
+            rcases hmodF key.1 (Or.inl ht) with h | h | h
+            · exact hnot_own (hgw_own _ h)
+            · exact hnot_own' (hgw'own _ h)
+            · exact hU_str key k h hmem)
+          (fun hm => by
+            rcases hmodF key.1 (Or.inr hm) with h | h | h
+            · exact hnot_own (hgw_own _ h)
+            · exact hnot_own' (hgw'own _ h)
+            · exact hU_str key k h hmem)
+          (fun hf => hnot_own (hgw_own _ hf.1))
+          (hInv.stream_ne_errno hmem)
+          (fun hs => False.elim (hInv.strerrorApart key k hmem hs))
+      simp [Mem.readBytes, hbeq]
     obtain ⟨cv, hcv, hcpost⟩ := hcast owned v m os args m' ret hcp hr hdo
       (fun b blk hb hno hne hns => osLocalEffect_meta_of_not_freed heff hb (fun hf => hno (hgw_own b hf.1)) hne hns)
-    refine ⟨cv, hcv, owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
+    refine ⟨cv, hcv, owned', v, hcpost, hnt_streams, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩
     refine OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨fun ht => hna ?_, fun hm => hna ?_,
       fun hf => hna (Or.inl (hgw_own b hf.1)), fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))),

@@ -299,9 +299,9 @@ theorem deflateTune_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- The `internal_state` block of a live deflate stream is library-owned. -/
 theorem ZlibInv.deflate_st_owned {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
-    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId} {dw : DeflateWitness}
-    (hhas : (sb, .deflate) ∈ v.streams)
-    (hdw : DeflateStateInv prog.tags gEnv m (.ptr sb 0) dw) :
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId} {so : Int64} {dw : DeflateWitness}
+    (hhas : ((sb, so), .deflate) ∈ v.streams)
+    (hdw : DeflateStateInv prog.tags gEnv m (.ptr sb so) dw) :
     owned dw.stBid := by
   obtain ⟨dw0, hdw0, _, hown0, _⟩ := ZlibInv.lookup_deflate hInv hhas
   have hst_eq : dw0.stBid = dw.stBid := by
@@ -371,11 +371,10 @@ theorem deflateTune_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, a1, a2, a3, a4, rfl, _, ⟨b1, rfl⟩, ⟨b2, rfl⟩, ⟨b3, rfl⟩, ⟨b4, rfl⟩⟩ := argsWellTyped_5 hawt
       refine ⟨hInv.toLibGlobalsOk, strm, b1, b2, b3, b4, rfl, ?_⟩
-      rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+      rcases hcp with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
-        exact Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm)⟩)
+      · obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
+        exact Or.inr ⟨sb, so, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm)⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, a1, a2, a3, a4, rfl, _, ⟨b1, rfl⟩, ⟨b2, rfl⟩, ⟨b3, rfl⟩, ⟨b4, rfl⟩⟩ := argsWellTyped_5 hawt
   rcases hpo with ⟨hos, _, strm1, c1, c2, c3, c4, r, hargs1, rfl, hpost⟩
@@ -387,10 +386,11 @@ theorem deflateTune_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
       by dsimp only [Zlib.Deflate.deflateTune_contract]; try simp,
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
-  · rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun h => absurd h (by decide)⟩
+  · rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, _, _⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
     have hInv' := ZlibInv.mut_deflate_state hInv hhas hdw hdw' hslk heff
     have hst_own := ZlibInv.deflate_st_owned hInv hhas hdw
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
@@ -402,6 +402,7 @@ theorem deflateTune_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inl hst_own
         · exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
-      by dsimp only [Zlib.Deflate.deflateTune_contract]; try simp, hInv'⟩
+      by dsimp only [Zlib.Deflate.deflateTune_contract]; try simp, hInv',
+      fun h => absurd h (by decide)⟩
 
 end Zlib.Proof.DeflateApi

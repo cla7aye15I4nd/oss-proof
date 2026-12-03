@@ -2022,15 +2022,14 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
       refine ⟨hInv.toLibGlobalsOk, strm, rfl, ?_⟩
-      rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj⟩
+      rcases hcp with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, hdisj⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, hnot_sb, hsw_own, hfresh⟩ :=
+      · obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, hnot_sb, hsw_own, hfresh⟩ :=
           hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hkind
         | inflate iw =>
-          exact Or.inr ⟨sb, 0, iw, rfl, htc, hsw_inv,
+          exact Or.inr ⟨sb, so, iw, rfl, htc, hsw_inv,
             fun hm => hnot_sb (hsw_own sb hm), hfresh⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
@@ -2053,13 +2052,15 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun _ hf => False.elim hf),
       (fun _ ho => Or.inl ho),
       by simp only [Zlib.Inflate.inflateReset_contract, r_err]; exact ⟨trivial, Or.inl (by decide)⟩,
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
   · -- Live `STREAM_INFLATE` stream reset -> returns `0`, `StreamResetPost` + `ZlibInv`!
-    rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, htc0, hdisj0⟩
+    rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc0, hdisj0⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2
-    simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
     have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
+    have hso0 : 0 ≤ so.toInt := by
+      rcases htc0 with ⟨_, _, _, hpt, _, _, hin, _⟩; cases hpt; exact (inBounds_iff.mp hin).1
     obtain ⟨_, _, sw0, _, _, _, _, _, _, _, _, hk0, hsw0_inv, _, hsw0_own, _⟩ :=
       hInv.lookup_stream hhas
     have hiw_own : ∀ b ∈ iw.ownedList, owned b := by
@@ -2071,30 +2072,33 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           (InflateStateInv.toPreReset hiw).unique (InflateStateInv.toPreReset hsw0_inv)
         subst iw
         exact hsw0_own
-    have heff0 : LocalEffect m m' os os [(sb, 0, 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
+    have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
       simpa using heff
     obtain ⟨owned', _, hownf, hInv'⟩ :=
       ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own
         hiw.2.2.1 hiw hiw' hsteq hsub hfr heff0
     have hne_sb_st : sb ≠ iw'.stBid :=
       fun heq => hsb_not_own (hiw_own sb (heq ▸ hsteq.symm ▸ by simp [InflateWitness.ownedList]))
-    have hsrp : StreamResetPost prog.tags m m' (.ptr sb 0) false :=
+    have hsrp : StreamResetPost prog.tags m m' (.ptr sb so) false :=
       ⟨htc', htin', htout', h5f, iw'.stBid,
         by simp [PtrBlock, hne_sb_st],
         hiw'.2.2.1,
         ⟨hhd, hwz⟩⟩
     refine ⟨.int .i32 0, C99.Proof.castVal_int_self m' .i32 0,
-      [(sb, 0, 112)], (fun b => b = iw.stBid), (fun _ => False), freed, owned', v,
+      [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun b => b = iw.stBid), (fun _ => False), freed, owned', v,
       LocalEffect.to_osLocalEffect heff0,
       (fun b _ htm => by
         rcases htm with ⟨r, hr, hrb⟩ | rfl | hfb
         · simp at hr; subst hr; subst hrb
-          exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
         · exact Or.inl (hiw_own iw.stBid (by simp [InflateWitness.ownedList]))
         · exact Or.inl (hiw_own b (hfr b hfb))),
       (fun _ hf => False.elim hf),
       hownf,
       by simp [Zlib.Inflate.inflateReset_contract]; exact Or.inr hsrp,
-      hInv'⟩
+      hInv',
+      fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+        fun b hb => Or.inl (hb ▸ hiw_own iw.stBid (by simp [InflateWitness.ownedList])),
+        fun b hb => hiw_own b (hfr b hb)⟩⟩
 
 end Zlib.Proof.InflateReset

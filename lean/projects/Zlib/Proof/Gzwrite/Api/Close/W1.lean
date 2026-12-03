@@ -38,7 +38,7 @@ theorem gzwa_cw_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
   have hbase' : BaseInv m0 os0 v owned m' os := by
-    refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned⟩
+    refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned, ?_⟩
     · intro b hm0 hne
       have hm := hbase.roGlobals b hm0 hne
       have hmIsSome : (m.blocks b).isSome = true := by rw [hm]; exact hm0
@@ -48,6 +48,9 @@ theorem gzwa_cw_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     · intro b hown'
       rw [hro.agree b (hro.not_mem_of_isSome (hbase.ownedActive b hown'))]
       exact hbase.ownedActive b hown'
+    · intro key k hmem
+      rw [hro.agree key.1 (hro.not_mem_of_isSome (hbase.streamActive key k hmem))]
+      exact hbase.streamActive key k hmem
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
     ⟨hapart.1, hapart.2.congr (let ⟨_, hb, _⟩ := hapart.2; hro.agree _ (hro.not_mem_of_some hb))⟩⟩
@@ -63,11 +66,11 @@ theorem gzwa_cw_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     refine ⟨?_, hnotown, hnotwin⟩
     have hst_mem : p.2.stBid ∈ p.2.ownedList := p.2.stBid_mem_ownedList
     have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp hst_mem)
-    have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
-    have hsb_blk : (m.blocks p.1).isSome = true := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+    have hsb_blk : (m.blocks p.1.1).isSome = true := by
       rcases gzwa_cw_readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
       simp [hblk]
-    rcases p with ⟨sb, sw⟩
+    rcases p with ⟨⟨sb, soff⟩, sw⟩
     cases sw with
     | deflate dw =>
       refine ⟨hro.deflateStateInv hsb_blk hss.1, ?_⟩
@@ -114,10 +117,10 @@ theorem gzwa_cw_nodup_append_of_disj {α : Type _} {l₁ l₂ : List α}
 
 
 theorem gzwa_cw_stream_ne_errno {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
-    {v : ClientView} {owned : BlockSet} {p : BlockId × StreamWit}
+    {v : ClientView} {owned : BlockSet} {p : (BlockId × Int64) × StreamWit}
     (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
-    (hp_inv : StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2) : p.1 ≠ os.errnoBlk := by
-  rcases p with ⟨pb, pw⟩
+    (hp_inv : StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2) : p.1.1 ≠ os.errnoBlk := by
+  rcases p with ⟨⟨pb, poff⟩, pw⟩
   dsimp only at hp_inv ⊢
   intro heq; subst heq
   have hst_f := hp_inv.state_eq
@@ -125,8 +128,9 @@ theorem gzwa_cw_stream_ne_errno {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os 
   unfold readField? at hst_f
   rw [hInv.2.1.prog_tags_eq, fieldLayout_z_stream_s_state, ← hInv.2.1.prog_tags_eq] at hst_f
   unfold Sem.readVal Mem.readBytes at hst_f
-  have hbad : Mem.inBounds eblk 56 8 = false := by simp [Mem.inBounds, hesz]
-  cases ha : Mem.isAligned eblk 56 8 <;>
+  have hbad : Mem.inBounds eblk (poff + 56) 8 = false := by
+    unfold Mem.inBounds; rw [hesz]; simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+  cases ha : Mem.isAligned eblk (poff + 56) 8 <;>
     simp [ha, CTy.unqual, heb, hbad, guard, failure, Alternative.failure, bind, Option.bind] at hst_f
 
 

@@ -16,7 +16,7 @@ set_option maxRecDepth 200000
 /-! ## 1. `IbStateAt` single-field updates -/
 
 theorem IbStateAt.set_ncode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 144 148)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 144) (.int .u32) =
@@ -61,7 +61,7 @@ theorem IbStateAt.set_ncode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_nlen {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 148 152)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 148) (.int .u32) =
@@ -106,7 +106,7 @@ theorem IbStateAt.set_nlen {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_ndist {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 152 156)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 152) (.int .u32) =
@@ -151,7 +151,7 @@ theorem IbStateAt.set_ndist {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_shave {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 156 160)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 156) (.int .u32) =
@@ -196,7 +196,7 @@ theorem IbStateAt.set_shave {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_lenbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 136 140)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 136) (.int .u32) =
@@ -241,7 +241,7 @@ theorem IbStateAt.set_lenbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Na
     IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_distbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 140 144)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 140) (.int .u32) =

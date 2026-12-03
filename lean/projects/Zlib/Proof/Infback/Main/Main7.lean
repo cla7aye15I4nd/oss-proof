@@ -62,6 +62,7 @@ def IbBodyW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     inflateBack_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false args →
     (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+    StreamCallGuard prog.tags owned v m inflateBack_contract args →
     ∀ {strict : Bool} {W : (Val → Mem → OSState → Prop) → RunState → Prop},
       ModeW prog zlibPointerConfig (zlibExt userExt) strict W →
       (strict = true → os.readBudget.isSome = true) →
@@ -75,6 +76,12 @@ def IbBodyW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       infbackTU_fn_inflateBack.retTy []
       (fnEntryPost infbackTU_fn_inflateBack (IbPostC (fun ret m' os' => ∃ owned' v',
           inflateBack_contract.post prog.tags owned v m args ret m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+               | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -89,7 +96,7 @@ theorem ibPrologueW_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (hbody : IbBodyW prog gEnv m0 os0 userWrite userIn userExt) :
     IbPrologueW prog gEnv m0 os0 userWrite userIn userExt := by
-  intro htl v owned m os args base callEnv callBlks m1 hInv hcbp hpre hawt hdisj _ hpush strict W hm hb
+  intro htl v owned m os args base callEnv callBlks m1 hInv hcbp hpre hawt hdisj hmodStream hpush strict W hm hb
   let env0 := prog.fnStatics "inflateBack" ++ prog.globalEnv
   have hr0 : Refines prog.tags env0 [] [] ⟨[], [], m, os⟩ env0 [] m :=
     { env_eq := rfl, blks_eq := rfl, nodup_blks := List.nodup_nil
@@ -97,7 +104,7 @@ theorem ibPrologueW_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       slots_absent := fun _ h => (List.not_mem_nil h).elim
       blocks_agree := fun _ _ => rfl, regs_match := SlotsMatch.nil, stk_match := StkMatch.nil }
   obtain ⟨cur', hr'⟩ := Refines.of_pushCallParams hr0 rfl (ib_params_scalar hawt) hpush
-  refine hbody htl v owned m os args hInv hcbp hpre hawt hdisj hm hb _ cur' callEnv callBlks m1 _ hr' ?_
+  refine hbody htl v owned m os args hInv hcbp hpre hawt hdisj hmodStream hm hb _ cur' callEnv callBlks m1 _ hr' ?_
   refine ContOKGen.callFrame (hrules := hm.rules) ?_ (Or.inl rfl) gEnv [] [] .returnVal _ ?_
   · intro rv ma mb os' hle heq hp m'' hb'' hle''
     exact hp m'' (fun b => (hb'' b).trans (heq b)) (Nat.le_trans hle hle'')

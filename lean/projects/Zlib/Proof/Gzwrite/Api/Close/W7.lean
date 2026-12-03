@@ -122,11 +122,11 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     · exact List.mem_append_left _ hg
     · exact List.mem_append_right _ (List.mem_cons_of_mem _ hg)
   have hsb : ∀ p ∈ streamWits,
-      ¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ fr p.1 ∧ p.1 ≠ os.errnoBlk ∧
-        (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk) := fun p hp => by
+      ¬ TouchesBlock mr p.1.1 ∧ ¬ mb p.1.1 ∧ ¬ fr p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk) := fun p hp => by
     obtain ⟨hps, hpe⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
-    have hng : p.1 ∉ gw0.ownedList := fun h => (hst p hp).2.1 (hold p.1 (Or.inr (Or.inr (Or.inl h))))
-    obtain ⟨h1, h2, h3⟩ := hunt_live p.1 hps hng
+    have hng : p.1.1 ∉ gw0.ownedList := fun h => (hst p hp).2.1 (hold p.1.1 (Or.inr (Or.inr (Or.inl h))))
+    obtain ⟨h1, h2, h3⟩ := hunt_live p.1.1 hps hng
     have hpv : (p.1, p.2.kind) ∈ v.streams := by
       rw [← hms]; exact List.mem_map.mpr ⟨p, hp, rfl⟩
     exact ⟨h1, h2, h3, hpe, fun hs => False.elim (hapart p.1 p.2.kind hpv hs)⟩
@@ -134,7 +134,7 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       ¬ fr ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧
         ¬ owned' ibw.winBid := by
     intro p hp ibw heq
-    have hib : InflateBackInv prog.tags m (.ptr p.1 0) ibw := by
+    have hib : InflateBackInv prog.tags m (.ptr p.1.1 p.1.2) ibw := by
       have h0 := (hst p hp).1
       rcases p with ⟨pb, pw⟩
       dsimp only at heq h0 ⊢; subst heq; exact h0
@@ -158,8 +158,8 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hb]) h1 h2 h3 hne (fun hs => absurd hs hns)
   have hothers : (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2) ∧
       (∀ g, (g ∈ l1 ∨ g ∈ l2) → GzStateInv prog.tags gEnv m' g) := by
-    have hpno : ∀ p ∈ streamWits, ¬ (p.1 ∈ p.2.ownedList) := fun p hp hm =>
-      (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))
+    have hpno : ∀ p ∈ streamWits, ¬ (p.1.1 ∈ p.2.ownedList) := fun p hp hm =>
+      (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))
     have hwin' : ∀ p ∈ streamWits, ∀ ibw, p.2 = .inflateBack ibw →
         ¬ fr ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) :=
       fun p hp ibw heq => let h := hwin p hp ibw heq; ⟨h.1, h.2.1⟩

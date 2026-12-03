@@ -47,18 +47,20 @@ structure IbCtx where
   hin_cell : InCellMeta userExt
   hheap : HeapStable userExt
   sb : BlockId
+  soff : Int64
   ibw : InflateBackWitness
-  hhas : (sb, .inflateBack) ∈ v.streams
+  hhas : ((sb, soff), .inflateBack) ∈ v.streams
+  hsb_unique : ∀ key k, (key, k) ∈ v.streams → key.1 = sb → key = (sb, soff)
   hown_st : owned ibw.stBid
   hsb_not_own : ¬ owned sb
-  hsb_tc : TypedCell prog.tags mInit (.ptr sb 0) (.structTy "z_stream_s")
-  hibw0 : InflateBackInv prog.tags mInit (.ptr sb 0) ibw
-  hno_win_stream : ∀ k, (ibw.winBid, k) ∉ v.streams
-  hnext0 : ∀ b, PtrBlock ((readField? prog.tags mInit (.ptr sb 0) "z_stream_s" "next_in").getD .null) = some b →
+  hsb_tc : TypedCell prog.tags mInit (.ptr sb soff) (.structTy "z_stream_s")
+  hibw0 : InflateBackInv prog.tags mInit (.ptr sb soff) ibw
+  hno_win_stream : ∀ key k, (key, k) ∈ v.streams → key.1 ≠ ibw.winBid
+  hnext0 : ∀ b, PtrBlock ((readField? prog.tags mInit (.ptr sb soff) "z_stream_s" "next_in").getD .null) = some b →
     ¬ userWrite b
-  hother : ∀ sb' ibw', (sb', .inflateBack) ∈ v.streams → sb' ≠ sb →
-    InflateBackInv prog.tags mInit (.ptr sb' 0) ibw' →
-    (mInit.blocks sb').isSome = true ∧ sb' ≠ ibw.stBid ∧ ibw'.stBid ≠ sb ∧ ibw'.stBid ≠ ibw.stBid ∧
+  hother : ∀ key' ibw', (key', .inflateBack) ∈ v.streams → key' ≠ (sb, soff) →
+    InflateBackInv prog.tags mInit (.ptr key'.1 key'.2) ibw' →
+    (mInit.blocks key'.1).isSome = true ∧ key'.1 ≠ ibw.stBid ∧ ibw'.stBid ≠ sb ∧ ibw'.stBid ≠ ibw.stBid ∧
       ibw'.stBid ≠ ibw.winBid ∧ owned ibw'.stBid
   inSym : String
   outSym : String
@@ -88,6 +90,59 @@ structure IbCtx where
   lastBid : BlockId
   hstk_abs : mInit.blocks nextBid = none ∧ mInit.blocks hereBid = none ∧ mInit.blocks lastBid = none
   hstk_nd : nextBid ≠ hereBid ∧ nextBid ≠ lastBid ∧ hereBid ≠ lastBid
+
+def IbCtx.sOff (ctx : IbCtx) (off : Nat) : Int64 :=
+  Int64.ofInt (ctx.soff.toInt + (off : Int))
+
+theorem IbCtx.sOff_toInt {ctx : IbCtx} {off : Nat} (hoff : off ≤ 112) :
+    (ctx.sOff off).toInt = ctx.soff.toInt + (off : Int) := by
+  rcases ctx.hsb_tc with ⟨_, _, sblk, hinj, _, _, hsin, _⟩; cases hinj
+  have hsz_z : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 :=
+    (zStreamLayoutOK_of_init ctx.h).sizeEq
+  have hb := inBounds_iff.mp hsin; rw [hsz_z] at hb
+  have hlim := sblk.sizeLt; rw [ptrDiffLimit_val] at hlim
+  exact int64_ofInt_toInt (by omega) (by omega)
+
+theorem IbCtx.sOff_toInt_toNat {ctx : IbCtx} {off : Nat} (hoff : off ≤ 112) :
+    (ctx.sOff off).toInt.toNat = ctx.soff.toInt.toNat + off := by
+  rcases ctx.hsb_tc with ⟨_, _, sblk, hinj, _, _, hsin, _⟩; cases hinj
+  have hb := inBounds_iff.mp hsin
+  rw [ctx.sOff_toInt hoff]; omega
+
+theorem IbCtx.sb_field_inBounds_aligned {ctx : IbCtx} {m : Mem} {sblk : Block}
+    (htc : TypedCell ctx.prog.tags m (.ptr ctx.sb ctx.soff) (.structTy "z_stream_s"))
+    (hsb : m.blocks ctx.sb = some sblk)
+    {off : Nat} {ty : CTy}
+    (hbound : off + sizeofTy ctx.prog.tags ty ≤ 112)
+    (hal_dvd : alignofTy ctx.prog.tags ty ∣ 8)
+    (hal_off : off % alignofTy ctx.prog.tags ty = 0) :
+    Mem.inBounds sblk (ctx.sOff off) (sizeofTy ctx.prog.tags ty) = true ∧
+    Mem.isAligned sblk (ctx.sOff off) (alignofTy ctx.prog.tags ty) = true := by
+  rcases htc with ⟨_, _, sblk0, hinj, hsb0, _, hsin, hsal⟩; cases hinj
+  rw [hsb] at hsb0; cases hsb0
+  have hsz_z : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 :=
+    (zStreamLayoutOK_of_init ctx.h).sizeEq
+  have hal_z : alignofTy ctx.prog.tags (.structTy "z_stream_s") = 8 :=
+    (zStreamLayoutOK_of_init ctx.h).alignEq
+  have hb := inBounds_iff.mp hsin; rw [hsz_z] at hb
+  have hoi := ctx.sOff_toInt (off := off) (by omega)
+  have hotn := ctx.sOff_toInt_toNat (off := off) (by omega)
+  refine ⟨inBounds_iff.mpr ⟨by omega, by omega⟩, ?_⟩
+  rw [hal_z] at hsal
+  unfold Mem.isAligned at hsal ⊢
+  rcases hal_dvd with ⟨q, hq⟩
+  by_cases ha0 : alignofTy ctx.prog.tags ty = 0
+  · rw [ha0, Nat.zero_mul] at hq; cases hq
+  · simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsal ⊢
+    refine ⟨⟨by omega, Nat.pos_of_ne_zero ha0⟩, ?_⟩
+    rw [hotn]
+    have hdvd1 : alignofTy ctx.prog.tags ty ∣ (sblk.baseAddr.toNat + ctx.soff.toInt.toNat) :=
+      Nat.dvd_trans ⟨q, hq⟩ (Nat.dvd_of_mod_eq_zero hsal.2)
+    have hdvd2 : alignofTy ctx.prog.tags ty ∣ off := Nat.dvd_of_mod_eq_zero hal_off
+    have hsum : sblk.baseAddr.toNat + (ctx.soff.toInt.toNat + off) =
+        (sblk.baseAddr.toNat + ctx.soff.toInt.toNat) + off := by omega
+    rw [hsum]
+    exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add hdvd1 hdvd2)
 
 def IbCtx.baseEnv (ctx : IbCtx) : Env :=
   [("order", ctx.b_ord, .array (.const_ (.int .u16)) (some 19))] ++ ctx.gEnv
@@ -196,10 +251,10 @@ abbrev IbCbKeep (ctx : IbCtx) (m : Mem) (os : OSState) (b : BlockId) : Prop :=
 /-- Initial blocks `inflateBack` must give back unchanged (besides its own stream/state/window):
 everything except blocks in `userWrite ∪ userIn` that the callbacks may legitimately write. -/
 def IbFrameProt (ctx : IbCtx) (b : BlockId) : Prop :=
-  ctx.owned b ∨ (∃ k, (b, k) ∈ ctx.v.streams) ∨ (ctx.m0.blocks b).isSome = true ∨
+  ctx.owned b ∨ (∃ key k, (key, k) ∈ ctx.v.streams ∧ key.1 = b) ∨ (ctx.m0.blocks b).isSome = true ∨
   (∃ blk, ctx.mInit.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∨
-  (∃ sb' ibw', (sb', .inflateBack) ∈ ctx.v.streams ∧ sb' ≠ ctx.sb ∧
-    InflateBackInv ctx.prog.tags ctx.mInit (.ptr sb' 0) ibw' ∧ b = ibw'.winBid) ∨
+  (∃ key' ibw', (key', .inflateBack) ∈ ctx.v.streams ∧ key' ≠ (ctx.sb, ctx.soff) ∧
+    InflateBackInv ctx.prog.tags ctx.mInit (.ptr key'.1 key'.2) ibw' ∧ b = ibw'.winBid) ∨
   (¬ ctx.userWrite b ∧ ¬ ctx.userIn b)
 
 /-- Global/heap/stack frame invariant carried throughout `inflateBack`. -/
@@ -277,17 +332,7 @@ theorem IbFrame.step_memMutRange {ctx : IbCtx} {m m' : Mem} {os : OSState}
     intro heq; subst heq
     obtain ⟨eblk, heb, hesz, _, _, hek⟩ := hf.libOk.2.2.errnoValid
     rcases hb_ok with hsb | hst | hwin | hstk
-    · rcases ctx.hsb_tc with ⟨_, _, _, hinj, _, _⟩; cases hinj
-      have hne_e : ctx.sb ≠ ctx.osInit.errnoBlk :=
-        fun he => by
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hsw_inv, _⟩ := ctx.hInv0.lookup_stream ctx.hhas
-          have hst_f := hsw_inv.state_eq
-          obtain ⟨eb0, heb0, hesz0, _⟩ := ctx.hInv0.toBaseInv.errnoValid
-          rw [he] at hst_f; unfold readField? Sem.readVal Mem.readBytes at hst_f
-          rw [ctx.h.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_f
-          have hbad : Mem.inBounds eb0 56 8 = false := by simp [Mem.inBounds, hesz0]
-          cases ha : Mem.isAligned eb0 56 8 <;> simp [ha, CTy.unqual, heb0, hbad, guard, bind, Option.bind] at hst_f
-      exact hne_e (hsb.symm.trans hf.errno_eq)
+    · exact (ctx.hInv0.stream_ne_errno ctx.hhas) (hsb.symm.trans hf.errno_eq)
     · obtain ⟨_, hstb0, hstk0, _⟩ := ctx.hibw0.1
       obtain ⟨_, hstblk, _, _, _, hkind_eq, _⟩ := hf.st_meta _ hstb0
       rw [← hst, heb] at hstblk; cases hstblk; rw [hek, hstk0] at hkind_eq; cases hkind_eq
@@ -416,18 +461,19 @@ theorem IbFrame.step_callback {ctx : IbCtx} {m m' : Mem} {os os' : OSState}
     have hmb := hf.pres_other b hb h1 h2 h3 hp
     have hbn : b ≠ ctx.nextBid := fun h => IbFrame.not_stk_of_init_some hb (h ▸ by simp [IbCtx.stkBlks])
     refine (hpres b (by rwa [hmb]) hbn ?_).trans hmb
-    rcases hp with ho | ⟨k, hk⟩ | hm0 | ⟨blk, hblk, hgk, hgp⟩ | ⟨sb', ibw', hs', hne', hinv', rfl⟩ | ⟨hw, hi⟩
+    rcases hp with ho | ⟨key, k, hk, hkb⟩ | hm0 | ⟨blk, hblk, hgk, hgp⟩ | ⟨key', ibw', hs', hne', hinv', rfl⟩ | ⟨hw, hi⟩
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ho)))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨k, hk⟩))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨key, k, hk, hkb⟩))))))
     · exact Or.inr (Or.inr (Or.inr (Or.inl hm0)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨blk, hmb.trans hblk, hgk, hgp⟩)))))))
-    · obtain ⟨hsb's, hne_st, hst'_sb, hst'_st, hst'_win, hown'⟩ := ctx.hother sb' ibw' hs' hne' hinv'
-      have hne_win : sb' ≠ ctx.ibw.winBid := fun h => ctx.hno_win_stream .inflateBack (h ▸ hs')
-      have hsbm := hf.pres_other sb' hsb's hne' hne_st hne_win (Or.inr (Or.inl ⟨.inflateBack, hs'⟩))
+    · obtain ⟨hsb's, hne_st, hst'_sb, hst'_st, hst'_win, hown'⟩ := ctx.hother key' ibw' hs' hne' hinv'
+      have hne_sb' : key'.1 ≠ ctx.sb := fun h => hne' (ctx.hsb_unique key' .inflateBack hs' h)
+      have hne_win : key'.1 ≠ ctx.ibw.winBid := ctx.hno_win_stream key' .inflateBack hs'
+      have hsbm := hf.pres_other key'.1 hsb's hne_sb' hne_st hne_win (Or.inr (Or.inl ⟨key', .inflateBack, hs', rfl⟩))
       obtain ⟨stblk', hstb', _⟩ := hinv'.1
       have hstm := hf.pres_other ibw'.stBid (by simp [hstb']) hst'_sb hst'_st hst'_win (Or.inl hown')
       refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-        ⟨sb', ibw'.stBid, hs', by rwa [hsbm], by rw [hstm, hstb']; rfl, ?_, ?_⟩))))))))
+        ⟨key', ibw'.stBid, hs', by rwa [hsbm], by rw [hstm, hstb']; rfl, ?_, ?_⟩))))))))
       · rw [readField?_congr_block _ hsbm]; exact hinv'.2.2.2.2.2.2.1
       · rw [readField?_congr_block _ hstm, hinv'.2.2.2.2.2.2.2.2.2.2.1]; rfl
     · exact IbCbKeepP.free hw hi
@@ -567,17 +613,7 @@ theorem IbFrame.errno_ne {ctx : IbCtx} {m : Mem} {os : OSState} (hf : IbFrame ct
     os.errnoBlk ≠ ctx.sb ∧ os.errnoBlk ≠ ctx.ibw.stBid ∧ os.errnoBlk ≠ ctx.ibw.winBid := by
   obtain ⟨eblk, heb, hesz, _, _, hek⟩ := hf.libOk.2.2.errnoValid
   refine ⟨fun hsb => ?_, fun hst => ?_, fun hwin => ?_⟩
-  · rcases ctx.hsb_tc with ⟨_, _, _, hinj, _, _⟩; cases hinj
-    have hne_e : ctx.sb ≠ ctx.osInit.errnoBlk :=
-      fun he => by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hsw_inv, _⟩ := ctx.hInv0.lookup_stream ctx.hhas
-        have hst_f := hsw_inv.state_eq
-        obtain ⟨eb0, heb0, hesz0, _⟩ := ctx.hInv0.toBaseInv.errnoValid
-        rw [he] at hst_f; unfold readField? Sem.readVal Mem.readBytes at hst_f
-        rw [ctx.h.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_f
-        have hbad : Mem.inBounds eb0 56 8 = false := by simp [Mem.inBounds, hesz0]
-        cases ha : Mem.isAligned eb0 56 8 <;> simp [ha, CTy.unqual, heb0, hbad, guard, bind, Option.bind] at hst_f
-    exact hne_e (hsb.symm.trans hf.errno_eq)
+  · exact (ctx.hInv0.stream_ne_errno ctx.hhas) (hsb.symm.trans hf.errno_eq)
   · obtain ⟨_, hstb0, hstk0, _⟩ := ctx.hibw0.1
     obtain ⟨_, hstblk, _, _, _, hkind_eq, _⟩ := hf.st_meta _ hstb0
     rw [← hst, heb] at hstblk; cases hstblk; rw [hek, hstk0] at hkind_eq; cases hkind_eq
@@ -591,7 +627,7 @@ theorem IbFrame.errno_ne {ctx : IbCtx} {m : Mem} {os : OSState} (hf : IbFrame ct
 
 theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
     (hf : IbFrame ctx m os)
-    (hibw_ret : InflateBackInv ctx.prog.tags m_ret (.ptr ctx.sb 0) ctx.ibw)
+    (hibw_ret : InflateBackInv ctx.prog.tags m_ret (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hblks_ret : ∀ b, m_ret.blocks b = (m.freeStack ctx.stkBlks).blocks b)
     (hpres_ret : ∀ b, (ctx.mInit.blocks b).isSome = true →
       b ≠ ctx.sb → b ≠ ctx.ibw.stBid → b ≠ ctx.ibw.winBid → IbFrameProt ctx b →
@@ -604,15 +640,15 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
       fun x hx1 hx2 => (List.nodup_append.mp hnd_all).2.2 x hx1 x hx2 rfl⟩ :
     (streamWits.flatMap (·.2.ownedList)).Nodup ∧ (gzWits.flatMap GzWitness.ownedList).Nodup ∧
       ∀ x ∈ streamWits.flatMap (·.2.ownedList), x ∉ gzWits.flatMap GzWitness.ownedList)
-  have hsw0_mem : (ctx.sb, .inflateBack ctx.ibw) ∈ streamWits := by
-    have hex : ∃ p ∈ streamWits, (p.1, p.2.kind) = (ctx.sb, .inflateBack) := by
+  have hsw0_mem : ((ctx.sb, ctx.soff), .inflateBack ctx.ibw) ∈ streamWits := by
+    have hex : ∃ p ∈ streamWits, (p.1, p.2.kind) = ((ctx.sb, ctx.soff), .inflateBack) := by
       have hh := ctx.hhas; rw [← hms] at hh; exact List.mem_map.mp hh
-    obtain ⟨⟨sb', sw'⟩, hp_mem, hp_eq⟩ := hex
+    obtain ⟨⟨key', sw'⟩, hp_mem, hp_eq⟩ := hex
     injection hp_eq with h1 h2; subst h1
     cases sw' with
     | deflate _ | inflate _ => cases h2
     | inflateBack ibw' =>
-      have hinv' : InflateBackInv ctx.prog.tags ctx.mInit (.ptr ctx.sb 0) ibw' := (hst _ hp_mem).1
+      have hinv' : InflateBackInv ctx.prog.tags ctx.mInit (.ptr ctx.sb ctx.soff) ibw' := (hst _ hp_mem).1
       rwa [hinv'.unique ctx.hibw0] at hp_mem
   have hnot_own_win : ¬ ctx.owned ctx.ibw.winBid := (hst _ hsw0_mem).2.2 ctx.ibw rfl
   have hroG : ∀ b blk, ctx.mInit.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
@@ -633,7 +669,7 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
       rw [heb] at hsblk; cases hsblk; rw [hek] at hsk; cases hsk
     refine ⟨?_, hf.errno_eq.trans hBase0.errnoBlkEq,
       ⟨eblk, (hblks_ret _).trans ((freeStack_blocks_not_mem m ctx.stkBlks he_not).trans heb),
-        hesz, heal, hep, hek⟩, ?_, hBase0.emptyNoOwned⟩
+        hesz, heal, hep, hek⟩, ?_, hBase0.emptyNoOwned, ?_⟩
     · intro b hm0b hne
       rcases Option.isSome_iff_exists.mp hm0b with ⟨gblk, hgblk⟩
       obtain ⟨hgp, hgk⟩ := hNonErr b gblk hgblk hne
@@ -645,6 +681,19 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
       · have hinit_act := hBase0.ownedActive b ho
         rwa [hpres_ret b hinit_act (fun h => ctx.hsb_not_own (h ▸ ho)) hst_eq
           (fun h => hnot_own_win (h ▸ ho)) (Or.inl ho)]
+    · intro key k hmem
+      by_cases hkb : key.1 = ctx.sb
+      · rcases ctx.hsb_tc with ⟨_, _, sblk0, hinj, hsb0, _⟩; cases hinj
+        obtain ⟨sblk1, hsb1, _⟩ := hf.sb_meta sblk0 hsb0
+        rw [hkb, hblks_ret, freeStack_blocks_not_mem m ctx.stkBlks (IbFrame.not_stk_of_init_some (by simp [hsb0])), hsb1]
+        rfl
+      · have hnot_own : ¬ ctx.owned key.1 := by
+          have hh := hmem; rw [← hms] at hh
+          obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hh
+          have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+        rw [hpres_ret key.1 (hBase0.streamActive key k hmem) hkb (fun h => hnot_own (h ▸ ctx.hown_st))
+          (ctx.hno_win_stream key k hmem) (Or.inr (Or.inl ⟨key, k, hmem, rfl⟩))]
+        exact hBase0.streamActive key k hmem
   refine ⟨hBase_ret, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg,
     hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_, ?_, fun b k hbk => by rw [hf.strerror_eq]; exact hapart b k hbk, ?_⟩
   rotate_right
@@ -660,26 +709,20 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
   · intro p hp
     obtain ⟨hp_inv, hp_no, hp_nw⟩ := hst p hp
     refine ⟨?_, hp_no, hp_nw⟩
-    by_cases hpsb : p.1 = ctx.sb
+    by_cases hpsb : p.1 = (ctx.sb, ctx.soff)
     · have hnd_fst : (streamWits.map Prod.fst).Nodup := by
         have heq : streamWits.map Prod.fst = ctx.v.streams.map Prod.fst := by
           rw [← hms, List.map_map]; rfl
-        rwa [heq]
+        rw [heq]; exact hnd_v.1
       have hp_eq := ib_nodup_fst_eq streamWits hnd_fst hp hsw0_mem hpsb
       rw [hp_eq]; exact hibw_ret
     · have hv_p : (p.1, p.2.kind) ∈ ctx.v.streams := hms ▸ List.mem_map.mpr ⟨p, hp, rfl⟩
-      have hp_ne_st : p.1 ≠ ctx.ibw.stBid := fun h => hp_no (h ▸ ctx.hown_st)
-      have hp_ne_win : p.1 ≠ ctx.ibw.winBid := fun h => ctx.hno_win_stream p.2.kind (h ▸ hv_p)
-      have hp_some : (ctx.mInit.blocks p.1).isSome = true := by
-        have hst_p := hp_inv.state_eq
-        cases hbp : ctx.mInit.blocks p.1 with
-        | some _ => rfl
-        | none =>
-          unfold readField? Sem.readVal Mem.readBytes at hst_p
-          rw [ctx.h.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_p
-          simp [CTy.unqual, hbp, bind, Option.bind] at hst_p
-      have hp_blk_eq : m_ret.blocks p.1 = ctx.mInit.blocks p.1 :=
-        hpres_ret p.1 hp_some hpsb hp_ne_st hp_ne_win (Or.inr (Or.inl ⟨p.2.kind, hv_p⟩))
+      have hp_ne_sb : p.1.1 ≠ ctx.sb := fun h => hpsb (ctx.hsb_unique p.1 p.2.kind hv_p h)
+      have hp_ne_st : p.1.1 ≠ ctx.ibw.stBid := fun h => hp_no (h ▸ ctx.hown_st)
+      have hp_ne_win : p.1.1 ≠ ctx.ibw.winBid := ctx.hno_win_stream p.1 p.2.kind hv_p
+      have hp_some : (ctx.mInit.blocks p.1.1).isSome = true := hBase0.streamActive p.1 p.2.kind hv_p
+      have hp_blk_eq : m_ret.blocks p.1.1 = ctx.mInit.blocks p.1.1 :=
+        hpres_ret p.1.1 hp_some hp_ne_sb hp_ne_st hp_ne_win (Or.inr (Or.inl ⟨p.1, p.2.kind, hv_p, rfl⟩))
       have hp_own_eq : ∀ y ∈ p.2.ownedList, m_ret.blocks y = ctx.mInit.blocks y := by
         intro y hy
         have hy_own : ctx.owned y := (hown y).mpr (mem_allOwnedList_of_stream hp hy)
@@ -691,14 +734,14 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
             (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])
         exact hpres_ret y (Option.isSome_iff_exists.mpr ⟨_, hyb⟩) (fun h => ctx.hsb_not_own (h ▸ hy_own))
           hy_ne_st (fun h => hnot_own_win (h ▸ hy_own)) (Or.inl hy_own)
-      have hsa : readField? ctx.prog.tags m_ret (.ptr p.1 0) "z_stream_s" "state" =
-            readField? ctx.prog.tags ctx.mInit (.ptr p.1 0) "z_stream_s" "state" ∧
-          readField? ctx.prog.tags m_ret (.ptr p.1 0) "z_stream_s" "zalloc" =
-            readField? ctx.prog.tags ctx.mInit (.ptr p.1 0) "z_stream_s" "zalloc" ∧
-          readField? ctx.prog.tags m_ret (.ptr p.1 0) "z_stream_s" "zfree" =
-            readField? ctx.prog.tags ctx.mInit (.ptr p.1 0) "z_stream_s" "zfree" ∧
-          readField? ctx.prog.tags m_ret (.ptr p.1 0) "z_stream_s" "opaque" =
-            readField? ctx.prog.tags ctx.mInit (.ptr p.1 0) "z_stream_s" "opaque" :=
+      have hsa : readField? ctx.prog.tags m_ret (.ptr p.1.1 p.1.2) "z_stream_s" "state" =
+            readField? ctx.prog.tags ctx.mInit (.ptr p.1.1 p.1.2) "z_stream_s" "state" ∧
+          readField? ctx.prog.tags m_ret (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" =
+            readField? ctx.prog.tags ctx.mInit (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" ∧
+          readField? ctx.prog.tags m_ret (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" =
+            readField? ctx.prog.tags ctx.mInit (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" ∧
+          readField? ctx.prog.tags m_ret (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" =
+            readField? ctx.prog.tags ctx.mInit (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" :=
         ⟨readField?_congr_block _ hp_blk_eq, readField?_congr_block _ hp_blk_eq,
          readField?_congr_block _ hp_blk_eq, readField?_congr_block _ hp_blk_eq⟩
       rcases p with ⟨psb, dw | iw2 | ibw2⟩
@@ -774,11 +817,17 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
 theorem IbFrame.exit_to_contractPost {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
     {args : List Val} {r : BitVec 32}
     (hf : IbFrame ctx m os)
-    (hargs : ∃ a1 a2 a3 a4, args = [.ptr ctx.sb 0, a1, a2, a3, a4])
-    (hibw_exit : InflateBackInv ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb 0) ctx.ibw)
+    (hargs : ∃ a1 a2 a3 a4, args = [.ptr ctx.sb ctx.soff, a1, a2, a3, a4])
+    (hibw_exit : InflateBackInv ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hblks_ret : ∀ b, m_ret.blocks b = (m.freeStack ctx.stkBlks).blocks b) :
     ∃ owned' v',
       inflateBack_contract.post ctx.prog.tags ctx.owned ctx.v ctx.mInit args (.int .i32 r) m_ret v' ∧
+      (∀ key k, (key, k) ∈ ctx.v.streams →
+        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+           | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
+        ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
       ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os ∧
       OwnedFresh ctx.mInit ctx.owned owned' ∧
       OSStepPreserved ctx.mInit ctx.osInit os ∧
@@ -805,34 +854,34 @@ theorem IbFrame.exit_to_contractPost {ctx : IbCtx} {m m_ret : Mem} {os : OSState
       rw [freeStack_blocks_mem_stack m ctx.stkBlks hmem hsblk hsk] at hs; cases hs
     · rw [freeStack_blocks_not_mem m ctx.stkBlks hmem] at hs
       exact hf.new_ro b blk hnone hs hmem
-  have hibw_ret : InflateBackInv ctx.prog.tags m_ret (.ptr ctx.sb 0) ctx.ibw := by
+  have hibw_ret : InflateBackInv ctx.prog.tags m_ret (.ptr ctx.sb ctx.soff) ctx.ibw := by
     have hwin_r : Writable m_ret (.ptr ctx.ibw.winBid ctx.ibw.winOff) (2 ^ ctx.ibw.wbits) := by
       rcases hibw_exit.2.2.2.2.2.1 with ⟨_, _, wblk, hinj, hwb, hwp, hwin⟩; cases hinj
       exact ⟨ctx.ibw.winBid, ctx.ibw.winOff, wblk, rfl, (hblks_ret _).trans hwb, hwp, hwin⟩
-    have hsa_r : readField? ctx.prog.tags m_ret (.ptr ctx.sb 0) "z_stream_s" "state" =
-          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb 0) "z_stream_s" "state" ∧
-        readField? ctx.prog.tags m_ret (.ptr ctx.sb 0) "z_stream_s" "zalloc" =
-          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb 0) "z_stream_s" "zalloc" ∧
-        readField? ctx.prog.tags m_ret (.ptr ctx.sb 0) "z_stream_s" "zfree" =
-          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb 0) "z_stream_s" "zfree" ∧
-        readField? ctx.prog.tags m_ret (.ptr ctx.sb 0) "z_stream_s" "opaque" =
-          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb 0) "z_stream_s" "opaque" :=
+    have hsa_r : readField? ctx.prog.tags m_ret (.ptr ctx.sb ctx.soff) "z_stream_s" "state" =
+          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb ctx.soff) "z_stream_s" "state" ∧
+        readField? ctx.prog.tags m_ret (.ptr ctx.sb ctx.soff) "z_stream_s" "zalloc" =
+          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb ctx.soff) "z_stream_s" "zalloc" ∧
+        readField? ctx.prog.tags m_ret (.ptr ctx.sb ctx.soff) "z_stream_s" "zfree" =
+          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb ctx.soff) "z_stream_s" "zfree" ∧
+        readField? ctx.prog.tags m_ret (.ptr ctx.sb ctx.soff) "z_stream_s" "opaque" =
+          readField? ctx.prog.tags (m.freeStack ctx.stkBlks) (.ptr ctx.sb ctx.soff) "z_stream_s" "opaque" :=
       ⟨readField?_congr_block _ (hblks_ret _), readField?_congr_block _ (hblks_ret _),
        readField?_congr_block _ (hblks_ret _), readField?_congr_block _ (hblks_ret _)⟩
     exact InflateBackInv.congr_blocks (hblks_ret _) hwin_r hsa_r hibw_exit
   have hmod_sb : inflateBack_contract.modSet ctx.prog.tags ctx.owned ctx.v ctx.mInit
-      [.ptr ctx.sb 0, a1, a2, a3, a4] ctx.sb := by
+      [.ptr ctx.sb ctx.soff, a1, a2, a3, a4] ctx.sb := by
     dsimp only [inflateBack_contract, writesStream, writes]
-    exact ⟨.ptr ctx.sb 0, .head _, rfl⟩
+    exact ⟨.ptr ctx.sb ctx.soff, .head _, rfl⟩
   have hmod_win : inflateBack_contract.modSet ctx.prog.tags ctx.owned ctx.v ctx.mInit
-      [.ptr ctx.sb 0, a1, a2, a3, a4] ctx.ibw.winBid := by
+      [.ptr ctx.sb ctx.soff, a1, a2, a3, a4] ctx.ibw.winBid := by
     dsimp only [inflateBack_contract, writesStream, writes]
     rw [ctx.hibw0.2.2.2.2.2.2.1, Option.getD_some, ctx.hibw0.2.2.2.2.2.2.2.2.2.2.1, Option.getD_some]
     exact ⟨.ptr ctx.ibw.winBid ctx.ibw.winOff, .tail _ (.head _), rfl⟩
   have hfp_final : FramePreserved ctx.mInit m_ret (fun b =>
       ctx.owned b ∨ ctx.owned b ∨
       inflateBack_contract.modSet ctx.prog.tags ctx.owned ctx.v ctx.mInit
-        [.ptr ctx.sb 0, a1, a2, a3, a4] b ∨
+        [.ptr ctx.sb ctx.soff, a1, a2, a3, a4] b ∨
       (ctx.userWrite b ∨ ctx.userIn b) ∨ b = ctx.osInit.errnoBlk ∨
       ctx.osInit.strerrorBlk = some b ∨ os.strerrorBlk = some b) := by
     refine ⟨fun b hsome hna => hpres_ret b hsome
@@ -852,7 +901,29 @@ theorem IbFrame.exit_to_contractPost {ctx : IbCtx} {m m_ret : Mem} {os : OSState
   have hos_step : OSStepPreserved ctx.mInit ctx.osInit os :=
     ⟨hf.errno_eq, hf.budget_mono, fun b hb => Or.inl (hf.strerror_eq ▸ hb)⟩
   have hInv_ret := hf.restore_zlibInv hibw_ret hblks_ret hpres_ret
-  exact ⟨ctx.owned, ctx.v, by simp [Zlib.Infback.inflateBack_contract], hInv_ret,
+  have hnt_streams : ∀ key k, (key, k) ∈ ctx.v.streams →
+      ([Val.ptr ctx.sb ctx.soff, a1, a2, a3, a4][0]? ≠ some (.ptr key.1 key.2) ∨
+        (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+      m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
+      ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) := by
+    intro key k hmem hnt
+    have hne_key : key ≠ (ctx.sb, ctx.soff) := by
+      rcases hnt with hne | hty
+      · intro heq; subst heq; exact hne rfl
+      · dsimp only [inflateBack_contract, Option.map, CTy.unqual] at hty
+        exact False.elim (hty rfl)
+    have hne_sb : key.1 ≠ ctx.sb := fun h => hne_key (ctx.hsb_unique key k hmem h)
+    have hnot_own : ¬ ctx.owned key.1 := by
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hno, _, _⟩ := ctx.hInv0.lookup_stream hmem
+      exact hno
+    have hne_st : key.1 ≠ ctx.ibw.stBid := fun h => hnot_own (h ▸ ctx.hown_st)
+    have hne_win : key.1 ≠ ctx.ibw.winBid := ctx.hno_win_stream key k hmem
+    have hbeq : m_ret.blocks key.1 = ctx.mInit.blocks key.1 :=
+      hpres_ret key.1 (ctx.hInv0.stream_blk_some hmem) hne_sb hne_st hne_win
+        (Or.inr (Or.inl ⟨key, k, hmem, rfl⟩))
+    simp [Mem.readBytes, hbeq]
+  exact ⟨ctx.owned, ctx.v, by simp [Zlib.Infback.inflateBack_contract], hnt_streams, hInv_ret,
     fun _ ho => Or.inl ho, hos_step, hfp_final, hnhl, fun hv_emp => hInv_ret.empty_owned hv_emp⟩
 
 /-! ## 2. Mode Constants, Flat State Records, and Core Invariants -/
@@ -901,7 +972,7 @@ def mkIbRegs (ctx : IbCtx) (rv : IbRegs) : RegEnv :=
     ("out", .fnPtr ctx.outSym, outFuncParamTy),
     ("in_desc", ctx.inDesc, .ptr .void),
     ("in", .fnPtr ctx.inSym, inFuncParamTy),
-    ("strm", .ptr ctx.sb 0, strmParamTy) ]
+    ("strm", .ptr ctx.sb ctx.soff, strmParamTy) ]
 
 @[simp] theorem mkIbRegs_length (ctx : IbCtx) (rv : IbRegs) :
     (mkIbRegs ctx rv).length = 15 := rfl
@@ -1022,8 +1093,8 @@ structure IbCore (ctx : IbCtx) (strict : Bool)
   stack_eq  : s.stack = ctx.stkEnv
   bud_ok    : strict = true → s.os.readBudget.isSome = true
   frame     : IbFrame ctx s.mem s.os
-  sb_tc     : TypedCell ctx.prog.tags s.mem (.ptr ctx.sb 0) (.structTy "z_stream_s")
-  ibw_inv   : InflateBackInv ctx.prog.tags s.mem (.ptr ctx.sb 0) ctx.ibw
+  sb_tc     : TypedCell ctx.prog.tags s.mem (.ptr ctx.sb ctx.soff) (.structTy "z_stream_s")
+  ibw_inv   : InflateBackInv ctx.prog.tags s.mem (.ptr ctx.sb ctx.soff) ctx.ibw
   ret_ty    : ValScalarTyped (.int .i32) rv.ret ∨ rv.ret = .undef
   len_ty    : ValScalarTyped (.int .u32) rv.len ∨ rv.len = .undef
   from_ty   : ValScalarTyped (.ptr (.int .u8)) rv.from_ ∨ rv.from_ = .undef
@@ -1114,21 +1185,17 @@ theorem readField?_inflate_state_eq {ctx : IbCtx} {m : Mem} {fld : String}
 
 theorem readField?_z_stream_eq {ctx : IbCtx} {m : Mem} {fld : String}
     {fd : FieldDesc} (hf : zStreamSchema.field? fld = some fd := by zlib_schema_field_tac) :
-    readField? ctx.prog.tags m (.ptr ctx.sb 0) "z_stream_s" fld =
-      Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofNat fd.off) fd.ty := by
+    readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" fld =
+      Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff fd.off) fd.ty := by
   have hok := zStreamLayoutOK_of_init ctx.h
   obtain ⟨hmem, hname⟩ := StructSchema.field?_mem hf
   have hfl : fieldLayout? ctx.prog.tags (.structTy "z_stream_s") fld = some (fd.off, fd.ty) := by
     rw [← hname]; exact hok.fieldLayoutSome fd hmem
-  unfold readField?
+  unfold readField? IbCtx.sOff
   simp only [hfl, bind, Option.bind]
-  have h0 : Int64.ofInt ((0 : Int64).toInt + (fd.off : Int)) = Int64.ofNat fd.off := by
-    have : (0 : Int64).toInt = 0 := rfl
-    rw [this, Int.zero_add]; rfl
-  rw [h0]
 
 theorem st_block_meta_of_ibw {ctx : IbCtx} {m : Mem}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw) :
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw) :
     ∃ stblk, m.blocks ctx.ibw.stBid = some stblk ∧
       stblk.kind = .heap ∧ stblk.perm = .rw ∧ 8328 ≤ stblk.size ∧
       8 ≤ stblk.align ∧ stblk.baseAddr.toNat % 8 = 0 := by
@@ -1367,7 +1434,7 @@ theorem IbLenTables.congr_codes {ctx : IbCtx} {m1 m2 : Mem} {sf : IbFields}
 theorem IbLenTables.of_non_st_eq {ctx : IbCtx} {m1 m2 : Mem} {sf : IbFields}
     (hm0_eq : ∀ b, (ctx.m0.blocks b).isSome = true → b ≠ ctx.os0.errnoBlk → m2.blocks b = m1.blocks b)
     (hst_eq : m2.blocks ctx.ibw.stBid = m1.blocks ctx.ibw.stBid)
-    (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb 0) ctx.ibw)
+    (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb ctx.soff) ctx.ibw)
     (h : IbLenTables ctx m1 sf) :
     IbLenTables ctx m2 sf := by
   obtain ⟨stblk2, hstb2, _, _, hsz2, _, hba2⟩ := st_block_meta_of_ibw hibw2
@@ -1380,8 +1447,8 @@ theorem IbLenTables.of_st_memMut_below_codes {ctx : IbCtx} {m1 m2 : Mem} {sf : I
     {os1 os2 : OSState} {lo hi : Nat} (hhi : hi ≤ 1384)
     (hf1 : IbFrame ctx m1 os1)
     (hf2 : IbFrame ctx m2 os2)
-    (hibw1 : InflateBackInv ctx.prog.tags m1 (.ptr ctx.sb 0) ctx.ibw)
-    (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb 0) ctx.ibw)
+    (hibw1 : InflateBackInv ctx.prog.tags m1 (.ptr ctx.sb ctx.soff) ctx.ibw)
+    (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hmut : MemMutRange m1 m2 ctx.ibw.stBid lo hi)
     (h : IbLenTables ctx m1 sf) :
     IbLenTables ctx m2 sf := by
@@ -1448,13 +1515,13 @@ theorem IbCore.step_roExt {ctx : IbCtx} {strict : Bool}
   have hsb_eq := hpres ctx.sb (Option.isSome_iff_exists.mpr ⟨_, hsb⟩)
   have hst_eq := hpres ctx.ibw.stBid (Option.isSome_iff_exists.mpr ⟨_, hstb⟩)
   have hwin_eq := hpres ctx.ibw.winBid (Option.isSome_iff_exists.mpr ⟨_, hwb⟩)
-  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb 0) ctx.ibw :=
+  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb ctx.soff) ctx.ibw :=
     InflateBackInv.congr_blocks hst_eq ⟨ctx.ibw.winBid, ctx.ibw.winOff, wblk, rfl,
       hwin_eq.trans hwb, hwp, hwin⟩
       ⟨readField?_congr_block _ hsb_eq, readField?_congr_block _ hsb_eq,
        readField?_congr_block _ hsb_eq, readField?_congr_block _ hsb_eq⟩ hc.ibw_inv
   exact ⟨hc.regs_eq, hc.stack_eq, hc.bud_ok, hc.frame.step_roExt hro,
-    ⟨ctx.sb, 0, sblk, rfl, hsb_eq.trans hsb, hsp, hsin, hsal⟩, hibw',
+    ⟨ctx.sb, ctx.soff, sblk, rfl, hsb_eq.trans hsb, hsp, hsin, hsal⟩, hibw',
     hc.ret_ty, hc.len_ty, hc.from_ty, hc.copy_ty, hc.bits_le, hc.hold_lt, hc.have_lt,
     hc.state_at.congr_st hst_eq,
     hc.stk_at.congr_stk (hpres _ (Option.isSome_iff_exists.mpr ⟨_, hnb⟩))
@@ -1466,7 +1533,7 @@ theorem IbCore.step_roExt {ctx : IbCtx} {strict : Bool}
 theorem IbCore.out_pre {ctx : IbCtx} {strict : Bool} {rv : IbRegs} {sf : IbFields} {sv : IbStkVals}
     {s : SymState} (hc : IbCore ctx strict rv sf sv s) {args : List Val}
     (ha : ∃ op buf len, args = [op, buf, .int .u32 len]) :
-    IbOutPre2 ctx.prog.tags ctx.sb ctx.ibw s.mem s.os args := by
+    IbOutPre2 ctx.prog.tags ctx.sb ctx.soff ctx.ibw s.mem s.os args := by
   rcases hc.sb_tc with ⟨_, _, sblk, hinj, hsb, _⟩; cases hinj
   obtain ⟨stblk, hstb, _⟩ := hc.ibw_inv.1
   exact ⟨ha, by simp [hsb], hc.ibw_inv.2.2.2.2.2.2.1, by simp [hstb], hc.ibw_inv.2.2.2.2.2.2.2.2.2.2.1⟩
@@ -1533,7 +1600,7 @@ theorem IbCore.step_sb_mut {ctx : IbCtx} {strict : Bool}
     {lo hi : Nat}
     (hc : IbCore ctx strict rv sf sv s)
     (hmut : MemMutRange s.mem m' ctx.sb lo hi)
-    (hdisj_inv : hi ≤ 56 ∨ 88 ≤ lo) :
+    (hdisj_inv : hi ≤ ctx.soff.toInt.toNat + 56 ∨ ctx.soff.toInt.toNat + 88 ≤ lo) :
     IbCore ctx strict rv sf sv { s with mem := m' } := by
   obtain ⟨hne_st, hne_win, _⟩ := ctx.blocks_disj
   obtain ⟨hn_stk, hh_stk, hl_stk⟩ := IbFrame.sb_ne_stk ctx
@@ -1541,15 +1608,12 @@ theorem IbCore.step_sb_mut {ctx : IbCtx} {strict : Bool}
   obtain ⟨sblk', hsb', hmeta, _⟩ := hmut.2.2 sblk hsb
   have hok_z := zStreamLayoutOK_of_init ctx.h
   have hsz112 : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 := hok_z.sizeEq
-  have hsbsz := (inBounds_iff.mp hsin).2
+  have hsbsz := inBounds_iff.mp hsin
   rw [hsz112] at hsbsz
-  have h0tn : (0 : Int64).toInt.toNat = 0 := rfl
-  rw [h0tn, Nat.zero_add] at hsbsz
-  have hlim112 : 112 < ptrDiffLimit := by rw [ptrDiffLimit_val]; decide
   have hrf_unch : ∀ (fld : String) (fd : FieldDesc),
       zStreamSchema.field? fld = some fd → (56 ≤ fd.off ∧ fd.off + fd.sz ≤ 88) →
-      readField? ctx.prog.tags m' (.ptr ctx.sb 0) "z_stream_s" fld =
-        readField? ctx.prog.tags s.mem (.ptr ctx.sb 0) "z_stream_s" fld := by
+      readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" fld =
+        readField? ctx.prog.tags s.mem (.ptr ctx.sb ctx.soff) "z_stream_s" fld := by
     intro fld fd hfd hrng
     rw [readField?_z_stream_eq hfd, readField?_z_stream_eq hfd]
     obtain ⟨hm, _⟩ := StructSchema.field?_mem hfd
@@ -1557,12 +1621,12 @@ theorem IbCore.step_sb_mut {ctx : IbCtx} {strict : Bool}
     have hsz_ty := (hok_z.fieldSizesAligns fd hm).1
     have h112_z : zStreamSchema.size = 112 := rfl
     rw [h112_z] at hfb
-    have hoff : (Int64.ofNat fd.off).toInt = (fd.off : Int) := int64_ofNat_toInt (by omega)
-    have htn : (Int64.ofNat fd.off).toInt.toNat = fd.off := by rw [hoff]; rfl
+    have hoff := ctx.sOff_toInt (off := fd.off) (by omega)
+    have htn := ctx.sOff_toInt_toNat (off := fd.off) (by omega)
     exact readVal_eq_of_memMutRange_disjoint_ib hmut hsb (by rw [hoff]; omega)
       (by rw [htn, hsz_ty]; omega)
       (by rw [htn, hsz_ty]; rcases hdisj_inv with h1 | h2 <;> omega)
-  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb 0) ctx.ibw :=
+  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb ctx.soff) ctx.ibw :=
     InflateBackInv.congr_blocks (hmut.2.1 _ hne_st.symm)
       (Writable.congr_block (hmut.2.1 _ hne_win.symm) hc.ibw_inv.2.2.2.2.2.1)
       ⟨hrf_unch "state" _ (by zlib_schema_field_tac) (by decide),
@@ -1570,7 +1634,7 @@ theorem IbCore.step_sb_mut {ctx : IbCtx} {strict : Bool}
        hrf_unch "zfree" _ (by zlib_schema_field_tac) (by decide),
        hrf_unch "opaque" _ (by zlib_schema_field_tac) (by decide)⟩ hc.ibw_inv
   exact ⟨hc.regs_eq, hc.stack_eq, hc.bud_ok, hc.frame.step_memMutRange hmut (Or.inl rfl),
-    ⟨ctx.sb, 0, sblk', rfl, hsb', hmeta.2.2.1.trans hsp,
+    ⟨ctx.sb, ctx.soff, sblk', rfl, hsb', hmeta.2.2.1.trans hsp,
       by simpa [Mem.inBounds, hmeta.1] using hsin,
       by simpa [Mem.isAligned, hmeta.2.2.2.2] using hsal⟩,
     hibw', hc.ret_ty, hc.len_ty, hc.from_ty, hc.copy_ty, hc.bits_le, hc.hold_lt, hc.have_lt,
@@ -1627,7 +1691,7 @@ theorem IbCore.step_st_mut {ctx : IbCtx} {strict : Bool}
     simp only [bind, Option.bind, IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq]
     dsimp only [IntKind.bits]
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hwh_lt]
-  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb 0) ctx.ibw := by
+  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb ctx.soff) ctx.ibw := by
     rcases hc.ibw_inv with ⟨_, h1, h2, h3, h4, h5, h6, h7, h8, h9, hwin_f, hwbits_f, hwsize_f, hwnext_f, _, hsane_f, hdmax_f⟩
     have hsb_eq := hmut.2.1 ctx.sb hne_st
     refine ⟨⟨stblk', hstb', hmeta.2.2.2.1.trans hstk_kind, hmeta.2.2.1.trans hstperm,
@@ -1747,7 +1811,7 @@ theorem writeVal_scalar_some_readVal_memMut {tags : TypeEnv} {m : Mem}
   simp only [hnot, ↓reduceIte] at hbw; exact hbw
 
 theorem writeVal_state_scalar {ctx : IbCtx} {m : Mem}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (foff : Nat) (fty : CTy) (v : Val)
     (hbound : foff + sizeofTy ctx.prog.tags fty ≤ 808)
     (hal_dvd : alignofTy ctx.prog.tags fty ∣ 8)
@@ -1781,7 +1845,7 @@ theorem writeVal_state_scalar {ctx : IbCtx} {m : Mem}
   exact ⟨m', hwr, hrd, hmut⟩
 
 theorem state_readVal_disj {ctx : IbCtx} {m1 m2 : Mem} {lo hi : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m1 (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m1 (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hmut : MemMutRange m1 m2 ctx.ibw.stBid lo hi)
     (off : Nat) (ty : CTy)
     (hbound : off + sizeofTy ctx.prog.tags ty ≤ 808)

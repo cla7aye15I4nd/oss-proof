@@ -19,7 +19,7 @@ theorem ds_lib_memMut {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hesz, heal, hep, hek⟩ := hbase.errnoValid
   obtain ⟨bblk, hbb, hbp⟩ := hrw
-  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro x hm0x hne
     have hnx : x ≠ b := by
       intro heq; subst heq

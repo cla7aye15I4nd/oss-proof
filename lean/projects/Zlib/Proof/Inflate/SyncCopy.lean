@@ -2481,11 +2481,10 @@ theorem inflateSync_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
       refine ⟨hInv.toLibGlobalsOk, strm, rfl, ?_⟩
-      rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj, ⟨ti, hti⟩, ⟨to_, hto⟩,
+      rcases hcp with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, hdisj, ⟨ti, hti⟩, ⟨to_, hto⟩,
         ⟨nIn, avIn, _, _, hni, hai, _, _, havIn_ok, _, _⟩⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
+      · obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hk
         | inflate iw =>
@@ -2512,7 +2511,7 @@ theorem inflateSync_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
                     | null => injection hni with hq; exact Or.inl hq.symm
                     | ptr pb poff => injection hni with hq; exact Or.inr ⟨pb, poff, hq.symm⟩
                     | fnPtr _ => cases hni
-          refine Or.inr ⟨sb, 0, iw, ti, to_, nIn, avIn, rfl, htc, hsw_inv,
+          refine Or.inr ⟨sb, so, iw, ti, to_, nIn, avIn, rfl, htc, hsw_inv,
             fun hm => hnot_sb (hsw_own sb hm), hfr, hti, hto, hni, hni_ok, hai,
             havIn_ok.imp id fun ⟨hrd, hd⟩ => ⟨hrd, fun b hpb' hbad =>
               hd b hpb' (hbad.imp (hsw_own b) (fun heq => by simp [PtrBlock, heq]))⟩⟩)
@@ -2527,30 +2526,36 @@ theorem inflateSync_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
       by dsimp only [Zlib.Inflate.inflateSync_contract]; try simp,
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
-  · rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, htc0, hdisj0, _⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
+  · rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc0, hdisj0, _⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
     have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
+    have hso0 : 0 ≤ so.toInt := by
+      rcases htc0 with ⟨_, _, _, hpt, _, _, hin, _⟩; cases hpt; exact (inBounds_iff.mp hin).1
     obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _, hsw_own, _⟩ := hInv.lookup_stream hhas
     cases sw with
     | deflate _ | inflateBack _ => cases hk
     | inflate iw0 =>
       have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
-      have heff0 : LocalEffect m m' os os [(sb, 0, 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
+      have heff0 : LocalEffect m m' os os [(sb, so.toInt.toNat, so.toInt.toNat + 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
         simpa using heff
       obtain ⟨owned', _, hownf, hInv'⟩ :=
         ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own hiw.2.2.1 hiw hiw' hsteq hsub hfr heff0
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
-        [(sb, 0, 112)], (fun b => b = iw.stBid), (fun _ => False), freed, owned', v,
+        [(sb, so.toInt.toNat, so.toInt.toNat + 112)], (fun b => b = iw.stBid), (fun _ => False), freed, owned', v,
         LocalEffect.to_osLocalEffect heff0,
         (fun b _ htm => by
           rcases htm with ⟨rg, hrg, hrb⟩ | rfl | hfb
-          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb 0, .head _, rfl⟩))
+          · simp at hrg; subst hrg; subst hrb; exact Or.inr (Or.inr (Or.inl ⟨.ptr sb so, .head _, rfl⟩))
           · exact Or.inl (hsw_own iw.stBid (by simp [StreamWit.ownedList, InflateWitness.ownedList]))
           · exact Or.inl (hsw_own b (hfr b hfb))),
         (fun _ h => False.elim h), hownf,
-        by dsimp only [Zlib.Inflate.inflateSync_contract]; try simp, hInv'⟩
+        by dsimp only [Zlib.Inflate.inflateSync_contract]; try simp, hInv',
+        fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb, so, rfl, hso0, rfl, rfl, rfl⟩,
+          fun b hb => Or.inl (hb ▸ hsw_own iw.stBid (by simp [StreamWit.ownedList, InflateWitness.ownedList])),
+          fun b hb => hsw_own b (hfr b hb)⟩⟩
 
 
 /-- Helper: prove `sb ≠ os0.errnoBlk` and `(m0.blocks sb).isNone = true` for a writable `z_stream_s` cell. -/
@@ -3036,13 +3041,12 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, bits, val, rfl, _, ⟨bBv, rfl⟩, ⟨vBv, rfl⟩⟩ := argsWellTyped_3 hawt
       refine ⟨hInv.toLibGlobalsOk, strm, bBv, vBv, rfl, ?_⟩
-      rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, _, hdisj⟩
+      rcases hcp with rfl | ⟨⟨sb, so, rfl, hhas⟩, _, hdisj⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
+      · obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hk
-        | inflate iw => exact Or.inr ⟨sb, 0, iw, rfl, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr⟩)
+        | inflate iw => exact Or.inr ⟨sb, so, iw, rfl, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, bits, val, rfl, _, ⟨bBv, rfl⟩, ⟨vBv, rfl⟩⟩ := argsWellTyped_3 hawt
   rcases hpo with ⟨hos, _, strm1, b1, v1, r, hargs1, rfl, hpost_or⟩
@@ -3054,10 +3058,11 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
       by dsimp only [Zlib.Inflate.inflatePrime_contract]; try simp,
-      hInv.roExt (MemUnchanged.roExt hmu)⟩
-  · rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, htc0, hdisj0⟩
+      hInv.roExt (MemUnchanged.roExt hmu),
+      fun h => absurd h (by decide)⟩
+  · rcases hcp with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc0, hdisj0⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
     obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _, hsw_own, _⟩ := hInv.lookup_stream hhas
     cases sw with
     | deflate _ | inflateBack _ => cases hk
@@ -3065,7 +3070,7 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
         ZlibInv.mut_user_blocks (hmr_err := touchesBlock_nil _) hInv heff (fun _ h => by cases h) (fun b h => False.elim (touchesBlock_nil b h))
-          (fun _ _ _ h => False.elim (touchesBlock_nil _ h)) (fun b hmb => ⟨sb, iw, hhas, hiw, hiw', hmb⟩)
+          (fun _ _ _ h => False.elim (touchesBlock_nil _ h)) (fun b hmb => ⟨sb, so, iw, hhas, hiw, hiw', hmb⟩)
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [], (fun b => b = iw.stBid), (fun _ => False), (fun _ => False), owned, v,
         LocalEffect.to_osLocalEffect heff,
@@ -3075,7 +3080,8 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inl (hsw_own iw.stBid (by simp [StreamWit.ownedList, InflateWitness.ownedList]))
           · exact False.elim h),
         (fun _ h => False.elim h), (fun _ ho => Or.inl ho),
-        by dsimp only [Zlib.Inflate.inflatePrime_contract]; try simp, hInv'⟩
+        by dsimp only [Zlib.Inflate.inflatePrime_contract]; try simp, hInv',
+        fun h => absurd h (by decide)⟩
 
 
 end Zlib.Proof.InflateSyncCopy

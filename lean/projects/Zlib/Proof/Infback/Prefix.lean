@@ -1612,7 +1612,7 @@ private theorem infbackTablePost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       obtain ⟨eb, heb, hrest⟩ := hbase.errnoValid
       exact ⟨hall, hnon, fun b hm0 hne => (hblks b).trans (hbase.roGlobals b hm0 hne),
         hbase.errnoBlkEq, ⟨eb, (hblks _).trans heb, hrest⟩,
-        fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+        fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
     exact ⟨⟨hos, hlib2, r, hret, hr, tc, cv, lp, tp, bp, wp, lb, tpb, bpb, tb, wb,
       loff, tpo, bpo, toff, woff, cap, root0, hargs, hlp, htp, hbp, htp_rd, hbp_rd, hwp, hcapE,
       ⟨fun b hs hna => (hblks b).trans (hfp.1 b hs hna),

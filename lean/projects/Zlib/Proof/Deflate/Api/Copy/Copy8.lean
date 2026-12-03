@@ -49,7 +49,7 @@ def DCopyCont1Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -140,7 +140,12 @@ theorem dCopyContSeg_of_cont1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hrd : m4.readBytes sb soff 112 =
       some ((List.range 112).map (fun i => sblk.bytes (soff.toInt.toNat + i))) := by
     unfold Mem.readBytes; simp [hsb4, hsin]
-  refine ⟨⟨db, sb, doff, soff, 112, _, rfl, by simp [Libc.ptrDisjointOrEq, hdb_ne_sb],
+  refine ⟨⟨db, sb, doff, soff, 112, _, rfl, by
+      simp only [Libc.ptrDisjointOrEq, Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq]
+      rcases hdb_ne_sb with h1 | h1 | h1
+      · exact Or.inl (Or.inl h1)
+      · exact Or.inl (Or.inr h1)
+      · exact Or.inr h1,
     hrd, validWritableRange_iff.mpr ⟨dblk, hdb4, hdrw, hdin⟩⟩, ?_⟩
   rintro rv_mc m5 os_mc ⟨bd1, bs1, od1, os1_, n1, hargs_mc1, _, hos_mc1, hnext5, hoth5, hwr5⟩
   subst os_mc

@@ -32,20 +32,20 @@ theorem gzrp_nodup_append_of_disj {α : Type _} {l₁ l₂ : List α}
 
 
 theorem gzrp_stream_ne_errno {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
-    {v : ClientView} {owned : BlockSet} {p : BlockId × StreamWit}
+    {v : ClientView} {owned : BlockSet} {p : (BlockId × Int64) × StreamWit}
     (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
-    (hp_inv : StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2) : p.1 ≠ os.errnoBlk := by
-  rcases p with ⟨pb, pw⟩
+    (hp_inv : StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2) : p.1.1 ≠ os.errnoBlk := by
+  rcases p with ⟨⟨pb, poff⟩, pw⟩
   dsimp only at hp_inv ⊢
   intro heq; subst heq
   have hst_f := hp_inv.state_eq
   obtain ⟨eblk, heb, hesz, _, _, _⟩ := hInv.toBaseInv.errnoValid
-  unfold readField? at hst_f
-  rw [hInv.2.1.prog_tags_eq, fieldLayout_z_stream_s_state, ← hInv.2.1.prog_tags_eq] at hst_f
-  unfold Sem.readVal Mem.readBytes at hst_f
-  have hbad : Mem.inBounds eblk 56 8 = false := by simp [Mem.inBounds, hesz]
-  cases ha : Mem.isAligned eblk 56 8 <;>
-    simp [ha, CTy.unqual, heb, hbad, guard, failure, Alternative.failure, bind, Option.bind] at hst_f
+  unfold readField? Sem.readVal Mem.readBytes at hst_f
+  rw [hInv.2.1.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_f
+  have hbad : Mem.inBounds eblk (poff + 56) 8 = false := by
+    unfold Mem.inBounds; rw [hesz]; simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+  cases ha : Mem.isAligned eblk (poff + 56) 8 <;>
+    simp [ha, CTy.unqual, heb, hbad, guard, bind, Option.bind] at hst_f
 
 
 theorem gzrp_mem_flatMap_filter_ne {α β : Type _} [DecidableEq α]
@@ -154,8 +154,8 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     have hnm : ¬ mb b := fun hm => (hmod b (Or.inr hm)).elim hno hne'
     exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) hnt hnm (fun hf => hno (hfr b hf)) hne'
       (fun _ => hstr)
-  have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ p.1 ∉ p.2.ownedList :=
-    fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))⟩
+  have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ p.1.1 ∉ p.2.ownedList :=
+    fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))⟩
   have hunt : ∀ y, owned y → y ∉ gw0.ownedList → y ≠ os.errnoBlk →
       ¬ TouchesBlock mr y ∧ ¬ mb y ∧ ¬ fr y ∧ y ≠ os.errnoBlk ∧
         (os.strerrorBlk = some y → os'.strerrorBlk = os.strerrorBlk) := fun y _ hno hne =>
@@ -168,8 +168,8 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fun _ => True) (fun g => g.gzBid ≠ gw0.gzBid)
     (fun p hp _ => by
       obtain ⟨hp_inv, hp_not_own, hp_not_win⟩ := hst p hp
-      have hp_ne_err : p.1 ≠ os.errnoBlk := gzrp_stream_ne_errno hInv hp_inv
-      have hp_no : p.1 ∉ gw0.ownedList := fun hm => hp_not_own (hgw_own _ hm)
+      have hp_ne_err : p.1.1 ≠ os.errnoBlk := gzrp_stream_ne_errno hInv hp_inv
+      have hp_no : p.1.1 ∉ gw0.ownedList := fun hm => hp_not_own (hgw_own _ hm)
       refine ⟨⟨fun ht => (hmod _ (Or.inl ht)).elim hp_no hp_ne_err, fun hm => (hmod _ (Or.inr hm)).elim hp_no hp_ne_err,
           fun hf => hp_no (hfr _ hf), hp_ne_err, fun _ => hstr⟩,
         fun y hy => ?_, fun ibw heq => ⟨fun hf => hp_not_win ibw heq (hgw_own _ (hfr _ hf)), fun _ => hstr,
@@ -183,7 +183,7 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       exact hunt y hyo (gzrp_gz_owned_disj hnd_gflat hgw0_mem g hg (fun he => hne (he ▸ rfl)) y hy)
         (hown_ne_err y hyo))
   have hsw_inv' : ∀ p ∈ streamWits,
-      StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid) := fun p hp => hunt_sw p hp trivial
   have hpg : ∀ g ∈ gzWits', g ∈ gzWits ∧ g.gzBid ≠ gw0.gzBid := fun g hg => by
     obtain ⟨hm, hne⟩ := List.mem_filter.mp hg

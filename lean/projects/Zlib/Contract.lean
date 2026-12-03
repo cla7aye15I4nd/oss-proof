@@ -31,38 +31,42 @@ inductive StreamKind where | deflate | inflate | inflateBack deriving DecidableE
 
 /-- Abstract caller-visible handles managed by `libz`. -/
 structure ClientView where
-  streams : List (BlockId × StreamKind) := []
+  streams : List ((BlockId × Int64) × StreamKind) := []
   gzFiles : List BlockId := []
   deriving DecidableEq, Repr, Inhabited
 
 namespace ClientView
 def empty : ClientView := {}
 def isEmpty (v : ClientView) : Prop := v.streams = [] ∧ v.gzFiles = []
-def hasStream (v : ClientView) (p : Val) (k : StreamKind) : Prop := ∃ b, PtrBlock p = some b ∧ (b, k) ∈ v.streams
+def hasStream (v : ClientView) (p : Val) (k : StreamKind) : Prop := ∃ b off, p = .ptr b off ∧ ((b, off), k) ∈ v.streams
+def hasStreamBlock (v : ClientView) (p : Val) : Prop := ∃ key k, (key, k) ∈ v.streams ∧ PtrBlock p = some key.1
 def hasGz (v : ClientView) (p : Val) : Prop := ∃ b, PtrBlock p = some b ∧ b ∈ v.gzFiles
 def addStream (v : ClientView) (p : Val) (k : StreamKind) : ClientView :=
-  match PtrBlock p with | some b => { v with streams := (b, k) :: v.streams } | none => v
+  match p with | .ptr b off => { v with streams := ((b, off), k) :: v.streams } | _ => v
 def removeStream (v : ClientView) (p : Val) : ClientView :=
-  match PtrBlock p with | some b => { v with streams := v.streams.filter (·.1 != b) } | none => v
+  match p with | .ptr b off => { v with streams := v.streams.filter (·.1 != (b, off)) } | _ => v
 def addGz (v : ClientView) (p : Val) : ClientView :=
   match PtrBlock p with | some b => { v with gzFiles := b :: v.gzFiles } | none => v
 def closeGz (v : ClientView) (p : Val) (m' : Mem) : ClientView :=
   match PtrBlock p with
   | some b => if (m'.blocks b).isNone then { v with gzFiles := v.gzFiles.filter (· != b) } else v
   | none => v
+/-- A new stream object must not overlap any currently registered stream. -/
+def separatedStream (tags : TypeEnv) (v : ClientView) (p : Val) : Prop :=
+  ∀ key ∈ v.streams, SeparatedSlices p (sizeofTy tags (.structTy "z_stream_s")) (.ptr key.1.1 key.1.2) (sizeofTy tags (.structTy "z_stream_s"))
 end ClientView
 
 def InitStreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
   strm = .null ∨
-  (ZeroPtr strm ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned ∧
-    (∀ k, ¬ v.hasStream strm k) ∧
+  (TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned ∧
+    v.separatedStream tags strm ∧
     readField? tags m strm "z_stream_s" "zalloc" = some .null ∧
     readField? tags m strm "z_stream_s" "zfree" = some .null)
 
 def StreamAlive (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
     (strm : Val) (k : StreamKind) : Prop :=
   strm = .null ∨
-  (ZeroPtr strm ∧ v.hasStream strm k ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned)
+  (v.hasStream strm k ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned)
 
 /-- Raw deflate after initialization or reset, before it enters the compression phase (INIT_STATE). -/
 def RawDeflateInitial (tags : TypeEnv) (m : Mem) (st : Val) : Prop :=
@@ -75,7 +79,7 @@ def GzReady (v : ClientView) (file : Val) : Prop :=
 def StreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
     (strm : Val) (k : StreamKind) : Prop :=
   strm = .null ∨
-  (ZeroPtr strm ∧ v.hasStream strm k ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned ∧
+  (v.hasStream strm k ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned ∧
     (∃ ti, readNatField? tags m strm "z_stream_s" "total_in" = some ti) ∧
     (∃ to_, readNatField? tags m strm "z_stream_s" "total_out" = some to_) ∧
     (∃ nIn avIn nOut avOut,

@@ -13,8 +13,8 @@ set_option maxRecDepth 200000
 
 /-- Stream cell and witness invariant at a memory (the parts of `IbCore` the prologue maintains). -/
 def IbSbSt (ctx : IbCtx) (m : Mem) : Prop :=
-  TypedCell ctx.prog.tags m (.ptr ctx.sb 0) (.structTy "z_stream_s") ∧
-  InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw
+  TypedCell ctx.prog.tags m (.ptr ctx.sb ctx.soff) (.structTy "z_stream_s") ∧
+  InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw
 
 theorem IbSbSt.step_other {ctx : IbCtx} {m m' : Mem} {b : BlockId} {lo hi : Nat}
     (h : IbSbSt ctx m) (hmut : MemMutRange m m' b lo hi)
@@ -26,21 +26,20 @@ theorem IbSbSt.step_other {ctx : IbCtx} {m m' : Mem} {b : BlockId} {lo hi : Nat}
        readField?_congr_block _ hsb, readField?_congr_block _ hsb⟩ h.2⟩
 
 theorem IbSbSt.step_sb {ctx : IbCtx} {m m' : Mem} {lo hi : Nat}
-    (h : IbSbSt ctx m) (hmut : MemMutRange m m' ctx.sb lo hi) (hdisj_inv : hi ≤ 56 ∨ 88 ≤ lo) :
+    (h : IbSbSt ctx m) (hmut : MemMutRange m m' ctx.sb lo hi)
+    (hdisj_inv : hi ≤ ctx.soff.toInt.toNat + 56 ∨ ctx.soff.toInt.toNat + 88 ≤ lo) :
     IbSbSt ctx m' := by
   obtain ⟨hne_st, hne_win, _⟩ := ctx.blocks_disj
   rcases h.1 with ⟨_, _, sblk, hinj, hsb, hsp, hsin, hsal⟩; cases hinj
   obtain ⟨sblk', hsb', hmeta, _⟩ := hmut.2.2 sblk hsb
   have hok_z := zStreamLayoutOK_of_init ctx.h
   have hsz112 : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 := hok_z.sizeEq
-  have hsbsz := (inBounds_iff.mp hsin).2
+  have hsbsz := inBounds_iff.mp hsin
   rw [hsz112] at hsbsz
-  have h0tn : (0 : Int64).toInt.toNat = 0 := rfl
-  rw [h0tn, Nat.zero_add] at hsbsz
   have hrf_unch : ∀ (fld : String) (fd : FieldDesc),
       zStreamSchema.field? fld = some fd → (56 ≤ fd.off ∧ fd.off + fd.sz ≤ 88) →
-      readField? ctx.prog.tags m' (.ptr ctx.sb 0) "z_stream_s" fld =
-        readField? ctx.prog.tags m (.ptr ctx.sb 0) "z_stream_s" fld := by
+      readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" fld =
+        readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" fld := by
     intro fld fd hfd hrng
     rw [readField?_z_stream_eq hfd, readField?_z_stream_eq hfd]
     obtain ⟨hm, _⟩ := StructSchema.field?_mem hfd
@@ -48,12 +47,12 @@ theorem IbSbSt.step_sb {ctx : IbCtx} {m m' : Mem} {lo hi : Nat}
     have hsz_ty := (hok_z.fieldSizesAligns fd hm).1
     have h112_z : zStreamSchema.size = 112 := rfl
     rw [h112_z] at hfb
-    have hoff : (Int64.ofNat fd.off).toInt = (fd.off : Int) := int64_ofNat_toInt (by omega)
-    have htn : (Int64.ofNat fd.off).toInt.toNat = fd.off := by rw [hoff]; rfl
+    have hoff := ctx.sOff_toInt (off := fd.off) (by omega)
+    have htn := ctx.sOff_toInt_toNat (off := fd.off) (by omega)
     exact readVal_eq_of_memMutRange_disjoint_ib hmut hsb (by rw [hoff]; omega)
       (by rw [htn, hsz_ty]; omega)
       (by rw [htn, hsz_ty]; rcases hdisj_inv with h1 | h2 <;> omega)
-  exact ⟨⟨ctx.sb, 0, sblk', rfl, hsb', hmeta.2.2.1.trans hsp,
+  exact ⟨⟨ctx.sb, ctx.soff, sblk', rfl, hsb', hmeta.2.2.1.trans hsp,
       by simpa [Mem.inBounds, hmeta.1] using hsin,
       by simpa [Mem.isAligned, hmeta.2.2.2.2] using hsal⟩,
     InflateBackInv.congr_blocks (hmut.2.1 _ hne_st.symm)

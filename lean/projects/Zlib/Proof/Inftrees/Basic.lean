@@ -323,7 +323,7 @@ private noncomputable def inflateFixedSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
         obtain ⟨eb, heb, hrest⟩ := hbase.errnoValid
         exact ⟨hall, hnon, fun b hm0 hne => (hblks b).trans (hbase.roGlobals b hm0 hne),
           hbase.errnoBlkEq, ⟨eb, (hblks _).trans heb, hrest⟩,
-          fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+          fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
       refine ⟨⟨rfl, rfl, hlib2, .ptr sb so, sb, so, rfl, rfl,
         ⟨fun b hs hna => (hblks b).trans (hfp.1 b hs hna),
          fun b blk hn hs hna => hfp.2 b blk hn ((hblks b).symm.trans hs) hna⟩,
@@ -415,7 +415,7 @@ private theorem frozenInflateTablePost_ext {prog : Prog} {gEnv : Env} {m0 : Mem}
     obtain ⟨eb, heb, hrest⟩ := hbase.errnoValid
     exact ⟨hall, hnon, fun b hm0 hne => (hblks b).trans (hbase.roGlobals b hm0 hne),
       hbase.errnoBlkEq, ⟨eb, (hblks _).trans heb, hrest⟩,
-      fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+      fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   refine ⟨⟨hos, hlib2, r, hret, hr, tc, cv, lp, tp, bp, wp, lb, tpb, bpb, tb, wb,
     loff, tpo, bpo, toff, woff, cap, root0, hargs, hlp, htp, hbp, htp_rd, hbp_rd, hwp, hcapE,
     ⟨fun b hs hna => (hblks b).trans (hfp.1 b hs hna),

@@ -509,14 +509,13 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       rcases hcp with ⟨hsa, hdw_d, hopt_dl, hdisj_dl, hpd_dl⟩
       dsimp only [CallSpec.toSafeSpec]; rw [fspec.pre_eq]
       refine ⟨hInv.toLibGlobalsOk, strm, dict, dlen, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+      rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
+      · obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
         rcases hdw.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _,
           ⟨wbits, wsize, _, _, _, r_ws, _, _, hwb9, hwb15, hws_eq, _⟩, _⟩
         have hws_bd := wsize_bounds_of_pow hwb9 hwb15 hws_eq
-        refine Or.inr ⟨sb, 0, dw, wsize, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), r_ws, ?_, ?_⟩
+        refine Or.inr ⟨sb, so, dw, wsize, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), r_ws, ?_, ?_⟩
         · rcases hdw_d with rfl | ⟨hdisj_d, hsep_d, hwr_d⟩
           · exact Or.inl rfl
           · right
@@ -561,24 +560,29 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       rcases hmr_ok rg hrg with ⟨db, doff, len, rfl, hrb, _, _, _, _⟩ | ⟨lb, loff, rfl, hrb, _, _⟩
       · rcases hdw with hbad | ⟨hdisj_d, _⟩; cases hbad; exact hrb ▸ hdisj_d db rfl
       · exact hrb ▸ hdisj_dl lb rfl
-    rcases hsa with hbad | ⟨⟨_, hbase⟩, _, hcell, _⟩
+    rcases hsa with hbad | ⟨⟨sb', so', hbase, _⟩, hcell, _⟩
     · cases hbad
-    cases hbase
+    injection hbase with h1 h2; subst h1 h2
+    have hso0 : 0 ≤ so.toInt := by
+      rcases hcell with ⟨_, _, _, hp, _, _, hin, _⟩; cases hp; exact (inBounds_iff.mp hin).1
     have hInv' := InflateAux.ZlibInv.mut_user_ranges
       (hmr_err := (fun ⟨rg, hrg, hrb⟩ => by
         rcases hmr_ok rg hrg with ⟨x, xo, len, rfl, hx, _, _, _, _⟩ | ⟨x, xo, rfl, hx, _, _⟩ <;>
           exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))))
       hInv heff hmr_rw hmr_not_own
-      (fun b k hbk => by
-        by_cases hit : TouchesBlock mr b
-        · have hms := hmodStream b k hbk (by
+      (fun key k hbk => by
+        by_cases hit : TouchesBlock mr key.1
+        · have hms := hmodStream key k hbk (by
             obtain ⟨rg, hrg, hrb⟩ := hit
             rcases hmr_ok rg hrg with ⟨db, doff, len, rfl, hblock, _, _, _, _⟩ | ⟨lb, loff, rfl, hblock, _, _⟩
             · simp [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock, ← hrb, hblock]
             · simp [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock, ← hrb, hblock])
-          simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
-          have hbe : sb = b := hms.2
-          subst b
+          have hkey_eq : key = (sb, so) := by
+            rcases hms.2 with harg | ⟨_, _, _, hmulti, _⟩
+            · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at harg
+              exact Prod.ext harg.1.symm harg.2.symm
+            · exact False.elim (by simp [Zlib.Deflate.deflateGetDictionary_contract] at hmulti)
+          subst hkey_eq
           have hne : sb ≠ os'.errnoBlk := by
             obtain ⟨rg, hrg, hrb⟩ := hit
             rcases hmr_ok rg hrg with ⟨db, doff, len, rfl, hblock, _, _, _, _⟩ | ⟨lb, loff, rfl, hblock, _, _⟩
@@ -586,9 +590,9 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
               exact hdo (.ptr db doff) (by simp) db rfl (Or.inl ((hblock.symm.trans hrb).trans he))
             · intro he
               exact hdo (.ptr lb loff) (by simp) lb rfl (Or.inl ((hblock.symm.trans hrb).trans he))
-          have habove : ∀ rg ∈ mr, rg.1 = sb → 112 ≤ rg.2.1 := by
+          have hdisj : ∀ rg ∈ mr, rg.1 = sb → rg.2.2 ≤ so.toInt.toNat ∨ so.toInt.toNat + 112 ≤ rg.2.1 := by
             intro rg hrg hrb
-            rcases hmr_ok rg hrg with ⟨db, doff, len, hdptr, hblock, hpos, hlo, hhi, hsep⟩ | ⟨lb, loff, hlptr, hblock, hlo, _⟩
+            rcases hmr_ok rg hrg with ⟨db, doff, len, hdptr, hblock, hpos, hlo, hhi, hsep⟩ | ⟨lb, loff, hlptr, hblock, hlo, hhi⟩
             · subst hdptr
               have he : db = sb := hblock.symm.trans hrb
               subst db
@@ -615,16 +619,22 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
               have layout := zStreamLayoutOK_of_init h
               have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
               have hw : sizeofTy prog.tags (.int .u32) = 4 := sizeofTy_int _ _
+              simp only [SeparatedSlices, Zlib.Spec.DisjointByteRanges] at hpd_dl
               rw [hw, hs] at hpd_dl
-              simp [SeparatedSlices, Zlib.Spec.DisjointByteRanges, hrb] at hpd_dl
-              omega
+              dsimp only [IntKind.bytes, IntKind.bits] at hhi
+              rcases hpd_dl with h1 | h1 | h1 | h1 | h1
+              · omega
+              · omega
+              · exact False.elim (h1 hrb)
+              · omega
+              · omega
           right
           intro fld member
           have found : ∃ fd, zStreamSchema.field? fld = some fd := by
             simp only [List.mem_cons, List.not_mem_nil, or_false] at member
             rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
           obtain ⟨fd, hfd⟩ := found
-          exact pending_field_frame h heff hcell hne habove hfd
+          exact pending_field_frame h heff hcell hne hdisj hfd
         · exact Or.inl hit)
       (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,

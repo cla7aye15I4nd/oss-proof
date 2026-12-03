@@ -58,7 +58,7 @@ theorem gzw_lib_of_strerrorPost {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 
       m'.blocks b = m.blocks b := fun b hb hno =>
     hother b (fun heq => by subst heq; rw [hnone] at hb; cases hb) hno
   refine ⟨hinit, hro, ⟨fun b hb0 hbe => ?_, herrEq, ⟨eblk, ?_, hes, hea, hep, hek⟩,
-    fun _ hf => absurd hf id, fun _ _ hf => absurd hf id⟩⟩
+    fun _ hf => absurd hf id, fun _ _ hf => absurd hf id, fun _ _ hf => nomatch hf⟩⟩
   · have hmb := hroG b hb0 hbe
     rw [hkeep b (by rw [hmb]; exact hb0) (fun old hso heq => by
       subst heq; have := Option.isNone_iff_eq_none.mp (hstr _ hso).1; rw [this] at hb0; cases hb0), hmb]

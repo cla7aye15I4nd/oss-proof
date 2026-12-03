@@ -393,7 +393,7 @@ theorem vc_set_msg {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   unfold ibMsg
   rw [vcStmtGen_expr_mk]
   unfold vcExprDiscard vcExprL vcExprR
-  have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb 0, strmParamTy) := rfl
+  have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   rw [hlu_strm]
   refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
   have hfl_msg : fieldLayout? ctx.prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "msg" =
@@ -413,37 +413,22 @@ theorem vc_set_msg {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   have hc1 := hc.step_roExt hro1
   dsimp only [vcCast, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, vcAssignPlaceFinish,
     Sem.assignOpToBin?]
-  rcases hc1.sb_tc with ⟨_, _, sblk1, hinj1, hsb1, hsp1, hsin1, hsal1⟩; cases hinj1
-  have h48 : Int64.ofInt ((0 : Int64).toInt + (48 : Nat)) = 48 := rfl
-  rw [h48]
-  have hsz_z : sizeofTy ctx.prog.tags (.structTy "z_stream_s") = 112 :=
-    (zStreamLayoutOK_of_init ctx.h).sizeEq
-  have hal_z : alignofTy ctx.prog.tags (.structTy "z_stream_s") = 8 :=
-    (zStreamLayoutOK_of_init ctx.h).alignEq
+  rcases hc1.sb_tc with ⟨_, _, sblk1, hinj1, hsb1, hsp1, _, _⟩; cases hinj1
   have hsz_p : sizeofTy ctx.prog.tags (.ptr (.const_ (.int .i8))) = 8 := by
     unfold sizeofTy sizeofAux; rfl
   have hal_p : alignofTy ctx.prog.tags (.ptr (.const_ (.int .i8))) = 8 := by
     unfold alignofTy alignofAux; rfl
-  have hin48 : Mem.inBounds sblk1 48 (sizeofTy ctx.prog.tags (.ptr (.const_ (.int .i8)))) = true := by
-    have hbnd := inBounds_iff.mp hsin1
-    rw [hsz_z] at hbnd
-    have h48tn : (48 : Int64).toInt.toNat = 48 := rfl
-    rw [inBounds_iff, h48tn, hsz_p]; refine ⟨by decide, by omega⟩
-  have hal48 : Mem.isAligned sblk1 48 (alignofTy ctx.prog.tags (.ptr (.const_ (.int .i8)))) = true := by
-    rw [hal_z] at hsal1; rw [hal_p]
-    unfold Mem.isAligned at hsal1 ⊢
-    have h0 : (0 : Int64).toInt = 0 := rfl
-    have h48i : (48 : Int64).toInt = 48 := rfl
-    rw [h0] at hsal1; rw [h48i]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsal1 ⊢
-    exact ⟨⟨by decide, by decide⟩, by omega⟩
+  obtain ⟨hin48, hal48⟩ := ctx.sb_field_inBounds_aligned hc1.sb_tc hsb1 (off := 48)
+    (ty := .ptr (.const_ (.int .i8))) (by rw [hsz_p]; decide) (by rw [hal_p]; exact Nat.dvd_refl 8) (by rw [hal_p])
   obtain ⟨m2, hwr_msg, _, hmut_msg⟩ :=
-    writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (off := 48) (ty := .ptr (.const_ (.int .i8)))
+    writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags) (off := ctx.sOff 48)
+      (ty := .ptr (.const_ (.int .i8)))
       (v := .ptr bid 0) hsb1 hsp1 hin48 hal48 rfl (Or.inr ⟨bid, 0, rfl⟩)
-  have htn48 : (48 : Int64).toInt.toNat = 48 := rfl
-  rw [htn48, hsz_p] at hmut_msg
-  have hc2 := hc1.step_sb_mut hmut_msg (Or.inl (by decide))
+  rw [ctx.sOff_toInt_toNat (by decide), hsz_p] at hmut_msg
+  have hc2 := hc1.step_sb_mut hmut_msg (Or.inl (by omega))
   refine ⟨⟨sblk1, hsb1⟩, (fun _ hp => by cases hp), Or.inr ⟨bid, 0, rfl⟩, ?_⟩
+  change match Sem.writeVal m1 ctx.sb (ctx.sOff 48) (.ptr (.const_ (.int .i8))) (.ptr bid 0) with
+    | some m' => _ | none => False
   rw [hwr_msg]
   dsimp only
   exact hk _ hc2 rfl
@@ -834,7 +819,7 @@ theorem IbCore.step_fixed {ctx : IbCtx} {strict : Bool}
       readNatField? ctx.prog.tags m' (.ptr ctx.ibw.stBid 0) "inflate_state" fld =
         readNatField? ctx.prog.tags s.mem (.ptr ctx.ibw.stBid 0) "inflate_state" fld :=
     fun fld hn => by unfold readNatField?; rw [hfld fld hn]
-  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb 0) ctx.ibw := by
+  have hibw' : InflateBackInv ctx.prog.tags m' (.ptr ctx.sb ctx.soff) ctx.ibw := by
     refine ⟨⟨stblk', hstb', by rw [hmeta.2.2.2.1]; exact hsk, by rw [hmeta.2.2.1]; exact hsp,
       by rw [hmeta.1]; exact hssz, by rw [hmeta.2.1]; exact hsal⟩, hptr, hwst, hw8, hw15,
       ⟨_, _, wblk, rfl, hwin_eq.trans hwb0, hwp, hwin0⟩,

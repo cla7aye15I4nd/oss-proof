@@ -1982,23 +1982,26 @@ theorem _root_.Zlib.Proof.LibGlobalsOk.fresh_not_m0 {prog : Prog} {gEnv : Env} {
 
 theorem _root_.Zlib.Proof.StreamStateInv.blk_active_ne_errno {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {v : ClientView} {owned : BlockSet} (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
-    {p : BlockId × StreamWit} (hss : StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2) :
-    (m.blocks p.1).isSome = true ∧ p.1 ≠ os.errnoBlk := by
+    {p : (BlockId × Int64) × StreamWit} (hss : StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2) :
+    (m.blocks p.1.1).isSome = true ∧ p.1.1 ≠ os.errnoBlk := by
   have hst_f := hss.state_eq
   have hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" = some (56, .ptr (.structTy "internal_state")) := by
     rw [hinv.toAllProps.base.prog_tags_eq]; exact fieldLayout_z_stream_s_state
   unfold readField? Sem.readVal at hst_f
-  simp only [hfl, bind, Option.bind, Int64.toInt_zero, Int.zero_add, CTy.unqual, CTy.intKind?] at hst_f
-  cases hpb : m.blocks p.1 with
+  simp only [hfl, bind, Option.bind, CTy.unqual, CTy.intKind?] at hst_f
+  cases hpb : m.blocks p.1.1 with
   | none => simp [hpb] at hst_f
   | some blk =>
     refine ⟨rfl, fun heq => ?_⟩
     obtain ⟨eblk, heblk, hesz, _, _, _⟩ := hinv.toBaseInv.errnoValid; rw [heq, heblk] at hpb; cases hpb
-    have hinb : Mem.inBounds blk (Int64.ofInt ↑(56 : Nat)) 8 = false := by unfold Mem.inBounds; rw [hesz]; decide
-    have hrb : m.readBytes os.errnoBlk (Int64.ofInt ↑(56 : Nat)) 8 = none := by
-      unfold Mem.readBytes; rw [heblk]; dsimp only [bind, Option.bind]; rw [hinb]; rfl
-    rw [heq, heblk, hrb] at hst_f; dsimp only at hst_f
-    cases hal : Mem.isAligned blk (Int64.ofInt ↑(56 : Nat)) 8 <;> rw [hal] at hst_f <;> cases hst_f
+    have hrb : ∀ o : Int64, m.readBytes os.errnoBlk o 8 = none := fun o => by
+      unfold Mem.readBytes; rw [heblk]; dsimp only [bind, Option.bind]
+      have hinb : Mem.inBounds blk o 8 = false := by
+        unfold Mem.inBounds; rw [hesz]; simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+      rw [hinb]; rfl
+    rw [heq, heblk] at hst_f
+    simp only [hrb, guard, pure, Pure.pure, failure, Alternative.failure] at hst_f
+    split at hst_f <;> cases hst_f
 
 theorem _root_.Zlib.Proof.ZlibInv.roG_of_osLocalEffect {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
@@ -2021,9 +2024,9 @@ theorem _root_.Zlib.Proof.ZlibInv.os_ro {prog : Prog} {gEnv : Env} {m0 m m' : Me
   have hc := hinv; rcases hinv with ⟨hbase, _, _, _, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, _⟩
   have hroG := hc.roG_of_osLocalEffect heff hstr_eq (fun b _ _ _ _ => ⟨touchesBlock_nil b, id⟩)
   have ⟨⟨hsw', hgz'⟩, hgzb'⟩ := LocalEffect_to_ZlibInv_untouched_others' heff
-    (fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))⟩)
+    (fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))⟩)
     hgz hroG (fun _ => True) (fun _ => True)
-    (fun p hp _ => ⟨⟨touchesBlock_nil p.1, id, id, (StreamStateInv.blk_active_ne_errno hc (hst p hp).1).2, fun _ => hstr_eq⟩,
+    (fun p hp _ => ⟨⟨touchesBlock_nil p.1.1, id, id, (StreamStateInv.blk_active_ne_errno hc (hst p hp).1).2, fun _ => hstr_eq⟩,
       fun b hb => ⟨touchesBlock_nil b, id, id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 ((hown b).mpr (mem_allOwnedList_of_stream hp hb))).2.2, fun _ => hstr_eq⟩,
       fun ibw heq => ⟨id, fun _ => hstr_eq, (hst p hp).2.2 ibw heq⟩, (hst p hp).2.1⟩)
     (fun gw hg _ b hb => ⟨touchesBlock_nil b, id, id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 ((hown b).mpr (mem_allOwnedList_of_gz hg hb))).2.2, fun _ => hstr_eq⟩)
@@ -2062,12 +2065,12 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
       fun h => h.elim (Or.inl ∘ Or.inl) (fun h2 => h2.elim Or.inr (Or.inl ∘ Or.inr))⟩
   have hroG := hc.roG_of_osLocalEffect heff hstr_eq (fun b _ _ _ _ => ⟨touchesBlock_nil b, id⟩)
   have ⟨⟨hsw', hgz'⟩, hgzb'⟩ := LocalEffect_to_ZlibInv_untouched_others' (owned' := owned') heff
-    (fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))⟩)
+    (fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))⟩)
     hgz hroG (fun _ => True) (fun _ => True)
     (fun p hp _ => by
       have ⟨hp_some, hp_ne_err⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
-      have hp_not_gw : p.1 ∉ gw.ownedList := fun hm => by have hn := hfresh_m p.1 hm; cases h1 : m.blocks p.1 <;> simp [h1] at hp_some hn
-      refine ⟨⟨touchesBlock_nil p.1, id, id, hp_ne_err, fun _ => hstr_eq⟩,
+      have hp_not_gw : p.1.1 ∉ gw.ownedList := fun hm => by have hn := hfresh_m p.1.1 hm; cases h1 : m.blocks p.1.1 <;> simp [h1] at hp_some hn
+      refine ⟨⟨touchesBlock_nil p.1.1, id, id, hp_ne_err, fun _ => hstr_eq⟩,
         fun b hb => ⟨touchesBlock_nil b, id, id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 ((hown b).mpr (mem_allOwnedList_of_stream hp hb))).2.2, fun _ => hstr_eq⟩,
         fun ibw heq => ⟨id, fun _ => hstr_eq, fun ho' => ho'.elim ((hst p hp).2.2 ibw heq) fun hmgw => by
           have hss := (hst p hp).1; rw [heq] at hss; rcases hss.2.2.2.2.2.1 with ⟨_, _, _, hpeq, hwb, _⟩; cases hpeq; have hn := hfresh_m ibw.winBid hmgw; simp [hwb] at hn⟩,
@@ -2130,15 +2133,15 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
       fun hf => by have hn0 := (hfresh b (hfr_sub b hf).1).1; cases h0 : m0.blocks b <;> simp [h0] at hm0b hn0, fun _ => hstr_eq⟩
   have hbase := hc.toBaseInv
   have ⟨⟨hsw', hgz_other'⟩, hgz_blk'⟩ := LocalEffect_to_ZlibInv_untouched_others' (owned' := owned') heff
-    (fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))⟩)
+    (fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))⟩)
     hgz hroG (fun _ => True) (fun g => g ∈ l1 ∨ g ∈ l2)
-    (fun p hp _ => ⟨⟨touchesBlock_nil p.1, fun heq => (hst p hp).2.1 (heq ▸ hgw_own gb hgb_mem),
-        fun hf => (hst p hp).2.1 (hgw_own p.1 (hfr_sub p.1 hf).1), (StreamStateInv.blk_active_ne_errno hc (hst p hp).1).2, fun _ => hstr_eq⟩,
+    (fun p hp _ => ⟨⟨touchesBlock_nil p.1.1, fun heq => (hst p hp).2.1 (heq ▸ hgw_own gb hgb_mem),
+        fun hf => (hst p hp).2.1 (hgw_own p.1.1 (hfr_sub p.1.1 hf).1), (StreamStateInv.blk_active_ne_errno hc (hst p hp).1).2, fun _ => hstr_eq⟩,
       fun b hb => ⟨touchesBlock_nil b, fun heq => (hdisj_gw gb hgb_mem).1 (heq ▸ List.mem_flatMap.mpr ⟨p, hp, hb⟩),
         fun hf => (hdisj_gw b (hfr_sub b hf).1).1 (List.mem_flatMap.mpr ⟨p, hp, hb⟩),
         by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 ((hown b).mpr (mem_allOwnedList_of_stream hp hb))).2.2, fun _ => hstr_eq⟩,
       fun ibw heq => ⟨fun hf => (hst p hp).2.2 ibw heq (hgw_own ibw.winBid (hfr_sub ibw.winBid hf).1), fun _ => hstr_eq, fun ho' => (hst p hp).2.2 ibw heq (hown'_sub ibw.winBid ho')⟩,
-      fun ho' => (hst p hp).2.1 (hown'_sub p.1 ho')⟩)
+      fun ho' => (hst p hp).2.1 (hown'_sub p.1.1 ho')⟩)
     (fun g hg h12 b hb => ⟨touchesBlock_nil b,
       fun heq => h12.elim (fun h1 => (hdisj_gw gb hgb_mem).2.1 (heq ▸ List.mem_flatMap.mpr ⟨g, h1, hb⟩)) (fun h2 => (hdisj_gw gb hgb_mem).2.2 (heq ▸ List.mem_flatMap.mpr ⟨g, h2, hb⟩)),
       fun hf => h12.elim (fun h1 => (hdisj_gw b (hfr_sub b hf).1).2.1 (List.mem_flatMap.mpr ⟨g, h1, hb⟩)) (fun h2 => (hdisj_gw b (hfr_sub b hf).1).2.2 (List.mem_flatMap.mpr ⟨g, h2, hb⟩)),
@@ -2163,7 +2166,8 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
 theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {eb : BlockId} (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
     (heff : OSLocalEffect m m' os os' [] (fun b => b = eb) (fun _ => False) (fun _ => False)) (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
-    (hrw : ∃ eblk, m.blocks eb = some eblk ∧ eblk.perm = .rw) (hnot_own : ¬ owned eb) (hnot_stream : ∀ k, (eb, k) ∉ v.streams)
+    (hrw : ∃ eblk, m.blocks eb = some eblk ∧ eblk.perm = .rw) (hnot_own : ¬ owned eb)
+    (hnot_stream : ∀ key k, (key, k) ∈ v.streams → key.1 ≠ eb)
     (hne_err : eb ≠ os.errnoBlk) :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   have hc := hinv; rcases hinv with ⟨hbase, _, hnon, _, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, _⟩
@@ -2186,8 +2190,8 @@ theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} 
       ⟨touchesBlock_nil _, fun heq => hnot_own (heq ▸ hb_own), id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 hb_own).2.2, fun _ => hstr_eq⟩
   · intro p hp
     have ⟨hp_some, hp_ne_err⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
-    have hp_ne_eb : p.1 ≠ eb := fun heq => hnot_stream p.2.kind (by rw [← hms]; exact List.mem_map.mpr ⟨p, hp, by simp [heq]⟩)
-    have hp_blk_eq := OSLocalEffect.blocks_eq_of_isSome heff hp_some (touchesBlock_nil p.1) hp_ne_eb id hp_ne_err (fun _ => hstr_eq)
+    have hp_ne_eb : p.1.1 ≠ eb := hnot_stream p.1 p.2.kind (by rw [← hms]; exact List.mem_map.mpr ⟨p, hp, rfl⟩)
+    have hp_blk_eq := OSLocalEffect.blocks_eq_of_isSome heff hp_some (touchesBlock_nil p.1.1) hp_ne_eb id hp_ne_err (fun _ => hstr_eq)
     have hp_own_eq : ∀ y ∈ p.2.ownedList, m'.blocks y = m.blocks y := fun y hy => by
       obtain ⟨_, hyb, _, _⟩ := (hst p hp).1.owned_heap y hy; have hy_own := (hown y).mpr (mem_allOwnedList_of_stream hp hy)
       exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hyb]) (touchesBlock_nil y) (fun heq => hnot_own (heq ▸ hy_own)) id (by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 hy_own).2.2) (fun _ => hstr_eq)

@@ -19,7 +19,7 @@ c_fn int ZEXPORT inflateBackInit_(z_streamp strm, int windowBits,
   requires init_stream_ready(strm) && opt_cstring(version);
   requires window == NULL || windowBits < 8 || windowBits > 15 ||
     (writable(window, 1 << windowBits) && disjoint_owned(window) &&
-     block(window) != block(strm) && forall(k, !view.hasStream(window, k)));
+     block(window) != block(strm) && !view.hasStreamBlock(window));
   modifies strm;
   ensures  view' == (ret == 0 ? view.addStream(strm, STREAM_INFLATE_BACK) : view);
 {
@@ -128,7 +128,7 @@ c_fn int ZEXPORT inflateBack(z_streamp strm, in_func in, void FAR *in_desc,
   requires strm == NULL || (let st = (struct inflate_state *)strm->state,
     strm->avail_in == 0 || separated(strm->next_in, st->window));
   requires strm == NULL || (let st = (struct inflate_state *)strm->state,
-    forall(k, !view.hasStream(st->window, k)));
+    !view.hasStreamBlock(st->window));
   requires disjoint_owned(in_desc, out_desc);
   modifies writes_stream(strm, STREAM_INFLATE_BACK);
   ensures  view' == view;

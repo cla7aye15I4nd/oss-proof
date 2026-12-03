@@ -47,10 +47,9 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
   dsimp only [deflateParams_contract] at hcp
   rcases hcp with ⟨hsr, hhdr⟩
   refine ⟨hInv.toLibGlobalsOk, strm, b1, b2, rfl, ?_⟩
-  rcases hsr with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj, hti, hto, nI, aI, nO, aO, hni, hai, hno, hao,
+  rcases hsr with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, hdisj, hti, hto, nI, aI, nO, aO, hni, hai, hno, hao,
     hrd, hwr, hsep⟩
   · exact Or.inl rfl
-  simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
   obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
   cases sw with
   | inflate _ | inflateBack _ => cases hk
@@ -59,7 +58,7 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
   obtain ⟨hd, rhd, _⟩ := hdw.1.2.2.2.2.2.2.2.2.2.2.1
   have hown : ∀ b ∈ dw.ownedList, owned b := fun b hb => hsw_own b (by simpa [StreamWit.ownedList] using hb)
   have hfr' : HeapBlocksFreshFromLib m0 os0 dw.ownedList := fun b hb => hfr b (by simpa [StreamWit.ownedList] using hb)
-  have hne : sb ≠ os.errnoBlk := dap_stream_ne_errno hInv hdw
+  have hne : sb ≠ os.errnoBlk := hInv.stream_ne_errno hhas
   have hne0 : sb ≠ os0.errnoBlk := by rw [← hInv.toBaseInv.errnoBlkEq]; exact hne
   have hm0 : (m0.blocks sb).isNone = true := by
     obtain ⟨_, _, sblk, hpt, hsb, hrw, _⟩ := htc; cases hpt
@@ -73,7 +72,7 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hstatuses
     omega
   have hstatusN := dap_status_nat h hstatus hstatus0
-  refine Or.inr ⟨sb, 0, dw, nI, nO, aI, aO, owned, hd, rfl, htc, hdw, hti, hto, hdt, hown, rhd, ?_,
+  refine Or.inr ⟨sb, so, dw, nI, nO, aI, aO, owned, hd, rfl, htc, hdw, hti, hto, hdt, hown, rhd, ?_,
     fun hm => hnot_sb (hown sb hm), hfr', hm0, hne0, hni, hai, hno, hao, ?_, ?_, hsep, hslk⟩
   · rcases hhead with (hbusy | hfinish) | ⟨hready, hhd⟩
     · have hval := hbusy _ hstatusN

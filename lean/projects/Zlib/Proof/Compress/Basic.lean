@@ -96,7 +96,7 @@ private theorem libGlobalsOk_of_blocks_eq {prog : Prog} {gEnv : Env} {m0 : Mem} 
     fun b hb hne => (hblks b).trans (hbase.roGlobals b hb hne),
     hbase.errnoBlkEq,
     ⟨eblk, (hblks os.errnoBlk).trans heblk, hsz, hal, hp, hk⟩,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
 
 private theorem libGlobalsOk_of_allocAt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {bid : BlockId} (hle : m.nextBlock ≤ bid)
@@ -109,7 +109,7 @@ private theorem libGlobalsOk_of_allocAt {prog : Prog} {gEnv : Env} {m0 : Mem} {o
   obtain ⟨eblk, heblk, hesz, heal, hep, hek⟩ := hbase.errnoValid
   have hne_err : os.errnoBlk ≠ bid := Nat.ne_of_lt (Nat.lt_of_lt_of_le (lt_nextBlock_of_some heblk) hle)
   refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne
     have hm := hbase.roGlobals b hm0b hne
     have hms : (m.blocks b).isSome = true := by rw [hm]; exact hm0b
@@ -129,7 +129,7 @@ private theorem libGlobalsOk_of_freeStack_fresh {prog : Prog} {gEnv : Env} {m0 :
   have hnot_err : os.errnoBlk ∉ ([bid] : List BlockId) := by
     simp [hbase.errnoBlkEq, Ne.symm hne_err]
   refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne
     have hnot : b ∉ ([bid] : List BlockId) := by
       simp only [List.mem_singleton]
@@ -150,7 +150,7 @@ private theorem libGlobalsOk_of_memMutRange {prog : Prog} {gEnv : Env} {m0 : Mem
   obtain ⟨eblk, heblk, hesz, heal, hep, hek⟩ := hbase.errnoValid
   have hne_e : os.errnoBlk ≠ b := by rw [hbase.errnoBlkEq]; exact Ne.symm hne_err
   refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro x hm0x hne
     have hnx : x ≠ b := by
       intro heq; subst heq
@@ -834,7 +834,7 @@ private theorem compress_localEffect_to_ZlibInv
     (hmb_no_own : ∀ b, mb b → ¬ owned b)
     (hmb_rw : ∀ b, mb b → ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧
       (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk)
-    (hno_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] b) :
+    (hno_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] key.1) :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   have hos : os' = os := heff.2.1
   rcases hInv with ⟨hbase, hall, hnon, hze, streamWits, gzWits,
@@ -856,31 +856,16 @@ private theorem compress_localEffect_to_ZlibInv
       rw [hbm, Option.some.injEq] at hb'; subst hb'
       rw [hbp] at hrw; cases hrw
     exact heff.2.2.1 b (by simp [hbm]) (touchesBlock_nil b) hnmb id
-  have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList) := by
+  have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1.1 ∈ p.2.ownedList) := by
     intro p hp
-    exact ⟨(hst p hp).1, fun hin => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hin))⟩
+    exact ⟨(hst p hp).1, fun hin => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hin))⟩
   have hpair' := LocalEffect_to_ZlibInv_untouched_others' (owned' := owned) heff.to_osLocalEffect
     hsw_old hgz hroG (fun _ => True) (fun _ => True)
     (fun p hp _ => by
       have hp_mem : (p.1, p.2.kind) ∈ v.streams := hms ▸ List.mem_map.mpr ⟨p, hp, rfl⟩
-      have hnp_mb : ¬ mb p.1 := fun hmb => hno_stream p.1 p.2.kind hp_mem (hmb_writes p.1 hmb)
-      have hnp_err : p.1 ≠ os.errnoBlk := by
-        intro heq
-        have hsf := (hst p hp).1.state_eq
-        unfold readField? at hsf
-        rw [hinv_full.toInitProps.prog_tags_eq] at hsf
-        rw [fieldLayout_z_stream_s_state] at hsf
-        simp only [Int64.toInt_zero, Int.zero_add] at hsf
-        obtain ⟨eblk, heblk, hsz4, _, _, _⟩ := hbase.errnoValid
-        rw [heq] at hsf
-        unfold Sem.readVal Mem.readBytes at hsf
-        simp only [CTy.unqual, heblk, bind, Option.bind] at hsf
-        have hin8 : Mem.inBounds eblk 56 8 = false := by
-          unfold Mem.inBounds; simp [hsz4]
-        cases hal8 : Mem.isAligned eblk 56 8 with
-        | false => simp [hal8, guard, failure] at hsf
-        | true => simp [hal8, hin8, guard, failure] at hsf
-      refine ⟨⟨touchesBlock_nil p.1, hnp_mb, id, hnp_err, fun _ => hos ▸ rfl⟩,
+      have hnp_mb : ¬ mb p.1.1 := fun hmb => hno_stream p.1 p.2.kind hp_mem (hmb_writes p.1.1 hmb)
+      have hnp_err : p.1.1 ≠ os.errnoBlk := hinv_full.stream_ne_errno hp_mem
+      refine ⟨⟨touchesBlock_nil p.1.1, hnp_mb, id, hnp_err, fun _ => hos ▸ rfl⟩,
         fun b hb => ?_, fun ibw heq => ⟨id, fun _ => hos ▸ rfl, (hst p hp).2.2 ibw heq⟩, (hst p hp).2.1⟩
       have hbo : owned b := (hown b).mpr (mem_allOwnedList_of_stream hp hb)
       have hb_ne := (hinv_full.owned_heap_not_m0 hbo).2.2
@@ -3084,9 +3069,9 @@ theorem compress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
               | none => rfl
               | some _ => exact False.elim (hInv.m0_blocks_disjoint_of_writable hdb_b hdb_p db (by simp [hm0]) hne_err rfl)
             exact ⟨dblk, hdb_b, hdb_p, hm0_n, hne_err⟩
-    have hno_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] b := by
-      intro b k hmem hw
-      have hbad := hmodStream b k hmem hw
+    have hno_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] key.1 := by
+      intro key k hmem hw
+      have hbad := (hmodStream key k hmem hw).1
       simp [Zlib.Compress.compress2_z_contract, Zlib.Compress.compressTU_fn_compress2_z,
         CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
@@ -3574,9 +3559,9 @@ theorem compress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             | none => rfl
             | some _ => exact False.elim (hInv.m0_blocks_disjoint_of_writable hdb_b hdb_p db (by simp [hm0]) hne_err rfl)
           exact ⟨dblk, hdb_b, hdb_p, hm0_n, hne_err⟩
-    have hno_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] b := by
-      intro b k hmem hw
-      have hbad := hmodStream b k hmem hw
+    have hno_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] key.1 := by
+      intro key k hmem hw
+      have hbad := (hmodStream key k hmem hw).1
       simp [Zlib.Compress.compress2_contract, Zlib.Compress.compressTU_fn_compress2,
         CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
@@ -3912,9 +3897,9 @@ theorem compress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
               | none => rfl
               | some _ => exact False.elim (hInv.m0_blocks_disjoint_of_writable hdb_b hdb_p db (by simp [hm0]) hne_err rfl)
             exact ⟨dblk, hdb_b, hdb_p, hm0_n, hne_err⟩
-    have hno_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] b := by
-      intro b k hmem hw
-      have hbad := hmodStream b k hmem hw
+    have hno_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] key.1 := by
+      intro key k hmem hw
+      have hbad := (hmodStream key k hmem hw).1
       simp [Zlib.Compress.compress_z_contract, Zlib.Compress.compressTU_fn_compress_z,
         CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
@@ -4205,9 +4190,9 @@ theorem compress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             | none => rfl
             | some _ => exact False.elim (hInv.m0_blocks_disjoint_of_writable hdb_b hdb_p db (by simp [hm0]) hne_err rfl)
           exact ⟨dblk, hdb_b, hdb_p, hm0_n, hne_err⟩
-    have hno_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] b := by
-      intro b k hmem hw
-      have hbad := hmodStream b k hmem hw
+    have hno_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Zlib.Spec.writes [dest, destLen] key.1 := by
+      intro key k hmem hw
+      have hbad := (hmodStream key k hmem hw).1
       simp [Zlib.Compress.compress_contract, Zlib.Compress.compressTU_fn_compress,
         CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream

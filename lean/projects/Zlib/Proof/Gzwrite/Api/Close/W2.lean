@@ -74,8 +74,8 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     have hnm : ¬ mb b := fun hm => (hmod b (Or.inr hm)).elim hno hne'
     exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) hnt hnm (fun hf => hno (hfr b hf)) hne'
       (fun _ => hstr)
-  have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ p.1 ∉ p.2.ownedList :=
-    fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hm))⟩
+  have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ p.1.1 ∉ p.2.ownedList :=
+    fun p hp => ⟨(hst p hp).1, fun hm => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hm))⟩
   have hunt : ∀ y, owned y → y ∉ gw0.ownedList → y ≠ os.errnoBlk →
       ¬ TouchesBlock mr y ∧ ¬ mb y ∧ ¬ fr y ∧ y ≠ os.errnoBlk ∧
         (os.strerrorBlk = some y → os'.strerrorBlk = os.strerrorBlk) := fun y _ hno hne =>
@@ -88,8 +88,8 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fun _ => True) (fun g => g.gzBid ≠ gw0.gzBid)
     (fun p hp _ => by
       obtain ⟨hp_inv, hp_not_own, hp_not_win⟩ := hst p hp
-      have hp_ne_err : p.1 ≠ os.errnoBlk := gzwa_cw_stream_ne_errno hInv hp_inv
-      have hp_no : p.1 ∉ gw0.ownedList := fun hm => hp_not_own (hgw_own _ hm)
+      have hp_ne_err : p.1.1 ≠ os.errnoBlk := gzwa_cw_stream_ne_errno hInv hp_inv
+      have hp_no : p.1.1 ∉ gw0.ownedList := fun hm => hp_not_own (hgw_own _ hm)
       refine ⟨⟨fun ht => (hmod _ (Or.inl ht)).elim hp_no hp_ne_err, fun hm => (hmod _ (Or.inr hm)).elim hp_no hp_ne_err,
           fun hf => hp_no (hfr _ hf), hp_ne_err, fun _ => hstr⟩,
         fun y hy => ?_, fun ibw heq => ⟨fun hf => hp_not_win ibw heq (hgw_own _ (hfr _ hf)), fun _ => hstr,
@@ -103,7 +103,7 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       exact hunt y hyo (gzwa_cw_gz_owned_disj hnd_gflat hgw0_mem g hg (fun he => hne (he ▸ rfl)) y hy)
         (hown_ne_err y hyo))
   have hsw_inv' : ∀ p ∈ streamWits,
-      StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid) := fun p hp => hunt_sw p hp trivial
   have hpg : ∀ g ∈ gzWits', g ∈ gzWits ∧ g.gzBid ≠ gw0.gzBid := fun g hg => by
     obtain ⟨hm, hne⟩ := List.mem_filter.mp hg

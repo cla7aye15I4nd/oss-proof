@@ -30,7 +30,7 @@ theorem ibSwitchList_len62 (ctx : IbCtx) (strict : Bool) (nFn : SymState → Nat
       (ibDistExtraIfA ctx strict nFn).erase :: ibSwitchList.drop 66 := rfl
 
 theorem IbStateAt.set_offset {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 112 116)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 112) (.int .u32) =

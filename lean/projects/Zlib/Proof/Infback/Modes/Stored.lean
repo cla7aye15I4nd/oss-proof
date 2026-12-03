@@ -113,7 +113,7 @@ theorem vc_stored_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
 /-! ## 3. `state->length = (unsigned)hold & 0xffff;` and `INITBITS();` -/
 
 theorem IbStateAt.set_length {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
-    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
+    (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hsf : IbStateAt ctx m sf)
     (hmut : MemMutRange m m' ctx.ibw.stBid 108 112)
     (hrd : Sem.readVal ctx.prog.tags m' ctx.ibw.stBid (Int64.ofNat 108) (.int .u32) =

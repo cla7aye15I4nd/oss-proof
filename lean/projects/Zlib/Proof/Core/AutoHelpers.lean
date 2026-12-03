@@ -30,7 +30,7 @@ theorem _root_.VCGen.StackSlotExt.libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : 
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hsz, hal, hperm, hkind⟩ := hbase.errnoValid
   refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne
     have hmeq : m_clean.blocks b = m0.blocks b := hbase.roGlobals b hm0b hne
     have hms : (m_clean.blocks b).isSome = true := by rw [hmeq]; exact hm0b
@@ -51,7 +51,7 @@ theorem _root_.VCGen.StackSlotExt.drop_libGlobalsOk {prog : Prog} {gEnv : Env} {
     rw [heq]
     exact hslot.not_mem_of_some heblk0
   refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne
     have hm_clean_some : (m_clean.blocks b).isSome = true := by
       rw [hlib_clean.2.2.roGlobals b hm0b hne]; exact hm0b
@@ -572,13 +572,13 @@ theorem ZlibInv.lookup_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
     {gb : BlockId} (hhas : gb ∈ v.gzFiles) :
-    ∃ (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness) (gw : GzWitness),
+    ∃ (streamWits : List ((BlockId × Int64) × StreamWit)) (gzWits : List GzWitness) (gw : GzWitness),
       streamWits.map (fun p => (p.1, p.2.kind)) = v.streams ∧
       gzWits.map GzWitness.gzBid = v.gzFiles ∧
-      (v.streams.map Prod.fst).Nodup ∧
+      StreamsDisjoint v ∧
       (allOwnedList streamWits gzWits).Nodup ∧
       (∀ b, owned b ↔ b ∈ allOwnedList streamWits gzWits) ∧
-      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1 ∧
+      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1.1 ∧
         (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid)) ∧
       (∀ g ∈ gzWits, GzStateInv prog.tags gEnv m g) ∧
       gw ∈ gzWits ∧ gw.gzBid = gb ∧ GzStateInv prog.tags gEnv m gw ∧
@@ -603,28 +603,28 @@ theorem ZlibInv.lookup_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem ZlibInv.lookup_stream {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
-    {sb : BlockId} {k : StreamKind} (hhas : (sb, k) ∈ v.streams) :
-    ∃ (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness) (sw : StreamWit),
+    {key : BlockId × Int64} {k : StreamKind} (hhas : (key, k) ∈ v.streams) :
+    ∃ (streamWits : List ((BlockId × Int64) × StreamWit)) (gzWits : List GzWitness) (sw : StreamWit),
       streamWits.map (fun p => (p.1, p.2.kind)) = v.streams ∧
       gzWits.map GzWitness.gzBid = v.gzFiles ∧
-      (v.streams.map Prod.fst).Nodup ∧
+      StreamsDisjoint v ∧
       (allOwnedList streamWits gzWits).Nodup ∧
       (∀ b, owned b ↔ b ∈ allOwnedList streamWits gzWits) ∧
-      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1 ∧
+      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1.1 ∧
         (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid)) ∧
       (∀ g ∈ gzWits, GzStateInv prog.tags gEnv m g) ∧
-      (sb, sw) ∈ streamWits ∧ sw.kind = k ∧
-      StreamStateInv prog.tags gEnv m sb k sw ∧ ¬ owned sb ∧
+      (key, sw) ∈ streamWits ∧ sw.kind = k ∧
+      StreamStateInv prog.tags gEnv m key k sw ∧ ¬ owned key.1 ∧
       (∀ b ∈ sw.ownedList, owned b) ∧
       HeapBlocksFreshFromLib m0 os0 sw.ownedList := by
   rcases hinv with ⟨hbase, hall, hnon, hze, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
-  have hmem_map : (sb, k) ∈ streamWits.map (fun p => (p.1, p.2.kind)) := hms ▸ hhas
-  rcases List.mem_map.mp hmem_map with ⟨⟨sb', sw⟩, hsw_mem, hpair⟩
+  have hmem_map : (key, k) ∈ streamWits.map (fun p => (p.1, p.2.kind)) := hms ▸ hhas
+  rcases List.mem_map.mp hmem_map with ⟨⟨key', sw⟩, hsw_mem, hpair⟩
   injection hpair with hsb hkind
   subst hsb
-  have hsw_pair := hst (sb', sw) hsw_mem
-  have hsw_inv : StreamStateInv prog.tags gEnv m sb' k sw := hkind ▸ hsw_pair.1
+  have hsw_pair := hst (key', sw) hsw_mem
+  have hsw_inv : StreamStateInv prog.tags gEnv m key' k sw := hkind ▸ hsw_pair.1
   have hsw_own : ∀ b ∈ sw.ownedList, owned b := fun b hb =>
     (hown b).mpr (mem_allOwnedList_of_stream hsw_mem hb)
   have hfresh : HeapBlocksFreshFromLib m0 os0 sw.ownedList := by

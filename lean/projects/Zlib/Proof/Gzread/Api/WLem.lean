@@ -294,10 +294,10 @@ theorem gzraW_stream_untouched_x {tags : TypeEnv} {gEnv : Env}
     {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop} {x : BlockId}
     (heff : OSLocalEffect m m' os os' mr mb alloced freed)
-    {p : BlockId × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
-    (hp_not_own : ¬ (p.1 ∈ p.2.ownedList))
-    (hsb : ¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ freed p.1 ∧ p.1 ≠ os.errnoBlk ∧
-      (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk))
+    {p : (BlockId × Int64) × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
+    (hp_not_own : ¬ (p.1.1 ∈ p.2.ownedList))
+    (hsb : ¬ TouchesBlock mr p.1.1 ∧ ¬ mb p.1.1 ∧ ¬ freed p.1.1 ∧ p.1.1 ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some p.1.1 → os'.strerrorBlk = os.strerrorBlk))
     (hown : ∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
       (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → b ≠ x →
@@ -307,13 +307,13 @@ theorem gzraW_stream_untouched_x {tags : TypeEnv} {gEnv : Env}
     (hwin_ib : ∀ ibw, p.2 = .inflateBack ibw →
       ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk)) :
     StreamStateInv tags gEnv m' p.1 p.2.kind p.2 := by
-  have hst_some : (m.blocks p.1).isSome = true := by
-    have hne : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
-    have hst_f : readField? tags m (.ptr p.1 0) "z_stream_s" "state" = some (.ptr p.2.stBid 0) :=
+  have hst_some : (m.blocks p.1.1).isSome = true := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ p.2.stBid_mem_ownedList)
+    have hst_f : readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "state" = some (.ptr p.2.stBid 0) :=
       hp.state_eq
     obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hne hst_f
     simp [live]
-  have hsb_eq : m'.blocks p.1 = m.blocks p.1 :=
+  have hsb_eq : m'.blocks p.1.1 = m.blocks p.1.1 :=
     OSLocalEffect.blocks_eq_of_isSome heff hst_some hsb.1 hsb.2.1 hsb.2.2.1 hsb.2.2.2.1 hsb.2.2.2.2
   have hpres_own : ∀ b ∈ p.2.ownedList, m'.blocks b = m.blocks b := by
     intro b hb
@@ -321,17 +321,17 @@ theorem gzraW_stream_untouched_x {tags : TypeEnv} {gEnv : Env}
     obtain ⟨h1, h2, h3, h4, h5⟩ := hown b hb
     exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
   have hsa :
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "state" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "state" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "zalloc" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "zalloc" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "zfree" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "zfree" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "opaque" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "opaque" :=
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "state" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "state" ∧
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "zalloc" ∧
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "zfree" ∧
+      readField? tags m' (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" =
+        readField? tags m (.ptr p.1.1 p.1.2) "z_stream_s" "opaque" :=
     ⟨readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq,
      readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq⟩
-  rcases p with ⟨sb, sw⟩
+  rcases p with ⟨key, sw⟩
   cases sw with
   | deflate dw =>
     refine ⟨DeflateStateInv.congr_blocks hpres_own

@@ -63,9 +63,9 @@ theorem ib_fast_pre {ctx : IbCtx} {strict : Bool}
       ctx.ibw.winOff.toInt + (2 ^ ctx.ibw.wbits - rv.left : Nat) := int64_ofInt_toInt (by omega) (by omega)
   have hnat_z : ∀ (fld : String) (off n : Nat), n < 2 ^ 32 →
       zStreamSchema.field? fld = some ⟨fld, off, .typedef "uInt" (.int .u32), 4, 4⟩ →
-      Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofNat off) (.typedef "uInt" (.int .u32)) =
+      Sem.readVal ctx.prog.tags m ctx.sb (ctx.sOff off) (.typedef "uInt" (.int .u32)) =
         some (.int .u32 (BitVec.ofNat 32 n)) →
-      readNatField? ctx.prog.tags m (.ptr ctx.sb 0) "z_stream_s" fld = some n := by
+      readNatField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" fld = some n := by
     intro fld off n hn hf hrd
     unfold readNatField?
     rw [readField?_z_stream_eq hf]
@@ -85,7 +85,7 @@ theorem ib_fast_pre {ctx : IbCtx} {strict : Bool}
     rw [hrd]
     simp [IntKind.signed]
     exact (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt hn)
-  refine ⟨hc.frame.libOk, .ptr ctx.sb 0, start, sv.next, rv.put, .ptr ctx.ibw.winBid ctx.ibw.winOff,
+  refine ⟨hc.frame.libOk, .ptr ctx.sb ctx.soff, start, sv.next, rv.put, .ptr ctx.ibw.winBid ctx.ibw.winOff,
     .ptr ctx.ibw.stBid 0, rv.have_, rv.left, rv.bits, ctx.ibw.stBid, rfl, hc.sb_tc, hstate, rfl,
     ?_, hnat_z "avail_in" 8 _ hhv (by zlib_schema_field_tac) r_ai, ?_,
     hnat_z "avail_out" 32 _ hl32 (by zlib_schema_field_tac) r_ao, h6, by rw [hnxe]; exact hrdin, h258,

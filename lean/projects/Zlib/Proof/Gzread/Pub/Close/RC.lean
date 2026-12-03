@@ -199,11 +199,42 @@ theorem gzrp_gzclose_r_safeC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (fun v owned m os args hInv hpre hawt _ _ => by
       obtain ⟨file, rfl, _⟩ := argsWellTyped_1 hawt
       exact ⟨v, owned, file, rfl, hInv, hpre⟩)
-    (fun v owned m os args ret m' os' hInv hpre hawt _ _ hpo => by
+    (fun v owned m os args ret m' os' hInv hpre hawt _ hmodStream hpo => by
       obtain ⟨file, rfl, _⟩ := argsWellTyped_1 hawt
       obtain ⟨owned', v', hcp, hInv', hownf, hoss, hfr, hnhl, hempty, _⟩ := hpo.1.1 v owned file rfl hInv hpre
       obtain ⟨r, rfl⟩ := gzrp_close_r_post_ret hcp
-      refine ⟨.int .i32 r, ?_, owned', v', hcp, hInv', hownf, hoss, ?_, hnhl, hempty⟩
+      have hnt : ∀ key k, (key, k) ∈ v.streams →
+          ([file][0]? ≠ some (.ptr key.1 key.2) ∨
+            (match gzclose_r_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+        intro key k hmem _
+        have hsome := hInv.stream_blk_some hmem
+        have hnot_own : ¬ owned key.1 := by
+          rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+          rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+          have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+        have hnot_own' : ¬ owned' key.1 := fun ho' =>
+          (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+        have hnot_mod : ¬ gzclose_r_contract.modSet prog.tags owned v m [file] key.1 := fun hm => by
+          have hbad := (hmodStream key k hmem hm).1
+          dsimp only [gzclose_r_contract, Option.map, CTy.unqual] at hbad
+          injection hbad
+        have hne_err : key.1 ≠ os.errnoBlk := hInv.stream_ne_errno hmem
+        have hne_str : os.strerrorBlk ≠ some key.1 := hInv.strerrorApart key k hmem
+        have hne_str' : os'.strerrorBlk ≠ some key.1 := fun hs' =>
+          (hoss.2.2 key.1 hs').elim hne_str (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+        have hbeq : m'.blocks key.1 = m.blocks key.1 := hfr.1 key.1 hsome (by
+          rintro (h1 | h2 | h3 | h4 | h5 | h6)
+          · exact hnot_own h1
+          · exact hnot_own' h2
+          · exact hnot_mod h3
+          · exact hne_err h4
+          · exact hne_str h5
+          · exact hne_str' h6)
+        unfold Mem.readBytes; rw [hbeq]
+      refine ⟨.int .i32 r, ?_, owned', v', hcp, hnt, hInv', hownf, hoss, ?_, hnhl, hempty⟩
       · simpa [gzreadTU_fn_gzclose_r, fnDefSig, CTy.isVoid, castVal_unqual, CTy.unqual] using
           C99.Proof.castVal_int_self m' .i32 r
       · refine ⟨fun b hs hna => hfr.1 b hs (fun hb => hna ?_), fun b blk hn hs hna => hfr.2 b blk hn hs (fun hb => hna ?_)⟩ <;>

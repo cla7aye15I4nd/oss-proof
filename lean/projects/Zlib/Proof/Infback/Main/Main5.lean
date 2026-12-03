@@ -32,10 +32,16 @@ def IbTailOK (ctx : IbCtx) : Prop :=
     ContOKGen ctx.prog zlibPointerConfig W ctx.baseEnv Q (.int .i32) outer kp k →
     Refines ctx.prog.tags ctx.baseEnv cur outer s env blks m →
     IbLoopInv ctx strict (ibMeas ctx s) s →
-    (∃ a1 a2 a3 a4, args = [.ptr ctx.sb 0, a1, a2, a3, a4]) →
+    (∃ a1 a2 a3 a4, args = [.ptr ctx.sb ctx.soff, a1, a2, a3, a4]) →
     (∀ r m_ret os_ret,
       (∃ owned' v',
         inflateBack_contract.post ctx.prog.tags ctx.owned ctx.v ctx.mInit args (.int .i32 r) m_ret v' ∧
+        (∀ key k, (key, k) ∈ ctx.v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
+          ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os_ret ∧
         OwnedFresh ctx.mInit ctx.owned owned' ∧
         OSStepPreserved ctx.mInit ctx.osInit os_ret ∧
@@ -129,11 +135,7 @@ def IbPrologueW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     inflateBack_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false args →
     (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-    (∀ b k, (b, k) ∈ v.streams → inflateBack_contract.modSet prog.tags owned v m args b →
-      (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
-       | _ => false) ∧
-      args[0]?.bind Zlib.Spec.PtrBlock = some b) →
+    StreamCallGuard prog.tags owned v m inflateBack_contract args →
     Sem.pushCallParams prog.tags m base 0 (infbackTU_fn_inflateBack.params.zip args)
         (prog.fnStatics infbackTU_fn_inflateBack.name ++ prog.globalEnv) [] =
       some (callEnv, callBlks, m1) →
@@ -142,6 +144,12 @@ def IbPrologueW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (strict = true → os.readBudget.isSome = true) →
       W (fun ret m' os' => ∃ owned' v',
           inflateBack_contract.post prog.tags owned v m args ret m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+               | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -178,6 +186,12 @@ theorem inflateBack_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hwpSafe : WPSafe prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       (fun ret m' os' => ∃ owned' v',
         inflateBack_contract.post prog.tags owned v m [a0, a1, a2, a3, a4] ret m' v' ∧
+        (∀ key k, (key, k) ∈ v.streams →
+          ([a0, a1, a2, a3, a4][0]? ≠ some (.ptr key.1 key.2) ∨
+            (match inflateBack_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
         Zlib.Spec.OwnedFresh m owned owned' ∧
         Zlib.Spec.OSStepPreserved m os os' ∧

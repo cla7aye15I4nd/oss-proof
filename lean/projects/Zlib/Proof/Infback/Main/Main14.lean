@@ -41,12 +41,12 @@ theorem ibStateAssignA_erase : ibStateAssignA.erase = infbackFnStmts[14]! := rfl
 
 theorem vc_state_assign {prog : Prog} {strict : Bool} {contracts : ContractEnv} {baseEnv : Env}
     {kp : ContPost} {regs : RegEnv} {stk : Env} {mem : Mem} {os : OSState} {a1 a2 a3 a4 : Val}
-    {sb st : BlockId}
-    (hregs : regs = ibDeclRegs ++ ibParamRegs [.ptr sb 0, a1, a2, a3, a4])
+    {sb st : BlockId} {soff : Int64}
+    (hregs : regs = ibDeclRegs ++ ibParamRegs [.ptr sb soff, a1, a2, a3, a4])
     (hok : StructLayoutOK prog.tags zStreamSchema)
-    (hst : readField? prog.tags mem (.ptr sb 0) "z_stream_s" "state" = some (.ptr st 0))
+    (hst : readField? prog.tags mem (.ptr sb soff) "z_stream_s" "state" = some (.ptr st 0))
     (hblk : ∃ blk, mem.blocks sb = some blk)
-    (hk : kp.normal ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb 0, a1, a2, a3, a4]).set "state" (.ptr st 0)
+    (hk : kp.normal ⟨(ibDeclRegs ++ ibParamRegs [.ptr sb soff, a1, a2, a3, a4]).set "state" (.ptr st 0)
       (.ptr (.structTy "inflate_state")), stk, mem, os⟩) :
     vcStmtGen strict prog zlibPointerConfig contracts baseEnv (.int .i32) kp ⟨regs, stk, mem, os⟩
       ibStateAssignA := by
@@ -55,11 +55,11 @@ theorem vc_state_assign {prog : Prog} {strict : Bool} {contracts : ContractEnv} 
   rw [vcStmtGen_expr_mk]
   unfold vcExprDiscard
   vc_unfold_to_loop
-  rw [show (ibDeclRegs ++ ibParamRegs [Val.ptr sb 0, a1, a2, a3, a4]).lookup "state" =
+  rw [show (ibDeclRegs ++ ibParamRegs [Val.ptr sb soff, a1, a2, a3, a4]).lookup "state" =
     some (Val.undef, .ptr (.structTy "inflate_state")) from rfl]
   dsimp only
-  rw [vcExprR_arrow_mk, vcExprR_var_mk, show (ibDeclRegs ++ ibParamRegs [Val.ptr sb 0, a1, a2, a3, a4]).lookup "strm" =
-    some (Val.ptr sb 0, _) from rfl, vcVarCont_some]
+  rw [vcExprR_arrow_mk, vcExprR_var_mk, show (ibDeclRegs ++ ibParamRegs [Val.ptr sb soff, a1, a2, a3, a4]).lookup "strm" =
+    some (Val.ptr sb soff, _) from rfl, vcVarCont_some]
   refine ⟨rfl, by simp, Val.noConfusion, ?_⟩
   have hfl : fieldLayout? prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "state" =
       some (56, .ptr (.structTy "internal_state")) :=
@@ -71,12 +71,12 @@ theorem vc_state_assign {prog : Prog} {strict : Bool} {contracts : ContractEnv} 
   dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
   have hrd := readVal_of_readField?_schema hok rfl
     (by zlib_schema_field_tac : zStreamSchema.field? "state" = some _) hst
-  have hrd' : Sem.readVal prog.tags mem sb (Int64.ofInt (Int64.toInt 0 + ((56 : Nat) : Int)))
+  have hrd' : Sem.readVal prog.tags mem sb (Int64.ofInt (soff.toInt + ((56 : Nat) : Int)))
       (.ptr (.structTy "internal_state")) = some (.ptr st 0) := hrd
   rw [hrd']
   refine ⟨rfl, hblk, (fun _ hp => by cases hp), ?_⟩
   vc_unfold_to_loop
-  rw [show (ibDeclRegs ++ ibParamRegs [Val.ptr sb 0, a1, a2, a3, a4]).lookup "state" =
+  rw [show (ibDeclRegs ++ ibParamRegs [Val.ptr sb soff, a1, a2, a3, a4]).lookup "state" =
     some (Val.undef, .ptr (.structTy "inflate_state")) from rfl]
   exact ⟨rfl, Or.inr ⟨st, 0, rfl⟩, fun _ h => h ▸ hk⟩
 
@@ -85,15 +85,16 @@ theorem vc_state_assign {prog : Prog} {strict : Bool} {contracts : ContractEnv} 
 def IbAfterStateW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (userWrite userIn : BlockSet) (userExt : ExtHandler) : Prop :=
   (∀ ctx : IbCtx, IbTailOK ctx) →
-  ∀ v owned m os (sb : BlockId) (a1 a2 a3 a4 : Val) (ibw : InflateBackWitness),
+  ∀ v owned m os (sb : BlockId) (soff : Int64) (a1 a2 a3 a4 : Val) (ibw : InflateBackWitness),
     ZlibInv prog gEnv m0 os0 v owned m os →
-    IbCbPre prog m0 userWrite userIn userExt v owned m [.ptr sb 0, a1, a2, a3, a4] →
-    inflateBack_contract.pre prog.tags owned v m [.ptr sb 0, a1, a2, a3, a4] →
-    Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false [.ptr sb 0, a1, a2, a3, a4] →
-    (∀ a ∈ [.ptr sb 0, a1, a2, a3, a4],
+    IbCbPre prog m0 userWrite userIn userExt v owned m [.ptr sb soff, a1, a2, a3, a4] →
+    inflateBack_contract.pre prog.tags owned v m [.ptr sb soff, a1, a2, a3, a4] →
+    Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false [.ptr sb soff, a1, a2, a3, a4] →
+    (∀ a ∈ [.ptr sb soff, a1, a2, a3, a4],
       Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
-    (sb, .inflateBack) ∈ v.streams →
-    InflateBackInv prog.tags m (.ptr sb 0) ibw →
+    StreamCallGuard prog.tags owned v m inflateBack_contract [.ptr sb soff, a1, a2, a3, a4] →
+    ((sb, soff), .inflateBack) ∈ v.streams →
+    InflateBackInv prog.tags m (.ptr sb soff) ibw →
     ∀ {strict : Bool} {W : (Val → Mem → OSState → Prop) → RunState → Prop},
       ModeW prog zlibPointerConfig (zlibExt userExt) strict W →
       (strict = true → os.readBudget.isSome = true) →
@@ -103,9 +104,9 @@ def IbAfterStateW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     ContOKGen prog zlibPointerConfig W (prog.fnStatics "inflateBack" ++ prog.globalEnv) Q
       infbackTU_fn_inflateBack.retTy [cur] kpB (.blockEnd env blks k) →
     (∀ rv m' os', kpB.onReturn rv m' os' =
-      IbPostC (IbRetQ prog gEnv m0 os0 userWrite userIn v owned m os [.ptr sb 0, a1, a2, a3, a4]) m os
-        [.ptr sb 0, a1, a2, a3, a4] rv m' os') →
-    IbDeclPost prog.tags (ibParamRegs [.ptr sb 0, a1, a2, a3, a4]) m os ⟨regs, stk, mem, os⟩ nb hb lb →
+      IbPostC (IbRetQ prog gEnv m0 os0 userWrite userIn v owned m os [.ptr sb soff, a1, a2, a3, a4]) m os
+        [.ptr sb soff, a1, a2, a3, a4] rv m' os') →
+    IbDeclPost prog.tags (ibParamRegs [.ptr sb soff, a1, a2, a3, a4]) m os ⟨regs, stk, mem, os⟩ nb hb lb →
     Refines prog.tags (prog.fnStatics "inflateBack" ++ prog.globalEnv) cur1 [cur]
       ⟨regs.set "state" (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), stk, mem, os⟩
       env1 blks1 m1' →
@@ -116,9 +117,9 @@ theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (hafter : IbAfterStateW prog gEnv m0 os0 userWrite userIn userExt) :
     IbAfterNullW prog gEnv m0 os0 userWrite userIn userExt := by
-  intro htl v owned m os sb a1 a2 a3 a4 hInv hcbp hpre hawt hdisj strict W hm hbud Q cur env blks k s'
+  intro htl v owned m os sb soff a1 a2 a3 a4 hInv hcbp hpre hawt hdisj hmodStream strict W hm hbud Q cur env blks k s'
     nb hb lb cur1 env1 blks1 m1' kpB hk hret hpost hr
-  have hsr : StreamAlive prog.tags owned v m (.ptr sb 0) .inflateBack := by
+  have hsr : StreamAlive prog.tags owned v m (.ptr sb soff) .inflateBack := by
     have hpre' := hpre
     dsimp only [inflateBack_contract] at hpre'
     exact hpre'.1.1
@@ -128,14 +129,14 @@ theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   rcases s' with ⟨regs, stk, mem, os'⟩
   dsimp only at hregs hstk hos hnext hoth
   subst os'
-  rcases hsr with hnull | ⟨_, ⟨sb', hpb, hhas⟩, htc, _⟩
+  rcases hsr with hnull | ⟨⟨sb', soff', hpeq, hhas⟩, htc, _⟩
   · cases hnull
-  simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+  injection hpeq with h1 h2; subst h1 h2
   obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, _, _, _⟩ := hInv.lookup_stream hhas
   cases sw with
   | deflate _ | inflate _ => cases hkind
   | inflateBack ibw =>
-    have hibw : InflateBackInv prog.tags m (.ptr sb 0) ibw := hsw_inv
+    have hibw : InflateBackInv prog.tags m (.ptr sb soff) ibw := hsw_inv
     rcases htc with ⟨_, _, sblk0, hpt_tc, hsb0, _⟩; cases hpt_tc
     have hsb_lt : sb < m.nextBlock := by
       exact Nat.lt_of_not_le fun hc => by rw [m.fresh _ hc] at hsb0; cases hsb0
@@ -143,7 +144,7 @@ theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       hoth sb (Nat.ne_of_lt (Nat.lt_of_lt_of_le hsb_lt hnb))
         (Nat.ne_of_lt (Nat.lt_of_lt_of_le hsb_lt (Nat.le_trans hnb (Nat.le_of_lt hhb))))
         (Nat.ne_of_lt (Nat.lt_of_lt_of_le hsb_lt (Nat.le_trans hnb (Nat.le_of_lt (Nat.lt_trans hhb hlb)))))
-    have hst : readField? prog.tags mem (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) :=
+    have hst : readField? prog.tags mem (.ptr sb soff) "z_stream_s" "state" = some (.ptr ibw.stBid 0) :=
       (readField?_congr_block _ hsb_mem).trans hibw.2.2.2.2.2.2.1
     refine wpMode_cons_nogoto hm (fun _ => none) ibStateAssignA (infbackFnStmts.drop 15)
       (fun s2 => s2 = ⟨regs.set "state" (.ptr ibw.stBid 0) (.ptr (.structTy "inflate_state")), stk, mem, os⟩)
@@ -151,7 +152,7 @@ theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     · subst hregs
       exact vc_state_assign rfl (zStreamLayoutOK_of_init hInv.toAllProps) hst ⟨sblk0, hsb_mem.trans hsb0⟩ rfl
     · rintro cur2 s2 env2 blks2 m2 hr2 rfl
-      exact hafter htl v owned m os sb a1 a2 a3 a4 ibw hInv hcbp hpre hawt hdisj hhas hibw hm hbud Q cur
+      exact hafter htl v owned m os sb soff a1 a2 a3 a4 ibw hInv hcbp hpre hawt hdisj hmodStream hhas hibw hm hbud Q cur
         env blks k regs stk mem nb hb lb cur2 env2 blks2 m2 kpB hk hret hpost hr2
 
 /-- `inflateBack_safe` from `LenTailW` and the post-statement-14 prologue obligation. -/

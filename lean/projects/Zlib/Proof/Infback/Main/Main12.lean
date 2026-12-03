@@ -39,10 +39,10 @@ theorem vc_null_check_null {prog : Prog} {strict : Bool} {contracts : ContractEn
 /-- `strm != Z_NULL`, `strm->state != Z_NULL`: falls through. -/
 theorem vc_null_check_ptr {prog : Prog} {strict : Bool} {contracts : ContractEnv} {baseEnv : Env}
     {kp : ContPost} {regs : RegEnv} {stk : Env} {mem : Mem} {os : OSState} {a1 a2 a3 a4 : Val}
-    {sb st : BlockId}
-    (hregs : regs = ibDeclRegs ++ ibParamRegs [.ptr sb 0, a1, a2, a3, a4])
+    {sb st : BlockId} {soff : Int64}
+    (hregs : regs = ibDeclRegs ++ ibParamRegs [.ptr sb soff, a1, a2, a3, a4])
     (hok : StructLayoutOK prog.tags zStreamSchema)
-    (hst : readField? prog.tags mem (.ptr sb 0) "z_stream_s" "state" = some (.ptr st 0))
+    (hst : readField? prog.tags mem (.ptr sb soff) "z_stream_s" "state" = some (.ptr st 0))
     (hblk : ∃ blk, mem.blocks sb = some blk)
     (hk : kp.normal ⟨regs, stk, mem, os⟩) :
     vcStmtGen strict prog zlibPointerConfig contracts baseEnv (.int .i32) kp ⟨regs, stk, mem, os⟩
@@ -51,14 +51,14 @@ theorem vc_null_check_ptr {prog : Prog} {strict : Bool} {contracts : ContractEnv
   unfold ibNullCheckA
   rw [vcStmtGen_ifStmt_none_mk, vcExprR_logOr_mk]
   vc_unfold_to_loop
-  rw [show (ibDeclRegs ++ ibParamRegs [Val.ptr sb 0, a1, a2, a3, a4]).lookup "strm" =
-    some (Val.ptr sb 0, _) from rfl, vcVarCont_some]
+  rw [show (ibDeclRegs ++ ibParamRegs [Val.ptr sb soff, a1, a2, a3, a4]).lookup "strm" =
+    some (Val.ptr sb soff, _) from rfl, vcVarCont_some]
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]
   vc_unfold_to_loop
   refine ⟨fun h => (h rfl).elim, fun _ => ?_⟩
-  rw [vcExprR_arrow_mk, vcExprR_var_mk, show (ibDeclRegs ++ ibParamRegs [Val.ptr sb 0, a1, a2, a3, a4]).lookup "strm" =
-    some (Val.ptr sb 0, _) from rfl, vcVarCont_some]
+  rw [vcExprR_arrow_mk, vcExprR_var_mk, show (ibDeclRegs ++ ibParamRegs [Val.ptr sb soff, a1, a2, a3, a4]).lookup "strm" =
+    some (Val.ptr sb soff, _) from rfl, vcVarCont_some]
   refine ⟨rfl, by simp, Val.noConfusion, ?_⟩
   have hfl : fieldLayout? prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "state" =
       some (56, .ptr (.structTy "internal_state")) :=
@@ -70,7 +70,7 @@ theorem vc_null_check_ptr {prog : Prog} {strict : Bool} {contracts : ContractEnv
   dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
   have hrd := readVal_of_readField?_schema hok rfl
     (by zlib_schema_field_tac : zStreamSchema.field? "state" = some _) hst
-  have hrd' : Sem.readVal prog.tags mem sb (Int64.ofInt (Int64.toInt 0 + ((56 : Nat) : Int))) (.ptr (.structTy "internal_state")) =
+  have hrd' : Sem.readVal prog.tags mem sb (Int64.ofInt (soff.toInt + ((56 : Nat) : Int))) (.ptr (.structTy "internal_state")) =
       some (.ptr st 0) := hrd
   rw [hrd']
   refine ⟨rfl, hblk, (fun _ hp => by cases hp), ?_⟩

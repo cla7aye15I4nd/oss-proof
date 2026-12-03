@@ -151,7 +151,7 @@ private theorem allocAt_fresh_libGlobals {prog : Prog} {gEnv : Env} {m0 : Mem} {
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hszE, halE, hpermE, hkindE⟩ := hbase.errnoValid
   have hne_err' : os.errnoBlk ≠ bid := by rw [hbase.errnoBlkEq]; exact hne_err.symm
-  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne0
     have hne_b : b ≠ bid := by
       intro heq; subst heq; cases hm0 : m0.blocks b <;> simp [hm0] at hm0b hm0_none
@@ -168,7 +168,7 @@ private theorem memMutRange_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hszE, halE, hpermE, hkindE⟩ := hbase.errnoValid
   have hne_err : os.errnoBlk ≠ b := by rw [hbase.errnoBlkEq]; exact hne.symm
-  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro x hm0x hne0
     have hne_xb : x ≠ b := by
       intro heq; subst heq; cases hmx : m0.blocks x <;> simp [hmx] at hm0x hm0
@@ -184,7 +184,7 @@ private theorem memMutRange_libGlobalsOk_of_rw {prog : Prog} {gEnv : Env} {m0 : 
     LibGlobalsOk prog gEnv m0 os0 m' os := by
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hszE, halE, hpermE, hkindE⟩ := hbase.errnoValid
-  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro x hm0x hne0
     have hne_xb : x ≠ b := by
       intro heq; subst heq
@@ -208,7 +208,7 @@ private theorem roExt_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     LibGlobalsOk prog gEnv m0 os0 m' os := by
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hszE, halE, hpermE, hkindE⟩ := hbase.errnoValid
-  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne0
     have heq := hbase.roGlobals b hm0b hne0
     rcases Option.isSome_iff_exists.mp hm0b with ⟨blk0, hblk0⟩
@@ -225,17 +225,16 @@ private theorem libGlobalsOk_of_blocks_eq {prog : Prog} {gEnv : Env} {m0 : Mem} 
   obtain ⟨eblk, heblk, hszE, halE, hpermE, hkindE⟩ := hbase.errnoValid
   refine ⟨hall, hnon, fun b hm0b hne0 => (hblks b).trans (hbase.roGlobals b hm0b hne0),
     hbase.errnoBlkEq, ⟨eblk, (hblks os.errnoBlk).trans heblk, hszE, halE, hpermE, hkindE⟩,
-    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+    fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
 
 private theorem stream_ne_errnoBlk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
-    {sb : BlockId} {sw : StreamWit}
-    (hsw : StreamStateInv prog.tags gEnv m sb sw.kind sw) :
-    sb ≠ os.errnoBlk := by
+    {key : BlockId × Int64} {sw : StreamWit}
+    (hsw : StreamStateInv prog.tags gEnv m key sw.kind sw) :
+    key.1 ≠ os.errnoBlk := by
   intro heq
-  subst heq
   obtain ⟨eblk, heblk, hsz4, _, _, _⟩ := hinv.toBaseInv.errnoValid
   have hst := hsw.state_eq
   unfold readField? at hst
@@ -244,27 +243,16 @@ private theorem stream_ne_errnoBlk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     h.base.prog_tags_eq ▸ fieldLayout_z_stream_s_state
   rw [hfl] at hst
   dsimp only [bind, Option.bind] at hst
+  rw [heq] at hst
   unfold Sem.readVal at hst
   simp only [CTy.unqual, heblk, bind, Option.bind, guard] at hst
-  have h56 : Int64.ofInt ((0 : Int64).toInt + (56 : Nat)) = 56 := by decide
-  rw [h56] at hst
-  cases hal : Mem.isAligned eblk 56 8 with
-  | false => simp [hal] at hst
-  | true =>
-    rw [hal] at hst
-    simp only [↓reduceIte, pure, Pure.pure] at hst
-    have hnb : Mem.inBounds eblk 56 8 = false := by
-      unfold Mem.inBounds
-      rw [hsz4]
-      decide
-    have hrb : m.readBytes os.errnoBlk 56 8 = none := by
-      unfold Mem.readBytes
-      rw [heblk]
-      dsimp only [bind, Option.bind]
-      rw [hnb]
-      rfl
-    rw [hrb] at hst
-    cases hst
+  have hrb : ∀ o : Int64, m.readBytes os.errnoBlk o 8 = none := fun o => by
+    unfold Mem.readBytes; rw [heblk]; dsimp only [bind, Option.bind]
+    have hnb : Mem.inBounds eblk o 8 = false := by
+      unfold Mem.inBounds; rw [hsz4]; simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; omega
+    rw [hnb]; rfl
+  simp only [hrb] at hst
+  split at hst <;> cases hst
 
 /-- Preserve `ZlibInv` verbatim (`v' = v, owned' = owned`) across a pure `LocalEffect` that only
 mutates `.rw` blocks outside `owned` and outside active `v.streams`. -/
@@ -277,7 +265,7 @@ private theorem localEffect_preserve_zlibInv_same
     (heff : LocalEffect m m' os os' [] mb (fun _ => False) (fun _ => False))
     (hmb_rw : ∀ b, mb b → ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
     (hmb_not_owned : ∀ b, mb b → ¬ owned b)
-    (hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ mb b)
+    (hmb_not_stream : ∀ key k, (key, k) ∈ v.streams → ¬ mb key.1)
     (hmb_err : ∀ b, mb b → b ≠ os.errnoBlk) :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   have hinv_copy := hinv
@@ -291,9 +279,9 @@ private theorem localEffect_preserve_zlibInv_same
     obtain ⟨blk2, hb2, hrw⟩ := hmb_rw b hmb
     rw [hb] at hb2; cases hb2; rw [hp] at hrw; cases hrw
   have hsw_old : ∀ p ∈ streamWits,
-      StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList) := by
+      StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1.1 ∈ p.2.ownedList) := by
     intro p hp
-    refine ⟨(hst p hp).1, fun hmem => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hmem))⟩
+    refine ⟨(hst p hp).1, fun hmem => (hst p hp).2.1 ((hown p.1.1).mpr (mem_allOwnedList_of_stream hp hmem))⟩
   have ⟨⟨hsw', hgz'⟩, hgzb'⟩ := LocalEffect_to_ZlibInv_untouched_others' (owned' := owned)
     heff_os hsw_old hgz hroG
     (fun _ => True) (fun _ => True)
@@ -462,7 +450,7 @@ private theorem separatedCellBounds {b c : BlockId} {off1 off2 : Int64} {n k : N
     · exact Or.inr (Or.inl (by omega))
     · exact Or.inr (Or.inr (by omega))
 
-private theorem separatedSlices_symm {p q : Val} {n k : Nat}
+private theorem separatedSlices_symm_local {p q : Val} {n k : Nat}
     (h : SeparatedSlices p n q k) : SeparatedSlices q k p n := by
   cases p with
   | ptr b off1 =>
@@ -3581,9 +3569,9 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · cases sourceLen with
           | ptr slb _ => simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; simpa [DisjointFrom, PtrBlock] using hsl_own
           | _ => simp [PtrBlock] at hpb
-      have hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Uncompress2ZMut m dest destLen sourceLen b := by
-        intro b k hmem hmb
-        have hbad := hmodStream b k hmem (hmb_mod b hmb)
+      have hmb_not_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Uncompress2ZMut m dest destLen sourceLen key.1 := by
+        intro key k hmem hmb
+        have hbad := (hmodStream key k hmem (hmb_mod key.1 hmb)).1
         simp [Zlib.Uncompr.uncompress2_z_contract, uncomprTU_fn_uncompress2_z, CTy.unqual] at hbad
       refine ⟨.int .i32 rv, by simpa [uncomprTU_fn_uncompress2_z, fnDefSig, CTy.isVoid, CTy.unqual] using
           C99.Proof.castVal_int_self m' .i32 rv,
@@ -4112,9 +4100,9 @@ theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · cases sourceLen with
           | ptr slb _ => simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; simpa [DisjointFrom, PtrBlock] using hsl_own
           | _ => simp [PtrBlock] at hpb
-      have hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ Uncompress2ZMut m dest destLen sourceLen b := by
-        intro b k hmem hmb
-        have hbad := hmodStream b k hmem (hmb_mod b hmb)
+      have hmb_not_stream : ∀ key k, (key, k) ∈ v.streams → ¬ Uncompress2ZMut m dest destLen sourceLen key.1 := by
+        intro key k hmem hmb
+        have hbad := (hmodStream key k hmem (hmb_mod key.1 hmb)).1
         simp [Zlib.Uncompr.uncompress2_contract, uncomprTU_fn_uncompress2, CTy.unqual] at hbad
       refine ⟨.int .i32 rv, by simpa [uncomprTU_fn_uncompress2, fnDefSig, CTy.isVoid, CTy.unqual] using
           C99.Proof.castVal_int_self m' .i32 rv,
@@ -4411,9 +4399,9 @@ theorem uncompress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · cases destLen with
           | ptr dlb _ => simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; simpa [DisjointFrom, PtrBlock] using hdl_own
           | _ => simp [PtrBlock] at hpb
-      have hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ UncompressZMut m dest destLen b := by
-        intro b k hmem hmb
-        have hbad := hmodStream b k hmem (hmb_mod b hmb)
+      have hmb_not_stream : ∀ key k, (key, k) ∈ v.streams → ¬ UncompressZMut m dest destLen key.1 := by
+        intro key k hmem hmb
+        have hbad := (hmodStream key k hmem (hmb_mod key.1 hmb)).1
         simp [Zlib.Uncompr.uncompress_z_contract, uncomprTU_fn_uncompress_z, CTy.unqual] at hbad
       refine ⟨.int .i32 rv, by simpa [uncomprTU_fn_uncompress_z, fnDefSig, CTy.isVoid, CTy.unqual] using
           C99.Proof.castVal_int_self m' .i32 rv,
@@ -4674,9 +4662,9 @@ theorem uncompress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · cases destLen with
           | ptr dlb _ => simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; simpa [DisjointFrom, PtrBlock] using hdl_own
           | _ => simp [PtrBlock] at hpb
-      have hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ UncompressZMut m dest destLen b := by
-        intro b k hmem hmb
-        have hbad := hmodStream b k hmem (hmb_mod b hmb)
+      have hmb_not_stream : ∀ key k, (key, k) ∈ v.streams → ¬ UncompressZMut m dest destLen key.1 := by
+        intro key k hmem hmb
+        have hbad := (hmodStream key k hmem (hmb_mod key.1 hmb)).1
         simp [Zlib.Uncompr.uncompress_contract, uncomprTU_fn_uncompress, CTy.unqual] at hbad
       refine ⟨.int .i32 rv, by simpa [uncomprTU_fn_uncompress, fnDefSig, CTy.isVoid, CTy.unqual] using
           C99.Proof.castVal_int_self m' .i32 rv,

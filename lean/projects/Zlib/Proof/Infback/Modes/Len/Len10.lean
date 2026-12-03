@@ -80,7 +80,7 @@ theorem PrefOKG.pull {ctx : IbCtx} {m : Mem} {tb : BlockId} {toff : Int64} {L bi
 theorem IbLenTables.of_stk_step {ctx : IbCtx} {m1 m2 : Mem} {os : OSState} {sf : IbFields}
     (hf : IbFrame ctx m1 os) (h : IbLenTables ctx m1 sf)
     (hpres : ∀ b, b ∉ ctx.stkBlks → IbPK ctx b → (m1.blocks b).isSome = true → m2.blocks b = m1.blocks b)
-    (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb 0) ctx.ibw)
+    (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb ctx.soff) ctx.ibw)
     (hst : ctx.ibw.stBid ∉ ctx.stkBlks) (hstS : (m1.blocks ctx.ibw.stBid).isSome = true) :
     IbLenTables ctx m2 sf := by
   refine IbLenTables.of_non_st_eq (fun b hb hne => hpres b (fun hmem => ?_) (Or.inr (Or.inr (Or.inr (Or.inl hb)))) ?_)

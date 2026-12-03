@@ -34,7 +34,7 @@ theorem gzAvail_ostep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m :
   have hlibmm : LibGlobalsOk prog gEnv m0 os0 mm os := ⟨hlib1.1, hlib1.2.1, ⟨fun b hm0 hne => (hkeep b (fun he => by
       rw [he] at hm0; cases h0 : m0.blocks inBid <;> simp_all)).trans (hlib1.2.2.roGlobals b hm0 hne),
     hlib1.2.2.errnoBlkEq, by rw [hkeep _ (Ne.symm hine)]; exact hlib1.2.2.errnoValid, fun _ h => h.elim,
-    fun _ _ h => h.elim⟩⟩
+    fun _ _ h => h.elim, fun _ _ h => nomatch h⟩⟩
   have hinvmm := GzStateInvBase.congr_inbuf hinw (fun b _ hb => hkeep b hb)
       (fun blk1 hb1 => by
         obtain ⟨blk2, hb2, hmeta, hbytes⟩ := hmut.2.2 blk1 hb1

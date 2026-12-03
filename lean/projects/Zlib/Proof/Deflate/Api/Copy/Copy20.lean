@@ -264,7 +264,7 @@ def DCopyCb {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -409,7 +409,7 @@ def DCopyCoreZ {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -501,7 +501,7 @@ def DCopyCoreStrm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -590,7 +590,7 @@ def DCopyCoreW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -679,7 +679,7 @@ def DCopyCorePend {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -768,7 +768,7 @@ def DCopyCoreDesc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -857,7 +857,7 @@ def DCopyCoreHeap {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -946,7 +946,7 @@ def DCopyCoreChain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →
@@ -1035,7 +1035,7 @@ def DCopyCoreSym {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
     ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
       DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
-    HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
+    HeapBlocksFreshFromLib m0 os0 dw.ownedList → Zlib.Spec.DisjointByteRanges db doff 112 sb soff 112 → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
     mcp.blocks cBid = some cblk → cblk.kind = .heap → cblk.perm = .rw → 5968 ≤ cblk.size →

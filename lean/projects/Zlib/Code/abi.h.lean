@@ -19,6 +19,7 @@ c_spec_const STREAM_DEFLATE      := Zlib.Spec.StreamKind.deflate
 c_spec_const STREAM_INFLATE      := Zlib.Spec.StreamKind.inflate
 c_spec_const STREAM_INFLATE_BACK := Zlib.Spec.StreamKind.inflateBack
 c_spec_pred init_stream_ready    [tags, owned, view, m] := Zlib.Spec.InitStreamReady
+c_spec_pred separated_stream     [tags, view]           := Zlib.Spec.ClientView.separatedStream
 c_spec_pred inflate_back_ready   [tags, owned, view, m] := Zlib.Spec.InflateBackReady
 c_spec_pred raw_deflate_initial  [tags, m]              := Zlib.Spec.RawDeflateInitial
 c_spec_pred stream_alive         [tags, owned, view, m] := Zlib.Spec.StreamAlive

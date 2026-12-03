@@ -31,6 +31,12 @@ def DapPostImp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite 
         (∀ b, alloced b → owned' b) ∧
         OwnedFresh m owned owned' ∧
         deflateParams_contract.post prog.tags owned v m args cv m' v' ∧
+        (∀ key k, (key, k) ∈ v.streams →
+          (args[0]? ≠ some (.ptr key.1 key.2) ∨
+            (match deflateParams_contract.paramTys[0]?.map CTy.unqual with
+             | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+          m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+          m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os'
 
 /-- The `deflateParams_safe` field of `FrozenDeflateExportSpecs`. -/

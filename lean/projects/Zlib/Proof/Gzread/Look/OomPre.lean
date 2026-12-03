@@ -43,7 +43,7 @@ theorem gzL_libGlobalsOk_roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     LibGlobalsOk prog gEnv m0 os0 m' os := by
   rcases hlib with ⟨hall, hnon, hbase⟩
   obtain ⟨eblk, heblk, hszE, halE, hpermE, hkindE⟩ := hbase.errnoValid
-  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+  refine ⟨hall, hnon, ?_, hbase.errnoBlkEq, ?_, fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
   · intro b hm0b hne0
     have heq := hbase.roGlobals b hm0b hne0
     rcases Option.isSome_iff_exists.mp hm0b with ⟨blk0, hblk0⟩

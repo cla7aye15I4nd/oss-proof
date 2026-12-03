@@ -35,7 +35,7 @@ theorem gzrp_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
   have hbase' : BaseInv m0 os0 v owned m' os := by
-    refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned⟩
+    refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned, ?_⟩
     · intro b hm0 hne
       have hm := hbase.roGlobals b hm0 hne
       have hmIsSome : (m.blocks b).isSome = true := by rw [hm]; exact hm0
@@ -45,6 +45,9 @@ theorem gzrp_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · intro b hown'
       rw [hro.agree b (hro.not_mem_of_isSome (hbase.ownedActive b hown'))]
       exact hbase.ownedActive b hown'
+    · intro key k hmem
+      rw [hro.agree key.1 (hro.not_mem_of_isSome (hbase.streamActive key k hmem))]
+      exact hbase.streamActive key k hmem
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
     ⟨hapart.1, hapart.2.congr (let ⟨_, hb, _⟩ := hapart.2; hro.agree _ (hro.not_mem_of_some hb))⟩⟩
@@ -60,11 +63,11 @@ theorem gzrp_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨?_, hnotown, hnotwin⟩
     have hst_mem : p.2.stBid ∈ p.2.ownedList := p.2.stBid_mem_ownedList
     have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp hst_mem)
-    have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
-    have hsb_blk : (m.blocks p.1).isSome = true := by
+    have hne : p.1.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+    have hsb_blk : (m.blocks p.1.1).isSome = true := by
       rcases gzrp_readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
       simp [hblk]
-    rcases p with ⟨sb, sw⟩
+    rcases p with ⟨⟨sb, soff⟩, sw⟩
     cases sw with
     | deflate dw =>
       refine ⟨hro.deflateStateInv hsb_blk hss.1, ?_⟩

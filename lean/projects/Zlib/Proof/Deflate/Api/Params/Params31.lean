@@ -13,11 +13,11 @@ open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- P9: the clause missing from `stream_ready` (stated on the `ZlibInv` states `deflateParams` is entered in). -/
 def DapNextOutHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ v owned m os sb (nO : Val) (aO : Nat), ZlibInv prog gEnv m0 os0 v owned m os →
-    (sb, StreamKind.deflate) ∈ v.streams →
-    readField? prog.tags m (.ptr sb 0) "z_stream_s" "next_out" = some nO →
-    readNatField? prog.tags m (.ptr sb 0) "z_stream_s" "avail_out" = some aO → 0 < aO →
-    ∀ b, PtrBlock nO = some b → ∀ p ∈ v.streams, p.1 ≠ b
+  ∀ v owned m os sb so (nO : Val) (aO : Nat), ZlibInv prog gEnv m0 os0 v owned m os →
+    ((sb, so), StreamKind.deflate) ∈ v.streams →
+    readField? prog.tags m (.ptr sb so) "z_stream_s" "next_out" = some nO →
+    readNatField? prog.tags m (.ptr sb so) "z_stream_s" "avail_out" = some aO → 0 < aO →
+    ∀ b, PtrBlock nO = some b → ∀ p ∈ v.streams, p.1.1 ≠ b
 
 theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (hP9 : DapNextOutHyp prog gEnv m0 os0) : DapPostImp prog gEnv m0 os0 userWrite := by
@@ -36,16 +36,17 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h <;> first | exact False.elim (touchesBlock_nil b h) | exact h.elim),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_, hInv.roExt (MemUnchanged.roExt hmu)⟩
+      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
+      (fun key _ _ _ => by simp [Mem.readBytes, hmu.2 key.1]),
+      hInv.roExt (MemUnchanged.roExt hmu)⟩
     dsimp only [deflateParams_contract]
     exact ⟨rfl, Or.inl rfl⟩
   · subst e
     rcases hcp with ⟨hsr, _⟩
-    rcases hsr with hbad | ⟨⟨sb0, hz⟩, ⟨sb', hpb, hhas⟩, htc, hdisj, ⟨ti, hti⟩, ⟨to_, hto⟩, nI0, aI0, nO0, aO0, hni0,
+    rcases hsr with hbad | ⟨⟨sb', so', hzp, hhas⟩, htc, hdisj, ⟨ti, hti⟩, ⟨to_, hto⟩, nI0, aI0, nO0, aO0, hni0,
       hai0, hno0, hao0, hrd, hwr, hsep⟩
     · cases hbad
-    injection hz with e1 e2; subst e1 e2
-    simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with e1 e2; subst e1 e2
     rw [hni0] at hni; injection hni with e; subst nI0
     rw [hai0] at hai; injection hai with e; subst aI0
     rw [hno0] at hno; injection hno with e; subst nO0
@@ -57,7 +58,7 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
     obtain ⟨hdw0, ⟨dt, hdt⟩, _⟩ := hsw_inv
     have e := deflateStateInv_unique_de hdw0 hinv0; subst e
     have hown : ∀ b ∈ dw0.ownedList, owned b := fun b hb => hsw_own b (by simpa [StreamWit.ownedList] using hb)
-    have hfoot' := fun b hb => hfoot sb 0 dw0 nO aO aO' rfl hinv0 hno0 hao0 hao' b hb
+    have hfoot' := fun b hb => hfoot sb soff dw0 nO aO aO' rfl hinv0 hno0 hao0 hao' b hb
     obtain ⟨ad, had⟩ := hinv0.1.2.2.2.2.2.2.1
     have hacc' := hacc ⟨⟨ti, hti⟩, ⟨to_, hto⟩, ⟨ad, had⟩, ⟨dt, hdt⟩⟩
     have hNBo : ∀ b, (aO' < aO ∧ PtrBlock nO = some b) → ¬ owned b := by
@@ -66,22 +67,70 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       · omega
       · exact hdj b hpb (Or.inl hob)
     have hNB : ∀ b, (aO' < aO ∧ PtrBlock nO = some b) →
-        ¬ owned b ∧ (∀ p ∈ v.streams, p.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
+        ¬ owned b ∧ (∀ p ∈ v.streams, p.1.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
       rintro b ⟨hlt, hpb⟩
-      refine ⟨hNBo b ⟨hlt, hpb⟩, hP9 v owned m os' sb nO aO hInv hhas hno0 hao0 (by omega) b hpb, ?_⟩
+      refine ⟨hNBo b ⟨hlt, hpb⟩, hP9 v owned m os' sb soff nO aO hInv hhas hno0 hao0 (by omega) b hpb, ?_⟩
       rcases hwr with h0 | ⟨⟨b5, o5, blk5, hp5, hb5, hrw5, _⟩, _⟩
       · omega
       · subst hp5; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; exact ⟨blk5, hb5, hrw5⟩
-    have hInv' := dap_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hfoot' hNB
+    have hInv' := dap_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hpor hfoot' hNB
       (hErr hInv.errnoReadable)
+    have hnt : ∀ key k, (key, k) ∈ v.streams →
+        ([Val.ptr sb soff, .int .i32 b1, .int .i32 b2][0]? ≠ some (.ptr key.1 key.2) ∨
+          (match deflateParams_contract.paramTys[0]?.map CTy.unqual with
+           | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+      intro key k hmem hne_or
+      have hne : key ≠ (sb, soff) := by
+        rcases hne_or with hne | hbad
+        · intro heq; subst heq; exact hne rfl
+        · dsimp only [deflateParams_contract, Option.map, CTy.unqual] at hbad; exact absurd rfl hbad
+      by_cases hkb : key.1 = sb
+      · have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hInv.toAllProps).sizeEq
+        rw [hsz]
+        obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp (hInv.stream_blk_some hmem)
+        have hk0 : 0 ≤ key.2.toInt := hInv.streamsDisjoint.2.1 _ hmem
+        have hblk_sb : m.blocks sb = some blk := hkb ▸ hblk
+        obtain ⟨blk', hblk', hbytes⟩ := hpor.2 blk hblk_sb
+        have hmeta : BlockMetaEq blk blk' := by
+          obtain ⟨blk'', hblk'', h1, h2, h3, h4, h5⟩ := hpor.1 blk hblk_sb
+          rw [hblk'] at hblk''; cases hblk''; exact ⟨h1, h2, h3, h4, h5⟩
+        have hsep_k := hInv.streamsDisjoint.2.2 ((sb, soff), .deflate) hhas (key, k) hmem (Ne.symm hne)
+        simp only [SeparatedSlices, DisjointByteRanges, Nat.reduceEqDiff, false_or] at hsep_k
+        have hbytes' : ∀ i, key.2.toInt.toNat ≤ i → i < key.2.toInt.toNat + 112 → blk'.bytes i = blk.bytes i := by
+          intro i h1 h2
+          apply hbytes i
+          rcases hsep_k with h | h | h
+          · exact absurd hkb.symm h
+          · right; omega
+          · left; omega
+        exact readBytes_eq_of_block_bytes_eq hblk (hkb ▸ hblk') hmeta hk0 hbytes'
+      · have hnot_own : ¬ owned key.1 := by
+          rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+          rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+          have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+        have hnt_k : ¬ TouchesBlock mr key.1 ∧ ¬ mb key.1 := by
+          refine ⟨fun ht => ?_, fun hm => ?_⟩
+          · rcases hfoot' key.1 (Or.inl ht) with heq | hm | hnb
+            · exact hkb heq
+            · exact hnot_own (hown _ hm)
+            · exact (hNB key.1 hnb).2.1 (key, k) hmem rfl
+          · rcases hfoot' key.1 (Or.inr hm) with heq | hmo | hnb
+            · exact hkb heq
+            · exact hnot_own (hown _ hmo)
+            · exact (hNB key.1 hnb).2.1 (key, k) hmem rfl
+        have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+          heff.2.2.1 key.1 (hInv.stream_blk_some hmem) hnt_k.1 hnt_k.2 id
+        simp [Mem.readBytes, hbeq]
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, mr, mb, (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
-      hInv'⟩
+      hnt, hInv'⟩
     · have htm' : TouchesBlock mr b ∨ mb b := by rcases htm with h | h | h; exact Or.inl h; exact Or.inr h; exact h.elim
       rcases hfoot' b htm' with rfl | hm | ⟨_, hpb⟩
       · right; right; left
         dsimp only [deflateParams_contract, writesStream, writes]
-        exact ⟨.ptr b 0, List.mem_cons_self .., rfl⟩
+        exact ⟨.ptr b soff, List.mem_cons_self .., rfl⟩
       · exact Or.inl (hown b hm)
       · right; right; left
         dsimp only [deflateParams_contract, writesStream, writes]
@@ -99,7 +148,7 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       have hstO : owned dw0.stBid := hown _ (by simp [DeflateWitness.ownedList])
       obtain ⟨_, _, sblk, hpt, hsb, hrw, hin, hal⟩ := htc; cases hpt
       obtain ⟨blk', hb', ms, ma, mp, _, mbs⟩ := hpor.1 sblk hsb
-      refine ⟨rfl, Or.inr ⟨⟨sb, 0, blk', rfl, hb', mp.trans hrw, ?_, ?_⟩, hacc'.1, hacc'.2.1,
+      refine ⟨rfl, Or.inr ⟨⟨sb, soff, blk', rfl, hb', mp.trans hrw, ?_, ?_⟩, hacc'.1, hacc'.2.1,
         hinv'.1.2.2.1.trans hinv0.1.2.2.1.symm, nI, nI', aI, aI', nO, nO', aO, aO', hni0, hai0, hni', hai', hno0, hao0,
         hno', hao', hle1, hle2, ?_, ?_, ?_, ?_, dw0.stBid, fun h => hnot_sb (by
           simp only [PtrBlock, Option.some.injEq] at h; rw [h]; exact hstO), hinv'.1.2.2.1, hgz'⟩⟩

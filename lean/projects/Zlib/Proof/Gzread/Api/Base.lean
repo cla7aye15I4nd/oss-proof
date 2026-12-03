@@ -67,6 +67,12 @@ theorem gzra_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
         (if protoRetTy.isVoid = true then cv = .void else Sem.castVal m' protoRetTy ret = some cv) ∧
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
+          (∀ key k, (key, k) ∈ v.streams →
+            (args[0]? ≠ some (.ptr key.1 key.2) ∨
+              (match c.paramTys[0]?.map CTy.unqual with
+               | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+            m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+            m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           Zlib.Spec.OwnedFresh m owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
@@ -81,7 +87,13 @@ theorem gzra_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
   refine ⟨cv, hcv, ?_⟩
   rcases hcase with ⟨heff, hstr⟩ | ⟨gb, hhd, hmode, hstep⟩
   · have hInv' := hInv.os_ro heff hstr
-    exact ⟨owned, v, hcpost, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+    exact ⟨owned, v, hcpost,
+      fun key k hmem _ => by
+        have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+          OSLocalEffect.blocks_eq_of_isSome heff (hInv.stream_blk_some hmem)
+            (touchesBlock_nil _) id id (hInv.stream_ne_errno hmem) (fun _ => hstr)
+        simp [Mem.readBytes, hbeq],
+      hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
       OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
         fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))), fun _ => hstr⟩) (fun _ _ _ h => h),
       OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned⟩
@@ -99,7 +111,37 @@ theorem gzra_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       rw [F.1.2.2.1]; exact hRI _ rfl (hInv.gzReadRest _ hhas)
     obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStep_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv) F hT hrr
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
-    refine ⟨owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
+    have hnt_streams : ∀ key k, (key, k) ∈ v.streams →
+        ( (Val.ptr gw.gzBid 0 :: rest)[0]? ≠ some (.ptr key.1 key.2) ∨
+          (match c.paramTys[0]?.map CTy.unqual with
+           | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
+        m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
+        m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) := by
+      intro key k hmem _
+      have hsome := hInv.stream_blk_some hmem
+      have hnot_own : ¬ owned key.1 := by
+        rcases hInv with ⟨_, _, _, _, sW, _, hms, _, _, _, _, hst, _⟩
+        rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
+        have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
+      have hnot_own' : ¬ owned' key.1 := fun ho' =>
+        (hfr key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+      have hbeq : m'.blocks key.1 = m.blocks key.1 :=
+        OSLocalEffect.blocks_eq_of_isSome heff hsome
+          (fun ht => by
+            rcases hmodF key.1 (Or.inl ht) with h | h | h
+            · exact hnot_own (hgw_own _ h)
+            · exact hnot_own' (hgw'own _ h)
+            · exact h.elim)
+          (fun hm => by
+            rcases hmodF key.1 (Or.inr hm) with h | h | h
+            · exact hnot_own (hgw_own _ h)
+            · exact hnot_own' (hgw'own _ h)
+            · exact h.elim)
+          (fun hf => hnot_own (hgw_own _ hf.1))
+          (hInv.stream_ne_errno hmem)
+          (fun hs => False.elim (hInv.strerrorApart key k hmem hs))
+      simp [Mem.readBytes, hbeq]
+    refine ⟨owned', v, hcpost, hnt_streams, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩
     refine OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨fun ht => hna ?_, fun hm => hna ?_,
       fun hf => hna (Or.inl (hgw_own b hf.1)), fun he => hna (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl he))))),

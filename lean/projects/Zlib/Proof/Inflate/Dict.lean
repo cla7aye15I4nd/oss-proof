@@ -768,14 +768,13 @@ theorem inflateSetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       obtain ⟨strm, dict, dlen, rfl, _, _, ⟨dBv, rfl⟩⟩ := argsWellTyped_3 hawt
       rcases hcp with ⟨hsa, hdict_or⟩
       refine ⟨hInv.toLibGlobalsOk, strm, dict, dBv, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, _, _⟩
+      rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, _, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
+      · obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hk
         | inflate iw =>
-          refine Or.inr ⟨sb, 0, iw, rfl, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr, ?_⟩
+          refine Or.inr ⟨sb, so, iw, rfl, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr, ?_⟩
           rcases hdict_or with hbad | rfl | ⟨hrd, hdisj_o⟩
           · cases hbad
           · exact Or.inl rfl
@@ -789,11 +788,12 @@ theorem inflateSetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt hro),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt hro⟩
+      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt hro,
+      fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
   · rcases hcp with ⟨hsa, _⟩
-    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, hdisj0⟩
+    rcases hsa with hbad | ⟨⟨sb', so', hzp, hhas⟩, _, hdisj0⟩
     · cases hbad
-    injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    injection hzp with h1 h2; subst h1 h2
     have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
     obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _, hsw_own, _⟩ := hInv.lookup_stream hhas
     cases sw with
@@ -810,7 +810,8 @@ theorem inflateSetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
           · exact False.elim (touchesBlock_nil b h)
           · exact Or.inl (hsw_own b hmb)
           · exact False.elim h),
-        hown_alloc, hownf, rfl, hInv'⟩
+        hown_alloc, hownf, rfl, hInv',
+        fun _ => ⟨(fun _ h => by cases h), fun b hb => Or.inl (hsw_own b hb), (fun _ h => h.elim)⟩⟩
 
 
 /-! ## 3. `inflateMark` (`FrozenCallSpec` and `ContractSafe`) -/
@@ -1060,10 +1061,9 @@ theorem inflateMark_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
       refine ⟨hInv.toLibGlobalsOk, strm, rfl, ?_⟩
-      rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, _, _⟩
+      rcases hcp with rfl | ⟨⟨sb, so, rfl, hhas⟩, _, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _⟩ := hInv.lookup_stream hhas
+      · obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _⟩ := hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hk
         | inflate iw => exact Or.inr ⟨iw, hsw_inv⟩)

@@ -42,59 +42,59 @@ theorem vc_restore_lt {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   refine ib_seq1 (fun s' => ∃ m1, s' = { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os } ∧
       IbCore ctx strict rv sf sv { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os } ∧
       IbLenTables ctx m1 sf ∧
-      Sem.readVal ctx.prog.tags m1 ctx.sb (Int64.ofNat 24)
+      Sem.readVal ctx.prog.tags m1 ctx.sb (ctx.sOff 24)
         (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some rv.put)
     (fun _ => rfl) (fun _ => rfl) (vc_strm_store_put hc (fun m1 hmut hrd hc1 => ⟨m1, rfl, hc1, ib_lt_sb hc hc1 hmut hlt, hrd⟩)) ?_
   rintro s1 ⟨m1, rfl, hc1, hlt1, r_no1⟩
   refine ib_seq1 (fun s' => ∃ m2, s' = { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m2, os := os } ∧
       IbCore ctx strict rv sf sv { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m2, os := os } ∧
       IbLenTables ctx m2 sf ∧
-      Sem.readVal ctx.prog.tags m2 ctx.sb (Int64.ofNat 24)
+      Sem.readVal ctx.prog.tags m2 ctx.sb (ctx.sOff 24)
         (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some rv.put ∧
-      Sem.readVal ctx.prog.tags m2 ctx.sb (Int64.ofNat 32) (.typedef "uInt" (.int .u32)) =
+      Sem.readVal ctx.prog.tags m2 ctx.sb (ctx.sOff 32) (.typedef "uInt" (.int .u32)) =
         some (.int .u32 (BitVec.ofNat 32 rv.left)))
     (fun _ => rfl) (fun _ => rfl)
     (vc_strm_store_u32 (fld := "avail_out") (off := 32) hc1
       ((zStreamLayoutOK_of_init ctx.h).fieldLayout?_some
         (sty := .typedef "z_stream" (.structTy "z_stream_s")) rfl
-        (by zlib_schema_field_tac : zStreamSchema.field? "avail_out" = some _)) rfl (by decide) (by decide) rfl
+        (by zlib_schema_field_tac : zStreamSchema.field? "avail_out" = some _)) (by decide) (by decide) rfl
       (fun m2 hmut hrd hc2 => ⟨m2, rfl, hc2, ib_lt_sb hc1 hc2 hmut hlt1,
-        (ib_sb_read_pres hc1.sb_tc hmut (by rw [hsz_p1]; decide) (Or.inr (by rw [hsz_p1]; decide))).trans r_no1, hrd⟩)) ?_
+        (ib_sb_read_pres hc1.sb_tc hmut (by rw [hsz_p1]; decide) (Or.inr (by rw [hsz_p1]; omega))).trans r_no1, hrd⟩)) ?_
   rintro s2 ⟨m2, rfl, hc2, hlt2, r_no2, r_ao2⟩
   refine ib_seq1 (fun s' => ∃ m3, s' = { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m3, os := os } ∧
       IbCore ctx strict rv sf sv { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m3, os := os } ∧
       IbLenTables ctx m3 sf ∧
-      Sem.readVal ctx.prog.tags m3 ctx.sb (Int64.ofNat 24)
+      Sem.readVal ctx.prog.tags m3 ctx.sb (ctx.sOff 24)
         (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some rv.put ∧
-      Sem.readVal ctx.prog.tags m3 ctx.sb (Int64.ofNat 32) (.typedef "uInt" (.int .u32)) =
+      Sem.readVal ctx.prog.tags m3 ctx.sb (ctx.sOff 32) (.typedef "uInt" (.int .u32)) =
         some (.int .u32 (BitVec.ofNat 32 rv.left)) ∧
-      Sem.readVal ctx.prog.tags m3 ctx.sb 0
+      Sem.readVal ctx.prog.tags m3 ctx.sb (ctx.sOff 0)
         (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some sv.next)
     (fun _ => rfl) (fun _ => rfl)
     (vc_strm_store_next hc2 (fun m3 hmut hrd hc3 => ⟨m3, rfl, hc3, ib_lt_sb hc2 hc3 hmut hlt2,
-      (ib_sb_read_pres hc2.sb_tc hmut (by rw [hsz_p1]; decide) (Or.inl (by decide))).trans r_no2,
-      (ib_sb_read_pres hc2.sb_tc hmut (by rw [hsz_u32]; decide) (Or.inl (by decide))).trans r_ao2, hrd⟩)) ?_
+      (ib_sb_read_pres hc2.sb_tc hmut (by rw [hsz_p1]; decide) (Or.inl (by omega))).trans r_no2,
+      (ib_sb_read_pres hc2.sb_tc hmut (by rw [hsz_u32]; decide) (Or.inl (by omega))).trans r_ao2, hrd⟩)) ?_
   rintro s3 ⟨m3, rfl, hc3, hlt3, r_no3, r_ao3, r_ni3⟩
   refine ib_seq1 (fun s' => ∃ m4, s' = { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m4, os := os } ∧
       IbCore ctx strict rv sf sv { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m4, os := os } ∧
       IbLenTables ctx m4 sf ∧
-      Sem.readVal ctx.prog.tags m4 ctx.sb (Int64.ofNat 24)
+      Sem.readVal ctx.prog.tags m4 ctx.sb (ctx.sOff 24)
         (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some rv.put ∧
-      Sem.readVal ctx.prog.tags m4 ctx.sb (Int64.ofNat 32) (.typedef "uInt" (.int .u32)) =
+      Sem.readVal ctx.prog.tags m4 ctx.sb (ctx.sOff 32) (.typedef "uInt" (.int .u32)) =
         some (.int .u32 (BitVec.ofNat 32 rv.left)) ∧
-      Sem.readVal ctx.prog.tags m4 ctx.sb 0
+      Sem.readVal ctx.prog.tags m4 ctx.sb (ctx.sOff 0)
         (.ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) = some sv.next ∧
-      Sem.readVal ctx.prog.tags m4 ctx.sb (Int64.ofNat 8) (.typedef "uInt" (.int .u32)) =
+      Sem.readVal ctx.prog.tags m4 ctx.sb (ctx.sOff 8) (.typedef "uInt" (.int .u32)) =
         some (.int .u32 (BitVec.ofNat 32 rv.have_)))
     (fun _ => rfl) (fun _ => rfl)
     (vc_strm_store_u32 (fld := "avail_in") (off := 8) hc3
       ((zStreamLayoutOK_of_init ctx.h).fieldLayout?_some
         (sty := .typedef "z_stream" (.structTy "z_stream_s")) rfl
-        (by zlib_schema_field_tac : zStreamSchema.field? "avail_in" = some _)) rfl (by decide) (by decide) rfl
+        (by zlib_schema_field_tac : zStreamSchema.field? "avail_in" = some _)) (by decide) (by decide) rfl
       (fun m4 hmut hrd hc4 => ⟨m4, rfl, hc4, ib_lt_sb hc3 hc4 hmut hlt3,
-        (ib_sb_read_pres hc3.sb_tc hmut (by rw [hsz_p1]; decide) (Or.inl (by decide))).trans r_no3,
-        (ib_sb_read_pres hc3.sb_tc hmut (by rw [hsz_u32]; decide) (Or.inl (by decide))).trans r_ao3,
-        (ib_sb_read_pres (off := 0) hc3.sb_tc hmut (by rw [hsz_p2]; decide) (Or.inr (by rw [hsz_p2]; decide))).trans r_ni3,
+        (ib_sb_read_pres hc3.sb_tc hmut (by rw [hsz_p1]; decide) (Or.inl (by omega))).trans r_no3,
+        (ib_sb_read_pres hc3.sb_tc hmut (by rw [hsz_u32]; decide) (Or.inl (by omega))).trans r_ao3,
+        (ib_sb_read_pres (off := 0) hc3.sb_tc hmut (by rw [hsz_p2]; decide) (Or.inr (by rw [hsz_p2]; omega))).trans r_ni3,
         hrd⟩)) ?_
   rintro s4 ⟨m4, rfl, hc4, hlt4, r_no4, r_ao4, r_ni4, r_ai4⟩
   refine ib_seq1 (fun s' => ∃ m5, s' = { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m5, os := os } ∧

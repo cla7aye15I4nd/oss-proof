@@ -136,12 +136,11 @@ theorem deflateBound_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           (by zlib_schema_field_tac : gzHeaderSchema.field? "hcrc" = some _))
       rcases hcp with ⟨hsa, _⟩
       refine ⟨hInv.toLibGlobalsOk, strm, slBv, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+      rcases hsa with rfl | ⟨⟨sb, so, rfl, hhas⟩, htc, _⟩
       · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, _, _, _⟩ := ZlibInv.lookup_deflate hInv hhas
+      · obtain ⟨dw, hdw, _, _, _⟩ := ZlibInv.lookup_deflate hInv hhas
         rcases hdw.1 with ⟨_, _, _, _, _, _, _, _, _, _, ⟨hd, hgz, _⟩, _⟩
-        exact Or.inr ⟨sb, 0, dw, hd, rfl, htc, hdw, hgz,
+        exact Or.inr ⟨sb, so, dw, hd, rfl, htc, hdw, hgz,
           headerFacts _ _ (by simp) hdw.1.2.2.1 hgz⟩)
 
 end Zlib.Proof.DeflateApi

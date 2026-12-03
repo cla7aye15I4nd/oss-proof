@@ -484,7 +484,7 @@ theorem gzLoad_split {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨eb, he, hrest⟩ := hbase.errnoValid
     have hge' : os'.errnoBlk ≠ gw.gzBid := by rw [heff.2.1]; exact Ne.symm hge
     refine ⟨hinit, hro, fun x hm0 hne => ?_, hbase.errnoBlkEq, ⟨eb, by rw [overlayBlock_ne hge']; exact he, hrest⟩,
-      fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
+      fun _ hf => False.elim hf, fun _ _ hf => False.elim hf, fun _ _ hf => nomatch hf⟩
     by_cases hxg : x = gw.gzBid
     · subst hxg; have := Option.isNone_iff_eq_none.mp (hfresh _ hgz_mem).1; rw [this] at hm0; cases hm0
     · rw [overlayBlock_ne hxg]; exact hbase.roGlobals x hm0 hne
