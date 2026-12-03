@@ -321,15 +321,10 @@ c_fn int lutil_passwd_string64(const struct berval * sc, const struct berval * h
   if (salt)
     ber_memfree(string.bv_val);
   if (rc < 0) {
-    ber_memfree(b64->bv_val);
-    do {
-      (b64)->bv_len = 0;
-      (b64)->bv_val = ((void *)0);
-    } while (0);
     return (-1);
   }
   b64->bv_len = sc->bv_len + rc;
-  ((void)(sizeof(((strlen(b64->bv_val) == b64->bv_len) ? 1 : 0))), __c_stmt_expr({ if (strlen(b64->bv_val) == b64->bv_len) { } else __assert_fail("strlen(b64->bv_val) == b64->bv_len", "passwd.c", 450, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((strlen(b64->bv_val) == b64->bv_len) ? 1 : 0))), __c_stmt_expr({ if (strlen(b64->bv_val) == b64->bv_len) { } else __assert_fail("strlen(b64->bv_val) == b64->bv_len", "passwd.c", 448, __PRETTY_FUNCTION__); }));
   return (0);
 }
 

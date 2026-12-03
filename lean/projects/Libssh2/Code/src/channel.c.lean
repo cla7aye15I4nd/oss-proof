@@ -1369,8 +1369,6 @@ c_fn static int channel_setenv(LIBSSH2_CHANNEL * channel, const char * varname, 
   size_t data_len;
   int rc;
   if (channel->setenv_state == ssh2_NB_state_idle) {
-    if (varname_len > (4294967295U) - 21 || value_len > (4294967295U) - 21 - varname_len)
-      return ssh2_err(session, (-41), "Environment variable name or value too large");
     channel->setenv_packet_len = varname_len + value_len + 21;
     memset(&channel->setenv_packet_requirev_state, 0, (sizeof((channel->setenv_packet_requirev_state))));
     do {
@@ -1452,7 +1450,7 @@ c_fn static int channel_request_pty(LIBSSH2_CHANNEL * channel, const char * term
   unsigned char * s;
   int rc;
   if (channel->reqPTY_state == ssh2_NB_state_idle) {
-    if (term_len > 256 || modes_len > 256 - term_len)
+    if (term_len + modes_len > 256)
       return ssh2_err(session, (-34), "term + mode lengths too large");
     channel->reqPTY_packet_len = term_len + modes_len + 41;
     memset(&channel->reqPTY_packet_requirev_state, 0, (sizeof((channel->reqPTY_packet_requirev_state))));
@@ -2636,8 +2634,6 @@ c_fn static int channel_signal(LIBSSH2_CHANNEL * channel, const char * signame, 
   int retcode = (-14);
   if (channel->sendsignal_state == ssh2_NB_state_idle) {
     unsigned char * s;
-    if (signame_len > (4294967295U) - 20)
-      return ssh2_err(session, (-41), "Signal name too large");
     channel->sendsignal_packet_len = 20 + signame_len;
     s = channel->sendsignal_packet = (session)->alloc(channel->sendsignal_packet_len, &(session)->abstract);
     if (!channel->sendsignal_packet)

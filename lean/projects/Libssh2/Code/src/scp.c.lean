@@ -798,19 +798,19 @@ c_fn static size_t scp_shell_quotearg(const char * path, char * buf, size_t bufs
   endp = &buf[bufsize];
   src = path;
   dst = buf;
-  while (*src && (size_t)(endp - dst) > 1) {
+  while (*src && dst < endp - 1) {
     switch (*src) {
     case '\x27':
       switch (state) {
       case UQSTRING:
-        if ((size_t)(endp - dst) <= 1)
+        if (dst + 1 >= endp)
           return 0;
       *dst++ = '"';
       break;
       case QSTRING:
         break;
       case SQSTRING:
-        if ((size_t)(endp - dst) <= 2)
+        if (dst + 2 >= endp)
           return 0;
       *dst++ = '\x27';
       *dst++ = '"';
@@ -823,18 +823,18 @@ c_fn static size_t scp_shell_quotearg(const char * path, char * buf, size_t bufs
     case '!':
       switch (state) {
       case UQSTRING:
-        if ((size_t)(endp - dst) <= 1)
+        if (dst + 1 >= endp)
           return 0;
       *dst++ = '\x5c';
       break;
       case QSTRING:
-        if ((size_t)(endp - dst) <= 2)
+        if (dst + 2 >= endp)
           return 0;
       *dst++ = '"';
       *dst++ = '\x5c';
       break;
       case SQSTRING:
-        if ((size_t)(endp - dst) <= 2)
+        if (dst + 2 >= endp)
           return 0;
       *dst++ = '\x27';
       *dst++ = '\x5c';
@@ -847,12 +847,12 @@ c_fn static size_t scp_shell_quotearg(const char * path, char * buf, size_t bufs
     default:
       switch (state) {
       case UQSTRING:
-        if ((size_t)(endp - dst) <= 1)
+        if (dst + 1 >= endp)
           return 0;
       *dst++ = '\x27';
       break;
       case QSTRING:
-        if ((size_t)(endp - dst) <= 2)
+        if (dst + 2 >= endp)
           return 0;
       *dst++ = '"';
       *dst++ = '\x27';
@@ -865,7 +865,7 @@ c_fn static size_t scp_shell_quotearg(const char * path, char * buf, size_t bufs
     state = SQSTRING;
     break;
     }
-    if ((size_t)(endp - dst) <= 1)
+    if (dst + 1 >= endp)
       return 0;
     *dst++ = *src++;
   }
@@ -873,22 +873,22 @@ c_fn static size_t scp_shell_quotearg(const char * path, char * buf, size_t bufs
   case UQSTRING:
     break;
   case QSTRING:
-    if ((size_t)(endp - dst) <= 1)
+    if (dst + 1 >= endp)
       return 0;
   *dst++ = '"';
   break;
   case SQSTRING:
-    if ((size_t)(endp - dst) <= 1)
+    if (dst + 1 >= endp)
       return 0;
   *dst++ = '\x27';
   break;
   default:
     break;
   }
-  if ((size_t)(endp - dst) <= 1)
+  if (dst + 1 >= endp)
     return 0;
   *dst = '\x00';
-  return (size_t)(dst - buf);
+  return dst - buf;
 }
 
 c_fn static LIBSSH2_CHANNEL * scp_recv(LIBSSH2_SESSION * session, const char * path, libssh2_struct_stat * sb) {
@@ -901,16 +901,10 @@ c_fn static LIBSSH2_CHANNEL * scp_recv(LIBSSH2_SESSION * session, const char * p
     return ((void *)0);
   }
   if (session->scpRecv_state == ssh2_NB_state_idle) {
-    size_t plen = strlen(path);
-    size_t extra = 2 + (sizeof(("scp -f "))) + (sb ? 1 : 0);
     session->scpRecv_mode = 0;
     session->scpRecv_size = 0;
     session->scpRecv_mtime = 0;
     session->scpRecv_atime = 0;
-    if (plen > ((18446744073709551615UL) - extra) / 3) {
-      ssh2_err(session, (-6), "Unable to allocate a command buffer for SCP session");
-      return ((void *)0);
-    }
     session->scpRecv_command_len = (3 * strlen(path) + 2) + (sizeof(("scp -f "))) + (sb ? 1 : 0);
     session->scpRecv_command = (session)->alloc(session->scpRecv_command_len, &(session)->abstract);
     if (!session->scpRecv_command) {
@@ -1262,12 +1256,6 @@ c_fn static LIBSSH2_CHANNEL * scp_send(LIBSSH2_SESSION * session, const char * p
     return ((void *)0);
   }
   if (session->scpSend_state == ssh2_NB_state_idle) {
-    size_t plen = strlen(path);
-    size_t extra = 2 + (sizeof(("scp -t "))) + ((mtime || atime) ? 1 : 0);
-    if (plen > ((18446744073709551615UL) - extra) / 3) {
-      ssh2_err(session, (-6), "Unable to allocate a command buffer for SCP session");
-      return ((void *)0);
-    }
     session->scpSend_command_len = (3 * strlen(path) + 2) + (sizeof(("scp -t "))) + ((mtime || atime) ? 1 : 0);
     session->scpSend_command = (session)->alloc(session->scpSend_command_len, &(session)->abstract);
     if (!session->scpSend_command) {

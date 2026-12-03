@@ -1,4 +1,4 @@
-From bf41299ebfba9216c94d0ebc7b73407c0f733f72 Mon Sep 17 00:00:00 2001
+From 7624c67cffe31d60707e06e3ad2e8c5caabe29d4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:11:20 -0800
 Subject: [PATCH 01/18] liblunicode/ure: fix heap overflow in _ure_add_range
@@ -52,7 +52,7 @@ index 79a152f..5dd6746 100644
 2.53.0
 
 
-From c15b29cba1306e6ddd4490e57cdc489cbccc20aa Mon Sep 17 00:00:00 2001
+From 59187b3e3383cd010cab1a6a7182e173f11d8454 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:11:35 -0800
 Subject: [PATCH 02/18] librewrite/xmap: reject malformed xldap and xpasswd
@@ -111,7 +111,7 @@ index 9a00a65..d6810dc 100644
 2.53.0
 
 
-From a407760fdac0e46965cdc523d7f0a6708bb0ab28 Mon Sep 17 00:00:00 2001
+From f541b77cdf6fc62dae7d1b04160481188e0d8d59 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:11:50 -0800
 Subject: [PATCH 03/18] libldap/ldif: bound loop in ldif_is_not_printable and
@@ -160,34 +160,29 @@ index 7991044..fa28c1f 100644
 2.53.0
 
 
-From a20dfeda3e27f0574d81d8019e0e878b9efe7f48 Mon Sep 17 00:00:00 2001
+From f0deafa02eab9395e7295df2b796652a9ceaf03f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 16:12:19 -0800
-Subject: [PATCH 04/18] libldap/utf-8: fix shift UB and csize over-read in
- ldap_ucs_to_utf8s and count==0 write in utf-8-conv
+Date: Thu, 3 Dec 2026 00:59:17 -0800
+Subject: [PATCH 04/18] libldap/utf-8: fix shift UB in ldap_ucs_to_utf8s and
+ count==0 write in utf-8-conv
 
 In ldap_ucs_to_utf8s() (called during TLS X.509 certificate DN parsing),
 4-octet UniversalString codepoints were accumulated in signed 32-bit
 ldap_ucs4_t via u <<= 8. Any input with bit 31 set (such as 0x80000000,
 which the function intends to reject with LDAP_INVALID_SYNTAX) triggers
 signed left-shift overflow undefined behavior (confirmed by Clang UBSan).
-Additionally, csize was not validated to be 1, 2, or 4 (allowing e.g.
-csize == 3 to miscompute end = in + (bv_len & ~2) and over-read past the
-heap buffer, confirmed by Clang ASan), and output length l was accumulated
-in signed int without overflow checking before LDAP_MALLOC(l + 1).
 
 In ldap_x_utf8s_to_wcs() and ldap_x_utf8s_to_mbs(), the early exit for NULL
 or empty input wrote *wcstr = 0 / *mbstr = 0 without checking count > 0,
 violating the documented bound of at most count elements and causing a
 heap-buffer-overflow WRITE when count == 0 (confirmed by Clang ASan).
 
-Validate csize in {1, 2, 4}, assemble codepoints in unsigned int with an
-explicit > 0x7fffffffU check and ber_len_t length overflow guard in
+Assemble codepoints in unsigned int with an explicit > 0x7fffffffU check in
 ldap_ucs_to_utf8s(), and guard *wcstr = 0 / *mbstr = 0 with count > 0.
 ---
  libraries/libldap/utf-8-conv.c |  4 ++--
- libraries/libldap/utf-8.c      | 43 +++++++++++++++++++++-------------
- 2 files changed, 29 insertions(+), 18 deletions(-)
+ libraries/libldap/utf-8.c      | 33 +++++++++++++++++++--------------
+ 2 files changed, 21 insertions(+), 16 deletions(-)
 
 diff --git a/libraries/libldap/utf-8-conv.c b/libraries/libldap/utf-8-conv.c
 index 73aee9c..d496974 100644
@@ -212,29 +207,19 @@ index 73aee9c..d496974 100644
  		return 0;
  	}
 diff --git a/libraries/libldap/utf-8.c b/libraries/libldap/utf-8.c
-index b2e6c66..a00c4eb 100644
+index b2e6c66..8edfa07 100644
 --- a/libraries/libldap/utf-8.c
 +++ b/libraries/libldap/utf-8.c
-@@ -238,31 +238,41 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
+@@ -238,6 +238,7 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
  	unsigned char *in, *end;
  	char *ptr;
  	ldap_ucs4_t u;
--	int i, l = 0;
 +	unsigned int uv;
-+	int i;
-+	ber_len_t l = 0;
+ 	int i, l = 0;
  
  	utf8s->bv_val = NULL;
- 	utf8s->bv_len = 0;
- 
-+	if ( csize != 1 && csize != 2 && csize != 4 )
-+		return LDAP_PARAM_ERROR;
-+
- 	in = (unsigned char *)ucs->bv_val;
- 
- 	/* Make sure we stop at an even multiple of csize */
--	end = in + ( ucs->bv_len & ~(csize-1) );
-+	end = in + ( ucs->bv_len & ~(ber_len_t)(csize-1) );
+@@ -249,17 +250,20 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
+ 	end = in + ( ucs->bv_len & ~(csize-1) );
  	
  	for (; in < end; ) {
 -		u = *in++;
@@ -261,12 +246,7 @@ index b2e6c66..a00c4eb 100644
  		i = LDAP_UCS_UTF8LEN(u);
  		if (i == 0)
  			return LDAP_INVALID_SYNTAX;
-+		if (l > (ber_len_t)-1 - 1 - (ber_len_t)i)
-+			return LDAP_NO_MEMORY;
- 		l += i;
- 	}
- 
-@@ -273,17 +283,18 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
+@@ -273,17 +277,18 @@ ldap_ucs_to_utf8s( struct berval *ucs, int csize, struct berval *utf8s )
  
  	ptr = utf8s->bv_val;
  	for (in = (unsigned char *)ucs->bv_val; in < end; ) {
@@ -296,7 +276,7 @@ index b2e6c66..a00c4eb 100644
 2.53.0
 
 
-From e516ecab5724809d084a18ffbd9794dfde2a27a7 Mon Sep 17 00:00:00 2001
+From 371e3cb7d09190735ccb1b3f3d4b81c6f4f8eace Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:13:00 -0800
 Subject: [PATCH 05/18] liblber: fix NULL dereference in ber_flatten and heap
@@ -426,7 +406,7 @@ index 7ea032b..72e3ea7 100644
 2.53.0
 
 
-From 5a167c0b1defdc8e0614471de585a71ea5c227ce Mon Sep 17 00:00:00 2001
+From 969e999bf3d5d349a235ef39a4482b74a54e71fa Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 16:13:23 -0800
 Subject: [PATCH 06/18] liblutil/utils: avoid signed left-shift UB in
@@ -482,9 +462,9 @@ index 5840434..203b184 100644
 2.53.0
 
 
-From 29e053e9f4865d549555a511f4b2a9e984f07819 Mon Sep 17 00:00:00 2001
+From 937d0f2ca98c3682207d2ed5ceef0cd40440d1b5 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 22:14:18 -0800
+Date: Thu, 3 Dec 2026 00:59:17 -0800
 Subject: [PATCH 07/18] liblber/sockbuf: guard NULL sb_iod in ber_sockbuf_ctrl
  and unlink on setup failure
 
@@ -500,18 +480,14 @@ nor freed if sbi_setup failed (< 0). Subsequent cleanup via ber_sockbuf_free()
 then invoked sbi_close()/sbi_remove() on the uninitialized descriptor
 (confirmed by Clang UBSan as a NULL dereference on sbiod_pvt).
 
-In sb_rdahead_ctrl(), LBER_SB_OPT_SET_READAHEAD read *((ber_len_t *)arg) for
-the size check but *((int *)arg) when calling ber_pvt_sb_grow_buffer().
-
-Guard sb->sb_iod and sbi_ctrl in ber_sockbuf_ctrl(), unlink and free d when
-sbi_setup fails in ber_sockbuf_add_io(), and use *((ber_len_t *)arg)
-consistently in sb_rdahead_ctrl().
+Guard sb->sb_iod and sbi_ctrl in ber_sockbuf_ctrl(), and unlink and free d
+when sbi_setup fails in ber_sockbuf_add_io().
 ---
- libraries/liblber/sockbuf.c | 7 ++++++-
- 1 file changed, 6 insertions(+), 1 deletion(-)
+ libraries/liblber/sockbuf.c | 5 +++++
+ 1 file changed, 5 insertions(+)
 
 diff --git a/libraries/liblber/sockbuf.c b/libraries/liblber/sockbuf.c
-index 27259d0..1b5cad4 100644
+index 27259d0..799338b 100644
 --- a/libraries/liblber/sockbuf.c
 +++ b/libraries/liblber/sockbuf.c
 @@ -165,6 +165,9 @@ ber_sockbuf_ctrl( Sockbuf *sb, int opt, void *arg )
@@ -533,28 +509,19 @@ index 27259d0..1b5cad4 100644
  		return -1;
  	}
  
-@@ -693,7 +698,7 @@ sb_rdahead_ctrl( Sockbuf_IO_Desc *sbiod, int opt, void *arg )
- 		if ( p->buf_size >= *((ber_len_t *)arg) ) {
- 			return 0;
- 		}
--		return ( ber_pvt_sb_grow_buffer( p, *((int *)arg) ) ?
-+		return ( ber_pvt_sb_grow_buffer( p, *((ber_len_t *)arg) ) ?
- 			-1 : 1 );
- 	}
- 
 -- 
 2.53.0
 
 
-From ba8ca02d77eebc8c4a9f2105ac4ddc73b06aec28 Mon Sep 17 00:00:00 2001
+From f2ea2092aaffb2f6fb6a2da4d50c55de43d808c5 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 22:14:18 -0800
+Date: Thu, 3 Dec 2026 00:59:17 -0800
 Subject: [PATCH 08/18] libldap/lbase64: validate length and padding in
  ldap_int_decode_b64_inplace
 
 In ldap_int_decode_b64_inplace() (used by ldif_parse_line2 and TLS key
 pinning), input length was not checked to be a multiple of 4. Any counted
-berval whose length is not a multiple of 4 (for example a 1-byte buffer "A")
+berval whose length is not a multiple of 4 (for example LDIF "cn:: A")
 reads and writes past the end of the heap allocation (confirmed by Clang ASan
 as a heap-buffer-overflow READ at lbase64.c:71).
 
@@ -564,37 +531,34 @@ and nib had signed char type, nib << 2 shifted -1 left by 2 bits, triggering
 signed left-shift undefined behavior (confirmed by Clang UBSan at
 lbase64.c:82).
 
-Reject NULL/non-multiple-of-4 inputs, handle bv_len == 0 safely without
-writing past empty buffers, reject misplaced '=' padding characters, and use
+Reject non-multiple-of-4 inputs, handle bv_len == 0 safely without writing
+past empty buffers, reject misplaced '=' padding characters, and use
 unsigned char for nib.
 ---
- libraries/libldap/lbase64.c | 18 +++++++++++++++++-
- 1 file changed, 17 insertions(+), 1 deletion(-)
+ libraries/libldap/lbase64.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/libraries/libldap/lbase64.c b/libraries/libldap/lbase64.c
-index f2fa32c..3ec010c 100644
+index f2fa32c..4d5efae 100644
 --- a/libraries/libldap/lbase64.c
 +++ b/libraries/libldap/lbase64.c
-@@ -57,7 +57,17 @@ int
+@@ -57,7 +57,14 @@ int
  ldap_int_decode_b64_inplace( struct berval *value )
  {
  	char	*p, *end, *byte;
 -	char	nib;
 +	unsigned char	nib;
 +
-+	if ( value == NULL ) {
-+		return( -1 );
-+	}
 +	if ( value->bv_len == 0 ) {
 +		return LDAP_SUCCESS;
 +	}
-+	if ( value->bv_val == NULL || ( value->bv_len & 3 ) != 0 ) {
++	if ( ( value->bv_len & 3 ) != 0 ) {
 +		return( -1 );
 +	}
  
  	byte = value->bv_val;
  	end = value->bv_val + value->bv_len;
-@@ -77,6 +87,12 @@ ldap_int_decode_b64_inplace( struct berval *value )
+@@ -77,6 +84,12 @@ ldap_int_decode_b64_inplace( struct berval *value )
  			}
  		}
  
@@ -611,7 +575,7 @@ index f2fa32c..3ec010c 100644
 2.53.0
 
 
-From c02f2841b697dd75f9b1bf434967d48701183448 Mon Sep 17 00:00:00 2001
+From 4ab1c6d3c44ab5f79afba57efb3753dea33a86c1 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
 Subject: [PATCH 09/18] libldap/ldifutil: fix lr_mops[-1] OOB read, NULL
@@ -682,7 +646,7 @@ index 00fb256..bd7bdb6 100644
 2.53.0
 
 
-From 55f4eb16b56858a896d52629f67cba410ca8fc3d Mon Sep 17 00:00:00 2001
+From 3c3741e0a7f9ddf6ad80526ee0f060d5c9145b10 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:14:18 -0800
 Subject: [PATCH 10/18] liblunicode/ucstr: fix approx NUL overflow and
@@ -778,9 +742,9 @@ index 063bfec..c0fcdb9 100644
 2.53.0
 
 
-From c6ac44f88820f6fa1bc460d1897862eb958fb1b7 Mon Sep 17 00:00:00 2001
+From c471d6315d8a8df9d1456c12705ddeae3f1087ab Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 22:14:18 -0800
+Date: Thu, 3 Dec 2026 00:59:17 -0800
 Subject: [PATCH 11/18] liblutil/passwd: bound base64 decoding on bervals and
  reset state on destroy
 
@@ -797,18 +761,14 @@ to lutil_passwd_scheme(), lutil_passwd(), or lutil_passwd_destroy() reads
 freed memory (confirmed by Clang ASan as a heap-use-after-free READ at
 passwd.c:203).
 
-In lutil_passwd_string64(), failing lutil_b64_ntop() returned without freeing
-b64->bv_val.
-
 Copy bounded bervals into a NUL-terminated temporary buffer in a decode_b64_bv
-helper, reset pw_schemes and pw_inited in lutil_passwd_destroy(), and free
-b64->bv_val on error in lutil_passwd_string64().
+helper, and reset pw_schemes and pw_inited in lutil_passwd_destroy().
 ---
- libraries/liblutil/passwd.c | 34 ++++++++++++++++++++++++++++++----
- 1 file changed, 30 insertions(+), 4 deletions(-)
+ libraries/liblutil/passwd.c | 32 ++++++++++++++++++++++++++++----
+ 1 file changed, 28 insertions(+), 4 deletions(-)
 
 diff --git a/libraries/liblutil/passwd.c b/libraries/liblutil/passwd.c
-index db5cff0..d90532e 100644
+index db5cff0..8225e6b 100644
 --- a/libraries/liblutil/passwd.c
 +++ b/libraries/liblutil/passwd.c
 @@ -182,6 +182,8 @@ void lutil_passwd_destroy()
@@ -820,16 +780,7 @@ index db5cff0..d90532e 100644
  }
  
  static const struct pw_scheme *get_scheme(
-@@ -438,6 +440,8 @@ int lutil_passwd_string64(
- 	if( salt ) ber_memfree( string.bv_val );
- 	
- 	if( rc < 0 ) {
-+		ber_memfree( b64->bv_val );
-+		BER_BVZERO( b64 );
- 		return LUTIL_PASSWD_ERR;
- 	}
- 
-@@ -449,6 +453,28 @@ int lutil_passwd_string64(
+@@ -449,6 +451,28 @@ int lutil_passwd_string64(
  
  /* PASSWORD CHECK ROUTINES */
  
@@ -858,7 +809,7 @@ index db5cff0..d90532e 100644
  #ifdef LUTIL_SHA1_BYTES
  static int chk_ssha1(
  	const struct berval *sc,
-@@ -472,7 +498,7 @@ static int chk_ssha1(
+@@ -472,7 +496,7 @@ static int chk_ssha1(
  
  	if( orig_pass == NULL ) return LUTIL_PASSWD_ERR;
  
@@ -867,7 +818,7 @@ index db5cff0..d90532e 100644
  
  	/* safety check -- must have some salt */
  	if (rc <= (int)(sizeof(SHA1digest))) {
-@@ -517,7 +543,7 @@ static int chk_sha1(
+@@ -517,7 +541,7 @@ static int chk_sha1(
  
  	if( orig_pass == NULL ) return LUTIL_PASSWD_ERR;
  
@@ -876,7 +827,7 @@ index db5cff0..d90532e 100644
  
  	if( rc != sizeof(SHA1digest) ) {
  		ber_memfree(orig_pass);
-@@ -559,7 +585,7 @@ static int chk_smd5(
+@@ -559,7 +583,7 @@ static int chk_smd5(
  
  	if( orig_pass == NULL ) return LUTIL_PASSWD_ERR;
  
@@ -885,7 +836,7 @@ index db5cff0..d90532e 100644
  
  	if (rc <= (int)(sizeof(MD5digest))) {
  		ber_memfree(orig_pass);
-@@ -604,7 +630,7 @@ static int chk_md5(
+@@ -604,7 +628,7 @@ static int chk_md5(
  
  	if( orig_pass == NULL ) return LUTIL_PASSWD_ERR;
  
@@ -898,9 +849,9 @@ index db5cff0..d90532e 100644
 2.53.0
 
 
-From 7f75179904b4720f285899485315b7aa54438296 Mon Sep 17 00:00:00 2001
+From 89e06f9dc280d24fc7bc41b40bb3a05ee4f5f879 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 22:14:18 -0800
+Date: Thu, 3 Dec 2026 00:59:17 -0800
 Subject: [PATCH 12/18] librewrite: fix action/subst/map leaks and unmatched
  submatch pointer UB
 
@@ -912,8 +863,7 @@ In libraries/librewrite/rule.c:
 2. rewrite_rule_compile() freed subst with raw free(subst) instead of
    rewrite_subst_destroy(&subst) on failure, leaking all internal substitution
    arrays and strings whenever flag parsing or regcomp() failed (confirmed by
-   Clang LeakSanitizer), did not regfree() on strdup failure, and dereferenced
-   flagstring unconditionally despite documenting NULL as allowed.
+   Clang LeakSanitizer), and did not regfree() on strdup failure.
 
 In libraries/librewrite/subst.c:
 3. rewrite_subst_compile()'s error cleanup freed submatch[l].ls_map with raw
@@ -926,16 +876,15 @@ In libraries/librewrite/subst.c:
 
 Match REWRITE_ACTION_GOTO/USER in destroy_action(), call
 rewrite_subst_destroy() and regfree() in rewrite_rule_compile()'s fail path,
-default NULL flagstring to "", destroy partially compiled maps properly in
-rewrite_subst_compile(), and return an empty string for unmatched groups in
-submatch_copy().
+destroy partially compiled maps properly in rewrite_subst_compile(), and
+return an empty string for unmatched groups in submatch_copy().
 ---
- libraries/librewrite/rule.c  | 14 +++++++++++---
+ libraries/librewrite/rule.c  | 11 ++++++++---
  libraries/librewrite/subst.c | 24 +++++++++++++++++++++++-
- 2 files changed, 34 insertions(+), 4 deletions(-)
+ 2 files changed, 31 insertions(+), 4 deletions(-)
 
 diff --git a/libraries/librewrite/rule.c b/libraries/librewrite/rule.c
-index c6cc44a..c9e1202 100644
+index c6cc44a..bfa4310 100644
 --- a/libraries/librewrite/rule.c
 +++ b/libraries/librewrite/rule.c
 @@ -79,8 +79,8 @@ destroy_action(
@@ -957,17 +906,7 @@ index c6cc44a..c9e1202 100644
  
  	struct rewrite_rule *rule = NULL;
  	struct rewrite_subst *subst = NULL;
-@@ -140,6 +141,9 @@ rewrite_rule_compile(
- 	/*
- 	 * A null flagstring should be allowed
- 	 */
-+	if ( flagstring == NULL ) {
-+		flagstring = "";
-+	}
- 
- 	max_passes = info->li_max_passes_per_rule;
- 
-@@ -339,6 +343,7 @@ rewrite_rule_compile(
+@@ -339,6 +340,7 @@ rewrite_rule_compile(
  	if ( regcomp( &rule->lr_regex, ( char * )pattern, flags ) != 0 ) {
  		goto fail;
  	}
@@ -975,7 +914,7 @@ index c6cc44a..c9e1202 100644
  	
  	/*
  	 * Just to remember them ...
-@@ -375,13 +380,16 @@ rewrite_rule_compile(
+@@ -375,13 +377,16 @@ rewrite_rule_compile(
  
  fail:
  	if ( rule ) {
@@ -1046,7 +985,7 @@ index d904f36..678f3d0 100644
 2.53.0
 
 
-From c49a5a8b67151e0dd8325ad82014233a725dff3f Mon Sep 17 00:00:00 2001
+From dfb6002af92aca1701a35a5c7d8de05d5926c952 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:09:38 -0800
 Subject: [PATCH 13/18] liblber/bprint: fix heap over-read and NULL ber_buf in
@@ -1104,7 +1043,7 @@ index 9b0495a..1bf5885 100644
 2.53.0
 
 
-From 20b1425bcb16791ee88469e336cb61d99f4d0d63 Mon Sep 17 00:00:00 2001
+From 277abea1855d2581e181aae5bb90d8a34562f16e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:09:38 -0800
 Subject: [PATCH 14/18] liblutil/uuid: validate buffer length in lutil_uuidstr
@@ -1141,7 +1080,7 @@ index 722f07e..33c982d 100644
 2.53.0
 
 
-From 193b6f4fb54e1cd06f4b291025a7b1091b0a0085 Mon Sep 17 00:00:00 2001
+From 97bdbf4feabdcb62fa85f5f269982a3f7bc01425 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:09:38 -0800
 Subject: [PATCH 15/18] libldap/filter: reject leading '=' in
@@ -1177,7 +1116,7 @@ index e53dc61..2222f07 100644
 2.53.0
 
 
-From 111458f3c6896b7754e696ea4bbf8945d0cfa1f8 Mon Sep 17 00:00:00 2001
+From 9dadfc992e8bec8f6a22f421ff28820897949eb8 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:11:36 -0800
 Subject: [PATCH 16/18] libldap/schema: fix ruleid overflow, nameform NULL
@@ -1413,7 +1352,7 @@ index 03c2df7..9d7f364 100644
 2.53.0
 
 
-From 9c84655ae58cc718c706daaa2a4e91d361f93423 Mon Sep 17 00:00:00 2001
+From 15435bd5508dbbeac1ce2f399dc1af9e1b5e162b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:25:13 -0800
 Subject: [PATCH 17/18] libldap: fix error-path leaks in
@@ -1526,7 +1465,7 @@ index 3fde196..f375675 100644
 2.53.0
 
 
-From 606a9cb84d53f16c3719d405b4258aac38570429 Mon Sep 17 00:00:00 2001
+From e19df06f29147d8759fd6ee7ff3b2b4f5e541137 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:11:36 -0800
 Subject: [PATCH 18/18] librewrite: check rm_config failure and fix builtin-map

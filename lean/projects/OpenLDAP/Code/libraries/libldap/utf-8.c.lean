@@ -216,13 +216,11 @@ c_fn int ldap_ucs_to_utf8s(struct berval * ucs, int csize, struct berval * utf8s
   ldap_ucs4_t u;
   unsigned int uv;
   int i;
-  ber_len_t l = 0;
+  int l = 0;
   utf8s->bv_val = ((void *)0);
   utf8s->bv_len = 0;
-  if (csize != 1 && csize != 2 && csize != 4)
-    return (-9);
   in = (unsigned char *)ucs->bv_val;
-  end = in + (ucs->bv_len & ~(ber_len_t)(csize - 1));
+  end = in + (ucs->bv_len & ~(csize - 1));
   for (; in < end; ) {
     uv = *in++;
     if (csize > 1) {
@@ -241,8 +239,6 @@ c_fn int ldap_ucs_to_utf8s(struct berval * ucs, int csize, struct berval * utf8s
     i = u < 0 ? 0 : (u < 128 ? 1 : (u < 2048 ? 2 : (u < 65536 ? 3 : (u < 2097152 ? 4 : (u < 67108864 ? 5 : 6)))));
     if (i == 0)
       return 21;
-    if (l > (ber_len_t)-1 - 1 - (ber_len_t)i)
-      return (-10);
     l += i;
   }
   utf8s->bv_val = (ber_memalloc_x((l + 1), ((void *)0)));

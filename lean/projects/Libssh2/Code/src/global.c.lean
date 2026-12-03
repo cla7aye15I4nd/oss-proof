@@ -22,8 +22,6 @@ c_global static int ssh2_s_initialized = 0;
 c_global static int ssh2_s_init_flags = 0;
 
 c_fn int libssh2_init(int flags) {
-  if (ssh2_s_initialized == 2147483647)
-    return (-41);
   if (ssh2_s_initialized == 0 && !(flags & 1))
     ssh2_crypto_init();
   ssh2_s_initialized++;
@@ -32,7 +30,7 @@ c_fn int libssh2_init(int flags) {
 }
 
 c_fn void libssh2_exit(void) {
-  if (ssh2_s_initialized <= 0)
+  if (ssh2_s_initialized == 0)
     return;
   ssh2_s_initialized.-;
   if (ssh2_s_initialized == 0 && !(ssh2_s_init_flags & 1))
