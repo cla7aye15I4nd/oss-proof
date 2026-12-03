@@ -980,7 +980,7 @@ private theorem thread_call_add1_safeDRF {bS bP : BlockId} {bmS bmP : BlockMeta}
       some ([("x", aRes0.1, CTy.int .u32)], [aRes0.1], m')
     rw [hwr0]; rfl
   obtain ⟨base, callEnv, callBlks, m2, hpush, rfl⟩ :=
-    step_call_internal_inv (hd := rfl) hfn hco1 hwit hs1
+    step_call_internal_inv (hd := rfl) hfn (by decide) hco1 hwit hs1
   -- Extract concrete `bx` and updated `m2` from `pushCallParams` + `Holds.alloc` + `Holds.writeBytes`
   simp only [pushCallParams, fnAdd1, progABC, progOfTUs, List.length_cons, List.length_nil,
     List.take_succ_cons, List.take_zero, List.zip_cons_cons, List.zip_nil_left,
