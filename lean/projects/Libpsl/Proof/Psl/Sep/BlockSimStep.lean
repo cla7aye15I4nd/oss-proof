@@ -235,7 +235,7 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
             rw [hik] at hw; dsimp only at hw ⊢
             by_cases hal : Mem.isAligned blk off ik.align = true
             · simp only [hal, ↓reduceIte] at hw ⊢
-              cases hv : valAsInt? v with
+              cases hv : floatBits? fk v with
               | none => rw [hv] at hw; cases hw
               | some p => rw [hv] at hw; exact hwb _ hw
             · simp [hal, failure] at hw

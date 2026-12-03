@@ -2328,7 +2328,7 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
             unfold stepDet; dsimp only
             simp only [Option.bind_some, valAsInt?, Option.map_some]
             cases findSwitchTarget _ body <;> rfl
-          | undef | null | ptr _ _ | fnPtr _ | vaList _ | void => cases hv
+          | f32 _ | f64 _ | undef | null | ptr _ _ | fnPtr _ | vaList _ | void => cases hv
         cases hsw : findSwitchTarget iv body with
         | none => rw [hsw] at hd_obs; exact .inr (.inl ⟨_, .det hd_obs, .inside _ _ _ _ _ k⟩)
         | some tgt => rw [hsw] at hd_obs; exact .inr (.inl ⟨_, .det hd_obs, .inside _ _ _ _ _ (.switchCont k)⟩)

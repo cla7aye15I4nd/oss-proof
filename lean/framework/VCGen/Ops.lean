@@ -366,7 +366,7 @@ theorem isTruthy_some_true_iff {v : Val} {P : Prop} (ht : vcTruthy v = some P) :
     simp only [vcTruthy, Option.some.injEq] at ht
     subst ht
     simp [Sem.isTruthy]
-  | void | undef | vaList _ => cases ht
+  | f32 _ | f64 _ | void | undef | vaList _ => cases ht
 
 theorem isTruthy_some_false_iff {v : Val} {P : Prop} (ht : vcTruthy v = some P) :
     Sem.isTruthy v = some false ↔ ¬ P := by
@@ -383,7 +383,7 @@ theorem isTruthy_some_false_iff {v : Val} {P : Prop} (ht : vcTruthy v = some P) 
     simp only [vcTruthy, Option.some.injEq] at ht
     subst ht
     simp [Sem.isTruthy]
-  | void | undef | vaList _ => cases ht
+  | f32 _ | f64 _ | void | undef | vaList _ => cases ht
 
 /-- Memory-independent casts (all scalar, null-to-ptr/fnPtr, ptr-to-ptr, fnPtr-to-fnPtr). -/
 def vcPureCast? (target : CTy) (v : Val) : Option Val :=
@@ -406,8 +406,10 @@ def vcPureCast? (target : CTy) (v : Val) : Option Val :=
     | .bool, .null => some (.int .u8 0)
     | .bool, .ptr _ _ => some (.int .u8 1)
     | .bool, .fnPtr _ => some (.int .u8 1)
-    | .flt .f32, .int _ bv => some (.int .u32 (BitVec.ofNat 32 bv.toNat))
-    | .flt .f64, .int _ bv => some (.int .u64 (BitVec.ofNat 64 bv.toNat))
+    | .bool, .f32 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
+    | .bool, .f64 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
+    | .flt .f32, v => (floatBits? .f32 v).map fun b => .f32 (BitVec.ofNat 32 b)
+    | .flt .f64, v => (floatBits? .f64 v).map fun b => .f64 (BitVec.ofNat 64 b)
     | _, _ => none
 
 theorem vcPureCast?_sound (m : Mem) {target : CTy} {v rv : Val}
@@ -1181,6 +1183,11 @@ theorem castVal_applyBinary_add_compat {cfg : PointerConfig} {tags : TypeEnv} {m
     split at hbin
     · simp only [CTy.unqual] at hbin; cases hbin
     · simp only [CTy.unqual, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hbin
+      have hint : evalIntBinary .add oldV (.int .i32 (BitVec.ofInt 32 d)) = some (newV, newTy) := by
+        cases hu : lty.unqual <;> simp only [hu] at hbin <;> first | exact hbin |
+          (cases oldV <;> simp [floatAgainstZero, valAsInt?, bind, Option.bind, guard] at hbin)
+      clear hbin
+      have hbin := hint
       unfold Sem.evalIntBinary at hbin
       cases hv1 : Sem.valAsInt? oldV with
       | none => simp [hv1] at hbin

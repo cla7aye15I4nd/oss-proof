@@ -361,22 +361,10 @@ theorem wp_branch {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Na
     (hk : WP prog cfg ext n (.running (.stmt (if b then t else f)) env blks m os k) Φ) :
     WP prog cfg ext n (.running (.expr (.ret (.rval v ty) []) (.branch t f) []) env blks m os k) Φ := by
   refine WP.of_det ?_ hk
-  rcases v with _ | _ | ⟨ik, bv⟩ | ⟨pb, po⟩ | _ | ⟨sym⟩ | _
-  · cases ht
-  · cases ht
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy (.int ik bv)) = _
-    rw [ht]; rfl
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy (.ptr pb po)) = _
-    rw [ht]; rfl
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy .null) = _
-    rw [ht]; rfl
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy (.fnPtr sym)) = _
-    rw [ht]; rfl
-  · cases ht
+  calc
+    _ = Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
+          (isTruthy v) := by cases v <;> rfl
+    _ = _ := by rw [ht]; rfl
 
 theorem wp_logOr_short {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     {v : Val} {ty : CTy} {r : CExpr} {fs : List ExprFrame} {ctx : ExprCtx}
@@ -519,27 +507,16 @@ theorem applyBinary_u32_eq_const {cfg : PointerConfig} {tags : TypeEnv} {m : Mem
     have hbf : (t == BitVec.ofNat 32 c) = false := beq_false_of_ne hteq
     simp [hneInt, hbf]
 
-theorem applyBinary_u64_ne_zero {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} (bits : BitVec 64) :
-    applyBinary cfg tags m .ne (.int .u64 bits) (CTy.flt .f64).decay (ofIntCast .i32 0) (.int .i32) =
-      some (.int .i32 (if bits == 0 then 0 else 1), .int .i32) := by
-  have h1 : applyBinary cfg tags m .ne (.int .u64 bits) (CTy.flt .f64).decay (ofIntCast .i32 0) (.int .i32) =
-      evalIntBinary .ne (.int .u64 bits) (.int .i32 (BitVec.ofInt 32 0)) := by
-    simp only [applyBinary, ofIntCast, CTy.decay, CTy.isPtr, CTy.unqual,
-      Bool.or_false, Bool.false_eq_true, ↓reduceIte]; rfl
-  rw [h1]
-  have h2 : evalIntBinary .ne (.int .u64 bits) (.int .i32 (BitVec.ofInt 32 0)) =
-      some (.int .i32 (if decide ((((BitVec.ofInt 64 (bits.toNat : Int)).toNat : Int) !=
-        ((BitVec.ofInt 64 (BitVec.ofInt 32 0).toInt).toNat : Int)) = true) = true then 1 else 0), .int .i32) := rfl
-  rw [h2]
-  have h0 : (BitVec.ofInt 64 (BitVec.ofInt 32 0).toInt).toNat = 0 := by decide
-  have hb' : (BitVec.ofInt 64 (bits.toNat : Int)).toNat = bits.toNat := by
-    rw [BitVec.ofInt_natCast, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bits.isLt
-  rw [h0, hb']
-  by_cases hbeq : bits = 0
-  · subst hbeq; rfl
-  · have hneNat : bits.toNat ≠ 0 := fun h => hbeq (BitVec.eq_of_toNat_eq h)
-    have hne0 : bits ≠ 0#64 := hbeq
-    simp [hneNat, hne0]
+theorem applyBinary_f64_ne_zero {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} (bits : BitVec 64) :
+    applyBinary cfg tags m .ne (.f64 bits) (CTy.flt .f64).decay (ofIntCast .i32 0) (.int .i32) =
+      some (.int .i32 (if bits <<< 1 == 0 then 0 else 1), .int .i32) := by
+  by_cases h : (bits <<< 1 == 0) = true
+  all_goals
+    have ht : (bits <<< 1 != 0) = !(bits <<< 1 == 0) := rfl
+    unfold applyBinary
+    dsimp only [CTy.decay, CTy.isPtr, CTy.unqual, ofIntCast, valAsInt?, floatAgainstZero]
+    simp only [ht, h, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+    first | rfl | (rw [Bool.eq_false_iff.mpr h]; rfl)
 
 theorem applyBinary_i32_lt_zero {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} (idx : BitVec 32) :
     applyBinary cfg tags m .lt (.int .i32 idx) (CTy.int .i32).decay (ofIntCast .i32 0) (.int .i32) =
@@ -857,11 +834,9 @@ theorem castVal_i32_self {m : Mem} (bv : BitVec 32) :
   simp only [CTy.unqual, CTy.isVoid, CTy.intKind?, Bool.false_eq_true, ↓reduceIte, IntKind.signed, IntKind.bits]
   exact congrArg (fun x => some (Val.int .i32 x)) (BitVec.ofInt_toInt (x := bv))
 
-theorem castVal_f64_u64 {m : Mem} (bv : BitVec 64) :
-    castVal m (.flt .f64) (.int .u64 bv) = some (.int .u64 bv) := by
-  unfold castVal
-  simp only [CTy.unqual, CTy.isVoid, CTy.intKind?, Bool.false_eq_true, ↓reduceIte]
-  congr 2; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bv.isLt
+theorem castVal_f64_self {m : Mem} (bv : BitVec 64) :
+    castVal m (.flt .f64) (.f64 bv) = some (.f64 bv) := by
+  simp [castVal, CTy.unqual, CTy.intKind?, CTy.isVoid, floatBits?, BitVec.ofNat_toNat]
 
 theorem lt_next_ne {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks b = some blk) :
     b ≠ m.nextBlock := Nat.ne_of_lt (C99.Proof.lt_nextBlock_of_some hb)
@@ -1054,14 +1029,14 @@ theorem getNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSStat
   have hfl2 : fieldLayout? prog.tags pvuUnionTy "p_number" = some (0, .flt .f64) := by
     rw [htags]; exact field_pvu_number
   have hrn2 : Sem.readVal prog.tags m2 bp (Int64.ofInt ((Int64.ofInt (op.toInt + (24 : Nat))).toInt + (0 : Nat))) (.flt .f64) =
-      some (.int .u64 bits) := by
+      some (.f64 bits) := by
     rw [int64_ofInt_add_zero, show ((24 : Nat) : Int) = 24 from rfl, readVal_of_block_eq' (hne2 bp hbp_ne)]; exact hrn
   refine WP.of_det rfl (WP.of_det rfl (WP.of_exprPure rfl (WP.of_exprPure rfl ?_)))
   refine wp_var_rval (by simp [List.lookup]) trivial hrdP ?_
   refine wp_arrow_lval rfl hfl1 ?_
   refine wp_member_rval hfl2 trivial hrn2 ?_
-  refine wp_return_val_top rfl rfl rfl (castVal_f64_u64 bits) (castVal_f64_u64 bits)
-    ⟨⟨by simp only [freeStack_nextBlock]; exact le_nextBlock_succ hnb, fun b hb _ => ?_⟩, trivial, ?_⟩
+  refine wp_return_val_top rfl rfl rfl (castVal_f64_self bits) (castVal_f64_self bits)
+    ⟨⟨by simp only [freeStack_nextBlock]; exact le_nextBlock_succ hnb, fun b hb _ => ?_⟩, ⟨bits, rfl⟩, ?_⟩
   · have hne : b ≠ bid := hbid ▸ isSome_ne_next hb
     rw [freeStack_blocks_of_not_mem (by simp), freeStack_blocks_of_not_mem (by simp [hne]),
       freeStack_blocks_of_not_mem (by simp), hne2 b hne]
@@ -1112,9 +1087,9 @@ theorem getBoolean_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSSta
   have hfl2 : fieldLayout? prog.tags pvuUnionTy "p_number" = some (0, .flt .f64) := by
     rw [htags]; exact field_pvu_number
   have hrn2 : Sem.readVal prog.tags m2 bp (Int64.ofInt ((Int64.ofInt (op.toInt + (24 : Nat))).toInt + (0 : Nat))) (.flt .f64) =
-      some (.int .u64 bits) := by
+      some (.f64 bits) := by
     rw [int64_ofInt_add_zero, show ((24 : Nat) : Int) = 24 from rfl, readVal_of_block_eq' (hne2 bp hbp_ne)]; exact hrn
-  have hbin := applyBinary_u64_ne_zero (cfg := strict) (tags := prog.tags) (m := m2) bits
+  have hbin := applyBinary_f64_ne_zero (cfg := strict) (tags := prog.tags) (m := m2) bits
   refine WP.of_det rfl (WP.of_det rfl (WP.of_exprPure rfl (WP.of_exprPure rfl (WP.of_exprPure rfl ?_))))
   refine wp_var_rval (by simp [List.lookup]) trivial hrdP ?_
   refine wp_arrow_lval rfl hfl1 ?_
@@ -1131,7 +1106,7 @@ theorem getBoolean_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSSta
         freeStack_blocks_of_not_mem (by simp), hne2 bp hbp_ne]
     refine ⟨bits, ⟨bp, op, rfl, ?_⟩, ?_⟩
     · rw [readVal_of_block_eq' hbeq]; exact hrn
-    · by_cases h : (bits == 0) = true <;> (simp only [h, ↓reduceIte]; rfl)
+    · by_cases h : (bits <<< 1 == 0) = true <;> (simp only [h, ↓reduceIte]; rfl)
 
 /-! ## 6. `AMFProp_GetName` -/
 

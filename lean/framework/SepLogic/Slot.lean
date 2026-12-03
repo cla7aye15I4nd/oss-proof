@@ -35,7 +35,7 @@ private theorem writeVal_scalar_int (tags : TypeEnv) {m : Mem} {b : BlockId} {of
       unfold writeVal
       simp [hb, CTy.unqual, CTy.isConst, CTy.intKind?, hal, hm', bind, Option.bind, valAsInt?]
     exact ⟨m', hwr, readVal_writeVal_int tags hb hst hwr⟩
-  | undef | void | ptr _ _ | null | fnPtr _ | vaList _ => exact False.elim hst
+  | f32 _ | f64 _ | undef | void | ptr _ _ | null | fnPtr _ | vaList _ => exact False.elim hst
 
 /-- Storing any accepted value into a scalar object succeeds, and reading it back
 returns its canonical form. -/
@@ -81,7 +81,7 @@ theorem writeVal_scalar (tags : TypeEnv) {m : Mem} {b : BlockId} {off : Int64} {
       refine mk Mem.encodeNull (by simp) (fun m' hm' => ?_)
       unfold writeVal
       simp [hb, CTy.unqual, CTy.isConst, hal', hm', bind, Option.bind, h0]
-    | undef | void | fnPtr _ | vaList _ => exact False.elim hst
+    | f32 _ | f64 _ | undef | void | fnPtr _ | vaList _ => exact False.elim hst
   · -- enumerations: stored as the integer kind that represents them
     subst hsk
     rename_i t u
@@ -115,7 +115,7 @@ theorem writeVal_scalar (tags : TypeEnv) {m : Mem} {b : BlockId} {off : Int64} {
       refine mk Mem.encodeNull (by simp) (fun m' hm' => ?_)
       unfold writeVal
       simp [hb, CTy.unqual, CTy.isConst, hal', hm', bind, Option.bind, h0]
-    | undef | void | ptr _ _ | vaList _ => exact False.elim hst
+    | f32 _ | f64 _ | undef | void | ptr _ _ | vaList _ => exact False.elim hst
 
 /-- Block `b` is one scalar object of type `ty` and kind `kd`, holding `v`. -/
 def slot (tags : TypeEnv) (kd : AllocKind) (b : BlockId) (ty : CTy) (v : Option Val) : HProp :=

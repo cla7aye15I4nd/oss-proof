@@ -193,7 +193,7 @@ private theorem writeVal_f64_zero_eq {m : Mem} {b : BlockId} {off : Int64} {blk 
   unfold Sem.writeVal
   have hal' : Mem.isAligned blk off IntKind.u64.align = true := hal
   simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind,
-    hb, CTy.unqual, fltIntKind?, hal', ofIntCast, valAsInt?, IntKind.signed, ↓reduceIte]
+    hb, CTy.unqual, fltIntKind?, hal', ofIntCast]
   rfl
 
 theorem enumConst_AMF_INVALID : enumConst? baseTags "AMF_INVALID" = some 255 := by cbv

@@ -446,7 +446,7 @@ private theorem InfbackFastPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     exact ⟨bits', hold',
       (readNatField?_congr_block prog.tags (hblks sb)).trans hb1,
       (readNatField?_congr_block prog.tags (hblks sb)).trans hh1, hlt⟩
-  | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ =>
+  | _ =>
     simp [readNatField?, readField?] at hb1
 
 private theorem InfbackFastPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -299,15 +299,11 @@ theorem readVal_u8_exists {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     readVal_to_raw (rfl : scalarKind? (.typedef "uint8_t" (.typedef "__uint8_t" (.int .u8))) = some (.int .u8)) hr
   unfold encodeTyped? at henc
   rw [show scalarKind? (.typedef "uint8_t" (.typedef "__uint8_t" (.int .u8))) = some (.int .u8) from rfl] at henc
-  rcases v with _ | _ | ⟨ik, bv⟩ | _ | _ | _ | _
-  · cases henc
-  · cases henc
-  · cases ik <;> try cases henc
+  cases v with
+  | int ik bv =>
+    cases ik <;> try cases henc
     exact ⟨bv, rfl⟩
-  · cases henc
-  · cases henc
-  · cases henc
-  · cases henc
+  | _ => cases henc
 
 theorem readVal_i32_exists {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {v : Val}
     (hr : readVal tags m b off (.int .i32) = some v) :
@@ -316,15 +312,11 @@ theorem readVal_i32_exists {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64
     readVal_to_raw (rfl : scalarKind? (.int .i32) = some (.int .i32)) hr
   unfold encodeTyped? at henc
   rw [show scalarKind? (.int .i32) = some (.int .i32) from rfl] at henc
-  rcases v with _ | _ | ⟨ik, bv⟩ | _ | _ | _ | _
-  · cases henc
-  · cases henc
-  · cases ik <;> try cases henc
+  cases v with
+  | int ik bv =>
+    cases ik <;> try cases henc
     exact ⟨bv, rfl⟩
-  · cases henc
-  · cases henc
-  · cases henc
-  · cases henc
+  | _ => cases henc
 
 theorem readVal_u32_exists {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {v : Val}
     (hr : readVal tags m b off (.int .u32) = some v) :
@@ -333,15 +325,11 @@ theorem readVal_u32_exists {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64
     readVal_to_raw (rfl : scalarKind? (.int .u32) = some (.int .u32)) hr
   unfold encodeTyped? at henc
   rw [show scalarKind? (.int .u32) = some (.int .u32) from rfl] at henc
-  rcases v with _ | _ | ⟨ik, bv⟩ | _ | _ | _ | _
-  · cases henc
-  · cases henc
-  · cases ik <;> try cases henc
+  cases v with
+  | int ik bv =>
+    cases ik <;> try cases henc
     exact ⟨bv, rfl⟩
-  · cases henc
-  · cases henc
-  · cases henc
-  · cases henc
+  | _ => cases henc
 
 theorem PCMSt.blockInfo_meta {m : Mem} {b : BlockId} {bm : BlockMeta} {R : PProp} {F : Heaplet}
     (hSt : PCMSt m (BlockInfo b bm ∗ R) F) :

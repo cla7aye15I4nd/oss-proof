@@ -54,6 +54,8 @@ def isTruthy : Val → Option Bool
   | .int _ v => some (v.toNat != 0)
   | .ptr _ _ | .fnPtr _ => some true
   | .null => some false
+  | .f32 bits => some (bits <<< 1 != 0)
+  | .f64 bits => some (bits <<< 1 != 0)
   | _ => none
 
 def valAsInt? : Val → Option (IntKind × Int)
@@ -74,6 +76,36 @@ def cmpOrd : BinOp → Int → Int → Bool
   | .le, a, b => decide (a ≤ b)
   | .gt, a, b => decide (a > b)
   | _,   a, b => decide (a ≥ b)
+
+/-- IEEE binary encoding of a machine integer, rounded once to nearest, ties to even. -/
+def integerFloatBits (v : Int) (fraction exponent : Nat) : Nat :=
+  let n := v.natAbs
+  if n == 0 then 0 else
+    let e := n.log2
+    let shift := e - fraction
+    let unit := 2 ^ shift
+    let q := n / unit
+    let twiceRest := 2 * (n % unit)
+    let significand := (q + (if twiceRest > unit || (twiceRest == unit && q % 2 == 1) then 1 else 0)) <<< (fraction - e)
+    let bias := 2 ^ (exponent - 1) - 1
+    (if v < 0 then 2 ^ (fraction + exponent) else 0) + ((bias + e - 1) <<< fraction) + significand
+
+/-- Exact binary32-to-binary64 widening, including subnormal numbers and signed zero. -/
+def widenFloat32 (bits : BitVec 32) : BitVec 64 :=
+  let n := bits.toNat
+  let e := (n >>> 23) % 256
+  let f := n % 2 ^ 23
+  let magnitude := if e == 255 then (2047 <<< 52) + (f <<< 29)
+    else if e != 0 then ((e + 896) <<< 52) + (f <<< 29)
+    else if f == 0 then 0 else ((f.log2 + 873) <<< 52) + (f <<< (52 - f.log2))
+  BitVec.ofNat 64 (((n >>> 31) <<< 63) + magnitude)
+
+def floatBits? : FloatKind → Val → Option Nat
+  | .f32, .f32 b | .f64, .f64 b => some b.toNat
+  | .f64, .f32 b => some (widenFloat32 b).toNat
+  | .f32, .int k bv => some (integerFloatBits (if k.signed then bv.toInt else bv.toNat) 23 8)
+  | .f64, .int k bv => some (integerFloatBits (if k.signed then bv.toInt else bv.toNat) 52 11)
+  | _, _ => none
 
 def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
   let ut := target.unqual
@@ -97,11 +129,14 @@ def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
     | .bool, .null => some (.int .u8 0)
     | .bool, .ptr _ _ => some (.int .u8 1)
     | .bool, .fnPtr _ => some (.int .u8 1)
-    | .flt .f32, .int _ bv => some (.int .u32 (BitVec.ofNat 32 bv.toNat))
-    | .flt .f64, .int _ bv => some (.int .u64 (BitVec.ofNat 64 bv.toNat))
+    | .bool, .f32 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
+    | .bool, .f64 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
+    | .flt .f32, v => (floatBits? .f32 v).map fun b => .f32 (BitVec.ofNat 32 b)
+    | .flt .f64, v => (floatBits? .f64 v).map fun b => .f64 (BitVec.ofNat 64 b)
     | _, _ => none
 
 def promoteVariadicArg : Val → Val
+  | .f32 b => .f64 (widenFloat32 b)
   | .int k bv =>
     let k' := k.promote
     if k' == k then .int k bv
@@ -120,8 +155,13 @@ def coerceCallArgs (m : Mem) (paramTys : List CTy) (variadic : Bool) (args : Lis
 
 def evalUnary (op : UnOp) (v : Val) : Option (Val × CTy) :=
   match op with
-  | .plus => do let (k, iv) ← valAsInt? v; return (← ofIntExact k.promote iv, .int k.promote)
-  | .neg => do let (k, iv) ← valAsInt? v; return (← ofIntExact k.promote (-iv), .int k.promote)
+  | .plus => match v with
+    | .f32 _ => some (v, .flt .f32) | .f64 _ => some (v, .flt .f64)
+    | _ => do let (k, iv) ← valAsInt? v; return (← ofIntExact k.promote iv, .int k.promote)
+  | .neg => match v with
+    | .f32 b => some (.f32 (b ^^^ 0x80000000), .flt .f32)
+    | .f64 b => some (.f64 (b ^^^ 0x8000000000000000), .flt .f64)
+    | _ => do let (k, iv) ← valAsInt? v; return (← ofIntExact k.promote (-iv), .int k.promote)
   | .bitNot => match v with
     | .int k bv =>
       let k' := k.promote
@@ -211,6 +251,15 @@ def evalIntBinary (op : BinOp) (v1 v2 : Val) : Option (Val × CTy) := do
         | .bitXor => some (.int ck (c1 ^^^ c2)) | _ => none
       return (← res, .int ck)
 
+/-- Compare a floating operand with integer zero. Both signs of zero compare equal,
+and every NaN compares unequal. Other floating binary operations fail. -/
+def floatAgainstZero (op : BinOp) (v z : Val) : Option (Val × CTy) := do
+  let truth ← match v with
+    | .f32 b => some (b <<< 1 != 0) | .f64 b => some (b <<< 1 != 0) | _ => none
+  let (_, n) ← valAsInt? z
+  guard (n == 0 && (op == .eq || op == .ne))
+  return (.int .i32 (if truth == (op == .ne) then 1 else 0), .int .i32)
+
 def applyBinary (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     (op : BinOp) (v1 : Val) (t1 : CTy) (v2 : Val) (t2 : CTy) : Option (Val × CTy) :=
   let isFn : CTy → Bool | t => match t.unqual with | .fnPtr .. => true | _ => false
@@ -229,7 +278,10 @@ def applyBinary (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
       else none
     | .eq | .ne | .lt | .le | .gt | .ge => (evalPtrCmp m op v1 v2).map (·, .int .i32)
     | _ => none
-  else evalIntBinary op v1 v2
+  else match t1.unqual, t2.unqual with
+    | .flt _, _ => floatAgainstZero op v1 v2
+    | _, .flt _ => floatAgainstZero op v2 v1
+    | _, _ => evalIntBinary op v1 v2
 
 /-- Truncation when assigning an integer to a field of declared type `base` and width `w`. -/
 def bitFieldBits (base : CTy) (w : Nat) (iv : Int) : Nat :=
@@ -280,7 +332,8 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     bitFieldVal base w (fieldBits raw w sh)
   | .flt k =>
     let ik ← fltIntKind? k; let blk ← m.blocks b; guard (Mem.isAligned blk off ik.align)
-    return .int ik (← Mem.decodeInt ik (← m.readBytes b off ik.bytes))
+    let bytes ← m.readBytes b off ik.bytes
+    match k with | .f32 => return .f32 (← Mem.decodeInt .u32 bytes) | .f64 => return .f64 (← Mem.decodeInt .u64 bytes) | .f80 => none
   | _ => none
 
 /-- Compute the replacement bytes from the previous contents of the field's storage. -/
@@ -328,7 +381,7 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     m.writeBytes b off ((List.range n).map fun i => .byte (UInt8.ofNat (raw >>> (8 * i))))
   | .flt k =>
     let ik ← fltIntKind? k; guard (Mem.isAligned blk off ik.align)
-    let (_, iv) ← valAsInt? v; m.writeBytes b off (Mem.encodeInt ik (BitVec.ofInt ik.bits iv))
+    let raw ← floatBits? k v; m.writeBytes b off (Mem.encodeInt ik (BitVec.ofNat ik.bits raw))
   | _ => none
 
 /-! ## `sizeof(expr)`, Enum Lookup, Continuations, and Jump Unwinding -/
@@ -603,7 +656,7 @@ def encodeResBytes (tags : TypeEnv) (m : Mem) (buf : List MemByte) (off : Nat) (
       | .ptr _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .ptr pb po => return Mem.encodePtr pb po | _ => none
       | .fnPtr _ _ _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .fnPtr s => return Mem.encodeFnPtr s | _ => none
       | .bool => do let (_, iv) ← valAsInt? v; return Mem.encodeInt .u8 (if iv = 0 then 0 else 1)
-      | .flt k => do let ik ← fltIntKind? k; let (_, iv) ← valAsInt? v; return Mem.encodeInt ik (BitVec.ofInt ik.bits iv)
+      | .flt k => do let ik ← fltIntKind? k; return Mem.encodeInt ik (BitVec.ofNat ik.bits (← floatBits? k v))
       | .vaList => match v with | .vaList true => some (List.replicate 24 (.byte 1)) | _ => none
       | .bitField base w sh => do
         let k ← (if base.unqual matches .bool then some IntKind.u8 else base.intKind?); guard (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)

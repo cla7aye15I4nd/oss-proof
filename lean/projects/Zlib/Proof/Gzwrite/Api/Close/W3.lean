@@ -24,7 +24,7 @@ theorem gzwa_close_w_post_ret {tags : TypeEnv} {owned : BlockSet}
     cases k with
     | i32 => exact ⟨bv, rfl⟩
     | i8 | u8 | i16 | u16 | u32 | i64 | u64 => cases hp
-  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => cases hp
+  | _ => cases hp
 
 theorem gzwa_closeW_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m0' m1 m2 : Mem} {os0' os' : OSState} {args : List Val} {rv : Val}
@@ -82,7 +82,7 @@ theorem gzwa_closeWC_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     | «int» k bv => cases k with
       | i32 => exact ⟨bv, rfl⟩
       | i8 | u8 | i16 | u16 | u32 | i64 | u64 => simp at hcp0
-    | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => simp at hcp0
+    | _ => simp at hcp0
   obtain ⟨r, rfl⟩ := hret
   rcases hpo.2 v0 owned0 file0 rfl (gzwa_cw_zlibInv_slot hInv0 hslot) hrdy0 with ⟨heff, hs, hb⟩ |
     ⟨gw, hf, hgw, hmd, E, hg⟩

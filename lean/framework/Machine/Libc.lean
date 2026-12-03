@@ -15,6 +15,8 @@ inductive Val where
   | undef
   | void
   | int (k : IntKind) (v : BitVec k.bits)
+  | f32 (bits : BitVec 32)
+  | f64 (bits : BitVec 64)
   | ptr (b : BlockId) (off : Int64)
   | null
   | fnPtr (sym : SymId)

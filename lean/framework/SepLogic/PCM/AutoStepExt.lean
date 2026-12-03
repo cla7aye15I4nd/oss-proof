@@ -213,7 +213,7 @@ theorem castVal_bool {m : Mem} {ty : CTy} {v cv : Val} (hu : ty.unqual = .bool)
   · rename_i _ bv
     refine ⟨_, rfl, ?_⟩
     split <;> decide
-  all_goals exact ⟨_, rfl, by decide⟩
+  all_goals exact ⟨_, rfl, by first | decide | (split <;> decide)⟩
 
 /-- A conversion to `_Bool` does not look at memory. -/
 theorem castVal_bool_mem {m m' : Mem} {ty : CTy} {v : Val} (hu : ty.unqual = .bool) :

@@ -765,8 +765,8 @@ theorem evalIntBinary_shift_signed {op : BinOp} (hop : op = .shl ∨ op = .shr)
 theorem applyBinary_int {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {op : BinOp} {v1 v2 : Val} {t1 t2 : CTy}
     (ht1 : t1.isPtr = false) (ht2 : t2.isPtr = false)
-    (hf1 : match t1.unqual with | .fnPtr .. => false | _ => true)
-    (hf2 : match t2.unqual with | .fnPtr .. => false | _ => true) :
+    (hf1 : match t1.unqual with | .fnPtr .. | .flt _ => false | _ => true)
+    (hf2 : match t2.unqual with | .fnPtr .. | .flt _ => false | _ => true) :
     applyBinary cfg tags m op v1 t1 v2 t2 = evalIntBinary op v1 v2 := by
   unfold applyBinary
   cases hu1 : t1.unqual <;> simp [hu1] at hf1 <;>

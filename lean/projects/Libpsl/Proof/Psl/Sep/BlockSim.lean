@@ -626,16 +626,36 @@ theorem MemSim.alloc {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
 @[simp] theorem valAsInt?_mapVal (π : BlockPerm) (v : Val) :
     valAsInt? (mapVal π v) = valAsInt? v := by cases v <;> rfl
 
+@[simp] theorem floatBits?_mapVal (π : BlockPerm) (k : FloatKind) (v : Val) :
+    floatBits? k (mapVal π v) = floatBits? k v := by cases k <;> cases v <;> rfl
+
 @[simp] theorem promoteVariadicArg_mapVal (π : BlockPerm) (v : Val) :
     promoteVariadicArg (mapVal π v) = mapVal π (promoteVariadicArg v) := by
   cases v <;> simp [promoteVariadicArg, mapVal]
   split <;> rfl
 
+theorem floatAgainstZero_result {op : BinOp} {v z rv : Val} {rt : CTy}
+    (h : floatAgainstZero op v z = some (rv, rt)) : ∃ bits, rv = .int .i32 bits := by
+  cases v <;> simp only [floatAgainstZero, opt_bind_some] at h <;> try contradiction
+  all_goals
+    rw [opt_bind_eq_some] at h; obtain ⟨⟨_, n⟩, _, h⟩ := h
+    rw [opt_guard_bind_eq_some] at h; obtain ⟨_, h⟩ := h
+    cases h; exact ⟨_, rfl⟩
+
+theorem floatAgainstZero_mapVal (π : BlockPerm) (op : BinOp) (v z : Val) :
+    floatAgainstZero op (mapVal π v) (mapVal π z) =
+      (floatAgainstZero op v z).map (fun (rv, rt) => (mapVal π rv, rt)) := by
+  have heq : floatAgainstZero op (mapVal π v) (mapVal π z) = floatAgainstZero op v z := by
+    unfold floatAgainstZero; rw [valAsInt?_mapVal]; cases v <;> rfl
+  rw [heq]; cases h : floatAgainstZero op v z with
+  | none => rfl
+  | some p => obtain ⟨rv, rt⟩ := p; obtain ⟨_, rfl⟩ := floatAgainstZero_result h; rfl
+
 theorem evalUnary_mapVal (π : BlockPerm) (op : UnOp) (v : Val) :
     evalUnary op (mapVal π v) = (evalUnary op v).map (fun (rv, rt) => (mapVal π rv, rt)) := by
   have heq : evalUnary op (mapVal π v) = evalUnary op v := by
     cases op with
-    | plus | neg => simp [evalUnary, valAsInt?_mapVal]
+    | plus | neg => cases v <;> rfl
     | logNot => simp [evalUnary, isTruthy_mapVal]
     | bitNot => cases v <;> rfl
   rw [heq]
@@ -650,24 +670,10 @@ theorem evalUnary_mapVal (π : BlockPerm) (op : UnOp) (v : Val) :
   have hisInt : ∀ p, evalUnary op v = some p → mapVal π p.1 = p.1 := by
     intro p hp
     cases op with
-    | plus =>
-      unfold evalUnary at hp; simp only [bind, Option.bind, pure, Pure.pure] at hp
-      cases h1 : valAsInt? v with
-      | none => rw [h1] at hp; cases hp
-      | some pr =>
-        rw [h1] at hp; dsimp only at hp
-        cases hx : ofIntExact pr.1.promote pr.2 with
-        | none => rw [hx] at hp; cases hp
-        | some xv => rw [hx] at hp; dsimp only at hp; cases hp; exact hof _ _ _ hx
-    | neg =>
-      unfold evalUnary at hp; simp only [bind, Option.bind, pure, Pure.pure] at hp
-      cases h1 : valAsInt? v with
-      | none => rw [h1] at hp; cases hp
-      | some pr =>
-        rw [h1] at hp; dsimp only at hp
-        cases hx : ofIntExact pr.1.promote (-pr.2) with
-        | none => rw [hx] at hp; cases hp
-        | some xv => rw [hx] at hp; dsimp only at hp; cases hp; exact hof _ _ _ hx
+    | plus | neg =>
+      cases v <;> simp only [evalUnary, valAsInt?, bind, Option.bind, pure, Pure.pure] at hp
+      all_goals first | (cases hp <;> rfl) |
+        (split at hp <;> first | (cases hp <;> rfl) | (rename_i x hx; cases hp; exact hof _ _ _ hx))
     | bitNot => cases v <;> simp [evalUnary] at hp; subst hp; rfl
     | logNot =>
       unfold evalUnary at hp; simp only [bind, Option.bind, pure, Pure.pure] at hp
@@ -898,11 +904,11 @@ theorem MemSim.castVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem
         | _ => simp [hu] at hc
       | bool =>
         cases v with
-        | int _ _ | null | ptr _ _ | fnPtr _ =>
+        | f32 _ | f64 _ | int _ _ | null | ptr _ _ | fnPtr _ =>
           simp only [hu, Option.some.injEq] at hc ⊢; subst hc; rfl
         | _ => simp [hu] at hc
       | flt fk =>
-        cases fk <;> cases v <;> simp only [hu, mapVal, Option.some.injEq] at hc ⊢ <;>
+        cases fk <;> cases v <;> simp only [hu, mapVal, floatBits?, Option.map_some, Option.some.injEq] at hc ⊢ <;>
           try (cases hc; done)
         all_goals (subst hc; rfl)
       | _ => simp [hu] at hc
@@ -1081,12 +1087,16 @@ theorem MemSim.readVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem
     rw [opt_bind_eq_some] at hr; obtain ⟨blk, hb, hr⟩ := hr
     rw [opt_guard_bind_eq_some] at hr; obtain ⟨hal, hr⟩ := hr
     rw [opt_bind_eq_some] at hr; obtain ⟨bs, hrb', hr⟩ := hr
-    rw [opt_bind_eq_some] at hr; obtain ⟨bv, hd, hr⟩ := hr
-    cases hr
-    obtain ⟨_, hrb⟩ := hsim.blocks_some hb
-    have hal' : Mem.isAligned (mapBlock π blk) off ik.align = true := hal
-    rw [hik, opt_bind_some, hrb, opt_bind_some, opt_guard_true hal', opt_bind_some,
-      hsim.readBytes hrb', opt_bind_some, decodeInt_mapByte, hd, opt_bind_some]; rfl
+    cases fk with
+    | f80 => cases hik
+    | f32 | f64 =>
+      rw [opt_bind_eq_some] at hr; obtain ⟨bv, hd, hr⟩ := hr
+      cases hr
+      obtain ⟨_, hrb⟩ := hsim.blocks_some hb
+      have hal' : Mem.isAligned (mapBlock π blk) off ik.align = true := hal
+      rw [hik, opt_bind_some, hrb, opt_bind_some, opt_guard_true hal', opt_bind_some,
+        hsim.readBytes hrb', opt_bind_some]
+      dsimp only; rw [decodeInt_mapByte, hd]; rfl
   | _ => simp [hu] at hr
 
 theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
@@ -1217,9 +1227,9 @@ theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr 
     simp only [hu] at hw ⊢
     rw [opt_bind_eq_some] at hw; obtain ⟨ik, hik, hw⟩ := hw
     rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
-    rw [opt_bind_eq_some] at hw; obtain ⟨⟨_, iv⟩, hv, hw⟩ := hw
+    rw [opt_bind_eq_some] at hw; obtain ⟨iv, hv, hw⟩ := hw
     have hal' : Mem.isAligned (mapBlock π blk) off ik.align = true := hal
-    rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+    rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, floatBits?_mapVal, hv, opt_bind_some]
     obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
     rw [encodeInt_mapByte] at hwr'
     exact ⟨mr', hwr', hrest⟩
@@ -1340,7 +1350,9 @@ theorem MemSim.applyBinary {π : BlockPerm} {hidden : BlockId → Prop} {ms mr :
           else none
         | .eq | .ne | .lt | .le | .gt | .ge => (Sem.evalPtrCmp ms op v1 v2).map (·, .int .i32)
         | _ => none
-      else evalIntBinary op v1 v2) = some (rv, rt) →
+      else match t1.unqual, t2.unqual with
+        | .flt _, _ => floatAgainstZero op v1 v2 | _, .flt _ => floatAgainstZero op v2 v1
+        | _, _ => evalIntBinary op v1 v2) = some (rv, rt) →
       (if c = true then
         match op with
         | .add =>
@@ -1356,12 +1368,15 @@ theorem MemSim.applyBinary {π : BlockPerm} {hidden : BlockId → Prop} {ms mr :
           else none
         | .eq | .ne | .lt | .le | .gt | .ge => (Sem.evalPtrCmp mr op (mapVal π v1) (mapVal π v2)).map (·, .int .i32)
         | _ => none
-      else evalIntBinary op (mapVal π v1) (mapVal π v2)) = some (mapVal π rv, rt) from hmain _
+      else match t1.unqual, t2.unqual with
+        | .flt _, _ => floatAgainstZero op (mapVal π v1) (mapVal π v2)
+        | _, .flt _ => floatAgainstZero op (mapVal π v2) (mapVal π v1)
+        | _, _ => evalIntBinary op (mapVal π v1) (mapVal π v2)) = some (mapVal π rv, rt) from hmain _
   intro c hc
   cases c with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hc ⊢
-    rw [evalIntBinary_mapVal, hc]; rfl
+    split at hc <;> simp_all only [floatAgainstZero_mapVal, evalIntBinary_mapVal, Option.map_some]
   | true =>
     simp only [↓reduceIte] at hc ⊢
     cases op with
@@ -1573,8 +1588,8 @@ private theorem MemSim.encodeResBytes {π : BlockPerm} {hidden : BlockId → Pro
     | flt k =>
       simp only [hu] at hbs ⊢
       rw [opt_bind_eq_some] at hbs; obtain ⟨ik, hik, hbs⟩ := hbs
-      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
-      rw [hik, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+      rw [opt_bind_eq_some] at hbs; obtain ⟨iv, hv, hbs⟩ := hbs; cases hbs
+      rw [hik, opt_bind_some, floatBits?_mapVal, hv, opt_bind_some]
       exact congrArg Option.some (Eq.symm (encodeInt_mapByte ..))
     | vaList =>
       simp only [hu] at hbs ⊢

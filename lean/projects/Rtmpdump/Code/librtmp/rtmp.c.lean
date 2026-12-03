@@ -49,11 +49,11 @@ abbrev RtmpIsTimedoutPost (tags : TypeEnv) (m' : Mem) (r : Val) (ret : Int32) : 
 
 abbrev RtmpDurationPre (tags : TypeEnv) (m : Mem) (r : Val) : Prop :=
   RtmpStructPtr tags m r (.structTy "RTMP") ∧
-  ∃ bits : BitVec 64, readField? tags m r "RTMP" "m_fDuration" = some (.int .u64 bits)
+  ∃ bits : BitVec 64, readField? tags m r "RTMP" "m_fDuration" = some (.f64 bits)
 
 abbrev RtmpDurationPost (tags : TypeEnv) (m' : Mem) (r ret : Val) : Prop :=
-  ∃ bits : BitVec 64, readField? tags m' r "RTMP" "m_fDuration" = some (.int .u64 bits) ∧
-    ret = .int .u64 bits
+  ∃ bits : BitVec 64, readField? tags m' r "RTMP" "m_fDuration" = some (.f64 bits) ∧
+    ret = .f64 bits
 
 abbrev RtmpPktMutPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
   TypedCell tags m p (.structTy "RTMPPacket") ∧ DisjointFrom p owned

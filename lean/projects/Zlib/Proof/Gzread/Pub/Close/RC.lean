@@ -95,7 +95,7 @@ theorem gzrp_closeRC_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     | «int» k bv => cases k with
       | i32 => exact ⟨bv, rfl⟩
       | i8 | u8 | i16 | u16 | u32 | i64 | u64 => simp at hcp0
-    | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => simp at hcp0
+    | _ => simp at hcp0
   obtain ⟨r, rfl⟩ := hret
   -- the effect, transported to `m_clean`
   have key : ∀ v owned file, [file0] = [file] → ZlibInv prog gEnv m0 os0 v owned m_clean os → GzReady v file →

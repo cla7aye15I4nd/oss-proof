@@ -1003,11 +1003,11 @@ theorem PoolMemSim.castVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop
         | _ => simp [hu] at hc
       | bool =>
         cases v with
-        | int _ _ | null | ptr _ _ | fnPtr _ =>
+        | f32 _ | f64 _ | int _ _ | null | ptr _ _ | fnPtr _ =>
           simp only [hu, Option.some.injEq] at hc ⊢; subst hc; rfl
         | _ => simp [hu] at hc
       | flt fk =>
-        cases fk <;> cases v <;> simp only [hu, mapVal, Option.some.injEq] at hc ⊢ <;>
+        cases fk <;> cases v <;> simp only [hu, mapVal, floatBits?, Option.map_some, Option.some.injEq] at hc ⊢ <;>
           try (cases hc; done)
         all_goals (subst hc; rfl)
       | _ => simp [hu] at hc
@@ -1274,13 +1274,17 @@ theorem PoolMemSim.readVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop
     rw [opt_bind_eq_some] at hr; obtain ⟨blk, hb, hr⟩ := hr
     rw [opt_guard_bind_eq_some] at hr; obtain ⟨hal, hr⟩ := hr
     rw [opt_bind_eq_some] at hr; obtain ⟨bs, hrb', hr⟩ := hr
-    rw [opt_bind_eq_some] at hr; obtain ⟨bv, hd, hr⟩ := hr; cases hr
-    obtain ⟨_, rblk, hrb, hrel⟩ := hsim.blocks_some hb
-    obtain ⟨br, hrr, href, _⟩ := hsim.readBytes hrb'
-    have hal' : Mem.isAligned rblk off ik.align = true := by rw [hrel.isAligned_eq]; exact hal
-    refine ⟨?_, trivial⟩
-    rw [hik, opt_bind_some, hrb, opt_bind_some, opt_guard_true hal', opt_bind_some,
-      hrr, opt_bind_some, decodeInt_of_ref href hd, opt_bind_some]; rfl
+    cases fk with
+    | f80 => cases hik
+    | f32 | f64 =>
+      rw [opt_bind_eq_some] at hr; obtain ⟨bv, hd, hr⟩ := hr; cases hr
+      obtain ⟨_, rblk, hrb, hrel⟩ := hsim.blocks_some hb
+      obtain ⟨br, hrr, href, _⟩ := hsim.readBytes hrb'
+      have hal' : Mem.isAligned rblk off ik.align = true := by rw [hrel.isAligned_eq]; exact hal
+      refine ⟨?_, trivial⟩
+      rw [hik, opt_bind_some, hrb, opt_bind_some, opt_guard_true hal', opt_bind_some,
+        hrr, opt_bind_some]
+      dsimp only; rw [decodeInt_of_ref href hd]; rfl
   | _ => simp [hu] at hr
 
 theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
@@ -1430,9 +1434,9 @@ theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Pro
     simp only [hu] at hw ⊢
     rw [opt_bind_eq_some] at hw; obtain ⟨ik, hik, hw⟩ := hw
     rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
-    rw [opt_bind_eq_some] at hw; obtain ⟨⟨_, iv⟩, hv, hw⟩ := hw
+    rw [opt_bind_eq_some] at hw; obtain ⟨iv, hv, hw⟩ := hw
     have hal' : Mem.isAligned rblk off ik.align = true := by rw [hrel.isAligned_eq]; exact hal
-    rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+    rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, floatBits?_mapVal, hv, opt_bind_some]
     obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_int ik _) hw
     rw [encodeInt_mapByte] at hwr'
     exact ⟨hge, mr', hwr', hrest⟩
@@ -1539,8 +1543,9 @@ theorem evalUnary_valIn {P : BlockId → Prop} {op : UnOp} {v rv : Val} {rt : CT
     · cases hx; trivial
   cases op with
   | plus | neg =>
-    unfold evalUnary at h; rw [opt_bind_eq_some] at h; obtain ⟨_, _, h⟩ := h
-    rw [opt_bind_eq_some] at h; obtain ⟨x, hx, h⟩ := h; cases h; exact hof _ _ _ hx
+    cases v <;> simp only [evalUnary, valAsInt?, opt_bind_some] at h
+    all_goals first | (cases h <;> trivial) |
+      (rw [opt_bind_eq_some] at h; obtain ⟨x, hx, h⟩ := h; cases h; exact hof _ _ _ hx)
   | bitNot => cases v <;> simp [evalUnary] at h; rcases h with ⟨rfl, rfl⟩; trivial
   | logNot =>
     unfold evalUnary at h; rw [opt_bind_eq_some] at h; obtain ⟨_, _, h⟩ := h; cases h; trivial
@@ -1582,6 +1587,11 @@ theorem evalIntBinary_valIn {P : BlockId → Prop} {op : BinOp} {v1 v2 rv : Val}
   | bitAnd | bitOr | bitXor =>
     dsimp only at h; rw [opt_bind_eq_some] at h; obtain ⟨_, hx, h⟩ := h; cases hx; cases h; trivial
 
+private theorem floatAgainstZero_valIn {P : BlockId → Prop} {op : BinOp} {v z rv : Val} {rt : CTy}
+    (h : floatAgainstZero op v z = some (rv, rt)) : ValIn P rv := by
+  obtain ⟨_, rfl⟩ := floatAgainstZero_result h
+  trivial
+
 theorem PoolMemSim.applyBinary {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : PoolMemSim N π hidden ms mr) {cfg : PointerConfig} {tags : TypeEnv}
     {op : BinOp} {v1 v2 rv : Val} {t1 t2 rt : CTy}
@@ -1607,7 +1617,9 @@ theorem PoolMemSim.applyBinary {N : Nat} {π : BlockPerm} {hidden : BlockId → 
           else none
         | .eq | .ne | .lt | .le | .gt | .ge => (Sem.evalPtrCmp ms op v1 v2).map (·, .int .i32)
         | _ => none
-      else evalIntBinary op v1 v2) = some (rv, rt) →
+      else match t1.unqual, t2.unqual with
+        | .flt _, _ => floatAgainstZero op v1 v2 | _, .flt _ => floatAgainstZero op v2 v1
+        | _, _ => evalIntBinary op v1 v2) = some (rv, rt) →
       (if c = true then
         match op with
         | .add =>
@@ -1623,13 +1635,17 @@ theorem PoolMemSim.applyBinary {N : Nat} {π : BlockPerm} {hidden : BlockId → 
           else none
         | .eq | .ne | .lt | .le | .gt | .ge => (Sem.evalPtrCmp mr op (mapVal π v1) (mapVal π v2)).map (·, .int .i32)
         | _ => none
-      else evalIntBinary op (mapVal π v1) (mapVal π v2)) = some (mapVal π rv, rt) ∧
+      else match t1.unqual, t2.unqual with
+        | .flt _, _ => floatAgainstZero op (mapVal π v1) (mapVal π v2)
+        | _, .flt _ => floatAgainstZero op (mapVal π v2) (mapVal π v1)
+        | _, _ => evalIntBinary op (mapVal π v1) (mapVal π v2)) = some (mapVal π rv, rt) ∧
       ValIn (· < ms.nextBlock) rv from hmain _
   intro c hc
   cases c with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hc ⊢
-    exact ⟨by rw [evalIntBinary_mapVal, hc]; rfl, evalIntBinary_valIn hc⟩
+    split at hc <;> simp_all only [floatAgainstZero_mapVal, evalIntBinary_mapVal, Option.map_some]
+    all_goals exact ⟨trivial, by first | exact floatAgainstZero_valIn hc | exact evalIntBinary_valIn hc⟩
   | true =>
     simp only [↓reduceIte] at hc ⊢
     cases op with
@@ -1944,8 +1960,8 @@ private theorem PoolMemSim.encodeResBytes {N : Nat} {π : BlockPerm} {hidden : B
     | flt k =>
       simp only [hu] at hbs ⊢
       rw [opt_bind_eq_some] at hbs; obtain ⟨ik, hik, hbs⟩ := hbs
-      rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
-      rw [hik, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
+      rw [opt_bind_eq_some] at hbs; obtain ⟨iv, hv, hbs⟩ := hbs; cases hbs
+      rw [hik, opt_bind_some, floatBits?_mapVal, hv, opt_bind_some]
       exact hfinish _ (bytesRef_eq_map π (encodeInt_mapByte ..)) (hbyteIn_int ik _)
     | vaList =>
       simp only [hu] at hbs ⊢
@@ -3521,8 +3537,8 @@ theorem PoolMemSim.writeVal_rev_fresh {N : Nat} {π : BlockPerm} {hidden : Block
       simp only [hu] at hwr ⊢
       rw [opt_bind_eq_some] at hwr; obtain ⟨ik, hik, hwr⟩ := hwr
       rw [opt_guard_bind_eq_some] at hwr; obtain ⟨hal, hwr⟩ := hwr
-      rw [valAsInt?_mapVal] at hwr
-      rw [opt_bind_eq_some] at hwr; obtain ⟨⟨_, iv⟩, hv, hwr⟩ := hwr
+      rw [floatBits?_mapVal] at hwr
+      rw [opt_bind_eq_some] at hwr; obtain ⟨iv, hv, hwr⟩ := hwr
       have hal' : Mem.isAligned sblk off ik.align = true := by rw [← hrel.isAligned_eq]; exact hal
       rw [hik, opt_bind_some, opt_guard_true hal', opt_bind_some, hv, opt_bind_some]
       exact hms_wb _ (by rw [encodeInt_mapByte, hwr]; rfl)

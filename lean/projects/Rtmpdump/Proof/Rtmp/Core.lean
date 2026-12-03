@@ -1283,7 +1283,7 @@ theorem getDuration_linked {prog env m0 os0 m os args}
   rcases args with _ | ⟨r, _ | _⟩ <;> try cases hlen
   obtain ⟨⟨br, or_, blkr, rfl, hbr, _, _⟩, bits, hrd⟩ := hpre
   have ⟨htags, _, hfns, _, _, _, _, _, _, _⟩ := hInit
-  have hrdRaw : Sem.readVal prog.tags m br (Int64.ofInt (or_.toInt + 128)) (.flt .f64) = some (.int .u64 bits) := by
+  have hrdRaw : Sem.readVal prog.tags m br (Int64.ofInt (or_.toInt + 128)) (.flt .f64) = some (.f64 bits) := by
     simpa [readField?, htags, field_RTMP_m_fDuration] using hrd
   have hfn : prog.fns "RTMP_GetDuration" = some rtmpTU_fn_RTMP_GetDuration := hfns ▸ fn_RTMP_GetDuration
   have hco : coerceCallArgs m (rtmpTU_fn_RTMP_GetDuration.params.map (·.ty)) false [(.ptr br or_, .void)] = some [.ptr br or_] := by
@@ -1303,22 +1303,19 @@ theorem getDuration_linked {prog env m0 os0 m os args}
   obtain ⟨b1, m1_, hb1, _, hrd1, hne1, hp1⟩ := pushCallParams_ptr_step (Or.inr ⟨br, or_, rfl⟩) hp
   cases hp1
   have hbr_ne : br ≠ b1 := hb1 ▸ Nat.ne_of_lt (C99.Proof.lt_nextBlock_of_some hbr)
-  have hrd' : Sem.readVal prog.tags m1 br (Int64.ofInt (or_.toInt + 128)) (.flt .f64) = some (.int .u64 bits) := by
+  have hrd' : Sem.readVal prog.tags m1 br (Int64.ofInt (or_.toInt + 128)) (.flt .f64) = some (.f64 bits) := by
     rw [readVal_of_block_eq'' (hne1 br hbr_ne)]; exact hrdRaw
   have hfl : fieldLayout? prog.tags rtmpTy "m_fDuration" = some (128, .flt .f64) := by rw [htags]; exact field_RTMP_m_fDuration
   refine WPTermSep.of_det rfl (WPTermSep.of_det rfl (WPTermSep.of_exprPure rfl ?_))
   refine wpt_var_rval (by simp [List.lookup]) trivial rfl hrd1 ?_
   refine wpt_arrow_rval rfl hfl trivial rfl hrd' ?_
-  have hcastR : ∀ mm, castVal mm (.flt .f64) (.int .u64 bits) = some (.int .u64 bits) := fun mm => by
-    unfold castVal; simp only [CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte, Option.some.injEq]
-    congr 1; apply BitVec.eq_of_toNat_eq
-    change (BitVec.ofNat 64 bits.toNat).toNat = bits.toNat
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bits.isLt]
-  refine wpt_return_block_stop (rt := .flt .f64) (cv := .int .u64 bits) rfl (hcastR _) (hcastR _) ?_
+  have hcastR : ∀ mm, castVal mm (.flt .f64) (.f64 bits) = some (.f64 bits) := fun _ => by
+    simp [castVal, CTy.unqual, CTy.intKind?, CTy.isVoid, floatBits?, BitVec.ofNat_toNat]
+  refine wpt_return_block_stop (rt := .flt .f64) (cv := .f64 bits) rfl (hcastR _) (hcastR _) ?_
   simp only [freeStack_nil']
   have hfsEq : ∀ x, (m1.freeStack [b1]).blocks x = m.blocks x :=
     freeStack_eq_of_fresh (bids := [b1]) hstk1 (fun x hx => by simp at hx; exact hne1 x hx)
-  refine ⟨framePreserved_of_blocks_eq hfsEq, trivial, bits, ?_, rfl⟩
+  refine ⟨framePreserved_of_blocks_eq hfsEq, ⟨bits, rfl⟩, bits, ?_, rfl⟩
   simpa [readField?, htags, field_RTMP_m_fDuration, readVal_of_block_eq'' (hfsEq br)] using hrdRaw
 
 /-! ## 6. Group 4 — Struct Field Writers (3 Public APIs) -/

@@ -534,18 +534,10 @@ theorem wpt_branch {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hk : WPTermSep prog cfg ext (.running (.stmt (if b then t else f)) env blks m os k) Φ) :
     WPTermSep prog cfg ext (.running (.expr (.ret (.rval v ty) []) (.branch t f) mods) env blks m os k) Φ := by
   refine WPTermSep.of_det ?_ hk
-  rcases v with _ | _ | ⟨ik, bv⟩ | ⟨pb, po⟩ | _ | ⟨sym⟩ | _
-  · cases ht
-  · cases ht
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy (.int ik bv)) = _; rw [ht]; rfl
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy (.ptr pb po)) = _; rw [ht]; rfl
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy .null) = _; rw [ht]; rfl
-  · change Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
-      (isTruthy (.fnPtr sym)) = _; rw [ht]; rfl
-  · cases ht
+  calc
+    _ = Option.map (fun b' => DetStep.next (.running (.stmt (if b' then t else f)) env blks m os k))
+          (isTruthy v) := by cases v <;> rfl
+    _ = _ := by rw [ht]; rfl
 
 theorem wpt_cond {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {v : Val} {ty : CTy} {b : Bool} {t f : CExpr} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
@@ -753,8 +745,8 @@ theorem writeVal_readVal_stack_f64 {tags : TypeEnv} {m : Mem} {ba : UInt64} {bit
     (hba : ba.toNat % 8 = 0) :
     ∃ m2,
       Sem.writeVal (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).2
-        (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 0 (.flt .f64) (.int .u64 bits) = some m2 ∧
-      Sem.readVal tags m2 (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 0 (.flt .f64) = some (.int .u64 bits) ∧
+        (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 0 (.flt .f64) (.f64 bits) = some m2 ∧
+      Sem.readVal tags m2 (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 0 (.flt .f64) = some (.f64 bits) ∧
       m2.readBytes (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 0 8 = some (Mem.encodeInt .u64 bits) ∧
       (∃ blk2, m2.blocks (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 = some blk2 ∧
         blk2.size = 8 ∧ blk2.perm = .rw) ∧
@@ -762,8 +754,8 @@ theorem writeVal_readVal_stack_f64 {tags : TypeEnv} {m : Mem} {ba : UInt64} {bit
       (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 = m.nextBlock ∧
       (∀ x, x ≠ (m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba).1 → m2.blocks x = m.blocks x) := by
   let p := m.alloc 8 8 .rw .stack ba (fun _ => .undef) (by decide) (by decide) hba
-  change ∃ m2, Sem.writeVal p.2 p.1 0 (.flt .f64) (.int .u64 bits) = some m2 ∧
-    Sem.readVal tags m2 p.1 0 (.flt .f64) = some (.int .u64 bits) ∧
+  change ∃ m2, Sem.writeVal p.2 p.1 0 (.flt .f64) (.f64 bits) = some m2 ∧
+    Sem.readVal tags m2 p.1 0 (.flt .f64) = some (.f64 bits) ∧
     m2.readBytes p.1 0 8 = some (Mem.encodeInt .u64 bits) ∧
     (∃ blk2, m2.blocks p.1 = some blk2 ∧ blk2.size = 8 ∧ blk2.perm = .rw) ∧
     m2.nextBlock = m.nextBlock + 1 ∧ p.1 = m.nextBlock ∧ (∀ x, x ≠ p.1 → m2.blocks x = m.blocks x)
@@ -782,18 +774,16 @@ theorem writeVal_readVal_stack_f64 {tags : TypeEnv} {m : Mem} {ba : UInt64} {bit
   obtain ⟨blk2, hb2', hal8'⟩ := writeBytes_blocks_isAligned_zero hb1 hw (a := IntKind.u64.align) rfl
   have hrd : m2.readBytes p.1 0 8 = some (Mem.encodeInt .u64 bits) := by
     have := readBytes_writeBytes_same hb1 hw; rwa [hlen8] at this
-  have hbv : BitVec.ofInt 64 (bits.toNat : Int) = bits := by
-    apply BitVec.eq_of_toNat_eq; rw [BitVec.ofInt_natCast, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bits.isLt
   refine ⟨m2, ?_, ?_, hrd, ⟨_, hb2, rfl, rfl⟩, writeBytes_nextBlock_eq hw, hbid,
     fun x hx => (writeBytes_blocks_ne hw hx).trans (hne1 x hx)⟩
   · unfold Sem.writeVal
     simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual,
-      fltIntKind?, hal8, valAsInt?, IntKind.signed, Bool.false_eq_true, ↓reduceIte, IntKind.bits, hbv, hw]
+      fltIntKind?, hal8, floatBits?, IntKind.bits, BitVec.ofNat_toNat, BitVec.setWidth_eq, hw]
   · unfold Sem.readVal
     simp only [CTy.unqual, fltIntKind?, bind, Option.bind, hb2', hal8', guard_true, pure, Pure.pure]
-    change (m2.readBytes p.1 0 8 >>= fun bs => Mem.decodeInt .u64 bs >>= fun x => some (Val.int .u64 x)) = some (Val.int .u64 bits)
+    change (m2.readBytes p.1 0 8 >>= fun bs => Mem.decodeInt .u64 bs >>= fun x => some (Val.f64 x)) = some (Val.f64 bits)
     rw [hrd]
-    change (Mem.decodeInt .u64 (Mem.encodeInt .u64 (bits : BitVec IntKind.u64.bits)) >>= fun x => some (Val.int .u64 x)) = some (Val.int .u64 bits)
+    change (Mem.decodeInt .u64 (Mem.encodeInt .u64 (bits : BitVec IntKind.u64.bits)) >>= fun x => some (Val.f64 x)) = some (Val.f64 bits)
     rw [decodeInt_encodeInt .u64 bits]; rfl
 
 theorem pushCallParams_i16_step {tags : TypeEnv} {m : Mem} {base : Nat → UInt64} {idx : Nat}
@@ -824,10 +814,10 @@ theorem pushCallParams_i16_step {tags : TypeEnv} {m : Mem} {base : Nat → UInt6
 theorem pushCallParams_f64_step {tags : TypeEnv} {m : Mem} {base : Nat → UInt64} {idx : Nat}
     {nm : String} {bits : BitVec 64} {rest : List (Param × Val)} {env : Env} {blks : List BlockId}
     {outEnv : Env} {outBlks : List BlockId} {outM : Mem}
-    (hp : pushCallParams tags m base idx (({ name := nm, ty := .flt .f64 }, .int .u64 bits) :: rest) env blks =
+    (hp : pushCallParams tags m base idx (({ name := nm, ty := .flt .f64 }, .f64 bits) :: rest) env blks =
       some (outEnv, outBlks, outM)) :
     ∃ bid m2, bid = m.nextBlock ∧ m2.nextBlock = m.nextBlock + 1 ∧
-      Sem.readVal tags m2 bid 0 (.flt .f64) = some (.int .u64 bits) ∧
+      Sem.readVal tags m2 bid 0 (.flt .f64) = some (.f64 bits) ∧
       m2.readBytes bid 0 8 = some (Mem.encodeInt .u64 bits) ∧
       (∃ blk2, m2.blocks bid = some blk2 ∧ blk2.size = 8 ∧ blk2.perm = .rw) ∧
       (∀ x, x ≠ bid → m2.blocks x = m.blocks x) ∧
@@ -908,7 +898,7 @@ theorem pushCallParams_ptr2_f64_exists {tags : TypeEnv} {m : Mem} {idx : Nat}
     (hv2 : v2 = .null ∨ ∃ pb po, v2 = .ptr pb po) :
     ∃ base e' bs' m', pushCallParams tags m base idx
       [({ name := nm1, ty := .ptr el1 }, v1), ({ name := nm2, ty := .ptr el2 }, v2),
-       ({ name := nm3, ty := .flt .f64 }, .int .u64 bits)] env blks = some (e', bs', m') := by
+       ({ name := nm3, ty := .flt .f64 }, .f64 bits)] env blks = some (e', bs', m') := by
   refine ⟨fun _ => 0, ?_⟩
   have hba8 : (0 : UInt64).toNat % 8 = 0 := by decide
   unfold pushCallParams
@@ -1562,7 +1552,7 @@ theorem decodeNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSS
     fun m15 blkD15 hD15 hszD15 hpD15 halD15 hby15 hnb15 hne15 => ?_
   -- Return `dVal`
   obtain ⟨bits, hdecBits, hfoldBits⟩ := decodeInt_u64_rev_eq_be u0 u1 u2 u3 u4 u5 u6 u7
-  have hrdDVal : Sem.readVal prog.tags m15 bDVal 0 (.flt .f64) = some (.int .u64 bits) := by
+  have hrdDVal : Sem.readVal prog.tags m15 bDVal 0 (.flt .f64) = some (.f64 bits) := by
     have hal8 : Mem.isAligned blkD15 0 IntKind.u64.align = true := mem_isAligned_zero_of_eq halD15
     have hin8 : Mem.inBounds blkD15 0 8 = true := by rw [inBounds_iff, hszD15]; exact ⟨by decide, by decide⟩
     have hrb : m15.readBytes bDVal 0 8 = some [.byte u7, .byte u6, .byte u5, .byte u4, .byte u3, .byte u2, .byte u1, .byte u0] := by
@@ -1573,14 +1563,14 @@ theorem decodeNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSS
       simp [hby15, hby14, hby13, hby12, hby11, hby10, hby9, hby8]
     unfold Sem.readVal
     simp only [CTy.unqual, fltIntKind?, bind, Option.bind, hD15, hal8, guard_true, pure, Pure.pure]
-    change (m15.readBytes bDVal 0 8 >>= fun bs => Mem.decodeInt .u64 bs >>= fun x => some (Val.int .u64 x)) = some (Val.int .u64 bits)
+    change (m15.readBytes bDVal 0 8 >>= fun bs => Mem.decodeInt .u64 bs >>= fun x => some (Val.f64 x)) = some (Val.f64 bits)
     rw [hrb]
-    change (Mem.decodeInt .u64 [.byte u7, .byte u6, .byte u5, .byte u4, .byte u3, .byte u2, .byte u1, .byte u0] >>= fun x => some (Val.int .u64 x)) = some (Val.int .u64 bits)
+    change (Mem.decodeInt .u64 [.byte u7, .byte u6, .byte u5, .byte u4, .byte u3, .byte u2, .byte u1, .byte u0] >>= fun x => some (Val.f64 x)) = some (Val.f64 bits)
     rw [hdecBits]; rfl
   refine WPTermSep.of_det rfl (WPTermSep.of_det rfl ?_)
   refine wpt_var_rval (by rfl) trivial rfl hrdDVal ?_
-  refine wpt_return_callFrame rfl rfl rfl (castVal_f64_u64 bits) ?_
-  refine wpt_return_stop rfl (castVal_f64_u64 bits) ⟨⟨?_, fun b hb _ => ?_⟩, trivial, ?_⟩
+  refine wpt_return_callFrame rfl rfl rfl (castVal_f64_self bits) ?_
+  refine wpt_return_stop rfl (castVal_f64_self bits) ⟨⟨?_, fun b hb _ => ?_⟩, ⟨bits, rfl⟩, ?_⟩
   · simp only [Props.freeStack_nextBlock, hnb15, hnb14, hnb13, hnb12, hnb11, hnb10, hnb9, hnb8, hnb7, hnb6, hnb5, hnb4, hnb3, hnb2, Nat.add_assoc]
     exact blk_le_add_nat _ _
   · have hlt : b < m.nextBlock := by
@@ -2739,7 +2729,7 @@ theorem wpt_call_EncodeNumber {prog : Prog} {env : Env} {m0 : Mem} {os0 : OSStat
     (hInit : AmfInit prog env m0 os0)
     (hd : stepDet prog strict s = some (.callFn "AMF_EncodeNumber" fnTy argVals fs rctx env0 blks0 m os k0))
     (hco : coerceCallArgs m (amfTU_fn_AMF_EncodeNumber.params.map (·.ty)) false argVals =
-      some [output, outend, .int .u64 bits])
+      some [output, outend, .f64 bits])
     (hvOut : output = .null ∨ ∃ b o, output = .ptr b o)
     (hvEnd : outend = .null ∨ ∃ b o, outend = .ptr b o)
     (hOutBuf : output = .null ∨ outend = .null ∨
@@ -3141,18 +3131,18 @@ theorem encodeNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSS
   have hvOut : output = .null ∨ ∃ b o, output = .ptr b o := htyped _ _ (.head _)
   have hvEnd : outend = .null ∨ ∃ b o, outend = .ptr b o := htyped _ _ (.tail _ (.head _))
   have hdisj : ∀ b, AMF_EncodeNumber_contract.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m
-      [output, outend, .int .u64 bits] b → ¬ LibGlobals os0.errnoBlk m0 b := by
+      [output, outend, .f64 bits] b → ¬ LibGlobals os0.errnoBlk m0 b := by
     intro b hm
     simp only [AMF_EncodeNumber_contract, writes, List.mem_singleton, exists_eq_left] at hm
     exact hdisjOut b hm
   have hco : coerceCallArgs m (amfTU_fn_AMF_EncodeNumber.params.map (·.ty)) false
-      [(output, .void), (outend, .void), (.int .u64 bits, .void)] = some [output, outend, .int .u64 bits] := by
+      [(output, .void), (outend, .void), (.f64 bits, .void)] = some [output, outend, .f64 bits] := by
     simp only [amfTU_fn_AMF_EncodeNumber, List.map, coerceCallArgs, Bool.false_eq_true, ↓reduceIte,
       List.length, beq_self_eq_true, guard_true, List.zip, List.zipWith, List.mapM, List.mapM.loop,
-      castVal_ptr_self hvOut, castVal_ptr_self hvEnd, castVal_f64_u64, bind, Option.bind, pure, Pure.pure,
+      castVal_ptr_self hvOut, castVal_ptr_self hvEnd, castVal_f64_self, bind, Option.bind, pure, Pure.pure,
       List.reverse, List.reverseAux]
   refine amf_empty_bridge (allowed := AMF_EncodeNumber_contract.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m
-      [output, outend, .int .u64 bits])
+      [output, outend, .f64 bits])
     hInit hdbg hlg hdisj proto_AMF_EncodeNumber ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
   refine wpt_call_EncodeNumber hInit hd hco hvOut hvEnd hOutBuf ?_ ?_

@@ -57,7 +57,7 @@ private theorem readVal_u64_of_readU64? (tags : TypeEnv) {m : Mem} {b : BlockId}
     | «int» k bv =>
       cases k <;> try (simp at h)
       exact ⟨bv, h, (readVal_u64_tags_indep tags hty).trans hr⟩
-    | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => cases h
+    | _ => cases h
 
 private theorem readU64?_of_readVal_u64 {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {bv : BitVec IntKind.u64.bits} (hty : ty.unqual = .int .u64)
@@ -91,7 +91,7 @@ private theorem readU64?_stackSlotExt {m_clean m : Mem} {p : Val} {n : Nat} {bs 
     have hs := readU64?_some_isSome h
     rw [readU64?_congr_block (hslot.agree b (hslot.not_mem_of_isSome hs))]
     exact h
-  | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ => cases h
+  | _ => cases h
 
 private theorem typedCell_u64_writeVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} (hty : ty.unqual = .int .u64) (hnc : ty.isConst = false)

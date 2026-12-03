@@ -508,7 +508,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
                             | exact FramePreserved.refl m _
                             | exact ⟨by decide, FramePreserved.refl m _⟩
                             | decide
-                      | «int» k v | undef | vaList _ | «void» =>
+                      | _ =>
                         have hshape := readVal_ptr_shape hreadD
                         rcases hshape with hnull | ⟨db, doff, hptr⟩ <;> simp_all
 
@@ -815,7 +815,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
                             | exact FramePreserved.refl m _
                             | exact ⟨by decide, FramePreserved.refl m _⟩
                             | decide
-                      | «int» k v | undef | vaList _ | «void» =>
+                      | _ =>
                         have hshape := readVal_ptr_shape hreadD
                         rcases hshape with hnull | ⟨db, doff, hptr⟩ <;> simp_all
 
@@ -956,7 +956,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
                             | exact FramePreserved.refl m _
                             | exact ⟨by decide, FramePreserved.refl m _⟩
                             | decide
-                      | «int» k v | undef | vaList _ | «void» =>
+                      | _ =>
                         have hshape := readVal_ptr_shape hreadD
                         rcases hshape with hnull | ⟨db, doff, hptr⟩ <;> simp_all
 

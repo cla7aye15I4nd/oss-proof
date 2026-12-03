@@ -1093,18 +1093,22 @@ private theorem castVal_idem_local {m1 m2 : Mem} {ty : CTy} {v cv : Val}
           unfold Sem.castVal at hself
           simp [CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast] at hself ⊢
           exact hself
-      | void | undef | fnPtr _ | vaList _ => simp at h
+      | f32 _ | f64 _ | void | undef | fnPtr _ | vaList _ => simp at h
     | none =>
       simp only [hk] at h ⊢
       cases hu : ty.unqual <;> simp only [hu] at h ⊢
+      case flt fk =>
+        cases fk <;> cases v <;> simp [floatBits?, BitVec.ofNat_toNat] at h <;> subst h <;>
+          simp [floatBits?, BitVec.ofNat_toNat]
+        all_goals apply BitVec.eq_of_toNat_eq; exact Nat.mod_mod _ _
       all_goals
         cases v with
-        | int _ bv =>
-          first
-          | (by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl)
-          | (rename_i fk _; cases fk <;> cases h <;>
-              (apply congrArg Option.some; apply congrArg (Val.int _); apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_ofNat]; exact Nat.mod_mod _ _))
+        | int _ bv => by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
         | vaList b => cases b <;> simp at h <;> subst h <;> rfl
+        | f32 b | f64 b =>
+          first | contradiction |
+            (by_cases hz : (b <<< 1 == 0) = true <;>
+              simp only [hz, ↓reduceIte, Option.some.injEq] at h <;> cases h <;> rfl)
         | void | undef | null | ptr _ _ | fnPtr _ => simp at h <;> subst h <;> rfl
 
 private theorem unqual_idem_local : ∀ t : CTy, t.unqual.unqual = t.unqual
@@ -1562,7 +1566,7 @@ private theorem stepDet_ret_rval_callFnF_nil_nonFnPtr (prog : Prog) (cfg : Point
         (fun p => .next (.running (.expr p.1 ctx p.2.2) e b p.2.1 os k)) := by
   cases v with
   | fnPtr s => exact False.elim (hv s rfl)
-  | void | undef | int _ _ | null | ptr _ _ | vaList _ => rfl
+  | f32 _ | f64 _ | void | undef | int _ _ | null | ptr _ _ | vaList _ => rfl
 
 private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
     {env : Env} {blks : List BlockId} {rt : CTy} {fnBody : CStmt}
@@ -1692,7 +1696,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
                   cases Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty with
                   | none => trivial
                   | some p => exact ⟨k2, hk, rfl⟩
-              | void | undef | int _ _ | null | fnPtr _ | vaList _ =>
+              | f32 _ | f64 _ | void | undef | int _ _ | null | fnPtr _ | vaList _ =>
                 exact stepExprPure_lift hk _ _ rfl rfl
           | _ =>
             exact stepExprPure_lift hk _ _

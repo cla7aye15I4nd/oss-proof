@@ -266,7 +266,7 @@ private theorem normZeroPtrArg_ptr_iff {p : Param} {v : Val} {b : BlockId} {off 
   cases p.ty.unqual <;> simp
   cases v with
   | «int» k bv => by_cases h : bv.toNat = 0 <;> simp [h]
-  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => simp
+  | _ => simp
 
 private theorem normZeroPtrArg_ptrBlock_eq {p : Param} {v : Val} :
     PtrBlock (normZeroPtrArg p v) = PtrBlock v := by
@@ -274,7 +274,7 @@ private theorem normZeroPtrArg_ptrBlock_eq {p : Param} {v : Val} :
   cases p.ty.unqual <;> try rfl
   cases v with
   | «int» k bv => by_cases h : bv.toNat = 0 <;> simp [h, PtrBlock]
-  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => rfl
+  | _ => rfl
 
 private theorem normZeroPtrArg_readable_iff {m : Mem} {p : Param} {v : Val} {n : Nat} :
     Readable m (normZeroPtrArg p v) n ↔ Readable m v n := by
@@ -284,13 +284,13 @@ private theorem stripConst_unqual_eq (ty : CTy) : ty.stripConst.unqual = ty.unqu
   cases ty with
   | const_ t => simp only [CTy.stripConst, CTy.unqual]; exact stripConst_unqual_eq t
   | typedef _ t => simp only [CTy.stripConst, CTy.unqual]; exact stripConst_unqual_eq t
-  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | _ => rfl
 
 private theorem stripConst_isConst_false (ty : CTy) : ty.stripConst.isConst = false := by
   cases ty with
   | const_ t => simp only [CTy.stripConst]; exact stripConst_isConst_false t
   | typedef _ t => simp only [CTy.stripConst, CTy.isConst]; exact stripConst_isConst_false t
-  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
+  | _ => rfl
 
 private theorem writeVal_ptr_norm {m m' : Mem} {b : BlockId} {off : Int64} {p : Param} {v : Val}
     (hptr : ∃ inner, p.ty.unqual = .ptr inner)
@@ -322,7 +322,7 @@ private theorem writeVal_ptr_norm {m m' : Mem} {b : BlockId} {off : Int64} {p : 
           exact ⟨hw, by simp [ValScalarTyped, hty]⟩
         · have hbeq : (bv.toNat == 0) = false := beq_false_of_ne hz
           simp [hbeq] at hw
-      | «void» | undef | fnPtr _ | vaList _ => simp at hw
+      | _ => simp at hw
 
 theorem pushCallParams_normZeroPtr {tags : TypeEnv} :
     ∀ {params : List Param} {args : List Val} {m : Mem} {base : Nat → UInt64}
@@ -363,7 +363,7 @@ theorem pushCallParams_normZeroPtr {tags : TypeEnv} :
                   | «int» k bv =>
                     simp only [ValScalarTyped, hu] at hvt
                     rcases hvt with h | ⟨_, _, h⟩ <;> cases h
-                  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => rfl
+                  | _ => rfl
                 rw [hnorm_eq]
                 exact ⟨hw, hvt⟩
               · exact writeVal_ptr_norm hptr hw
@@ -3416,7 +3416,7 @@ theorem toInvariantInflateCoreSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     · have hst_f := hiw.2.2.1
       cases strmPtr with
       | ptr sb soff => exact Or.inr ⟨sb, soff, rfl⟩
-      | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ => simp [readField?] at hst_f
+      | _ => simp [readField?] at hst_f
   inflateResetKeep_spec := by
     refine CallWPTermSpec.mono (Pre1 := InflateResetKeepPre prog gEnv m0 os0)
       (Post1 := FrozenInflateResetKeepPost prog gEnv m0 os0)
@@ -4634,7 +4634,7 @@ theorem FrozenGzwriteSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os
           exact Or.inr ⟨bb, bo, bblk, rfl, hrest⟩
       · cases bufPtr with
         | ptr _ _ => exact hdisj
-        | null | «void» | undef | fnPtr _ | vaList _ =>
+        | f32 _ | f64 _ | null | «void» | undef | fnPtr _ | vaList _ =>
           simp [DisjointFrom, PtrBlock]
         | «int» _ bv =>
           by_cases hbz : bv.toNat = 0 <;> simp [hbz, DisjointFrom, PtrBlock]

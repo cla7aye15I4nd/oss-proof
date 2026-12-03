@@ -2663,7 +2663,7 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
           simp only [Sem.fltIntKind?, opt_bind_some] at hw
           by_cases ha : Mem.isAligned blk off IntKind.u32.align = true
           · simp only [ha, guard_true, opt_bind_some] at hw
-            cases hv : valAsInt? v with
+            cases hv : floatBits? .f32 v with
             | none => simp only [hv] at hw; cases hw
             | some pair =>
               simp only [hv] at hw
@@ -2674,7 +2674,7 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
           simp only [Sem.fltIntKind?, opt_bind_some] at hw
           by_cases ha : Mem.isAligned blk off IntKind.u64.align = true
           · simp only [ha, guard_true, opt_bind_some] at hw
-            cases hv : valAsInt? v with
+            cases hv : floatBits? .f64 v with
             | none => simp only [hv] at hw; cases hw
             | some pair =>
               simp only [hv] at hw

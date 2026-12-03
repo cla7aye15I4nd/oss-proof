@@ -1489,10 +1489,12 @@ theorem buf_calls {gb sb str eb prog env m0 os0}
     rcases args with _ | ⟨bufs, _ | _⟩ <;> try cases hlen
     obtain ⟨cur, nextV, hRdCur0, hRdNext0, hNextCase⟩ := hpre
     obtain ⟨bBs, offBs, rfl⟩ : ∃ b off, bufs = .ptr b off := by
-      rcases bufs with _ | _ | _ | ⟨b, off⟩ | _ | _ | _ <;> try (simp [readField?] at hRdCur0)
+      cases bufs <;> try (simp [readField?] at hRdCur0)
+      rename_i b off
       exact ⟨b, off, rfl⟩
     obtain ⟨bCur, offCur, rfl⟩ : ∃ b off, cur = .ptr b off := by
-      rcases cur with _ | _ | _ | ⟨b, off⟩ | _ | _ | _ <;> try (simp [readField?] at hRdNext0)
+      cases cur <;> try (simp [readField?] at hRdNext0)
+      rename_i b off
       exact ⟨b, off, rfl⟩
     unfold readField? at hRdCur0 hRdNext0
     rw [bufs_field_cur] at hRdCur0

@@ -6216,7 +6216,7 @@ private theorem castVal_idem_anyMem {m1 m2 : Mem} {ty : CTy} {v cv : Val}
         split
         · exact BitVec.ofInt_toInt
         · rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-      | fnPtr _ | vaList _ | «void» | undef => cases h
+      | _ => cases h
     | none =>
       simp only [hki] at h ⊢
       cases hut : ty.unqual with

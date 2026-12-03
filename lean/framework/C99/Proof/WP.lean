@@ -595,7 +595,7 @@ theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} 
           simp only [hik] at h
           by_cases ha : Mem.isAligned blk off ik.align = true
           · simp only [ha, guard_true] at h
-            cases hvi : valAsInt? v with
+            cases hvi : floatBits? k v with
             | none => simp [hvi] at h
             | some p => simp only [hvi] at h; exact ⟨_, h⟩
           · simp [ha, guard] at h

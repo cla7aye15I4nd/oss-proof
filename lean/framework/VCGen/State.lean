@@ -1941,7 +1941,7 @@ theorem writeVal_eq_of_blocks_eq {m1 m2 m1' : Mem} {b : BlockId} {off : Int64} {
           simp only [hik] at hw ⊢
           by_cases ha : Mem.isAligned blk off ik.align = true
           · simp only [ha, guard_true] at hw ⊢
-            cases hvi : Sem.valAsInt? v with
+            cases hvi : Sem.floatBits? fk v with
             | none => simp [hvi] at hw
             | some p => simp only [hvi] at hw ⊢; exact writeBytes_eq_of_blocks_eq heq hw
           · simp [ha, guard] at hw
