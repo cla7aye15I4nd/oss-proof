@@ -27,6 +27,99 @@ abbrev AmfDecBoolPost (m' : Mem) (p : Val) (r : Int32) : Prop :=
   ∃ b off u, p = .ptr b off ∧ m'.readBytes b off 1 = some [.byte u] ∧
     r = (if u == 0 then 0 else 1)
 
+/-- Aligned in-bounds pointer to an object of type `ty` (read-only or writable). -/
+abbrev StructPtr (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
+  ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
+    Mem.inBounds blk off (sizeofTy tags ty) = true ∧
+    Mem.isAligned blk off (alignofTy tags ty) = true
+
+abbrev AmfPropTypePre (tags : TypeEnv) (m : Mem) (prop : Val) : Prop :=
+  StructPtr tags m prop (.structTy "AMFObjectProperty") ∧
+  ∃ t, readField? tags m prop "AMFObjectProperty" "p_type" = some (.int .u32 t)
+
+abbrev AmfPropGetTypePost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : UInt32) : Prop :=
+  readField? tags m' prop "AMFObjectProperty" "p_type" = some (.int .u32 r.toBitVec)
+
+abbrev AmfPropIsValidPost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : Int32) : Prop :=
+  ∃ t, readField? tags m' prop "AMFObjectProperty" "p_type" = some (.int .u32 t) ∧
+    r = (if t == 255#32 then 0 else 1)
+
+abbrev ReadPropNumber (tags : TypeEnv) (m : Mem) (prop : Val) (bits : BitVec 64) : Prop :=
+  ∃ b off, prop = .ptr b off ∧
+    Sem.readVal tags m b (Int64.ofInt (off.toInt + 24)) (.flt .f64) = some (.int .u64 bits)
+
+abbrev AmfPropNumberPre (tags : TypeEnv) (m : Mem) (prop : Val) : Prop :=
+  StructPtr tags m prop (.structTy "AMFObjectProperty") ∧
+  ∃ bits, ReadPropNumber tags m prop bits
+
+abbrev AmfPropGetNumberPost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : Val) : Prop :=
+  ∃ bits, ReadPropNumber tags m' prop bits ∧ r = .int .u64 bits
+
+abbrev AmfPropGetBooleanPost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : Int32) : Prop :=
+  ∃ bits, ReadPropNumber tags m' prop bits ∧ r = (if bits == 0 then 0 else 1)
+
+abbrev AmfPropGetNamePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (prop name : Val) : Prop :=
+  StructPtr tags m prop (.structTy "AMFObjectProperty") ∧
+  TypedCell tags m name (.structTy "AVal") ∧ DisjointFrom name owned
+
+abbrev AmfPropGetNamePost (m m' : Mem) (prop name : Val) : Prop :=
+  ∃ bp op bn on bs, prop = .ptr bp op ∧ name = .ptr bn on ∧
+    m.readBytes bp op 16 = some bs ∧ m'.readBytes bn on 16 = some bs
+
+abbrev AmfPropSetNamePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (prop name : Val) : Prop :=
+  TypedCell tags m prop (.structTy "AMFObjectProperty") ∧ DisjointFrom prop owned ∧
+  StructPtr tags m name (.structTy "AVal")
+
+abbrev AmfPropSetNamePost (m m' : Mem) (prop name : Val) : Prop :=
+  ∃ bp op bn on bs, prop = .ptr bp op ∧ name = .ptr bn on ∧
+    m.readBytes bn on 16 = some bs ∧ m'.readBytes bp op 16 = some bs
+
+abbrev AmfPropGetStringPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (prop str : Val) : Prop :=
+  AmfPropTypePre tags m prop ∧ TypedCell tags m str (.structTy "AVal") ∧ DisjointFrom str owned
+
+abbrev AmfPropGetStringPost (tags : TypeEnv) (m m' : Mem) (prop str : Val) : Prop :=
+  ∃ bp op bs_ os t bytes, prop = .ptr bp op ∧ str = .ptr bs_ os ∧
+    readField? tags m prop "AMFObjectProperty" "p_type" = some (.int .u32 t) ∧
+    (if t == 2#32 then m.readBytes bp (Int64.ofInt (op.toInt + 24)) 16 = some bytes
+     else bytes = Mem.encodeNull ++ Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0)) ∧
+    m'.readBytes bs_ os 16 = some bytes
+
+abbrev AmfPropGetObjectPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (prop obj : Val) : Prop :=
+  AmfPropTypePre tags m prop ∧ TypedCell tags m obj (.structTy "AMFObject") ∧ DisjointFrom obj owned
+
+abbrev AmfPropGetObjectPost (tags : TypeEnv) (m m' : Mem) (prop obj : Val) : Prop :=
+  ∃ bp op bo oo t bytes, prop = .ptr bp op ∧ obj = .ptr bo oo ∧
+    readField? tags m prop "AMFObjectProperty" "p_type" = some (.int .u32 t) ∧
+    (if t == 3#32 then m.readBytes bp (Int64.ofInt (op.toInt + 24)) 16 = some bytes
+     else bytes = Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0) ++ Mem.encodeNull) ∧
+    m'.readBytes bo oo 16 = some bytes
+
+abbrev AmfCountPropPre (tags : TypeEnv) (m : Mem) (obj : Val) : Prop :=
+  StructPtr tags m obj (.structTy "AMFObject") ∧
+  ∃ n, readField? tags m obj "AMFObject" "o_num" = some (.int .i32 n)
+
+abbrev AmfCountPropPost (tags : TypeEnv) (m' : Mem) (obj : Val) (r : Int32) : Prop :=
+  readField? tags m' obj "AMFObject" "o_num" = some (.int .i32 r.toBitVec)
+
+abbrev Amf3CDGetPropPre (tags : TypeEnv) (m : Mem) (cd : Val) : Prop :=
+  StructPtr tags m cd (.structTy "AMF3ClassDef") ∧
+  ∃ num, readField? tags m cd "AMF3ClassDef" "cd_num" = some (.int .i32 num) ∧
+    (0 < num.toInt →
+      ∃ bp op blk, readField? tags m cd "AMF3ClassDef" "cd_props" = some (.ptr bp op) ∧
+        m.blocks bp = some blk ∧
+        Mem.inBounds blk op (num.toInt.toNat * 16) = true ∧
+        Mem.isAligned blk op 8 = true)
+
+abbrev Amf3CDGetPropPost (tags : TypeEnv) (m' : Mem) (cd : Val) (idx : Int32) (r : Val) : Prop :=
+  StructPtr tags m' r (.structTy "AVal") ∧
+  ∃ num, readField? tags m' cd "AMF3ClassDef" "cd_num" = some (.int .i32 num) ∧
+    if 0 ≤ idx.toInt ∧ idx.toInt < num.toInt then
+      ∃ bp op, readField? tags m' cd "AMF3ClassDef" "cd_props" = some (.ptr bp op) ∧
+        r = .ptr bp (Int64.ofInt (op.toInt + idx.toInt * 16))
+    else
+      ∃ br or_, r = .ptr br or_ ∧
+        m'.readBytes br or_ 16 = some (Mem.encodeNull ++ Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0))
+
 c_spec_lib C99.Spec
 c_spec_pred amf_rd1 [m] := Rtmpdump.Amf.AmfRd1
 c_spec_pred amf_rd2 [m] := Rtmpdump.Amf.AmfRd2
@@ -36,6 +129,24 @@ c_spec_pred amf_dec16_post [m'] := Rtmpdump.Amf.AmfDec16Post
 c_spec_pred amf_dec24_post [m'] := Rtmpdump.Amf.AmfDec24Post
 c_spec_pred amf_dec32_post [m'] := Rtmpdump.Amf.AmfDec32Post
 c_spec_pred amf_dec_bool_post [m'] := Rtmpdump.Amf.AmfDecBoolPost
+c_spec_pred amf_prop_type_pre [tags, m] := Rtmpdump.Amf.AmfPropTypePre
+c_spec_pred amf_prop_get_type_post [tags, m'] := Rtmpdump.Amf.AmfPropGetTypePost
+c_spec_pred amf_prop_is_valid_post [tags, m'] := Rtmpdump.Amf.AmfPropIsValidPost
+c_spec_pred amf_prop_num_pre [tags, m] := Rtmpdump.Amf.AmfPropNumberPre
+c_spec_pred amf_prop_get_num_post [tags, m'] := Rtmpdump.Amf.AmfPropGetNumberPost
+c_spec_pred amf_prop_get_bool_post [tags, m'] := Rtmpdump.Amf.AmfPropGetBooleanPost
+c_spec_pred amf_prop_get_name_pre [tags, owned, m] := Rtmpdump.Amf.AmfPropGetNamePre
+c_spec_pred amf_prop_get_name_post [m, m'] := Rtmpdump.Amf.AmfPropGetNamePost
+c_spec_pred amf_prop_set_name_pre [tags, owned, m] := Rtmpdump.Amf.AmfPropSetNamePre
+c_spec_pred amf_prop_set_name_post [m, m'] := Rtmpdump.Amf.AmfPropSetNamePost
+c_spec_pred amf_prop_get_str_pre [tags, owned, m] := Rtmpdump.Amf.AmfPropGetStringPre
+c_spec_pred amf_prop_get_str_post [tags, m, m'] := Rtmpdump.Amf.AmfPropGetStringPost
+c_spec_pred amf_prop_get_obj_pre [tags, owned, m] := Rtmpdump.Amf.AmfPropGetObjectPre
+c_spec_pred amf_prop_get_obj_post [tags, m, m'] := Rtmpdump.Amf.AmfPropGetObjectPost
+c_spec_pred amf_count_prop_pre [tags, m] := Rtmpdump.Amf.AmfCountPropPre
+c_spec_pred amf_count_prop_post [tags, m'] := Rtmpdump.Amf.AmfCountPropPost
+c_spec_pred amf3cd_get_prop_pre [tags, m] := Rtmpdump.Amf.Amf3CDGetPropPre
+c_spec_pred amf3cd_get_prop_post [tags, m'] := Rtmpdump.Amf.Amf3CDGetPropPost
 
 c_tu_begin amfTU "librtmp/amf.c"
 
@@ -387,41 +498,69 @@ c_fn char * AMF_EncodeNamedBoolean(char * output, char * outend, const AVal * st
   return AMF_EncodeBoolean(output, outend, bVal);
 }
 
-c_fn void AMFProp_GetName(AMFObjectProperty * prop, AVal * name) {
+c_fn void AMFProp_GetName(AMFObjectProperty * prop, AVal * name)
+  requires amf_prop_get_name_pre(prop, name);
+  modifies name;
+  ensures amf_prop_get_name_post(prop, name);
+{
   *name = prop->p_name;
 }
 
-c_fn void AMFProp_SetName(AMFObjectProperty * prop, AVal * name) {
+c_fn void AMFProp_SetName(AMFObjectProperty * prop, AVal * name)
+  requires amf_prop_set_name_pre(prop, name);
+  modifies prop;
+  ensures amf_prop_set_name_post(prop, name);
+{
   prop->p_name = *name;
 }
 
-c_fn AMFDataType AMFProp_GetType(AMFObjectProperty * prop) {
+c_fn AMFDataType AMFProp_GetType(AMFObjectProperty * prop)
+  requires amf_prop_type_pre(prop);
+  ensures amf_prop_get_type_post(prop, ret);
+{
   return prop->p_type;
 }
 
-c_fn double AMFProp_GetNumber(AMFObjectProperty * prop) {
+c_fn double AMFProp_GetNumber(AMFObjectProperty * prop)
+  requires amf_prop_num_pre(prop);
+  ensures amf_prop_get_num_post(prop, ret);
+{
   return prop->p_vu.p_number;
 }
 
-c_fn int AMFProp_GetBoolean(AMFObjectProperty * prop) {
+c_fn int AMFProp_GetBoolean(AMFObjectProperty * prop)
+  requires amf_prop_num_pre(prop);
+  ensures amf_prop_get_bool_post(prop, ret);
+{
   return prop->p_vu.p_number != 0;
 }
 
-c_fn void AMFProp_GetString(AMFObjectProperty * prop, AVal * str) {
+c_fn void AMFProp_GetString(AMFObjectProperty * prop, AVal * str)
+  requires amf_prop_get_str_pre(prop, str);
+  modifies str;
+  ensures amf_prop_get_str_post(prop, str);
+{
   if (prop->p_type == AMF_STRING)
     *str = prop->p_vu.p_aval;
   else
     *str = AV_empty;
 }
 
-c_fn void AMFProp_GetObject(AMFObjectProperty * prop, AMFObject * obj) {
+c_fn void AMFProp_GetObject(AMFObjectProperty * prop, AMFObject * obj)
+  requires amf_prop_get_obj_pre(prop, obj);
+  modifies obj;
+  ensures amf_prop_get_obj_post(prop, obj);
+{
   if (prop->p_type == AMF_OBJECT)
     *obj = prop->p_vu.p_object;
   else
     *obj = AMFObj_Invalid;
 }
 
-c_fn int AMFProp_IsValid(AMFObjectProperty * prop) {
+c_fn int AMFProp_IsValid(AMFObjectProperty * prop)
+  requires amf_prop_type_pre(prop);
+  ensures amf_prop_is_valid_post(prop, ret);
+{
   return prop->p_type != AMF_INVALID;
 }
 
@@ -1159,7 +1298,10 @@ c_fn void AMF_AddProp(AMFObject * obj, const AMFObjectProperty * prop) {
   memcpy(&obj->o_props[obj->o_num++], prop, (sizeof(AMFObjectProperty)));
 }
 
-c_fn int AMF_CountProp(AMFObject * obj) {
+c_fn int AMF_CountProp(AMFObject * obj)
+  requires amf_count_prop_pre(obj);
+  ensures amf_count_prop_post(obj, ret);
+{
   return obj->o_num;
 }
 
@@ -1211,7 +1353,10 @@ c_fn void AMF3CD_AddProp(AMF3ClassDef * cd, AVal * prop) {
   cd->cd_props[cd->cd_num++] = *prop;
 }
 
-c_fn AVal * AMF3CD_GetProp(AMF3ClassDef * cd, int nIndex) {
+c_fn AVal * AMF3CD_GetProp(AMF3ClassDef * cd, int nIndex)
+  requires amf3cd_get_prop_pre(cd);
+  ensures amf3cd_get_prop_post(cd, nIndex, ret);
+{
   if (nIndex < 0 || nIndex >= cd->cd_num)
     return (AVal *)&AV_empty;
   return &cd->cd_props[nIndex];

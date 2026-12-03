@@ -3,6 +3,7 @@ import Rtmpdump.Proof.ParsePlaypath
 import Rtmpdump.Proof.ParseURL
 import Rtmpdump.Proof.Amf.Init
 import Rtmpdump.Proof.Amf.Decode
+import Rtmpdump.Proof.Amf.Props
 import C99.Proof.GlobalBindings
 import VCGen.AutoCore
 import VCGen.Call
@@ -1341,9 +1342,15 @@ private theorem linked_safety : LinkedSafety := by
     RTMP_LogSetCallback_contract, RTMP_LogGetLevel_contract,
     RTMP_HashSWF_contract, RTMP_ParsePlaypath_contract,
     AMF_DecodeInt16_contract, AMF_DecodeInt24_contract,
-    AMF_DecodeInt32_contract, AMF_DecodeBoolean_contract] at hc
+    AMF_DecodeInt32_contract, AMF_DecodeBoolean_contract,
+    AMFProp_GetName_contract, AMFProp_SetName_contract,
+    AMFProp_GetType_contract, AMFProp_GetNumber_contract,
+    AMFProp_GetBoolean_contract, AMFProp_GetString_contract,
+    AMFProp_GetObject_contract, AMFProp_IsValid_contract,
+    AMF_CountProp_contract, AMF3CD_GetProp_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- RTMP_LogSetOutput
     obtain ⟨file, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
@@ -1474,6 +1481,26 @@ private theorem linked_safety : LinkedSafety := by
     exact Amf.Decode.decodeInt32_linked hai hdbg hlg hlen hpre
   · -- AMF_DecodeBoolean
     exact Amf.Decode.decodeBoolean_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_GetName
+    exact Amf.Props.getName_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_SetName
+    exact Amf.Props.setName_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_GetType
+    exact Amf.Props.getType_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_GetNumber
+    exact Amf.Props.getNumber_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_GetBoolean
+    exact Amf.Props.getBoolean_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_GetString
+    exact Amf.Props.getString_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_GetObject
+    exact Amf.Props.getObject_linked hai hdbg hlg hlen hpre
+  · -- AMFProp_IsValid
+    exact Amf.Props.isValid_linked hai hdbg hlg hlen hpre
+  · -- AMF_CountProp
+    exact Amf.Props.countProp_linked hai hdbg hlg hlen hpre
+  · -- AMF3CD_GetProp
+    exact Amf.Props.amf3cdGetProp_linked hai hdbg hlg hlen hpre
 
 theorem safety : Goal.safety := ⟨linked_safety, parseURL_safety⟩
 
