@@ -298,9 +298,10 @@ c_fn static void * map_ldap_parse(const char * fname, int lineno, int argc, char
       char * p = argv[0] + ((sizeof(("binddn="))) - 1);
       int l;
       if (p[0] == '"' || p[0] == '\x27') {
+        char q = p[0];
         l = strlen(p) - 2;
         p++;
-        if (p[l] != p[0]) {
+        if (l < 0 || p[l] != q) {
           map_ldap_free(data);
           return ((void *)0);
         }
@@ -384,9 +385,9 @@ c_fn static void * map_ldap_parse(const char * fname, int lineno, int argc, char
               default:
                 do {
                   if ((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))) & (((-1))))
-                    lutil_debug((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))), (((-1))), "[%s:%d] unknown version %s\x0a", fname, lineno, p);
+                    lutil_debug((*(int *)((char *)&ldap_int_global_options + __builtin_offsetof(struct ldapoptions_prefix, ldo_debug))), (((-1))), "[%s:%d] unknown version %s\x0a", fname, lineno, argv[0] + ((sizeof(("version="))) - 1));
                   if (ldap_syslog & (((-1))))
-                    syslog(((ldap_syslog_level)), "[%s:%d] unknown version %s\x0a", fname, lineno, p);
+                    syslog(((ldap_syslog_level)), "[%s:%d] unknown version %s\x0a", fname, lineno, argv[0] + ((sizeof(("version="))) - 1));
                 } while (0);
               map_ldap_free(data);
               return ((void *)0);
@@ -415,9 +416,9 @@ c_fn static int map_ldap_apply(void * private, const char * filter, struct berva
   LDAPURLDesc * lud = data->lm_lud;
   int first_try = 1;
   int set_version = 0;
-  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "ldapmap.c", 323, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((filter != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (filter != ((void *)0)) { } else __assert_fail("filter != NULL", "ldapmap.c", 324, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "ldapmap.c", 325, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "ldapmap.c", 324, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((filter != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (filter != ((void *)0)) { } else __assert_fail("filter != NULL", "ldapmap.c", 325, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((val != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (val != ((void *)0)) { } else __assert_fail("val != NULL", "ldapmap.c", 326, __PRETTY_FUNCTION__); }));
   val->bv_val = ((void *)0);
   val->bv_len = 0;
   if (data->lm_when == MAP_LDAP_EVERYTIME) {
@@ -447,6 +448,7 @@ c_fn static int map_ldap_apply(void * private, const char * filter, struct berva
     if (rc == (-1) && first_try) {
       first_try = 0;
       ldap_unbind_ext(ld, ((void *)0), ((void *)0));
+      ld = ((void *)0);
       if (ldap_initialize(&ld, data->lm_url) != 0) {
         rc = 80;
         goto rc_return;
@@ -463,6 +465,7 @@ c_fn static int map_ldap_apply(void * private, const char * filter, struct berva
   if (rc == (-1) && first_try) {
     first_try = 0;
     ldap_unbind_ext(ld, ((void *)0), ((void *)0));
+    ld = ((void *)0);
     if (ldap_initialize(&ld, data->lm_url) != 0) {
       rc = 80;
       goto rc_return;
@@ -481,10 +484,12 @@ c_fn static int map_ldap_apply(void * private, const char * filter, struct berva
     goto rc_return;
   }
   entry = ldap_first_entry(ld, res);
-  ((void)(sizeof(((entry != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (entry != ((void *)0)) { } else __assert_fail("entry != NULL", "ldapmap.c", 406, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((entry != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (entry != ((void *)0)) { } else __assert_fail("entry != NULL", "ldapmap.c", 409, __PRETTY_FUNCTION__); }));
   if (data->lm_wantdn == 1) {
     val->bv_val = ldap_get_dn(ld, entry);
-    val->bv_len = strlen(val->bv_val);
+    if (val->bv_val != ((void *)0)) {
+      val->bv_len = strlen(val->bv_val);
+    }
   } else {
     struct berval * * values;
     values = ldap_get_values_len(ld, entry, data->lm_attrs[0]);
@@ -515,7 +520,7 @@ c_fn static int map_ldap_apply(void * private, const char * filter, struct berva
 
 c_fn static int map_ldap_destroy(void * private) {
   struct ldap_map_data * data = private;
-  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "ldapmap.c", 465, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((private != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (private != ((void *)0)) { } else __assert_fail("private != NULL", "ldapmap.c", 470, __PRETTY_FUNCTION__); }));
   map_ldap_free(data);
   return 0;
 }

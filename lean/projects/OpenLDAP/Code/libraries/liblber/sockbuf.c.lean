@@ -486,15 +486,24 @@ c_global Sockbuf_IO ber_sockbuf_io_tcp = { sb_stream_setup, ((void *)0), sb_stre
 
 c_fn static int sb_rdahead_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
   Sockbuf_Buf * p;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 590, __PRETTY_FUNCTION__); }));
+  ber_len_t sz;
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 591, __PRETTY_FUNCTION__); }));
+  if (arg == ((void *)0)) {
+    sz = 16384;
+  } else
+    if (*((int *)arg) <= 0) {
+      return -1;
+    } else {
+      sz = (ber_len_t)*((int *)arg);
+    }
   p = ber_memalloc(((sizeof((*p)))));
   if (p == ((void *)0))
     return -1;
   ber_pvt_sb_buf_init(p);
-  if (arg == ((void *)0)) {
-    ber_pvt_sb_grow_buffer(p, 16384);
-  } else {
-    ber_pvt_sb_grow_buffer(p, *((int *)arg));
+  if (ber_pvt_sb_grow_buffer(p, sz) != 0) {
+    ber_pvt_sb_buf_destroy(p);
+    ber_memfree((p));
+    return -1;
   }
   sbiod->sbiod_pvt = p;
   return 0;
@@ -502,7 +511,7 @@ c_fn static int sb_rdahead_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
 
 c_fn static int sb_rdahead_remove(Sockbuf_IO_Desc * sbiod) {
   Sockbuf_Buf * p;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 612, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 621, __PRETTY_FUNCTION__); }));
   p = (Sockbuf_Buf *)sbiod->sbiod_pvt;
   if (p->buf_ptr != p->buf_end)
     return -1;
@@ -517,11 +526,11 @@ c_fn static ber_slen_t sb_rdahead_read(Sockbuf_IO_Desc * sbiod, void * buf, ber_
   ber_slen_t bufptr = 0;
   ber_slen_t ret;
   ber_slen_t max;
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 631, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 632, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((sbiod->sbiod_next != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_next != ((void *)0)) { } else __assert_fail("sbiod->sbiod_next != NULL", "sockbuf.c", 633, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 640, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 641, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod->sbiod_next != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_next != ((void *)0)) { } else __assert_fail("sbiod->sbiod_next != NULL", "sockbuf.c", 642, __PRETTY_FUNCTION__); }));
   p = (Sockbuf_Buf *)sbiod->sbiod_pvt;
-  ((void)(sizeof(((p->buf_size > 0) ? 1 : 0))), __c_stmt_expr({ if (p->buf_size > 0) { } else __assert_fail("p->buf_size > 0", "sockbuf.c", 637, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((p->buf_size > 0) ? 1 : 0))), __c_stmt_expr({ if (p->buf_size > 0) { } else __assert_fail("p->buf_size > 0", "sockbuf.c", 646, __PRETTY_FUNCTION__); }));
   ret = ber_pvt_sb_copy_out(p, buf, len);
   bufptr += ret;
   len -= ret;
@@ -544,13 +553,13 @@ c_fn static ber_slen_t sb_rdahead_read(Sockbuf_IO_Desc * sbiod, void * buf, ber_
 }
 
 c_fn static ber_slen_t sb_rdahead_write(Sockbuf_IO_Desc * sbiod, void * buf, ber_len_t len) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 669, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((sbiod->sbiod_next != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_next != ((void *)0)) { } else __assert_fail("sbiod->sbiod_next != NULL", "sockbuf.c", 670, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 678, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod->sbiod_next != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_next != ((void *)0)) { } else __assert_fail("sbiod->sbiod_next != NULL", "sockbuf.c", 679, __PRETTY_FUNCTION__); }));
   return ((sbiod)->sbiod_next->sbiod_io->sbi_write((sbiod)->sbiod_next, buf, len));
 }
 
 c_fn static int sb_rdahead_close(Sockbuf_IO_Desc * sbiod) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 678, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 687, __PRETTY_FUNCTION__); }));
   ber_pvt_sb_buf_destroy((Sockbuf_Buf *)sbiod->sbiod_pvt);
   return 0;
 }
@@ -564,10 +573,18 @@ c_fn static int sb_rdahead_ctrl(Sockbuf_IO_Desc * sbiod, int opt, void * arg) {
     }
   } else
     if (opt == 9) {
-      if (p->buf_size >= *((ber_len_t *)arg)) {
+      int sz;
+      if (arg == ((void *)0)) {
+        return -1;
+      }
+      sz = *((int *)arg);
+      if (sz <= 0) {
+        return -1;
+      }
+      if (p->buf_size >= (ber_len_t)sz) {
         return 0;
       }
-      return (ber_pvt_sb_grow_buffer(p, *((int *)arg)) ? -1 : 1);
+      return (ber_pvt_sb_grow_buffer(p, (ber_len_t)sz) ? -1 : 1);
     }
   return ((sbiod)->sbiod_next ? ((sbiod)->sbiod_next->sbiod_io->sbi_ctrl((sbiod)->sbiod_next, opt, arg)) : 0);
 }
@@ -575,27 +592,27 @@ c_fn static int sb_rdahead_ctrl(Sockbuf_IO_Desc * sbiod, int opt, void * arg) {
 c_global Sockbuf_IO ber_sockbuf_io_readahead = { sb_rdahead_setup, sb_rdahead_remove, sb_rdahead_ctrl, sb_rdahead_read, sb_rdahead_write, sb_rdahead_close };
 
 c_fn static ber_slen_t sb_fd_read(Sockbuf_IO_Desc * sbiod, void * buf, ber_len_t len) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 724, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 725, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 741, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 742, __PRETTY_FUNCTION__); }));
   return read(sbiod->sbiod_sb->sb_fd, buf, len);
 }
 
 c_fn static ber_slen_t sb_fd_write(Sockbuf_IO_Desc * sbiod, void * buf, ber_len_t len) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 751, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 752, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 768, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 769, __PRETTY_FUNCTION__); }));
   return write(sbiod->sbiod_sb->sb_fd, buf, len);
 }
 
 c_fn static int sb_fd_close(Sockbuf_IO_Desc * sbiod) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 760, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 761, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 777, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sbiod->sbiod_sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sbiod->sbiod_sb )", "sockbuf.c", 778, __PRETTY_FUNCTION__); }));
   if (sbiod->sbiod_sb->sb_fd != (-1))
     close(sbiod->sbiod_sb->sb_fd);
   return 0;
 }
 
 c_fn static int sb_fd_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 771, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 788, __PRETTY_FUNCTION__); }));
   if (arg != ((void *)0))
     sbiod->sbiod_sb->sb_fd = *((int *)arg);
   return 0;
@@ -608,7 +625,7 @@ c_fn static int sb_fd_ctrl(Sockbuf_IO_Desc * sbiod, int opt, void * arg) {
 c_global Sockbuf_IO ber_sockbuf_io_fd = { sb_fd_setup, ((void *)0), sb_fd_ctrl, sb_fd_read, sb_fd_write, sb_fd_close };
 
 c_fn static int sb_debug_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 800, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 817, __PRETTY_FUNCTION__); }));
   if (arg == ((void *)0))
     arg = "sockbuf_";
   sbiod->sbiod_pvt = ber_memalloc((strlen(arg) + 1));
@@ -619,8 +636,8 @@ c_fn static int sb_debug_setup(Sockbuf_IO_Desc * sbiod, void * arg) {
 }
 
 c_fn static int sb_debug_remove(Sockbuf_IO_Desc * sbiod) {
-  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 814, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "sockbuf.c", 815, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod != ((void *)0)) { } else __assert_fail("sbiod != NULL", "sockbuf.c", 831, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sbiod->sbiod_pvt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sbiod->sbiod_pvt != ((void *)0)) { } else __assert_fail("sbiod->sbiod_pvt != NULL", "sockbuf.c", 832, __PRETTY_FUNCTION__); }));
   ber_memfree((sbiod->sbiod_pvt));
   sbiod->sbiod_pvt = ((void *)0);
   return 0;
