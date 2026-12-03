@@ -63,6 +63,7 @@ def allContracts : List (C99.FnContract Unit) :=
   Lib.Buf.bufTUContracts ++
   Lib.Session.sessionTUContracts ++
   Lib.Submit.submitTUContracts ++
-  Lib.Helper.helperTUContracts
+  Lib.Helper.helperTUContracts ++
+  Lib.Http.httpTUContracts
 
 end Nghttp2

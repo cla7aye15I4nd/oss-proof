@@ -9,6 +9,7 @@ namespace Nghttp2.Lib.Session
 open C99 C99.Spec
 
 c_spec_lib C99.Spec
+c_spec_pred readable [m] := C99.Spec.Readable
 c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
 c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
 c_spec_pred field_init_post [tags, m'] := Nghttp2.Spec.FieldInit
@@ -1528,7 +1529,12 @@ c_fn int nghttp2_session_terminate_session_with_reason(nghttp2_session * session
   return session_terminate_session(session, session->last_proc_stream_id, error_code, reason);
 }
 
-c_fn int nghttp2_session_is_my_stream_id(nghttp2_session * session, int32_t stream_id) {
+c_fn int nghttp2_session_is_my_stream_id(nghttp2_session * session, int32_t stream_id)
+  requires stream_id == 0 ||
+           (readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("server")));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   int rem;
   if (stream_id == 0) {
     return 0;
@@ -6701,7 +6707,20 @@ c_fn int nghttp2_session_resume_data(nghttp2_session * session, int32_t stream_i
   return 0;
 }
 
-c_fn size_t nghttp2_session_get_outbound_queue_size(nghttp2_session * session) {
+c_fn size_t nghttp2_session_get_outbound_queue_size(nghttp2_session * session)
+  requires readable(session, 0) &&
+           lean((∃ b off, session = Machine.Val.ptr b off ∧
+                   (C99.Sem.readVal tags m b (Int64.ofInt (off.toInt + 72))
+                     (.typedef "size_t" (.int .u64))).isSome) ∧
+                (∃ b off, session = Machine.Val.ptr b off ∧
+                   (C99.Sem.readVal tags m b (Int64.ofInt (off.toInt + 96))
+                     (.typedef "size_t" (.int .u64))).isSome) ∧
+                (∃ b off, session = Machine.Val.ptr b off ∧
+                   (C99.Sem.readVal tags m b (Int64.ofInt (off.toInt + 120))
+                     (.typedef "size_t" (.int .u64))).isSome));
+  modifies nothing;
+  ensures true;
+{
   return ((&session->ob_urgent)->n) + ((&session->ob_reg)->n) + ((&session->ob_syn)->n);
 }
 
@@ -6740,11 +6759,19 @@ c_fn int32_t nghttp2_session_get_stream_local_window_size(nghttp2_session * sess
   return (int32_t)size;
 }
 
-c_fn int32_t nghttp2_session_get_effective_recv_data_length(nghttp2_session * session) {
+c_fn int32_t nghttp2_session_get_effective_recv_data_length(nghttp2_session * session)
+  requires readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("recv_window_size"));
+  modifies nothing;
+  ensures lean(0 ≤ ret.toInt);
+{
   return session->recv_window_size < 0 ? 0 : session->recv_window_size;
 }
 
-c_fn int32_t nghttp2_session_get_effective_local_window_size(nghttp2_session * session) {
+c_fn int32_t nghttp2_session_get_effective_local_window_size(nghttp2_session * session)
+  requires readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("local_window_size"));
+  modifies nothing;
+  ensures field_eq(session, lean("nghttp2_session"), lean("local_window_size"), lean(Machine.Val.int .i32 ret.toBitVec));
+{
   return session->local_window_size;
 }
 
@@ -6761,7 +6788,11 @@ c_fn int32_t nghttp2_session_get_stream_remote_window_size(nghttp2_session * ses
   return nghttp2_max_int32(0, stream->remote_window_size);
 }
 
-c_fn int32_t nghttp2_session_get_remote_window_size(nghttp2_session * session) {
+c_fn int32_t nghttp2_session_get_remote_window_size(nghttp2_session * session)
+  requires readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("remote_window_size"));
+  modifies nothing;
+  ensures field_eq(session, lean("nghttp2_session"), lean("remote_window_size"), lean(Machine.Val.int .i32 ret.toBitVec));
+{
   return session->remote_window_size;
 }
 
@@ -6981,11 +7012,19 @@ c_fn int nghttp2_session_set_next_stream_id(nghttp2_session * session, int32_t n
   return 0;
 }
 
-c_fn uint32_t nghttp2_session_get_next_stream_id(nghttp2_session * session) {
+c_fn uint32_t nghttp2_session_get_next_stream_id(nghttp2_session * session)
+  requires readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("next_stream_id"));
+  modifies nothing;
+  ensures field_eq(session, lean("nghttp2_session"), lean("next_stream_id"), lean(Machine.Val.int .u32 ret.toBitVec));
+{
   return session->next_stream_id;
 }
 
-c_fn int32_t nghttp2_session_get_last_proc_stream_id(nghttp2_session * session) {
+c_fn int32_t nghttp2_session_get_last_proc_stream_id(nghttp2_session * session)
+  requires readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("last_proc_stream_id"));
+  modifies nothing;
+  ensures field_eq(session, lean("nghttp2_session"), lean("last_proc_stream_id"), lean(Machine.Val.int .i32 ret.toBitVec));
+{
   return session->last_proc_stream_id;
 }
 
@@ -7008,7 +7047,11 @@ c_fn nghttp2_stream * nghttp2_session_get_root_stream(nghttp2_session * session)
   return &nghttp2_stream_root;
 }
 
-c_fn int nghttp2_session_check_server_session(nghttp2_session * session) {
+c_fn int nghttp2_session_check_server_session(nghttp2_session * session)
+  requires readable(session, 0) && field_init(session, lean("nghttp2_session"), lean("server"));
+  modifies nothing;
+  ensures lean(0 ≤ ret.toInt ∧ ret.toInt ≤ 255);
+{
   return session->server;
 }
 

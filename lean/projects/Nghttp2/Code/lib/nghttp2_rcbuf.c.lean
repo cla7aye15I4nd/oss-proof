@@ -287,7 +287,12 @@ c_fn void nghttp2_rcbuf_decref(nghttp2_rcbuf * rcbuf) {
   }
 }
 
-c_fn nghttp2_vec nghttp2_rcbuf_get_buf(nghttp2_rcbuf * rcbuf) {
+c_fn nghttp2_vec nghttp2_rcbuf_get_buf(nghttp2_rcbuf * rcbuf)
+  requires field_init(rcbuf, lean("nghttp2_rcbuf"), lean("base")) &&
+           field_init(rcbuf, lean("nghttp2_rcbuf"), lean("len"));
+  modifies nothing;
+  ensures true;
+{
   nghttp2_vec res = { rcbuf->base, rcbuf->len };
   return res;
 }
