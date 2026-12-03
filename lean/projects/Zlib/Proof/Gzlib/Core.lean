@@ -520,7 +520,8 @@ noncomputable def _root_.Zlib.Proof.FrozenCallSpec.of_vcFn_osLocalEffect {prog :
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → (∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0) →
       pre m_clean os args → post m os args rv m_after os' → post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) : FrozenCallSpec prog cfg ext fn pre post :=
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) : FrozenCallSpec prog cfg ext fn pre post :=
   have hstk_lem : ∀ {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m' os' →
       m.nextBlock ≤ m'.nextBlock ∧ (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧

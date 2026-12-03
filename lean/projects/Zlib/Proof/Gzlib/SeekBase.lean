@@ -1091,7 +1091,8 @@ noncomputable def gzFileMutSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     {extra : List Val → Prop} {retOk : Val → Prop} (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) (fn : FnDef)
     (hfn : prog.fns fn.name = some fn) (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true)
     (hret : fn.retTy.isVoid = false ∨ (fn.retTy = .void ∧ ∀ v, retOk v → v = .void))
-    (hvc : vcFn prog zlibPointerConfig specs fn (annotateCStmt {} fn.body) (GzFilePre prog gEnv m0 os0 extra) (GzFileMutPost prog gEnv retOk)) :
+    (hvc : vcFn prog zlibPointerConfig specs fn (annotateCStmt {} fn.body) (GzFilePre prog gEnv m0 os0 extra) (GzFileMutPost prog gEnv retOk))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn (GzFilePre prog gEnv m0 os0 extra) (GzFileMutPost prog gEnv retOk) :=
   FrozenCallSpec.of_vcFn_osLocalEffect specs fn (annotateCStmt {} fn.body) _ _ hfn (erase_annotateCStmt {} _) hsc
     (hret.imp id fun ⟨hv, hr⟩ => ⟨hv, fun _ _ _ _ _ _ hp => hr _ hp.1⟩) (fun hp => hp.1)

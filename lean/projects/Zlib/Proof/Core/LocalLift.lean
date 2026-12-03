@@ -44,7 +44,8 @@ def FuncBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
     (hpost_drop : ∀ {m_clean m m_after : Mem} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → Pre m_clean args → ROExt m m_after →
       Post m args rv m_after → Post m_clean args rv (dropBlks m_after bs))
-    (hspec : FuncBodySpec prog cfg ext fn Pre Post) :
+    (hspec : FuncBodySpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext :=
   WPTermFnSpec.to_callSpec
     { pre := fun m _ args => Pre m args
@@ -85,7 +86,8 @@ def HeapBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
     (hpost_drop : ∀ {m_clean m m_after : Mem} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → Pre m_clean args → Post m args rv m_after →
       Post m_clean args rv (dropBlks m_after bs))
-    (hspec : HeapBodySpec prog cfg ext fn Pre Post) :
+    (hspec : HeapBodySpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext :=
   WPTermFnSpec.to_callSpec
     { pre := fun m _ args => Pre m args

@@ -93,7 +93,8 @@ noncomputable def gzwaSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hextra : ∀ {m_clean m : Mem} {os : OSState} {bs : List BlockId} file own args,
       StackSlotExt bs m_clean m → extra file own m_clean os args → extra file own m os args)
     (hvc : vcFn prog zlibPointerConfig specs fn (annotateCStmt cfg fn.body)
-      (GzwaPre prog gEnv m0 os0 idx extra) (GzwaPost prog gEnv m0 os0 idx retOk)) :
+      (GzwaPre prog gEnv m0 os0 idx extra) (GzwaPost prog gEnv m0 os0 idx retOk))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
       (GzwaPre prog gEnv m0 os0 idx extra) (GzwaPost prog gEnv m0 os0 idx retOk) :=
   FrozenCallSpec.of_vcFn_local specs fn (annotateCStmt cfg fn.body) _ _ hfn (erase_annotateCStmt _ _) hsc

@@ -467,6 +467,7 @@ private theorem gzopen_common_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     rcases hpo.1.2.2.2.2.2 with ⟨rfl, _⟩ | ⟨gw, rfl, _⟩
     · apply vcReturn_ptr_null; dsimp only [SymState.exitFn, List.map]; rw [hfs]; exact ⟨p, md, rfl, hpo⟩
     · apply vcReturn_ptr_ptr; dsimp only [SymState.exitFn, List.map]; rw [hfs]; exact ⟨p, md, rfl, hpo⟩
+  have cert := h.base.internalContractOK_of_fns hfn
   let fspec := FrozenCallSpec.of_vcFn_osLocalEffect specs fn (annotateCStmt {} fn.body) Pre Post hfn (erase_annotateCStmt {} _)
     (fun q hq => by rw [hparams] at hq; simp only [List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl)
     (Or.inl (by rw [hretTy]; rfl)) (fun hp => hp.1)
