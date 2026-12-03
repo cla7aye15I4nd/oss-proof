@@ -21,25 +21,35 @@ open Rtmpdump.Spec Rtmpdump.Amf Rtmpdump.External.Strings Rtmpdump.Proof.Amf Rtm
 
 /-! ## 1. Program Facts & `memExt` Bridge -/
 
-theorem fn_AMF_EncodeString : baseProg.fns "AMF_EncodeString" = some amfTU_fn_AMF_EncodeString := by cbv
+theorem fn_AMF_EncodeString : baseProg.fns "AMF_EncodeString" = some amfTU_fn_AMF_EncodeString := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeString : baseProg.fnProtos "AMF_EncodeString" =
-    some (amfTU_fn_AMF_EncodeString.retTy, amfTU_fn_AMF_EncodeString.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeString.retTy, amfTU_fn_AMF_EncodeString.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeNamedString : baseProg.fns "AMF_EncodeNamedString" = some amfTU_fn_AMF_EncodeNamedString := by cbv
+theorem fn_AMF_EncodeNamedString : baseProg.fns "AMF_EncodeNamedString" = some amfTU_fn_AMF_EncodeNamedString := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeNamedString : baseProg.fnProtos "AMF_EncodeNamedString" =
-    some (amfTU_fn_AMF_EncodeNamedString.retTy, amfTU_fn_AMF_EncodeNamedString.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeNamedString.retTy, amfTU_fn_AMF_EncodeNamedString.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeNamedNumber : baseProg.fns "AMF_EncodeNamedNumber" = some amfTU_fn_AMF_EncodeNamedNumber := by cbv
+theorem fn_AMF_EncodeNamedNumber : baseProg.fns "AMF_EncodeNamedNumber" = some amfTU_fn_AMF_EncodeNamedNumber := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeNamedNumber : baseProg.fnProtos "AMF_EncodeNamedNumber" =
-    some (amfTU_fn_AMF_EncodeNamedNumber.retTy, amfTU_fn_AMF_EncodeNamedNumber.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeNamedNumber.retTy, amfTU_fn_AMF_EncodeNamedNumber.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeNamedBoolean : baseProg.fns "AMF_EncodeNamedBoolean" = some amfTU_fn_AMF_EncodeNamedBoolean := by cbv
+theorem fn_AMF_EncodeNamedBoolean : baseProg.fns "AMF_EncodeNamedBoolean" = some amfTU_fn_AMF_EncodeNamedBoolean := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeNamedBoolean : baseProg.fnProtos "AMF_EncodeNamedBoolean" =
-    some (amfTU_fn_AMF_EncodeNamedBoolean.retTy, amfTU_fn_AMF_EncodeNamedBoolean.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeNamedBoolean.retTy, amfTU_fn_AMF_EncodeNamedBoolean.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_memcpy_none : baseProg.fns "memcpy" = none := by cbv
+theorem fn_memcpy_none : baseProg.fns "memcpy" = none := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_memcpy : baseProg.fnProtos "memcpy" =
-    some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .typedef "size_t" (.int .u64)], false) := by cbv
+    some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .typedef "size_t" (.int .u64)], false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
 theorem amf_mem_bridge {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSState}
     {fnName : String} {fn : FnDef} {args : List Val}
@@ -1743,8 +1753,7 @@ theorem encodeNamedBoolean_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os
   have hrdName5 : Sem.readVal prog.tags m5 bNameP 0 (.ptr (.const_ avalTy)) = some (.ptr bN oN) := by
     rw [readVal_of_block_eq' (hne5 _ hne34)]; exact hrdName
   have hluNo : ∀ s, s ∉ ["bVal", "strName", "outend", "output"] →
-      s ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
-        "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
+      s ∉ allGlobalNames →
       (("bVal", bB, .int .i32) :: ("strName", bNameP, .ptr (.const_ avalTy)) ::
         ("outend", bEnd, .ptr (.int .i8)) :: ("output", bOut, .ptr (.int .i8)) ::
         (prog.fnStatics "AMF_EncodeNamedBoolean" ++ prog.globalEnv)).lookup s = none := by
@@ -1946,8 +1955,7 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
   have hrdName5 : Sem.readVal prog.tags m5 bNameP 0 (.ptr (.const_ avalTy)) = some (.ptr bN oN) := by
     rw [readVal_of_block_eq' (hne5 _ hne34)]; exact hrdName
   have hluNo : ∀ s, s ∉ ["dVal", "strName", "outend", "output"] →
-      s ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
-        "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
+      s ∉ allGlobalNames →
       (("dVal", bD, .flt .f64) :: ("strName", bNameP, .ptr (.const_ avalTy)) ::
         ("outend", bEnd, .ptr (.int .i8)) :: ("output", bOut, .ptr (.int .i8)) ::
         (prog.fnStatics "AMF_EncodeNamedNumber" ++ prog.globalEnv)).lookup s = none := by
@@ -2150,8 +2158,7 @@ theorem encodeNamedString_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
   have hrdName5 : Sem.readVal prog.tags m5 bNameP 0 (.ptr (.const_ avalTy)) = some (.ptr bN oN) := by
     rw [readVal_of_block_eq' (hne5 _ hne34)]; exact hrdName
   have hluNo : ∀ s, s ∉ ["strValue", "strName", "outend", "output"] →
-      s ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
-        "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] →
+      s ∉ allGlobalNames →
       (("strValue", bValP, .ptr (.const_ avalTy)) :: ("strName", bNameP, .ptr (.const_ avalTy)) ::
         ("outend", bEnd, .ptr (.int .i8)) :: ("output", bOut, .ptr (.int .i8)) ::
         (prog.fnStatics "AMF_EncodeNamedString" ++ prog.globalEnv)).lookup s = none := by

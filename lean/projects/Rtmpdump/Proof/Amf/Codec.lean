@@ -24,45 +24,65 @@ open Rtmpdump.Spec Rtmpdump.Amf Rtmpdump.External.Strings Rtmpdump.Proof.Amf Rtm
 
 /-! ## 1. Function / Prototype Facts & Universal `WPTermSep` Bridge -/
 
-theorem fn_AMF_DecodeInt16 : baseProg.fns "AMF_DecodeInt16" = some amfTU_fn_AMF_DecodeInt16 := by cbv
+theorem fn_AMF_DecodeInt16 : baseProg.fns "AMF_DecodeInt16" = some amfTU_fn_AMF_DecodeInt16 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_DecodeInt16 : baseProg.fnProtos "AMF_DecodeInt16" =
-    some (amfTU_fn_AMF_DecodeInt16.retTy, amfTU_fn_AMF_DecodeInt16.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeInt16.retTy, amfTU_fn_AMF_DecodeInt16.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_DecodeInt32 : baseProg.fns "AMF_DecodeInt32" = some amfTU_fn_AMF_DecodeInt32 := by cbv
+theorem fn_AMF_DecodeInt32 : baseProg.fns "AMF_DecodeInt32" = some amfTU_fn_AMF_DecodeInt32 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_DecodeInt32 : baseProg.fnProtos "AMF_DecodeInt32" =
-    some (amfTU_fn_AMF_DecodeInt32.retTy, amfTU_fn_AMF_DecodeInt32.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeInt32.retTy, amfTU_fn_AMF_DecodeInt32.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_DecodeNumber : baseProg.fns "AMF_DecodeNumber" = some amfTU_fn_AMF_DecodeNumber := by cbv
+theorem fn_AMF_DecodeNumber : baseProg.fns "AMF_DecodeNumber" = some amfTU_fn_AMF_DecodeNumber := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_DecodeNumber : baseProg.fnProtos "AMF_DecodeNumber" =
-    some (amfTU_fn_AMF_DecodeNumber.retTy, amfTU_fn_AMF_DecodeNumber.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeNumber.retTy, amfTU_fn_AMF_DecodeNumber.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_DecodeString : baseProg.fns "AMF_DecodeString" = some amfTU_fn_AMF_DecodeString := by cbv
+theorem fn_AMF_DecodeString : baseProg.fns "AMF_DecodeString" = some amfTU_fn_AMF_DecodeString := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_DecodeString : baseProg.fnProtos "AMF_DecodeString" =
-    some (amfTU_fn_AMF_DecodeString.retTy, amfTU_fn_AMF_DecodeString.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeString.retTy, amfTU_fn_AMF_DecodeString.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_DecodeLongString : baseProg.fns "AMF_DecodeLongString" = some amfTU_fn_AMF_DecodeLongString := by cbv
+theorem fn_AMF_DecodeLongString : baseProg.fns "AMF_DecodeLongString" = some amfTU_fn_AMF_DecodeLongString := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_DecodeLongString : baseProg.fnProtos "AMF_DecodeLongString" =
-    some (amfTU_fn_AMF_DecodeLongString.retTy, amfTU_fn_AMF_DecodeLongString.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeLongString.retTy, amfTU_fn_AMF_DecodeLongString.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeInt16 : baseProg.fns "AMF_EncodeInt16" = some amfTU_fn_AMF_EncodeInt16 := by cbv
+theorem fn_AMF_EncodeInt16 : baseProg.fns "AMF_EncodeInt16" = some amfTU_fn_AMF_EncodeInt16 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeInt16 : baseProg.fnProtos "AMF_EncodeInt16" =
-    some (amfTU_fn_AMF_EncodeInt16.retTy, amfTU_fn_AMF_EncodeInt16.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeInt16.retTy, amfTU_fn_AMF_EncodeInt16.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeInt24 : baseProg.fns "AMF_EncodeInt24" = some amfTU_fn_AMF_EncodeInt24 := by cbv
+theorem fn_AMF_EncodeInt24 : baseProg.fns "AMF_EncodeInt24" = some amfTU_fn_AMF_EncodeInt24 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeInt24 : baseProg.fnProtos "AMF_EncodeInt24" =
-    some (amfTU_fn_AMF_EncodeInt24.retTy, amfTU_fn_AMF_EncodeInt24.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeInt24.retTy, amfTU_fn_AMF_EncodeInt24.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeInt32 : baseProg.fns "AMF_EncodeInt32" = some amfTU_fn_AMF_EncodeInt32 := by cbv
+theorem fn_AMF_EncodeInt32 : baseProg.fns "AMF_EncodeInt32" = some amfTU_fn_AMF_EncodeInt32 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeInt32 : baseProg.fnProtos "AMF_EncodeInt32" =
-    some (amfTU_fn_AMF_EncodeInt32.retTy, amfTU_fn_AMF_EncodeInt32.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeInt32.retTy, amfTU_fn_AMF_EncodeInt32.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeBoolean : baseProg.fns "AMF_EncodeBoolean" = some amfTU_fn_AMF_EncodeBoolean := by cbv
+theorem fn_AMF_EncodeBoolean : baseProg.fns "AMF_EncodeBoolean" = some amfTU_fn_AMF_EncodeBoolean := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeBoolean : baseProg.fnProtos "AMF_EncodeBoolean" =
-    some (amfTU_fn_AMF_EncodeBoolean.retTy, amfTU_fn_AMF_EncodeBoolean.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeBoolean.retTy, amfTU_fn_AMF_EncodeBoolean.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_EncodeNumber : baseProg.fns "AMF_EncodeNumber" = some amfTU_fn_AMF_EncodeNumber := by cbv
+theorem fn_AMF_EncodeNumber : baseProg.fns "AMF_EncodeNumber" = some amfTU_fn_AMF_EncodeNumber := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_EncodeNumber : baseProg.fnProtos "AMF_EncodeNumber" =
-    some (amfTU_fn_AMF_EncodeNumber.retTy, amfTU_fn_AMF_EncodeNumber.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_EncodeNumber.retTy, amfTU_fn_AMF_EncodeNumber.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
 theorem enumConst_AMF_NUMBER : enumConst? baseTags "AMF_NUMBER" = some 0 := by cbv
 theorem enumConst_AMF_BOOLEAN : enumConst? baseTags "AMF_BOOLEAN" = some 1 := by cbv

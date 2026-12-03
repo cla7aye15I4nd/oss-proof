@@ -913,11 +913,13 @@ c_fn static OM_uint32 copy_union_cred(OM_uint32 * minor_status, gss_cred_id_t cr
   ncred = calloc(1, (sizeof((*ncred))));
   if (ncred == ((void *)0))
     goto oom;
-  ncred->mechs_array = calloc(cred->count, (sizeof((*ncred->mechs_array))));
-  ncred->cred_array = calloc(cred->count, (sizeof((*ncred->cred_array))));
-  if (ncred->mechs_array == ((void *)0) || ncred->cred_array == ((void *)0))
-    goto oom;
-  ncred->count = cred->count;
+  ncred->loopback = ncred;
+  if (cred->count > 0) {
+    ncred->mechs_array = calloc(cred->count, (sizeof((*ncred->mechs_array))));
+    ncred->cred_array = calloc(cred->count, (sizeof((*ncred->cred_array))));
+    if (ncred->mechs_array == ((void *)0) || ncred->cred_array == ((void *)0))
+      goto oom;
+  }
   for (i = 0; i < cred->count; i++) {
     ncred->mechs_array[i].elements = malloc(cred->mechs_array[i].length);
     if (ncred->mechs_array[i].elements == ((void *)0))
@@ -927,18 +929,24 @@ c_fn static OM_uint32 copy_union_cred(OM_uint32 * minor_status, gss_cred_id_t cr
       (&ncred->mechs_array[i])->length = (&cred->mechs_array[i])->length;
     } while (0);
     status = copy_mech_cred(minor_status, cred->cred_array[i], &cred->mechs_array[i], &ncred->cred_array[i]);
-    if (status != 0)
+    if (status != 0) {
+      free(ncred->mechs_array[i].elements);
+      ncred->mechs_array[i].elements = ((void *)0);
+      ncred->mechs_array[i].length = 0;
       goto error;
+    }
+    ncred->count++;
   }
-  ncred->loopback = ncred;
   *cred_out = ncred;
   return 0;
   oom:
   status = (((OM_uint32)13UL) << 16);
   *minor_status = 12;
   error:
-  tmpcred = (gss_cred_id_t)ncred;
-  (void)gss_release_cred(&tmpmin, &tmpcred);
+  if (ncred != ((void *)0)) {
+    tmpcred = (gss_cred_id_t)ncred;
+    (void)gss_release_cred(&tmpmin, &tmpcred);
+  }
   return status;
 }
 
@@ -1052,8 +1060,10 @@ c_fn OM_uint32 gss_add_cred_from(OM_uint32 * minor_status, gss_cred_id_t input_c
     if (cred_usage == 1 || cred_usage == 0)
       *initiator_time_rec = time_rec;
   oidbuf = malloc(selected_mech->length);
-  if (oidbuf == ((void *)0))
+  if (oidbuf == ((void *)0)) {
+    status = (((OM_uint32)13UL) << 16);
     goto errout;
+  }
   union_cred->mechs_array[union_cred->count].elements = oidbuf;
   do {
     memcpy((&union_cred->mechs_array[union_cred->count])->elements, (selected_mech)->elements, (selected_mech)->length);

@@ -1,11 +1,104 @@
 import C99.DSL
+import C99.Spec
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 namespace Rtmpdump.Rtmp
 
-open C99
+open C99 Machine C99.Spec
+
+/-! Wide, byte-granular specification predicates for `librtmp/rtmp.c`. -/
+
+abbrev RtmpStructPtr (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
+  ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
+    Mem.inBounds blk off (sizeofTy tags ty) = true ∧
+    Mem.isAligned blk off (alignofTy tags ty) = true
+
+abbrev RtmpRetNull (r : Val) : Prop := r = .null
+
+abbrev RtmpOwnedMod (owned : BlockSet) : BlockSet := owned
+
+abbrev RtmpFreePre (owned : BlockSet) (m : Mem) (r : Val) : Prop :=
+  r = .null ∨ ∃ b blk, r = .ptr b 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap ∧ ¬ owned b
+
+abbrev RtmpFreePost (m' : Mem) (r : Val) : Prop :=
+  r = .null ∨ ∃ b, r = .ptr b 0 ∧ m'.blocks b = none
+
+abbrev ReadRtmpPath (tags : TypeEnv) (m : Mem) (r : Val) (path : List String) (v : Val) : Prop :=
+  ∃ b off foff fty, r = .ptr b off ∧ memberPath? tags (.structTy "RTMP") path = some (foff, fty) ∧
+    Sem.readVal tags m b (Int64.ofInt (off.toInt + foff)) fty = some v
+
+abbrev RtmpSbSocketPre (tags : TypeEnv) (m : Mem) (r : Val) : Prop :=
+  RtmpStructPtr tags m r (.structTy "RTMP") ∧
+  ∃ v : BitVec 32, ReadRtmpPath tags m r ["m_sb", "sb_socket"] (.int .i32 v)
+
+abbrev RtmpIsConnectedPost (tags : TypeEnv) (m' : Mem) (r : Val) (ret : Int32) : Prop :=
+  ∃ v : BitVec 32, ReadRtmpPath tags m' r ["m_sb", "sb_socket"] (.int .i32 v) ∧
+    ret = (if v == (-1 : BitVec 32) then 0 else 1)
+
+abbrev RtmpSocketPost (tags : TypeEnv) (m' : Mem) (r : Val) (ret : Int32) : Prop :=
+  ReadRtmpPath tags m' r ["m_sb", "sb_socket"] (.int .i32 ret.toBitVec)
+
+abbrev RtmpSbTimedoutPre (tags : TypeEnv) (m : Mem) (r : Val) : Prop :=
+  RtmpStructPtr tags m r (.structTy "RTMP") ∧
+  ∃ v : BitVec 32, ReadRtmpPath tags m r ["m_sb", "sb_timedout"] (.int .i32 v)
+
+abbrev RtmpIsTimedoutPost (tags : TypeEnv) (m' : Mem) (r : Val) (ret : Int32) : Prop :=
+  ReadRtmpPath tags m' r ["m_sb", "sb_timedout"] (.int .i32 ret.toBitVec)
+
+abbrev RtmpDurationPre (tags : TypeEnv) (m : Mem) (r : Val) : Prop :=
+  RtmpStructPtr tags m r (.structTy "RTMP") ∧
+  ∃ bits : BitVec 64, readField? tags m r "RTMP" "m_fDuration" = some (.int .u64 bits)
+
+abbrev RtmpDurationPost (tags : TypeEnv) (m' : Mem) (r ret : Val) : Prop :=
+  ∃ bits : BitVec 64, readField? tags m' r "RTMP" "m_fDuration" = some (.int .u64 bits) ∧
+    ret = .int .u64 bits
+
+abbrev RtmpPktMutPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  TypedCell tags m p (.structTy "RTMPPacket") ∧ DisjointFrom p owned
+
+abbrev RtmpPktResetPost (tags : TypeEnv) (m' : Mem) (p : Val) : Prop :=
+  readField? tags m' p "RTMPPacket" "m_headerType" = some (.int .u8 0) ∧
+  readField? tags m' p "RTMPPacket" "m_packetType" = some (.int .u8 0) ∧
+  readField? tags m' p "RTMPPacket" "m_hasAbsTimestamp" = some (.int .u8 0) ∧
+  readField? tags m' p "RTMPPacket" "m_nChannel" = some (.int .i32 0) ∧
+  readField? tags m' p "RTMPPacket" "m_nTimeStamp" = some (.int .u32 0) ∧
+  readField? tags m' p "RTMPPacket" "m_nInfoField2" = some (.int .i32 0) ∧
+  readField? tags m' p "RTMPPacket" "m_nBodySize" = some (.int .u32 0) ∧
+  readField? tags m' p "RTMPPacket" "m_nBytesRead" = some (.int .u32 0)
+
+abbrev RtmpPktFreePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  RtmpPktMutPre tags owned m p ∧
+  ∃ v, readField? tags m p "RTMPPacket" "m_body" = some v ∧
+    (v = .null ∨ ∃ bm blkm, v = .ptr bm 18 ∧ m.blocks bm = some blkm ∧
+      blkm.kind = .heap ∧ 18 ≤ blkm.size ∧ ¬ owned bm ∧ PtrBlock p ≠ some bm)
+
+abbrev RtmpPktFreeMod (tags : TypeEnv) (m : Mem) (p : Val) : BlockSet :=
+  fun b => PtrBlock p = some b ∨
+    ∃ bm, readField? tags m p "RTMPPacket" "m_body" = some (.ptr bm 18) ∧ b = bm
+
+abbrev RtmpPktFreePost (tags : TypeEnv) (m m' : Mem) (p : Val) : Prop :=
+  readField? tags m' p "RTMPPacket" "m_body" = some .null ∧
+  ∀ bm, readField? tags m p "RTMPPacket" "m_body" = some (.ptr bm 18) → m'.blocks bm = none
+
+c_spec_lib C99.Spec
+c_spec_pred rtmp_ret_null [] := Rtmpdump.Rtmp.RtmpRetNull
+c_spec_pred rtmp_owned_mod [owned] := Rtmpdump.Rtmp.RtmpOwnedMod
+c_spec_pred rtmp_free_pre [owned, m] := Rtmpdump.Rtmp.RtmpFreePre
+c_spec_pred rtmp_free_post [m'] := Rtmpdump.Rtmp.RtmpFreePost
+c_spec_pred rtmp_sb_socket_pre [tags, m] := Rtmpdump.Rtmp.RtmpSbSocketPre
+c_spec_pred rtmp_is_connected_post [tags, m'] := Rtmpdump.Rtmp.RtmpIsConnectedPost
+c_spec_pred rtmp_socket_post [tags, m'] := Rtmpdump.Rtmp.RtmpSocketPost
+c_spec_pred rtmp_sb_timedout_pre [tags, m] := Rtmpdump.Rtmp.RtmpSbTimedoutPre
+c_spec_pred rtmp_is_timedout_post [tags, m'] := Rtmpdump.Rtmp.RtmpIsTimedoutPost
+c_spec_pred rtmp_duration_pre [tags, m] := Rtmpdump.Rtmp.RtmpDurationPre
+c_spec_pred rtmp_duration_post [tags, m'] := Rtmpdump.Rtmp.RtmpDurationPost
+c_spec_pred rtmp_pkt_mut_pre [tags, owned, m] := Rtmpdump.Rtmp.RtmpPktMutPre
+c_spec_pred rtmp_pkt_reset_post [tags, m'] := Rtmpdump.Rtmp.RtmpPktResetPost
+c_spec_pred rtmp_pkt_free_pre [tags, owned, m] := Rtmpdump.Rtmp.RtmpPktFreePre
+c_spec_pred rtmp_pkt_free_mod [tags, m] := Rtmpdump.Rtmp.RtmpPktFreeMod
+c_spec_pred rtmp_pkt_free_post [tags, m, m'] := Rtmpdump.Rtmp.RtmpPktFreePost
 
 c_tu_begin rtmpTU "librtmp/rtmp.c"
 
@@ -887,11 +980,19 @@ c_fn uint32_t RTMP_GetTime(void) {
   return times(&t) * 1000 / clk_tck;
 }
 
-c_fn void RTMP_UserInterrupt(void) {
+c_fn void RTMP_UserInterrupt(void)
+  requires true;
+  modifies rtmp_owned_mod();
+  ensures true;
+{
   RTMP_ctrlC = 1;
 }
 
-c_fn void RTMPPacket_Reset(RTMPPacket * p) {
+c_fn void RTMPPacket_Reset(RTMPPacket * p)
+  requires rtmp_pkt_mut_pre(p);
+  modifies p;
+  ensures rtmp_pkt_reset_post(p);
+{
   p->m_headerType = 0;
   p->m_packetType = 0;
   p->m_nChannel = 0;
@@ -914,7 +1015,11 @@ c_fn int RTMPPacket_Alloc(RTMPPacket * p, uint32_t nSize) {
   return 1;
 }
 
-c_fn void RTMPPacket_Free(RTMPPacket * p) {
+c_fn void RTMPPacket_Free(RTMPPacket * p)
+  requires rtmp_pkt_free_pre(p);
+  modifies rtmp_pkt_free_mod(p);
+  ensures rtmp_pkt_free_post(p);
+{
   if (p->m_body) {
     free(p->m_body - 18);
     p->m_body = ((void *)0);
@@ -925,26 +1030,42 @@ c_fn void RTMPPacket_Dump(RTMPPacket * p) {
   RTMP_Log(RTMP_LOGDEBUG, "RTMP PACKET: packet type: 0x%02x. channel: 0x%02x. info 1: %d info 2: %d. Body size: %u. body: 0x%02x", p->m_packetType, p->m_nChannel, p->m_nTimeStamp, p->m_nInfoField2, p->m_nBodySize, p->m_body ? (unsigned char)p->m_body[0] : 0);
 }
 
-c_fn int RTMP_LibVersion(void) {
+c_fn int RTMP_LibVersion(void)
+  requires true;
+  modifies nothing;
+  ensures ret == 131840;
+{
   return 131840;
 }
 
 c_fn void RTMP_TLS_Init(...) {
 }
 
-c_fn void * RTMP_TLS_AllocServerContext(const char * cert, const char * key) {
+c_fn void * RTMP_TLS_AllocServerContext(const char * cert, const char * key)
+  requires true;
+  modifies nothing;
+  ensures rtmp_ret_null(ret);
+{
   void * ctx = ((void *)0);
   return ctx;
 }
 
-c_fn void RTMP_TLS_FreeServerContext(void * ctx) {
+c_fn void RTMP_TLS_FreeServerContext(void * ctx)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
 }
 
 c_fn RTMP * RTMP_Alloc(void) {
   return calloc(1, (sizeof(RTMP)));
 }
 
-c_fn void RTMP_Free(RTMP * r) {
+c_fn void RTMP_Free(RTMP * r)
+  requires rtmp_free_pre(r);
+  modifies r;
+  ensures rtmp_free_post(r);
+{
   free(r);
 }
 
@@ -967,19 +1088,35 @@ c_fn void RTMP_EnableWrite(RTMP * r) {
   r->Link.protocol |= 16;
 }
 
-c_fn double RTMP_GetDuration(RTMP * r) {
+c_fn double RTMP_GetDuration(RTMP * r)
+  requires rtmp_duration_pre(r);
+  modifies nothing;
+  ensures rtmp_duration_post(r, ret);
+{
   return r->m_fDuration;
 }
 
-c_fn int RTMP_IsConnected(RTMP * r) {
+c_fn int RTMP_IsConnected(RTMP * r)
+  requires rtmp_sb_socket_pre(r);
+  modifies nothing;
+  ensures rtmp_is_connected_post(r, ret);
+{
   return r->m_sb.sb_socket != -1;
 }
 
-c_fn int RTMP_Socket(RTMP * r) {
+c_fn int RTMP_Socket(RTMP * r)
+  requires rtmp_sb_socket_pre(r);
+  modifies nothing;
+  ensures rtmp_socket_post(r, ret);
+{
   return r->m_sb.sb_socket;
 }
 
-c_fn int RTMP_IsTimedout(RTMP * r) {
+c_fn int RTMP_IsTimedout(RTMP * r)
+  requires rtmp_sb_timedout_pre(r);
+  modifies nothing;
+  ensures rtmp_is_timedout_post(r, ret);
+{
   return r->m_sb.sb_timedout;
 }
 
@@ -1386,7 +1523,11 @@ c_fn int RTMP_Connect0(RTMP * r, struct sockaddr * service) {
   return 1;
 }
 
-c_fn int RTMP_TLS_Accept(RTMP * r, void * ctx) {
+c_fn int RTMP_TLS_Accept(RTMP * r, void * ctx)
+  requires true;
+  modifies nothing;
+  ensures ret == 0;
+{
   return 0;
 }
 

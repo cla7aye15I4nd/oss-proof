@@ -8,18 +8,17 @@ import Rtmpdump.Code.librtmp.«rtmp.c»
 namespace Rtmpdump
 
 def contractedFiles : List C99.TU :=
-  [Log.logABI, Log.logTU, Hashswf.hashswfTU, Parseurl.parseurlTU, Amf.amfTU]
+  [Log.logABI, Log.logTU, Hashswf.hashswfTU, Parseurl.parseurlTU, Amf.amfTU, Rtmp.rtmpTU]
 
 def allFiles : List C99.TU :=
-  contractedFiles ++
-  [Rtmp.rtmpTU]
+  contractedFiles
 
 def linkedContracts : List (C99.FnContract Unit) :=
   Log.logTUContracts ++ Hashswf.hashswfTUContracts ++
-  [Parseurl.RTMP_ParsePlaypath_contract] ++ Amf.amfTUContracts
+  [Parseurl.RTMP_ParsePlaypath_contract] ++ Amf.amfTUContracts ++ Rtmp.rtmpTUContracts
 
 def allContracts : List (C99.FnContract Unit) :=
   Log.logTUContracts ++ Hashswf.hashswfTUContracts ++ Parseurl.parseurlTUContracts ++
-  Amf.amfTUContracts
+  Amf.amfTUContracts ++ Rtmp.rtmpTUContracts
 
 end Rtmpdump

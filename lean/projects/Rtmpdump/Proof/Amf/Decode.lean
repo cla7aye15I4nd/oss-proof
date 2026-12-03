@@ -20,21 +20,29 @@ open Rtmpdump.Spec Rtmpdump.Amf Rtmpdump.External.Strings Rtmpdump.Proof.Amf
 
 /-! ## 1. Function, Prototype, PCM & Arithmetic Helpers -/
 
-theorem fn_DecodeInt16 : baseProg.fns "AMF_DecodeInt16" = some amfTU_fn_AMF_DecodeInt16 := by cbv
+theorem fn_DecodeInt16 : baseProg.fns "AMF_DecodeInt16" = some amfTU_fn_AMF_DecodeInt16 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_DecodeInt16 : baseProg.fnProtos "AMF_DecodeInt16" =
-    some (amfTU_fn_AMF_DecodeInt16.retTy, amfTU_fn_AMF_DecodeInt16.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeInt16.retTy, amfTU_fn_AMF_DecodeInt16.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_DecodeInt24 : baseProg.fns "AMF_DecodeInt24" = some amfTU_fn_AMF_DecodeInt24 := by cbv
+theorem fn_DecodeInt24 : baseProg.fns "AMF_DecodeInt24" = some amfTU_fn_AMF_DecodeInt24 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_DecodeInt24 : baseProg.fnProtos "AMF_DecodeInt24" =
-    some (amfTU_fn_AMF_DecodeInt24.retTy, amfTU_fn_AMF_DecodeInt24.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeInt24.retTy, amfTU_fn_AMF_DecodeInt24.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_DecodeInt32 : baseProg.fns "AMF_DecodeInt32" = some amfTU_fn_AMF_DecodeInt32 := by cbv
+theorem fn_DecodeInt32 : baseProg.fns "AMF_DecodeInt32" = some amfTU_fn_AMF_DecodeInt32 := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_DecodeInt32 : baseProg.fnProtos "AMF_DecodeInt32" =
-    some (amfTU_fn_AMF_DecodeInt32.retTy, amfTU_fn_AMF_DecodeInt32.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeInt32.retTy, amfTU_fn_AMF_DecodeInt32.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_DecodeBoolean : baseProg.fns "AMF_DecodeBoolean" = some amfTU_fn_AMF_DecodeBoolean := by cbv
+theorem fn_DecodeBoolean : baseProg.fns "AMF_DecodeBoolean" = some amfTU_fn_AMF_DecodeBoolean := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_DecodeBoolean : baseProg.fnProtos "AMF_DecodeBoolean" =
-    some (amfTU_fn_AMF_DecodeBoolean.retTy, amfTU_fn_AMF_DecodeBoolean.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_DecodeBoolean.retTy, amfTU_fn_AMF_DecodeBoolean.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
 private theorem pcm_elim_pure_left {m : Mem} {φ : Prop} {P : PProp} {F : Heaplet}
     (hs : PCMSt m (⌜φ⌝ ∗ P) F) : φ ∧ PCMSt m P F := by

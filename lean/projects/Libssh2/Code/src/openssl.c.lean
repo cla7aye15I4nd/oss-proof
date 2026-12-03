@@ -1064,6 +1064,10 @@ c_proto static int ossl_key_from_openssh(LIBSSH2_SESSION * session, void * * key
 c_fn static unsigned char * ossl_write_bn(unsigned char * buf, const BIGNUM * bn, int bn_bytes) {
   unsigned char * p = buf;
   p += 4;
+  if (bn_bytes <= 1) {
+    ssh2_htonu32(p - 4, 0);
+    return p;
+  }
   *p = 0;
   BN_bn2bin(bn, p + 1);
   if (!(p[1] & 128))
@@ -1285,7 +1289,7 @@ c_fn int ssh2_ecdsa_verify(EVP_PKEY * ec_ctx, LIBSSH2_SESSION * session, const u
   if (ctx)
     EVP_PKEY_CTX_free(ctx);
   if (der)
-    CRYPTO_free(der, __FILE__, 880);
+    CRYPTO_free(der, __FILE__, 885);
   if (ecdsa_sig)
     ECDSA_SIG_free(ecdsa_sig);
   return ret == 1 ? 0 : -1;

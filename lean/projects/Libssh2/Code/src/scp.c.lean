@@ -1194,8 +1194,10 @@ c_fn static LIBSSH2_CHANNEL * scp_recv(LIBSSH2_SESSION * session, const char * p
   scp_recv_empty_channel:
   if (libssh2_channel_eof(session->scpRecv_channel))
     ssh2_err(session, (-28), "Unexpected channel close");
-  else
+  else {
+    session->scpRecv_state = ssh2_NB_state_idle;
     return session->scpRecv_channel;
+  }
   scp_recv_error:
   tmp_err_code = session->err_code;
   tmp_err_msg = session->err_msg;
@@ -1447,8 +1449,10 @@ c_fn static LIBSSH2_CHANNEL * scp_send(LIBSSH2_SESSION * session, const char * p
   scp_send_empty_channel:
   if (libssh2_channel_eof(session->scpSend_channel))
     ssh2_err(session, (-28), "Unexpected channel close");
-  else
+  else {
+    session->scpSend_state = ssh2_NB_state_idle;
     return session->scpSend_channel;
+  }
   scp_send_error:
   tmp_err_code = session->err_code;
   tmp_err_msg = session->err_msg;

@@ -28,7 +28,32 @@ open Rtmpdump.External.Strings
 /-! ## 1. Base Program & Struct Layouts -/
 
 abbrev baseProg : Prog := progOfTUs Rtmpdump.contractedFiles
-abbrev baseTags : TypeEnv := baseProg.tags
+abbrev baseTags : TypeEnv := collectTagEnv (Rtmpdump.contractedFiles.flatMap (·.items))
+theorem baseProg_tags_eq : baseProg.tags = baseTags := rfl
+
+abbrev allGlobalNames : List String :=
+  ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
+   "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty",
+   "packetSize", "RTMP_ctrlC", "RTMPProtocolStrings", "RTMPProtocolStringsLower",
+   "RTMPT_cmds", "clk_tck", "DEFAULT_FLASH_VER", "RTMP_DefaultFlashVer",
+   "optinfo", "options", "truth",
+   "av_app", "av_connect", "av_flashVer", "av_swfUrl", "av_pageUrl", "av_tcUrl",
+   "av_fpad", "av_capabilities", "av_audioCodecs", "av_videoCodecs",
+   "av_videoFunction", "av_objectEncoding", "av_secureToken", "av_secureTokenResponse",
+   "av_type", "av_nonprivate", "av_createStream", "av_FCSubscribe",
+   "av_NetStream_Authenticate_UsherToken", "av_releaseStream", "av_FCPublish",
+   "av_FCUnpublish", "av_publish", "av_live", "av_record", "av_deleteStream",
+   "av_pause", "av_seek", "av__checkbw", "av__result", "av_ping", "av_pong",
+   "av_play", "av_set_playlist", "av_0", "av_onBWDone", "av_onFCSubscribe",
+   "av_onFCUnsubscribe", "av__onbwcheck", "av__onbwdone", "av__error", "av_close",
+   "av_code", "av_level", "av_description", "av_onStatus", "av_playlist_ready",
+   "av_NetStream_Failed", "av_NetStream_Play_Failed", "av_NetStream_Play_StreamNotFound",
+   "av_NetConnection_Connect_InvalidApp", "av_NetStream_Play_Start",
+   "av_NetStream_Play_Complete", "av_NetStream_Play_Stop", "av_NetStream_Seek_Notify",
+   "av_NetStream_Pause_Notify", "av_NetStream_Play_PublishNotify",
+   "av_NetStream_Play_UnpublishNotify", "av_NetStream_Publish_Start",
+   "av_NetConnection_Connect_Rejected", "av_onMetaData", "av_duration", "av_video",
+   "av_audio", "flvHeader", "av_setDataFrame"]
 
 abbrev amfDataTypeTy : CTy := .typedef "AMFDataType" (.int .u32)
 abbrev avalTy : CTy := .typedef "AVal" (.structTy "AVal")
@@ -211,11 +236,11 @@ private theorem writeInit_aval_zeros {e : Env} {m : Mem} {strBase : Nat → UInt
   obtain ⟨m2, hw2⟩ := writeBytes_eq_some hb1 (hp1 ▸ hp) hin4
   refine ⟨m1, m2, hw1, hw2, ?_⟩
   unfold writeInitVal
-  simp only [CTy.unqual, tag_AVal, Int64.toInt_zero, Int.toNat_zero]
+  simp only [CTy.unqual, baseProg_tags_eq, tag_AVal, Int64.toInt_zero, Int.toNat_zero]
   unfold writeInitFields
   have hnm1 : nextInitMember baseTags 0 0 [("av_val", .ptr (.int .i8)), ("av_len", .int .i32)] =
       some (0, .ptr (.int .i8), 8, 0, [("av_len", .int .i32)]) := by cbv
-  rw [hnm1]; simp only [bind, Option.bind, Nat.add_zero]
+  rw [baseProg_tags_eq, hnm1]; simp only [bind, Option.bind, Nat.add_zero]
   have h0 : Int64.ofNat 0 = (0 : Int64) := rfl
   have hst1 : writeInitVal baseProg e m strBase b (Int64.ofNat 0) (.ptr (.int .i8))
       (.expr (.lit 0 .i32 .none .dec none)) n = some (m1, n) := by
@@ -225,7 +250,7 @@ private theorem writeInit_aval_zeros {e : Env} {m : Mem} {strBase : Nat → UInt
   rw [hst1]; dsimp only
   unfold writeInitFields
   have hnm2 : nextInitMember baseTags 8 0 [("av_len", .int .i32)] = some (8, .int .i32, 12, 0, []) := by cbv
-  rw [hnm2]; simp only [bind, Option.bind, Nat.zero_add]
+  rw [baseProg_tags_eq, hnm2]; simp only [bind, Option.bind, Nat.zero_add]
   have hst2 : writeInitVal baseProg e m1 strBase b (Int64.ofNat 8) (.int .i32)
       (.expr (.lit 0 .i32 .none .dec none)) n = some (m2, n) := by
     unfold writeInitVal evalConstExpr
@@ -258,12 +283,12 @@ private theorem writeInit_amfObj_zeros {e : Env} {m : Mem} {strBase : Nat → UI
   obtain ⟨m2, hw2⟩ := writeBytes_eq_some hb1 (hp1 ▸ hp) hin8
   refine ⟨m1, m2, hw1, hw2, ?_⟩
   unfold writeInitVal
-  simp only [CTy.unqual, tag_AMFObject, Int64.toInt_zero, Int.toNat_zero]
+  simp only [CTy.unqual, baseProg_tags_eq, tag_AMFObject, Int64.toInt_zero, Int.toNat_zero]
   unfold writeInitFields
   have hnm1 : nextInitMember baseTags 0 0
       [("o_num", .int .i32), ("o_props", .ptr (.structTy "AMFObjectProperty"))] =
       some (0, .int .i32, 4, 0, [("o_props", .ptr (.structTy "AMFObjectProperty"))]) := by cbv
-  rw [hnm1]; simp only [bind, Option.bind, Nat.add_zero]
+  rw [baseProg_tags_eq, hnm1]; simp only [bind, Option.bind, Nat.add_zero]
   have h0 : Int64.ofNat 0 = (0 : Int64) := rfl
   have hst1 : writeInitVal baseProg e m strBase b (Int64.ofNat 0) (.int .i32)
       (.expr (.lit 0 .i32 .none .dec none)) n = some (m1, n) := by
@@ -276,7 +301,7 @@ private theorem writeInit_amfObj_zeros {e : Env} {m : Mem} {strBase : Nat → UI
   unfold writeInitFields
   have hnm2 : nextInitMember baseTags 4 0 [("o_props", .ptr (.structTy "AMFObjectProperty"))] =
       some (8, .ptr (.structTy "AMFObjectProperty"), 16, 0, []) := by cbv
-  rw [hnm2]; simp only [bind, Option.bind, Nat.zero_add]
+  rw [baseProg_tags_eq, hnm2]; simp only [bind, Option.bind, Nat.zero_add]
   have hst2 : writeInitVal baseProg e m1 strBase b (Int64.ofNat 8) (.ptr (.structTy "AMFObjectProperty"))
       (.expr (.lit 0 .i32 .none .dec none)) n = some (m2, n) := by
     unfold writeInitVal evalConstExpr
@@ -368,7 +393,7 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
   refine ⟨m5, blk5, hb5, hk5.trans (hk4.trans (hk3.trans (hk2.trans hk1))), hsz5',
     hal5.trans hal4', fun j hj => hall5 j (hsz5' ▸ hj), htype255, ?_⟩
   unfold writeInitVal
-  simp only [CTy.unqual, tag_AMFObjectProperty, Int64.toInt_zero, Int.toNat_zero]
+  simp only [CTy.unqual, baseProg_tags_eq, tag_AMFObjectProperty, Int64.toInt_zero, Int.toNat_zero]
   unfold writeInitFields
   have hnm1 : nextInitMember baseTags 0 0 [
       ("p_name", avalTy), ("p_type", amfDataTypeTy),
@@ -378,7 +403,7 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
         ("p_type", amfDataTypeTy),
         ("p_vu", .anonUnion [("p_number", .flt .f64), ("p_aval", avalTy), ("p_object", amfObjTy)]),
         ("p_UTCoffset", .typedef "int16_t" (.typedef "__int16_t" (.int .i16)))]) := by cbv
-  rw [hnm1]; simp only [bind, Option.bind, Nat.add_zero]
+  rw [baseProg_tags_eq, hnm1]; simp only [bind, Option.bind, Nat.add_zero]
   have h0 : Int64.ofNat 0 = (0 : Int64) := rfl
   rw [h0, hst1]; dsimp only
   unfold writeInitFields
@@ -389,11 +414,11 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
       some (16, amfDataTypeTy, 20, 0, [
         ("p_vu", .anonUnion [("p_number", .flt .f64), ("p_aval", avalTy), ("p_object", amfObjTy)]),
         ("p_UTCoffset", .typedef "int16_t" (.typedef "__int16_t" (.int .i16)))]) := by cbv
-  rw [hnm2]; simp only [bind, Option.bind, Nat.zero_add]
+  rw [baseProg_tags_eq, hnm2]; simp only [bind, Option.bind, Nat.zero_add]
   have hst2 : writeInitVal baseProg e m2 strBase b (Int64.ofNat 16) amfDataTypeTy
       (.expr (.var "AMF_INVALID")) n = some (m3, n) := by
     unfold writeInitVal evalConstExpr
-    simp only [CTy.stripConst, he_none, enumConst_AMF_INVALID, bind, Option.bind]
+    simp only [CTy.stripConst, he_none, baseProg_tags_eq, enumConst_AMF_INVALID, bind, Option.bind]
     rw [writeVal_int_eq (k := .u32) rfl rfl hb2 hal4_16]
     have hbv : BitVec.ofInt IntKind.u32.bits (BitVec.ofInt 32 255).toInt = (255 : BitVec IntKind.u32.bits) := by decide
     rw [hbv, hw3]; rfl
@@ -404,7 +429,7 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
       ("p_UTCoffset", .typedef "int16_t" (.typedef "__int16_t" (.int .i16)))] =
       some (24, .anonUnion [("p_number", .flt .f64), ("p_aval", avalTy), ("p_object", amfObjTy)], 40, 0, [
         ("p_UTCoffset", .typedef "int16_t" (.typedef "__int16_t" (.int .i16)))]) := by cbv
-  rw [hnm3]; simp only [bind, Option.bind, Nat.zero_add]
+  rw [baseProg_tags_eq, hnm3]; simp only [bind, Option.bind, Nat.zero_add]
   have hst3 : writeInitVal baseProg e m3 strBase b (Int64.ofNat 24)
       (.anonUnion [("p_number", .flt .f64), ("p_aval", avalTy), ("p_object", amfObjTy)])
       (.list [.expr (.lit 0 .i32 .none .dec none)]) n = some (m4, n) := by
@@ -417,7 +442,7 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
   have hnm4 : nextInitMember baseTags 40 0 [
       ("p_UTCoffset", .typedef "int16_t" (.typedef "__int16_t" (.int .i16)))] =
       some (40, .typedef "int16_t" (.typedef "__int16_t" (.int .i16)), 42, 0, []) := by cbv
-  rw [hnm4]; simp only [bind, Option.bind, Nat.zero_add]
+  rw [baseProg_tags_eq, hnm4]; simp only [bind, Option.bind, Nat.zero_add]
   have hst4 : writeInitVal baseProg e m4 strBase b (Int64.ofNat 40)
       (.typedef "int16_t" (.typedef "__int16_t" (.int .i16)))
       (.expr (.lit 0 .i32 .none .dec none)) n = some (m5, n) := by
@@ -431,7 +456,7 @@ private theorem writeInit_amfProp_invalid {e : Env} {m : Mem} {strBase : Nat →
 theorem allocVarInit_avEmpty_some {e : Env} {mem : Mem} {i n : Nat} :
     ∃ r, allocVarInit baseProg e mem (fun _ => 0) (fun _ => 0) i n amfTU_global_AV_empty = some r := by
   rw [allocVarInit.eq_1]
-  simp only [amfTU_global_AV_empty, resolveDeclTy, bind, Option.bind]
+  simp only [amfTU_global_AV_empty, resolveDeclTy, baseProg_tags_eq, bind, Option.bind]
   have hsz : max 1 (sizeofTy baseTags (.const_ avalTy)) = 16 := by cbv
   have hal : max 1 (alignofTy baseTags (.const_ avalTy)) = 8 := by cbv
   rw [hsz, hal]
@@ -449,7 +474,7 @@ theorem allocVarInit_avEmpty_some {e : Env} {mem : Mem} {i n : Nat} :
 theorem allocVarInit_amfObjInvalid_some {e : Env} {mem : Mem} {i n : Nat} :
     ∃ r, allocVarInit baseProg e mem (fun _ => 0) (fun _ => 0) i n amfTU_global_AMFObj_Invalid = some r := by
   rw [allocVarInit.eq_1]
-  simp only [amfTU_global_AMFObj_Invalid, resolveDeclTy, bind, Option.bind]
+  simp only [amfTU_global_AMFObj_Invalid, resolveDeclTy, baseProg_tags_eq, bind, Option.bind]
   have hsz : max 1 (sizeofTy baseTags (.const_ amfObjTy)) = 16 := by cbv
   have hal : max 1 (alignofTy baseTags (.const_ amfObjTy)) = 8 := by cbv
   rw [hsz, hal]
@@ -468,7 +493,7 @@ theorem allocVarInit_amfPropInvalid_some {e : Env} {mem : Mem} {i n : Nat}
     (he_none : e.lookup "AMF_INVALID" = none) :
     ∃ r, allocVarInit baseProg e mem (fun _ => 0) (fun _ => 0) i n amfTU_global_AMFProp_Invalid = some r := by
   rw [allocVarInit.eq_1]
-  simp only [amfTU_global_AMFProp_Invalid, resolveDeclTy, bind, Option.bind]
+  simp only [amfTU_global_AMFProp_Invalid, resolveDeclTy, baseProg_tags_eq, bind, Option.bind]
   have hsz : max 1 (sizeofTy baseTags (.const_ amfPropTy)) = 48 := by cbv
   have hal : max 1 (alignofTy baseTags (.const_ amfPropTy)) = 8 := by cbv
   rw [hsz, hal]
@@ -489,7 +514,7 @@ theorem allocVarInit_amfPropInvalid_prop {e : Env} {mem : Mem} {base strBase : N
       blk.size = 48 ∧ blk.align = 8 ∧ (∀ j < 48, ∃ u, blk.bytes j = .byte u) ∧
       ((List.range 4).map (fun j => blk.bytes (16 + j)) = Mem.encodeInt .u32 255) := by
   rw [allocVarInit.eq_1] at ha
-  simp only [amfTU_global_AMFProp_Invalid, resolveDeclTy, bind, Option.bind] at ha
+  simp only [amfTU_global_AMFProp_Invalid, resolveDeclTy, baseProg_tags_eq, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy baseTags (.const_ amfPropTy)) = 48 := by cbv
   have hal : max 1 (alignofTy baseTags (.const_ amfPropTy)) = 8 := by cbv
   rw [hsz, hal] at ha
@@ -559,7 +584,7 @@ theorem allocVarInit_amfObjInvalid_prop {e : Env} {mem : Mem} {base strBase : Na
       blk.size = 16 ∧ blk.align = 8 ∧
       mm.readBytes bid 0 16 = some (Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0) ++ Mem.encodeNull) := by
   rw [allocVarInit.eq_1] at ha
-  simp only [amfTU_global_AMFObj_Invalid, resolveDeclTy, bind, Option.bind] at ha
+  simp only [amfTU_global_AMFObj_Invalid, resolveDeclTy, baseProg_tags_eq, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy baseTags (.const_ amfObjTy)) = 16 := by cbv
   have hal : max 1 (alignofTy baseTags (.const_ amfObjTy)) = 8 := by cbv
   rw [hsz, hal] at ha
@@ -599,7 +624,7 @@ theorem allocVarInit_avEmpty_prop {e : Env} {mem : Mem} {base strBase : Nat → 
       blk.size = 16 ∧ blk.align = 8 ∧
       mm.readBytes bid 0 16 = some (Mem.encodeNull ++ Mem.encodeInt .i32 0 ++ List.replicate 4 (.byte 0)) := by
   rw [allocVarInit.eq_1] at ha
-  simp only [amfTU_global_AV_empty, resolveDeclTy, bind, Option.bind] at ha
+  simp only [amfTU_global_AV_empty, resolveDeclTy, baseProg_tags_eq, bind, Option.bind] at ha
   have hsz : max 1 (sizeofTy baseTags (.const_ avalTy)) = 16 := by cbv
   have hal : max 1 (alignofTy baseTags (.const_ avalTy)) = 8 := by cbv
   rw [hsz, hal] at ha
@@ -639,8 +664,7 @@ def AmfInit (prog : Prog) (env : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   prog.fnProtos = baseProg.fnProtos ∧
   (∀ fn, prog.fnStatics fn = []) ∧
   os0.errnoBlk = 0 ∧
-  (∀ k, k ∉ ["errno", "RTMP_debuglevel", "neednl", "fmsg", "cb", "levels", "hexdig",
-      "AMFProp_Invalid", "AMFObj_Invalid", "AV_empty"] → env.lookup k = none) ∧
+  (∀ k, k ∉ allGlobalNames → env.lookup k = none) ∧
   (∃ b_pi blk_pi,
     b_pi ≠ 0 ∧ env.lookup "AMFProp_Invalid" = some (b_pi, .const_ amfPropTy) ∧
     m0.blocks b_pi = some blk_pi ∧ blk_pi.kind = .global ∧ blk_pi.perm = .ro ∧

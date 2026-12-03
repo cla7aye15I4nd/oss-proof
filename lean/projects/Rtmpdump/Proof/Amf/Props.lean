@@ -26,45 +26,65 @@ open Rtmpdump.Spec Rtmpdump.Amf Rtmpdump.External.Strings Rtmpdump.Proof.Amf
 
 /-! ## 1. Reusable Program, Layout, Step Combinators & Direct-Bridge Helpers -/
 
-theorem fn_AMFProp_GetType : baseProg.fns "AMFProp_GetType" = some amfTU_fn_AMFProp_GetType := by cbv
+theorem fn_AMFProp_GetType : baseProg.fns "AMFProp_GetType" = some amfTU_fn_AMFProp_GetType := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_GetType : baseProg.fnProtos "AMFProp_GetType" =
-    some (amfTU_fn_AMFProp_GetType.retTy, amfTU_fn_AMFProp_GetType.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_GetType.retTy, amfTU_fn_AMFProp_GetType.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_IsValid : baseProg.fns "AMFProp_IsValid" = some amfTU_fn_AMFProp_IsValid := by cbv
+theorem fn_AMFProp_IsValid : baseProg.fns "AMFProp_IsValid" = some amfTU_fn_AMFProp_IsValid := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_IsValid : baseProg.fnProtos "AMFProp_IsValid" =
-    some (amfTU_fn_AMFProp_IsValid.retTy, amfTU_fn_AMFProp_IsValid.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_IsValid.retTy, amfTU_fn_AMFProp_IsValid.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_GetNumber : baseProg.fns "AMFProp_GetNumber" = some amfTU_fn_AMFProp_GetNumber := by cbv
+theorem fn_AMFProp_GetNumber : baseProg.fns "AMFProp_GetNumber" = some amfTU_fn_AMFProp_GetNumber := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_GetNumber : baseProg.fnProtos "AMFProp_GetNumber" =
-    some (amfTU_fn_AMFProp_GetNumber.retTy, amfTU_fn_AMFProp_GetNumber.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_GetNumber.retTy, amfTU_fn_AMFProp_GetNumber.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_GetBoolean : baseProg.fns "AMFProp_GetBoolean" = some amfTU_fn_AMFProp_GetBoolean := by cbv
+theorem fn_AMFProp_GetBoolean : baseProg.fns "AMFProp_GetBoolean" = some amfTU_fn_AMFProp_GetBoolean := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_GetBoolean : baseProg.fnProtos "AMFProp_GetBoolean" =
-    some (amfTU_fn_AMFProp_GetBoolean.retTy, amfTU_fn_AMFProp_GetBoolean.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_GetBoolean.retTy, amfTU_fn_AMFProp_GetBoolean.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_GetName : baseProg.fns "AMFProp_GetName" = some amfTU_fn_AMFProp_GetName := by cbv
+theorem fn_AMFProp_GetName : baseProg.fns "AMFProp_GetName" = some amfTU_fn_AMFProp_GetName := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_GetName : baseProg.fnProtos "AMFProp_GetName" =
-    some (amfTU_fn_AMFProp_GetName.retTy, amfTU_fn_AMFProp_GetName.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_GetName.retTy, amfTU_fn_AMFProp_GetName.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_SetName : baseProg.fns "AMFProp_SetName" = some amfTU_fn_AMFProp_SetName := by cbv
+theorem fn_AMFProp_SetName : baseProg.fns "AMFProp_SetName" = some amfTU_fn_AMFProp_SetName := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_SetName : baseProg.fnProtos "AMFProp_SetName" =
-    some (amfTU_fn_AMFProp_SetName.retTy, amfTU_fn_AMFProp_SetName.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_SetName.retTy, amfTU_fn_AMFProp_SetName.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_GetString : baseProg.fns "AMFProp_GetString" = some amfTU_fn_AMFProp_GetString := by cbv
+theorem fn_AMFProp_GetString : baseProg.fns "AMFProp_GetString" = some amfTU_fn_AMFProp_GetString := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_GetString : baseProg.fnProtos "AMFProp_GetString" =
-    some (amfTU_fn_AMFProp_GetString.retTy, amfTU_fn_AMFProp_GetString.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_GetString.retTy, amfTU_fn_AMFProp_GetString.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMFProp_GetObject : baseProg.fns "AMFProp_GetObject" = some amfTU_fn_AMFProp_GetObject := by cbv
+theorem fn_AMFProp_GetObject : baseProg.fns "AMFProp_GetObject" = some amfTU_fn_AMFProp_GetObject := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMFProp_GetObject : baseProg.fnProtos "AMFProp_GetObject" =
-    some (amfTU_fn_AMFProp_GetObject.retTy, amfTU_fn_AMFProp_GetObject.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMFProp_GetObject.retTy, amfTU_fn_AMFProp_GetObject.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF_CountProp : baseProg.fns "AMF_CountProp" = some amfTU_fn_AMF_CountProp := by cbv
+theorem fn_AMF_CountProp : baseProg.fns "AMF_CountProp" = some amfTU_fn_AMF_CountProp := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF_CountProp : baseProg.fnProtos "AMF_CountProp" =
-    some (amfTU_fn_AMF_CountProp.retTy, amfTU_fn_AMF_CountProp.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF_CountProp.retTy, amfTU_fn_AMF_CountProp.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
-theorem fn_AMF3CD_GetProp : baseProg.fns "AMF3CD_GetProp" = some amfTU_fn_AMF3CD_GetProp := by cbv
+theorem fn_AMF3CD_GetProp : baseProg.fns "AMF3CD_GetProp" = some amfTU_fn_AMF3CD_GetProp := by
+  dsimp only [baseProg, progOfTUs]; cbv
 theorem proto_AMF3CD_GetProp : baseProg.fnProtos "AMF3CD_GetProp" =
-    some (amfTU_fn_AMF3CD_GetProp.retTy, amfTU_fn_AMF3CD_GetProp.params.map (·.ty), false) := by cbv
+    some (amfTU_fn_AMF3CD_GetProp.retTy, amfTU_fn_AMF3CD_GetProp.params.map (·.ty), false) := by
+  dsimp only [baseProg, progOfTUs]; cbv
 
 abbrev pvuUnionTy : CTy :=
   .anonUnion [("p_number", .flt .f64), ("p_aval", avalTy), ("p_object", amfObjTy)]
