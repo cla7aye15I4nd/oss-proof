@@ -700,7 +700,7 @@ private theorem stepDet_classify {prog : Prog} {cfg : PointerConfig}
             rename_i v ty
             cases v <;> (dsimp only at hd; cases hd; exact .callArgF)
           | unaryF _ | binLhsF _ _ | binRhsF _ _ _ | logAndF _ | logAndEndF | logOrF _ | logOrEndF
-          | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ | indexIdxF _ _ _
+          | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ _ | indexIdxF _ _ _ _
           | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _
           | compInitF _ _ _ _ _ =>
             unfold stepDet at hd; dsimp only at hd

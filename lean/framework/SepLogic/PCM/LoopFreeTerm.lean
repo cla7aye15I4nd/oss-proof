@@ -67,7 +67,7 @@ end
 
 def frameOk (ok : String → Bool) : ExprFrame → Bool
   | .binLhsF _ r | .logAndF r | .logOrF r | .commaF r
-  | .indexBaseF _ r | .assignLhsF _ r => exprOk ok r
+  | .indexBaseF _ r _ | .assignLhsF _ r => exprOk ok r
   | .condF t f => exprOk ok t && exprOk ok f
   | .callFnF _ | .compInitF _ _ _ _ _ => false
   | .callArgF sym _ _ rest => ok sym && exprsOk ok rest
@@ -141,7 +141,7 @@ end
 
 def frameWt : ExprFrame → Nat
   | .binLhsF _ r | .logAndF r | .logOrF r
-  | .indexBaseF _ r | .assignLhsF _ r => exprWt r + 3
+  | .indexBaseF _ r _ | .assignLhsF _ r => exprWt r + 3
   | .condF t f => max (exprWt t) (exprWt f) + 2
   | .commaF r => exprWt r + 2
   | .callFnF args => exprsWt args + 3
@@ -801,7 +801,7 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
           simp only [stepExprPure, Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
         | _ => simp [stepExprPure] at h
-      | indexBaseF w idx =>
+      | indexBaseF w idx bound =>
         simp only [esOk, framesOk, frameOk, Bool.and_eq_true] at hes
         cases rv with
         | rval _ _ =>
@@ -810,7 +810,7 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
           exact ⟨by simp only [esWt, framesWt, frameWt]; omega,
             esOk_eval_cons (fun _ hc => by cases hc) hes.1 rfl hes.2⟩
         | _ => simp [stepExprPure] at h
-      | indexIdxF w p pty =>
+      | indexIdxF w p pty bound =>
         simp only [esOk, framesOk, frameOk, Bool.and_eq_true] at hes
         cases rv with
         | rval iv _ =>
@@ -822,7 +822,8 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
             | none => simp [hi] at h
             | some pk =>
               simp only [hi] at h
-              cases ha : evalPtrAdd cfg prog.tags m p el pk.2 with
+              cases ha : evalSubscript cfg prog.tags m p el pk.2 bound
+                  (subscriptAddress w rest) with
               | none => simp [ha] at h
               | some q =>
                 simp only [ha] at h
