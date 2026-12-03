@@ -405,13 +405,15 @@ noncomputable def dmFrozenSpecOfBody {prog : Prog} {ext : ExtHandler} (fn : FnDe
         intro s fnTy ptys argVals args fs ctx env blks m os k Q hd shape params hco hpre hcont
         exact dm_call_aux (post := post) (WPRules.wpTerm prog zlibPointerConfig ext)
           WPTerm.of_call_internal
-          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3) hd (Sem.internalContractOK.compatible cert shape params) hco hcont
+          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3)
+          hd (Sem.internalContractOK.compatible cert shape params) hco hcont
           (fun hr hk => hbody m os args hpre DMW.term Q _ _ _ _ _ hr hk)
       sound_safe := by
         intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd shape params hco hpre hcont
         exact dm_call_aux (post := post) (WPRules.safeUntil prog zlibPointerConfig ext R)
           SafeUntil.of_call_internal
-          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3) hd (Sem.internalContractOK.compatible cert shape params) hco hcont
+          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3)
+          hd (Sem.internalContractOK.compatible cert shape params) hco hcont
           (fun hr hk => hbody m os args hpre (DMW.safe R) Q _ _ _ _ _ hr hk) }
     sym_eq := rfl
     paramTys_eq := rfl

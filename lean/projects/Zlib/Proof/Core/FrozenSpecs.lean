@@ -450,7 +450,8 @@ theorem FrozenCallSafeSpec.toZlibCallSafeSpec {prog : Prog} {cfg : PointerConfig
     (hbud : ∀ m os args ret m' os', Pre m os args → Post m os args ret m' os' →
       os.readBudget.isSome = true → os'.readBudget.isSome = true)
     (hvt : ∀ m os args, Pre m os args →
-      args.length = fn.params.length ∧ ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2) :
+      args.length = fn.params.length ∧ ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post := by
   have hfn' : prog.fns c.spec.sym = some fn := c.sym_eq ▸ hfn
   have hvar' : c.spec.variadic = false ∧ fn.variadic = false := ⟨c.variadic_eq.trans hvar, hvar⟩
@@ -477,7 +478,8 @@ theorem FrozenCallSafeSpec.toZlibCallSafeSpec_of_norm {prog : Prog} {cfg : Point
       ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2 ∨ ∃ inner, pv.1.ty.unqual = .ptr inner)
     (hpre_norm : ∀ m os args, Pre m os args → Pre m os (List.zipWith normZeroPtrArg fn.params args))
     (hpost_norm : ∀ m os args ret m' os', Pre m os args →
-      Post m os (List.zipWith normZeroPtrArg fn.params args) ret m' os' → Post m os args ret m' os') :
+      Post m os (List.zipWith normZeroPtrArg fn.params args) ret m' os' → Post m os args ret m' os')
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post := by
   have hfn' : prog.fns c.spec.sym = some fn := c.sym_eq ▸ hfn
   have hvar' : c.spec.variadic = false ∧ fn.variadic = false := ⟨c.variadic_eq.trans hvar, hvar⟩
