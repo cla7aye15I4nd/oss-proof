@@ -1,6 +1,7 @@
 import SepLogic.PCM.AutoPCM
 import SepLogic.PCM.AutoCall
 import SepLogic.PCM.AutoStepExt
+import SepLogic.PCM.AutoBitField
 import SepLogic.PCM.Segment
 
 /-!
@@ -39,7 +40,7 @@ its paths:
   signed `*`, `/`, `<<` is defined when that follows from a branch guard or from the
   precondition (`AutoArith.lean`), steps over a call when the context holds the callee's
   theorem (`AutoCall.lean`), steps members of struct lvalues and `_Bool` objects
-  (`AutoStepExt.lean`), and closes the side goals of a postcondition that keeps nothing or
+  (`AutoStepExt.lean`) and bit-field members (`AutoBitField.lean`), and closes the side goals of a postcondition that keeps nothing or
   hands a written cell back without its value. `pcm_explore` is `pcm_run` that goes on past an
   arithmetic operation it cannot show defined and reports the condition it needs.
 - **Same goals as `pcm_steps`.** The goals a run leaves open come in the order a path-by-path
@@ -886,7 +887,8 @@ structure BigConfig extends JoinConfig where
   left open and reported with the condition (`need=`). -/
   explore : Bool := false
   /-- Try `pcm_step_ext` (`AutoStepExt.lean`: a member of a struct lvalue, a `_Bool` object)
-  before `pcm_step`. -/
+  before `pcm_step`, and `pcm_step_bits` (`AutoBitField.lean`: a bit-field member) after
+  it. -/
   ext : Bool := false
   /-- At a call whose arguments are evaluated, try `pcm_call_step`, which uses the callee's
   theorem `PCMFnValid … "f" S` when the context holds one. -/
@@ -962,6 +964,9 @@ def tryStep (g : MVarId) (prune : Bool := false) (arith : Bool := false)
     let mut alts : List (TacticM (TSyntax `tactic) × String) := []
     if ext then alts := alts ++ [(`(tactic| pcm_step_ext), "pcm_step_ext")]
     alts := alts ++ [(`(tactic| pcm_step), "pcm_step")]
+    -- a bit-field member: the stepper has no rule there; after it, so that the reads of
+    -- other members do not pay for the test
+    if ext then alts := alts ++ [(`(tactic| pcm_step_bits), "pcm_step_bits")]
     if arith then alts := alts ++ [(`(tactic| pcm_arith_step), "pcm_arith_step")]
     if call then alts := alts ++ [(`(tactic| pcm_call_step), "pcm_call_step")]
     if explore then alts := alts ++ [(`(tactic| pcm_arith_split), "pcm_arith_split")]

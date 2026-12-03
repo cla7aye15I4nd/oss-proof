@@ -51,9 +51,12 @@ A `_Bool` object (a field, or the target of a `_Bool *`) is a cell of type `.int
 value, where it is read, is assumed to be 0 or 1 (`v.toNat ≤ 1`): the atoms hold scalars, and
 `_Bool` is not a scalar kind (`AutoStepExt.lean`).
 
+A bit-field member within one byte is that byte, a cell of type `.int .u8` (`AutoBitField.lean`);
+the bit-fields of one byte are one cell.
+
 Not handled (the inference stops there): calls, loops, `_Bool` parameters
-(`PCMBodyValid.enter` needs every parameter scalar), bit-field members, non-scalar cells (a
-whole struct or array), an index that is not a literal, a pointer that is computed or merged at
+(`PCMBodyValid.enter` needs every parameter scalar), bit-field members that are not within one
+byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index that is not a literal, a pointer that is computed or merged at
 a join before it is dereferenced, and every side condition the single-step engine cannot
 discharge by itself.
 -/
@@ -176,6 +179,13 @@ partial def ctySrc : C99.CTy → String
 where
   fieldsSrc (fs : List (String × C99.CTy)) : String :=
     "[" ++ ", ".intercalate (fs.map fun (n, t) => s!"({n.quote}, {ctySrc t})") ++ "]"
+
+/-- A `_Bool` or a bit-field: not of a scalar kind, owned as the byte that holds it
+(`AutoStepExt.lean`, `AutoBitField.lean`). -/
+def isByteOwned (ty : C99.CTy) : Bool :=
+  match C99.CTy.unqual ty with
+  | .bool | .bitField .. => true
+  | _ => false
 
 /-- The integer kind a value of this type is stored as, if it is an integer. -/
 def intKindOf? (ty : C99.CTy) : Option Machine.IntKind :=
@@ -632,21 +642,21 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
       cells := cells.push (d, k, cty, m.head)
     return some (err, cells)
-  let some (_, extCells) ← watched (← `(tactic| pcm_step_ext))
+  let some (_, extCells) ← watched (← `(tactic| first | pcm_step_ext | pcm_step_bits))
     | return { res with stepError := "the step succeeded when retried" }
   let some (err, stepCells) ← watched (← `(tactic| pcm_step))
     | return { res with stepError := "the step succeeded when retried" }
   -- `pcm_step` asks for a cell with the declared type of the object, so its requests are the
-  -- ones to follow. An alternative of `pcm_step_ext` that does not apply may have asked for a
-  -- byte before it failed: its requests count where `pcm_step` asks for a `_Bool` (which
-  -- only `pcm_step_ext` reads and writes), and where `pcm_step` asks for nothing.
-  let isBoolTy (t : C99.CTy) : Bool := C99.CTy.unqual t matches .bool
+  -- ones to follow. An alternative of an extension that does not apply may have asked for a
+  -- byte before it failed: the extensions' requests count where `pcm_step` asks for a `_Bool`
+  -- or a bit-field (which only they read and write), and where `pcm_step` asks for nothing.
   let mut cells : Array (Nat × Nat × C99.CTy × Name) := #[]
   if stepCells.isEmpty then cells := extCells
   else
     for c in stepCells do
-      if isBoolTy c.2.2.1 then
-        cells := cells ++ extCells.filter fun e => e.1 == c.1 && e.2.1 == c.2.1 && !isBoolTy e.2.2.1
+      if isByteOwned c.2.2.1 then
+        cells := cells ++ extCells.filter fun e =>
+          e.1 == c.1 && e.2.1 == c.2.1 && !isByteOwned e.2.2.1
       cells := cells.push c
   return { res with stepError := err, cells }
 
@@ -746,18 +756,21 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
               nodes := fp.nodes.push (.pointee ci)
               cells := fp.cells.set! ci { c with pointee := some d } }
     return .error (classify st)
-  -- A `_Bool` object is owned as its byte. The rules for `_Bool` ask for the byte, the
-  -- general rules for a cell of type `_Bool` that no atom can be: such a miss says that the
-  -- object is a `_Bool`, and counts as a request only when it is the only one.
+  -- A `_Bool` object and a bit-field within one byte are owned as that byte. Their rules ask
+  -- for the byte, the general rules for a cell of the declared type that no atom can be: such
+  -- a miss says what the object is, and counts as a request only when it is the only one.
   let isBoolTy (t : C99.CTy) : Bool := C99.CTy.unqual t matches .bool
   let boolAt (i k : Nat) : Bool := st.cells.any fun (i', k', t, _) => i' == i && k' == k && isBoolTy t
-  let bytes := st.cells.filter fun (_, _, t, _) => !isBoolTy t
+  let bytes := st.cells.filter fun (_, _, t, _) => !isByteOwned t
   let found := if bytes.isEmpty then st.cells else bytes
   if let some (i, k, cty, _) := found[0]? then
-    if let .bitField .. := C99.CTy.unqual cty then
-      return .error s!"bit-field member (offset {k} of node {i}): the cell atoms hold scalars only"
+    if let .bitField _ w sh := C99.CTy.unqual cty then
+      if sh + w > 8 then
+        return .error s!"bit-field member (offset {k} of node {i}): not within one byte"
     let isBool := boolAt i k
-    let cty := if isBoolTy cty then C99.CTy.int .u8 else cty
+    -- the byte of a bit-field is read by every store into it: never a cell without value
+    let isBits := C99.CTy.unqual cty matches .bitField ..
+    let cty := if isByteOwned cty then C99.CTy.int .u8 else cty
     if C99.Logic.scalarKind? cty matches none then
       return .error s!"cell of non-scalar type {ctySrc cty} (offset {k} of node {i})"
     let heads := (found.filter fun (i', k', _, _) => i' == i && k' == k).map (·.2.2.2)
@@ -780,7 +793,7 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
     | none =>
       let mode :=
         if heads.contains ``SepLogic.PCM.PointsTo then Mode.read
-        else if heads.contains ``SepLogic.PCM.PointsToAny then Mode.any
+        else if heads.contains ``SepLogic.PCM.PointsToAny && !isBits then Mode.any
         else Mode.rw
       return .ok { fp with cells := fp.cells.push { node := i, off := k, ty := cty, mode, isBool } }
   -- a layout fact
@@ -789,10 +802,11 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
       -- a member read as a value: its cell, unless the member is an array (which decays)
       if let some (d, k) := st.memberRead? then
         if !(C99.CTy.unqual l.fty matches .array ..) then
-          if let .bitField .. := C99.CTy.unqual l.fty then
-            return .error s!"bit-field member (offset {k + l.off} of node {d}): the cell atoms hold scalars only"
+          if let .bitField _ w sh := C99.CTy.unqual l.fty then
+            if sh + w > 8 then
+              return .error s!"bit-field member (offset {k + l.off} of node {d}): not within one byte"
           let isBool := C99.CTy.unqual l.fty matches .bool
-          let fty := if isBool then C99.CTy.int .u8 else l.fty
+          let fty := if isByteOwned l.fty then C99.CTy.int .u8 else l.fty
           if C99.Logic.scalarKind? fty matches none then
             return .error s!"cell of non-scalar type {ctySrc l.fty} (offset {k + l.off} of node {d})"
           match fp.cells.findIdx? (fun c => c.node == d && c.off == k + l.off) with

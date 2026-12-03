@@ -23,9 +23,9 @@ calls it only where `pcm_step` fails:
    `_Bool` as that byte and is undefined on any other value). Reads through `p->f`, `s.f`, `*p`
    and writes through any lvalue of type `_Bool` are stepped by the `*_bool` lemmas below.
 Not covered: `_Bool` parameters (`pcm_enter` needs every parameter to be of a scalar kind),
-a struct-typed local accessed member by member (its slot is one object), bit-fields (a
-bit-field is not of a scalar kind, so no atom holds one), `sizeof` of an expression, and an
-index that is not a literal.
+a struct-typed local accessed member by member (its slot is one object), `sizeof` of an
+expression, and an index that is not a literal. Bit-field members are stepped by
+`pcm_step_bits` (`AutoBitField.lean`).
 -/
 
 namespace SepLogic.PCM

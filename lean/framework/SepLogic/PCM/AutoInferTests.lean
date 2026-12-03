@@ -24,10 +24,13 @@ A small translation unit, and for each of its functions the output of `pcm_infer
   `p->in.x = v`), whose cell is at the sum of the two offsets;
 - `is_on`, `set_on`, `both_on`, `flip`: `_Bool` objects (fields and the target of a
   `_Bool *`), owned as bytes that hold 0 or 1 where they are read;
+- `bit_get`, `bit_set`, `bit_copy`, `bits_inner`: bit-field members within one byte, read,
+  stored to, and reached through a struct member; the bit-fields of a byte are one cell;
 
 and functions the inference must give up on, with the position it gives up at: a call
 (`call_ext`), a `_Bool` parameter (`flag_of`), a pointer merged at a join before it is
-dereferenced (`pick_a`), and an arithmetic step that may overflow (`bump_b`).
+dereferenced (`pick_a`), an arithmetic step that may overflow (`bump_b`), and a bit-field
+that is not within one byte (`wide_get`).
 -/
 
 set_option maxRecDepth 100000
@@ -59,6 +62,18 @@ c_struct flag_s {
   int n;
   _Bool on;
   _Bool seen;
+};
+
+c_struct bits_s {
+  unsigned int ready : 1;
+  unsigned int mode : 3;
+  unsigned int wide : 12;
+  int n;
+};
+
+c_struct holder_s {
+  int tag;
+  struct bits_s bits;
 };
 
 c_proto int ext_fn(int x);
@@ -174,6 +189,28 @@ c_fn int both_on(const struct flag_s * p) {
 
 c_fn void flip(_Bool * b) {
   *b = !*b;
+}
+
+c_fn unsigned int bit_get(const struct bits_s * p) {
+  return p->mode;
+}
+
+c_fn void bit_set(struct bits_s * p) {
+  p->ready = 1;
+}
+
+c_fn void bit_copy(struct bits_s * p, const struct bits_s * r) {
+  if (r->ready)
+    p->mode = r->mode;
+}
+
+c_fn int bits_inner(struct holder_s * h) {
+  h->bits.ready = 0;
+  return h->bits.mode;
+}
+
+c_fn unsigned int wide_get(const struct bits_s * p) {
+  return p->wide;
 }
 
 c_fn int flag_of(_Bool f) {
@@ -1808,6 +1845,326 @@ end
 #print axioms flip_inferred
 
 /--
+info: PCM_INFERRED fn=bit_get atoms=1 runs=3
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bit_get`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bit_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy
+  ghost := BlockId × Nat × Frac × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy rv⌝
+
+theorem bit_get_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    PCMBodyValid prog cfg ext n "bit_get" SepLogic.PCM.AutoInferTests.testTU_fn_bit_get (bit_get_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_bit_get
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bit_get`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bit_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy
+  ghost := BlockId × Nat × Frac × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy rv⌝
+
+theorem bit_get_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    PCMBodyValid prog cfg ext n "bit_get" SepLogic.PCM.AutoInferTests.testTU_fn_bit_get (bit_get_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.bit_get_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bit_get_inferred
+
+/--
+info: PCM_INFERRED fn=bit_set atoms=1 runs=3
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bit_set`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bit_set_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy
+  ghost := BlockId × Nat × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy rv⌝
+
+theorem bit_set_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0))) :
+    PCMBodyValid prog cfg ext n "bit_set" SepLogic.PCM.AutoInferTests.testTU_fn_bit_set (bit_set_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_bit_set
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bit_set`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bit_set_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy
+  ghost := BlockId × Nat × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy rv⌝
+
+theorem bit_set_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0))) :
+    PCMBodyValid prog cfg ext n "bit_set" SepLogic.PCM.AutoInferTests.testTU_fn_bit_set (bit_set_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.bit_set_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bit_set_inferred
+
+/--
+info: PCM_INFERRED fn=bit_copy atoms=2 runs=5
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bit_copy`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bit_copy_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy
+  ghost := BlockId × Nat × BlockId × Nat × Frac × BitVec 8 × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2.2.2.2.1) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy rv⌝
+
+theorem bit_copy_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
+    (hfl1 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    PCMBodyValid prog cfg ext n "bit_copy" SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy (bit_copy_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, b1, o1, q, v1, v0⟩
+  have ⟨⟨heq, _hlim0, _hlim1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  subst _ha1
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_bit_copy
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bit_copy`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bit_copy_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy
+  ghost := BlockId × Nat × BlockId × Nat × Frac × BitVec 8 × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2.2.2.2.1) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy rv⌝
+
+theorem bit_copy_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
+    (hfl1 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    PCMBodyValid prog cfg ext n "bit_copy" SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy (bit_copy_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, b1, o1, q, v1, v0⟩
+  have ⟨⟨heq, _hlim0, _hlim1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  subst _ha1
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.bit_copy_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bit_copy_inferred
+
+/--
+info: PCM_INFERRED fn=bits_inner atoms=1 runs=6
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bits_inner`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy
+  ghost := BlockId × Nat × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 4) (.int .u8) (.int .u8 g.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy rv⌝
+
+theorem bits_inner_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "holder_s") "bits" = some (4, (.structTy "bits_s")))
+    (hfl1 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
+    (hfl2 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    PCMBodyValid prog cfg ext n "bits_inner" SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner (bits_inner_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_bits_inner
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `bits_inner`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy
+  ghost := BlockId × Nat × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit⌝ ∗
+    PointsToRW tags g.1 (g.2.1 + 4) (.int .u8) (.int .u8 g.2.2)
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy rv⌝
+
+theorem bits_inner_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "holder_s") "bits" = some (4, (.structTy "bits_s")))
+    (hfl1 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
+    (hfl2 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    PCMBodyValid prog cfg ext n "bits_inner" SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner (bits_inner_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.bits_inner_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bits_inner_inferred
+
+/--
 info: PCM_INFER_FAILED fn=call_ext at=expr eval var under callFnF reason=call: Tactic `assumption` failed prog : C99.Prog cfg : C99.PointerConfig
 -/
 #guard_msgs in
@@ -1830,5 +2187,11 @@ info: PCM_INFER_FAILED fn=bump_b at=expr ret under binRhsF reason=step failed: t
 -/
 #guard_msgs in
 pcm_infer_fn testTU_fn_bump_b
+
+/--
+info: PCM_INFER_FAILED fn=wide_get at=expr ret under arrowF reason=bit-field member (offset 0 of node 0): not within one byte
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_wide_get
 
 end SepLogic.PCM.AutoInferTests
