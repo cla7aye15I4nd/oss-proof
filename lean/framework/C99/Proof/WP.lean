@@ -355,6 +355,12 @@ theorem WPTerm.of_localDecl_some {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     rw [hd] at hd'
     cases hd'
 
+theorem _root_.C99.Sem.coerceInternalArgs_eq_some {m fnTy fn argVals coerced} :
+    coerceInternalArgs m fnTy fn argVals = some coerced ↔
+    internalCallCompatible fnTy fn = true ∧
+      coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced := by
+  cases h : internalCallCompatible fnTy fn <;> simp [coerceInternalArgs, h]
+
 theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {s : RunState}
     {sym : String} {fnTy : CTy} {fn : FnDef} {argVals : List (Val × CTy)} {coerced : List Val}
@@ -362,6 +368,7 @@ theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     {m : Mem} {os : OSState} {k : Cont}
     (hd : stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hcoerce : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hwit : ∃ callEnv0 callBlks0 m0',
       pushCallParams prog.tags m (fun _ => 0) 0
@@ -374,9 +381,10 @@ theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
       WPTerm prog cfg ext Q
         (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k))) :
     WPTerm prog cfg ext Q s := by
+  have prepared := coerceInternalArgs_eq_some.mpr ⟨hsig, hcoerce⟩
   obtain ⟨callEnv0, callBlks0, m0', hpush0⟩ := hwit
   refine .step (not_isUB_of_stepDet_some hd)
-    ⟨_, .call_internal hd hfn hcoerce hpush0⟩ ?_
+    ⟨_, .call_internal hd hfn prepared hpush0⟩ ?_
   intro s' hstep
   cases hstep with
   | call_internal hd' hfn' hcoerce' hpush' =>
@@ -384,7 +392,7 @@ theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     cases hd'
     rw [hfn] at hfn'
     cases hfn'
-    rw [hcoerce] at hcoerce'
+    rw [prepared] at hcoerce'
     cases hcoerce'
     exact hw _ _ _ _ hpush'
   | call_internal_ub hd' hfn' hbad =>
@@ -392,7 +400,7 @@ theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     cases hd'
     rw [hfn] at hfn'
     cases hfn'
-    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' hcoerce hpush0)
+    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' prepared hpush0)
   | call_ext hd' hnfn' | call_ext_ub hd' hnfn' =>
     rw [hd] at hd'
     cases hd'

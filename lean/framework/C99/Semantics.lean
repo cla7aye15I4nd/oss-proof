@@ -118,6 +118,75 @@ def coerceCallArgs (m : Mem) (paramTys : List CTy) (variadic : Bool) (args : Lis
     guard (args.length == paramTys.length)
     (paramTys.zip args).mapM fun (pty, (v, _)) => castVal m pty v
 
+mutual
+private def typeDepth : CTy → Nat
+  | .typedef _ t | .aligned _ t | .const_ t | .atomic t | .ptr t | .array t _
+  | .bitField t _ _ | .vector t _ => 1 + typeDepth t
+  | .fnPtr r ps _ => 1 + max (typeDepth r) (paramDepth ps)
+  | .anonStruct fs | .anonUnion fs => 1 + fieldDepths fs
+  | _ => 1
+private def paramDepth : List CTy → Nat
+  | [] => 0 | t :: ts => max (typeDepth t) (paramDepth ts)
+private def fieldDepths : List (String × CTy) → Nat
+  | [] => 0 | f :: fs => max (fieldDepth f) (fieldDepths fs)
+private def fieldDepth : String × CTy → Nat | (_, t) => typeDepth t
+end
+
+private def signatureHead : CTy → CTy
+  | .typedef n (.anonStruct fs) => .typedef n (.anonStruct fs)
+  | .typedef n (.anonUnion fs) => .typedef n (.anonUnion fs)
+  | .typedef _ t | .aligned _ t => signatureHead t
+  | .const_ t => match signatureHead t with
+    | .array e len => .array (.const_ e) len | .const_ u => .const_ u | u => .const_ u
+  | t => t
+
+/-- Compare parameter types after array adjustment and removal of top-level qualifiers.
+Qualifiers below a pointer and nested callback prototypes are significant. Anonymous aggregates
+require the same typedef and compatible fields. -/
+private def compatibleType : Nat → Bool → CTy → CTy → Bool
+  | 0, _, _, _ => false
+  | n+1, param, a, b =>
+    let cmp := compatibleType n
+    let a := signatureHead a
+    let b := signatureHead b
+    match a, b with
+    | .typedef x (.anonStruct fs), .typedef y (.anonStruct gs)
+    | .typedef x (.anonUnion fs), .typedef y (.anonUnion gs) =>
+      x == y && fs.length == gs.length && (fs.zip gs).all (fun (f, g) => f.1 == g.1 && cmp false f.2 g.2)
+    | .const_ t, .const_ u => cmp param t u
+    | .atomic t, .atomic u => cmp param t u
+    | .const_ t, _ | .atomic t, _ => param && cmp true t b
+    | _, .const_ u | _, .atomic u => param && cmp true a u
+    | .array t l, .array u k => (param || l.isNone || k.isNone || l == k) && cmp false t u
+    | .array t _, .ptr u | .ptr t, .array u _ => param && cmp false t u
+    | .ptr t, .ptr u => cmp false t u
+    | .fnPtr r ps v, .fnPtr s qs w =>
+      v == w && cmp false r s && ps.length == qs.length && (ps.zip qs).all (fun (p, q) => cmp true p q)
+    | .enumTy _ unsigned, .int k | .int k, .enumTy _ unsigned => k == (if unsigned then .u32 else .i32)
+    | .bitField t w i, .bitField u x j => w == x && i == j && cmp false t u
+    | .vector t l, .vector u k => l == k && cmp false t u
+    | .void, .void | .bool, .bool | .vaList, .vaList => true
+    | .int k, .int l => k == l
+    | .flt k, .flt l => k == l
+    | .structTy t, .structTy u | .unionTy t, .unionTy u => t == u
+    | .enumTy t i, .enumTy u j => t == u && i == j
+    | .int128 i, .int128 j => i == j
+    | _, _ => false
+
+def dispatchParameter (p : CTy) : CTy :=
+  match p.unqual with
+  | .array .. | .anonStruct .. | .anonUnion .. | .aligned .. | .atomic .. => p
+  | t => t
+
+/-- The type carried by the callee expression must be compatible with the resolved definition. -/
+def internalCallCompatible (ty : CTy) (fn : FnDef) : Bool :=
+  let ty := match ty.unqual with | .fnPtr r ps v => .fnPtr r (ps.map dispatchParameter) v | _ => ty
+  let target := CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic
+  compatibleType (typeDepth ty + typeDepth target + 1) true ty target
+
+def coerceInternalArgs (m : Mem) (ty : CTy) (fn : FnDef) (args : List (Val × CTy)) : Option (List Val) :=
+  if internalCallCompatible ty fn then coerceCallArgs m (fn.params.map (·.ty)) fn.variadic args else none
+
 def evalUnary (op : UnOp) (v : Val) : Option (Val × CTy) :=
   match op with
   | .plus => do let (k, iv) ← valAsInt? v; return (← ofIntExact k.promote iv, .int k.promote)
@@ -965,7 +1034,7 @@ inductive Step (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
   | call_internal {s1 : RunState} {sym fnTy fn argVals coerced fs ctx env callEnv blks callBlks base m m' os k}
       (hd : stepDet prog cfg s1 = some (.callFn sym fnTy argVals fs ctx env blks m os k))
       (hfn : prog.fns sym = some fn)
-      (hcoerce : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
+      (hcoerce : coerceInternalArgs m fnTy fn argVals = some coerced)
       (hpush : pushCallParams prog.tags m base 0
         (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] =
           some (callEnv, callBlks, m')) :
@@ -975,7 +1044,7 @@ inductive Step (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
       (hd : stepDet prog cfg s1 = some (.callFn sym fnTy argVals fs ctx env blks m os k))
       (hfn : prog.fns sym = some fn)
       (hbad : ∀ coerced base callEnv callBlks m',
-        coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced →
+        coerceInternalArgs m fnTy fn argVals = some coerced →
         pushCallParams prog.tags m base 0
           (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] ≠
             some (callEnv, callBlks, m')) :

@@ -89,7 +89,7 @@ theorem det_return {p cfg ext v c e bs os k os'}
 
 /-- An internal call with no arguments creates no parameter blocks. -/
 theorem call_no_parameters {p cfg ext v} {sym : String} {fn : FnDef} {ty env os}
-    (found : p.fns sym = some fn) (params : fn.params = []) (fixed : fn.variadic = false)
+    (found : p.fns sym = some fn) (compatible : internalCallCompatible ty fn = true) (params : fn.params = []) (fixed : fn.variadic = false)
     (rest : MemoryIndependentReturn p cfg ext v
       (.running (.stmt fn.body) (p.fnStatics sym ++ p.globalEnv) [] os
         (.callFrame env [] fn.retTy fn.body [] .returnVal (.stop fn.retTy)))) :
@@ -99,7 +99,7 @@ theorem call_no_parameters {p cfg ext v} {sym : String} {fn : FnDef} {ty env os}
   apply MemoryIndependentReturn.tick (next := .running (.stmt fn.body) _ [] os _) _ _ rest
   · intro m
     apply Sem.Step.call_internal (base := fun _ => 0) (coerced := []) rfl found
-    · simp [params, fixed, coerceCallArgs]
+    · simp [coerceInternalArgs, compatible, params, fixed, coerceCallArgs]
     · simp [params]
   · intro m out one
     have hd : stepDet p cfg (.running
@@ -115,7 +115,7 @@ theorem call_no_parameters {p cfg ext v} {sym : String} {fn : FnDef} {ty env os}
     | call_internal_ub hdet hf hbad =>
       rw [hd] at hdet; cases hdet; rw [found] at hf; cases hf
       exact False.elim (hbad [] (fun _ => 0) (p.fnStatics sym ++ p.globalEnv) [] m
-        (by simp [params, fixed, coerceCallArgs]) (by simp [params]))
+        (by simp [coerceInternalArgs, compatible, params, fixed, coerceCallArgs]) (by simp [params]))
     | call_ext hdet hnone | call_ext_ub hdet hnone =>
       rw [hd] at hdet; cases hdet; rw [found] at hnone; cases hnone
     | det hdet | det_ub hdet | readUndefInt hdet | strLit hdet | localDecl hdet | localDecl_ub hdet =>
