@@ -447,6 +447,10 @@ inductive ExprFrame where
   | callArgF (sym : String) (fnTy : CTy) (done : List (Val × CTy)) (todo : List CExpr)
   | compInitF (ty : CTy) (buf : List MemByte) (off : Nat) (fty : CTy) (todo : List (Nat × CTy × Sum CExpr (List UInt8)))
 
+def subscriptAddress : Want → List ExprFrame → Bool
+  | .lval, .addrOfF :: _ => true
+  | _, _ => false
+
 inductive ExprState where
   | eval (want : Want) (e : CExpr) (frames : List ExprFrame)
   | ret (res : ExprRes) (frames : List ExprFrame)
@@ -756,8 +760,7 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
   | .ret (.rval iv _) (.indexIdxF w p pty bound :: fs) => do
     let .ptr el := pty.unqual | none
     let (_, idx) ← valAsInt? iv
-    let address := match w, fs with | .lval, .addrOfF :: _ => true | _, _ => false
-    let (.ptr b off) ← evalSubscript cfg prog.tags m p el idx bound address | none
+    let (.ptr b off) ← evalSubscript cfg prog.tags m p el idx bound (subscriptAddress w fs) | none
     return (.ret (← readPlace prog.tags m mods w b off el) fs, m, mods)
   | .ret (.lval b off ty) (.memberF w fld :: fs) => do
     let (foff, fty) ← fieldLayout? prog.tags ty fld
