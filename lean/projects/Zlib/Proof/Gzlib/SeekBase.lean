@@ -1054,7 +1054,7 @@ def GzFileMutPost (prog : Prog) (gEnv : Env) (retOk : Val → Prop) (m : Mem) (o
      args.head? = some (.ptr gb 0) ∧ OSLocalEffect m m' os os' [] (fun b => b = gb) (fun _ => False) freed ∧
      ∀ gw : GzWitness, gw.gzBid = gb → GzStateInv prog.tags gEnv m gw →
        let gw' := if clearMsg then { gw with msg? := none } else gw
-       GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b → b ∈ gw.ownedList ∧ b ∉ gw'.ownedList) ∧
+       GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b ↔ b ∈ gw.ownedList ∧ b ∉ gw'.ownedList) ∧
        (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) ∧
        (GzRest prog.tags m gb → GzRest prog.tags m' gb))
 

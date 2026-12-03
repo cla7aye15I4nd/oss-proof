@@ -262,7 +262,7 @@ theorem gzdopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       dsimp only [gzdopen_contract] at hcp; split at hcp
       · rcases hdisj with ⟨rfl, heff⟩ | ⟨gw, alloced, rfl, hfm, hgz_inv, heff, hasub, hstrm, hin⟩
         · exact ⟨.null, rfl, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff, fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-            fun _ hf => False.elim hf, fun _ h => Or.inl h, by simp [gzdopen_contract], hInv.os_ro heff hstr⟩
+            fun _ hf => False.elim hf, ownershipStep_same, by simp [gzdopen_contract], hInv.os_ro heff hstr⟩
         · obtain ⟨ha_own, hownf, hInv'⟩ := hInv.add_gz gw hfm hgz_inv heff hasub hstr (GzStrmMsgSafe.of_stream_none hgz_inv hstrm)
             (GzRest.of_in_none hgz_inv hin)
           exact ⟨.ptr gw.gzBid 0, rfl, [], fun _ => False, alloced, fun _ => False, (fun b => owned b ∨ b ∈ gw.ownedList), v.addGz (.ptr gw.gzBid 0), heff,
@@ -355,7 +355,7 @@ theorem gzbuffer_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
                 (fun sz0 hs0 hpos => by rw [f3] at hs0; cases hs0; omega) (fun sz0 hs0 hpos => by rw [f3] at hs0; cases hs0; omega)
             refine ⟨⟨_, rfl⟩, rfl, Or.inr ⟨gw.gzBid, false, fun _ => False, rfl, OSLocalEffect.ranges_to_block1 (fun r hr => by simp at hr; subst hr; rfl) heff1, fun gw2 hbid2 hinv2 => ?_⟩⟩
             cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
-            exact ⟨hgz_inv1, fun _ hf => False.elim hf, gzStrmMsgSafe_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
+            exact ⟨hgz_inv1, fun _ => ⟨False.elim, fun h => h.2 h.1⟩, gzStrmMsgSafe_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
               (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega),
               gzRest_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
               (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)⟩
@@ -735,7 +735,7 @@ theorem gzclearerr_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           simp only [SymState.exitBlock, SymState.exitFn, List.length, Nat.sub_self, List.drop, List.take, List.map, hfs]
           refine ⟨rfl, rfl, Or.inr ⟨gw.gzBid, true, fun b => gw.msg? = some b, rfl, OSLocalEffect.ranges_to_block1 (fun r hr => by simp only [mrCl, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl <;> rfl) heff3, fun gw2 hbid2 hinv2 => ?_⟩⟩
           cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
-          exact ⟨hgz_inv3, fun _ hmb => gw_msg_owned_not_clear hnd hmb,
+          exact ⟨hgz_inv3, gz_msg_eq_iff_dropped hnd,
             gzStrmMsgSafe_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
               (fun r hr _ => by simp only [mrCl, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl <;> (dsimp only; omega)),
             gzRest_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
@@ -890,7 +890,7 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       rcases hdisj with heff | ⟨eb, eo, h1, heff⟩
       · exact ⟨ret, hcast, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff,
           fun _ _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-          fun _ hf => False.elim hf, fun _ ho => Or.inl ho, ⟨rfl, hopt⟩, hInv.os_ro heff hstr⟩
+          fun _ hf => False.elim hf, ownershipStep_same, ⟨rfl, hopt⟩, hInv.os_ro heff hstr⟩
       · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at h1; subst h1
         rcases htc with hc | ⟨_, _, eblk, hpe, heb, heperm, _, _⟩; cases hc; cases hpe
         have hmod_eb : gzerror_contract.modSet prog.tags owned v m [f, .ptr eb eo] eb := by simp [gzerror_contract, writes, PtrBlock]
@@ -901,7 +901,7 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
           (fun he => hdo (.ptr eb eo) (by simp) eb rfl (Or.inl he))
         exact ⟨ret, hcast, [], fun b => b = eb, fun _ => False, fun _ => False, owned, v, heff,
           fun b _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim (fun heq => Or.inr (Or.inr (Or.inl (heq ▸ hmod_eb)))) False.elim),
-          fun _ hf => False.elim hf, fun _ ho => Or.inl ho, ⟨rfl, hopt⟩, hInv'⟩)
+          fun _ hf => False.elim hf, ownershipStep_same, ⟨rfl, hopt⟩, hInv'⟩)
 
 theorem gzrewind_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite Zlib.Gzlib.gzrewind_contract :=
@@ -911,13 +911,13 @@ theorem gzrewind_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
       subst hr; cases args with | nil => cases hcp | cons f l => cases l with | cons _ _ => cases hcp | nil =>
       rcases hdisj with ⟨_, heff⟩ | ⟨_, gb, fr, hargs, heff, hall⟩
       · exact ⟨.int .i32 r, castVal_i32_eq _ r, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff, fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-          fun _ hf => False.elim hf, fun _ h => Or.inl h, by simp [gzrewind_contract], hInv.os_ro heff hstr⟩
+          fun _ hf => False.elim hf, ownershipStep_same, by simp [gzrewind_contract], hInv.os_ro heff hstr⟩
       · injection hargs with hf _; subst hf; rcases hcp with hc | ⟨_, ⟨gb', hpb, hhas⟩⟩; cases hc; injection hpb with hgb; subst hgb
         obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hbid, hgw_inv, hgw_own, _⟩ := hInv.lookup_gz hhas
-        have hupd : ∀ gw0, gw0.gzBid = gb → GzStateInv prog.tags gEnv m gw0 → ({ gw with msg? := none }).gzBid = gw0.gzBid ∧ (∀ b ∈ ({ gw with msg? := none } : GzWitness).ownedList, b ∈ gw0.ownedList) ∧ GzStateInv prog.tags gEnv m' { gw with msg? := none } ∧ (∀ b, fr b → b ∈ gw0.ownedList ∧ b ∉ ({ gw with msg? := none } : GzWitness).ownedList) := by
+        have hupd : ∀ gw0, gw0.gzBid = gb → GzStateInv prog.tags gEnv m gw0 → ({ gw with msg? := none }).gzBid = gw0.gzBid ∧ (∀ b ∈ ({ gw with msg? := none } : GzWitness).ownedList, b ∈ gw0.ownedList) ∧ GzStateInv prog.tags gEnv m' { gw with msg? := none } ∧ (∀ b, fr b ↔ b ∈ gw0.ownedList ∧ b ∉ ({ gw with msg? := none } : GzWitness).ownedList) := by
           intro gw0 hb0 hi0; cases gzWitness_eq_of_inv (hbid.trans hb0.symm) hgw_inv hi0; obtain ⟨hi', hfr, _⟩ := hall gw hbid hgw_inv
           exact ⟨rfl, fun b hb => gw_clear_msg_owned_sub hb,
-            hi', fun b hfb => gw_msg_owned_not_clear hgw_inv.1 ((hfr b).mp hfb)⟩
+            hi', fun b => (hfr b).trans (gz_msg_eq_iff_dropped hgw_inv.1 b)⟩
         obtain ⟨owned', _, hownf, hInv'⟩ := hInv.update_gz hhas { gw with msg? := none } hupd heff hstr (hall gw hbid hgw_inv).2.2.2.2.2.2.1 (hall gw hbid hgw_inv).2.2.2.2.2.2.2
         exact ⟨.int .i32 r, castVal_i32_eq _ r, [], fun b => b = gb, fun _ => False, fr, owned', v, heff,
           fun b _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim (fun he => Or.inl (he ▸ hgw_own gb (hbid ▸ by simp [GzWitness.ownedList]))) (fun hfb => Or.inl (hgw_own b (by simp [GzWitness.ownedList, ((hall gw hbid hgw_inv).2.1 b).mp hfb])))),

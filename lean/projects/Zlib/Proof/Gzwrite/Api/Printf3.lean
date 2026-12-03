@@ -119,7 +119,7 @@ private theorem gzwa_q_of_eff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (heff : OSLocalEffect m m' os os' mr mb al fr)
     (hmut_ok : ∀ b, (m.blocks b).isSome = true → (TouchesBlock mr b ∨ mb b ∨ fr b) →
       owned b ∨ owned' b)
-    (hown_alloc : ∀ b, al b → owned' b) (hownf : OwnedFresh m owned owned')
+    (hown_alloc : ∀ b, al b → owned' b) (hownf : OwnershipStep m m' owned owned')
     (hpost : c.post prog.tags owned v m args cv m' v') (hInv' : ZlibInv prog gEnv m0 os0 v' owned' m' os') :
     ∃ owned' v', c.post prog.tags owned v m args cv m' v' ∧
       (∀ key k, (key, k) ∈ v.streams →
@@ -129,7 +129,7 @@ private theorem gzwa_q_of_eff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
       ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-      OwnedFresh m owned owned' ∧ OSStepPreserved m os os' ∧
+      OwnershipStep m m' owned owned' ∧ OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b => owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨ userWrite b ∨
         b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
       NoHeapLeak m m' owned' ∧ (v'.isEmpty → ∀ b, ¬ owned' b) := by
@@ -151,7 +151,7 @@ private theorem gzwa_q_of_eff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     rw [← hms] at hmem; obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hmem
     have hkey : p.1 = key := congrArg Prod.fst hpe; subst hkey; exact (hst p hp).2.1
   have hnot_own' : ¬ owned' key.1 := fun ho' =>
-    (hownf key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
+    (hownf.1 key.1 ho').elim hnot_own (fun hn => by rw [Option.isNone_iff_eq_none.mp hn] at hsome; cases hsome)
   have hbeq : m'.blocks key.1 = m.blocks key.1 :=
     OSLocalEffect.blocks_eq_of_isSome heff hsome
       (fun ht => (hmut_ok key.1 hsome (Or.inl ht)).elim hnot_own hnot_own')
@@ -250,7 +250,7 @@ theorem gzwa_gzprintf_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hdisj with ⟨heff, hstr⟩ | ⟨gb, hhd, hall⟩
     · exact gzwa_q_of_eff hInv heff
         (fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim))
-        (fun _ hf => False.elim hf) (fun _ h => Or.inl h) hpost (hInv.os_ro heff hstr)
+        (fun _ hf => False.elim hf) ownershipStep_same hpost (hInv.os_ro heff hstr)
     · simp only [gzwriteTU_fn_gzprintf, List.length, List.take, List.getElem?_cons_zero, Option.some.injEq] at hhd
       subst hhd
       rcases hrdy with hc | ⟨_, ⟨gb', hpb, hhas⟩⟩

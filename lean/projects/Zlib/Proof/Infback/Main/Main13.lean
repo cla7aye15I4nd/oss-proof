@@ -35,7 +35,7 @@ theorem ib_retQ_unchanged {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (hb : ∀ b, m''.blocks b = mm.blocks b) (hle : mm.nextBlock ≤ m''.nextBlock) (r : BitVec 32) :
     IbRetQ prog gEnv m0 os0 userWrite userIn v owned mm os [a0, a1, a2, a3, a4] (.int .i32 r) m'' os := by
   refine ⟨owned, v, by simp [Zlib.Infback.inflateBack_contract],
-    fun key _ _ _ => by simp [Mem.readBytes, hb key.1], ?_, fun _ ho => Or.inl ho,
+    fun key _ _ _ => by simp [Mem.readBytes, hb key.1], ?_, C99.Proof.ownershipStep_same,
     ⟨rfl, id, fun b hb' => Or.inl hb'⟩, ⟨fun b _ _ => hb b, fun b blk hnone hs _ => ?_⟩,
     fun b blk hs _ => ?_, hInv.empty_owned⟩
   · exact hInv.roExt ⟨hle, fun b _ => hb b, fun b blk hge hs => by

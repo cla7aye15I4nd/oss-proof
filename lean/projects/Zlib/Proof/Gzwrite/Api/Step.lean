@@ -86,7 +86,7 @@ def GzwaInvStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) (m' : Mem) (os' : OSState) (gw gw' : GzWitness),
     ZlibInv prog gEnv m0 os0 v owned m os → gw.gzBid ∈ v.gzFiles → GzStateInv prog.tags gEnv m gw →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' → GzwaRest prog.tags m' gw'.gzBid →
-    ∃ owned' : BlockSet, OwnedFresh m owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
+    ∃ owned' : BlockSet, OwnershipStep m m' owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os'
 
 /-- The bridge: body spec + `GzwaInvStep` ⟹ `ContractSafe`. -/
@@ -128,7 +128,7 @@ theorem gzwa_safe_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     rcases hdisj with ⟨heff, hstr⟩ | ⟨gb, hhd, hall⟩
     · exact ⟨cv, hcv, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff,
         fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-        fun _ hf => False.elim hf, fun _ h => Or.inl h, hcp', hInv.os_ro heff hstr⟩
+        fun _ hf => False.elim hf, ownershipStep_same, hcp', hInv.os_ro heff hstr⟩
     · obtain ⟨file, hfile, hrdy, _⟩ := hpre v owned m os args hcp hdo
       rw [hfile] at hhd; cases hhd
       rcases hrdy with hc | ⟨_, ⟨gb', hpb, hhas⟩⟩

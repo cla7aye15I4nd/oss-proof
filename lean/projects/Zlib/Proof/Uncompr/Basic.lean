@@ -3592,7 +3592,7 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr (Or.inr (Or.inl (hmb_mod b hmb)))
           · exact False.elim hf,
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         by simp [Zlib.Uncompr.uncompress2_z_contract],
         localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
           (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
@@ -4123,7 +4123,7 @@ theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr (Or.inr (Or.inl (hmb_mod b hmb)))
           · exact False.elim hf,
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         by simp [Zlib.Uncompr.uncompress2_contract],
         localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
           (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
@@ -4422,7 +4422,7 @@ theorem uncompress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr (Or.inr (Or.inl (hmb_mod b hmb)))
           · exact False.elim hf,
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         by simp [Zlib.Uncompr.uncompress_z_contract],
         localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
           (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
@@ -4685,7 +4685,7 @@ theorem uncompress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr (Or.inr (Or.inl (hmb_mod b hmb)))
           · exact False.elim hf,
         fun _ hf => False.elim hf,
-        fun _ h => Or.inl h,
+        ownershipStep_same,
         by simp [Zlib.Uncompr.uncompress_contract],
         localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
           (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)

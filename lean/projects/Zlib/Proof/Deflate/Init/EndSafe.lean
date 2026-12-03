@@ -135,8 +135,7 @@ theorem ZlibInv.remove_deflate_stream
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun _ => False) (fun _ => False) (fun b => b ∈ iw.ownedList)) :
     ∃ owned',
       (∀ b, owned' b → owned b) ∧
-      (∀ b, owned b → m'.blocks b = none ∨ owned' b) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.removeStream (.ptr sb soff)) owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -251,7 +250,7 @@ theorem ZlibInv.remove_deflate_stream
     apply owned_after_remove_stream hnd_sw_fst hsw0_mem _ ((hown b).mp hb)
     intro x hx
     exact (heff.2.2.2.2.1 x hx).choose_spec.2.2
-  exact ⟨owned', hown'_sub, retained, fun _ hb => Or.inl (hown'_sub _ hb),
+  exact ⟨owned', hown'_sub, ⟨fun _ hb => Or.inl (hown'_sub _ hb), retained⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
@@ -298,7 +297,7 @@ theorem deflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact False.elim (touchesBlock_nil b h')
           · exact False.elim h'
           · exact False.elim h'),
-        (fun _ h' => False.elim h'), (fun _ ho => Or.inl ho),
+        (fun _ h' => False.elim h'), ownershipStep_same,
         by simp [Zlib.Deflate.deflateEnd_contract]; exact fun empty b hb => (hInv.empty_owned empty b hb).elim,
         hInv.roExt (MemUnchanged.roExt hmu),
         fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
@@ -318,13 +317,13 @@ theorem deflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := deflateStateInv_unique_de hinvF hsw_inv.1; subst this
       have heff0 : LocalEffect m m' os os [(sb1, soff1.toInt.toNat, soff1.toInt.toNat + 112)] (fun _ => False) (fun _ => False)
           (fun b => b ∈ dwF.ownedList) := by simpa using heff
-      obtain ⟨owned', _, retained, hownf, hInv'⟩ := ZlibInv.remove_deflate_stream hInv hhas htc0 hsb_not_own hinvF heff0
+      obtain ⟨owned', _, hstep, hInv'⟩ := ZlibInv.remove_deflate_stream hInv hhas htc0 hsb_not_own hinvF heff0
       have released : ReleasedOnLastClose owned m' (v.removeStream (.ptr sb1 soff1)) :=
-        fun empty b hb => (retained b hb).resolve_right (hInv'.empty_owned empty b)
+        fun empty b hb => (hstep.2 b hb).resolve_right (hInv'.empty_owned empty b)
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [(sb1, soff1.toInt.toNat, soff1.toInt.toNat + 112)], (fun _ => False), (fun _ => False), (fun b => b ∈ dwF.ownedList),
         owned', v.removeStream (.ptr sb1 soff1), LocalEffect.to_osLocalEffect heff0, ?_,
-        (fun _ h => False.elim h), hownf, ?_, hInv',
+        (fun _ h => False.elim h), hstep, ?_, hInv',
         fun _ => ⟨fun rg hrg => by simp only [List.mem_singleton] at hrg; subst hrg; exact Or.inl ⟨sb1, soff1, rfl, hso0, rfl, rfl, rfl⟩,
           (fun _ h => h.elim), fun b hb => hsw_own b hb⟩⟩
       · intro b _ htm

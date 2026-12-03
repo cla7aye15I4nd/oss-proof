@@ -309,7 +309,10 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
       (fun b hb => hb.elim And.right fun h2 => h2.elim id fun ⟨_, hc⟩ => False.elim hc) (fun _ ha => ha.elim And.left id)
   refine ⟨⟨pos1, rfl⟩, hstrA, Or.inr ⟨gw.gzBid, rew, fun b => rew = true ∧ gw.msg? = some b, rfl, heff_blkFin, fun gw2 hbid2 hinv2 => ?_⟩⟩
   cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
-  exact ⟨hgz_invFin, fun _ ⟨hrew, hmb⟩ => by subst hrew; exact gw_msg_owned_not_clear hnd hmb,
+  exact ⟨hgz_invFin, fun b => by
+    cases rew
+    · simp
+    · simpa using gz_msg_eq_iff_dropped hnd b,
     ⟨fun hs => gzStrmMsgSafe_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
       (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA.1 hs),
      fun hr => ⟨gzWriteRest_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl

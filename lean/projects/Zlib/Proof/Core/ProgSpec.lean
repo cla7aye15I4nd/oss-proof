@@ -796,8 +796,7 @@ theorem FuncBodySpec.to_contractSafe
     (fun key k hmem _ => by
       rcases Option.isSome_iff_exists.mp (hb.streamActive key k hmem) with ⟨blk, hblk⟩
       simp [Mem.readBytes, hro.2.1 key.1 (lt_nextBlock_of_some hblk)]),
-    hInvF,
-    fun _ h => Or.inl h,
+    hInvF, ownershipStep_same,
     by rw [hos]; exact ⟨rfl, id, fun _ h => Or.inl h⟩,
     roExt_framePreserved hro _, roExt_noHeapLeak hro _,
     fun hv => (hInvBase v owned mFinal osFinal hInvF).emptyNoOwned hv⟩

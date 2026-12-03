@@ -35,7 +35,7 @@ structure DeflateSafeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (
           owned b ∨ owned' b ∨ deflate_contract.modSet prog.tags owned v m args b ∨
           False ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         (∀ b, alloced b → owned' b) ∧
-        OwnedFresh m owned owned' ∧
+        OwnershipStep m m' owned owned' ∧
         deflate_contract.post prog.tags owned v m args cv m' v' ∧
         ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
         (deflate_contract.fnName ∈ streamMultiOps →

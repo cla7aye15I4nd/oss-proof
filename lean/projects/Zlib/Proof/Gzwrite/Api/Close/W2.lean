@@ -146,7 +146,7 @@ theorem gzwa_closeW_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, ho0, _⟩ := hInv.lookup_gz hhas
       have e : gw0 = gw := gzWitness_eq_of_inv hb0 hi0 hgw
       subst e; exact ho0
-    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', fun b hb => Or.inl (hsub b hb),
+    refine ⟨owned', v.closeGz (.ptr gw.gzBid 0) m', ?_, hInv', ⟨fun b hb => Or.inl (hsub b hb), retained⟩,
       OSLocalEffect.to_osStepPreserved heff, ?_, OSLocalEffect.to_noHeapLeak heff (fun b ha => (hal b ha).elim),
       hInv'.empty_owned, OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
         (fun b blk hb hk => ⟨fun ht => ?_, fun hm => ?_⟩), hbud⟩
@@ -223,7 +223,7 @@ theorem gzwa_closeW_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         | none => rw [hmb] at this; cases this
         | some _ => simp
       · rfl
-    refine ⟨owned, v, ?_, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+    refine ⟨owned, v, ?_, hInv', C99.Proof.ownershipStep_same, OSLocalEffect.to_osStepPreserved heff,
       OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
         fun he => hna (Or.inr (Or.inr (Or.inr (Or.inl he)))), fun _ => hstr⟩) (fun _ _ _ h => h),
       OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned,

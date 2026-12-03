@@ -29,7 +29,7 @@ def DapPostImp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite 
           owned b ∨ owned' b ∨ deflateParams_contract.modSet prog.tags owned v m args b ∨
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         (∀ b, alloced b → owned' b) ∧
-        OwnedFresh m owned owned' ∧
+        OwnershipStep m m' owned owned' ∧
         deflateParams_contract.post prog.tags owned v m args cv m' v' ∧
         (∀ key k, (key, k) ∈ v.streams →
           (args[0]? ≠ some (.ptr key.1 key.2) ∨

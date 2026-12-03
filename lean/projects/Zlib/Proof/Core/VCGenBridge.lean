@@ -1532,7 +1532,7 @@ theorem vcFnSafeSplit_to_contractSafe
             m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
             m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OwnershipStep m m' owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
@@ -1599,7 +1599,7 @@ theorem vcFnSafe_to_contractSafe
             m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
             m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OwnershipStep m m' owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
@@ -1661,7 +1661,7 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
             m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
             m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OwnershipStep m m' owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
@@ -1728,7 +1728,7 @@ theorem vcFnSafe_to_contractSafe_variadic
             m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
             m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
-          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OwnershipStep m m' owned owned' ∧
           Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨

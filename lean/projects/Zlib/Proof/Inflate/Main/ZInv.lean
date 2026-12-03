@@ -188,7 +188,7 @@ theorem ZlibInv.inflate_step
     ∃ owned',
       (∀ b, owned' b → owned b ∨ alloced b) ∧
       (∀ b, alloced b → owned' b) ∧
-      OwnedFresh m owned owned' ∧
+      OwnershipStep m m' owned owned' ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -455,7 +455,15 @@ theorem ZlibInv.inflate_step
               cases hpeq_w
               exact hnot_own'_of_some ibw.winBid (by simp [hwb]) (hp_not_win ibw rfl)⟩
       · exact hunt_sw p hp hblk
-  exact ⟨owned', hown'_sub_alloc, hown'_alloc, hownf,
+  have retained : ∀ b, owned b → m'.blocks b = none ∨ owned' b := by
+    intro b hb
+    apply owned_after_update_stream (sw' := .inflate iw') hnd_sw_fst hsw0_mem _ ((hown b).mp hb)
+    apply inflate_owned_retained hst_eq
+    intro w hw
+    rcases hwin_rel with h | ⟨hn, _⟩
+    · exact Or.inr (h.trans hw)
+    · simp [hn] at hw
+  exact ⟨owned', hown'_sub_alloc, hown'_alloc, ⟨hownf, retained⟩,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))

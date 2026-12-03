@@ -788,7 +788,7 @@ theorem inflateSetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt hro),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
-      (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt hro,
+      (fun _ h => False.elim h), ownershipStep_same, rfl, hInv.roExt hro,
       fun _ => ⟨(fun _ h => by cases h), (fun _ h => h.elim), (fun _ h => h.elim)⟩⟩
   · rcases hcp with ⟨hsa, _⟩
     rcases hsa with hbad | ⟨⟨sb', so', hzp, hhas⟩, _, hdisj0⟩

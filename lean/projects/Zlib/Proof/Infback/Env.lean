@@ -829,7 +829,7 @@ theorem IbFrame.exit_to_contractPost {ctx : IbCtx} {m m_ret : Mem} {os : OSState
         m_ret.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s")) =
         ctx.mInit.readBytes key.1 key.2 (sizeofTy ctx.prog.tags (.structTy "z_stream_s"))) ∧
       ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 v' owned' m_ret os ∧
-      OwnedFresh ctx.mInit ctx.owned owned' ∧
+      OwnershipStep ctx.mInit m_ret ctx.owned owned' ∧
       OSStepPreserved ctx.mInit ctx.osInit os ∧
       FramePreserved ctx.mInit m_ret (fun b =>
         ctx.owned b ∨ owned' b ∨
@@ -924,7 +924,7 @@ theorem IbFrame.exit_to_contractPost {ctx : IbCtx} {m m_ret : Mem} {os : OSState
         (Or.inr (Or.inl ⟨key, k, hmem, rfl⟩))
     simp [Mem.readBytes, hbeq]
   exact ⟨ctx.owned, ctx.v, by simp [Zlib.Infback.inflateBack_contract], hnt_streams, hInv_ret,
-    fun _ ho => Or.inl ho, hos_step, hfp_final, hnhl, fun hv_emp => hInv_ret.empty_owned hv_emp⟩
+    C99.Proof.ownershipStep_same, hos_step, hfp_final, hnhl, fun hv_emp => hInv_ret.empty_owned hv_emp⟩
 
 /-! ## 2. Mode Constants, Flat State Records, and Core Invariants -/
 
