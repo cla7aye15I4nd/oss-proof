@@ -10,11 +10,11 @@ It has this shape. There is an invariant `Inv` over the client's view of open st
 
 - `Inv` holds after library initialisation, with no stream open and nothing allocated.
 - `Inv` survives anything a well-behaved client does between calls (`ClientFrame`): changing its own buffers, allocating and freeing its own memory, changing the read budget, interleaving calls on several streams and `gzFile`s. The client may not touch library-owned blocks, read-only globals, `errno`, the `strerror` buffer, or a stream's internal pointers (`state`, `zalloc`, `zfree`, `opaque`).
-- For each of the 86 contracts in [`Zlib.allContracts`](../lean/projects/Zlib.lean#L47) (one per documented `zlib.h` function; each is written on the function itself in `lean/projects/Zlib/Code/*.lean`), a call from a state satisfying `Inv` and the contract's `requires`:
-  1. **has no undefined behaviour** (`C99.Sem.Safe`): no reachable state steps to `RunState.ub`;
-  2. **terminates** (`C99.Sem.TerminatesSafely`) whenever the OS read budget is finite (and, for `inflateBack`, the user callbacks are safe); with an unbounded budget only item 1 is claimed;
-  3. **respects its frame and leaks nothing**: memory outside the contract's `modifies` set, the library-owned blocks and `errno` / `strerror` is unchanged, every new heap block is tracked, and when the last handle is closed no library-owned block remains;
-  4. re-establishes `Inv` and the contract's `ensures`.
+- For each of the 86 documented `zlib.h` functions, the theorem covers calls satisfying the invariant, the source contract and the caller obligations, including those on user callbacks. [Contract collection](../lean/projects/Zlib.lean) · [Call obligations](../lean/projects/Zlib/Safety.lean)
+
+  1. With any OS read budget, **every execution avoids undefined behaviour**. No finite sequence of modeled steps reaches `RunState.ub` (`C99.Sem.Safe`).
+  2. If the initial OS read budget is finite, **at least one execution returns**. The predicate `C99.Sem.TerminatesSafely` adds this return witness to `Safe`. Other nondeterministic executions may diverge under this definition. [Semantic definitions](../lean/framework/C99/Semantics.lean#L1002)
+  3. With any budget, **every return** satisfies the contract's `ensures` and re-establishes `Inv`. Existing blocks outside the call's permitted writes are unchanged. The new ownership set tracks every newly allocated heap block still live on return and is empty when the client view is empty. [`ContractCallSafe`](../lean/projects/Zlib/Safety.lean#L118)
 
 One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../lean/projects/Zlib/Proof/Libz/FinalLedger.lean).
 
@@ -69,8 +69,14 @@ and optional strerror storage disjoint from other TLS cells and protected blocks
 is either the initialized `builtin_psl` global or a context returned by an actual loader call whose
 source postcondition established it and whose validity continues through a sequential API history.
 Every finite scheduler trace must avoid `ub`, preserve the designated source blocks, and establish
-the source postcondition for each returned reader. A `psl_free` call is permitted only after every
-reader control has returned.
+the source postcondition for each returned reader. The scheduler may leave readers unfinished.
+Once every reader has returned, a separate `psl_free` call has at least one execution that returns.
+[Concurrent safety goal](../lean/projects/Libpsl/ConcurrentSafety.lean)
+
+The sequential `src/psl.c` goal requires safety on every execution and the postcondition and frame
+on each return. Whether a call returns remains open in that goal. For the two lookup-unit contracts,
+the goal also requires a finite execution reaching a return from each admissible call state.
+[Sequential safety goals](../lean/projects/Libpsl/SequentialSafety.lean)
 
 `C99.ThreadPool.Step` records small-step interleavings but not memory-access events. This goal
 therefore claims interleaving safety and block preservation; unchanged bytes alone do not establish
