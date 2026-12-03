@@ -163,10 +163,10 @@ def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
     | some (b, ty) => if ty.isVaList then writeAt b 0 (sizeofTy p.tags .vaList) else .empty | none => .empty
   | .ret (.rval (.ptr b off) pty) (.derefF .rval :: _) =>
     match pty.unqual with | .ptr el => readPlaceFp p.tags b off el | _ => .empty
-  | .ret (.rval iv _) (.indexIdxF .rval ptrVal pty :: _) =>
+  | .ret (.rval iv _) (.indexIdxF .rval ptrVal pty bound :: _) =>
     match pty.unqual, valAsInt? iv with
     | .ptr el, some (_, idx) =>
-      match evalPtrAdd cfg p.tags m ptrVal el idx with
+      match evalSubscript cfg p.tags m ptrVal el idx bound false with
       | some (.ptr b off) => readPlaceFp p.tags b off el | _ => .empty
     | _, _ => .empty
   | .ret (.lval b off ty) (.memberF .rval fld :: _) =>

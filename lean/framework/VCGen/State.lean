@@ -887,6 +887,21 @@ private theorem regEnv_lookup_map_zero_some (regs : RegEnv) (rest : Env) {x : St
       simp only [List.map_cons, List.cons_append, List.lookup, hxyf]
       exact ih hreg
 
+/-- A registered local contributes its declared type to the expression typing environment. -/
+theorem _root_.VCGen.SymState.typeEnv_lookup_reg {s : SymState} {x : String} {v : Val} {ty : CTy}
+    (baseEnv : Env) (hreg : s.regs.lookup x = some (v, ty)) :
+    (s.typeEnv baseEnv).lookup x = some (0, ty) := by
+  simp only [SymState.typeEnv, List.append_assoc]
+  exact regEnv_lookup_map_zero_some s.regs (s.stack ++ baseEnv) hreg
+
+/-- Recover the declared field type before the member is used as a subscript base. -/
+theorem _root_.VCGen.SymState.exprType_reg_arrow {s : SymState} {x field : String} {v : Val}
+    {pty sty fty : CTy} {off : Nat} {tags : TypeEnv} (baseEnv : Env) (protos : String → Option FnSig)
+    (hreg : s.regs.lookup x = some (v, pty)) (hptr : pty.decay.unqual = .ptr sty)
+    (hfield : fieldLayout? tags sty field = some (off, fty)) :
+    Sem.exprType? tags (s.typeEnv baseEnv) protos (.arrow (.var x) field) = some fty := by
+  simp [Sem.exprType?, s.typeEnv_lookup_reg baseEnv hreg, hptr, hfield]
+
 private theorem regEnv_lookup_map_zero_none (regs : RegEnv) {x : String}
     (hreg : regs.lookup x = none) :
     (regs.map (fun p => (p.1, (0 : BlockId), p.2.2))).lookup x = none := by
@@ -926,10 +941,7 @@ theorem exprType?_eq {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {outer 
   cases hreg : s.regs.lookup x with
   | some p =>
     obtain ⟨_, _, _, _, henv, _⟩ := hr.lookup_reg hreg
-    have htype_lhs : (s.typeEnv baseEnv).lookup x = some (0, p.2) := by
-      simp only [SymState.typeEnv, List.append_assoc]
-      exact regEnv_lookup_map_zero_some s.regs (s.stack ++ baseEnv) hreg
-    rw [htype_lhs, henv]
+    rw [s.typeEnv_lookup_reg baseEnv hreg, henv]
     rfl
   | none =>
     have hreg_map_none : (s.regs.map (fun p => (p.1, (0 : BlockId), p.2.2))).lookup x = none :=
@@ -1643,6 +1655,29 @@ theorem evalPtrAdd_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
         rw [(hr.mem_blocks_some hb).2]
         exact h
     | _ => simp at h
+
+theorem subscriptBound_eq {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {outer : List FrameScope}
+    {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {protos : String → Option FnSig} (base : CExpr) :
+    Sem.subscriptBound tags (s.typeEnv baseEnv) protos base = Sem.subscriptBound tags env protos base := by
+  unfold Sem.subscriptBound
+  rw [hr.exprType?_eq]
+
+theorem evalSubscript_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {p : Val} {el : CTy} {i : Int}
+    {bound : Sem.SubscriptBound} {pv : Val}
+    (h : Sem.evalSubscript cfg tags s.mem p el i bound false = some pv) (address : Bool) :
+    Sem.evalSubscript cfg tags m p el i bound address = some pv := by
+  cases bound with
+  | allocation => exact hr.evalPtrAdd_mem h
+  | unknown => cases h
+  | elements n =>
+    simp only [Sem.evalSubscript, Bool.false_and, Bool.or_false] at h
+    split at h <;> rename_i hi
+    · have hin := Bool.and_eq_true_iff.mp hi
+      simpa [Sem.evalSubscript, hin.1, hin.2] using hr.evalPtrAdd_mem h
+    · contradiction
 
 theorem evalPtrDiff_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope}

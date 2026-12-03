@@ -4553,7 +4553,7 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
             Lean.Elab.Tactic.evalTactic (← `(tactic| refine SepLogic.PCM.WP.of_exprPure rfl ?_))
           else
             throwError "pcm_step: stopped at multi-arg call"
-        else if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF && f.getAppArgs.size == 3 then
+        else if f.isAppOf ``C99.Sem.ExprFrame.indexIdxF && f.getAppArgs.size == 4 then
           let want := (← Lean.instantiateMVars f.getAppArgs[0]!).consumeMData
           let ptyExpr := (← Lean.instantiateMVars f.getAppArgs[2]!).consumeMData
           let mut handled := false

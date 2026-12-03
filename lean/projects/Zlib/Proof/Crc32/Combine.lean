@@ -477,7 +477,7 @@ private theorem pureEval_x2n_table {prog cfg env m gEnv}
     dsimp only [bind, Option.bind]
     rw [hdec_arr]
     dsimp only [Sem.valAsInt?, IntKind.signed, Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
-    erw [hadd]
+    erw [Sem.evalSubscript, hadd]
     dsimp only [bind, Option.bind]
     erw [hread_el]
     rfl

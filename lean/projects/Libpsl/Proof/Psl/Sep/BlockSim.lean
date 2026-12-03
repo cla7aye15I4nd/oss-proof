@@ -147,13 +147,19 @@ def mapExprRes (π : BlockPerm) : ExprRes → ExprRes
 
 def mapExprFrame (π : BlockPerm) : ExprFrame → ExprFrame
   | .binRhsF op v1 t1 => .binRhsF op (mapVal π v1) t1
-  | .indexIdxF w p pty => .indexIdxF w (mapVal π p) pty
+  | .indexIdxF w p pty bound => .indexIdxF w (mapVal π p) pty bound
   | .assignRhsF op b o lty => .assignRhsF op (π b) o lty
   | .callArgF sym fnTy done todo =>
       .callArgF sym fnTy (done.map fun (v, ty) => (mapVal π v, ty)) todo
   | .compInitF ty buf off fty todo =>
       .compInitF ty (buf.map (mapByte π)) off fty todo
   | f => f
+
+theorem subscriptAddress_map (π : BlockPerm) (w : Want) (fs : List ExprFrame) :
+    subscriptAddress w (fs.map (mapExprFrame π)) = subscriptAddress w fs := by
+  cases w <;> cases fs with
+  | nil => rfl
+  | cons f _ => cases f <;> rfl
 
 @[simp] theorem mapExprFrame_id (f : ExprFrame) : mapExprFrame .id f = f := by
   cases f <;> simp [mapExprFrame]
@@ -216,7 +222,7 @@ def ExprResIn (P : BlockId → Prop) : ExprRes → Prop
 
 def ExprFrameIn (P : BlockId → Prop) : ExprFrame → Prop
   | .binRhsF _ v _ => ValIn P v
-  | .indexIdxF _ p _ => ValIn P p
+  | .indexIdxF _ p _ _ => ValIn P p
   | .assignRhsF _ b _ _ => P b
   | .callArgF _ _ done _ => ∀ v ty, (v, ty) ∈ done → ValIn P v
   | .compInitF _ buf _ _ _ => ∀ mb ∈ buf, ByteIn P mb
@@ -293,7 +299,7 @@ theorem mapExprFrame_agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
     mapExprFrame π1 f = mapExprFrame π2 f := by
   cases f with
   | binRhsF op v t => simp [mapExprFrame, mapVal_agree h hf]
-  | indexIdxF w p pt => simp [mapExprFrame, mapVal_agree h hf]
+  | indexIdxF w p pt bound => simp [mapExprFrame, mapVal_agree h hf]
   | assignRhsF op b o lt => simp [mapExprFrame, h b hf]
   | callArgF sym ft done todo =>
     simp only [mapExprFrame, ExprFrame.callArgF.injEq, true_and, and_true]
@@ -849,6 +855,11 @@ theorem exprType?_mapEnv (π : BlockPerm) (tags : TypeEnv) (env : Env)
   | .logAnd .. | .logOr .. | .vaStart .. | .vaEnd .. | .vaArg .. | .stmtExpr ..
   | .blockE .. | .ifE .. | .asmE .. | .typesCompat .. | .compoundLit .. | .offsetOf .. => rfl
 
+theorem subscriptBound_mapEnv (π : BlockPerm) (tags : TypeEnv) (env : Env)
+    (protos : String → Option FnSig) (e : CExpr) :
+    subscriptBound tags (mapEnv π env) protos e = subscriptBound tags env protos e := by
+  simp only [subscriptBound, exprType?_mapEnv]
+
 theorem MemSim.castVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : MemSim π hidden ms mr) {ty : CTy} {v cv : Val}
     (hc : Sem.castVal ms ty v = some cv) :
@@ -1246,6 +1257,20 @@ theorem MemSim.evalPtrAdd {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : 
       rw [opt_guard_bind_eq_some]
       exact ⟨hg, rfl⟩
     | _ => cases h
+
+theorem MemSim.evalSubscript {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
+    (hsim : MemSim π hidden ms mr) {cfg : PointerConfig} {tags : TypeEnv}
+    {p res : Val} {el : CTy} {idx : Int} {bound : SubscriptBound} {address : Bool}
+    (h : evalSubscript cfg tags ms p el idx bound address = some res) :
+    evalSubscript cfg tags mr (mapVal π p) el idx bound address = some (mapVal π res) := by
+  cases bound with
+  | allocation => exact hsim.evalPtrAdd h
+  | unknown => cases h
+  | elements n =>
+    simp only [Sem.evalSubscript] at h ⊢
+    split at h
+    next ok => simp only [ok, ↓reduceIte]; exact hsim.evalPtrAdd h
+    next => cases h
 
 theorem MemSim.evalPtrDiff {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : MemSim π hidden ms mr) {cfg : PointerConfig} {tags : TypeEnv}
@@ -1649,6 +1674,10 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
           rcases p with ⟨b, ty⟩; rw [hl] at h
           simp only [Option.map_some, Option.some.injEq] at h; cases h
           exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
+      | index base idx =>
+        cases h
+        exact ⟨mr, by simp [Sem.stepExprPure, mapExprState, mapExprFrame, subscriptBound_mapEnv],
+          hsim, fun _ _ => rfl, rfl⟩
       | _ =>
         unfold Sem.stepExprPure at h ⊢; dsimp only [mapExprState, mapExprFrame] at *
         cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
@@ -1732,6 +1761,10 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
             | cons x xs' =>
               cases x <;> cases xs' <;> (try cases h) <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
           | _ => cases h
+      | index base idx =>
+        cases h
+        exact ⟨mr, by simp [Sem.stepExprPure, mapExprState, mapExprFrame, subscriptBound_mapEnv],
+          hsim, fun _ _ => rfl, rfl⟩
       | _ =>
         unfold Sem.stepExprPure at h ⊢; dsimp only [mapExprState, mapExprFrame] at *
         cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
@@ -1809,9 +1842,9 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
         | _ => simp [hu] at h
       | addrOfF =>
         cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> (cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩)
-      | indexBaseF w idx =>
+      | indexBaseF w idx bound =>
         cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> (cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩)
-      | indexIdxF w p pty =>
+      | indexIdxF w p pty bound =>
         cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         simp only [mapExprState, mapExprRes, mapExprFrame, List.map_cons, valAsInt?_mapVal] at h ⊢
         cases hu : pty.unqual with
@@ -1824,10 +1857,10 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h
             cases h
             refine ⟨mr, ?_, hsim, fun _ _ => rfl, rfl⟩
-            have ha' := hsim.evalPtrAdd ha
+            have ha' := hsim.evalSubscript ha
             rw [show mapVal π (Val.ptr b o) = Val.ptr (π b) o from rfl] at ha'
             rw [hv, opt_bind_some]; dsimp only
-            rw [ha', opt_bind_some]; dsimp only
+            rw [subscriptAddress_map, ha', opt_bind_some]; dsimp only
             rw [hsim.readPlace hr, opt_bind_some]; rfl
           | _ => simp at h
         | _ => simp [hu] at h

@@ -9,6 +9,43 @@ Zlib-agnostic lemmas for `Machine.Mem`, LP64 integer/pointer encoding,
 extension frames (`ROExt`, `LocalFrameMem`).
 -/
 
+namespace C99.Sem
+
+/-- A natural index is within the declared element count when its source is an array member. -/
+def SubscriptBound.containsIndex : SubscriptBound → Nat → Prop
+  | .allocation, _ => True
+  | .elements n, i => i < n
+  | .unknown, _ => False
+
+theorem evalSubscript_of_containsIndex {cfg tags m p el i bound address}
+    (h : SubscriptBound.containsIndex bound i) :
+    evalSubscript cfg tags m p el (i : Int) bound address = evalPtrAdd cfg tags m p el (i : Int) := by
+  cases bound with
+  | allocation => rfl
+  | unknown => exact False.elim h
+  | elements n =>
+    have hi : (i : Int) < (n : Int) := by exact_mod_cast h
+    simp [evalSubscript, hi]
+
+/-- An index valid for a read or write is also valid when taking its address. -/
+theorem evalSubscript_of_access {cfg tags m p el idx bound result}
+    (h : evalSubscript cfg tags m p el idx bound false = some result) (address : Bool) :
+    evalSubscript cfg tags m p el idx bound address = some result := by
+  cases bound with
+  | allocation => exact h
+  | unknown => exact h
+  | elements n =>
+    by_cases hlo : 0 ≤ idx <;> by_cases hhi : idx < (n : Int) <;>
+      simp_all [evalSubscript]
+
+@[simp] theorem evalSubscript_allocation {cfg tags m p el idx address} :
+    evalSubscript cfg tags m p el idx .allocation address = evalPtrAdd cfg tags m p el idx := rfl
+
+@[simp] theorem subscriptBound_var {tags env protos x} :
+    subscriptBound tags env protos (.var x) = .allocation := rfl
+
+end C99.Sem
+
 namespace C99.Proof
 
 open C99 Machine C99.Sem C99.Spec

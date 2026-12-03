@@ -504,4 +504,72 @@ example :
       let m2 ← Sem.writeVal m1 bid 0 (.flt .f32) (.int .u32 bits32)
       Sem.readVal [] m2 bid 0 (.flt .f32)) = some (.int .u32 0x3f800000#32) := by decide
 
+-- A failed deterministic step from a running state is precisely Step.det_ub.
+private inductive SubscriptResult where
+  | ub | returned (v : Val)
+  deriving BEq
+
+private def runSubscript (prog : Prog) : Nat → Sem.RunState → Option SubscriptResult
+  | 0, _ => none
+  | _, .ub => some .ub
+  | _, .returned v _ _ => some (.returned v)
+  | fuel + 1, state@(.running ..) =>
+    match Sem.stepDet prog {} state with
+    | none => some .ub
+    | some (.next next) => runSubscript prog fuel next
+    | _ => none
+
+private theorem checkedUB (prog : Prog) (ext : ExtHandler) (initial : Sem.RunState) (fuel : Nat) :
+    ∀ state, Sem.Star (Sem.Step prog {} ext) initial state → runSubscript prog fuel state = some .ub →
+      Sem.Star (Sem.Step prog {} ext) initial .ub := by
+  induction fuel with
+  | zero => intro _ _ h; cases h
+  | succ fuel ih =>
+    intro state past h
+    cases state with
+    | ub => exact past
+    | returned => cases h
+    | running ctrl env blks m os k =>
+      unfold runSubscript at h
+      cases hd : Sem.stepDet prog {} (.running ctrl env blks m os k) with
+      | none => exact .tail past (.det_ub hd)
+      | some d =>
+        cases d <;> simp [hd] at h
+        exact ih _ (.tail past (.det hd)) h
+
+private def memberAccess (i : Int) (ty ret : CTy) (expr : CExpr) : Option SubscriptResult := do
+  let sty := CTy.anonStruct [("a", ty), ("tail", .int .i32)]
+  let (b, m) ← Sem.allocChecked Mem.empty (sizeofTy [] sty) 4 .rw .stack 4096 (fun _ => .byte 0)
+  let (idx, m) ← Sem.allocChecked m 4 4 .rw .stack 8192 (fun _ => .byte 0)
+  let m ← Sem.writeVal m idx 0 (.int .i32) (.int .i32 (BitVec.ofInt 32 i))
+  let env := [("s", b, sty), ("i", idx, .int .i32)]
+  runSubscript (Sem.progOfTUs []) 40 (.running (.expr (.eval .rval expr []) .returnVal [])
+    env [] m { errnoBlk := 2 } (.stop ret))
+
+private def oneInt := CTy.array (.int .i32) (some 1)
+private def memberAt := CExpr.index (.member (.var "s") "a") (.var "i")
+#guard memberAccess 0 oneInt (.int .i32) memberAt == some (.returned (.int .i32 0))
+#guard memberAccess 1 oneInt (.int .i32) memberAt == some .ub
+#guard memberAccess (-1) oneInt (.int .i32) memberAt == some .ub
+#guard memberAccess 1 oneInt (.int .i32) (.assign .eq memberAt (.lit 9)) == some .ub
+#guard memberAccess 1 oneInt (.ptr (.int .i32)) (.addrOf memberAt) == some (.returned (.ptr 0 4))
+#guard memberAccess 2 oneInt (.ptr (.int .i32)) (.addrOf memberAt) == some .ub
+
+-- The failing subscript frame itself transitions to UB even when the enclosing block has space.
+example (prog : Prog) (ext : ExtHandler) (env : Env) (m : Mem) (os : OSState) :
+    Sem.Step prog {} ext (.running
+      (.expr (.ret (.rval (.int .i32 1) (.int .i32))
+        [.indexIdxF .rval (.ptr 0 0) (.ptr (.int .i32)) (.elements 1)]) .returnVal [])
+      env [] m os (.stop (.int .i32))) .ub :=
+  .det_ub (by rfl)
+
+private def arrowAt := CExpr.index (.arrow (.addrOf (.var "s")) "a") (.var "i")
+#guard memberAccess 0 oneInt (.int .i32) arrowAt == some (.returned (.int .i32 0))
+#guard memberAccess 1 oneInt (.int .i32) arrowAt == some .ub
+
+private def rowOfTwo := CTy.array (.int .i32) (some 2)
+private def rowElem := CExpr.index (.index (.member (.var "s") "a") (.lit 0)) (.var "i")
+#guard memberAccess 1 (.array rowOfTwo (some 2)) (.int .i32) rowElem == some (.returned (.int .i32 0))
+#guard memberAccess 2 (.array rowOfTwo (some 2)) (.int .i32) rowElem == some .ub
+
 end C99.DSL.Smoke

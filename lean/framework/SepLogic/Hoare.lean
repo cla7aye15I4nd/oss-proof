@@ -2877,6 +2877,15 @@ def LocalPtrSlot (env : Env) (m : Mem) (x : String) (ty el : CTy) (v : Val) : Pr
     ((v = .null ∧ m.readBytes b 0 8 = some Mem.encodeNull) ∨
      (∃ bp op, v = .ptr bp op ∧ m.readBytes b 0 8 = some (Mem.encodePtr bp op)))
 
+/-- Indexing a pointer-valued field uses the pointed-to allocation's bounds. -/
+theorem LocalPtrSlot.subscriptBound_arrow_ptr {env m x sty v tags protos fld foff el}
+    (h : LocalPtrSlot env m x (.ptr sty) sty v)
+    (hf : fieldLayout? tags sty fld = some (foff, .ptr el)) :
+    Sem.subscriptBound tags env protos (.arrow (.var x) fld) = .allocation := by
+  obtain ⟨b, _, hx, _⟩ := h
+  simp [Sem.subscriptBound, Sem.needsSubscriptBound, Sem.exprType?, hx, CTy.decay,
+    CTy.unqual, hf]
+
 /-- A readable local function-pointer variable slot holding `v` (`.null` or `.fnPtr sym`). -/
 def LocalFnPtrSlot (env : Env) (m : Mem) (x : String) (ty rty : CTy) (ptys : List CTy)
     (va : Bool) (v : Val) : Prop :=
@@ -4569,23 +4578,57 @@ theorem LvalSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 idx
         (fun vi _ m2 os2 mods2 =>
           ∃ el k iv b' off', tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
-            Sem.evalPtrAdd cfg prog.tags m2 vp el iv = some (.ptr b' off') ∧
+            Sem.evalSubscript cfg prog.tags m2 vp el iv
+              (Sem.subscriptBound prog.tags env prog.fnProtos base) false = some (.ptr b' off') ∧
             Post b' off' el m2 os2 mods2)) :
     LvalSpec prog cfg ext Q env blks m os mods (.index base idx) Post := by
   intro fs ctx cont hcont
+  let bound := Sem.subscriptBound prog.tags env prog.fnProtos base
   refine WPTerm.of_exprPure rfl ?_
-  refine hb (.indexBaseF .lval idx :: fs) ctx cont ?_
+  refine hb (.indexBaseF .lval idx bound :: fs) ctx cont ?_
   intro vp tp m1 os1 mods1 hp1
   refine WPTerm.of_exprPure rfl ?_
-  refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .lval vp tp :: fs) ctx cont ?_
+  refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .lval vp tp bound :: fs) ctx cont ?_
   intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', hptr, hvi, hadd, hpost⟩
-  have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .lval vp tp :: fs)) =
+  have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .lval vp tp bound :: fs)) =
       some (.ret (.lval b' off' el) fs, m2, mods2) := by
     unfold Sem.stepExprPure Sem.readPlace
-    dsimp only
+    dsimp only [bound]
     rw [hptr]
-    simp only [hvi, hadd, bind, opt_bind_some, opt_pure_some]
+    simp only [hvi, Sem.evalSubscript_of_access hadd, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (hcont b' off' el m2 os2 mods2 hpost)
+
+/-- Taking the address of an indexed element permits the one-past index. -/
+theorem ExprSpec.addrOf_index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {mods : ModSet} {base idx : CExpr}
+    {P1 : Val → CTy → Mem → OSState → ModSet → Prop}
+    {Post : Val → CTy → Mem → OSState → ModSet → Prop}
+    (hb : ExprSpec prog cfg ext Q env blks m os mods base P1)
+    (hi : ∀ vp tp m1 os1 mods1, P1 vp tp m1 os1 mods1 →
+      ExprSpec prog cfg ext Q env blks m1 os1 mods1 idx
+        (fun vi _ m2 os2 mods2 =>
+          ∃ el k iv b' off', tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
+            Sem.evalSubscript cfg prog.tags m2 vp el iv
+              (Sem.subscriptBound prog.tags env prog.fnProtos base) true = some (.ptr b' off') ∧
+            Post (.ptr b' off') (.ptr el) m2 os2 mods2)) :
+    ExprSpec prog cfg ext Q env blks m os mods (.addrOf (.index base idx)) Post := by
+  intro fs ctx cont hcont
+  let bound := Sem.subscriptBound prog.tags env prog.fnProtos base
+  refine WPTerm.of_exprPure rfl ?_
+  refine WPTerm.of_exprPure rfl ?_
+  refine hb (.indexBaseF .lval idx bound :: .addrOfF :: fs) ctx cont ?_
+  intro vp tp m1 os1 mods1 hp1
+  refine WPTerm.of_exprPure rfl ?_
+  refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .lval vp tp bound :: .addrOfF :: fs) ctx cont ?_
+  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', hptr, hvi, hadd, hpost⟩
+  have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .lval vp tp bound :: .addrOfF :: fs)) =
+      some (.ret (.lval b' off' el) (.addrOfF :: fs), m2, mods2) := by
+    unfold Sem.stepExprPure Sem.readPlace
+    dsimp only [bound]
+    rw [hptr]
+    simp only [Sem.subscriptAddress, hvi, hadd, bind, opt_bind_some, opt_pure_some]
+  exact WPTerm.of_exprPure hstep (WPTerm.of_exprPure rfl (hcont _ _ m2 os2 mods2 hpost))
 
 theorem ExprSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -4597,23 +4640,25 @@ theorem ExprSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 idx
         (fun vi _ m2 os2 mods2 =>
           ∃ el k iv b' off' rv rty, tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
-            Sem.evalPtrAdd cfg prog.tags m2 vp el iv = some (.ptr b' off') ∧
+            Sem.evalSubscript cfg prog.tags m2 vp el iv
+              (Sem.subscriptBound prog.tags env prog.fnProtos base) false = some (.ptr b' off') ∧
             Sem.readPlace prog.tags m2 mods2 .rval b' off' el = some (.rval rv rty) ∧
             Post rv rty m2 os2 mods2)) :
     ExprSpec prog cfg ext Q env blks m os mods (.index base idx) Post := by
   intro fs ctx cont hcont
+  let bound := Sem.subscriptBound prog.tags env prog.fnProtos base
   refine WPTerm.of_exprPure rfl ?_
-  refine hb (.indexBaseF .rval idx :: fs) ctx cont ?_
+  refine hb (.indexBaseF .rval idx bound :: fs) ctx cont ?_
   intro vp tp m1 os1 mods1 hp1
   refine WPTerm.of_exprPure rfl ?_
-  refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .rval vp tp :: fs) ctx cont ?_
+  refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .rval vp tp bound :: fs) ctx cont ?_
   intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', rv, rty, hptr, hvi, hadd, hrp, hpost⟩
-  have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .rval vp tp :: fs)) =
+  have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .rval vp tp bound :: fs)) =
       some (.ret (.rval rv rty) fs, m2, mods2) := by
     unfold Sem.stepExprPure
-    dsimp only
+    dsimp only [bound]
     rw [hptr]
-    simp only [hvi, hadd, hrp, bind, opt_bind_some, opt_pure_some]
+    simp only [Sem.subscriptAddress, hvi, hadd, hrp, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (hcont rv rty m2 os2 mods2 hpost)
 
 theorem LvalSpec.member {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -5247,6 +5292,8 @@ theorem PureExprSpec.index_slice_int {prog : Prog} {cfg : PointerConfig} {ext : 
     (hidx : PureExprSpec prog cfg ext Q env blks m os mods idx (fun x _ => x = .int ik iv))
     (hi_val : (if ik.signed then iv.toInt else (iv.toNat : Int)) = (i : Int))
     (hi_lt : i < elems.length)
+    (hbound : match Sem.subscriptBound prog.tags env prog.fnProtos base with
+      | .allocation => True | .elements n => i < n | .unknown => False)
     (hmod : mods.conflicts b (Int64.ofInt (baseOff.toInt + (i * C99.sizeofTy prog.tags el : Int))) ek.bytes = false) :
     PureExprSpec prog cfg ext Q env blks m os mods (.index base idx)
       (fun rv rty => rv = elems[i] ∧ rty = .int ek) := by
@@ -5266,6 +5313,15 @@ theorem PureExprSpec.index_slice_int {prog : Prog} {cfg : PointerConfig} {ext : 
       (idx := (i : Int)) hblk (by rw [hmax]; omega) (by rw [hmax]; omega)
     rw [hmax] at h1
     exact h1
+  have hsub : Sem.evalSubscript cfg prog.tags m (.ptr b baseOff) el (i : Int)
+      (Sem.subscriptBound prog.tags env prog.fnProtos base) false =
+      some (.ptr b (Int64.ofInt (baseOff.toInt + (i * C99.sizeofTy prog.tags el : Int)))) := by
+    cases h : Sem.subscriptBound prog.tags env prog.fnProtos base with
+    | allocation => exact hadd
+    | unknown => simp [h] at hbound
+    | elements n =>
+      simp [h] at hbound
+      simpa [Sem.evalSubscript, hbound] using hadd
   refine ExprSpec.index hb.to_expr ?_
   intro vp tp m1 os1 mods1 ⟨⟨hvp, htp⟩, hm1, hos1, hmods1⟩
   subst hvp htp hm1 hos1 hmods1
@@ -5274,7 +5330,7 @@ theorem PureExprSpec.index_slice_int {prog : Prog} {cfg : PointerConfig} {ext : 
   subst hvi_eq hm2 hos2 hmods2
   have hvi : valAsInt? (.int ik iv) = some (ik, (i : Int)) := by change some _ = _; rw [hi_val]
   exact ⟨el, ik, (i : Int), b, Int64.ofInt (baseOff.toInt + (i * C99.sizeofTy prog.tags el : Int)),
-    elems[i], .int ek, hp, hvi, hadd, hcell.readPlace_int_some hel hmod,
+    elems[i], .int ek, hp, hvi, hsub, hcell.readPlace_int_some hel hmod,
     ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 theorem ExprSpec.incDec_int_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}

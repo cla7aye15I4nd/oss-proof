@@ -511,7 +511,8 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
     | none => simp [hvi] at h2
     | some kv =>
       simp only [hvi] at h2 ⊢
-      cases ha : Sem.evalPtrAdd cfg prog.tags s2.mem p _ kv.2 with
+      cases ha : Sem.evalSubscript cfg prog.tags s2.mem p _ kv.2
+          (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
       | none => simp [ha] at h2
       | some pv =>
         simp only [ha] at h2 ⊢
@@ -734,7 +735,8 @@ private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (co
     | none => simp [hvi] at h2
     | some kv =>
       simp only [hvi] at h2 ⊢
-      cases ha : Sem.evalPtrAdd cfg prog.tags s2.mem p _ kv.2 with
+      cases ha : Sem.evalSubscript cfg prog.tags s2.mem p _ kv.2
+          (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
       | none => simp [ha] at h2
       | some pv =>
         simp only [ha] at h2 ⊢
@@ -894,7 +896,8 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
         | none => simp [hvi] at h2
         | some kv =>
           simp only [hvi] at h2 ⊢
-          cases ha : Sem.evalPtrAdd cfg prog.tags s2.mem p _ kv.2 with
+          cases ha : Sem.evalSubscript cfg prog.tags s2.mem p _ kv.2
+              (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
           | none => simp [ha] at h2
           | some pv =>
             simp only [ha] at h2 ⊢
@@ -962,7 +965,8 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
         | none => simp [hvi] at h2
         | some kv =>
           simp only [hvi] at h2 ⊢
-          cases ha : Sem.evalPtrAdd cfg prog.tags s2.mem p _ kv.2 with
+          cases ha : Sem.evalSubscript cfg prog.tags s2.mem p _ kv.2
+              (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
           | none => simp [ha] at h2
           | some pv =>
             simp only [ha] at h2 ⊢

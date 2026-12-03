@@ -1534,6 +1534,7 @@ theorem ROByteBuf.vcExprR_index_var_u8
   subst hs2 hmv2 hmh2
   rw [decay_unqual_of_ptr_sym hptr, hiv]
   dsimp only
+  simp only [Sem.subscriptBound, Sem.needsSubscriptBound, Bool.false_eq_true, ↓reduceIte, Sem.evalSubscript]
   rw [hbuf.evalPtrAdd_nat hoff (by omega) hel]
   dsimp only
   unfold vcReadHeapPlace

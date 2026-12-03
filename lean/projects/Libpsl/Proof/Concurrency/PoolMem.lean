@@ -856,6 +856,15 @@ inductive FramesRef (π : BlockPerm) : List ExprFrame → List ExprFrame → Pro
   | nil : FramesRef π [] []
   | cons {x y xs ys} : ExprFrameRef π x y → FramesRef π xs ys → FramesRef π (x :: xs) (y :: ys)
 
+theorem FramesRef.subscriptAddress {π : BlockPerm} {fs fr : List ExprFrame}
+    (h : FramesRef π fs fr) (w : Want) : Sem.subscriptAddress w fr = Sem.subscriptAddress w fs := by
+  cases w <;> cases h with
+  | nil => rfl
+  | @cons head _ _ _ hf _ =>
+    cases hf with
+    | map => cases head <;> rfl
+    | compInitF => rfl
+
 theorem framesRef_map (π : BlockPerm) (fs : List ExprFrame) :
     FramesRef π fs (fs.map (mapExprFrame π)) := by
   induction fs with
@@ -1459,6 +1468,22 @@ theorem PoolMemSim.evalPtrAdd {N : Nat} {π : BlockPerm} {hidden : BlockId → P
       rw [hrel.size_eq]; exact ⟨⟨hg, rfl⟩, hpIn⟩
     | _ => cases h
 
+theorem PoolMemSim.evalSubscript {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
+    (hsim : PoolMemSim N π hidden ms mr) {cfg : PointerConfig} {tags : TypeEnv}
+    {p res : Val} {el : CTy} {idx : Int} {bound : SubscriptBound} {address : Bool}
+    (hpIn : ValIn (· < ms.nextBlock) p)
+    (h : Sem.evalSubscript cfg tags ms p el idx bound address = some res) :
+    Sem.evalSubscript cfg tags mr (mapVal π p) el idx bound address = some (mapVal π res) ∧
+      ValIn (· < ms.nextBlock) res := by
+  cases bound with
+  | allocation => exact hsim.evalPtrAdd hpIn h
+  | unknown => cases h
+  | elements n =>
+    simp only [Sem.evalSubscript] at h ⊢
+    split at h
+    next ok => simp only [ok, ↓reduceIte]; exact hsim.evalPtrAdd hpIn h
+    next => cases h
+
 theorem PoolMemSim.evalPtrDiff {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : PoolMemSim N π hidden ms mr) {cfg : PointerConfig} {tags : TypeEnv}
     {p q res : Val} {el : CTy}
@@ -2059,7 +2084,14 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           simp only [Option.map_some, Option.some.injEq] at h; cases h
           have hbIn : b < ms.nextBlock := henvIn x b ty (lookup_mem hl)
           exact ⟨_, mr, rfl, hnoop (.ret hfs (.lval b 0 ty)) ⟨hbIn, hesIn⟩ hmodsIn⟩
-      | deref _ | index _ _ | member _ _ | arrow _ _ =>
+      | index base idx =>
+        cases h
+        refine ⟨_, mr, ?_, hnoop (.eval _ _ (.cons (.map _) hfs)) ?_ hmodsIn⟩
+        · simp [Sem.stepExprPure, mapExprFrame, subscriptBound_mapEnv]
+        · intro f hf; rcases List.mem_cons.mp hf with rfl | tail
+          · trivial
+          · exact hesIn f tail
+      | deref _ | member _ _ | arrow _ _ =>
         cases h
         exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map _) hfs)) (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
       | paren _ => cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ hfs) hesIn hmodsIn⟩
@@ -2171,8 +2203,15 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
                 (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
           | _ => cases h
       | paren _ => cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ hfs) hesIn hmodsIn⟩
+      | index base idx =>
+        cases h
+        refine ⟨_, mr, ?_, hnoop (.eval _ _ (.cons (.map _) hfs)) ?_ hmodsIn⟩
+        · simp [Sem.stepExprPure, mapExprFrame, subscriptBound_mapEnv]
+        · intro f hf; rcases List.mem_cons.mp hf with rfl | tail
+          · trivial
+          · exact hesIn f tail
       | unary _ _ | binary _ _ _ | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _
-      | cast _ _ | deref _ | addrOf _ | index _ _ | member _ _ | arrow _ _
+      | cast _ _ | deref _ | addrOf _ | member _ _ | arrow _ _
       | assign _ _ _ | incDec _ _ | call _ _ =>
         cases h; exact ⟨_, mr, rfl, hnoop (.eval _ _ (.cons (.map _) hfs)) (fun f hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | trivial | exact hesIn f hm') hmodsIn⟩
       | _ => cases h
@@ -2269,12 +2308,12 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
         exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.ptr _ _) _)) ⟨hesIn.1, hrestIn⟩ hmodsIn⟩
-      | indexBaseF w idx =>
+      | indexBaseF w idx bound =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
         exact ⟨_, mr, rfl, hnoop (.eval .rval idx (.cons (.map _) hrest))
           (fun g hm => by rcases List.mem_cons.mp hm with rfl | hm' <;> first | exact hesIn.1 | exact hrestIn g hm') hmodsIn⟩
-      | indexIdxF w p pty =>
+      | indexIdxF w p pty bound =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         simp only [mapExprFrame, valAsInt?_mapVal] at h ⊢
         cases hu : pty.unqual with
@@ -2285,11 +2324,11 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           cases pv with
           | ptr b o =>
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
-            obtain ⟨ha', hbIn⟩ := hsim.evalPtrAdd hfIn ha
+            obtain ⟨ha', hbIn⟩ := hsim.evalSubscript hfIn ha
             obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hbIn hr
             refine ⟨_, mr, ?_, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
             rw [show mapVal π (Val.ptr b o) = Val.ptr (π b) o from rfl] at ha'
-            rw [hv, opt_bind_some]; dsimp only; rw [ha', opt_bind_some]; dsimp only; rw [hrr, opt_bind_some]; rfl
+            rw [hv, opt_bind_some]; dsimp only; rw [hrest.subscriptAddress w, ha', opt_bind_some]; dsimp only; rw [hrr, opt_bind_some]; rfl
           | _ => simp at h
         | _ => simp [hu] at h
       | memberF w fld =>

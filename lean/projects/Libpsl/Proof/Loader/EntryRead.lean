@@ -34,6 +34,8 @@ theorem MergeHeader.entryReadExpr {p : Prog} {cfg : PointerConfig} {ext : ExtHan
   have width : sizeofTy p.tags Libpsl.Contract.entryPtrTy = 8 := by simp [Libpsl.Contract.entryPtrTy]
   simp only [width, Int64.toInt_zero, Int.toNat_zero, Nat.zero_add] at span
   have limit := blk.sizeLt
+  have hbound := vslot.subscriptBound_arrow_ptr (protos := p.fnProtos)
+    (Libpsl.Proof.Loader.vectorEntryFieldLayout p.tags)
   refine ExprSpec.index base.to_expr ?_
   rintro vp tp m1 os1 mods1 ⟨⟨hv, ht⟩, hm, hos, hmods⟩
   subst vp tp m1 os1 mods1
@@ -42,7 +44,7 @@ theorem MergeHeader.entryReadExpr {p : Prog} {cfg : PointerConfig} {ext : ExtHan
   rintro vp tp m1 os1 mods1 ⟨⟨hv, ht⟩, hm, hos, hmods⟩
   subst vp tp m1 os1 mods1
   exact ⟨Libpsl.Contract.entryPtrTy, .i32, iv.toInt, h.storage, vectorSlotOffset p.tags i, out,
-    _, rfl, rfl, evalPtrAdd_vectorSlot hb rep (by omega) (by omega),
+    _, rfl, rfl, (by rw [hbound]; exact evalPtrAdd_vectorSlot hb rep (by omega) (by omega)),
     readPlace_scalar rfl rfl (vectorSlot_readVal stored), ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 

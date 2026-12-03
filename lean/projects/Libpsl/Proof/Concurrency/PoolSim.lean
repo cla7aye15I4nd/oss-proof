@@ -773,7 +773,7 @@ private theorem exprFrameIn_mono {P Q : BlockId → Prop} (h : ∀ b, P b → Q 
     (hf : ExprFrameIn P f) : ExprFrameIn Q f := by
   cases f with
   | binRhsF _ v _ => cases v with | ptr b _ => exact h b hf | _ => trivial
-  | indexIdxF _ p _ => cases p with | ptr b _ => exact h b hf | _ => trivial
+  | indexIdxF _ p _ _ => cases p with | ptr b _ => exact h b hf | _ => trivial
   | assignRhsF _ b _ _ => exact h b hf
   | callArgF _ _ done _ =>
     intro v t hm; have hv := hf v t hm; cases v with | ptr b _ => exact h b hv | _ => trivial
