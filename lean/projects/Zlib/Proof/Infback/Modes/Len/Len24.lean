@@ -75,7 +75,7 @@ theorem vc_strm_store_next {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
   unfold vcExprDiscard vcExprL vcExprR
   have hlu_strm : (mkIbRegs ctx rv).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   have hlu_nx_r : (mkIbRegs ctx rv).lookup "next" = none := rfl
-  have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, u8ConstPtrTy) := rfl
+  have hlu_nx_s : ctx.stkEnv.lookup "next" = some (ctx.nextBid, inNextPtrTy) := rfl
   rw [hlu_strm]
   refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
   have hfl_ni : fieldLayout? ctx.prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "next_in" =

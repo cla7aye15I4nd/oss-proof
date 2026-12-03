@@ -61,7 +61,7 @@ theorem lenFastPostVC_holds {ctx : IbCtx} {strict : Bool} : LenFastPostVC ctx st
       (2 ^ ctx.ibw.wbits - rv.left : Nat))).toInt + (rv.left - aOut' : Int)) := ⟨_, rfl⟩
   rw [← hX] at r_no'
   refine ib_seq1 (fun s2 => ∃ m'', s2 = { regs := mkIbRegs ctx { rv with put := .ptr ctx.ibw.winBid X, left := aOut', have_ := aIn', hold := hold', bits := bts' }, stack := ctx.stkEnv, mem := m'', os := os } ∧
-      MemMutRange m' m'' ctx.nextBid 0 8 ∧ Sem.readVal ctx.prog.tags m'' ctx.nextBid 0 u8ConstPtrTy = some nIn')
+      MemMutRange m' m'' ctx.nextBid 0 8 ∧ Sem.readVal ctx.prog.tags m'' ctx.nextBid 0 inNextPtrTy = some nIn')
     (fun _ => rfl) (fun _ => rfl)
     (vc_load hsb' hstb' hnb' hn1 hn3 hn5 r_no' r_ao' r_ni' (Or.inr ⟨_, _, hnIn'⟩) r_ai' r_h' r_b'
       (fun m'' a b => ⟨m'', rfl, a, b⟩)) ?_
