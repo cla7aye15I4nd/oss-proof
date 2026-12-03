@@ -2043,6 +2043,10 @@ c_fn static OM_uint32 init_ctx_cont(OM_uint32 * minor_status, spnego_gss_ctx_id_
   struct k5input in;
   *acc_negState = 4294967295UL;
   *tokflag = ERROR_TOKEN_SEND;
+  if (buf == ((gss_buffer_t)0) || (buf->length > 0 && buf->value == ((void *)0))) {
+    *tokflag = NO_TOKEN_SEND;
+    return (((OM_uint32)9UL) << 16);
+  }
   k5_input_init(&in, buf->value, buf->length);
   ret = get_negTokenResp(minor_status, &in, acc_negState, &supportedMech, responseToken, mechListMIC);
   if (ret != 0)
@@ -2306,7 +2310,7 @@ c_fn static int make_NegHints(OM_uint32 * minor_status, gss_buffer_t * outbuf) {
   k5_buf_init_fixed(&buf, t, tlen);
   k5_der_add_taglen(&buf, 160 | 0, hint_len);
   k5_der_add_value(&buf, 27, hintname, hintname_len);
-  ((void)(sizeof((__assert_single_arg(buf.len == tlen)))), __c_stmt_expr({ if (buf.len == tlen) { } else __assert_fail("buf.len == tlen", "spnego_mech.c", 1196, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buf.len == tlen)))), __c_stmt_expr({ if (buf.len == tlen) { } else __assert_fail("buf.len == tlen", "spnego_mech.c", 1201, __PRETTY_FUNCTION__); }));
   *outbuf = (gss_buffer_t)malloc((sizeof(gss_buffer_desc)));
   if (*outbuf == ((void *)0)) {
     *minor_status = 12;
@@ -2604,7 +2608,7 @@ c_fn OM_uint32 spnego_gss_accept_sec_context(OM_uint32 * minor_status, gss_ctx_i
     *ret_flags = sc->ctx_flags & ~128;
   cleanup:
   if (return_token == INIT_TOKEN_SEND && sendTokenInit) {
-    ((void)(sizeof((__assert_single_arg(sc != ((void *)0))))), __c_stmt_expr({ if (sc != ((void *)0)) { } else __assert_fail("sc != NULL", "spnego_mech.c", 1690, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg(sc != ((void *)0))))), __c_stmt_expr({ if (sc != ((void *)0)) { } else __assert_fail("sc != NULL", "spnego_mech.c", 1695, __PRETTY_FUNCTION__); }));
     tmpret = make_spnego_tokenInit_msg(sc, 1, mic_out, 0, ((gss_buffer_t)0), return_token, output_token);
     if (tmpret < 0)
       ret = (((OM_uint32)13UL) << 16);
@@ -2737,7 +2741,7 @@ c_fn OM_uint32 spnego_gss_inquire_cred(OM_uint32 * minor_status, gss_cred_id_t c
       ;
       return ((((OM_uint32)10UL) << 16));
     }
-    ((void)(sizeof((__assert_single_arg((*mechanisms)->elements != ((void *)0))))), __c_stmt_expr({ if ((*mechanisms)->elements != ((void *)0)) { } else __assert_fail("(*mechanisms)->elements != NULL", "spnego_mech.c", 1937, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof((__assert_single_arg((*mechanisms)->elements != ((void *)0))))), __c_stmt_expr({ if ((*mechanisms)->elements != ((void *)0)) { } else __assert_fail("(*mechanisms)->elements != NULL", "spnego_mech.c", 1942, __PRETTY_FUNCTION__); }));
     status = gss_inquire_cred_by_mech(minor_status, creds, &(*mechanisms)->elements[0], name, &initiator_lifetime, &acceptor_lifetime, cred_usage);
     if (status != 0) {
       gss_release_cred(&tmp_minor_status, &creds);
@@ -2859,6 +2863,21 @@ c_fn OM_uint32 spnego_gss_import_sec_context(OM_uint32 * minor_status, const gss
   spnego_gss_ctx_id_t sc;
   int initiate;
   int opened;
+  struct k5input in;
+  uint32_t oidlen;
+  const void * oidbytes;
+  gss_OID_desc oid;
+  if (interprocess_token == ((gss_buffer_t)0))
+    return (((OM_uint32)9UL) << 16);
+  k5_input_init(&in, interprocess_token->value, interprocess_token->length);
+  oidlen = k5_input_get_uint32_be(&in);
+  oidbytes = k5_input_get_bytes(&in, oidlen);
+  if (oidbytes == ((void *)0))
+    return (((OM_uint32)9UL) << 16);
+  oid.length = oidlen;
+  oid.elements = (void *)oidbytes;
+  if ((((&oid)->length == (gss_mech_spnego)->length) && (memcmp((&oid)->elements, (gss_mech_spnego)->elements, (&oid)->length) == 0)))
+    return (((OM_uint32)9UL) << 16);
   ret = gss_import_sec_context(minor_status, interprocess_token, &mctx);
   if (ret != 0)
     return ret;
@@ -3228,14 +3247,36 @@ c_fn OM_uint32 spnego_gss_export_cred(OM_uint32 * minor_status, gss_cred_id_t cr
 
 c_fn OM_uint32 spnego_gss_import_cred(OM_uint32 * minor_status, gss_buffer_t token, gss_cred_id_t * cred_handle) {
   OM_uint32 ret;
+  OM_uint32 tmpmin;
   spnego_gss_cred_id_t spcred;
   gss_cred_id_t mcred;
+  struct k5input in;
+  uint32_t oidlen;
+  uint32_t toklen;
+  const void * oidbytes;
+  gss_OID_desc oid;
+  if (token == ((gss_buffer_t)0))
+    return (((OM_uint32)9UL) << 16);
+  k5_input_init(&in, token->value, token->length);
+  while (in.len > 0) {
+    oidlen = k5_input_get_uint32_be(&in);
+    oidbytes = k5_input_get_bytes(&in, oidlen);
+    toklen = k5_input_get_uint32_be(&in);
+    if (oidbytes == ((void *)0) || k5_input_get_bytes(&in, toklen) == ((void *)0))
+      return (((OM_uint32)9UL) << 16);
+    oid.length = oidlen;
+    oid.elements = (void *)oidbytes;
+    if ((((&oid)->length == (gss_mech_spnego)->length) && (memcmp((&oid)->elements, (gss_mech_spnego)->elements, (&oid)->length) == 0)))
+      return (((OM_uint32)9UL) << 16);
+  }
   ret = gss_import_cred(minor_status, token, &mcred);
   if (((ret) & ((((OM_uint32)255UL) << 24) | (((OM_uint32)255UL) << 16))))
     return (ret);
   ret = create_spnego_cred(minor_status, mcred, &spcred);
-  if (((ret) & ((((OM_uint32)255UL) << 24) | (((OM_uint32)255UL) << 16))))
+  if (((ret) & ((((OM_uint32)255UL) << 24) | (((OM_uint32)255UL) << 16)))) {
+    (void)gss_release_cred(&tmpmin, &mcred);
     return (ret);
+  }
   *cred_handle = (gss_cred_id_t)spcred;
   return (ret);
 }
@@ -3464,7 +3505,7 @@ c_fn static int put_mech_set(gss_OID_set mechSet, gss_buffer_t buffer_out) {
   for (i = 0; i < mechSet->count; i++) {
     k5_der_add_value(&buf, 6, mechSet->elements[i].elements, mechSet->elements[i].length);
   }
-  ((void)(sizeof((__assert_single_arg(buf.len == tlen)))), __c_stmt_expr({ if (buf.len == tlen) { } else __assert_fail("buf.len == tlen", "spnego_mech.c", 3389, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buf.len == tlen)))), __c_stmt_expr({ if (buf.len == tlen) { } else __assert_fail("buf.len == tlen", "spnego_mech.c", 3432, __PRETTY_FUNCTION__); }));
   buffer_out->value = ptr;
   buffer_out->length = tlen;
   return 0;
@@ -3651,7 +3692,7 @@ c_fn static int make_spnego_tokenInit_msg(spnego_gss_ctx_id_t spnego_ctx, int ne
     k5_der_add_taglen(&buf, 160 | 3, f3len);
     k5_der_add_value(&buf, id, mic->value, mic->length);
   }
-  ((void)(sizeof((__assert_single_arg(buf.len == framed_len)))), __c_stmt_expr({ if (buf.len == framed_len) { } else __assert_fail("buf.len == framed_len", "spnego_mech.c", 3696, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buf.len == framed_len)))), __c_stmt_expr({ if (buf.len == framed_len) { } else __assert_fail("buf.len == framed_len", "spnego_mech.c", 3739, __PRETTY_FUNCTION__); }));
   outbuf->length = framed_len;
   outbuf->value = t;
   return (0);
@@ -3710,7 +3751,7 @@ c_fn static int make_spnego_tokenTarg_msg(uint8_t status, gss_OID mech_wanted, g
     k5_der_add_taglen(&buf, 160 | 3, f3len);
     k5_der_add_value(&buf, 4, mic->value, mic->length);
   }
-  ((void)(sizeof((__assert_single_arg(buf.len == choice_len)))), __c_stmt_expr({ if (buf.len == choice_len) { } else __assert_fail("buf.len == choice_len", "spnego_mech.c", 3785, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buf.len == choice_len)))), __c_stmt_expr({ if (buf.len == choice_len) { } else __assert_fail("buf.len == choice_len", "spnego_mech.c", 3828, __PRETTY_FUNCTION__); }));
   outbuf->length = choice_len;
   outbuf->value = t;
   return (0);

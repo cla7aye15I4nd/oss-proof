@@ -751,9 +751,24 @@ c_fn OM_uint32 gss_init_sec_context(OM_uint32 * minor_status, gss_cred_id_t clai
   status = val_init_sec_ctx_args(minor_status, claimant_cred_handle, context_handle, target_name, req_mech_type, req_flags, time_req, input_chan_bindings, input_token, actual_mech_type, output_token, ret_flags, time_rec);
   if (status != 0)
     return (status);
-  status = gssint_select_mech_type(minor_status, req_mech_type, &selected_mech);
-  if (status != 0)
-    return (status);
+  if (*context_handle != ((gss_ctx_id_t)0)) {
+    union_ctx_id = (gss_union_ctx_id_t)*context_handle;
+    if (union_ctx_id->internal_ctx_id == ((gss_ctx_id_t)0))
+      return ((((OM_uint32)8UL) << 16));
+    if (req_mech_type == ((gss_OID)0)) {
+      selected_mech = union_ctx_id->mech_type;
+    } else {
+      status = gssint_select_mech_type(minor_status, req_mech_type, &selected_mech);
+      if (status != 0)
+        return (status);
+      if (!(((selected_mech)->length == (union_ctx_id->mech_type)->length) && (memcmp((selected_mech)->elements, (union_ctx_id->mech_type)->elements, (selected_mech)->length) == 0)))
+        return ((((OM_uint32)1UL) << 16));
+    }
+  } else {
+    status = gssint_select_mech_type(minor_status, req_mech_type, &selected_mech);
+    if (status != 0)
+      return (status);
+  }
   union_name = (gss_union_name_t)target_name;
   mech = gssint_get_mechanism(selected_mech);
   if (mech == ((void *)0))
