@@ -38,9 +38,12 @@ an offset ghost `o` carries `o + (largest cell offset) < ptrDiffLimit`.
 The printed specification is deliberately modest: every pointer the specification dereferences
 (a pointer argument, or a pointer stored in a cell) is assumed non-NULL and pointing into a valid
 block, and distinct pointer cells are assumed to point at disjoint cells (they are separate atoms
-of a separating conjunction); it is not a hostile-input contract. The postcondition only says
-that the result is canonical (`⌜PCMRetCanon retTy rv⌝`, which in this affine logic is the same as
-`⌜…⌝ ∗ (fun _ => True)`); the footprint is not handed back.
+of a separating conjunction); it is not a hostile-input contract. The postcondition says that
+the result is canonical and hands the footprint back, a cell that is only read as it was and any
+other cell without its value (`PointsToAny`: it may have been written on some paths only), so
+that a caller keeps the cells (`post=footprint` in the result line). When the body does not
+prove that, the postcondition only says that the result is canonical (`⌜PCMRetCanon retTy rv⌝`,
+which in this affine logic is the same as `⌜…⌝ ∗ (fun _ => True)`).
 
 The new cell's mode follows the atom the step asked for: a read asks for `PointsTo` (then
 `PointsToRW`), a store for `PointsToRW` (then `PointsToAny`). A new cell is `read` if a read was
@@ -54,10 +57,12 @@ value, where it is read, is assumed to be 0 or 1 (`v.toNat ≤ 1`): the atoms ho
 A bit-field member within one byte is that byte, a cell of type `.int .u8` (`AutoBitField.lean`);
 the bit-fields of one byte are one cell.
 
-Not handled (the inference stops there): calls, loops, `_Bool` parameters (`PCMBodyValid.enter`
-needs every parameter scalar), bit-field members that are not within one byte, compound
-assignment to a bit-field, non-scalar cells (a whole struct or array), an index that is not a
-literal, a pointer that is computed or merged at a join before it is dereferenced, and every side
+A `_Bool` parameter is its byte too: the argument is `.int .u8 c`, and the body is entered with
+`pcm_enter_ext` (`AutoBoolParam.lean`).
+
+Not handled (the inference stops there): calls, loops, bit-field members that are not within one
+byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index
+that is not a literal, a pointer that is computed or merged at a join before it is dereferenced, and every side
 condition the single-step engine cannot discharge by itself. Where the body reaches an arithmetic
 operation that its guards do not show defined (a signed overflow, a shift out of range, a
 division by zero), the failure line gives the condition the operation needs (`need=…`): the body
@@ -259,6 +264,8 @@ structure FnInfo where
   /-- The C name. -/
   cName : String
   params : Array ParamKind
+  /-- Some parameter is a `_Bool`: the body is entered with `pcm_enter_ext`. -/
+  boolParam : Bool := false
   isVoid : Bool
   specName : Name
   thmName : Name
@@ -322,7 +329,7 @@ def ghostComps (fi : FnInfo) (fp : Footprint) : Array (String × String) := Id.r
   return cs
 
 /-- The source of the specification and of the theorem, and its tactic proof lines. -/
-def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
+def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) : String := Id.run do
   let comps := ghostComps fi fp
   let n := comps.size
   let idx (nm : String) : String :=
@@ -353,7 +360,13 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
   let pure := "⌜" ++ " ∧ ".intercalate (#[s!"args = [{", ".intercalate args.toList}]"] ++ lims).toList ++ "⌝"
   -- the atoms
   let mut atoms : Array String := #[]
+  -- what the postcondition hands back: a cell that is only read as it was, any other cell
+  -- without its value (it may have been written on some paths only)
+  let mut backAtoms : Array String := #[]
+  -- does one of them mention the ghost (a fraction, or a block that is not a global's)?
+  let mut backGhost := false
   for (ci, c) in cells do
+    if c.mode == .read || !fp.isGlobal c.node then backGhost := true
     let b := idx s!"b{c.node}"
     let o := if fp.isGlobal c.node then s!"{c.off}" else s!"({idx s!"o{c.node}"} + {c.off})"
     let val : String := match c.pointee with
@@ -362,9 +375,15 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
         | some k => s!"(.int {intKindSrc k} {idx s!"v{ci}"})"
         | none => idx s!"v{ci}"
     match c.mode with
-    | .read => atoms := atoms.push s!"PointsTo tags {b} {o} {idx "q"} {ctySrc c.ty} {val}"
-    | .rw => atoms := atoms.push s!"PointsToRW tags {b} {o} {ctySrc c.ty} {val}"
-    | .any => atoms := atoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
+    | .read =>
+      atoms := atoms.push s!"PointsTo tags {b} {o} {idx "q"} {ctySrc c.ty} {val}"
+      backAtoms := backAtoms.push s!"PointsTo tags {b} {o} {idx "q"} {ctySrc c.ty} {val}"
+    | .rw =>
+      atoms := atoms.push s!"PointsToRW tags {b} {o} {ctySrc c.ty} {val}"
+      backAtoms := backAtoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
+    | .any =>
+      atoms := atoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
+      backAtoms := backAtoms.push s!"PointsToAny tags {b} {o} {ctySrc c.ty}"
   let fnS := fi.fnConst.toString
   let ghostLine := if n == 0 then "" else
     s!"  ghost := {" × ".intercalate (comps.map (·.2)).toList}\n"
@@ -378,7 +397,11 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
     else pure ++ " ∗\n    " ++ " ∗\n    ".intercalate heap.toList
   -- pure only: the logic is affine, so this is `⌜…⌝ ∗ (fun _ => True)`, and the stepper
   -- closes it where the function returns (`PCMSt.intro_pure_only`)
-  let post := s!"fun _ _ rv => ⌜PCMRetCanon {fnS}.retTy rv⌝"
+  let back := back && !backAtoms.isEmpty
+  let post := if back then
+      s!"fun {if backGhost then gVar else "_"} _ rv =>\n    ⌜PCMRetCanon {fnS}.retTy rv⌝ ∗\n    " ++
+        " ∗\n    ".intercalate backAtoms.toList
+    else s!"fun _ _ rv => ⌜PCMRetCanon {fnS}.retTy rv⌝"
   let tagsVar := if atoms.isEmpty then "_tags" else "tags"
   let globalBinders := String.join (globals.toList.map fun (d, _, _) =>
     if cells.any (·.2.node == d) then s!" (b{d} : BlockId)" else s!" (_b{d} : BlockId)")
@@ -387,8 +410,12 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
     "a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is\n" ++
     "not a hostile-input contract), and the cells below are owned there, disjoint from each other:\n" ++
     "`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly\n" ++
-    "uninitialised. The postcondition is weak: it says only that the result is canonical and does\n" ++
-    "not hand the footprint back. -/\n"
+    (if back then
+      "uninitialised. The postcondition says that the result is canonical and hands the footprint\n" ++
+      "back: a cell that is only read as it was, any other cell without its value. -/\n"
+    else
+      "uninitialised. The postcondition is weak: it says only that the result is canonical and does\n" ++
+      "not hand the footprint back. -/\n")
   let spec := doc ++ s!"def {fi.specName} ({tagsVar} : TypeEnv){globalBinders} : PCMFnSpec where\n" ++
     s!"  paramTys := {fnS}.params.map (·.ty)\n" ++
     s!"  retTy := {fnS}.retTy\n" ++ ghostLine ++
@@ -407,7 +434,7 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
   let stmt := s!"theorem {fi.thmName} \{prog : Prog} \{cfg : PointerConfig} \{ext : ExtHandler} \{n : Nat}" ++
     blockBinders ++ String.join hyps.toList ++ " :\n" ++
     s!"    PCMBodyValid prog cfg ext n {fi.cName.quote} {fnS} ({fi.specName} prog.tags{specArgs}) := by\n"
-  let mut tac : Array String := #["pcm_enter"]
+  let mut tac : Array String := #[if fi.boolParam then "pcm_enter_ext" else "pcm_enter"]
   if hasHeap then
     -- the ghosts of integer parameters are not needed by the proof; a single ghost is `_g`
     if n ≥ 2 then
@@ -430,7 +457,7 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) : String := Id.run do
       if let .ptr := fi.params[i]! then tac := tac.push s!"subst _ha{i}"
   tac := tac.push "pcm_run"
   if probe then tac := tac.push "pcm_infer_probe"
-  else if fp.closeTrue then tac := tac.push "all_goals exact fun _ _ => trivial"
+  else if fp.closeTrue && !back then tac := tac.push "all_goals exact fun _ _ => trivial"
   let proof := String.join (tac.toList.map (s!"  {·}\n"))
   return "section\n\nopen C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM\n\n" ++
     spec ++ "\n" ++ stmt ++ proof ++ "\nend\n"
@@ -901,17 +928,17 @@ print a specification and its proof. -/
   let thmName : Name :=
     if stx[2].getNumArgs > 0 then stx[2][1].getId else Name.mkSimple s!"{cName}_inferred"
   let specName := thmName.appendAfter "_spec"
-  -- `_Bool` parameters: `PCMBodyValid.enter` needs `paramsAllScalar`
-  if let some p := fnDef.params.find? (fun p => C99.CTy.unqual p.ty matches .bool) then
-    logInfo m!"PCM_INFER_FAILED fn={cName} at=entry reason=_Bool parameter {p.name}: no scalar kind for _Bool (PCMBodyValid.enter needs every parameter scalar)"
-    return
+  -- a `_Bool` argument arrives as its byte, `.int .u8 c` with `c ≤ 1` (`AutoBoolParam.lean`)
+  let isBool := fun (p : C99.Param) => C99.CTy.unqual p.ty matches .bool
   let params := fnDef.params.toArray.map fun p =>
+    if isBool p then ParamKind.int .u8 else
     match C99.Logic.scalarKind? p.ty with
     | some (.int k) => ParamKind.int k
     | some .ptr => ParamKind.ptr
     | _ => ParamKind.other
   let isVoid := C99.CTy.unqual fnDef.retTy == .void
-  let fi : FnInfo := { fnConst, cName, params, isVoid, specName, thmName }
+  let fi : FnInfo :=
+    { fnConst, cName, params, boolParam := fnDef.params.any isBool, isVoid, specName, thmName }
   -- the translation unit: `<prefix>.<tu>_fn_<name>` was defined next to `<prefix>.<tu>`
   let last := fnConst.getString!
   let items? ← liftTermElabM do
@@ -960,13 +987,21 @@ print a specification and its proof. -/
     if pcm.infer.debug.get (← getOptions) then
       logInfo m!"PCM_INFER_LAST_CANDIDATE\n{render fi fp true}"
   | .ok fpDone =>
-    let text := render fi fpDone false
-    let errs ← elabText text
-    if errs.isEmpty then
-      let atoms := fpDone.cells.size
-      logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}\n{text}"
+    let atoms := fpDone.cells.size
+    -- with the footprint handed back, when the body proves that too
+    let backText := render fi fpDone false true
+    let backErrs ← if atoms > 0 then elabText backText else pure #["no cell"]
+    if backErrs.isEmpty then
+      logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs} post=footprint\n{backText}"
     else
-      logInfo m!"PCM_INFER_FAILED fn={cName} at=final-check reason={firstLine errs[0]!}"
+      if atoms > 0 && pcm.infer.debug.get (← getOptions) then
+        logInfo m!"PCM_INFER_NO_FOOTPRINT_POST fn={cName}: {backErrs[0]!}"
+      let text := render fi fpDone false
+      let errs ← elabText text
+      if errs.isEmpty then
+        logInfo m!"PCM_INFERRED fn={cName} atoms={atoms} runs={runs}\n{text}"
+      else
+        logInfo m!"PCM_INFER_FAILED fn={cName} at=final-check reason={firstLine errs[0]!}"
 
 end Infer
 

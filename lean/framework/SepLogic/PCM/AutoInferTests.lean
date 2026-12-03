@@ -244,7 +244,7 @@ c_tu_end testTU
 
 
 /--
-info: PCM_INFERRED fn=get_a atoms=1 runs=3
+info: PCM_INFERRED fn=get_a atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -255,8 +255,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def get_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_get_a.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_get_a.retTy
@@ -264,7 +264,9 @@ def get_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_a.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_a.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
 
 theorem get_a_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64))) :
@@ -292,8 +294,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def get_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_get_a.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_get_a.retTy
@@ -301,7 +303,9 @@ def get_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_a.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_a.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
 
 theorem get_a_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64))) :
@@ -321,7 +325,7 @@ end
 #print axioms get_a_inferred
 
 /--
-info: PCM_INFERRED fn=set_b atoms=1 runs=3
+info: PCM_INFERRED fn=set_b atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -332,8 +336,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_b_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_b.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_b.retTy
@@ -341,7 +345,9 @@ def set_b_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_b.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_b.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
 
 theorem set_b_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "b" = some (8, (.int .i32))) :
@@ -370,8 +376,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_b_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_b.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_b.retTy
@@ -379,7 +385,9 @@ def set_b_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_b.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_b.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
 
 theorem set_b_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "b" = some (8, (.int .i32))) :
@@ -400,7 +408,7 @@ end
 #print axioms set_b_inferred
 
 /--
-info: PCM_INFERRED fn=incr_a atoms=1 runs=4
+info: PCM_INFERRED fn=incr_a atoms=1 runs=4 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -411,8 +419,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def incr_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.retTy
@@ -420,7 +428,9 @@ def incr_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u64) (.int .u64 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u64)
 
 theorem incr_a_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64))) :
@@ -448,8 +458,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def incr_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.retTy
@@ -457,7 +467,9 @@ def incr_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u64) (.int .u64 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_incr_a.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u64)
 
 theorem incr_a_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64))) :
@@ -477,7 +489,7 @@ end
 #print axioms incr_a_inferred
 
 /--
-info: PCM_INFERRED fn=swap_ab atoms=2 runs=6
+info: PCM_INFERRED fn=swap_ab atoms=2 runs=6 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -488,8 +500,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def swap_ab_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.retTy
@@ -498,7 +510,10 @@ def swap_ab_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u64) (.int .u64 g.2.2.2.2.1) ∗
     PointsToRW tags g.2.2.1 (g.2.2.2.1 + 0) (.int .u64) (.int .u64 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u64) ∗
+    PointsToAny tags g.2.2.1 (g.2.2.2.1 + 0) (.int .u64)
 
 theorem swap_ab_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64))) :
@@ -528,8 +543,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def swap_ab_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.retTy
@@ -538,7 +553,10 @@ def swap_ab_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u64) (.int .u64 g.2.2.2.2.1) ∗
     PointsToRW tags g.2.2.1 (g.2.2.2.1 + 0) (.int .u64) (.int .u64 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_swap_ab.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u64) ∗
+    PointsToAny tags g.2.2.1 (g.2.2.2.1 + 0) (.int .u64)
 
 theorem swap_ab_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64))) :
@@ -560,7 +578,7 @@ end
 #print axioms swap_ab_inferred
 
 /--
-info: PCM_INFERRED fn=deref_idx atoms=3 runs=4
+info: PCM_INFERRED fn=deref_idx atoms=3 runs=4 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -571,8 +589,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def deref_idx_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.retTy
@@ -582,7 +600,11 @@ def deref_idx_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.const_ (.int .u8)) (.int .u8 g.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 1) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 2) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.const_ (.int .u8)) (.int .u8 g.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 1) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 2) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
 
 theorem deref_idx_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
     PCMBodyValid prog cfg ext n "deref_idx" SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx (deref_idx_inferred_spec prog.tags) := by
@@ -609,8 +631,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def deref_idx_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.retTy
@@ -620,7 +642,11 @@ def deref_idx_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.const_ (.int .u8)) (.int .u8 g.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 1) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 2) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.const_ (.int .u8)) (.int .u8 g.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 1) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 2) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
 
 theorem deref_idx_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
     PCMBodyValid prog cfg ext n "deref_idx" SepLogic.PCM.AutoInferTests.testTU_fn_deref_idx (deref_idx_inferred_spec prog.tags) := by
@@ -639,7 +665,7 @@ end
 #print axioms deref_idx_inferred
 
 /--
-info: PCM_INFERRED fn=init_then_read atoms=2 runs=5
+info: PCM_INFERRED fn=init_then_read atoms=2 runs=5 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -650,8 +676,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def init_then_read_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.retTy
@@ -660,7 +686,10 @@ def init_then_read_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 12 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
     PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
+    PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
 
 theorem init_then_read_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "b" = some (8, (.int .i32)))
@@ -690,8 +719,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def init_then_read_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.retTy
@@ -700,7 +729,10 @@ def init_then_read_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 12 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
     PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_init_then_read.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
+    PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
 
 theorem init_then_read_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "b" = some (8, (.int .i32)))
@@ -860,7 +892,7 @@ end
 #print axioms sgn_inferred
 
 /--
-info: PCM_INFERRED fn=next_of atoms=2 runs=5
+info: PCM_INFERRED fn=next_of atoms=2 runs=5 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -871,8 +903,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def next_of_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_next_of.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_next_of.retTy
@@ -881,7 +913,10 @@ def next_of_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit ∧ g.2.2.2.1 + 16 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) g.2.2.2.2.2
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_of.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_of.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) g.2.2.2.2.2
 
 theorem next_of_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "next" = some (16, (.ptr (.structTy "pt_s")))) :
@@ -909,8 +944,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def next_of_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_next_of.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_next_of.retTy
@@ -919,7 +954,10 @@ def next_of_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit ∧ g.2.2.2.1 + 16 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) g.2.2.2.2.2
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_of.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_of.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) g.2.2.2.2.2
 
 theorem next_of_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "next" = some (16, (.ptr (.structTy "pt_s")))) :
@@ -939,7 +977,7 @@ end
 #print axioms next_of_inferred
 
 /--
-info: PCM_INFERRED fn=next_a atoms=2 runs=6
+info: PCM_INFERRED fn=next_a atoms=2 runs=6 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -950,8 +988,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def next_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_next_a.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_next_a.retTy
@@ -960,7 +998,10 @@ def next_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_a.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_a.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
 
 theorem next_a_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "next" = some (16, (.ptr (.structTy "pt_s"))))
@@ -989,8 +1030,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def next_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_next_a.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_next_a.retTy
@@ -999,7 +1040,10 @@ def next_a_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_a.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_next_a.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
 
 theorem next_a_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "next" = some (16, (.ptr (.structTy "pt_s"))))
@@ -1020,7 +1064,7 @@ end
 #print axioms next_a_inferred
 
 /--
-info: PCM_INFERRED fn=guarded_next atoms=2 runs=6
+info: PCM_INFERRED fn=guarded_next atoms=2 runs=6 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1031,8 +1075,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def guarded_next_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.retTy
@@ -1041,7 +1085,10 @@ def guarded_next_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
 
 theorem guarded_next_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "next" = some (16, (.ptr (.structTy "pt_s"))))
@@ -1070,8 +1117,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def guarded_next_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.retTy
@@ -1080,7 +1127,10 @@ def guarded_next_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_guarded_next.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.2.2.1 (.ptr (.structTy "pt_s")) (.ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u64) (.int .u64 g.2.2.2.2.2)
 
 theorem guarded_next_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "next" = some (16, (.ptr (.structTy "pt_s"))))
@@ -1101,7 +1151,7 @@ end
 #print axioms guarded_next_inferred
 
 /--
-info: PCM_INFERRED fn=get_count atoms=1 runs=3
+info: PCM_INFERRED fn=get_count atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1112,8 +1162,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def get_count_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_get_count.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_get_count.retTy
@@ -1121,7 +1171,9 @@ def get_count_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = []⌝ ∗
     PointsTo tags b0 0 g.1 (.int .i32) (.int .i32 g.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_count.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_count.retTy rv⌝ ∗
+    PointsTo tags b0 0 g.1 (.int .i32) (.int .i32 g.2)
 
 theorem get_count_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b0 : BlockId}
     (hgv0 : (prog.fnStatics "get_count" ++ prog.globalEnv).lookup "g_count" = some (b0, (.int .i32))) :
@@ -1147,8 +1199,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def get_count_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_get_count.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_get_count.retTy
@@ -1156,7 +1208,9 @@ def get_count_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = []⌝ ∗
     PointsTo tags b0 0 g.1 (.int .i32) (.int .i32 g.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_count.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get_count.retTy rv⌝ ∗
+    PointsTo tags b0 0 g.1 (.int .i32) (.int .i32 g.2)
 
 theorem get_count_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b0 : BlockId}
     (hgv0 : (prog.fnStatics "get_count" ++ prog.globalEnv).lookup "g_count" = some (b0, (.int .i32))) :
@@ -1174,7 +1228,7 @@ end
 #print axioms get_count_inferred
 
 /--
-info: PCM_INFERRED fn=set_count atoms=1 runs=3
+info: PCM_INFERRED fn=set_count atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1185,8 +1239,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_count_inferred_spec (tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_count.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_count.retTy
@@ -1194,7 +1248,9 @@ def set_count_inferred_spec (tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.int .i32 g]⌝ ∗
     PointsToAny tags b1 0 (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_count.retTy rv⌝
+  post := fun _ _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_count.retTy rv⌝ ∗
+    PointsToAny tags b1 0 (.int .i32)
 
 theorem set_count_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b1 : BlockId}
     (hgv1 : (prog.fnStatics "set_count" ++ prog.globalEnv).lookup "g_count" = some (b1, (.int .i32))) :
@@ -1219,8 +1275,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_count_inferred_spec (tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_count.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_count.retTy
@@ -1228,7 +1284,9 @@ def set_count_inferred_spec (tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.int .i32 g]⌝ ∗
     PointsToAny tags b1 0 (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_count.retTy rv⌝
+  post := fun _ _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_count.retTy rv⌝ ∗
+    PointsToAny tags b1 0 (.int .i32)
 
 theorem set_count_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b1 : BlockId}
     (hgv1 : (prog.fnStatics "set_count" ++ prog.globalEnv).lookup "g_count" = some (b1, (.int .i32))) :
@@ -1245,7 +1303,7 @@ end
 #print axioms set_count_inferred
 
 /--
-info: PCM_INFERRED fn=tab2 atoms=1 runs=3
+info: PCM_INFERRED fn=tab2 atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1256,8 +1314,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def tab2_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_tab2.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_tab2.retTy
@@ -1265,7 +1323,9 @@ def tab2_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = []⌝ ∗
     PointsTo tags b0 2 g.1 (.int .u8) (.int .u8 g.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_tab2.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_tab2.retTy rv⌝ ∗
+    PointsTo tags b0 2 g.1 (.int .u8) (.int .u8 g.2)
 
 theorem tab2_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b0 : BlockId}
     (hgv0 : (prog.fnStatics "tab2" ++ prog.globalEnv).lookup "g_tab" = some (b0, (.array (.const_ (.int .u8)) (some 4)))) :
@@ -1291,8 +1351,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def tab2_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_tab2.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_tab2.retTy
@@ -1300,7 +1360,9 @@ def tab2_inferred_spec (tags : TypeEnv) (b0 : BlockId) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = []⌝ ∗
     PointsTo tags b0 2 g.1 (.int .u8) (.int .u8 g.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_tab2.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_tab2.retTy rv⌝ ∗
+    PointsTo tags b0 2 g.1 (.int .u8) (.int .u8 g.2)
 
 theorem tab2_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b0 : BlockId}
     (hgv0 : (prog.fnStatics "tab2" ++ prog.globalEnv).lookup "g_tab" = some (b0, (.array (.const_ (.int .u8)) (some 4)))) :
@@ -1381,7 +1443,7 @@ end
 #print axioms count_addr_inferred
 
 /--
-info: PCM_INFERRED fn=inner_y atoms=1 runs=4
+info: PCM_INFERRED fn=inner_y atoms=1 runs=4 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1392,8 +1454,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy
@@ -1401,7 +1463,9 @@ def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
 
 theorem inner_y_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
@@ -1430,8 +1494,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy
@@ -1439,7 +1503,9 @@ def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 16 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 16) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_inner_y.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 16) g.2.2.1 (.int .u64) (.int .u64 g.2.2.2)
 
 theorem inner_y_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
@@ -1460,7 +1526,7 @@ end
 #print axioms inner_y_inferred
 
 /--
-info: PCM_INFERRED fn=set_inner_x atoms=1 runs=5
+info: PCM_INFERRED fn=set_inner_x atoms=1 runs=5 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1471,8 +1537,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy
@@ -1480,7 +1546,9 @@ def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
 
 theorem set_inner_x_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
@@ -1510,8 +1578,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy
@@ -1519,7 +1587,9 @@ def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .i32 g.2.2] ∧ g.2.1 + 8 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32)
 
 theorem set_inner_x_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
@@ -1541,7 +1611,7 @@ end
 #print axioms set_inner_x_inferred
 
 /--
-info: PCM_INFERRED fn=is_on atoms=1 runs=3
+info: PCM_INFERRED fn=is_on atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1552,8 +1622,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def is_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy
@@ -1561,7 +1631,9 @@ def is_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit ∧ g.2.2.2.toNat ≤ 1⌝ ∗
     PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
 
 theorem is_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
@@ -1589,8 +1661,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def is_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy
@@ -1598,7 +1670,9 @@ def is_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit ∧ g.2.2.2.toNat ≤ 1⌝ ∗
     PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_on.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
 
 theorem is_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
@@ -1618,7 +1692,7 @@ end
 #print axioms is_on_inferred
 
 /--
-info: PCM_INFERRED fn=set_on atoms=1 runs=3
+info: PCM_INFERRED fn=set_on atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1629,8 +1703,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy
@@ -1638,7 +1712,9 @@ def set_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 4 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2 + 4) (.int .u8)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2 + 4) (.int .u8)
 
 theorem set_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
@@ -1666,8 +1742,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def set_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy
@@ -1675,7 +1751,9 @@ def set_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 4 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2 + 4) (.int .u8)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_on.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2 + 4) (.int .u8)
 
 theorem set_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool)) :
@@ -1695,7 +1773,7 @@ end
 #print axioms set_on_inferred
 
 /--
-info: PCM_INFERRED fn=both_on atoms=3 runs=7
+info: PCM_INFERRED fn=both_on atoms=3 runs=7 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1706,8 +1784,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def both_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy
@@ -1717,7 +1795,11 @@ def both_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .i32) (.int .i32 g.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 5) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .i32) (.int .i32 g.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 5) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
 
 theorem both_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool))
@@ -1747,8 +1829,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def both_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy
@@ -1758,7 +1840,11 @@ def both_on_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .i32) (.int .i32 g.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
     PointsTo tags g.1 (g.2.1 + 5) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_both_on.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .i32) (.int .i32 g.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 5) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2)
 
 theorem both_on_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "flag_s") "on" = some (4, .bool))
@@ -1780,7 +1866,7 @@ end
 #print axioms both_on_inferred
 
 /--
-info: PCM_INFERRED fn=flip atoms=1 runs=3
+info: PCM_INFERRED fn=flip atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1791,8 +1877,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def flip_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_flip.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy
@@ -1800,7 +1886,9 @@ def flip_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.toNat ≤ 1⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u8)
 
 theorem flip_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
     PCMBodyValid prog cfg ext n "flip" SepLogic.PCM.AutoInferTests.testTU_fn_flip (flip_inferred_spec prog.tags) := by
@@ -1827,8 +1915,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def flip_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_flip.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy
@@ -1836,7 +1924,9 @@ def flip_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.toNat ≤ 1⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flip.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u8)
 
 theorem flip_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
     PCMBodyValid prog cfg ext n "flip" SepLogic.PCM.AutoInferTests.testTU_fn_flip (flip_inferred_spec prog.tags) := by
@@ -1855,7 +1945,7 @@ end
 #print axioms flip_inferred
 
 /--
-info: PCM_INFERRED fn=bit_get atoms=1 runs=3
+info: PCM_INFERRED fn=bit_get atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1866,8 +1956,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bit_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy
@@ -1875,7 +1965,9 @@ def bit_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
 
 theorem bit_get_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
@@ -1903,8 +1995,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bit_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy
@@ -1912,7 +2004,9 @@ def bit_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_get.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.int .u8) (.int .u8 g.2.2.2)
 
 theorem bit_get_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
@@ -1932,7 +2026,7 @@ end
 #print axioms bit_get_inferred
 
 /--
-info: PCM_INFERRED fn=bit_set atoms=1 runs=3
+info: PCM_INFERRED fn=bit_set atoms=1 runs=3 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1943,8 +2037,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bit_set_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy
@@ -1952,7 +2046,9 @@ def bit_set_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u8)
 
 theorem bit_set_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0))) :
@@ -1980,8 +2076,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bit_set_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy
@@ -1989,7 +2085,9 @@ def bit_set_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_set.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u8)
 
 theorem bit_set_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0))) :
@@ -2009,7 +2107,7 @@ end
 #print axioms bit_set_inferred
 
 /--
-info: PCM_INFERRED fn=bit_copy atoms=2 runs=5
+info: PCM_INFERRED fn=bit_copy atoms=2 runs=5 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -2020,8 +2118,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bit_copy_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy
@@ -2030,7 +2128,10 @@ def bit_copy_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2.2.2.2.1) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u8) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2.2)
 
 theorem bit_copy_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
@@ -2061,8 +2162,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bit_copy_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy
@@ -2071,7 +2172,10 @@ def bit_copy_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .ptr g.2.2.1 (Int64.ofInt (g.2.2.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.1 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 0) (.int .u8) (.int .u8 g.2.2.2.2.2.1) ∗
     PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bit_copy.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u8) ∗
+    PointsTo tags g.2.2.1 (g.2.2.2.1 + 0) g.2.2.2.2.1 (.int .u8) (.int .u8 g.2.2.2.2.2.2)
 
 theorem bit_copy_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
@@ -2094,7 +2198,7 @@ end
 #print axioms bit_copy_inferred
 
 /--
-info: PCM_INFERRED fn=bits_inner atoms=1 runs=6
+info: PCM_INFERRED fn=bits_inner atoms=1 runs=6 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -2105,8 +2209,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy
@@ -2114,7 +2218,9 @@ def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 4) (.int .u8) (.int .u8 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 4) (.int .u8)
 
 theorem bits_inner_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "holder_s") "bits" = some (4, (.structTy "bits_s")))
@@ -2144,8 +2250,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy
@@ -2153,7 +2259,9 @@ def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit⌝ ∗
     PointsToRW tags g.1 (g.2.1 + 4) (.int .u8) (.int .u8 g.2.2)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 4) (.int .u8)
 
 theorem bits_inner_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "holder_s") "bits" = some (4, (.structTy "bits_s")))
@@ -2175,7 +2283,7 @@ end
 #print axioms bits_inner_inferred
 
 /--
-info: PCM_INFERRED fn=chain2 atoms=2 runs=5
+info: PCM_INFERRED fn=chain2 atoms=2 runs=5 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -2186,8 +2294,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def chain2_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_chain2.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_chain2.retTy
@@ -2196,7 +2304,10 @@ def chain2_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 8 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2 + 0) (.int .u64) ∗
     PointsToAny tags g.1 (g.2 + 8) (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain2.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain2.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2 + 0) (.int .u64) ∗
+    PointsToAny tags g.1 (g.2 + 8) (.int .i32)
 
 theorem chain2_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64)))
@@ -2225,8 +2336,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def chain2_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_chain2.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_chain2.retTy
@@ -2235,7 +2346,10 @@ def chain2_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 8 < ptrDiffLimit⌝ ∗
     PointsToAny tags g.1 (g.2 + 0) (.int .u64) ∗
     PointsToAny tags g.1 (g.2 + 8) (.int .i32)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain2.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain2.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2 + 0) (.int .u64) ∗
+    PointsToAny tags g.1 (g.2 + 8) (.int .i32)
 
 theorem chain2_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64)))
@@ -2256,7 +2370,7 @@ end
 #print axioms chain2_inferred
 
 /--
-info: PCM_INFERRED fn=chain3 atoms=3 runs=7
+info: PCM_INFERRED fn=chain3 atoms=3 runs=7 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -2267,8 +2381,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def chain3_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_chain3.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_chain3.retTy
@@ -2278,7 +2392,11 @@ def chain3_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     PointsToAny tags g.1 (g.2.1 + 0) (.int .u64) ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
     PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain3.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain3.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u64) ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
+    PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
 
 theorem chain3_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64)))
@@ -2309,8 +2427,8 @@ Precondition: every pointer the specification dereferences (an argument, or a po
 a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
-uninitialised. The postcondition is weak: it says only that the result is canonical and does
-not hand the footprint back. -/
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
 def chain3_inferred_spec (tags : TypeEnv) : PCMFnSpec where
   paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_chain3.params.map (·.ty)
   retTy := SepLogic.PCM.AutoInferTests.testTU_fn_chain3.retTy
@@ -2320,7 +2438,11 @@ def chain3_inferred_spec (tags : TypeEnv) : PCMFnSpec where
     PointsToAny tags g.1 (g.2.1 + 0) (.int .u64) ∗
     PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
     PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
-  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain3.retTy rv⌝
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_chain3.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2.1 + 0) (.int .u64) ∗
+    PointsToAny tags g.1 (g.2.1 + 8) (.int .i32) ∗
+    PointsToAny tags g.1 (g.2.1 + 12) (.int .u8)
 
 theorem chain3_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "pt_s") "a" = some (0, (.int .u64)))
@@ -2349,10 +2471,67 @@ info: PCM_INFER_FAILED fn=call_ext at=expr eval var under callFnF reason=call: T
 pcm_infer_fn testTU_fn_call_ext
 
 /--
-info: PCM_INFER_FAILED fn=flag_of at=entry reason=_Bool parameter f: no scalar kind for _Bool (PCMBodyValid.enter needs every parameter scalar)
+info: PCM_INFERRED fn=flag_of atoms=0 runs=1
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `flag_of`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def flag_of_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_flag_of.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_flag_of.retTy
+  ghost := BitVec 8
+  pre := fun g args =>
+    ⌜args = [.int .u8 g]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flag_of.retTy rv⌝
+
+theorem flag_of_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "flag_of" SepLogic.PCM.AutoInferTests.testTU_fn_flag_of (flag_of_inferred_spec prog.tags) := by
+  pcm_enter_ext
+  pcm_run
+
+end
 -/
 #guard_msgs in
 pcm_infer_fn testTU_fn_flag_of
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `flag_of`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def flag_of_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_flag_of.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_flag_of.retTy
+  ghost := BitVec 8
+  pre := fun g args =>
+    ⌜args = [.int .u8 g]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_flag_of.retTy rv⌝
+
+theorem flag_of_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "flag_of" SepLogic.PCM.AutoInferTests.testTU_fn_flag_of (flag_of_inferred_spec prog.tags) := by
+  pcm_enter_ext
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.flag_of_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms flag_of_inferred
 
 /--
 info: PCM_INFER_FAILED fn=pick_a at=expr ret under arrowF reason=dereferenced pointer is not in the footprint (computed, or merged at a join): _jv0

@@ -26,10 +26,10 @@ calls it only where `pcm_step` fails:
    objects are scalars at offsets that make them disjoint (`ModSet.conflicts_cons_scalar`);
    `pcm_step` proves the absence of a conflict only when nothing has been modified yet.
 
-Not covered: `_Bool` parameters (`pcm_enter` needs every parameter to be of a scalar kind),
-a struct-typed local accessed member by member (its slot is one object), `sizeof` of an
-expression, and an index that is not a literal. Bit-field members are stepped by
-`pcm_step_bits` (`AutoBitField.lean`).
+Not covered: a struct-typed local accessed member by member (its slot is one object).
+Bit-field members are stepped by `pcm_step_bits` (`AutoBitField.lean`), an index that is not a
+literal and `sizeof` of an expression by `pcm_step_index` (`AutoIndex.lean`); a body with
+`_Bool` parameters is entered with `pcm_enter_ext` (`AutoBoolParam.lean`).
 -/
 
 namespace SepLogic.PCM
