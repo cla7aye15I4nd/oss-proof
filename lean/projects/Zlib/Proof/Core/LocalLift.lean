@@ -1456,7 +1456,8 @@ theorem vcCallSafeSpec_to_zlibCallSafeSpec
     (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
-      os.readBudget.isSome = true → os'.readBudget.isSome = true) :
+      os.readBudget.isSome = true → os'.readBudget.isSome = true)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn
       (fun m os args => hspec.pre m os args ∧
         Sem.coerceCallArgs m (fn.params.map (·.ty)) false (args.map (·, .void)) = some args)
@@ -1483,7 +1484,8 @@ theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec
     (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
-      os.readBudget.isSome = true → os'.readBudget.isSome = true) :
+      os.readBudget.isSome = true → os'.readBudget.isSome = true)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn
       (fun m os args => hspec.pre m os args ∧
         Sem.coerceCallArgs m (fn.params.map (·.ty)) false (args.map (·, .void)) = some args)
@@ -1504,7 +1506,8 @@ theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec_of_scalar
       hspec.pre m os args → hspec.post m os args ret m' os' →
       os.readBudget.isSome = true → os'.readBudget.isSome = true)
     (hpre_vt : ∀ m os args, hspec.pre m os args →
-      args.length = fn.params.length ∧ ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2) :
+      args.length = fn.params.length ∧ ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn hspec.pre hspec.post := by
   refine CallSafeSpec.mono (Pre1 := fun m os args => hspec.pre m os args ∧
       Sem.coerceCallArgs m (fn.params.map (·.ty)) false (args.map (·, .void)) = some args)
@@ -1582,6 +1585,7 @@ theorem vcCallSafeSpec_to_ContractSafe
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe hfn hname hnonvar hproto hptys hsimple ?_
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
+  have cert := hInv.2.1.base.internalContractOK_of_fns hfn
   have hfn_sym : prog.fns hspec.sym = some fn := by rw [hsym_eq, hname]; exact hfn
   have hpush_sym : Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
       (prog.fnStatics hspec.sym ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) := by
