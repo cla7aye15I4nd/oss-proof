@@ -155,19 +155,28 @@ c_fn int ASN1_TYPE_get(const ASN1_TYPE * a) {
 
 c_fn void ASN1_TYPE_set(ASN1_TYPE * a, int type, void * value) {
   if (a->type != 1 && a->type != 5 && a->value.ptr != ((void *)0)) {
+    if (type != 1 && type != 5 && a->value.ptr == value) {
+      a->type = type;
+      return;
+    }
     ASN1_TYPE * * tmp_a = &a;
     ossl_asn1_primitive_free((ASN1_VALUE * *)tmp_a, ((void *)0), 0);
   }
   a->type = type;
-  if (type == 1)
+  if (type == 1) {
+    a->value.ptr = ((void *)0);
     a->value.boolean = value ? 255 : 0;
-  else
-    a->value.ptr = value;
+  } else
+    if (type == 5) {
+      a->value.ptr = ((void *)0);
+    } else {
+      a->value.ptr = value;
+    }
 }
 
 c_fn int ASN1_TYPE_set1(ASN1_TYPE * a, int type, const void * value) {
-  if (!value || (type == 1)) {
-    void * p = (void *)value;
+  if (!value || (type == 1) || (type == 5)) {
+    void * p = (type == 5) ? ((void *)0) : (void *)value;
     ASN1_TYPE_set(a, type, p);
   } else
     if (type == 6) {

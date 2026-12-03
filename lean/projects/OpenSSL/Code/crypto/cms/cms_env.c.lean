@@ -1861,6 +1861,8 @@ c_fn static int cms_RecipientInfo_ktri_encrypt(const CMS_ContentInfo * cms, CMS_
   }
   ktri = ri->d.ktri;
   ec = ossl_cms_get0_env_enc_content(cms);
+  if (ec == ((void *)0))
+    return 0;
   pctx = ktri->pctx;
   if (pctx) {
     if (!ossl_cms_env_asn1_ctrl(ri, 0))
@@ -1874,7 +1876,7 @@ c_fn static int cms_RecipientInfo_ktri_encrypt(const CMS_ContentInfo * cms, CMS_
   }
   if (EVP_PKEY_encrypt(pctx, ((void *)0), &eklen, ec->key, ec->keylen) <= 0)
     goto err;
-  ek = CRYPTO_malloc(eklen, "crypto/cms/cms_env.c", 572);
+  ek = CRYPTO_malloc(eklen, "crypto/cms/cms_env.c", 574);
   if (ek == ((void *)0))
     goto err;
   if (EVP_PKEY_encrypt(pctx, ek, &eklen, ec->key, ec->keylen) <= 0)
@@ -1885,7 +1887,7 @@ c_fn static int cms_RecipientInfo_ktri_encrypt(const CMS_ContentInfo * cms, CMS_
   err:
   EVP_PKEY_CTX_free(pctx);
   ktri->pctx = ((void *)0);
-  CRYPTO_free(ek, "crypto/cms/cms_env.c", 587);
+  CRYPTO_free(ek, "crypto/cms/cms_env.c", 589);
   return ret;
 }
 
@@ -1921,11 +1923,13 @@ c_fn static int cms_RecipientInfo_ktri_decrypt(CMS_ContentInfo * cms, CMS_Recipi
   OSSL_LIB_CTX * libctx = ossl_cms_ctx_get0_libctx(ctx);
   const char * propq = ossl_cms_ctx_get0_propq(ctx);
   ec = ossl_cms_get0_env_enc_content(cms);
+  if (ec == ((void *)0))
+    return 0;
   if (ktri->pkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 642, __func__), ERR_set_error)((46), (133), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 646, __func__), ERR_set_error)((46), (133), ((void *)0));
     return 0;
   }
-  if (cms->d.envelopedData->encryptedContentInfo->havenocert && !cms->d.envelopedData->encryptedContentInfo->debug) {
+  if (ec->havenocert && !ec->debug) {
     X509_ALGOR * calg = ec->contentEncryptionAlgorithm;
     char name[50];
     OBJ_obj2txt(name, (sizeof((name))), calg->algorithm, 1);
@@ -1937,13 +1941,13 @@ c_fn static int cms_RecipientInfo_ktri_decrypt(CMS_ContentInfo * cms, CMS_Recipi
       cipher = EVP_get_cipherbyname(OBJ_nid2sn(OBJ_obj2nid(calg->algorithm)));
     if (cipher == ((void *)0)) {
       (void)ERR_clear_last_mark();
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 662, __func__), ERR_set_error)((46), (148), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 665, __func__), ERR_set_error)((46), (148), ((void *)0));
       return 0;
     }
     (void)ERR_pop_to_mark();
     cctx = EVP_CIPHER_CTX_new();
     if (cctx == ((void *)0) || EVP_DecryptInit_ex(cctx, cipher, ((void *)0), ((void *)0), ((void *)0)) <= 0 || evp_cipher_asn1_to_param_ex(cctx, calg->parameter, &aparams) <= 0) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 671, __func__), ERR_set_error)((46), (102), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 674, __func__), ERR_set_error)((46), (102), ((void *)0));
       goto err;
     }
   }
@@ -1961,7 +1965,7 @@ c_fn static int cms_RecipientInfo_ktri_decrypt(CMS_ContentInfo * cms, CMS_Recipi
   if (cctx != ((void *)0) && (eklen > 2147483647 || EVP_CIPHER_CTX_set_key_length(cctx, (int)eklen) <= 0))
     goto err;
   ret = 1;
-  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_env.c", 711);
+  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_env.c", 714);
   ec->key = ek;
   ec->keylen = eklen;
   err:
@@ -1970,7 +1974,7 @@ c_fn static int cms_RecipientInfo_ktri_decrypt(CMS_ContentInfo * cms, CMS_Recipi
   EVP_PKEY_CTX_free(ktri->pctx);
   ktri->pctx = ((void *)0);
   if (!ret)
-    CRYPTO_clear_free(ek, eklen, "crypto/cms/cms_env.c", 721);
+    CRYPTO_clear_free(ek, eklen, "crypto/cms/cms_env.c", 724);
   return ret;
 }
 
@@ -1978,7 +1982,7 @@ c_fn int CMS_RecipientInfo_kekri_id_cmp(CMS_RecipientInfo * ri, const unsigned c
   ASN1_OCTET_STRING tmp_os;
   CMS_KEKRecipientInfo * kekri;
   if (ri->type != 2) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 734, __func__), ERR_set_error)((46), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 737, __func__), ERR_set_error)((46), (123), ((void *)0));
     return -2;
   }
   kekri = ri->d.kekri;
@@ -2020,28 +2024,28 @@ c_fn CMS_RecipientInfo * CMS_add0_recipient_key(CMS_ContentInfo * cms, int nid, 
       nid = 790;
     break;
     default:
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 793, __func__), ERR_set_error)((46), (118), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 796, __func__), ERR_set_error)((46), (118), ((void *)0));
     goto err;
     }
   } else {
     size_t exp_keylen = aes_wrap_keylen(nid);
     if (!exp_keylen) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 802, __func__), ERR_set_error)((46), (153), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 805, __func__), ERR_set_error)((46), (153), ((void *)0));
       goto err;
     }
     if (keylen != exp_keylen) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 807, __func__), ERR_set_error)((46), (118), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 810, __func__), ERR_set_error)((46), (118), ((void *)0));
       goto err;
     }
   }
   ri = (CMS_RecipientInfo *)ASN1_item_new((CMS_RecipientInfo_it()));
   if (!ri) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 815, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 818, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   ri->d.kekri = (CMS_KEKRecipientInfo *)ASN1_item_new((CMS_KEKRecipientInfo_it()));
   if (!ri->d.kekri) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 821, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 824, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   ri->encoded_type = ri->type = 2;
@@ -2049,12 +2053,12 @@ c_fn CMS_RecipientInfo * CMS_add0_recipient_key(CMS_ContentInfo * cms, int nid, 
   if (otherTypeId) {
     kekri->kekid->other = (CMS_OtherKeyAttribute *)ASN1_item_new((CMS_OtherKeyAttribute_it()));
     if (kekri->kekid->other == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 831, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 834, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
   if (!OPENSSL_sk_push(ossl_check_CMS_RecipientInfo_sk_type(ris), ossl_check_CMS_RecipientInfo_type(ri))) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 837, __func__), ERR_set_error)((46), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 840, __func__), ERR_set_error)((46), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   kekri->version = 4;
@@ -2076,7 +2080,7 @@ c_fn CMS_RecipientInfo * CMS_add0_recipient_key(CMS_ContentInfo * cms, int nid, 
 c_fn int CMS_RecipientInfo_kekri_get0_id(CMS_RecipientInfo * ri, X509_ALGOR * * palg, ASN1_OCTET_STRING * * pid, ASN1_GENERALIZEDTIME * * pdate, ASN1_OBJECT * * potherid, ASN1_TYPE * * pothertype) {
   CMS_KEKIdentifier * rkid;
   if (ri->type != 2) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 876, __func__), ERR_set_error)((46), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 879, __func__), ERR_set_error)((46), (123), ((void *)0));
     return 0;
   }
   rkid = ri->d.kekri->kekid;
@@ -2104,7 +2108,7 @@ c_fn int CMS_RecipientInfo_kekri_get0_id(CMS_RecipientInfo * ri, X509_ALGOR * * 
 c_fn int CMS_RecipientInfo_set0_key(CMS_RecipientInfo * ri, unsigned char * key, size_t keylen) {
   CMS_KEKRecipientInfo * kekri;
   if (ri->type != 2) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 906, __func__), ERR_set_error)((46), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 909, __func__), ERR_set_error)((46), (123), ((void *)0));
     return 0;
   }
   kekri = ri->d.kekri;
@@ -2146,30 +2150,30 @@ c_fn static int cms_RecipientInfo_kekri_encrypt(const CMS_ContentInfo * cms, CMS
     return 0;
   kekri = ri->d.kekri;
   if (kekri->key == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 959, __func__), ERR_set_error)((46), (130), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 962, __func__), ERR_set_error)((46), (130), ((void *)0));
     return 0;
   }
   cipher = cms_get_key_wrap_cipher(kekri->keylen, cms_ctx);
   if (cipher == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 965, __func__), ERR_set_error)((46), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 968, __func__), ERR_set_error)((46), (118), ((void *)0));
     goto err;
   }
-  wkey = CRYPTO_malloc(ec->keylen + 8, "crypto/cms/cms_env.c", 970);
+  wkey = CRYPTO_malloc(ec->keylen + 8, "crypto/cms/cms_env.c", 973);
   if (wkey == ((void *)0))
     goto err;
   ctx = EVP_CIPHER_CTX_new();
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 976, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 979, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   EVP_CIPHER_CTX_set_flags(ctx, 1);
   if (!EVP_EncryptInit_ex(ctx, cipher, ((void *)0), kekri->key, ((void *)0)) || !EVP_EncryptUpdate(ctx, wkey, &wkeylen, ec->key, (int)ec->keylen) || !EVP_EncryptFinal_ex(ctx, wkey + wkeylen, &outlen)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 984, __func__), ERR_set_error)((46), (159), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 987, __func__), ERR_set_error)((46), (159), ((void *)0));
     goto err;
   }
   wkeylen += outlen;
   if (!__builtin_expect(!!(((size_t)wkeylen == ec->keylen + 8) != 0), 1)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 989, __func__), ERR_set_error)((46), (159), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 992, __func__), ERR_set_error)((46), (159), ((void *)0));
     goto err;
   }
   ASN1_STRING_set0(kekri->encryptedKey, wkey, wkeylen);
@@ -2177,7 +2181,7 @@ c_fn static int cms_RecipientInfo_kekri_encrypt(const CMS_ContentInfo * cms, CMS
   err:
   EVP_CIPHER_free(cipher);
   if (!r)
-    CRYPTO_free(wkey, "crypto/cms/cms_env.c", 1000);
+    CRYPTO_free(wkey, "crypto/cms/cms_env.c", 1003);
   EVP_CIPHER_CTX_free(ctx);
   return r;
 }
@@ -2199,45 +2203,45 @@ c_fn static int cms_RecipientInfo_kekri_decrypt(CMS_ContentInfo * cms, CMS_Recip
     return 0;
   kekri = ri->d.kekri;
   if (!kekri->key) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1029, __func__), ERR_set_error)((46), (130), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1032, __func__), ERR_set_error)((46), (130), ((void *)0));
     return 0;
   }
   wrap_nid = OBJ_obj2nid(kekri->keyEncryptionAlgorithm->algorithm);
   if (aes_wrap_keylen(wrap_nid) != kekri->keylen) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1035, __func__), ERR_set_error)((46), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1038, __func__), ERR_set_error)((46), (118), ((void *)0));
     return 0;
   }
   if (kekri->encryptedKey->length < 16) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1042, __func__), ERR_set_error)((46), (117), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1045, __func__), ERR_set_error)((46), (117), ((void *)0));
     goto err;
   }
   cipher = cms_get_key_wrap_cipher(kekri->keylen, cms_ctx);
   if (cipher == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1048, __func__), ERR_set_error)((46), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1051, __func__), ERR_set_error)((46), (118), ((void *)0));
     goto err;
   }
   ukey_alloc_len = (size_t)kekri->encryptedKey->length - 8;
-  ukey = CRYPTO_malloc(ukey_alloc_len, "crypto/cms/cms_env.c", 1053);
+  ukey = CRYPTO_malloc(ukey_alloc_len, "crypto/cms/cms_env.c", 1056);
   if (ukey == ((void *)0))
     goto err;
   ctx = EVP_CIPHER_CTX_new();
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1059, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1062, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (!EVP_DecryptInit_ex(ctx, cipher, ((void *)0), kekri->key, ((void *)0)) || !EVP_DecryptUpdate(ctx, ukey, &ukeylen, kekri->encryptedKey->data, kekri->encryptedKey->length) || !EVP_DecryptFinal_ex(ctx, ukey + ukeylen, &outlen)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1068, __func__), ERR_set_error)((46), (157), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1071, __func__), ERR_set_error)((46), (157), ((void *)0));
     goto err;
   }
   ukeylen += outlen;
-  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_env.c", 1073);
+  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_env.c", 1076);
   ec->key = ukey;
   ec->keylen = ukeylen;
   r = 1;
   err:
   EVP_CIPHER_free(cipher);
   if (!r)
-    CRYPTO_clear_free(ukey, ukey_alloc_len, "crypto/cms/cms_env.c", 1082);
+    CRYPTO_clear_free(ukey, ukey_alloc_len, "crypto/cms/cms_env.c", 1085);
   EVP_CIPHER_CTX_free(ctx);
   return r;
 }
@@ -2253,7 +2257,7 @@ c_fn int CMS_RecipientInfo_decrypt(CMS_ContentInfo * cms, CMS_RecipientInfo * ri
   case 5:
     return ossl_cms_RecipientInfo_kemri_decrypt(cms, ri);
   default:
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1104, __func__), ERR_set_error)((46), (155), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1107, __func__), ERR_set_error)((46), (155), ((void *)0));
   return 0;
   }
 }
@@ -2271,7 +2275,7 @@ c_fn int CMS_RecipientInfo_encrypt(const CMS_ContentInfo * cms, CMS_RecipientInf
   case 5:
     return ossl_cms_RecipientInfo_kemri_encrypt(cms, ri);
   default:
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1128, __func__), ERR_set_error)((46), (154), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1131, __func__), ERR_set_error)((46), (154), ((void *)0));
   return 0;
   }
 }
@@ -2341,7 +2345,7 @@ c_fn static int cms_env_encrypt_content_key(const CMS_ContentInfo * cms, struct 
 
 c_fn static void cms_env_clear_ec(CMS_EncryptedContentInfo * ec) {
   ec->cipher = ((void *)0);
-  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_env.c", 1214);
+  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_env.c", 1217);
   ec->key = ((void *)0);
   ec->keylen = 0;
 }
@@ -2376,7 +2380,7 @@ c_fn static BIO * cms_EnvelopedData_Encryption_init_bio(CMS_ContentInfo * cms) {
     return ret;
   rinfos = env->recipientInfos;
   if (cms_env_encrypt_content_key(cms, rinfos) < 0) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1271, __func__), ERR_set_error)((46), (116), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1274, __func__), ERR_set_error)((46), (116), ((void *)0));
     goto err;
   }
   cms_env_set_version(env);
@@ -2408,16 +2412,16 @@ c_fn static int cms_AuthEnvelopedData_set_aad(BIO * b, struct stack_st_X509_ATTR
   item = EVP_CIPHER_CTX_is_encrypting(ctx) ? (CMS_Attributes_Sign_it()) : (CMS_Attributes_Verify_it());
   aadlen = ASN1_item_i2d((ASN1_VALUE *)authAttrs, &aad, item);
   if (aadlen <= 0 || aad == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1315, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1318, __func__), ERR_set_error)((46), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (EVP_CipherUpdate(ctx, ((void *)0), &outl, aad, aadlen) <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1319, __func__), ERR_set_error)((46), (111), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1322, __func__), ERR_set_error)((46), (111), ((void *)0));
     goto err;
   }
   ok = 1;
   err:
-  CRYPTO_free(aad, "crypto/cms/cms_env.c", 1324);
+  CRYPTO_free(aad, "crypto/cms/cms_env.c", 1327);
   return ok;
 }
 
@@ -2441,7 +2445,7 @@ c_fn BIO * ossl_cms_AuthEnvelopedData_init_bio(CMS_ContentInfo * cms) {
     return ret;
   rinfos = aenv->recipientInfos;
   if (cms_env_encrypt_content_key(cms, rinfos) < 0) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1359, __func__), ERR_set_error)((46), (116), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1362, __func__), ERR_set_error)((46), (116), ((void *)0));
     goto err;
   }
   aenv->version = 0;
@@ -2462,7 +2466,7 @@ c_fn int ossl_cms_EnvelopedData_final(CMS_ContentInfo * cms, BIO * chain) {
   if (env == ((void *)0))
     return 0;
   if (mbio == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1387, __func__), ERR_set_error)((46), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1390, __func__), ERR_set_error)((46), (105), ((void *)0));
     return 0;
   }
   BIO_ctrl(mbio, 129, 0, (&ctx));
@@ -2470,11 +2474,11 @@ c_fn int ossl_cms_EnvelopedData_final(CMS_ContentInfo * cms, BIO * chain) {
     if (env->unprotectedAttrs == ((void *)0))
       env->unprotectedAttrs = ((struct stack_st_X509_ATTRIBUTE *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_X509_ATTRIBUTE_cmpfunc_thunk), sk_X509_ATTRIBUTE_copyfunc_thunk), sk_X509_ATTRIBUTE_freefunc_thunk));
     if (env->unprotectedAttrs == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1404, __func__), ERR_set_error)((46), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1407, __func__), ERR_set_error)((46), ((15 | (2 << 18L))), ((void *)0));
       return 0;
     }
     if (EVP_CIPHER_CTX_ctrl(ctx, 40, 1, env->unprotectedAttrs) <= 0) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1411, __func__), ERR_set_error)((46), (111), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1414, __func__), ERR_set_error)((46), (111), ((void *)0));
       return 0;
     }
   }
@@ -2491,15 +2495,15 @@ c_fn int ossl_cms_AuthEnvelopedData_final(CMS_ContentInfo * cms, BIO * cmsbio) {
   if (!EVP_CIPHER_CTX_is_encrypting(ctx))
     return 1;
   taglen = EVP_CIPHER_CTX_get_tag_length(ctx);
-  if (taglen <= 0 || (tag = CRYPTO_malloc(taglen, "crypto/cms/cms_env.c", 1437)) == ((void *)0) || EVP_CIPHER_CTX_ctrl(ctx, 16, taglen, tag) <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1441, __func__), ERR_set_error)((46), (185), ((void *)0));
+  if (taglen <= 0 || (tag = CRYPTO_malloc(taglen, "crypto/cms/cms_env.c", 1440)) == ((void *)0) || EVP_CIPHER_CTX_ctrl(ctx, 16, taglen, tag) <= 0) {
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1444, __func__), ERR_set_error)((46), (185), ((void *)0));
     goto err;
   }
   if (!ASN1_OCTET_STRING_set(cms->d.authEnvelopedData->mac, tag, taglen))
     goto err;
   ok = 1;
   err:
-  CRYPTO_free(tag, "crypto/cms/cms_env.c", 1450);
+  CRYPTO_free(tag, "crypto/cms/cms_env.c", 1453);
   return ok;
 }
 
@@ -2578,7 +2582,7 @@ c_fn int ossl_cms_RecipientInfo_wrap_init(CMS_RecipientInfo * ri, const EVP_CIPH
       cms_ctx = ri->d.ori->d.kemri->cms_ctx;
       ctx = ri->d.ori->d.kemri->ctx;
     } else {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1554, __func__), ERR_set_error)((46), (155), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1557, __func__), ERR_set_error)((46), (155), ((void *)0));
       return 0;
     }
   kekcipher = EVP_CIPHER_CTX_get0_cipher(ctx);
@@ -2591,7 +2595,7 @@ c_fn int ossl_cms_RecipientInfo_wrap_init(CMS_RecipientInfo * ri, const EVP_CIPH
     return 0;
   keylen = EVP_CIPHER_get_key_length(cipher);
   if (keylen <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1569, __func__), ERR_set_error)((46), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_env.c", 1572, __func__), ERR_set_error)((46), (118), ((void *)0));
     return 0;
   }
   if (EVP_CIPHER_get_type(cipher) == 44)

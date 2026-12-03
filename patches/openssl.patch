@@ -1,7 +1,7 @@
-From 2251fafafdc1a5973cbed76f2c6efaac8ad6336e Mon Sep 17 00:00:00 2001
+From 436fd07c3c4154b07a3e657561d3834e26ad2c74 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 01/18] evp: fix off-by-one OOB read, NULL dereference, and
+Subject: [PATCH 01/24] evp: fix off-by-one OOB read, NULL dereference, and
  dangling pointer in keygen_info
 
 In EVP_PKEY_CTX_get_keygen_info(), the bounds check
@@ -70,10 +70,10 @@ index c8ca005..9a22295 100644
 2.53.0
 
 
-From e352b9e50baf71476c171ce63cd40ca5f942b25b Mon Sep 17 00:00:00 2001
+From 684fd5b1f8df2e1fb327687a337319142f7190c3 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 02/18] asn1: fix memory leak in a2i_ASN1_INTEGER() and
+Subject: [PATCH 02/24] asn1: fix memory leak in a2i_ASN1_INTEGER() and
  a2i_ASN1_STRING()
 
 Both a2i_ASN1_INTEGER() and a2i_ASN1_STRING() assigned `bs->data = s` directly
@@ -120,10 +120,10 @@ index 3b96f91..6604372 100644
 2.53.0
 
 
-From cd00a7a86d3c06f769023e002fcf2adc1130d2a0 Mon Sep 17 00:00:00 2001
+From 670c2162beab5ad09b90fdcb4fea2856152f0339 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 03/18] ssl/ui: fix incompatible function-pointer call UB in
+Subject: [PATCH 03/24] ssl/ui: fix incompatible function-pointer call UB in
  ssl3_cbc_digest_record and UI_process
 
 Calling a function through a pointer of an incompatible type violates C99
@@ -259,10 +259,10 @@ index 3f7ecfd..c4f7abe 100644
 2.53.0
 
 
-From 7d745242ed8c9b21f2b0e6aa2c6cff337df7392a Mon Sep 17 00:00:00 2001
+From 9c6bb37a4f26626697ea45ec983387a152e48ac4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:04:48 -0800
-Subject: [PATCH 04/18] providers/encode_decode: fix incompatible
+Subject: [PATCH 04/24] providers/encode_decode: fix incompatible
  function-pointer call UB in MSBLOB and PVK codecs
 
 Calling functions through pointers of incompatible types violates C99
@@ -416,10 +416,10 @@ index a530182..666b119 100644
 2.53.0
 
 
-From d8d58c7d1712fee52dd7494b9f21ad019ae099d6 Mon Sep 17 00:00:00 2001
+From 9cc8a78e8a7f1b97ff88640cc029177adfedb165 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 05/18] ssl: fix OOB read and NULL cipher dereference in
+Subject: [PATCH 05/24] ssl: fix OOB read and NULL cipher dereference in
  SSL_trace()
 
 In ssl/t1_trce.c:
@@ -476,10 +476,10 @@ index d9e6c9f..1ea17d9 100644
 2.53.0
 
 
-From 905ab5cc4b79aa50c682542436a5be0077fe5910 Mon Sep 17 00:00:00 2001
+From 0fa90ae3c7754138daf2663fd44ac7a8692c43c5 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 06/18] bio: fix size==0 OOB write and infinite loop in
+Subject: [PATCH 06/24] bio: fix size==0 OOB write and infinite loop in
  buffer_gets and mem_gets
 
 BIO_gets() accepts size == 0 (only rejecting size < 0), and readbuffer_gets()
@@ -528,10 +528,10 @@ index b39f186..20ed32a 100644
 2.53.0
 
 
-From 2f3bcd8e43c90eda4062da1e190ac36b4fb1c04b Mon Sep 17 00:00:00 2001
+From 6d4aaa60116a131c19e0e7150cf6ac09b0565dbb Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 07/18] bn: avoid one-before-start pointer arithmetic UB in
+Subject: [PATCH 07/24] bn: avoid one-before-start pointer arithmetic UB in
  bn2binpad()
 
 In bn2binpad() (reached via documented public BN_bn2bin() and BN_bn2binpad()),
@@ -564,10 +564,10 @@ index 494561b..8e358b7 100644
 2.53.0
 
 
-From 13add96ad9ff6161e8ee6cc18dddfef64df9cef4 Mon Sep 17 00:00:00 2001
+From 97283ac5b57beae07514abc3955ce60d93c383b5 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 08/18] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
+Subject: [PATCH 08/24] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
  in PKCS7_{SIGNER,RECIP}_INFO_set
 
 PKCS7_SIGNER_INFO_set() incremented the reference count of pkey and
@@ -607,10 +607,10 @@ index b1ac74d..c7fe4c3 100644
 2.53.0
 
 
-From 2190163b9061e992570af73025d6da2e44405f13 Mon Sep 17 00:00:00 2001
+From 8d8b333d7de5d41e5c462e0f291b6abea373b5bd Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 09/18] ct: fix X509 reference leaks on re-set in
+Subject: [PATCH 09/24] ct: fix X509 reference leaks on re-set in
  CT_POLICY_EVAL_CTX
 
 CT_POLICY_EVAL_CTX_set1_cert() and CT_POLICY_EVAL_CTX_set1_issuer()
@@ -649,10 +649,10 @@ index c7b8d8d..ffebdbd 100644
 2.53.0
 
 
-From 829017d8a9335081efdbe0444c5d233b1497ceb1 Mon Sep 17 00:00:00 2001
+From d9662b23bc71790e9ae379cc90dcea3abaa9825c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 10/18] crmf/ocsp: fix memory leaks on overwrite in
+Subject: [PATCH 10/24] crmf/ocsp: fix memory leaks on overwrite in
  OSSL_CRMF_MSG_set0_validity and OCSP_request_sign
 
 1. In crypto/crmf/crmf_lib.c, OSSL_CRMF_MSG_set0_validity() allocated a
@@ -699,10 +699,10 @@ index 5467bde..2e2d6ff 100644
 2.53.0
 
 
-From d788111f77867213397305f4954a707167a07718 Mon Sep 17 00:00:00 2001
+From 6a422f0af5a082b9d58f2bee17a70f5d765f84a6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 11/18] conf: fix UAF/double-free in _CONF_new_section and
+Subject: [PATCH 11/24] conf: fix UAF/double-free in _CONF_new_section and
  _CONF_free_data
 
 1. In _CONF_new_section(), inserting a section name that already exists
@@ -775,10 +775,10 @@ index 01bb1a4..b501d9b 100644
 2.53.0
 
 
-From fc2e4e5df7668a5d05beb08fbd3b64815f964f16 Mon Sep 17 00:00:00 2001
+From f5b161123204971c860620c87926bf96900f24ad Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:09:39 -0800
-Subject: [PATCH 12/18] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
+Subject: [PATCH 12/24] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
  ITAV constructors
 
 1. In OSSL_CMP_ITAV_new_rootCaKeyUpdate(), OSSL_CMP_ROOTCAKEYUPDATE_new()
@@ -843,10 +843,10 @@ index f088ed9..cdd833f 100644
 2.53.0
 
 
-From 3479983d22c7efe2ba30818fddc6048db5931d20 Mon Sep 17 00:00:00 2001
+From 37f0a78418db94c09012597f5daeb63d77623cb6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 13/18] ssl/conf: clear dangling pointers on non-connection SSL
+Subject: [PATCH 13/24] ssl/conf: clear dangling pointers on non-connection SSL
  in SSL_CONF_CTX_set_ssl()
 
 1. In SSL_CONF_CTX_set_ssl(), when SSL_CONNECTION_FROM_SSL(ssl) returns NULL
@@ -910,10 +910,10 @@ index a7ba0fd..db611bc 100644
 2.53.0
 
 
-From 5a93f6a787b9c8119096b100fead0ebce3d5ac13 Mon Sep 17 00:00:00 2001
+From 8984dab9344ad0cd030da1d4edeed4ef9df9262e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 14/18] ssl/bio: fix heap-UAF, double-free, and BIO self-cycle
+Subject: [PATCH 14/24] ssl/bio: fix heap-UAF, double-free, and BIO self-cycle
  in BIO_set_ssl()
 
 1. In ssl_ctrl() case BIO_C_SET_SSL, re-setting the same SSL* with BIO_CLOSE
@@ -973,10 +973,10 @@ index eb3162b..ca55947 100644
 2.53.0
 
 
-From 1c62be9092abf0ba01f21730edb7bffa69ca80da Mon Sep 17 00:00:00 2001
+From 0afcd798f1e9963b740de6093fe24ff7c8f13431 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 15/18] x509: fix type-confusion OOB read, leaks, and UAF in
+Subject: [PATCH 15/24] x509: fix type-confusion OOB read, leaks, and UAF in
  X509_ATTRIBUTE setters
 
 1. In X509_ATTRIBUTE_set1_data(), when (attrtype & MBSTRING_FLAG) == 0 and
@@ -1038,10 +1038,10 @@ index 9f428e1..0731a8c 100644
 2.53.0
 
 
-From 702ff873c8776266476a2c136d1391820d913de8 Mon Sep 17 00:00:00 2001
+From 9270b756f4b7fe170bc0abf68d55582948e88d67 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 16/18] cms: check CMS_RECIPINFO_AGREE type in
+Subject: [PATCH 16/24] cms: check CMS_RECIPINFO_AGREE type in
  CMS_RecipientInfo_kari_set0_pkey_and_peer()
 
 CMS_RecipientInfo_kari_set0_pkey_and_peer() (and CMS_RecipientInfo_kari_set0_pkey())
@@ -1117,10 +1117,10 @@ index 3e40691..263ae72 100644
 2.53.0
 
 
-From bef7b51f1993d0501964cd554822d11312890c4f Mon Sep 17 00:00:00 2001
+From 092e22ce18dba751348a0e682a5fc2c5d2e1e8b5 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 17/18] srp: fix heap-buffer-overflow write in
+Subject: [PATCH 17/24] srp: fix heap-buffer-overflow write in
  SRP_create_verifier_ex() and VBASE leaks
 
 1. In SRP_create_verifier_ex(), vfsize was computed as BN_num_bytes(v) * 2
@@ -1204,10 +1204,10 @@ index 504c4ad..296c94b 100644
 2.53.0
 
 
-From 39d5a1eed0b5b7379cde7de39a84778e0b14cc54 Mon Sep 17 00:00:00 2001
+From e577bb9bb187d3f0617017e040731b8d3996ca45 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 18/18] ocsp: fix union type-confusion crash and leaks in
+Subject: [PATCH 18/24] ocsp: fix union type-confusion crash and leaks in
  OCSP_RESPID setters
 
 1. OCSP_RESPID is a tagged union (ASN1_CHOICE) of X509_NAME *byName and
@@ -1276,6 +1276,698 @@ index 1f996c9..6de72a6 100644
      respid->type = V_OCSP_RESPID_KEY;
      respid->value.byKey = byKey;
  
+-- 
+2.53.0
+
+
+From a5649553f36350daaa8fcc9b6d005e07e8945ef4 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:41:48 -0800
+Subject: [PATCH 19/24] asn1: fix V_ASN1_NULL crash in ASN1_TYPE_set1() and
+ self-assign UAF in ASN1_TYPE_set()
+
+1. Per ASN1_TYPE_get(3), ASN1_TYPE_set1() must ignore value when type is
+   V_ASN1_NULL. Previously ASN1_TYPE_set1() only bypassed duplication for
+   !value or V_ASN1_BOOLEAN, so passing a valid ASN1_NULL * from
+   ASN1_NULL_new() (sentinel pointer (void *)1) fell into ASN1_STRING_dup()
+   and dereferenced address 0x1 (confirmed by Clang UBSan/ASan).
+2. In ASN1_TYPE_set(), passing the already stored value pointer freed it via
+   ossl_asn1_primitive_free() and then stored the dangling pointer back into
+   a->value.ptr, causing heap-use-after-free / double-free on ASN1_TYPE_free()
+   (confirmed by Clang ASan).
+
+Ignore value for V_ASN1_NULL in ASN1_TYPE_set1() and ASN1_TYPE_set(), guard
+self-assignment in ASN1_TYPE_set(), and clear a->value.ptr before setting
+a->value.boolean.
+---
+ crypto/asn1/a_type.c | 17 +++++++++++++----
+ 1 file changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/crypto/asn1/a_type.c b/crypto/asn1/a_type.c
+index facd1b6..b6f56a7 100644
+--- a/crypto/asn1/a_type.c
++++ b/crypto/asn1/a_type.c
+@@ -28,20 +28,29 @@ void ASN1_TYPE_set(ASN1_TYPE *a, int type, void *value)
+     if (a->type != V_ASN1_BOOLEAN
+         && a->type != V_ASN1_NULL
+         && a->value.ptr != NULL) {
++        if (type != V_ASN1_BOOLEAN && type != V_ASN1_NULL
++            && a->value.ptr == value) {
++            a->type = type;
++            return;
++        }
+         ASN1_TYPE **tmp_a = &a;
+         ossl_asn1_primitive_free((ASN1_VALUE **)tmp_a, NULL, 0);
+     }
+     a->type = type;
+-    if (type == V_ASN1_BOOLEAN)
++    if (type == V_ASN1_BOOLEAN) {
++        a->value.ptr = NULL;
+         a->value.boolean = value ? 0xff : 0;
+-    else
++    } else if (type == V_ASN1_NULL) {
++        a->value.ptr = NULL;
++    } else {
+         a->value.ptr = value;
++    }
+ }
+ 
+ int ASN1_TYPE_set1(ASN1_TYPE *a, int type, const void *value)
+ {
+-    if (!value || (type == V_ASN1_BOOLEAN)) {
+-        void *p = (void *)value;
++    if (!value || (type == V_ASN1_BOOLEAN) || (type == V_ASN1_NULL)) {
++        void *p = (type == V_ASN1_NULL) ? NULL : (void *)value;
+         ASN1_TYPE_set(a, type, p);
+     } else if (type == V_ASN1_OBJECT) {
+         ASN1_OBJECT *odup;
+-- 
+2.53.0
+
+
+From 8c516ead19191c263cb0e769a74024a92d7033fa Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:41:48 -0800
+Subject: [PATCH 20/24] cms: fix union type-confusion OOB read in
+ CMS_RecipientInfo_decrypt() and NULL deref in CMS_get0_content()
+
+1. In cms_RecipientInfo_ktri_decrypt(), ossl_cms_get0_env_enc_content(cms)
+   was not checked for NULL, and execution unconditionally accessed
+   cms->d.envelopedData->encryptedContentInfo->havenocert. Calling
+   CMS_RecipientInfo_decrypt() with a valid non-enveloped CMS_ContentInfo
+   (e.g. from CMS_data_create()) confused the 24-byte ASN1_OCTET_STRING in
+   cms->d.data for CMS_EnvelopedData, causing an 8-byte past-end
+   heap-buffer-overflow READ (confirmed by Clang ASan). Check ec == NULL
+   and use ec->havenocert / ec->debug; also check ec == NULL in
+   cms_RecipientInfo_ktri_encrypt(), ossl_cms_RecipientInfo_pwri_crypt(),
+   ossl_cms_RecipientInfo_kemri_encrypt(), and
+   ossl_cms_RecipientInfo_kemri_decrypt().
+2. In CMS_get0_content(), calling CMS_get0_content(), CMS_is_detached(), or
+   CMS_set_detached() on a freshly allocated valid CMS_ContentInfo_new()
+   entered the default branch and dereferenced cms->d.other->type when
+   cms->d.other == NULL (confirmed by Clang UBSan). Guard cms->d.other != NULL.
+---
+ crypto/cms/cms_env.c   | 7 +++++--
+ crypto/cms/cms_kemri.c | 5 ++++-
+ crypto/cms/cms_lib.c   | 2 +-
+ crypto/cms/cms_pwri.c  | 2 ++
+ 4 files changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/crypto/cms/cms_env.c b/crypto/cms/cms_env.c
+index 76f42fd..ececa77 100644
+--- a/crypto/cms/cms_env.c
++++ b/crypto/cms/cms_env.c
+@@ -549,6 +549,8 @@ static int cms_RecipientInfo_ktri_encrypt(const CMS_ContentInfo *cms,
+     }
+     ktri = ri->d.ktri;
+     ec = ossl_cms_get0_env_enc_content(cms);
++    if (ec == NULL)
++        return 0;
+ 
+     pctx = ktri->pctx;
+ 
+@@ -637,14 +639,15 @@ static int cms_RecipientInfo_ktri_decrypt(CMS_ContentInfo *cms,
+     const char *propq = ossl_cms_ctx_get0_propq(ctx);
+ 
+     ec = ossl_cms_get0_env_enc_content(cms);
++    if (ec == NULL)
++        return 0;
+ 
+     if (ktri->pkey == NULL) {
+         ERR_raise(ERR_LIB_CMS, CMS_R_NO_PRIVATE_KEY);
+         return 0;
+     }
+ 
+-    if (cms->d.envelopedData->encryptedContentInfo->havenocert
+-        && !cms->d.envelopedData->encryptedContentInfo->debug) {
++    if (ec->havenocert && !ec->debug) {
+         X509_ALGOR *calg = ec->contentEncryptionAlgorithm;
+         char name[OSSL_MAX_NAME_SIZE];
+ 
+diff --git a/crypto/cms/cms_kemri.c b/crypto/cms/cms_kemri.c
+index 202fc93..6e274a9 100644
+--- a/crypto/cms/cms_kemri.c
++++ b/crypto/cms/cms_kemri.c
+@@ -331,6 +331,8 @@ int ossl_cms_RecipientInfo_kemri_encrypt(const CMS_ContentInfo *cms,
+     kemri = ri->d.ori->d.kemri;
+ 
+     ec = ossl_cms_get0_env_enc_content(cms);
++    if (ec == NULL)
++        return 0;
+     /* Initialise wrap algorithm parameters */
+     if (!ossl_cms_RecipientInfo_wrap_init(ri, ec->cipher))
+         return 0;
+@@ -387,6 +389,8 @@ int ossl_cms_RecipientInfo_kemri_decrypt(const CMS_ContentInfo *cms,
+     kemri = ri->d.ori->d.kemri;
+ 
+     ec = ossl_cms_get0_env_enc_content(cms);
++    if (ec == NULL)
++        return 0;
+ 
+     if (kemri->pctx == NULL) {
+         ERR_raise(ERR_LIB_CMS, CMS_R_NO_PRIVATE_KEY);
+@@ -414,7 +418,6 @@ int ossl_cms_RecipientInfo_kemri_decrypt(const CMS_ContentInfo *cms,
+     enckey = kemri->encryptedKey->data;
+     if (!cms_kek_cipher(&cek, &ceklen, kem_secret, kem_secret_len, enckey, enckeylen, kemri, 0))
+         goto err;
+-    ec = ossl_cms_get0_env_enc_content(cms);
+     OPENSSL_clear_free(ec->key, ec->keylen);
+     ec->key = cek;
+     ec->keylen = ceklen;
+diff --git a/crypto/cms/cms_lib.c b/crypto/cms/cms_lib.c
+index 8f7b861..80edefb 100644
+--- a/crypto/cms/cms_lib.c
++++ b/crypto/cms/cms_lib.c
+@@ -280,7 +280,7 @@ ASN1_OCTET_STRING **CMS_get0_content(CMS_ContentInfo *cms)
+         return &cms->d.compressedData->encapContentInfo->eContent;
+ 
+     default:
+-        if (cms->d.other->type == V_ASN1_OCTET_STRING)
++        if (cms->d.other != NULL && cms->d.other->type == V_ASN1_OCTET_STRING)
+             return &cms->d.other->value.octet_string;
+         ERR_raise(ERR_LIB_CMS, CMS_R_UNSUPPORTED_CONTENT_TYPE);
+         return NULL;
+diff --git a/crypto/cms/cms_pwri.c b/crypto/cms/cms_pwri.c
+index 0950cc0..5ff3d37 100644
+--- a/crypto/cms/cms_pwri.c
++++ b/crypto/cms/cms_pwri.c
+@@ -320,6 +320,8 @@ int ossl_cms_RecipientInfo_pwri_crypt(const CMS_ContentInfo *cms,
+     const CMS_CTX *cms_ctx = ossl_cms_get0_cmsctx(cms);
+ 
+     ec = ossl_cms_get0_env_enc_content(cms);
++    if (ec == NULL)
++        return 0;
+ 
+     pwri = ri->d.pwri;
+ 
+-- 
+2.53.0
+
+
+From 1c1e20909a9837e64f3751db45ea68d6341cd5ac Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:41:48 -0800
+Subject: [PATCH 21/24] pkcs7: fix union type-confusion crash in
+ PKCS7_set0_type_other() and leaks in PKCS7_set_type()/PKCS7_set_digest()
+
+1. PKCS7_set0_type_other() stored an ASN1_TYPE * into p7->d.other with any
+   caller-supplied NID without rejecting structured PKCS7 content types
+   (e.g. NID_pkcs7_signed). On PKCS7_free(), ASN1_ADB dispatched on p7->type
+   and traversed the 16-byte ASN1_TYPE as a 48-byte PKCS7_SIGNED, causing a
+   heap-buffer-overflow READ (confirmed by Clang ASan). Reject the six
+   structured PKCS7 NIDs and release any prior content first.
+2. PKCS7_set_type() overwrote p7->d.* without freeing any previously assigned
+   union arm, and PKCS7_set_digest() overwrote p7->d.digest->md->parameter
+   without freeing any prior ASN1_TYPE, unconditionally leaking memory on
+   valid re-set calls (confirmed by Clang LeakSanitizer). Release prior
+   content via pkcs7_content_free() and update digest algorithms via
+   X509_ALGOR_set0().
+---
+ crypto/pkcs7/pk7_lib.c | 64 ++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 58 insertions(+), 6 deletions(-)
+
+diff --git a/crypto/pkcs7/pk7_lib.c b/crypto/pkcs7/pk7_lib.c
+index c7fe4c3..5ab0130 100644
+--- a/crypto/pkcs7/pk7_lib.c
++++ b/crypto/pkcs7/pk7_lib.c
+@@ -113,17 +113,47 @@ err:
+     return 0;
+ }
+ 
++static void pkcs7_content_free(PKCS7 *p7)
++{
++    if (p7->type == NULL && p7->d.ptr == NULL)
++        return;
++    switch (OBJ_obj2nid(p7->type)) {
++    case NID_pkcs7_data:
++        ASN1_OCTET_STRING_free(p7->d.data);
++        break;
++    case NID_pkcs7_signed:
++        PKCS7_SIGNED_free(p7->d.sign);
++        break;
++    case NID_pkcs7_enveloped:
++        PKCS7_ENVELOPE_free(p7->d.enveloped);
++        break;
++    case NID_pkcs7_signedAndEnveloped:
++        PKCS7_SIGN_ENVELOPE_free(p7->d.signed_and_enveloped);
++        break;
++    case NID_pkcs7_digest:
++        PKCS7_DIGEST_free(p7->d.digest);
++        break;
++    case NID_pkcs7_encrypted:
++        PKCS7_ENCRYPT_free(p7->d.encrypted);
++        break;
++    default:
++        ASN1_TYPE_free(p7->d.other);
++        break;
++    }
++    p7->d.ptr = NULL;
++    ASN1_OBJECT_free(p7->type);
++    p7->type = NULL;
++}
++
+ int PKCS7_set_type(PKCS7 *p7, int type)
+ {
+     ASN1_OBJECT *obj;
+ 
+-    /*
+-     * PKCS7_content_free(p7);
+-     */
+     obj = OBJ_nid2obj(type); /* will not fail */
+ 
+     switch (type) {
+     case NID_pkcs7_signed:
++        pkcs7_content_free(p7);
+         p7->type = obj;
+         if ((p7->d.sign = PKCS7_SIGNED_new()) == NULL)
+             goto err;
+@@ -134,11 +164,13 @@ int PKCS7_set_type(PKCS7 *p7, int type)
+         }
+         break;
+     case NID_pkcs7_data:
++        pkcs7_content_free(p7);
+         p7->type = obj;
+         if ((p7->d.data = ASN1_OCTET_STRING_new()) == NULL)
+             goto err;
+         break;
+     case NID_pkcs7_signedAndEnveloped:
++        pkcs7_content_free(p7);
+         p7->type = obj;
+         if ((p7->d.signed_and_enveloped = PKCS7_SIGN_ENVELOPE_new())
+             == NULL)
+@@ -149,6 +181,7 @@ int PKCS7_set_type(PKCS7 *p7, int type)
+             = OBJ_nid2obj(NID_pkcs7_data);
+         break;
+     case NID_pkcs7_enveloped:
++        pkcs7_content_free(p7);
+         p7->type = obj;
+         if ((p7->d.enveloped = PKCS7_ENVELOPE_new())
+             == NULL)
+@@ -158,6 +191,7 @@ int PKCS7_set_type(PKCS7 *p7, int type)
+         p7->d.enveloped->enc_data->content_type = OBJ_nid2obj(NID_pkcs7_data);
+         break;
+     case NID_pkcs7_encrypted:
++        pkcs7_content_free(p7);
+         p7->type = obj;
+         if ((p7->d.encrypted = PKCS7_ENCRYPT_new())
+             == NULL)
+@@ -168,6 +202,7 @@ int PKCS7_set_type(PKCS7 *p7, int type)
+         break;
+ 
+     case NID_pkcs7_digest:
++        pkcs7_content_free(p7);
+         p7->type = obj;
+         if ((p7->d.digest = PKCS7_DIGEST_new())
+             == NULL)
+@@ -186,6 +221,22 @@ err:
+ 
+ int PKCS7_set0_type_other(PKCS7 *p7, int type, ASN1_TYPE *other)
+ {
++    switch (type) {
++    case NID_pkcs7_data:
++    case NID_pkcs7_signed:
++    case NID_pkcs7_enveloped:
++    case NID_pkcs7_signedAndEnveloped:
++    case NID_pkcs7_digest:
++    case NID_pkcs7_encrypted:
++        ERR_raise(ERR_LIB_PKCS7, PKCS7_R_UNSUPPORTED_CONTENT_TYPE);
++        return 0;
++    default:
++        break;
++    }
++    if (p7->d.other != other)
++        pkcs7_content_free(p7);
++    else
++        ASN1_OBJECT_free(p7->type);
+     p7->type = OBJ_nid2obj(type);
+     p7->d.other = other;
+     return 1;
+@@ -499,12 +550,13 @@ const char *ossl_pkcs7_ctx_get0_propq(const PKCS7_CTX *ctx)
+ int PKCS7_set_digest(PKCS7 *p7, const EVP_MD *md)
+ {
+     if (PKCS7_type_is_digest(p7)) {
+-        if ((p7->d.digest->md->parameter = ASN1_TYPE_new()) == NULL) {
++        if (p7->d.digest == NULL || p7->d.digest->md == NULL)
++            return 0;
++        if (!X509_ALGOR_set0(p7->d.digest->md, OBJ_nid2obj(EVP_MD_nid(md)),
++                V_ASN1_NULL, NULL)) {
+             ERR_raise(ERR_LIB_PKCS7, ERR_R_ASN1_LIB);
+             return 0;
+         }
+-        p7->d.digest->md->parameter->type = V_ASN1_NULL;
+-        p7->d.digest->md->algorithm = OBJ_nid2obj(EVP_MD_nid(md));
+         return 1;
+     }
+ 
+-- 
+2.53.0
+
+
+From 2665644098c5fe7f80ec0ed875f7f3da3cc9fbc0 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:41:48 -0800
+Subject: [PATCH 22/24] txt_db: fix error-path row memory leaks in
+ TXT_DB_read()
+
+In TXT_DB_read(), when an input line after one or more valid rows failed
+validation (DB_ERROR_WRONG_NUM_FIELDS) or allocation, the err: cleanup path
+called sk_OPENSSL_PSTRING_free(ret->data) without freeing the row buffers
+already pushed onto ret->data, unconditionally leaking every previously
+parsed row (confirmed by Clang LeakSanitizer).
+
+Free all rows in ret->data before freeing the stack on the error path.
+---
+ crypto/txt_db/txt_db.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/crypto/txt_db/txt_db.c b/crypto/txt_db/txt_db.c
+index 902ea2b..83369cc 100644
+--- a/crypto/txt_db/txt_db.c
++++ b/crypto/txt_db/txt_db.c
+@@ -116,7 +116,11 @@ TXT_DB *TXT_DB_read(BIO *in, int num)
+ err:
+     BUF_MEM_free(buf);
+     if (ret != NULL) {
+-        sk_OPENSSL_PSTRING_free(ret->data);
++        if (ret->data != NULL) {
++            for (i = sk_OPENSSL_PSTRING_num(ret->data) - 1; i >= 0; i--)
++                OPENSSL_free(sk_OPENSSL_PSTRING_value(ret->data, i));
++            sk_OPENSSL_PSTRING_free(ret->data);
++        }
+         OPENSSL_free(ret->index);
+         OPENSSL_free(ret->qual);
+         OPENSSL_free(ret);
+-- 
+2.53.0
+
+
+From ade1ee9e8ff991340e0e3ec7eb0d31d18649b63d Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:41:48 -0800
+Subject: [PATCH 23/24] x509: fix UAF/double-free, NULL deref, and name leak in
+ X509_VERIFY_PARAM
+
+1. In X509_VERIFY_PARAM_add0_table(), re-adding an already registered
+   X509_VERIFY_PARAM * deleted and freed the entry ptmp == param and then
+   pushed the freed pointer back into param_table, triggering heap-UAF and
+   double-free on X509_VERIFY_PARAM_lookup() / table cleanup (confirmed by
+   Clang ASan). Furthermore, adding a valid unnamed X509_VERIFY_PARAM_new()
+   (param->name == NULL) caused param_cmp() -> strcmp() to dereference NULL
+   on subsequent table operations (confirmed by Clang UBSan). Reject
+   param->name == NULL and return 1 without freeing when ptmp == param.
+2. In X509_VERIFY_PARAM_free(), param->name (allocated via OPENSSL_strdup()
+   in X509_VERIFY_PARAM_set1_name()) was never freed, unconditionally leaking
+   param->name on every named X509_VERIFY_PARAM (confirmed by Clang LSan).
+   Free param->name in X509_VERIFY_PARAM_free().
+3. In X509_VERIFY_PARAM_set1_{name,host,ip,email,smtputf8,rfc822}(), the
+   existing string/stack was freed before copying the input argument, causing
+   heap-use-after-free when callers pass values obtained from the
+   corresponding get0 accessor (confirmed by Clang ASan). Copy/add new entries
+   before releasing the old storage.
+---
+ crypto/x509/x509_vpm.c | 88 ++++++++++++++++++++++++++++++------------
+ 1 file changed, 63 insertions(+), 25 deletions(-)
+
+diff --git a/crypto/x509/x509_vpm.c b/crypto/x509/x509_vpm.c
+index ebc969c..09579cd 100644
+--- a/crypto/x509/x509_vpm.c
++++ b/crypto/x509/x509_vpm.c
+@@ -392,6 +392,7 @@ void X509_VERIFY_PARAM_free(X509_VERIFY_PARAM *param)
+     clear_buffer_stack(&param->ips);
+     clear_buffer_stack(&param->rfc822s);
+     clear_buffer_stack(&param->smtputf8s);
++    OPENSSL_free(param->name);
+     OPENSSL_free(param->peername);
+     OPENSSL_free(param);
+ }
+@@ -529,8 +530,15 @@ int X509_VERIFY_PARAM_set1(X509_VERIFY_PARAM *to,
+ 
+ int X509_VERIFY_PARAM_set1_name(X509_VERIFY_PARAM *param, const char *name)
+ {
++    char *copy = NULL;
++
++    if (name != NULL) {
++        copy = OPENSSL_strdup(name);
++        if (copy == NULL)
++            return 0;
++    }
+     OPENSSL_free(param->name);
+-    param->name = OPENSSL_strdup(name);
++    param->name = copy;
+     return param->name != NULL;
+ }
+ 
+@@ -668,14 +676,18 @@ char *X509_VERIFY_PARAM_get0_host(X509_VERIFY_PARAM *param, int idx)
+ int X509_VERIFY_PARAM_set1_host(X509_VERIFY_PARAM *param,
+     const char *dnsname, size_t len)
+ {
+-    clear_buffer_stack(&param->hosts);
+-    if (dnsname == NULL)
+-        return 1;
+-    if (len == 0)
+-        len = strlen(dnsname);
+-    if (len == 0)
+-        return 1;
+-    return X509_VERIFY_PARAM_add1_host(param, dnsname, len);
++    STACK_OF(X509_BUFFER) *old = param->hosts;
++    int ret = 1;
++
++    param->hosts = NULL;
++    if (dnsname != NULL) {
++        if (len == 0)
++            len = strlen(dnsname);
++        if (len != 0)
++            ret = X509_VERIFY_PARAM_add1_host(param, dnsname, len);
++    }
++    clear_buffer_stack(&old);
++    return ret;
+ }
+ 
+ int X509_VERIFY_PARAM_add1_host(X509_VERIFY_PARAM *param,
+@@ -708,10 +720,14 @@ void X509_VERIFY_PARAM_set1_host_input_validation(X509_VERIFY_PARAM *param,
+ int X509_VERIFY_PARAM_set1_ip(X509_VERIFY_PARAM *param,
+     const uint8_t *ip, size_t len)
+ {
+-    clear_buffer_stack(&param->ips);
+-    if (ip == NULL)
+-        return 1;
+-    return X509_VERIFY_PARAM_add1_ip(param, ip, len);
++    STACK_OF(X509_BUFFER) *old = param->ips;
++    int ret = 1;
++
++    param->ips = NULL;
++    if (ip != NULL)
++        ret = X509_VERIFY_PARAM_add1_ip(param, ip, len);
++    clear_buffer_stack(&old);
++    return ret;
+ }
+ 
+ int X509_VERIFY_PARAM_add1_ip(X509_VERIFY_PARAM *param,
+@@ -747,23 +763,36 @@ char *X509_VERIFY_PARAM_get0_email(X509_VERIFY_PARAM *param)
+ int X509_VERIFY_PARAM_set1_email(X509_VERIFY_PARAM *param,
+     const char *email, size_t len)
+ {
++    STACK_OF(X509_BUFFER) *old_utf8 = param->smtputf8s;
++    STACK_OF(X509_BUFFER) *old_rfc = param->rfc822s;
+     int ret = 0;
+ 
+-    if (X509_VERIFY_PARAM_set1_smtputf8(param, email, len))
++    param->smtputf8s = NULL;
++    param->rfc822s = NULL;
++    if (email == NULL) {
+         ret = 1;
+-    if (X509_VERIFY_PARAM_set1_rfc822(param, email, len))
+-        ret = 1;
+-
++    } else {
++        if (X509_VERIFY_PARAM_add1_smtputf8(param, email, len))
++            ret = 1;
++        if (X509_VERIFY_PARAM_add1_rfc822(param, email, len))
++            ret = 1;
++    }
++    clear_buffer_stack(&old_utf8);
++    clear_buffer_stack(&old_rfc);
+     return ret;
+ }
+ 
+ int X509_VERIFY_PARAM_set1_smtputf8(X509_VERIFY_PARAM *param,
+     const char *email, size_t len)
+ {
+-    clear_buffer_stack(&param->smtputf8s);
+-    if (email == NULL)
+-        return 1;
+-    return X509_VERIFY_PARAM_add1_smtputf8(param, email, len);
++    STACK_OF(X509_BUFFER) *old = param->smtputf8s;
++    int ret = 1;
++
++    param->smtputf8s = NULL;
++    if (email != NULL)
++        ret = X509_VERIFY_PARAM_add1_smtputf8(param, email, len);
++    clear_buffer_stack(&old);
++    return ret;
+ }
+ 
+ int X509_VERIFY_PARAM_add1_smtputf8(X509_VERIFY_PARAM *param,
+@@ -794,10 +823,14 @@ void X509_VERIFY_PARAM_set1_smtputf8_input_validation(X509_VERIFY_PARAM *param,
+ int X509_VERIFY_PARAM_set1_rfc822(X509_VERIFY_PARAM *param,
+     const char *email, size_t len)
+ {
+-    clear_buffer_stack(&param->rfc822s);
+-    if (email == NULL)
+-        return 1;
+-    return X509_VERIFY_PARAM_add1_rfc822(param, email, len);
++    STACK_OF(X509_BUFFER) *old = param->rfc822s;
++    int ret = 1;
++
++    param->rfc822s = NULL;
++    if (email != NULL)
++        ret = X509_VERIFY_PARAM_add1_rfc822(param, email, len);
++    clear_buffer_stack(&old);
++    return ret;
+ }
+ 
+ int X509_VERIFY_PARAM_add1_rfc822(X509_VERIFY_PARAM *param,
+@@ -1004,6 +1037,8 @@ int X509_VERIFY_PARAM_add0_table(X509_VERIFY_PARAM *param)
+     int idx;
+     X509_VERIFY_PARAM *ptmp;
+ 
++    if (param->name == NULL)
++        return 0;
+     if (param_table == NULL) {
+         param_table = sk_X509_VERIFY_PARAM_new(param_cmp);
+         if (param_table == NULL)
+@@ -1011,6 +1046,9 @@ int X509_VERIFY_PARAM_add0_table(X509_VERIFY_PARAM *param)
+     } else {
+         idx = sk_X509_VERIFY_PARAM_find(param_table, param);
+         if (idx >= 0) {
++            ptmp = sk_X509_VERIFY_PARAM_value(param_table, idx);
++            if (ptmp == param)
++                return 1;
+             ptmp = sk_X509_VERIFY_PARAM_delete(param_table, idx);
+             X509_VERIFY_PARAM_free(ptmp);
+         }
+-- 
+2.53.0
+
+
+From 8f4ebccef2a37730bcd16a2faabcbe3e0ca0d383 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:41:48 -0800
+Subject: [PATCH 24/24] cmp/ssl: fix cert chain leak in
+ OSSL_CMP_CTX_build_cert_chain() and heap-UAF in SSL_SESSION setters
+
+1. In OSSL_CMP_CTX_build_cert_chain(), assigning ctx->chain = chain without
+   freeing any existing chain unconditionally leaked the previous
+   STACK_OF(X509) and its certificate references on valid repeated calls
+   (confirmed by Clang LeakSanitizer). Free ctx->chain before replacing it.
+2. In SSL_SESSION_set1_hostname(), SSL_SESSION_set1_alpn_selected(), and
+   SSL_SESSION_set1_ticket_appdata(), the existing heap buffer was freed
+   before duplicating the input buffer, causing heap-use-after-free when
+   callers pass pointers returned by the matching get0 accessors (confirmed
+   by Clang ASan). Duplicate the new value before freeing the old buffer.
+---
+ crypto/cmp/cmp_ctx.c |  1 +
+ ssl/ssl_sess.c       | 58 +++++++++++++++++++++-----------------------
+ 2 files changed, 29 insertions(+), 30 deletions(-)
+
+diff --git a/crypto/cmp/cmp_ctx.c b/crypto/cmp/cmp_ctx.c
+index dc7d858..64c0ffb 100644
+--- a/crypto/cmp/cmp_ctx.c
++++ b/crypto/cmp/cmp_ctx.c
+@@ -731,6 +731,7 @@ DEFINE_OSSL_set1_up_ref(OSSL_CMP_CTX, cert, X509)
+         return 0;
+     }
+     ossl_cmp_debug(ctx, "success building chain for own CMP signer cert");
++    OSSL_STACK_OF_X509_free(ctx->chain);
+     ctx->chain = chain;
+     return 1;
+ }
+diff --git a/ssl/ssl_sess.c b/ssl/ssl_sess.c
+index 2279851..2f72df5 100644
+--- a/ssl/ssl_sess.c
++++ b/ssl/ssl_sess.c
+@@ -1108,14 +1108,16 @@ const char *SSL_SESSION_get0_hostname(const SSL_SESSION *s)
+ 
+ int SSL_SESSION_set1_hostname(SSL_SESSION *s, const char *hostname)
+ {
+-    OPENSSL_free(s->ext.hostname);
+-    if (hostname == NULL) {
+-        s->ext.hostname = NULL;
+-        return 1;
+-    }
+-    s->ext.hostname = OPENSSL_strdup(hostname);
++    char *copy = NULL;
+ 
+-    return s->ext.hostname != NULL;
++    if (hostname != NULL) {
++        copy = OPENSSL_strdup(hostname);
++        if (copy == NULL)
++            return 0;
++    }
++    OPENSSL_free(s->ext.hostname);
++    s->ext.hostname = copy;
++    return 1;
+ }
+ 
+ int SSL_SESSION_has_ticket(const SSL_SESSION *s)
+@@ -1159,19 +1161,16 @@ void SSL_SESSION_get0_alpn_selected(const SSL_SESSION *s,
+ int SSL_SESSION_set1_alpn_selected(SSL_SESSION *s, const unsigned char *alpn,
+     size_t len)
+ {
+-    OPENSSL_free(s->ext.alpn_selected);
+-    if (alpn == NULL || len == 0) {
+-        s->ext.alpn_selected = NULL;
+-        s->ext.alpn_selected_len = 0;
+-        return 1;
+-    }
+-    s->ext.alpn_selected = OPENSSL_memdup(alpn, len);
+-    if (s->ext.alpn_selected == NULL) {
+-        s->ext.alpn_selected_len = 0;
+-        return 0;
+-    }
+-    s->ext.alpn_selected_len = len;
++    unsigned char *copy = NULL;
+ 
++    if (alpn != NULL && len != 0) {
++        copy = OPENSSL_memdup(alpn, len);
++        if (copy == NULL)
++            return 0;
++    }
++    OPENSSL_free(s->ext.alpn_selected);
++    s->ext.alpn_selected = copy;
++    s->ext.alpn_selected_len = (copy != NULL) ? len : 0;
+     return 1;
+ }
+ 
+@@ -1520,18 +1519,17 @@ void SSL_CTX_set_cookie_verify_cb(SSL_CTX *ctx,
+ 
+ int SSL_SESSION_set1_ticket_appdata(SSL_SESSION *ss, const void *data, size_t len)
+ {
+-    OPENSSL_free(ss->ticket_appdata);
+-    ss->ticket_appdata_len = 0;
+-    if (data == NULL || len == 0) {
+-        ss->ticket_appdata = NULL;
+-        return 1;
+-    }
+-    ss->ticket_appdata = OPENSSL_memdup(data, len);
+-    if (ss->ticket_appdata != NULL) {
+-        ss->ticket_appdata_len = len;
+-        return 1;
++    unsigned char *copy = NULL;
++
++    if (data != NULL && len != 0) {
++        copy = OPENSSL_memdup(data, len);
++        if (copy == NULL)
++            return 0;
+     }
+-    return 0;
++    OPENSSL_free(ss->ticket_appdata);
++    ss->ticket_appdata = copy;
++    ss->ticket_appdata_len = (copy != NULL) ? len : 0;
++    return 1;
+ }
+ 
+ int SSL_SESSION_get0_ticket_appdata(SSL_SESSION *ss, void **data, size_t *len)
 -- 
 2.53.0
 

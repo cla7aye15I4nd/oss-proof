@@ -1688,17 +1688,18 @@ c_fn int OSSL_CMP_CTX_build_cert_chain(OSSL_CMP_CTX * ctx, X509_STORE * own_trus
     return 0;
   }
   ossl_cmp_print_log(7, ctx, __func__, "crypto/cmp/cmp_ctx.c", 733, "DEBUG", "%s", "success building chain for own CMP signer cert");
+  OSSL_STACK_OF_X509_free(ctx->chain);
   ctx->chain = chain;
   return 1;
 }
 
 c_fn int OSSL_CMP_CTX_set1_oldCert(OSSL_CMP_CTX * ctx, X509 * val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 744, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 745, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   if (val != ((void *)0) && (!ossl_x509v3_cache_extensions(val))) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 744, __func__), ERR_set_error)((58), (147), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 745, __func__), ERR_set_error)((58), (147), ((void *)0));
     return 0;
   }
   if (val != ((void *)0) && !X509_up_ref(val))
@@ -1711,7 +1712,7 @@ c_fn int OSSL_CMP_CTX_set1_oldCert(OSSL_CMP_CTX * ctx, X509 * val) {
 c_fn int OSSL_CMP_CTX_set1_p10CSR(OSSL_CMP_CTX * ctx, const X509_REQ * val) {
   X509_REQ * val_dup = ((void *)0);
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 747, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 748, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   if (val != ((void *)0) && (val_dup = X509_REQ_dup(val)) == ((void *)0))
@@ -1723,7 +1724,7 @@ c_fn int OSSL_CMP_CTX_set1_p10CSR(OSSL_CMP_CTX * ctx, const X509_REQ * val) {
 
 c_fn int ossl_cmp_ctx_set0_newCert(OSSL_CMP_CTX * ctx, X509 * val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 753, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 754, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   X509_free(ctx->newCert);
@@ -1733,7 +1734,7 @@ c_fn int ossl_cmp_ctx_set0_newCert(OSSL_CMP_CTX * ctx, X509 * val) {
 
 c_fn X509 * OSSL_CMP_CTX_get0_validatedSrvCert(const OSSL_CMP_CTX * ctx) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 756, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 757, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   return ctx->validatedPeerCert;
@@ -1741,7 +1742,7 @@ c_fn X509 * OSSL_CMP_CTX_get0_validatedSrvCert(const OSSL_CMP_CTX * ctx) {
 
 c_fn X509 * OSSL_CMP_CTX_get0_newCert(const OSSL_CMP_CTX * ctx) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 762, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 763, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   return ctx->newCert;
@@ -1749,11 +1750,11 @@ c_fn X509 * OSSL_CMP_CTX_get0_newCert(const OSSL_CMP_CTX * ctx) {
 
 c_fn int OSSL_CMP_CTX_set1_pkey(OSSL_CMP_CTX * ctx, EVP_PKEY * val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 765, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 766, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   if (val != ((void *)0) && 0) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 765, __func__), ERR_set_error)((58), (147), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 766, __func__), ERR_set_error)((58), (147), ((void *)0));
     return 0;
   }
   if (val != ((void *)0) && !EVP_PKEY_up_ref(val))
@@ -1765,7 +1766,7 @@ c_fn int OSSL_CMP_CTX_set1_pkey(OSSL_CMP_CTX * ctx, EVP_PKEY * val) {
 
 c_fn int OSSL_CMP_CTX_set0_newPkey(OSSL_CMP_CTX * ctx, int priv, EVP_PKEY * pkey) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 771, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 772, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   EVP_PKEY_free(ctx->newPkey);
@@ -1776,7 +1777,7 @@ c_fn int OSSL_CMP_CTX_set0_newPkey(OSSL_CMP_CTX * ctx, int priv, EVP_PKEY * pkey
 
 c_fn EVP_PKEY * OSSL_CMP_CTX_get0_newPkey(const OSSL_CMP_CTX * ctx, int priv) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 786, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 787, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   if (ctx->newPkey != ((void *)0))
@@ -1802,7 +1803,7 @@ c_fn EVP_PKEY * ossl_cmp_ctx_get0_newPubkey(const OSSL_CMP_CTX * ctx) {
 
 c_fn int OSSL_CMP_CTX_set1_transactionID(OSSL_CMP_CTX * ctx, const ASN1_OCTET_STRING * id) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 823, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 824, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   return ossl_cmp_asn1_octet_string_set1(&ctx->transactionID, id);
@@ -1810,7 +1811,7 @@ c_fn int OSSL_CMP_CTX_set1_transactionID(OSSL_CMP_CTX * ctx, const ASN1_OCTET_ST
 
 c_fn int ossl_cmp_ctx_set1_recipNonce(OSSL_CMP_CTX * ctx, const ASN1_OCTET_STRING * id) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 826, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 827, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   return ossl_cmp_asn1_octet_string_set1(&ctx->recipNonce, id);
@@ -1818,7 +1819,7 @@ c_fn int ossl_cmp_ctx_set1_recipNonce(OSSL_CMP_CTX * ctx, const ASN1_OCTET_STRIN
 
 c_fn int OSSL_CMP_CTX_set1_senderNonce(OSSL_CMP_CTX * ctx, const ASN1_OCTET_STRING * id) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 829, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 830, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   return ossl_cmp_asn1_octet_string_set1(&ctx->senderNonce, id);
@@ -1826,7 +1827,7 @@ c_fn int OSSL_CMP_CTX_set1_senderNonce(OSSL_CMP_CTX * ctx, const ASN1_OCTET_STRI
 
 c_fn int ossl_cmp_ctx_set1_first_senderNonce(OSSL_CMP_CTX * ctx, const ASN1_OCTET_STRING * id) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 832, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 833, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   return ossl_cmp_asn1_octet_string_set1(&ctx->first_senderNonce, id);
@@ -1835,12 +1836,12 @@ c_fn int ossl_cmp_ctx_set1_first_senderNonce(OSSL_CMP_CTX * ctx, const ASN1_OCTE
 c_fn int OSSL_CMP_CTX_set1_proxy(OSSL_CMP_CTX * ctx, const char * val) {
   char * val_dup = ((void *)0);
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 835, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 836, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
-  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 835)) == ((void *)0))
+  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 836)) == ((void *)0))
     return 0;
-  CRYPTO_free(ctx->proxy, "crypto/cmp/cmp_ctx.c", 835);
+  CRYPTO_free(ctx->proxy, "crypto/cmp/cmp_ctx.c", 836);
   ctx->proxy = val_dup;
   return 1;
 }
@@ -1848,12 +1849,12 @@ c_fn int OSSL_CMP_CTX_set1_proxy(OSSL_CMP_CTX * ctx, const char * val) {
 c_fn int OSSL_CMP_CTX_set1_server(OSSL_CMP_CTX * ctx, const char * val) {
   char * val_dup = ((void *)0);
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 838, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 839, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
-  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 838)) == ((void *)0))
+  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 839)) == ((void *)0))
     return 0;
-  CRYPTO_free(ctx->server, "crypto/cmp/cmp_ctx.c", 838);
+  CRYPTO_free(ctx->server, "crypto/cmp/cmp_ctx.c", 839);
   ctx->server = val_dup;
   return 1;
 }
@@ -1861,19 +1862,19 @@ c_fn int OSSL_CMP_CTX_set1_server(OSSL_CMP_CTX * ctx, const char * val) {
 c_fn int OSSL_CMP_CTX_set1_no_proxy(OSSL_CMP_CTX * ctx, const char * val) {
   char * val_dup = ((void *)0);
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 841, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 842, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
-  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 841)) == ((void *)0))
+  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 842)) == ((void *)0))
     return 0;
-  CRYPTO_free(ctx->no_proxy, "crypto/cmp/cmp_ctx.c", 841);
+  CRYPTO_free(ctx->no_proxy, "crypto/cmp/cmp_ctx.c", 842);
   ctx->no_proxy = val_dup;
   return 1;
 }
 
 c_fn int OSSL_CMP_CTX_set_http_cb(OSSL_CMP_CTX * ctx, OSSL_HTTP_bio_cb_t val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 845, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 846, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   ctx->http_cb = val;
@@ -1882,7 +1883,7 @@ c_fn int OSSL_CMP_CTX_set_http_cb(OSSL_CMP_CTX * ctx, OSSL_HTTP_bio_cb_t val) {
 
 c_fn int OSSL_CMP_CTX_set_http_cb_arg(OSSL_CMP_CTX * ctx, void * val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 848, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 849, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   ctx->http_cb_arg = val;
@@ -1891,7 +1892,7 @@ c_fn int OSSL_CMP_CTX_set_http_cb_arg(OSSL_CMP_CTX * ctx, void * val) {
 
 c_fn void * OSSL_CMP_CTX_get_http_cb_arg(const OSSL_CMP_CTX * ctx) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 854, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 855, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   return ctx->http_cb_arg;
@@ -1899,7 +1900,7 @@ c_fn void * OSSL_CMP_CTX_get_http_cb_arg(const OSSL_CMP_CTX * ctx) {
 
 c_fn int OSSL_CMP_CTX_set_transfer_cb(OSSL_CMP_CTX * ctx, OSSL_CMP_transfer_cb_t val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 858, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 859, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   ctx->transfer_cb = val;
@@ -1908,7 +1909,7 @@ c_fn int OSSL_CMP_CTX_set_transfer_cb(OSSL_CMP_CTX * ctx, OSSL_CMP_transfer_cb_t
 
 c_fn int OSSL_CMP_CTX_set_transfer_cb_arg(OSSL_CMP_CTX * ctx, void * val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 861, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 862, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   ctx->transfer_cb_arg = val;
@@ -1917,7 +1918,7 @@ c_fn int OSSL_CMP_CTX_set_transfer_cb_arg(OSSL_CMP_CTX * ctx, void * val) {
 
 c_fn void * OSSL_CMP_CTX_get_transfer_cb_arg(const OSSL_CMP_CTX * ctx) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 867, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 868, __func__), ERR_set_error)((58), (103), ((void *)0));
     return ((void *)0);
   }
   return ctx->transfer_cb_arg;
@@ -1925,7 +1926,7 @@ c_fn void * OSSL_CMP_CTX_get_transfer_cb_arg(const OSSL_CMP_CTX * ctx) {
 
 c_fn int OSSL_CMP_CTX_set_serverPort(OSSL_CMP_CTX * ctx, int val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 870, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 871, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   ctx->serverPort = val;
@@ -1935,19 +1936,19 @@ c_fn int OSSL_CMP_CTX_set_serverPort(OSSL_CMP_CTX * ctx, int val) {
 c_fn int OSSL_CMP_CTX_set1_serverPath(OSSL_CMP_CTX * ctx, const char * val) {
   char * val_dup = ((void *)0);
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 873, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 874, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
-  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 873)) == ((void *)0))
+  if (val != ((void *)0) && (val_dup = CRYPTO_strdup(val, "crypto/cmp/cmp_ctx.c", 874)) == ((void *)0))
     return 0;
-  CRYPTO_free(ctx->serverPath, "crypto/cmp/cmp_ctx.c", 873);
+  CRYPTO_free(ctx->serverPath, "crypto/cmp/cmp_ctx.c", 874);
   ctx->serverPath = val_dup;
   return 1;
 }
 
 c_fn int ossl_cmp_ctx_set_failInfoCode(OSSL_CMP_CTX * ctx, int val) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 876, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 877, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   ctx->failInfoCode = val;
@@ -1956,7 +1957,7 @@ c_fn int ossl_cmp_ctx_set_failInfoCode(OSSL_CMP_CTX * ctx, int val) {
 
 c_fn int OSSL_CMP_CTX_get_failInfoCode(const OSSL_CMP_CTX * ctx) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 882, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 883, __func__), ERR_set_error)((58), (103), ((void *)0));
     return -1;
   }
   return ctx->failInfoCode;
@@ -1965,7 +1966,7 @@ c_fn int OSSL_CMP_CTX_get_failInfoCode(const OSSL_CMP_CTX * ctx) {
 c_fn int OSSL_CMP_CTX_set_option(OSSL_CMP_CTX * ctx, int opt, int val) {
   int min_val;
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 890, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 891, __func__), ERR_set_error)((58), (103), ((void *)0));
     return 0;
   }
   switch (opt) {
@@ -1980,13 +1981,13 @@ c_fn int OSSL_CMP_CTX_set_option(OSSL_CMP_CTX * ctx, int opt, int val) {
   break;
   }
   if (val < min_val) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 906, __func__), ERR_set_error)((58), (177), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 907, __func__), ERR_set_error)((58), (177), ((void *)0));
     return 0;
   }
   switch (opt) {
   case 0:
     if (val > 8) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 913, __func__), ERR_set_error)((58), (175), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 914, __func__), ERR_set_error)((58), (175), ((void *)0));
       return 0;
     }
   ctx->log_verbosity = val;
@@ -2026,7 +2027,7 @@ c_fn int OSSL_CMP_CTX_set_option(OSSL_CMP_CTX * ctx, int opt, int val) {
   break;
   case 24:
     if (val > 3) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 953, __func__), ERR_set_error)((58), (175), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 954, __func__), ERR_set_error)((58), (175), ((void *)0));
       return 0;
     }
   ctx->popoMethod = val;
@@ -2059,13 +2060,13 @@ c_fn int OSSL_CMP_CTX_set_option(OSSL_CMP_CTX * ctx, int opt, int val) {
   break;
   case 27:
     if (val > 10) {
-      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 986, __func__), ERR_set_error)((58), (175), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 987, __func__), ERR_set_error)((58), (175), ((void *)0));
       return 0;
     }
   ctx->revocationReason = val;
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 992, __func__), ERR_set_error)(58, 174, "%d", opt);
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 993, __func__), ERR_set_error)(58, 174, "%d", opt);
   return 0;
   }
   return 1;
@@ -2073,7 +2074,7 @@ c_fn int OSSL_CMP_CTX_set_option(OSSL_CMP_CTX * ctx, int opt, int val) {
 
 c_fn int OSSL_CMP_CTX_get_option(const OSSL_CMP_CTX * ctx, int opt) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 1006, __func__), ERR_set_error)((58), (103), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 1007, __func__), ERR_set_error)((58), (103), ((void *)0));
     return -1;
   }
   switch (opt) {
@@ -2122,7 +2123,7 @@ c_fn int OSSL_CMP_CTX_get_option(const OSSL_CMP_CTX * ctx, int opt) {
   case 27:
     return ctx->revocationReason;
   default:
-    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 1056, __func__), ERR_set_error)(58, 174, "%d", opt);
+    (ERR_new(), ERR_set_debug("crypto/cmp/cmp_ctx.c", 1057, __func__), ERR_set_error)(58, 174, "%d", opt);
   return -1;
   }
 }

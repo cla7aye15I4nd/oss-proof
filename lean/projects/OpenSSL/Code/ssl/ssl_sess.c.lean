@@ -2911,13 +2911,15 @@ c_fn const char * SSL_SESSION_get0_hostname(const SSL_SESSION * s) {
 }
 
 c_fn int SSL_SESSION_set1_hostname(SSL_SESSION * s, const char * hostname) {
-  CRYPTO_free(s->ext.hostname, "ssl/ssl_sess.c", 1111);
-  if (hostname == ((void *)0)) {
-    s->ext.hostname = ((void *)0);
-    return 1;
+  char * copy = ((void *)0);
+  if (hostname != ((void *)0)) {
+    copy = CRYPTO_strdup(hostname, "ssl/ssl_sess.c", 1114);
+    if (copy == ((void *)0))
+      return 0;
   }
-  s->ext.hostname = CRYPTO_strdup(hostname, "ssl/ssl_sess.c", 1116);
-  return s->ext.hostname != ((void *)0);
+  CRYPTO_free(s->ext.hostname, "ssl/ssl_sess.c", 1118);
+  s->ext.hostname = copy;
+  return 1;
 }
 
 c_fn int SSL_SESSION_has_ticket(const SSL_SESSION * s) {
@@ -2949,18 +2951,15 @@ c_fn void SSL_SESSION_get0_alpn_selected(const SSL_SESSION * s, const unsigned c
 }
 
 c_fn int SSL_SESSION_set1_alpn_selected(SSL_SESSION * s, const unsigned char * alpn, size_t len) {
-  CRYPTO_free(s->ext.alpn_selected, "ssl/ssl_sess.c", 1162);
-  if (alpn == ((void *)0) || len == 0) {
-    s->ext.alpn_selected = ((void *)0);
-    s->ext.alpn_selected_len = 0;
-    return 1;
+  unsigned char * copy = ((void *)0);
+  if (alpn != ((void *)0) && len != 0) {
+    copy = CRYPTO_memdup((alpn), len, "ssl/ssl_sess.c", 1167);
+    if (copy == ((void *)0))
+      return 0;
   }
-  s->ext.alpn_selected = CRYPTO_memdup((alpn), len, "ssl/ssl_sess.c", 1168);
-  if (s->ext.alpn_selected == ((void *)0)) {
-    s->ext.alpn_selected_len = 0;
-    return 0;
-  }
-  s->ext.alpn_selected_len = len;
+  CRYPTO_free(s->ext.alpn_selected, "ssl/ssl_sess.c", 1171);
+  s->ext.alpn_selected = copy;
+  s->ext.alpn_selected_len = (copy != ((void *)0)) ? len : 0;
   return 1;
 }
 
@@ -2984,7 +2983,7 @@ c_fn EVP_PKEY * SSL_SESSION_get0_peer_rpk(SSL_SESSION * s) {
 
 c_fn int SSL_SESSION_set1_id_context(SSL_SESSION * s, const unsigned char * sid_ctx, unsigned int sid_ctx_len) {
   if (sid_ctx_len > 32) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1209, __func__), ERR_set_error)((20), (273), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1208, __func__), ERR_set_error)((20), (273), ((void *)0));
     return 0;
   }
   s->sid_ctx_length = sid_ctx_len;
@@ -3034,16 +3033,16 @@ c_fn int SSL_set_session_ticket_ext(SSL * s, void * ext_data, int ext_len) {
   SSL_CONNECTION * sc = ((s) == ((void *)0) ? ((void *)0) : ((s)->type == 0 ? (SSL_CONNECTION *)(s) : (((((s)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(s)) : ((void *)0))));
   if (sc == ((void *)0) || ext_len < 0 || ext_len > 65535)
     return 0;
-  CRYPTO_free(sc->ext.session_ticket, "ssl/ssl_sess.c", 1279);
+  CRYPTO_free(sc->ext.session_ticket, "ssl/ssl_sess.c", 1278);
   if (ext_data != ((void *)0)) {
-    sc->ext.session_ticket = CRYPTO_malloc((sizeof(TLS_SESSION_TICKET_EXT)) + ext_len, "ssl/ssl_sess.c", 1281);
+    sc->ext.session_ticket = CRYPTO_malloc((sizeof(TLS_SESSION_TICKET_EXT)) + ext_len, "ssl/ssl_sess.c", 1280);
     if (sc->ext.session_ticket == ((void *)0))
       return 0;
     sc->ext.session_ticket->length = ext_len;
     sc->ext.session_ticket->data = sc->ext.session_ticket + 1;
     memcpy(sc->ext.session_ticket->data, ext_data, ext_len);
   } else {
-    sc->ext.session_ticket = CRYPTO_malloc((sizeof(TLS_SESSION_TICKET_EXT)), "ssl/ssl_sess.c", 1288);
+    sc->ext.session_ticket = CRYPTO_malloc((sizeof(TLS_SESSION_TICKET_EXT)), "ssl/ssl_sess.c", 1287);
     if (sc->ext.session_ticket == ((void *)0))
       return 0;
     sc->ext.session_ticket->data = ((void *)0);
@@ -3218,18 +3217,16 @@ c_fn void SSL_CTX_set_cookie_verify_cb(SSL_CTX * ctx, int (*cb)(SSL *, const uns
 }
 
 c_fn int SSL_SESSION_set1_ticket_appdata(SSL_SESSION * ss, const void * data, size_t len) {
-  CRYPTO_free(ss->ticket_appdata, "ssl/ssl_sess.c", 1523);
-  ss->ticket_appdata_len = 0;
-  if (data == ((void *)0) || len == 0) {
-    ss->ticket_appdata = ((void *)0);
-    return 1;
+  unsigned char * copy = ((void *)0);
+  if (data != ((void *)0) && len != 0) {
+    copy = CRYPTO_memdup((data), len, "ssl/ssl_sess.c", 1525);
+    if (copy == ((void *)0))
+      return 0;
   }
-  ss->ticket_appdata = CRYPTO_memdup((data), len, "ssl/ssl_sess.c", 1529);
-  if (ss->ticket_appdata != ((void *)0)) {
-    ss->ticket_appdata_len = len;
-    return 1;
-  }
-  return 0;
+  CRYPTO_free(ss->ticket_appdata, "ssl/ssl_sess.c", 1529);
+  ss->ticket_appdata = copy;
+  ss->ticket_appdata_len = (copy != ((void *)0)) ? len : 0;
+  return 1;
 }
 
 c_fn int SSL_SESSION_get0_ticket_appdata(SSL_SESSION * ss, void * * data, size_t * len) {
@@ -3256,8 +3253,8 @@ c_fn SSL_SESSION * PEM_read_bio_SSL_SESSION(BIO * bp, SSL_SESSION * * x, pem_pas
   p = data;
   ret = d2i_SSL_SESSION(x, &p, len);
   if (ret == ((void *)0))
-    (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1562, __func__), ERR_set_error)((9), ((13 | (2 << 18L))), ((void *)0));
-  CRYPTO_free(data, "ssl/ssl_sess.c", 1562);
+    (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1560, __func__), ERR_set_error)((9), ((13 | (2 << 18L))), ((void *)0));
+  CRYPTO_free(data, "ssl/ssl_sess.c", 1560);
   return ret;
 }
 
@@ -3268,7 +3265,7 @@ c_fn SSL_SESSION * PEM_read_SSL_SESSION(FILE * fp, SSL_SESSION * * x, pem_passwo
   long len;
   SSL_SESSION * ret = ((void *)0);
   if ((b = BIO_new(BIO_s_file())) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1562, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1560, __func__), ERR_set_error)((9), ((7 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   BIO_ctrl(b, 106, 0, (char *)(fp));
@@ -3276,10 +3273,10 @@ c_fn SSL_SESSION * PEM_read_SSL_SESSION(FILE * fp, SSL_SESSION * * x, pem_passwo
     p = data;
     ret = d2i_SSL_SESSION(x, &p, len);
     if (ret == ((void *)0))
-      (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1562, __func__), ERR_set_error)((9), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_sess.c", 1560, __func__), ERR_set_error)((9), ((13 | (2 << 18L))), ((void *)0));
   }
   BIO_free(b);
-  CRYPTO_free(data, "ssl/ssl_sess.c", 1562);
+  CRYPTO_free(data, "ssl/ssl_sess.c", 1560);
   return ret;
 }
 

@@ -1278,7 +1278,7 @@ c_fn ASN1_OCTET_STRING * * CMS_get0_content(CMS_ContentInfo * cms) {
   case 786:
     return &cms->d.compressedData->encapContentInfo->eContent;
   default:
-    if (cms->d.other->type == 4)
+    if (cms->d.other != ((void *)0) && cms->d.other->type == 4)
       return &cms->d.other->value.octet_string;
   (ERR_new(), ERR_set_debug("crypto/cms/cms_lib.c", 285, __func__), ERR_set_error)((46), (152), ((void *)0));
   return ((void *)0);

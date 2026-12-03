@@ -220,11 +220,7 @@ c_proto int X509_VERIFY_PARAM_set1_policies(X509_VERIFY_PARAM * param, struct st
 
 c_proto int X509_VERIFY_PARAM_add1_host(X509_VERIFY_PARAM * param, const char * name, size_t namelen);
 
-c_proto int X509_VERIFY_PARAM_set1_rfc822(X509_VERIFY_PARAM * param, const char * email, size_t emaillen);
-
 c_proto int X509_VERIFY_PARAM_add1_rfc822(X509_VERIFY_PARAM * param, const char * email, size_t len);
-
-c_proto int X509_VERIFY_PARAM_set1_smtputf8(X509_VERIFY_PARAM * param, const char * email, size_t emaillen);
 
 c_proto int X509_VERIFY_PARAM_add1_smtputf8(X509_VERIFY_PARAM * param, const char * email, size_t len);
 
@@ -598,8 +594,9 @@ c_fn void X509_VERIFY_PARAM_free(X509_VERIFY_PARAM * param) {
   clear_buffer_stack(&param->ips);
   clear_buffer_stack(&param->rfc822s);
   clear_buffer_stack(&param->smtputf8s);
-  CRYPTO_free(param->peername, "crypto/x509/x509_vpm.c", 395);
-  CRYPTO_free(param, "crypto/x509/x509_vpm.c", 396);
+  CRYPTO_free(param->name, "crypto/x509/x509_vpm.c", 395);
+  CRYPTO_free(param->peername, "crypto/x509/x509_vpm.c", 396);
+  CRYPTO_free(param, "crypto/x509/x509_vpm.c", 397);
 }
 
 c_fn int X509_VERIFY_PARAM_inherit(X509_VERIFY_PARAM * dest, const X509_VERIFY_PARAM * src) {
@@ -676,7 +673,7 @@ c_fn int X509_VERIFY_PARAM_set1(X509_VERIFY_PARAM * to, const X509_VERIFY_PARAM 
   unsigned long save_flags;
   int ret;
   if (to == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 520, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 521, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   save_flags = to->inh_flags;
@@ -687,8 +684,14 @@ c_fn int X509_VERIFY_PARAM_set1(X509_VERIFY_PARAM * to, const X509_VERIFY_PARAM 
 }
 
 c_fn int X509_VERIFY_PARAM_set1_name(X509_VERIFY_PARAM * param, const char * name) {
-  CRYPTO_free(param->name, "crypto/x509/x509_vpm.c", 532);
-  param->name = CRYPTO_strdup(name, "crypto/x509/x509_vpm.c", 533);
+  char * copy = ((void *)0);
+  if (name != ((void *)0)) {
+    copy = CRYPTO_strdup(name, "crypto/x509/x509_vpm.c", 536);
+    if (copy == ((void *)0))
+      return 0;
+  }
+  CRYPTO_free(param->name, "crypto/x509/x509_vpm.c", 540);
+  param->name = copy;
   return param->name != ((void *)0);
 }
 
@@ -767,7 +770,7 @@ c_fn int X509_VERIFY_PARAM_set1_policies(X509_VERIFY_PARAM * param, struct stack
   ASN1_OBJECT * oid;
   ASN1_OBJECT * doid;
   if (param == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 633, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 641, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   OPENSSL_sk_pop_free(ossl_check_ASN1_OBJECT_sk_type(param->policies), ossl_check_ASN1_OBJECT_freefunc_type(ASN1_OBJECT_free));
@@ -798,14 +801,17 @@ c_fn char * X509_VERIFY_PARAM_get0_host(X509_VERIFY_PARAM * param, int idx) {
 }
 
 c_fn int X509_VERIFY_PARAM_set1_host(X509_VERIFY_PARAM * param, const char * dnsname, size_t len) {
-  clear_buffer_stack(&param->hosts);
-  if (dnsname == ((void *)0))
-    return 1;
-  if (len == 0)
-    len = strlen(dnsname);
-  if (len == 0)
-    return 1;
-  return X509_VERIFY_PARAM_add1_host(param, dnsname, len);
+  struct stack_st_X509_BUFFER * old = param->hosts;
+  int ret = 1;
+  param->hosts = ((void *)0);
+  if (dnsname != ((void *)0)) {
+    if (len == 0)
+      len = strlen(dnsname);
+    if (len != 0)
+      ret = X509_VERIFY_PARAM_add1_host(param, dnsname, len);
+  }
+  clear_buffer_stack(&old);
+  return ret;
 }
 
 c_fn int X509_VERIFY_PARAM_add1_host(X509_VERIFY_PARAM * param, const char * dnsname, size_t len) {
@@ -832,10 +838,13 @@ c_fn void X509_VERIFY_PARAM_set1_host_input_validation(X509_VERIFY_PARAM * param
 }
 
 c_fn int X509_VERIFY_PARAM_set1_ip(X509_VERIFY_PARAM * param, const uint8_t * ip, size_t len) {
-  clear_buffer_stack(&param->ips);
-  if (ip == ((void *)0))
-    return 1;
-  return X509_VERIFY_PARAM_add1_ip(param, ip, len);
+  struct stack_st_X509_BUFFER * old = param->ips;
+  int ret = 1;
+  param->ips = ((void *)0);
+  if (ip != ((void *)0))
+    ret = X509_VERIFY_PARAM_add1_ip(param, ip, len);
+  clear_buffer_stack(&old);
+  return ret;
 }
 
 c_fn int X509_VERIFY_PARAM_add1_ip(X509_VERIFY_PARAM * param, const uint8_t * ip, size_t len) {
@@ -861,19 +870,32 @@ c_fn char * X509_VERIFY_PARAM_get0_email(X509_VERIFY_PARAM * param) {
 }
 
 c_fn int X509_VERIFY_PARAM_set1_email(X509_VERIFY_PARAM * param, const char * email, size_t len) {
+  struct stack_st_X509_BUFFER * old_utf8 = param->smtputf8s;
+  struct stack_st_X509_BUFFER * old_rfc = param->rfc822s;
   int ret = 0;
-  if (X509_VERIFY_PARAM_set1_smtputf8(param, email, len))
+  param->smtputf8s = ((void *)0);
+  param->rfc822s = ((void *)0);
+  if (email == ((void *)0)) {
     ret = 1;
-  if (X509_VERIFY_PARAM_set1_rfc822(param, email, len))
-    ret = 1;
+  } else {
+    if (X509_VERIFY_PARAM_add1_smtputf8(param, email, len))
+      ret = 1;
+    if (X509_VERIFY_PARAM_add1_rfc822(param, email, len))
+      ret = 1;
+  }
+  clear_buffer_stack(&old_utf8);
+  clear_buffer_stack(&old_rfc);
   return ret;
 }
 
 c_fn int X509_VERIFY_PARAM_set1_smtputf8(X509_VERIFY_PARAM * param, const char * email, size_t len) {
-  clear_buffer_stack(&param->smtputf8s);
-  if (email == ((void *)0))
-    return 1;
-  return X509_VERIFY_PARAM_add1_smtputf8(param, email, len);
+  struct stack_st_X509_BUFFER * old = param->smtputf8s;
+  int ret = 1;
+  param->smtputf8s = ((void *)0);
+  if (email != ((void *)0))
+    ret = X509_VERIFY_PARAM_add1_smtputf8(param, email, len);
+  clear_buffer_stack(&old);
+  return ret;
 }
 
 c_fn int X509_VERIFY_PARAM_add1_smtputf8(X509_VERIFY_PARAM * param, const char * email, size_t len) {
@@ -896,10 +918,13 @@ c_fn void X509_VERIFY_PARAM_set1_smtputf8_input_validation(X509_VERIFY_PARAM * p
 }
 
 c_fn int X509_VERIFY_PARAM_set1_rfc822(X509_VERIFY_PARAM * param, const char * email, size_t len) {
-  clear_buffer_stack(&param->rfc822s);
-  if (email == ((void *)0))
-    return 1;
-  return X509_VERIFY_PARAM_add1_rfc822(param, email, len);
+  struct stack_st_X509_BUFFER * old = param->rfc822s;
+  int ret = 1;
+  param->rfc822s = ((void *)0);
+  if (email != ((void *)0))
+    ret = X509_VERIFY_PARAM_add1_rfc822(param, email, len);
+  clear_buffer_stack(&old);
+  return ret;
 }
 
 c_fn int X509_VERIFY_PARAM_add1_rfc822(X509_VERIFY_PARAM * param, const char * email, size_t len) {
@@ -936,7 +961,7 @@ c_fn char * X509_VERIFY_PARAM_get0_peername(const X509_VERIFY_PARAM * param) {
 c_fn void X509_VERIFY_PARAM_move_peername(X509_VERIFY_PARAM * to, X509_VERIFY_PARAM * from) {
   char * peername = (from != ((void *)0)) ? from->peername : ((void *)0);
   if (to->peername != peername) {
-    CRYPTO_free(to->peername, "crypto/x509/x509_vpm.c", 855);
+    CRYPTO_free(to->peername, "crypto/x509/x509_vpm.c", 888);
     to->peername = peername;
   }
   if (from != ((void *)0))
@@ -948,7 +973,7 @@ c_fn static const unsigned char * int_X509_VERIFY_PARAM_get0_ip(X509_VERIFY_PARA
   if (idx > 2147483647)
     return ((void *)0);
   if (param == ((void *)0) || param->ips == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 870, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 903, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   buf = sk_X509_BUFFER_value(param->ips, (int)idx);
@@ -1027,6 +1052,8 @@ c_fn static int param_cmp(const X509_VERIFY_PARAM *const * a, const X509_VERIFY_
 c_fn int X509_VERIFY_PARAM_add0_table(X509_VERIFY_PARAM * param) {
   int idx;
   X509_VERIFY_PARAM * ptmp;
+  if (param->name == ((void *)0))
+    return 0;
   if (param_table == ((void *)0)) {
     param_table = ((struct stack_st_X509_VERIFY_PARAM *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new(ossl_check_X509_VERIFY_PARAM_compfunc_type(param_cmp)), sk_X509_VERIFY_PARAM_cmpfunc_thunk), sk_X509_VERIFY_PARAM_copyfunc_thunk), sk_X509_VERIFY_PARAM_freefunc_thunk));
     if (param_table == ((void *)0))
@@ -1034,6 +1061,9 @@ c_fn int X509_VERIFY_PARAM_add0_table(X509_VERIFY_PARAM * param) {
   } else {
     idx = OPENSSL_sk_find(ossl_check_X509_VERIFY_PARAM_sk_type(param_table), ossl_check_X509_VERIFY_PARAM_type(param));
     if (idx >= 0) {
+      ptmp = ((X509_VERIFY_PARAM *)OPENSSL_sk_value(ossl_check_const_X509_VERIFY_PARAM_sk_type(param_table), (idx)));
+      if (ptmp == param)
+        return 1;
       ptmp = ((X509_VERIFY_PARAM *)OPENSSL_sk_delete(ossl_check_X509_VERIFY_PARAM_sk_type(param_table), (idx)));
       X509_VERIFY_PARAM_free(ptmp);
     }
@@ -1053,7 +1083,7 @@ c_fn int X509_VERIFY_PARAM_get_count(void) {
 c_fn const X509_VERIFY_PARAM * X509_VERIFY_PARAM_get0(int id) {
   int num = ((sizeof((default_table))) / (sizeof(((default_table)[0]))));
   if (id < 0) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 1038, __func__), ERR_set_error)((11), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_vpm.c", 1076, __func__), ERR_set_error)((11), ((262 | (2 << 18L))), ((void *)0));
     return ((void *)0);
   }
   if (id < num)
