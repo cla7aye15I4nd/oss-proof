@@ -452,7 +452,7 @@ build-system = "configure"
 configure = ["./configure", "--enable-static", "--disable-shared", "--disable-slapd"]
 make = [["-C", "include"], ["-C", "libraries"]]
 archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
-packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+packages = ["groff-base", "libssl-dev", "libsasl2-dev", "uuid-dev"]
 shards = 2
 timeout-minutes = 90
 

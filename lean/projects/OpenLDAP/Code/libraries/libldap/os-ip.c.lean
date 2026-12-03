@@ -94,13 +94,11 @@ c_enum __socket_type {
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_storage;"
 c_struct sockaddr_storage {
   sa_family_t ss_family;
   char __ss_padding[118];
@@ -193,7 +191,6 @@ c_struct in6_addr {
   } __in6_u;
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_in;"
 c_struct sockaddr_in {
   sa_family_t sin_family;
   in_port_t sin_port;
@@ -201,7 +198,6 @@ c_struct sockaddr_in {
   unsigned char sin_zero[8];
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_in6;"
 c_struct sockaddr_in6 {
   sa_family_t sin6_family;
   in_port_t sin6_port;
