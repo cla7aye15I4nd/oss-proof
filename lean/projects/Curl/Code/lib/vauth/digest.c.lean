@@ -1423,7 +1423,7 @@ c_struct digestdata {
   char * opaque;
   char * qop;
   char * algorithm;
-  unsigned int nc;
+  int nc;
   uint8_t algo;
   curl_bit stale : 1;
   curl_bit userhash : 1;
@@ -2223,10 +2223,8 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
       if (curlx_str_casecompare2(&value, "nonce", ((sizeof(("nonce"))) - 1))) {
         Curl_cfree(digest->nonce);
         digest->nonce = Curl_cstrdup(content);
-        if (!digest->nonce) {
-          Curl_auth_digest_cleanup(digest);
+        if (!digest->nonce)
           return CURLE_OUT_OF_MEMORY;
-        }
       } else
         if (curlx_str_casecompare2(&value, "stale", ((sizeof(("stale"))) - 1))) {
           if (curl_strequal(content, "true")) {
@@ -2237,18 +2235,14 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
           if (curlx_str_casecompare2(&value, "realm", ((sizeof(("realm"))) - 1))) {
             Curl_cfree(digest->realm);
             digest->realm = Curl_cstrdup(content);
-            if (!digest->realm) {
-              Curl_auth_digest_cleanup(digest);
+            if (!digest->realm)
               return CURLE_OUT_OF_MEMORY;
-            }
           } else
             if (curlx_str_casecompare2(&value, "opaque", ((sizeof(("opaque"))) - 1))) {
               Curl_cfree(digest->opaque);
               digest->opaque = Curl_cstrdup(content);
-              if (!digest->opaque) {
-                Curl_auth_digest_cleanup(digest);
+              if (!digest->opaque)
                 return CURLE_OUT_OF_MEMORY;
-              }
             } else
               if (curlx_str_casecompare2(&value, "qop", ((sizeof(("qop"))) - 1))) {
                 const char * token = content;
@@ -2269,27 +2263,21 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
                 if (foundAuth) {
                   Curl_cfree(digest->qop);
                   digest->qop = Curl_cstrdup("auth");
-                  if (!digest->qop) {
-                    Curl_auth_digest_cleanup(digest);
+                  if (!digest->qop)
                     return CURLE_OUT_OF_MEMORY;
-                  }
                 } else
                   if (foundAuthInt) {
                     Curl_cfree(digest->qop);
                     digest->qop = Curl_cstrdup("auth-int");
-                    if (!digest->qop) {
-                      Curl_auth_digest_cleanup(digest);
+                    if (!digest->qop)
                       return CURLE_OUT_OF_MEMORY;
-                    }
                   }
               } else
                 if (curlx_str_casecompare2(&value, "algorithm", ((sizeof(("algorithm"))) - 1))) {
                   Curl_cfree(digest->algorithm);
                   digest->algorithm = Curl_cstrdup(content);
-                  if (!digest->algorithm) {
-                    Curl_auth_digest_cleanup(digest);
+                  if (!digest->algorithm)
                     return CURLE_OUT_OF_MEMORY;
-                  }
                   if (curl_strequal(content, "MD5-sess")) {
                     digest->algo = (0 | 1);
                   } else
@@ -2307,10 +2295,8 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
                           } else
                             if (curl_strequal(content, "SHA-512-256-SESS")) {
                               digest->algo = (4 | 1);
-                            } else {
-                              Curl_auth_digest_cleanup(digest);
+                            } else
                               return CURLE_BAD_CONTENT_ENCODING;
-                            }
                 } else
                   if (curlx_str_casecompare2(&value, "userhash", ((sizeof(("userhash"))) - 1))) {
                     if (curl_strequal(content, "true")) {
@@ -2323,18 +2309,12 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
     curlx_str_passblanks(&chlg);
     (void)curlx_str_single(&chlg, ',');
   }
-  if (before && !digest->stale) {
-    Curl_auth_digest_cleanup(digest);
+  if (before && !digest->stale)
     return CURLE_BAD_CONTENT_ENCODING;
-  }
-  if (!digest->nonce) {
-    Curl_auth_digest_cleanup(digest);
+  if (!digest->nonce)
     return CURLE_BAD_CONTENT_ENCODING;
-  }
-  if (!digest->qop && (digest->algo & 1)) {
-    Curl_auth_digest_cleanup(digest);
+  if (!digest->qop && (digest->algo & 1))
     return CURLE_BAD_CONTENT_ENCODING;
-  }
   if (digest->algo == 0 || digest->algo == (0 | 1)) {
     uint8_t md5[16];
     CURLcode result = Curl_md5it(md5, "", 0);
@@ -2342,10 +2322,8 @@ c_fn CURLcode Curl_auth_decode_digest_http_message(const char * chlg, struct dig
       Curl_auth_digest_cleanup(digest);
       return CURLE_NOT_BUILT_IN;
     }
-    if (result) {
-      Curl_auth_digest_cleanup(digest);
+    if (result)
       return result;
-    }
   }
   return CURLE_OK;
 }
@@ -2448,7 +2426,7 @@ c_fn static CURLcode auth_create_digest_http_message(struct Curl_easy * data, st
     goto oom;
   convert_to_ascii(hashbuf, ha2);
   if (digest->qop)
-    hashthis = curl_maprintf("%s:%s:%08x:%s:%s:%s", ha1, digest->nonce, digest->nc, digest->cnonce, digest->qop, ha2);
+    hashthis = curl_maprintf("%s:%s:%08x:%s:%s:%s", ha1, digest->nonce, (unsigned int)digest->nc, digest->cnonce, digest->qop, ha2);
   else
     hashthis = curl_maprintf("%s:%s:%s", ha1, digest->nonce, ha2);
   if (!hashthis) {
@@ -2482,7 +2460,7 @@ c_fn static CURLcode auth_create_digest_http_message(struct Curl_easy * data, st
     goto oom;
   }
   if (digest->qop) {
-    result = curlx_dyn_addf(&response, "username=\"%s\", realm=\"%s\", nonce=\"%s\", uri=\"%s\", cnonce=\"%s\", nc=%08x, qop=%s, response=\"%s\"", userp_quoted, realm_quoted, nonce_quoted, uri_quoted, digest->cnonce, digest->nc, digest->qop, request_digest);
+    result = curlx_dyn_addf(&response, "username=\"%s\", realm=\"%s\", nonce=\"%s\", uri=\"%s\", cnonce=\"%s\", nc=%08x, qop=%s, response=\"%s\"", userp_quoted, realm_quoted, nonce_quoted, uri_quoted, digest->cnonce, (unsigned int)digest->nc, digest->qop, request_digest);
     digest->nc++;
   } else {
     result = curlx_dyn_addf(&response, "username=\"%s\", realm=\"%s\", nonce=\"%s\", uri=\"%s\", response=\"%s\"", userp_quoted, realm_quoted, nonce_quoted, uri_quoted, request_digest);

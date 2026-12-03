@@ -1465,7 +1465,7 @@ c_struct digestdata {
   char * opaque;
   char * qop;
   char * algorithm;
-  unsigned int nc;
+  int nc;
   uint8_t algo;
   curl_bit stale : 1;
   curl_bit userhash : 1;
@@ -2329,8 +2329,6 @@ c_fn static const char * imap_find_literal(const char * line, size_t len) {
 c_fn static _Bool imap_matchresp(const char * line, size_t len, const char * cmd) {
   const char * end = line + len;
   size_t cmd_len = strlen(cmd);
-  if (len < 2)
-    return 0;
   line += 2;
   if (line < end && (((*line) >= '0') && ((*line) <= '9'))) {
     do
@@ -2340,7 +2338,7 @@ c_fn static _Bool imap_matchresp(const char * line, size_t len, const char * cmd
       return 0;
     line++;
   }
-  if ((size_t)(end - line) > cmd_len && curl_strnequal(line, cmd, cmd_len) && (line[cmd_len] == ' ' || (size_t)(end - line) - cmd_len == 2))
+  if (line + cmd_len <= end && curl_strnequal(line, cmd, cmd_len) && (line[cmd_len] == ' ' || line + cmd_len + 2 == end))
     return 1;
   return 0;
 }

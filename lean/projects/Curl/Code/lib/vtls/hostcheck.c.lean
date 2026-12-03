@@ -12,9 +12,6 @@ c_tu_begin sourceTU "lib/vtls/hostcheck.c"
 
 c_typedef unsigned long size_t;
 
-c_pp "extern void * memcpy(void *restrict, const void *restrict, size_t) __attribute__((nothrow, nonnull(1, 2)));"
-c_proto extern void * memcpy(void * __dest, const void * __src, size_t __n);
-
 c_pp "extern void * memchr(const void *, int, size_t) __attribute__((nothrow, pure, nonnull(1)));"
 c_proto extern void * memchr(const void * __s, int __c, size_t __n);
 
@@ -349,15 +346,6 @@ c_fn static _Bool pmatch(const char * hostname, size_t hostlen, const char * pat
   return curl_strnequal(hostname, pattern, hostlen);
 }
 
-c_fn static _Bool host_is_ipnum(const char * hostname, size_t hostlen) {
-  char temp[46];
-  if (!hostlen || (hostlen >= (sizeof((temp)))) || (const void *)(memchr(hostname, '\x00', hostlen)))
-    return 0;
-  memcpy(temp, hostname, hostlen);
-  temp[hostlen] = 0;
-  return Curl_host_is_ipnum(temp);
-}
-
 c_fn static _Bool hostmatch(const char * hostname, size_t hostlen, const char * pattern, size_t patternlen) {
   const char * pattern_label_end;
   do {
@@ -373,7 +361,7 @@ c_fn static _Bool hostmatch(const char * hostname, size_t hostlen, const char * 
   if (patternlen > 2 && strncmp(pattern, "*.", 2))
     return pmatch(hostname, hostlen, pattern, patternlen);
   else
-    if (host_is_ipnum(hostname, hostlen) || (hostlen > 0 && hostname[0] == '.'))
+    if (Curl_host_is_ipnum(hostname) || (hostlen > 0 && hostname[0] == '.'))
       return 0;
   pattern_label_end = (const void *)(memchr(pattern, '.', patternlen));
   if (!pattern_label_end || (memrchr(pattern, '.', patternlen) == pattern_label_end))

@@ -410,7 +410,7 @@ c_fn void curlx_dyn_free(struct dynbuf * s) {
 c_fn static CURLcode dyn_nappend(struct dynbuf * s, const unsigned char * mem, size_t len) {
   size_t idx = s->leng;
   size_t a = s->allc;
-  size_t fit;
+  size_t fit = len + idx + 1;
   do {
   } while (0);
   do {
@@ -423,32 +423,26 @@ c_fn static CURLcode dyn_nappend(struct dynbuf * s, const unsigned char * mem, s
   } while (0);
   do {
   } while (0);
-  if ((len >= s->toobig) || (idx >= (s->toobig - len))) {
+  if (fit > s->toobig) {
     curlx_dyn_free(s);
     return CURLE_TOO_LARGE;
-  }
-  fit = len + idx + 1;
-  if (!a) {
-    do {
-    } while (0);
-    if (32 > s->toobig)
-      a = s->toobig;
-    else
-      if (fit < 32)
-        a = 32;
-      else
-        a = fit;
-  } else {
-    while (a < fit) {
-      if (a > (s->toobig / 2)) {
+  } else
+    if (!a) {
+      do {
+      } while (0);
+      if (32 > s->toobig)
         a = s->toobig;
-        break;
-      }
-      a *= 2;
+      else
+        if (fit < 32)
+          a = 32;
+        else
+          a = fit;
+    } else {
+      while (a < fit)
+        a *= 2;
+      if (a > s->toobig)
+        a = s->toobig;
     }
-    if (a > s->toobig)
-      a = s->toobig;
-  }
   if (a != s->allc) {
     void * p = Curl_crealloc(s->bufr, a);
     if (!p) {
@@ -612,8 +606,6 @@ c_fn CURLcode curlx_dyn_setlen(struct dynbuf * s, size_t set) {
   } while (0);
   if (set > s->leng)
     return CURLE_BAD_FUNCTION_ARGUMENT;
-  if (set == s->leng)
-    return CURLE_OK;
   s->leng = set;
   s->bufr[s->leng] = 0;
   return CURLE_OK;

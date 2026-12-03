@@ -411,7 +411,7 @@ c_fn static int inet_pton6(const char * src, unsigned char * dst) {
       }
       if (!*src)
         return 0;
-      if (endp - tp < 2)
+      if (tp + 2 > endp)
         return 0;
       *tp++ = (unsigned char)((val >> 8) & 255);
       *tp++ = (unsigned char)(val & 255);
@@ -419,7 +419,7 @@ c_fn static int inet_pton6(const char * src, unsigned char * dst) {
       val = 0;
       continue;
     }
-    if (ch == '.' && (endp - tp >= 4) && inet_pton4(curtok, tp) > 0) {
+    if (ch == '.' && ((tp + 4) <= endp) && inet_pton4(curtok, tp) > 0) {
       tp += 4;
       saw_xdigit = 0;
       break;
@@ -427,7 +427,7 @@ c_fn static int inet_pton6(const char * src, unsigned char * dst) {
     return 0;
   }
   if (saw_xdigit) {
-    if (endp - tp < 2)
+    if (tp + 2 > endp)
       return 0;
     *tp++ = (unsigned char)((val >> 8) & 255);
     *tp++ = (unsigned char)(val & 255);

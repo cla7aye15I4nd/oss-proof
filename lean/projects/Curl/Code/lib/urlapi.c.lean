@@ -1457,7 +1457,7 @@ c_struct digestdata {
   char * opaque;
   char * qop;
   char * algorithm;
-  unsigned int nc;
+  int nc;
   uint8_t algo;
   curl_bit stale : 1;
   curl_bit userhash : 1;
@@ -2569,8 +2569,6 @@ c_fn CURLUcode Curl_url_set_authority(CURLU * u, const char * authority) {
 
 c_fn static _Bool is_dot(const char * * str, size_t * clen) {
   const char * p = *str;
-  if (!*clen)
-    return 0;
   if (*p == '.') {
     (*str)++;
     (*clen).-;
@@ -2622,7 +2620,7 @@ c_fn static int dedotdotify(const char * input, size_t clen, char * * outp) {
     return 0;
   curlx_dyn_init(&out, clen + 1);
   if (is_dot(&dinput, &dlen)) {
-    if (dlen && ((*dinput) == '/')) {
+    if ((*dinput) == '/') {
       input = dinput + 1;
       clen = dlen - 1;
     } else
@@ -2652,7 +2650,7 @@ c_fn static int dedotdotify(const char * input, size_t clen, char * * outp) {
             clen = blen;
             continue;
           } else
-            if (is_dot(&p, &blen) && (!blen || ((*p) == '/'))) {
+            if (is_dot(&p, &blen) && (((*p) == '/') || !blen)) {
               size_t len = curlx_dyn_len(&out);
               if (len) {
                 const char * ptr = curlx_dyn_ptr(&out);
@@ -2969,20 +2967,12 @@ c_fn static CURLUcode redirect_url(const char * base, const char * relurl, CURLU
   const char * cutoff = ((void *)0);
   size_t prelen;
   CURLUcode uc;
-  const char * scheme;
-  const char * protsep;
-  size_t baselen;
-  size_t schemelen;
+  const char * scheme = u->scheme ? u->scheme : "https";
+  const char * protsep = base + strlen(scheme) + 3;
   do {
   } while (0);
-  if (!base || !relurl || !u)
+  if (!base)
     return CURLUE_MALFORMED_INPUT;
-  scheme = u->scheme ? u->scheme : "https";
-  baselen = strlen(base);
-  schemelen = strlen(scheme);
-  if (baselen < 3 || baselen - 3 < schemelen)
-    return CURLUE_MALFORMED_INPUT;
-  protsep = base + schemelen + 3;
   switch (relurl[0]) {
   case '/':
     if (relurl[1] == '/') {
