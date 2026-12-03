@@ -1,6 +1,6 @@
 import Machine.Libc
 import C99.AST
-import Std.Data.HashSet.Basic
+import Std.Data.TreeSet.Basic
 
 /-!
 # C99 LP64 Small-Step Operational Semantics (`C99.Semantics`)
@@ -1057,6 +1057,13 @@ def tuOwnGlobals (items : List TopItem) : List (Linkage × VarDecl) :=
 def scopedFn (scope : Env) (s : String) : String :=
   match scope.lookup s with | some (_, .typedef q .void) => q | _ => s
 
+def scopeTU (tu : TU) (scope : Env) : TU :=
+  let items := if scope.isEmpty then tu.items else tu.items.map fun
+    | .fnDef f => .fnDef { f with name := scopedFn scope f.name }
+    | .fnProto l r s ps v => .fnProto l r (scopedFn scope s) ps v
+    | item => item
+  { tu with items }
+
 /-- The scope maps a file-local name to a reserved typedef of `void`; no C object has this type.
 Qualify internal function names mentioned in multiple units. The first and last declaring
 unit agree exactly when all declarations belong to one unit. -/
@@ -1066,18 +1073,14 @@ def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
     | .globalDecl _ d => [(d.name, .extern_)] | .enumDecl _ _ xs => xs.map fun e => (e.1, .extern_)
     | _ => []
   let owners := decls.zipIdx.flatMap fun (ds, i) => ds.map fun (s, _) => (s, i)
-  let external := Std.HashSet.ofList (decls.flatten.filterMap fun (s, l) => if l == .static_ || l == .staticInline then none else some s)
-  let first := Std.HashMap.ofList owners.reverse
-  let last := Std.HashMap.ofList owners
+  let external := Std.TreeSet.ofList (decls.flatten.filterMap fun (s, l) => if l == .static_ || l == .staticInline then none else some s)
+  let first := Std.TreeMap.ofList owners.reverse
+  let last := Std.TreeMap.ofList owners
   let scopes : List Env := decls.zipIdx.map fun (ds, i) => ds.filterMap fun (s, l) =>
     if (l == .static_ || l == .staticInline) && first[s]? != last[s]? && (first[s]? != some i || external.contains s) then
       some (s, i, .typedef s!"#{i}#{s}" .void) else none
   if scopes.all List.isEmpty then none else some <| (tus.zip scopes).map fun (tu, scope) =>
-    let items := if scope.isEmpty then tu.items else tu.items.map fun
-      | .fnDef f => .fnDef { f with name := scopedFn scope f.name }
-      | .fnProto l r s ps v => .fnProto l r (scopedFn scope s) ps v
-      | item => item
-    ({ tu with items }, scope)
+    (scopeTU tu scope, scope)
 
 def linkTUs (tus : List TU) : List TU := ((fnScopes tus).map (·.map Prod.fst)).getD tus
 
