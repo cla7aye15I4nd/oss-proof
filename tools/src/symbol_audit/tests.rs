@@ -11,7 +11,7 @@ use super::audit::{
 };
 use super::elf::{parse_readelf_syms, run_readelf_syms};
 use super::json::{self, JsonValue};
-use super::lean::{parse_lakefile, parse_libc_model, LakefileConfig};
+use super::lean::{parse_lakefile, parse_libc_model};
 use super::{detect_repo_root, format_json, format_markdown, run_cli, DEFAULT_EXCLUSIONS_REL, LIBC_MODEL_REL};
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -198,13 +198,56 @@ end Libc
 end Machine
 "#,
     );
-    tmp.write("lakefile.toml", "name = \"test\"\n");
+    let scope = if proved { "full" } else { "unproved" };
+    tmp.write("lakefile.toml", &format!("[proof-scope]\n{proj} = \"{scope}\"\n"));
     tmp.write(&format!("lean/projects/{}/Tool.lean", proj), "def main := 0\n");
     if proved {
         tmp.write(&format!("lean/projects/{}/Proof.lean", proj), "theorem ok : True := trivial\n");
     }
     tmp.write(&format!("lean/projects/{}.lean", proj), root_lean);
     tmp.write(&format!("lean/projects/{}/Code/mod.c.lean", proj), code_lean);
+}
+
+#[test]
+fn test_declared_scope_controls_whole_archive_accounting() {
+    let tmp = TempDir::new("scope");
+    setup_minimal_repo(&tmp, "Demo", "", "", true);
+    let elf = parse_readelf_syms(
+        "1: 0000000000000000 32 FUNC GLOBAL DEFAULT 1 extra_api\n\
+         2: 0000000000000000 0 NOTYPE GLOBAL DEFAULT UND extra_import\n",
+    );
+    let config = |scope: &str| {
+        let path = tmp.write("lakefile.toml", &format!(
+            "[proof-scope]\nDemo = \"{scope}\"\n[upstream.demo]\nfiles = [\"demo.c\"]\n"
+        ));
+        parse_lakefile(&path)
+    };
+    let libc = BTreeSet::new();
+    let manifest = ExclusionsManifest::default();
+    let audit = |cfg: &_, explicit| {
+        audit_project_with_elf(
+            &tmp.path, "Demo", cfg, &libc, &manifest, Some(&elf), vec![], explicit, explicit,
+        )
+    };
+
+    // A list of covered .c files may describe every member of the reference archive.
+    let full = audit(&config("full").unwrap(), false).unwrap();
+    assert_eq!(full.result_badge(), "FAIL");
+    assert_eq!(full.unaccounted_exports, ["extra_api"]);
+    assert_eq!(full.unmodeled_imports, ["extra_import"]);
+    let subset = config("subset").unwrap();
+    assert_eq!(audit(&subset, false).unwrap().result_badge(), "PARTIAL");
+    assert_eq!(audit(&subset, true).unwrap().result_badge(), "FAIL");
+
+    // Adding a Proof.lean does not promote an unproved project.
+    let unproved = audit(&config("unproved").unwrap(), false).unwrap();
+    assert_eq!(unproved.proof_status, "unproved");
+    assert!(config("typo").is_err());
+    let missing = parse_lakefile(&tmp.write("lakefile.toml", "")).unwrap();
+    let error = audit(&missing, false).unwrap_err();
+    assert!(error.contains("missing [proof-scope].Demo"));
+    fs::remove_file(tmp.path.join("lean/projects/Demo/Proof.lean")).unwrap();
+    assert!(audit(&subset, false).unwrap_err().contains("no Proof.lean"));
 }
 
 #[test]
@@ -381,7 +424,7 @@ c_tu_end tTU
     setup_minimal_repo(&tmp, "Demo", code, root_lean, true);
 
     let libc = parse_libc_model(&tmp.path.join(LIBC_MODEL_REL)).unwrap();
-    let lake = LakefileConfig::default();
+    let lake = parse_lakefile(&tmp.path.join("lakefile.toml")).unwrap();
     let manifest = ExclusionsManifest::parse_str(
         r#"{
   "_default": {
@@ -441,7 +484,7 @@ c_tu_end tTU
     setup_minimal_repo(&tmp, "OrphanProj", code, root_lean, true);
 
     let libc = parse_libc_model(&tmp.path.join(LIBC_MODEL_REL)).unwrap();
-    let lake = LakefileConfig::default();
+    let lake = parse_lakefile(&tmp.path.join("lakefile.toml")).unwrap();
     let manifest = ExclusionsManifest::default();
 
     // Static-Lean mode catches the typo contract
@@ -572,6 +615,7 @@ fn test_real_repo_all_projects_audit_passes_strict() {
     // Verify Libpsl status & counts
     let libpsl = results.iter().find(|r| r.project == "Libpsl").unwrap();
     assert_eq!(libpsl.proof_status, "proved");
+    assert_eq!(libpsl.library_scope, "full");
     assert_eq!(libpsl.exported_funcs.len(), 24);
     assert_eq!(libpsl.contracted_public.len(), 24);
     assert_eq!(libpsl.contracted_internal, vec!["psl_strdup"]);
@@ -597,7 +641,8 @@ fn test_real_repo_all_projects_audit_passes_strict() {
     );
     let md = format_markdown(&results, &libc);
     assert!(md.contains("| Zlib | proved |"));
-    assert!(md.contains("| Libpsl | proved (subset) |"));
+    assert!(md.contains("| Libpsl | proved |"));
+    assert!(md.contains("| Brotli | proved (subset) |"));
 
     // Verify CLI --all --strict exits 0
     let exit = run_cli(&[

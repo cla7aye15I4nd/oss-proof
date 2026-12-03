@@ -154,8 +154,13 @@ jobs:
         if: matrix.project == 'OpenSSL'
         run: sudo apt-get install -y perl
       - name: Compare the project's objects with its upstream's
-        if: matrix.project != 'Zlib' && matrix.project != 'Libpsl'
+        if: matrix.project != 'Zlib' && matrix.project != 'Libpsl' && matrix.project != 'Example'
         run: make binary-equal P=${{ matrix.project }} MODE=pinned
+      - name: Example, compare and audit the reference object
+        if: matrix.project == 'Example'
+        run: |
+          scripts/verify.sh binary --project example --pinned --output build/example-clang
+          cargo run --release --manifest-path tools/Cargo.toml -- symbol-audit --strict --project Example --archive build/example-clang/reference/bytes.o
       - name: Retain full archive member inventory
         if: always() && (matrix.project == 'Brotli' || matrix.project == 'Zstd')
         uses: actions/upload-artifact@v4
@@ -171,7 +176,9 @@ jobs:
           lake exe libpsl emit-abi-check build/abi-checks
       - name: libpsl, compare archive with pinned Clang 18
         if: matrix.project == 'Libpsl'
-        run: scripts/verify.sh binary --project libpsl --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks --output build/libpsl-clang
+        run: |
+          scripts/verify.sh binary --project libpsl --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks --output build/libpsl-clang
+          cargo run --release --manifest-path tools/Cargo.toml -- symbol-audit --strict --project Libpsl --archive build/libpsl-clang/reference/libpsl.a
       - if: matrix.project == 'Libpsl'
         uses: actions/upload-artifact@v4
         with:
@@ -194,7 +201,9 @@ jobs:
           lake exe zlib emit-abi-check build/abi-checks
       - name: zlib, 15/15 byte-for-byte archive equality with pinned Clang
         if: matrix.project == 'Zlib'
-        run: scripts/verify.sh binary --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks
+        run: |
+          scripts/verify.sh binary --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks --output build/zlib-clang
+          cargo run --release --manifest-path tools/Cargo.toml -- symbol-audit --strict --project Zlib --archive build/zlib-clang/reference/libz.a
       - if: matrix.project == 'Zlib'
         uses: actions/upload-artifact@v4
         with:
@@ -205,7 +214,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-clang-archive-comparison
-          path: build/archive-*/report.json
+          path: build/zlib-clang/report.json
           if-no-files-found: error
 
   # Rebuild the same emitted C with CompCert, using the same ABI assertions as pinned Clang.
