@@ -1,4 +1,8 @@
 import Krb5.Proof.Init
+import Krb5.Proof.CcKcmFlags
+import Krb5.Proof.NegoexTypestr
+import Krb5.Proof.PrivsafeHeimdalSeq
+import Krb5.Proof.VertoK5evBackends
 import VCGen.AutoCore
 
 set_option maxRecDepth 16384

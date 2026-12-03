@@ -119,6 +119,15 @@ def fnMask : FnDef :=
               (.expr (.assign .orEq (.var "x") (.lit 8))) none))))
       , .returnStmt (some (.var "x")) ] }
 
+/-- A reader that accepts `NULL`. -/
+def fnOpt : FnDef :=
+  { name := "opt"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .ifStmt (.unary .logNot (.var "r")) (.returnStmt (some (.lit 0 .u64))) none
+      , .returnStmt (some (.arrow (.var "r") "f0")) ] }
+
 def prog : Prog :=
   { tags := [("q_s", sQ)], globals := [], globalEnv := []
     fnProtos := fun s => match s with
@@ -127,6 +136,7 @@ def prog : Prog :=
       | "choose" => some (.int .u64, [qPtr, .int .u64], false)
       | "pick2" => some (.int .u64, [qPtr, .int .u64], false)
       | "mask" => some (.int .u32, [qPtr, .int .u64], false)
+      | "opt" => some (.int .u64, [qPtr, .int .u64], false)
       | _ => none
     fns := fun s => match s with
       | "pick" => some fnPick
@@ -134,6 +144,7 @@ def prog : Prog :=
       | "choose" => some fnChoose
       | "pick2" => some fnPick2
       | "mask" => some fnMask
+      | "opt" => some fnOpt
       | _ => none
     fnStatics := fun _ => [] }
 
@@ -399,7 +410,55 @@ theorem valid_guard_assisted (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) 
     have hlim : o + 56 < ptrDiffLimit := hpack
     clear hpack
 
+/-! ## 6b. A pointer that may be `NULL`
+
+The specification has two cases, chosen by the ghost value. In each of them one side of
+`if (!r)` is impossible; `pcm_run` closes it at the test instead of executing it up to the first
+access through `r`, and it closes the side goal of the postcondition that keeps nothing. -/
+
+/-- The argument: `NULL`, or a pointer at offset `o` of block `b`. -/
+def optArg : Option (BlockId × Nat) → Val
+  | none => .null
+  | some (b, o) => .ptr b (Int64.ofInt (o : Int))
+
+/-- What a non-`NULL` argument points at: the first field, readable. -/
+def OptOwn (q : Frac) (v : Val) : Option (BlockId × Nat) → PProp
+  | none => pemp
+  | some (b, o) => PointsTo prog.tags b (o + 0) q (.int .u64) v
+
+def specOpt : PCMFnSpec where
+  paramTys := [qPtr, .int .u64]
+  retTy := .int .u64
+  ghost := Option (BlockId × Nat) × Frac × Val
+  pre := fun g args =>
+    ⌜args.head? = some (optArg g.1) ∧ ∀ b o, g.1 = some (b, o) → o + 8 < ptrDiffLimit⌝ ∗
+    OptOwn g.2.1 g.2.2 g.1
+  post := fun _ _ rv => ⌜PCMRetCanon (.int .u64) rv⌝ ∗ (fun _ => True)
+
+theorem valid_opt (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "opt" specOpt := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  pcm_enter
+  rcases _g with ⟨r, q, v⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  rcases r with _ | ⟨b, o⟩
+  · dsimp only [optArg] at heq
+    subst heq
+    dsimp only [OptOwn] at _hSt hk
+    pcm_run
+  · have hlim := hlim b o rfl
+    dsimp only [optArg] at heq
+    subst heq
+    dsimp only [OptOwn] at _hSt hk
+    pcm_run
+
 /-! ## 7. Nothing but the three standard axioms -/
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_opt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_opt
 
 /-- info: 'SepLogic.PCM.SegmentTests.valid_pick' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

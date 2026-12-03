@@ -32,6 +32,9 @@ its paths:
 - **Context hygiene.** After each step the assertions about memories that are no longer
   current are cleared, and the layout fact of the field about to be accessed is made the
   newest hypothesis.
+- **`pcm_run`.** `pcm_big` for a proof written from scratch: it also closes the paths whose
+  hypotheses are contradictory (`Val.null = Val.ptr b o` after a NULL test) and the side
+  goals of a postcondition that keeps nothing.
 - **Same goals as `pcm_steps`.** The goals a run leaves open come in the order a path-by-path
   execution leaves them, with the assertion under the same name (`_hSt`), so `pcm_big` can
   stand where `pcm_steps` stands in an existing proof.
@@ -430,8 +433,11 @@ def sameOnAllPaths (es : Array Expr) : JoinM Bool := do
   let e0 := es[0]!
   if es.all (· == e0) then return true
   unless es.all (fun e => closedIn shared e && !e.hasLooseBVars) do return false
+  -- an offset written `o + 0` on one path and `o` on another is the same number
+  let isNat ← try pure ((← whnfR (← inferType e0)).isConstOf ``Nat) catch _ => pure false
   for e in es do
-    let eq ← try withReducible (isDefEq e e0) catch _ => pure false
+    let eq ← try (if isNat then isDefEq e e0 else withReducible (isDefEq e e0))
+      catch _ => pure false
     unless eq do return false
   return true
 
@@ -858,6 +864,13 @@ structure BigConfig extends JoinConfig where
   unjoin : Bool := true
   /-- Stop in front of the next `if`, `switch` or loop instead of entering it. -/
   stopAtBranch : Bool := false
+  /-- Close a path as soon as its hypotheses equate two different constructors of a value
+  (`Val.null = Val.ptr b o` after a NULL test on a pointer known to be valid). `pcm_steps`
+  leaves such paths to the proof around it, so this is off where `pcm_big` stands in for it. -/
+  prune : Bool := false
+  /-- Close the side goals `P ⊢ fun _ => True` a run leaves (a postcondition that keeps
+  nothing). -/
+  closeTrivial : Bool := false
   /-- A tactic tried on a goal the stepper cannot advance (a call that needs its callee's
   specification, a loop that needs its invariant). If it changes the goal the run goes on
   from what it leaves, inside the same joins. -/
@@ -882,7 +895,26 @@ structure BigStats where
 
 abbrev BigM := StateRefT BigStats TacticM
 
-def tryStep (g : MVarId) : BigM (Option (List MVarId)) := do
+/-- The goal has a hypothesis equating two different constructors: close it. -/
+def closeAbsurd (g : MVarId) : MetaM Bool := g.withContext do
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).consumeMData
+    unless ty.isAppOfArity ``Eq 3 do continue
+    let a ← whnfR ty.appFn!.appArg!
+    let b ← whnfR ty.appArg!
+    let some ca ← isConstructorApp? a | continue
+    let some cb ← isConstructorApp? b | continue
+    if ca.name == cb.name then continue
+    let st ← saveState
+    try
+      let subgoals ← g.cases d.fvarId
+      if subgoals.isEmpty then return true
+      st.restore
+    catch _ => st.restore
+  return false
+
+def tryStep (g : MVarId) (prune : Bool := false) : BigM (Option (List MVarId)) := do
   let st ← (Tactic.saveState : TacticM _)
   let t0 ← IO.monoMsNow
   try
@@ -891,6 +923,7 @@ def tryStep (g : MVarId) : BigM (Option (List MVarId)) := do
     -- a side goal the stepper cannot discharge must fail the step, not be logged and admitted
     Tactic.withoutRecover <| Term.withoutErrToSorry <| evalTactic (← `(tactic| pcm_step))
     let gs ← getGoals
+    let gs ← if prune then gs.filterM (fun g => do pure !(← closeAbsurd g)) else pure gs
     let gs ← gs.mapM (fun g => cleanStale g)
     let t1 ← IO.monoMsNow
     modify fun s => { s with steps := s.steps + 1, stepMs := s.stepMs + (t1 - t0) }
@@ -1014,7 +1047,7 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
           let body ← mkFreshExprSyntheticOpaqueMVar G (tag := tag)
           g.assign (mkApp4 (mkConst ``SepLogic.PCM.JoinCut) T G hc (← mkLambdaFVars #[c] body))
           pure (T, hc, body.mvarId!)
-      match ← tryStep body with
+      match ← tryStep body cfg.prune with
       | none =>
         (st.restore : TacticM Unit)
         out := out.push (.stuck g)
@@ -1033,7 +1066,7 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
             | some (_, some g') => out := out ++ (← run cfg [g']).toArray
             | _ => pure ()
       continue
-    match ← tryStep g with
+    match ← tryStep g cfg.prune with
     | some gs => work := gs ++ work
     | none =>
       -- a stuck goal may be stuck only because a join forgot a fact
@@ -1046,7 +1079,7 @@ partial def run (cfg : BigConfig) (goals : List MVarId) : BigM (List Item) := do
           let mut ok := !cases.isEmpty
           for c in cases do
             let c ← cleanStale c
-            match ← tryStep c with
+            match ← tryStep c cfg.prune with
             | some gs => next := next ++ gs
             | none => ok := false
           if ok then
@@ -1110,6 +1143,20 @@ def runBigCore (cfg : BigConfig) : TacticM (List MVarId × BigStats) := do
   let stuck ← items.mapM fun
     | .stuck g => Seg.unmarkAll g
     | .exit g => Seg.unmarkAll g
+  -- a postcondition that keeps nothing: `P ⊢ fun _ => True`
+  let stuck ← if cfg.closeTrivial then
+      stuck.filterM fun g => do
+        let ty := (← instantiateMVars (← g.getType)).consumeMData
+        unless ty.isAppOfArity ``SepLogic.PCM.Entails 2 do return true
+        let st ← (Tactic.saveState : TacticM _)
+        try
+          setGoals [g]
+          Tactic.withoutRecover <| evalTactic (← `(tactic| exact fun _ _ => trivial))
+          pure !(← getGoals).isEmpty
+        catch _ =>
+          (st.restore : TacticM Unit)
+          pure true
+    else pure stuck
   return (stuck, stats)
 
 def runBig (cfg : BigConfig) : TacticM Unit := do
@@ -1222,6 +1269,15 @@ elab "pcm_big" : tactic => Seg.runBig {}
 callee's specification, a loop that needs its invariant) `tac` is tried on that goal. If `tac`
 changes the goal the run resumes from what it leaves, so the joins around it still happen. -/
 elab "pcm_big" " with " t:tacticSeq : tactic => Seg.runBig { assist := some t }
+
+/-- `pcm_run`: `pcm_big` for a proof written from scratch. It also closes a path whose
+hypotheses equate two different constructors of a value (the "valid pointer" side of a NULL
+test on `NULL`, and the other way round) and the side goals `P ⊢ fun _ => True`. -/
+elab "pcm_run" : tactic => Seg.runBig { prune := true, closeTrivial := true }
+
+/-- `pcm_run with tac`: `pcm_run`, handing the goals the stepper cannot advance to `tac`. -/
+elab "pcm_run" " with " t:tacticSeq : tactic =>
+  Seg.runBig { prune := true, closeTrivial := true, assist := some t }
 
 /-- Run straight-line code up to the next `if`, `switch` or loop and stop in front of it:
 the place to `pcm_cut` a segment or to state a loop invariant. -/
