@@ -781,6 +781,9 @@ run_binary_openldap() {
     cd "$work/src"
     export SOURCE_DATE_EPOCH=0
     CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd --without-cyrus-sasl >/dev/null 2>&1
+    # libraries/liblutil/uuid.c is translated for the libuuid configuration (uuid-dev).
+    grep -q '^#define HAVE_UUID_GENERATE 1' include/portable.h ||
+      { echo "OpenLDAP configure did not find libuuid (uuid_generate): install uuid-dev" >&2; exit 1; }
     make -s -j4 -C include >/dev/null
     make -s -j4 -C libraries >/dev/null
   )
