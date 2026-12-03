@@ -2,6 +2,7 @@ import C99.Proof.InitNames
 import OpenLDAP.Safety
 import VCGen.Call
 import VCGen.AutoCore
+import OpenLDAP.Proof.Inferred
 
 /-!
 # Proof of OpenLDAP `libraries/liblutil/hash.c` (`OpenLDAP.Proof`)

@@ -26,6 +26,7 @@ import Nghttp3.Proof.Qpack
 import Nghttp3.Proof.StructReturn
 import Nghttp3.Proof.Frame
 import VCGen.AutoCore
+import Nghttp3.Proof.Inferred
 
 namespace Nghttp3.Proof
 

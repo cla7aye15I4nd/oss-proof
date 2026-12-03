@@ -1,0 +1,47 @@
+import Libunistring.Proof.Inferred.LibCStrcasecmp
+import Libunistring.Proof.Inferred.LibFseterr
+import Libunistring.Proof.Inferred.LibGlthreadOnce
+import Libunistring.Proof.Inferred.LibMbiterAux
+import Libunistring.Proof.Inferred.LibMbiterf
+import Libunistring.Proof.Inferred.LibStriconveh
+import Libunistring.Proof.Inferred.LibThreadOptim
+import Libunistring.Proof.Inferred.LibUnictypeBidiByname
+import Libunistring.Proof.Inferred.LibUnictypeBlockTest
+import Libunistring.Proof.Inferred.LibUnictypeCategCs
+import Libunistring.Proof.Inferred.LibUnictypeCategNone
+import Libunistring.Proof.Inferred.LibUnictypeCategZl
+import Libunistring.Proof.Inferred.LibUnictypeCategZp
+import Libunistring.Proof.Inferred.LibUnictypeCombiningclassByname
+import Libunistring.Proof.Inferred.LibUnictypeIncbByname
+import Libunistring.Proof.Inferred.LibUnictypeJoiningtypeByname
+import Libunistring.Proof.Inferred.LibUnictypePrIdsUnaryOperator
+import Libunistring.Proof.Inferred.LibUnictypePrJoinControl
+import Libunistring.Proof.Inferred.LibUnictypePrLineSeparator
+import Libunistring.Proof.Inferred.LibUnictypePrParagraphSeparator
+import Libunistring.Proof.Inferred.LibUnictypePrPrivateUse
+import Libunistring.Proof.Inferred.LibUnictypePrRegionalIndicator
+import Libunistring.Proof.Inferred.LibUnictypeScripts
+import Libunistring.Proof.Inferred.LibUnigbrkUcGraphemeBreaks
+import Libunistring.Proof.Inferred.LibUnistdioU16PrintfParse
+import Libunistring.Proof.Inferred.LibUnistrU16Mblen
+import Libunistring.Proof.Inferred.LibUnistrU16Strmblen
+import Libunistring.Proof.Inferred.LibUnistrU32Mblen
+import Libunistring.Proof.Inferred.LibUnistrU32Mbtoucr
+import Libunistring.Proof.Inferred.LibUnistrU32Strmblen
+import Libunistring.Proof.Inferred.LibUnistrU32Strmbtouc
+import Libunistring.Proof.Inferred.LibUnistrU8Mblen
+import Libunistring.Proof.Inferred.LibUnistrU8Mbtouc
+import Libunistring.Proof.Inferred.LibUnistrU8MbtoucAux
+import Libunistring.Proof.Inferred.LibUnistrU8MbtoucUnsafe
+import Libunistring.Proof.Inferred.LibUnistrU8MbtoucUnsafeAux
+import Libunistring.Proof.Inferred.LibUnistrU8Mbtoucr
+import Libunistring.Proof.Inferred.LibUnistrU8Strmblen
+import Libunistring.Proof.Inferred.LibUnistrU8Strmbtouc
+import Libunistring.Proof.Inferred.LibUnistrU8Uctomb
+
+/-!
+# Libunistring: bodies proved under an inferred footprint
+
+One module per translation unit; see `SepLogic.PCM.AutoInfer` for how the specifications are
+found and what they assume.
+-/

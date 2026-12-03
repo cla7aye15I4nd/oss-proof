@@ -1,6 +1,7 @@
 import Libpsl.Proof.SequentialSafety
 import Libpsl.Proof.ConcurrentSafety
 import Libpsl.Proof.Partial
+import Libpsl.Proof.Inferred
 
 /-!
 # Top-Level Safety Proof Entrypoint for `libpsl` (`Libpsl.Proof`)

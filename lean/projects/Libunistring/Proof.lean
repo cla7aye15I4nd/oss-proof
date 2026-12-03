@@ -5,6 +5,7 @@ import Libunistring.Proof.U16Strlen
 import Libunistring.Proof.U32Strlen
 import VCGen.Stateless
 import VCGen.AutoCore
+import Libunistring.Proof.Inferred
 
 /-!
 # Proof of `u32_check` (`Libunistring.Proof`)

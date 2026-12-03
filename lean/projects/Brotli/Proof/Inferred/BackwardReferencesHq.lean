@@ -1,0 +1,134 @@
+import Brotli.Code.c.enc.«backward_references_hq.c»
+import SepLogic.PCM.AutoSegment
+
+/-!
+# `c/enc/backward_references_hq.c`: bodies proved under an inferred footprint
+
+`InitStartPosQueue`, `ZopfliNodeCopyDistance`, `ZopfliNodeCopyLength`.
+
+Each specification and proof below is the output of `pcm_infer_fn` (`SepLogic.PCM.AutoInfer`)
+on the function, as printed. The specification owns the cells the body touches and assumes
+every pointer it dereferences valid and the cells disjoint, as its docstring says; the struct
+layouts it uses are hypotheses. The proof is `pcm_run`.
+
+These theorems are statements about the bodies in the PCM logic and are not conjuncts of the
+project's safety goal (`Brotli/Safety.lean`).
+-/
+
+set_option maxRecDepth 100000
+set_option maxHeartbeats 2000000
+
+namespace Brotli.Proof.Inferred.BackwardReferencesHq
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `InitStartPosQueue`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def InitStartPosQueue_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := Brotli.BackwardReferencesHq.sourceTU_fn_InitStartPosQueue.params.map (·.ty)
+  retTy := Brotli.BackwardReferencesHq.sourceTU_fn_InitStartPosQueue.retTy
+  ghost := BlockId × Nat
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2 : Int))] ∧ g.2 + 256 < ptrDiffLimit⌝ ∗
+    PointsToAny tags g.1 (g.2 + 256) (.typedef "size_t" (.int .u64))
+  post := fun g _ rv =>
+    ⌜PCMRetCanon Brotli.BackwardReferencesHq.sourceTU_fn_InitStartPosQueue.retTy rv⌝ ∗
+    PointsToAny tags g.1 (g.2 + 256) (.typedef "size_t" (.int .u64))
+
+theorem InitStartPosQueue_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "StartPosQueue") "idx_" = some (256, (.typedef "size_t" (.int .u64)))) :
+    PCMBodyValid prog cfg ext n "InitStartPosQueue" Brotli.BackwardReferencesHq.sourceTU_fn_InitStartPosQueue (InitStartPosQueue_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `ZopfliNodeCopyDistance`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def ZopfliNodeCopyDistance_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyDistance.params.map (·.ty)
+  retTy := Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyDistance.retTy
+  ghost := BlockId × Nat × Frac × BitVec 32
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 4 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.typedef "uint32_t" (.typedef "__uint32_t" (.int .u32))) (.int .u32 g.2.2.2)
+  post := fun g _ rv =>
+    ⌜PCMRetCanon Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyDistance.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 4) g.2.2.1 (.typedef "uint32_t" (.typedef "__uint32_t" (.int .u32))) (.int .u32 g.2.2.2)
+
+theorem ZopfliNodeCopyDistance_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "ZopfliNode") "distance" = some (4, (.typedef "uint32_t" (.typedef "__uint32_t" (.int .u32))))) :
+    PCMBodyValid prog cfg ext n "ZopfliNodeCopyDistance" Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyDistance (ZopfliNodeCopyDistance_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `ZopfliNodeCopyLength`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def ZopfliNodeCopyLength_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyLength.params.map (·.ty)
+  retTy := Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyLength.retTy
+  ghost := BlockId × Nat × Frac × BitVec 32
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.typedef "uint32_t" (.typedef "__uint32_t" (.int .u32))) (.int .u32 g.2.2.2)
+  post := fun g _ rv =>
+    ⌜PCMRetCanon Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyLength.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.1 (.typedef "uint32_t" (.typedef "__uint32_t" (.int .u32))) (.int .u32 g.2.2.2)
+
+theorem ZopfliNodeCopyLength_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "ZopfliNode") "length" = some (0, (.typedef "uint32_t" (.typedef "__uint32_t" (.int .u32))))) :
+    PCMBodyValid prog cfg ext n "ZopfliNodeCopyLength" Brotli.BackwardReferencesHq.sourceTU_fn_ZopfliNodeCopyLength (ZopfliNodeCopyLength_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+end Brotli.Proof.Inferred.BackwardReferencesHq

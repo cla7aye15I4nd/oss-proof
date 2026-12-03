@@ -13,6 +13,7 @@ import Nghttp2.Proof.HttpCore
 import Nghttp2.Proof.SessionCore
 import Nghttp2.Proof.Lws
 import VCGen.AutoCore
+import Nghttp2.Proof.Inferred
 
 namespace Nghttp2.Proof
 

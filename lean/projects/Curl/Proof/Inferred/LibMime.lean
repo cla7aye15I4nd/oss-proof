@@ -4,15 +4,16 @@ import SepLogic.PCM.AutoSegment
 /-!
 # `lib/mime.c`: bodies proved under an inferred footprint
 
-`cleanup_encoder_state`, `cr_mime_is_paused`, `cr_mime_needs_rewind`, `cr_mime_total_length`, `mimesetstate`.
+`cleanup_encoder_state`, `cr_mime_is_paused`, `cr_mime_needs_rewind`, `cr_mime_total_length`,
+`encoder_nop_size`, `encoder_qp_size`, `mimesetstate`.
 
 Each specification and proof below is the output of `pcm_infer_fn` (`SepLogic.PCM.AutoInfer`)
 on the function, as printed. The specification owns the cells the body touches and assumes
 every pointer it dereferences valid and the cells disjoint, as its docstring says; the struct
 layouts it uses are hypotheses. The proof is `pcm_run`.
 
-These theorems are statements about the bodies in the PCM logic and are not conjuncts of
-`Curl.Spec.Goal.safety`.
+These theorems are statements about the bodies in the PCM logic and are not conjuncts of the
+project's safety goal (`Curl/Safety.lean`).
 -/
 
 set_option maxRecDepth 100000
@@ -170,6 +171,78 @@ theorem cr_mime_total_length_inferred {prog : Prog} {cfg : PointerConfig} {ext :
   injection heq with _ha1 _
   subst _ha0
   subst _ha1
+  pcm_run
+
+end
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `encoder_nop_size`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
+def encoder_nop_size_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := Curl.Lib.Mime.sourceTU_fn_encoder_nop_size.params.map (·.ty)
+  retTy := Curl.Lib.Mime.sourceTU_fn_encoder_nop_size.retTy
+  ghost := BlockId × Nat × Frac × BitVec 64
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 112 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 112) g.2.2.1 (.typedef "curl_off_t" (.int .i64)) (.int .i64 g.2.2.2)
+  post := fun g _ rv =>
+    ⌜PCMRetCanon Curl.Lib.Mime.sourceTU_fn_encoder_nop_size.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 112) g.2.2.1 (.typedef "curl_off_t" (.int .i64)) (.int .i64 g.2.2.2)
+
+theorem encoder_nop_size_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "curl_mimepart") "datasize" = some (112, (.typedef "curl_off_t" (.int .i64)))) :
+    PCMBodyValid prog cfg ext n "encoder_nop_size" Curl.Lib.Mime.sourceTU_fn_encoder_nop_size (encoder_nop_size_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
+  pcm_run
+
+end
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `encoder_qp_size`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition says that the result is canonical and hands the footprint
+back: a cell that is only read as it was, any other cell without its value. -/
+def encoder_qp_size_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := Curl.Lib.Mime.sourceTU_fn_encoder_qp_size.params.map (·.ty)
+  retTy := Curl.Lib.Mime.sourceTU_fn_encoder_qp_size.retTy
+  ghost := BlockId × Nat × Frac × BitVec 64
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int))] ∧ g.2.1 + 112 < ptrDiffLimit⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 112) g.2.2.1 (.typedef "curl_off_t" (.int .i64)) (.int .i64 g.2.2.2)
+  post := fun g _ rv =>
+    ⌜PCMRetCanon Curl.Lib.Mime.sourceTU_fn_encoder_qp_size.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 112) g.2.2.1 (.typedef "curl_off_t" (.int .i64)) (.int .i64 g.2.2.2)
+
+theorem encoder_qp_size_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "curl_mimepart") "datasize" = some (112, (.typedef "curl_off_t" (.int .i64)))) :
+    PCMBodyValid prog cfg ext n "encoder_qp_size" Curl.Lib.Mime.sourceTU_fn_encoder_qp_size (encoder_qp_size_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, q, v0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  subst _ha0
   pcm_run
 
 end
