@@ -18,7 +18,7 @@ theorem builtin_memory_independent {p : Prog} {cfg : PointerConfig} {ext : ExtHa
       (.running (.expr (.ret (.rval (.fnPtr "psl_builtin")
         (.fnPtr pslTU_fn_psl_builtin.retTy [] false)) [.callFnF []]) .returnVal [])
         caller [] os (.stop pslTU_fn_psl_builtin.retTy)) := by
-  apply MemoryIndependentReturn.call_no_parameters found rfl rfl
+  apply MemoryIndependentReturn.call_no_parameters found rfl rfl rfl
   repeat' refine MemoryIndependentReturn.det_running (fun m => rfl) ?_
   refine MemoryIndependentReturn.det_running
     (e' := p.fnStatics "psl_builtin" ++ p.globalEnv) (bs' := []) (os' := os)

@@ -27,7 +27,8 @@ theorem metadata_memory_independent (api : MetadataString) {p : Prog} {cfg : Poi
     MemoryIndependentReturn p cfg ext (.ptr b 0)
       (.running (.expr (.ret (.rval (.fnPtr api.fn.name) (.fnPtr api.fn.retTy [] false))
         [.callFnF []]) .returnVal []) caller [] os (.stop api.fn.retTy)) := by
-  apply MemoryIndependentReturn.call_no_parameters found (by cases api <;> rfl) (by cases api <;> rfl)
+  apply MemoryIndependentReturn.call_no_parameters found
+    (by cases api <;> rfl) (by cases api <;> rfl) (by cases api <;> rfl)
   have body : api.fn.body = .block [.returnStmt (some (.var api.global))] := by cases api <;> rfl
   have ret : api.fn.retTy = .ptr (.const_ (.int .i8)) := by cases api <;> rfl
   rw [body, ret]
