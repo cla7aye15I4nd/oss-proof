@@ -2,7 +2,7 @@
 
 ## 1. What is proved
 
-[`Zlib.Proof.LibzAsm.libz_safety`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) proves [`Zlib.Spec.Goal.libz_safety`](../lean/projects/Zlib/Safety.lean#L156) with no hypotheses. It depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`.
+[`Zlib.Proof.LibzAsm.libz_safety`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) proves [`Zlib.Spec.Goal.libz_safety`](../lean/projects/Zlib/Safety.lean) with no hypotheses. It depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`.
 
 The statement is about patched zlib (`1.4.0.1-motley`: commit `617e19a8` plus [`patches/zlib.patch`](../patches/zlib.patch); the commit is pinned in [`lakefile.toml`](../lakefile.toml), `[upstream.zlib]`), built as the default static library for x86-64 Linux (LP64).
 
@@ -10,11 +10,11 @@ It has this shape. There is an invariant `Inv` over the client's view of open st
 
 - `Inv` holds after library initialisation, with no stream open and nothing allocated.
 - `Inv` survives anything a well-behaved client does between calls (`ClientFrame`): changing its own buffers, allocating and freeing its own memory, changing the read budget, interleaving calls on several streams and `gzFile`s. The client may not touch library-owned blocks, read-only globals, `errno`, the `strerror` buffer, or a stream's internal pointers (`state`, `zalloc`, `zfree`, `opaque`).
-- For each of the 86 contracts in [`Zlib.allContracts`](../lean/projects/Zlib.lean#L47) (one per documented `zlib.h` function; each is written on the function itself in `lean/projects/Zlib/Code/*.lean`), a call from a state satisfying `Inv` and the contract's `requires`:
-  1. **has no undefined behaviour** (`C99.Sem.Safe`): no reachable state steps to `RunState.ub`;
-  2. **terminates** (`C99.Sem.TerminatesSafely`) whenever the OS read budget is finite (and, for `inflateBack`, the user callbacks are safe); with an unbounded budget only item 1 is claimed;
-  3. **respects its frame and leaks nothing**: memory outside the contract's `modifies` set, the library-owned blocks and `errno` / `strerror` is unchanged, every new heap block is tracked, and when the last handle is closed no library-owned block remains;
-  4. re-establishes `Inv` and the contract's `ensures`.
+- For each of the 86 documented `zlib.h` functions, the theorem covers calls satisfying the invariant, the source contract and the caller obligations, including those on user callbacks. [Contract collection](../lean/projects/Zlib.lean) · [Call obligations](../lean/projects/Zlib/Safety.lean)
+
+  1. With any OS read budget, **every execution avoids undefined behaviour**. No finite sequence of modeled steps reaches `RunState.ub` (`C99.Sem.Safe`).
+  2. If the initial OS read budget is finite, **at least one execution returns**. The predicate `C99.Sem.TerminatesSafely` adds this return witness to `Safe`. Other nondeterministic executions may diverge under this definition. [Semantic definitions](../lean/framework/C99/Semantics.lean#L1002)
+  3. With any budget, **every return** satisfies the contract's `ensures` and re-establishes `Inv`. Existing blocks outside the call's permitted writes are unchanged. The new ownership set tracks every newly allocated heap block still live on return and is empty when the client view is empty. [`ContractCallSafe`](../lean/projects/Zlib/Safety.lean#L118)
 
 One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../lean/projects/Zlib/Proof/Libz/FinalLedger.lean).
 
@@ -22,14 +22,16 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 ## 2. What is trusted
 
-| Trusted | Size | Why it is believable |
-| --- | --- | --- |
-| The model. The machine: [`Int.lean`](../lean/framework/Machine/Int.lean), [`Mem.lean`](../lean/framework/Machine/Mem.lean), [`Libc.lean`](../lean/framework/Machine/Libc.lean). The C language: [`BitField.lean`](../lean/framework/C99/BitField.lean), [`AST.lean`](../lean/framework/C99/AST.lean), [`Semantics.lean`](../lean/framework/C99/Semantics.lean), [`Threads.lean`](../lean/framework/C99/Threads.lean), [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 2,416 lines (limit 3,000) | Small, and knows nothing about zlib (`make check` rejects zlib identifiers in it). |
-| The contract vocabulary, shared by every project: the contract record [`Contract.lean`](../lean/framework/C99/Contract.lean) (24) and [`Spec.lean`](../lean/framework/C99/Spec.lean) (136, including readable and writable ranges, frames, heap ownership transitions and call states) | 160 lines (limit 160) | Knows nothing about zlib either. |
-| zlib's statement: [`Contract.lean`](../lean/projects/Zlib/Contract.lean) (206: streams, `gzFile`s) and [`Safety.lean`](../lean/projects/Zlib/Safety.lean) (177: the goal) | 383 lines (limit 400) | Short enough to read; the contracts are checked against `zlib.h` (86/86 functions, ABI signatures). |
-| The Lean kernel | | Replayed in a fresh kernel (`make check`) and re-checked by [con-leche](https://github.com/leanprover/con-leche), an independent checker with a machine-checked consistency proof (`make check-external`). con-leche's `.olean` parser, the Lean compiler and runtime remain trusted. |
-| That the Lean sources are zlib | | `make binary-equal`: the C printed from the Lean sources compiles to the same bytes as patched zlib, for all 15 object files and `libz.a`, with layout `_Static_assert`s for 10 ABI structs (163 fields). |
-| The C compiler and the libc / kernel behind the model | | Not verified. [`Libc.lean`](../lean/framework/Machine/Libc.lean) models only what safety needs of `malloc`, `free`, `memcpy`, `read`, `write`, `lseek`, `vsnprintf` (rejecting `%n`) and friends. |
+Run `lake exe zlib check-tcb` to print the current line counts and limits for the model, shared vocabulary and zlib statement. The framework defines the audited files and shared budgets. Each project names its statement files and budget in its tool. [Framework audit](../lean/framework/C99/Tool.lean) · [zlib audit configuration](../lean/projects/Zlib/Tool.lean)
+
+| Trusted component | Scope and checks |
+| --- | --- |
+| Machine and C language model | The audit counts the shared machine model, C syntax, operational semantics, thread semantics and C printer. It checks the trusted framework files for forbidden project identifiers. [Machine](../lean/framework/Machine.lean) · [C99](../lean/framework/C99.lean) |
+| Shared contract vocabulary | Contracts use shared predicates for readable and writable memory, frame preservation, leaks and function entry. [Contract record](../lean/framework/C99/Contract.lean) · [Predicates](../lean/framework/C99/Spec.lean) |
+| zlib's statement | The project defines the client view of streams and `gzFile`s and the safety property for every public contract. `make check P=Zlib` also checks public API coverage. [zlib contract vocabulary](../lean/projects/Zlib/Contract.lean) · [Safety goal](../lean/projects/Zlib/Safety.lean) |
+| Lean kernel | `make check` replays the proof in a fresh kernel. `make check-external` runs con-leche, an independent checker with a machine-checked consistency proof. Its `.olean` parser and the Lean compiler and runtime remain trusted. [con-leche](https://github.com/leanprover/con-leche) |
+| Correspondence with the pinned C sources | `make binary-equal P=Zlib` compares all 15 object files and `libz.a` byte for byte. It compiles layout assertions against the translated and reference ABI declarations. [Fidelity check](../scripts/verify.sh) · [ABI assertions](../lean/projects/Zlib/Tool.lean) |
+| C compiler, libc and kernel | Applying the theorem to the executable assumes the compiler implements the modeled C operations and that libc and the kernel satisfy the external call rules. [Machine libc model](../lean/framework/Machine/Libc.lean) |
 
 `make check` also enforces: no `sorry` and no `axiom` in any source file, and no axiom other than the three standard ones reachable from any declaration of the proof.
 
@@ -55,11 +57,15 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 ## libpsl formal safety goals
 
-[`Libpsl.Spec.Goal.libpsl_safety`](../lean/projects/Libpsl/Safety.lean) is the canonical public
-statement. It combines [`Goal.lookup_safety`](../lean/projects/Libpsl/SequentialSafety.lean), the
-sequential `src/psl.c` API goal, and `Goal.concurrent_read_safety`. The lookup unit has its own
-`lookupFiles` initialization; the API and concurrent goals use `allFiles` and strict pointer rules.
-The statements are in place, but no whole-library theorem proves this conjunction yet.
+The pinned `-Druntime=no` build has a whole-library memory-safety theorem,
+`Libpsl.Proof.libpsl_safety`. Its public statement, `Libpsl.Spec.Goal.libpsl_safety`, combines sequential safety and concurrent reader
+safety. [Public statement](../lean/projects/Libpsl/Safety.lean) · [Proof](../lean/projects/Libpsl/Proof.lean)
+
+The sequential statement covers `LookupStringInFixedSet` and `GetUtfMode` in the independently
+initialized lookup unit, and all 22 public `src/psl.c` APIs across finite call and client-memory
+histories in the linked program. The concurrent statement uses the same linked program. Both
+statements use strict pointer rules. The linked program assumes its external handler satisfies
+`Libpsl.External.RuntimeContracts`. [Sequential statement](../lean/projects/Libpsl/SequentialSafety.lean) · [Concurrent statement](../lean/projects/Libpsl/ConcurrentSafety.lean)
 
 The concurrent goal ranges over every nonempty finite `ThreadPool` cohort, with each reader using
 one of the three counter or five domain-query source contracts. Every thread starts in its actual
@@ -69,12 +75,17 @@ and optional strerror storage disjoint from other TLS cells and protected blocks
 is either the initialized `builtin_psl` global or a context returned by an actual loader call whose
 source postcondition established it and whose validity continues through a sequential API history.
 Every finite scheduler trace must avoid `ub`, preserve the designated source blocks, and establish
-the source postcondition for each returned reader. A `psl_free` call is permitted only after every
-reader control has returned.
+the source postcondition for each returned reader. The scheduler may leave readers unfinished.
+Once every reader has returned, a separate `psl_free` call has at least one execution that returns.
+[Concurrent safety goal](../lean/projects/Libpsl/ConcurrentSafety.lean)
 
-`C99.ThreadPool.Step` records small-step interleavings but not memory-access events. This goal
-therefore claims interleaving safety and block preservation; unchanged bytes alone do not establish
-C11 data-race freedom.
+The sequential `src/psl.c` goal requires safety on every execution and the postcondition and frame
+on each return. Whether a call returns remains open in that goal. For the two lookup-unit contracts,
+the goal also requires a finite execution reaching a return from each admissible call state.
+[Sequential safety goals](../lean/projects/Libpsl/SequentialSafety.lean)
+
+The scheduler relation in this guarantee is `C99.Sem.ThreadPool.Step`. The scope of its
+memory-access guarantees is described in [section 4.C](#c-open-model-discrepancies).
 
 The API-history model gives callers block authority through pointer arguments, writable buffers,
 raw writes, frees, stack release, errno, and opaque stdio handles. It excludes the initialized block
@@ -91,10 +102,8 @@ handle cannot designate one of these private blocks in the model.
 ## libpsl external contracts
 
 The pinned `-Druntime=no` x86-64 Linux static archive contains 62 translated library functions
-and exposes 22 public entry points. Each public declaration in [psl.c](../lean/projects/Libpsl/Code/src/psl.c.lean)
-has a contract. [Partial.lean](../lean/projects/Libpsl/Proof/Partial.lean) collects the results
-checked so far, including the [lookup-unit theorem](../lean/projects/Libpsl/Proof/LookupFile.lean)
-for `LookupStringInFixedSet` and `GetUtfMode`. The audit reports the whole library as translated.
+and exposes 22 public entry points. The source declarations carry the public contracts.
+[API declarations](../lean/projects/Libpsl/Code/src/psl.c.lean) · [Public contract inventory](../lean/projects/Libpsl.lean)
 
 The fidelity gate compiles the same emitted Lean C units and ABI `_Static_assert`s with pinned
 Clang 18 and CompCert, and compares the resulting archive bytes against the pinned patched
@@ -105,8 +114,10 @@ lookup-unit internal functions are also represented in its archive symbol view. 
 therefore treats `atoi`/`strtol` as the same decimal conversion boundary, with glibc's defined
 wrapping behavior on overflow as an assumption of the validated platform.
 
-The installed header and the archive's external symbol set are checked against the public API and
-the 20 modeled glibc/POSIX imports below. The whole-library safety proof is pending. The binary checks use the system glibc headers. The allocator contracts preserve the thread's errno cell identity and read budget, and permit a failed allocation to write `ENOMEM` to that cell.
+The binary check uses the system glibc headers and compares the archive's symbol set with the
+installed header and the 20 glibc/POSIX imports below. The allocator contracts preserve the
+thread's errno cell identity and read budget. A failed allocation may write `ENOMEM` to that cell.
+[Archive check](../scripts/verify.sh) · [Runtime contracts](../lean/projects/Libpsl/External/Runtime.lean)
 
 | Functions | Assumptions at the C boundary |
 | --- | --- |
@@ -141,15 +152,16 @@ Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_
 | **E** | Hostile-input bounds or postcondition bugs | Missing loop index guards (`is_ip6`), `offset == -1` instead of `< 0` |
 | **F** | Error-path heap or handle leaks (`NoHeapLeak`) | Failure exits leaking an initialized handle or buffer |
 
-### B. Pragmatic Systems-C / ISO C2y (WG14 N3322) Behaviors — Modeled Without Upstream Patching
+### B. Behavior covered by the current model
 
-- Zero-offset pointer arithmetic (`NULL + 0`, `p += 0`), `NULL - NULL == 0`, and zero-length buffer calls (`memcpy`/`memmove`/`memset`/`memcmp` with `n == 0`, adopted in ISO C2y WG14 N3322).
-- Freeze-style universal nondeterminism (`∀ v`) for benign uninitialized integer reads where audited, untyped byte reinterpretation (`-fno-strict-aliasing`), and two's-complement arithmetic signed right-shift (`>>`).
-- Planned concrete Layer 1 upgrades: VIP exposed-block `int ↔ ptr` provenance, undef-tolerant bit-field RMW, and byte-footprint C11 Data-Race Freedom in [`C99/Threads.lean`](../lean/framework/C99/Threads.lean).
+- The pointer configuration selects the rules for zero-offset pointer arithmetic and `NULL - NULL`. zlib enables the three exceptions in section 3. libpsl uses `strictPointerConfig` with all three disabled. [Pointer semantics](../lean/framework/C99/Semantics.lean) · [libpsl configuration](../lean/projects/Libpsl/SequentialSafety.lean)
+- The model uses untyped bytes and an arithmetic right shift for signed negative operands. Under `allowUndefUIntRead`, the guarded unsigned read in section 3 can return any value of its width. [Memory](../lean/framework/Machine/Mem.lean) · [Expression semantics](../lean/framework/C99/Semantics.lean)
 
-### C. Open Model Discrepancies
+### C. Open model discrepancies
 
-- **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
+- **Zero-length libc calls.** The patch policy leaves N3322 zero-length buffer idioms in upstream sources. The public predicates `OptReadable` and `OptWritable` admit `NULL` at length zero. In the shared libc model, `memcpy`, `memmove`, `memset` and `memcmp` require every buffer argument to be a pointer into a live block even at length zero. The empty range can start one past the last byte, and a destination still requires write permission. For example, `Machine.Libc.ExtStep` assigns `.ub` to `memcpy(NULL, NULL, 0)`. Supporting that call in the model remains open. [Contract predicates](../lean/framework/C99/Spec.lean) · [Libc call rules](../lean/framework/Machine/Libc.lean) · [Memory bounds](../lean/framework/Machine/Mem.lean)
+- **Concurrent readers.** `ThreadPool.DRFSafe` requires every reachable pool to avoid undefined behaviour and conflicts between step footprints. The external handler interface gives no bound on the bytes a call can read or write or the blocks it can free. A dispatched external call therefore covers all bytes and blocks. For example, a failing libpsl allocator can write the caller's errno cell. This approximation can flag independent calls as races. Proving data-race freedom for libpsl requires showing that its readers' accesses meet the fractional-ownership rules. [Thread semantics](../lean/framework/C99/Threads.lean) · [Allocator example](../lean/projects/Libpsl/Proof/Concurrency/PoolSim.lean) · [Ownership theorem](../lean/framework/SepLogic/PCM/DRF.lean)
+- **Further language support.** Exposed-block provenance for pointer/integer conversions and bit-field updates on partially uninitialized storage remain framework extensions. [Framework roadmap](ROADMAP.md#2-framework-features)
 
 ---
 
