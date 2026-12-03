@@ -324,11 +324,11 @@ private theorem ProgExtends.of_flat_append_right {tusA tusB : List TU} (hc : TUs
 /-- Component refinement uses the same function identities on each side and after linking. -/
 theorem ProgExtends.of_tus_append_left {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
     ProgExtends (progOfTUs tusA) (progOfTUs (tusA ++ tusB)) := by
-  simpa [progOfTUs, flatProgOfTUs, tuTags, tuFnDefs, tuItemProtos, linkTUs, Option.isNone_iff_eq_none.mp hc.noLocalA, Option.isNone_iff_eq_none.mp hc.noLocalAB] using ProgExtends.of_flat_append_left hc
+  simpa [progOfTUs, progOfScopedTUs, flatProgOfTUs, tuTags, tuFnDefs, tuItemProtos, linkTUs, Option.isNone_iff_eq_none.mp hc.noLocalA, Option.isNone_iff_eq_none.mp hc.noLocalAB] using ProgExtends.of_flat_append_left hc
 
 theorem ProgExtends.of_tus_append_right {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
     ProgExtends (progOfTUs tusB) (progOfTUs (tusA ++ tusB)) := by
-  simpa [progOfTUs, flatProgOfTUs, tuTags, tuFnDefs, tuItemProtos, linkTUs, Option.isNone_iff_eq_none.mp hc.noLocalB, Option.isNone_iff_eq_none.mp hc.noLocalAB] using ProgExtends.of_flat_append_right hc
+  simpa [progOfTUs, progOfScopedTUs, flatProgOfTUs, tuTags, tuFnDefs, tuItemProtos, linkTUs, Option.isNone_iff_eq_none.mp hc.noLocalB, Option.isNone_iff_eq_none.mp hc.noLocalAB] using ProgExtends.of_flat_append_right hc
 
 /-! ### Computable `tusCompatible?` Checker with Soundness Proof -/
 

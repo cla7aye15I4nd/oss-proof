@@ -3,6 +3,48 @@ import C99.Semantics
 namespace C99.Proof
 open Machine C99.Sem
 
+
+private theorem linkedUnit_origin {tus : List TU} {unit : TU} (h : unit ∈ linkTUs tus) :
+    ∃ src ∈ tus, ∃ scope, unit = scopeTU src scope := by
+  unfold linkTUs fnScopes at h
+  dsimp only at h
+  split at h
+  · exact ⟨unit, h, [], rfl⟩
+  · simp only [Option.map_some, Option.getD_some, List.mem_map] at h
+    obtain ⟨_, ⟨⟨tu, scope⟩, hzip, rfl⟩, rfl⟩ := h
+    exact ⟨tu, (List.of_mem_zip hzip).1, scope, rfl⟩
+
+private theorem scopeTU_fn_origin {tu : TU} {scope : Env} {f : FnDef}
+    (h : .fnDef f ∈ (scopeTU tu scope).items) :
+    ∃ src, .fnDef src ∈ tu.items ∧ f.body = src.body := by
+  unfold scopeTU at h
+  split at h
+  · exact ⟨f, h, rfl⟩
+  · obtain ⟨item, hi, he⟩ := List.mem_map.mp h
+    cases item <;> simp only [TopItem.fnDef.injEq, reduceCtorEq] at he
+    cases he
+    exact ⟨_, hi, rfl⟩
+
+/-- Qualifying a translation unit's internal names preserves each defined function's body. -/
+theorem linkTUs_fn_body {tus : List TU} {f : FnDef}
+    (hf : f ∈ ((linkTUs tus).flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none)) :
+    ∃ src ∈ (tus.flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none), f.body = src.body := by
+  obtain ⟨item, hitem, he⟩ := List.mem_filterMap.mp hf
+  obtain ⟨unit, hu, hi⟩ := List.mem_flatMap.mp hitem
+  cases item <;> try contradiction
+  cases he
+  obtain ⟨raw, hraw, scope, rfl⟩ := linkedUnit_origin hu
+  obtain ⟨src, hs, hbody⟩ := scopeTU_fn_origin hi
+  exact ⟨src, List.mem_filterMap.mpr ⟨.fnDef src, List.mem_flatMap.mpr ⟨raw, hraw, hs⟩, rfl⟩, hbody⟩
+
+theorem collectFnStatics_linkTUs_of_all {tus : List TU}
+    (h : ∀ f ∈ (tus.flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none), collectFnStatics f.body = []) :
+    ∀ f ∈ ((linkTUs tus).flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none), collectFnStatics f.body = [] := by
+  intro f hf
+  obtain ⟨src, hs, he⟩ := linkTUs_fn_body hf
+  rw [he]
+  exact h src hs
+
 private theorem initGlobs_lookup {base str prog name} :
     ∀ (ds : List (Linkage × VarDecl)) {idx ns e m e' m' ns'},
       e.lookup name = none → (∀ p ∈ ds, p.2.name ≠ name) →

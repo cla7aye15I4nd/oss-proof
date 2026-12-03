@@ -1087,9 +1087,9 @@ def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
 
 def linkTUs (tus : List TU) : List TU := ((fnScopes tus).map (·.map Prod.fst)).getD tus
 
-def progOfTUs (tus : List TU) : Prog :=
-  let items := (linkTUs tus).flatMap (·.items)
-  let owners := ((fnScopes tus).getD []).flatMap fun (tu, scope) => tu.items.filterMap fun
+def progOfScopedTUs (tus : List TU) (scopes : Option (List (TU × Env))) : Prog :=
+  let items := ((scopes.map (·.map Prod.fst)).getD tus).flatMap (·.items)
+  let owners := (scopes.getD []).flatMap fun (tu, scope) => tu.items.filterMap fun
     | .fnDef f => some ((true, f.name), scope)
     | .globalDecl l d => if l.isExternDecl then none else some ((false, d.name), scope)
     | _ => none
@@ -1101,6 +1101,8 @@ def progOfTUs (tus : List TU) : Prog :=
     fns := (List.lookup · fnDefs), fnProtos := (List.lookup · protos),
     fnStatics := fun s => (owners.lookup (true, s)).getD []
     globalFnScope := fun s => (owners.lookup (false, s)).getD [] }
+
+def progOfTUs (tus : List TU) : Prog := progOfScopedTUs tus (fnScopes tus)
 
 def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
     (init : Nat → MemByte) : Option (BlockId × Mem) :=
