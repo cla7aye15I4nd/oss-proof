@@ -2639,8 +2639,6 @@ c_fn void SSL_trace(int write_p, int version, int content_type, const void * buf
   }
   if (sc == ((void *)0))
     return;
-  if (bio == ((void *)0) || (msg == ((void *)0) && msglen > 0))
-    return;
   switch (content_type) {
   case 256:
     {
@@ -2660,7 +2658,7 @@ c_fn void SSL_trace(int write_p, int version, int content_type, const void * buf
     }
   break;
   case 257:
-    if (msglen < 1 || msg == ((void *)0))
+    if (msglen < 1)
       BIO_puts(bio, "  Inner Content Type = <EMPTY>");
     else
       BIO_printf(bio, "  Inner Content Type = %s (%d)", do_ssl_trace_str(msg[0], ssl_content_tbl, ((sizeof((ssl_content_tbl))) / (sizeof(((ssl_content_tbl)[0]))))), msg[0]);

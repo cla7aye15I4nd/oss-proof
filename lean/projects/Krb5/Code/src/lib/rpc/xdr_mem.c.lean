@@ -70,6 +70,11 @@ c_typedef struct XDR XDR;
 
 c_proto extern void gssrpc_xdrmem_create(XDR * arg0, caddr_t arg1, u_int arg2, enum xdr_op arg3);
 
+c_typedef unsigned long uintptr_t;
+
+c_pp "extern void * memcpy(void *restrict, const void *restrict, size_t) __attribute__((nothrow, nonnull(1, 2)));"
+c_proto extern void * memcpy(void * __dest, const void * __src, size_t __n);
+
 c_pp "extern void * memmove(void *, const void *, size_t) __attribute__((nothrow, nonnull(1, 2)));"
 c_proto extern void * memmove(void * __dest, const void * __src, size_t __n);
 
@@ -102,21 +107,25 @@ c_fn static void xdrmem_destroy(XDR * xdrs) {
 }
 
 c_fn static bool_t xdrmem_getlong(XDR * xdrs, long * lp) {
+  uint32_t mylong;
   if (xdrs->x_handy < (4))
     return ((0));
   else
     xdrs->x_handy -= (4);
-  *lp = (long)(int32_t)__bswap_32(*((uint32_t *)(xdrs->x_private)));
+  memcpy(&mylong, xdrs->x_private, (4));
+  *lp = (long)(int32_t)__bswap_32(mylong);
   xdrs->x_private = (char *)xdrs->x_private + (4);
   return ((1));
 }
 
 c_fn static bool_t xdrmem_putlong(XDR * xdrs, long * lp) {
+  uint32_t mylong;
   if (xdrs->x_handy < (4))
     return ((0));
   else
     xdrs->x_handy -= (4);
-  *(int32_t *)xdrs->x_private = (int32_t)__bswap_32((uint32_t)(*lp));
+  mylong = __bswap_32((uint32_t)(*lp));
+  memcpy(xdrs->x_private, &mylong, (4));
   xdrs->x_private = (char *)xdrs->x_private + (4);
   return ((1));
 }
@@ -148,18 +157,17 @@ c_fn static u_int xdrmem_getpos(XDR * xdrs) {
 }
 
 c_fn static bool_t xdrmem_setpos(XDR * xdrs, u_int pos) {
-  caddr_t newaddr = xdrs->x_base + pos;
-  caddr_t lastaddr = (char *)xdrs->x_private + xdrs->x_handy;
-  if ((long)newaddr > (long)lastaddr)
+  size_t total = (size_t)((char *)xdrs->x_private - (char *)xdrs->x_base) + (size_t)xdrs->x_handy;
+  if (pos > total)
     return ((0));
-  xdrs->x_private = newaddr;
-  xdrs->x_handy = (int)((long)lastaddr - (long)newaddr);
+  xdrs->x_private = (char *)xdrs->x_base + pos;
+  xdrs->x_handy = (int)(total - pos);
   return ((1));
 }
 
 c_fn static rpc_inline_t * xdrmem_inline(XDR * xdrs, int len) {
   rpc_inline_t * buf = 0;
-  if (len >= 0 && xdrs->x_handy >= len) {
+  if (len >= 0 && xdrs->x_handy >= len && ((uintptr_t)xdrs->x_private % (4)) == 0) {
     xdrs->x_handy -= len;
     buf = (rpc_inline_t *)xdrs->x_private;
     xdrs->x_private = (char *)xdrs->x_private + len;

@@ -530,6 +530,11 @@ c_fn OM_uint32 gss_decapsulate_token(gss_const_buffer_t input_token, gss_const_O
   k5_input_init(&in, input_token->value, input_token->length);
   if (!gssint_g_verify_token_header(&in, token_oid))
     return (((OM_uint32)9UL) << 16);
+  if (in.len == 0) {
+    output_token->value = ((void *)0);
+    output_token->length = 0;
+    return 0;
+  }
   output_token->value = gssalloc_malloc(in.len);
   if (output_token->value == ((void *)0))
     return (((OM_uint32)13UL) << 16);

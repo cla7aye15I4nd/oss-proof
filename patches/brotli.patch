@@ -1,118 +1,25 @@
-From edec3007d446797cfbd0326caac18793b84db8a6 Mon Sep 17 00:00:00 2001
-From: dataisland <dataisland@outlook.com>
-Date: Tue, 1 Dec 2026 23:56:03 -0800
-Subject: [PATCH 1/5] common/transform: avoid out-of-bounds word += skip when
- skip >= len
-
-In BrotliTransformDictionaryWord(), BROTLI_TRANSFORM_OMIT_FIRST_1..9
-unconditionally executed word += skip; len -= skip;. When skip exceeds
-len (for example, BROTLI_TRANSFORM_OMIT_FIRST_9 applied to a 4-byte word
-at the end of a dictionary buffer), word += skip forms a pointer past
-the end of the dictionary object, which is undefined behavior in C99
-section 6.5.6/8 even though the subsequent copy loop executes zero times.
-
-When skip >= len, set len = 0 directly without advancing word.
----
- c/common/transform.c | 8 ++++++--
- 1 file changed, 6 insertions(+), 2 deletions(-)
-
-diff --git a/c/common/transform.c b/c/common/transform.c
-index 968b912..3211035 100644
---- a/c/common/transform.c
-+++ b/c/common/transform.c
-@@ -253,8 +253,12 @@ int BrotliTransformDictionaryWord(uint8_t* dst, const uint8_t* word, int len,
-     } else if (t >= BROTLI_TRANSFORM_OMIT_FIRST_1
-         && t <= BROTLI_TRANSFORM_OMIT_FIRST_9) {
-       int skip = t - (BROTLI_TRANSFORM_OMIT_FIRST_1 - 1);
--      word += skip;
--      len -= skip;
-+      if (skip >= len) {
-+        len = 0;
-+      } else {
-+        word += skip;
-+        len -= skip;
-+      }
-     }
-     while (i < len) { dst[idx++] = word[i++]; }
-     if (t == BROTLI_TRANSFORM_UPPERCASE_FIRST) {
--- 
-2.53.0
-
-
-From 2986186cf4f4e5de9b9538173b84b3204068730e Mon Sep 17 00:00:00 2001
-From: dataisland <dataisland@outlook.com>
-Date: Tue, 1 Dec 2026 23:56:21 -0800
-Subject: [PATCH 2/5] dec/decode: guard int64_t new_lim *= 8 against signed
- overflow
-
-In BrotliCopyPreloadedSymbolsToU8(), new_lim is computed as the pointer
-difference br->guard_in - br->next_in and unconditionally multiplied by
-8 in signed int64_t. On LP64 targets with buffers exceeding INT64_MAX / 8
-bytes (or if br->guard_in < br->next_in), new_lim *= 8 can overflow
-signed 64-bit arithmetic (undefined behavior in C99 section 6.5/5).
-
-Clamp non-positive new_lim directly to pos_limit = 0 and only compute
-(new_lim * 8) / 15 when new_lim <= INT64_MAX / 8 (above that bound,
-the exact quotient exceeds INT_MAX >= limit, so pos_limit stays limit).
----
- c/dec/decode.c | 18 +++++++++++-------
- 1 file changed, 11 insertions(+), 7 deletions(-)
-
-diff --git a/c/dec/decode.c b/c/dec/decode.c
-index f746e16..31c747e 100644
---- a/c/dec/decode.c
-+++ b/c/dec/decode.c
-@@ -483,13 +483,17 @@ static BROTLI_INLINE int BrotliCopyPreloadedSymbolsToU8(const HuffmanCode* table
-   /* Calculate range where CheckInputAmount is always true.
-      Start with the number of bytes we can read. */
-   int64_t new_lim = br->guard_in - br->next_in;
--  /* Convert to bits, since symbols use variable number of bits. */
--  new_lim *= 8;
--  /* At most 15 bits per symbol, so this is safe. */
--  new_lim /= 15;
--  if ((new_lim - kMaximalOverread) <= limit) {
--    // Safe cast, since new_lim is already < num_steps
--    pos_limit = (int)(new_lim - kMaximalOverread);
-+  if (new_lim <= 0) {
-+    pos_limit = 0;
-+  } else if (new_lim <= INT64_MAX / 8) {
-+    /* Convert to bits, since symbols use variable number of bits. */
-+    new_lim *= 8;
-+    /* At most 15 bits per symbol, so this is safe. */
-+    new_lim /= 15;
-+    if ((new_lim - kMaximalOverread) <= limit) {
-+      /* Safe cast, since new_lim is already < num_steps */
-+      pos_limit = (int)(new_lim - kMaximalOverread);
-+    }
-   }
-   if (pos_limit < 0) {
-     pos_limit = 0;
--- 
-2.53.0
-
-
-From daa2441a6f786443ea94f77a2296f4a6f4164bb8 Mon Sep 17 00:00:00 2001
+From 03825500b5c1101d32cd121f4a240a1c171e88e6 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:01:53 -0800
-Subject: [PATCH 3/5] common/transform: bounds-check ToUpperCase and
- SHIFT_FIRST on truncated/empty words
+Date: Thu, 3 Dec 2026 01:01:04 -0800
+Subject: [PATCH 1/2] common/transform: bounds-check ToUpperCase on truncated
+ UTF-8 words
 
 In BrotliTransformDictionaryWord(), ToUpperCase() unconditionally read and
 mutated p[1] for bytes in [0xC0, 0xDF] and p[2] for bytes >= 0xE0 without
-checking remaining word length, causing heap/stack buffer overflow reads
-and writes (and past-the-end pointer advancement in UPPERCASE_ALL) on
-truncated UTF-8 or empty words. Similarly, BROTLI_TRANSFORM_SHIFT_FIRST
-called Shift() when len <= 0, accessing dst[idx] out of bounds.
+checking remaining word length. The standard RFC 7932 static dictionary
+contains 10 length-4 words ending in bytes >= 0xE0 (e.g., "zh:\xe5"), so
+untrusted Brotli streams applying BROTLI_TRANSFORM_UPPERCASE_ALL read and
+mutate uninitialized heap memory 2 bytes past the copied word in the
+decoder ringbuffer (and advance uppercase past the end of the word).
 
 Pass remaining len into ToUpperCase() and return early when len <= 0 or
-fewer than 2/3 bytes remain (matching Shift()), and guard SHIFT_FIRST with
-len > 0.
+fewer than 2/3 bytes remain.
 ---
- c/common/transform.c | 23 +++++++++++++++++------
- 1 file changed, 17 insertions(+), 6 deletions(-)
+ c/common/transform.c | 15 ++++++++++++---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
 
 diff --git a/c/common/transform.c b/c/common/transform.c
-index 3211035..ade5d3f 100644
+index 968b912..d2597da 100644
 --- a/c/common/transform.c
 +++ b/c/common/transform.c
 @@ -176,7 +176,10 @@ const BrotliTransforms* BrotliGetTransforms(void) {
@@ -144,7 +51,7 @@ index 3211035..ade5d3f 100644
    p[2] ^= 5;
    return 3;
  }
-@@ -262,18 +271,20 @@ int BrotliTransformDictionaryWord(uint8_t* dst, const uint8_t* word, int len,
+@@ -258,11 +267,11 @@ int BrotliTransformDictionaryWord(uint8_t* dst, const uint8_t* word, int len,
      }
      while (i < len) { dst[idx++] = word[i++]; }
      if (t == BROTLI_TRANSFORM_UPPERCASE_FIRST) {
@@ -158,26 +65,14 @@ index 3211035..ade5d3f 100644
          uppercase += step;
          len -= step;
        }
-     } else if (t == BROTLI_TRANSFORM_SHIFT_FIRST) {
--      uint16_t param = (uint16_t)(transforms->params[transform_idx * 2]
--          + (transforms->params[transform_idx * 2 + 1] << 8u));
--      Shift(&dst[idx - len], len, param);
-+      if (len > 0) {
-+        uint16_t param = (uint16_t)(transforms->params[transform_idx * 2]
-+            + (transforms->params[transform_idx * 2 + 1] << 8u));
-+        Shift(&dst[idx - len], len, param);
-+      }
-     } else if (t == BROTLI_TRANSFORM_SHIFT_ALL) {
-       uint16_t param = (uint16_t)(transforms->params[transform_idx * 2]
-           + (transforms->params[transform_idx * 2 + 1] << 8u));
 -- 
 2.53.0
 
 
-From 70f130faa8c5985cc52ac729f50583d11cad9efd Mon Sep 17 00:00:00 2001
+From 010ba4af6118ac655ffde7c6aa39217e439d2d8e Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 19:01:53 -0800
-Subject: [PATCH 4/5] enc/encode: validate distance_postfix_bits before
+Subject: [PATCH 2/2] enc/encode: validate distance_postfix_bits before
  shifting in ChooseDistanceParams
 
 BrotliEncoderSetParameter(state, BROTLI_PARAM_NPOSTFIX, value) accepts
@@ -216,58 +111,6 @@ index 99a10b8..bc0275c 100644
      }
    }
  
--- 
-2.53.0
-
-
-From 77bcc2e0c4cde16acb632b0c6ae3c67e31a04961 Mon Sep 17 00:00:00 2001
-From: oss-proof <oss-proof@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 19:01:53 -0800
-Subject: [PATCH 5/5] enc/encode: guard NULL pointers in prepared dictionary
- APIs
-
-BrotliEncoderAttachPreparedDictionary() and
-BrotliEncoderGetPreparedDictionarySize() dereferenced the dictionary pointer
-to read its leading magic word without checking for NULL (and without checking
-state != NULL in AttachPreparedDictionary).
-
-Return BROTLI_FALSE / 0 when required pointers are NULL.
----
- c/enc/encode.c | 12 ++++++++++--
- 1 file changed, 10 insertions(+), 2 deletions(-)
-
-diff --git a/c/enc/encode.c b/c/enc/encode.c
-index bc0275c..b69f75e 100644
---- a/c/enc/encode.c
-+++ b/c/enc/encode.c
-@@ -1846,8 +1846,12 @@ BROTLI_BOOL BROTLI_COLD BrotliEncoderAttachPreparedDictionary(
-     const BrotliEncoderPreparedDictionary* dictionary) {
-   /* First field of dictionary structs */
-   const BrotliEncoderPreparedDictionary* dict = dictionary;
--  uint32_t magic = *((const uint32_t*)dict);
-+  uint32_t magic;
-   SharedEncoderDictionary* current = NULL;
-+  if (!state || !dict) {
-+    return BROTLI_FALSE;
-+  }
-+  magic = *((const uint32_t*)dict);
-   if (magic == kManagedDictionaryMagic) {
-     /* Unwrap managed dictionary. */
-     ManagedDictionary* managed_dictionary = (ManagedDictionary*)dict;
-@@ -1971,8 +1975,12 @@ size_t BROTLI_COLD BrotliEncoderGetPreparedDictionarySize(
-     const BrotliEncoderPreparedDictionary* prepared_dictionary) {
-   /* First field of dictionary structs */
-   const BrotliEncoderPreparedDictionary* prepared = prepared_dictionary;
--  uint32_t magic = *((const uint32_t*)prepared);
-+  uint32_t magic;
-   size_t overhead = 0;
-+  if (!prepared) {
-+    return 0;
-+  }
-+  magic = *((const uint32_t*)prepared);
-   if (magic == kManagedDictionaryMagic) {
-     const ManagedDictionary* managed = (const ManagedDictionary*)prepared;
-     overhead = sizeof(ManagedDictionary);
 -- 
 2.53.0
 

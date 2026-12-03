@@ -1276,16 +1276,11 @@ c_fn static inline int BrotliCopyPreloadedSymbolsToU8(const HuffmanCode * table,
   int pos_limit = limit;
   int copies = 0;
   int64_t new_lim = br->guard_in - br->next_in;
-  if (new_lim <= 0) {
-    pos_limit = 0;
-  } else
-    if (new_lim <= (9223372036854775807L) / 8) {
-      new_lim *= 8;
-      new_lim /= 15;
-      if ((new_lim - kMaximalOverread) <= limit) {
-        pos_limit = (int)(new_lim - kMaximalOverread);
-      }
-    }
+  new_lim *= 8;
+  new_lim /= 15;
+  if ((new_lim - kMaximalOverread) <= limit) {
+    pos_limit = (int)(new_lim - kMaximalOverread);
+  }
   if (pos_limit < 0) {
     pos_limit = 0;
   }

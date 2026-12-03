@@ -440,22 +440,16 @@ c_fn static int section_name_cmp(const OPENSSL_CSTRING * a, const OPENSSL_CSTRIN
 
 c_fn struct stack_st_OPENSSL_CSTRING * NCONF_get_section_names(const CONF * cnf) {
   SECTION_NAMES * names;
-  if (cnf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 245, __func__), ERR_set_error)((14), (105), ((void *)0));
-    return ((void *)0);
-  }
   if ((names = ((struct stack_st_OPENSSL_CSTRING *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new(ossl_check_OPENSSL_CSTRING_compfunc_type(section_name_cmp)), sk_OPENSSL_CSTRING_cmpfunc_thunk), sk_OPENSSL_CSTRING_copyfunc_thunk), sk_OPENSSL_CSTRING_freefunc_thunk))) == ((void *)0))
     return ((void *)0);
-  if (cnf->data != ((void *)0)) {
-    lh_CONF_VALUE_doall_SECTION_NAMES(cnf->data, collect_section_name, names);
-    OPENSSL_sk_sort(ossl_check_OPENSSL_CSTRING_sk_type(names));
-  }
+  lh_CONF_VALUE_doall_SECTION_NAMES(cnf->data, collect_section_name, names);
+  OPENSSL_sk_sort(ossl_check_OPENSSL_CSTRING_sk_type(names));
   return names;
 }
 
 c_fn int NCONF_load(CONF * conf, const char * file, long * eline) {
   if (conf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 260, __func__), ERR_set_error)((14), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 254, __func__), ERR_set_error)((14), (105), ((void *)0));
     return 0;
   }
   return conf->meth->load(conf, file, eline);
@@ -465,7 +459,7 @@ c_fn int NCONF_load_fp(CONF * conf, FILE * fp, long * eline) {
   BIO * btmp;
   int ret;
   if ((btmp = BIO_new_fp(fp, 0)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 273, __func__), ERR_set_error)((14), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 267, __func__), ERR_set_error)((14), ((7 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ret = NCONF_load_bio(conf, btmp, eline);
@@ -475,7 +469,7 @@ c_fn int NCONF_load_fp(CONF * conf, FILE * fp, long * eline) {
 
 c_fn int NCONF_load_bio(CONF * conf, BIO * bp, long * eline) {
   if (conf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 285, __func__), ERR_set_error)((14), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 279, __func__), ERR_set_error)((14), (105), ((void *)0));
     return 0;
   }
   return conf->meth->load_bio(conf, bp, eline);
@@ -483,11 +477,11 @@ c_fn int NCONF_load_bio(CONF * conf, BIO * bp, long * eline) {
 
 c_fn struct stack_st_CONF_VALUE * NCONF_get_section(const CONF * conf, const char * section) {
   if (conf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 295, __func__), ERR_set_error)((14), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 289, __func__), ERR_set_error)((14), (105), ((void *)0));
     return ((void *)0);
   }
   if (section == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 300, __func__), ERR_set_error)((14), (107), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 294, __func__), ERR_set_error)((14), (107), ((void *)0));
     return ((void *)0);
   }
   return _CONF_get_section_values(conf, section);
@@ -498,10 +492,10 @@ c_fn char * NCONF_get_string(const CONF * conf, const char * group, const char *
   if (s)
     return s;
   if (conf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 319, __func__), ERR_set_error)((14), (106), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 313, __func__), ERR_set_error)((14), (106), ((void *)0));
     return ((void *)0);
   }
-  (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 322, __func__), ERR_set_error)(14, 108, "group=%s name=%s", group != ((void *)0) ? group : "", name);
+  (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 316, __func__), ERR_set_error)(14, 108, "group=%s name=%s", group != ((void *)0) ? group : "", name);
   return ((void *)0);
 }
 
@@ -519,7 +513,7 @@ c_fn int NCONF_get_number_e(const CONF * conf, const char * group, const char * 
   int (*is_number)(const CONF *, char) = &default_is_number;
   int (*to_int)(const CONF *, char) = &default_to_int;
   if (result == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 346, __func__), ERR_set_error)((14), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 340, __func__), ERR_set_error)((14), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   str = NCONF_get_string(conf, group, name);
@@ -534,7 +528,7 @@ c_fn int NCONF_get_number_e(const CONF * conf, const char * group, const char * 
   for (res = 0; is_number(conf, *str); str++) {
     const int d = to_int(conf, *str);
     if (res > (9223372036854775807L - d) / 10L) {
-      (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 365, __func__), ERR_set_error)((14), (121), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 359, __func__), ERR_set_error)((14), (121), ((void *)0));
       return 0;
     }
     res = res * 10 + d;
@@ -556,7 +550,7 @@ c_fn int NCONF_dump_fp(const CONF * conf, FILE * out) {
   BIO * btmp;
   int ret;
   if ((btmp = BIO_new_fp(out, 0)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 393, __func__), ERR_set_error)((14), ((7 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 387, __func__), ERR_set_error)((14), ((7 | (2 << 18L))), ((void *)0));
     return 0;
   }
   ret = NCONF_dump_bio(conf, btmp);
@@ -566,7 +560,7 @@ c_fn int NCONF_dump_fp(const CONF * conf, FILE * out) {
 
 c_fn int NCONF_dump_bio(const CONF * conf, BIO * out) {
   if (conf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 405, __func__), ERR_set_error)((14), (105), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/conf/conf_lib.c", 399, __func__), ERR_set_error)((14), (105), ((void *)0));
     return 0;
   }
   return conf->meth->dump(conf, out);

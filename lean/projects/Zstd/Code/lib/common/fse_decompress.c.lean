@@ -920,19 +920,16 @@ c_fn static size_t FSE_buildDTable_internal(FSE_DTable * dt, const short * norma
   void *const tdPtr = dt + 1;
   FSE_decode_t *const tableDecode = (FSE_decode_t *)(tdPtr);
   U16 * symbolNext = (U16 *)workSpace;
-  BYTE * spread;
+  BYTE * spread = (BYTE *)(symbolNext + maxSymbolValue + 1);
   const U32 maxSV1 = maxSymbolValue + 1;
-  U32 tableSize;
-  U32 highThreshold;
-  if (maxSymbolValue > 255)
-    return ((size_t)-ZSTD_error_maxSymbolValue_tooLarge);
-  if (tableLog == 0 || tableLog > (14 - 2))
-    return ((size_t)-ZSTD_error_tableLog_tooLarge);
+  const U32 tableSize = 1 << tableLog;
+  U32 highThreshold = tableSize - 1;
   if (((sizeof(short)) * (maxSymbolValue + 1) + (1ULL << tableLog) + 8) > wkspSize)
     return ((size_t)-ZSTD_error_maxSymbolValue_tooLarge);
-  spread = (BYTE *)(symbolNext + maxSymbolValue + 1);
-  tableSize = 1U << tableLog;
-  highThreshold = tableSize - 1;
+  if (maxSymbolValue > 255)
+    return ((size_t)-ZSTD_error_maxSymbolValue_tooLarge);
+  if (tableLog > (14 - 2))
+    return ((size_t)-ZSTD_error_tableLog_tooLarge);
   {
     FSE_DTableHeader DTableH;
     DTableH.tableLog = (U16)tableLog;

@@ -1196,14 +1196,16 @@ c_fn int ossl_cms_RecipientInfo_kemri_encrypt(const CMS_ContentInfo * cms, CMS_R
   }
   kemri = ri->d.ori->d.kemri;
   ec = ossl_cms_get0_env_enc_content(cms);
+  if (ec == ((void *)0))
+    return 0;
   if (!ossl_cms_RecipientInfo_wrap_init(ri, ec->cipher))
     return 0;
   if (!ossl_cms_env_asn1_ctrl(ri, 0))
     return 0;
   if (EVP_PKEY_encapsulate(kemri->pctx, ((void *)0), &kem_ct_len, ((void *)0), &kem_secret_len) <= 0)
     return 0;
-  kem_ct = CRYPTO_malloc(kem_ct_len, "crypto/cms/cms_kemri.c", 344);
-  kem_secret = CRYPTO_malloc(kem_secret_len, "crypto/cms/cms_kemri.c", 345);
+  kem_ct = CRYPTO_malloc(kem_ct_len, "crypto/cms/cms_kemri.c", 346);
+  kem_secret = CRYPTO_malloc(kem_secret_len, "crypto/cms/cms_kemri.c", 347);
   if (kem_ct == ((void *)0) || kem_secret == ((void *)0))
     goto err;
   if (EVP_PKEY_encapsulate(kemri->pctx, kem_ct, &kem_ct_len, kem_secret, &kem_secret_len) <= 0)
@@ -1215,8 +1217,8 @@ c_fn int ossl_cms_RecipientInfo_kemri_encrypt(const CMS_ContentInfo * cms, CMS_R
   ASN1_STRING_set0(kemri->encryptedKey, enckey, (int)enckeylen);
   rv = 1;
   err:
-  CRYPTO_free(kem_ct, "crypto/cms/cms_kemri.c", 362);
-  CRYPTO_clear_free(kem_secret, kem_secret_len, "crypto/cms/cms_kemri.c", 363);
+  CRYPTO_free(kem_ct, "crypto/cms/cms_kemri.c", 364);
+  CRYPTO_clear_free(kem_secret, kem_secret_len, "crypto/cms/cms_kemri.c", 365);
   return rv;
 }
 
@@ -1233,13 +1235,15 @@ c_fn int ossl_cms_RecipientInfo_kemri_decrypt(const CMS_ContentInfo * cms, CMS_R
   size_t ceklen;
   int ret = 0;
   if (ri->type != 5) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_kemri.c", 383, __func__), ERR_set_error)((46), (197), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kemri.c", 385, __func__), ERR_set_error)((46), (197), ((void *)0));
     return 0;
   }
   kemri = ri->d.ori->d.kemri;
   ec = ossl_cms_get0_env_enc_content(cms);
+  if (ec == ((void *)0))
+    return 0;
   if (kemri->pctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_kemri.c", 392, __func__), ERR_set_error)((46), (133), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_kemri.c", 396, __func__), ERR_set_error)((46), (133), ((void *)0));
     return 0;
   }
   if (!ossl_cms_env_asn1_ctrl(ri, 1))
@@ -1248,7 +1252,7 @@ c_fn int ossl_cms_RecipientInfo_kemri_decrypt(const CMS_ContentInfo * cms, CMS_R
   kem_ct_len = ASN1_STRING_get_length(kemri->kemct);
   if (EVP_PKEY_decapsulate(kemri->pctx, ((void *)0), &kem_secret_len, kem_ct, kem_ct_len) <= 0)
     return 0;
-  kem_secret = CRYPTO_malloc(kem_secret_len, "crypto/cms/cms_kemri.c", 405);
+  kem_secret = CRYPTO_malloc(kem_secret_len, "crypto/cms/cms_kemri.c", 409);
   if (kem_secret == ((void *)0))
     goto err;
   if (EVP_PKEY_decapsulate(kemri->pctx, kem_secret, &kem_secret_len, kem_ct, kem_ct_len) <= 0)
@@ -1257,13 +1261,12 @@ c_fn int ossl_cms_RecipientInfo_kemri_decrypt(const CMS_ContentInfo * cms, CMS_R
   enckey = kemri->encryptedKey->data;
   if (!cms_kek_cipher(&cek, &ceklen, kem_secret, kem_secret_len, enckey, enckeylen, kemri, 0))
     goto err;
-  ec = ossl_cms_get0_env_enc_content(cms);
-  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_kemri.c", 418);
+  CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_kemri.c", 421);
   ec->key = cek;
   ec->keylen = ceklen;
   ret = 1;
   err:
-  CRYPTO_clear_free(kem_secret, kem_secret_len, "crypto/cms/cms_kemri.c", 424);
+  CRYPTO_clear_free(kem_secret, kem_secret_len, "crypto/cms/cms_kemri.c", 427);
   return ret;
 }
 

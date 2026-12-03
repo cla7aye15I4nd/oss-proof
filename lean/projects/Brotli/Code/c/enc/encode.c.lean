@@ -7030,12 +7030,8 @@ c_fn void BrotliEncoderDestroyPreparedDictionary(BrotliEncoderPreparedDictionary
 c_pp "int BrotliEncoderAttachPreparedDictionary(BrotliEncoderStateInternal *, const BrotliEncoderPreparedDictionary *) __attribute__((cold));"
 c_fn int BrotliEncoderAttachPreparedDictionary(BrotliEncoderStateInternal * state, const BrotliEncoderPreparedDictionary * dictionary) {
   const BrotliEncoderPreparedDictionary * dict = dictionary;
-  uint32_t magic;
+  uint32_t magic = *((const uint32_t *)dict);
   SharedEncoderDictionary * current = ((void *)0);
-  if (!state || !dict) {
-    return 0;
-  }
-  magic = *((const uint32_t *)dict);
   if (magic == kManagedDictionaryMagic) {
     ManagedDictionary * managed_dictionary = (ManagedDictionary *)dict;
     magic = *managed_dictionary->dictionary;
@@ -7128,12 +7124,8 @@ c_fn size_t C2L_HIDDEN BrotliEncoderEstimatePeakMemoryUsage(int quality, int lgw
 c_pp "size_t BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDictionary *) __attribute__((cold));"
 c_fn size_t C2L_HIDDEN BrotliEncoderGetPreparedDictionarySize(const BrotliEncoderPreparedDictionary * prepared_dictionary) {
   const BrotliEncoderPreparedDictionary * prepared = prepared_dictionary;
-  uint32_t magic;
+  uint32_t magic = *((const uint32_t *)prepared);
   size_t overhead = 0;
-  if (!prepared) {
-    return 0;
-  }
-  magic = *((const uint32_t *)prepared);
   if (magic == kManagedDictionaryMagic) {
     const ManagedDictionary * managed = (const ManagedDictionary *)prepared;
     overhead = (sizeof(ManagedDictionary));

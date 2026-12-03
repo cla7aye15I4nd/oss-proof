@@ -868,9 +868,9 @@ c_fn int ldap_set_option(LDAP * ld, int option, const void * invalue) {
       memset(&temp_source_ip, 0, (sizeof(ldapsourceip)));
       rc = 0;
       if (source_ip == ((void *)0)) {
-        if (ld->ldc->ldc_options.ldo_local_ip_addrs.local_ip_addrs) {
-          (ber_memfree_x((ld->ldc->ldc_options.ldo_local_ip_addrs.local_ip_addrs), ((void *)0)));
-          memset(&ld->ldc->ldc_options.ldo_local_ip_addrs, 0, (sizeof(ldapsourceip)));
+        if (lo->ldo_local_ip_addrs.local_ip_addrs) {
+          (ber_memfree_x((lo->ldo_local_ip_addrs.local_ip_addrs), ((void *)0)));
+          memset(&lo->ldo_local_ip_addrs, 0, (sizeof(ldapsourceip)));
         }
       } else {
         source_ip_lst = ldap_str2charray(source_ip, " ");
@@ -996,6 +996,7 @@ c_fn int ldap_set_option(LDAP * ld, int option, const void * invalue) {
       }
       if (ld->ld_referrals) {
         (ber_memvfree_x((void * *)(ld->ld_referrals), ((void *)0)));
+        ld->ld_referrals = ((void *)0);
       }
       if (referrals) {
         ld->ld_referrals = ldap_value_dup(referrals);

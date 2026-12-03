@@ -609,8 +609,6 @@ c_fn int idn2_to_ascii_4i2(const uint32_t * input, size_t inlen, char * * output
       *output = ((void *)0);
     return IDN2_OK;
   }
-  if (inlen >= (size_t)-1 / (sizeof(uint32_t)))
-    return IDN2_MALLOC;
   input_u32 = (uint32_t *)malloc((inlen + 1) * (sizeof(uint32_t)));
   if (!input_u32)
     return IDN2_MALLOC;

@@ -515,7 +515,7 @@ c_fn char * AMF_EncodeInt32(char * output, char * outend, int nVal)
 }
 
 c_fn char * AMF_EncodeString(char * output, char * outend, const AVal * bv) {
-  if (bv->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)bv->av_len + (bv->av_len < 65536 ? 3 : 5))
+  if ((bv->av_len < 65536 && output + 1 + 2 + bv->av_len > outend) || output + 1 + 4 + bv->av_len > outend)
     return ((void *)0);
   if (bv->av_len < 65536) {
     *output++ = AMF_STRING;
@@ -524,10 +524,8 @@ c_fn char * AMF_EncodeString(char * output, char * outend, const AVal * bv) {
     *output++ = AMF_LONG_STRING;
     output = AMF_EncodeInt32(output, outend, bv->av_len);
   }
-  if (bv->av_len > 0) {
-    memcpy(output, bv->av_val, bv->av_len);
-    output += bv->av_len;
-  }
+  memcpy(output, bv->av_val, bv->av_len);
+  output += bv->av_len;
   return output;
 }
 
@@ -569,35 +567,29 @@ c_fn char * AMF_EncodeBoolean(char * output, char * outend, int bVal)
 }
 
 c_fn char * AMF_EncodeNamedString(char * output, char * outend, const AVal * strName, const AVal * strValue) {
-  if (strName->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)strName->av_len + 2)
+  if (output + 2 + strName->av_len > outend)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
-  if (strName->av_len > 0) {
-    memcpy(output, strName->av_val, strName->av_len);
-    output += strName->av_len;
-  }
+  memcpy(output, strName->av_val, strName->av_len);
+  output += strName->av_len;
   return AMF_EncodeString(output, outend, strValue);
 }
 
 c_fn char * AMF_EncodeNamedNumber(char * output, char * outend, const AVal * strName, double dVal) {
-  if (strName->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)strName->av_len + 2)
+  if (output + 2 + strName->av_len > outend)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
-  if (strName->av_len > 0) {
-    memcpy(output, strName->av_val, strName->av_len);
-    output += strName->av_len;
-  }
+  memcpy(output, strName->av_val, strName->av_len);
+  output += strName->av_len;
   return AMF_EncodeNumber(output, outend, dVal);
 }
 
 c_fn char * AMF_EncodeNamedBoolean(char * output, char * outend, const AVal * strName, int bVal) {
-  if (strName->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)strName->av_len + 2)
+  if (output + 2 + strName->av_len > outend)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
-  if (strName->av_len > 0) {
-    memcpy(output, strName->av_val, strName->av_len);
-    output += strName->av_len;
-  }
+  memcpy(output, strName->av_val, strName->av_len);
+  output += strName->av_len;
   return AMF_EncodeBoolean(output, outend, bVal);
 }
 
@@ -670,7 +662,7 @@ c_fn int AMFProp_IsValid(AMFObjectProperty * prop)
 c_fn char * AMFProp_Encode(AMFObjectProperty * prop, char * pBuffer, char * pBufEnd) {
   if (prop->p_type == AMF_INVALID)
     return ((void *)0);
-  if (prop->p_type != AMF_NULL && (prop->p_name.av_len < 0 || !pBuffer || !pBufEnd || pBuffer > pBufEnd || (size_t)(pBufEnd - pBuffer) <= (size_t)prop->p_name.av_len + 2 + 1))
+  if (prop->p_type != AMF_NULL && pBuffer + prop->p_name.av_len + 2 + 1 >= pBufEnd)
     return ((void *)0);
   if (prop->p_type != AMF_NULL && prop->p_name.av_len) {
     *pBuffer++ = prop->p_name.av_len >> 8;
@@ -689,7 +681,7 @@ c_fn char * AMFProp_Encode(AMFObjectProperty * prop, char * pBuffer, char * pBuf
     pBuffer = AMF_EncodeString(pBuffer, pBufEnd, &prop->p_vu.p_aval);
   break;
   case AMF_NULL:
-    if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 1)
+    if (pBuffer + 1 >= pBufEnd)
       return ((void *)0);
   *pBuffer++ = AMF_NULL;
   break;
@@ -738,7 +730,7 @@ c_fn int AMF3ReadInteger(const char * data, int32_t * valp) {
 c_fn int AMF3ReadString(const char * data, AVal * str) {
   int32_t ref = 0;
   int len;
-  ((void)(sizeof(((str != 0) ? 1 : 0))), __c_stmt_expr({ if (str != 0) { } else __assert_fail("str != 0", __FILE__, 488, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((str != 0) ? 1 : 0))), __c_stmt_expr({ if (str != 0) { } else __assert_fail("str != 0", __FILE__, 471, __PRETTY_FUNCTION__); }));
   len = AMF3ReadInteger(data, &ref);
   data += len;
   if ((ref & 1) == 0) {
@@ -1147,7 +1139,7 @@ c_fn void AMFProp_Reset(AMFObjectProperty * prop) {
 
 c_fn char * AMF_Encode(AMFObject * obj, char * pBuffer, char * pBufEnd) {
   int i;
-  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
+  if (pBuffer + 4 >= pBufEnd)
     return ((void *)0);
   *pBuffer++ = AMF_OBJECT;
   for (i = 0; i < obj->o_num; i++) {
@@ -1159,7 +1151,7 @@ c_fn char * AMF_Encode(AMFObject * obj, char * pBuffer, char * pBufEnd) {
       pBuffer = res;
     }
   }
-  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 3)
+  if (pBuffer + 3 >= pBufEnd)
     return ((void *)0);
   pBuffer = AMF_EncodeInt24(pBuffer, pBufEnd, AMF_OBJECT_END);
   return pBuffer;
@@ -1167,7 +1159,7 @@ c_fn char * AMF_Encode(AMFObject * obj, char * pBuffer, char * pBufEnd) {
 
 c_fn char * AMF_EncodeEcmaArray(AMFObject * obj, char * pBuffer, char * pBufEnd) {
   int i;
-  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
+  if (pBuffer + 4 >= pBufEnd)
     return ((void *)0);
   *pBuffer++ = AMF_ECMA_ARRAY;
   pBuffer = AMF_EncodeInt32(pBuffer, pBufEnd, obj->o_num);
@@ -1180,7 +1172,7 @@ c_fn char * AMF_EncodeEcmaArray(AMFObject * obj, char * pBuffer, char * pBufEnd)
       pBuffer = res;
     }
   }
-  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 3)
+  if (pBuffer + 3 >= pBufEnd)
     return ((void *)0);
   pBuffer = AMF_EncodeInt24(pBuffer, pBufEnd, AMF_OBJECT_END);
   return pBuffer;
@@ -1188,7 +1180,7 @@ c_fn char * AMF_EncodeEcmaArray(AMFObject * obj, char * pBuffer, char * pBufEnd)
 
 c_fn char * AMF_EncodeArray(AMFObject * obj, char * pBuffer, char * pBufEnd) {
   int i;
-  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
+  if (pBuffer + 4 >= pBufEnd)
     return ((void *)0);
   *pBuffer++ = AMF_STRICT_ARRAY;
   pBuffer = AMF_EncodeInt32(pBuffer, pBufEnd, obj->o_num);
@@ -1387,17 +1379,8 @@ c_fn int AMF_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bDecod
 }
 
 c_fn void AMF_AddProp(AMFObject * obj, const AMFObjectProperty * prop) {
-  if (obj->o_num < 0 || obj->o_num == 2147483647)
-    return;
-  if (!(obj->o_num & 15)) {
-    AMFObjectProperty * props;
-    if (obj->o_num > 2147483647 - 16 || (size_t)(obj->o_num + 16) > (size_t)-1 / (sizeof(AMFObjectProperty)))
-      return;
-    props = realloc(obj->o_props, (size_t)(obj->o_num + 16) * (sizeof(AMFObjectProperty)));
-    if (!props)
-      return;
-    obj->o_props = props;
-  }
+  if (!(obj->o_num & 15))
+    obj->o_props = realloc(obj->o_props, (obj->o_num + 16) * (sizeof(AMFObjectProperty)));
   memcpy(&obj->o_props[obj->o_num++], prop, (sizeof(AMFObjectProperty)));
 }
 
@@ -1415,7 +1398,7 @@ c_fn AMFObjectProperty * AMF_GetProp(AMFObject * obj, const AVal * name, int nIn
   } else {
     int n;
     for (n = 0; n < obj->o_num; n++) {
-      if (obj->o_props[n].p_name.av_len == name->av_len && (name->av_len <= 0 || !memcmp(obj->o_props[n].p_name.av_val, name->av_val, name->av_len)))
+      if (((&obj->o_props[n].p_name)->av_len == (name)->av_len && !memcmp((&obj->o_props[n].p_name)->av_val, (name)->av_val, (&obj->o_props[n].p_name)->av_len)))
         return &obj->o_props[n];
     }
   }
@@ -1442,17 +1425,8 @@ c_fn void AMF_Reset(AMFObject * obj) {
 }
 
 c_fn void AMF3CD_AddProp(AMF3ClassDef * cd, AVal * prop) {
-  if (cd->cd_num < 0 || cd->cd_num == 2147483647)
-    return;
-  if (!(cd->cd_num & 15)) {
-    AVal * props;
-    if (cd->cd_num > 2147483647 - 16 || (size_t)(cd->cd_num + 16) > (size_t)-1 / (sizeof(AVal)))
-      return;
-    props = realloc(cd->cd_props, (size_t)(cd->cd_num + 16) * (sizeof(AVal)));
-    if (!props)
-      return;
-    cd->cd_props = props;
-  }
+  if (!(cd->cd_num & 15))
+    cd->cd_props = realloc(cd->cd_props, (cd->cd_num + 16) * (sizeof(AVal)));
   cd->cd_props[cd->cd_num++] = *prop;
 }
 

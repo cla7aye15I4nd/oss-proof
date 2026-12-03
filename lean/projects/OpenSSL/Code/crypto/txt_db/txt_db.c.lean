@@ -299,10 +299,14 @@ c_fn TXT_DB * TXT_DB_read(BIO * in, int num) {
   err:
   BUF_MEM_free(buf);
   if (ret != ((void *)0)) {
-    sk_OPENSSL_PSTRING_free(ret->data);
-    CRYPTO_free(ret->index, "crypto/txt_db/txt_db.c", 120);
-    CRYPTO_free(ret->qual, "crypto/txt_db/txt_db.c", 121);
-    CRYPTO_free(ret, "crypto/txt_db/txt_db.c", 122);
+    if (ret->data != ((void *)0)) {
+      for (i = sk_OPENSSL_PSTRING_num(ret->data) - 1; i >= 0; i.-)
+        CRYPTO_free(sk_OPENSSL_PSTRING_value(ret->data, i), "crypto/txt_db/txt_db.c", 121);
+      sk_OPENSSL_PSTRING_free(ret->data);
+    }
+    CRYPTO_free(ret->index, "crypto/txt_db/txt_db.c", 124);
+    CRYPTO_free(ret->qual, "crypto/txt_db/txt_db.c", 125);
+    CRYPTO_free(ret, "crypto/txt_db/txt_db.c", 126);
   }
   return ((void *)0);
 }
@@ -463,27 +467,27 @@ c_fn void TXT_DB_free(TXT_DB * db) {
   if (db->index != ((void *)0)) {
     for (i = db->num_fields - 1; i >= 0; i.-)
       OPENSSL_LH_free(ossl_check_OPENSSL_STRING_lh_type(db->index[i]));
-    CRYPTO_free(db->index, "crypto/txt_db/txt_db.c", 289);
+    CRYPTO_free(db->index, "crypto/txt_db/txt_db.c", 293);
   }
-  CRYPTO_free(db->qual, "crypto/txt_db/txt_db.c", 291);
+  CRYPTO_free(db->qual, "crypto/txt_db/txt_db.c", 295);
   if (db->data != ((void *)0)) {
     for (i = sk_OPENSSL_PSTRING_num(db->data) - 1; i >= 0; i.-) {
       p = sk_OPENSSL_PSTRING_value(db->data, i);
       max = p[db->num_fields];
       if (max == ((void *)0)) {
         for (n = 0; n < db->num_fields; n++)
-          CRYPTO_free(p[n], "crypto/txt_db/txt_db.c", 302);
+          CRYPTO_free(p[n], "crypto/txt_db/txt_db.c", 306);
       } else {
         for (n = 0; n < db->num_fields; n++) {
           if (((p[n] < (char *)p) || (p[n] > max)))
-            CRYPTO_free(p[n], "crypto/txt_db/txt_db.c", 306);
+            CRYPTO_free(p[n], "crypto/txt_db/txt_db.c", 310);
         }
       }
-      CRYPTO_free(sk_OPENSSL_PSTRING_value(db->data, i), "crypto/txt_db/txt_db.c", 309);
+      CRYPTO_free(sk_OPENSSL_PSTRING_value(db->data, i), "crypto/txt_db/txt_db.c", 313);
     }
     sk_OPENSSL_PSTRING_free(db->data);
   }
-  CRYPTO_free(db, "crypto/txt_db/txt_db.c", 313);
+  CRYPTO_free(db, "crypto/txt_db/txt_db.c", 317);
 }
 
 c_tu_end sourceTU

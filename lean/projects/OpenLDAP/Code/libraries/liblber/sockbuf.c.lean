@@ -567,7 +567,7 @@ c_fn static int sb_rdahead_ctrl(Sockbuf_IO_Desc * sbiod, int opt, void * arg) {
       if (p->buf_size >= *((ber_len_t *)arg)) {
         return 0;
       }
-      return (ber_pvt_sb_grow_buffer(p, *((ber_len_t *)arg)) ? -1 : 1);
+      return (ber_pvt_sb_grow_buffer(p, *((int *)arg)) ? -1 : 1);
     }
   return ((sbiod)->sbiod_next ? ((sbiod)->sbiod_next->sbiod_io->sbi_ctrl((sbiod)->sbiod_next, opt, arg)) : 0);
 }

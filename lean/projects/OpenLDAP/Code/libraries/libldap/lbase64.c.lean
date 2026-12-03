@@ -410,13 +410,10 @@ c_fn int ldap_int_decode_b64_inplace(struct berval * value) {
   char * end;
   char * byte;
   unsigned char nib;
-  if (value == ((void *)0)) {
-    return (-1);
-  }
   if (value->bv_len == 0) {
     return 0;
   }
-  if (value->bv_val == ((void *)0) || (value->bv_len & 3) != 0) {
+  if ((value->bv_len & 3) != 0) {
     return (-1);
   }
   byte = value->bv_val;

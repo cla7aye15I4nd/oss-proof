@@ -306,9 +306,6 @@ c_fn int rewrite_rule_compile(struct rewrite_info * info, struct rewrite_context
   ((void)(sizeof(((context != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (context != ((void *)0)) { } else __assert_fail("context != NULL", "rule.c", 138, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((pattern != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pattern != ((void *)0)) { } else __assert_fail("pattern != NULL", "rule.c", 139, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((result != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (result != ((void *)0)) { } else __assert_fail("result != NULL", "rule.c", 140, __PRETTY_FUNCTION__); }));
-  if (flagstring == ((void *)0)) {
-    flagstring = "";
-  }
   max_passes = info->li_max_passes_per_rule;
   subst = rewrite_subst_compile(info, result);
   if (subst == ((void *)0)) {
@@ -372,7 +369,7 @@ c_fn int rewrite_rule_compile(struct rewrite_info * info, struct rewrite_context
           action->la_type = 5;
         break;
         default:
-          ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", "rule.c", 266, __PRETTY_FUNCTION__); }));
+          ((void)(sizeof(((0) ? 1 : 0))), __c_stmt_expr({ if (0) { } else __assert_fail("0", "rule.c", 263, __PRETTY_FUNCTION__); }));
         }
         action->la_args = (void *)d;
         p = next;
@@ -456,11 +453,11 @@ c_fn int rewrite_rule_apply(struct rewrite_info * info, struct rewrite_op * op, 
   char * string;
   int strcnt = 0;
   struct berval val = { 0, ((void *)0) };
-  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "rule.c", 420, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((op != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (op != ((void *)0)) { } else __assert_fail("op != NULL", "rule.c", 421, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((rule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rule != ((void *)0)) { } else __assert_fail("rule != NULL", "rule.c", 422, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((arg != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (arg != ((void *)0)) { } else __assert_fail("arg != NULL", "rule.c", 423, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((result != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (result != ((void *)0)) { } else __assert_fail("result != NULL", "rule.c", 424, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((info != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (info != ((void *)0)) { } else __assert_fail("info != NULL", "rule.c", 417, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((op != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (op != ((void *)0)) { } else __assert_fail("op != NULL", "rule.c", 418, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((rule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (rule != ((void *)0)) { } else __assert_fail("rule != NULL", "rule.c", 419, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((arg != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (arg != ((void *)0)) { } else __assert_fail("arg != NULL", "rule.c", 420, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((result != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (result != ((void *)0)) { } else __assert_fail("result != NULL", "rule.c", 421, __PRETTY_FUNCTION__); }));
   *result = ((void *)0);
   string = (char *)arg;
   recurse:
@@ -498,8 +495,8 @@ c_fn int rewrite_rule_apply(struct rewrite_info * info, struct rewrite_op * op, 
 
 c_fn int rewrite_rule_destroy(struct rewrite_rule * * prule) {
   struct rewrite_rule * rule;
-  ((void)(sizeof(((prule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (prule != ((void *)0)) { } else __assert_fail("prule != NULL", "rule.c", 485, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*prule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*prule != ((void *)0)) { } else __assert_fail("*prule != NULL", "rule.c", 486, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((prule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (prule != ((void *)0)) { } else __assert_fail("prule != NULL", "rule.c", 482, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*prule != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*prule != ((void *)0)) { } else __assert_fail("*prule != NULL", "rule.c", 483, __PRETTY_FUNCTION__); }));
   rule = *prule;
   if (rule->lr_pattern) {
     ber_memfree(rule->lr_pattern);

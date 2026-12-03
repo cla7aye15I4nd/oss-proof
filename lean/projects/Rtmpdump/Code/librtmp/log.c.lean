@@ -89,7 +89,7 @@ c_fn void RTMP_Log(int level, const char *format, ...)
 {
   va_list args;
 
-  if (level > RTMP_debuglevel || !cb)
+  if (level > RTMP_debuglevel)
     return;
 
   va_start(args, format);
@@ -104,7 +104,7 @@ c_fn void RTMP_LogHex(int level, const uint8_t *data, unsigned long len)
   unsigned long i;
   char line[50], *ptr;
 
-  if (level > RTMP_debuglevel || !cb)
+  if (level > RTMP_debuglevel)
     return;
 
   ptr = line;

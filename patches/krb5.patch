@@ -1,7 +1,7 @@
-From 6ce2366a4176667a8955af38bf17bbdbeaf9780b Mon Sep 17 00:00:00 2001
+From 444789381d89d9ccdc21378308172214e26fb6e6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:14:15 -0800
-Subject: [PATCH 01/22] libkrad/attrset: fix size_t underflow heap overflow in
+Subject: [PATCH 01/28] libkrad/attrset: fix size_t underflow heap overflow in
  append_attr and short attribute underflow in kr_attrset_decode
 
 In append_attr(), the capacity check (attrlen > MAX_ATTRSETSIZE - *i - 2)
@@ -51,10 +51,10 @@ index d52622f..daedac9 100644
 2.53.0
 
 
-From 54bd2b3a94fe5fe342df89bfcd3862bd80602f6a Mon Sep 17 00:00:00 2001
+From dcc5c25b8880f772b99c82cdfdab0a6db66f81a3 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:14:41 -0800
-Subject: [PATCH 02/22] libkdb5: fix heap buffer over-reads and uint16
+Subject: [PATCH 02/28] libkdb5: fix heap buffer over-reads and uint16
  wraparound writes in mkey_aux and actkvno helpers
 
 In krb5_dbe_lookup_mkey_aux(), the 2-byte version was decoded before checking
@@ -194,10 +194,10 @@ index 91638b5..80a6ec3 100644
 2.53.0
 
 
-From 25a200532764d6b09b894e65200c361593edba4f Mon Sep 17 00:00:00 2001
+From a50d4c75156348f64d2090f423cd42960816575e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:15:08 -0800
-Subject: [PATCH 03/22] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
+Subject: [PATCH 03/28] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
  import_name and NULL deref, dangling pointer, and error leaks in
  gss_import_sec_context
 
@@ -313,10 +313,10 @@ index 0c18f37..6d2c03d 100644
 2.53.0
 
 
-From 74e43bb404a072f3bcacc403fd6445ee3c211a0c Mon Sep 17 00:00:00 2001
+From 53d7273535c944a83f366a874487e6df9ce9745d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:05:57 -0800
-Subject: [PATCH 04/22] libgssapi/generic: fix signed shift UB in
+Subject: [PATCH 04/28] libgssapi/generic: fix signed shift UB in
  generic_gss_oid_decompose and infinite loop in generic_gss_oid_compose
 
 In generic_gss_oid_decompose(), (*suffix << 7) shifted signed int into or past the sign bit on 5-byte DER OID suffixes (reachable via gss_inquire_sec_context_by_oid() with prefix-matched OIDs). In generic_gss_oid_compose(), negative suffix values looped forever under arithmetic right shift (reachable via gsskrb5_extract_authz_data_from_sec_context() with negative ad_type or gss_krb5_export_lucid_sec_context() with version >= 0x80000000).
@@ -376,10 +376,10 @@ index 0d65a95..5e945d1 100644
 2.53.0
 
 
-From 52e675e24e0dedad9a59bdb2d8c0e95580fc8f4f Mon Sep 17 00:00:00 2001
+From a21015c8e336a1db8c75b46b3188001939fa7c7d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:05:57 -0800
-Subject: [PATCH 05/22] libgssrpc: fix shift/negation UB in
+Subject: [PATCH 05/28] libgssrpc: fix shift/negation UB in
  svcauth_gss_check_call and incompatible fn-ptr call in gssrpc__svcauth_gss
 
 In svcauth_gss_check_call(), checking the replay window evaluated (1 << offset) in signed int for offset == 31 (< gd->win == 32), triggering signed shift overflow. When gc_seq > seqlast, evaluating (0 - offset) overflows signed int for gc_seq == MAXSEQ (0x80000000) and gd->seqmask <<= (0 - offset) triggers shift-exponent >= 32 UB (failing to clear the replay bitmap on x86-64 when the jump is a multiple of 32).
@@ -457,10 +457,10 @@ index 977c219..7a89bec 100644
 2.53.0
 
 
-From f150d7316abe380ca1e668addc7c8bdfe29bcc85 Mon Sep 17 00:00:00 2001
+From 80f0e9d334770adcec3ec0c40b1c8d6accfee5e0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:05:57 -0800
-Subject: [PATCH 06/22] libkrb5/profile: fix caller buffer leak in
+Subject: [PATCH 06/28] libkrb5/profile: fix caller buffer leak in
  krb5_unparse_name_ext and NULL deref in profile_flush_to_buffer
 
 In k5_unparse_name(), the buffer reuse branch for krb5_unparse_name_ext() and krb5_unparse_name_flags_ext() tested if (*name && (*size < totalsize)) and allocated a brand-new buffer in the else branch even when *name was non-NULL and already large enough (*size >= totalsize), unconditionally overwriting and leaking the caller's existing buffer. In addition, a failed realloc() lost the original pointer without freeing it.
@@ -516,10 +516,10 @@ index 54ae6e3..8569022 100644
 2.53.0
 
 
-From 3d2ac669737dad7df1b350916ad20e825c1e6564 Mon Sep 17 00:00:00 2001
+From 233b37f13d4c7a530d3412e120e4274f791dc628 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:34:32 -0800
-Subject: [PATCH 07/22] libgssapi_krb5/import_cred: fix JSON type-confusion
+Subject: [PATCH 07/28] libgssapi_krb5/import_cred: fix JSON type-confusion
  heap OOB read and NULL principal derefs
 
 In krb5_gss_import_cred(), array element 1 was passed directly to json_to_kgcred() without verifying K5_JSON_TID_ARRAY, causing an 8-byte heap-buffer-overflow READ in k5_json_array_length() on tokens such as ["K5C1", null] (confirmed by Clang ASan).
@@ -599,10 +599,10 @@ index 0bea5e6..4e2785f 100644
 2.53.0
 
 
-From 1312c75f37c2727bb649f651ee0863e536cb8386 Mon Sep 17 00:00:00 2001
+From 66a2bcc2fbed2436dd50f35bf9cbebf01616f88d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:34:52 -0800
-Subject: [PATCH 08/22] libgssapi_krb5/k5unsealiov: fix NULL key deref and OOB
+Subject: [PATCH 08/28] libgssapi_krb5/k5unsealiov: fix NULL key deref and OOB
  trailer pointer in kg_unseal_stream_iov
 
 In kg_unseal_stream_iov(), handling RFC 1964 token types (KG_TOK_WRAP_MSG, KG_TOK_MIC_MSG, KG_TOK_DEL_CTX) dereferenced ctx->enc->keyblock.enctype without checking ctx->enc == NULL || ctx->seq == NULL. Modern CFX (AES/Camellia) GSS contexts leave ctx->enc and ctx->seq NULL, so passing an RFC 1964 STREAM token to gss_unwrap_iov() triggered an immediate NULL pointer dereference (confirmed by Clang UBSan).
@@ -675,10 +675,10 @@ index de79f30..25738c9 100644
 2.53.0
 
 
-From c8e6ac7131393d8ea19a2dfc043f756000cd6390 Mon Sep 17 00:00:00 2001
+From ccfb9cc74c1d9746fde42e78eea7853d08750d3f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:36:07 -0800
-Subject: [PATCH 09/22] libkrb5/authdata: fix heap OOB read in mspac_attr2type
+Subject: [PATCH 09/28] libkrb5/authdata: fix heap OOB read in mspac_attr2type
  and context leak in k5_internalize_authdata_context
 
 In mspac_attr2type(), length-delimited krb5_data attributes beginning with "urn:mspac:" were passed directly to strtoul() without NUL-termination or length bounds, causing a heap-buffer-overflow READ on non-NUL-terminated buffers (confirmed by Clang ASan via krb5_authdata_set_attribute()).
@@ -743,10 +743,10 @@ index 35b55f3..59cbf2e 100644
 2.53.0
 
 
-From 00bb77fa9bcb7fd578213a3dfaf6ee8d2d843b1b Mon Sep 17 00:00:00 2001
+From 1875e6301368d97745a9e9e4e9d0886c111508b8 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:36:07 -0800
-Subject: [PATCH 10/22] libkrb5/preauth_otp: fix error-path leak in
+Subject: [PATCH 10/28] libkrb5/preauth_otp: fix error-path leak in
  codec_decode_challenge and uninit free in codec_decode_answer
 
 In codec_decode_challenge(), chl->service was allocated via strdup() before decoding tokenInfo, and the error cleanup path freed chl->tokeninfo and chl without freeing chl->service (confirmed by Clang LSan via krb5_responder_otp_get_challenge()).
@@ -795,10 +795,10 @@ index 5b734a3..4ef163f 100644
 2.53.0
 
 
-From 849f9c2725e72822eb7b204c88a73af098e5db23 Mon Sep 17 00:00:00 2001
+From 0052c4245d49c96a08d45dc68320d10f22077622 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:36:27 -0800
-Subject: [PATCH 11/22] libgssrpc: fix 3-arg incompatible fn-ptr call UB in
+Subject: [PATCH 11/28] libgssrpc: fix 3-arg incompatible fn-ptr call UB in
  xdr_rpc_gss_unwrap_data and error-path leaks in xdr_callmsg
 
 In xdr_rpc_gss_unwrap_data(), six calls to xdr_free((xdrproc_t)xdr_rpc_gss_buf, ...) invoked the 3-argument function xdr_rpc_gss_buf(XDR *, gss_buffer_t, u_int) through a 2-argument xdrproc_t function pointer, violating C99 6.3.2.3/8 and passing an uninitialized third argument (confirmed by Clang UBSan function-type-mismatch).
@@ -966,10 +966,10 @@ index 27d298f..4d8f9e2 100644
 2.53.0
 
 
-From d679432d2c0e00aa41836fb9e5e646d9b1ebe658 Mon Sep 17 00:00:00 2001
+From 8be0c126c865abb38104af6a5b8ba42c96a11358 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 12/22] libkrb5support/json: fix heap-use-after-free in
+Subject: [PATCH 12/28] libkrb5support/json: fix heap-use-after-free in
  k5_json_array_set and k5_json_object_set
 
 In k5_json_array_set() and k5_json_object_set(), k5_json_release() was called
@@ -1028,10 +1028,10 @@ index efd6a2d..b507522 100644
 2.53.0
 
 
-From 90de0be514322c3d3f1ce732610662709a8176e4 Mon Sep 17 00:00:00 2001
+From 9dfa8886bf71ff714bee633a50964fa0c2f8ac18 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 13/22] libkrb5/ccache: fix stack-buffer-underflow read in
+Subject: [PATCH 13/28] libkrb5/ccache: fix stack-buffer-underflow read in
  read_primary_file
 
 In read_primary_file(), fgets(buf, sizeof(buf), fp) succeeds when the DIR
@@ -1062,10 +1062,10 @@ index 1da40b5..7bcef4e 100644
 2.53.0
 
 
-From 874176fb67bbfcc72c70cec0538c77851ab77db3 Mon Sep 17 00:00:00 2001
+From bf15bddf75de4ca1fa043969af3d87f4fc7f1709 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:05:57 -0800
-Subject: [PATCH 14/22] libkrb5/asn.1: fix error-path leak in
+Subject: [PATCH 14/28] libkrb5/asn.1: fix error-path leak in
  decode_atype_to_ptr
 
 In decode_atype_to_ptr(), when null_terminate() fails after decode_sequence_of(), free_sequence_of() frees element contents without freeing the outer sequence array ptr; add free(ptr) before returning ret.
@@ -1089,10 +1089,10 @@ index 6336d86..c9cb1f9 100644
 2.53.0
 
 
-From 61fba69b2c3563a26d51bcb3c64dd8dc6eb8efe4 Mon Sep 17 00:00:00 2001
+From 687e4a3f64b06c8d684f8038c38e9685978f71f0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:05:57 -0800
-Subject: [PATCH 15/22] libkrb5/krb: initialize valid flag and check verify
+Subject: [PATCH 15/28] libkrb5/krb: initialize valid flag and check verify
  error in read_krbsafe
 
 In read_krbsafe() (rd_safe.c), krb5_k_verify_checksum() returns an error without setting *valid when an untrusted KRB-SAFE message carries an incompatible keyed checksum type (e.g., AES128 checksum against an AES256 session key). Checking !valid without first checking ret read an uninitialized stack boolean.
@@ -1135,10 +1135,10 @@ index 6e5c97a..dcbdaca 100644
 2.53.0
 
 
-From 7bb1de9821a938649ea71a4fbd1becbbe6ab2fa4 Mon Sep 17 00:00:00 2001
+From 0827730576fae5c7f62098bf7ff087a9ea37c480 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:05:57 -0800
-Subject: [PATCH 16/22] libkrb5/unicode: fix heap OOB read in
+Subject: [PATCH 16/28] libkrb5/unicode: fix heap OOB read in
  krb5int_utf8_normcmp
 
 In krb5int_utf8_normcmp() (src/lib/krb5/unicode/ucstr.c), both UTF-8 decoding loops called krb5int_utf8_to_ucs4(s + i, ...) on length-delimited buffers before checking that KRB5_UTF8_CHARLEN(s + i) fits within the remaining bytes (l - i). A truncated multibyte UTF-8 sequence at the end of a principal component (reachable via krb5_decode_ticket() + krb5_principal_compare_flags() with KRB5_PRINCIPAL_COMPARE_CASEFOLD | KRB5_PRINCIPAL_COMPARE_UTF8) reads past the heap buffer (confirmed by Clang ASan as a 1-byte heap-buffer-overflow READ).
@@ -1187,10 +1187,10 @@ index 0a2e5ab..a1ba3cc 100644
 2.53.0
 
 
-From 1a7809332de476f68a1ec60d27c8cf68a10effd4 Mon Sep 17 00:00:00 2001
+From e389a4ae0b990aba2dc81b7d0db6b79264bdec38 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:36:51 -0800
-Subject: [PATCH 17/22] libkrb5/krb: avoid NULL and before-start pointer
+Subject: [PATCH 17/28] libkrb5/krb: avoid NULL and before-start pointer
  decrement in rtree_hier_realms
 
 In rtree_hier_realms (walk_rtree.c), the reverse loop
@@ -1234,10 +1234,10 @@ index bb5ca08..ef627fe 100644
 2.53.0
 
 
-From 61bd53044ebdd968cfa0261120ceaf3883ca8afe Mon Sep 17 00:00:00 2001
+From 3230255d60810b5d1451387ab630f771357546a0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:36:51 -0800
-Subject: [PATCH 18/22] libkadm5/alt_prof: fix heap-buffer-underflow and leaks
+Subject: [PATCH 18/28] libkadm5/alt_prof: fix heap-buffer-underflow and leaks
  in kadm5_get_config_params
 
 In kadm5_get_config_params (alt_prof.c):
@@ -1296,10 +1296,10 @@ index 4eb840e..a4d3d4d 100644
 2.53.0
 
 
-From 032b07e7e36f61d7da82bd7f3ab4ea4d398aed23 Mon Sep 17 00:00:00 2001
+From 7538ce8bcb59ca1d19e946fac29f8f299d14f65f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:36:51 -0800
-Subject: [PATCH 19/22] libkadm5/logger: fix heap-buffer-underflow in
+Subject: [PATCH 19/28] libkadm5/logger: fix heap-buffer-underflow in
  krb5_klog_init
 
 In krb5_klog_init (logger.c), trimming trailing whitespace with
@@ -1336,10 +1336,10 @@ index e14da53..58b5643 100644
 2.53.0
 
 
-From 87b1b80c5d7f0e2e324df6b18befac8d274f1883 Mon Sep 17 00:00:00 2001
+From 8ac7d999c88c3832c0fba41bae9403bf354f332d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:36:51 -0800
-Subject: [PATCH 20/22] libkrb5/krb: zero-initialize and free prior authentp in
+Subject: [PATCH 20/28] libkrb5/krb: zero-initialize and free prior authentp in
  krb5_mk_req_extended
 
 In krb5_mk_req_extended (mk_req_ext.c):
@@ -1379,10 +1379,10 @@ index 3eae2e7..aa88860 100644
 2.53.0
 
 
-From 8d819e0275a20bc0656cb8a95ffe3b006b8ee426 Mon Sep 17 00:00:00 2001
+From 9e91ab6c029e3f1cb834f2e4011c9139f0b7d4f6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:36:51 -0800
-Subject: [PATCH 21/22] libkrb5/krb: free prior auth_context fields on retry in
+Subject: [PATCH 21/28] libkrb5/krb: free prior auth_context fields on retry in
  rd_req_decoded_opt
 
 In rd_req_decoded_opt and decrypt_authenticator (rd_req_dec.c), if an initial
@@ -1454,10 +1454,10 @@ index f37a360..111ba6b 100644
 2.53.0
 
 
-From 983476208e46306c49f68123a958bb44db98c425 Mon Sep 17 00:00:00 2001
+From 9d5f1759fa483cd75c476c82762a7d186f840156 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:36:51 -0800
-Subject: [PATCH 22/22] libgssapi/mechglue: validate sasl_mech_name and mech in
+Subject: [PATCH 22/28] libgssapi/mechglue: validate sasl_mech_name and mech in
  gss_inquire_mech_for_saslname
 
 In gss_inquire_mech_for_saslname (g_saslname.c), `sasl_mech_name` was not
@@ -1496,6 +1496,565 @@ index 2be0c8a..a4c7478 100644
              sasl_mech_name->length == OID_SASL_NAME_LENGTH &&
              oidToSaslName(&tmpMinor, &mechSet->elements[i],
                            mappedName) == GSS_S_COMPLETE &&
+-- 
+2.53.0
+
+
+From 12fa9ca1a7a5c03b5dc641161224a5b0db6ff240 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:48:29 -0800
+Subject: [PATCH 23/28] libgssapi/generic: guard shift count >= 64 in
+ g_seqstate_check
+
+In g_seqstate_check (util_seqstate.c), advancing state->recvmap computed
+`state->recvmap << (offset + 1)` whenever `rel_seqnum >= state->next`.
+If 63 or more GSS-API per-message tokens are dropped or skipped
+(`offset >= 63`), `offset + 1` is at least 64, which is undefined behavior
+for a 64-bit shift (C99 6.5.7p3) and wraps mod 64 on x86-64, corrupting
+the replay-detection bitmap so later unsequenced packets are misclassified
+as duplicates.
+
+Reset `state->recvmap = 1` when `offset >= 63` since all prior bits are
+shifted out of the 64-bit window.
+---
+ src/lib/gssapi/generic/util_seqstate.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/gssapi/generic/util_seqstate.c b/src/lib/gssapi/generic/util_seqstate.c
+index a0bc2cc..6b0c33a 100644
+--- a/src/lib/gssapi/generic/util_seqstate.c
++++ b/src/lib/gssapi/generic/util_seqstate.c
+@@ -95,7 +95,10 @@ g_seqstate_check(g_seqnum_state state, uint64_t seqnum)
+         /* seqnum is the expected sequence number or in the future.  Update the
+          * received bitmap and expected next sequence number. */
+         offset = rel_seqnum - state->next;
+-        state->recvmap = (state->recvmap << (offset + 1)) | 1;
++        if (offset >= 63)
++            state->recvmap = 1;
++        else
++            state->recvmap = (state->recvmap << (offset + 1)) | 1;
+         state->next = (rel_seqnum + 1) & state->seqmask;
+ 
+         return (offset > 0 && state->do_sequence) ? GSS_S_GAP_TOKEN :
+-- 
+2.53.0
+
+
+From d099270ad83ab8693f301775a80413fd194b262e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:48:29 -0800
+Subject: [PATCH 24/28] libgssapi/mechglue: fix DER length and empty-token leak
+ in token encapsulation
+
+gss_encapsulate_token computed the output buffer size by calling
+`g_token_size(token_oid, input_token->length) - 2`. Because g_token_size
+includes a 2-byte TOK_ID inside the outer DER length, subtracting 2 gives
+a size 1 byte too large whenever adding 2 crosses a DER length-of-length
+boundary (e.g. 115-116 byte payloads with the Kerberos 5 OID), triggering
+`assert(buf.len == tokenSize)` (or leaving an uninitialized trailing byte
+and producing tokens rejected by gss_decapsulate_token under NDEBUG).
+
+In addition, gss_decapsulate_token called `gssalloc_malloc(0)` on valid
+0-length encapsulated payloads, setting a non-NULL heap pointer with
+`length == 0` that `gss_release_buffer` refuses to free, deterministically
+leaking heap memory.
+
+Compute the exact outer DER length directly via `k5_der_value_len` with
+overflow checks, and return `{ 0, NULL }` in `gss_decapsulate_token`
+when `in.len == 0`.
+---
+ src/lib/gssapi/mechglue/g_decapsulate_token.c |  6 ++++++
+ src/lib/gssapi/mechglue/g_encapsulate_token.c | 11 ++++++-----
+ 2 files changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/src/lib/gssapi/mechglue/g_decapsulate_token.c b/src/lib/gssapi/mechglue/g_decapsulate_token.c
+index 0b73463..0558345 100644
+--- a/src/lib/gssapi/mechglue/g_decapsulate_token.c
++++ b/src/lib/gssapi/mechglue/g_decapsulate_token.c
+@@ -49,6 +49,12 @@ gss_decapsulate_token(gss_const_buffer_t input_token,
+     if (!g_verify_token_header(&in, token_oid))
+         return GSS_S_DEFECTIVE_TOKEN;
+ 
++    if (in.len == 0) {
++        output_token->value = NULL;
++        output_token->length = 0;
++        return GSS_S_COMPLETE;
++    }
++
+     output_token->value = gssalloc_malloc(in.len);
+     if (output_token->value == NULL)
+         return GSS_S_FAILURE;
+diff --git a/src/lib/gssapi/mechglue/g_encapsulate_token.c b/src/lib/gssapi/mechglue/g_encapsulate_token.c
+index 1ccd3cd..fc4f95d 100644
+--- a/src/lib/gssapi/mechglue/g_encapsulate_token.c
++++ b/src/lib/gssapi/mechglue/g_encapsulate_token.c
+@@ -31,13 +31,14 @@
+  */
+ 
+ #include "mglueP.h"
++#include "k5-der.h"
+ 
+ OM_uint32 KRB5_CALLCONV
+ gss_encapsulate_token(gss_const_buffer_t input_token,
+                       gss_const_OID token_oid,
+                       gss_buffer_t output_token)
+ {
+-    unsigned int tokenSize;
++    size_t mech_der_len, tokenSize;
+     struct k5buf buf;
+ 
+     if (input_token == GSS_C_NO_BUFFER || token_oid == GSS_C_NO_OID)
+@@ -46,10 +47,10 @@ gss_encapsulate_token(gss_const_buffer_t input_token,
+     if (output_token == GSS_C_NO_BUFFER)
+         return GSS_S_CALL_INACCESSIBLE_WRITE;
+ 
+-    tokenSize = g_token_size(token_oid, input_token->length);
+-
+-    assert(tokenSize > 2);
+-    tokenSize -= 2; /* TOK_ID */
++    mech_der_len = k5_der_value_len(token_oid->length);
++    if (input_token->length > SIZE_MAX - mech_der_len - 16)
++        return GSS_S_FAILURE;
++    tokenSize = k5_der_value_len(mech_der_len + input_token->length);
+ 
+     output_token->value = gssalloc_malloc(tokenSize);
+     if (output_token->value == NULL)
+-- 
+2.53.0
+
+
+From 79a9bf667e452b49bf87136acb7431cd58bc4b0f Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:48:29 -0800
+Subject: [PATCH 25/28] libgssapi/krb5: avoid OOB read on type_id in naming
+ extension map/release
+
+krb5_gss_map_name_to_any and krb5_gss_release_any_name_mapping read
+`((char *)type_id->value)[type_id->length]` to check for NUL termination.
+Per RFC 2744 / RFC 6680, `gss_buffer_t` is length-delimited and need not
+be NUL-terminated; indexing at `type_id->length` causes a 1-byte
+heap-buffer-overflow read on exact-sized buffers and a NULL dereference
+on `GSS_C_EMPTY_BUFFER`.
+
+Reject empty, NULL, or embedded-NUL `type_id` buffers and copy via
+`k5memdup0` before calling `krb5_authdata_{export,free}_internal`.
+---
+ src/lib/gssapi/krb5/naming_exts.c | 24 ++++++++++++++++++++----
+ 1 file changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/gssapi/krb5/naming_exts.c b/src/lib/gssapi/krb5/naming_exts.c
+index 0fcfbb7..5943ace 100644
+--- a/src/lib/gssapi/krb5/naming_exts.c
++++ b/src/lib/gssapi/krb5/naming_exts.c
+@@ -507,18 +507,26 @@ krb5_gss_map_name_to_any(OM_uint32 *minor_status,
+         }
+     }
+ 
+-    kmodule = (char *)type_id->value;
+-    if (kmodule[type_id->length] != '\0') {
++    if (type_id->length == 0 || type_id->value == NULL ||
++        memchr(type_id->value, '\0', type_id->length) != NULL) {
+         k5_mutex_unlock(&kname->lock);
+         krb5_free_context(context);
+         return GSS_S_UNAVAILABLE;
+     }
+ 
++    kmodule = k5memdup0(type_id->value, type_id->length, &code);
++    if (kmodule == NULL) {
++        k5_mutex_unlock(&kname->lock);
++        krb5_free_context(context);
++        return kg_map_name_error(minor_status, code);
++    }
++
+     code = krb5_authdata_export_internal(context,
+                                          kname->ad_context,
+                                          authenticated,
+                                          kmodule,
+                                          (void **)output);
++    free(kmodule);
+ 
+     k5_mutex_unlock(&kname->lock);
+     krb5_free_context(context);
+@@ -558,17 +566,25 @@ krb5_gss_release_any_name_mapping(OM_uint32 *minor_status,
+         }
+     }
+ 
+-    kmodule = (char *)type_id->value;
+-    if (kmodule[type_id->length] != '\0') {
++    if (type_id->length == 0 || type_id->value == NULL ||
++        memchr(type_id->value, '\0', type_id->length) != NULL) {
+         k5_mutex_unlock(&kname->lock);
+         krb5_free_context(context);
+         return GSS_S_UNAVAILABLE;
+     }
+ 
++    kmodule = k5memdup0(type_id->value, type_id->length, &code);
++    if (kmodule == NULL) {
++        k5_mutex_unlock(&kname->lock);
++        krb5_free_context(context);
++        return kg_map_name_error(minor_status, code);
++    }
++
+     code = krb5_authdata_free_internal(context,
+                                        kname->ad_context,
+                                        kmodule,
+                                        *input);
++    free(kmodule);
+     if (code == 0)
+         *input = NULL;
+ 
+-- 
+2.53.0
+
+
+From aa1529b68de0bab558ae6b0cef0f950f273b47c8 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:48:29 -0800
+Subject: [PATCH 26/28] libgssrpc: free UDP reply cache on destroy and validate
+ cache size
+
+svcudp_destroy never freed `su->su_cache`, deterministically leaking
+`struct udp_cache`, `uc_entries`, `uc_fifo`, and all cached
+`cache_node` entries and reply buffers whenever `svcudp_enablecache` was
+enabled on a UDP transport.
+
+In addition, `svcudp_enablecache` accepted `size == 0` (causing division
+by zero in `CACHE_LOC` on the first request), allowed integer overflow
+in `size * SPARSENESS * sizeof(cache_ptr)` and `BZERO`, and leaked
+partial allocations on OOM.
+
+Add `cache_destroy` called from `svcudp_destroy`, reject invalid sizes
+(`size == 0` or overflow), and free partial allocations on failure.
+---
+ src/lib/rpc/svc_udp.c | 38 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+
+diff --git a/src/lib/rpc/svc_udp.c b/src/lib/rpc/svc_udp.c
+index 3aff277..3bcb936 100644
+--- a/src/lib/rpc/svc_udp.c
++++ b/src/lib/rpc/svc_udp.c
+@@ -70,6 +70,7 @@ static void		svcudp_destroy(SVCXPRT *);
+ 
+ static void cache_set(SVCXPRT *, uint32_t);
+ static int cache_get(SVCXPRT *, struct rpc_msg *, char **, uint32_t *);
++static void cache_destroy(SVCXPRT *);
+ 
+ static struct xp_ops svcudp_op = {
+ 	svcudp_recv,
+@@ -326,6 +327,7 @@ svcudp_destroy(SVCXPRT *xprt)
+ 		xprt->xp_auth = NULL;
+ 	}
+ 	XDR_DESTROY(&(su->su_xdrs));
++	cache_destroy(xprt);
+ 	mem_free(rpc_buffer(xprt), su->su_iosz);
+ 	mem_free((caddr_t)su, sizeof(struct svcudp_data));
+ 	mem_free((caddr_t)xprt, sizeof(SVCXPRT));
+@@ -411,6 +413,10 @@ svcudp_enablecache(
+ 	struct svcudp_data *su = su_data(transp);
+ 	struct udp_cache *uc;
+ 
++	if (size == 0 || size > INT_MAX / (SPARSENESS * sizeof(cache_ptr))) {
++		CACHE_PERROR("enablecache: invalid cache size");
++		return(0);
++	}
+ 	if (su->su_cache != NULL) {
+ 		CACHE_PERROR("enablecache: cache already enabled");
+ 		return(0);
+@@ -425,12 +431,16 @@ svcudp_enablecache(
+ 	uc->uc_entries = ALLOC(cache_ptr, size * SPARSENESS);
+ 	if (uc->uc_entries == NULL) {
+ 		CACHE_PERROR("enablecache: could not allocate cache data");
++		mem_free((caddr_t)uc, sizeof(struct udp_cache));
+ 		return(0);
+ 	}
+ 	BZERO(uc->uc_entries, cache_ptr, size * SPARSENESS);
+ 	uc->uc_fifo = ALLOC(cache_ptr, size);
+ 	if (uc->uc_fifo == NULL) {
+ 		CACHE_PERROR("enablecache: could not allocate cache fifo");
++		mem_free((caddr_t)uc->uc_entries,
++			 sizeof(cache_ptr) * size * SPARSENESS);
++		mem_free((caddr_t)uc, sizeof(struct udp_cache));
+ 		return(0);
+ 	}
+ 	BZERO(uc->uc_fifo, cache_ptr, size);
+@@ -438,6 +448,34 @@ svcudp_enablecache(
+ 	return(1);
+ }
+ 
++static void
++cache_destroy(SVCXPRT *xprt)
++{
++	struct svcudp_data *su = su_data(xprt);
++	struct udp_cache *uc = (struct udp_cache *) su->su_cache;
++	uint32_t i;
++
++	if (uc == NULL)
++		return;
++	if (uc->uc_fifo != NULL) {
++		for (i = 0; i < uc->uc_size; i++) {
++			if (uc->uc_fifo[i] != NULL) {
++				mem_free(uc->uc_fifo[i]->cache_reply,
++					 su->su_iosz);
++				mem_free((caddr_t)uc->uc_fifo[i],
++					 sizeof(struct cache_node));
++			}
++		}
++		mem_free((caddr_t)uc->uc_fifo,
++			 sizeof(cache_ptr) * uc->uc_size);
++	}
++	if (uc->uc_entries != NULL)
++		mem_free((caddr_t)uc->uc_entries,
++			 sizeof(cache_ptr) * uc->uc_size * SPARSENESS);
++	mem_free((caddr_t)uc, sizeof(struct udp_cache));
++	su->su_cache = NULL;
++}
++
+ 
+ /*
+  * Set an entry in the cache
+-- 
+2.53.0
+
+
+From de75a8fbc44f70873692e073921cf5c4015ae141 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:48:29 -0800
+Subject: [PATCH 27/28] libgssrpc: avoid misaligned accesses and sign-extend in
+ xdr_rec
+
+On valid RFC 5531 record-marked streams with non-4-byte-multiple fragment
+lengths (or after odd-length raw XDR_PUTBYTES), `in_finger`,
+`out_finger`, and `frag_header` can be misaligned, causing undefined
+behavior when dereferenced as `int32_t *` / `uint32_t *` in
+`xdrrec_getlong`, `xdrrec_putlong`, `xdrrec_endofrecord`, and
+`flush_out`. The fast path in `xdrrec_getlong` also omitted the
+`(int32_t)` sign extension present in the slow path, and `xdrrec_create`
+leaked `rstrm` if buffer allocation failed.
+
+Store `frag_header` as `caddr_t`, use `memcpy` for 32-bit header/word
+loads and stores, sign-extend in `xdrrec_getlong`, require 4-byte
+alignment in `xdrrec_inline`, and free `rstrm` on OOM.
+---
+ src/lib/rpc/xdr_rec.c | 35 ++++++++++++++++++++---------------
+ 1 file changed, 20 insertions(+), 15 deletions(-)
+
+diff --git a/src/lib/rpc/xdr_rec.c b/src/lib/rpc/xdr_rec.c
+index 1852540..974b88e 100644
+--- a/src/lib/rpc/xdr_rec.c
++++ b/src/lib/rpc/xdr_rec.c
+@@ -103,7 +103,7 @@ typedef struct rec_strm {
+ 	caddr_t out_base;	/* output buffer (points to frag header) */
+ 	caddr_t out_finger;	/* next output position */
+ 	caddr_t out_boundry;	/* data cannot up to this address */
+-	uint32_t *frag_header;	/* beginning of curren fragment */
++	caddr_t frag_header;	/* beginning of curren fragment */
+ 	bool_t frag_sent;	/* true if buffer sent in middle of record */
+ 	/*
+ 	 * in-coming bits
+@@ -164,6 +164,7 @@ xdrrec_create(
+ 	rstrm->the_buffer = mem_alloc(sendsize + recvsize + BYTES_PER_XDR_UNIT);
+ 	if (rstrm->the_buffer == NULL) {
+ 		(void)fprintf(stderr, "xdrrec_create: out of memory\n");
++		mem_free((caddr_t)rstrm, sizeof(RECSTREAM));
+ 		return;
+ 	}
+ 	for (rstrm->out_base = rstrm->the_buffer;
+@@ -180,7 +181,7 @@ xdrrec_create(
+ 	rstrm->readit = readit;
+ 	rstrm->writeit = writeit;
+ 	rstrm->out_finger = rstrm->out_boundry = rstrm->out_base;
+-	rstrm->frag_header = (uint32_t *)(void *)rstrm->out_base;
++	rstrm->frag_header = rstrm->out_base;
+ 	rstrm->out_finger += BYTES_PER_XDR_UNIT;
+ 	rstrm->out_boundry += sendsize;
+ 	rstrm->frag_sent = FALSE;
+@@ -201,14 +202,14 @@ static bool_t
+ xdrrec_getlong(XDR *xdrs, long *lp)
+ {
+ 	RECSTREAM *rstrm = xdrs->x_private;
+-	int32_t *buflp = (void *)(rstrm->in_finger);
+ 	uint32_t mylong;
+ 
+ 	/* first try the inline, fast case */
+ 	if ((rstrm->fbtbc >= BYTES_PER_XDR_UNIT) &&
+-		(((long)rstrm->in_boundry - (long)buflp) >=
++		(((long)rstrm->in_boundry - (long)rstrm->in_finger) >=
+ 		 BYTES_PER_XDR_UNIT)) {
+-		*lp = (long)ntohl((uint32_t)(*buflp));
++		memcpy(&mylong, rstrm->in_finger, BYTES_PER_XDR_UNIT);
++		*lp = (long)(int32_t)ntohl(mylong);
+ 		rstrm->fbtbc -= BYTES_PER_XDR_UNIT;
+ 		rstrm->in_finger += BYTES_PER_XDR_UNIT;
+ 	} else {
+@@ -224,7 +225,7 @@ static bool_t
+ xdrrec_putlong(XDR *xdrs, long *lp)
+ {
+ 	RECSTREAM *rstrm = xdrs->x_private;
+-	int32_t *dest_lp = (void *)(rstrm->out_finger);
++	uint32_t mylong;
+ 
+ 	if (rstrm->out_boundry - rstrm->out_finger < BYTES_PER_XDR_UNIT) {
+ 		/*
+@@ -234,10 +235,10 @@ xdrrec_putlong(XDR *xdrs, long *lp)
+ 		rstrm->frag_sent = TRUE;
+ 		if (! flush_out(rstrm, FALSE))
+ 			return (FALSE);
+-		dest_lp = ((int32_t *)(void *)(rstrm->out_finger));
+ 	}
++	mylong = htonl((uint32_t)(*lp));
++	memcpy(rstrm->out_finger, &mylong, BYTES_PER_XDR_UNIT);
+ 	rstrm->out_finger += BYTES_PER_XDR_UNIT;
+-	*dest_lp = (int32_t)htonl((uint32_t)(*lp));
+ 	return (TRUE);
+ }
+ 
+@@ -363,7 +364,8 @@ xdrrec_inline(XDR *xdrs, int len)
+ 	switch (xdrs->x_op) {
+ 
+ 	case XDR_ENCODE:
+-		if (len <= (rstrm->out_boundry - rstrm->out_finger)) {
++		if (len <= (rstrm->out_boundry - rstrm->out_finger) &&
++		    ((uintptr_t)rstrm->out_finger % BYTES_PER_XDR_UNIT) == 0) {
+ 			buf = (rpc_inline_t *)(void *) rstrm->out_finger;
+ 			rstrm->out_finger += len;
+ 		}
+@@ -371,7 +373,8 @@ xdrrec_inline(XDR *xdrs, int len)
+ 
+ 	case XDR_DECODE:
+ 		if ((len <= rstrm->fbtbc) &&
+-			(len <= (rstrm->in_boundry - rstrm->in_finger))) {
++			(len <= (rstrm->in_boundry - rstrm->in_finger)) &&
++			((uintptr_t)rstrm->in_finger % BYTES_PER_XDR_UNIT) == 0) {
+ 			buf = (rpc_inline_t *)(void *) rstrm->in_finger;
+ 			rstrm->fbtbc -= len;
+ 			rstrm->in_finger += len;
+@@ -451,7 +454,7 @@ bool_t
+ xdrrec_endofrecord(XDR *xdrs, bool_t sendnow)
+ {
+ 	RECSTREAM *rstrm = xdrs->x_private;
+-	uint32_t len;  /* fragment length */
++	uint32_t len, hdr;  /* fragment length and header */
+ 
+ 	if (sendnow || rstrm->frag_sent ||
+ 		((long)rstrm->out_finger + BYTES_PER_XDR_UNIT >=
+@@ -461,8 +464,9 @@ xdrrec_endofrecord(XDR *xdrs, bool_t sendnow)
+ 	}
+ 	len = (long)(rstrm->out_finger) - (long)(rstrm->frag_header) -
+ 	   BYTES_PER_XDR_UNIT;
+-	*(rstrm->frag_header) = htonl((uint32_t)len | LAST_FRAG);
+-	rstrm->frag_header = (uint32_t *)(void *)rstrm->out_finger;
++	hdr = htonl((uint32_t)len | LAST_FRAG);
++	memcpy(rstrm->frag_header, &hdr, sizeof(hdr));
++	rstrm->frag_header = rstrm->out_finger;
+ 	rstrm->out_finger += BYTES_PER_XDR_UNIT;
+ 	return (TRUE);
+ }
+@@ -477,13 +481,14 @@ flush_out(RECSTREAM *rstrm, bool_t eor)
+ 	uint32_t eormask = (eor == TRUE) ? LAST_FRAG : 0;
+ 	uint32_t len = (u_long)(rstrm->out_finger) -
+ 		(u_long)(rstrm->frag_header) - BYTES_PER_XDR_UNIT;
++	uint32_t hdr = htonl(len | eormask);
+ 
+-	*(rstrm->frag_header) = htonl(len | eormask);
++	memcpy(rstrm->frag_header, &hdr, sizeof(hdr));
+ 	len = (u_long)(rstrm->out_finger) - (u_long)(rstrm->out_base);
+ 	if ((*(rstrm->writeit))(rstrm->tcp_handle, rstrm->out_base, (int)len)
+ 		!= (int)len)
+ 		return (FALSE);
+-	rstrm->frag_header = (uint32_t *)(void *)rstrm->out_base;
++	rstrm->frag_header = rstrm->out_base;
+ 	rstrm->out_finger = (caddr_t)rstrm->out_base + BYTES_PER_XDR_UNIT;
+ 	return (TRUE);
+ }
+-- 
+2.53.0
+
+
+From 4afbcb97cc46849f977fe3724c08642afa027d32 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 01:48:29 -0800
+Subject: [PATCH 28/28] libgssrpc: avoid misaligned accesses and OOB setpos in
+ xdr_mem
+
+`xdrmem_create` accepts any `caddr_t` (`char *`) buffer, so callers
+passing an unaligned slice (or following odd-length byte reads/writes)
+trigger misaligned `uint32_t *`/`int32_t *` load/store undefined
+behavior in `xdrmem_getlong` and `xdrmem_putlong`. `xdrmem_setpos`
+also formed an out-of-bounds pointer `x_base + pos` before bounds
+checking.
+
+Use `memcpy` for 32-bit word loads/stores, require 4-byte alignment in
+`xdrmem_inline`, and bounds-check `pos` against the total buffer length
+before computing the new pointer in `xdrmem_setpos`.
+---
+ src/lib/rpc/xdr_mem.c | 21 +++++++++++++--------
+ 1 file changed, 13 insertions(+), 8 deletions(-)
+
+diff --git a/src/lib/rpc/xdr_mem.c b/src/lib/rpc/xdr_mem.c
+index ea8b761..f37fcae 100644
+--- a/src/lib/rpc/xdr_mem.c
++++ b/src/lib/rpc/xdr_mem.c
+@@ -98,12 +98,14 @@ xdrmem_destroy(XDR *xdrs)
+ static bool_t
+ xdrmem_getlong(XDR *xdrs, long *lp)
+ {
++	uint32_t mylong;
+ 
+ 	if (xdrs->x_handy < BYTES_PER_XDR_UNIT)
+ 		return (FALSE);
+ 	else
+ 		xdrs->x_handy -= BYTES_PER_XDR_UNIT;
+-	*lp = (long)(int32_t)ntohl(*((uint32_t *)(xdrs->x_private)));
++	memcpy(&mylong, xdrs->x_private, BYTES_PER_XDR_UNIT);
++	*lp = (long)(int32_t)ntohl(mylong);
+ 	xdrs->x_private = (char *)xdrs->x_private + BYTES_PER_XDR_UNIT;
+ 	return (TRUE);
+ }
+@@ -111,12 +113,14 @@ xdrmem_getlong(XDR *xdrs, long *lp)
+ static bool_t
+ xdrmem_putlong(XDR *xdrs, long *lp)
+ {
++	uint32_t mylong;
+ 
+ 	if (xdrs->x_handy < BYTES_PER_XDR_UNIT)
+ 		return (FALSE);
+ 	else
+ 		xdrs->x_handy -= BYTES_PER_XDR_UNIT;
+-	*(int32_t *)xdrs->x_private = (int32_t)htonl((uint32_t)(*lp));
++	mylong = htonl((uint32_t)(*lp));
++	memcpy(xdrs->x_private, &mylong, BYTES_PER_XDR_UNIT);
+ 	xdrs->x_private = (char *)xdrs->x_private + BYTES_PER_XDR_UNIT;
+ 	return (TRUE);
+ }
+@@ -162,13 +166,13 @@ xdrmem_getpos(XDR *xdrs)
+ static bool_t
+ xdrmem_setpos(XDR *xdrs, u_int pos)
+ {
+-	caddr_t newaddr = xdrs->x_base + pos;
+-	caddr_t lastaddr = (char *)xdrs->x_private + xdrs->x_handy;
++	size_t total = (size_t)((char *)xdrs->x_private -
++				(char *)xdrs->x_base) + (size_t)xdrs->x_handy;
+ 
+-	if ((long)newaddr > (long)lastaddr)
++	if (pos > total)
+ 		return (FALSE);
+-	xdrs->x_private = newaddr;
+-	xdrs->x_handy = (int)((long)lastaddr - (long)newaddr);
++	xdrs->x_private = (char *)xdrs->x_base + pos;
++	xdrs->x_handy = (int)(total - pos);
+ 	return (TRUE);
+ }
+ 
+@@ -177,7 +181,8 @@ xdrmem_inline(XDR *xdrs, int len)
+ {
+ 	rpc_inline_t *buf = 0;
+ 
+-	if (len >= 0 && xdrs->x_handy >= len) {
++	if (len >= 0 && xdrs->x_handy >= len &&
++	    ((uintptr_t)xdrs->x_private % BYTES_PER_XDR_UNIT) == 0) {
+ 		xdrs->x_handy -= len;
+ 		buf = (rpc_inline_t *) xdrs->x_private;
+ 		xdrs->x_private = (char *)xdrs->x_private + len;
 -- 
 2.53.0
 

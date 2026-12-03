@@ -484,29 +484,22 @@ c_fn int EVP_PBE_CipherInit_ex(ASN1_OBJECT * pbe_obj, const char * pass, int pas
     (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 114, __func__), ERR_set_error)(6, 121, "TYPE=%s", obj_tmp);
     goto err;
   }
-  if (pass == ((void *)0)) {
+  if (pass == ((void *)0))
     passlen = 0;
-  } else
-    if (passlen == -1) {
-      size_t plen = strlen(pass);
-      if (plen > 2147483647)
-        goto err;
-      passlen = (int)plen;
-    } else
-      if (passlen < 0) {
-        goto err;
-      }
+  else
+    if (passlen == -1)
+      passlen = (int)strlen(pass);
   if (cipher_nid != -1) {
     cipher = EVP_CIPHER_fetch(libctx, OBJ_nid2sn(cipher_nid), propq);
     if (cipher == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 134, __func__), ERR_set_error)(6, 160, OBJ_nid2sn(cipher_nid));
+      (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 127, __func__), ERR_set_error)(6, 160, OBJ_nid2sn(cipher_nid));
       goto err;
     }
   }
   if (md_nid != -1) {
     md = EVP_MD_fetch(libctx, OBJ_nid2sn(md_nid), propq);
     if (md == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 144, __func__), ERR_set_error)((6), (161), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 137, __func__), ERR_set_error)((6), (161), ((void *)0));
       goto err;
     }
   }
@@ -563,11 +556,11 @@ c_fn int EVP_PBE_alg_add_type(int pbe_type, int pbe_nid, int cipher_nid, int md_
   if (pbe_algs == ((void *)0)) {
     pbe_algs = sk_EVP_PBE_CTL_new(pbe_cmp);
     if (pbe_algs == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 200, __func__), ERR_set_error)((6), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 193, __func__), ERR_set_error)((6), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
-  if ((pbe_tmp = CRYPTO_zalloc((sizeof((*pbe_tmp))), "crypto/evp/evp_pbe.c", 205)) == ((void *)0))
+  if ((pbe_tmp = CRYPTO_zalloc((sizeof((*pbe_tmp))), "crypto/evp/evp_pbe.c", 198)) == ((void *)0))
     goto err;
   pbe_tmp->pbe_type = pbe_type;
   pbe_tmp->pbe_nid = pbe_nid;
@@ -575,12 +568,12 @@ c_fn int EVP_PBE_alg_add_type(int pbe_type, int pbe_nid, int cipher_nid, int md_
   pbe_tmp->md_nid = md_nid;
   pbe_tmp->keygen = keygen;
   if (!sk_EVP_PBE_CTL_push(pbe_algs, pbe_tmp)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 215, __func__), ERR_set_error)((6), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/evp_pbe.c", 208, __func__), ERR_set_error)((6), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   return 1;
   err:
-  CRYPTO_free(pbe_tmp, "crypto/evp/evp_pbe.c", 221);
+  CRYPTO_free(pbe_tmp, "crypto/evp/evp_pbe.c", 214);
   return 0;
 }
 
@@ -632,7 +625,7 @@ c_fn int EVP_PBE_find(int type, int pbe_nid, int * pcnid, int * pmnid, EVP_PBE_K
 }
 
 c_fn static void free_evp_pbe_ctl(EVP_PBE_CTL * pbe) {
-  CRYPTO_free(pbe, "crypto/evp/evp_pbe.c", 284);
+  CRYPTO_free(pbe, "crypto/evp/evp_pbe.c", 277);
 }
 
 c_fn void EVP_PBE_cleanup(void) {

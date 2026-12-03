@@ -165,16 +165,8 @@ c_fn static inline int u32_uctomb(uint32_t * s, ucs4_t uc, ptrdiff_t n) {
 }
 
 c_fn char * u32_conv_to_encoding(const char * tocode, enum iconv_ilseq_handler handler, const uint32_t * src, size_t srclen, size_t * offsets, char * resultbuf, size_t * lengthp) {
-  if (srclen > (size_t)-1 / (sizeof(uint32_t))) {
-    (*__errno_location()) = 12;
-    return ((void *)0);
-  }
   size_t * scaled_offsets;
   if (offsets != ((void *)0) && srclen > 0) {
-    if (srclen > (size_t)-1 / ((sizeof(uint32_t)) * (sizeof(size_t)))) {
-      (*__errno_location()) = 12;
-      return ((void *)0);
-    }
     scaled_offsets = (size_t *)malloc(srclen * (sizeof(uint32_t)) * (sizeof(size_t)));
     if (scaled_offsets == ((void *)0)) {
       (*__errno_location()) = 12;
@@ -191,20 +183,13 @@ c_fn char * u32_conv_to_encoding(const char * tocode, enum iconv_ilseq_handler h
     return ((void *)0);
   }
   if (offsets != ((void *)0)) {
-    size_t i = 0;
-    goto loop_hdr;
-    loop_exit:
-    free(scaled_offsets);
-    goto after_offsets;
-    loop_hdr:
-    for (; ; i++) {
-      if (!(i < srclen))
-        goto loop_exit;
-      offsets[i] = scaled_offsets[i * (sizeof(uint32_t))];
+    {
+      size_t i = 0;
+      for (; i < srclen; i++)
+        offsets[i] = scaled_offsets[i * (sizeof(uint32_t))];
     }
+    free(scaled_offsets);
   }
-  after_offsets:
-  ;
   if (result == ((void *)0)) {
     result = (char *)malloc(1);
     if (result == ((void *)0)) {

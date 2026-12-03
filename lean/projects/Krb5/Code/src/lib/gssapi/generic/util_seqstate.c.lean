@@ -551,7 +551,10 @@ c_fn OM_uint32 gssint_g_seqstate_check(g_seqnum_state state, uint64_t seqnum) {
   rel_seqnum = (seqnum - state->base) & state->seqmask;
   if (rel_seqnum >= state->next) {
     offset = rel_seqnum - state->next;
-    state->recvmap = (state->recvmap << (offset + 1)) | 1;
+    if (offset >= 63)
+      state->recvmap = 1;
+    else
+      state->recvmap = (state->recvmap << (offset + 1)) | 1;
     state->next = (rel_seqnum + 1) & state->seqmask;
     return (offset > 0 && state->do_sequence) ? (1 << (0 + 4)) : 0;
   }

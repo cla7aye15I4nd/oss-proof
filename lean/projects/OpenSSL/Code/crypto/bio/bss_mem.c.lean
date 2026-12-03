@@ -515,7 +515,7 @@ c_fn static int mem_gets(BIO * bp, char * buf, int size) {
   char * p;
   BIO_BUF_MEM * bbm = (BIO_BUF_MEM *)bp->ptr;
   BUF_MEM * bm = bbm->readp;
-  if (buf == ((void *)0) || size <= 0)
+  if (size <= 0)
     return 0;
   if (bp->flags & 512)
     bm = bbm->buf;

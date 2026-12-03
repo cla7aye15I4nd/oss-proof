@@ -524,6 +524,11 @@ c_fn int ldap_parse_session_tracking_control(LDAP * ld, LDAPControl * ctrl, stru
     (id)->bv_len = 0;
     (id)->bv_val = ((void *)0);
   } while (0);
+  if (ctrl->ldctl_value.bv_val == ((void *)0)) {
+    ld->ld_errno = (-4);
+    return ld->ld_errno;
+  }
+  ld->ld_errno = 0;
   ber = ber_init(&ctrl->ldctl_value);
   if (ber == ((void *)0)) {
     ld->ld_errno = (-10);
@@ -545,6 +550,9 @@ c_fn int ldap_parse_session_tracking_control(LDAP * ld, LDAPControl * ctrl, stru
     if (len > 128) {
     }
     tag = ber_scanf(ber, "o", ip);
+    if (tag == ((ber_tag_t)-1)) {
+      goto error;
+    }
   }
   tag = ber_peek_tag(ber, &len);
   if (tag == ((ber_tag_t)-1)) {
@@ -557,6 +565,9 @@ c_fn int ldap_parse_session_tracking_control(LDAP * ld, LDAPControl * ctrl, stru
     if (len > 65536) {
     }
     tag = ber_scanf(ber, "o", name);
+    if (tag == ((ber_tag_t)-1)) {
+      goto error;
+    }
   }
   tag = ber_peek_tag(ber, &len);
   if (tag == ((ber_tag_t)-1)) {
@@ -570,6 +581,9 @@ c_fn int ldap_parse_session_tracking_control(LDAP * ld, LDAPControl * ctrl, stru
     if (len > 1024) {
     }
     tag = ber_scanf(ber, "o", oid);
+    if (tag == ((ber_tag_t)-1)) {
+      goto error;
+    }
   }
   tag = ber_peek_tag(ber, &len);
   if (tag == ((ber_tag_t)-1)) {
@@ -580,6 +594,9 @@ c_fn int ldap_parse_session_tracking_control(LDAP * ld, LDAPControl * ctrl, stru
     tag = ber_skip_tag(ber, &len);
   } else {
     tag = ber_scanf(ber, "o", id);
+    if (tag == ((ber_tag_t)-1)) {
+      goto error;
+    }
   }
   tag = ber_skip_tag(ber, &len);
   if (tag == ((ber_tag_t)-1) && len == 0) {
@@ -589,7 +606,37 @@ c_fn int ldap_parse_session_tracking_control(LDAP * ld, LDAPControl * ctrl, stru
   ;
   (void)ber_free(ber, 1);
   if (tag == ((ber_tag_t)-1)) {
-    return (-4);
+    ld->ld_errno = (-4);
+  }
+  if (ld->ld_errno != 0) {
+    if (ip->bv_val != ((void *)0)) {
+      (ber_memfree_x((ip->bv_val), ((void *)0)));
+      do {
+        (ip)->bv_len = 0;
+        (ip)->bv_val = ((void *)0);
+      } while (0);
+    }
+    if (name->bv_val != ((void *)0)) {
+      (ber_memfree_x((name->bv_val), ((void *)0)));
+      do {
+        (name)->bv_len = 0;
+        (name)->bv_val = ((void *)0);
+      } while (0);
+    }
+    if (oid->bv_val != ((void *)0)) {
+      (ber_memfree_x((oid->bv_val), ((void *)0)));
+      do {
+        (oid)->bv_len = 0;
+        (oid)->bv_val = ((void *)0);
+      } while (0);
+    }
+    if (id->bv_val != ((void *)0)) {
+      (ber_memfree_x((id->bv_val), ((void *)0)));
+      do {
+        (id)->bv_len = 0;
+        (id)->bv_val = ((void *)0);
+      } while (0);
+    }
   }
   return ld->ld_errno;
 }

@@ -923,31 +923,20 @@ c_fn static inline unsigned int FSE_endOfDState(const FSE_DState_t * DStatePtr) 
 }
 
 c_fn size_t FSE_buildCTable_wksp(FSE_CTable * ct, const short * normalizedCounter, unsigned int maxSymbolValue, unsigned int tableLog, void * workSpace, size_t wkspSize) {
-  U32 tableSize;
-  U32 tableMask;
+  const U32 tableSize = 1 << tableLog;
+  const U32 tableMask = tableSize - 1;
   void *const ptr = ct;
   U16 *const tableU16 = ((U16 *)ptr) + 2;
-  void * FSCT;
-  FSE_symbolCompressionTransform * symbolTT;
-  U32 step;
+  void *const FSCT = ((U32 *)ptr) + 1 + (tableLog ? tableSize >> 1 : 1);
+  FSE_symbolCompressionTransform *const symbolTT = (FSE_symbolCompressionTransform *)(FSCT);
+  const U32 step = (((tableSize) >> 1) + ((tableSize) >> 3) + 3);
   const U32 maxSV1 = maxSymbolValue + 1;
   U16 * cumul = (U16 *)workSpace;
-  BYTE * tableSymbol;
-  U32 highThreshold;
+  BYTE *const tableSymbol = (BYTE *)(cumul + (maxSV1 + 1));
+  U32 highThreshold = tableSize - 1;
   ((void)0);
-  if (maxSymbolValue > 255)
-    return ((size_t)-ZSTD_error_maxSymbolValue_tooLarge);
-  if (tableLog > (14 - 2))
-    return ((size_t)-ZSTD_error_tableLog_tooLarge);
   if (((sizeof(unsigned int)) * (((maxSymbolValue + 2) + (1ULL << (tableLog))) / 2 + (sizeof(U64)) / (sizeof(U32)))) > wkspSize)
     return ((size_t)-ZSTD_error_tableLog_tooLarge);
-  tableSize = 1U << tableLog;
-  tableMask = tableSize - 1;
-  FSCT = ((U32 *)ptr) + 1 + (tableLog ? tableSize >> 1 : 1);
-  symbolTT = (FSE_symbolCompressionTransform *)(FSCT);
-  step = (((tableSize) >> 1) + ((tableSize) >> 3) + 3);
-  tableSymbol = (BYTE *)(cumul + (maxSV1 + 1));
-  highThreshold = tableSize - 1;
   tableU16[-2] = (U16)tableLog;
   tableU16[-1] = (U16)maxSymbolValue;
   ((void)0);

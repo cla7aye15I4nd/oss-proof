@@ -842,52 +842,54 @@ c_fn int ossl_cms_RecipientInfo_pwri_crypt(const CMS_ContentInfo * cms, CMS_Reci
   size_t key_alloc_len = 0;
   const CMS_CTX * cms_ctx = ossl_cms_get0_cmsctx(cms);
   ec = ossl_cms_get0_env_enc_content(cms);
+  if (ec == ((void *)0))
+    return 0;
   pwri = ri->d.pwri;
   if (pwri->pass == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 327, __func__), ERR_set_error)((46), (178), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 329, __func__), ERR_set_error)((46), (178), ((void *)0));
     return 0;
   }
   algtmp = pwri->keyEncryptionAlgorithm;
   if (!algtmp || OBJ_obj2nid(algtmp->algorithm) != 893) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 333, __func__), ERR_set_error)((46), (179), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 335, __func__), ERR_set_error)((46), (179), ((void *)0));
     return 0;
   }
   kekalg = ASN1_TYPE_unpack_sequence((X509_ALGOR_it()), algtmp->parameter);
   if (kekalg == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 341, __func__), ERR_set_error)((46), (176), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 343, __func__), ERR_set_error)((46), (176), ((void *)0));
     return 0;
   }
   OBJ_obj2txt(name, (sizeof((name))), kekalg->algorithm, 0);
   kekcipher = EVP_CIPHER_fetch(ossl_cms_ctx_get0_libctx(cms_ctx), name, ossl_cms_ctx_get0_propq(cms_ctx));
   if (kekcipher == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 350, __func__), ERR_set_error)((46), (148), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 352, __func__), ERR_set_error)((46), (148), ((void *)0));
     goto err;
   }
   kekctx = EVP_CIPHER_CTX_new();
   if (kekctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 356, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 358, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (!EVP_CipherInit_ex(kekctx, kekcipher, ((void *)0), ((void *)0), ((void *)0), en_de))
     goto err;
   EVP_CIPHER_CTX_set_padding(kekctx, 0);
   if (EVP_CIPHER_asn1_to_param(kekctx, kekalg->parameter) <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 364, __func__), ERR_set_error)((46), (102), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 366, __func__), ERR_set_error)((46), (102), ((void *)0));
     goto err;
   }
   algtmp = pwri->keyDerivationAlgorithm;
   if (algtmp == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 373, __func__), ERR_set_error)(46, 176, "Missing KeyDerivationAlgorithm");
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 375, __func__), ERR_set_error)(46, 176, "Missing KeyDerivationAlgorithm");
     goto err;
   }
   if (!EVP_PBE_CipherInit_ex(algtmp->algorithm, (char *)pwri->pass, (int)pwri->passlen, algtmp->parameter, kekctx, en_de, cms_ctx->libctx, cms_ctx->propq)) {
-    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 381, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 383, __func__), ERR_set_error)((46), ((6 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (en_de) {
     if (!kek_wrap_key(((void *)0), &keylen, ec->key, ec->keylen, kekctx, cms_ctx))
       goto err;
-    key = CRYPTO_malloc(keylen, "crypto/cms/cms_pwri.c", 392);
+    key = CRYPTO_malloc(keylen, "crypto/cms/cms_pwri.c", 394);
     if (key == ((void *)0))
       goto err;
     key_alloc_len = keylen;
@@ -896,15 +898,15 @@ c_fn int ossl_cms_RecipientInfo_pwri_crypt(const CMS_ContentInfo * cms, CMS_Reci
     pwri->encryptedKey->data = key;
     pwri->encryptedKey->length = (int)keylen;
   } else {
-    key = CRYPTO_malloc(pwri->encryptedKey->length, "crypto/cms/cms_pwri.c", 403);
+    key = CRYPTO_malloc(pwri->encryptedKey->length, "crypto/cms/cms_pwri.c", 405);
     if (key == ((void *)0))
       goto err;
     key_alloc_len = (size_t)pwri->encryptedKey->length;
     if (!kek_unwrap_key(key, &keylen, pwri->encryptedKey->data, pwri->encryptedKey->length, kekctx)) {
-      (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 410, __func__), ERR_set_error)((46), (180), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/cms/cms_pwri.c", 412, __func__), ERR_set_error)((46), (180), ((void *)0));
       goto err;
     }
-    CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_pwri.c", 414);
+    CRYPTO_clear_free(ec->key, ec->keylen, "crypto/cms/cms_pwri.c", 416);
     ec->key = key;
     ec->keylen = keylen;
   }
@@ -913,7 +915,7 @@ c_fn int ossl_cms_RecipientInfo_pwri_crypt(const CMS_ContentInfo * cms, CMS_Reci
   EVP_CIPHER_free(kekcipher);
   EVP_CIPHER_CTX_free(kekctx);
   if (!r)
-    CRYPTO_clear_free(key, key_alloc_len, "crypto/cms/cms_pwri.c", 426);
+    CRYPTO_clear_free(key, key_alloc_len, "crypto/cms/cms_pwri.c", 428);
   X509_ALGOR_free(kekalg);
   return r;
 }

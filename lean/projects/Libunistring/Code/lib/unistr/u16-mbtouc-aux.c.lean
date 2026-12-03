@@ -123,7 +123,7 @@ c_fn static inline int u32_uctomb(uint32_t * s, ucs4_t uc, ptrdiff_t n) {
 
 c_fn int u16_mbtouc_aux(ucs4_t * puc, const uint16_t * s, size_t n) {
   uint16_t c = *s;
-  if (c >= 55296 && c < 56320) {
+  if (c < 56320) {
     if (n >= 2) {
       if (s[1] >= 56320 && s[1] < 57344) {
         *puc = 65536 + ((c - 55296) << 10) + (s[1] - 56320);

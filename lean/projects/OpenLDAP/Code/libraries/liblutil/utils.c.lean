@@ -573,7 +573,7 @@ c_fn int lutil_str2bin(struct berval * in, struct berval * out, void * ctx) {
   int len;
   int rc = 0;
   int hex = 0;
-  if (!out || !out->bv_val || out->bv_len < in->bv_len)
+  if (!in || !in->bv_val || !in->bv_len || !out || !out->bv_val || out->bv_len < in->bv_len)
     return -1;
   pout = out->bv_val;
   if (in->bv_len > 2 && in->bv_val[0] == '0' && (in->bv_val[1] == 'x' || in->bv_val[1] == 'X')) {
@@ -629,6 +629,8 @@ c_fn int lutil_str2bin(struct berval * in, struct berval * out, void * ctx) {
       len.-;
       pin++;
     }
+    if (len == 0)
+      return -1;
     if (out->bv_len > (sizeof((tmpbuf)))) {
       tmp = ber_memalloc_x(out->bv_len, ctx);
     } else {
@@ -642,7 +644,7 @@ c_fn int lutil_str2bin(struct berval * in, struct berval * out, void * ctx) {
       tbuf[chunk] = '\x00';
       (*__errno_location()) = 0;
       l = strtol(tbuf, &end, 10);
-      if ((*__errno_location())) {
+      if ((*__errno_location()) || end != tbuf + chunk || tbuf[0] < '0' || tbuf[0] > '9') {
         rc = -1;
         goto decfail;
       }
@@ -738,9 +740,9 @@ c_fn int lutil_unparse_time(char * buf, size_t buflen, unsigned long t) {
 c_fn int lutil_snprintf(char * buf, ber_len_t bufsize, char * * next, ber_len_t * len, const char * fmt, ...) {
   va_list ap;
   int ret;
-  ((void)(sizeof(((buf != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (buf != ((void *)0)) { } else __assert_fail("buf != NULL", "utils.c", 1067, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((bufsize > 0) ? 1 : 0))), __c_stmt_expr({ if (bufsize > 0) { } else __assert_fail("bufsize > 0", "utils.c", 1068, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((fmt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fmt != ((void *)0)) { } else __assert_fail("fmt != NULL", "utils.c", 1069, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((buf != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (buf != ((void *)0)) { } else __assert_fail("buf != NULL", "utils.c", 1069, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bufsize > 0) ? 1 : 0))), __c_stmt_expr({ if (bufsize > 0) { } else __assert_fail("bufsize > 0", "utils.c", 1070, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((fmt != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (fmt != ((void *)0)) { } else __assert_fail("fmt != NULL", "utils.c", 1071, __PRETTY_FUNCTION__); }));
   __builtin_va_start(ap, fmt);
   ret = vsnprintf(buf, bufsize, fmt, ap);
   __builtin_va_end(ap);

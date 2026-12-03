@@ -1712,10 +1712,6 @@ c_fn static int alert_cb(void * arg, unsigned char alert_code) {
 }
 
 c_fn static int tls_callbacks_from_dispatch(OSSL_QUIC_TLS_CALLBACKS * qtcb, const OSSL_DISPATCH * qtdis) {
-  if (qtdis == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 86, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
-    return 0;
-  }
   for (; qtdis->function_id != 0; qtdis++) {
     switch (qtdis->function_id) {
     case 2001:
@@ -1745,7 +1741,7 @@ c_fn static int tls_callbacks_from_dispatch(OSSL_QUIC_TLS_CALLBACKS * qtcb, cons
     }
   }
   if (qtcb->crypto_send_cb == ((void *)0) || qtcb->crypto_recv_rcd_cb == ((void *)0) || qtcb->crypto_release_rcd_cb == ((void *)0) || qtcb->yield_secret_cb == ((void *)0) || qtcb->got_transport_params_cb == ((void *)0) || qtcb->alert_cb == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 125, __func__), ERR_set_error)((20), (423), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 120, __func__), ERR_set_error)((20), (423), ((void *)0));
     return 0;
   }
   return 1;
@@ -1755,7 +1751,7 @@ c_fn int SSL_set_quic_tls_cbs(SSL * s, const OSSL_DISPATCH * qtdis, void * arg) 
   SSL_CONNECTION * sc = ((s) == ((void *)0) ? ((void *)0) : ((s)->type == 0 ? (SSL_CONNECTION *)(s) : (((((s)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(s)) : ((void *)0))));
   QUIC_TLS_ARGS qtlsargs;
   if (!SSL_is_tls(s)) {
-    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 138, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 133, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (!tls_callbacks_from_dispatch(&sc->qtcb, qtdis))
@@ -1792,7 +1788,7 @@ c_fn int SSL_set_quic_tls_transport_params(SSL * s, const unsigned char * params
   if (sc == ((void *)0))
     return 0;
   if (sc->qtls == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 186, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 181, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return ossl_quic_tls_set_transport_params(sc->qtls, params, params_len);
@@ -1801,11 +1797,11 @@ c_fn int SSL_set_quic_tls_transport_params(SSL * s, const unsigned char * params
 c_fn int SSL_set_quic_tls_early_data_enabled(SSL * s, int enabled) {
   SSL_CONNECTION * sc = ((s) == ((void *)0) ? ((void *)0) : ((s)->type == 0 ? (SSL_CONNECTION *)(s) : (((((s)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(s)) : ((void *)0))));
   if (!SSL_is_tls(s)) {
-    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 198, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 193, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (sc->qtls == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 203, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/quic/quic_tls_api.c", 198, __func__), ERR_set_error)((20), ((257 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return ossl_quic_tls_set_early_data_enabled(sc->qtls, enabled);

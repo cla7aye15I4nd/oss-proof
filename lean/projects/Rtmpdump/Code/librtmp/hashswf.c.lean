@@ -263,10 +263,6 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
     return HTTPRES_LOST_CONNECTION;
   {
     int n;
-    if (path - url < 0 || path - url > 2147483647 - 1) {
-      ret = HTTPRES_BAD_REQUEST;
-      goto leave;
-    }
     i = snprintf(sb.sb_buf, (sizeof((sb.sb_buf))), "GET %s HTTP/1.0\x0d\x0aUser-Agent: %s\x0d\x0aHost: %s\x0d\x0aReferer: %.*s\x0d\x0a", path, "Mozilla/5.0", host, (int)(path - url + 1), url);
     if (i < 0 || (size_t)i >= (sizeof((sb.sb_buf)))) {
       ret = HTTPRES_BAD_REQUEST;

@@ -144,8 +144,13 @@ c_proto extern bool_t gssrpc_xdrrec_skiprecord(XDR * xdrs);
 
 c_proto extern bool_t gssrpc_xdrrec_eof(XDR * xdrs);
 
+c_pp "extern void * memcpy(void *restrict, const void *restrict, size_t) __attribute__((nothrow, nonnull(1, 2)));"
+c_proto extern void * memcpy(void * __dest, const void * __src, size_t __n);
+
 c_pp "extern void * memmove(void *, const void *, size_t) __attribute__((nothrow, nonnull(1, 2)));"
 c_proto extern void * memmove(void * __dest, const void * __src, size_t __n);
+
+c_typedef unsigned long uintptr_t;
 
 c_proto static bool_t xdrrec_getlong(XDR * arg0, long * arg1);
 
@@ -172,7 +177,7 @@ c_struct rec_strm {
   caddr_t out_base;
   caddr_t out_finger;
   caddr_t out_boundry;
-  uint32_t * frag_header;
+  caddr_t frag_header;
   bool_t frag_sent;
   int (*readit)(caddr_t, caddr_t, int);
   uint32_t in_size;
@@ -208,6 +213,7 @@ c_fn void gssrpc_xdrrec_create(XDR * xdrs, u_int sendsize, u_int recvsize, caddr
   rstrm->the_buffer = malloc(sendsize + recvsize + (4));
   if (rstrm->the_buffer == ((void *)0)) {
     (void)fprintf(stderr, "xdrrec_create: out of memory\x0a");
+    free((caddr_t)rstrm);
     return;
   }
   for (rstrm->out_base = rstrm->the_buffer; (u_long)rstrm->out_base % (4) != 0; rstrm->out_base++)
@@ -219,7 +225,7 @@ c_fn void gssrpc_xdrrec_create(XDR * xdrs, u_int sendsize, u_int recvsize, caddr
   rstrm->readit = readit;
   rstrm->writeit = writeit;
   rstrm->out_finger = rstrm->out_boundry = rstrm->out_base;
-  rstrm->frag_header = (uint32_t *)(void *)rstrm->out_base;
+  rstrm->frag_header = rstrm->out_base;
   rstrm->out_finger += (4);
   rstrm->out_boundry += sendsize;
   rstrm->frag_sent = (0);
@@ -232,10 +238,10 @@ c_fn void gssrpc_xdrrec_create(XDR * xdrs, u_int sendsize, u_int recvsize, caddr
 
 c_fn static bool_t xdrrec_getlong(XDR * xdrs, long * lp) {
   RECSTREAM * rstrm = xdrs->x_private;
-  int32_t * buflp = (void *)(rstrm->in_finger);
   uint32_t mylong;
-  if ((rstrm->fbtbc >= (4)) && (((long)rstrm->in_boundry - (long)buflp) >= (4))) {
-    *lp = (long)__bswap_32((uint32_t)(*buflp));
+  if ((rstrm->fbtbc >= (4)) && (((long)rstrm->in_boundry - (long)rstrm->in_finger) >= (4))) {
+    memcpy(&mylong, rstrm->in_finger, (4));
+    *lp = (long)(int32_t)__bswap_32(mylong);
     rstrm->fbtbc -= (4);
     rstrm->in_finger += (4);
   } else {
@@ -248,15 +254,15 @@ c_fn static bool_t xdrrec_getlong(XDR * xdrs, long * lp) {
 
 c_fn static bool_t xdrrec_putlong(XDR * xdrs, long * lp) {
   RECSTREAM * rstrm = xdrs->x_private;
-  int32_t * dest_lp = (void *)(rstrm->out_finger);
+  uint32_t mylong;
   if (rstrm->out_boundry - rstrm->out_finger < (4)) {
     rstrm->frag_sent = (1);
     if (!flush_out(rstrm, (0)))
       return ((0));
-    dest_lp = ((int32_t *)(void *)(rstrm->out_finger));
   }
+  mylong = __bswap_32((uint32_t)(*lp));
+  memcpy(rstrm->out_finger, &mylong, (4));
   rstrm->out_finger += (4);
-  *dest_lp = (int32_t)__bswap_32((uint32_t)(*lp));
   return ((1));
 }
 
@@ -353,13 +359,13 @@ c_fn static rpc_inline_t * xdrrec_inline(XDR * xdrs, int len) {
     return ((0));
   switch (xdrs->x_op) {
   case XDR_ENCODE:
-    if (len <= (rstrm->out_boundry - rstrm->out_finger)) {
+    if (len <= (rstrm->out_boundry - rstrm->out_finger) && ((uintptr_t)rstrm->out_finger % (4)) == 0) {
       buf = (rpc_inline_t *)(void *)rstrm->out_finger;
       rstrm->out_finger += len;
     }
   break;
   case XDR_DECODE:
-    if ((len <= rstrm->fbtbc) && (len <= (rstrm->in_boundry - rstrm->in_finger))) {
+    if ((len <= rstrm->fbtbc) && (len <= (rstrm->in_boundry - rstrm->in_finger)) && ((uintptr_t)rstrm->in_finger % (4)) == 0) {
       buf = (rpc_inline_t *)(void *)rstrm->in_finger;
       rstrm->fbtbc -= len;
       rstrm->in_finger += len;
@@ -407,13 +413,15 @@ c_fn bool_t gssrpc_xdrrec_eof(XDR * xdrs) {
 c_fn bool_t gssrpc_xdrrec_endofrecord(XDR * xdrs, bool_t sendnow) {
   RECSTREAM * rstrm = xdrs->x_private;
   uint32_t len;
+  uint32_t hdr;
   if (sendnow || rstrm->frag_sent || ((long)rstrm->out_finger + (4) >= (long)rstrm->out_boundry)) {
     rstrm->frag_sent = (0);
     return (flush_out(rstrm, (1)));
   }
   len = (long)(rstrm->out_finger) - (long)(rstrm->frag_header) - (4);
-  *(rstrm->frag_header) = __bswap_32((uint32_t)len | ((uint32_t)(1UL << 31)));
-  rstrm->frag_header = (uint32_t *)(void *)rstrm->out_finger;
+  hdr = __bswap_32((uint32_t)len | ((uint32_t)(1UL << 31)));
+  memcpy(rstrm->frag_header, &hdr, (sizeof((hdr))));
+  rstrm->frag_header = rstrm->out_finger;
   rstrm->out_finger += (4);
   return ((1));
 }
@@ -421,11 +429,12 @@ c_fn bool_t gssrpc_xdrrec_endofrecord(XDR * xdrs, bool_t sendnow) {
 c_fn static bool_t flush_out(RECSTREAM * rstrm, bool_t eor) {
   uint32_t eormask = (eor == (1)) ? ((uint32_t)(1UL << 31)) : 0;
   uint32_t len = (u_long)(rstrm->out_finger) - (u_long)(rstrm->frag_header) - (4);
-  *(rstrm->frag_header) = __bswap_32(len | eormask);
+  uint32_t hdr = __bswap_32(len | eormask);
+  memcpy(rstrm->frag_header, &hdr, (sizeof((hdr))));
   len = (u_long)(rstrm->out_finger) - (u_long)(rstrm->out_base);
   if ((*(rstrm->writeit))(rstrm->tcp_handle, rstrm->out_base, (int)len) != (int)len)
     return ((0));
-  rstrm->frag_header = (uint32_t *)(void *)rstrm->out_base;
+  rstrm->frag_header = rstrm->out_base;
   rstrm->out_finger = (caddr_t)rstrm->out_base + (4);
   return ((1));
 }

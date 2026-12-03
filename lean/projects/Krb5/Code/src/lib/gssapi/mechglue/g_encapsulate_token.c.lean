@@ -525,23 +525,41 @@ c_fn static inline OM_uint32 k5buf_to_gss(OM_uint32 * minor, struct k5buf * inpu
   return status;
 }
 
+c_fn static inline size_t k5_der_len_len(size_t len) {
+  size_t llen;
+  if (len < 128)
+    return 1;
+  llen = 1;
+  while (len > 0) {
+    len >>= 8;
+    llen++;
+  }
+  return llen;
+}
+
+c_fn static inline size_t k5_der_value_len(size_t contents_len) {
+  return 1 + k5_der_len_len(contents_len) + contents_len;
+}
+
 c_fn OM_uint32 gss_encapsulate_token(gss_const_buffer_t input_token, gss_const_OID token_oid, gss_buffer_t output_token) {
-  unsigned int tokenSize;
+  size_t mech_der_len;
+  size_t tokenSize;
   struct k5buf buf;
   if (input_token == ((gss_buffer_t)0) || token_oid == ((gss_OID)0))
     return (((OM_uint32)1UL) << 24);
   if (output_token == ((gss_buffer_t)0))
     return (((OM_uint32)2UL) << 24);
-  tokenSize = gssint_g_token_size(token_oid, input_token->length);
-  ((void)(sizeof((__assert_single_arg(tokenSize > 2)))), __c_stmt_expr({ if (tokenSize > 2) { } else __assert_fail("tokenSize > 2", "g_encapsulate_token.c", 51, __PRETTY_FUNCTION__); }));
-  tokenSize -= 2;
+  mech_der_len = k5_der_value_len(token_oid->length);
+  if (input_token->length > (18446744073709551615UL) - mech_der_len - 16)
+    return (((OM_uint32)13UL) << 16);
+  tokenSize = k5_der_value_len(mech_der_len + input_token->length);
   output_token->value = gssalloc_malloc(tokenSize);
   if (output_token->value == ((void *)0))
     return (((OM_uint32)13UL) << 16);
   k5_buf_init_fixed(&buf, output_token->value, tokenSize);
   gssint_g_make_token_header(&buf, token_oid, input_token->length, -1);
   k5_buf_add_len(&buf, input_token->value, input_token->length);
-  ((void)(sizeof((__assert_single_arg(buf.len == tokenSize)))), __c_stmt_expr({ if (buf.len == tokenSize) { } else __assert_fail("buf.len == tokenSize", "g_encapsulate_token.c", 61, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof((__assert_single_arg(buf.len == tokenSize)))), __c_stmt_expr({ if (buf.len == tokenSize) { } else __assert_fail("buf.len == tokenSize", "g_encapsulate_token.c", 62, __PRETTY_FUNCTION__); }));
   output_token->length = tokenSize;
   return 0;
 }

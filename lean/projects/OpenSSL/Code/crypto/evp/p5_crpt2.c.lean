@@ -517,16 +517,8 @@ c_fn int ossl_pkcs5_pbkdf2_hmac_ex(const char * pass, int passlen, const unsigne
     passlen = 0;
   } else
     if (passlen == -1) {
-      size_t plen = strlen(pass);
-      if (plen > 2147483647)
-        return 0;
-      passlen = (int)plen;
-    } else
-      if (passlen < 0) {
-        return 0;
-      }
-  if (saltlen < 0 || keylen < 0 || (salt == ((void *)0) && saltlen > 0))
-    return 0;
+      passlen = (int)strlen(pass);
+    }
   if (salt == ((void *)0) && saltlen == 0)
     salt = (unsigned char *)empty;
   kdf = EVP_KDF_fetch(libctx, "PBKDF2", propq);
@@ -583,28 +575,28 @@ c_fn int PKCS5_v2_PBE_keyivgen_ex(EVP_CIPHER_CTX * ctx, const char * pass, int p
   int rv = 0;
   pbe2 = ASN1_TYPE_unpack_sequence((PBE2PARAM_it()), param);
   if (pbe2 == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 136, __func__), ERR_set_error)((6), (114), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 128, __func__), ERR_set_error)((6), (114), ((void *)0));
     goto err;
   }
   if (!EVP_PBE_find_ex(2, OBJ_obj2nid(pbe2->keyfunc->algorithm), ((void *)0), ((void *)0), ((void *)0), &kdf)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 143, __func__), ERR_set_error)((6), (124), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 135, __func__), ERR_set_error)((6), (124), ((void *)0));
     goto err;
   }
   if (OBJ_obj2txt(ciph_name, (sizeof((ciph_name))), pbe2->encryption->algorithm, 0) <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 151, __func__), ERR_set_error)((6), (107), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 143, __func__), ERR_set_error)((6), (107), ((void *)0));
     goto err;
   }
   cipher = EVP_CIPHER_fetch(libctx, ciph_name, propq);
   if (cipher == ((void *)0)) {
     (void)ERR_clear_last_mark();
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 159, __func__), ERR_set_error)((6), (107), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 151, __func__), ERR_set_error)((6), (107), ((void *)0));
     goto err;
   }
   (void)ERR_pop_to_mark();
   if (!EVP_CipherInit_ex(ctx, cipher, ((void *)0), ((void *)0), ((void *)0), en_de))
     goto err;
   if (EVP_CIPHER_asn1_to_param(ctx, pbe2->encryption->parameter) <= 0) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 168, __func__), ERR_set_error)((6), (122), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 160, __func__), ERR_set_error)((6), (122), ((void *)0));
     goto err;
   }
   rv = kdf(ctx, pass, passlen, pbe2->keyfunc->parameter, ((void *)0), ((void *)0), en_de, libctx, propq);
@@ -631,24 +623,24 @@ c_fn int PKCS5_v2_PBKDF2_keyivgen_ex(EVP_CIPHER_CTX * ctx, const char * pass, in
   PBKDF2PARAM * kdf = ((void *)0);
   EVP_MD * prfmd = ((void *)0);
   if (EVP_CIPHER_CTX_get0_cipher(ctx) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 199, __func__), ERR_set_error)((6), (131), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 191, __func__), ERR_set_error)((6), (131), ((void *)0));
     goto err;
   }
   keylen = EVP_CIPHER_CTX_get_key_length(ctx);
-  (void)((keylen <= (sizeof((key)))) ? 0 : (OPENSSL_die("assertion failed: keylen <= sizeof(key)", "crypto/evp/p5_crpt2.c", 203), 1));
+  (void)((keylen <= (sizeof((key)))) ? 0 : (OPENSSL_die("assertion failed: keylen <= sizeof(key)", "crypto/evp/p5_crpt2.c", 195), 1));
   kdf = ASN1_TYPE_unpack_sequence((PBKDF2PARAM_it()), param);
   if (kdf == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 210, __func__), ERR_set_error)((6), (114), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 202, __func__), ERR_set_error)((6), (114), ((void *)0));
     goto err;
   }
   t = EVP_CIPHER_CTX_get_key_length(ctx);
   if (t < 0) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 216, __func__), ERR_set_error)((6), (130), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 208, __func__), ERR_set_error)((6), (130), ((void *)0));
     goto err;
   }
   keylen = t;
   if (kdf->keylength && (ASN1_INTEGER_get(kdf->keylength) != (int)keylen)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 224, __func__), ERR_set_error)((6), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 216, __func__), ERR_set_error)((6), (123), ((void *)0));
     goto err;
   }
   if (kdf->prf)
@@ -656,16 +648,16 @@ c_fn int PKCS5_v2_PBKDF2_keyivgen_ex(EVP_CIPHER_CTX * ctx, const char * pass, in
   else
     prf_nid = 163;
   if (!EVP_PBE_find(1, prf_nid, ((void *)0), &hmac_md_nid, 0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 234, __func__), ERR_set_error)((6), (125), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 226, __func__), ERR_set_error)((6), (125), ((void *)0));
     goto err;
   }
   prfmd = EVP_MD_fetch(libctx, OBJ_nid2sn(hmac_md_nid), propq);
   if (prfmd == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 240, __func__), ERR_set_error)((6), (125), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 232, __func__), ERR_set_error)((6), (125), ((void *)0));
     goto err;
   }
   if (kdf->salt->type != 4) {
-    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 245, __func__), ERR_set_error)((6), (126), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/evp/p5_crpt2.c", 237, __func__), ERR_set_error)((6), (126), ((void *)0));
     goto err;
   }
   salt = kdf->salt->value.octet_string->data;
