@@ -1,5 +1,8 @@
 import Libunistring.Safety
 import Libunistring.Proof.PureAndTables
+import Libunistring.Proof.U16Strnlen
+import Libunistring.Proof.U16Strlen
+import Libunistring.Proof.U32Strlen
 import VCGen.Stateless
 import VCGen.AutoCore
 

@@ -3872,16 +3872,30 @@ private partial def whnfParamList (e : Lean.Expr) : Lean.MetaM Lean.Expr := do
     return .app (.app (.app (.const ``List.cons lvls) ty) hd') tl'
   | _ => return e
 
-/-- Does the printed form `stx` of the term `e` read back as `e` (up to the unfolding of
-reducible definitions)? A coercion `↑x` whose type the printed form leaves out, or a deep term
-printed with `⋯`, does not. -/
+/-- Does the printed form `stx` of the term `e` read back as a term that is definitionally `e`?
+A binder whose type the printed form leaves out reads back with the type that elaboration
+infers (`BitVec IntKind.i32.bits` for `BitVec 32`), which is; a coercion `↑x` printed without
+its type may read back as another coercion, which is not; a deep term printed with `⋯` does
+not read back at all.
+
+The two terms are compared with the natural-number literals above 255 standing behind a
+variable, so that the comparison of two terms that are not equal stops at once (a literal
+such as `4294967296` under a symbolic value is otherwise unfolded once per unit). -/
 def printedReadsBack (stx : Lean.Term) (e : Lean.Expr) : Lean.Elab.Tactic.TacticM Bool := do
   let saved ← Lean.Elab.Tactic.saveState
   let ok ← try
       let ty ← Lean.Meta.inferType e
       let e' ← Lean.Elab.Term.withoutErrToSorry <| Lean.Elab.Tactic.elabTermEnsuringType stx ty
       let e' ← Lean.instantiateMVars e'
-      if e'.hasMVar then pure false else Lean.Meta.withReducible (Lean.Meta.isDefEq e' e)
+      if e'.hasMVar then pure false
+      else if ← Lean.Meta.withReducible (Lean.Meta.isDefEq e' e) then pure true
+      else
+        let natTy := Lean.mkConst ``Nat
+        Lean.Meta.withLocalDeclD `lit (.forallE `n natTy natTy .default) fun f => do
+          let hide (x : Lean.Expr) : Lean.Expr := x.replace fun
+            | .lit (.natVal n) => if n > 255 then some (Lean.mkApp f (Lean.mkRawNatLit n)) else none
+            | _ => none
+          Lean.tryCatchRuntimeEx (Lean.Meta.isDefEq (hide e') (hide e)) (fun _ => pure false)
     catch _ => pure false
   saved.restore
   return ok
@@ -4062,7 +4076,9 @@ macro "pcm_close_post" : tactic => `(tactic| (
 
 set_option hygiene false in
 /-- Elaborator for reducing `SwitchCasesSafe` and `SwitchDefaultSafe` cleanly via `whnf`
-with zero `unusedSimpArgs` warnings! -/
+with zero `unusedSimpArgs` warnings! The reduced list of cases is handed to the rule printed and
+read back, or as it is where the printed form does not read back (`printedReadsBack`: a long
+list is printed with `⋯`). -/
 elab "pcm_reduce_switch_cases" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal
   let target ← Lean.instantiateMVars (← goal.getType)
@@ -4071,6 +4087,8 @@ elab "pcm_reduce_switch_cases" : tactic => Lean.Elab.Tactic.withMainContext do
     throwError "pcm_reduce_switch_cases: expected `SwitchCasesSafe`"
   let l2 ← Lean.Meta.reduce args[1]!
   let l2Stx ← Lean.PrettyPrinter.delab l2
+  -- a long list of cases is printed with `⋯`: it is handed over as it is
+  let l2Stx ← if ← printedReadsBack l2Stx l2 then pure l2Stx else Lean.Elab.Term.exprToSyntax l2
   Lean.Elab.Tactic.evalTactic (← `(tactic| (
     refine SepLogic.PCM.switchCasesSafe_of_eq (l2 := $l2Stx) rfl ?_
     dsimp only [C99.Logic.SwitchCasesSafe]
@@ -4087,6 +4105,7 @@ elab "pcm_reduce_switch_default" : tactic => Lean.Elab.Tactic.withMainContext do
       throwError "pcm_reduce_switch_default: expected `SwitchDefaultSafe`"
     let t2 ← Lean.Meta.reduce args[2]!
     let t2Stx ← Lean.PrettyPrinter.delab t2
+    let t2Stx ← if ← printedReadsBack t2Stx t2 then pure t2Stx else Lean.Elab.Term.exprToSyntax t2
     Lean.Elab.Tactic.evalTactic (← `(tactic| (
       refine SepLogic.PCM.switchDefaultSafe_of_eq (t2 := $t2Stx) rfl ?_
       dsimp only [C99.Logic.SwitchDefaultSafe])))

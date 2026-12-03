@@ -82,8 +82,10 @@ its value.
 Not handled (the inference stops there): calls of other functions, loops, bit-field members that are not within one
 byte, compound assignment to a bit-field, non-scalar cells (a whole struct or array), an index
 that is not a literal into an array that does not start where a pointer of the footprint points
-(an array member of a struct, a pointer moved first) or whose elements are not scalars, a block
-used both as such an array and as cells of another type, a pointer that is computed or merged at
+(an array member of a struct, a pointer moved first) or whose elements are not scalars, an index
+before the pointer (`s[-1]`: the condition it needs holds for no value, and is not assumed), a
+block used both as such an array and as cells of another type, a member of an unnamed struct or
+union member (the semantics has no layout for it), a pointer that is computed or merged at
 a join before it is dereferenced, and every side
 condition the single-step engine cannot discharge by itself. Where the body reaches an arithmetic
 operation that its guards do not show defined (a signed overflow, a shift out of range, a
@@ -671,6 +673,9 @@ structure ProbeStuck where
   /-- That condition as source, where it is over ghosts of the specification only: with the
   guards of its path (when they are over ghosts too), then without them. -/
   needSrcs : Array String := #[]
+  /-- That condition holds for no value (it simplifies to `False`): assuming it would make the
+  specification empty. -/
+  needNever : Bool := false
   /-- At a call: the cells `(node, offset)` the callee asks for holding a pointer it
   dereferences (the value of its atom is `.ptr _ _`). -/
   callPtrCells : Array (Nat × Nat) := #[]
@@ -949,6 +954,7 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
     let mut stepErr := ""
     let mut need? : Option String := none
     let mut needSrcs : Array String := #[]
+    let mut needNever := false
     try
       Index.recordBounds.set true
       setGoals [g]
@@ -958,12 +964,14 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
     if let some c := (← Index.bounds.get)[0]? then
       need? := some ((toString (← ppExpr c)).replace "\n" " ")
       let bare? ← needSource g c false
-      if let some guarded ← needSource g c true then
-        if bare?.isSome && bare? != some guarded then needSrcs := needSrcs.push guarded
-      if let some bare := bare? then needSrcs := needSrcs.push bare
+      if bare? == some "False" then needNever := true
+      else
+        if let some guarded ← needSource g c true then
+          if bare?.isSome && bare? != some guarded then needSrcs := needSrcs.push guarded
+        if let some bare := bare? then needSrcs := needSrcs.push bare
     s.restore
     if need?.isSome then
-      return { res with stepError := stepErr, need?, needSrcs, indexNeed := true }
+      return { res with stepError := stepErr, need?, needSrcs, needNever, indexNeed := true }
   let some (_, extCells) ← watched (← `(tactic| first | pcm_step_ext | pcm_step_bits))
     | return { res with stepError := "the step succeeded when retried" }
   let some (err, stepCells) ← watched (← `(tactic| pcm_step))
@@ -983,6 +991,7 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
   -- an arithmetic operation that the guards do not show defined: say what it needs
   let mut need? : Option String := none
   let mut needSrcs : Array String := #[]
+  let mut needNever := false
   if cells.isEmpty then
     let s ← saveState
     try
@@ -1002,12 +1011,14 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       if let some c ← Arith.needOf g' openStep then
         need? := some ((← Arith.describeNeed g' c).replace "\n" " ")
         let bare? ← needSource g' c false
-        if let some guarded ← needSource g' c true then
-          if bare?.isSome && bare? != some guarded then needSrcs := needSrcs.push guarded
-        if let some bare := bare? then needSrcs := needSrcs.push bare
+        if bare? == some "False" then needNever := true
+        else
+          if let some guarded ← needSource g' c true then
+            if bare?.isSome && bare? != some guarded then needSrcs := needSrcs.push guarded
+          if let some bare := bare? then needSrcs := needSrcs.push bare
     catch _ => pure ()
     s.restore
-  return { res with stepError := err, cells, need?, needSrcs }
+  return { res with stepError := err, cells, need?, needSrcs, needNever }
 
 /-- Run after `pcm_run` by the inference: closes the goals the weak postcondition leaves and
 reports the first goal that is still open. -/
@@ -1061,6 +1072,20 @@ def elabText (text : String) : CommandElabM (Array String) := do
   set saved
   return out
 
+/-- Whether `fld` is a member of an unnamed struct or union member of `ty`, at any depth. The
+semantics has no layout for such a member (`C99.fieldLayout?` looks at the named members of
+`ty` only), so an access to it does not step. -/
+partial def inUnnamedMember (tags : C99.TypeEnv) (ty : C99.CTy) (fld : String) : Bool :=
+  let flds : List (String × C99.CTy) := match ty.unqual with
+    | .anonStruct f | .anonUnion f => f
+    | .structTy tag | .unionTy tag =>
+      match tags.lookup tag with
+      | some (.structDef f _) | some (.unionDef f _) => f
+      | _ => []
+    | _ => []
+  flds.any fun (n, t) =>
+    n == "" && ((C99.fieldLayout? tags t fld).isSome || inUnnamedMember tags t fld)
+
 /-- The first lines of a message, on one line (for reports). -/
 def firstLine (s : String) : String :=
   let ls := (s.splitOn "\n").map (·.trimAscii.toString) |>.filter (!·.isEmpty)
@@ -1098,7 +1123,7 @@ is first assumed under the guards of its path; if the step still fails, without 
 still fails, the inference gives up. Where the condition is not over the ghosts and the body
 has integer parameters, the proof is first made to replace their values by their ghosts. -/
 def needUpdate (fi : FnInfo) (fp : Footprint) (st : ProbeStuck) : Option Footprint := do
-  guard (st.need?.isSome && !st.foreignPtr)
+  guard (st.need?.isSome && !st.foreignPtr && !st.needNever)
   let comps := ghostComps fi fp
   -- the names of the proof (`_x<i>`; `_g` for a single ghost) as ghost components
   let canon (c : String) : String := mapIdents c fun t =>
@@ -1277,7 +1302,10 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
     match C99.fieldLayout? tags sty fld with
     | some (off, fty) =>
       return .ok { fp with layouts := fp.layouts.push { sty, field := fld, off, fty } }
-    | none => return .error s!"no layout for field {fld}"
+    | none =>
+      if inUnnamedMember tags sty fld then
+        return .error s!"field {fld} is a member of an unnamed struct or union member, for which the semantics has no layout"
+      return .error s!"no layout for field {fld}"
   -- an enumeration constant or a global (a function name under a call frame is a call)
   let isCall := (st.pos.splitOn "callFnF").length > 1 || (st.pos.splitOn "callArgF").length > 1
   if let some x := st.var? then
@@ -1377,6 +1405,9 @@ print a specification and its proof. -/
       break
     | .stuck st =>
       stuckAt := st.pos
+      if st.needNever then
+        result := .error s!"the body needs a condition that holds for no value (an index before the pointer its array is owned from, or an operation that is never defined); need={((st.need?.getD "").take 300).toString}"
+        break
       if let some fp' := needUpdate fi fp st then
         fp := fp'
         continue

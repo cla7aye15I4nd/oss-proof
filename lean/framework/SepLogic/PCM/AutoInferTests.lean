@@ -50,16 +50,21 @@ A small translation unit, and for each of its functions the output of `pcm_infer
   condition of the precondition; `get16`: a byte buffer at `index` and `index + 1`; `tbl_get`:
   the array a pointer cell points at, under the guard `key < tbl->nrows`; `set_at`: a store
   into a byte buffer; `first_or`: the same array read at a literal and at a value.
+- `is_word`: a `switch` with 62 `case` labels (a list of cases that long is not printed in
+  full);
 - `in_bmp`, `low_half`: an unsigned value compared with a large numeral (`uc < 55296`,
   `p->a < 65536`) in `||`, `&&` and `if`;
 
 and functions the inference must give up on, with the position it gives up at: a call of a
 function without an inferred specification (`call_ext`), a pointer merged at a join before it is dereferenced (`pick_a`), a bit-field
-that is not within one byte (`wide_get`), and an arithmetic step that may overflow on a value
-merged at a join (`merged_mul`).
+that is not within one byte (`wide_get`), an arithmetic step that may overflow on a value
+merged at a join (`merged_mul`), and an index before the pointer its array is owned from
+(`prev1`: `s[-1]`, whose condition holds for no value).
 -/
 
 set_option maxRecDepth 100000
+-- `is_word`: the 62 cases of a `switch` are each run to the end of the function
+set_option maxHeartbeats 2000000
 
 namespace SepLogic.PCM.AutoInferTests
 
@@ -332,6 +337,80 @@ c_fn int first_or(const int * a, unsigned int i) {
   if (a[0] != 0)
     return a[0];
   return a[i];
+}
+
+c_fn int is_word(int c) {
+  switch (c) {
+  case 48:
+  case 49:
+  case 50:
+  case 51:
+  case 52:
+  case 53:
+  case 54:
+  case 55:
+  case 56:
+  case 57:
+  case 97:
+  case 98:
+  case 99:
+  case 100:
+  case 101:
+  case 102:
+  case 103:
+  case 104:
+  case 105:
+  case 106:
+  case 107:
+  case 108:
+  case 109:
+  case 110:
+  case 111:
+  case 112:
+  case 113:
+  case 114:
+  case 115:
+  case 116:
+  case 117:
+  case 118:
+  case 119:
+  case 120:
+  case 121:
+  case 122:
+  case 65:
+  case 66:
+  case 67:
+  case 68:
+  case 69:
+  case 70:
+  case 71:
+  case 72:
+  case 73:
+  case 74:
+  case 75:
+  case 76:
+  case 77:
+  case 78:
+  case 79:
+  case 80:
+  case 81:
+  case 82:
+  case 83:
+  case 84:
+  case 85:
+  case 86:
+  case 87:
+  case 88:
+  case 89:
+  case 90:
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+c_fn int prev1(const unsigned char * s) {
+  return s[-1];
 }
 
 c_fn int has_next(const struct pt_s * p) {
@@ -4272,6 +4351,71 @@ end
 #print axioms first_or_inferred
 
 /--
+info: PCM_INFERRED fn=is_word atoms=0 runs=1
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `is_word`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def is_word_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy
+  ghost := BitVec 32
+  pre := fun g args =>
+    ⌜args = [.int .i32 g]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy rv⌝
+
+theorem is_word_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "is_word" SepLogic.PCM.AutoInferTests.testTU_fn_is_word (is_word_inferred_spec prog.tags) := by
+  pcm_enter
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_is_word
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `is_word`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def is_word_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy
+  ghost := BitVec 32
+  pre := fun g args =>
+    ⌜args = [.int .i32 g]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy rv⌝
+
+theorem is_word_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "is_word" SepLogic.PCM.AutoInferTests.testTU_fn_is_word (is_word_inferred_spec prog.tags) := by
+  pcm_enter
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.is_word_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms is_word_inferred
+
+/--
 info: PCM_INFER_FAILED fn=pick_a at=expr ret under arrowF reason=dereferenced pointer is not in the footprint (computed, or merged at a join): _jv0
 -/
 #guard_msgs in
@@ -4288,6 +4432,12 @@ info: PCM_INFER_FAILED fn=merged_mul at=expr ret under binRhsF reason=an arithme
 -/
 #guard_msgs in
 pcm_infer_fn testTU_fn_merged_mul
+
+/--
+info: PCM_INFER_FAILED fn=prev1 at=expr ret under indexIdxF reason=the body needs a condition that holds for no value (an index before the pointer its array is owned from, or an operation that is never defined); need=0 ≤   (BitVec.ofInt (if IntKind.i32.rank < 3 then IntKind.i32 else IntKind.i32).bits       (-if true = true then (BitVec.ofInt IntKind.i32.bits 1).toInt         else ↑(BitVec.ofInt IntKind.i32.bits 1).toNat)).toInt
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_prev1
 
 /--
 info: PCM_INFERRED fn=twice_a atoms=1 runs=3 calls=1 post=footprint

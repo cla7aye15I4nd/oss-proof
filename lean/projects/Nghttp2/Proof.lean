@@ -3,6 +3,7 @@ import Nghttp2.Proof.Callbacks
 import Nghttp2.Proof.Option
 import Nghttp2.Proof.Simple
 import Nghttp2.Proof.Stream
+import Nghttp2.Proof.CheckAuthority
 import Nghttp2.Proof.DataStructs
 import Nghttp2.Proof.OutboundItem
 import Nghttp2.Proof.Frame

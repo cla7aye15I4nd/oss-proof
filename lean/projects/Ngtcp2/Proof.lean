@@ -1,6 +1,7 @@
 import Ngtcp2.Proof.ConnDag
 import Ngtcp2.Proof.Cmemeq
 import Ngtcp2.Proof.VecLen
+import Ngtcp2.Proof.EncodeHex
 
 namespace Ngtcp2.Proof
 
