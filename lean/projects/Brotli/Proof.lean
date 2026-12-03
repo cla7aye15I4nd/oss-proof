@@ -1,6 +1,9 @@
 import C99.Proof.InitNames
 import Brotli.Proof.Context
 import Brotli.Proof.Platform
+import Brotli.Proof.Utf8Util
+import Brotli.Proof.Encode
+import Brotli.Proof.Transform
 import VCGen.Stateless
 
 set_option maxRecDepth 32768

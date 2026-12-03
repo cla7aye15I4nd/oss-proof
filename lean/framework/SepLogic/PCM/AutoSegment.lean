@@ -1,6 +1,9 @@
 import SepLogic.PCM.AutoPCM
 import SepLogic.PCM.AutoCall
 import SepLogic.PCM.AutoStepExt
+import SepLogic.PCM.AutoBitField
+import SepLogic.PCM.AutoIndex
+import SepLogic.PCM.AutoBoolParam
 import SepLogic.PCM.Segment
 
 /-!
@@ -39,8 +42,10 @@ its paths:
   signed `*`, `/`, `<<` is defined when that follows from a branch guard or from the
   precondition (`AutoArith.lean`), steps over a call when the context holds the callee's
   theorem (`AutoCall.lean`), steps members of struct lvalues and `_Bool` objects
-  (`AutoStepExt.lean`), and closes the side goals of a postcondition that keeps nothing or
-  hands a written cell back without its value. `pcm_explore` is `pcm_run` that goes on past an
+  (`AutoStepExt.lean`), bit-field members (`AutoBitField.lean`) and elements of an array owned
+  as a whole at an index that is not a literal (`AutoIndex.lean`), and closes the side goals
+  of a postcondition that keeps nothing or hands a written cell back without its value. A
+  body with `_Bool` parameters is entered with `pcm_enter_ext` (`AutoBoolParam.lean`). `pcm_explore` is `pcm_run` that goes on past an
   arithmetic operation it cannot show defined and reports the condition it needs.
 - **Same goals as `pcm_steps`.** The goals a run leaves open come in the order a path-by-path
   execution leaves them, with the assertion under the same name (`_hSt`), so `pcm_big` can
@@ -886,7 +891,9 @@ structure BigConfig extends JoinConfig where
   left open and reported with the condition (`need=`). -/
   explore : Bool := false
   /-- Try `pcm_step_ext` (`AutoStepExt.lean`: a member of a struct lvalue, a `_Bool` object)
-  before `pcm_step`. -/
+  before `pcm_step`, and after it `pcm_step_bits` (`AutoBitField.lean`: a bit-field member)
+  and `pcm_step_index` (`AutoIndex.lean`: an array element at an index that is not a
+  literal). -/
   ext : Bool := false
   /-- At a call whose arguments are evaluated, try `pcm_call_step`, which uses the callee's
   theorem `PCMFnValid … "f" S` when the context holds one. -/
@@ -962,6 +969,11 @@ def tryStep (g : MVarId) (prune : Bool := false) (arith : Bool := false)
     let mut alts : List (TacticM (TSyntax `tactic) × String) := []
     if ext then alts := alts ++ [(`(tactic| pcm_step_ext), "pcm_step_ext")]
     alts := alts ++ [(`(tactic| pcm_step), "pcm_step")]
+    -- a bit-field member: the stepper has no rule there; after it, so that the reads of
+    -- other members do not pay for the test
+    if ext then alts := alts ++ [(`(tactic| pcm_step_bits), "pcm_step_bits")]
+    -- an element of an array owned as a whole, at an index that is not a literal
+    if ext then alts := alts ++ [(`(tactic| pcm_step_index), "pcm_step_index")]
     if arith then alts := alts ++ [(`(tactic| pcm_arith_step), "pcm_arith_step")]
     if call then alts := alts ++ [(`(tactic| pcm_call_step), "pcm_call_step")]
     if explore then alts := alts ++ [(`(tactic| pcm_arith_split), "pcm_arith_split")]
@@ -1259,7 +1271,15 @@ def runBigCore (cfg : BigConfig) : TacticM (List MVarId × BigStats) := do
             pure !(← getGoals).isEmpty
           catch _ =>
             (st.restore : TacticM Unit)
-            pure true
+            -- the same, where the two sides write one offset as `o` and as `o + 0`
+            try
+              setGoals [g]
+              Tactic.withoutRecover <| evalTactic (← `(tactic|
+                (simp only [Nat.add_zero]; pcm_weaken_any; pcm_cancel; done)))
+              pure !(← getGoals).isEmpty
+            catch _ =>
+              (st.restore : TacticM Unit)
+              pure true
     else pure stuck
   return (stuck, stats)
 
