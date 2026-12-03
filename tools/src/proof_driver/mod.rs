@@ -8,6 +8,7 @@ mod dedup;
 mod harvest;
 pub(crate) mod json;
 mod parser;
+mod segments;
 mod synth;
 mod verify;
 
@@ -86,6 +87,12 @@ Subcommands:
         [--module-prefix MOD] [--mode per-fn|per-unit] [--threads N] [--json <out>]
       Synthesize standalone SepLogic.PCM.AutoPCM Lean 4 proof modules (zero sorry)
       for all supported C0, C1 & C2 patterns plus per-project manifest.json.
+
+  segments <lean-output|->... [--json <out>] [--strict]
+      Read the PCM_STATS / PCM_STUCK / PCM_JOIN_SKIPPED lines that pcm_big and pcm_seg
+      print (all runs under `set_option pcm.big.trace true`) and print one row per
+      theorem: closed or not, joins, and where each open goal stands. --strict exits 1
+      if any goal is open.
 
   harvest --project <Name> [--max-fns N] [--max-tus N] [--dry-run]
           [--verify-cmd <cmd>] [--public-only[=true|false]] [--no-public-only]
@@ -1263,6 +1270,7 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
         "synth" => cmd_synth(&args[1..]),
         "verify" => cmd_verify(&args[1..]),
         "harvest" => cmd_harvest(&args[1..]),
+        "segments" => segments::cmd_segments(&args[1..]),
         other => Err(format!("unknown subcommand `{}` (try --help)", other)),
     }
 }

@@ -12,8 +12,9 @@
 | [`tools/src/proof_driver/classify.rs`](../tools/src/proof_driver/classify.rs) | Bottom-up C0–C5 complexity classification (pure leaves, accessors, wrappers, simple loops, hard/pointer-heavy, external/OS/variadic) |
 | [`tools/src/proof_driver/synth.rs`](../tools/src/proof_driver/synth.rs) | Zero-`sorry` `SepLogic.PCM.AutoPCM` specification and proof synthesizer (`c0_*_pcm`, M8 `CStrVal`, `c1_global_*_pcm`, arbitrary-offset partial-struct `c1_struct_*_pcm`, `OptStruct`, scalar-pointer deref) with cycle-safe typedef resolution |
 | [`tools/src/proof_driver/verify.rs`](../tools/src/proof_driver/verify.rs) | Bounded-concurrency, Linux `/proc/<pid>/status` VmRSS-guarded `lake env lean -DwarningAsError=true` runner with pre-flight `sorry`/`admit`/`axiom` soundness checks |
+| [`tools/src/proof_driver/segments.rs`](../tools/src/proof_driver/segments.rs) | Ledger of `pcm_big` / `pcm_seg` runs: reads the `PCM_STATS` / `PCM_STUCK` / `PCM_JOIN_SKIPPED` lines of Lean's output and reports, per theorem, whether the body is closed, how many branches were joined, and where each open goal stands |
 | [`tools/src/proof_driver/json.rs`](../tools/src/proof_driver/json.rs) | Minimal pure-`std` JSON serializer and parser |
-| [`tools/src/proof_driver/mod.rs`](../tools/src/proof_driver/mod.rs) | CLI front-end (`scan`, `dedup`, `dag`, `synth`, `verify`) |
+| [`tools/src/proof_driver/mod.rs`](../tools/src/proof_driver/mod.rs) | CLI front-end (`scan`, `dedup`, `dag`, `synth`, `verify`, `harvest`, `segments`) |
 | [`tools/src/proof_driver/tests.rs`](../tools/src/proof_driver/tests.rs) | Unit test suite (lexer, parser, dedup, Tarjan SCC, C0–C5 classification, synthesis patterns, soundness guard, function-pointer/cyclic typedef termination) |
 
 ## Build & CLI Usage
@@ -41,6 +42,10 @@ $BIN synth lean/projects --out /tmp/auto_pcm --engine pcm --threads 8 --json /tm
 
 # 5. Kernel-verify synthesized Lean files under bounded RSS & -DwarningAsError=true
 $BIN verify /tmp/auto_pcm --lean-cwd . --jobs 2 --max-rss-mb 3500 --timeout-s 120 --json /tmp/verify.json
+
+# 6. Ledger of large-body proofs (`pcm_big` / `pcm_seg`): one row per theorem, open goals listed
+lake env lean -Dweak.pcm.big.trace=true lean/framework/SepLogic/PCM/SegmentTests.lean \
+  | $BIN segments - --json /tmp/segments.json
 ```
 
 ## Empirical Benchmarks

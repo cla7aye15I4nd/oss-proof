@@ -1,0 +1,424 @@
+import SepLogic.PCM.AutoSegment
+import C99.DSL
+
+/-!
+# Tests for `SepLogic.PCM.Segment` and `SepLogic.PCM.AutoSegment`
+
+One struct of eight fields and a few functions over it, each proved in a way that the
+path-by-path stepper cannot afford or cannot express:
+
+1. `pick`: eight consecutive `if`s (256 paths), proved by `pcm_big` with eight joins.
+   `mask`: `if` / `else if` chains that or bits into a local, the shape of a parser of flag
+   characters: joins inside the branches of other joins.
+2. `guard`: early `return`s, which leave their `if` without being merged, followed by a join.
+3. `choose`: a pointer that differs between the merged paths; the dereference after the join
+   is stuck until the join is opened again, which `pcm_big` does by itself.
+4. Segments stated on their own (`SegValid`): proved by `pcm_seg`, used by `pcm_cut`, composed
+   by `SegValid.append`, and *assumed*: a function proved relative to a segment hypothesis.
+5. A segment with an abnormal exit (`return`), used with `pcm_cut` and `pcm_exit_cases`.
+6. `pcm_big with tac`: a goal the stepper cannot advance is handed to `tac`, and the run
+   resumes inside the same joins.
+-/
+
+set_option maxRecDepth 100000
+
+namespace SepLogic.PCM.SegmentTests
+
+open Machine C99 C99.Sem C99.Spec C99.DSL SepLogic.PCM
+
+def sQ : TagDef :=
+  .structDef
+    [ ("f0", .int .u64), ("f1", .int .u64), ("f2", .int .u64), ("f3", .int .u64)
+    , ("f4", .int .u64), ("f5", .int .u64), ("f6", .int .u64), ("f7", .int .u64) ]
+
+/-- `if (a == i) x = r->f<i>;` -/
+def pickStmt (i : Nat) (fld : String) : CStmt :=
+  .ifStmt (.binary .eq (.var "a") (.lit i .u64))
+    (.expr (.assign .eq (.var "x") (.arrow (.var "r") fld))) none
+
+def qPtr : CTy := .ptr (.structTy "q_s")
+
+def fnPick : FnDef :=
+  { name := "pick"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .decl { name := "x", ty := .int .u64, init? := some (.expr (.lit 0 .u64)) }
+      , .ifStmt (.binary .eq (.var "a") (.lit 0 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f0"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 1 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f1"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 2 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f2"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 3 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f3"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 4 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f4"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 5 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f5"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 6 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f6"))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 7 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f7"))) none
+      , .returnStmt (some (.var "x")) ] }
+
+/-- Two early returns, then a read and a conditional read. -/
+def fnGuard : FnDef :=
+  { name := "guard"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .ifStmt (.binary .eq (.var "a") (.lit 0 .u64)) (.returnStmt (some (.lit 1 .u64))) none
+      , .ifStmt (.binary .eq (.var "a") (.lit 1 .u64)) (.returnStmt (some (.lit 2 .u64))) none
+      , .decl { name := "x", ty := .int .u64, init? := some (.expr (.arrow (.var "r") "f0")) }
+      , .ifStmt (.binary .eq (.var "a") (.lit 2 .u64))
+          (.expr (.assign .eq (.var "x") (.arrow (.var "r") "f1"))) none
+      , .returnStmt (some (.var "x")) ] }
+
+/-- A pointer to one of two fields, chosen by `a`, then read. -/
+def fnChoose : FnDef :=
+  { name := "choose"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .decl { name := "p", ty := .ptr (.int .u64)
+                init? := some (.expr (.addrOf (.arrow (.var "r") "f0"))) }
+      , .ifStmt (.binary .eq (.var "a") (.lit 1 .u64))
+          (.expr (.assign .eq (.var "p") (.addrOf (.arrow (.var "r") "f1")))) none
+      , .returnStmt (some (.deref (.var "p"))) ] }
+
+/-- Two conditional reads; proved from segments in section 4. -/
+def fnPick2 : FnDef :=
+  { name := "pick2"
+    retTy := .int .u64
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .decl { name := "x", ty := .int .u64, init? := some (.expr (.lit 0 .u64)) }
+      , pickStmt 0 "f0"
+      , pickStmt 1 "f1"
+      , .returnStmt (some (.var "x")) ] }
+
+/-- `if` / `else if` chains that set bits of a local: a join inside a branch of another join,
+and a value one path leaves as it was initialised while another computes it. -/
+def fnMask : FnDef :=
+  { name := "mask"
+    retTy := .int .u32
+    params := [{ name := "r", ty := qPtr }, { name := "a", ty := .int .u64 }]
+    body := .block
+      [ .decl { name := "x", ty := .int .u32, init? := some (.expr (.lit 0)) }
+      , .ifStmt (.binary .eq (.var "a") (.lit 1 .u64))
+          (.expr (.assign .orEq (.var "x") (.lit 4)))
+          (some (.ifStmt (.binary .ne (.var "a") (.lit 0 .u64))
+            (.expr (.assign .orEq (.var "x") (.lit 8))) none))
+      , .ifStmt (.binary .eq (.var "a") (.lit 2 .u64))
+          (.expr (.assign .orEq (.var "x") (.lit 16)))
+          (some (.ifStmt (.binary .eq (.var "a") (.lit 3 .u64))
+            (.block [ .expr (.assign .orEq (.var "x") (.lit 16))
+                    , .expr (.assign .orEq (.var "x") (.lit 32)) ])
+            (some (.ifStmt (.binary .ne (.var "a") (.lit 0 .u64))
+              (.expr (.assign .orEq (.var "x") (.lit 8))) none))))
+      , .returnStmt (some (.var "x")) ] }
+
+def prog : Prog :=
+  { tags := [("q_s", sQ)], globals := [], globalEnv := []
+    fnProtos := fun s => match s with
+      | "pick" => some (.int .u64, [qPtr, .int .u64], false)
+      | "guard" => some (.int .u64, [qPtr, .int .u64], false)
+      | "choose" => some (.int .u64, [qPtr, .int .u64], false)
+      | "pick2" => some (.int .u64, [qPtr, .int .u64], false)
+      | "mask" => some (.int .u32, [qPtr, .int .u64], false)
+      | _ => none
+    fns := fun s => match s with
+      | "pick" => some fnPick
+      | "guard" => some fnGuard
+      | "choose" => some fnChoose
+      | "pick2" => some fnPick2
+      | "mask" => some fnMask
+      | _ => none
+    fnStatics := fun _ => [] }
+
+derive_c_layout layoutQ in prog.tags type (.structTy "q_s")
+
+/-- The eight fields, readable with fraction `q`, field `i` holding `vals i`. -/
+def Fields (b : BlockId) (o : Nat) (q : Frac) (vals : Nat → Val) : PProp :=
+  PointsTo prog.tags b (o + 0) q (.int .u64) (vals 0) ∗
+  PointsTo prog.tags b (o + 8) q (.int .u64) (vals 1) ∗
+  PointsTo prog.tags b (o + 16) q (.int .u64) (vals 2) ∗
+  PointsTo prog.tags b (o + 24) q (.int .u64) (vals 3) ∗
+  PointsTo prog.tags b (o + 32) q (.int .u64) (vals 4) ∗
+  PointsTo prog.tags b (o + 40) q (.int .u64) (vals 5) ∗
+  PointsTo prog.tags b (o + 48) q (.int .u64) (vals 6) ∗
+  PointsTo prog.tags b (o + 56) q (.int .u64) (vals 7)
+
+/-- A reader of the struct: the first argument points at offset `o` of block `b`, the struct is
+readable there and is returned unchanged. -/
+def specReader : PCMFnSpec where
+  paramTys := [qPtr, .int .u64]
+  retTy := .int .u64
+  ghost := BlockId × Nat × Frac × (Nat → Val)
+  pre := fun g args =>
+    ⌜args.head? = some (.ptr g.1 (Int64.ofInt (g.2.1 : Int))) ∧ g.2.1 + 56 < ptrDiffLimit⌝ ∗
+    Fields g.1 g.2.1 g.2.2.1 g.2.2.2
+  post := fun g _ rv => ⌜PCMRetCanon (.int .u64) rv⌝ ∗ Fields g.1 g.2.1 g.2.2.1 g.2.2.2
+
+/-! ## 1. Eight consecutive `if`s -/
+
+theorem valid_pick (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "pick" specReader := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  have hfl1 := @layoutQ_field_f1
+  have hfl2 := @layoutQ_field_f2
+  have hfl3 := @layoutQ_field_f3
+  have hfl4 := @layoutQ_field_f4
+  have hfl5 := @layoutQ_field_f5
+  have hfl6 := @layoutQ_field_f6
+  have hfl7 := @layoutQ_field_f7
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_big
+
+/-! ## 1b. Nested chains over a local
+
+The shape of a real parser of flag characters: every statement is an `if` / `else if` chain that
+ors bits into a local. The inner chains are merged first, then each statement, and the local is
+an integer of a known kind after every merge. -/
+
+/-- `specReader` for a function that returns `unsigned int`. -/
+def specMask : PCMFnSpec where
+  paramTys := [qPtr, .int .u64]
+  retTy := .int .u32
+  ghost := BlockId × Nat × Frac × (Nat → Val)
+  pre := fun g args =>
+    ⌜args.head? = some (.ptr g.1 (Int64.ofInt (g.2.1 : Int))) ∧ g.2.1 + 56 < ptrDiffLimit⌝ ∗
+    Fields g.1 g.2.1 g.2.2.1 g.2.2.2
+  post := fun g _ rv => ⌜PCMRetCanon (.int .u32) rv⌝ ∗ Fields g.1 g.2.1 g.2.2.1 g.2.2.2
+
+theorem valid_mask (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "mask" specMask := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_big
+
+/-! ## 2. Early returns -/
+
+theorem valid_guard (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "guard" specReader := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_big
+
+/-! ## 3. A join that has to be opened again -/
+
+theorem valid_choose (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "choose" specReader := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_big
+
+/-! ## 4. Segments stated on their own -/
+
+/-- The environment of `pick2` after its declaration of `x`. -/
+abbrev envPick2 (bX bA bR : BlockId) : Env :=
+  ("x", bX, .int .u64) :: ("a", bA, .int .u64) :: ("r", bR, qPtr) ::
+    (prog.fnStatics "pick2" ++ prog.globalEnv)
+
+/-- What `if (a == i) x = r->f<i>;` needs: the three locals and the one field it may read. -/
+abbrev PickPre (bX bA bR bS : BlockId) (o off : Nat) (q : Frac) (xv av fv : Val) : PProp :=
+  StackSlot prog.tags bX (.int .u64) xv ∗
+  StackSlot prog.tags bA (.int .u64) av ∗
+  StackSlot prog.tags bR qPtr (.ptr bS (Int64.ofInt (o : Int))) ∗
+  PointsTo prog.tags bS (o + off) q (.int .u64) fv
+
+/-- One conditional read, as a segment: `x` ends with some value, nothing else changes. -/
+theorem seg_pick0 (cfg : PointerConfig) (ext : ExtHandler) (bX bA bR bS : BlockId) (o : Nat)
+    (q : Frac) (xb ab : BitVec 64) (fv : Val) (hlim : o + 56 < ptrDiffLimit) :
+    SegValid prog cfg ext (envPick2 bX bA bR) (pickStmt 0 "f0") []
+      (PickPre bX bA bR bS o 0 q (.int .u64 xb) (.int .u64 ab) fv)
+      (fun xb' : BitVec 64 => PickPre bX bA bR bS o 0 q (.int .u64 xb') (.int .u64 ab) fv)
+      SegExit.never := by
+  have hfl0 := @layoutQ_field_f0
+  dsimp only [envPick2, pickStmt, PickPre]
+  pcm_seg
+
+theorem seg_pick1 (cfg : PointerConfig) (ext : ExtHandler) (bX bA bR bS : BlockId) (o : Nat)
+    (q : Frac) (xb ab : BitVec 64) (fv : Val) (hlim : o + 56 < ptrDiffLimit) :
+    SegValid prog cfg ext (envPick2 bX bA bR) (pickStmt 1 "f1") []
+      (PickPre bX bA bR bS o 8 q (.int .u64 xb) (.int .u64 ab) fv)
+      (fun xb' : BitVec 64 => PickPre bX bA bR bS o 8 q (.int .u64 xb') (.int .u64 ab) fv)
+      SegExit.never := by
+  have hfl1 := @layoutQ_field_f1
+  dsimp only [envPick2, pickStmt, PickPre]
+  pcm_seg
+
+/-- The statement of a conditional-read segment, for field `fld` at offset `off`. -/
+abbrev PickSeg (cfg : PointerConfig) (ext : ExtHandler) (i off : Nat) (fld : String) : Prop :=
+  ∀ (bX bA bR bS : BlockId) (o : Nat) (q : Frac) (xb ab : BitVec 64) (fv : Val),
+    o + 56 < ptrDiffLimit →
+    SegValid prog cfg ext (envPick2 bX bA bR) (pickStmt i fld) []
+      (PickPre bX bA bR bS o off q (.int .u64 xb) (.int .u64 ab) fv)
+      (fun xb' : BitVec 64 => PickPre bX bA bR bS o off q (.int .u64 xb') (.int .u64 ab) fv)
+      SegExit.never
+
+/-- **A function proved relative to its segments.** Nothing is assumed about the two
+conditional reads except their triples; the function's own proof only cuts and frames. -/
+theorem valid_pick2_of_segs (cfg : PointerConfig) (ext : ExtHandler) (n : Nat)
+    (h0 : PickSeg cfg ext 0 0 "f0") (h1 : PickSeg cfg ext 1 8 "f1") :
+    PCMFnValid prog cfg ext n "pick2" specReader := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_upto_branch
+  pcm_cut (h0 _ _ _ bS o q _ _ _ hlim)
+  pcm_upto_branch
+  pcm_cut (h1 _ _ _ bS o q _ _ _ hlim)
+  pcm_big
+
+/-- The same function with the segments proved: no hypothesis is left. -/
+theorem valid_pick2 (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "pick2" specReader :=
+  valid_pick2_of_segs cfg ext n
+    (fun bX bA bR bS o q xb ab fv hlim => seg_pick0 cfg ext bX bA bR bS o q xb ab fv hlim)
+    (fun bX bA bR bS o q xb ab fv hlim => seg_pick1 cfg ext bX bA bR bS o q xb ab fv hlim)
+
+/-- Two adjacent segments are one segment. -/
+theorem seg_pick0_twice (cfg : PointerConfig) (ext : ExtHandler) (bX bA bR bS : BlockId)
+    (o : Nat) (q : Frac) (xb ab : BitVec 64) (fv : Val) (hlim : o + 56 < ptrDiffLimit) :
+    SegValid prog cfg ext (envPick2 bX bA bR) (pickStmt 0 "f0") [pickStmt 0 "f0"]
+      (PickPre bX bA bR bS o 0 q (.int .u64 xb) (.int .u64 ab) fv)
+      (fun xs : BitVec 64 × BitVec 64 =>
+        PickPre bX bA bR bS o 0 q (.int .u64 xs.2) (.int .u64 ab) fv)
+      SegExit.never :=
+  SegValid.append (fun _ _ h => h.elim)
+    (seg_pick0 cfg ext bX bA bR bS o q xb ab fv hlim)
+    (fun xb' => seg_pick0 cfg ext bX bA bR bS o q xb' ab fv hlim)
+
+/-- A segment keeps what it is not given. -/
+theorem seg_pick0_framed (cfg : PointerConfig) (ext : ExtHandler) (bX bA bR bS : BlockId)
+    (o : Nat) (q : Frac) (xb ab : BitVec 64) (fv : Val) (hlim : o + 56 < ptrDiffLimit)
+    (R : PProp) :
+    SegValid prog cfg ext (envPick2 bX bA bR) (pickStmt 0 "f0") []
+      (PickPre bX bA bR bS o 0 q (.int .u64 xb) (.int .u64 ab) fv ∗ R)
+      (fun xb' : BitVec 64 => PickPre bX bA bR bS o 0 q (.int .u64 xb') (.int .u64 ab) fv ∗ R)
+      (SegExit.frame SegExit.never R) :=
+  (seg_pick0 cfg ext bX bA bR bS o q xb ab fv hlim).frame R
+
+/-! ## 5. A segment with an abnormal exit -/
+
+abbrev envGuard (bA bR : BlockId) : Env :=
+  ("a", bA, .int .u64) :: ("r", bR, qPtr) :: (prog.fnStatics "guard" ++ prog.globalEnv)
+
+/-- `if (a == 0) return 1;`: either falls through with nothing changed, or leaves by `return`
+with some value computed. -/
+theorem seg_guard0 (cfg : PointerConfig) (ext : ExtHandler) (bA bR : BlockId) (ab : BitVec 64) :
+    SegValid prog cfg ext (envGuard bA bR)
+      (.ifStmt (.binary .eq (.var "a") (.lit 0 .u64)) (.returnStmt (some (.lit 1 .u64))) none) []
+      (StackSlot prog.tags bA (.int .u64) (.int .u64 ab))
+      (fun _ : Unit => StackSlot prog.tags bA (.int .u64) (.int .u64 ab))
+      (SegExit.retVal (.int .u64) fun _ => StackSlot prog.tags bA (.int .u64) (.int .u64 ab)) := by
+  pcm_seg
+
+/-- The same statement, with the returned value known. -/
+theorem seg_guard0_val (cfg : PointerConfig) (ext : ExtHandler) (bA bR : BlockId)
+    (ab : BitVec 64) :
+    SegValid prog cfg ext (envGuard bA bR)
+      (.ifStmt (.binary .eq (.var "a") (.lit 0 .u64)) (.returnStmt (some (.lit 1 .u64))) none) []
+      (StackSlot prog.tags bA (.int .u64) (.int .u64 ab))
+      (fun _ : Unit => StackSlot prog.tags bA (.int .u64) (.int .u64 ab))
+      (SegExit.ret (.int .u64 (BitVec.ofInt IntKind.u64.bits 1)) (.int .u64)
+        (StackSlot prog.tags bA (.int .u64) (.int .u64 ab))) := by
+  pcm_seg
+
+/-- `guard` again, its first statement taken from the segment: one goal for the code after it,
+one for the `return` that leaves through it. -/
+theorem valid_guard_cut (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "guard" specReader := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  pcm_upto_branch
+  pcm_cut (seg_guard0_val cfg ext _ _ _)
+  · pcm_big
+  · pcm_exit_cases
+    pcm_big
+
+/-! ## 6. Help where the stepper stops -/
+
+/-- A bound the stepper does not look into. -/
+def InBounds (o : Nat) : Prop := o + 56 < ptrDiffLimit
+
+/-- `guard` with the bound hidden behind `InBounds`: the first field access is stuck, the
+tactic after `with` supplies the bound, and the run goes on to the join and the end. -/
+theorem valid_guard_assisted (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
+    PCMFnValid prog cfg ext n "guard" specReader := by
+  refine PCMBodyValid.to_fnValid rfl ⟨rfl, rfl, rfl⟩ (fun i => ?_) n
+  have hfl0 := @layoutQ_field_f0
+  have hfl1 := @layoutQ_field_f1
+  pcm_enter
+  rcases _g with ⟨bS, o, q, vals⟩
+  have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  simp only [List.head?_cons, Option.some.injEq] at heq
+  subst heq
+  dsimp only [Fields] at _hSt hk hlim
+  have hpack : InBounds o := hlim
+  clear hlim
+  pcm_big with
+    have hlim : o + 56 < ptrDiffLimit := hpack
+    clear hpack
+
+/-! ## 7. Nothing but the three standard axioms -/
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_pick' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_pick
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_mask
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_choose' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_choose
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_pick2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_pick2
+
+/-- info: 'SepLogic.PCM.SegmentTests.valid_guard_cut' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms valid_guard_cut
+
+end SepLogic.PCM.SegmentTests
