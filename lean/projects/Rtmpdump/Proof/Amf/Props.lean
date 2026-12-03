@@ -147,7 +147,7 @@ theorem wp_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} 
     {m : Mem} {os : OSState} {k : Cont} {Φ : Val → Mem → OSState → Prop}
     (hd : stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
-    (hco : coerceInternalArgs m fnTy fn argVals = some coerced)
+    (hco : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hex : ∃ base callEnv callBlks m',
       pushCallParams prog.tags m base 0
         (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] =
@@ -157,8 +157,10 @@ theorem wp_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} 
         (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] =
           some (callEnv, callBlks, m') →
       WP prog cfg ext n
-        (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) Φ) :
+        (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) Φ)
+    (sig : internalCallCompatible fnTy fn = true := by first | assumption | rfl) :
     WP prog cfg ext n s Φ := by
+  replace hco := coerceInternalArgs_eq_some.mpr ⟨sig, hco⟩
   refine WP.of_step ?_ ?_ ?_
   · cases s with
     | ub => cases hd
