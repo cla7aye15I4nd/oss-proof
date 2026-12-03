@@ -1,6 +1,7 @@
 import Lean
 import C99
 import C99.Contract
+import C99.CallSignature
 
 /-!
 # Project Tooling (`C99.Tool`)
@@ -184,10 +185,15 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
           tyCanon (.fnPtr f.retTy (f.params.map (·.ty)) f.variadic) == contractTy
       then none else some c.fnName
     | _, _ => some c.fnName
-  let exportedFns := (tus.flatMap TU.items).filterMap fun
-    | TopItem.fnDef f => if f.linkage == Linkage.export_ then some f else none
-    | _ => none
+  let functions := (tus.flatMap TU.items).filterMap fun
+    | .fnDef f => some f | _ => none
+  let exportedFns := functions.filter (·.linkage == Linkage.export_)
   let exports := exportedFns.map (·.name)
+  let definitions := uniqueSorted (functions.map (·.name))
+  let badDefinitions := definitions.filter (!Sem.internalPrototypeOK prog ·)
+  if !badDefinitions.isEmpty then
+    IO.eprintln s!"Resolved prototypes incompatible with internal definitions: {badDefinitions}"
+    return 1
   let dupContracts := findDuplicates cNames
   let dupExports := findDuplicates exports
   if !dupContracts.isEmpty then
@@ -213,7 +219,7 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
     return 1
   if let some path := header? then
     unless ← checkHeaderSignatures path headerFlags exportedFns do return 1
-  IO.println s!"Public API coverage OK: {contractSet.length}/{docApis.length} contracts; {exportSet.length}/{expectedExports.length} exports; all signatures match."
+  IO.println s!"Public API coverage OK: {contractSet.length}/{docApis.length} contracts; {exportSet.length}/{expectedExports.length} exports; {definitions.length} internal prototypes match their definitions."
   return 0
 
 /-! ## 3. Trusted-base audit -/
@@ -221,7 +227,7 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
 /-- The framework files every proof trusts, relative to the framework source directory. -/
 def modelFiles : List String :=
   ["Machine/Int.lean", "Machine/Mem.lean", "Machine/Libc.lean", "Machine.lean",
-   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/Threads.lean", "C99/EmitC.lean", "C99.lean"]
+   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/CallSignature.lean", "C99/Threads.lean", "C99/EmitC.lean", "C99.lean"]
 /-- The contract record and the shared contract vocabulary. -/
 def vocabularyFiles : List String := ["C99/Contract.lean", "C99/Spec.lean"]
 def maxModelLoc : Nat := 3000
