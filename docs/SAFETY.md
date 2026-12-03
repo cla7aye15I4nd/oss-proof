@@ -33,7 +33,7 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 `make check` also enforces: no `sorry` and no `axiom` in any source file, and no axiom other than the three standard ones reachable from any declaration of the proof.
 
-For a direct array member such as `s.a[i]` or `p->a[i]`, the subscript frames carry the declared extent of the selected array. Given `T a[N]`, reading or assigning an element requires `0 ≤ i < N`. Taking its address permits `i = N`. A nested subscript checks the selected row's extent. Pointer values copied out of a member continue to carry their allocation identity and byte offset. [Expression semantics](../lean/framework/C99/Semantics.lean) · [Executable bounds checks](../lean/framework/C99/DSL/Smoke.lean)
+For a direct array member such as `s.a[i]` or `p->a[i]`, the subscript frames carry the declared extent of the selected array. Given `T a[N]`, reading or assigning an element requires `0 ≤ i < N`. Taking its address permits `i = N`. A nested subscript checks the selected row's extent. A pointer obtained by decay still carries its allocation identity and byte offset. An explicit dereference such as `*(s.a + i)` and a later use of a saved pointer are checked against that allocation. [Expression semantics](../lean/framework/C99/Semantics.lean) · [Executable bounds checks](../lean/framework/C99/DSL/Smoke.lean)
 
 ## 3. Manual Undefined-Behavior Exceptions
 
