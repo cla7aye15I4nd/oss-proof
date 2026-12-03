@@ -233,7 +233,7 @@ c_fn int ber_realloc(BerElement * ber, ber_len_t len) {
     return (-1);
   }
   ber->ber_buf = buf;
-  ber->ber_end = buf + total;
+  ber->ber_end = buf + total - 1;
   ber->ber_ptr = buf + offset;
   if (sos_offset)
     ber->ber_sos_ptr = buf + sos_offset;
@@ -258,7 +258,7 @@ c_fn void ber_free(BerElement * ber, int freebuf) {
   }
   if (freebuf)
     ber_free_buf(ber);
-  ber_memfree_x((char *)ber, ber->ber_memctx);
+  ber_memfree_x((char *)ber, ((void *)0));
 }
 
 c_fn int ber_flush(Sockbuf * sb, BerElement * ber, int freeit) {
@@ -363,11 +363,14 @@ c_fn BerElement * ber_init(struct berval * bv) {
     return ((void *)0);
   }
   ber_reset(ber, 1);
+  if (ber->ber_end != ((void *)0)) {
+    *ber->ber_end = '\x00';
+  }
   return ber;
 }
 
 c_fn int ber_flatten2(BerElement * ber, struct berval * bv, int alloc) {
-  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "io.c", 392, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bv != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bv != ((void *)0)) { } else __assert_fail("bv != NULL", "io.c", 395, __PRETTY_FUNCTION__); }));
   if (bv == ((void *)0)) {
     return -1;
   }
@@ -401,7 +404,7 @@ c_fn int ber_flatten2(BerElement * ber, struct berval * bv, int alloc) {
 c_fn int ber_flatten(BerElement * ber, struct berval * * bvPtr) {
   struct berval * bv;
   int rc;
-  ((void)(sizeof(((bvPtr != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bvPtr != ((void *)0)) { } else __assert_fail("bvPtr != NULL", "io.c", 436, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((bvPtr != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (bvPtr != ((void *)0)) { } else __assert_fail("bvPtr != NULL", "io.c", 439, __PRETTY_FUNCTION__); }));
   if (bvPtr == ((void *)0)) {
     return -1;
   }
@@ -419,8 +422,8 @@ c_fn int ber_flatten(BerElement * ber, struct berval * * bvPtr) {
 }
 
 c_fn void ber_reset(BerElement * ber, int was_writing) {
-  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "io.c", 458, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "io.c", 459, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "io.c", 461, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "io.c", 462, __PRETTY_FUNCTION__); }));
   if (was_writing) {
     ber->ber_end = ber->ber_ptr;
     ber->ber_ptr = ber->ber_buf;
@@ -431,16 +434,16 @@ c_fn void ber_reset(BerElement * ber, int was_writing) {
 }
 
 c_fn ber_tag_t ber_get_next(Sockbuf * sb, ber_len_t * len, BerElement * ber) {
-  ((void)(sizeof(((sb != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sb != ((void *)0)) { } else __assert_fail("sb != NULL", "io.c", 486, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "io.c", 487, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "io.c", 488, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sb )", "io.c", 489, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "io.c", 490, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((sb != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (sb != ((void *)0)) { } else __assert_fail("sb != NULL", "io.c", 489, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((len != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (len != ((void *)0)) { } else __assert_fail("len != NULL", "io.c", 490, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ber != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber != ((void *)0)) { } else __assert_fail("ber != NULL", "io.c", 491, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((sb)->sb_opts.lbo_valid == 3)) ? 1 : 0))), __c_stmt_expr({ if ((sb)->sb_opts.lbo_valid == 3) { } else __assert_fail("SOCKBUF_VALID( sb )", "io.c", 492, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ber)->ber_opts.lbo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ber)->ber_opts.lbo_valid == 2) { } else __assert_fail("LBER_VALID( ber )", "io.c", 493, __PRETTY_FUNCTION__); }));
   if (ber->ber_opts.lbo_debug & 1) {
     ber_pvt_log_printf(1, ber->ber_opts.lbo_debug, "ber_get_next\x0a");
   }
   if (ber->ber_rwptr == ((void *)0)) {
-    ((void)(sizeof(((ber->ber_buf == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber->ber_buf == ((void *)0)) { } else __assert_fail("ber->ber_buf == NULL", "io.c", 519, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((ber->ber_buf == ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ber->ber_buf == ((void *)0)) { } else __assert_fail("ber->ber_buf == NULL", "io.c", 522, __PRETTY_FUNCTION__); }));
     ber->ber_rwptr = (char *)&ber->ber_len - 1;
     ber->ber_ptr = ber->ber_rwptr;
     ber->ber_tag = 0;

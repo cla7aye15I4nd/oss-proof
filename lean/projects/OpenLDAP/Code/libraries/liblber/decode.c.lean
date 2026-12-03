@@ -477,7 +477,7 @@ c_fn ber_tag_t ber_get_stringbv(BerElement * ber, struct berval * bv, int option
     }
     data = bv->bv_val;
   }
-  if (!(option & 2))
+  if (!(option & 2) && ((option & 1) || data + bv->bv_len < ber->ber_end))
     data[bv->bv_len] = '\x00';
   return tag;
 }
@@ -503,7 +503,7 @@ c_fn ber_tag_t ber_get_stringbv_null(BerElement * ber, struct berval * bv, int o
     memcpy(bv->bv_val, data, bv->bv_len);
     data = bv->bv_val;
   }
-  if (!(option & 2))
+  if (!(option & 2) && ((option & 1) || data + bv->bv_len < ber->ber_end))
     data[bv->bv_len] = '\x00';
   return tag;
 }

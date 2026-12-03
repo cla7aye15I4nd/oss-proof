@@ -292,7 +292,7 @@ c_fn static void _ure_push(ucs2_t v, _ure_buffer_t * b) {
   _ure_stlist_t * s;
   if (b == 0)
     return;
-  if (b->reducing != 0 && b->expr[v].onstack != 0)
+  if (b->reducing != 0 && (v >= b->expr_used || b->expr[v].onstack != 0))
     return;
   s = &b->stack;
   if (s->slist_used == s->slist_size) {
@@ -498,7 +498,7 @@ c_fn static unsigned long _ure_cclass(ucs2_t * cp, unsigned long limit, _ure_sym
   _ure_range_t range;
   sp = cp;
   ep = sp + limit;
-  if (*sp == '^') {
+  if (sp < ep && *sp == '^') {
     symp->type = 4;
     sp++;
   } else
@@ -572,7 +572,7 @@ c_fn static unsigned long _ure_cclass(ucs2_t * cp, unsigned long limit, _ure_sym
     }
     last = 0;
     if (c >= 55296 && c <= 56319) {
-      if (*sp == '-') {
+      if (sp < ep && *sp == '-') {
         sp++;
         range.min_code = c;
         range_end = 1;
@@ -585,7 +585,7 @@ c_fn static unsigned long _ure_cclass(ucs2_t * cp, unsigned long limit, _ure_sym
         range_end = 0;
       } else {
         range.min_code = range.max_code = c;
-        if (*sp == '-') {
+        if (sp < ep && *sp == '-') {
           sp++;
           range_end = 1;
         } else
@@ -694,7 +694,7 @@ c_fn static unsigned long _ure_compile_symbol(ucs2_t * sym, unsigned long limit,
       symp->sym.chr = 65536 + (((symp->sym.chr & 1023) << 10) | (*sp & 1023));
       sp++;
     } else
-      if (*sp == '\x5c' && (*(sp + 1) == 'x' || *(sp + 1) == 'X' || *(sp + 1) == 'u' || *(sp + 1) == 'U')) {
+      if (*sp == '\x5c' && sp + 1 < ep && (*(sp + 1) == 'x' || *(sp + 1) == 'X' || *(sp + 1) == 'u' || *(sp + 1) == 'U')) {
         sp += _ure_probe_ls(sp + 2, ep - (sp + 2), &c);
         if (56320 <= c && c <= 57343) {
           sp += 2;
@@ -797,30 +797,51 @@ c_fn static ucs2_t _ure_re2nfa(ucs2_t * re, unsigned long relen, _ure_buffer_t *
     switch (c) {
     case '(':
       _ure_push(11, b);
+    state = 65535;
     break;
     case ')':
-      if (_ure_peek(b) == 65535) {
+      if (state == 65535 || _ure_peek(b) == 65535) {
         b->error = -3;
         break;
       }
     while ((top = _ure_peek(b)) == 16 || top == 17)
       state = _ure_make_expr(_ure_pop(b), _ure_pop(b), state, b);
-    (void)_ure_pop(b);
+    if (_ure_pop(b) != 11) {
+      b->error = -3;
+      break;
+    }
     break;
     case '*':
-      state = _ure_make_expr(13, state, 65535, b);
+      if (state == 65535) {
+        b->error = -1;
+        break;
+      }
+    state = _ure_make_expr(13, state, 65535, b);
     break;
     case '+':
-      state = _ure_make_expr(14, state, 65535, b);
+      if (state == 65535) {
+        b->error = -1;
+        break;
+      }
+    state = _ure_make_expr(14, state, 65535, b);
     break;
     case '?':
-      state = _ure_make_expr(12, state, 65535, b);
+      if (state == 65535) {
+        b->error = -1;
+        break;
+      }
+    state = _ure_make_expr(12, state, 65535, b);
     break;
     case '|':
-      while ((top = _ure_peek(b)) == 16 || top == 17)
-        state = _ure_make_expr(_ure_pop(b), _ure_pop(b), state, b);
+      if (state == 65535) {
+        b->error = -1;
+        break;
+      }
+    while ((top = _ure_peek(b)) == 16 || top == 17)
+      state = _ure_make_expr(_ure_pop(b), _ure_pop(b), state, b);
     _ure_push(state, b);
     _ure_push(17, b);
+    state = 65535;
     break;
     default:
       sp.-;
@@ -829,12 +850,14 @@ c_fn static ucs2_t _ure_re2nfa(ucs2_t * re, unsigned long relen, _ure_buffer_t *
     state = _ure_make_expr(10, sym, 65535, b);
     break;
     }
-    if (c != '(' && c != '|' && sp < ep && (!((*sp) > 32 && (*sp) < 127 && (spmap[(*sp) >> 3] & (1 << ((*sp) & 7)))) || *sp == '(')) {
+    if (b->error == 0 && c != '(' && c != '|' && sp < ep && (!((*sp) > 32 && (*sp) < 127 && (spmap[(*sp) >> 3] & (1 << ((*sp) & 7)))) || *sp == '(')) {
       _ure_push(state, b);
       _ure_push(16, b);
     }
   }
-  while ((top = _ure_peek(b)) == 16 || top == 17)
+  if (b->error == 0 && state == 65535 && b->stack.slist_used > 0)
+    b->error = -1;
+  while (b->error == 0 && ((top = _ure_peek(b)) == 16 || top == 17))
     state = _ure_make_expr(_ure_pop(b), _ure_pop(b), state, b);
   if (b->stack.slist_used > 0)
     b->error = -3;
@@ -1111,6 +1134,8 @@ c_fn void ure_buffer_free(ure_buffer_t buf) {
   if (buf->expr_size > 0)
     free((char *)buf->expr);
   for (i = 0; i < buf->symtab_size; i++) {
+    if ((buf->symtab[i].type == 3 || buf->symtab[i].type == 4) && buf->symtab[i].sym.ccl.ranges_size > 0)
+      free((char *)buf->symtab[i].sym.ccl.ranges);
     if (buf->symtab[i].states.slist_size > 0)
       free((char *)buf->symtab[i].states.slist);
   }
@@ -1140,11 +1165,19 @@ c_fn ure_dfa_t ure_compile(ucs2_t * re, unsigned long relen, int casefold, ure_b
   if (re == 0 || *re == 0 || relen == 0 || buf == 0)
     return 0;
   buf->flags = 2 | ((casefold) ? 1 : 0);
+  buf->error = 0;
   buf->reducing = 0;
   buf->stack.slist_used = 0;
   buf->expr_used = 0;
-  for (i = 0; i < buf->symtab_used; i++)
+  for (i = 0; i < buf->symtab_used; i++) {
+    if ((buf->symtab[i].type == 3 || buf->symtab[i].type == 4) && buf->symtab[i].sym.ccl.ranges_size > 0) {
+      free((char *)buf->symtab[i].sym.ccl.ranges);
+      buf->symtab[i].sym.ccl.ranges = 0;
+      buf->symtab[i].sym.ccl.ranges_size = 0;
+      buf->symtab[i].sym.ccl.ranges_used = 0;
+    }
     buf->symtab[i].states.slist_used = 0;
+  }
   buf->symtab_used = 0;
   for (i = 0; i < buf->states.states_used; i++) {
     buf->states.states[i].st.slist_used = 0;
@@ -1164,6 +1197,7 @@ c_fn ure_dfa_t ure_compile(ucs2_t * re, unsigned long relen, int casefold, ure_b
   }
   dfa->syms = buf->symtab;
   dfa->nsyms = buf->symtab_used;
+  buf->symtab = 0;
   buf->symtab_used = buf->symtab_size = 0;
   for (i = state = 0, sp = buf->states.states; i < buf->states.states_used; i++, sp++) {
     if (sp->id == state) {
@@ -1234,7 +1268,7 @@ c_fn void ure_write_dfa(ure_dfa_t dfa, FILE * out) {
         else
           fprintf(out, "\\p");
         for (k = h = 0; k < 32; k++) {
-          if (sym->props & (1 << k)) {
+          if (sym->props & (1UL << k)) {
             if (h != 0)
               putc(',', out);
             fprintf(out, "%d", k + 1);

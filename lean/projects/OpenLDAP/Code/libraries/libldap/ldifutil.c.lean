@@ -608,7 +608,7 @@ c_fn int ldap_parse_ldif_record_x(struct berval * rbuf, unsigned long linenum, L
   pmods = ((void *)0);
   pctrls = ((void *)0);
   dn = ((void *)0);
-  lr->lr_lines = ldif_countlines(rbuf->bv_val);
+  lr->lr_lines = ldif_countlines(rbuf->bv_val) + 1;
   lr->lr_btype = ber_memcalloc_x(1, (lr->lr_lines + 1) * 2 * (sizeof(struct berval)) + lr->lr_lines, ctx);
   if (!lr->lr_btype)
     return (-10);
