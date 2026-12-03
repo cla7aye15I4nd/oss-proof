@@ -660,13 +660,13 @@ theorem test_free_read_race (ext : ExtHandler) (m : Mem) (os0 os1 : OSState) :
   have hRace : ThreadPool.HasDataRace emptyProg testCfg pool := by
     refine ⟨⟨0, by decide⟩, ⟨1, by decide⟩, by decide, ?_⟩
     have hf0 : stepFootprint emptyProg testCfg ((pool.threads ⟨0, by decide⟩).resume pool.memory) =
-        AccessFootprint.freeBlock 0 := rfl
+        AccessFootprint.all := rfl
     have hf1 : stepFootprint emptyProg testCfg ((pool.threads ⟨1, by decide⟩).resume pool.memory) =
         AccessFootprint.readRange 0 0 4 := by
       simp [pool, t1, ThreadControl.resume, stepFootprint, stepExprFootprint, readPlaceFp,
         CTy.isArray, CTy.unqual, sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits, readAt_zero]
     rw [hf0, hf1]
-    exact AccessFootprint.racesWith_freeBlock_readRange (by decide)
+    exact .inr ⟨0, .inl ⟨trivial, .inl ⟨0, rfl, by decide, by decide⟩⟩⟩
   exact ⟨hRace, ThreadPool.not_drf_of_hasDataRace hRace⟩
 
 /-- **Test 5b (Negative Stack `freeStack` vs `read` Race)**:
@@ -722,5 +722,32 @@ theorem test_bitfield_rmw_race (ext : ExtHandler) (m : Mem) (os0 os1 : OSState) 
     rw [hf0, hf1, AccessFootprint.racesWith_union_left]
     exact .inr (AccessFootprint.racesWith_writeRange_readRange (off := 0) (by decide) (by decide))
   exact ⟨hRace, ThreadPool.not_drf_of_hasDataRace hRace⟩
+
+/-! ## 7. External Handler Footprints -/
+
+/-- A failing external allocator may write to its caller's errno block. Another
+thread reading that block conflicts even though the allocator received only a size. -/
+theorem test_malloc_errno_read_race (m : Mem) (caller reader : OSState) :
+    let alloc : ThreadControl :=
+      .running (.expr (.ret (.rval (.int .u64 16) (.int .u64))
+        [.callArgF "malloc" (.fnPtr (.ptr .void) [.int .u64] false) [] []]) .discard [])
+        [] [] caller (.stop .void)
+    let readErrno : ThreadControl :=
+      .running (.expr (.ret (.rval (.ptr caller.errnoBlk 0) (.ptr (.int .i32)))
+        [.derefF .rval]) .discard []) [] [] reader (.stop .void)
+    let pool : ThreadPool Bool := ⟨m, fun i => if i then readErrno else alloc⟩
+    ThreadPool.HasDataRace emptyProg testCfg pool := by
+  intro alloc readErrno pool
+  refine ⟨false, true, by decide, .inl ⟨caller.errnoBlk, 0, .inl ⟨trivial, .inl ?_⟩⟩⟩
+  simp [pool, readErrno, ThreadControl.resume, stepFootprint, stepExprFootprint, readPlaceFp,
+    CTy.isArray, CTy.unqual, sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits, readAt_zero,
+    AccessFootprint.readRange]
+
+/-- A custom zero-argument handler can access storage absent from its argument list. -/
+theorem test_external_no_args (m : Mem) (os : OSState) (sym : String) (b : BlockId) (i : Nat) :
+    let fp := stepFootprint emptyProg testCfg (.running
+      (.expr (.ret (.rval (.fnPtr sym) (.fnPtr .void [] false)) [.callFnF []])
+        .discard []) [] [] m os (.stop .void))
+    fp.reads b i ∧ fp.writes b i ∧ fp.frees b := ⟨trivial, trivial, trivial⟩
 
 end SepLogic.PCM.DRFTests
