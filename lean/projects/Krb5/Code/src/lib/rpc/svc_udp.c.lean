@@ -878,6 +878,8 @@ c_proto static void cache_set(SVCXPRT * arg0, uint32_t arg1);
 
 c_proto static int cache_get(SVCXPRT * arg0, struct rpc_msg * arg1, char * * arg2, uint32_t * arg3);
 
+c_proto static void cache_destroy(SVCXPRT * arg0);
+
 c_global static struct xp_ops svcudp_op = { svcudp_recv, svcudp_stat, svcudp_getargs, svcudp_reply, svcudp_freeargs, svcudp_destroy };
 
 c_struct svcudp_data {
@@ -1061,6 +1063,7 @@ c_fn static void svcudp_destroy(SVCXPRT * xprt) {
   }
   if ((&(su->su_xdrs))->x_ops->x_destroy)
     (*(&(su->su_xdrs))->x_ops->x_destroy)(&(su->su_xdrs));
+  cache_destroy(xprt);
   free(((xprt)->xp_p1));
   free((caddr_t)su);
   free((caddr_t)xprt);
@@ -1095,6 +1098,10 @@ c_struct udp_cache {
 c_fn int gssrpc_svcudp_enablecache(SVCXPRT * transp, uint32_t size) {
   struct svcudp_data * su = ((struct svcudp_data *)(transp->xp_p2));
   struct udp_cache * uc;
+  if (size == 0 || size > 2147483647 / (4 * (sizeof(cache_ptr)))) {
+    (void)fprintf(stderr, "%s\x0a", "enablecache: invalid cache size");
+    return (0);
+  }
   if (su->su_cache != ((void *)0)) {
     (void)fprintf(stderr, "%s\x0a", "enablecache: cache already enabled");
     return (0);
@@ -1109,17 +1116,41 @@ c_fn int gssrpc_svcudp_enablecache(SVCXPRT * transp, uint32_t size) {
   uc->uc_entries = (cache_ptr *)malloc((unsigned int)((sizeof(cache_ptr)) * (size * 4)));
   if (uc->uc_entries == ((void *)0)) {
     (void)fprintf(stderr, "%s\x0a", "enablecache: could not allocate cache data");
+    free((caddr_t)uc);
     return (0);
   }
   memset(uc->uc_entries, 0, (sizeof(cache_ptr)) * (int)(size * 4));
   uc->uc_fifo = (cache_ptr *)malloc((unsigned int)((sizeof(cache_ptr)) * (size)));
   if (uc->uc_fifo == ((void *)0)) {
     (void)fprintf(stderr, "%s\x0a", "enablecache: could not allocate cache fifo");
+    free((caddr_t)uc->uc_entries);
+    free((caddr_t)uc);
     return (0);
   }
   memset(uc->uc_fifo, 0, (sizeof(cache_ptr)) * (int)(size));
   su->su_cache = (char *)uc;
   return (1);
+}
+
+c_fn static void cache_destroy(SVCXPRT * xprt) {
+  struct svcudp_data * su = ((struct svcudp_data *)(xprt->xp_p2));
+  struct udp_cache * uc = (struct udp_cache *)su->su_cache;
+  uint32_t i;
+  if (uc == ((void *)0))
+    return;
+  if (uc->uc_fifo != ((void *)0)) {
+    for (i = 0; i < uc->uc_size; i++) {
+      if (uc->uc_fifo[i] != ((void *)0)) {
+        free(uc->uc_fifo[i]->cache_reply);
+        free((caddr_t)uc->uc_fifo[i]);
+      }
+    }
+    free((caddr_t)uc->uc_fifo);
+  }
+  if (uc->uc_entries != ((void *)0))
+    free((caddr_t)uc->uc_entries);
+  free((caddr_t)uc);
+  su->su_cache = ((void *)0);
 }
 
 c_fn static void cache_set(SVCXPRT * xprt, uint32_t replylen) {

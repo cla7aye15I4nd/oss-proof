@@ -91,6 +91,9 @@ c_proto extern void * memset(void * __s, int __c, size_t __n);
 c_pp "extern int memcmp(const void *, const void *, size_t) __attribute__((nothrow, pure, nonnull(1, 2)));"
 c_proto extern int memcmp(const void * __s1, const void * __s2, size_t __n);
 
+c_pp "extern void * memchr(const void *, int, size_t) __attribute__((nothrow, pure, nonnull(1)));"
+c_proto extern void * memchr(const void * __s, int __c, size_t __n);
+
 c_pp "extern int strcmp(const char *, const char *) __attribute__((nothrow, pure, nonnull(1, 2)));"
 c_proto extern int strcmp(const char * __s1, const char * __s2);
 
@@ -1650,13 +1653,19 @@ c_fn OM_uint32 krb5_gss_map_name_to_any(OM_uint32 * minor_status, gss_name_t nam
       return (((OM_uint32)16UL) << 16);
     }
   }
-  kmodule = (char *)type_id->value;
-  if (kmodule[type_id->length] != '\x00') {
+  if (type_id->length == 0 || type_id->value == ((void *)0) || memchr(type_id->value, '\x00', type_id->length) != ((void *)0)) {
     k5_mutex_unlock(&kname->lock);
     krb5_free_context(context);
     return (((OM_uint32)16UL) << 16);
   }
+  kmodule = k5memdup0(type_id->value, type_id->length, &code);
+  if (kmodule == ((void *)0)) {
+    k5_mutex_unlock(&kname->lock);
+    krb5_free_context(context);
+    return kg_map_name_error(minor_status, code);
+  }
   code = krb5_authdata_export_internal(context, kname->ad_context, authenticated, kmodule, (void * *)output);
+  free(kmodule);
   k5_mutex_unlock(&kname->lock);
   krb5_free_context(context);
   return kg_map_name_error(minor_status, code);
@@ -1684,13 +1693,19 @@ c_fn OM_uint32 krb5_gss_release_any_name_mapping(OM_uint32 * minor_status, gss_n
       return (((OM_uint32)16UL) << 16);
     }
   }
-  kmodule = (char *)type_id->value;
-  if (kmodule[type_id->length] != '\x00') {
+  if (type_id->length == 0 || type_id->value == ((void *)0) || memchr(type_id->value, '\x00', type_id->length) != ((void *)0)) {
     k5_mutex_unlock(&kname->lock);
     krb5_free_context(context);
     return (((OM_uint32)16UL) << 16);
   }
+  kmodule = k5memdup0(type_id->value, type_id->length, &code);
+  if (kmodule == ((void *)0)) {
+    k5_mutex_unlock(&kname->lock);
+    krb5_free_context(context);
+    return kg_map_name_error(minor_status, code);
+  }
   code = krb5_authdata_free_internal(context, kname->ad_context, kmodule, *input);
+  free(kmodule);
   if (code == 0)
     *input = ((void *)0);
   k5_mutex_unlock(&kname->lock);
