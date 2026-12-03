@@ -1593,6 +1593,13 @@ private def evalSmallI32? : CExpr → Option Int
     if 0 ≤ s ∧ s < 1000 then some s else none
   | _ => none
 
+private theorem smallI32_no_modification (l r : CExpr) {iv} (h : evalSmallI32? r = some iv) :
+    Sem.readsThenModifies l r = false := by
+  cases r with
+  | paren inner => exact smallI32_no_modification l inner h
+  | incDec _ _ | assign _ _ _ => simp [evalSmallI32?] at h
+  | _ => rfl
+
 private theorem pureIntEval_smallI32 {prog cfg ext env m mods} :
     ∀ {e iv}, evalSmallI32? e = some iv →
       0 ≤ iv ∧ iv < 1000 ∧
@@ -1623,7 +1630,7 @@ private theorem pureIntEval_smallI32 {prog cfg ext env m mods} :
           cases h
           obtain ⟨ha0, ha1, hpl⟩ := pureIntEval_smallI32 (e := l) hl
           obtain ⟨hb0, hb1, hpr⟩ := pureIntEval_smallI32 (e := r) hr
-          exact ⟨hs.1, hs.2, pureIntEval_bin hpl hpr (evalIntBinary_add_smallI32 ha0 ha1 hb0 hb1 hs.2)⟩
+          exact ⟨hs.1, hs.2, pureIntEval_bin hpl hpr (evalIntBinary_add_smallI32 ha0 ha1 hb0 hb1 hs.2) (smallI32_no_modification l r hr)⟩
         · cases h
   | .lit _ .i32 .none .dec (some _), _, h | .lit _ .i32 .none .hex _, _, h
   | .lit _ .i32 .none .oct _, _, h | .lit _ .i32 .U _ _, _, h
