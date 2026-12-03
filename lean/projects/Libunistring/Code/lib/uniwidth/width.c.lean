@@ -721,7 +721,7 @@ c_fn static inline int bitmap_lookup(const void * table, ucs4_t uc) {
 }
 
 c_fn int uc_width(ucs4_t uc, const char * encoding) {
-  if ((uc >> 9) < (_Countof((nonspacing_table_ind)))) {
+  if ((uc >> 9) < ((size_t)((sizeof((nonspacing_table_ind))) / (sizeof((nonspacing_table_ind[0]))) + 0 * 0))) {
     int ind = nonspacing_table_ind[uc >> 9];
     if (ind >= 0)
       if ((nonspacing_table_data[64 * ind + ((uc >> 3) & 63)] >> (uc & 7)) & 1) {
