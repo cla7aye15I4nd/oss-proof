@@ -711,7 +711,7 @@ run_binary_krb5() {
     cd "$work/src/src"
     export SOURCE_DATE_EPOCH=0
     autoreconf -fi >/dev/null 2>&1
-    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --without-system-verto --without-keyutils >/dev/null 2>&1
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --without-system-verto --without-keyutils --without-krb5-config >/dev/null 2>&1
     make -s -j4 all-prerecurse >/dev/null
     make -s -j4 -C util >/dev/null
     make -s -j4 -C include >/dev/null
