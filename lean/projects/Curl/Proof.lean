@@ -1,6 +1,7 @@
 import C99.Proof.InitNames
 import Curl.Safety
 import Curl.Proof.Ftplistparser
+import Curl.Proof.Inferred
 import Curl.Proof.Progress
 import Curl.Proof.Setopt
 import Curl.Proof.Timediff

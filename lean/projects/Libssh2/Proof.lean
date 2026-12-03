@@ -1,4 +1,5 @@
 import Libssh2.Proof.Init
+import Libssh2.Proof.Inferred
 import Libssh2.Proof.Session
 import Libssh2.Proof.ChannelSftp
 import Libssh2.Proof.Misc
