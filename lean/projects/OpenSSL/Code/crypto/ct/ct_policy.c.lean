@@ -132,15 +132,17 @@ c_fn void CT_POLICY_EVAL_CTX_free(CT_POLICY_EVAL_CTX * ctx) {
 }
 
 c_fn int CT_POLICY_EVAL_CTX_set1_cert(CT_POLICY_EVAL_CTX * ctx, X509 * cert) {
-  if (!X509_up_ref(cert))
+  if (ctx == ((void *)0) || cert == ((void *)0) || !X509_up_ref(cert))
     return 0;
+  X509_free(ctx->cert);
   ctx->cert = cert;
   return 1;
 }
 
 c_fn int CT_POLICY_EVAL_CTX_set1_issuer(CT_POLICY_EVAL_CTX * ctx, X509 * issuer) {
-  if (!X509_up_ref(issuer))
+  if (ctx == ((void *)0) || issuer == ((void *)0) || !X509_up_ref(issuer))
     return 0;
+  X509_free(ctx->issuer);
   ctx->issuer = issuer;
   return 1;
 }

@@ -144,7 +144,7 @@ c_fn int PKCS12_key_gen_uni_ex(unsigned char * pass, int passlen, unsigned char 
   EVP_KDF_CTX * ctx;
   OSSL_PARAM params[6];
   OSSL_PARAM * p = params;
-  if (n <= 0)
+  if (n <= 0 || passlen < 0 || saltlen < 0 || out == ((void *)0) || md_type == ((void *)0) || (pass == ((void *)0) && passlen > 0) || (salt == ((void *)0) && saltlen > 0))
     return 0;
   kdf = EVP_KDF_fetch(libctx, "PKCS12KDF", propq);
   if (kdf == ((void *)0))

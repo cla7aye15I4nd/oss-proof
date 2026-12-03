@@ -3975,9 +3975,9 @@ c_fn int SSL_is_dtls(const SSL * s) {
 
 c_fn int SSL_is_tls(const SSL * s) {
   SSL_CONNECTION * sc = ((s) == ((void *)0) ? ((void *)0) : ((s)->type == 0 ? (SSL_CONNECTION *)(s) : (((((s)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(s)) : ((void *)0))));
-  if (s->type == 128 || s->type == 129)
-    return 0;
   if (sc == ((void *)0))
+    return 0;
+  if (s->type == 128 || s->type == 129)
     return 0;
   return ((&(sc)->ssl)->method->ssl3_enc->enc_flags & 8) ? 0 : 1;
 }

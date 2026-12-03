@@ -841,6 +841,8 @@ c_struct ossl_crmf_optionalvalidity_st {
 
 c_proto extern OSSL_CRMF_OPTIONALVALIDITY * OSSL_CRMF_OPTIONALVALIDITY_new(void);
 
+c_proto extern void OSSL_CRMF_OPTIONALVALIDITY_free(OSSL_CRMF_OPTIONALVALIDITY * a);
+
 c_struct ossl_crmf_certtemplate_st {
   ASN1_INTEGER * version;
   ASN1_INTEGER * serialNumber;
@@ -1362,13 +1364,14 @@ c_fn int OSSL_CRMF_MSG_set0_validity(OSSL_CRMF_MSG * crm, ASN1_TIME * notBefore,
     return 0;
   vld->notBefore = notBefore;
   vld->notAfter = notAfter;
+  OSSL_CRMF_OPTIONALVALIDITY_free(tmpl->validity);
   tmpl->validity = vld;
   return 1;
 }
 
 c_fn int OSSL_CRMF_MSG_set_certReqId(OSSL_CRMF_MSG * crm, int rid) {
   if (crm == ((void *)0) || crm->certReq == ((void *)0) || crm->certReq->certReqId == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 271, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 272, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   return ASN1_INTEGER_set(crm->certReq->certReqId, rid);
@@ -1377,15 +1380,15 @@ c_fn int OSSL_CRMF_MSG_set_certReqId(OSSL_CRMF_MSG * crm, int rid) {
 c_fn static int crmf_asn1_get_int(const ASN1_INTEGER * a) {
   int64_t res;
   if (!ASN1_INTEGER_get_int64(&res, a)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 284, __func__), ERR_set_error)((56), (187), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 285, __func__), ERR_set_error)((56), (187), ((void *)0));
     return -1;
   }
   if (res < (-2147483647 - 1)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 288, __func__), ERR_set_error)((56), (224), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 289, __func__), ERR_set_error)((56), (224), ((void *)0));
     return -1;
   }
   if (res > 2147483647) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 292, __func__), ERR_set_error)((56), (223), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 293, __func__), ERR_set_error)((56), (223), ((void *)0));
     return -1;
   }
   return (int)res;
@@ -1393,7 +1396,7 @@ c_fn static int crmf_asn1_get_int(const ASN1_INTEGER * a) {
 
 c_fn int OSSL_CRMF_MSG_get_certReqId(const OSSL_CRMF_MSG * crm) {
   if (crm == ((void *)0) || crm->certReq == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 301, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 302, __func__), ERR_set_error)((56), (109), ((void *)0));
     return -1;
   }
   return crmf_asn1_get_int(crm->certReq->certReqId);
@@ -1402,7 +1405,7 @@ c_fn int OSSL_CRMF_MSG_get_certReqId(const OSSL_CRMF_MSG * crm) {
 c_fn int OSSL_CRMF_MSG_set0_extensions(OSSL_CRMF_MSG * crm, X509_EXTENSIONS * exts) {
   OSSL_CRMF_CERTTEMPLATE * tmpl = OSSL_CRMF_MSG_get0_tmpl(crm);
   if (tmpl == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 313, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 314, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   if (OPENSSL_sk_num(ossl_check_const_X509_EXTENSION_sk_type(exts)) == 0) {
@@ -1418,7 +1421,7 @@ c_fn int OSSL_CRMF_MSG_push0_extension(OSSL_CRMF_MSG * crm, X509_EXTENSION * ext
   int new = 0;
   OSSL_CRMF_CERTTEMPLATE * tmpl = OSSL_CRMF_MSG_get0_tmpl(crm);
   if (tmpl == ((void *)0) || ext == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 334, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 335, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   if (tmpl->extensions == ((void *)0)) {
@@ -1441,21 +1444,21 @@ c_fn static int create_popo_signature(OSSL_CRMF_POPOSIGNINGKEY * ps, const OSSL_
   char name[80] = "";
   EVP_PKEY * pub;
   if (ps == ((void *)0) || cr == ((void *)0) || pkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 364, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 365, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   pub = X509_PUBKEY_get0(cr->certTemplate->publicKey);
   if (!ossl_x509_check_private_key(pub, pkey))
     return 0;
   if (ps->poposkInput != ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 373, __func__), ERR_set_error)((56), (113), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 374, __func__), ERR_set_error)((56), (113), ((void *)0));
     return 0;
   }
   if (EVP_PKEY_get_default_digest_name(pkey, name, (sizeof((name)))) > 0 && strcmp(name, "UNDEF") == 0)
     digest = ((void *)0);
   if (ASN1_item_sign_ex((OSSL_CRMF_CERTREQUEST_it()), ps->algorithmIdentifier, ((void *)0), ps->signature, cr, ((void *)0), pkey, digest, libctx, propq) != 0)
     return 1;
-  (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 387, __func__), ERR_set_error)((56), (129), ((void *)0));
+  (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 388, __func__), ERR_set_error)((56), (129), ((void *)0));
   return 0;
 }
 
@@ -1463,7 +1466,7 @@ c_fn int OSSL_CRMF_MSG_create_popo(int meth, OSSL_CRMF_MSG * crm, EVP_PKEY * pke
   OSSL_CRMF_POPO * pp = ((void *)0);
   ASN1_INTEGER * tag = ((void *)0);
   if (crm == ((void *)0) || (meth == 1 && pkey == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 399, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 400, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   if (meth == -1)
@@ -1498,7 +1501,7 @@ c_fn int OSSL_CRMF_MSG_create_popo(int meth, OSSL_CRMF_MSG * crm, EVP_PKEY * pke
     goto err;
   break;
   default:
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 440, __func__), ERR_set_error)((56), (115), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 441, __func__), ERR_set_error)((56), (115), ((void *)0));
   goto err;
   }
   end:
@@ -1517,41 +1520,41 @@ c_fn int OSSL_CRMF_MSGS_verify_popo(const OSSL_CRMF_MSGS * reqs, int rid, int ac
   const ASN1_ITEM * it;
   void * asn;
   if (reqs == ((void *)0) || (req = ((OSSL_CRMF_MSG *)OPENSSL_sk_value(ossl_check_const_OSSL_CRMF_MSG_sk_type(reqs), (rid)))) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 466, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 467, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   if (req->popo == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 471, __func__), ERR_set_error)((56), (121), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 472, __func__), ERR_set_error)((56), (121), ((void *)0));
     return 0;
   }
   switch (req->popo->type) {
   case 0:
     if (!acceptRAVerified) {
-      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 478, __func__), ERR_set_error)((56), (120), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 479, __func__), ERR_set_error)((56), (120), ((void *)0));
       return 0;
     }
   break;
   case 1:
     pubkey = req->certReq->certTemplate->publicKey;
   if (pubkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 485, __func__), ERR_set_error)((56), (118), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 486, __func__), ERR_set_error)((56), (118), ((void *)0));
     return 0;
   }
   sig = req->popo->value.signature;
   if (sig->poposkInput != ((void *)0)) {
     if (sig->poposkInput->publicKey == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 496, __func__), ERR_set_error)((56), (118), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 497, __func__), ERR_set_error)((56), (118), ((void *)0));
       return 0;
     }
     if (X509_PUBKEY_eq(pubkey, sig->poposkInput->publicKey) != 1) {
-      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 500, __func__), ERR_set_error)((56), (117), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 501, __func__), ERR_set_error)((56), (117), ((void *)0));
       return 0;
     }
     it = (OSSL_CRMF_POPOSIGNINGKEYINPUT_it());
     asn = sig->poposkInput;
   } else {
     if (req->certReq->certTemplate->subject == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 513, __func__), ERR_set_error)((56), (119), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 514, __func__), ERR_set_error)((56), (119), ((void *)0));
       return 0;
     }
     it = (OSSL_CRMF_CERTREQUEST_it());
@@ -1563,7 +1566,7 @@ c_fn int OSSL_CRMF_MSGS_verify_popo(const OSSL_CRMF_MSGS * reqs, int rid, int ac
   case 2:
   case 3:
   default:
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 534, __func__), ERR_set_error)((56), (116), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 535, __func__), ERR_set_error)((56), (116), ((void *)0));
   return 0;
   }
   return 1;
@@ -1575,7 +1578,7 @@ c_fn int OSSL_CRMF_MSG_centralkeygen_requested(const OSSL_CRMF_MSG * crm, const 
   int pklen;
   int ret = 0;
   if (crm == ((void *)0) && p10 == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 547, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 548, __func__), ERR_set_error)((56), (109), ((void *)0));
     return -1;
   }
   if (crm != ((void *)0))
@@ -1585,7 +1588,7 @@ c_fn int OSSL_CRMF_MSG_centralkeygen_requested(const OSSL_CRMF_MSG * crm, const 
   if (pubkey == ((void *)0) || (X509_PUBKEY_get0_param(((void *)0), &pk, &pklen, ((void *)0), pubkey) && pklen == 0))
     ret = 1;
   if (crm != ((void *)0) && ret != (crm->popo == ((void *)0))) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 566, __func__), ERR_set_error)((56), (128), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 567, __func__), ERR_set_error)((56), (128), ((void *)0));
     return -2;
   }
   return ret;
@@ -1621,7 +1624,7 @@ c_fn const ASN1_INTEGER * OSSL_CRMF_CERTID_get0_serialNumber(const OSSL_CRMF_CER
 
 c_fn int OSSL_CRMF_CERTTEMPLATE_fill(OSSL_CRMF_CERTTEMPLATE * tmpl, EVP_PKEY * pubkey, const X509_NAME * subject, const X509_NAME * issuer, const ASN1_INTEGER * serial) {
   if (tmpl == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 621, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 622, __func__), ERR_set_error)((56), (109), ((void *)0));
     return 0;
   }
   if (subject != ((void *)0) && !X509_NAME_set((X509_NAME * *)&tmpl->subject, subject))
@@ -1666,7 +1669,7 @@ c_fn EVP_PKEY * OSSL_CRMF_ENCRYPTEDKEY_get1_pkey(const OSSL_CRMF_ENCRYPTEDKEY * 
   X509_VERIFY_PARAM * vpm;
   EVP_PKEY * ret = ((void *)0);
   if (encryptedKey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 677, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 678, __func__), ERR_set_error)((56), (109), ((void *)0));
     return ((void *)0);
   }
   if (encryptedKey->type != 1) {
@@ -1676,15 +1679,15 @@ c_fn EVP_PKEY * OSSL_CRMF_ENCRYPTEDKEY_get1_pkey(const OSSL_CRMF_ENCRYPTEDKEY * 
     p = OSSL_CRMF_ENCRYPTEDVALUE_decrypt(encryptedKey->value.encryptedValue, libctx, propq, pkey, &len);
     if ((p_copy = p) != ((void *)0))
       ret = d2i_AutoPrivateKey_ex(((void *)0), &p_copy, len, libctx, propq);
-    CRYPTO_free(p, "crypto/crmf/crmf_lib.c", 689);
+    CRYPTO_free(p, "crypto/crmf/crmf_lib.c", 690);
     return ret;
   }
   if (ts == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 695, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 696, __func__), ERR_set_error)((56), (109), ((void *)0));
     return ((void *)0);
   }
   if ((bio = CMS_EnvelopedData_decrypt(encryptedKey->value.envelopedData, ((void *)0), pkey, cert, secret, 0, libctx, propq)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 702, __func__), ERR_set_error)((56), (124), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 703, __func__), ERR_set_error)((56), (124), ((void *)0));
     goto end;
   }
   sd = ASN1_item_d2i_bio((CMS_SignedData_it()), bio, ((void *)0));
@@ -1699,20 +1702,20 @@ c_fn EVP_PKEY * OSSL_CRMF_ENCRYPTEDKEY_get1_pkey(const OSSL_CRMF_ENCRYPTEDKEY * 
     goto end;
   bak_purpose_id = X509_VERIFY_PARAM_get_purpose(vpm);
   if (!X509_STORE_set_purpose(ts, purpose_id)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 721, __func__), ERR_set_error)((56), (126), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 722, __func__), ERR_set_error)((56), (126), ((void *)0));
     goto end;
   }
   pkey_bio = CMS_SignedData_verify(sd, ((void *)0), ((void *)0), ts, extra, ((void *)0), 0, libctx, propq);
   if (!X509_STORE_set_purpose(ts, bak_purpose_id)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 729, __func__), ERR_set_error)((56), (126), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 730, __func__), ERR_set_error)((56), (126), ((void *)0));
     goto end;
   }
   if (pkey_bio == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 734, __func__), ERR_set_error)((56), (127), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 735, __func__), ERR_set_error)((56), (127), ((void *)0));
     goto end;
   }
   if ((ret = d2i_PrivateKey_ex_bio(pkey_bio, ((void *)0), libctx, propq)) == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 740, __func__), ERR_set_error)((56), (123), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 741, __func__), ERR_set_error)((56), (123), ((void *)0));
   end:
   CMS_SignedData_free(sd);
   BIO_free(bio);
@@ -1734,18 +1737,18 @@ c_fn unsigned char * OSSL_CRMF_ENCRYPTEDVALUE_decrypt(const OSSL_CRMF_ENCRYPTEDV
   EVP_PKEY_CTX * pkctx = ((void *)0);
   char name[50];
   if (outlen == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 772, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 773, __func__), ERR_set_error)((56), (109), ((void *)0));
     return ((void *)0);
   }
   *outlen = 0;
   if (enc == ((void *)0) || enc->symmAlg == ((void *)0) || enc->encSymmKey == ((void *)0) || enc->encValue == ((void *)0) || pkey == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 778, __func__), ERR_set_error)((56), (109), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 779, __func__), ERR_set_error)((56), (109), ((void *)0));
     return ((void *)0);
   }
   OBJ_obj2txt(name, (sizeof((name))), enc->symmAlg->algorithm, 0);
   cipher = EVP_CIPHER_fetch(libctx, name, propq);
   if (cipher == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 786, __func__), ERR_set_error)((56), (114), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 787, __func__), ERR_set_error)((56), (114), ((void *)0));
     goto end;
   }
   cikeysize = EVP_CIPHER_get_key_length(cipher);
@@ -1754,31 +1757,31 @@ c_fn unsigned char * OSSL_CRMF_ENCRYPTEDVALUE_decrypt(const OSSL_CRMF_ENCRYPTEDV
     ASN1_BIT_STRING * encKey = enc->encSymmKey;
     size_t failure;
     int retval;
-    if (EVP_PKEY_decrypt(pkctx, ((void *)0), &eksize, encKey->data, encKey->length) <= 0 || (ek = CRYPTO_malloc(eksize, "crypto/crmf/crmf_lib.c", 801)) == ((void *)0))
+    if (EVP_PKEY_decrypt(pkctx, ((void *)0), &eksize, encKey->data, encKey->length) <= 0 || (ek = CRYPTO_malloc(eksize, "crypto/crmf/crmf_lib.c", 802)) == ((void *)0))
       goto end;
     retval = EVP_PKEY_decrypt(pkctx, ek, &eksize, encKey->data, encKey->length);
     failure = ~constant_time_is_zero_s(constant_time_msb(retval) | constant_time_is_zero(retval));
     failure |= ~constant_time_eq_s(eksize, (size_t)cikeysize);
     if (failure) {
       ERR_clear_error();
-      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 809, __func__), ERR_set_error)((56), (106), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 810, __func__), ERR_set_error)((56), (106), ((void *)0));
       goto end;
     }
   } else {
     goto end;
   }
   iv_len = EVP_CIPHER_get_iv_length(cipher);
-  if ((iv = CRYPTO_malloc(iv_len, "crypto/crmf/crmf_lib.c", 816)) == ((void *)0))
+  if ((iv = CRYPTO_malloc(iv_len, "crypto/crmf/crmf_lib.c", 817)) == ((void *)0))
     goto end;
   if (enc->symmAlg->parameter == ((void *)0) || ASN1_TYPE_get_octetstring(enc->symmAlg->parameter, iv, iv_len) != iv_len) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 821, __func__), ERR_set_error)((56), (101), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 822, __func__), ERR_set_error)((56), (101), ((void *)0));
     goto end;
   }
-  if ((out = CRYPTO_malloc(enc->encValue->length + EVP_CIPHER_get_block_size(cipher), "crypto/crmf/crmf_lib.c", 825)) == ((void *)0) || (evp_ctx = EVP_CIPHER_CTX_new()) == ((void *)0))
+  if ((out = CRYPTO_malloc(enc->encValue->length + EVP_CIPHER_get_block_size(cipher), "crypto/crmf/crmf_lib.c", 826)) == ((void *)0) || (evp_ctx = EVP_CIPHER_CTX_new()) == ((void *)0))
     goto end;
   EVP_CIPHER_CTX_set_padding(evp_ctx, 0);
   if (!EVP_DecryptInit(evp_ctx, cipher, ek, iv) || !EVP_DecryptUpdate(evp_ctx, out, outlen, enc->encValue->data, enc->encValue->length) || !EVP_DecryptFinal(evp_ctx, out + *outlen, &n)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 835, __func__), ERR_set_error)((56), (125), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 836, __func__), ERR_set_error)((56), (125), ((void *)0));
     goto end;
   }
   *outlen += n;
@@ -1787,11 +1790,11 @@ c_fn unsigned char * OSSL_CRMF_ENCRYPTEDVALUE_decrypt(const OSSL_CRMF_ENCRYPTEDV
   EVP_PKEY_CTX_free(pkctx);
   EVP_CIPHER_CTX_free(evp_ctx);
   EVP_CIPHER_free(cipher);
-  CRYPTO_clear_free(ek, eksize, "crypto/crmf/crmf_lib.c", 845);
-  CRYPTO_free(iv, "crypto/crmf/crmf_lib.c", 846);
+  CRYPTO_clear_free(ek, eksize, "crypto/crmf/crmf_lib.c", 846);
+  CRYPTO_free(iv, "crypto/crmf/crmf_lib.c", 847);
   if (ret)
     return out;
-  CRYPTO_free(out, "crypto/crmf/crmf_lib.c", 849);
+  CRYPTO_free(out, "crypto/crmf/crmf_lib.c", 850);
   return ((void *)0);
 }
 
@@ -1804,12 +1807,12 @@ c_fn X509 * OSSL_CRMF_ENCRYPTEDVALUE_get1_encCert(const OSSL_CRMF_ENCRYPTEDVALUE
   if ((p = buf) == ((void *)0) || (cert = X509_new_ex(libctx, propq)) == ((void *)0))
     goto end;
   if (d2i_X509(&cert, &p, len) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 874, __func__), ERR_set_error)((56), (104), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 875, __func__), ERR_set_error)((56), (104), ((void *)0));
     X509_free(cert);
     cert = ((void *)0);
   }
   end:
-  CRYPTO_free(buf, "crypto/crmf/crmf_lib.c", 880);
+  CRYPTO_free(buf, "crypto/crmf/crmf_lib.c", 881);
   return cert;
 }
 
@@ -1823,7 +1826,7 @@ c_fn X509 * OSSL_CRMF_ENCRYPTEDKEY_get1_encCert(const OSSL_CRMF_ENCRYPTEDKEY * e
     return ((void *)0);
   cert = d2i_X509_bio(bio, ((void *)0));
   if (cert == ((void *)0))
-    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 911, __func__), ERR_set_error)((56), (104), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/crmf/crmf_lib.c", 912, __func__), ERR_set_error)((56), (104), ((void *)0));
   BIO_free(bio);
   return cert;
 }
