@@ -5,6 +5,7 @@ import Brotli.Proof.Utf8Util
 import Brotli.Proof.Encode
 import Brotli.Proof.Transform
 import VCGen.Stateless
+import Brotli.Proof.Inferred
 
 set_option maxRecDepth 32768
 

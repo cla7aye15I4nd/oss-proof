@@ -370,7 +370,9 @@ private partial def whnfParamListB (e : Lean.Expr) : Lean.MetaM Lean.Expr := do
   | _ => return e
 
 /-- Apply `PCMBodyValid.enter_explicitB` with `fn.params`, `fn.retTy`, `fn.body` and
-`S.pre`/`S.post`/`S.preOS`/`S.postOS` reduced to constructor/lambda head form. -/
+`S.pre`/`S.post`/`S.preOS`/`S.postOS` reduced to constructor/lambda head form: printed and read
+back, or as they are where the printed form does not read back (as
+`pcm_apply_enter_explicit`). -/
 elab "pcm_apply_enter_explicitB" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal
   let target := (← Lean.instantiateMVars (← goal.getType)).consumeMData
@@ -393,10 +395,23 @@ elab "pcm_apply_enter_explicitB" : tactic => Lean.Elab.Tactic.withMainContext do
   let postStx ← Lean.PrettyPrinter.delab postE
   let preOSStx ← Lean.PrettyPrinter.delab preOSE
   let postOSStx ← Lean.PrettyPrinter.delab postOSE
-  Lean.Elab.Tactic.evalTactic (← `(tactic|
-    refine SepLogic.PCM.PCMBodyValid.enter_explicitB ($psStx) ($rtStx) ($bdStx)
-      ($preStx) ($postStx) ($preOSStx) ($postOSStx)
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
+  if (← printedReadsBack preStx preE) && (← printedReadsBack postStx postE) then
+    Lean.Elab.Tactic.evalTactic (← `(tactic|
+      refine SepLogic.PCM.PCMBodyValid.enter_explicitB ($psStx) ($rtStx) ($bdStx)
+        ($preStx) ($postStx) ($preOSStx) ($postOSStx)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
+  else
+    let psStx ← Lean.Elab.Term.exprToSyntax ps
+    let rtStx ← Lean.Elab.Term.exprToSyntax rt
+    let bdStx ← Lean.Elab.Term.exprToSyntax bd
+    let preStx ← Lean.Elab.Term.exprToSyntax preE
+    let postStx ← Lean.Elab.Term.exprToSyntax postE
+    let preOSStx ← Lean.Elab.Term.exprToSyntax preOSE
+    let postOSStx ← Lean.Elab.Term.exprToSyntax postOSE
+    Lean.Elab.Tactic.evalTactic (← `(tactic|
+      refine SepLogic.PCM.PCMBodyValid.enter_explicitB ($psStx) ($rtStx) ($bdStx)
+        ($preStx) ($postStx) ($preOSStx) ($postOSStx)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
 
 set_option hygiene false in
 /-- `pcm_enter` for a function with at least one `_Bool` parameter: the arguments and blocks

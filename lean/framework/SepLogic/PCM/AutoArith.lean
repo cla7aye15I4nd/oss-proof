@@ -104,6 +104,19 @@ theorem emod_of_neg (a b : Int) (h : b < 0) : 0 ≤ a % b ∧ a % b < -b := by
   rw [Int.emod_neg] at h1 h2
   exact ⟨h1, h2⟩
 
+/-- A power of two whose exponent is bounded: positive, and at most the power of the bound.
+`omega` reads a power with an exponent that is not a numeral as an unknown; this is what a
+shift `1 << (x & 7)` needs to be known about `2 ^ (x & 7)`. -/
+theorem pow2_nat_of_le (e K : Nat) (h : e ≤ K) : 0 < (2 : Nat) ^ e ∧ (2 : Nat) ^ e ≤ 2 ^ K :=
+  ⟨Nat.pow_pos (by decide), Nat.pow_le_pow_right (by decide) h⟩
+
+theorem pow2_int_of_le (e K : Nat) (h : e ≤ K) : 0 < (2 : Int) ^ e ∧ (2 : Int) ^ e ≤ 2 ^ K := by
+  have h1 := pow2_nat_of_le e K h
+  have hc : ∀ n : Nat, (2 : Int) ^ n = (((2 : Nat) ^ n : Nat) : Int) := fun n => by
+    rw [Int.natCast_pow]; rfl
+  rw [hc e, hc K]
+  exact ⟨Int.natCast_pos.mpr h1.1, Int.ofNat_le.mpr h1.2⟩
+
 /-- Constants that make a hypothesis an arithmetic fact worth normalising. -/
 def triggers : List Name :=
   [``C99.Sem.cmpOrd, ``BitVec.toInt, ``BitVec.toNat, ``BitVec.ofInt, ``BitVec.ofNat]
@@ -140,7 +153,8 @@ partial def atoms (e : Expr) (acc : Array Expr) : Array Expr :=
       (e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``BitVec.toInt 2 ||
         e.isAppOfArity ``Int.bmod 2 || e.isAppOfArity ``Int.tdiv 2 ||
         e.isAppOfArity ``Int.tmod 2 || e.isAppOfArity ``HAnd.hAnd 6 ||
-        e.isAppOfArity ``HDiv.hDiv 6 || e.isAppOfArity ``HMod.hMod 6) then acc.push e else acc
+        e.isAppOfArity ``HDiv.hDiv 6 || e.isAppOfArity ``HMod.hMod 6 ||
+        (e.isAppOfArity ``HPow.hPow 6 && !isNumeral e.appArg!)) then acc.push e else acc
   match e with
   | .app f a => atoms a (atoms f acc)
   | .lam _ t b _ | .forallE _ t b _ => atoms b (atoms t acc)
@@ -176,6 +190,16 @@ def atomFacts (all : Array Expr) (e : Expr) : MetaM (Array Expr) := do
   if e.isAppOfArity ``Int.tmod 2 then
     return two ``SepLogic.PCM.Arith.tmod_of_nonneg ``SepLogic.PCM.Arith.tmod_of_neg a b
   let ty ← inferType e
+  if e.isAppOfArity ``HPow.hPow 6 then
+    -- `2 ^ x` with `x` not a numeral: bounded by the power of the first of the usual shift
+    -- bounds that `x` is known to be within
+    unless (← inferType b).isConstOf ``Nat do return #[]
+    let isTwo := a.isAppOfArity ``OfNat.ofNat 3 && a.getAppArgs[1]!.consumeMData == mkRawNatLit 2
+    unless isTwo do return #[]
+    let thm ← if ty.isConstOf ``Nat then pure ``SepLogic.PCM.Arith.pow2_nat_of_le
+      else if ty.isConstOf ``Int then pure ``SepLogic.PCM.Arith.pow2_int_of_le
+      else return #[]
+    return #[7, 15, 31, 63].map fun (k : Nat) => mkApp2 (mkConst thm) b (mkNatLit k)
   if e.isAppOfArity ``HAnd.hAnd 6 then
     unless ty.isConstOf ``Nat do return #[]
     return #[← mkAppOptM ``Nat.and_le_left #[a, b], ← mkAppOptM ``Nat.and_le_right #[a, b]]
@@ -295,6 +319,18 @@ partial def Arith.substDefs (g : MVarId) : MetaM MVarId := do
     match ← (try some <$> substCore g h (symm := false) catch _ => pure none) with
     | some (_, g') => Arith.substDefs g'
     | none => return g
+
+/-- `pcm_guarded tac` runs `tac` and fails, as a tactic fails, where `tac` runs out of
+recursion depth. `first` does not go on to its next alternative after that exception, and a
+comparison of two terms that are not equal reaches it at a large numeral under a symbolic value
+(`assumption` or `rfl` on `x % 4294967296`): guarded, the alternative after it is tried. -/
+elab "pcm_guarded " t:tacticSeq : tactic => do
+  let s ← saveState
+  tryCatchRuntimeEx (evalTactic t) fun e => do
+    if e.isMaxRecDepth then
+      s.restore
+      throwError "pcm_guarded: maximum recursion depth reached"
+    else throw e
 
 /-- Prove a linear fact about machine integers from the guards and preconditions in the
 context.
@@ -426,9 +462,9 @@ decide each of its conditions with `pcm_bound`. -/
 macro "pcm_arith" : tactic => `(tactic| (
   pcm_arith_unfold
   repeat (first
-    | rfl
-    | rw [SepLogic.PCM.Arith.ite_pos (by first | assumption | pcm_bound)]
-    | rw [SepLogic.PCM.Arith.ite_neg (by first | assumption | pcm_bound)])))
+    | pcm_guarded rfl
+    | rw [SepLogic.PCM.Arith.ite_pos (by first | pcm_guarded assumption | pcm_bound)]
+    | rw [SepLogic.PCM.Arith.ite_neg (by first | pcm_guarded assumption | pcm_bound)])))
 
 /-- Advance a goal that stands at a binary operator whose result is defined because of a guard
 or a precondition in the context. -/

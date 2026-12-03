@@ -4,15 +4,15 @@ import SepLogic.PCM.AutoSegment
 /-!
 # `lib/vtls/vtls.c`: bodies proved under an inferred footprint
 
-`Curl_ssl_cf_is_proxy`, `Curl_ssl_supports`.
+`Curl_ssl_cf_is_proxy`, `Curl_ssl_supports`, `alpn_get_spec`.
 
 Each specification and proof below is the output of `pcm_infer_fn` (`SepLogic.PCM.AutoInfer`)
 on the function, as printed. The specification owns the cells the body touches and assumes
 every pointer it dereferences valid and the cells disjoint, as its docstring says; the struct
 layouts it uses are hypotheses. The proof is `pcm_run`.
 
-These theorems are statements about the bodies in the PCM logic and are not conjuncts of
-`Curl.Spec.Goal.safety`.
+These theorems are statements about the bodies in the PCM logic and are not conjuncts of the
+project's safety goal (`Curl/Safety.lean`).
 -/
 
 set_option maxRecDepth 100000
@@ -89,6 +89,35 @@ theorem Curl_ssl_supports_inferred {prog : Prog} {cfg : PointerConfig} {ext : Ex
   injection heq with _ha0 heq
   injection heq with _ha1 _
   subst _ha0
+  pcm_run
+
+end
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `alpn_get_spec`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised. The postcondition is weak: it says only that the result is canonical and does
+not hand the footprint back. -/
+def alpn_get_spec_inferred_spec (_tags : TypeEnv) (_b4 : BlockId) (_b5 : BlockId) : PCMFnSpec where
+  paramTys := Curl.LibVtls.Vtls.sourceTU_fn_alpn_get_spec.params.map (·.ty)
+  retTy := Curl.LibVtls.Vtls.sourceTU_fn_alpn_get_spec.retTy
+  ghost := BitVec 8 × BitVec 8 × BitVec 8 × BitVec 8
+  pre := fun g args =>
+    ⌜args = [.int .u8 g.1, .int .u8 g.2.1, .int .u8 g.2.2.1, .int .u8 g.2.2.2]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon Curl.LibVtls.Vtls.sourceTU_fn_alpn_get_spec.retTy rv⌝
+
+theorem alpn_get_spec_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b4 : BlockId} {b5 : BlockId}
+    (hgv4 : (prog.fnStatics "alpn_get_spec" ++ prog.globalEnv).lookup "ALPN_SPEC_H11" = some (b4, (.const_ (.structTy "alpn_spec"))))
+    (hgv5 : (prog.fnStatics "alpn_get_spec" ++ prog.globalEnv).lookup "ALPN_SPEC_H10_H11" = some (b5, (.const_ (.structTy "alpn_spec")))) :
+    PCMBodyValid prog cfg ext n "alpn_get_spec" Curl.LibVtls.Vtls.sourceTU_fn_alpn_get_spec (alpn_get_spec_inferred_spec prog.tags b4 b5) := by
+  pcm_enter_ext
   pcm_run
 
 end

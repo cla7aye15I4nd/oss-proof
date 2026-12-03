@@ -698,6 +698,40 @@ theorem WP.incDec_pointsToRW {n : Nat} {op : IncDecOp} {b : BlockId} {o : Nat} {
   simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, pure]
   cases op <;> simp only [hbin, hwr]
 
+/-- `p + k` on a pointer into a live block, `k` a `size_t` value, the element type one byte wide,
+the result at most one past the end. -/
+theorem WP.ptr_add_u64 {n : Nat}
+    {b o : Nat} {bm : BlockMeta} {t1 t2 el : CTy} {nv : BitVec 64}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (ht1 : t1.unqual = .ptr el)
+    (hsz : sizeofTy prog.tags el = 1)
+    (hlive : 0 < nv.toNat → ∃ blk, m.blocks b = some blk ∧ BlockMeta.ofBlock blk = bm)
+    (hzero : nv.toNat = 0 → cfg.allowAddZeroAny = true)
+    (hbound : 0 < nv.toNat → o + nv.toNat ≤ bm.size)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt ((o + nv.toNat : Nat) : Int))) t1.unqual) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .u64 nv) t2)
+        (.binRhsF .add (.ptr b (Int64.ofInt (o : Int))) t1 :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  have h1 : t1.isPtr = true := by unfold CTy.isPtr; rw [ht1]
+  refine WP.of_exprPure ?_ hk
+  unfold stepExprPure applyBinary
+  have hs : IntKind.u64.signed = false := rfl
+  simp only [h1, Bool.true_or, ↓reduceIte, ht1, valAsInt?, hs, Bool.false_eq_true]
+  by_cases h0 : nv.toNat = 0
+  · have hc := hzero h0
+    have hn : (nv.toNat : Int) = 0 := by rw [h0]; rfl
+    erw [hn]
+    simp only [evalPtrAdd, hc, h0, Nat.add_zero, BEq.beq, decide_true, Bool.and_self, ↓reduceIte,
+      Option.map_some]
+  · erw [evalPtrAdd_byte (cfg := cfg) hsz (hbound (Nat.pos_of_ne_zero h0))
+      (hlive (Nat.pos_of_ne_zero h0))]
+    rfl
+
 end StepExt
 
 /-! ## Tactic -/

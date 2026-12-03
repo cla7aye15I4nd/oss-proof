@@ -11,8 +11,8 @@ on the function, as printed. The specification owns the cells the body touches a
 every pointer it dereferences valid and the cells disjoint, as its docstring says; the struct
 layouts it uses are hypotheses. The proof is `pcm_run`.
 
-These theorems are statements about the bodies in the PCM logic and are not conjuncts of
-`Libssh2.Spec.Goal.safety`.
+These theorems are statements about the bodies in the PCM logic and are not conjuncts of the
+project's safety goal (`Libssh2/Safety.lean`).
 -/
 
 set_option maxRecDepth 100000

@@ -12,6 +12,7 @@ import C99.Proof.GlobalBindings
 import VCGen.AutoCore
 import VCGen.Call
 import VCGen.Solve
+import Rtmpdump.Proof.Inferred
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 2000000

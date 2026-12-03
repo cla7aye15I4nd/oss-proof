@@ -50,7 +50,7 @@ gives the expression (`exprType?`), the type of a global taken from its `lookup`
 Not covered: a pointer into the middle of an owned slice (the pointer must be at the offset the
 `BytesAt` / `ArrayAt` atom starts at), a store of a `char` (`i8`) element into `BytesAt`, compound
 assignments `a[i] op= v` and `a[i]++` (they read the place: the stepper's rules for those want a
-cell), and the footprint inference of `pcm_infer_fn`, which still gives up under `indexIdxF`.
+cell).
 
 `pcm_run` tries it where `pcm_step` fails.
 -/
@@ -394,6 +394,14 @@ open Lean Meta Elab Tactic
 
 namespace Index
 
+/-- While set, `closeSides` records the index conditions it could not prove in `bounds`. -/
+initialize recordBounds : IO.Ref Bool ← IO.mkRef false
+
+/-- The index conditions `closeSides` could not prove (`i < length`, or `0 ≤ i` for a signed
+index), as stated in the context of the goal the step was tried on. The footprint inference
+(`AutoInfer.lean`) reads them. -/
+initialize bounds : IO.Ref (Array Expr) ← IO.mkRef #[]
+
 /-- The offset `o` of a pointer offset `Int64.ofInt (o : Int)` (or the literal `0`). -/
 def natOffset? (off : Expr) : MetaM (Option Expr) := do
   let off := (← instantiateMVars off).consumeMData
@@ -483,7 +491,7 @@ elab "pcm_index_fold" : tactic => withMainContext do
 `int`, as floor division) and closed arithmetic (the bound `sizeof(a) / sizeof(a[0])` of a
 guard) are put in a form it reads. -/
 macro "pcm_index_bound" : tactic => `(tactic| first
-  | assumption
+  | pcm_guarded assumption
   | pcm_bound
   | (try dsimp only
      try simp only [List.length_set, BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow]
@@ -503,12 +511,15 @@ def closeSides (gs : List MVarId) : TacticM (List MVarId) := do
     if ← g.isAssigned then continue
     let ty ← instantiateMVars (← g.getType)
     let ty := ty.consumeMData
-    let solve (tac : TSyntax `tactic) (what : MessageData) : TacticM Unit := do
+    let solve (tac : TSyntax `tactic) (what : MessageData) (need? : Option Expr := none) :
+        TacticM Unit := do
       setGoals [g]
       try
         withoutRecover <| evalTactic tac
         unless (← getGoals).isEmpty do throwError "open"
       catch _ =>
+        if let some need := need? then
+          if ← recordBounds.get then bounds.modify (·.push need)
         -- the statement as the user reads it: the projections of the ghost tuple reduced
         let shown ← g.withContext do
           let t ← mkFreshExprSyntheticOpaqueMVar ty
@@ -524,15 +535,22 @@ def closeSides (gs : List MVarId) : TacticM (List MVarId) := do
           pure r
         throwError m!"pcm_step_index: cannot prove {what}: {shown}"
     if ty.isAppOfArity ``LT.lt 4 then
-      solve (← `(tactic| pcm_index_bound)) "the index bound"
+      solve (← `(tactic| pcm_index_bound)) "the index bound" (some ty)
     else if ty.isAppOfArity ``Eq 3 then
       let lhs := ty.getAppArgs[1]!.consumeMData
       if lhs.isAppOf ``ite then
+        -- `… = ((x.toNat : Nat) : Int)` for a signed index `x`: what is needed is `0 ≤ x`
+        let rhs := ty.getAppArgs[2]!.consumeMData
+        let need? ← g.withContext do
+          if rhs.isAppOfArity ``Nat.cast 3 && rhs.appArg!.consumeMData.isAppOfArity ``Int.toNat 1 then
+            try some <$> mkAppM ``LE.le #[toExpr (0 : Int), rhs.appArg!.consumeMData.appArg!]
+            catch _ => pure none
+          else pure none
         solve (← `(tactic| first
-          | rfl
+          | pcm_guarded rfl
           | (rw [SepLogic.PCM.Arith.ite_pos (by decide)]
              exact (Int.toNat_of_nonneg (by pcm_index_bound)).symm)))
-          "that the index is not negative"
+          "that the index is not negative" need?
       else if lhs.isAppOf ``C99.ModSet.conflicts then
         solve (← `(tactic| first | pcm_nomods | pcm_ext_mods)) "the absence of a conflicting store"
       else

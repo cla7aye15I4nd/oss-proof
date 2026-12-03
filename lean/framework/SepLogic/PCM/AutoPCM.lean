@@ -3872,9 +3872,42 @@ private partial def whnfParamList (e : Lean.Expr) : Lean.MetaM Lean.Expr := do
     return .app (.app (.app (.const ``List.cons lvls) ty) hd') tl'
   | _ => return e
 
+/-- Does the printed form `stx` of the term `e` read back as a term that is definitionally `e`?
+A binder whose type the printed form leaves out reads back with the type that elaboration
+infers (`BitVec IntKind.i32.bits` for `BitVec 32`), which is; a coercion `↑x` printed without
+its type may read back as another coercion, which is not; a deep term printed with `⋯` does
+not read back at all.
+
+The two terms are compared with the natural-number literals above 255 standing behind a
+variable, so that the comparison of two terms that are not equal stops at once (a literal
+such as `4294967296` under a symbolic value is otherwise unfolded once per unit). -/
+def printedReadsBack (stx : Lean.Term) (e : Lean.Expr) : Lean.Elab.Tactic.TacticM Bool := do
+  let saved ← Lean.Elab.Tactic.saveState
+  let ok ← try
+      let ty ← Lean.Meta.inferType e
+      let e' ← Lean.Elab.Term.withoutErrToSorry <| Lean.Elab.Tactic.elabTermEnsuringType stx ty
+      let e' ← Lean.instantiateMVars e'
+      if e'.hasMVar then pure false
+      else if ← Lean.Meta.withReducible (Lean.Meta.isDefEq e' e) then pure true
+      else
+        let natTy := Lean.mkConst ``Nat
+        Lean.Meta.withLocalDeclD `lit (.forallE `n natTy natTy .default) fun f => do
+          let hide (x : Lean.Expr) : Lean.Expr := x.replace fun
+            | .lit (.natVal n) => if n > 255 then some (Lean.mkApp f (Lean.mkRawNatLit n)) else none
+            | _ => none
+          Lean.tryCatchRuntimeEx (Lean.Meta.isDefEq (hide e') (hide e)) (fun _ => pure false)
+    catch _ => pure false
+  saved.restore
+  return ok
+
 /-- Elaborator tactic that reduces `fn.params`, `fn.retTy`, `fn.body`, and `S.pre`/`S.post`/
 `S.preOS`/`S.postOS` to constructor/lambda head form and applies `PCMBodyValid.enter_explicit`,
-bypassing `def`-opacity on project `FnDef`s and `PCMFnSpec`s! -/
+bypassing `def`-opacity on project `FnDef`s and `PCMFnSpec`s!
+
+The reduced terms are handed to the rule printed and read back. Where the printed precondition
+or postcondition does not read back as the same term (`printedReadsBack`), the terms are handed
+over as they are: the rule's `rfl` between the specification and a different term may not end
+(a comparison under `% 4294967296` unfolds once per unit). -/
 elab "pcm_apply_enter_explicit" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal
   let target := (← Lean.instantiateMVars (← goal.getType)).consumeMData
@@ -3897,10 +3930,23 @@ elab "pcm_apply_enter_explicit" : tactic => Lean.Elab.Tactic.withMainContext do
   let postStx ← Lean.PrettyPrinter.delab postE
   let preOSStx ← Lean.PrettyPrinter.delab preOSE
   let postOSStx ← Lean.PrettyPrinter.delab postOSE
-  Lean.Elab.Tactic.evalTactic (← `(tactic|
-    refine PCMBodyValid.enter_explicit ($psStx) ($rtStx) ($bdStx)
-      ($preStx) ($postStx) ($preOSStx) ($postOSStx)
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
+  if (← printedReadsBack preStx preE) && (← printedReadsBack postStx postE) then
+    Lean.Elab.Tactic.evalTactic (← `(tactic|
+      refine PCMBodyValid.enter_explicit ($psStx) ($rtStx) ($bdStx)
+        ($preStx) ($postStx) ($preOSStx) ($postOSStx)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
+  else
+    let psStx ← Lean.Elab.Term.exprToSyntax ps
+    let rtStx ← Lean.Elab.Term.exprToSyntax rt
+    let bdStx ← Lean.Elab.Term.exprToSyntax bd
+    let preStx ← Lean.Elab.Term.exprToSyntax preE
+    let postStx ← Lean.Elab.Term.exprToSyntax postE
+    let preOSStx ← Lean.Elab.Term.exprToSyntax preOSE
+    let postOSStx ← Lean.Elab.Term.exprToSyntax postOSE
+    Lean.Elab.Tactic.evalTactic (← `(tactic|
+      refine PCMBodyValid.enter_explicit ($psStx) ($rtStx) ($bdStx)
+        ($preStx) ($postStx) ($preOSStx) ($postOSStx)
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_))
 
 set_option hygiene false in
 /-- Frame a required `PCMSt m (Q ∗ ?R) ?F` goal from a matching `PCMSt m P _F` hypothesis
@@ -4028,9 +4074,19 @@ macro "pcm_close_post" : tactic => `(tactic| (
        | (refine (SepLogic.PCM.psep_emp_left _).mpr.trans ?_; pcm_cancel; done)))
 ))
 
+register_option pcm.step.longSwitch : Bool := {
+  defValue := false
+  descr := "pcm_step: at a `switch` whose list of cases is not printed in full (some sixty \
+    cases), hand the list to the rule as it is and go on into every case, instead of failing \
+    there (`pcm_run` sets it)"
+}
+
 set_option hygiene false in
 /-- Elaborator for reducing `SwitchCasesSafe` and `SwitchDefaultSafe` cleanly via `whnf`
-with zero `unusedSimpArgs` warnings! -/
+with zero `unusedSimpArgs` warnings! The reduced list of cases is handed to the rule printed and
+read back. A long list is printed with `⋯` and does not read back (`printedReadsBack`): the
+tactic then fails, and `pcm_step` stops in front of the `switch`, unless
+`pcm.step.longSwitch` is set, under which the list is handed over as it is. -/
 elab "pcm_reduce_switch_cases" : tactic => Lean.Elab.Tactic.withMainContext do
   let goal ← Lean.Elab.Tactic.getMainGoal
   let target ← Lean.instantiateMVars (← goal.getType)
@@ -4039,6 +4095,8 @@ elab "pcm_reduce_switch_cases" : tactic => Lean.Elab.Tactic.withMainContext do
     throwError "pcm_reduce_switch_cases: expected `SwitchCasesSafe`"
   let l2 ← Lean.Meta.reduce args[1]!
   let l2Stx ← Lean.PrettyPrinter.delab l2
+  let l2Stx ← if !pcm.step.longSwitch.get (← Lean.getOptions) || (← printedReadsBack l2Stx l2)
+    then pure l2Stx else Lean.Elab.Term.exprToSyntax l2
   Lean.Elab.Tactic.evalTactic (← `(tactic| (
     refine SepLogic.PCM.switchCasesSafe_of_eq (l2 := $l2Stx) rfl ?_
     dsimp only [C99.Logic.SwitchCasesSafe]
@@ -4055,6 +4113,8 @@ elab "pcm_reduce_switch_default" : tactic => Lean.Elab.Tactic.withMainContext do
       throwError "pcm_reduce_switch_default: expected `SwitchDefaultSafe`"
     let t2 ← Lean.Meta.reduce args[2]!
     let t2Stx ← Lean.PrettyPrinter.delab t2
+    let t2Stx ← if !pcm.step.longSwitch.get (← Lean.getOptions) || (← printedReadsBack t2Stx t2)
+      then pure t2Stx else Lean.Elab.Term.exprToSyntax t2
     Lean.Elab.Tactic.evalTactic (← `(tactic| (
       refine SepLogic.PCM.switchDefaultSafe_of_eq (t2 := $t2Stx) rfl ?_
       dsimp only [C99.Logic.SwitchDefaultSafe])))

@@ -3,6 +3,7 @@ import Nghttp2.Proof.Callbacks
 import Nghttp2.Proof.Option
 import Nghttp2.Proof.Simple
 import Nghttp2.Proof.Stream
+import Nghttp2.Proof.CheckAuthority
 import Nghttp2.Proof.DataStructs
 import Nghttp2.Proof.OutboundItem
 import Nghttp2.Proof.Frame
@@ -10,7 +11,9 @@ import Nghttp2.Proof.MemBufSubmit
 import Nghttp2.Proof.HelperCore
 import Nghttp2.Proof.HttpCore
 import Nghttp2.Proof.SessionCore
+import Nghttp2.Proof.Lws
 import VCGen.AutoCore
+import Nghttp2.Proof.Inferred
 
 namespace Nghttp2.Proof
 

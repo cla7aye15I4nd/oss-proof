@@ -4,15 +4,16 @@ import SepLogic.PCM.AutoSegment
 /-!
 # `lib/setopt.c`: bodies proved under an inferred footprint
 
-`setopt_HTTP_VERSION`, `setopt_RTSP_REQUEST`, `setopt_set_timeout_ms`, `setopt_set_timeout_sec`, `value_range`.
+`setopt_HTTP_VERSION`, `setopt_RTSP_REQUEST`, `setopt_set_timeout_ms`, `setopt_set_timeout_sec`,
+`value_range`.
 
 Each specification and proof below is the output of `pcm_infer_fn` (`SepLogic.PCM.AutoInfer`)
 on the function, as printed. The specification owns the cells the body touches and assumes
 every pointer it dereferences valid and the cells disjoint, as its docstring says; the struct
 layouts it uses are hypotheses. The proof is `pcm_run`.
 
-These theorems are statements about the bodies in the PCM logic and are not conjuncts of
-`Curl.Spec.Goal.safety`.
+These theorems are statements about the bodies in the PCM logic and are not conjuncts of the
+project's safety goal (`Curl/Safety.lean`).
 -/
 
 set_option maxRecDepth 100000

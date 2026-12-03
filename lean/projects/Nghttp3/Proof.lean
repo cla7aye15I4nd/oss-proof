@@ -6,6 +6,7 @@ import Nghttp3.Proof.Buf
 import Nghttp3.Proof.Range
 import Nghttp3.Proof.Opl
 import Nghttp3.Proof.Str
+import Nghttp3.Proof.CheckAuthority
 import Nghttp3.Proof.Conv
 import Nghttp3.Proof.Settings
 import Nghttp3.Proof.RingbufAlloc
@@ -25,6 +26,7 @@ import Nghttp3.Proof.Qpack
 import Nghttp3.Proof.StructReturn
 import Nghttp3.Proof.Frame
 import VCGen.AutoCore
+import Nghttp3.Proof.Inferred
 
 namespace Nghttp3.Proof
 

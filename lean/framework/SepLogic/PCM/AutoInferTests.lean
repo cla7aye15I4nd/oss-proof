@@ -44,16 +44,27 @@ A small translation unit, and for each of its functions the output of `pcm_infer
   with `NULL` written as `0`;
 - `bump_n`, `drop_ref`: a cell incremented and decremented in place (`++p->a`, unsigned;
   `p->b--`, signed, written `p->b.-`);
+- `raw_lower`, `copy_base`, `get16`, `tbl_get`, `set_at`, `first_or`: an array indexed with a
+  value is owned as a whole. `raw_lower`: a global byte table at a converted `char`, always
+  within it; `copy_base`: a global table of 24 `unsigned int` at a 16-bit index, the bound a
+  condition of the precondition; `get16`: a byte buffer at `index` and `index + 1`; `tbl_get`:
+  the array a pointer cell points at, under the guard `key < tbl->nrows`; `set_at`: a store
+  into a byte buffer; `first_or`: the same array read at a literal and at a value.
+- `is_word`: a `switch` with 62 `case` labels (a list of cases that long is not printed in
+  full);
 - `in_bmp`, `low_half`: an unsigned value compared with a large numeral (`uc < 55296`,
   `p->a < 65536`) in `||`, `&&` and `if`;
 
 and functions the inference must give up on, with the position it gives up at: a call of a
 function without an inferred specification (`call_ext`), a pointer merged at a join before it is dereferenced (`pick_a`), a bit-field
-that is not within one byte (`wide_get`), and an arithmetic step that may overflow on a value
-merged at a join (`merged_mul`).
+that is not within one byte (`wide_get`), an arithmetic step that may overflow on a value
+merged at a join (`merged_mul`), and an index before the pointer its array is owned from
+(`prev1`: `s[-1]`, whose condition holds for no value).
 -/
 
 set_option maxRecDepth 100000
+-- `is_word`: the 62 cases of a `switch` are each run to the end of the function
+set_option maxHeartbeats 2000000
 
 namespace SepLogic.PCM.AutoInferTests
 
@@ -101,6 +112,15 @@ c_proto int ext_fn(int x);
 c_global static int g_count = 0;
 
 c_global static const unsigned char g_tab[4] = {1, 2, 3, 4};
+
+c_global static const unsigned char g_lower[256] = {0};
+
+c_global static const unsigned int g_base[24] = {0};
+
+c_struct tbl_s {
+  unsigned int nrows;
+  void * * rows;
+};
 
 c_fn unsigned long get_a(const struct pt_s * p) {
   return p->a;
@@ -291,6 +311,106 @@ c_fn unsigned int low_half(const struct pt_s * p) {
   if (p->a < 65536)
     return (unsigned int) p->a * 65536;
   return 0;
+}
+
+c_fn char raw_lower(char in) {
+  return (char)g_lower[(unsigned char)in];
+}
+
+c_fn unsigned int copy_base(unsigned short code) {
+  return g_base[code];
+}
+
+c_fn unsigned short get16(const unsigned char * doh, unsigned int index) {
+  return (unsigned short)((doh[index] << 8) | doh[index + 1]);
+}
+
+c_fn void * tbl_get(struct tbl_s * tbl, unsigned int key) {
+  return (key < tbl->nrows) ? tbl->rows[key] : ((void *)0);
+}
+
+c_fn void set_at(unsigned char * buf, unsigned long i, unsigned char v) {
+  buf[i] = v;
+}
+
+c_fn int first_or(const int * a, unsigned int i) {
+  if (a[0] != 0)
+    return a[0];
+  return a[i];
+}
+
+c_fn int is_word(int c) {
+  switch (c) {
+  case 48:
+  case 49:
+  case 50:
+  case 51:
+  case 52:
+  case 53:
+  case 54:
+  case 55:
+  case 56:
+  case 57:
+  case 97:
+  case 98:
+  case 99:
+  case 100:
+  case 101:
+  case 102:
+  case 103:
+  case 104:
+  case 105:
+  case 106:
+  case 107:
+  case 108:
+  case 109:
+  case 110:
+  case 111:
+  case 112:
+  case 113:
+  case 114:
+  case 115:
+  case 116:
+  case 117:
+  case 118:
+  case 119:
+  case 120:
+  case 121:
+  case 122:
+  case 65:
+  case 66:
+  case 67:
+  case 68:
+  case 69:
+  case 70:
+  case 71:
+  case 72:
+  case 73:
+  case 74:
+  case 75:
+  case 76:
+  case 77:
+  case 78:
+  case 79:
+  case 80:
+  case 81:
+  case 82:
+  case 83:
+  case 84:
+  case 85:
+  case 86:
+  case 87:
+  case 88:
+  case 89:
+  case 90:
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+c_fn int prev1(const unsigned char * s) {
+  return s[-1];
 }
 
 c_fn int has_next(const struct pt_s * p) {
@@ -2696,8 +2816,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition says that the result is canonical and hands the footprint back: a cell
 that is only read as it was, any other cell without its value. -/
@@ -2739,8 +2859,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition says that the result is canonical and hands the footprint back: a cell
 that is only read as it was, any other cell without its value. -/
@@ -2785,8 +2905,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition is weak: it says only that the result is canonical and does not hand the
 footprint back. -/
@@ -2831,8 +2951,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition is weak: it says only that the result is canonical and does not hand the
 footprint back. -/
@@ -2880,8 +3000,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition is weak: it says only that the result is canonical and does not hand the
 footprint back. -/
@@ -2926,8 +3046,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition is weak: it says only that the result is canonical and does not hand the
 footprint back. -/
@@ -2975,8 +3095,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition is weak: it says only that the result is canonical and does not hand the
 footprint back. -/
@@ -3015,8 +3135,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition is weak: it says only that the result is canonical and does not hand the
 footprint back. -/
@@ -3307,8 +3427,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition says that the result is canonical and hands the footprint back: a cell
 that is only read as it was, any other cell without its value. -/
@@ -3350,8 +3470,8 @@ a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and
 not a hostile-input contract), and the cells below are owned there, disjoint from each other:
 `PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
 uninitialised.
-The pure part ends with the condition under which the arithmetic of the body is defined
-(no signed overflow, no shift out of range, no division by zero): the body is not safe
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
 without it, and a caller has to establish it.
 The postcondition says that the result is canonical and hands the footprint back: a cell
 that is only read as it was, any other cell without its value. -/
@@ -3615,6 +3735,687 @@ end
 #print axioms has_next_inferred
 
 /--
+info: PCM_INFERRED fn=raw_lower atoms=1 runs=3 arrays=1 post=footprint
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `raw_lower`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def raw_lower_inferred_spec (_tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower.retTy
+  ghost := BitVec 8 × Frac × BlockMeta × List UInt8
+  pre := fun g args =>
+    ⌜args = [.int .i8 g.1] ∧ g.2.2.2.length = 256⌝ ∗
+    BlockInfo b1 g.2.2.1 ∗
+    BytesAt b1 0 g.2.1 g.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower.retTy rv⌝ ∗
+    BlockInfo b1 g.2.2.1 ∗
+    BytesAt b1 0 g.2.1 g.2.2.2
+
+theorem raw_lower_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b1 : BlockId}
+    (hgv1 : (prog.fnStatics "raw_lower" ++ prog.globalEnv).lookup "g_lower" = some (b1, (.array (.const_ (.int .u8)) (some 256)))) :
+    PCMBodyValid prog cfg ext n "raw_lower" SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower (raw_lower_inferred_spec prog.tags b1) := by
+  pcm_enter
+  rcases _g with ⟨_x0, q, bi0, bs0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_raw_lower
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `raw_lower`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def raw_lower_inferred_spec (_tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower.retTy
+  ghost := BitVec 8 × Frac × BlockMeta × List UInt8
+  pre := fun g args =>
+    ⌜args = [.int .i8 g.1] ∧ g.2.2.2.length = 256⌝ ∗
+    BlockInfo b1 g.2.2.1 ∗
+    BytesAt b1 0 g.2.1 g.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower.retTy rv⌝ ∗
+    BlockInfo b1 g.2.2.1 ∗
+    BytesAt b1 0 g.2.1 g.2.2.2
+
+theorem raw_lower_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b1 : BlockId}
+    (hgv1 : (prog.fnStatics "raw_lower" ++ prog.globalEnv).lookup "g_lower" = some (b1, (.array (.const_ (.int .u8)) (some 256)))) :
+    PCMBodyValid prog cfg ext n "raw_lower" SepLogic.PCM.AutoInferTests.testTU_fn_raw_lower (raw_lower_inferred_spec prog.tags b1) := by
+  pcm_enter
+  rcases _g with ⟨_x0, q, bi0, bs0⟩
+  have ⟨⟨heq, _hlim0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0
+  injection heq with _ha0 _
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.raw_lower_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms raw_lower_inferred
+
+/--
+info: PCM_INFERRED fn=copy_base atoms=1 runs=5 arrays=1 needs=1 post=footprint
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `copy_base`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without it, and a caller has to establish it.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def copy_base_inferred_spec (tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_copy_base.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_copy_base.retTy
+  ghost := BitVec 16 × Frac × List Val
+  pre := fun g args =>
+    ⌜args = [.int .u16 g.1] ∧ g.2.2.length = 24 ∧ (g.1.toNat < g.2.2.length)⌝ ∗
+    ArrayAt tags b1 0 g.2.1 (.int .u32) g.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_copy_base.retTy rv⌝ ∗
+    ArrayAt tags b1 0 g.2.1 (.int .u32) g.2.2
+
+theorem copy_base_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b1 : BlockId}
+    (hgv1 : (prog.fnStatics "copy_base" ++ prog.globalEnv).lookup "g_base" = some (b1, (.array (.const_ (.int .u32)) (some 24)))) :
+    PCMBodyValid prog cfg ext n "copy_base" SepLogic.PCM.AutoInferTests.testTU_fn_copy_base (copy_base_inferred_spec prog.tags b1) := by
+  pcm_enter
+  rcases _g with ⟨_x0, q, vs0⟩
+  have ⟨⟨heq, _hlim0, _hreq0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hreq0
+  injection heq with _ha0 _
+  injection _ha0 with _ _hb0
+  replace _hb0 := _hb0.symm
+  subst _hb0
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_copy_base
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `copy_base`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without it, and a caller has to establish it.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def copy_base_inferred_spec (tags : TypeEnv) (b1 : BlockId) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_copy_base.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_copy_base.retTy
+  ghost := BitVec 16 × Frac × List Val
+  pre := fun g args =>
+    ⌜args = [.int .u16 g.1] ∧ g.2.2.length = 24 ∧ (g.1.toNat < g.2.2.length)⌝ ∗
+    ArrayAt tags b1 0 g.2.1 (.int .u32) g.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_copy_base.retTy rv⌝ ∗
+    ArrayAt tags b1 0 g.2.1 (.int .u32) g.2.2
+
+theorem copy_base_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} {b1 : BlockId}
+    (hgv1 : (prog.fnStatics "copy_base" ++ prog.globalEnv).lookup "g_base" = some (b1, (.array (.const_ (.int .u32)) (some 24)))) :
+    PCMBodyValid prog cfg ext n "copy_base" SepLogic.PCM.AutoInferTests.testTU_fn_copy_base (copy_base_inferred_spec prog.tags b1) := by
+  pcm_enter
+  rcases _g with ⟨_x0, q, vs0⟩
+  have ⟨⟨heq, _hlim0, _hreq0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hreq0
+  injection heq with _ha0 _
+  injection _ha0 with _ _hb0
+  replace _hb0 := _hb0.symm
+  subst _hb0
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.copy_base_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms copy_base_inferred
+
+/--
+info: PCM_INFERRED fn=get16 atoms=1 runs=5 arrays=1 needs=2 post=footprint
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `get16`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the 2 conditions under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without them, and a caller has to establish them.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def get16_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_get16.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_get16.retTy
+  ghost := BlockId × Nat × BitVec 32 × Frac × BlockMeta × List UInt8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u32 g.2.2.1] ∧ g.2.1 < ptrDiffLimit ∧ (g.2.2.1.toNat < g.2.2.2.2.2.length) ∧ (g.2.2.1.toNat < g.2.2.2.2.2.length →  (((↑((↑g.2.2.1.toNat : Int) % (↑4294967296 : Int)).toNat : Int) + (↑1 : Int)) % (↑4294967296 : Int)).toNat < g.2.2.2.2.2.length)⌝ ∗
+    BlockInfo g.1 g.2.2.2.2.1 ∗
+    BytesAt g.1 g.2.1 g.2.2.2.1 g.2.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get16.retTy rv⌝ ∗
+    BlockInfo g.1 g.2.2.2.2.1 ∗
+    BytesAt g.1 g.2.1 g.2.2.2.1 g.2.2.2.2.2
+
+theorem get16_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "get16" SepLogic.PCM.AutoInferTests.testTU_fn_get16 (get16_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, q, bi0, bs0⟩
+  have ⟨⟨heq, _hlim0, _hreq0, _hreq1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hreq0 _hreq1
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_get16
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `get16`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the 2 conditions under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without them, and a caller has to establish them.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def get16_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_get16.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_get16.retTy
+  ghost := BlockId × Nat × BitVec 32 × Frac × BlockMeta × List UInt8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u32 g.2.2.1] ∧ g.2.1 < ptrDiffLimit ∧ (g.2.2.1.toNat < g.2.2.2.2.2.length) ∧ (g.2.2.1.toNat < g.2.2.2.2.2.length →  (((↑((↑g.2.2.1.toNat : Int) % (↑4294967296 : Int)).toNat : Int) + (↑1 : Int)) % (↑4294967296 : Int)).toNat < g.2.2.2.2.2.length)⌝ ∗
+    BlockInfo g.1 g.2.2.2.2.1 ∗
+    BytesAt g.1 g.2.1 g.2.2.2.1 g.2.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_get16.retTy rv⌝ ∗
+    BlockInfo g.1 g.2.2.2.2.1 ∗
+    BytesAt g.1 g.2.1 g.2.2.2.1 g.2.2.2.2.2
+
+theorem get16_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "get16" SepLogic.PCM.AutoInferTests.testTU_fn_get16 (get16_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, q, bi0, bs0⟩
+  have ⟨⟨heq, _hlim0, _hreq0, _hreq1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hreq0 _hreq1
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.get16_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms get16_inferred
+
+/--
+info: PCM_INFERRED fn=tbl_get atoms=3 runs=9 arrays=1 needs=1 post=footprint
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `tbl_get`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without it, and a caller has to establish it.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def tbl_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get.retTy
+  ghost := BlockId × Nat × BitVec 32 × BlockId × Nat × Frac × BitVec 32 × List Val
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u32 g.2.2.1] ∧ g.2.1 + 8 < ptrDiffLimit ∧ g.2.2.2.2.1 < ptrDiffLimit ∧ ((↑((↑g.2.2.1.toNat : Int) % (↑4294967296 : Int)).toNat : Int) < (↑((↑g.2.2.2.2.2.2.1.toNat : Int) % (↑4294967296 : Int)).toNat : Int) →  g.2.2.1.toNat < g.2.2.2.2.2.2.2.length)⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.2.2.2.1 (.int .u32) (.int .u32 g.2.2.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 8) g.2.2.2.2.2.1 (.ptr (.ptr .void)) (.ptr g.2.2.2.1 (Int64.ofInt (g.2.2.2.2.1 : Int))) ∗
+    ArrayAt tags g.2.2.2.1 g.2.2.2.2.1 g.2.2.2.2.2.1 (.ptr .void) g.2.2.2.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.2.2.2.1 (.int .u32) (.int .u32 g.2.2.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 8) g.2.2.2.2.2.1 (.ptr (.ptr .void)) (.ptr g.2.2.2.1 (Int64.ofInt (g.2.2.2.2.1 : Int))) ∗
+    ArrayAt tags g.2.2.2.1 g.2.2.2.2.1 g.2.2.2.2.2.1 (.ptr .void) g.2.2.2.2.2.2.2
+
+theorem tbl_get_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "tbl_s") "nrows" = some (0, (.int .u32)))
+    (hfl1 : fieldLayout? prog.tags (.structTy "tbl_s") "rows" = some (8, (.ptr (.ptr .void)))) :
+    PCMBodyValid prog cfg ext n "tbl_get" SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get (tbl_get_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, b2, o2, q, v0, vs0⟩
+  have ⟨⟨heq, _hlim0, _hlim1, _hreq0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1 _hreq0
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_tbl_get
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `tbl_get`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without it, and a caller has to establish it.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def tbl_get_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get.retTy
+  ghost := BlockId × Nat × BitVec 32 × BlockId × Nat × Frac × BitVec 32 × List Val
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u32 g.2.2.1] ∧ g.2.1 + 8 < ptrDiffLimit ∧ g.2.2.2.2.1 < ptrDiffLimit ∧ ((↑((↑g.2.2.1.toNat : Int) % (↑4294967296 : Int)).toNat : Int) < (↑((↑g.2.2.2.2.2.2.1.toNat : Int) % (↑4294967296 : Int)).toNat : Int) →  g.2.2.1.toNat < g.2.2.2.2.2.2.2.length)⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.2.2.2.1 (.int .u32) (.int .u32 g.2.2.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 8) g.2.2.2.2.2.1 (.ptr (.ptr .void)) (.ptr g.2.2.2.1 (Int64.ofInt (g.2.2.2.2.1 : Int))) ∗
+    ArrayAt tags g.2.2.2.1 g.2.2.2.2.1 g.2.2.2.2.2.1 (.ptr .void) g.2.2.2.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get.retTy rv⌝ ∗
+    PointsTo tags g.1 (g.2.1 + 0) g.2.2.2.2.2.1 (.int .u32) (.int .u32 g.2.2.2.2.2.2.1) ∗
+    PointsTo tags g.1 (g.2.1 + 8) g.2.2.2.2.2.1 (.ptr (.ptr .void)) (.ptr g.2.2.2.1 (Int64.ofInt (g.2.2.2.2.1 : Int))) ∗
+    ArrayAt tags g.2.2.2.1 g.2.2.2.2.1 g.2.2.2.2.2.1 (.ptr .void) g.2.2.2.2.2.2.2
+
+theorem tbl_get_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
+    (hfl0 : fieldLayout? prog.tags (.structTy "tbl_s") "nrows" = some (0, (.int .u32)))
+    (hfl1 : fieldLayout? prog.tags (.structTy "tbl_s") "rows" = some (8, (.ptr (.ptr .void)))) :
+    PCMBodyValid prog cfg ext n "tbl_get" SepLogic.PCM.AutoInferTests.testTU_fn_tbl_get (tbl_get_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, b2, o2, q, v0, vs0⟩
+  have ⟨⟨heq, _hlim0, _hlim1, _hreq0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1 _hreq0
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.tbl_get_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms tbl_get_inferred
+
+/--
+info: PCM_INFERRED fn=set_at atoms=1 runs=5 arrays=1 needs=1
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `set_at`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without it, and a caller has to establish it.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def set_at_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_at.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_at.retTy
+  ghost := BlockId × Nat × BitVec 64 × BitVec 8 × BlockMeta × List UInt8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u64 g.2.2.1, .int .u8 g.2.2.2.1] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.2.1.perm = .rw ∧ (g.2.2.1.toNat < g.2.2.2.2.2.length)⌝ ∗
+    BlockInfo g.1 g.2.2.2.2.1 ∗
+    BytesAt g.1 g.2.1 Frac.full g.2.2.2.2.2
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_at.retTy rv⌝
+
+theorem set_at_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "set_at" SepLogic.PCM.AutoInferTests.testTU_fn_set_at (set_at_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, _x2, bi0, bs0⟩
+  have ⟨⟨heq, _hlim0, _hlim1, _hreq0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1 _hreq0
+  injection heq with _ha0 heq
+  injection heq with _ha1 heq
+  injection heq with _ha2 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  injection _ha2 with _ _hb2
+  replace _hb2 := _hb2.symm
+  subst _hb2
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_set_at
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `set_at`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the condition under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without it, and a caller has to establish it.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def set_at_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_set_at.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_set_at.retTy
+  ghost := BlockId × Nat × BitVec 64 × BitVec 8 × BlockMeta × List UInt8
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u64 g.2.2.1, .int .u8 g.2.2.2.1] ∧ g.2.1 < ptrDiffLimit ∧ g.2.2.2.2.1.perm = .rw ∧ (g.2.2.1.toNat < g.2.2.2.2.2.length)⌝ ∗
+    BlockInfo g.1 g.2.2.2.2.1 ∗
+    BytesAt g.1 g.2.1 Frac.full g.2.2.2.2.2
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_set_at.retTy rv⌝
+
+theorem set_at_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "set_at" SepLogic.PCM.AutoInferTests.testTU_fn_set_at (set_at_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, _x2, bi0, bs0⟩
+  have ⟨⟨heq, _hlim0, _hlim1, _hreq0⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hlim1 _hreq0
+  injection heq with _ha0 heq
+  injection heq with _ha1 heq
+  injection heq with _ha2 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  injection _ha2 with _ _hb2
+  replace _hb2 := _hb2.symm
+  subst _hb2
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.set_at_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms set_at_inferred
+
+/--
+info: PCM_INFERRED fn=first_or atoms=1 runs=6 arrays=1 needs=2 post=footprint
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `first_or`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the 2 conditions under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without them, and a caller has to establish them.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def first_or_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_first_or.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_first_or.retTy
+  ghost := BlockId × Nat × BitVec 32 × Frac × List Val
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u32 g.2.2.1] ∧ g.2.1 < ptrDiffLimit ∧ (0 < g.2.2.2.2.length) ∧ (g.2.2.1.toNat < g.2.2.2.2.length)⌝ ∗
+    ArrayAt tags g.1 g.2.1 g.2.2.2.1 (.int .i32) g.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_first_or.retTy rv⌝ ∗
+    ArrayAt tags g.1 g.2.1 g.2.2.2.1 (.int .i32) g.2.2.2.2
+
+theorem first_or_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "first_or" SepLogic.PCM.AutoInferTests.testTU_fn_first_or (first_or_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, q, vs0⟩
+  have ⟨⟨heq, _hlim0, _hreq0, _hreq1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hreq0 _hreq1
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_first_or
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `first_or`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+An array the body indexes with a value is owned as a whole, from the pointer on: `BytesAt`
+(with the `BlockInfo` of its block) for byte elements, `ArrayAt` for wider ones; its length is
+the length of its contents.
+The pure part ends with the 2 conditions under which the arithmetic and the indexing of the body are defined
+(no signed overflow, no shift out of range, no division by zero, no index out of its array): the body is not safe
+without them, and a caller has to establish them.
+The postcondition says that the result is canonical and hands the footprint back: a cell
+that is only read as it was, any other cell without its value. -/
+def first_or_inferred_spec (tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_first_or.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_first_or.retTy
+  ghost := BlockId × Nat × BitVec 32 × Frac × List Val
+  pre := fun g args =>
+    ⌜args = [.ptr g.1 (Int64.ofInt (g.2.1 : Int)), .int .u32 g.2.2.1] ∧ g.2.1 < ptrDiffLimit ∧ (0 < g.2.2.2.2.length) ∧ (g.2.2.1.toNat < g.2.2.2.2.length)⌝ ∗
+    ArrayAt tags g.1 g.2.1 g.2.2.2.1 (.int .i32) g.2.2.2.2
+  post := fun g _ rv =>
+    ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_first_or.retTy rv⌝ ∗
+    ArrayAt tags g.1 g.2.1 g.2.2.2.1 (.int .i32) g.2.2.2.2
+
+theorem first_or_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "first_or" SepLogic.PCM.AutoInferTests.testTU_fn_first_or (first_or_inferred_spec prog.tags) := by
+  pcm_enter
+  rcases _g with ⟨b0, o0, _x1, q, vs0⟩
+  have ⟨⟨heq, _hlim0, _hreq0, _hreq1⟩, _hSt⟩ := _hSt.elim_pure_sep_right
+  dsimp only at heq _hSt _hlim0 _hreq0 _hreq1
+  injection heq with _ha0 heq
+  injection heq with _ha1 _
+  subst _ha0
+  injection _ha1 with _ _hb1
+  replace _hb1 := _hb1.symm
+  subst _hb1
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.first_or_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms first_or_inferred
+
+/--
+info: PCM_INFERRED fn=is_word atoms=0 runs=1
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `is_word`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def is_word_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy
+  ghost := BitVec 32
+  pre := fun g args =>
+    ⌜args = [.int .i32 g]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy rv⌝
+
+theorem is_word_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "is_word" SepLogic.PCM.AutoInferTests.testTU_fn_is_word (is_word_inferred_spec prog.tags) := by
+  pcm_enter
+  pcm_run
+
+end
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_is_word
+
+section
+
+open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
+
+/-- `is_word`: footprint inferred by `pcm_infer_fn`.
+
+Precondition: every pointer the specification dereferences (an argument, or a pointer stored in
+a cell below) points at an offset `o` of a block `b` (it is assumed non-NULL and valid; this is
+not a hostile-input contract), and the cells below are owned there, disjoint from each other:
+`PointsTo` readable with any fraction, `PointsToRW` writable, `PointsToAny` writable and possibly
+uninitialised.
+The postcondition is weak: it says only that the result is canonical and does not hand the
+footprint back. -/
+def is_word_inferred_spec (_tags : TypeEnv) : PCMFnSpec where
+  paramTys := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.params.map (·.ty)
+  retTy := SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy
+  ghost := BitVec 32
+  pre := fun g args =>
+    ⌜args = [.int .i32 g]⌝
+  post := fun _ _ rv => ⌜PCMRetCanon SepLogic.PCM.AutoInferTests.testTU_fn_is_word.retTy rv⌝
+
+theorem is_word_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "is_word" SepLogic.PCM.AutoInferTests.testTU_fn_is_word (is_word_inferred_spec prog.tags) := by
+  pcm_enter
+  pcm_run
+
+end
+
+/-- info: 'SepLogic.PCM.AutoInferTests.is_word_inferred' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms is_word_inferred
+
+/--
 info: PCM_INFER_FAILED fn=pick_a at=expr ret under arrowF reason=dereferenced pointer is not in the footprint (computed, or merged at a join): _jv0
 -/
 #guard_msgs in
@@ -3631,6 +4432,12 @@ info: PCM_INFER_FAILED fn=merged_mul at=expr ret under binRhsF reason=an arithme
 -/
 #guard_msgs in
 pcm_infer_fn testTU_fn_merged_mul
+
+/--
+info: PCM_INFER_FAILED fn=prev1 at=expr ret under indexIdxF reason=the body needs a condition that holds for no value (an index before the pointer its array is owned from, or an operation that is never defined); need=0 ≤   (BitVec.ofInt (if IntKind.i32.rank < 3 then IntKind.i32 else IntKind.i32).bits       (-if true = true then (BitVec.ofInt IntKind.i32.bits 1).toInt         else ↑(BitVec.ofInt IntKind.i32.bits 1).toNat)).toInt
+-/
+#guard_msgs in
+pcm_infer_fn testTU_fn_prev1
 
 /--
 info: PCM_INFERRED fn=twice_a atoms=1 runs=3 calls=1 post=footprint

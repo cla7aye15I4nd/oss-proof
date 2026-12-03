@@ -3,6 +3,7 @@ import Libssh2.Proof.Inferred
 import Libssh2.Proof.Session
 import Libssh2.Proof.ChannelSftp
 import Libssh2.Proof.Misc
+import Libssh2.Proof.TimingsafeBcmp
 import VCGen.AutoCore
 
 namespace Libssh2.Proof
