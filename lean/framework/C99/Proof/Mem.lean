@@ -13,6 +13,20 @@ namespace C99.Proof
 
 open C99 Machine C99.Sem C99.Spec
 
+/-- Keeping the same owner for every block satisfies both ownership obligations. -/
+theorem ownershipStep_same {m m' : Mem} {owned : BlockSet} : OwnershipStep m m' owned owned :=
+  ⟨fun _ h => Or.inl h, fun _ h => Or.inr h⟩
+
+/-- A heap block allocated by one call and still live on return is absent after the next
+call returns with no owners. -/
+theorem freed_after_final_call {m₀ m₁ m₂ : Mem} {owned₁ owned₂ : BlockSet}
+    (allocations : NoHeapLeak m₀ m₁ owned₁) (step : OwnershipStep m₁ m₂ owned₁ owned₂)
+    (closed : ∀ b, ¬ owned₂ b) {b : BlockId} {blk : Block}
+    (absent : m₀.blocks b = none) (live : m₁.blocks b = some blk) (heap : blk.kind = .heap) :
+    m₂.blocks b = none := by
+  have owned := (allocations b blk live heap).resolve_left (by simp [absent])
+  exact (step.2 b owned).resolve_right (closed b)
+
 @[simp] theorem guard_true : (guard True : Option Unit) = some () := rfl
 
 @[simp] theorem guard_eq_some {p : Prop} [Decidable p] :
