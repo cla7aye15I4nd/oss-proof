@@ -47,6 +47,8 @@ Run `lake exe zlib check-tcb` to print the current line counts and limits for th
 
 **The flags are global, the list of sites is not proved complete.** The theorem is stated under `zlibPointerConfig`, so the permissive rules are available at every pointer operation of the library, not only at the sites above. The table lists the sites known to need them; nothing in the proof singles them out. The complete list would be obtained by guarding these sites in the C source and re-checking the whole proof with the flags off: every proof that then fails is a site.
 
+- **Array members within an allocation.** On array-to-pointer conversion, `Sem.readPlace` retains the block ID and byte offset and drops the declared array length. `Sem.evalPtrAdd` permits a result anywhere from the start through one past the end of the enclosing block. `Sem.evalPtrDiff` checks the common block, offset bounds and element stride but has no record of a common array. Scalar reads and writes check the block, width and alignment. A pointer one past an array member can therefore designate an initialized sibling in the model. This also applies with all permissive pointer flags disabled. In patched zlib, `deflate.h:210` declares `bl_count[MAX_BITS+1]` inside the deflate state and `trees.c:555` indexes it for `0 ≤ bits ≤ MAX_BITS`. The upper bound follows from that loop; block safety alone does not establish it. [Pointer arithmetic and array decay](../lean/framework/C99/Semantics.lean) · [Block access checks](../lean/framework/Machine/Mem.lean) · [Member declaration](../lean/projects/Zlib/Code/abi.h.lean#L381) · [Loop guard](../lean/projects/Zlib/Code/trees.c.lean#L201).
+
 ### Additional Source-Level Modeling Boundaries
 
 - **Implementation-defined signed right-shift (`>>`)**: Following C99/C17 §6.5.7/5 on x86-64 LP64 Clang, [`evalIntBinary`](../lean/framework/C99/Semantics.lean#L172-L185) models signed right-shift `>>` on negative operands as two's-complement arithmetic right-shift (`BitVec.sshiftRight`) while retaining UB (`0 ≤ i1`) for signed left-shift `<<` (exercised by `state->flags >> 9` at [`lean/projects/Zlib/Code/inflate.c.lean`](../lean/projects/Zlib/Code/inflate.c.lean#L498) and `value >>= put` at [`lean/projects/Zlib/Code/deflate.c.lean`](../lean/projects/Zlib/Code/deflate.c.lean#L533)).
@@ -158,6 +160,19 @@ Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_
 - The model uses untyped bytes and an arithmetic right shift for signed negative operands. Under `allowUndefUIntRead`, the guarded unsigned read in section 3 can return any value of its width. [Memory](../lean/framework/Machine/Mem.lean) · [Expression semantics](../lean/framework/C99/Semantics.lean)
 
 ### C. Open model discrepancies
+
+**Subobject bounds in ordinary expressions.** On the audited LP64 layout, `p.a + 1` and `&p.tail` have the same block and byte offset. C permits forming the first pointer but dereferencing it has undefined behavior. Reading through `int *q = p.a; q[i]` with `i == 1` succeeds under the model’s allocation checks and yields `42`. The direct subscript below retains enough type information for Clang to diagnose the C error. Compiling with `clang -O1 -fsanitize=array-bounds -fno-sanitize-recover=array-bounds` and running the program reports an out-of-bounds index for `int[1]`.
+
+```c
+struct Pair { int a[1]; int tail; };
+int main(void) {
+    struct Pair p = {{1}, 42};
+    volatile int i = 1;
+    return p.a[i];
+}
+```
+
+Array initializers for fixed-size members check the declared length. For `char value[1] = "x"`, only the byte for `x` fits. The zlib Clang binary comparison rejects diagnosed array subscripts and pointer arithmetic outside a known array. Subscripts through pointers reloaded from memory still lack an originating array bound. Full enforcement requires retaining the originating array extent through decay, pointer arithmetic, pointer storage and reload, and distinguishing a one-past pointer from a dereferenceable element in the execution and proof rules. [Binary comparison](../scripts/verify.sh) · [Stored pointer fragments](../lean/framework/Machine/Mem.lean) · [Index evaluation](../lean/framework/C99/Semantics.lean).
 
 - **Zero-length libc calls.** The patch policy leaves N3322 zero-length buffer idioms in upstream sources. The public predicates `OptReadable` and `OptWritable` admit `NULL` at length zero. In the shared libc model, `memcpy`, `memmove`, `memset` and `memcmp` require every buffer argument to be a pointer into a live block even at length zero. The empty range can start one past the last byte, and a destination still requires write permission. For example, `Machine.Libc.ExtStep` assigns `.ub` to `memcpy(NULL, NULL, 0)`. Supporting that call in the model remains open. [Contract predicates](../lean/framework/C99/Spec.lean) · [Libc call rules](../lean/framework/Machine/Libc.lean) · [Memory bounds](../lean/framework/Machine/Mem.lean)
 - **Concurrent readers.** `ThreadPool.DRFSafe` requires every reachable pool to avoid undefined behaviour and conflicts between step footprints. The external handler interface gives no bound on the bytes a call can read or write or the blocks it can free. A dispatched external call therefore covers all bytes and blocks. For example, a failing libpsl allocator can write the caller's errno cell. This approximation can flag independent calls as races. Proving data-race freedom for libpsl requires showing that its readers' accesses meet the fractional-ownership rules. [Thread semantics](../lean/framework/C99/Threads.lean) · [Allocator example](../lean/projects/Libpsl/Proof/Concurrency/PoolSim.lean) · [Ownership theorem](../lean/framework/SepLogic/PCM/DRF.lean)

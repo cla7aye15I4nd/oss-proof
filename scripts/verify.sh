@@ -1167,6 +1167,10 @@ run_binary() {
       return ;;
   esac
 
+  # Reject diagnosed subobject overruns even when both translations would emit identical bytes.
+  case "$version" in
+    *clang*) base_cflags="$base_cflags -Werror=array-bounds -Werror=array-bounds-pointer-arithmetic" ;;
+  esac
   materialize_reference "$ref_work" 1
   (
     cd "$ref_work"

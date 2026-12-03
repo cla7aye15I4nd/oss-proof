@@ -3272,7 +3272,7 @@ theorem allocVarInit_intList_inv {prog : Prog} {env : Env} {m m' : Mem}
         rw [hsz1, hxlen, Nat.zero_add, Nat.mul_comm]
         exact Nat.le_max_right _ _
       obtain ⟨rfl, hm2next, hm2ne, blk2, hblk2, hsz2, hal2, hperm2, hk2, hba2, _, hconcr2, hread2⟩ :=
-        writeInitList_int_inv htyu hsz_el hblk1 (fun i => ⟨0, hbytes1 i⟩) hsz_le hall hwr
+        writeInitList_int_inv htyu hsz_el hblk1 (fun i => ⟨0, hbytes1 i⟩) hsz_le hall (initWrite_of_withinBound hwr)
       rw [hres'] at h
       split at h <;> rename_i hro <;> cases h
       · refine ⟨rfl, rfl, rfl, ⟨by simp [hm2next, hm1next], fun x hx => ?_⟩, ?_⟩
@@ -3388,7 +3388,8 @@ theorem allocVarInit_strLit_inv {prog : Prog} {env : Env} {m m' : Mem}
       simp only [CTy.unqual] at hwr
       let bs : List MemByte :=
         (List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0)) ++ [.byte 0]
-      have hwr' : (m1.writeBytes m.nextBlock 0 bs).map (·, ns) = some (m2, ns2) := hwr
+      have hwr' : (m1.writeBytes m.nextBlock 0 bs).map (·, ns) = some (m2, ns2) := by
+        simpa [bs] using C99.Proof.initWrite_of_withinBound hwr
       cases hwb : m1.writeBytes m.nextBlock 0 bs with
       | none => rw [hwb] at hwr'; cases hwr'
       | some m2' =>
@@ -4503,7 +4504,7 @@ private theorem writeInitVal_list {prog : Prog} {env : Env} {m : Mem}
     {el : CTy} {len? : Option Nat} {xs : List InitVal} {ns : Nat}
     (htyu : ty.unqual = .array el len?) :
     writeInitVal prog env m strBase b off ty (.list xs) ns =
-      writeInitList prog env m strBase b off el 0 xs ns := by
+      withinInitBound (len?.all (xs.length ≤ ·)) (fun _ => writeInitList prog env m strBase b off el 0 xs ns) := by
   rw [writeInitVal.eq_def]; simp only [htyu]
 
 private theorem writeInitFields_cons {prog : Prog} {env : Env} {m : Mem} {strBase : Nat → UInt64}
@@ -4942,6 +4943,7 @@ private theorem allocVarInit_strideArray_inv {α : Type _} {prog : Prog} {env : 
       have hres' := hres
       rw [hinit] at hres'
       rw [writeInitVal_list (by rw [hres']; rfl)] at hwr
+      replace hwr := C99.Proof.initWrite_of_withinBound hwr
       have hsz_le : esz * (0 + xs.length) ≤ blk1.size := by
         rw [hsz1, hxlen, Nat.zero_add, Nat.mul_comm]
         exact Nat.le_max_right _ _

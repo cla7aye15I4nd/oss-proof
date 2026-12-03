@@ -77,7 +77,7 @@ theorem writeInitVal_u8Seq_some {prog : Prog} {env : Env} {m : Mem} {b : BlockId
   refine ⟨m', ?_⟩
   unfold writeInitVal
   simp only [CTy.unqual, CTy.arrayLeafIntKind?]
-  simp [hw]
+  simp [withinInitBound, CTy.flatElemCount, hw]
 
 /-- Writing a `i8` integer sequence succeeds whenever the existing writable block holds its
 bytes. This depends only on the sequence length, not on its contents. -/
@@ -104,7 +104,7 @@ theorem writeInitVal_i8Seq_some {prog : Prog} {env : Env} {m : Mem} {b : BlockId
   refine ⟨m', ?_⟩
   unfold writeInitVal
   simp only [CTy.unqual, CTy.arrayLeafIntKind?]
-  simp [hw]
+  simp [withinInitBound, CTy.flatElemCount, hw]
 
 /-- Writing a string-array initializer succeeds when its bytes fit the writable block. -/
 theorem writeInitVal_str_some {prog : Prog} {env : Env} {m : Mem} {b : BlockId}
@@ -123,7 +123,7 @@ theorem writeInitVal_str_some {prog : Prog} {env : Env} {m : Mem} {b : BlockId}
   obtain ⟨m', hw⟩ := C99.Proof.writeBytes_eq_some hb hrw hin
   refine ⟨m', ?_⟩
   unfold writeInitVal
-  simp [CTy.unqual, hw]
+  simp [CTy.unqual, withinInitBound, hw]
 
 /-- If every declaration in a global list can be allocated and initialized for every
 incoming state, the global-initialization control loop succeeds. This proof unfolds only the

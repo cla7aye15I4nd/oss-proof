@@ -772,6 +772,7 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
             have hro := evalConstExpr_roExt (.strLit s) hev
             exact writeInitInv_trans (writeInitInv_of_roExt hb hro)
               (writeInitInv_of_writeVal (Nat.lt_of_lt_of_le hb hro.1) hwr))
+      replace h := C99.Proof.initWrite_of_withinBound h
       cases hwb : m.writeBytes bid off _ with
       | none => rw [hwb] at h; cases h
       | some m1 =>
@@ -782,6 +783,7 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
       unfold Sem.writeInitVal at h
       cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only [bind, Option.bind] at h
       all_goals try (simp only [Sem.evalConstExpr] at h; cases h)
+      replace h := C99.Proof.initWrite_of_withinBound h
       cases hwb : m.writeBytes bid off _ with
       | none => rw [hwb] at h; cases h
       | some m1 =>
@@ -811,7 +813,7 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
     · cases h
     · cases h
     · cases h
-    · exact writeInitList_writeInitInv hb h
+    · exact writeInitList_writeInitInv hb (C99.Proof.initWrite_of_withinBound h)
     · rename_i tag
       cases hlu : prog.tags.lookup tag with
       | none => simp [hlu] at h
@@ -859,7 +861,9 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
     cases hk : ty.arrayLeafIntKind? with
     | none => simp [hk] at h
     | some _ =>
-      simp only [hk, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      rw [hk] at h
+      replace h := C99.Proof.initWrite_of_withinBound h
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
       rcases h with ⟨m1, hwb, rfl, _⟩
       exact writeInitInv_of_writeBytes hb hwb
 termination_by sizeOf iv
@@ -1536,7 +1540,7 @@ theorem zErrmsgReady_of_initLibz {globBase staticBase strBase : Nat → UInt64}
                   obtain ⟨blk2, hblk2, hsz2, hal2, hba2, _, hptrs_ge⟩ :=
                     writeInitList_zErrmsg_ge_lim (prog := Sem.progOfTUs Zlib.allFiles) (lim := 1)
                       rfl hblk1 (by rw [hmz1_next]; decide) (by rw [hmz1_next]; decide)
-                      (by rw [hlen10]; exact hsz1) hal1 hwr
+                      (by rw [hlen10]; exact hsz1) hal1 (C99.Proof.initWrite_of_withinBound hwr)
                   split at hal_ze
                   · simp only [Option.some.injEq, Prod.mk.injEq] at hal_ze
                     obtain ⟨_, _, hm_z_eq, _⟩ := hal_ze

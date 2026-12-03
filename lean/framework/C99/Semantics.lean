@@ -642,7 +642,10 @@ def flattenInit (tags : TypeEnv) (baseOff : Nat) (ty : CTy) (iv : InitVal) : Opt
   | .list (.field fname fiv :: _), .anonUnion _ | .list (.field fname fiv :: _), .unionTy _ => do let (foff, fty) ← fieldLayout? tags ty fname; flattenInit tags (baseOff + foff) fty fiv
   | .list (x :: _), .anonUnion ((_, fty) :: _) => flattenInit tags baseOff fty x
   | .list (x :: _), .unionTy tag => match tags.lookup tag with | some (.unionDef ((_, fty) :: _) _) => flattenInit tags baseOff fty x | _ => none
-  | .intSeq _ vals, .array _ _ => ty.arrayLeafIntKind?.map fun k => [(baseOff, ty, .inr (vals.toList.flatMap fun v => (List.range k.bytes).map fun i => UInt8.ofNat (((BitVec.ofInt k.bits v).toNat >>> (8 * i)) % 256)))]
+  | .intSeq _ vals, .array el len? => do
+    guard (len?.all fun n => vals.size ≤ n * el.flatElemCount)
+    let k ← ty.arrayLeafIntKind?
+    return [(baseOff, ty, .inr (vals.toList.flatMap fun v => (List.range k.bytes).map fun i => UInt8.ofNat (((BitVec.ofInt k.bits v).toNat >>> (8 * i)) % 256)))]
   | .list [x], _ => flattenInit tags baseOff ty x
   | _, _ => none
 end
@@ -1084,6 +1087,10 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     return (rv, rt, m2, ns2)
   | _ => none
 
+/-- Check the selected array subobject before recursively writing its initializer. -/
+def withinInitBound (fits : Bool) (write : Unit → Option α) : Option α :=
+  if fits then write () else none
+
 mutual
 def writeInitList (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     (b : BlockId) (off : Int64) (elem : CTy) (idx : Nat) : List InitVal → Nat → Option (Mem × Nat)
@@ -1105,14 +1112,18 @@ def writeInitFields (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt6
 def writeInitVal (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     (b : BlockId) (off : Int64) (ty : CTy) (iv : InitVal) (ns : Nat) : Option (Mem × Nat) :=
   match iv, ty.unqual with
-  | .expr (.strLit s), .array _ _ =>
-    let bs := (List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0)) ++ [.byte 0]
-    (m.writeBytes b off bs).map (·, ns)
-  | .expr (.bytesLit bs), .array _ _ => (m.writeBytes b off (bs.map .byte ++ [.byte 0])).map (·, ns)
+  | .expr (.strLit s), .array _ len? =>
+    let bs := (List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0))
+    withinInitBound (len?.all (s.utf8ByteSize ≤ ·)) fun _ =>
+      (m.writeBytes b off (if len? == some s.utf8ByteSize then bs else bs ++ [.byte 0])).map (·, ns)
+  | .expr (.bytesLit bs), .array _ len? =>
+    withinInitBound (len?.all (bs.length ≤ ·)) fun _ =>
+      (m.writeBytes b off (if len? == some bs.length then bs.map .byte else bs.map .byte ++ [.byte 0])).map (·, ns)
   | .expr e, _ => do
     let (v, _, m1, ns1) ← evalConstExpr prog env m strBase ns e
     (writeVal m1 b off ty.stripConst v).map (·, ns1)
-  | .list xs, .array el _ => writeInitList prog env m strBase b off el 0 xs ns
+  | .list xs, .array el len? =>
+    withinInitBound (len?.all (xs.length ≤ ·)) fun _ => writeInitList prog env m strBase b off el 0 xs ns
   | .list xs, .anonStruct flds => writeInitFields prog env m strBase b off.toInt.toNat 0 flds xs ns
   | .list xs, .structTy tag => match prog.tags.lookup tag with
     | some (.structDef flds _) => writeInitFields prog env m strBase b off.toInt.toNat 0 flds xs ns | _ => none
@@ -1121,11 +1132,11 @@ def writeInitVal (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
   | .list (x :: _), .unionTy tag => match prog.tags.lookup tag with
     | some (.unionDef ((_, fty) :: _) _) => writeInitVal prog env m strBase b off fty x ns | _ => none
   | .list [], .unionTy _ => some (m, ns)
-  | .intSeq _ vals, .array _ _ =>
+  | .intSeq _ vals, .array el len? =>
     match ty.arrayLeafIntKind? with
     | some k =>
       let bs := vals.toList.flatMap fun v => Mem.encodeInt k (BitVec.ofInt k.bits v)
-      (m.writeBytes b off bs).map (·, ns)
+      withinInitBound (len?.all (fun n => vals.size ≤ n * el.flatElemCount)) fun _ => (m.writeBytes b off bs).map (·, ns)
     | none => none
   | _, _ => none
 end

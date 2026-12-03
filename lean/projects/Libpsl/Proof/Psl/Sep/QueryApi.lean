@@ -1225,7 +1225,9 @@ theorem init_psl_kDafsa {gb sb lb : Nat → UInt64} {eb : UInt64}
     have hun : kTy.unqual = .array (.const_ (.int .u8)) (some 56267) := rfl
     have hleaf : kTy.arrayLeafIntKind? = some .u8 := rfl
     unfold writeInitVal at hwr'
-    simp only [hun, hleaf, Option.map_eq_some_iff, Prod.mk.injEq] at hwr'
+    rw [hun, hleaf] at hwr'
+    replace hwr' := C99.Proof.initWrite_of_withinBound hwr'
+    simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwr'
     obtain ⟨mB', hw, rfl, -⟩ := hwr'
     have hb2 := writeBytes_blocks_eq hblk0 hw
     have hbs : ∀ x ∈ (pslTU_vals_kDafsa.toList.flatMap fun v =>
