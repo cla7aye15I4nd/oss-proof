@@ -1902,8 +1902,7 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
     simp only [amfTU_fn_AMF_EncodeNamedNumber, List.map, coerceCallArgs, Bool.false_eq_true, ↓reduceIte,
       List.length, beq_self_eq_true, guard_true, List.zip, List.zipWith, List.mapM, List.mapM.loop,
       castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, bind, Option.bind, pure, Pure.pure,
-      List.reverse, List.reverseAux, Option.some.injEq, List.cons.injEq, true_and, and_true]
-    congr 1; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bits.isLt
+      List.reverse, List.reverseAux, floatBits?, Option.map_some, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   have hrdNLen' : Sem.readVal baseTags m bN (Int64.ofInt (oN.toInt + (8 : Nat))) (.int .i32) = some (.int .i32 nlen) := by
     simp only [readField?, htags, field_AVal_len, bind, Option.bind] at hrdNLen; exact hrdNLen
   have hwriteN' : o1.toInt + 2 + nlen.toInt ≤ o2.toInt →
@@ -2009,9 +2008,7 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
       simp only [amfTU_fn_AMF_EncodeNumber, List.map, coerceCallArgs, Bool.false_eq_true, ↓reduceIte,
         List.length, beq_self_eq_true, guard_true, List.zip, List.zipWith, List.mapM, List.mapM.loop,
         castVal, CTy.unqual, CTy.isVoid, CTy.intKind?,
-        bind, Option.bind, pure, Pure.pure, List.reverse, List.reverseAux,
-        Option.some.injEq, List.cons.injEq, true_and, and_true]
-      congr 1; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bits.isLt
+        bind, Option.bind, pure, Pure.pure, List.reverse, List.reverseAux, floatBits?, Option.map_some, BitVec.ofNat_toNat, BitVec.setWidth_eq]
     refine wpt_call_EncodeNumber hInit rfl hcoEN (Or.inr ⟨_, _, rfl⟩) (Or.inr ⟨_, _, rfl⟩)
       (Or.inr (Or.inr ⟨b, Int64.ofInt (o1.toInt + 2 + nlen.toInt), o2, blkP, rfl, rfl, hbP, hpP,
         by rw [h2n_64]; omega, by rw [h2n_64, hszP]; omega, ho2lo, by rw [hszP]; exact ho2hi⟩)) ?_ ?_
