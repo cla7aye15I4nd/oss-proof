@@ -1,4 +1,5 @@
 import SepLogic.PCM.AutoPCM
+import SepLogic.PCM.AutoArith
 
 /-!
 # Stepper Extensions (`SepLogic.PCM.AutoStepExt`)
@@ -25,6 +26,20 @@ calls it only where `pcm_step` fails:
 3. **A store after a store of the same full expression** (`p->a = p->b = 0`), when the two
    objects are scalars at offsets that make them disjoint (`ModSet.conflicts_cons_scalar`);
    `pcm_step` proves the absence of a conflict only when nothing has been modified yet.
+4. **`p == q`, `p != q` on two pointers**, each `NULL` or a pointer into a block, one of them
+   possibly the value of a pointer cell that nothing else is known about (`WP.cmp_ptr_canon`):
+   the comparison is defined, and the run goes on once with `p = q` and once with `p ≠ q`.
+   `pcm_step` knows the comparison with `NULL`; `p == 0`, `p != 0` with `NULL` written as the
+   integer zero is `WP.cmp_ptr_int_zero`.
+5. **`++x`, `x++`, `--x`, `x--` on a cell owned for writing** (`++p->n`, `(*p)--`):
+   `WP.incDec_pointsToRW`. The sum is shown defined by computation or, for a signed integer,
+   from the bounds in the context (`pcm_arith`); the same for a local variable whose increment
+   `pcm_step` cannot compute. A pointer is not incremented here.
+6. **A comparison with a large numeral that is about to be tested** (`if (uc < 55296)`,
+   `uc < 55296 || …`, `?:`, a loop condition), where reducing the value runs out of
+   recursion depth: the value of the comparison gets a name (`_abv`, with
+   `_habv : _abv = …`, which `pcm_bound` puts back) before `pcm_step` splits on it. Unnamed,
+   `pcm_step` and `contradiction` unfold the comparison down to the numeral.
 
 Not covered: a struct-typed local accessed member by member (its slot is one object).
 Bit-field members are stepped by `pcm_step_bits` (`AutoBitField.lean`), an index that is not a
@@ -550,9 +565,146 @@ theorem WP.localDecl_init_bool {n : Nat} {d : VarDecl} {rest : List VarDecl}
     rw [castVal_bool_mem huS]; exact hcast
   exact ⟨_, m2, writePlace_bool (vty := vty) huS hcast1 hwr', hk bid m2 c rfl hs2 hc⟩
 
+/-! ## 4. Comparison of two pointers for equality -/
+
+/-- `p == q` / `p != q` on two canonical pointers (`NULL` or a pointer into a block): they are
+equal or they are not, and the comparison is defined either way. -/
+theorem WP.cmp_ptr_canon {n : Nat} {op : BinOp} {p q : Val} {t1 t2 : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (ht1 : t1.isPtr = true) (ht2 : t2.isPtr = true)
+    (hp : Canon .ptr p) (hq : Canon .ptr q)
+    (hop : op = .eq ∨ op = .ne)
+    (heq : p = q → WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i32 (if op == .eq then 1 else 0)) (.int .i32)) fs)
+        ctx mods) env blks m os k) Φ)
+    (hne : p ≠ q → WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i32 (if op == .eq then 0 else 1)) (.int .i32)) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval q t2) (.binRhsF op p t1 :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  cases p with
+  | null =>
+    cases q with
+    | null =>
+      rcases hop with rfl | rfl
+      · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (heq rfl)
+      · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (heq rfl)
+    | ptr b off =>
+      rcases hop with rfl | rfl
+      · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2])
+          (hne (by simp))
+      · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2])
+          (hne (by simp))
+    | _ => simp [Canon] at hq
+  | ptr b1 o1 =>
+    cases q with
+    | null =>
+      rcases hop with rfl | rfl
+      · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2])
+          (hne (by simp))
+      · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2])
+          (hne (by simp))
+    | ptr b2 o2 =>
+      by_cases h : b1 = b2 ∧ o1 = o2
+      · obtain ⟨rfl, rfl⟩ := h
+        rcases hop with rfl | rfl
+        · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (heq rfl)
+        · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (heq rfl)
+      · have hneq : Val.ptr b1 o1 ≠ Val.ptr b2 o2 := by
+          intro e; injection e with e1 e2; exact h ⟨e1, e2⟩
+        have hb : (b1 == b2 && o1 == o2) = false := by
+          cases hbb : (b1 == b2 && o1 == o2) with
+          | false => rfl
+          | true =>
+            simp only [Bool.and_eq_true, beq_iff_eq] at hbb
+            exact absurd hbb h
+        rcases hop with rfl | rfl
+        · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2, hb]) (hne hneq)
+        · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2, hb]) (hne hneq)
+    | _ => simp [Canon] at hq
+  | _ => simp [Canon] at hp
+
+/-- `p == 0` / `p != 0` on a canonical pointer and an integer zero (`NULL` written as `0`). -/
+theorem WP.cmp_ptr_int_zero {n : Nat} {op : BinOp} {p : Val} {kz : IntKind} {bv : BitVec kz.bits}
+    {t1 t2 : CTy}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {Φ : Val → Mem → OSState → Prop}
+    (ht1 : t1.isPtr = true)
+    (hp : Canon .ptr p)
+    (hz : bv.toNat = 0)
+    (hop : op = .eq ∨ op = .ne)
+    (hnull : p = .null → WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i32 (if op == .eq then 1 else 0)) (.int .i32)) fs)
+        ctx mods) env blks m os k) Φ)
+    (hptr : ∀ b off, p = .ptr b off → WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i32 (if op == .eq then 0 else 1)) (.int .i32)) fs)
+        ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int kz bv) t2) (.binRhsF op p t1 :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  cases p with
+  | null =>
+    rcases hop with rfl | rfl
+    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, hz]) (hnull rfl)
+    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, hz]) (hnull rfl)
+  | ptr b off =>
+    rcases hop with rfl | rfl
+    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, hz]) (hptr b off rfl)
+    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, hz]) (hptr b off rfl)
+  | _ => simp [Canon] at hp
+
+/-! ## 5. Increment and decrement of a cell -/
+
+/-- `++x`, `x++`, `--x`, `x--` on a cell owned for writing, at any offset. The value read is
+canonical; the sum must be defined and canonical for the cell's type. -/
+theorem WP.incDec_pointsToRW {n : Nat} {op : IncDecOp} {b : BlockId} {o : Nat} {ty lty : CTy}
+    {oldV : Val} {sk : ScalarKind}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    {R : PProp} {F : Heaplet} {Φ : Val → Mem → OSState → Prop}
+    (hu : lty.unqual = ty.unqual)
+    (hsk : scalarKind? lty = some sk)
+    (hnc : lty.isConst = false)
+    (hnomod : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags lty) = false)
+    (hs : PCMSt m (PointsToRW prog.tags b o ty oldV ∗ R) F)
+    (hk : Canon sk oldV → ∃ newV rt,
+      applyBinary cfg prog.tags m .add oldV lty
+        (.int .i32 (BitVec.ofInt 32
+          (match op with | .preInc | .postInc => 1 | .preDec | .postDec => -1)))
+        (.int .i32) = some (newV, rt) ∧
+      Canon sk newV ∧
+      ∀ m', PCMSt m' (PointsToRW prog.tags b o ty newV ∗ R) F →
+        WP prog cfg ext n
+          (.running (.expr (.ret (.rval
+            (match op with | .preInc | .preDec => newV | _ => oldV) lty) fs) ctx
+            ({ bid := b, off := Int64.ofInt (o : Int), len := sizeofTy prog.tags lty } :: mods))
+            env blks m' os k) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) lty) (.incDecF op :: fs)) ctx mods)
+        env blks m os k) Φ := by
+  have hread : Sem.readVal prog.tags m b (Int64.ofInt (o : Int)) lty = some oldV :=
+    PCMSt.readPointsToRW hu hs
+  obtain ⟨newV, rt, hbin, hcanNew, hk⟩ := hk (readVal_canon hsk hread)
+  have hskT : scalarKind? ty = some sk := by
+    unfold scalarKind? at hsk ⊢; rw [← hu]; exact hsk
+  obtain ⟨bs', henc'⟩ := encodeTyped?_of_canon hskT hcanNew
+  obtain ⟨m', hwr, hs'⟩ := PCMSt.writePointsToRW hs hu hnc henc'
+  refine WP.of_exprPure ?_ (hk m' hs')
+  unfold stepExprPure
+  simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, pure]
+  cases op <;> simp only [hbin, hwr]
+
 end StepExt
 
 /-! ## Tactic -/
+
+/-- `Canon .ptr v`: a hypothesis (the value of a pointer cell or of a pointer argument), or
+true by the form of `v` (`NULL`, a pointer into a block). -/
+macro "pcm_ext_canon_ptr" : tactic => `(tactic| first | assumption | exact True.intro)
 
 open Lean Meta Elab Tactic in
 /-- Close `fieldLayout? tags ty "f" = some (?off, ?ty)` with a hypothesis about field `"f"`
@@ -742,8 +894,93 @@ elab "pcm_step_ext" : tactic => withMainContext do
   let slot := ``SepLogic.PCM.StackSlot
   if es.isAppOf ``C99.Sem.ExprState.ret && es.getAppArgs.size == 2 then
     let fs := (← instantiateMVars es.getAppArgs[1]!).consumeMData
+    -- A comparison with a large numeral that is about to be tested (`if`, `&&`, `||`, `?:`, a
+    -- loop condition): `pcm_step` tries to close each side of the test by reflexivity, and
+    -- `contradiction` later looks at the hypothesis of the side; both unfold the comparison
+    -- down to the numeral (`uc < 55296` on an unsigned `uc` is `Nat.sub (uc + 1) 55296`, one
+    -- unfolding per unit) and run out of recursion depth. Such a value gets a name first.
+    let er0 := (← instantiateMVars es.getAppArgs[0]!).consumeMData
+    let ctx0 := (← instantiateMVars ctrl.getAppArgs[1]!).consumeMData
+    let tested : Bool :=
+      if fs.isAppOf ``List.cons && fs.getAppArgs.size == 3 then
+        let f := fs.getAppArgs[1]!.consumeMData
+        f.isAppOf ``C99.Sem.ExprFrame.logAndF || f.isAppOf ``C99.Sem.ExprFrame.logOrF ||
+        f.isAppOf ``C99.Sem.ExprFrame.logAndEndF || f.isAppOf ``C99.Sem.ExprFrame.logOrEndF ||
+        f.isAppOf ``C99.Sem.ExprFrame.condF
+      else
+        fs.isAppOf ``List.nil &&
+          (ctx0.isAppOf ``C99.Sem.ExprCtx.branch || ctx0.isAppOf ``C99.Sem.ExprCtx.whileCond ||
+           ctx0.isAppOf ``C99.Sem.ExprCtx.forCond || ctx0.isAppOf ``C99.Sem.ExprCtx.doWhileCond)
+    if tested && er0.isAppOf ``C99.Sem.ExprRes.rval && er0.getAppArgs.size == 2 then
+      let v := er0.getAppArgs[0]!.consumeMData
+      if v.isAppOf ``Machine.Val.int && v.getAppArgs.size == 2 then
+        let bv := v.getAppArgs[1]!.consumeMData
+        let large := (bv.find? fun e =>
+          match e with
+          | .lit (.natVal n) => n ≥ 4096
+          | _ => false).isSome
+        if bv.hasFVar && bv.isAppOf ``ite && large then
+          -- only where reducing the value does run out: any other comparison is left alone
+          let runsOut ← tryCatchRuntimeEx
+            (do
+              let _ ← withTheReader Core.Context
+                (fun c => { c with maxRecDepth := c.currRecDepth + 2048 }) (whnf bv)
+              pure false)
+            (fun ex => do
+              if ex.isRuntime then pure true else throw ex)
+          if runsOut then
+            evalTactic (← `(tactic| (
+              refine SepLogic.PCM.WP.abstract_rval_int_def ?_
+              intro _abv _habv)))
+            return
     if fs.isAppOf ``List.cons && fs.getAppArgs.size == 3 then
       let f := (← instantiateMVars fs.getAppArgs[1]!).consumeMData
+      if f.isAppOf ``C99.Sem.ExprFrame.binRhsF && f.getAppArgs.size == 3 then
+        let op := (← instantiateMVars f.getAppArgs[0]!).consumeMData
+        let er := (← instantiateMVars es.getAppArgs[0]!).consumeMData
+        unless (op.isConstOf ``C99.BinOp.eq || op.isConstOf ``C99.BinOp.ne) &&
+            er.isAppOf ``C99.Sem.ExprRes.rval && er.getAppArgs.size == 2 do
+          throwError "pcm_step_ext: no rule for this operator"
+        -- not an integer comparison, and not the comparison with `NULL` the stepper knows
+        let v1 := (← instantiateMVars f.getAppArgs[1]!).consumeMData
+        let v2 := (← instantiateMVars er.getAppArgs[0]!).consumeMData
+        if v1.isAppOf ``Machine.Val.int || v2.isConstOf ``Machine.Val.null then
+          throwError "pcm_step_ext: no rule for this comparison"
+        -- `p != 0`: `NULL` written as the integer zero
+        if v2.isAppOf ``Machine.Val.int then
+          evalTactic (← `(tactic| (
+            refine SepLogic.PCM.WP.cmp_ptr_int_zero rfl (by pcm_ext_canon_ptr)
+              (by first | rfl | decide) (by decide) ?_ ?_ <;>
+            first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
+          return
+        evalTactic (← `(tactic| (
+          refine SepLogic.PCM.WP.cmp_ptr_canon rfl rfl (by pcm_ext_canon_ptr)
+            (by pcm_ext_canon_ptr) (by decide) ?_ ?_ <;>
+            (intro _hpq; try subst _hpq))))
+        return
+      if f.isAppOf ``C99.Sem.ExprFrame.incDecF && f.getAppArgs.size == 1 then
+        let er := (← instantiateMVars es.getAppArgs[0]!).consumeMData
+        unless er.isAppOf ``C99.Sem.ExprRes.lval && er.getAppArgs.size == 3 do
+          throwError "pcm_step_ext: no rule for this increment"
+        -- a local variable (its slot is in the assertion), or a cell
+        let blk := (← instantiateMVars er.getAppArgs[0]!).consumeMData
+        let atoms ← extStateAtoms
+        let isSlot := atoms.any fun a =>
+          a.isAppOf slot && a.getAppArgs.size == 4 && a.getAppArgs[1]!.consumeMData == blk
+        if isSlot then
+          evalTactic (← `(tactic| (
+            refine SepLogic.PCM.WP.incDec_stackSlot rfl rfl (by pcm_nomods) (by pcm_get_st)
+              (by first | (pcm_binop; done) | pcm_arith) (by first | rfl | trivial | assumption) ?_
+            intro _mW _hSt)))
+        else
+          evalTactic (← `(tactic| (
+            refine SepLogic.PCM.WP.incDec_pointsToRW rfl rfl rfl
+              (by first | pcm_nomods | pcm_ext_mods) (by pcm_get_st) ?_
+            intro _hcan
+            try (obtain ⟨_rbv, _hveq⟩ := SepLogic.PCM.canon_int_eq _hcan; subst _hveq)
+            refine ⟨_, _, by first | (pcm_binop; done) | pcm_arith, by first | rfl | trivial, ?_⟩
+            intro _mW _hSt)))
+        return
       if f.isAppOf ``C99.Sem.ExprFrame.memberF && f.getAppArgs.size == 2 then
         let want := (← instantiateMVars f.getAppArgs[0]!).consumeMData
         if want.isAppOf ``C99.Sem.Want.lval then
