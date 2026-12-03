@@ -128,7 +128,7 @@ def vcIntBinOp (op : BinOp) (k1 : IntKind) (v1 : BitVec k1.bits)
       (n2 ≠ 0 ∧ (ck.signed = true → ck.inRange (Int.tdiv n1 n2) = true),
        .int ck (BitVec.ofInt ck.bits (Int.tdiv n1 n2)), .int ck)
     | .mod =>
-      (n2 ≠ 0 ∧ (ck.signed = true → ck.inRange (Int.tmod n1 n2) = true),
+      (n2 ≠ 0 ∧ (ck.signed = true → ¬ (n1 = ck.minVal ∧ n2 = -1)),
        .int ck (BitVec.ofInt ck.bits (Int.tmod n1 n2)), .int ck)
     | .bitAnd => (True, .int ck (c1 &&& c2), .int ck)
     | .bitOr => (True, .int ck (c1 ||| c2), .int ck)
@@ -291,18 +291,18 @@ theorem vcIntBinOp_sound {cfg tags m op k1 k1' v1 t1 k2 k2' v2 t2}
       rw [ofIntExact_unsigned (Bool.eq_false_iff.mpr hs)]; rfl
   | mod =>
     dsimp only at hside ⊢
-    rcases hside with ⟨hnz, hr⟩
+    rcases hside with ⟨hnz, hno⟩
     let ck := IntKind.usualArith k1 k2
     let c1 := BitVec.ofInt ck.bits (valIntNum k1 v1)
     let c2 := BitVec.ofInt ck.bits (valIntNum k2 v2)
     have hbeq : (valIntNum ck c2 == 0) = false := beq_false_of_ne hnz
+    have hsafe : ¬ (ck.signed ∧ valIntNum ck c1 = ck.minVal ∧ valIntNum ck c2 = -1) :=
+      fun h => hno h.1 h.2
     change Option.bind (if (valIntNum ck c2 == 0) = true then none
-      else ofIntExact ck (Int.tmod (valIntNum ck c1) (valIntNum ck c2))) (fun x => some (x, CTy.int ck)) = _
-    by_cases hs : ck.signed = true
-    · simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
-      rw [ofIntExact_signed hs (hr hs)]; rfl
-    · simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
-      rw [ofIntExact_unsigned (Bool.eq_false_iff.mpr hs)]; rfl
+      else if ck.signed ∧ valIntNum ck c1 = ck.minVal ∧ valIntNum ck c2 = -1 then none
+      else some (ofIntCast ck (Int.tmod (valIntNum ck c1) (valIntNum ck c2)))) _ = _
+    simp only [hbeq, Bool.false_eq_true, hsafe, ↓reduceIte]
+    rfl
   | bitAnd | bitOr | bitXor => rfl
 
 def vcIntUnOp (op : UnOp) (k : IntKind) (v : BitVec k.bits) : Prop × Val × CTy :=

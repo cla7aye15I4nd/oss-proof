@@ -206,7 +206,11 @@ def evalIntBinary (op : BinOp) (v1 v2 : Val) : Option (Val × CTy) := do
         | .add => ofIntExact ck (n1 + n2) | .sub => ofIntExact ck (n1 - n2)
         | .mul => ofIntExact ck (n1 * n2)
         | .div => if n2 == 0 then none else ofIntExact ck (Int.tdiv n1 n2)
-        | .mod => if n2 == 0 then none else ofIntExact ck (Int.tmod n1 n2)
+        -- C99 §6.5.5: % is undefined if the quotient is unrepresentable.
+        | .mod =>
+          if n2 == 0 then none
+          else if ck.signed ∧ n1 = ck.minVal ∧ n2 = -1 then none
+          else some (ofIntCast ck (Int.tmod n1 n2))
         | .bitAnd => some (.int ck (c1 &&& c2)) | .bitOr => some (.int ck (c1 ||| c2))
         | .bitXor => some (.int ck (c1 ^^^ c2)) | _ => none
       return (← res, .int ck)

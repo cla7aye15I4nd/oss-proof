@@ -587,6 +587,7 @@ theorem evalIntBinary_arith_signed {op : BinOp}
     (h2 : (IntKind.usualArith k1 k2).minVal ≤ intToInt k2 bv2 ∧
           intToInt k2 bv2 ≤ (IntKind.usualArith k1 k2).maxVal)
     (hd : (op = .div ∨ op = .mod) → intToInt k2 bv2 ≠ 0)
+    (hmod : op = .mod → ¬ (intToInt k1 bv1 = (IntKind.usualArith k1 k2).minVal ∧ intToInt k2 bv2 = -1))
     (raw : Int)
     (hraw : raw = match op with
       | .add => intToInt k1 bv1 + intToInt k2 bv2
@@ -662,7 +663,8 @@ theorem evalIntBinary_arith_signed {op : BinOp}
         (BitVec.ofInt (IntKind.usualArith k1 k2).bits (intToInt k2 bv2)).toInt else
         ↑(BitVec.ofInt (IntKind.usualArith k1 k2).bits (intToInt k2 bv2)).toNat) = intToInt k2 bv2 := hn2
     rw [hx1, hx2, hbeq]
-    simp only [Bool.false_eq_true, ↓reduceIte, ofIntExact_signed_bounds hs hlo hhi]
+    simp only [Bool.false_eq_true, ↓reduceIte, hs, true_and, hmod rfl]
+    rfl
 
 theorem evalIntBinary_arith_unsigned {op : BinOp}
     (hop : op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .mod)
@@ -714,7 +716,7 @@ theorem evalIntBinary_arith_unsigned {op : BinOp}
         (BitVec.ofInt (IntKind.usualArith k1 k2).bits (intToInt k2 bv2)).toInt else
         ↑(BitVec.ofInt (IntKind.usualArith k1 k2).bits (intToInt k2 bv2)).toNat) == 0) = false := hbeq
     rw [hbeq']
-    simp only [Bool.false_eq_true, ↓reduceIte, ofIntExact_unsigned hu]; rfl
+    simp only [intToInt, hu, Bool.false_eq_true, false_and, ↓reduceIte]; rfl
 
 theorem evalIntBinary_shift_unsigned {op : BinOp} (hop : op = .shl ∨ op = .shr)
     {k1 k2 : IntKind} (bv1 : BitVec k1.bits) (bv2 : BitVec k2.bits)
@@ -2680,6 +2682,7 @@ theorem wp_binRhs_int_arith_signed {prog : Prog} {cfg : PointerConfig} {ext : Ex
     (h1 : ck.minVal ≤ intToInt k1 bv1 ∧ intToInt k1 bv1 ≤ ck.maxVal)
     (h2 : ck.minVal ≤ intToInt k2 bv2 ∧ intToInt k2 bv2 ≤ ck.maxVal)
     (hd : (op = .div ∨ op = .mod) → intToInt k2 bv2 ≠ 0)
+    (hmod : op = .mod → ¬ (intToInt k1 bv1 = ck.minVal ∧ intToInt k2 bv2 = -1))
     (raw : Int)
     (hraw : raw = evalArithRaw op (intToInt k1 bv1) (intToInt k2 bv2))
     (hlo : ck.minVal ≤ raw)
@@ -2695,7 +2698,7 @@ theorem wp_binRhs_int_arith_signed {prog : Prog} {cfg : PointerConfig} {ext : Ex
   rcases hop with rfl | rfl | rfl | rfl | rfl <;>
     refine wp_binRhs_ret (by
       rw [applyBinary_int_of_intKind ht1 ht2]
-      exact evalIntBinary_arith_signed (by simp) bv1 bv2 hs h1 h2 hd raw
+      exact evalIntBinary_arith_signed (by simp) bv1 bv2 hs h1 h2 hd hmod raw
         (by rw [hraw]) hlo hhi)
       (hw _ (intToInt_ofInt_eq hlo hhi))
 
@@ -3807,7 +3810,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
         exact evalIntBinary_arith_signed (k2 := .i32) (Or.inl rfl) oldBv
           (bv2 := (BitVec.ofInt 32 d : BitVec IntKind.i32.bits)) hs_ck
           ⟨hck_bounds.1, hck_bounds.2.1⟩ h2_bounds (fun h => by rcases h with h | h <;> cases h)
-          (intToInt ik oldBv + d) (by dsimp only; rw [hd_val]) hsr.1 hsr.2
+          (by intro h; cases h) (intToInt ik oldBv + d) (by dsimp only; rw [hd_val]) hsr.1 hsr.2
     have hrd_tags : Sem.readVal prog.tags m b 0 lty = some (.int ik oldBv) := by
       rw [readVal_tags_irrel prog.tags []]; exact hrd
     have hrun : ∀ (d : Int),
@@ -4457,7 +4460,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         exact evalIntBinary_arith_signed (k2 := .i32) (Or.inl rfl) oldBv
           (bv2 := (BitVec.ofInt 32 d : BitVec IntKind.i32.bits)) hs_ck
           ⟨hck_bounds.1, hck_bounds.2.1⟩ h2_bounds (fun h => by rcases h with h | h <;> cases h)
-          (intToInt ik oldBv + d) (by dsimp only; rw [hd_val]) hsr.1 hsr.2
+          (by intro h; cases h) (intToInt ik oldBv + d) (by dsimp only; rw [hd_val]) hsr.1 hsr.2
     have hrun : ∀ (d : Int),
         ∃ (m' : Mem) (midBv : BitVec ck.bits) (newBv : BitVec ik.bits),
           midBv = BitVec.ofInt ck.bits (intToInt ik oldBv + d) ∧

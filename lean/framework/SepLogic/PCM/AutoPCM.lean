@@ -3311,28 +3311,6 @@ theorem WP.split_ite_lhs {n : Nat} {P : Prop} [Decidable P] {op : BinOp}
   · simp only [h, ↓reduceIte]; exact ht h
   · simp only [h, ↓reduceIte]; exact hf h
 
-/-- Signed or unsigned `Int.tmod x d` with positive divisor `0 < d ≤ k.maxVal` is ALWAYS in range
-for `ofIntExact k` (fixes `Zlib.adler32_combine_` signed `len2 %= 65521U`!). -/
-theorem ofIntExact_tmod_pos {k : IntKind} {x d : Int}
-    (hd : 0 < d) (hmax : d ≤ k.maxVal) :
-    ofIntExact k (Int.tmod x d) = some (.int k (BitVec.ofInt k.bits (Int.tmod x d))) := by
-  unfold ofIntExact
-  by_cases hs : k.signed
-  · simp only [hs, ↓reduceIte]
-    have hlt : Int.tmod x d < d := Int.tmod_lt_of_pos x hd
-    have hgt : -d < Int.tmod x d := by
-      have h1 : Int.tmod (-x) d < d := Int.tmod_lt_of_pos (-x) hd
-      rw [Int.neg_tmod] at h1
-      omega
-    have hmin : k.minVal ≤ -d := by
-      cases k <;> simp [IntKind.signed, IntKind.minVal, IntKind.maxVal, IntKind.bits] at hs hmax ⊢ <;> omega
-    have hin : k.inRange (Int.tmod x d) = true := by
-      unfold IntKind.inRange
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      omega
-    simp [hin]
-  · simp [hs]
-
 private theorem unqual_intKind?_cases : ∀ (t : CTy) {k : IntKind},
     t.unqual.intKind? = some k →
     t.unqual = .int k ∨ ∃ tag u, t.unqual = .enumTy tag u
@@ -3345,17 +3323,14 @@ private theorem unqual_intKind?_cases : ∀ (t : CTy) {k : IntKind},
   | .bitField _ _ _, _, h | .fnPtr _ _ _, _, h | .vaList, _, h => by
     simp [CTy.unqual, CTy.intKind?] at h
 
-/-- Signed or unsigned `applyBinary` for `.mod` (`%` / `%=`) with positive constant divisor
-`0 < d ≤ ck.maxVal` (O(1) head match, fixes `Zlib.adler32_combine_` signed `len2 %= 65521U`!). -/
+/-- Signed or unsigned `applyBinary` for `.mod` (`%` / `%=`) with a positive converted divisor. -/
 theorem applyBinary_mod_pos {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {k1 k2 ck kt1 kt2 : IntKind} {bv1 : BitVec k1.bits} {bv2 : BitVec k2.bits} {t1 t2 : CTy}
     (ht1 : t1.unqual.intKind? = some kt1)
     (ht2 : t2.unqual.intKind? = some kt2)
     (hck : IntKind.usualArith k1 k2 = ck)
     (hd_pos : 0 < (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
-                   else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)))
-    (hmax : (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
-             else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)) ≤ ck.maxVal) :
+                   else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int))) :
     applyBinary cfg tags m .mod (.int k1 bv1) t1 (.int k2 bv2) t2 =
       some (.int ck (BitVec.ofInt ck.bits (Int.tmod
         (if ck.signed then (BitVec.ofInt ck.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toInt
@@ -3367,6 +3342,7 @@ theorem applyBinary_mod_pos {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
       (BitVec.ofInt (k1.usualArith k2).bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
     else ((BitVec.ofInt (k1.usualArith k2).bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)
   have hne : (d == 0) = false := by simp [BEq.beq]; omega
+  have hminus : d ≠ -1 := by change 0 < d at hd_pos; omega
   have hEv : evalIntBinary .mod (.int k1 bv1) (.int k2 bv2) =
       some (.int (k1.usualArith k2) (BitVec.ofInt (k1.usualArith k2).bits (Int.tmod
         (if (k1.usualArith k2).signed then
@@ -3375,9 +3351,9 @@ theorem applyBinary_mod_pos {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
         d)), .int (k1.usualArith k2)) := by
     unfold evalIntBinary valAsInt?
     simp only [bind, Option.bind, pure]
-    change (if (d == 0) = true then none else ofIntExact (k1.usualArith k2) _) >>= _ = _
-    rw [hne]
-    simp only [Bool.false_eq_true, ↓reduceIte, ofIntExact_tmod_pos hd_pos hmax]
+    change (if (d == 0) = true then none else if (k1.usualArith k2).signed ∧ _ ∧ d = -1 then none
+      else some (ofIntCast (k1.usualArith k2) _)) >>= _ = _
+    simp only [hne, hminus, Bool.false_eq_true, and_false, ↓reduceIte]
     rfl
   have hApp : applyBinary cfg tags m .mod (.int k1 bv1) t1 (.int k2 bv2) t2 =
       evalIntBinary .mod (.int k1 bv1) (.int k2 bv2) := by
@@ -3386,7 +3362,7 @@ theorem applyBinary_mod_pos {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     simp [applyBinary, CTy.isPtr, h1, h2]
   rw [hApp, hEv]
 
-/-- `WP` rule for binary `.mod` (`%`) with positive constant divisor `0 < d ≤ ck.maxVal` (O(1) head match!). -/
+/-- `WP` rule for binary `.mod` (`%`) with a positive converted divisor. -/
 theorem WP.binop_mod_pos {n : Nat} {k1 k2 ck kt1 kt2 : IntKind} {bv1 : BitVec k1.bits} {bv2 : BitVec k2.bits}
     {t1 t2 : CTy}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
@@ -3397,8 +3373,6 @@ theorem WP.binop_mod_pos {n : Nat} {k1 k2 ck kt1 kt2 : IntKind} {bv1 : BitVec k1
     (hck : IntKind.usualArith k1 k2 = ck)
     (hd_pos : 0 < (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
                    else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)))
-    (hmax : (if ck.signed then (BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toInt
-             else ((BitVec.ofInt ck.bits (if k2.signed then bv2.toInt else (bv2.toNat : Int))).toNat : Int)) ≤ ck.maxVal)
     (hk : WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int ck (BitVec.ofInt ck.bits (Int.tmod
         (if ck.signed then (BitVec.ofInt ck.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int))).toInt
@@ -3410,7 +3384,7 @@ theorem WP.binop_mod_pos {n : Nat} {k1 k2 ck kt1 kt2 : IntKind} {bv1 : BitVec k1
       (.running (.expr (.ret (.rval (.int k2 bv2) t2) (.binRhsF .mod (.int k1 bv1) t1 :: fs)) ctx mods)
         env blks m os k) Φ := by
   refine WP.of_exprPure ?_ hk
-  simp only [stepExprPure, applyBinary_mod_pos ht1 ht2 hck hd_pos hmax, Option.map_some]
+  simp only [stepExprPure, applyBinary_mod_pos ht1 ht2 hck hd_pos, Option.map_some]
 
 /-- `p1 - p2` for two byte pointers into the same live block witnessed by `LiveBlock b bm q`
 (directly proves `nghttp3_buf_left`, `nghttp3_buf_len`, `nghttp3_buf_cap`, `nghttp3_buf_offset`!). -/
@@ -3835,7 +3809,7 @@ set_option hygiene false in
 /-- Discharge `applyBinary` for scalar/int/enum arithmetic, bitwise, shift, comparison, and `mod` (`%`). -/
 macro "pcm_binop" : tactic => `(tactic| first
   | rfl
-  | (refine SepLogic.PCM.applyBinary_mod_pos rfl rfl rfl (by decide) (by decide))
+  | (refine SepLogic.PCM.applyBinary_mod_pos rfl rfl rfl (by decide))
   | (simp only [C99.Sem.applyBinary, C99.Sem.evalIntBinary, C99.Sem.valAsInt?,
        C99.CTy.isPtr, C99.CTy.unqual, C99.CTy.intKind?,
        Bool.false_eq_true, ↓reduceIte, Bool.or_self, Bool.false_or, Bool.or_false,
@@ -4511,7 +4485,7 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
                            | exact C99.Logic.sizeofTy_scalar _ (rfl : C99.Logic.scalarKind? _ = some (.int .i8)))
                  (by first | assumption | omega) (by first | assumption | omega) (by pcm_get_st) ?_)
             | (refine SepLogic.PCM.WP.of_exprPure (by unfold C99.Sem.stepExprPure; pcm_binop) ?_)
-            | (refine SepLogic.PCM.WP.binop_mod_pos rfl rfl rfl (by decide) (by decide) ?_)
+            | (refine SepLogic.PCM.WP.binop_mod_pos rfl rfl rfl (by decide) ?_)
             | (refine SepLogic.PCM.WP.split_ite_rhs ?_ ?_ <;> intro _hite)
             | (refine SepLogic.PCM.WP.split_ite_lhs ?_ ?_ <;> intro _hite)))
           maybeAbstractInt 200 false
