@@ -1183,6 +1183,12 @@ run_binary() {
     printf 'abi-flags:\n\t@echo $(CFLAGS)\n' | make -s -f Makefile -f - abi-flags
   )
 
+  # Reject unsequenced accesses diagnosed in emitted zlib, even when the
+  # optimizer removes the expression and the object files would still match.
+  case "$version" in
+    *clang*) flags="$flags -Werror=unsequenced" ;;
+  esac
+
   if [ "$compcert" != "1" ] && { [ -n "$abi_check_dir" ] || [ -z "$lean_dir" ]; }; then
     abi_work="$work/abi"
     if [ -n "$abi_check_dir" ]; then
