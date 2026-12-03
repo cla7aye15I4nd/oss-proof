@@ -832,13 +832,15 @@ c_fn static int transport_fullpacket(LIBSSH2_SESSION * session, int encrypted) {
     session->fullpacket_state = ssh2_NB_state_created;
   }
   if (session->fullpacket_state == ssh2_NB_state_created) {
-    rc = ssh2_packet_add(session, p->payload, session->fullpacket_payload_len, session->fullpacket_macstate, seq);
+    unsigned char * payload = p->payload;
+    rc = ssh2_packet_add(session, payload, session->fullpacket_payload_len, session->fullpacket_macstate, seq);
     if (rc == (-37)) {
-      if (session->packAdd_state == ssh2_NB_state_idle)
+      if (session->packAdd_state == ssh2_NB_state_idle && p->payload == payload)
         p->payload = ((void *)0);
       return rc;
     }
-    p->payload = ((void *)0);
+    if (p->payload == payload)
+      p->payload = ((void *)0);
     if (rc) {
       session->fullpacket_state = ssh2_NB_state_idle;
       return rc;
@@ -1122,7 +1124,8 @@ c_fn int ssh2_transport_read(LIBSSH2_SESSION * session) {
         }
         return rc;
       }
-      p->total_num = 0;
+      if (!p->payload)
+        p->total_num = 0;
       return rc;
     }
   } while (1);

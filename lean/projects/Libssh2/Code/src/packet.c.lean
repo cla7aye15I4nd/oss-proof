@@ -1018,15 +1018,22 @@ c_fn static inline int packet_x11_open(LIBSSH2_SESSION * session, unsigned char 
           x11open_state->state = ssh2_NB_state_idle;
           return ssh2_err(session, (-7), "Unable to send channel open confirmation");
         }
-      ssh2_list_add(&session->channels, &channel->node);
-      x11open_state->channel = ((void *)0);
-      (channel)->session->x11((channel)->session, channel, (char *)x11open_state->shost, x11open_state->sport, &(channel)->session->abstract);
-      do {
-        (session)->free(x11open_state->shost, &(session)->abstract);
-        (x11open_state->shost) = ((void *)0);
-      } while (0);
-      x11open_state->state = ssh2_NB_state_idle;
-      return 0;
+      {
+        unsigned char * shost = x11open_state->shost;
+        int sport = x11open_state->sport;
+        ssh2_list_add(&session->channels, &channel->node);
+        x11open_state->channel = ((void *)0);
+        x11open_state->shost = ((void *)0);
+        session->packet.payload = ((void *)0);
+        session->packet.total_num = 0;
+        session->fullpacket_state = ssh2_NB_state_idle;
+        session->packAdd_state = ssh2_NB_state_idle;
+        x11open_state->state = ssh2_NB_state_idle;
+        (channel)->session->x11((channel)->session, channel, (char *)shost, sport, &(channel)->session->abstract);
+        if (shost)
+          (session)->free(shost, &(session)->abstract);
+        return 0;
+      }
     }
   } else
     failure_code = 4;
@@ -1144,10 +1151,12 @@ c_fn static inline int packet_authagent_open(LIBSSH2_SESSION * session, unsigned
         }
       ssh2_list_add(&session->channels, &channel->node);
       authagent_state->channel = ((void *)0);
+      session->packet.payload = ((void *)0);
       session->packet.total_num = 0;
       session->fullpacket_state = ssh2_NB_state_idle;
-      (channel)->session->authagent((channel)->session, channel, &(channel)->session->abstract);
+      session->packAdd_state = ssh2_NB_state_idle;
       authagent_state->state = ssh2_NB_state_idle;
+      (channel)->session->authagent((channel)->session, channel, &(channel)->session->abstract);
       return 0;
     }
   } else

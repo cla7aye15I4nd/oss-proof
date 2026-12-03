@@ -1918,8 +1918,18 @@ c_fn int ssh2_userauth_publickey(LIBSSH2_SESSION * session, const char * usernam
     unsigned char * sig = ((void *)0);
     size_t sig_len;
     s = buf = (session)->alloc(4 + session->session_id_len + session->userauth_pblc_packet_len, &(session)->abstract);
-    if (!buf)
+    if (!buf) {
+      do {
+        (session)->free(session->userauth_pblc_method, &(session)->abstract);
+        (session->userauth_pblc_method) = ((void *)0);
+      } while (0);
+      do {
+        (session)->free(session->userauth_pblc_packet, &(session)->abstract);
+        (session->userauth_pblc_packet) = ((void *)0);
+      } while (0);
+      session->userauth_pblc_state = ssh2_NB_state_idle;
       return ssh2_err(session, (-6), "Unable to allocate memory for userauth-publickey signed data");
+    }
     ssh2_store_str(&s, session->session_id, session->session_id_len);
     memcpy(s, session->userauth_pblc_packet, session->userauth_pblc_packet_len);
     s += session->userauth_pblc_packet_len;
@@ -2332,13 +2342,32 @@ c_fn int libssh2_userauth_publickey_sk(LIBSSH2_SESSION * session, const char * u
       return ssh2_err(session, (-16), "Unable to extract public key from private key.");
     else
       if (publickeydata_len == 0 || !publickeydata) {
-        session->userauth_pblc_method = tmp_method;
+        if (session->userauth_pblc_state == ssh2_NB_state_idle) {
+          do {
+            (session)->free(session->userauth_pblc_method, &(session)->abstract);
+            (session->userauth_pblc_method) = ((void *)0);
+          } while (0);
+          session->userauth_pblc_method = tmp_method;
+        } else
+          if (tmp_method)
+            (session)->free(tmp_method, &(session)->abstract);
         pubkeydata_len = tmp_publickeydata_len;
         pubkeydata = tmp_publickeydata;
       } else {
         if (tmp_method)
           (session)->free(tmp_method, &(session)->abstract);
-        rc = userauth_read_pubkey(session, &session->userauth_pblc_method, &pubkeydata, &pubkeydata_len, ((void *)0), (const char *)publickeydata, publickeydata_len);
+        if (session->userauth_pblc_state == ssh2_NB_state_idle) {
+          do {
+            (session)->free(session->userauth_pblc_method, &(session)->abstract);
+            (session->userauth_pblc_method) = ((void *)0);
+          } while (0);
+          rc = userauth_read_pubkey(session, &session->userauth_pblc_method, &pubkeydata, &pubkeydata_len, ((void *)0), (const char *)publickeydata, publickeydata_len);
+        } else {
+          char * ignored_method = ((void *)0);
+          rc = userauth_read_pubkey(session, &ignored_method, &pubkeydata, &pubkeydata_len, ((void *)0), (const char *)publickeydata, publickeydata_len);
+          if (ignored_method)
+            (session)->free(ignored_method, &(session)->abstract);
+        }
       }
   } else
     return ssh2_err(session, (-16), "Invalid data in public and private key.");

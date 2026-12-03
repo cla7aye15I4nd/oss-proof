@@ -1094,6 +1094,11 @@ c_fn static int session_banner_send(LIBSSH2_SESSION * session) {
       banner = session->local.banner;
     }
   }
+  if (session->banner_TxRx_total_send < 0 || (size_t)session->banner_TxRx_total_send >= banner_len) {
+    session->banner_TxRx_state = ssh2_NB_state_idle;
+    session->banner_TxRx_total_send = 0;
+    return 0;
+  }
   session->socket_block_directions &= ~2;
   ret = (session)->send_cb((session)->socket_fd, banner + session->banner_TxRx_total_send, banner_len - session->banner_TxRx_total_send, ((session)->flag.sigpipe ? 0 : MSG_NOSIGNAL), &(session)->abstract);
   if (ret < 0)
@@ -1135,7 +1140,7 @@ c_fn static int session_get_socket_nonblocking(libssh2_socket_t sockfd) {
 
 c_fn int libssh2_session_banner_set(LIBSSH2_SESSION * session, const char * banner) {
   size_t banner_len;
-  if (!session)
+  if (!session || session->startup_state != ssh2_NB_state_idle)
     return (-39);
   banner_len = banner ? strlen(banner) : 0;
   if (banner_len > (4 * 1024 * 1024))
