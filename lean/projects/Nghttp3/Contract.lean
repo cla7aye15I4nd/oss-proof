@@ -133,4 +133,21 @@ def CheckHdValPost (m : Mem) (p : Val) (len : UInt64) (ret : Int32) : Prop :=
   (len.toNat = 0 → ret = 1) ∧ ∀ b off blk, p = .ptr b off → m.blocks b = some blk → len.toNat > 0 →
     (ret = 0 ∨ ret = 1) ∧ (ret = 1 ↔ ∃ b0 bl, blk.bytes off.toInt.toNat = .byte b0 ∧ blk.bytes (off.toInt.toNat + (len.toNat - 1)) = .byte bl ∧
       b0 ≠ 32 ∧ b0 ≠ 9 ∧ bl ≠ 32 ∧ bl ≠ 9 ∧ ∀ i < len.toNat, ∃ c, blk.bytes (off.toInt.toNat + i) = .byte c ∧ isValidHdValByte c)
+/-- Byte-granular disjointness, versioned callback size, heap-free, pool-pop, and uvarint vector specs. -/
+def SeparatedSlices : Val → Nat → Val → Nat → Prop
+  | .ptr b p, n, .ptr c q, k => n = 0 ∨ k = 0 ∨ b ≠ c ∨ p.toInt + n ≤ q.toInt ∨ q.toInt + k ≤ p.toInt
+  | _, _, _, _ => True
+def callbacksLen : Int → Nat | 1 => 120 | 2 => 144 | 3 => 152 | 4 => 160 | _ => 0
+def HeapFreePre (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  p = .null ∨ ∃ b blk, p = .ptr b 0 ∧ ¬ owned b ∧ m.blocks b = some blk ∧ blk.kind = .heap
+def HeapFreePost (m m' : Mem) (p : Val) : Prop :=
+  (p = .null → ∀ b, m'.blocks b = m.blocks b) ∧ ∀ b, p = .ptr b 0 → m'.blocks b = none
+def RcbufDelPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  ∃ b blk mem, p = .ptr b 0 ∧ ¬ owned b ∧ m.blocks b = some blk ∧ blk.kind = .heap ∧ readField? tags m p "nghttp3_rcbuf" "mem" = some mem ∧ DefaultMemInfo tags m mem
+def OplPopPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  TypedCell tags m p (.structTy "nghttp3_opl") ∧ DisjointFrom p owned ∧ ∃ h, readField? tags m p "nghttp3_opl" "head" = some h ∧ (h = .null ∨ (readField? tags m h "nghttp3_opl_entry" "next").isSome)
+def OplPopPost (tags : TypeEnv) (m m' : Mem) (p ret : Val) : Prop :=
+  readField? tags m p "nghttp3_opl" "head" = some ret ∧ (ret = .null → ∀ b, m'.blocks b = m.blocks b) ∧ (ret ≠ .null → readField? tags m' p "nghttp3_opl" "head" = readField? tags m ret "nghttp3_opl_entry" "next")
+def VecUvarintPost (m m' : Mem) (dest p : Val) (n : UInt64) (ret : Int32) : Prop :=
+  (ret = 0 ∧ readU64? m' dest = some (vecSum m p n.toNat).toNat) ∨ (ret = -1 ∧ ∀ b, m'.blocks b = m.blocks b)
 end Nghttp3.Spec

@@ -864,7 +864,6 @@ c_fn bool_t xdr_krb5_tl_data(XDR * xdrs, krb5_tl_data * * tl_data_head) {
   krb5_tl_data * tl2 = ((void *)0);
   bool_t more;
   unsigned int len;
-  XDR fxdrs;
   switch (xdrs->x_op) {
   case XDR_FREE:
     tl = tl2 = *tl_data_head;
@@ -917,9 +916,8 @@ c_fn bool_t xdr_krb5_tl_data(XDR * xdrs, krb5_tl_data * * tl_data_head) {
   }
   return (1);
   decode_fail:
-  fxdrs.x_op = XDR_FREE;
-  (void)xdr_krb5_tl_data(&fxdrs, &tl);
-  (void)xdr_krb5_tl_data(&fxdrs, &tl2);
+  gssrpc_xdr_free((xdrproc_t)xdr_krb5_tl_data, &tl);
+  gssrpc_xdr_free((xdrproc_t)xdr_krb5_tl_data, &tl2);
   return (0);
 }
 

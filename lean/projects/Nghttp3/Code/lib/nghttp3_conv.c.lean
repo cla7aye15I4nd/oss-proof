@@ -20,6 +20,7 @@ c_spec_pred put_uvarintlen_pre [] := Nghttp3.Spec.PutUvarintLenPre
 c_spec_pred put_uvarintlen_post [] := Nghttp3.Spec.PutUvarintLenPost
 c_spec_pred put_uvarint_pre [owned, m] := Nghttp3.Spec.PutUvarintPre
 c_spec_pred put_uvarint_post [m'] := Nghttp3.Spec.PutUvarintPost
+c_spec_pred ptr_add_val [] := Nghttp3.Spec.PtrAddVal
 
 c_macro bswap16(x) := (uint16_t)((((x) >> 8) & 0xFFU) | (((x) & 0xFFU) << 8))
 c_macro bswap32(x) := ((((x) & 0xFF000000U) >> 24) | (((x) & 0x00FF0000U) >> 8) | (((x) & 0x0000FF00U) << 8) | (((x) & 0x000000FFU) << 24))
@@ -91,17 +92,29 @@ c_fn const uint8_t *nghttp3_get_varint(int64_t *dest, const uint8_t *p)
   return p;
 }
 
-c_fn uint8_t *nghttp3_put_uint64be(uint8_t *p, uint64_t n) {
+c_fn uint8_t *nghttp3_put_uint64be(uint8_t *p, uint64_t n)
+  requires writable(p, 8) && disjoint_owned(p);
+  modifies p;
+  ensures ptr_add_val(p, 8, ret) && readable(p, 8);
+{
   n = bswap64(n);
   return nghttp3_cpymem(p, (const uint8_t *)&n, sizeof(n));
 }
 
-c_fn uint8_t *nghttp3_put_uint32be(uint8_t *p, uint32_t n) {
+c_fn uint8_t *nghttp3_put_uint32be(uint8_t *p, uint32_t n)
+  requires writable(p, 4) && disjoint_owned(p);
+  modifies p;
+  ensures ptr_add_val(p, 4, ret) && readable(p, 4);
+{
   n = bswap32(n);
   return nghttp3_cpymem(p, (const uint8_t *)&n, sizeof(n));
 }
 
-c_fn uint8_t *nghttp3_put_uint16be(uint8_t *p, uint16_t n) {
+c_fn uint8_t *nghttp3_put_uint16be(uint8_t *p, uint16_t n)
+  requires writable(p, 2) && disjoint_owned(p);
+  modifies p;
+  ensures ptr_add_val(p, 2, ret) && readable(p, 2);
+{
   n = bswap16(n);
   return nghttp3_cpymem(p, (const uint8_t *)&n, sizeof(n));
 }
@@ -153,7 +166,10 @@ c_fn size_t nghttp3_put_uvarintlen(uint64_t n)
   return 8;
 }
 
-c_fn uint64_t nghttp3_ord_stream_id(int64_t stream_id) {
+c_fn uint64_t nghttp3_ord_stream_id(int64_t stream_id)
+  requires true;
+  ensures true;
+{
   return (uint64_t)(stream_id >> 2) + 1;
 }
 

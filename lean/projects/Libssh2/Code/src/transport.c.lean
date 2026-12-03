@@ -1011,6 +1011,7 @@ c_fn int ssh2_transport_read(LIBSSH2_SESSION * session) {
                 (session)->free(p->payload, &(session)->abstract);
                 (p->payload) = ((void *)0);
               } while (0);
+            p->total_num = 0;
             return (-41);
           }
         }
@@ -1061,6 +1062,11 @@ c_fn int ssh2_transport_read(LIBSSH2_SESSION * session) {
     if (numdecrypt > 0) {
       if (((session)->remote.crypt && ((session)->remote.crypt->flags & (4)))) {
         if (session->remote.crypt->crypt(session, session->remote.seqno, &p->buf[p->readidx], numdecrypt, &session->remote.crypt_abstract, 0)) {
+          if (p->payload)
+            do {
+              (session)->free(p->payload, &(session)->abstract);
+              (p->payload) = ((void *)0);
+            } while (0);
           p->total_num = 0;
           return (-12);
         }
@@ -1068,8 +1074,15 @@ c_fn int ssh2_transport_read(LIBSSH2_SESSION * session) {
         p->readidx += 4;
         numdecrypt += auth_len;
         p->padding_length = p->wptr[0];
-        if (p->padding_length > p->packet_length - 1)
+        if (p->padding_length > p->packet_length - 1) {
+          if (p->payload)
+            do {
+              (session)->free(p->payload, &(session)->abstract);
+              (p->payload) = ((void *)0);
+            } while (0);
+          p->total_num = 0;
           return (-12);
+        }
       } else {
         rc = transport_decrypt(session, &p->buf[p->readidx], p->wptr, numdecrypt, firstlast);
         if (rc != 0) {
@@ -1091,6 +1104,7 @@ c_fn int ssh2_transport_read(LIBSSH2_SESSION * session) {
             (session)->free(p->payload, &(session)->abstract);
             (p->payload) = ((void *)0);
           } while (0);
+        p->total_num = 0;
         return (-41);
       }
       p->readidx += numbytes;

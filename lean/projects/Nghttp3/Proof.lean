@@ -92,39 +92,94 @@ theorem safety : Goal.safety := by
   have groups : c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ∨
       c ∈ Nghttp3.Err.errTUContracts ∨ c ∈ Nghttp3.Vec.vecTUContracts ∨
       c ∈ Nghttp3.Mem.memTUContracts ∨ c ∈ Nghttp3.Buf.bufTUContracts ∨
-      c ∈ Nghttp3.Conv.convTUContracts ∨ c ∈ Nghttp3.Lib.Settings.settingsTUContracts ∨
+      c ∈ Nghttp3.Range.rangeTUContracts ∨ c ∈ Nghttp3.Opl.oplTUContracts ∨
+      c ∈ Nghttp3.Str.strTUContracts ∨ c ∈ Nghttp3.Conv.convTUContracts ∨
+      c ∈ Nghttp3.Lib.Settings.settingsTUContracts ∨
       c ∈ Nghttp3.Lib.Rcbuf.rcbufTUContracts ∨ c ∈ Nghttp3.Lib.Http.httpTUContracts := by
     change c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ++
       (Nghttp3.Err.errTUContracts ++ (Nghttp3.Vec.vecTUContracts ++
         (Nghttp3.Mem.memTUContracts ++ (Nghttp3.Buf.bufTUContracts ++
-          (Nghttp3.Conv.convTUContracts ++ (Nghttp3.Lib.Settings.settingsTUContracts ++
-            (Nghttp3.Lib.Rcbuf.rcbufTUContracts ++ Nghttp3.Lib.Http.httpTUContracts))))))) at hc
-    rcases List.mem_append.mp hc with h | h
-    · exact Or.inl h
-    · rcases List.mem_append.mp h with h | h
-      · exact Or.inr (Or.inl h)
-      · rcases List.mem_append.mp h with h | h
-        · exact Or.inr (Or.inr (Or.inl h))
-        · rcases List.mem_append.mp h with h | h
-          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-          · rcases List.mem_append.mp h with h | h
-            · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
-            · rcases List.mem_append.mp h with h | h
-              · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
-              · rcases List.mem_append.mp h with h | h
-                · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
-                · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (List.mem_append.mp h)))))))
-  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc | hc
-  case inr.inr.inr.inr.inr.inr.inr.inr =>
-    exact Http.http_calls hi hc kept hlen hty hpre
-  case inr.inr.inr.inr.inr.inr.inr.inl =>
-    exact Rcbuf.rcbuf_calls hi hc kept hlen hty hpre
-  case inr.inr.inr.inr.inr.inr.inl =>
-    exact Settings.settings_calls hi hc kept hlen hty hpre
-  case inr.inr.inr.inr.inr.inl =>
-    exact Conv.conv_calls hi c hc m kept os args hlen hty hpre
-  case inr.inl =>
-    obtain ⟨params, distinct⟩ := error_params c hc
+          (Nghttp3.Range.rangeTUContracts ++ (Nghttp3.Opl.oplTUContracts ++
+            (Nghttp3.Str.strTUContracts ++ (Nghttp3.Conv.convTUContracts ++
+              (Nghttp3.Lib.Settings.settingsTUContracts ++
+                (Nghttp3.Lib.Rcbuf.rcbufTUContracts ++ Nghttp3.Lib.Http.httpTUContracts)))))))))) at hc
+    simp only [List.mem_append] at hc
+    exact hc
+  rcases groups with hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc | hc
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+      obtain ⟨n, rfl⟩ := hty (.int .i32) arg (List.Mem.head (as := []))
+      obtain ⟨hf, hp, lookup, info⟩ := init_facts hi
+      have hc : ∃ s, callState prog env m os "nghttp3_version" [.int .i32 n] = some s := by
+        unfold callState
+        rw [hp]
+        exact ⟨_, rfl⟩
+      obtain ⟨s, hcall⟩ := hc
+      refine ⟨s, hcall, ?_⟩
+      have wp := WPTerm.callState_of_vcFn (fn := versionTU_fn_nghttp3_version) hf hp rfl
+        (erase_annotateCStmt {} _) (fun p h => by
+          change p ∈ [⟨"least_version", .int .i32⟩] at h
+          rw [List.mem_singleton] at h
+          subst p
+          rfl)
+        (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => by
+          rw [h.1]
+          unfold answer
+          split
+          · exact Or.inl rfl
+          · exact Or.inr ⟨_, _, rfl⟩⟩)
+        (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+        (body prog n lookup) (by rfl) (fun pv h => by
+          change pv ∈ [(⟨"least_version", .int .i32⟩, .int .i32 n)] at h
+          rw [List.mem_singleton] at h
+          subst pv
+          exact ⟨n, rfl⟩) rfl hcall
+      refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+      intro rv m' os' hr
+      obtain ⟨rfl, unchanged⟩ := wp.post hr
+      have kept' : GlobalsKept os0.errnoBlk m0 m' :=
+        fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
+      refine ⟨fun _ => ?_, ?_, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
+      · unfold answer
+        split
+        · exact Or.inl rfl
+        · exact Or.inr ⟨1, versionTy, lookup, rfl⟩
+      · unfold answer
+        split
+        · exact Or.inl rfl
+        · exact Or.inr ⟨_, _, rfl⟩
+      change VersionResult prog.tags m' (Int32.ofBitVec n) (answer n)
+      unfold VersionResult answer
+      change (if n.toInt > 70490 then _ else _)
+      split <;> rename_i h
+      · simp
+      · simpa [h] using info m' kept'
+    · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+      obtain ⟨hf, hp⟩ := debug_link hi
+      let fn := debugTU_fn_nghttp3_set_debug_vprintf_callback
+      have ht := hty _ _ (List.Mem.head (as := []))
+      have hcall : ∃ s, callState prog env m os "nghttp3_set_debug_vprintf_callback" [arg] = some s := by
+        unfold callState
+        rw [hp]
+        exact ⟨_, rfl⟩
+      obtain ⟨s, hcall⟩ := hcall
+      refine ⟨s, hcall, ?_⟩
+      have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt {} _)
+        (fun p h => by rw [show fn.params = [_] from rfl, List.mem_singleton] at h; subst p; rfl)
+        (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+        (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+        (debug_body prog _) (by rfl)
+        (fun pv h => by rw [show fn.params.zip _ = [_] from rfl, List.mem_singleton] at h; subst pv; exact ht)
+        rfl hcall
+      refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+      intro rv m' os' hr
+      obtain ⟨rfl, unchanged⟩ := wp.post hr
+      have distinct : nghttp3_set_debug_vprintf_callback_contract.fnName ≠ "nghttp3_version" := by decide
+      refine ⟨fun h => (distinct h).elim, rfl, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b),
+        fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
+      exact hpre
+  · obtain ⟨params, distinct⟩ := error_params c hc
     obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (by simpa [params] using hlen)
     obtain ⟨x, rfl⟩ := hty (.int .i32) arg (by rw [params]; exact List.Mem.head (as := []))
     obtain ⟨s, hs, wp⟩ := error_calls hi (LibGlobals os0.errnoBlk m0) c hc m os x
@@ -135,75 +190,38 @@ theorem safety : Goal.safety := by
     intro b blk hb hne hk
     have prior := kept b blk hb hne hk
     exact (preserved.1 b (by simp [prior]) (by intro h; exact h)).trans prior
-  case inr.inr.inl =>
-    change c ∈ [Nghttp3.Vec.nghttp3_vec_len_contract] at hc
-    rw [List.mem_singleton] at hc
-    subst c
-    rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
-    have hp_ty : ValHasCTy (.ptr (.const_ (CTy.typedef "nghttp3_vec" (.structTy "nghttp3_vec")))) p :=
-      hty _ _ (List.Mem.head _)
-    obtain ⟨n, rfl⟩ := hty (CTy.typedef "size_t" (.int .u64)) nArg (List.Mem.tail _ (List.Mem.head _))
-    obtain ⟨hf, hp, hsz, hlay⟩ := vec_link hi
-    let fn := Nghttp3.Vec.vecTU_fn_nghttp3_vec_len
-    have hcall : ∃ s, callState prog env m os "nghttp3_vec_len" [p, .int .u64 n] = some s := by
-      unfold callState
-      rw [hp]
-      exact ⟨_, rfl⟩
-    obtain ⟨s, hcall⟩ := hcall
-    refine ⟨s, hcall, ?_⟩
-    have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt _ _)
-      (fun param h => by
-        change param ∈ [⟨"vec", _⟩, ⟨"n", _⟩] at h
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl <;> rfl)
-      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => ⟨_, h.1⟩⟩)
-      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
-      (Vector.body prog p n m os hpre hsz hlay) rfl
-      (fun pv h => by
-        change pv ∈ [(⟨"vec", _⟩, p), (⟨"n", _⟩, .int .u64 n)] at h
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl
-        · exact valScalarTyped_of_valHasCTy rfl hp_ty
-        · exact ⟨n, rfl⟩)
-      ⟨rfl, rfl, rfl⟩ hcall
-    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
-    intro rv m' os' hr
-    obtain ⟨rfl, unchanged⟩ := wp.post hr
-    have distinct : Nghttp3.Vec.nghttp3_vec_len_contract.fnName ≠ "nghttp3_version" := by decide
-    refine ⟨fun h => (distinct h).elim, ⟨_, rfl⟩, rfl,
-      FramePreserved.of_unchanged (fun b _ => unchanged b),
-      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
-  case inr.inr.inr.inl =>
-    change c ∈ [Nghttp3.Mem.nghttp3_mem_default_contract] at hc
-    rw [List.mem_singleton] at hc
-    subst c
-    rcases args with _ | _ <;> try cases hlen
-    obtain ⟨hf, hp, lookup, info⟩ := mem_init_facts hi
-    let fn := Nghttp3.Mem.memTU_fn_nghttp3_mem_default
-    have hcall : ∃ s, callState prog env m os "nghttp3_mem_default" [] = some s := by
-      unfold callState
-      rw [hp]
-      exact ⟨_, rfl⟩
-    obtain ⟨s, hcall⟩ := hcall
-    refine ⟨s, hcall, ?_⟩
-    have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt {} _)
-      (fun _ h => nomatch h)
-      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => Or.inr ⟨3, 0, h.1⟩⟩)
-      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
-      (Mem.default_body prog lookup) rfl
-      (fun _ h => nomatch h)
-      rfl hcall
-    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
-    intro rv m' os' hr
-    obtain ⟨rfl, unchanged⟩ := wp.post hr
-    have kept' : GlobalsKept os0.errnoBlk m0 m' :=
-      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
-    have distinct : Nghttp3.Mem.nghttp3_mem_default_contract.fnName ≠ "nghttp3_version" := by decide
-    refine ⟨fun h => (distinct h).elim, Or.inr ⟨3, 0, rfl⟩, info m' kept',
-      FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
-  case inr.inr.inr.inr.inl =>
-    change c ∈ [Nghttp3.Buf.nghttp3_buf_init_contract, Nghttp3.Buf.nghttp3_buf_free_contract,
+  · exact Vector.vec_calls hi hc kept hlen hty hpre
+  · change c ∈ [Nghttp3.Mem.nghttp3_mem_default_contract, Nghttp3.Mem.nghttp3_mem_free_contract] at hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · rcases args with _ | _ <;> try cases hlen
+      obtain ⟨hf, hp, lookup, info⟩ := mem_init_facts hi
+      let fn := Nghttp3.Mem.memTU_fn_nghttp3_mem_default
+      have hcall : ∃ s, callState prog env m os "nghttp3_mem_default" [] = some s := by
+        unfold callState
+        rw [hp]
+        exact ⟨_, rfl⟩
+      obtain ⟨s, hcall⟩ := hcall
+      refine ⟨s, hcall, ?_⟩
+      have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt {} _)
+        (fun _ h => nomatch h)
+        (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => Or.inr ⟨3, 0, h.1⟩⟩)
+        (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+        (Mem.default_body prog lookup) rfl
+        (fun _ h => nomatch h)
+        rfl hcall
+      refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+      intro rv m' os' hr
+      obtain ⟨rfl, unchanged⟩ := wp.post hr
+      have kept' : GlobalsKept os0.errnoBlk m0 m' :=
+        fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
+      have distinct : Nghttp3.Mem.nghttp3_mem_default_contract.fnName ≠ "nghttp3_version" := by decide
+      refine ⟨fun h => (distinct h).elim, Or.inr ⟨3, 0, rfl⟩, info m' kept',
+        FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
+    · exact Buf.mem_free_calls hi kept hlen hty hpre
+  · change c ∈ [Nghttp3.Buf.nghttp3_buf_init_contract, Nghttp3.Buf.nghttp3_buf_free_contract,
       Nghttp3.Buf.nghttp3_buf_left_contract, Nghttp3.Buf.nghttp3_buf_len_contract,
+      Nghttp3.Buf.nghttp3_buf_cap_contract, Nghttp3.Buf.nghttp3_buf_offset_contract,
       Nghttp3.Buf.nghttp3_buf_reset_contract] at hc
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
     obtain ⟨⟨hfInit, hpInit, hfFree, hpFree, hfLeft, hpLeft, hfLen, hpLen, hfReset, hpReset,
@@ -211,6 +229,7 @@ theorem safety : Goal.safety := by
       ⟨hlInit, hlFree, hlMF, hlLibcFree, henum⟩,
       ⟨hszBuf, halBuf, hszU8, hB, hE, hP, hL, hUD, hMFree⟩,
       ⟨hSent, hUniq⟩⟩ := buf_init_facts hi
+    obtain ⟨_, ⟨hfCap, hpCap, hfOff, hpOff, _, _, _, _, _, _, _⟩, _⟩ := wave6_protos hi
     obtain ⟨hMM, hMC, hMR, h4Own⟩ := mem_fn_layouts hi
     have kept_of_frame : ∀ {m' : Mem} {p : Val},
         DisjointFrom p (LibGlobals os0.errnoBlk m0) →
@@ -222,7 +241,7 @@ theorem safety : Goal.safety := by
         exact hdisj b hpb ⟨blk, hb0, hne, hgk⟩
       have hpres := kept b blk hb0 hne hgk
       exact (hfr.1 b (by simp [hpres]) hnot).trans hpres
-    rcases hc with rfl | rfl | rfl | rfl | rfl
+    rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · -- nghttp3_buf_init
       obtain ⟨buf, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
       have hbuf_ty := hty _ _ (List.Mem.head _)
@@ -338,6 +357,50 @@ theorem safety : Goal.safety := by
       refine ⟨fun h => (distinct h).elim, ⟨v, rfl⟩, hpost,
         FramePreserved.of_unchanged (fun b _ => unchanged b),
         fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
+    · -- nghttp3_buf_cap
+      obtain ⟨buf, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+      have hbuf_ty := hty _ _ (List.Mem.head _)
+      let fn := Nghttp3.Buf.bufTU_fn_nghttp3_buf_cap
+      have hcall : ∃ s, callState prog env m os "nghttp3_buf_cap" [buf] = some s := by
+        unfold callState; rw [hpCap]; exact ⟨_, rfl⟩
+      obtain ⟨s, hcall⟩ := hcall
+      refine ⟨s, hcall, ?_⟩
+      have wp := WPTerm.callState_of_vcFn (fn := fn) hfCap hpCap rfl (erase_annotateCStmt {} _)
+        (fun p hp => by change p ∈ [⟨"buf", _⟩] at hp; rw [List.mem_singleton] at hp; subst hp; rfl)
+        (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => ⟨h.1.choose, h.1.choose_spec.1⟩⟩)
+        (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+        (Buf.cap_body prog buf hszU8 hB hE) rfl
+        (fun pv hpv => by
+          change pv ∈ [(⟨"buf", _⟩, buf)] at hpv; rw [List.mem_singleton] at hpv; subst hpv
+          exact valScalarTyped_of_valHasCTy rfl hbuf_ty)
+        ⟨rfl, hpre⟩ hcall
+      refine ⟨wp.safe, wp.terminatesSafely, fun rv m' os' hr => ?_⟩
+      obtain ⟨⟨v, rfl, hpost⟩, unchanged⟩ := wp.post hr
+      refine ⟨fun h => absurd h (by decide), ⟨v, rfl⟩, hpost,
+        FramePreserved.of_unchanged (fun b _ => unchanged b),
+        fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
+    · -- nghttp3_buf_offset
+      obtain ⟨buf, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+      have hbuf_ty := hty _ _ (List.Mem.head _)
+      let fn := Nghttp3.Buf.bufTU_fn_nghttp3_buf_offset
+      have hcall : ∃ s, callState prog env m os "nghttp3_buf_offset" [buf] = some s := by
+        unfold callState; rw [hpOff]; exact ⟨_, rfl⟩
+      obtain ⟨s, hcall⟩ := hcall
+      refine ⟨s, hcall, ?_⟩
+      have wp := WPTerm.callState_of_vcFn (fn := fn) hfOff hpOff rfl (erase_annotateCStmt {} _)
+        (fun p hp => by change p ∈ [⟨"buf", _⟩] at hp; rw [List.mem_singleton] at hp; subst hp; rfl)
+        (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => ⟨h.1.choose, h.1.choose_spec.1⟩⟩)
+        (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+        (Buf.offset_body prog buf hszU8 hB hP) rfl
+        (fun pv hpv => by
+          change pv ∈ [(⟨"buf", _⟩, buf)] at hpv; rw [List.mem_singleton] at hpv; subst hpv
+          exact valScalarTyped_of_valHasCTy rfl hbuf_ty)
+        ⟨rfl, hpre⟩ hcall
+      refine ⟨wp.safe, wp.terminatesSafely, fun rv m' os' hr => ?_⟩
+      obtain ⟨⟨v, rfl, hpost⟩, unchanged⟩ := wp.post hr
+      refine ⟨fun h => absurd h (by decide), ⟨v, rfl⟩, hpost,
+        FramePreserved.of_unchanged (fun b _ => unchanged b),
+        fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
     · -- nghttp3_buf_reset
       obtain ⟨buf, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
       have hbuf_ty := hty _ _ (List.Mem.head _)
@@ -369,79 +432,12 @@ theorem safety : Goal.safety := by
       have kept' := kept_of_frame hpre.1.2 hfr
       have distinct : Nghttp3.Buf.nghttp3_buf_reset_contract.fnName ≠ "nghttp3_version" := by decide
       refine ⟨fun h => (distinct h).elim, rfl, hpost, hfr, kept'⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl
-  · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
-    obtain ⟨n, rfl⟩ := hty (.int .i32) arg (List.Mem.head (as := []))
-    obtain ⟨hf, hp, lookup, info⟩ := init_facts hi
-    have hc : ∃ s, callState prog env m os "nghttp3_version" [.int .i32 n] = some s := by
-      unfold callState
-      rw [hp]
-      exact ⟨_, rfl⟩
-    obtain ⟨s, hcall⟩ := hc
-    refine ⟨s, hcall, ?_⟩
-    have wp := WPTerm.callState_of_vcFn (fn := versionTU_fn_nghttp3_version) hf hp rfl
-      (erase_annotateCStmt {} _) (fun p h => by
-        change p ∈ [⟨"least_version", .int .i32⟩] at h
-        rw [List.mem_singleton] at h
-        subst p
-        rfl)
-      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => by
-        rw [h.1]
-        unfold answer
-        split
-        · exact Or.inl rfl
-        · exact Or.inr ⟨_, _, rfl⟩⟩)
-      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
-      (body prog n lookup) (by rfl) (fun pv h => by
-        change pv ∈ [(⟨"least_version", .int .i32⟩, .int .i32 n)] at h
-        rw [List.mem_singleton] at h
-        subst pv
-        exact ⟨n, rfl⟩) rfl hcall
-    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
-    intro rv m' os' hr
-    obtain ⟨rfl, unchanged⟩ := wp.post hr
-    have kept' : GlobalsKept os0.errnoBlk m0 m' :=
-      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
-    refine ⟨fun _ => ?_, ?_, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
-    · unfold answer
-      split
-      · exact Or.inl rfl
-      · exact Or.inr ⟨1, versionTy, lookup, rfl⟩
-    · unfold answer
-      split
-      · exact Or.inl rfl
-      · exact Or.inr ⟨_, _, rfl⟩
-    change VersionResult prog.tags m' (Int32.ofBitVec n) (answer n)
-    unfold VersionResult answer
-    change (if n.toInt > 70490 then _ else _)
-    split <;> rename_i h
-    · simp
-    · simpa [h] using info m' kept'
-
-  · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
-    obtain ⟨hf, hp⟩ := debug_link hi
-    let fn := debugTU_fn_nghttp3_set_debug_vprintf_callback
-    have ht := hty _ _ (List.Mem.head (as := []))
-    have hcall : ∃ s, callState prog env m os "nghttp3_set_debug_vprintf_callback" [arg] = some s := by
-      unfold callState
-      rw [hp]
-      exact ⟨_, rfl⟩
-    obtain ⟨s, hcall⟩ := hcall
-    refine ⟨s, hcall, ?_⟩
-    have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt {} _)
-      (fun p h => by rw [show fn.params = [_] from rfl, List.mem_singleton] at h; subst p; rfl)
-      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
-      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
-      (debug_body prog _) (by rfl)
-      (fun pv h => by rw [show fn.params.zip _ = [_] from rfl, List.mem_singleton] at h; subst pv; exact ht)
-      rfl hcall
-    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
-    intro rv m' os' hr
-    obtain ⟨rfl, unchanged⟩ := wp.post hr
-    have distinct : nghttp3_set_debug_vprintf_callback_contract.fnName ≠ "nghttp3_version" := by decide
-    refine ⟨fun h => (distinct h).elim, rfl, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b),
-      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
-    exact hpre
+  · exact Range.range_calls hi hc kept hlen hty hpre
+  · exact Opl.opl_calls hi hc kept hlen hty hpre
+  · exact Str.str_calls hi hc kept hlen hty hpre
+  · exact Conv.conv_calls hi c hc m kept os args hlen hty hpre
+  · exact Settings.settings_calls hi hc kept hlen hty hpre
+  · exact Rcbuf.rcbuf_calls hi hc kept hlen hty hpre
+  · exact Http.http_calls hi hc kept hlen hty hpre
 
 end Nghttp3.Proof

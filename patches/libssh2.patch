@@ -1,7 +1,7 @@
-From 48ca30d07cf9ee00bc5ff8f1f7393f2a5ea94db2 Mon Sep 17 00:00:00 2001
+From 685d915c059714e238a81c6acedb31d00d875ee1 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 00:10:43 -0800
-Subject: [PATCH 01/12] scp: avoid out-of-bounds pointer arithmetic in
+Subject: [PATCH 01/18] scp: avoid out-of-bounds pointer arithmetic in
  scp_shell_quotearg
 
 In scp_shell_quotearg(), the loop condition dst < endp - 1 forms a
@@ -128,10 +128,10 @@ index b603361..ec679bc 100644
 2.53.0
 
 
-From a7c3abade71bf1dcd258c81029716177156c213b Mon Sep 17 00:00:00 2001
+From 16d7181a098fcbba4d1b8b1071a39cc24e784b5e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 00:10:58 -0800
-Subject: [PATCH 02/12] scp: guard shell_quotedsize command allocation against
+Subject: [PATCH 02/18] scp: guard shell_quotedsize command allocation against
  size_t overflow
 
 In scp_recv() and scp_send(), the command buffer allocation size
@@ -192,10 +192,10 @@ index ec679bc..afec36d 100644
 2.53.0
 
 
-From 2978d3eddb37c7e8561fd2161915100db7aee502 Mon Sep 17 00:00:00 2001
+From 0d068eecfce483f0ed07b98b507b01e102ba58ad Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 14:02:47 -0800
-Subject: [PATCH 03/12] global: guard ssh2_s_initialized against signed int
+Subject: [PATCH 03/18] global: guard ssh2_s_initialized against signed int
  overflow
 
 In libssh2_init(), incrementing the signed int counter ssh2_s_initialized
@@ -238,10 +238,10 @@ index 4eafc2a..988c55b 100644
 2.53.0
 
 
-From bd93feb4a754015c3edcd52c0b44eddce02041cd Mon Sep 17 00:00:00 2001
+From 8d6d7e1083c4711f4728f250cf8383d5d271e128 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 14:02:47 -0800
-Subject: [PATCH 04/12] session: prevent signed int64 overflow in timeout
+Subject: [PATCH 04/18] session: prevent signed int64 overflow in timeout
  conversions
 
 In libssh2_session_set_read_timeout(), ssh2_wait_socket(), and
@@ -303,10 +303,10 @@ index 87a9a1c..625eb3c 100644
 2.53.0
 
 
-From ae296172ac0dd11718071d21088c3f297e204828 Mon Sep 17 00:00:00 2001
+From fe8d6b18ea465d9e549678fe3fea37e36a3fbfb6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 14:06:38 -0800
-Subject: [PATCH 05/12] pem: reject indefinite ASN.1 length to prevent heap
+Subject: [PATCH 05/18] pem: reject indefinite ASN.1 length to prevent heap
  over-read
 
 In pem_read_asn1_length(), when data[0] == 0x80 (ASN.1 indefinite
@@ -336,10 +336,10 @@ index a220ae1..55af4e0 100644
 2.53.0
 
 
-From bae5a56455026aac9e10c2272d45f7d00817dcbf Mon Sep 17 00:00:00 2001
+From 4678cab3ea780dd55203c71c053c18878478e72b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 14:06:38 -0800
-Subject: [PATCH 06/12] misc: prevent size_t underflow in ssh2_store_hybrid_str
+Subject: [PATCH 06/18] misc: prevent size_t underflow in ssh2_store_hybrid_str
  length check
 
 In ssh2_store_hybrid_str(), the overflow check len_1 > UINT32_MAX - len_2
@@ -368,10 +368,10 @@ index 18a2c0d..a6fc525 100644
 2.53.0
 
 
-From 4daee20315481123b47327589371bf3359aa6652 Mon Sep 17 00:00:00 2001
+From 5683200db74749fb4b4a8031e7cd6c0d7e7b4265 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:44:03 -0800
-Subject: [PATCH 07/12] misc: guard base64_encode allocation size against
+Subject: [PATCH 07/18] misc: guard base64_encode allocation size against
  size_t overflow
 
 ---
@@ -396,10 +396,10 @@ index a6fc525..37484c4 100644
 2.53.0
 
 
-From 277b5f48a8e7e61a921bca97ef1345d39f954a42 Mon Sep 17 00:00:00 2001
+From e0e3d30b8b73961a32d006d0289c5e5649629373 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:44:31 -0800
-Subject: [PATCH 08/12] channel: guard packet-length wraparound and free
+Subject: [PATCH 08/18] channel: guard packet-length wraparound and free
  sendsignal_packet on close
 
 ---
@@ -469,10 +469,10 @@ index 91a475a..7ed890c 100644
 2.53.0
 
 
-From 5c256a40abb9f3875f83fe37e0a4b1ec650edc60 Mon Sep 17 00:00:00 2001
+From cd73518e74f1f2b0813347e8bbcf950ad4b8bc43 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:45:02 -0800
-Subject: [PATCH 09/12] agent: guard method_len overflow and avoid request leak
+Subject: [PATCH 09/18] agent: guard method_len overflow and avoid request leak
  when unconnected
 
 ---
@@ -544,10 +544,10 @@ index 1fb9156..86d2f27 100644
 2.53.0
 
 
-From 36e6f651375f9e6c91a52a575c500e52277a3442 Mon Sep 17 00:00:00 2001
+From 04654ed3160b747444a184f33aed3ed299395268 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:45:35 -0800
-Subject: [PATCH 10/12] packet: free unlinked channel on send failure in
+Subject: [PATCH 10/18] packet: free unlinked channel on send failure in
  channel-open handlers
 
 ---
@@ -650,10 +650,10 @@ index b71e39d..7c9af45 100644
 2.53.0
 
 
-From 76248b3020d59b6732c5e32ade20069053e5d8ad Mon Sep 17 00:00:00 2001
+From 1f80dc6e6c3e4d61278d5e71fd3adf83d926e0fe Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:46:13 -0800
-Subject: [PATCH 11/12] userauth: free userauth_pblc_method on publickey
+Subject: [PATCH 11/18] userauth: free userauth_pblc_method on publickey
  validation and callback errors
 
 ---
@@ -711,10 +711,10 @@ index 1709566..0d59c1b 100644
 2.53.0
 
 
-From 8739cde2088b204bf6c83e49649af27df32316b3 Mon Sep 17 00:00:00 2001
+From 1458bccffe6ecf87b9879e8ea41b243b0039d02a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:46:26 -0800
-Subject: [PATCH 12/12] kex: free newprefs when KEX extension buffer allocation
+Subject: [PATCH 12/18] kex: free newprefs when KEX extension buffer allocation
  fails
 
 ---
@@ -739,6 +739,429 @@ index d0bf629..e9c9413 100644
  
          memcpy(tmpprefs, kex_extensions, kex_extensions_len);
          memcpy(tmpprefs + kex_extensions_len, newprefs, strlen(newprefs));
+-- 
+2.53.0
+
+
+From 31cc08a431160852b2ad430cb21b15b34a854983 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:20:45 -0800
+Subject: [PATCH 13/18] transport: free payload and reset total_num on read
+ error paths
+
+In ssh2_transport_read(), full-packet AEAD decryption errors
+(chacha20-poly1305@openssh.com) reset p->total_num to 0 without freeing
+p->payload, leaking the packet buffer on the next read, and invalid
+padding_length returns LIBSSH2_ERROR_DECRYPT without freeing p->payload
+or clearing p->total_num. Similarly, the boundary checks that free
+p->payload leave p->total_num non-zero with a dangling p->wptr.
+
+Free p->payload with SSH2_SAFEFREE and reset p->total_num = 0 on all
+four error paths.
+---
+ src/transport.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/transport.c b/src/transport.c
+index a7c96af..ada4e29 100644
+--- a/src/transport.c
++++ b/src/transport.c
+@@ -718,6 +718,7 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                     else {
+                         if(p->payload)
+                             SSH2_SAFEFREE(session, p->payload);
++                        p->total_num = 0;
+                         return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+                     }
+                 }
+@@ -822,6 +823,8 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                                                numdecrypt,
+                                                &session->remote.crypt_abstract,
+                                                0)) {
++                    if(p->payload)
++                        SSH2_SAFEFREE(session, p->payload);
+                     p->total_num = 0; /* no packet buffer available */
+                     return LIBSSH2_ERROR_DECRYPT;
+                 }
+@@ -839,8 +842,12 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                    decrypted */
+                 p->padding_length = p->wptr[0];
+ 
+-                if(p->padding_length > p->packet_length - 1)
++                if(p->padding_length > p->packet_length - 1) {
++                    if(p->payload)
++                        SSH2_SAFEFREE(session, p->payload);
++                    p->total_num = 0;
+                     return LIBSSH2_ERROR_DECRYPT;
++                }
+             }
+             else {
+                 rc = transport_decrypt(session, &p->buf[p->readidx], p->wptr,
+@@ -872,6 +879,7 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+             else {
+                 if(p->payload)
+                     SSH2_SAFEFREE(session, p->payload);
++                p->total_num = 0;
+                 return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+             }
+ 
+-- 
+2.53.0
+
+
+From 3a57c08cad730b82d839a7e761d4299c2475478a Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:22:48 -0800
+Subject: [PATCH 14/18] publickey: reset add_state on channel write error in
+ libssh2_publickey_add_ex
+
+In libssh2_publickey_add_ex(), when ssh2_channel_write() fails or
+performs a short write, pkey->add_packet is freed and set to NULL, but
+pkey->add_state remains ssh2_NB_state_created (unlike
+libssh2_publickey_remove_ex(), which resets remove_state to idle). A
+subsequent call skips packet creation and evaluates
+pkey->add_s - pkey->add_packet with a dangling add_s and NULL
+add_packet (undefined behavior in C99 section 6.5.6/9).
+
+Reset pkey->add_state to ssh2_NB_state_idle on write failure.
+---
+ src/publickey.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/publickey.c b/src/publickey.c
+index 981811d..38d6f3b 100644
+--- a/src/publickey.c
++++ b/src/publickey.c
+@@ -680,6 +680,7 @@ int libssh2_publickey_add_ex(LIBSSH2_PUBLICKEY *pkey,
+             return (int)nwritten;
+         else if((pkey->add_s - pkey->add_packet) != nwritten) {
+             SSH2_SAFEFREE(session, pkey->add_packet);
++            pkey->add_state = ssh2_NB_state_idle;
+             return ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
+                             "Unable to send publickey add packet");
+         }
+-- 
+2.53.0
+
+
+From 3810a036ab69fb8df1aff8896c05237621ee3995 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:23:18 -0800
+Subject: [PATCH 15/18] publickey: free pending pkeyInit_pkey on channel and
+ session cleanup
+
+When libssh2_publickey_init() returns LIBSSH2_ERROR_EAGAIN after
+allocating session->pkeyInit_pkey and the caller later frees the session
+or closes the channel, neither session_free() nor ssh2_channel_free()
+frees session->pkeyInit_pkey (or its pending receive_packet), leaking
+the allocation.
+
+Clear session->pkeyInit_pkey and session->pkeyInit_channel upon
+successful return from publickey_init(), and release any pending
+session->pkeyInit_pkey and its receive_packet in publickey_init()
+err_exit, ssh2_channel_free(), and session_free().
+---
+ src/channel.c   |  5 +++++
+ src/publickey.c | 16 ++++++++++++----
+ src/session.c   |  5 +++++
+ 3 files changed, 22 insertions(+), 4 deletions(-)
+
+diff --git a/src/channel.c b/src/channel.c
+index 7ed890c..b11447e 100644
+--- a/src/channel.c
++++ b/src/channel.c
+@@ -2684,6 +2684,11 @@ int ssh2_channel_free(LIBSSH2_CHANNEL *channel)
+         session->pkeyInit_state = ssh2_NB_state_idle;
+         if(session->pkeyInit_data)
+             SSH2_SAFEFREE(session, session->pkeyInit_data);
++        if(session->pkeyInit_pkey) {
++            if(session->pkeyInit_pkey->receive_packet)
++                SSH2_SAFEFREE(session, session->pkeyInit_pkey->receive_packet);
++            SSH2_SAFEFREE(session, session->pkeyInit_pkey);
++        }
+     }
+     if(session->packAdd_channelp == channel) {
+         session->packAdd_channelp = NULL;
+diff --git a/src/publickey.c b/src/publickey.c
+index 38d6f3b..2547c58 100644
+--- a/src/publickey.c
++++ b/src/publickey.c
+@@ -486,9 +486,14 @@ static LIBSSH2_PUBLICKEY *publickey_init(LIBSSH2_SESSION *session)
+                 ssh2_deb((session, LIBSSH2_TRACE_PUBLICKEY,
+                           "Enabling publickey subsystem version %u",
+                           session->pkeyInit_pkey->version));
+-                SSH2_SAFEFREE(session, session->pkeyInit_data);
+-                session->pkeyInit_state = ssh2_NB_state_idle;
+-                return session->pkeyInit_pkey;
++                {
++                    LIBSSH2_PUBLICKEY *pkey = session->pkeyInit_pkey;
++                    SSH2_SAFEFREE(session, session->pkeyInit_data);
++                    session->pkeyInit_pkey = NULL;
++                    session->pkeyInit_channel = NULL;
++                    session->pkeyInit_state = ssh2_NB_state_idle;
++                    return pkey;
++                }
+ 
+             default:
+                 /* Unknown/Unexpected */
+@@ -510,8 +515,11 @@ err_exit:
+             return NULL;
+         }
+     }
+-    if(session->pkeyInit_pkey)
++    if(session->pkeyInit_pkey) {
++        if(session->pkeyInit_pkey->receive_packet)
++            SSH2_SAFEFREE(session, session->pkeyInit_pkey->receive_packet);
+         SSH2_SAFEFREE(session, session->pkeyInit_pkey);
++    }
+     if(session->pkeyInit_data)
+         SSH2_SAFEFREE(session, session->pkeyInit_data);
+     session->pkeyInit_state = ssh2_NB_state_idle;
+diff --git a/src/session.c b/src/session.c
+index 625eb3c..dc05c9b 100644
+--- a/src/session.c
++++ b/src/session.c
+@@ -1013,6 +1013,11 @@ static int session_free(LIBSSH2_SESSION *session)
+         SSH2_FREE(session, session->fwdLstn_packet);
+     if(session->pkeyInit_data)
+         SSH2_FREE(session, session->pkeyInit_data);
++    if(session->pkeyInit_pkey) {
++        if(session->pkeyInit_pkey->receive_packet)
++            SSH2_FREE(session, session->pkeyInit_pkey->receive_packet);
++        SSH2_FREE(session, session->pkeyInit_pkey);
++    }
+     if(session->scpRecv_command)
+         SSH2_FREE(session, session->scpRecv_command);
+     if(session->scpSend_command)
+-- 
+2.53.0
+
+
+From d98d9c1119480ed9f97135245344e4d71bb1a6c8 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:23:37 -0800
+Subject: [PATCH 16/18] sftp: free posix_rename_packet in sftp_shutdown and
+ sftp_dtor
+
+When libssh2_sftp_posix_rename_ex() returns LIBSSH2_ERROR_EAGAIN during
+ssh2_channel_write(), the allocated request buffer is saved in
+sftp->posix_rename_packet. sftp_shutdown() frees all 13 other pending
+SFTP packet buffers but omits sftp->posix_rename_packet, leaking it on
+shutdown.
+
+Free sftp->posix_rename_packet in sftp_shutdown() and sftp_dtor().
+---
+ src/sftp.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/sftp.c b/src/sftp.c
+index f71a0aa..e34dd52 100644
+--- a/src/sftp.c
++++ b/src/sftp.c
+@@ -749,6 +749,9 @@ LIBSSH2_CHANNEL_CLOSE_FUNC(sftp_dtor)
+     if(sftp->readdir_packet)
+         SSH2_FREE(session, sftp->readdir_packet);
+ 
++    if(sftp->posix_rename_packet)
++        SSH2_FREE(session, sftp->posix_rename_packet);
++
+     SSH2_FREE(session, sftp);
+ }
+ 
+@@ -1081,6 +1084,8 @@ static int sftp_shutdown(LIBSSH2_SFTP *sftp)
+         SSH2_SAFEFREE(session, sftp->unlink_packet);
+     if(sftp->rename_packet)
+         SSH2_SAFEFREE(session, sftp->rename_packet);
++    if(sftp->posix_rename_packet)
++        SSH2_SAFEFREE(session, sftp->posix_rename_packet);
+     if(sftp->fstatvfs_packet)
+         SSH2_SAFEFREE(session, sftp->fstatvfs_packet);
+     if(sftp->statvfs_packet)
+-- 
+2.53.0
+
+
+From 976b10d5c9158794021e9f3d0427d09a071d8e2a Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:23:55 -0800
+Subject: [PATCH 17/18] userauth: reset userauth_pswd_state on password-change
+ send error
+
+In userauth_password(), when ssh2_transport_send() fails while sending
+a password-change request (ssh2_NB_state_sent2), session->userauth_pswd_data
+is freed and set to NULL, but session->userauth_pswd_state remains
+ssh2_NB_state_sent2 and userauth_pswd_data_len remains non-zero. A
+subsequent call to libssh2_userauth_password_ex() re-enters sent2 and
+dereferences session->userauth_pswd_data[0] (NULL pointer dereference).
+
+Reset userauth_pswd_state to ssh2_NB_state_idle and zero
+userauth_pswd_data_len on send failure, and guard the
+userauth_pswd_data[0] read against NULL.
+---
+ src/userauth.c | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/src/userauth.c b/src/userauth.c
+index 0d59c1b..01b1dcd 100644
+--- a/src/userauth.c
++++ b/src/userauth.c
+@@ -424,8 +424,9 @@ password_response:
+                             "Unexpected packet size");
+         }
+ 
+-        if(session->userauth_pswd_data[0] ==
+-           SSH_MSG_USERAUTH_PASSWD_CHANGEREQ ||
++        if((session->userauth_pswd_data &&
++            session->userauth_pswd_data[0] ==
++            SSH_MSG_USERAUTH_PASSWD_CHANGEREQ) ||
+            session->userauth_pswd_data0 ==
+            SSH_MSG_USERAUTH_PASSWD_CHANGEREQ) {
+             session->userauth_pswd_data0 = SSH_MSG_USERAUTH_PASSWD_CHANGEREQ;
+@@ -505,12 +506,15 @@ password_response:
+ 
+                         /* free the allocated packets again */
+                         SSH2_SAFEFREE(session, session->userauth_pswd_data);
++                        session->userauth_pswd_data_len = 0;
+                         SSH2_SAFEFREE(session, session->userauth_pswd_newpw);
+ 
+-                        if(rc)
++                        if(rc) {
++                            session->userauth_pswd_state = ssh2_NB_state_idle;
+                             return ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
+                                             "Unable to send userauth "
+                                             "password-change request");
++                        }
+ 
+                         /*
+                          * Ugliest use of goto ever.  Blame it on the
+-- 
+2.53.0
+
+
+From 4c2fde04855e43890c87c2a42ae874965f911309 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:24:52 -0800
+Subject: [PATCH 18/18] openssl: return error on truncated SK ECDSA OpenSSH
+ keys and free on failure
+
+In ossl_ecdsa_sk_openssh_priv_to_pubkey(), after
+ssh2_ecdsa_curve_name_with_octal_new() sets rc = 0, parse failures for
+missing SK application, flags, or key_handle jump to fail: without
+setting rc = -1, causing the function to return 0 (success) while
+leaving *method and *pubkeydata NULL. Callers such as
+libssh2_userauth_hostbased_fromfile_ex() then pass NULL to strlen(),
+causing a NULL pointer dereference. Additionally, fail: leaks *method
+and *pubkeydata if a subsequent allocation fails, and
+ossl_ecdsa_openssh_priv_to_pubkey() has the same rc == 0 / group_name
+leak pattern on OpenSSL 3 init/allocation errors.
+
+Set rc = -1 on all error jumps to fail: in both functions and release
+any allocated group_name, *pubkeydata, and *method on failure.
+---
+ src/openssl.c | 26 +++++++++++++++++++++++---
+ 1 file changed, 23 insertions(+), 3 deletions(-)
+
+diff --git a/src/openssl.c b/src/openssl.c
+index be5d598..10603a2 100644
+--- a/src/openssl.c
++++ b/src/openssl.c
+@@ -2668,12 +2668,16 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+         return -1;
+ 
+     fromdata_ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
+-    if(!fromdata_ctx)
++    if(!fromdata_ctx) {
++        rc = -1;
+         goto fail;
++    }
+ 
+     group_name = SSH2_CALLOC(session, strlen(n) + 1);
+-    if(!group_name)
++    if(!group_name) {
++        rc = -1;
+         goto fail;
++    }
+ 
+     memcpy(group_name, n, strlen(n) + 1);
+     ssh2_swap_bytes(exponent, exponent_len);
+@@ -2686,13 +2690,16 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+                                         exponent_len);
+     params[3] = OSSL_PARAM_construct_end();
+ 
+-    if(EVP_PKEY_fromdata_init(fromdata_ctx) <= 0)
++    if(EVP_PKEY_fromdata_init(fromdata_ctx) <= 0) {
++        rc = -1;
+         goto fail;
++    }
+ 
+     rc = EVP_PKEY_fromdata(fromdata_ctx, &ctx, EVP_PKEY_KEYPAIR, params);
+     rc = rc != 1;
+ 
+     ssh2_zero_free(session, group_name, strlen(n) + 1);
++    group_name = NULL;
+ #else
+     rc = ssh2_ecdsa_curve_name_with_octal_new(&ctx, session,
+                                               pointbuf, pointbuf_len, curve);
+@@ -2746,6 +2753,8 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+ 
+ fail:
+ #ifdef USE_OPENSSL_3
++    if(group_name)
++        ssh2_zero_free(session, group_name, strlen(n) + 1);
+     if(fromdata_ctx)
+         EVP_PKEY_CTX_free(fromdata_ctx);
+ #endif
+@@ -2769,6 +2778,7 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+     ssh2_ecdsa_ctx **ec_ctx)
+ {
+     int rc = 0;
++    int have_evp_pubkey = 0;
+     size_t curvebuf_len, pointbuf_len, key_len, app_len;
+     unsigned char *curvebuf, *pointbuf, *p, *key = NULL, *app;
+     ssh2_ecdsa_ctx *ctx = NULL;
+@@ -2795,11 +2805,13 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+     }
+ 
+     if(ssh2_get_string(decrypted, &app, &app_len)) {
++        rc = -1;
+         ssh2_err(session, LIBSSH2_ERROR_PROTO, "No SK application.");
+         goto fail;
+     }
+ 
+     if(flags && ssh2_get_byte(decrypted, flags)) {
++        rc = -1;
+         ssh2_err(session, LIBSSH2_ERROR_PROTO, "No SK flags.");
+         goto fail;
+     }
+@@ -2807,6 +2819,7 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+     if(key_handle && key_handle_len) {
+         unsigned char *handle = NULL;
+         if(ssh2_get_string(decrypted, &handle, key_handle_len)) {
++            rc = -1;
+             ssh2_err(session, LIBSSH2_ERROR_PROTO, "No SK key_handle.");
+             goto fail;
+         }
+@@ -2828,6 +2841,8 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+ 
+         rc = ossl_ecdsa_evp_to_pubkey(session, method,
+                                       pubkeydata, pubkeydata_len, 1, pk);
++        if(rc == 0)
++            have_evp_pubkey = 1;
+ 
+ #ifndef USE_OPENSSL_3
+         if(pk)
+@@ -2879,6 +2894,11 @@ fail:
+     if(key)
+         SSH2_FREE(session, key);
+ 
++    if(have_evp_pubkey) {
++        SSH2_SAFEFREE(session, *pubkeydata);
++        SSH2_SAFEFREE(session, *method);
++    }
++
+     if(application && *application) {
+         SSH2_FREE(session, SSH2_UNCONST(*application));
+         *application = NULL;
 -- 
 2.53.0
 

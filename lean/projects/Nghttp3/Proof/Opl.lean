@@ -4,7 +4,7 @@ import VCGen.AutoCore
 namespace Nghttp3.Proof.Opl
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call
-open Nghttp3.Opl
+open Nghttp3.Spec Nghttp3.Opl Nghttp3.Proof
 
 private theorem readVal_ptr_block_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {el : CTy} {v : Val} (h : readVal tags m b off (.ptr el) = some v) :
@@ -334,5 +334,145 @@ theorem pop_body (prog : Prog) (bo : BlockId) (oo : Int64) (headVal : Val)
     refine ⟨?_, hframe⟩
     simp only [readField?, hH, bind, Option.bind]
     exact hr1H
+
+/-! ## 5. `Goal.safety` Bridge (`opl_calls`) -/
+
+private theorem readField_eq_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {p : Val} {st fld : String}
+    (heq : ∀ b, m2.blocks b = m1.blocks b) :
+    readField? tags m2 p st fld = readField? tags m1 p st fld := by
+  unfold readField?
+  cases p with
+  | ptr b off =>
+    simp only [bind, Option.bind]
+    cases fieldLayout? tags (.structTy st) fld with
+    | none => rfl
+    | some fl =>
+      dsimp only; unfold readVal
+      cases fl.2.unqual <;> simp only [bind, Option.bind, Mem.readBytes, heq]
+  | _ => rfl
+
+theorem opl_calls {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    {c} (hc : c ∈ Nghttp3.Opl.oplTUContracts)
+    {m} (kept : GlobalsKept os0.errnoBlk m0 m) {os args}
+    (hlen : args.length = c.paramTys.length)
+    (_hty : ∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v)
+    (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    ∃ s, callState prog env m os c.fnName args = some s ∧
+      Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
+        (c.fnName = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+          (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+          rv = .ptr b 0) ∧ ValHasCTy c.retTy rv ∧
+        c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
+        FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
+        GlobalsKept os0.errnoBlk m0 m' := by
+  obtain ⟨⟨hfInit, _, hfPop, hfClear⟩, ⟨hszO, halO, hH, _, _, hN⟩⟩ := opl_link hi
+  obtain ⟨⟨_, _, _, _, hpInit, hpClear, hpPop, _, _, _, _⟩, _, _⟩ := wave6_protos hi
+  have kept_of_frame : ∀ {m' : Mem} {p : Val},
+      DisjointFrom p (LibGlobals os0.errnoBlk m0) →
+      FramePreserved m m' (writes [p]) → GlobalsKept os0.errnoBlk m0 m' := by
+    intro m' p hdisj hfr b blk hb0 hne hgk
+    have hnot : ¬ writes [p] b := by
+      rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+      exact hdisj b hqb ⟨blk, hb0, hne, hgk⟩
+    have hpres := kept b blk hb0 hne hgk
+    exact (hfr.1 b (by simp [hpres]) hnot).trans hpres
+  change c ∈ [nghttp3_opl_init_contract, nghttp3_opl_pop_contract, nghttp3_opl_clear_contract] at hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl | rfl
+  · -- 1. `nghttp3_opl_init`
+    rcases args with _ | ⟨pArg, _ | _⟩ <;> try cases hlen
+    obtain ⟨⟨b, off, blk, rfl, hb, hrw, hin, hsal⟩, hdisj⟩ := hpre
+    have hcall : ∃ s, callState prog env m os "nghttp3_opl_init" [.ptr b off] = some s := by
+      unfold callState; rw [hpInit]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := oplTU_fn_nghttp3_opl_init)
+      hfInit hpInit rfl (erase_annotateCStmt {} _)
+      (fun q hq => by change q ∈ [⟨"opl", .ptr oplTy⟩] at hq; rw [List.mem_singleton] at hq; subst hq; rfl)
+      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+      (fun _ _ _ _ _ _ _ _ heq h =>
+        ⟨h.1, by rw [readField_eq_of_blocks_eq heq]; exact h.2.1, FramePreserved.of_blocks_eq heq h.2.2⟩)
+      (init_body prog b off hszO halO hH) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"opl", .ptr oplTy⟩, .ptr b off)] at hpv
+        rw [List.mem_singleton] at hpv; subst hpv; exact Or.inr ⟨b, off, rfl⟩)
+      ⟨rfl, ⟨blk, hb, fun _ => hrw, hin, hsal⟩⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hrH, hfr⟩ := hwt.post hstar
+    refine ⟨fun h => absurd h (by decide), rfl, ?_, hfr, kept_of_frame hdisj hfr⟩
+    dsimp only [nghttp3_opl_init_contract]
+    exact ⟨⟨.null, hrH⟩, fun v hv => by rw [hrH] at hv; cases hv; rfl⟩
+  · -- 2. `nghttp3_opl_pop`
+    rcases args with _ | ⟨pArg, _ | _⟩ <;> try cases hlen
+    obtain ⟨⟨bo, oo, blk, rfl, hb, hrw, hin, hsal⟩, hdisj, headVal, hrH, hnext⟩ := hpre
+    have hhead_raw : readVal prog.tags m bo (Int64.ofInt (oo.toInt + (0 : Nat))) (.ptr oplEntryTy) = some headVal := by
+      simpa [readField?, hH, bind, Option.bind] using hrH
+    have hhead_cty : ValHasCTy (.ptr oplEntryTy) headVal := by
+      rcases valScalarTyped_of_readVal_ptr hhead_raw with h | ⟨be, oe, h⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨be, oe, h⟩
+    have hcall : ∃ s, callState prog env m os "nghttp3_opl_pop" [.ptr bo oo] = some s := by
+      unfold callState; rw [hpPop]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := oplTU_fn_nghttp3_opl_pop)
+      hfPop hpPop rfl (erase_annotateCStmt {} _)
+      (fun q hq => by change q ∈ [⟨"opl", .ptr oplTy⟩] at hq; rw [List.mem_singleton] at hq; subst hq; rfl)
+      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => by rw [h.1]; exact valScalarTyped_of_readVal_ptr hhead_raw⟩)
+      (fun _ _ _ _ _ _ _ _ heq h =>
+        ⟨h.1, fun h0 x => (heq x).trans (h.2.1 h0 x),
+         fun be oe nv heqH hrN =>
+           let ⟨hr', hfr⟩ := h.2.2 be oe nv heqH hrN
+           ⟨by rw [readField_eq_of_blocks_eq heq]; exact hr', FramePreserved.of_blocks_eq heq hfr⟩⟩)
+      (pop_body prog bo oo headVal hszO halO hH hN) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"opl", .ptr oplTy⟩, .ptr bo oo)] at hpv
+        rw [List.mem_singleton] at hpv; subst hpv; exact Or.inr ⟨bo, oo, rfl⟩)
+      ⟨rfl, ⟨blk, hb, fun _ => hrw, hin, hsal⟩, hrH, fun be oe heq => by
+        rcases hnext with h0 | hsome
+        · rw [h0] at heq; cases heq
+        · rw [heq] at hsome; exact Option.isSome_iff_exists.mp hsome⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hnull, hnonnull⟩ := hwt.post hstar
+    have hfr : FramePreserved m m' (writes [.ptr bo oo]) := by
+      rcases hhead_cty with rfl | ⟨be, oe, rfl⟩
+      · exact FramePreserved.of_unchanged (fun x _ => hnull rfl x)
+      · rcases hnext with h0 | hsome
+        · cases h0
+        · obtain ⟨nv, hnv⟩ := Option.isSome_iff_exists.mp hsome
+          exact (hnonnull be oe nv rfl hnv).2
+    refine ⟨fun h => absurd h (by decide), hhead_cty, ?_, hfr, kept_of_frame hdisj hfr⟩
+    refine ⟨hrH, hnull, fun hne => ?_⟩
+    rcases hhead_cty with rfl | ⟨be, oe, rfl⟩
+    · exact (hne rfl).elim
+    · rcases hnext with h0 | hsome
+      · cases h0
+      · obtain ⟨nv, hnv⟩ := Option.isSome_iff_exists.mp hsome
+        rw [hnv]; exact (hnonnull be oe nv rfl hnv).1
+  · -- 3. `nghttp3_opl_clear`
+    rcases args with _ | ⟨pArg, _ | _⟩ <;> try cases hlen
+    obtain ⟨⟨b, off, blk, rfl, hb, hrw, hin, hsal⟩, hdisj⟩ := hpre
+    have hcall : ∃ s, callState prog env m os "nghttp3_opl_clear" [.ptr b off] = some s := by
+      unfold callState; rw [hpClear]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := oplTU_fn_nghttp3_opl_clear)
+      hfClear hpClear rfl (erase_annotateCStmt {} _)
+      (fun q hq => by change q ∈ [⟨"opl", .ptr oplTy⟩] at hq; rw [List.mem_singleton] at hq; subst hq; rfl)
+      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+      (fun _ _ _ _ _ _ _ _ heq h =>
+        ⟨h.1, by rw [readField_eq_of_blocks_eq heq]; exact h.2.1, FramePreserved.of_blocks_eq heq h.2.2⟩)
+      (clear_body prog b off hszO halO hH) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"opl", .ptr oplTy⟩, .ptr b off)] at hpv
+        rw [List.mem_singleton] at hpv; subst hpv; exact Or.inr ⟨b, off, rfl⟩)
+      ⟨rfl, ⟨blk, hb, fun _ => hrw, hin, hsal⟩⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨rfl, hrH, hfr⟩ := hwt.post hstar
+    refine ⟨fun h => absurd h (by decide), rfl, ?_, hfr, kept_of_frame hdisj hfr⟩
+    dsimp only [nghttp3_opl_clear_contract]
+    exact ⟨⟨.null, hrH⟩, fun v hv => by rw [hrH] at hv; cases hv; rfl⟩
 
 end Nghttp3.Proof.Opl

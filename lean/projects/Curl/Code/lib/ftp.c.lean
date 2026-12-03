@@ -1708,7 +1708,7 @@ c_struct digestdata {
   char * opaque;
   char * qop;
   char * algorithm;
-  unsigned int nc;
+  int nc;
   uint8_t algo;
   curl_bit stale : 1;
   curl_bit userhash : 1;
@@ -4132,22 +4132,18 @@ c_fn static CURLcode ftp_state_size_resp(struct Curl_easy * data, struct cf_ftp_
   const char * buf = curlx_dyn_ptr(&ftpc->pp.recvbuf);
   size_t len = ftpc->pp.nfinal;
   if (ftpcode == 213) {
-    if (buf && (len > 4)) {
-      const char * start = &buf[4];
-      const char * fdigit = (const void *)(memchr(start, '\x0d', len - 4));
-      if (fdigit) {
-        if (fdigit > start) {
-          fdigit.-;
-          if ((fdigit > start) && (*fdigit == '\x0a'))
-            fdigit.-;
-          while ((fdigit > start) && (((fdigit[-1]) >= '0') && ((fdigit[-1]) <= '9')))
-            fdigit.-;
-        }
-      } else
-        fdigit = start;
-      if (curlx_str_number(&fdigit, &filesize, 9223372036854775807L))
-        filesize = -1;
-    }
+    const char * start = &buf[4];
+    const char * fdigit = (const void *)(memchr(start, '\x0d', len - 4));
+    if (fdigit) {
+      fdigit.-;
+      if (*fdigit == '\x0a')
+        fdigit.-;
+      while ((((fdigit[-1]) >= '0') && ((fdigit[-1]) <= '9')) && (fdigit > start))
+        fdigit.-;
+    } else
+      fdigit = start;
+    if (curlx_str_number(&fdigit, &filesize, 9223372036854775807L))
+      filesize = -1;
   } else
     if (ftpcode == 550 && instate != FTP_STOR_SIZE) {
       Curl_failf(data, "The file does not exist");

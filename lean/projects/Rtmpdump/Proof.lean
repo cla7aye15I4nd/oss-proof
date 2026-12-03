@@ -4,6 +4,7 @@ import Rtmpdump.Proof.ParseURL
 import Rtmpdump.Proof.Amf.Init
 import Rtmpdump.Proof.Amf.Decode
 import Rtmpdump.Proof.Amf.Props
+import Rtmpdump.Proof.Amf.Codec
 import C99.Proof.GlobalBindings
 import VCGen.AutoCore
 import VCGen.Call
@@ -1342,7 +1343,11 @@ private theorem linked_safety : LinkedSafety := by
     RTMP_LogSetCallback_contract, RTMP_LogGetLevel_contract,
     RTMP_HashSWF_contract, RTMP_ParsePlaypath_contract,
     AMF_DecodeInt16_contract, AMF_DecodeInt24_contract,
-    AMF_DecodeInt32_contract, AMF_DecodeBoolean_contract,
+    AMF_DecodeInt32_contract, AMF_DecodeString_contract,
+    AMF_DecodeLongString_contract, AMF_DecodeNumber_contract,
+    AMF_DecodeBoolean_contract, AMF_EncodeInt16_contract,
+    AMF_EncodeInt24_contract, AMF_EncodeInt32_contract,
+    AMF_EncodeNumber_contract, AMF_EncodeBoolean_contract,
     AMFProp_GetName_contract, AMFProp_SetName_contract,
     AMFProp_GetType_contract, AMFProp_GetNumber_contract,
     AMFProp_GetBoolean_contract, AMFProp_GetString_contract,
@@ -1350,7 +1355,8 @@ private theorem linked_safety : LinkedSafety := by
     AMF_CountProp_contract, AMF3CD_GetProp_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- RTMP_LogSetOutput
     obtain ⟨file, rfl⟩ : ∃ a, args = [a] := by
       cases args with | nil => cases hlen | cons a rest => cases rest with | nil => exact ⟨a, rfl⟩ | cons _ _ => cases hlen
@@ -1479,8 +1485,24 @@ private theorem linked_safety : LinkedSafety := by
     exact Amf.Decode.decodeInt24_linked hai hdbg hlg hlen hpre
   · -- AMF_DecodeInt32
     exact Amf.Decode.decodeInt32_linked hai hdbg hlg hlen hpre
+  · -- AMF_DecodeString
+    exact Amf.Codec.decodeString_linked hai hdbg hlg hlen hpre
+  · -- AMF_DecodeLongString
+    exact Amf.Codec.decodeLongString_linked hai hdbg hlg hlen hpre
+  · -- AMF_DecodeNumber
+    exact Amf.Codec.decodeNumber_linked hai hdbg hlg hlen hpre
   · -- AMF_DecodeBoolean
     exact Amf.Decode.decodeBoolean_linked hai hdbg hlg hlen hpre
+  · -- AMF_EncodeInt16
+    exact Amf.Codec.encodeInt16_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeInt24
+    exact Amf.Codec.encodeInt24_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeInt32
+    exact Amf.Codec.encodeInt32_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeNumber
+    exact Amf.Codec.encodeNumber_linked hai hdbg hlg hlen htyped hpre
+  · -- AMF_EncodeBoolean
+    exact Amf.Codec.encodeBoolean_linked hai hdbg hlg hlen htyped hpre
   · -- AMFProp_GetName
     exact Amf.Props.getName_linked hai hdbg hlg hlen hpre
   · -- AMFProp_SetName

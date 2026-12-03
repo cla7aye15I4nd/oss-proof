@@ -1517,7 +1517,7 @@ c_struct digestdata {
   char * opaque;
   char * qop;
   char * algorithm;
-  unsigned int nc;
+  int nc;
   uint8_t algo;
   curl_bit stale : 1;
   curl_bit userhash : 1;

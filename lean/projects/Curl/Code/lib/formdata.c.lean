@@ -1471,7 +1471,7 @@ c_struct digestdata {
   char * opaque;
   char * qop;
   char * algorithm;
-  unsigned int nc;
+  int nc;
   uint8_t algo;
   curl_bit stale : 1;
   curl_bit userhash : 1;
@@ -2116,13 +2116,8 @@ c_fn static CURLFORMcode formadd(struct curl_httppost * * httppost, struct curl_
     case CURLFORM_NAMELENGTH:
       if (curr->namelength)
         retval = CURL_FORMADD_OPTION_TWICE;
-      else {
-        long nlen = (forms ? (long)(uintptr_t)avalue : va_arg(params, long));
-        if (nlen < 0)
-          retval = CURL_FORMADD_INCOMPLETE;
-        else
-          curr->namelength = (size_t)nlen;
-      }
+      else
+        curr->namelength = (size_t)(forms ? (long)(uintptr_t)avalue : va_arg(params, long));
     break;
     case CURLFORM_PTRCONTENTS:
       curr->flags |= (1 << 3);
@@ -2216,13 +2211,8 @@ c_fn static CURLFORMcode formadd(struct curl_httppost * * httppost, struct curl_
     case CURLFORM_BUFFERLENGTH:
       if (curr->bufferlength)
         retval = CURL_FORMADD_OPTION_TWICE;
-      else {
-        long blen = (forms ? (long)(uintptr_t)avalue : va_arg(params, long));
-        if (blen < 0)
-          retval = CURL_FORMADD_INCOMPLETE;
-        else
-          curr->bufferlength = (size_t)blen;
-      }
+      else
+        curr->bufferlength = (size_t)(forms ? (long)(uintptr_t)avalue : va_arg(params, long));
     break;
     case CURLFORM_STREAM:
       curr->flags |= (1 << 6);

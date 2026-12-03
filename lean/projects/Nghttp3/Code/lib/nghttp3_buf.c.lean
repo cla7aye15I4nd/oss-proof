@@ -18,6 +18,8 @@ c_spec_pred buf_left_pre [tags, m] := Nghttp3.Spec.BufLeftPre
 c_spec_pred buf_left_post [tags, m] := Nghttp3.Spec.BufLeftPost
 c_spec_pred buf_len_pre [tags, m] := Nghttp3.Spec.BufLenPre
 c_spec_pred buf_len_post [tags, m] := Nghttp3.Spec.BufLenPost
+c_spec_pred buf_span [tags, m] := Nghttp3.Spec.BufSpan
+c_spec_pred buf_span_val [tags, m] := Nghttp3.Spec.BufSpanVal
 c_spec_pred buf_reset_pre [tags, owned, m] := Nghttp3.Spec.BufResetPre
 c_spec_pred buf_reset_post [tags, m, m'] := Nghttp3.Spec.BufResetPost
 
@@ -81,11 +83,17 @@ c_fn size_t nghttp3_buf_len(const nghttp3_buf *buf)
   return (size_t)(buf->last - buf->pos);
 }
 
-c_fn size_t nghttp3_buf_cap(const nghttp3_buf *buf) {
+c_fn size_t nghttp3_buf_cap(const nghttp3_buf *buf)
+  requires buf_span(buf, lean("end"), lean("begin"));
+  ensures buf_span_val(buf, lean("end"), lean("begin"), ret);
+{
   return (size_t)(buf->end - buf->begin);
 }
 
-c_fn size_t nghttp3_buf_offset(const nghttp3_buf *buf) {
+c_fn size_t nghttp3_buf_offset(const nghttp3_buf *buf)
+  requires buf_span(buf, lean("pos"), lean("begin"));
+  ensures buf_span_val(buf, lean("pos"), lean("begin"), ret);
+{
   return (size_t)(buf->pos - buf->begin);
 }
 

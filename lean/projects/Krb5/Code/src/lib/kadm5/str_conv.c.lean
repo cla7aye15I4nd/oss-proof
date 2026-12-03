@@ -949,8 +949,6 @@ c_fn krb5_error_code krb5_flagspec_to_mask(const char * spec, krb5_flags * toset
 c_fn krb5_error_code krb5_flagnum_to_string(int flagnum, char * * outstr) {
   const char * s = ((void *)0);
   *outstr = ((void *)0);
-  if (flagnum < 0 || flagnum >= 32)
-    return 22;
   if ((unsigned int)flagnum < ((sizeof((outflags))) / (sizeof((outflags[0])))))
     s = outflags[flagnum];
   if (s == ((void *)0)) {

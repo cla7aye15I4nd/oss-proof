@@ -1373,8 +1373,8 @@ c_fn krb5_error_code kadm5_get_config_params(krb5_context context, int use_kdc_c
     if (aprofile != ((void *)0) && !krb5_aprof_get_string(aprofile, hierarchy, 1, &svalue)) {
       if (!krb5_string_to_enctype(svalue, &params.enctype)) {
         params.mask |= 512;
-        free(svalue);
       }
+      free(svalue);
     } else {
       params.mask |= 512;
       params.enctype = 18;
@@ -1394,8 +1394,8 @@ c_fn krb5_error_code kadm5_get_config_params(krb5_context context, int use_kdc_c
     if (aprofile && !krb5_aprof_get_string(aprofile, hierarchy, 1, &svalue)) {
       if (!krb5_string_to_timestamp(svalue, &params.expiration)) {
         params.mask |= 32;
-        free(svalue);
       }
+      free(svalue);
     } else {
       params.mask |= 32;
       params.expiration = 0;
@@ -1410,10 +1410,9 @@ c_fn krb5_error_code kadm5_get_config_params(krb5_context context, int use_kdc_c
       params.flags = 0;
       while (sp != ((void *)0)) {
         if ((ep = strchr(sp, ',')) != ((void *)0) || (ep = strchr(sp, ' ')) != ((void *)0) || (ep = strchr(sp, '\x09')) != ((void *)0)) {
-          tp = ep - 1;
-          while (((*__ctype_b_loc())[(int)(((unsigned char)*tp))] & (unsigned short)_ISspace) && tp > sp) {
-            *tp = '\x00';
-            tp.-;
+          tp = ep;
+          while (tp > sp && ((*__ctype_b_loc())[(int)(((unsigned char)tp[-1]))] & (unsigned short)_ISspace)) {
+            *(.-tp) = '\x00';
           }
           *ep = '\x00';
           ep++;

@@ -11,6 +11,7 @@ open C99 Machine
 c_spec_lib C99.Spec
 c_spec_pred valid_vec [m] := Nghttp3.Spec.ValidVec
 c_spec_pred vec_total [m] := Nghttp3.Spec.VecTotal
+c_spec_pred vec_uvarint_post [m, m'] := Nghttp3.Spec.VecUvarintPost
 
 c_tu_begin vecTU "lib/nghttp3_vec.c"
 c_include "nghttp3/nghttp3.h"
@@ -28,7 +29,11 @@ c_fn uint64_t nghttp3_vec_len(const nghttp3_vec *vec, size_t n)
   return res;
 }
 
-c_fn int nghttp3_vec_len_uvarint(uint64_t *dest, const nghttp3_vec *vec, size_t n) {
+c_fn int nghttp3_vec_len_uvarint(uint64_t *dest, const nghttp3_vec *vec, size_t n)
+  requires valid_vec(vec, n) && valid(dest) && disjoint_owned(dest);
+  modifies dest;
+  ensures vec_uvarint_post(dest, vec, n, ret);
+{
   uint64_t res = 0;
   size_t len;
   size_t i;

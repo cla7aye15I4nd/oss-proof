@@ -1073,6 +1073,137 @@ theorem check_header_value_body (prog : Prog) (mem : Mem) (os0 : OSState)
 
 /-! ## 4. Public API Integration (`http_calls`) -/
 
+private theorem pri_read_u32_of_nat {tags : TypeEnv} {m : Mem} {p : Val} {v : Nat}
+    (hfl : fieldLayout? tags (.const_ priTy) "urgency" = some (0, u32sTy))
+    (hr : readNatField? tags m p "nghttp3_pri" "urgency" = some v) :
+    ∃ b off blk, ∃ bv : BitVec 32, p = .ptr b off ∧ m.blocks b = some blk ∧
+      readVal tags m b (Int64.ofInt (off.toInt + (0 : Nat))) u32sTy = some (.int .u32 bv) ∧
+      bv.toNat = v := by
+  have hflS : fieldLayout? tags (.structTy "nghttp3_pri") "urgency" = some (0, u32sTy) := by
+    simpa [fieldLayout?, CTy.unqual, priTy] using hfl
+  unfold readNatField? at hr
+  cases hrf : readField? tags m p "nghttp3_pri" "urgency" with
+  | none => simp [hrf] at hr
+  | some val =>
+    rw [hrf] at hr; dsimp only [bind, Option.bind] at hr
+    cases p with
+    | ptr b off =>
+      unfold readField? at hrf; simp only [hflS, bind, Option.bind] at hrf
+      cases val with
+      | «int» k bv =>
+        have hblk : ∃ blk, m.blocks b = some blk := by
+          unfold readVal at hrf; simp only [CTy.unqual, CTy.intKind?, bind, Option.bind] at hrf
+          cases hb : m.blocks b with | none => simp [hb] at hrf | some blk => exact ⟨blk, rfl⟩
+        obtain ⟨blk, hblk⟩ := hblk
+        have hk : k = .u32 := by
+          unfold readVal at hrf
+          simp only [CTy.unqual, CTy.intKind?, bind, Option.bind_eq_some_iff, hblk, pure, Pure.pure,
+            Option.some.injEq] at hrf
+          rcases hrf with ⟨_, h1, _, _, _, _, _, _, _, _, heq⟩
+          cases h1; cases heq; rfl
+        subst hk
+        simp only [IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq] at hr
+        exact ⟨b, off, blk, bv, rfl, hblk, hrf, hr⟩
+      | _ => simp at hr
+    | _ => unfold readField? at hrf; cases hrf
+
+private theorem pri_read_u8_of_nat {tags : TypeEnv} {m : Mem} {p : Val} {v : Nat}
+    (hfl : fieldLayout? tags (.const_ priTy) "inc" = some (4, u8sTy))
+    (hr : readNatField? tags m p "nghttp3_pri" "inc" = some v) :
+    ∃ b off blk, ∃ bv : BitVec 8, p = .ptr b off ∧ m.blocks b = some blk ∧
+      readVal tags m b (Int64.ofInt (off.toInt + (4 : Nat))) u8sTy = some (.int .u8 bv) ∧
+      bv.toNat = v := by
+  have hflS : fieldLayout? tags (.structTy "nghttp3_pri") "inc" = some (4, u8sTy) := by
+    simpa [fieldLayout?, CTy.unqual, priTy] using hfl
+  unfold readNatField? at hr
+  cases hrf : readField? tags m p "nghttp3_pri" "inc" with
+  | none => simp [hrf] at hr
+  | some val =>
+    rw [hrf] at hr; dsimp only [bind, Option.bind] at hr
+    cases p with
+    | ptr b off =>
+      unfold readField? at hrf; simp only [hflS, bind, Option.bind] at hrf
+      cases val with
+      | «int» k bv =>
+        have hblk : ∃ blk, m.blocks b = some blk := by
+          unfold readVal at hrf; simp only [CTy.unqual, CTy.intKind?, bind, Option.bind] at hrf
+          cases hb : m.blocks b with | none => simp [hb] at hrf | some blk => exact ⟨blk, rfl⟩
+        obtain ⟨blk, hblk⟩ := hblk
+        have hk : k = .u8 := by
+          unfold readVal at hrf
+          simp only [CTy.unqual, CTy.intKind?, bind, Option.bind_eq_some_iff, hblk, pure, Pure.pure,
+            Option.some.injEq] at hrf
+          rcases hrf with ⟨_, h1, _, _, _, _, _, _, _, _, heq⟩
+          cases h1; cases heq; rfl
+        subst hk
+        simp only [IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq] at hr
+        exact ⟨b, off, blk, bv, rfl, hblk, hrf, hr⟩
+      | _ => simp at hr
+    | _ => unfold readField? at hrf; cases hrf
+
+private theorem pri_eq_body_early (prog : Prog)
+    (hflU : fieldLayout? prog.tags (.const_ priTy) "urgency" = some (0, u32sTy))
+    (hflI : fieldLayout? prog.tags (.const_ priTy) "inc" = some (4, u8sTy)) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) httpTU_fn_nghttp3_pri_eq
+      (annotateCStmt {} httpTU_fn_nghttp3_pri_eq.body)
+      (fun m _ args => ∃ ba oa blka bb ob blkb ua ub ia ib,
+        args = [.ptr ba oa, .ptr bb ob] ∧
+        m.blocks ba = some blka ∧ m.blocks bb = some blkb ∧
+        readVal prog.tags m ba (Int64.ofInt (oa.toInt + (0 : Nat))) u32sTy = some (.int .u32 ua) ∧
+        readVal prog.tags m bb (Int64.ofInt (ob.toInt + (0 : Nat))) u32sTy = some (.int .u32 ub) ∧
+        readVal prog.tags m ba (Int64.ofInt (oa.toInt + (4 : Nat))) u8sTy = some (.int .u8 ia) ∧
+        readVal prog.tags m bb (Int64.ofInt (ob.toInt + (4 : Nat))) u8sTy = some (.int .u8 ib))
+      (fun m os args rv m' os' => ∃ ba oa blka bb ob blkb ua ub ia ib,
+        args = [.ptr ba oa, .ptr bb ob] ∧
+        m.blocks ba = some blka ∧ m.blocks bb = some blkb ∧
+        readVal prog.tags m ba (Int64.ofInt (oa.toInt + (0 : Nat))) u32sTy = some (.int .u32 ua) ∧
+        readVal prog.tags m bb (Int64.ofInt (ob.toInt + (0 : Nat))) u32sTy = some (.int .u32 ub) ∧
+        readVal prog.tags m ba (Int64.ofInt (oa.toInt + (4 : Nat))) u8sTy = some (.int .u8 ia) ∧
+        readVal prog.tags m bb (Int64.ofInt (ob.toInt + (4 : Nat))) u8sTy = some (.int .u8 ib) ∧
+        rv = .int .i32 (if ua = ub ∧ ia = ib then 1 else 0) ∧ (∀ x, m'.blocks x = m.blocks x) ∧ os' = os) := by
+  rintro m os args _ _ ⟨ba, oa, blka, bb, ob, blkb, ua, ub, ia, ib, rfl, hba, hbb, hua, hub, hia, hib⟩
+  dsimp only [httpTU_fn_nghttp3_pri_eq, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  iterate 8 vc_unfold
+  rw [hflU]; dsimp only
+  refine ⟨rfl, ⟨blka, hba⟩, ?_⟩
+  rw [hua]; dsimp only
+  refine ⟨rfl, ⟨blkb, hbb⟩, ?_⟩
+  rw [hub]; dsimp only
+  vc_unfold
+  have hia_int : (BitVec.ofInt IntKind.i32.bits (ia.toNat : Int)).toInt = (ia.toNat : Int) := by
+    change (BitVec.ofInt 32 (ia.toNat : Int)).toInt = (ia.toNat : Int)
+    rw [BitVec.toInt_ofInt, Int.bmod]; have := ia.isLt; change ia.toNat < 2 ^ 8 at this; omega
+  have hib_int : (BitVec.ofInt IntKind.i32.bits (ib.toNat : Int)).toInt = (ib.toNat : Int) := by
+    change (BitVec.ofInt 32 (ib.toNat : Int)).toInt = (ib.toNat : Int)
+    rw [BitVec.toInt_ofInt, Int.bmod]; have := ib.isLt; change ib.toNat < 2 ^ 8 at this; omega
+  by_cases hu : ua = ub
+  · subst hu
+    simp only [beq_self_eq_true, decide_true, ↓reduceIte]
+    refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
+    rw [hflI]; dsimp only
+    refine ⟨rfl, ⟨blka, hba⟩, ?_⟩
+    rw [hia]; dsimp only
+    refine ⟨rfl, ⟨blkb, hbb⟩, ?_⟩
+    rw [hib]; dsimp only
+    vc_unfold
+    by_cases hi_eq : ia = ib
+    · subst hi_eq
+      simp only [hia_int, beq_self_eq_true, decide_true, ↓reduceIte]
+      refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
+      exact ⟨ba, oa, blka, bb, ob, blkb, ua, ua, ia, ia, rfl, hba, hbb, hua, hub, hia, hib, by simp⟩
+    · have hne : ((ia.toNat : Int) == (ib.toNat : Int)) = false :=
+        beq_false_of_ne (fun h => hi_eq (BitVec.eq_of_toNat_eq (Int.ofNat.inj h)))
+      simp only [hia_int, hib_int, hne, Bool.false_eq_true, decide_false, ↓reduceIte]
+      refine ⟨fun h => absurd h (by decide), fun _ => ?_⟩
+      exact ⟨ba, oa, blka, bb, ob, blkb, ua, ua, ia, ib, rfl, hba, hbb, hua, hub, hia, hib, by simp [hi_eq]⟩
+  · have hne : ((ua.toNat : Int) == (ub.toNat : Int)) = false :=
+      beq_false_of_ne (fun h => hu (BitVec.eq_of_toNat_eq (Int.ofNat.inj h)))
+    simp only [hne, Bool.false_eq_true, decide_false, ↓reduceIte]
+    refine ⟨fun h => absurd h (by decide), fun _ => ?_⟩
+    exact ⟨ba, oa, blka, bb, ob, blkb, ua, ub, ia, ib, rfl, hba, hbb, hua, hub, hia, hib, by simp [hu]⟩
+
 theorem http_calls {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
     {c} (hc : c ∈ Lib.Http.httpTUContracts)
@@ -1089,12 +1220,14 @@ theorem http_calls {gb sb str eb prog env m0 os0}
         c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
         FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
         GlobalsKept os0.errnoBlk m0 m' := by
-  obtain ⟨⟨hfName, hpName, hfVal, hpVal, hfWs, hpWs, _, _, _, _, _, _, _, _, _, _, _, _⟩,
-    ⟨hstat, hgenv, henum, hszU8, hszI8, _, _, _, _, _, _⟩, htbls⟩ := http_init_facts hi
+  obtain ⟨⟨hfName, hpName, hfVal, hpVal, hfWs, hpWs, hfPriEq, _, _, _, _, _, _, _, _, _, _, _⟩,
+    ⟨hstat, hgenv, henum, hszU8, hszI8, hflU, hflI, _, _, _, _⟩, htbls⟩ := http_init_facts hi
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, hpPriEq⟩, _, _⟩ := wave6_protos hi
   obtain ⟨_, _, _, ⟨blk9, h9, h9sz, htbl9⟩, ⟨blk10, h10, h10sz, htbl10⟩⟩ := htbls m kept
-  change c ∈ [nghttp3_check_header_name_contract, nghttp3_check_header_value_contract] at hc
+  change c ∈ [nghttp3_check_header_name_contract, nghttp3_check_header_value_contract,
+    nghttp3_pri_eq_contract] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl
+  rcases hc with rfl | rfl | rfl
   · -- 1. `nghttp3_check_header_name`
     rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
     have hp_ty := hty _ _ (List.Mem.head _)
@@ -1161,6 +1294,76 @@ theorem http_calls {gb sb str eb prog env m0 os0}
     refine ⟨fun h => absurd h (by decide), ⟨v, rfl⟩, hpost,
       FramePreserved.of_unchanged (fun b _ => hunch b),
       fun b blk hb0 hne hgk => (hunch b).trans (kept b blk hb0 hne hgk)⟩
+  · -- 3. `nghttp3_pri_eq`
+    rcases args with _ | ⟨aArg, _ | ⟨bArg, _ | _⟩⟩ <;> try cases hlen
+    obtain ⟨⟨_, hrau⟩, ⟨_, hrai⟩, ⟨_, hrbu⟩, ⟨_, hrbi⟩⟩ := hpre
+    obtain ⟨ba, oa, blka, ua, rfl, hba, hua, _⟩ := pri_read_u32_of_nat hflU hrau
+    obtain ⟨ba', oa', _, ia, hqa, _, hia, _⟩ := pri_read_u8_of_nat hflI hrai
+    injection hqa with h1 h2; subst h1 h2
+    obtain ⟨bb, ob, blkb, ub, rfl, hbb, hub, _⟩ := pri_read_u32_of_nat hflU hrbu
+    obtain ⟨bb', ob', _, ib, hqb, _, hib, _⟩ := pri_read_u8_of_nat hflI hrbi
+    injection hqb with h1 h2; subst h1 h2
+    have hcall : ∃ s, callState prog env m os "nghttp3_pri_eq" [.ptr ba oa, .ptr bb ob] = some s := by
+      unfold callState; rw [hpPriEq]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := httpTU_fn_nghttp3_pri_eq)
+      hfPriEq hpPriEq rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"a", .ptr (.const_ priTy)⟩, ⟨"b", .ptr (.const_ priTy)⟩] at hq
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => by
+        rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hrv, _, _⟩
+        exact ⟨_, hrv⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => by
+        rcases h with ⟨ba', oa', blka', bb', ob', blkb', ua', ub', ia', ib', ha, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+        exact ⟨ba', oa', blka', bb', ob', blkb', ua', ub', ia', ib', ha, h1, h2, h3, h4, h5, h6, h7,
+          fun x => (heq x).trans (h8 x), h9⟩)
+      (pri_eq_body_early prog hflU hflI) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"a", .ptr (.const_ priTy)⟩, .ptr ba oa), (⟨"b", .ptr (.const_ priTy)⟩, .ptr bb ob)] at hpv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+        rcases hpv with rfl | rfl
+        · exact Or.inr ⟨ba, oa, rfl⟩
+        · exact Or.inr ⟨bb, ob, rfl⟩)
+      ⟨ba, oa, blka, bb, ob, blkb, ua, ub, ia, ib, rfl, hba, hbb, hua, hub, hia, hib⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨ba', oa', _, bb', ob', _, ua', ub', ia', ib', hargs', _, _, hua', hub', hia', hib', rfl, hunch, _⟩ := hwt.post hstar
+    injection hargs' with h1 h2; injection h1 with h1a h1b; injection h2 with h2
+    injection h2 with h2a h2b; subst h1a h1b h2a h2b
+    have hflUS : fieldLayout? prog.tags (.structTy "nghttp3_pri") "urgency" = some (0, u32sTy) := by
+      simpa [fieldLayout?, CTy.unqual, priTy] using hflU
+    have hflIS : fieldLayout? prog.tags (.structTy "nghttp3_pri") "inc" = some (4, u8sTy) := by
+      simpa [fieldLayout?, CTy.unqual, priTy] using hflI
+    have hread_eq : ∀ {b' : BlockId} {o' : Int64} {ty : CTy},
+        readVal prog.tags m' b' o' ty = readVal prog.tags m b' o' ty := by
+      intro b' o' ty; unfold readVal; cases ty.unqual <;> simp only [bind, Option.bind, Mem.readBytes, hunch]
+    refine ⟨fun h => absurd h (by decide), ⟨_, rfl⟩, ?_,
+      FramePreserved.of_unchanged (fun x _ => hunch x),
+      fun x blkx hb0 hne hgk => (hunch x).trans (kept x blkx hb0 hne hgk)⟩
+    dsimp only [nghttp3_pri_eq_contract]
+    intro v1 hv1 v2 hv2 v3 hv3 v4 hv4
+    have h1' : readNatField? prog.tags m' (.ptr ba oa) "nghttp3_pri" "urgency" = some ua'.toNat := by
+      simp only [readNatField?, readField?, hflUS, hread_eq, hua', IntKind.signed, bind, Option.bind]; rfl
+    have h2' : readNatField? prog.tags m' (.ptr bb ob) "nghttp3_pri" "urgency" = some ub'.toNat := by
+      simp only [readNatField?, readField?, hflUS, hread_eq, hub', IntKind.signed, bind, Option.bind]; rfl
+    have h3' : readNatField? prog.tags m' (.ptr ba oa) "nghttp3_pri" "inc" = some ia'.toNat := by
+      simp only [readNatField?, readField?, hflIS, hread_eq, hia', IntKind.signed, bind, Option.bind]; rfl
+    have h4' : readNatField? prog.tags m' (.ptr bb ob) "nghttp3_pri" "inc" = some ib'.toNat := by
+      simp only [readNatField?, readField?, hflIS, hread_eq, hib', IntKind.signed, bind, Option.bind]; rfl
+    rw [h1'] at hv1; rw [h2'] at hv2; rw [h3'] at hv3; rw [h4'] at hv4
+    injection hv1 with hv1; injection hv2 with hv2; injection hv3 with hv3; injection hv4 with hv4
+    subst hv1 hv2 hv3 hv4
+    by_cases h1 : ua' = ub' <;> by_cases h2 : ia' = ib'
+    · subst h1 h2; simp; rfl
+    · subst h1
+      have hne : ia'.toNat ≠ ib'.toNat := fun h => h2 (BitVec.eq_of_toNat_eq h)
+      simp [h2, hne]; rfl
+    · have hne : ua'.toNat ≠ ub'.toNat := fun h => h1 (BitVec.eq_of_toNat_eq h)
+      simp [h1, hne]; rfl
+    · have hne : ua'.toNat ≠ ub'.toNat := fun h => h1 (BitVec.eq_of_toNat_eq h)
+      simp [h1, hne]; rfl
 
 /-! ## 5. `nghttp3_pri_eq` -/
 

@@ -1185,11 +1185,14 @@ c_fn static krb5_error_code rtree_hier_realms(krb5_context context, const krb5_d
       goto error;
     rp++;
   }
-  for (twp = &stweens[nstween]; twp.- > stweens; ) {
-    retval = krb5int_copy_data_contents(context, twp, rp);
-    if (retval)
-      goto error;
-    rp++;
+  if (nstween > 0) {
+    for (twp = &stweens[nstween]; twp > stweens; ) {
+      twp.-;
+      retval = krb5int_copy_data_contents(context, twp, rp);
+      if (retval)
+        goto error;
+      rp++;
+    }
   }
   error:
   free(ctweens);

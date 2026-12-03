@@ -390,4 +390,206 @@ theorem downcase_body (prog : Prog) (mem : Mem) (os0 : OSState)
         rw [hother x (fun h => hnot ⟨.ptr b off, List.Mem.head _, by subst h; rfl⟩), habs] at hpres
         cases hpres
 
+/-! ## 3. `nghttp3_downcase` Zero-Length Case & `Goal.safety` Bridge (`str_calls`) -/
+
+private def dcZeroInv (mem : Mem) (os0 : OSState) (s : Val)
+    (_ : SymState) (remaining : Nat) (st : SymState) : Prop :=
+  remaining = 0 ∧ st.mem = mem ∧ st.os = os0 ∧ st.stack = [] ∧
+  st.regs = [("i", .int .u64 0, sizeTy), ("len", .int .u64 0, sizeTy), ("s", s, .ptr u8Ty)]
+
+private def dcZeroConfig (mem : Mem) (os0 : OSState) (s : Val) : AnnConfig where
+  loops := fun _ => some ⟨dcZeroInv mem os0 s, fun _ => 0⟩
+
+private theorem downcase_zero_body (prog : Prog) (mem : Mem) (os0 : OSState) (s : Val) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) strTU_fn_nghttp3_downcase
+      (annotateCStmt (dcZeroConfig mem os0 s) strTU_fn_nghttp3_downcase.body)
+      (fun m os args => m = mem ∧ os = os0 ∧ args = [s, .int .u64 0])
+      (fun _ _ _ rv m' _ => rv = .void ∧ ∀ b, m'.blocks b = mem.blocks b) := by
+  rintro m os args _ _ ⟨rfl, rfl, rfl⟩
+  dsimp only [strTU_fn_nghttp3_downcase, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    dcZeroConfig, fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]
+  iterate 8 vc_unfold
+  refine ⟨by simp [sizeofTy, IntKind.bytes, IntKind.bits, ptrDiffLimit],
+    by simp [alignofTy, IntKind.align, IntKind.bytes, IntKind.bits], ⟨⟨_, rfl⟩, ?_⟩, ?_⟩
+  · rintro _ rfl; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · rintro _ st ⟨_, hmem, hos, hstk, hregs⟩
+    cases st with | mk regs stk smem sos =>
+    dsimp only at hmem hos hstk hregs; subst hmem hos hstk hregs
+    iterate 7 vc_unfold
+    intro h; exact (h (by decide)).elim
+
+private theorem ptrDisjointOrEq_of_separated {bd bs : BlockId} {od os_ : Int64} {n : Nat}
+    (hsep : SeparatedSlices (.ptr bd od) n (.ptr bs os_) n) :
+    Libc.ptrDisjointOrEq bd od bs os_ n = true := by
+  unfold Libc.ptrDisjointOrEq
+  rcases hsep with h0 | h0 | hne | h1 | h2
+  · subst h0; simp only [Int.ofNat_zero, Int.add_zero, Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq]; omega
+  · subst h0; simp only [Int.ofNat_zero, Int.add_zero, Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq]; omega
+  · simp [bne_iff_ne, hne]
+  · simp [h1]
+  · simp [h2]
+
+theorem str_calls {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    {c} (hc : c ∈ Nghttp3.Str.strTUContracts)
+    {m} (kept : GlobalsKept os0.errnoBlk m0 m) {os args}
+    (hlen : args.length = c.paramTys.length)
+    (hty : ∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v)
+    (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    ∃ s, callState prog env m os c.fnName args = some s ∧
+      Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
+        (c.fnName = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+          (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+          rv = .ptr b 0) ∧ ValHasCTy c.retTy rv ∧
+        c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' () ∧
+        FramePreserved m m' (c.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m args) ∧
+        GlobalsKept os0.errnoBlk m0 m' := by
+  obtain ⟨⟨hfCpy, hfDc, hfMemcpy, hpMemcpy, hlkMemcpy, hlkTbl, henum, hszU8, hszCU8⟩, htbl5⟩ := str_init_facts hi
+  obtain ⟨⟨_, _, _, _, _, _, _, _, hpCpy, hpDc, _⟩, _, ⟨_, _, _, _, _, _, _, _, _, _, h5Own⟩⟩ := wave6_protos hi
+  change c ∈ [nghttp3_cpymem_contract, nghttp3_downcase_contract] at hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · -- 1. `nghttp3_cpymem`
+    rcases args with _ | ⟨dArg, _ | ⟨sArg, _ | ⟨nArg, _ | _⟩⟩⟩ <;> try cases hlen
+    obtain ⟨n, rfl⟩ := hty sizeTy nArg (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))
+    obtain ⟨⟨bd, od, blkd, rfl, hbd, hrwd, hind⟩, ⟨bs, os_, blks, rfl, hbs, hins, hbytes⟩, hsep, hdisj⟩ := hpre
+    have hcall : ∃ s, callState prog env m os "nghttp3_cpymem" [.ptr bd od, .ptr bs os_, .int .u64 n] = some s := by
+      unfold callState; rw [hpCpy]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have hread : m.readBytes bs os_ n.toNat = some ((List.range n.toNat).map fun i => blks.bytes (os_.toInt.toNat + i)) := by
+      have hins' : Mem.inBounds blks os_ n.toNat = true := hins
+      unfold Mem.readBytes
+      simp only [hbs, hins', guard_true, bind, Option.bind, pure, Pure.pure]
+    have hwr : Libc.validWritableRange m bd od n.toNat = true :=
+      validWritableRange_iff.mpr ⟨blkd, hbd, hrwd, hind⟩
+    have hmcPre : MemcpyPre m os [.ptr bd od, .ptr bs os_, .int .u64 n] :=
+      ⟨bd, bs, od, os_, n, _, rfl, ptrDisjointOrEq_of_separated hsep, hread, hwr⟩
+    have hwt := WPTerm.callState_of_vcFn (fn := strTU_fn_nghttp3_cpymem)
+      hfCpy hpCpy rfl (erase_annotateCStmt {} _)
+      (fun q hq => by
+        change q ∈ [⟨"dest", .ptr u8Ty⟩, ⟨"src", .ptr (.const_ u8Ty)⟩, ⟨"n", sizeTy⟩] at hq
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl | rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ _ _ _ h => by
+        rcases h with ⟨bd', _, od', _, n', _, hrv, _, _⟩
+        exact Or.inr ⟨bd', Int64.ofInt (od'.toInt + (n'.toNat : Int)), hrv⟩⟩)
+      (fun _ _ _ _ _ _ _ hnb_ext heq h => by
+        rcases h with ⟨bd', bs', od', os', n', ha, hrv, ⟨bd1, bs1, od1, os1, n1, ha1, hrv1, hos1, hnb1, hoth1, hwr1⟩, hfr⟩
+        refine ⟨bd', bs', od', os', n', ha, hrv,
+          ⟨bd1, bs1, od1, os1, n1, ha1, hrv1, hos1, Nat.le_trans hnb1 hnb_ext, fun x hx => (heq x).trans (hoth1 x hx),
+           fun blk bs0 hb0 hr0 => ?_⟩, FramePreserved.of_blocks_eq heq hfr⟩
+        obtain ⟨blk', hb', hwa⟩ := hwr1 blk bs0 hb0 hr0
+        exact ⟨blk', (heq bd1).trans hb', hwa⟩)
+      (cpymem_body prog hfMemcpy hpMemcpy hlkMemcpy henum hszU8) rfl
+      (fun pv hpv => by
+        change pv ∈ [(⟨"dest", .ptr u8Ty⟩, .ptr bd od), (⟨"src", .ptr (.const_ u8Ty)⟩, .ptr bs os_), (⟨"n", sizeTy⟩, .int .u64 n)] at hpv
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+        rcases hpv with rfl | rfl | rfl
+        · exact Or.inr ⟨bd, od, rfl⟩
+        · exact Or.inr ⟨bs, os_, rfl⟩
+        · exact ⟨n, rfl⟩)
+      ⟨bd, bs, od, os_, n, rfl, hmcPre⟩ hcall
+    refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+    obtain ⟨bd', bs', od', os', n', hargs', rfl, hmcPost, hfr⟩ := hwt.post hstar
+    injection hargs' with h1 h23; injection h1 with h1a h1b
+    injection h23 with h2 h34; injection h2 with h2a h2b; injection h34 with h3; injection h3 with _ h3a
+    subst h1a h1b h2a h2b h3a
+    rcases hmcPost with ⟨bd1, bs1, od1, os1, n1, hargs1, _, _, _, _, hwr1⟩
+    injection hargs1 with h1 h23; injection h1 with h1a h1b
+    injection h23 with h2 h34; injection h2 with h2a h2b; injection h34 with h3; injection h3 with _ h3a
+    subst h1a h1b h2a h2b h3a
+    obtain ⟨blkd', hbd', hwa⟩ := hwr1 blkd _ hbd hread
+    have hind' : Mem.inBounds blkd' od n.toNat = true := hwa.inBounds.trans hind
+    have hreadD' : Readable m' (.ptr bd od) n.toNat := by
+      refine ⟨bd, od, blkd', rfl, hbd', hind', fun i hi => ?_⟩
+      obtain ⟨byte, hbyte⟩ := hbytes i hi
+      have hc := hwa.2 (od.toInt.toNat + i)
+      have hinI : od.toInt.toNat ≤ od.toInt.toNat + i ∧ od.toInt.toNat + i < od.toInt.toNat + ((List.range n.toNat).map fun j => blks.bytes (os_.toInt.toNat + j)).length := by
+        simp; omega
+      simp only [hinI, and_self, ↓reduceIte, Nat.add_sub_cancel_left,
+        List.getElem?_map, List.getElem?_range hi, Option.map_some, Option.getD_some] at hc
+      exact ⟨byte, hc.trans hbyte⟩
+    have kept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne hgk => by
+      have hnot : ¬ writes [.ptr bd od] x := by
+        rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+        exact hdisj x hqb ⟨blkx, hb0, hne, hgk⟩
+      have hpres := kept x blkx hb0 hne hgk
+      exact (hfr.1 x (by simp [hpres]) hnot).trans hpres
+    refine ⟨fun h => absurd h (by decide), Or.inr ⟨bd, _, rfl⟩, ⟨⟨bd, od, rfl, rfl⟩, hreadD'⟩, hfr, kept'⟩
+  · -- 2. `nghttp3_downcase`
+    rcases args with _ | ⟨sArg, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
+    have hs_ty := hty _ _ (List.Mem.head _)
+    obtain ⟨n, rfl⟩ := hty sizeTy nArg (List.Mem.tail _ (List.Mem.head _))
+    have hcall : ∃ s, callState prog env m os "nghttp3_downcase" [sArg, .int .u64 n] = some s := by
+      unfold callState; rw [hpDc]; exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    rcases hpre with h0 | ⟨⟨b, off, blk0, rfl, hb, hrw, hin⟩, ⟨b2, off2, blk2, heq2, hb2, _, hinit⟩, hdisj⟩
+    · have hn0 : n = 0 := BitVec.eq_of_toNat_eq (show n.toNat = (0 : BitVec 64).toNat from h0)
+      subst hn0
+      have hwt := WPTerm.callState_of_vcFn (fn := strTU_fn_nghttp3_downcase)
+        hfDc hpDc rfl (erase_annotateCStmt (dcZeroConfig m os sArg) _)
+        (fun q hq => by
+          change q ∈ [⟨"s", .ptr u8Ty⟩, ⟨"len", sizeTy⟩] at hq
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+          rcases hq with rfl | rfl <;> rfl)
+        (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+        (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun x => (heq x).trans (h.2 x)⟩)
+        (downcase_zero_body prog m os sArg) rfl
+        (fun pv hpv => by
+          change pv ∈ [(⟨"s", .ptr u8Ty⟩, sArg), (⟨"len", sizeTy⟩, .int .u64 0)] at hpv
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+          rcases hpv with rfl | rfl
+          · exact valScalarTyped_of_valHasCTy rfl hs_ty
+          · exact ⟨0, rfl⟩)
+        ⟨rfl, rfl, rfl⟩ hcall
+      refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+      obtain ⟨rfl, hunch⟩ := hwt.post hstar
+      refine ⟨fun h => absurd h (by decide), rfl, Or.inl rfl,
+        FramePreserved.of_unchanged (fun x _ => hunch x),
+        fun x blkx hb0 hne hgk => (hunch x).trans (kept x blkx hb0 hne hgk)⟩
+    · injection heq2 with hbEq hoEq; subst hbEq hoEq
+      rw [hb, Option.some.injEq] at hb2; subst hb2
+      obtain ⟨blk5, h5m, h5sz, htbl⟩ := htbl5 m kept
+      have hne5 : b ≠ 5 := fun h5eq => by subst h5eq; exact hdisj 5 rfl h5Own
+      have hwt := WPTerm.callState_of_vcFn (fn := strTU_fn_nghttp3_downcase)
+        hfDc hpDc rfl (erase_annotateCStmt (dcConfig m os b off n blk0) _)
+        (fun q hq => by
+          change q ∈ [⟨"s", .ptr u8Ty⟩, ⟨"len", sizeTy⟩] at hq
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+          rcases hq with rfl | rfl <;> rfl)
+        (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+        (fun _ _ _ _ _ _ _ _ heq h =>
+          ⟨h.1, FramePreserved.of_blocks_eq heq h.2.1, by
+            obtain ⟨blk', hb', hrest⟩ := h.2.2
+            exact ⟨blk', (heq b).trans hb', hrest⟩⟩)
+        (downcase_body prog m os b off n blk0 blk5 hlkTbl hszU8 hszCU8 hb hrw hin hinit hne5 h5m h5sz htbl) rfl
+        (fun pv hpv => by
+          change pv ∈ [(⟨"s", .ptr u8Ty⟩, .ptr b off), (⟨"len", sizeTy⟩, .int .u64 n)] at hpv
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hpv
+          rcases hpv with rfl | rfl
+          · exact Or.inr ⟨b, off, rfl⟩
+          · exact ⟨n, rfl⟩)
+        ⟨rfl, rfl, rfl⟩ hcall
+      refine ⟨hwt.safe, hwt.terminatesSafely, fun rv m' os' hstar => ?_⟩
+      obtain ⟨rfl, hfr, blk', hb', hszEq, _, hdone⟩ := hwt.post hstar
+      have hin' : Mem.inBounds blk' off n.toNat = true := by
+        have ⟨hlo, hhi⟩ := inBounds_iff.mp hin
+        exact inBounds_iff.mpr ⟨hlo, hszEq ▸ hhi⟩
+      have hread' : Readable m' (.ptr b off) n.toNat := by
+        refine ⟨b, off, blk', rfl, hb', hin', fun j hj => ?_⟩
+        obtain ⟨bv, hbv⟩ := hinit j hj
+        exact ⟨downcaseByte bv.toNat, hdone j hj bv hbv⟩
+      have kept' : GlobalsKept os0.errnoBlk m0 m' := fun x blkx hb0 hne hgk => by
+        have hnot : ¬ writes [.ptr b off] x := by
+          rintro ⟨q, hq, hqb⟩; rw [List.mem_singleton] at hq; subst hq
+          exact hdisj x hqb ⟨blkx, hb0, hne, hgk⟩
+        have hpres := kept x blkx hb0 hne hgk
+        exact (hfr.1 x (by simp [hpres]) hnot).trans hpres
+      refine ⟨fun h => absurd h (by decide), rfl, Or.inr hread', hfr, kept'⟩
+
 end Nghttp3.Proof.Str

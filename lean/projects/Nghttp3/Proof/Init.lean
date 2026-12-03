@@ -1973,4 +1973,55 @@ theorem rcbuf_get_buf_link {gb sb str eb prog env m0 os0}
   · simp [fieldLayout?, CTy.unqual, hlkR, findStructField, rcbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp]
   · simp [fieldLayout?, CTy.unqual, hlkR, findStructField, rcbufFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
 
+theorem wave6_protos {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fnProtos "nghttp3_range_init" = some (.void, [.ptr rangeTy, u64Ty, u64Ty], false) ∧
+     prog.fnProtos "nghttp3_range_len" = some (u64Ty, [.ptr (.const_ rangeTy)], false) ∧
+     prog.fnProtos "nghttp3_range_eq" = some (.int .i32, [.ptr (.const_ rangeTy), .ptr (.const_ rangeTy)], false) ∧
+     prog.fnProtos "nghttp3_range_not_after" = some (.int .i32, [.ptr (.const_ rangeTy), .ptr (.const_ rangeTy)], false) ∧
+     prog.fnProtos "nghttp3_opl_init" = some (.void, [.ptr oplTy], false) ∧
+     prog.fnProtos "nghttp3_opl_clear" = some (.void, [.ptr oplTy], false) ∧
+     prog.fnProtos "nghttp3_opl_pop" = some (.ptr oplEntryTy, [.ptr oplTy], false) ∧
+     prog.fnProtos "nghttp3_opl_push" = some (.void, [.ptr oplTy, .ptr oplEntryTy], false) ∧
+     prog.fnProtos "nghttp3_cpymem" = some (.ptr u8Ty, [.ptr u8Ty, .ptr (.const_ u8Ty), sizeTy], false) ∧
+     prog.fnProtos "nghttp3_downcase" = some (.void, [.ptr u8Ty, sizeTy], false) ∧
+     prog.fnProtos "nghttp3_pri_eq" = some (.int .i32, [.ptr (.const_ priTy), .ptr (.const_ priTy)], false)) ∧
+    (prog.fns "nghttp3_buf_cap" = some bufTU_fn_nghttp3_buf_cap ∧
+     prog.fnProtos "nghttp3_buf_cap" = some (sizeTy, [.ptr (.const_ bufTy)], false) ∧
+     prog.fns "nghttp3_buf_offset" = some bufTU_fn_nghttp3_buf_offset ∧
+     prog.fnProtos "nghttp3_buf_offset" = some (sizeTy, [.ptr (.const_ bufTy)], false) ∧
+     prog.fns "nghttp3_vec_len_uvarint" = some vecTU_fn_nghttp3_vec_len_uvarint ∧
+     prog.fnProtos "nghttp3_vec_len_uvarint" =
+       some (.int .i32, [.ptr u64Ty, .ptr (.const_ (CTy.typedef "nghttp3_vec" (.structTy "nghttp3_vec"))), sizeTy], false) ∧
+     prog.fnProtos "nghttp3_ord_stream_id" = some (u64Ty, [.typedef "int64_t" (.int .i64)], false) ∧
+     prog.fnProtos "nghttp3_callbacks_convert_to_latest" =
+       some (.ptr (.const_ callbacksTy), [.ptr callbacksTy, .int .i32, .ptr (.const_ callbacksTy)], false) ∧
+     prog.fnProtos "nghttp3_callbacks_convert_to_old" =
+       some (.void, [.int .i32, .ptr callbacksTy, .ptr (.const_ callbacksTy)], false) ∧
+     prog.fnProtos "nghttp3_ratelim_init" = some (.void, [.ptr ratelimTy, u64sTy, u64sTy, tstampTy], false) ∧
+     prog.fnProtos "nghttp3_ratelim_drain" = some (.int .i32, [.ptr ratelimTy, u64sTy, tstampTy], false)) ∧
+    (prog.fnProtos "nghttp3_ringbuf_full" = some (.int .i32, [.ptr (.const_ ringbufTy)], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_resize" = some (.void, [.ptr ringbufTy, sizeTy], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_pop_back" = some (.void, [.ptr ringbufTy], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_pop_front" = some (.void, [.ptr ringbufTy], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_get" = some (.ptr .void, [.ptr ringbufTy, sizeTy], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_push_front" = some (.ptr .void, [.ptr ringbufTy], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_push_back" = some (.ptr .void, [.ptr ringbufTy], false) ∧
+     prog.fnProtos "nghttp3_ringbuf_free" = some (.void, [.ptr ringbufTy], false) ∧
+     prog.fns "nghttp3_mem_free" = some memTU_fn_nghttp3_mem_free ∧
+     prog.fnProtos "nghttp3_mem_free" = some (.void, [.ptr (.const_ memTy), .ptr .void], false) ∧
+     LibGlobals os0.errnoBlk m0 5) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  rename_i he
+  split at hi <;> try contradiction
+  rename_i hg0
+  split at hi <;> try contradiction
+  rename_i hg1
+  cases hi
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      ⟨tblBlock (gb 3) downcaseByte, rfl, by decide, rfl⟩⟩⟩
+
 end Nghttp3.Proof

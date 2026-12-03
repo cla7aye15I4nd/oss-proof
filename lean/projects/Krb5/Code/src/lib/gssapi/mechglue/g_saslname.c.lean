@@ -855,6 +855,8 @@ c_fn OM_uint32 gss_inquire_mech_for_saslname(OM_uint32 * minor_status, const gss
     *mech_type = ((gss_OID)0);
   if (minor_status == ((void *)0))
     return (((OM_uint32)2UL) << 24);
+  if (sasl_mech_name == ((gss_buffer_t)0) || (sasl_mech_name->length > 0 && sasl_mech_name->value == ((void *)0)))
+    return (((OM_uint32)1UL) << 24);
   status = gss_indicate_mechs(minor_status, &mechSet);
   if (status != 0)
     return status;
@@ -867,7 +869,7 @@ c_fn OM_uint32 gss_inquire_mech_for_saslname(OM_uint32 * minor_status, const gss
       if (status == 0)
         break;
     }
-    if (status == (((OM_uint32)1UL) << 16) && sasl_mech_name->length == ((sizeof(("GS2-XXXXXXXXXXX"))) - 1) && oidToSaslName(&tmpMinor, &mechSet->elements[i], mappedName) == 0 && memcmp(sasl_mech_name->value, mappedName, ((sizeof(("GS2-XXXXXXXXXXX"))) - 1)) == 0) {
+    if (mech != ((void *)0) && status == (((OM_uint32)1UL) << 16) && sasl_mech_name->length == ((sizeof(("GS2-XXXXXXXXXXX"))) - 1) && oidToSaslName(&tmpMinor, &mechSet->elements[i], mappedName) == 0 && memcmp(sasl_mech_name->value, mappedName, ((sizeof(("GS2-XXXXXXXXXXX"))) - 1)) == 0) {
       if (mech_type != ((void *)0))
         *mech_type = &mech->mech_type;
       status = 0;

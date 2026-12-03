@@ -1461,7 +1461,10 @@ c_fn int nghttp3_check_header_value(const uint8_t * value, size_t len)
   return 1;
 }
 
-c_fn int nghttp3_pri_eq(const nghttp3_pri * a, const nghttp3_pri * b) {
+c_fn int nghttp3_pri_eq(const nghttp3_pri * a, const nghttp3_pri * b)
+  requires initialized(a->urgency) && initialized(a->inc) && initialized(b->urgency) && initialized(b->inc);
+  ensures ret == ((a->urgency == b->urgency && a->inc == b->inc) ? 1 : 0);
+{
   return a->urgency == b->urgency && a->inc == b->inc;
 }
 

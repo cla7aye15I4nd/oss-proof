@@ -16,6 +16,8 @@ c_spec_pred rcbuf_decref_post [tags, m, m'] := Nghttp3.Spec.RcbufDecrefPost
 c_spec_pred rcbuf_is_static_pre [tags, m] := Nghttp3.Spec.RcbufIsStaticPre
 c_spec_pred rcbuf_is_static_post [tags, m] := Nghttp3.Spec.RcbufIsStaticPost
 c_spec_pred rcbuf_get_buf_pre [tags, m] := Nghttp3.Spec.RcbufGetBufPre
+c_spec_pred rcbuf_del_pre [tags, owned, m] := Nghttp3.Spec.RcbufDelPre
+c_spec_pred heap_free_post [m, m'] := Nghttp3.Spec.HeapFreePost
 
 c_tu_begin rcbufTU "lib/nghttp3_rcbuf.c"
 
@@ -125,7 +127,11 @@ c_fn int nghttp3_rcbuf_new2(nghttp3_rcbuf * * rcbuf_ptr, const uint8_t * src, si
   return 0;
 }
 
-c_fn void nghttp3_rcbuf_del(nghttp3_rcbuf * rcbuf) {
+c_fn void nghttp3_rcbuf_del(nghttp3_rcbuf * rcbuf)
+  requires rcbuf_del_pre(rcbuf);
+  modifies rcbuf;
+  ensures heap_free_post(rcbuf);
+{
   nghttp3_mem_free(rcbuf->mem, rcbuf);
 }
 

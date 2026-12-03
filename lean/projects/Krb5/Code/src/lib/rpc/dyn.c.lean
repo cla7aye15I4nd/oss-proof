@@ -239,8 +239,8 @@ c_fn int gssrpcint_DynDelete(DynObjectP obj, int idx) {
     }
   } else {
     if (obj->debug)
-      fprintf(stderr, "dyn: delete: copying %d bytes from %p + %d to + %d.\x0a", obj->el_size * (obj->num_el - idx - 1), obj->array, (idx + 1) * obj->el_size, idx * obj->el_size);
-    memmove(obj->array + idx * obj->el_size, obj->array + (idx + 1) * obj->el_size, (size_t)obj->el_size * (obj->num_el - idx - 1));
+      fprintf(stderr, "dyn: delete: copying %d bytes from %p + %d to + %d.\x0a", obj->el_size * (obj->num_el - idx), obj->array, (idx + 1) * obj->el_size, idx * obj->el_size);
+    memmove(obj->array + idx * obj->el_size, obj->array + (idx + 1) * obj->el_size, (size_t)obj->el_size * (obj->num_el - idx));
     if (obj->paranoid) {
       if (obj->debug)
         fprintf(stderr, "dyn: delete: zeroing %d bytes from %p + %d\x0a", obj->el_size, obj->array, obj->el_size * (obj->num_el - 1));

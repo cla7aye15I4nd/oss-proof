@@ -110,7 +110,10 @@ c_fn void nghttp3_settings_convert_to_old(int settings_version, nghttp3_settings
   settings_copy(dest, src, settings_version);
 }
 
-c_fn size_t nghttp3_settingslen_version(int settings_version) {
+c_fn size_t nghttp3_settingslen_version(int settings_version)
+  requires settings_version >= 1 && settings_version <= 4;
+  ensures ret == (settings_version == 1 ? 34 : settings_version == 2 ? 48 : settings_version == 3 ? 64 : 72);
+{
   nghttp3_settings settings;
   switch (settings_version) {
   case 4:

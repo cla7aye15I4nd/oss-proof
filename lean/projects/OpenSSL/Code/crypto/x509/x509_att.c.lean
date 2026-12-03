@@ -524,13 +524,18 @@ c_fn X509_ATTRIBUTE * X509_ATTRIBUTE_create_by_txt(X509_ATTRIBUTE * * attr, cons
 }
 
 c_fn int X509_ATTRIBUTE_set1_object(X509_ATTRIBUTE * attr, const ASN1_OBJECT * obj) {
+  ASN1_OBJECT * dup;
   if (attr == ((void *)0) || obj == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 342, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 344, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
+  if (attr->object == obj)
+    return 1;
+  if ((dup = OBJ_dup(obj)) == ((void *)0))
+    return 0;
   ASN1_OBJECT_free(attr->object);
-  attr->object = OBJ_dup(obj);
-  return attr->object != ((void *)0);
+  attr->object = dup;
+  return 1;
 }
 
 c_fn int X509_ATTRIBUTE_set1_data(X509_ATTRIBUTE * attr, int attrtype, const void * data, int len) {
@@ -538,34 +543,38 @@ c_fn int X509_ATTRIBUTE_set1_data(X509_ATTRIBUTE * attr, int attrtype, const voi
   ASN1_STRING * stmp = ((void *)0);
   int atype = 0;
   if (attr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 358, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 364, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if ((attrtype & 4096) != 0) {
     stmp = ASN1_STRING_set_by_NID(((void *)0), data, len, attrtype, OBJ_obj2nid(attr->object));
     if (stmp == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 365, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 371, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
       return 0;
     }
     atype = stmp->type;
   } else
     if (len != -1) {
+      if (attrtype < 0 || attrtype == 1 || attrtype == 5 || attrtype == 6) {
+        (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 378, __func__), ERR_set_error)((11), (122), ((void *)0));
+        goto err;
+      }
       if ((stmp = ASN1_STRING_type_new(attrtype)) == ((void *)0)) {
-        (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 371, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+        (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 382, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
         goto err;
       }
       if (attrtype == 3) {
         if (data == ((void *)0) && len > 0) {
-          (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 380, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 391, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
           goto err;
         }
         if (!ASN1_BIT_STRING_set1(stmp, data, len, 0)) {
-          (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 384, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 395, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
           goto err;
         }
       } else
         if (!ossl_asn1_string_set1_data(stmp, data, len)) {
-          (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 388, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+          (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 399, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
           goto err;
         }
       atype = attrtype;
@@ -575,12 +584,12 @@ c_fn int X509_ATTRIBUTE_set1_data(X509_ATTRIBUTE * attr, int attrtype, const voi
     return 1;
   }
   if ((ttmp = ASN1_TYPE_new()) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 403, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 414, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (len == -1 && (attrtype & 4096) == 0) {
     if (!ASN1_TYPE_set1(ttmp, attrtype, data)) {
-      (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 408, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 419, __func__), ERR_set_error)((11), ((13 | (2 << 18L))), ((void *)0));
       goto err;
     }
   } else {
@@ -588,7 +597,7 @@ c_fn int X509_ATTRIBUTE_set1_data(X509_ATTRIBUTE * attr, int attrtype, const voi
     stmp = ((void *)0);
   }
   if (!OPENSSL_sk_push(ossl_check_ASN1_TYPE_sk_type(attr->set), ossl_check_ASN1_TYPE_type(ttmp))) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 416, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 427, __func__), ERR_set_error)((11), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   return 1;
@@ -606,7 +615,7 @@ c_fn int X509_ATTRIBUTE_count(const X509_ATTRIBUTE * attr) {
 
 c_fn const ASN1_OBJECT * X509_ATTRIBUTE_get0_object(const X509_ATTRIBUTE * attr) {
   if (attr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 436, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 447, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   return attr->object;
@@ -617,7 +626,7 @@ c_fn const void * X509_ATTRIBUTE_get0_data(const X509_ATTRIBUTE * attr, int idx,
   if (ttmp == ((void *)0))
     return ((void *)0);
   if (atrtype == 1 || atrtype == 5 || atrtype != ASN1_TYPE_get(ttmp)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 452, __func__), ERR_set_error)((11), (122), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 463, __func__), ERR_set_error)((11), (122), ((void *)0));
     return ((void *)0);
   }
   return ttmp->value.ptr;
@@ -625,7 +634,7 @@ c_fn const void * X509_ATTRIBUTE_get0_data(const X509_ATTRIBUTE * attr, int idx,
 
 c_fn const ASN1_TYPE * X509_ATTRIBUTE_get0_type(const X509_ATTRIBUTE * attr, int idx) {
   if (attr == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 461, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("crypto/x509/x509_att.c", 472, __func__), ERR_set_error)((11), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return ((void *)0);
   }
   return ((ASN1_TYPE *)OPENSSL_sk_value(ossl_check_const_ASN1_TYPE_sk_type(attr->set), (idx)));

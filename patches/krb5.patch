@@ -1,7 +1,7 @@
-From fe4cf26f8c3ffdf19c70074dde25ba21a6d01ed9 Mon Sep 17 00:00:00 2001
+From 6ce2366a4176667a8955af38bf17bbdbeaf9780b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:14:15 -0800
-Subject: [PATCH 01/18] libkrad/attrset: fix size_t underflow heap overflow in
+Subject: [PATCH 01/22] libkrad/attrset: fix size_t underflow heap overflow in
  append_attr and short attribute underflow in kr_attrset_decode
 
 In append_attr(), the capacity check (attrlen > MAX_ATTRSETSIZE - *i - 2)
@@ -51,10 +51,10 @@ index d52622f..daedac9 100644
 2.53.0
 
 
-From 56f2a74f7a63388949e72f450058797320e5bdeb Mon Sep 17 00:00:00 2001
+From 54bd2b3a94fe5fe342df89bfcd3862bd80602f6a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:14:41 -0800
-Subject: [PATCH 02/18] libkdb5: fix heap buffer over-reads and uint16
+Subject: [PATCH 02/22] libkdb5: fix heap buffer over-reads and uint16
  wraparound writes in mkey_aux and actkvno helpers
 
 In krb5_dbe_lookup_mkey_aux(), the 2-byte version was decoded before checking
@@ -194,10 +194,10 @@ index 91638b5..80a6ec3 100644
 2.53.0
 
 
-From cf776b73e14d6c22085c2b149e0ece1f2e5e4fe1 Mon Sep 17 00:00:00 2001
+From 25a200532764d6b09b894e65200c361593edba4f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:15:08 -0800
-Subject: [PATCH 03/18] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
+Subject: [PATCH 03/22] libgssapi_krb5: fix MACHINE_UID_NAME OOB read in
  import_name and NULL deref, dangling pointer, and error leaks in
  gss_import_sec_context
 
@@ -313,72 +313,19 @@ index 0c18f37..6d2c03d 100644
 2.53.0
 
 
-From 815ed205cf2ab2bb3005efbfa9e50ec08fdd5462 Mon Sep 17 00:00:00 2001
+From 74e43bb404a072f3bcacc403fd6445ee3c211a0c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 17:15:27 -0800
-Subject: [PATCH 04/18] libgssapi/generic: fix signed shift UB in
- g_display_major_status and generic_gss_oid_decompose
+Date: Thu, 3 Dec 2026 01:05:57 -0800
+Subject: [PATCH 04/22] libgssapi/generic: fix signed shift UB in
+ generic_gss_oid_decompose and infinite loop in generic_gss_oid_compose
 
-In g_display_major_status(), LSBMASK(*message_context - 3) shifted signed int 1
-left without checking *message_context - 3 < 32, triggering signed shift
-overflow on *message_context == 34 and shift-exponent >= 32 UB for larger
-values (confirmed by Clang UBSan).
+In generic_gss_oid_decompose(), (*suffix << 7) shifted signed int into or past the sign bit on 5-byte DER OID suffixes (reachable via gss_inquire_sec_context_by_oid() with prefix-matched OIDs). In generic_gss_oid_compose(), negative suffix values looped forever under arithmetic right shift (reachable via gsskrb5_extract_authz_data_from_sec_context() with negative ad_type or gss_krb5_export_lucid_sec_context() with version >= 0x80000000).
 
-In generic_gss_oid_decompose(), (*suffix << 7) shifted signed int into or past
-the sign bit on 5-byte OID suffixes (confirmed by Clang UBSan), and
-generic_gss_oid_compose() looped forever on negative suffix values.
-
-Use unsigned OM_uint32 shifts and guard *message_context - 3 >= 32 in
-disp_major_status.c, reject negative suffix in generic_gss_oid_compose(), and
-accumulate in unsigned int with an INT_MAX overflow check in
-generic_gss_oid_decompose().
+Reject negative suffix in generic_gss_oid_compose() and accumulate in unsigned int with an INT_MAX overflow check in generic_gss_oid_decompose().
 ---
- src/lib/gssapi/generic/disp_major_status.c | 15 ++++++++++-----
- src/lib/gssapi/generic/oid_ops.c           | 11 +++++++++--
- 2 files changed, 19 insertions(+), 7 deletions(-)
+ src/lib/gssapi/generic/oid_ops.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
 
-diff --git a/src/lib/gssapi/generic/disp_major_status.c b/src/lib/gssapi/generic/disp_major_status.c
-index 848af8f..a2fe888 100644
---- a/src/lib/gssapi/generic/disp_major_status.c
-+++ b/src/lib/gssapi/generic/disp_major_status.c
-@@ -95,10 +95,10 @@ static const char * const sinfo_string[] = {
- static const char * const sinfo_code = N_("supplementary info code");
- 
- #define LSBGET(x) ((((x)^((x)-1))+1)>>1)
--#define LSBMASK(n) ((1<<(n))^((1<<(n))-1))
-+#define LSBMASK(n) ((((OM_uint32)1<<(n))^(((OM_uint32)1<<(n))-1)))
- 
- #define GSS_SINFO_STR(x)                                                \
--    ((((1<<(x)) < GSS_S_CONTINUE_NEEDED) || ((1<<(x)) > GSS_S_UNSEQ_TOKEN)) ? \
-+    (((x) >= 32 || (((OM_uint32)1<<(x)) < GSS_S_CONTINUE_NEEDED) || (((OM_uint32)1<<(x)) > GSS_S_UNSEQ_TOKEN)) ? \
-      /**/NULL:sinfo_string[(x)])
- 
- /**/
-@@ -184,7 +184,7 @@ display_bit(OM_uint32 *minor_status, OM_uint32 code,
-             return(GSS_S_FAILURE);
-         }
-     } else {
--        if (! display_unknown(_(sinfo_code), 1<<code, status_string)) {
-+        if (! display_unknown(_(sinfo_code), ((OM_uint32)1)<<code, status_string)) {
-             *minor_status = ENOMEM;
-             return(GSS_S_FAILURE);
-         }
-@@ -270,8 +270,13 @@ g_display_major_status(OM_uint32 *minor_status, OM_uint32 status_value,
-     tmp = GSS_SUPPLEMENTARY_INFO_FIELD(status_value);
-     /* mask off the bits which have been done */
-     if (*message_context > 2) {
--        tmp &= ~LSBMASK(*message_context-3);
--        status_value &= ~LSBMASK(*message_context-3);
-+        if (*message_context - 3 >= 32) {
-+            tmp = 0;
-+            status_value = 0;
-+        } else {
-+            tmp &= ~LSBMASK(*message_context-3);
-+            status_value &= ~LSBMASK(*message_context-3);
-+        }
-     }
- 
-     if (!tmp) {
 diff --git a/src/lib/gssapi/generic/oid_ops.c b/src/lib/gssapi/generic/oid_ops.c
 index 0d65a95..5e945d1 100644
 --- a/src/lib/gssapi/generic/oid_ops.c
@@ -429,58 +376,21 @@ index 0d65a95..5e945d1 100644
 2.53.0
 
 
-From df6d9e87f98428a847989da0156d7a3091cf3b7b Mon Sep 17 00:00:00 2001
+From 52e675e24e0dedad9a59bdb2d8c0e95580fc8f4f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 17:15:44 -0800
-Subject: [PATCH 05/18] libgssrpc: fix 1-element heap over-read in DynDelete,
- shift/negation UB in svcauth_gss_check_call, and incompatible fn-ptr call in
- gssrpc__svcauth_gss
+Date: Thu, 3 Dec 2026 01:05:57 -0800
+Subject: [PATCH 05/22] libgssrpc: fix shift/negation UB in
+ svcauth_gss_check_call and incompatible fn-ptr call in gssrpc__svcauth_gss
 
-In DynDelete(), deleting an element at idx < num_el - 1 shifted
-el_size * (num_el - idx) bytes instead of el_size * (num_el - idx - 1) bytes
-from idx + 1 to idx, reading one element past the end of obj->array whenever
-num_el == size (confirmed by Clang ASan as a heap-buffer-overflow READ).
+In svcauth_gss_check_call(), checking the replay window evaluated (1 << offset) in signed int for offset == 31 (< gd->win == 32), triggering signed shift overflow. When gc_seq > seqlast, evaluating (0 - offset) overflows signed int for gc_seq == MAXSEQ (0x80000000) and gd->seqmask <<= (0 - offset) triggers shift-exponent >= 32 UB (failing to clear the replay bitmap on x86-64 when the jump is a multiple of 32).
 
-In svcauth_gss_check_call(), checking the replay window evaluated (1 << offset)
-in signed int for offset == 31 (< gd->win == 32), triggering signed shift
-overflow (confirmed by Clang UBSan). When gc_seq > seqlast, evaluating
-(0 - offset) overflows signed int for gc_seq == MAXSEQ (0x80000000) and
-gd->seqmask <<= (0 - offset) triggers shift-exponent >= 32 UB (failing to clear
-the replay bitmap on x86-64 when the jump is a multiple of 32).
+In gssrpc__svcauth_gss(), freeing gc via xdr_free((xdrproc_t)xdr_rpc_gss_cred, gc) invoked xdr_rpc_gss_cred(XDR *, struct rpc_gss_cred *) through an incompatible function pointer type bool_t (*)(XDR *, void *) on every incoming RPCSEC_GSS request (confirmed by Clang UBSan function-type-mismatch via svcudp_create/svc_getreqset).
 
-In gssrpc__svcauth_gss(), freeing gc via xdr_free((xdrproc_t)xdr_rpc_gss_cred, gc)
-invoked xdr_rpc_gss_cred(XDR *, struct rpc_gss_cred *) through an incompatible
-function pointer type int (*)(XDR *, void *) (confirmed by Clang UBSan
-function-type-mismatch).
-
-Shift only (num_el - idx - 1) elements in DynDelete(), use unsigned offset
-arithmetic with (uint32_t)1 << offset and an explicit >= 32 clear in
-svcauth_gss_check_call(), and call xdr_rpc_gss_cred(&xdrs, gc) directly with
-xdrs.x_op = XDR_FREE.
+Use unsigned offset arithmetic with (uint32_t)1 << offset and an explicit >= 32 clear in svcauth_gss_check_call(), and call xdr_rpc_gss_cred(&xdrs, gc) directly with xdrs.x_op = XDR_FREE.
 ---
- src/lib/rpc/dyn.c          |  4 ++--
  src/lib/rpc/svc_auth_gss.c | 29 +++++++++++++++++++----------
- 2 files changed, 21 insertions(+), 12 deletions(-)
+ 1 file changed, 19 insertions(+), 10 deletions(-)
 
-diff --git a/src/lib/rpc/dyn.c b/src/lib/rpc/dyn.c
-index a505f34..6b0af7a 100644
---- a/src/lib/rpc/dyn.c
-+++ b/src/lib/rpc/dyn.c
-@@ -183,12 +183,12 @@ DynDelete(DynObjectP obj, int idx)
- 	  if (obj->debug)
- 	       fprintf(stderr,
- 		       "dyn: delete: copying %d bytes from %p + %d to + %d.\n",
--		       obj->el_size*(obj->num_el - idx), obj->array,
-+		       obj->el_size*(obj->num_el - idx - 1), obj->array,
- 		       (idx+1)*obj->el_size, idx*obj->el_size);
- 
- 	  memmove(obj->array + idx*obj->el_size,
- 		  obj->array + (idx+1)*obj->el_size,
--		  (size_t) obj->el_size*(obj->num_el - idx));
-+		  (size_t) obj->el_size*(obj->num_el - idx - 1));
- 	  if (obj->paranoid) {
- 	       if (obj->debug)
- 		    fprintf(stderr,
 diff --git a/src/lib/rpc/svc_auth_gss.c b/src/lib/rpc/svc_auth_gss.c
 index 977c219..7a89bec 100644
 --- a/src/lib/rpc/svc_auth_gss.c
@@ -547,31 +457,21 @@ index 977c219..7a89bec 100644
 2.53.0
 
 
-From f167346ee4dedd5af3ad8ce38295145592b40dec Mon Sep 17 00:00:00 2001
+From f150d7316abe380ca1e668addc7c8bdfe29bcc85 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 17:15:59 -0800
-Subject: [PATCH 06/18] libkrb5/profile: fix caller buffer leak in
+Date: Thu, 3 Dec 2026 01:05:57 -0800
+Subject: [PATCH 06/22] libkrb5/profile: fix caller buffer leak in
  krb5_unparse_name_ext and NULL deref in profile_flush_to_buffer
 
-In k5_unparse_name(), the buffer reuse branch for krb5_unparse_name_ext() and
-krb5_unparse_name_flags_ext() tested if (*name && (*size < totalsize)) and
-allocated a brand-new buffer in the else branch even when *name was non-NULL
-and already large enough (*size >= totalsize), unconditionally overwriting and
-leaking the caller's existing buffer (confirmed by Clang LSan). In addition, a
-failed realloc() lost the original pointer without freeing it.
+In k5_unparse_name(), the buffer reuse branch for krb5_unparse_name_ext() and krb5_unparse_name_flags_ext() tested if (*name && (*size < totalsize)) and allocated a brand-new buffer in the else branch even when *name was non-NULL and already large enough (*size >= totalsize), unconditionally overwriting and leaking the caller's existing buffer. In addition, a failed realloc() lost the original pointer without freeing it.
 
-In profile_flush_to_buffer(), neither profile/magic nor profile->first_file
-was checked before dereferencing profile->first_file->data, causing an
-immediate NULL pointer dereference on any empty profile created by
-profile_init(NULL, &prof) (confirmed by Clang UBSan).
+In profile_flush_to_buffer(), profile->first_file was dereferenced without checking for NULL, causing an immediate NULL pointer dereference on any valid empty profile created by profile_init(NULL, &prof) (confirmed by Clang UBSan).
 
-Reuse *name when *size >= totalsize and free old *name on realloc() failure in
-k5_unparse_name(), and validate profile, buf, and profile->first_file in
-profile_flush_to_buffer().
+Reuse *name when *size >= totalsize and free old *name on realloc() failure in k5_unparse_name(), and return an empty buffer when profile->first_file is NULL in profile_flush_to_buffer().
 ---
  src/lib/krb5/krb/unparse.c   | 13 +++++++++++--
- src/util/profile/prof_init.c |  8 ++++++++
- 2 files changed, 19 insertions(+), 2 deletions(-)
+ src/util/profile/prof_init.c |  4 ++++
+ 2 files changed, 15 insertions(+), 2 deletions(-)
 
 diff --git a/src/lib/krb5/krb/unparse.c b/src/lib/krb5/krb/unparse.c
 index 76b1894..65e9b9e 100644
@@ -598,17 +498,11 @@ index 76b1894..65e9b9e 100644
              *name = malloc(totalsize);
          }
 diff --git a/src/util/profile/prof_init.c b/src/util/profile/prof_init.c
-index 54ae6e3..dc61584 100644
+index 54ae6e3..8569022 100644
 --- a/src/util/profile/prof_init.c
 +++ b/src/util/profile/prof_init.c
-@@ -458,8 +458,16 @@ profile_flush_to_file(profile_t profile, const_profile_filespec_t outfile)
- errcode_t KRB5_CALLCONV
- profile_flush_to_buffer(profile_t profile, char **buf)
+@@ -460,6 +460,10 @@ profile_flush_to_buffer(profile_t profile, char **buf)
  {
-+    if (!profile || profile->magic != PROF_MAGIC_PROFILE)
-+        return PROF_MAGIC_PROFILE;
-+    if (!buf)
-+        return EINVAL;
      if (profile->vt)
          return PROF_UNSUPPORTED;
 +    if (!profile->first_file) {
@@ -622,10 +516,10 @@ index 54ae6e3..dc61584 100644
 2.53.0
 
 
-From 3dc26199b264f051914628a06adfd052b5a1ccf3 Mon Sep 17 00:00:00 2001
+From 3d2ac669737dad7df1b350916ad20e825c1e6564 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:34:32 -0800
-Subject: [PATCH 07/18] libgssapi_krb5/import_cred: fix JSON type-confusion
+Subject: [PATCH 07/22] libgssapi_krb5/import_cred: fix JSON type-confusion
  heap OOB read and NULL principal derefs
 
 In krb5_gss_import_cred(), array element 1 was passed directly to json_to_kgcred() without verifying K5_JSON_TID_ARRAY, causing an 8-byte heap-buffer-overflow READ in k5_json_array_length() on tokens such as ["K5C1", null] (confirmed by Clang ASan).
@@ -705,10 +599,10 @@ index 0bea5e6..4e2785f 100644
 2.53.0
 
 
-From 6f325f237cc8f196eacf1f7ed090e92a8c71fbe2 Mon Sep 17 00:00:00 2001
+From 1312c75f37c2727bb649f651ee0863e536cb8386 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:34:52 -0800
-Subject: [PATCH 08/18] libgssapi_krb5/k5unsealiov: fix NULL key deref and OOB
+Subject: [PATCH 08/22] libgssapi_krb5/k5unsealiov: fix NULL key deref and OOB
  trailer pointer in kg_unseal_stream_iov
 
 In kg_unseal_stream_iov(), handling RFC 1964 token types (KG_TOK_WRAP_MSG, KG_TOK_MIC_MSG, KG_TOK_DEL_CTX) dereferenced ctx->enc->keyblock.enctype without checking ctx->enc == NULL || ctx->seq == NULL. Modern CFX (AES/Camellia) GSS contexts leave ctx->enc and ctx->seq NULL, so passing an RFC 1964 STREAM token to gss_unwrap_iov() triggered an immediate NULL pointer dereference (confirmed by Clang UBSan).
@@ -781,10 +675,10 @@ index de79f30..25738c9 100644
 2.53.0
 
 
-From 9823e2b6966360cc1ba45445cfb59aeb186d9658 Mon Sep 17 00:00:00 2001
+From c8e6ac7131393d8ea19a2dfc043f756000cd6390 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:36:07 -0800
-Subject: [PATCH 09/18] libkrb5/authdata: fix heap OOB read in mspac_attr2type
+Subject: [PATCH 09/22] libkrb5/authdata: fix heap OOB read in mspac_attr2type
  and context leak in k5_internalize_authdata_context
 
 In mspac_attr2type(), length-delimited krb5_data attributes beginning with "urn:mspac:" were passed directly to strtoul() without NUL-termination or length bounds, causing a heap-buffer-overflow READ on non-NUL-terminated buffers (confirmed by Clang ASan via krb5_authdata_set_attribute()).
@@ -849,10 +743,10 @@ index 35b55f3..59cbf2e 100644
 2.53.0
 
 
-From a4984c4466bf408be16fadb9ff36ed8b492b0cc3 Mon Sep 17 00:00:00 2001
+From 00bb77fa9bcb7fd578213a3dfaf6ee8d2d843b1b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:36:07 -0800
-Subject: [PATCH 10/18] libkrb5/preauth_otp: fix error-path leak in
+Subject: [PATCH 10/22] libkrb5/preauth_otp: fix error-path leak in
  codec_decode_challenge and uninit free in codec_decode_answer
 
 In codec_decode_challenge(), chl->service was allocated via strdup() before decoding tokenInfo, and the error cleanup path freed chl->tokeninfo and chl without freeing chl->service (confirmed by Clang LSan via krb5_responder_otp_get_challenge()).
@@ -901,10 +795,10 @@ index 5b734a3..4ef163f 100644
 2.53.0
 
 
-From b5187d991030e2204d0a7fa1317cdf959dc75562 Mon Sep 17 00:00:00 2001
+From 849f9c2725e72822eb7b204c88a73af098e5db23 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:36:27 -0800
-Subject: [PATCH 11/18] libgssrpc: fix 3-arg incompatible fn-ptr call UB in
+Subject: [PATCH 11/22] libgssrpc: fix 3-arg incompatible fn-ptr call UB in
  xdr_rpc_gss_unwrap_data and error-path leaks in xdr_callmsg
 
 In xdr_rpc_gss_unwrap_data(), six calls to xdr_free((xdrproc_t)xdr_rpc_gss_buf, ...) invoked the 3-argument function xdr_rpc_gss_buf(XDR *, gss_buffer_t, u_int) through a 2-argument xdrproc_t function pointer, violating C99 6.3.2.3/8 and passing an uninitialized third argument (confirmed by Clang UBSan function-type-mismatch).
@@ -1072,67 +966,10 @@ index 27d298f..4d8f9e2 100644
 2.53.0
 
 
-From 6368d41e4c969f60685edf06992422a3a2444bbf Mon Sep 17 00:00:00 2001
-From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 21:36:27 -0800
-Subject: [PATCH 12/18] libkadm5: fix shift-exponent UB in
- krb5_flagnum_to_string and incompatible fn-ptr call UB in xdr_krb5_tl_data
-
-In krb5_flagnum_to_string(), 1UL << flagnum had no bounds check on flagnum, triggering negative and out-of-range shift-exponent UB for flagnum < 0 or flagnum >= 64 (confirmed by Clang UBSan).
-
-In xdr_krb5_tl_data(), the decode_fail cleanup path invoked xdr_krb5_tl_data(XDR *, krb5_tl_data **) through xdr_free((xdrproc_t)...) with incompatible parameter type void * (confirmed by Clang UBSan function-type-mismatch).
-
-Reject flagnum < 0 || flagnum >= 32 with EINVAL in krb5_flagnum_to_string(), and invoke xdr_krb5_tl_data() directly with XDR_FREE in xdr_krb5_tl_data().
----
- src/lib/kadm5/kadm_rpc_xdr.c | 6 ++++--
- src/lib/kadm5/str_conv.c     | 2 ++
- 2 files changed, 6 insertions(+), 2 deletions(-)
-
-diff --git a/src/lib/kadm5/kadm_rpc_xdr.c b/src/lib/kadm5/kadm_rpc_xdr.c
-index 7fe66c4..af8ce1f 100644
---- a/src/lib/kadm5/kadm_rpc_xdr.c
-+++ b/src/lib/kadm5/kadm_rpc_xdr.c
-@@ -305,6 +305,7 @@ bool_t xdr_krb5_tl_data(XDR *xdrs, krb5_tl_data **tl_data_head)
-      krb5_tl_data *tl = NULL, *tl2 = NULL;
-      bool_t more;
-      unsigned int len;
-+     XDR fxdrs;
- 
-      switch (xdrs->x_op) {
-      case XDR_FREE:
-@@ -366,8 +367,9 @@ bool_t xdr_krb5_tl_data(XDR *xdrs, krb5_tl_data **tl_data_head)
-      return TRUE;
- 
- decode_fail:
--     xdr_free((xdrproc_t)xdr_krb5_tl_data, &tl);
--     xdr_free((xdrproc_t)xdr_krb5_tl_data, &tl2);
-+     fxdrs.x_op = XDR_FREE;
-+     (void)xdr_krb5_tl_data(&fxdrs, &tl);
-+     (void)xdr_krb5_tl_data(&fxdrs, &tl2);
-      return FALSE;
- }
- 
-diff --git a/src/lib/kadm5/str_conv.c b/src/lib/kadm5/str_conv.c
-index f2fae83..c493be1 100644
---- a/src/lib/kadm5/str_conv.c
-+++ b/src/lib/kadm5/str_conv.c
-@@ -207,6 +207,8 @@ krb5_flagnum_to_string(int flagnum, char **outstr)
-     const char *s = NULL;
- 
-     *outstr = NULL;
-+    if (flagnum < 0 || flagnum >= 32)
-+        return EINVAL;
-     if ((unsigned int)flagnum < NOUTFLAGS)
-         s = outflags[flagnum];
-     if (s == NULL) {
--- 
-2.53.0
-
-
-From 5b11e03c33849c01cb69f740cdc1e75a9c7800c5 Mon Sep 17 00:00:00 2001
+From d679432d2c0e00aa41836fb9e5e646d9b1ebe658 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 13/18] libkrb5support/json: fix heap-use-after-free in
+Subject: [PATCH 12/22] libkrb5support/json: fix heap-use-after-free in
  k5_json_array_set and k5_json_object_set
 
 In k5_json_array_set() and k5_json_object_set(), k5_json_release() was called
@@ -1191,10 +1028,10 @@ index efd6a2d..b507522 100644
 2.53.0
 
 
-From 9e473306a1463fe1cab1f2ca6b167c7287ce6b69 Mon Sep 17 00:00:00 2001
+From 90de0be514322c3d3f1ce732610662709a8176e4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 14/18] libkrb5/ccache: fix stack-buffer-underflow read in
+Subject: [PATCH 13/22] libkrb5/ccache: fix stack-buffer-underflow read in
  read_primary_file
 
 In read_primary_file(), fgets(buf, sizeof(buf), fp) succeeds when the DIR
@@ -1225,58 +1062,22 @@ index 1da40b5..7bcef4e 100644
 2.53.0
 
 
-From d1502eeedf9f6b73f2e4e8a197e514057e3e8e1f Mon Sep 17 00:00:00 2001
+From 874176fb67bbfcc72c70cec0538c77851ab77db3 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 15/18] libkrb5/asn.1: fix NULL buffer deref in encoders and
- error-path leak in decode_atype_to_ptr
+Date: Thu, 3 Dec 2026 01:05:57 -0800
+Subject: [PATCH 14/22] libkrb5/asn.1: fix error-path leak in
+ decode_atype_to_ptr
 
-k5_asn1_encode_bytestring() checked (len > 0 && val == NULL) instead of also
-checking *val == NULL, allowing a caller-supplied krb5_data with non-zero
-length and NULL data pointer to reach insert_bytes()/k5memcpy() with a NULL
-source pointer (confirmed by Clang UBSan null-pointer-passed-as-argument-2
-to memcpy via encode_krb5_priv). Apply the same (val == NULL || *val == NULL)
-guard in k5_asn1_encode_bitstring() and split_der().
-
-In decode_atype_to_ptr(), when null_terminate() fails after
-decode_sequence_of(), free_sequence_of() frees element contents without
-freeing the outer sequence array ptr; add free(ptr) before returning ret.
+In decode_atype_to_ptr(), when null_terminate() fails after decode_sequence_of(), free_sequence_of() frees element contents without freeing the outer sequence array ptr; add free(ptr) before returning ret.
 ---
- src/lib/krb5/asn.1/asn1_encode.c | 7 ++++++-
- 1 file changed, 6 insertions(+), 1 deletion(-)
+ src/lib/krb5/asn.1/asn1_encode.c | 1 +
+ 1 file changed, 1 insertion(+)
 
 diff --git a/src/lib/krb5/asn.1/asn1_encode.c b/src/lib/krb5/asn.1/asn1_encode.c
-index 6336d86..015e323 100644
+index 6336d86..c9cb1f9 100644
 --- a/src/lib/krb5/asn.1/asn1_encode.c
 +++ b/src/lib/krb5/asn.1/asn1_encode.c
-@@ -103,7 +103,7 @@ k5_asn1_encode_uint(asn1buf *buf, uintmax_t val)
- krb5_error_code
- k5_asn1_encode_bytestring(asn1buf *buf, uint8_t *const *val, size_t len)
- {
--    if (len > 0 && val == NULL)
-+    if (len > 0 && (val == NULL || *val == NULL))
-         return ASN1_MISSING_FIELD;
-     insert_bytes(buf, *val, len);
-     return 0;
-@@ -164,6 +164,8 @@ k5_asn1_encode_generaltime(asn1buf *buf, time_t val)
- krb5_error_code
- k5_asn1_encode_bitstring(asn1buf *buf, uint8_t *const *val, size_t len)
- {
-+    if (len > 0 && (val == NULL || *val == NULL))
-+        return ASN1_MISSING_FIELD;
-     insert_bytes(buf, *val, len);
-     insert_byte(buf, 0);
-     return 0;
-@@ -617,6 +619,8 @@ split_der(asn1buf *buf, uint8_t *const *der, size_t len, taginfo *tag_out)
-     const uint8_t *contents, *remainder;
-     size_t clen, rlen;
- 
-+    if (len > 0 && (der == NULL || *der == NULL))
-+        return ASN1_MISSING_FIELD;
-     ret = get_tag(*der, len, tag_out, &contents, &clen, &remainder, &rlen);
-     if (ret)
-         return ret;
-@@ -1351,6 +1355,7 @@ decode_atype_to_ptr(const taginfo *t, const uint8_t *asn1, size_t len,
+@@ -1351,6 +1351,7 @@ decode_atype_to_ptr(const taginfo *t, const uint8_t *asn1, size_t len,
          ret = null_terminate(a->tinfo, ptr, count, &ptr);
          if (ret) {
              free_sequence_of(a->tinfo, ptr, count);
@@ -1288,110 +1089,21 @@ index 6336d86..015e323 100644
 2.53.0
 
 
-From 16ecf7c7ca7475e2d9576aaeb66c9b9e95235e2e Mon Sep 17 00:00:00 2001
+From 61fba69b2c3563a26d51bcb3c64dd8dc6eb8efe4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 16/18] libkrb5/krb: fix NULL key/authentp derefs and
- uninitialized valid flag in priv/safe/rep
+Date: Thu, 3 Dec 2026 01:05:57 -0800
+Subject: [PATCH 15/22] libkrb5/krb: initialize valid flag and check verify
+ error in read_krbsafe
 
-krb5_mk_priv(), krb5_mk_safe(), krb5_rd_priv(), krb5_rd_safe(),
-krb5_rd_rep(), and krb5_rd_rep_dce() dereferenced auth_context key pointers
-without checking for NULL when called on an unkeyed auth_context, and
-krb5_rd_rep() dereferenced auth_context->authentp without checking for NULL
-(all confirmed by Clang UBSan member-access-within-null-pointer).
+In read_krbsafe() (rd_safe.c), krb5_k_verify_checksum() returns an error without setting *valid when an untrusted KRB-SAFE message carries an incompatible keyed checksum type (e.g., AES128 checksum against an AES256 session key). Checking !valid without first checking ret read an uninitialized stack boolean.
 
-Additionally, in read_krbsafe() (rd_safe.c), initialize valid = FALSE and
-propagate errors returned by krb5_k_verify_checksum() before testing !valid
-to prevent reading an uninitialized stack boolean on checksum verification
-errors.
-
-Return EINVAL when the required key is NULL and KRB5_MUTUAL_FAILED when
-auth_context->authentp is NULL.
+Initialize valid = FALSE and propagate errors returned by krb5_k_verify_checksum() before testing !valid.
 ---
- src/lib/krb5/krb/mk_priv.c | 4 ++++
- src/lib/krb5/krb/mk_safe.c | 4 ++++
- src/lib/krb5/krb/rd_priv.c | 2 ++
- src/lib/krb5/krb/rd_rep.c  | 7 ++++++-
- src/lib/krb5/krb/rd_safe.c | 8 +++++++-
- 5 files changed, 23 insertions(+), 2 deletions(-)
+ src/lib/krb5/krb/rd_safe.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
 
-diff --git a/src/lib/krb5/krb/mk_priv.c b/src/lib/krb5/krb/mk_priv.c
-index b537a2c..726cecc 100644
---- a/src/lib/krb5/krb/mk_priv.c
-+++ b/src/lib/krb5/krb/mk_priv.c
-@@ -131,6 +131,10 @@ krb5_mk_priv(krb5_context context, krb5_auth_context authcon,
-         goto cleanup;
- 
-     key = (authcon->send_subkey != NULL) ? authcon->send_subkey : authcon->key;
-+    if (key == NULL) {
-+        ret = EINVAL;
-+        goto cleanup;
-+    }
-     ret = create_krbpriv(context, userdata, key, &rdata, local_addr,
-                          remote_addr, &authcon->cstate, &der_krbpriv, &enc);
-     if (ret)
-diff --git a/src/lib/krb5/krb/mk_safe.c b/src/lib/krb5/krb/mk_safe.c
-index 151a06e..4b93ec1 100644
---- a/src/lib/krb5/krb/mk_safe.c
-+++ b/src/lib/krb5/krb/mk_safe.c
-@@ -149,6 +149,10 @@ krb5_mk_safe(krb5_context context, krb5_auth_context authcon,
-         goto cleanup;
- 
-     key = (authcon->send_subkey != NULL) ? authcon->send_subkey : authcon->key;
-+    if (key == NULL) {
-+        ret = EINVAL;
-+        goto cleanup;
-+    }
-     sumtype = safe_cksumtype(context, authcon, key->keyblock.enctype);
-     ret = create_krbsafe(context, userdata, key, &rdata, local_addr,
-                          remote_addr, sumtype, &der_krbsafe, &cksum);
-diff --git a/src/lib/krb5/krb/rd_priv.c b/src/lib/krb5/krb/rd_priv.c
-index 29a9746..10a55a5 100644
---- a/src/lib/krb5/krb/rd_priv.c
-+++ b/src/lib/krb5/krb/rd_priv.c
-@@ -116,6 +116,8 @@ krb5_rd_priv(krb5_context context, krb5_auth_context authcon,
-         return KRB5_RC_REQUIRED;
- 
-     key = (authcon->recv_subkey != NULL) ? authcon->recv_subkey : authcon->key;
-+    if (key == NULL)
-+        return EINVAL;
-     memset(&rdata, 0, sizeof(rdata));
-     ret = read_krbpriv(context, authcon, inbuf, key, &rdata, &userdata, &enc);
-     if (ret)
-diff --git a/src/lib/krb5/krb/rd_rep.c b/src/lib/krb5/krb/rd_rep.c
-index 1ace4ca..898ce95 100644
---- a/src/lib/krb5/krb/rd_rep.c
-+++ b/src/lib/krb5/krb/rd_rep.c
-@@ -78,6 +78,8 @@ krb5_rd_rep(krb5_context context, krb5_auth_context auth_context,
- 
-     if (!krb5_is_ap_rep(inbuf))
-         return KRB5KRB_AP_ERR_MSG_TYPE;
-+    if (auth_context->key == NULL)
-+        return EINVAL;
- 
-     /* Decode inbuf. */
-     retval = decode_krb5_ap_rep(inbuf, &reply);
-@@ -104,7 +106,8 @@ krb5_rd_rep(krb5_context context, krb5_auth_context auth_context,
-         goto clean_scratch;
- 
-     /* Check reply fields. */
--    if ((enc->ctime != auth_context->authentp->ctime)
-+    if (auth_context->authentp == NULL ||
-+        (enc->ctime != auth_context->authentp->ctime)
-         || (enc->cusec != auth_context->authentp->cusec)) {
-         retval = KRB5_MUTUAL_FAILED;
-         goto clean_scratch;
-@@ -155,6 +158,8 @@ krb5_rd_rep_dce(krb5_context context, krb5_auth_context auth_context,
- 
-     if (!krb5_is_ap_rep(inbuf))
-         return KRB5KRB_AP_ERR_MSG_TYPE;
-+    if (auth_context->key == NULL)
-+        return EINVAL;
- 
-     /* decode it */
- 
 diff --git a/src/lib/krb5/krb/rd_safe.c b/src/lib/krb5/krb/rd_safe.c
-index 6e5c97a..fba9213 100644
+index 6e5c97a..dcbdaca 100644
 --- a/src/lib/krb5/krb/rd_safe.c
 +++ b/src/lib/krb5/krb/rd_safe.c
 @@ -51,7 +51,7 @@ read_krbsafe(krb5_context context, krb5_auth_context ac,
@@ -1419,131 +1131,23 @@ index 6e5c97a..fba9213 100644
          if (!valid) {
              ret = KRB5KRB_AP_ERR_MODIFIED;
              goto cleanup;
-@@ -143,6 +147,8 @@ krb5_rd_safe(krb5_context context, krb5_auth_context authcon,
-         return KRB5_RC_REQUIRED;
- 
-     key = (authcon->recv_subkey != NULL) ? authcon->recv_subkey : authcon->key;
-+    if (key == NULL)
-+        return EINVAL;
-     memset(&rdata, 0, sizeof(rdata));
-     ret = read_krbsafe(context, authcon, inbuf, key, &rdata, &userdata,
-                        &cksum);
 -- 
 2.53.0
 
 
-From df85309798794c563a7b38a9df31fc945353d3f3 Mon Sep 17 00:00:00 2001
+From 7bb1de9821a938649ea71a4fbd1becbbe6ab2fa4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 17/18] libprofile/prof_set: fix NULL profile dereference in
- public write APIs
+Date: Thu, 3 Dec 2026 01:05:57 -0800
+Subject: [PATCH 16/22] libkrb5/unicode: fix heap OOB read in
+ krb5int_utf8_normcmp
 
-profile_update_relation(), profile_clear_relation(),
-profile_rename_section(), and profile_add_relation() all dereferenced
-profile->vt before rw_setup(profile) validated profile != NULL and
-profile->magic == PROF_MAGIC_PROFILE (all four confirmed by Clang UBSan
-member-access-within-null-pointer when called with NULL profile).
+In krb5int_utf8_normcmp() (src/lib/krb5/unicode/ucstr.c), both UTF-8 decoding loops called krb5int_utf8_to_ucs4(s + i, ...) on length-delimited buffers before checking that KRB5_UTF8_CHARLEN(s + i) fits within the remaining bytes (l - i). A truncated multibyte UTF-8 sequence at the end of a principal component (reachable via krb5_decode_ticket() + krb5_principal_compare_flags() with KRB5_PRINCIPAL_COMPARE_CASEFOLD | KRB5_PRINCIPAL_COMPARE_UTF8) reads past the heap buffer (confirmed by Clang ASan as a 1-byte heap-buffer-overflow READ).
 
-Validate !profile (returning PROF_NO_PROFILE) and
-profile->magic != PROF_MAGIC_PROFILE (returning PROF_MAGIC_PROFILE) before
-inspecting profile->vt in all four public functions.
----
- src/util/profile/prof_set.c | 16 ++++++++++++++++
- 1 file changed, 16 insertions(+)
-
-diff --git a/src/util/profile/prof_set.c b/src/util/profile/prof_set.c
-index e4971d1..972135f 100644
---- a/src/util/profile/prof_set.c
-+++ b/src/util/profile/prof_set.c
-@@ -82,6 +82,10 @@ profile_update_relation(profile_t profile, const char **names,
-     void            *state;
-     const char      **cpp;
- 
-+    if (!profile)
-+        return PROF_NO_PROFILE;
-+    if (profile->magic != PROF_MAGIC_PROFILE)
-+        return PROF_MAGIC_PROFILE;
-     if (profile->vt) {
-         if (!profile->vt->update_relation)
-             return PROF_UNSUPPORTED;
-@@ -139,6 +143,10 @@ profile_clear_relation(profile_t profile, const char **names)
-     void            *state;
-     const char      **cpp;
- 
-+    if (!profile)
-+        return PROF_NO_PROFILE;
-+    if (profile->magic != PROF_MAGIC_PROFILE)
-+        return PROF_MAGIC_PROFILE;
-     if (profile->vt) {
-         if (!profile->vt->update_relation)
-             return PROF_UNSUPPORTED;
-@@ -192,6 +200,10 @@ profile_rename_section(profile_t profile, const char **names,
-     void            *state;
-     const char      **cpp;
- 
-+    if (!profile)
-+        return PROF_NO_PROFILE;
-+    if (profile->magic != PROF_MAGIC_PROFILE)
-+        return PROF_MAGIC_PROFILE;
-     if (profile->vt) {
-         if (!profile->vt->rename_section)
-             return PROF_UNSUPPORTED;
-@@ -249,6 +261,10 @@ profile_add_relation(profile_t profile, const char **names,
-     const char      **cpp;
-     void            *state;
- 
-+    if (!profile)
-+        return PROF_NO_PROFILE;
-+    if (profile->magic != PROF_MAGIC_PROFILE)
-+        return PROF_MAGIC_PROFILE;
-     if (profile->vt) {
-         if (!profile->vt->add_relation)
-             return PROF_UNSUPPORTED;
--- 
-2.53.0
-
-
-From 1c2b29f237b8faefe76f76a07397f60dc8fd937c Mon Sep 17 00:00:00 2001
-From: dataisland <dataisland@outlook.com>
-Date: Wed, 2 Dec 2026 23:44:05 -0800
-Subject: [PATCH 18/18] libkrb5/unicode,os: fix heap OOB read in
- krb5int_utf8_normcmp and leak in k5_expand_path_tokens_extra
-
-In krb5int_utf8_normcmp() (src/lib/krb5/unicode/ucstr.c), both UTF-8 decoding
-loops called krb5int_utf8_to_ucs4(s + i, ...) on length-delimited buffers
-before checking that KRB5_UTF8_CHARLEN(s + i) fits within the remaining
-bytes (l - i). A truncated multibyte UTF-8 sequence at the end of either
-input reads past the heap buffer (confirmed by Clang ASan 1-byte
-heap-buffer-overflow READ in krb5int_utf8_to_ucs4 for both s1 and s2).
 Validate len >= 1 && len <= l - i before calling krb5int_utf8_to_ucs4().
-
-In k5_expand_path_tokens_extra() (src/lib/krb5/os/expand_path.c), passing an
-odd number of extra token arguments returned EINVAL directly after
-k5_buf_init_dynamic(&buf), leaking the 128-byte buffer (confirmed by Clang
-LSan direct leak of 128 bytes). Route through cleanup so k5_buf_free(&buf)
-runs.
 ---
- src/lib/krb5/os/expand_path.c |  6 ++++--
- src/lib/krb5/unicode/ucstr.c  | 10 ++++++----
- 2 files changed, 10 insertions(+), 6 deletions(-)
+ src/lib/krb5/unicode/ucstr.c | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
 
-diff --git a/src/lib/krb5/os/expand_path.c b/src/lib/krb5/os/expand_path.c
-index 6569b88..32c9bfa 100644
---- a/src/lib/krb5/os/expand_path.c
-+++ b/src/lib/krb5/os/expand_path.c
-@@ -469,8 +469,10 @@ k5_expand_path_tokens_extra(krb5_context context, const char *path_in,
-     while (va_arg(ap, const char *) != NULL)
-         nargs++;
-     va_end(ap);
--    if (nargs % 2 != 0)
--        return EINVAL;
-+    if (nargs % 2 != 0) {
-+        ret = EINVAL;
-+        goto cleanup;
-+    }
- 
-     /* Get extra tokens. */
-     if (nargs > 0) {
 diff --git a/src/lib/krb5/unicode/ucstr.c b/src/lib/krb5/unicode/ucstr.c
 index 0a2e5ab..a1ba3cc 100644
 --- a/src/lib/krb5/unicode/ucstr.c
@@ -1579,6 +1183,319 @@ index 0a2e5ab..a1ba3cc 100644
      }
  
      if (norm2) {
+-- 
+2.53.0
+
+
+From 1a7809332de476f68a1ec60d27c8cf68a10effd4 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:36:51 -0800
+Subject: [PATCH 17/22] libkrb5/krb: avoid NULL and before-start pointer
+ decrement in rtree_hier_realms
+
+In rtree_hier_realms (walk_rtree.c), the reverse loop
+`for (twp = &stweens[nstween]; twp-- > stweens;)` decrements `twp` before
+comparing it against `stweens`. During child-to-parent hierarchical
+cross-realm traversal (reachable via krb5_rd_req / krb5_check_transited_list
+/ krb5_walk_realm_tree), rtree_hier_tweens returns `stweens = NULL` and
+`nstween = 0`, causing `twp--` to apply a non-zero offset to NULL (UB);
+when `nstween > 0`, loop termination also forms `stweens - 1` (one-before-start
+pointer arithmetic UB).
+
+Guard the reverse loop with `if (nstween > 0)` and decrement `twp` inside
+the loop body after checking `twp > stweens`.
+---
+ src/lib/krb5/krb/walk_rtree.c | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/krb5/krb/walk_rtree.c b/src/lib/krb5/krb/walk_rtree.c
+index bb5ca08..ef627fe 100644
+--- a/src/lib/krb5/krb/walk_rtree.c
++++ b/src/lib/krb5/krb/walk_rtree.c
+@@ -434,10 +434,13 @@ rtree_hier_realms(krb5_context context,
+         rp++;
+     }
+     /* Copy server realm "tweens" backward. */
+-    for (twp = &stweens[nstween]; twp-- > stweens;) {
+-        retval = krb5int_copy_data_contents(context, twp, rp);
+-        if (retval) goto error;
+-        rp++;
++    if (nstween > 0) {
++        for (twp = &stweens[nstween]; twp > stweens;) {
++            twp--;
++            retval = krb5int_copy_data_contents(context, twp, rp);
++            if (retval) goto error;
++            rp++;
++        }
+     }
+ error:
+     free(ctweens);
+-- 
+2.53.0
+
+
+From 61bd53044ebdd968cfa0261120ceaf3883ca8afe Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:36:51 -0800
+Subject: [PATCH 18/22] libkadm5/alt_prof: fix heap-buffer-underflow and leaks
+ in kadm5_get_config_params
+
+In kadm5_get_config_params (alt_prof.c):
+1. When trimming trailing whitespace before a delimiter in
+   default_principal_flags, `tp = ep - 1; while (isspace(*tp) && tp > sp)`
+   reads `svalue[-1]` before checking `tp > sp` whenever the configured value
+   starts with a delimiter (`,`, space, or tab), causing a 1-byte
+   heap-buffer-underflow read. Check `tp > sp` before indexing `tp[-1]`.
+2. For `master_key_type` and `default_principal_expiration`, `free(svalue)`
+   was placed inside the success branch of `krb5_string_to_enctype` /
+   `krb5_string_to_timestamp`, leaking `svalue` on unrecognized profile values.
+   Move `free(svalue)` outside the conditional.
+---
+ src/lib/kadm5/alt_prof.c | 11 +++++------
+ 1 file changed, 5 insertions(+), 6 deletions(-)
+
+diff --git a/src/lib/kadm5/alt_prof.c b/src/lib/kadm5/alt_prof.c
+index 4eb840e..a4d3d4d 100644
+--- a/src/lib/kadm5/alt_prof.c
++++ b/src/lib/kadm5/alt_prof.c
+@@ -547,8 +547,8 @@ krb5_error_code kadm5_get_config_params(krb5_context context,
+                !krb5_aprof_get_string(aprofile, hierarchy, TRUE, &svalue)) {
+         if (!krb5_string_to_enctype(svalue, &params.enctype)) {
+             params.mask |= KADM5_CONFIG_ENCTYPE;
+-            free(svalue);
+         }
++        free(svalue);
+     } else {
+         params.mask |= KADM5_CONFIG_ENCTYPE;
+         params.enctype = DEFAULT_KDC_ENCTYPE;
+@@ -586,8 +586,8 @@ krb5_error_code kadm5_get_config_params(krb5_context context,
+                !krb5_aprof_get_string(aprofile, hierarchy, TRUE, &svalue)) {
+         if (!krb5_string_to_timestamp(svalue, &params.expiration)) {
+             params.mask |= KADM5_CONFIG_EXPIRATION;
+-            free(svalue);
+         }
++        free(svalue);
+     } else {
+         params.mask |= KADM5_CONFIG_EXPIRATION;
+         params.expiration = 0;
+@@ -607,10 +607,9 @@ krb5_error_code kadm5_get_config_params(krb5_context context,
+                 (ep = strchr(sp, ' ')) != NULL ||
+                 (ep = strchr(sp, '\t')) != NULL) {
+                 /* Fill in trailing whitespace of sp. */
+-                tp = ep - 1;
+-                while (isspace((unsigned char)*tp) && tp > sp) {
+-                    *tp = '\0';
+-                    tp--;
++                tp = ep;
++                while (tp > sp && isspace((unsigned char)tp[-1])) {
++                    *--tp = '\0';
+                 }
+                 *ep = '\0';
+                 ep++;
+-- 
+2.53.0
+
+
+From 032b07e7e36f61d7da82bd7f3ab4ea4d398aed23 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:36:51 -0800
+Subject: [PATCH 19/22] libkadm5/logger: fix heap-buffer-underflow in
+ krb5_klog_init
+
+In krb5_klog_init (logger.c), trimming trailing whitespace with
+`for (cp2 = &logging_specs[i][strlen(logging_specs[i])-1]; isspace((int)*cp2); cp2--)`
+underflows before the start of `logging_specs[i]` when a [logging] profile
+entry is empty or contains only whitespace, causing a 1-byte
+heap-buffer-underflow read (and potential OOB NUL write).
+
+Start `cp2` at `cp + strlen(cp)`, guard the backward loop with `cp2 > cp`,
+and cast to `unsigned char` before calling `isspace`.
+---
+ src/lib/kadm5/logger.c | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/kadm5/logger.c b/src/lib/kadm5/logger.c
+index e14da53..58b5643 100644
+--- a/src/lib/kadm5/logger.c
++++ b/src/lib/kadm5/logger.c
+@@ -296,10 +296,9 @@ krb5_klog_init(krb5_context kcontext, char *ename, char *whoami, krb5_boolean do
+                  *      <whitespace><data><whitespace>
+                  * so, trim off the leading and trailing whitespace here.
+                  */
+-                for (cp = logging_specs[i]; isspace((int) *cp); cp++);
+-                for (cp2 = &logging_specs[i][strlen(logging_specs[i])-1];
+-                     isspace((int) *cp2); cp2--);
+-                cp2++;
++                for (cp = logging_specs[i]; isspace((unsigned char) *cp); cp++);
++                for (cp2 = cp + strlen(cp);
++                     cp2 > cp && isspace((unsigned char) cp2[-1]); cp2--);
+                 *cp2 = '\0';
+                 /*
+                  * Is this a file?
+-- 
+2.53.0
+
+
+From 87b1b80c5d7f0e2e324df6b18befac8d274f1883 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:36:51 -0800
+Subject: [PATCH 20/22] libkrb5/krb: zero-initialize and free prior authentp in
+ krb5_mk_req_extended
+
+In krb5_mk_req_extended (mk_req_ext.c):
+1. `(*auth_context)->authentp` was allocated with `malloc` before calling
+   `krb5_get_tgs_ktypes` and `generate_authenticator`. If `krb5_get_tgs_ktypes`
+   fails (e.g., AP_OPTS_ETYPE_NEGOTIATION with unsupported
+   default_tgs_enctypes), `cleanup_cksum` leaves `subkey` and
+   `authorization_data` uninitialized, causing `krb5_auth_con_free` to
+   dereference and free uninitialized pointers.
+2. Reusing an `auth_context` across calls overwrote `(*auth_context)->authentp`
+   without freeing the prior authenticator, leaking it.
+
+Free any existing `(*auth_context)->authentp` first and allocate the new
+authenticator with `calloc(1, sizeof(krb5_authenticator))`.
+---
+ src/lib/krb5/krb/mk_req_ext.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/krb5/krb/mk_req_ext.c b/src/lib/krb5/krb/mk_req_ext.c
+index 3eae2e7..aa88860 100644
+--- a/src/lib/krb5/krb/mk_req_ext.c
++++ b/src/lib/krb5/krb/mk_req_ext.c
+@@ -178,7 +178,11 @@ krb5_mk_req_extended(krb5_context context, krb5_auth_context *auth_context,
+     }
+ 
+     /* Generate authenticator */
+-    if (((*auth_context)->authentp = (krb5_authenticator *)malloc(sizeof(
++    if ((*auth_context)->authentp != NULL) {
++        krb5_free_authenticator(context, (*auth_context)->authentp);
++        (*auth_context)->authentp = NULL;
++    }
++    if (((*auth_context)->authentp = (krb5_authenticator *)calloc(1, sizeof(
+                                                                       krb5_authenticator))) == NULL) {
+         retval = ENOMEM;
+         goto cleanup_cksum;
+-- 
+2.53.0
+
+
+From 8d819e0275a20bc0656cb8a95ffe3b006b8ee426 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:36:51 -0800
+Subject: [PATCH 21/22] libkrb5/krb: free prior auth_context fields on retry in
+ rd_req_decoded_opt
+
+In rd_req_decoded_opt and decrypt_authenticator (rd_req_dec.c), if an initial
+krb5_rd_req / krb5_rd_req_decoded call fails after decrypting the authenticator
+(for example, KRB5KRB_AP_ERR_SKEW or enctype negotiation failure) and the
+caller retries with a fresh AP-REQ on the same krb5_auth_context,
+`(*auth_context)->authentp`, `ad_context`, `recv_subkey`, and `send_subkey`
+were overwritten without freeing the previous allocations.
+
+Free any existing `*authpp`, `ad_context`, `recv_subkey`, and `send_subkey`
+before replacing them.
+---
+ src/lib/krb5/krb/rd_req_dec.c | 19 +++++++++++++++----
+ 1 file changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/krb5/krb/rd_req_dec.c b/src/lib/krb5/krb/rd_req_dec.c
+index f37a360..111ba6b 100644
+--- a/src/lib/krb5/krb/rd_req_dec.c
++++ b/src/lib/krb5/krb/rd_req_dec.c
+@@ -637,6 +637,10 @@ rd_req_decoded_opt(krb5_context context, krb5_auth_context *auth_context,
+             goto cleanup;
+         }
+ 
++        if ((*auth_context)->ad_context != NULL) {
++            krb5_authdata_context_free(context, (*auth_context)->ad_context);
++            (*auth_context)->ad_context = NULL;
++        }
+         if ((retval = krb5_authdata_context_init(context,
+                                                  &(*auth_context)->ad_context)))
+             goto cleanup;
+@@ -727,6 +731,14 @@ rd_req_decoded_opt(krb5_context context, krb5_auth_context *auth_context,
+     assert((*auth_context)->negotiated_etype != ENCTYPE_NULL);
+ 
+     (*auth_context)->remote_seq_number = (*auth_context)->authentp->seq_number;
++    if ((*auth_context)->recv_subkey != NULL) {
++        krb5_k_free_key(context, (*auth_context)->recv_subkey);
++        (*auth_context)->recv_subkey = NULL;
++    }
++    if ((*auth_context)->send_subkey != NULL) {
++        krb5_k_free_key(context, (*auth_context)->send_subkey);
++        (*auth_context)->send_subkey = NULL;
++    }
+     if ((*auth_context)->authentp->subkey) {
+         TRACE_RD_REQ_SUBKEY(context, (*auth_context)->authentp->subkey);
+         if ((retval = krb5_k_create_key(context,
+@@ -740,9 +752,6 @@ rd_req_decoded_opt(krb5_context context, krb5_auth_context *auth_context,
+             (*auth_context)->recv_subkey = NULL;
+             goto cleanup;
+         }
+-    } else {
+-        (*auth_context)->recv_subkey = 0;
+-        (*auth_context)->send_subkey = 0;
+     }
+ 
+     if ((retval = krb5_k_create_key(context, req->ticket->enc_part2->session,
+@@ -843,8 +852,10 @@ decrypt_authenticator(krb5_context context, const krb5_ap_req *request,
+         free(scratch.data);}
+ 
+     /*  now decode the decrypted stuff */
+-    if (!(retval = decode_krb5_authenticator(&scratch, &local_auth)))
++    if (!(retval = decode_krb5_authenticator(&scratch, &local_auth))) {
++        krb5_free_authenticator(context, *authpp);
+         *authpp = local_auth;
++    }
+ 
+     clean_scratch();
+     return retval;
+-- 
+2.53.0
+
+
+From 983476208e46306c49f68123a958bb44db98c425 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Thu, 3 Dec 2026 00:36:51 -0800
+Subject: [PATCH 22/22] libgssapi/mechglue: validate sasl_mech_name and mech in
+ gss_inquire_mech_for_saslname
+
+In gss_inquire_mech_for_saslname (g_saslname.c), `sasl_mech_name` was not
+checked for `GSS_C_NO_BUFFER` (or non-zero length with NULL `value`), causing
+a NULL pointer dereference in mechanism implementations and `memcmp` instead
+of returning `GSS_S_CALL_INACCESSIBLE_READ`. The fallback path also
+dereferenced `&mech->mech_type` without checking `mech != NULL`.
+
+Reject missing/invalid `sasl_mech_name` upfront and guard the fallback branch
+with `mech != NULL`.
+---
+ src/lib/gssapi/mechglue/g_saslname.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/gssapi/mechglue/g_saslname.c b/src/lib/gssapi/mechglue/g_saslname.c
+index 2be0c8a..a4c7478 100644
+--- a/src/lib/gssapi/mechglue/g_saslname.c
++++ b/src/lib/gssapi/mechglue/g_saslname.c
+@@ -185,6 +185,10 @@ OM_uint32 KRB5_CALLCONV gss_inquire_mech_for_saslname(
+     if (minor_status == NULL)
+         return GSS_S_CALL_INACCESSIBLE_WRITE;
+ 
++    if (sasl_mech_name == GSS_C_NO_BUFFER ||
++        (sasl_mech_name->length > 0 && sasl_mech_name->value == NULL))
++        return GSS_S_CALL_INACCESSIBLE_READ;
++
+     status = gss_indicate_mechs(minor_status, &mechSet);
+     if (status != GSS_S_COMPLETE)
+         return status;
+@@ -201,7 +205,7 @@ OM_uint32 KRB5_CALLCONV gss_inquire_mech_for_saslname(
+             if (status == GSS_S_COMPLETE)
+                 break;
+         }
+-        if (status == GSS_S_BAD_MECH &&
++        if (mech != NULL && status == GSS_S_BAD_MECH &&
+             sasl_mech_name->length == OID_SASL_NAME_LENGTH &&
+             oidToSaslName(&tmpMinor, &mechSet->elements[i],
+                           mappedName) == GSS_S_COMPLETE &&
 -- 
 2.53.0
 

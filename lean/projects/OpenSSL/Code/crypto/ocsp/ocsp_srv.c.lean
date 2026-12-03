@@ -312,6 +312,10 @@ c_proto int X509_pubkey_digest(const X509 * data, const EVP_MD * type, unsigned 
 
 c_proto ASN1_TIME * X509_gmtime_adj(ASN1_TIME * s, long adj);
 
+c_proto extern X509_NAME * X509_NAME_dup(const X509_NAME * a);
+
+c_proto extern void X509_NAME_free(X509_NAME * a);
+
 c_proto int X509_NAME_set(X509_NAME * * xn, const X509_NAME * name);
 
 c_proto int ASN1_item_sign_ctx(const ASN1_ITEM * it, X509_ALGOR * algor1, X509_ALGOR * algor2, ASN1_BIT_STRING * signature, const void * data, EVP_MD_CTX * ctx);
@@ -844,8 +848,18 @@ c_fn int OCSP_basic_sign(OCSP_BASICRESP * brsp, X509 * signer, EVP_PKEY * key, c
 }
 
 c_fn int OCSP_RESPID_set_by_name(OCSP_RESPID * respid, X509 * cert) {
-  if (!X509_NAME_set(&respid->value.byName, X509_get_subject_name(cert)))
+  X509_NAME * name;
+  if (respid == ((void *)0) || cert == ((void *)0))
     return 0;
+  name = X509_NAME_dup(X509_get_subject_name(cert));
+  if (name == ((void *)0))
+    return 0;
+  if (respid->type == 1)
+    ASN1_OCTET_STRING_free(respid->value.byKey);
+  else
+    if (respid->type == 0)
+      X509_NAME_free(respid->value.byName);
+  respid->value.byName = name;
   respid->type = 0;
   return 1;
 }
@@ -853,8 +867,11 @@ c_fn int OCSP_RESPID_set_by_name(OCSP_RESPID * respid, X509 * cert) {
 c_fn int OCSP_RESPID_set_by_key_ex(OCSP_RESPID * respid, X509 * cert, OSSL_LIB_CTX * libctx, const char * propq) {
   ASN1_OCTET_STRING * byKey = ((void *)0);
   unsigned char md[20];
-  EVP_MD * sha1 = EVP_MD_fetch(libctx, "SHA1", propq);
+  EVP_MD * sha1;
   int ret = 0;
+  if (respid == ((void *)0) || cert == ((void *)0))
+    return 0;
+  sha1 = EVP_MD_fetch(libctx, "SHA1", propq);
   if (sha1 == ((void *)0))
     return 0;
   if (!X509_pubkey_digest(cert, sha1, md, ((void *)0)))
@@ -866,6 +883,11 @@ c_fn int OCSP_RESPID_set_by_key_ex(OCSP_RESPID * respid, X509 * cert, OSSL_LIB_C
     ASN1_OCTET_STRING_free(byKey);
     goto err;
   }
+  if (respid->type == 1)
+    ASN1_OCTET_STRING_free(respid->value.byKey);
+  else
+    if (respid->type == 0)
+      X509_NAME_free(respid->value.byName);
   respid->type = 1;
   respid->value.byKey = byKey;
   ret = 1;

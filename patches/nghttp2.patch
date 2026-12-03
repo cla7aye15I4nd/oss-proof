@@ -1,7 +1,7 @@
-From 09f4af199681aba03b4ea8a8a64942f89a8cb128 Mon Sep 17 00:00:00 2001
+From 0b2ba4491f70dcd63163bcb9a2e7eabc7d35d748 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 1/7] submit: prevent size_t wraparound in
+Subject: [PATCH 1/9] submit: prevent size_t wraparound in
  nghttp2_submit_altsvc
 
 In nghttp2_submit_altsvc(), 2 + origin_len + field_value_len wrapped
@@ -34,10 +34,10 @@ index ab90e99..f6958f2 100644
 2.53.0
 
 
-From 093c17f807a2838dc1047d535e1ebb1d54d0f9c0 Mon Sep 17 00:00:00 2001
+From 71d80bc1127dce0d37840051fea4495757f1524c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 2/7] submit: prevent size_t wraparound in
+Subject: [PATCH 2/9] submit: prevent size_t wraparound in
  nghttp2_submit_origin
 
 In nghttp2_submit_origin(), accumulating len += ov[i].origin_len and
@@ -81,10 +81,10 @@ index f6958f2..26e18ba 100644
 2.53.0
 
 
-From 68834ba7039ffb54ac38956f19442de202759bcd Mon Sep 17 00:00:00 2001
+From 11df91a88fe16f542573a6e9dd6977d70080f3fd Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 3/7] submit: prevent size_t wraparound in
+Subject: [PATCH 3/9] submit: prevent size_t wraparound in
  nghttp2_submit_priority_update
 
 In nghttp2_submit_priority_update(), 4 + field_value_len wrapped in
@@ -115,10 +115,10 @@ index 26e18ba..90bee15 100644
 2.53.0
 
 
-From 1dca945953f78f80044950d18a78ad3eb6c6c09a Mon Sep 17 00:00:00 2001
+From 828d7afd35d81d48adc72805e073c02a8c949f76 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 4/7] rcbuf/hd/session: guard size_t additions in rcbuf_new and
+Subject: [PATCH 4/9] rcbuf/hd/session: guard size_t additions in rcbuf_new and
  HPACK sizing
 
 When deflating a header with a very large value length (such as
@@ -240,10 +240,10 @@ index 87aee61..2954d3c 100644
 2.53.0
 
 
-From edffc708de0859a0fcbb6b037b10dc7017954743 Mon Sep 17 00:00:00 2001
+From be4d25271efe2aaa65d2310d70396b02bb936c15 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 5/7] alpn: avoid unsigned int wraparound and OOB read in
+Subject: [PATCH 5/9] alpn: avoid unsigned int wraparound and OOB read in
  select_alpn
 
 In select_alpn(), i + keylen <= inlen and i += (unsigned int)(in[i] + 1)
@@ -285,10 +285,10 @@ index 025bd34..06b876a 100644
 2.53.0
 
 
-From bc8257859ab1e243f6be97a1c84b76e01dfcad50 Mon Sep 17 00:00:00 2001
+From 31c804b2d385939f855894f7f67d5c5682b52073 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 6/7] session: reject send callback return values exceeding
+Subject: [PATCH 6/9] session: reject send callback return values exceeding
  datalen
 
 Unlike session_recv() and other length-returning callbacks,
@@ -323,10 +323,10 @@ index 2954d3c..82ba8c9 100644
 2.53.0
 
 
-From 90d260bbda0dadcd0a4d066d3e070f3ea3bac124 Mon Sep 17 00:00:00 2001
+From fa87941a6bb635e08d6fdea01a1ab0effeffafef Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:50:07 -0800
-Subject: [PATCH 7/7] hd: release pending namercbuf/valuercbuf in
+Subject: [PATCH 7/9] hd: release pending namercbuf/valuercbuf in
  nghttp2_hd_inflate_end_headers
 
 When nghttp2_hd_inflate_end_headers() is called after an incomplete
@@ -356,6 +356,97 @@ index 3add0ff..06dac8e 100644
    inflater->state = NGHTTP2_HD_STATE_INFLATE_START;
    return 0;
  }
+-- 
+2.53.0
+
+
+From 1491e76b6ffab340cdec6e672ed9dd5e8616b6bd Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@local>
+Date: Thu, 3 Dec 2026 00:48:54 -0800
+Subject: [PATCH 8/9] submit: require data provider with read_callback in
+ nghttp2_submit_data
+
+---
+ lib/nghttp2_submit.c | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/lib/nghttp2_submit.c b/lib/nghttp2_submit.c
+index 90bee15..a1da4fa 100644
+--- a/lib/nghttp2_submit.c
++++ b/lib/nghttp2_submit.c
+@@ -783,7 +783,8 @@ int nghttp2_submit_data_shared(nghttp2_session *session, uint8_t flags,
+ 
+   mem = &session->mem;
+ 
+-  if (stream_id == 0) {
++  if (stream_id == 0 || dpw == NULL ||
++      !nghttp2_data_provider_wrap_contains_read_callback(dpw)) {
+     return NGHTTP2_ERR_INVALID_ARGUMENT;
+   }
+ 
+@@ -817,8 +818,6 @@ int nghttp2_submit_data(nghttp2_session *session, uint8_t flags,
+                         const nghttp2_data_provider *data_prd) {
+   nghttp2_data_provider_wrap dpw;
+ 
+-  assert(data_prd);
+-
+   return nghttp2_submit_data_shared(
+     session, flags, stream_id, nghttp2_data_provider_wrap_v1(&dpw, data_prd));
+ }
+@@ -828,8 +827,6 @@ int nghttp2_submit_data2(nghttp2_session *session, uint8_t flags,
+                          const nghttp2_data_provider2 *data_prd) {
+   nghttp2_data_provider_wrap dpw;
+ 
+-  assert(data_prd);
+-
+   return nghttp2_submit_data_shared(
+     session, flags, stream_id, nghttp2_data_provider_wrap_v2(&dpw, data_prd));
+ }
+-- 
+2.53.0
+
+
+From f69e2316590c88ea2893f86c71bbfbc4e3785353 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@local>
+Date: Thu, 3 Dec 2026 00:49:16 -0800
+Subject: [PATCH 9/9] session: reject missing send/recv callbacks in
+ nghttp2_session_send and session_recv
+
+---
+ lib/nghttp2_session.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/lib/nghttp2_session.c b/lib/nghttp2_session.c
+index 82ba8c9..d3fce7a 100644
+--- a/lib/nghttp2_session.c
++++ b/lib/nghttp2_session.c
+@@ -3286,9 +3286,12 @@ int nghttp2_session_send(nghttp2_session *session) {
+     if (session->callbacks.send_callback2) {
+       sentlen = session->callbacks.send_callback2(
+         session, data, (size_t)datalen, 0, session->user_data);
+-    } else {
++    } else if (session->callbacks.send_callback) {
+       sentlen = (nghttp2_ssize)session->callbacks.send_callback(
+         session, data, (size_t)datalen, 0, session->user_data);
++    } else {
++      framebufs->cur->buf.pos -= datalen;
++      return NGHTTP2_ERR_CALLBACK_FAILURE;
+     }
+     if (sentlen < 0) {
+       if (sentlen == NGHTTP2_ERR_WOULDBLOCK) {
+@@ -3326,9 +3329,11 @@ static nghttp2_ssize session_recv(nghttp2_session *session, uint8_t *buf,
+   if (session->callbacks.recv_callback2) {
+     rv = session->callbacks.recv_callback2(session, buf, len, 0,
+                                            session->user_data);
+-  } else {
++  } else if (session->callbacks.recv_callback) {
+     rv = (nghttp2_ssize)session->callbacks.recv_callback(session, buf, len, 0,
+                                                          session->user_data);
++  } else {
++    return NGHTTP2_ERR_CALLBACK_FAILURE;
+   }
+   if (rv > 0) {
+     if ((size_t)rv > len) {
 -- 
 2.53.0
 

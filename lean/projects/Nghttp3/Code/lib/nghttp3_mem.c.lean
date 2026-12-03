@@ -10,6 +10,9 @@ open C99 Machine
 
 c_spec_lib C99.Spec
 c_spec_pred default_mem_info [tags, m'] := Nghttp3.Spec.DefaultMemInfo
+c_spec_pred default_mem_pre [tags, m] := Nghttp3.Spec.DefaultMemInfo
+c_spec_pred heap_free_pre [owned, m] := Nghttp3.Spec.HeapFreePre
+c_spec_pred heap_free_post [m, m'] := Nghttp3.Spec.HeapFreePost
 
 c_tu_begin memTU "lib/nghttp3_mem.c"
 c_include_local "nghttp3_mem.h"
@@ -50,7 +53,11 @@ c_fn void *nghttp3_mem_malloc(const nghttp3_mem *mem, size_t size) {
   return mem->malloc(size, mem->user_data);
 }
 
-c_fn void nghttp3_mem_free(const nghttp3_mem *mem, void *ptr) {
+c_fn void nghttp3_mem_free(const nghttp3_mem *mem, void *ptr)
+  requires default_mem_pre(mem) && heap_free_pre(ptr);
+  modifies ptr;
+  ensures heap_free_post(ptr);
+{
   mem->free(ptr, mem->user_data);
 }
 
