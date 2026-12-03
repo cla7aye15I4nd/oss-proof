@@ -306,7 +306,8 @@ theorem WPTerm.callState_of_vcFnSpill {ext : ExtHandler} {prog : Prog} {cfg : Po
     (hlen : args.length = fn.params.length)
     (hvt : ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
     (hpre : pre m os args)
-    (hcs : callState prog gEnv m os fn.name args = some s0) :
+    (hcs : callState prog gEnv m os fn.name args = some s0)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext (fun rv m' os' => post m os args rv m' os') s0 := by
   have hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) := by
@@ -325,7 +326,7 @@ theorem WPTerm.callState_of_vcFnSpill {ext : ExtHandler} {prog : Prog} {cfg : Po
     { regs := [], stack := [], mem := m, os := os }
     (prog.fnStatics fn.name ++ prog.globalEnv) [] m 0 hr_init rfl
     (fn.params.zip (args.take fn.params.length)) hvt'
-  refine WPTerm.of_call_internal hd hfn hco ⟨cEnv0, cBlks0, cm0', hpush0⟩
+  refine WPTerm.of_call_internal hd hfn (by simpa [hnonva] using internalContractOK.self cert) hco ⟨cEnv0, cBlks0, cm0', hpush0⟩
     fun _ callEnv callBlks m' hpush => ?_
   obtain ⟨cur', hr'⟩ := hr_init.of_pushCallParams rfl hvt' hpush
   have hr'' : Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur' []
