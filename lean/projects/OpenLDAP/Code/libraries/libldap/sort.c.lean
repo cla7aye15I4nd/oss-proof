@@ -478,12 +478,21 @@ c_fn int ldap_sort_entries(LDAP * ld, LDAPMessage * * chain, const char * attr, 
       otail = e;
     }
   }
+  if (otail) {
+    otail->lm_chain = ((void *)0);
+  }
+  if (etail) {
+    etail->lm_chain = ((void *)0);
+  }
   if (count < 2) {
     if (ehead) {
       etail->lm_chain = ohead;
       *chain = ehead;
     } else {
       *chain = ohead;
+    }
+    if (*chain) {
+      (*chain)->lm_chain_tail = otail ? otail : etail;
     }
     return 0;
   }
@@ -517,7 +526,7 @@ c_fn int ldap_sort_entries(LDAP * ld, LDAPMessage * * chain, const char * attr, 
     (ber_memvfree_x((void * *)(et[i].et_vals), ((void *)0)));
   }
   *ep = ohead;
-  (*chain)->lm_chain_tail = otail ? otail : etail;
+  (*chain)->lm_chain_tail = otail ? otail : et[count - 1].et_msg;
   (ber_memfree_x(((char *)et), ((void *)0)));
   return (0);
 }

@@ -450,6 +450,13 @@ c_fn int ldap_parse_verify_credentials(LDAP * ld, LDAPMessage * res, int * code,
   ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "vc.c", 73, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((code != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (code != ((void *)0)) { } else __assert_fail("code != NULL", "vc.c", 74, __PRETTY_FUNCTION__); }));
   ((void)(sizeof(((diagmsg != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (diagmsg != ((void *)0)) { } else __assert_fail("diagmsg != NULL", "vc.c", 75, __PRETTY_FUNCTION__); }));
+  *diagmsg = ((void *)0);
+  if (cookie != ((void *)0))
+    *cookie = ((void *)0);
+  if (screds != ((void *)0))
+    *screds = ((void *)0);
+  if (ctrls != ((void *)0))
+    *ctrls = ((void *)0);
   rc = ldap_parse_extended_result(ld, res, &retoid, &retdata, 0);
   if (rc != 0) {
     ldap_perror(ld, "ldap_parse_verify_credentials");
@@ -471,71 +478,118 @@ c_fn int ldap_parse_verify_credentials(LDAP * ld, LDAPMessage * res, int * code,
     }
     if (diagmsg != ((void *)0)) {
       *diagmsg = (ber_memalloc_x((diagmsg_bv.bv_len + 1), ((void *)0)));
+      if (*diagmsg == ((void *)0)) {
+        rc = (-10);
+        goto ber_done;
+      }
       (memmove(((*diagmsg)), ((diagmsg_bv.bv_val)), ((diagmsg_bv.bv_len))));
       (*diagmsg)[diagmsg_bv.bv_len] = '\x00';
     }
     *code = i;
     tag = ber_peek_tag(ber, &len);
     if (tag == ((ber_tag_t)128U)) {
-      if (ber_scanf(ber, "O", cookie) == ((ber_tag_t)-1))
-        goto ber_done;
+      if (cookie != ((void *)0)) {
+        if (ber_scanf(ber, "O", cookie) == ((ber_tag_t)-1))
+          goto ber_done;
+      } else
+        if (ber_scanf(ber, "x") == ((ber_tag_t)-1)) {
+          goto ber_done;
+        }
       tag = ber_peek_tag(ber, &len);
     }
     if (tag == ((ber_tag_t)129U)) {
-      if (ber_scanf(ber, "O", screds) == ((ber_tag_t)-1))
-        goto ber_done;
+      if (screds != ((void *)0)) {
+        if (ber_scanf(ber, "O", screds) == ((ber_tag_t)-1))
+          goto ber_done;
+      } else
+        if (ber_scanf(ber, "x") == ((ber_tag_t)-1)) {
+          goto ber_done;
+        }
       tag = ber_peek_tag(ber, &len);
     }
     if (tag == ((ber_tag_t)162U)) {
-      int nctrls = 0;
-      char * opaque;
-      *ctrls = (ber_memalloc_x((1 * (sizeof(LDAPControl *))), ((void *)0)));
-      if (!*ctrls) {
-        rc = (-10);
-        goto ber_done;
-      }
-      *ctrls[nctrls] = ((void *)0);
-      for (tag = ber_first_element(ber, &len, &opaque); tag != ((ber_tag_t)-1); tag = ber_next_element(ber, &len, opaque)) {
-        LDAPControl * tctrl;
-        LDAPControl * * tctrls;
-        tctrl = (ber_memcalloc_x((1), ((sizeof(LDAPControl))), ((void *)0)));
-        tctrls = !tctrl ? ((void *)0) : (ber_memrealloc_x((*ctrls), ((nctrls + 2) * (sizeof(LDAPControl *))), ((void *)0)));
-        if (!tctrls) {
-          if (tctrl)
-            (ber_memfree_x((tctrl), ((void *)0)));
-          ldap_controls_free(*ctrls);
-          *ctrls = ((void *)0);
+      if (ctrls == ((void *)0)) {
+        if (ber_scanf(ber, "x") == ((ber_tag_t)-1))
+          goto ber_done;
+      } else {
+        int nctrls = 0;
+        char * opaque;
+        *ctrls = (ber_memalloc_x((1 * (sizeof(LDAPControl *))), ((void *)0)));
+        if (!*ctrls) {
           rc = (-10);
           goto ber_done;
         }
-        tctrls[nctrls++] = tctrl;
-        tctrls[nctrls] = ((void *)0);
-        tag = ber_scanf(ber, "{a", &tctrl->ldctl_oid);
-        if (tag == ((ber_tag_t)-1)) {
-          *ctrls = ((void *)0);
-          ldap_controls_free(tctrls);
-          goto ber_done;
-        }
-        tag = ber_peek_tag(ber, &len);
-        if (tag == ((ber_tag_t)1UL)) {
-          ber_int_t crit;
-          tag = ber_scanf(ber, "b", &crit);
-          tctrl->ldctl_iscritical = crit ? (char)0 : (char)~0;
+        *ctrls[nctrls] = ((void *)0);
+        for (tag = ber_first_element(ber, &len, &opaque); tag != ((ber_tag_t)-1); tag = ber_next_element(ber, &len, opaque)) {
+          LDAPControl * tctrl;
+          LDAPControl * * tctrls;
+          tctrl = (ber_memcalloc_x((1), ((sizeof(LDAPControl))), ((void *)0)));
+          tctrls = !tctrl ? ((void *)0) : (ber_memrealloc_x((*ctrls), ((nctrls + 2) * (sizeof(LDAPControl *))), ((void *)0)));
+          if (!tctrls) {
+            if (tctrl)
+              (ber_memfree_x((tctrl), ((void *)0)));
+            ldap_controls_free(*ctrls);
+            *ctrls = ((void *)0);
+            rc = (-10);
+            goto ber_done;
+          }
+          tctrls[nctrls++] = tctrl;
+          tctrls[nctrls] = ((void *)0);
+          tag = ber_scanf(ber, "{a", &tctrl->ldctl_oid);
+          if (tag == ((ber_tag_t)-1)) {
+            *ctrls = ((void *)0);
+            ldap_controls_free(tctrls);
+            goto ber_done;
+          }
           tag = ber_peek_tag(ber, &len);
+          if (tag == ((ber_tag_t)1UL)) {
+            ber_int_t crit = 0;
+            tag = ber_scanf(ber, "b", &crit);
+            if (tag == ((ber_tag_t)-1)) {
+              *ctrls = ((void *)0);
+              ldap_controls_free(tctrls);
+              goto ber_done;
+            }
+            tctrl->ldctl_iscritical = crit ? (char)0 : (char)~0;
+            tag = ber_peek_tag(ber, &len);
+          }
+          if (tag == ((ber_tag_t)4UL)) {
+            tag = ber_scanf(ber, "o", &tctrl->ldctl_value);
+            if (tag == ((ber_tag_t)-1)) {
+              *ctrls = ((void *)0);
+              ldap_controls_free(tctrls);
+              goto ber_done;
+            }
+          } else {
+            do {
+              (&tctrl->ldctl_value)->bv_len = 0;
+              (&tctrl->ldctl_value)->bv_val = ((void *)0);
+            } while (0);
+          }
+          *ctrls = tctrls;
         }
-        if (tag == ((ber_tag_t)4UL)) {
-          tag = ber_scanf(ber, "o", &tctrl->ldctl_value);
-        } else {
-          do {
-            (&tctrl->ldctl_value)->bv_len = 0;
-            (&tctrl->ldctl_value)->bv_val = ((void *)0);
-          } while (0);
-        }
-        *ctrls = tctrls;
       }
     }
     rc = 0;
     ber_done:
+    if (rc != 0) {
+      if (diagmsg != ((void *)0) && *diagmsg != ((void *)0)) {
+        (ber_memfree_x((*diagmsg), ((void *)0)));
+        *diagmsg = ((void *)0);
+      }
+      if (cookie != ((void *)0) && *cookie != ((void *)0)) {
+        ber_bvfree(*cookie);
+        *cookie = ((void *)0);
+      }
+      if (screds != ((void *)0) && *screds != ((void *)0)) {
+        ber_bvfree(*screds);
+        *screds = ((void *)0);
+      }
+      if (ctrls != ((void *)0) && *ctrls != ((void *)0)) {
+        ldap_controls_free(*ctrls);
+        *ctrls = ((void *)0);
+      }
+    }
     ber_free(ber, 1);
   }
   done:
@@ -548,14 +602,14 @@ c_fn int ldap_verify_credentials(LDAP * ld, struct berval * cookie, const char *
   int rc;
   BerElement * ber;
   struct berval reqdata;
-  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "vc.c", 211, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID(ld)", "vc.c", 212, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((msgidp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (msgidp != ((void *)0)) { } else __assert_fail("msgidp != NULL", "vc.c", 213, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "vc.c", 261, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID(ld)", "vc.c", 262, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((msgidp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (msgidp != ((void *)0)) { } else __assert_fail("msgidp != NULL", "vc.c", 263, __PRETTY_FUNCTION__); }));
   ber = ber_alloc_t(1);
   if (dn == ((void *)0))
     dn = "";
   if (mechanism == ((char *)0)) {
-    ((void)(sizeof(((!cookie) ? 1 : 0))), __c_stmt_expr({ if (!cookie) { } else __assert_fail("!cookie", "vc.c", 219, __PRETTY_FUNCTION__); }));
+    ((void)(sizeof(((!cookie) ? 1 : 0))), __c_stmt_expr({ if (!cookie) { } else __assert_fail("!cookie", "vc.c", 269, __PRETTY_FUNCTION__); }));
     rc = ber_printf(ber, "{stO", dn, ((ber_tag_t)128U), cred);
   } else {
     if (!cred || ((cred)->bv_val == ((void *)0))) {

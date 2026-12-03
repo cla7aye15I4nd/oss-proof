@@ -516,6 +516,10 @@ c_fn int ldap_parse_vlvresponse_control(LDAP * ld, LDAPControl * ctrl, ber_int_t
     ld->ld_errno = (-13);
     return (ld->ld_errno);
   }
+  if (ctrl->ldctl_value.bv_val == ((void *)0)) {
+    ld->ld_errno = (-4);
+    return (ld->ld_errno);
+  }
   ber = ber_init(&ctrl->ldctl_value);
   if (ber == ((void *)0)) {
     ld->ld_errno = (-10);

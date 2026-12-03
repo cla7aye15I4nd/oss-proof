@@ -577,7 +577,12 @@ c_fn int ldap_parse_extended_result(LDAP * ld, LDAPMessage * res, char * * retoi
       ber_free(ber, 0);
       return ld->ld_errno;
     }
-    ((void)(sizeof(((resoid[0] != '\x00') ? 1 : 0))), __c_stmt_expr({ if (resoid[0] != '\x00') { } else __assert_fail("resoid[ 0 ] != '\\0'", "extended.c", 262, __PRETTY_FUNCTION__); }));
+    if (resoid[0] == '\x00') {
+      ld->ld_errno = (-4);
+      ber_free(ber, 0);
+      (ber_memfree_x((resoid), ((void *)0)));
+      return ld->ld_errno;
+    }
     tag = ber_peek_tag(ber, &len);
   }
   if (tag == ((ber_tag_t)139U)) {
@@ -613,9 +618,9 @@ c_fn int ldap_parse_intermediate(LDAP * ld, LDAPMessage * res, char * * retoidp,
   ber_len_t len;
   struct berval * resdata;
   char * resoid;
-  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "extended.c", 317, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "extended.c", 318, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "extended.c", 319, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "extended.c", 322, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "extended.c", 323, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((res != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (res != ((void *)0)) { } else __assert_fail("res != NULL", "extended.c", 324, __PRETTY_FUNCTION__); }));
   do {
     if (((((&ldap_int_global_options))->ldo_debug) & (1)))
       ldap_log_printf(((void *)0), (1), "ldap_parse_intermediate\x0a");
@@ -654,7 +659,12 @@ c_fn int ldap_parse_intermediate(LDAP * ld, LDAPMessage * res, char * * retoidp,
       ber_free(ber, 0);
       return ld->ld_errno;
     }
-    ((void)(sizeof(((resoid[0] != '\x00') ? 1 : 0))), __c_stmt_expr({ if (resoid[0] != '\x00') { } else __assert_fail("resoid[ 0 ] != '\\0'", "extended.c", 371, __PRETTY_FUNCTION__); }));
+    if (resoid[0] == '\x00') {
+      ld->ld_errno = (-4);
+      ber_free(ber, 0);
+      (ber_memfree_x((resoid), ((void *)0)));
+      return ld->ld_errno;
+    }
     tag = ber_peek_tag(ber, &len);
   }
   if (tag == ((ber_tag_t)129U) || tag == ((ber_tag_t)139U)) {
@@ -677,12 +687,12 @@ c_fn int ldap_parse_intermediate(LDAP * ld, LDAPMessage * res, char * * retoidp,
   ld->ld_errno = ldap_pvt_get_controls(ber, serverctrls);
   free_and_return:
   ber_free(ber, 0);
-  if (retoidp != ((void *)0)) {
+  if (ld->ld_errno == 0 && retoidp != ((void *)0)) {
     *retoidp = resoid;
   } else {
     (ber_memfree_x((resoid), ((void *)0)));
   }
-  if (retdatap != ((void *)0)) {
+  if (ld->ld_errno == 0 && retdatap != ((void *)0)) {
     *retdatap = resdata;
   } else {
     ber_bvfree(resdata);

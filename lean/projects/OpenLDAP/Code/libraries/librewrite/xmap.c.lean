@@ -559,17 +559,61 @@ c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, 
         rc = 80;
         goto rc_return;
       }
-      snprintf(filter, (sizeof((filter))), lud->lud_filter, key->bv_val);
+      {
+        const char * fp = lud->lud_filter;
+        size_t out = 0;
+        int used = 0;
+        while (*fp != '\x00') {
+          if (*fp == '%') {
+            if (fp[1] == '%') {
+              if (out + 1 >= (sizeof((filter)))) {
+                ldap_unbind(ld);
+                rc = 80;
+                goto rc_return;
+              }
+              filter[out++] = '%';
+              fp += 2;
+            } else
+              if (fp[1] == 's' && !used) {
+                if (key->bv_len >= (sizeof((filter))) - out) {
+                  ldap_unbind(ld);
+                  rc = 80;
+                  goto rc_return;
+                }
+                (memmove(((filter + out)), ((key->bv_val)), ((key->bv_len))));
+                out += key->bv_len;
+                used = 1;
+                fp += 2;
+              } else {
+                ldap_unbind(ld);
+                rc = 80;
+                goto rc_return;
+              }
+          } else {
+            if (out + 1 >= (sizeof((filter)))) {
+              ldap_unbind(ld);
+              rc = 80;
+              goto rc_return;
+            }
+            filter[out++] = *fp++;
+          }
+        }
+        filter[out] = '\x00';
+      }
       if (strcasecmp(lud->lud_attrs[0], "dn") == 0) {
         attrsonly = 1;
       }
       rc = ldap_search_s(ld, lud->lud_dn, lud->lud_scope, filter, lud->lud_attrs, attrsonly, &res);
       if (rc != 0) {
+        if (res != ((void *)0)) {
+          ldap_msgfree(res);
+        }
         ldap_unbind(ld);
         rc = 80;
         goto rc_return;
       }
       if (ldap_count_entries(ld, res) != 1) {
+        ldap_msgfree(res);
         ldap_unbind(ld);
         rc = 80;
         goto rc_return;
@@ -586,7 +630,9 @@ c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, 
       } else {
         values = ldap_get_values(ld, entry, lud->lud_attrs[0]);
         if (values != ((void *)0)) {
-          val->bv_val = ber_strdup(values[0]);
+          if (values[0] != ((void *)0)) {
+            val->bv_val = ber_strdup(values[0]);
+          }
           ldap_value_free(values);
         }
       }
@@ -608,8 +654,8 @@ c_fn int rewrite_xmap_apply(struct rewrite_info * info, struct rewrite_op * op, 
 
 c_fn int rewrite_xmap_destroy(struct rewrite_map * * pmap) {
   struct rewrite_map * map;
-  ((void)(sizeof(((pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pmap != ((void *)0)) { } else __assert_fail("pmap != NULL", "xmap.c", 457, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((*pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pmap != ((void *)0)) { } else __assert_fail("*pmap != NULL", "xmap.c", 458, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (pmap != ((void *)0)) { } else __assert_fail("pmap != NULL", "xmap.c", 502, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((*pmap != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (*pmap != ((void *)0)) { } else __assert_fail("*pmap != NULL", "xmap.c", 503, __PRETTY_FUNCTION__); }));
   map = *pmap;
   switch (map->lm_type) {
   case 2:

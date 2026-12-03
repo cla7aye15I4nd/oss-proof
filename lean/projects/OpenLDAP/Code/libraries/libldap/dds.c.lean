@@ -428,7 +428,8 @@ c_fn int ldap_parse_refresh(LDAP * ld, LDAPMessage * res, ber_int_t * newttl) {
     return rc;
   }
   if (ld->ld_errno != 0) {
-    return ld->ld_errno;
+    rc = ld->ld_errno;
+    goto done;
   }
   if (retdata == ((void *)0)) {
     rc = ld->ld_errno = (-4);
@@ -457,10 +458,10 @@ c_fn int ldap_refresh(LDAP * ld, struct berval * dn, ber_int_t ttl, LDAPControl 
   struct berval bv = { 0, ((void *)0) };
   BerElement * ber = ((void *)0);
   int rc;
-  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "dds.c", 95, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "dds.c", 96, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((dn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (dn != ((void *)0)) { } else __assert_fail("dn != NULL", "dds.c", 97, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((msgidp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (msgidp != ((void *)0)) { } else __assert_fail("msgidp != NULL", "dds.c", 98, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "dds.c", 96, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "dds.c", 97, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((dn != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (dn != ((void *)0)) { } else __assert_fail("dn != NULL", "dds.c", 98, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((msgidp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (msgidp != ((void *)0)) { } else __assert_fail("msgidp != NULL", "dds.c", 99, __PRETTY_FUNCTION__); }));
   *msgidp = -1;
   ber = ber_alloc_t(1);
   if (ber == ((void *)0)) {

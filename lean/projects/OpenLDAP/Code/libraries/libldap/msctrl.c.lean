@@ -479,6 +479,10 @@ c_fn int ldap_parse_dirsync_control(LDAP * ld, LDAPControl * ctrl, int * continu
     (cookie)->bv_len = 0;
     (cookie)->bv_val = ((void *)0);
   } while (0);
+  if (ctrl->ldctl_value.bv_val == ((void *)0)) {
+    ld->ld_errno = (-4);
+    return ld->ld_errno;
+  }
   ber = ber_init(&ctrl->ldctl_value);
   if (ber == ((void *)0)) {
     ld->ld_errno = (-10);
@@ -495,9 +499,9 @@ c_fn int ldap_parse_dirsync_control(LDAP * ld, LDAPControl * ctrl, int * continu
 }
 
 c_fn int ldap_create_show_deleted_control(LDAP * ld, LDAPControl * * ctrlp) {
-  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "msctrl.c", 174, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "msctrl.c", 175, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "msctrl.c", 176, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "msctrl.c", 179, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "msctrl.c", 180, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "msctrl.c", 181, __PRETTY_FUNCTION__); }));
   ld->ld_errno = ldap_control_create("1.2.840.113556.1.4.417", 0, ((void *)0), 0, ctrlp);
   return ld->ld_errno;
 }
@@ -511,7 +515,7 @@ c_fn int ldap_create_extended_dn_value(LDAP * ld, int flag, struct berval * valu
     }
     return (-9);
   }
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "msctrl.c", 207, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "msctrl.c", 212, __PRETTY_FUNCTION__); }));
   ld->ld_errno = 0;
   value->bv_val = ((void *)0);
   value->bv_len = 0;
@@ -553,9 +557,9 @@ c_fn int ldap_create_extended_dn_control(LDAP * ld, int flag, LDAPControl * * ct
 }
 
 c_fn int ldap_create_server_notification_control(LDAP * ld, LDAPControl * * ctrlp) {
-  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "msctrl.c", 270, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "msctrl.c", 271, __PRETTY_FUNCTION__); }));
-  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "msctrl.c", 272, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ld != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ld != ((void *)0)) { } else __assert_fail("ld != NULL", "msctrl.c", 275, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((((ld)->ldc->ldc_options.ldo_valid == 2)) ? 1 : 0))), __c_stmt_expr({ if ((ld)->ldc->ldc_options.ldo_valid == 2) { } else __assert_fail("LDAP_VALID( ld )", "msctrl.c", 276, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((ctrlp != ((void *)0)) ? 1 : 0))), __c_stmt_expr({ if (ctrlp != ((void *)0)) { } else __assert_fail("ctrlp != NULL", "msctrl.c", 277, __PRETTY_FUNCTION__); }));
   ld->ld_errno = ldap_control_create("1.2.840.113556.1.4.528", 0, ((void *)0), 0, ctrlp);
   return ld->ld_errno;
 }

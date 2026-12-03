@@ -473,6 +473,10 @@ c_fn int ldap_parse_pageresponse_control(LDAP * ld, LDAPControl * ctrl, ber_int_
       ld->ld_errno = (-9);
     return (-9);
   }
+  if (ctrl->ldctl_value.bv_val == ((void *)0)) {
+    ld->ld_errno = (-4);
+    return ld->ld_errno;
+  }
   ber = ber_init(&ctrl->ldctl_value);
   if (ber == ((void *)0)) {
     ld->ld_errno = (-10);
