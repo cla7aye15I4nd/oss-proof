@@ -91,7 +91,7 @@ theorem p19 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr
   vc_unfold_to_loop
   rw [hls]
   simp only [inNextPtrTy, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-  rw [vcExprR_cast_mk, vcExprR_arrow_mk, vcExprR_var_mk, hlu, vcVarCont_some]
+  rw [vcExprR_arrow_mk, vcExprR_var_mk, hlu, vcVarCont_some]
   refine ⟨rfl, by simp, Val.noConfusion, ?_⟩
   have hfl : fieldLayout? prog.tags (.typedef "z_stream" (.structTy "z_stream_s")) "next_in" =
       some (0, .ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) :=
@@ -105,7 +105,7 @@ theorem p19 {sb : BlockId} {soff : Int64} (hlu : regs.lookup "strm" = some (.ptr
   refine ⟨rfl, hblk, (fun _ hp => by cases hp), ?_⟩
   have hcast : vcPureCast? inNextPtrTy nin = some nin := by
     rcases hnin with rfl | ⟨b, o, rfl⟩ <;> rfl
-  rw [vcCast, hcast]
+  simp only [vcCast, hcast]
   simp only [vcAssignPlaceFinish, Sem.assignOpToBin?]
   refine ⟨hblkn, (fun _ hp => by cases hp), ?_⟩
   rcases hnin with rfl | ⟨b, o, rfl⟩

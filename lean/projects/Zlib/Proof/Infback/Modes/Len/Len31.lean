@@ -50,7 +50,7 @@ theorem vc_load_next {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   refine ⟨rfl, ⟨sblk, hsb⟩, (fun _ hp => by cases hp), ?_⟩
   have hcast : vcPureCast? inNextPtrTy nx = some nx := by
     rcases hnx with h | ⟨b, o, h⟩ <;> subst h <;> rfl
-  rw [vcCast, hcast]
+  simp only [vcCast, hcast]
   unfold vcAssignPlaceFinish
   have hsz_nx : sizeofTy ctx.prog.tags inNextPtrTy = 8 := sizeofTy_ptr _ _
   have hal_nx : alignofTy ctx.prog.tags inNextPtrTy = 8 := by unfold alignofTy alignofAux; rfl
