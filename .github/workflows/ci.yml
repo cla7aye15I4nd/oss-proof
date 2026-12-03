@@ -149,7 +149,7 @@ jobs:
         run: sudo apt-get install -y libssl-dev
       - name: Install openldap build dependencies
         if: matrix.project == 'OpenLDAP'
-        run: sudo apt-get install -y groff-base libssl-dev libsasl2-dev
+        run: sudo apt-get install -y groff-base libssl-dev libsasl2-dev uuid-dev
       - name: Install openssl build dependencies
         if: matrix.project == 'OpenSSL'
         run: sudo apt-get install -y perl

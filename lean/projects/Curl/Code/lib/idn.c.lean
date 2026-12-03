@@ -454,7 +454,7 @@ c_fn _Bool Curl_is_ASCII_str(struct Curl_str * s) {
 c_fn static CURLcode idn_decode(const char * input, char * * output) {
   char * decoded = ((void *)0);
   CURLcode result = CURLE_OK;
-  if (idn2_check_version("2.3.8")) {
+  if (idn2_check_version("2.3.7")) {
     int flags = IDN2_NFC_INPUT | IDN2_NONTRANSITIONAL;
     int rc = idn2_lookup_ul((const char *)(input), (char * *)(&decoded), flags);
     if (rc != IDN2_OK)

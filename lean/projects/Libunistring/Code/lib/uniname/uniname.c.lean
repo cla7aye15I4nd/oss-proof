@@ -261,7 +261,7 @@ c_global static const struct c2lean_anon_4 unicode_ranges[725] = {
 c_fn static const char * unicode_name_word(unsigned int index, unsigned int * lengthp) {
   ((void)(sizeof((__assert_single_arg(index < 18620)))), __c_stmt_expr({ if (index < 18620) { } else __assert_fail("index < UNICODE_CHARNAME_NUM_WORDS", "uniname/uniname.c", 67, __PRETTY_FUNCTION__); }));
   unsigned int i1 = 0;
-  unsigned int i2 = (_Countof((unicode_name_by_length))) - 1;
+  unsigned int i2 = ((size_t)((sizeof((unicode_name_by_length))) / (sizeof((unicode_name_by_length[0]))) + 0 * 0)) - 1;
   while (i2 - i1 > 1) {
     unsigned int i = (i1 + i2) >> 1;
     if (unicode_name_by_length[i].ind_offset <= index)
@@ -276,7 +276,7 @@ c_fn static const char * unicode_name_word(unsigned int index, unsigned int * le
 }
 
 c_fn static int unicode_name_word_lookup(const char * word, size_t length) {
-  if (length > 0 && length < (_Countof((unicode_name_by_length))) - 1) {
+  if (length > 0 && length < ((size_t)((sizeof((unicode_name_by_length))) / (sizeof((unicode_name_by_length[0]))) + 0 * 0)) - 1) {
     unsigned int extra_offset = unicode_name_by_length[length].extra_offset;
     unsigned int i0 = unicode_name_by_length[length].ind_offset;
     unsigned int i1 = i0;
@@ -310,7 +310,7 @@ c_fn static int unicode_name_word_lookup(const char * word, size_t length) {
 
 c_fn static uint16_t unicode_code_to_index(ucs4_t c) {
   unsigned int i1 = 0;
-  unsigned int i2 = (_Countof((unicode_ranges)));
+  unsigned int i2 = ((size_t)((sizeof((unicode_ranges))) / (sizeof((unicode_ranges[0]))) + 0 * 0));
   for (; ; ) {
     unsigned int i = (i1 + i2) >> 1;
     ucs4_t start_code = unicode_ranges[i].index + unicode_ranges[i].gap;
@@ -333,7 +333,7 @@ c_fn static uint16_t unicode_code_to_index(ucs4_t c) {
 
 c_fn static ucs4_t unicode_index_to_code(uint16_t index) {
   unsigned int i1 = 0;
-  unsigned int i2 = (_Countof((unicode_ranges)));
+  unsigned int i2 = ((size_t)((sizeof((unicode_ranges))) / (sizeof((unicode_ranges[0]))) + 0 * 0));
   for (; ; ) {
     unsigned int i = (i1 + i2) >> 1;
     uint16_t start_index = unicode_ranges[i].index;
@@ -417,7 +417,7 @@ c_fn char * unicode_character_name(ucs4_t c, char * buf) {
         const uint16_t * words = ((void *)0);
         if (index != (65535)) {
           unsigned int i1 = 0;
-          unsigned int i2 = (_Countof((unicode_index_to_name)));
+          unsigned int i2 = ((size_t)((sizeof((unicode_index_to_name))) / (sizeof((unicode_index_to_name[0]))) + 0 * 0));
           for (; ; ) {
             unsigned int i = (i1 + i2) >> 1;
             if (unicode_index_to_name[i].index == index) {
@@ -620,7 +620,7 @@ c_fn ucs4_t unicode_name_character(const char * name) {
               }
               {
                 unsigned int i1 = 0;
-                unsigned int i2 = (_Countof((unicode_name_to_index)));
+                unsigned int i2 = ((size_t)((sizeof((unicode_name_to_index))) / (sizeof((unicode_name_to_index[0]))) + 0 * 0));
                 for (; ; ) {
                   unsigned int i = (i1 + i2) >> 1;
                   const uint16_t * w = words;

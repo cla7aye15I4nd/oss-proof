@@ -440,13 +440,11 @@ c_proto void profile_release_string(char * str);
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_storage;"
 c_struct sockaddr_storage {
   sa_family_t ss_family;
   char __ss_padding[118];
@@ -525,7 +523,6 @@ c_struct in6_addr {
   } __in6_u;
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_in;"
 c_struct sockaddr_in {
   sa_family_t sin_family;
   in_port_t sin_port;
@@ -533,7 +530,6 @@ c_struct sockaddr_in {
   unsigned char sin_zero[8];
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_in6;"
 c_struct sockaddr_in6 {
   sa_family_t sin6_family;
   in_port_t sin6_port;
@@ -542,7 +538,6 @@ c_struct sockaddr_in6 {
   uint32_t sin6_scope_id;
 };
 
-c_pp "struct __attribute__((may_alias)) sockaddr_un;"
 c_struct sockaddr_un {
   sa_family_t sun_family;
   char sun_path[108];
@@ -979,7 +974,7 @@ c_fn krb5_error_code k5_kt_client_default_name(krb5_context context, char * * na
       profile_release_string(str);
       return ret;
     } else {
-      return k5_expand_path_tokens(context, "FILE:/etc/krb5/user/%{euid}/client.keytab", name_out);
+      return k5_expand_path_tokens(context, "FILE:/usr/local/var/krb5/user/%{euid}/client.keytab", name_out);
     }
 }
 

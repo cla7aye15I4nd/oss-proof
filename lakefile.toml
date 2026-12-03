@@ -436,7 +436,7 @@ timeout-minutes = 90
 build-system = "configure"
 directory = "src"
 bootstrap = [["autoreconf", "-fi"]]
-configure = ["./configure", "--enable-static", "--disable-shared", "--without-system-verto"]
+configure = ["./configure", "--enable-static", "--disable-shared", "--without-system-verto", "--without-krb5-config"]
 make = [["all-prerecurse"], ["-C", "util"], ["-C", "include"], ["-C", "lib"]]
 archives = ["lib/lib*.a"]
 packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-dev", "libkeyutils-dev", "libssl-dev"]
@@ -452,7 +452,7 @@ build-system = "configure"
 configure = ["./configure", "--enable-static", "--disable-shared", "--disable-slapd"]
 make = [["-C", "include"], ["-C", "libraries"]]
 archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
-packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+packages = ["groff-base", "libssl-dev", "libsasl2-dev", "uuid-dev"]
 shards = 2
 timeout-minutes = 90
 
