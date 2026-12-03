@@ -41,6 +41,18 @@ theorem signatureChecked_safe_iff {p cfg ext start} :
   · rintro ⟨safe, compatible⟩ s run
     exact safe s ((signatureChecked_reachable_iff compatible).mp run)
 
+/-- A resolved definition comes from the input and carries its lookup name. -/
+theorem resolvedFunction_mem {tus : List TU} {sym : String} {fn : FnDef}
+    (found : (progOfTUs tus).fns sym = some fn) :
+    (.fnDef fn : TopItem) ∈ tus.flatMap TU.items ∧ fn.name = sym := by
+  let entries := (tus.flatMap TU.items).filterMap fun item => match item with
+    | .fnDef f => some (f.name, f) | _ => none
+  change entries.lookup sym = some fn at found
+  obtain ⟨before, after, shape, _⟩ := List.lookup_eq_some_iff.mp found
+  have member : (sym, fn) ∈ entries := by rw [shape]; simp
+  obtain ⟨item, present, eq⟩ := List.mem_filterMap.mp member
+  cases item <;> simp_all <;> grind
+
 /-- Entry through the ABI uses precisely the signature checked by the prototype audit. -/
 theorem signatureOK_callState {p cfg env m os name args s}
     (linked : internalPrototypeOK p name = true)

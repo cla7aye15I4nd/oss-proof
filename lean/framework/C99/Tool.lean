@@ -171,9 +171,9 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
   let exports := (tus.flatMap TU.items).filterMap fun
     | TopItem.fnDef f => if f.linkage == Linkage.export_ then some f.name else none
     | _ => none
-  let definitions := (tus.flatMap TU.items).filterMap fun
-    | .fnDef f => some f.name | _ => none
-  let badDefinitions := (uniqueSorted definitions).filter (!Sem.internalPrototypeOK prog ·)
+  let definitions := uniqueSorted ((tus.flatMap TU.items).filterMap fun
+    | .fnDef f => some f.name | _ => none)
+  let badDefinitions := definitions.filter (!Sem.internalPrototypeOK prog ·)
   if !badDefinitions.isEmpty then
     IO.eprintln s!"Resolved prototypes incompatible with internal definitions: {badDefinitions}"
     return 1
@@ -200,7 +200,7 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
   if !missingExports.isEmpty || !extraExports.isEmpty then
     IO.eprintln s!"Export/API mismatch: missing={missingExports}, extra={extraExports}"
     return 1
-  IO.println s!"Public API coverage OK: {contractSet.length}/{docApis.length} contracts; {exportSet.length}/{expectedExports.length} exports; all signatures match."
+  IO.println s!"Public API coverage OK: {contractSet.length}/{docApis.length} contracts; {exportSet.length}/{expectedExports.length} exports; {definitions.length} internal prototypes match their definitions."
   return 0
 
 /-! ## 3. Trusted-base audit -/
