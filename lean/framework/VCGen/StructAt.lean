@@ -173,6 +173,19 @@ theorem StructLayoutOK.fieldLayout?_some {tags : TypeEnv} {s : StructSchema}
   rw [← fieldLayout?_unqual, hu, fieldLayout?_unqual, ← hname]
   exact hok.fieldLayoutSome fd hmem
 
+/-- A symbolic register and a fixed array field determine the checked element count. -/
+theorem StructLayoutOK.containsIndex_reg_arrow
+    {tags : TypeEnv} {schema : StructSchema} {s : SymState} {baseEnv : Env} {protos : String → Option FnSig}
+    {x fld : String} {v : Val} {pty sty el : CTy} {fd : FieldDesc} {n idx : Nat}
+    (hok : StructLayoutOK tags schema) (hreg : s.regs.lookup x = some (v, pty))
+    (hptr : pty.decay.unqual = .ptr sty) (hty : sty.unqual = schema.ty.unqual)
+    (hfd : schema.field? fld = some fd) (harr : fd.ty = .array el (some n)) (hi : idx < n) :
+    (Sem.subscriptBound tags (s.typeEnv baseEnv) protos (.arrow (.var x) fld)).containsIndex idx := by
+  have hfield := hok.fieldLayout?_some hty hfd
+  rw [harr] at hfield
+  have hm := s.exprType_reg_arrow baseEnv protos hreg hptr hfield
+  simpa [Sem.subscriptBound, Sem.needsSubscriptBound, hm, CTy.unqual, Sem.SubscriptBound.containsIndex] using hi
+
 /-! ## 2. Partial Field Map & Bundled Struct Predicate (`FieldVals`, `StructAt`) -/
 
 /-- Partial valuation mapping tracked struct field names to their `Val`s. -/
