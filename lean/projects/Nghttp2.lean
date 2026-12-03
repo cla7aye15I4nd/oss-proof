@@ -34,12 +34,12 @@ def contractedFiles : List C99.TU := [
   Lib.Extpri.extpriTU, Lib.Stream.streamTU,
   Lib.Rcbuf.rcbufTU, Lib.Pq.pqTU, Lib.Queue.queueTU, Lib.Map.mapTU,
   Lib.HdHuffman.hdHuffmanTU, Lib.OutboundItem.outboundItemTU, Lib.Frame.frameTU,
-  Lib.Mem.memTU, Lib.Buf.bufTU, Lib.Session.sessionTU, Lib.Submit.submitTU
+  Lib.Mem.memTU, Lib.Buf.bufTU, Lib.Session.sessionTU, Lib.Submit.submitTU,
+  Lib.Alpn.alpnTU, Lib.Helper.helperTU, Lib.Http.httpTU
 ]
 
 def allFiles : List C99.TU := contractedFiles ++ [
-  Lib.Alpn.alpnTU,
-  Lib.Hd.hdTU, Lib.HdHuffmanData.hdHuffmanDataTU, Lib.Helper.helperTU, Lib.Http.httpTU,
+  Lib.Hd.hdTU, Lib.HdHuffmanData.hdHuffmanDataTU,
   Lib.Time.timeTU, Lib.Sfparse.sfparseTU
 ]
 
@@ -62,6 +62,7 @@ def allContracts : List (C99.FnContract Unit) :=
   Lib.Mem.memTUContracts ++
   Lib.Buf.bufTUContracts ++
   Lib.Session.sessionTUContracts ++
-  Lib.Submit.submitTUContracts
+  Lib.Submit.submitTUContracts ++
+  Lib.Helper.helperTUContracts
 
 end Nghttp2

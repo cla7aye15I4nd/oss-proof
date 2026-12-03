@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,14 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Helper
 
 open C99
+
+def HelperDisj (owned : C99.Spec.BlockSet) (p : Machine.Val) : Prop :=
+  C99.Spec.DisjointFrom p owned
+
+c_spec_lib C99.Spec
+c_spec_pred disjoint_from [owned] := HelperDisj
+c_spec_pred readable_post [m'] := C99.Spec.Readable
+c_spec_pred c_string [m'] := C99.Spec.CString
 
 c_tu_begin helperTU "lib/nghttp2_helper.c"
 
@@ -234,23 +243,39 @@ c_proto int nghttp2_check_nonempty_header_name(const uint8_t * name, size_t len)
 c_pp "extern void __assert_fail(const char *, const char *, unsigned int, const char *) __attribute__((nothrow, noreturn));"
 c_proto extern void __assert_fail(const char * __assertion, const char * __file, unsigned int __line, const char * __function);
 
-c_fn void nghttp2_put_uint16be(uint8_t * buf, uint16_t n) {
+c_fn void nghttp2_put_uint16be(uint8_t * buf, uint16_t n)
+  requires writable(buf, 2) && disjoint_from(buf);
+  modifies buf;
+  ensures readable_post(buf, 2);
+{
   uint16_t x = __bswap_16(n);
   memcpy(buf, &x, (sizeof(uint16_t)));
 }
 
-c_fn void nghttp2_put_uint32be(uint8_t * buf, uint32_t n) {
+c_fn void nghttp2_put_uint32be(uint8_t * buf, uint32_t n)
+  requires writable(buf, 4) && disjoint_from(buf);
+  modifies buf;
+  ensures readable_post(buf, 4);
+{
   uint32_t x = __bswap_32(n);
   memcpy(buf, &x, (sizeof(uint32_t)));
 }
 
-c_fn uint16_t nghttp2_get_uint16(const uint8_t * data) {
+c_fn uint16_t nghttp2_get_uint16(const uint8_t * data)
+  requires readable(data, 2);
+  modifies nothing;
+  ensures true;
+{
   uint16_t n;
   memcpy(&n, data, (sizeof(uint16_t)));
   return __bswap_16(n);
 }
 
-c_fn uint32_t nghttp2_get_uint32(const uint8_t * data) {
+c_fn uint32_t nghttp2_get_uint32(const uint8_t * data)
+  requires readable(data, 4);
+  modifies nothing;
+  ensures true;
+{
   uint32_t n;
   memcpy(&n, data, (sizeof(uint32_t)));
   return __bswap_32(n);
@@ -351,11 +376,19 @@ c_fn int nghttp2_increase_local_window_size(int32_t * local_window_size_ptr, int
   return 0;
 }
 
-c_fn int nghttp2_should_send_window_update(int32_t local_window_size, int32_t recv_window_size) {
+c_fn int nghttp2_should_send_window_update(int32_t local_window_size, int32_t recv_window_size)
+  requires true;
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return recv_window_size > 0 && local_window_size > 0 && recv_window_size >= local_window_size / 2;
 }
 
-c_fn const char * nghttp2_strerror(int error_code) {
+c_fn const char * nghttp2_strerror(int error_code)
+  requires true;
+  modifies nothing;
+  ensures c_string(ret);
+{
   switch (error_code) {
   case 0:
     return "Success";
@@ -669,7 +702,11 @@ c_fn uint8_t * nghttp2_cpymem(uint8_t * dest, const void * src, size_t len) {
   return dest + len;
 }
 
-c_fn const char * nghttp2_http2_strerror(uint32_t error_code) {
+c_fn const char * nghttp2_http2_strerror(uint32_t error_code)
+  requires true;
+  modifies nothing;
+  ensures c_string(ret);
+{
   switch (error_code) {
   case NGHTTP2_NO_ERROR:
     return "NO_ERROR";
