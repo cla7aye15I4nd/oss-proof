@@ -3168,39 +3168,6 @@ theorem adler32_z_spec (prog : Prog) (ext : ExtHandler) :
         exact hcont (.int .u64 retBv) _
           (localFrameMem_roExt_unwind2 [b_n, b_sum2] [b_len, b_buf, b_adler] hf10) ⟨retBv, rfl⟩
 
-private theorem argsWellTyped_u64_ptr_int {k3 : IntKind} {prog : Prog} {paramTys : List CTy} {args : List Val} {el : CTy}
-    (hp : paramTys.map CTy.unqual = [.int .u64, .ptr el, .int k3])
-    (hawt : Zlib.Spec.ArgsWellTyped prog paramTys false args) :
-    ∃ (a : BitVec 64) (buf : Val) (len : BitVec k3.bits),
-      args = [.int .u64 a, buf, .int k3 len] ∧ (buf = .null ∨ ∃ pb poff origin, buf = .ptr pb poff origin) := by
-  rcases hawt with ⟨hlen, hval, _⟩
-  have hlen3 : args.length = 3 := by
-    have hplen : paramTys.length = 3 := by
-      have := congrArg List.length hp
-      simpa using this
-    simpa [hplen] using hlen
-  cases args with | nil => simp at hlen3 | cons x0 xs0 =>
-  cases xs0 with | nil => simp at hlen3 | cons x1 xs1 =>
-  cases xs1 with | nil => simp at hlen3 | cons x2 xs2 =>
-  cases xs2 with
-  | cons _ _ => simp at hlen3
-  | nil =>
-    cases paramTys with | nil => simp at hp | cons p0 ps0 =>
-    cases ps0 with | nil => simp at hp | cons p1 ps1 =>
-    cases ps1 with | nil => simp at hp | cons p2 ps2 =>
-    cases ps2 with
-    | cons _ _ => simp at hp
-    | nil =>
-      simp only [List.map_cons, List.cons.injEq] at hp
-      have hv0 := hval 0 (by simp)
-      have hv1 := hval 1 (by simp)
-      have hv2 := hval 2 (by simp)
-      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, List.getElem_cons_zero,
-        List.getElem_cons_succ, Zlib.Spec.ValHasCTy, hp.1, hp.2.1, hp.2.2.1] at hv0 hv1 hv2
-      rcases hv0 with ⟨a, rfl⟩
-      rcases hv2 with ⟨len, rfl⟩
-      exact ⟨a, x1, len, rfl, hv1⟩
-
 theorem adler32_z_safe
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} {userWrite : BlockSet}
@@ -3217,13 +3184,13 @@ theorem adler32_z_safe
     rcases hp with rfl | rfl | rfl <;> simp [IsSimpleParamTy, CTy.unqual]
   · intro v owned m os args _ hpre hawt
     obtain ⟨adler, buf, len, rfl, hptr⟩ :=
-      argsWellTyped_u64_ptr_int (k3 := .u64) (el := bytefElTy) rfl hawt
+      argsWellTyped_u64_ptr_int_origin (k3 := .u64) (el := bytefElTy) rfl hawt
     simp only [Zlib.Adler32.adler32_z_contract] at hpre
     exact ⟨adler, buf, len, rfl, hptr, hpre.1, hpre.2⟩
   · intro v owned m args ret m' _ hawt _ ⟨bv, hret⟩
     subst hret
     obtain ⟨adler, buf, len, rfl, _⟩ :=
-      argsWellTyped_u64_ptr_int (k3 := .u64) (el := bytefElTy) rfl hawt
+      argsWellTyped_u64_ptr_int_origin (k3 := .u64) (el := bytefElTy) rfl hawt
     have hcast : Sem.castVal m' Zlib.Adler32.adler32_z_contract.retTy (.int .u64 bv) =
         some (.int .u64 bv) := by
       rw [castVal_unqual]
@@ -3375,13 +3342,13 @@ theorem adler32_safe
     rcases hp with rfl | rfl | rfl <;> simp [IsSimpleParamTy, CTy.unqual]
   · intro v owned m os args _ hpre hawt
     obtain ⟨adler, buf, len, rfl, hptr⟩ :=
-      argsWellTyped_u64_ptr_int (k3 := .u32) (el := bytefElTy) rfl hawt
+      argsWellTyped_u64_ptr_int_origin (k3 := .u32) (el := bytefElTy) rfl hawt
     simp only [Zlib.Adler32.adler32_contract] at hpre
     exact ⟨adler, buf, len, rfl, hptr, hpre.1, hpre.2⟩
   · intro v owned m args ret m' _ hawt _ ⟨bv, hret⟩
     subst hret
     obtain ⟨adler, buf, len, rfl, _⟩ :=
-      argsWellTyped_u64_ptr_int (k3 := .u32) (el := bytefElTy) rfl hawt
+      argsWellTyped_u64_ptr_int_origin (k3 := .u32) (el := bytefElTy) rfl hawt
     have hcast : Sem.castVal m' Zlib.Adler32.adler32_contract.retTy (.int .u64 bv) =
         some (.int .u64 bv) := by
       rw [castVal_unqual]
