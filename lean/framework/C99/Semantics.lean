@@ -1064,14 +1064,16 @@ def scopeTU (tu : TU) (scope : Env) : TU :=
     | item => item
   { tu with items }
 
-/-- The scope maps a file-local name to a reserved typedef of `void`; no C object has this type.
-Qualify internal function names mentioned in multiple units. The first and last declaring
-unit agree exactly when all declarations belong to one unit. -/
-def tuFnAliases (tus : List TU) : List Env :=
-  let decls : List (List (String × Linkage)) := tus.map fun tu => tu.items.flatMap fun
+def tuLinkageDecls (tu : TU) : List (String × Linkage) :=
+  tu.items.flatMap fun
     | .fnDef f => [(f.name, f.linkage)] | .fnProto l _ n _ _ => [(n, l)]
     | .globalDecl _ d => [(d.name, .extern_)] | .enumDecl _ _ xs => xs.map fun e => (e.1, .extern_)
     | _ => []
+
+/-- The scope maps a file-local name to a reserved typedef of `void`; no C object has this type.
+Qualify internal function names mentioned in multiple units. The first and last declaring
+unit agree exactly when all declarations belong to one unit. -/
+def fnAliasesFromDecls (decls : List (List (String × Linkage))) : List Env :=
   let owners := decls.zipIdx.flatMap fun (ds, i) => ds.map fun (s, _) => (s, i)
   let external := Std.TreeSet.ofList (decls.flatten.filterMap fun (s, l) => if l == .static_ || l == .staticInline then none else some s)
   let first := Std.TreeMap.ofList owners.reverse
@@ -1079,6 +1081,8 @@ def tuFnAliases (tus : List TU) : List Env :=
   decls.zipIdx.map fun (ds, i) => ds.filterMap fun (s, l) =>
     if (l == .static_ || l == .staticInline) && first[s]? != last[s]? && (first[s]? != some i || external.contains s) then
       some (s, i, .typedef s!"#{i}#{s}" .void) else none
+
+def tuFnAliases (tus : List TU) : List Env := fnAliasesFromDecls (tus.map tuLinkageDecls)
 
 def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
   let scopes := tuFnAliases tus
