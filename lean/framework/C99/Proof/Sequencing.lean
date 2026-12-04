@@ -123,8 +123,7 @@ private theorem advance_read {p cfg s h} (hs : redexReadOnly p cfg s)
         | none => exact ⟨_, rfl, regroup_read es (hh d)⟩
         | some a =>
           have ha : a.writes = false := by rw [he] at hs; simpa using hs
-          obtain ⟨gs, hmap, hgs⟩ := record_read (hh d) ha
-          exact ⟨_, by simp [hmap], regroup_read es hgs⟩
+          exact record_read (regroup_read es (hh d)) ha
       obtain ⟨gs, hnext, hgs⟩ := hn
       simp only [hd, hnext, bind, Option.bind, pure, Pure.pure, Option.some.injEq, exists_eq_left']
       intro d'
@@ -286,8 +285,10 @@ private def evaluate (e : CExpr) (qOffset : Int64 := 0) (qTy : CTy := .int .i32)
     (by decide) (by decide) (by decide)
   let (q, m) := m.alloc 8 8 .rw .stack 32 (fun i => (Mem.encodePtr b qOffset)[i]?.getD .undef)
     (by decide) (by decide) (by decide)
+  let (a, m) := m.alloc 8 4 .rw .stack 40 (fun _ => .byte 0) (by decide) (by decide) (by decide)
   let bits := CTy.anonStruct [("lo", .bitField (.int .u32) 1 0), ("hi", .bitField (.int .u32) 1 0)]
-  let globals : Env := [("bits", b, bits), ("i", b, .int .i32), ("p", p, .ptr (.int .i32)), ("q", q, .ptr qTy)]
+  let globals : Env := [("a", a, .array (.int .i32) (some 2)), ("bits", b, bits),
+    ("i", b, .int .i32), ("p", p, .ptr (.int .i32)), ("q", q, .ptr qTy)]
   let unit : TU := ⟨"sequencing.c", [fn "entry" [] e, fn "increment" [] (.incDec .postInc (.var "i")),
     fn "identity" [⟨"x", .int .i32⟩] (.var "x"),
     fn "first" [⟨"x", .int .i32⟩, ⟨"y", .int .i32⟩] (.var "x")]⟩
@@ -312,6 +313,25 @@ private def qVal : CExpr := .deref (.var "q")
 #guard evaluate (add pVal (inc qVal)) 4 == .value 0
 #guard evaluate (add pVal (inc qVal)) 2 (.int .u8) == .stuck
 #guard evaluate (add pVal (inc qVal)) 4 (.int .u8) == .value 0
+
+private def a : CExpr := .var "a"
+
+-- Sequencing is checked across the address computation and the assigned value,
+-- and across the base and index of a subscript in both value categories.
+#guard evaluate (.assign .eq (.index a i) (inc i)) == .stuck
+#guard evaluate (.assign .addEq (.index a i) (inc i)) == .stuck
+#guard evaluate (.index (add a i) (inc i)) == .stuck
+#guard evaluate (.assign .eq (.index (add a i) (inc i)) (.lit 2)) == .stuck
+#guard evaluate (.assign .eq (.index a i) (inc qVal)) 4 == .value 0
+#guard evaluate (.index (add a i) (inc qVal)) 4 == .value 0
+#guard evaluate (.assign .addEq i i) == .value 0
+
+-- The parent expression's store and selected-element read are outside the two operands.
+#guard evaluate (.assign .eq (.deref (.comma (inc i) (.addrOf i))) (.lit 2)) == .value 2
+#guard evaluate (.index (.comma (inc i) (.addrOf i)) (.lit 0)) == .value 1
+#guard evaluate (add qVal (.assign .eq pVal (.lit 2))) == .stuck
+#guard evaluate (add (.index (.var "q") (.lit 0)) (inc pVal)) == .stuck
+#guard evaluate (.assign .eq i (inc i)) == .stuck
 
 -- The callee executes separately; the caller's operands resume with their
 -- prior effects. Argument evaluation takes place before entering the callee.
@@ -344,7 +364,9 @@ private def aliasState (e : CExpr) : RunState :=
   let (q, m) := m.alloc 8 8 .rw .stack 32 ptr (by decide) (by decide) (by decide)
   let fnBytes (i : Nat) := (Mem.encodeFnPtr "first")[i]?.getD .undef
   let (f, m) := m.alloc 8 8 .rw .stack 40 fnBytes (by decide) (by decide) (by decide)
-  let env := [("p", p, .ptr (.int .i32)), ("q", q, .ptr (.int .i32)),
+  let (arr, m) := m.alloc 8 4 .rw .stack 48 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+  let env := [("a", arr, .array (.int .i32) (some 2)), ("i", b, .int .i32),
+    ("p", p, .ptr (.int .i32)), ("q", q, .ptr (.int .i32)),
     ("first", f, .fnPtr (.int .i32) [.int .i32, .int .i32])]
   .running (.stmt (.returnStmt (some e))) env [] m ⟨0, none, none⟩ (.stop (.int .i32))
 
@@ -428,6 +450,25 @@ theorem exists_coreSafe_checkedUnsafe :
       decide +kernel
     obtain ⟨h, trace⟩ := deterministicConflict_trace (ext := Libc.ExtStep) run
     exact safe _ trace rfl
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 500000 in
+/-- The ordinary machine returns on `a[i] = i++` and `(a + i)[i++]`.
+Both checked traces reach UB with the array and the index in distinct blocks. -/
+theorem assignment_and_subscript_reach_ub :
+    ∀ e ∈ [.assign .eq (.index a i) (inc i), .index (add a i) (inc i)], let p := progOfTUs []
+      let s := aliasState e
+      Sem.TerminatesSafely p {} Libc.ExtStep s ∧ ∃ h, Star (Step p {} Libc.ExtStep) (s, fun _ => []) (.ub, h) := by
+  intro e he
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl
+  all_goals
+    constructor
+    · exact (coreReturns_wp (fuel := 40) (by decide +kernel)).terminatesSafely
+    · apply deterministicConflict_trace (fuel := 40)
+      unfold advance nextHistory Access.ofPlace
+      rw [← witnessSize_eq]
+      decide +kernel
 
 private def firstProgram : Prog :=
   progOfTUs [⟨"sequencing.c", [fn "first" [⟨"x", .int .i32⟩, ⟨"y", .int .i32⟩] (.var "x")]⟩]

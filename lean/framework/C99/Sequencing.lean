@@ -1,6 +1,6 @@
 import C99.Threads
 
-/-! Dynamic scalar access ranges of unsequenced binary operands and call arguments. -/
+/-! Dynamic scalar access ranges of unsequenced expression operands. -/
 
 namespace C99.Sem.BinarySequencing
 
@@ -33,21 +33,23 @@ def Operand.record (a : Access) (group : Operand) : Option Operand := do
   guard (!group.previous.any (a.conflicts ·))
   return { group with current := a :: group.current }
 
-/-- Follow operand boundaries in the expression frames. A public call state
-starts at dispatch, after the caller supplied the values of the arguments. -/
+/-- Pop before recording the assignment store or selected-element load: the
+result belongs to any enclosing operands after these operands have finished. -/
 def regroup (es : ExprState) (history : List Operand) : List Operand :=
   match es with
-  | .eval .rval (.binary ..) _ | .eval .rval (.call ..) _ => ⟨[], []⟩ :: history
-  | .ret _ (.binLhsF .. :: _) | .ret _ (.callFnF (_ :: _) :: _)
+  | .eval .rval (.binary ..) _ | .eval .rval (.assign ..) _ | .eval _ (.index ..) _ | .eval .rval (.call ..) _ => ⟨[], []⟩ :: history
+  | .ret _ (.binLhsF .. :: _) | .ret _ (.assignLhsF .. :: _) | .ret _ (.indexBaseF .. :: _)
+  | .ret _ (.callFnF (_ :: _) :: _)
   | .ret _ (.callArgF _ _ _ (_ :: _) :: _) => history.modifyHead fun g => ⟨g.current ++ g.previous, []⟩
-  | .ret _ (.binRhsF .. :: _) | .ret _ (.callFnF [] :: _) | .ret _ (.callArgF _ _ _ [] :: _) => history.tail
+  | .ret _ (.binRhsF .. :: _) | .ret _ (.assignRhsF .. :: _) | .ret _ (.indexIdxF .. :: _)
+  | .ret _ (.callFnF [] :: _) | .ret _ (.callArgF _ _ _ [] :: _) => history.tail
   | _ => history
 
 def nextHistory (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem)
-    (es : ExprState) (history : List Operand) : Option (List Operand) := do
+    (es : ExprState) (history : List Operand) : Option (List Operand) :=
+  let active := regroup es history
   let event := foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) prog cfg env m es
-  let history ← match event with | some a => history.mapM (Operand.record a) | none => some history
-  return regroup es history
+  match event with | some a => active.mapM (Operand.record a) | none => some active
 
 def callDepth : Cont → Nat
   | .stop _ => 0
