@@ -197,8 +197,8 @@ private theorem psl_free_string_linkage {globBase staticBase strBase : Nat → U
     Libpsl.Proof.initialized_static_env_empty hinit
   have hglobal := initProg_globalEnv_no_free hinit
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hp.2.1]
-    simp [Sem.progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
+  · rw [hp.2.1, Sem.progOfTUs, allFiles_noFunctionAliases]
+    simp [Sem.progOfScopedTUs, Libpsl.allFiles, Libpsl.lookupFiles,
       Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
       Libpsl.Psl.pslTU_fn_vector_alloc, Libpsl.Psl.pslTU_fn_vector_free,
       Libpsl.Psl.pslTU_fn_vector_get, Libpsl.Psl.pslTU_fn_vector_find,
@@ -241,7 +241,7 @@ private theorem psl_free_string_linkage {globBase staticBase strBase : Nat → U
   · rw [hp.2.2.1]
     rfl
   · rw [hp.1]
-    simp [Sem.progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
+    simp [Sem.progOfTUs, Sem.progOfScopedTUs, Libpsl.allFiles, Libpsl.lookupFiles,
       Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
       Sem.enumConst?, Sem.enumConst?.scan, collectTagEnv]
   · rw [hp.2.1]
