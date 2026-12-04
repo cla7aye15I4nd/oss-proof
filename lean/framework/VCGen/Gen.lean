@@ -1,3 +1,4 @@
+import C99.Proof.InitNames
 import VCGen.AnnAST
 
 /-!
@@ -1043,6 +1044,14 @@ theorem vcBindVal_elim {v : Val} {K : Val → Prop} (h : vcBindVal v K) : K v :=
   | ptr b off => exact h off rfl
   | _ => exact h
 
+/-- A file-scope binding may designate a TU-local function or a data object. -/
+def vcReadBaseVar (prog : Prog) (s : SymState) (mv : List String)
+    (mh : List (BlockId × Int64 × Nat)) (b : BlockId) (ty : CTy)
+    (K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop) : Prop :=
+  match Sem.bindingFn? prog.fnProtos ty with
+  | some (v, ft) => K v ft s mv mh
+  | none => vcReadHeapPlace prog s mv mh b 0 ty K
+
 mutual
 def vcExprL (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     (baseEnv : Env) (s : SymState) (mv : List String) (mh : List (BlockId × Int64 × Nat)) :
@@ -1106,7 +1115,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       | some (b, ty) => vcReadHeapPlace prog s mv mh b 0 ty K
       | none =>
         match baseEnv.lookup x with
-        | some (b, ty) => vcReadHeapPlace prog s mv mh b 0 ty K
+        | some (b, ty) => vcReadBaseVar prog s mv mh b ty K
         | none =>
           match Sem.enumConst? prog.tags x with
           | some ev => K (Sem.ofIntCast .i32 ev) (.int .i32) s mv mh
@@ -1992,6 +2001,22 @@ theorem vcReadHeapPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {
     simp only [hu, isNonAggRvalTy] at h
     cases h.1
 
+theorem vcReadBaseVar_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {outer : List FrameScope}
+    {s : SymState} {env : Env} {blks : List BlockId} {m : Mem} {mods : ModSet}
+    (hr : Refines prog.tags baseEnv cur outer s env blks m)
+    {mv : List String} {mh : List (BlockId × Int64 × Nat)} (hm : ModsOK cur outer mv mh mods)
+    {x : String} {b : BlockId} {ty : CTy} {cfg : PointerConfig} {fs : List ExprFrame}
+    {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    (hx : env.lookup x = some (b, ty)) (h : vcReadBaseVar prog s mv mh b ty K) :
+    ∃ v ft, Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
+      some (.ret (.rval v ft) fs, m, mods) ∧ K v ft s mv mh := by
+  cases hf : Sem.bindingFn? prog.fnProtos ty with
+  | none =>
+    obtain ⟨v, hread, hk⟩ := vcReadHeapPlace_sound hr hm (by simpa [vcReadBaseVar, hf] using h)
+    exact ⟨v, ty.decay, by simp [Sem.stepExprPure, hx, hread, Option.orElse], hk⟩
+  | some p =>
+    exact ⟨p.1, p.2, stepExpr_var_bindingFn hx hf, by simpa [vcReadBaseVar, hf] using h⟩
+
 theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope}
     {s : SymState} {env : Env} {blks : List BlockId} {m : Mem} {mods : ModSet}
@@ -2851,7 +2876,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
             some (.ret (.rval v ty.decay) fs, m, mods) := by
           unfold Sem.stepExprPure
-          simp only [henv, hrd_place, Option.map_some]
+          simp only [henv, hrd_place, Option.orElse, Option.map_some]
         exact hrules.of_exprPure hstep (hcont v ty.decay s mv mh m mods hr hm hk)
       | none =>
         simp only [hl] at hvc
@@ -2862,7 +2887,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
           obtain ⟨rv, hrd_place, hk⟩ := vcReadHeapPlace_sound hr hm hvc
           have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
               some (.ret (.rval rv p.2.decay) fs, m, mods) := by
-            unfold Sem.stepExprPure; simp only [henv_match, hrd_place, Option.map_some]
+            unfold Sem.stepExprPure; simp only [henv_match, hrd_place, Option.orElse, Option.map_some]
           exact hrules.of_exprPure hstep (hcont rv p.2.decay s mv mh m mods hr hm hk)
         | none =>
           simp only [hstk] at hvc henv_match
@@ -2870,11 +2895,8 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
           | some p =>
             simp only [hbase] at hvc
             have henv : env.lookup x = some p := henv_match.trans hbase
-            obtain ⟨rv, hrd_place, hk⟩ := vcReadHeapPlace_sound hr hm hvc
-            have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
-                some (.ret (.rval rv p.2.decay) fs, m, mods) := by
-              unfold Sem.stepExprPure; simp only [henv, hrd_place, Option.map_some]
-            exact hrules.of_exprPure hstep (hcont rv p.2.decay s mv mh m mods hr hm hk)
+            obtain ⟨rv, ft, hstep, hk⟩ := vcReadBaseVar_sound (cfg := cfg) (fs := fs) hr hm henv hvc
+            exact hrules.of_exprPure hstep (hcont rv ft s mv mh m mods hr hm hk)
           | none =>
             simp only [hbase] at hvc
             have henv : env.lookup x = none := henv_match.trans hbase
@@ -3795,7 +3817,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
           bind, Option.bind, Option.map_some]
       have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
           some (.ret (.rval v ty.decay) fs, m, mods) := by
-        unfold Sem.stepExprPure; simp only [henv, hrd_place, Option.map_some]
+        unfold Sem.stepExprPure; simp only [henv, hrd_place, Option.orElse, Option.map_some]
       exact SafeNext.of_exprPure hstep (hcont v ty.decay s mv mh m mods hr hm hk)
     | none =>
       simp only [hl] at hvc
@@ -3806,7 +3828,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
         obtain ⟨rv, hrd_place, hk⟩ := vcReadHeapPlace_sound hr hm hvc
         have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
             some (.ret (.rval rv p.2.decay) fs, m, mods) := by
-          unfold Sem.stepExprPure; simp only [henv_match, hrd_place, Option.map_some]
+          unfold Sem.stepExprPure; simp only [henv_match, hrd_place, Option.orElse, Option.map_some]
         exact SafeNext.of_exprPure hstep (hcont rv p.2.decay s mv mh m mods hr hm hk)
       | none =>
         simp only [hstk] at hvc henv_match
@@ -3814,11 +3836,8 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
         | some p =>
           simp only [hbase] at hvc
           have henv : env.lookup x = some p := henv_match.trans hbase
-          obtain ⟨rv, hrd_place, hk⟩ := vcReadHeapPlace_sound hr hm hvc
-          have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
-              some (.ret (.rval rv p.2.decay) fs, m, mods) := by
-            unfold Sem.stepExprPure; simp only [henv, hrd_place, Option.map_some]
-          exact SafeNext.of_exprPure hstep (hcont rv p.2.decay s mv mh m mods hr hm hk)
+          obtain ⟨rv, ft, hstep, hk⟩ := vcReadBaseVar_sound (cfg := cfg) (fs := fs) hr hm henv hvc
+          exact SafeNext.of_exprPure hstep (hcont rv ft s mv mh m mods hr hm hk)
         | none =>
           simp only [hbase] at hvc
           have henv : env.lookup x = none := henv_match.trans hbase
@@ -3956,7 +3975,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     refine SafeNext.of_exprPure rfl ?_
     refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
     intro b off ty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
-    exact hrules.of_exprPure rfl (hcont (.ptr b off) (.ptr ty) s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+    exact hrules.of_exprPure rfl (hcont _ _ s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
   | deref e1 =>
     unfold vcExprR at hvc
     refine SafeNext.of_exprPure rfl ?_

@@ -1788,7 +1788,7 @@ def vcVarCont (prog : Prog) (baseEnv : Env) (r : RegEnv) (stk : Env) (m : Mem) (
     | some (b, ty) => vcReadHeapPlace prog s mv mh b 0 ty K
     | none =>
       match baseEnv.lookup x with
-      | some (b, ty) => vcReadHeapPlace prog s mv mh b 0 ty K
+      | some (b, ty) => vcReadBaseVar prog s mv mh b ty K
       | none =>
         match Sem.enumConst? prog.tags x with
         | some ev => K (Sem.ofIntCast .i32 ev) (.int .i32) s mv mh
@@ -1809,7 +1809,7 @@ theorem vcVarCont_none {prog baseEnv r stk m os mv mh x K} :
        | some (b, ty) => vcReadHeapPlace prog s mv mh b 0 ty K
        | none =>
          match baseEnv.lookup x with
-         | some (b, ty) => vcReadHeapPlace prog s mv mh b 0 ty K
+         | some (b, ty) => vcReadBaseVar prog s mv mh b ty K
          | none =>
            match Sem.enumConst? prog.tags x with
            | some ev => K (Sem.ofIntCast .i32 ev) (.int .i32) s mv mh
@@ -1902,7 +1902,7 @@ theorem vcExprR_addrOf_mk {prog : Prog} {cfg : PointerConfig}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {l : CExpr} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.addrOf l) K =
       vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh l
-        fun b off ty s1 mv1 mh1 => K (.ptr b off) (.ptr ty) s1 mv1 mh1 := by
+        fun b off ty s1 mv1 mh1 => K (Sem.addressOf prog.fnProtos b off ty).1 (Sem.addressOf prog.fnProtos b off ty).2 s1 mv1 mh1 := by
   conv => lhs; unfold vcExprR
 
 theorem vcExprR_deref_mk {prog : Prog} {cfg : PointerConfig}

@@ -243,9 +243,7 @@ private theorem tuItemProtos_append (tusA tusB : List TU) :
   simp [tuItemProtos, List.flatMap_append, List.filterMap_append]
 
 private def flatProgOfTUs (tus : List TU) : Prog :=
-  { tags := tuTags tus, globals := tus.flatMap (tuOwnGlobals ·.items),
-    fns := (List.lookup · (tuFnDefs tus)), fnProtos := (List.lookup · (tuItemProtos tus ++ stdLibcProtos)),
-    fnStatics := fun _ => [] }
+  progOfScopedTUs tus none
 
 private theorem flatProgOfTUs_tags (tus : List TU) : (flatProgOfTUs tus).tags = tuTags tus := rfl
 private theorem flatProgOfTUs_fns (tus : List TU) (f : String) :
@@ -324,11 +322,15 @@ private theorem ProgExtends.of_flat_append_right {tusA tusB : List TU} (hc : TUs
 /-- Component refinement uses the same function identities on each side and after linking. -/
 theorem ProgExtends.of_tus_append_left {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
     ProgExtends (progOfTUs tusA) (progOfTUs (tusA ++ tusB)) := by
-  simpa [progOfTUs, progOfScopedTUs, flatProgOfTUs, tuTags, tuFnDefs, tuItemProtos, linkTUs, Option.isNone_iff_eq_none.mp hc.noLocalA, Option.isNone_iff_eq_none.mp hc.noLocalAB] using ProgExtends.of_flat_append_left hc
+  unfold progOfTUs
+  rw [Option.isNone_iff_eq_none.mp hc.noLocalA, Option.isNone_iff_eq_none.mp hc.noLocalAB]
+  exact ProgExtends.of_flat_append_left hc
 
 theorem ProgExtends.of_tus_append_right {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
     ProgExtends (progOfTUs tusB) (progOfTUs (tusA ++ tusB)) := by
-  simpa [progOfTUs, progOfScopedTUs, flatProgOfTUs, tuTags, tuFnDefs, tuItemProtos, linkTUs, Option.isNone_iff_eq_none.mp hc.noLocalB, Option.isNone_iff_eq_none.mp hc.noLocalAB] using ProgExtends.of_flat_append_right hc
+  unfold progOfTUs
+  rw [Option.isNone_iff_eq_none.mp hc.noLocalB, Option.isNone_iff_eq_none.mp hc.noLocalAB]
+  exact ProgExtends.of_flat_append_right hc
 
 /-! ### Computable `tusCompatible?` Checker with Soundness Proof -/
 

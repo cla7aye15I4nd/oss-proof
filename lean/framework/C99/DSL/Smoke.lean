@@ -485,18 +485,27 @@ c_fn static int next_value(void) {
 c_typedef int (*linkage_cb)(void);
 c_global static linkage_cb callback_b = &next_value;
 c_fn int from_b(void) { return callback_b(); }
+c_fn int shadow(int next_value) { return next_value; }
 c_proto int from_a(void);
 c_fn int both(void) { return 10 * from_a() + from_b(); }
 c_tu_end linkageB
 
-private def runLinked (files : List TU) : Option Val := do
+c_tu_begin linkageExternal "linkage-external.c"
+c_fn int next_value(void) { return 3; }
+c_proto int both(void);
+c_proto int shadow(int);
+c_fn int combined(void) { return both() + next_value() + shadow(4); }
+c_tu_end linkageExternal
+
+private def runLinked (files : List TU) (name := "both") : Option Val := do
   let base := fun i => UInt64.ofNat ((i + 1) * 4096)
   let (prog, env, m, os) ← Sem.initProg files base base base 4096
-  let entry ← sem5Call prog env m os "both" []
+  let entry ← sem5Call prog env m os name []
   sem5Exec prog entry 250
 
 #guard runLinked [linkageA, linkageB] == some (.int .i32 28)
 #guard runLinked [linkageB, linkageA] == some (.int .i32 28)
+#guard runLinked [linkageA, linkageExternal, linkageB] "combined" == some (.int .i32 35)
 
 -- Gaps 1, 2, 3, 4, 5 end-to-end:
 -- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,

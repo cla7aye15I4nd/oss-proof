@@ -530,6 +530,13 @@ private theorem MemOOBPreserved.of_stepExprPure {env : Env} {m m' : Mem} {mods m
       Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, rfl, _⟩
     exact MemOOBPreserved.refl m)
+  · -- lvalue identifier, including a function designator under address-of
+    split at h <;> first
+      | (cases h; exact MemOOBPreserved.refl m)
+      | (simp only [Option.map_eq_some_iff] at h
+         obtain ⟨⟨_, _, _⟩, _, heq⟩ := h; cases heq
+         exact MemOOBPreserved.refl m)
+      | cases h
   · -- var rval
     split at h
     · simp only [Option.map_eq_some_iff] at h; rcases h with ⟨_, _, h1⟩; cases h1
