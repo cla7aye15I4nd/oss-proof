@@ -15,7 +15,7 @@ inductive Val where
   | undef
   | void
   | int (k : IntKind) (v : BitVec k.bits)
-  | ptr (b : BlockId) (off : Int64)
+  | ptr (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none)
   | null
   | fnPtr (sym : SymId)
   | vaList (valid : Bool)
