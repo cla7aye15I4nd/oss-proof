@@ -26,7 +26,7 @@ open Machine C99 C99.Sem C99.Spec C99.Proof Libpsl.Proof.Psl
 
 /-- Replace any pointer fragment referencing a block `≥ N` with `.undef`. -/
 def cleanByte (N : Nat) : MemByte → MemByte
-  | .ptrFrag b o i => if b < N then .ptrFrag b o i else .undef
+  | .ptrFrag b o i origin => if b < N then .ptrFrag b o i origin else .undef
   | mb => mb
 
 /-- Freeze a pre-existing block to read-only `.global` and sanitize dangling pointer fragments. -/
@@ -346,17 +346,9 @@ theorem decodePtr_of_ref {π : BlockPerm} {bs br : List MemByte} {p : Mem.Decode
       exact ⟨byteRefines_eq_of_not_undef h1 (hne _ (by simp)),
         ih (fun x hx => hne x (by simp [hx]))⟩
   have hnoUndef : ∀ x ∈ bs, x ≠ .undef := by
-    unfold Mem.decodePtr at hd
-    rw [opt_guard_bind_eq_some] at hd; obtain ⟨_, hd⟩ := hd
-    by_cases hz : bs.all (· == MemByte.byte 0) = true
-    · intro x hx
-      have hx0 := List.all_eq_true.mp hz x hx
-      cases x <;> simp at hx0 ⊢
-    · simp only [hz, Bool.false_eq_true, ↓reduceIte] at hd
-      split at hd
-      · intro x hx; simp at hx; rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-      · intro x hx; simp at hx; rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-      · cases hd
+    intro x hx he
+    subst x
+    cases p <;> rw [← encode_of_decodePtr hd] at hx <;> revert hx <;> exact of_decide_eq_true rfl
   rw [hall_eq href hnoUndef, decodePtr_mapByte, hd]; rfl
 
 theorem allByte1_of_ref {π : BlockPerm} {bs br : List MemByte}
@@ -811,7 +803,8 @@ theorem PoolMemSim.alloc {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} 
 
 inductive ExprResRef (π : BlockPerm) : ExprRes → ExprRes → Prop where
   | rval (v : Val) (ty : CTy) : ExprResRef π (.rval v ty) (.rval (mapVal π v) ty)
-  | lval (b : BlockId) (o : Int64) (ty : CTy) : ExprResRef π (.lval b o ty) (.lval (π b) o ty)
+  | lval (b : BlockId) (o : Int64) (ty : CTy) (origin : Option PtrOrigin := none) :
+      ExprResRef π (.lval b o ty origin) (.lval (π b) o ty origin)
   | structVal {bs br : List MemByte} (ty : CTy)
       (href : BytesRef π bs br) :
       ExprResRef π (.structVal bs ty) (.structVal br ty)
@@ -819,7 +812,7 @@ inductive ExprResRef (π : BlockPerm) : ExprRes → ExprRes → Prop where
 theorem exprResRef_map (π : BlockPerm) (rv : ExprRes) : ExprResRef π rv (mapExprRes π rv) := by
   cases rv with
   | rval v ty => exact .rval v ty
-  | lval b o ty => exact .lval b o ty
+  | lval b o ty origin => exact .lval b o ty origin
   | structVal bs ty => exact .structVal ty (byteRefines_list_map π bs)
 
 theorem ExprResRef.agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
@@ -827,7 +820,7 @@ theorem ExprResRef.agree {π1 π2 : BlockPerm} {P : BlockId → Prop}
     (href : ExprResRef π1 rs rr) (hin : ExprResIn P rs) : ExprResRef π2 rs rr := by
   cases href with
   | rval v ty => rw [mapVal_agree h hin]; exact .rval v ty
-  | lval b o ty => rw [h b hin]; exact .lval b o ty
+  | lval b o ty origin => rw [h b hin]; exact .lval b o ty origin
   | structVal ty hl => exact .structVal ty (byteRefines_list_agree h hl hin)
 
 inductive ExprFrameRef (π : BlockPerm) : ExprFrame → ExprFrame → Prop where
@@ -1195,19 +1188,12 @@ theorem PoolMemSim.readVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop
     rw [hrb, opt_bind_some, opt_guard_true hal', opt_bind_some, hrr, opt_bind_some, hdec, opt_bind_some]
     cases pv with
     | null => cases hr; exact ⟨rfl, trivial⟩
-    | ptr pb poff =>
+    | ptr pb poff origin =>
       cases hr
       have hpbIn : pb < ms.nextBlock := by
-        unfold Mem.decodePtr at hd
-        rw [opt_guard_bind_eq_some] at hd; obtain ⟨_, hd⟩ := hd
-        by_cases hz : bs.all (· == MemByte.byte 0) = true
-        · simp [hz] at hd
-        · simp only [hz, Bool.false_eq_true, ↓reduceIte] at hd
-          split at hd
-          · rw [opt_guard_bind_eq_some] at hd; obtain ⟨_, hd⟩ := hd
-            cases hd; exact hinBs (.ptrFrag pb poff ⟨0, by decide⟩) (by simp)
-          · rw [opt_guard_bind_eq_some] at hd; obtain ⟨_, hd⟩ := hd; cases hd
-          · cases hd
+        apply hinBs (.ptrFrag pb poff 0 origin)
+        rw [← encode_of_decodePtr hd]
+        exact List.mem_cons_self
       exact ⟨rfl, hpbIn⟩
     | fnPtr _ => cases hr
   | fnPtr _ _ _ =>
@@ -1311,8 +1297,8 @@ theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Pro
   have hbyteIn_fn : ∀ s mb, mb ∈ Mem.encodeFnPtr s → ByteIn (· < ms.nextBlock) mb := fun s mb hm => by
     simp only [Mem.encodeFnPtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
     by_cases hi : i < 8 <;> simp [hi, ByteIn]
-  have hbyteIn_ptr : ∀ pb poff, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff →
-      ByteIn (· < ms.nextBlock) mb := fun pb poff hpb mb hm => by
+  have hbyteIn_ptr : ∀ pb poff origin, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff origin →
+      ByteIn (· < ms.nextBlock) mb := fun pb poff origin hpb mb hm => by
     simp only [Mem.encodePtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
     by_cases hi : i < 8 <;> simp [hi, ByteIn, hpb]
   unfold Sem.writeVal at hw ⊢
@@ -1340,8 +1326,8 @@ theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Pro
     | null =>
       obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes hbyteIn_null hw
       exact ⟨hge, mr', hwr', hrest⟩
-    | ptr pb poff =>
-      obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_ptr pb poff hvIn) hw
+    | ptr pb poff origin =>
+      obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_ptr pb poff origin hvIn) hw
       rw [encodePtr_mapByte] at hwr'
       exact ⟨hge, mr', hwr', hrest⟩
     | int _ bv =>
@@ -1515,9 +1501,8 @@ theorem PoolMemSim.evalPtrDiff {N : Nat} {π : BlockPerm} {hidden : BlockId → 
           · cases h
         · cases h; exact ⟨rfl, trivial⟩
       obtain ⟨_, rblk, hrb, hrel⟩ := hsim.blocks_some hb
-      have h12' : (π b1 == π b2) = true := by rw [BlockPerm.beq_eq]; exact h12
-      rw [hmv.1]; simp only [mapVal]
-      rw [opt_guard_true h12', opt_bind_some, hrb, opt_bind_some, opt_guard_bind_eq_some]
+      rw [hmv.1]; simp only [mapVal, BlockPerm.beq_eq]
+      rw [opt_guard_true h12, opt_bind_some, hrb, opt_bind_some, opt_guard_bind_eq_some]
       refine ⟨⟨by rw [hrel.size_eq]; exact hg1, ?_⟩, hmv.2⟩
       rw [opt_guard_bind_eq_some]; exact ⟨hg2, h⟩
     | _ => cases h
@@ -1743,6 +1728,32 @@ theorem PoolMemSim.readPlace {N : Nat} {π : BlockPerm} {hidden : BlockId → Pr
       obtain ⟨hr, hvin⟩ := hsim.readVal hbIn hv
       exact ⟨.rval (mapVal π v) ty.decay, by rw [hr]; rfl, .rval v ty.decay, hvin⟩
 
+theorem PoolMemSim.readSelection {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
+    (hsim : PoolMemSim N π hidden ms mr) {tags : TypeEnv} {mods : ModSet} {w : Want}
+    {fs fr : List ExprFrame} (frames : FramesRef π fs fr) {b : BlockId} {off : Int64} {ty : CTy}
+    {parent : Option PtrOrigin} {field : Option String} {res : ExprRes} (hbIn : b < ms.nextBlock)
+    (h : Sem.readSelection tags ms mods w fs b off ty parent field = some res) :
+    ∃ res_r, Sem.readSelection tags mr (mapModSet π mods) w fr (π b) off ty parent field = some res_r ∧
+      ExprResRef π res res_r ∧ ExprResIn (· < ms.nextBlock) res := by
+  unfold Sem.readSelection at h ⊢
+  rw [frames.subscriptAddress]
+  rw [opt_bind_eq_some] at h
+  obtain ⟨origin, ho, h⟩ := h
+  have ho' : Sem.selectionOrigin tags mr w (subscriptAddress w fs) (π b) off ty parent field = some origin :=
+    selectionOrigin_of_block_sizes (fun _ hb => by
+      obtain ⟨_, rb, hr, rel⟩ := hsim.blocks_some hb
+      exact ⟨rb, hr, rel.size_eq⟩) ho
+  rw [ho', opt_bind_some]
+  split at h <;> rename_i hw
+  · rw [ite_eq_left hw]; cases h
+    exact ⟨_, rfl, .lval b off ty origin, hbIn⟩
+  · rw [ite_eq_right hw]
+    split at h <;> rename_i ht
+    · rw [ite_eq_left ht]; cases h
+      exact ⟨_, rfl, .rval (.ptr b off origin) _, hbIn⟩
+    · rw [ite_eq_right ht]
+      exact hsim.readPlace hbIn h
+
 theorem PoolMemSim.writePlace {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
     (hsim : PoolMemSim N π hidden ms mr) {tags : TypeEnv} {b : BlockId} {off : Int64} {ty : CTy}
     {rv_s rv_r res_s : ExprRes}
@@ -1917,8 +1928,8 @@ private theorem PoolMemSim.encodeResBytes {N : Nat} {π : BlockPerm} {hidden : B
   have hbyteIn_fn : ∀ s mb, mb ∈ Mem.encodeFnPtr s → ByteIn (· < ms.nextBlock) mb := fun s mb hm => by
     simp only [Mem.encodeFnPtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
     by_cases hi : i < 8 <;> simp [hi, ByteIn]
-  have hbyteIn_ptr : ∀ pb poff, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff →
-      ByteIn (· < ms.nextBlock) mb := fun pb poff hpb mb hm => by
+  have hbyteIn_ptr : ∀ pb poff origin, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff origin →
+      ByteIn (· < ms.nextBlock) mb := fun pb poff origin hpb mb hm => by
     simp only [Mem.encodePtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
     by_cases hi : i < 8 <;> simp [hi, ByteIn, hpb]
   unfold Sem.encodeResBytes at he ⊢
@@ -1951,7 +1962,7 @@ private theorem PoolMemSim.encodeResBytes {N : Nat} {π : BlockPerm} {hidden : B
       rw [hsim.castVal hc, opt_bind_some]
       cases cv with
       | null => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeNull_mapByte ..)) hbyteIn_null
-      | ptr pb po => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodePtr_mapByte ..)) (hbyteIn_ptr pb po hcvIn)
+      | ptr pb po origin => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodePtr_mapByte ..)) (hbyteIn_ptr pb po origin hcvIn)
       | _ => cases hbs
     | fnPtr _ _ _ =>
       simp only [hu] at hbs ⊢
@@ -2289,10 +2300,10 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
         | ptr el =>
           simp only [hu] at h ⊢
           cases p with
-          | ptr pb poff =>
+          | ptr pb poff origin =>
             simp only [mapVal] at h ⊢
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
-            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hesIn.1 hr
+            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readSelection hrest hesIn.1 hr
             exact ⟨_, mr, by rw [hrr, opt_bind_some]; rfl, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
           | _ => simp at h
         | fnPtr rt ps va =>
@@ -2307,7 +2318,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
       | addrOfF =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.ptr _ _) _)) ⟨hesIn.1, hrestIn⟩ hmodsIn⟩
+        exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.ptr _ _ _) _)) ⟨hesIn.1, hrestIn⟩ hmodsIn⟩
       | indexBaseF w idx bound =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
@@ -2322,12 +2333,12 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
           rw [opt_bind_eq_some] at h; obtain ⟨⟨ik, iv⟩, hv, h⟩ := h
           rw [opt_bind_eq_some] at h; obtain ⟨pv, ha, h⟩ := h
           cases pv with
-          | ptr b o =>
+          | ptr b o origin =>
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
             obtain ⟨ha', hbIn⟩ := hsim.evalSubscript hfIn ha
-            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hbIn hr
+            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readSelection hrest hbIn hr
             refine ⟨_, mr, ?_, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
-            rw [show mapVal π (Val.ptr b o) = Val.ptr (π b) o from rfl] at ha'
+            rw [show mapVal π (Val.ptr b o origin) = Val.ptr (π b) o origin from rfl] at ha'
             rw [hv, opt_bind_some]; dsimp only; rw [hrest.subscriptAddress w, ha', opt_bind_some]; dsimp only; rw [hrr, opt_bind_some]; rfl
           | _ => simp at h
         | _ => simp [hu] at h
@@ -2336,7 +2347,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
         simp only [mapExprFrame] at h ⊢
         rw [opt_bind_eq_some] at h; obtain ⟨⟨foff, fty⟩, hfl, h⟩ := h
         rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
-        obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hesIn.1 hr
+        obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readSelection hrest hesIn.1 hr
         exact ⟨_, mr, by rw [hfl, opt_bind_some, hrr, opt_bind_some]; rfl, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
       | arrowF w fld =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
@@ -2346,11 +2357,13 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
         | ptr sty =>
           simp only [hu] at h ⊢
           cases p with
-          | ptr pb poff =>
+          | ptr pb poff origin =>
             simp only [mapVal] at h ⊢
+            rw [opt_guard_bind_eq_some] at h; obtain ⟨hcover, h⟩ := h
+            rw [opt_guard_true hcover, opt_bind_some]
             rw [opt_bind_eq_some] at h; obtain ⟨⟨foff, fty⟩, hfl, h⟩ := h
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h; cases h
-            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hesIn.1 hr
+            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readSelection hrest hesIn.1 hr
             exact ⟨_, mr, by rw [hfl, opt_bind_some, hrr, opt_bind_some]; rfl, hnoop (.ret hrest hresRef) ⟨hresIn, hrestIn⟩ hmodsIn⟩
           | _ => simp at h
         | _ => simp [hu] at h
@@ -2409,7 +2422,7 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             | lval _ _ _ | structVal _ _ => simp at h
       | incDecF op =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        rename_i b off lty
+        rename_i b off lty origin
         simp only [mapExprFrame] at h ⊢
         rw [opt_guard_bind_eq_some] at h; obtain ⟨hc, h⟩ := h
         rw [conflicts_mapModSet, opt_guard_true hc, opt_bind_some]
@@ -3000,9 +3013,9 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
           | rval v _ =>
             cases v <;> (cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl,
               fun _ h => by cases h; exact hctrlIn.1.1, some _, .rval _ _, rfl⟩)
-          | lval b o ty =>
+          | lval b o ty origin =>
             cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl,
-              fun _ h => by cases h; exact hctrlIn.1.1, some _, .lval b o ty, rfl⟩
+              fun _ h => by cases h; exact hctrlIn.1.1, some _, .lval b o ty origin, rfl⟩
           | structVal ty hl =>
             cases hd; exact ⟨rfl, rfl, rfl, rfl, rfl,
               fun _ h => by cases h; exact hctrlIn.1.1, some _, .structVal ty hl, rfl⟩
@@ -3191,16 +3204,16 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
             cases hrv with
             | rval v pty =>
               cases v with
-              | ptr b off =>
+              | ptr b off origin =>
                 unfold stepDet at hd; dsimp only at hd
                 cases hp : Sem.stepExprPure prog cfg env ms mods
-                    (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) with
+                    (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) with
                 | none => rw [hp] at hd; simp [undefUIntDeref?, hnoUndef] at hd
                 | some pr =>
                   rcases pr with ⟨es', ms', mods'⟩
                   rw [hp, Option.some.injEq] at hd; subst hd
                   obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-                    hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.rval (.ptr b off) pty)) hp
+                    hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.rval (.ptr b off origin) pty)) hp
                   simp only [mapExprFrame, mapVal] at hpr
                   refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
                     hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
@@ -3213,11 +3226,11 @@ theorem pool_stepDet_sim {prog : Prog} {cfg : PointerConfig} {N : Nat}
                 refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
                   hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
                 unfold stepDet; simp only [mapExprFrame, mapVal, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
-            | lval b o ty =>
+            | lval b o ty origin =>
               unfold stepDet at hd; simp only [Option.map_eq_some_iff] at hd
               obtain ⟨⟨es', ms', mods'⟩, hp, rfl⟩ := hd
               obtain ⟨er', mr', hpr, href', hmsNxt, hesIn', hmodsIn', hsim', hdiff, hhid, hltN, hnxt⟩ :=
-                hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.lval b o ty)) hp
+                hsim.stepExprPure hnoZero henvIn hctrlIn.1 hctrlIn.2 (.ret (.cons (.map _) hrest) (.lval b o ty origin)) hp
               refine ⟨rfl, hmsNxt, hge, hvis, hkGe, hkVis, ⟨hesIn', hmodsIn'⟩, hmsNxt ▸ henvIn,
                 hmsNxt ▸ hblksIn, hmsNxt ▸ hkIn, _, kr, mr', ?_, .expr ctx mods' href', hkRef, hsim', hdiff, hhid, hltN, hnxt⟩
               unfold stepDet; simp only [mapExprFrame, Option.map_eq_some_iff]; exact ⟨_, hpr, rfl⟩
@@ -3490,7 +3503,7 @@ theorem PoolMemSim.writeVal_rev_fresh {N : Nat} {π : BlockPerm} {hidden : Block
       rw [opt_guard_true hal', opt_bind_some]
       cases v with
       | null => simp only [mapVal] at hwr; exact hms_wb Mem.encodeNull (by rw [encodeNull_mapByte, hwr]; rfl)
-      | ptr pb poff => simp only [mapVal] at hwr; exact hms_wb (Mem.encodePtr pb poff) (by rw [encodePtr_mapByte, hwr]; rfl)
+      | ptr pb poff origin => simp only [mapVal] at hwr; exact hms_wb (Mem.encodePtr pb poff origin) (by rw [encodePtr_mapByte, hwr]; rfl)
       | int _ bv =>
         simp only [mapVal] at hwr
         by_cases hz : (bv.toNat == 0) = true
@@ -3583,7 +3596,7 @@ theorem castVal_eq_of_blocks_agree {m1 m2 : Mem} {P : BlockId → Prop} {ty : CT
     | none => rfl
     | some k =>
       cases v with
-      | ptr pb poff => simp only [Mem.addrOf, hagree pb hv]
+      | ptr pb poff origin => simp only [Mem.addrOf, hagree pb hv]
       | _ => rfl
 
 /-- On a freshly allocated (`.undef`-filled, non-frozen) block `b`, `Sem.writePlace` succeeds on `ms`
@@ -4040,19 +4053,19 @@ theorem PoolMemSim.memchrStep_eq {N : Nat} {π : BlockPerm} {hidden : BlockId �
 theorem PoolMemSim.cString_of_sim {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : PoolMemSim N π hidden ms mr) {v : Val} (h : CString ms v) :
     CString mr (mapVal π v) := by
-  obtain ⟨b, off, len, rfl, hlen⟩ := h
-  exact ⟨π b, off, len, rfl, hsim.strlenAt_eq hlen⟩
+  obtain ⟨b, off, len, origin, rfl, hlen, hc⟩ := h
+  exact ⟨π b, off, len, origin, rfl, hsim.strlenAt_eq hlen, hc⟩
 
 theorem PoolMemSim.writable_of_sim {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : PoolMemSim N π hidden ms mr) {b : BlockId} {off : Int64} {n : Nat}
-    (hw : Writable ms (.ptr b off) n) :
-    N ≤ b ∧ Writable mr (.ptr (π b) off) n := by
-  obtain ⟨b', off', blk, hptr, hb, hperm, hin⟩ := hw
+    {origin : Option PtrOrigin} (hw : Writable ms (.ptr b off origin) n) :
+    N ≤ b ∧ Writable mr (.ptr (π b) off origin) n := by
+  obtain ⟨b', off', blk, _, hptr, hb, hperm, hin, hc⟩ := hw
   cases hptr
   have hge : N ≤ b := hsim.ge_N_of_rw hb hperm
   have hdec : decide (b < N) = false := by simp [Nat.not_lt.mpr hge]
   obtain ⟨_, rblk, hrb, hrel⟩ := hsim.blocks_some hb
   rw [hdec] at hrel
-  exact ⟨hge, π b, off, rblk, rfl, hrb, (hrel.perm_eq rfl).trans hperm, by rw [hrel.inBounds_eq]; exact hin⟩
+  exact ⟨hge, π b, off, rblk, origin, rfl, hrb, (hrel.perm_eq rfl).trans hperm, by rw [hrel.inBounds_eq]; exact hin, hc⟩
 
 end Libpsl.Proof.Concurrency

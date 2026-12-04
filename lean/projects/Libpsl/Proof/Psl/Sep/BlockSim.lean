@@ -1441,29 +1441,6 @@ theorem MemSim.readPlace {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : M
       obtain ⟨v, hv, rfl⟩ := h
       exact ⟨mapVal π v, hsim.readVal hv, rfl⟩
 
-theorem MemSim.selectionOrigin {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
-    (hsim : MemSim π hidden ms mr) {tags : TypeEnv} {w : Want} {address : Bool}
-    {b : BlockId} {off : Int64} {ty : CTy} {parent origin : Option PtrOrigin} {field : Option String}
-    (h : Sem.selectionOrigin tags ms w address b off ty parent field = some origin) :
-    Sem.selectionOrigin tags mr w address (π b) off ty parent field = some origin := by
-  unfold Sem.selectionOrigin at h ⊢
-  rw [opt_guard_bind_eq_some] at h ⊢
-  obtain ⟨hcover, h⟩ := h
-  refine ⟨hcover, ?_⟩
-  split at h
-  · rename_i hfast
-    simpa only [hfast, ↓reduceIte] using h
-  · rename_i hslow
-    rw [ite_eq_right hslow]
-    cases hu : ty.unqual <;> rw [hu] at h <;> try exact h
-    rename_i len
-    cases len with
-    | some n => exact h
-    | none =>
-      rw [opt_bind_eq_some] at h ⊢
-      obtain ⟨blk, hb, h⟩ := h
-      exact ⟨mapBlock π blk, (hsim.blocks_some hb).2, h⟩
-
 theorem MemSim.readSelection {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
     (hsim : MemSim π hidden ms mr) {tags : TypeEnv} {mods : ModSet} {w : Want} {fs : List ExprFrame}
     {b : BlockId} {off : Int64} {ty : CTy} {parent : Option PtrOrigin} {field : Option String} {res : ExprRes}
@@ -1474,7 +1451,7 @@ theorem MemSim.readSelection {π : BlockPerm} {hidden : BlockId → Prop} {ms mr
   rw [subscriptAddress_map, opt_bind_eq_some] at ⊢
   rw [opt_bind_eq_some] at h
   obtain ⟨origin, ho, h⟩ := h
-  refine ⟨origin, hsim.selectionOrigin ho, ?_⟩
+  refine ⟨origin, selectionOrigin_of_block_sizes (fun blk hb => ⟨mapBlock π blk, (hsim.blocks_some hb).2, rfl⟩) ho, ?_⟩
   split at h <;> rename_i hw
   · rw [ite_eq_left hw]
     cases h; rfl

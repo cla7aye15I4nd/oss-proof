@@ -1092,83 +1092,6 @@ private theorem encodeInt_decodeInt {k : IntKind} {bs : List MemByte} {bv : BitV
         have := hbytes i h2
         simpa using this.symm
 
-private theorem encodePtr_decodePtr_null {bs : List MemByte}
-    (hdec : Mem.decodePtr bs = some .null) : Mem.encodeNull = bs := by
-  unfold Mem.decodePtr at hdec
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard, Alternative.failure] at hdec
-  | true =>
-    have hblen : bs.length = 8 := beq_iff_eq.mp hlen
-    simp only [hlen, guard_true, bind, Option.bind] at hdec
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hdec
-      split at hdec <;> simp [guard, Alternative.failure, pure, Pure.pure] at hdec
-      · split at hdec <;> simp at hdec
-      · split at hdec <;> simp at hdec
-    | true =>
-      have hall' : ∀ x ∈ bs, x = MemByte.byte 0 := fun x hx =>
-        beq_iff_eq.mp (List.all_eq_true.mp hall x hx)
-      apply List.ext_getElem
-      · simp [Mem.encodeNull, hblen]
-      · intro i h1 h2
-        simp only [Mem.encodeNull, List.getElem_replicate]
-        exact (hall' bs[i] (List.getElem_mem h2)).symm
-
-private theorem encodePtr_decodePtr_ptr {bs : List MemByte} {b : BlockId} {o : Int64}
-    (hdec : Mem.decodePtr bs = some (.ptr b o)) : Mem.encodePtr b o = bs := by
-  unfold Mem.decodePtr at hdec
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard, Alternative.failure] at hdec
-  | true =>
-    simp only [hlen, guard_true, bind, Option.bind] at hdec
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true => simp [hall, pure, Pure.pure] at hdec
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hdec
-      split at hdec
-      · rename_i b0 o0 _ b1 o1 _ b2 o2 _ b3 o3 _ b4 o4 _ b5 o5 _ b6 o6 _ b7 o7 _
-        cases hg : (b0 == b1 && b0 == b2 && b0 == b3 && b0 == b4 && b0 == b5 && b0 == b6 && b0 == b7 &&
-                    o0 == o1 && o0 == o2 && o0 == o3 && o0 == o4 && o0 == o5 && o0 == o6 && o0 == o7) with
-        | false => simp [hg, guard, Alternative.failure] at hdec
-        | true =>
-          simp only [hg, guard_true, pure, Pure.pure, Option.some.injEq, Mem.DecodedPtr.ptr.injEq] at hdec
-          obtain ⟨rfl, rfl⟩ := hdec
-          simp only [Bool.and_eq_true, beq_iff_eq] at hg
-          rcases hg with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-          rfl
-      · rename_i s0 _ s1 _ s2 _ s3 _ s4 _ s5 _ s6 _ s7 _
-        cases hg : (s0 == s1 && s0 == s2 && s0 == s3 && s0 == s4 && s0 == s5 && s0 == s6 && s0 == s7) <;>
-          simp [hg, guard, Alternative.failure, pure, Pure.pure] at hdec
-      · simp at hdec
-
-private theorem encodePtr_decodePtr_fnPtr {bs : List MemByte} {sym : SymId}
-    (hdec : Mem.decodePtr bs = some (.fnPtr sym)) : Mem.encodeFnPtr sym = bs := by
-  unfold Mem.decodePtr at hdec
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard, Alternative.failure] at hdec
-  | true =>
-    simp only [hlen, guard_true, bind, Option.bind] at hdec
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true => simp [hall, pure, Pure.pure] at hdec
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hdec
-      split at hdec
-      · rename_i b0 o0 _ b1 o1 _ b2 o2 _ b3 o3 _ b4 o4 _ b5 o5 _ b6 o6 _ b7 o7 _
-        cases hg : (b0 == b1 && b0 == b2 && b0 == b3 && b0 == b4 && b0 == b5 && b0 == b6 && b0 == b7 &&
-                    o0 == o1 && o0 == o2 && o0 == o3 && o0 == o4 && o0 == o5 && o0 == o6 && o0 == o7) <;>
-          simp [hg, guard, Alternative.failure, pure, Pure.pure] at hdec
-      · rename_i s0 _ s1 _ s2 _ s3 _ s4 _ s5 _ s6 _ s7 _
-        cases hg : (s0 == s1 && s0 == s2 && s0 == s3 && s0 == s4 && s0 == s5 && s0 == s6 && s0 == s7) with
-        | false => simp [hg, guard, Alternative.failure] at hdec
-        | true =>
-          simp only [hg, guard_true, pure, Pure.pure, Option.some.injEq, Mem.DecodedPtr.fnPtr.injEq] at hdec
-          subst hdec
-          simp only [Bool.and_eq_true, beq_iff_eq] at hg
-          rcases hg with ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-          rfl
-      · simp at hdec
-
 /-- Invert `Sem.readVal` on any value type (`int`, `enumTy`, `ptr`, `fnPtr`) into `encodeTyped?`. -/
 theorem encodeTyped?_of_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {v : Val}
@@ -1257,12 +1180,12 @@ theorem encodeTyped?_of_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : 
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_null hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
             | ptr pb po =>
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_ptr hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
             | fnPtr _ => simp at hrd
   | fnPtr _ _ _ =>
     rw [hu] at hrd
@@ -1289,13 +1212,13 @@ theorem encodeTyped?_of_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : 
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_null hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
             | ptr _ _ => simp at hrd
             | fnPtr sym =>
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_fnPtr hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
   | _ => simp [hu] at hval
 
 /-- Build an aliasing-safe `q16` `PointsTo` heaplet (`LiveBounded m h 1 16`) directly from
