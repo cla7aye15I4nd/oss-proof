@@ -22,21 +22,14 @@ def rank : IntKind → Nat
 def promote (k : IntKind) : IntKind :=
   if k.rank < 3 then .i32 else k
 
-/-- C99 §6.3.1.8 usual arithmetic conversions after integer promotions. -/
+/-- C99 §6.3.1.8 after promotion. On LP64 every higher-ranked signed kind can
+represent every value of a lower-ranked unsigned kind. At equal rank unsigned wins. -/
 def usualArith (a b : IntKind) : IntKind :=
   let a := a.promote
   let b := b.promote
-  if a == b then a
-  else if a.signed == b.signed then
-    if a.rank ≥ b.rank then a else b
-  else
-    let (u, s) := if !a.signed then (a, b) else (b, a)
-    if u.rank ≥ s.rank then u
-    else if s.bits > u.bits then s
-    else match s with
-      | .i32 => .u32
-      | .i64 => .u64
-      | _ => u
+  if a.rank > b.rank then a
+  else if b.rank > a.rank then b
+  else if a.signed then b else a
 
 def render : IntKind → String
   | .i8 => "char"
@@ -191,30 +184,24 @@ mutual
 def alignofAux (env : TypeEnv) : Nat → CTy → Nat
   | _, .void => 1
   | _, .int k => k.align
-  | fuel, .const_ t => alignofAux env fuel t
-  | _, .ptr _ => 8
+  | fuel, .const_ t | fuel, .typedef _ t | fuel, .atomic t | fuel, .bitField t _ _ => alignofAux env fuel t
+  | _, .ptr _ | _, .fnPtr .. => 8
   | fuel, .array elem _ => alignofAux env fuel elem
-  | fuel, .anonStruct flds => alignofFields env fuel flds 1
-  | fuel, .anonUnion flds => alignofFields env fuel flds 1
-  | 0, .structTy _ => 1
+  | fuel, .anonStruct flds | fuel, .anonUnion flds => alignofFields env fuel flds 1
+  | 0, .structTy _ | 0, .unionTy _ => 1
   | n + 1, .structTy tag =>
     match env.lookup tag with
     | some (.structDef flds a) => alignofFields env n flds a
     | _ => 1
-  | 0, .unionTy _ => 1
   | n + 1, .unionTy tag =>
     match env.lookup tag with
     | some (.unionDef flds a) => alignofFields env n flds a
     | _ => 1
   | _, .enumTy _ _ => 4
-  | _, .fnPtr _ _ _ => 8
   | _, .vaList => 8
-  | fuel, .bitField t _ _ => alignofAux env fuel t
-  | fuel, .typedef _ t => alignofAux env fuel t
   | _, .bool => 1
   | _, .flt k => k.bytes
   | _, .aligned n _ => n
-  | fuel, .atomic t => alignofAux env fuel t
   | _, .int128 _ => 16
   | _, .vector _ n => n
 
@@ -226,31 +213,26 @@ def alignofFields (env : TypeEnv) (fuel : Nat) : List (String × CTy) → Nat �
 def sizeofAux (env : TypeEnv) : Nat → CTy → Nat
   | _, .void => 0
   | _, .int k => k.bytes
-  | fuel, .const_ t => sizeofAux env fuel t
-  | _, .ptr _ => 8
+  | fuel, .const_ t | fuel, .typedef _ t | fuel, .atomic t | fuel, .aligned _ t => sizeofAux env fuel t
+  | _, .ptr _ | _, .fnPtr .. => 8
   | fuel, .array elem (some n) => n * sizeofAux env fuel elem
   | _, .array _ none => 0
   | fuel, .anonStruct flds => sizeofStructFields env fuel 0 1 flds
   | fuel, .anonUnion flds => sizeofUnionFields env fuel 0 1 flds
-  | 0, .structTy _ => 0
+  | 0, .structTy _ | 0, .unionTy _ => 0
   | n + 1, .structTy tag =>
     match env.lookup tag with
     | some (.structDef flds a) => sizeofStructFields env n 0 a flds
     | _ => 0
-  | 0, .unionTy _ => 0
   | n + 1, .unionTy tag =>
     match env.lookup tag with
     | some (.unionDef flds a) => sizeofUnionFields env n 0 a flds
     | _ => 0
   | _, .enumTy _ _ => 4
-  | _, .fnPtr _ _ _ => 8
   | _, .vaList => 24
   | _, .bitField _ w sh => (sh + w + 7) / 8
-  | fuel, .typedef _ t => sizeofAux env fuel t
   | _, .bool => 1
   | _, .flt k => k.bytes
-  | fuel, .aligned _ t => sizeofAux env fuel t
-  | fuel, .atomic t => sizeofAux env fuel t
   | _, .int128 _ => 16
   | _, .vector _ n => n
 
@@ -291,10 +273,8 @@ def findStructField (env : TypeEnv) (bo : Nat) (target : String) :
       some (start / 8, match fty with | .bitField t w _ => .bitField t w (start % 8) | t => t)
     else findStructField env (start + fty.bitWidth?.getD (8 * fsz)) target rest
 
-private def findUnionField (target : String) : List (String × CTy) → Option (Nat × CTy)
-  | [] => none
-  | (fname, fty) :: rest =>
-    if fname == target then some (0, fty) else findUnionField target rest
+private def findUnionField (target : String) (fields : List (String × CTy)) : Option (Nat × CTy) :=
+  (fields.lookup target).map (0, ·)
 
 /-- Offset and field type for a member access on `ty`. -/
 def fieldLayout? (env : TypeEnv) (ty : CTy) (field : String) : Option (Nat × CTy) :=
