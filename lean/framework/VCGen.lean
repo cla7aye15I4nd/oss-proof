@@ -1,4 +1,5 @@
 import VCGen.Core
+import VCGen.LibcSpecsTests
 import VCGen.LocalBuf
 import VCGen.StructAt
 import VCGen.LocalEffect
