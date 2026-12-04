@@ -288,6 +288,19 @@ theorem decodeInt_concrete_some (k : IntKind) (bs : List MemByte)
   change (if Mem.encodeFnPtr sym == Mem.encodeFnPtr sym then _ else _) = _
   simp
 
+/-- A successful decode fixes all bytes, including every fragment's subobject origin. -/
+theorem encode_of_decodePtr {bs : List MemByte} {ptr : Mem.DecodedPtr}
+    (h : Mem.decodePtr bs = some ptr) :
+    (match ptr with
+     | .null => Mem.encodeNull
+     | .ptr b off origin => Mem.encodePtr b off origin
+     | .fnPtr sym => Mem.encodeFnPtr sym) = bs := by
+  cases bs with
+  | nil => cases h
+  | cons byte tail =>
+    cases byte <;> simp only [Mem.decodePtr] at h <;>
+      split at h <;> cases h <;> exact (beq_iff_eq.mp (by assumption)).symm
+
 theorem decodePtr_mixed_fragments (b : BlockId) (off : Int64) (origin : Option PtrOrigin)
     (i : Fin 8) (rest : List MemByte)
     (mixed : .ptrFrag b off i origin :: rest ≠ Mem.encodePtr b off origin) :
