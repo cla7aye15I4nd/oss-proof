@@ -196,6 +196,17 @@ theorem PCMSt.readBitFieldRW {m : Mem} {tags : TypeEnv} {b o : Nat}
 
 /-! ## Reads (`arrowF`, `memberF`) -/
 
+/-- A field at offset zero can read the first byte of a nonempty enclosing object. -/
+theorem covers_first_byte {off : Int} {size : Nat} {path : List (Int × Option String)}
+    (h : 0 < size) : PtrOrigin.covers (some ⟨off, off + size, path⟩) off 1 = true := by
+  simp [PtrOrigin.covers]
+  omega
+
+macro "pcm_bitField_cover" : tactic => `(tactic| first
+  | (apply SepLogic.PCM.covers_first_byte; omega)
+  | rfl | assumption | decide | (simp [Machine.PtrOrigin.covers] <;> omega))
+
+
 /-- **Bit-field read through a pointer (`p->f`)** from the byte cell (`PointsTo`). -/
 theorem WP.arrow_read_bitField {n : Nat} {b o foff : Nat} {q : Frac} {pty sty fty base : CTy}
     {w sh : Nat} {fld : String} {parent : Option PtrOrigin} {x : BitVec 8} {vc rv : Val} {R : PProp} {F : Heaplet}
@@ -213,20 +224,21 @@ theorem WP.arrow_read_bitField {n : Nat} {b o foff : Nat} {q : Frac} {pty sty ft
     (hval : bitFieldVal base w (bfGet x sh w) = some rv)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval rv fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true :=
-      by first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega))
+    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt 1 = true := by pcm_bitField_cover)
     (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true :=
       by first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega)) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   subst hveq hty
+  have hsize : sizeofTy prog.tags (.bitField base w sh) = 1 := by rw [sizeofTy_bitField]; omega
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, .bitField base w sh) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
   simp only [hpty, hstruct, guard_true, hfl', int64_ofInt_add_nat ho,
-    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) hfield, readPlace_bitField hmods (PCMSt.readBitField hw.1 hw.2 hval hs), bind, Option.bind, pure]
+    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) (by rwa [hsize]),
+    readPlace_bitField hmods (PCMSt.readBitField hw.1 hw.2 hval hs), bind, Option.bind, pure]
 
 theorem WP.arrow_read_bitFieldRW {n : Nat} {b o foff : Nat} {pty sty fty base : CTy}
     {w sh : Nat} {fld : String} {parent : Option PtrOrigin} {x : BitVec 8} {vc rv : Val} {R : PProp} {F : Heaplet}
@@ -244,20 +256,21 @@ theorem WP.arrow_read_bitFieldRW {n : Nat} {b o foff : Nat} {pty sty fty base : 
     (hval : bitFieldVal base w (bfGet x sh w) = some rv)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval rv fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true :=
-      by first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega))
+    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt 1 = true := by pcm_bitField_cover)
     (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true :=
       by first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega)) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   subst hveq hty
+  have hsize : sizeofTy prog.tags (.bitField base w sh) = 1 := by rw [sizeofTy_bitField]; omega
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, .bitField base w sh) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
   simp only [hpty, hstruct, guard_true, hfl', int64_ofInt_add_nat ho,
-    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) hfield, readPlace_bitField hmods (PCMSt.readBitFieldRW hw.1 hw.2 hval hs), bind, Option.bind, pure]
+    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) (by rwa [hsize]),
+    readPlace_bitField hmods (PCMSt.readBitFieldRW hw.1 hw.2 hval hs), bind, Option.bind, pure]
 
 /-- **Bit-field read of a struct lvalue (`s.f`, `p->s.f`)** from the byte cell (`PointsTo`). -/
 theorem WP.member_read_bitField {n : Nat} {b o foff : Nat} {q : Frac} {sty fty base : CTy}
@@ -275,18 +288,19 @@ theorem WP.member_read_bitField {n : Nat} {b o foff : Nat} {q : Frac} {sty fty b
     (hval : bitFieldVal base w (bfGet x sh w) = some rv)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval rv fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true :=
-      by first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega)) :
+    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt 1 = true := by pcm_bitField_cover) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   subst hveq hty
+  have hsize : sizeofTy prog.tags (.bitField base w sh) = 1 := by rw [sizeofTy_bitField]; omega
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, .bitField base w sh) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
   simp only [hfl', int64_ofInt_add_nat ho,
-    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) hfield, readPlace_bitField hmods (PCMSt.readBitField hw.1 hw.2 hval hs), bind, Option.bind, pure]
+    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) (by rwa [hsize]),
+    readPlace_bitField hmods (PCMSt.readBitField hw.1 hw.2 hval hs), bind, Option.bind, pure]
 
 theorem WP.member_read_bitFieldRW {n : Nat} {b o foff : Nat} {sty fty base : CTy}
     {w sh : Nat} {fld : String} {parent : Option PtrOrigin} {x : BitVec 8} {vc rv : Val} {R : PProp} {F : Heaplet}
@@ -303,18 +317,19 @@ theorem WP.member_read_bitFieldRW {n : Nat} {b o foff : Nat} {sty fty base : CTy
     (hval : bitFieldVal base w (bfGet x sh w) = some rv)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval rv fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true :=
-      by first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega)) :
+    (hfield : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt 1 = true := by pcm_bitField_cover) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   subst hveq hty
+  have hsize : sizeofTy prog.tags (.bitField base w sh) = 1 := by rw [sizeofTy_bitField]; omega
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, .bitField base w sh) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
   simp only [hfl', int64_ofInt_add_nat ho,
-    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) hfield, readPlace_bitField hmods (PCMSt.readBitFieldRW hw.1 hw.2 hval hs), bind, Option.bind, pure]
+    readSelection_scalar_of_covers (ty := .bitField base w sh) (by rfl) (by rwa [hsize]),
+    readPlace_bitField hmods (PCMSt.readBitFieldRW hw.1 hw.2 hval hs), bind, Option.bind, pure]
 
 /-! ## Stores (`assignRhsF`) -/
 

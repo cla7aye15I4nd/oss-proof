@@ -104,17 +104,35 @@ def specInner (tags : TypeEnv) : PCMFnSpec where
     PointsToRW tags g.1 (g.2.1 + 4 + 0) (.int .u8) (.int .u8 g.2.2)
   post := fun _ _ rv => ⌜PCMRetCanon (.int .i32) rv⌝
 
+private theorem bitFieldMemberOrigin {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {ty base : CTy} {w sh : Nat} {parent : Option PtrOrigin} {field : String}
+    (ht : ty = .bitField base w sh) (hc : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    selectionOrigin tags m .lval false b off ty parent (some field) =
+      some (some ⟨off.toInt, off.toInt + sizeofTy tags ty, (off.toInt, some field) :: (parent.map (·.path)).getD []⟩) := by
+  subst ht
+  have hs : (off.toInt + ↑(sizeofTy tags (.bitField base w sh)) - off.toInt).toNat = sizeofTy tags (.bitField base w sh) := by omega
+  simp only [selectionOrigin, Bool.false_eq_true, ↓reduceIte, hc,
+    bind, Option.bind, Option.isNone, Bool.false_and, CTy.unqual, pure, hs]
+  rfl
+
 theorem valid_inner {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hflI : fieldLayout? prog.tags (.structTy "out") "in" = some (4, .structTy "bf"))
     (hflA : fieldLayout? prog.tags (.structTy "bf") "a" = some (0, tyA))
     (hflB : fieldLayout? prog.tags (.structTy "bf") "b" = some (0, tyB)) :
     PCMBodyValid prog cfg ext n "inner" fnInner (specInner prog.tags) := by
+  have hbyte : 0 < sizeofTy prog.tags (.structTy "bf") :=
+    C99.Logic.sizeof_struct_pos_of_bitField (base := .int .u32) (w := 1) (sh := 0) hflA (by decide)
   pcm_enter
   rcases _g with ⟨bS, o, x⟩
   have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right
   simp only [List.head?_cons, Option.some.injEq] at heq
   subst heq
   dsimp only at hlim _hSt
+  pcm_run
+  refine WP.member_lval (by pcm_ext_field) (by pcm_ext_bound) ?_ (by
+    apply bitFieldMemberOrigin (ty := tyB) (base := .int .u32) (w := 3) (sh := 1) rfl
+    simp only [tyB, C99.Logic.sizeofTy_bitField, Nat.add_zero]
+    exact covers_first_byte hbyte)
   pcm_run
 
 def bkPtr : CTy := .ptr (.structTy "bk")

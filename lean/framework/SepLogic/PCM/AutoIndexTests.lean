@@ -290,6 +290,36 @@ theorem valid_wset {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : N
   cases _ha2
   pcm_run
 
+/-! ## An array member inside a larger block -/
+
+private def byteMember : Option PtrOrigin := some ⟨0, 2, [(0, some "bytes")]⟩
+
+/-- The stepper preserves the member's origin when it computes the address of its second byte. -/
+theorem valid_member_index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n b : Nat}
+    {bm : BlockMeta} {q : Frac} {bs : List UInt8} {R : PProp} {F : Heaplet} {m : Mem}
+    {ctx : ExprCtx} {env : Env} {blks : List BlockId} {os : OSState} {kc : Cont} {mods : ModSet}
+    {fs : List ExprFrame} {Φ : Val → Mem → OSState → Prop}
+    (_hSt : PCMSt m ((BlockInfo b bm ∗ BytesAt b 0 q bs) ∗ R) F) (hi : 1 < bs.length)
+    (hk : WP prog cfg ext n
+      (.running (.expr (.ret (.lval b 1 (.int .u8) byteMember) fs) ctx mods) env blks m os kc) Φ) :
+    WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .u32 1) (.int .u32))
+        (.indexIdxF .lval (.ptr b 0 byteMember) (.ptr (.int .u8)) (.elements 2) :: fs)) ctx mods)
+        env blks m os kc) Φ := by
+  pcm_step_index
+  exact hk
+
+/-- A block may contain a neighbor at offset 2; neither the declared array nor the saved
+member pointer permits reading that byte. -/
+theorem member_index_rejects_neighbor (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (b : BlockId) :
+    evalSubscript cfg tags m (.ptr b 0 byteMember) (.int .u8) 2 (.elements 2) false = none ∧
+    readSelection tags m [] .rval [] b 2 (.int .u8) byteMember none = none := by
+  refine ⟨rfl, ?_⟩
+  have hsz : sizeofTy tags (.int .u8) = 1 := sizeofTy_scalar tags (sk := .int .u8) rfl
+  unfold readSelection selectionOrigin
+  simp only [subscriptAddress, Bool.false_eq_true, ↓reduceIte, hsz]
+  rfl
+
 /-! ## Without the bound -/
 
 def specGet16Open : PCMFnSpec where
