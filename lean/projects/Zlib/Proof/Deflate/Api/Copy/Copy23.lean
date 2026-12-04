@@ -57,10 +57,10 @@ theorem dapi_readVal_cross2 {tags : TypeEnv} {m1 m2 : Mem} {b1 b2 : BlockId}
     · simp only [CTy.unqual, CTy.intKind?, hb1, hb2, ↓reduceIte, Bool.false_eq_true,
         hal _ (intKind_align_dvd8 .u32), hal _ (intKind_align_dvd8 .i32), bind, Option.bind]
       congr 2; funext _
-      rw [hrb _ (by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide)]
+      rw [hrb _ (by rw [← sizeofTy_unqual, hu, sizeofTy_enum_intKind]; exact Nat.le_refl _)]
   | fnPtr _ _ _ =>
     have hle : 8 ≤ sizeofTy tags ty := by
-      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     simp only [hb1, hb2, hal8, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hle]
   | bitField base w sh =>

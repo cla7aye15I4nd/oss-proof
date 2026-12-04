@@ -646,12 +646,12 @@ theorem localEffect_inffast_readVal_st_outside {tags : TypeEnv} {mInit m' : Mem}
   | .enumTy _ isU =>
     let k := if isU then IntKind.u32 else IntKind.i32
     have hsze : k.bytes ≤ sizeofTy tags ty := by
-      rw [← sizeofTy_unqual, hu]; cases isU <;> unfold sizeofTy sizeofAux <;> decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
     simp only [CTy.intKind?, hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb k.bytes hsze]
   | .fnPtr _ _ _ =>
     have hszf : 8 ≤ sizeofTy tags ty := by
-      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hszf]
   | .vaList =>
@@ -733,12 +733,12 @@ theorem localEffect_inffast_readVal_sb_outside {tags : TypeEnv} {mInit m' : Mem}
   | .enumTy _ isU =>
     let k := if isU then IntKind.u32 else IntKind.i32
     have hsze : k.bytes ≤ sizeofTy tags ty := by
-      rw [← sizeofTy_unqual, hu]; cases isU <;> unfold sizeofTy sizeofAux <;> decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
     simp only [CTy.intKind?, hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb k.bytes hsze]
   | .fnPtr _ _ _ =>
     have hszf : 8 ≤ sizeofTy tags ty := by
-      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hszf]
   | .vaList =>

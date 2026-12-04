@@ -748,7 +748,12 @@ private theorem fieldLayout?_unqual (env : TypeEnv) (ty : CTy) (f : String) :
 private theorem fieldLayout?_anonUnion_cons (env : TypeEnv) (nm : String) (fty : CTy)
     (rest : List (String × CTy)) (target : String) :
     fieldLayout? env (.anonUnion ((nm, fty) :: rest)) target =
-      if nm == target then some (0, fty) else fieldLayout? env (.anonUnion rest) target := rfl
+      if nm == target then some (0, fty) else fieldLayout? env (.anonUnion rest) target := by
+  change (((nm, fty) :: rest).lookup target).map (0, ·) =
+    if nm == target then some (0, fty) else (rest.lookup target).map (0, ·)
+  by_cases h : target = nm
+  · subst target; simp
+  · simp [List.lookup_cons, beq_false_of_ne h, Ne.symm h]
 
 private theorem compileStructFields_sound {env : TypeEnv} {rec : CTy → Option CLayout}
     (hrec : RecSound env rec) :

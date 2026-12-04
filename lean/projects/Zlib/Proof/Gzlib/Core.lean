@@ -1182,10 +1182,10 @@ theorem readVal_eq_of_osLocalEffect_ranges {tags : TypeEnv} {m m' : Mem}
       simp only [hb, hb', hal_eq, bind, Option.bind]; congr 2; funext _; rw [hrb 8 hsz]
     | enumTy _ isU =>
       let k := if isU then IntKind.u32 else IntKind.i32
-      have hsz : k.bytes ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; cases isU <;> unfold sizeofTy sizeofAux <;> decide
+      have hsz : k.bytes ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
       simp only [CTy.unqual, CTy.intKind?, hb, hb', hal_eq, bind, Option.bind]; congr 2; funext _; rw [hrb k.bytes hsz]
     | fnPtr _ _ _ =>
-      have hsz : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      have hsz : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
       simp only [hb, hb', hal_eq, bind, Option.bind]; congr 2; funext _; rw [hrb 8 hsz]
     | bitField base w sh =>
       have hsz : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by

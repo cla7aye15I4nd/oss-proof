@@ -113,12 +113,12 @@ private theorem readVal_eq_of_memMut_other_field {tags : TypeEnv} {m m' : Mem}
     let k := if isU then IntKind.u32 else IntKind.i32
     have hsz : k.bytes ≤ sizeofTy tags f.ty := by
       rw [← sizeofTy_unqual, hu]
-      cases isU <;> unfold sizeofTy sizeofAux <;> decide
+      exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
     simp only [CTy.unqual, CTy.intKind?, hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb k.bytes hsz]
   | fnPtr _ _ _ =>
     have hsz : 8 ≤ sizeofTy tags f.ty := by
-      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hsz]
   | bitField base w sh =>
@@ -140,12 +140,12 @@ private theorem readVal_eq_of_memMut_other_field {tags : TypeEnv} {m m' : Mem}
     | f80 => rfl
     | f32 =>
       have hsz : 4 ≤ sizeofTy tags f.ty := by
-        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux FloatKind.bytes; decide
+        rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux, FloatKind.bytes]
       simp only [Sem.fltIntKind?, hb, hb', hal_eq, IntKind.bytes, IntKind.bits, bind, Option.bind]
       congr 2; funext _; rw [hrb 4 hsz]
     | f64 =>
       have hsz : 8 ≤ sizeofTy tags f.ty := by
-        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux FloatKind.bytes; decide
+        rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux, FloatKind.bytes]
       simp only [Sem.fltIntKind?, hb, hb', hal_eq, IntKind.bytes, IntKind.bits, bind, Option.bind]
       congr 2; funext _; rw [hrb 8 hsz]
   | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
