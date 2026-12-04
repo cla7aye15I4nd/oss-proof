@@ -94,7 +94,7 @@ structure MergeEntry where
 
 def MergeEntry.Live (tags : TypeEnv) (m : Mem) (r : MergeEntry) : Prop :=
   Libpsl.Contract.heapObjectBounds tags m (.ptr r.object 0) Libpsl.Contract.entryTy ∧
-  r.label = .ptr r.object 0 ∧
+  r.label.address? = some (r.object, 0) ∧
   Libpsl.Contract.field? tags m (.ptr r.object 0) Libpsl.Contract.entryTy "label" = some r.label ∧
   Libpsl.Contract.natField? tags m (.ptr r.object 0) Libpsl.Contract.entryTy "length" = some r.length ∧
   Libpsl.Contract.natField? tags m (.ptr r.object 0) Libpsl.Contract.entryTy "nlabels" = some r.nlabels ∧
@@ -115,13 +115,10 @@ theorem MergeEntry.live_of_blocks_eq {tags : TypeEnv} {m m' : Mem}
     subst b
     exact ⟨r.object, blk, rfl, block.trans hb,
       hkind, hbound, halign⟩
-  · rcases hread with ⟨b, off, blk, hp, hb, hbound, hbytes⟩
-    rw [hlabel] at hp
-    injection hp with hbid hoff
-    subst b
-    subst off
-    exact ⟨r.object, 0, blk, hlabel, block.trans hb,
-      hbound, hbytes⟩
+  · rcases hread with ⟨b, off, blk, origin, hp, hb, hbound, hcover, hbytes⟩
+    rw [hp] at hlabel
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hlabel : (b, off) = (r.object, 0)).symm
+    exact ⟨r.object, 0, blk, origin, hp, block.trans hb, hbound, hcover, hbytes⟩
 
 theorem MergeEntry.live_free_preserved {tags : TypeEnv} {m m' : Mem} {freed : BlockId}
     {r : MergeEntry} (hlive : r.Live tags m) (hfree : m.free freed = some m')

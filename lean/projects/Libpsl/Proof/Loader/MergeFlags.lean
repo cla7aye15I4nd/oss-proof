@@ -115,11 +115,11 @@ theorem MergeEntry.live_after_flag_write {tags : TypeEnv} {m m' : Mem} {r : Merg
   · simpa only [Libpsl.Contract.natField?, plen] using len
   · simpa only [Libpsl.Contract.natField?, pcount] using count
   · simpa [Libpsl.Contract.field?, entryFlagsLayout] using readVal_writeVal_same_int tags hb hw
-  · rw [lbl] at readable ⊢
-    obtain ⟨b, off, old, heq, block, inBound, bytes⟩ := readable
-    cases heq
+  · obtain ⟨b, off, old, origin, heq, block, inBound, cover, bytes⟩ := readable
+    rw [heq] at lbl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj lbl : (b, off) = (r.object, 0)).symm
     obtain rfl := Option.some.inj (block.symm.trans hb)
-    refine ⟨r.object, 0, _, rfl, newBlock, inBound, ?_⟩
+    refine ⟨r.object, 0, _, origin, heq, newBlock, inBound, cover, ?_⟩
     intro i hi
     have oldByte := bytes i hi
     simp only [Int64.toInt_zero, Int.toNat_zero, Nat.zero_add] at oldByte ⊢
