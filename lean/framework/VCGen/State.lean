@@ -1663,6 +1663,42 @@ theorem subscriptBound_eq {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {o
   unfold Sem.subscriptBound
   rw [hr.exprType?_eq]
 
+theorem selectionOrigin_mem {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {w : Want} {address : Bool}
+    {b : BlockId} {off : Int64} {ty : CTy} {parent origin : Option PtrOrigin} {field : Option String}
+    (h : Sem.selectionOrigin tags s.mem w address b off ty parent field = some origin) :
+    Sem.selectionOrigin tags m w address b off ty parent field = some origin := by
+  unfold Sem.selectionOrigin at h ⊢
+  dsimp only [bind, Option.bind, guard, pure, Pure.pure] at h ⊢
+  cases hb : s.mem.blocks b with
+  | some blk =>
+    rw [(hr.mem_blocks_some hb).2]
+    simpa only [hb] using h
+  | none =>
+    split at h <;> rename_i hc <;> simp_all
+    split at h <;> rename_i hchild <;> simp_all
+    cases hu : ty.unqual <;> simp_all
+    rename_i el n
+    cases n <;> simp_all
+
+
+theorem evalSubscript_same_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {p : Val} {el : CTy} {i : Int}
+    {bound : Sem.SubscriptBound} {address : Bool} {pv : Val}
+    (h : Sem.evalSubscript cfg tags s.mem p el i bound address = some pv) :
+    Sem.evalSubscript cfg tags m p el i bound address = some pv := by
+  cases bound with
+  | allocation => exact hr.evalPtrAdd_mem h
+  | unknown => cases h
+  | elements n =>
+    simp only [Sem.evalSubscript] at h ⊢
+    split at h <;> rename_i hi
+    · simp only [hi, ↓reduceIte]
+      exact hr.evalPtrAdd_mem h
+    · cases h
+
 theorem evalSubscript_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
     (hr : Refines tags baseEnv cur outer s env blks m) {p : Val} {el : CTy} {i : Int}

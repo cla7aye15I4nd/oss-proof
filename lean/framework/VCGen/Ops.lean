@@ -620,7 +620,7 @@ def ValScalarTyped (ty : CTy) (v : Val) : Prop :=
   match ty.unqual with
   | .int k => ∃ bv, v = .int k bv
   | .enumTy _ isU => ∃ bv, v = .int (if isU then .u32 else .i32) bv
-  | .ptr _ => v = .null ∨ ∃ pb poff, v = .ptr pb poff
+  | .ptr _ => v = .null ∨ ∃ pb poff, v = .ptr pb poff v.ptrOrigin
   | .fnPtr _ _ _ => v = .null ∨ ∃ sym, v = .fnPtr sym
   | .vaList => v = .vaList true
   | _ => False
@@ -629,6 +629,12 @@ theorem ValScalarTyped.unqual {ty : CTy} {v : Val} (h : ValScalarTyped ty v) :
     ValScalarTyped ty.unqual v := by
   unfold ValScalarTyped at h ⊢
   simpa [cty_unqual_idem] using h
+
+theorem ValScalarTyped.ptr_cases {el : CTy} {v : Val} (h : ValScalarTyped (.ptr el) v) :
+    v = .null ∨ ∃ b off origin, v = .ptr b off origin := by
+  rcases h with h | ⟨b, off, hp⟩
+  · exact .inl h
+  · exact .inr ⟨b, off, v.ptrOrigin, hp⟩
 
 private theorem writeBytes_block_props {m m' : Mem} {b : BlockId} {o : Int64} {bs : List MemByte} {blk : Block}
     (hb : m.blocks b = some blk) (hwb : m.writeBytes b o bs = some m') :
@@ -700,7 +706,7 @@ theorem ValScalarTyped.castVal_self (m : Mem) {ty : CTy} {v : Val}
       by_cases hs : IntKind.u32.signed <;> simp [hs]
   | ptr el =>
     simp only [hu] at h
-    rcases h with rfl | ⟨pb, poff, rfl⟩ <;>
+    rcases (ValScalarTyped.ptr_cases (el := el) h) with rfl | ⟨pb, poff, origin, rfl⟩ <;>
       simp [castVal, hu, CTy.unqual, CTy.isVoid, CTy.intKind?]
   | fnPtr r ps var =>
     simp only [hu] at h
@@ -788,7 +794,7 @@ theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
     have hals : alignofTy tags (.ptr el) = 8 := alignofTy_ptr tags el
     have hszs : sizeofTy tags (.ptr el) = 8 := sizeofTy_ptr tags el
     rw [hu, hals] at hal'; rw [hu, hszs] at hin'
-    rcases ht with rfl | ⟨pb, poff, rfl⟩
+    rcases (ValScalarTyped.ptr_cases (el := el) ht) with rfl | ⟨pb, poff, origin, rfl⟩
     · have hin2 : Mem.inBounds blk off Mem.encodeNull.length = true := by simpa using hin'
       obtain ⟨m', hwb⟩ := writeBytes_eq_some hb hrw hin2
       have hwr : Sem.writeVal m b off ty .null = some m' := by
@@ -803,16 +809,16 @@ theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
         rw [← cty_unqual_idem ty, hu]
         simp [CTy.unqual, hblk', halm', hrdbytes, bind, Option.bind]
       exact ⟨m', hwr, ⟨_, by rw [← sizeofTy_unqual, hu, hszs]; simp, hwb⟩, hrd⟩
-    · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff).length = true := by simpa using hin'
+    · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff origin).length = true := by simpa using hin'
       obtain ⟨m', hwb⟩ := writeBytes_eq_some hb hrw hin2
-      have hwr : Sem.writeVal m b off ty (.ptr pb poff) = some m' := by
+      have hwr : Sem.writeVal m b off ty (.ptr pb poff origin) = some m' := by
         unfold Sem.writeVal
         simp [hnc, hb, hu, hal', hwb, bind, Option.bind]
       obtain ⟨blk', hblk', _, _, hsal_eq, _⟩ := writeBytes_block_props hb hwb
       have halm' : Mem.isAligned blk' off 8 = true := (hsal_eq off 8).trans hal'
-      have hrdbytes : m'.readBytes b off 8 = some (Mem.encodePtr pb poff) :=
+      have hrdbytes : m'.readBytes b off 8 = some (Mem.encodePtr pb poff origin) :=
         readBytes_writeBytes_same hb hwb
-      have hrd : Sem.readVal tags m' b off ty = some (.ptr pb poff) := by
+      have hrd : Sem.readVal tags m' b off ty = some (.ptr pb poff origin) := by
         unfold Sem.readVal
         rw [← cty_unqual_idem ty, hu]
         simp [CTy.unqual, hblk', halm', hrdbytes, bind, Option.bind]
