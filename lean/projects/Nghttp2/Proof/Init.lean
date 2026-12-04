@@ -478,10 +478,16 @@ private abbrev hEnv8 : Env := ("VALID_HD_VALUE_CHARS", 11, constU8Arr256Ty) :: h
 private abbrev hEnv9 : Env := ("VALID_METHOD_CHARS", 12, constU8Arr256Ty) :: hEnv8
 private abbrev hEnv10 : Env := ("VALID_PATH_CHARS", 13, constU8Arr256Ty) :: hEnv9
 
-/-- Full initial global environment for `Nghttp2.contractedFiles`. -/
-abbrev versionEnv : Env := ("VALID_AUTHORITY_CHARS", 14, constU8Arr256Ty) :: hEnv10
+private abbrev helperEnv : Env := ("VALID_AUTHORITY_CHARS", 14, constU8Arr256Ty) :: hEnv10
+private abbrev httpAuthority : VarDecl :=
+  { httpTU_global_VALID_AUTHORITY_CHARS with name := "#22#VALID_AUTHORITY_CHARS" }
 
-abbrev linked : Prog := { baseProg with globalEnv := versionEnv }
+/-- The HTTP translation unit owns its separate authority table, at block 15. -/
+abbrev versionEnv : Env := (httpAuthority.name, 15, constU8Arr256Ty) :: helperEnv
+
+abbrev linked : Prog := { baseProg with
+  globalEnv := versionEnv
+  fnStatics := fun fn => bindTUScope versionEnv [] (baseProg.fnStatics fn) }
 
 private theorem lookup_global (fn name : String)
     (fresh : Linkage.scopes.all (fun p => (p.2.lookup name).isNone) = true) :
@@ -489,8 +495,9 @@ private theorem lookup_global (fn name : String)
   have h := C99.Proof.fnStatics_lookup_none_of_scopes (files := Nghttp2.contractedFiles)
     (name := name) (by simpa only [Linkage.scopes_checked, Option.getD_some] using fresh) fn
   rw [Linkage.prog_checked] at h
-  change (Linkage.prog.fnStatics fn ++ versionEnv).lookup name = _
-  simp [List.lookup_append, h]
+  have hBound := C99.Proof.bindTUScope_lookup_none (globals := versionEnv) (outer := []) (by rfl) h
+  change (bindTUScope versionEnv [] (Linkage.prog.fnStatics fn) ++ versionEnv).lookup name = _
+  simp [List.lookup_append, hBound]
 
 theorem linked_fns_calloc : linked.fns "calloc" = none := rfl
 theorem linked_fns_free : linked.fns "free" = none := rfl
@@ -596,7 +603,7 @@ private theorem baseProg_globals_eq : baseProg.globals = [
   (Linkage.static_, helperTU_global_VALID_METHOD_CHARS),
   (Linkage.static_, helperTU_global_VALID_PATH_CHARS),
   (Linkage.static_, helperTU_global_VALID_AUTHORITY_CHARS),
-  (Linkage.static_, httpTU_global_VALID_AUTHORITY_CHARS)
+  (Linkage.static_, httpAuthority)
 ] := rfl
 
 private theorem enum_none_default_malloc : enumConst? baseProg.tags "default_malloc" = none := by
@@ -621,36 +628,41 @@ private theorem initGlobs_helperTables_exists (gb str : Nat → UInt64) (m : Mem
       (Linkage.static_, helperTU_global_VALID_METHOD_CHARS),
       (Linkage.static_, helperTU_global_VALID_PATH_CHARS),
       (Linkage.static_, helperTU_global_VALID_AUTHORITY_CHARS),
-      (Linkage.static_, httpTU_global_VALID_AUTHORITY_CHARS)
+      (Linkage.static_, httpAuthority)
     ] = some (versionEnv, m', 2) ∧
     (∀ b < 9, m'.blocks b = m.blocks b) ∧
     HelperTableOk m' 9 ∧ HelperTableOk m' 10 ∧ HelperTableOk m' 11 ∧
-    HelperTableOk m' 12 ∧ HelperTableOk m' 13 ∧ HelperTableOk m' 14 := by
+    HelperTableOk m' 12 ∧ HelperTableOk m' 13 ∧ HelperTableOk m' 14 ∧ HelperTableOk m' 15 := by
   obtain ⟨m9, h1, hn9, hne9, hok9⟩ :=
-    allocVarInit_const_u8_256_intSeq (baseProg.globalFnScope helperTU_global_nghttp2_downcase_tbl.name ++ siEnv5) m gb str 6 2 helperTU_global_nghttp2_downcase_tbl .dec
+    allocVarInit_const_u8_256_intSeq (bindTUScope siEnv5 siEnv5 (baseProg.globalFnScope helperTU_global_nghttp2_downcase_tbl.name)) m gb str 6 2 helperTU_global_nghttp2_downcase_tbl .dec
       helperTU_vals_nghttp2_downcase_tbl rfl rfl rfl
   rw [hnb] at h1 hn9 hne9 hok9
   obtain ⟨m10, h2, hn10, hne10, hok10⟩ :=
-    allocVarInit_const_u8_256_list (baseProg.globalFnScope helperTU_global_VALID_HD_NAME_CHARS.name ++ hEnv6) m9 gb str 7 2 helperTU_global_VALID_HD_NAME_CHARS
+    allocVarInit_const_u8_256_list (bindTUScope hEnv6 hEnv6 (baseProg.globalFnScope helperTU_global_VALID_HD_NAME_CHARS.name)) m9 gb str 7 2 helperTU_global_VALID_HD_NAME_CHARS
       (initListOf helperTU_global_VALID_HD_NAME_CHARS) rfl rfl (by decide) (by decide)
   rw [hn9] at h2 hn10 hne10 hok10
   obtain ⟨m11, h3, hn11, hne11, hok11⟩ :=
-    allocVarInit_const_u8_256_intSeq (baseProg.globalFnScope helperTU_global_VALID_HD_VALUE_CHARS.name ++ hEnv7) m10 gb str 8 2 helperTU_global_VALID_HD_VALUE_CHARS .dec
+    allocVarInit_const_u8_256_intSeq (bindTUScope hEnv7 hEnv7 (baseProg.globalFnScope helperTU_global_VALID_HD_VALUE_CHARS.name)) m10 gb str 8 2 helperTU_global_VALID_HD_VALUE_CHARS .dec
       helperTU_vals_VALID_HD_VALUE_CHARS rfl rfl rfl
   rw [hn10] at h3 hn11 hne11 hok11
   obtain ⟨m12, h4, hn12, hne12, hok12⟩ :=
-    allocVarInit_const_u8_256_list (baseProg.globalFnScope helperTU_global_VALID_METHOD_CHARS.name ++ hEnv8) m11 gb str 9 2 helperTU_global_VALID_METHOD_CHARS
+    allocVarInit_const_u8_256_list (bindTUScope hEnv8 hEnv8 (baseProg.globalFnScope helperTU_global_VALID_METHOD_CHARS.name)) m11 gb str 9 2 helperTU_global_VALID_METHOD_CHARS
       (initListOf helperTU_global_VALID_METHOD_CHARS) rfl rfl (by decide) (by decide)
   rw [hn11] at h4 hn12 hne12 hok12
   obtain ⟨m13, h5, hn13, hne13, hok13⟩ :=
-    allocVarInit_const_u8_256_intSeq (baseProg.globalFnScope helperTU_global_VALID_PATH_CHARS.name ++ hEnv9) m12 gb str 10 2 helperTU_global_VALID_PATH_CHARS .dec
+    allocVarInit_const_u8_256_intSeq (bindTUScope hEnv9 hEnv9 (baseProg.globalFnScope helperTU_global_VALID_PATH_CHARS.name)) m12 gb str 10 2 helperTU_global_VALID_PATH_CHARS .dec
       helperTU_vals_VALID_PATH_CHARS rfl rfl rfl
   rw [hn12] at h5 hn13 hne13 hok13
-  obtain ⟨m14, h6, _, hne14, hok14⟩ :=
-    allocVarInit_const_u8_256_list (baseProg.globalFnScope helperTU_global_VALID_AUTHORITY_CHARS.name ++ hEnv10) m13 gb str 11 2 helperTU_global_VALID_AUTHORITY_CHARS
+  obtain ⟨m14, h6, hn14, hne14, hok14⟩ :=
+    allocVarInit_const_u8_256_list (bindTUScope hEnv10 hEnv10 (baseProg.globalFnScope helperTU_global_VALID_AUTHORITY_CHARS.name)) m13 gb str 11 2 helperTU_global_VALID_AUTHORITY_CHARS
       (initListOf helperTU_global_VALID_AUTHORITY_CHARS) rfl rfl (by decide) (by decide)
-  rw [hn13] at h6 hne14 hok14
-  refine ⟨m14, ?_, fun b hb => ?_, ?_, ?_, ?_, ?_, ?_, hok14⟩
+  rw [hn13] at h6 hn14 hne14 hok14
+  let scopeEnv := bindTUScope helperEnv helperEnv (baseProg.globalFnScope httpAuthority.name)
+  obtain ⟨m15, h7, _, hne15, hok15⟩ :=
+    allocVarInit_const_u8_256_list scopeEnv m14 gb str 12 2 httpAuthority
+      (initListOf httpAuthority) rfl rfl (by decide) (by decide)
+  rw [hn14] at h7 hne15 hok15
+  refine ⟨m15, ?_, fun b hb => (hne15 b (Nat.ne_of_lt (Nat.lt_of_lt_of_le hb (by decide)))).trans ?_, ?_, ?_, ?_, ?_, ?_, ?_, hok15⟩
   · unfold initProg.initGlobs; dsimp only [bind, Option.bind]
     rw [show (siEnv5.lookup helperTU_global_nghttp2_downcase_tbl.name).isSome = false from rfl]
     simp only [Bool.false_eq_true, ↓reduceIte, h1]
@@ -674,24 +686,32 @@ private theorem initGlobs_helperTables_exists (gb str : Nat → UInt64) (m : Mem
     unfold initProg.initGlobs; dsimp only [bind, Option.bind]
     rw [show (hEnv10.lookup helperTU_global_VALID_AUTHORITY_CHARS.name).isSome = false from rfl]
     simp only [Bool.false_eq_true, ↓reduceIte, h6]
-    rw [show (helperTU_global_VALID_AUTHORITY_CHARS.name, 14, constU8Arr256Ty) :: hEnv10 = versionEnv from rfl]
-    unfold initProg.initGlobs
-    rw [show (versionEnv.lookup httpTU_global_VALID_AUTHORITY_CHARS.name).isSome = true from rfl]
-    simp only [↓reduceIte]; rfl
+    rw [show (helperTU_global_VALID_AUTHORITY_CHARS.name, 14, constU8Arr256Ty) :: hEnv10 = helperEnv from rfl]
+    unfold initProg.initGlobs; dsimp only [bind, Option.bind]
+    rw [show (helperEnv.lookup httpAuthority.name).isSome = false from rfl]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    dsimp only [scopeEnv] at h7
+    rw [h7]; rfl
   · exact (hne14 b (Nat.ne_of_lt (Nat.lt_of_lt_of_le hb (by decide)))).trans <|
       (hne13 b (Nat.ne_of_lt (Nat.lt_of_lt_of_le hb (by decide)))).trans <|
       (hne12 b (Nat.ne_of_lt (Nat.lt_of_lt_of_le hb (by decide)))).trans <|
       (hne11 b (Nat.ne_of_lt (Nat.lt_of_lt_of_le hb (by decide)))).trans <|
       (hne10 b (Nat.ne_of_lt (Nat.lt_of_lt_of_le hb (by decide)))).trans
       (hne9 b (Nat.ne_of_lt hb))
-  · exact helperTableOk_of_eq ((hne14 9 (by decide)).trans <| (hne13 9 (by decide)).trans <|
+  · apply helperTableOk_of_eq (hne15 9 (by decide))
+    exact helperTableOk_of_eq ((hne14 9 (by decide)).trans <| (hne13 9 (by decide)).trans <|
       (hne12 9 (by decide)).trans <| (hne11 9 (by decide)).trans (hne10 9 (by decide))) hok9
-  · exact helperTableOk_of_eq ((hne14 10 (by decide)).trans <| (hne13 10 (by decide)).trans <|
+  · apply helperTableOk_of_eq (hne15 10 (by decide))
+    exact helperTableOk_of_eq ((hne14 10 (by decide)).trans <| (hne13 10 (by decide)).trans <|
       (hne12 10 (by decide)).trans (hne11 10 (by decide))) hok10
-  · exact helperTableOk_of_eq ((hne14 11 (by decide)).trans <| (hne13 11 (by decide)).trans
+  · apply helperTableOk_of_eq (hne15 11 (by decide))
+    exact helperTableOk_of_eq ((hne14 11 (by decide)).trans <| (hne13 11 (by decide)).trans
       (hne12 11 (by decide))) hok11
-  · exact helperTableOk_of_eq ((hne14 12 (by decide)).trans (hne13 12 (by decide))) hok12
-  · exact helperTableOk_of_eq (hne14 13 (by decide)) hok13
+  · apply helperTableOk_of_eq (hne15 12 (by decide))
+    exact helperTableOk_of_eq ((hne14 12 (by decide)).trans (hne13 12 (by decide))) hok12
+  · apply helperTableOk_of_eq (hne15 13 (by decide))
+    exact helperTableOk_of_eq (hne14 13 (by decide)) hok13
+  · exact helperTableOk_of_eq (hne15 14 (by decide)) hok14
 
 private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
     (∀ (he : eb.toNat % 4 = 0) (hg0 : (gb 0).toNat % 8 = 0) (hg1 : (gb 1).toNat % 8 = 0)
@@ -699,7 +719,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
        ∃ m0, initProg Nghttp2.contractedFiles gb sb str eb = some (linked, versionEnv, m0, {errnoBlk := 0}) ∧
          (∀ b < 9, m0.blocks b = (staticInMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (gb 5) (str 0) (str 1) he hg0 hg1 hg3 hg4).blocks b) ∧
          HelperTableOk m0 9 ∧ HelperTableOk m0 10 ∧ HelperTableOk m0 11 ∧
-         HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14) ∧
+         HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14 ∧ HelperTableOk m0 15) ∧
     (¬ (eb.toNat % 4 = 0 ∧ (gb 0).toNat % 8 = 0 ∧ (gb 1).toNat % 8 = 0 ∧
         (gb 3).toNat % 8 = 0 ∧ (gb 4).toNat % 4 = 0) →
       initProg Nghttp2.contractedFiles gb sb str eb = none) := by
@@ -712,7 +732,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
                 ∃ m0, initProg Nghttp2.contractedFiles gb sb str eb = some (linked, versionEnv, m0, {errnoBlk := 0}) ∧
                   (∀ b < 9, m0.blocks b = (staticInMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (gb 5) (str 0) (str 1) he hg0 hg1 hg3 hg4).blocks b) ∧
                   HelperTableOk m0 9 ∧ HelperTableOk m0 10 ∧ HelperTableOk m0 11 ∧
-                  HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14
+                  HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14 ∧ HelperTableOk m0 15
               else initProg Nghttp2.contractedFiles gb sb str eb = none
             else initProg Nghttp2.contractedFiles gb sb str eb = none
           else initProg Nghttp2.contractedFiles gb sb str eb = none
@@ -729,7 +749,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
               (initProg.initStatics sb str baseProg gEnv 0 ns1 m1 []
                 ((Linkage.files.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)).bind
                 (fun (fnStaticsList, m2) =>
-                  some ({ baseProg with globalEnv := gEnv, fnStatics := fun fn => (fnStaticsList.lookup fn).getD [] ++ baseProg.fnStatics fn },
+                  some ({ baseProg with globalEnv := gEnv, fnStatics := fun fn => (fnStaticsList.lookup fn).getD [] ++ bindTUScope gEnv [] (baseProg.fnStatics fn) },
                         gEnv, m2, { errnoBlk := 0 }))) := by
         unfold initProg; rw [Linkage.files_checked, Linkage.prog_checked]; dsimp only; rw [herr]; rfl
       suffices hglobs :
@@ -741,7 +761,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
                       some (versionEnv, m0, 2) ∧
                     (∀ b < 9, m0.blocks b = (staticInMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (gb 5) (str 0) (str 1) he hg0 hg1 hg3 hg4).blocks b) ∧
                     HelperTableOk m0 9 ∧ HelperTableOk m0 10 ∧ HelperTableOk m0 11 ∧
-                    HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14
+                    HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14 ∧ HelperTableOk m0 15
                 else initProg.initGlobs gb str baseProg 0 0 [("errno", 0, .int .i32)] (errnoMem eb he) baseProg.globals = none
               else initProg.initGlobs gb str baseProg 0 0 [("errno", 0, .int .i32)] (errnoMem eb he) baseProg.globals = none
             else initProg.initGlobs gb str baseProg 0 0 [("errno", 0, .int .i32)] (errnoMem eb he) baseProg.globals = none
@@ -754,8 +774,8 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
             · simp only [hg3, ↓reduceDIte] at hglobs
               split <;> rename_i hg4
               · simp only [hg4, ↓reduceDIte] at hglobs
-                obtain ⟨m0, hm0, hlt, ht9, ht10, ht11, ht12, ht13, ht14⟩ := hglobs
-                refine ⟨m0, ?_, hlt, ht9, ht10, ht11, ht12, ht13, ht14⟩
+                obtain ⟨m0, hm0, hlt, ht9, ht10, ht11, ht12, ht13, ht14, ht15⟩ := hglobs
+                refine ⟨m0, ?_, hlt, ht9, ht10, ht11, ht12, ht13, ht14, ht15⟩
                 rw [hinit_unfold, hm0, Option.bind_some]
                 have hallEmpty : ∀ f ∈ ((Linkage.files.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none),
                     collectFnStatics f.body = [] :=
@@ -769,13 +789,15 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
             · simp only [hg3, ↓reduceDIte] at hglobs; rw [hinit_unfold, hglobs]; rfl
           · simp only [hg1, ↓reduceDIte] at hglobs; rw [hinit_unfold, hglobs]; rfl
         · simp only [hg0, ↓reduceDIte] at hglobs; rw [hinit_unfold, hglobs]; rfl
+      let allocGlobal (e : Env) (m : Mem) (i n : Nat) (d : VarDecl) :=
+        allocVarInit baseProg (bindTUScope e e (baseProg.globalFnScope d.name)) m gb str i n d
       have hstep6 : initProg.initGlobs gb str baseProg 0 0 [("errno", 0, .int .i32)] (errnoMem eb he) baseProg.globals =
-        (allocVarInit baseProg [("errno", 0, .int .i32)] (errnoMem eb he) gb str 0 0 versionTU_global_version).bind fun (b0, ty0, m0, ns0) =>
-        (allocVarInit baseProg ((versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)]) m0 gb str 1 ns0 memTU_global_mem_default).bind fun (b1, ty1, m1, ns1) =>
-        (allocVarInit baseProg (baseProg.globalFnScope bufTU_global_inibuf.name ++ ((memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)])) m1 gb str 2 ns1 bufTU_global_inibuf).bind fun (b2, ty2, m2, ns2) =>
-        (allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_stream_root.name ++ ((bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)])) m2 gb str 3 ns2 sessionTU_global_nghttp2_stream_root).bind fun (b3, ty3, m3, ns3) =>
-        (allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name ++ ((sessionTU_global_nghttp2_stream_root.name, b3, ty3) :: (bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)])) m3 gb str 4 ns3 sessionTU_global_nghttp2_enable_strict_preface).bind fun (b4, ty4, m4, ns4) =>
-        (allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_static_in.name ++ ((sessionTU_global_nghttp2_enable_strict_preface.name, b4, ty4) :: (sessionTU_global_nghttp2_stream_root.name, b3, ty3) :: (bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)])) m4 gb str 5 ns4 sessionTU_global_static_in).bind fun (b5, ty5, m5, ns5) =>
+        (allocGlobal [("errno", 0, .int .i32)] (errnoMem eb he) 0 0 versionTU_global_version).bind fun (b0, ty0, m0, ns0) =>
+        (allocGlobal ((versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)]) m0 1 ns0 memTU_global_mem_default).bind fun (b1, ty1, m1, ns1) =>
+        (allocGlobal ((memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)]) m1 2 ns1 bufTU_global_inibuf).bind fun (b2, ty2, m2, ns2) =>
+        (allocGlobal ((bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)]) m2 3 ns2 sessionTU_global_nghttp2_stream_root).bind fun (b3, ty3, m3, ns3) =>
+        (allocGlobal ((sessionTU_global_nghttp2_stream_root.name, b3, ty3) :: (bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)]) m3 4 ns3 sessionTU_global_nghttp2_enable_strict_preface).bind fun (b4, ty4, m4, ns4) =>
+        (allocGlobal ((sessionTU_global_nghttp2_enable_strict_preface.name, b4, ty4) :: (sessionTU_global_nghttp2_stream_root.name, b3, ty3) :: (bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)]) m4 5 ns4 sessionTU_global_static_in).bind fun (b5, ty5, m5, ns5) =>
         initProg.initGlobs gb str baseProg 6 ns5
           ((sessionTU_global_static_in.name, b5, ty5) :: (sessionTU_global_nghttp2_enable_strict_preface.name, b4, ty4) :: (sessionTU_global_nghttp2_stream_root.name, b3, ty3) :: (bufTU_global_inibuf.name, b2, ty2) :: (memTU_global_mem_default.name, b1, ty1) :: (versionTU_global_version.name, b0, ty0) :: [("errno", 0, .int .i32)])
           m5 [
@@ -785,9 +807,13 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
             (Linkage.static_, helperTU_global_VALID_METHOD_CHARS),
             (Linkage.static_, helperTU_global_VALID_PATH_CHARS),
             (Linkage.static_, helperTU_global_VALID_AUTHORITY_CHARS),
-            (Linkage.static_, httpTU_global_VALID_AUTHORITY_CHARS)
+            (Linkage.static_, httpAuthority)
           ] := by rw [baseProg_globals_eq]; rfl
       rw [hstep6]
+      dsimp only [allocGlobal]
+      have hVerScope : baseProg.globalFnScope versionTU_global_version.name = [] := rfl
+      have hMemScope : baseProg.globalFnScope memTU_global_mem_default.name = [] := rfl
+      simp only [hVerScope, hMemScope, bindTUScope.eq_1]
       -- 1. version (block 1, strings 2, 3)
       by_cases hg0 : (gb 0).toNat % 8 = 0
       · simp only [hg0, ↓reduceDIte]
@@ -932,7 +958,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
           rw [show (versionTU_global_version.name, 1, versionTy) :: [("errno", 0, .int .i32)] = verEnv0 from rfl,
             hallocMem, Option.bind_some]
           -- 3. inibuf (block 5, .ro)
-          have hallocIni : allocVarInit baseProg (baseProg.globalFnScope bufTU_global_inibuf.name ++ memEnv1) (memDefaultMem eb (gb 0) (gb 1) (str 0) (str 1) he hg0 hg1)
+          have hallocIni : allocVarInit baseProg (bindTUScope memEnv1 memEnv1 (baseProg.globalFnScope bufTU_global_inibuf.name)) (memDefaultMem eb (gb 0) (gb 1) (str 0) (str 1) he hg0 hg1)
               gb str 2 2 bufTU_global_inibuf =
               some (5, inibufTy, inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) (str 1) he hg0 hg1, 2) := by
             unfold allocVarInit; dsimp only
@@ -947,7 +973,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
           -- 4. nghttp2_stream_root (block 6)
           by_cases hg3 : (gb 3).toNat % 8 = 0
           · simp only [hg3, ↓reduceDIte]
-            have hallocSR : allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_stream_root.name ++ bufEnv2) (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) (str 1) he hg0 hg1)
+            have hallocSR : allocVarInit baseProg (bindTUScope bufEnv2 bufEnv2 (baseProg.globalFnScope sessionTU_global_nghttp2_stream_root.name)) (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) (str 1) he hg0 hg1)
                 gb str 3 2 sessionTU_global_nghttp2_stream_root =
                 some (6, streamRootTy, streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3, 2) := by
               unfold allocVarInit; dsimp only
@@ -967,7 +993,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
                   some (strictPrefaceMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (str 0) (str 1) he hg0 hg1 hg3 hg4) := by
                 change ((guard (decide ((gb 4).toNat % 4 == 0)) : Option Unit) >>= _) = _
                 simp [show (gb 4).toNat % 4 = 0 by omega] <;> rfl
-              have hallocSP : allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name ++ srEnv3) (streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3)
+              have hallocSP : allocVarInit baseProg (bindTUScope srEnv3 srEnv3 (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name)) (streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3)
                   gb str 4 2 sessionTU_global_nghttp2_enable_strict_preface =
                   some (7, .int .i32, strictPrefaceMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (str 0) (str 1) he hg0 hg1 hg3 hg4, 2) := by
                 unfold allocVarInit
@@ -977,17 +1003,17 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
                   change (if h : (gb 4).toNat % 4 = 0 then some (7, strictPrefaceRawMem (streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3) (gb 4) h) else none)
                   rw [dite_eq_left hg4]
                 dsimp only [bind, Option.bind, sessionTU_global_nghttp2_enable_strict_preface, resolveDeclTy]
-                have hwiSP : writeInitVal baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name ++ srEnv3) msp0 str 7 0 (.int .i32) (.expr (.lit 1)) 2 =
+                have hwiSP : writeInitVal baseProg (bindTUScope srEnv3 srEnv3 (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name)) msp0 str 7 0 (.int .i32) (.expr (.lit 1)) 2 =
                     some (strictPrefaceMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (str 0) (str 1) he hg0 hg1 hg3 hg4, 2) := by
                   unfold writeInitVal
                   simp only [evalConstExpr, CTy.stripConst, bind, Option.bind, Option.map]
                   rw (config := {transparency := .all}) [hwriteSP]
                 dsimp only [sessionTU_global_nghttp2_enable_strict_preface] at hwiSP
-                erw [hwiSP]; rfl
+                rw [hwiSP]; rfl
               rw [show (sessionTU_global_nghttp2_stream_root.name, 6, streamRootTy) :: bufEnv2 = srEnv3 from rfl,
                 hallocSP, Option.bind_some]
               -- 6. static_in (block 8, .ro)
-              have hallocSI : allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_static_in.name ++ spEnv4) (strictPrefaceMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (str 0) (str 1) he hg0 hg1 hg3 hg4)
+              have hallocSI : allocVarInit baseProg (bindTUScope spEnv4 spEnv4 (baseProg.globalFnScope sessionTU_global_static_in.name)) (strictPrefaceMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (str 0) (str 1) he hg0 hg1 hg3 hg4)
                   gb str 5 2 sessionTU_global_static_in =
                   some (8, staticInTy, staticInMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (gb 5) (str 0) (str 1) he hg0 hg1 hg3 hg4, 2) := by
                 unfold allocVarInit; dsimp only
@@ -997,7 +1023,7 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
                   lhs; arg 1
                   change (if _h : (gb 5).toNat % 1 = 0 then some (8, msi0) else none)
                   rw [dite_eq_left (Nat.mod_one _)]
-                have hwiSI : writeInitVal baseProg (baseProg.globalFnScope sessionTU_global_static_in.name ++ spEnv4) msi0 str 8 0 staticInTy (.intSeq .dec sessionTU_vals_static_in) 2 =
+                have hwiSI : writeInitVal baseProg (bindTUScope spEnv4 spEnv4 (baseProg.globalFnScope sessionTU_global_static_in.name)) msi0 str 8 0 staticInTy (.intSeq .dec sessionTU_vals_static_in) 2 =
                     (msi0.writeBytes 8 0 [.byte 0]).map (·, 2) := by
                   unfold writeInitVal
                   dsimp only [staticInTy, sessionTU_global_static_in, CTy.unqual, CTy.arrayLeafIntKind?]
@@ -1011,14 +1037,14 @@ private theorem init_spec (gb sb str : Nat → UInt64) (eb : UInt64) :
               rw [show (sessionTU_global_static_in.name, 8, staticInTy) :: spEnv4 = siEnv5 from rfl]
               exact initGlobs_helperTables_exists gb str _ rfl
             · simp only [hg4, ↓reduceDIte]
-              have hnone : allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name ++ srEnv3) (streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3)
+              have hnone : allocVarInit baseProg (bindTUScope srEnv3 srEnv3 (baseProg.globalFnScope sessionTU_global_nghttp2_enable_strict_preface.name)) (streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3)
                   gb str 4 2 sessionTU_global_nghttp2_enable_strict_preface = none := by
                 unfold allocVarInit; dsimp only; rw [strict_preface_size, strict_preface_align]
                 conv => lhs; arg 1; change (if h : (gb 4).toNat % 4 = 0 then some (7, strictPrefaceRawMem (streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 hg3) (gb 4) h) else none)
                 simp [hg4]
               rw [show (sessionTU_global_nghttp2_stream_root.name, 6, streamRootTy) :: bufEnv2 = srEnv3 from rfl, hnone]; rfl
           · simp only [hg3, ↓reduceDIte]
-            have hnone : allocVarInit baseProg (baseProg.globalFnScope sessionTU_global_nghttp2_stream_root.name ++ bufEnv2) (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) (str 1) he hg0 hg1)
+            have hnone : allocVarInit baseProg (bindTUScope bufEnv2 bufEnv2 (baseProg.globalFnScope sessionTU_global_nghttp2_stream_root.name)) (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) (str 1) he hg0 hg1)
                 gb str 3 2 sessionTU_global_nghttp2_stream_root = none := by
               unfold allocVarInit; dsimp only; rw [stream_root_size, stream_root_align]
               conv => lhs; arg 1; change (if h : (gb 3).toNat % 8 = 0 then some (6, streamRootMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) (str 1) he hg0 hg1 h) else none)
@@ -1062,15 +1088,15 @@ private theorem init_some_inv {gb sb str eb prog env m0 os0}
       prog = linked ∧ env = versionEnv ∧ os0 = { errnoBlk := 0 } ∧
       (∀ b < 9, m0.blocks b = (staticInMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (gb 5) (str 0) (str 1) he hg0 hg1 hg3 hg4).blocks b) ∧
       HelperTableOk m0 9 ∧ HelperTableOk m0 10 ∧ HelperTableOk m0 11 ∧
-      HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14 := by
+      HelperTableOk m0 12 ∧ HelperTableOk m0 13 ∧ HelperTableOk m0 14 ∧ HelperTableOk m0 15 := by
   have ⟨hsome, hnone⟩ := init_spec gb sb str eb
   by_cases hcond : eb.toNat % 4 = 0 ∧ (gb 0).toNat % 8 = 0 ∧ (gb 1).toNat % 8 = 0 ∧
       (gb 3).toNat % 8 = 0 ∧ (gb 4).toNat % 4 = 0
   · obtain ⟨he, hg0, hg1, hg3, hg4⟩ := hcond
-    obtain ⟨m0', hm0', hlt, ht9, ht10, ht11, ht12, ht13, ht14⟩ := hsome he hg0 hg1 hg3 hg4
+    obtain ⟨m0', hm0', hlt, ht9, ht10, ht11, ht12, ht13, ht14, ht15⟩ := hsome he hg0 hg1 hg3 hg4
     rw [hm0', Option.some.injEq] at hi
     obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj hi |>.imp id (fun h => Prod.mk.inj h |>.imp id Prod.mk.inj)
-    exact ⟨he, hg0, hg1, hg3, hg4, rfl, rfl, rfl, hlt, ht9, ht10, ht11, ht12, ht13, ht14⟩
+    exact ⟨he, hg0, hg1, hg3, hg4, rfl, rfl, rfl, hlt, ht9, ht10, ht11, ht12, ht13, ht14, ht15⟩
   · rw [hnone hcond] at hi; cases hi
 
 theorem init_exists : ∃ gb sb str eb, (initProg Nghttp2.contractedFiles gb sb str eb).isSome := by
@@ -1228,7 +1254,11 @@ theorem init_stream_root_facts {gb sb str eb prog env m0 os0}
     change ((guard (decide ((gb 3).toNat % 4 == 0)) : Option Unit) >>= _).isSome = true
     simp [show (gb 3).toNat % 4 = 0 by omega] <;> rfl
 
-/-- Linkage and initialized 256-byte table facts for the 6 `lib/nghttp2_helper.c` tables (blocks 9..14). -/
+private theorem helperAuthorityScope : baseProg.fnStatics "nghttp2_check_authority" = Linkage.aliases 21 := rfl
+
+private theorem httpAuthorityScope : baseProg.fnStatics "check_authority" = Linkage.aliases 22 := rfl
+
+/-- Linkage and initialized 256-byte table facts for the helper tables and the HTTP authority table (blocks 9..15). -/
 theorem init_helper_table_facts {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp2.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (∀ fn, (prog.fnStatics fn ++ prog.globalEnv).lookup "nghttp2_downcase_tbl" = some (9, constU8Arr256Ty)) ∧
@@ -1236,18 +1266,23 @@ theorem init_helper_table_facts {gb sb str eb prog env m0 os0}
     (∀ fn, (prog.fnStatics fn ++ prog.globalEnv).lookup "VALID_HD_VALUE_CHARS" = some (11, constU8Arr256Ty)) ∧
     (∀ fn, (prog.fnStatics fn ++ prog.globalEnv).lookup "VALID_METHOD_CHARS" = some (12, constU8Arr256Ty)) ∧
     (∀ fn, (prog.fnStatics fn ++ prog.globalEnv).lookup "VALID_PATH_CHARS" = some (13, constU8Arr256Ty)) ∧
-    (∀ fn, (prog.fnStatics fn ++ prog.globalEnv).lookup "VALID_AUTHORITY_CHARS" = some (14, constU8Arr256Ty)) ∧
+    ((prog.fnStatics "nghttp2_check_authority" ++ prog.globalEnv).lookup "VALID_AUTHORITY_CHARS" = some (14, constU8Arr256Ty)) ∧
+    ((prog.fnStatics "check_authority" ++ prog.globalEnv).lookup "VALID_AUTHORITY_CHARS" = some (15, constU8Arr256Ty)) ∧
     ∀ m, GlobalsKept os0.errnoBlk m0 m →
       HelperTableOk m 9 ∧ HelperTableOk m 10 ∧ HelperTableOk m 11 ∧
-      HelperTableOk m 12 ∧ HelperTableOk m 13 ∧ HelperTableOk m 14 := by
-  obtain ⟨_, _, _, _, _, rfl, rfl, rfl, _, ht9, ht10, ht11, ht12, ht13, ht14⟩ := init_some_inv hi
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals first | exact fun fn => (lookup_global fn _ (by decide)).trans rfl | skip
+      HelperTableOk m 12 ∧ HelperTableOk m 13 ∧ HelperTableOk m 14 ∧ HelperTableOk m 15 := by
+  obtain ⟨_, _, _, _, _, rfl, rfl, rfl, _, ht9, ht10, ht11, ht12, ht13, ht14, ht15⟩ := init_some_inv hi
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  iterate 5 exact fun fn => (lookup_global fn _ (by decide)).trans rfl
+  · change (bindTUScope versionEnv [] (baseProg.fnStatics "nghttp2_check_authority") ++ versionEnv).lookup _ = _
+    rw [helperAuthorityScope]; rfl
+  · change (bindTUScope versionEnv [] (baseProg.fnStatics "check_authority") ++ versionEnv).lookup _ = _
+    rw [httpAuthorityScope]; rfl
   intro m kept
   have lift : ∀ bid, bid ≠ 0 → HelperTableOk m0 bid → HelperTableOk m bid := by
     intro bid hne ⟨blk, hb, hsz, hal, hpm, hk, hby⟩
     exact ⟨blk, kept bid blk hb hne hk, hsz, hal, hpm, hk, hby⟩
   exact ⟨lift 9 (by decide) ht9, lift 10 (by decide) ht10, lift 11 (by decide) ht11,
-         lift 12 (by decide) ht12, lift 13 (by decide) ht13, lift 14 (by decide) ht14⟩
+         lift 12 (by decide) ht12, lift 13 (by decide) ht13, lift 14 (by decide) ht14, lift 15 (by decide) ht15⟩
 
 end Nghttp2.Proof
