@@ -586,14 +586,13 @@ def readPlace (tags : TypeEnv) (m : Mem) (mods : ModSet) (want : Want)
 
 /-- A member designates its own object. An indexed array decays to its selected row.
 Address-only indexing can form the end pointer without accessing the element there. -/
-def readSelection (tags : TypeEnv) (m : Mem) (mods : ModSet) (w : Want) (fs : List ExprFrame)
-    (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String) : Option ExprRes := do
+def selectionOrigin (tags : TypeEnv) (m : Mem) (w : Want) (address : Bool)
+    (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String) : Option (Option PtrOrigin) := do
   let size := sizeofTy tags ty
   let start := off.toInt
-  let addr := subscriptAddress w fs
-  guard (PtrOrigin.covers parent start (if addr then 0 else size))
+  guard (PtrOrigin.covers parent start (if address then 0 else size))
   let child := field.isSome || (w == .rval && ty.isArray)
-  let origin ← if child then do
+  if child then do
     let past : Int ← match ty.unqual with
       | .array _ none => pure <| parent.map (·.past) |>.getD ((← m.blocks b).size : Int)
       | _ => pure (start + size)
@@ -601,6 +600,10 @@ def readSelection (tags : TypeEnv) (m : Mem) (mods : ModSet) (w : Want) (fs : Li
     if field.isNone && parent.any (fun o => o.first == start && o.past == past) then pure parent
     else pure (some ⟨start, past, (start, field) :: (parent.map (·.path)).getD []⟩)
   else pure parent
+
+def readSelection (tags : TypeEnv) (m : Mem) (mods : ModSet) (w : Want) (fs : List ExprFrame)
+    (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String) : Option ExprRes := do
+  let origin ← selectionOrigin tags m w (subscriptAddress w fs) b off ty parent field
   if w == .lval then return .lval b off ty origin
   if ty.isArray then return .rval (.ptr b off origin) ty.decay
   readPlace tags m mods w b off ty

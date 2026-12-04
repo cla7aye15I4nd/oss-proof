@@ -26,6 +26,9 @@ def Val.address? : Val → Option (BlockId × Int64)
   | .ptr b off _ => some (b, off)
   | _ => none
 
+def Val.ptrOrigin : Val → Option PtrOrigin
+  | .ptr _ _ origin => origin | _ => none
+
 /-- Minimal external OS state: an addressable `int errno` block, the active
 `strerror` buffer block (invalidated on next call), and an optional finite read budget. -/
 structure OSState where

@@ -583,8 +583,11 @@ theorem stored_member_one_past_ub (ext : ExtHandler) (b : BlockId) (env : Env) (
   have size : sizeofTy [] (.int .i32) = 4 := by unfold sizeofTy sizeofAux; rfl
   have h : PtrOrigin.covers memberOrigin (4 : Int64).toInt (sizeofTy [] (.int .i32)) = false := by rw [size]; decide +kernel
   have hr : Sem.readSelection [] m [] .rval [] b 4 (.int .i32) memberOrigin none = none := by
-    change (guard (PtrOrigin.covers memberOrigin (4 : Int64).toInt (sizeofTy [] (.int .i32)) = true) >>= _) = none
-    rw [h]; rfl
+    have ho : Sem.selectionOrigin [] m .rval false b 4 (.int .i32) memberOrigin none = none := by
+      change (guard (PtrOrigin.covers memberOrigin (4 : Int64).toInt (sizeofTy [] (.int .i32)) = true) >>= _) = none
+      rw [h]; rfl
+    change (Sem.selectionOrigin [] m .rval false b 4 (.int .i32) memberOrigin none >>= _) = none
+    rw [ho]; rfl
   have he : Sem.stepExprPure (Sem.progOfTUs []) {} env m [] (.ret (.rval (.ptr b 4 memberOrigin) (.ptr (.int .i32))) [.derefF .rval]) = none := by
     change (Sem.readSelection [] m [] .rval [] b 4 (.int .i32) memberOrigin none >>= _) = none
     rw [hr]; rfl
