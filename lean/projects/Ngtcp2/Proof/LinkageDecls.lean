@@ -8,7 +8,7 @@ namespace Ngtcp2.Proof.Linkage
 
 open C99 C99.Sem
 
-def decls : List (List (String × C99.Linkage)) := reflect_linkage_decls Ngtcp2.contractedFiles
+def decls : List (List (String × C99.Linkage × Bool)) := reflect_linkage_decls Ngtcp2.contractedFiles
 
 theorem decls_eq : Ngtcp2.contractedFiles.map tuLinkageDecls = decls := rfl
 
