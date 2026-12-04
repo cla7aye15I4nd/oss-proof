@@ -278,7 +278,7 @@ theorem castVal_of_valHasCTy {m : Mem} {ty : CTy} {v : Val}
     | .ptr el => fun _ hv => by
       unfold Zlib.Spec.ValHasCTy at hv
       simp [CTy.unqual] at hv
-      rcases hv with rfl | ⟨b, off, rfl⟩ <;> simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+      rcases hv with rfl | ⟨b, off, origin, rfl⟩ <;> simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
     | .fnPtr r ps va => fun _ hv => by
       unfold Zlib.Spec.ValHasCTy at hv
       simp [CTy.unqual] at hv
@@ -570,7 +570,7 @@ private theorem pushCallParams_exists_go (tags : TypeEnv) :
       · rw [valHasCTy_unqual, hel] at hv0
         unfold Zlib.Spec.ValHasCTy at hv0
         simp [CTy.unqual] at hv0
-        exact writeVal_fresh_ptr hel hsz hal hba hv0
+        exact writeVal_fresh_ptr_with_origin hel hsz hal hba hv0
     rcases hwr with ⟨m2, hm2⟩
     have hstep := pushCallParams_cons (tags := tags) (base := fun _ => 0) (idx := 0)
       (p := p) (v := v) (rest := ps.zip vs) (env := env) (blks := blks) hsz hal hba hm2
