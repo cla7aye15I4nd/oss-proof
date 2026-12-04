@@ -174,36 +174,29 @@ def OptPointsToRW (tags : TypeEnv) (v : Val) (ty : CTy) (val : Val) : PProp :=
       ⌜v = .ptr b (Int64.ofInt (o : Int)) ∧ o < ptrDiffLimit⌝ ∗ PointsToRW tags b o ty val)
 
 /-- Nullable arbitrary-offset multi-field struct/object assertion: `v = NULL` OR `v = (b, o)` with
-arbitrary spatial assertion `body b o` (supports arbitrary subsets of struct fields even when the
-struct contains untouched nested structs, arrays, unions, bitfields, or function pointers!). -/
-def OptStruct (v : Val) (body : BlockId → Nat → PProp) : PProp :=
+a spatial assertion `body b o` for the selected fields. The pointer origin covers `size` bytes
+starting at the base, including any fields omitted from `body`. -/
+def OptStruct (v : Val) (body : BlockId → Nat → PProp) (size : Nat := 0) : PProp :=
   por ⌜v = .null⌝
     (pexists fun (b : BlockId) => pexists fun (o : Nat) =>
-      ⌜v = .ptr b (Int64.ofInt (o : Int)) ∧ o < ptrDiffLimit⌝ ∗ body b o)
+      ⌜v.address? = some (b, Int64.ofInt (o : Int)) ∧ o < ptrDiffLimit ∧
+        PtrOrigin.covers v.ptrOrigin (Int64.ofInt (o : Int)).toInt size = true⌝ ∗ body b o)
 
-theorem OptStruct.intro_null {body : BlockId → Nat → PProp} :
-    pemp ⊢ OptStruct .null body :=
+theorem OptStruct.intro_null {size : Nat} {body : BlockId → Nat → PProp} :
+    pemp ⊢ OptStruct .null body size :=
   (psep_pure_intro_left rfl (Entails.refl pemp)).trans
     ((psep_emp_right _).mp.trans por_inl)
 
-theorem OptStruct.intro_ptr {b : BlockId} {o : Nat} {body : BlockId → Nat → PProp}
-    (ho : o < ptrDiffLimit) :
-    body b o ⊢ OptStruct (.ptr b (Int64.ofInt (o : Int))) body := by
-  have hp : (Val.ptr b (Int64.ofInt (o : Int)) = Val.ptr b (Int64.ofInt (o : Int)) ∧ o < ptrDiffLimit) := ⟨rfl, ho⟩
-  have h1 : body b o ⊢
-      ⌜Val.ptr b (Int64.ofInt (o : Int)) = Val.ptr b (Int64.ofInt (o : Int)) ∧ o < ptrDiffLimit⌝ ∗ body b o :=
-    psep_pure_intro_left hp (Entails.refl (body b o))
-  have h2 : ⌜Val.ptr b (Int64.ofInt (o : Int)) = Val.ptr b (Int64.ofInt (o : Int)) ∧ o < ptrDiffLimit⌝ ∗ body b o ⊢
-      pexists fun (o' : Nat) => ⌜Val.ptr b (Int64.ofInt (o : Int)) = Val.ptr b (Int64.ofInt (o' : Int)) ∧ o' < ptrDiffLimit⌝ ∗ body b o' :=
-    pexists_intro o (Entails.refl _)
-  have h3 : (pexists fun (o' : Nat) => ⌜Val.ptr b (Int64.ofInt (o : Int)) = Val.ptr b (Int64.ofInt (o' : Int)) ∧ o' < ptrDiffLimit⌝ ∗ body b o') ⊢
-      pexists fun (b' : BlockId) => pexists fun (o' : Nat) =>
-        ⌜Val.ptr b (Int64.ofInt (o : Int)) = Val.ptr b' (Int64.ofInt (o' : Int)) ∧ o' < ptrDiffLimit⌝ ∗ body b' o' :=
-    pexists_intro b (Entails.refl _)
-  exact h1.trans (h2.trans (h3.trans por_inr))
+theorem OptStruct.intro_ptr {b : BlockId} {o : Nat} {origin : Option PtrOrigin} {size : Nat}
+    {body : BlockId → Nat → PProp} (ho : o < ptrDiffLimit)
+    (hcover : PtrOrigin.covers origin (Int64.ofInt (o : Int)).toInt size = true := by rfl) :
+    body b o ⊢ OptStruct (.ptr b (Int64.ofInt (o : Int)) origin) body size := by
+  unfold OptStruct
+  refine Entails.trans ?_ por_inr
+  exact pexists_intro b (pexists_intro o (psep_pure_intro_left ⟨rfl, ho, hcover⟩ (Entails.refl _)))
 
-theorem PCMSt.elim_optStruct_null {m : Mem} {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
-    (hs : PCMSt m (OptStruct .null body ∗ R) F) : PCMSt m R F := by
+theorem PCMSt.elim_optStruct_null {m : Mem} {size : Nat} {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (OptStruct .null body size ∗ R) F) : PCMSt m R F := by
   rcases PCMSt.elim_or_sep hs with hL | hR
   · exact hL.elim_pure_left.2
   · obtain ⟨b, h1⟩ := PCMSt.elim_exists_sep hR
@@ -212,22 +205,24 @@ theorem PCMSt.elim_optStruct_null {m : Mem} {body : BlockId → Nat → PProp} {
 
 theorem PCMSt.elim_optStruct_ptr_origin {m : Mem} {b : BlockId} {off : Int64} {origin : Option PtrOrigin}
     {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
-    (hs : PCMSt m (OptStruct (.ptr b off origin) body ∗ R) F) :
-    origin = none ∧ ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F := by
+    {size : Nat} (hs : PCMSt m (OptStruct (.ptr b off origin) body size ∗ R) F) :
+    ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧
+      PtrOrigin.covers origin off.toInt size = true ∧ PCMSt m (body b o ∗ R) F := by
   rcases PCMSt.elim_or_sep hs with hL | hR
   · cases hL.elim_pure_left.1
   · obtain ⟨b', h1⟩ := PCMSt.elim_exists_sep hR
     obtain ⟨o, h2⟩ := PCMSt.elim_exists_sep h1
-    obtain ⟨⟨heq, ho⟩, hbody⟩ := (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left
-    injection heq with hb hoff horigin
-    subst hb; subst hoff
-    exact ⟨horigin, o, rfl, ho, hbody⟩
+    obtain ⟨⟨heq, ho, hc⟩, hbody⟩ := (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left
+    change some (b, off) = some (b', Int64.ofInt (o : Int)) at heq
+    rcases Prod.mk.inj (Option.some.inj heq) with ⟨rfl, rfl⟩
+    exact ⟨o, rfl, ho, hc, hbody⟩
 
 theorem PCMSt.elim_optStruct_ptr {m : Mem} {b : BlockId} {off : Int64}
     {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
     (hs : PCMSt m (OptStruct (.ptr b off) body ∗ R) F) :
     ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F :=
-  (elim_optStruct_ptr_origin hs).2
+  let ⟨o, he, ho, _, hr⟩ := elim_optStruct_ptr_origin hs
+  ⟨o, he, ho, hr⟩
 
 theorem PCMSt.elim_optPointsTo_ptr {m : Mem} {tags : TypeEnv} {b : BlockId} {off : Int64}
     {q : Frac} {ty : CTy} {val : Val} {R : PProp} {F : Heaplet}
