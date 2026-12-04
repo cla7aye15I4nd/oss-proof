@@ -57,11 +57,11 @@ def memcmpBytes : List UInt8 → List UInt8 → Int32
 
 def memchrStep (m : Mem) (b : BlockId) (off : Int64) (target : UInt8) (n : Nat) : Option Val := do
   let blk ← m.blocks b
-  guard (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size)
   let start := off.toInt.toNat
+  guard (n < 2 ^ 64 && 0 ≤ off.toInt && start ≤ blk.size)
   let rec go (i : Nat) : Option Val :=
     if _ : i < n then
-      match blk.bytes (start + i) with
+      match (if start + i < blk.size then blk.bytes (start + i) else .undef) with
       | .byte byte =>
         if byte == target then some (.ptr b (Int64.ofInt (off.toInt + i)))
         else go (i + 1)
