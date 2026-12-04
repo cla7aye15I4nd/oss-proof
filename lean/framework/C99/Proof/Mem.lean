@@ -85,6 +85,11 @@ theorem ofIntExact_signed {k : IntKind} (hk : k.signed = true) {v : Int}
 @[simp] theorem encodeNull_length : Mem.encodeNull.length = 8 := by
   simp [Mem.encodeNull]
 
+theorem pointerValueBytes_length {ty : CTy} {v : Val} {bs : List MemByte}
+    (h : pointerValueBytes ty v = some bs) : bs.length = 8 := by
+  unfold pointerValueBytes at h
+  split at h <;> (try split at h) <;> cases h <;> simp
+
 private theorem decodeInt_go_encode_aux (n bytes : Nat) (acc : Nat)
     (hacc : acc < 2 ^ (8 * n)) (x : Nat) (hx : x < 2 ^ (8 * bytes)) :
     Mem.decodeInt.go acc (8 * n)

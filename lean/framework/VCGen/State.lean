@@ -1892,21 +1892,11 @@ theorem writeVal_eq_of_blocks_eq {m1 m2 m1' : Mem} {b : BlockId} {off : Int64} {
         simp only [hu] at hw ⊢
         by_cases ha : Mem.isAligned blk off 8 = true
         · simp only [ha, guard_true] at hw ⊢
-          cases v with
-          | null => exact writeBytes_eq_of_blocks_eq heq hw
-          | ptr pb poff =>
-            simp only at hw ⊢
-            first | cases hw | exact writeBytes_eq_of_blocks_eq heq hw
-          | fnPtr s =>
-            simp only at hw ⊢
-            first | cases hw | exact writeBytes_eq_of_blocks_eq heq hw
-          | int _ bv =>
-            by_cases hz : (bv.toNat == 0) = true
-            · simp only [hz, ↓reduceIte] at hw ⊢
-              exact writeBytes_eq_of_blocks_eq heq hw
-            · have hzf : (bv.toNat == 0) = false := Bool.eq_false_iff.mpr hz
-              simp [hzf] at hw
-          | _ => cases hw
+          split at hw
+          · cases hw
+          · rename_i bs hbs
+            simp only [hbs]
+            exact writeBytes_eq_of_blocks_eq heq hw
         · have haf : Mem.isAligned blk off 8 = false := Bool.eq_false_iff.mpr ha
           simp only [haf, Bool.false_eq_true, guard, ↓reduceIte] at hw
           cases hw

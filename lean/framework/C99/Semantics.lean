@@ -125,12 +125,7 @@ def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
     | .fnPtr _ _ _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .vaList, .vaList true => some (.vaList true)
     -- conversion to `_Bool` (C99 6.3.1.2): 0 if equal to 0, else 1
-    | .bool, .int _ bv => some (.int .u8 (if bv.toNat == 0 then 0 else 1))
-    | .bool, .null => some (.int .u8 0)
-    | .bool, .ptr _ _ => some (.int .u8 1)
-    | .bool, .fnPtr _ => some (.int .u8 1)
-    | .bool, .f32 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
-    | .bool, .f64 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
+    | .bool, v => (isTruthy v).map fun truth => .int .u8 (if truth then 1 else 0)
     | .flt .f32, v => (floatBits? .f32 v).map fun b => .f32 (BitVec.ofNat 32 b)
     | .flt .f64, v => (floatBits? .f64 v).map fun b => .f64 (BitVec.ofNat 64 b)
     | _, _ => none
@@ -307,16 +302,14 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     let blk ← m.blocks b
     guard (Mem.isAligned blk off k.align)
     return .int k (← Mem.decodeInt k (← m.readBytes b off k.bytes))
-  | .ptr _ =>
+  | .ptr _ | .fnPtr .. =>
     let blk ← m.blocks b
     guard (Mem.isAligned blk off 8)
-    match ← Mem.decodePtr (← m.readBytes b off 8) with
-    | .null => return .null | .ptr pb poff => return .ptr pb poff | .fnPtr _ => none
-  | .fnPtr _ _ _ =>
-    let blk ← m.blocks b
-    guard (Mem.isAligned blk off 8)
-    match ← Mem.decodePtr (← m.readBytes b off 8) with
-    | .null => return .null | .fnPtr s => return .fnPtr s | .ptr _ _ => none
+    match ut, ← Mem.decodePtr (← m.readBytes b off 8) with
+    | _, .null => return .null
+    | .ptr _, .ptr pb poff => return .ptr pb poff
+    | .fnPtr .., .fnPtr s => return .fnPtr s
+    | _, _ => none
   | .vaList =>
     let bs ← m.readBytes b off (sizeofTy tags ut)
     guard (bs.all (· == .byte 1))
@@ -345,6 +338,15 @@ def encodedBitField (m : Mem) (b : BlockId) (off : Int64) (base : CTy) (w sh : N
   let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
   return replaceFieldBits raw w sh (bitFieldBits base w iv)
 
+/-- Bytes stored into an object or function pointer after checking its target category. -/
+@[simp] def pointerValueBytes (target : CTy) (v : Val) : Option (List MemByte) :=
+  match target, v with
+  | .ptr _, .ptr b off => some (Mem.encodePtr b off)
+  | .fnPtr .., .fnPtr s => some (Mem.encodeFnPtr s)
+  | .ptr _, .null | .fnPtr .., .null => some Mem.encodeNull
+  | .ptr _, .int _ bv | .fnPtr .., .int _ bv => if bv.toNat == 0 then some Mem.encodeNull else none
+  | _, _ => none
+
 def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option Mem := do
   guard (!ty.isConst)
   let blk ← m.blocks b
@@ -354,20 +356,9 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     guard (Mem.isAligned blk off k.align)
     let (_, iv) ← valAsInt? v
     m.writeBytes b off (Mem.encodeInt k (BitVec.ofInt k.bits iv))
-  | .ptr _ =>
+  | .ptr _ | .fnPtr .. => do
     guard (Mem.isAligned blk off 8)
-    match v with
-    | .null => m.writeBytes b off Mem.encodeNull
-    | .ptr pb poff => m.writeBytes b off (Mem.encodePtr pb poff)
-    | .int _ bv => if bv.toNat == 0 then m.writeBytes b off Mem.encodeNull else none
-    | _ => none
-  | .fnPtr _ _ _ =>
-    guard (Mem.isAligned blk off 8)
-    match v with
-    | .null => m.writeBytes b off Mem.encodeNull
-    | .fnPtr s => m.writeBytes b off (Mem.encodeFnPtr s)
-    | .int _ bv => if bv.toNat == 0 then m.writeBytes b off Mem.encodeNull else none
-    | _ => none
+    m.writeBytes b off (← pointerValueBytes ty.unqual v)
   | .vaList =>
     match v with
     | .vaList true => m.writeBytes b off (List.replicate 24 (.byte 1))
@@ -653,8 +644,7 @@ def encodeResBytes (tags : TypeEnv) (m : Mem) (buf : List MemByte) (off : Nat) (
   | .rval v _ =>
     (match ty.unqual with
       | .int _ | .enumTy _ _ => do let k ← ty.unqual.intKind?; let (_, iv) ← valAsInt? (← castVal m ty v); return Mem.encodeInt k (BitVec.ofInt k.bits iv)
-      | .ptr _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .ptr pb po => return Mem.encodePtr pb po | _ => none
-      | .fnPtr _ _ _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .fnPtr s => return Mem.encodeFnPtr s | _ => none
+      | .ptr _ | .fnPtr .. => pointerValueBytes ty.unqual v
       | .bool => do let (_, iv) ← valAsInt? v; return Mem.encodeInt .u8 (if iv = 0 then 0 else 1)
       | .flt k => do let ik ← fltIntKind? k; return Mem.encodeInt ik (BitVec.ofNat ik.bits (← floatBits? k v))
       | .vaList => match v with | .vaList true => some (List.replicate 24 (.byte 1)) | _ => none
