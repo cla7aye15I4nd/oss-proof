@@ -56,6 +56,63 @@ open C99 Machine C99.Sem C99.Spec
     (guard p : Option Unit) = some () ↔ p := by
   by_cases h : p <;> simp [guard, Pure.pure, h]
 
+/-- A range covering a value also covers its address. -/
+theorem covers_address_of_value {origin start size}
+    (h : PtrOrigin.covers origin start size = true) : PtrOrigin.covers origin start 0 = true := by
+  cases origin with
+  | none => rfl
+  | some o =>
+    simp [PtrOrigin.covers] at h ⊢
+    omega
+
+theorem readSelection_rval_frames (fs : List ExprFrame) {tags m mods b off ty parent fld} :
+    readSelection tags m mods .rval fs b off ty parent fld =
+      readSelection tags m mods .rval [] b off ty parent fld := rfl
+
+theorem readSelection_lval_of_selection {tags m mods fs b off ty parent field origin}
+    (h : selectionOrigin tags m .lval false b off ty parent field = some origin) :
+    readSelection tags m mods .lval fs b off ty parent field = some (.lval b off ty origin) := by
+  have hfull : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true := by
+    cases hn : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) with
+    | false =>
+      unfold selectionOrigin at h
+      simp only [Bool.false_eq_true, ↓reduceIte, hn] at h
+      contradiction
+    | true => rfl
+  have haddr := covers_address_of_value hfull
+  have hs : selectionOrigin tags m .lval (subscriptAddress .lval fs) b off ty parent field = some origin := by
+    cases ha : subscriptAddress .lval fs with
+    | false => exact h
+    | true => simpa [selectionOrigin, haddr, hfull] using h
+  simp [readSelection, hs]
+
+theorem readSelection_lval_of_covers {tags m mods fs b off ty parent}
+    (h : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    readSelection tags m mods .lval fs b off ty parent none = some (.lval b off ty parent) := by
+  apply readSelection_lval_of_selection
+  simp [selectionOrigin, h]
+
+theorem readSelection_lval_address {tags m mods fs b off ty parent}
+    (h : PtrOrigin.covers parent off.toInt 0 = true) :
+    readSelection tags m mods .lval (.addrOfF :: fs) b off ty parent none = some (.lval b off ty parent) := by
+  simp [readSelection, selectionOrigin, subscriptAddress, h]
+
+/-- Reading a scalar through an allocation pointer uses its physical bytes. -/
+theorem readSelection_scalar_root {tags m mods fs b off ty field} (h : ty.isArray = false) :
+    readSelection tags m mods .rval fs b off ty none field = readPlace tags m mods .rval b off ty := by
+  cases field with
+  | none => simp [readSelection, selectionOrigin, subscriptAddress, PtrOrigin.covers, h]
+  | some name =>
+    unfold CTy.isArray at h
+    cases ht : ty.unqual <;> simp_all [readSelection, selectionOrigin, subscriptAddress, PtrOrigin.covers, CTy.isArray]
+
+/-- A scalar member of an allocation acquires its own extent and member path. -/
+theorem selectionOrigin_scalar_field {tags m b off ty fld} (h : ty.isArray = false) :
+    selectionOrigin tags m .lval false b off ty none (some fld) =
+      some (some ⟨off.toInt, off.toInt + sizeofTy tags ty, [(off.toInt, some fld)]⟩) := by
+  unfold CTy.isArray at h
+  cases ht : ty.unqual <;> simp_all [selectionOrigin, PtrOrigin.covers]
+
 /-! ## `Int64`, `BitVec`, and `IntKind` Arithmetic -/
 
 theorem int64_ofInt_toInt {x : Int} (hlo : -(2 ^ 63 : Int) ≤ x) (hhi : x < (2 ^ 63 : Int)) :
@@ -602,8 +659,8 @@ theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
   · simp [hs, BitVec.ofInt_toInt]
   · simp [hs]
 
-@[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) :
-    castVal m (.ptr to) (.ptr b off) = some (.ptr b off) := by
+@[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    castVal m (.ptr to) (.ptr b off origin) = some (.ptr b off origin) := by
   simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
 
 @[simp] theorem castVal_ptr_null (m : Mem) (to : CTy) :

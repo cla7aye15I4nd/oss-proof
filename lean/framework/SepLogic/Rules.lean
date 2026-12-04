@@ -172,7 +172,7 @@ theorem SafeN.read_deref {n : Nat} {b : BlockId} {ty el pty : CTy} {kd : AllocKi
   have hrd : readVal prog.tags m b 0 el = some v := by
     rw [← readVal_unqual, hel, readVal_unqual]; exact hS.slot_read hi
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hske hmods hrd]
+  simp [hpty, readSelection_scalar_root (isArray_of_scalar hske), readPlace_scalar hske hmods hrd]
 
 /-- The size of a typed expression is computed without evaluating the expression. -/
 theorem SafeN.sizeof_expr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
@@ -722,7 +722,7 @@ theorem evalPtrAdd_base {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block} {
       rw [Int.zero_mul]; rfl
     simp only [hz, ↓reduceIte, this]
   · have hz' : (idx == 0 && cfg.allowAddZeroAny) = false := Bool.eq_false_iff.mpr hz
-    simp [hz', hb, Int64.toInt_zero, h0, h1, bind, Option.bind]
+    simp [hz', hb, Int64.toInt_zero, h0, h1, PtrOrigin.covers, bind, Option.bind]
 
 /-- Read element `idx` of an array that lives in the frame (for instance a read-only
 global): nobody owns it, so it cannot change while this function runs. -/
@@ -767,7 +767,8 @@ theorem SafeN.index_frame_value {n : Nat} {iv : Val} {ity pty el : CTy} {b : Blo
     exact this
   refine SafeN.of_exprPure ?_ (hk v (readVal_canon hsk hrd) hrd)
   unfold stepExprPure
-  simp only [hpty, hidx, hadd, readPlace_scalar (mods := []) hsk rfl hrd, bind, Option.bind]
+  simp only [hpty, hidx, hadd, readSelection_scalar_root (isArray_of_scalar hsk),
+    readPlace_scalar (mods := []) hsk rfl hrd, bind, Option.bind]
   rfl
 
 /-- Reading a frame element when only its scalar type is needed. -/

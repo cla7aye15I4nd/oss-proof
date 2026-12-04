@@ -534,7 +534,7 @@ theorem PCMSt.writeBytes_uninit {m : Mem} {b o n : Nat} {bm : BlockMeta}
 def encodeScalar? : ScalarKind → Val → Option (List MemByte)
   | .int k, .int k' bv => if h : k' = k then some (Mem.encodeInt k (h ▸ bv)) else none
   | .ptr, .null => some Mem.encodeNull
-  | .ptr, .ptr pb poff => some (Mem.encodePtr pb poff)
+  | .ptr, .ptr pb poff origin => some (Mem.encodePtr pb poff origin)
   | .fn, .null => some Mem.encodeNull
   | .fn, .fnPtr sym => some (Mem.encodeFnPtr sym)
   | _, _ => none
@@ -581,9 +581,9 @@ theorem encodeTyped?_length (tags : TypeEnv) {ty : CTy} {v : Val} {bs : List Mem
       | null =>
         simp only [encodeScalar?, Option.some.injEq] at h; subst h
         rw [encodeNull_length, hsz]; exact ⟨rfl, hpos⟩
-      | ptr pb poff =>
+      | ptr pb poff origin =>
         simp only [encodeScalar?, Option.some.injEq] at h; subst h
-        rw [encodePtr_length, hsz]; exact ⟨rfl, hpos⟩
+        rw [encodePtr_length _ _ origin, hsz]; exact ⟨rfl, hpos⟩
       | _ => cases h
     | fn =>
       cases v with
@@ -782,13 +782,13 @@ theorem PCMSt.readVal {m : Mem} {tags : TypeEnv} {b o : Nat} {q : Frac}
         simp only [CTy.unqual, hlive, bind, Option.bind, pure]
         have hAl' : Mem.isAligned blk (Int64.ofInt (o : Int)) 8 = true := hAlign
         simp only [hAl', guard_true, hread, decodePtr_encodeNull]
-      | ptr pb poff =>
+      | ptr pb poff origin =>
         simp only [encodeScalar?, Option.some.injEq] at henc; subst henc
-        rw [encodePtr_length] at hread
+        rw [encodePtr_length _ _ origin] at hread
         unfold Sem.readVal
         simp only [CTy.unqual, hlive, bind, Option.bind, pure]
         have hAl' : Mem.isAligned blk (Int64.ofInt (o : Int)) 8 = true := hAlign
-        simp only [hAl', guard_true, hread, decodePtr_encodePtr]
+        simp only [hAl', guard_true, hread, decodePtr_encodePtr _ _ origin]
       | _ => cases henc
     · rename_i tag u
       subst hsk
@@ -937,7 +937,7 @@ theorem PCMSt.writeVal {m : Mem} {tags : TypeEnv} {b o : Nat} {bm : BlockMeta}
           simp only [CTy.isConst, Bool.not_false, guard_true, hlive, CTy.unqual, bind, Option.bind]
           have hAl' : Mem.isAligned blk (Int64.ofInt (o : Int)) 8 = true := hAlign
           simp only [hAl', guard_true]; exact hwb
-        | ptr pb poff =>
+        | ptr pb poff origin =>
           simp only [encodeScalar?, Option.some.injEq] at henc'; subst henc'
           unfold Sem.writeVal
           simp only [CTy.isConst, Bool.not_false, guard_true, hlive, CTy.unqual, bind, Option.bind]

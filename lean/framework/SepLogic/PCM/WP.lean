@@ -588,7 +588,7 @@ private theorem MemOOBPreserved.of_stepExprPure {env : Env} {m m' : Mem} {mods m
     split at h
     · split at h
       · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
-        rcases h with ⟨_, _, _, _, _, rfl, _⟩; exact MemOOBPreserved.refl m
+        rcases h with ⟨_, _, _, _, _, _, _, rfl, _⟩; exact MemOOBPreserved.refl m
       · cases h
     · cases h
   · -- assignRhsF
@@ -832,9 +832,9 @@ private theorem stepDet_mem_rel {s1 : RunState} {d : DetStep} {m1 : Mem}
               cases rv with
               | rval v _ =>
                 cases v with
-                | ptr b off =>
+                | ptr b off origin =>
                   unfold stepDet at hd; dsimp only at hd
-                  cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) _) (.derefF .rval :: rest)) with
+                  cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off origin) _) (.derefF .rval :: rest)) with
                   | some r =>
                     rw [hsp] at hd
                     cases hd

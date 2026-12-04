@@ -2018,7 +2018,7 @@ theorem evalPtrAdd_some {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
         decide (off.toInt + idx * (max 1 (sizeofTy tags el) : Int) ≤ (blk.size : Int))) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨hlo, hhi⟩
-    simp only [h0f, Bool.false_eq_true, ↓reduceIte, hb, hguard, guard_true, bind, opt_bind_some,
+    simp only [h0f, Bool.false_eq_true, ↓reduceIte, hb, hguard, PtrOrigin.covers, Option.all, Bool.and_true, guard_true, bind, opt_bind_some,
       pure, Pure.pure]
 
 theorem evalPtrSub_some {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
@@ -2716,7 +2716,7 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
         · simp only [ha, guard_true, opt_bind_some] at hw
           cases v with
           | null => exact ⟨_, by rw [encodeNull_length, sizeofTy_eq_ptr hq], hw⟩
-          | ptr pb po => exact ⟨_, by rw [encodePtr_length, sizeofTy_eq_ptr hq], hw⟩
+          | ptr pb po origin => exact ⟨_, by rw [encodePtr_length pb po origin, sizeofTy_eq_ptr hq], hw⟩
           | int _ bv =>
             by_cases hz : (bv.toNat == 0) = true
             · simp only [hz, ↓reduceIte] at hw
@@ -3818,6 +3818,7 @@ theorem ByteSlice.validReadableRange {m : Mem} {b : BlockId} {baseOff : Int64}
     Libc.validReadableRange m b baseOff bytes.length = true := by
   rcases h with ⟨blk, hb, hlo, hhi, _⟩
   unfold Libc.validReadableRange Mem.inBounds
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   simp only [hb, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨hlo, by omega⟩
 
@@ -3833,6 +3834,7 @@ theorem MutByteSlice.validWritableRange {m : Mem} {b : BlockId} {baseOff : Int64
     Libc.validWritableRange m b baseOff len = true := by
   rcases h with ⟨blk, hb, hp, hlo, hhi⟩
   unfold Libc.validWritableRange Mem.inBounds
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   simp only [hb, hp, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨hlo, by omega⟩
 
@@ -3891,23 +3893,23 @@ def PureExprSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (fun v ty m' os' mods' => Post v ty ∧ m' = m ∧ os' = os ∧ mods' = mods)
 
 /-- Continuation-polymorphic weakest precondition specification for evaluating lvalue `e`
-    to `(b, off, ty)` starting from `(env, blks, m, os, mods)`. -/
+    to `(b, off, ty, origin)` starting from `(env, blks, m, os, mods)`. -/
 def LvalSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (Q : Val → Mem → OSState → Prop) (env : Env) (blks : List BlockId)
     (m : Mem) (os : OSState) (mods : ModSet) (e : CExpr)
-    (Post : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop) : Prop :=
+    (Post : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop) : Prop :=
   ∀ fs ctx k,
-    (∀ b off ty m' os' mods', Post b off ty m' os' mods' →
-      WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off ty) fs) ctx mods') env blks m' os' k)) →
+    (∀ b off ty origin m' os' mods', Post b off ty origin m' os' mods' →
+      WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off ty origin) fs) ctx mods') env blks m' os' k)) →
     WPTerm prog cfg ext Q (.running (.expr (.eval .lval e fs) ctx mods) env blks m os k)
 
 /-- Pure lvalue specification: leaves memory, OS state, and `ModSet` unchanged. -/
 def PureLvalSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (Q : Val → Mem → OSState → Prop) (env : Env) (blks : List BlockId)
     (m : Mem) (os : OSState) (mods : ModSet) (e : CExpr)
-    (Post : BlockId → Int64 → CTy → Prop) : Prop :=
+    (Post : BlockId → Int64 → CTy → Option PtrOrigin → Prop) : Prop :=
   LvalSpec prog cfg ext Q env blks m os mods e
-    (fun b off ty m' os' mods' => Post b off ty ∧ m' = m ∧ os' = os ∧ mods' = mods)
+    (fun b off ty origin m' os' mods' => Post b off ty origin ∧ m' = m ∧ os' = os ∧ mods' = mods)
 
 /-- Dispatch WP at a function call site `(sym, fnTy, argVals)`. -/
 def CallDispatchWP (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
@@ -3960,18 +3962,18 @@ theorem PureExprSpec.mono {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 theorem LvalSpec.mono {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {e : CExpr}
-    {P1 P2 : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {P1 P2 : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     (h : LvalSpec prog cfg ext Q env blks m os mods e P1)
-    (himp : ∀ b off ty m' os' mods', P1 b off ty m' os' mods' → P2 b off ty m' os' mods') :
+    (himp : ∀ b off ty origin m' os' mods', P1 b off ty origin m' os' mods' → P2 b off ty origin m' os' mods') :
     LvalSpec prog cfg ext Q env blks m os mods e P2 :=
-  fun fs ctx k hcont => h fs ctx k (fun b off ty m' os' mods' hp => hcont b off ty m' os' mods' (himp b off ty m' os' mods' hp))
+  fun fs ctx k hcont => h fs ctx k (fun b off ty origin m' os' mods' hp => hcont b off ty origin m' os' mods' (himp b off ty origin m' os' mods' hp))
 
 theorem PureLvalSpec.to_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
-    {m : Mem} {os : OSState} {mods : ModSet} {e : CExpr} {P : BlockId → Int64 → CTy → Prop}
+    {m : Mem} {os : OSState} {mods : ModSet} {e : CExpr} {P : BlockId → Int64 → CTy → Option PtrOrigin → Prop}
     (h : PureLvalSpec prog cfg ext Q env blks m os mods e P) :
     LvalSpec prog cfg ext Q env blks m os mods e
-      (fun b off ty m' os' mods' => P b off ty ∧ m' = m ∧ os' = os ∧ mods' = mods) := h
+      (fun b off ty origin m' os' mods' => P b off ty origin ∧ m' = m ∧ os' = os ∧ mods' = mods) := h
 
 /-! ### 3.1 Literals, Variables, String Literals, `paren`, `sizeof` -/
 
@@ -4080,13 +4082,13 @@ theorem PureLvalSpec.var {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {m : Mem} {os : OSState} {mods : ModSet} {x : String} {b : BlockId} {ty : CTy}
     (hl : env.lookup x = some (b, ty)) :
     PureLvalSpec prog cfg ext Q env blks m os mods (.var x)
-      (fun b' off' ty' => b' = b ∧ off' = 0 ∧ ty' = ty) := by
+      (fun b' off' ty' origin => b' = b ∧ off' = 0 ∧ ty' = ty ∧ origin = none) := by
   intro fs ctx cont hcont
   have hstep : Sem.stepExprPure prog cfg env m mods (.eval .lval (.var x) fs) =
       some (.ret (.lval b 0 ty) fs, m, mods) := by
     unfold Sem.stepExprPure
     simp only [hl, Option.map_some]
-  exact WPTerm.of_exprPure hstep (hcont b 0 ty m os mods ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩)
+  exact WPTerm.of_exprPure hstep (hcont b 0 ty none m os mods ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩)
 
 theorem ExprSpec.strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -4136,7 +4138,7 @@ theorem PureExprSpec.paren {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
 theorem LvalSpec.paren {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {e : CExpr}
-    {P : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {P : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     (h : LvalSpec prog cfg ext Q env blks m os mods e P) :
     LvalSpec prog cfg ext Q env blks m os mods (.paren e) P := by
   intro fs ctx cont hcont
@@ -4489,15 +4491,15 @@ theorem ExprSpec.comma {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 theorem ExprSpec.addrOf {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {e : CExpr}
-    {P : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {P : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     (hl : LvalSpec prog cfg ext Q env blks m os mods e P) :
     ExprSpec prog cfg ext Q env blks m os mods (.addrOf e)
-      (fun v ty m' os' mods' => ∃ b off lty, v = .ptr b off ∧ ty = .ptr lty ∧ P b off lty m' os' mods') := by
+      (fun v ty m' os' mods' => ∃ b off lty origin, v = .ptr b off origin ∧ ty = .ptr lty ∧ P b off lty origin m' os' mods') := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hl (.addrOfF :: fs) ctx cont ?_
-  intro b off lty m' os' mods' hp
-  exact WPTerm.of_exprPure rfl (hcont (.ptr b off) (.ptr lty) m' os' mods' ⟨b, off, lty, rfl, rfl, hp⟩)
+  intro b off lty origin m' os' mods' hp
+  exact WPTerm.of_exprPure rfl (hcont (.ptr b off origin) (.ptr lty) m' os' mods' ⟨b, off, lty, origin, rfl, rfl, hp⟩)
 
 theorem LvalSpec.deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -4505,21 +4507,22 @@ theorem LvalSpec.deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {P : Val → CTy → Mem → OSState → ModSet → Prop}
     (he : ExprSpec prog cfg ext Q env blks m os mods e P)
     (hp : ∀ v t m' os' mods', P v t m' os' mods' →
-      ∃ b off el, v = .ptr b off ∧ t.unqual = .ptr el) :
+      ∃ b off el origin, v = .ptr b off origin ∧ t.unqual = .ptr el ∧
+        PtrOrigin.covers origin off.toInt (sizeofTy prog.tags el) = true) :
     LvalSpec prog cfg ext Q env blks m os mods (.deref e)
-      (fun b off el m' os' mods' => ∃ t, t.unqual = .ptr el ∧ P (.ptr b off) t m' os' mods') := by
+      (fun b off el origin m' os' mods' => ∃ t, t.unqual = .ptr el ∧ P (.ptr b off origin) t m' os' mods') := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine he (.derefF .lval :: fs) ctx cont ?_
   intro v t m' os' mods' hpe
-  obtain ⟨b, off, el, rfl, hptr⟩ := hp v t m' os' mods' hpe
-  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off) t) (.derefF .lval :: fs)) =
-      some (.ret (.lval b off el) fs, m', mods') := by
-    unfold Sem.stepExprPure Sem.readPlace
+  obtain ⟨b, off, el, origin, rfl, hptr, hrange⟩ := hp v t m' os' mods' hpe
+  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off origin) t) (.derefF .lval :: fs)) =
+      some (.ret (.lval b off el origin) fs, m', mods') := by
+    unfold Sem.stepExprPure
     dsimp only
     rw [hptr]
-    rfl
-  exact WPTerm.of_exprPure hstep (hcont b off el m' os' mods' ⟨t, hptr, hpe⟩)
+    simp only [readSelection_lval_of_covers hrange, bind, opt_bind_some, opt_pure_some]
+  exact WPTerm.of_exprPure hstep (hcont b off el origin m' os' mods' ⟨t, hptr, hpe⟩)
 
 theorem ExprSpec.deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -4528,21 +4531,21 @@ theorem ExprSpec.deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
     (he : ExprSpec prog cfg ext Q env blks m os mods e P)
     (hr : ∀ v t m' os' mods', P v t m' os' mods' →
-      ∃ b off el rv rty, v = .ptr b off ∧ t.unqual = .ptr el ∧
-        Sem.readPlace prog.tags m' mods' .rval b off el = some (.rval rv rty) ∧
+      ∃ b off el origin rv rty, v = .ptr b off origin ∧ t.unqual = .ptr el ∧
+        Sem.readSelection prog.tags m' mods' .rval [] b off el origin none = some (.rval rv rty) ∧
         Post rv rty m' os' mods') :
     ExprSpec prog cfg ext Q env blks m os mods (.deref e) Post := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine he (.derefF .rval :: fs) ctx cont ?_
   intro v t m' os' mods' hpe
-  obtain ⟨b, off, el, rv, rty, rfl, hptr, hrp, hpost⟩ := hr v t m' os' mods' hpe
-  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off) t) (.derefF .rval :: fs)) =
+  obtain ⟨b, off, el, origin, rv, rty, rfl, hptr, hrp, hpost⟩ := hr v t m' os' mods' hpe
+  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off origin) t) (.derefF .rval :: fs)) =
       some (.ret (.rval rv rty) fs, m', mods') := by
     unfold Sem.stepExprPure
     dsimp only
     rw [hptr]
-    simp only [hrp, bind, opt_bind_some, opt_pure_some]
+    simp only [readSelection_rval_frames fs, hrp, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (hcont rv rty m' os' mods' hpost)
 
 theorem ExprSpec.deref_fnPtr {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -4572,15 +4575,16 @@ theorem LvalSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {base idx : CExpr}
     {P1 : Val → CTy → Mem → OSState → ModSet → Prop}
-    {Post : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {Post : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     (hb : ExprSpec prog cfg ext Q env blks m os mods base P1)
     (hi : ∀ vp tp m1 os1 mods1, P1 vp tp m1 os1 mods1 →
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 idx
         (fun vi _ m2 os2 mods2 =>
-          ∃ el k iv b' off', tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
+          ∃ el k iv b' off' origin, tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
             Sem.evalSubscript cfg prog.tags m2 vp el iv
-              (Sem.subscriptBound prog.tags env prog.fnProtos base) false = some (.ptr b' off') ∧
-            Post b' off' el m2 os2 mods2)) :
+              (Sem.subscriptBound prog.tags env prog.fnProtos base) false = some (.ptr b' off' origin) ∧
+            PtrOrigin.covers origin off'.toInt (sizeofTy prog.tags el) = true ∧
+            Post b' off' el origin m2 os2 mods2)) :
     LvalSpec prog cfg ext Q env blks m os mods (.index base idx) Post := by
   intro fs ctx cont hcont
   let bound := Sem.subscriptBound prog.tags env prog.fnProtos base
@@ -4589,14 +4593,14 @@ theorem LvalSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   intro vp tp m1 os1 mods1 hp1
   refine WPTerm.of_exprPure rfl ?_
   refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .lval vp tp bound :: fs) ctx cont ?_
-  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', hptr, hvi, hadd, hpost⟩
+  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', origin, hptr, hvi, hadd, hrange, hpost⟩
   have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .lval vp tp bound :: fs)) =
-      some (.ret (.lval b' off' el) fs, m2, mods2) := by
+      some (.ret (.lval b' off' el origin) fs, m2, mods2) := by
     unfold Sem.stepExprPure Sem.readPlace
     dsimp only [bound]
     rw [hptr]
-    simp only [hvi, Sem.evalSubscript_of_access hadd, bind, opt_bind_some, opt_pure_some]
-  exact WPTerm.of_exprPure hstep (hcont b' off' el m2 os2 mods2 hpost)
+    simp only [hvi, Sem.evalSubscript_of_access hadd, readSelection_lval_of_covers hrange, bind, opt_bind_some, opt_pure_some]
+  exact WPTerm.of_exprPure hstep (hcont b' off' el origin m2 os2 mods2 hpost)
 
 /-- Taking the address of an indexed element permits the one-past index. -/
 theorem ExprSpec.addrOf_index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -4608,10 +4612,11 @@ theorem ExprSpec.addrOf_index {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
     (hi : ∀ vp tp m1 os1 mods1, P1 vp tp m1 os1 mods1 →
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 idx
         (fun vi _ m2 os2 mods2 =>
-          ∃ el k iv b' off', tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
+          ∃ el k iv b' off' origin, tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
             Sem.evalSubscript cfg prog.tags m2 vp el iv
-              (Sem.subscriptBound prog.tags env prog.fnProtos base) true = some (.ptr b' off') ∧
-            Post (.ptr b' off') (.ptr el) m2 os2 mods2)) :
+              (Sem.subscriptBound prog.tags env prog.fnProtos base) true = some (.ptr b' off' origin) ∧
+            PtrOrigin.covers origin off'.toInt 0 = true ∧
+            Post (.ptr b' off' origin) (.ptr el) m2 os2 mods2)) :
     ExprSpec prog cfg ext Q env blks m os mods (.addrOf (.index base idx)) Post := by
   intro fs ctx cont hcont
   let bound := Sem.subscriptBound prog.tags env prog.fnProtos base
@@ -4621,13 +4626,13 @@ theorem ExprSpec.addrOf_index {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
   intro vp tp m1 os1 mods1 hp1
   refine WPTerm.of_exprPure rfl ?_
   refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .lval vp tp bound :: .addrOfF :: fs) ctx cont ?_
-  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', hptr, hvi, hadd, hpost⟩
+  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', origin, hptr, hvi, hadd, hrange, hpost⟩
   have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .lval vp tp bound :: .addrOfF :: fs)) =
-      some (.ret (.lval b' off' el) (.addrOfF :: fs), m2, mods2) := by
+      some (.ret (.lval b' off' el origin) (.addrOfF :: fs), m2, mods2) := by
     unfold Sem.stepExprPure Sem.readPlace
     dsimp only [bound]
     rw [hptr]
-    simp only [Sem.subscriptAddress, hvi, hadd, bind, opt_bind_some, opt_pure_some]
+    simp only [Sem.subscriptAddress, hvi, hadd, readSelection_lval_address hrange, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (WPTerm.of_exprPure rfl (hcont _ _ m2 os2 mods2 hpost))
 
 theorem ExprSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -4639,10 +4644,10 @@ theorem ExprSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hi : ∀ vp tp m1 os1 mods1, P1 vp tp m1 os1 mods1 →
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 idx
         (fun vi _ m2 os2 mods2 =>
-          ∃ el k iv b' off' rv rty, tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
+          ∃ el k iv b' off' origin rv rty, tp.unqual = .ptr el ∧ valAsInt? vi = some (k, iv) ∧
             Sem.evalSubscript cfg prog.tags m2 vp el iv
-              (Sem.subscriptBound prog.tags env prog.fnProtos base) false = some (.ptr b' off') ∧
-            Sem.readPlace prog.tags m2 mods2 .rval b' off' el = some (.rval rv rty) ∧
+              (Sem.subscriptBound prog.tags env prog.fnProtos base) false = some (.ptr b' off' origin) ∧
+            Sem.readSelection prog.tags m2 mods2 .rval [] b' off' el origin none = some (.rval rv rty) ∧
             Post rv rty m2 os2 mods2)) :
     ExprSpec prog cfg ext Q env blks m os mods (.index base idx) Post := by
   intro fs ctx cont hcont
@@ -4652,81 +4657,84 @@ theorem ExprSpec.index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   intro vp tp m1 os1 mods1 hp1
   refine WPTerm.of_exprPure rfl ?_
   refine (hi vp tp m1 os1 mods1 hp1) (.indexIdxF .rval vp tp bound :: fs) ctx cont ?_
-  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', rv, rty, hptr, hvi, hadd, hrp, hpost⟩
+  intro vi ti m2 os2 mods2 ⟨el, k, iv, b', off', origin, rv, rty, hptr, hvi, hadd, hrp, hpost⟩
   have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval vi ti) (.indexIdxF .rval vp tp bound :: fs)) =
       some (.ret (.rval rv rty) fs, m2, mods2) := by
     unfold Sem.stepExprPure
     dsimp only [bound]
     rw [hptr]
-    simp only [Sem.subscriptAddress, hvi, hadd, hrp, bind, opt_bind_some, opt_pure_some]
+    simp only [Sem.subscriptAddress, hvi, hadd, readSelection_rval_frames fs, hrp, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (hcont rv rty m2 os2 mods2 hpost)
 
 theorem LvalSpec.member {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {base : CExpr} {fld : String}
-    {P : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
-    {Post : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {P : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
+    {Post : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     (hb : LvalSpec prog cfg ext Q env blks m os mods base P)
-    (hf : ∀ b off sty m' os' mods', P b off sty m' os' mods' →
-      ∃ foff fty, fieldLayout? prog.tags sty fld = some (foff, fty) ∧
-        Post b (Int64.ofInt (off.toInt + foff)) fty m' os' mods') :
+    (hf : ∀ b off sty parent m' os' mods', P b off sty parent m' os' mods' →
+      ∃ foff fty origin, fieldLayout? prog.tags sty fld = some (foff, fty) ∧
+        Sem.selectionOrigin prog.tags m' .lval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) = some origin ∧
+        Post b (Int64.ofInt (off.toInt + foff)) fty origin m' os' mods') :
     LvalSpec prog cfg ext Q env blks m os mods (.member base fld) Post := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hb (.memberF .lval fld :: fs) ctx cont ?_
-  intro b off sty m' os' mods' hp
-  obtain ⟨foff, fty, hfl, hpost⟩ := hf b off sty m' os' mods' hp
-  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.lval b off sty) (.memberF .lval fld :: fs)) =
-      some (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty) fs, m', mods') := by
+  intro b off sty parent m' os' mods' hp
+  obtain ⟨foff, fty, origin, hfl, hsel, hpost⟩ := hf b off sty parent m' os' mods' hp
+  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.lval b off sty parent) (.memberF .lval fld :: fs)) =
+      some (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty origin) fs, m', mods') := by
     unfold Sem.stepExprPure Sem.readPlace
-    simp only [hfl, bind, opt_bind_some, opt_pure_some]
-  exact WPTerm.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + foff)) fty m' os' mods' hpost)
+    simp only [hfl, readSelection_lval_of_selection hsel, bind, opt_bind_some, opt_pure_some]
+  exact WPTerm.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + foff)) fty origin m' os' mods' hpost)
 
 theorem ExprSpec.member {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {base : CExpr} {fld : String}
-    {P : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {P : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
     (hb : LvalSpec prog cfg ext Q env blks m os mods base P)
-    (hf : ∀ b off sty m' os' mods', P b off sty m' os' mods' →
+    (hf : ∀ b off sty parent m' os' mods', P b off sty parent m' os' mods' →
       ∃ foff fty rv rty, fieldLayout? prog.tags sty fld = some (foff, fty) ∧
-        Sem.readPlace prog.tags m' mods' .rval b (Int64.ofInt (off.toInt + foff)) fty = some (.rval rv rty) ∧
+        Sem.readSelection prog.tags m' mods' .rval [] b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) = some (.rval rv rty) ∧
         Post rv rty m' os' mods') :
     ExprSpec prog cfg ext Q env blks m os mods (.member base fld) Post := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hb (.memberF .rval fld :: fs) ctx cont ?_
-  intro b off sty m' os' mods' hp
-  obtain ⟨foff, fty, rv, rty, hfl, hrp, hpost⟩ := hf b off sty m' os' mods' hp
-  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.lval b off sty) (.memberF .rval fld :: fs)) =
+  intro b off sty parent m' os' mods' hp
+  obtain ⟨foff, fty, rv, rty, hfl, hrp, hpost⟩ := hf b off sty parent m' os' mods' hp
+  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) =
       some (.ret (.rval rv rty) fs, m', mods') := by
     unfold Sem.stepExprPure
-    simp only [hfl, hrp, bind, opt_bind_some, opt_pure_some]
+    simp only [hfl, readSelection_rval_frames fs, hrp, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (hcont rv rty m' os' mods' hpost)
 
 theorem LvalSpec.arrow {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {base : CExpr} {fld : String}
     {P : Val → CTy → Mem → OSState → ModSet → Prop}
-    {Post : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {Post : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     (hb : ExprSpec prog cfg ext Q env blks m os mods base P)
     (hf : ∀ vp pty m' os' mods', P vp pty m' os' mods' →
-      ∃ b off sty foff fty, vp = .ptr b off ∧ pty.unqual = .ptr sty ∧
+      ∃ b off sty parent foff fty origin, vp = .ptr b off parent ∧ pty.unqual = .ptr sty ∧
+        PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
         fieldLayout? prog.tags sty fld = some (foff, fty) ∧
-        Post b (Int64.ofInt (off.toInt + foff)) fty m' os' mods') :
+        Sem.selectionOrigin prog.tags m' .lval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) = some origin ∧
+        Post b (Int64.ofInt (off.toInt + foff)) fty origin m' os' mods') :
     LvalSpec prog cfg ext Q env blks m os mods (.arrow base fld) Post := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hb (.arrowF .lval fld :: fs) ctx cont ?_
   intro vp pty m' os' mods' hp
-  obtain ⟨b, off, sty, foff, fty, rfl, hptr, hfl, hpost⟩ := hf vp pty m' os' mods' hp
-  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off) pty) (.arrowF .lval fld :: fs)) =
-      some (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty) fs, m', mods') := by
+  obtain ⟨b, off, sty, parent, foff, fty, origin, rfl, hptr, hcover, hfl, hsel, hpost⟩ := hf vp pty m' os' mods' hp
+  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off parent) pty) (.arrowF .lval fld :: fs)) =
+      some (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty origin) fs, m', mods') := by
     unfold Sem.stepExprPure Sem.readPlace
     dsimp only
     rw [hptr]
-    simp only [hfl, bind, opt_bind_some, opt_pure_some]
-  exact WPTerm.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + foff)) fty m' os' mods' hpost)
+    simp only [hcover, guard_true, hfl, readSelection_lval_of_selection hsel, bind, opt_bind_some, opt_pure_some]
+  exact WPTerm.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + foff)) fty origin m' os' mods' hpost)
 
 theorem ExprSpec.arrow {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -4735,31 +4743,32 @@ theorem ExprSpec.arrow {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
     (hb : ExprSpec prog cfg ext Q env blks m os mods base P)
     (hf : ∀ vp pty m' os' mods', P vp pty m' os' mods' →
-      ∃ b off sty foff fty rv rty, vp = .ptr b off ∧ pty.unqual = .ptr sty ∧
+      ∃ b off sty parent foff fty rv rty, vp = .ptr b off parent ∧ pty.unqual = .ptr sty ∧
+        PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
         fieldLayout? prog.tags sty fld = some (foff, fty) ∧
-        Sem.readPlace prog.tags m' mods' .rval b (Int64.ofInt (off.toInt + foff)) fty = some (.rval rv rty) ∧
+        Sem.readSelection prog.tags m' mods' .rval [] b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) = some (.rval rv rty) ∧
         Post rv rty m' os' mods') :
     ExprSpec prog cfg ext Q env blks m os mods (.arrow base fld) Post := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hb (.arrowF .rval fld :: fs) ctx cont ?_
   intro vp pty m' os' mods' hp
-  obtain ⟨b, off, sty, foff, fty, rv, rty, rfl, hptr, hfl, hrp, hpost⟩ := hf vp pty m' os' mods' hp
-  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) =
+  obtain ⟨b, off, sty, parent, foff, fty, rv, rty, rfl, hptr, hcover, hfl, hrp, hpost⟩ := hf vp pty m' os' mods' hp
+  have hstep : Sem.stepExprPure prog cfg env m' mods' (.ret (.rval (.ptr b off parent) pty) (.arrowF .rval fld :: fs)) =
       some (.ret (.rval rv rty) fs, m', mods') := by
     unfold Sem.stepExprPure
     dsimp only
     rw [hptr]
-    simp only [hfl, hrp, bind, opt_bind_some, opt_pure_some]
+    simp only [hcover, guard_true, hfl, readSelection_rval_frames fs, hrp, bind, opt_bind_some, opt_pure_some]
   exact WPTerm.of_exprPure hstep (hcont rv rty m' os' mods' hpost)
 
 theorem ExprSpec.assign_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {l r : CExpr}
-    {Pl : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {Pl : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
     (hl : LvalSpec prog cfg ext Q env blks m os mods l Pl)
-    (hr : ∀ b off lty m1 os1 mods1, Pl b off lty m1 os1 mods1 →
+    (hr : ∀ b off lty origin m1 os1 mods1, Pl b off lty origin m1 os1 mods1 →
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 r
         (fun rv rty m2 os2 mods2 =>
           mods2.conflicts b off (C99.sizeofTy prog.tags lty) = false ∧
@@ -4770,9 +4779,9 @@ theorem ExprSpec.assign_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hl (.assignLhsF .eq r :: fs) ctx cont ?_
-  intro b off lty m1 os1 mods1 hpl
+  intro b off lty origin m1 os1 mods1 hpl
   refine WPTerm.of_exprPure rfl ?_
-  refine (hr b off lty m1 os1 mods1 hpl) (.assignRhsF .eq b off lty :: fs) ctx cont ?_
+  refine (hr b off lty origin m1 os1 mods1 hpl) (.assignRhsF .eq b off lty :: fs) ctx cont ?_
   intro rv rty m2 os2 mods2 ⟨hnc, resV, m3, hwp, hpost⟩
   have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval rv rty) (.assignRhsF .eq b off lty :: fs)) =
       some (.ret (.rval resV lty) fs, m3, ⟨b, off, C99.sizeofTy prog.tags lty⟩ :: mods2) := by
@@ -4784,10 +4793,10 @@ theorem ExprSpec.assign_op {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {op : AssignOp} {bop : BinOp} {l r : CExpr}
     (hop : Sem.assignOpToBin? op = some bop)
-    {Pl : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {Pl : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
     (hl : LvalSpec prog cfg ext Q env blks m os mods l Pl)
-    (hr : ∀ b off lty m1 os1 mods1, Pl b off lty m1 os1 mods1 →
+    (hr : ∀ b off lty origin m1 os1 mods1, Pl b off lty origin m1 os1 mods1 →
       ExprSpec prog cfg ext Q env blks m1 os1 mods1 r
         (fun rv rty m2 os2 mods2 =>
           mods2.conflicts b off (C99.sizeofTy prog.tags lty) = false ∧
@@ -4800,9 +4809,9 @@ theorem ExprSpec.assign_op {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hl (.assignLhsF op r :: fs) ctx cont ?_
-  intro b off lty m1 os1 mods1 hpl
+  intro b off lty origin m1 os1 mods1 hpl
   refine WPTerm.of_exprPure rfl ?_
-  refine (hr b off lty m1 os1 mods1 hpl) (.assignRhsF op b off lty :: fs) ctx cont ?_
+  refine (hr b off lty origin m1 os1 mods1 hpl) (.assignRhsF op b off lty :: fs) ctx cont ?_
   intro rv rty m2 os2 mods2 ⟨hnc, oldV, nv, nt, resV, m3, hrv, hab, hwp, hpost⟩
   have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval rv rty) (.assignRhsF op b off lty :: fs)) =
       some (.ret (.rval resV lty) fs, m3, ⟨b, off, C99.sizeofTy prog.tags lty⟩ :: mods2) := by
@@ -4814,10 +4823,10 @@ theorem ExprSpec.assign_op {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
 theorem ExprSpec.incDec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {op : IncDecOp} {l : CExpr}
-    {Pl : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {Pl : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     {Post : Val → CTy → Mem → OSState → ModSet → Prop}
     (hl : LvalSpec prog cfg ext Q env blks m os mods l Pl)
-    (hi : ∀ b off lty m1 os1 mods1, Pl b off lty m1 os1 mods1 →
+    (hi : ∀ b off lty origin m1 os1 mods1, Pl b off lty origin m1 os1 mods1 →
       mods1.conflicts b off (C99.sizeofTy prog.tags lty) = false ∧
       ∃ oldV newV nt m2,
         Sem.readVal prog.tags m1 b off lty = some oldV ∧
@@ -4831,29 +4840,29 @@ theorem ExprSpec.incDec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hl (.incDecF op :: fs) ctx cont ?_
-  intro b off lty m1 os1 mods1 hpl
-  obtain ⟨hnc, oldV, newV, nt, m2, hrv, hab, hwv, hpost⟩ := hi b off lty m1 os1 mods1 hpl
+  intro b off lty origin m1 os1 mods1 hpl
+  obtain ⟨hnc, oldV, newV, nt, m2, hrv, hab, hwv, hpost⟩ := hi b off lty origin m1 os1 mods1 hpl
   cases op with
   | preInc =>
-    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty) (.incDecF .preInc :: fs)) =
+    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty origin) (.incDecF .preInc :: fs)) =
         some (.ret (.rval newV lty) fs, m2, ⟨b, off, C99.sizeofTy prog.tags lty⟩ :: mods1) := by
       unfold Sem.stepExprPure
       simp only [hnc, Bool.not_false, guard_true, hrv, hab, hwv, bind, opt_bind_some, opt_pure_some]
     exact WPTerm.of_exprPure hstep (hcont newV lty m2 os1 _ hpost)
   | preDec =>
-    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty) (.incDecF .preDec :: fs)) =
+    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty origin) (.incDecF .preDec :: fs)) =
         some (.ret (.rval newV lty) fs, m2, ⟨b, off, C99.sizeofTy prog.tags lty⟩ :: mods1) := by
       unfold Sem.stepExprPure
       simp only [hnc, Bool.not_false, guard_true, hrv, hab, hwv, bind, opt_bind_some, opt_pure_some]
     exact WPTerm.of_exprPure hstep (hcont newV lty m2 os1 _ hpost)
   | postInc =>
-    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty) (.incDecF .postInc :: fs)) =
+    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty origin) (.incDecF .postInc :: fs)) =
         some (.ret (.rval oldV lty) fs, m2, ⟨b, off, C99.sizeofTy prog.tags lty⟩ :: mods1) := by
       unfold Sem.stepExprPure
       simp only [hnc, Bool.not_false, guard_true, hrv, hab, hwv, bind, opt_bind_some, opt_pure_some]
     exact WPTerm.of_exprPure hstep (hcont oldV lty m2 os1 _ hpost)
   | postDec =>
-    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty) (.incDecF .postDec :: fs)) =
+    have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off lty origin) (.incDecF .postDec :: fs)) =
         some (.ret (.rval oldV lty) fs, m2, ⟨b, off, C99.sizeofTy prog.tags lty⟩ :: mods1) := by
       unfold Sem.stepExprPure
       simp only [hnc, Bool.not_false, guard_true, hrv, hab, hwv, bind, opt_bind_some, opt_pure_some]
@@ -5013,7 +5022,7 @@ theorem ExprSpec.assign_int_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         ∃ b iv, resV = .int k iv ∧ resTy = ty ∧ hpost_fn m' os' mods' b iv) := by
   have ⟨b0, _, hl0, _⟩ := hslot
   refine ExprSpec.assign_eq (PureLvalSpec.var hl0).to_lval ?_
-  intro b off lty m1 os1 mods1 ⟨⟨hb, hoff, hty⟩, hm1, hos1, hmods1⟩
+  intro b off lty _ m1 os1 mods1 ⟨⟨hb, hoff, hty, _⟩, hm1, hos1, hmods1⟩
   subst hb hoff hty hm1 hos1 hmods1
   refine ExprSpec.mono hr ?_
   intro rv rty m2 os2 mods2 ⟨hmod, iv, hc, hslot2⟩
@@ -5047,7 +5056,7 @@ theorem ExprSpec.assign_ptr_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         ∃ b, resTy = ty ∧ hpost_fn m' os' mods' b resV) := by
   have ⟨b0, _, hl0, _⟩ := hslot
   refine ExprSpec.assign_eq (PureLvalSpec.var hl0).to_lval ?_
-  intro b off lty m1 os1 mods1 ⟨⟨hb, hoff, hty⟩, hm1, hos1, hmods1⟩
+  intro b off lty _ m1 os1 mods1 ⟨⟨hb, hoff, hty, _⟩, hm1, hos1, hmods1⟩
   subst hb hoff hty hm1 hos1 hmods1
   refine ExprSpec.mono hr ?_
   intro rv rty m2 os2 mods2 ⟨hmod, hv, hslot2⟩
@@ -5258,8 +5267,8 @@ theorem PureExprSpec.arrow_cell_int {prog : Prog} {cfg : PointerConfig} {ext : E
   refine ExprSpec.arrow hb.to_expr ?_
   intro vp pty' m' os' mods' ⟨⟨hvp, hpty'⟩, hm', hos', hmods'⟩
   subst hvp hpty' hm' hos' hmods'
-  exact ⟨b, off, sty, foff, fty, fv, .int fk, rfl, hp, hfl,
-    hcell.readPlace_int_some hfint hmod, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+  exact ⟨b, off, sty, none, foff, fty, fv, .int fk, rfl, hp, rfl, hfl,
+    by rw [readSelection_scalar_root (by simp [CTy.isArray, hfint])]; exact hcell.readPlace_int_some hfint hmod, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 theorem PureExprSpec.arrow_cell_ptr {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -5276,8 +5285,8 @@ theorem PureExprSpec.arrow_cell_ptr {prog : Prog} {cfg : PointerConfig} {ext : E
   refine ExprSpec.arrow hb.to_expr ?_
   intro vp pty' m' os' mods' ⟨⟨hvp, hpty'⟩, hm', hos', hmods'⟩
   subst hvp hpty' hm' hos' hmods'
-  exact ⟨b, off, sty, foff, fty, fv, .ptr fel, rfl, hp, hfl,
-    hcell.readPlace_ptr_some hfptr hmod, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+  exact ⟨b, off, sty, none, foff, fty, fv, .ptr fel, rfl, hp, rfl, hfl,
+    by rw [readSelection_scalar_root (by simp [CTy.isArray, hfptr])]; exact hcell.readPlace_ptr_some hfptr hmod, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 theorem PureExprSpec.index_slice_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -5330,7 +5339,8 @@ theorem PureExprSpec.index_slice_int {prog : Prog} {cfg : PointerConfig} {ext : 
   subst hvi_eq hm2 hos2 hmods2
   have hvi : valAsInt? (.int ik iv) = some (ik, (i : Int)) := by change some _ = _; rw [hi_val]
   exact ⟨el, ik, (i : Int), b, Int64.ofInt (baseOff.toInt + (i * C99.sizeofTy prog.tags el : Int)),
-    elems[i], .int ek, hp, hvi, hsub, hcell.readPlace_int_some hel hmod,
+    none, elems[i], .int ek, hp, hvi, hsub,
+    by rw [readSelection_scalar_root (by simp [CTy.isArray, hel])]; exact hcell.readPlace_int_some hel hmod,
     ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 theorem ExprSpec.incDec_int_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -5354,7 +5364,7 @@ theorem ExprSpec.incDec_int_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
   cases op with
   | preInc | postInc =>
     refine ExprSpec.incDec (PureLvalSpec.var hl0).to_lval ?_
-    intro b off lty m1 os1 mods1 ⟨⟨hb, hoff, hty⟩, hm1, hos1, hmods1⟩
+    intro b off lty _ m1 os1 mods1 ⟨⟨hb, hoff, hty, _⟩, hm1, hos1, hmods1⟩
     subst hb hoff hty hm1 hos1 hmods1
     have hslot0 : LocalIntSlot env m1 x lty k old := ⟨b, blk0, hl0, hty0, hb0, hp0, hsz0, hal0, hrb0⟩
     have hsz_eq : C99.sizeofTy prog.tags lty = k.bytes := sizeofTy_eq_bytes hty0
@@ -5369,7 +5379,7 @@ theorem ExprSpec.incDec_int_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
       b, hl0, rfl, rfl, hslot', hfr, rfl, by rw [hsz_eq]⟩
   | preDec | postDec =>
     refine ExprSpec.incDec (PureLvalSpec.var hl0).to_lval ?_
-    intro b off lty m1 os1 mods1 ⟨⟨hb, hoff, hty⟩, hm1, hos1, hmods1⟩
+    intro b off lty _ m1 os1 mods1 ⟨⟨hb, hoff, hty, _⟩, hm1, hos1, hmods1⟩
     subst hb hoff hty hm1 hos1 hmods1
     have hslot0 : LocalIntSlot env m1 x lty k old := ⟨b, blk0, hl0, hty0, hb0, hp0, hsz0, hal0, hrb0⟩
     have hsz_eq : C99.sizeofTy prog.tags lty = k.bytes := sizeofTy_eq_bytes hty0
@@ -5402,7 +5412,7 @@ theorem ExprSpec.incDec_ptr_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
   cases op with
   | preInc | postInc =>
     refine ExprSpec.incDec (PureLvalSpec.var hl0).to_lval ?_
-    intro b off lty m1 os1 mods1 ⟨⟨hb, hoff, hty⟩, hm1, hos1, hmods1⟩
+    intro b off lty _ m1 os1 mods1 ⟨⟨hb, hoff, hty, _⟩, hm1, hos1, hmods1⟩
     subst hb hoff hty hm1 hos1 hmods1
     have hslot0 : LocalPtrSlot env m1 x lty el (.ptr pb poff) :=
       ⟨b, blk0, hl0, hty0, hb0, hp0, hsz0, hal0, hrb0⟩
@@ -5424,7 +5434,7 @@ theorem ExprSpec.incDec_ptr_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
       b, hl0, rfl, rfl, hslot', hfr, rfl, by rw [hsz_eq]⟩
   | preDec | postDec =>
     refine ExprSpec.incDec (PureLvalSpec.var hl0).to_lval ?_
-    intro b off lty m1 os1 mods1 ⟨⟨hb, hoff, hty⟩, hm1, hos1, hmods1⟩
+    intro b off lty _ m1 os1 mods1 ⟨⟨hb, hoff, hty, _⟩, hm1, hos1, hmods1⟩
     subst hb hoff hty hm1 hos1 hmods1
     have hslot0 : LocalPtrSlot env m1 x lty el (.ptr pb poff) :=
       ⟨b, blk0, hl0, hty0, hb0, hp0, hsz0, hal0, hrb0⟩
@@ -5471,12 +5481,13 @@ theorem ExprSpec.assign_int_field {prog : Prog} {cfg : PointerConfig} {ext : Ext
       (fun resV resTy m' os' mods' =>
         ∃ iv, resV = .int fk iv ∧ resTy = fty ∧ hpost_fn m' os' mods' iv) := by
   refine ExprSpec.assign_eq (LvalSpec.arrow hb
-    (Post := fun b' off' fty' m1 _ _ =>
+    (Post := fun b' off' fty' _ m1 _ _ =>
       b' = b ∧ off' = Int64.ofInt (off.toInt + foff) ∧ fty' = fty ∧
       FieldUninit prog.tags m1 b (Int64.ofInt (off.toInt + foff)) fty)
     (fun vp pt m1 _ _ ⟨hvp, hpt, hfu⟩ =>
-      ⟨b, off, sty, foff, fty, hvp, by rw [hpt]; exact hptr, hfl, rfl, rfl, rfl, hfu⟩)) ?_
-  intro b' off' fty' m1 os1 mods1 ⟨hb', hoff', hfty', hfu1⟩
+      ⟨b, off, sty, none, foff, fty, _, hvp, by rw [hpt]; exact hptr, rfl, hfl,
+        selectionOrigin_scalar_field (by simp [CTy.isArray, hfk]), rfl, rfl, rfl, hfu⟩)) ?_
+  intro b' off' fty' _ m1 os1 mods1 ⟨hb', hoff', hfty', hfu1⟩
   subst hb' hoff' hfty'
   refine ExprSpec.mono (hr m1 os1 mods1 hfu1) ?_
   intro rv rty m2 os2 mods2 ⟨hmod, iv, hc, hfu2⟩
@@ -5512,12 +5523,13 @@ theorem ExprSpec.assign_ptr_field {prog : Prog} {cfg : PointerConfig} {ext : Ext
       (fun resV resTy m' os' mods' =>
         resTy = fty ∧ hpost_fn m' os' mods' resV) := by
   refine ExprSpec.assign_eq (LvalSpec.arrow hb
-    (Post := fun b' off' fty' m1 _ _ =>
+    (Post := fun b' off' fty' _ m1 _ _ =>
       b' = b ∧ off' = Int64.ofInt (off.toInt + foff) ∧ fty' = fty ∧
       FieldUninit prog.tags m1 b (Int64.ofInt (off.toInt + foff)) fty)
     (fun vp pt m1 _ _ ⟨hvp, hpt, hfu⟩ =>
-      ⟨b, off, sty, foff, fty, hvp, by rw [hpt]; exact hptr, hfl, rfl, rfl, rfl, hfu⟩)) ?_
-  intro b' off' fty' m1 os1 mods1 ⟨hb', hoff', hfty', hfu1⟩
+      ⟨b, off, sty, none, foff, fty, _, hvp, by rw [hpt]; exact hptr, rfl, hfl,
+        selectionOrigin_scalar_field (by simp [CTy.isArray, hfel]), rfl, rfl, rfl, hfu⟩)) ?_
+  intro b' off' fty' _ m1 os1 mods1 ⟨hb', hoff', hfty', hfu1⟩
   subst hb' hoff' hfty'
   refine ExprSpec.mono (hr m1 os1 mods1 hfu1) ?_
   intro rv rty m2 os2 mods2 ⟨hmod, hv, hfu2⟩
@@ -7006,6 +7018,7 @@ theorem validWritableRange_iff {m : Mem} {b : BlockId} {off : Int64} {n : Nat} :
     Libc.validWritableRange m b off n = true ↔
       ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inBounds blk off n = true := by
   unfold Libc.validWritableRange
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   cases hb : m.blocks b with
   | none =>
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -7020,6 +7033,7 @@ theorem validReadableRange_iff {m : Mem} {b : BlockId} {off : Int64} {n : Nat} :
     Libc.validReadableRange m b off n = true ↔
       ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off n = true := by
   unfold Libc.validReadableRange
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   cases hb : m.blocks b with
   | none =>
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -7377,10 +7391,6 @@ private theorem val_int_eq {k : IntKind} {v1 v2 : BitVec k.bits}
     (h : Val.int k v1 = Val.int k v2) : v1 = v2 := by
   cases h; rfl
 
-private theorem val_ptr_eq {b1 b2 : BlockId} {o1 o2 : Int64}
-    (h : Val.ptr b1 o1 = Val.ptr b2 o2) : b1 = b2 ∧ o1 = o2 := by
-  cases h; exact ⟨rfl, rfl⟩
-
 private theorem ne_or_elim {s fn a b : String} (heq : s = fn) (hor : fn = a ∨ fn = b)
     (hne1 : s ≠ a) (hne2 : s ≠ b) : False := by
   rw [← heq] at hor
@@ -7663,8 +7673,8 @@ theorem memcpy_ok_elim {bd bs : BlockId} {od os_ : Int64} {n : BitVec 64}
   | memcpy_ok bd' bs' od' os_' n_nat bytes _ _ _ hdis hrd hwr =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     have hlen : bytes.length = n_nat := readBytes_length hrd
     have hlt : n_nat < ptrDiffLimit := readBytes_len_lt hrd
@@ -7742,8 +7752,8 @@ theorem memmove_ok_elim {bd bs : BlockId} {od os_ : Int64} {n : BitVec 64}
   | memmove_ok bd' bs' od' os_' n_nat bytes _ _ _ hrd hwr =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     have hlen : bytes.length = n_nat := readBytes_length hrd
     have hlt : n_nat < ptrDiffLimit := readBytes_len_lt hrd
@@ -7818,7 +7828,7 @@ theorem memset_ok_elim {bd : BlockId} {od : Int64} {c : BitVec 32} {n : BitVec 6
   | memset_ok bd' od' c' n_nat _ _ _ hwr =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hc2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
     have hce : c = c' := val_int_eq hc2
     subst hce
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
@@ -7899,8 +7909,8 @@ theorem memcmp_ok_elim {b1 b2 : BlockId} {o1 o2 : Int64} {n : BitVec 64}
   | memcmp_ok b1' b2' o1' o2' n_nat raw1 raw2 bs1 bs2 _ _ hr1 hc1 hr2 hc2 =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     have hlt : n_nat < ptrDiffLimit := readBytes_len_lt hr1
     have hn : n_nat = n.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
@@ -7968,7 +7978,7 @@ theorem strlen_ok_elim {b : BlockId} {off : Int64} {m m' : Mem} {os os' : OSStat
   generalize hargs : ([Val.ptr b off] : List Val) = args at h
   cases h with
   | strlen_ok _ _ len _ _ hlen =>
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq (List.cons.inj hargs).1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj (List.cons.inj hargs).1
     exact ⟨rfl, rfl, len, hlen, rfl⟩
   | _ =>
     first
@@ -8014,6 +8024,9 @@ def MemchrPost (b : BlockId) (off : Int64) (c : BitVec 32) (n : BitVec 64)
   Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret ∧
   (ret = .null ∨ ∃ i < n.toNat, ret = .ptr b (Int64.ofInt (off.toInt + i)))
 
+private theorem memchrResult_none (v : Val) : Libc.memchrResult none v = v := by
+  cases v <;> rfl
+
 theorem memchr_ok_elim {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 64}
     {m m' : Mem} {os os' : OSState} {ret : Val}
     (h : Libc.ExtOk "memchr" [.ptr b off, .int .i32 c, .int .u64 n] m os ret m' os') :
@@ -8024,10 +8037,11 @@ theorem memchr_ok_elim {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 6
   | memchr_ok _ _ c' n_nat _ _ _ hres =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hc2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
     have hce : c = c' := val_int_eq hc2
     subst hce
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
+    rw [memchrResult_none]
     obtain ⟨blk, _, hin, hcases⟩ := memchrStep_inv hres
     have hlt : n_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
     have hn : n_nat = n.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
@@ -8046,7 +8060,7 @@ theorem memchr_ok_exists {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec
     (hres : Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret0) :
     ∃ ret m' os', Libc.ExtOk "memchr" [.ptr b off, .int .i32 c, .int .u64 n] m os ret m' os' :=
   ⟨ret0, m, os, by
-    simpa only [bitVec_ofNat_toNat_self] using Libc.ExtOk.memchr_ok b off c n.toNat ret0 m os hres⟩
+    simpa only [bitVec_ofNat_toNat_self, memchrResult_none] using Libc.ExtOk.memchr_ok b off c n.toNat ret0 m os hres⟩
 
 theorem call_memchr {prog : Prog} {cfg : PointerConfig}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -8098,7 +8112,7 @@ theorem open_ok_elim {b : BlockId} {off : Int64} {flags : BitVec 32} {rest : Lis
   generalize hargs : (Val.ptr b off :: Val.int .i32 flags :: rest) = args at h
   cases h with
   | open_ok _ _ plen _ _ fd e _ _ _ hpath hfd herr =>
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq (List.cons.inj hargs).1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj (List.cons.inj hargs).1
     exact ⟨rfl, ⟨plen, hpath⟩, ⟨fd, e, hfd, herr, rfl⟩, frameMod_of_writeErrno herr⟩
   | _ =>
     first
@@ -8413,7 +8427,7 @@ theorem read_ok_elim {fd : BitVec 32} {b : BlockId} {off : Int64} {cnt : BitVec 
   | read_ok _ _ _ cnt_nat k bs e _ m1 _ _ hbuf hk hlen hbud hwr herr =>
     rcases List.cons.inj hargs with ⟨_, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 cnt_nat = cnt := (val_int_eq (List.cons.inj hrest2).1).symm
     obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hbuf
     have hlt : cnt_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
@@ -8493,7 +8507,8 @@ theorem write_ok_elim {fd : BitVec 32} {b : BlockId} {off : Int64} {cnt : BitVec
     exact ⟨rfl, ⟨e, herr⟩, frameMod_of_writeErrno herr, Or.inl rfl⟩
   | write_ok _ _ _ cnt_nat k e _ _ _ hbuf hk herr =>
     rcases List.cons.inj hargs with ⟨_, hrest1⟩
-    rcases List.cons.inj hrest1 with ⟨_, hrest2⟩
+    rcases List.cons.inj hrest1 with ⟨hp, hrest2⟩
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp
     have heq : BitVec.ofNat 64 cnt_nat = cnt := (val_int_eq (List.cons.inj hrest2).1).symm
     obtain ⟨blk, _, hin⟩ := validReadableRange_iff.mp hbuf
     have hlt : cnt_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
@@ -8629,9 +8644,10 @@ def PrintfPost (buf : Val) (sz : BitVec 64) (bf : BlockId) (of_ : Int64)
   Libc.printfFmtOk m bf of_ ∧
   (∃ r : Int32, ret = .int .i32 (BitVec.ofInt 32 r.toInt)) ∧
   ((sz = 0 ∧ (∃ e, Libc.writeErrno m os e = some m') ∧ FrameMod m m' (· = os.errnoBlk)) ∨
-    (∃ (bb : BlockId) (ob : Int64) (outBytes : List UInt8) (m1 : Mem) (e : Int32),
-      buf = .ptr bb ob ∧ sz.toNat > 0 ∧
-      Libc.validWritableRange m bb ob sz.toNat = true ∧
+    (∃ (bb : BlockId) (ob : Int64) (origin : Option PtrOrigin) (outBytes : List UInt8)
+        (m1 : Mem) (e : Int32),
+      buf = .ptr bb ob origin ∧ sz.toNat > 0 ∧
+      Libc.validWritableRange m bb ob sz.toNat origin = true ∧
       outBytes.length = sz.toNat ∧ (0 : UInt8) ∈ outBytes ∧
       m.writeBytes bb ob (outBytes.map MemByte.byte) = some m1 ∧
       Libc.writeErrno m1 os e = some m' ∧
@@ -8649,21 +8665,26 @@ theorem printf_family_ok_elim {fn : String} (hfn : fn = "snprintf" ∨ fn = "vsn
     rcases List.cons.inj hrest1 with ⟨hsz0, hrest2⟩
     rcases List.cons.inj hrest2 with ⟨hp3, _⟩
     have hszEq : sz = 0 := val_int_eq hsz0
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp3
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp3
     exact ⟨rfl, hfmt, ⟨r, rfl⟩, Or.inl ⟨hszEq, ⟨e, herr⟩, frameMod_of_writeErrno herr⟩⟩
   | printf_ok _ _ bb ob sz_nat _ _ _ outBytes r e _ m1 _ _ _ hszp hfmt hbuf hlen hnul hwr herr =>
     rcases List.cons.inj hargs with ⟨hbufEq, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hszEqV, hrest2⟩
     rcases List.cons.inj hrest2 with ⟨hp3, _⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp3
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp3
     have heq : BitVec.ofNat 64 sz_nat = sz := (val_int_eq hszEqV).symm
-    obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hbuf
+    have hblock : Libc.validWritableRange m bb ob sz_nat = true := by
+      have hr := hbuf
+      unfold Libc.validWritableRange at hr
+      rw [Bool.and_eq_true] at hr
+      exact hr.2
+    obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hblock
     have hlt : sz_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
     have hszEq : sz_nat = sz.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
     rw [hszEq] at hszp hbuf hlen
     have hfr := (FrameMod.of_writeBytes hwr).trans (frameMod_of_writeErrno herr)
     exact ⟨rfl, hfmt, ⟨r, rfl⟩,
-      Or.inr ⟨bb, ob, outBytes, m1, e, hbufEq, hszp, hbuf, hlen, hnul, hwr, herr, hfr⟩⟩
+      Or.inr ⟨bb, ob, _, outBytes, m1, e, hbufEq, hszp, hbuf, hlen, hnul, hwr, herr, hfr⟩⟩
   | lseek_ok _ hl _ _ _ _ _ _ _ _ _ =>
     exact False.elim (ne_or_or_elim hfn hl (by decide) (by decide) (by decide) (by decide))
   | _ => rcases hfn with h1 | h1 <;> exact absurd h1 (by decide)

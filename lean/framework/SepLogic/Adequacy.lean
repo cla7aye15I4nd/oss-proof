@@ -338,7 +338,7 @@ theorem castVal_self_of_valHasCTy (m : Mem) {ty : CTy} {v : Val}
         rw [hmod]; rfl
       rw [hbv]
     · simp only [↓reduceIte, BitVec.ofInt_toInt]
-  · rcases hv with rfl | ⟨b, off, rfl⟩ <;> simp [CTy.isVoid, CTy.unqual, CTy.intKind?]
+  · rcases hv with rfl | ⟨b, off, origin, rfl⟩ <;> simp [CTy.isVoid, CTy.unqual, CTy.intKind?]
   · rename_i tag isU
     cases isU with
     | false =>
@@ -477,11 +477,11 @@ private inductive StepDetCase (prog : Prog) (cfg : PointerConfig) : RunState →
         (.next (match findSwitchTarget iv body with
           | some tgt => .running (.stmt tgt) env blks m os (.switchCont k)
           | none => .running (.stmt .nop) env blks m os k))
-  | readUndefInt {b off pty fs ctx mods env blks m os k ik rty}
-      (hnone : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) = none)
-      (hu : undefUIntDeref? cfg prog.tags m mods b off pty = some (ik, rty)) :
+  | readUndefInt {b off origin pty fs ctx mods env blks m os k ik rty}
+      (hnone : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) = none)
+      (hu : undefUIntDeref? cfg prog.tags m mods b off pty origin = some (ik, rty)) :
       StepDetCase prog cfg
-        (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k)
+        (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k)
         (.readUndefInt ik rty fs ctx mods env blks m os k)
   | exprPure {es es' ctx mods mods' env blks m m' os k}
       (hp : stepExprPure prog cfg env m mods es = some (es', m', mods')) :
@@ -668,7 +668,7 @@ private theorem stepDet_classify {prog : Prog} {cfg : PointerConfig}
               simp only [Option.map_eq_some_iff] at hd
               rcases hd with ⟨⟨es', m', mods'⟩, hp, rfl⟩
               exact .exprPure hp)
-            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _) ty) (.derefF .rval :: rest)) with
+            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _ _) ty) (.derefF .rval :: rest)) with
             | some res =>
               rcases res with ⟨es', m', mods'⟩
               rw [hp, Option.some.injEq] at hd; subst hd
@@ -1086,7 +1086,7 @@ private theorem stepExprPure_blocks_meta {prog : Prog} {cfg : PointerConfig}
     split at h
     · split at h
       · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
-        rcases h with ⟨_, _, _, _, _, rfl, _⟩; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩
+        rcases h with ⟨_, _, _, _, _, _, _, rfl, _⟩; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩
       · cases h
     · cases h
   · -- assignRhsF
@@ -2038,11 +2038,11 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       generalize hd_eq : DetStep.readUndefInt ik rty fs ctx mods _ _ _ _ _ = d at hcls
       revert hd_eq
       match s1, d, hcls with
-      | _, _, .readUndefInt (b := b) (off := off) (pty := pty) hnone hu =>
+      | _, _, .readUndefInt (b := b) (off := off) (origin := origin) (pty := pty) hnone hu =>
         intro hd_eq hs1_eq; cases hd_eq
         simp only [RunState.running.injEq] at hs1_eq
         rcases hs1_eq with ⟨rfl, rfl, rfl, rfl, rfl, hkfull⟩
-        have hd_obs : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) e blks m os (contReplaceStop k0_obs k)) =
+        have hd_obs : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) ctx mods) e blks m os (contReplaceStop k0_obs k)) =
             some (.readUndefInt ik rty fs ctx mods e blks m os (contReplaceStop k0_obs k)) := by
           unfold stepDet; dsimp only; rw [hnone, hu]; rfl
         rw [← hkfull]

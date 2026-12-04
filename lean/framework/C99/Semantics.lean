@@ -591,15 +591,13 @@ def selectionOrigin (tags : TypeEnv) (m : Mem) (w : Want) (address : Bool)
   let size := sizeofTy tags ty
   let start := off.toInt
   guard (PtrOrigin.covers parent start (if address then 0 else size))
-  let child := field.isSome || (w == .rval && ty.isArray)
-  if child then do
-    let past : Int ← match ty.unqual with
-      | .array _ none => pure <| parent.map (·.past) |>.getD ((← m.blocks b).size : Int)
-      | _ => pure (start + size)
-    guard (PtrOrigin.covers parent start (past - start).toNat)
-    if field.isNone && parent.any (fun o => o.first == start && o.past == past) then pure parent
-    else pure (some ⟨start, past, (start, field) :: (parent.map (·.path)).getD []⟩)
-  else pure parent
+  if field.isNone && !(w == .rval && ty.isArray) then return parent
+  let past : Int ← match ty.unqual with
+    | .array _ none => pure <| parent.map (·.past) |>.getD ((← m.blocks b).size : Int)
+    | _ => pure (start + size)
+  guard (PtrOrigin.covers parent start (past - start).toNat)
+  if field.isNone && parent.any (fun o => o.first == start && o.past == past) then pure parent
+  else pure (some ⟨start, past, (start, field) :: (parent.map (·.path)).getD []⟩)
 
 def readSelection (tags : TypeEnv) (m : Mem) (mods : ModSet) (w : Want) (fs : List ExprFrame)
     (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String) : Option ExprRes := do

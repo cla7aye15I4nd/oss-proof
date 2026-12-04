@@ -89,6 +89,7 @@ def OSStepPreserved (m : Mem) (os os' : OSState) : Prop :=
 
 def readField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) : Option Val := do
   let .ptr b off origin := p | none
+  guard (PtrOrigin.covers origin off.toInt (sizeofTy tags (.structTy structTag)))
   let (foff, fty) ← fieldLayout? tags (.structTy structTag) fld
   let .rval v _ ← Sem.readSelection tags m [] .rval [] b (Int64.ofInt (off.toInt + foff)) fty origin (some fld) | none
   return v
