@@ -11,8 +11,7 @@ Entries marked *(read)* come from reading the code and were not reproduced by ru
 | ID | Issue | Evidence |
 | --- | --- | --- |
 | G1 | `main` has no branch protection and receives direct pushes while checks are failing or cancelled; a commit of `main` rarely gets a verdict. | `gh api repos/:owner/:repo/branches/main/protection` answers "Branch not protected"; `gh run list --branch main --workflow CI` |
-| G3 | `make check-external P=Rtmpdump` does not finish inside the 345-minute job limit, so con-leche has never accepted Rtmpdump's theorem in CI. | CI job `project (Rtmpdump)`, step "Independent checker" |
-| G4 | The upstream-diff workflow fails on almost every run: seven pins (curl, libssh2, nghttp2, openldap, openssl, zstd, the gnulib bootstrap) are behind their default branch, and a pin of an active upstream cannot stay equal to its HEAD. A check that is always red hides the others. | `cargo run --release --manifest-path tools/Cargo.toml -- upstream-diff --report <dir>` |
+| G3 | con-leche gives no verdict on Rtmpdump's theorem: `make check-external P=Rtmpdump` does not end. It reads the 12,568 declarations that `Rtmpdump.Proof.safety` depends on in 5 seconds and starts checking them on 4 workers; from 5 minutes on, no check finishes, for as long as the run is left alone (5.5 hours). The Lean kernel replays what the theorem depends on in 4 minutes (`make check P=Rtmpdump`), and con-leche accepts Zlib's 64,268 in 18. Checks that do not end belong to the proofs of `RTMP_HashSWF`, `RTMP_ParsePlaypath` and `RTMP_ParseURL` (`Proof/ParsePlaypath.lean`, `Proof/ParseURL.lean`, `Proof/ParseurlSpecs.lean` and their part of `Proof.lean`): con-leche accepts the tree at `d68d5c41^` (7,506 declarations, checked in 6 seconds) and does not end on `d68d5c41`, which adds them. Which declarations they are, and whether con-leche is slow on them or does not terminate, is not established. | CI job `external (Rtmpdump)`, step "Independent checker": it fails at its 120-minute limit. `PROGRESS=1 make check-external P=Rtmpdump` prints every check that finishes and the oldest one still running |
 | G5 | Every project counts as proved. `PROVED` in the `Makefile` is "has `Proof.lean`", and every `Tool.lean` sets `proofRoot`, `goal` and `proof`, so the audit's "nothing is proved" result and the `PARTIAL` / `check-partial` path are never used. A project whose goal covers one function (Curl, OpenSSL) passes `check-tcb` with no "partial" label. | `Makefile` (`PROVED`, `PARTIAL`); `checkTcb` in `lean/framework/C99/Tool.lean` |
 | G6 | `check-tcb` checks that the theorem's type is the goal the project names; nothing ties that goal to `allContracts`. Zstd names `Goal.commonQueries` (4 contracts) while `Goal.safety` (8) is stated and unproved. | `lean/projects/Zstd/Tool.lean`, `lean/projects/Zstd/Safety.lean` |
 | G7 | The size budgets do not count everything a statement depends on. `C99/ContractSafety.lean` (defines `StatelessSafety`) is in no trusted list; Libidn2, OpenLDAP and OpenSSL use it without counting it, and `Libunistring/Contracted.lean` is not counted either. Libpsl's statement budget (1,150) includes 674 lines of libc assumptions under `Libpsl/External/`. | `modelFiles`, `vocabularyFiles` in `lean/framework/C99/Tool.lean`; `statementFiles` in each `Tool.lean` |
@@ -95,9 +94,9 @@ pull request is named.
 
 Each step is one change with its own gate; a later step starts when the earlier one is on `main`.
 
-1. **Make the checks mean something** (G3, G4, then G1). Give Rtmpdump's independent check a job
-   it can finish; run the
-   pin comparison on a schedule instead of on every push. Once a commit of `main` is green, require
+1. **Make the checks mean something** (G3, then G1). Find the declarations of Rtmpdump's proof
+   that con-leche does not finish, and prove them in a form that it accepts. Once a commit of
+   `main` is green, require
    the checks for merging.
 2. **Say what is proved** (G5, G6, G7). A project declares whether its goal is the whole library;
    the audit and the README print "partial" otherwise, and for a whole-library goal the audit

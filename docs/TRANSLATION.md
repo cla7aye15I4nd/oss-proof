@@ -114,7 +114,7 @@ lists the changed sections so that code generation, data and symbol differences 
 | rtmpdump | POSIX static Make build with `CRYPTO=`. |
 | krb5 | Its autoconf static build, including the archives linked into the top-level library directory. |
 | libidn2 | Bootstrap with the gnulib revision selected by the upstream source, then its static libtool archive. |
-| libunistring | GNU Unicode string library. Upstream imports its C sources from gnulib at bootstrap. CI checks both recorded commits against their default branches and verifies UTF-8/16/32 validation and UTF-8 normalization objects. The libidn2 reference build links the system libunistring. |
+| libunistring | GNU Unicode string library. Upstream imports its C sources from gnulib at bootstrap. The daily upstream comparison checks both recorded commits against their default branches; CI verifies UTF-8/16/32 validation and UTF-8 normalization objects. The libidn2 reference build links the system libunistring. |
 | OpenLDAP | Configured LDAP, BER and supporting library archives. |
 | OpenSSL | Configured Linux x86-64 `libcrypto.a` and `libssl.a`, including generated source and assembly. |
 | libpsl | Read-only Meson survey at the registered pin. Its project, contracts and pin remain maintainer-owned. |

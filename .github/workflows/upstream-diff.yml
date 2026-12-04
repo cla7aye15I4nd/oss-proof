@@ -1,8 +1,8 @@
 name: Upstream diff
+# Pin drift is a property of the upstreams, not of a commit of this repository: the comparison
+# runs daily and by hand, never on a pull request or a push. A pin behind its upstream's default
+# branch fails the run; the report says which and what changed.
 on:
-  pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: '23 6 * * *'
   workflow_dispatch:

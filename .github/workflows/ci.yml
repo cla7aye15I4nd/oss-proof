@@ -45,9 +45,9 @@ jobs:
       - name: Test unified Rust tools
         run: RUSTFLAGS="-D warnings" cargo test --manifest-path tools/Cargo.toml
 
-  # One job per project: its code, statement, tool and proof; then the proof gates and the
-  # independent checker. A project is added by adding its name here. The job is skipped in
-  # seconds when neither the project nor anything it depends on changed since a run that passed.
+  # One job per project: its code, statement, tool and proof; then the proof gates. A project is
+  # added by adding its name to this matrix and to the two below. The job is skipped in seconds
+  # when neither the project nor anything it depends on changed since a run that passed.
   project:
     needs: framework
     strategy:
@@ -95,12 +95,76 @@ jobs:
       - name: Proof gates
         if: steps.passed.outputs.cache-hit != 'true'
         run: make check P=${{ matrix.project }}
-      - name: Independent checker
-        if: steps.passed.outputs.cache-hit != 'true'
-        run: make check-external P=${{ matrix.project }}
       - name: Record that this content passed
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && echo "${{ github.sha }}" > .ci-passed/ok
+
+  # The independent checker, one job per project: con-leche checks the project's theorem and
+  # everything it depends on, starting from the build the project's job saved. The jobs wait for
+  # the project jobs and run whether those passed or failed (not when the framework did not
+  # build and they never started), so that each project gets a verdict here: accepted, rejected,
+  # or no verdict within the time limit, which is a failure of that project's job and never a
+  # skip. A job is skipped in seconds when exactly this content was accepted before.
+  external:
+    needs: project
+    if: ${{ !cancelled() && needs.project.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Brotli, Curl, Example, Krb5, Libidn2, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, OpenLDAP, OpenSSL, Rtmpdump, Zlib, Zstd]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Has con-leche accepted exactly this content before?
+        id: accepted
+        uses: actions/cache@v4
+        with:
+          path: .ci-accepted
+          key: accepted-${{ matrix.project }}-${{ hashFiles('lean/framework/**', format('lean/projects/{0}/**', matrix.project), format('lean/projects/{0}.lean', matrix.project), 'lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'Makefile', 'scripts/**', 'patches/**', '.github/workflows/ci.yml') }}
+      - name: Install the pinned Lean toolchain
+        if: steps.accepted.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y elan
+          elan toolchain install "$(cat lean-toolchain)"
+      - name: Restore the project's build
+        if: steps.accepted.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: build-${{ matrix.project }}-${{ hashFiles('lean/framework/**', format('lean/projects/{0}/**', matrix.project), format('lean/projects/{0}.lean', matrix.project), 'lean-toolchain', 'lake-manifest.json') }}
+          restore-keys: |
+            build-${{ matrix.project }}-
+      - name: Put the current framework build on top of it
+        if: steps.accepted.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
+      # Nothing to do when the restored build is the project job's; a rebuild when that cache
+      # entry is gone. Outside the checker's time limit either way.
+      - name: Build what the restored build lacks
+        if: steps.accepted.outputs.cache-hit != 'true'
+        run: make build P=${{ matrix.project }}
+      # The limit covers building con-leche (about 4 minutes) and the check. PROGRESS: a line
+      # when a declaration is done and 10 s have passed since the last line; it names the oldest
+      # check still running once that one is 10 s old, so that the log of a run without a
+      # verdict says where it stood.
+      - name: Independent checker
+        if: steps.accepted.outputs.cache-hit != 'true'
+        env:
+          LIMIT_MINUTES: 120
+          PROGRESS: 10s
+        run: |
+          status=0
+          timeout --kill-after=60 "${LIMIT_MINUTES}m" make check-external P=${{ matrix.project }} || status=$?
+          if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+            echo "::error title=No verdict for ${{ matrix.project }}::con-leche did not finish within ${LIMIT_MINUTES} minutes"
+          fi
+          exit "$status"
+      - name: Record that con-leche accepted this content
+        if: steps.accepted.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-accepted && echo "${{ github.sha }}" > .ci-accepted/ok
 
   # C fidelity, per project: needs the project's tool, not its proof.
   fidelity:
