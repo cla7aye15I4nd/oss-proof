@@ -224,3 +224,94 @@ theorem memmove_one_past_ub :
     contradiction
 
 end C99.Proof.LibcRanges
+
+namespace C99.Proof
+
+open Machine C99.Spec
+
+/-- A pointer covering a byte range covers every contained slice, including its end address. -/
+theorem covers_subrange {origin start n} (h : PtrOrigin.covers origin start n = true)
+    {k count : Nat} (hk : k + count ≤ n) : PtrOrigin.covers origin (start + k) count = true := by
+  cases origin with
+  | none => rfl
+  | some o => simp [PtrOrigin.covers] at h ⊢; omega
+
+theorem readable_covers {m b off origin n} (hr : Readable m (.ptr b off origin) n) :
+    PtrOrigin.covers origin off.toInt n = true := by
+  obtain ⟨_, _, _, _, hptr, _, _, hcover, _⟩ := hr
+  cases hptr
+  exact hcover
+
+theorem readable_advance {m : Mem} {pb : BlockId} {poff : Int64} {origin : Option PtrOrigin} {n k : Nat}
+    (hr : Readable m (.ptr pb poff origin) n) (hk : k ≤ n) :
+    ∃ blk, m.blocks pb = some blk ∧
+      0 ≤ poff.toInt + (k : Int) ∧ poff.toInt + (k : Int) ≤ (blk.size : Int) ∧
+      Readable m (.ptr pb (Int64.ofInt (poff.toInt + k)) origin) (n - k) := by
+  rcases hr with ⟨b, off, blk, _, heq, hblk, hin, hcover, hbytes⟩
+  cases heq
+  rw [inBounds_iff] at hin
+  have hlt : poff.toInt + (k : Int) < 2 ^ 63 := by
+    have := blk.sizeLt
+    rw [ptrDiffLimit_val] at this
+    omega
+  have hoff : (Int64.ofInt (poff.toInt + k)).toInt = poff.toInt + k :=
+    int64_ofInt_toInt (by omega) hlt
+  refine ⟨blk, hblk, by omega, by omega, pb, Int64.ofInt (poff.toInt + k), blk, origin, rfl, hblk, ?_, ?_, ?_⟩
+  · rw [inBounds_iff, hoff]
+    omega
+  · rw [hoff]
+    exact covers_subrange hcover (k := k) (by omega)
+  · intro i hi
+    rw [hoff]
+    have heqi : (poff.toInt + (k : Int)).toNat + i = poff.toInt.toNat + (k + i) := by omega
+    rw [heqi]
+    exact hbytes (k + i) (by omega)
+
+theorem readable_block_lt {m : Mem} {pb : BlockId} {poff : Int64} {origin : Option PtrOrigin} {n : Nat}
+    (hr : Readable m (.ptr pb poff origin) n) : pb < m.nextBlock := by
+  rcases hr with ⟨_, _, blk, _, heq, hblk, _⟩
+  cases heq
+  exact lt_nextBlock_of_some hblk
+
+theorem readable_read_u8 {tags : TypeEnv} {m0 m : Mem} {blks : List BlockId}
+    {pb : BlockId} {poff : Int64} {origin : Option PtrOrigin} {n idx : Nat}
+    (hf : LocalFrameMem m0 m blks)
+    (hr : Readable m0 (.ptr pb poff origin) n) (hidx : idx < n) :
+    ∃ blk, ∃ bv : BitVec 8, m.blocks pb = some blk ∧
+      0 ≤ poff.toInt + (idx : Int) ∧ poff.toInt + (idx : Int) ≤ (blk.size : Int) ∧
+      Sem.readVal tags m pb (Int64.ofInt (poff.toInt + idx))
+        (.int .u8) = some (.int .u8 bv) := by
+  have hlt_pb : pb < m0.nextBlock := readable_block_lt hr
+  rcases hr with ⟨_, _, blk, _, heq, hblk, hin, hcover, hbytes⟩
+  cases heq
+  have hm_pb : m.blocks pb = some blk := by exact (hf.2.1 pb hlt_pb).trans hblk
+  have hlt63 : poff.toInt + (idx : Int) < 2 ^ 63 := by
+    have := blk.sizeLt
+    rw [ptrDiffLimit_val] at this
+    have := inBounds_iff.mp hin
+    omega
+  have hoff_in : Mem.inBounds blk (Int64.ofInt (poff.toInt + idx)) 1 = true :=
+    inBounds_add hin (by omega)
+  have hoff_toInt : (Int64.ofInt (poff.toInt + idx)).toInt = poff.toInt + idx :=
+    int64_ofInt_toInt (by have := (inBounds_iff.mp hin).1; omega) hlt63
+  have hal : Mem.isAligned blk (Int64.ofInt (poff.toInt + idx)) 1 = true :=
+    isAligned_one (by rw [hoff_toInt]; have := (inBounds_iff.mp hin).1; omega)
+  obtain ⟨bv, hrv⟩ := readVal_int_of_bytes tags (k := .u8) hm_pb hal hoff_in (fun i hi => by
+    change i < 1 at hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    rw [Nat.add_zero, hoff_toInt]
+    have heqn : (poff.toInt + (idx : Int)).toNat = poff.toInt.toNat + idx := by
+      have := (inBounds_iff.mp hin).1
+      omega
+    rw [heqn]
+    exact hbytes idx hidx)
+  exact ⟨blk, bv, hm_pb, (by have := (inBounds_iff.mp hin).1; omega),
+    (by have := (inBounds_iff.mp hin).2; omega), hrv⟩
+
+theorem readable_of_localFrameMem {m m' : Mem} {blks : List BlockId} {buf : Val} {n : Nat}
+    (hf : LocalFrameMem m m' blks) (hr : Readable m buf n) : Readable m' buf n := by
+  obtain ⟨b, off, blk, origin, rfl, hb, hin, hcover, hbytes⟩ := hr
+  exact ⟨b, off, blk, origin, rfl, (hf.2.1 b (lt_nextBlock_of_some hb)).trans hb, hin, hcover, hbytes⟩
+
+end C99.Proof
