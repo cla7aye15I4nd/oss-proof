@@ -6,10 +6,10 @@ import SepLogic.PCM.AutoSegment
 
 `safe_div_int`, `safe_mod_int`.
 
-Each specification and proof below is the output of `pcm_infer_fn` (`SepLogic.PCM.AutoInfer`)
-on the function, as printed. The specification owns the cells the body touches and assumes
-every pointer it dereferences valid and the cells disjoint, as its docstring says; the struct
-layouts it uses are hypotheses. The proof is `pcm_run`.
+Each specification inferred by `pcm_infer_fn` (`SepLogic.PCM.AutoInfer`) owns the
+cells its body touches and requires valid pointers, disjoint cells and the specified struct
+layouts. The proofs use `pcm_run`. At the remainder, the proof recovers both branches of
+the source check for signed overflow.
 
 These theorems are statements about the bodies in the PCM logic and are not conjuncts of the
 project's safety goal (`OpenSSL/Safety.lean`).
@@ -101,7 +101,9 @@ theorem safe_mod_int_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
   injection heq with _ha1 heq
   injection heq with _ha2 _
   subst _ha2
-  pcm_run
+  pcm_run with
+    pcm_unjoin
+    all_goals simp [JoinAlt, cmpOrd, IntKind.signed, IntKind.bits, IntKind.rank] at _hjf
 
 end
 
