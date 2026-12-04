@@ -857,7 +857,7 @@ theorem writePlace_writeBytes_len {tags : TypeEnv} {m m' : Mem} {b : BlockId} {o
          | none => simp [hw] at h
          | some m1 => simp only [hw] at h; cases h; exact writeVal_writeBytes_len tags hw)
       | (rename_i _ base w sh
-         cases hvi : valAsInt? v with
+         cases hvi : integerForStore? base v with
          | none => simp [hvi] at h
          | some p =>
            simp only [hvi] at h
