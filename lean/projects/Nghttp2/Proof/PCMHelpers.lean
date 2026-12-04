@@ -635,41 +635,8 @@ theorem encodePtr_of_decodePtr {bs : List MemByte} {dp : Mem.DecodedPtr}
     (dp = .null → bs = Mem.encodeNull) ∧
     (∀ b o, dp = .ptr b o → bs = Mem.encodePtr b o) ∧
     (∀ s, dp = .fnPtr s → bs = Mem.encodeFnPtr s) := by
-  unfold Mem.decodePtr at h
-  by_cases hlen : (bs.length == 8) = true
-  · simp only [hlen, guard_true, bind, Option.bind_some] at h
-    have hlenEq : bs.length = 8 := beq_iff_eq.mp hlen
-    by_cases hall : bs.all (· == MemByte.byte 0) = true
-    · simp only [hall, ↓reduceIte, pure, Pure.pure, Option.some.injEq] at h; subst h
-      refine ⟨fun _ => ?_, (fun _ _ hc => by cases hc), (fun _ hc => by cases hc)⟩
-      apply List.ext_getElem
-      · simp [Mem.encodeNull, hlenEq]
-      · intro i hi1 _
-        have hmem : bs[i] ∈ bs := List.getElem_mem hi1
-        have hzero : bs[i] = .byte 0 := beq_iff_eq.mp (List.all_eq_true.mp hall _ hmem)
-        simp only [Mem.encodeNull, List.getElem_replicate, hzero]
-    · simp only [hall, Bool.false_eq_true, ↓reduceIte] at h
-      rcases bs with _ | ⟨a0, _ | ⟨a1, _ | ⟨a2, _ | ⟨a3, _ | ⟨a4, _ | ⟨a5, _ | ⟨a6, _ | ⟨a7, _ | _⟩⟩⟩⟩⟩⟩⟩⟩ <;>
-        try simp at hlenEq
-      split at h
-      · simp only [guard, pure, Pure.pure, failure, Alternative.failure] at h
-        split at h
-        · next hcond =>
-          simp only [Option.bind_some, Option.some.injEq] at h; subst h
-          simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-          rcases hcond with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-          exact ⟨(fun hc => by cases hc), (fun _ _ heq => by injection heq with h1 h2; subst h1 h2; assumption), (fun _ hc => by cases hc)⟩
-        · simp at h
-      · simp only [guard, pure, Pure.pure, failure, Alternative.failure] at h
-        split at h
-        · next hcond =>
-          simp only [Option.bind_some, Option.some.injEq] at h; subst h
-          simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-          rcases hcond with ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-          exact ⟨(fun hc => by cases hc), (fun _ _ hc => by cases hc), (fun _ heq => by injection heq with h1; subst h1; assumption)⟩
-        · simp at h
-      · cases h
-  · simp [hlen, guard, bind, Option.bind, failure, Alternative.failure] at h
+  refine ⟨fun hnull => ?_, fun b o hptr => ?_, fun sym hfn => ?_⟩ <;>
+    subst dp <;> exact (C99.Proof.encode_of_decodePtr h).symm
 
 theorem readVal_to_raw {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {ty : CTy} {v : Val}
     {sk : ScalarKind} (hsk : scalarKind? ty = some sk)
@@ -767,7 +734,6 @@ theorem readVal_to_raw {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {t
           | none => rw [hdec] at hr; cases hr
           | some dp =>
             rw [hdec] at hr; simp only [Option.bind_some, pure, Pure.pure] at hr
-            have hdp := encodePtr_of_decodePtr hdec
             have hrb' := hrb; unfold Mem.readBytes at hrb'; rw [hb] at hrb'
             by_cases hin : Mem.inBounds blk off 8 = true
             · obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
@@ -778,13 +744,13 @@ theorem readVal_to_raw {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {t
               cases dp with
               | null =>
                 injection hr with hv; subst hv
-                have hbs : bs = Mem.encodeNull := hdp.1 rfl
+                have hbs : bs = Mem.encodeNull := (C99.Proof.encode_of_decodePtr hdec).symm
                 have hlen : bs.length = 8 := by rw [hbs]; rfl
                 refine ⟨blk, bs, rfl, hlo, by omega, halN, by rwa [hlen], ?_⟩
                 rw [← encodeTyped?_unqual, hu]; simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, hbs]
-              | ptr pb po =>
+              | ptr pb po origin =>
                 injection hr with hv; subst hv
-                have hbs : bs = Mem.encodePtr pb po := hdp.2.1 pb po rfl
+                have hbs : bs = Mem.encodePtr pb po origin := (C99.Proof.encode_of_decodePtr hdec).symm
                 have hlen : bs.length = 8 := by rw [hbs]; rfl
                 refine ⟨blk, bs, rfl, hlo, by omega, halN, by rwa [hlen], ?_⟩
                 rw [← encodeTyped?_unqual, hu]; simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, hbs]
@@ -808,7 +774,6 @@ theorem readVal_to_raw {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {t
           | none => rw [hdec] at hr; cases hr
           | some dp =>
             rw [hdec] at hr; simp only [Option.bind_some, pure, Pure.pure] at hr
-            have hdp := encodePtr_of_decodePtr hdec
             have hrb' := hrb; unfold Mem.readBytes at hrb'; rw [hb] at hrb'
             by_cases hin : Mem.inBounds blk off 8 = true
             · obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
@@ -819,13 +784,13 @@ theorem readVal_to_raw {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {t
               cases dp with
               | null =>
                 injection hr with hv; subst hv
-                have hbs : bs = Mem.encodeNull := hdp.1 rfl
+                have hbs : bs = Mem.encodeNull := (C99.Proof.encode_of_decodePtr hdec).symm
                 have hlen : bs.length = 8 := by rw [hbs]; rfl
                 refine ⟨blk, bs, rfl, hlo, by omega, halN, by rwa [hlen], ?_⟩
                 rw [← encodeTyped?_unqual, hu]; simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, hbs]
               | fnPtr sym =>
                 injection hr with hv; subst hv
-                have hbs : bs = Mem.encodeFnPtr sym := hdp.2.2 sym rfl
+                have hbs : bs = Mem.encodeFnPtr sym := (C99.Proof.encode_of_decodePtr hdec).symm
                 have hlen : bs.length = 8 := by rw [hbs]; rfl
                 refine ⟨blk, bs, rfl, hlo, by omega, halN, by rwa [hlen], ?_⟩
                 rw [← encodeTyped?_unqual, hu]; simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, hbs]
