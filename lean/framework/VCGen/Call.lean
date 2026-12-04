@@ -99,7 +99,12 @@ theorem valScalarTyped_of_valHasCTy {ty : CTy} {v : Val}
   unfold isScalarPlaceTy at hsc
   unfold ValHasCTy at hv
   unfold ValScalarTyped
-  cases h : ty.unqual <;> simp only [h] at hsc hv ⊢ <;> first | exact hv | simp at hsc
+  cases h : ty.unqual <;> simp only [h] at hsc hv ⊢ <;> try exact hv
+  case ptr =>
+    rcases hv with h | ⟨b, off, origin, rfl⟩
+    · exact .inl h
+    · exact .inr ⟨b, off, rfl⟩
+  all_goals simp at hsc
 
 theorem paramsScalarTyped_of_valHasCTy {params : List Param} {args : List Val}
     (hsc : ∀ p ∈ params, isScalarPlaceTy p.ty = true)
@@ -181,16 +186,12 @@ theorem _root_.C99.Spec.FramePreserved.of_unchanged {m m' : Mem} {allowed : Bloc
 /-- In-bounds `unsigned char *` arithmetic (under any `PointerConfig`). -/
 theorem evalPtrAdd_u8 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {blk : Block} {idx : Int} (hb : m.blocks b = some blk)
-    (hlo : 0 ≤ off.toInt + idx) (hhi : off.toInt + idx ≤ blk.size) :
-    evalPtrAdd cfg tags m (.ptr b off) (.int .u8) idx = some (.ptr b (Int64.ofInt (off.toInt + idx))) := by
-  have hsz : max (1 : Int) (sizeofTy tags (.int .u8) : Int) = 1 := by rw [sizeofTy_int]; rfl
-  unfold evalPtrAdd
-  by_cases h0 : (idx == 0 && cfg.allowAddZeroAny) = true
-  · simp only [h0, ↓reduceIte]
-    simp only [Bool.and_eq_true, beq_iff_eq] at h0
-    rw [h0.1, Int.add_zero, Int64.ofInt_toInt]
-  · simp only [h0, Bool.false_eq_true, ↓reduceIte, hb, hsz, Int.mul_one, bind, Option.bind]
-    simp only [hlo, hhi, decide_true, Bool.and_self, guard, ↓reduceIte, pure, Pure.pure]
+    (hlo : 0 ≤ off.toInt + idx) (hhi : off.toInt + idx ≤ blk.size)
+    (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + idx) 0 = true := by rfl) :
+    evalPtrAdd cfg tags m (.ptr b off origin) (.int .u8) idx = some (.ptr b (Int64.ofInt (off.toInt + idx)) origin) :=
+  evalPtrAdd_byte hb (by rw [sizeofTy_int]; rfl) hlo hhi hstart hend
 
 theorem encodeInt_u8 (V : BitVec IntKind.u8.bits) :
     Mem.encodeInt .u8 V = [.byte (UInt8.ofBitVec V)] := by

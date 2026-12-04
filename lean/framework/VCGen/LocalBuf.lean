@@ -87,56 +87,33 @@ theorem ROByteBuf.readByte {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64
 theorem ROByteBuf.evalPtrAdd_nat {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {lo hi pos : Nat} {el : CTy} {k : Nat}
     (h : ROByteBuf m b lo hi) (hoff : off.toInt = (pos : Int))
-    (hle : pos + k ≤ hi) (hel : el.unqual = .int .u8) :
-    Sem.evalPtrAdd cfg tags m (.ptr b off) el k =
-      some (.ptr b (Int64.ofInt (off.toInt + k))) := by
+    (hle : pos + k ≤ hi) (hel : el.unqual = .int .u8) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + k) 0 = true := by rfl) :
+    Sem.evalPtrAdd cfg tags m (.ptr b off origin) el k =
+      some (.ptr b (Int64.ofInt (off.toInt + k)) origin) := by
   rcases h with ⟨blk, hb, _, hsz, _⟩
-  have hsz_ty : sizeofTy tags el = 1 := by
-    rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
-  by_cases hkz : (k : Int) == 0 && cfg.allowAddZeroAny
-  · have hk0 : k = 0 := by simp at hkz; exact hkz.1
-    subst hk0
-    have ha : cfg.allowAddZeroAny = true := by simpa using hkz
-    simp [Sem.evalPtrAdd, ha]
-  · have hkz_f : ((k : Int) == 0 && cfg.allowAddZeroAny) = false := Bool.eq_false_iff.mpr hkz
-    unfold Sem.evalPtrAdd
-    simp only [hkz_f, Bool.false_eq_true, ↓reduceIte, hb, hsz_ty, bind, Option.bind, guard, Pure.pure]
-    rw [Int.ofNat_one, show max (1 : Int) 1 = 1 from rfl, Int.mul_one]
-    have hg : 0 ≤ off.toInt + (k : Int) ∧ off.toInt + (k : Int) ≤ (blk.size : Int) := by omega
-    simp [hg]
+  have hsz : sizeofTy tags el = 1 := by rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
+  exact evalPtrAdd_byte hb hsz (by omega) (by omega) hstart hend
 
 theorem ROByteBuf.evalPtrSub_nat {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {lo hi pos k : Nat} {el : CTy}
     (h : ROByteBuf m b lo hi) (hoff : off.toInt = (pos : Int))
-    (hk : k ≤ pos) (hpos : pos ≤ hi) (hel : el.unqual = .int .u8) :
-    Sem.evalPtrAdd cfg tags m (.ptr b off) el (-(k : Int)) =
-      some (.ptr b (Int64.ofInt (off.toInt - k))) := by
+    (hk : k ≤ pos) (hpos : pos ≤ hi) (hel : el.unqual = .int .u8) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt - k) 0 = true := by rfl) :
+    Sem.evalPtrAdd cfg tags m (.ptr b off origin) el (-(k : Int)) =
+      some (.ptr b (Int64.ofInt (off.toInt - k)) origin) := by
   rcases h with ⟨blk, hb, _, hsz, _⟩
-  have hsz_ty : sizeofTy tags el = 1 := by
-    rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
-  by_cases hkz : k = 0
-  · subst hkz
-    have hadd0 : Sem.evalPtrAdd cfg tags m (.ptr b off) el 0 = some (.ptr b off) := by
-      unfold Sem.evalPtrAdd
-      by_cases hallow : cfg.allowAddZeroAny = true
-      · simp [hallow]
-      · simp [hallow, hb, hsz_ty, show (0 : Int) ≤ off.toInt by omega,
-          show off.toInt ≤ (blk.size : Int) by omega, Int64.ofInt_toInt]
-    simpa [Int.sub_zero, Int64.ofInt_toInt] using hadd0
-  · have hne : (-(k : Int) == 0 && cfg.allowAddZeroAny) = false := by
-      simp [Int.neg_eq_zero, hkz]
-    unfold Sem.evalPtrAdd
-    simp only [hne, Bool.false_eq_true, ↓reduceIte, hb, hsz_ty, bind, Option.bind]
-    rw [Int.ofNat_one, show max (1 : Int) 1 = 1 from rfl, Int.mul_one, Int.add_neg_eq_sub]
-    have h1 : (k : Int) ≤ off.toInt := by omega
-    have h2 : off.toInt - (k : Int) ≤ (blk.size : Int) := by omega
-    simp [guard, Pure.pure, h1, h2]
+  have hsz : sizeofTy tags el = 1 := by rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
+  simp only [← Int.add_neg_eq_sub] at hend ⊢
+  exact evalPtrAdd_byte hb hsz (by omega) (by omega) hstart hend
 
 theorem ROByteBuf.evalPtrCmp_lt {m : Mem} {b : BlockId} {o1 o2 : Int64}
     {lo hi p1 p2 : Nat}
     (h : ROByteBuf m b lo hi) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ hi) (hp2 : p2 ≤ hi) :
-    Sem.evalPtrCmp m .lt (.ptr b o1) (.ptr b o2) =
+    (hp1 : p1 ≤ hi) (hp2 : p2 ≤ hi) {origin₁ origin₂ : Option PtrOrigin} :
+    Sem.evalPtrCmp m .lt (.ptr b o1 origin₁) (.ptr b o2 origin₂) =
       some (.int .i32 (if decide (p1 < p2) then 1 else 0)) := by
   rcases h with ⟨blk, hb, _, hsz, _⟩
   unfold Sem.evalPtrCmp
@@ -149,8 +126,8 @@ theorem ROByteBuf.evalPtrCmp_lt {m : Mem} {b : BlockId} {o1 o2 : Int64}
 theorem ROByteBuf.evalPtrCmp_le {m : Mem} {b : BlockId} {o1 o2 : Int64}
     {lo hi p1 p2 : Nat}
     (h : ROByteBuf m b lo hi) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ hi) (hp2 : p2 ≤ hi) :
-    Sem.evalPtrCmp m .le (.ptr b o1) (.ptr b o2) =
+    (hp1 : p1 ≤ hi) (hp2 : p2 ≤ hi) {origin₁ origin₂ : Option PtrOrigin} :
+    Sem.evalPtrCmp m .le (.ptr b o1 origin₁) (.ptr b o2 origin₂) =
       some (.int .i32 (if decide (p1 ≤ p2) then 1 else 0)) := by
   rcases h with ⟨blk, hb, _, hsz, _⟩
   unfold Sem.evalPtrCmp
@@ -163,8 +140,10 @@ theorem ROByteBuf.evalPtrCmp_le {m : Mem} {b : BlockId} {o1 o2 : Int64}
 theorem ROByteBuf.evalPtrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {o1 o2 : Int64} {lo hi p1 p2 : Nat} {el : CTy}
     (h : ROByteBuf m b lo hi) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ hi) (hp2 : p2 ≤ hi) (hel : el.unqual = .int .u8) :
-    Sem.evalPtrDiff cfg tags m (.ptr b o1) (.ptr b o2) el =
+    (hp1 : p1 ≤ hi) (hp2 : p2 ≤ hi) (hel : el.unqual = .int .u8) (origin : Option PtrOrigin := none)
+    (hc1 : PtrOrigin.covers origin o1.toInt 0 = true := by rfl)
+    (hc2 : PtrOrigin.covers origin o2.toInt 0 = true := by rfl) :
+    Sem.evalPtrDiff cfg tags m (.ptr b o1 origin) (.ptr b o2 origin) el =
       some (.int .i64 (BitVec.ofInt IntKind.i64.bits ((p1 : Int) - (p2 : Int)))) := by
   rcases h with ⟨blk, hb, _, hsz, _⟩
   have hszlt := blk.sizeLt; rw [ptrDiffLimit_val] at hszlt
@@ -175,8 +154,10 @@ theorem ROByteBuf.evalPtrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits, IntKind.signed,
       ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
     omega
+  rw [ho1] at hc1
+  rw [ho2] at hc2
   unfold Sem.evalPtrDiff
-  simp only [beq_self_eq_true, guard_true, hb, bind, Option.bind, ho1, ho2, hmax]
+  simp only [beq_self_eq_true, hc1, hc2, Bool.and_self, guard_true, hb, bind, Option.bind, ho1, ho2, hmax]
   have h1 : (0 : Int) ≤ (p1 : Int) ∧ (p1 : Int) ≤ (blk.size : Int) := by omega
   have h2 : (0 : Int) ≤ (p2 : Int) ∧ (p2 : Int) ≤ (blk.size : Int) := by omega
   simp only [h1.1, h1.2, h2.1, h2.2, decide_true, Bool.and_self, guard_true, Int.emod_one,
@@ -320,56 +301,33 @@ theorem CursorBuf.write_advance {m m' : Mem} {b : BlockId} {blk blk' : Block}
 theorem CursorBuf.evalPtrAdd_nat {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {beg cur cap pos : Nat} {el : CTy} {k : Nat}
     (h : CursorBuf m b beg cur cap) (hoff : off.toInt = (pos : Int))
-    (hle : pos + k ≤ cap) (hel : el.unqual = .int .u8) :
-    Sem.evalPtrAdd cfg tags m (.ptr b off) el k =
-      some (.ptr b (Int64.ofInt (off.toInt + k))) := by
+    (hle : pos + k ≤ cap) (hel : el.unqual = .int .u8) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + k) 0 = true := by rfl) :
+    Sem.evalPtrAdd cfg tags m (.ptr b off origin) el k =
+      some (.ptr b (Int64.ofInt (off.toInt + k)) origin) := by
   rcases h with ⟨blk, hb, _, _, _, hcs, _⟩
-  have hsz : sizeofTy tags el = 1 := by
-    rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
-  by_cases hkz : (k : Int) == 0 && cfg.allowAddZeroAny
-  · have hk0 : k = 0 := by simp at hkz; exact hkz.1
-    subst hk0
-    have ha : cfg.allowAddZeroAny = true := by simpa using hkz
-    simp [Sem.evalPtrAdd, ha]
-  · have hkz_f : ((k : Int) == 0 && cfg.allowAddZeroAny) = false := Bool.eq_false_iff.mpr hkz
-    unfold Sem.evalPtrAdd
-    simp only [hkz_f, Bool.false_eq_true, ↓reduceIte, hb, hsz, bind, Option.bind, guard, Pure.pure]
-    rw [Int.ofNat_one, show max (1 : Int) 1 = 1 from rfl, Int.mul_one]
-    have hg : 0 ≤ off.toInt + (k : Int) ∧ off.toInt + (k : Int) ≤ (blk.size : Int) := by omega
-    simp [hg]
+  have hsz : sizeofTy tags el = 1 := by rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
+  exact evalPtrAdd_byte hb hsz (by omega) (by omega) hstart hend
 
 theorem CursorBuf.evalPtrSub_nat {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {beg cur cap pos k : Nat} {el : CTy}
     (h : CursorBuf m b beg cur cap) (hoff : off.toInt = (pos : Int))
-    (hk : k ≤ pos) (hpos : pos ≤ cap) (hel : el.unqual = .int .u8) :
-    Sem.evalPtrAdd cfg tags m (.ptr b off) el (-(k : Int)) =
-      some (.ptr b (Int64.ofInt (off.toInt - k))) := by
+    (hk : k ≤ pos) (hpos : pos ≤ cap) (hel : el.unqual = .int .u8) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt - k) 0 = true := by rfl) :
+    Sem.evalPtrAdd cfg tags m (.ptr b off origin) el (-(k : Int)) =
+      some (.ptr b (Int64.ofInt (off.toInt - k)) origin) := by
   rcases h with ⟨blk, hb, _, _, _, hcs, _⟩
-  have hsz : sizeofTy tags el = 1 := by
-    rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
-  by_cases hkz : k = 0
-  · subst hkz
-    have hadd0 : Sem.evalPtrAdd cfg tags m (.ptr b off) el 0 = some (.ptr b off) := by
-      unfold Sem.evalPtrAdd
-      by_cases hallow : cfg.allowAddZeroAny = true
-      · simp [hallow]
-      · simp [hallow, hb, hsz, show (0 : Int) ≤ off.toInt by omega,
-          show off.toInt ≤ (blk.size : Int) by omega, Int64.ofInt_toInt]
-    simpa [Int.sub_zero, Int64.ofInt_toInt] using hadd0
-  · have hne : (-(k : Int) == 0 && cfg.allowAddZeroAny) = false := by
-      simp [Int.neg_eq_zero, hkz]
-    unfold Sem.evalPtrAdd
-    simp only [hne, Bool.false_eq_true, ↓reduceIte, hb, hsz, bind, Option.bind]
-    rw [Int.ofNat_one, show max (1 : Int) 1 = 1 from rfl, Int.mul_one, Int.add_neg_eq_sub]
-    have h1 : (k : Int) ≤ off.toInt := by omega
-    have h2 : off.toInt - (k : Int) ≤ (blk.size : Int) := by omega
-    simp [guard, Pure.pure, h1, h2]
+  have hsz : sizeofTy tags el = 1 := by rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
+  simp only [← Int.add_neg_eq_sub] at hend ⊢
+  exact evalPtrAdd_byte hb hsz (by omega) (by omega) hstart hend
 
 theorem CursorBuf.evalPtrCmp_lt {m : Mem} {b : BlockId} {o1 o2 : Int64}
     {beg cur cap p1 p2 : Nat}
     (h : CursorBuf m b beg cur cap) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) :
-    Sem.evalPtrCmp m .lt (.ptr b o1) (.ptr b o2) =
+    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) {origin₁ origin₂ : Option PtrOrigin} :
+    Sem.evalPtrCmp m .lt (.ptr b o1 origin₁) (.ptr b o2 origin₂) =
       some (.int .i32 (if decide (p1 < p2) then 1 else 0)) := by
   rcases h with ⟨blk, hb, _, _, _, hcs, _⟩
   unfold Sem.evalPtrCmp
@@ -382,8 +340,8 @@ theorem CursorBuf.evalPtrCmp_lt {m : Mem} {b : BlockId} {o1 o2 : Int64}
 theorem CursorBuf.evalPtrCmp_le {m : Mem} {b : BlockId} {o1 o2 : Int64}
     {beg cur cap p1 p2 : Nat}
     (h : CursorBuf m b beg cur cap) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) :
-    Sem.evalPtrCmp m .le (.ptr b o1) (.ptr b o2) =
+    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) {origin₁ origin₂ : Option PtrOrigin} :
+    Sem.evalPtrCmp m .le (.ptr b o1 origin₁) (.ptr b o2 origin₂) =
       some (.int .i32 (if decide (p1 ≤ p2) then 1 else 0)) := by
   rcases h with ⟨blk, hb, _, _, _, hcs, _⟩
   unfold Sem.evalPtrCmp
@@ -396,8 +354,8 @@ theorem CursorBuf.evalPtrCmp_le {m : Mem} {b : BlockId} {o1 o2 : Int64}
 theorem CursorBuf.evalPtrCmp_ge {m : Mem} {b : BlockId} {o1 o2 : Int64}
     {beg cur cap p1 p2 : Nat}
     (h : CursorBuf m b beg cur cap) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) :
-    Sem.evalPtrCmp m .ge (.ptr b o1) (.ptr b o2) =
+    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) {origin₁ origin₂ : Option PtrOrigin} :
+    Sem.evalPtrCmp m .ge (.ptr b o1 origin₁) (.ptr b o2 origin₂) =
       some (.int .i32 (if decide (p2 ≤ p1) then 1 else 0)) := by
   rcases h with ⟨blk, hb, _, _, _, hcs, _⟩
   unfold Sem.evalPtrCmp
@@ -410,8 +368,10 @@ theorem CursorBuf.evalPtrCmp_ge {m : Mem} {b : BlockId} {o1 o2 : Int64}
 theorem CursorBuf.evalPtrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {o1 o2 : Int64} {beg cur cap p1 p2 : Nat} {el : CTy}
     (h : CursorBuf m b beg cur cap) (ho1 : o1.toInt = (p1 : Int)) (ho2 : o2.toInt = (p2 : Int))
-    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) (hel : el.unqual = .int .u8) :
-    Sem.evalPtrDiff cfg tags m (.ptr b o1) (.ptr b o2) el =
+    (hp1 : p1 ≤ cap) (hp2 : p2 ≤ cap) (hel : el.unqual = .int .u8) (origin : Option PtrOrigin := none)
+    (hc1 : PtrOrigin.covers origin o1.toInt 0 = true := by rfl)
+    (hc2 : PtrOrigin.covers origin o2.toInt 0 = true := by rfl) :
+    Sem.evalPtrDiff cfg tags m (.ptr b o1 origin) (.ptr b o2 origin) el =
       some (.int .i64 (BitVec.ofInt IntKind.i64.bits ((p1 : Int) - (p2 : Int)))) := by
   rcases h with ⟨blk, hb, _, _, _, hcs, _⟩
   have hszlt := blk.sizeLt; rw [ptrDiffLimit_val] at hszlt
@@ -422,8 +382,10 @@ theorem CursorBuf.evalPtrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits, IntKind.signed,
       ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
     omega
+  rw [ho1] at hc1
+  rw [ho2] at hc2
   unfold Sem.evalPtrDiff
-  simp only [beq_self_eq_true, guard_true, hb, bind, Option.bind, ho1, ho2, hmax]
+  simp only [beq_self_eq_true, hc1, hc2, Bool.and_self, guard_true, hb, bind, Option.bind, ho1, ho2, hmax]
   have h1 : (0 : Int) ≤ (p1 : Int) ∧ (p1 : Int) ≤ (blk.size : Int) := by omega
   have h2 : (0 : Int) ≤ (p2 : Int) ∧ (p2 : Int) ≤ (blk.size : Int) := by omega
   simp only [h1.1, h1.2, h2.1, h2.2, decide_true, Bool.and_self, guard_true, Int.emod_one,
@@ -635,54 +597,54 @@ theorem MemUnchanged.freeStack_fresh {m m' : Mem} {bid : BlockId}
 
 /-! ## 4. Small VCGen Helpers (`vcBinary`, `memcpy` Coercion, `StackU64Slot`, `SpecEnv`) -/
 
-theorem vcBinary_ptr_sub_int {cfg tags m b o k2 bv2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .sub (.ptr b o) t1 (.int k2 bv2) t2 K =
-      match Sem.applyBinary cfg tags m .sub (.ptr b o) t1 (.int k2 bv2) t2 with
+theorem vcBinary_ptr_sub_int {cfg tags m b o k2 bv2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin : Option PtrOrigin} :
+    vcBinary cfg tags m .sub (.ptr b o origin) t1 (.int k2 bv2) t2 K =
+      match Sem.applyBinary cfg tags m .sub (.ptr b o origin) t1 (.int k2 bv2) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
   have hne : (BinOp.sub == .eq || BinOp.sub == .ne) = false := rfl
   cases t1.intKind? <;> cases t2.intKind? <;> simp only [hne, Bool.and_false] <;> rfl
 
-theorem vcBinary_ptr_ptr_lt {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .lt (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
-      match Sem.applyBinary cfg tags m .lt (.ptr b1 o1) t1 (.ptr b2 o2) t2 with
+theorem vcBinary_ptr_ptr_lt {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .lt (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
+      match Sem.applyBinary cfg tags m .lt (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
   have hne : (BinOp.lt == .eq || BinOp.lt == .ne) = false := rfl
   cases t1.intKind? <;> cases t2.intKind? <;> simp only [hne, Bool.and_false] <;> rfl
 
-theorem vcBinary_ptr_ptr_le {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .le (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
-      match Sem.applyBinary cfg tags m .le (.ptr b1 o1) t1 (.ptr b2 o2) t2 with
+theorem vcBinary_ptr_ptr_le {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .le (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
+      match Sem.applyBinary cfg tags m .le (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
   have hne : (BinOp.le == .eq || BinOp.le == .ne) = false := rfl
   cases t1.intKind? <;> cases t2.intKind? <;> simp only [hne, Bool.and_false] <;> rfl
 
-theorem vcBinary_ptr_ptr_ge {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .ge (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
-      match Sem.applyBinary cfg tags m .ge (.ptr b1 o1) t1 (.ptr b2 o2) t2 with
+theorem vcBinary_ptr_ptr_ge {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .ge (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
+      match Sem.applyBinary cfg tags m .ge (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
   have hne : (BinOp.ge == .eq || BinOp.ge == .ne) = false := rfl
   cases t1.intKind? <;> cases t2.intKind? <;> simp only [hne, Bool.and_false] <;> rfl
 
-theorem vcBinary_ptr_ptr_gt {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .gt (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
-      match Sem.applyBinary cfg tags m .gt (.ptr b1 o1) t1 (.ptr b2 o2) t2 with
+theorem vcBinary_ptr_ptr_gt {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .gt (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
+      match Sem.applyBinary cfg tags m .gt (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
   have hne : (BinOp.gt == .eq || BinOp.gt == .ne) = false := rfl
   cases t1.intKind? <;> cases t2.intKind? <;> simp only [hne, Bool.and_false] <;> rfl
 
-theorem vcBinary_ptr_ptr_sub {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .sub (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
-      match Sem.applyBinary cfg tags m .sub (.ptr b1 o1) t1 (.ptr b2 o2) t2 with
+theorem vcBinary_ptr_ptr_sub {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .sub (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
+      match Sem.applyBinary cfg tags m .sub (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
@@ -695,22 +657,22 @@ theorem vcBinary_int {cfg tags m op k1 k2} {v1 : BitVec k1.bits} {v2 : BitVec k2
       ((vcIntBinOp op k1 v1 k2 v2).fst ∧
         K (vcIntBinOp op k1 v1 k2 v2).snd.fst (vcIntBinOp op k1 v1 k2 v2).snd.snd) := rfl
 
-theorem coerceCallArgs_memcpy {m : Mem} {bd bs : BlockId} {od os_ : Int64}
+theorem coerceCallArgs_memcpy {m : Mem} {bd bs : BlockId} {od os_ : Int64} {rd rs : Option PtrOrigin}
     {t1 t2 t3 : CTy} {k : IntKind} {bv : BitVec k.bits} :
     Sem.coerceCallArgs m [.ptr .void, .ptr (.const_ .void), .int .u64] false
-        [(Val.ptr bd od, t1), (Val.ptr bs os_, t2), (Val.int k bv, t3)] =
-      some [.ptr bd od, .ptr bs os_,
+        [(Val.ptr bd od rd, t1), (Val.ptr bs os_ rs, t2), (Val.int k bv, t3)] =
+      some [.ptr bd od rd, .ptr bs os_ rs,
         .int .u64 (BitVec.ofInt IntKind.u64.bits (if k.signed then bv.toInt else (bv.toNat : Int)))] := by
   unfold Sem.coerceCallArgs
-  change (do let _ ← guard (([(Val.ptr bd od, t1), (Val.ptr bs os_, t2), (Val.int k bv, t3)]).length == 3)
-             let a0 ← Sem.castVal m (.ptr .void) (.ptr bd od)
-             let a1 ← Sem.castVal m (.ptr (.const_ .void)) (.ptr bs os_)
+  change (do let _ ← guard (([(Val.ptr bd od rd, t1), (Val.ptr bs os_ rs, t2), (Val.int k bv, t3)]).length == 3)
+             let a0 ← Sem.castVal m (.ptr .void) (.ptr bd od rd)
+             let a1 ← Sem.castVal m (.ptr (.const_ .void)) (.ptr bs os_ rs)
              let a2 ← Sem.castVal m (.int .u64) (.int k bv)
              pure [a0, a1, a2]) = _
-  have hc0 : Sem.castVal m (.ptr .void) (.ptr bd od) = some (.ptr bd od) :=
-    castVal_ptr_ptr m .void bd od
-  have hc1 : Sem.castVal m (.ptr (.const_ .void)) (.ptr bs os_) = some (.ptr bs os_) :=
-    castVal_ptr_ptr m (.const_ .void) bs os_
+  have hc0 : Sem.castVal m (.ptr .void) (.ptr bd od rd) = some (.ptr bd od rd) :=
+    castVal_ptr_ptr m .void bd od rd
+  have hc1 : Sem.castVal m (.ptr (.const_ .void)) (.ptr bs os_ rs) = some (.ptr bs os_ rs) :=
+    castVal_ptr_ptr m (.const_ .void) bs os_ rs
   have hc2 : Sem.castVal m (.int .u64) (.int k bv) =
       some (.int .u64 (BitVec.ofInt IntKind.u64.bits (if k.signed then bv.toInt else (bv.toNat : Int)))) :=
     castVal_int m .u64 k bv
