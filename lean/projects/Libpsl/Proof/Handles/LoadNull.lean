@@ -1,4 +1,5 @@
 import Libpsl
+import Libpsl.Proof.InitBuiltin
 import VCGen.Call
 import SepLogic
 
@@ -69,9 +70,9 @@ theorem initialized_load_fp_null_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     Safe p cfg ext s := by
   have linked := VCGen.Call.initProg_progOfTUs init
   apply load_fp_null_call (enter := enter)
-  · rw [linked.2.1]
+  · rw [linked.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]
     rfl
-  · rw [linked.2.2.1]
+  · rw [linked.2.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]
     rfl
 
 end Libpsl.Proof

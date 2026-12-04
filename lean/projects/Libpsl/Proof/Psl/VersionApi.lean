@@ -47,9 +47,9 @@ private theorem initVersion_definition_and_prototype
       pslTU_fn_psl_get_version.params.map (·.ty), false) := by
   have h := initProg_progOfTUs init
   constructor
-  · rw [h.2.1]
+  · rw [h.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]
     rfl
-  · rw [h.2.2.1]
+  · rw [h.2.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]
     rfl
 
 /-- The linked public version getter returns its actual terminated source literal, preserves errno,
