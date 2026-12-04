@@ -128,6 +128,20 @@ before comparing the external symbol set.
 
 For moving roadmap libraries, `oss-proof` targets **Pragmatic Systems-C / ISO C2y (WG14 N3322)** LP64 semantics rather than pedantic strict C17. The boundary between what gets patched upstream (`patches/<lib>.patch`) and what is modeled directly in LP64 operational semantics is explicit:
 
+### Trust Boundaries: Which Inputs Are Hostile
+
+A condition is patched only when an input the library must tolerate can violate it. Every input of a public function belongs to one channel, decided from the upstream header, manual or governing RFC. The channel decides whether a violated condition is a defect of the library or an obligation of its caller:
+
+| Channel | Examples | Treatment |
+| --- | --- | --- |
+| **1. Untrusted data** | Bytes from a peer, the network or a file: compressed streams, protocol frames, context-establishment and per-message tokens, names, certificates, BER/ASN.1. A file the library opens itself, configuration included, is in this channel: the model does not constrain what `read` returns. | Arbitrary. No `requires` beyond the validity of the buffer. An out-of-bounds access, a failed `assert` or an `abort` that such data can reach is a defect (Category E): patch it. |
+| **2. Caller arguments** | Handles, flags, lengths, option values, the order of calls. | The caller follows the documentation. Each restriction is a `requires` citing the header, the manual, or the upstream `assert` that states it. Not patched. |
+| **3. State the library produced** | Handles returned by its constructors; serialized state that the documentation restricts to a matching implementation and a trusted source. | An invariant of the library: the `requires` says the value was produced by the library and not modified since. Not patched. |
+| **4. Application callbacks** | Allocators, I/O and event callbacks. | They follow their documented return contract, stated once on the function-pointer type. Not patched. |
+| **5. Environment** | libc, pthread, `iconv`. | Assumptions of the model, listed in [§2](#2-what-is-trusted). |
+
+Data does not change channel by passing through an argument: a `gss_buffer_t` holding a token received from a peer (`gss_accept_sec_context`, `gss_unwrap`) is channel 1, and the same type holding an interprocess token (`gss_import_sec_context`) is channel 3. An interprocess token carries the session keys, the application must protect it in transit and hand it only to trustworthy processes (RFC 2743 §2.2.8, RFC 2744 §3.8 and §5.14), and MIT krb5 supports it only between matching implementations (`doc/appdev/gssapi.rst`, "Importing and exporting credentials"); whoever can alter it already holds the keys. `kg_ctx_internalize` is therefore not patched to validate it.
+
 ### A. Genuine Defects — Patched in `patches/<lib>.patch` Before Proving
 
 Scanned automatically before proving via [`oss-proof ub-audit`](../tools/src/ub_audit/mod.rs) (plus Clang ASan/UBSan/function-type checks):
