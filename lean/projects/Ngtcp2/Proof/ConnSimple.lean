@@ -538,7 +538,7 @@ theorem WP.eval_arrowPath_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
         refine WP.of_exprPure (m' := m) (mods' := mods)
           (es' := .ret (.rval (.ptr b (Int64.ofInt (o : Int))) pTy.decay) (.arrowF .lval f0 :: fs')) ?_ ?_
         · unfold stepExprPure
-          simp only [hlkP, readPlace_scalar hskP hnomodP hreadP, Option.map]
+          simp only [hlkP, readPlace_scalar hskP hnomodP hreadP, Option.orElse, Option.map]
         · refine WP.of_exprPure (m' := m) (mods' := mods)
             (es' := .ret (.lval b (Int64.ofInt ((o + o0 : Nat) : Int)) ty0) fs') ?_ hk'
           unfold stepExprPure
@@ -597,7 +597,7 @@ theorem WP.eval_arrowPath_rval {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
     refine WP.of_exprPure (m' := m) (mods' := mods)
       (es' := .ret (.rval (.ptr b (Int64.ofInt (o : Int))) pTy.decay) (.arrowF .rval f0 :: fs)) ?_ ?_
     · unfold stepExprPure
-      simp only [hlkP, readPlace_scalar hskP hnomodP hreadP, Option.map]
+      simp only [hlkP, readPlace_scalar hskP hnomodP hreadP, Option.orElse, Option.map]
     · refine WP.of_exprPure (m' := m) (mods' := mods) (es' := .ret (.rval v fty.decay) fs) ?_ (hk hcan)
       unfold stepExprPure
       have hflInner : fieldLayout? prog.tags inner f0 = some (foff, fty) :=
@@ -774,7 +774,8 @@ theorem connAddrPath_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hpUnqual : ∃ inner, pTy.unqual = .ptr inner ∧ inner.unqual = .structTy "ngtcp2_conn")
     (hretPtr : fn.retTy.isPtr = true)
     (hbody : fn.body = .block [.returnStmt (some (.addrOf (memberChain (.arrow (.var "conn") f0) rest)))])
-    (hpath : structPath? prog.tags (.structTy "ngtcp2_conn") (f0 :: rest) = some (foff, subTy)) :
+    (hpath : structPath? prog.tags (.structTy "ngtcp2_conn") (f0 :: rest) = some (foff, subTy))
+    (hobj : subTy.unqual ≠ .void) :
     PCMBodyValid prog cfg ext n fn.name fn (connAddrPathSpec fn foff) := by
   intro args argVals g F m os env blks fs ctx k Φ _ hsPre _ hk
   rcases g with ⟨b, o⟩
@@ -788,7 +789,7 @@ theorem connAddrPath_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     simp [List.lookup]
   have hnomod : ModSet.conflicts [] bid 0 (sizeofTy prog.tags pTy) = false := rfl
   refine WP.eval_arrowPath_lval hlkP hpUnqual hnomod hsW hlim hpath ?_
-  refine WP.addrOf_lval ?_
+  refine WP.addrOf_lval hobj ?_
   have hnv : fn.retTy.isVoid = false := by
     unfold CTy.isPtr at hretPtr; unfold CTy.isVoid; cases hu : fn.retTy.unqual <;> simp [hu] at hretPtr ⊢
   have hskR : scalarKind? fn.retTy = some .ptr := by
@@ -837,7 +838,7 @@ theorem run_connSubstruct {gb sb str eb prog env m0 os0 m os args} {c : FnContra
       | cons _ tl ih => intro h; exact ih _ h
     simp [stmtOk, stmtsOk, exprOk, hmc (.arrow (.var "conn") f0) rest rfl]
   have hValid : ∀ n, PCMFnValid prog strict noExt n fn.name (connAddrPathSpec fn foff) :=
-    fnValid_of_body hf ⟨rfl, hvar.symm, rfl⟩ (fun _ => connAddrPath_body hparams hpUnqual hretPtr hbody hpathP)
+    fnValid_of_body hf ⟨rfl, hvar.symm, rfl⟩ (fun _ => connAddrPath_body hparams hpUnqual hretPtr hbody hpathP (by rw [hsubU]; intro h; cases h))
   have hsInit : PCMSt m ((connAddrPathSpec fn foff).pre (b, o) [.ptr b (Int64.ofInt (o : Int))] ∗ pemp)
       (frameHalfPCM m (writes [])) :=
     (of_frameHalf_emp m (writes [])).conseq ((psep_emp_right _).mpr.trans (psep_mono_left (fun _ he => ⟨⟨rfl, hlim⟩, he⟩)))
@@ -1121,8 +1122,7 @@ theorem run_connFwd1 {gb sb str eb prog env m0 os0 m os args} {c : FnContract Un
     (hp1Ptr : p1Ty.isPtr = true)
     (hbody1 : fn.body = .block [.returnStmt (some (.call (.var fn2.name) [.var "conn"]))])
     (hneConn : fn2.name ≠ "conn")
-    (hnotGlob : (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-                  "server_default_available_versions"] : List String).all (· != fn2.name) = true)
+    (hunshadowed : unshadowedInitialName fn2.name = true)
     (hnotEnum : allEnumNames.all (· != fn2.name) = true)
     (hp2 : prog.fnProtos fn2.name = some (S2.retTy, S2.paramTys, false))
     (hS2var : S2.variadic = false)
@@ -1138,16 +1138,17 @@ theorem run_connFwd1 {gb sb str eb prog env m0 os0 m os args} {c : FnContract Un
       PCMRetCanon fn.retTy rv ∧
       (FramePreserved m m' (writes []) → c.post prog.tags (LibGlobals os0.errnoBlk m0) () m args rv m' ())) :
     SafetyOblig prog env m0 os0 c m os args := by
-  have ⟨htags, _, _, _, _, hstat⟩ := init_prog_fields hi
+  have ⟨htags, _, _, _, _, _⟩ := init_prog_fields hi
   obtain ⟨b, o, rfl⟩ := hargPtr
   have hco : coerceCallArgs m (forward1Spec fn S2).paramTys false ([.ptr b o].map (·, .void)) = some [.ptr b o] := by
     simpa [forward1Spec, hparams1] using coerceCallArgs_ptr1 hp1Ptr (valHasCTy_ptr_of_isPtr hp1Ptr)
-  have hgenv2 : prog.globalEnv.lookup fn2.name = none := init_globalEnv_lookup_none hi hnotGlob
+  have henv2 : (prog.fnStatics fn.name ++ prog.globalEnv).lookup fn2.name = none :=
+    init_callEnv_lookup_none hi hunshadowed
   have henum2 : enumConst? prog.tags fn2.name = none := htags ▸ enumConst?_baseProg_none hnotEnum
   have hValid1 : ∀ n, PCMFnValid prog strict noExt n fn.name (forward1Spec fn S2) :=
     fnValid_of_body hf1 ⟨rfl, hvar1.symm, rfl⟩ (fun i =>
       forward1_body hparams1 hbody1 hS2var hp1Ptr hS2par hp2Ptr hretNv
-        (hretScal.imp id Or.inl) hpostCan hneConn (by rw [hstat fn.name, List.nil_append]; exact hgenv2)
+        (hretScal.imp id Or.inl) hpostCan hneConn henv2
         henum2 hp2 (hValid2 i))
   let ok : String → Bool := fun s => s == fn2.name
   have hlf : stmtOk ok fn.body = true := by
@@ -1157,8 +1158,7 @@ theorem run_connFwd1 {gb sb str eb prog env m0 os0 m os args} {c : FnContract Un
     exact beq_eq_false_iff_ne.mpr (Ne.symm hneConn)
   refine run_dag_nonvoid_empty (S := forward1Spec fn S2) ok kept hname hnotVer hretEq hretNv
     (hretScal.imp id Or.inl) hf1 (by simpa [forward1Spec, hparams1] using hp1) rfl rfl hco hlf hparOk
-    (hstat fn.name)
-    (fun f hf => by have := beq_iff_eq.mp hf; subst this; exact hgenv2)
+    (fun f hf => by have := beq_iff_eq.mp hf; subst this; exact henv2)
     (fun f hf => by have := beq_iff_eq.mp hf; subst this; exact henum2)
     (fun f hf => by have heq : f = fn2.name := beq_iff_eq.mp hf; rw [heq]; exact @hTerm2)
     hValid1 hsInit hpreOS hPost
@@ -1198,8 +1198,7 @@ private theorem run_connSubstructFwd {gb sb str eb prog env m0 os0 m os args} {c
     (hparams1 : fn.params = [⟨"conn", p1Ty⟩]) (hp1Ptr : p1Ty.isPtr = true)
     (hbody1 : fn.body = .block [.returnStmt (some (.call (.var fn2.name) [.var "conn"]))])
     (hneConn : fn2.name ≠ "conn")
-    (hnotGlob : (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-                  "server_default_available_versions"] : List String).all (· != fn2.name) = true)
+    (hunshadowed : unshadowedInitialName fn2.name = true)
     (hnotEnum : allEnumNames.all (· != fn2.name) = true)
     (hf2 : prog.fns fn2.name = some fn2)
     (hp2 : prog.fnProtos fn2.name = some (fn2.retTy, [p2Ty], false))
@@ -1221,7 +1220,7 @@ private theorem run_connSubstructFwd {gb sb str eb prog env m0 os0 m os args} {c
   have hnv : fn.retTy.isVoid = false := by
     unfold CTy.isPtr at hretPtr; unfold CTy.isVoid; cases hu : fn.retTy.unqual <;> simp [hu] at hretPtr ⊢
   have hValid2 : ∀ n, PCMFnValid prog strict noExt n fn2.name (connAddrPathSpec fn2 foff) :=
-    fnValid_of_body hf2 ⟨rfl, hvar2.symm, rfl⟩ (fun _ => connAddrPath_body hparams2 hp2Unqual hret2Ptr hbody2 hpathP)
+    fnValid_of_body hf2 ⟨rfl, hvar2.symm, rfl⟩ (fun _ => connAddrPath_body hparams2 hp2Unqual hret2Ptr hbody2 hpathP (by rw [hsubU]; intro h; cases h))
   have hlf2 : stmtOk (fun _ => false) fn2.body = true := by
     rw [hbody2]
     have hmc : ∀ (e : CExpr) (xs : List String), exprOk (fun _ => false) e = true →
@@ -1235,7 +1234,7 @@ private theorem run_connSubstructFwd {gb sb str eb prog env m0 os0 m os args} {c
     (of_frameHalf_emp m (writes [])).conseq ((psep_emp_right _).mpr.trans (psep_mono_left (fun _ he => ⟨⟨rfl, hlim⟩, he⟩)))
   refine run_connFwd1 (S2 := connAddrPathSpec fn2 foff) (g := (b, o)) (R := pemp)
     hi kept hname hnotVer hretEq hnv (Or.inr hretPtr) hvar1 hf1 hp1 hparams1 hp1Ptr hbody1
-    hneConn hnotGlob hnotEnum (by simpa [connAddrPathSpec, hparams2] using hp2) rfl
+    hneConn hunshadowed hnotEnum (by simpa [connAddrPathSpec, hparams2] using hp2) rfl
     (by simp [connAddrPathSpec, hparams2]) hp2Ptr
     (fun _ _ rv _ hP => by
       obtain ⟨rfl, _⟩ := hP
@@ -1265,8 +1264,7 @@ private theorem run_connReadFwd {gb sb str eb prog env m0 os0 m os args} {c : Fn
     (hparams1 : fn.params = [⟨"conn", p1Ty⟩]) (hp1Ptr : p1Ty.isPtr = true)
     (hbody1 : fn.body = .block [.returnStmt (some (.call (.var fn2.name) [.var "conn"]))])
     (hneConn : fn2.name ≠ "conn")
-    (hnotGlob : (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-                  "server_default_available_versions"] : List String).all (· != fn2.name) = true)
+    (hunshadowed : unshadowedInitialName fn2.name = true)
     (hnotEnum : allEnumNames.all (· != fn2.name) = true)
     (hf2 : prog.fns fn2.name = some fn2)
     (hp2 : prog.fnProtos fn2.name = some (fn2.retTy, [p2Ty], false))
@@ -1316,7 +1314,7 @@ private theorem run_connReadFwd {gb sb str eb prog env m0 os0 m os args} {c : Fn
     hsPts.conseq (psep_mono_left (psep_pure_intro_left ⟨rfl, hlim⟩ (Entails.refl _)))
   refine run_connFwd1 (S2 := connReadPathSpec prog.tags fn2 foff fty) (g := (b, o, v)) (R := pemp)
     hi kept hname hnotVer hretEq hnv hretScal hvar1 hf1 hp1 hparams1 hp1Ptr hbody1
-    hneConn hnotGlob hnotEnum (by simpa [connReadPathSpec, hparams2] using hp2) rfl
+    hneConn hunshadowed hnotEnum (by simpa [connReadPathSpec, hparams2] using hp2) rfl
     (by simp [connReadPathSpec, hparams2]) hp2Ptr
     (fun _ _ rv _ hP => by obtain ⟨_, _, _, _, ⟨⟨_, hrc⟩, _⟩, _⟩ := hP; exact hret2Eq ▸ hrc)
     hValid2 (calleeTerminates_connLeaf hf2 hlf2) ⟨b, _, rfl⟩ hsInit trivial ?_
@@ -1446,7 +1444,7 @@ private theorem conn_substruct_calls {gb sb str eb prog env m0 os0 m os args} {c
       rfl ⟨_, rfl, rfl⟩ rfl hsp rfl
       (by rcases args with _ | ⟨p, _ | _⟩; exact hpre.elim; exact ⟨p, rfl, hpre⟩; exact hpre.elim) (fun _ _ _ h => h)
 
-private theorem conn_read_calls {gb sb str eb prog env m0 os0 m os args} {c : FnContract Unit}
+private theorem conn_transport_read_calls {gb sb str eb prog env m0 os0 m os args} {c : FnContract Unit}
     (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0))
     (kept : GlobalsKept os0.errnoBlk m0 m)
     (hc : c = Conn.ngtcp2_conn_loss_detection_expiry_contract ∨
@@ -1455,20 +1453,11 @@ private theorem conn_read_calls {gb sb str eb prog env m0 os0 m os args} {c : Fn
           c = Conn.ngtcp2_conn_get_negotiated_version_contract ∨
           c = Conn.ngtcp2_conn_get_negotiated_version2_contract ∨
           c = Conn.ngtcp2_conn_get_max_tx_udp_payload_size_contract ∨
-          c = Conn.ngtcp2_conn_get_max_tx_udp_payload_size2_contract ∨
-          c = Conn.ngtcp2_conn_get_tls_native_handle_contract ∨
-          c = Conn.ngtcp2_conn_get_tls_native_handle2_contract ∨
-          c = Conn.ngtcp2_conn_get_tls_error_contract ∨
-          c = Conn.ngtcp2_conn_get_tls_error2_contract ∨
-          c = Conn.ngtcp2_conn_get_tls_alert_contract ∨
-          c = Conn.ngtcp2_conn_get_tls_alert2_contract ∨
-          c = Conn.ngtcp2_conn_is_server_contract ∨
-          c = Conn.ngtcp2_conn_is_server2_contract ∨
-          c = Conn.ngtcp2_conn_get_timestamp_contract)
+          c = Conn.ngtcp2_conn_get_max_tx_udp_payload_size2_contract)
     (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
     SafetyOblig prog env m0 os0 c m os args := by
-  have ⟨htags, hfns, hprotos, _, _, _⟩ := init_prog_fields hi
-  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  have ⟨_, hfns, hprotos, _, _, _⟩ := init_prog_fields hi
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- ngtcp2_conn_loss_detection_expiry
     obtain ⟨foff, hsp⟩ := sp_cstat_ldt
     exact run_connReadPath (fn := Conn.sourceTU_fn_ngtcp2_conn_loss_detection_expiry) hi kept rfl (by decide) rfl rfl rfl (Or.inl rfl) rfl
@@ -1517,6 +1506,23 @@ private theorem conn_read_calls {gb sb str eb prog env m0 os0 m os args} {c : Fn
       (hfns ▸ lookup_conn_fn (by decide) rfl) (hprotos ▸ lookup_conn_proto (by decide) rfl)
       rfl ⟨_, rfl, rfl⟩ rfl hsp
       (by rcases args with _ | ⟨p, _ | _⟩; exact hpre.elim; exact ⟨p, rfl, hpre⟩; exact hpre.elim) (fun _ _ _ _ _ _ _ _ hrc => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial)
+
+private theorem conn_state_read_calls {gb sb str eb prog env m0 os0 m os args} {c : FnContract Unit}
+    (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    (kept : GlobalsKept os0.errnoBlk m0 m)
+    (hc : c = Conn.ngtcp2_conn_get_tls_native_handle_contract ∨
+          c = Conn.ngtcp2_conn_get_tls_native_handle2_contract ∨
+          c = Conn.ngtcp2_conn_get_tls_error_contract ∨
+          c = Conn.ngtcp2_conn_get_tls_error2_contract ∨
+          c = Conn.ngtcp2_conn_get_tls_alert_contract ∨
+          c = Conn.ngtcp2_conn_get_tls_alert2_contract ∨
+          c = Conn.ngtcp2_conn_is_server_contract ∨
+          c = Conn.ngtcp2_conn_is_server2_contract ∨
+          c = Conn.ngtcp2_conn_get_timestamp_contract)
+    (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
+    SafetyOblig prog env m0 os0 c m os args := by
+  have ⟨htags, hfns, hprotos, _, _, _⟩ := init_prog_fields hi
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- ngtcp2_conn_get_tls_native_handle
     obtain ⟨foff, hsp⟩ := sp_crypto_tls_native_handle
     exact run_connReadFwd (fn := Conn.sourceTU_fn_ngtcp2_conn_get_tls_native_handle) (fn2 := Conn.sourceTU_fn_ngtcp2_conn_get_tls_native_handle2) hi kept rfl (by decide) rfl (Or.inr rfl) rfl rfl rfl rfl rfl
@@ -1599,7 +1605,7 @@ private theorem conn_flag_state_calls {gb sb str eb prog env m0 os0 m os args} {
           c = Conn.ngtcp2_conn_after_retry2_contract)
     (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
     SafetyOblig prog env m0 os0 c m os args := by
-  have ⟨htags, hfns, hprotos, _, _, hstat⟩ := init_prog_fields hi
+  have ⟨htags, hfns, hprotos, _, _, _⟩ := init_prog_fields hi
   have runState : ∀ {args' : List Val} {fn : FnDef} {enumName : String} {ev : Int},
       c.fnName = fn.name → c.fnName ≠ "ngtcp2_version" → c.retTy = fn.retTy → fn.retTy = .int .i32 →
       fn.variadic = false →
@@ -1608,8 +1614,7 @@ private theorem conn_flag_state_calls {gb sb str eb prog env m0 os0 m os args} {
       fn.params = [⟨"conn", .ptr (.const_ (.typedef "ngtcp2_conn" (.structTy "ngtcp2_conn")))⟩] →
       fn.body = .block [.returnStmt (some (.binary .eq (.arrow (.var "conn") "state") (.var enumName)))] →
       enumName ≠ "conn" →
-      (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-        "server_default_available_versions"] : List String).all (· != enumName) = true →
+      unshadowedInitialName enumName = true →
       enumConst? baseProg.tags enumName = some ev →
       (∃ p, args' = [p] ∧ StructValid prog.tags m p "ngtcp2_conn") →
       (∀ p rv m', PCMRetCanon fn.retTy rv → c.post prog.tags (LibGlobals os0.errnoBlk m0) () m [p] rv m' ()) →
@@ -1625,7 +1630,7 @@ private theorem conn_flag_state_calls {gb sb str eb prog env m0 os0 m os args} {
     have hlf : stmtOk (fun _ => false) fn.body = true := by rw [hbd]; rfl
     have hValid : ∀ n, PCMFnValid prog strict noExt n fn.name (connStateSpec prog.tags fn foff) :=
       fnValid_of_body hf ⟨rfl, hvar.symm, rfl⟩ (fun _ => connStateEqEnum_body hpar ⟨_, rfl, rfl⟩ hri hbd hne
-        (by rw [hstat fn.name, List.nil_append]; exact init_globalEnv_lookup_none hi hng)
+        (init_callEnv_lookup_none hi hng)
         (htags ▸ hev) (htags ▸ hsp))
     have hsPts : PCMSt m (PointsTo prog.tags b (o + foff) q8 (connFieldTy "state") v ∗ pemp) (frameHalfPCM m (writes [])) :=
       (liveBounded_to_frameHalf (allowed := writes []) (by decide) (by decide) hpts hlb).conseq (psep_emp_right _).mpr
@@ -1645,16 +1650,14 @@ private theorem conn_flag_state_calls {gb sb str eb prog env m0 os0 m os args} {
       fn.params = [⟨"conn", .ptr (.typedef "ngtcp2_conn" (.structTy "ngtcp2_conn"))⟩] →
       fn.body = .block [.returnStmt (some (.call (.var fn2.name) [.var "conn"]))] →
       fn2.name ≠ "conn" →
-      (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-        "server_default_available_versions"] : List String).all (· != fn2.name) = true →
+      unshadowedInitialName fn2.name = true →
       allEnumNames.all (· != fn2.name) = true →
       prog.fns fn2.name = some fn2 →
       prog.fnProtos fn2.name = some (fn2.retTy, [.ptr (.const_ (.typedef "ngtcp2_conn" (.structTy "ngtcp2_conn")))], false) →
       fn2.params = [⟨"conn", .ptr (.const_ (.typedef "ngtcp2_conn" (.structTy "ngtcp2_conn")))⟩] →
       fn2.body = .block [.returnStmt (some (.binary .eq (.arrow (.var "conn") "state") (.var enumName)))] →
       enumName ≠ "conn" →
-      (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-        "server_default_available_versions"] : List String).all (· != enumName) = true →
+      unshadowedInitialName enumName = true →
       enumConst? baseProg.tags enumName = some ev →
       (∃ p, args' = [p] ∧ StructValid prog.tags m p "ngtcp2_conn") →
       (∀ p rv m', PCMRetCanon fn.retTy rv → c.post prog.tags (LibGlobals os0.errnoBlk m0) () m [p] rv m' ()) →
@@ -1667,7 +1670,7 @@ private theorem conn_flag_state_calls {gb sb str eb prog env m0 os0 m os args} {
       structValid_field_pointsTo hv (htags ▸ hsp) rfl
     have hValid2 : ∀ n, PCMFnValid prog strict noExt n fn2.name (connStateSpec prog.tags fn2 foff) :=
       fnValid_of_body hf2 ⟨rfl, hvar2.symm, rfl⟩ (fun _ => connStateEqEnum_body hpar2 ⟨_, rfl, rfl⟩ hri2 hbd2 hneE
-        (by rw [hstat fn2.name, List.nil_append]; exact init_globalEnv_lookup_none hi hngE)
+        (init_callEnv_lookup_none hi hngE)
         (htags ▸ hev) (htags ▸ hsp))
     have hlf2 : stmtOk (fun _ => false) fn2.body = true := by rw [hbd2]; rfl
     have hsPts : PCMSt m (PointsTo prog.tags b (o + foff) q8 (connFieldTy "state") v ∗ pemp) (frameHalfPCM m (writes [])) :=
@@ -1725,8 +1728,7 @@ private theorem conn_flag_state_calls {gb sb str eb prog env m0 os0 m os args} {
       fn.params = [⟨"conn", .ptr (.typedef "ngtcp2_conn" (.structTy "ngtcp2_conn"))⟩] →
       fn.body = .block [.returnStmt (some (.call (.var fn2.name) [.var "conn"]))] →
       fn2.name ≠ "conn" →
-      (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-        "server_default_available_versions"] : List String).all (· != fn2.name) = true →
+      unshadowedInitialName fn2.name = true →
       allEnumNames.all (· != fn2.name) = true →
       prog.fns fn2.name = some fn2 →
       prog.fnProtos fn2.name = some (fn2.retTy, [.ptr (.const_ (.typedef "ngtcp2_conn" (.structTy "ngtcp2_conn")))], false) →
@@ -1852,7 +1854,8 @@ theorem connSimple_calls {gb sb str eb prog env m0 os0 m os args} {c : FnContrac
     SafetyOblig prog env m0 os0 c m os args := by
   rcases hc with h1 | h2 | h3
   · exact conn_substruct_calls hi kept h1 hpre
-  · exact conn_read_calls hi kept h2 hpre
+  · refine Or.elim ?_ (fun h => conn_transport_read_calls hi kept h hpre) (fun h => conn_state_read_calls hi kept h hpre)
+    simpa only [or_assoc] using h2
   · exact conn_flag_state_calls hi kept h3 hpre
 
 end Ngtcp2.Proof
