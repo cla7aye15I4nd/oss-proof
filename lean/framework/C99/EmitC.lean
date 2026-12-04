@@ -19,7 +19,7 @@ private def oct3 (b : UInt8) : String :=
 
 private def escapeByte (inStr : Bool) (b : UInt8) : String :=
   match b with
-  | 0 => "\\0"
+  | 0 => if inStr then "\\000" else "\\0"
   | 9 => "\\t"
   | 10 => "\\n"
   | 13 => "\\r"
@@ -31,9 +31,13 @@ private def escapeByte (inStr : Bool) (b : UInt8) : String :=
       String.singleton (Char.ofNat b.toNat)
     else oct3 b
 
-def emitStrLit (s : String) : String :=
-  let body := String.join (s.toUTF8.toList.map (escapeByte true))
+/-- Fixed-width octal escapes keep adjacent digits separate. Splitting adjacent
+question marks also preserves their bytes during C99 trigraph replacement. -/
+private def emitStringBytes (bytes : List UInt8) : String :=
+  let body := (String.join (bytes.map (escapeByte true))).replace "??" "?\\077"
   s!"\"{body}\""
+
+def emitStrLit (s : String) : String := emitStringBytes s.toUTF8.toList
 
 def emitSuffix : LitSuffix → String
   | .none => "" | .U => "U" | .L => "L" | .UL => "UL" | .LL => "LL" | .ULL => "ULL"
@@ -220,7 +224,7 @@ private partial def emitCommaVoid (e : CExpr) : String :=
 partial def emitExpr : CExpr → String
   | .lit v k suf rad sym? => emitIntLit v k suf rad sym?
   | .strLit s => emitStrLit s
-  | .bytesLit bs => "\"" ++ String.join (bs.map fun b => if b == 0 then "\\000" else escapeByte true b) ++ "\""
+  | .bytesLit bs => emitStringBytes bs
   | .fltLit t => t
   | .typesCompat a b => s!"__builtin_types_compatible_p({emitDecl "" a}, {emitDecl "" b})"
   | .stmtExpr b => s!"({emitStmtE b})"
