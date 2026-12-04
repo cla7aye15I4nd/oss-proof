@@ -118,11 +118,11 @@ private theorem psl_free_linkage {gb sb lb : Nat → UInt64} {eb : UInt64}
   · rw [hp.2.2.1]; rfl
   · rw [hp.2.2.1]; rfl
   · rw [hp.1]
-    simp [Sem.progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
+    simp [Sem.progOfTUs, Sem.progOfScopedTUs, Libpsl.allFiles, Libpsl.lookupFiles,
       Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
       Sem.enumConst?, Sem.enumConst?.scan, collectTagEnv]
   · rw [hp.1]
-    simp [Sem.progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
+    simp [Sem.progOfTUs, Sem.progOfScopedTUs, Libpsl.allFiles, Libpsl.lookupFiles,
       Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
       Sem.enumConst?, Sem.enumConst?.scan, collectTagEnv]
   · rw [hstVF]; simpa using hnoFree
@@ -1079,6 +1079,7 @@ private theorem psl_free_loaded_vcFn {prog : Prog} {ext : ExtHandler}
     (hlookupPF_vf : (prog.fnStatics "psl_free" ++ prog.globalEnv).lookup "vector_free" = none)
     (hlookupPF_bi : (prog.fnStatics "psl_free" ++ prog.globalEnv).lookup "builtin_psl" =
       some (bBuiltin, tyBuiltin))
+    (objectType : bindingFn? prog.fnProtos tyBuiltin = none)
     (hprotoFree : prog.fnProtos "free" = some (.void, [.ptr .void], false))
     (hprotoVF : prog.fnProtos "vector_free" = some (pslTU_fn_vector_free.retTy,
       pslTU_fn_vector_free.params.map (·.ty), false))
@@ -1134,7 +1135,7 @@ private theorem psl_free_loaded_vcFn {prog : Prog} {ext : ExtHandler}
     List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
   -- Evaluate `if (psl && psl != &builtin_psl)` -> true because `cb ≠ bBuiltin`
   vc_unfold; vc_unfold; vc_unfold; vc_unfold; vc_unfold
-  simp only [hlookupPF_bi]
+  simp only [hlookupPF_bi, addressOf, objectType, Option.getD_none]
   vc_unfold; vc_unfold; vc_unfold
   have hbeqFalse : (cb == bBuiltin) = false := beq_false_of_ne hcbNeBi
   simp only [hbeqFalse, Bool.not_false, ↓reduceIte]
@@ -1153,6 +1154,7 @@ private theorem psl_free_loaded_vcFn {prog : Prog} {ext : ExtHandler}
     castVal_ptr_eq rfl cb 0
   have hcastVFE := hcastVF
   dsimp only [vectorTy, entryPtrTy, entryTy] at hcastVFE
+  simp only [bindingFn?, Option.getD_none]
   rw [coerceCallArgs_1 hcastVFE]
   refine ⟨hvfPre, ?_⟩
   intro rv1 m1 os1 hvfPost
@@ -1337,7 +1339,7 @@ theorem psl_free_terminates_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
           rcases hpre with rfl | (⟨b, rfl, hviewB⟩ | hloaded)
           · -- Case 1: `psl = NULL`
             have hwp := Libpsl.Proof.free_static_call (cfg := strictPointerConfig) (ext := ext)
-              hpfFn hprotoPF hBiLookPF (.inl rfl) henter
+              hpfFn hprotoPF hBiLookPF (initialized_bindingFn_none init _) (.inl rfl) henter
             refine ⟨hwp.terminatesSafely, fun rv m' os' hrun => ?_⟩
             obtain ⟨rfl, hblks, rfl⟩ := hwp.post hrun
             refine ⟨herr, ⟨?_, rfl⟩, FramePreserved.of_unchanged (fun x _ => hblks x)⟩
@@ -1347,7 +1349,7 @@ theorem psl_free_terminates_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
             have hbEq : b = bBi := (hBiView b).mp (hbuiltEq ▸ hviewB)
             subst hbEq
             have hwp := Libpsl.Proof.free_static_call (cfg := strictPointerConfig) (ext := ext)
-              hpfFn hprotoPF hBiLookPF (.inr rfl) henter
+              hpfFn hprotoPF hBiLookPF (initialized_bindingFn_none init _) (.inr rfl) henter
             refine ⟨hwp.terminatesSafely, fun rv m' os' hrun => ?_⟩
             obtain ⟨rfl, hblks, rfl⟩ := hwp.post hrun
             refine ⟨herr, ⟨?_, rfl⟩, FramePreserved.of_unchanged (fun x _ => hblks x)⟩
@@ -1359,7 +1361,7 @@ theorem psl_free_terminates_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
             have hcbNeBi : cb ≠ bBi := fun heq => by
               subst heq; rw [hBiMemM] at hcbBlk; cases hcbBlk; simp [hBiKind] at hcbHeap
             have hbody := psl_free_loaded_vcFn hp.1 hfree hvfFn hlookVF_free hlookPF_free
-              hlookPF_vf hBiLookPF hprotoFree hprotoVF henumFree henumVF runtime.coreLibc
+              hlookPF_vf hBiLookPF (initialized_bindingFn_none init _) hprotoFree hprotoVF henumFree henumVF runtime.coreLibc
             have hptys : psl_free_contract.paramTys = pslTU_fn_psl_free.params.map (·.ty) := rfl
             have hsc : ∀ p ∈ pslTU_fn_psl_free.params, isScalarPlaceTy p.ty = true := by
               simp [pslTU_fn_psl_free, isScalarPlaceTy, CTy.unqual]

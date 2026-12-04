@@ -7,7 +7,8 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem C99.Proof C99.Spec VCGen VCGen.Call Libpsl.Psl Libpsl.Spec
 
 private theorem builtin_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
-    (bind : (p.fnStatics "psl_builtin" ++ p.globalEnv).lookup "builtin_psl" = some (b, ty)) :
+    (bind : (p.fnStatics "psl_builtin" ++ p.globalEnv).lookup "builtin_psl" = some (b, ty))
+    (objectType : bindingFn? p.fnProtos ty = none) :
     vcFn p strictPointerConfig (SpecEnv.empty p strictPointerConfig ext) pslTU_fn_psl_builtin
       (annotateCStmt {} pslTU_fn_psl_builtin.body) (fun _ _ args => args = [])
       (fun m os _ rv m' os' => rv = .ptr b 0 ∧ (∀ id, m'.blocks id = m.blocks id) ∧ os' = os) := by
@@ -17,7 +18,8 @@ private theorem builtin_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy
     fnEntryState, fnEntryPost, List.length_nil, List.take_zero, List.zip, List.zipWith,
     List.reverse, List.reverseAux, List.map]
   vc_unfold
-  simp [bind, SymState.exitFn]
+  simp [bind, addressOf, objectType, SymState.exitFn]
+  vc_unfold
 
 /-- The initialized getter satisfies the contract declared on the exported C
 function, including its return value, errno identity and complete caller frame. -/
@@ -34,7 +36,7 @@ theorem builtin_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
   have call : WPTerm p strictPointerConfig ext (fun rv m' os' =>
       rv = .ptr b 0 ∧ (∀ id, m'.blocks id = m.blocks id) ∧ os' = os) s := by
     apply WPTerm.callState_of_vcFn (fn := pslTU_fn_psl_builtin) found sig rfl
-      (erase_annotateCStmt {} _) _ _ _ (builtin_vc bind) _ _ rfl enter
+      (erase_annotateCStmt {} _) _ _ _ (builtin_vc bind (initialized_bindingFn_none init _)) _ _ rfl enter
     · intro param member
       cases member
     · refine Or.inr ⟨rfl, ?_⟩

@@ -451,7 +451,7 @@ theorem downcase_byte_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
         some (.ret (.rval (.ptr tblB 0) (.ptr (.const_ u8sTy))) [.indexBaseF .rval (.var "c")], _m, []) := by
       unfold stepExprPure
       simp only [List.lookup, show ("nghttp3_downcase_tbl" == "c") = false from rfl, hlook,
-        readPlace, CTy.unqual, CTy.decay, Option.map]
+        readPlace, CTy.unqual, CTy.decay, Option.map, Option.orElse]
     refine WP.of_exprPure hstepVar ?_
     refine WP.of_exprPure rfl ?_
     pcm_step
@@ -495,7 +495,7 @@ theorem downcase_byte_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
         some (.ret (.rval (.ptr tblB 0) (.ptr (.const_ strU8Ty))) [.indexBaseF .rval (.var "c")], _m, []) := by
       unfold stepExprPure
       simp only [List.lookup, show ("nghttp3_downcase_tbl" == "c") = false from rfl, hlook,
-        readPlace, CTy.unqual, CTy.decay, Option.map]
+        readPlace, CTy.unqual, CTy.decay, Option.map, Option.orElse]
     refine WP.of_exprPure hstepVar ?_
     refine WP.of_exprPure rfl ?_
     pcm_step

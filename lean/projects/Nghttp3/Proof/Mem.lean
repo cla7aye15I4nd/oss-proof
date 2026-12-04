@@ -22,5 +22,6 @@ theorem default_body (prog : Prog)
   vc_unfold
   vc_unfold
   rw [lookup]
+  rfl
 
 end Nghttp3.Proof.Mem

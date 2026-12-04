@@ -254,7 +254,7 @@ private theorem wp_stmt_andEq_u16 {prog : Prog} {cfg : PointerConfig} {ext : Ext
     rw [this, Int.toNat_natCast]; omega
   refine WP.of_det rfl ?_
   refine WP.of_exprPure rfl ?_
-  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]; rfl) ?_
+  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]) ?_
   refine WP.of_exprPure rfl ?_
   refine WP.of_exprPure rfl ?_
   refine WP.assign_op_stackSlot (bop := .bitAnd) rfl rfl hnc hsk rfl hs hbin hcast ?_
@@ -287,7 +287,7 @@ private theorem wp_stmt_andEq_u32 {prog : Prog} {cfg : PointerConfig} {ext : Ext
     rw [this, Int.toNat_natCast]; rfl
   refine WP.of_det rfl ?_
   refine WP.of_exprPure rfl ?_
-  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]; rfl) ?_
+  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]) ?_
   refine WP.of_exprPure rfl ?_
   refine WP.of_exprPure rfl ?_
   refine WP.assign_op_stackSlot (bop := .bitAnd) rfl rfl hnc hsk rfl hs hbin (castVal_uint_self_get hu rfl _) ?_
@@ -320,7 +320,7 @@ private theorem wp_stmt_andEq_u64 {prog : Prog} {cfg : PointerConfig} {ext : Ext
     rw [this, Int.toNat_natCast]; rfl
   refine WP.of_det rfl ?_
   refine WP.of_exprPure rfl ?_
-  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]; rfl) ?_
+  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]) ?_
   refine WP.of_exprPure rfl ?_
   refine WP.of_exprPure rfl ?_
   refine WP.assign_op_stackSlot (bop := .bitAnd) rfl rfl hnc hsk rfl hs hbin (castVal_uint_self_get hu rfl _) ?_

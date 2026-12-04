@@ -28,9 +28,10 @@ theorem lookup_fns_by_keys {xs rest : List TU} {x : TU} {ks : List String} {k : 
     (hsplit : Ngtcp2.contractedFiles = xs ++ x :: rest)
     (hkeys : (xs.flatMap tuFnDefs).map Prod.fst = ks)
     (hnot : ks.all (· != k) = true)
-    (hsome : (tuFnDefs x).lookup k = some fn) :
+    (hsome : (tuFnDefs x).lookup k = some fn)
+    (hstable : Linkage.Stable k := by decide) :
     baseProg.fns k = some fn := by
-  rw [baseProg_fns_eq, hsplit, List.flatMap_append, List.flatMap_cons]
+  rw [baseProg_fns_eq k hstable, hsplit, List.flatMap_append, List.flatMap_cons]
   rw [lookup_append_none (lookup_none_of_keys hkeys hnot)]
   exact lookup_append_some hsome
 
@@ -38,9 +39,10 @@ theorem lookup_protos_by_keys {xs rest : List TU} {x : TU} {ks : List String} {k
     (hsplit : Ngtcp2.contractedFiles = xs ++ x :: rest)
     (hkeys : (xs.flatMap tuProtos).map Prod.fst = ks)
     (hnot : ks.all (· != k) = true)
-    (hsome : (tuProtos x).lookup k = some sig) :
+    (hsome : (tuProtos x).lookup k = some sig)
+    (hstable : Linkage.Stable k := by decide) :
     baseProg.fnProtos k = some sig := by
-  rw [baseProg_fnProtos_eq, hsplit, List.flatMap_append, List.flatMap_cons, List.append_assoc]
+  rw [baseProg_fnProtos_eq k hstable, hsplit, List.flatMap_append, List.flatMap_cons, List.append_assoc]
   rw [lookup_append_none (lookup_none_of_keys hkeys hnot)]
   exact lookup_append_some (lookup_append_some hsome)
 
