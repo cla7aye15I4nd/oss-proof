@@ -321,7 +321,7 @@ private theorem connSet2_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
     (es' := .ret (.rval a2 p2Ty.decay) [.assignRhsF .eq b (Int64.ofInt ((o + foff : Nat) : Int)) fty]) ?_ ?_
   · unfold stepExprPure
     have hnomod : ModSet.conflicts [] bid2 0 (sizeofTy prog.tags p2Ty) = false := rfl
-    simp only [hlk2, readPlace_scalar hsk2 hnomod hread2, Option.map]
+    simp only [hlk2, readPlace_scalar hsk2 hnomod hread2, Option.orElse, Option.map]
   · refine WP.assign_pointsToAny rfl hftyNc hskF rfl (castVal_self_of_canon hskF hcan2)
       (hsW'.conseq (by pcm_cancel :
         StackSlot prog.tags bid2 p2Ty a2 ∗ StackSlot prog.tags bid1 p1Ty (.ptr b (Int64.ofInt (o : Int))) ∗
@@ -460,7 +460,7 @@ private theorem set_keep_alive_timeout_body {prog : Prog} {cfg : PointerConfig} 
           [.assignRhsF .eq b (Int64.ofInt ((o + foff : Nat) : Int)) (anonFieldTy (connFieldTy "keep_alive") "timeout")]) ?_ ?_
       · unfold stepExprPure
         have hnomod : ModSet.conflicts [] bid2 0 (sizeofTy prog.tags durTy) = false := rfl
-        simp only [hlk2, readPlace_scalar (sk := .int .u64) rfl hnomod hread2, Option.map]
+        simp only [hlk2, readPlace_scalar (sk := .int .u64) rfl hnomod hread2, Option.orElse, Option.map]
       · refine WP.assign_pointsToAny rfl rfl (sk := .int .u64) rfl rfl
           (castVal_self_of_canon (ty := anonFieldTy (connFieldTy "keep_alive") "timeout") (sk := .int .u64)
             (v := .int .u64 tv') rfl rfl)
@@ -496,7 +496,7 @@ private theorem set_keep_alive_timeout_body {prog : Prog} {cfg : PointerConfig} 
       (es' := .ret (.rval (.int .u64 tv) durTy.decay) [.binLhsF .eq (.lit 0 .i32 .none .dec none)]) ?_ ?_
     · unfold stepExprPure
       have hnomod : ModSet.conflicts [] bid2 0 (sizeofTy prog.tags durTy) = false := rfl
-      simp only [hlk2, readPlace_scalar (sk := .int .u64) rfl hnomod hreadT, Option.map]
+      simp only [hlk2, readPlace_scalar (sk := .int .u64) rfl hnomod hreadT, Option.orElse, Option.map]
     · refine WP.of_det rfl ?_
       refine WP.of_exprPure (m' := m1) (mods' := [])
         (es' := .ret (.rval (ofIntCast .i32 0) (.int .i32)) [.binRhsF .eq (.int .u64 tv) durTy.decay]) rfl ?_

@@ -1,4 +1,5 @@
 import SepLogic.PCM.WP
+import C99.Proof.InitNames
 
 /-!
 # Compositional Termination for Loop-Free Functions (`SepLogic.PCM.LoopFreeTerm`)
@@ -20,7 +21,7 @@ open Machine C99 C99.Sem
 mutual
 def exprOk (ok : String → Bool) : CExpr → Bool
   | .lit _ _ _ _ _ | .var _ | .sizeOfTy _ | .sizeOfExpr _
-  | .vaStart _ _ | .vaEnd _ => true
+  | .offsetOf _ _ | .vaStart _ _ | .vaEnd _ => true
   | .strLit s => decide (s.utf8ByteSize + 1 < ptrDiffLimit)
   | .paren e | .unary _ e | .cast _ e | .deref e | .addrOf e
   | .member e _ | .arrow e _ | .incDec _ e => exprOk ok e
@@ -29,7 +30,7 @@ def exprOk (ok : String → Bool) : CExpr → Bool
   | .cond c t f => exprOk ok c && exprOk ok t && exprOk ok f
   | .call (.var sym) args => ok sym && exprsOk ok args
   | .call _ _ | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _ | .blockE _ _ | .ifE _ _ _
-  | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ | .offsetOf _ _ => false
+  | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ => false
 
 def exprsOk (ok : String → Bool) : List CExpr → Bool
   | [] => true
@@ -101,6 +102,15 @@ def ctrlOk (ok : String → Bool) : Control → Prop
 def envOk (ok : String → Bool) (env : Env) : Prop :=
   ∀ sym, ok sym = true → env.lookup sym = none
 
+/-- A direct callee is either global or bound to a TU-local function with an allowed name. -/
+def callBindingsOK (ok : String → Bool) (env : Env) : Prop :=
+  ∀ sym, ok sym = true → env.lookup sym = none ∨
+    ∃ b target, env.lookup sym = some (b, .typedef target .void) ∧
+      target.startsWith "#" = true ∧ ok target = true
+
+private theorem envOk.bindings {ok env} (h : envOk ok env) : callBindingsOK ok env :=
+  fun g hg => Or.inl (h g hg)
+
 /-- `FrameCont ok bottom k` holds when `k` is a loop-free intra-procedural continuation stack
 resting directly on `bottom` (`.stop rt` or `.callFrame ...`), with all deferred statements
 and saved environments satisfying `ok`. -/
@@ -109,7 +119,7 @@ inductive FrameCont (ok : String → Bool) (bottom : Cont) : Cont → Prop where
   | stmts {ss : List CStmt} {rest : Cont} :
       stmtsOk ok ss = true → FrameCont ok bottom rest → FrameCont ok bottom (.stmts ss rest)
   | blockEnd {env : Env} {blks : List BlockId} {rest : Cont} :
-      envOk ok env → FrameCont ok bottom rest → FrameCont ok bottom (.blockEnd env blks rest)
+      callBindingsOK ok env → FrameCont ok bottom rest → FrameCont ok bottom (.blockEnd env blks rest)
   | switchCont {rest : Cont} :
       FrameCont ok bottom rest → FrameCont ok bottom (.switchCont rest)
   | doZero {body : CStmt} {k0 : IntKind} {s : LitSuffix} {r : LitRadix} {u : Option String} {rest : Cont} :
@@ -240,19 +250,18 @@ private theorem esOk_eval_of_framesOk {ok : String → Bool} {w : Want} {e : CEx
     | _ => exact ⟨he, hfs⟩
 
 private theorem envOk_cons {ok : String → Bool} {name : String} {bid : BlockId} {ty : CTy} {env : Env}
-    (hne : ok name = false) (henv : envOk ok env) :
-    envOk ok ((name, bid, ty) :: env) := by
+    (hne : ok name = false) (henv : callBindingsOK ok env) :
+    callBindingsOK ok ((name, bid, ty) :: env) := by
   intro sym hsym
   have hneq : (sym == name) = false := beq_false_of_ne (fun h => by subst h; rw [hne] at hsym; cases hsym)
-  simp only [List.lookup, hneq]
-  exact henv sym hsym
+  simpa only [List.lookup, hneq] using henv sym hsym
 
 private theorem envOk_pushCallParams {ok : String → Bool} {tags : TypeEnv} {base : Nat → UInt64} :
     ∀ {idx : Nat} {pvs : List (Param × Val)} {m m' : Mem} {env env' : Env} {blks blks' : List BlockId},
       (∀ pv ∈ pvs, ok pv.1.name = false) →
-      envOk ok env →
+      callBindingsOK ok env →
       pushCallParams tags m base idx pvs env blks = some (env', blks', m') →
-      envOk ok env'
+      callBindingsOK ok env'
   | _, [], _, _, _, _, _, _, _, henv, hp => by
     simp only [pushCallParams, Option.some.injEq, Prod.mk.injEq] at hp
     obtain ⟨rfl, _, _⟩ := hp; exact henv
@@ -378,9 +387,9 @@ private theorem findSwitchTarget_props {ok : String → Bool} {scrut : Int} {bod
 private theorem unwindBreak_frameCont {ok : String → Bool} {bottom : Cont} (hbot : IsFrameBottom bottom)
     {k : Cont} (hk : FrameCont ok bottom k)
     {m m' : Mem} {env env' : Env} {blks blks' : List BlockId} {k' : Cont}
-    (henv : envOk ok env)
+    (henv : callBindingsOK ok env)
     (h : unwindBreak m env blks k = some (env', blks', m', k')) :
-    FrameCont ok bottom k' ∧ envOk ok env' ∧ contWt k' < contWt k := by
+    FrameCont ok bottom k' ∧ callBindingsOK ok env' ∧ contWt k' < contWt k := by
   induction hk generalizing m env blks with
   | base =>
     cases bottom <;> simp [IsFrameBottom, unwindBreak] at hbot h
@@ -455,8 +464,13 @@ private theorem stepExprPure_eval_nonCallFn {prog : Prog} {cfg : PointerConfig} 
   | var x =>
     cases w with
     | lval =>
-      simp only [stepExprPure, Option.map_eq_some_iff, Prod.mk.injEq] at h
-      obtain ⟨⟨_, _⟩, _, rfl, _, _⟩ := h; exact ⟨by simp only [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
+      simp only [stepExprPure] at h
+      split at h
+      · cases h; exact ⟨by simp only [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨⟨_, _, _⟩, _, heq⟩ := h; cases heq
+        exact ⟨by simp only [esWt, exprWt, framesWt, frameWt]; omega, esOk_ret_cons (by simpa [framesOk, frameOk] using hfs)⟩
+      · cases h
     | rval =>
       simp only [stepExprPure] at h
       cases hl : env.lookup x with
@@ -623,14 +637,20 @@ private theorem stepExprPure_eval_nonCallFn {prog : Prog} {cfg : PointerConfig} 
           | none => rw [hw] at h; cases h
           | some m1 => rw [hw] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
         · simp [ht] at h
+  | offsetOf ty path =>
+    cases w with
+    | lval => simp [stepExprPure] at h
+    | rval =>
+      simp only [stepExprPure, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      obtain ⟨⟨_, _⟩, _, rfl, _, _⟩ := h; exact ⟨by simp only [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
   | vaArg _ _ | compoundLit _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
-  | typesCompat _ _ | asmE _ _ _ _ | fltLit _ | bytesLit _ | offsetOf _ _ =>
+  | typesCompat _ _ | asmE _ _ _ _ | fltLit _ | bytesLit _ =>
     simp [exprOk] at he
 
 private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : String → Bool}
     {env : Env} {m m' : Mem} {mods mods' : ModSet} {es es' : ExprState}
     (henum : ∀ sym, ok sym = true → enumConst? prog.tags sym = none)
-    (henv : envOk ok env) (hes : esOk ok es)
+    (henv : callBindingsOK ok env) (hes : esOk ok es)
     (h : stepExprPure prog cfg env m mods es = some (es', m', mods')) :
     esWt es' < esWt es ∧ esOk ok es' := by
   cases es with
@@ -641,9 +661,17 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
       cases f0 with
       | callFnF args =>
         obtain ⟨rfl, ⟨sym, rfl, hsym⟩, hargs, hrest⟩ := hes
-        simp only [stepExprPure, henv sym hsym, henum sym hsym, Option.map_eq_some_iff, Prod.mk.injEq] at h
-        obtain ⟨⟨rt, ps, va⟩, _, rfl, _, _⟩ := h
-        exact ⟨by simp only [esWt, exprWt]; omega, ⟨⟨sym, .fnPtr rt ps va, rfl, hsym⟩, hargs, hrest⟩⟩
+        rcases henv sym hsym with hglobal | ⟨b, target, hlocal, hmarker, htarget⟩
+        · simp only [stepExprPure, hglobal, henum sym hsym, Option.map_eq_some_iff, Prod.mk.injEq] at h
+          obtain ⟨⟨rt, ps, va⟩, _, rfl, _, _⟩ := h
+          exact ⟨by simp only [esWt, exprWt]; omega, ⟨⟨sym, .fnPtr rt ps va, rfl, hsym⟩, hargs, hrest⟩⟩
+        · have unreadable : readPlace prog.tags m mods .rval b 0 (.typedef target .void) = none := by
+            dsimp [readPlace, readVal, CTy.unqual]
+            cases mods.conflicts b 0 (sizeofTy prog.tags _) <;> rfl
+          simp only [stepExprPure, hlocal, unreadable, Option.orElse, bindingFn?, hmarker,
+            ↓reduceIte, Option.map_eq_some_iff, Prod.mk.injEq] at h
+          obtain ⟨_, ⟨_, ⟨⟨rt, ps, va⟩, _, rfl⟩, rfl⟩, rfl, _, _⟩ := h
+          exact ⟨by simp only [esWt, exprWt]; omega, ⟨⟨target, .fnPtr rt ps va, rfl, htarget⟩, hargs, hrest⟩⟩
       | _ => exact stepExprPure_eval_nonCallFn hes.1 hes.2 h
   | ret rv fs =>
     cases fs with
@@ -1020,7 +1048,7 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
     ∀ (N : Nat) (ctrl : Control) (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont),
       ctrlWt ctrl + contWt k ≤ N →
       ctrlOk ok ctrl →
-      envOk ok env →
+      callBindingsOK ok env →
       FrameCont ok bottom k →
       Safe prog cfg ext (.running ctrl env blks m os k) →
       ∃ sEnd, FrameExit bottom sEnd ∧
@@ -1602,12 +1630,12 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
 
 /-- Prove `CalleeTerminates` for an internal loop-free function `sym` whose direct callees
 `ok g = true` already satisfy `CalleeTerminates` on the real `(prog, cfg, ext)`. -/
-theorem calleeTerminates_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+theorem calleeTerminates_internal_bindings {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {sym : String} {fn : FnDef} (ok : String → Bool)
     (hfn : prog.fns sym = some fn)
     (hok : stmtOk ok fn.body = true)
     (hparams : ∀ p ∈ fn.params, ok p.name = false)
-    (hgenv : envOk ok (prog.fnStatics sym ++ prog.globalEnv))
+    (hgenv : callBindingsOK ok (prog.fnStatics sym ++ prog.globalEnv))
     (henum : ∀ g, ok g = true → enumConst? prog.tags g = none)
     (hcallees : ∀ g, ok g = true → CalleeTerminates prog cfg ext g) :
     CalleeTerminates prog cfg ext sym := by
@@ -1624,7 +1652,7 @@ theorem calleeTerminates_internal {prog : Prog} {cfg : PointerConfig} {ext : Ext
   have hstep : Step prog cfg ext s
       (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) :=
     Step.call_internal hd hfn hco hpush
-  have henvCall : envOk ok callEnv :=
+  have henvCall : callBindingsOK ok callEnv :=
     envOk_pushCallParams (fun pv hpv => hparams pv.1 (List.of_mem_zip hpv).1) hgenv hpush
   obtain ⟨sEnd, hex, hstar⟩ := frame_reaches_exit henum hcallees
     (bottom := .callFrame env blks fn.retTy fn.body fs ctx k)
@@ -1636,6 +1664,44 @@ theorem calleeTerminates_internal {prog : Prog} {cfg : PointerConfig} {ext : Ext
 
 /-- Top-level `Safe → TerminatesSafely` for any `callState` calling a loop-free function `sym`
 on the real `(prog, cfg, ext)`! -/
+theorem terminatesSafely_of_safe_call_bindings {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {s0 : RunState} {sym : String} {fn : FnDef} {fnTy : CTy}
+    {argVals : List (Val × CTy)} {env : Env} {m : Mem} {os : OSState} {rt : CTy}
+    (ok : String → Bool)
+    (hd : stepDet prog cfg s0 = some (.callFn sym fnTy argVals [] .returnVal env [] m os (.stop rt)))
+    (hfn : prog.fns sym = some fn)
+    (hok : stmtOk ok fn.body = true)
+    (hparams : ∀ p ∈ fn.params, ok p.name = false)
+    (hgenv : callBindingsOK ok (prog.fnStatics sym ++ prog.globalEnv))
+    (henum : ∀ g, ok g = true → enumConst? prog.tags g = none)
+    (hcallees : ∀ g, ok g = true → CalleeTerminates prog cfg ext g)
+    (hsafe : Safe prog cfg ext s0) :
+    TerminatesSafely prog cfg ext s0 := by
+  refine ⟨hsafe, ?_⟩
+  have hct : CalleeTerminates prog cfg ext sym :=
+    calleeTerminates_internal_bindings ok hfn hok hparams hgenv henum hcallees
+  obtain ⟨rv, mRet, osRet, hstar1⟩ := hct hd hsafe
+  have hsafe1 := safe_after_star hsafe hstar1
+  have hnone : ∀ g, (fun _ => false) g = true → CalleeTerminates prog cfg ext g := fun _ h => by cases h
+  have henum0 : ∀ g, (fun _ => false) g = true → enumConst? prog.tags g = none := fun _ h => by cases h
+  obtain ⟨sRet, hex2, hstar2⟩ := frame_reaches_exit henum0 hnone (bottom := .stop rt)
+    trivial (ctrlWt (.expr (.ret rv []) .returnVal []) + contWt (.stop rt))
+    (.expr (.ret rv []) .returnVal []) env [] mRet osRet (.stop rt)
+    (Nat.le_refl _) ⟨rfl, rfl⟩ (fun _ h => by cases h) .base hsafe1
+  obtain ⟨vFin, mFin, osFin, rfl⟩ := hex2
+  exact ⟨vFin, mFin, osFin, star_trans hstar1 hstar2⟩
+
+theorem calleeTerminates_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {sym : String} {fn : FnDef} (ok : String → Bool)
+    (hfn : prog.fns sym = some fn)
+    (hok : stmtOk ok fn.body = true)
+    (hparams : ∀ p ∈ fn.params, ok p.name = false)
+    (hgenv : envOk ok (prog.fnStatics sym ++ prog.globalEnv))
+    (henum : ∀ g, ok g = true → enumConst? prog.tags g = none)
+    (hcallees : ∀ g, ok g = true → CalleeTerminates prog cfg ext g) :
+    CalleeTerminates prog cfg ext sym :=
+  calleeTerminates_internal_bindings ok hfn hok hparams hgenv.bindings henum hcallees
+
 theorem terminatesSafely_of_safe_call {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {s0 : RunState} {sym : String} {fn : FnDef} {fnTy : CTy}
     {argVals : List (Val × CTy)} {env : Env} {m : Mem} {os : OSState} {rt : CTy}
@@ -1648,19 +1714,7 @@ theorem terminatesSafely_of_safe_call {prog : Prog} {cfg : PointerConfig} {ext :
     (henum : ∀ g, ok g = true → enumConst? prog.tags g = none)
     (hcallees : ∀ g, ok g = true → CalleeTerminates prog cfg ext g)
     (hsafe : Safe prog cfg ext s0) :
-    TerminatesSafely prog cfg ext s0 := by
-  refine ⟨hsafe, ?_⟩
-  have hct : CalleeTerminates prog cfg ext sym :=
-    calleeTerminates_internal ok hfn hok hparams hgenv henum hcallees
-  obtain ⟨rv, mRet, osRet, hstar1⟩ := hct hd hsafe
-  have hsafe1 := safe_after_star hsafe hstar1
-  have hnone : ∀ g, (fun _ => false) g = true → CalleeTerminates prog cfg ext g := fun _ h => by cases h
-  have henum0 : ∀ g, (fun _ => false) g = true → enumConst? prog.tags g = none := fun _ h => by cases h
-  obtain ⟨sRet, hex2, hstar2⟩ := frame_reaches_exit henum0 hnone (bottom := .stop rt)
-    trivial (ctrlWt (.expr (.ret rv []) .returnVal []) + contWt (.stop rt))
-    (.expr (.ret rv []) .returnVal []) env [] mRet osRet (.stop rt)
-    (Nat.le_refl _) ⟨rfl, rfl⟩ (fun _ h => by cases h) .base hsafe1
-  obtain ⟨vFin, mFin, osFin, rfl⟩ := hex2
-  exact ⟨vFin, mFin, osFin, star_trans hstar1 hstar2⟩
+    TerminatesSafely prog cfg ext s0 :=
+  terminatesSafely_of_safe_call_bindings ok hd hfn hok hparams hgenv.bindings henum hcallees hsafe
 
 end SepLogic.PCM.LoopFreeTerm

@@ -3989,7 +3989,7 @@ theorem PureExprSpec.var_readPlace {prog : Prog} {cfg : PointerConfig} {ext : Ex
   have hstep : Sem.stepExprPure prog cfg env m mods (.eval .rval (.var x) fs) =
       some (.ret (.rval rv rty) fs, m, mods) := by
     unfold Sem.stepExprPure
-    simp only [hl, hrp, Option.map_some]
+    simp only [hl, hrp, Option.orElse, Option.map_some]
   exact WPTerm.of_exprPure hstep (hcont rv rty m os mods ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩)
 
 theorem PureExprSpec.var_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -4076,7 +4076,7 @@ theorem PureLvalSpec.var {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   have hstep : Sem.stepExprPure prog cfg env m mods (.eval .lval (.var x) fs) =
       some (.ret (.lval b 0 ty) fs, m, mods) := by
     unfold Sem.stepExprPure
-    simp only [hl, Option.map_some]
+    simp only [hl]
   exact WPTerm.of_exprPure hstep (hcont b 0 ty m os mods ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩)
 
 theorem ExprSpec.strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -4483,12 +4483,12 @@ theorem ExprSpec.addrOf {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {P : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
     (hl : LvalSpec prog cfg ext Q env blks m os mods e P) :
     ExprSpec prog cfg ext Q env blks m os mods (.addrOf e)
-      (fun v ty m' os' mods' => ∃ b off lty, v = .ptr b off ∧ ty = .ptr lty ∧ P b off lty m' os' mods') := by
+      (fun v ty m' os' mods' => ∃ b off lty, v = (addressOf prog.fnProtos b off lty).1 ∧ ty = (addressOf prog.fnProtos b off lty).2 ∧ P b off lty m' os' mods') := by
   intro fs ctx cont hcont
   refine WPTerm.of_exprPure rfl ?_
   refine hl (.addrOfF :: fs) ctx cont ?_
   intro b off lty m' os' mods' hp
-  exact WPTerm.of_exprPure rfl (hcont (.ptr b off) (.ptr lty) m' os' mods' ⟨b, off, lty, rfl, rfl, hp⟩)
+  exact WPTerm.of_exprPure rfl (hcont (addressOf prog.fnProtos b off lty).1 (addressOf prog.fnProtos b off lty).2 m' os' mods' ⟨b, off, lty, rfl, rfl, hp⟩)
 
 theorem LvalSpec.deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}

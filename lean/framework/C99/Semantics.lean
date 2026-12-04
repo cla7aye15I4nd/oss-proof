@@ -1,5 +1,6 @@
 import Machine.Libc
 import C99.AST
+import Std.Data.TreeSet.Basic
 
 /-!
 # C99 LP64 Small-Step Operational Semantics (`C99.Semantics`)
@@ -32,6 +33,7 @@ structure Prog where
   fns : String → Option FnDef
   fnProtos : String → Option FnSig
   fnStatics : String → Env
+  globalFnScope : String → Env := fun _ => []
 
 abbrev ExtHandler := String → List Val → Mem → OSState → ExtOutcome → Prop
 
@@ -342,6 +344,13 @@ def enumConst? : TypeEnv → String → Option Int
     scan 0 items
   | _ :: rest, name => enumConst? rest name
 
+def bindingFn? (protos : String → Option FnSig) : CTy → Option (Val × CTy)
+  | .typedef sym .void => if sym.startsWith "#" then (protos sym).map fun (r, ps, va) => (.fnPtr sym, .fnPtr r ps va) else none
+  | _ => none
+
+def addressOf (protos : String → Option FnSig) (b : BlockId) (off : Int64) (ty : CTy) : Val × CTy :=
+  (bindingFn? protos ty).getD (.ptr b off, .ptr ty)
+
 def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) : CExpr → Option CTy
   | .paren e => exprType? tags env fnProtos e
   | .lit _ k _ _ _ => some (.int k)
@@ -351,7 +360,7 @@ def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) 
       else if t.endsWith "l" || t.endsWith "L" then .f80 else .f64))
   | .var x =>
     match env.lookup x with
-    | some (_, ty) => some ty
+    | some (_, ty) => some (((bindingFn? fnProtos ty).map Prod.snd).getD ty)
     | none => if (enumConst? tags x).isSome then some (.int .i32)
               else (fnProtos x).map fun (r, ps, v) => .fnPtr r ps v
   | .sizeOfTy _ | .sizeOfExpr _ => some (.int .u64)
@@ -655,9 +664,14 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
     ExprState → Option (ExprState × Mem × ModSet)
   | .eval w (.paren e) fs => some (.eval w e fs, m, mods)
   | .eval .rval (.lit v k _ _ _) fs => some (.ret (.rval (ofIntCast k v) (.int k)) fs, m, mods)
-  | .eval .lval (.var x) fs => (env.lookup x).map fun (b, ty) => (.ret (.lval b 0 ty) fs, m, mods)
+  | .eval .lval (.var x) fs => match env.lookup x, fs with
+    | some (b, ty), _ => some (.ret (.lval b 0 ty) fs, m, mods)
+    | none, .addrOfF :: rest => (prog.fnProtos x).map fun (r, ps, va) => (.ret (.rval (.fnPtr x) (.fnPtr r ps va)) rest, m, mods)
+    | _, _ => none
   | .eval .rval (.var x) fs => match env.lookup x with
-    | some (b, ty) => (readPlace prog.tags m mods .rval b 0 ty).map fun r => (.ret r fs, m, mods)
+    | some (b, ty) =>
+      ((readPlace prog.tags m mods .rval b 0 ty).orElse fun _ =>
+        (bindingFn? prog.fnProtos ty).map fun (v, ft) => .rval v ft).map fun r => (.ret r fs, m, mods)
     | none => match enumConst? prog.tags x with
       | some ev => some (.ret (.rval (ofIntCast .i32 ev) (.int .i32)) fs, m, mods)
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.ret (.rval (.fnPtr x) (.fnPtr r ps v)) fs, m, mods)
@@ -724,7 +738,8 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
       let (.fnPtr sym) := p | none
       return (.ret (.rval (.fnPtr sym) (.fnPtr rt ps va)) fs, m, mods)
     | _ => none
-  | .ret (.lval b off ty) (.addrOfF :: fs) => some (.ret (.rval (.ptr b off) (.ptr ty)) fs, m, mods)
+  | .ret (.lval b off ty) (.addrOfF :: fs) =>
+    let (v, ft) := addressOf prog.fnProtos b off ty; some (.ret (.rval v ft) fs, m, mods)
   | .ret (.rval p pty) (.indexBaseF w idx :: fs) => some (.eval .rval idx (.indexIdxF w p pty :: fs), m, mods)
   | .ret (.rval iv _) (.indexIdxF w p pty :: fs) => do
     let .ptr el := pty.unqual | none
@@ -1039,15 +1054,59 @@ def tuOwnGlobals (items : List TopItem) : List (Linkage × VarDecl) :=
     if d.init?.isNone && gs.zipIdx.any (fun ((_, d'), j) => d'.name == d.name && (d'.init?.isSome || j < i))
     then none else some (l, d)
 
-def progOfTUs (tus : List TU) : Prog :=
-  let items := tus.flatMap (·.items)
-  let tags := collectTagEnv items
-  let globals := tus.flatMap (tuOwnGlobals ·.items)
+def scopedFn (scope : Env) (s : String) : String :=
+  match scope.lookup s with | some (_, .typedef q .void) => q | _ => s
+
+def scopeTU (tu : TU) (scope : Env) : TU :=
+  let items := if scope.isEmpty then tu.items else tu.items.map fun
+    | .fnDef f => .fnDef { f with name := scopedFn scope f.name }
+    | .fnProto l r s ps v => .fnProto l r (scopedFn scope s) ps v
+    | item => item
+  { tu with items }
+
+def tuLinkageDecls (tu : TU) : List (String × Linkage) :=
+  tu.items.flatMap fun
+    | .fnDef f => [(f.name, f.linkage)] | .fnProto l _ n _ _ => [(n, l)]
+    | .globalDecl _ d => [(d.name, .extern_)] | .enumDecl _ _ xs => xs.map fun e => (e.1, .extern_)
+    | _ => []
+
+/-- The scope maps a file-local name to a reserved typedef of `void`; no C object has this type.
+Qualify internal function names mentioned in multiple units. The first and last declaring
+unit agree exactly when all declarations belong to one unit. -/
+def fnAliasesFromDecls (decls : List (List (String × Linkage))) : List Env :=
+  let owners := decls.zipIdx.flatMap fun (ds, i) => ds.map fun (s, _) => (s, i)
+  let external := Std.TreeSet.ofList (decls.flatten.filterMap fun (s, l) => if l == .static_ || l == .staticInline then none else some s)
+  let first := Std.TreeMap.ofList owners.reverse
+  let last := Std.TreeMap.ofList owners
+  decls.zipIdx.map fun (ds, i) => ds.filterMap fun (s, l) =>
+    if (l == .static_ || l == .staticInline) && first[s]? != last[s]? && (first[s]? != some i || external.contains s) then
+      some (s, i, .typedef s!"#{i}#{s}" .void) else none
+
+def tuFnAliases (tus : List TU) : List Env := fnAliasesFromDecls (tus.map tuLinkageDecls)
+
+def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
+  let scopes := tuFnAliases tus
+  if scopes.all List.isEmpty then none else some <| (tus.zip scopes).map fun (tu, scope) =>
+    (scopeTU tu scope, scope)
+
+def linkTUs (tus : List TU) : List TU := ((fnScopes tus).map (·.map Prod.fst)).getD tus
+
+def progOfScopedTUs (tus : List TU) (scopes : Option (List (TU × Env))) : Prog :=
+  let items := ((scopes.map (·.map Prod.fst)).getD tus).flatMap (·.items)
+  let owners := (scopes.getD []).flatMap fun (tu, scope) => tu.items.filterMap fun
+    | .fnDef f => some ((true, f.name), scope)
+    | .globalDecl l d => if l.isExternDecl then none else some ((false, d.name), scope)
+    | _ => none
   let fnDefs := items.filterMap fun | .fnDef f => some (f.name, f) | _ => none
   let protos := items.filterMap (fun
     | .fnDef f => some (f.name, (f.retTy, f.params.map (·.ty), f.variadic))
     | .fnProto _ r n ps v => some (n, (r, ps.map (·.ty), v)) | _ => none) ++ stdLibcProtos
-  { tags, globals, fns := (List.lookup · fnDefs), fnProtos := (List.lookup · protos), fnStatics := fun _ => [] }
+  { tags := collectTagEnv (tus.flatMap (·.items)), globals := tus.flatMap (tuOwnGlobals ·.items),
+    fns := (List.lookup · fnDefs), fnProtos := (List.lookup · protos),
+    fnStatics := fun s => (owners.lookup (true, s)).getD []
+    globalFnScope := fun s => (owners.lookup (false, s)).getD [] }
+
+def progOfTUs (tus : List TU) : Prog := progOfScopedTUs tus (fnScopes tus)
 
 def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
     (init : Nat → MemByte) : Option (BlockId × Mem) :=
@@ -1064,12 +1123,14 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     return (.ptr bid 0, .ptr (.const_ (.int .i8)), m', ns + 1)
   | .var x => match env.lookup x with
     | some (b, ty) =>
-      let resTy := match ty.unqual with | .array _ _ => ty.decay | _ => ty
-      some (Val.ptr b 0, resTy, m, ns)
+      let rt := if ty.unqual matches .array .. then ty.decay else ty
+      let (v, ft) := (bindingFn? prog.fnProtos ty).getD (.ptr b 0, rt); some (v, ft, m, ns)
     | none => match enumConst? prog.tags x with
       | some ev => some (ofIntCast .i32 ev, .int .i32, m, ns)
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.fnPtr x, .fnPtr r ps v, m, ns)
-  | .addrOf (.var x) => (env.lookup x).map fun (b, ty) => (.ptr b 0, .ptr ty, m, ns)
+  | .addrOf (.var x) => match env.lookup x with
+    | some (b, ty) => let (v, ft) := addressOf prog.fnProtos b 0 ty; some (v, ft, m, ns)
+    | none => (prog.fnProtos x).map fun (r, ps, va) => (.fnPtr x, .fnPtr r ps va, m, ns)
   | .sizeOfTy ty => some (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
   | .sizeOfExpr e => (exprType? prog.tags env prog.fnProtos e).map fun ty =>
     (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
@@ -1159,21 +1220,21 @@ def initProg (tus : List TU) (globBase staticBase strBase : Nat → UInt64) (err
     | (_, d) :: rest =>
       if (env.lookup d.name).isSome then initGlobs idx ns env m rest
       else do
-        let (bid, ty, m', ns') ← allocVarInit prog0 env m globBase strBase idx ns d
+        let (bid, ty, m', ns') ← allocVarInit prog0 (prog0.globalFnScope d.name ++ env) m globBase strBase idx ns d
         initGlobs (idx + 1) ns' ((d.name, bid, ty) :: env) m' rest
   let (gEnv, m1, ns1) ← initGlobs 0 0 [("errno", eBid, .int .i32)] m0 prog0.globals
-  let fnDefs := (tus.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none
+  let fnDefs := ((linkTUs tus).flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none
   let rec initStatics (idx ns : Nat) (m : Mem) (fnAcc : List (String × Env)) :
       List FnDef → Option (List (String × Env) × Mem)
     | [] => some (fnAcc, m)
     | f :: frest => do
       let ds := collectFnStatics f.body
       let (sEnv, m', idx', ns') ← ds.foldlM (fun (sE, mA, iA, nA) d => do
-        let (bid, ty, mB, nB) ← allocVarInit prog0 gEnv mA staticBase strBase iA nA d
+        let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
         return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) ([], m, idx, ns)
       initStatics idx' ns' m' ((f.name, sEnv) :: fnAcc) frest
   let (fnStaticList, m2) ← initStatics 0 ns1 m1 [] fnDefs
-  let prog := { prog0 with globalEnv := gEnv, fnStatics := fun s => (fnStaticList.lookup s).getD [] }
+  let prog := { prog0 with globalEnv := gEnv, fnStatics := fun s => (fnStaticList.lookup s).getD [] ++ prog0.fnStatics s }
   return (prog, gEnv, m2, { errnoBlk := eBid })
 
 end Sem

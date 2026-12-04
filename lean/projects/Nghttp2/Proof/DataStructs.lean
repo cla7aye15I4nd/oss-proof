@@ -2354,7 +2354,7 @@ private theorem map_clear_nonzero_body {prog : Prog} {cfg : PointerConfig} {n : 
     have h1 : exprType? prog.tags
         (("map", b1, .ptr mapTy) :: (prog.fnStatics "nghttp2_map_clear" ++ prog.globalEnv))
         prog.fnProtos (.var "map") = some (.ptr mapTy) := by
-      unfold exprType?; simp only [hlookMap]
+      unfold exprType?; simp only [hlookMap]; rfl
     have h2 : exprType? prog.tags
         (("map", b1, .ptr mapTy) :: (prog.fnStatics "nghttp2_map_clear" ++ prog.globalEnv))
         prog.fnProtos (.arrow (.var "map") "psl") = some (.ptr sizeTd) := by

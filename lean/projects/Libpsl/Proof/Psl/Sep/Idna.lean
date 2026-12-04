@@ -106,7 +106,7 @@ theorem psl_idna_toASCII_body (hL : Linked prog) (n : Nat)
   c_steps
   have hsz : sizeofTy prog.tags ((CTy.int IntKind.i8).array (some 128)) = 128 := by
     rw [sizeofTy_array, ByteTy.sizeof prog.tags ⟨rfl, rfl⟩]
-  simp only [hsz]
+  simp only [bindingFn?, Option.map_none, Option.getD_none, hsz]
   c_call [0] (⟨b, o, sn, _, .stack, 128, fun _ => none⟩ : PunyG)
     (fun _ hl => ⟨⟨_, rfl, by dsimp only [IntKind.signed, IntKind.bits]; decide, by
       have hb := hstr.fstr.bound

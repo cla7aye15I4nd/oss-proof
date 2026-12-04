@@ -162,7 +162,7 @@ set_option hygiene false in
 copied, and `labellen` is set to the room that is left. -/
 local macro "d2p_decode" : tactic =>
   `(tactic| (
-    simp only [hsz1, hsz2]
+    simp only [bindingFn?, Option.map_none, Option.getD_none, hsz1, hsz2]
     c_steps
     c_call [3] (⟨b, ol, L, _, .stack, 256, ivals⟩ : Utf8G)
       (fun _ hl => ⟨⟨_, _, rfl, by dsimp only; omega, by c_arg_norm; omega,

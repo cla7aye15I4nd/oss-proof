@@ -101,6 +101,7 @@ theorem callbackslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : Ext
   rw [ha1'] at _hSt
   have hszT : sizeofTy prog.tags callbacksTy = 160 := by simpa [sizeofTy, sizeofAux, callbacksTy] using hszC
   have halT : alignofTy prog.tags callbacksTy = 8 := by simpa [alignofTy, alignofAux, callbacksTy] using halC
+  have objectTy : ((bindingFn? prog.fnProtos callbacksTy).map Prod.snd).getD callbacksTy = callbacksTy := rfl
   have hflRST : fieldLayout? prog.tags callbacksTy "recv_settings" = some (112, tyRS) := by
     simpa [fieldLayout?, CTy.unqual, callbacksTy] using hflRS
   have hflRandT : fieldLayout? prog.tags callbacksTy "rand" = some (136, tyRand) := by
@@ -133,7 +134,7 @@ theorem callbackslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : Ext
         ((({ name := "callbacks", ty := callbacksTy } : VarDecl).name, bid, callbacksTy) ::
          ("callbacks_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_callbackslen_version" ++ prog.globalEnv))
         prog.fnProtos ((CExpr.var "callbacks").member "recv_settings").paren.paren = some tyRS := by
-      simp only [exprType?, List.lookup, beq_self_eq_true, Option.bind_some, hflRST]; rfl
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy, Option.bind_some, hflRST]; rfl
     refine WP.of_exprPure
       (es' := .ret (.rval (.int .u64 8#64) (.int .u64))
         [.binRhsF .add (.int .u64 (BitVec.ofNat 64 (112 + 0))) (.int .u64)])
@@ -159,7 +160,7 @@ theorem callbackslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : Ext
         ((({ name := "callbacks", ty := callbacksTy } : VarDecl).name, bid, callbacksTy) ::
          ("callbacks_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_callbackslen_version" ++ prog.globalEnv))
         prog.fnProtos ((CExpr.var "callbacks").member "rand").paren.paren = some tyRand := by
-      simp only [exprType?, List.lookup, beq_self_eq_true, Option.bind_some, hflRandT]; rfl
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy, Option.bind_some, hflRandT]; rfl
     refine WP.of_exprPure
       (es' := .ret (.rval (.int .u64 8#64) (.int .u64))
         [.binRhsF .add (.int .u64 (BitVec.ofNat 64 (136 + 0))) (.int .u64)])
@@ -185,7 +186,7 @@ theorem callbackslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : Ext
         ((({ name := "callbacks", ty := callbacksTy } : VarDecl).name, bid, callbacksTy) ::
          ("callbacks_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_callbackslen_version" ++ prog.globalEnv))
         prog.fnProtos ((CExpr.var "callbacks").member "recv_settings2").paren.paren = some tyRS2 := by
-      simp only [exprType?, List.lookup, beq_self_eq_true, Option.bind_some, hflRS2T]; rfl
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy, Option.bind_some, hflRS2T]; rfl
     refine WP.of_exprPure
       (es' := .ret (.rval (.int .u64 8#64) (.int .u64))
         [.binRhsF .add (.int .u64 (BitVec.ofNat 64 (144 + 0))) (.int .u64)])
@@ -209,7 +210,7 @@ theorem callbackslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : Ext
         ((({ name := "callbacks", ty := callbacksTy } : VarDecl).name, bid, callbacksTy) ::
          ("callbacks_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_callbackslen_version" ++ prog.globalEnv))
         prog.fnProtos (CExpr.var "callbacks").paren.paren = some callbacksTy := by
-      simp only [exprType?, List.lookup, beq_self_eq_true]
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy]
     refine WP.of_exprPure
       (es' := .ret (.rval (.int .u64 160#64) (.int .u64)) [])
       (by unfold stepExprPure; dsimp only; rw [htyS]; dsimp only [Option.map]; rw [hszT]) ?_

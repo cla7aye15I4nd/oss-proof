@@ -417,7 +417,7 @@ theorem wp_stmt_assign_bswap16 {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
   have hsk : scalarKind? ty = some (.int .u16) := by unfold scalarKind?; rw [hu]
   refine WP.of_det rfl ?_
   refine WP.of_exprPure rfl ?_
-  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]; rfl) ?_
+  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]) ?_
   refine WP.of_exprPure rfl ?_
   refine wp_eval_bswap16 hlook hu hto rfl hs ?_
   refine WP.assign_stackSlot rfl hnc hsk rfl (castVal_uint_self hu rfl _) hs ?_
@@ -446,7 +446,7 @@ theorem wp_stmt_assign_bswap32 {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
   have hsk : scalarKind? ty = some (.int .u32) := by unfold scalarKind?; rw [hu]
   refine WP.of_det rfl ?_
   refine WP.of_exprPure rfl ?_
-  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]; rfl) ?_
+  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]) ?_
   refine WP.of_exprPure rfl ?_
   refine wp_eval_bswap32 hlook hu rfl hs ?_
   refine WP.assign_stackSlot rfl hnc hsk rfl (castVal_uint_self hu rfl _) hs ?_
@@ -484,7 +484,7 @@ theorem wp_stmt_assign_bswap64 {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
   have hsk : scalarKind? ty = some (.int .u64) := by unfold scalarKind?; rw [hu]
   refine WP.of_det rfl ?_
   refine WP.of_exprPure rfl ?_
-  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]; rfl) ?_
+  refine WP.of_exprPure (by dsimp only [stepExprPure]; rw [hlook]) ?_
   refine WP.of_exprPure rfl ?_
   refine wp_eval_bswap64 hlook hu rfl hs ?_
   refine WP.assign_stackSlot rfl hnc hsk rfl (castVal_uint_self hu rfl _) hs ?_

@@ -264,6 +264,7 @@ private theorem init_stages {gb sb lb : Nat → UInt64} {eb : UInt64}
               dsimp only at hinit
               simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hinit
               rcases hinit with ⟨rfl, rfl, rfl, rfl⟩
+              rw [C99.Proof.linkTUs_of_noFunctionAliases allFiles_noFunctionAliases] at hs
               exact ⟨eBid, mE, env1, m1, ns1, fnStat, m2, halloc, hg, hs, rfl, rfl⟩
 
 private theorem initStatics_unchanged {staticBase strBase : Nat → UInt64}
@@ -595,8 +596,8 @@ private theorem fileTime_definition_and_prototype
       pslTU_fn_psl_builtin_file_time.params.map (·.ty), false) := by
   have h := initProg_progOfTUs init
   constructor
-  · rw [h.2.1]; rfl
-  · rw [h.2.2.1]; rfl
+  · rw [h.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
+  · rw [h.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
 
 private theorem fileTime_vcFn {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (hbind : (p.fnStatics "psl_builtin_file_time" ++ p.globalEnv).lookup
@@ -619,7 +620,7 @@ private theorem fileTime_vcFn {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : 
         annotateCStmtListAux, fnEntryState, fnEntryPost, List.length_nil,
         List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
       vc_unfold
-      simp [hbind, hblk, hread, vcVarCont, vcReadHeapPlace, vcCast, vcPureCast?,
+      simp [hbind, hblk, hread, vcVarCont, vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast, vcPureCast?,
         fileTimeTy, CTy.unqual, CTy.isVoid, CTy.intKind?, isNonAggRvalTy, ofIntCast,
         FramePreserved.refl]
       rfl
@@ -705,7 +706,7 @@ private theorem dist_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
   unfold vcVarCont
   simp only [bind]
   rw [hty]
-  simp [vcReadHeapPlace, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual]
+  simp [vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual]
 
 private theorem filename_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bind : (p.fnStatics "psl_builtin_filename" ++ p.globalEnv).lookup
@@ -724,7 +725,7 @@ private theorem filename_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CT
   unfold vcVarCont
   simp only [bind]
   rw [hty]
-  simp [vcReadHeapPlace, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual]
+  simp [vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual]
 
 private theorem sha1_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bind : (p.fnStatics "psl_builtin_sha1sum" ++ p.globalEnv).lookup
@@ -743,7 +744,7 @@ private theorem sha1_vc {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
   unfold vcVarCont
   simp only [bind]
   rw [hty]
-  simp [vcReadHeapPlace, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual]
+  simp [vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast, vcPureCast?, CTy.isVoid, CTy.intKind?, CTy.unqual]
 
 private theorem initFilename_definition_and_prototype
     {gb sb lb : Nat → UInt64} {eb : UInt64} {p : Prog} {gEnv : Env}
@@ -754,9 +755,9 @@ private theorem initFilename_definition_and_prototype
       pslTU_fn_psl_builtin_filename.params.map (·.ty), false) := by
   have h := initProg_progOfTUs init
   constructor
-  · rw [h.2.1]
+  · rw [h.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
-  · rw [h.2.2.1]
+  · rw [h.2.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
 
 /-- The initialized built-in filename getter returns the exact source global C string and
@@ -829,9 +830,9 @@ private theorem initDist_definition_and_prototype
       pslTU_fn_psl_dist_filename.params.map (·.ty), false) := by
   have h := initProg_progOfTUs init
   constructor
-  · rw [h.2.1]
+  · rw [h.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
-  · rw [h.2.2.1]
+  · rw [h.2.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
 
 /-- The linked distribution-filename getter returns the initialized empty source array.
@@ -905,9 +906,9 @@ private theorem initSha1_definition_and_prototype
       pslTU_fn_psl_builtin_sha1sum.params.map (·.ty), false) := by
   have h := initProg_progOfTUs init
   constructor
-  · rw [h.2.1]
+  · rw [h.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
-  · rw [h.2.2.1]
+  · rw [h.2.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
 
 /-- The initialized built-in SHA-1 checksum getter returns the exact source global C string and

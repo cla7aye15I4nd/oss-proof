@@ -145,8 +145,8 @@ theorem initGlobs_isSome_of_allocVarInit {prog : Prog} {base strBase : Nat → U
           exact halloc i n e mm item (by simp [hmem])
       · next hnot =>
           simp only [bind, Option.bind]
-          have hsuccess := halloc idx ns env m (link, d) (.head _)
-          cases hallocHead : allocVarInit prog env m base strBase idx ns d with
+          have hsuccess := halloc idx ns (prog.globalFnScope d.name ++ env) m (link, d) (.head _)
+          cases hallocHead : allocVarInit prog (prog.globalFnScope d.name ++ env) m base strBase idx ns d with
           | none => simp [hallocHead] at hsuccess
           | some a =>
               rcases a with ⟨bid, ty, m1, ns1⟩
@@ -692,7 +692,7 @@ theorem witness_builtin_allocVarInit {env : Env} {m : Mem} {idx ns : Nat} :
       alignofTy (progOfTUs Libpsl.allFiles).tags Libpsl.Contract.ctxTy = 8 := by
     simp [C99.memberBit, C99.alignUp,
       sizeofTy, alignofTy, sizeofAux, alignofAux, sizeofStructFields, alignofFields,
-      CTy.bitWidth?, Libpsl.Contract.ctxTy, Sem.progOfTUs,
+      CTy.bitWidth?, Libpsl.Contract.ctxTy, Sem.progOfTUs, Sem.progOfScopedTUs,
       collectTagEnv, Libpsl.allFiles, Libpsl.lookupFiles, Libpsl.Psl.pslTU,
       Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, List.lookup,
       Machine.IntKind.bits, Machine.IntKind.bytes, Machine.IntKind.align]
@@ -827,19 +827,20 @@ theorem initProg_isSome_of_stages {tus : List TU} {globBase staticBase strBase :
     (hg : initProg.initGlobs globBase strBase (progOfTUs tus) 0 0
       [("errno", eb, .int .i32)] em (progOfTUs tus).globals = some (gEnv, gm, gns))
     (hs : initProg.initStatics staticBase strBase (progOfTUs tus) gEnv 0 gns gm []
-      ((tus.flatMap (·.items)).filterMap (fun | .fnDef f => some f | _ => none)) =
+      (((linkTUs tus).flatMap (·.items)).filterMap (fun | .fnDef f => some f | _ => none)) =
         some (fnStatics, m2)) :
     (initProg tus globBase staticBase strBase errnoBase).isSome = true := by
   unfold initProg
   dsimp
   apply Option.isSome_iff_exists.mpr
   let prog0 := progOfTUs tus
-  let fnStaticList := fnStatics
-  let prog := { prog0 with globalEnv := gEnv, fnStatics := fun s => (fnStaticList.lookup s).getD [] }
+  let prog := { prog0 with
+    globalEnv := gEnv
+    fnStatics := fun s => (fnStatics.lookup s).getD [] ++ prog0.fnStatics s }
   refine ⟨(prog, gEnv, m2, { errnoBlk := eb }), ?_⟩
   simp only [he, hg, Option.bind]
   cases hstat : initProg.initStatics staticBase strBase (progOfTUs tus) gEnv 0 gns gm []
-      ((tus.flatMap (·.items)).filterMap (fun | .fnDef f => some f | _ => none)) with
+      (((linkTUs tus).flatMap (·.items)).filterMap (fun | .fnDef f => some f | _ => none)) with
   | none => simp [hstat] at hs
   | some result =>
       have hresult : result = (fnStatics, m2) := Option.some.inj (hstat.symm.trans hs)
@@ -883,6 +884,7 @@ theorem initProg_allFiles_witness :
             (fun | .fnDef f => some f | _ => none)) with
       | none => simp [hsres] at hs
       | some statics =>
-          exact initProg_isSome_of_stages he hg hsres
+          apply initProg_isSome_of_stages he hg
+          simpa only [C99.Proof.linkTUs_of_noFunctionAliases allFiles_noFunctionAliases] using hsres
 
 end Libpsl.Proof

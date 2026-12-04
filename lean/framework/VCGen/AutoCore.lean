@@ -441,7 +441,14 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
       | none =>
         simp only [hs] at h ⊢
         cases hb : baseEnv.lookup x with
-        | some p => simp only [hb] at h ⊢; exact vcReadHeapPlace_mono hk h
+        | some p =>
+          simp only [hb, vcReadBaseVar] at h ⊢
+          cases hbinding : Sem.bindingFn? prog.fnProtos p.2 with
+          | none => simp only [hbinding] at h ⊢; exact vcReadHeapPlace_mono hk h
+          | some binding =>
+            obtain ⟨v, ft⟩ := binding
+            simp only [hbinding] at h ⊢
+            exact hk v ft _ _ _ h
         | none =>
           simp only [hb] at h ⊢
           cases he : Sem.enumConst? prog.tags x with
@@ -489,7 +496,7 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
   | addrOf l =>
     unfold vcExprR at h ⊢
     exact ihL l (by simp; try omega) s mv mh _ _
-      (fun b off ty s1 mv1 mh1 h1 => hk (.ptr b off) (.ptr ty) s1 mv1 mh1 h1) h
+      (fun _ _ _ s1 mv1 mh1 h1 => hk _ _ s1 mv1 mh1 h1) h
   | deref e1 =>
     unfold vcExprR at h ⊢
     refine ihR e1 (by simp; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h

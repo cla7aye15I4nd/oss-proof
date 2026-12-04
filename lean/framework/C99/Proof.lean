@@ -4,6 +4,10 @@ import C99.Proof.CString
 import C99.Proof.WP
 import C99.Proof.Threads
 import C99.Proof.EnumLookup
+import C99.Proof.ReflectLinkage
+import C99.Proof.LinkageLookup
+import C99.Proof.LinkageIndex
+import C99.Proof.LinkageOwners
 
 /-!
 # Lemmas about the C Semantics (`C99.Proof`)

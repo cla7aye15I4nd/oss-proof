@@ -52,13 +52,12 @@ private theorem calleeTerminates_dag1 {prog : Prog} {fn : FnDef} {f2 : String}
     (hf : prog.fns fn.name = some fn)
     (hlf : stmtOk (· == f2) fn.body = true)
     (hpar : ∀ p ∈ fn.params, (p.name == f2) = false)
-    (hstat : prog.fnStatics fn.name = [])
-    (hgenv : prog.globalEnv.lookup f2 = none)
+    (henv : (prog.fnStatics fn.name ++ prog.globalEnv).lookup f2 = none)
     (henum : enumConst? prog.tags f2 = none)
     (hTerm2 : CalleeTerminates prog strict Libc.ExtStep f2) :
     CalleeTerminates prog strict Libc.ExtStep fn.name :=
   calleeTerminates_internal (· == f2) hf hlf hpar
-    (fun g hg => by rw [beq_iff_eq.mp hg, hstat, List.nil_append]; exact hgenv)
+    (fun g hg => by rw [beq_iff_eq.mp hg]; exact henv)
     (fun g hg => by rw [beq_iff_eq.mp hg]; exact henum)
     (fun g hg => by rw [beq_iff_eq.mp hg]; exact @hTerm2)
 
@@ -183,7 +182,7 @@ private theorem isBidiStream_body {prog : Prog} {cfg : PointerConfig} {ext : Ext
             have hlkP : (("stream_id", bid, i64T) :: (prog.fnStatics "ngtcp2_is_bidi_stream" ++ prog.globalEnv)).lookup "stream_id" =
                 some (bid, i64T) := by simp [List.lookup]
             have hnomod : ModSet.conflicts [] bid 0 (sizeofTy prog.tags i64T) = false := rfl
-            simp only [hlkP, readPlace_scalar (sk := .int .i64) rfl hnomod hread, Option.map]
+            simp only [hlkP, readPlace_scalar (sk := .int .i64) rfl hnomod hread, Option.orElse, Option.map]
           · have hco2 : coerceCallArgs mW bidiStreamSpec.paramTys false [(.int .i64 bv, i64T.decay)] = some [.int .i64 bv] := by
               unfold coerceCallArgs bidiStreamSpec
               simp [Conn.sourceTU_fn_bidi_stream, guard, List.mapM, List.mapM.loop,
@@ -254,7 +253,7 @@ private theorem connLocal_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
          .binLhsF .eq (memberChain (.arrow (.var "conn") "server") [])]) ?_ ?_
     · unfold stepExprPure
       have hnomod : ModSet.conflicts [] bid2 0 (sizeofTy prog.tags i64T) = false := rfl
-      simp only [hlk2, readPlace_scalar (sk := .int .i64) rfl hnomod hread2, Option.map]
+      simp only [hlk2, readPlace_scalar (sk := .int .i64) rfl hnomod hread2, Option.orElse, Option.map]
     · refine WP.of_det rfl ?_
       refine WP.of_exprPure (m' := m1) (mods' := [])
         (es' := .ret (.rval (ofIntCast .i32 1) (.int .i32))
@@ -347,7 +346,7 @@ private theorem forwardPtrI64_body {prog : Prog} {cfg : PointerConfig} {ext : Ex
       [.callArgF f2 (.fnPtr S2.retTy S2.paramTys false) [] [.var "stream_id"]]) ?_ ?_
   · unfold stepExprPure
     have hnomod : ModSet.conflicts [] bid1 0 (sizeofTy prog.tags p1Ty) = false := rfl
-    simp only [hlk1, readPlace_scalar hsk1 hnomod hread1, Option.map]
+    simp only [hlk1, readPlace_scalar hsk1 hnomod hread1, Option.orElse, Option.map]
   · refine WP.of_det rfl ?_
     have hread2 : Sem.readVal prog.tags m1 bid2 0 i64T = some a2 := PCMSt.read_stackSlot rfl hsW
     refine WP.of_exprPure (m' := m1) (mods' := [])
@@ -786,7 +785,7 @@ private theorem maxDataWriteThresh_body {prog : Prog} {cfg : PointerConfig} {ext
           [.binLhsF .le (memberChain (.arrow (.var "conn") "local") ["settings", "write_stream_data_thresh"])]) ?_ ?_
       · unfold stepExprPure
         have hnomod : ModSet.conflicts [] bidN 0 (sizeofTy prog.tags u64T) = false := rfl
-        simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.map]
+        simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.orElse, Option.map]
       · refine WP.of_det rfl ?_
         refine WP.eval_arrowPath_rval hlkC2 ⟨_, rfl, rfl⟩ rfl rfl (sk := .int .u64) rfl
           (hs2.conseq (by dsimp only [P3, dN]; pcm_cancel :
@@ -820,7 +819,7 @@ private theorem maxDataWriteThresh_body {prog : Prog} {cfg : PointerConfig} {ext
               (es' := .ret (.rval (.int .u64 diff) u64T.decay) []) ?_ ?_
             · unfold stepExprPure
               have hnomod : ModSet.conflicts [] bidN 0 (sizeofTy prog.tags u64T) = false := rfl
-              simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.map]
+              simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.orElse, Option.map]
             · have hsFree := PCMSt.free_stackSlot2 hs2
               have hcv := castVal_self_of_canon (m := m2) (ty := u64T) (sk := .int .u64) (v := .int .u64 diff) rfl rfl
               refine WP.return_val_pcm (v := .int .u64 diff) (cv := .int .u64 diff) rfl rfl hcv rfl hsFree (fun hP => ?_)
@@ -918,13 +917,13 @@ private theorem cwndLeft2_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
         (es' := .ret (.rval (.int .u64 bv2) u64T.decay) [.binLhsF .gt (.var "bytes_in_flight")]) ?_ ?_
       · unfold stepExprPure
         have hnomod : ModSet.conflicts [] bid2 0 (sizeofTy prog.tags u64T) = false := rfl
-        simp only [hlkCw, readPlace_scalar (sk := .int .u64) rfl hnomod hreadCw, Option.map]
+        simp only [hlkCw, readPlace_scalar (sk := .int .u64) rfl hnomod hreadCw, Option.orElse, Option.map]
       · refine WP.of_det rfl ?_
         refine WP.of_exprPure (m' := m3) (mods' := [])
           (es' := .ret (.rval (.int .u64 bv1) u64T.decay) [.binRhsF .gt (.int .u64 bv2) u64T.decay]) ?_ ?_
         · unfold stepExprPure
           have hnomod : ModSet.conflicts [] bid1 0 (sizeofTy prog.tags u64T) = false := rfl
-          simp only [hlkBif, readPlace_scalar (sk := .int .u64) rfl hnomod hreadBif, Option.map]
+          simp only [hlkBif, readPlace_scalar (sk := .int .u64) rfl hnomod hreadBif, Option.orElse, Option.map]
         · let cmp : BitVec 32 :=
             if cmpOrd .gt ((BitVec.ofInt 64 (bv2.toNat : Int)).toNat : Int)
                           ((BitVec.ofInt 64 (bv1.toNat : Int)).toNat : Int) then 1 else 0
@@ -936,13 +935,13 @@ private theorem cwndLeft2_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
               (es' := .ret (.rval (.int .u64 bv2) u64T.decay) [.binLhsF .sub (.var "bytes_in_flight")]) ?_ ?_
             · unfold stepExprPure
               have hnomod : ModSet.conflicts [] bid2 0 (sizeofTy prog.tags u64T) = false := rfl
-              simp only [hlkCw, readPlace_scalar (sk := .int .u64) rfl hnomod hreadCw, Option.map]
+              simp only [hlkCw, readPlace_scalar (sk := .int .u64) rfl hnomod hreadCw, Option.orElse, Option.map]
             · refine WP.of_det rfl ?_
               refine WP.of_exprPure (m' := m3) (mods' := [])
                 (es' := .ret (.rval (.int .u64 bv1) u64T.decay) [.binRhsF .sub (.int .u64 bv2) u64T.decay]) ?_ ?_
               · unfold stepExprPure
                 have hnomod : ModSet.conflicts [] bid1 0 (sizeofTy prog.tags u64T) = false := rfl
-                simp only [hlkBif, readPlace_scalar (sk := .int .u64) rfl hnomod hreadBif, Option.map]
+                simp only [hlkBif, readPlace_scalar (sk := .int .u64) rfl hnomod hreadBif, Option.orElse, Option.map]
               · let diff : BitVec 64 := BitVec.ofInt 64
                   (((BitVec.ofInt 64 (bv2.toNat : Int)).toNat : Int) - ((BitVec.ofInt 64 (bv1.toNat : Int)).toNat : Int))
                 refine WP.of_exprPure (m' := m3) (mods' := [])
@@ -1048,7 +1047,7 @@ private theorem connStreamsLeft_body {prog : Prog} {cfg : PointerConfig} {ext : 
              (.lit 1 .i32 .none .dec none))]) ?_ ?_
     · unfold stepExprPure
       have hnomod : ModSet.conflicts [] bidN 0 (sizeofTy prog.tags u64T) = false := rfl
-      simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.map]
+      simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.orElse, Option.map]
     · refine WP.of_det rfl ?_
       refine WP.eval_arrowPath_rval hlkC2 ⟨_, rfl, rfl⟩ rfl rfl hskMax
         (hs3.conseq (by pcm_cancel :
@@ -1113,7 +1112,7 @@ private theorem connStreamsLeft_body {prog : Prog} {cfg : PointerConfig} {ext : 
               [.binRhsF .sub (.int .u64 bv2) tyMax.decay, .binLhsF .add (.lit 1 .i32 .none .dec none)]) ?_ ?_
           · unfold stepExprPure
             have hnomod : ModSet.conflicts [] bidN 0 (sizeofTy prog.tags u64T) = false := rfl
-            simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.map]
+            simp only [hlkN, readPlace_scalar (sk := .int .u64) rfl hnomod hreadN, Option.orElse, Option.map]
           · let diff : BitVec 64 := BitVec.ofInt 64
               (((BitVec.ofInt 64 (bv2.toNat : Int)).toNat : Int) - ((BitVec.ofInt 64 (bvN.toNat : Int)).toNat : Int))
             have hbinSub : applyBinary cfg prog.tags m3 .sub (.int .u64 bv2) tyMax.decay (.int .u64 bvN) u64T.decay =
@@ -1162,7 +1161,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     (hty : ∀ ty a, (ty, a) ∈ c.paramTys.zip args → ValHasCTy ty a)
     (hpre : c.pre prog.tags (LibGlobals os0.errnoBlk m0) () m args) :
     SafetyOblig prog env m0 os0 c m os args := by
-  obtain ⟨htags, hfns, hprotos, _, _, hstat⟩ := init_prog_fields hi
+  obtain ⟨htags, hfns, hprotos, _, _, _⟩ := init_prog_fields hi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   have hfOrd : prog.fns "ngtcp2_ord_stream_id" = some Conv.sourceTU_fn_ngtcp2_ord_stream_id := by
     rw [hfns]; exact lookup_fns_of_prefix
@@ -1259,13 +1258,13 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     have hValid : ∀ n, PCMFnValid prog strict noExt n fn.name S :=
       fnValid_of_body hf ⟨rfl, hvar.symm, rfl⟩ (fun n => connStreamsLeft_body hpar hru hskN hskM hbd
         (htags ▸ hspN) (htags ▸ hspM)
-        (by rw [hstat fn.name, List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpOrd (hValidOrd n))
     have hsInit : PCMSt m (S.pre (b, o, v1, v2) [.ptr b (Int64.ofInt (o : Int))] ∗ pemp) (frameHalfPCM m (writes [])) :=
       hs2.conseq (psep_mono_left (psep_pure_intro_left ⟨rfl, hlim1, hlim2⟩ (Entails.refl _)))
     refine run_dag_nonvoid_empty (· == "ngtcp2_ord_stream_id") kept hnm hnvC hrt (by rw [hru]; rfl) (Or.inl (by rw [hru]; rfl))
-      hf hp rfl rfl hco hlf (by rw [hpar]; intro q hq; simp at hq; subst hq; rfl) (hstat fn.name)
-      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_globalEnv_lookup_none hi (by decide))
+      hf hp rfl rfl hco hlf (by rw [hpar]; intro q hq; simp at hq; subst hq; rfl)
+      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_callEnv_lookup_none hi (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg, htags]; exact enumConst?_baseProg_none (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg]; exact @hTermOrd)
       hValid hsInit trivial ?_
@@ -1280,8 +1279,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       fn.params = [⟨"conn", connPtrT⟩] →
       fn.body = .block [.returnStmt (some (.call (.var fn2.name) [.var "conn"]))] →
       fn2.name ≠ "conn" →
-      (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-        "server_default_available_versions"] : List String).all (· != fn2.name) = true →
+      unshadowedInitialName fn2.name = true →
       allEnumNames.all (· != fn2.name) = true →
       prog.fns fn2.name = some fn2 →
       prog.fnProtos fn2.name = some (fn2.retTy, [constConnPtrT], false) →
@@ -1309,13 +1307,13 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     have hValid2 : ∀ n, PCMFnValid prog strict noExt n fn2.name S2 :=
       fnValid_of_body hf2 ⟨rfl, hvar2.symm, rfl⟩ (fun n => connStreamsLeft_body hpar2 hru2 hskN hskM hbd2
         (htags ▸ hspN) (htags ▸ hspM)
-        (by rw [hstat fn2.name, List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpOrd (hValidOrd n))
     have hlf2 : stmtOk (· == "ngtcp2_ord_stream_id") fn2.body = true := by
       rw [hbd2]; simp only [stmtOk, stmtsOk, declOk, exprOk, exprsOk, memberChain, beq_self_eq_true, Bool.and_true]; rfl
     have hTerm2 : CalleeTerminates prog strict Libc.ExtStep fn2.name :=
       calleeTerminates_dag1 hf2 hlf2 (by rw [hpar2]; intro q hq; simp at hq; subst hq; rfl)
-        (hstat fn2.name) (init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hTermOrd
     have hsInit : PCMSt m (S2.pre (b, o, v1, v2) [.ptr b (Int64.ofInt (o : Int))] ∗ pemp) (frameHalfPCM m (writes [])) :=
       hs2.conseq (psep_mono_left (psep_pure_intro_left ⟨rfl, hlim1, hlim2⟩ (Entails.refl _)))
@@ -1329,7 +1327,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨by rw [hru, ← hru2]; exact hrc, fun _ => hpst _ rv m' (by rw [hru, ← hru2]; exact hrc)⟩
   rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · -- 1. `ngtcp2_conn_get_handshake_completed`
+  · as_aux_lemma => -- 1. `ngtcp2_conn_get_handshake_completed`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foF, foRx, foTx, hspF, hspRx, hspTx⟩ := mkHs2
     obtain ⟨b, o, vF, vRx, vTx, rfl, hlimF, hlimRx, hlimTx, hs3⟩ := extract3 hpre hspF hspRx hspTx rfl rfl rfl
@@ -1344,12 +1342,12 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     have hf2 : prog.fns "ngtcp2_conn_get_handshake_completed2" = some Conn.sourceTU_fn_ngtcp2_conn_get_handshake_completed2 := hfns ▸ lookup_conn_fn (by decide) rfl
     have hValid2 : ∀ n, PCMFnValid prog strict noExt n "ngtcp2_conn_get_handshake_completed2" S2 :=
       fnValid_of_body hf2 ⟨rfl, rfl, rfl⟩ (fun n => getHsCompleted2_body (htags ▸ hspF)
-        (by rw [hstat "ngtcp2_conn_get_handshake_completed2", List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpIn (hValidIn n))
     have hTerm2 : CalleeTerminates prog strict Libc.ExtStep "ngtcp2_conn_get_handshake_completed2" :=
       calleeTerminates_dag1 (fn := Conn.sourceTU_fn_ngtcp2_conn_get_handshake_completed2) hf2 (by decide)
         (by intro q hq; simp [Conn.sourceTU_fn_ngtcp2_conn_get_handshake_completed2] at hq; subst hq; rfl)
-        (hstat "ngtcp2_conn_get_handshake_completed2") (init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hTermIn
     have hsInit : PCMSt m (S2.pre (b, o, vF, vRx, vTx) [.ptr b (Int64.ofInt (o : Int))] ∗ pemp) (frameHalfPCM m (writes [])) :=
       hs3.conseq (psep_mono_left (psep_pure_intro_left ⟨rfl, hlimF, hlimRx, hlimTx⟩ (Entails.refl _)))
@@ -1364,7 +1362,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 2. `ngtcp2_conn_get_handshake_completed2`
+  · as_aux_lemma => -- 2. `ngtcp2_conn_get_handshake_completed2`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foF, foRx, foTx, hspF, hspRx, hspTx⟩ := mkHs2
     obtain ⟨b, o, vF, vRx, vTx, rfl, hlimF, hlimRx, hlimTx, hs3⟩ := extract3 hpre hspF hspRx hspTx rfl rfl rfl
@@ -1379,7 +1377,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     have hf2 : prog.fns "ngtcp2_conn_get_handshake_completed2" = some Conn.sourceTU_fn_ngtcp2_conn_get_handshake_completed2 := hfns ▸ lookup_conn_fn (by decide) rfl
     have hValid2 : ∀ n, PCMFnValid prog strict noExt n "ngtcp2_conn_get_handshake_completed2" S2 :=
       fnValid_of_body hf2 ⟨rfl, rfl, rfl⟩ (fun n => getHsCompleted2_body (htags ▸ hspF)
-        (by rw [hstat "ngtcp2_conn_get_handshake_completed2", List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpIn (hValidIn n))
     have hco : coerceCallArgs m S2.paramTys false ([.ptr b (Int64.ofInt (o : Int))].map (·, .void)) =
         some [.ptr b (Int64.ofInt (o : Int))] := by
@@ -1390,15 +1388,14 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     refine run_dag_nonvoid_empty (· == "conn_is_tls_handshake_completed") kept rfl (by decide) rfl rfl (Or.inl rfl)
       hf2 (hprotos ▸ lookup_conn_proto (by decide) rfl) rfl rfl hco (by decide)
       (by intro q hq; simp [Conn.sourceTU_fn_ngtcp2_conn_get_handshake_completed2] at hq; subst hq; rfl)
-      (hstat "ngtcp2_conn_get_handshake_completed2")
-      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_globalEnv_lookup_none hi (by decide))
+      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_callEnv_lookup_none hi (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg, htags]; exact enumConst?_baseProg_none (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg]; exact @hTermIn)
       hValid2 hsInit trivial ?_
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 3. `ngtcp2_conn_get_max_data_left`
+  · as_aux_lemma => -- 3. `ngtcp2_conn_get_max_data_left`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foMax, hspMax⟩ := sp_tx_max_offset; obtain ⟨foOff, hspOff⟩ := sp_tx_offset
     obtain ⟨b, o, v1, v2, rfl, hlim1, hlim2, hs2⟩ := extract2 hpre hspMax hspOff rfl rfl
@@ -1420,7 +1417,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 4. `ngtcp2_conn_get_max_data_left2`
+  · as_aux_lemma => -- 4. `ngtcp2_conn_get_max_data_left2`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foMax, hspMax⟩ := sp_tx_max_offset; obtain ⟨foOff, hspOff⟩ := sp_tx_offset
     obtain ⟨b, o, v1, v2, rfl, hlim1, hlim2, hs2⟩ := extract2 hpre hspMax hspOff rfl rfl
@@ -1440,7 +1437,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 5. `ngtcp2_conn_get_max_data_left_write_thresh`
+  · as_aux_lemma => -- 5. `ngtcp2_conn_get_max_data_left_write_thresh`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foMax, hspMax⟩ := sp_tx_max_offset; obtain ⟨foOff, hspOff⟩ := sp_tx_offset
     obtain ⟨foTh, hspTh⟩ := sp_local_settings_write_thresh
@@ -1463,7 +1460,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 6. `ngtcp2_conn_get_streams_bidi_left`
+  · as_aux_lemma => -- 6. `ngtcp2_conn_get_streams_bidi_left`
     obtain ⟨foN, hspN⟩ := structPath_tx_bidi_next; obtain ⟨foM, hspM⟩ := structPath_tx_bidi_max
     exact runStreamsFwd (fn := Conn.sourceTU_fn_ngtcp2_conn_get_streams_bidi_left)
       (fn2 := Conn.sourceTU_fn_ngtcp2_conn_get_streams_bidi_left2) (sub := "bidi")
@@ -1474,7 +1471,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       rfl rfl rfl rfl rfl rfl hspN hspM
       (by rcases args with _ | ⟨p, _ | _⟩; exact hpre.elim; exact ⟨p, rfl, hpre⟩; exact hpre.elim)
       (fun _ _ _ hrc => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial)
-  · -- 7. `ngtcp2_conn_get_streams_bidi_left2`
+  · as_aux_lemma => -- 7. `ngtcp2_conn_get_streams_bidi_left2`
     obtain ⟨foN, hspN⟩ := structPath_tx_bidi_next; obtain ⟨foM, hspM⟩ := structPath_tx_bidi_max
     exact runStreams2 (fn := Conn.sourceTU_fn_ngtcp2_conn_get_streams_bidi_left2) (sub := "bidi")
       rfl (by decide) rfl rfl rfl
@@ -1482,7 +1479,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       rfl rfl rfl rfl rfl rfl hspN hspM
       (by rcases args with _ | ⟨p, _ | _⟩; exact hpre.elim; exact ⟨p, rfl, hpre⟩; exact hpre.elim)
       (fun _ _ _ hrc => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial)
-  · -- 8. `ngtcp2_conn_get_streams_uni_left`
+  · as_aux_lemma => -- 8. `ngtcp2_conn_get_streams_uni_left`
     obtain ⟨foN, hspN⟩ := structPath_tx_uni_next; obtain ⟨foM, hspM⟩ := structPath_tx_uni_max
     exact runStreamsFwd (fn := Conn.sourceTU_fn_ngtcp2_conn_get_streams_uni_left)
       (fn2 := Conn.sourceTU_fn_ngtcp2_conn_get_streams_uni_left2) (sub := "uni")
@@ -1493,7 +1490,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       rfl rfl rfl rfl rfl rfl hspN hspM
       (by rcases args with _ | ⟨p, _ | _⟩; exact hpre.elim; exact ⟨p, rfl, hpre⟩; exact hpre.elim)
       (fun _ _ _ hrc => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial)
-  · -- 9. `ngtcp2_conn_get_streams_uni_left2`
+  · as_aux_lemma => -- 9. `ngtcp2_conn_get_streams_uni_left2`
     obtain ⟨foN, hspN⟩ := structPath_tx_uni_next; obtain ⟨foM, hspM⟩ := structPath_tx_uni_max
     exact runStreams2 (fn := Conn.sourceTU_fn_ngtcp2_conn_get_streams_uni_left2) (sub := "uni")
       rfl (by decide) rfl rfl rfl
@@ -1501,7 +1498,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       rfl rfl rfl rfl rfl rfl hspN hspM
       (by rcases args with _ | ⟨p, _ | _⟩; exact hpre.elim; exact ⟨p, rfl, hpre⟩; exact hpre.elim)
       (fun _ _ _ hrc => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial)
-  · -- 10. `ngtcp2_conn_get_cwnd_left`
+  · as_aux_lemma => -- 10. `ngtcp2_conn_get_cwnd_left`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foBif, hspBif⟩ := sp_cstat_bif; obtain ⟨foCwnd, hspCwnd⟩ := sp_cstat_cwnd
     obtain ⟨b, o, v1, v2, rfl, hlim1, hlim2, hs2⟩ := extract2 hpre hspBif hspCwnd rfl rfl
@@ -1523,7 +1520,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 11. `ngtcp2_conn_get_cwnd_left2`
+  · as_aux_lemma => -- 11. `ngtcp2_conn_get_cwnd_left2`
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     obtain ⟨foBif, hspBif⟩ := sp_cstat_bif; obtain ⟨foCwnd, hspCwnd⟩ := sp_cstat_cwnd
     obtain ⟨b, o, v1, v2, rfl, hlim1, hlim2, hs2⟩ := extract2 hpre hspBif hspCwnd rfl rfl
@@ -1543,7 +1540,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 12. `ngtcp2_conn_is_local_stream` -> `ngtcp2_conn_is_local_stream2` -> `conn_local_stream`
+  · as_aux_lemma => -- 12. `ngtcp2_conn_is_local_stream` -> `ngtcp2_conn_is_local_stream2` -> `conn_local_stream`
     have ⟨p, a2, hargs⟩ : ∃ p a2, args = [p, a2] := by
       rcases args with _ | ⟨p, _ | ⟨a2, _ | _⟩⟩ <;> simp [Conn.ngtcp2_conn_is_local_stream_contract,
         Conn.sourceTU_fn_ngtcp2_conn_is_local_stream] at hlen
@@ -1577,19 +1574,19 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       fnValid_of_body hf2 ⟨rfl, rfl, rfl⟩ (fun n => forwardPtrI64_body rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ _ _ hP => by obtain ⟨_, _, _, _, ⟨hrc, _⟩, _⟩ := hP; exact hrc)
         (by decide) (by decide)
-        (by rw [hstat _, List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpIn (hValidIn n) hpreExt)
     have hTerm2 : CalleeTerminates prog strict Libc.ExtStep "ngtcp2_conn_is_local_stream2" :=
       calleeTerminates_dag1 (fn := Conn.sourceTU_fn_ngtcp2_conn_is_local_stream2) hf2 (by decide)
         (by intro q hq; simp [Conn.sourceTU_fn_ngtcp2_conn_is_local_stream2] at hq; rcases hq with rfl | rfl <;> rfl)
-        (hstat "ngtcp2_conn_is_local_stream2") (init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hTermIn
     have hf1 : prog.fns "ngtcp2_conn_is_local_stream" = some Conn.sourceTU_fn_ngtcp2_conn_is_local_stream := hfns ▸ lookup_conn_fn (by decide) rfl
     have hValid1 : ∀ n, PCMFnValid prog strict noExt n "ngtcp2_conn_is_local_stream" S1 :=
       fnValid_of_body hf1 ⟨rfl, rfl, rfl⟩ (fun n => forwardPtrI64_body rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ _ _ hP => by obtain ⟨_, _, _, _, ⟨hrc, _⟩, _⟩ := hP; exact hrc)
         (by decide) (by decide)
-        (by rw [hstat _, List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hp2 (hValid2 n) hpreExt)
     have hco : coerceCallArgs m S1.paramTys false ([.ptr b (Int64.ofInt (o : Int)), .int .i64 bv2].map (·, .void)) =
         some [.ptr b (Int64.ofInt (o : Int)), .int .i64 bv2] := by
@@ -1604,15 +1601,14 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     refine run_dag_nonvoid_empty (· == "ngtcp2_conn_is_local_stream2") kept rfl (by decide) rfl rfl (Or.inl rfl)
       hf1 (hprotos ▸ lookup_conn_proto (by decide) rfl) rfl rfl hco (by decide)
       (by intro q hq; simp [Conn.sourceTU_fn_ngtcp2_conn_is_local_stream] at hq; rcases hq with rfl | rfl <;> rfl)
-      (hstat "ngtcp2_conn_is_local_stream")
-      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_globalEnv_lookup_none hi (by decide))
+      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_callEnv_lookup_none hi (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg, htags]; exact enumConst?_baseProg_none (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg]; exact @hTerm2)
       hValid1 hsInit trivial ?_
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 13. `ngtcp2_conn_is_local_stream2` -> `conn_local_stream`
+  · as_aux_lemma => -- 13. `ngtcp2_conn_is_local_stream2` -> `conn_local_stream`
     have ⟨p, a2, hargs⟩ : ∃ p a2, args = [p, a2] := by
       rcases args with _ | ⟨p, _ | ⟨a2, _ | _⟩⟩ <;> simp [Conn.ngtcp2_conn_is_local_stream2_contract,
         Conn.sourceTU_fn_ngtcp2_conn_is_local_stream2] at hlen
@@ -1643,7 +1639,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
       fnValid_of_body hf2 ⟨rfl, rfl, rfl⟩ (fun n => forwardPtrI64_body rfl rfl rfl rfl rfl rfl rfl
         (fun _ _ _ _ hP => by obtain ⟨_, _, _, _, ⟨hrc, _⟩, _⟩ := hP; exact hrc)
         (by decide) (by decide)
-        (by rw [hstat _, List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpIn (hValidIn n) hpreExt)
     have hco : coerceCallArgs m S2.paramTys false ([.ptr b (Int64.ofInt (o : Int)), .int .i64 bv2].map (·, .void)) =
         some [.ptr b (Int64.ofInt (o : Int)), .int .i64 bv2] := by
@@ -1658,15 +1654,14 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     refine run_dag_nonvoid_empty (· == "conn_local_stream") kept rfl (by decide) rfl rfl (Or.inl rfl)
       hf2 (hprotos ▸ lookup_conn_proto (by decide) rfl) rfl rfl hco (by decide)
       (by intro q hq; simp [Conn.sourceTU_fn_ngtcp2_conn_is_local_stream2] at hq; rcases hq with rfl | rfl <;> rfl)
-      (hstat "ngtcp2_conn_is_local_stream2")
-      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_globalEnv_lookup_none hi (by decide))
+      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_callEnv_lookup_none hi (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg, htags]; exact enumConst?_baseProg_none (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg]; exact @hTermIn)
       hValid2 hsInit trivial ?_
     intro rv _ _ hsPost _
     obtain ⟨hrc, _⟩ := (hsPost.drop_right).elim_pure_left
     exact ⟨hrc, fun _ => by obtain ⟨_, rfl⟩ := valHasCTy_of_retCanon (Or.inr rfl) hrc; trivial⟩
-  · -- 14. `ngtcp2_is_bidi_stream` -> `bidi_stream`
+  · as_aux_lemma => -- 14. `ngtcp2_is_bidi_stream` -> `bidi_stream`
     obtain ⟨a, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
     have htyA : ValHasCTy i64T a := hty i64T a (by change (i64T, a) ∈ [(i64T, a)]; simp)
     obtain ⟨bv, rfl⟩ := htyA
@@ -1680,7 +1675,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     have hf1 : prog.fns "ngtcp2_is_bidi_stream" = some Conn.sourceTU_fn_ngtcp2_is_bidi_stream := hfns ▸ lookup_conn_fn (by decide) rfl
     have hValid1 : ∀ n, PCMFnValid prog strict noExt n "ngtcp2_is_bidi_stream" S :=
       fnValid_of_body hf1 ⟨rfl, rfl, rfl⟩ (fun n => isBidiStream_body
-        (by rw [hstat "ngtcp2_is_bidi_stream", List.nil_append]; exact init_globalEnv_lookup_none hi (by decide))
+        (init_callEnv_lookup_none hi (by decide))
         (htags ▸ enumConst?_baseProg_none (by decide)) hpIn (hValidIn n))
     have hco : coerceCallArgs m S.paramTys false [(.int .i64 bv, .void)] = some [.int .i64 bv] := by
       change coerceCallArgs m [i64T] false [(.int .i64 bv, .void)] = some [.int .i64 bv]
@@ -1692,8 +1687,7 @@ theorem connDag_calls {gb sb str eb prog env m0 os0}
     refine run_dag_nonvoid_empty (· == "bidi_stream") kept rfl (by decide) rfl rfl (Or.inl rfl)
       hf1 (hprotos ▸ lookup_conn_proto (by decide) rfl) rfl rfl hco (by decide)
       (by intro q hq; simp [Conn.sourceTU_fn_ngtcp2_is_bidi_stream] at hq; subst hq; rfl)
-      (hstat "ngtcp2_is_bidi_stream")
-      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_globalEnv_lookup_none hi (by decide))
+      (fun g hg => by rw [beq_iff_eq.mp hg]; exact init_callEnv_lookup_none hi (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg, htags]; exact enumConst?_baseProg_none (by decide))
       (fun g hg => by rw [beq_iff_eq.mp hg]; exact @hTermIn)
       hValid1 hsInit trivial ?_

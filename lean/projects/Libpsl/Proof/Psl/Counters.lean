@@ -13,7 +13,8 @@ set_option maxRecDepth 2000000
 /-- A null context returns `-1` without reading from memory. -/
 theorem pslSuffixCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bound : (prog.fnStatics "psl_suffix_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (b, ty)) :
+      some (b, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_count
       (annotateCStmt {} pslTU_fn_psl_suffix_count.body)
       (fun _ _ args => args = [.null])
@@ -40,7 +41,9 @@ theorem pslSuffixCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} 
       vc_unfold
       vc_unfold
       all_goals
-        simp [bound]
+        simp only [bound, addressOf, objectType, Option.getD_none]
+        vc_unfold
+        all_goals try simp
         all_goals first
           | exact FramePreserved.refl m _
           | exact ⟨by decide, FramePreserved.refl m _⟩
@@ -49,7 +52,8 @@ theorem pslSuffixCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} 
 /-- The exception counter's null path also reads no memory. -/
 theorem pslSuffixExceptionCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bound : (prog.fnStatics "psl_suffix_exception_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (b, ty)) :
+      some (b, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_exception_count
       (annotateCStmt {} pslTU_fn_psl_suffix_exception_count.body)
       (fun _ _ args => args = [.null])
@@ -77,7 +81,9 @@ theorem pslSuffixExceptionCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : 
       vc_unfold
       vc_unfold
       all_goals
-        simp [bound]
+        simp only [bound, addressOf, objectType, Option.getD_none]
+        vc_unfold
+        all_goals try simp
         all_goals first
           | exact FramePreserved.refl m _
           | exact ⟨by decide, FramePreserved.refl m _⟩
@@ -86,7 +92,8 @@ theorem pslSuffixExceptionCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : 
 /-- The wildcard counter's null path also reads no memory. -/
 theorem pslSuffixWildcardCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bound : (prog.fnStatics "psl_suffix_wildcard_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (b, ty)) :
+      some (b, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_wildcard_count
       (annotateCStmt {} pslTU_fn_psl_suffix_wildcard_count.body)
       (fun _ _ args => args = [.null])
@@ -113,7 +120,9 @@ theorem pslSuffixWildcardCount_null_vcFn (prog : Prog) {ext : ExtHandler} {b : B
       vc_unfold
       vc_unfold
       all_goals
-        simp [bound]
+        simp only [bound, addressOf, objectType, Option.getD_none]
+        vc_unfold
+        all_goals try simp
         all_goals first
           | exact FramePreserved.refl m _
           | exact ⟨by decide, FramePreserved.refl m _⟩
@@ -231,7 +240,7 @@ private theorem pslCtxLayoutFacts :
     sizeofTy (Sem.progOfTUs Libpsl.allFiles).tags Libpsl.Contract.ctxTy = 40 := by
   simp [fieldLayout?, findStructField, C99.memberBit, C99.alignUp,
     sizeofTy, alignofTy, sizeofAux, alignofAux, sizeofStructFields,
-    CTy.bitWidth?, CTy.unqual, Libpsl.Contract.ctxTy, Sem.progOfTUs,
+    CTy.bitWidth?, CTy.unqual, Libpsl.Contract.ctxTy, Sem.progOfTUs, Sem.progOfScopedTUs,
     collectTagEnv, Libpsl.allFiles, Libpsl.lookupFiles, Libpsl.Psl.pslTU,
     Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, List.lookup,
     Machine.IntKind.bits, Machine.IntKind.bytes, Machine.IntKind.align]
@@ -253,7 +262,8 @@ private theorem pslCtxLayoutFacts_of_tags {tags : TypeEnv}
 /-- The built-in branch of the suffix count reads its initialized counter global only. -/
 theorem pslSuffixCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bound : (prog.fnStatics "psl_suffix_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (b, ty)) :
+      some (b, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_count
       (annotateCStmt {} pslTU_fn_psl_suffix_count.body)
       (fun m _ args =>
@@ -277,11 +287,11 @@ theorem pslSuffixCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockI
       · rfl
       · vc_unfold
         rw [bound]
-        simp
+        simp [addressOf, objectType]
         obtain ⟨gb, blk, n, hgb, hblk, hread⟩ := hcounter
         vc_unfold
         have hbits : IntKind.i32.bits ≠ 0 := by decide
-        simp [hbits, vcVarCont, hgb, hblk, hread, vcReadHeapPlace, vcCast,
+        simp [hbits, vcVarCont, hgb, hblk, hread, vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast,
           vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?]
         constructor
         · rfl
@@ -293,7 +303,8 @@ theorem pslSuffixCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockI
 /-- The built-in branch of the exception count reads its initialized counter global only. -/
 theorem pslSuffixExceptionCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bound : (prog.fnStatics "psl_suffix_exception_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (b, ty)) :
+      some (b, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_exception_count
       (annotateCStmt {} pslTU_fn_psl_suffix_exception_count.body)
       (fun m _ args =>
@@ -318,11 +329,11 @@ theorem pslSuffixExceptionCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b
       · rfl
       · vc_unfold
         rw [bound]
-        simp
+        simp [addressOf, objectType]
         obtain ⟨gb, blk, n, hgb, hblk, hread⟩ := hcounter
         vc_unfold
         have hbits : IntKind.i32.bits ≠ 0 := by decide
-        simp [hbits, vcVarCont, hgb, hblk, hread, vcReadHeapPlace, vcCast,
+        simp [hbits, vcVarCont, hgb, hblk, hread, vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast,
           vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?]
         constructor
         · rfl
@@ -334,7 +345,8 @@ theorem pslSuffixExceptionCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b
 /-- The built-in branch of the wildcard count reads its initialized counter global only. -/
 theorem pslSuffixWildcardCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b : BlockId} {ty : CTy}
     (bound : (prog.fnStatics "psl_suffix_wildcard_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (b, ty)) :
+      some (b, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_wildcard_count
       (annotateCStmt {} pslTU_fn_psl_suffix_wildcard_count.body)
       (fun m _ args =>
@@ -359,11 +371,11 @@ theorem pslSuffixWildcardCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b 
       · rfl
       · vc_unfold
         rw [bound]
-        simp
+        simp [addressOf, objectType]
         obtain ⟨gb, blk, n, hgb, hblk, hread⟩ := hcounter
         vc_unfold
         have hbits : IntKind.i32.bits ≠ 0 := by decide
-        simp [hbits, vcVarCont, hgb, hblk, hread, vcReadHeapPlace, vcCast,
+        simp [hbits, vcVarCont, hgb, hblk, hread, vcReadBaseVar, bindingFn?, vcReadHeapPlace, vcCast,
           vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?]
         constructor
         · rfl
@@ -376,7 +388,8 @@ theorem pslSuffixWildcardCount_builtin_vcFn (prog : Prog) {ext : ExtHandler} {b 
 theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid : BlockId} {ty : CTy}
     (htags : prog.tags = (Sem.progOfTUs Libpsl.allFiles).tags)
     (bound : (prog.fnStatics "psl_suffix_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (builtinBid, ty)) :
+      some (builtinBid, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_count
       (annotateCStmt {} pslTU_fn_psl_suffix_count.body)
       (fun m _ args =>
@@ -404,7 +417,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
       · rfl
       · vc_unfold
         rw [bound]
-        simp [hneq]
+        simp [addressOf, objectType, vcBinary_ptr_ptr_eq, vcBranch_int, CTy.isPtr, CTy.unqual, hneq]
         vc_unfold
         rw [vcVarCont_some]
         simp [vcBranch, vcTruthy]
@@ -606,7 +619,7 @@ private theorem pslSuffixCount_vcFn_of_branches (prog : Prog) {ext : ExtHandler}
     (htags : prog.tags = (Sem.progOfTUs Libpsl.allFiles).tags)
     (bound : (prog.fnStatics "psl_suffix_count" ++ prog.globalEnv).lookup "builtin_psl" =
       some (builtinBid, ty))
-    :
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext)
       pslTU_fn_psl_suffix_count (annotateCStmt {} pslTU_fn_psl_suffix_count.body)
       (fun m _ args => countBodyInputPre prog m builtinBid "psl_suffix_count"
@@ -614,11 +627,11 @@ private theorem pslSuffixCount_vcFn_of_branches (prog : Prog) {ext : ExtHandler}
       (countBodyPost · · ·) := by
   intro m os args htyped hlen hpre
   rcases hpre with hnull | ⟨hbuiltin, hready⟩ | ⟨cb, hloadedArgs, hneq, hloaded⟩
-  · exact pslSuffixCount_null_vcFn (prog := prog) (ext := ext) bound m os args
+  · exact pslSuffixCount_null_vcFn (prog := prog) (ext := ext) bound objectType m os args
       htyped hlen hnull
-  · exact pslSuffixCount_builtin_vcFn (prog := prog) (ext := ext) bound m os args
+  · exact pslSuffixCount_builtin_vcFn (prog := prog) (ext := ext) bound objectType m os args
       htyped hlen ⟨hbuiltin, hready⟩
-  · exact pslSuffixCount_loaded_vcFn (prog := prog) (ext := ext) htags bound m os args
+  · exact pslSuffixCount_loaded_vcFn (prog := prog) (ext := ext) htags bound objectType m os args
       htyped hlen ⟨cb, hloadedArgs, hneq, hloaded⟩
 
 /-- Public suffix-count safety, with the typed initializer read exposed as an
@@ -651,7 +664,7 @@ theorem psl_suffix_count_api_safe_of_ready {gb sb lb : Nat → UInt64} {eb : UIn
   have hsc : ∀ p ∈ pslTU_fn_psl_suffix_count.params, isScalarPlaceTy p.ty = true := by
     simp [pslTU_fn_psl_suffix_count, isScalarPlaceTy, CTy.unqual]
   have hvc := pslSuffixCount_vcFn_of_branches (prog := prog) (ext := ext)
-    hprog.1 hbound
+    hprog.1 hbound (initialized_bindingFn_none init _)
   apply apiCallSafe_of_countVc (c := psl_suffix_count_contract)
     (fn := pslTU_fn_psl_suffix_count) (ann := annotateCStmt {} pslTU_fn_psl_suffix_count.body)
     rfl rfl rfl rfl hfn hproto hsc (erase_annotateCStmt {} _) hvc
@@ -683,7 +696,8 @@ theorem psl_suffix_count_api_safe_of_ready {gb sb lb : Nat → UInt64} {eb : UIn
 theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid : BlockId} {ty : CTy}
     (htags : prog.tags = (Sem.progOfTUs Libpsl.allFiles).tags)
     (bound : (prog.fnStatics "psl_suffix_exception_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (builtinBid, ty)) :
+      some (builtinBid, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_exception_count
       (annotateCStmt {} pslTU_fn_psl_suffix_exception_count.body)
       (fun m _ args =>
@@ -711,7 +725,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
       · rfl
       · vc_unfold
         rw [bound]
-        simp [hneq]
+        simp [addressOf, objectType, vcBinary_ptr_ptr_eq, vcBranch_int, CTy.isPtr, CTy.unqual, hneq]
         vc_unfold
         rw [vcVarCont_some]
         simp [vcBranch, vcTruthy]
@@ -824,7 +838,8 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
 theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid : BlockId} {ty : CTy}
     (htags : prog.tags = (Sem.progOfTUs Libpsl.allFiles).tags)
     (bound : (prog.fnStatics "psl_suffix_wildcard_count" ++ prog.globalEnv).lookup "builtin_psl" =
-      some (builtinBid, ty)) :
+      some (builtinBid, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext) pslTU_fn_psl_suffix_wildcard_count
       (annotateCStmt {} pslTU_fn_psl_suffix_wildcard_count.body)
       (fun m _ args =>
@@ -852,7 +867,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
       · rfl
       · vc_unfold
         rw [bound]
-        simp [hneq]
+        simp [addressOf, objectType, vcBinary_ptr_ptr_eq, vcBranch_int, CTy.isPtr, CTy.unqual, hneq]
         vc_unfold
         rw [vcVarCont_some]
         simp [vcBranch, vcTruthy]
@@ -964,7 +979,8 @@ private theorem pslSuffixExceptionCount_vcFn_of_branches (prog : Prog) {ext : Ex
     {builtinBid : BlockId} {ty : CTy}
     (htags : prog.tags = (Sem.progOfTUs Libpsl.allFiles).tags)
     (bound : (prog.fnStatics "psl_suffix_exception_count" ++ prog.globalEnv).lookup
-      "builtin_psl" = some (builtinBid, ty)) :
+      "builtin_psl" = some (builtinBid, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext)
       pslTU_fn_psl_suffix_exception_count
       (annotateCStmt {} pslTU_fn_psl_suffix_exception_count.body)
@@ -973,11 +989,11 @@ private theorem pslSuffixExceptionCount_vcFn_of_branches (prog : Prog) {ext : Ex
       (countBodyPost · · ·) := by
   intro m os args htyped hlen hpre
   rcases hpre with hnull | ⟨hbuiltin, hready⟩ | ⟨cb, hloadedArgs, hneq, hloaded⟩
-  · exact pslSuffixExceptionCount_null_vcFn (prog := prog) (ext := ext) bound m os args
+  · exact pslSuffixExceptionCount_null_vcFn (prog := prog) (ext := ext) bound objectType m os args
       htyped hlen hnull
-  · exact pslSuffixExceptionCount_builtin_vcFn (prog := prog) (ext := ext) bound m os args
+  · exact pslSuffixExceptionCount_builtin_vcFn (prog := prog) (ext := ext) bound objectType m os args
       htyped hlen ⟨hbuiltin, hready⟩
-  · exact pslSuffixExceptionCount_loaded_vcFn (prog := prog) (ext := ext) htags bound m os args
+  · exact pslSuffixExceptionCount_loaded_vcFn (prog := prog) (ext := ext) htags bound objectType m os args
       htyped hlen ⟨cb, hloadedArgs, hneq, hloaded⟩
 
 /-- Public exception-count safety after establishing its initialized counter read and
@@ -1012,7 +1028,7 @@ theorem psl_suffix_exception_count_api_safe_of_ready {gb sb lb : Nat → UInt64}
       isScalarPlaceTy p.ty = true := by
     simp [pslTU_fn_psl_suffix_exception_count, isScalarPlaceTy, CTy.unqual]
   have hvc := pslSuffixExceptionCount_vcFn_of_branches (prog := prog) (ext := ext)
-    hprog.1 hbound
+    hprog.1 hbound (initialized_bindingFn_none init _)
   apply apiCallSafe_of_countVc (c := psl_suffix_exception_count_contract)
     (fn := pslTU_fn_psl_suffix_exception_count)
     (ann := annotateCStmt {} pslTU_fn_psl_suffix_exception_count.body)
@@ -1046,7 +1062,8 @@ private theorem pslSuffixWildcardCount_vcFn_of_branches (prog : Prog) {ext : Ext
     {builtinBid : BlockId} {ty : CTy}
     (htags : prog.tags = (Sem.progOfTUs Libpsl.allFiles).tags)
     (bound : (prog.fnStatics "psl_suffix_wildcard_count" ++ prog.globalEnv).lookup
-      "builtin_psl" = some (builtinBid, ty)) :
+      "builtin_psl" = some (builtinBid, ty))
+    (objectType : bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (SpecEnv.empty prog strictPointerConfig ext)
       pslTU_fn_psl_suffix_wildcard_count
       (annotateCStmt {} pslTU_fn_psl_suffix_wildcard_count.body)
@@ -1055,11 +1072,11 @@ private theorem pslSuffixWildcardCount_vcFn_of_branches (prog : Prog) {ext : Ext
       (countBodyPost · · ·) := by
   intro m os args htyped hlen hpre
   rcases hpre with hnull | ⟨hbuiltin, hready⟩ | ⟨cb, hloadedArgs, hneq, hloaded⟩
-  · exact pslSuffixWildcardCount_null_vcFn (prog := prog) (ext := ext) bound m os args
+  · exact pslSuffixWildcardCount_null_vcFn (prog := prog) (ext := ext) bound objectType m os args
       htyped hlen hnull
-  · exact pslSuffixWildcardCount_builtin_vcFn (prog := prog) (ext := ext) bound m os args
+  · exact pslSuffixWildcardCount_builtin_vcFn (prog := prog) (ext := ext) bound objectType m os args
       htyped hlen ⟨hbuiltin, hready⟩
-  · exact pslSuffixWildcardCount_loaded_vcFn (prog := prog) (ext := ext) htags bound m os args
+  · exact pslSuffixWildcardCount_loaded_vcFn (prog := prog) (ext := ext) htags bound objectType m os args
       htyped hlen ⟨cb, hloadedArgs, hneq, hloaded⟩
 
 /-- Public wildcard-count safety after establishing its initialized counter read and
@@ -1094,7 +1111,7 @@ theorem psl_suffix_wildcard_count_api_safe_of_ready {gb sb lb : Nat → UInt64} 
       isScalarPlaceTy p.ty = true := by
     simp [pslTU_fn_psl_suffix_wildcard_count, isScalarPlaceTy, CTy.unqual]
   have hvc := pslSuffixWildcardCount_vcFn_of_branches (prog := prog) (ext := ext)
-    hprog.1 hbound
+    hprog.1 hbound (initialized_bindingFn_none init _)
   apply apiCallSafe_of_countVc (c := psl_suffix_wildcard_count_contract)
     (fn := pslTU_fn_psl_suffix_wildcard_count)
     (ann := annotateCStmt {} pslTU_fn_psl_suffix_wildcard_count.body)

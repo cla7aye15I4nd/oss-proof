@@ -714,7 +714,7 @@ theorem exprType?_congr_env {tags : TypeEnv} {e1 e2 : Env} {fnProtos : String â†
     have h := hcongr x
     simp only [Sem.exprType?]
     cases h1 : e1.lookup x <;> cases h2 : e2.lookup x <;> simp [h1, h2] at h âŠ¢
-    exact h
+    rw [h]
   | .sizeOfTy _ => rfl
   | .sizeOfExpr _ => rfl
   | .cast _ _ => rfl

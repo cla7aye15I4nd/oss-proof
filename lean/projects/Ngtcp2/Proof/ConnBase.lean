@@ -138,26 +138,68 @@ def connFnList : List (String × FnDef) := [
 
 theorem conn_tuFnDefs_eq : tuFnDefs Conn.sourceTU = connFnList := rfl
 
+/-- The connection TU includes every alias source except the log TU's byte-swap helper. -/
+private def aliasSources : List String := "__bswap_16" :: (Linkage.aliases 18).map Prod.fst
+
+private theorem coveredSources :
+    Linkage.allAliases.all (fun sc => sc.all (fun e => aliasSources.contains e.1)) = true := by decide
+
+private theorem noAliasSources {key : String} (absent : (!aliasSources.contains key) = true) :
+    Linkage.allAliases.all (fun sc => (sc.lookup key).isNone) = true := by
+  apply List.all_eq_true.mpr
+  intro sc hsc
+  apply Option.isNone_iff_eq_none.mpr
+  cases he : sc.lookup key with
+  | none => rfl
+  | some slot =>
+    obtain ⟨before, after, split, _⟩ := List.lookup_eq_some_iff.mp he
+    have covered := List.all_eq_true.mp (List.all_eq_true.mp coveredSources sc hsc)
+    have hs : aliasSources.contains key = true := covered (key, slot) (by simp [split])
+    exact False.elim (by rw [hs] at absent; contradiction)
+
+/-- Check both the source names and the prefix reserved for translation-unit targets. -/
+def stableConnName (key : String) : Bool :=
+  key.toList.head? != some '#' && !aliasSources.contains key
+
+private theorem stableConnName_sound {key : String} (h : stableConnName key = true) : Linkage.Stable key := by
+  obtain ⟨plain, absent⟩ := Bool.and_eq_true_iff.mp h
+  apply List.all_eq_true.mpr
+  intro sc hsc
+  apply Bool.and_eq_true_iff.mpr
+  refine ⟨List.all_eq_true.mp (noAliasSources absent) sc hsc, ?_⟩
+  obtain ⟨i, _, rfl⟩ := List.mem_map.mp hsc
+  apply List.all_eq_true.mpr
+  intro entry he
+  obtain ⟨name, _, rfl⟩ := List.mem_map.mp he
+  apply bne_iff_ne.mpr
+  intro eq
+  subst key
+  apply bne_iff_ne.mp plain
+  simp [String.toList_append]
+  exact Or.inl rfl
+
 theorem lookup_conn_fn {k : String} {fn : FnDef}
     (hnot : preFnKeys18.all (· != k) = true)
-    (hmem : connFnList.lookup k = some fn) :
+    (hmem : connFnList.lookup k = some fn)
+    (hstable : stableConnName k = true := by decide) :
     baseProg.fns k = some fn :=
   lookup_fns_by_keys (xs := pre18) (x := Conn.sourceTU) (rest := []) rfl preFnKeys18_eq hnot
-    (by rw [conn_tuFnDefs_eq]; exact hmem)
+    (by rw [conn_tuFnDefs_eq]; exact hmem) (stableConnName_sound hstable)
 
 theorem lookup_conn_proto {k : String} {sig : FnSig}
     (hnot : prePrKeys18.all (· != k) = true)
-    (hsome : (tuProtos Conn.sourceTU).lookup k = some sig) :
+    (hsome : (tuProtos Conn.sourceTU).lookup k = some sig)
+    (hstable : stableConnName k = true := by decide) :
     baseProg.fnProtos k = some sig :=
-  lookup_protos_by_keys (xs := pre18) (x := Conn.sourceTU) (rest := []) rfl prePrKeys18_eq hnot hsome
+  lookup_protos_by_keys (xs := pre18) (x := Conn.sourceTU) (rest := []) rfl prePrKeys18_eq hnot hsome (stableConnName_sound hstable)
 
 /-! ### Global Environment Non-Membership -/
 
 private def tuGlobNames (tu : TU) : List String :=
   (tuOwnGlobals tu.items).map (·.2.name)
 
-private theorem map_name_globals (tus : List TU) :
-    (progOfTUs tus).globals.map (·.2.name) = tus.flatMap tuGlobNames := by
+private theorem map_name_globals (tus : List TU) (scopes : Option (List (TU × Env))) :
+    (progOfScopedTUs tus scopes).globals.map (·.2.name) = tus.flatMap tuGlobNames := by
   change (tus.flatMap (fun tu => tuOwnGlobals tu.items)).map (·.2.name) = _
   rw [List.map_flatMap]; rfl
 
@@ -188,69 +230,37 @@ private theorem baseProg_global_names :
     g0, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15, g16, g17, g18,
     List.nil_append, List.cons_append]
 
-private theorem initGlobs_lookup_none {gb str : Nat → UInt64} {p : Prog} {k : String} :
-    ∀ {gi ns : Nat} {env0 env' : Env} {m0 m' : Mem} {ns' : Nat} {gs : List (Linkage × VarDecl)},
-      env0.lookup k = none →
-      (gs.map (·.2.name)).all (· != k) = true →
-      initProg.initGlobs gb str p gi ns env0 m0 gs = some (env', m', ns') →
-      env'.lookup k = none
-  | _, _, env0, env', m0, m', ns', [], h0, _, h => by
-    unfold initProg.initGlobs at h
-    injection h with hpair
-    obtain ⟨rfl, _, _⟩ := Prod.mk.inj hpair
-    exact h0
-  | gi, ns, env0, env', m0, m', ns', (_, d) :: rest, h0, hall, h => by
-    simp only [List.map_cons, List.all_cons, Bool.and_eq_true, bne_iff_ne] at hall
-    unfold initProg.initGlobs at h
-    by_cases hdup : (env0.lookup d.name).isSome = true
-    · simp only [hdup, ↓reduceIte] at h
-      exact initGlobs_lookup_none h0 hall.2 h
-    · simp only [hdup, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at h
-      cases ha : allocVarInit p env0 m0 gb str gi ns d with
-      | none => simp [ha] at h
-      | some res =>
-        rcases res with ⟨bid, ty, m1, ns1⟩
-        simp only [ha] at h
-        have h1 : ((d.name, bid, ty) :: env0).lookup k = none := by
-          simp only [List.lookup, beq_eq_false_iff_ne.mpr (Ne.symm hall.1)]
-          exact h0
-        exact initGlobs_lookup_none h1 hall.2 h
+private abbrev initialObjectNames := ["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
+  "server_default_available_versions"]
 
 theorem init_globalEnv_lookup_none {gb sb str eb prog env m0 os0} {k : String}
     (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0))
-    (hk : (["errno", "version", "mem_default", "pmtud_default_probes", "null_blk",
-            "server_default_available_versions"] : List String).all (· != k) = true) :
+    (hk : initialObjectNames.all (· != k) = true) :
     prog.globalEnv.lookup k = none := by
-  have ⟨_, _, _, hgenv, _, _⟩ := init_prog_fields hi
-  rw [hgenv]
-  unfold initProg at hi
-  simp only [bind, Option.bind] at hi
-  cases herrno : allocChecked Mem.empty 4 4 .rw .global eb (fun _ => .byte 0) with
-  | none => simp [herrno] at hi
-  | some p0 =>
-    rcases p0 with ⟨eBid, mE⟩
-    simp only [herrno] at hi
-    cases hglobs : initProg.initGlobs gb str (progOfTUs Ngtcp2.contractedFiles) 0 0
-        [("errno", eBid, .int .i32)] mE (progOfTUs Ngtcp2.contractedFiles).globals with
-    | none => simp [hglobs] at hi
-    | some g =>
-      rcases g with ⟨gEnv, m1, ns1⟩
-      simp only [hglobs] at hi
-      split at hi
-      · cases hi
-      · rename_i st _
-        rcases st with ⟨fnStaticList, m2⟩
-        simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hi
-        obtain ⟨_, rfl, _, _⟩ := hi
-        simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, bne_iff_ne] at hk
-        have h0 : ([("errno", eBid, CTy.int .i32)] : Env).lookup k = none := by
-          simp only [List.lookup, beq_eq_false_iff_ne.mpr (Ne.symm hk.1)]
-        have hall : ((progOfTUs Ngtcp2.contractedFiles).globals.map (·.2.name)).all (· != k) = true := by
-          change (baseProg.globals.map (·.2.name)).all (· != k) = true
-          rw [baseProg_global_names]
-          simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, bne_iff_ne]
-          exact hk.2
-        exact initGlobs_lookup_none h0 hall hglobs
+  obtain ⟨he, hg⟩ := Bool.and_eq_true_iff.mp hk
+  apply initProg_globalEnv_lookup_none hi (Ne.symm (bne_iff_ne.mp he))
+  rw [Linkage.prog_checked]
+  have hnames : (baseProg.globals.map (·.2.name)).all (· != k) = true := by
+    rw [baseProg_global_names]
+    exact hg
+  simpa only [List.all_map, Function.comp_def] using hnames
+
+/-- A name with neither an initialized global object nor a translation-unit binding. -/
+def unshadowedInitialName (k : String) : Bool :=
+  initialObjectNames.all (· != k) && !aliasSources.contains k
+
+theorem init_callEnv_lookup_none {gb sb str eb prog env m0 os0} {fn k : String}
+    (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0))
+    (hk : unshadowedInitialName k = true) :
+    (prog.fnStatics fn ++ prog.globalEnv).lookup k = none := by
+  obtain ⟨hn, ha⟩ := Bool.and_eq_true_iff.mp hk
+  have hs := fnStatics_lookup_none_of_scopes (files := Ngtcp2.contractedFiles) (name := k) (fn := fn) (by
+    rw [Linkage.scopes_checked]
+    exact noAliasSources ha)
+  rw [Linkage.prog_checked] at hs
+  obtain ⟨_, _, _, _, _, hstat⟩ := init_prog_fields hi
+  rw [List.lookup_append, hstat, hs, init_globalEnv_lookup_none hi hn]
+  rfl
 
 /-! ### Computable Enum Constant Finder & O(1) `enumConst?` Lemmas -/
 
@@ -483,11 +493,17 @@ theorem WP.addrOf_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
+    (hobj : ty.unqual ≠ .void)
     (hk : WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b off) (.ptr ty)) fs) ctx mods) env blks m os k) Φ) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.lval b off ty) (.addrOfF :: fs)) ctx mods) env blks m os k) Φ :=
-  WP.of_exprPure rfl hk
+      (.running (.expr (.ret (.lval b off ty) (.addrOfF :: fs)) ctx mods) env blks m os k) Φ := by
+  have hb : bindingFn? prog.fnProtos ty = none := by
+    unfold bindingFn?
+    split
+    · exact (hobj rfl).elim
+    · rfl
+  exact WP.of_exprPure (by simp [stepExprPure, addressOf, hb]) hk
 
 theorem WP.var_enumConst {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {n : Nat} {x : String} {ev : Int}
@@ -621,8 +637,7 @@ theorem run_dag_nonvoid_empty {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : O
     (hco : coerceCallArgs m S.paramTys false (args.map (·, .void)) = some args)
     (hlf : stmtOk ok fn.body = true)
     (hparOk : ∀ p ∈ fn.params, ok p.name = false)
-    (hstat : prog.fnStatics fn.name = [])
-    (hgenv : ∀ f, ok f = true → prog.globalEnv.lookup f = none)
+    (henv : envOk ok (prog.fnStatics fn.name ++ prog.globalEnv))
     (henum : ∀ f, ok f = true → enumConst? prog.tags f = none)
     (hcallees : ∀ f, ok f = true → CalleeTerminates prog strict Libc.ExtStep f)
     (hValid : ∀ n, PCMFnValid prog strict noExt n fn.name S)
@@ -661,9 +676,7 @@ theorem run_dag_nonvoid_empty {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : O
     refine WP.of_det (s' := .returned rv m' os') ?_ (WP.ret ⟨hsPost.pemp_of_any, valHasCTy_of_retCanon hretOk hrc, hcp⟩)
     unfold stepDet; simp [Cont.topRetTy, hnv, hcv, unwindReturn, hfs]
   obtain ⟨hsafe, hpost⟩ := adequacy_frameHalf_call hd hwp_all
-  have hgenvOk : envOk ok (prog.fnStatics fn.name ++ prog.globalEnv) := by
-    intro f hfok; rw [hstat, List.nil_append]; exact hgenv f hfok
-  have hterm := terminatesSafely_of_safe_call ok hd hf hlf hparOk hgenvOk henum hcallees hsafe
+  have hterm := terminatesSafely_of_safe_call ok hd hf hlf hparOk henv henum hcallees hsafe
   refine ⟨hsafe, hterm, ?_⟩
   intro rv m' os' hstar
   obtain ⟨_, ⟨hty, hcp⟩, hfr⟩ := hpost rv m' os' hstar
@@ -790,7 +803,7 @@ theorem forward1_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n 
             have hlkP : ((p1Name, bid, p1Ty) :: (prog.fnStatics fn.name ++ prog.globalEnv)).lookup p1Name = some (bid, p1Ty) := by
               simp [List.lookup]
             have hnomod : ModSet.conflicts [] bid 0 (sizeofTy prog.tags p1Ty) = false := rfl
-            simp only [hlkP, readPlace_scalar hsk1 hnomod hreadArg, Option.map]
+            simp only [hlkP, readPlace_scalar hsk1 hnomod hreadArg, Option.orElse, Option.map]
           · have hco2 : coerceCallArgs mW S2.paramTys S2.variadic [(arg, p1Ty.decay)] = some [arg] := by
               rw [hvar, hp2Ty]
               unfold coerceCallArgs

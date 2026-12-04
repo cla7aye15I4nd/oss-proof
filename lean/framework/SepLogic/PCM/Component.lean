@@ -147,6 +147,9 @@ def tagEnumNames : TypeEnv → List String
 overlapping definitions, tags, enumerators, and prototypes agree identically, and no
 enumerator in one side collides with any function prototype in the other. -/
 structure TUsCompatible (tusA tusB : List TU) : Prop where
+  noLocalA  : (fnScopes tusA).isNone = true
+  noLocalB  : (fnScopes tusB).isNone = true
+  noLocalAB : (fnScopes (tusA ++ tusB)).isNone = true
   fnsAgree       : ∀ f fnA fnB, (tuFnDefs tusA).lookup f = some fnA →
       (tuFnDefs tusB).lookup f = some fnB → fnA = fnB
   tagsAgree      : ∀ t tdA tdB, (tuTags tusA).lookup t = some tdA →
@@ -239,21 +242,24 @@ private theorem tuItemProtos_append (tusA tusB : List TU) :
     tuItemProtos (tusA ++ tusB) = tuItemProtos tusA ++ tuItemProtos tusB := by
   simp [tuItemProtos, List.flatMap_append, List.filterMap_append]
 
-private theorem progOfTUs_tags (tus : List TU) : (progOfTUs tus).tags = tuTags tus := rfl
-private theorem progOfTUs_fns (tus : List TU) (f : String) :
-    (progOfTUs tus).fns f = (tuFnDefs tus).lookup f := rfl
-private theorem progOfTUs_fnProtos (tus : List TU) (f : String) :
-    (progOfTUs tus).fnProtos f = (tuItemProtos tus ++ stdLibcProtos).lookup f := rfl
+private def flatProgOfTUs (tus : List TU) : Prog :=
+  progOfScopedTUs tus none
 
-/-- Left linking refinement: `progOfTUs tusA` extends to `progOfTUs (tusA ++ tusB)`. -/
-theorem ProgExtends.of_tus_append_left {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
-    ProgExtends (progOfTUs tusA) (progOfTUs (tusA ++ tusB)) where
+private theorem flatProgOfTUs_tags (tus : List TU) : (flatProgOfTUs tus).tags = tuTags tus := rfl
+private theorem flatProgOfTUs_fns (tus : List TU) (f : String) :
+    (flatProgOfTUs tus).fns f = (tuFnDefs tus).lookup f := rfl
+private theorem flatProgOfTUs_fnProtos (tus : List TU) (f : String) :
+    (flatProgOfTUs tus).fnProtos f = (tuItemProtos tus ++ stdLibcProtos).lookup f := rfl
+
+/-- Left linking refinement: `flatProgOfTUs tusA` extends to `flatProgOfTUs (tusA ++ tusB)`. -/
+private theorem ProgExtends.of_flat_append_left {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
+    ProgExtends (flatProgOfTUs tusA) (flatProgOfTUs (tusA ++ tusB)) where
   fns f fn h := by
-    rw [progOfTUs_fns, tuFnDefs_append, ProgExtends.list_lookup_append]
-    rw [progOfTUs_fns] at h; simp [h]
+    rw [flatProgOfTUs_fns, tuFnDefs_append, ProgExtends.list_lookup_append]
+    rw [flatProgOfTUs_fns] at h; simp [h]
   fnProtos f sig h := by
-    rw [progOfTUs_fnProtos, tuItemProtos_append, List.append_assoc, ProgExtends.list_lookup_append]
-    rw [progOfTUs_fnProtos, ProgExtends.list_lookup_append] at h
+    rw [flatProgOfTUs_fnProtos, tuItemProtos_append, List.append_assoc, ProgExtends.list_lookup_append]
+    rw [flatProgOfTUs_fnProtos, ProgExtends.list_lookup_append] at h
     cases hA : (tuItemProtos tusA).lookup f with
     | some sA => simp only [hA] at h; exact h
     | none =>
@@ -263,44 +269,44 @@ theorem ProgExtends.of_tus_append_left {tusA tusB : List TU} (hc : TUsCompatible
       | none => exact h
       | some sB => exact congrArg some (hc.protosRightStd f sB sig hB h)
   tags t td h := by
-    rw [progOfTUs_tags, tuTags_append, ProgExtends.list_lookup_append]
-    rw [progOfTUs_tags] at h; simp [h]
+    rw [flatProgOfTUs_tags, tuTags_append, ProgExtends.list_lookup_append]
+    rw [flatProgOfTUs_tags] at h; simp [h]
   enumConsts x v h := by
-    rw [progOfTUs_tags, tuTags_append, enumConst?_append]
-    rw [progOfTUs_tags] at h; simp [h]
+    rw [flatProgOfTUs_tags, tuTags_append, enumConst?_append]
+    rw [flatProgOfTUs_tags] at h; simp [h]
   globalEnv _ _ h := h
   fnStatics _ _ _ := rfl
   fnProtoNoGlobal _ _ _ h := h
   fnProtoNoEnum f sig hp hne := by
-    rw [progOfTUs_tags, tuTags_append, enumConst?_append]
-    rw [progOfTUs_tags] at hne; rw [progOfTUs_fnProtos] at hp
+    rw [flatProgOfTUs_tags, tuTags_append, enumConst?_append]
+    rw [flatProgOfTUs_tags] at hne; rw [flatProgOfTUs_fnProtos] at hp
     simp [hne, hc.noProtoEnumR f sig hp]
   enumNoGlobal _ _ _ h := h
 
-/-- Right linking refinement: `progOfTUs tusB` extends to `progOfTUs (tusA ++ tusB)`. -/
-theorem ProgExtends.of_tus_append_right {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
-    ProgExtends (progOfTUs tusB) (progOfTUs (tusA ++ tusB)) where
+/-- Right linking refinement: `flatProgOfTUs tusB` extends to `flatProgOfTUs (tusA ++ tusB)`. -/
+private theorem ProgExtends.of_flat_append_right {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
+    ProgExtends (flatProgOfTUs tusB) (flatProgOfTUs (tusA ++ tusB)) where
   fns f fn h := by
-    rw [progOfTUs_fns, tuFnDefs_append, ProgExtends.list_lookup_append]
-    rw [progOfTUs_fns] at h
+    rw [flatProgOfTUs_fns, tuFnDefs_append, ProgExtends.list_lookup_append]
+    rw [flatProgOfTUs_fns] at h
     cases hA : (tuFnDefs tusA).lookup f with
     | none => exact h
     | some fnA => exact congrArg some (hc.fnsAgree f fnA fn hA h)
   fnProtos f sig h := by
-    rw [progOfTUs_fnProtos, tuItemProtos_append, List.append_assoc, ProgExtends.list_lookup_append]
-    rw [progOfTUs_fnProtos] at h
+    rw [flatProgOfTUs_fnProtos, tuItemProtos_append, List.append_assoc, ProgExtends.list_lookup_append]
+    rw [flatProgOfTUs_fnProtos] at h
     cases hA : (tuItemProtos tusA).lookup f with
     | none => exact h
     | some sA => exact congrArg some (hc.protosAgree f sA sig hA h)
   tags t td h := by
-    rw [progOfTUs_tags, tuTags_append, ProgExtends.list_lookup_append]
-    rw [progOfTUs_tags] at h
+    rw [flatProgOfTUs_tags, tuTags_append, ProgExtends.list_lookup_append]
+    rw [flatProgOfTUs_tags] at h
     cases hA : (tuTags tusA).lookup t with
     | none => exact h
     | some tdA => exact congrArg some (hc.tagsAgree t tdA td hA h)
   enumConsts x v h := by
-    rw [progOfTUs_tags, tuTags_append, enumConst?_append]
-    rw [progOfTUs_tags] at h
+    rw [flatProgOfTUs_tags, tuTags_append, enumConst?_append]
+    rw [flatProgOfTUs_tags] at h
     cases hA : enumConst? (tuTags tusA) x with
     | none => exact h
     | some vA => exact congrArg some (hc.enumsAgree x vA v hA h)
@@ -308,10 +314,23 @@ theorem ProgExtends.of_tus_append_right {tusA tusB : List TU} (hc : TUsCompatibl
   fnStatics _ _ _ := rfl
   fnProtoNoGlobal _ _ _ h := h
   fnProtoNoEnum f sig hp hne := by
-    rw [progOfTUs_tags, tuTags_append, enumConst?_append]
-    rw [progOfTUs_tags] at hne; rw [progOfTUs_fnProtos] at hp
+    rw [flatProgOfTUs_tags, tuTags_append, enumConst?_append]
+    rw [flatProgOfTUs_tags] at hne; rw [flatProgOfTUs_fnProtos] at hp
     simp [hc.noProtoEnumL f sig hp, hne]
   enumNoGlobal _ _ _ h := h
+
+/-- Component refinement uses the same function identities on each side and after linking. -/
+theorem ProgExtends.of_tus_append_left {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
+    ProgExtends (progOfTUs tusA) (progOfTUs (tusA ++ tusB)) := by
+  unfold progOfTUs
+  rw [Option.isNone_iff_eq_none.mp hc.noLocalA, Option.isNone_iff_eq_none.mp hc.noLocalAB]
+  exact ProgExtends.of_flat_append_left hc
+
+theorem ProgExtends.of_tus_append_right {tusA tusB : List TU} (hc : TUsCompatible tusA tusB) :
+    ProgExtends (progOfTUs tusB) (progOfTUs (tusA ++ tusB)) := by
+  unfold progOfTUs
+  rw [Option.isNone_iff_eq_none.mp hc.noLocalB, Option.isNone_iff_eq_none.mp hc.noLocalAB]
+  exact ProgExtends.of_flat_append_right hc
 
 /-! ### Computable `tusCompatible?` Checker with Soundness Proof -/
 
@@ -432,7 +451,9 @@ def tusCompatible? (tusA tusB : List TU) : Bool :=
   (protosB.all fun (f, sB) =>
     match stdLibcProtos.lookup f with | none => true | some sStd => fnSigEq? sB sStd) &&
   ((tagEnumNames tagsB).all fun x => (allProtosA.lookup x).isNone) &&
-  ((tagEnumNames tagsA).all fun x => (allProtosB.lookup x).isNone)
+  ((tagEnumNames tagsA).all fun x => (allProtosB.lookup x).isNone) &&
+  ((fnScopes tusA).isNone && (fnScopes tusB).isNone &&
+    (fnScopes (tusA ++ tusB)).isNone)
 
 private theorem list_lookup_mem {β : Type _} {xs : List (String × β)} {k : String} {v : β}
     (h : xs.lookup k = some v) : (k, v) ∈ xs := by
@@ -454,8 +475,8 @@ theorem tusCompatible?_sound {tusA tusB : List TU} (h : tusCompatible? tusA tusB
     TUsCompatible tusA tusB := by
   unfold tusCompatible? at h
   simp only [Bool.and_eq_true, List.all_eq_true] at h
-  rcases h with ⟨⟨⟨⟨⟨⟨hFns, hTags⟩, hEnums⟩, hProtos⟩, hStd⟩, hNoER⟩, hNoEL⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rcases h with ⟨⟨⟨⟨⟨⟨⟨hFns, hTags⟩, hEnums⟩, hProtos⟩, hStd⟩, hNoER⟩, hNoEL⟩, ⟨hA, hB⟩, hAB⟩
+  refine ⟨hA, hB, hAB, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro f fnA fnB hA hB
     have hnone := hFns (f, fnA) (list_lookup_mem hA)
     simp [hB] at hnone

@@ -1,3 +1,4 @@
+import OpenSSL.Proof.Linkage
 import C99.Proof.InitNames
 import OpenSSL.Safety
 import VCGen.Call

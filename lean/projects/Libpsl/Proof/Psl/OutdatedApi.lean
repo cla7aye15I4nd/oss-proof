@@ -42,37 +42,9 @@ private theorem statLayoutFacts :
   exact ⟨hsz.size, hsz.align, hstatL.field "st_mtim" 88 (.structTy "timespec") rfl,
     htsL.field "tv_sec" 0 tvSecTy rfl⟩
 
-private theorem stat_not_defined :
-    (progOfTUs Libpsl.allFiles).fns "stat" = none := by
-  simp [progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
-    Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
-    pslTU_fn_vector_alloc, pslTU_fn_vector_free, pslTU_fn_vector_get, pslTU_fn_vector_find,
-    pslTU_fn_vector_add, pslTU_fn_vector_sort, pslTU_fn_suffix_compare,
-    pslTU_fn_suffix_compare_array, pslTU_fn_suffix_merge_duplicates, pslTU_fn_suffix_init,
-    pslTU_fn_psl_strdup, pslTU_fn_encode_digit, pslTU_fn_adapt, pslTU_fn_punycode_encode,
-    pslTU_fn_utf8_to_utf32, pslTU_fn_mem_is_ascii, pslTU_fn_domain_to_punycode,
-    pslTU_fn_isspace_ascii, pslTU_fn_str_is_ascii, pslTU_fn_psl_idna_open,
-    pslTU_fn_psl_idna_close, pslTU_fn_psl_idna_toASCII, pslTU_fn_add_punycode_if_needed,
-    pslTU_fn_lookup_suffix, pslTU_fn_is_public_suffix, pslTU_fn_psl_is_public_suffix,
-    pslTU_fn_psl_is_public_suffix2, pslTU_fn_psl_unregistrable_domain,
-    pslTU_fn_psl_registrable_domain, pslTU_fn_psl_load_file, pslTU_fn_psl_load_fp,
-    pslTU_fn_psl_free, pslTU_fn_psl_builtin, pslTU_fn_psl_suffix_count,
-    pslTU_fn_psl_suffix_exception_count, pslTU_fn_psl_suffix_wildcard_count,
-    pslTU_fn_psl_builtin_file_time, pslTU_fn_psl_builtin_sha1sum,
-    pslTU_fn_psl_builtin_filename, pslTU_fn_psl_builtin_outdated,
-    pslTU_fn_psl_dist_filename, pslTU_fn_psl_get_version, pslTU_fn_psl_check_version_number,
-    pslTU_fn_is_ip4, pslTU_fn_hexval, pslTU_fn_is_ip6, pslTU_fn_isip,
-    pslTU_fn_psl_is_cookie_domain_acceptable, pslTU_fn_psl_free_string,
-    pslTU_fn_psl_str_to_utf8lower, pslTU_fn_insert_file, pslTU_fn_psl_latest,
-    Libpsl.Lookup.lookupTU_fn_GetMultibyteLength, Libpsl.Lookup.lookupTU_fn_NextPos,
-    Libpsl.Lookup.lookupTU_fn_GetNextOffset, Libpsl.Lookup.lookupTU_fn_IsEOL,
-    Libpsl.Lookup.lookupTU_fn_IsMatchUnchecked, Libpsl.Lookup.lookupTU_fn_IsMatch,
-    Libpsl.Lookup.lookupTU_fn_IsEndCharMatch, Libpsl.Lookup.lookupTU_fn_GetReturnValue,
-    Libpsl.Lookup.lookupTU_fn_LookupStringInFixedSet, Libpsl.Lookup.lookupTU_fn_GetUtfMode]
-
 private theorem stat_not_enum :
     enumConst? (progOfTUs Libpsl.allFiles).tags "stat" = none := by
-  simp [progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
+  simp [progOfTUs, progOfScopedTUs, Libpsl.allFiles, Libpsl.lookupFiles,
     Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
     enumConst?, enumConst?.scan, collectTagEnv]
 
@@ -80,47 +52,9 @@ private theorem stat_not_in_globalEnv {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0)) :
     prog.globalEnv.lookup "stat" = none := by
-  obtain ⟨eBid, mE, env1, m1, ns1, fnStat, m2, he, hg, hs, rfl, rfl, _, hgenv, _⟩ :=
-    initProg_stages init
-  rw [hgenv]
-  have hnot : "stat" ∉ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
-    rw [linked_globalEntries, psl_globalEntries]
-    simp [Libpsl.Lookup.lookupTU_global_multibyte_length_table,
-      pslTU_global_kDafsa, pslTU_global__psl_file_time, pslTU_global__psl_nsuffixes,
-      pslTU_global__psl_nexceptions, pslTU_global__psl_nwildcards,
-      pslTU_global__psl_sha1_checksum, pslTU_global__psl_filename,
-      pslTU_global_builtin_psl, pslTU_global__psl_dist_filename, pslTU_global_maxint]
-  have hwalk : ∀ {items : List (Linkage × VarDecl)} {idx ns : Nat} {e e' : Env}
-      {mem mem' : Mem} {ns' : Nat},
-      "stat" ∉ items.map (fun item => item.2.name) →
-      e.lookup "stat" = none →
-      initProg.initGlobs gb lb (progOfTUs Libpsl.allFiles) idx ns e mem items =
-        some (e', mem', ns') →
-      e'.lookup "stat" = none := by
-    intro items
-    induction items with
-    | nil =>
-      intro idx ns e e' mem mem' ns' _ hnone hgo
-      simp only [initProg.initGlobs, Option.some.injEq, Prod.mk.injEq] at hgo
-      rcases hgo with ⟨rfl, rfl, rfl⟩
-      exact hnone
-    | cons item rest ih =>
-      intro idx ns e e' mem mem' ns' hnm hnone hgo
-      rcases item with ⟨link, d⟩
-      simp only [List.map_cons, List.mem_cons, not_or] at hnm
-      unfold initProg.initGlobs at hgo
-      split at hgo
-      · exact ih hnm.2 hnone hgo
-      · simp only [bind, Option.bind] at hgo
-        cases ha : allocVarInit (progOfTUs Libpsl.allFiles) e mem gb lb idx ns d with
-        | none => simp [ha] at hgo
-        | some res =>
-          rcases res with ⟨bid, ty, mNext, nsNext⟩
-          simp only [ha] at hgo
-          refine ih hnm.2 ?_ hgo
-          have hne : ("stat" == d.name) = false := beq_false_of_ne hnm.1
-          simp [List.lookup, hne, hnone]
-  exact hwalk hnot (by simp [List.lookup]) hg
+  apply C99.Proof.initProg_globalEnv_lookup_none init (by decide)
+  rw [linked_globalEntries, psl_globalEntries]
+  rfl
 
 /-! ## Stack `struct stat` heaplet atom and `stat` FnSpec -/
 
@@ -607,7 +541,7 @@ theorem psl_builtin_outdated_api_safe_with_restrict {gb sb lb : Nat → UInt64} 
       ArgsWellTyped psl_builtin_outdated_contract.paramTys args →
       callState prog gEnv m os "psl_builtin_outdated" args = some s0 →
       Safe prog strictPointerConfig (restrictExtErrno ext ["stat"] view.errnoBlock) s0) := by
-  have hprog := VCGen.Call.initProg_progOfTUs init
+  have hprog := Libpsl.Proof.initialized_program_tables init
   obtain ⟨_, _, _, _, _, _, _, ⟨eblk, heblk0, _, heperm⟩, _, _, herrView⟩ := viewBound
   obtain ⟨bFile, tyFile, hlkFile0, htyFile, hcsFile0, blkFile, hblkFile0, hkindFile, hroFile⟩ :=
     init_filename_cstring init
@@ -647,7 +581,7 @@ theorem psl_builtin_outdated_api_safe_with_restrict {gb sb lb : Nat → UInt64} 
   have hprotoStat : prog.fnProtos "stat" =
       some (.int .i32, [.ptr (.const_ (.int .i8)), .ptr (.structTy "stat")], false) := by
     rw [hprog.2.2.1]; rfl
-  have hnfnStat : prog.fns "stat" = none := by rw [hprog.2.1]; exact stat_not_defined
+  have hnfnStat : prog.fns "stat" = none := by rw [hprog.2.1]; rfl
   have henumStat : enumConst? prog.tags "stat" = none := by rw [hprog.1]; exact stat_not_enum
   let Γ : SpecTable := SpecTable.ofList (outdatedTable view.errnoBlock)
   have hΓ : ∀ obs Q, obs ∉ ["stat"] → prog.fns obs = none →

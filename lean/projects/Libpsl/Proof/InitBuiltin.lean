@@ -1,5 +1,7 @@
 import Libpsl
 import C99.Proof.GlobalBindings
+import C99.Proof.InitNames
+import C99.Proof.ReflectLinkage
 import VCGen.Call
 
 namespace Libpsl.Proof
@@ -12,6 +14,29 @@ private theorem psl_builtin_global_name :
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
+
+theorem allFiles_noFunctionAliases : fnScopes Libpsl.allFiles = none := rfl
+
+/-- Function and prototype lookups use the verified empty scope table of the libpsl archive. -/
+theorem initialized_program_tables {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {env : Env} {m : Mem} {os : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, env, m, os)) :
+    p.tags = (progOfTUs Libpsl.allFiles).tags ∧
+    p.fns = (progOfScopedTUs Libpsl.allFiles none).fns ∧
+    p.fnProtos = (progOfScopedTUs Libpsl.allFiles none).fnProtos ∧ p.globalEnv = env := by
+  obtain ⟨htags, hfns, hprotos, henv⟩ := VCGen.Call.initProg_progOfTUs init
+  rw [progOfTUs, allFiles_noFunctionAliases] at hfns hprotos
+  exact ⟨htags, hfns, hprotos, henv⟩
+
+/-- The linked archive has no synthetic function-pointer bindings, for any global type. -/
+theorem initialized_bindingFn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {env : Env} {m : Mem} {os : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, env, m, os)) (ty : CTy) :
+    bindingFn? p.fnProtos ty = none := by
+  rw [(VCGen.Call.initProg_progOfTUs init).2.2.1]
+  apply bindingFn_none_of_prototypes
+  simp only [allFiles_noFunctionAliases, startsWith_linkageMarker]
+  rfl
 
 private def allFnDefs : List FnDef :=
   (Libpsl.allFiles.flatMap (·.items)).filterMap fun
@@ -106,8 +131,9 @@ theorem initialized_static_env_empty {globBase staticBase strBase : Nat → UInt
               rcases ps with ⟨fnStat, m2⟩
               simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hinit
               obtain ⟨rfl, rfl, rfl, rfl⟩ := hinit
-              change (fnStat.lookup name).getD [] = []
-              exact initStatics_lookup_getD_nil allFiles_noStatics (by
+              change (fnStat.lookup name).getD [] ++ (progOfTUs Libpsl.allFiles).fnStatics name = []
+              rw [initialFnStatics_of_noFunctionAliases allFiles_noFunctionAliases, List.append_nil]
+              exact initStatics_lookup_getD_nil (collectFnStatics_linkTUs_of_all allFiles_noStatics) (by
                 intro entry hmem hname
                 cases hmem) hstatics
 

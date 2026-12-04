@@ -91,6 +91,7 @@ theorem initProg_stages {gb sb lb : Nat → UInt64} {eb : UInt64}
               dsimp only at hinit
               simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hinit
               rcases hinit with ⟨rfl, rfl, rfl, rfl⟩
+              rw [C99.Proof.linkTUs_of_noFunctionAliases allFiles_noFunctionAliases] at hs
               exact ⟨eBid, mE, env1, m1, ns1, fnStat, m2,
                 halloc, hg, hs, rfl, rfl, rfl, rfl, rfl⟩
 

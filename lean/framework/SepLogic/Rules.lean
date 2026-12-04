@@ -186,8 +186,9 @@ theorem SafeN.sizeof_expr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n
   simp [stepExprPure, ht, hs]
 
 theorem exprType_var_of_binding {p : Prog} {env : Env} {x : String} {b : BlockId} {ty : CTy}
-    (h : env.lookup x = some (b,ty)) : exprType? p.tags env p.fnProtos (.var x) = some ty := by
-  simp [exprType?, h]
+    (h : env.lookup x = some (b,ty)) (obj : bindingFn? p.fnProtos ty = none := by rfl) :
+    exprType? p.tags env p.fnProtos (.var x) = some ty := by
+  simp [exprType?, h, obj]
 
 /-- Plain assignment to a scalar object. -/
 theorem SafeN.assign {n : Nat} {b : BlockId} {ty vty : CTy} {kd : AllocKind}

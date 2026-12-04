@@ -3,6 +3,116 @@ import C99.Semantics
 namespace C99.Proof
 open Machine C99.Sem
 
+
+theorem linkTUs_of_noFunctionAliases {tus : List TU} (h : fnScopes tus = none) :
+    linkTUs tus = tus := by simp [linkTUs, h]
+
+theorem initialFnStatics_of_noFunctionAliases {tus : List TU} (h : fnScopes tus = none) (name : String) :
+    (progOfTUs tus).fnStatics name = [] := by rw [progOfTUs, h]; rfl
+
+private theorem linkedUnit_origin {tus : List TU} {unit : TU} (h : unit ∈ linkTUs tus) :
+    ∃ src ∈ tus, ∃ scope, unit = scopeTU src scope := by
+  unfold linkTUs fnScopes at h
+  dsimp only at h
+  split at h
+  · exact ⟨unit, h, [], rfl⟩
+  · simp only [Option.map_some, Option.getD_some, List.mem_map] at h
+    obtain ⟨_, ⟨⟨tu, scope⟩, hzip, rfl⟩, rfl⟩ := h
+    exact ⟨tu, (List.of_mem_zip hzip).1, scope, rfl⟩
+
+private theorem scopeTU_fn_origin {tu : TU} {scope : Env} {f : FnDef}
+    (h : .fnDef f ∈ (scopeTU tu scope).items) :
+    ∃ src, .fnDef src ∈ tu.items ∧ f.body = src.body := by
+  unfold scopeTU at h
+  split at h
+  · exact ⟨f, h, rfl⟩
+  · obtain ⟨item, hi, he⟩ := List.mem_map.mp h
+    cases item <;> simp only [TopItem.fnDef.injEq, reduceCtorEq] at he
+    cases he
+    exact ⟨_, hi, rfl⟩
+
+/-- Qualifying a translation unit's internal names preserves each defined function's body. -/
+theorem linkTUs_fn_body {tus : List TU} {f : FnDef}
+    (hf : f ∈ ((linkTUs tus).flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none)) :
+    ∃ src ∈ (tus.flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none), f.body = src.body := by
+  obtain ⟨item, hitem, he⟩ := List.mem_filterMap.mp hf
+  obtain ⟨unit, hu, hi⟩ := List.mem_flatMap.mp hitem
+  cases item <;> try contradiction
+  cases he
+  obtain ⟨raw, hraw, scope, rfl⟩ := linkedUnit_origin hu
+  obtain ⟨src, hs, hbody⟩ := scopeTU_fn_origin hi
+  exact ⟨src, List.mem_filterMap.mpr ⟨.fnDef src, List.mem_flatMap.mpr ⟨raw, hraw, hs⟩, rfl⟩, hbody⟩
+
+theorem collectFnStatics_linkTUs_of_all {tus : List TU}
+    (h : ∀ f ∈ (tus.flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none), collectFnStatics f.body = []) :
+    ∀ f ∈ ((linkTUs tus).flatMap (·.items)).filterMap (fun | .fnDef g => some g | _ => none), collectFnStatics f.body = [] := by
+  intro f hf
+  obtain ⟨src, hs, he⟩ := linkTUs_fn_body hf
+  rw [he]
+  exact h src hs
+
+
+theorem bindingFn_symbol {protos : String → Option FnSig} {ty ft : CTy} {v : Val}
+    (hf : bindingFn? protos ty = some (v, ft)) : ∃ sym, v = .fnPtr sym := by
+  unfold bindingFn? at hf
+  split at hf <;> try contradiction
+  split at hf <;> try contradiction
+  obtain ⟨⟨_, _, _⟩, _, heq⟩ := Option.map_eq_some_iff.mp hf
+  cases heq
+  exact ⟨_, rfl⟩
+
+/-- A program without qualified prototype names has no file-local designators in its object bindings. -/
+theorem bindingFn_none_of_prototypes {entries : List (String × FnSig)}
+    (names : entries.all (fun p => !p.1.startsWith "#") = true) (ty : CTy) :
+    bindingFn? (fun sym => entries.lookup sym) ty = none := by
+  unfold bindingFn?
+  split <;> try rfl
+  rename_i sym
+  split <;> try rfl
+  rename_i marked
+  dsimp only
+  cases found : entries.lookup sym with
+  | none => rfl
+  | some sig =>
+    obtain ⟨before, after, split, _⟩ := List.lookup_eq_some_iff.mp found
+    have mem : (sym, sig) ∈ entries := by simp [split]
+    have ordinary := List.all_eq_true.mp names _ mem
+    simp [marked] at ordinary
+
+theorem readPlace_bindingFn {protos : String → Option FnSig} {ty ft : CTy} {v : Val}
+    (hf : bindingFn? protos ty = some (v, ft)) (tags : TypeEnv) (m : Mem) (mods : ModSet) (b : BlockId) :
+    readPlace tags m mods .rval b 0 ty = none := by
+  unfold bindingFn? at hf
+  split at hf <;> try contradiction
+  dsimp [readPlace, readVal, CTy.unqual]
+  cases mods.conflicts b 0 (sizeofTy tags _) <;> rfl
+
+theorem stepExpr_var_bindingFn {p : Prog} {cfg : PointerConfig} {env : Env} {m : Mem}
+    {mods : ModSet} {x : String} {b : BlockId} {ty ft : CTy} {v : Val} {fs : List ExprFrame}
+    (hx : env.lookup x = some (b, ty)) (hf : bindingFn? p.fnProtos ty = some (v, ft)) :
+    stepExprPure p cfg env m mods (.eval .rval (.var x) fs) = some (.ret (.rval v ft) fs, m, mods) := by
+  simp [stepExprPure, hx, readPlace_bindingFn hf, hf, Option.orElse]
+
+theorem fnStatics_lookup_none_of_scopes {files : List TU} {name : String}
+    (hn : ((fnScopes files).getD []).all (fun p => (p.2.lookup name).isNone) = true) (fn : String) :
+    ((progOfTUs files).fnStatics fn).lookup name = none := by
+  unfold progOfTUs progOfScopedTUs
+  dsimp only
+  generalize hlook : List.lookup (true, fn) _ = result
+  cases result with
+  | none => rfl
+  | some sc =>
+    obtain ⟨pre, post, he, _⟩ := List.lookup_eq_some_iff.mp hlook
+    have hmem : ((true, fn), sc) ∈ pre ++ ((true, fn), sc) :: post := by simp
+    rw [← he] at hmem
+    have hm := List.mem_flatMap.mp hmem
+    obtain ⟨⟨tu, env⟩, htu, hi⟩ := hm
+    obtain ⟨item, _, e⟩ := List.mem_filterMap.mp hi
+    cases item <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at e
+    all_goals repeat' split at e
+    all_goals simp_all [List.all_eq_true]
+    exact hn tu sc htu
+
 private theorem initGlobs_lookup {base str prog name} :
     ∀ (ds : List (Linkage × VarDecl)) {idx ns e m e' m' ns'},
       e.lookup name = none → (∀ p ∈ ds, p.2.name ≠ name) →
@@ -23,6 +133,28 @@ private theorem initGlobs_lookup {base str prog name} :
       rename_i result alloc
       obtain ⟨b, ty, mem, nsB⟩ := result
       exact ih (by simpa only [List.lookup_cons, beq_eq_false_iff_ne.mpr ne] using he) tail hi
+
+/-- Initializing a program does not introduce an object binding for an undeclared name. -/
+theorem initProg_globalEnv_lookup_none {files gb sb str eb prog env m os} {name : String}
+    (hi : initProg files gb sb str eb = some (prog, env, m, os)) (errno : name ≠ "errno")
+    (globals : (progOfTUs files).globals.all (fun p => p.2.name != name) = true) :
+    prog.globalEnv.lookup name = none := by
+  unfold initProg at hi
+  simp only [bind, Option.bind] at hi
+  split at hi <;> try contradiction
+  rename_i pair _
+  obtain ⟨ebid, m₁⟩ := pair
+  dsimp only at hi
+  split at hi <;> try contradiction
+  rename_i gp hg
+  obtain ⟨gEnv, m₂, ns₁⟩ := gp
+  dsimp only at hi
+  split at hi <;> try contradiction
+  rename_i sp _
+  obtain ⟨fnEnv, m₃⟩ := sp
+  cases hi
+  exact initGlobs_lookup _ (name := name) (by simp [List.lookup_cons, beq_eq_false_iff_ne.mpr errno])
+    (fun d hd => by simpa using List.all_eq_true.mp globals d hd) hg
 
 private theorem initStatics_lookup {base str prog ge fn} :
     ∀ (fs : List FnDef) {idx ns m m' acc acc'}, (acc.lookup fn).getD [] = [] →
@@ -54,9 +186,10 @@ theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : Strin
     (hi : initProg files gb sb str eb = some (prog, env, m, os))
     (errno : name ≠ "errno")
     (globals : (progOfTUs files).globals.all (fun p => p.2.name != name) = true)
-    (statics : (files.flatMap (·.items)).all (fun
+    (statics : ((linkTUs files).flatMap (·.items)).all (fun
       | .fnDef f => f.name != fn || (collectFnStatics f.body).isEmpty
-      | _ => true) = true) :
+      | _ => true) = true)
+    (scope : ((progOfTUs files).fnStatics fn).lookup name = none := by rfl) :
     (prog.fnStatics fn ++ prog.globalEnv).lookup name = none := by
   unfold initProg at hi
   simp only [bind, Option.bind] at hi
@@ -83,8 +216,7 @@ theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : Strin
         cases eq
         have h := List.all_eq_true.mp statics (.fnDef f) member
         simpa [same] using h) hs
-  change ((fnEnv.lookup fn).getD [] ++ gEnv).lookup name = none
-  rw [noStatics, List.nil_append]
-  exact noGlobs
+  change (((fnEnv.lookup fn).getD [] ++ (progOfTUs files).fnStatics fn) ++ gEnv).lookup name = none
+  simp [noStatics, List.lookup_append, scope, noGlobs]
 
 end C99.Proof

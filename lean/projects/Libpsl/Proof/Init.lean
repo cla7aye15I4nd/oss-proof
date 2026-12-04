@@ -1,3 +1,4 @@
+import C99.Proof.InitNames
 import Libpsl.Proof.Spec
 
 /-!
@@ -38,6 +39,8 @@ local elab "unfold_lhs" h:ident : tactic => withMainContext do
   let (_, newGoal) ← newGoal.intro1P
   let newGoal ← newGoal.tryClear decl.fvarId
   replaceMainGoal [newGoal]
+
+theorem lookup_noFunctionAliases : fnScopes Libpsl.lookupFiles = none := rfl
 
 /-- The one global of the translation unit. -/
 private theorem libpsl_globals :
@@ -174,6 +177,7 @@ theorem libpsl_init {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
         rcases ps with ⟨fnStat, m2⟩
         simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+        rw [linkTUs_of_noFunctionAliases lookup_noFunctionAliases] at hst
         obtain ⟨rfl, hnil⟩ := initStatics_noStatics _ _ _ _ _ _ _ libpsl_noStatics
           (fun _ hp => by cases hp) hst
         rw [libpsl_globals] at hgl
@@ -196,7 +200,8 @@ theorem libpsl_init {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
             rw [enumConst?_eq_eval]
             rfl
           · intro name
-            change (List.lookup name fnStat).getD [] = []
+            change (List.lookup name fnStat).getD [] ++ (progOfTUs Libpsl.lookupFiles).fnStatics name = []
+            rw [initialFnStatics_of_noFunctionAliases lookup_noFunctionAliases, List.append_nil]
             exact lookup_getD_nil hnil
           · simp [List.lookup]
           · exact ⟨eBid, by simp [List.lookup]⟩

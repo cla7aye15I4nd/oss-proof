@@ -80,12 +80,8 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
           exact allocChecked_preserves_block hblk halloc
   | .var x =>
       simp only [evalConstExpr] at heval
-      split at heval <;> try split at heval <;> try split at heval <;> try split at heval
-      all_goals
-        first
-        | (cases heval; exact hblk)
-        | (cases hproto : prog.fnProtos x <;> simp [hproto] at heval <;>
-            rcases heval with ⟨_, _, rfl, rfl⟩ <;> exact hblk)
+      repeat' split at heval
+      all_goals simp_all <;> grind
   | .sizeOfTy t =>
       simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at heval
       obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
@@ -152,9 +148,9 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
               exact evalConstExpr_preserves_block hinner hblk
   | .paren e => exact evalConstExpr_preserves_block (by simpa [evalConstExpr] using heval) hblk
   | .addrOf e =>
-      cases e <;> simp [evalConstExpr] at heval
-      rcases heval with ⟨a, t, _, _, _, hm, hns⟩
-      cases hm; cases hns; exact hblk
+      cases e <;> simp only [evalConstExpr, reduceCtorEq] at heval
+      repeat' split at heval
+      all_goals grind [Option.map_eq_some_iff]
   | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _
   | .deref _ | .index _ _ | .member _ _ | .arrow _ _ | .assign _ _ _ | .incDec _ _
   | .call _ _ | .vaStart _ _ | .vaEnd _ | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _
@@ -407,12 +403,12 @@ private theorem initGlobs_binding_property_aux {prog : Prog} {base strBase : Nat
       · simp only [hskip, ↓reduceIte] at hinit
         exact ih htail hin hinit hfinal
       · simp only [hskip, bind, Option.bind] at hinit
-        cases ha : allocVarInit prog env m base strBase idx ns d with
+        cases ha : allocVarInit prog (prog.globalFnScope d.name ++ env) m base strBase idx ns d with
         | none => simp [ha] at hinit
         | some out =>
             rcases out with ⟨bid, ty, mm, nn⟩
             simp only [ha] at hinit
-            have halloc : allocVarInit prog env m base strBase idx ns d =
+            have halloc : allocVarInit prog (prog.globalFnScope d.name ++ env) m base strBase idx ns d =
                 some (bid, ty, mm, nn) := ha
             have hin' : ∀ {b : BlockId} {t : CTy},
                 ((d.name, bid, ty) :: env).lookup name = some (b, t) → P b t mm := by

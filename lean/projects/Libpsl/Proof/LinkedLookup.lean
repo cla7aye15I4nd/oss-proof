@@ -95,6 +95,33 @@ theorem linked_globalEntries :
     (globalEntries Libpsl.Psl.pslTU ++ [])) = _
   rw [libcABI_globalEntries, List.nil_append, lookupTU_globalEntries, List.append_nil]
 
+theorem linked_globalNames :
+    (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) =
+      ["multibyte_length_table", "kDafsa", "_psl_file_time", "_psl_nsuffixes",
+       "_psl_nexceptions", "_psl_nwildcards", "_psl_sha1_checksum", "_psl_filename",
+       "builtin_psl", "_psl_dist_filename", "maxint"] := by
+  rw [Libpsl.Proof.linked_globalEntries, List.map_append, Libpsl.Proof.psl_globalNames]
+  rfl
+
+theorem initialized_lookup_absent {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    {name : String}
+    (hne : name ≠ "errno")
+    (hnot : name ∉ ["multibyte_length_table", "kDafsa", "_psl_file_time", "_psl_nsuffixes",
+       "_psl_nexceptions", "_psl_nwildcards", "_psl_sha1_checksum", "_psl_filename",
+       "builtin_psl", "_psl_dist_filename", "maxint"]) :
+    gEnv.lookup name = none := by
+  rw [← (initialized_program_tables init).2.2.2]
+  apply C99.Proof.initProg_globalEnv_lookup_none init hne
+  apply List.all_eq_true.mpr
+  intro item hi
+  apply bne_iff_ne.mpr
+  intro heq
+  apply hnot
+  rw [← linked_globalNames]
+  exact List.mem_map.mpr ⟨item, hi, heq⟩
+
 theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
@@ -122,6 +149,7 @@ theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {er
               rcases ps with ⟨fnStat, m2⟩
               simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+              rw [C99.Proof.linkTUs_of_noFunctionAliases allFiles_noFunctionAliases] at hst
               rw [linked_globalEntries] at hgl
               unfold initProg.initGlobs at hgl
               simp only [List.cons_append, List.nil_append] at hgl
@@ -132,7 +160,8 @@ theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {er
                 simp [List.lookup, hTableName]
               rw [ite_eq_right hnot] at hgl
               cases halloc : allocVarInit (progOfTUs Libpsl.allFiles)
-                  [("errno", eBid, CTy.int .i32)] me globBase strBase 0 0
+                  ((progOfTUs Libpsl.allFiles).globalFnScope lookupTU_global_multibyte_length_table.name ++
+                    [("errno", eBid, CTy.int .i32)]) me globBase strBase 0 0
                   lookupTU_global_multibyte_length_table with
               | none => simp [halloc] at hgl
               | some a =>
@@ -199,7 +228,8 @@ private theorem lookupTU_fn_lookup_of_mem {name : String} (hname : name ∈ look
   simp only [lookupFunctionNames, List.mem_cons, List.not_mem_nil, or_false] at hname
   rcases hname with hname | hname | hname | hname | hname | hname | hname | hname | hname | hname
   all_goals subst name
-  all_goals simp [fnEntries, List.lookup, Libpsl.Lookup.lookupTU, Libpsl.lookupFiles, progOfTUs,
+  all_goals rw [progOfTUs, lookup_noFunctionAliases]
+  all_goals simp [fnEntries, List.lookup, Libpsl.Lookup.lookupTU, Libpsl.lookupFiles, progOfScopedTUs,
     lookupTU_fn_GetMultibyteLength, lookupTU_fn_NextPos, lookupTU_fn_GetNextOffset,
     lookupTU_fn_IsEOL, lookupTU_fn_IsMatchUnchecked, lookupTU_fn_IsMatch,
     lookupTU_fn_IsEndCharMatch, lookupTU_fn_GetReturnValue,
@@ -244,7 +274,8 @@ private theorem lookupTU_proto_entry_of_mem {name : String} (hname : name ∈ lo
   simp only [lookupFunctionNames, List.mem_cons, List.not_mem_nil, or_false] at hname
   rcases hname with hname | hname | hname | hname | hname | hname | hname | hname | hname | hname
   all_goals subst name
-  all_goals simp [protoEntries, List.lookup, Libpsl.Lookup.lookupTU, Libpsl.lookupFiles, progOfTUs,
+  all_goals rw [progOfTUs, lookup_noFunctionAliases]
+  all_goals simp [protoEntries, List.lookup, Libpsl.Lookup.lookupTU, Libpsl.lookupFiles, progOfScopedTUs,
     lookupTU_fn_GetMultibyteLength, lookupTU_fn_NextPos, lookupTU_fn_GetNextOffset,
     lookupTU_fn_IsEOL, lookupTU_fn_IsMatchUnchecked, lookupTU_fn_IsMatch,
     lookupTU_fn_IsEndCharMatch, lookupTU_fn_GetReturnValue,
@@ -264,6 +295,7 @@ private theorem lookupTU_proto_some_of_mem {name : String} (hname : name ∈ loo
 theorem linkedLookupFn_lookup (name : String) (hname : name = "LookupStringInFixedSet") :
     (progOfTUs Libpsl.allFiles).fns name = (progOfTUs Libpsl.lookupFiles).fns name := by
   subst name
+  simp only [progOfTUs, allFiles_noFunctionAliases, lookup_noFunctionAliases]
   change ((fnEntries Libpsl.Psl.libcABI ++ fnEntries Libpsl.Lookup.lookupTU ++
     fnEntries Libpsl.Psl.pslTU).lookup "LookupStringInFixedSet") =
       (fnEntries Libpsl.Lookup.lookupTU).lookup "LookupStringInFixedSet"
@@ -274,6 +306,7 @@ theorem linkedLookupFn_lookup (name : String) (hname : name = "LookupStringInFix
 theorem linkedLookupProto_lookup (name : String) (hname : name = "LookupStringInFixedSet") :
     (progOfTUs Libpsl.allFiles).fnProtos name = (progOfTUs Libpsl.lookupFiles).fnProtos name := by
   subst name
+  simp only [progOfTUs, allFiles_noFunctionAliases, lookup_noFunctionAliases]
   change ((protoEntries Libpsl.Psl.libcABI ++ protoEntries Libpsl.Lookup.lookupTU ++
     protoEntries Libpsl.Psl.pslTU ++ C99.Sem.stdLibcProtos).lookup "LookupStringInFixedSet") =
       (protoEntries Libpsl.Lookup.lookupTU ++ C99.Sem.stdLibcProtos).lookup "LookupStringInFixedSet"
@@ -282,6 +315,7 @@ theorem linkedLookupProto_lookup (name : String) (hname : name = "LookupStringIn
 
 theorem linkedLookupFn_lookup_of_mem {name : String} (hname : name ∈ lookupFunctionNames) :
     (progOfTUs Libpsl.allFiles).fns name = (progOfTUs Libpsl.lookupFiles).fns name := by
+  simp only [progOfTUs, allFiles_noFunctionAliases, lookup_noFunctionAliases]
   change ((fnEntries Libpsl.Psl.libcABI ++ fnEntries Libpsl.Lookup.lookupTU ++
     fnEntries Libpsl.Psl.pslTU).lookup name) = (fnEntries Libpsl.Lookup.lookupTU).lookup name
   obtain ⟨f, hf⟩ := lookupTU_fn_some_of_mem hname
@@ -290,6 +324,7 @@ theorem linkedLookupFn_lookup_of_mem {name : String} (hname : name ∈ lookupFun
 
 theorem linkedLookupProto_lookup_of_mem {name : String} (hname : name ∈ lookupFunctionNames) :
     (progOfTUs Libpsl.allFiles).fnProtos name = (progOfTUs Libpsl.lookupFiles).fnProtos name := by
+  simp only [progOfTUs, allFiles_noFunctionAliases, lookup_noFunctionAliases]
   change ((protoEntries Libpsl.Psl.libcABI ++ protoEntries Libpsl.Lookup.lookupTU ++
     protoEntries Libpsl.Psl.pslTU ++ C99.Sem.stdLibcProtos).lookup name) =
       (protoEntries Libpsl.Lookup.lookupTU ++ C99.Sem.stdLibcProtos).lookup name
@@ -314,7 +349,7 @@ private theorem allFiles_enum_none_of_lookup_name {name : String}
     rw [VCGen.enumConst?_eq_eval]
     simp [VCGen.enumConstEval, VCGen.enumScanEval, C99.collectTagEnv,
       Libpsl.allFiles, Libpsl.lookupFiles,
-      progOfTUs, Libpsl.Psl.pslTU,
+      progOfTUs, progOfScopedTUs, Libpsl.Psl.pslTU,
       Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU]
 
 /-- `initProg allFiles` establishes the generalized lookup facts and the read-only table block.

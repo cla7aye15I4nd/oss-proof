@@ -235,7 +235,7 @@ private theorem list_lookup_none_of_not_mem_map_fst {α : Type} {l : List (Strin
 /-- Every program constructed by `progOfTUs` defines only finitely many functions. -/
 theorem progOfTUs_fin_fns (tus : List TU) :
     ∃ defs : List String, ∀ s, s ∉ defs → (progOfTUs tus).fns s = none := by
-  let items := tus.flatMap (·.items)
+  let items := (linkTUs tus).flatMap (·.items)
   let fnDefs := items.filterMap fun | .fnDef f => some (f.name, f) | _ => none
   exact ⟨fnDefs.map Prod.fst, fun s hs => list_lookup_none_of_not_mem_map_fst hs⟩
 
@@ -1028,6 +1028,13 @@ private theorem stepExprPure_blocks_meta {prog : Prog} {cfg : PointerConfig}
       Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨_, _, _, rfl, rfl⟩
     intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩)
+  · -- lvalue identifier, including a function designator under address-of
+    split at h <;> first
+      | (cases h; intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩)
+      | (simp only [Option.map_eq_some_iff] at h
+         obtain ⟨⟨_, _, _⟩, _, heq⟩ := h; cases heq
+         intro b blk' hb; exact ⟨blk', hb, rfl, rfl⟩)
+      | cases h
   · -- var rval
     split at h
     · simp only [Option.map_eq_some_iff] at h; rcases h with ⟨_, _, h1⟩; cases h1
