@@ -494,39 +494,44 @@ def findInStmt (lbl : String) (env : Env) (blks : List BlockId) (s : CStmt) (k :
   | _ => none
 end
 
-def gotoInCont (lbl : String) (m : Mem) (env : Env) (blks : List BlockId) :
-    Cont → Option (CStmt × Env × List BlockId × Mem × Cont)
+/-- Reuse the control traversal for footprint collection by supplying a stack release function. -/
+def gotoInCont (lbl : String) (m : σ) (env : Env) (blks : List BlockId) (k : Cont)
+    (release : σ → List BlockId → σ := by exact Mem.freeStack) :
+    Option (CStmt × Env × List BlockId × σ × Cont) := match k with
   | .stop _ => none
   | .stmts ss rest => match findInStmts lbl env blks rest ss with
-    | some (s', e', b', k') => some (s', e', b', m, k') | none => gotoInCont lbl m env blks rest
-  | .blockEnd savedEnv savedBlks rest => gotoInCont lbl (m.freeStack blks) savedEnv savedBlks rest
+    | some (s', e', b', k') => some (s', e', b', m, k') | none => gotoInCont lbl m env blks rest release
+  | .blockEnd savedEnv savedBlks rest => gotoInCont lbl (release m blks) savedEnv savedBlks rest release
   | .loop c? stp? body isDo rest =>
     match findInStmt lbl env blks body (.loop c? stp? body isDo rest) with
-    | some (s', e', b', k') => some (s', e', b', m, k') | none => gotoInCont lbl m env blks rest
-  | .switchCont rest => gotoInCont lbl m env blks rest
+    | some (s', e', b', k') => some (s', e', b', m, k') | none => gotoInCont lbl m env blks rest release
+  | .switchCont rest => gotoInCont lbl m env blks rest release
   | .callFrame re rb rt fnBody fs ctx rest =>
     match findInStmt lbl env blks fnBody (.callFrame re rb rt fnBody fs ctx rest) with
     | some (s', e', b', k') => some (s', e', b', m, k') | none => none
 
-def unwindBreak (m : Mem) (env : Env) (blks : List BlockId) :
-    Cont → Option (Env × List BlockId × Mem × Cont)
-  | .stmts _ rest => unwindBreak m env blks rest
-  | .blockEnd savedEnv savedBlks rest => unwindBreak (m.freeStack blks) savedEnv savedBlks rest
+def unwindBreak (m : σ) (env : Env) (blks : List BlockId) (k : Cont)
+    (release : σ → List BlockId → σ := by exact Mem.freeStack) :
+    Option (Env × List BlockId × σ × Cont) := match k with
+  | .stmts _ rest => unwindBreak m env blks rest release
+  | .blockEnd savedEnv savedBlks rest => unwindBreak (release m blks) savedEnv savedBlks rest release
   | .loop _ _ _ _ rest | .switchCont rest => some (env, blks, m, rest)
   | _ => none
 
-def unwindContinue (m : Mem) (env : Env) (blks : List BlockId) :
-    Cont → Option (Option CExpr × Option CExpr × CStmt × Bool × Env × List BlockId × Mem × Cont)
-  | .stmts _ rest | .switchCont rest => unwindContinue m env blks rest
-  | .blockEnd savedEnv savedBlks rest => unwindContinue (m.freeStack blks) savedEnv savedBlks rest
+def unwindContinue (m : σ) (env : Env) (blks : List BlockId) (k : Cont)
+    (release : σ → List BlockId → σ := by exact Mem.freeStack) :
+    Option (Option CExpr × Option CExpr × CStmt × Bool × Env × List BlockId × σ × Cont) := match k with
+  | .stmts _ rest | .switchCont rest => unwindContinue m env blks rest release
+  | .blockEnd savedEnv savedBlks rest => unwindContinue (release m blks) savedEnv savedBlks rest release
   | .loop c? stp? body isDo rest => some (c?, stp?, body, isDo, env, blks, m, rest)
   | _ => none
 
-def unwindReturn (m : Mem) (blks : List BlockId) :
-    Cont → Option (Env × List BlockId × CTy × Mem × List ExprFrame × ExprCtx × Cont)
-  | .stmts _ rest | .loop _ _ _ _ rest | .switchCont rest => unwindReturn m blks rest
-  | .blockEnd _ savedBlks rest => unwindReturn (m.freeStack blks) savedBlks rest
-  | .callFrame re rb rt _ fs ctx rest => some (re, rb, rt, m.freeStack blks, fs, ctx, rest)
+def unwindReturn (m : σ) (blks : List BlockId) (k : Cont)
+    (release : σ → List BlockId → σ := by exact Mem.freeStack) :
+    Option (Env × List BlockId × CTy × σ × List ExprFrame × ExprCtx × Cont) := match k with
+  | .stmts _ rest | .loop _ _ _ _ rest | .switchCont rest => unwindReturn m blks rest release
+  | .blockEnd _ savedBlks rest => unwindReturn (release m blks) savedBlks rest release
+  | .callFrame re rb rt _ fs ctx rest => some (re, rb, rt, release m blks, fs, ctx, rest)
   | .stop _ => none
 
 def Cont.topRetTy : Cont → CTy
@@ -808,7 +813,12 @@ inductive DetStep where
   | readUndefInt (ik : IntKind) (rty : CTy) (fs : List ExprFrame) (ctx : ExprCtx) (mods : ModSet)
       (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont)
 
-def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
+def stepDet (prog : Prog) (cfg : PointerConfig) (state : RunState) : Option DetStep :=
+  let finishReturn (m : Mem) (blks : List BlockId) (os : OSState) (k : Cont) (value : ExprRes) (topValue : Val) :=
+    DetStep.next (match unwindReturn m blks k with
+      | some (env, saved, _, m', fs, ctx, rest) => .running (.expr (.ret value fs) ctx []) env saved m' os rest
+      | none => .returned topValue (m.freeStack blks) os)
+  match state with
   | .returned _ _ _ | .ub => none
   | .running (.expr (.eval .rval (.strLit s) fs) ctx mods) env blks m os k =>
     some (.allocStr s fs ctx mods env blks m os k)
@@ -817,38 +827,28 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
   | .running (.expr (.ret (.rval v ty) (.callArgF sym fnTy done [] :: fs)) ctx _) env blks m os k =>
     some (.callFn sym fnTy (done ++ [(v, ty)]) fs ctx env blks m os k)
   | .running (.expr (.ret rv []) ctx _) env blks m os k =>
-    let doReturn (v : Val) : Option DetStep :=
-      let rt := k.topRetTy
-      if rt.isVoid then some (.next (match unwindReturn m blks k with
-        | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.rval .void .void) fs) rctx []) re rb m' os rk
-        | none => .returned .void (m.freeStack blks) os))
-      else (castVal m rt v).map fun cv => .next (match unwindReturn m blks k with
-        | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.rval cv rt) fs) rctx []) re rb m' os rk
-        | none => .returned cv (m.freeStack blks) os)
+    let rt := k.topRetTy
+    let finish := finishReturn m blks os k
     let asRval? : Option Val := match rv with | .rval v _ => some v | _ => none
+    let loopTest (c : CExpr) (stp : Option CExpr) (body : CStmt) (isDo : Bool) := asRval?.bind isTruthy |>.map fun b =>
+      DetStep.next (if b then .running (.stmt body) env blks m os (.loop (some c) stp body isDo k)
+                    else .running (.stmt .nop) env blks m os k)
     match ctx with
     | .discard => some (.next (.running (.stmt .nop) env blks m os k))
     | .returnVal => match rv with
-      | .rval v _ => doReturn v
-      | .structVal bs _ => match k.topRetTy.unqual with
+      | .rval v _ => if rt.isVoid then some (finish (.rval .void .void) .void)
+                      else (castVal m rt v).map fun cv => finish (.rval cv rt) cv
+      | .structVal bs _ => match rt.unqual with
         | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ =>
-          if bs.length == sizeofTy prog.tags k.topRetTy then some (.next (match unwindReturn m blks k with
-            | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.structVal bs k.topRetTy) fs) rctx []) re rb m' os rk
-            | none => .returned .undef (m.freeStack blks) os)) else none
+          if bs.length == sizeofTy prog.tags rt then some (finish (.structVal bs rt) .undef) else none
         | _ => none
       | .lval _ _ _ => none
     | .varInit d rest => some (.allocLocal d (some rv) rest env blks m os k)
     | .branch t f => asRval?.bind isTruthy |>.map fun b =>
       .next (.running (.stmt (if b then t else f)) env blks m os k)
-    | .whileCond c body => asRval?.bind isTruthy |>.map fun b =>
-      .next (if b then .running (.stmt body) env blks m os (.loop (some c) none body false k)
-             else .running (.stmt .nop) env blks m os k)
-    | .doWhileCond body c => asRval?.bind isTruthy |>.map fun b =>
-      .next (if b then .running (.stmt body) env blks m os (.loop (some c) none body true k)
-             else .running (.stmt .nop) env blks m os k)
-    | .forCond c stp? body => asRval?.bind isTruthy |>.map fun b =>
-      .next (if b then .running (.stmt body) env blks m os (.loop (some c) stp? body false k)
-             else .running (.stmt .nop) env blks m os k)
+    | .whileCond c body => loopTest c none body false
+    | .doWhileCond body c => loopTest c none body true
+    | .forCond c stp body => loopTest c stp body false
     | .forStep c? stp? body => some (.next (match c? with
       | some c => .running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k
       | none => .running (.stmt body) env blks m os (.loop none stp? body false k)))
@@ -876,10 +876,9 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
       some (.next (.running (.expr (.ret (.rval rv rt) fs) ctx []) re rb (m.freeStack blks) os rest))
   | .running (.stmt s) env blks m os k => match s with
     | .nop => none
-    | .fallthrough => some (.next (.running (.stmt .nop) env blks m os k))
+    | .fallthrough | .decls [] | .block [] => some (.next (.running (.stmt .nop) env blks m os k))
     | .expr e => some (.next (.running (.expr (.eval .rval e []) .discard []) env blks m os k))
     | .decl d => some (.next (.running (.stmt (.decls [d])) env blks m os k))
-    | .decls [] => some (.next (.running (.stmt .nop) env blks m os k))
     | .decls (d :: rest) =>
       if d.isStatic then some (.next (.running (.stmt (.decls rest)) env blks m os k))
       else match d.init? with
@@ -887,7 +886,6 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
         | some (.expr e) => some (.next (.running (.expr (.eval .rval e []) (.varInit d rest) []) env blks m os k))
         | some iv => let ty := resolveDeclTy d.ty (some iv)
           some (.next (.running (.expr (.eval .rval (.compoundLit ty iv) []) (.varInit { d with ty } rest) []) env blks m os k))
-    | .block [] => some (.next (.running (.stmt .nop) env blks m os k))
     | .block (hd :: tl) =>
       let kBlk := .blockEnd env blks k
       some (.next (.running (.stmt hd) env [] m os (if tl.isEmpty then kBlk else .stmts tl kBlk)))
@@ -909,10 +907,7 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
     | .gotoStmt lbl => (gotoInCont lbl m env blks k).map fun (s', e', b', m', k') =>
       .next (.running (.stmt s') e' b' m' os k')
     | .returnStmt none =>
-      if k.topRetTy.isVoid then some (.next (match unwindReturn m blks k with
-        | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.rval .void .void) fs) rctx []) re rb m' os rk
-        | none => .returned .void (m.freeStack blks) os))
-      else none
+      if k.topRetTy.isVoid then some (finishReturn m blks os k (.rval .void .void) .void) else none
     | .returnStmt (some e) => some (.next (.running (.expr (.eval .rval e []) .returnVal []) env blks m os k))
 
 def pushCallParams (tags : TypeEnv) (m : Mem) (base : Nat → UInt64) :

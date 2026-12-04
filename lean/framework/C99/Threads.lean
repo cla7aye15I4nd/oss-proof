@@ -90,28 +90,19 @@ def readCStr (m : Mem) (b : BlockId) (off : Int64) : AccessFootprint :=
 def readCStrN (m : Mem) (b : BlockId) (off : Int64) (n : Nat) : AccessFootprint :=
   match m.strlenAt b off with | some len => readAt b off (min (len + 1) n) | none => readAt b off n
 
-def returnFreeBlks (blks : List BlockId) : Cont → Option (List BlockId)
-  | .stmts _ rest | .loop _ _ _ _ rest | .switchCont rest => returnFreeBlks blks rest
-  | .blockEnd _ sb rest => (returnFreeBlks sb rest).map (blks ++ ·)
-  | .callFrame _ _ _ _ _ _ _ => some blks
-  | .stop _ => none
+/-- Record released blocks in traversal order using a difference list. -/
+private abbrev recordRelease (prior : List BlockId → List BlockId) (blocks tail : List BlockId) : List BlockId :=
+  prior (blocks ++ tail)
 
-def loopFreeBlks (stopSwitch : Bool) (blks : List BlockId) : Cont → Option (List BlockId)
-  | .stmts _ rest => loopFreeBlks stopSwitch blks rest
-  | .blockEnd _ sb rest => (loopFreeBlks stopSwitch sb rest).map (blks ++ ·)
-  | .loop _ _ _ _ _ => some []
-  | .switchCont rest => if stopSwitch then some [] else loopFreeBlks stopSwitch blks rest
-  | _ => none
+def returnFreeBlks (blks : List BlockId) (k : Cont) : Option (List BlockId) :=
+  (unwindReturn id blks k recordRelease).map fun (_, _, _, released, _, _, _) => released []
 
-def gotoFreeBlks (lbl : String) (env : Env) (blks : List BlockId) : Cont → Option (List BlockId)
-  | .stop _ => none
-  | .stmts ss rest => if (findInStmts lbl env blks rest ss).isSome then some [] else gotoFreeBlks lbl env blks rest
-  | .blockEnd se sb rest => (gotoFreeBlks lbl se sb rest).map (blks ++ ·)
-  | .loop c? stp? b d rest =>
-    if (findInStmt lbl env blks b (.loop c? stp? b d rest)).isSome then some [] else gotoFreeBlks lbl env blks rest
-  | .switchCont rest => gotoFreeBlks lbl env blks rest
-  | .callFrame re rb rt fb fs ctx rest =>
-    if (findInStmt lbl env blks fb (.callFrame re rb rt fb fs ctx rest)).isSome then some [] else none
+def loopFreeBlks (stopSwitch : Bool) (blks : List BlockId) (k : Cont) : Option (List BlockId) :=
+  if stopSwitch then (unwindBreak id [] blks k recordRelease).map fun (_, _, released, _) => released []
+  else (unwindContinue id [] blks k recordRelease).map fun (_, _, _, _, _, _, released, _) => released []
+
+def gotoFreeBlks (lbl : String) (env : Env) (blks : List BlockId) (k : Cont) : Option (List BlockId) :=
+  (gotoInCont lbl id env blks k recordRelease).map fun (_, _, _, released, _) => released []
 
 /-- Access footprint of a modeled external libc/POSIX call; unknown calls return `AccessFootprint.all`. -/
 def extFootprint (m : Mem) (os : OSState) (sym : String) (args : List Val) : AccessFootprint :=
