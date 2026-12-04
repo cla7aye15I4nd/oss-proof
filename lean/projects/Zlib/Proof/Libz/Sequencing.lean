@@ -18,11 +18,13 @@ theorem checkOperandContract {prog gEnv m0 os0 ext Inv write c cb}
   · rename_i covered
     refine ⟨hsafe, BinarySequencing.safe_of_noConflict hsafe ?_⟩
     simp [checkedOperandAPIs] at covered
-    rcases covered with hv | hc
+    rcases covered with hv | hc | hw
     · rw [hv] at hcall
       exact BinarySequencing.noConflict_stringGetter (prog_fns_zlibVersion hlib) (prog_fnProtos_zlibVersion hlib) hcall
     · rw [hc] at hcall
       exact compressBound_z_noConflict hlib hcall
+    · rw [hw] at hcall
+      exact compressBound_noConflict hlib hcall
   · exact hsafe
 
 end Zlib.Proof

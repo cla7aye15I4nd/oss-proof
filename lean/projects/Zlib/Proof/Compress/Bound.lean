@@ -369,6 +369,31 @@ private theorem enumConst_progTags_compressBound_z (tags : TypeEnv)
   apply enumConst_eq_none_of_all
   decide
 
+/-- The public wrapper evaluates its argument, calls the linked
+`compressBound_z` body and resumes with its own cast and overflow test. -/
+theorem compressBound_noConflict {prog gEnv m0 os0 ext m os args s}
+    (hlib : InitLibzProps prog gEnv m0 os0)
+    (hcall : C99.Spec.callState prog gEnv m os "compressBound" args = some s) :
+    BinarySequencing.NoConflict prog zlibPointerConfig ext s := by
+  apply BinarySequencing.noConflict_localReturn (prog_fns_compressBound hlib) (prog_fnProtos_compressBound hlib)
+    (hbody := rfl) (hlocal := rfl) (hi := rfl) (hrt := rfl) (retRead := .of_test rfl) (hcall := hcall)
+  intro vals base e bs m' hp
+  have lookup : e.lookup "compressBound_z" = none := by
+    rw [BinarySequencing.lookup_of_push_other hp]
+    · rw [prog_fnStatics_compressBound hlib, hlib.globalEnv_eq, List.nil_append]
+      exact hlib.gEnv_lookup_none "compressBound_z" (by decide)
+    · rintro ⟨param, val⟩ hmem
+      have hparam := (List.of_mem_zip hmem).1
+      simp only [Zlib.Compress.compressTU_fn_compressBound, List.mem_singleton] at hparam
+      subst param
+      change "sourceLen" ≠ "compressBound_z"
+      decide
+  apply BinarySequencing.readsValue_call lookup (enumConst_progTags_compressBound_z _ hlib.prog_tags_eq)
+    (prog_fnProtos_compressBound_z hlib) (prog_fns_compressBound_z hlib) (.of_test rfl)
+  intro e' bs' m'' os' retEnv retBlks fs ctx k next
+  exact BinarySequencing.readTree_localReturn rfl rfl rfl rfl
+    (BinarySequencing.ScalarRead.of_test rfl).readsValue (.of_test rfl) next
+
 theorem compressBound_spec {prog gEnv m0 os0} {ext : ExtHandler}
     (hlib : InitLibzProps prog gEnv m0 os0) :
     FuncBodySpec prog zlibPointerConfig ext Zlib.Compress.compressTU_fn_compressBound
