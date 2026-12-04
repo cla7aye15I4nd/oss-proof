@@ -81,7 +81,7 @@ theorem evalPtrAdd_bytes {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block} 
     have ha : cfg.allowAddZeroAny = true := by simpa using hz
     simp [ha]
   · have hz' : (idx == 0 && cfg.allowAddZeroAny) = false := Bool.eq_false_iff.mpr hz
-    simp [hz', hb, hto, hsz, h2, hle, bind, Option.bind]
+    simp [hz', hb, hto, hsz, h2, hle, PtrOrigin.covers, bind, Option.bind]
 
 theorem applyBinary_bptr_add {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block}
     {el pty ity : CTy} {iv : Val} {kk : IntKind} {o idx : Int} {len : Nat}
@@ -143,7 +143,7 @@ theorem applyBinary_bptr_diff {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Bl
       Bool.and_eq_true, decide_eq_true_eq, ↓reduceIte]
     omega
   unfold applyBinary
-  simp [hp, ht2, ht1, evalPtrDiff, hb, ht1', ht2', h1, h2, hl1, hl2, hsz, ofIntExact, hr,
+  simp [hp, ht2, ht1, evalPtrDiff, PtrOrigin.covers, hb, ht1', ht2', h1, h2, hl1, hl2, hsz, ofIntExact, hr,
     IntKind.signed, IntKind.bits, bind, Option.bind]
 
 /-- Reading a one-byte integer object whose byte is concrete: the value is zero exactly
@@ -311,7 +311,7 @@ theorem SafeN.bptr_deref {n : Nat} {pty el ael : CTy} {b : BlockId} {len : Nat}
   obtain ⟨x, hrd⟩ := readVal_bytes hb hab hby hel h0 h1
   refine SafeN.of_exprPure ?_ (hk x)
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hel.1 hmods hrd]
+  simp [hpty, readSelection_scalar hel.1 hmods hrd]
 
 /-- `p[i]` for a pointer into a byte buffer of the frame. -/
 theorem SafeN.bptr_index {n : Nat} {ity pty el ael : CTy} {b : BlockId} {len : Nat}
@@ -335,7 +335,7 @@ theorem SafeN.bptr_index {n : Nat} {ity pty el ael : CTy} {b : BlockId} {len : N
     (hel.sizeof _) hlen h0 h1 h2 (by omega : o + idx ≤ len)
   refine SafeN.of_exprPure ?_ (hk x)
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace_scalar hel.1 hmods hrd, bind,
+  simp only [hpty, hidx.valAsInt, hadd, readSelection_scalar hel.1 hmods hrd, bind,
     Option.bind]
   rfl
 
