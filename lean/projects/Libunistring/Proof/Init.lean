@@ -300,6 +300,7 @@ theorem init_tables {gb sb str eb prog env m0 os0}
     (hi : initProg Libunistring.Contracted.files gb sb str eb = some (prog, env, m0, os0)) :
     InitTables env m0 := by
   unfold initProg at hi
+  rw [contracted_linkTUs] at hi
   simp only [bind, Option.bind] at hi
   cases he : allocChecked Mem.empty 4 4 .rw .global eb (fun _ => .byte 0) with
   | none => rw [he] at hi; cases hi
@@ -328,14 +329,14 @@ theorem init_tables {gb sb str eb prog env m0 os0}
         subst hm21
         -- Unroll the 5 globals in initGlobs
         unfold initProg.initGlobs at hg
-        dsimp only [Libunistring.LibUnictype.BidiName.sourceTU_global_u_bidi_class_name] at hg; simp only [List.lookup, (show ("u_bidi_class_name" == "errno") = false by decide),
+        dsimp only [Libunistring.LibUnictype.BidiName.sourceTU_global_u_bidi_class_name] at hg; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_bidi_class_name" == "errno") = false by decide),
           Option.isSome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hg
         cases ha0 : allocVarInit baseProg [("errno", eBid, .int .i32)] mE gb str 0 0 _ with
         | none => rw [ha0] at hg; cases hg
         | some r0 =>
           rcases r0 with ⟨b0, t0, m_0, ns_0⟩; rw [ha0] at hg; dsimp only at hg
           unfold initProg.initGlobs at hg
-          dsimp only [Libunistring.LibUnictype.BidiLongname.sourceTU_global_u_bidi_class_long_name] at hg; simp only [List.lookup, (show ("u_bidi_class_long_name" == "u_bidi_class_name") = false by decide),
+          dsimp only [Libunistring.LibUnictype.BidiLongname.sourceTU_global_u_bidi_class_long_name] at hg; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_bidi_class_long_name" == "u_bidi_class_name") = false by decide),
             (show ("u_bidi_class_long_name" == "errno") = false by decide),
             Option.isSome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hg
           cases ha1 : allocVarInit baseProg _ m_0 gb str 1 ns_0 _ with
@@ -343,7 +344,7 @@ theorem init_tables {gb sb str eb prog env m0 os0}
           | some r1 =>
             rcases r1 with ⟨b1, t1, m_1, ns_1⟩; rw [ha1] at hg; dsimp only at hg
             unfold initProg.initGlobs at hg
-            dsimp only [Libunistring.LibUnictype.IncbName.sourceTU_global_u_indic_conjunct_break_name] at hg; simp only [List.lookup, (show ("u_indic_conjunct_break_name" == "u_bidi_class_long_name") = false by decide),
+            dsimp only [Libunistring.LibUnictype.IncbName.sourceTU_global_u_indic_conjunct_break_name] at hg; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_indic_conjunct_break_name" == "u_bidi_class_long_name") = false by decide),
               (show ("u_indic_conjunct_break_name" == "u_bidi_class_name") = false by decide),
               (show ("u_indic_conjunct_break_name" == "errno") = false by decide),
               Option.isSome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hg
@@ -352,7 +353,7 @@ theorem init_tables {gb sb str eb prog env m0 os0}
             | some r2 =>
               rcases r2 with ⟨b2, t2, m_2, ns_2⟩; rw [ha2] at hg; dsimp only at hg
               unfold initProg.initGlobs at hg
-              dsimp only [Libunistring.LibUnictype.JoiningtypeName.sourceTU_global_u_joining_type_name] at hg; simp only [List.lookup, (show ("u_joining_type_name" == "u_indic_conjunct_break_name") = false by decide),
+              dsimp only [Libunistring.LibUnictype.JoiningtypeName.sourceTU_global_u_joining_type_name] at hg; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_joining_type_name" == "u_indic_conjunct_break_name") = false by decide),
                 (show ("u_joining_type_name" == "u_bidi_class_long_name") = false by decide),
                 (show ("u_joining_type_name" == "u_bidi_class_name") = false by decide),
                 (show ("u_joining_type_name" == "errno") = false by decide),
@@ -362,7 +363,7 @@ theorem init_tables {gb sb str eb prog env m0 os0}
               | some r3 =>
                 rcases r3 with ⟨b3, t3, m_3, ns_3⟩; rw [ha3] at hg; dsimp only at hg
                 unfold initProg.initGlobs at hg
-                dsimp only [Libunistring.LibUnictype.JoiningtypeLongname.sourceTU_global_u_joining_type_long_name] at hg; simp only [List.lookup, (show ("u_joining_type_long_name" == "u_joining_type_name") = false by decide),
+                dsimp only [Libunistring.LibUnictype.JoiningtypeLongname.sourceTU_global_u_joining_type_long_name] at hg; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_joining_type_long_name" == "u_joining_type_name") = false by decide),
                   (show ("u_joining_type_long_name" == "u_indic_conjunct_break_name") = false by decide),
                   (show ("u_joining_type_long_name" == "u_bidi_class_long_name") = false by decide),
                   (show ("u_joining_type_long_name" == "u_bidi_class_name") = false by decide),
@@ -409,6 +410,7 @@ theorem init_prog_eq {gb sb str eb prog env m0 os0}
     prog.globalEnv = env ∧
     ∀ fn, prog.fnStatics fn = [] := by
   unfold initProg at hi
+  rw [contracted_linkTUs] at hi
   simp only [bind, Option.bind] at hi
   split at hi; · cases hi
   · dsimp only at hi; split at hi; · cases hi
@@ -416,7 +418,10 @@ theorem init_prog_eq {gb sb str eb prog env m0 os0}
       · next _ _ _ hs =>
         simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hi
         obtain ⟨rfl, rfl, rfl, rfl⟩ := hi
-        exact ⟨rfl, rfl, rfl, rfl, fun fn => initStatics_lookup_getD_nil all_tu_statics_nil (fun _ h => by cases h) hs⟩
+        refine ⟨rfl, rfl, rfl, rfl, fun fn => ?_⟩
+        change _ ++ baseProg.fnStatics fn = []
+        rw [initStatics_lookup_getD_nil all_tu_statics_nil (fun _ h => by cases h) hs,
+          baseProg_fnStatics, List.nil_append]
 
 private theorem writeInitList_str2d_some {prog : Prog} {env : Env} {strBase : Nat → UInt64}
     {b : BlockId} {N M : Nat} {strs : List String} {idx ns : Nat} {m : Mem} {blk : Block}
@@ -517,7 +522,7 @@ private theorem initStatics_nil_some {prog : Prog} {base strBase : Nat → UInt6
 
 theorem init_exists : ∃ gb sb str eb, (initProg Libunistring.Contracted.files gb sb str eb).isSome := by
   refine ⟨fun _ => 0, fun _ => 0, fun _ => 0, 0, ?_⟩
-  unfold initProg; simp only [bind, Option.bind]
+  unfold initProg; rw [contracted_linkTUs]; simp only [bind, Option.bind]
   have h4lt : 4 < ptrDiffLimit := by unfold ptrDiffLimit; decide
   have he : allocChecked Mem.empty 4 4 .rw .global 0 (fun _ => .byte 0) =
       some (Mem.empty.alloc 4 4 .rw .global 0 (fun _ => .byte 0) h4lt (by decide) (by decide)) := by
@@ -532,7 +537,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Libunistring.Contracted.files 
     (.static_, Libunistring.LibUnictype.JoiningtypeLongname.sourceTU_global_u_joining_type_long_name)] := baseProg_globals_eq
   rw [hgl]
   unfold initProg.initGlobs
-  dsimp only [Libunistring.LibUnictype.BidiName.sourceTU_global_u_bidi_class_name]; simp only [List.lookup, (show ("u_bidi_class_name" == "errno") = false by decide),
+  dsimp only [Libunistring.LibUnictype.BidiName.sourceTU_global_u_bidi_class_name]; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_bidi_class_name" == "errno") = false by decide),
     Option.isSome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
   obtain ⟨b0, t0, m0, ns0, ha0⟩ := allocVarInit_str2d_some (prog := progOfTUs Libunistring.Contracted.files)
     (env := [("errno", eAlloc.1, .int .i32)]) (m := eAlloc.2) (idx := 0) (ns := 0)
@@ -541,7 +546,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Libunistring.Contracted.files 
     (by decide) (by decide) (by unfold ptrDiffLimit; decide) (by decide) (by decide)
   dsimp only [List.map] at ha0; rw [ha0]; dsimp only
   unfold initProg.initGlobs
-  dsimp only [Libunistring.LibUnictype.BidiLongname.sourceTU_global_u_bidi_class_long_name]; simp only [List.lookup, (show ("u_bidi_class_long_name" == "u_bidi_class_name") = false by decide),
+  dsimp only [Libunistring.LibUnictype.BidiLongname.sourceTU_global_u_bidi_class_long_name]; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_bidi_class_long_name" == "u_bidi_class_name") = false by decide),
     (show ("u_bidi_class_long_name" == "errno") = false by decide),
     Option.isSome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
   obtain ⟨b1, t1, m1, ns1, ha1⟩ := allocVarInit_str2d_some (prog := progOfTUs Libunistring.Contracted.files)
@@ -551,7 +556,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Libunistring.Contracted.files 
     (by decide) (by decide) (by unfold ptrDiffLimit; decide) (by decide) (by decide)
   dsimp only [List.map] at ha1; rw [ha1]; dsimp only
   unfold initProg.initGlobs
-  dsimp only [Libunistring.LibUnictype.IncbName.sourceTU_global_u_indic_conjunct_break_name]; simp only [List.lookup, (show ("u_indic_conjunct_break_name" == "u_bidi_class_long_name") = false by decide),
+  dsimp only [Libunistring.LibUnictype.IncbName.sourceTU_global_u_indic_conjunct_break_name]; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_indic_conjunct_break_name" == "u_bidi_class_long_name") = false by decide),
     (show ("u_indic_conjunct_break_name" == "u_bidi_class_name") = false by decide),
     (show ("u_indic_conjunct_break_name" == "errno") = false by decide),
     Option.isSome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
@@ -562,7 +567,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Libunistring.Contracted.files 
     (by decide) (by decide) (by unfold ptrDiffLimit; decide) (by decide) (by decide)
   dsimp only [List.map] at ha2; rw [ha2]; dsimp only
   unfold initProg.initGlobs
-  dsimp only [Libunistring.LibUnictype.JoiningtypeName.sourceTU_global_u_joining_type_name]; simp only [List.lookup, (show ("u_joining_type_name" == "u_indic_conjunct_break_name") = false by decide),
+  dsimp only [Libunistring.LibUnictype.JoiningtypeName.sourceTU_global_u_joining_type_name]; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_joining_type_name" == "u_indic_conjunct_break_name") = false by decide),
     (show ("u_joining_type_name" == "u_bidi_class_long_name") = false by decide),
     (show ("u_joining_type_name" == "u_bidi_class_name") = false by decide),
     (show ("u_joining_type_name" == "errno") = false by decide),
@@ -574,7 +579,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Libunistring.Contracted.files 
     (by decide) (by decide) (by unfold ptrDiffLimit; decide) (by decide) (by decide)
   dsimp only [List.map] at ha3; rw [ha3]; dsimp only
   unfold initProg.initGlobs
-  dsimp only [Libunistring.LibUnictype.JoiningtypeLongname.sourceTU_global_u_joining_type_long_name]; simp only [List.lookup, (show ("u_joining_type_long_name" == "u_joining_type_name") = false by decide),
+  dsimp only [Libunistring.LibUnictype.JoiningtypeLongname.sourceTU_global_u_joining_type_long_name]; simp only [baseProg_globalFnScope, List.nil_append, List.lookup, (show ("u_joining_type_long_name" == "u_joining_type_name") = false by decide),
     (show ("u_joining_type_long_name" == "u_indic_conjunct_break_name") = false by decide),
     (show ("u_joining_type_long_name" == "u_bidi_class_long_name") = false by decide),
     (show ("u_joining_type_long_name" == "u_bidi_class_name") = false by decide),
