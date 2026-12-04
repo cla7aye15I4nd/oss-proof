@@ -1330,7 +1330,7 @@ run_external() {
   # "<proof root module> <theorem>", from the project's own tool.
   set -- $(run_lean_exe "$project" theorem)
   [ $# -eq 2 ] || { echo "$project has no proved theorem to check" >&2; exit 1; }
-  exec "$dir/.lake/build/bin/con-leche" --olean --jobs="${JOBS:-4}" --progress=300s \
+  exec "$dir/.lake/build/bin/con-leche" --olean --jobs="${JOBS:-4}" --progress="${PROGRESS:-300s}" \
     --search-path="$(lake env printenv LEAN_PATH):$(lean --print-libdir)" \
     --constant="$2" "$1"
 }
