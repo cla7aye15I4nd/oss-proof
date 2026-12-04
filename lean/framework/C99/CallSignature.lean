@@ -10,8 +10,6 @@ def internalCallSignatureOK (prog : Prog) (cfg : PointerConfig) (s : RunState) :
   | some (.callFn sym ty ..) => (prog.fns sym).all (internalCallCompatible ty)
   | _ => true
 
-/-- A C step with internal call signatures checked. A mismatch has exactly one successor, UB. -/
-def SignatureCheckedStep (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
-    (s t : RunState) : Prop :=
-  if internalCallSignatureOK prog cfg s then Step prog cfg ext s t else t = .ub
+/-- Ordinary C steps check the resolved signature before entering an internal call. -/
+abbrev SignatureCheckedStep := Step
 end C99.Sem

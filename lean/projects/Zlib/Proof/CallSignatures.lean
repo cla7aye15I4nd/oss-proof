@@ -90,7 +90,7 @@ theorem InitLibzProps.internalContractOK_of_fns {prog gEnv m0 os0 sym fn}
   exact internalContractOK_of_lookup linkedContractSignatures found
 
 /-- Every VCGen contract pinned to its zlib definition satisfies the signature
-certificate used by `VCGen.CallContract.checkedStep_iff`. -/
+certificate used by `VCGen.CallContract.signatureOK_of_dispatch`. -/
 theorem contractSignatureOK {gb sb strs errno prog gEnv m0 os0 fn}
     (init : Zlib.Spec.initLibz gb sb strs errno = some (prog, gEnv, m0, os0))
     (c : VCGen.CallContract) (found : prog.fns c.sym = some fn)

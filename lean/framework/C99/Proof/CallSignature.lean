@@ -23,45 +23,38 @@ theorem incompatible_internal_step_iff {p cfg ext s t name ty vals frames ctx en
     apply Step.call_internal_ub dispatch found
     simp [coerceInternalArgs, mismatch]
 
-/-- The guarded presentation and the ordinary C step agree for every source and destination. -/
 theorem signatureChecked_step_iff {p cfg ext s t} :
-    SignatureCheckedStep p cfg ext s t ↔ Step p cfg ext s t := by
-  unfold SignatureCheckedStep internalCallSignatureOK
-  cases hd : stepDet p cfg s with
-  | none => rfl
-  | some d =>
-    cases d <;> try rfl
-    rename_i sym ty argVals fs ctx env blks m os k
-    change (if (p.fns sym).all (internalCallCompatible ty) then _ else _) ↔ _
-    cases found : p.fns sym with
-    | none => rfl
-    | some fn =>
-      cases sig : internalCallCompatible ty fn with
-      | true => simp [sig, Option.all]
-      | false => simpa [sig, Option.all] using (incompatible_internal_step_iff (ext := ext) (t := t) hd found sig).symm
+    SignatureCheckedStep p cfg ext s t ↔ Step p cfg ext s t := Iff.rfl
 
 /-- Safety of ordinary C executions covers the signature of every reachable internal dispatch. -/
 theorem signatureOK_of_reachable_safe {p cfg ext start s}
     (safe : Safe p cfg ext start) (run : Star (Step p cfg ext) start s) :
     internalCallSignatureOK p cfg s = true := by
-  cases h : internalCallSignatureOK p cfg s with
-  | true => rfl
-  | false =>
-    have next : SignatureCheckedStep p cfg ext s .ub := by simp [SignatureCheckedStep, h]
-    exact False.elim (safe .ub (.tail run (signatureChecked_step_iff.mp next)) rfl)
+  unfold internalCallSignatureOK
+  cases hd : stepDet p cfg s with
+  | none => rfl
+  | some d =>
+    cases d <;> try rfl
+    rename_i sym ty argVals fs ctx env blks m os k
+    change (p.fns sym).all (internalCallCompatible ty) = true
+    cases found : p.fns sym with
+    | none => rfl
+    | some fn =>
+      change internalCallCompatible ty fn = true
+      cases sig : internalCallCompatible ty fn with
+      | true => rfl
+      | false =>
+        have ub : Step p cfg ext s .ub := (incompatible_internal_step_iff hd found sig).mpr rfl
+        exact False.elim (safe .ub (.tail run ub) rfl)
 
-/-- The checked presentation reaches exactly the ordinary C execution states. -/
 theorem signatureChecked_reachable_iff {p cfg ext start finish} :
-    Star (SignatureCheckedStep p cfg ext) start finish ↔ Star (Step p cfg ext) start finish := by
-  simp only [funext (fun s => funext (fun t => propext (signatureChecked_step_iff
-    (p := p) (cfg := cfg) (ext := ext) (s := s) (t := t))))]
+    Star (SignatureCheckedStep p cfg ext) start finish ↔ Star (Step p cfg ext) start finish := Iff.rfl
 
 /-- Safe checked executions are ordinary safe executions with compatible reachable signatures. -/
 theorem signatureChecked_safe_iff {p cfg ext start} :
     (∀ s, Star (SignatureCheckedStep p cfg ext) start s → ¬ s.isUB) ↔
     Safe p cfg ext start ∧
       ∀ s, Star (Step p cfg ext) start s → internalCallSignatureOK p cfg s = true := by
-  simp only [signatureChecked_reachable_iff]
   exact ⟨fun h => ⟨h, fun _ => signatureOK_of_reachable_safe h⟩, And.left⟩
 
 /-- A resolved definition comes from the input and carries its lookup name. -/
@@ -130,7 +123,7 @@ example : Star (Step testProgram {} Machine.Libc.ExtStep)
 example (s : RunState) :
     SignatureCheckedStep testProgram {} Machine.Libc.ExtStep (callF (.fnPtr .void [])) s ↔ s = .ub := by
   have h : internalCallSignatureOK testProgram {} (callF (.fnPtr .void [])) = false := by decide +kernel
-  simp [SignatureCheckedStep, h]
+  exact incompatible_internal_step_iff (fn := returnsInt) rfl rfl h
 
 example : SignatureCheckedStep testProgram {} Machine.Libc.ExtStep
     (callF (.fnPtr (.typedef "result" (.int .i32)) []))
@@ -138,8 +131,10 @@ example : SignatureCheckedStep testProgram {} Machine.Libc.ExtStep
       (.callFrame [] [] (.int .i32) returnsInt.body [] .discard (.stop .void))) := by
   have h : internalCallSignatureOK testProgram {} (callF (.fnPtr (.typedef "result" (.int .i32)) [])) =
         true := by decide +kernel
-  simp only [SignatureCheckedStep, h, ↓reduceIte]
-  exact Step.call_internal (fn := returnsInt) (base := fun _ => 0) (coerced := []) rfl rfl rfl rfl
+  have sig : internalCallCompatible (.fnPtr (.typedef "result" (.int .i32)) []) returnsInt = true := h
+  apply Step.call_internal (fn := returnsInt) (base := fun _ => 0) (coerced := []) rfl rfl ?_ rfl
+  unfold coerceInternalArgs
+  rw [sig] <;> rfl
 
 private def takesConstPtr : FnDef :=
   { name := "g", retTy := .void, params := [⟨"v", .ptr (.const_ (.int .i32))⟩], body := .nop }
