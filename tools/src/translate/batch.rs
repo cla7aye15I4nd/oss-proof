@@ -10,8 +10,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
-use std::os::unix::io::AsRawFd;
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 
 use crate::common::detect_repo_root;
@@ -33,17 +31,35 @@ use super::shard::{
 
 #[cfg(unix)]
 extern "C" {
-    fn flock(fd: i32, operation: i32) -> i32;
     fn setsid() -> i32;
     fn kill(pid: i32, sig: i32) -> i32;
 }
 
 #[cfg(unix)]
-const LOCK_EX: i32 = 2;
-#[cfg(unix)]
-const LOCK_NB: i32 = 4;
-#[cfg(unix)]
 const SIGKILL: i32 = 9;
+
+#[cfg(unix)]
+struct LockedFile(File);
+
+#[cfg(unix)]
+impl LockedFile {
+    fn try_batch(file: File) -> Result<Self, String> {
+        file.try_lock().map_err(|err| match err {
+            std::fs::TryLockError::WouldBlock => "another phase is writing this batch".to_string(),
+            std::fs::TryLockError::Error(err) => format!("failed to lock .batch.lock: {err}"),
+        })?;
+        Ok(Self(file))
+    }
+}
+
+#[cfg(unix)]
+impl Drop for LockedFile {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the open file description until its child execs.
+        // Release the lock when this phase ends, even while that duplicate is still open.
+        let _ = self.0.unlock();
+    }
+}
 
 pub const COVERAGE_COLUMNS: &[&str] = &[
     "archive",
@@ -1402,9 +1418,12 @@ fn make_lean_builder_real(project: &Path) -> LeanBuilderFn {
             .open(lock_dir.join("translation-emit-build.lock"))
             .map_err(|e| format!("failed to open lean build lock: {e}"))?;
         #[cfg(unix)]
-        unsafe {
-            flock(lock_file.as_raw_fd(), LOCK_EX);
-        }
+        let lock_file = {
+            lock_file
+                .lock()
+                .map_err(|e| format!("failed to lock lean build: {e}"))?;
+            LockedFile(lock_file)
+        };
         let status = Command::new("lake")
             .args(["build", "--wfail", "C99.DSL", "C99.EmitC"])
             .current_dir(&project)
@@ -2933,12 +2952,7 @@ pub fn run_batch_with_hooks(
         .open(parsed.out.join(".batch.lock"))
         .map_err(|e| format!("failed to open .batch.lock: {e}"))?;
     #[cfg(unix)]
-    {
-        let rc = unsafe { flock(lock_file.as_raw_fd(), LOCK_EX | LOCK_NB) };
-        if rc != 0 {
-            return Err("another phase is writing this batch".to_string());
-        }
-    }
+    let lock_file = LockedFile::try_batch(lock_file)?;
 
     let result = run_phases(root, &parsed, &tree, pins, hooks);
     drop(lock_file);
@@ -2958,5 +2972,34 @@ pub fn run_batch_from_args(args: &[String]) -> ExitCode {
             eprintln!("error: {msg}");
             ExitCode::from(1)
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod lock_tests {
+    use super::*;
+    use crate::common::TempDirGuard;
+
+    #[test]
+    fn phase_releases_lock_while_a_duplicate_descriptor_remains_open() {
+        let dir = TempDirGuard::new("batch-lock").unwrap();
+        let path = dir.path().join(".batch.lock");
+        let file = File::create(&path).unwrap();
+        let inherited = file.try_clone().unwrap();
+        let owner = LockedFile::try_batch(file).unwrap();
+        let contender = || {
+            LockedFile::try_batch(OpenOptions::new().append(true).open(&path).unwrap())
+        };
+
+        assert_eq!(
+            contender().err().as_deref(),
+            Some("another phase is writing this batch")
+        );
+        drop(owner);
+        let next_owner = contender().unwrap();
+        drop(inherited);
+        assert!(contender().is_err());
+        drop(next_owner);
+        assert!(contender().is_ok());
     }
 }
