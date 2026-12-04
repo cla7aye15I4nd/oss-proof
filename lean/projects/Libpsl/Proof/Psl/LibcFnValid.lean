@@ -389,7 +389,7 @@ private theorem extOk_strlen_inv' {b : BlockId} {off : Int64} {fn : String} {arg
     mB = mA ∧ osB = osA ∧ ∃ len, mA.strlenAt b off = some len ∧
       retA = .int .u64 (BitVec.ofNat 64 len) := by
   cases hext
-  case strlen_ok b' off' len hlen =>
+  case strlen_ok b' off' len _ _ hlen =>
     injection hargs with hhead; injection hhead with hb ho; subst hb ho
     exact ⟨rfl, rfl, len, hlen, rfl⟩
   case lseek_ok =>
@@ -584,7 +584,7 @@ theorem strcpy_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G
   have hcapSz : g.cap ≤ bdst.size := by
     simpa [IntKind.bytes, IntKind.bits] using hsz
   have hwritable : Writable m (.ptr g.bd 0) (bytes.length + 1) := by
-    refine ⟨g.bd, 0, bdst, rfl, hbd, hperm, ?_⟩
+    refine ⟨g.bd, 0, bdst, none, rfl, hbd, hperm, ?_, rfl⟩
     rw [inBounds_iff]; simp [hbytesLen]; omega
   have hin : Mem.inBounds bdst 0 ((bytes ++ [0]).map MemByte.byte).length = true := by
     rw [inBounds_iff]; simp [hbytesLen]; omega
@@ -711,9 +711,9 @@ private theorem extOk_memcpy_inv' {bd bs : BlockId} {od os_ : Int64} {n : BitVec
     retA = .ptr bd od ∧ osB = osA ∧
       ∃ bytes, mA.readBytes bs os_ n.toNat = some bytes ∧ mA.writeBytes bd od bytes = some mB := by
   cases hext
-  case memcpy_ok bd' bs' od' os' k bytes _ hrd hwr =>
-    injection hargs with h1 hrest; injection h1 with hbd hod; subst bd' od'
-    injection hrest with h2 hrest2; injection h2 with hbs hos; subst bs' os'
+  case memcpy_ok bd' bs' od' os' k bytes _ dst src _ _ hrd hwr =>
+    injection hargs with h1 hrest; injection h1 with hbd hod hdst; subst bd' od' dst
+    injection hrest with h2 hrest2; injection h2 with hbs hos hsrc; subst bs' os' src
     injection hrest2 with h3; injection h3 with _ hbv
     have hkn : k = n.toNat := by
       have hkLt : k < 2 ^ 64 := by
