@@ -550,6 +550,16 @@ c_tu_end objectExternal
 #guard runLinked [objectA, objectB, objectExternal] "combined_objects" == some (.int .i32 285)
 #guard runLinked [objectExternal, objectB, objectA] "combined_objects" == some (.int .i32 285)
 
+c_tu_begin forwardObject "forward-object.c"
+c_global static int target;
+c_global static int * address = &target;
+c_global static int target = 7;
+c_fn int read_forward_object(void) { return *address; }
+c_tu_end forwardObject
+
+-- The valid C program returns 7 once initialization can resolve its forward address.
+#guard runLinked [forwardObject] "read_forward_object" == none
+
 -- Gaps 1, 2, 3, 4, 5 end-to-end:
 -- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,
 -- sem5_len1=5, sem5_len2=5, sem5_zero_u.tag=7 => 10+0+8+5+5+7 = 35
