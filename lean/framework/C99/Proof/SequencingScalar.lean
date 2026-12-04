@@ -69,17 +69,6 @@ def scalarRead : CExpr → Bool
 theorem ScalarRead.of_test {e} (h : scalarRead e) : ScalarRead e := by
   fun_induction scalarRead <;> simp_all [Bool.and_eq_true] <;> constructor <;> assumption
 
-private theorem variableRead {p cfg env m name fs ctx mods bs os k} :
-    redexReadOnly p cfg (.running (.expr (.eval .rval (.var name) fs) ctx mods) env bs m os k) := by
-  simp only [redexReadOnly, foldExprAccess]
-  cases h : env.lookup name with
-  | none => rfl
-  | some v =>
-    rcases v with ⟨b, ty⟩
-    simp only [Access.ofPlace]
-    split <;> try rfl
-    split <;> split <;> rfl
-
 /-- Evaluate the certified expression to its surrounding continuation. The
 certificate holds for arbitrary memory, values, run-time types and environments. -/
 theorem ScalarRead.eval {p cfg ext e} (he : ScalarRead e) {env m bs os k ctx fs}

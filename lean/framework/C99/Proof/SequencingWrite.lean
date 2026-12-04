@@ -27,9 +27,9 @@ theorem CheckedTree.noConflict {p cfg ext s} (root : CheckedTree p cfg ext s (fu
 /-- An isolated operand stack at the current call depth. -/
 def atDepth (n : Nat) (gs : List Operand) : History := fun d => if d = n then gs else []
 
-private theorem atDepth_nil (n : Nat) : atDepth n [] = fun _ => [] := by funext d; simp [atDepth]
+theorem atDepth_nil (n : Nat) : atDepth n [] = fun _ => [] := by funext d; simp [atDepth]
 
-private theorem advanceAt {p cfg es ctx mods env bs m os k gs gs'}
+theorem advanceAt {p cfg es ctx mods env bs m os k gs gs'}
     (h : nextHistory p cfg env m es gs = some gs') :
     advance p cfg (atDepth (callDepth k) gs) (.running (.expr es ctx mods) env bs m os k) =
       some (atDepth (callDepth k) gs') := by
@@ -42,7 +42,7 @@ def preservesEmptyGroups (tags : TypeEnv) : RunState → Prop
   | .running (.expr es _ _) .. => regroup tags es [] = []
   | _ => True
 
-private theorem advance_flat {p cfg s} (h : preservesEmptyGroups p.tags s) : advance p cfg (fun _ => []) s = some (fun _ => []) := by
+theorem advance_flat {p cfg s} (h : preservesEmptyGroups p.tags s) : advance p cfg (fun _ => []) s = some (fun _ => []) := by
   cases s with
   | returned | ub => rfl
   | running ctrl env bs m os k =>
@@ -56,7 +56,7 @@ private theorem advance_flat {p cfg s} (h : preservesEmptyGroups p.tags s) : adv
       rw [h]
       cases foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m es <;> rfl
 
-private theorem CheckedTree.det {p cfg ext s out h h'} (hd : stepDet p cfg s = some (.next out))
+theorem CheckedTree.det {p cfg ext s out h h'} (hd : stepDet p cfg s = some (.next out))
     (ok : advance p cfg h s = some h') (next : CheckedTree p cfg ext out h') : CheckedTree p cfg ext s h := by
   refine .step ok fun _ tick => ?_
   cases tick <;> rename_i hd' <;> rw [hd] at hd' <;> cases hd'

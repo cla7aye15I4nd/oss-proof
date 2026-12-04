@@ -69,10 +69,21 @@ def redexReadOnly (p : Prog) (cfg : PointerConfig) : RunState → Bool
       p cfg env m es).any Access.writes
   | _ => true
 
-private def ReadGroups (gs : List Operand) : Prop :=
+theorem variableRead {p cfg env m name fs ctx mods bs os k} :
+    redexReadOnly p cfg (.running (.expr (.eval .rval (.var name) fs) ctx mods) env bs m os k) := by
+  simp only [redexReadOnly, foldExprAccess]
+  cases h : env.lookup name with
+  | none => rfl
+  | some v =>
+    rcases v with ⟨b, ty⟩
+    simp only [Access.ofPlace]
+    split <;> try rfl
+    split <;> split <;> rfl
+
+def ReadGroups (gs : List Operand) : Prop :=
   ∀ g ∈ gs, (∀ a ∈ g.previous, a.writes = false) ∧ (∀ a ∈ g.current, a.writes = false)
 
-private theorem record_read {gs : List Operand} (hgs : ReadGroups gs) {a : Access}
+theorem record_read {gs : List Operand} (hgs : ReadGroups gs) {a : Access}
     (ha : a.writes = false) :
     ∃ gs', gs.mapM (Operand.record a) = some gs' ∧ ReadGroups gs' := by
   induction gs with
@@ -87,13 +98,13 @@ private theorem record_read {gs : List Operand} (hgs : ReadGroups gs) {a : Acces
     · rw [ReadGroups, List.forall_mem_cons]
       exact ⟨⟨hp, List.forall_mem_cons.mpr ⟨ha, hc⟩⟩, hgs'⟩
 
-private theorem ofPlace_read {tags b off ty} {a : Access} (ha : a ∈ Access.ofPlace false tags b off ty) :
+theorem ofPlace_read {tags b off ty} {a : Access} (ha : a ∈ Access.ofPlace false tags b off ty) :
     a.writes = false := by
   unfold Access.ofPlace at ha
   repeat' split at ha
   all_goals simp_all <;> rw [← ha.2]
 
-private theorem regroup_read (tags : TypeEnv) (es : ExprState) {gs} (hgs : ReadGroups gs) :
+theorem regroup_read (tags : TypeEnv) (es : ExprState) {gs} (hgs : ReadGroups gs) :
     ReadGroups (regroup tags es gs) := by
   have push : ReadGroups (⟨[], []⟩ :: gs) := List.forall_mem_cons.mpr ⟨⟨by simp, by simp⟩, hgs⟩
   have move (loads : List Access) (reads : ∀ a ∈ loads, a.writes = false) :

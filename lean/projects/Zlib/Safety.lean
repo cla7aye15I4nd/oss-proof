@@ -147,7 +147,8 @@ def ContractSafeCb (cb : ClientView → BlockSet → Mem → List Val → Prop) 
   ∀ v owned m os args s0, Inv v owned m os → cb v owned m args →
     ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0 checked
 /-- Public contracts verified with operand histories in addition to ordinary safety. -/
-def checkedOperandAPIs : List String := ["zlibVersion", "compressBound_z", "compressBound", "zlibCompileFlags"]
+def checkedOperandAPIs : List String := ["zlibVersion", "compressBound_z", "compressBound", "zlibCompileFlags",
+  "gzeof", "gztell64", "gzbuffer", "gzerror"]
 /-- Safety across all 86 public contracts, with operand histories for the listed public queries. -/
 def Goal.libz_safety : Prop :=
   ∀ globBase staticBase strBase errnoBase prog gEnv m0 os0,

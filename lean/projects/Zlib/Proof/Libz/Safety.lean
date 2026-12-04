@@ -299,7 +299,7 @@ theorem libz_safety_of_frozen
   · intro v owned m m' os os' hinv hcf
     exact ZlibInv.clientFrame hinv hcf
   · intro userExt userWrite userIn c hc
-    apply checkOperandContract h.base
+    apply checkOperandContract h
     exact allContracts_ok h
       (mkInflate prog gEnv m0 os0 h userExt _)
       (mkDeflate prog gEnv m0 os0 h userExt _)
