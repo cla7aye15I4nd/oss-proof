@@ -210,18 +210,24 @@ theorem PCMSt.elim_optStruct_null {m : Mem} {body : BlockId → Nat → PProp} {
     obtain ⟨o, h2⟩ := PCMSt.elim_exists_sep h1
     cases (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left.1.1
 
-theorem PCMSt.elim_optStruct_ptr {m : Mem} {b : BlockId} {off : Int64}
+theorem PCMSt.elim_optStruct_ptr_origin {m : Mem} {b : BlockId} {off : Int64} {origin : Option PtrOrigin}
     {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
-    (hs : PCMSt m (OptStruct (.ptr b off) body ∗ R) F) :
-    ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F := by
+    (hs : PCMSt m (OptStruct (.ptr b off origin) body ∗ R) F) :
+    origin = none ∧ ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F := by
   rcases PCMSt.elim_or_sep hs with hL | hR
   · cases hL.elim_pure_left.1
   · obtain ⟨b', h1⟩ := PCMSt.elim_exists_sep hR
     obtain ⟨o, h2⟩ := PCMSt.elim_exists_sep h1
     obtain ⟨⟨heq, ho⟩, hbody⟩ := (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left
-    injection heq with hb hoff
+    injection heq with hb hoff horigin
     subst hb; subst hoff
-    exact ⟨o, rfl, ho, hbody⟩
+    exact ⟨horigin, o, rfl, ho, hbody⟩
+
+theorem PCMSt.elim_optStruct_ptr {m : Mem} {b : BlockId} {off : Int64}
+    {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (OptStruct (.ptr b off) body ∗ R) F) :
+    ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F :=
+  (elim_optStruct_ptr_origin hs).2
 
 theorem PCMSt.elim_optPointsTo_ptr {m : Mem} {tags : TypeEnv} {b : BlockId} {off : Int64}
     {q : Frac} {ty : CTy} {val : Val} {R : PProp} {F : Heaplet}
@@ -1632,6 +1638,20 @@ theorem fieldLayout?_unqual_eq (tags : TypeEnv) (ty : CTy) (fld : String) :
   unfold fieldLayout?
   rw [unqual_unqual_eq]
 
+private theorem bool_size (tags : TypeEnv) : sizeofTy tags .bool = 1 := by
+  simp only [sizeofTy, sizeofAux]
+
+/-- Prove the field selection and its coverage from the known aggregate extent. -/
+macro "pcm_subobject_bounds" : tactic => `(tactic| first
+  | rfl
+  | assumption
+  | (try apply C99.Proof.selectionOrigin_fixed_field (fun _ eq => by cases eq)
+     simp only [Machine.PtrOrigin.covers, Option.all_some, Bool.and_eq_true, decide_eq_true_eq, *]
+     simp (disch := omega) only [SepLogic.PCM.int64_ofInt_nat_toInt, C99.Logic.sizeofTy_array,
+       C99.Proof.sizeofTy_int, SepLogic.PCM.bool_size, SepLogic.PCM.sizeofTy_bitField_eq,
+       SepLogic.PCM.bfSpanBytes, Machine.IntKind.bytes, Machine.IntKind.bits]
+     first | rfl | omega))
+
 /-- **Arbitrary-Offset Field Read (`p->fld`)**: reads field `fld` of ANY struct/union `sty`
 at arbitrary base offset `o` directly from `PointsTo prog.tags b (o + foff) q fty v` —
 requiring ZERO knowledge of untouched sibling fields, nested aggregates, arrays, or bit-fields! -/
@@ -1649,8 +1669,8 @@ theorem WP.arrow_read_pointsTo {n : Nat} {b o foff : Nat} {q : Frac} {pty sty ft
     (hs : PCMSt m (PointsTo prog.tags b (o + foff) q ptyF v ∗ R) F)
     (hk : Canon sk v →
       WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl)
-    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -1677,8 +1697,8 @@ theorem WP.arrow_read_pointsToRW {n : Nat} {b o foff : Nat} {pty sty fty ptyF : 
     (hs : PCMSt m (PointsToRW prog.tags b (o + foff) ptyF v ∗ R) F)
     (hk : Canon sk v →
       WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl)
-    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -1703,8 +1723,8 @@ theorem WP.arrow_lval {n : Nat} {b o foff : Nat} {pty sty fty : CTy} {fld : Stri
       (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty origin) fs) ctx mods)
         env blks m os k) Φ)
     (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt ((o + foff : Nat) : Int))
-      fty parent (some fld) = some origin := by rfl)
-    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
+      fty parent (some fld) = some origin := by pcm_subobject_bounds)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .lval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -1728,7 +1748,7 @@ theorem WP.deref_read_pointsTo {n : Nat} {b o : Nat} {q : Frac} {pty el ty : CTy
     (hs : PCMSt m (PointsTo prog.tags b o q ty v ∗ R) F)
     (hk : Canon sk v →
       WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.derefF .rval :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -1751,7 +1771,7 @@ theorem WP.deref_read_pointsToRW {n : Nat} {b o : Nat} {pty el ty : CTy}
     (hs : PCMSt m (PointsToRW prog.tags b o ty v ∗ R) F)
     (hk : Canon sk v →
       WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.derefF .rval :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -1769,7 +1789,7 @@ theorem WP.deref_lval {n : Nat} {b : BlockId} {off : Int64} {pty el : CTy}
     (hpty : pty.unqual = .ptr el)
     (hk : WP prog cfg ext n
       (.running (.expr (.ret (.lval b off el parent) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (off).toInt (sizeofTy prog.tags el) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (off).toInt (sizeofTy prog.tags el) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b off parent) pty) (.derefF .lval :: fs)) ctx mods)
         env blks m os k) Φ := by

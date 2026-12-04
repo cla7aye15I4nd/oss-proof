@@ -20,6 +20,18 @@ namespace SepLogic.PCM.StepExtTests
 
 open Machine C99 C99.Sem C99.Spec C99.DSL SepLogic.PCM
 
+/-- Equal C addresses select the true branch even when their tracked origins differ. -/
+example {prog cfg ext n b off origin₁ origin₂ fs ctx mods env blks m os k Φ}
+    (h : WP prog cfg ext n
+      (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k) Φ) :
+    WP prog cfg ext n (.running (.expr (.ret (.rval (.ptr b off origin₂) (.ptr .void))
+      (.binRhsF .eq (.ptr b off origin₁) (.ptr .void) :: fs)) ctx mods) env blks m os k) Φ := by
+  apply WP.cmp_ptr_canon rfl rfl (by trivial) (by trivial) (Or.inl rfl)
+  · intro _
+    exact h
+  · intro hne
+    exact (hne rfl).elim
+
 def sInner : TagDef := .structDef [("a", .int .u32), ("b", .int .u64), ("c", .array (.int .u8) (some 4))]
 def sOuter : TagDef :=
   .structDef [("x", .int .u64), ("s", .structTy "inner"), ("arr", .array (.int .u8) (some 4))]

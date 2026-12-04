@@ -113,6 +113,15 @@ theorem readSelection_scalar_root {tags m mods fs b off ty field} (h : ty.isArra
     readSelection tags m mods .rval fs b off ty none field = readPlace tags m mods .rval b off ty :=
   readSelection_scalar_of_covers h rfl
 
+/-- A fixed-size member receives a new origin inside its parent. -/
+theorem selectionOrigin_fixed_field {tags m w b off ty parent fld}
+    (hfixed : ∀ el, ty.unqual ≠ .array el none)
+    (hc : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    selectionOrigin tags m w false b off ty parent (some fld) =
+      some (some ⟨off.toInt, off.toInt + sizeofTy tags ty, (off.toInt, some fld) :: (parent.map (·.path)).getD []⟩) := by
+  have hs : (off.toInt + (sizeofTy tags ty : Int) - off.toInt).toNat = sizeofTy tags ty := by omega
+  cases ht : ty.unqual <;> simp_all [selectionOrigin]
+
 /-- A scalar member of an allocation acquires its own extent and member path. -/
 theorem selectionOrigin_scalar_field {tags m b off ty fld} (h : ty.isArray = false) :
     selectionOrigin tags m .lval false b off ty none (some fld) =
