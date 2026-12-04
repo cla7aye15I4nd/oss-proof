@@ -1,6 +1,6 @@
 import C99.Proof.Mem
 import C99.Proof.WP
-import C99.Proof.Sequencing
+import C99.Proof.SequencingWrite
 import Zlib.Proof.Core.ProgLookup
 import Zlib.Proof.Core.ProgSpec
 import Zlib.Code.«zutil.c»
@@ -142,16 +142,10 @@ private theorem writeVal_uLong_exists {m : Mem} {bid : BlockId} {blk : Block}
   · intro m0 blks hf hmem
     exact hf.write_stack hmem hb hbs
 
-private theorem wp_assignEq_zero_uLong {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    {Q : Val → Mem → OSState → Prop} {ctx : ExprCtx} {env : Env} {blks : List BlockId}
-    {m m' : Mem} {os : OSState} {k : Cont} {bid : BlockId} {fs : List ExprFrame}
-    (hwr : Sem.writeVal m bid 0 uLongCTy (.int .u64 0) = some m')
-    (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.int .u64 0) uLongCTy) fs) ctx [⟨bid, 0, 8⟩]) env blks m' os k)) :
-    WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (ofIntCast .i32 0) (.int .i32))
-        (.assignRhsF .eq bid 0 uLongCTy :: fs)) ctx []) env blks m os k) := by
-  refine WPTerm.of_exprPure ?_ hw
+private theorem step_assignEq_zero_uLong {prog : Prog} {cfg env m m' bid fs}
+    (hwr : Sem.writeVal m bid 0 uLongCTy (.int .u64 0) = some m') :
+    stepExprPure prog cfg env m [] (.ret (.rval (ofIntCast .i32 0) (.int .i32)) (.assignRhsF .eq bid 0 uLongCTy :: fs)) =
+      some (.ret (.rval (.int .u64 0) uLongCTy) fs, m', [⟨bid, 0, 8⟩]) := by
   unfold Sem.stepExprPure Sem.writePlace
   simp only [uLongCTy_sizeof, ModSet.conflicts, List.any_nil, Bool.not_false, guard_true,
     assignOpToBin?, CTy.unqual, bind, Option.bind, pure, Pure.pure]
@@ -160,19 +154,13 @@ private theorem wp_assignEq_zero_uLong {prog : Prog} {cfg : PointerConfig} {ext 
   rw [hcast]
   simp only [hwr]
 
-private theorem wp_assignAdd_i32_uLong {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    {Q : Val → Mem → OSState → Prop} {ctx : ExprCtx} {env : Env} {blks : List BlockId}
-    {m m' : Mem} {os : OSState} {k : Cont} {bid : BlockId} {fs : List ExprFrame}
+private theorem step_assignAdd_i32_uLong {prog : Prog} {cfg env m m' bid fs}
     {cur : BitVec 64} {rhs : BitVec 32} {newBv : BitVec 64}
     (hrd : Sem.readVal prog.tags m bid 0 uLongCTy = some (.int .u64 cur))
     (hnew : BitVec.ofInt 64 ((cur.toNat : Int) + ((BitVec.ofInt 64 rhs.toInt).toNat : Int)) = newBv)
-    (hwr : Sem.writeVal m bid 0 uLongCTy (.int .u64 newBv) = some m')
-    (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.int .u64 newBv) uLongCTy) fs) ctx [⟨bid, 0, 8⟩]) env blks m' os k)) :
-    WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.int .i32 rhs) (.int .i32))
-        (.assignRhsF .addEq bid 0 uLongCTy :: fs)) ctx []) env blks m os k) := by
-  refine WPTerm.of_exprPure ?_ hw
+    (hwr : Sem.writeVal m bid 0 uLongCTy (.int .u64 newBv) = some m') :
+    stepExprPure prog cfg env m [] (.ret (.rval (.int .i32 rhs) (.int .i32)) (.assignRhsF .addEq bid 0 uLongCTy :: fs)) =
+      some (.ret (.rval (.int .u64 newBv) uLongCTy) fs, m', [⟨bid, 0, 8⟩]) := by
   unfold Sem.stepExprPure Sem.writePlace
   have hbin : Sem.applyBinary cfg prog.tags m .add (.int .u64 cur) uLongCTy (.int .i32 rhs) (.int .i32) =
       some (.int .u64 newBv, .int .u64) := by
@@ -192,19 +180,10 @@ private theorem wp_assignAdd_i32_uLong {prog : Prog} {cfg : PointerConfig} {ext 
   rw [hcast]
   simp only [hwr]
 
-private theorem wp_readVar_uLong {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    {Q : Val → Mem → OSState → Prop} {ctx : ExprCtx} {mods : ModSet}
-    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
-    {x : String} {bid : BlockId} {v : BitVec IntKind.u64.bits} {fs : List ExprFrame}
+private theorem step_readVar_uLong {prog : Prog} {cfg env m x bid fs} {v : BitVec 64}
     (hlu : env.lookup x = some (bid, uLongCTy))
-    (hmods : mods = [])
-    (hrd : Sem.readVal prog.tags m bid 0 uLongCTy = some (.int .u64 v))
-    (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.int .u64 v) (.int .u64)) fs) ctx mods) env blks m os k)) :
-    WPTerm prog cfg ext Q
-      (.running (.expr (.eval .rval (.var x) fs) ctx mods) env blks m os k) := by
-  subst hmods
-  refine WPTerm.of_exprPure ?_ hw
+    (hrd : Sem.readVal prog.tags m bid 0 uLongCTy = some (.int .u64 v)) :
+    stepExprPure prog cfg env m [] (.eval .rval (.var x) fs) = some (.ret (.rval (.int .u64 v) (.int .u64)) fs, m, []) := by
   unfold Sem.stepExprPure Sem.readPlace
   simp [hlu, ModSet.conflicts, hrd, CTy.decay, CTy.unqual]
 
@@ -230,13 +209,7 @@ theorem zlibCompileFlags_spec
   have hf1 : LocalFrameMem m m1 [bid] := hf0.alloc_stack hallocF
   have hbm1 : m1.blocks bid =
       some ⟨max 1 (sizeofTy prog.tags uLongCTy), max 1 (alignofTy prog.tags uLongCTy),
-        .rw, .stack, baseF, (fun _ => .undef), hszF, halF, hbaF⟩ := by
-    have hbid : bid = m.nextBlock := (congrArg Prod.fst hallocF).symm
-    have hm1_eq : m1 = (m.alloc (max 1 (sizeofTy prog.tags uLongCTy))
-        (max 1 (alignofTy prog.tags uLongCTy)) .rw .stack baseF (fun _ => .undef)
-        hszF halF hbaF).2 := (congrArg Prod.snd hallocF).symm
-    rw [hbid, hm1_eq]
-    exact alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
+        .rw, .stack, baseF, (fun _ => .undef), hszF, halF, hbaF⟩ := alloc_blocks_eq_result hallocF
   have hsz1 : max 1 (sizeofTy prog.tags uLongCTy) = 8 := by rw [uLongCTy_sizeof]; rfl
   have hal1 : max 1 (alignofTy prog.tags uLongCTy) = 8 := by rw [uLongCTy_alignof]; rfl
   wp_steps
@@ -244,7 +217,7 @@ theorem zlibCompileFlags_spec
   obtain ⟨m2, hwr2, ⟨blk2, hbm2, hperm2, hsz2, hal2⟩, hrd2, hfm2⟩ :=
     writeVal_uLong_exists hbm1 rfl hsz1 hal1 0
   have hf2 : LocalFrameMem m m2 [bid] := hfm2 m [bid] hf1 (.head _)
-  refine wp_assignEq_zero_uLong hwr2 ?_
+  refine WPTerm.of_exprPure (step_assignEq_zero_uLong hwr2) ?_
   wp_steps
   -- Switch 1: `switch ((int)(sizeof(uInt)))` -> case 4: `flags += 1;`
   rw [uIntCTy_sizeof]
@@ -252,7 +225,7 @@ theorem zlibCompileFlags_spec
   obtain ⟨m3, hwr3, ⟨blk3, hbm3, hperm3, hsz3, hal3⟩, hrd3, hfm3⟩ :=
     writeVal_uLong_exists hbm2 hperm2 hsz2 hal2 1
   have hf3 : LocalFrameMem m m3 [bid] := hfm3 m [bid] hf2 (.head _)
-  refine wp_assignAdd_i32_uLong (hrd2 prog.tags) rfl hwr3 ?_
+  refine WPTerm.of_exprPure (step_assignAdd_i32_uLong (rhs := 1) (hrd2 prog.tags) rfl hwr3) ?_
   wp_steps
   -- Switch 2: `switch ((int)(sizeof(uLong)))` -> case 8: `flags += 2 << 2;`
   rw [uLongCTy_sizeof]
@@ -260,7 +233,7 @@ theorem zlibCompileFlags_spec
   obtain ⟨m4, hwr4, ⟨blk4, hbm4, hperm4, hsz4, hal4⟩, hrd4, hfm4⟩ :=
     writeVal_uLong_exists hbm3 hperm3 hsz3 hal3 9
   have hf4 : LocalFrameMem m m4 [bid] := hfm4 m [bid] hf3 (.head _)
-  refine wp_assignAdd_i32_uLong (hrd3 prog.tags) rfl hwr4 ?_
+  refine WPTerm.of_exprPure (step_assignAdd_i32_uLong (rhs := 8) (hrd3 prog.tags) rfl hwr4) ?_
   wp_steps
   -- Switch 3: `switch ((int)(sizeof(voidpf)))` -> case 8: `flags += 2 << 4;`
   rw [voidpfCTy_sizeof]
@@ -268,7 +241,7 @@ theorem zlibCompileFlags_spec
   obtain ⟨m5, hwr5, ⟨blk5, hbm5, hperm5, hsz5, hal5⟩, hrd5, hfm5⟩ :=
     writeVal_uLong_exists hbm4 hperm4 hsz4 hal4 41
   have hf5 : LocalFrameMem m m5 [bid] := hfm5 m [bid] hf4 (.head _)
-  refine wp_assignAdd_i32_uLong (hrd4 prog.tags) rfl hwr5 ?_
+  refine WPTerm.of_exprPure (step_assignAdd_i32_uLong (rhs := 32) (hrd4 prog.tags) rfl hwr5) ?_
   wp_steps
   -- Switch 4: `switch ((int)(sizeof(z_off_t)))` -> case 8: `flags += 2 << 6;`
   rw [zOffTCTy_sizeof]
@@ -276,10 +249,11 @@ theorem zlibCompileFlags_spec
   obtain ⟨m6, hwr6, _, hrd6, hfm6⟩ :=
     writeVal_uLong_exists hbm5 hperm5 hsz5 hal5 169
   have hf6 : LocalFrameMem m m6 [bid] := hfm6 m [bid] hf5 (.head _)
-  refine wp_assignAdd_i32_uLong (hrd5 prog.tags) rfl hwr6 ?_
+  refine WPTerm.of_exprPure (step_assignAdd_i32_uLong (rhs := 128) (hrd5 prog.tags) rfl hwr6) ?_
   wp_steps
   -- `return flags;`
-  refine wp_readVar_uLong rfl rfl (hrd6 prog.tags) ?_
+  refine WPTerm.of_exprPure (step_readVar_uLong (x := "flags")
+    (env := ("flags", bid, uLongCTy) :: (prog.fnStatics "zlibCompileFlags" ++ prog.globalEnv)) rfl (hrd6 prog.tags)) ?_
   have hro : ROExt m (m6.freeStack [bid]) := LocalFrameMem.roExt_freeStack hf6
   refine WPTerm.of_det
     (s' := .running (.expr (.ret (.rval (.int .u64 169) uLongCTy) fs) ctx []) env blks
@@ -294,6 +268,56 @@ theorem zlibCompileFlags_spec
     rw [castVal_unqual]; exact castVal_int_self _ _ _
   rw [hcast]
   rfl
+
+open BinarySequencing in
+local macro "checked_flags_steps" : tactic =>
+  `(tactic| repeat first
+    | (refine CheckedTree.literalBinary rfl ?_)
+    | (refine CheckedTree.detEmpty rfl (by first | exact True.intro | rfl) ?_))
+
+open BinarySequencing in
+/-- The linked query writes the actual local `flags` object and reads its
+result. Its binary shift operands finish before the compound stores. -/
+theorem zlibCompileFlags_noConflict {prog gEnv m0 os0 ext m os args s}
+    (hlib : InitLibzProps prog gEnv m0 os0)
+    (hcall : C99.Spec.callState prog gEnv m os "zlibCompileFlags" args = some s) :
+    NoConflict prog zlibPointerConfig ext s := by
+  apply CheckedTree.publicCall (prog_fns_zlibCompileFlags hlib) (prog_fnProtos_zlibCompileFlags hlib) hcall
+  intro e bs m'
+  checked_flags_steps
+  apply CheckedTree.localNone (hd := rfl) (by trivial)
+  intro base bid m1 hsz hal hba ha
+  have hbm1 := alloc_blocks_eq_result ha
+  have hsz1 : max 1 (sizeofTy prog.tags uLongCTy) = 8 := by rw [uLongCTy_sizeof]; rfl
+  have hal1 : max 1 (alignofTy prog.tags uLongCTy) = 8 := by rw [uLongCTy_alignof]; rfl
+  checked_flags_steps
+  obtain ⟨m2, hwr2, ⟨_, hbm2, hp2, hs2, ha2⟩, hr2, _⟩ := writeVal_uLong_exists hbm1 rfl hsz1 hal1 0
+  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignEq_zero_uLong hwr2)) rfl
+  checked_flags_steps
+  rw [uIntCTy_sizeof]
+  checked_flags_steps
+  obtain ⟨m3, hwr3, ⟨_, hbm3, hp3, hs3, ha3⟩, hr3, _⟩ := writeVal_uLong_exists hbm2 hp2 hs2 ha2 1
+  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 1) (hr2 prog.tags) rfl hwr3)) rfl
+  checked_flags_steps
+  rw [uLongCTy_sizeof]
+  checked_flags_steps
+  obtain ⟨m4, hwr4, ⟨_, hbm4, hp4, hs4, ha4⟩, hr4, _⟩ := writeVal_uLong_exists hbm3 hp3 hs3 ha3 9
+  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 8) (hr3 prog.tags) rfl hwr4)) rfl
+  checked_flags_steps
+  rw [voidpfCTy_sizeof]
+  checked_flags_steps
+  obtain ⟨m5, hwr5, ⟨_, hbm5, hp5, hs5, ha5⟩, hr5, _⟩ := writeVal_uLong_exists hbm4 hp4 hs4 ha4 41
+  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 32) (hr4 prog.tags) rfl hwr5)) rfl
+  checked_flags_steps
+  rw [zOffTCTy_sizeof]
+  checked_flags_steps
+  obtain ⟨m6, hwr6, _, hr6, _⟩ := writeVal_uLong_exists hbm5 hp5 hs5 ha5 169
+  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 128) (hr5 prog.tags) rfl hwr6)) rfl
+  checked_flags_steps
+  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure
+    (step_readVar_uLong (x := "flags") (env := ("flags", bid, uLongCTy) :: e) rfl (hr6 prog.tags))) rfl
+  checked_flags_steps
+  exact CheckedTree.returned
 
 theorem zlibCompileFlags_safe {prog gEnv m0 os0 userExt userWrite Inv}
     (hlib : InitLibzProps prog gEnv m0 os0)
