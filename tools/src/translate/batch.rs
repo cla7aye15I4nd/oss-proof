@@ -24,9 +24,9 @@ use super::build::{expand_glob, resolve_oss_proof_binary, verify_frontend, which
 use super::elf::difference;
 use super::report::{read_tsv_dicts, write_tsv_row};
 use super::shard::{
-    cache_restore_unit, cache_store_unit, compute_dsl_hash, compute_preprocessed_sha256,
-    extract_compiler_args, load_lakefile, make_cache_key, partition_units, read_json, save_json,
-    unit_canonical_key,
+    artifact_dir, artifact_file, cache_restore_unit, cache_store_unit, compute_dsl_hash,
+    compute_preprocessed_sha256, copy_artifact, extract_compiler_args, load_lakefile, make_cache_key,
+    partition_units, read_json, relative_artifact, save_json, unit_canonical_key, unit_dir_name,
 };
 
 #[cfg(unix)]
@@ -685,7 +685,8 @@ fn stage_generate(
         .ok_or("invalid file path")?;
     let unit_name = row.get_str("unit").ok_or("row missing `unit`")?;
     let cwd = Path::new(row.get_str("cwd").ok_or("row missing `cwd`")?);
-    let model = work.join(format!("{file_name}.lean"));
+    let model_name = format!("{file_name}.lean");
+    let model = work.join(&model_name);
     let ns = namespace(batch, row);
 
     let mut pp_sha: Option<String> = None;
@@ -707,7 +708,7 @@ fn stage_generate(
                 "generate",
                 &ctx.dialect,
             );
-            let meta = cache_restore_unit(&ctx.cache_dir, &key_val, &model, Some(work));
+            let meta = cache_restore_unit(&ctx.cache_dir, &key_val, work, Path::new(&model_name), true)?;
             let index_path = work.join("index.json");
             if let Some(m) = meta {
                 if index_path.is_file() {
@@ -1106,7 +1107,8 @@ fn stage_emit(
     let unit_name = row.get_str("unit").ok_or("row missing `unit`")?;
     let ns = namespace(batch, row);
     let dest = work.join(filename);
-    let model_dest = work.join(format!("{filename}.lean"));
+    let model_name = format!("{filename}.lean");
+    let model_dest = work.join(&model_name);
 
     // Clean stale generated headers and emitted.c
     if let Ok(rd) = fs::read_dir(work) {
@@ -1141,7 +1143,7 @@ fn stage_emit(
                 &args.engine,
                 &ctx.dialect,
             );
-            let meta = cache_restore_unit(&ctx.cache_dir, &key_val, &model_dest, Some(work));
+            let meta = cache_restore_unit(&ctx.cache_dir, &key_val, work, Path::new(&model_name), true)?;
             let restored_c = work.join("emitted.c");
             if let Some(m) = meta {
                 if restored_c.is_file() {
@@ -1470,12 +1472,11 @@ fn run_stage(
     cache_ctx: Option<&CacheContext>,
     hooks: &PipelineHooks,
 ) -> Result<(), String> {
-    let dest = args.out.join(match kind {
+    let stage_name = match kind {
         StageKind::Generate => "units",
         StageKind::Emit | StageKind::Compare => &args.engine,
-    });
-    fs::create_dir_all(&dest)
-        .map_err(|e| format!("failed to create {}: {e}", dest.display()))?;
+    };
+    let dest = artifact_dir(&args.out, Path::new(stage_name), true)?;
     if matches!(kind, StageKind::Emit | StageKind::Compare) {
         for old in ["summary.json", "summary.md", "coverage.tsv"] {
             let _ = fs::remove_file(dest.join(old));
@@ -1515,12 +1516,13 @@ fn run_stage(
                 let row = &units[idx];
                 let key = row.get_str("key").unwrap_or("unknown");
                 let member = row.get_str("member").unwrap_or("unknown");
-                let work = dest.join(key);
-                if let Err(e) = fs::create_dir_all(&work) {
-                    *fatal_err.lock().unwrap() =
-                        Some(format!("failed to create {}: {e}", work.display()));
-                    break;
-                }
+                let work = match artifact_dir(&dest, Path::new(key), true) {
+                    Ok(work) => work,
+                    Err(e) => {
+                        *fatal_err.lock().unwrap() = Some(e);
+                        break;
+                    }
+                };
                 let artifact = work.join(format!("{}.json", kind.name()));
                 let _ = fs::remove_file(&artifact);
                 if matches!(kind, StageKind::Emit) {
@@ -2132,7 +2134,7 @@ fn run_report(root: &Path, args: &BatchArgs, batch: &JsonValue) -> Result<bool, 
                     .and_then(|s| s.to_str())
                     .unwrap_or(arch);
                 let group = format!("{}-{aname}", key.split('-').next().unwrap_or("00"));
-                let mut target_root = export_dir.join(group);
+                let mut group_rel = PathBuf::from(unit_dir_name(&group)?);
                 let unit_rel = u.get_str("unit").unwrap_or("");
                 if *variants
                     .get(&(arch.to_string(), unit_rel.to_string()))
@@ -2149,15 +2151,12 @@ fn run_report(root: &Path, args: &BatchArgs, batch: &JsonValue) -> Result<bool, 
                     } else {
                         mbase.to_string()
                     };
-                    target_root = target_root.join("variants").join(vname);
+                    group_rel = group_rel.join("variants").join(unit_dir_name(&vname)?);
                 }
-                let target = target_root.join("Code").join(format!("{unit_rel}.lean"));
-                if let Some(p) = target.parent() {
-                    fs::create_dir_all(p)
-                        .map_err(|e| format!("failed to create {}: {e}", p.display()))?;
-                }
-                fs::copy(work.join(name), &target)
-                    .map_err(|e| format!("failed to export {}: {e}", target.display()))?;
+                let rel = relative_artifact(unit_rel)?;
+                let target = group_rel.join("Code").join(format!("{}.lean", rel.display()));
+                let target = artifact_file(export_dir, &target, true)?;
+                copy_artifact(&work.join(name), &target)?;
             }
         }
     }
@@ -2352,6 +2351,7 @@ pub fn merge_shards(
                 Some(uk) => uk[idx].clone(),
                 None => format!("{s_index:04}-{idx:06}"),
             };
+            unit_dir_name(&ukey)?;
             merged_entries.push((ukey, eng_dir.clone(), row));
         }
     }
@@ -2640,6 +2640,13 @@ fn run_phases(
         slice_batch_for_shard(&b, args.shard_index, args.shard_count)?
     };
 
+    let mut keys = BTreeSet::new();
+    for row in batch.get_array("units").ok_or("batch missing `units`")? {
+        let key = unit_dir_name(row.get_str("key").ok_or("row missing `key`")?)?;
+        if !keys.insert(key) {
+            return Err(format!("duplicate unit directory: {}", key.display()));
+        }
+    }
     if matches!(phase, "run" | "generate") {
         if args.out.join("units").exists() {
             return Err(
