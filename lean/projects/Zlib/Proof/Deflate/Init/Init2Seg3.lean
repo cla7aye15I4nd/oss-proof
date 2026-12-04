@@ -244,16 +244,14 @@ theorem di2Tail3_of_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         IntKind.signed, IntKind.bits]; try decide
     erw [hco_ms]; dsimp only
     have hms_pre : MemsetPre m_ca os [.ptr stBid 0, .int .i32 0, .int .u64 5968] := by
-      refine ⟨stBid, 0, 0, 5968, rfl, validWritableRange_iff.mpr ⟨stBlk, hst_some, hst_p, ?_⟩⟩
+      refine ⟨stBid, 0, 0, 5968, none, rfl, validWritableRange_iff.mpr ⟨stBlk, hst_some, hst_p, ?_⟩⟩
       have h1 : (0 : Int64).toInt = 0 := by decide
       have h2 : (0 : Int64).toInt.toNat + (5968 : BitVec 64).toNat = 5968 := by decide
       rw [inBounds_iff, h2, h1]; exact ⟨by omega, hst_sz5968⟩
     refine ⟨hms_pre, ?_⟩
-    rintro rv_ms m_ms os_ms ⟨bd_ms, od_ms, c_ms, n_ms, hargs_ms, _, hos_ms, hnext_ms, hoth_ms, hwr_ms⟩
+    intro rv_ms m_ms os_ms hpo_ms
+    obtain ⟨_, hos_ms, hnext_ms, hoth_ms, hwr_ms⟩ := MemsetPost.ptr_args hpo_ms
     subst os_ms
-    injection hargs_ms with ha1 ha23; injection ha1 with hbd hod; subst hbd hod
-    injection ha23 with ha2 ha3; injection ha2 with _ hc; subst hc
-    injection ha3 with ha3'; injection ha3' with _ hn; subst hn
     obtain ⟨stBlk_z, hst_z, hwa_z⟩ := hwr_ms stBlk hst_some
     have hst_z_zero : ∀ i < 5968, stBlk_z.bytes i = .byte 0 := by
       intro i hi
