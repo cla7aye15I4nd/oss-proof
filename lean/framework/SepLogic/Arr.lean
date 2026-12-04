@@ -64,7 +64,7 @@ theorem writeVal_writeBytes_len {m m' : Mem} {b : BlockId} {off : Int64} {ty : C
     obtain ⟨_, _, blk, _, _, _, hw⟩ := h
     cases v <;> simp at hw
     · obtain ⟨_, hw⟩ := hw; exact ⟨_, encodeNull_length, hw⟩
-    · exact ⟨_, encodePtr_length _ _, hw⟩
+    · exact ⟨_, encodePtr_length _ _ _, hw⟩
     · exact ⟨_, encodeNull_length, hw⟩
   · rename_i t u
     simp only [hu, CTy.intKind?, CTy.unqual, bind, Option.bind_eq_some_iff, Option.some.injEq] at h
@@ -338,7 +338,7 @@ theorem SafeN.arr_index_read {n : Nat} {ity pty el ael : CTy} {b : BlockId} {kd 
     exact this
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace_scalar (mods := []) hske rfl hrd', bind, Option.bind]
+  simp only [hpty, hidx.valAsInt, hadd, readSelection_scalar (mods := []) hske rfl hrd', bind, Option.bind]
   rfl
 
 /-- `a[i]` read when every element below `lim` is known to be initialised. -/
@@ -401,7 +401,7 @@ theorem SafeN.arr_index_lval {n : Nat} {ity pty el ael : CTy} {b : BlockId} {kd 
     exact this
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace, bind, Option.bind]
+  simp only [hpty, hidx.valAsInt, hadd, bind, Option.bind]
   rfl
 
 /-- `a[i] = v`, `a` an owned array. The element must not have been modified earlier in the

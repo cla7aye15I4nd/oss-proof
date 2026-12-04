@@ -204,7 +204,7 @@ theorem SafeN.cstr_deref {n : Nat} {pty el ael : CTy} {b : BlockId} {sn : Nat}
   obtain ⟨x, hrd, hx⟩ := hstr.read hS hel h0 h1
   refine SafeN.of_exprPure ?_ (hk x hx)
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hel.1 hmods hrd]
+  simp [hpty, readSelection_scalar hel.1 hmods hrd]
 
 /-- `p[i]` for a pointer into the buffer of a string of the frame, when `p + i` lies in
 the string: the byte read is zero exactly when `p + i` is at the terminator. -/
@@ -230,7 +230,7 @@ theorem SafeN.cstr_index {n : Nat} {ity pty el ael : CTy} {b : BlockId} {sn : Na
     (hel.sizeof _) hlen hp0 (by omega) (by omega) (by omega)
   refine SafeN.of_exprPure ?_ (hk x hx)
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace_scalar hel.1 hmods hrd, bind,
+  simp only [hpty, hidx.valAsInt, hadd, readSelection_scalar hel.1 hmods hrd, bind,
     Option.bind]
   rfl
 
@@ -261,11 +261,11 @@ private theorem extOk_strlen_inv {b : BlockId} {off : Int64} {fn : String} {args
     mB = mA ∧ osB = osA ∧ ∃ len, mA.strlenAt b off = some len ∧
       retA = .int .u64 (BitVec.ofNat 64 len) := by
   cases hext
-  case strlen_ok b' off' len hlen =>
+  case strlen_ok b' off' len _ _ _ =>
     injection hargs with hhead
     injection hhead with hb ho
     subst hb ho
-    exact ⟨rfl, rfl, len, hlen, rfl⟩
+    exact ⟨rfl, rfl, len, by assumption, rfl⟩
   case lseek_ok =>
     subst hfn; exact absurd (by assumption : "strlen" = "lseek" ∨ "strlen" = "lseek64") (by decide)
   case printf_zero =>

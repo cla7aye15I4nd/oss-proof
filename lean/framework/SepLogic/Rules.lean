@@ -27,6 +27,14 @@ theorem readPlace_scalar {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId
   unfold readPlace
   cases hu : ty.unqual <;> rw [hu] at hsk <;> simp at hsk <;> simp [hmods, hrd]
 
+/-- Load a scalar through an allocation address, including selection of a scalar field. -/
+theorem readSelection_scalar {tags m} {mods : ModSet} {fs b off ty sk v field}
+    (hsk : scalarKind? ty = some sk) (hmods : mods.conflicts b off (sizeofTy tags ty) = false)
+    (hrd : readVal tags m b off ty = some v) :
+    readSelection tags m mods .rval fs b off ty none field = some (.rval v ty.decay) := by
+  rw [readSelection_scalar_root (isArray_of_scalar hsk)]
+  exact readPlace_scalar hsk hmods hrd
+
 theorem writePlace_scalar {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
     {ty vty : CTy} {sk : ScalarKind} {v cv : Val}
     (hsk : scalarKind? ty = some sk)
@@ -172,7 +180,7 @@ theorem SafeN.read_deref {n : Nat} {b : BlockId} {ty el pty : CTy} {kd : AllocKi
   have hrd : readVal prog.tags m b 0 el = some v := by
     rw [← readVal_unqual, hel, readVal_unqual]; exact hS.slot_read hi
   unfold stepExprPure
-  simp [hpty, readSelection_scalar_root (isArray_of_scalar hske), readPlace_scalar hske hmods hrd]
+  simp [hpty, readSelection_scalar hske hmods hrd]
 
 /-- The size of a typed expression is computed without evaluating the expression. -/
 theorem SafeN.sizeof_expr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
@@ -767,8 +775,7 @@ theorem SafeN.index_frame_value {n : Nat} {iv : Val} {ity pty el : CTy} {b : Blo
     exact this
   refine SafeN.of_exprPure ?_ (hk v (readVal_canon hsk hrd) hrd)
   unfold stepExprPure
-  simp only [hpty, hidx, hadd, readSelection_scalar_root (isArray_of_scalar hsk),
-    readPlace_scalar (mods := []) hsk rfl hrd, bind, Option.bind]
+  simp only [hpty, hidx, hadd, readSelection_scalar (mods := []) hsk rfl hrd, bind, Option.bind]
   rfl
 
 /-- Reading a frame element when only its scalar type is needed. -/
