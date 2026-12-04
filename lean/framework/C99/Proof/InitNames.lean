@@ -122,7 +122,8 @@ private theorem initStatics_lookup {base str prog ge fn} :
       apply ih _ tail hi
       simpa only [List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm same)] using he
 
-private theorem bindTUScope_lookup_none {globals outer scope : Env} {name : String}
+/-- Linking object aliases preserves the absence of a name from both input scopes. -/
+theorem bindTUScope_lookup_none {globals outer scope : Env} {name : String}
     (empty : outer.lookup name = none) (absent : scope.lookup name = none) :
     (bindTUScope globals outer scope).lookup name = none := by
   induction scope using bindTUScope.induct globals outer with
