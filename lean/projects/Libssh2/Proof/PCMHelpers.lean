@@ -397,7 +397,7 @@ theorem of_frameHalf_fieldAny {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
       off.toInt.toNat + foff + sizeofTy tags fty ≤ blk.size ∧
       off.toInt.toNat + foff < ptrDiffLimit ∧
       PCMSt m (PointsToAny tags b (off.toInt.toNat + foff) fty) (frameHalfPCM m allowed) := by
-  obtain ⟨b', off', blk, heq, hmb, hrw, hin, hal⟩ := htc
+  obtain ⟨b', off', blk, _, heq, hmb, hrw, hin, _, hal⟩ := htc
   injection heq with hb ho; subst hb ho
   obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
   have hal_st : (blk.baseAddr.toNat + off.toInt.toNat) % alignofTy tags (.structTy st) = 0 := by
@@ -433,7 +433,7 @@ theorem of_frameHalf_twoFieldsAny {tags : TypeEnv} {m : Mem} {allowed : BlockSet
       off.toInt.toNat + foff1 < ptrDiffLimit ∧ off.toInt.toNat + foff2 < ptrDiffLimit ∧
       PCMSt m (PointsToAny tags b (off.toInt.toNat + foff1) fty1 ∗
                PointsToAny tags b (off.toInt.toNat + foff2) fty2) (frameHalfPCM m allowed) := by
-  obtain ⟨b', off', blk, heq, hmb, hrw, hin, hal⟩ := htc
+  obtain ⟨b', off', blk, _, heq, hmb, hrw, hin, _, hal⟩ := htc
   injection heq with hb ho; subst hb ho
   obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
   have hal_st : (blk.baseAddr.toNat + off.toInt.toNat) % alignofTy tags (.structTy st) = 0 := by
