@@ -90,12 +90,13 @@ def integerFloatBits (v : Int) (fraction exponent : Nat) : Nat :=
     let bias := 2 ^ (exponent - 1) - 1
     (if v < 0 then 2 ^ (fraction + exponent) else 0) + ((bias + e - 1) <<< fraction) + significand
 
-/-- Exact binary32-to-binary64 widening, including subnormal numbers and signed zero. -/
+/-- Widen a binary32 value to binary64 on x86-64, quieting signaling NaNs. -/
 def widenFloat32 (bits : BitVec 32) : BitVec 64 :=
   let n := bits.toNat
   let e := (n >>> 23) % 256
   let f := n % 2 ^ 23
-  let magnitude := if e == 255 then (2047 <<< 52) + (f <<< 29)
+  let magnitude := if e == 255 then
+      (2047 <<< 52) + ((if f == 0 then 0 else f ||| (1 <<< 22)) <<< 29)
     else if e != 0 then ((e + 896) <<< 52) + (f <<< 29)
     else if f == 0 then 0 else ((f.log2 + 873) <<< 52) + (f <<< (52 - f.log2))
   BitVec.ofNat 64 (((n >>> 31) <<< 63) + magnitude)

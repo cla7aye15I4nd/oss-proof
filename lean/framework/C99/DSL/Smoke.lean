@@ -526,6 +526,8 @@ example : Sem.castVal Mem.empty (.flt .f64) (.int .u64 0xffffffffffffffff) =
 example : Sem.isTruthy (.f64 0x8000000000000000) = some false := by decide
 example : Sem.isTruthy (.f64 0x7ff8000000000001) = some true := by decide
 example : Sem.promoteVariadicArg (.f32 1) = .f64 0x36a0000000000000 := by decide
+example : Sem.promoteVariadicArg (.f32 0x7f800001) = .f64 0x7ff8000020000000 := by decide
+example : Sem.promoteVariadicArg (.f32 0xff800000) = .f64 0xfff0000000000000 := by decide
 example : Sem.evalIntBinary .add (.f64 0) (.f64 0) = none := by decide
 
 end C99.DSL.Smoke
