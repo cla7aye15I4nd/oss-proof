@@ -212,19 +212,11 @@ inductive DecodedPtr where
   | fnPtr (sym : SymId)
   deriving DecidableEq, Repr, Inhabited
 
-def decodePtr (bs : List MemByte) : Option DecodedPtr := do
-  guard (bs.length == 8)
-  if bs.all (· == MemByte.byte 0) then
-    return .null
+def decodePtr (bs : List MemByte) : Option DecodedPtr :=
   match bs with
-  | .ptrFrag b off _ origin :: _ =>
-    guard (bs == encodePtr b off origin)
-    return .ptr b off origin
-  | [.fnFrag s ⟨0, _⟩, .fnFrag s1 ⟨1, _⟩, .fnFrag s2 ⟨2, _⟩, .fnFrag s3 ⟨3, _⟩,
-     .fnFrag s4 ⟨4, _⟩, .fnFrag s5 ⟨5, _⟩, .fnFrag s6 ⟨6, _⟩, .fnFrag s7 ⟨7, _⟩] =>
-    guard (s == s1 && s == s2 && s == s3 && s == s4 && s == s5 && s == s6 && s == s7)
-    return .fnPtr s
-  | _ => none
+  | .ptrFrag b off _ origin :: _ => if bs == encodePtr b off origin then some (.ptr b off origin) else none
+  | .fnFrag sym _ :: _ => if bs == encodeFnPtr sym then some (.fnPtr sym) else none
+  | _ => if bs == encodeNull then some .null else none
 
 end Mem
 end Machine

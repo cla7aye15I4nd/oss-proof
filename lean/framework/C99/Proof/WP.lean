@@ -190,7 +190,7 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     (rv : ExprRes) (f : ExprFrame) (rest : List ExprFrame)
     (h1 : ∀ sym fnTy, ¬ (f = .callFnF [] ∧ rv = .rval (.fnPtr sym) fnTy))
     (h2 : ∀ sym fnTy done v ty, ¬ (f = .callArgF sym fnTy done [] ∧ rv = .rval v ty))
-    (h3 : ∀ b off pty, ¬ (f = .derefF .rval ∧ rv = .rval (.ptr b off) pty))
+    (h3 : ∀ b off origin pty, ¬ (f = .derefF .rval ∧ rv = .rval (.ptr b off origin) pty))
     (ctx : ExprCtx) (mods : ModSet) (env : Env) (blks : List BlockId)
     (m : Mem) (os : OSState) (k : Cont) :
     stepDet prog cfg (.running (.expr (.ret rv (f :: rest)) ctx mods) env blks m os k) =
@@ -216,7 +216,7 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     | derefF w =>
       cases w with
       | lval => cases v <;> rfl
-      | rval => cases v <;> first | exact False.elim (h3 _ _ _ ⟨rfl, rfl⟩) | rfl
+      | rval => cases v <;> first | exact False.elim (h3 _ _ _ _ ⟨rfl, rfl⟩) | rfl
     | _ => cases v <;> rfl
 
 theorem stepDet_exprPure {prog : Prog} {cfg : PointerConfig}
@@ -235,13 +235,13 @@ theorem stepDet_exprPure {prog : Prog} {cfg : PointerConfig}
     cases fs with
     | nil => rw [stepExprPure_ret_nil] at h; cases h
     | cons f rest =>
-      by_cases hderef : ∃ b off pty, f = .derefF .rval ∧ rv = .rval (.ptr b off) pty
-      · rcases hderef with ⟨b, off, pty, rfl, rfl⟩
+      by_cases hderef : ∃ b off origin pty, f = .derefF .rval ∧ rv = .rval (.ptr b off origin) pty
+      · rcases hderef with ⟨b, off, origin, pty, rfl, rfl⟩
         dsimp only [stepDet]; rw [h]
       · rw [stepDet_ret_cons_other _ _ rv f rest
           (fun sym fnTy ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
           (fun sym fnTy done v ty ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
-          (fun b off pty hc => hderef ⟨b, off, pty, hc⟩), h]
+          (fun b off origin pty hc => hderef ⟨b, off, origin, pty, hc⟩), h]
         rfl
 
 theorem WPTerm.of_exprPure {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -1435,9 +1435,9 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
             ⟨sym, fnTy, done ++ [(v, ty)], rest, ctx1, ctx2, env, blks, m, os, k1, k2, ?_, ?_, hctx, hk⟩
           · cases v <;> rfl
           · cases v <;> rfl
-        · by_cases hderef : ∃ b off pty, f = .derefF .rval ∧ rv = .rval (.ptr b off) pty
-          · rcases hderef with ⟨b, off, pty, rfl, rfl⟩
-            cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) with
+        · by_cases hderef : ∃ b off origin pty, f = .derefF .rval ∧ rv = .rval (.ptr b off origin) pty
+          · rcases hderef with ⟨b, off, origin, pty, rfl, rfl⟩
+            cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) with
             | some p =>
               rcases p with ⟨es', m', mods'⟩
               refine Or.inr <| Or.inl ⟨.running (.expr es' ctx1 mods') env blks m' os k1,
@@ -1447,7 +1447,7 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
               · exact .expr_same hk
               · exact .expr_swap hk
             | none =>
-              cases hu : undefUIntDeref? cfg prog.tags m mods b off pty with
+              cases hu : undefUIntDeref? cfg prog.tags m mods b off pty origin with
               | none =>
                 exact Or.inl ⟨by dsimp only [stepDet]; simp [hsp, hu], by dsimp only [stepDet]; simp [hsp, hu]⟩
               | some pair =>
@@ -1458,11 +1458,11 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
                 (stepDet_ret_cons_other _ _ rv f rest
                   (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
                   (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩)
-                  (fun b off pty hc => hderef ⟨b, off, pty, hc⟩) _ _ _ _ _ _ _)
+                  (fun b off origin pty hc => hderef ⟨b, off, origin, pty, hc⟩) _ _ _ _ _ _ _)
                 (stepDet_ret_cons_other _ _ rv f rest
                   (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
                   (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩)
-                  (fun b off pty hc => hderef ⟨b, off, pty, hc⟩) _ _ _ _ _ _ _) with h | h
+                  (fun b off origin pty hc => hderef ⟨b, off, origin, pty, hc⟩) _ _ _ _ _ _ _) with h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
 

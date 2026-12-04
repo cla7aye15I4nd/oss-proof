@@ -97,8 +97,8 @@ theorem ofIntExact_signed {k : IntKind} (hk : k.signed = true) {v : Int}
     (Mem.encodeInt k v).length = k.bytes := by
   simp [Mem.encodeInt]
 
-@[simp] theorem encodePtr_length (b : BlockId) (off : Int64) :
-    (Mem.encodePtr b off).length = 8 := by
+@[simp] theorem encodePtr_length (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    (Mem.encodePtr b off origin).length = 8 := by
   simp [Mem.encodePtr]
 
 @[simp] theorem encodeFnPtr_length (sym : SymId) :
@@ -219,35 +219,27 @@ theorem decodeInt_concrete_some (k : IntKind) (bs : List MemByte)
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hu]
   rfl
 
-@[simp] theorem decodePtr_encodePtr (b : BlockId) (off : Int64) :
-    Mem.decodePtr (Mem.encodePtr b off) = some (.ptr b off) := by
-  have he : Mem.encodePtr b off =
-      [ .ptrFrag b off 0, .ptrFrag b off 1, .ptrFrag b off 2, .ptrFrag b off 3,
-        .ptrFrag b off 4, .ptrFrag b off 5, .ptrFrag b off 6, .ptrFrag b off 7 ] := rfl
-  rw [he]
-  unfold Mem.decodePtr
-  dsimp [bind, Option.bind, pure, guard, Pure.pure]
-  split
-  · next heq => cases heq; simp
-  · next heq => cases heq
-  · next h1 h2 => exact False.elim (h1 b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) rfl)
+@[simp] theorem decodePtr_encodePtr (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    Mem.decodePtr (Mem.encodePtr b off origin) = some (.ptr b off origin) := by
+  change (if Mem.encodePtr b off origin == Mem.encodePtr b off origin then _ else _) = _
+  simp
 
-@[simp] theorem decodePtr_encodeNull :
-    Mem.decodePtr Mem.encodeNull = some .null := by
-  decide
+@[simp] theorem decodePtr_encodeNull : Mem.decodePtr Mem.encodeNull = some .null := by decide
 
 @[simp] theorem decodePtr_encodeFnPtr (sym : SymId) :
     Mem.decodePtr (Mem.encodeFnPtr sym) = some (.fnPtr sym) := by
-  have he : Mem.encodeFnPtr sym =
-      [ .fnFrag sym 0, .fnFrag sym 1, .fnFrag sym 2, .fnFrag sym 3,
-        .fnFrag sym 4, .fnFrag sym 5, .fnFrag sym 6, .fnFrag sym 7 ] := rfl
-  rw [he]
-  unfold Mem.decodePtr
-  dsimp [bind, Option.bind, pure, guard, Pure.pure]
-  split
-  · next heq => cases heq
-  · next heq => cases heq; simp
-  · next h1 h2 => exact False.elim (h2 sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) rfl)
+  change (if Mem.encodeFnPtr sym == Mem.encodeFnPtr sym then _ else _) = _
+  simp
+
+theorem decodePtr_mixed_fragments (b : BlockId) (off : Int64) (origin : Option PtrOrigin)
+    (i : Fin 8) (rest : List MemByte)
+    (mixed : .ptrFrag b off i origin :: rest ≠ Mem.encodePtr b off origin) :
+    Mem.decodePtr (.ptrFrag b off i origin :: rest) = none := by
+  simp [Mem.decodePtr, mixed]
+
+theorem origin_onePast_no_access (origin : PtrOrigin) (width : Nat) (hw : 0 < width) :
+    PtrOrigin.covers (some origin) origin.past width = false := by
+  simp [PtrOrigin.covers]; omega
 
 /-! ## Bounds, Alignment, Allocation, Read/Write, and Stack Freeing -/
 
@@ -694,15 +686,15 @@ theorem CString.of_block_string {m : Mem} {b : BlockId} {blk : Block} {str : Str
     (hnonnul : ∀ i < str.utf8ByteSize, (str.toUTF8[i]?).getD 0 ≠ 0)
     (hend : (str.toUTF8[str.utf8ByteSize]?).getD 0 = 0) :
     CString m (.ptr b 0) := by
-  refine ⟨b, 0, str.utf8ByteSize, rfl, ?_⟩
+  refine ⟨b, 0, str.utf8ByteSize, none, rfl, ?_, rfl⟩
   have hgo := strlenAt_go_str blk str hsz hbytes hnonnul hend str.utf8ByteSize (Nat.le_refl _)
   simpa [Mem.strlenAt, hblk, Int64.toInt] using hgo
 
 /-- C-string readability is preserved when the pointed-to blocks are unchanged. -/
 theorem CString.of_blocks_eq {m m' : Mem} {p : Val}
     (hcs : CString m p) (hblocks : ∀ b, m'.blocks b = m.blocks b) : CString m' p := by
-  rcases hcs with ⟨b, off, len, rfl, hstr⟩
-  refine ⟨b, off, len, rfl, ?_⟩
+  rcases hcs with ⟨b, off, len, origin, rfl, hstr, hrange⟩
+  refine ⟨b, off, len, origin, rfl, ?_, hrange⟩
   unfold Mem.strlenAt at hstr ⊢
   rw [hblocks b]
   exact hstr
