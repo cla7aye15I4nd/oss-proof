@@ -11,7 +11,6 @@ Entries marked *(read)* come from reading the code and were not reproduced by ru
 | ID | Issue | Evidence |
 | --- | --- | --- |
 | G1 | `main` has no branch protection and receives direct pushes while checks are failing or cancelled; a commit of `main` rarely gets a verdict. | `gh api repos/:owner/:repo/branches/main/protection` answers "Branch not protected"; `gh run list --branch main --workflow CI` |
-| G2 | `make binary-equal MODE=pinned` fails for Curl, Krb5, Libidn2, Libunistring and OpenLDAP: their `Code/` was translated against the headers of a development machine (glibc 2.43, zlib 1.3.1, Clang 21 `_Countof`, `HAVE_UUID_GENERATE`), not against the pinned Ubuntu 24.04 / Clang 18 environment. | CI job `fidelity (<Project>)`; `"1.3.1"` in `lean/projects/Curl/Code/lib/content_encoding.c.lean`; `_Countof` in `lean/projects/Libunistring/Code/lib/uniname/uniname.c.lean` |
 | G3 | `make check-external P=Rtmpdump` does not finish inside the 345-minute job limit, so con-leche has never accepted Rtmpdump's theorem in CI. | CI job `project (Rtmpdump)`, step "Independent checker" |
 | G4 | The upstream-diff workflow fails on almost every run: seven pins (curl, libssh2, nghttp2, openldap, openssl, zstd, the gnulib bootstrap) are behind their default branch, and a pin of an active upstream cannot stay equal to its HEAD. A check that is always red hides the others. | `cargo run --release --manifest-path tools/Cargo.toml -- upstream-diff --report <dir>` |
 | G5 | Every project counts as proved. `PROVED` in the `Makefile` is "has `Proof.lean`", and every `Tool.lean` sets `proofRoot`, `goal` and `proof`, so the audit's "nothing is proved" result and the `PARTIAL` / `check-partial` path are never used. A project whose goal covers one function (Curl, OpenSSL) passes `check-tcb` with no "partial" label. | `Makefile` (`PROVED`, `PARTIAL`); `checkTcb` in `lean/framework/C99/Tool.lean` |
@@ -81,6 +80,7 @@ pull request is named.
 | E7 | Comments in Lean sources narrate history ("Wave 1", "Phase 0", former module names), and one module is named after a phase (`SepLogic/PCM/Phase2Tests.lean`). | `lean/projects/Zlib/Proof.lean`; `grep -rn "Wave [0-9]" lean/` |
 | E8 | Doc comments in Lean sources say more, or less, than the statements beside them. `lean/projects/Libpsl.lean` says the whole-archive statement "remains subject to proof" although `Libpsl.Proof.libpsl_safety` proves it; `Libpsl/Proof.lean` calls the goal "complete" with "zero unproven hypotheses" although it assumes `RuntimeContracts` (S3); the goals of Example, Curl, Krb5, Libidn2, Libssh2, OpenLDAP and OpenSSL are described as "terminates", and zlib's as "bounded termination", for `TerminatesSafely` (S1). The documents under `docs/` state these exactly; the comments need a Lean edit. | the `/-- … -/` and `/-! … -/` comments of `lean/projects/Libpsl.lean`, `lean/projects/Libpsl/Proof.lean` and `lean/projects/*/Safety.lean` |
 | E9 | `docs/NGHTTP3.md` ("What has been checked", "Scope and proof order") reports measurements that no command in the repository reproduces: the Clang AST inventory (556 pairs, 968 instances), the preprocessor-variant inventory (2,048 units, 266 pairs) and the upstream test run on a macOS build. *(read)* | `docs/NGHTTP3.md` |
+| E10 | The C99 AST has no declaration in the first clause of a `for`. gnulib's `for (size_t j = 1; …)` in `lib/uninorm/u8-normalize.c` can only be printed with the declaration hoisted, which Clang 18 compiles to a different object, so that file is outside Libunistring's `files`. | `CStmt` in `lean/framework/C99/AST.lean`; `[upstream.libunistring]` in `lakefile.toml` |
 
 ## 6. Licensing and attribution
 
@@ -95,8 +95,8 @@ pull request is named.
 
 Each step is one change with its own gate; a later step starts when the earlier one is on `main`.
 
-1. **Make the checks mean something** (G2, G3, G4, then G1). Translate the five failing projects
-   against the pinned environment; give Rtmpdump's independent check a job it can finish; run the
+1. **Make the checks mean something** (G3, G4, then G1). Give Rtmpdump's independent check a job
+   it can finish; run the
    pin comparison on a schedule instead of on every push. Once a commit of `main` is green, require
    the checks for merging.
 2. **Say what is proved** (G5, G6, G7). A project declares whether its goal is the whole library;
@@ -113,4 +113,4 @@ Each step is one change with its own gate; a later step starts when the earlier 
 6. **Put the inferred theorems under a gate** (G8, S9): build the generator and its tests in
    `make framework`, regenerate from a tool, and connect a theorem to `Safe` where its
    hypotheses can be discharged.
-7. **Remove duplication** (E1–E9) and settle licensing (L1–L4).
+7. **Remove duplication** (E1–E10) and settle licensing (L1–L4).

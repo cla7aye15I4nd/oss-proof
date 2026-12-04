@@ -74,7 +74,7 @@ The table is counted from the tree. *Units* is the number of files `Code/**/*.c.
 | libidn2 | internationalised domain names | 73 | `Goal.safety` | 28 | `lib/bidi.c` |
 | libpsl | public suffix list | 2 | `Goal.libpsl_safety` | 24 of the 25 written: the 22 exported functions of `src/psl.c` and the two entry points of the lookup unit. [Limits](SAFETY.md#libpsl-formal-safety-goals) | termination and leak clauses for the API calls ([ISSUES.md](ISSUES.md#2-statements-weaker-than-their-description), S2, S3) |
 | libssh2 | SCP, SFTP | 30 | `Goal.safety` | 34 | `src/global.c` |
-| libunistring | Unicode string processing and normalization used by libidn2 | 592 | `Goal.safety` | 12 | `lib/unistr/u8-check.c` |
+| libunistring | Unicode string processing and normalization used by libidn2 | 591 | `Goal.safety` | 12 | `lib/unistr/u8-check.c` |
 | nghttp2 | HTTP/2 | 26 | `Goal.safety` | 127 | |
 | nghttp3 | HTTP/3 | 32 | `Goal.safety` | 53, of which 24 are public functions. [Details](NGHTTP3.md) | the stages of [NGHTTP3.md](NGHTTP3.md#scope-and-proof-order) |
 | ngtcp2 | QUIC | 46 | `Goal.safety` | 89 | `lib/ngtcp2_str.c` |
