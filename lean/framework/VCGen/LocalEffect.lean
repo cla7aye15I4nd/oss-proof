@@ -1676,20 +1676,20 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
                   (fun _ h => by cases h) (fun _ _ _ _ h => by cases h) (by intro h; cases h))
             | rval =>
               cases v with
-              | ptr pb poff =>
+              | ptr pb poff origin =>
                 change DetStepLift env blks rt fnBody fs ctx k
-                  (match Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff) ty) (.derefF .rval :: frest)) with
+                  (match Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff origin) ty) (.derefF .rval :: frest)) with
                    | some (es', m', mods') => some (.next (.running (.expr es' ect mods') e b m' os k1))
-                   | none => (Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty).map fun p =>
+                   | none => (Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty origin).map fun p =>
                        .readUndefInt p.1 p.2 frest ect mods e b m os k1)
-                  (match Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff) ty) (.derefF .rval :: frest)) with
+                  (match Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff origin) ty) (.derefF .rval :: frest)) with
                    | some (es', m', mods') => some (.next (.running (.expr es' ect mods') e b m' os k2))
-                   | none => (Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty).map fun p =>
+                   | none => (Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty origin).map fun p =>
                        .readUndefInt p.1 p.2 frest ect mods e b m os k2)
-                cases Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff) ty) (.derefF .rval :: frest)) with
+                cases Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff origin) ty) (.derefF .rval :: frest)) with
                 | some p => exact ⟨_, rfl, RunStateLift.inside hk⟩
                 | none =>
-                  cases Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty with
+                  cases Sem.undefUIntDeref? cfg prog.tags m mods pb poff ty origin with
                   | none => trivial
                   | some p => exact ⟨k2, hk, rfl⟩
               | void | undef | int _ _ | null | fnPtr _ | vaList _ =>
