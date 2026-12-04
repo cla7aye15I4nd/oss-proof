@@ -664,7 +664,7 @@ theorem writeVal_readVal_stack_ptr_rw {tags : TypeEnv} {m : Mem} {el : CTy} {ba 
       have := readBytes_writeBytes_same hb1 hw; rwa [encodeNull_length] at this
     refine ⟨m2, ?_, ?_, ⟨_, hb2, rfl, rfl, rfl⟩, writeBytes_nextBlock_eq hw, hbid,
       fun x hx => (writeBytes_blocks_ne hw hx).trans (hne1 x hx)⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, hw]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal; simp only [CTy.unqual, bind, Option.bind, hb2', hal8', guard_true, hrd, decodePtr_encodeNull, pure, Pure.pure]
   · have hin : Mem.inBounds blk1 0 (Mem.encodePtr pb po).length = true := by
       rw [encodePtr_length, inBounds_iff]; exact ⟨by decide, by change (0 : Int).toNat + 8 ≤ 8; omega⟩
@@ -675,7 +675,7 @@ theorem writeVal_readVal_stack_ptr_rw {tags : TypeEnv} {m : Mem} {el : CTy} {ba 
       have := readBytes_writeBytes_same hb1 hw; rwa [encodePtr_length] at this
     refine ⟨m2, ?_, ?_, ⟨_, hb2, rfl, rfl, rfl⟩, writeBytes_nextBlock_eq hw, hbid,
       fun x hx => (writeBytes_blocks_ne hw hx).trans (hne1 x hx)⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, hw]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal; simp only [CTy.unqual, bind, Option.bind, hb2', hal8', guard_true, hrd, decodePtr_encodePtr, pure, Pure.pure]
 
 theorem pushCallParams_ptr_step_rw {tags : TypeEnv} {m : Mem} {base : Nat → UInt64} {idx : Nat}
@@ -1056,7 +1056,7 @@ theorem writeVal_stack_ptr_update {tags : TypeEnv} {m : Mem} {b : BlockId} {el :
     have hrd : m'.readBytes b 0 8 = some Mem.encodeNull := by
       have := readBytes_writeBytes_same hb hw; rwa [encodeNull_length] at this
     refine ⟨m', _, ?_, ?_, hb', hsz, hp, hal, writeBytes_nextBlock_eq hw, fun x hx => writeBytes_blocks_ne hw hx⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal8, hw]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal; simp only [CTy.unqual, bind, Option.bind, hb'', hal8', guard_true, hrd, decodePtr_encodeNull, pure, Pure.pure]
   · obtain ⟨m', hw⟩ := writeBytes_eq_some hb hp (bs := Mem.encodePtr pb po) (by rwa [encodePtr_length])
     have hb' := writeBytes_blocks_eq hb hw
@@ -1064,7 +1064,7 @@ theorem writeVal_stack_ptr_update {tags : TypeEnv} {m : Mem} {b : BlockId} {el :
     have hrd : m'.readBytes b 0 8 = some (Mem.encodePtr pb po) := by
       have := readBytes_writeBytes_same hb hw; rwa [encodePtr_length] at this
     refine ⟨m', _, ?_, ?_, hb', hsz, hp, hal, writeBytes_nextBlock_eq hw, fun x hx => writeBytes_blocks_ne hw hx⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal8, hw]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal; simp only [CTy.unqual, bind, Option.bind, hb'', hal8', guard_true, hrd, decodePtr_encodePtr, pure, Pure.pure]
 
 theorem castVal_ptr_self {m : Mem} {el : CTy} {v : Val}

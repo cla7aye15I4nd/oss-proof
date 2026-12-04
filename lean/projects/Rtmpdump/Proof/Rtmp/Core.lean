@@ -529,7 +529,7 @@ theorem write_field_ptr {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {
       have := readBytes_writeBytes_same hb hwr; rwa [encodeNull_length] at this
     refine ⟨m', _, ?_, ?_, hb', hp, rfl, rfl, rfl, halBlk, writeBytes_nextBlock_eq hwr,
       fun x hx => writeBytes_blocks_ne hwr hx, fun i hi => ?_⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, halPos, hwr]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, halPos, pointerValueBytes, hwr]
     · obtain ⟨blk', hb'_eq, hba'⟩ : ∃ blk', m'.blocks b = some blk' ∧ blk'.baseAddr = blk.baseAddr :=
         ⟨_, hb', rfl⟩
       unfold Sem.readVal
@@ -547,7 +547,7 @@ theorem write_field_ptr {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {
       have := readBytes_writeBytes_same hb hwr; rwa [encodePtr_length] at this
     refine ⟨m', _, ?_, ?_, hb', hp, rfl, rfl, rfl, halBlk, writeBytes_nextBlock_eq hwr,
       fun x hx => writeBytes_blocks_ne hwr hx, fun i hi => ?_⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, halPos, hwr]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, halPos, pointerValueBytes, hwr]
     · obtain ⟨blk', hb'_eq, hba'⟩ : ∃ blk', m'.blocks b = some blk' ∧ blk'.baseAddr = blk.baseAddr :=
         ⟨_, hb', rfl⟩
       unfold Sem.readVal
@@ -840,7 +840,7 @@ theorem tlsAllocServerContext_linked {prog env m0 os0 m os args}
   have hcn : castVal m3 (.ptr .void) .null = some .null := rfl
   have hwr3 : writePlace prog.tags m3 b3 0 (.ptr .void) (.rval .null (.ptr .void)) = some (.rval .null (.ptr .void), m4) := by
     unfold writePlace Sem.writeVal
-    simp only [hcn, CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hblk3, CTy.unqual, halm, hmw, pure, Pure.pure]
+    simp only [hcn, CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hblk3, CTy.unqual, halm, pointerValueBytes, hmw, pure, Pure.pure]
   obtain ⟨blk4, hb4, hal4⟩ := writeBytes_blocks_isAligned_zero hblk3 hmw (a := 8) halEq
   have hrd4 : Sem.readVal prog.tags m4 b3 0 (.ptr .void) = some .null := by
     have hrb := readBytes_writeBytes_same hblk3 hmw

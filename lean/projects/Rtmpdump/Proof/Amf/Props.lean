@@ -578,7 +578,7 @@ theorem writeVal_readVal_stack_ptr {tags : TypeEnv} {m : Mem} {el : CTy} {ba : U
     have hrd : m2.readBytes p.1 0 8 = some Mem.encodeNull := by
       have := readBytes_writeBytes_same hb1 hw; rwa [encodeNull_length] at this
     refine ⟨m2, ?_, ?_, writeBytes_nextBlock_eq hw, hbid, fun x hx => (writeBytes_blocks_ne hw hx).trans (hne1 x hx)⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, hw]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal
       simp only [CTy.unqual, bind, Option.bind, hb2, hal8', guard_true, hrd, decodePtr_encodeNull, pure, Pure.pure]
   · have hin : Mem.inBounds blk1 0 (Mem.encodePtr pb po).length = true := by
@@ -588,7 +588,7 @@ theorem writeVal_readVal_stack_ptr {tags : TypeEnv} {m : Mem} {el : CTy} {ba : U
     have hrd : m2.readBytes p.1 0 8 = some (Mem.encodePtr pb po) := by
       have := readBytes_writeBytes_same hb1 hw; rwa [encodePtr_length] at this
     refine ⟨m2, ?_, ?_, writeBytes_nextBlock_eq hw, hbid, fun x hx => (writeBytes_blocks_ne hw hx).trans (hne1 x hx)⟩
-    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, hw]
+    · unfold Sem.writeVal; simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb1, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal
       simp only [CTy.unqual, bind, Option.bind, hb2, hal8', guard_true, hrd, decodePtr_encodePtr, pure, Pure.pure]
 
