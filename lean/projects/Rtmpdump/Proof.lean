@@ -192,7 +192,7 @@ private theorem writeVal_readVal_filePtr (tags : TypeEnv) {m : Mem} {b : BlockId
       ⟨blk', hb', hk', hp' ▸ hp, hsz' ▸ hsz, hal' ▸ hal⟩⟩
     · unfold Sem.writeVal
       simp only [filePtrTy, CTy.isConst, Bool.not_false, guard_true, bind, Option.bind,
-        hb, CTy.unqual, hal8, hw]
+        hb, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal
       simp only [filePtrTy, CTy.unqual, bind, Option.bind, hb', hal8', guard_true, hrd,
         decodePtr_encodeNull, pure, Pure.pure]
@@ -206,7 +206,7 @@ private theorem writeVal_readVal_filePtr (tags : TypeEnv) {m : Mem} {b : BlockId
       ⟨blk', hb', hk', hp' ▸ hp, hsz' ▸ hsz, hal' ▸ hal⟩⟩
     · unfold Sem.writeVal
       simp only [filePtrTy, CTy.isConst, Bool.not_false, guard_true, bind, Option.bind,
-        hb, CTy.unqual, hal8, hw]
+        hb, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal
       simp only [filePtrTy, CTy.unqual, bind, Option.bind, hb', hal8', guard_true, hrd,
         decodePtr_encodePtr, pure, Pure.pure]
@@ -233,7 +233,7 @@ private theorem writeVal_readVal_cbFnPtr (tags : TypeEnv) {m : Mem} {b : BlockId
       ⟨blk', hb', hk', hp' ▸ hp, hsz' ▸ hsz, hal' ▸ hal⟩⟩
     · unfold Sem.writeVal
       simp only [cbFnPtrTy, CTy.isConst, Bool.not_false, guard_true, bind, Option.bind,
-        hb, CTy.unqual, hal8, hw]
+        hb, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal
       simp only [cbFnPtrTy, CTy.unqual, bind, Option.bind, hb', hal8', guard_true, hrd,
         decodePtr_encodeNull, pure, Pure.pure]
@@ -247,7 +247,7 @@ private theorem writeVal_readVal_cbFnPtr (tags : TypeEnv) {m : Mem} {b : BlockId
       ⟨blk', hb', hk', hp' ▸ hp, hsz' ▸ hsz, hal' ▸ hal⟩⟩
     · unfold Sem.writeVal
       simp only [cbFnPtrTy, CTy.isConst, Bool.not_false, guard_true, bind, Option.bind,
-        hb, CTy.unqual, hal8, hw]
+        hb, CTy.unqual, hal8, pointerValueBytes, hw]
     · unfold Sem.readVal
       simp only [cbFnPtrTy, CTy.unqual, bind, Option.bind, hb', hal8', guard_true, hrd,
         decodePtr_encodeFnPtr, pure, Pure.pure]
@@ -474,7 +474,7 @@ private theorem writeInitList_strPtrs_some {e : Env} {m : Mem} {b : BlockId} {bl
         (.expr (.strLit s)) ns = some (m2, ns + 1) := by
       unfold writeInitVal evalConstExpr Sem.writeVal
       simp only [CTy.unqual, CTy.stripConst, CTy.isConst, Bool.not_false, guard_true,
-        bind, Option.bind, hsalloc, hb1, hal8, hwr, pure, Pure.pure, Option.map_some]
+        bind, Option.bind, hsalloc, hb1, hal8, pointerValueBytes, hwr, pure, Pure.pure, Option.map_some]
     rw [hstep]
     exact ih hb2 (hp2 ▸ hp) (hsz2 ▸ hsz) (hal2 ▸ hal) (by simp at hbound; omega)
       (fun t ht => hstrs t (.tail _ ht))
