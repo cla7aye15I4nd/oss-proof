@@ -132,46 +132,45 @@ private def fieldDepths : List (String × CTy) → Nat
 private def fieldDepth : String × CTy → Nat | (_, t) => typeDepth t
 end
 
-private def signatureHead : CTy → CTy
-  | .typedef n (.anonStruct fs) => .typedef n (.anonStruct fs)
-  | .typedef n (.anonUnion fs) => .typedef n (.anonUnion fs)
-  | .typedef _ t | .aligned _ t => signatureHead t
-  | .const_ t => match signatureHead t with
-    | .array e len => .array (.const_ e) len | .const_ u => .const_ u | u => .const_ u
-  | t => t
+/-- Collect the top-level C qualifier set as bits, preserving the identity of typedefs of
+anonymous aggregates. Qualifiers on arrays are applied to their elements by the comparison. -/
+private def signatureHead (qual : Nat) : CTy → Nat × CTy
+  | .const_ t => signatureHead (qual ||| 1) t
+  | .typedef "volatile" t => signatureHead (qual ||| 2) t
+  | .typedef "restrict" t => signatureHead (qual ||| 4) t
+  | .atomic t => signatureHead (qual ||| 8) t
+  | t@(.typedef _ (.anonStruct _)) | t@(.typedef _ (.anonUnion _)) => (qual, t)
+  | .typedef _ t | .aligned _ t => signatureHead qual t
+  | t => (qual, t)
 
-/-- Compare parameter types after array adjustment and removal of top-level qualifiers.
-Qualifiers below a pointer and nested callback prototypes are significant. Anonymous aggregates
-require the same typedef and compatible fields. -/
-private def compatibleType : Nat → Bool → CTy → CTy → Bool
+/-- Compare C parameter types after array adjustment and removal of top-level qualifiers. -/
+private def compatibleType : Nat → Bool → (Nat × CTy) → (Nat × CTy) → Bool
   | 0, _, _, _ => false
-  | n+1, param, a, b =>
-    let cmp := compatibleType n
-    let a := signatureHead a
-    let b := signatureHead b
+  | n+1, param, (qa, a), (qb, b) =>
+    let (qa, a) := signatureHead qa a
+    let (qb, b) := signatureHead qb b
+    let cmp p x y := compatibleType n p (0, x) (0, y)
     match a, b with
-    | .typedef x (.anonStruct fs), .typedef y (.anonStruct gs)
-    | .typedef x (.anonUnion fs), .typedef y (.anonUnion gs) =>
-      x == y && fs.length == gs.length && (fs.zip gs).all (fun (f, g) => f.1 == g.1 && cmp false f.2 g.2)
-    | .const_ t, .const_ u => cmp param t u
-    | .atomic t, .atomic u => cmp param t u
-    | .const_ t, _ | .atomic t, _ => param && cmp true t b
-    | _, .const_ u | _, .atomic u => param && cmp true a u
-    | .array t l, .array u k => (param || l.isNone || k.isNone || l == k) && cmp false t u
-    | .array t _, .ptr u | .ptr t, .array u _ => param && cmp false t u
-    | .ptr t, .ptr u => cmp false t u
-    | .fnPtr r ps v, .fnPtr s qs w =>
-      v == w && cmp false r s && ps.length == qs.length && (ps.zip qs).all (fun (p, q) => cmp true p q)
-    | .enumTy _ unsigned, .int k | .int k, .enumTy _ unsigned => k == (if unsigned then .u32 else .i32)
-    | .bitField t w i, .bitField u x j => w == x && i == j && cmp false t u
-    | .vector t l, .vector u k => l == k && cmp false t u
-    | .void, .void | .bool, .bool | .vaList, .vaList => true
-    | .int k, .int l => k == l
-    | .flt k, .flt l => k == l
-    | .structTy t, .structTy u | .unionTy t, .unionTy u => t == u
-    | .enumTy t i, .enumTy u j => t == u && i == j
-    | .int128 i, .int128 j => i == j
-    | _, _ => false
+    | .array t l, .array u k => (param || l.isNone || k.isNone || l == k) && compatibleType n false (qa, t) (qb, u)
+    | .array t _, .ptr u => param && compatibleType n false (qa, t) (0, u)
+    | .ptr t, .array u _ => param && compatibleType n false (0, t) (qb, u)
+    | _, _ => (param || qa == qb) && match a, b with
+      | .typedef x (.anonStruct fs), .typedef y (.anonStruct gs)
+      | .typedef x (.anonUnion fs), .typedef y (.anonUnion gs) =>
+        x == y && fs.length == gs.length && (fs.zip gs).all (fun (f, g) => f.1 == g.1 && cmp false f.2 g.2)
+      | .ptr t, .ptr u => cmp false t u
+      | .fnPtr r ps v, .fnPtr s qs w =>
+        v == w && cmp false r s && ps.length == qs.length && (ps.zip qs).all (fun (p, q) => cmp true p q)
+      | .enumTy _ u, .int k | .int k, .enumTy _ u => k == (if u then .u32 else .i32)
+      | .bitField t w i, .bitField u x j => w == x && i == j && cmp false t u
+      | .vector t l, .vector u k => l == k && cmp false t u
+      | .void, .void | .bool, .bool | .vaList, .vaList => true
+      | .int k, .int l => k == l
+      | .flt k, .flt l => k == l
+      | .structTy t, .structTy u | .unionTy t, .unionTy u => t == u
+      | .enumTy t i, .enumTy u j => t == u && i == j
+      | .int128 i, .int128 j => i == j
+      | _, _ => false
 
 def dispatchParameter (p : CTy) : CTy :=
   match p.unqual with
@@ -182,7 +181,7 @@ def dispatchParameter (p : CTy) : CTy :=
 def internalCallCompatible (ty : CTy) (fn : FnDef) : Bool :=
   let ty := match ty.unqual with | .fnPtr r ps v => .fnPtr r (ps.map dispatchParameter) v | _ => ty
   let target := CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic
-  compatibleType (typeDepth ty + typeDepth target + 1) true ty target
+  compatibleType (typeDepth ty + typeDepth target + 1) true (0, ty) (0, target)
 
 def coerceInternalArgs (m : Mem) (ty : CTy) (fn : FnDef) (args : List (Val × CTy)) : Option (List Val) :=
   if internalCallCompatible ty fn then coerceCallArgs m (fn.params.map (·.ty)) fn.variadic args else none

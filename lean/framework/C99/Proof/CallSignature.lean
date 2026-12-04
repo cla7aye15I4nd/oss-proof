@@ -155,6 +155,22 @@ example : internalCallCompatible (.fnPtr .void [.ptr (.const_ (.int .i32))] true
 example : internalCallCompatible (.fnPtr .void [.const_ (.typedef "array" (.array (.int .i32) (some 7)))])
     takesConstPtr = true := by decide +kernel
 
+private def takesPointerTo (t : CTy) : FnDef :=
+  { name := "f", retTy := .void, params := [⟨"p", .ptr t⟩], body := .nop }
+
+example : internalCallCompatible (.fnPtr .void [.ptr (.int .i32)])
+    (takesPointerTo (.typedef "volatile" (.int .i32))) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.ptr (.ptr (.int .i32))])
+    (takesPointerTo (.typedef "restrict" (.ptr (.int .i32)))) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.typedef "restrict" (.ptr (.int .i32))])
+    (takesPointerTo (.int .i32)) = true := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.ptr (.const_ (.typedef "volatile" (.int .i32)))])
+    (takesPointerTo (.typedef "volatile" (.const_ (.int .i32)))) = true := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.typedef "volatile" (.array (.int .i32) (some 3))])
+    (takesPointerTo (.int .i32)) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.typedef "volatile" (.array (.int .i32) (some 3))])
+    (takesPointerTo (.typedef "volatile" (.int .i32))) = true := by decide +kernel
+
 private def anonymousParam (name : String) : CTy := .typedef name (.anonStruct [("x", .int .i32)])
 private def takesA : FnDef :=
   { name := "g", retTy := .void, params := [⟨"v", .ptr (anonymousParam "A")⟩], body := .nop }
