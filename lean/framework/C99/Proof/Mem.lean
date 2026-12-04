@@ -659,8 +659,8 @@ theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
   · simp [hs, BitVec.ofInt_toInt]
   · simp [hs]
 
-@[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) :
-    castVal m (.ptr to) (.ptr b off) = some (.ptr b off) := by
+@[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    castVal m (.ptr to) (.ptr b off origin) = some (.ptr b off origin) := by
   simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
 
 @[simp] theorem castVal_ptr_null (m : Mem) (to : CTy) :
