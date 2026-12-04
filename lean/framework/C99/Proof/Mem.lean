@@ -97,14 +97,21 @@ theorem readSelection_lval_address {tags m mods fs b off ty parent}
     readSelection tags m mods .lval (.addrOfF :: fs) b off ty parent none = some (.lval b off ty parent) := by
   simp [readSelection, selectionOrigin, subscriptAddress, h]
 
-/-- Reading a scalar through an allocation pointer uses its physical bytes. -/
-theorem readSelection_scalar_root {tags m mods fs b off ty field} (h : ty.isArray = false) :
-    readSelection tags m mods .rval fs b off ty none field = readPlace tags m mods .rval b off ty := by
+/-- A scalar read within its parent object reads the physical bytes of the place. -/
+theorem readSelection_scalar_of_covers {tags m mods fs b off ty field parent} (h : ty.isArray = false)
+    (hc : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    readSelection tags m mods .rval fs b off ty parent field = readPlace tags m mods .rval b off ty := by
+  have hs : (off.toInt + (sizeofTy tags ty : Int) - off.toInt).toNat = sizeofTy tags ty := by omega
   cases field with
-  | none => simp [readSelection, selectionOrigin, subscriptAddress, PtrOrigin.covers, h]
+  | none => simp [readSelection, selectionOrigin, subscriptAddress, h, hc]
   | some name =>
     unfold CTy.isArray at h
-    cases ht : ty.unqual <;> simp_all [readSelection, selectionOrigin, subscriptAddress, PtrOrigin.covers, CTy.isArray]
+    cases ht : ty.unqual <;> simp_all [readSelection, selectionOrigin, subscriptAddress, CTy.isArray]
+
+/-- Reading a scalar through an allocation pointer uses its physical bytes. -/
+theorem readSelection_scalar_root {tags m mods fs b off ty field} (h : ty.isArray = false) :
+    readSelection tags m mods .rval fs b off ty none field = readPlace tags m mods .rval b off ty :=
+  readSelection_scalar_of_covers h rfl
 
 /-- A scalar member of an allocation acquires its own extent and member path. -/
 theorem selectionOrigin_scalar_field {tags m b off ty fld} (h : ty.isArray = false) :
