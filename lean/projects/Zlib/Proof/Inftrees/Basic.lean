@@ -137,12 +137,12 @@ private theorem readField?_eq_of_memMutRange_disjoint {tags : TypeEnv} {m m' : M
     let k := if isU then IntKind.u32 else IntKind.i32
     have hsz : k.bytes ≤ sizeofTy tags fty := by
       rw [← sizeofTy_unqual, hu]
-      cases isU <;> unfold sizeofTy sizeofAux <;> decide
+      exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
     simp only [CTy.unqual, CTy.intKind?, hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb k.bytes hsz]
   | CTy.fnPtr _ _ _ =>
     have hsz : 8 ≤ sizeofTy tags fty := by
-      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hsz]
   | CTy.bitField base w sh =>

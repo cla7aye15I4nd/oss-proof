@@ -502,6 +502,14 @@ theorem sizeofTy_unqual (env : TypeEnv) (ty : CTy) :
     alignofTy env (.ptr el) = 8 := by
   unfold alignofTy alignofAux; rfl
 
+theorem sizeofTy_enum_intKind (env : TypeEnv) (tag : String) (unsigned : Bool) :
+    sizeofTy env (.enumTy tag unsigned) = (if unsigned then IntKind.u32 else IntKind.i32).bytes := by
+  cases unsigned <;> simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+
+theorem sizeofTy_fnPtr_bytes (env : TypeEnv) (ret : CTy) (params : List CTy) (variadic : Bool) :
+    sizeofTy env (.fnPtr ret params variadic) = 8 := by
+  simp [sizeofTy, sizeofAux]
+
 theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} {v : Val}
     (h : writeVal m b off ty v = some m') :
     ∃ bs, m.writeBytes b off bs = some m' := by

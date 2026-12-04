@@ -597,7 +597,7 @@ private theorem zStream_mut_preserves_deflate {tags : TypeEnv} {gEnv : Env} {m m
         simp [guard, failure, hrb 8 hk]
     | fnPtr _ _ _ =>
       have hk : 8 ≤ sizeofTy tags fd.ty := by
-        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+        rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
       simp only [hbm, hb', hal_eq, bind, Option.bind]
       cases hal : Mem.isAligned blk off_g 8 <;>
         simp [guard, failure, hrb 8 hk]
@@ -605,7 +605,7 @@ private theorem zStream_mut_preserves_deflate {tags : TypeEnv} {gEnv : Env} {m m
     | enumTy _ isU =>
       let k := if isU then IntKind.u32 else IntKind.i32
       have hk : (if isU = true then IntKind.u32 else IntKind.i32).bytes ≤ sizeofTy tags fd.ty := by
-        rw [← sizeofTy_unqual, hu]; cases isU <;> unfold sizeofTy sizeofAux <;> decide
+        rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
       simp only [CTy.intKind?, CTy.unqual, hbm, hb', hal_eq, bind, Option.bind]
       cases hal : Mem.isAligned blk off_g (if isU = true then IntKind.u32 else IntKind.i32).align <;>
         simp [guard, failure, hrb _ hk]

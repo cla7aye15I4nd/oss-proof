@@ -114,11 +114,11 @@ private theorem int64_add_zero {off : Int64} (hlo : 0 ≤ off.toInt) (hhi : off.
 
 private theorem sizeof_ptr_lt (tags : TypeEnv) (ty : CTy) :
     max 1 (sizeofTy tags (.ptr ty)) < ptrDiffLimit := by
-  unfold sizeofTy sizeofAux; decide
+  rw [C99.Proof.sizeofTy_ptr]; decide
 
 private theorem alignof_ptr_pos (tags : TypeEnv) (ty : CTy) :
     0 < max 1 (alignofTy tags (.ptr ty)) := by
-  unfold alignofTy alignofAux; decide
+  rw [C99.Proof.alignofTy_ptr]; decide
 
 private theorem i32_ofInt_u8 (b : UInt8) :
     (BitVec.ofInt IntKind.i32.bits (b.toNat : Int)).toInt = (b.toNat : Int) := by

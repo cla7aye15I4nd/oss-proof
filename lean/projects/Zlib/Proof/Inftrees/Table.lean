@@ -995,11 +995,11 @@ theorem readVal_eq_of_bytes_eq {tags : TypeEnv} {m1 m2 : Mem}
   | CTy.enumTy _ isU =>
     let k := if isU then IntKind.u32 else IntKind.i32
     have hszk : k.bytes ≤ sizeofTy tags ty := by
-      rw [← sizeofTy_unqual, hu]; cases isU <;> unfold sizeofTy sizeofAux <;> decide
+      rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
     simp only [CTy.unqual, CTy.intKind?, hb1, hb2, hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb k.bytes hszk]
   | CTy.fnPtr _ _ _ =>
-    have hszp : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    have hszp : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; exact Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     simp only [hb1, hb2, hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hszp]
   | CTy.bitField base w sh =>

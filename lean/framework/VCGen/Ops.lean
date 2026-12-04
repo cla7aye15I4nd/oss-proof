@@ -723,12 +723,8 @@ theorem ValScalarTyped.align_eq_sizeof {tags : TypeEnv} {ty : CTy} {v : Val}
   | int k =>
     simp only [sizeofTy_int, alignofTy_int]
     cases k <;> decide
-  | enumTy _ _ =>
-    unfold alignofTy alignofAux sizeofTy sizeofAux
-    decide
-  | ptr _ | fnPtr _ _ _ | vaList =>
-    unfold alignofTy alignofAux sizeofTy sizeofAux
-    decide
+  | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList =>
+    simp [alignofTy, alignofAux, sizeofTy, sizeofAux]
   | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _
   | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp [hu] at h
@@ -928,14 +924,14 @@ theorem readVal_writeBytes_disjoint {tags : TypeEnv} {m m' : Mem} {b : BlockId} 
   | array _ _ => rfl
   | enumTy tag isU =>
     let k := if isU then IntKind.u32 else IntKind.i32
-    have hsz : k.bytes ≤ sizeofTy tags (.enumTy tag isU) := by cases isU <;> unfold sizeofTy sizeofAux <;> decide
+    have hsz : k.bytes ≤ sizeofTy tags (.enumTy tag isU) := Nat.le_of_eq (sizeofTy_enum_intKind _ _ _).symm
     have hrb' := hrb k.bytes (by rw [hu]; exact hsz)
     simp only [CTy.unqual, CTy.intKind?, hb, hblk', bind, Option.bind]
     congr 2
     funext _
     rw [hrb']
   | fnPtr r ps var =>
-    have hsz : 8 ≤ sizeofTy tags (.fnPtr r ps var) := by unfold sizeofTy sizeofAux; decide
+    have hsz : 8 ≤ sizeofTy tags (.fnPtr r ps var) := Nat.le_of_eq (sizeofTy_fnPtr_bytes _ _ _ _).symm
     have hrb' := hrb 8 (by rw [hu]; exact hsz)
     simp only [hb, hblk', bind, Option.bind]
     congr 2
