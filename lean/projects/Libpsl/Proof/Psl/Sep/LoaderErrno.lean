@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import Libpsl.Proof.Psl.Sep.LoaderAdequacy
 import Libpsl.Proof.Psl.Sep.QueryErrno
 import Libpsl.Proof.Psl.Sep.BlockSimStep
@@ -163,39 +164,11 @@ theorem maskExt_hExt_obs {eBlk : BlockId} {eblk0 : Block} {ext_r : ExtHandler}
       subst hext
       exact .inl hmem
 
-private theorem memchrStep_go_promote_eq (b : BlockId) (off : Int64) (c : UInt8)
-    (n : Nat) (blk : Block) (start : Nat) :
-    ∀ k i ret, n - i ≤ k → Libc.memchrStep.go b off c n blk start i = some ret →
-      promoteVariadicArg ret = ret
-  | 0, i, ret, hle, h => by
-    unfold Libc.memchrStep.go at h
-    split at h
-    · omega
-    · cases h; rfl
-  | k + 1, i, ret, hle, h => by
-    unfold Libc.memchrStep.go at h
-    split at h
-    · split at h
-      · split at h
-        · cases h; rfl
-        · exact memchrStep_go_promote_eq b off c n blk start k (i + 1) ret (by omega) h
-      · cases h
-    · cases h; rfl
-
 private theorem memchrStep_promote_eq {m : Mem} {b : BlockId} {off : Int64} {c : UInt8}
-    {n : Nat} {ret : Val} (h : Libc.memchrStep m b off c n = some ret) :
-    promoteVariadicArg ret = ret := by
-  unfold Libc.memchrStep at h
-  cases hb : m.blocks b with
-  | none => rw [hb] at h; cases h
-  | some blk =>
-    rw [hb] at h
-    dsimp only [bind, Option.bind] at h
-    by_cases hbd : (decide (0 ≤ off.toInt) && decide (off.toInt.toNat + n ≤ blk.size)) = true
-    · simp only [hbd, guard, ↓reduceIte, pure, Pure.pure] at h
-      exact memchrStep_go_promote_eq b off c n blk off.toInt.toNat n 0 ret (Nat.le_refl _) h
-    · simp only [hbd, Bool.false_eq_true, guard, ↓reduceIte, failure] at h
-      cases h
+    {n : Nat} {ret : Val} (h : Libc.memchrStep m b off c n = some ret) (origin : Option PtrOrigin) :
+    promoteVariadicArg (Libc.memchrResult origin ret) = Libc.memchrResult origin ret := by
+  obtain ⟨_, _, _, _, hshape⟩ := C99.Proof.memchrStep_spec h
+  rcases hshape with rfl | ⟨_, _, rfl, _⟩ <;> cases origin <;> rfl
 
 private theorem strstrResult_promote_eq (b : BlockId) (off : Int64) (hay needle : List UInt8) :
     promoteVariadicArg (Strings.strstrResult b off hay needle) =
@@ -267,7 +240,10 @@ theorem runtime_loaderExt_preserves_errnoStateInv {prog : Prog} {ext : ExtHandle
       simpa [Strings.StringOutcome] using (hRT.strings.strchr args m1 o1 (.ok rv m2 o2)).mp hok
     generalize hfn : "strchr" = fn at hs
     cases hs
-    case strchr hr => exact ⟨hInv, memchrStep_promote_eq hr⟩
+    case strchr hr =>
+      refine ⟨hInv, ?_⟩
+      obtain ⟨_, _, _, _, hshape⟩ := C99.Proof.memchrStep_spec hr
+      rcases hshape with rfl | ⟨_, _, rfl, _⟩ <;> rfl
     all_goals exact absurd hfn (by decide)
   · -- memcpy
     have hl := (hRT.coreLibc.memcpy args m1 o1 (.ok rv m2 o2)).mp hok
@@ -283,7 +259,7 @@ theorem runtime_loaderExt_preserves_errnoStateInv {prog : Prog} {ext : ExtHandle
     have hl := (hRT.coreLibc.memchr args m1 o1 (.ok rv m2 o2)).mp hok
     generalize hfn : "memchr" = fn at hl
     cases hl
-    case memchr_ok hr => exact ⟨hInv, memchrStep_promote_eq hr⟩
+    case memchr_ok => exact ⟨hInv, memchrStep_promote_eq (by assumption) _⟩
     case lseek_ok => subst hfn; exact absurd (by assumption : "memchr" = "lseek" ∨ "memchr" = "lseek64") (by decide)
     case printf_zero => subst hfn; exact absurd (by assumption : "memchr" = "snprintf" ∨ "memchr" = "vsnprintf") (by decide)
     case printf_ok => subst hfn; exact absurd (by assumption : "memchr" = "snprintf" ∨ "memchr" = "vsnprintf") (by decide)

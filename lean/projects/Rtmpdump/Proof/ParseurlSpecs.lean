@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import Rtmpdump.Safety
 import C99.Proof.CString
 import VCGen.AutoCore
@@ -286,35 +287,12 @@ theorem strlenAt_memchrStep_some {m : Mem} {b : BlockId} {off : Int64} {len : Na
     (hs : m.strlenAt b off = some len) (target : UInt8) :
     ∃ ret, Libc.memchrStep m b off target (len + 1) = some ret := by
   obtain ⟨blk, hb, h0, hlt, hnul, hbef⟩ := strlenAt_full hs
-  have hgo : ∀ k i, len + 1 - i = k → i ≤ len + 1 →
-      ∃ ret, Libc.memchrStep.go b off target (len + 1) blk off.toInt.toNat i = some ret := by
-    intro k
-    induction k with
-    | zero =>
-      intro i hk hle
-      have hi : ¬ (i < len + 1) := by omega
-      exact ⟨.null, by rw [Libc.memchrStep.go]; simp [hi]⟩
-    | succ k' ih =>
-      intro i hk hle
-      have hi : i < len + 1 := by omega
-      have hbyte : ∃ u : UInt8, blk.bytes (off.toInt.toNat + i) = .byte u := by
-        by_cases heq : i = len
-        · subst heq; exact ⟨0, hnul⟩
-        · obtain ⟨u, hu, _⟩ := hbef i (by omega); exact ⟨u, hu⟩
-      obtain ⟨u, hu⟩ := hbyte
-      rw [Libc.memchrStep.go]
-      simp only [hi, ↓reduceDIte, hu]
-      by_cases heq : (u == target) = true
-      · simp only [heq, ↓reduceIte]; exact ⟨_, rfl⟩
-      · have hf : (u == target) = false := Bool.eq_false_iff.mpr heq
-        simp only [hf, Bool.false_eq_true, ↓reduceIte]
-        exact ih (i + 1) (by omega) (by omega)
-  obtain ⟨ret, hret⟩ := hgo (len + 1) 0 (Nat.sub_zero _) (Nat.zero_le _)
-  refine ⟨ret, ?_⟩
-  unfold Libc.memchrStep
-  have hcond : (0 ≤ off.toInt && off.toInt.toNat + (len + 1) ≤ blk.size) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h0, by omega⟩
-  simp only [hb, hcond, guard_true, bind, Option.bind, hret]
+  apply C99.Proof.memchrStep_eq_some_of_concrete hb (inBounds_iff.mpr ⟨h0, by omega⟩)
+  intro i hi
+  by_cases heq : i = len
+  · subst i; exact ⟨0, hnul⟩
+  · obtain ⟨u, hu, _⟩ := hbef i (by omega)
+    exact ⟨u, hu⟩
 
 /-- If `strchr` searches for a non-NUL byte `target ≠ 0`, any non-null match has index `i < len`. -/
 theorem memchrStep_strchr_nonnul {m : Mem} {b : BlockId} {off : Int64} {len : Nat}
@@ -325,7 +303,7 @@ theorem memchrStep_strchr_nonnul {m : Mem} {b : BlockId} {off : Int64} {len : Na
       ∃ i < len, ret = .ptr b (Int64.ofInt (off.toInt + i)) ∧
         m.strlenAt b (Int64.ofInt (off.toInt + i)) = some (len - i) := by
   obtain ⟨blk, hb, _, _, hnul, _⟩ := strlenAt_full hs
-  obtain ⟨blk', hb', _, _, hres⟩ := memchrStep_spec hr
+  obtain ⟨blk', hb', _, _, hres⟩ := C99.Proof.memchrStep_spec hr
   rw [hb] at hb'; cases hb'
   rcases hres with rfl | ⟨i, hilt, rfl, hbyte⟩
   · exact .inl rfl
