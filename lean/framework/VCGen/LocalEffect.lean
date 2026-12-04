@@ -982,7 +982,8 @@ noncomputable def CallSpec.of_vcFn_local {prog : Prog} {cfg : PointerConfig} {ex
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) :
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext :=
   CallSpec.of_vcFn_frame specs fn annBody pre post hfn herase hsc hret_ty
     (fun _ _ _ _ _ _ _ hle hblks hp => hpost_ext hle hblks hp)
@@ -1016,7 +1017,8 @@ noncomputable def CallSafeSpec.of_vcFnSafeSplit_local {prog : Prog} {cfg : Point
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
+    (hvc : vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSafeSpec prog cfg ext :=
   CallSafeSpec.of_vcFnSafeSplit_frame specs fn annSafe annTerm pre post
     hfn heraseSafe heraseTerm hsc hret_ty
@@ -1051,7 +1053,8 @@ noncomputable def CallSafeSpec.of_vcFnSafe_local {prog : Prog} {cfg : PointerCon
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafe prog cfg specs fn annBody pre post) :
+    (hvc : vcFnSafe prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSafeSpec prog cfg ext :=
   CallSafeSpec.of_vcFnSafe_frame specs fn annBody pre post hfn herase hsc hret_ty
     (fun _ _ _ _ _ _ _ hle hblks hp => hpost_ext hle hblks hp)
@@ -2090,7 +2093,8 @@ def WPTermFnSpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
         ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack))
     (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → wspec.pre m_clean os args → wspec.post m os args rv m_after os' →
-      wspec.post m_clean os args rv (dropBlks m_after bs) os') :
+      wspec.post m_clean os args rv (dropBlks m_after bs) os')
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
@@ -2115,7 +2119,7 @@ def WPTermFnSpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
       { regs := [], stack := [], mem := m, os := os }
       (prog.fnStatics fn.name ++ prog.globalEnv) [] m 0 hr_init rfl
       (fn.params.zip (args.take fn.params.length)) hvt
-    refine WPTerm.of_call_internal hd wspec.hfn hco ⟨cEnv0, cBlks0, cm0', hpush0⟩
+    refine WPTerm.of_call_internal hd wspec.hfn (internalContractOK.compatible cert hsig hptys) hco ⟨cEnv0, cBlks0, cm0', hpush0⟩
       fun base callEnv callBlks m1 hpush => ?_
     rw [htake] at hpush
     exact wspec.hspec args env blks m m1 os base callEnv callBlks fs ctx k Q hpre hlen' hpush hcont
@@ -2133,7 +2137,7 @@ def WPTermFnSpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
       { regs := [], stack := [], mem := m, os := os }
       (prog.fnStatics fn.name ++ prog.globalEnv) [] m 0 hr_init rfl
       (fn.params.zip (args.take fn.params.length)) hvt
-    refine SafeUntil.of_call_internal hd wspec.hfn hco ⟨cEnv0, cBlks0, cm0', hpush0⟩
+    refine SafeUntil.of_call_internal hd wspec.hfn (internalContractOK.compatible cert hsig hptys) hco ⟨cEnv0, cBlks0, cm0', hpush0⟩
       fun base callEnv callBlks m1 hpush => ?_
     rw [htake] at hpush
     have ht_bot : WPTerm prog cfg ext (fun ret m' os' => wspec.post m os args ret m' os')
@@ -2223,7 +2227,7 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2234,7 +2238,8 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
     (hpre : hspec.pre m os args)
     (hcont : ∀ ret m' os', hspec.post m os args ret m' os' →
       SafeUntil prog cfg ext Q (fun _ => False)
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     SafeUntil prog cfg ext Q (fun _ => False)
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) := by
@@ -2244,7 +2249,7 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
       some (.callFn hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k) :=
     stepDet_callEntryAtState prog cfg hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k
   have hco_spec : Sem.coerceCallArgs m hspec.paramTys hspec.variadic (args.map (·, .void)) = some args := by
-    rw [hvar.1, ← Refines.coerceCallArgs_of_map_unqual hptys]
+    rw [hvar.1, ← Refines.coerceCallArgs_of_dispatchParameters hptys]
     exact hco
   have hs0 : SafeUntil prog cfg ext Q (fun _ => False) sEntry := by
     refine hspec.sound_safe hd rfl (by simp) hco_spec hpre ?_
@@ -2261,7 +2266,8 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
   have hstep : Sem.Step prog cfg ext sEntry
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) :=
-    Sem.Step.call_internal hd hfn (by simpa [hvar.2] using hco)
+    Sem.Step.call_internal hd hfn (coerceInternalArgs_eq_some.mpr ⟨internalContractOK.compatible cert
+      (by simp [fnTy, CTy.unqual, hret, hvar.1, hvar.2]) hptys.symm, by simpa [hvar.2] using hco⟩)
       (by rw [List.take_of_length_le (by omega)]; exact hpush)
   rcases SafeUntil.cases hs0 with hf | ⟨_, _, hnext⟩
   · exact False.elim hf
@@ -2274,7 +2280,7 @@ theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2286,7 +2292,8 @@ theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig
     (hpre : hspec.pre m os args)
     (hcont : ∀ ret m' os', hspec.post m os args ret m' os' →
       WPTerm prog cfg ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext Q
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) := by
@@ -2296,7 +2303,7 @@ theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig
       some (.callFn hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k) :=
     stepDet_callEntryAtState prog cfg hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k
   have hco_spec : Sem.coerceCallArgs m hspec.paramTys hspec.variadic (args.map (·, .void)) = some args := by
-    rw [hvar.1, ← Refines.coerceCallArgs_of_map_unqual hptys]
+    rw [hvar.1, ← Refines.coerceCallArgs_of_dispatchParameters hptys]
     exact hco
   have hw0 : WPTerm prog cfg ext Q sEntry := by
     refine hspec.sound_term hbud hd rfl (by simp) hco_spec hpre ?_
@@ -2313,7 +2320,8 @@ theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig
   have hstep : Sem.Step prog cfg ext sEntry
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) :=
-    Sem.Step.call_internal hd hfn (by simpa [hvar.2] using hco)
+    Sem.Step.call_internal hd hfn (coerceInternalArgs_eq_some.mpr ⟨internalContractOK.compatible cert
+      (by simp [fnTy, CTy.unqual, hret, hvar.1, hvar.2]) hptys.symm, by simpa [hvar.2] using hco⟩)
       (by rw [List.take_of_length_le (by omega)]; exact hpush)
   exact wpTerm_step_of_stepDet_callFn hd hw0 hstep
 
@@ -2324,7 +2332,7 @@ theorem CallSafeSpec.to_safeUntil_body {prog : Prog} {cfg : PointerConfig} {ext 
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2336,7 +2344,8 @@ theorem CallSafeSpec.to_safeUntil_body {prog : Prog} {cfg : PointerConfig} {ext 
     (hpre : hspec.pre m os args)
     (hcont : ∀ ret m' os', hspec.post m os args ret m' os' →
       SafeUntil prog cfg ext Q (fun _ => False)
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     SafeUntil prog cfg ext Q (fun _ => False)
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) :=
@@ -2350,7 +2359,7 @@ theorem CallSafeSpec.to_wpTerm_body {prog : Prog} {cfg : PointerConfig} {ext : E
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2363,7 +2372,8 @@ theorem CallSafeSpec.to_wpTerm_body {prog : Prog} {cfg : PointerConfig} {ext : E
     (hpre : hspec.pre m os args)
     (hcont : ∀ ret m' os', hspec.post m os args ret m' os' →
       WPTerm prog cfg ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext Q
       (.running (.stmt fn.body) callEnv callBlks m1 os
         (.callFrame env blks fn.retTy fn.body fs ctx k)) :=

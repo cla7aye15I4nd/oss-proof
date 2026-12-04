@@ -169,7 +169,7 @@ private def suffixCompareStrncmpTypedSpec {prog : Prog} {cfg : PointerConfig} {e
     sound_safe := ?_ }
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals = some args :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨b1, b2, o1, o2, n, expected, rfl, hread⟩
     let ret : Val := .int .i32 expected.toBitVec
     have hstep : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os ret m os :=
@@ -189,7 +189,7 @@ private def suffixCompareStrncmpTypedSpec {prog : Prog} {cfg : PointerConfig} {e
     | _ => simp at hnm
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals = some args :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨b1, b2, o1, o2, n, expected, rfl, hread⟩
     let ret : Val := .int .i32 expected.toBitVec
     have hstep : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os ret m os :=

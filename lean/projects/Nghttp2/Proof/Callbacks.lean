@@ -291,7 +291,7 @@ theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
         AllocOutPost linked.tags m m' (.ptr ob ooff) tag (Int32.ofBitVec r)) := by
     intro n
     have hco : coerceCallArgs m [ppty] false [(.ptr ob ooff, .void)] = some [.ptr ob ooff] := rfl
-    refine wp_of_call_internal hd hfn hco ?_ ?_
+    refine wp_of_call_internal hd hfn (by change ((tag == tag) && true) = true; simp) hco ?_ ?_
     · have h1 : (8 : Nat) < ptrDiffLimit := by decide
       have h2 : (0 : Nat) < 8 := by decide
       have h3 : (0 : UInt64).toNat % 8 = 0 := by decide
@@ -605,7 +605,7 @@ theorem free_del_call_ok {gb sb str eb prog env m0 os0}
     rcases hpre with rfl | ⟨_, _, rfl, _, _, _⟩ <;> rfl
   have hwp : ∀ n, WP linked strict ng2ExtNoAlloc n s (fun rv m' _ => rv = .void ∧ FreePost m m' pVal) := by
     intro n
-    refine wp_of_call_internal hd hfn hco ?_ ?_
+    refine wp_of_call_internal hd hfn (by change ((tag == tag) && true) = true; simp) hco ?_ ?_
     · have h1 : (8 : Nat) < ptrDiffLimit := by decide
       have h2 : (0 : Nat) < 8 := by decide
       have h3 : (0 : UInt64).toNat % 8 = 0 := by decide

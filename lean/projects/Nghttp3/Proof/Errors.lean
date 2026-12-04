@@ -144,7 +144,7 @@ private theorem run_error {prog : Prog} {fn : FnDef} {x : BitVec IntKind.i32.bit
     (params : fn.params = [⟨"liberr", .int .i32⟩]) (fixed : fn.variadic = false)
     (value : fn.retTy.isVoid = false) (typed : ∀ m' rv, result m' rv → ValScalarTyped fn.retTy rv)
     (stable : ∀ m1 m2 rv, (∀ b, m2.blocks b = m1.blocks b) → result m1 rv → result m2 rv)
-    (body : ErrorBody prog fn x result) :
+    (body : ErrorBody prog fn x result) (cert : internalContractOK fn = true := by rfl) :
     ∃ s, callState prog env m os fn.name [.int .i32 x] = some s ∧
       WPTerm prog strict Libc.ExtStep (fun rv m' _ => result m' rv ∧ FramePreserved m m' NoWrites) s := by
   have start : ∃ s, callState prog env m os fn.name [.int .i32 x] = some s := by
@@ -154,7 +154,7 @@ private theorem run_error {prog : Prog} {fn : FnDef} {x : BitVec IntKind.i32.bit
   obtain ⟨s, hs⟩ := start
   refine ⟨s, hs, WPTerm.callState_of_vcFn hf hp fixed (erase_annotateCStmt {} _) ?_
     (Or.inr ⟨value, fun _ _ _ rv m' _ h => typed m' rv h.1⟩) ?_ body
-    (by rw [params]; rfl) ?_ rfl hs⟩
+    (by rw [params]; rfl) ?_ rfl hs cert⟩
   · intro p h
     rw [params, List.mem_singleton] at h
     subst p

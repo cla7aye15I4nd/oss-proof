@@ -119,7 +119,7 @@ def suffixCompareStrncmpCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     exact ⟨hpost.1, MemUnchanged.post_drop hnext habs hagree hpost.2⟩
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals = some args :=
-      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨b1, b2, o1, o2, n, expected, hargs, hread⟩
     subst args
     let ret : Val := .int .i32 expected.toBitVec
@@ -144,7 +144,7 @@ def suffixCompareStrncmpCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     exact hcont rv m os ⟨rfl, MemUnchanged.refl m⟩
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals = some args :=
-      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨b1, b2, o1, o2, n, expected, hargs, hread⟩
     subst args
     let ret : Val := .int .i32 expected.toBitVec

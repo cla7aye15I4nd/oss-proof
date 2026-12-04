@@ -207,7 +207,8 @@ def GzFileRoPost (retOk : Val → Prop) (m : Mem) (os : OSState) (_ : List Val) 
 noncomputable def gzFileRoSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {extra : List Val → Prop} {retOk : Val → Prop} (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) (fn : FnDef)
     (hfn : prog.fns fn.name = some fn) (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true) (hret : fn.retTy.isVoid = false)
-    (hvc : vcFn prog zlibPointerConfig specs fn (annotateCStmt {} fn.body) (GzFilePre prog gEnv m0 os0 extra) (GzFileRoPost retOk)) :
+    (hvc : vcFn prog zlibPointerConfig specs fn (annotateCStmt {} fn.body) (GzFilePre prog gEnv m0 os0 extra) (GzFileRoPost retOk))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn (GzFilePre prog gEnv m0 os0 extra) (GzFileRoPost retOk) :=
   FrozenCallSpec.of_vcFn_osLocalEffect specs fn (annotateCStmt {} fn.body) _ _ hfn (erase_annotateCStmt {} _) hsc (Or.inl hret)
     (fun hp => hp.1) (fun _ _ ⟨_, heff, hstr⟩ => ⟨[], fun _ => False, fun _ => False, fun _ => False, heff, hstr, fun _ _ => ⟨fun ht => False.elim (touchesBlock_nil _ ht), id⟩⟩)

@@ -1,4 +1,5 @@
 import VCGen.Ops
+import C99.Proof.CallSignatureBridge
 
 /-!
 # Symbolic State and Scoped Frame Refinement (`VCGen.State`)
@@ -2315,6 +2316,11 @@ theorem coerceCallArgs_of_map_unqual {m : Mem} {ps1 ps2 : List CTy} {variadic : 
       simp only [List.mapM] at hm ⊢
       rw [hm]
     · simp [guard, failure, heq]
+
+theorem coerceCallArgs_of_dispatchParameters {m : Mem} {ps1 ps2 : List CTy} {variadic : Bool}
+    {args : List (Val × CTy)} (hmap : ps1.map dispatchParameter = ps2.map dispatchParameter) :
+    Sem.coerceCallArgs m ps1 variadic args = Sem.coerceCallArgs m ps2 variadic args :=
+  coerceCallArgs_of_map_unqual (unqual_of_dispatchParameters hmap)
 
 private theorem mapM_loop_castVal_mem {tags : TypeEnv} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope}

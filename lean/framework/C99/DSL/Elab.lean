@@ -545,7 +545,9 @@ private partial def elabTyBase (env : Environment) (stx : Syntax) : CommandElabM
       then .typedef "unsigned long long" (.int .u64) else .int (signRestKind false args[1]!)
   else if k == ``cBaseSigned then
     return if args[1]!.getOptional?.any (·.getKind == ``cSignLLong)
-      then .typedef "long long" (.int .i64) else .int (signRestKind true args[1]!)
+      then .typedef "long long" (.int .i64)
+      else if args[1]!.getOptional?.any (·.getKind == ``cSignChar) then .typedef "signed char" (.int .i8)
+      else .int (signRestKind true args[1]!)
   else if k == ``cBaseStruct then return .structTy args[1]!.getId.toString
   else if k == ``cBaseUnion then return .unionTy args[1]!.getId.toString
   else if k == ``cBaseEnum then

@@ -1,4 +1,5 @@
 import VCGen.AnnAST
+import C99.Proof.CallSignatureBridge
 
 /-!
 # Verified Functional CPS VCGen (`VCGen.VCGen`)
@@ -461,6 +462,7 @@ theorem SafeUntil.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : Ex
     {m : Mem} {os : OSState} {k : Cont}
     (hd : Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hcoerce : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hwit : ∃ callEnv0 callBlks0 m0',
       Sem.pushCallParams prog.tags m (fun _ => 0) 0
@@ -478,11 +480,13 @@ theorem SafeUntil.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : Ex
     (not_isUB_of_stepDet_some hd) fun s' hstep => ?_
   cases hstep with
   | call_internal hd' hfn' hcoerce' hpush' =>
-    rw [hd] at hd'; cases hd'; rw [hfn] at hfn'; cases hfn'; rw [hcoerce] at hcoerce'; cases hcoerce'
+    rw [hd] at hd'; cases hd'; rw [hfn] at hfn'; cases hfn'
+    have hc := (coerceInternalArgs_eq_some.mp hcoerce').2
+    rw [hcoerce] at hc; cases hc
     exact hw _ _ _ _ hpush'
   | call_internal_ub hd' hfn' hbad =>
     rw [hd] at hd'; cases hd'; rw [hfn] at hfn'; cases hfn'
-    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' hcoerce hpush0)
+    exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' (coerceInternalArgs_eq_some.mpr ⟨hsig, hcoerce⟩) hpush0)
   | call_ext hd' hnfn' | call_ext_ub hd' hnfn' =>
     rw [hd] at hd'; cases hd'; rw [hfn] at hnfn'; cases hnfn'
   | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
@@ -688,7 +692,7 @@ structure CallSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) extend
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop},
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -699,7 +703,7 @@ structure CallSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) extend
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -725,7 +729,7 @@ structure CallSafeSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) ex
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -737,7 +741,7 @@ structure CallSafeSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) ex
     os.readBudget.isSome = true →
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -793,7 +797,7 @@ def CallContractsSound (prog : Prog) (cfg : PointerConfig)
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop},
       Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
       fnTy.unqual = .fnPtr c.retTy ptys c.variadic →
-      ptys.map CTy.unqual = c.paramTys.map CTy.unqual →
+      ptys.map Sem.dispatchParameter = c.paramTys.map Sem.dispatchParameter →
       Sem.coerceCallArgs m c.paramTys c.variadic argVals = some args →
       c.pre m os args →
       (∀ rv m' os', c.post m os args rv m' os' →
@@ -1233,7 +1237,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
         | some spec =>
           spec.sym = sym ∧
           rt = spec.retTy ∧
-          ptys.map CTy.unqual = spec.paramTys.map CTy.unqual ∧
+          ptys.map Sem.dispatchParameter = spec.paramTys.map Sem.dispatchParameter ∧
           va = spec.variadic ∧
           vcCallArgs prog cfg contracts baseEnv sFn mvFn mhFn args [] fun sArgs argVals =>
             match Sem.coerceCallArgs sArgs.mem spec.paramTys spec.variadic argVals with
@@ -2504,7 +2508,7 @@ private theorem vcCallArgs_finish_sound {prog : Prog} {cfg : PointerConfig}
     {sym : String} {spec : CallContract} {fnTy : CTy} {ptys : List CTy}
     (hsp : contracts sym = some spec) (hsym_eq : spec.sym = sym)
     (hfn_ty : fnTy.unqual = .fnPtr spec.retTy ptys spec.variadic)
-    (hptys_eq : ptys.map CTy.unqual = spec.paramTys.map CTy.unqual)
+    (hptys_eq : ptys.map Sem.dispatchParameter = spec.paramTys.map Sem.dispatchParameter)
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hcont : ∀ v ty s' mv' mh' m' mods',
       Refines prog.tags baseEnv cur outer s' env blks m' →
@@ -6805,12 +6809,12 @@ theorem vcStmtSafe_sound {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     SafeUntil prog cfg ext Q (fun _ => False) (.running (.stmt stmt.erase) env blks m s.os k) :=
   vcStmtSafe_safeUntil_sound hk hr hvc
 
-private theorem vcFn_call_sound_aux {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+theorem vcFn_call_sound_aux {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {W : (Val → Mem → OSState → Prop) → RunState → Prop}
     (hrules : WPRules prog cfg ext W)
     (hof_call : ∀ {s sym fnTy fn argVals coerced fs ctx env blks m os k Q},
       Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
-      prog.fns sym = some fn →
+      prog.fns sym = some fn → internalCallCompatible fnTy fn = true →
       Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced →
       (∃ callEnv0 callBlks0 m0',
         Sem.pushCallParams prog.tags m (fun _ => 0) 0
@@ -6833,6 +6837,7 @@ private theorem vcFn_call_sound_aux {ext : ExtHandler} {prog : Prog} {cfg : Poin
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hd : Sem.stepDet prog cfg s = some (.callFn fn.name fnTy argVals fs ctx env blks m os k))
+    (hsig : internalCallCompatible fnTy fn = true)
     (hco : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hcont : ∀ rv m' os', post m os coerced rv m' os' →
       W Q (.running (.expr (.ret (.rval rv fn.retTy) fs) ctx []) env blks m' os' k))
@@ -6851,7 +6856,7 @@ private theorem vcFn_call_sound_aux {ext : ExtHandler} {prog : Prog} {cfg : Poin
     { regs := [], stack := [], mem := m, os := os }
     ((prog.fnStatics fn.name) ++ prog.globalEnv) [] m 0 hr_init rfl
     (fn.params.zip (coerced.take fn.params.length)) hvt
-  refine hof_call hd hfn hco ⟨cEnv0, cBlks0, cm0', hpush0⟩ fun _ callEnv callBlks m' hpush => ?_
+  refine hof_call hd hfn hsig hco ⟨cEnv0, cBlks0, cm0', hpush0⟩ fun _ callEnv callBlks m' hpush => ?_
   obtain ⟨cur', hr'⟩ := hr_init.of_pushCallParams rfl hvt hpush
   have hr'' : Refines prog.tags ((prog.fnStatics fn.name) ++ prog.globalEnv) cur' []
       (fnEntryState fn m os coerced) callEnv callBlks m' := by
@@ -6874,14 +6879,16 @@ theorem vcFn_call_sound {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {fs : List ExprFrame} {ctx : ExprCtx} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop}
     (hd : Sem.stepDet prog cfg s = some (.callFn fn.name fnTy argVals fs ctx env blks m os k))
+    (hsig : internalCallCompatible fnTy fn = true)
     (hco : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hpre : pre m os coerced)
     (hcont : ∀ rv m' os', post m os coerced rv m' os' →
       WPTerm prog cfg ext Q (.running (.expr (.ret (.rval rv fn.retTy) fs) ctx []) env blks m' os' k)) :
     WPTerm prog cfg ext Q s := by
   obtain ⟨hlen, hvt⟩ := coerceCallArgs_scalar hsc hco
-  refine vcFn_call_sound_aux (WPRules.wpTerm prog cfg ext) (fun h1 h2 h3 h4 h5 => WPTerm.of_call_internal h1 h2 h3 h4 h5)
-    hfn hsc hret_ty hpost_ext hd hco hcont fun hr'' hkcf => ?_
+  refine vcFn_call_sound_aux (WPRules.wpTerm prog cfg ext)
+    (fun hd found sig args slots next => WPTerm.of_call_internal hd found sig args slots next)
+    hfn hsc hret_ty hpost_ext hd hsig hco hcont fun hr'' hkcf => ?_
   have hw := vcStmt_sound hkcf hr'' (hvc m os coerced hvt hlen hpre)
   rwa [herase] at hw
 
@@ -6901,6 +6908,7 @@ theorem vcFn_safeUntil_sound {ext : ExtHandler} {prog : Prog} {cfg : PointerConf
     {fs : List ExprFrame} {ctx : ExprCtx} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop}
     (hd : Sem.stepDet prog cfg s = some (.callFn fn.name fnTy argVals fs ctx env blks m os k))
+    (hsig : internalCallCompatible fnTy fn = true)
     (hco : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hpre : pre m os coerced)
     (hcont : ∀ rv m' os', post m os coerced rv m' os' →
@@ -6908,8 +6916,8 @@ theorem vcFn_safeUntil_sound {ext : ExtHandler} {prog : Prog} {cfg : PointerConf
     SafeUntil prog cfg ext Q R s := by
   obtain ⟨hlen, hvt⟩ := coerceCallArgs_scalar hsc hco
   refine vcFn_call_sound_aux (WPRules.safeUntil prog cfg ext R)
-    (fun h1 h2 h3 h4 h5 => SafeUntil.of_call_internal h1 h2 h3 h4 h5)
-    hfn hsc hret_ty hpost_ext hd hco hcont fun hr'' hkcf => ?_
+    (fun hd found sig args slots next => SafeUntil.of_call_internal hd found sig args slots next)
+    hfn hsc hret_ty hpost_ext hd hsig hco hcont fun hr'' hkcf => ?_
   have hw := vcStmt_safeUntil_sound hkcf hr'' (hvc m os coerced hvt hlen hpre)
   rwa [herase] at hw
 
@@ -6930,6 +6938,7 @@ theorem vcFnSafeSplit_safeUntil_sound {ext : ExtHandler} {prog : Prog} {cfg : Po
     {fs : List ExprFrame} {ctx : ExprCtx} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop}
     (hd : Sem.stepDet prog cfg s = some (.callFn fn.name fnTy argVals fs ctx env blks m os k))
+    (hsig : internalCallCompatible fnTy fn = true)
     (hco : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hpre : pre m os coerced)
     (hcont : ∀ rv m' os', post m os coerced rv m' os' →
@@ -6938,8 +6947,8 @@ theorem vcFnSafeSplit_safeUntil_sound {ext : ExtHandler} {prog : Prog} {cfg : Po
   obtain ⟨hlen, hvt⟩ := coerceCallArgs_scalar hsc hco
   have hsplit := hvc m os coerced hvt hlen hpre
   refine vcFn_call_sound_aux (WPRules.safeUntil prog cfg ext R)
-    (fun h1 h2 h3 h4 h5 => SafeUntil.of_call_internal h1 h2 h3 h4 h5)
-    hfn hsc hret_ty hpost_ext hd hco hcont fun hr'' hkcf => ?_
+    (fun hd found sig args slots next => SafeUntil.of_call_internal hd found sig args slots next)
+    hfn hsc hret_ty hpost_ext hd hsig hco hcont fun hr'' hkcf => ?_
   cases hbud : os.readBudget.isSome with
   | false =>
     have hw := vcStmtSafe_safeUntil_sound hkcf hr'' (hsplit.1 hbud)
@@ -6965,14 +6974,16 @@ theorem vcFnSafeSplit_term_sound {ext : ExtHandler} {prog : Prog} {cfg : Pointer
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop}
     (hbud : os.readBudget.isSome = true)
     (hd : Sem.stepDet prog cfg s = some (.callFn fn.name fnTy argVals fs ctx env blks m os k))
+    (hsig : internalCallCompatible fnTy fn = true)
     (hco : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hpre : pre m os coerced)
     (hcont : ∀ rv m' os', post m os coerced rv m' os' →
       WPTerm prog cfg ext Q (.running (.expr (.ret (.rval rv fn.retTy) fs) ctx []) env blks m' os' k)) :
     WPTerm prog cfg ext Q s := by
   obtain ⟨hlen, hvt⟩ := coerceCallArgs_scalar hsc hco
-  refine vcFn_call_sound_aux (WPRules.wpTerm prog cfg ext) (fun h1 h2 h3 h4 h5 => WPTerm.of_call_internal h1 h2 h3 h4 h5)
-    hfn hsc hret_ty hpost_ext hd hco hcont fun hr'' hkcf => ?_
+  refine vcFn_call_sound_aux (WPRules.wpTerm prog cfg ext)
+    (fun hd found sig args slots next => WPTerm.of_call_internal hd found sig args slots next)
+    hfn hsc hret_ty hpost_ext hd hsig hco hcont fun hr'' hkcf => ?_
   have hw := vcStmt_sound hkcf hr'' ((hvc m os coerced hvt hlen hpre).2 hbud)
   rwa [herase_term] at hw
 
@@ -7015,7 +7026,8 @@ def CallSpec.of_vcFn_frame {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig
       pre m_clean os args →
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) :
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
@@ -7026,10 +7038,10 @@ def CallSpec.of_vcFn_frame {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig
   pre_mono := hpre_mono
   post_stack := hpost_stack
   post_drop := hpost_drop
-  sound := fun hd _ _ hco hpre hcont =>
-    vcFn_call_sound hfn herase hsc hret_ty hpost_ext hvc hd hco hpre hcont
-  sound_safe := fun hd _ _ hco hpre hcont =>
-    vcFn_safeUntil_sound hfn herase hsc hret_ty hpost_ext hvc hd hco hpre hcont
+  sound := fun hd shape params hco hpre hcont =>
+    vcFn_call_sound hfn herase hsc hret_ty hpost_ext hvc hd (internalContractOK.compatible cert shape params) hco hpre hcont
+  sound_safe := fun hd shape params hco hpre hcont =>
+    vcFn_safeUntil_sound hfn herase hsc hret_ty hpost_ext hvc hd (internalContractOK.compatible cert shape params) hco hpre hcont
 
 def CallSpec.of_vcFn {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     (specs : SpecEnv prog cfg ext) (fn : FnDef) (annBody : AnnStmt)
@@ -7062,7 +7074,8 @@ def CallSpec.of_vcFn {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       pre m_clean os args →
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) :
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext :=
   CallSpec.of_vcFn_frame specs fn annBody pre post hfn herase hsc hret_ty hpost_ext
     hpre_mono (post_stack_of_preserve (pre := pre) (post := post) hpres) hpost_drop hvc
@@ -7107,7 +7120,8 @@ def CallSafeSpec.of_vcFnSafeSplit_frame {ext : ExtHandler} {prog : Prog} {cfg : 
       pre m_clean os args →
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
+    (hvc : vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSafeSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
@@ -7118,10 +7132,10 @@ def CallSafeSpec.of_vcFnSafeSplit_frame {ext : ExtHandler} {prog : Prog} {cfg : 
   pre_mono := hpre_mono
   post_stack := hpost_stack
   post_drop := hpost_drop
-  sound_safe := fun hd _ _ hco hpre hcont =>
-    vcFnSafeSplit_safeUntil_sound hfn herase_safe herase_term hsc hret_ty hpost_ext hvc hd hco hpre hcont
-  sound_term := fun hbud hd _ _ hco hpre hcont =>
-    vcFnSafeSplit_term_sound hfn herase_term hsc hret_ty hpost_ext hvc hbud hd hco hpre hcont
+  sound_safe := fun hd shape params hco hpre hcont =>
+    vcFnSafeSplit_safeUntil_sound hfn herase_safe herase_term hsc hret_ty hpost_ext hvc hd (internalContractOK.compatible cert shape params) hco hpre hcont
+  sound_term := fun hbud hd shape params hco hpre hcont =>
+    vcFnSafeSplit_term_sound hfn herase_term hsc hret_ty hpost_ext hvc hbud hd (internalContractOK.compatible cert shape params) hco hpre hcont
 
 def CallSafeSpec.of_vcFnSafe_frame {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     (specs : SafeSpecEnv prog cfg ext) (fn : FnDef) (annBody : AnnStmt)
@@ -7162,7 +7176,8 @@ def CallSafeSpec.of_vcFnSafe_frame {ext : ExtHandler} {prog : Prog} {cfg : Point
       pre m_clean os args →
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafe prog cfg specs fn annBody pre post) :
+    (hvc : vcFnSafe prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSafeSpec prog cfg ext :=
   CallSafeSpec.of_vcFnSafeSplit_frame specs fn annBody annBody pre post hfn herase herase hsc hret_ty hpost_ext
     hpre_mono hpost_stack hpost_drop hvc
@@ -7198,7 +7213,8 @@ def CallSafeSpec.of_vcFnSafe {ext : ExtHandler} {prog : Prog} {cfg : PointerConf
       pre m_clean os args →
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFnSafe prog cfg specs fn annBody pre post) :
+    (hvc : vcFnSafe prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSafeSpec prog cfg ext :=
   CallSafeSpec.of_vcFnSafe_frame specs fn annBody pre post hfn herase hsc hret_ty hpost_ext
     hpre_mono (post_stack_of_preserve (pre := pre) (post := post) hpres) hpost_drop hvc
@@ -7234,7 +7250,8 @@ def CallSafeSpec.of_vcFn {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       pre m_clean os args →
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hvc : vcFn prog cfg specs fn annBody pre post) :
+    (hvc : vcFn prog cfg specs fn annBody pre post)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     CallSafeSpec prog cfg ext :=
   (CallSpec.of_vcFn specs fn annBody pre post hfn herase hsc hret_ty hpost_ext hpre_mono hpres hpost_drop hvc).toSafeSpec
 
@@ -7314,7 +7331,8 @@ theorem vcFn_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : PointerC
     (hle : fn.params.length ≤ args.length)
     (hvt : ∀ pv ∈ fn.params.zip (args.take fn.params.length), ValScalarTyped pv.1.ty pv.2)
     (hprom : ∀ a ∈ args.drop fn.params.length, Sem.promoteVariadicArg a = a)
-    (hpre : pre m os args) :
+    (hpre : pre m os args)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) := by
   have hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) := by
@@ -7325,7 +7343,7 @@ theorem vcFn_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : PointerC
     rw [hva]
     exact coerceCallArgs_variadic_of_valScalarTyped hle hvt hprom
   exact vcFn_call_sound hfn herase hsc hret_ty hpost_ext hvc
-    (stepDet_callEntryState prog cfg fn m os args) hco hpre
+    (stepDet_callEntryState prog cfg fn m os args) (internalContractOK.self cert) hco hpre
     fun rv m' os' hp => WPTerm.of_det_state (callState_ret_det hret_ok hp) (WPTerm.returned hp)
 
 theorem vcFn_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
@@ -7345,7 +7363,8 @@ theorem vcFn_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {m : Mem} {os : OSState} {args : List Val}
     (hlen : args.length = fn.params.length)
     (hvt : ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
-    (hpre : pre m os args) :
+    (hpre : pre m os args)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) := by
   have hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) := by
@@ -7356,7 +7375,7 @@ theorem vcFn_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     rw [hnonva]
     exact coerceCallArgs_of_valScalarTyped hlen hvt
   exact vcFn_call_sound hfn herase hsc hret_ty hpost_ext hvc
-    (stepDet_callEntryState prog cfg fn m os args) hco hpre
+    (stepDet_callEntryState prog cfg fn m os args) (internalContractOK.self cert) hco hpre
     fun rv m' os' hp => WPTerm.of_det_state (callState_ret_det hret_ok hp) (WPTerm.returned hp)
 
 theorem vcFnSafeSplit_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
@@ -7378,7 +7397,8 @@ theorem vcFnSafeSplit_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg :
     (hle : fn.params.length ≤ args.length)
     (hvt : ∀ pv ∈ fn.params.zip (args.take fn.params.length), ValScalarTyped pv.1.ty pv.2)
     (hprom : ∀ a ∈ args.drop fn.params.length, Sem.promoteVariadicArg a = a)
-    (hpre : pre m os args) :
+    (hpre : pre m os args)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPSafe prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) := by
   have hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) := by
@@ -7390,11 +7410,11 @@ theorem vcFnSafeSplit_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg :
     exact coerceCallArgs_variadic_of_valScalarTyped hle hvt hprom
   refine ⟨?_, fun hbud => ?_⟩
   · exact vcFnSafeSplit_safeUntil_sound hfn herase_safe herase_term hsc hret_ty hpost_ext hvc
-      (stepDet_callEntryState prog cfg fn m os args) hco hpre
+      (stepDet_callEntryState prog cfg fn m os args) (internalContractOK.self cert) hco hpre
       fun rv m' os' hp => SafeUntil.of_det_state (callState_ret_det hret_ok hp) (SafeUntil.returned hp)
   · rw [runStateReadBudgetIsSome_callEntryState] at hbud
     exact vcFnSafeSplit_term_sound hfn herase_term hsc hret_ty hpost_ext hvc hbud
-      (stepDet_callEntryState prog cfg fn m os args) hco hpre
+      (stepDet_callEntryState prog cfg fn m os args) (internalContractOK.self cert) hco hpre
       fun rv m' os' hp => WPTerm.of_det_state (callState_ret_det hret_ok hp) (WPTerm.returned hp)
 
 theorem vcFnSafeSplit_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
@@ -7415,7 +7435,8 @@ theorem vcFnSafeSplit_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerC
     {m : Mem} {os : OSState} {args : List Val}
     (hlen : args.length = fn.params.length)
     (hvt : ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
-    (hpre : pre m os args) :
+    (hpre : pre m os args)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPSafe prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) := by
   have hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) := by
@@ -7427,11 +7448,11 @@ theorem vcFnSafeSplit_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerC
     exact coerceCallArgs_of_valScalarTyped hlen hvt
   refine ⟨?_, fun hbud => ?_⟩
   · exact vcFnSafeSplit_safeUntil_sound hfn herase_safe herase_term hsc hret_ty hpost_ext hvc
-      (stepDet_callEntryState prog cfg fn m os args) hco hpre
+      (stepDet_callEntryState prog cfg fn m os args) (internalContractOK.self cert) hco hpre
       fun rv m' os' hp => SafeUntil.of_det_state (callState_ret_det hret_ok hp) (SafeUntil.returned hp)
   · rw [runStateReadBudgetIsSome_callEntryState] at hbud
     exact vcFnSafeSplit_term_sound hfn herase_term hsc hret_ty hpost_ext hvc hbud
-      (stepDet_callEntryState prog cfg fn m os args) hco hpre
+      (stepDet_callEntryState prog cfg fn m os args) (internalContractOK.self cert) hco hpre
       fun rv m' os' hp => WPTerm.of_det_state (callState_ret_det hret_ok hp) (WPTerm.returned hp)
 
 theorem vcFnSafe_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
@@ -7452,7 +7473,8 @@ theorem vcFnSafe_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : Poin
     (hle : fn.params.length ≤ args.length)
     (hvt : ∀ pv ∈ fn.params.zip (args.take fn.params.length), ValScalarTyped pv.1.ty pv.2)
     (hprom : ∀ a ∈ args.drop fn.params.length, Sem.promoteVariadicArg a = a)
-    (hpre : pre m os args) :
+    (hpre : pre m os args)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPSafe prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) :=
   vcFnSafeSplit_callState_variadic hfn hva herase herase hsc hret_ok hpost_ext hvc hle hvt hprom hpre
 
@@ -7473,7 +7495,8 @@ theorem vcFnSafe_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig
     {m : Mem} {os : OSState} {args : List Val}
     (hlen : args.length = fn.params.length)
     (hvt : ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
-    (hpre : pre m os args) :
+    (hpre : pre m os args)
+    (cert : internalContractOK fn = true := by first | assumption | rfl) :
     WPSafe prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) :=
   vcFnSafeSplit_callState hfn hnonva herase herase hsc hret_ok hpost_ext hvc hlen hvt hpre
 

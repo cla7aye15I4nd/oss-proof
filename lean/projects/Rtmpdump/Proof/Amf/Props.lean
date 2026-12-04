@@ -157,8 +157,10 @@ theorem wp_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} 
         (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] =
           some (callEnv, callBlks, m') →
       WP prog cfg ext n
-        (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) Φ) :
+        (.running (.stmt fn.body) callEnv callBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) Φ)
+    (sig : internalCallCompatible fnTy fn = true := by first | assumption | rfl) :
     WP prog cfg ext n s Φ := by
+  replace hco := coerceInternalArgs_eq_some.mpr ⟨sig, hco⟩
   refine WP.of_step ?_ ?_ ?_
   · cases s with
     | ub => cases hd

@@ -78,7 +78,7 @@ def CallSpec.of_rel {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   sound := by
     intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hsig hptys hco hpre hcont
     have hco' : Sem.coerceCallArgs m ptys variadic argVals = some args :=
-      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     obtain ⟨⟨ret0, m0', os0', hok0⟩, hpost_of⟩ := hstep_ok m os args hpre
     have hex : ∃ ret m' os', ext sym args m os (.ok ret m' os') :=
       ⟨ret0, m0', os0', (hext_ok args m os ret0 m0' os0').mpr hok0⟩
@@ -89,7 +89,7 @@ def CallSpec.of_rel {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   sound_safe := by
     intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hsig hptys hco hpre hcont
     have hco' : Sem.coerceCallArgs m ptys variadic argVals = some args :=
-      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     obtain ⟨⟨ret0, m0', os0', hok0⟩, hpost_of⟩ := hstep_ok m os args hpre
     have hnoub : ¬ ext sym args m os .ub := fun hub =>
       ((hext_ub args m os).mp hub) ⟨ret0, m0', os0', hok0⟩

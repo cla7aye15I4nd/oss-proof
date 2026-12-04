@@ -655,7 +655,7 @@ theorem rcbuf_get_buf_callState {gb sb str eb prog env m0 os0}
             unfold coerceCallArgs rcbufTU_fn_nghttp3_rcbuf_get_buf
             simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
           refine WPTerm.of_call_internal (fn := rcbufTU_fn_nghttp3_rcbuf_get_buf)
-            (by rfl) hf hco hwit ?_
+            (by rfl) hf (by decide +kernel) hco hwit ?_
           intro base callEnv callBlks m1 hpush
           have hpush0 : pushCallParams prog.tags m base 0
               [(⟨"rcbuf", .ptr (.const_ rcbufTy)⟩, .ptr rcB rcOff)]

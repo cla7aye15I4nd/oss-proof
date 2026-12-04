@@ -118,6 +118,8 @@ c_global static int kTentative = 42;
 c_global static const struct smoke_pair kPairInit = { .y = 20, .x = 10 };
 c_global static const char kRawBytes[] = __c_bytes "0102007f";
 
+c_fn signed char smoke_signed_char(signed char x) { return x; }
+
 c_fn static int smoke_sub(int a, int b) {
   return a - b;
 }
@@ -251,6 +253,9 @@ c_fn int smoke_unified_features(int * restrict dst, const int * restrict src, in
 c_tu_end smokeTU
 
 example : List (C99.FnContract Unit) := smokeTUContracts
+
+example : smokeTU_fn_smoke_signed_char.retTy = .typedef "signed char" (.int .i8) := rfl
+example : smokeTU_fn_smoke_signed_char.params.map (·.ty) = [.typedef "signed char" (.int .i8)] := rfl
 
 private def bitTags := collectTagEnv smokeHdr.items
 
@@ -445,11 +450,11 @@ private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
           match m2? with
           | none => none
           | some m2 => sem5Exec prog (.running (.stmt (.decls rest)) ((d.name, bid, d.ty) :: env) (bid :: blks) m2 os k) n
-      | some (.callFn sym _ argVals fs ctx env blks m os k) =>
+      | some (.callFn sym fnTy argVals fs ctx env blks m os k) =>
         match prog.fns sym with
         | none => none
         | some fn =>
-          match Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals with
+          match Sem.coerceInternalArgs m fnTy fn argVals with
           | none => none
           | some coerced =>
             let base := fun i => UInt64.ofNat ((m.nextBlock + i + 1) * 4096)
@@ -463,11 +468,27 @@ private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
 private def sem5Call (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
     (name : String) (args : List (Val × CTy)) : Option Sem.RunState := do
   let fn ← prog.fns name
-  let coerced ← Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic args
+  let (r, ps, va) ← prog.fnProtos name
+  let coerced ← Sem.coerceInternalArgs m (.fnPtr r ps va) fn args
   let base := fun i => UInt64.ofNat ((m.nextBlock + i + 1) * 4096)
   let (cEnv, cBlks, m') ← Sem.pushCallParams prog.tags m base 0
     (fn.params.zip (coerced.take fn.params.length)) (prog.fnStatics name ++ gEnv) []
   return .running (.stmt fn.body) cEnv cBlks m' os (.callFrame [] [] fn.retTy fn.body [] .returnVal (.stop fn.retTy))
+
+private def signedCharProg := Sem.progOfTUs [⟨"smoke.c", [.fnDef smokeTU_fn_smoke_signed_char]⟩]
+
+private def charCallState (ty : CTy) : Sem.RunState :=
+  .running (.expr (.ret (.rval (.int .i8 3) (.int .i8))
+    [.callArgF "smoke_signed_char" ty [] []]) .returnVal []) [] [] Mem.empty {errnoBlk := 0} (.stop (.int .i8))
+
+#guard (sem5Exec signedCharProg (charCallState (.fnPtr (.int .i8) [.int .i8])) 60).isNone
+#guard
+  let ty := CTy.typedef "signed char" (.int .i8)
+  sem5Exec signedCharProg (charCallState (.fnPtr ty [ty])) 60 == some (.int .i8 3)
+
+#guard
+  let prog := {signedCharProg with fnProtos := fun _ => some (.int .i8, [.int .i8], false)}
+  (sem5Call prog [] Mem.empty {errnoBlk := 0} "smoke_signed_char" [(.int .i8 3, .int .i8)]).isNone
 
 -- Gaps 1, 2, 3, 4, 5 end-to-end:
 -- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,

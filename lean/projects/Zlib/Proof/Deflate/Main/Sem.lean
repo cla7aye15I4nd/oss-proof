@@ -289,6 +289,7 @@ theorem dm_call_aux {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     (hof_call : ∀ {s sym fnTy fn argVals coerced fs ctx env blks m os k Q},
       Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
       prog.fns sym = some fn →
+      Sem.internalCallCompatible fnTy fn = true →
       Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced →
       (∃ callEnv0 callBlks0 m0',
         Sem.pushCallParams prog.tags m (fun _ => 0) 0
@@ -311,6 +312,7 @@ theorem dm_call_aux {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hd : Sem.stepDet prog cfg s = some (.callFn fn.name fnTy argVals fs ctx env blks m os k))
+    (hsig : Sem.internalCallCompatible fnTy fn = true)
     (hco : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hcont : ∀ rv m' os', post m os coerced rv m' os' →
       W Q (.running (.expr (.ret (.rval rv fn.retTy) fs) ctx []) env blks m' os' k))
@@ -329,7 +331,7 @@ theorem dm_call_aux {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     { regs := [], stack := [], mem := m, os := os }
     ((prog.fnStatics fn.name) ++ prog.globalEnv) [] m 0 hr_init rfl
     (fn.params.zip (coerced.take fn.params.length)) hvt
-  refine hof_call hd hfn hco ⟨cEnv0, cBlks0, cm0', hpush0⟩ fun _ callEnv callBlks m' hpush => ?_
+  refine hof_call hd hfn hsig hco ⟨cEnv0, cBlks0, cm0', hpush0⟩ fun _ callEnv callBlks m' hpush => ?_
   obtain ⟨cur', hr'⟩ := hr_init.of_pushCallParams rfl hvt hpush
   have hr'' : Refines prog.tags ((prog.fnStatics fn.name) ++ prog.globalEnv) cur' []
       (fnEntryState fn m os coerced) callEnv callBlks m' := by
@@ -371,7 +373,8 @@ noncomputable def dmFrozenSpecOfBody {prog : Prog} {ext : ExtHandler} (fn : FnDe
       (∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0) →
       pre m_clean os args → post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
-    (hbody : DMBodyObl prog ext fn pre post) :
+    (hbody : DMBodyObl prog ext fn pre post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSpec prog zlibPointerConfig ext fn pre post :=
   have hstk_lem : ∀ {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → pre m_clean os args → post m os args rv m' os' →
@@ -399,16 +402,18 @@ noncomputable def dmFrozenSpecOfBody {prog : Prog} {ext : ExtHandler} (fn : FnDe
       post_drop := fun _ h1 h2 h3 h4 h5 hp hpo =>
         hpost_drop ⟨h1, h2, h3, h4, h5⟩ (hstk_lem ⟨h1, h2, h3, h4, h5⟩ hp hpo).2.1 hp hpo
       sound := by
-        intro s fnTy ptys argVals args fs ctx env blks m os k Q hd _ _ hco hpre hcont
+        intro s fnTy ptys argVals args fs ctx env blks m os k Q hd shape params hco hpre hcont
         exact dm_call_aux (post := post) (WPRules.wpTerm prog zlibPointerConfig ext)
-          (fun h1 h2 h3 h4 h5 => WPTerm.of_call_internal h1 h2 h3 h4 h5)
-          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3) hd hco hcont
+          WPTerm.of_call_internal
+          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3)
+          hd (Sem.internalContractOK.compatible cert shape params) hco hcont
           (fun hr hk => hbody m os args hpre DMW.term Q _ _ _ _ _ hr hk)
       sound_safe := by
-        intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd _ _ hco hpre hcont
+        intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd shape params hco hpre hcont
         exact dm_call_aux (post := post) (WPRules.safeUntil prog zlibPointerConfig ext R)
-          (fun h1 h2 h3 h4 h5 => SafeUntil.of_call_internal h1 h2 h3 h4 h5)
-          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3) hd hco hcont
+          SafeUntil.of_call_internal
+          hfn hsc (Or.inl hret_ty) (fun _ _ _ _ _ _ _ h1 h2 h3 => hpost_ext (m0 := _) h1 h2 h3)
+          hd (Sem.internalContractOK.compatible cert shape params) hco hcont
           (fun hr hk => hbody m os args hpre (DMW.safe R) Q _ _ _ _ _ hr hk) }
     sym_eq := rfl
     paramTys_eq := rfl

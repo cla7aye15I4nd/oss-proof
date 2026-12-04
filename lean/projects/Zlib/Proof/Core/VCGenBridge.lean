@@ -1787,7 +1787,8 @@ def callWPTermSpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtH
       Pre m_clean os args →
       Post m os args rv m_after os' →
       Post m_clean os args rv (dropBlks m_after bs) os')
-    (hspec : Zlib.Proof.CallWPTermSpec prog cfg ext fn Pre Post) :
+    (hspec : Zlib.Proof.CallWPTermSpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     VCGen.CallSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
@@ -1799,11 +1800,13 @@ def callWPTermSpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtH
   post_stack := hpost_stack
   post_drop := hpost_drop
   sound := by
-    intro s fnTy ptys argVals args fs ctx env blks m os k Q hd _ _ hco hpre hcont
+    intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hshape hparams hco hpre hcont
+    have hsig := Sem.internalContractOK.compatible cert hshape hparams
     rw [hnonvar] at hco
     exact hspec.call hd hfn rfl hnonvar hco hpre hsimp hcont
   sound_safe := by
-    intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd _ _ hco hpre hcont
+    intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hshape hparams hco hpre hcont
+    have hsig := Sem.internalContractOK.compatible cert hshape hparams
     rw [hnonvar] at hco
     have hlenC := coerceCallArgs_length_param hco
     simp only [List.length_map] at hlenC
@@ -1816,7 +1819,7 @@ def callWPTermSpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtH
       pushCallParams_exists_base0 prog.tags hsimp hawt
     have hcoV : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some args := by
       simpa [hnonvar] using hco
-    refine SafeUntil.of_call_internal hd hfn hcoV (by simpa [htake] using hex0) ?_
+    refine SafeUntil.of_call_internal hd hfn hsig hcoV (by simpa [htake] using hex0) ?_
     intro base callEnv callBlks m1 hpush
     rw [htake] at hpush
     have ht_bot : C99.Proof.WPTerm prog cfg ext (fun ret m' os' => Post m os args ret m' os')
@@ -1886,7 +1889,8 @@ def heapBodySpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
       Pre m_clean args →
       Post m args rv m_after →
       Post m_clean args rv (dropBlks m_after bs))
-    (hspec : HeapBodySpec prog cfg ext fn Pre Post) :
+    (hspec : HeapBodySpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     VCGen.CallSpec prog cfg ext :=
   callWPTermSpec_to_vcCallSpec
     (Pre := fun m _ args => Pre m args)
@@ -1949,7 +1953,8 @@ def funcBodySpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
       C99.Proof.ROExt m m_after →
       Post m args rv m_after →
       Post m_clean args rv (dropBlks m_after bs))
-    (hspec : FuncBodySpec prog cfg ext fn Pre Post) :
+    (hspec : FuncBodySpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     VCGen.CallSpec prog cfg ext :=
   callWPTermSpec_to_vcCallSpec
     (Pre := fun m _ args => Pre m args)
@@ -2003,7 +2008,8 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
       Pre m_clean os args →
       Post m os args rv m_after os' →
       Post m_clean os args rv (dropBlks m_after bs) os')
-    (hspec : Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post) :
+    (hspec : Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     VCGen.CallSafeSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
@@ -2015,7 +2021,8 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
   post_stack := hpost_stack
   post_drop := hpost_drop
   sound_term := by
-    intro s fnTy ptys argVals args fs ctx env blks m os k Q hbud hd _ _ hco hpre hcont
+    intro s fnTy ptys argVals args fs ctx env blks m os k Q hbud hd hshape hparams hco hpre hcont
+    have hsig := Sem.internalContractOK.compatible cert hshape hparams
     rw [hnonvar] at hco
     have hlenC := coerceCallArgs_length_param hco
     simp only [List.length_map] at hlenC
@@ -2028,7 +2035,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
       pushCallParams_exists_base0 prog.tags hsimp hawt
     have hcoV : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some args := by
       simpa [hnonvar] using hco
-    refine C99.Proof.WPTerm.of_call_internal hd hfn hcoV (by simpa [htake] using hex0) ?_
+    refine C99.Proof.WPTerm.of_call_internal hd hfn hsig hcoV (by simpa [htake] using hex0) ?_
     intro base callEnv callBlks m1 hpush
     rw [htake] at hpush
     let Q_bot : Val → Mem → OSState → Prop := fun rv m' os' => Post m os args rv m' os'
@@ -2060,7 +2067,8 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
           cases hrm)).2.1 hbud
     · exact wpTerm_runStateLift_wpTerm hvoid (Bool.eq_false_iff.mpr hagg) ht_bot (RunStateLift.inside ContLift.base) hcont
   sound_safe := by
-    intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd _ _ hco hpre hcont
+    intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hshape hparams hco hpre hcont
+    have hsig := Sem.internalContractOK.compatible cert hshape hparams
     rw [hnonvar] at hco
     have hlenC := coerceCallArgs_length_param hco
     simp only [List.length_map] at hlenC
@@ -2073,7 +2081,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
       pushCallParams_exists_base0 prog.tags hsimp hawt
     have hcoV : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some args := by
       simpa [hnonvar] using hco
-    refine SafeUntil.of_call_internal hd hfn hcoV (by simpa [htake] using hex0) ?_
+    refine SafeUntil.of_call_internal hd hfn hsig hcoV (by simpa [htake] using hex0) ?_
     intro base callEnv callBlks m1 hpush
     rw [htake] at hpush
     let Q_bot : Val → Mem → OSState → Prop := fun rv m' os' => Post m os args rv m' os'
@@ -3676,7 +3684,7 @@ def userCallback_inFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, .ptr nb noff] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb noff] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
     intro ret m' os' he
     rw [hze] at he
@@ -3697,7 +3705,7 @@ def userCallback_inFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, .ptr nb noff] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb noff] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     obtain ⟨ret0, m0', os0', hex0⟩ := hsafe.1 sym [op, .ptr nb noff] m os (by simpa using hbud) (Or.inl rfl)
     refine C99.Proof.WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_
     intro ret m' os' he
@@ -3807,7 +3815,7 @@ def userCallback_outFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
     intro ret m' os' he
     rw [hze] at he
@@ -3826,7 +3834,7 @@ def userCallback_outFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     obtain ⟨ret0, m0', os0', hex0⟩ :=
       hsafe.1 sym [op, buf, .int .u32 len] m os (by simpa using hbud_os) (Or.inr rfl)
     refine C99.Proof.WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_

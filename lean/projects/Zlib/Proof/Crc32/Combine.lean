@@ -1,3 +1,4 @@
+import C99.Proof.CallSignatureBridge
 import Zlib.Proof.Crc32.Base
 
 /-!
@@ -1150,7 +1151,8 @@ private theorem wp_call1_pure {prog ext sym fn Pre Post coerced fs ctx env blks 
     (hpre : Pre m coerced)
     (hcont : ∀ ret m', ROExt m m' → Post m coerced ret m' →
       WPTerm prog zlibPointerConfig ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k))
+    (cert : Sem.internalContractOK fn = true := by rfl) :
     WPTerm prog zlibPointerConfig ext Q
       (.running (.expr (.eval .rval (.call (.var sym) [e1]) fs) ctx []) env blks m os k) := by
   let fnTy := CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic
@@ -1158,7 +1160,7 @@ private theorem wp_call1_pure {prog ext sym fn Pre Post coerced fs ctx env blks 
       some (.ret (.rval (.fnPtr sym) fnTy) (.callFnF [e1] :: fs), m, []) := by
     simp [Sem.stepExprPure, henv, henum, hproto, fnDefSig, fnTy]
   refine WPTerm.of_exprPure rfl (WPTerm.of_exprPure hlu (WPTerm.of_exprPure rfl (he1 ?_)))
-  refine FuncBodySpec.call hspec (fnTy := fnTy) ?_ hfn hsym hnonvar hcoerce hpre hsimp hcont
+  refine FuncBodySpec.call hspec (fnTy := fnTy) ?_ hfn hsym hnonvar hcoerce hpre hsimp hcont (Sem.internalContractOK.self cert)
   cases v1 <;> rfl
 
 private theorem wp_call2_pure {prog ext sym fn Pre Post coerced fs ctx env blks m os k Q e1 v1 t1 e2 v2 t2}
@@ -1176,7 +1178,8 @@ private theorem wp_call2_pure {prog ext sym fn Pre Post coerced fs ctx env blks 
     (hpre : Pre m coerced)
     (hcont : ∀ ret m', ROExt m m' → Post m coerced ret m' →
       WPTerm prog zlibPointerConfig ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k))
+    (cert : Sem.internalContractOK fn = true := by rfl) :
     WPTerm prog zlibPointerConfig ext Q
       (.running (.expr (.eval .rval (.call (.var sym) [e1, e2]) fs) ctx []) env blks m os k) := by
   let fnTy := CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic
@@ -1184,7 +1187,7 @@ private theorem wp_call2_pure {prog ext sym fn Pre Post coerced fs ctx env blks 
       some (.ret (.rval (.fnPtr sym) fnTy) (.callFnF [e1, e2] :: fs), m, []) := by
     simp [Sem.stepExprPure, henv, henum, hproto, fnDefSig, fnTy]
   refine WPTerm.of_exprPure rfl (WPTerm.of_exprPure hlu (WPTerm.of_exprPure rfl (he1 (WPTerm.of_exprPure rfl (he2 ?_)))))
-  refine FuncBodySpec.call hspec (fnTy := fnTy) ?_ hfn hsym hnonvar hcoerce hpre hsimp hcont
+  refine FuncBodySpec.call hspec (fnTy := fnTy) ?_ hfn hsym hnonvar hcoerce hpre hsimp hcont (Sem.internalContractOK.self cert)
   cases v2 <;> rfl
 
 private theorem wp_call3_pure {prog ext sym fn Pre Post coerced fs ctx env blks m os k Q e1 v1 t1 e2 v2 t2 e3 v3 t3}
@@ -1203,7 +1206,8 @@ private theorem wp_call3_pure {prog ext sym fn Pre Post coerced fs ctx env blks 
     (hpre : Pre m coerced)
     (hcont : ∀ ret m', ROExt m m' → Post m coerced ret m' →
       WPTerm prog zlibPointerConfig ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k))
+    (cert : Sem.internalContractOK fn = true := by rfl) :
     WPTerm prog zlibPointerConfig ext Q
       (.running (.expr (.eval .rval (.call (.var sym) [e1, e2, e3]) fs) ctx []) env blks m os k) := by
   let fnTy := CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic
@@ -1212,7 +1216,7 @@ private theorem wp_call3_pure {prog ext sym fn Pre Post coerced fs ctx env blks 
     simp [Sem.stepExprPure, henv, henum, hproto, fnDefSig, fnTy]
   refine WPTerm.of_exprPure rfl (WPTerm.of_exprPure hlu (WPTerm.of_exprPure rfl
     (he1 (WPTerm.of_exprPure rfl (he2 (WPTerm.of_exprPure rfl (he3 ?_)))))))
-  refine FuncBodySpec.call hspec (fnTy := fnTy) ?_ hfn hsym hnonvar hcoerce hpre hsimp hcont
+  refine FuncBodySpec.call hspec (fnTy := fnTy) ?_ hfn hsym hnonvar hcoerce hpre hsimp hcont (Sem.internalContractOK.self cert)
   cases v3 <;> rfl
 
 private def x2nmodpPre (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) : Prop :=

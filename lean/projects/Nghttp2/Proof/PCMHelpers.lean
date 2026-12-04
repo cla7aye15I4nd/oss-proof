@@ -1314,6 +1314,7 @@ theorem wp_of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
     {m : Mem} {os : OSState} {k : Cont} {Φ : Val → Mem → OSState → Prop}
     (hd : stepDet prog cfg s = some (.callFn f fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns f = some fn)
+    (hsig : internalCallCompatible fnTy fn = true)
     (hco : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some args)
     (hwit : ∃ callEnv callBlks m',
       pushCallParams prog.tags m (fun _ => 0) 0 (fn.params.zip (args.take fn.params.length))
@@ -1332,7 +1333,7 @@ theorem wp_of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
     refine ⟨hnotUB, fun v m' os' heq => False.elim (hnotRet v m' os' heq), ?_⟩
     intro s' hstep
     obtain ⟨base, callEnv, callBlks, m', hpush, rfl⟩ :=
-      step_call_internal_inv hd hfn hco hwit hstep
+      step_call_internal_inv hd hfn hsig hco hwit hstep
     exact (hbody base callEnv callBlks m' hpush).pred
 
 end Nghttp2.Proof.PCM

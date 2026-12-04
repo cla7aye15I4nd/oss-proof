@@ -77,7 +77,8 @@ noncomputable def gzraSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hfn : prog.fns fn.name = some fn) (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true)
     (hret : fn.retTy.isVoid = false)
     (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn (annotateCStmt {} fn.body) (annotateCStmt {} fn.body)
-      (GzraPre prog gEnv m0 os0) (GzraPost retOk prog gEnv m0 os0)) :
+      (GzraPre prog gEnv m0 os0) (GzraPost retOk prog gEnv m0 os0))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) fn (GzraPre prog gEnv m0 os0)
       (GzraPost retOk prog gEnv m0 os0) :=
   FrozenCallSafeSpec.of_vcFnSafeSplit_local specs fn (annotateCStmt {} fn.body) (annotateCStmt {} fn.body) _ _
@@ -116,7 +117,8 @@ noncomputable def gzraSpecOfVCR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (hfn : prog.fns fn.name = some fn) (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true)
     (hret : fn.retTy.isVoid = false)
     (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn (annotateCStmt cfg fn.body) (annotateCStmt cfg fn.body)
-      (GzraPreR prog gEnv m0 os0) (GzraPostR retOk prog gEnv m0 os0)) :
+      (GzraPreR prog gEnv m0 os0) (GzraPostR retOk prog gEnv m0 os0))
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) fn (GzraPreR prog gEnv m0 os0)
       (GzraPostR retOk prog gEnv m0 os0) :=
   FrozenCallSafeSpec.of_vcFnSafeSplit_local specs fn (annotateCStmt cfg fn.body) (annotateCStmt cfg fn.body) _ _

@@ -44,7 +44,8 @@ def FuncBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
     (hpost_drop : ∀ {m_clean m m_after : Mem} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → Pre m_clean args → ROExt m m_after →
       Post m args rv m_after → Post m_clean args rv (dropBlks m_after bs))
-    (hspec : FuncBodySpec prog cfg ext fn Pre Post) :
+    (hspec : FuncBodySpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext :=
   WPTermFnSpec.to_callSpec
     { pre := fun m _ args => Pre m args
@@ -85,7 +86,8 @@ def HeapBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
     (hpost_drop : ∀ {m_clean m m_after : Mem} {args : List Val} {rv : Val} {bs : List BlockId},
       StackSlotExt bs m_clean m → Pre m_clean args → Post m args rv m_after →
       Post m_clean args rv (dropBlks m_after bs))
-    (hspec : HeapBodySpec prog cfg ext fn Pre Post) :
+    (hspec : HeapBodySpec prog cfg ext fn Pre Post)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     CallSpec prog cfg ext :=
   WPTermFnSpec.to_callSpec
     { pre := fun m _ args => Pre m args
@@ -1453,10 +1455,11 @@ theorem vcCallSafeSpec_to_zlibCallSafeSpec
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
-      os.readBudget.isSome = true → os'.readBudget.isSome = true) :
+      os.readBudget.isSome = true → os'.readBudget.isSome = true)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn
       (fun m os args => hspec.pre m os args ∧
         Sem.coerceCallArgs m (fn.params.map (·.ty)) false (args.map (·, .void)) = some args)
@@ -1480,10 +1483,11 @@ theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
-      os.readBudget.isSome = true → os'.readBudget.isSome = true) :
+      os.readBudget.isSome = true → os'.readBudget.isSome = true)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn
       (fun m os args => hspec.pre m os args ∧
         Sem.coerceCallArgs m (fn.params.map (·.ty)) false (args.map (·, .void)) = some args)
@@ -1499,12 +1503,13 @@ theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec_of_scalar
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
       os.readBudget.isSome = true → os'.readBudget.isSome = true)
     (hpre_vt : ∀ m os args, hspec.pre m os args →
-      args.length = fn.params.length ∧ ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2) :
+      args.length = fn.params.length ∧ ∀ pv ∈ fn.params.zip args, ValScalarTyped pv.1.ty pv.2)
+    (cert : Sem.internalContractOK fn = true := by first | assumption | rfl) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn hspec.pre hspec.post := by
   refine CallSafeSpec.mono (Pre1 := fun m os args => hspec.pre m os args ∧
       Sem.coerceCallArgs m (fn.params.map (·.ty)) false (args.map (·, .void)) = some args)
@@ -1550,7 +1555,7 @@ theorem vcCallSafeSpec_to_ContractSafe
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1582,6 +1587,7 @@ theorem vcCallSafeSpec_to_ContractSafe
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe hfn hname hnonvar hproto hptys hsimple ?_
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
+  have cert := hInv.2.1.base.internalContractOK_of_fns hfn
   have hfn_sym : prog.fns hspec.sym = some fn := by rw [hsym_eq, hname]; exact hfn
   have hpush_sym : Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
       (prog.fnStatics hspec.sym ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) := by
@@ -1669,7 +1675,7 @@ theorem _root_.VCGen.CallSafeSpec.to_contractSafe_local
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1719,7 +1725,7 @@ theorem vcCallSpec_to_ContractSafe
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1768,7 +1774,7 @@ theorem _root_.VCGen.CallSpec.to_contractSafe_local
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →

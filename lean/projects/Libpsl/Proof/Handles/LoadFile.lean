@@ -153,7 +153,7 @@ def fopenFailureCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     have hnoub : ¬ ext "fopen" coerced m os .ub :=
       Libpsl.External.Stdio.fopen_noUB hc hvalid
     have hco' : Sem.coerceCallArgs m ptys false argVals = some coerced := by
-      rw [VCGen.Refines.coerceCallArgs_of_map_unqual hparam]
+      rw [VCGen.Refines.coerceCallArgs_of_dispatchParameters hparam]
       exact hco
     apply WPTerm.of_call_ext hd hnfn hsig hco' hex hnoub
     intro rv m' os' hout
@@ -168,7 +168,7 @@ def fopenFailureCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     have hnoub : ¬ ext "fopen" coerced m os .ub :=
       Libpsl.External.Stdio.fopen_noUB hc hvalid
     have hco' : Sem.coerceCallArgs m ptys false argVals = some coerced := by
-      rw [VCGen.Refines.coerceCallArgs_of_map_unqual hparam]
+      rw [VCGen.Refines.coerceCallArgs_of_dispatchParameters hparam]
       exact hco
     apply VCGen.SafeUntil.of_call_ext hd hnfn hsig hco' hnoub
     intro rv m' os' hout

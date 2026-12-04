@@ -2198,7 +2198,7 @@ theorem vcExprR_call_mk {prog : Prog} {cfg : PointerConfig}
             | some spec =>
               spec.sym = sym ∧
               rt = spec.retTy ∧
-              ptys.map CTy.unqual = spec.paramTys.map CTy.unqual ∧
+              ptys.map Sem.dispatchParameter = spec.paramTys.map Sem.dispatchParameter ∧
               va = spec.variadic ∧
               vcCallArgs prog cfg contracts baseEnv sFn mvFn mhFn args [] fun sArgs argVals =>
                 match Sem.coerceCallArgs sArgs.mem spec.paramTys spec.variadic argVals with

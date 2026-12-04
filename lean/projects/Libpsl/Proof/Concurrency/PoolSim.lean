@@ -1118,15 +1118,16 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
       rename_i fn
       exfalso
       have hex : ∃ coerced_s base callEnv_s callBlks_s ms',
-          coerceCallArgs ms (fn.params.map (·.ty)) fn.variadic argVals = some coerced_s ∧
+          coerceInternalArgs ms fnTy fn argVals = some coerced_s ∧
           pushCallParams prog.tags ms base 0 (fn.params.zip (coerced_s.take fn.params.length))
             ((prog.fnStatics sym) ++ prog.globalEnv) [] = some (callEnv_s, callBlks_s, ms') :=
         Classical.byContradiction fun hne => by
           apply hSafe .ub (.tail (.refl _) (.call_internal_ub hdS hfn (fun cs b ce cb m' hc hp =>
             hne ⟨cs, b, ce, cb, m', hc, hp⟩))) rfl
       obtain ⟨coerced_s, base, callEnv_s, callBlks_s, ms', hcoS, hpushS⟩ := hex
-      have hcoR := hsim.coerceCallArgs hcoS
-      have hcoIn := coerceCallArgs_valIn hargsIn hcoS
+      obtain ⟨compatible, argsOk⟩ := coerceInternalArgs_eq_some.mp hcoS
+      have hcoR := coerceInternalArgs_eq_some.mpr ⟨compatible, hsim.coerceCallArgs argsOk⟩
+      have hcoIn := coerceCallArgs_valIn hargsIn argsOk
       have hzipIn : ∀ p v, (p, v) ∈ fn.params.zip (coerced_s.take fn.params.length) → ValIn (· < ms.nextBlock) v := by
         intro p v hm; exact hcoIn v (List.mem_of_mem_take (List.of_mem_zip hm).2)
       have hzipMap : (fn.params.zip (coerced_s.take fn.params.length)).map (fun (p, v) => (p, mapVal π v)) =
@@ -1149,13 +1150,14 @@ theorem pool_thread_step_sim {prog : Prog} {N : Nat} {hidden0 hidden : BlockId �
     | call_internal hd' hfn hcoR hpushR =>
       rw [hdR, Option.some.injEq] at hd'; cases hd'
       rename_i fn _ _ _ base _
-      have hexCo : ∃ coerced_s, coerceCallArgs ms (fn.params.map (·.ty)) fn.variadic argVals = some coerced_s :=
+      have hexCo : ∃ coerced_s, coerceInternalArgs ms fnTy fn argVals = some coerced_s :=
         Classical.byContradiction fun hne => by
           apply hSafe .ub (.tail (.refl _) (.call_internal_ub hdS hfn (fun cs _ _ _ _ hc _ => hne ⟨cs, hc⟩))) rfl
       obtain ⟨coerced_s, hcoS⟩ := hexCo
-      have hcoR' := hsim.coerceCallArgs hcoS
+      obtain ⟨compatible, argsOk⟩ := coerceInternalArgs_eq_some.mp hcoS
+      have hcoR' := coerceInternalArgs_eq_some.mpr ⟨compatible, hsim.coerceCallArgs argsOk⟩
       rw [hcoR', Option.some.injEq] at hcoR; subst hcoR
-      have hcoIn := coerceCallArgs_valIn hargsIn hcoS
+      have hcoIn := coerceCallArgs_valIn hargsIn argsOk
       have hzipIn : ∀ p v, (p, v) ∈ fn.params.zip (coerced_s.take fn.params.length) → ValIn (· < ms.nextBlock) v := by
         intro p v hm; exact hcoIn v (List.mem_of_mem_take (List.of_mem_zip hm).2)
       have hzipMap : (fn.params.zip (coerced_s.take fn.params.length)).map (fun (p, v) => (p, mapVal π v)) =

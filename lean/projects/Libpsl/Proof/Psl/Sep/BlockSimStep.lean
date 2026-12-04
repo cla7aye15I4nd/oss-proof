@@ -1102,13 +1102,13 @@ theorem step_sim_id {prog : Prog} {cfg : PointerConfig}
       | callFn sym_s fnTy_s argVals_s fs_s ctx_s env_s blks_s ms_s os_s' k_s =>
         obtain ⟨rfl, rfl, rfl, rfl, rfl, _⟩ := hpost
         cases hsr
-        cases hcs : Sem.coerceCallArgs ms_s (fn.params.map (·.ty)) fn.variadic argVals_r with
+        cases hcs : Sem.coerceInternalArgs ms_s fnTy fn argVals_r with
         | none =>
           exfalso
           exact absurd (by rfl) (hsafe .ub (Star.tail (Star.refl _)
             (Step.call_internal_ub hds hfn fun _ _ _ _ _ hc => by rw [hcs] at hc; cases hc)))
         | some coerced_s =>
-          have hcr := hsim.toMemSim.coerceCallArgs hcs
+          have hcr := hsim.toMemSim.coerceInternalArgs hcs
           rw [map_argVals_id, map_val_id] at hcr
           rw [hcr, Option.some.injEq] at hcoerce_r; subst hcoerce_r
           obtain ⟨ms', hps, hsim', hcb', hhid'⟩ :=
@@ -1131,7 +1131,7 @@ theorem step_sim_id {prog : Prog} {cfg : PointerConfig}
         exfalso
         refine absurd (by rfl) (hsafe .ub (Star.tail (Star.refl _) (Step.call_internal_ub hds hfn ?_)))
         intro coerced_s base0 callEnv callBlks ms' hcs hps
-        have hcr := hsim.toMemSim.coerceCallArgs hcs
+        have hcr := hsim.toMemSim.coerceInternalArgs hcs
         rw [map_argVals_id, map_val_id] at hcr
         obtain ⟨mr', hpr, _⟩ :=
           MemHide.pushCallParams_fwd 0 (fn.params.zip (coerced_s.take fn.params.length))

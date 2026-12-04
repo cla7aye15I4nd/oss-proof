@@ -1560,7 +1560,7 @@ theorem calleeTerminates_internal {prog : Prog} {cfg : PointerConfig} {ext : Ext
     CalleeTerminates prog cfg ext sym := by
   intro s fnTy argVals fs ctx env blks m os k hd hsafe
   have hok_call : ∃ coerced base callEnv callBlks m',
-      coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced ∧
+      coerceInternalArgs m fnTy fn argVals = some coerced ∧
       pushCallParams prog.tags m base 0
         (fn.params.zip (coerced.take fn.params.length)) ((prog.fnStatics sym) ++ prog.globalEnv) [] =
           some (callEnv, callBlks, m') :=

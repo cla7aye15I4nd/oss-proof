@@ -55,11 +55,25 @@ def TableValid (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (G : PMem)
     (Γ : SpecTable) (n : Nat) : Prop :=
   ∀ f S, Γ f = some S → FnValid prog cfg ext G n f S
 
-/-- A definition agrees with the signature recorded in its spec. -/
-structure FnDefOK (fn : FnDef) (S : FnSpec) : Prop where
-  params : fn.params.map (·.ty) = S.paramTys
-  variadic : fn.variadic = S.variadic
-  retTy : fn.retTy = S.retTy
+/-- Agreement between a contract and an internal definition. The last equality checks both
+the return type and the runtime dispatch guard. Closed signatures can discharge it by reduction. -/
+structure CheckedFnSignature (fn : FnDef) (ret : CTy) (argTys : List CTy) (varargs : Bool) : Prop where
+  params : fn.params.map (·.ty) = argTys
+  variadic : fn.variadic = varargs
+  checkedReturn : (fn.retTy, internalCallCompatible (.fnPtr ret argTys varargs) fn) = (ret, true)
+
+theorem CheckedFnSignature.retTy {fn ret params variadic}
+    (h : CheckedFnSignature fn ret params variadic) : fn.retTy = ret :=
+  congrArg Prod.fst h.checkedReturn
+
+theorem CheckedFnSignature.compatible {fn ret params variadic site}
+    (h : CheckedFnSignature fn ret params variadic) (hsig : site.unqual = .fnPtr ret params variadic) :
+    internalCallCompatible site fn = true := by
+  have hc : internalCallCompatible (.fnPtr ret params variadic) fn = true := congrArg Prod.snd h.checkedReturn
+  simpa only [internalCallCompatible, hsig, CTy.unqual] using hc
+
+abbrev FnDefOK (fn : FnDef) (S : FnSpec) : Prop :=
+  CheckedFnSignature fn S.retTy S.paramTys S.variadic
 
 /-- The proof obligation for the body of an internal function: from any state right
 after parameter passing, the body is safe for `n` steps. -/
@@ -116,7 +130,7 @@ theorem fnValid_succ_of_body {n : Nat} {f : String} {fn : FnDef} {S : FnSpec}
     refine ⟨not_isUB_of_callFn hd, ?_⟩
     intro s' hstep
     obtain ⟨base, callEnv, callBlks, m', hpush, rfl⟩ :=
-      step_call_internal_inv hd hfn hco' hwit hstep
+      step_call_internal_inv hd hfn (hok.compatible hsig) hco' hwit hstep
     exact hbody base callEnv callBlks m' hpush
 
 /-- **Whole-table validity.** Each entry is either valid outright (an external

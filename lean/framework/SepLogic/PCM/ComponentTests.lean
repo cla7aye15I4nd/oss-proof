@@ -980,7 +980,7 @@ private theorem thread_call_add1_safeDRF {bS bP : BlockId} {bmS bmP : BlockMeta}
       some ([("x", aRes0.1, CTy.int .u32)], [aRes0.1], m')
     rw [hwr0]; rfl
   obtain ⟨base, callEnv, callBlks, m2, hpush, rfl⟩ :=
-    step_call_internal_inv (hd := rfl) hfn hco1 hwit hs1
+    step_call_internal_inv (hd := rfl) hfn (by decide) hco1 hwit hs1
   -- Extract concrete `bx` and updated `m2` from `pushCallParams` + `Holds.alloc` + `Holds.writeBytes`
   simp only [pushCallParams, fnAdd1, progABC, progOfTUs, List.length_cons, List.length_nil,
     List.take_succ_cons, List.take_zero, List.zip_cons_cons, List.zip_nil_left,
@@ -1128,7 +1128,7 @@ private theorem thread_call_add1_safeDRF {bS bP : BlockId} {bmS bmP : BlockMeta}
       have hc43 : castVal m4 (.int .u32) (.int .u32 43) = some (.int .u32 43) := rfl
       unfold stepDet
       simp only [Cont.topRetTy, CTy.isVoid, CTy.unqual, Bool.false_eq_true, ↓reduceIte,
-        hc43, unwindReturn, hfsNil, Option.bind_some, Option.map_some]
+        hc43, unwindReturn, hfsNil, Option.map_some]
     have heq4 := step_det_unique hdRet hs4; subst heq4
     have hH4' : Heaplet.Holds (m4.freeStack [bx]) (hSP v0) Fr4 :=
       hH4.freeStack hcX_SP hXDealloc (fun o ho => ⟨_, hXBytes o ho⟩)

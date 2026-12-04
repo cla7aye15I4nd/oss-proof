@@ -465,7 +465,7 @@ theorem wp_call_internal_pcm_live {prog : Prog} {cfg : PointerConfig} {ext : Ext
     (hfn : prog.fns sym = some fn)
     (hvar : fn.variadic = false)
     (hscalar : ∀ p ∈ fn.params, ∃ sk, scalarKind? p.ty = some sk)
-    (hco : coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
+    (hco : coerceInternalArgs m fnTy fn argVals = some coerced)
     (hs : PCMSt m P F)
     (hk : ∀ newBlks m1,
       (∀ x, (m.blocks x).isSome → (m1.blocks x).isSome) →
@@ -476,7 +476,8 @@ theorem wp_call_internal_pcm_live {prog : Prog} {cfg : PointerConfig} {ext : Ext
             (prog.fnStatics sym ++ prog.globalEnv))
           newBlks.reverse m1 os (.callFrame env blks fn.retTy fn.body fs ctx k)) Φ) :
     WP prog cfg ext n s Φ := by
-  have hco' : coerceCallArgs m (fn.params.map (·.ty)) false argVals = some coerced := hvar ▸ hco
+  have hco' : coerceCallArgs m (fn.params.map (·.ty)) false argVals = some coerced :=
+    hvar ▸ (coerceInternalArgs_eq_some.mp hco).2
   obtain ⟨hlen, hcan⟩ := coerceCallArgs_paramsCanon hscalar hco'
   have htake : coerced.take fn.params.length = coerced := List.take_of_length_le (Nat.le_of_eq hlen)
   obtain ⟨⟨cEnv0, cBlks0, m0', hpush0⟩, hpushAll⟩ :=

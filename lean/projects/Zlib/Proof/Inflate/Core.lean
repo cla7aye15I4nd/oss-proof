@@ -177,7 +177,7 @@ theorem inflateEndCore_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   change match (inflateEndSpecs h userExt).toContracts "inflateStateCheck" with | none => False | some spec => _
   rw [hctr_chk]; dsimp only [CallSpec.toCallContract]
   refine ⟨fchk.sym_eq.symm, fchk.retTy_eq.symm,
-    congrArg (List.map CTy.unqual) fchk.paramTys_eq.symm, fchk.variadic_eq.symm, ?_⟩
+    congrArg (List.map Sem.dispatchParameter) fchk.paramTys_eq.symm, fchk.variadic_eq.symm, ?_⟩
   vc_steps
   rcases hst_or with rfl | ⟨sb, soff, iw, rfl, htc, hiw, hsb_not_own, hfresh⟩
   · have hco : Sem.coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
@@ -1367,7 +1367,7 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
                 change match (inflateInit2Specs h userExt).toContracts "inflateReset2" with | none => False | some spec => _
                 rw [hctr_r2]; dsimp only [CallSpec.toCallContract]
                 refine ⟨fr2_f.sym_eq.symm, fr2_f.retTy_eq.symm,
-                  congrArg (List.map CTy.unqual) fr2_f.paramTys_eq.symm, fr2_f.variadic_eq.symm, ?_⟩
+                  congrArg (List.map Sem.dispatchParameter) fr2_f.paramTys_eq.symm, fr2_f.variadic_eq.symm, ?_⟩
                 rw [(inflateReset2CoreSpec h userExt).paramTys_eq, (inflateReset2CoreSpec h userExt).variadic_eq,
                   (inflateReset2CoreSpec h userExt).pre_eq, (inflateReset2CoreSpec h userExt).post_eq]
                 vc_steps
@@ -2042,7 +2042,7 @@ theorem inflateInit_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   change match (inflateInitSpecs h userExt).toContracts "inflateInit2_" with | none => False | some spec => _
   rw [hctr_i2]; dsimp only [CallSpec.toCallContract]
   refine ⟨fi2_f.sym_eq.symm, fi2_f.retTy_eq.symm,
-    congrArg (List.map CTy.unqual) fi2_f.paramTys_eq.symm, fi2_f.variadic_eq.symm, ?_⟩
+    congrArg (List.map Sem.dispatchParameter) fi2_f.paramTys_eq.symm, fi2_f.variadic_eq.symm, ?_⟩
   rw [(inflateInit2_CoreSpec h userExt).paramTys_eq, (inflateInit2_CoreSpec h userExt).variadic_eq,
     (inflateInit2_CoreSpec h userExt).pre_eq, (inflateInit2_CoreSpec h userExt).post_eq]
   vc_steps

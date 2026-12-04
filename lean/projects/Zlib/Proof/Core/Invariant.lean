@@ -1,3 +1,4 @@
+import Zlib.Proof.CallSignatures
 import Zlib
 import Zlib.Proof.Core.ProgSpec
 import Zlib.Proof.Core.ProgLookup
@@ -5206,6 +5207,7 @@ theorem WPSafe.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     {m : Mem} {os : OSState} {k : Sem.Cont}
     (hd : Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k))
     (hfn : prog.fns sym = some fn)
+    (hsig : Sem.internalCallCompatible fnTy fn = true)
     (hcoerce : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced)
     (hwit : ∃ callEnv0 callBlks0 m0',
       Sem.pushCallParams prog.tags m (fun _ => 0) 0
@@ -5223,25 +5225,26 @@ theorem WPSafe.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
   have hnub : ¬ s.isUB := by
     cases s with | ub => cases hd | returned _ _ _ => cases hd | running _ _ _ _ _ _ => exact Bool.false_ne_true
   obtain ⟨callEnv0, callBlks0, m0', hpush0⟩ := hwit
+  have checked := Sem.coerceInternalArgs_eq_some.mpr ⟨hsig, hcoerce⟩
   have hstep : ∀ s', Sem.Step prog cfg ext s s' → WPSafe prog cfg ext Q s' := by
     intro s' hs'
     cases hs' with
     | call_internal hd' hfn' hcoerce' hpush' =>
       rw [hd] at hd'; cases hd'
       rw [hfn] at hfn'; cases hfn'
-      rw [hcoerce] at hcoerce'; cases hcoerce'
+      rw [checked] at hcoerce'; cases hcoerce'
       exact hw _ _ _ _ hpush' rfl
     | call_internal_ub hd' hfn' hbad =>
       rw [hd] at hd'; cases hd'
       rw [hfn] at hfn'; cases hfn'
-      exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' hcoerce hpush0)
+      exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' checked hpush0)
     | call_ext hd' hnfn' | call_ext_ub hd' hnfn' =>
       rw [hd] at hd'; cases hd'; rw [hfn] at hnfn'; cases hnfn'
     | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
       rw [hd] at hd'; cases hd'
   refine ⟨safe_of_step hnub (fun s' hs' => (hstep s' hs').1), ?_, ?_⟩
   · intro hb
-    exact C99.Proof.WPTerm.of_call_internal hd hfn hcoerce ⟨callEnv0, callBlks0, m0', hpush0⟩
+    exact C99.Proof.WPTerm.of_call_internal hd hfn hsig hcoerce ⟨callEnv0, callBlks0, m0', hpush0⟩
       (fun base ce cb m' hp => (hw base ce cb m' hp rfl).2.1 (hos_bud hb))
   · intro ret m' os' hstar
     rcases star_destr hstar with rfl | ⟨s1, hs1, htail⟩
@@ -5529,7 +5532,7 @@ theorem ZlibInv_to_ContractSafe
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         NoHeapLeak m m' owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) s0 := by
-    refine WPSafe.of_call_internal hstep hfn (by simpa [hnonvar.2] using hcoerce)
+    refine WPSafe.of_call_internal hstep hfn (hInv.2.1.base.compatiblePrototype hproto hfn) (by simpa [hnonvar.2] using hcoerce)
       (by simpa [htake, hname] using hex0) ?_
       (fun hb => (callState_readBudgetIsSome_iff hproto hcs).mp hb)
     intro base callEnv callBlks m1 hpush _
@@ -5629,7 +5632,7 @@ theorem ZlibInv_to_ContractSafe_variadic
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         NoHeapLeak m m' owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) s0 := by
-    refine WPSafe.of_call_internal hstep hfn (by simpa [hvar.2] using hcoerce)
+    refine WPSafe.of_call_internal hstep hfn (hInv.2.1.base.compatiblePrototype hproto hfn) (by simpa [hvar.2] using hcoerce)
       (by simpa [htake, hname] using hex0) ?_
       (fun hb => (callState_readBudgetIsSome_iff hproto hcs).mp hb)
     intro base callEnv callBlks m1 hpush _
@@ -5672,6 +5675,7 @@ theorem FuncBodySpec.to_zlibInv_contractSafe
     (fun _ _ _ _ h => h.toBaseInv)
     (fun _ _ _ _ _ h hro => h.roExt hro)
     hfn hname hnonvar hproto hptys hsimple hbody hpreImp hpostImp
+    (fun _ _ _ _ hInv => hInv.2.1.base.compatiblePrototype hproto hfn)
 
 /-- Internal `zError` WP spec supplied directly by `ZlibInv.zErrmsgReady`. -/
 theorem zError_zlibInv_spec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {ext : ExtHandler}
@@ -5874,7 +5878,8 @@ theorem CallWPTermSpec.call
     (hsimp : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
     (hcont : ∀ ret m' os', Post m os coerced ret m' os' →
       C99.Proof.WPTerm prog cfg ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (hsig : Sem.internalCallCompatible fnTy fn = true := by first | assumption | rfl) :
     C99.Proof.WPTerm prog cfg ext Q s := by
   have ⟨hlenC, _⟩ := coerceCallArgs_length hcoerce
   simp only [List.length_map] at hlenC
@@ -5887,7 +5892,7 @@ theorem CallWPTermSpec.call
         (prog.fnStatics sym ++ prog.globalEnv) [] = some (callEnv0, callBlks0, m0') := by
     rw [← hsym]
     exact pushCallParams_exists_base0 prog.tags hsimp hawt
-  apply C99.Proof.WPTerm.of_call_internal hstep hfn (by simpa [hnonvar] using hcoerce)
+  apply C99.Proof.WPTerm.of_call_internal hstep hfn hsig (by simpa [hnonvar] using hcoerce)
     (by simpa [htake] using hex0)
   intro base callEnv callBlks m1 hpush
   rw [htake, ← hsym] at hpush
@@ -5911,7 +5916,8 @@ theorem CallSafeSpec.call
     (hsimp : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
     (hcont : ∀ ret m' os', Post m os coerced ret m' os' →
       WPSafe prog cfg ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (hsig : Sem.internalCallCompatible fnTy fn = true := by first | assumption | rfl) :
     WPSafe prog cfg ext Q s := by
   have ⟨hlenC, _⟩ := coerceCallArgs_length hcoerce
   simp only [List.length_map] at hlenC
@@ -5927,7 +5933,7 @@ theorem CallSafeSpec.call
   have hos_bud : readBudgetIsSome s → os.readBudget.isSome = true := by
     intro hb
     exact stepDet_preserves_budget hstep hb
-  apply WPSafe.of_call_internal hstep hfn (by simpa [hnonvar] using hcoerce)
+  apply WPSafe.of_call_internal hstep hfn hsig (by simpa [hnonvar] using hcoerce)
     (by simpa [htake] using hex0) _ hos_bud
   intro base callEnv callBlks m1 hpush _
   rw [htake, ← hsym] at hpush
@@ -7351,7 +7357,8 @@ theorem CallWPTermSpec.call_reach
     (hsimp : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
     (hcont : ∀ ret m' os', Post m os coerced ret m' os' →
       Reach prog cfg ext R
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os' k))
+    (hsig : Sem.internalCallCompatible fnTy fn = true := by first | assumption | rfl) :
     Reach prog cfg ext R s := by
   have ⟨hlenC, _⟩ := coerceCallArgs_length hcoerce
   simp only [List.length_map] at hlenC
@@ -7369,13 +7376,14 @@ theorem CallWPTermSpec.call_reach
     cases s with | ub => cases hstep | returned _ _ _ => cases hstep | running _ _ _ _ _ _ => exact Bool.false_ne_true
   have hcoerceV : Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic argVals = some coerced := by
     simpa [hnonvar] using hcoerce
-  refine .step hnub ⟨_, .call_internal hstep hfn hcoerceV (by simpa [htake] using hpush0)⟩ ?_
+  have checked := Sem.coerceInternalArgs_eq_some.mpr ⟨hsig, hcoerceV⟩
+  refine .step hnub ⟨_, .call_internal hstep hfn checked (by simpa [htake] using hpush0)⟩ ?_
   intro s1 hs1
   cases hs1 with
   | call_internal hd1 hfn1 hcoerce1 hpush1 =>
     rw [hstep] at hd1; cases hd1
     rw [hfn] at hfn1; cases hfn1
-    rw [hcoerceV] at hcoerce1; cases hcoerce1
+    rw [checked] at hcoerce1; cases hcoerce1
     rw [htake, ← hsym] at hpush1
     rename_i callEnv1 callBlks1 base1 m1'
     have ht_bot : C99.Proof.WPTerm prog cfg ext (fun ret m' os' => Post m os coerced ret m' os')
@@ -7410,7 +7418,7 @@ theorem CallWPTermSpec.call_reach
   | call_internal_ub hd1 hfn1 hbad =>
     rw [hstep] at hd1; cases hd1; rw [hfn] at hfn1; cases hfn1
     exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0'
-      (by simpa [hnonvar] using hcoerce) (by simpa [htake] using hpush0))
+      checked (by simpa [htake] using hpush0))
   | call_ext hd1 hnfn1 | call_ext_ub hd1 hnfn1 =>
     rw [hstep] at hd1; cases hd1; rw [hfn] at hnfn1; cases hnfn1
   | det hd1 | det_ub hd1 | readUndefInt hd1 | strLit hd1 | localDecl hd1 | localDecl_ub hd1 =>
@@ -7467,7 +7475,8 @@ theorem zcalloc_internal_call
     (hcont : ∀ ret m', ZcallocPost m items size ret m' →
       C99.Proof.WPTerm prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q
         (.running (.expr (.ret (.rval ret Zlib.Zutil.zutilTU_fn_zcalloc.retTy) fs) ctx [])
-          env blks m' os k)) :
+          env blks m' os k))
+    (hsig : Sem.internalCallCompatible fnTy Zlib.Zutil.zutilTU_fn_zcalloc = true := by rfl) :
     C99.Proof.WPTerm prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q s :=
   (zcalloc_spec hlib).call hstep (prog_fns_zcalloc hlib) rfl rfl hcoerce
     ⟨op, items, size, rfl, hop⟩ zcalloc_params_simple hcont
@@ -7488,7 +7497,8 @@ theorem zcalloc_internal_safe
     (hcont : ∀ ret m', ZcallocPost m items size ret m' →
       WPSafe prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q
         (.running (.expr (.ret (.rval ret Zlib.Zutil.zutilTU_fn_zcalloc.retTy) fs) ctx [])
-          env blks m' os k)) :
+          env blks m' os k))
+    (hsig : Sem.internalCallCompatible fnTy Zlib.Zutil.zutilTU_fn_zcalloc = true := by rfl) :
     WPSafe prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q s := by
   have hcw : CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Zutil.zutilTU_fn_zcalloc
@@ -7527,7 +7537,8 @@ theorem zcfree_internal_call
     (hcont : ∀ ret m', ZcfreePost m ptr ret m' →
       C99.Proof.WPTerm prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q
         (.running (.expr (.ret (.rval ret Zlib.Zutil.zutilTU_fn_zcfree.retTy) fs) ctx [])
-          env blks m' os k)) :
+          env blks m' os k))
+    (hsig : Sem.internalCallCompatible fnTy Zlib.Zutil.zutilTU_fn_zcfree = true := by rfl) :
     C99.Proof.WPTerm prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q s :=
   (zcfree_spec hlib).call hstep (prog_fns_zcfree hlib) rfl rfl hcoerce
     ⟨op, ptr, rfl, hop, hfree⟩ zcfree_params_simple hcont
@@ -7549,7 +7560,8 @@ theorem zcfree_internal_safe
     (hcont : ∀ ret m', ZcfreePost m ptr ret m' →
       WPSafe prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q
         (.running (.expr (.ret (.rval ret Zlib.Zutil.zutilTU_fn_zcfree.retTy) fs) ctx [])
-          env blks m' os k)) :
+          env blks m' os k))
+    (hsig : Sem.internalCallCompatible fnTy Zlib.Zutil.zutilTU_fn_zcfree = true := by rfl) :
     WPSafe prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Q s := by
   have hcw : CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Zutil.zutilTU_fn_zcfree

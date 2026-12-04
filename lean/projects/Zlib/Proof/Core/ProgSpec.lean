@@ -644,7 +644,8 @@ theorem FuncBodySpec.call
     (hsimp : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
     (hcont : ∀ ret m', ROExt m m' → Post m coerced ret m' →
       WPTerm prog cfg ext Q
-        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k)) :
+        (.running (.expr (.ret (.rval ret fn.retTy) fs) ctx []) env blks m' os k))
+    (hsig : Sem.internalCallCompatible fnTy fn = true := by first | assumption | rfl) :
     WPTerm prog cfg ext Q s := by
   have ⟨hlenC, _⟩ := coerceCallArgs_length hcoerce
   simp only [List.length_map] at hlenC
@@ -657,7 +658,7 @@ theorem FuncBodySpec.call
         (prog.fnStatics sym ++ prog.globalEnv) [] = some (callEnv0, callBlks0, m0') := by
     rw [← hsym]
     exact pushCallParams_exists_base0 prog.tags hsimp hawt
-  apply WPTerm.of_call_internal hstep hfn (by simpa [hnonvar] using hcoerce)
+  apply WPTerm.of_call_internal hstep hfn hsig (by simpa [hnonvar] using hcoerce)
     (by simpa [htake] using hex0)
   intro base callEnv callBlks m1 hpush
   rw [htake, ← hsym] at hpush
@@ -721,7 +722,9 @@ theorem FuncBodySpec.to_contractSafe
         c.post prog.tags owned v m args .void m' v
       else
         ∃ cv, Sem.castVal m' protoRetTy ret = some cv ∧
-          c.post prog.tags owned v m args cv m' v)) :
+          c.post prog.tags owned v m args cv m' v))
+    (hsig : ∀ v owned m os, Inv v owned m os →
+      Sem.internalCallCompatible (.fnPtr protoRetTy protoParamTys false) fn = true := by intros; rfl) :
     Zlib.Spec.ContractSafe prog gEnv ext Inv userWrite c := by
   intro v owned m os args s0 hInv hpre hawt _ _ hcs
   have hawt' : Zlib.Spec.ArgsWellTyped prog c.paramTys false args := by
@@ -760,9 +763,9 @@ theorem FuncBodySpec.to_contractSafe
       refine WPTerm.of_det (s' := .returned cv m' os) ?_ (WPTerm.returned ⟨rfl, hro, hcpost⟩)
       unfold Sem.stepDet Sem.unwindReturn Sem.Cont.topRetTy
       simp [hvoid, hcast, freeStack_nil]
-  have hstepCall : ∃ fnTy argVals,
+  have hstepCall : ∃ argVals,
       Sem.stepDet prog zlibPointerConfig s0 =
-        some (.callFn c.fnName fnTy argVals [] .returnVal gEnv [] m os (.stop protoRetTy)) ∧
+        some (.callFn c.fnName (.fnPtr protoRetTy protoParamTys false) argVals [] .returnVal gEnv [] m os (.stop protoRetTy)) ∧
       argVals = args.map (fun x => (x, CTy.void)) := by
     unfold Zlib.Spec.callState at hcs
     simp only [hproto, bind, Option.bind, pure, Pure.pure] at hcs
@@ -772,20 +775,19 @@ theorem FuncBodySpec.to_contractSafe
     | nil =>
       intro hcs heq
       cases hcs
-      refine ⟨protoRetTy.fnPtr protoParamTys false, [], ?_, by simp [heq]⟩
+      refine ⟨[], ?_, by simp [heq]⟩
       unfold Sem.stepDet
       rfl
     | cons last revInit =>
       intro hcs heq
       cases hcs
-      refine ⟨protoRetTy.fnPtr protoParamTys false,
-        revInit.reverse.map (fun x => (x, CTy.void)) ++ [(last, CTy.void)], ?_, heq⟩
+      refine ⟨revInit.reverse.map (fun x => (x, CTy.void)) ++ [(last, CTy.void)], ?_, heq⟩
       unfold Sem.stepDet
       simp only []
-  rcases hstepCall with ⟨fnTy, argVals, hstep, hargVals⟩
+  rcases hstepCall with ⟨argVals, hstep, hargVals⟩
   rw [hargVals] at hstep
   have hwp : WPTerm prog zlibPointerConfig ext Q s0 :=
-    FuncBodySpec.call hbody hstep hfn hname hnonvar.2 hcoerce hPre hsimple hretStop
+    FuncBodySpec.call hbody hstep hfn hname hnonvar.2 hcoerce hPre hsimple hretStop (hsig _ _ _ _ hInv)
   refine ⟨WPTerm.safe hwp, fun _ => WPTerm.terminatesSafely hwp, ?_⟩
   intro retFinal mFinal osFinal hstar
   rcases WPTerm.post hwp hstar with ⟨hos, hro, hcpost⟩
