@@ -33,12 +33,15 @@ def Operand.record (a : Access) (group : Operand) : Option Operand := do
   guard (!group.previous.any (a.conflicts ·))
   return { group with current := a :: group.current }
 
-/-- Pop before recording the assignment store or selected-element load: the
-result belongs to any enclosing operands after these operands have finished. -/
-def regroup (es : ExprState) (history : List Operand) : List Operand :=
+/-- An assignment store or selected-element load belongs to enclosing operands.
+A compound assignment also reads its original destination as a left operand. -/
+def regroup (tags : TypeEnv) (es : ExprState) (history : List Operand) : List Operand :=
   match es with
   | .eval .rval (.binary ..) _ | .eval .rval (.assign ..) _ | .eval _ (.index ..) _ | .eval .rval (.call ..) _ => ⟨[], []⟩ :: history
-  | .ret _ (.binLhsF .. :: _) | .ret _ (.assignLhsF .. :: _) | .ret _ (.indexBaseF .. :: _)
+  | .ret (.lval b off ty) (.assignLhsF op _ :: _) => history.modifyHead fun g =>
+    let old := if op == .eq then none else Access.ofPlace false tags b off ty
+    ⟨old.toList ++ g.current ++ g.previous, []⟩
+  | .ret _ (.binLhsF .. :: _) | .ret _ (.indexBaseF .. :: _)
   | .ret _ (.callFnF (_ :: _) :: _)
   | .ret _ (.callArgF _ _ _ (_ :: _) :: _) => history.modifyHead fun g => ⟨g.current ++ g.previous, []⟩
   | .ret _ (.binRhsF .. :: _) | .ret _ (.assignRhsF .. :: _) | .ret _ (.indexIdxF .. :: _)
@@ -47,7 +50,7 @@ def regroup (es : ExprState) (history : List Operand) : List Operand :=
 
 def nextHistory (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem)
     (es : ExprState) (history : List Operand) : Option (List Operand) :=
-  let active := regroup es history
+  let active := regroup prog.tags es history
   let event := foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) prog cfg env m es
   match event with | some a => active.mapM (Operand.record a) | none => some active
 

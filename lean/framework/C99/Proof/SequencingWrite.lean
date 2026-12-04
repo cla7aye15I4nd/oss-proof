@@ -38,11 +38,11 @@ private theorem advanceAt {p cfg es ctx mods env bs m os k gs gs'}
   by_cases hd : d = callDepth k <;> simp [hd, atDepth]
 
 /-- This control state leaves an empty operand stack empty, even when it writes. -/
-def preservesEmptyGroups : RunState → Prop
-  | .running (.expr es _ _) .. => regroup es [] = []
+def preservesEmptyGroups (tags : TypeEnv) : RunState → Prop
+  | .running (.expr es _ _) .. => regroup tags es [] = []
   | _ => True
 
-private theorem advance_flat {p cfg s} (h : preservesEmptyGroups s) : advance p cfg (fun _ => []) s = some (fun _ => []) := by
+private theorem advance_flat {p cfg s} (h : preservesEmptyGroups p.tags s) : advance p cfg (fun _ => []) s = some (fun _ => []) := by
   cases s with
   | returned | ub => rfl
   | running ctrl env bs m os k =>
@@ -51,7 +51,7 @@ private theorem advance_flat {p cfg s} (h : preservesEmptyGroups s) : advance p 
     | expr es ctx mods =>
       rw [← atDepth_nil (callDepth k)]
       apply advanceAt
-      change regroup es [] = [] at h
+      change regroup p.tags es [] = [] at h
       unfold nextHistory
       rw [h]
       cases foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m es <;> rfl
@@ -66,7 +66,7 @@ abbrev CheckedTree.Empty (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) (s 
   CheckedTree p cfg ext s (fun _ => [])
 
 theorem CheckedTree.detEmpty {p cfg ext s out} (hd : stepDet p cfg s = some (.next out))
-    (flatStep : preservesEmptyGroups s) (next : Empty p cfg ext out) : Empty p cfg ext s :=
+    (flatStep : preservesEmptyGroups p.tags s) (next : Empty p cfg ext out) : Empty p cfg ext s :=
   .det hd (advance_flat flatStep) next
 
 private theorem CheckedTree.ub {p cfg ext} : Empty p cfg ext .ub :=
@@ -76,7 +76,7 @@ theorem CheckedTree.returned {p cfg ext v m os} : Empty p cfg ext (.returned v m
   .step rfl fun _ tick => (C99.Proof.step_not_returned tick).elim
 
 theorem CheckedTree.localNone {p cfg ext s d rest env blks m os k}
-    (hd : stepDet p cfg s = some (.allocLocal d none rest env blks m os k)) (hf : preservesEmptyGroups s)
+    (hd : stepDet p cfg s = some (.allocLocal d none rest env blks m os k)) (hf : preservesEmptyGroups p.tags s)
     (next : ∀ base bid m' hsz hal hba, m.alloc (max 1 (sizeofTy p.tags d.ty)) (max 1 (alignofTy p.tags d.ty))
       .rw .stack base (fun _ => .undef) hsz hal hba = (bid, m') →
       Empty p cfg ext (.running (.stmt (.decls rest)) ((d.name, bid, d.ty) :: env) (bid :: blks) m' os k)) :
@@ -99,7 +99,7 @@ theorem CheckedTree.publicCall {p cfg ext fn sym gEnv args m os s}
     NoConflict p cfg ext s := by
   apply CheckedTree.noConflict
   suffices ∀ sr fnTy vals, stepDet p cfg sr = some (.callFn sym fnTy vals [] .returnVal gEnv [] m os (.stop fn.retTy)) →
-        preservesEmptyGroups sr → Empty p cfg ext sr by
+        preservesEmptyGroups p.tags sr → Empty p cfg ext sr by
     simp only [C99.Spec.callState, hproto, bind, Option.bind] at hcall
     cases hr : args.reverse with
     | nil => rw [hr] at hcall; cases hcall; exact this _ _ _ rfl rfl
@@ -115,14 +115,15 @@ theorem CheckedTree.publicCall {p cfg ext fn sym gEnv args m os s}
 
 private theorem next_noAccess {p cfg env m es gs}
     (h : foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m es = none) :
-    nextHistory p cfg env m es gs = some (regroup es gs) := by unfold nextHistory; rw [h]
+    nextHistory p cfg env m es gs = some (regroup p.tags es gs) := by unfold nextHistory; rw [h]
 
-/-- The address of a named local is evaluated before its right operand.
-Both operands start with empty access lists for this assignment. -/
+/-- Resolving a named local determines the new group's left operand. A compound
+assignment includes the implicit read of that local before comparing the right operand. -/
 theorem CheckedTree.namedAssignment {p cfg ext env bs m os k ctx fs op name b ty rhs}
     (lookup : env.lookup name = some (b, ty))
     (next : CheckedTree p cfg ext (.running (.expr (.eval .rval rhs (.assignRhsF op b 0 ty :: fs)) ctx [])
-      env bs m os k) (atDepth (callDepth k) [⟨[], []⟩])) :
+      env bs m os k) (atDepth (callDepth k)
+        (regroup p.tags (.ret (.lval b 0 ty) (.assignLhsF op rhs :: fs)) [⟨[], []⟩]))) :
     Empty p cfg ext (.running (.expr (.eval .rval (.assign op (.var name) rhs) fs) ctx []) env bs m os k) := by
   rw [Empty, ← atDepth_nil (callDepth k)]
   apply CheckedTree.det (hd := rfl) (advanceAt (next_noAccess rfl))
@@ -141,7 +142,9 @@ theorem CheckedTree.finishAssignment {p cfg ext op b off ty fs r ctx env bs m os
   apply CheckedTree.det hd (h' := fun _ => []) _ next
   rw [← atDepth_nil (callDepth k)]
   apply advanceAt
+  have pop : regroup p.tags (.ret r (.assignRhsF op b off ty :: fs)) [group] = [] := by cases r <;> rfl
   unfold nextHistory
+  rw [pop]
   cases foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m
     (.ret r (.assignRhsF op b off ty :: fs)) <;> rfl
 
