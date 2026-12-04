@@ -4306,8 +4306,8 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
             intro _hSt)))
       else
         Lean.Elab.Tactic.evalTactic (← `(tactic| refine SepLogic.PCM.WP.of_det rfl ?_))
-    else if st.isAppOf ``C99.CStmt.returnStmt && st.getAppArgs.size == 1 &&
-        (← Lean.instantiateMVars st.getAppArgs[0]!).isAppOf ``Option.none then
+    else if st.isAppOfArity ``C99.CStmt.returnStmt 1 &&
+        st.getAppArgs[0]?.any (·.isAppOf ``Option.none) then
       Lean.Elab.Tactic.evalTactic (← `(tactic| (
         refine SepLogic.PCM.WP.return_void_pcm rfl rfl rfl (by pcm_free_stack) (fun _hPost => ?_)
         refine hk _ _ _ ?_ (by first | rfl | trivial | assumption)
