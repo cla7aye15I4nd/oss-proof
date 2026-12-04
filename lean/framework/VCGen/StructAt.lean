@@ -1974,19 +1974,21 @@ private def toySchema : StructSchema where
 private theorem smoke_arrow_read_write_chain
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
     {m : Mem} {os : OSState} {b : BlockId} {va vb : BitVec IntKind.u32.bits}
+    {origin : Option PtrOrigin}
+    (hcover : PtrOrigin.covers origin 0 (sizeofTy prog.tags (.structTy "toy_s")) = true)
     (hs : StructAt prog.tags m b 0 toySchema true
       ((FieldVals.empty.set "a" (.int .u32 va)).set "b" (.int .u32 vb))) :
     vcExprR prog cfg contracts baseEnv
-      { regs := [("p", .ptr b 0, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
+      { regs := [("p", .ptr b 0 origin, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
       [] [] (.arrow (.var "p") "a") (fun v _ _ _ _ => v = .int .u32 va) ∧
     vcExprDiscard prog cfg contracts baseEnv
-      { regs := [("p", .ptr b 0, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
+      { regs := [("p", .ptr b 0 origin, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
       [] [] (.assign .eq (.arrow (.var "p") "b") (.lit 7 .i32 .none .dec none))
       (fun s' _ _ => ∃ m', s'.mem = m' ∧
         StructAt prog.tags m' b 0 toySchema true
           (((FieldVals.empty.set "a" (.int .u32 va)).set "b" (.int .u32 vb)).set "b" (.int .u32 7))) ∧
     vcExprDiscard prog cfg contracts baseEnv
-      { regs := [("p", .ptr b 0, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
+      { regs := [("p", .ptr b 0 origin, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
       [] [] (.assign .subEq (.arrow (.var "p") "a") (.lit 1 .i32 .none .dec none))
       (fun s' _ _ => ∃ m', s'.mem = m' ∧
         StructAt prog.tags m' b 0 toySchema true
