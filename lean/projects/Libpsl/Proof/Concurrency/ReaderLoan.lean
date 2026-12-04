@@ -1,4 +1,5 @@
 import C99.Proof.Threads
+import C99.Proof.InitNames
 import C99.Spec
 import Libpsl.Contract
 import Libpsl.Code.src.«psl.c»
@@ -1493,10 +1494,18 @@ theorem pslSuffixCount_null_body_path (p : Prog) {ext : ExtHandler}
       exact LoanControlPath.det_tick (target := target)
         (det := by intro current stable; rfl) p10
     have p8 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
-        (.running (.expr (.ret (.rval (.ptr gb 0) (.ptr gty))
+        (.running (.expr (.ret (.rval (addressOf p.fnProtos gb 0 gty).1 (addressOf p.fnProtos gb 0 gty).2)
           [.binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx []) env [] os kbody) := by
       exact LoanControlPath.det_tick (target := target)
-        (det := by intro current stable; rfl) p9
+        (det := by
+          intro current stable
+          cases hb : bindingFn? p.fnProtos gty with
+          | none => simp only [addressOf, hb, Option.getD_none]; rfl
+          | some binding =>
+            obtain ⟨v, ft⟩ := binding
+            obtain ⟨sym, rfl⟩ := C99.Proof.bindingFn_symbol hb
+            simp only [addressOf, hb, Option.getD_some]
+            rfl) p9
     have p7 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
         (.running (.expr (.ret (.lval gb 0 gty)
           [.addrOfF, .binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx []) env [] os kbody) := by

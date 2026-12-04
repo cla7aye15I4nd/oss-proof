@@ -1,3 +1,4 @@
+import C99.Proof.InitNames
 import C99.Proof.WP
 
 /-!
@@ -100,6 +101,16 @@ end BlockPerm
 def mapVal (π : BlockPerm) : Val → Val
   | .ptr b o => .ptr (π b) o
   | v => v
+
+theorem addressOf_map (π : BlockPerm) (protos : String → Option FnSig) (b : BlockId) (off : Int64) (ty : CTy) :
+    addressOf protos (π b) off ty = (mapVal π (addressOf protos b off ty).1, (addressOf protos b off ty).2) := by
+  unfold addressOf
+  cases hb : bindingFn? protos ty with
+  | none => rfl
+  | some v =>
+    obtain ⟨v, ft⟩ := v
+    obtain ⟨_, rfl⟩ := bindingFn_symbol hb
+    rfl
 
 @[simp] theorem mapVal_id (v : Val) : mapVal .id v = v := by cases v <;> rfl
 
@@ -1644,10 +1655,21 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
         unfold Sem.stepExprPure at h ⊢
         simp only [mapExprState, lookup_mapEnv] at h ⊢
         cases hl : env.lookup x with
-        | none => rw [hl] at h; cases h
+        | none =>
+          rw [hl] at h
+          cases fs with
+          | nil => cases h
+          | cons frame rest =>
+            cases frame <;> try (cases h; done)
+            cases hp : prog.fnProtos x with
+            | none => simp [hp] at h
+            | some sig =>
+              obtain ⟨r, ps, va⟩ := sig
+              rw [hp] at h; cases h
+              exact ⟨mr, by simp [mapExprFrame, mapExprRes, mapVal], hsim, fun _ _ => rfl, rfl⟩
         | some p =>
           rcases p with ⟨b, ty⟩; rw [hl] at h
-          simp only [Option.map_some, Option.some.injEq] at h; cases h
+          simp only [Option.some.injEq] at h; cases h
           exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩
       | _ =>
         unfold Sem.stepExprPure at h ⊢; dsimp only [mapExprState, mapExprFrame] at *
@@ -1670,8 +1692,17 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
         | some p =>
           rcases p with ⟨b, ty⟩; rw [hl] at h
           simp only [Option.map_some, Option.map_eq_some_iff] at h ⊢
-          obtain ⟨res, hr, hpair⟩ := h; cases hpair
-          exact ⟨mr, ⟨mapExprRes π res, hsim.readPlace hr, rfl⟩, hsim, fun _ _ => rfl, rfl⟩
+          cases hf : bindingFn? prog.fnProtos ty with
+          | none =>
+            simp [hf] at h ⊢
+            obtain ⟨res, hr, rfl, rfl, rfl⟩ := h
+            exact ⟨mr, ⟨mapExprRes π res, hsim.readPlace hr, rfl, rfl, rfl⟩, hsim, fun _ _ => rfl, rfl⟩
+          | some binding =>
+            obtain ⟨v, ft⟩ := binding
+            obtain ⟨sym, rfl⟩ := bindingFn_symbol hf
+            simp [readPlace_bindingFn hf, hf] at h ⊢
+            obtain ⟨rfl, rfl, rfl⟩ := h
+            exact ⟨mr, ⟨rfl, rfl, rfl⟩, hsim, fun _ _ => rfl, rfl⟩
       | sizeOfExpr e1 =>
         unfold Sem.stepExprPure at h ⊢
         simp only [mapExprState, exprType?_mapEnv] at h ⊢
@@ -1808,7 +1839,9 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
             | _ => simp at h
         | _ => simp [hu] at h
       | addrOfF =>
-        cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> (cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩)
+        cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
+        cases h
+        exact ⟨mr, by simp [mapExprState, mapExprFrame, mapExprRes, addressOf_map]; exact ⟨rfl, rfl⟩, hsim, fun _ _ => rfl, rfl⟩
       | indexBaseF w idx =>
         cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> (cases h <;> exact ⟨mr, rfl, hsim, fun _ _ => rfl, rfl⟩)
       | indexIdxF w p pty =>
