@@ -482,10 +482,10 @@ theorem MemOOBPreserved.of_freeStack (m : Mem) (bids : List BlockId) :
 theorem MemOOBPreserved.of_dropBlock (m : Mem) (b : BlockId) :
     MemOOBPreserved m (m.dropBlock b) := by
   refine ⟨⟨Nat.le_refl _, fun x _ hnone => ?_⟩, fun x blk blk' hx hx' => ?_⟩
-  · by_cases hxb : x = b <;> simp [Mem.dropBlock, hxb, hnone]
+  · by_cases hxb : x = b <;> simp [hxb, hnone]
   · by_cases hxb : x = b
-    · subst hxb; simp [Mem.dropBlock] at hx'
-    · simp only [Mem.dropBlock, beq_false_of_ne hxb, Bool.false_eq_true, ↓reduceIte,
+    · subst hxb; simp at hx'
+    · simp only [beq_false_of_ne hxb, Bool.false_eq_true, ↓reduceIte,
         hx, Option.some.injEq] at hx'
       subst hx'; exact ⟨rfl, fun _ _ => rfl⟩
 
