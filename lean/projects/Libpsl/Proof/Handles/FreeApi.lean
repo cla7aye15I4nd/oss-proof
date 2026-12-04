@@ -257,7 +257,7 @@ private theorem readVal_ptr_zeroBytes {tags : TypeEnv} {m : Mem} {b : BlockId} {
     | none => simp [hrb] at hrd
     | some bs =>
         rw [hrb] at hrd
-        have hall : bs.all (· == MemByte.byte 0) = true := by
+        have heq : bs = Mem.encodeNull := by
           unfold Mem.readBytes at hrb
           rw [hb] at hrb
           simp only [bind, Option.bind, pure, Pure.pure] at hrb
@@ -265,19 +265,8 @@ private theorem readVal_ptr_zeroBytes {tags : TypeEnv} {m : Mem} {b : BlockId} {
           · cases hrb
           · simp only [Option.some.injEq] at hrb
             subst bs
-            simp [List.all_map, hzero]
-        have hlen : bs.length = 8 := by
-          unfold Mem.readBytes at hrb
-          rw [hb] at hrb
-          simp only [bind, Option.bind, pure, Pure.pure] at hrb
-          split at hrb
-          · cases hrb
-          · simp only [Option.some.injEq] at hrb
-            subst bs; simp
-        have hdec : Mem.decodePtr bs = some .null := by
-          unfold Mem.decodePtr
-          simp [hlen, hall]
-        simp only [hdec, Option.some.injEq] at hrd
+            simp only [hzero] <;> rfl
+        simp only [heq, decodePtr_encodeNull, Option.some.injEq] at hrd
         exact hrd.symm
 
 private theorem contextBlockSet_null_empty (tags : TypeEnv) (m : Mem) (b : BlockId) :
