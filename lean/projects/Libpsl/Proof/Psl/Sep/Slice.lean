@@ -206,7 +206,7 @@ theorem SafeN.psl_cstr_deref {n : Nat} {pty el ael : CTy} {b : BlockId} {sn : Na
   obtain ⟨x, hrd, hx⟩ := hstr.read hS hel h0 h1
   refine SafeN.of_exprPure ?_ (hk x hx)
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hel.1 hmods hrd]
+  simp [hpty, readSelection_scalar hel.1 hmods hrd]
 
 theorem SafeN.psl_cstr_index {n : Nat} {ity pty el ael : CTy} {b : BlockId} {sn : Nat}
     {kk k : IntKind} {bv : BitVec kk.bits} {o p idx : Int} {atoms : List HProp} {F : PMem}
@@ -230,7 +230,7 @@ theorem SafeN.psl_cstr_index {n : Nat} {ity pty el ael : CTy} {b : BlockId} {sn 
     (hel.sizeof _) hlen hp0 (by omega) (by omega) (by omega)
   refine SafeN.of_exprPure ?_ (hk x hx)
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace_scalar hel.1 hmods hrd, bind, Option.bind]
+  simp only [hpty, hidx.valAsInt, hadd, readSelection_scalar hel.1 hmods hrd, bind, Option.bind]
   rfl
 
 theorem SafeN.fslice_bptr_deref {n : Nat} {pty el : CTy} {b : BlockId} {lo o : Int} {len : Nat}
@@ -249,7 +249,7 @@ theorem SafeN.fslice_bptr_deref {n : Nat} {pty el : CTy} {b : BlockId} {lo o : I
   obtain ⟨x, hrd⟩ := harr.read (tags := prog.tags) hS hel h0 h1
   refine SafeN.of_exprPure ?_ (hk x)
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hel.1 hmods hrd]
+  simp [hpty, readSelection_scalar hel.1 hmods hrd]
 
 theorem SafeN.fslice_bptr_index {n : Nat} {ity pty el : CTy} {b : BlockId} {lo o idx : Int} {len : Nat}
     {kk k : IntKind} {bv : BitVec kk.bits} {atoms : List HProp} {F : PMem}
@@ -272,7 +272,7 @@ theorem SafeN.fslice_bptr_index {n : Nat} {ity pty el : CTy} {b : BlockId} {lo o
     (hel.sizeof _) hlen h0 h1 (by omega) (by omega)
   refine SafeN.of_exprPure ?_ (hk x)
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace_scalar hel.1 hmods hrd, bind, Option.bind]
+  simp only [hpty, hidx.valAsInt, hadd, readSelection_scalar hel.1 hmods hrd, bind, Option.bind]
   rfl
 
 theorem SafeN.fslice_bptr_add {n : Nat} {ity pty el : CTy} {b : BlockId} {lo o idx : Int} {len : Nat}
