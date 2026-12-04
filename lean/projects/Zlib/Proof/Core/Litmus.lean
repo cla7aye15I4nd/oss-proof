@@ -31,6 +31,16 @@ theorem deflateHeaderWithoutPayload {tags : TypeEnv} {owned : BlockSet} {m : Mem
     ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩,
     ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩⟩
 
+private theorem ordinaryCall {prog gEnv ext inv write c v owned m os args s checked}
+    (h : ContractCallSafe prog gEnv ext inv write c v owned m os args s checked) :
+    ContractCallSafe prog gEnv ext inv write c v owned m os args s := by
+  cases checked with
+  | false => exact h
+  | true =>
+    intro hp ht hd hg hc
+    obtain ⟨⟨safe, _⟩, rest⟩ := h hp ht hd hg hc
+    exact ⟨safe, rest⟩
+
 private theorem streamAllocationUnowned {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
     {m : Mem} {b : BlockId} {k : StreamKind} (alive : StreamAlive tags owned v m (.ptr b 0) k)
     (off : Int64) : DisjointFrom (.ptr b off) owned := by
@@ -453,7 +463,7 @@ theorem litmus_deflate_pipeline
     intro c hc v owned m os args s0 hinv
     have hcs := hAllSafe trivUserExt (fun _ => False) (fun _ => False) c hc v owned m os args s0 hinv
       ⟨fun _ h => h.2, fun _ h => h.2, trivUserExt_safe prog.tags m0 v owned, fun _ _ _ _ h => h⟩
-    simpa only [or_false] using hcs
+    simpa only [or_false] using ordinaryCall hcs
   have hInv1 : Inv ClientView.empty (fun _ => False) m1 os1 := hInvCF _ _ _ _ _ _ hInv0 hcf0
   -- Step 1: `deflateInit_`
   have hMemInit : Zlib.Deflate.deflateInit__contract ∈ Zlib.allContracts := by
@@ -824,7 +834,7 @@ theorem litmus_inflate_pipeline
     intro c hc v owned m os args s0 hinv
     have hcs := hAllSafe trivUserExt (fun _ => False) (fun _ => False) c hc v owned m os args s0 hinv
       ⟨fun _ h => h.2, fun _ h => h.2, trivUserExt_safe prog.tags m0 v owned, fun _ _ _ _ h => h⟩
-    simpa only [or_false] using hcs
+    simpa only [or_false] using ordinaryCall hcs
   have hInv1 : Inv ClientView.empty (fun _ => False) m1 os1 := hInvCF _ _ _ _ _ _ hInv0 hcf0
   -- Step 1: `inflateInit_`
   have hMemInit : Zlib.Inflate.inflateInit__contract ∈ Zlib.allContracts := by

@@ -154,35 +154,43 @@ def callFnFootprint (p : Prog) (m : Mem) (os : OSState)
       | some coerced => extFootprint m os sym coerced | none => .empty
     | _ => .empty
 
-def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
-    ExprState → AccessFootprint
+/-- Interpret one pure expression redex as an access to an object. A value read
+of an array decays to a pointer, so the interpreter receives the place type. -/
+@[simp] def foldExprAccess {α : Type} (empty : α)
+    (readPlace write modify : TypeEnv → BlockId → Int64 → CTy → α) (p : Prog) (cfg : PointerConfig)
+    (env : Env) (m : Mem) : ExprState → α
   | .eval .rval (.var x) _ =>
-    match env.lookup x with | some (b, ty) => readPlaceFp p.tags b 0 ty | none => .empty
+    match env.lookup x with | some (b, ty) => readPlace p.tags b 0 ty | none => empty
   | .eval .rval (.vaStart ap _) _ | .eval .rval (.vaEnd ap) _ =>
     match env.lookup ap with
-    | some (b, ty) => if ty.isVaList then writeAt b 0 (sizeofTy p.tags .vaList) else .empty | none => .empty
+    | some (b, ty) => if ty.isVaList then write p.tags b 0 .vaList else empty | none => empty
   | .ret (.rval (.ptr b off) pty) (.derefF .rval :: _) =>
-    match pty.unqual with | .ptr el => readPlaceFp p.tags b off el | _ => .empty
+    match pty.unqual with | .ptr el => readPlace p.tags b off el | _ => empty
   | .ret (.rval iv _) (.indexIdxF .rval ptrVal pty :: _) =>
     match pty.unqual, valAsInt? iv with
     | .ptr el, some (_, idx) =>
       match evalPtrAdd cfg p.tags m ptrVal el idx with
-      | some (.ptr b off) => readPlaceFp p.tags b off el | _ => .empty
-    | _, _ => .empty
+      | some (.ptr b off) => readPlace p.tags b off el | _ => empty
+    | _, _ => empty
   | .ret (.lval b off ty) (.memberF .rval fld :: _) =>
     match fieldLayout? p.tags ty fld with
-    | some (foff, fty) => readPlaceFp p.tags b (Int64.ofInt (off.toInt + foff)) fty | none => .empty
+    | some (foff, fty) => readPlace p.tags b (Int64.ofInt (off.toInt + foff)) fty | none => empty
   | .ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: _) =>
     match pty.unqual with
     | .ptr sty => match fieldLayout? p.tags sty fld with
-      | some (foff, fty) => readPlaceFp p.tags b (Int64.ofInt (off.toInt + foff)) fty | none => .empty
-    | _ => .empty
+      | some (foff, fty) => readPlace p.tags b (Int64.ofInt (off.toInt + foff)) fty | none => empty
+    | _ => empty
   | .ret _ (.assignRhsF op b off lty :: _) =>
-    let sz := sizeofTy p.tags lty
-    if op != .eq then rwAt b off sz
-    else match lty.unqual with | .bitField _ _ _ => rwAt b off sz | _ => writeAt b off sz
-  | .ret (.lval b off lty) (.incDecF _ :: _) => rwAt b off (sizeofTy p.tags lty)
-  | _ => .empty
+    if op != .eq then modify p.tags b off lty
+    else match lty.unqual with | .bitField _ _ _ => modify p.tags b off lty | _ => write p.tags b off lty
+  | .ret (.lval b off lty) (.incDecF _ :: _) => modify p.tags b off lty
+  | _ => empty
+
+def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
+    ExprState → AccessFootprint :=
+  foldExprAccess .empty readPlaceFp
+    (fun tags b off ty => writeAt b off (sizeofTy tags ty))
+    (fun tags b off ty => rwAt b off (sizeofTy tags ty)) p cfg env m
 
 /-- Access footprint of the next C small step from `s`. Fresh allocations (`strLit`,
 `localDecl`, internal parameter slots, `malloc`/`calloc`) allocate disjoint blocks

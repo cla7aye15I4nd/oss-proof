@@ -192,7 +192,7 @@ private theorem stepExprPure_ret_nil (prog : Prog) (cfg : PointerConfig)
   | lval _ _ _ | structVal _ _ => rfl
   | rval v _ => cases v <;> rfl
 
-private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
+theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     (rv : ExprRes) (f : ExprFrame) (rest : List ExprFrame)
     (h1 : ∀ sym fnTy, ¬ (f = .callFnF [] ∧ rv = .rval (.fnPtr sym) fnTy))
     (h2 : ∀ sym fnTy done v ty, ¬ (f = .callArgF sym fnTy done [] ∧ rv = .rval v ty))

@@ -304,6 +304,14 @@ theorem alloc_blocks_eq (m : Mem) (sz al : Nat) (p : Perm) (k : AllocKind) (ba :
       some ⟨sz, al, p, k, ba, init, h1, h2, h3⟩ := by
   simp [Mem.alloc]
 
+theorem alloc_blocks_eq_result {m m' : Mem} {sz al perm kind addr init hsz hal hba bid}
+    (ha : m.alloc sz al perm kind addr init hsz hal hba = (bid, m')) :
+    m'.blocks bid = some ⟨sz, al, perm, kind, addr, init, hsz, hal, hba⟩ := by
+  have hb : bid = m.nextBlock := (congrArg Prod.fst ha).symm
+  have hm : m' = (m.alloc sz al perm kind addr init hsz hal hba).2 := (congrArg Prod.snd ha).symm
+  rw [hb, hm]
+  exact alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
+
 theorem alloc_blocks_ne (m : Mem) (sz al : Nat) (p : Perm) (k : AllocKind) (ba : UInt64)
     (init : Nat → MemByte) (h1 : sz < ptrDiffLimit) (h2 : 0 < al) (h3 : ba.toNat % al = 0)
     {b : BlockId} (hne : b ≠ m.nextBlock) :
