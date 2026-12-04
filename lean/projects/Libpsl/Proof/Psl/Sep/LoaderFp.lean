@@ -2695,7 +2695,7 @@ private theorem psl_load_fp_text_branch {prog : Prog} {ext : ExtHandler} {G F : 
         (fun _ hl => ⟨by
           simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append]
           congr 1; congr 1
-          rw [hsz256]; decide,
+          simp only [bindingFn?, Option.map_none, Option.getD_none, hsz256]; decide,
           by dsimp only; decide, by dsimp only; decide, by dsimp only; decide, hl⟩)
         (fun _ hl2 hsub =>
           ⟨hFStrm.mono hsub,
@@ -3352,7 +3352,7 @@ theorem psl_load_fp_body {prog : Prog} {ext : ExtHandler} {G : PMem}
         (fun _ hl => ⟨by
           simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append]
           congr 1; congr 1
-          rw [hsz256]; decide,
+          simp only [bindingFn?, Option.map_none, Option.getD_none, hsz256]; decide,
           by dsimp only; decide, by dsimp only; decide, by dsimp only; decide, hl⟩)
         (fun _ hl2 hsub =>
           ⟨hFStrm.mono hsub,
