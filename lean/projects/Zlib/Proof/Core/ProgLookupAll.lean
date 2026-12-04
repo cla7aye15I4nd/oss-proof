@@ -18,6 +18,8 @@ namespace Zlib.Proof
 
 open C99 Machine C99.Sem C99.Proof Zlib Zlib.Spec
 
+attribute [local irreducible] fnScopes
+
 /-! ## 1. Complete Tag Lookups, Enum Constants, and ABI Struct Layouts -/
 
 section TagAndLayoutHelpers
@@ -1988,7 +1990,7 @@ private theorem flatMap_fnEntries_lookup_of_tu_mem
     (hlook : (tuFnEntries tu).lookup sym = some fn) :
     (progOfTUs Zlib.allFiles).fns sym = some fn := by
   have _ := heq
-  rw [progOfTUs_fns, Zlib.allFiles, List.flatMap_append, allHeaders_fnEntries_eq, List.nil_append,
+  rw [progOfTUs_fns, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, allHeaders_fnEntries_eq, List.nil_append,
     hsplit, List.flatMap_append, List.flatMap_cons]
   have hnodup := allTUs_fnNames_nodup
   rw [hsplit, List.flatMap_append, List.flatMap_cons] at hnodup
@@ -2010,7 +2012,7 @@ private theorem flatMap_fnEntries_lookup_of_tu_mem
 private theorem allHeaders_protoEntries_lookup_some {sym : String} {sig : FnSig}
     (h : (Zlib.allHeaders.flatMap tuProtoEntries).lookup sym = some sig) :
     (progOfTUs Zlib.allFiles).fnProtos sym = some sig := by
-  rw [progOfTUs_fnProtos, Zlib.allFiles, List.flatMap_append, List.append_assoc]
+  rw [progOfTUs_fnProtos, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, List.append_assoc]
   exact lookup_append_some h
 
 private theorem tu_protoEntries_of_mem
@@ -2019,7 +2021,7 @@ private theorem tu_protoEntries_of_mem
     (hhdr : (Zlib.allHeaders.flatMap tuProtoEntries).lookup sym = none)
     (hlook : (tuProtoEntries tu).lookup sym = some sig) :
     (progOfTUs Zlib.allFiles).fnProtos sym = some sig := by
-  rw [progOfTUs_fnProtos, Zlib.allFiles, List.flatMap_append, List.append_assoc,
+  rw [progOfTUs_fnProtos, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, List.append_assoc,
     lookup_append_none hhdr, hsplit, List.flatMap_append, List.flatMap_cons,
     List.append_assoc, List.append_assoc]
   have htu_mem : tu ∈ Zlib.allTUs := by rw [hsplit]; simp
@@ -3652,7 +3654,7 @@ private theorem initStatics_append {staticBase strBase : Nat → UInt64} {prog0 
       have hfold_pres : ∀ (ds : List VarDecl) (sE : Env) (mA : Mem) (iA nA : Nat)
           (sE' : Env) (mA' : Mem) (iA' nA' : Nat),
           ds.foldlM (fun (sE, mA, iA, nA) d => do
-            let (bid, ty, mB, nB) ← allocVarInit prog0 gEnv mA staticBase strBase iA nA d
+            let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
             return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) (sE, mA, iA, nA) =
             some (sE', mA', iA', nA') →
           MemPreservedBelow mA.nextBlock mA mA' := by
@@ -3666,7 +3668,7 @@ private theorem initStatics_append {staticBase strBase : Nat → UInt64} {prog0 
         | cons d drest ihd =>
           intro sE mA iA nA sE' mA' iA' nA' hf
           simp only [List.foldlM_cons, bind, Option.bind, pure, Pure.pure] at hf
-          cases hal1 : allocVarInit prog0 gEnv mA staticBase strBase iA nA d with
+          cases hal1 : allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d with
           | none => rw [hal1] at hf; cases hf
           | some b =>
             rcases b with ⟨bid, ty, mB, nB⟩
@@ -3710,7 +3712,7 @@ private theorem initStatics_split_mem {staticBase strBase : Nat → UInt64} {pro
     ∃ idx1 ns1 m1 sEnv m2 idx2 ns2,
       MemPreservedBelow m.nextBlock m m1 ∧
       (collectFnStatics f.body).foldlM (fun (sE, mA, iA, nA) d => do
-        let (bid, ty, mB, nB) ← allocVarInit prog0 gEnv mA staticBase strBase iA nA d
+        let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
         return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) ([], m1, idx1, ns1) = some (sEnv, m2, idx2, ns2) ∧
       MemPreservedBelow m2.nextBlock m2 m' ∧
       fnList.lookup f.name = some sEnv := by
@@ -6372,7 +6374,7 @@ private theorem initGlobs_append {globBase strBase : Nat → UInt64} {prog0 : Pr
     dsimp only at h
     cases hsome : (env.lookup g.2.name).isSome
     · simp only [hsome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at h
-      cases hal : allocVarInit prog0 env m globBase strBase idx ns g.2 with
+      cases hal : allocVarInit prog0 (prog0.globalFnScope g.2.name ++ env) m globBase strBase idx ns g.2 with
       | none => rw [hal] at h; cases h
       | some p =>
         rcases p with ⟨bid, ty, m1, ns1⟩
@@ -6562,6 +6564,7 @@ private theorem initGlobs_inftrees_unpack {globBase strBase : Nat → UInt64} {p
 private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog0 : Prog}
     {idx ns ns' : Nat} {env env' : Env} {m m' : Mem} {rest : List (Linkage × VarDecl)}
     {used : List String}
+    (hscope : ∀ name, prog0.globalFnScope name = [])
     (htags : prog0.tags = (progOfTUs Zlib.allFiles).tags)
     (hnone_all : ∀ nm, nm ∉ used → env.lookup nm = none)
     (hdisj : ∀ nm ∈ ["extra_lbits", "extra_dbits", "extra_blbits", "bl_order",
@@ -6812,6 +6815,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
           -- 11. static_l_desc
           obtain ⟨b_sld, t_sld, m_sld, ns_sld, hal_sld, hg_t11⟩ := initGlobs_step_fresh
             (hn10 "static_l_desc" (not_mem_prepend_of_disj (by decide) hdisj (by decide))) hg_t10
+          simp only [hscope, List.nil_append] at hal_sld
           have hlim0 : 0 < ptrDiffLimit := by rw [ptrDiffLimit_val]; decide
           obtain ⟨rfl, rfl, rfl, _, blk_sld, hblk_sld, hsz_sld, hal_sld', hk_sld, hperm_sld, hbytes0_sld, hread1_sld, hread2_sld, hread3_sld, hread4_sld⟩ :=
             allocVarInit_staticTreeDesc_inv htags rfl rfl hal_sld (encodePtr_length m_bo.nextBlock 0)
@@ -6839,6 +6843,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
           -- 12. static_d_desc
           obtain ⟨b_sdd, t_sdd, m_sdd, ns_sdd, hal_sdd, hg_t12⟩ := initGlobs_step_fresh
             (hn11 "static_d_desc" (not_mem_prepend_of_disj (by decide) hdisj (by decide))) hg_t11
+          simp only [hscope, List.nil_append] at hal_sdd
           obtain ⟨rfl, rfl, rfl, _, blk_sdd, hblk_sdd, hsz_sdd, hal_sdd', hk_sdd, hperm_sdd, hbytes0_sdd, hread1_sdd, hread2_sdd, hread3_sdd, hread4_sdd⟩ :=
             allocVarInit_staticTreeDesc_inv htags rfl rfl hal_sdd (encodePtr_length m_lt.nextBlock 0)
               (fun _ => evalConstExpr_var_array (by
@@ -6864,6 +6869,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
           -- 13. static_bl_desc
           obtain ⟨b_sbd, t_sbd, m_sbd, ns_sbd, hal_sbd, hg_t13⟩ := initGlobs_step_fresh
             (hn12 "static_bl_desc" (not_mem_prepend_of_disj (by decide) hdisj (by decide))) hg_t12
+          simp only [hscope, List.nil_append] at hal_sbd
           obtain ⟨rfl, rfl, rfl, _, blk_sbd, hblk_sbd, hsz_sbd, hal_sbd', hk_sbd, hperm_sbd, hbytes0_sbd, hread1_sbd, hread2_sbd, hread3_sbd, hread4_sbd⟩ :=
             allocVarInit_staticTreeDesc_inv htags rfl rfl hal_sbd encodeNull_length
               (fun _ => evalConstExpr_cast_null_ptr rfl)
@@ -7034,6 +7040,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
 private theorem initGlobs_deflate_unpack {globBase strBase : Nat → UInt64} {prog0 : Prog}
     {idx ns ns' : Nat} {env env' : Env} {m m' : Mem}
     {used : List String}
+    (hscope : ∀ name, prog0.globalFnScope name = [])
     (htags : prog0.tags = (progOfTUs Zlib.allFiles).tags)
     (hprotos : prog0.fnProtos = (progOfTUs Zlib.allFiles).fnProtos)
     (hnone_all : ∀ nm, nm ∉ used → env.lookup nm = none)
@@ -7102,6 +7109,7 @@ private theorem initGlobs_deflate_unpack {globBase strBase : Nat → UInt64} {pr
             ?_, ?_⟩
           · rw [htags]; exact enumConst_none_of_not_mem (by decide)
           · rw [hprotos]; exact ⟨_, _, _, prog0_fnProtos_deflate_slow⟩
+      simp only [hscope, List.nil_append] at hal_ct
       obtain ⟨rfl, rfl, rfl, hp_ct, blk_ct, hblk_ct, hsz_ct, hal_ct', hk_ct, hperm_ct, hread_ct⟩ :=
         allocVarInit_configArray_inv htags rfl hok_ct.1 hct_init hok_ct.2 hfn_ok hal_ct
       rw [hm_fin] at hp_ct hblk_ct hread_ct
@@ -7351,7 +7359,7 @@ theorem initLibz_allProps {globBase staticBase strBase : Nat → UInt64} {errnoB
     simp only [Option.some.injEq, Prod.mk.injEq] at h_raw
     rcases h_raw with ⟨hp_outer, hg_outer, hm_outer, _⟩
     unfold initProg at h_init
-    simp only [bind, Option.bind, pure, Pure.pure] at h_init
+    simp only [bind, Option.bind, pure, Pure.pure, zlib_linkTUs, prog0_fnStatics, List.append_nil] at h_init
     split at h_init
     · cases h_init
     · next a_err _ =>
@@ -7400,14 +7408,14 @@ theorem initLibz_allProps {globBase staticBase strBase : Nat → UInt64} {errnoB
               b_sld, blk_sld, b_sdd, blk_sdd, b_sbd, blk_sbd,
               hgl_def, hn_tr, h_el, h_ed, h_ebl, h_bo, h_lt, h_dt, h_dcode, h_lcode,
               h_bl, h_bd, h_sld, h_sdd, h_sbd⟩ :=
-            initGlobs_trees_unpack rfl hn_crc (fun nm hm hmem => by
+            initGlobs_trees_unpack prog0_globalFnScope rfl hn_crc (fun nm hm hmem => by
               simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
               rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
                 exact absurd hmem (by decide)) hgl_rest_crc
           rw [treesGlobalsList_names] at hn_tr
           obtain ⟨hp_after_tr, henv_after_tr⟩ := initGlobs_preserves hgl_def
           obtain ⟨b_dc, blk_dc, b_ct, blk_ct, h_dc, h_ct⟩ :=
-            initGlobs_deflate_unpack rfl rfl hn_tr (fun nm hm hmem => by
+            initGlobs_deflate_unpack prog0_globalFnScope rfl rfl hn_tr (fun nm hm hmem => by
               simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
               rcases hm with rfl | rfl | rfl | rfl | rfl <;> exact absurd hmem (by decide)) hgl_def
           have hp_st := initStatics_preserves hst

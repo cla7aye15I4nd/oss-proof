@@ -1,4 +1,5 @@
 import Zlib.Safety
+import Zlib.Proof.Core.Linkage
 import C99.Proof.WP
 import Lean
 
@@ -12,6 +13,8 @@ reducing large static data tables (`crc_table`, `crc_braid5_table`, `inffixed`, 
 namespace Zlib.Proof
 
 open C99 Machine C99.Sem C99.Proof Zlib Zlib.Spec
+
+attribute [local irreducible] fnScopes
 
 /-! ## 1. List, Lookup, and TU Extraction Helpers -/
 
@@ -96,15 +99,15 @@ theorem progOfTUs_globals (tus : List TU) :
     (progOfTUs tus).globals = tus.flatMap tuGlobals := rfl
 
 theorem progOfTUs_fns (tus : List TU) (sym : String) :
-    (progOfTUs tus).fns sym = (tus.flatMap tuFnEntries).lookup sym := by
-  unfold progOfTUs tuFnEntries
+    (progOfTUs tus).fns sym = ((linkTUs tus).flatMap tuFnEntries).lookup sym := by
+  unfold progOfTUs progOfScopedTUs linkTUs tuFnEntries
   dsimp only
   rw [filterMap_flatMap]
   rfl
 
 theorem progOfTUs_fnProtos (tus : List TU) (sym : String) :
-    (progOfTUs tus).fnProtos sym = ((tus.flatMap tuProtoEntries) ++ stdLibcProtos).lookup sym := by
-  unfold progOfTUs tuProtoEntries
+    (progOfTUs tus).fnProtos sym = (((linkTUs tus).flatMap tuProtoEntries) ++ stdLibcProtos).lookup sym := by
+  unfold progOfTUs progOfScopedTUs linkTUs tuProtoEntries
   dsimp only
   rw [filterMap_flatMap]
   rfl
@@ -673,7 +676,7 @@ private theorem prefixTUs_fnEntries_concrete :
 private theorem progOfTUs_allFiles_fns_of_prefix {sym : String} {fn : FnDef}
     (h : (prefixTUs.flatMap tuFnEntries).lookup sym = some fn) :
     (progOfTUs Zlib.allFiles).fns sym = some fn := by
-  rw [progOfTUs_fns, Zlib.allFiles, List.flatMap_append, allHeaders_fnEntries_eq, List.nil_append,
+  rw [progOfTUs_fns, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, allHeaders_fnEntries_eq, List.nil_append,
     allTUs_eq_append, List.flatMap_append]
   exact lookup_append_some h
 
@@ -698,14 +701,14 @@ private theorem prefixTUs_protoEntries_eq :
 private theorem progOfTUs_allFiles_fnProtos_of_header {sym : String} {sig : FnSig}
     (h : (Zlib.allHeaders.flatMap tuProtoEntries).lookup sym = some sig) :
     (progOfTUs Zlib.allFiles).fnProtos sym = some sig := by
-  rw [progOfTUs_fnProtos, Zlib.allFiles, List.flatMap_append, List.append_assoc]
+  rw [progOfTUs_fnProtos, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, List.append_assoc]
   exact lookup_append_some h
 
 private theorem progOfTUs_allFiles_fnProtos_of_prefix {sym : String} {sig : FnSig}
     (hhdr : (Zlib.allHeaders.flatMap tuProtoEntries).lookup sym = none)
     (hpre : (prefixTUs.flatMap tuProtoEntries).lookup sym = some sig) :
     (progOfTUs Zlib.allFiles).fnProtos sym = some sig := by
-  rw [progOfTUs_fnProtos, Zlib.allFiles, List.flatMap_append, List.append_assoc]
+  rw [progOfTUs_fnProtos, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, List.append_assoc]
   rw [lookup_append_none hhdr, allTUs_eq_append, List.flatMap_append, List.append_assoc]
   exact lookup_append_some hpre
 
@@ -896,14 +899,14 @@ private theorem flatMap_protoEntries_lookup_none {tus : List TU} {sym : String}
 theorem prog0_fns_none_of_not_mem {sym : String}
     (h : sym ∉ Zlib.allFiles.flatMap tuFnNames) :
     (progOfTUs Zlib.allFiles).fns sym = none := by
-  rw [progOfTUs_fns]
+  rw [progOfTUs_fns, zlib_linkTUs]
   exact flatMap_fnEntries_lookup_none h
 
 theorem prog0_fnProtos_stdLibc {sym : String}
     (h : sym ∉ Zlib.allFiles.flatMap tuProtoNames)
     {sig : FnSig} (hstd : stdLibcProtos.lookup sym = some sig) :
     (progOfTUs Zlib.allFiles).fnProtos sym = some sig := by
-  rw [progOfTUs_fnProtos, lookup_append_none (flatMap_protoEntries_lookup_none h)]
+  rw [progOfTUs_fnProtos, zlib_linkTUs, lookup_append_none (flatMap_protoEntries_lookup_none h)]
   exact hstd
 
 /-! ## 4. Memory & Global Initialization Inversion Helpers -/
@@ -1157,9 +1160,10 @@ theorem evalConstExpr_preserves {prog : Prog} {env : Env} {strBase : Nat → UIn
     cases a with
     | var name =>
       simp only [evalConstExpr] at h
-      cases hlu : env.lookup name <;> simp only [hlu, Option.map_none, Option.map_some,
-        Option.some.injEq, Prod.mk.injEq] at h
-      · cases h
+      cases hlu : env.lookup name <;> simp only [hlu, Option.map_eq_some_iff, Option.some.injEq,
+        Prod.mk.injEq] at h
+      · rcases h with ⟨_, _, _, _, rfl, _⟩
+        exact MemPreservedBelow.refl _ _
       · obtain ⟨_, _, rfl, _⟩ := h
         exact MemPreservedBelow.refl _ _
     | _ => simp [evalConstExpr] at h
@@ -1980,7 +1984,7 @@ theorem initGlobs_step_fresh {globBase strBase : Nat → UInt64} {prog0 : Prog}
     (hnone : env.lookup d.name = none)
     (h : initProg.initGlobs globBase strBase prog0 idx ns env m ((l, d) :: rest) = some (env', m', ns')) :
     ∃ bid ty m1 ns1,
-      allocVarInit prog0 env m globBase strBase idx ns d = some (bid, ty, m1, ns1) ∧
+      allocVarInit prog0 (prog0.globalFnScope d.name ++ env) m globBase strBase idx ns d = some (bid, ty, m1, ns1) ∧
       initProg.initGlobs globBase strBase prog0 (idx + 1) ns1 ((d.name, bid, ty) :: env) m1 rest =
         some (env', m', ns') := by
   unfold initProg.initGlobs at h
@@ -2012,7 +2016,7 @@ theorem initStatics_preserves {staticBase strBase : Nat → UInt64} {prog0 : Pro
       have hfold_pres : ∀ (ds : List VarDecl) (sE : Env) (mA : Mem) (iA nA : Nat)
           (sE' : Env) (mA' : Mem) (iA' nA' : Nat),
           ds.foldlM (fun (sE, mA, iA, nA) d => do
-            let (bid, ty, mB, nB) ← allocVarInit prog0 gEnv mA staticBase strBase iA nA d
+            let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
             return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) (sE, mA, iA, nA) =
             some (sE', mA', iA', nA') →
           MemPreservedBelow mA.nextBlock mA mA' := by
@@ -2026,7 +2030,7 @@ theorem initStatics_preserves {staticBase strBase : Nat → UInt64} {prog0 : Pro
         | cons d drest ihd =>
           intro sE mA iA nA sE' mA' iA' nA' hf
           simp only [List.foldlM_cons, bind, Option.bind, pure, Pure.pure] at hf
-          cases hal1 : allocVarInit prog0 gEnv mA staticBase strBase iA nA d with
+          cases hal1 : allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d with
           | none => rw [hal1] at hf; cases hf
           | some b =>
             rcases b with ⟨bid, ty, mB, nB⟩
@@ -2380,7 +2384,7 @@ theorem initLibz_props {globBase staticBase strBase : Nat → UInt64} {errnoBase
     rcases a with ⟨p, gEnv', mFinal, os'⟩
     cases h
     unfold initProg at hinit
-    simp only [bind, Option.bind, pure, Pure.pure] at hinit
+    simp only [bind, Option.bind, pure, Pure.pure, zlib_linkTUs, prog0_fnStatics, List.append_nil] at hinit
     split at hinit
     · cases hinit
     · next ePair hallocE =>
