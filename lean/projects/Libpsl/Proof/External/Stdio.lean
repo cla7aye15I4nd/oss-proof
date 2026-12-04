@@ -91,13 +91,13 @@ theorem errnoEffect_frame {m m' : Mem} {os : OSState}
     exact ⟨C99.Proof.writeBytes_nextBlock hwrite,
       fun b hne => C99.Proof.writeBytes_blocks_ne hwrite hne⟩
 
-theorem cstring_of_pointed_block_eq {m m' : Mem} {p : Val} {b : BlockId} {off : Int64}
-    (hcs : CString m p) (hp : p = .ptr b off)
+theorem cstring_of_pointed_block_eq {m m' : Mem} {p : Val} {b : BlockId} {off : Int64} {origin : Option PtrOrigin}
+    (hcs : CString m p) (hp : p = .ptr b off origin)
     (hblocks : m'.blocks b = m.blocks b) : CString m' p := by
-  rcases hcs with ⟨b', off, len, rfl, hstr⟩
+  rcases hcs with ⟨b', off, len, parent, rfl, hstr, hbound⟩
   have hb : b' = b := by injection hp
   subst b'
-  refine ⟨b, off, len, rfl, ?_⟩
+  refine ⟨b, off, len, parent, rfl, ?_, hbound⟩
   unfold Mem.strlenAt at hstr ⊢
   rw [hblocks]
   exact hstr

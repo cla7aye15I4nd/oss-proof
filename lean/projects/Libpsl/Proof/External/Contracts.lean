@@ -181,15 +181,16 @@ requiring a terminator. -/
 theorem memchr_progress {ext : ExtHandler} (hc : CoreLibcContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : memchrPre args m) :
     ∃ rv m' os', ext "memchr" args m os (.ok rv m' os') ∧ memchrPost args m rv m' os os' := by
-  rcases hpre with ⟨b, off, c, n, ret, rfl, hres⟩
+  rcases hpre with ⟨b, off, c, n, ret, origin, rfl, hres, hbound⟩
   have hn : BitVec.ofNat 64 n.toNat = n := by
     rw [BitVec.ofNat_toNat]
     change BitVec.setWidth IntKind.u64.bits n = n
     exact BitVec.setWidth_eq n
-  have hmodel : Libc.ExtOk "memchr" [.ptr b off, .int .i32 c, .int .u64 n] m os ret m os := by
-    simpa [hn] using Libc.ExtOk.memchr_ok b off c n.toNat ret m os hres
-  refine ⟨ret, m, os, ?_, ?_⟩
-  · exact (hc.memchr _ m os (.ok ret m os)).mpr
+  let rv := Libc.memchrResult origin ret
+  have hmodel : Libc.ExtOk "memchr" [.ptr b off origin, .int .i32 c, .int .u64 n] m os rv m os := by
+    simpa [hn, rv] using Libc.ExtOk.memchr_ok b off c n.toNat ret m os hres origin hbound
+  refine ⟨rv, m, os, ?_, ?_⟩
+  · exact (hc.memchr _ m os (.ok rv m os)).mpr
       hmodel
   · exact hmodel
 

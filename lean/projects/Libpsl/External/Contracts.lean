@@ -69,8 +69,9 @@ def memcpyPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSSta
   Libc.ExtOk "memcpy" args m os rv m' os'
 
 def memchrPre (args : List Val) (m : Mem) : Prop :=
-  ∃ b off c n ret, args = [.ptr b off, .int .i32 c, .int .u64 n] ∧
-    Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret
+  ∃ b off c n ret origin, args = [.ptr b off origin, .int .i32 c, .int .u64 n] ∧
+    Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret ∧
+    PtrOrigin.covers origin off.toInt (Libc.memchrReadSize off n.toNat ret) = true
 
 def memchrPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSState) : Prop :=
   Libc.ExtOk "memchr" args m os rv m' os'
