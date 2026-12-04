@@ -763,6 +763,14 @@ private theorem alignofAux_ge_one_inflate_state (tags : TypeEnv) (n : Nat)
     IntKind.align]
   rfl
 
+open Lean Meta Elab Tactic in
+/-- Enter the field-list computation after resolving the named aggregate. -/
+private def exposeLayoutHead (head : Name) : TacticM Unit := withMainContext do
+  let target := (← getMainTarget).consumeMData
+  let some (_, lhs, rhs) := target.eq? | throwError "expected a layout equality: {target}"
+  let some lhs ← whnfUntil lhs head | throwError "expected {head} after resolving the aggregate"
+  replaceMainGoal [← (← getMainGoal).change (← mkEq lhs rhs)]
+
 section SizeofHelper
 
 private theorem alignofAux_codeAnon (tags : TypeEnv) (fuel : Nat) :
@@ -824,6 +832,7 @@ local elab "solve_sizeof_fields" extras:ident* : tactic => do
         evalTactic (← `(tactic| try simp only [IntKind.align, IntKind.bytes, alignUp]))
         evalTactic (← `(tactic| try norm_sizeof_args))
         loop fuel
+  exposeLayoutHead ``C99.sizeofStructFields
   loop 100
 
 private theorem sizeofAux_ge_one_inflate_state (tags : TypeEnv) (n : Nat)
@@ -1101,6 +1110,7 @@ local elab "solve_struct_fields" fld:ident : tactic => do
         loop fuel
       else
         throwError "unexpected rhs in solve_struct_fields: {rhs}"
+  exposeLayoutHead ``C99.findStructField
   loop 100
 
 theorem fieldLayout_code_eq (fld : String) :
@@ -1153,16 +1163,16 @@ theorem fieldLayout_ct_data_s_dl : fieldLayout? (progOfTUs Zlib.allFiles).tags (
 
 theorem fieldLayout_ctDataFcUnion_freq :
     fieldLayout? (progOfTUs Zlib.allFiles).tags ctDataFcUnionTy "freq" = some (0, .typedef "ush" (.int .u16)) := by
-  unfold fieldLayout?; simp only [ctDataFcUnionTy, CTy.unqual]; unfold_head_lhs; rfl
+  rfl
 theorem fieldLayout_ctDataFcUnion_code :
     fieldLayout? (progOfTUs Zlib.allFiles).tags ctDataFcUnionTy "code" = some (0, .typedef "ush" (.int .u16)) := by
-  unfold fieldLayout?; simp only [ctDataFcUnionTy, CTy.unqual]; unfold_head_lhs; unfold_head_lhs; rfl
+  rfl
 theorem fieldLayout_ctDataDlUnion_dad :
     fieldLayout? (progOfTUs Zlib.allFiles).tags ctDataDlUnionTy "dad" = some (0, .typedef "ush" (.int .u16)) := by
-  unfold fieldLayout?; simp only [ctDataDlUnionTy, CTy.unqual]; unfold_head_lhs; rfl
+  rfl
 theorem fieldLayout_ctDataDlUnion_len :
     fieldLayout? (progOfTUs Zlib.allFiles).tags ctDataDlUnionTy "len" = some (0, .typedef "ush" (.int .u16)) := by
-  unfold fieldLayout?; simp only [ctDataDlUnionTy, CTy.unqual]; unfold_head_lhs; unfold_head_lhs; rfl
+  rfl
 
 theorem fieldLayout_static_tree_desc_s_eq (fld : String) :
     fieldLayout? (progOfTUs Zlib.allFiles).tags (.structTy "static_tree_desc_s") fld =
