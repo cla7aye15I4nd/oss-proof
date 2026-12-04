@@ -111,10 +111,10 @@ theorem psl_check_version_number_api_safe {gb sb lb : Nat → UInt64} {eb : UInt
     Libpsl.Spec.ApiCallSafeAt prog gEnv ext view m Libpsl.Psl.psl_check_version_number_contract := by
   have hprog := VCGen.Call.initProg_progOfTUs init
   have hfn : prog.fns checkVersionFn.name = some checkVersionFn := by
-    rw [hprog.2.1]; rfl
+    rw [hprog.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]; rfl
   have hproto : prog.fnProtos checkVersionFn.name =
       some (checkVersionSpec.retTy, checkVersionSpec.paramTys, checkVersionSpec.variadic) := by
-    rw [hprog.2.2.1]; rfl
+    rw [hprog.2.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]; rfl
   refine apiCallSafe_of_pure_body (G := PMem.empty) (S := checkVersionSpec)
     init rfl hfn hproto ⟨rfl, rfl, rfl⟩ rfl rfl (by simp [checkVersionSpec, CTy.unqual])
     (fun ext' n => psl_check_version_number_body (prog := prog) (ext := ext') (G := PMem.empty) n) ?_
