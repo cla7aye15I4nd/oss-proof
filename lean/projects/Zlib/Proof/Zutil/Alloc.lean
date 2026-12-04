@@ -845,10 +845,10 @@ theorem ZcfreePost.framePreserved {m m' : Mem} {ptr ret : Val}
   · exact ⟨fun b _ _ => hblks b, fun b blk hn hs _ => by rw [hblks b, hn] at hs; cases hs⟩
   · refine ⟨?_, ?_⟩
     · intro b' _ hnot
-      have hneb : b' ≠ b := fun heq => hnot ⟨.ptr b 0, by simp, by simp [PtrBlock, heq]⟩
+      have hneb : b' ≠ b := fun heq => hnot ⟨.ptr b 0, by simp, by cases heq; rfl⟩
       exact hne b' hneb
     · intro b' blk' hn hs hnot
-      have hneb : b' ≠ b := fun heq => hnot ⟨.ptr b 0, by simp, by simp [PtrBlock, heq]⟩
+      have hneb : b' ≠ b := fun heq => hnot ⟨.ptr b 0, by simp, by cases heq; rfl⟩
       rw [hne b' hneb, hn] at hs
       cases hs
 
@@ -1177,7 +1177,7 @@ theorem zError_spec_of {prog : Prog} {ext : ExtHandler}
             (0 : Int64).toInt + (idx : Int) * 8 ≤ (blk_tab.size : Int) := by
           simp [Int64.toInt_zero, hsz_tab]; omega
         rw [decide_eq_true hbounds.1, decide_eq_true hbounds.2]
-        simp only [Bool.and_self, guard_true, Option.some.injEq]
+        simp only [PtrOrigin.covers, Option.all_none, Bool.and_self, guard_true, Option.some.injEq]
         congr 1
         apply Int64.toInt_inj.mp
         have hlt63_1 : (0 : Int64).toInt + (idx : Int) * 8 < 2 ^ 63 := by
@@ -1197,13 +1197,11 @@ theorem zError_spec_of {prog : Prog} {ext : ExtHandler}
         (.ret (.rval (.int .i32 (BitVec.ofInt IntKind.i32.bits idx)) (.int .i32))
           [.indexIdxF .rval (.ptr b_tab 0) (.ptr zErrmsgElemTy)]) =
         some (.ret (.rval (.ptr sb 0) zErrmsgElemTy.decay) [], m1, []) := by
-      unfold Sem.stepExprPure Sem.readPlace
-      simp only [CTy.unqual, Sem.valAsInt?, IntKind.signed, ↓reduceIte, ModSet.conflicts,
-        List.any_nil, Bool.not_false, guard_true, bind, Option.bind, pure, Pure.pure]
+      unfold Sem.stepExprPure
+      simp only [CTy.unqual, Sem.valAsInt?, IntKind.signed, ↓reduceIte, bind, Option.bind, pure, Pure.pure]
       rw [Sem.evalSubscript, hevalAdd]
       dsimp only
-      rw [show zErrmsgElemTy.unqual = .ptr (.const_ (.int .i8)) from rfl]
-      dsimp only
+      change (Sem.readVal prog.tags m1 b_tab (Int64.ofNat (8 * idx)) zErrmsgElemTy).map _ >>= _ = _
       rw [hrv_m1]
       rfl
     refine WPTerm.of_exprPure hstep_idx ?_
@@ -1218,7 +1216,7 @@ theorem zError_spec_of {prog : Prog} {ext : ExtHandler}
         ∃ sb' sblk', Val.ptr sb 0 = Val.ptr sb' 0 ∧
           (m1.freeStack [m.nextBlock]).blocks sb' = some sblk' ∧
           sblk'.perm = .ro ∧ sblk'.kind = .global :=
-      ⟨⟨sb, 0, len, rfl, hstr_m'⟩, sb, sblk, rfl, hsb_m', hsperm, hskind⟩
+      ⟨⟨sb, 0, len, none, rfl, hstr_m', rfl⟩, sb, sblk, rfl, hsb_m', hsperm, hskind⟩
     refine WPTerm.of_det
       (s' := .running (.expr (.ret (.rval (.ptr sb 0) Zlib.Zutil.zutilTU_fn_zError.retTy) fs) ctx [])
         env blks (m1.freeStack [m.nextBlock]) os k) ?_
