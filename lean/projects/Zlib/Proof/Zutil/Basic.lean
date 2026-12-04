@@ -272,6 +272,8 @@ theorem zlibCompileFlags_spec
 open BinarySequencing in
 local macro "checked_flags_steps" : tactic =>
   `(tactic| repeat first
+    | (refine CheckedTree.namedAssignment rfl ?_)
+    | (refine CheckedTree.intLiteral ?_)
     | (refine CheckedTree.literalBinary rfl ?_)
     | (refine CheckedTree.detEmpty rfl (by first | exact True.intro | rfl) ?_))
 
@@ -292,27 +294,27 @@ theorem zlibCompileFlags_noConflict {prog gEnv m0 os0 ext m os args s}
   have hal1 : max 1 (alignofTy prog.tags uLongCTy) = 8 := by rw [uLongCTy_alignof]; rfl
   checked_flags_steps
   obtain ⟨m2, hwr2, ⟨_, hbm2, hp2, hs2, ha2⟩, hr2, _⟩ := writeVal_uLong_exists hbm1 rfl hsz1 hal1 0
-  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignEq_zero_uLong hwr2)) rfl
+  apply CheckedTree.finishAssignment (C99.Proof.stepDet_exprPure (step_assignEq_zero_uLong hwr2))
   checked_flags_steps
   rw [uIntCTy_sizeof]
   checked_flags_steps
   obtain ⟨m3, hwr3, ⟨_, hbm3, hp3, hs3, ha3⟩, hr3, _⟩ := writeVal_uLong_exists hbm2 hp2 hs2 ha2 1
-  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 1) (hr2 prog.tags) rfl hwr3)) rfl
+  apply CheckedTree.finishAssignment (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 1) (hr2 prog.tags) rfl hwr3))
   checked_flags_steps
   rw [uLongCTy_sizeof]
   checked_flags_steps
   obtain ⟨m4, hwr4, ⟨_, hbm4, hp4, hs4, ha4⟩, hr4, _⟩ := writeVal_uLong_exists hbm3 hp3 hs3 ha3 9
-  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 8) (hr3 prog.tags) rfl hwr4)) rfl
+  apply CheckedTree.finishAssignment (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 8) (hr3 prog.tags) rfl hwr4))
   checked_flags_steps
   rw [voidpfCTy_sizeof]
   checked_flags_steps
   obtain ⟨m5, hwr5, ⟨_, hbm5, hp5, hs5, ha5⟩, hr5, _⟩ := writeVal_uLong_exists hbm4 hp4 hs4 ha4 41
-  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 32) (hr4 prog.tags) rfl hwr5)) rfl
+  apply CheckedTree.finishAssignment (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 32) (hr4 prog.tags) rfl hwr5))
   checked_flags_steps
   rw [zOffTCTy_sizeof]
   checked_flags_steps
   obtain ⟨m6, hwr6, _, hr6, _⟩ := writeVal_uLong_exists hbm5 hp5 hs5 ha5 169
-  apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 128) (hr5 prog.tags) rfl hwr6)) rfl
+  apply CheckedTree.finishAssignment (C99.Proof.stepDet_exprPure (step_assignAdd_i32_uLong (rhs := 128) (hr5 prog.tags) rfl hwr6))
   checked_flags_steps
   apply CheckedTree.detEmpty (C99.Proof.stepDet_exprPure
     (step_readVar_uLong (x := "flags") (env := ("flags", bid, uLongCTy) :: e) rfl (hr6 prog.tags))) rfl

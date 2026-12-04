@@ -24,7 +24,8 @@ theorem CheckedTree.noConflict {p cfg ext s} (root : CheckedTree p cfg ext s (fu
   obtain ⟨ok, _⟩ := ht
   simp [ok]
 
-private def atDepth (n : Nat) (gs : List Operand) : History := fun d => if d = n then gs else []
+/-- An isolated operand stack at the current call depth. -/
+def atDepth (n : Nat) (gs : List Operand) : History := fun d => if d = n then gs else []
 
 private theorem atDepth_nil (n : Nat) : atDepth n [] = fun _ => [] := by funext d; simp [atDepth]
 
@@ -50,9 +51,10 @@ private theorem advance_flat {p cfg s} (h : preservesEmptyGroups s) : advance p 
     | expr es ctx mods =>
       rw [← atDepth_nil (callDepth k)]
       apply advanceAt
+      change regroup es [] = [] at h
       unfold nextHistory
-      cases foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m es <;>
-        simpa [preservesEmptyGroups] using h
+      rw [h]
+      cases foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m es <;> rfl
 
 private theorem CheckedTree.det {p cfg ext s out h h'} (hd : stepDet p cfg s = some (.next out))
     (ok : advance p cfg h s = some h') (next : CheckedTree p cfg ext out h') : CheckedTree p cfg ext s h := by
@@ -113,15 +115,50 @@ theorem CheckedTree.publicCall {p cfg ext fn sym gEnv args m os s}
 
 private theorem next_noAccess {p cfg env m es gs}
     (h : foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m es = none) :
-    nextHistory p cfg env m es gs = some (regroup es gs) := by unfold nextHistory; rw [h]; rfl
+    nextHistory p cfg env m es gs = some (regroup es gs) := by unfold nextHistory; rw [h]
+
+/-- The address of a named local is evaluated before its right operand.
+Both operands start with empty access lists for this assignment. -/
+theorem CheckedTree.namedAssignment {p cfg ext env bs m os k ctx fs op name b ty rhs}
+    (lookup : env.lookup name = some (b, ty))
+    (next : CheckedTree p cfg ext (.running (.expr (.eval .rval rhs (.assignRhsF op b 0 ty :: fs)) ctx [])
+      env bs m os k) (atDepth (callDepth k) [⟨[], []⟩])) :
+    Empty p cfg ext (.running (.expr (.eval .rval (.assign op (.var name) rhs) fs) ctx []) env bs m os k) := by
+  rw [Empty, ← atDepth_nil (callDepth k)]
+  apply CheckedTree.det (hd := rfl) (advanceAt (next_noAccess rfl))
+  apply CheckedTree.det (out := .running (.expr (.ret (.lval b 0 ty) (.assignLhsF op rhs :: fs)) ctx []) env bs m os k)
+    (ok := advanceAt (next_noAccess rfl))
+  · apply C99.Proof.stepDet_exprPure
+    unfold stepExprPure; simp [lookup]
+  exact CheckedTree.det rfl (advanceAt (next_noAccess rfl)) next
+
+/-- The final store is recorded after the assignment operands finish. -/
+theorem CheckedTree.finishAssignment {p cfg ext op b off ty fs r ctx env bs m os k out group}
+    (hd : stepDet p cfg (.running (.expr (.ret r (.assignRhsF op b off ty :: fs)) ctx []) env bs m os k) =
+      some (.next out)) (next : Empty p cfg ext out) :
+    CheckedTree p cfg ext (.running (.expr (.ret r (.assignRhsF op b off ty :: fs)) ctx []) env bs m os k)
+      (atDepth (callDepth k) [group]) := by
+  apply CheckedTree.det hd (h' := fun _ => []) _ next
+  rw [← atDepth_nil (callDepth k)]
+  apply advanceAt
+  unfold nextHistory
+  cases foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) p cfg env m
+    (.ret r (.assignRhsF op b off ty :: fs)) <;> rfl
+
+theorem CheckedTree.intLiteral {p cfg ext env bs m os k ctx fs v gs}
+    (next : CheckedTree p cfg ext (.running (.expr (.ret (.rval (ofIntCast .i32 v) (.int .i32)) fs) ctx [])
+      env bs m os k) (atDepth (callDepth k) gs)) :
+    CheckedTree p cfg ext (.running (.expr (.eval .rval (.lit v) fs) ctx []) env bs m os k) (atDepth (callDepth k) gs) :=
+  .det rfl (advanceAt (next_noAccess rfl)) next
 
 /-- Two integer literals contribute no events to their binary operand group.
-When their operator succeeds, the enclosing expression resumes with an empty history. -/
-theorem CheckedTree.literalBinary {p cfg ext op l r v ty ctx env bs m os k fs}
+When their operator succeeds, the enclosing operand history resumes unchanged. -/
+theorem CheckedTree.literalBinary {p cfg ext op l r v ty ctx env bs m os k fs gs}
     (result : applyBinary cfg p.tags m op (ofIntCast .i32 l) (.int .i32) (ofIntCast .i32 r) (.int .i32) = some (v, ty))
-    (next : Empty p cfg ext (.running (.expr (.ret (.rval v ty) fs) ctx []) env bs m os k)) :
-    Empty p cfg ext (.running (.expr (.eval .rval (.binary op (.lit l) (.lit r)) fs) ctx []) env bs m os k) := by
-  rw [Empty, ← atDepth_nil (callDepth k)]
+    (next : CheckedTree p cfg ext (.running (.expr (.ret (.rval v ty) fs) ctx []) env bs m os k)
+      (atDepth (callDepth k) gs)) :
+    CheckedTree p cfg ext (.running (.expr (.eval .rval (.binary op (.lit l) (.lit r)) fs) ctx []) env bs m os k)
+      (atDepth (callDepth k) gs) := by
   apply CheckedTree.det (hd := rfl) (advanceAt (next_noAccess rfl))
   apply CheckedTree.det (hd := rfl) (advanceAt (next_noAccess rfl))
   apply CheckedTree.det (hd := rfl) (advanceAt (next_noAccess rfl))
@@ -130,6 +167,6 @@ theorem CheckedTree.literalBinary {p cfg ext op l r v ty ctx env bs m os k fs}
     (ok := advanceAt (next_noAccess rfl))
   · apply C99.Proof.stepDet_exprPure
     unfold stepExprPure; simp [result]
-  · simpa [regroup, atDepth_nil] using next
+  · exact next
 
 end C99.Sem.BinarySequencing
