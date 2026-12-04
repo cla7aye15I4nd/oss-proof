@@ -265,7 +265,7 @@ private theorem stepExprPure_preserves_globalAt {prog : Prog} {cfg : PointerConf
   · split at h
     · split at h
       · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
-        rcases h with ⟨_, _, _, _, _, rfl, _⟩; exact hg
+        rcases h with ⟨_, _, _, _, _, _, _, rfl, _⟩; exact hg
       · cases h
     · cases h
   · dsimp only at h
@@ -423,7 +423,7 @@ private theorem stepDet_preserves_os_globalAt {prog : Prog} {cfg : PointerConfig
               simp only [Option.map_eq_some_iff] at hd
               rcases hd with ⟨⟨_, m', _⟩, hp, rfl⟩
               intro o' m'' h; cases h; exact ⟨hos0, stepExprPure_preserves_globalAt hgl0 hp⟩)
-            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _) ty) (.derefF .rval :: rest)) with
+            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _ _) ty) (.derefF .rval :: rest)) with
             | some res =>
               rcases res with ⟨_, m', _⟩; rw [hp, Option.some.injEq] at hd; subst hd
               intro o' m'' h; cases h; exact ⟨hos0, stepExprPure_preserves_globalAt hgl0 hp⟩
