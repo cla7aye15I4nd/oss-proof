@@ -26,7 +26,7 @@ private def aliases : List Env :=
 private def scopes := (Nghttp3.contractedFiles.zip aliases).map fun (tu, scope) =>
   (scopeTU tu scope, scope)
 
-private def decls : List (List (String × Linkage)) :=
+private def decls : List (List (String × Linkage × Bool)) :=
   reflect_linkage_decls Nghttp3.contractedFiles
 
 private theorem decls_eq : Nghttp3.contractedFiles.map tuLinkageDecls = decls := rfl

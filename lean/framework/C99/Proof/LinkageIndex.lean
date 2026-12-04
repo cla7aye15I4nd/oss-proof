@@ -50,30 +50,30 @@ private theorem filtered_contains (key : String) (xs : List String) (p : String 
   rw [Bool.eq_iff_iff, List.contains_iff_mem, List.contains_iff_mem, List.mem_filter]
   simp [h]
 
-def owners (decls : List (List (String × Linkage))) :=
+def owners (decls : List (List (String × Linkage × Bool))) :=
   decls.zipIdx.flatMap fun (ds, i) => ds.map fun (name, _) => (name, i)
 
-def externals (decls : List (List (String × Linkage))) :=
-  decls.flatten.filterMap fun (name, l) => if l == .static_ || l == .staticInline then none else some name
+def externals (decls : List (List (String × Linkage × Bool))) :=
+  decls.flatten.filterMap fun (name, l, _) => if l == .static_ || l == .staticInline then none else some name
 
 structure Tables where
   owner : Index (String × Nat)
   external : Index String
   deriving Lean.ToExpr
 
-def tables (decls : List (List (String × Linkage))) : Tables :=
+def tables (decls : List (List (String × Linkage × Bool))) : Tables :=
   ⟨build Prod.fst 5 (owners decls), build id 5 (externals decls)⟩
 
-def scope (t : Tables) (unit : List (String × Linkage)) (i : Nat) : Env :=
-  unit.filterMap fun (name, l) =>
+def scope (t : Tables) (unit : List (String × Linkage × Bool)) (i : Nat) : Env :=
+  unit.filterMap fun (name, l, object) =>
     let entries := bucket name t.owner
     let first := entries.lookup name
     if (l == .static_ || l == .staticInline) && first != entries.reverse.lookup name &&
         (first != some i || (bucket name t.external).contains name) then
-      some (name, i, .typedef s!"#{i}#{name}" .void)
+      some (name, i, .typedef s!"#{i}#{name}" (if object then .ptr .void else .void))
     else none
 
-theorem aliases (decls : List (List (String × Linkage))) :
+theorem aliases (decls : List (List (String × Linkage × Bool))) :
     fnAliasesFromDecls decls = decls.zipIdx.map fun (unit, i) => scope (tables decls) unit i := by
   rw [fnAliasesFromDecls_scan]
   congr 1
@@ -81,7 +81,7 @@ theorem aliases (decls : List (List (String × Linkage))) :
   unfold scope linkageUnitAliases
   dsimp only
   congr 1
-  funext ⟨name, l⟩
+  funext ⟨name, l, object⟩
   have first := preserves (name := Prod.fst) (filtered_lookup (α := Nat) name) 5 (owners decls)
   have last := preserves (name := Prod.fst) (obs := fun xs => xs.reverse.lookup name)
     (fun xs p h => by rw [← List.filter_reverse]; exact filtered_lookup name _ p h) 5 (owners decls)
