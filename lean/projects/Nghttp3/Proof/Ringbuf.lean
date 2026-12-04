@@ -565,8 +565,8 @@ def minUlongSpec : PCMFnSpec where
     let (a, b) := g
     ⌜rv = .int .u64 (if a.toNat < b.toNat then a else b)⌝
 
-theorem min_ulong_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
-    PCMBodyValid prog cfg ext n "nghttp3_min_unsigned_long_int"
+theorem min_ulong_body_at {sym : String} {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n sym
       ringbufTU_fn_nghttp3_min_unsigned_long_int minUlongSpec := by
   pcm_enter
   rcases _g with ⟨a, b⟩
@@ -586,6 +586,11 @@ theorem min_ulong_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n
     refine WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) ?_
     change WP prog cfg ext n (.running (.expr (.eval .rval (.var "b") []) _ _) _ _ _ _ _) _
     rb_steps
+
+theorem min_ulong_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n "nghttp3_min_unsigned_long_int"
+      ringbufTU_fn_nghttp3_min_unsigned_long_int minUlongSpec :=
+  min_ulong_body_at
 
 def ringbufLenSpec (tags : TypeEnv) : PCMFnSpec where
   paramTys := [.ptr (.const_ rbTy)]
