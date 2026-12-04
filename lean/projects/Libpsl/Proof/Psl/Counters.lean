@@ -577,7 +577,8 @@ private theorem apiCallSafe_of_countVc {prog : Prog} {gEnv : Env} {ext : ExtHand
     exact (htyped'.2 ty v) (by simpa [List.zip_map_left] using hmem)
   have hw : WPTerm prog strictPointerConfig ext
       (fun rv m' os' => countBodyPost m os args rv m' os') s0 := by
-    apply WPTerm.callState_of_vcFn (cert := signature) (fn := fn) hfn hproto hnonva herase hsc
+    refine WPTerm.callState_of_vcFn (fn := fn) (gEnv := gEnv) hfn hproto hnonva herase hsc ?_ ?_
+      hvc hlen hvt (hpre os args hrequires htyped) ?_ signature
     · right
       constructor
       · rw [hretTy]
@@ -589,10 +590,6 @@ private theorem apiCallSafe_of_countVc {prog : Prog} {gEnv : Env} {ext : ExtHand
     · intro m0 os0 args0 rv m1 m2 os' hnext hblocks hpost
       rcases hpost with ⟨bv, hrv, hframe, hos⟩
       exact ⟨bv, hrv, FramePreserved.of_blocks_eq hblocks hframe, hos⟩
-    · exact hvc
-    · exact hlen
-    · exact hvt
-    · exact hpre os args hrequires htyped
     · simpa [hname] using hcall
   refine ⟨hw.safe, ?_⟩
   intro rv m' os' hrun
