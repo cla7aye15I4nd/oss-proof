@@ -55,7 +55,7 @@ theorem castVal_canon_self {m : Mem} {ty : CTy} {sk : ScalarKind} {v : Val}
         true_and]
       rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   · subst hsk
-    rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩ <;>
+    rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩ <;>
       simp [CTy.isVoid, CTy.unqual, CTy.intKind?]
   · subst hsk
     obtain ⟨bv, rfl⟩ := hcan.int_cases
@@ -263,7 +263,7 @@ theorem SafeN.read_deref_frame {n : Nat} {b : BlockId} {pty el fty : CTy}
     exact hrd m (hS.frame_block hFb)
   refine SafeN.of_exprPure ?_ (hk (readVal_canon hske hrde))
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hske (hS.no_conflict_frame hFb hmods _ _) hrde]
+  simp [hpty, readSelection_scalar hske (hS.no_conflict_frame hFb hmods _ _) hrde]
 
 /-- Read `p->f` from an owned or frame object, also exposing `Canon sk x` for scalar fields. -/
 theorem SafeN.arrow_read_canon {n : Nat} {pty sty fty cty : CTy} {b : BlockId} {p : Val}
@@ -284,7 +284,10 @@ theorem SafeN.arrow_read_canon {n : Nat} {pty sty fty cty : CTy} {b : BlockId} {
       SafeN prog cfg ext n (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval p pty) (.arrowF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  SafeN.arrow_read hp hpty hfl (hobj.readPlace hc hty hv hmods) (hk (hobj.canon hc hv hsk))
+  SafeN.arrow_read hp hpty hfl (by
+    have hskt : scalarKind? fty = some sk := by unfold scalarKind? at *; simpa [hty] using hsk
+    rw [readSelection_scalar_root (isArray_of_scalar hskt)]
+    exact hobj.readPlace hc hty hv hmods) (hk (hobj.canon hc hv hsk))
 
 /-- Assign `*p = v` to an owned scalar slot, allowing qualifier/typedef differences between the
 lvalue type and the slot's declared type. -/
@@ -398,7 +401,7 @@ macro "c_nomods_member_auto" : tactic => `(tactic| first
 
 set_option hygiene false in
 /-- Read a struct member place (owned or frame/global), with `setFld`/`recOf` support. -/
-macro "c_cell_read_auto" : tactic => `(tactic| first
+macro "c_cell_read_auto_place" : tactic => `(tactic| first
   | exact readPlace_array (by rfl)
   | exact ObjIn.readPlace (St.sobj_in hS (by c_nth)) (by rfl) (by rfl) (by c_fld_auto) (by c_nomods_obj)
   | exact ObjIn.readPlace (FObj.objIn (by assumption) hS) (by rfl) (by rfl) (by c_fld_auto)
@@ -409,6 +412,12 @@ macro "c_cell_read_auto" : tactic => `(tactic| first
       (by c_fld_auto) (by decide) (by decide) (by rfl) (by c_nomods_obj)
   | exact ObjIn.readPlace_bf (FObj.objIn (by assumption) hS) (by with_reducible rfl) (by rfl)
       (by rfl) (by c_fld_auto) (by decide) (by decide) (by rfl) (by c_nomods_fobj))
+
+set_option hygiene false in
+macro "c_cell_read_auto" : tactic => `(tactic|
+  first
+  | exact readSelection_of_array_extent (by rfl) (by first | rfl | assumption)
+  | (try (first | rw [readSelection_scalar_root (by rfl)] | rw [readSelection_of_scalar_extent (by rfl) (by first | rfl | assumption)]); c_cell_read_auto_place))
 
 set_option hygiene false in
 /-- Prove `ModsOwned atoms mods` for frame reads. -/
@@ -460,11 +469,8 @@ macro "c_arrow_read_step" : tactic => `(tactic| first
      · rfl
      · c_nomods_member_auto
      intro _hcan_fld)
-  | (apply SafeN.arrow_read
-     · (with_reducible rfl)
-     · rfl
-     · c_field
-     · c_cell_read_auto))
+  | (refine SafeN.arrow_read (by with_reducible rfl) (by rfl) (by c_field)
+      (by c_cell_read_auto) ?_ (by first | rfl | assumption)))
 
 open Lean Elab Tactic in
 set_option hygiene false in
@@ -481,12 +487,12 @@ elab "c_struct_step" : tactic => do
     #[← `(tactic| apply SafeN.log_and_int),
       ← `(tactic| all_goals (intro hc; c_small_norm_hc))],
     #[← `(tactic| c_arrow_read_step)],
-    #[← `(tactic| apply SafeN.arrow_lval), ← `(tactic| (with_reducible rfl)),
-      ← `(tactic| rfl), ← `(tactic| c_field)],
-    #[← `(tactic| apply SafeN.member_lval0), ← `(tactic| (with_reducible rfl)),
-      ← `(tactic| c_field)],
-    #[← `(tactic| apply SafeN.member_lval), ← `(tactic| (with_reducible rfl)),
-      ← `(tactic| c_field), ← `(tactic| decide)],
+    #[← `(tactic| refine SafeN.arrow_lval (by with_reducible rfl) (by rfl) (by c_field)
+      ?_ (by first | rfl | assumption) (by first | rfl | assumption))],
+    #[← `(tactic| refine SafeN.member_lval0 (by with_reducible rfl) (by c_field)
+      ?_ (by first | rfl | assumption))],
+    #[← `(tactic| refine SafeN.member_lval (by with_reducible rfl) (by c_field) (by decide)
+      ?_ (by first | rfl | assumption))],
     #[← `(tactic| apply SafeN.member_read0), ← `(tactic| (with_reducible rfl)),
       ← `(tactic| c_field), ← `(tactic| c_cell_read_auto)],
     #[← `(tactic| apply SafeN.member_read), ← `(tactic| (with_reducible rfl)),

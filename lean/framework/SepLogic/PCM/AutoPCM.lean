@@ -572,9 +572,9 @@ theorem encodeTyped?_of_canon {ty : CTy} {sk : ScalarKind} {v : Val}
     obtain ⟨bv, rfl⟩ := hcan.int_cases
     exact ⟨Mem.encodeInt k bv, by simp [encodeScalar?]⟩
   | ptr =>
-    rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+    rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
     · exact ⟨Mem.encodeNull, rfl⟩
-    · exact ⟨Mem.encodePtr b o, rfl⟩
+    · exact ⟨Mem.encodePtr b o origin, rfl⟩
   | fn =>
     rcases hcan.fn_cases with rfl | ⟨sym, rfl⟩
     · exact ⟨Mem.encodeNull, rfl⟩
@@ -1637,7 +1637,7 @@ at arbitrary base offset `o` directly from `PointsTo prog.tags b (o + foff) q ft
 requiring ZERO knowledge of untouched sibling fields, nested aggregates, arrays, or bit-fields! -/
 theorem WP.arrow_read_pointsTo {n : Nat} {b o foff : Nat} {q : Frac} {pty sty fty ptyF : CTy}
     {fld : String} {v : Val} {sk : ScalarKind} {R : PProp} {F : Heaplet}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
     (hpty : pty.unqual = .ptr sty)
@@ -1648,9 +1648,11 @@ theorem WP.arrow_read_pointsTo {n : Nat} {b o foff : Nat} {q : Frac} {pty sty ft
     (hmods : mods.conflicts b (Int64.ofInt ((o + foff : Nat) : Int)) (sizeofTy prog.tags fty) = false)
     (hs : PCMSt m (PointsTo prog.tags b (o + foff) q ptyF v ∗ R) F)
     (hk : Canon sk v →
-      WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ) :
+      WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ)
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int))) pty) (.arrowF .rval fld :: fs))
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, fty) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
@@ -1658,12 +1660,12 @@ theorem WP.arrow_read_pointsTo {n : Nat} {b o foff : Nat} {q : Frac} {pty sty ft
     PCMSt.readVal_unqual hu hs
   refine WP.of_exprPure ?_ (hk (readVal_canon hsk hrd))
   unfold stepExprPure
-  simp only [hpty, hfl', int64_ofInt_add_nat ho, readPlace_scalar hsk hmods hrd, bind, Option.bind, pure]
+  simp only [hpty, hfl', int64_ofInt_add_nat ho, hstruct, guard_true, readSelection_scalar_of_covers (isArray_of_scalar hsk) hcover, readPlace_scalar hsk hmods hrd, bind, Option.bind, pure]
 
 /-- **Arbitrary-Offset Field Read (`p->fld`) from `PointsToRW`**! -/
 theorem WP.arrow_read_pointsToRW {n : Nat} {b o foff : Nat} {pty sty fty ptyF : CTy}
     {fld : String} {v : Val} {sk : ScalarKind} {R : PProp} {F : Heaplet}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
     (hpty : pty.unqual = .ptr sty)
@@ -1674,9 +1676,11 @@ theorem WP.arrow_read_pointsToRW {n : Nat} {b o foff : Nat} {pty sty fty ptyF : 
     (hmods : mods.conflicts b (Int64.ofInt ((o + foff : Nat) : Int)) (sizeofTy prog.tags fty) = false)
     (hs : PCMSt m (PointsToRW prog.tags b (o + foff) ptyF v ∗ R) F)
     (hk : Canon sk v →
-      WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ) :
+      WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ)
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int))) pty) (.arrowF .rval fld :: fs))
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, fty) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
@@ -1684,11 +1688,11 @@ theorem WP.arrow_read_pointsToRW {n : Nat} {b o foff : Nat} {pty sty fty ptyF : 
     PCMSt.readPointsToRW hu hs
   refine WP.of_exprPure ?_ (hk (readVal_canon hsk hrd))
   unfold stepExprPure
-  simp only [hpty, hfl', int64_ofInt_add_nat ho, readPlace_scalar hsk hmods hrd, bind, Option.bind, pure]
+  simp only [hpty, hfl', int64_ofInt_add_nat ho, hstruct, guard_true, readSelection_scalar_of_covers (isArray_of_scalar hsk) hcover, readPlace_scalar hsk hmods hrd, bind, Option.bind, pure]
 
 /-- **Arbitrary-Offset Field Lvalue (`p->fld` as lvalue for assignment)**: computes the exact
 field lvalue `(b, Int64.ofInt (o + foff), fty)` without touching any untouched sibling fields! -/
-theorem WP.arrow_lval {n : Nat} {b o foff : Nat} {pty sty fty : CTy} {fld : String}
+theorem WP.arrow_lval {n : Nat} {b o foff : Nat} {pty sty fty : CTy} {fld : String} {parent origin : Option PtrOrigin}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
@@ -1696,22 +1700,25 @@ theorem WP.arrow_lval {n : Nat} {b o foff : Nat} {pty sty fty : CTy} {fld : Stri
     (hfl : fieldLayout? prog.tags sty.unqual fld = some (foff, fty))
     (ho : o < ptrDiffLimit)
     (hk : WP prog cfg ext n
-      (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty) fs) ctx mods)
-        env blks m os k) Φ) :
+      (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty origin) fs) ctx mods)
+        env blks m os k) Φ)
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt ((o + foff : Nat) : Int))
+      fty parent (some fld) = some origin := by rfl)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int))) pty) (.arrowF .lval fld :: fs))
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .lval fld :: fs))
         ctx mods) env blks m os k) Φ := by
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, fty) := by
     rw [← fieldLayout?_unqual_eq]; exact hfl
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hfl', int64_ofInt_add_nat ho, readPlace, bind, Option.bind, pure]
+  simp only [hpty, hstruct, guard_true, hfl', int64_ofInt_add_nat ho, readSelection_lval_of_selection hsel, bind, Option.bind, pure]
 
 /-- **Arbitrary-Offset Pointer Deref Read (`*p`)**: reads `*p` at arbitrary offset `o` directly
 from `PointsTo prog.tags b o q ty v`! -/
 theorem WP.deref_read_pointsTo {n : Nat} {b o : Nat} {q : Frac} {pty el ty : CTy}
     {v : Val} {sk : ScalarKind} {R : PProp} {F : Heaplet}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
     (hpty : pty.unqual = .ptr el)
@@ -1720,20 +1727,21 @@ theorem WP.deref_read_pointsTo {n : Nat} {b o : Nat} {q : Frac} {pty el ty : CTy
     (hmods : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags el) = false)
     (hs : PCMSt m (PointsTo prog.tags b o q ty v ∗ R) F)
     (hk : Canon sk v →
-      WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k) Φ) :
+      WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k) Φ)
+    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by rfl) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int))) pty) (.derefF .rval :: fs))
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.derefF .rval :: fs))
         ctx mods) env blks m os k) Φ := by
   have hrd : Sem.readVal prog.tags m b (Int64.ofInt (o : Int)) el = some v :=
     PCMSt.readVal_unqual hu hs
   refine WP.of_exprPure ?_ (hk (readVal_canon hsk hrd))
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hsk hmods hrd]
+  simp [hpty, readSelection_scalar_of_covers (isArray_of_scalar hsk) hcover, readPlace_scalar hsk hmods hrd]
 
 /-- **Arbitrary-Offset Pointer Deref Read (`*p`) from `PointsToRW`**! -/
 theorem WP.deref_read_pointsToRW {n : Nat} {b o : Nat} {pty el ty : CTy}
     {v : Val} {sk : ScalarKind} {R : PProp} {F : Heaplet}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
     (hpty : pty.unqual = .ptr el)
@@ -1742,30 +1750,32 @@ theorem WP.deref_read_pointsToRW {n : Nat} {b o : Nat} {pty el ty : CTy}
     (hmods : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags el) = false)
     (hs : PCMSt m (PointsToRW prog.tags b o ty v ∗ R) F)
     (hk : Canon sk v →
-      WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k) Φ) :
+      WP prog cfg ext n (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k) Φ)
+    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by rfl) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int))) pty) (.derefF .rval :: fs))
+      (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.derefF .rval :: fs))
         ctx mods) env blks m os k) Φ := by
   have hrd : Sem.readVal prog.tags m b (Int64.ofInt (o : Int)) el = some v :=
     PCMSt.readPointsToRW hu hs
   refine WP.of_exprPure ?_ (hk (readVal_canon hsk hrd))
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hsk hmods hrd]
+  simp [hpty, readSelection_scalar_of_covers (isArray_of_scalar hsk) hcover, readPlace_scalar hsk hmods hrd]
 
 /-- **Arbitrary-Offset Pointer Deref Lvalue (`*p` as lvalue for assignment)**. -/
 theorem WP.deref_lval {n : Nat} {b : BlockId} {off : Int64} {pty el : CTy}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     {Φ : Val → Mem → OSState → Prop}
     (hpty : pty.unqual = .ptr el)
     (hk : WP prog cfg ext n
-      (.running (.expr (.ret (.lval b off el) fs) ctx mods) env blks m os k) Φ) :
+      (.running (.expr (.ret (.lval b off el parent) fs) ctx mods) env blks m os k) Φ)
+    (hcover : PtrOrigin.covers parent (off).toInt (sizeofTy prog.tags el) = true := by rfl) :
     WP prog cfg ext n
-      (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .lval :: fs)) ctx mods)
+      (.running (.expr (.ret (.rval (.ptr b off parent) pty) (.derefF .lval :: fs)) ctx mods)
         env blks m os k) Φ := by
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp [hpty, readPlace]
+  simp [hpty, readSelection_lval_of_covers hcover]
 
 /-- **Arbitrary-Offset Write (`*p = v`, `p->f = v`, `g = v`)** via `PointsToRW`:
 updates ONLY `[o, o + sizeof lty)` while framing all untouched sibling fields/blocks! -/
@@ -2001,7 +2011,7 @@ theorem WP.localDecl_init_pcm {n : Nat} {d : VarDecl} {rest : List VarDecl}
       | some k =>
         simp only [hik] at hcast ⊢
         cases v with
-        | ptr b off =>
+        | ptr b off origin =>
           dsimp only at hcast ⊢
           cases ha : m.addrOf b off with
           | none => rw [ha] at hcast; cases hcast
@@ -2297,12 +2307,12 @@ theorem WP.branch_ptr {n : Nat} {v : Val} {vty : CTy}
     {m : Mem} {os : OSState} {k : Cont} {Φ : Val → Mem → OSState → Prop}
     (hcan : Canon .ptr v)
     (hnull : v = .null → WP prog cfg ext n (.running (.stmt f) env blks m os k) Φ)
-    (hptr : ∀ b o, v = .ptr b o → WP prog cfg ext n (.running (.stmt t) env blks m os k) Φ) :
+    (hptr : ∀ b o origin, v = .ptr b o origin → WP prog cfg ext n (.running (.stmt t) env blks m os k) Φ) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval v vty) []) (.branch t f) mods) env blks m os k) Φ := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact WP.of_det (by unfold stepDet; simp [isTruthy]) (hnull rfl)
-  · exact WP.of_det (by unfold stepDet; simp [isTruthy]) (hptr b o rfl)
+  · exact WP.of_det (by unfold stepDet; simp [isTruthy]) (hptr b o origin rfl)
 
 /-- Symbolic unary `!p` on a canonical pointer value. -/
 theorem WP.logNot_ptr {n : Nat} {v : Val} {vty : CTy}
@@ -2312,13 +2322,13 @@ theorem WP.logNot_ptr {n : Nat} {v : Val} {vty : CTy}
     (hcan : Canon .ptr v)
     (hnull : v = .null → WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k) Φ)
-    (hptr : ∀ b o, v = .ptr b o → WP prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k) Φ) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval v vty) (.unaryF .logNot :: fs)) ctx mods) env blks m os k) Φ := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact WP.of_exprPure (by unfold stepExprPure; simp [evalUnary, isTruthy]) (hnull rfl)
-  · exact WP.of_exprPure (by unfold stepExprPure; simp [evalUnary, isTruthy]) (hptr b o rfl)
+  · exact WP.of_exprPure (by unfold stepExprPure; simp [evalUnary, isTruthy]) (hptr b o origin rfl)
 
 /-- Pointer subtraction of two pointers into the SAME live block `b` at arbitrary in-bounds
 offsets `o1`, `o2` (e.g. `nghttp3_buf_left`, `nghttp3_buf_len`, `nghttp3_buf_cap`, `nghttp3_buf_offset`!). -/
@@ -2361,7 +2371,7 @@ theorem WP.ptr_sub_same_block {n : Nat} {b : BlockId} {o1 o2 : Nat} {bm : BlockM
   have hcond : (decide ((0 : Int) ≤ (o1 : Int)) && decide ((o1 : Int) ≤ (blk.size : Int)) &&
       decide ((0 : Int) ≤ (o2 : Int)) && decide ((o2 : Int) ≤ (blk.size : Int))) = true := by
     simp [hlo1, hlo2]
-  simp only [hcond, guard_true, Option.map_some]
+  simp only [hcond, guard_true]
   rfl
 
 /-- Safe `evalPtrAdd` on an in-bounds pointer `(b, o)` + `idx` with `BlockInfo b bm`. -/
@@ -2384,7 +2394,7 @@ theorem evalPtrAdd_byte {m : Mem} {b o idx : Nat} {bm : BlockMeta} {el : CTy}
     cases cfg.allowAddZeroAny
     · simp only [Bool.false_eq_true, ↓reduceIte, hblk, int64_ofInt_nat_toInt ho, hmax1,
         Int.zero_mul, Int.add_zero]
-      simp [hle]
+      simp [hle, PtrOrigin.covers]
     · simp
   · have hne : ((idx : Int) == 0) = false := by
       simp [BEq.beq]; omega
@@ -2394,7 +2404,7 @@ theorem evalPtrAdd_byte {m : Mem} {b o idx : Nat} {bm : BlockMeta} {el : CTy}
     have hcond : (decide ((0 : Int) ≤ ((o + idx : Nat) : Int)) &&
         decide (((o + idx : Nat) : Int) ≤ (blk.size : Int))) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
-    simp only [bind, Option.bind, hcast, hcond, guard_true]; rfl
+    simp only [bind, Option.bind, hcast, hcond, PtrOrigin.covers]; rfl
 
 /-- Safe direct `WP.call_direct` wrapper when callee `f` has `PCMFnValid` and `fnProtos`. -/
 theorem WP.call_direct_pcm {n : Nat} {f : String} {S : PCMFnSpec} {fnTy : CTy}
@@ -2903,7 +2913,7 @@ theorem WP.cmp_ptr_null {n : Nat} {op : BinOp} {p : Val} {t1 t2 : CTy}
     (hnull : p = .null → WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 (if op == .eq then 1 else 0)) (.int .i32)) fs)
         ctx mods) env blks m os k) Φ)
-    (hptr : ∀ b off, p = .ptr b off → WP prog cfg ext n
+    (hptr : ∀ b off origin, p = .ptr b off origin → WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 (if op == .eq then 0 else 1)) (.int .i32)) fs)
         ctx mods) env blks m os k) Φ) :
     WP prog cfg ext n
@@ -2914,10 +2924,10 @@ theorem WP.cmp_ptr_null {n : Nat} {op : BinOp} {p : Val} {t1 t2 : CTy}
     rcases hop with rfl | rfl
     · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (hnull rfl)
     · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (hnull rfl)
-  | ptr b off =>
+  | ptr b off origin =>
     rcases hop with rfl | rfl
-    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (hptr b off rfl)
-    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (hptr b off rfl)
+    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (hptr b off origin rfl)
+    · exact WP.of_exprPure (by unfold stepExprPure applyBinary evalPtrCmp; simp [ht1, ht2]) (hptr b off origin rfl)
   | _ => simp [Canon] at hcan
 
 /-- Ternary conditional `p ? t : f` on a canonical pointer (`Canon .ptr p`). -/
@@ -2928,13 +2938,13 @@ theorem WP.cond_ptr {n : Nat} {p : Val} {ty : CTy} {t f : CExpr}
     (hcan : Canon .ptr p)
     (hnull : p = .null → WP prog cfg ext n
       (.running (.expr (.eval .rval f fs) ctx []) env blks m os k) Φ)
-    (hptr : ∀ b off, p = .ptr b off → WP prog cfg ext n
+    (hptr : ∀ b off origin, p = .ptr b off origin → WP prog cfg ext n
       (.running (.expr (.eval .rval t fs) ctx []) env blks m os k) Φ) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval p ty) (.condF t f :: fs)) ctx mods) env blks m os k) Φ := by
   cases p with
   | null => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hnull rfl)
-  | ptr b off => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hptr b off rfl)
+  | ptr b off origin => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hptr b off origin rfl)
   | _ => simp [Canon] at hcan
 
 /-- Short-circuit `p && r` on a canonical pointer (`Canon .ptr p`). -/
@@ -2945,13 +2955,13 @@ theorem WP.logAnd_ptr {n : Nat} {p : Val} {ty : CTy} {r : CExpr}
     (hcan : Canon .ptr p)
     (hnull : p = .null → WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k) Φ)
-    (hptr : ∀ b off, p = .ptr b off → WP prog cfg ext n
+    (hptr : ∀ b off origin, p = .ptr b off origin → WP prog cfg ext n
       (.running (.expr (.eval .rval r (.logAndEndF :: fs)) ctx []) env blks m os k) Φ) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval p ty) (.logAndF r :: fs)) ctx mods) env blks m os k) Φ := by
   cases p with
   | null => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hnull rfl)
-  | ptr b off => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hptr b off rfl)
+  | ptr b off origin => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hptr b off origin rfl)
   | _ => simp [Canon] at hcan
 
 /-- Short-circuit `p || r` on a canonical pointer (`Canon .ptr p`). -/
@@ -2962,13 +2972,13 @@ theorem WP.logOr_ptr {n : Nat} {p : Val} {ty : CTy} {r : CExpr}
     (hcan : Canon .ptr p)
     (hnull : p = .null → WP prog cfg ext n
       (.running (.expr (.eval .rval r (.logOrEndF :: fs)) ctx []) env blks m os k) Φ)
-    (hptr : ∀ b off, p = .ptr b off → WP prog cfg ext n
+    (hptr : ∀ b off origin, p = .ptr b off origin → WP prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k) Φ) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval p ty) (.logOrF r :: fs)) ctx mods) env blks m os k) Φ := by
   cases p with
   | null => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hnull rfl)
-  | ptr b off => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hptr b off rfl)
+  | ptr b off origin => exact WP.of_exprPure (by unfold stepExprPure isTruthy; rfl) (hptr b off origin rfl)
   | _ => simp [Canon] at hcan
 
 /-- Unary logical negation `!x` on any integer value. -/
@@ -3042,7 +3052,7 @@ theorem WP.index_read_u8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : Frac} {bs
     simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, Option.map_some]
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, valAsInt?, hidx, hadd, hrp, bind, Option.bind, pure]
+  simp only [hpty, valAsInt?, hidx, hadd, readSelection_scalar_root (ty := el) (by simp [CTy.isArray, hel]), hrp, bind, Option.bind, pure]
 
 /-- Arbitrary-offset `buf[i]` read of an `i8` byte from `BlockInfo b bm ∗ BytesAt b o q bs`. -/
 theorem WP.index_read_i8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : Frac} {bs : List UInt8}
@@ -3084,7 +3094,7 @@ theorem WP.index_read_i8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : Frac} {bs
     simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, Option.map_some]
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, valAsInt?, hidx, hadd, hrp, bind, Option.bind, pure]
+  simp only [hpty, valAsInt?, hidx, hadd, readSelection_scalar_root (ty := el) (by simp [CTy.isArray, hel]), hrp, bind, Option.bind, pure]
 
 /-- Arbitrary-offset lvalue `buf[i]` on any 1-byte pointer into a live block. -/
 theorem WP.index_lval_byte {n : Nat} {b o i : Nat} {bm : BlockMeta}
@@ -3107,7 +3117,7 @@ theorem WP.index_lval_byte {n : Nat} {b o i : Nat} {bm : BlockMeta}
   have hadd := evalPtrAdd_byte (prog := prog) (cfg := cfg) (o := o) (idx := i) hszEl hbound hlive
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, valAsInt?, hidx, hadd, readPlace, bind, Option.bind, pure]
+  simp only [hpty, valAsInt?, hidx, hadd, readSelection_lval_of_covers (parent := none) rfl, bind, Option.bind, pure]
 
 /-- Arbitrary-offset `u8` write into the head of `Uninit b o (k + 1)` via `assignRhsF .eq`. -/
 theorem WP.assign_u8_uninit_head {n : Nat} {b o k : Nat} {bm : BlockMeta} {rty : CTy}
@@ -3487,7 +3497,7 @@ theorem WP.index_read_pointsTo {n : Nat} {b o idx sz : Nat} {q : Frac} {pty el t
       cases cfg.allowAddZeroAny
       · simp only [Bool.false_eq_true, ↓reduceIte, hblk, int64_ofInt_nat_toInt hoLt, hmaxSz,
           Int.zero_mul, Int.add_zero]
-        simp [hle]
+        simp [hle, PtrOrigin.covers]
       · simp
     · have hne : ((idx : Int) == 0) = false := by simp [BEq.beq]; omega
       simp only [hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hblk,
@@ -3497,12 +3507,12 @@ theorem WP.index_read_pointsTo {n : Nat} {b o idx sz : Nat} {q : Frac} {pty el t
       have hcond : (decide ((0 : Int) ≤ ((o + idx * sz : Nat) : Int)) &&
           decide (((o + idx * sz : Nat) : Int) ≤ (blk.size : Int))) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
-      simp only [bind, Option.bind, hcast, hcond, guard_true]; rfl
+      simp only [bind, Option.bind, hcast, hcond, PtrOrigin.covers]; rfl
   have hrd : Sem.readVal prog.tags m b (Int64.ofInt ((o + idx * sz : Nat) : Int)) el = some v :=
     PCMSt.readVal_unqual hu hs
   refine WP.of_exprPure ?_ (hk (readVal_canon hsk hrd))
   unfold stepExprPure
-  simp only [hpty, valAsInt?, hidx, hadd, readPlace_scalar hsk hnomod hrd, bind, Option.bind, pure]
+  simp only [hpty, valAsInt?, hidx, hadd, readSelection_scalar hsk hnomod hrd, bind, Option.bind, pure]
 
 /-- Constant-index `p[k]` read from `PointsToRW`. -/
 theorem WP.index_read_pointsToRW {n : Nat} {b o idx sz : Nat} {pty el ty ity : CTy}
@@ -3650,7 +3660,7 @@ theorem WP.deref_read_bytesAt_i8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : F
     simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, Option.map_some]
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hrp, bind, Option.bind, pure]
+  simp only [hpty, readSelection_scalar_root (ty := el) (by simp [CTy.isArray, hel]), hrp, bind, Option.bind, pure]
 
 /-- Pointer-deref read `*p` of a `u8` byte at offset `o + k` inside `BlockInfo b bm ∗ BytesAt b o q bs`. -/
 theorem WP.deref_read_bytesAt_u8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : Frac} {bs : List UInt8}
@@ -3686,7 +3696,7 @@ theorem WP.deref_read_bytesAt_u8 {n : Nat} {b o i : Nat} {bm : BlockMeta} {q : F
     simp only [hnomod, Bool.not_false, guard_true, hread, bind, Option.bind, Option.map_some]
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hrp, bind, Option.bind, pure]
+  simp only [hpty, readSelection_scalar_root (ty := el) (by simp [CTy.isArray, hel]), hrp, bind, Option.bind, pure]
 
 /-- Clean `p++` / `++p` on a 1-byte pointer `StackSlot` holding `.ptr b (Int64.ofInt o)`. -/
 theorem WP.incDec_ptr_byte {n : Nat} {op : IncDecOp} {bSlot b o : Nat} {bm : BlockMeta} {lty el : CTy}
@@ -4414,7 +4424,7 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
             | (refine SepLogic.PCM.WP.branch_int ?_ ?_ <;>
                (intro _hbr; try (exfalso; first | exact _hbr rfl | exact absurd _hbr (by decide))))
             | (refine SepLogic.PCM.WP.branch_ptr (by assumption) ?_ ?_ <;>
-               first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
+               first | (intro _bp _op _origin _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
         else if ctx.isAppOf ``C99.Sem.ExprCtx.whileCond then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (
             refine SepLogic.PCM.WP.whileCond_int ?_ ?_ <;>
@@ -4500,12 +4510,12 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
                try dsimp only [Machine.IntKind.promote, Machine.IntKind.signed])
             | (refine SepLogic.PCM.WP.unary_plus_int ?_)
             | (refine SepLogic.PCM.WP.logNot_ptr (by assumption) ?_ ?_ <;>
-               first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))
+               first | (intro _bp _op _origin _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))
             | (refine SepLogic.PCM.WP.of_exprPure (by unfold C99.Sem.stepExprPure; simp [C99.Sem.evalUnary, C99.Sem.isTruthy]) ?_)))
         else if f.isAppOf ``C99.Sem.ExprFrame.binRhsF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.cmp_ptr_null rfl rfl (by assumption) (by decide) ?_ ?_ <;>
-               first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))
+               first | (intro _bp _op _origin _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))
             | (refine SepLogic.PCM.WP.ptr_sub_liveBlock rfl rfl
                  (by first | rfl | exact C99.Logic.sizeofTy_scalar _ (rfl : C99.Logic.scalarKind? _ = some (.int .u8))
                            | exact C99.Logic.sizeofTy_scalar _ (rfl : C99.Logic.scalarKind? _ = some (.int .i8)))
@@ -4520,19 +4530,19 @@ elab "pcm_step" : tactic => Lean.Elab.Tactic.withMainContext do
             | (refine SepLogic.PCM.WP.cond_int ?_ ?_ <;>
                (intro _hcond; try (exfalso; first | exact _hcond rfl | exact absurd _hcond (by decide))))
             | (refine SepLogic.PCM.WP.cond_ptr (by assumption) ?_ ?_ <;>
-               first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
+               first | (intro _bp _op _origin _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
         else if f.isAppOf ``C99.Sem.ExprFrame.logAndF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.logAnd_int ?_ ?_ <;>
                (intro _hand; try (exfalso; first | exact _hand rfl | exact absurd _hand (by decide))))
             | (refine SepLogic.PCM.WP.logAnd_ptr (by assumption) ?_ ?_ <;>
-               first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
+               first | (intro _bp _op _origin _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
         else if f.isAppOf ``C99.Sem.ExprFrame.logOrF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| first
             | (refine SepLogic.PCM.WP.logOr_int ?_ ?_ <;>
                (intro _hor; try (exfalso; first | exact _hor rfl | exact absurd _hor (by decide))))
             | (refine SepLogic.PCM.WP.logOr_ptr (by assumption) ?_ ?_ <;>
-               first | (intro _bp _op _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
+               first | (intro _bp _op _origin _hptr; try subst _hptr) | (intro _hnull; try subst _hnull))))
         else if f.isAppOf ``C99.Sem.ExprFrame.logAndEndF then
           Lean.Elab.Tactic.evalTactic (← `(tactic| (
             refine SepLogic.PCM.WP.logAndEnd_int ?_ ?_ <;>

@@ -283,7 +283,7 @@ macro "c_fld" : tactic => `(tactic| first | rfl | assumption)
 set_option hygiene false in
 /-- Read the place of a member: a scalar cell or a bit-field, of an owned object or of an
 object of the frame. -/
-macro "c_cell_read" : tactic => `(tactic| first
+macro "c_cell_read_place" : tactic => `(tactic| first
   | exact readPlace_array (by rfl)
   | exact ObjIn.readPlace (St.sobj_in hS (by c_nth)) (by rfl) (by rfl) (by c_fld) (by c_nomods_obj)
   | exact ObjIn.readPlace (FObj.objIn (by assumption) hS) (by rfl) (by rfl) (by c_fld)
@@ -292,6 +292,12 @@ macro "c_cell_read" : tactic => `(tactic| first
       (by c_fld) (by decide) (by decide) (by rfl) (by c_nomods_obj)
   | exact ObjIn.readPlace_bf (FObj.objIn (by assumption) hS) (by with_reducible rfl) (by rfl)
       (by rfl) (by c_fld) (by decide) (by decide) (by rfl) (by c_nomods_fobj))
+
+set_option hygiene false in
+macro "c_cell_read" : tactic => `(tactic|
+  first
+  | exact readSelection_of_array_extent (by rfl) (by first | rfl | assumption)
+  | (try (first | rw [readSelection_scalar_root (by rfl)] | rw [readSelection_of_scalar_extent (by rfl) (by first | rfl | assumption)]); c_cell_read_place))
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `fieldLayout? tags sty f = some _` from a hypothesis `HasLayout tags sty0 L`
@@ -397,10 +403,10 @@ macro "c_step_core" : tactic => `(tactic| first
   | (apply SafeN.arr_assign (hS := hS); c_nth; rfl; rfl; rfl; c_nomods_arr; c_side; c_side; rfl; (first | exact castVal_int_self_eq rfl _ | rfl);
      clear hS; intro _ hS)
   | (apply SafeN.arr_index_read (hS := hS); c_nth; rfl; rfl; rfl; (first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨rfl, rfl⟩); rfl; c_side; c_side; rfl; rfl)
-  | (apply SafeN.arrow_read; (with_reducible rfl); rfl; c_field; c_cell_read)
-  | (apply SafeN.arrow_lval; (with_reducible rfl); rfl; c_field)
-  | (apply SafeN.member_lval0; (with_reducible rfl); c_field)
-  | (apply SafeN.member_lval; (with_reducible rfl); c_field; decide)
+  | (refine SafeN.arrow_read (by with_reducible rfl) (by rfl) (by c_field) (by c_cell_read) ?_ (by first | rfl | assumption))
+  | (refine SafeN.arrow_lval (by with_reducible rfl) (by rfl) (by c_field) ?_ (by first | rfl | assumption) (by first | rfl | assumption))
+  | (refine SafeN.member_lval0 (by with_reducible rfl) (by c_field) ?_ (by first | rfl | assumption))
+  | (refine SafeN.member_lval (by with_reducible rfl) (by c_field) (by decide) ?_ (by first | rfl | assumption))
   | (apply SafeN.member_read0; (with_reducible rfl); c_field; c_cell_read)
   | (apply SafeN.member_read; (with_reducible rfl); c_field; decide; c_cell_read)
   | (apply SafeN.cell_deref; (with_reducible rfl); rfl; c_cell_read)
