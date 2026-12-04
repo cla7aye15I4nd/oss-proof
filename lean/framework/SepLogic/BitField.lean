@@ -33,6 +33,69 @@ theorem sizeofTy_bitField (tags : TypeEnv) (base : CTy) (w sh : Nat) :
     sizeofTy tags (.bitField base w sh) = (sh + w + 7) / 8 := by
   simp [sizeofTy, sizeofAux]
 
+private theorem alignUp_pos {o : Nat} (ho : 0 < o) (a : Nat) : 0 < alignUp o a := by
+  unfold alignUp
+  split
+  · exact ho
+  · next h => exact Nat.mul_pos (Nat.div_pos (by omega) (by omega)) (by omega)
+
+private theorem memberBit_pos {o : Nat} (ho : 0 < o) (s a : Nat) (width : Option Nat) :
+    0 < memberBit o s a width := by
+  have h := Nat.mul_pos (by decide : 0 < 8) (alignUp_pos (o := (o+7)/8) (by omega) a)
+  cases width with
+  | none => exact h
+  | some w => cases w with
+    | zero => exact h
+    | succ w => dsimp only [memberBit]; split <;> assumption
+
+private theorem sizeofStructFields_bitField (env : TypeEnv) (depth : Nat) :
+    ∀ (fields : List (String × CTy)) (bo a : Nat),
+    0 < bo ∨ (∃ f ∈ fields, 0 < f.2.bitWidth?.getD 0) → 0 < sizeofStructFields env depth bo a fields
+  | [], bo, a, h => by
+    have : 0 < bo := by simpa using h
+    rw [sizeofStructFields]
+    exact alignUp_pos (o := (bo + 7) / 8) (by omega) a
+  | (name, ty) :: tail, bo, a, h => by
+    rw [sizeofStructFields]
+    apply sizeofStructFields_bitField env depth tail
+    rcases h with hb | ⟨f, hf, hw⟩
+    · left
+      have := memberBit_pos hb (if ty.bitWidth?.isSome then max 1 (alignofAux env depth ty) else sizeofAux env depth ty)
+        (max 1 (alignofAux env depth ty)) ty.bitWidth?
+      omega
+    · rcases List.mem_cons.mp hf with rfl | ht
+      · left
+        cases he : ty.bitWidth? <;> simp_all [Option.getD]
+        omega
+      · exact Or.inr ⟨f, ht, hw⟩
+
+private theorem findStructField_width (env : TypeEnv) (target : String) (base : CTy) (w sh off : Nat)
+    (hw : 0 < w) : ∀ (fields : List (String × CTy)) bo,
+    findStructField env bo target fields = some (off, .bitField base w sh) →
+    ∃ f ∈ fields, 0 < f.2.bitWidth?.getD 0
+  | [], _, h => by cases h
+  | (name, ty) :: tail, bo, h => by
+    unfold findStructField at h
+    dsimp only at h
+    split at h
+    · have ht := (Prod.mk.inj (Option.some.inj h)).2
+      refine ⟨(name, ty), List.mem_cons_self, ?_⟩
+      cases ty <;> cases ht
+      exact hw
+    · obtain ⟨f, hf, hpos⟩ := findStructField_width env target base w sh off hw tail _ h
+      exact ⟨f, List.mem_cons_of_mem _ hf, hpos⟩
+
+/-- A named, positive-width bit-field forces its containing structure to occupy at least one byte. -/
+theorem sizeof_struct_pos_of_bitField {env : TypeEnv} {tag name : String} {off w sh : Nat} {base : CTy}
+    (h : fieldLayout? env (.structTy tag) name = some (off, .bitField base w sh)) (hw : 0 < w) :
+    0 < sizeofTy env (.structTy tag) := by
+  cases he : env.lookup tag with
+  | none => simp [fieldLayout?, CTy.unqual, he] at h
+  | some td =>
+    cases td <;> simp [fieldLayout?, CTy.unqual, he] at h
+    rw [sizeofTy, sizeofAux, he]
+    exact sizeofStructFields_bitField env _ _ _ _ (.inr (findStructField_width env name base w sh off hw _ _ h))
+
 /-! ## One byte of memory -/
 
 /-- An `unsigned char` object that reads as `x` is one concrete byte. -/
