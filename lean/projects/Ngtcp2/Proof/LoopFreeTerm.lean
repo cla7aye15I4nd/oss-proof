@@ -767,9 +767,9 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
           cases hty : pty.unqual with
           | ptr el =>
             simp only [hty] at h; cases p with
-            | ptr b off =>
+            | ptr b off origin =>
               simp only at h
-              cases hr : readPlace prog.tags m mods w b off el with
+              cases hr : readSelection prog.tags m mods w rest b off el origin none with
               | none => simp [hr] at h
               | some r => simp only [hr, Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
             | _ => simp at h
@@ -816,9 +816,9 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
               | some q =>
                 simp only [ha] at h
                 cases q with
-                | ptr b off =>
+                | ptr b off origin =>
                   simp only at h
-                  cases hr : readPlace prog.tags m mods w b off el with
+                  cases hr : readSelection prog.tags m mods w rest b off el origin none with
                   | none => simp [hr] at h
                   | some r => simp only [hr, Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
                 | _ => simp at h
@@ -827,13 +827,13 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
       | memberF w fld =>
         simp only [esOk, framesOk, frameOk, Bool.and_eq_true] at hes
         cases rv with
-        | lval b off ty =>
+        | lval b off ty origin =>
           simp only [stepExprPure, bind, Option.bind, pure, Pure.pure] at h
           cases hf : fieldLayout? prog.tags ty fld with
           | none => simp [hf] at h
           | some fl =>
             simp only [hf] at h
-            cases hr : readPlace prog.tags m mods w b (off + Int64.ofInt fl.1) fl.2 with
+            cases hr : readSelection prog.tags m mods w rest b (off + Int64.ofInt fl.1) fl.2 origin (some fld) with
             | none => simp [hr] at h
             | some r => simp [hr] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
         | _ => simp [stepExprPure] at h
@@ -846,15 +846,17 @@ private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : Str
           | ptr sty =>
             simp only [hty] at h
             cases p with
-            | ptr b off =>
-              simp only at h
-              cases hf : fieldLayout? prog.tags sty fld with
-              | none => simp [hf] at h
-              | some fl =>
-                simp only [hf] at h
-                cases hr : readPlace prog.tags m mods w b (off + Int64.ofInt fl.1) fl.2 with
-                | none => simp [hr] at h
-                | some r => simp [hr] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
+            | ptr b off origin =>
+              by_cases hcover : PtrOrigin.covers origin off.toInt (sizeofTy prog.tags sty) = true
+              · simp only [hcover, C99.Proof.guard_true] at h
+                cases hf : fieldLayout? prog.tags sty fld with
+                | none => simp [hf] at h
+                | some fl =>
+                  simp only [hf] at h
+                  cases hr : readSelection prog.tags m mods w rest b (off + Int64.ofInt fl.1) fl.2 origin (some fld) with
+                  | none => simp [hr] at h
+                  | some r => simp [hr] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp only [esWt, framesWt, frameWt]; omega, esOk_ret_cons hes.2⟩
+              · simp [hcover, guard] at h
             | _ => simp at h
           | _ => simp [hty] at h
         | _ => simp [stepExprPure] at h
@@ -1280,11 +1282,11 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
               | lval _ _ _ | structVal _ _ => exact stepPure rfl
               | rval v pty =>
                 cases v with
-                | ptr b off =>
-                  cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) with
+                | ptr b off origin =>
+                  cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) with
                   | some r =>
                     rcases r with ⟨es', m', mods'⟩
-                    have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k) =
+                    have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k) =
                         some (.next (.running (.expr es' ctx mods') env blks m' os k)) := by
                       unfold stepDet; simp [hsp]
                     have hstep := Step.det (ext := ext) hd
@@ -1293,20 +1295,20 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
                     obtain ⟨sEnd, hex, hst⟩ := ih _ _ _ _ _ _ hwt' ⟨hes', hok.2⟩ henv hfc (safe_after_star hsafe (.tail (.refl _) hstep))
                     exact ⟨sEnd, hex, star_trans (.tail (.refl _) hstep) hst⟩
                   | none =>
-                    cases hu : undefUIntDeref? cfg prog.tags m mods b off pty with
+                    cases hu : undefUIntDeref? cfg prog.tags m mods b off pty origin with
                     | none =>
-                      have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k) = none := by
+                      have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k) = none := by
                         unfold stepDet; simp [hsp, hu]
                       exact False.elim (hsafe .ub (.tail (.refl _) (.det_ub hd)) rfl)
                     | some pair =>
-                      have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k) =
+                      have hd : stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k) =
                           some (.readUndefInt pair.1 pair.2 rest ctx mods env blks m os k) := by
                         unfold stepDet; simp [hsp, hu]
                       have hrest : framesOk ok rest = true := by
                         have h1 : framesOk ok (.derefF .rval :: rest) = true := hok.1
                         simp only [framesOk, frameOk, Bool.true_and] at h1; exact h1
                       have hstep : Step prog cfg ext
-                          (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k)
+                          (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) ctx mods) env blks m os k)
                           (.running (.expr (.ret (.rval (.int pair.1 0) pair.2) rest) ctx mods) env blks m os k) :=
                         Step.readUndefInt hd 0
                       have hwt' : ctrlWt (.expr (.ret (.rval (.int pair.1 0) pair.2) rest) ctx mods) + contWt k ≤ N := by
