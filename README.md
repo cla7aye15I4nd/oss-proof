@@ -4,14 +4,20 @@ Machine-checked proofs that open-source C libraries are memory safe, about the c
 
 A library's C files are rewritten in a C-like language embedded in Lean 4. The same source emits C that compiles to object files **byte-for-byte identical** to the library's own and defines the execution model used in the proof. For calls covered by a safety theorem, its hypotheses rule out undefined behaviour on every modeled execution. Each project states what holds when a call returns. For zlib, a finite OS read budget also guarantees that at least one execution returns. [Safety guarantees and assumptions](docs/SAFETY.md)
 
-**[zlib](lean/projects/Zlib.lean)** and **[libpsl](lean/projects/Libpsl.lean)** are fully proved (alongside the minimal [Example](lean/projects/Example.lean) template). Other libraries under `lean/projects/` are translated and not yet proved as a whole; see [docs/ROADMAP.md](docs/ROADMAP.md#3-the-libraries).
+What is proved today:
+
+- **[zlib](lean/projects/Zlib.lean)**: the goal `Zlib.Spec.Goal.libz_safety` covers all 86 documented functions of `zlib.h`, over the 15 files of the static library. [The claim and its limits](docs/SAFETY.md#1-what-is-proved)
+- **[libpsl](lean/projects/Libpsl.lean)**: the goal `Libpsl.Spec.Goal.libpsl_safety` covers the 22 exported functions of `src/psl.c`, the two entry points of the lookup unit, and interleavings of the eight reader functions. It assumes contracts for the libc functions the library calls, and it does not claim that an API call returns or that it leaves no heap block allocated. [The claim and its limits](docs/SAFETY.md#libpsl-formal-safety-goals)
+- **The other 13 libraries** under `lean/projects/` are translated, in part or in full, and each has a theorem about some of its functions. None is proved as a whole. [The table](docs/ROADMAP.md#3-the-libraries) counts the translated files and the contracts each theorem covers.
+
+[Example](lean/projects/Example.lean) is the minimal template. Known defects of the repository are listed in [docs/ISSUES.md](docs/ISSUES.md).
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
 ## Check it yourself
 
-You need Git, Make, Clang, CMake, Python 3.11 or later and [elan](https://github.com/leanprover/elan).
-The libpsl fidelity check uses Meson and Ninja. The GNU libunistring fidelity check uses the pinned x86-64 Ubuntu 24.04 Clang 18 build with
+You need Git, Make, Clang, CMake and [elan](https://github.com/leanprover/elan).
+The libpsl fidelity check uses Meson, Ninja and Python 3 (two inline programs in `scripts/verify.sh`). The GNU libunistring fidelity check uses the pinned x86-64 Ubuntu 24.04 Clang 18 build with
 Autoconf, Automake, gperf, Libtool and Texinfo.
 
 ```sh
@@ -22,9 +28,9 @@ make build && make check && make binary-equal
 | Command | What it establishes |
 | --- | --- |
 | `make build` | Everything compiles, proofs included. Warnings are errors. About three hours the first time. |
-| `make check` | For each proved library: the trusted part stays small, with no `sorry` or extra axiom; its theorem states its goal; its proof replays in a fresh Lean kernel. For zlib, contracts match the public header. |
-| `make check-external` | con-leche, an independent checker, accepts each theorem and everything it depends on. |
-| `make binary-equal` | The C printed from the Lean sources compiles to the same bytes as the original library. |
+| `make check` | For each project: the trusted part stays within its size limits, with no `sorry` or extra axiom; its theorem states the goal its tool names; the theorem and everything it depends on replay in a fresh Lean kernel. For zlib, contracts match the public header. |
+| `make check-external` | con-leche, an independent checker, accepts each project's theorem and everything it depends on. |
+| `make binary-equal` | The C printed from the Lean sources compiles to the same bytes as the original library's object files. |
 
 Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
 
@@ -55,16 +61,22 @@ lean/projects/<Name>/      one verified library each
   Contract.lean, Safety.lean what is proved about it
   Proof/                     the proof; the machine reads it for you
 lakefile.toml              build configuration and every pinned version
-patches/                   one patch per library (minimal genuine memory-safety fixes)
-scripts/                   batch/sharded translation, upstream sync, pre-proof UB audit, auto-prover driver
+patches/                   one patch per library, and the libraries' license texts
+scripts/verify.sh          the binary comparison, the reference builds and the independent checker
+tools/                     the Rust tool `oss-proof` (`cargo run --release --manifest-path tools/Cargo.toml -- <subcommand>`):
+                           c2lean, compression-objects, proof-driver, shard-translation, symbol-audit,
+                           translate, translate-batch, ub-audit, upstream-diff
 ```
 
-To know what was proved about a library, read its `Code/`, `Contract.lean` and `Safety.lean`, and the model in the framework.
+To know what was proved about a library, read its `Code/`, `Contract.lean` and `Safety.lean`, and the model in the framework. The goal its theorem proves is the one named in its `Tool.lean`.
 
 - [docs/SAFETY.md](docs/SAFETY.md): the exact claim, what is trusted, Pragmatic Systems-C / ISO C2y patch policy, and public specification quality rules
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the framework works (including `SepLogic.PCM`), and how to [add a library](docs/ARCHITECTURE.md#6-adding-a-project)
-- [docs/ROADMAP.md](docs/ROADMAP.md): framework capabilities and library roadmap
+- [docs/ROADMAP.md](docs/ROADMAP.md): framework features, and for each library what is translated and what its theorem covers
 - [docs/TRANSLATION.md](docs/TRANSLATION.md): sharded batch translation, caching, and object coverage reports
+- [docs/PROOF_DRIVER.md](docs/PROOF_DRIVER.md): the `proof-driver` subcommand of the Rust tool
+- [docs/NGHTTP3.md](docs/NGHTTP3.md): scope and proof order for nghttp3
+- [docs/ISSUES.md](docs/ISSUES.md): the register of open issues, and the order in which they are resolved
 
 ## License
 
