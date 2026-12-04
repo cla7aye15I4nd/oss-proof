@@ -1,4 +1,5 @@
 import Libpsl
+import Libpsl.Proof.InitBuiltin
 import Libpsl.Proof.Psl.Sep.Domain
 import Libpsl.Proof.Psl.Sep.Ascii
 import Libpsl.Proof.Psl.Sep.Ipv6
@@ -97,7 +98,7 @@ theorem isip_body (hL : Linked prog) (n : Nat)
     c_steps
     · have hsz16 : sizeofTy prog.tags ((CTy.int IntKind.i8).array (some 16)) = 16 := by
         rw [sizeofTy_array, ByteTy.sizeof prog.tags ⟨rfl, rfl⟩]
-      simp only [hsz16] at *
+      simp only [bindingFn?, Option.map_none, Option.getD_none, hsz16] at *
       have hl1 : 1 < lv.toNat := by omega
       have hl16 : lv.toNat ≤ 16 := by omega
       c_forget x
@@ -245,13 +246,11 @@ end
 
 /-! ## The full linked library (`Libpsl.allFiles`) -/
 
-/-- The full linked library `Libpsl.allFiles` links `psl.c`: all function bodies, prototypes,
-enumeration constants, and `struct psl_ctx_st` layout are computed directly from the AST. -/
-theorem linked_allFiles (gEnv : Env) (st : String → Env)
+private theorem linked_unscoped (gEnv : Env) (st : String → Env)
     (hst : ∀ f, f ∈ callers ++ ["adapt"] → st f = [])
     (hg : ∀ x, x ∈ callees ++ (punycodeConsts.map (·.1) ++ encodeConsts.map (·.1)) →
       gEnv.lookup x = none) :
-    Linked (mkProg Libpsl.allFiles gEnv st) where
+    Linked { progOfScopedTUs Libpsl.allFiles none with globalEnv := gEnv, fnStatics := st } where
   psl_unregistrable_domain := rfl
   psl_registrable_domain := rfl
   isspace_ascii := rfl
@@ -347,6 +346,17 @@ theorem linked_allFiles (gEnv : Env) (st : String → Env)
     show List.lookup x (st f ++ gEnv) = none
     rw [hst f (List.mem_append_left _ hf)]
     exact hg x (List.mem_append_left _ hx)
+
+/-- The full linked library `Libpsl.allFiles` links `psl.c`: all function bodies, prototypes,
+enumeration constants, and `struct psl_ctx_st` layout are computed directly from the AST. -/
+theorem linked_allFiles (gEnv : Env) (st : String → Env)
+    (hst : ∀ f, f ∈ callers ++ ["adapt"] → st f = [])
+    (hg : ∀ x, x ∈ callees ++ (punycodeConsts.map (·.1) ++ encodeConsts.map (·.1)) →
+      gEnv.lookup x = none) :
+    Linked (mkProg Libpsl.allFiles gEnv st) := by
+  unfold mkProg
+  rw [progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]
+  exact linked_unscoped gEnv st hst hg
 
 /-- The full linked library `Libpsl.allFiles`, under any external-call handler. -/
 theorem psl_safety_allFiles (ext : ExtHandler) (gEnv : Env) (st : String → Env) (G : PMem)
