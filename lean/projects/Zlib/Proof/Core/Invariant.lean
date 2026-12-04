@@ -6183,87 +6183,6 @@ theorem ContLift.unwindReturn {env blks rt fnBody fs ctx k}
   | callFrame hrest _ =>
     exact Or.inr ⟨_, _, _, m.freeStack b, _, _, _, _, hrest, rfl, rfl⟩
 
-private theorem castVal_idem_anyMem {m1 m2 : Mem} {ty : CTy} {v cv : Val}
-    (h : Sem.castVal m1 ty v = some cv) : Sem.castVal m2 ty cv = some cv := by
-  unfold Sem.castVal at h ⊢
-  dsimp only at h ⊢
-  by_cases hvoid : ty.unqual.isVoid = true
-  · simp only [hvoid, ↓reduceIte, Option.some.injEq] at h ⊢
-    exact h
-  · simp only [hvoid, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    cases hki : ty.unqual.intKind? with
-    | some k =>
-      simp only [hki] at h ⊢
-      cases v with
-      | «int» k1 bv =>
-        simp only [Option.some.injEq] at h
-        subst h
-        dsimp only [Sem.ofIntCast]
-        congr 2
-        split
-        · exact BitVec.ofInt_toInt
-        · rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-      | null =>
-        simp only [Option.some.injEq] at h
-        subst h
-        dsimp only [Sem.ofIntCast]
-        congr 2
-        split <;> simp
-      | ptr pb poff =>
-        rcases Option.map_eq_some_iff.mp h with ⟨a, _, rfl⟩
-        dsimp only [Sem.ofIntCast]
-        congr 2
-        split
-        · exact BitVec.ofInt_toInt
-        · rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-      | _ => cases h
-    | none =>
-      simp only [hki] at h ⊢
-      cases hut : ty.unqual with
-      | ptr _ =>
-        simp only [hut] at h ⊢
-        cases v with
-        | null => cases h; rfl
-        | ptr _ _ => cases h; rfl
-        | «int» _ bv =>
-          by_cases hz : (bv.toNat == 0) = true
-          · simp only [hz, ↓reduceIte, Option.some.injEq] at h; subst h; rfl
-          · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h; cases h
-        | _ => cases h
-      | fnPtr _ _ _ =>
-        simp only [hut] at h ⊢
-        cases v with
-        | null => cases h; rfl
-        | fnPtr _ => cases h; rfl
-        | «int» _ bv =>
-          by_cases hz : (bv.toNat == 0) = true
-          · simp only [hz, ↓reduceIte, Option.some.injEq] at h; subst h; rfl
-          · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h; cases h
-        | _ => cases h
-      | vaList =>
-        simp only [hut] at h ⊢
-        cases v with
-        | vaList flag =>
-          cases flag
-          · cases h
-          · cases h; rfl
-        | _ => cases h
-      | bool =>
-        simp only [hut] at h ⊢
-        cases v with
-        | «int» _ bv =>
-          by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
-        | null => cases h; rfl
-        | ptr _ _ => cases h; rfl
-        | fnPtr _ => cases h; rfl
-        | _ => cases h
-      | flt fk =>
-        simp only [hut] at h ⊢
-        cases fk <;> cases v <;> simp at h
-        · subst h; exact congrArg (some ∘ Val.int .u32) ((BitVec.ofNat_toNat _ _).trans (BitVec.setWidth_eq _))
-        · subst h; exact congrArg (some ∘ Val.int .u64) ((BitVec.ofNat_toNat _ _).trans (BitVec.setWidth_eq _))
-      | _ => simp only [hut] at h; cases h
-
 private theorem castVal_undef_none {m : Mem} {ty : CTy} (hnot : ty.isVoid = false) :
     Sem.castVal m ty .undef = none := by
   unfold Sem.castVal
@@ -6631,7 +6550,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
                     Bool.eq_false_iff.mpr (by rw [← hrt2]; exact hvoid)
                   have hcv_rt : Sem.castVal m rt v = some cv := by rw [← hrt2]; exact hcv
                   rw [hrt2]
-                  exact ⟨_, rfl, RunStateLift.exitedVal hrtv (castVal_idem_anyMem hcv_rt)⟩
+                  exact ⟨_, rfl, RunStateLift.exitedVal hrtv (C99.Proof.castVal_idempotent hcv_rt)⟩
                 · rw [hu1, hu2]
                   exact ⟨_, rfl, RunStateLift.inside hkl⟩
   | stmt s =>

@@ -592,6 +592,56 @@ theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
   · simp [hs, BitVec.ofInt_toInt]
   · simp [hs]
 
+/-- Recasting a converted value to the same type preserves it in any memory. -/
+theorem castVal_idempotent {m1 m2 : Mem} {ty : CTy} {v cv : Val}
+    (h : Sem.castVal m1 ty v = some cv) : Sem.castVal m2 ty cv = some cv := by
+  unfold Sem.castVal at h ⊢
+  by_cases hv : ty.unqual.isVoid = true
+  · simp only [hv, ↓reduceIte, Option.some.injEq] at h ⊢; exact h
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    cases hk : ty.unqual.intKind? with
+    | some k =>
+      simp only [hk] at h ⊢
+      cases v with
+      | int k1 bv1 =>
+        simp only [Option.some.injEq] at h; subst h
+        have hself := castVal_int_self m2 k
+          (BitVec.ofInt k.bits (if k1.signed then bv1.toInt else (bv1.toNat : Int)))
+        unfold Sem.castVal at hself
+        simp [CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast] at hself ⊢
+        exact hself
+      | null =>
+        simp only [Option.some.injEq] at h; subst h
+        have hself := castVal_int_self m2 k 0
+        unfold Sem.castVal at hself
+        simp [CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast] at hself ⊢
+      | ptr b off =>
+        cases ha : m1.addrOf b off with
+        | none => simp [ha] at h
+        | some a =>
+          simp only [ha, Option.map_some, Option.some.injEq] at h; subst h
+          have hself := castVal_int_self m2 k (BitVec.ofNat k.bits a.toNat)
+          unfold Sem.castVal at hself
+          simp [CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast] at hself ⊢
+          exact hself
+      | f32 _ | f64 _ | void | undef | fnPtr _ | vaList _ => simp at h
+    | none =>
+      simp only [hk] at h ⊢
+      cases hu : ty.unqual <;> simp only [hu] at h ⊢
+      case flt fk =>
+        cases fk <;> cases v <;> simp [floatBits?, BitVec.ofNat_toNat] at h <;> subst h <;>
+          simp [floatBits?, BitVec.ofNat_toNat]
+        all_goals apply BitVec.eq_of_toNat_eq; exact Nat.mod_mod _ _
+      case bool =>
+        change (isTruthy v).map _ = some cv at h
+        obtain ⟨truth, _, rfl⟩ := Option.map_eq_some_iff.mp h
+        cases truth <;> rfl
+      all_goals
+        cases v with
+        | int _ bv => by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
+        | vaList b => cases b <;> simp at h <;> subst h <;> rfl
+        | f32 _ | f64 _ | void | undef | null | ptr _ _ | fnPtr _ => simp at h <;> subst h <;> rfl
+
 @[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) :
     castVal m (.ptr to) (.ptr b off) = some (.ptr b off) := by
   simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]

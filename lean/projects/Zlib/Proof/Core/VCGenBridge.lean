@@ -498,120 +498,6 @@ private theorem unqual_not_qual :
   | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     ⟨(fun _ h => by cases h), (fun _ _ h => by cases h)⟩
 
-private theorem castVal_idem_anyMem {m m' : Mem} {rt : CTy} {v cv : Val}
-    (h : Sem.castVal m rt v = some cv) : Sem.castVal m' rt cv = some cv := by
-  unfold Sem.castVal at h
-  cases hu : rt.unqual with
-  | «void» =>
-    simp only [hu, CTy.isVoid, CTy.unqual, ↓reduceIte, Option.some.injEq] at h
-    subst h
-    rw [castVal_unqual, hu]
-    rfl
-  | «int» k =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    cases v with
-    | «int» k1 bv =>
-      cases h
-      rw [castVal_unqual, hu]
-      exact C99.Proof.castVal_int_self m' k _
-    | null =>
-      cases h
-      rw [castVal_unqual, hu]
-      exact C99.Proof.castVal_int_self m' k 0
-    | ptr b off =>
-      cases ha : m.addrOf b off with
-      | none => simp [ha] at h
-      | some a =>
-        simp only [ha, Option.map_some, Option.some.injEq] at h
-        subst h
-        rw [castVal_unqual, hu]
-        exact C99.Proof.castVal_int_self m' k (BitVec.ofNat k.bits a.toNat)
-    | _ => cases h
-  | enumTy nm isU =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    cases v with
-    | «int» k1 bv =>
-      cases h
-      unfold Sem.castVal
-      simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte, Sem.ofIntCast]
-      have hself := C99.Proof.castVal_int_self m' (if isU = true then IntKind.u32 else IntKind.i32)
-        (BitVec.ofInt (if isU = true then IntKind.u32 else IntKind.i32).bits
-          (if k1.signed = true then bv.toInt else ↑bv.toNat))
-      unfold Sem.castVal at hself
-      simpa [CTy.isVoid, CTy.intKind?, CTy.unqual, Sem.ofIntCast] using hself
-    | null =>
-      cases h
-      unfold Sem.castVal
-      simp [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Sem.ofIntCast]
-    | ptr b off =>
-      cases ha : m.addrOf b off with
-      | none => simp [ha] at h
-      | some a =>
-        simp only [ha, Option.map_some, Option.some.injEq] at h
-        subst h
-        unfold Sem.castVal
-        simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-        have hself := C99.Proof.castVal_int_self m' (if isU = true then IntKind.u32 else IntKind.i32)
-          (BitVec.ofNat (if isU = true then IntKind.u32 else IntKind.i32).bits a.toNat)
-        unfold Sem.castVal at hself
-        simpa [CTy.isVoid, CTy.intKind?, CTy.unqual, Sem.ofIntCast] using hself
-    | _ => cases h
-  | ptr _ =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    unfold Sem.castVal
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-    cases v with
-    | null => cases h; rfl
-    | ptr _ _ => cases h; rfl
-    | «int» _ bv =>
-      by_cases hz : (bv.toNat == 0) = true
-      · simp only [hz, ↓reduceIte] at h; cases h; rfl
-      · simp [hz] at h
-    | _ => cases h
-  | fnPtr _ _ _ =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    unfold Sem.castVal
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-    cases v with
-    | null => cases h; rfl
-    | fnPtr _ => cases h; rfl
-    | «int» _ bv =>
-      by_cases hz : (bv.toNat == 0) = true
-      · simp only [hz, ↓reduceIte] at h; cases h; rfl
-      · simp [hz] at h
-    | _ => cases h
-  | vaList =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    unfold Sem.castVal
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-    cases v with
-    | vaList valid =>
-      cases valid
-      · cases h
-      · cases h; rfl
-    | _ => cases h
-  | bool =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    unfold Sem.castVal
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-    cases v with
-    | «int» _ bv =>
-      by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
-    | null => cases h; rfl
-    | ptr _ _ => cases h; rfl
-    | fnPtr _ => cases h; rfl
-    | _ => cases h
-  | flt fk =>
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
-    unfold Sem.castVal
-    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
-    cases fk <;> cases v <;> simp at h
-    · subst h; exact congrArg (some ∘ Val.int .u32) ((BitVec.ofNat_toNat _ _).trans (BitVec.setWidth_eq _))
-    · subst h; exact congrArg (some ∘ Val.int .u64) ((BitVec.ofNat_toNat _ _).trans (BitVec.setWidth_eq _))
-  | const_ _ => exact False.elim ((unqual_not_qual rt).1 _ hu)
-  | typedef _ _ => exact False.elim ((unqual_not_qual rt).2 _ _ hu)
-  | _ => simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h; cases h
-
 private theorem stepDet_eval_rval_nonStrLit (prog : Prog) (cfg : PointerConfig)
     (ex : CExpr) (hns : ∀ s, ex ≠ .strLit s) (efs : List Sem.ExprFrame) (cctx : Sem.ExprCtx) (mods : ModSet)
     (e : Env) (b : List BlockId) (m : Mem) (os : OSState) (k : Sem.Cont) :
@@ -817,7 +703,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
                   have hrtv : rt.isVoid = false := Bool.eq_false_iff.mpr (by rw [← hrt2]; exact hvoid)
                   have hcv_rt : Sem.castVal m rt v = some cv := by rw [← hrt2]; exact hcv
                   rw [hrt2]
-                  exact ⟨_, rfl, RunStateLift.exitedVal hrtv (castVal_idem_anyMem hcv_rt)⟩
+                  exact ⟨_, rfl, RunStateLift.exitedVal hrtv (C99.Proof.castVal_idempotent hcv_rt)⟩
                 · rw [hu1, hu2]
                   exact ⟨_, rfl, RunStateLift.inside hkl⟩
   | stmt s =>
