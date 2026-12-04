@@ -1219,6 +1219,19 @@ def CopyBufferPre (sym : String) (m : Mem) (_ : OSState) (args : List Val) : Pro
     PtrOrigin.covers src os_.toInt n.toNat = true ∧
     m.readBytes bs os_ n.toNat = some bytes ∧ Libc.validWritableRange m bd od n.toNat dst = true
 
+theorem CopyBufferPre.ptr_args {sym : String} {m : Mem} {os : OSState} {bd bs : BlockId}
+    {od os_ : Int64} {dst src : Option PtrOrigin} {n : BitVec 64} :
+    CopyBufferPre sym m os [.ptr bd od dst, .ptr bs os_ src, .int .u64 n] ↔
+    (sym = "memcpy" → Libc.ptrDisjointOrEq bd od bs os_ n.toNat = true) ∧
+    PtrOrigin.covers src os_.toInt n.toNat = true ∧
+    (∃ bytes, m.readBytes bs os_ n.toNat = some bytes) ∧ Libc.validWritableRange m bd od n.toNat dst = true := by
+  constructor
+  · rintro ⟨_, _, _, _, _, _, _, bytes, hargs, hdis, hsrc, hrd, hdst⟩
+    cases hargs
+    exact ⟨hdis, hsrc, ⟨bytes, hrd⟩, hdst⟩
+  · rintro ⟨hdis, hsrc, ⟨bytes, hrd⟩, hdst⟩
+    exact ⟨dst, src, bd, bs, od, os_, n, bytes, rfl, hdis, hsrc, hrd, hdst⟩
+
 /-- A copy returns the original destination pointer and transfers all memory bytes, including
 pointer fragments. The same contract applies to overlapping memmove regions. -/
 def CopyBufferPost (m : Mem) (os : OSState) (args : List Val) (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1540,6 +1553,16 @@ def StrlenBufferPre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
   ∃ (b : BlockId) (off : Int64) (origin : Option PtrOrigin) (len : Nat),
     args = [.ptr b off origin] ∧ m.strlenAt b off = some len ∧
     PtrOrigin.covers origin off.toInt (len + 1) = true
+
+theorem StrlenBufferPre.ptr_arg {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {origin : Option PtrOrigin} :
+    StrlenBufferPre m os [.ptr b off origin] ↔
+    ∃ len, m.strlenAt b off = some len ∧ PtrOrigin.covers origin off.toInt (len + 1) = true := by
+  constructor
+  · rintro ⟨_, _, _, len, hargs, hlen, hbound⟩
+    cases hargs
+    exact ⟨len, hlen, hbound⟩
+  · rintro ⟨len, hlen, hbound⟩
+    exact ⟨b, off, origin, len, rfl, hlen, hbound⟩
 
 def StrlenBufferPost (m : Mem) (os : OSState) (args : List Val) (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   MemUnchanged m m' ∧ os' = os ∧
