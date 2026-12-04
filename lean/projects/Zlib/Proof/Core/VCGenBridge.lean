@@ -3684,7 +3684,7 @@ def userCallback_inFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, .ptr nb noff] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb noff] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
     intro ret m' os' he
     rw [hze] at he
@@ -3705,7 +3705,7 @@ def userCallback_inFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, .ptr nb noff] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb noff] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     obtain ⟨ret0, m0', os0', hex0⟩ := hsafe.1 sym [op, .ptr nb noff] m os (by simpa using hbud) (Or.inl rfl)
     refine C99.Proof.WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_
     intro ret m' os' he
@@ -3815,7 +3815,7 @@ def userCallback_outFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
     intro ret m' os' he
     rw [hze] at he
@@ -3834,7 +3834,7 @@ def userCallback_outFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     obtain ⟨ret0, m0', os0', hex0⟩ :=
       hsafe.1 sym [op, buf, .int .u32 len] m os (by simpa using hbud_os) (Or.inr rfl)
     refine C99.Proof.WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_

@@ -283,7 +283,7 @@ def mallocCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
         exact hsome
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals = some args :=
-      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨hargs, hcell⟩
     rcases hargs with ⟨n, rfl⟩
     let hout : Libpsl.External.MallocOk [.int .u64 n] m os .null m os :=
@@ -301,7 +301,7 @@ def mallocCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     exact hcont ret m' os' (mallocCallPost_of_MallocOk ⟨n, rfl⟩ hmodel)
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals = some args :=
-      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨hargs, hcell⟩
     rcases hargs with ⟨n, rfl⟩
     let hout : Libpsl.External.MallocOk [.int .u64 n] m os .null m os :=

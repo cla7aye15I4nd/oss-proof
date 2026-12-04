@@ -150,6 +150,20 @@ example : internalCallCompatible (.fnPtr .void [.ptr (.const_ (.int .i32))] true
 example : internalCallCompatible (.fnPtr .void [.const_ (.typedef "array" (.array (.int .i32) (some 7)))])
     takesConstPtr = true := by decide +kernel
 
+private def unaryFunction (arg : CTy) (ret : CTy := .void) : FnDef :=
+  { name := "f", retTy := ret, params := [⟨"x", arg⟩], body := .nop }
+
+private def longLong := CTy.typedef "long long" (.int .i64)
+private def ulongLong := CTy.typedef "unsigned long long" (.int .u64)
+private def signedChar := CTy.typedef "signed char" (.int .i8)
+
+example : internalCallCompatible (.fnPtr .void [.int .i64]) (unaryFunction longLong) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [ulongLong]) (unaryFunction (.int .u64)) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.ptr (.int .i8)]) (unaryFunction (.ptr signedChar)) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr signedChar [.int .i32]) (unaryFunction (.int .i32) (.int .i8)) = false := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.const_ (.typedef "wide" longLong)]) (unaryFunction longLong) = true := by decide +kernel
+example : internalCallCompatible (.fnPtr .void [.typedef "byte" signedChar]) (unaryFunction signedChar) = true := by decide +kernel
+
 private def takesPointerTo (t : CTy) : FnDef :=
   { name := "f", retTy := .void, params := [⟨"p", .ptr t⟩], body := .nop }
 

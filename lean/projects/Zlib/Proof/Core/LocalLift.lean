@@ -1455,7 +1455,7 @@ theorem vcCallSafeSpec_to_zlibCallSafeSpec
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
       os.readBudget.isSome = true → os'.readBudget.isSome = true)
@@ -1483,7 +1483,7 @@ theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
       os.readBudget.isSome = true → os'.readBudget.isSome = true)
@@ -1503,7 +1503,7 @@ theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec_of_scalar
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hbud_post : ∀ m os args ret m' os',
       hspec.pre m os args → hspec.post m os args ret m' os' →
       os.readBudget.isSome = true → os'.readBudget.isSome = true)
@@ -1555,7 +1555,7 @@ theorem vcCallSafeSpec_to_ContractSafe
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1675,7 +1675,7 @@ theorem _root_.VCGen.CallSafeSpec.to_contractSafe_local
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1725,7 +1725,7 @@ theorem vcCallSpec_to_ContractSafe
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1774,7 +1774,7 @@ theorem _root_.VCGen.CallSpec.to_contractSafe_local
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
-    (hpty_eq : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hpty_eq : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →

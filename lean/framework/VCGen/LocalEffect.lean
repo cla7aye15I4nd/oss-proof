@@ -2227,7 +2227,7 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2249,7 +2249,7 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
       some (.callFn hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k) :=
     stepDet_callEntryAtState prog cfg hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k
   have hco_spec : Sem.coerceCallArgs m hspec.paramTys hspec.variadic (args.map (·, .void)) = some args := by
-    rw [hvar.1, ← Refines.coerceCallArgs_of_map_unqual hptys]
+    rw [hvar.1, ← Refines.coerceCallArgs_of_dispatchParameters hptys]
     exact hco
   have hs0 : SafeUntil prog cfg ext Q (fun _ => False) sEntry := by
     refine hspec.sound_safe hd rfl (by simp) hco_spec hpre ?_
@@ -2280,7 +2280,7 @@ theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2303,7 +2303,7 @@ theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig
       some (.callFn hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k) :=
     stepDet_callEntryAtState prog cfg hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k
   have hco_spec : Sem.coerceCallArgs m hspec.paramTys hspec.variadic (args.map (·, .void)) = some args := by
-    rw [hvar.1, ← Refines.coerceCallArgs_of_map_unqual hptys]
+    rw [hvar.1, ← Refines.coerceCallArgs_of_dispatchParameters hptys]
     exact hco
   have hw0 : WPTerm prog cfg ext Q sEntry := by
     refine hspec.sound_term hbud hd rfl (by simp) hco_spec hpre ?_
@@ -2332,7 +2332,7 @@ theorem CallSafeSpec.to_safeUntil_body {prog : Prog} {cfg : PointerConfig} {ext 
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -2359,7 +2359,7 @@ theorem CallSafeSpec.to_wpTerm_body {prog : Prog} {cfg : PointerConfig} {ext : E
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}

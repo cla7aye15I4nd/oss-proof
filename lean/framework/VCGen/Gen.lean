@@ -692,7 +692,7 @@ structure CallSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) extend
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop},
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -703,7 +703,7 @@ structure CallSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) extend
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -729,7 +729,7 @@ structure CallSafeSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) ex
     {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -741,7 +741,7 @@ structure CallSafeSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) ex
     os.readBudget.isSome = true →
     Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
     fnTy.unqual = .fnPtr retTy ptys variadic →
-    ptys.map CTy.unqual = paramTys.map CTy.unqual →
+    ptys.map Sem.dispatchParameter = paramTys.map Sem.dispatchParameter →
     Sem.coerceCallArgs m paramTys variadic argVals = some args →
     pre m os args →
     (∀ rv m' os', post m os args rv m' os' →
@@ -797,7 +797,7 @@ def CallContractsSound (prog : Prog) (cfg : PointerConfig)
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop},
       Sem.stepDet prog cfg s = some (.callFn sym fnTy argVals fs ctx env blks m os k) →
       fnTy.unqual = .fnPtr c.retTy ptys c.variadic →
-      ptys.map CTy.unqual = c.paramTys.map CTy.unqual →
+      ptys.map Sem.dispatchParameter = c.paramTys.map Sem.dispatchParameter →
       Sem.coerceCallArgs m c.paramTys c.variadic argVals = some args →
       c.pre m os args →
       (∀ rv m' os', c.post m os args rv m' os' →
@@ -1237,7 +1237,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
         | some spec =>
           spec.sym = sym ∧
           rt = spec.retTy ∧
-          ptys.map CTy.unqual = spec.paramTys.map CTy.unqual ∧
+          ptys.map Sem.dispatchParameter = spec.paramTys.map Sem.dispatchParameter ∧
           va = spec.variadic ∧
           vcCallArgs prog cfg contracts baseEnv sFn mvFn mhFn args [] fun sArgs argVals =>
             match Sem.coerceCallArgs sArgs.mem spec.paramTys spec.variadic argVals with
@@ -2508,7 +2508,7 @@ private theorem vcCallArgs_finish_sound {prog : Prog} {cfg : PointerConfig}
     {sym : String} {spec : CallContract} {fnTy : CTy} {ptys : List CTy}
     (hsp : contracts sym = some spec) (hsym_eq : spec.sym = sym)
     (hfn_ty : fnTy.unqual = .fnPtr spec.retTy ptys spec.variadic)
-    (hptys_eq : ptys.map CTy.unqual = spec.paramTys.map CTy.unqual)
+    (hptys_eq : ptys.map Sem.dispatchParameter = spec.paramTys.map Sem.dispatchParameter)
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hcont : ∀ v ty s' mv' mh' m' mods',
       Refines prog.tags baseEnv cur outer s' env blks m' →

@@ -256,8 +256,8 @@ theorem vc_room' {ctx : IbCtx} {strict : Bool}
       contractsFor_lookup (strict := strict) ctx.outSpecs_outSym
     dsimp only [CTy.decay, CTy.unqual]
     rw [hc_out_lu]
-    have hptys_eq : ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual =
-        c_out.paramTys.map CTy.unqual := by rw [hc_ptys]; rfl
+    have hptys_eq : ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map Sem.dispatchParameter =
+        c_out.paramTys.map Sem.dispatchParameter := by rw [hc_ptys]; rfl
     refine ⟨hc_sym, hc_ret.symm, hptys_eq, hc_var.symm, ?_⟩
     have hod_ne_undef : ctx.outDesc ≠ .undef := by
       rcases ctx.houtDesc_ty with h | ⟨_, _, h⟩ <;> rw [h] <;> exact Val.noConfusion

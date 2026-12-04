@@ -2,53 +2,44 @@ import C99.Proof.CallSignature
 
 namespace C99.Sem
 
-/-- For these parameter heads the call signature comparison ignores outer typedefs and
-qualifiers. Array qualifiers apply to elements and anonymous aggregates retain their typedef. -/
-def qualifierErasureOK : CTy → Bool
-  | .array .. | .anonStruct .. | .anonUnion .. | .aligned .. | .atomic .. => false
-  | _ => true
+private theorem unqual_idem : ∀ t : CTy, t.unqual.unqual = t.unqual
+  | .const_ t | .typedef _ t => unqual_idem t
+  | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
+  | .enumTy _ _ | .anonStruct _ | .anonUnion _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
-private theorem dispatchParameters_eq_unqual {ps : List CTy}
-    (ok : (ps.map CTy.unqual).all qualifierErasureOK = true) :
-    ps.map dispatchParameter = ps.map CTy.unqual := by
-  apply List.map_congr_left
-  intro p hp
-  have erasable := List.all_eq_true.mp ok _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
-  cases h : p.unqual <;> simp_all [dispatchParameter, qualifierErasureOK]
+/-- Argument coercions operate on storage types. Matching dispatch parameter types
+also match these storage types, including the integer types with distinct C spellings. -/
+theorem unqual_of_dispatchParameters {ps qs : List CTy}
+    (h : ps.map dispatchParameter = qs.map dispatchParameter) :
+    ps.map CTy.unqual = qs.map CTy.unqual := by
+  have norm (p : CTy) : (dispatchParameter p).unqual = p.unqual := by
+    cases hp : p.unqual <;> simp only [dispatchParameter, hp]
+    all_goals first | rfl | exact hp | simpa only [hp] using unqual_idem p | (split <;> rfl)
+  simpa only [List.map_map, Function.comp_def, norm] using congrArg (List.map CTy.unqual) h
 
-/-- A VC call uses the contract return type and variadic flag verbatim and compares each
-fixed parameter after stripping top-level qualifiers. Transfer the contract's signature
-check to the operand of that call for parameter types admitting qualifier erasure. -/
+/-- Transfer a contract's certificate to a callee operand with the same dispatch
+parameter types, return type and variadic flag. -/
 theorem internalCallCompatible_of_callTypes {site : CTy} {fn : FnDef} {r : CTy}
     {ps qs : List CTy} {v : Bool}
     (siteTy : site.unqual = .fnPtr r ps v)
-    (params : ps.map CTy.unqual = qs.map CTy.unqual)
-    (erasable : (qs.map CTy.unqual).all qualifierErasureOK = true)
+    (params : ps.map dispatchParameter = qs.map dispatchParameter)
     (compatible : internalCallCompatible (.fnPtr r qs v) fn = true) :
     internalCallCompatible site fn = true := by
-  have siteParams := dispatchParameters_eq_unqual (params ▸ erasable)
-  have contractParams := dispatchParameters_eq_unqual erasable
-  simpa only [internalCallCompatible, siteTy, CTy.unqual, siteParams, contractParams, params]
-    using compatible
+  simpa only [internalCallCompatible, siteTy, CTy.unqual, params] using compatible
 
-/-- The resolved body and its parameter types are the ones exported by VCGen's internal
-function contract. Its self-check is independent of the caller, argument values, and memory. -/
 def internalContractOK (fn : FnDef) : Bool :=
-  let qs := fn.params.map (·.ty)
-  (qs.map CTy.unqual).all qualifierErasureOK &&
-    internalCallCompatible (.fnPtr fn.retTy qs fn.variadic) fn
+  internalCallCompatible (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic) fn
 
 theorem internalContractOK.compatible {fn : FnDef} {site : CTy} {ps : List CTy}
     (cert : internalContractOK fn = true)
     (shape : site.unqual = .fnPtr fn.retTy ps fn.variadic)
-    (params : ps.map CTy.unqual = (fn.params.map (·.ty)).map CTy.unqual) :
-    internalCallCompatible site fn = true := by
-  obtain ⟨erasable, ok⟩ := Bool.and_eq_true_iff.mp cert
-  exact internalCallCompatible_of_callTypes shape params erasable ok
+    (params : ps.map dispatchParameter = (fn.params.map (·.ty)).map dispatchParameter) :
+    internalCallCompatible site fn = true :=
+  internalCallCompatible_of_callTypes shape params cert
 
 theorem internalContractOK.self {fn : FnDef} (cert : internalContractOK fn = true) :
-    internalCallCompatible (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic) fn = true :=
-  (Bool.and_eq_true_iff.mp cert).2
+    internalCallCompatible (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic) fn = true := cert
 
 /-- Test the definitions in the same order and with the same lookup as the linker. -/
 def internalContractsOK (tus : List TU) : Bool :=

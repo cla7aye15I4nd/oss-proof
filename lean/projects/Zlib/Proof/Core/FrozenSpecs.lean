@@ -215,7 +215,7 @@ theorem callSpec_to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig} {e
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
-    (hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual hspec.paramTys)
+    (hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter hspec.paramTys)
     {args : List Val} {env : Env} {blks : List BlockId}
     {m m1 : Mem} {os : OSState} {base : Nat → UInt64} {callEnv : Env} {callBlks : List BlockId}
     {fs : List Sem.ExprFrame} {ctx : Sem.ExprCtx} {k : Sem.Cont}
@@ -236,7 +236,7 @@ theorem callSpec_to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig} {e
       some (.callFn hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k) :=
     stepDet_callEntryAtState prog cfg hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k
   have hco_spec : Sem.coerceCallArgs m hspec.paramTys hspec.variadic (args.map (·, .void)) = some args := by
-    rw [hvar.1, ← VCGen.Refines.coerceCallArgs_of_map_unqual hptys]
+    rw [hvar.1, ← VCGen.Refines.coerceCallArgs_of_dispatchParameters hptys]
     exact hco
   have hw0 : WPTerm prog cfg ext Q sEntry := by
     refine hspec.sound hd rfl (by simp) hco_spec hpre ?_
@@ -398,7 +398,7 @@ theorem FrozenCallSpec.toCallWPTermSpec {prog : Prog} {cfg : PointerConfig} {ext
   intro args env blks m m1 os base callEnv callBlks fs ctx k Q hpre hlen hpush hcont
   have hfn' : prog.fns c.spec.sym = some fn := c.sym_eq ▸ hfn
   have hvar' : c.spec.variadic = false ∧ fn.variadic = false := ⟨c.variadic_eq.trans hvar, hvar⟩
-  have hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual c.spec.paramTys := by
+  have hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter c.spec.paramTys := by
     rw [c.paramTys_eq]
   have hco := coerceCallArgs_of_valScalarTyped (m := m) hlen (hvt m os args hpre hlen)
   have hpush' : Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
@@ -429,7 +429,7 @@ theorem FrozenCallSpec.toCallWPTermSpec_of_norm {prog : Prog} {cfg : PointerConf
     pushCallParams_normZeroPtr hlen (hok m os args hpre hlen) hpush
   have hfn' : prog.fns c.spec.sym = some fn := c.sym_eq ▸ hfn
   have hvar' : c.spec.variadic = false ∧ fn.variadic = false := ⟨c.variadic_eq.trans hvar, hvar⟩
-  have hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual c.spec.paramTys := by
+  have hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter c.spec.paramTys := by
     rw [c.paramTys_eq]
   have hco := coerceCallArgs_of_valScalarTyped (m := m) hlen' hvt_norm
   have hpush' : Sem.pushCallParams prog.tags m base 0 (fn.params.zip args')
@@ -455,7 +455,7 @@ theorem FrozenCallSafeSpec.toZlibCallSafeSpec {prog : Prog} {cfg : PointerConfig
     Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post := by
   have hfn' : prog.fns c.spec.sym = some fn := c.sym_eq ▸ hfn
   have hvar' : c.spec.variadic = false ∧ fn.variadic = false := ⟨c.variadic_eq.trans hvar, hvar⟩
-  have hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual c.spec.paramTys := by
+  have hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter c.spec.paramTys := by
     rw [c.paramTys_eq]
   have hspec_z := c.spec.to_zlibCallSafeSpec_of_scalar hfn' c.sym_eq hvar' c.retTy_eq hptys
     (fun m os args ret m' os' hp hpo hb =>
@@ -483,7 +483,7 @@ theorem FrozenCallSafeSpec.toZlibCallSafeSpec_of_norm {prog : Prog} {cfg : Point
     Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post := by
   have hfn' : prog.fns c.spec.sym = some fn := c.sym_eq ▸ hfn
   have hvar' : c.spec.variadic = false ∧ fn.variadic = false := ⟨c.variadic_eq.trans hvar, hvar⟩
-  have hptys : List.map CTy.unqual (fn.params.map (·.ty)) = List.map CTy.unqual c.spec.paramTys := by
+  have hptys : List.map Sem.dispatchParameter (fn.params.map (·.ty)) = List.map Sem.dispatchParameter c.spec.paramTys := by
     rw [c.paramTys_eq]
   have hspec_z := c.spec.to_zlibCallSafeSpec hfn' c.sym_eq hvar' c.retTy_eq hptys
     (fun m os args ret m' os' hp hpo hb =>

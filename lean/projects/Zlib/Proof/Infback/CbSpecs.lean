@@ -267,7 +267,7 @@ theorem ibOut2_sound_safe
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
       Sem.stepDet prog zlibPointerConfig s = some (.callFn sym fnTy argVals fs ectx env blks m os k) →
       fnTy.unqual = .fnPtr (.int .i32) ptys false →
-      ptys.map CTy.unqual = ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual →
+      ptys.map Sem.dispatchParameter = ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map Sem.dispatchParameter →
       Sem.coerceCallArgs m [.ptr .void, .ptr (.int .u8), .int .u32] false argVals = some args →
       IbOutPre2 prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbOutPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
@@ -281,7 +281,7 @@ theorem ibOut2_sound_safe
   have hnoub : ¬ zlibExt userExt sym [op, buf, .int .u32 len] m os .ub := by
     rw [hze]; exact fun hub => (hs.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
   have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-    (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+    (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
   refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
   intro ret m' os' he; rw [hze] at he
   exact hcont ret m' os' (ibOut2_post_of hs hhas hown_st hheap hpre0 he)
@@ -297,7 +297,7 @@ theorem ibOut2_sound_term
       os.readBudget.isSome = true →
       Sem.stepDet prog zlibPointerConfig s = some (.callFn sym fnTy argVals fs ectx env blks m os k) →
       fnTy.unqual = .fnPtr (.int .i32) ptys false →
-      ptys.map CTy.unqual = ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual →
+      ptys.map Sem.dispatchParameter = ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map Sem.dispatchParameter →
       Sem.coerceCallArgs m [.ptr .void, .ptr (.int .u8), .int .u32] false argVals = some args →
       IbOutPre2 prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbOutPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
@@ -311,7 +311,7 @@ theorem ibOut2_sound_term
   have hnoub : ¬ zlibExt userExt sym [op, buf, .int .u32 len] m os .ub := by
     rw [hze]; exact fun hub => (hs.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
   have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-    (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+    (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
   obtain ⟨ret0, m0', os0', hex0⟩ :=
     hs.1 sym [op, buf, .int .u32 len] m os (by simpa using hbud_os) (Or.inr rfl)
   refine WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_
@@ -525,7 +525,7 @@ theorem ibIn2_sound_safe
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
       Sem.stepDet prog zlibPointerConfig s = some (.callFn sym fnTy argVals fs ectx env blks m os k) →
       fnTy.unqual = .fnPtr (.int .u32) ptys false →
-      ptys.map CTy.unqual = ([.ptr .void, .ptr inNextPtrTy] : List CTy).map CTy.unqual →
+      ptys.map Sem.dispatchParameter = ([.ptr .void, .ptr inNextPtrTy] : List CTy).map Sem.dispatchParameter →
       Sem.coerceCallArgs m [.ptr .void, .ptr inNextPtrTy] false argVals = some args →
       InfbackInPre prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
@@ -539,7 +539,7 @@ theorem ibIn2_sound_safe
   have hnoub : ¬ zlibExt userExt sym [op, .ptr nb 0] m os .ub := by
     rw [hze]; exact fun hub => (hs.2 sym [op, .ptr nb 0] m os .ub hub).1 rfl
   have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb 0] :=
-    (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+    (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
   refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
   intro ret m' os' he; rw [hze] at he
   exact hcont ret m' os' (ibIn2_post_of hs hdisj hcellA hhas hown_st hheap hpre0 he)
@@ -556,7 +556,7 @@ theorem ibIn2_sound_term
       os.readBudget.isSome = true →
       Sem.stepDet prog zlibPointerConfig s = some (.callFn sym fnTy argVals fs ectx env blks m os k) →
       fnTy.unqual = .fnPtr (.int .u32) ptys false →
-      ptys.map CTy.unqual = ([.ptr .void, .ptr inNextPtrTy] : List CTy).map CTy.unqual →
+      ptys.map Sem.dispatchParameter = ([.ptr .void, .ptr inNextPtrTy] : List CTy).map Sem.dispatchParameter →
       Sem.coerceCallArgs m [.ptr .void, .ptr inNextPtrTy] false argVals = some args →
       InfbackInPre prog.tags sb soff ibw m os args →
       (∀ rv m' os', IbInPost2 prog.tags m0 v owned userWrite userIn sb ibw m os args rv m' os' →
@@ -570,7 +570,7 @@ theorem ibIn2_sound_term
   have hnoub : ¬ zlibExt userExt sym [op, .ptr nb 0] m os .ub := by
     rw [hze]; exact fun hub => (hs.2 sym [op, .ptr nb 0] m os .ub hub).1 rfl
   have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb 0] :=
-    (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+    (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
   obtain ⟨ret0, m0', os0', hex0⟩ := hs.1 sym [op, .ptr nb 0] m os (by simpa using hbud) (Or.inl rfl)
   refine WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_
   intro ret m' os' he; rw [hze] at he

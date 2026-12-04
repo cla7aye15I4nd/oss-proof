@@ -140,6 +140,7 @@ private def signatureHead (qual : Nat) : CTy → Nat × CTy
   | .typedef "restrict" t => signatureHead (qual ||| 4) t
   | .atomic t => signatureHead (qual ||| 8) t
   | t@(.typedef _ (.anonStruct _)) | t@(.typedef _ (.anonUnion _)) => (qual, t)
+  | t@(.typedef "signed char" _) | t@(.typedef "long long" _) | t@(.typedef "unsigned long long" _) => (qual, t)
   | .typedef _ t | .aligned _ t => signatureHead qual t
   | t => (qual, t)
 
@@ -158,6 +159,7 @@ private def compatibleType : Nat → Bool → (Nat × CTy) → (Nat × CTy) → 
       | .typedef x (.anonStruct fs), .typedef y (.anonStruct gs)
       | .typedef x (.anonUnion fs), .typedef y (.anonUnion gs) =>
         x == y && fs.length == gs.length && (fs.zip gs).all (fun (f, g) => f.1 == g.1 && cmp false f.2 g.2)
+      | .typedef x (.int k), .typedef y (.int l) => x == y && k == l
       | .ptr t, .ptr u => cmp false t u
       | .fnPtr r ps v, .fnPtr s qs w =>
         v == w && cmp false r s && ps.length == qs.length && (ps.zip qs).all (fun (p, q) => cmp true p q)
@@ -175,6 +177,7 @@ private def compatibleType : Nat → Bool → (Nat × CTy) → (Nat × CTy) → 
 def dispatchParameter (p : CTy) : CTy :=
   match p.unqual with
   | .array .. | .anonStruct .. | .anonUnion .. | .aligned .. | .atomic .. => p
+  | .int k => match (signatureHead 0 p).2 with | .typedef n _ => .typedef n (.int k) | _ => .int k
   | t => t
 
 /-- The type carried by the callee expression must be compatible with the resolved definition. -/

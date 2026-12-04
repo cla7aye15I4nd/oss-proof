@@ -224,7 +224,7 @@ def strcpyCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     exact strcpy_post_drop stackBlks hnext habs hagree hpre hpost
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals =
-        some args := (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+        some args := (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨bd, bsrc, od, so, bytes, hargs, hsrc, hdst, hdis⟩
     subst args
     rcases hdst with ⟨bd1, od1, blkD, hptrD, hbd, hperm, hin⟩
@@ -257,7 +257,7 @@ def strcpyCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     exact hcont ret m1 os1 hpost'
   · intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hsig hptys hco hpre hcont
     have hco' : coerceCallArgs m ptys false argVals =
-        some args := (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+        some args := (Refines.coerceCallArgs_of_dispatchParameters hptys).trans hco
     rcases hpre with ⟨bd, bsrc, od, so, bytes, hargs, hsrc, hdst, hdis⟩
     subst args
     rcases hdst with ⟨bd1, od1, blkD, hptrD, hbd, hperm, hin⟩

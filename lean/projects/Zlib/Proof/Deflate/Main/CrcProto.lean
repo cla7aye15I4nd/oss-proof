@@ -37,7 +37,7 @@ private theorem dm_crc32zProto_sound {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop},
       Sem.stepDet prog zlibPointerConfig s = some (.callFn "crc32_z" fnTy argVals fs ctx env blks m os k) →
       fnTy.unqual = .fnPtr Zlib.Crc32.crc32TU_fn_crc32_z.retTy ptys false →
-      ptys.map CTy.unqual = dmCrc32zProtoParamTys.map CTy.unqual →
+      ptys.map Sem.dispatchParameter = dmCrc32zProtoParamTys.map Sem.dispatchParameter →
       Sem.coerceCallArgs m dmCrc32zProtoParamTys false argVals = some args →
       (crc32_z_vcTermSpec (ext := ext) hlib).pre m os args →
       (∀ rv m' os', (crc32_z_vcTermSpec (ext := ext) hlib).post m os args rv m' os' →
@@ -46,7 +46,7 @@ private theorem dm_crc32zProto_sound {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       WPTerm prog zlibPointerConfig ext Q s := by
   intro s fnTy ptys argVals args fs ctx env blks m os k Q hd shape params hco hpre hcont
   have hsig : internalCallCompatible fnTy Zlib.Crc32.crc32TU_fn_crc32_z = true :=
-    internalCallCompatible_of_callTypes shape params rfl rfl
+    internalCallCompatible_of_callTypes shape params rfl
   have hco0 := (dm_coerceCallArgs_crc32zProto m argVals).symm.trans hco
   have hsimp : ∀ p ∈ Zlib.Crc32.crc32TU_fn_crc32_z.params, IsSimpleParamTy p.ty := fun p hp => by
     simp only [Zlib.Crc32.crc32TU_fn_crc32_z, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -60,7 +60,7 @@ private theorem dm_crc32zProto_sound_safe {prog : Prog} {gEnv : Env} {m0 : Mem} 
       {m : Mem} {os : OSState} {k : Cont} {Q : Val → Mem → OSState → Prop} {R : RunState → Prop},
       Sem.stepDet prog zlibPointerConfig s = some (.callFn "crc32_z" fnTy argVals fs ctx env blks m os k) →
       fnTy.unqual = .fnPtr Zlib.Crc32.crc32TU_fn_crc32_z.retTy ptys false →
-      ptys.map CTy.unqual = dmCrc32zProtoParamTys.map CTy.unqual →
+      ptys.map Sem.dispatchParameter = dmCrc32zProtoParamTys.map Sem.dispatchParameter →
       Sem.coerceCallArgs m dmCrc32zProtoParamTys false argVals = some args →
       (crc32_z_vcTermSpec (ext := ext) hlib).pre m os args →
       (∀ rv m' os', (crc32_z_vcTermSpec (ext := ext) hlib).post m os args rv m' os' →
@@ -69,7 +69,7 @@ private theorem dm_crc32zProto_sound_safe {prog : Prog} {gEnv : Env} {m0 : Mem} 
       SafeUntil prog zlibPointerConfig ext Q R s := by
   intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd shape params hco hpre hcont
   have hsig : internalCallCompatible fnTy Zlib.Crc32.crc32TU_fn_crc32_z = true :=
-    internalCallCompatible_of_callTypes shape params rfl rfl
+    internalCallCompatible_of_callTypes shape params rfl
   let fn := Zlib.Crc32.crc32TU_fn_crc32_z
   have hfn : prog.fns fn.name = some fn := prog_fns_crc32_z hlib
   have hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true := fun p hp =>

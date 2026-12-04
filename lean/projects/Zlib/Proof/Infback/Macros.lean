@@ -479,8 +479,8 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
   rw [hc_out_lu]
   have hsym_eq : c_out.sym = ctx.outSym := hc_sym
   have hret_eq : (.int .i32 : CTy) = c_out.retTy := hc_ret.symm
-  have hptys_eq : ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual =
-      c_out.paramTys.map CTy.unqual := by rw [hc_ptys]; rfl
+  have hptys_eq : ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map Sem.dispatchParameter =
+      c_out.paramTys.map Sem.dispatchParameter := by rw [hc_ptys]; rfl
   have hvar_eq : false = c_out.variadic := hc_var.symm
   refine ⟨hsym_eq, hret_eq, hptys_eq, hvar_eq, ?_⟩
   have hod_ne_undef : ctx.outDesc ≠ .undef := by
@@ -1201,8 +1201,8 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
       contractsFor_lookup (strict := strict) ctx.inSpecs_inSym
     dsimp only [CTy.decay, CTy.unqual]
     rw [hc_in_lu]
-    have hptys_eq : ([.ptr .void, .ptr inNextPtrTy] : List CTy).map CTy.unqual =
-        c_in.paramTys.map CTy.unqual := by rw [hc_ptys]; rfl
+    have hptys_eq : ([.ptr .void, .ptr inNextPtrTy] : List CTy).map Sem.dispatchParameter =
+        c_in.paramTys.map Sem.dispatchParameter := by rw [hc_ptys]; rfl
     refine ⟨hc_sym, hc_ret.symm, hptys_eq, hc_var.symm, ?_⟩
     have hid_ne_undef : ctx.inDesc ≠ .undef := by
       rcases ctx.hinDesc_ty with h | ⟨_, _, h⟩ <;> rw [h] <;> exact Val.noConfusion
@@ -2221,8 +2221,8 @@ theorem vc_room {ctx : IbCtx} {strict : Bool}
       contractsFor_lookup (strict := strict) ctx.outSpecs_outSym
     dsimp only [CTy.decay, CTy.unqual]
     rw [hc_out_lu]
-    have hptys_eq : ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map CTy.unqual =
-        c_out.paramTys.map CTy.unqual := by rw [hc_ptys]; rfl
+    have hptys_eq : ([.ptr .void, .ptr (.int .u8), .int .u32] : List CTy).map Sem.dispatchParameter =
+        c_out.paramTys.map Sem.dispatchParameter := by rw [hc_ptys]; rfl
     refine ⟨hc_sym, hc_ret.symm, hptys_eq, hc_var.symm, ?_⟩
     have hod_ne_undef : ctx.outDesc ≠ .undef := by
       rcases ctx.houtDesc_ty with h | ⟨_, _, h⟩ <;> rw [h] <;> exact Val.noConfusion

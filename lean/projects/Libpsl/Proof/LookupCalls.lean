@@ -27,7 +27,7 @@ private theorem call_named {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
   | mk regs stack m os =>
     rw [vcExprR_call_mk, vcExprR_var_mk, hr, vcVarCont_fn hs hbase (hP.enum_none_of_mem hname) hp]
     simp only [CTy.unqual, SpecEnv.toContracts_apply, hsp, Option.map_some]
-    refine ⟨hsym, hrt.symm, congrArg (List.map CTy.unqual) hpt.symm, hva.symm, hargs _ ?_⟩
+    refine ⟨hsym, hrt.symm, congrArg (List.map Sem.dispatchParameter) hpt.symm, hva.symm, hargs _ ?_⟩
     dsimp only [CallSpec.toCallContract]
     rw [hpt, hva, hco, hprec, hpostc, hrt]
     exact ⟨hpre, fun rv m' _ ⟨rfl, hq⟩ => hpost rv m' hq⟩
