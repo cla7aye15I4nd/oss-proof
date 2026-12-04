@@ -2053,10 +2053,23 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
         unfold Sem.stepExprPure at h ⊢
         simp only [lookup_mapEnv] at h ⊢
         cases hl : env.lookup x with
-        | none => rw [hl] at h; cases h
+        | none =>
+          rw [hl] at h
+          cases hfs with
+          | nil => cases h
+          | @cons f fr rest restr hf hrest =>
+            cases f <;> try (cases h; done)
+            cases hf
+            cases hp : prog.fnProtos x with
+            | none => simp [hp] at h
+            | some sig =>
+              obtain ⟨r, ps, va⟩ := sig
+              rw [hp] at h; cases h
+              exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.fnPtr x) (.fnPtr r ps va)))
+                ⟨trivial, fun f hm => hesIn f (List.mem_cons_of_mem _ hm)⟩ hmodsIn⟩
         | some p =>
           rcases p with ⟨b, ty⟩; rw [hl] at h
-          simp only [Option.map_some, Option.some.injEq] at h; cases h
+          simp only [Option.some.injEq] at h; cases h
           have hbIn : b < ms.nextBlock := henvIn x b ty (lookup_mem hl)
           exact ⟨_, mr, rfl, hnoop (.ret hfs (.lval b 0 ty)) ⟨hbIn, hesIn⟩ hmodsIn⟩
       | deref _ | index _ _ | member _ _ | arrow _ _ =>
@@ -2081,11 +2094,20 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
             | some sig => rw [hp] at h; simp only [Option.map_some, Option.some.injEq] at h; cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
         | some p =>
           rcases p with ⟨b, ty⟩; rw [hl] at h
-          simp only [Option.map_eq_some_iff] at h
-          obtain ⟨res, hr, hpair⟩ := h; cases hpair
-          have hbIn : b < ms.nextBlock := henvIn x b ty (lookup_mem hl)
-          obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hbIn hr
-          exact ⟨_, mr, by simp [hrr], hnoop (.ret hfs hresRef) ⟨hresIn, hesIn⟩ hmodsIn⟩
+          cases hf : bindingFn? prog.fnProtos ty with
+          | none =>
+            simp [hf] at h
+            obtain ⟨res, hr, rfl, rfl, rfl⟩ := h
+            have hbIn : b < ms.nextBlock := henvIn x b ty (lookup_mem hl)
+            obtain ⟨res_r, hrr, hresRef, hresIn⟩ := hsim.readPlace hbIn hr
+            exact ⟨_, mr, by simp [hrr], hnoop (.ret hfs hresRef) ⟨hresIn, hesIn⟩ hmodsIn⟩
+          | some binding =>
+            obtain ⟨v, ft⟩ := binding
+            obtain ⟨sym, rfl⟩ := bindingFn_symbol hf
+            simp [readPlace_bindingFn hf, hf] at h
+            obtain ⟨rfl, rfl, rfl⟩ := h
+            exact ⟨_, mr, by simp [readPlace_bindingFn hf, hf, mapVal], hnoop (.ret hfs (.rval (.fnPtr sym) ft))
+              ⟨trivial, hesIn⟩ hmodsIn⟩
       | lit _ _ => cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
       | sizeOfTy _ => cases h; exact ⟨_, mr, rfl, hnoop (.ret hfs (.rval _ _)) ⟨trivial, hesIn⟩ hmodsIn⟩
       | sizeOfExpr e1 =>
@@ -2268,7 +2290,18 @@ theorem PoolMemSim.stepExprPure {N : Nat} {π : BlockPerm} {hidden : BlockId →
       | addrOfF =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h
-        exact ⟨_, mr, rfl, hnoop (.ret hrest (.rval (.ptr _ _) _)) ⟨hesIn.1, hrestIn⟩ hmodsIn⟩
+        rename_i b off ty
+        cases hb : bindingFn? prog.fnProtos ty with
+        | none =>
+          refine ⟨.ret (.rval (.ptr (π b) off) (.ptr ty)) restr, mr, by simp [mapExprFrame, addressOf, hb], ?_⟩
+          simpa only [addressOf, hb, Option.getD_none, mapVal] using
+            hnoop (.ret hrest (.rval (.ptr b off) (.ptr ty))) ⟨hesIn.1, hrestIn⟩ hmodsIn
+        | some binding =>
+          obtain ⟨v, ft⟩ := binding
+          obtain ⟨sym, rfl⟩ := bindingFn_symbol hb
+          refine ⟨.ret (.rval (.fnPtr sym) ft) restr, mr, by simp [mapExprFrame, addressOf, hb], ?_⟩
+          simpa only [addressOf, hb, Option.getD_some, mapVal] using
+            hnoop (.ret hrest (.rval (.fnPtr sym) ft)) ⟨trivial, hrestIn⟩ hmodsIn
       | indexBaseF w idx =>
         cases hf; cases hrv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         cases h

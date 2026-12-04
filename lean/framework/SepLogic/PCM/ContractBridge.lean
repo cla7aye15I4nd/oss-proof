@@ -1843,6 +1843,49 @@ theorem osStepPreserved_refl (m : Mem) (os : OSState) : C99.Spec.OSStepPreserved
 /-- Master one-shot bridge for any non-void loop-free function under `restrictExt Libc.ExtStep extSyms`:
 discharges `callState`, `Safe`, `TerminatesSafely`, `PCMSt` postcondition, `S.postOS`, and
 `FramePreserved m m' allowed` in a single theorem application! -/
+theorem bridge_call_nonvoid_bindings {prog : Prog} {cfg : PointerConfig} {extSyms : List String}
+    {env : Env} {m : Mem} {os : OSState} {fnName : String} {fn : FnDef}
+    {S : PCMFnSpec} {args : List Val} {g : S.ghost} {allowed : BlockSet}
+    {Post : Val → Mem → OSState → Prop}
+    (ok : String → Bool)
+    (hfn : prog.fns fnName = some fn)
+    (hproto : prog.fnProtos fnName = some (S.retTy, S.paramTys, S.variadic))
+    (hco : coerceCallArgs m S.paramTys S.variadic (args.map (·, .void)) = some args)
+    (hnv : S.retTy.isVoid = false)
+    (hoob : ExtOOBPreserved (restrictExt Libc.ExtStep extSyms))
+    (hnew : ExtNewBlocksOk (restrictExt Libc.ExtStep extSyms) allowed)
+    (hbodyOk : stmtOk ok fn.body = true)
+    (hparamsOk : ∀ p ∈ fn.params, ok p.name = false)
+    (hgenvOk : callBindingsOK ok (prog.fnStatics fnName ++ prog.globalEnv))
+    (henumOk : ∀ sym, ok sym = true → enumConst? prog.tags sym = none)
+    (hcallees : ∀ sym, ok sym = true → CalleeTerminates prog cfg Libc.ExtStep sym)
+    (hValid : ∀ n, PCMFnValid prog cfg (restrictExt Libc.ExtStep extSyms) n fnName S)
+    (hpre : PCMSt m (S.pre g args) (frameHalfPCM m allowed))
+    (hpreOS : S.preOS g args os)
+    (hpostCast : ∀ rv m' os', PCMSt m' (S.post g args rv) (frameHalfPCM m allowed) →
+      S.postOS g args os rv os' →
+      castVal m' S.retTy rv = some rv ∧ Post rv m' os') :
+    ∃ s, callState prog env m os fnName args = some s ∧
+      Safe prog cfg Libc.ExtStep s ∧
+      TerminatesSafely prog cfg Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog cfg Libc.ExtStep) s (.returned rv m' os') →
+        PCMSt m' (S.post g args rv) (frameHalfPCM m allowed) ∧
+        Post rv m' os' ∧
+        C99.Spec.FramePreserved m m' allowed := by
+  obtain ⟨s, hs, hd⟩ := stepDet_callState_eq (cfg := cfg) (env := env) (m := m) (os := os) (args := args) hproto
+  have hwp : ∀ n, WP prog cfg (restrictExt Libc.ExtStep extSyms) n s
+      (fun rv m' os' => PCMSt m' (S.post g args rv) (frameHalfPCM m allowed) ∧ Post rv m' os') := by
+    intro n
+    refine wp_of_callState hd (hValid n) rfl hco hpre hpreOS hnv ?_
+    intro rv m' os' hSt' hOS'
+    obtain ⟨hcast, hP⟩ := hpostCast rv m' os' hSt' hOS'
+    exact ⟨rv, hcast, hSt', hP⟩
+  obtain ⟨hsafe, hres⟩ := adequacy_frameHalf_restrict hd hoob hnew hwp
+  have hterm : TerminatesSafely prog cfg Libc.ExtStep s :=
+    terminatesSafely_of_safe_call_bindings ok hd hfn hbodyOk hparamsOk hgenvOk henumOk hcallees hsafe
+  exact ⟨s, hs, hsafe, hterm, hres⟩
+
+/-- The loop-free call rule when every allowed callee is unshadowed. -/
 theorem bridge_call_nonvoid {prog : Prog} {cfg : PointerConfig} {extSyms : List String}
     {env : Env} {m : Mem} {os : OSState} {fnName : String} {fn : FnDef}
     {S : PCMFnSpec} {args : List Val} {g : S.ghost} {allowed : BlockSet}
@@ -1871,21 +1914,57 @@ theorem bridge_call_nonvoid {prog : Prog} {cfg : PointerConfig} {extSyms : List 
       ∀ rv m' os', Star (Step prog cfg Libc.ExtStep) s (.returned rv m' os') →
         PCMSt m' (S.post g args rv) (frameHalfPCM m allowed) ∧
         Post rv m' os' ∧
+        C99.Spec.FramePreserved m m' allowed :=
+  bridge_call_nonvoid_bindings ok hfn hproto hco hnv hoob hnew hbodyOk hparamsOk
+    (fun sym hs => Or.inl (hgenvOk sym hs)) henumOk hcallees hValid hpre hpreOS hpostCast
+
+/-- Master one-shot bridge for any `void` loop-free function under `restrictExt Libc.ExtStep extSyms`. -/
+theorem bridge_call_void_bindings {prog : Prog} {cfg : PointerConfig} {extSyms : List String}
+    {env : Env} {m : Mem} {os : OSState} {fnName : String} {fn : FnDef}
+    {S : PCMFnSpec} {args : List Val} {g : S.ghost} {allowed : BlockSet}
+    {Post : Val → Mem → OSState → Prop}
+    (ok : String → Bool)
+    (hfn : prog.fns fnName = some fn)
+    (hproto : prog.fnProtos fnName = some (S.retTy, S.paramTys, S.variadic))
+    (hco : coerceCallArgs m S.paramTys S.variadic (args.map (·, .void)) = some args)
+    (hv : S.retTy.isVoid = true)
+    (hoob : ExtOOBPreserved (restrictExt Libc.ExtStep extSyms))
+    (hnew : ExtNewBlocksOk (restrictExt Libc.ExtStep extSyms) allowed)
+    (hbodyOk : stmtOk ok fn.body = true)
+    (hparamsOk : ∀ p ∈ fn.params, ok p.name = false)
+    (hgenvOk : callBindingsOK ok (prog.fnStatics fnName ++ prog.globalEnv))
+    (henumOk : ∀ sym, ok sym = true → enumConst? prog.tags sym = none)
+    (hcallees : ∀ sym, ok sym = true → CalleeTerminates prog cfg Libc.ExtStep sym)
+    (hValid : ∀ n, PCMFnValid prog cfg (restrictExt Libc.ExtStep extSyms) n fnName S)
+    (hpre : PCMSt m (S.pre g args) (frameHalfPCM m allowed))
+    (hpreOS : S.preOS g args os)
+    (hpost : ∀ rv m' os', PCMSt m' (S.post g args rv) (frameHalfPCM m allowed) →
+      S.postOS g args os rv os' →
+      PCMSt m' (S.post g args .void) (frameHalfPCM m allowed) ∧ Post .void m' os') :
+    ∃ s, callState prog env m os fnName args = some s ∧
+      Safe prog cfg Libc.ExtStep s ∧
+      TerminatesSafely prog cfg Libc.ExtStep s ∧
+      ∀ rv m' os', Star (Step prog cfg Libc.ExtStep) s (.returned rv m' os') →
+        rv = .void ∧
+        PCMSt m' (S.post g args .void) (frameHalfPCM m allowed) ∧
+        Post .void m' os' ∧
         C99.Spec.FramePreserved m m' allowed := by
   obtain ⟨s, hs, hd⟩ := stepDet_callState_eq (cfg := cfg) (env := env) (m := m) (os := os) (args := args) hproto
   have hwp : ∀ n, WP prog cfg (restrictExt Libc.ExtStep extSyms) n s
-      (fun rv m' os' => PCMSt m' (S.post g args rv) (frameHalfPCM m allowed) ∧ Post rv m' os') := by
+      (fun rv m' os' => PCMSt m' (S.post g args .void) (frameHalfPCM m allowed) ∧ (rv = .void ∧ Post .void m' os')) := by
     intro n
-    refine wp_of_callState hd (hValid n) rfl hco hpre hpreOS hnv ?_
+    refine wp_of_callState_void hd (hValid n) rfl hco hpre hpreOS hv ?_
     intro rv m' os' hSt' hOS'
-    obtain ⟨hcast, hP⟩ := hpostCast rv m' os' hSt' hOS'
-    exact ⟨rv, hcast, hSt', hP⟩
+    obtain ⟨hStV, hP⟩ := hpost rv m' os' hSt' hOS'
+    exact ⟨hStV, rfl, hP⟩
   obtain ⟨hsafe, hres⟩ := adequacy_frameHalf_restrict hd hoob hnew hwp
   have hterm : TerminatesSafely prog cfg Libc.ExtStep s :=
-    terminatesSafely_of_safe_call ok hd hfn hbodyOk hparamsOk hgenvOk henumOk hcallees hsafe
-  exact ⟨s, hs, hsafe, hterm, hres⟩
+    terminatesSafely_of_safe_call_bindings ok hd hfn hbodyOk hparamsOk hgenvOk henumOk hcallees hsafe
+  exact ⟨s, hs, hsafe, hterm, fun rv m' os' hstar =>
+    let ⟨hStV, ⟨hEq, hP⟩, hFr⟩ := hres rv m' os' hstar
+    ⟨hEq, hStV, hP, hFr⟩⟩
 
-/-- Master one-shot bridge for any `void` loop-free function under `restrictExt Libc.ExtStep extSyms`. -/
+/-- The loop-free call rule when every allowed callee is unshadowed. -/
 theorem bridge_call_void {prog : Prog} {cfg : PointerConfig} {extSyms : List String}
     {env : Env} {m : Mem} {os : OSState} {fnName : String} {fn : FnDef}
     {S : PCMFnSpec} {args : List Val} {g : S.ghost} {allowed : BlockSet}
@@ -1915,21 +1994,9 @@ theorem bridge_call_void {prog : Prog} {cfg : PointerConfig} {extSyms : List Str
         rv = .void ∧
         PCMSt m' (S.post g args .void) (frameHalfPCM m allowed) ∧
         Post .void m' os' ∧
-        C99.Spec.FramePreserved m m' allowed := by
-  obtain ⟨s, hs, hd⟩ := stepDet_callState_eq (cfg := cfg) (env := env) (m := m) (os := os) (args := args) hproto
-  have hwp : ∀ n, WP prog cfg (restrictExt Libc.ExtStep extSyms) n s
-      (fun rv m' os' => PCMSt m' (S.post g args .void) (frameHalfPCM m allowed) ∧ (rv = .void ∧ Post .void m' os')) := by
-    intro n
-    refine wp_of_callState_void hd (hValid n) rfl hco hpre hpreOS hv ?_
-    intro rv m' os' hSt' hOS'
-    obtain ⟨hStV, hP⟩ := hpost rv m' os' hSt' hOS'
-    exact ⟨hStV, rfl, hP⟩
-  obtain ⟨hsafe, hres⟩ := adequacy_frameHalf_restrict hd hoob hnew hwp
-  have hterm : TerminatesSafely prog cfg Libc.ExtStep s :=
-    terminatesSafely_of_safe_call ok hd hfn hbodyOk hparamsOk hgenvOk henumOk hcallees hsafe
-  exact ⟨s, hs, hsafe, hterm, fun rv m' os' hstar =>
-    let ⟨hStV, ⟨hEq, hP⟩, hFr⟩ := hres rv m' os' hstar
-    ⟨hEq, hStV, hP, hFr⟩⟩
+        C99.Spec.FramePreserved m m' allowed :=
+  bridge_call_void_bindings ok hfn hproto hco hv hoob hnew hbodyOk hparamsOk
+    (fun sym hs => Or.inl (hgenvOk sym hs)) henumOk hcallees hValid hpre hpreOS hpost
 
 /-- One-shot bridge for pure scalar/pointer/enum leaf functions (`pre = pemp`, `post = ⌜PCMRetCanon retTy rv⌝`). -/
 theorem bridge_leaf_scalar {prog : Prog} {cfg : PointerConfig}

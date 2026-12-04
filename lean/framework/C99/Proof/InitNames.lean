@@ -52,16 +52,46 @@ theorem collectFnStatics_linkTUs_of_all {tus : List TU}
   exact h src hs
 
 
+theorem bindingFn_symbol {protos : String → Option FnSig} {ty ft : CTy} {v : Val}
+    (hf : bindingFn? protos ty = some (v, ft)) : ∃ sym, v = .fnPtr sym := by
+  unfold bindingFn? at hf
+  split at hf <;> try contradiction
+  split at hf <;> try contradiction
+  obtain ⟨⟨_, _, _⟩, _, heq⟩ := Option.map_eq_some_iff.mp hf
+  cases heq
+  exact ⟨_, rfl⟩
+
+/-- A program without qualified prototype names has no file-local designators in its object bindings. -/
+theorem bindingFn_none_of_prototypes {entries : List (String × FnSig)}
+    (names : entries.all (fun p => !p.1.startsWith "#") = true) (ty : CTy) :
+    bindingFn? (fun sym => entries.lookup sym) ty = none := by
+  unfold bindingFn?
+  split <;> try rfl
+  rename_i sym
+  split <;> try rfl
+  rename_i marked
+  dsimp only
+  cases found : entries.lookup sym with
+  | none => rfl
+  | some sig =>
+    obtain ⟨before, after, split, _⟩ := List.lookup_eq_some_iff.mp found
+    have mem : (sym, sig) ∈ entries := by simp [split]
+    have ordinary := List.all_eq_true.mp names _ mem
+    simp [marked] at ordinary
+
+theorem readPlace_bindingFn {protos : String → Option FnSig} {ty ft : CTy} {v : Val}
+    (hf : bindingFn? protos ty = some (v, ft)) (tags : TypeEnv) (m : Mem) (mods : ModSet) (b : BlockId) :
+    readPlace tags m mods .rval b 0 ty = none := by
+  unfold bindingFn? at hf
+  split at hf <;> try contradiction
+  dsimp [readPlace, readVal, CTy.unqual]
+  cases mods.conflicts b 0 (sizeofTy tags _) <;> rfl
+
 theorem stepExpr_var_bindingFn {p : Prog} {cfg : PointerConfig} {env : Env} {m : Mem}
     {mods : ModSet} {x : String} {b : BlockId} {ty ft : CTy} {v : Val} {fs : List ExprFrame}
     (hx : env.lookup x = some (b, ty)) (hf : bindingFn? p.fnProtos ty = some (v, ft)) :
     stepExprPure p cfg env m mods (.eval .rval (.var x) fs) = some (.ret (.rval v ft) fs, m, mods) := by
-  have hread : readPlace p.tags m mods .rval b 0 ty = none := by
-    unfold bindingFn? at hf
-    split at hf <;> try contradiction
-    dsimp [readPlace, readVal, CTy.unqual]
-    cases mods.conflicts b 0 (sizeofTy p.tags _) <;> rfl
-  simp [stepExprPure, hx, hread, hf, Option.orElse]
+  simp [stepExprPure, hx, readPlace_bindingFn hf, hf, Option.orElse]
 
 theorem fnStatics_lookup_none_of_scopes {files : List TU} {name : String}
     (hn : ((fnScopes files).getD []).all (fun p => (p.2.lookup name).isNone) = true) (fn : String) :
