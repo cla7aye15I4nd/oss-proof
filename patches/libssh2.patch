@@ -1,7 +1,7 @@
 From eb3316b9c032782e42abd662eb3d8e95b0b25616 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 14:02:47 -0800
-Subject: [PATCH 01/25] session: prevent signed int64 overflow in timeout
+Subject: [PATCH 01/24] session: prevent signed int64 overflow in timeout
  conversions
 
 In libssh2_session_set_read_timeout(), ssh2_wait_socket(), and
@@ -66,7 +66,7 @@ index 87a9a1c..625eb3c 100644
 From 8d870b99cb309ced70c6f57ea9bcda3cd687990d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 14:06:38 -0800
-Subject: [PATCH 02/25] pem: reject indefinite ASN.1 length to prevent heap
+Subject: [PATCH 02/24] pem: reject indefinite ASN.1 length to prevent heap
  over-read
 
 In pem_read_asn1_length(), when data[0] == 0x80 (ASN.1 indefinite
@@ -99,7 +99,7 @@ index a220ae1..55af4e0 100644
 From 19a77f0b3a03a15c394b5f3f8cfbc9123d82f290 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:58:37 -0800
-Subject: [PATCH 03/25] channel: free sendsignal_packet on close and clear
+Subject: [PATCH 03/24] channel: free sendsignal_packet on close and clear
  pointer after free
 
 When libssh2_channel_signal_ex() returns LIBSSH2_ERROR_EAGAIN during
@@ -145,7 +145,7 @@ index 91a475a..a7f9a86 100644
 From 650976a0a372b22b7b6913f675ec2e29c271a3b9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:58:37 -0800
-Subject: [PATCH 04/25] agent: check agent->ops before allocating sign request
+Subject: [PATCH 04/24] agent: check agent->ops before allocating sign request
  buffer
 
 In agent_sign(), transctx->request was allocated before checking
@@ -189,7 +189,7 @@ index 1fb9156..aee6844 100644
 From 97870aeff8517206e5c8700063485188adda85a2 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:45:35 -0800
-Subject: [PATCH 05/25] packet: free unlinked channel on send failure in
+Subject: [PATCH 05/24] packet: free unlinked channel on send failure in
  channel-open handlers
 
 ---
@@ -295,7 +295,7 @@ index b71e39d..7c9af45 100644
 From fe4fa519fb86a4aeaec7d104448f719e059786ae Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:46:13 -0800
-Subject: [PATCH 06/25] userauth: free userauth_pblc_method on publickey
+Subject: [PATCH 06/24] userauth: free userauth_pblc_method on publickey
  validation and callback errors
 
 ---
@@ -356,7 +356,7 @@ index 1709566..0d59c1b 100644
 From fa4f0c5b8ddc93ff502cf9f2c5f16e0954bb493b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 22:46:26 -0800
-Subject: [PATCH 07/25] kex: free newprefs when KEX extension buffer allocation
+Subject: [PATCH 07/24] kex: free newprefs when KEX extension buffer allocation
  fails
 
 ---
@@ -388,7 +388,7 @@ index d0bf629..e9c9413 100644
 From 0b9365fb89a8c2b4327008ece3b8e17624284db1 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:20:45 -0800
-Subject: [PATCH 08/25] transport: free payload and reset total_num on read
+Subject: [PATCH 08/24] transport: free payload and reset total_num on read
  error paths
 
 In ssh2_transport_read(), full-packet AEAD decryption errors
@@ -454,7 +454,7 @@ index a7c96af..ada4e29 100644
 From 56d887fea7a2337fd3816129c0f48ee668d5c385 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:22:48 -0800
-Subject: [PATCH 09/25] publickey: reset add_state on channel write error in
+Subject: [PATCH 09/24] publickey: reset add_state on channel write error in
  libssh2_publickey_add_ex
 
 In libssh2_publickey_add_ex(), when ssh2_channel_write() fails or
@@ -489,7 +489,7 @@ index 981811d..38d6f3b 100644
 From aa6f9262753e1b0b666cf1404e66258f5d2b7a04 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:23:18 -0800
-Subject: [PATCH 10/25] publickey: free pending pkeyInit_pkey on channel and
+Subject: [PATCH 10/24] publickey: free pending pkeyInit_pkey on channel and
  session cleanup
 
 When libssh2_publickey_init() returns LIBSSH2_ERROR_EAGAIN after
@@ -582,7 +582,7 @@ index 625eb3c..dc05c9b 100644
 From 0836e3773f33240ca6faa719d6d4a8ae9dd3f748 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:23:37 -0800
-Subject: [PATCH 11/25] sftp: free posix_rename_packet in sftp_shutdown and
+Subject: [PATCH 11/24] sftp: free posix_rename_packet in sftp_shutdown and
  sftp_dtor
 
 When libssh2_sftp_posix_rename_ex() returns LIBSSH2_ERROR_EAGAIN during
@@ -626,7 +626,7 @@ index f71a0aa..e34dd52 100644
 From 765bab92e4fa4305f6ab32bb8bb8ea8784e20342 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:23:55 -0800
-Subject: [PATCH 12/25] userauth: reset userauth_pswd_state on password-change
+Subject: [PATCH 12/24] userauth: reset userauth_pswd_state on password-change
  send error
 
 In userauth_password(), when ssh2_transport_send() fails while sending
@@ -683,7 +683,7 @@ index 0d59c1b..01b1dcd 100644
 From 586ac6aff2543a31ffc7fd16e3269fd208e2057c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:24:52 -0800
-Subject: [PATCH 13/25] openssl: return error on truncated SK ECDSA OpenSSH
+Subject: [PATCH 13/24] openssl: return error on truncated SK ECDSA OpenSSH
  keys and free on failure
 
 In ossl_ecdsa_sk_openssh_priv_to_pubkey(), after
@@ -811,7 +811,7 @@ index be5d598..10603a2 100644
 From 67376651e506774d814f15dd09a53fa3ccf95bbb Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:26:04 -0800
-Subject: [PATCH 14/25] openssl: validate key type on OpenSSL 3 load and check
+Subject: [PATCH 14/24] openssl: validate key type on OpenSSL 3 load and check
  ECDSA/DSA sign output
 
 Under OpenSSL 3, ssh2_rsa_new_priv, ssh2_dsa_new_priv, and
@@ -943,7 +943,7 @@ index 10603a2..9949002 100644
 From 63004f15f79ee0e3c4330e6edb2a8b769c1153f8 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:26:19 -0800
-Subject: [PATCH 15/25] scp: preserve err_flags and detach err_msg across
+Subject: [PATCH 15/24] scp: preserve err_flags and detach err_msg across
  channel cleanup
 
 In scp_recv_error and scp_send_error, session->err_code and
@@ -1024,71 +1024,10 @@ index b603361..74986ee 100644
 2.53.0
 
 
-From 91f7f9889eb62812f989e7dd8ab0976a4f9ee6f2 Mon Sep 17 00:00:00 2001
-From: dataisland <dataisland@outlook.com>
-Date: Thu, 3 Dec 2026 02:26:37 -0800
-Subject: [PATCH 16/25] kex: defer SSH2_STATE_NEWKEYS until cipher and MAC
- contexts initialize
-
-kex_finish() set SSH2_STATE_NEWKEYS before deriving keys or
-initializing session->{local,remote}.{crypt,mac,comp}_abstract. If an
-allocation or cipher initialization fails during key exchange or
-rekey, subsequent transport calls such as
-libssh2_session_disconnect_ex() see SSH2_STATE_NEWKEYS set and pass a
-NULL crypt_abstract into crypt_encrypt(), dereferencing a NULL struct
-crypt_ctx pointer.
-
-Clear SSH2_STATE_NEWKEYS before tearing down prior contexts and set it
-only after all new cipher, MAC, and compression contexts succeed.
----
- src/kex.c | 12 +++++++++---
- 1 file changed, 9 insertions(+), 3 deletions(-)
-
-diff --git a/src/kex.c b/src/kex.c
-index e9c9413..474a3e7 100644
---- a/src/kex.c
-+++ b/src/kex.c
-@@ -194,9 +194,6 @@ static int kex_finish(LIBSSH2_SESSION *session,
-     if(rc)
-         return ssh2_err(session, rc, "Timed out waiting for NEWKEYS");
- 
--    /* The first key exchange has been performed,
--       switch to active crypt/comp/mac mode */
--    session->state |= SSH2_STATE_NEWKEYS;
-     ssh2_deb((session, LIBSSH2_TRACE_KEX, "Received NEWKEYS message"));
- 
-     /* This actually ends up being packet_type(1)
-@@ -213,6 +210,11 @@ static int kex_finish(LIBSSH2_SESSION *session,
-         ssh2_deb((session, LIBSSH2_TRACE_KEX, "session_id calculated"));
-     }
- 
-+    /* Defer enabling SSH2_STATE_NEWKEYS until all cipher, MAC, and
-+       compression contexts are initialized so failed KEX/rekey does not leave
-+       transport sending/receiving with NULL cipher contexts. */
-+    session->state &= ~SSH2_STATE_NEWKEYS;
-+
-     /* Cleanup any existing cipher */
-     if(session->local.crypt->dtor)
-         session->local.crypt->dtor(session, &session->local.crypt_abstract);
-@@ -355,6 +357,10 @@ static int kex_finish(LIBSSH2_SESSION *session,
-     ssh2_deb((session, LIBSSH2_TRACE_KEX,
-               "Server to Client compression initialized"));
- 
-+    /* The key exchange has been performed,
-+       switch to active crypt/comp/mac mode */
-+    session->state |= SSH2_STATE_NEWKEYS;
-+
-     return 0;
- }
- 
--- 
-2.53.0
-
-
 From a3c578fe7211e214485781e386ed3c4db365f343 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:26:53 -0800
-Subject: [PATCH 17/25] channel,sftp: run close_cb on disconnected channel free
+Subject: [PATCH 16/24] channel,sftp: run close_cb on disconnected channel free
  and flush queues in sftp_dtor
 
 ssh2_channel_free() skipped ssh2_channel_close() when
@@ -1192,7 +1131,7 @@ index e34dd52..b8406ca 100644
 From 54c6a1ad4a7c555a6a0235255f3aa8b9b0f08d13 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:27:07 -0800
-Subject: [PATCH 18/25] sftp,session: free sftpInit_sftp partial_packet and
+Subject: [PATCH 17/24] sftp,session: free sftpInit_sftp partial_packet and
  queued packets on cleanup
 
 During libssh2_sftp_init(), sftp_packet_require() may allocate
@@ -1275,7 +1214,7 @@ index b8406ca..075e4d5 100644
 From d49a0e5ff956ae682caefb38c05bfc2ecb4bd20e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:27:20 -0800
-Subject: [PATCH 19/25] session: free pending unlinked packAdd channels and X11
+Subject: [PATCH 18/24] session: free pending unlinked packAdd channels and X11
  shost in session_free
 
 When ssh2_transport_send() returns LIBSSH2_ERROR_EAGAIN while sending
@@ -1330,7 +1269,7 @@ index f029aee..122b0b2 100644
 From f71bfbdce2f52e183f53940b7fbf1332042a5a17 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:33:05 -0800
-Subject: [PATCH 20/25] scp: reset recv and send state before returning channel
+Subject: [PATCH 19/24] scp: reset recv and send state before returning channel
  on empty read
 
 ---
@@ -1372,7 +1311,7 @@ index 74986ee..690b2e1 100644
 From 7bc6dd0426d027f2600a19e63cf94b8faf6c2367 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:33:05 -0800
-Subject: [PATCH 21/25] transport: preserve newly allocated payload when rekey
+Subject: [PATCH 20/24] transport: preserve newly allocated payload when rekey
  returns EAGAIN
 
 ---
@@ -1434,7 +1373,7 @@ index ada4e29..138e0b5 100644
 From 6fe8572419ef68ed0eef5d3be94e45fa6864998c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:33:05 -0800
-Subject: [PATCH 22/25] packet: reset X11 and auth-agent open state before
+Subject: [PATCH 21/24] packet: reset X11 and auth-agent open state before
  invoking callback
 
 ---
@@ -1521,7 +1460,7 @@ index 7c9af45..e930342 100644
 From 003daa7b1f4ffb4712d5613f6109ce78a8ecd5b5 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:33:05 -0800
-Subject: [PATCH 23/25] openssl: guard ossl_write_bn against zero-length BIGNUM
+Subject: [PATCH 22/24] openssl: guard ossl_write_bn against zero-length BIGNUM
  over-read
 
 ---
@@ -1551,7 +1490,7 @@ index 9949002..46ab08c 100644
 From ef6ed42a8a6ca2a8bf143cb2a67648ae471ba5db Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:33:05 -0800
-Subject: [PATCH 24/25] userauth: clean up publickey state on sent1 OOM and
+Subject: [PATCH 23/24] userauth: clean up publickey state on sent1 OOM and
  guard SK method write
 
 ---
@@ -1630,7 +1569,7 @@ index 01b1dcd..ed0e23c 100644
 From 2d93576b70bd7791e009ac8d7cd10899ce0dd4f1 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:33:05 -0800
-Subject: [PATCH 25/25] session: reject banner change during handshake and
+Subject: [PATCH 24/24] session: reject banner change during handshake and
  guard banner send offset
 
 ---

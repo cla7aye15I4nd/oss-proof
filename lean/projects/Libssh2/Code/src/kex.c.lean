@@ -860,6 +860,7 @@ c_fn static int kex_finish(LIBSSH2_SESSION * session, struct kmdhgGPshakex_state
     return rc;
   if (rc)
     return ssh2_err(session, rc, "Timed out waiting for NEWKEYS");
+  session->state |= 4;
   do {
   } while (0);
   (session)->free(exchange_state->tmp, &(session)->abstract);
@@ -872,7 +873,6 @@ c_fn static int kex_finish(LIBSSH2_SESSION * session, struct kmdhgGPshakex_state
     do {
     } while (0);
   }
-  session->state &= ~4;
   if (session->local.crypt->dtor)
     session->local.crypt->dtor(session, &session->local.crypt_abstract);
   if (session->local.crypt->init) {
@@ -967,7 +967,6 @@ c_fn static int kex_finish(LIBSSH2_SESSION * session, struct kmdhgGPshakex_state
     return (-5);
   do {
   } while (0);
-  session->state |= 4;
   return 0;
 }
 

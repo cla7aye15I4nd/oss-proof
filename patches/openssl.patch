@@ -1,7 +1,7 @@
 From 5a1cd05ba36322f59593b5759b22d9066290de38 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 01/48] evp: fix off-by-one OOB read, NULL dereference, and
+Subject: [PATCH 01/47] evp: fix off-by-one OOB read, NULL dereference, and
  dangling pointer in keygen_info
 
 In EVP_PKEY_CTX_get_keygen_info(), the bounds check
@@ -73,7 +73,7 @@ index c8ca005..9a22295 100644
 From de19a59ebb6cad9807b04630a70b3f39b8991456 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 02/48] asn1: fix memory leak in a2i_ASN1_INTEGER() and
+Subject: [PATCH 02/47] asn1: fix memory leak in a2i_ASN1_INTEGER() and
  a2i_ASN1_STRING()
 
 Both a2i_ASN1_INTEGER() and a2i_ASN1_STRING() assigned `bs->data = s` directly
@@ -123,7 +123,7 @@ index 3b96f91..6604372 100644
 From 5cf554762380ade98f227d9cb083a24eadd19cc7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 17:46:50 -0800
-Subject: [PATCH 03/48] ssl/ui: fix incompatible function-pointer call UB in
+Subject: [PATCH 03/47] ssl/ui: fix incompatible function-pointer call UB in
  ssl3_cbc_digest_record and UI_process
 
 Calling a function through a pointer of an incompatible type violates C99
@@ -262,7 +262,7 @@ index 3f7ecfd..c4f7abe 100644
 From c894ed2e4b4a319149a752f50990c6c379c692c2 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:04:48 -0800
-Subject: [PATCH 04/48] providers/encode_decode: fix incompatible
+Subject: [PATCH 04/47] providers/encode_decode: fix incompatible
  function-pointer call UB in MSBLOB and PVK codecs
 
 Calling functions through pointers of incompatible types violates C99
@@ -419,7 +419,7 @@ index a530182..666b119 100644
 From bcf00e72a83f5f85e6fcd37600b801c3d0356905 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 05/48] ssl: fix OOB read and NULL cipher dereference in
+Subject: [PATCH 05/47] ssl: fix OOB read and NULL cipher dereference in
  SSL_trace()
 
 In ssl/t1_trce.c:
@@ -479,7 +479,7 @@ index d9e6c9f..1ea17d9 100644
 From d293ae70bc6abb4d841ab199c467026ddcda94b0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 06/48] bio: fix size==0 OOB write and infinite loop in
+Subject: [PATCH 06/47] bio: fix size==0 OOB write and infinite loop in
  buffer_gets and mem_gets
 
 BIO_gets() accepts size == 0 (only rejecting size < 0), and readbuffer_gets()
@@ -531,7 +531,7 @@ index b39f186..20ed32a 100644
 From 39f1f4c418d296fd4fd94b0150ff9dd3b1204ef9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 07/48] bn: avoid one-before-start pointer arithmetic UB in
+Subject: [PATCH 07/47] bn: avoid one-before-start pointer arithmetic UB in
  bn2binpad()
 
 In bn2binpad() (reached via documented public BN_bn2bin() and BN_bn2binpad()),
@@ -567,7 +567,7 @@ index 494561b..8e358b7 100644
 From ebc69e8c68f9e058aa10f2813b7f7faa9c4aa798 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 21:05:50 -0800
-Subject: [PATCH 08/48] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
+Subject: [PATCH 08/47] pkcs7: fix EVP_PKEY and X509 reference leaks on re-set
  in PKCS7_{SIGNER,RECIP}_INFO_set
 
 PKCS7_SIGNER_INFO_set() incremented the reference count of pkey and
@@ -610,7 +610,7 @@ index b1ac74d..c7fe4c3 100644
 From 694c27f84c8858c76c82e61962e5551bd0efc78d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 09/48] ct: fix X509 reference leaks on re-set in
+Subject: [PATCH 09/47] ct: fix X509 reference leaks on re-set in
  CT_POLICY_EVAL_CTX
 
 CT_POLICY_EVAL_CTX_set1_cert() and CT_POLICY_EVAL_CTX_set1_issuer()
@@ -652,7 +652,7 @@ index c7b8d8d..ffebdbd 100644
 From fe207f7a17824e3fb76c06d7912f0ad3e0ff8f5c Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 10/48] crmf/ocsp: fix memory leaks on overwrite in
+Subject: [PATCH 10/47] crmf/ocsp: fix memory leaks on overwrite in
  OSSL_CRMF_MSG_set0_validity and OCSP_request_sign
 
 1. In crypto/crmf/crmf_lib.c, OSSL_CRMF_MSG_set0_validity() allocated a
@@ -702,7 +702,7 @@ index 5467bde..2e2d6ff 100644
 From 3c8231d30421851cacf6026e7d6aaee0a5f44d7e Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:15:28 -0800
-Subject: [PATCH 11/48] conf: fix UAF/double-free in _CONF_new_section and
+Subject: [PATCH 11/47] conf: fix UAF/double-free in _CONF_new_section and
  _CONF_free_data
 
 1. In _CONF_new_section(), inserting a section name that already exists
@@ -778,7 +778,7 @@ index 01bb1a4..b501d9b 100644
 From 2189cee9518bb81c31f45a44f606e773db78e191 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:09:39 -0800
-Subject: [PATCH 12/48] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
+Subject: [PATCH 12/47] cmp: fix unconditional X509 and CERTTEMPLATE leaks in
  ITAV constructors
 
 1. In OSSL_CMP_ITAV_new_rootCaKeyUpdate(), OSSL_CMP_ROOTCAKEYUPDATE_new()
@@ -846,7 +846,7 @@ index f088ed9..cdd833f 100644
 From 8b94cc375efe7c62b026f9e14bfae23e8a206bcd Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 13/48] ssl/conf: clear dangling pointers on non-connection SSL
+Subject: [PATCH 13/47] ssl/conf: clear dangling pointers on non-connection SSL
  in SSL_CONF_CTX_set_ssl()
 
 1. In SSL_CONF_CTX_set_ssl(), when SSL_CONNECTION_FROM_SSL(ssl) returns NULL
@@ -913,7 +913,7 @@ index a7ba0fd..db611bc 100644
 From da683fc8a5d6c4ff236ef280bd030bb338c8d7c4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 14/48] ssl/bio: fix heap-UAF, double-free, and BIO self-cycle
+Subject: [PATCH 14/47] ssl/bio: fix heap-UAF, double-free, and BIO self-cycle
  in BIO_set_ssl()
 
 1. In ssl_ctrl() case BIO_C_SET_SSL, re-setting the same SSL* with BIO_CLOSE
@@ -976,7 +976,7 @@ index eb3162b..ca55947 100644
 From b78564c934da6d6e8c86d5498ac18a299de6696f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 15/48] x509: fix type-confusion OOB read, leaks, and UAF in
+Subject: [PATCH 15/47] x509: fix type-confusion OOB read, leaks, and UAF in
  X509_ATTRIBUTE setters
 
 1. In X509_ATTRIBUTE_set1_data(), when (attrtype & MBSTRING_FLAG) == 0 and
@@ -1041,7 +1041,7 @@ index 9f428e1..0731a8c 100644
 From 75c96d4635b4af758f1d8ad026afb4b3cf6fce7a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:15 -0800
-Subject: [PATCH 16/48] cms: check CMS_RECIPINFO_AGREE type in
+Subject: [PATCH 16/47] cms: check CMS_RECIPINFO_AGREE type in
  CMS_RecipientInfo_kari_set0_pkey_and_peer()
 
 CMS_RecipientInfo_kari_set0_pkey_and_peer() (and CMS_RecipientInfo_kari_set0_pkey())
@@ -1120,7 +1120,7 @@ index 3e40691..263ae72 100644
 From b421ac3e17056c4673d80b5ae799fadb3995b367 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 17/48] srp: fix heap-buffer-overflow write in
+Subject: [PATCH 17/47] srp: fix heap-buffer-overflow write in
  SRP_create_verifier_ex() and VBASE leaks
 
 1. In SRP_create_verifier_ex(), vfsize was computed as BN_num_bytes(v) * 2
@@ -1207,7 +1207,7 @@ index 504c4ad..296c94b 100644
 From fe341224355c191d3d6849068fe7bbd7001f4004 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 00:49:16 -0800
-Subject: [PATCH 18/48] ocsp: fix union type-confusion crash and leaks in
+Subject: [PATCH 18/47] ocsp: fix union type-confusion crash and leaks in
  OCSP_RESPID setters
 
 1. OCSP_RESPID is a tagged union (ASN1_CHOICE) of X509_NAME *byName and
@@ -1283,7 +1283,7 @@ index 1f996c9..6de72a6 100644
 From dca002734c1e2b9a6613c36f99657ef492872e95 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 19/48] asn1: fix V_ASN1_NULL crash in ASN1_TYPE_set1() and
+Subject: [PATCH 19/47] asn1: fix V_ASN1_NULL crash in ASN1_TYPE_set1() and
  self-assign UAF in ASN1_TYPE_set()
 
 1. Per ASN1_TYPE_get(3), ASN1_TYPE_set1() must ignore value when type is
@@ -1348,7 +1348,7 @@ index facd1b6..b6f56a7 100644
 From 223fdf31d2051a2062077d9fb91d1fa10f10d2e4 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 20/48] cms: fix union type-confusion OOB read in
+Subject: [PATCH 20/47] cms: fix union type-confusion OOB read in
  CMS_RecipientInfo_decrypt() and NULL deref in CMS_get0_content()
 
 1. In cms_RecipientInfo_ktri_decrypt(), ossl_cms_get0_env_enc_content(cms)
@@ -1467,7 +1467,7 @@ index 0950cc0..5ff3d37 100644
 From ec7d6ddf19d7429bae5406835a90814890444b06 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 21/48] pkcs7: fix union type-confusion crash in
+Subject: [PATCH 21/47] pkcs7: fix union type-confusion crash in
  PKCS7_set0_type_other() and leaks in PKCS7_set_type()/PKCS7_set_digest()
 
 1. PKCS7_set0_type_other() stored an ASN1_TYPE * into p7->d.other with any
@@ -1626,7 +1626,7 @@ index c7fe4c3..5ab0130 100644
 From d66b16a94ed503fc5b80270691a3200cdd1c9436 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 22/48] txt_db: fix error-path row memory leaks in
+Subject: [PATCH 22/47] txt_db: fix error-path row memory leaks in
  TXT_DB_read()
 
 In TXT_DB_read(), when an input line after one or more valid rows failed
@@ -1664,7 +1664,7 @@ index 902ea2b..83369cc 100644
 From 64267abb331d3e4763bb6a89e82839406a2e7285 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 23/48] x509: fix UAF/double-free, NULL deref, and name leak in
+Subject: [PATCH 23/47] x509: fix UAF/double-free, NULL deref, and name leak in
  X509_VERIFY_PARAM
 
 1. In X509_VERIFY_PARAM_add0_table(), re-adding an already registered
@@ -1853,7 +1853,7 @@ index ebc969c..09579cd 100644
 From 65791c118286272e0f3411a7c67410b1e3c423c0 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 01:41:48 -0800
-Subject: [PATCH 24/48] cmp/ssl: fix cert chain leak in
+Subject: [PATCH 24/47] cmp/ssl: fix cert chain leak in
  OSSL_CMP_CTX_build_cert_chain() and heap-UAF in SSL_SESSION setters
 
 1. In OSSL_CMP_CTX_build_cert_chain(), assigning ctx->chain = chain without
@@ -1975,7 +1975,7 @@ index 2279851..2f72df5 100644
 From ddd593051cfc36e6eed8bb154ccfe8c8cbc03fa6 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 25/48] pkcs12: fix union type-confusion crashes and
+Subject: [PATCH 25/47] pkcs12: fix union type-confusion crashes and
  heap-buffer-overflows
 
 1. In PKCS12_decrypt_skey_ex(), bag->value.shkeybag was passed directly to
@@ -2120,7 +2120,7 @@ index 6a073cb..f95b9d5 100644
 From cecb823e1a29b20e8e0df3d7e87e280cee06ac17 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 26/48] cms: fix union type-confusion crash and key leak in
+Subject: [PATCH 26/47] cms: fix union type-confusion crash and key leak in
  CMS_EncryptedData_set1_key()
 
 1. In CMS_EncryptedData_set1_key(), when ciph != NULL and cms->d.other !=
@@ -2204,7 +2204,7 @@ index 1dfb19c..716c88a 100644
 From 3032cb30d96b8bfea3f8958075bd3c55d8cfef71 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 27/48] x509: fix xptable corruption/leak and heap-UAF in
+Subject: [PATCH 27/47] x509: fix xptable corruption/leak and heap-UAF in
  X509_PURPOSE_add() and X509_TRUST_add()
 
 1. In X509_PURPOSE_add(), sk_X509_PURPOSE_set(xptable, idx, ptmp) passed the
@@ -2329,7 +2329,7 @@ index 4b9d82a..02ebf03 100644
 From 5b92cea9fe78e9233ae04b76741c4c24f8b38714 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 28/48] asn1: fix in-place heap-UAF and memcpy overlap in
+Subject: [PATCH 28/47] asn1: fix in-place heap-UAF and memcpy overlap in
  ASN1_STRING and ASN1_mbstring_ncopy()
 
 1. In ossl_asn1_string_set_internal(), reallocating str->data before calling
@@ -2439,7 +2439,7 @@ index dfd48b6..7454bce 100644
 From e7de35d22326424d1a49177e60cf9113c8c45ff9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:10 -0800
-Subject: [PATCH 29/48] x509: fix leaks in a2i_GENERAL_NAME() and self-assign
+Subject: [PATCH 29/47] x509: fix leaks in a2i_GENERAL_NAME() and self-assign
  heap-UAF in X509 setters
 
 1. In a2i_GENERAL_NAME(), writing directly into a caller-supplied populated
@@ -2582,7 +2582,7 @@ index 7e24048..667a1dd 100644
 From 2445b0f107f8b7d639db7464422fb2de06dee643 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 02:15:11 -0800
-Subject: [PATCH 30/48] ct/store/ssl/ts: fix heap-UAF, double-free, and
+Subject: [PATCH 30/47] ct/store/ssl/ts: fix heap-UAF, double-free, and
  description leak in setters
 
 1. In SCT_set1_{log_id,extensions,signature}(), the existing buffer was
@@ -2803,7 +2803,7 @@ index 3a54ac0..46eb189 100644
 From 29db9b4085b48fefb5a1f42f2d06947f3593724d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:48:47 -0800
-Subject: [PATCH 31/48] asn1: fix ASN1_TYPE union type-confusion heap-OOB read
+Subject: [PATCH 31/47] asn1: fix ASN1_TYPE union type-confusion heap-OOB read
  and NULL OID deref in a_strex.c
 
 In do_dump(), reject non-ASN1_STRING universal tags (V_ASN1_OBJECT,
@@ -2853,7 +2853,7 @@ index a6b022a..cc321e4 100644
 From f878bd85db623ff5622e7b6294c186b06cd18877 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:48:47 -0800
-Subject: [PATCH 32/48] asn1: fix PKCS5 salt heap-buffer-overflow reads when
+Subject: [PATCH 32/47] asn1: fix PKCS5 salt heap-buffer-overflow reads when
  saltlen == 0 in p5_pbe.c and p5_pbev2.c
 
 In PKCS5_pbe_set0_algor_ex() and PKCS5_pbkdf2_set_ex(), only replace
@@ -2941,7 +2941,7 @@ index 468e9fc..291451c 100644
 From 99a87be95c88ca3732aedd464bd653ee0b35969d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:49:28 -0800
-Subject: [PATCH 33/48] bio: fix AF_UNIX OOB read in BIO_ADDR_rawmake(),
+Subject: [PATCH 33/47] bio: fix AF_UNIX OOB read in BIO_ADDR_rawmake(),
  type-confusion OOB R/W in bio_make_pair(), and self-pair leak in dgram_pair
 
 In BIO_ADDR_rawmake() for AF_UNIX, copy exactly wherelen bytes with
@@ -3029,7 +3029,7 @@ index 167d527..662bb6e 100644
 From 0cf08f4d7893353ce95f399fecc89a9ca5d61585 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:49:28 -0800
-Subject: [PATCH 34/48] ct/evp: fix heap-OOB read in
+Subject: [PATCH 34/47] ct/evp: fix heap-OOB read in
  CTLOG_STORE_get0_log_by_id(), BIO_set_cipher() type confusion, and
  BIO_set_md_ctx() leak
 
@@ -3107,7 +3107,7 @@ index b003e47..a1660cf 100644
 From c9b835b768325a82dd9213d026885ec9459b2baf Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:50:05 -0800
-Subject: [PATCH 35/48] x509: fix incompatible function-pointer call UB in
+Subject: [PATCH 35/47] x509: fix incompatible function-pointer call UB in
  v3_cpols.c/v3_pci.c and heap-UAF in X509_STORE_CTX_set0_*() and
  DIST_POINT_set_dpname()
 
@@ -3273,7 +3273,7 @@ index 03fbf1f..51b4701 100644
 From dc0837ca54f8529ee2078bfb5d1fdda57ab9a02d Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@local>
 Date: Thu, 3 Dec 2026 02:50:57 -0800
-Subject: [PATCH 36/48] ssl/cmp/pkcs12/pkcs7: fix stale ticklen crash in
+Subject: [PATCH 36/47] ssl/cmp/pkcs12/pkcs7: fix stale ticklen crash in
  d2i_SSL_SESSION(), CMP server secretValue UAF, PKCS12 MAC/attr bugs, and
  PKCS7_dataDecode() BIO leak
 
@@ -3490,7 +3490,7 @@ index 67adc9d..54de60f 100644
 From 2e33db3a6147bea0d01b40faa7d83e0c8512de97 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 03:29:18 -0800
-Subject: [PATCH 37/48] pkcs7: guard missing DER content NULL derefs and
+Subject: [PATCH 37/47] pkcs7: guard missing DER content NULL derefs and
  PKCS7_set_content() cycles/UAF
 
 An untrusted DER PKCS7 ContentInfo can validly omit the optional [0]
@@ -3674,7 +3674,7 @@ index 5ab0130..56250f7 100644
 From 73ebab7ff569821a5afb75208c6e4f59d2dc8c38 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 03:29:41 -0800
-Subject: [PATCH 38/48] ts: fix NULL pointer dereference in
+Subject: [PATCH 38/47] ts: fix NULL pointer dereference in
  TS_RESP_verify_response()
 
 TS_RESP_verify_response() checked ts_check_status_info() and then
@@ -3761,7 +3761,7 @@ index e58687b..f820252 100644
 From 33d257db1675291fe555cd88393b6e40e7c0072a Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 03:30:03 -0800
-Subject: [PATCH 39/48] ts: fix incompatible function-pointer call UB in TS
+Subject: [PATCH 39/47] ts: fix incompatible function-pointer call UB in TS
  BIO/FP ASN.1 wrappers
 
 Replace ASN1_d2i_bio_of/ASN1_i2d_bio_of and ASN1_d2i_fp_of/ASN1_i2d_fp_of
@@ -3895,7 +3895,7 @@ index 1aa21c9..9197920 100644
 From b7079180846daf9f4aca50dfabc415d29b9c7fb2 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 03:30:23 -0800
-Subject: [PATCH 40/48] http: fix BIO leak on OSSL_HTTP_set1_request() failure
+Subject: [PATCH 40/47] http: fix BIO leak on OSSL_HTTP_set1_request() failure
  in OSSL_HTTP_get()
 
 When OSSL_HTTP_set1_request() fails after OSSL_HTTP_open() invoked
@@ -3956,7 +3956,7 @@ index 5ca2250..8b6331e 100644
 From 8fdba8ebf354421447872e2c68c85a88e20b47f3 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 03:31:07 -0800
-Subject: [PATCH 41/48] bio: fix BIO chain/NOCLOSE leaks and hostname/port
+Subject: [PATCH 41/47] bio: fix BIO chain/NOCLOSE leaks and hostname/port
  self-assign UAF in accept/connect BIOs
 
 In crypto/bio/bss_acpt.c:
@@ -4117,7 +4117,7 @@ index c435539..0da5a7c 100644
 From 61ed585ddb0bc658e14f1ce889964deee21dc0c2 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 03:31:20 -0800
-Subject: [PATCH 42/48] x509: fix incompatible function-pointer call UB in
+Subject: [PATCH 42/47] x509: fix incompatible function-pointer call UB in
  v3_bcons.c, v3_akid.c, and v3_info.c
 
 Match i2v/v2i callbacks in v3_bcons.c (basicConstraints), v3_akid.c
@@ -4319,7 +4319,7 @@ index 3466414..ab7baa2 100644
 From 881bd776d03901d5f87b7f985650e959cc0fe72b Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:05:25 -0800
-Subject: [PATCH 43/48] ocsp: fix signed integer overflow UB on version in
+Subject: [PATCH 43/47] ocsp: fix signed integer overflow UB on version in
  OCSP_REQUEST/RESPONSE_print()
 
 Both OCSP_REQUEST_print() and OCSP_RESPONSE_print() compute l + 1 after
@@ -4373,7 +4373,7 @@ index 2e3d43f..8dcfc58 100644
 From e11723c7d46293bee86df6a89290d7703d89c270 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:05:25 -0800
-Subject: [PATCH 44/48] cmp: fix ADB union type confusion, set0 leaks, and
+Subject: [PATCH 44/47] cmp: fix ADB union type confusion, set0 leaks, and
  i2d_OSSL_CMP_MSG_bio() fn-ptr UB
 
 1. OSSL_CMP_ITAV and OSSL_CMP_ATAV are ASN1_ADB tagged unions whose value
@@ -4626,7 +4626,7 @@ index 5e5528a..9321271 100644
 From b5384f9bb804271cfb64b5a8d056164678573489 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:05:25 -0800
-Subject: [PATCH 45/48] x509: fix overwrite leaks and NULL deref in
+Subject: [PATCH 45/47] x509: fix overwrite leaks and NULL deref in
  GENERAL_NAME_set0_value/get0_otherName
 
 GENERAL_NAME_set0_value() (and by extension GENERAL_NAME_set0_othername())
@@ -4709,7 +4709,7 @@ index db42d5a..eed67e8 100644
 From f10841a075182f56c7a4e5ba4be54853a4dd92fe Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:05:25 -0800
-Subject: [PATCH 46/48] ec/crmf: fix self-assignment heap-UAF in EC_KEY and
+Subject: [PATCH 46/47] ec/crmf: fix self-assignment heap-UAF in EC_KEY and
  CRMF setters
 
 EC_KEY_set_group(), EC_KEY_set_public_key(), and
@@ -4817,203 +4817,10 @@ index 6e53f24..1466272 100644
 2.53.0
 
 
-From 3149f1fde03acbd64c8532286564fce12adc1d3f Mon Sep 17 00:00:00 2001
-From: dataisland <dataisland@outlook.com>
-Date: Thu, 3 Dec 2026 04:05:25 -0800
-Subject: [PATCH 47/48] ssl: fix self-assignment heap-UAF in ECH, SRP, and
- SSL_CTX setters
-
-SSL_ech_set1_server_names(), SSL_ech_set1_outer_server_name(),
-SSL_ech_set1_grease_suite(), and SSL_set_srp_server_param() freed the
-existing string field before calling OPENSSL_strdup() on the caller-supplied
-pointer, causing an immediate heap-use-after-free when a caller passes
-SSL_get_servername() or SSL_get_srp_userinfo() back into the setter.
-Similarly, SSL_CTX_set_cert_store(), SSL_CTX_set0_ctlog_store(), and
-SSL[_CTX]_set0_tmp_dh_pkey() freed the existing handle unconditionally,
-causing a heap-UAF/double-free on self-assignment.
-
-Duplicate strings before freeing old fields in the ECH and SRP setters,
-and guard pointer equality in SSL_CTX_set_cert_store() /
-SSL_CTX_set1_cert_store() / SSL_CTX_set0_ctlog_store() /
-SSL[_CTX]_set0_tmp_dh_pkey().
----
- ssl/ech/ech_ssl_apis.c | 45 +++++++++++++++++++++++++-----------------
- ssl/ssl_lib.c          | 18 +++++++++++++----
- ssl/tls_srp.c          |  8 +++++---
- 3 files changed, 46 insertions(+), 25 deletions(-)
-
-diff --git a/ssl/ech/ech_ssl_apis.c b/ssl/ech/ech_ssl_apis.c
-index 09440df..9d3b4a1 100644
---- a/ssl/ech/ech_ssl_apis.c
-+++ b/ssl/ech/ech_ssl_apis.c
-@@ -92,24 +92,27 @@ int SSL_ech_set1_server_names(SSL *ssl, const char *inner_name,
-     const char *outer_name, int no_outer)
- {
-     SSL_CONNECTION *s;
-+    char *new_inner = NULL, *new_outer = NULL;
- 
-     s = SSL_CONNECTION_FROM_SSL(ssl);
-     if (s == NULL)
-         return 0;
--    OPENSSL_free(s->ext.hostname);
--    s->ext.hostname = NULL;
-     if (inner_name != NULL) {
--        s->ext.hostname = OPENSSL_strdup(inner_name);
--        if (s->ext.hostname == NULL)
-+        new_inner = OPENSSL_strdup(inner_name);
-+        if (new_inner == NULL)
-             return 0;
-     }
--    OPENSSL_free(s->ext.ech.outer_hostname);
--    s->ext.ech.outer_hostname = NULL;
-     if (no_outer == 0 && outer_name != NULL && strlen(outer_name) > 0) {
--        s->ext.ech.outer_hostname = OPENSSL_strdup(outer_name);
--        if (s->ext.ech.outer_hostname == NULL)
-+        new_outer = OPENSSL_strdup(outer_name);
-+        if (new_outer == NULL) {
-+            OPENSSL_free(new_inner);
-             return 0;
-+        }
-     }
-+    OPENSSL_free(s->ext.hostname);
-+    s->ext.hostname = new_inner;
-+    OPENSSL_free(s->ext.ech.outer_hostname);
-+    s->ext.ech.outer_hostname = new_outer;
-     s->ext.ech.no_outer = no_outer;
-     s->ext.ech.attempted = 1;
-     return 1;
-@@ -119,17 +122,18 @@ int SSL_ech_set1_outer_server_name(SSL *ssl, const char *outer_name,
-     int no_outer)
- {
-     SSL_CONNECTION *s;
-+    char *new_outer = NULL;
- 
-     s = SSL_CONNECTION_FROM_SSL(ssl);
-     if (s == NULL)
-         return 0;
--    OPENSSL_free(s->ext.ech.outer_hostname);
--    s->ext.ech.outer_hostname = NULL;
-     if (no_outer == 0 && outer_name != NULL && strlen(outer_name) > 0) {
--        s->ext.ech.outer_hostname = OPENSSL_strdup(outer_name);
--        if (s->ext.ech.outer_hostname == NULL)
-+        new_outer = OPENSSL_strdup(outer_name);
-+        if (new_outer == NULL)
-             return 0;
-     }
-+    OPENSSL_free(s->ext.ech.outer_hostname);
-+    s->ext.ech.outer_hostname = new_outer;
-     s->ext.ech.no_outer = no_outer;
-     s->ext.ech.attempted = 1;
-     return 1;
-@@ -265,13 +269,18 @@ int SSL_ech_set1_grease_suite(SSL *ssl, const char *suite)
-         ERR_raise(ERR_LIB_SSL, ERR_R_PASSED_INVALID_ARGUMENT);
-         return 0;
-     }
--    OPENSSL_free(s->ext.ech.grease_suite);
--    s->ext.ech.grease_suite = NULL;
--    if (suite == NULL)
-+    if (suite == NULL) {
-+        OPENSSL_free(s->ext.ech.grease_suite);
-+        s->ext.ech.grease_suite = NULL;
-         return 1;
--    s->ext.ech.grease_suite = OPENSSL_strdup(suite);
--    if (s->ext.ech.grease_suite == NULL)
--        return 0;
-+    } else {
-+        char *new_suite = OPENSSL_strdup(suite);
-+
-+        if (new_suite == NULL)
-+            return 0;
-+        OPENSSL_free(s->ext.ech.grease_suite);
-+        s->ext.ech.grease_suite = new_suite;
-+    }
-     s->ext.ech.grease = OSSL_ECH_IS_GREASE;
-     return 1;
- }
-diff --git a/ssl/ssl_lib.c b/ssl/ssl_lib.c
-index 5c2df1f..6343ccc 100644
---- a/ssl/ssl_lib.c
-+++ b/ssl/ssl_lib.c
-@@ -6573,12 +6573,16 @@ X509_STORE *SSL_CTX_get_cert_store(const SSL_CTX *ctx)
- 
- void SSL_CTX_set_cert_store(SSL_CTX *ctx, X509_STORE *store)
- {
-+    if (ctx->cert_store == store)
-+        return;
-     X509_STORE_free(ctx->cert_store);
-     ctx->cert_store = store;
- }
- 
- void SSL_CTX_set1_cert_store(SSL_CTX *ctx, X509_STORE *store)
- {
-+    if (ctx->cert_store == store)
-+        return;
-     if (store != NULL && !X509_STORE_up_ref(store))
-         return;
- 
-@@ -7564,6 +7568,8 @@ int SSL_CTX_set_ctlog_list_file(SSL_CTX *ctx, const char *path)
- 
- void SSL_CTX_set0_ctlog_store(SSL_CTX *ctx, CTLOG_STORE *logs)
- {
-+    if (ctx->ctlog_store == logs)
-+        return;
-     CTLOG_STORE_free(ctx->ctlog_store);
-     ctx->ctlog_store = logs;
- }
-@@ -8363,8 +8369,10 @@ int SSL_set0_tmp_dh_pkey(SSL *s, EVP_PKEY *dhpkey)
-         ERR_raise(ERR_LIB_SSL, SSL_R_DH_KEY_TOO_SMALL);
-         return 0;
-     }
--    EVP_PKEY_free(sc->cert->dh_tmp);
--    sc->cert->dh_tmp = dhpkey;
-+    if (sc->cert->dh_tmp != dhpkey) {
-+        EVP_PKEY_free(sc->cert->dh_tmp);
-+        sc->cert->dh_tmp = dhpkey;
-+    }
-     return 1;
- }
- 
-@@ -8375,8 +8383,10 @@ int SSL_CTX_set0_tmp_dh_pkey(SSL_CTX *ctx, EVP_PKEY *dhpkey)
-         ERR_raise(ERR_LIB_SSL, SSL_R_DH_KEY_TOO_SMALL);
-         return 0;
-     }
--    EVP_PKEY_free(ctx->cert->dh_tmp);
--    ctx->cert->dh_tmp = dhpkey;
-+    if (ctx->cert->dh_tmp != dhpkey) {
-+        EVP_PKEY_free(ctx->cert->dh_tmp);
-+        ctx->cert->dh_tmp = dhpkey;
-+    }
-     return 1;
- }
- 
-diff --git a/ssl/tls_srp.c b/ssl/tls_srp.c
-index d493916..627b323 100644
---- a/ssl/tls_srp.c
-+++ b/ssl/tls_srp.c
-@@ -289,10 +289,12 @@ int SSL_set_srp_server_param(SSL *s, const BIGNUM *N, const BIGNUM *g,
-             sc->srp_ctx.v = BN_dup(v);
-     }
-     if (info != NULL) {
--        if (sc->srp_ctx.info)
--            OPENSSL_free(sc->srp_ctx.info);
--        if ((sc->srp_ctx.info = OPENSSL_strdup(info)) == NULL)
-+        char *new_info = OPENSSL_strdup(info);
-+
-+        if (new_info == NULL)
-             return -1;
-+        OPENSSL_free(sc->srp_ctx.info);
-+        sc->srp_ctx.info = new_info;
-     }
- 
-     if (!(sc->srp_ctx.N) || !(sc->srp_ctx.g) || !(sc->srp_ctx.s) || !(sc->srp_ctx.v))
--- 
-2.53.0
-
-
 From aee3fae8b1d0fc3cea2d4b6beaf0b45d2bcd82ff Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Thu, 3 Dec 2026 04:05:25 -0800
-Subject: [PATCH 48/48] x509/asn1: fix incompatible function-pointer call UB in
+Subject: [PATCH 47/47] x509/asn1: fix incompatible function-pointer call UB in
  SAN/SKID/int extensions and i2d_KeyParams_bio()
 
 X509V3_EXT_METHOD tables for subjectAltName/issuerAltName/certificateIssuer

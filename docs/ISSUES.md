@@ -58,12 +58,11 @@ pull request is named.
 
 | ID | Issue | Evidence |
 | --- | --- | --- |
-| P1 | No document lists the 226 patch items or gives each its category (A–F of `docs/SAFETY.md` §4). The only justification is the commit message inside the patch. | `patches/*.patch` |
-| P2 | Two items appear to make the code less safe. libssh2 16/25 clears `SSH2_STATE_NEWKEYS` before the old cipher contexts are destroyed, so a failure during re-keying leaves the transport in unencrypted mode. openssl 47/48 adds an early return on pointer equality to the `set0` setters, which may drop the reference a caller passed. *(read; the second not confirmed)* | `patches/libssh2.patch`, `patches/openssl.patch` |
-| P3 | 67 of the 226 items say that a sanitizer (ASan, UBSan or LSan) confirmed the defect; the repository holds no reproducer for any. | `grep -c "onfirmed" patches/*.patch` (111 lines in seven patches; 67 items when the patches are split at their `From <commit>` lines) |
+| P1 | No document lists the 224 patch items or gives each its category (A–F of `docs/SAFETY.md` §4). The only justification is the commit message inside the patch. | `patches/*.patch` |
+| P3 | 67 of the 224 items say that a sanitizer (ASan, UBSan or LSan) confirmed the defect; the repository holds no reproducer for any. | `grep -c "onfirmed" patches/*.patch` (111 lines in seven patches; 67 items when the patches are split at their `From <commit>` lines) |
 | P4 | No item records a report to its upstream. An item that is a real defect reachable from a valid call should be reported; one that is not should not be patched. | `patches/*.patch`, `docs/SAFETY.md` |
 | P5 | The trust-boundary table of `docs/SAFETY.md` §4 is not applied to items that predate it: ngtcp2 removes 25 upstream `assert`s, nghttp3 7, and many items in openssl, krb5, openldap and nghttp2 guard caller arguments, callback results or self-assignment. *(read; 55 items sampled, about a third were defects reachable from a documented-valid call)* | `patches/ngtcp2.patch`, `patches/nghttp3.patch` |
-| P6 | Items that are not memory-safety fixes: zlib 5/7 and 6/7 (`deflateBound_z`), zlib 7/7 (added so that a contract need not mention `extra_len`), zstd 7/10, openssl 32/48, and pointer-formation or alignment changes with no effect on the pinned target (openssl 7, krb5 27, zstd 2, libunistring 2). *(read)* | `patches/zlib.patch`, `patches/zstd.patch`, `patches/openssl.patch`, `patches/krb5.patch` |
+| P6 | Items that are not memory-safety fixes: zlib 5/7 and 6/7 (`deflateBound_z`), zlib 7/7 (added so that a contract need not mention `extra_len`), zstd 7/10, openssl 32/47, and pointer-formation or alignment changes with no effect on the pinned target (openssl 7, krb5 27, zstd 2, libunistring 2). *(read)* | `patches/zlib.patch`, `patches/zstd.patch`, `patches/openssl.patch`, `patches/krb5.patch` |
 | P7 | `patches/libidn2.patch` changes `lib/gentr46map.c`, which is not in the project's `files`. | `lakefile.toml` (`[upstream.libidn2]`) |
 
 ## 5. Structure
@@ -103,9 +102,9 @@ Each step is one change with its own gate; a later step starts when the earlier 
    checks the goal against `allContracts`. Count every file a statement depends on.
 3. **Land the model corrections** (M1–M14) through their pull requests, one at a time, each with
    the proofs it breaks repaired; record what stays open in `docs/SAFETY.md` §3.
-4. **Review the patches** (P1–P7). Withdraw P2 first. Then classify every item against the
-   trust-boundary table, keep an item only with a reproducer on the pinned build, and write the
-   register that P1 asks for. Reporting kept items upstream is a decision of the maintainers.
+4. **Review the patches** (P1, P3–P7). Classify every item against the trust-boundary table,
+   keep an item only with a reproducer on the pinned build, and write the register that P1 asks
+   for. Reporting kept items upstream is a decision of the maintainers.
 5. **Strengthen the statements** (S1–S8), each a proof effort of its own: termination of every
    run, libpsl termination and leak freedom with a witness for `RuntimeContracts`, a byte-granular
    frame, zlib contracts in the wide form of `docs/SAFETY.md` §5.

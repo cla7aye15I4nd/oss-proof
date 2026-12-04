@@ -1730,27 +1730,23 @@ c_fn OSSL_ECHSTORE * SSL_get1_echstore(const SSL * ssl) {
 
 c_fn int SSL_ech_set1_server_names(SSL * ssl, const char * inner_name, const char * outer_name, int no_outer) {
   SSL_CONNECTION * s;
-  char * new_inner = ((void *)0);
-  char * new_outer = ((void *)0);
   s = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (s == ((void *)0))
     return 0;
+  CRYPTO_free(s->ext.hostname, "ssl/ech/ech_ssl_apis.c", 99);
+  s->ext.hostname = ((void *)0);
   if (inner_name != ((void *)0)) {
-    new_inner = CRYPTO_strdup(inner_name, "ssl/ech/ech_ssl_apis.c", 101);
-    if (new_inner == ((void *)0))
+    s->ext.hostname = CRYPTO_strdup(inner_name, "ssl/ech/ech_ssl_apis.c", 102);
+    if (s->ext.hostname == ((void *)0))
       return 0;
   }
+  CRYPTO_free(s->ext.ech.outer_hostname, "ssl/ech/ech_ssl_apis.c", 106);
+  s->ext.ech.outer_hostname = ((void *)0);
   if (no_outer == 0 && outer_name != ((void *)0) && strlen(outer_name) > 0) {
-    new_outer = CRYPTO_strdup(outer_name, "ssl/ech/ech_ssl_apis.c", 106);
-    if (new_outer == ((void *)0)) {
-      CRYPTO_free(new_inner, "ssl/ech/ech_ssl_apis.c", 108);
+    s->ext.ech.outer_hostname = CRYPTO_strdup(outer_name, "ssl/ech/ech_ssl_apis.c", 109);
+    if (s->ext.ech.outer_hostname == ((void *)0))
       return 0;
-    }
   }
-  CRYPTO_free(s->ext.hostname, "ssl/ech/ech_ssl_apis.c", 112);
-  s->ext.hostname = new_inner;
-  CRYPTO_free(s->ext.ech.outer_hostname, "ssl/ech/ech_ssl_apis.c", 114);
-  s->ext.ech.outer_hostname = new_outer;
   s->ext.ech.no_outer = no_outer;
   s->ext.ech.attempted = 1;
   return 1;
@@ -1758,17 +1754,16 @@ c_fn int SSL_ech_set1_server_names(SSL * ssl, const char * inner_name, const cha
 
 c_fn int SSL_ech_set1_outer_server_name(SSL * ssl, const char * outer_name, int no_outer) {
   SSL_CONNECTION * s;
-  char * new_outer = ((void *)0);
   s = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (s == ((void *)0))
     return 0;
+  CRYPTO_free(s->ext.ech.outer_hostname, "ssl/ech/ech_ssl_apis.c", 126);
+  s->ext.ech.outer_hostname = ((void *)0);
   if (no_outer == 0 && outer_name != ((void *)0) && strlen(outer_name) > 0) {
-    new_outer = CRYPTO_strdup(outer_name, "ssl/ech/ech_ssl_apis.c", 131);
-    if (new_outer == ((void *)0))
+    s->ext.ech.outer_hostname = CRYPTO_strdup(outer_name, "ssl/ech/ech_ssl_apis.c", 129);
+    if (s->ext.ech.outer_hostname == ((void *)0))
       return 0;
   }
-  CRYPTO_free(s->ext.ech.outer_hostname, "ssl/ech/ech_ssl_apis.c", 135);
-  s->ext.ech.outer_hostname = new_outer;
   s->ext.ech.no_outer = no_outer;
   s->ext.ech.attempted = 1;
   return 1;
@@ -1779,15 +1774,15 @@ c_fn int SSL_ech_set1_outer_alpn_protos(SSL * ssl, const unsigned char * protos,
   s = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (s == ((void *)0))
     return 0;
-  CRYPTO_free(s->ext.ech.alpn_outer, "ssl/ech/ech_ssl_apis.c", 155);
+  CRYPTO_free(s->ext.ech.alpn_outer, "ssl/ech/ech_ssl_apis.c", 151);
   s->ext.ech.alpn_outer = ((void *)0);
   if (protos == ((void *)0))
     return 1;
   if (protos_len == 0) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 160, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 156, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
-  s->ext.ech.alpn_outer = CRYPTO_memdup((protos), protos_len, "ssl/ech/ech_ssl_apis.c", 163);
+  s->ext.ech.alpn_outer = CRYPTO_memdup((protos), protos_len, "ssl/ech/ech_ssl_apis.c", 159);
   if (s->ext.ech.alpn_outer == ((void *)0))
     return 0;
   s->ext.ech.alpn_outer_len = protos_len;
@@ -1800,11 +1795,11 @@ c_fn int SSL_ech_get1_status(SSL * ssl, char * * inner_sni, char * * outer_sni) 
   char * souter = ((void *)0);
   SSL_CONNECTION * s = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (s == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 178, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 174, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   if (outer_sni == ((void *)0) || inner_sni == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 182, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 178, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   *outer_sni = ((void *)0);
@@ -1817,8 +1812,8 @@ c_fn int SSL_ech_get1_status(SSL * ssl, char * * inner_sni, char * * outer_sni) 
   if ((s->options & ((uint64_t)1 << (uint64_t)37)) != 0 && s->ext.ech.attempted != 1)
     return 2;
   if (s->ext.ech.backend == 1) {
-    if (s->ext.hostname != ((void *)0) && (*inner_sni = CRYPTO_strdup(s->ext.hostname, "ssl/ech/ech_ssl_apis.c", 196)) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 197, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    if (s->ext.hostname != ((void *)0) && (*inner_sni = CRYPTO_strdup(s->ext.hostname, "ssl/ech/ech_ssl_apis.c", 192)) == ((void *)0)) {
+      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 193, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       return 0;
     }
     return 4;
@@ -1843,12 +1838,12 @@ c_fn int SSL_ech_get1_status(SSL * ssl, char * * inner_sni, char * * outer_sni) 
     long vr = 0;
     if (s->server == 0)
       vr = SSL_get_verify_result(ssl);
-    if (sinner != ((void *)0) && (*inner_sni = CRYPTO_strdup(sinner, "ssl/ech/ech_ssl_apis.c", 233)) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 234, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    if (sinner != ((void *)0) && (*inner_sni = CRYPTO_strdup(sinner, "ssl/ech/ech_ssl_apis.c", 229)) == ((void *)0)) {
+      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 230, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       return 0;
     }
-    if (souter != ((void *)0) && (*outer_sni = CRYPTO_strdup(souter, "ssl/ech/ech_ssl_apis.c", 238)) == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 239, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    if (souter != ((void *)0) && (*outer_sni = CRYPTO_strdup(souter, "ssl/ech/ech_ssl_apis.c", 234)) == ((void *)0)) {
+      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 235, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       return 0;
     }
     if (s->ext.ech.success == 1) {
@@ -1862,7 +1857,7 @@ c_fn int SSL_ech_get1_status(SSL * ssl, char * * inner_sni, char * * outer_sni) 
       else
         if (vr != 0 && s->ext.ech.returned != ((void *)0))
           return -106;
-      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 252, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 248, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
       return 0;
     }
   }
@@ -1876,20 +1871,16 @@ c_fn int SSL_ech_set1_grease_suite(SSL * ssl, const char * suite) {
   if (s == ((void *)0))
     return 0;
   if (OSSL_HPKE_str2suite(suite, &hpke_suite_in) != 1) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 269, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 265, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
-  if (suite == ((void *)0)) {
-    CRYPTO_free(s->ext.ech.grease_suite, "ssl/ech/ech_ssl_apis.c", 273);
-    s->ext.ech.grease_suite = ((void *)0);
+  CRYPTO_free(s->ext.ech.grease_suite, "ssl/ech/ech_ssl_apis.c", 268);
+  s->ext.ech.grease_suite = ((void *)0);
+  if (suite == ((void *)0))
     return 1;
-  } else {
-    char * new_suite = CRYPTO_strdup(suite, "ssl/ech/ech_ssl_apis.c", 277);
-    if (new_suite == ((void *)0))
-      return 0;
-    CRYPTO_free(s->ext.ech.grease_suite, "ssl/ech/ech_ssl_apis.c", 281);
-    s->ext.ech.grease_suite = new_suite;
-  }
+  s->ext.ech.grease_suite = CRYPTO_strdup(suite, "ssl/ech/ech_ssl_apis.c", 272);
+  if (s->ext.ech.grease_suite == ((void *)0))
+    return 0;
   s->ext.ech.grease = 1;
   return 1;
 }
@@ -1922,7 +1913,7 @@ c_fn int SSL_ech_get1_retry_config(SSL * ssl, unsigned char * * ec, size_t * ecl
   const char * propq = ((void *)0);
   s = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (s == ((void *)0) || ec == ((void *)0) || eclen == ((void *)0) || s->ext.ech.returned_len > 2147483647) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 323, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 314, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (s->ext.ech.returned == ((void *)0)) {
@@ -1931,7 +1922,7 @@ c_fn int SSL_ech_get1_retry_config(SSL * ssl, unsigned char * * ec, size_t * ecl
     return 1;
   }
   if (SSL_is_init_finished(ssl) != 1 && s->ext.ech.retry_configs_ok != 1) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 339, __func__), ERR_set_error)((20), ((44 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 330, __func__), ERR_set_error)((20), ((44 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if (s->ext.ech.es != ((void *)0)) {
@@ -1939,14 +1930,14 @@ c_fn int SSL_ech_get1_retry_config(SSL * ssl, unsigned char * * ec, size_t * ecl
     propq = s->ext.ech.es->propq;
   }
   if ((in = BIO_new(BIO_s_mem())) == ((void *)0) || BIO_write(in, s->ext.ech.returned, (int)s->ext.ech.returned_len) <= 0 || (ve = OSSL_ECHSTORE_new(libctx, propq)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 357, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 348, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   if (OSSL_ECHSTORE_read_echconfiglist(ve, in) != 1) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 361, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 352, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
-  *ec = CRYPTO_memdup((s->ext.ech.returned), s->ext.ech.returned_len, "ssl/ech/ech_ssl_apis.c", 365);
+  *ec = CRYPTO_memdup((s->ext.ech.returned), s->ext.ech.returned_len, "ssl/ech/ech_ssl_apis.c", 356);
   if (*ec == ((void *)0))
     goto err;
   *eclen = s->ext.ech.returned_len;
@@ -1959,18 +1950,18 @@ c_fn int SSL_ech_get1_retry_config(SSL * ssl, unsigned char * * ec, size_t * ecl
 
 c_fn int SSL_CTX_ech_set1_outer_alpn_protos(SSL_CTX * ctx, const unsigned char * protos, const size_t protos_len) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 386, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 377, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
-  CRYPTO_free(ctx->ext.ech.alpn_outer, "ssl/ech/ech_ssl_apis.c", 389);
+  CRYPTO_free(ctx->ext.ech.alpn_outer, "ssl/ech/ech_ssl_apis.c", 380);
   ctx->ext.ech.alpn_outer = ((void *)0);
   if (protos == ((void *)0))
     return 1;
   if (protos_len == 0) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 394, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 385, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
     return 0;
   }
-  ctx->ext.ech.alpn_outer = CRYPTO_memdup((protos), protos_len, "ssl/ech/ech_ssl_apis.c", 397);
+  ctx->ext.ech.alpn_outer = CRYPTO_memdup((protos), protos_len, "ssl/ech/ech_ssl_apis.c", 388);
   if (ctx->ext.ech.alpn_outer == ((void *)0))
     return 0;
   ctx->ext.ech.alpn_outer_len = protos_len;
@@ -1979,7 +1970,7 @@ c_fn int SSL_CTX_ech_set1_outer_alpn_protos(SSL_CTX * ctx, const unsigned char *
 
 c_fn void SSL_CTX_ech_set_callback(SSL_CTX * ctx, SSL_ech_cb_func f) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 407, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 398, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return;
   }
   ctx->ext.ech.cb = f;
@@ -1993,7 +1984,7 @@ c_fn int SSL_set1_ech_config_list(SSL * ssl, const uint8_t * ecl, size_t ecl_len
   BIO * es_in = ((void *)0);
   s = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (s == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 423, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 414, __func__), ERR_set_error)((20), ((258 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   if (ecl == ((void *)0)) {
@@ -2002,11 +1993,11 @@ c_fn int SSL_set1_ech_config_list(SSL * ssl, const uint8_t * ecl, size_t ecl_len
     return 1;
   }
   if (ecl_len == 0 || ecl_len > 2147483647) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 432, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 423, __func__), ERR_set_error)((20), ((262 | (2 << 18L))), ((void *)0));
     goto err;
   }
   if ((es_in = BIO_new_mem_buf(ecl, (int)ecl_len)) == ((void *)0) || (es = OSSL_ECHSTORE_new(((void *)0), ((void *)0))) == ((void *)0) || OSSL_ECHSTORE_read_echconfiglist(es, es_in) != 1 || SSL_set1_echstore(ssl, es) != 1) {
-    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 439, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ech/ech_ssl_apis.c", 430, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   rv = 1;
