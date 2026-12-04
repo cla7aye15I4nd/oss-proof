@@ -255,6 +255,10 @@ c_tu_end smokeTU
 #guard EmitC.emitExpr (.unary .plus (.unary .plus (.var "x"))) == "+ +x"
 #guard EmitC.emitExpr (.unary .neg (.incDec .preDec (.var "x"))) == "- --x"
 
+#guard EmitC.emitExpr (.strLit ("x" ++ String.singleton (Char.ofNat 0) ++ "12")) == "\"x\\00012\""
+#guard EmitC.emitExpr (.strLit "??/a") == "\"?\\077/a\""
+#guard EmitC.emitExpr (.bytesLit [63, 63, 63, 47, 0, 55]) == "\"?\\077?/\\0007\""
+
 example : List (C99.FnContract Unit) := smokeTUContracts
 
 private def bitTags := collectTagEnv smokeHdr.items
