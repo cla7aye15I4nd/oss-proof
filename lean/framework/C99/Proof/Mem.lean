@@ -1011,4 +1011,32 @@ theorem LocalFrameMem.to_roExt {m0 m : Mem} (hf : LocalFrameMem m0 m []) : ROExt
   · cases hmem
   · exact hro
 
+/-- Selecting a subobject only consults memory for the size of a flexible array's block. -/
+theorem selectionOrigin_of_block_sizes {ms mr : Mem} {b rb : BlockId}
+    (blocks : ∀ blk, ms.blocks b = some blk → ∃ rblk, mr.blocks rb = some rblk ∧ rblk.size = blk.size)
+    {tags : TypeEnv} {w : Want} {address : Bool} {off : Int64} {ty : CTy}
+    {parent origin : Option PtrOrigin} {field : Option String}
+    (h : Sem.selectionOrigin tags ms w address b off ty parent field = some origin) :
+    Sem.selectionOrigin tags mr w address rb off ty parent field = some origin := by
+  unfold Sem.selectionOrigin at h ⊢
+  simp only [bind] at h ⊢
+  rw [Option.bind_eq_some_iff] at h ⊢
+  obtain ⟨u, hcover, h⟩ := h
+  refine ⟨u, hcover, ?_⟩
+  split at h
+  · rename_i hfast
+    simpa only [hfast, ↓reduceIte] using h
+  · rename_i hslow
+    rw [ite_eq_right hslow]
+    cases hu : ty.unqual <;> rw [hu] at h <;> try exact h
+    rename_i len
+    cases len with
+    | some n => exact h
+    | none =>
+      rw [Option.bind_eq_some_iff] at h ⊢
+      obtain ⟨blk, hb, h⟩ := h
+      obtain ⟨rblk, hr, hsize⟩ := blocks blk hb
+      refine ⟨rblk, hr, ?_⟩
+      simpa only [hsize] using h
+
 end C99.Proof
