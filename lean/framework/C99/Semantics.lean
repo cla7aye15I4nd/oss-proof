@@ -337,12 +337,17 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     match k with | .f32 => return .f32 (← Mem.decodeInt .u32 bytes) | .f64 => return .f64 (← Mem.decodeInt .u64 bytes) | .f80 => none
   | _ => none
 
+/-- A boolean object or bit-field converts any scalar to its truth value before storage. -/
+def integerForStore? (base : CTy) (v : Val) : Option (IntKind × Int) :=
+  (valAsInt? v).orElse fun _ =>
+    if base.unqual matches .bool then (isTruthy v).map fun t => (.u8, t.toNat) else none
+
 /-- Compute the replacement bytes from the previous contents of the field's storage. -/
 def encodedBitField (m : Mem) (b : BlockId) (off : Int64) (base : CTy) (w sh : Nat)
     (v : Val) : Option Nat := do
   let k ← if base.unqual matches .bool then some IntKind.u8 else base.intKind?
   guard (!base.isConst && decide (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits))
-  let (_, iv) ← valAsInt? v
+  let (_, iv) ← integerForStore? base v
   let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
   return replaceFieldBits raw w sh (bitFieldBits base w iv)
 
@@ -374,7 +379,7 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     | .vaList true => m.writeBytes b off (List.replicate 24 (.byte 1))
     | _ => none
   | .bool =>
-    let (_, iv) ← valAsInt? v
+    let (_, iv) ← integerForStore? .bool v
     m.writeBytes b off (Mem.encodeInt .u8 (if iv = 0 then 0 else 1))
   | .bitField base w sh =>
     let raw ← encodedBitField m b off base w sh v
@@ -615,7 +620,7 @@ def writePlace (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy)
   | .rval v _ => do
     let cv ← match ty.unqual with
       | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .bool | .flt _ => castVal m ty v
-      | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
+      | .bitField base w _ => (integerForStore? base v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
       | _ => some v
     return (.rval cv ty, ← writeVal m b off ty cv)
   | .lval _ _ _ => none
@@ -656,12 +661,12 @@ def encodeResBytes (tags : TypeEnv) (m : Mem) (buf : List MemByte) (off : Nat) (
       | .int _ | .enumTy _ _ => do let k ← ty.unqual.intKind?; let (_, iv) ← valAsInt? (← castVal m ty v); return Mem.encodeInt k (BitVec.ofInt k.bits iv)
       | .ptr _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .ptr pb po => return Mem.encodePtr pb po | _ => none
       | .fnPtr _ _ _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .fnPtr s => return Mem.encodeFnPtr s | _ => none
-      | .bool => do let (_, iv) ← valAsInt? v; return Mem.encodeInt .u8 (if iv = 0 then 0 else 1)
+      | .bool => do let (_, iv) ← integerForStore? .bool v; return Mem.encodeInt .u8 (if iv = 0 then 0 else 1)
       | .flt k => do let ik ← fltIntKind? k; return Mem.encodeInt ik (BitVec.ofNat ik.bits (← floatBits? k v))
       | .vaList => match v with | .vaList true => some (List.replicate 24 (.byte 1)) | _ => none
       | .bitField base w sh => do
         let k ← (if base.unqual matches .bool then some IntKind.u8 else base.intKind?); guard (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)
-        let (_, iv) ← valAsInt? v; let n := (sh + w + 7) / 8; guard (off + n ≤ buf.length)
+        let (_, iv) ← integerForStore? base v; let n := (sh + w + 7) / 8; guard (off + n ≤ buf.length)
         let rep := replaceFieldBits (← Mem.decodeInt.go 0 0 ((buf.drop off).take n)) w sh (bitFieldBits base w iv)
         return (List.range n).map fun i => .byte (UInt8.ofNat (rep >>> (8 * i)))
       | _ => none).bind (spliceBytes buf off)

@@ -1928,7 +1928,7 @@ theorem writeVal_eq_of_blocks_eq {m1 m2 m1' : Mem} {b : BlockId} {off : Int64} {
         | _ => cases hw
       | bool =>
         simp only [hu] at hw ⊢
-        cases hvi : Sem.valAsInt? v with
+        cases hvi : Sem.integerForStore? .bool v with
         | none => simp [hvi] at hw
         | some p =>
           simp only [hvi] at hw

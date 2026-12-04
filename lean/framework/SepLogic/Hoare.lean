@@ -2746,7 +2746,7 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
           cases hw
       | bool =>
         dsimp only at hw
-        cases hv : valAsInt? v with
+        cases hv : integerForStore? .bool v with
         | none => simp only [hv] at hw; cases hw
         | some pair =>
           simp only [hv] at hw

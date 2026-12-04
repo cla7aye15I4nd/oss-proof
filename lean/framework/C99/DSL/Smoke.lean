@@ -525,6 +525,20 @@ example : Sem.castVal Mem.empty (.flt .f64) (.int .u64 0xffffffffffffffff) =
     some (.f64 0x43f0000000000000) := by decide
 example : Sem.isTruthy (.f64 0x8000000000000000) = some false := by decide
 example : Sem.isTruthy (.f64 0x7ff8000000000001) = some true := by decide
+-- Initializing boolean fields and writing them later use the same scalar conversion.
+example : (do
+    let (b, m) ← Sem.allocChecked Mem.empty 1 1 .rw .global 4096 (fun _ => .undef)
+    let init := InitVal.expr (.cast (.flt .f64) (.lit 1 .i32 .none .dec))
+    let (m', _) ← Sem.writeInitVal (Sem.progOfTUs []) [] m (fun _ => 0) b 0 .bool init 0
+    m'.readBytes b 0 1) = some [.byte 1] := by decide
+example : Sem.encodeResBytes [] Mem.empty [.byte 255] 0 .bool
+    (.rval (.f64 0x8000000000000000) (.flt .f64)) = some [.byte 0] := by decide
+example : Sem.encodeResBytes [] Mem.empty [.byte 128] 0 (.bitField .bool 1 1)
+    (.rval (.f32 0x7fc00001) (.flt .f32)) = some [.byte 130] := by decide
+example : (do
+    let (b, m) ← Sem.allocChecked Mem.empty 1 1 .rw .stack 4096 (fun _ => .byte 129)
+    let (_, m') ← Sem.writePlace [] m b 0 (.bitField .bool 1 0) (.rval (.f64 0x8000000000000000) (.flt .f64))
+    m'.readBytes b 0 1) = some [.byte 128] := by decide
 example : Sem.promoteVariadicArg (.f32 1) = .f64 0x36a0000000000000 := by decide
 example : Sem.promoteVariadicArg (.f32 0x7f800001) = .f64 0x7ff8000020000000 := by decide
 example : Sem.promoteVariadicArg (.f32 0xff800000) = .f64 0xfff0000000000000 := by decide

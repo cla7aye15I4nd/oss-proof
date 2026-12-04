@@ -211,7 +211,7 @@ theorem writePlace_rval {tags : TypeEnv} {m m2 : Mem} {b : BlockId} {off : Int64
     {ty rty : CTy} {v cv : Val}
     (hcast : (match ty.unqual with
       | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .bool | .flt _ => castVal m ty v
-      | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
+      | .bitField base w _ => (integerForStore? base v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
       | _ => some v) = some cv)
     (hwr : Sem.writeVal m b off ty cv = some m2) :
     writePlace tags m b off ty (.rval v rty) = some (.rval cv ty, m2) := by

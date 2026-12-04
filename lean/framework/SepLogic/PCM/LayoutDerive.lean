@@ -472,6 +472,7 @@ theorem PCMSt.writeVal_bitField_raw {m : Mem} {b o : Nat} {bm : BlockMeta}
   obtain ⟨blk, hblk⟩ := hlive
   obtain ⟨m', hwb, hs'⟩ := PCMSt.writeBytes hs hrw hlen' hne'
   have hgd : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits := ⟨hsh, hw, hfit⟩
+  have hstore : integerForStore? base v = some (kk, iv) := by simp [integerForStore?, hiv]
   have hwr : Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w sh) v = some m' := by
     unfold Sem.writeVal encodedBitField
     dsimp only [CTy.unqual]
@@ -479,7 +480,7 @@ theorem PCMSt.writeVal_bitField_raw {m : Mem} {b o : Nat} {bm : BlockMeta}
     | bool => unfold CTy.intKind? at hk; rw [hu] at hk; cases hk
     | _ =>
       simp only [CTy.isConst, Bool.not_false, Bool.false_eq_true, ↓reduceIte, guard_true, hblk,
-        hk, hnc, hgd, hiv, bind, Option.bind, pure]
+        hk, hnc, hgd, hstore, bind, Option.bind, pure]
       have hrb' : m.readBytes b (Int64.ofInt (o : Int)) ((sh + w + 7) / 8) = some bs := hrb
       rw [hrb']
       simp only

@@ -626,6 +626,10 @@ theorem MemSim.alloc {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
 @[simp] theorem valAsInt?_mapVal (π : BlockPerm) (v : Val) :
     valAsInt? (mapVal π v) = valAsInt? v := by cases v <;> rfl
 
+@[simp] theorem integerForStore?_mapVal (π : BlockPerm) (base : CTy) (v : Val) :
+    integerForStore? base (mapVal π v) = integerForStore? base v := by
+  simp only [integerForStore?, valAsInt?_mapVal, isTruthy_mapVal]
+
 @[simp] theorem floatBits?_mapVal (π : BlockPerm) (k : FloatKind) (v : Val) :
     floatBits? k (mapVal π v) = floatBits? k v := by cases k <;> cases v <;> rfl
 
@@ -1176,7 +1180,7 @@ theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr 
   | bool =>
     simp only [hu] at hw ⊢
     rw [opt_bind_eq_some] at hw; obtain ⟨⟨ik, iv⟩, hv, hw⟩ := hw
-    rw [valAsInt?_mapVal, hv, opt_bind_some]
+    rw [integerForStore?_mapVal, hv, opt_bind_some]
     obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
     rw [encodeInt_mapByte] at hwr'
     exact ⟨mr', hwr', hrest⟩
@@ -1188,12 +1192,12 @@ theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr 
       unfold encodedBitField at he ⊢
       have hbody : ∀ k : IntKind,
           (guard (!base.isConst && decide (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)) >>= fun _ =>
-            valAsInt? v >>= fun (_, iv) =>
+            integerForStore? base v >>= fun (_, iv) =>
             ms.readBytes b off ((sh + w + 7) / 8) >>= fun bs =>
             Mem.decodeInt.go 0 0 bs >>= fun oldRaw =>
             pure (replaceFieldBits oldRaw w sh (bitFieldBits base w iv))) = some raw →
           (guard (!base.isConst && decide (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)) >>= fun _ =>
-            valAsInt? (mapVal π v) >>= fun (_, iv) =>
+            integerForStore? base (mapVal π v) >>= fun (_, iv) =>
             mr.readBytes (π b) off ((sh + w + 7) / 8) >>= fun bs =>
             Mem.decodeInt.go 0 0 bs >>= fun oldRaw =>
             pure (replaceFieldBits oldRaw w sh (bitFieldBits base w iv))) = some raw := by
@@ -1202,7 +1206,7 @@ theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr 
         rw [opt_bind_eq_some] at hb; obtain ⟨⟨ik, iv⟩, hv, hb⟩ := hb
         rw [opt_bind_eq_some] at hb; obtain ⟨bs, hrb', hb⟩ := hb
         rw [opt_bind_eq_some] at hb; obtain ⟨oldRaw, hd, hb⟩ := hb
-        simp only [guard, hg, ↓reduceIte, opt_bind_some, valAsInt?_mapVal, hv,
+        simp only [guard, hg, ↓reduceIte, opt_bind_some, integerForStore?_mapVal, hv,
           hsim.readBytes hrb', decodeInt_go_mapByte, hd]
         exact hb
       cases hbu : base.unqual with
@@ -1500,7 +1504,7 @@ theorem MemSim.writePlace {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' m
       simp only [hu] at h ⊢
       rw [opt_bind_eq_some] at h; obtain ⟨cv, hc, h⟩ := h
       have hmv : mapVal π cv = cv := by
-        cases hv : valAsInt? v with
+        cases hv : integerForStore? base v with
         | none => rw [hv] at hc; cases hc
         | some p =>
           rw [hv] at hc; dsimp only [Option.bind] at hc
@@ -1521,7 +1525,7 @@ theorem MemSim.writePlace {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' m
             rw [opt_bind_eq_some] at hc; obtain ⟨k, _, hc⟩ := hc; exact hbody k hc
       obtain ⟨mr', hmr', hrest⟩ := hfinish cv h
       refine ⟨mr', ?_, hrest⟩
-      rw [valAsInt?_mapVal, hc, opt_bind_some, ← hmv]; exact hmr'
+      rw [integerForStore?_mapVal, hc, opt_bind_some, ← hmv]; exact hmr'
     | _ =>
       simp only [hu] at h ⊢
       exact hfinish v h
@@ -1583,7 +1587,7 @@ private theorem MemSim.encodeResBytes {π : BlockPerm} {hidden : BlockId → Pro
     | bool =>
       simp only [hu] at hbs ⊢
       rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
-      rw [valAsInt?_mapVal, hv, opt_bind_some]
+      rw [integerForStore?_mapVal, hv, opt_bind_some]
       exact congrArg Option.some (Eq.symm (encodeInt_mapByte ..))
     | flt k =>
       simp only [hu] at hbs ⊢
@@ -1610,7 +1614,7 @@ private theorem MemSim.encodeResBytes {π : BlockPerm} {hidden : BlockId → Pro
           ((buf.drop off).take ((sh + w + 7) / 8)).map (mapByte π) := by
         simp [List.map_drop, List.map_take]
       have hlen : (buf.map (mapByte π)).length = buf.length := List.length_map ..
-      rw [hk, opt_bind_some, opt_guard_true hg1, opt_bind_some, valAsInt?_mapVal, hv,
+      rw [hk, opt_bind_some, opt_guard_true hg1, opt_bind_some, integerForStore?_mapVal, hv,
         opt_bind_some, hlen, opt_guard_true hg2, opt_bind_some, hslice,
         decodeInt_go_mapByte, hd, opt_bind_some]
       simp [List.map_map, Function.comp_def, mapByte]

@@ -580,7 +580,7 @@ theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} 
         | _ => cases h
       | bool =>
         simp only [hty] at h
-        cases hvi : valAsInt? v with
+        cases hvi : integerForStore? .bool v with
         | none => simp [hvi] at h
         | some p => simp only [hvi] at h; exact ⟨_, h⟩
       | bitField base w sh =>
@@ -635,7 +635,7 @@ theorem writePlace_writeBytes {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off :
          | none => simp [hw] at h
          | some m1 => simp only [hw] at h; cases h; exact writeVal_writeBytes hw)
       | (rename_i _ base w sh
-         cases hvi : valAsInt? v with
+         cases hvi : integerForStore? base v with
          | none => simp [hvi] at h
          | some p =>
            simp only [hvi] at h

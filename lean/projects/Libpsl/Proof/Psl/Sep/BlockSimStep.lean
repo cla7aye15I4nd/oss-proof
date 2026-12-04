@@ -218,7 +218,7 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
           | _ => cases hw
         | bool =>
           simp only [hu] at hw ⊢
-          cases hv : valAsInt? v with
+          cases hv : integerForStore? .bool v with
           | none => rw [hv] at hw; cases hw
           | some p => rw [hv] at hw; exact hwb _ hw
         | bitField base w sh =>
@@ -439,7 +439,7 @@ theorem MemHide.writePlace_rev {hidden : BlockId → Prop} {ms mr mr' m0 : Mem}
         exact hfinish cv hr
     | bitField base w _ =>
       simp only [hu] at hr ⊢
-      cases hbf : (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv) with
+      cases hbf : (integerForStore? base v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv) with
       | none => rw [hbf] at hr; cases hr
       | some cv =>
         rw [hbf] at hr; simp only [Option.bind_eq_bind, Option.bind_some] at hr ⊢
