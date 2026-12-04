@@ -1019,6 +1019,12 @@ pub fn count_newlines(s: &str) -> usize {
     s.bytes().filter(|&b| b == b'\n').count()
 }
 
+/// Map byte offsets in the original file to one-based source lines.
+fn source_line_lookup(source: &str) -> impl Fn(usize) -> usize {
+    let line_breaks: Vec<_> = source.match_indices('\n').map(|(offset, _)| offset).collect();
+    move |offset| 1 + line_breaks.partition_point(|&line_break| line_break < offset)
+}
+
 pub fn parse_params_simple(params_raw: &str) -> Vec<(String, String)> {
     let trimmed = params_raw.trim();
     if trimmed.is_empty() || trimmed == "void" {
@@ -1069,6 +1075,7 @@ pub fn parse_c_lean_functions(
     root: Option<&Path>,
 ) -> Vec<AuditFunction> {
     let rel = rel_display(file_path, root);
+    let source_line = source_line_lookup(raw);
     let mut out = Vec::new();
     let mut line_start = 0usize;
 
@@ -1083,7 +1090,7 @@ pub fn parse_c_lean_functions(
             if boundary_ok {
                 let kw_start = line_start + (chunk.len() - trimmed.len());
                 let start_pos = kw_start + 4;
-                let start_line = count_newlines(&raw[..kw_start]) + 1;
+                let start_line = source_line(kw_start);
                 if let Some(rel_open_p) = stripped[start_pos..].find('(') {
                     let open_paren = start_pos + rel_open_p;
                     if let Some(close_paren) = find_matching_delim(stripped, open_paren, b'(', b')')
@@ -1096,8 +1103,8 @@ pub fn parse_c_lean_functions(
                                 if let Some(close_brace) =
                                     find_matching_delim(stripped, open_brace, b'{', b'}')
                                 {
-                                    let body_start_line = count_newlines(&raw[..open_brace]) + 1;
-                                    let end_line = count_newlines(&raw[..close_brace]) + 1;
+                                    let body_start_line = source_line(open_brace);
+                                    let end_line = source_line(close_brace);
                                     let params =
                                         parse_params_simple(&stripped[open_paren + 1..close_paren]);
                                     out.push(AuditFunction {
@@ -1220,6 +1227,7 @@ pub fn parse_raw_c_functions(
     root: Option<&Path>,
 ) -> Vec<AuditFunction> {
     let rel = rel_display(file_path, root);
+    let source_line = source_line_lookup(raw);
     let code = strip_extern_c_wrappers(&strip_c_preprocessor(stripped), raw);
     let b = code.as_bytes();
     let n = b.len();
@@ -1275,9 +1283,9 @@ pub fn parse_raw_c_functions(
                                 && !ret_type.ends_with("typedef")
                             {
                                 let leading_ws = header_raw.len() - header_raw.trim_start().len();
-                                let start_line = count_newlines(&raw[..h_start + leading_ws]) + 1;
-                                let body_start_line = count_newlines(&raw[..j]) + 1;
-                                let end_line = count_newlines(&raw[..close_b]) + 1;
+                                let start_line = source_line(h_start + leading_ws);
+                                let body_start_line = source_line(j);
+                                let end_line = source_line(close_b);
                                 let params = parse_params_simple(&code[i + 1..close_p]);
                                 out.push(AuditFunction {
                                     name: fn_name.to_string(),
