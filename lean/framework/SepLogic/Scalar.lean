@@ -29,6 +29,9 @@ def scalarKind? (ty : CTy) : Option ScalarKind :=
   | .fnPtr _ _ _ => some .fn
   | _ => none
 
+theorem isArray_of_scalar {ty sk} (h : scalarKind? ty = some sk) : ty.isArray = false := by
+  cases hu : ty.unqual <;> simp_all [scalarKind?, CTy.isArray]
+
 def ScalarKind.bytes : ScalarKind → Nat
   | .int k => k.bytes
   | .ptr | .fn => 8
@@ -36,7 +39,7 @@ def ScalarKind.bytes : ScalarKind → Nat
 /-- What a slot of kind `sk` contains after storing `v` into it. -/
 def canonVal : ScalarKind → Val → Val
   | .int k, .int k' bv => .int k (BitVec.ofInt k.bits (if k'.signed then bv.toInt else (bv.toNat : Int)))
-  | .ptr, .ptr b o => .ptr b o
+  | .ptr, v@(.ptr ..) => v
   | .ptr, _ => .null
   | .fn, .fnPtr s => .fnPtr s
   | .fn, _ => .null
@@ -46,7 +49,7 @@ def canonVal : ScalarKind → Val → Val
 def Storable : ScalarKind → Val → Prop
   | .int _, .int _ _ => True
   | .ptr, .null => True
-  | .ptr, .ptr _ _ => True
+  | .ptr, .ptr .. => True
   | .ptr, .int _ bv => bv.toNat = 0
   | .fn, .null => True
   | .fn, .fnPtr _ => True
@@ -57,7 +60,7 @@ def Storable : ScalarKind → Val → Prop
 def Canon : ScalarKind → Val → Prop
   | .int k, .int k' _ => k' = k
   | .ptr, .null => True
-  | .ptr, .ptr _ _ => True
+  | .ptr, .ptr .. => True
   | .fn, .null => True
   | .fn, .fnPtr _ => True
   | _, _ => False
@@ -207,7 +210,7 @@ theorem readVal_writeVal_ptr (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : 
   have key : ∀ bs : List MemByte, bs.length = 8 → m.writeBytes b off bs = some m' →
       ∀ d, Mem.decodePtr bs = some d →
       readVal tags m' b off (.ptr el) =
-        (match d with | .null => some .null | .ptr pb poff => some (.ptr pb poff) | .fnPtr _ => none) := by
+        (match d with | .null => some .null | .ptr pb poff origin => some (.ptr pb poff origin) | .fnPtr _ => none) := by
     intro bs hlen hwb d hdec
     have hrd := readBytes_writeBytes_same hb hwb
     have hblk' := writeBytes_blocks_eq hb hwb
@@ -219,7 +222,7 @@ theorem readVal_writeVal_ptr (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : 
     cases d <;> rfl
   cases v with
   | null => exact key _ (by simp) hwr _ decodePtr_encodeNull
-  | ptr pb poff => exact key _ (by simp) hwr _ (decodePtr_encodePtr pb poff)
+  | ptr pb poff origin => exact key _ (by simp [Mem.encodePtr]) hwr _ (decodePtr_encodePtr pb poff origin)
   | int k bv =>
     have h0 : bv.toNat = 0 := hst
     simp only [h0, beq_self_eq_true, ↓reduceIte] at hwr
@@ -242,7 +245,7 @@ theorem readVal_writeVal_fn (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : I
   have key : ∀ bs : List MemByte, bs.length = 8 → m.writeBytes b off bs = some m' →
       ∀ d, Mem.decodePtr bs = some d →
       readVal tags m' b off (.fnPtr r ps va) =
-        (match d with | .null => some .null | .fnPtr s => some (.fnPtr s) | .ptr _ _ => none) := by
+        (match d with | .null => some .null | .fnPtr s => some (.fnPtr s) | .ptr .. => none) := by
     intro bs hlen hwb d hdec
     have hrd := readBytes_writeBytes_same hb hwb
     have hblk' := writeBytes_blocks_eq hb hwb
@@ -315,8 +318,8 @@ theorem readVal_canon {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {ty
     obtain ⟨_, _, _, _, _, _, d, _, hd⟩ := hrd
     cases d <;> simp [pure] at hd <;> subst hd <;> trivial
 
-theorem Canon.ptr_cases {v : Val} (h : Canon .ptr v) : v = .null ∨ ∃ b o, v = .ptr b o := by
-  cases v <;> first | exact .inl rfl | exact .inr ⟨_, _, rfl⟩ | exact False.elim h
+theorem Canon.ptr_cases {v : Val} (h : Canon .ptr v) : v = .null ∨ ∃ b o origin, v = .ptr b o origin := by
+  cases v <;> first | exact .inl rfl | exact .inr ⟨_, _, _, rfl⟩ | exact False.elim h
 
 theorem Canon.fn_cases {v : Val} (h : Canon .fn v) : v = .null ∨ ∃ s, v = .fnPtr s := by
   cases v <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact False.elim h
