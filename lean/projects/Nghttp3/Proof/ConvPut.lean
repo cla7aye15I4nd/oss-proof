@@ -421,7 +421,7 @@ theorem put_uint16be_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   refine WP.call_args_pcm (S := cpymemSpec) (bp, oP, _, 0, Frac.full, (be16Bytes v).map MemByte.byte)
     hCpy rfl
     (by simp [cpymemSpec, strTU_fn_nghttp3_cpymem, coerceCallArgs, castVal, CTy.decay, CTy.unqual,
-          CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast, be16Bytes,
+          CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast, be16Bytes, bindingFn?,
           sizeofTy_scalar prog.tags (rfl : scalarKind? (.typedef "uint16_t" (.int .u16)) = some (.int .u16)),
           ScalarKind.bytes, IntKind.bytes, IntKind.bits])
     (_hStU'.conseq ((psep_pure_intro_left ⟨rfl, by simp [be16Bytes], hlim, hlimS⟩ (Entails.refl _)).trans
@@ -463,7 +463,7 @@ theorem put_uint32be_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   refine WP.call_args_pcm (S := cpymemSpec) (bp, oP, _, 0, Frac.full, (be32Bytes v).map MemByte.byte)
     hCpy rfl
     (by simp [cpymemSpec, strTU_fn_nghttp3_cpymem, coerceCallArgs, castVal, CTy.decay, CTy.unqual,
-          CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast, be32Bytes,
+          CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast, be32Bytes, bindingFn?,
           sizeofTy_scalar prog.tags (rfl : scalarKind? (.typedef "uint32_t" (.int .u32)) = some (.int .u32)),
           ScalarKind.bytes, IntKind.bytes, IntKind.bits])
     (_hStU'.conseq ((psep_pure_intro_left ⟨rfl, by simp [be32Bytes], hlim, hlimS⟩ (Entails.refl _)).trans
@@ -505,7 +505,7 @@ theorem put_uint64be_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   refine WP.call_args_pcm (S := cpymemSpec) (bp, oP, _, 0, Frac.full, (be64Bytes v).map MemByte.byte)
     hCpy rfl
     (by simp [cpymemSpec, strTU_fn_nghttp3_cpymem, coerceCallArgs, castVal, CTy.decay, CTy.unqual,
-          CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast, be64Bytes,
+          CTy.isVoid, CTy.intKind?, IntKind.signed, ofIntCast, be64Bytes, bindingFn?,
           sizeofTy_scalar prog.tags (rfl : scalarKind? (.typedef "uint64_t" (.int .u64)) = some (.int .u64)),
           ScalarKind.bytes, IntKind.bytes, IntKind.bits])
     (_hStU'.conseq ((psep_pure_intro_left ⟨rfl, by simp [be64Bytes], hlim, hlimS⟩ (Entails.refl _)).trans

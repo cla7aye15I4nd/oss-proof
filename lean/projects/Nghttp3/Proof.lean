@@ -53,6 +53,8 @@ private theorem body (prog : Prog) (n : BitVec IntKind.i32.bits)
   rw [lookup]
   rw [show (BitVec.ofInt IntKind.i32.bits 70490).toInt = (70490 : Int) from rfl]
   by_cases h : n.toInt > 70490 <;> simp_all [answer, IntKind.bits]
+  change (.ptr 1 0 : Val) = if 70490 < n.toInt then .null else .ptr 1 0
+  exact (ite_eq_right (Int.not_lt.mpr h)).symm
 
 private theorem debug_body (prog : Prog) (arg : Val) :
     vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) debugTU_fn_nghttp3_set_debug_vprintf_callback
