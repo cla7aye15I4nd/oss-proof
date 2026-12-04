@@ -2,6 +2,7 @@ import Nghttp3.Proof.PCMHelpers
 import Nghttp3.Proof.LoopFreeTerm
 import Nghttp3.Proof.Ringbuf
 import SepLogic.PCM.AutoPCM
+import C99.Proof.InitNames
 
 /-!
 # Full `SepLogic.PCM` Verification of `lib/nghttp3_ratelim.c`
@@ -18,7 +19,7 @@ preservation (`tokens ≤ burst`, `d ≠ 0` division safety, zero `uint64_t` ove
 namespace Nghttp3.Proof.Ratelim
 
 open Machine C99 C99.Sem C99.Spec C99.Proof C99.Logic SepLogic.PCM
-open Nghttp3.Spec Nghttp3.Lib.Ratelim Nghttp3.Proof Nghttp3.Proof.PCM Nghttp3.Proof.LoopFreeTerm
+open Nghttp3.Spec Nghttp3.Lib.Ratelim Nghttp3.Proof Nghttp3.Proof.Linkage Nghttp3.Proof.PCM Nghttp3.Proof.LoopFreeTerm
 
 /-! ## 1. Layout, Token-Bucket State Predicate, and Pure Model -/
 
@@ -183,10 +184,13 @@ local macro "rl_steps_no_arith" : tactic => `(tactic| repeat rl_step_no_arith)
 
 abbrev minU64Spec : PCMFnSpec := Ringbuf.minUlongSpec
 
+private theorem ratelimMinName_scoped : ratelimMinName.startsWith "#" = true := by
+  simp [ratelimMinName]
+
+/-- The ratelim translation unit inlines the same header body under its qualified symbol. -/
 theorem min_u64_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
-    PCMBodyValid prog cfg ext n "nghttp3_min_unsigned_long_int"
-      ratelimTU_fn_nghttp3_min_unsigned_long_int minU64Spec :=
-  Ringbuf.min_ulong_body
+    PCMBodyValid prog cfg ext n ratelimMinName ratelimMinFn minU64Spec :=
+  Ringbuf.min_ulong_body_at
 
 /-! ## 3. `nghttp3_ratelim_init` -/
 
@@ -207,10 +211,9 @@ def ratelimInitSpec (tags : TypeEnv) : PCMFnSpec where
 
 theorem ratelim_init_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (L : RatelimLayout prog.tags)
-    (hMinValid : PCMFnValid prog cfg ext n "nghttp3_min_unsigned_long_int" minU64Spec)
-    (hprotoMin : prog.fnProtos "nghttp3_min_unsigned_long_int" = some (.int .u64, [.int .u64, .int .u64], false))
-    (hlookMin : (prog.fnStatics "nghttp3_ratelim_init" ++ prog.globalEnv).lookup "nghttp3_min_unsigned_long_int" = none)
-    (henumMin : enumConst? prog.tags "nghttp3_min_unsigned_long_int" = none) :
+    (hMinValid : PCMFnValid prog cfg ext n ratelimMinName minU64Spec)
+    (hprotoMin : prog.fnProtos ratelimMinName = some (.int .u64, [.int .u64, .int .u64], false))
+    (hlookMin : (prog.fnStatics "nghttp3_ratelim_init" ++ prog.globalEnv).lookup "nghttp3_min_unsigned_long_int" = some (19, .typedef ratelimMinName .void)) :
     PCMBodyValid prog cfg ext n "nghttp3_ratelim_init"
       ratelimTU_fn_nghttp3_ratelim_init (ratelimInitSpec prog.tags) := by
   pcm_enter
@@ -224,6 +227,10 @@ theorem ratelim_init_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   have hflB := L.burstTy; have hflR := L.rateTy; have hflT := L.tokensTy
   have hflC := L.carryTy; have hflTs := L.tsTy
   -- Step to `nghttp3_min_unsigned_long_int(burst, 18446744073709551615UL / 10^9)`
+  rl_steps
+  refine WP.of_exprPure (C99.Proof.stepExpr_var_bindingFn (x := "nghttp3_min_unsigned_long_int")
+    (v := .fnPtr ratelimMinName) (ft := .fnPtr (.int .u64) [.int .u64, .int .u64] false)
+    (by exact hlookMin) (by simp only [bindingFn?, ratelimMinName_scoped, ↓reduceIte, hprotoMin, Option.map_some])) ?_
   rl_steps
   refine u64_binop_wp rfl rfl (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, by decide, rfl⟩)))) ?_
   change WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u64 maxBurst) (.int .u64)) _) _ _) _ _ _ _ _) _
@@ -742,17 +749,22 @@ theorem ratelim_calls {gb sb str eb prog env m0 os0}
     ⟨hszR, halR, hflB, hflR, hflT, hflC, hflTs⟩⟩ := ratelim_link hi
   obtain ⟨_, ⟨_, _, _, _, _, _, _, _, _, hpInit, hpDrain⟩, _⟩ := wave6_protos hi
   let L : RatelimLayout prog.tags := ⟨hflB, hflR, hflT, hflC, hflTs⟩
-  have hMinValid : ∀ i, PCMFnValid prog strict ngExtNoAlloc i "nghttp3_min_unsigned_long_int" minU64Spec :=
+  have hMinValid : ∀ i, PCMFnValid prog strict ngExtNoAlloc i ratelimMinName minU64Spec :=
     fun i => PCMBodyValid.to_fnValid hfMin ⟨rfl, rfl, rfl⟩ (fun j => min_u64_body (n := j)) i
   have hUpdValid : ∀ i, PCMFnValid prog strict ngExtNoAlloc i "ratelim_update" (ratelimUpdateSpec prog.tags) :=
     fun i => PCMBodyValid.to_fnValid hfUpd ⟨rfl, rfl, rfl⟩ (fun j => ratelim_update_body (n := j) L) i
   have hctAssert : CalleeTerminates prog strict Libc.ExtStep "__assert_fail" :=
     calleeTerminates_ext hfAssert (libcExtStep_total "__assert_fail")
-  have hctMin : CalleeTerminates prog strict Libc.ExtStep "nghttp3_min_unsigned_long_int" :=
+  have hctMin : CalleeTerminates prog strict Libc.ExtStep ratelimMinName :=
     calleeTerminates_internal (fun _ => false) hfMin (by decide)
-      (by intro p hp; simp [ratelimTU_fn_nghttp3_min_unsigned_long_int] at hp; rcases hp with rfl | rfl <;> rfl)
+      (by intro _ _; rfl)
       (by intro sym hsym; simp at hsym)
       (fun g hg => by simp at hg) (fun g hg => by simp at hg)
+  -- The termination rule checks every name in its closure, including the source spelling.
+  have hctRingMin : CalleeTerminates prog strict Libc.ExtStep "nghttp3_min_unsigned_long_int" :=
+    calleeTerminates_internal (fun _ => false) (ringbuf_link hi).1.2.2.2.1 (by decide)
+      (by intro _ _; rfl) (by intro _ h; contradiction)
+      (by intro _ h; contradiction) (by intro _ h; contradiction)
   have hctUpd : CalleeTerminates prog strict Libc.ExtStep "ratelim_update" :=
     calleeTerminates_internal (fun s => s == "__assert_fail") hfUpd (by decide)
       (by intro p hp; simp [ratelimTU_fn_ratelim_update] at hp; rcases hp with rfl | rfl <;> rfl)
@@ -803,8 +815,7 @@ theorem ratelim_calls {gb sb str eb prog env m0 os0}
             (frameHalfPCM m (writes [.ptr b off])) ∧ rv = .void) := by
       intro n
       have hInitValid := PCMBodyValid.to_fnValid hfInit ⟨rfl, rfl, rfl⟩
-        (fun i => ratelim_init_body (n := i) L (hMinValid i) hpMin
-          (by rw [hstat, hgenv]; rfl) (henum _ (by decide))) n
+        (fun i => ratelim_init_body (n := i) L (hMinValid i) hpMin (ratelim_init_min_binding hi)) n
       have hsInit : PCMSt m ((ratelimInitSpec prog.tags).pre (b, off.toInt.toNat, burstBV, rateBV, tsBV)
           [.ptr b (Int64.ofInt (off.toInt.toNat : Int)), .int .u64 burstBV, .int .u64 rateBV, .int .u64 tsBV])
           (frameHalfPCM m (writes [.ptr b off])) :=
@@ -815,12 +826,19 @@ theorem ratelim_calls {gb sb str eb prog env m0 os0}
       exact ⟨hs', rfl⟩
     obtain ⟨hsafeR, hpostR⟩ := adequacy_frameHalf_call hd ngExtNoAlloc_oob (ngExtNoAlloc_newBlocksOk _) hwp_all
     have hsafe := PCM.safe_of_safe_restrict hsafeR
-    have hterm := terminatesSafely_of_safe_call (fun s => s == "nghttp3_min_unsigned_long_int")
-      hd hfInit (by decide)
+    let allowed := fun s => s == "nghttp3_min_unsigned_long_int" || s == ratelimMinName
+    have hterm := terminatesSafely_of_safe_call_bindings allowed hd hfInit (by decide)
       (by intro p hp; simp [ratelimTU_fn_nghttp3_ratelim_init] at hp; rcases hp with rfl | rfl | rfl | rfl <;> rfl)
-      (by intro sym hsym; rw [hstat, hgenv]; simp at hsym; subst hsym; rfl)
-      (fun g hg => henum g (by simp at hg; subst hg; rfl))
-      (fun g hg => by simp at hg; subst hg; exact hctMin) hsafe
+      (by
+        intro sym h
+        simp [allowed] at h
+        rcases h with rfl | rfl
+        · exact Or.inr ⟨19, ratelimMinName, ratelim_init_min_binding hi, ratelimMinName_scoped, rfl⟩
+        · left; rw [hstat, hgenv]; rfl)
+      (by intro sym h; simp [allowed] at h; rcases h with rfl | rfl <;> exact henum _ (by decide))
+      (by intro sym h; simp [allowed] at h; rcases h with rfl | rfl
+          · exact hctRingMin
+          · exact hctMin) hsafe
     refine ⟨hsafe, hterm, fun rv m' os' hstar => ?_⟩
     obtain ⟨hsPCM, rfl, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
     have hkept' : GlobalsKept os0.errnoBlk m0 m' := fun bx blkx hb0 hne hgk => by
