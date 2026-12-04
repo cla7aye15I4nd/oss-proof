@@ -90,7 +90,6 @@ c_enum {
 
 c_typedef uint16_t in_port_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr_in;"
 c_struct sockaddr_in {
   sa_family_t sin_family;
   in_port_t sin_port;

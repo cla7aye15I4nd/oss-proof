@@ -50,7 +50,6 @@ c_enum __socket_type {
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];

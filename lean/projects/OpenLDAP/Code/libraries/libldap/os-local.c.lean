@@ -88,7 +88,6 @@ c_enum __socket_type {
 
 c_typedef unsigned short sa_family_t;
 
-c_pp "struct __attribute__((may_alias)) sockaddr;"
 c_struct sockaddr {
   sa_family_t sa_family;
   char sa_data[14];
@@ -107,7 +106,6 @@ c_proto extern int getpeername(int __fd, struct sockaddr * __addr, socklen_t * _
 c_pp "extern int shutdown(int, int) __attribute__((nothrow));"
 c_proto extern int shutdown(int __fd, int __how);
 
-c_pp "struct __attribute__((may_alias)) sockaddr_un;"
 c_struct sockaddr_un {
   sa_family_t sun_family;
   char sun_path[108];
