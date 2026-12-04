@@ -1034,53 +1034,84 @@ def vcIncDecPlaceFinish (prog : Prog) (cfg : PointerConfig) (op : IncDecOp)
 def vcBindVal (v : Val) (K : Val → Prop) : Prop :=
   match v with
   | .int k bv => ∀ bv' : BitVec k.bits, bv' = bv → K (.int k bv')
-  | .ptr b off => ∀ off' : Int64, off' = off → K (.ptr b off')
+  | .ptr b off origin => ∀ off' : Int64, off' = off → K (.ptr b off' origin)
   | _ => K v
 
 theorem vcBindVal_elim {v : Val} {K : Val → Prop} (h : vcBindVal v K) : K v := by
   cases v with
   | int k bv => exact h bv rfl
-  | ptr b off => exact h off rfl
+  | ptr b off origin => exact h off rfl
   | _ => exact h
 
+/-- Discharge a subobject access against its parent and pass its exact provenance on. -/
+def vcSelect (tags : TypeEnv) (m : Mem) (w : Want) (address : Bool)
+    (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String)
+    (K : Option PtrOrigin → Prop) : Prop :=
+  match Sem.selectionOrigin tags m w address b off ty parent field with
+  | some origin => K origin
+  | none => False
+
+private theorem vcSelect_sound {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {w : Want} {address : Bool}
+    {b : BlockId} {off : Int64} {ty : CTy} {parent : Option PtrOrigin} {field : Option String}
+    {K : Option PtrOrigin → Prop} (h : vcSelect tags s.mem w address b off ty parent field K) :
+    ∃ origin, Sem.selectionOrigin tags m w address b off ty parent field = some origin ∧ K origin := by
+  unfold vcSelect at h
+  cases he : Sem.selectionOrigin tags s.mem w address b off ty parent field with
+  | none => simp [he] at h
+  | some origin => exact ⟨origin, hr.selectionOrigin_mem he, by simpa only [he] using h⟩
+
+def vcSelectedValue (ty : CTy) (b : BlockId) (off : Int64) (origin : Option PtrOrigin) (v : Val) : Val :=
+  if ty.isArray then .ptr b off origin else v
+
 mutual
-def vcExprL (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
-    (baseEnv : Env) (s : SymState) (mv : List String) (mh : List (BlockId × Int64 × Nat)) :
-    CExpr → (BlockId → Int64 → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop) → Prop
-  | .paren e, K => vcExprL prog cfg contracts baseEnv s mv mh e K
+def vcExprLOrigin (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
+    (baseEnv : Env) (s : SymState) (mv : List String) (mh : List (BlockId × Int64 × Nat)) (address : Bool) :
+    CExpr → (BlockId → Int64 → CTy → Option PtrOrigin → SymState → List String → List (BlockId × Int64 × Nat) → Prop) → Prop
+  | .paren e, K => vcExprLOrigin prog cfg contracts baseEnv s mv mh address e K
   | .var x, K =>
     s.regs.lookup x = none ∧
     match s.stack.lookup x with
-    | some (b, ty) => K b 0 ty s mv mh
+    | some (b, ty) => K b 0 ty none s mv mh
     | none =>
       match baseEnv.lookup x with
-      | some (b, ty) => K b 0 ty s mv mh
+      | some (b, ty) => K b 0 ty none s mv mh
       | none => False
   | .deref e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr el, .ptr b off => K b off el s1 mv1 mh1
+      | .ptr el, .ptr b off parent =>
+        vcSelect prog.tags s1.mem .lval address b off el parent none fun origin =>
+          K b off el origin s1 mv1 mh1
       | _, _ => False
   | .index base idx, K =>
     vcExprR prog cfg contracts baseEnv s mv mh base fun p pty s1 mv1 mh1 =>
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
-          match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
-          | some (.ptr b off) => K b off el s2 mv2 mh2
+          match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) address with
+          | some (.ptr b off parent) =>
+            vcSelect prog.tags s2.mem .lval address b off el parent none fun origin =>
+              K b off el origin s2 mv2 mh2
           | _ => False
         | _, _ => False
   | .member base fld, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh base fun b off sty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false base fun b off sty parent s1 mv1 mh1 =>
       match fieldLayout? prog.tags sty fld with
-      | some (foff, fty) => K b (Int64.ofInt (off.toInt + foff)) fty s1 mv1 mh1
+      | some (foff, fty) =>
+        vcSelect prog.tags s1.mem .lval address b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun origin =>
+          K b (Int64.ofInt (off.toInt + foff)) fty origin s1 mv1 mh1
       | none => False
   | .arrow base fld, K =>
     vcExprR prog cfg contracts baseEnv s mv mh base fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr sty, .ptr b off =>
+      | .ptr sty, .ptr b off parent =>
+        PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
         match fieldLayout? prog.tags sty fld with
-        | some (foff, fty) => K b (Int64.ofInt (off.toInt + foff)) fty s1 mv1 mh1
+        | some (foff, fty) =>
+          vcSelect prog.tags s1.mem .lval address b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun origin =>
+            K b (Int64.ofInt (off.toInt + foff)) fty origin s1 mv1 mh1
         | none => False
       | _, _ => False
   | _, _ => False
@@ -1145,12 +1176,14 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     vcExprDiscard prog cfg contracts baseEnv s mv mh l fun s1 _ _ =>
       vcExprR prog cfg contracts baseEnv s1 [] [] r K
   | .addrOf l, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh l fun b off ty s1 mv1 mh1 =>
-      K (.ptr b off) (.ptr ty) s1 mv1 mh1
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh true l fun b off ty parent s1 mv1 mh1 =>
+      K (.ptr b off parent) (.ptr ty) s1 mv1 mh1
   | .deref e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr el, .ptr b off => vcReadDerefPlace prog cfg s1 mv1 mh1 b off el K
+      | .ptr el, .ptr b off parent =>
+        vcSelect prog.tags s1.mem .rval false b off el parent none fun origin =>
+          vcReadDerefPlace prog cfg s1 mv1 mh1 b off el fun v rt st vars heap => K (vcSelectedValue el b off origin v) rt st vars heap
       | .fnPtr rt ps va, .fnPtr sym => K (.fnPtr sym) (.fnPtr rt ps va) s1 mv1 mh1
       | _, _ => False
   | .index base idx, K =>
@@ -1159,22 +1192,27 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
           match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
-          | some (.ptr b off) => vcReadHeapPlace prog s2 mv2 mh2 b off el K
+          | some (.ptr b off parent) =>
+            vcSelect prog.tags s2.mem .rval false b off el parent none fun origin =>
+              vcReadHeapPlace prog s2 mv2 mh2 b off el fun v rt st vars heap => K (vcSelectedValue el b off origin v) rt st vars heap
           | _ => False
         | _, _ => False
   | .member base fld, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh base fun b off sty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false base fun b off sty parent s1 mv1 mh1 =>
       match fieldLayout? prog.tags sty fld with
       | some (foff, fty) =>
-        vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+        vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun origin =>
+          vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty fun v rt st vars heap => K (vcSelectedValue fty b (Int64.ofInt (off.toInt + foff)) origin v) rt st vars heap
       | none => False
   | .arrow base fld, K =>
     vcExprR prog cfg contracts baseEnv s mv mh base fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr sty, .ptr b off =>
+      | .ptr sty, .ptr b off parent =>
+        PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
         match fieldLayout? prog.tags sty fld with
         | some (foff, fty) =>
-          vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+          vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun origin =>
+            vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty fun v rt st vars heap => K (vcSelectedValue fty b (Int64.ofInt (off.toInt + foff)) origin v) rt st vars heap
         | none => False
       | _, _ => False
   | .incDec op (.var x), K =>
@@ -1189,10 +1227,10 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
             let retV := match op with | .preInc | .preDec => newV | _ => oldV
             K retV lty { s with regs := s.regs.set x nv lty } (x :: mv) mh
     | none =>
-      vcExprL prog cfg contracts baseEnv s mv mh (.var x) fun b off lty s1 mv1 mh1 =>
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh false (.var x) fun b off lty _ s1 mv1 mh1 =>
         vcIncDecPlaceFinish prog cfg op s1 mv1 mh1 b off lty K
   | .incDec op lhs, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh lhs fun b off lty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false lhs fun b off lty _ s1 mv1 mh1 =>
       vcIncDecPlaceFinish prog cfg op s1 mv1 mh1 b off lty K
   | .assign op (.var x) rhs, K =>
     match s.regs.lookup x with
@@ -1217,11 +1255,11 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
                 vcBindVal cv fun nv =>
                   K nv lty { s1 with regs := s1.regs.set x nv lty } (x :: mv1) mh1
     | none =>
-      vcExprL prog cfg contracts baseEnv s mv mh (.var x) fun b off lty s1 mv1 mh1 =>
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh false (.var x) fun b off lty _ s1 mv1 mh1 =>
         vcExprR prog cfg contracts baseEnv s1 mv1 mh1 rhs fun rval rty s2 mv2 mh2 =>
           vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b off lty rval rty K
   | .assign op lhs rhs, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh lhs fun b off lty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false lhs fun b off lty _ s1 mv1 mh1 =>
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 rhs fun rval rty s2 mv2 mh2 =>
         vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b off lty rval rty K
   | .call fn args, K =>
@@ -1293,7 +1331,9 @@ def vcExprAgg (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
   | .deref e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr el, .ptr b off => vcReadAggPlace prog s1 mv1 mh1 b off el K
+      | .ptr el, .ptr b off parent =>
+        vcSelect prog.tags s1.mem .rval false b off el parent none fun _ =>
+          vcReadAggPlace prog s1 mv1 mh1 b off el K
       | _, _ => False
   | .index base idx, K =>
     vcExprR prog cfg contracts baseEnv s mv mh base fun p pty s1 mv1 mh1 =>
@@ -1301,22 +1341,27 @@ def vcExprAgg (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
           match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
-          | some (.ptr b off) => vcReadAggPlace prog s2 mv2 mh2 b off el K
+          | some (.ptr b off parent) =>
+            vcSelect prog.tags s2.mem .rval false b off el parent none fun _ =>
+              vcReadAggPlace prog s2 mv2 mh2 b off el K
           | _ => False
         | _, _ => False
   | .member base fld, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh base fun b off sty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false base fun b off sty parent s1 mv1 mh1 =>
       match fieldLayout? prog.tags sty fld with
       | some (foff, fty) =>
-        vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+        vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+          vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
       | none => False
   | .arrow base fld, K =>
     vcExprR prog cfg contracts baseEnv s mv mh base fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr sty, .ptr b off =>
+      | .ptr sty, .ptr b off parent =>
+        PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
         match fieldLayout? prog.tags sty fld with
         | some (foff, fty) =>
-          vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+          vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+            vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
         | none => False
       | _, _ => False
   | .cond c t f, K =>
@@ -1329,7 +1374,7 @@ def vcExprAgg (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcExprAgg prog cfg contracts baseEnv s1 [] [] r K
   | .assign op lhs rhs, K =>
     if op == .eq then
-      vcExprL prog cfg contracts baseEnv s mv mh lhs fun b off lty s1 mv1 mh1 =>
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh false lhs fun b off lty _ s1 mv1 mh1 =>
         vcExprAgg prog cfg contracts baseEnv s1 mv1 mh1 rhs fun bs _ s2 mv2 mh2 =>
           vcWriteAggPlace prog s2 mv2 mh2 b off lty bs K
     else False
@@ -1368,7 +1413,9 @@ def vcExprDiscard (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
   | .deref e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr el, .ptr b off => vcReadDiscardPlace prog s1 mv1 mh1 b off el K
+      | .ptr el, .ptr b off parent =>
+        vcSelect prog.tags s1.mem .rval false b off el parent none fun _ =>
+          vcReadDiscardPlace prog s1 mv1 mh1 b off el K
       | .fnPtr _ _ _, .fnPtr _ => K s1 mv1 mh1
       | _, _ => False
   | .index base idx, K =>
@@ -1377,22 +1424,27 @@ def vcExprDiscard (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
           match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
-          | some (.ptr b off) => vcReadDiscardPlace prog s2 mv2 mh2 b off el K
+          | some (.ptr b off parent) =>
+            vcSelect prog.tags s2.mem .rval false b off el parent none fun _ =>
+              vcReadDiscardPlace prog s2 mv2 mh2 b off el K
           | _ => False
         | _, _ => False
   | .member base fld, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh base fun b off sty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false base fun b off sty parent s1 mv1 mh1 =>
       match fieldLayout? prog.tags sty fld with
       | some (foff, fty) =>
-        vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+        vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+          vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
       | none => False
   | .arrow base fld, K =>
     vcExprR prog cfg contracts baseEnv s mv mh base fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr sty, .ptr b off =>
+      | .ptr sty, .ptr b off parent =>
+        PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
         match fieldLayout? prog.tags sty fld with
         | some (foff, fty) =>
-          vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+          vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+            vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
         | none => False
       | _, _ => False
   | .assign op (.var x) rhs, K =>
@@ -1418,7 +1470,7 @@ def vcExprDiscard (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
                 vcBindVal cv fun nv =>
                   K { s1 with regs := s1.regs.set x nv lty } (x :: mv1) mh1
     | none =>
-      vcExprL prog cfg contracts baseEnv s mv mh (.var x) fun b off lty s1 mv1 mh1 =>
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh false (.var x) fun b off lty _ s1 mv1 mh1 =>
         if isAggTy lty then
           op = .eq ∧
           vcExprAgg prog cfg contracts baseEnv s1 mv1 mh1 rhs fun bs _ s2 mv2 mh2 =>
@@ -1427,7 +1479,7 @@ def vcExprDiscard (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
           vcExprR prog cfg contracts baseEnv s1 mv1 mh1 rhs fun rval rty s2 mv2 mh2 =>
             vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b off lty rval rty fun _ _ s3 mv3 mh3 => K s3 mv3 mh3
   | .assign op lhs rhs, K =>
-    vcExprL prog cfg contracts baseEnv s mv mh lhs fun b off lty s1 mv1 mh1 =>
+    vcExprLOrigin prog cfg contracts baseEnv s mv mh false lhs fun b off lty _ s1 mv1 mh1 =>
       if isAggTy lty then
         op = .eq ∧
         vcExprAgg prog cfg contracts baseEnv s1 mv1 mh1 rhs fun bs _ s2 mv2 mh2 =>
@@ -1447,6 +1499,12 @@ def vcCallArgs (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcCallArgs prog cfg contracts baseEnv s1 mv1 mh1 rest (done ++ [(v, ty)]) K
 termination_by args => (sizeOf args, 0)
 end
+
+/-- Generate an ordinary (accessed) lvalue when the continuation only needs its storage location. -/
+abbrev vcExprL (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
+    (baseEnv : Env) (s : SymState) (mv : List String) (mh : List (BlockId × Int64 × Nat))
+    (e : CExpr) (K : BlockId → Int64 → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop) : Prop :=
+  vcExprLOrigin prog cfg contracts baseEnv s mv mh false e fun b off ty _ => K b off ty
 
 /-! ## Pure Functional Statement VCGen (`vcStmt`, `vcStmtSafe`, `vcFn`, `vcFnSafe`) -/
 
@@ -1999,28 +2057,33 @@ theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : En
     {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     (hm : ModsOK cur outer mv mh mods)
     {b : BlockId} {off : Int64} {pty el : CTy}
-    (hpty : pty.unqual = .ptr el)
+    (hpty : pty.unqual = .ptr el) {parent origin : Option PtrOrigin}
+    (hsel : Sem.selectionOrigin prog.tags m .rval false b off el parent none = some origin)
     {fs : List ExprFrame} {ctx : ExprCtx} {os : OSState} {k : Cont}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (h : vcReadDerefPlace prog cfg s mv mh b off el K) :
-    (∃ rv, Sem.stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) =
+    (h : vcReadDerefPlace prog cfg s mv mh b off el fun v ty st vars heap =>
+      K (vcSelectedValue el b off origin v) ty st vars heap) :
+    (∃ rv, Sem.stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off parent) pty) (.derefF .rval :: fs)) =
         some (.ret (.rval rv el.decay) fs, m, mods) ∧ K rv el.decay s mv mh) ∨
-    (∃ ik, Sem.stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) =
+    (∃ ik, Sem.stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off parent) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) =
         some (.readUndefInt ik el.decay fs ctx mods env blks m os k) ∧
       ∀ v : BitVec ik.bits, K (.int ik v) el.decay s mv mh) := by
+  have hc : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags el) = true := by
+    unfold Sem.selectionOrigin at hsel
+    dsimp only [Bool.false_eq_true, ↓reduceIte, bind, Option.bind, guard] at hsel
+    split at hsel <;> simp_all
   unfold vcReadDerefPlace at h
   cases hu : el.unqual with
   | array _ _ =>
-    simp only [hu] at h
-    refine Or.inl ⟨.ptr b off, ?_, h⟩
-    unfold Sem.stepExprPure Sem.readPlace
-    simp [hpty, hu]
+    simp only [vcSelectedValue, CTy.isArray, hu, ↓reduceIte] at h
+    refine Or.inl ⟨.ptr b off origin, ?_, h⟩
+    simp [Sem.stepExprPure, hpty, Sem.readSelection, Sem.subscriptAddress, hsel, CTy.isArray, hu]
   | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
     simp only [hu, isNonAggRvalTy] at h
     cases h.1
   | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _
   | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
-    simp only [hu] at h
+    simp only [vcSelectedValue, CTy.isArray, hu, ↓reduceIte, Bool.false_eq_true] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, hbm_m, hrd_eq⟩ := hr.read_mem (off := off) (ty := el) hbm
     have hnc := hm.no_conflict_heap hb_not off (sizeofTy prog.tags el) hdisj
@@ -2028,9 +2091,10 @@ theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : En
     | some rv =>
       simp only [hrd] at hrv
       refine Or.inl ⟨rv, ?_, hrv⟩
-      unfold Sem.stepExprPure Sem.readPlace
-      simp only [hpty, hu, hnc, Bool.not_false, guard_true, hrd_eq, hrd, bind, Option.bind,
+      unfold Sem.stepExprPure Sem.readSelection Sem.readPlace
+      simp only [hpty, Sem.subscriptAddress, hsel, CTy.isArray, hu, Bool.false_eq_true, ↓reduceIte, hnc, Bool.not_false, guard_true, hrd_eq, hrd, bind, Option.bind,
         Option.map_some, pure, Pure.pure]
+      rfl
     | none =>
       simp only [hrd] at hrv
       cases ha : cfg.allowUndefUIntRead with
@@ -2044,18 +2108,19 @@ theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : En
           simp only [hi] at hrv
           rcases hrv with ⟨huns, ⟨blk2, hbm2, hal2, bs, hbs, hall⟩, hcont⟩
           rw [hbm] at hbm2; cases hbm2
-          have hsp_none : Sem.stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) = none := by
-            unfold Sem.stepExprPure Sem.readPlace
-            simp only [hpty, hu, hnc, Bool.not_false, guard_true, hrd_eq, hrd, bind, Option.bind,
+          have hsp_none : Sem.stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off parent) pty) (.derefF .rval :: fs)) = none := by
+            unfold Sem.stepExprPure Sem.readSelection Sem.readPlace
+            simp only [hpty, Sem.subscriptAddress, hsel, CTy.isArray, hu, Bool.false_eq_true, ↓reduceIte, hnc, Bool.not_false, guard_true, hrd_eq, hrd, bind, Option.bind,
               Option.map_none]
+            rfl
           have hrb_m : m.readBytes b off ik.bytes = some bs := by
             unfold Mem.readBytes at hbs ⊢
             rw [hbm_m]
             rw [hbm] at hbs
             exact hbs
-          have hundef : Sem.undefUIntDeref? cfg prog.tags m mods b off pty = some (ik, el.decay) := by
+          have hundef : Sem.undefUIntDeref? cfg prog.tags m mods b off pty parent = some (ik, el.decay) := by
             unfold Sem.undefUIntDeref?
-            simp only [ha, guard_true, hpty, hi, huns, Bool.not_false, hbm_m, hnc, hal2,
+            simp only [ha, guard_true, hpty, hi, huns, hc, Bool.not_false, hbm_m, hnc, hal2,
               Bool.and_self, hrb_m, bind, Option.bind, pure, Pure.pure]
             rw [guard, ite_eq_left_of_eq_true]
             · rfl
@@ -2117,6 +2182,30 @@ theorem vcReadDiscardPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope
       simpa [vcReadHeapPlace, hu] using h
     obtain ⟨rv, hrd, hk⟩ := vcReadHeapPlace_sound hr hm h'
     exact ⟨.rval rv ty.decay, hrd, hk⟩
+
+private theorem readSelection_rval {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId}
+    {off : Int64} {ty : CTy} {parent origin : Option PtrOrigin} {field : Option String} {v : Val}
+    (hs : Sem.selectionOrigin tags m .rval false b off ty parent field = some origin)
+    (hr : Sem.readPlace tags m mods .rval b off ty = some (.rval v ty.decay)) (fs : List ExprFrame) :
+    Sem.readSelection tags m mods .rval fs b off ty parent field =
+      some (.rval (vcSelectedValue ty b off origin v) ty.decay) := by
+  cases ha : ty.isArray <;> simp [Sem.readSelection, Sem.subscriptAddress, hs, ha, hr, vcSelectedValue]
+
+private theorem readSelection_agg {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId}
+    {off : Int64} {ty : CTy} {parent origin : Option PtrOrigin} {field : Option String} {bs : List MemByte}
+    (hs : Sem.selectionOrigin tags m .rval false b off ty parent field = some origin)
+    (hr : Sem.readPlace tags m mods .rval b off ty = some (.structVal bs ty)) (fs : List ExprFrame) :
+    Sem.readSelection tags m mods .rval fs b off ty parent field = some (.structVal bs ty) := by
+  have ha : ty.isArray = false := by
+    cases hu : ty.unqual <;> simp_all [CTy.isArray, Sem.readPlace]
+  simp [Sem.readSelection, Sem.subscriptAddress, hs, ha, hr]
+
+private theorem readSelection_discard {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId}
+    {off : Int64} {ty : CTy} {parent origin : Option PtrOrigin} {field : Option String} {res : ExprRes}
+    (hs : Sem.selectionOrigin tags m .rval false b off ty parent field = some origin)
+    (hr : Sem.readPlace tags m mods .rval b off ty = some res) (fs : List ExprFrame) :
+    ∃ res', Sem.readSelection tags m mods .rval fs b off ty parent field = some res' := by
+  cases ha : ty.isArray <;> simp [Sem.readSelection, Sem.subscriptAddress, hs, ha, hr]
 
 theorem vcAssignPlaceFinish_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope}
@@ -2225,12 +2314,12 @@ theorem vcIncDecPlaceFinish_sound {prog : Prog} {cfg : PointerConfig} {baseEnv :
     (hr : Refines prog.tags baseEnv cur outer s env blks m)
     {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     (hm : ModsOK cur outer mv mh mods)
-    {op : IncDecOp} {b : BlockId} {off : Int64} {lty : CTy}
+    {op : IncDecOp} {b : BlockId} {off : Int64} {lty : CTy} {origin : Option PtrOrigin}
     {fs : List ExprFrame}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (h : vcIncDecPlaceFinish prog cfg op s mv mh b off lty K) :
     ∃ rv rt s' mv' mh' m' mods',
-      Sem.stepExprPure prog cfg env m mods (.ret (.lval b off lty) (.incDecF op :: fs)) =
+      Sem.stepExprPure prog cfg env m mods (.ret (.lval b off lty origin) (.incDecF op :: fs)) =
         some (.ret (.rval rv rt) fs, m', mods') ∧
       s'.os = s.os ∧
       Refines prog.tags baseEnv cur outer s' env blks m' ∧
@@ -2634,12 +2723,12 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ∀ s mv mh m mods fs K,
           Refines prog.tags baseEnv cur outer s env blks m →
           ModsOK cur outer mv mh mods →
-          vcExprL prog cfg contracts baseEnv s mv mh e K →
-          (∀ b off ty s' mv' mh' m' mods',
+          vcExprLOrigin prog cfg contracts baseEnv s mv mh (Sem.subscriptAddress .lval fs) e K →
+          (∀ b off ty origin s' mv' mh' m' mods',
             Refines prog.tags baseEnv cur outer s' env blks m' →
             ModsOK cur outer mv' mh' mods' →
-            K b off ty s' mv' mh' →
-            W Q (.running (.expr (.ret (.lval b off ty) fs) ctx mods') env blks m' s'.os k)) →
+            K b off ty origin s' mv' mh' →
+            W Q (.running (.expr (.ret (.lval b off ty origin) fs) ctx mods') env blks m' s'.os k)) →
           W Q (.running (.expr (.eval .lval e fs) ctx mods) env blks m s.os k)
       | ⟨.rval, e⟩ =>
         ∀ s mv mh m mods fs K,
@@ -2691,19 +2780,19 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
     intro s mv mh m mods fs K hr hm hvc hcont
     cases e with
     | paren e1 =>
-      unfold vcExprL at hvc
+      unfold vcExprLOrigin at hvc
       exact hrules.of_exprPure rfl
         (vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.lval, e1⟩ s mv mh m mods fs K hr hm hvc hcont)
     | var x =>
-      unfold vcExprL at hvc
+      unfold vcExprLOrigin at hvc
       rcases hvc with ⟨hreg_none, hlookup⟩
       have henv_match := vcExpr_var_lookup_nonreg hr hreg_none
       cases hstk : s.stack.lookup x with
       | some p =>
         simp only [hstk] at hlookup henv_match
         exact hrules.of_exprPure (by unfold Sem.stepExprPure; simp [henv_match])
-          (hcont p.1 0 p.2 s mv mh m mods hr hm hlookup)
+          (hcont p.1 0 p.2 none s mv mh m mods hr hm hlookup)
       | none =>
         simp only [hstk] at hlookup henv_match
         cases hbase : baseEnv.lookup x with
@@ -2712,24 +2801,25 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
           simp only [hbase] at hlookup
           have henv : env.lookup x = some p := henv_match.trans hbase
           exact hrules.of_exprPure (by unfold Sem.stepExprPure; simp [henv])
-            (hcont p.1 0 p.2 s mv mh m mods hr hm hlookup)
+            (hcont p.1 0 p.2 none s mv mh m mods hr hm hlookup)
     | deref e1 =>
-      unfold vcExprL at hvc
+      unfold vcExprLOrigin at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.rval, e1⟩ s mv mh m mods (.derefF .lval :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       cases p <;> simp only at hk1
-      all_goals try cases hk1
-      next el b off =>
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.derefF .lval :: fs)) =
-            some (.ret (.lval b off el) fs, m1, mods1) := by
-          unfold Sem.stepExprPure; simp [hu, Sem.readPlace]
-        exact hrules.of_exprPure hstep (hcont b off el s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+      all_goals try exact False.elim hk1
+      next el b off parent =>
+        obtain ⟨origin, hs, hk⟩ := vcSelect_sound hr1 hk1
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.derefF .lval :: fs)) =
+            some (.ret (.lval b off el origin) fs, m1, mods1) := by
+          unfold Sem.stepExprPure; simp [hu, Sem.readSelection, hs]
+        exact hrules.of_exprPure hstep (hcont b off el origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk)
     | index base idx =>
-      unfold vcExprL at hvc
+      unfold vcExprLOrigin at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .lval idx (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr hm hvc ?_
@@ -2739,64 +2829,70 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .lval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
-      all_goals try cases hk2
+      all_goals try exact False.elim hk2
       cases hvi : Sem.valAsInt? iv with
       | none => simp [hvi] at hk2
       | some ip =>
         simp only [hvi] at hk2
         next el =>
-        cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
+        cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) (Sem.subscriptAddress .lval fs) with
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv <;> simp only [hadd] at hk2
-          all_goals try cases hk2
-          next b off =>
-          have hadd_m := hr2.evalSubscript_mem hadd
+          all_goals try exact False.elim hk2
+          next b off parent =>
+          have hadd_m := hr2.evalSubscript_same_mem hadd
           rw [hr.subscriptBound_eq] at hadd_m
+          obtain ⟨origin, hs, hk⟩ := vcSelect_sound hr2 hk2
           have hstep : Sem.stepExprPure prog cfg env m2 mods2
               (.ret (.rval iv ty_iv) (.indexIdxF .lval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
-              some (.ret (.lval b off el) fs, m2, mods2) := by
-            unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, Sem.readPlace]
-          exact hrules.of_exprPure hstep (hcont b off el s2 mv2 mh2 m2 mods2 hr2 hm2 hk2)
+              some (.ret (.lval b off el origin) fs, m2, mods2) := by
+            unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, Sem.readSelection, hs]
+          exact hrules.of_exprPure hstep (hcont b off el origin s2 mv2 mh2 m2 mods2 hr2 hm2 hk)
     | member base fld =>
-      unfold vcExprL at hvc
+      unfold vcExprLOrigin at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.lval, base⟩ s mv mh m mods (.memberF .lval fld :: fs) _ hr hm hvc ?_
-      intro b off sty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      intro b off sty parent s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty) (.memberF .lval fld :: fs)) =
-            some (.ret (.lval b (Int64.ofInt (off.toInt + fp.1)) fp.2) fs, m1, mods1) := by
-          unfold Sem.stepExprPure; simp [hfl, Sem.readPlace]
-        exact hrules.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + fp.1)) fp.2 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+        obtain ⟨origin, hs, hk⟩ := vcSelect_sound hr1 hk1
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty parent) (.memberF .lval fld :: fs)) =
+            some (.ret (.lval b (Int64.ofInt (off.toInt + fp.1)) fp.2 origin) fs, m1, mods1) := by
+          simp at hs
+          unfold Sem.stepExprPure; simp [hfl, Sem.readSelection, hs]
+        exact hrules.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + fp.1)) fp.2 origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk)
     | arrow base fld =>
-      unfold vcExprL at hvc
+      unfold vcExprLOrigin at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.rval, base⟩ s mv mh m mods (.arrowF .lval fld :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       cases p <;> simp only at hk1
-      all_goals try cases hk1
-      next sty b off =>
+      all_goals try exact False.elim hk1
+      next sty b off parent =>
+      rcases hk1 with ⟨hparent, hk1⟩
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.arrowF .lval fld :: fs)) =
-            some (.ret (.lval b (Int64.ofInt (off.toInt + fp.1)) fp.2) fs, m1, mods1) := by
-          unfold Sem.stepExprPure; simp [hu, hfl, Sem.readPlace]
-        exact hrules.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + fp.1)) fp.2 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+        obtain ⟨origin, hs, hk⟩ := vcSelect_sound hr1 hk1
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.arrowF .lval fld :: fs)) =
+            some (.ret (.lval b (Int64.ofInt (off.toInt + fp.1)) fp.2 origin) fs, m1, mods1) := by
+          simp at hs
+          unfold Sem.stepExprPure; simp [hu, hparent, hfl, Sem.readSelection, hs]
+        exact hrules.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + fp.1)) fp.2 origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk)
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
     | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | cast _ _ | addrOf _
     | assign _ _ _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _
     | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
     | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
-      unfold vcExprL at hvc; cases hvc
+      unfold vcExprLOrigin at hvc; cases hvc
   | ⟨.rval, e⟩ => by
     intro s mv mh m mods fs K hr hm hvc hcont
     cases e with
@@ -3026,8 +3122,8 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.lval, l⟩ s mv mh m mods (.addrOfF :: fs) _ hr hm hvc ?_
-      intro b off ty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
-      exact hrules.of_exprPure rfl (hcont (.ptr b off) (.ptr ty) s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+      intro b off ty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      exact hrules.of_exprPure rfl (hcont (.ptr b off origin) (.ptr ty) s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
     | deref e1 =>
       unfold vcExprR at hvc
       refine hrules.of_exprPure rfl ?_
@@ -3035,16 +3131,17 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, e1⟩ s mv mh m mods (.derefF .rval :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       · cases p <;> simp only at hk1
-        all_goals try cases hk1
-        next el b off =>
-        rcases vcReadDerefPlace_sound hr1 hm1 hu hk1 (fs := fs) (ctx := ctx) (os := s1.os) (k := k) with
+        all_goals try exact False.elim hk1
+        next el b off parent =>
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        rcases vcReadDerefPlace_sound hr1 hm1 hu hs hread (fs := fs) (ctx := ctx) (os := s1.os) (k := k) with
           ⟨rv, hstep, hkr⟩ | ⟨ik, hdet, hkr⟩
         · exact hrules.of_exprPure hstep (hcont rv el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
         · exact hrules.of_readUndefInt hdet fun v => hcont (.int ik v) el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 (hkr v)
       · cases p <;> simp only at hk1
-        all_goals try cases hk1
+        all_goals try exact False.elim hk1
         next rt ps va sym =>
         have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.fnPtr sym) pty) (.derefF .rval :: fs)) =
             some (.ret (.rval (.fnPtr sym) (.fnPtr rt ps va)) fs, m1, mods1) := by
@@ -3061,7 +3158,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
-      all_goals try cases hk2
+      all_goals try exact False.elim hk2
       cases hvi : Sem.valAsInt? iv with
       | none => simp [hvi] at hk2
       | some ip =>
@@ -3071,32 +3168,36 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv <;> simp only [hadd] at hk2
-          all_goals try cases hk2
-          next b off =>
+          all_goals try exact False.elim hk2
+          next b off parent =>
           have hadd_m := hr2.evalSubscript_mem hadd
           rw [hr.subscriptBound_eq] at hadd_m
-          obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr2 hm2 hk2
+          obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr2 hk2
+          obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr2 hm2 hread
+          have hrd_place := readSelection_rval hs hrd_place fs
           have hstep : Sem.stepExprPure prog cfg env m2 mods2
               (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
-              some (.ret (.rval rv el.decay) fs, m2, mods2) := by
+              some (.ret (.rval (vcSelectedValue el b off origin rv) el.decay) fs, m2, mods2) := by
             unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, hrd_place]
-          exact hrules.of_exprPure hstep (hcont rv el.decay s2 mv2 mh2 m2 mods2 hr2 hm2 hkr)
+          exact hrules.of_exprPure hstep (hcont (vcSelectedValue el b off origin rv) el.decay s2 mv2 mh2 m2 mods2 hr2 hm2 hkr)
     | member base fld =>
       unfold vcExprR at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.lval, base⟩ s mv mh m mods (.memberF .rval fld :: fs) _ hr hm hvc ?_
-      intro b off sty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      intro b off sty parent s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty) (.memberF .rval fld :: fs)) =
-            some (.ret (.rval rv fp.2.decay) fs, m1, mods1) := by
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hread
+        have hrd_place := readSelection_rval hs hrd_place fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) =
+            some (.ret (.rval (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay) fs, m1, mods1) := by
           unfold Sem.stepExprPure
           simp only [hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
-        exact hrules.of_exprPure hstep (hcont rv fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+        exact hrules.of_exprPure hstep (hcont (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
     | arrow base fld =>
       unfold vcExprR at hvc
       refine hrules.of_exprPure rfl ?_
@@ -3104,20 +3205,23 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, base⟩ s mv mh m mods (.arrowF .rval fld :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       cases p <;> simp only at hk1
-      all_goals try cases hk1
-      next sty b off =>
+      all_goals try exact False.elim hk1
+      next sty b off parent =>
+      rcases hk1 with ⟨hparent, hk1⟩
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) =
-            some (.ret (.rval rv fp.2.decay) fs, m1, mods1) := by
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hread
+        have hrd_place := readSelection_rval hs hrd_place fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.arrowF .rval fld :: fs)) =
+            some (.ret (.rval (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay) fs, m1, mods1) := by
           unfold Sem.stepExprPure
-          simp only [hu, hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
-        exact hrules.of_exprPure hstep (hcont rv fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+          simp only [hu, hparent, guard_true, hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
+        exact hrules.of_exprPure hstep (hcont (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
     | incDec op lhs =>
       by_cases hreg : ∃ x p, lhs = .var x ∧ s.regs.lookup x = some p
       · rcases hreg with ⟨x, ⟨oldV, lty⟩, rfl, hl⟩
@@ -3133,7 +3237,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         refine hrules.of_exprPure rfl ?_
         refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.lval, lhs⟩ s mv mh m mods (.incDecF op :: fs) _ hr hm hvc' ?_
-        intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+        intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
         obtain ⟨rv, rt, s2, mv2, mh2, m2, mods2, hstep, hs_os, hr2, hm2, hk2⟩ :=
           vcIncDecPlaceFinish_sound hr1 hm1 hk1
         rw [← hs_os]
@@ -3160,7 +3264,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         refine hrules.of_exprPure rfl ?_
         refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.lval, lhs⟩ s mv mh m mods (.assignLhsF op rhs :: fs) _ hr hm hvc' ?_
-        intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+        intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
         refine hrules.of_exprPure rfl ?_
         refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.rval, rhs⟩ s1 mv1 mh1 m1 mods1 (.assignRhsF op b off lty :: fs) _ hr1 hm1 hk1 ?_
@@ -3253,12 +3357,14 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, e1⟩ s mv mh m mods (.derefF .rval :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       cases p with
-      | ptr b off =>
+      | ptr b off parent =>
         next el =>
-        obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) =
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr1 hm1 hread
+        have hrd := readSelection_agg hs hrd fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.derefF .rval :: fs)) =
             some (.ret (.structVal bs el) fs, m1, mods1) := by
           unfold Sem.stepExprPure
           simp only [hu, hrd, bind, Option.bind, pure, Pure.pure]
@@ -3275,7 +3381,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
-      all_goals try cases hk2
+      all_goals try exact False.elim hk2
       cases hvi : Sem.valAsInt? iv with
       | none => simp [hvi] at hk2
       | some ip =>
@@ -3285,11 +3391,13 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv with
-          | ptr b off =>
+          | ptr b off parent =>
             simp only [hadd] at hk2
             have hadd_m := hr2.evalSubscript_mem hadd
             rw [hr.subscriptBound_eq] at hadd_m
-            obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr2 hm2 hk2
+            obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr2 hk2
+            obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr2 hm2 hread
+            have hrd := readSelection_agg hs hrd fs
             have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
                 some (.ret (.structVal bs el) fs, m2, mods2) := by
               unfold Sem.stepExprPure
@@ -3301,13 +3409,15 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.lval, base⟩ s mv mh m mods (.memberF .rval fld :: fs) _ hr hm hvc ?_
-      intro b off sty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      intro b off sty parent s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty) (.memberF .rval fld :: fs)) =
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr1 hm1 hread
+        have hrd := readSelection_agg hs hrd fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) =
             some (.ret (.structVal bs fp.2) fs, m1, mods1) := by
           unfold Sem.stepExprPure
           simp only [hfl, hrd, bind, Option.bind, pure, Pure.pure]
@@ -3319,19 +3429,22 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, base⟩ s mv mh m mods (.arrowF .rval fld :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       cases p with
-      | ptr b off =>
+      | ptr b off parent =>
         next sty =>
+        rcases hk1 with ⟨hparent, hk1⟩
         cases hfl : fieldLayout? prog.tags sty fld with
         | none => simp [hfl] at hk1
         | some fp =>
           simp only [hfl] at hk1
-          obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr1 hm1 hk1
-          have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) =
+          obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+          obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr1 hm1 hread
+          have hrd := readSelection_agg hs hrd fs
+          have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.arrowF .rval fld :: fs)) =
               some (.ret (.structVal bs fp.2) fs, m1, mods1) := by
             unfold Sem.stepExprPure
-            simp only [hu, hfl, hrd, bind, Option.bind, pure, Pure.pure]
+            simp only [hu, hparent, guard_true, hfl, hrd, bind, Option.bind, pure, Pure.pure]
           exact hrules.of_exprPure hstep (hcont bs fp.2 s1 mv1 mh1 m1 mods1 hr1 hm1 hk)
       | _ => cases hk1
     | cond c t f =>
@@ -3371,7 +3484,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         refine hrules.of_exprPure rfl ?_
         refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.lval, lhs⟩ s mv mh m mods (.assignLhsF .eq rhs :: fs) _ hr hm hvc ?_
-        intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+        intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
         refine hrules.of_exprPure rfl ?_
         refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.agg, rhs⟩ s1 mv1 mh1 m1 mods1 (.assignRhsF .eq b off lty :: fs) _ hr1 hm1 hk1 ?_
@@ -3481,17 +3594,19 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, e1⟩ s mv mh m mods (.derefF .rval :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       · cases p <;> simp only at hk1
-        all_goals try cases hk1
-        next el b off =>
-        obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) =
+        all_goals try exact False.elim hk1
+        next el b off parent =>
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr1 hm1 hread
+        obtain ⟨res, hrd_place⟩ := readSelection_discard hs hrd_place fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.derefF .rval :: fs)) =
             some (.ret res fs, m1, mods1) := by
           unfold Sem.stepExprPure; simp [hu, hrd_place]
         exact hrules.of_exprPure hstep (hcont res s1 mv1 mh1 m1 mods1 hr1 hm1 hk)
       · cases p <;> simp only at hk1
-        all_goals try cases hk1
+        all_goals try exact False.elim hk1
         next rt ps va sym =>
         have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.fnPtr sym) pty) (.derefF .rval :: fs)) =
             some (.ret (.rval (.fnPtr sym) (.fnPtr rt ps va)) fs, m1, mods1) := by
@@ -3508,7 +3623,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
-      all_goals try cases hk2
+      all_goals try exact False.elim hk2
       cases hvi : Sem.valAsInt? iv with
       | none => simp [hvi] at hk2
       | some ip =>
@@ -3518,11 +3633,13 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv <;> simp only [hadd] at hk2
-          all_goals try cases hk2
-          next b off =>
+          all_goals try exact False.elim hk2
+          next b off parent =>
           have hadd_m := hr2.evalSubscript_mem hadd
           rw [hr.subscriptBound_eq] at hadd_m
-          obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr2 hm2 hk2
+          obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr2 hk2
+          obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr2 hm2 hread
+          obtain ⟨res, hrd_place⟩ := readSelection_discard hs hrd_place fs
           have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
               some (.ret res fs, m2, mods2) := by
             unfold Sem.stepExprPure
@@ -3533,13 +3650,15 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.lval, base⟩ s mv mh m mods (.memberF .rval fld :: fs) _ hr hm hvc ?_
-      intro b off sty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      intro b off sty parent s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty) (.memberF .rval fld :: fs)) =
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr1 hm1 hread
+        obtain ⟨res, hrd_place⟩ := readSelection_discard hs hrd_place fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) =
             some (.ret res fs, m1, mods1) := by
           unfold Sem.stepExprPure
           simp only [hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
@@ -3551,19 +3670,22 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         ⟨.rval, base⟩ s mv mh m mods (.arrowF .rval fld :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       cases hu : pty.unqual <;> simp only [hu] at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       cases p <;> simp only at hk1
-      all_goals try cases hk1
-      next sty b off =>
+      all_goals try exact False.elim hk1
+      next sty b off parent =>
+      rcases hk1 with ⟨hparent, hk1⟩
       cases hfl : fieldLayout? prog.tags sty fld with
       | none => simp [hfl] at hk1
       | some fp =>
         simp only [hfl] at hk1
-        obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) =
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+        obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr1 hm1 hread
+        obtain ⟨res, hrd_place⟩ := readSelection_discard hs hrd_place fs
+        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.arrowF .rval fld :: fs)) =
             some (.ret res fs, m1, mods1) := by
           unfold Sem.stepExprPure
-          simp only [hu, hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
+          simp only [hu, hparent, guard_true, hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
         exact hrules.of_exprPure hstep (hcont res s1 mv1 mh1 m1 mods1 hr1 hm1 hk)
     | assign op lhs rhs =>
       by_cases hreg : ∃ x p, lhs = .var x ∧ s.regs.lookup x = some p
@@ -3587,7 +3709,7 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         refine hrules.of_exprPure rfl ?_
         refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
           ⟨.lval, lhs⟩ s mv mh m mods (.assignLhsF op rhs :: fs) _ hr hm hvc' ?_
-        intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+        intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
         by_cases hagg : isAggTy lty = true
         · simp only [hagg, ↓reduceIte] at hk1
           rcases hk1 with ⟨rfl, hk_agg⟩
@@ -3641,15 +3763,15 @@ theorem vcExprL_sound_gen {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {env : Env} {blks : List BlockId} {ctx : ExprCtx} {k : Cont}
     {e : CExpr} {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {m : Mem} {mods : ModSet} {fs : List ExprFrame}
-    {K : BlockId → Int64 → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    {K : BlockId → Int64 → CTy → Option PtrOrigin → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hr : Refines prog.tags baseEnv cur outer s env blks m)
     (hm : ModsOK cur outer mv mh mods)
-    (hvc : vcExprL prog cfg contracts baseEnv s mv mh e K)
-    (hcont : ∀ b off ty s' mv' mh' m' mods',
+    (hvc : vcExprLOrigin prog cfg contracts baseEnv s mv mh (Sem.subscriptAddress .lval fs) e K)
+    (hcont : ∀ b off ty origin s' mv' mh' m' mods',
       Refines prog.tags baseEnv cur outer s' env blks m' →
       ModsOK cur outer mv' mh' mods' →
-      K b off ty s' mv' mh' →
-      W Q (.running (.expr (.ret (.lval b off ty) fs) ctx mods') env blks m' s'.os k)) :
+      K b off ty origin s' mv' mh' →
+      W Q (.running (.expr (.ret (.lval b off ty origin) fs) ctx mods') env blks m' s'.os k)) :
     W Q (.running (.expr (.eval .lval e fs) ctx mods) env blks m s.os k) :=
   vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
     ⟨.lval, e⟩ s mv mh m mods fs K hr hm hvc hcont
@@ -3959,24 +4081,25 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     unfold vcExprR at hvc
     refine SafeNext.of_exprPure rfl ?_
     refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
-    intro b off ty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
-    exact hrules.of_exprPure rfl (hcont (.ptr b off) (.ptr ty) s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
+    intro b off ty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+    exact hrules.of_exprPure rfl (hcont (.ptr b off origin) (.ptr ty) s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
   | deref e1 =>
     unfold vcExprR at hvc
     refine SafeNext.of_exprPure rfl ?_
     refine vcExprR_sound_gen hrules hcs hr hm hvc ?_
     intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
     cases hu : pty.unqual <;> simp only [hu] at hk1
-    all_goals try cases hk1
+    all_goals try exact False.elim hk1
     · cases p <;> simp only at hk1
-      all_goals try cases hk1
-      next el b off =>
-      rcases vcReadDerefPlace_sound hr1 hm1 hu hk1 (fs := fs) (ctx := ctx) (os := s1.os) (k := k) with
+      all_goals try exact False.elim hk1
+      next el b off parent =>
+      obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+      rcases vcReadDerefPlace_sound hr1 hm1 hu hs hread (fs := fs) (ctx := ctx) (os := s1.os) (k := k) with
         ⟨rv, hstep, hkr⟩ | ⟨ik, hdet, hkr⟩
       · exact hrules.of_exprPure hstep (hcont rv el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
       · exact hrules.of_readUndefInt hdet fun v => hcont (.int ik v) el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 (hkr v)
     · cases p <;> simp only at hk1
-      all_goals try cases hk1
+      all_goals try exact False.elim hk1
       next rt ps va sym =>
       have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.fnPtr sym) pty) (.derefF .rval :: fs)) =
           some (.ret (.rval (.fnPtr sym) (.fnPtr rt ps va)) fs, m1, mods1) := by
@@ -3991,7 +4114,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     refine vcExprR_sound_gen hrules hcs hr1 hm1 hk1 ?_
     intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
     cases hu : pty.unqual <;> simp only [hu] at hk2
-    all_goals try cases hk2
+    all_goals try exact False.elim hk2
     cases hvi : Sem.valAsInt? iv with
     | none => simp [hvi] at hk2
     | some ip =>
@@ -4001,51 +4124,58 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       | none => simp [hadd] at hk2
       | some pv =>
         cases pv <;> simp only [hadd] at hk2
-        all_goals try cases hk2
-        next b off =>
+        all_goals try exact False.elim hk2
+        next b off parent =>
         have hadd_m := hr2.evalSubscript_mem hadd
         rw [hr.subscriptBound_eq] at hadd_m
-        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr2 hm2 hk2
+        obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr2 hk2
+        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr2 hm2 hread
+        have hrd_place := readSelection_rval hs hrd_place fs
         have hstep : Sem.stepExprPure prog cfg env m2 mods2
             (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
-            some (.ret (.rval rv el.decay) fs, m2, mods2) := by
+            some (.ret (.rval (vcSelectedValue el b off origin rv) el.decay) fs, m2, mods2) := by
           unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, hrd_place]
-        exact hrules.of_exprPure hstep (hcont rv el.decay s2 mv2 mh2 m2 mods2 hr2 hm2 hkr)
+        exact hrules.of_exprPure hstep (hcont (vcSelectedValue el b off origin rv) el.decay s2 mv2 mh2 m2 mods2 hr2 hm2 hkr)
   | member base fld =>
     unfold vcExprR at hvc
     refine SafeNext.of_exprPure rfl ?_
     refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
-    intro b off sty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+    intro b off sty parent s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
     cases hfl : fieldLayout? prog.tags sty fld with
     | none => simp [hfl] at hk1
     | some fp =>
       simp only [hfl] at hk1
-      obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hk1
-      have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty) (.memberF .rval fld :: fs)) =
-          some (.ret (.rval rv fp.2.decay) fs, m1, mods1) := by
+      obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+      obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hread
+      have hrd_place := readSelection_rval hs hrd_place fs
+      have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) =
+          some (.ret (.rval (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay) fs, m1, mods1) := by
         unfold Sem.stepExprPure
         simp only [hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
-      exact hrules.of_exprPure hstep (hcont rv fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+      exact hrules.of_exprPure hstep (hcont (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
   | arrow base fld =>
     unfold vcExprR at hvc
     refine SafeNext.of_exprPure rfl ?_
     refine vcExprR_sound_gen hrules hcs hr hm hvc ?_
     intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
     cases hu : pty.unqual <;> simp only [hu] at hk1
-    all_goals try cases hk1
+    all_goals try exact False.elim hk1
     cases p <;> simp only at hk1
-    all_goals try cases hk1
-    next sty b off =>
+    all_goals try exact False.elim hk1
+    next sty b off parent =>
+    rcases hk1 with ⟨hparent, hk1⟩
     cases hfl : fieldLayout? prog.tags sty fld with
     | none => simp [hfl] at hk1
     | some fp =>
       simp only [hfl] at hk1
-      obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hk1
-      have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) =
-          some (.ret (.rval rv fp.2.decay) fs, m1, mods1) := by
+      obtain ⟨origin, hs, hread⟩ := vcSelect_sound hr1 hk1
+      obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hread
+      have hrd_place := readSelection_rval hs hrd_place fs
+      have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off parent) pty) (.arrowF .rval fld :: fs)) =
+          some (.ret (.rval (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay) fs, m1, mods1) := by
         unfold Sem.stepExprPure
-        simp only [hu, hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
-      exact hrules.of_exprPure hstep (hcont rv fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+        simp only [hu, hparent, guard_true, hfl, hrd_place, bind, Option.bind, pure, Pure.pure]
+      exact hrules.of_exprPure hstep (hcont (vcSelectedValue fp.2 b (Int64.ofInt (off.toInt + fp.1)) origin rv) fp.2.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
   | incDec op lhs =>
     cases lhs with
     | var x =>
@@ -4064,7 +4194,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
         simp only [hl] at hvc
         refine SafeNext.of_exprPure rfl ?_
         refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
-        intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+        intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
         obtain ⟨rv, rt, s2, mv2, mh2, m2, mods2, hstep, hs_os, hr2, hm2, hk2⟩ :=
           vcIncDecPlaceFinish_sound hr1 hm1 hk1
         rw [← hs_os]
@@ -4073,7 +4203,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       unfold vcExprR at hvc
       refine SafeNext.of_exprPure rfl ?_
       refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
-      intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       obtain ⟨rv, rt, s2, mv2, mh2, m2, mods2, hstep, hs_os, hr2, hm2, hk2⟩ :=
         vcIncDecPlaceFinish_sound hr1 hm1 hk1
       rw [← hs_os]
@@ -4102,7 +4232,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       | none =>
         simp only [hl0] at hvc
         refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
-        intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+        intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
         refine hrules.of_exprPure rfl ?_
         refine vcExprR_sound_gen hrules hcs hr1 hm1 hk1 ?_
         intro rval rty s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
@@ -4112,7 +4242,7 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
         exact hrules.of_exprPure hstep_rhs (hcont rv rt s3 mv3 mh3 m3 mods3 hr3 hm3 hk3)
     | _ =>
       refine vcExprL_sound_gen hrules hcs hr hm hvc ?_
-      intro b off lty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
+      intro b off lty origin s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       refine hrules.of_exprPure rfl ?_
       refine vcExprR_sound_gen hrules hcs hr1 hm1 hk1 ?_
       intro rval rty s2 mv2 mh2 m2 mods2 hr2 hm2 hk2

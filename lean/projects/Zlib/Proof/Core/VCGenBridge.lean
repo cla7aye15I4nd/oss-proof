@@ -2383,9 +2383,9 @@ theorem readable_of_regSlotExt {m_clean m : Mem} {p : Val} {len : Nat}
     (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (h : Zlib.Spec.Readable m_clean p len) :
     Zlib.Spec.Readable m p len := by
-  rcases h with ⟨b, off, blk, rfl, hblk, hin, hconcr⟩
+  rcases h with ⟨b, off, blk, origin, rfl, hblk, hin, hcover, hconcr⟩
   have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
-  exact ⟨b, off, blk, rfl, by rw [h3 b hnb]; exact hblk, hin, hconcr⟩
+  exact ⟨b, off, blk, origin, rfl, by rw [h3 b hnb]; exact hblk, hin, hcover, hconcr⟩
 
 theorem writable_of_regSlotExt {m_clean m : Mem} {p : Val} {len : Nat}
     (bs : List BlockId)

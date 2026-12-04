@@ -37,9 +37,9 @@ theorem evalPtrAdd_vectorSlot {tags : C99.TypeEnv} {cfg : PointerConfig}
   · subst i
     by_cases hallow : cfg.allowAddZeroAny
     · simp [Sem.evalPtrAdd, hsize, vectorSlotOffset, hallow]
-    · simp [Sem.evalPtrAdd, hblk, hsize, vectorSlotOffset, hallow]
+    · simp [Sem.evalPtrAdd, hblk, hsize, vectorSlotOffset, hallow, PtrOrigin.covers]
   · have hmax : max (1 : Int) 8 = 8 := by omega
-    simp [Sem.evalPtrAdd, hblk, hsize, vectorSlotOffset, Int64.ofInt, hzero, hmax, hb]
+    simp [Sem.evalPtrAdd, hblk, hsize, vectorSlotOffset, Int64.ofInt, hzero, hmax, hb, PtrOrigin.covers]
 
 /-- A `vectorSlot?` fact is exactly a successful `Sem.readVal` at the byte offset
 computed by C pointer indexing. -/
@@ -108,7 +108,7 @@ theorem suffixMergePointerStore_finish
   simp only [vcCast, vcPureCast?, Libpsl.Contract.entryPtrTy, Libpsl.Contract.entryTy,
     CTy.unqual, CTy.isVoid, CTy.intKind?]
   constructor
-  · simp [ValScalarTyped, CTy.unqual]
+  · simp [ValScalarTyped, CTy.unqual, Val.ptrOrigin]
   · change (match Sem.writeVal s.mem storage off Libpsl.Contract.entryPtrTy
         (.ptr object 0) with
       | some mem' => K (.ptr object 0) Libpsl.Contract.entryPtrTy

@@ -1693,7 +1693,7 @@ end
 #print axioms count_addr_inferred
 
 /--
-info: PCM_INFERRED fn=inner_y atoms=1 runs=4 post=footprint
+info: PCM_INFERRED fn=inner_y atoms=1 runs=5 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1720,7 +1720,8 @@ def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
 
 theorem inner_y_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
-    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "y" = some (8, (.int .u64))) :
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "y" = some (8, (.int .u64)))
+    (hsize0 : sizeofTy prog.tags (.structTy "in_s") = 16) :
     PCMBodyValid prog cfg ext n "inner_y" SepLogic.PCM.AutoInferTests.testTU_fn_inner_y (inner_y_inferred_spec prog.tags) := by
   pcm_enter
   rcases _g with ⟨b0, o0, q, v0⟩
@@ -1761,7 +1762,8 @@ def inner_y_inferred_spec (tags : TypeEnv) : PCMFnSpec where
 
 theorem inner_y_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
-    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "y" = some (8, (.int .u64))) :
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "y" = some (8, (.int .u64)))
+    (hsize0 : sizeofTy prog.tags (.structTy "in_s") = 16) :
     PCMBodyValid prog cfg ext n "inner_y" SepLogic.PCM.AutoInferTests.testTU_fn_inner_y (inner_y_inferred_spec prog.tags) := by
   pcm_enter
   rcases _g with ⟨b0, o0, q, v0⟩
@@ -1778,7 +1780,7 @@ end
 #print axioms inner_y_inferred
 
 /--
-info: PCM_INFERRED fn=set_inner_x atoms=1 runs=5 post=footprint
+info: PCM_INFERRED fn=set_inner_x atoms=1 runs=6 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -1805,7 +1807,8 @@ def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
 
 theorem set_inner_x_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
-    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "x" = some (0, (.int .i32))) :
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "x" = some (0, (.int .i32)))
+    (hsize0 : sizeofTy prog.tags (.structTy "in_s") = 16) :
     PCMBodyValid prog cfg ext n "set_inner_x" SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x (set_inner_x_inferred_spec prog.tags) := by
   pcm_enter
   rcases _g with ⟨b0, o0, _x1⟩
@@ -1847,7 +1850,8 @@ def set_inner_x_inferred_spec (tags : TypeEnv) : PCMFnSpec where
 
 theorem set_inner_x_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "out_s") "in" = some (8, (.structTy "in_s")))
-    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "x" = some (0, (.int .i32))) :
+    (hfl1 : fieldLayout? prog.tags (.structTy "in_s") "x" = some (0, (.int .i32)))
+    (hsize0 : sizeofTy prog.tags (.structTy "in_s") = 16) :
     PCMBodyValid prog cfg ext n "set_inner_x" SepLogic.PCM.AutoInferTests.testTU_fn_set_inner_x (set_inner_x_inferred_spec prog.tags) := by
   pcm_enter
   rcases _g with ⟨b0, o0, _x1⟩
@@ -2466,7 +2470,7 @@ end
 #print axioms bit_copy_inferred
 
 /--
-info: PCM_INFERRED fn=bits_inner atoms=1 runs=6 post=footprint
+info: PCM_INFERRED fn=bits_inner atoms=1 runs=7 post=footprint
 section
 
 open C99 Machine C99.Sem C99.Spec C99.Proof C99.Logic SepLogic SepLogic.PCM
@@ -2494,7 +2498,8 @@ def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
 theorem bits_inner_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "holder_s") "bits" = some (4, (.structTy "bits_s")))
     (hfl1 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
-    (hfl2 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    (hfl2 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1)))
+    (hsize0 : sizeofTy prog.tags (.structTy "bits_s") = 8) :
     PCMBodyValid prog cfg ext n "bits_inner" SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner (bits_inner_inferred_spec prog.tags) := by
   pcm_enter
   rcases _g with ⟨b0, o0, v0⟩
@@ -2536,7 +2541,8 @@ def bits_inner_inferred_spec (tags : TypeEnv) : PCMFnSpec where
 theorem bits_inner_inferred {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
     (hfl0 : fieldLayout? prog.tags (.structTy "holder_s") "bits" = some (4, (.structTy "bits_s")))
     (hfl1 : fieldLayout? prog.tags (.structTy "bits_s") "ready" = some (0, (.bitField (.int .u32) 1 0)))
-    (hfl2 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1))) :
+    (hfl2 : fieldLayout? prog.tags (.structTy "bits_s") "mode" = some (0, (.bitField (.int .u32) 3 1)))
+    (hsize0 : sizeofTy prog.tags (.structTy "bits_s") = 8) :
     PCMBodyValid prog cfg ext n "bits_inner" SepLogic.PCM.AutoInferTests.testTU_fn_bits_inner (bits_inner_inferred_spec prog.tags) := by
   pcm_enter
   rcases _g with ⟨b0, o0, v0⟩

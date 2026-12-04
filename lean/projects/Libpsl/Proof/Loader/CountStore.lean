@@ -61,18 +61,18 @@ theorem MergePrefix.publishCount {p : Prog} {cfg : PointerConfig} {ext : ExtHand
     rw [reprCount, a.n_eq]
     omega
   have lhs : PureLvalSpec p cfg ext Q env blks m os [] (.arrow (.var "v") "cur")
-      (fun b off ty => b = h.vector ∧ off = 20 ∧ ty = .int .i32) := by
+      (fun b off ty _ => b = h.vector ∧ off = 20 ∧ ty = .int .i32) := by
     apply LvalSpec.arrow (PureExprSpec.var_ptr vs (by intros; rfl)).to_expr
     rintro vp tp mem state mods ⟨⟨hv, ht⟩, hm, ho, hmods⟩
     subst vp tp mem state mods
-    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, 20, .int .i32, rfl, rfl,
-      vectorCurLayout _, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, none, 20, .int .i32, _, rfl, rfl, rfl,
+      vectorCurLayout _, selectionOrigin_scalar_field rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   have rhs : PureExprSpec p cfg ext Q env blks m os [] (.binary .add (.var "n") (.lit 1))
       (fun v ty => v = .int .i32 newVal ∧ ty = .int .i32) :=
     PureExprSpec.binary_int (PureExprSpec.var_int ns (by intros; rfl))
       (PureExprSpec.lit p cfg ext Q env blks m os [] 1 .i32 .none .dec none) (addCursorOne rep bound)
   apply ExprSpec.assign_eq lhs.to_lval
-  rintro b off lty m1 os1 mods1 ⟨⟨he, ho, ht⟩, hm, hs, hmd⟩
+  rintro b off lty _ m1 os1 mods1 ⟨⟨he, ho, ht⟩, hm, hs, hmd⟩
   subst b off lty m1 os1 mods1
   refine rhs.to_expr.mono ?_
   rintro v ty m1 os1 mods1 ⟨⟨he, ht⟩, hm, hs, hmd⟩

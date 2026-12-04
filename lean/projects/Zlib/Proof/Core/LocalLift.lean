@@ -1851,40 +1851,6 @@ def adler32_z_callSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun _ _ _ hpo => hpo)
     (adler32_z_spec prog ext)
 
-private theorem argsWellTyped_u64_ptr_u64 {prog : Prog} {paramTys : List CTy} {args : List Val}
-    {el : CTy}
-    (hp : paramTys.map CTy.unqual = [.int .u64, .ptr el, .int .u64])
-    (hawt : Zlib.Spec.ArgsWellTyped prog paramTys false args) :
-    ∃ (a : BitVec 64) (buf : Val) (len : BitVec 64),
-      args = [.int .u64 a, buf, .int .u64 len] ∧ (buf = .null ∨ ∃ pb poff, buf = .ptr pb poff) := by
-  rcases hawt with ⟨hlen, hval, _⟩
-  have hlen3 : args.length = 3 := by
-    have hplen : paramTys.length = 3 := by
-      have := congrArg List.length hp
-      simpa using this
-    simpa [hplen] using hlen
-  cases args with | nil => simp at hlen3 | cons x0 xs0 =>
-  cases xs0 with | nil => simp at hlen3 | cons x1 xs1 =>
-  cases xs1 with | nil => simp at hlen3 | cons x2 xs2 =>
-  cases xs2 with
-  | cons _ _ => simp at hlen3
-  | nil =>
-    cases paramTys with | nil => simp at hp | cons p0 ps0 =>
-    cases ps0 with | nil => simp at hp | cons p1 ps1 =>
-    cases ps1 with | nil => simp at hp | cons p2 ps2 =>
-    cases ps2 with
-    | cons _ _ => simp at hp
-    | nil =>
-      simp only [List.map_cons, List.cons.injEq] at hp
-      have hv0 := hval 0 (by simp)
-      have hv1 := hval 1 (by simp)
-      have hv2 := hval 2 (by simp)
-      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, List.getElem_cons_zero,
-        List.getElem_cons_succ, Zlib.Spec.ValHasCTy, hp.1, hp.2.1, hp.2.2.1] at hv0 hv1 hv2
-      rcases hv0 with ⟨a, rfl⟩
-      rcases hv2 with ⟨len, rfl⟩
-      exact ⟨a, x1, len, rfl, hv1⟩
-
 /-- End-to-end validation: `adler32_z` satisfies `Zlib.Spec.ContractSafe` via
 `LocalCallSpec_to_ContractSafe` + `LocalEffect.of_roExt` + `LocalEffect_to_ZlibInv_ro`. -/
 theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1899,7 +1865,7 @@ theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       Zlib.Adler32.adler32TU_fn_adler32_z
       (fun m _ args => ∃ (adler : BitVec 64) (buf : Val) (len : BitVec 64),
         args = [.int .u64 adler, buf, .int .u64 len] ∧
-        (buf = .null ∨ ∃ pb poff, buf = .ptr pb poff) ∧
+        (buf = .null ∨ ∃ pb poff origin, buf = .ptr pb poff origin) ∧
         (len.toNat = 1 → Readable m buf 1) ∧
         (len.toNat ≠ 1 → buf = .null ∨ len.toNat = 0 ∨ Readable m buf len.toNat))
       (fun m os _ ret m' os' =>
@@ -1911,7 +1877,7 @@ theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       Zlib.Adler32.adler32TU_fn_adler32_z
       (fun m _ args => ∃ (adler : BitVec 64) (buf : Val) (len : BitVec 64),
         args = [.int .u64 adler, buf, .int .u64 len] ∧
-        (buf = .null ∨ ∃ pb poff, buf = .ptr pb poff) ∧
+        (buf = .null ∨ ∃ pb poff origin, buf = .ptr pb poff origin) ∧
         (len.toNat = 1 → Readable m buf 1) ∧
         (len.toNat ≠ 1 → buf = .null ∨ len.toNat = 0 ∨ Readable m buf len.toNat))
       (fun m os _ ret m' os' =>
@@ -1932,7 +1898,7 @@ theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     hspec_cs
     (fun v owned m os args hInv hpre hawt _ _ => by
       obtain ⟨adler, buf, len, rfl, hptr⟩ :=
-        argsWellTyped_u64_ptr_u64 (el := _)
+        argsWellTyped_u64_ptr_int_origin (k3 := .u64) (el := _)
           (by simp [Zlib.Adler32.adler32_z_contract, Zlib.Adler32.adler32TU_fn_adler32_z, CTy.unqual]; rfl)
           hawt
       simp only [Zlib.Adler32.adler32_z_contract] at hpre
@@ -1940,7 +1906,7 @@ theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (fun v owned m os args ret m' os' hInv _ hawt _ _ ⟨hos, hro, bv, hret⟩ => by
       subst hos; subst hret
       obtain ⟨adler, buf, len, rfl, _⟩ :=
-        argsWellTyped_u64_ptr_u64 (el := _)
+        argsWellTyped_u64_ptr_int_origin (k3 := .u64) (el := _)
           (by simp [Zlib.Adler32.adler32_z_contract, Zlib.Adler32.adler32TU_fn_adler32_z, CTy.unqual]; rfl)
           hawt
       refine ⟨.int .u64 bv, ?_, [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,

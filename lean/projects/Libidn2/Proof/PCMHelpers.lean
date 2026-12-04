@@ -356,15 +356,6 @@ private theorem cty_stripConst_unqual (ty : CTy) : ty.stripConst.unqual = ty.unq
   | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList
   | .bitField _ _ _ | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
-private theorem sizeofAux_stripConst (tags : TypeEnv) (k : Nat) (ty : CTy) :
-    sizeofAux tags k ty.stripConst = sizeofAux tags k ty := by
-  match ty with
-  | .const_ t => simp only [CTy.stripConst, sizeofAux]; exact sizeofAux_stripConst tags k t
-  | .typedef _ t => simp only [CTy.stripConst, sizeofAux]; exact sizeofAux_stripConst tags k t
-  | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList
-  | .bitField _ _ _ | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
-
 private theorem alignofAux_stripConst (tags : TypeEnv) (k : Nat) (ty : CTy) :
     alignofAux tags k ty.stripConst = alignofAux tags k ty := by
   match ty with
@@ -373,208 +364,6 @@ private theorem alignofAux_stripConst (tags : TypeEnv) (k : Nat) (ty : CTy) :
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
   | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList
   | .bitField _ _ _ | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
-
-private theorem cty_unqual_not_const (ty : CTy) (t : CTy) : ty.unqual ≠ .const_ t := by
-  match ty with
-  | .const_ u => exact cty_unqual_not_const u t
-  | .typedef _ u => exact cty_unqual_not_const u t
-  | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList
-  | .bitField _ _ _ | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
-    intro h; cases h
-
-private theorem cty_unqual_not_typedef (ty : CTy) (n : String) (t : CTy) : ty.unqual ≠ .typedef n t := by
-  match ty with
-  | .const_ u => exact cty_unqual_not_typedef u n t
-  | .typedef _ u => exact cty_unqual_not_typedef u n t
-  | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList
-  | .bitField _ _ _ | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
-    intro h; cases h
-
-private theorem decodeInt_go_range : ∀ (bs : List MemByte) (acc n r : Nat),
-    acc < 2 ^ (8 * n) →
-    Mem.decodeInt.go acc (8 * n) bs = some r →
-    r < 2 ^ (8 * (n + bs.length)) ∧
-    ∀ (i : Nat) (hi : i < bs.length), bs[i]'hi = .byte (UInt8.ofNat (r >>> (8 * (n + i))))
-  | [], acc, n, r, hacc, h => by
-    simp only [Mem.decodeInt.go, Option.some.injEq] at h; subst h
-    exact ⟨by simpa using hacc, fun i hi => by simp at hi⟩
-  | .byte u :: rest, acc, n, r, hacc, h => by
-    simp only [Mem.decodeInt.go] at h
-    have hu : u.toNat < 2 ^ 8 := u.toBitVec.isLt
-    have hacc' : acc ||| (u.toNat <<< (8 * n)) < 2 ^ (8 * (n + 1)) := by
-      have h1 : u.toNat <<< (8 * n) < 2 ^ (8 * (n + 1)) := by
-        rw [Nat.shiftLeft_eq, Nat.mul_add, Nat.mul_one, Nat.pow_add, Nat.mul_comm (2 ^ (8 * n)) (2 ^ 8)]
-        exact Nat.mul_lt_mul_of_pos_right hu (Nat.two_pow_pos (8 * n))
-      have h2 : acc < 2 ^ (8 * (n + 1)) := Nat.lt_of_lt_of_le hacc (Nat.pow_le_pow_right (by decide) (by omega))
-      exact Nat.or_lt_two_pow h2 h1
-    have hshift : 8 * n + 8 = 8 * (n + 1) := by omega
-    rw [hshift] at h
-    obtain ⟨hr, hrec⟩ := decodeInt_go_range rest (acc ||| (u.toNat <<< (8 * n))) (n + 1) r hacc' h
-    have hgo_low : ∀ (bs' : List MemByte) (a m res : Nat),
-        Mem.decodeInt.go a (8 * m) bs' = some res → res % 2 ^ (8 * m) = a % 2 ^ (8 * m) := by
-      intro bs'
-      induction bs' with
-      | nil => intro a m res h0; simp only [Mem.decodeInt.go, Option.some.injEq] at h0; subst h0; rfl
-      | cons b0 tl ih =>
-        intro a m res h0
-        cases b0 with
-        | byte w =>
-          simp only [Mem.decodeInt.go] at h0
-          have hm : 8 * m + 8 = 8 * (m + 1) := by omega
-          rw [hm] at h0
-          have h1 := ih _ (m + 1) res h0
-          have hpow : 2 ^ (8 * m) ∣ 2 ^ (8 * (m + 1)) := Nat.pow_dvd_pow 2 (by omega)
-          have h2 : res % 2 ^ (8 * m) = (a ||| (w.toNat <<< (8 * m))) % 2 ^ (8 * m) := by
-            have := congrArg (· % 2 ^ (8 * m)) h1
-            rwa [Nat.mod_mod_of_dvd _ hpow, Nat.mod_mod_of_dvd _ hpow] at this
-          rw [h2]
-          apply Nat.eq_of_testBit_eq; intro j
-          simp only [Nat.testBit_mod_two_pow, Nat.testBit_or, Nat.testBit_shiftLeft]
-          by_cases hj : j < 8 * m
-          · have hge : ¬ (8 * m ≤ j) := by omega
-            simp [hj, hge]
-          · simp [hj]
-        | _ => simp [Mem.decodeInt.go] at h0
-    refine ⟨by have hlen_eq : n + (rest.length + 1) = n + 1 + rest.length := by omega
-               simp only [List.length_cons, hlen_eq]; exact hr, fun i hi => ?_⟩
-    cases i with
-    | zero =>
-      simp only [List.getElem_cons_zero, Nat.add_zero, MemByte.byte.injEq]
-      have hmod := hgo_low rest (acc ||| (u.toNat <<< (8 * n))) (n + 1) r h
-      have hlo : (r >>> (8 * n)) % 256 = u.toNat := by
-        apply Nat.eq_of_testBit_eq; intro j
-        by_cases hj : j < 8
-        · have hj1 : 8 * n + j < 8 * (n + 1) := by omega
-          have hrbit : r.testBit (8 * n + j) = (acc ||| (u.toNat <<< (8 * n))).testBit (8 * n + j) := by
-            have htb := congrArg (fun x => x.testBit (8 * n + j)) hmod
-            simp only [Nat.testBit_mod_two_pow, hj1, decide_true, Bool.true_and] at htb
-            exact htb
-          have hacc0 : acc.testBit (8 * n + j) = false :=
-            Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hacc (Nat.pow_le_pow_right (by decide) (by omega)))
-          have hmod256 : ((r >>> (8 * n)) % 256).testBit j = r.testBit (8 * n + j) := by
-            rw [show (256 : Nat) = 2 ^ 8 from rfl, Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and, Nat.testBit_shiftRight]
-          rw [hmod256, hrbit, Nat.testBit_or, hacc0, Bool.false_or, Nat.testBit_shiftLeft]
-          simp [show 8 * n ≤ 8 * n + j by omega, show 8 * n + j - 8 * n = j by omega]
-        · have hmod256 : ((r >>> (8 * n)) % 256).testBit j = false := by
-            rw [show (256 : Nat) = 2 ^ 8 from rfl, Nat.testBit_mod_two_pow, decide_eq_false hj, Bool.false_and]
-          have hu0 : u.toNat.testBit j = false :=
-            Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hu (Nat.pow_le_pow_right (by decide) (by omega)))
-          rw [hmod256, hu0]
-      apply UInt8.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
-      change u.toNat = (r >>> (8 * n)) % 256; exact hlo.symm
-    | succ j =>
-      simp only [List.getElem_cons_succ]
-      have h1 := hrec j (by simp at hi; omega)
-      have hidx : n + 1 + j = n + (j + 1) := by omega
-      rwa [hidx] at h1
-  | .undef :: _, _, _, _, _, h | .ptrFrag _ _ _ :: _, _, _, _, _, h | .fnFrag _ _ :: _, _, _, _, _, h => by
-    simp [Mem.decodeInt.go] at h
-
-private theorem encodeInt_of_decodeInt {k : IntKind} {bs : List MemByte} {bv : BitVec k.bits}
-    (hd : Mem.decodeInt k bs = some bv) : Mem.encodeInt k bv = bs := by
-  unfold Mem.decodeInt at hd
-  simp only [bind, Option.bind, pure, Pure.pure] at hd
-  cases hlen : (bs.length == k.bytes) with
-  | false => simp [hlen, guard] at hd
-  | true =>
-    simp only [hlen, guard_true] at hd
-    have hlen' : bs.length = k.bytes := beq_iff_eq.mp hlen
-    cases hgo : Mem.decodeInt.go 0 0 bs with
-    | none => simp [hgo] at hd
-    | some r =>
-      simp only [hgo, Option.some.injEq] at hd; subst hd
-      obtain ⟨hr, hbytes⟩ := decodeInt_go_range bs 0 0 r (by decide) (by simpa using hgo)
-      have hbits : 8 * k.bytes = k.bits := by cases k <;> rfl
-      have hlt : r < 2 ^ k.bits := by simpa [hlen', hbits] using hr
-      have hbv : (BitVec.ofNat k.bits r).toNat = r := by simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
-      unfold Mem.encodeInt
-      apply List.ext_getElem
-      · simp [hlen']
-      · intro i h1 h2
-        simp only [List.getElem_map, List.getElem_range, hbv]
-        have hb := hbytes i h2
-        rw [Nat.zero_add] at hb
-        rw [hb]; congr 1
-        apply UInt8.eq_of_toBitVec_eq; apply BitVec.eq_of_toNat_eq
-        simp
-
-private theorem encodePtr_of_decodePtr_null {bs : List MemByte}
-    (hd : Mem.decodePtr bs = some .null) : Mem.encodeNull = bs := by
-  unfold Mem.decodePtr at hd
-  simp only [bind, Option.bind, pure, Pure.pure] at hd
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard] at hd
-  | true =>
-    simp only [hlen, guard_true] at hd
-    have hlen' : bs.length = 8 := beq_iff_eq.mp hlen
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true =>
-      have hmem := List.all_eq_true.mp hall
-      apply List.ext_getElem
-      · simp [Mem.encodeNull, hlen']
-      · intro i h1 h2
-        simp only [Mem.encodeNull, List.getElem_replicate]
-        exact (beq_iff_eq.mp (hmem (bs[i]'h2) (List.getElem_mem h2))).symm
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hd
-      split at hd
-      · simp only [guard, pure, Pure.pure, failure] at hd; split at hd <;> simp at hd
-      · simp only [guard, pure, Pure.pure, failure] at hd; split at hd <;> simp at hd
-      · cases hd
-
-private theorem encodePtr_of_decodePtr_ptr {bs : List MemByte} {b : BlockId} {off : Int64}
-    (hd : Mem.decodePtr bs = some (.ptr b off)) : Mem.encodePtr b off = bs := by
-  unfold Mem.decodePtr at hd
-  simp only [bind, Option.bind, pure, Pure.pure] at hd
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard] at hd
-  | true =>
-    simp only [hlen, guard_true] at hd
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true => simp [hall] at hd
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hd
-      split at hd
-      · simp only [guard, pure, Pure.pure, failure, Bool.and_eq_true, beq_iff_eq] at hd
-        split at hd
-        · simp at hd
-        · next heq =>
-          split at heq
-          · next h =>
-            obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
-            simp only [Option.some.injEq, Mem.DecodedPtr.ptr.injEq] at hd
-            obtain ⟨rfl, rfl⟩ := hd; rfl
-          · cases heq
-      · simp only [guard, pure, Pure.pure, failure] at hd; split at hd <;> simp at hd
-      · cases hd
-
-private theorem encodePtr_of_decodePtr_fnPtr {bs : List MemByte} {sym : SymId}
-    (hd : Mem.decodePtr bs = some (.fnPtr sym)) : Mem.encodeFnPtr sym = bs := by
-  unfold Mem.decodePtr at hd
-  simp only [bind, Option.bind, pure, Pure.pure] at hd
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard] at hd
-  | true =>
-    simp only [hlen, guard_true] at hd
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true => simp [hall] at hd
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hd
-      split at hd
-      · simp only [guard, pure, Pure.pure, failure] at hd; split at hd <;> simp at hd
-      · simp only [guard, pure, Pure.pure, failure, Bool.and_eq_true, beq_iff_eq] at hd
-        split at hd
-        · simp at hd
-        · next heq =>
-          split at heq
-          · next h =>
-            obtain ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
-            simp only [Option.some.injEq, Mem.DecodedPtr.fnPtr.injEq] at hd
-            subst hd; rfl
-          · cases heq
-      · cases hd
 
 /-- Build a `Frac.half` `PointsTo` atom directly from `Sem.readVal tags m b off ty = some v`! -/
 theorem of_frameHalf_readVal {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
@@ -585,221 +374,19 @@ theorem of_frameHalf_readVal {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
       off.toInt.toNat + sizeofTy tags ty ≤ blk.size ∧
       (blk.baseAddr.toNat + off.toInt.toNat) % alignofTy tags ty = 0 ∧
       PCMSt m (PointsTo tags b off.toInt.toNat Frac.half ty.stripConst v) (frameHalfPCM m allowed) := by
-  have hstrip_unq : ty.stripConst.unqual = ty.unqual := cty_stripConst_unqual ty
-  have hal_eq : alignofTy tags ty.stripConst = alignofTy tags ty := alignofAux_stripConst tags _ ty
-  unfold Sem.readVal at hr
-  cases hu : ty.unqual with
-  | «int» k =>
-    rw [hu] at hr
-    simp only [CTy.intKind?, CTy.unqual, bind, Option.bind] at hr
-    cases hmb : m.blocks b with
-    | none => simp [hmb] at hr
-    | some blk =>
-      simp only [hmb] at hr
-      cases hal : Mem.isAligned blk off k.align with
-      | false => simp [hal, guard] at hr
-      | true =>
-        simp only [hal, guard_true] at hr
-        cases hrb : m.readBytes b off k.bytes with
-        | none => simp [hrb] at hr
-        | some bs =>
-          simp only [hrb] at hr
-          cases hd : Mem.decodeInt k bs with
-          | none => simp [hd] at hr
-          | some bv =>
-            simp only [hd, pure, Pure.pure, Option.some.injEq] at hr; subst hr
-            obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-            rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-            have hszk : sizeofTy tags ty = k.bytes := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-            have halk : alignofTy tags ty = k.align := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-            have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % k.align = 0 := by
-              unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-            have henc : encodeTyped? ty.stripConst (.int k bv) = some bs := by
-              unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]; dsimp only [Option.bind, encodeScalar?]
-              simp only [↓reduceDIte]; exact congrArg some (encodeInt_of_decodeInt hd)
-            refine ⟨blk, rfl, hlo, by rw [hszk]; exact hhi, by rw [halk]; exact hal', hs.conseq ?_⟩
-            unfold PointsTo
-            exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-              (psep_pure_intro_left ⟨henc, by rw [hal_eq, halk]; exact hal', by rw [hlen]; exact hhi⟩
-                (by pcm_cancel)))
-  | enumTy _ isU =>
-    rw [hu] at hr
-    cases isU with
-    | false =>
-      simp only [CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at hr
-      cases hmb : m.blocks b with
-      | none => simp [hmb] at hr
-      | some blk =>
-        simp only [hmb] at hr
-        cases hal : Mem.isAligned blk off IntKind.i32.align with
-        | false => simp [hal, guard] at hr
-        | true =>
-          simp only [hal, guard_true] at hr
-          cases hrb : m.readBytes b off IntKind.i32.bytes with
-          | none => simp [hrb] at hr
-          | some bs =>
-            simp only [hrb] at hr
-            cases hd : Mem.decodeInt .i32 bs with
-            | none => simp [hd] at hr
-            | some bv =>
-              simp only [hd, pure, Pure.pure, Option.some.injEq] at hr; subst hr
-              obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-              rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-              have hszk : sizeofTy tags ty = 4 := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have halk : alignofTy tags ty = 4 := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % 4 = 0 := by
-                unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-              have henc : encodeTyped? ty.stripConst (.int .i32 bv) = some bs := by
-                unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]
-                simp only [Bool.false_eq_true, ↓reduceIte, Option.bind, encodeScalar?, ↓reduceDIte]
-                exact congrArg some (encodeInt_of_decodeInt hd)
-              refine ⟨blk, rfl, hlo, by rw [hszk]; exact hhi, by rw [halk]; exact hal', hs.conseq ?_⟩
-              unfold PointsTo
-              exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-                (psep_pure_intro_left ⟨henc, by rw [hal_eq, halk]; exact hal', by rw [hlen]; exact hhi⟩
-                  (by pcm_cancel)))
-    | true =>
-      simp only [CTy.intKind?, CTy.unqual, ↓reduceIte, bind, Option.bind] at hr
-      cases hmb : m.blocks b with
-      | none => simp [hmb] at hr
-      | some blk =>
-        simp only [hmb] at hr
-        cases hal : Mem.isAligned blk off IntKind.u32.align with
-        | false => simp [hal, guard] at hr
-        | true =>
-          simp only [hal, guard_true] at hr
-          cases hrb : m.readBytes b off IntKind.u32.bytes with
-          | none => simp [hrb] at hr
-          | some bs =>
-            simp only [hrb] at hr
-            cases hd : Mem.decodeInt .u32 bs with
-            | none => simp [hd] at hr
-            | some bv =>
-              simp only [hd, pure, Pure.pure, Option.some.injEq] at hr; subst hr
-              obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-              rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-              have hszk : sizeofTy tags ty = 4 := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have halk : alignofTy tags ty = 4 := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % 4 = 0 := by
-                unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-              have henc : encodeTyped? ty.stripConst (.int .u32 bv) = some bs := by
-                unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]
-                simp only [↓reduceIte, Option.bind, encodeScalar?, ↓reduceDIte]
-                exact congrArg some (encodeInt_of_decodeInt hd)
-              refine ⟨blk, rfl, hlo, by rw [hszk]; exact hhi, by rw [halk]; exact hal', hs.conseq ?_⟩
-              unfold PointsTo
-              exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-                (psep_pure_intro_left ⟨henc, by rw [hal_eq, halk]; exact hal', by rw [hlen]; exact hhi⟩
-                  (by pcm_cancel)))
-  | ptr el =>
-    rw [hu] at hr
-    simp only [bind, Option.bind] at hr
-    cases hmb : m.blocks b with
-    | none => simp [hmb] at hr
-    | some blk =>
-      simp only [hmb] at hr
-      cases hal : Mem.isAligned blk off 8 with
-      | false => simp [hal, guard] at hr
-      | true =>
-        simp only [hal, guard_true] at hr
-        cases hrb : m.readBytes b off 8 with
-        | none => simp [hrb] at hr
-        | some bs =>
-          simp only [hrb] at hr
-          cases hd : Mem.decodePtr bs with
-          | none => simp [hd] at hr
-          | some pv =>
-            simp only [hd] at hr
-            cases pv with
-            | null =>
-              simp only [pure, Pure.pure, Option.some.injEq] at hr; subst hr
-              obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-              rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-              have hszp : sizeofTy tags ty = 8 := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have halp : alignofTy tags ty = 8 := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % 8 = 0 := by
-                unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-              have henc : encodeTyped? ty.stripConst .null = some bs := by
-                unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]; dsimp only [Option.bind, encodeScalar?]
-                exact congrArg some (encodePtr_of_decodePtr_null hd)
-              refine ⟨blk, rfl, hlo, by rw [hszp]; exact hhi, by rw [halp]; exact hal', hs.conseq ?_⟩
-              unfold PointsTo
-              exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-                (psep_pure_intro_left ⟨henc, by rw [hal_eq, halp]; exact hal', by rw [hlen]; exact hhi⟩
-                  (by pcm_cancel)))
-            | ptr pb po =>
-              simp only [pure, Pure.pure, Option.some.injEq] at hr; subst hr
-              obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-              rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-              have hszp : sizeofTy tags ty = 8 := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have halp : alignofTy tags ty = 8 := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % 8 = 0 := by
-                unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-              have henc : encodeTyped? ty.stripConst (.ptr pb po) = some bs := by
-                unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]; dsimp only [Option.bind, encodeScalar?]
-                exact congrArg some (encodePtr_of_decodePtr_ptr hd)
-              refine ⟨blk, rfl, hlo, by rw [hszp]; exact hhi, by rw [halp]; exact hal', hs.conseq ?_⟩
-              unfold PointsTo
-              exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-                (psep_pure_intro_left ⟨henc, by rw [hal_eq, halp]; exact hal', by rw [hlen]; exact hhi⟩
-                  (by pcm_cancel)))
-            | fnPtr _ => cases hr
-  | fnPtr r ps va =>
-    rw [hu] at hr
-    simp only [bind, Option.bind] at hr
-    cases hmb : m.blocks b with
-    | none => simp [hmb] at hr
-    | some blk =>
-      simp only [hmb] at hr
-      cases hal : Mem.isAligned blk off 8 with
-      | false => simp [hal, guard] at hr
-      | true =>
-        simp only [hal, guard_true] at hr
-        cases hrb : m.readBytes b off 8 with
-        | none => simp [hrb] at hr
-        | some bs =>
-          simp only [hrb] at hr
-          cases hd : Mem.decodePtr bs with
-          | none => simp [hd] at hr
-          | some pv =>
-            simp only [hd] at hr
-            cases pv with
-            | null =>
-              simp only [pure, Pure.pure, Option.some.injEq] at hr; subst hr
-              obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-              rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-              have hszp : sizeofTy tags ty = 8 := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have halp : alignofTy tags ty = 8 := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % 8 = 0 := by
-                unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-              have henc : encodeTyped? ty.stripConst .null = some bs := by
-                unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]; dsimp only [Option.bind, encodeScalar?]
-                exact congrArg some (encodePtr_of_decodePtr_null hd)
-              refine ⟨blk, rfl, hlo, by rw [hszp]; exact hhi, by rw [halp]; exact hal', hs.conseq ?_⟩
-              unfold PointsTo
-              exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-                (psep_pure_intro_left ⟨henc, by rw [hal_eq, halp]; exact hal', by rw [hlen]; exact hhi⟩
-                  (by pcm_cancel)))
-            | fnPtr sym =>
-              simp only [pure, Pure.pure, Option.some.injEq] at hr; subst hr
-              obtain ⟨blk', hmb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
-              rw [hmb, Option.some.injEq] at hmb'; subst hmb'
-              have hszp : sizeofTy tags ty = 8 := sizeofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have halp : alignofTy tags ty = 8 := alignofTy_scalar tags (by unfold scalarKind?; rw [hu])
-              have hal' : (blk.baseAddr.toNat + off.toInt.toNat) % 8 = 0 := by
-                unfold Mem.isAligned at hal; simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal; exact hal.2
-              have henc : encodeTyped? ty.stripConst (.fnPtr sym) = some bs := by
-                unfold encodeTyped? scalarKind?; rw [hstrip_unq, hu]; dsimp only [Option.bind, encodeScalar?]
-                exact congrArg some (encodePtr_of_decodePtr_fnPtr hd)
-              refine ⟨blk, rfl, hlo, by rw [hszp]; exact hhi, by rw [halp]; exact hal', hs.conseq ?_⟩
-              unfold PointsTo
-              exact pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs
-                (psep_pure_intro_left ⟨henc, by rw [hal_eq, halp]; exact hal', by rw [hlen]; exact hhi⟩
-                  (by pcm_cancel)))
-            | ptr _ _ => cases hr
-  | const_ t => exact absurd hu (cty_unqual_not_const ty t)
-  | typedef n t => exact absurd hu (cty_unqual_not_typedef ty n t)
-  | _ => simp [isValueTy, hu] at hval
+  obtain ⟨blk, bs, hb, hrb, hal, henc⟩ := ContractBridge.encodeTyped?_of_readVal hval hr
+  obtain ⟨blk', hb', hlo, hhi, hlen, hs⟩ := of_frameHalf_readBytes (allowed := allowed) hrb
+  rw [hb, Option.some.injEq] at hb'; subst blk'
+  simp only [Mem.isAligned, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hal
+  have hmod := hal.2
+  refine ⟨blk, hb, hlo, hhi, hmod, hs.conseq ?_⟩
+  unfold PointsTo
+  refine pexists_intro (BlockMeta.ofBlock blk) (pexists_intro bs (psep_pure_intro_left ⟨?_, ?_, ?_⟩ (by pcm_cancel)))
+  · rw [← encodeTyped?_unqual, cty_stripConst_unqual, encodeTyped?_unqual]
+    exact henc
+  · rw [show alignofTy tags ty.stripConst = alignofTy tags ty from alignofAux_stripConst tags _ ty]
+    exact hmod
+  · rw [hlen]; exact hhi
 
 /-- Build `PointsToAny` (writable field ownership) on a field inside a `TypedCell` struct! -/
 theorem of_frameHalf_fieldAny {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
@@ -813,7 +400,7 @@ theorem of_frameHalf_fieldAny {tags : TypeEnv} {m : Mem} {allowed : BlockSet}
       off.toInt.toNat + foff + sizeofTy tags fty ≤ blk.size ∧
       off.toInt.toNat + foff < ptrDiffLimit ∧
       PCMSt m (PointsToAny tags b (off.toInt.toNat + foff) fty) (frameHalfPCM m allowed) := by
-  obtain ⟨b', off', blk, heq, hmb, hrw, hin, hal⟩ := htc
+  obtain ⟨b', off', blk, _, heq, hmb, hrw, hin, _, hal⟩ := htc
   injection heq with hb ho; subst hb ho
   obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
   have hal_st : (blk.baseAddr.toNat + off.toInt.toNat) % alignofTy tags (.structTy st) = 0 := by
@@ -849,7 +436,7 @@ theorem of_frameHalf_twoFieldsAny {tags : TypeEnv} {m : Mem} {allowed : BlockSet
       off.toInt.toNat + foff1 < ptrDiffLimit ∧ off.toInt.toNat + foff2 < ptrDiffLimit ∧
       PCMSt m (PointsToAny tags b (off.toInt.toNat + foff1) fty1 ∗
                PointsToAny tags b (off.toInt.toNat + foff2) fty2) (frameHalfPCM m allowed) := by
-  obtain ⟨b', off', blk, heq, hmb, hrw, hin, hal⟩ := htc
+  obtain ⟨b', off', blk, _, heq, hmb, hrw, hin, _, hal⟩ := htc
   injection heq with hb ho; subst hb ho
   obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
   have hal_st : (blk.baseAddr.toNat + off.toInt.toNat) % alignofTy tags (.structTy st) = 0 := by

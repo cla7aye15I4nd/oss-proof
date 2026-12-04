@@ -600,11 +600,21 @@ private def matchValInt? (v : Expr) : MetaM (Option (Expr × Expr)) := do
     return some (v.getAppArgs[0]!, v.getAppArgs[1]!)
   return none
 
-/-- Check whether a `Val` expression is `.ptr b off`, returning `(b, off)`. -/
-private def matchValPtr? (v : Expr) : MetaM (Option (Expr × Expr)) := do
+private structure LoopPtr where
+  block : Expr
+  offset : Expr
+  origin : Expr
+  deriving Inhabited
+
+/-- A cursor advances within the same allocation or subobject. -/
+private def LoopPtr.atOffset (p : LoopPtr) (offset : Expr) : Expr :=
+  mkApp3 (mkConst ``Machine.Val.ptr) p.block offset p.origin
+
+private def matchValPtr? (v : Expr) : MetaM (Option LoopPtr) := do
   let v ← instantiateMVars v
-  if v.isAppOfArity ``Machine.Val.ptr 2 then
-    return some (v.getAppArgs[0]!, v.getAppArgs[1]!)
+  if v.isAppOfArity ``Machine.Val.ptr 3 then
+    let args := v.getAppArgs
+    return some ⟨args[0]!, args[1]!, args[2]!⟩
   return none
 
 /-- Test if `bv` is definitionally zero of width `w` (`0#64` or `0#32`). -/
@@ -657,21 +667,21 @@ elab "c_synth_cstr_loop" : tactic => withMainContext do
     | throwError "c_synth_cstr_loop: no `CStr` hypothesis in context"
   let atoms ← getStateAtoms
   -- Pattern 1: advancing pointer slot `.ptr bStr (Int64.ofInt oStr)`
-  let mut ptrIdx : Option (Nat × Expr × Expr × Expr × Expr) := none
+  let mut ptrIdx : Option (Nat × Expr × Expr × Expr × Expr × LoopPtr) := none
   for idx in [:atoms.size] do
     if let some (tags, kd, bSlot, tySlot, val) ← matchSlotSome? atoms[idx]! then
-      if let some (bPtr, offPtr) ← matchValPtr? val then
-        if ← withoutModifyingState (isDefEq bPtr bStr) then
+      if let some p ← matchValPtr? val then
+        if ← withoutModifyingState (isDefEq p.block bStr) then
           let targetOff ← mkAppM ``Int64.ofInt #[oStr]
-          if ← withoutModifyingState (isDefEq offPtr targetOff) then
-            ptrIdx := some (idx, tags, kd, bSlot, tySlot)
+          if ← withoutModifyingState (isDefEq p.offset targetOff) then
+            ptrIdx := some (idx, tags, kd, bSlot, tySlot, p)
             break
-  if let some (pIdx, tags, kd, bSlot, tySlot) := ptrIdx then
+  if let some (pIdx, tags, kd, bSlot, tySlot, p) := ptrIdx then
     let stTy := mkApp2 (mkConst ``C99.Logic.CstrCursor) oStr nStr
     let IExpr ← withLocalDeclD `a stTy fun a => do
       let qExpr := mkApp3 (mkConst ``C99.Logic.CstrCursor.q) oStr nStr a
       let offExpr := mkApp (mkConst ``Int64.ofInt) qExpr
-      let ptrVal := mkApp2 (mkConst ``Machine.Val.ptr) bStr offExpr
+      let ptrVal := p.atOffset offExpr
       let newSlot := mkSlotSome tags kd bSlot tySlot ptrVal
       let newAtoms := atoms.set! pIdx newSlot
       mkLambdaFVars #[a] (← packAtomList newAtoms)
@@ -712,7 +722,7 @@ elab "c_synth_counted_loop" : tactic => withMainContext do
   let mut zeroU32 : Array (Nat × Expr × Expr × Expr × Expr) := #[]
   let mut nonZeroU64 : Array (Nat × Expr × Expr × Expr × Expr × Expr) := #[]
   let mut nonZeroU32 : Array (Nat × Expr × Expr × Expr × Expr × Expr) := #[]
-  let mut ptrSlots : Array (Nat × Expr × Expr × Expr × Expr × Expr × Expr) := #[]
+  let mut ptrSlots : Array (Nat × Expr × Expr × Expr × Expr × LoopPtr × Expr) := #[]
   for idx in [:atoms.size] do
     if let some (tags, kd, bSlot, tySlot, val) ← matchSlotSome? atoms[idx]! then
       if let some (k, bv) ← matchValInt? val then
@@ -726,9 +736,9 @@ elab "c_synth_counted_loop" : tactic => withMainContext do
             zeroU32 := zeroU32.push (idx, tags, kd, bSlot, tySlot)
           else
             nonZeroU32 := nonZeroU32.push (idx, tags, kd, bSlot, tySlot, bv)
-      else if let some (bPtr, offPtr) ← matchValPtr? val then
-        if let some oInt ← extractPtrOffset offPtr then
-          ptrSlots := ptrSlots.push (idx, tags, kd, bSlot, tySlot, bPtr, oInt)
+      else if let some p ← matchValPtr? val then
+        if let some oInt ← extractPtrOffset p.offset then
+          ptrSlots := ptrSlots.push (idx, tags, kd, bSlot, tySlot, p, oInt)
 
   -- Pattern A: Indexed `u64` loop (`i = 0`, upper bound `n : BitVec 64`, optional `acc`)
   if zeroU64.size ≥ 1 && nonZeroU64.size ≥ 1 then
@@ -773,11 +783,11 @@ elab "c_synth_counted_loop" : tactic => withMainContext do
     let mut chosenPtr := ptrSlots[0]!
     if let some (_, bFarr, _) := farr? then
       for p in ptrSlots do
-        let (_, _, _, _, _, bPtr, _) := p
-        if ← withoutModifyingState (isDefEq bPtr bFarr) then
+        let (_, _, _, _, _, ptr, _) := p
+        if ← withoutModifyingState (isDefEq ptr.block bFarr) then
           chosenPtr := p
           break
-    let (pIdx, pTags, pKd, pB, pTy, bPtr, oInt) := chosenPtr
+    let (pIdx, pTags, pKd, pB, pTy, ptr, oInt) := chosenPtr
     let u64K := mkConst ``Machine.IntKind.u64
     let stTy := mkApp2 (mkConst ``C99.Logic.CountdownPtrU64) oInt nBV
     let IExpr ← withLocalDeclD `a stTy fun a => do
@@ -785,7 +795,7 @@ elab "c_synth_counted_loop" : tactic => withMainContext do
       let qExpr := mkApp3 (mkConst ``C99.Logic.CountdownPtrU64.q) oInt nBV a
       let newN := mkSlotSome nTags nKd nB nTy (mkApp2 (mkConst ``Machine.Val.int) u64K remExpr)
       let newP := mkSlotSome pTags pKd pB pTy
-        (mkApp2 (mkConst ``Machine.Val.ptr) bPtr (mkApp (mkConst ``Int64.ofInt) qExpr))
+        (ptr.atOffset (mkApp (mkConst ``Int64.ofInt) qExpr))
       let newAtoms := (atoms.set! nIdx newN).set! pIdx newP
       mkLambdaFVars #[a] (← packAtomList newAtoms)
     let hlo ← mkAppM ``Int.le_refl #[oInt]
@@ -1096,6 +1106,16 @@ macro "c_loop_scan" : tactic => `(tactic| first
 /-! ## Self-Contained Verification Tests (Class 3 Single-Loop Patterns) -/
 
 section SelfTests
+
+open Lean Elab Term in
+local elab "loop_cursor_at% " p:term:max offset:term:max : term => do
+  let ptr ← elabTermEnsuringType p (mkConst ``Val)
+  let some cursor ← matchValPtr? ptr | throwError "expected a pointer cursor"
+  return cursor.atOffset (← elabTermEnsuringType offset (mkConst ``Int64))
+
+/-- Moving a symbolic cursor preserves the origin of the input pointer. -/
+example (b : BlockId) (off next : Int64) (origin : Option PtrOrigin) :
+    (loop_cursor_at% (Val.ptr b off origin) next) = Val.ptr b next origin := rfl
 
 /-- 1. Counted read-only `unsigned long` array sum:
 `unsigned long sum_u64(const unsigned long *a, unsigned long n) {

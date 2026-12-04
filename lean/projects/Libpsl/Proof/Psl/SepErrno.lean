@@ -110,7 +110,7 @@ private theorem stepDet_preserves_runStateOS {prog : Prog} {cfg : PointerConfig}
             all_goals try (
               simp only [Option.map_eq_some_iff] at hd
               rcases hd with ⟨⟨_, _, _⟩, _, rfl⟩; rfl)
-            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _) ty) (.derefF .rval :: rest)) with
+            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _ _) ty) (.derefF .rval :: rest)) with
             | some res =>
               rcases res with ⟨_, _, _⟩; rw [hp, Option.some.injEq] at hd; subst hd; rfl
             | none =>

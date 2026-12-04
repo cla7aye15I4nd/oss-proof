@@ -52,7 +52,7 @@ namespace Sem
 
 def isTruthy : Val → Option Bool
   | .int _ v => some (v.toNat != 0)
-  | .ptr _ _ | .fnPtr _ => some true
+  | .ptr .. | .fnPtr _ => some true
   | .null => some false
   | _ => none
 
@@ -82,11 +82,11 @@ def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
     match v with
     | .int k1 bv => some (ofIntCast k (if k1.signed then bv.toInt else (bv.toNat : Int)))
     | .null => some (.int k 0)
-    | .ptr b off => (m.addrOf b off).map fun a => .int k (BitVec.ofNat k.bits a.toNat)
+    | .ptr b off _ => (m.addrOf b off).map fun a => .int k (BitVec.ofNat k.bits a.toNat)
     | _ => none
   else match ut, v with
     | .ptr _, .null => some .null
-    | .ptr _, .ptr b off => some (.ptr b off)
+    | .ptr _, .ptr .. => some v
     | .ptr _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .fnPtr _ _ _, .null => some .null
     | .fnPtr _ _ _, .fnPtr s => some (.fnPtr s)
@@ -95,7 +95,7 @@ def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
     -- conversion to `_Bool` (C99 6.3.1.2): 0 if equal to 0, else 1
     | .bool, .int _ bv => some (.int .u8 (if bv.toNat == 0 then 0 else 1))
     | .bool, .null => some (.int .u8 0)
-    | .bool, .ptr _ _ => some (.int .u8 1)
+    | .bool, .ptr .. => some (.int .u8 1)
     | .bool, .fnPtr _ => some (.int .u8 1)
     | .flt .f32, .int _ bv => some (.int .u32 (BitVec.ofNat 32 bv.toNat))
     | .flt .f64, .int _ bv => some (.int .u64 (BitVec.ofNat 64 bv.toNat))
@@ -133,21 +133,21 @@ def evalUnary (op : UnOp) (v : Val) : Option (Val × CTy) :=
 def evalPtrAdd (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     (p : Val) (elemTy : CTy) (idx : Int) : Option Val :=
   if idx == 0 && cfg.allowAddZeroAny then
-    match p with | .null | .ptr _ _ => some p | _ => none
+    match p with | .null | .ptr .. => some p | _ => none
   else match p with
-    | .ptr b off => do
+    | .ptr b off origin => do
       let blk ← m.blocks b
       let newOff := off.toInt + idx * (max 1 (sizeofTy tags elemTy) : Int)
-      guard (0 ≤ newOff && newOff ≤ (blk.size : Int))
-      return .ptr b (Int64.ofInt newOff)
+      guard (0 ≤ newOff && newOff ≤ (blk.size : Int) && PtrOrigin.covers origin off.toInt 0 && PtrOrigin.covers origin newOff 0)
+      return .ptr b (Int64.ofInt newOff) origin
     | _ => none
 
 def evalPtrDiff (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     (p q : Val) (elemTy : CTy) : Option Val :=
   match p, q with
   | .null, .null => if cfg.allowNullDiffNull then some (.int .i64 0) else none
-  | .ptr b1 o1, .ptr b2 o2 => do
-    guard (b1 == b2)
+  | .ptr b1 o1 r1, .ptr b2 o2 r2 => do
+    guard (b1 == b2 && r1 == r2 && PtrOrigin.covers r1 o1.toInt 0 && PtrOrigin.covers r2 o2.toInt 0)
     let blk ← m.blocks b1
     guard (0 ≤ o1.toInt && o1.toInt ≤ (blk.size : Int) && 0 ≤ o2.toInt && o2.toInt ≤ (blk.size : Int))
     let elemSz : Int := max 1 (sizeofTy tags elemTy)
@@ -161,14 +161,14 @@ def evalPtrCmp (m : Mem) (op : BinOp) (p q : Val) : Option Val :=
   match op with
   | .eq | .ne =>
     let eq? : Option Bool := match p, q with
-      | .ptr b1 o1, .ptr b2 o2 => some (b1 == b2 && o1 == o2)
+      | .ptr b1 o1 _, .ptr b2 o2 _ => some (b1 == b2 && o1 == o2)
       | .fnPtr s1, .fnPtr s2 => some (s1 == s2)
-      | .ptr _ _, _ | .fnPtr _, _ => if isNull q then some false else none
-      | _, .ptr _ _ | _, .fnPtr _ => if isNull p then some false else none
+      | .ptr .., _ | .fnPtr _, _ => if isNull q then some false else none
+      | _, .ptr .. | _, .fnPtr _ => if isNull p then some false else none
       | _, _ => if isNull p && isNull q then some true else none
     eq?.map fun eq => .int .i32 (if (if op == .eq then eq else !eq) then 1 else 0)
   | .lt | .le | .gt | .ge => match p, q with
-    | .ptr b1 o1, .ptr b2 o2 => do
+    | .ptr b1 o1 _, .ptr b2 o2 _ => do
       guard (b1 == b2)
       let blk ← m.blocks b1
       guard (0 ≤ o1.toInt && o1.toInt ≤ (blk.size : Int) && 0 ≤ o2.toInt && o2.toInt ≤ (blk.size : Int))
@@ -259,12 +259,12 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     let blk ← m.blocks b
     guard (Mem.isAligned blk off 8)
     match ← Mem.decodePtr (← m.readBytes b off 8) with
-    | .null => return .null | .ptr pb poff => return .ptr pb poff | .fnPtr _ => none
+    | .null => return .null | .ptr pb poff origin => return .ptr pb poff origin | .fnPtr _ => none
   | .fnPtr _ _ _ =>
     let blk ← m.blocks b
     guard (Mem.isAligned blk off 8)
     match ← Mem.decodePtr (← m.readBytes b off 8) with
-    | .null => return .null | .fnPtr s => return .fnPtr s | .ptr _ _ => none
+    | .null => return .null | .fnPtr s => return .fnPtr s | .ptr .. => none
   | .vaList =>
     let bs ← m.readBytes b off (sizeofTy tags ut)
     guard (bs.all (· == .byte 1))
@@ -305,7 +305,7 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     guard (Mem.isAligned blk off 8)
     match v with
     | .null => m.writeBytes b off Mem.encodeNull
-    | .ptr pb poff => m.writeBytes b off (Mem.encodePtr pb poff)
+    | .ptr pb poff origin => m.writeBytes b off (Mem.encodePtr pb poff origin)
     | .int _ bv => if bv.toNat == 0 then m.writeBytes b off Mem.encodeNull else none
     | _ => none
   | .fnPtr _ _ _ =>
@@ -402,7 +402,7 @@ inductive Want where | rval | lval deriving DecidableEq
 
 inductive ExprRes where
   | rval (v : Val) (ty : CTy)
-  | lval (b : BlockId) (off : Int64) (ty : CTy)
+  | lval (b : BlockId) (off : Int64) (ty : CTy) (origin : Option PtrOrigin := none)
   | structVal (bs : List MemByte) (ty : CTy)
 
 /-- Array dimensions of a member or nested subscript before array-to-pointer decay. -/
@@ -584,6 +584,28 @@ def readPlace (tags : TypeEnv) (m : Mem) (mods : ModSet) (want : Want)
       guard (!mods.conflicts b off (sizeofTy tags ty))
       (readVal tags m b off ty).map (ExprRes.rval · ty.decay)
 
+/-- A member designates its own object. An indexed array decays to its selected row.
+Address-only indexing can form the end pointer without accessing the element there. -/
+def selectionOrigin (tags : TypeEnv) (m : Mem) (w : Want) (address : Bool)
+    (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String) : Option (Option PtrOrigin) := do
+  let size := sizeofTy tags ty
+  let start := off.toInt
+  guard (PtrOrigin.covers parent start (if address then 0 else size))
+  if field.isNone && !(w == .rval && ty.isArray) then return parent
+  let past : Int ← match ty.unqual with
+    | .array _ none => pure <| parent.map (·.past) |>.getD ((← m.blocks b).size : Int)
+    | _ => pure (start + size)
+  guard (PtrOrigin.covers parent start (past - start).toNat)
+  if field.isNone && parent.any (fun o => o.first == start && o.past == past) then pure parent
+  else pure (some ⟨start, past, (start, field) :: (parent.map (·.path)).getD []⟩)
+
+def readSelection (tags : TypeEnv) (m : Mem) (mods : ModSet) (w : Want) (fs : List ExprFrame)
+    (b : BlockId) (off : Int64) (ty : CTy) (parent : Option PtrOrigin) (field : Option String) : Option ExprRes := do
+  let origin ← selectionOrigin tags m w (subscriptAddress w fs) b off ty parent field
+  if w == .lval then return .lval b off ty origin
+  if ty.isArray then return .rval (.ptr b off origin) ty.decay
+  readPlace tags m mods w b off ty
+
 def writePlace (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (rv : ExprRes) :
     Option (ExprRes × Mem) :=
   match rv with
@@ -595,7 +617,7 @@ def writePlace (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy)
       | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
       | _ => some v
     return (.rval cv ty, ← writeVal m b off ty cv)
-  | .lval _ _ _ => none
+  | .lval .. => none
 
 def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
   match ty, init? with
@@ -631,7 +653,7 @@ def encodeResBytes (tags : TypeEnv) (m : Mem) (buf : List MemByte) (off : Nat) (
   | .rval v _ =>
     (match ty.unqual with
       | .int _ | .enumTy _ _ => do let k ← ty.unqual.intKind?; let (_, iv) ← valAsInt? (← castVal m ty v); return Mem.encodeInt k (BitVec.ofInt k.bits iv)
-      | .ptr _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .ptr pb po => return Mem.encodePtr pb po | _ => none
+      | .ptr _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .ptr pb po origin => return Mem.encodePtr pb po origin | _ => none
       | .fnPtr _ _ _ => do match ← castVal m ty v with | .null => return Mem.encodeNull | .fnPtr s => return Mem.encodeFnPtr s | _ => none
       | .bool => do let (_, iv) ← valAsInt? v; return Mem.encodeInt .u8 (if iv = 0 then 0 else 1)
       | .flt k => do let ik ← fltIntKind? k; let (_, iv) ← valAsInt? v; return Mem.encodeInt ik (BitVec.ofInt ik.bits iv)
@@ -642,7 +664,7 @@ def encodeResBytes (tags : TypeEnv) (m : Mem) (buf : List MemByte) (off : Nat) (
         let rep := replaceFieldBits (← Mem.decodeInt.go 0 0 ((buf.drop off).take n)) w sh (bitFieldBits base w iv)
         return (List.range n).map fun i => .byte (UInt8.ofNat (rep >>> (8 * i)))
       | _ => none).bind (spliceBytes buf off)
-  | .lval _ _ _ => none
+  | .lval .. => none
 
 mutual
 def flattenInitList (tags : TypeEnv) (baseOff : Nat) (elem : CTy) (idx : Nat) : List InitVal → Option (List (Nat × CTy × Sum CExpr (List UInt8)))
@@ -748,29 +770,30 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
   | .ret (.rval p pty) (.derefF w :: fs) => do
     match pty.unqual with
     | .ptr el =>
-      let (.ptr b off) := p | none
-      return (.ret (← readPlace prog.tags m mods w b off el) fs, m, mods)
+      let (.ptr b off origin) := p | none
+      return (.ret (← readSelection prog.tags m mods w fs b off el origin none) fs, m, mods)
     | .fnPtr rt ps va =>
       guard (w == .rval)
       let (.fnPtr sym) := p | none
       return (.ret (.rval (.fnPtr sym) (.fnPtr rt ps va)) fs, m, mods)
     | _ => none
-  | .ret (.lval b off ty) (.addrOfF :: fs) => some (.ret (.rval (.ptr b off) (.ptr ty)) fs, m, mods)
+  | .ret (.lval b off ty origin) (.addrOfF :: fs) => some (.ret (.rval (.ptr b off origin) (.ptr ty)) fs, m, mods)
   | .ret (.rval p pty) (.indexBaseF w idx bound :: fs) => some (.eval .rval idx (.indexIdxF w p pty bound :: fs), m, mods)
   | .ret (.rval iv _) (.indexIdxF w p pty bound :: fs) => do
     let .ptr el := pty.unqual | none
     let (_, idx) ← valAsInt? iv
-    let (.ptr b off) ← evalSubscript cfg prog.tags m p el idx bound (subscriptAddress w fs) | none
-    return (.ret (← readPlace prog.tags m mods w b off el) fs, m, mods)
-  | .ret (.lval b off ty) (.memberF w fld :: fs) => do
+    let (.ptr b off origin) ← evalSubscript cfg prog.tags m p el idx bound (subscriptAddress w fs) | none
+    return (.ret (← readSelection prog.tags m mods w fs b off el origin none) fs, m, mods)
+  | .ret (.lval b off ty origin) (.memberF w fld :: fs) => do
     let (foff, fty) ← fieldLayout? prog.tags ty fld
-    return (.ret (← readPlace prog.tags m mods w b (Int64.ofInt (off.toInt + foff)) fty) fs, m, mods)
+    return (.ret (← readSelection prog.tags m mods w fs b (Int64.ofInt (off.toInt + foff)) fty origin (some fld)) fs, m, mods)
   | .ret (.rval p pty) (.arrowF w fld :: fs) => do
     let .ptr sty := pty.unqual | none
-    let (.ptr b off) := p | none
+    let (.ptr b off origin) := p | none
+    guard (PtrOrigin.covers origin off.toInt (sizeofTy prog.tags sty))
     let (foff, fty) ← fieldLayout? prog.tags sty fld
-    return (.ret (← readPlace prog.tags m mods w b (Int64.ofInt (off.toInt + foff)) fty) fs, m, mods)
-  | .ret (.lval b off lty) (.assignLhsF op rhs :: fs) =>
+    return (.ret (← readSelection prog.tags m mods w fs b (Int64.ofInt (off.toInt + foff)) fty origin (some fld)) fs, m, mods)
+  | .ret (.lval b off lty _) (.assignLhsF op rhs :: fs) =>
     some (.eval .rval rhs (.assignRhsF op b off lty :: fs), m, mods)
   | .ret rv (.assignRhsF op b off lty :: fs) => do
     let sz := sizeofTy prog.tags lty; guard (!mods.conflicts b off sz)
@@ -792,7 +815,7 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
         let blk ← m.blocks b
         guard (blk.perm == .rw && Mem.inBounds blk off sz && Mem.isAligned blk off (alignofTy prog.tags lty))
         return (.ret (.rval .undef lty) fs, m, ⟨b, off, sz⟩ :: mods)
-  | .ret (.lval b off lty) (.incDecF op :: fs) => do
+  | .ret (.lval b off lty _) (.incDecF op :: fs) => do
     let sz := sizeofTy prog.tags lty; guard (!mods.conflicts b off sz)
     let oldV ← readVal prog.tags m b off lty
     let d : Int := match op with | .preInc | .postInc => 1 | .preDec | .postDec => -1
@@ -817,11 +840,11 @@ def loopNext (c? stp? : Option CExpr) (body : CStmt) (isDo : Bool)
   | false, none, none => .running (.stmt body) env blks m os (.loop none none body false k)
 
 def undefUIntDeref? (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (mods : ModSet)
-    (b : BlockId) (off : Int64) (pty : CTy) : Option (IntKind × CTy) := do
+    (b : BlockId) (off : Int64) (pty : CTy) (origin : Option PtrOrigin := none) : Option (IntKind × CTy) := do
   guard cfg.allowUndefUIntRead
   let .ptr el := pty.unqual | none
   let k ← el.unqual.intKind?
-  guard (!k.signed)
+  guard (!k.signed && PtrOrigin.covers origin off.toInt (sizeofTy tags el))
   let blk ← m.blocks b
   guard (!mods.conflicts b off (sizeofTy tags el) && Mem.isAligned blk off k.align)
   let bs ← m.readBytes b off k.bytes
@@ -867,7 +890,7 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
             | some (re, rb, _, m', fs, rctx, rk) => .running (.expr (.ret (.structVal bs k.topRetTy) fs) rctx []) re rb m' os rk
             | none => .returned .undef (m.freeStack blks) os)) else none
         | _ => none
-      | .lval _ _ _ => none
+      | .lval .. => none
     | .varInit d rest => some (.allocLocal d (some rv) rest env blks m os k)
     | .branch t f => asRval?.bind isTruthy |>.map fun b =>
       .next (.running (.stmt (if b then t else f)) env blks m os k)
@@ -887,10 +910,10 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
       .next (match findSwitchTarget iv body with
         | some tgt => .running (.stmt tgt) env blks m os (.switchCont k)
         | none => .running (.stmt .nop) env blks m os k)
-  | .running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k =>
-    match stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) with
+  | .running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k =>
+    match stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) with
     | some (es', m', mods') => some (.next (.running (.expr es' ctx mods') env blks m' os k))
-    | none => (undefUIntDeref? cfg prog.tags m mods b off pty).map fun (ik, rty) =>
+    | none => (undefUIntDeref? cfg prog.tags m mods b off pty origin).map fun (ik, rty) =>
       .readUndefInt ik rty fs ctx mods env blks m os k
   | .running (.expr es ctx mods) env blks m os k =>
     (stepExprPure prog cfg env m mods es).map fun (es', m', mods') =>

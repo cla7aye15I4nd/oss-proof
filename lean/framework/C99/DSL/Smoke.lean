@@ -537,14 +537,19 @@ private theorem checkedUB (prog : Prog) (ext : ExtHandler) (initial : Sem.RunSta
         cases d <;> simp [hd] at h
         exact ih _ (.tail past (.det hd)) h
 
-private def memberAccess (i : Int) (ty ret : CTy) (expr : CExpr) : Option SubscriptResult := do
+private def memberInitial (i : Int) (ty ret : CTy) (expr : CExpr) : Option Sem.RunState := do
   let sty := CTy.anonStruct [("a", ty), ("tail", .int .i32)]
   let (b, m) ← Sem.allocChecked Mem.empty (sizeofTy [] sty) 4 .rw .stack 4096 (fun _ => .byte 0)
   let (idx, m) ← Sem.allocChecked m 4 4 .rw .stack 8192 (fun _ => .byte 0)
   let m ← Sem.writeVal m idx 0 (.int .i32) (.int .i32 (BitVec.ofInt 32 i))
-  let env := [("s", b, sty), ("i", idx, .int .i32)]
-  runSubscript (Sem.progOfTUs []) 40 (.running (.expr (.eval .rval expr []) .returnVal [])
-    env [] m { errnoBlk := 2 } (.stop ret))
+  let (tail, _) ← fieldLayout? [] sty "tail"
+  let m ← Sem.writeVal m b (Int64.ofNat tail) (.int .i32) (.int .i32 42)
+  let (q, m) ← Sem.allocChecked m 8 8 .rw .stack 12288 (fun _ => .undef)
+  let env := [("s", b, sty), ("i", idx, .int .i32), ("q", q, .ptr (.int .i32))]
+  return .running (.expr (.eval .rval expr []) .returnVal []) env [] m { errnoBlk := 3 } (.stop ret)
+
+private def memberAccess (idx : Int) (ty ret : CTy) (expr : CExpr) : Option SubscriptResult :=
+  (memberInitial idx ty ret expr).bind (runSubscript (Sem.progOfTUs []) 60)
 
 private def oneInt := CTy.array (.int .i32) (some 1)
 private def memberAt := CExpr.index (.member (.var "s") "a") (.var "i")
@@ -552,8 +557,56 @@ private def memberAt := CExpr.index (.member (.var "s") "a") (.var "i")
 #guard memberAccess 1 oneInt (.int .i32) memberAt == some .ub
 #guard memberAccess (-1) oneInt (.int .i32) memberAt == some .ub
 #guard memberAccess 1 oneInt (.int .i32) (.assign .eq memberAt (.lit 9)) == some .ub
-#guard memberAccess 1 oneInt (.ptr (.int .i32)) (.addrOf memberAt) == some (.returned (.ptr 0 4))
+#guard memberAccess 1 oneInt (.ptr (.int .i32)) (.addrOf memberAt) ==
+  some (.returned (.ptr 0 4 (some ⟨0, 4, [(0, some "a")]⟩)))
 #guard memberAccess 2 oneInt (.ptr (.int .i32)) (.addrOf memberAt) == some .ub
+
+private def memberArray := CExpr.member (.var "s") "a"
+private def indirectAt := CExpr.deref (.binary .add memberArray (.var "i"))
+private def storedAt := CExpr.comma (.assign .eq (.var "q") memberArray) (.index (.var "q") (.var "i"))
+
+#guard memberAccess 0 oneInt (.int .i32) indirectAt == some (.returned (.int .i32 0))
+#guard memberAccess 1 oneInt (.int .i32) indirectAt == some .ub
+#guard memberAccess 0 oneInt (.int .i32) storedAt == some (.returned (.int .i32 0))
+#guard memberAccess 1 oneInt (.int .i32) storedAt == some .ub
+#guard memberAccess 1 oneInt (.int .u8)
+  (.index (.cast (.ptr (.int .u8)) (.addrOf (.var "s"))) (.lit 4)) == some (.returned (.int .u8 42))
+#guard memberAccess 1 oneInt (.int .i32)
+  (.binary .eq (.addrOf memberAt) (.addrOf (.member (.var "s") "tail"))) == some (.returned (.int .i32 1))
+
+-- Parameter conversion, stack-slot storage and a load in the callee must preserve the member extent.
+private def forwardedMember (i : Int) : Option SubscriptResult := do
+  let .running _ _ _ m os _ ← memberInitial i oneInt (.int .i32) memberArray | none
+  let .rval arg ty ← Sem.readSelection [] m [] .rval [] 0 0 oneInt none (some "a") | none
+  let [value] ← Sem.coerceCallArgs m [ty] false [(arg, ty)] | none
+  let (env, blks, mem) ← Sem.pushCallParams [] m (fun _ => 16384) 0 [(⟨"p", ty⟩, value)] [] []
+  runSubscript (Sem.progOfTUs []) 20 (.running
+    (.expr (.eval .rval (.index (.var "p") (.lit i)) []) .returnVal []) env blks mem os (.stop (.int .i32)))
+
+#guard forwardedMember 0 == some (.returned (.int .i32 0))
+#guard forwardedMember 1 == some .ub
+
+-- Once the saved address is loaded, the one-past dereference fails for every enclosing allocation.
+private def memberOrigin : Option PtrOrigin := some ⟨0, 4, [(0, some "a")]⟩
+theorem stored_member_one_past_ub (ext : ExtHandler) (b : BlockId) (env : Env) (m : Mem) (os : OSState) :
+    Sem.Step (Sem.progOfTUs []) {} ext (.running
+      (.expr (.ret (.rval (.ptr b 4 memberOrigin) (.ptr (.int .i32)))
+        [.derefF .rval]) .returnVal []) env [] m os (.stop (.int .i32))) .ub := by
+  have size : sizeofTy [] (.int .i32) = 4 := by unfold sizeofTy sizeofAux; rfl
+  have h : PtrOrigin.covers memberOrigin (4 : Int64).toInt (sizeofTy [] (.int .i32)) = false := by rw [size]; decide +kernel
+  have hr : Sem.readSelection [] m [] .rval [] b 4 (.int .i32) memberOrigin none = none := by
+    have ho : Sem.selectionOrigin [] m .rval false b 4 (.int .i32) memberOrigin none = none := by
+      change (guard (PtrOrigin.covers memberOrigin (4 : Int64).toInt (sizeofTy [] (.int .i32)) = true) >>= _) = none
+      rw [h]; rfl
+    change (Sem.selectionOrigin [] m .rval false b 4 (.int .i32) memberOrigin none >>= _) = none
+    rw [ho]; rfl
+  have he : Sem.stepExprPure (Sem.progOfTUs []) {} env m [] (.ret (.rval (.ptr b 4 memberOrigin) (.ptr (.int .i32))) [.derefF .rval]) = none := by
+    change (Sem.readSelection [] m [] .rval [] b 4 (.int .i32) memberOrigin none >>= _) = none
+    rw [hr]; rfl
+  apply Sem.Step.det_ub
+  dsimp only [Sem.stepDet]
+  rw [he]
+  rfl
 
 -- The failing subscript frame itself transitions to UB even when the enclosing block has space.
 example (prog : Prog) (ext : ExtHandler) (env : Env) (m : Mem) (os : OSState) :

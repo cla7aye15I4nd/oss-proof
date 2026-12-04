@@ -102,8 +102,8 @@ theorem vectorReadable_curExpr
       (fun value ty => value = .int .i32 cur ∧ ty = .int .i32) := by
     refine ExprSpec.arrow (PureExprSpec.var_ptr vslot (by intros; rfl)).to_expr ?_
     rintro _ _ _ _ _ ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
-    exact ⟨vector, 0, vectorTy, 20, .int .i32, .int .i32 cur, _, rfl, rfl,
-      Libpsl.Proof.Loader.vectorCurLayout _, readPlace_scalar rfl rfl hread,
+    exact ⟨vector, 0, vectorTy, none, 20, .int .i32, .int .i32 cur, _, rfl, rfl, rfl,
+      Libpsl.Proof.Loader.vectorCurLayout _, readSelection_scalar rfl rfl hread,
       ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   exact ⟨cur, hnonneg, base⟩
 
@@ -163,9 +163,9 @@ theorem vectorReadable_entryReadExpr
       (fun value ty => value = Val.ptr storage 0 ∧ ty = (CTy.ptr entryPtrTy).decay) := by
     refine ExprSpec.arrow (PureExprSpec.var_ptr vslot (by intros; rfl)).to_expr ?_
     rintro _ _ _ _ _ ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
-    exact ⟨vector, 0, vectorTy, 8, .ptr entryPtrTy, .ptr storage 0, _,
-      rfl, rfl, Libpsl.Proof.Loader.vectorEntryFieldLayout _,
-      readPlace_scalar rfl rfl hentryRead, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨vector, 0, vectorTy, none, 8, .ptr entryPtrTy, .ptr storage 0, _,
+      rfl, rfl, rfl, Libpsl.Proof.Loader.vectorEntryFieldLayout _,
+      readSelection_scalar rfl rfl hentryRead, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   refine ⟨out, object, hout, ?_⟩
   have hbound := vslot.subscriptBound_arrow_ptr (protos := p.fnProtos)
     (Libpsl.Proof.Loader.vectorEntryFieldLayout p.tags)
@@ -175,9 +175,9 @@ theorem vectorReadable_entryReadExpr
     (blks := blks) (mods := []) islot (by intros; rfl)).to_expr.mono ?_
   rintro _ _ _ _ _ ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   exact ⟨entryPtrTy, .i32, iv.toInt, storage,
-    Libpsl.Proof.Loader.vectorSlotOffset p.tags index, out, _, rfl, rfl,
+    Libpsl.Proof.Loader.vectorSlotOffset p.tags index, none, out, _, rfl, rfl,
     (by rw [hbound]; exact Libpsl.Proof.Loader.evalPtrAdd_vectorSlot hmem rep hslotBound hptrLimit),
-    readPlace_scalar rfl rfl hslotRead, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    readSelection_scalar rfl rfl hslotRead, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 /-- The successful source return statement evaluates the actual vector slot and leaves
 memory and OS state unchanged. This is the in-range arm used by the full function proof. -/
@@ -263,6 +263,7 @@ private def vectorGetOobPre (tags : TypeEnv) (m : Mem) (_os : OSState) (args : L
     args = [v, .int .i32 i] ∧ v ≠ .null ∧ vectorReadable tags m v ∧
     natField? tags m v vectorTy "cur" = some count ∧ 0 ≤ i.toInt ∧ count ≤ i.toNat
 
+set_option maxHeartbeats 500000 in
 set_option linter.deprecated false in
 /-- A non-null readable vector with a nonnegative index at or past `cur` follows
 the bounds-check return, preserving the caller's state. -/
@@ -351,7 +352,7 @@ theorem vector_get_oob_vc (p : Prog) {cfg : PointerConfig} {ext : ExtHandler} :
   iterate 5
     all_goals vc_unfold <;> try rw [hcurLayoutGenerated] <;> try simp [vcVarCont, RegEnv.lookup, vcBinary, cmp, cmpGe,
       vcBranch, vcTruthy, hnotnegMod, hgeMod,
-      CTy.unqual, CTy.isVoid, CTy.intKind?, SymState.exitFn]
+      CTy.unqual, CTy.isVoid, CTy.intKind?, CTy.isArray, SymState.exitFn]
   all_goals simp [hnotneg, hblock, hcurRead20, cmpGe, hge, toInt_bmod32]
   all_goals simp [IntKind.bits]
 

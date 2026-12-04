@@ -27,6 +27,29 @@ theorem readPlace_scalar {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId
   unfold readPlace
   cases hu : ty.unqual <;> rw [hu] at hsk <;> simp at hsk <;> simp [hmods, hrd]
 
+/-- A scalar field reached through an allocation address has the value stored at its offset. -/
+theorem readField?_scalar_layout {tags m b off tag fld foff fty sk}
+    (hfl : fieldLayout? tags (.structTy tag) fld = some (foff, fty))
+    (hsk : scalarKind? fty = some sk) :
+    C99.Spec.readField? tags m (.ptr b off) tag fld =
+      readVal tags m b (Int64.ofInt (off.toInt + foff)) fty := by
+  simp only [C99.Spec.readField?, PtrOrigin.covers, Option.all_none, guard_true, hfl, bind, Option.bind_some]
+  rw [readSelection_scalar_root (isArray_of_scalar hsk)]
+  unfold scalarKind? at hsk
+  cases hu : fty.unqual <;> rw [hu] at hsk <;> simp at hsk
+  all_goals
+    simp only [readPlace, hu, ModSet.conflicts, List.any_nil, Bool.not_false,
+      guard_true, bind, Option.bind_some]
+    cases readVal tags m b (Int64.ofInt (off.toInt + foff)) fty <;> rfl
+
+/-- Load a scalar through an allocation address, including selection of a scalar field. -/
+theorem readSelection_scalar {tags m} {mods : ModSet} {fs b off ty sk v field}
+    (hsk : scalarKind? ty = some sk) (hmods : mods.conflicts b off (sizeofTy tags ty) = false)
+    (hrd : readVal tags m b off ty = some v) :
+    readSelection tags m mods .rval fs b off ty none field = some (.rval v ty.decay) := by
+  rw [readSelection_scalar_root (isArray_of_scalar hsk)]
+  exact readPlace_scalar hsk hmods hrd
+
 theorem writePlace_scalar {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
     {ty vty : CTy} {sk : ScalarKind} {v cv : Val}
     (hsk : scalarKind? ty = some sk)
@@ -172,7 +195,7 @@ theorem SafeN.read_deref {n : Nat} {b : BlockId} {ty el pty : CTy} {kd : AllocKi
   have hrd : readVal prog.tags m b 0 el = some v := by
     rw [← readVal_unqual, hel, readVal_unqual]; exact hS.slot_read hi
   unfold stepExprPure
-  simp [hpty, readPlace_scalar hske hmods hrd]
+  simp [hpty, readSelection_scalar hske hmods hrd]
 
 /-- The size of a typed expression is computed without evaluating the expression. -/
 theorem SafeN.sizeof_expr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat}
@@ -722,7 +745,7 @@ theorem evalPtrAdd_base {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block} {
       rw [Int.zero_mul]; rfl
     simp only [hz, ↓reduceIte, this]
   · have hz' : (idx == 0 && cfg.allowAddZeroAny) = false := Bool.eq_false_iff.mpr hz
-    simp [hz', hb, Int64.toInt_zero, h0, h1, bind, Option.bind]
+    simp [hz', hb, Int64.toInt_zero, h0, h1, PtrOrigin.covers, bind, Option.bind]
 
 /-- Read element `idx` of an array that lives in the frame (for instance a read-only
 global): nobody owns it, so it cannot change while this function runs. -/
@@ -767,7 +790,7 @@ theorem SafeN.index_frame_value {n : Nat} {iv : Val} {ity pty el : CTy} {b : Blo
     exact this
   refine SafeN.of_exprPure ?_ (hk v (readVal_canon hsk hrd) hrd)
   unfold stepExprPure
-  simp only [hpty, hidx, hadd, readPlace_scalar (mods := []) hsk rfl hrd, bind, Option.bind]
+  simp only [hpty, hidx, hadd, readSelection_scalar (mods := []) hsk rfl hrd, bind, Option.bind]
   rfl
 
 /-- Reading a frame element when only its scalar type is needed. -/

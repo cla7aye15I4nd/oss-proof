@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import Zlib.Proof.Gzread.Pub.Gets.Gets16
 import Zlib.Proof.Gzread.Rd.Loop.Loop47
 import Zlib.Proof.Gzlib.SeekBase
@@ -35,33 +36,7 @@ theorem gzrp_memchrStep_some {m : Mem} {b : BlockId} {off : Int64} {t : UInt8} {
     (hb : m.blocks b = some blk) (h0 : 0 ≤ off.toInt) (hin : off.toInt.toNat + n ≤ blk.size)
     (hby : ∀ i < n, ∃ u : UInt8, blk.bytes (off.toInt.toNat + i) = .byte u) :
     ∃ ret, Libc.memchrStep m b off t n = some ret := by
-  have go : ∀ k i, n - i = k → ∃ ret, Libc.memchrStep.go b off t n blk off.toInt.toNat i = some ret := by
-    intro k
-    induction k with
-    | zero =>
-      intro i hi
-      rw [Libc.memchrStep.go]
-      have : ¬ i < n := by omega
-      simp only [this, ↓reduceDIte]
-      exact ⟨_, rfl⟩
-    | succ k' ih =>
-      intro i hi
-      have hlt : i < n := by omega
-      rw [Libc.memchrStep.go]
-      simp only [hlt, ↓reduceDIte]
-      obtain ⟨u, hu⟩ := hby i hlt
-      rw [hu]
-      dsimp only
-      split
-      · exact ⟨_, rfl⟩
-      · exact ih (i + 1) (by omega)
-  unfold Libc.memchrStep
-  rw [hb]
-  dsimp only [bind, Option.bind, guard, Pure.pure]
-  have hcond : (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h0, hin⟩
-  simp only [hcond, ↓reduceIte]
-  exact go n 0 (Nat.sub_zero n)
+  exact C99.Proof.memchrStep_eq_some_of_concrete hb (inBounds_iff.mpr ⟨h0, hin⟩) hby
 
 theorem gzrp_coerceCallArgs_memchr {m : Mem} (ob : BlockId) (io : Int64) (c : BitVec 32) (w : BitVec 32)
     (t1 t2 t3 : CTy) :
@@ -138,11 +113,11 @@ theorem gzrp_gets_segC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (by rw [hxo, hk64]; simp only [Int.toNat_natCast]; omega)
     (fun i hi => by rw [hxo]; simp only [Int.toNat_natCast]; exact hbytes i (by omega))
   have hpre : MemchrPre mm oss [.ptr ob (Int64.ofNat xOff), .int .i32 (BitVec.ofInt IntKind.i32.bits 10),
-      .int .u64 (BitVec.setWidth IntKind.u64.bits (BitVec.ofNat 32 k))] := ⟨ob, _, _, _, ret0, rfl, hret0⟩
+      .int .u64 (BitVec.setWidth IntKind.u64.bits (BitVec.ofNat 32 k))] := ⟨ob, _, _, _, ret0, none, rfl, hret0, rfl⟩
   refine ⟨(HCM _ _ _ hbud hpre).1, fun rv m' os' hpo => ?_⟩
-  obtain ⟨hmem, hos, b', off', c', n', hargs, _, hshape⟩ := (HCM _ _ _ hbud hpre).2 rv m' os' hpo
+  obtain ⟨hmem, hos, b', off', c', n', origin, hargs, _, hshape⟩ := (HCM _ _ _ hbud hpre).2 rv m' os' hpo
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs
-  obtain ⟨⟨rfl, rfl⟩, h2, h3⟩ := hargs
+  obtain ⟨⟨rfl, rfl, rfl⟩, h2, h3⟩ := hargs
   cases h2; cases h3
   subst os'
   have hu : MemBlocksUnchanged mm m' := ⟨hmem.1, hmem.2⟩

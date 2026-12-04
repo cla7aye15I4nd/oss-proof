@@ -26,8 +26,8 @@ theorem MergeHeader.entryReadExpr {p : Prog} {cfg : PointerConfig} {ext : ExtHan
     subst vp tp m1 os1 mods1
     have rd : readVal p.tags m h.vector 8 (.ptr Libpsl.Contract.entryPtrTy) = some (.ptr h.storage 0) := by
       simpa [Libpsl.Contract.field?, vectorEntryFieldLayout] using h.entryField
-    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, 8, .ptr Libpsl.Contract.entryPtrTy,
-      .ptr h.storage 0, _, rfl, rfl, vectorEntryFieldLayout _, readPlace_scalar rfl rfl rd,
+    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, none, 8, .ptr Libpsl.Contract.entryPtrTy,
+      .ptr h.storage 0, _, rfl, rfl, rfl, vectorEntryFieldLayout _, readSelection_scalar rfl rfl rd,
       ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨blk, hb, _, _, arrayBounds⟩ := h.array
   have span := (inBounds_iff.mp arrayBounds).2
@@ -43,9 +43,9 @@ theorem MergeHeader.entryReadExpr {p : Prog} {cfg : PointerConfig} {ext : ExtHan
     (blks := blks) (mods := []) islot (by intros; rfl)).to_expr.mono ?_
   rintro vp tp m1 os1 mods1 ⟨⟨hv, ht⟩, hm, hos, hmods⟩
   subst vp tp m1 os1 mods1
-  exact ⟨Libpsl.Contract.entryPtrTy, .i32, iv.toInt, h.storage, vectorSlotOffset p.tags i, out,
+  exact ⟨Libpsl.Contract.entryPtrTy, .i32, iv.toInt, h.storage, vectorSlotOffset p.tags i, none, out,
     _, rfl, rfl, (by rw [hbound]; exact evalPtrAdd_vectorSlot hb rep (by omega) (by omega)),
-    readPlace_scalar rfl rfl (vectorSlot_readVal stored), ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    readSelection_scalar rfl rfl (vectorSlot_readVal stored), ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 
 def mergeFlagExpr (index : String) : CExpr :=
@@ -68,12 +68,12 @@ theorem mergeFlags_expr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
         writeVal m left.object 139 (.int .u8) value = some mem ∧ state = os ∧
         mods = [⟨left.object, 139, 1⟩]) := by
   have lhs : PureLvalSpec p cfg ext Q env blks m os [] (mergeFlagExpr "n")
-      (fun b off ty => b = left.object ∧ off = 139 ∧ ty = .int .u8) := by
+      (fun b off ty _ => b = left.object ∧ off = 139 ∧ ty = .int .u8) := by
     apply LvalSpec.arrow (h.entryReadExpr vs ns nr nb ls).to_expr
     rintro vp tp m1 os1 mods1 ⟨⟨hv, ht⟩, hm, hos, hmods⟩
     subst vp tp m1 os1 mods1
-    exact ⟨left.object, 0, Libpsl.Contract.entryTy, 139, .int .u8, rfl, rfl,
-      entryFlagsLayout _, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨left.object, 0, Libpsl.Contract.entryTy, none, 139, .int .u8, _, rfl, rfl, rfl,
+      entryFlagsLayout _, selectionOrigin_scalar_field rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   have rhs : PureExprSpec p cfg ext Q env blks m os [] (mergeFlagExpr "it")
       (fun v t => v = .int .u8 right.flags ∧ t = .int .u8) := by
     apply ExprSpec.arrow (h.entryReadExpr vs si ir ib rs).to_expr
@@ -81,12 +81,12 @@ theorem mergeFlags_expr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     subst vp tp m1 os1 mods1
     have read : readVal p.tags m right.object 139 (.int .u8) = some (.int .u8 right.flags) := by
       simpa [Libpsl.Contract.field?, entryFlagsLayout] using rr.2.2.2.2.2.1
-    exact ⟨right.object, 0, Libpsl.Contract.entryTy, 139, .int .u8, .int .u8 right.flags, .int .u8,
-      rfl, rfl, entryFlagsLayout _, readPlace_scalar rfl rfl read, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨right.object, 0, Libpsl.Contract.entryTy, none, 139, .int .u8, .int .u8 right.flags, .int .u8,
+      rfl, rfl, rfl, entryFlagsLayout _, readSelection_scalar rfl rfl read, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   intro fs ctx k cont
   apply WPTerm.of_exprPure rfl
   refine lhs (.assignLhsF .orEq (mergeFlagExpr "it") :: fs) ctx k ?_
-  rintro b off ty m1 os1 mods1 ⟨⟨hb, hoff, ht⟩, hm, ho, hmods⟩
+  rintro b off ty _ m1 os1 mods1 ⟨⟨hb, hoff, ht⟩, hm, ho, hmods⟩
   subst b off ty m1 os1 mods1
   apply WPTerm.of_exprPure rfl
   refine rhs (.assignRhsF .orEq left.object 139 (.int .u8) :: fs) ctx k ?_

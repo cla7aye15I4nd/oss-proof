@@ -98,13 +98,13 @@ theorem redirect_inv_ne (π : BlockPerm) {bs br r : BlockId}
 end BlockPerm
 
 def mapVal (π : BlockPerm) : Val → Val
-  | .ptr b o => .ptr (π b) o
+  | .ptr b o origin => .ptr (π b) o origin
   | v => v
 
 @[simp] theorem mapVal_id (v : Val) : mapVal .id v = v := by cases v <;> rfl
 
 def mapByte (π : BlockPerm) : MemByte → MemByte
-  | .ptrFrag b o i => .ptrFrag (π b) o i
+  | .ptrFrag b o i origin => .ptrFrag (π b) o i origin
   | mb => mb
 
 @[simp] theorem mapByte_id (mb : MemByte) : mapByte .id mb = mb := by cases mb <;> rfl
@@ -139,7 +139,7 @@ def mapModSet (π : BlockPerm) (ms : ModSet) : ModSet :=
 
 def mapExprRes (π : BlockPerm) : ExprRes → ExprRes
   | .rval v ty => .rval (mapVal π v) ty
-  | .lval b o ty => .lval (π b) o ty
+  | .lval b o ty origin => .lval (π b) o ty origin
   | .structVal bs ty => .structVal (bs.map (mapByte π)) ty
 
 @[simp] theorem mapExprRes_id (rv : ExprRes) : mapExprRes .id rv = rv := by
@@ -199,11 +199,11 @@ def mapCont (π : BlockPerm) : Cont → Cont
 /-! ## 2. Block-Set Visibility Predicates (for Agreement Under `redirect`) -/
 
 def ValIn (P : BlockId → Prop) : Val → Prop
-  | .ptr b _ => P b
+  | .ptr b _ _ => P b
   | _ => True
 
 def ByteIn (P : BlockId → Prop) : MemByte → Prop
-  | .ptrFrag b _ _ => P b
+  | .ptrFrag b _ _ _ => P b
   | _ => True
 
 def BlockIn (P : BlockId → Prop) (blk : Block) : Prop :=
@@ -217,7 +217,7 @@ def ModSetIn (P : BlockId → Prop) (ms : ModSet) : Prop :=
 
 def ExprResIn (P : BlockId → Prop) : ExprRes → Prop
   | .rval v _ => ValIn P v
-  | .lval b _ _ => P b
+  | .lval b _ _ _ => P b
   | .structVal bs _ => ∀ mb ∈ bs, ByteIn P mb
 
 def ExprFrameIn (P : BlockId → Prop) : ExprFrame → Prop
@@ -751,39 +751,25 @@ theorem decodeInt_mapByte (π : BlockPerm) (k : IntKind) (bs : List MemByte) :
   simp [decodeInt_go_mapByte]
 
 def mapDecodedPtr (π : BlockPerm) : Mem.DecodedPtr → Mem.DecodedPtr
-  | .ptr b o => .ptr (π b) o
+  | .ptr b o origin => .ptr (π b) o origin
   | p => p
+
+@[simp] theorem encodeNull_mapByte (π : BlockPerm) :
+    Mem.encodeNull.map (mapByte π) = Mem.encodeNull := rfl
+
+@[simp] theorem encodePtr_mapByte (π : BlockPerm) (b : BlockId) (o : Int64)
+    (origin : Option PtrOrigin) :
+    (Mem.encodePtr b o origin).map (mapByte π) = Mem.encodePtr (π b) o origin := rfl
+
+@[simp] theorem encodeFnPtr_mapByte (π : BlockPerm) (s : String) :
+    (Mem.encodeFnPtr s).map (mapByte π) = Mem.encodeFnPtr s := rfl
 
 theorem decodePtr_mapByte (π : BlockPerm) (bs : List MemByte) :
     Mem.decodePtr (bs.map (mapByte π)) = (Mem.decodePtr bs).map (mapDecodedPtr π) := by
-  have hall0 : ∀ (ρ : BlockPerm) (xs : List MemByte),
-      (xs.map (mapByte ρ)).all (· == MemByte.byte 0) = xs.all (· == MemByte.byte 0) := by
-    intro ρ xs
-    induction xs with
-    | nil => rfl
-    | cons x tl ih =>
-      simp only [List.map_cons, List.all_cons, ih]
-      cases x <;> rfl
   have hfwd : ∀ (ρ : BlockPerm) (xs : List MemByte) (v : Mem.DecodedPtr),
       Mem.decodePtr xs = some v → Mem.decodePtr (xs.map (mapByte ρ)) = some (mapDecodedPtr ρ v) := by
     intro ρ xs v h
-    unfold Mem.decodePtr at h ⊢
-    rw [opt_guard_bind_eq_some] at h
-    obtain ⟨hlen, h⟩ := h
-    have hlen' : ((xs.map (mapByte ρ)).length == 8) = true := by rw [List.length_map]; exact hlen
-    rw [opt_guard_true hlen', opt_bind_some, hall0]
-    by_cases hz : xs.all (· == MemByte.byte 0) = true
-    · simp only [hz, ↓reduceIte, pure, Option.some.injEq] at h ⊢; subst h; rfl
-    · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h ⊢
-      split at h
-      · rw [opt_guard_bind_eq_some] at h; obtain ⟨hg, h⟩ := h
-        cases h
-        simp only [List.map_cons, List.map_nil, mapByte, BlockPerm.beq_eq, opt_guard_true hg,
-          opt_bind_some]; rfl
-      · rw [opt_guard_bind_eq_some] at h; obtain ⟨hg, h⟩ := h
-        cases h
-        simp only [List.map_cons, List.map_nil, mapByte, opt_guard_true hg, opt_bind_some]; rfl
-      · cases h
+    cases v <;> rw [← encode_of_decodePtr h] <;> simp [mapDecodedPtr]
   have hinv_list : ∀ (ρ : BlockPerm) (xs : List MemByte),
       (xs.map (mapByte ρ)).map (mapByte ⟨ρ.invFun, ρ.toFun, ρ.right_inv, ρ.left_inv⟩) = xs := by
     intro ρ xs
@@ -806,15 +792,6 @@ theorem decodePtr_mapByte (π : BlockPerm) (bs : List MemByte) :
 @[simp] theorem encodeInt_mapByte (π : BlockPerm) (k : IntKind) (v : BitVec k.bits) :
     (Mem.encodeInt k v).map (mapByte π) = Mem.encodeInt k v := by
   simp [Mem.encodeInt, List.map_map, Function.comp_def, mapByte]
-
-@[simp] theorem encodeNull_mapByte (π : BlockPerm) :
-    Mem.encodeNull.map (mapByte π) = Mem.encodeNull := rfl
-
-@[simp] theorem encodePtr_mapByte (π : BlockPerm) (b : BlockId) (o : Int64) :
-    (Mem.encodePtr b o).map (mapByte π) = Mem.encodePtr (π b) o := rfl
-
-@[simp] theorem encodeFnPtr_mapByte (π : BlockPerm) (s : String) :
-    (Mem.encodeFnPtr s).map (mapByte π) = Mem.encodeFnPtr s := rfl
 
 theorem conflicts_mapModSet (π : BlockPerm) (ms : ModSet) (b : BlockId) (o : Int64) (n : Nat) :
     (mapModSet π ms).conflicts (π b) o n = ms.conflicts b o n := by
@@ -1302,10 +1279,9 @@ theorem MemSim.evalPtrDiff {π : BlockPerm} {hidden : BlockId → Prop} {ms mr :
           · cases h
         · cases h; rfl
       obtain ⟨_, hrb⟩ := hsim.blocks_some hb
-      have h12' : (π b1 == π b2) = true := by rw [BlockPerm.beq_eq]; exact h12
       rw [hmv]
-      simp only [mapVal]
-      rw [opt_guard_true h12', opt_bind_some, hrb, opt_bind_some]
+      simp only [mapVal, BlockPerm.beq_eq]
+      rw [opt_guard_true h12, opt_bind_some, hrb, opt_bind_some]
       rw [opt_guard_bind_eq_some]; refine ⟨hg1, ?_⟩
       rw [opt_guard_bind_eq_some]; exact ⟨hg2, h⟩
     | _ => cases h
@@ -1464,6 +1440,27 @@ theorem MemSim.readPlace {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : M
       simp only [Option.map_eq_some_iff] at h ⊢
       obtain ⟨v, hv, rfl⟩ := h
       exact ⟨mapVal π v, hsim.readVal hv, rfl⟩
+
+theorem MemSim.readSelection {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}
+    (hsim : MemSim π hidden ms mr) {tags : TypeEnv} {mods : ModSet} {w : Want} {fs : List ExprFrame}
+    {b : BlockId} {off : Int64} {ty : CTy} {parent : Option PtrOrigin} {field : Option String} {res : ExprRes}
+    (h : Sem.readSelection tags ms mods w fs b off ty parent field = some res) :
+    Sem.readSelection tags mr (mapModSet π mods) w (fs.map (mapExprFrame π)) (π b) off ty parent field =
+      some (mapExprRes π res) := by
+  unfold Sem.readSelection at h ⊢
+  rw [subscriptAddress_map, opt_bind_eq_some] at ⊢
+  rw [opt_bind_eq_some] at h
+  obtain ⟨origin, ho, h⟩ := h
+  refine ⟨origin, selectionOrigin_of_block_sizes (fun blk hb => ⟨mapBlock π blk, (hsim.blocks_some hb).2, rfl⟩) ho, ?_⟩
+  split at h <;> rename_i hw
+  · rw [ite_eq_left hw]
+    cases h; rfl
+  · rw [ite_eq_right hw]
+    split at h <;> rename_i ht
+    · rw [ite_eq_left ht]
+      cases h; rfl
+    · rw [ite_eq_right ht]
+      exact hsim.readPlace h
 
 theorem MemSim.writePlace {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr : Mem}
     (hsim : MemSim π hidden ms mr) {tags : TypeEnv} {b : BlockId} {off : Int64} {ty : CTy}
@@ -1829,7 +1826,7 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
             simp only [mapVal] at h ⊢
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h
             cases h
-            exact ⟨mr, by rw [hsim.readPlace hr, opt_bind_some]; rfl, hsim, fun _ _ => rfl, rfl⟩
+            exact ⟨mr, by rw [hsim.readSelection hr, opt_bind_some]; rfl, hsim, fun _ _ => rfl, rfl⟩
           | _ => simp at h
         | fnPtr rt ps va =>
           simp only [hu] at h ⊢
@@ -1853,15 +1850,15 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
           rw [opt_bind_eq_some] at h; obtain ⟨⟨ik, iv⟩, hv, h⟩ := h
           rw [opt_bind_eq_some] at h; obtain ⟨pv, ha, h⟩ := h
           cases pv with
-          | ptr b o =>
+          | ptr b o origin =>
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h
             cases h
             refine ⟨mr, ?_, hsim, fun _ _ => rfl, rfl⟩
             have ha' := hsim.evalSubscript ha
-            rw [show mapVal π (Val.ptr b o) = Val.ptr (π b) o from rfl] at ha'
+            rw [show mapVal π (Val.ptr b o origin) = Val.ptr (π b) o origin from rfl] at ha'
             rw [hv, opt_bind_some]; dsimp only
             rw [subscriptAddress_map, ha', opt_bind_some]; dsimp only
-            rw [hsim.readPlace hr, opt_bind_some]; rfl
+            rw [hsim.readSelection hr, opt_bind_some]; rfl
           | _ => simp at h
         | _ => simp [hu] at h
       | memberF w fld =>
@@ -1871,7 +1868,7 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
         rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h
         cases h
         refine ⟨mr, ?_, hsim, fun _ _ => rfl, rfl⟩
-        rw [hfl, opt_bind_some, hsim.readPlace hr, opt_bind_some]; rfl
+        rw [hfl, opt_bind_some, hsim.readSelection hr, opt_bind_some]; rfl
       | arrowF w fld =>
         cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
         rename_i p pty
@@ -1882,11 +1879,13 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
           cases p with
           | ptr pb poff =>
             simp only [mapVal] at h ⊢
+            rw [opt_guard_bind_eq_some] at h; obtain ⟨hcover, h⟩ := h
+            rw [opt_guard_true hcover, opt_bind_some]
             rw [opt_bind_eq_some] at h; obtain ⟨⟨foff, fty⟩, hfl, h⟩ := h
             rw [opt_bind_eq_some] at h; obtain ⟨res, hr, h⟩ := h
             cases h
             refine ⟨mr, ?_, hsim, fun _ _ => rfl, rfl⟩
-            rw [hfl, opt_bind_some, hsim.readPlace hr, opt_bind_some]; rfl
+            rw [hfl, opt_bind_some, hsim.readSelection hr, opt_bind_some]; rfl
           | _ => simp at h
         | _ => simp [hu] at h
       | assignLhsF op rhs =>
@@ -1926,7 +1925,7 @@ theorem MemSim.stepExprPure {π : BlockPerm} {hidden : BlockId → Prop} {ms ms'
             | _ => simp at h
       | incDecF op =>
         cases rv <;> unfold Sem.stepExprPure at h ⊢ <;> try (cases h; done)
-        rename_i b off lty
+        rename_i b off lty origin
         simp only [mapExprState, mapExprRes, mapExprFrame, List.map_cons] at h ⊢
         rw [opt_guard_bind_eq_some] at h; obtain ⟨hc, h⟩ := h
         rw [conflicts_mapModSet, opt_guard_true hc, opt_bind_some]
@@ -2462,10 +2461,10 @@ theorem stepDet_sim {prog : Prog} {cfg : PointerConfig}
             cases rv with
             | rval v pty =>
               cases v with
-              | ptr b off =>
+              | ptr b off origin =>
                 unfold stepDet at hd; dsimp only at hd
                 cases hp : Sem.stepExprPure prog cfg env ms mods
-                    (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) with
+                    (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) with
                 | none =>
                   rw [hp] at hd; simp [undefUIntDeref?, hnoUndef] at hd
                 | some pr =>

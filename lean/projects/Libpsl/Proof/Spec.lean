@@ -40,7 +40,7 @@ theorem evalPtrAdd_byte {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : Bl
     simp only [Bool.and_eq_true, beq_iff_eq] at h0
     rw [h0.1, Int.add_zero, Int64.ofInt_toInt]
   · simp only [h0, Bool.false_eq_true, ↓reduceIte, hb, hsz', Int.mul_one, bind, Option.bind]
-    simp only [hlo, hhi, decide_true, Bool.and_self, guard, ↓reduceIte, pure, Pure.pure]
+    simp [hlo, hhi, PtrOrigin.covers]
 
 theorem sizeofTy_const_byte (tags : TypeEnv) (k : IntKind) (hk : k.bytes = 1) :
     sizeofTy tags (CTy.int k).const_ = 1 := by
@@ -75,10 +75,10 @@ def Region (m : Mem) (b : BlockId) (o0 : Int64) (len : Nat) : Prop :=
     ∀ i < len, ∃ u, blk.bytes (o0.toInt.toNat + i) = .byte u
 
 theorem Region.of_readable {m : Mem} {p : Val} {len : Nat} (h : Readable m p len) :
-    ∃ b o0, p = .ptr b o0 ∧ Region m b o0 len := by
-  obtain ⟨b, o0, blk, rfl, hb, hin, hby⟩ := h
+    ∃ b o0 origin, p = .ptr b o0 origin ∧ PtrOrigin.covers origin o0.toInt len = true ∧ Region m b o0 len := by
+  obtain ⟨b, o0, blk, origin, rfl, hb, hin, hbound, hby⟩ := h
   rw [inBounds_iff] at hin
-  exact ⟨b, o0, rfl, blk, hb, hin.1, by omega, hby⟩
+  exact ⟨b, o0, origin, rfl, hbound, blk, hb, hin.1, by omega, hby⟩
 
 theorem Region.of_blocks_eq {m m' : Mem} {b : BlockId} {o0 : Int64} {len : Nat}
     (heq : m'.blocks b = m.blocks b) (h : Region m b o0 len) : Region m' b o0 len := by

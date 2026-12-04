@@ -233,9 +233,23 @@ private def specGetHeadOpt : PCMFnSpec where
   pre := fun g args =>
     ⌜args = [g.1]⌝ ∗
     OptStruct g.1 (fun b o => PointsTo testProg.tags b (o + 0) g.2.1 (.ptr .void) g.2.2)
+      (sizeofTy testProg.tags (.structTy "complex_s"))
   post := fun g _ rv =>
     ⌜PCMRetCanon (.ptr .void) rv⌝ ∗
     OptStruct g.1 (fun b o => PointsTo testProg.tags b (o + 0) g.2.1 (.ptr .void) g.2.2)
+      (sizeofTy testProg.tags (.structTy "complex_s"))
+
+private theorem complex_head_covered {origin start}
+    (hc : PtrOrigin.covers origin start (sizeofTy testProg.tags (.structTy "complex_s")) = true) :
+    PtrOrigin.covers origin start (sizeofTy testProg.tags (.ptr .void)) = true := by
+  cases origin <;> simp [PtrOrigin.covers, layoutComplex_sizeof] at hc ⊢
+  omega
+
+private theorem complex_const_covered {origin start}
+    (hc : PtrOrigin.covers origin start (sizeofTy testProg.tags (.structTy "complex_s")) = true) :
+    PtrOrigin.covers origin start (sizeofTy testProg.tags (.const_ (.structTy "complex_s"))) = true := by
+  rw [← C99.Proof.sizeofTy_unqual]
+  exact hc
 
 private theorem valid_getHeadOpt (cfg : PointerConfig) (ext : ExtHandler) (n : Nat) :
     PCMFnValid testProg cfg ext n "get_head_opt" specGetHeadOpt := by
@@ -248,9 +262,11 @@ private theorem valid_getHeadOpt (cfg : PointerConfig) (ext : ExtHandler) (n : N
   injection heq.symm with harg; subst harg
   pcm_steps
   -- non-null branch: unpack `OptStruct` at arbitrary offset `o`
-  obtain ⟨o, rfl, ho, _hSt⟩ := PCMSt.elim_optStruct_ptr (_hSt.conseq (by pcm_frame))
+  obtain ⟨o, rfl, ho, hcover, _hSt⟩ := PCMSt.elim_optStruct_ptr_origin (_hSt.conseq (by pcm_frame))
+  have hhead := complex_head_covered hcover
+  have hstruct := complex_const_covered hcover
   pcm_steps
-  exact OptStruct.intro_ptr (body := fun b o => PointsTo testProg.tags b (o + 0) q (.ptr .void) hv) ho
+  exact OptStruct.intro_ptr (body := fun b o => PointsTo testProg.tags b (o + 0) q (.ptr .void) hv) ho hcover
 
 /-! ### Test 5: Multi-field struct initializer at arbitrary offset `o`! -/
 

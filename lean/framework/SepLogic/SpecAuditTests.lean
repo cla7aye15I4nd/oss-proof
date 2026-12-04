@@ -92,10 +92,21 @@ theorem test_same_alloc_read_write_and_mutate
     hs.conseq (psep_comm _ _).mp
   have hwriteSpec : C99.Spec.Writable m (.ptr b (Int64.ofInt 16)) 32 :=
     WriteBuf_to_Writable hsComm (by decide)
-  obtain ⟨b', off', m', hpEq, hwb, hs'⟩ := WriteBuf_writeBytes hsComm (by decide) hlen'
+  obtain ⟨b', off', m', _, hpEq, hwb, hs'⟩ := WriteBuf_writeBytes hsComm (by decide) hlen'
   injection hpEq with hb' hoff'
   subst hb'; subst hoff'
   exact ⟨hread, hwriteSpec, m', hwb, hs'.conseq (psep_comm _ _).mp⟩
+
+/-- The byte at offset four belongs to this one-byte member. The byte at offset five does not. -/
+theorem memberByteScope (b : BlockId) (q : Frac) :
+    (PointsToRaw b 4 q [.byte 7] ⊢ ReadBuf (.ptr b 4 (some ⟨4, 5, []⟩)) 1 q [.byte 7]) ∧
+    (∀ h, ¬ WriteBuf (.ptr b 5 (some ⟨4, 5, []⟩)) 1 h) := by
+  constructor
+  · exact ReadBuf_of_ptr_origin (off := 4) (by decide) (by decide)
+  · rintro h (⟨hz, _⟩ | ⟨_, _, _, _, _, heq, hcover, _⟩)
+    · omega
+    · cases heq
+      contradiction
 
 /-- Clean PCM-atom handle invariant for a struct embedded at arbitrary non-zero offset `off`
 (e.g. offset `120` inside a larger caller struct). -/
@@ -371,6 +382,12 @@ def customUnrecognizedPredSpec : PCMFnSpec where
   post := fun _ _ rv => ⌜RetCanon (.int .i32) rv⌝
 
 #audit_spec_expect genSpecsNarrowPtr0Buf .tier2_Flagged
+  exact [.M3_WholeBlockOrZeroOffset, .M4_MissingNullWhenZeroLen]
+
+def narrowMemberPtr0Buf : C99.Logic.FnSpec := { genSpecsNarrowPtr0Buf with
+  pre := fun g args => hpure (args = [.ptr g.1 0 (some ⟨0, 4, []⟩), .int .u64 g.2]) }
+
+#audit_spec_expect narrowMemberPtr0Buf .tier2_Flagged
   exact [.M3_WholeBlockOrZeroOffset, .M4_MissingNullWhenZeroLen]
 
 #audit_spec_expect genSpecsWeakPtrRetFnSpec .tier2_Flagged

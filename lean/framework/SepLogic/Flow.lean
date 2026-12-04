@@ -70,8 +70,8 @@ theorem St.flat_head {m : Mem} {as rest : List HProp} {F : PMem}
   obtain ⟨h, hl, hH⟩ := hS
   exact ⟨h, sepList_append.mpr hl, hH⟩
 
-theorem castVal_ptr_ptr {m : Mem} {ty el : CTy} {b : BlockId} {o : Int64}
-    (hty : ty.unqual = .ptr el) : castVal m ty (.ptr b o) = some (.ptr b o) := by
+theorem castVal_ptr_ptr {m : Mem} {ty el : CTy} {b : BlockId} {o : Int64} {origin : Option PtrOrigin}
+    (hty : ty.unqual = .ptr el) : castVal m ty (.ptr b o origin) = some (.ptr b o origin) := by
   unfold castVal
   simp [hty, CTy.isVoid, CTy.intKind?, CTy.unqual]
 
@@ -83,7 +83,7 @@ theorem castVal_ptr_null {m : Mem} {ty el : CTy}
 /-- A canonical pointer value passes through a cast to a pointer type unchanged. -/
 theorem castVal_ptr_canon {m : Mem} {ty el : CTy} {v : Val}
     (hty : ty.unqual = .ptr el) (hc : Canon .ptr v) : castVal m ty v = some v := by
-  rcases hc.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hc.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact castVal_ptr_null hty
   · exact castVal_ptr_ptr hty
 

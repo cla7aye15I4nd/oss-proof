@@ -1504,15 +1504,13 @@ theorem inflateCopy_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           have hv : fms.variadic = false := rfl
           rw [hp, hv]; simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits]; try decide
         erw [hco_ms]; dsimp only
-        refine ⟨⟨cBid, 0, 0, 8328, rfl, validWritableRange_iff.mpr ⟨cBlk0, hc_some, hc_p, by
+        refine ⟨⟨cBid, 0, 0, 8328, none, rfl, validWritableRange_iff.mpr ⟨cBlk0, hc_some, hc_p, by
           have h1 : (0 : Int64).toInt = 0 := by decide
           have h2 : (0 : Int64).toInt.toNat + (8328 : BitVec 64).toNat = 8328 := by decide
           rw [inBounds_iff, h2, h1]; exact ⟨by omega, hc_sz8328⟩⟩⟩, ?_⟩
-        rintro rv_ms m_ms os_ms ⟨bd_ms, od_ms, c_ms, n_ms, hargs_ms, _, hos_ms, hnext_ms, hoth_ms, hwr_ms⟩
+        intro rv_ms m_ms os_ms hpo_ms
+        obtain ⟨_, hos_ms, hnext_ms, hoth_ms, hwr_ms⟩ := MemsetPost.ptr_args hpo_ms
         subst os_ms
-        injection hargs_ms with ha1 ha23; injection ha1 with hbd hod; subst hbd hod
-        injection ha23 with ha2 ha3; injection ha2 with _ hc; subst hc
-        injection ha3 with ha3'; injection ha3' with _ hn; subst hn
         obtain ⟨cBlk1, hc_ms, hwa_ms⟩ := hwr_ms cBlk0 hc_some
         have hms_oth_m1 : ∀ x, x ≠ cBid → m_ms.blocks x = m1.blocks x := fun x hx => (hoth_ms x hx).trans (hoth_c x hx)
         have hle_m_ms : m.nextBlock ≤ m_ms.nextBlock :=

@@ -190,7 +190,7 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     (rv : ExprRes) (f : ExprFrame) (rest : List ExprFrame)
     (h1 : ∀ sym fnTy, ¬ (f = .callFnF [] ∧ rv = .rval (.fnPtr sym) fnTy))
     (h2 : ∀ sym fnTy done v ty, ¬ (f = .callArgF sym fnTy done [] ∧ rv = .rval v ty))
-    (h3 : ∀ b off pty, ¬ (f = .derefF .rval ∧ rv = .rval (.ptr b off) pty))
+    (h3 : ∀ b off origin pty, ¬ (f = .derefF .rval ∧ rv = .rval (.ptr b off origin) pty))
     (ctx : ExprCtx) (mods : ModSet) (env : Env) (blks : List BlockId)
     (m : Mem) (os : OSState) (k : Cont) :
     stepDet prog cfg (.running (.expr (.ret rv (f :: rest)) ctx mods) env blks m os k) =
@@ -216,7 +216,7 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     | derefF w =>
       cases w with
       | lval => cases v <;> rfl
-      | rval => cases v <;> first | exact False.elim (h3 _ _ _ ⟨rfl, rfl⟩) | rfl
+      | rval => cases v <;> first | exact False.elim (h3 _ _ _ _ ⟨rfl, rfl⟩) | rfl
     | _ => cases v <;> rfl
 
 theorem stepDet_exprPure {prog : Prog} {cfg : PointerConfig}
@@ -235,13 +235,13 @@ theorem stepDet_exprPure {prog : Prog} {cfg : PointerConfig}
     cases fs with
     | nil => rw [stepExprPure_ret_nil] at h; cases h
     | cons f rest =>
-      by_cases hderef : ∃ b off pty, f = .derefF .rval ∧ rv = .rval (.ptr b off) pty
-      · rcases hderef with ⟨b, off, pty, rfl, rfl⟩
+      by_cases hderef : ∃ b off origin pty, f = .derefF .rval ∧ rv = .rval (.ptr b off origin) pty
+      · rcases hderef with ⟨b, off, origin, pty, rfl, rfl⟩
         dsimp only [stepDet]; rw [h]
       · rw [stepDet_ret_cons_other _ _ rv f rest
           (fun sym fnTy ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
           (fun sym fnTy done v ty ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
-          (fun b off pty hc => hderef ⟨b, off, pty, hc⟩), h]
+          (fun b off origin pty hc => hderef ⟨b, off, origin, pty, hc⟩), h]
         rfl
 
 theorem WPTerm.of_exprPure {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -816,6 +816,32 @@ theorem writeVal_fresh_int {tags : TypeEnv} {m : Mem} {ty : CTy} {k : IntKind}
     refine ⟨Int.le_refl _, ?_⟩
     simpa [Int64.toInt_zero] using hszk
 
+theorem writeVal_fresh_ptr_with_origin {tags : TypeEnv} {m : Mem} {ty el : CTy}
+    {ba : UInt64} {v : Val}
+    (hptr : ty.unqual = .ptr el)
+    (hsz : max 1 (sizeofTy tags ty) < ptrDiffLimit)
+    (hal : 0 < max 1 (alignofTy tags ty))
+    (hba : ba.toNat % max 1 (alignofTy tags ty) = 0)
+    (hv : v = .null ∨ ∃ pb poff origin, v = .ptr pb poff origin) :
+    ∃ m', writeVal
+      (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
+        .rw .stack ba (fun _ => .undef) hsz hal hba).2
+      m.nextBlock 0 ty.stripConst v = some m' := by
+  have hsz_eq : sizeofTy tags ty = 8 := by rw [← sizeofTy_unqual, hptr]; simp
+  have hal_eq : alignofTy tags ty = 8 := by rw [← alignofTy_unqual, hptr]; simp
+  have hblk : (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
+      .rw .stack ba (fun _ => .undef) hsz hal hba).2.blocks m.nextBlock =
+      some ⟨max 1 (sizeofTy tags ty), max 1 (alignofTy tags ty), .rw, .stack, ba,
+        (fun _ => .undef), hsz, hal, hba⟩ := alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
+  refine writeVal_ptr_some_with_origin (stripConst_isConst ty) (by rw [stripConst_unqual, hptr]) hblk rfl ?_ ?_ hv
+  · rw [isAligned_iff]
+    refine ⟨Int.le_refl _, by decide, ?_⟩
+    rw [Int64.toInt_zero, Int.toNat_zero, Nat.add_zero]
+    simpa [hal_eq] using hba
+  · rw [inBounds_iff]
+    refine ⟨Int.le_refl _, ?_⟩
+    simp [Int64.toInt_zero, hsz_eq]
+
 theorem writeVal_fresh_ptr {tags : TypeEnv} {m : Mem} {ty el : CTy}
     {ba : UInt64} {v : Val}
     (hptr : ty.unqual = .ptr el)
@@ -827,20 +853,8 @@ theorem writeVal_fresh_ptr {tags : TypeEnv} {m : Mem} {ty el : CTy}
       (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
         .rw .stack ba (fun _ => .undef) hsz hal hba).2
       m.nextBlock 0 ty.stripConst v = some m' := by
-  have hsz_eq : sizeofTy tags ty = 8 := by rw [← sizeofTy_unqual, hptr]; simp
-  have hal_eq : alignofTy tags ty = 8 := by rw [← alignofTy_unqual, hptr]; simp
-  have hblk : (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
-      .rw .stack ba (fun _ => .undef) hsz hal hba).2.blocks m.nextBlock =
-      some ⟨max 1 (sizeofTy tags ty), max 1 (alignofTy tags ty), .rw, .stack, ba,
-        (fun _ => .undef), hsz, hal, hba⟩ := alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
-  refine writeVal_ptr_some (stripConst_isConst ty) (by rw [stripConst_unqual, hptr]) hblk rfl ?_ ?_ hv
-  · rw [isAligned_iff]
-    refine ⟨Int.le_refl _, by decide, ?_⟩
-    rw [Int64.toInt_zero, Int.toNat_zero, Nat.add_zero]
-    simpa [hal_eq] using hba
-  · rw [inBounds_iff]
-    refine ⟨Int.le_refl _, ?_⟩
-    simp [Int64.toInt_zero, hsz_eq]
+  exact writeVal_fresh_ptr_with_origin hptr hsz hal hba
+    (hv.imp_right fun ⟨pb, poff, h⟩ => ⟨pb, poff, none, h⟩)
 
 /-! ## Context Bisimulation (`whileCond` vs `forCond`) -/
 
@@ -1435,9 +1449,9 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
             ⟨sym, fnTy, done ++ [(v, ty)], rest, ctx1, ctx2, env, blks, m, os, k1, k2, ?_, ?_, hctx, hk⟩
           · cases v <;> rfl
           · cases v <;> rfl
-        · by_cases hderef : ∃ b off pty, f = .derefF .rval ∧ rv = .rval (.ptr b off) pty
-          · rcases hderef with ⟨b, off, pty, rfl, rfl⟩
-            cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) with
+        · by_cases hderef : ∃ b off origin pty, f = .derefF .rval ∧ rv = .rval (.ptr b off origin) pty
+          · rcases hderef with ⟨b, off, origin, pty, rfl, rfl⟩
+            cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: rest)) with
             | some p =>
               rcases p with ⟨es', m', mods'⟩
               refine Or.inr <| Or.inl ⟨.running (.expr es' ctx1 mods') env blks m' os k1,
@@ -1447,7 +1461,7 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
               · exact .expr_same hk
               · exact .expr_swap hk
             | none =>
-              cases hu : undefUIntDeref? cfg prog.tags m mods b off pty with
+              cases hu : undefUIntDeref? cfg prog.tags m mods b off pty origin with
               | none =>
                 exact Or.inl ⟨by dsimp only [stepDet]; simp [hsp, hu], by dsimp only [stepDet]; simp [hsp, hu]⟩
               | some pair =>
@@ -1458,11 +1472,11 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
                 (stepDet_ret_cons_other _ _ rv f rest
                   (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
                   (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩)
-                  (fun b off pty hc => hderef ⟨b, off, pty, hc⟩) _ _ _ _ _ _ _)
+                  (fun b off origin pty hc => hderef ⟨b, off, origin, pty, hc⟩) _ _ _ _ _ _ _)
                 (stepDet_ret_cons_other _ _ rv f rest
                   (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
                   (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩)
-                  (fun b off pty hc => hderef ⟨b, off, pty, hc⟩) _ _ _ _ _ _ _) with h | h
+                  (fun b off origin pty hc => hderef ⟨b, off, origin, pty, hc⟩) _ _ _ _ _ _ _) with h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
 

@@ -265,7 +265,7 @@ private theorem stepExprPure_preserves_globalAt {prog : Prog} {cfg : PointerConf
   · split at h
     · split at h
       · simp only [bind, Option.bind_eq_some_iff, pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
-        rcases h with ⟨_, _, _, _, _, rfl, _⟩; exact hg
+        rcases h with ⟨_, _, _, _, _, _, _, rfl, _⟩; exact hg
       · cases h
     · cases h
   · dsimp only at h
@@ -423,7 +423,7 @@ private theorem stepDet_preserves_os_globalAt {prog : Prog} {cfg : PointerConfig
               simp only [Option.map_eq_some_iff] at hd
               rcases hd with ⟨⟨_, m', _⟩, hp, rfl⟩
               intro o' m'' h; cases h; exact ⟨hos0, stepExprPure_preserves_globalAt hgl0 hp⟩)
-            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _) ty) (.derefF .rval :: rest)) with
+            cases hp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr _ _ _) ty) (.derefF .rval :: rest)) with
             | some res =>
               rcases res with ⟨_, m', _⟩; rw [hp, Option.some.injEq] at hd; subst hd
               intro o' m'' h; cases h; exact ⟨hos0, stepExprPure_preserves_globalAt hgl0 hp⟩
@@ -2113,33 +2113,43 @@ theorem queryCtxOk_of_contextValid {gb sb lb : Nat → UInt64} {eb : UInt64}
       exact ⟨rfl, .inr ⟨vals, hobj, ⟨xns, by simp [vals]⟩, ⟨xne, by simp [vals]⟩,
         ⟨xnw, by simp [vals]⟩, .inl ⟨db, dszV, by simp [vals], by simp [vals], hdFarr⟩⟩⟩
 
-/-- Convert any `C99.Spec.CString` on a non-null pointer (at any offset `off`) into `PslCStr` in `F`. -/
-theorem pslCStr_of_cString {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
-    (hF : ∀ blk, m.blocks b = some blk → F b = some blk)
-    (hcs : C99.Spec.CString m (.ptr b off)) :
-    ∃ n, Libpsl.PslSafety.PslCStr tags F b (.int .i8) off.toInt n := by
-  obtain ⟨b', off', n, hptr, hlen⟩ := hcs
+/-- A C string's entire byte interval, including its terminator, lies in its pointer's origin. -/
+theorem pslCStr_of_cString_origin {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
+    {origin : Option PtrOrigin} (hF : ∀ blk, m.blocks b = some blk → F b = some blk)
+    (hcs : C99.Spec.CString m (.ptr b off origin)) :
+    ∃ n, Libpsl.PslSafety.PslCStr tags F b (.int .i8) off.toInt n ∧
+      PtrOrigin.covers origin off.toInt (n + 1) = true := by
+  obtain ⟨_, _, n, _, hptr, hlen, hbound⟩ := hcs
   cases hptr
   have ⟨blk, hb⟩ : ∃ blk, m.blocks b = some blk := by
     unfold Mem.strlenAt at hlen
     cases hmb : m.blocks b with
     | none => rw [hmb] at hlen; cases hlen
     | some blk => exact ⟨blk, rfl⟩
-  obtain ⟨n', hfstr, _⟩ := fstr_of_cString hb (hF blk hb) ⟨b, off, n, rfl, hlen⟩
-  exact ⟨n', ⟨hfstr⟩⟩
+  obtain ⟨h0, hsb⟩ := strBlk_of_strlenAt hb hlen
+  exact ⟨n, ⟨h0, blk, hF blk hb, hsb⟩, hbound⟩
+
+theorem pslCStr_of_cString {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
+    {origin : Option PtrOrigin} (hF : ∀ blk, m.blocks b = some blk → F b = some blk)
+    (hcs : C99.Spec.CString m (.ptr b off origin)) :
+    ∃ n, Libpsl.PslSafety.PslCStr tags F b (.int .i8) off.toInt n := by
+  obtain ⟨n, hstr, _⟩ := pslCStr_of_cString_origin (tags := tags) hF hcs
+  exact ⟨n, hstr⟩
 
 /-- Any suffix pointer returned by `psl_unregistrable_domain` / `psl_registrable_domain`
 is either `NULL` or a valid `CString` in BOTH pre-state `m` and post-state `m'`. -/
 private theorem cString_of_domain_ret {tags : TypeEnv} {m m' : Mem} {h' F : PMem}
-    {b : BlockId} {o : Int} {n : Nat} {rv : Val}
+    {b : BlockId} {o : Int} {n : Nat} {rv : Val} {origin : Option PtrOrigin}
     (hH0 : Holds m PMem.empty F) (hH' : Holds m' h' F)
     (hstr : Libpsl.PslSafety.PslCStr tags F b (.int .i8) o n)
-    (hrv : rv = .null ∨ ∃ j : Nat, rv = .ptr b (Int64.ofInt (o + j)) ∧ j ≤ n) :
+    (hrv : rv = .null ∨ ∃ j : Nat, rv = .ptr b (Int64.ofInt (o + j)) origin ∧ j ≤ n)
+    (hbound : PtrOrigin.covers origin o (n + 1) = true := by rfl) :
     (rv = .null ∨ C99.Spec.CString m rv) ∧ (rv = .null ∨ C99.Spec.CString m' rv) := by
   rcases hrv with rfl | ⟨j, rfl, hj⟩
   · exact ⟨.inl rfl, .inl rfl⟩
   · have htail : FStr F b (o + j) (n - j) := hstr.fstr.tail (by omega) (by omega)
-    exact ⟨.inr (cString_of_fstr hH0 htail), .inr (cString_of_fstr hH' htail)⟩
+    have htailBound := C99.Proof.covers_subrange hbound (k := j) (count := n - j + 1) (by omega)
+    exact ⟨.inr (cString_of_fstr hH0 htail origin htailBound), .inr (cString_of_fstr hH' htail origin htailBound)⟩
 
 /-! ## 5. Adequacy Theorems for All 5 Public Query APIs -/
 

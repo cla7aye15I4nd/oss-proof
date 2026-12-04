@@ -490,14 +490,10 @@ private theorem lmInit_clear_hash_vc {prog : Prog} {gEnv : Env} {m0 m m_cur : Me
     rw [hn_ms_toNat, validWritableRange_iff]
     refine ⟨hblk1, hmb_h1, hwa_h1.1.2.2.1.trans hhp0, inBounds_iff.mpr ⟨by decide, ?_⟩⟩
     rw [show (0 : Int64).toInt.toNat = 0 from rfl, Nat.zero_add, hwa_h1.1.1]; omega
-  refine ⟨⟨dw.headBid, 0, 0, BitVec.ofNat 64 (2 * (hsize - 1)), rfl, hwr_ms⟩, ?_⟩
+  refine ⟨⟨dw.headBid, 0, 0, BitVec.ofNat 64 (2 * (hsize - 1)), none, rfl, hwr_ms⟩, ?_⟩
   intro rv_ms m_h2 os_h2 hpo_ms
-  rcases hpo_ms with ⟨bd', od', c', n', hargs_ms, _, hos_ms, hnext2, hother2, hwr2⟩
+  obtain ⟨_, hos_ms, hnext2, hother2, hwr2⟩ := MemsetPost.ptr_args hpo_ms
   subst os_h2
-  injection hargs_ms with e0 t1; injection e0 with e_bd e_od
-  injection t1 with e1 t2; have e_c := eq_of_heq (Val.int.inj e1).2
-  injection t2 with e2 _; have e_n := eq_of_heq (Val.int.inj e2).2
-  subst bd' od' c' n'
   obtain ⟨hblk2, hmb_h2, hwa_h2⟩ := hwr2 hblk1 hmb_h1
   rw [hn_ms_toNat] at hwa_h2
   change BlockWrittenAt hblk1 hblk2 0 (List.replicate (2 * (hsize - 1)) (MemByte.byte 0)) at hwa_h2

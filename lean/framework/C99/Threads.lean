@@ -119,30 +119,30 @@ def extFootprint (m : Mem) (os : OSState) (sym : String) (args : List Val) : Acc
   match sym, args with
   | "malloc", [.int .u64 _] | "calloc", [.int .u64 _, .int .u64 _]
   | "free", [.null] | "realloc", [.null, _] => .empty
-  | "free", [.ptr b _] | "realloc", [.ptr b _, _] => .freeBlock b
-  | "memcpy", [.ptr bd od, .ptr bs os_, .int .u64 n]
-  | "memmove", [.ptr bd od, .ptr bs os_, .int .u64 n] => (readAt bs os_ n.toNat).union (writeAt bd od n.toNat)
-  | "memset", [.ptr bd od, _, .int .u64 n] => writeAt bd od n.toNat
-  | "memcmp", [.ptr b1 o1, .ptr b2 o2, .int .u64 n] => (readAt b1 o1 n.toNat).union (readAt b2 o2 n.toNat)
-  | "strlen", [.ptr b off] | "strchr", [.ptr b off, _] => readCStr m b off
-  | "strcmp", [.ptr b1 o1, .ptr b2 o2] | "strstr", [.ptr b1 o1, .ptr b2 o2] =>
+  | "free", [.ptr b _ _] | "realloc", [.ptr b _ _, _] => .freeBlock b
+  | "memcpy", [.ptr bd od _, .ptr bs os_ _, .int .u64 n]
+  | "memmove", [.ptr bd od _, .ptr bs os_ _, .int .u64 n] => (readAt bs os_ n.toNat).union (writeAt bd od n.toNat)
+  | "memset", [.ptr bd od _, _, .int .u64 n] => writeAt bd od n.toNat
+  | "memcmp", [.ptr b1 o1 _, .ptr b2 o2 _, .int .u64 n] => (readAt b1 o1 n.toNat).union (readAt b2 o2 n.toNat)
+  | "strlen", [.ptr b off _] | "strchr", [.ptr b off _, _] => readCStr m b off
+  | "strcmp", [.ptr b1 o1 _, .ptr b2 o2 _] | "strstr", [.ptr b1 o1 _, .ptr b2 o2 _] =>
     (readCStr m b1 o1).union (readCStr m b2 o2)
-  | "strncmp", [.ptr b1 o1, .ptr b2 o2, .int .u64 n] =>
+  | "strncmp", [.ptr b1 o1 _, .ptr b2 o2 _, .int .u64 n] =>
     (readCStrN m b1 o1 n.toNat).union (readCStrN m b2 o2 n.toNat)
-  | "strcpy", [.ptr bd od, .ptr bs os_] =>
+  | "strcpy", [.ptr bd od _, .ptr bs os_ _] =>
     match m.strlenAt bs os_ with
     | some len => (readAt bs os_ (len + 1)).union (writeAt bd od (len + 1)) | none => .empty
-  | "memchr", [.ptr b off, _, .int .u64 n] => readAt b off n.toNat
-  | "open", .ptr b off :: _ :: _ => (readCStr m b off).union errnoWr
+  | "memchr", [.ptr b off _, _, .int .u64 n] => readAt b off n.toNat
+  | "open", .ptr b off _ :: _ :: _ => (readCStr m b off).union errnoWr
   | "close", [_] | "fcntl", _ :: _ :: _ | "lseek", [_, _, _] | "lseek64", [_, _, _] => errnoWr
-  | "read", [_, .ptr b off, .int .u64 n] => (writeAt b off n.toNat).union errnoWr
-  | "write", [_, .ptr b off, .int .u64 n] => (readAt b off n.toNat).union errnoWr
+  | "read", [_, .ptr b off _, .int .u64 n] => (writeAt b off n.toNat).union errnoWr
+  | "write", [_, .ptr b off _, .int .u64 n] => (readAt b off n.toNat).union errnoWr
   | "strerror", [_] => match os.strerrorBlk with | some old => .freeBlock old | none => .empty
-  | "snprintf", buf :: .int .u64 sz :: .ptr bf of_ :: _
-  | "vsnprintf", buf :: .int .u64 sz :: .ptr bf of_ :: _ =>
+  | "snprintf", buf :: .int .u64 sz :: .ptr bf of_ _ :: _
+  | "vsnprintf", buf :: .int .u64 sz :: .ptr bf of_ _ :: _ =>
     let base := (readCStr m bf of_).union errnoWr
-    match buf with | .ptr bb ob => if sz.toNat > 0 then base.union (writeAt bb ob sz.toNat) else base | _ => base
-  | "stat64", [.ptr bp op, .ptr bs os_] => (readCStr m bp op).union ((writeAt bs os_ 144).union errnoWr)
+    match buf with | .ptr bb ob _ => if sz.toNat > 0 then base.union (writeAt bb ob sz.toNat) else base | _ => base
+  | "stat64", [.ptr bp op _, .ptr bs os_ _] => (readCStr m bp op).union ((writeAt bs os_ 144).union errnoWr)
   | _, _ => .all
 
 def callFnFootprint (p : Prog) (m : Mem) (os : OSState)
@@ -161,18 +161,18 @@ def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
   | .eval .rval (.vaStart ap _) _ | .eval .rval (.vaEnd ap) _ =>
     match env.lookup ap with
     | some (b, ty) => if ty.isVaList then writeAt b 0 (sizeofTy p.tags .vaList) else .empty | none => .empty
-  | .ret (.rval (.ptr b off) pty) (.derefF .rval :: _) =>
+  | .ret (.rval (.ptr b off _) pty) (.derefF .rval :: _) =>
     match pty.unqual with | .ptr el => readPlaceFp p.tags b off el | _ => .empty
   | .ret (.rval iv _) (.indexIdxF .rval ptrVal pty bound :: _) =>
     match pty.unqual, valAsInt? iv with
     | .ptr el, some (_, idx) =>
       match evalSubscript cfg p.tags m ptrVal el idx bound false with
-      | some (.ptr b off) => readPlaceFp p.tags b off el | _ => .empty
+      | some (.ptr b off _) => readPlaceFp p.tags b off el | _ => .empty
     | _, _ => .empty
-  | .ret (.lval b off ty) (.memberF .rval fld :: _) =>
+  | .ret (.lval b off ty _) (.memberF .rval fld :: _) =>
     match fieldLayout? p.tags ty fld with
     | some (foff, fty) => readPlaceFp p.tags b (Int64.ofInt (off.toInt + foff)) fty | none => .empty
-  | .ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: _) =>
+  | .ret (.rval (.ptr b off _) pty) (.arrowF .rval fld :: _) =>
     match pty.unqual with
     | .ptr sty => match fieldLayout? p.tags sty fld with
       | some (foff, fty) => readPlaceFp p.tags b (Int64.ofInt (off.toInt + foff)) fty | none => .empty
@@ -181,7 +181,7 @@ def stepExprFootprint (p : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) :
     let sz := sizeofTy p.tags lty
     if op != .eq then rwAt b off sz
     else match lty.unqual with | .bitField _ _ _ => rwAt b off sz | _ => writeAt b off sz
-  | .ret (.lval b off lty) (.incDecF _ :: _) => rwAt b off (sizeofTy p.tags lty)
+  | .ret (.lval b off lty _) (.incDecF _ :: _) => rwAt b off (sizeofTy p.tags lty)
   | _ => .empty
 
 /-- Access footprint of the next C small step from `s`. Fresh allocations (`strLit`,

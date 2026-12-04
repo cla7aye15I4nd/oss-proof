@@ -23,10 +23,20 @@ inductive Perm where
   | ro | rw
   deriving DecidableEq, Repr, Inhabited
 
+/-- Allocation-relative extent and member/row path of the array object a pointer traverses. -/
+structure PtrOrigin where
+  first : Int
+  past : Int
+  path : List (Int × Option String)
+  deriving DecidableEq, Repr, Inhabited
+
+def PtrOrigin.covers (origin : Option PtrOrigin) (offset : Int) (size : Nat) : Bool :=
+  origin.all fun o => o.first ≤ offset && offset + size ≤ o.past
+
 inductive MemByte where
   | undef
   | byte (b : UInt8)
-  | ptrFrag (b : BlockId) (off : Int64) (idx : Fin 8)
+  | ptrFrag (b : BlockId) (off : Int64) (idx : Fin 8) (origin : Option PtrOrigin := none)
   | fnFrag (sym : SymId) (idx : Fin 8)
   deriving DecidableEq, Repr, Inhabited
 
@@ -185,9 +195,9 @@ def decodeInt (k : IntKind) (bs : List MemByte) : Option (BitVec k.bits) := do
   let n ← go 0 0 bs
   return BitVec.ofNat k.bits n
 
-def encodePtr (b : BlockId) (off : Int64) : List MemByte :=
+def encodePtr (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) : List MemByte :=
   (List.range 8).map fun i =>
-    if h : i < 8 then MemByte.ptrFrag b off ⟨i, h⟩ else MemByte.undef
+    if h : i < 8 then MemByte.ptrFrag b off ⟨i, h⟩ origin else MemByte.undef
 
 def encodeFnPtr (sym : SymId) : List MemByte :=
   (List.range 8).map fun i =>
@@ -198,25 +208,15 @@ def encodeNull : List MemByte :=
 
 inductive DecodedPtr where
   | null
-  | ptr (b : BlockId) (off : Int64)
+  | ptr (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none)
   | fnPtr (sym : SymId)
   deriving DecidableEq, Repr, Inhabited
 
-def decodePtr (bs : List MemByte) : Option DecodedPtr := do
-  guard (bs.length == 8)
-  if bs.all (· == MemByte.byte 0) then
-    return .null
+def decodePtr (bs : List MemByte) : Option DecodedPtr :=
   match bs with
-  | [.ptrFrag b o ⟨0, _⟩, .ptrFrag b1 o1 ⟨1, _⟩, .ptrFrag b2 o2 ⟨2, _⟩, .ptrFrag b3 o3 ⟨3, _⟩,
-     .ptrFrag b4 o4 ⟨4, _⟩, .ptrFrag b5 o5 ⟨5, _⟩, .ptrFrag b6 o6 ⟨6, _⟩, .ptrFrag b7 o7 ⟨7, _⟩] =>
-    guard (b == b1 && b == b2 && b == b3 && b == b4 && b == b5 && b == b6 && b == b7 &&
-           o == o1 && o == o2 && o == o3 && o == o4 && o == o5 && o == o6 && o == o7)
-    return .ptr b o
-  | [.fnFrag s ⟨0, _⟩, .fnFrag s1 ⟨1, _⟩, .fnFrag s2 ⟨2, _⟩, .fnFrag s3 ⟨3, _⟩,
-     .fnFrag s4 ⟨4, _⟩, .fnFrag s5 ⟨5, _⟩, .fnFrag s6 ⟨6, _⟩, .fnFrag s7 ⟨7, _⟩] =>
-    guard (s == s1 && s == s2 && s == s3 && s == s4 && s == s5 && s == s6 && s == s7)
-    return .fnPtr s
-  | _ => none
+  | .ptrFrag b off _ origin :: _ => if bs == encodePtr b off origin then some (.ptr b off origin) else none
+  | .fnFrag sym _ :: _ => if bs == encodeFnPtr sym then some (.fnPtr sym) else none
+  | _ => if bs == encodeNull then some .null else none
 
 end Mem
 end Machine

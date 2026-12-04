@@ -838,9 +838,11 @@ theorem ArraySlice.subslice {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int6
 theorem ArraySlice.evalPtrAdd_nat {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {elemTy el : CTy} {count idx : Nat} {reqRW : Bool}
     (ha : ArraySlice tags m b off elemTy count reqRW)
-    (hel : el.unqual = elemTy.unqual) (hle : idx ≤ count) :
-    Sem.evalPtrAdd cfg tags m (.ptr b off) el idx =
-      some (.ptr b (Int64.ofInt (off.toInt + idx * sizeofTy tags elemTy))) := by
+    (hel : el.unqual = elemTy.unqual) (hle : idx ≤ count) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + idx * sizeofTy tags elemTy) 0 = true := by rfl) :
+    Sem.evalPtrAdd cfg tags m (.ptr b off origin) el idx =
+      some (.ptr b (Int64.ofInt (off.toInt + idx * sizeofTy tags elemTy)) origin) := by
   rcases ha.blkProps with ⟨blk, hb, _, hin, _⟩
   have hblk_in := inBounds_iff.mp hin
   have hsz_eq : sizeofTy tags el = sizeofTy tags elemTy := by
@@ -861,24 +863,28 @@ theorem ArraySlice.evalPtrAdd_nat {cfg : PointerConfig} {tags : TypeEnv} {m : Me
     simp only [hkz_f, Bool.false_eq_true, ↓reduceIte, hb, hmax, bind, Option.bind, guard, Pure.pure]
     have h0 : (0 : Int) ≤ off.toInt + (idx : Int) * (sizeofTy tags elemTy : Int) := by omega
     have h1 : off.toInt + (idx : Int) * (sizeofTy tags elemTy : Int) ≤ (blk.size : Int) := by omega
-    simp [h0, h1]
+    simp [h0, h1, hstart, hend]
 
 theorem ArraySlice.evalPtrAdd_int {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {elemTy el : CTy} {count : Nat} {idx : Int} {reqRW : Bool}
     (ha : ArraySlice tags m b off elemTy count reqRW)
-    (hel : el.unqual = elemTy.unqual) (h0 : 0 ≤ idx) (hle : idx ≤ count) :
-    Sem.evalPtrAdd cfg tags m (.ptr b off) el idx =
-      some (.ptr b (Int64.ofInt (off.toInt + idx * sizeofTy tags elemTy))) := by
+    (hel : el.unqual = elemTy.unqual) (h0 : 0 ≤ idx) (hle : idx ≤ count) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + idx * sizeofTy tags elemTy) 0 = true := by rfl) :
+    Sem.evalPtrAdd cfg tags m (.ptr b off origin) el idx =
+      some (.ptr b (Int64.ofInt (off.toInt + idx * sizeofTy tags elemTy)) origin) := by
   have hnat : (idx.toNat : Int) = idx := Int.toNat_of_nonneg h0
-  simpa [hnat] using ha.evalPtrAdd_nat (cfg := cfg) hel (idx := idx.toNat) (by omega)
+  simpa [hnat] using ha.evalPtrAdd_nat (cfg := cfg) hel (idx := idx.toNat) (by omega) origin hstart (by simpa only [hnat] using hend)
 
 theorem ArraySlice.evalPtrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {elemTy el : CTy} {count i j : Nat} {reqRW : Bool}
     (ha : ArraySlice tags m b off elemTy count reqRW)
-    (hel : el.unqual = elemTy.unqual) (hi : i ≤ count) (hj : j ≤ count) :
+    (hel : el.unqual = elemTy.unqual) (hi : i ≤ count) (hj : j ≤ count) (origin : Option PtrOrigin := none)
+    (hstart : PtrOrigin.covers origin (off.toInt + i * sizeofTy tags elemTy) 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + j * sizeofTy tags elemTy) 0 = true := by rfl) :
     Sem.evalPtrDiff cfg tags m
-        (.ptr b (Int64.ofInt (off.toInt + i * sizeofTy tags elemTy)))
-        (.ptr b (Int64.ofInt (off.toInt + j * sizeofTy tags elemTy))) el =
+        (.ptr b (Int64.ofInt (off.toInt + i * sizeofTy tags elemTy)) origin)
+        (.ptr b (Int64.ofInt (off.toInt + j * sizeofTy tags elemTy)) origin) el =
       some (.int .i64 (BitVec.ofInt IntKind.i64.bits ((i : Int) - (j : Int)))) := by
   rcases ha.blkProps with ⟨blk, hb, _, hin, _⟩
   have hblk_in := inBounds_iff.mp hin
@@ -910,7 +916,7 @@ theorem ArraySlice.evalPtrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
       ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
     omega
   unfold Sem.evalPtrDiff
-  simp only [beq_self_eq_true, guard_true, hb, bind, Option.bind, ho_i, ho_j, hmax]
+  simp only [beq_self_eq_true, ho_i, ho_j, hstart, hend, Bool.and_self, guard_true, hb, bind, Option.bind, hmax]
   have hb1 : (0 : Int) ≤ off.toInt + ↑i * ↑(sizeofTy tags elemTy) := by
     simp only [← Int.natCast_mul]; omega
   have hb2 : off.toInt + ↑i * ↑(sizeofTy tags elemTy) ≤ ↑blk.size := by
@@ -1186,13 +1192,59 @@ theorem StructAt.vc_compound_write_match
     rw [hwr, hsz_fd]
     exact hk m' hwr hs' hmut
 
+private theorem StructAt.selectionOrigin_field {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {fld : String}
+    {parent : Option PtrOrigin} (hs : StructAt tags m b off schema reqRW vals)
+    (hf : schema.field? fld = some fd) (hc : PtrOrigin.covers parent off.toInt schema.size = true) (w : Want) :
+    ∃ child, Sem.selectionOrigin tags m w false b (Int64.ofInt (off.toInt + fd.off)) fd.ty parent (some fld) =
+      some child := by
+  obtain ⟨hlo, blk, hb, hsize⟩ := hs.inBounds
+  have hmem := (StructSchema.field?_mem hf).1
+  have hfit := (hs.layoutOK.fieldMeta hmem).2.1
+  have hlen := (hs.layoutOK.fieldSizesAligns fd hmem).1
+  have hlt := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlt
+  have hoff : (Int64.ofInt (off.toInt + fd.off)).toInt = off.toInt + fd.off :=
+    int64_ofInt_toInt (by omega) (by omega)
+  cases parent with
+  | none =>
+    unfold Sem.selectionOrigin
+    cases hu : fd.ty.unqual <;> simp [PtrOrigin.covers, hb]
+    rename_i el n
+    cases n <;> simp
+  | some o =>
+    simp [PtrOrigin.covers] at hc
+    have hfirst : o.first ≤ off.toInt + fd.off := by omega
+    have hpast : off.toInt + fd.off + sizeofTy tags fd.ty ≤ o.past := by omega
+    unfold Sem.selectionOrigin
+    dsimp only
+    rw [hoff]
+    have hcancel : off.toInt + fd.off + sizeofTy tags fd.ty - (off.toInt + fd.off) =
+        (sizeofTy tags fd.ty : Int) := by omega
+    cases hu : fd.ty.unqual <;> simp [PtrOrigin.covers, hfirst, hpast, hcancel]
+    rename_i el n
+    cases n <;> simp [hb]
+    have hflex : off.toInt + fd.off + max (o.past - (off.toInt + fd.off)) 0 ≤ o.past := by omega
+    simp [hflex]
+
+theorem StructAt.vc_select_field {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {fld : String}
+    {parent : Option PtrOrigin} (hs : StructAt tags m b off schema reqRW vals)
+    (hf : schema.field? fld = some fd) (hc : PtrOrigin.covers parent off.toInt schema.size = true)
+    {w : Want} {K : Option PtrOrigin → Prop}
+    (hk : ∀ child, Sem.selectionOrigin tags m w false b (Int64.ofInt (off.toInt + fd.off)) fd.ty parent (some fld) =
+      some child → K child) :
+    vcSelect tags m w false b (Int64.ofInt (off.toInt + fd.off)) fd.ty parent (some fld) K := by
+  obtain ⟨child, hsel⟩ := hs.selectionOrigin_field hf hc w
+  simpa only [vcSelect, hsel] using hk child hsel
+
 theorem vcExprR_arrow_var_structAt
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {x fld : String} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {v : Val}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
     (hptr : pty.unqual = .ptr sty)
@@ -1203,7 +1255,8 @@ theorem vcExprR_arrow_var_structAt
     (hmh : ∀ p ∈ mh, p.1 ≠ b ∨ p.2.1.toInt + (p.2.2 : Int) ≤ (Int64.ofInt (off.toInt + fd.off)).toInt ∨
       (Int64.ofInt (off.toInt + fd.off)).toInt + (fd.sz : Int) ≤ p.2.1.toInt)
     (hv : vals fld = some v)
-    (hk : K v fd.ty.decay s mv mh) :
+    (hk : K v fd.ty.decay s mv mh)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.arrow (.var x) fld) K := by
   unfold vcExprR
   unfold vcExprR
@@ -1212,8 +1265,13 @@ theorem vcExprR_arrow_var_structAt
   dsimp only
   rw [decay_unqual_of_ptr hptr]
   dsimp only
+  refine ⟨hcover, ?_⟩
+  rw [← sizeofTy_unqual, hu, sizeofTy_unqual, hs.layoutOK.sizeEq] at hcover
   rw [hs.layoutOK.fieldLayout?_some hu hf]
-  exact hs.vc_read_match hf hnonAgg hmh hv hk
+  refine hs.vc_select_field hf hcover (fun child hsel => ?_)
+  have harray : fd.ty.isArray = false := by
+    cases ht : fd.ty.unqual <;> simp_all [CTy.isArray, isNonAggRvalTy]
+  exact hs.vc_read_match hf hnonAgg hmh hv (by simpa only [vcSelectedValue, harray, Bool.false_eq_true, ↓reduceIte] using hk)
 
 theorem vcExprR_arrow_var_arrayField
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -1221,7 +1279,7 @@ theorem vcExprR_arrow_var_arrayField
     {x fld : String} {b : BlockId} {off : Int64} {pty sty elemTy : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {cnt? : Option Nat}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
     (hptr : pty.unqual = .ptr sty)
@@ -1229,7 +1287,10 @@ theorem vcExprR_arrow_var_arrayField
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hf : schema.field? fld = some fd)
     (harr : fd.ty.unqual = .array elemTy cnt?)
-    (hk : K (.ptr b (Int64.ofInt (off.toInt + fd.off))) fd.ty.decay s mv mh) :
+    (hk : ∀ child, Sem.selectionOrigin prog.tags s.mem .rval false b (Int64.ofInt (off.toInt + fd.off))
+        fd.ty parent (some fld) = some child →
+      K (.ptr b (Int64.ofInt (off.toInt + fd.off)) child) fd.ty.decay s mv mh)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.arrow (.var x) fld) K := by
   unfold vcExprR
   unfold vcExprR
@@ -1238,11 +1299,13 @@ theorem vcExprR_arrow_var_arrayField
   dsimp only
   rw [decay_unqual_of_ptr hptr]
   dsimp only
+  refine ⟨hcover, ?_⟩
+  rw [← sizeofTy_unqual, hu, sizeofTy_unqual, hs.layoutOK.sizeEq] at hcover
   rw [hs.layoutOK.fieldLayout?_some hu hf]
-  dsimp only
+  refine hs.vc_select_field hf hcover (fun child hsel => ?_)
   unfold vcReadHeapPlace
   rw [harr]
-  exact hk
+  simpa only [vcSelectedValue, CTy.isArray, harr, ↓reduceIte] using hk child hsel
 
 theorem vcExprDiscard_assign_arrow_var_structAt
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -1250,7 +1313,7 @@ theorem vcExprDiscard_assign_arrow_var_structAt
     {x fld : String} {rhs : CExpr} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc}
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
     (hptr : pty.unqual = .ptr sty)
@@ -1260,17 +1323,21 @@ theorem vcExprDiscard_assign_arrow_var_structAt
     (hnotAgg : isAggTy fd.ty = false)
     (hrhs : vcExprR prog cfg contracts baseEnv s mv mh rhs fun rval rty s2 mv2 mh2 =>
       vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b (Int64.ofInt (off.toInt + fd.off)) fd.ty rval rty
-        (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3)) :
+        (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3))
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprDiscard prog cfg contracts baseEnv s mv mh (.assign op (.arrow (.var x) fld) rhs) K := by
   unfold vcExprDiscard
-  unfold vcExprL
+  unfold vcExprLOrigin
   unfold vcExprR
   rw [hx]
   refine ⟨hpty, hnmv, Val.noConfusion, ?_⟩
   dsimp only
   rw [decay_unqual_of_ptr hptr]
   dsimp only
+  refine ⟨hcover, ?_⟩
+  rw [← sizeofTy_unqual, hu, sizeofTy_unqual, hs.layoutOK.sizeEq] at hcover
   rw [hs.layoutOK.fieldLayout?_some hu hf]
+  refine hs.vc_select_field hf hcover (fun child hsel => ?_)
   simp only [hnotAgg, Bool.false_eq_true, ↓reduceIte]
   exact hrhs
 
@@ -1292,12 +1359,15 @@ theorem vcExprR_member_var_structAt
     (hk : K v fd.ty.decay s mv mh) :
     vcExprR prog cfg contracts baseEnv s mv mh (.member (.var x) fld) K := by
   unfold vcExprR
-  unfold vcExprL
+  unfold vcExprLOrigin
   rw [hreg, hstk]
   refine ⟨rfl, ?_⟩
   dsimp only
   rw [hs.layoutOK.fieldLayout?_some hu hf]
-  exact hs.vc_read_match hf hnonAgg hmh hv hk
+  refine hs.vc_select_field hf rfl (fun child hsel => ?_)
+  have harray : fd.ty.isArray = false := by
+    cases ht : fd.ty.unqual <;> simp_all [CTy.isArray, isNonAggRvalTy]
+  exact hs.vc_read_match hf hnonAgg hmh hv (by simpa only [vcSelectedValue, harray, Bool.false_eq_true, ↓reduceIte] using hk)
 
 theorem vcExprDiscard_assign_member_var_structAt
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -1316,12 +1386,13 @@ theorem vcExprDiscard_assign_member_var_structAt
         (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3)) :
     vcExprDiscard prog cfg contracts baseEnv s mv mh (.assign op (.member (.var x) fld) rhs) K := by
   unfold vcExprDiscard
-  unfold vcExprL
-  unfold vcExprL
+  unfold vcExprLOrigin
+  unfold vcExprLOrigin
   rw [hreg, hstk]
   refine ⟨rfl, ?_⟩
   dsimp only
   rw [hs.layoutOK.fieldLayout?_some hu hf]
+  refine hs.vc_select_field hf rfl (fun child hsel => ?_)
   simp only [hnotAgg, Bool.false_eq_true, ↓reduceIte]
   exact hrhs
 
@@ -1711,7 +1782,7 @@ private theorem vcExprR_arrow_var_structAt_ord
     {x fld : String} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {v : Val}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -1722,9 +1793,10 @@ private theorem vcExprR_arrow_var_structAt_ord
     (hv : vals fld = some v)
     (hmh : ∀ p ∈ mh, p.1 ≠ b ∨ p.2.1.toInt + (p.2.2 : Int) ≤ (Int64.ofInt (off.toInt + fd.off)).toInt ∨
       (Int64.ofInt (off.toInt + fd.off)).toInt + (fd.sz : Int) ≤ p.2.1.toInt)
-    (hk : K v fd.ty.decay s mv mh) :
+    (hk : K v fd.ty.decay s mv mh)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.arrow (.var x) fld) K :=
-  vcExprR_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnonAgg hmh hv hk
+  vcExprR_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnonAgg hmh hv hk hcover
 
 private theorem vcExprR_arrow_var_arrayField_ord
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -1732,7 +1804,7 @@ private theorem vcExprR_arrow_var_arrayField_ord
     {x fld : String} {b : BlockId} {off : Int64} {pty sty elemTy : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {cnt? : Option Nat}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -1740,9 +1812,12 @@ private theorem vcExprR_arrow_var_arrayField_ord
     (hu : sty.unqual = schema.ty.unqual)
     (hf : schema.field? fld = some fd)
     (harr : fd.ty.unqual = .array elemTy cnt?)
-    (hk : K (.ptr b (Int64.ofInt (off.toInt + fd.off))) fd.ty.decay s mv mh) :
+    (hk : ∀ child, Sem.selectionOrigin prog.tags s.mem .rval false b (Int64.ofInt (off.toInt + fd.off))
+        fd.ty parent (some fld) = some child →
+      K (.ptr b (Int64.ofInt (off.toInt + fd.off)) child) fd.ty.decay s mv mh)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.arrow (.var x) fld) K :=
-  vcExprR_arrow_var_arrayField hx hpty hnmv hptr hu hs hf harr hk
+  vcExprR_arrow_var_arrayField hx hpty hnmv hptr hu hs hf harr hk hcover
 
 private theorem vcExprDiscard_assign_arrow_var_structAt_ord
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -1750,7 +1825,7 @@ private theorem vcExprDiscard_assign_arrow_var_structAt_ord
     {x fld : String} {rhs : CExpr} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc}
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -1760,9 +1835,10 @@ private theorem vcExprDiscard_assign_arrow_var_structAt_ord
     (hnotAgg : isAggTy fd.ty = false)
     (hrhs : vcExprR prog cfg contracts baseEnv s mv mh rhs fun rval rty s2 mv2 mh2 =>
       vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b (Int64.ofInt (off.toInt + fd.off)) fd.ty rval rty
-        (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3)) :
+        (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3))
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprDiscard prog cfg contracts baseEnv s mv mh (.assign op (.arrow (.var x) fld) rhs) K :=
-  vcExprDiscard_assign_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnotAgg hrhs
+  vcExprDiscard_assign_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnotAgg hrhs hcover
 
 private theorem vcExprR_member_var_structAt_ord
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -1815,7 +1891,7 @@ elab "vc_arrow_read_struct_at" : tactic =>
      ("hf", `(tactic| vc_schema_field_tac)),
      ("hnonAgg", `(tactic| decide)),
      ("hv", `(tactic| vc_field_vals_tac))]
-    [("hmh", `(tactic| try (intro _ h; cases h)))]
+    [("hmh", `(tactic| try (intro _ h; cases h))), ("hcover", `(tactic| first | rfl | assumption))]
 
 elab "vc_arrow_read_array_at" : tactic =>
   applyWithEachStructAt ``vcExprR_arrow_var_arrayField_ord
@@ -1826,7 +1902,7 @@ elab "vc_arrow_read_array_at" : tactic =>
     [("hu", `(tactic| rfl)),
      ("hf", `(tactic| vc_schema_field_tac)),
      ("harr", `(tactic| rfl))]
-    []
+    [("hcover", `(tactic| first | rfl | assumption))]
 
 elab "vc_arrow_write_struct_at" : tactic =>
   applyWithEachStructAt ``vcExprDiscard_assign_arrow_var_structAt_ord
@@ -1837,7 +1913,7 @@ elab "vc_arrow_write_struct_at" : tactic =>
     [("hu", `(tactic| rfl)),
      ("hf", `(tactic| vc_schema_field_tac)),
      ("hnotAgg", `(tactic| decide))]
-    []
+    [("hcover", `(tactic| first | rfl | assumption))]
 
 elab "vc_member_read_struct_at" : tactic =>
   applyWithEachStructAt ``vcExprR_member_var_structAt_ord
@@ -1898,19 +1974,21 @@ private def toySchema : StructSchema where
 private theorem smoke_arrow_read_write_chain
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
     {m : Mem} {os : OSState} {b : BlockId} {va vb : BitVec IntKind.u32.bits}
+    {origin : Option PtrOrigin}
+    (hcover : PtrOrigin.covers origin 0 (sizeofTy prog.tags (.structTy "toy_s")) = true)
     (hs : StructAt prog.tags m b 0 toySchema true
       ((FieldVals.empty.set "a" (.int .u32 va)).set "b" (.int .u32 vb))) :
     vcExprR prog cfg contracts baseEnv
-      { regs := [("p", .ptr b 0, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
+      { regs := [("p", .ptr b 0 origin, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
       [] [] (.arrow (.var "p") "a") (fun v _ _ _ _ => v = .int .u32 va) ∧
     vcExprDiscard prog cfg contracts baseEnv
-      { regs := [("p", .ptr b 0, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
+      { regs := [("p", .ptr b 0 origin, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
       [] [] (.assign .eq (.arrow (.var "p") "b") (.lit 7 .i32 .none .dec none))
       (fun s' _ _ => ∃ m', s'.mem = m' ∧
         StructAt prog.tags m' b 0 toySchema true
           (((FieldVals.empty.set "a" (.int .u32 va)).set "b" (.int .u32 vb)).set "b" (.int .u32 7))) ∧
     vcExprDiscard prog cfg contracts baseEnv
-      { regs := [("p", .ptr b 0, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
+      { regs := [("p", .ptr b 0 origin, .ptr (.structTy "toy_s"))], stack := [], mem := m, os := os }
       [] [] (.assign .subEq (.arrow (.var "p") "a") (.lit 1 .i32 .none .dec none))
       (fun s' _ _ => ∃ m', s'.mem = m' ∧
         StructAt prog.tags m' b 0 toySchema true

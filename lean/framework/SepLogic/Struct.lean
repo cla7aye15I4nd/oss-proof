@@ -440,6 +440,16 @@ theorem ObjIn.readPlace {tags : TypeEnv} {m : Mem} {b : BlockId} {L : SLayout}
     rw [← readVal_unqual, hty, readVal_unqual]; exact h.read hc hv
   exact readPlace_scalar hskt hmods hrd
 
+theorem readSelection_of_scalar_extent {tags m mods fs b off} {ty : CTy} {parent field origin}
+    (h : ty.isArray = false) (hs : selectionOrigin tags m .rval false b off ty parent field = some origin) :
+    readSelection tags m mods .rval fs b off ty parent field = readPlace tags m mods .rval b off ty := by
+  simp [readSelection, subscriptAddress, hs, h]
+
+theorem readSelection_of_array_extent {tags m mods fs b off} {ty : CTy} {parent field origin}
+    (h : ty.isArray = true) (hs : selectionOrigin tags m .rval false b off ty parent field = some origin) :
+    readSelection tags m mods .rval fs b off ty parent field = some (.rval (.ptr b off origin) ty.decay) := by
+  simp [readSelection, subscriptAddress, hs, h]
+
 /-- The place of an array member read as a value is the address of its first element;
 no memory is read. -/
 theorem readPlace_array {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId} {off : Int64}
@@ -802,56 +812,60 @@ variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G : PMem}
 
 /-- `p->f` as a place (the target of an assignment, the operand of `&`). -/
 theorem SafeN.arrow_lval {n : Nat} {pty sty fty : CTy} {b : BlockId} {p : Val} {fld : String} {foff : Nat}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {origin parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
-    (hp : p = .ptr b 0)
+    (hp : p = .ptr b 0 parent)
     (hpty : pty.unqual = .ptr sty)
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
     (hk : SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b (Int64.ofInt (foff : Int)) fty) fs) ctx mods) env blks m os k)) :
+      (.running (.expr (.ret (.lval b (Int64.ofInt (foff : Int)) fty origin) fs) ctx mods) env blks m os k))
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt (foff : Int)) fty parent (some fld) = some origin := by rfl)
+    (hstruct : PtrOrigin.covers parent 0 (sizeofTy prog.tags sty) = true := by rfl) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval p pty) (.arrowF .lval fld :: fs)) ctx mods)
         env blks m os k) := by
   subst hp
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hfl, Int64.toInt_zero, Int.zero_add, readPlace, bind, Option.bind]
+  simp only [hpty, hfl, Int64.toInt_zero, hstruct, guard_true, Int.zero_add, readSelection_lval_of_selection hsel, bind, Option.bind]
   rfl
 
 /-- `s.f` as a place, `s` a variable. -/
 theorem SafeN.member_lval0 {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64} {fld : String} {foff : Nat}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {origin parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
     (hoff : off = 0)
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
     (hk : SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b (Int64.ofInt (foff : Int)) fty) fs) ctx mods) env blks m os k)) :
+      (.running (.expr (.ret (.lval b (Int64.ofInt (foff : Int)) fty origin) fs) ctx mods) env blks m os k))
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt (foff : Int)) fty parent (some fld) = some origin := by rfl) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off sty) (.memberF .lval fld :: fs)) ctx mods)
+      (.running (.expr (.ret (.lval b off sty parent) (.memberF .lval fld :: fs)) ctx mods)
         env blks m os k) := by
   subst hoff
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hfl, Int64.toInt_zero, Int.zero_add, readPlace, bind, Option.bind]
+  simp only [hfl, Int64.toInt_zero, Int.zero_add, readSelection_lval_of_selection hsel, bind, Option.bind]
   rfl
 
 /-- `e.f` as a place, `e` itself a member: the offsets add up. -/
 theorem SafeN.member_lval {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64} {fld : String} {o foff : Nat}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {origin parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
     (hoff : off = Int64.ofInt (o : Int))
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
     (ho : o < ptrDiffLimit)
     (hk : SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty) fs) ctx mods)
-        env blks m os k)) :
+      (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty origin) fs) ctx mods)
+        env blks m os k))
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by rfl) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off sty) (.memberF .lval fld :: fs)) ctx mods)
+      (.running (.expr (.ret (.lval b off sty parent) (.memberF .lval fld :: fs)) ctx mods)
         env blks m os k) := by
   subst hoff
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hfl, ofNat_off_toInt (Nat.le_refl o) ho, ← Int.natCast_add, readPlace, bind,
+  simp only [hfl, ofNat_off_toInt (Nat.le_refl o) ho, ← Int.natCast_add, readSelection_lval_of_selection hsel, bind,
     Option.bind]
   rfl
 
@@ -861,73 +875,74 @@ theorem SafeN.member_lval {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64} 
 initialised. -/
 theorem SafeN.arrow_read {n : Nat} {pty sty fty : CTy} {b : BlockId} {p : Val}
     {fld : String} {foff : Nat} {x : Val}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
-    (hp : p = .ptr b 0)
+    (hp : p = .ptr b 0 parent)
     (hpty : pty.unqual = .ptr sty)
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
-    (hrp : readPlace prog.tags m mods .rval b (Int64.ofInt (foff : Int)) fty =
+    (hrp : readSelection prog.tags m mods .rval [] b (Int64.ofInt (foff : Int)) fty parent (some fld) =
       some (.rval x fty.decay))
     (hk : SafeN prog cfg ext n
-      (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k)) :
+      (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k))
+    (hstruct : PtrOrigin.covers parent 0 (sizeofTy prog.tags sty) = true := by rfl) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval p pty) (.arrowF .rval fld :: fs)) ctx mods)
         env blks m os k) := by
   subst hp
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hfl, Int64.toInt_zero, Int.zero_add, hrp, bind, Option.bind]
+  simp only [hpty, hfl, Int64.toInt_zero, hstruct, guard_true, Int.zero_add, readSelection_rval_frames fs, hrp, bind, Option.bind]
   rfl
 
 /-- `s.f` read, `s` a variable. -/
 theorem SafeN.member_read0 {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64}
     {fld : String} {foff : Nat} {x : Val}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
     (hoff : off = 0)
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
-    (hrp : readPlace prog.tags m mods .rval b (Int64.ofInt (foff : Int)) fty =
+    (hrp : readSelection prog.tags m mods .rval [] b (Int64.ofInt (foff : Int)) fty parent (some fld) =
       some (.rval x fty.decay))
     (hk : SafeN prog cfg ext n
       (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods)
+      (.running (.expr (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) ctx mods)
         env blks m os k) := by
   subst hoff
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hfl, Int64.toInt_zero, Int.zero_add, hrp, bind, Option.bind]
+  simp only [hfl, Int64.toInt_zero, Int.zero_add, readSelection_rval_frames fs, hrp, bind, Option.bind]
   rfl
 
 /-- `e.f` read, `e` itself a member (`p->a.b`, `s.a.b`). -/
 theorem SafeN.member_read {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64}
     {fld : String} {o foff : Nat} {x : Val}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
     (hoff : off = Int64.ofInt (o : Int))
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
     (ho : o < ptrDiffLimit)
-    (hrp : readPlace prog.tags m mods .rval b (Int64.ofInt ((o + foff : Nat) : Int)) fty =
+    (hrp : readSelection prog.tags m mods .rval [] b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) =
       some (.rval x fty.decay))
     (hk : SafeN prog cfg ext n
       (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods)
+      (.running (.expr (.ret (.lval b off sty parent) (.memberF .rval fld :: fs)) ctx mods)
         env blks m os k) := by
   subst hoff
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hfl, ofNat_off_toInt (Nat.le_refl o) ho, ← Int.natCast_add, hrp, bind, Option.bind]
+  simp only [hfl, ofNat_off_toInt (Nat.le_refl o) ho, ← Int.natCast_add, readSelection_rval_frames fs, hrp, bind, Option.bind]
   rfl
 
 /-- `*q` read, `q` the address of a member (`q = &p->f`). -/
 theorem SafeN.cell_deref {n : Nat} {pty el : CTy} {b : BlockId} {p : Val}
     {o : Nat} {x : Val}
-    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {parent : Option PtrOrigin} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
-    (hp : p = .ptr b (Int64.ofInt (o : Int)))
+    (hp : p = .ptr b (Int64.ofInt (o : Int)) parent)
     (hpty : pty.unqual = .ptr el)
-    (hrp : readPlace prog.tags m mods .rval b (Int64.ofInt (o : Int)) el = some (.rval x el.decay))
+    (hrp : readSelection prog.tags m mods .rval [] b (Int64.ofInt (o : Int)) el parent none = some (.rval x el.decay))
     (hk : SafeN prog cfg ext n
       (.running (.expr (.ret (.rval x el.decay) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
@@ -936,7 +951,7 @@ theorem SafeN.cell_deref {n : Nat} {pty el : CTy} {b : BlockId} {p : Val}
   subst hp
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp [hpty, hrp]
+  simp [hpty, readSelection_rval_frames fs, hrp]
 
 /-! ## Rules: writing a member -/
 
@@ -1008,7 +1023,7 @@ theorem SafeN.cell_assign_op {n : Nat} {b : BlockId} {lty vty nty cty : CTy} {kd
   simp [hmods, hbop, hrd, hop, writePlace_scalar hskl hcast hwr]
 
 /-- `++` / `--` on a member of an owned object, prefix or postfix. -/
-theorem SafeN.cell_inc_dec {n : Nat} {b : BlockId} {lty nty cty : CTy} {kd : AllocKind}
+theorem SafeN.cell_inc_dec {n : Nat} {origin : Option PtrOrigin} {b : BlockId} {lty nty cty : CTy} {kd : AllocKind}
     {op : IncDecOp} {L : SLayout} {vals : String → Option Val} {f : String} {o : Nat}
     {off : Int64} {old nv res : Val} {sk : ScalarKind} {i : Nat} {atoms : List HProp} {F : PMem}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
@@ -1028,7 +1043,7 @@ theorem SafeN.cell_inc_dec {n : Nat} {b : BlockId} {lty nty cty : CTy} {kd : All
         (.running (.expr (.ret (.rval res lty) fs) ctx
           (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k)) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b off lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   subst hoff
   obtain ⟨m', hwr, hS', _⟩ := hS.sobj_write (wty := lty) hi hc hsk hlty hnc hcan.storable
   rw [canonVal_of_canon hcan] at hS'
@@ -1040,7 +1055,7 @@ theorem SafeN.cell_inc_dec {n : Nat} {b : BlockId} {lty nty cty : CTy} {kd : All
     simp [hmods, hrd, incDecDelta] at hop ⊢ <;> simp [hop, hwr, Option.bind]
 
 /-- `++` / `--` on an `unsigned` member: it wraps. -/
-theorem SafeN.cell_u32_inc_dec {n : Nat} {b : BlockId} {lty cty : CTy} {kd : AllocKind}
+theorem SafeN.cell_u32_inc_dec {n : Nat} {origin : Option PtrOrigin} {b : BlockId} {lty cty : CTy} {kd : AllocKind}
     {op : IncDecOp} {L : SLayout} {vals : String → Option Val} {f : String} {o : Nat}
     {off : Int64} {a : BitVec 32} {res : Val} {d : Int} {i : Nat} {atoms : List HProp} {F : PMem}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
@@ -1063,7 +1078,7 @@ theorem SafeN.cell_u32_inc_dec {n : Nat} {b : BlockId} {lty cty : CTy} {kd : All
         (.running (.expr (.ret (.rval res lty) fs) ctx
           (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k)) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b off lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   subst hd
   have hb : -2147483648 ≤ incDecDelta op ∧ incDecDelta op ≤ 2147483647 := by
     cases op <;> (simp only [incDecDelta]; omega)
@@ -1071,7 +1086,7 @@ theorem SafeN.cell_u32_inc_dec {n : Nat} {b : BlockId} {lty cty : CTy} {kd : All
     hres hk
 
 /-- `++` / `--` on an `unsigned long` member: it wraps. -/
-theorem SafeN.cell_u64_inc_dec {n : Nat} {b : BlockId} {lty cty : CTy} {kd : AllocKind}
+theorem SafeN.cell_u64_inc_dec {n : Nat} {origin : Option PtrOrigin} {b : BlockId} {lty cty : CTy} {kd : AllocKind}
     {op : IncDecOp} {L : SLayout} {vals : String → Option Val} {f : String} {o : Nat}
     {off : Int64} {a : BitVec 64} {res : Val} {d : Int} {i : Nat} {atoms : List HProp} {F : PMem}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
@@ -1094,7 +1109,7 @@ theorem SafeN.cell_u64_inc_dec {n : Nat} {b : BlockId} {lty cty : CTy} {kd : All
         (.running (.expr (.ret (.rval res lty) fs) ctx
           (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k)) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b off lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   subst hd
   have hb : -2147483648 ≤ incDecDelta op ∧ incDecDelta op ≤ 2147483647 := by
     cases op <;> (simp only [incDecDelta]; omega)
@@ -1129,7 +1144,7 @@ theorem SafeN.decl_sobj {n : Nat} {s : RunState} {d : VarDecl} {rest : List VarD
 
 end
 
-theorem SafeN.cell_inc_dec_converted {n : Nat} {b : BlockId} {lty nty cty : CTy} {kd : AllocKind}
+theorem SafeN.cell_inc_dec_converted {n : Nat} {origin : Option PtrOrigin} {b : BlockId} {lty nty cty : CTy} {kd : AllocKind}
     {op : IncDecOp} {L : SLayout} {vals : String → Option Val} {f : String} {o : Nat}
     {off : Int64} {old nv res : Val} {sk : ScalarKind} {i : Nat} {atoms : List HProp} {F : PMem}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
@@ -1149,7 +1164,7 @@ theorem SafeN.cell_inc_dec_converted {n : Nat} {b : BlockId} {lty nty cty : CTy}
         (.running (.expr (.ret (.rval res lty) fs) ctx
           (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k)) :
     SafeN prog cfg ext n
-      (.running (.expr (.ret (.lval b off lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b off lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   subst hoff
   obtain ⟨m', hwr, hS', _⟩ := St.sobj_write (wty := lty) hS hi hc hsk hlty hnc hstore
   have hrd : readVal prog.tags m b (Int64.ofInt (o : Int)) lty = some old := by

@@ -484,8 +484,8 @@ private theorem extOk_memcpy_inv {bd bs : BlockId} {od os_ : Int64} {n : BitVec 
     | memcpy_ok bd' bs' od' os' k bytes _ m2 _ _ hrd hwr =>
       intro _ ha
       injection ha with h1 ht1; injection ht1 with h2 ht2; injection ht2 with h3 _
-      injection h1 with hbd hod; injection h2 with hbs hos; injection h3 with _ hn
-      subst hbd hod hbs hos
+      injection h1 with hbd hod hdOrigin; injection h2 with hbs hos _; injection h3 with _ hn
+      subst hbd hod hdOrigin hbs hos
       exact ⟨rfl, rfl, k, bytes, hn, hrd, hwr⟩
     | lseek_ok fn' hfn => intro heq _; subst heq; exact absurd hfn (by decide)
     | printf_zero fn' hfn => intro heq _; subst heq; exact absurd hfn (by decide)
@@ -509,8 +509,8 @@ private theorem extOk_memset_inv {bd : BlockId} {od : Int64} {c : BitVec 32} {n 
     | memset_ok bd' od' c' k _ m2 _ hwr =>
       intro _ ha
       injection ha with h1 ht1; injection ht1 with h2 ht2; injection ht2 with h3 _
-      injection h1 with hbd hod; injection h2 with _ hc; injection h3 with _ hn
-      subst hbd hod hc
+      injection h1 with hbd hod hdOrigin; injection h2 with _ hc; injection h3 with _ hn
+      subst hbd hod hdOrigin hc
       exact ⟨rfl, rfl, k, hn, hwr⟩
     | lseek_ok fn' hfn => intro heq _; subst heq; exact absurd hfn (by decide)
     | printf_zero fn' hfn => intro heq _; subst heq; exact absurd hfn (by decide)
@@ -1092,83 +1092,6 @@ private theorem encodeInt_decodeInt {k : IntKind} {bs : List MemByte} {bv : BitV
         have := hbytes i h2
         simpa using this.symm
 
-private theorem encodePtr_decodePtr_null {bs : List MemByte}
-    (hdec : Mem.decodePtr bs = some .null) : Mem.encodeNull = bs := by
-  unfold Mem.decodePtr at hdec
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard, Alternative.failure] at hdec
-  | true =>
-    have hblen : bs.length = 8 := beq_iff_eq.mp hlen
-    simp only [hlen, guard_true, bind, Option.bind] at hdec
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hdec
-      split at hdec <;> simp [guard, Alternative.failure, pure, Pure.pure] at hdec
-      · split at hdec <;> simp at hdec
-      · split at hdec <;> simp at hdec
-    | true =>
-      have hall' : ∀ x ∈ bs, x = MemByte.byte 0 := fun x hx =>
-        beq_iff_eq.mp (List.all_eq_true.mp hall x hx)
-      apply List.ext_getElem
-      · simp [Mem.encodeNull, hblen]
-      · intro i h1 h2
-        simp only [Mem.encodeNull, List.getElem_replicate]
-        exact (hall' bs[i] (List.getElem_mem h2)).symm
-
-private theorem encodePtr_decodePtr_ptr {bs : List MemByte} {b : BlockId} {o : Int64}
-    (hdec : Mem.decodePtr bs = some (.ptr b o)) : Mem.encodePtr b o = bs := by
-  unfold Mem.decodePtr at hdec
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard, Alternative.failure] at hdec
-  | true =>
-    simp only [hlen, guard_true, bind, Option.bind] at hdec
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true => simp [hall, pure, Pure.pure] at hdec
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hdec
-      split at hdec
-      · rename_i b0 o0 _ b1 o1 _ b2 o2 _ b3 o3 _ b4 o4 _ b5 o5 _ b6 o6 _ b7 o7 _
-        cases hg : (b0 == b1 && b0 == b2 && b0 == b3 && b0 == b4 && b0 == b5 && b0 == b6 && b0 == b7 &&
-                    o0 == o1 && o0 == o2 && o0 == o3 && o0 == o4 && o0 == o5 && o0 == o6 && o0 == o7) with
-        | false => simp [hg, guard, Alternative.failure] at hdec
-        | true =>
-          simp only [hg, guard_true, pure, Pure.pure, Option.some.injEq, Mem.DecodedPtr.ptr.injEq] at hdec
-          obtain ⟨rfl, rfl⟩ := hdec
-          simp only [Bool.and_eq_true, beq_iff_eq] at hg
-          rcases hg with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-          rfl
-      · rename_i s0 _ s1 _ s2 _ s3 _ s4 _ s5 _ s6 _ s7 _
-        cases hg : (s0 == s1 && s0 == s2 && s0 == s3 && s0 == s4 && s0 == s5 && s0 == s6 && s0 == s7) <;>
-          simp [hg, guard, Alternative.failure, pure, Pure.pure] at hdec
-      · simp at hdec
-
-private theorem encodePtr_decodePtr_fnPtr {bs : List MemByte} {sym : SymId}
-    (hdec : Mem.decodePtr bs = some (.fnPtr sym)) : Mem.encodeFnPtr sym = bs := by
-  unfold Mem.decodePtr at hdec
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen, guard, Alternative.failure] at hdec
-  | true =>
-    simp only [hlen, guard_true, bind, Option.bind] at hdec
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true => simp [hall, pure, Pure.pure] at hdec
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hdec
-      split at hdec
-      · rename_i b0 o0 _ b1 o1 _ b2 o2 _ b3 o3 _ b4 o4 _ b5 o5 _ b6 o6 _ b7 o7 _
-        cases hg : (b0 == b1 && b0 == b2 && b0 == b3 && b0 == b4 && b0 == b5 && b0 == b6 && b0 == b7 &&
-                    o0 == o1 && o0 == o2 && o0 == o3 && o0 == o4 && o0 == o5 && o0 == o6 && o0 == o7) <;>
-          simp [hg, guard, Alternative.failure, pure, Pure.pure] at hdec
-      · rename_i s0 _ s1 _ s2 _ s3 _ s4 _ s5 _ s6 _ s7 _
-        cases hg : (s0 == s1 && s0 == s2 && s0 == s3 && s0 == s4 && s0 == s5 && s0 == s6 && s0 == s7) with
-        | false => simp [hg, guard, Alternative.failure] at hdec
-        | true =>
-          simp only [hg, guard_true, pure, Pure.pure, Option.some.injEq, Mem.DecodedPtr.fnPtr.injEq] at hdec
-          subst hdec
-          simp only [Bool.and_eq_true, beq_iff_eq] at hg
-          rcases hg with ⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩
-          rfl
-      · simp at hdec
-
 /-- Invert `Sem.readVal` on any value type (`int`, `enumTy`, `ptr`, `fnPtr`) into `encodeTyped?`. -/
 theorem encodeTyped?_of_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {v : Val}
@@ -1257,12 +1180,12 @@ theorem encodeTyped?_of_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : 
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_null hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
             | ptr pb po =>
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_ptr hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
             | fnPtr _ => simp at hrd
   | fnPtr _ _ _ =>
     rw [hu] at hrd
@@ -1289,13 +1212,13 @@ theorem encodeTyped?_of_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {off : 
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_null hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
             | ptr _ _ => simp at hrd
             | fnPtr sym =>
               simp only [pure, Pure.pure, Option.some.injEq] at hrd; subst hrd
               refine ⟨blk, bs, rfl, by rwa [hsz], by rwa [hal], ?_⟩
               rw [← encodeTyped?_unqual, hu]
-              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encodePtr_decodePtr_fnPtr hdec]
+              simp [encodeTyped?, scalarKind?, CTy.unqual, encodeScalar?, encode_of_decodePtr hdec]
   | _ => simp [hu] at hval
 
 /-- Build an aliasing-safe `q16` `PointsTo` heaplet (`LiveBounded m h 1 16`) directly from
@@ -1374,22 +1297,36 @@ theorem pointsTo_liveBounded_of_readField? {tags : TypeEnv} {m : Mem} {p : Val}
     {st fld : String} {foff : Nat} {fty : CTy} {v : Val}
     (hfl : fieldLayout? tags (.structTy st) fld = some (foff, fty))
     (hval : isValueTy fty = true)
-    (hbounds : ∀ b off, p = .ptr b off → 0 ≤ off.toInt ∧ off.toInt.toNat + foff < ptrDiffLimit)
+    (hbounds : ∀ b off origin, p = .ptr b off origin → 0 ≤ off.toInt ∧ off.toInt.toNat + foff < ptrDiffLimit)
     (hrd : C99.Spec.readField? tags m p st fld = some v) :
-    ∃ (b : BlockId) (o : Nat) (h : Heaplet),
-      p = .ptr b (Int64.ofInt (o : Int)) ∧ o + foff < ptrDiffLimit ∧
-      PointsTo tags b (o + foff) q16 fty v h ∧ LiveBounded m h 1 16 := by
+    ∃ (b : BlockId) (o : Nat) (origin : Option PtrOrigin) (h : Heaplet),
+      p = .ptr b (Int64.ofInt (o : Int)) origin ∧
+      PtrOrigin.covers origin (Int64.ofInt (o : Int)).toInt (sizeofTy tags (.structTy st)) = true ∧
+      o + foff < ptrDiffLimit ∧ PointsTo tags b (o + foff) q16 fty v h ∧ LiveBounded m h 1 16 := by
   unfold C99.Spec.readField? at hrd
   cases p with
-  | ptr b off =>
-    simp only [hfl, bind, Option.bind] at hrd
-    obtain ⟨h0, hlim⟩ := hbounds b off rfl
-    have hcast := int64_ofInt_toNat_self h0
-    have heqOff : Int64.ofInt (off.toInt + ↑foff) = Int64.ofInt ((off.toInt.toNat + foff : Nat) : Int) := by
-      congr 1; omega
-    rw [heqOff] at hrd
-    obtain ⟨h, hPT, hLB⟩ := pointsTo_liveBounded hval hlim hrd
-    exact ⟨b, off.toInt.toNat, h, by rw [hcast], hlim, hPT, hLB⟩
+  | ptr b off origin =>
+    by_cases hc : PtrOrigin.covers origin off.toInt (sizeofTy tags (.structTy st)) = true
+    · simp only [hc, guard_true, hfl, bind, Option.bind_some] at hrd
+      have hraw : Sem.readVal tags m b (Int64.ofInt (off.toInt + foff)) fty = some v := by
+        unfold Sem.readSelection at hrd
+        simp only [bind, Option.bind_eq_some_iff] at hrd
+        obtain ⟨_, ⟨_, _, hplace⟩, hret⟩ := hrd
+        unfold isValueTy at hval
+        cases hu : fty.unqual <;> simp [hu] at hval
+        all_goals
+          simp [CTy.isArray, hu, Sem.readPlace, ModSet.conflicts] at hplace
+          rcases hplace with ⟨_, hread, rfl⟩
+          cases hret
+          simpa using hread
+      obtain ⟨h0, hlim⟩ := hbounds b off origin rfl
+      have hcast := int64_ofInt_toNat_self h0
+      have heqOff : Int64.ofInt (off.toInt + ↑foff) = Int64.ofInt ((off.toInt.toNat + foff : Nat) : Int) := by
+        congr 1; omega
+      rw [heqOff] at hraw
+      obtain ⟨h, hPT, hLB⟩ := pointsTo_liveBounded hval hlim hraw
+      exact ⟨b, off.toInt.toNat, origin, h, by rw [hcast], by rwa [hcast], hlim, hPT, hLB⟩
+    · simp [hc, guard, failure] at hrd
   | _ => simp at hrd
 
 /-- Build `PointsTo` (with `LiveBounded m h 1 16`) directly from a concrete field-read witness
@@ -1465,16 +1402,16 @@ theorem of_frameHalf_uninit {m : Mem} {allowed : BlockSet} {b : BlockId} {blk : 
 theorem of_frameHalf_pointsToAny_typedCell {tags : TypeEnv} {m : Mem} {p : Val} {ty : CTy}
     {allowed : BlockSet}
     (htc : C99.Spec.TypedCell tags m p ty)
-    (hall : ∀ b off, p = .ptr b off → allowed b) :
-    ∃ (b : BlockId) (o : Nat) (blk : Block),
-      p = .ptr b (Int64.ofInt (o : Int)) ∧ m.blocks b = some blk ∧
+    (hall : ∀ b off origin, p = .ptr b off origin → allowed b) :
+    ∃ (b : BlockId) (o : Nat) (blk : Block) (origin : Option PtrOrigin),
+      p = .ptr b (Int64.ofInt (o : Int)) origin ∧ m.blocks b = some blk ∧
       o < ptrDiffLimit ∧ o + sizeofTy tags ty ≤ blk.size ∧
       PCMSt m (PointsToAny tags b o ty) (frameHalfPCM m allowed) := by
-  obtain ⟨b, off, blk, rfl, hb, hrw, hin, hal⟩ := htc
+  obtain ⟨b, off, blk, origin, rfl, hb, hrw, hin, _, hal⟩ := htc
   have ⟨h0, hhi⟩ := inBounds_iff.mp hin
   have hlim : off.toInt.toNat < ptrDiffLimit := by have := blk.sizeLt; omega
   have hcast := int64_ofInt_toNat_self h0
-  have hU := of_frameHalf_uninit (hall b off rfl) hb hhi
+  have hU := of_frameHalf_uninit (hall b off origin rfl) hb hhi
   have halNat : (blk.baseAddr.toNat + off.toInt.toNat) % alignofTy tags ty = 0 := by
     unfold Mem.isAligned at hal
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal
@@ -1483,7 +1420,7 @@ theorem of_frameHalf_pointsToAny_typedCell {tags : TypeEnv} {m : Mem} {p : Val} 
       PointsToAny tags b off.toInt.toNat ty :=
     pexists_intro (BlockMeta.ofBlock blk)
       (psep_pure_intro_left ⟨hrw, halNat, hhi⟩ (Entails.refl _))
-  exact ⟨b, off.toInt.toNat, blk, by rw [hcast], hb, hlim, hhi, hU.conseq hEnt⟩
+  exact ⟨b, off.toInt.toNat, blk, origin, by rw [hcast], hb, hlim, hhi, hU.conseq hEnt⟩
 
 /-- Build `PointsToAny` for a struct field at offset `foff` when `p` is a writable cell
 whose field at `p + foff` is in-bounds and aligned. -/
@@ -1569,10 +1506,10 @@ theorem writable_preserved_of_frame_empty {m m' : Mem} {b : BlockId} {n : Nat}
     (hfr : C99.Spec.FramePreserved m m' (writes []))
     (hw : C99.Spec.Writable m (.ptr b 0) n) :
     C99.Spec.Writable m' (.ptr b 0) n := by
-  obtain ⟨b', off', blk, hptr, hb, hrw, hin⟩ := hw
+  obtain ⟨b', off', blk, _, hptr, hb, hrw, hin, _⟩ := hw
   injection hptr with hbEq hoEq; subst hbEq hoEq
   have hsame : m'.blocks b = m.blocks b := hfr.1 b (by simp [hb]) (by simp [writes])
-  exact ⟨b, 0, blk, rfl, hsame.trans hb, hrw, hin⟩
+  exact ⟨b, 0, blk, none, rfl, hsame.trans hb, hrw, hin, rfl⟩
 
 /-- Preserve `Writable m (.ptr eb 0) n` across a single-pointer mutator (`writes [p]`) whenever
 the post-state retains `PointsToRW` (or `BlockInfo` + live bytes) on `p`'s block!
@@ -1586,7 +1523,7 @@ theorem writable_preserved_of_pointsToRW {tags : TypeEnv} {m m' : Mem} {eb bp : 
       BlockMeta.ofBlock blk' = BlockMeta.ofBlock blk0)
     (hw : C99.Spec.Writable m (.ptr eb 0) n) :
     C99.Spec.Writable m' (.ptr eb 0) n := by
-  obtain ⟨b', off', eblk, hptr, hb, hrw, hin⟩ := hw
+  obtain ⟨b', off', eblk, _, hptr, hb, hrw, hin, _⟩ := hw
   injection hptr with hbEq hoEq; subst hbEq hoEq
   by_cases heq : eb = bp
   · subst heq
@@ -1597,17 +1534,17 @@ theorem writable_preserved_of_pointsToRW {tags : TypeEnv} {m m' : Mem} {eb bp : 
     have hbm := hmetaEq eblk blk' hb hb'
     have hsz : blk'.size = eblk.size := congrArg BlockMeta.size hbm
     have hpm : blk'.perm = eblk.perm := congrArg BlockMeta.perm hbm
-    refine ⟨eb, 0, blk', rfl, hb', hpm.trans hrw, ?_⟩
+    refine ⟨eb, 0, blk', none, rfl, hb', hpm.trans hrw, ?_, rfl⟩
     have ⟨h0, hhi⟩ := inBounds_iff.mp hin
     exact inBounds_iff.mpr ⟨h0, by omega⟩
   · have hnot : ¬ writes [p] eb := by
       rintro ⟨q, hq, hqb⟩
       rw [List.mem_singleton] at hq; subst hq
       obtain ⟨off, rfl⟩ := hp
-      simp [PtrBlock] at hqb
+      simp [PtrBlock, Val.address?] at hqb
       exact heq hqb.symm
     have hsame : m'.blocks eb = m.blocks eb := hfr.1 eb (by simp [hb]) hnot
-    exact ⟨eb, 0, eblk, rfl, hsame.trans hb, hrw, hin⟩
+    exact ⟨eb, 0, eblk, none, rfl, hsame.trans hb, hrw, hin, rfl⟩
 
 /-! ## 5. Postcondition & `callState` Bridges -/
 
@@ -1627,7 +1564,7 @@ theorem cStrVal_to_cString {m : Mem} {rv : Val} {q : Frac} {bs : List UInt8} {F 
     refine hraw.conseq ?_
     intro h hr
     refine ⟨h, Heaplet.empty, Heaplet.compat_empty_right _, (Heaplet.op_empty_right _).symm, ?_, rfl⟩
-    exact ⟨b, Int64.ofInt (o : Int), rfl, h0, hnz, by rwa [htoNat]⟩
+    exact ⟨b, Int64.ofInt (o : Int), none, rfl, rfl, h0, hnz, by rwa [htoNat]⟩
   exact CStrSlice_to_CString hcs
 
 theorem cStrVal_valHasCTy {m : Mem} {rv : Val} {q : Frac} {bs : List UInt8} {F : Heaplet}
@@ -1636,7 +1573,7 @@ theorem cStrVal_valHasCTy {m : Mem} {rv : Val} {q : Frac} {bs : List UInt8} {F :
   obtain ⟨b, hs1⟩ := hs.elim_exists
   obtain ⟨o, hs2⟩ := hs1.elim_exists
   obtain ⟨rfl, _⟩ := hs2.elim_pure_left
-  exact Or.inr ⟨b, Int64.ofInt (o : Int), rfl⟩
+  exact Or.inr ⟨b, Int64.ofInt (o : Int), none, rfl⟩
 
 theorem cStrVal_opt_to_optCString {m : Mem} {rv : Val} {q : Frac} {F : Heaplet}
     (hs : PCMSt m (por ⌜rv = .null⌝ (pexists fun bs => CStrVal rv q bs)) F) :
@@ -1682,7 +1619,7 @@ theorem valHasCTy_of_retCanon {ty : CTy} {rv : Val}
     simp only [hnv, Bool.false_eq_true, ↓reduceIte, hsk] at h
     cases rv with
     | null => exact Or.inl rfl
-    | ptr b o => exact Or.inr ⟨b, o, rfl⟩
+    | ptr b o origin => exact Or.inr ⟨b, o, origin, rfl⟩
     | _ => simp [Canon] at h
   | fnPtr _ _ _ =>
     have hnv : ty.isVoid = false := by unfold CTy.isVoid; rw [hu]
@@ -1732,7 +1669,7 @@ theorem coerceArg_of_valHasCTy {m : Mem} {ty : CTy} {v : Val}
     · simp [IntKind.signed]
     · simp only [IntKind.signed, Bool.false_eq_true, ↓reduceIte]; apply BitVec.eq_of_toNat_eq; simp
   | ptr _ =>
-    rw [hu] at h; rcases h with rfl | ⟨b, o, rfl⟩ <;> rfl
+    rw [hu] at h; rcases h with rfl | ⟨b, o, origin, rfl⟩ <;> rfl
   | fnPtr _ _ _ =>
     rw [hu] at h; rcases h with rfl | ⟨s, rfl⟩ <;> rfl
   | _ => simp [hu] at hval
@@ -2375,7 +2312,7 @@ theorem initProg_errnoWritable_any {files : List TU} {gb sb str eb prog env m0 o
         obtain ⟨blk, hb1, hrw, hin⟩ := he1
         have hb2 := initGlobs_preserves_block hb1 hg
         have hb3 := initStatics_preserves_block hb2 hs
-        exact ⟨ebid, 0, blk, rfl, hb3, hrw, hin⟩
+        exact ⟨ebid, 0, blk, none, rfl, hb3, hrw, hin, rfl⟩
 
 /-! ### Generic Multi-TU Lookup Helpers -/
 
@@ -2510,22 +2447,25 @@ theorem of_frameHalf_optStruct_field {tags : TypeEnv} {m : Mem} {p : Val}
     {st fld : String} {foff : Nat} {fty : CTy}
     (hfl : fieldLayout? tags (.structTy st) fld = some (foff, fty))
     (hval : isValueTy fty = true)
-    (hlim : ∀ b off, p = .ptr b off → 0 ≤ off.toInt ∧ off.toInt.toNat + foff < ptrDiffLimit)
+    (hlim : ∀ b off origin, p = .ptr b off origin → 0 ≤ off.toInt ∧ off.toInt.toNat + foff < ptrDiffLimit)
     (hpre : p = .null ∨ ∃ v, C99.Spec.readField? tags m p st fld = some v) :
-    ∃ v, PCMSt m (OptStruct p (fun b o => ⌜o + foff < ptrDiffLimit⌝ ∗ PointsTo tags b (o + foff) q16 fty v))
+    ∃ v, PCMSt m (OptStruct p
+      (fun b o => ⌜o + foff < ptrDiffLimit⌝ ∗ PointsTo tags b (o + foff) q16 fty v)
+      (sizeofTy tags (.structTy st)))
       (frameHalfPCM m (writes [])) := by
   rcases hpre with rfl | ⟨v, hrd⟩
   · exact ⟨.undef, (of_frameHalf_emp m (writes [])).conseq OptStruct.intro_null⟩
-  · obtain ⟨b, o, h, hp, hlimO, hpt, hlb⟩ := pointsTo_liveBounded_of_readField? hfl hval hlim hrd
+  · obtain ⟨b, o, origin, h, hp, hcover, hlimO, hpt, hlb⟩ := pointsTo_liveBounded_of_readField? hfl hval hlim hrd
     have hsPt : PCMSt m (PointsTo tags b (o + foff) q16 fty v) (frameHalfPCM m (writes [])) :=
       liveBounded_to_frameHalf (allowed := writes []) (by decide) (by decide) hpt hlb
-    have hsOpt : PCMSt m (OptStruct (.ptr b (Int64.ofInt (o : Int)))
-        (fun b' o' => ⌜o' + foff < ptrDiffLimit⌝ ∗ PointsTo tags b' (o' + foff) q16 fty v))
+    have hsOpt : PCMSt m (OptStruct (.ptr b (Int64.ofInt (o : Int)) origin)
+        (fun b' o' => ⌜o' + foff < ptrDiffLimit⌝ ∗ PointsTo tags b' (o' + foff) q16 fty v)
+        (sizeofTy tags (.structTy st)))
         (frameHalfPCM m (writes [])) :=
       hsPt.conseq ((psep_pure_intro_left hlimO (Entails.refl _)).trans
         (OptStruct.intro_ptr
           (body := fun b' o' => ⌜o' + foff < ptrDiffLimit⌝ ∗ PointsTo tags b' (o' + foff) q16 fty v)
-          (Nat.lt_of_le_of_lt (Nat.le_add_right o foff) hlimO)))
+          (Nat.lt_of_le_of_lt (Nat.le_add_right o foff) hlimO) hcover))
     rw [hp]
     exact ⟨v, hsOpt⟩
 

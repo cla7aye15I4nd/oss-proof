@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import VCGen.Solve
 
 /-!
@@ -402,13 +403,15 @@ theorem validWritableRange_iff {m : Mem} {b : BlockId} {off : Int64} {n : Nat} :
     Libc.validWritableRange m b off n = true ↔
       ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inBounds blk off n = true := by
   unfold Libc.validWritableRange
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   cases hb : m.blocks b with
   | none => simp
   | some blk => simp
 
 theorem validWritableRange_lt {m : Mem} {b : BlockId} {off : Int64} {n : Nat}
-    (h : Libc.validWritableRange m b off n = true) : n < ptrDiffLimit := by
-  obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp h
+    {origin : Option PtrOrigin} (h : Libc.validWritableRange m b off n origin = true) : n < ptrDiffLimit := by
+  have hblock : Libc.validWritableRange m b off n = true := ((Bool.and_eq_true _ _).mp h).2
+  obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hblock
   obtain ⟨_, hlen⟩ := inBounds_iff.mp hin
   exact Nat.lt_of_le_of_lt (by omega) blk.sizeLt
 
@@ -416,6 +419,7 @@ theorem validReadableRange_iff {m : Mem} {b : BlockId} {off : Int64} {n : Nat} :
     Libc.validReadableRange m b off n = true ↔
       ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off n = true := by
   unfold Libc.validReadableRange
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   cases hb : m.blocks b with
   | none => simp
   | some blk => simp
@@ -494,65 +498,11 @@ theorem strlenAt_spec {m : Mem} {b : BlockId} {off : Int64} {len : Nat}
     simp only [hf, Bool.false_eq_true, ↓reduceIte, failure, Alternative.failure] at h1
     cases h1
 
-private theorem memchrStep_go_result (b : BlockId) (off : Int64) (target : UInt8) (n : Nat)
-    (blk : Block) :
-    ∀ k i ret, i = n - k → k ≤ n →
-      Libc.memchrStep.go b off target n blk off.toInt.toNat i = some ret →
-      ret = Val.null ∨
-        ∃ idx < n, ret = Val.ptr b (Int64.ofInt (off.toInt + idx)) ∧
-          blk.bytes (off.toInt.toNat + idx) = .byte target := by
-  intro k
-  induction k with
-  | zero =>
-    intro i ret hi _ hgo
-    rw [hi, Nat.sub_zero, Libc.memchrStep.go] at hgo
-    simp at hgo
-    exact .inl hgo.symm
-  | succ k' ih =>
-    intro i ret hi hk hgo
-    have hlt : i < n := by omega
-    rw [Libc.memchrStep.go] at hgo
-    simp only [hlt, ↓reduceDIte] at hgo
-    split at hgo
-    · next u _ =>
-      by_cases heq : (u == target) = true
-      · simp only [heq, ↓reduceIte, Option.some.injEq] at hgo
-        refine .inr ⟨i, hlt, hgo.symm, ?_⟩
-        rw [← eq_of_beq heq]
-        assumption
-      · have hne : (u == target) = false := Bool.eq_false_iff.mpr heq
-        simp only [hne, Bool.false_eq_true, ↓reduceIte] at hgo
-        exact ih (i + 1) ret (by omega) (by omega) hgo
-    · cases hgo
-
 theorem memchrStep_spec {m : Mem} {b : BlockId} {off : Int64} {target : UInt8} {n : Nat}
     {ret : Val} (h : Libc.memchrStep m b off target n = some ret) :
-    ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off n = true ∧ n < ptrDiffLimit ∧
-      (ret = .null ∨
-        ∃ i < n, ret = .ptr b (Int64.ofInt (off.toInt + i)) ∧
-          blk.bytes (off.toInt.toNat + i) = .byte target) := by
-  have ⟨blk, hb⟩ : ∃ blk, m.blocks b = some blk := by
-    have h1 := h
-    unfold Libc.memchrStep at h1
-    cases hmb : m.blocks b with
-    | none => simp [hmb] at h1
-    | some blk => exact ⟨blk, rfl⟩
-  have h0 := h
-  unfold Libc.memchrStep at h0
-  rw [hb] at h0
-  dsimp only [bind, Option.bind, guard, Pure.pure] at h0
-  by_cases hcond : (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size) = true
-  · simp only [hcond, ↓reduceIte] at h0
-    have hoff0 : 0 ≤ off.toInt := by simpa using (Bool.and_eq_true _ _).mp hcond |>.1
-    have hlen : off.toInt.toNat + n ≤ blk.size := by
-      simpa using (Bool.and_eq_true _ _).mp hcond |>.2
-    have hin : Mem.inBounds blk off n = true := inBounds_iff.mpr ⟨hoff0, hlen⟩
-    have hlt : n < ptrDiffLimit := Nat.lt_of_le_of_lt (by omega) blk.sizeLt
-    have hres := memchrStep_go_result b off target n blk n 0 ret (Nat.sub_self n).symm (Nat.le_refl _) h0
-    exact ⟨blk, hb, hin, hlt, hres⟩
-  · have hf : (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size) = false := Bool.eq_false_iff.mpr hcond
-    simp only [hf, Bool.false_eq_true, ↓reduceIte, failure, Alternative.failure] at h0
-    cases h0
+    ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off (Libc.memchrReadSize off n ret) = true ∧
+      n < 2 ^ 64 ∧ (ret = .null ∨ ∃ i < n, ret = .ptr b (Int64.ofInt (off.toInt + i)) ∧
+        blk.bytes (off.toInt.toNat + i) = .byte target) := C99.Proof.memchrStep_spec h
 
 /-! ## `errno` Validity & Mutation Framing -/
 
@@ -994,14 +944,16 @@ def freeSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 /-! ## 4 & 5. `memcpy` & `memmove` -/
 
-private def MemCopyPost (m : Mem) (os : OSState) (args : List Val)
+def MemCopyPostAt (dst src : Option PtrOrigin) (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   ∃ (bd bs : BlockId) (od os_ : Int64) (n : BitVec 64),
-    args = [.ptr bd od, .ptr bs os_, .int .u64 n] ∧
-    rv = .ptr bd od ∧ os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧
+    args = [.ptr bd od dst, .ptr bs os_ src, .int .u64 n] ∧
+    rv = .ptr bd od dst ∧ os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧
     (∀ x, x ≠ bd → m'.blocks x = m.blocks x) ∧
     (∀ blk bytes, m.blocks bd = some blk → m.readBytes bs os_ n.toNat = some bytes →
       ∃ blk', m'.blocks bd = some blk' ∧ BlockWrittenAt blk blk' od bytes)
+
+private abbrev MemCopyPost := MemCopyPostAt none none
 
 def MemcpyPre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
   ∃ (bd bs : BlockId) (od os_ : Int64) (n : BitVec 64) (bytes : List MemByte),
@@ -1020,15 +972,15 @@ def MemmovePre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
 
 def MemmovePost : Mem → OSState → List Val → Val → Mem → OSState → Prop := MemCopyPost
 
-private theorem memCopy_post_stack {m_clean m m' : Mem} {os os' : OSState} {args : List Val}
+private theorem memCopy_post_stack {dst src : Option PtrOrigin} {m_clean m m' : Mem} {os os' : OSState} {args : List Val}
     {rv : Val} (bsReg : List BlockId)
     (habs : ∀ b ∈ bsReg, m_clean.blocks b = none)
     (hagree : ∀ b, b ∉ bsReg → m.blocks b = m_clean.blocks b)
     (hmem_pre : ∃ (bd bsrc : BlockId) (od os_ : Int64) (n : BitVec 64) (bytes : List MemByte),
-      args = [.ptr bd od, .ptr bsrc os_, .int .u64 n] ∧
+      args = [.ptr bd od dst, .ptr bsrc os_ src, .int .u64 n] ∧
       m_clean.readBytes bsrc os_ n.toNat = some bytes ∧
       Libc.validWritableRange m_clean bd od n.toNat = true)
-    (hpost : MemCopyPost m os args rv m' os') :
+    (hpost : MemCopyPostAt dst src m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b ∈ bsReg, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
@@ -1057,13 +1009,13 @@ private theorem memCopy_post_stack {m_clean m m' : Mem} {os os' : OSState} {args
     · rw [hother b hbb]
       exact ⟨blk, hbm, hstk⟩
 
-private theorem memCopy_post_drop {m_clean m m_after : Mem} {os os' : OSState} {args : List Val}
+private theorem memCopy_post_drop {dst src : Option PtrOrigin} {m_clean m m_after : Mem} {os os' : OSState} {args : List Val}
     {rv : Val} (bsReg : List BlockId)
     (hnb : m_clean.nextBlock ≤ m.nextBlock)
     (habs : ∀ b ∈ bsReg, m_clean.blocks b = none)
     (hagree : ∀ b, b ∉ bsReg → m.blocks b = m_clean.blocks b)
-    (hpost : MemCopyPost m os args rv m_after os') :
-    MemCopyPost m_clean os args rv (dropBlks m_after bsReg) os' := by
+    (hpost : MemCopyPostAt dst src m os args rv m_after os') :
+    MemCopyPostAt dst src m_clean os args rv (dropBlks m_after bsReg) os' := by
   rcases hpost with ⟨bd, bsrc, od, os_, n, hargs, hrv, hos, hle, hother, hwr⟩
   refine ⟨bd, bsrc, od, os_, n, hargs, hrv, hos,
     by rw [dropBlks_nextBlock]; exact Nat.le_trans hnb hle, ?_, ?_⟩
@@ -1083,57 +1035,71 @@ private theorem memCopy_post_drop {m_clean m m_after : Mem} {os os' : OSState} {
     obtain ⟨blk', hba, hwa⟩ := hwr blk bytes hbd_m hrd_m
     exact ⟨blk', by rw [dropBlks_blocks_not_mem _ _ hbd_not]; exact hba, hwa⟩
 
-private theorem extOk_memcpy_inv {bd bsrc : BlockId} {od os_ : Int64} {n : BitVec 64}
+private theorem extOk_memcpy_inv {dst src : Option PtrOrigin} {bd bsrc : BlockId} {od os_ : Int64} {n : BitVec 64}
     {m : Mem} {os : OSState} {ret : Val} {m' : Mem} {os' : OSState}
-    (hok : Libc.ExtOk "memcpy" [.ptr bd od, .ptr bsrc os_, .int .u64 n] m os ret m' os') :
+    (hok : Libc.ExtOk "memcpy" [.ptr bd od dst, .ptr bsrc os_ src, .int .u64 n] m os ret m' os') :
     ∃ (n0 : Nat) (bytes : List MemByte),
-      BitVec.ofNat 64 n0 = n ∧ ret = .ptr bd od ∧ os' = os ∧
+      BitVec.ofNat 64 n0 = n ∧ ret = .ptr bd od dst ∧ os' = os ∧
       m.readBytes bsrc os_ n0 = some bytes ∧ m.writeBytes bd od bytes = some m' := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
-      fn = "memcpy" → args = [.ptr bd od, .ptr bsrc os_, .int .u64 n] →
+      fn = "memcpy" → args = [.ptr bd od dst, .ptr bsrc os_ src, .int .u64 n] →
       ∃ (n0 : Nat) (bytes : List MemByte),
-        BitVec.ofNat 64 n0 = n ∧ retA = .ptr bd od ∧ osB = osA ∧
+        BitVec.ofNat 64 n0 = n ∧ retA = .ptr bd od dst ∧ osB = osA ∧
         mA.readBytes bsrc os_ n0 = some bytes ∧ mA.writeBytes bd od bytes = some mB := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case memcpy_ok bd' bsrc' od' os_' n0 bytes _ hrd hwr =>
+    case memcpy_ok n0 bytes _ _ _ _ _ hrd hwr =>
       intro _ hargs
       injection hargs with h0 h12
-      injection h0 with hbd hod
+      injection h0 with hbd hod horigin
       injection h12 with h1 h23
       injection h1 with hbs hos_
       injection h23 with h2
       injection h2 with _ hn
-      subst hbd hod hbs hos_
+      subst hbd hod horigin hbs hos_
       exact ⟨n0, bytes, hn, rfl, rfl, hrd, hwr⟩
     close_ext_mismatch
   exact h hok rfl rfl
 
-private theorem extOk_memmove_inv {bd bsrc : BlockId} {od os_ : Int64} {n : BitVec 64}
+private theorem extOk_memmove_inv {dst src : Option PtrOrigin} {bd bsrc : BlockId} {od os_ : Int64} {n : BitVec 64}
     {m : Mem} {os : OSState} {ret : Val} {m' : Mem} {os' : OSState}
-    (hok : Libc.ExtOk "memmove" [.ptr bd od, .ptr bsrc os_, .int .u64 n] m os ret m' os') :
+    (hok : Libc.ExtOk "memmove" [.ptr bd od dst, .ptr bsrc os_ src, .int .u64 n] m os ret m' os') :
     ∃ (n0 : Nat) (bytes : List MemByte),
-      BitVec.ofNat 64 n0 = n ∧ ret = .ptr bd od ∧ os' = os ∧
+      BitVec.ofNat 64 n0 = n ∧ ret = .ptr bd od dst ∧ os' = os ∧
       m.readBytes bsrc os_ n0 = some bytes ∧ m.writeBytes bd od bytes = some m' := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
-      fn = "memmove" → args = [.ptr bd od, .ptr bsrc os_, .int .u64 n] →
+      fn = "memmove" → args = [.ptr bd od dst, .ptr bsrc os_ src, .int .u64 n] →
       ∃ (n0 : Nat) (bytes : List MemByte),
-        BitVec.ofNat 64 n0 = n ∧ retA = .ptr bd od ∧ osB = osA ∧
+        BitVec.ofNat 64 n0 = n ∧ retA = .ptr bd od dst ∧ osB = osA ∧
         mA.readBytes bsrc os_ n0 = some bytes ∧ mA.writeBytes bd od bytes = some mB := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case memmove_ok bd' bsrc' od' os_' n0 bytes hrd hwr =>
+    case memmove_ok n0 bytes _ _ _ _ hrd hwr =>
       intro _ hargs
       injection hargs with h0 h12
-      injection h0 with hbd hod
+      injection h0 with hbd hod horigin
       injection h12 with h1 h23
       injection h1 with hbs hos_
       injection h23 with h2
       injection h2 with _ hn
-      subst hbd hod hbs hos_
+      subst hbd hod horigin hbs hos_
       exact ⟨n0, bytes, hn, rfl, rfl, hrd, hwr⟩
     close_ext_mismatch
   exact h hok rfl rfl
+
+private theorem memCopyPostAt_of_steps {m m' : Mem} {os : OSState} {bd bs : BlockId}
+    {od os_ : Int64} {n : BitVec 64} {n0 : Nat} {bytes : List MemByte} (dst src : Option PtrOrigin)
+    (hn : BitVec.ofNat 64 n0 = n) (hrd : m.readBytes bs os_ n0 = some bytes)
+    (hwr : m.writeBytes bd od bytes = some m') :
+    MemCopyPostAt dst src m os [.ptr bd od dst, .ptr bs os_ src, .int .u64 n] (.ptr bd od dst) m' os := by
+  obtain ⟨_, _, _, hlt, _⟩ := readBytes_spec hrd
+  have hn0 := bitVec64_toNat_of_lt hn hlt
+  obtain ⟨hnext, hne, _, blk0, blk', hb0, _, _, hbe', hwa⟩ := writeBytes_spec hwr
+  refine ⟨bd, bs, od, os_, n, rfl, rfl, rfl, by rw [hnext]; exact Nat.le_refl _, hne, ?_⟩
+  intro blk1 bytes1 hb1 hrd1
+  rw [hb0] at hb1; cases hb1
+  rw [hn0, hrd] at hrd1; cases hrd1
+  exact ⟨blk', hbe', hwa⟩
 
 def memcpySpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hnfn : prog.fns "memcpy" = none)
@@ -1161,14 +1127,7 @@ def memcpySpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       refine ⟨⟨.ptr bd od, m0', os, ?_⟩, fun ret m' os' hok => ?_⟩
       · simpa using Libc.ExtOk.memcpy_ok bd bsrc od os_ n.toNat bytes m m0' os hdis hrd hm0'
       · obtain ⟨n0, bytes', hn, rfl, rfl, hrd', hwr'⟩ := extOk_memcpy_inv hok
-        obtain ⟨_, _, _, hlt', _⟩ := readBytes_spec hrd'
-        have hn0 : n.toNat = n0 := bitVec64_toNat_of_lt hn hlt'
-        obtain ⟨hnext, hne, _, blk0, blk', hb0, _, _, hbe', hwa⟩ := writeBytes_spec hwr'
-        refine ⟨bd, bsrc, od, os_, n, rfl, rfl, rfl, by rw [hnext]; exact Nat.le_refl _, hne, ?_⟩
-        intro blk1 bytes1 hb1 hrd1
-        rw [hb0] at hb1; cases hb1
-        rw [hn0, hrd'] at hrd1; cases hrd1
-        exact ⟨blk', hbe', hwa⟩)
+        exact memCopyPostAt_of_steps none none hn hrd' hwr')
 
 def memmoveSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hnfn : prog.fns "memmove" = none)
@@ -1196,52 +1155,142 @@ def memmoveSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       refine ⟨⟨.ptr bd od, m0', os, ?_⟩, fun ret m' os' hok => ?_⟩
       · simpa using Libc.ExtOk.memmove_ok bd bsrc od os_ n.toNat bytes m m0' os hrd hm0'
       · obtain ⟨n0, bytes', hn, rfl, rfl, hrd', hwr'⟩ := extOk_memmove_inv hok
-        obtain ⟨_, _, _, hlt', _⟩ := readBytes_spec hrd'
-        have hn0 : n.toNat = n0 := bitVec64_toNat_of_lt hn hlt'
-        obtain ⟨hnext, hne, _, blk0, blk', hb0, _, _, hbe', hwa⟩ := writeBytes_spec hwr'
-        refine ⟨bd, bsrc, od, os_, n, rfl, rfl, rfl, by rw [hnext]; exact Nat.le_refl _, hne, ?_⟩
-        intro blk1 bytes1 hb1 hrd1
-        rw [hb0] at hb1; cases hb1
-        rw [hn0, hrd'] at hrd1; cases hrd1
-        exact ⟨blk', hbe', hwa⟩)
+        exact memCopyPostAt_of_steps none none hn hrd' hwr')
+
+/-- Both pointer operands may designate a member or array row. The source and destination extents
+are checked at the actual offsets. Only memcpy requires the disjoint-or-equal condition. -/
+def CopyBufferPre (sym : String) (m : Mem) (_ : OSState) (args : List Val) : Prop :=
+  ∃ (dst src : Option PtrOrigin) (bd bs : BlockId) (od os_ : Int64) (n : BitVec 64) (bytes : List MemByte),
+    args = [.ptr bd od dst, .ptr bs os_ src, .int .u64 n] ∧
+    (sym = "memcpy" → Libc.ptrDisjointOrEq bd od bs os_ n.toNat = true) ∧
+    PtrOrigin.covers src os_.toInt n.toNat = true ∧
+    m.readBytes bs os_ n.toNat = some bytes ∧ Libc.validWritableRange m bd od n.toNat dst = true
+
+theorem CopyBufferPre.ptr_args {sym : String} {m : Mem} {os : OSState} {bd bs : BlockId}
+    {od os_ : Int64} {dst src : Option PtrOrigin} {n : BitVec 64} :
+    CopyBufferPre sym m os [.ptr bd od dst, .ptr bs os_ src, .int .u64 n] ↔
+    (sym = "memcpy" → Libc.ptrDisjointOrEq bd od bs os_ n.toNat = true) ∧
+    PtrOrigin.covers src os_.toInt n.toNat = true ∧
+    (∃ bytes, m.readBytes bs os_ n.toNat = some bytes) ∧ Libc.validWritableRange m bd od n.toNat dst = true := by
+  constructor
+  · rintro ⟨_, _, _, _, _, _, _, bytes, hargs, hdis, hsrc, hrd, hdst⟩
+    cases hargs
+    exact ⟨hdis, hsrc, ⟨bytes, hrd⟩, hdst⟩
+  · rintro ⟨hdis, hsrc, ⟨bytes, hrd⟩, hdst⟩
+    exact ⟨dst, src, bd, bs, od, os_, n, bytes, rfl, hdis, hsrc, hrd, hdst⟩
+
+/-- A copy returns the original destination pointer and transfers all memory bytes, including
+pointer fragments. The same contract applies to overlapping memmove regions. -/
+def CopyBufferPost (m : Mem) (os : OSState) (args : List Val) (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  ∃ dst src, MemCopyPostAt dst src m os args rv m' os'
+
+theorem CopyBufferPost.destination {m m' : Mem} {os os' : OSState} {bd bs : BlockId}
+    {od os_ : Int64} {dst src : Option PtrOrigin} {n : BitVec 64} {ret : Val}
+    (h : CopyBufferPost m os [.ptr bd od dst, .ptr bs os_ src, .int .u64 n] ret m' os') :
+    ret = .ptr bd od dst := by
+  obtain ⟨_, _, _, _, _, _, _, hargs, hret, _⟩ := h
+  cases hargs
+  exact hret
+
+def copyBufferSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    (sym : String) (hfn : sym = "memcpy" ∨ sym = "memmove") (hnfn : prog.fns sym = none)
+    (hext : ∀ args m os out, ext sym args m os out ↔ Libc.ExtStep sym args m os out) :
+    CallSpec prog cfg ext :=
+  CallSpec.of_ext sym sym [.ptr .void, .ptr (.const_ .void), .int .u64] (.ptr .void) false
+    (CopyBufferPre sym) CopyBufferPost hnfn hext
+    (fun {_ m _ _} bs _ habs hagree _ _ hpre => by
+      obtain ⟨dst, src, bd, bsrc, od, os_, n, bytes, rfl, hdis, hsrc, hrd, hwr⟩ := hpre
+      obtain ⟨_, hs, _, _, _⟩ := readBytes_spec hrd
+      have hblock : Libc.validWritableRange _ bd od n.toNat = true := ((Bool.and_eq_true _ _).mp hwr).2
+      obtain ⟨_, hd, _, _⟩ := validWritableRange_iff.mp hblock
+      have hsnot : bsrc ∉ bs := fun hm => by have hn := habs _ hm; rw [hs] at hn; cases hn
+      have hdnot : bd ∉ bs := fun hm => by have hn := habs _ hm; rw [hd] at hn; cases hn
+      refine ⟨dst, src, bd, bsrc, od, os_, n, bytes, rfl, hdis, hsrc, ?_, ?_⟩
+      · rwa [readBytes_of_blocks_eq (hagree bsrc hsnot)]
+      · simpa only [Libc.validWritableRange, hagree bd hdnot] using hwr)
+    (fun bs _ habs hagree _ _ hpre hpost => by
+      obtain ⟨dst, src, bd, bsrc, od, os_, n, bytes, rfl, _, _, hrd, hwr⟩ := hpre
+      obtain ⟨dst', src', hp⟩ := hpost
+      obtain ⟨_, _, _, _, _, heq, hrest⟩ := hp
+      cases heq
+      exact memCopy_post_stack (dst := dst) (src := src) bs habs hagree
+        ⟨bd, bsrc, od, os_, n, bytes, rfl, hrd, ((Bool.and_eq_true _ _).mp hwr).2⟩
+        ⟨bd, bsrc, od, os_, n, rfl, hrest⟩)
+    (fun bs hnb habs hagree _ _ _ ⟨dst, src, hp⟩ =>
+      ⟨dst, src, memCopy_post_drop bs hnb habs hagree hp⟩)
+    (fun m os args hpre => by
+      obtain ⟨dst, src, bd, bsrc, od, os_, n, bytes, rfl, hdis, hsrc, hrd, hwr⟩ := hpre
+      obtain ⟨hdst, hwblock⟩ := (Bool.and_eq_true _ _).mp hwr
+      obtain ⟨blk, hb, hp, hin⟩ := validWritableRange_iff.mp hwblock
+      obtain ⟨_, _, _, _, hlen⟩ := readBytes_spec hrd
+      obtain ⟨m0', hm0'⟩ := writeBytes_eq_some hb hp (by rw [hlen]; exact hin)
+      refine ⟨⟨.ptr bd od dst, m0', os, ?_⟩, fun ret m' os' hok => ?_⟩
+      · rcases hfn with rfl | rfl
+        · simpa using Libc.ExtOk.memcpy_ok bd bsrc od os_ n.toNat bytes m m0' os
+            (hdis rfl) hrd hm0' dst src hdst hsrc
+        · simpa using Libc.ExtOk.memmove_ok bd bsrc od os_ n.toNat bytes m m0' os
+            hrd hm0' dst src hdst hsrc
+      · have hinv := hfn.elim
+          (fun h => extOk_memcpy_inv (h ▸ hok)) (fun h => extOk_memmove_inv (h ▸ hok))
+        obtain ⟨n0, bytes', hn, rfl, rfl, hrd', hwr'⟩ := hinv
+        exact ⟨dst, src, memCopyPostAt_of_steps dst src hn hrd' hwr'⟩)
 
 /-! ## 6. `memset` -/
 
 def MemsetPre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
-  ∃ (bd : BlockId) (od : Int64) (c : BitVec 32) (n : BitVec 64),
-    args = [.ptr bd od, .int .i32 c, .int .u64 n] ∧
-    Libc.validWritableRange m bd od n.toNat = true
+  ∃ (bd : BlockId) (od : Int64) (c : BitVec 32) (n : BitVec 64) (origin : Option PtrOrigin),
+    args = [.ptr bd od origin, .int .i32 c, .int .u64 n] ∧
+    Libc.validWritableRange m bd od n.toNat origin = true
+
+theorem MemsetPre.ptr_args {m : Mem} {os : OSState} {b : BlockId} {off : Int64}
+    {origin : Option PtrOrigin} {c : BitVec 32} {n : BitVec 64} :
+    MemsetPre m os [.ptr b off origin, .int .i32 c, .int .u64 n] ↔
+      Libc.validWritableRange m b off n.toNat origin = true := by
+  constructor
+  · rintro ⟨_, _, _, _, _, hargs, hwr⟩; cases hargs; exact hwr
+  · exact fun hwr => ⟨b, off, c, n, origin, rfl, hwr⟩
 
 def MemsetPost (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
-  ∃ (bd : BlockId) (od : Int64) (c : BitVec 32) (n : BitVec 64),
-    args = [.ptr bd od, .int .i32 c, .int .u64 n] ∧
-    rv = .ptr bd od ∧ os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧
+  ∃ (bd : BlockId) (od : Int64) (c : BitVec 32) (n : BitVec 64) (origin : Option PtrOrigin),
+    args = [.ptr bd od origin, .int .i32 c, .int .u64 n] ∧
+    rv = .ptr bd od origin ∧ os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧
     (∀ x, x ≠ bd → m'.blocks x = m.blocks x) ∧
     (∀ blk, m.blocks bd = some blk →
       ∃ blk', m'.blocks bd = some blk' ∧
         BlockWrittenAt blk blk' od (List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256)))))
 
-private theorem extOk_memset_inv {bd : BlockId} {od : Int64} {c : BitVec 32} {n : BitVec 64}
+theorem MemsetPost.ptr_args {m m' : Mem} {os os' : OSState} {b : BlockId} {off : Int64}
+    {origin : Option PtrOrigin} {c : BitVec 32} {n : BitVec 64} {rv : Val}
+    (post : MemsetPost m os [.ptr b off origin, .int .i32 c, .int .u64 n] rv m' os') :
+    rv = .ptr b off origin ∧ os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧
+    (∀ x, x ≠ b → m'.blocks x = m.blocks x) ∧
+    (∀ blk, m.blocks b = some blk → ∃ blk', m'.blocks b = some blk' ∧
+      BlockWrittenAt blk blk' off (List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256))))) := by
+  obtain ⟨_, _, _, _, _, hargs, facts⟩ := post
+  cases hargs
+  exact facts
+
+private theorem extOk_memset_inv {origin : Option PtrOrigin} {bd : BlockId} {od : Int64} {c : BitVec 32} {n : BitVec 64}
     {m : Mem} {os : OSState} {ret : Val} {m' : Mem} {os' : OSState}
-    (hok : Libc.ExtOk "memset" [.ptr bd od, .int .i32 c, .int .u64 n] m os ret m' os') :
-    ∃ n0 : Nat, BitVec.ofNat 64 n0 = n ∧ ret = .ptr bd od ∧ os' = os ∧
+    (hok : Libc.ExtOk "memset" [.ptr bd od origin, .int .i32 c, .int .u64 n] m os ret m' os') :
+    ∃ n0 : Nat, BitVec.ofNat 64 n0 = n ∧ ret = .ptr bd od origin ∧ os' = os ∧
       m.writeBytes bd od (List.replicate n0 (.byte (UInt8.ofNat (c.toNat % 256)))) = some m' := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
-      fn = "memset" → args = [.ptr bd od, .int .i32 c, .int .u64 n] →
-      ∃ n0 : Nat, BitVec.ofNat 64 n0 = n ∧ retA = .ptr bd od ∧ osB = osA ∧
+      fn = "memset" → args = [.ptr bd od origin, .int .i32 c, .int .u64 n] →
+      ∃ n0 : Nat, BitVec.ofNat 64 n0 = n ∧ retA = .ptr bd od origin ∧ osB = osA ∧
         mA.writeBytes bd od (List.replicate n0 (.byte (UInt8.ofNat (c.toNat % 256)))) = some mB := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case memset_ok bd' od' c' n0 hwr =>
+    case memset_ok n0 _ _ hwr =>
       intro _ hargs
       injection hargs with h0 h12
-      injection h0 with hbd hod
+      injection h0 with hbd hod horigin
       injection h12 with h1 h23
       injection h1 with _ hc
       injection h23 with h2
       injection h2 with _ hn
-      subst hbd hod hc
+      subst hbd hod horigin hc
       exact ⟨n0, hn, rfl, rfl, hwr⟩
     close_ext_mismatch
   exact h hok rfl rfl
@@ -1253,16 +1302,16 @@ def memsetSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   CallSpec.of_ext "memset" "memset" [.ptr .void, .int .i32, .int .u64] (.ptr .void) false
     MemsetPre MemsetPost hnfn hext
     (fun {_ m _ _} bs _ habs hagree _ _ hpre => by
-      rcases hpre with ⟨bd, od, c, n, rfl, hwr⟩
-      obtain ⟨_, hbd_c, _, _⟩ := validWritableRange_iff.mp hwr
+      rcases hpre with ⟨bd, od, c, n, origin, rfl, hwr⟩
+      obtain ⟨_, hbd_c, _, _⟩ := validWritableRange_iff.mp ((Bool.and_eq_true _ _).mp hwr).2
       have hbd_not : bd ∉ bs := fun hm => by have hn := habs _ hm; rw [hbd_c] at hn; cases hn
-      exact ⟨bd, od, c, n, rfl, validWritableRange_of_blocks_eq (hagree bd hbd_not) hwr⟩)
-    (fun {_ m m' _ _ _ _} bs _ habs hagree _ _ ⟨bd0, od0, c0, n0, hargs0, hwr0⟩
-        ⟨bd, od, c, n, hargs, _, _, hle, hother, hwr⟩ => by
+      exact ⟨bd, od, c, n, origin, rfl, by simpa only [Libc.validWritableRange, hagree bd hbd_not] using hwr⟩)
+    (fun {_ m m' _ _ _ _} bs _ habs hagree _ _ ⟨bd0, od0, c0, n0, _, hargs0, hwr0⟩
+        ⟨bd, od, c, n, _, hargs, _, _, hle, hother, hwr⟩ => by
       rw [hargs] at hargs0
       injection hargs0 with h0 _
       injection h0 with hbd _
-      obtain ⟨_, hbd_c, _, _⟩ := validWritableRange_iff.mp (hbd ▸ hwr0)
+      obtain ⟨_, hbd_c, _, _⟩ := validWritableRange_iff.mp ((Bool.and_eq_true _ _).mp (hbd ▸ hwr0)).2
       have hbd_not : bd ∉ bs := fun hm => by have hn := habs _ hm; rw [hbd_c] at hn; cases hn
       refine ⟨hle, ?_, ?_⟩
       · intro b hb blk hbm _
@@ -1276,8 +1325,8 @@ def memsetSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
         · rw [hother b hbb]
           exact ⟨blk, hbm, hstk⟩)
     (fun {m_clean m m_after os os' args rv} bs hnb habs hagree _ _ _
-        ⟨bd, od, c, n, hargs, hrv, hos, hle, hother, hwr⟩ => by
-      refine ⟨bd, od, c, n, hargs, hrv, hos,
+        ⟨bd, od, c, n, origin, hargs, hrv, hos, hle, hother, hwr⟩ => by
+      refine ⟨bd, od, c, n, origin, hargs, hrv, hos,
         by rw [dropBlks_nextBlock]; exact Nat.le_trans hnb hle, ?_, ?_⟩
       · intro x hx
         by_cases hmem : x ∈ bs
@@ -1288,20 +1337,21 @@ def memsetSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
         obtain ⟨blk', hba, hwa⟩ := hwr blk ((hagree bd hbd_not).trans hbd_c)
         exact ⟨blk', by rw [dropBlks_blocks_not_mem _ _ hbd_not]; exact hba, hwa⟩)
     (fun m os args hpre => by
-      rcases hpre with ⟨bd, od, c, n, rfl, hwr⟩
-      obtain ⟨blk, hb, hperm, hin⟩ := validWritableRange_iff.mp hwr
+      rcases hpre with ⟨bd, od, c, n, origin, rfl, hwr⟩
+      obtain ⟨hbound, hblock⟩ := (Bool.and_eq_true _ _).mp hwr
+      obtain ⟨blk, hb, hperm, hin⟩ := validWritableRange_iff.mp hblock
       have hin' : Mem.inBounds blk od
           (List.replicate n.toNat (MemByte.byte (UInt8.ofNat (c.toNat % 256)))).length = true := by
         rw [List.length_replicate]
         exact hin
       obtain ⟨m0', hm0'⟩ := writeBytes_eq_some hb hperm hin'
-      refine ⟨⟨.ptr bd od, m0', os, ?_⟩, fun ret m' os' hok => ?_⟩
-      · simpa using Libc.ExtOk.memset_ok bd od c n.toNat m m0' os hm0'
+      refine ⟨⟨.ptr bd od origin, m0', os, ?_⟩, fun ret m' os' hok => ?_⟩
+      · simpa using Libc.ExtOk.memset_ok bd od c n.toNat m m0' os hm0' origin hbound
       · obtain ⟨n0, hn, rfl, rfl, hwr'⟩ := extOk_memset_inv hok
         obtain ⟨hnext, hne, hlt, blk0, blk', hb0, _, _, hbe', hwa⟩ := writeBytes_spec hwr'
         have hlt0 : n0 < ptrDiffLimit := by simpa [List.length_replicate] using hlt
         have hn0 : n.toNat = n0 := bitVec64_toNat_of_lt hn hlt0
-        refine ⟨bd, od, c, n, rfl, rfl, rfl, by rw [hnext]; exact Nat.le_refl _, hne, ?_⟩
+        refine ⟨bd, od, c, n, origin, rfl, rfl, rfl, by rw [hnext]; exact Nat.le_refl _, hne, ?_⟩
         intro blk1 hb1
         rw [hb0] at hb1; cases hb1
         exact ⟨blk', hbe', hn0 ▸ hwa⟩)
@@ -1309,33 +1359,59 @@ def memsetSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 /-! ## 7. `memcmp` -/
 
 def MemcmpPre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
-  ∃ (b1 b2 : BlockId) (o1 o2 : Int64) (n : BitVec 64)
+  ∃ (b1 b2 : BlockId) (o1 o2 : Int64) (n : BitVec 64) (p1 p2 : Option PtrOrigin)
     (raw1 raw2 : List MemByte) (bs1 bs2 : List UInt8),
-    args = [.ptr b1 o1, .ptr b2 o2, .int .u64 n] ∧
+    args = [.ptr b1 o1 p1, .ptr b2 o2 p2, .int .u64 n] ∧
     m.readBytes b1 o1 n.toNat = some raw1 ∧ Libc.allConcreteBytes raw1 = some bs1 ∧
-    m.readBytes b2 o2 n.toNat = some raw2 ∧ Libc.allConcreteBytes raw2 = some bs2
+    m.readBytes b2 o2 n.toNat = some raw2 ∧ Libc.allConcreteBytes raw2 = some bs2 ∧
+    PtrOrigin.covers p1 o1.toInt n.toNat = true ∧ PtrOrigin.covers p2 o2.toInt n.toNat = true
+
+/-- Each operand independently supplies its complete, concrete byte range. -/
+theorem MemcmpPre.ptr_args {m : Mem} {os : OSState} {b1 b2 : BlockId} {o1 o2 : Int64}
+    {p1 p2 : Option PtrOrigin} {n : BitVec 64} :
+    MemcmpPre m os [.ptr b1 o1 p1, .ptr b2 o2 p2, .int .u64 n] ↔
+    (PtrOrigin.covers p1 o1.toInt n.toNat = true ∧
+      ∃ r s, m.readBytes b1 o1 n.toNat = some r ∧ Libc.allConcreteBytes r = some s) ∧
+    (PtrOrigin.covers p2 o2.toInt n.toNat = true ∧
+      ∃ r s, m.readBytes b2 o2 n.toNat = some r ∧ Libc.allConcreteBytes r = some s) := by
+  constructor
+  · rintro ⟨_, _, _, _, _, _, _, r1, r2, s1, s2, hargs, hr1, hc1, hr2, hc2, h1, h2⟩
+    cases hargs
+    exact ⟨⟨h1, r1, s1, hr1, hc1⟩, h2, r2, s2, hr2, hc2⟩
+  · rintro ⟨⟨h1, r1, s1, hr1, hc1⟩, h2, r2, s2, hr2, hc2⟩
+    exact ⟨b1, b2, o1, o2, n, p1, p2, r1, r2, s1, s2, rfl, hr1, hc1, hr2, hc2, h1, h2⟩
 
 def MemcmpPost (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   MemUnchanged m m' ∧ os' = os ∧
-  ∃ (b1 b2 : BlockId) (o1 o2 : Int64) (n : BitVec 64),
-    args = [.ptr b1 o1, .ptr b2 o2, .int .u64 n] ∧
+  ∃ (b1 b2 : BlockId) (o1 o2 : Int64) (n : BitVec 64) (p1 p2 : Option PtrOrigin),
+    args = [.ptr b1 o1 p1, .ptr b2 o2 p2, .int .u64 n] ∧
     (∃ i : BitVec 32, rv = .int .i32 i) ∧
     (∀ raw1 raw2 bs1 bs2,
       m.readBytes b1 o1 n.toNat = some raw1 → Libc.allConcreteBytes raw1 = some bs1 →
       m.readBytes b2 o2 n.toNat = some raw2 → Libc.allConcreteBytes raw2 = some bs2 →
       rv = .int .i32 (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt))
 
-private theorem extOk_memcmp_inv {b1 b2 : BlockId} {o1 o2 : Int64} {n : BitVec 64}
+theorem MemcmpPost.compare {m m' : Mem} {os os' : OSState} {b1 b2 : BlockId} {o1 o2 : Int64}
+    {p1 p2 : Option PtrOrigin} {n : BitVec 64} {rv : Val} {raw1 raw2 : List MemByte} {bs1 bs2 : List UInt8}
+    (post : MemcmpPost m os [.ptr b1 o1 p1, .ptr b2 o2 p2, .int .u64 n] rv m' os')
+    (hr1 : m.readBytes b1 o1 n.toNat = some raw1) (hc1 : Libc.allConcreteBytes raw1 = some bs1)
+    (hr2 : m.readBytes b2 o2 n.toNat = some raw2) (hc2 : Libc.allConcreteBytes raw2 = some bs2) :
+    rv = .int .i32 (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, hargs, _, hres⟩ := post
+  cases hargs
+  exact hres raw1 raw2 bs1 bs2 hr1 hc1 hr2 hc2
+
+private theorem extOk_memcmp_inv {p1 p2 : Option PtrOrigin} {b1 b2 : BlockId} {o1 o2 : Int64} {n : BitVec 64}
     {m : Mem} {os : OSState} {ret : Val} {m' : Mem} {os' : OSState}
-    (hok : Libc.ExtOk "memcmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os ret m' os') :
+    (hok : Libc.ExtOk "memcmp" [.ptr b1 o1 p1, .ptr b2 o2 p2, .int .u64 n] m os ret m' os') :
     ∃ (n0 : Nat) (raw1 raw2 : List MemByte) (bs1 bs2 : List UInt8),
       BitVec.ofNat 64 n0 = n ∧ m = m' ∧ os = os' ∧
       m.readBytes b1 o1 n0 = some raw1 ∧ Libc.allConcreteBytes raw1 = some bs1 ∧
       m.readBytes b2 o2 n0 = some raw2 ∧ Libc.allConcreteBytes raw2 = some bs2 ∧
       ret = .int .i32 (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt) := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
-      fn = "memcmp" → args = [.ptr b1 o1, .ptr b2 o2, .int .u64 n] →
+      fn = "memcmp" → args = [.ptr b1 o1 p1, .ptr b2 o2 p2, .int .u64 n] →
       ∃ (n0 : Nat) (raw1 raw2 : List MemByte) (bs1 bs2 : List UInt8),
         BitVec.ofNat 64 n0 = n ∧ mA = mB ∧ osA = osB ∧
         mA.readBytes b1 o1 n0 = some raw1 ∧ Libc.allConcreteBytes raw1 = some bs1 ∧
@@ -1343,7 +1419,7 @@ private theorem extOk_memcmp_inv {b1 b2 : BlockId} {o1 o2 : Int64} {n : BitVec 6
         retA = .int .i32 (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt) := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case memcmp_ok b1' b2' o1' o2' n0 raw1 raw2 bs1 bs2 hc1 hc2 hr1 hr2 =>
+    case memcmp_ok n0 raw1 raw2 bs1 bs2 hc1 hc2 _ _ _ _ hr1 hr2 =>
       intro _ hargs
       injection hargs with h0 h12
       injection h0 with hb1 ho1
@@ -1363,20 +1439,20 @@ def memcmpSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   CallSpec.of_ext "memcmp" "memcmp" [.ptr (.const_ .void), .ptr (.const_ .void), .int .u64]
     (.int .i32) false MemcmpPre MemcmpPost hnfn hext
     (fun {_ m _ _} bs _ habs hagree _ _ hpre => by
-      rcases hpre with ⟨b1, b2, o1, o2, n, raw1, raw2, bs1, bs2, rfl, hr1, hc1, hr2, hc2⟩
+      rcases hpre with ⟨b1, b2, o1, o2, n, p1, p2, raw1, raw2, bs1, bs2, rfl, hr1, hc1, hr2, hc2, h1b, h2b⟩
       obtain ⟨_, hb1, _, _, _⟩ := readBytes_spec hr1
       obtain ⟨_, hb2, _, _, _⟩ := readBytes_spec hr2
       have h1 : b1 ∉ bs := fun hm => by have hn := habs _ hm; rw [hb1] at hn; cases hn
       have h2 : b2 ∉ bs := fun hm => by have hn := habs _ hm; rw [hb2] at hn; cases hn
-      exact ⟨b1, b2, o1, o2, n, raw1, raw2, bs1, bs2, rfl,
+      exact ⟨b1, b2, o1, o2, n, p1, p2, raw1, raw2, bs1, bs2, rfl,
         by rwa [readBytes_of_blocks_eq (hagree b1 h1)], hc1,
-        by rwa [readBytes_of_blocks_eq (hagree b2 h2)], hc2⟩)
+        by rwa [readBytes_of_blocks_eq (hagree b2 h2)], hc2, h1b, h2b⟩)
     (fun _ _ _ _ _ _ _ ⟨hmem, _⟩ =>
       ⟨hmem.post_stack.1, fun b _ blk hbm hk => hmem.post_stack.2 b blk hbm hk,
        fun b blk hbm hk => ⟨blk, hmem.post_stack.2 b blk hbm hk, hk⟩⟩)
     (fun {m_clean m m_after os os' args rv} bs hnb habs hagree _ _ _
-        ⟨hmem, hos, b1, b2, o1, o2, n, hargs, hirv, hres⟩ => by
-      refine ⟨MemUnchanged.post_drop hnb habs hagree hmem, hos, b1, b2, o1, o2, n, hargs, hirv, ?_⟩
+        ⟨hmem, hos, b1, b2, o1, o2, n, p1, p2, hargs, hirv, hres⟩ => by
+      refine ⟨MemUnchanged.post_drop hnb habs hagree hmem, hos, b1, b2, o1, o2, n, p1, p2, hargs, hirv, ?_⟩
       intro raw1 raw2 bs1 bs2 hr1 hc1 hr2 hc2
       obtain ⟨_, hb1, _, _, _⟩ := readBytes_spec hr1
       obtain ⟨_, hb2, _, _, _⟩ := readBytes_spec hr2
@@ -1386,14 +1462,14 @@ def memcmpSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
         (by rwa [readBytes_of_blocks_eq (hagree b1 h1)]) hc1
         (by rwa [readBytes_of_blocks_eq (hagree b2 h2)]) hc2)
     (fun m os args hpre => by
-      rcases hpre with ⟨b1, b2, o1, o2, n, raw1, raw2, bs1, bs2, rfl, hr1, hc1, hr2, hc2⟩
+      rcases hpre with ⟨b1, b2, o1, o2, n, p1, p2, raw1, raw2, bs1, bs2, rfl, hr1, hc1, hr2, hc2, h1b, h2b⟩
       refine ⟨⟨.int .i32 (BitVec.ofInt 32 (Libc.memcmpBytes bs1 bs2).toInt), m, os, ?_⟩,
         fun ret m' os' hok => ?_⟩
-      · simpa using Libc.ExtOk.memcmp_ok b1 b2 o1 o2 n.toNat raw1 raw2 bs1 bs2 m os hr1 hc1 hr2 hc2
+      · simpa using Libc.ExtOk.memcmp_ok b1 b2 o1 o2 n.toNat raw1 raw2 bs1 bs2 m os hr1 hc1 hr2 hc2 p1 p2 h1b h2b
       · obtain ⟨n0, _, _, _, _, hn, rfl, rfl, hr1', hc1', hr2', hc2', rfl⟩ := extOk_memcmp_inv hok
         obtain ⟨_, _, _, hlt1, _⟩ := readBytes_spec hr1'
         have hn0 : n.toNat = n0 := bitVec64_toNat_of_lt hn hlt1
-        refine ⟨MemUnchanged.refl m, rfl, b1, b2, o1, o2, n, rfl, ⟨_, rfl⟩, ?_⟩
+        refine ⟨MemUnchanged.refl m, rfl, b1, b2, o1, o2, n, p1, p2, rfl, ⟨_, rfl⟩, ?_⟩
         intro r1 r2 s1 s2 hr1a hc1a hr2a hc2a
         rw [hn0, hr1'] at hr1a; cases hr1a
         rw [hc1'] at hc1a; cases hc1a
@@ -1414,22 +1490,22 @@ def StrlenPost (m : Mem) (os : OSState) (args : List Val)
     (∃ v : BitVec 64, rv = .int .u64 v) ∧
     (∀ len, m.strlenAt b off = some len → rv = .int .u64 (BitVec.ofNat 64 len))
 
-private theorem extOk_strlen_inv {b : BlockId} {off : Int64} {m : Mem} {os : OSState}
+private theorem extOk_strlen_inv {origin : Option PtrOrigin} {b : BlockId} {off : Int64} {m : Mem} {os : OSState}
     {ret : Val} {m' : Mem} {os' : OSState}
-    (hok : Libc.ExtOk "strlen" [.ptr b off] m os ret m' os') :
+    (hok : Libc.ExtOk "strlen" [.ptr b off origin] m os ret m' os') :
     ∃ len : Nat, m = m' ∧ os = os' ∧ m.strlenAt b off = some len ∧
       ret = .int .u64 (BitVec.ofNat 64 len) := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
-      fn = "strlen" → args = [.ptr b off] →
+      fn = "strlen" → args = [.ptr b off origin] →
       ∃ len : Nat, mA = mB ∧ osA = osB ∧ mA.strlenAt b off = some len ∧
         retA = .int .u64 (BitVec.ofNat 64 len) := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case strlen_ok b' off' len hlen =>
+    case strlen_ok len _ _ hlen =>
       intro _ hargs
       injection hargs with h0
-      injection h0 with hb hoff
-      subst hb hoff
+      injection h0 with hb hoff horigin
+      subst hb hoff horigin
       exact ⟨len, rfl, rfl, hlen, rfl⟩
     close_ext_mismatch
   exact h hok rfl rfl
@@ -1465,42 +1541,92 @@ def strlenSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       cases hlen0
       rfl)
 
+/-- The terminator is part of the readable span of the string's origin. -/
+def StrlenBufferPre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
+  ∃ (b : BlockId) (off : Int64) (origin : Option PtrOrigin) (len : Nat),
+    args = [.ptr b off origin] ∧ m.strlenAt b off = some len ∧
+    PtrOrigin.covers origin off.toInt (len + 1) = true
+
+theorem StrlenBufferPre.ptr_arg {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {origin : Option PtrOrigin} :
+    StrlenBufferPre m os [.ptr b off origin] ↔
+    ∃ len, m.strlenAt b off = some len ∧ PtrOrigin.covers origin off.toInt (len + 1) = true := by
+  constructor
+  · rintro ⟨_, _, _, len, hargs, hlen, hbound⟩
+    cases hargs
+    exact ⟨len, hlen, hbound⟩
+  · rintro ⟨len, hlen, hbound⟩
+    exact ⟨b, off, origin, len, rfl, hlen, hbound⟩
+
+def StrlenBufferPost (m : Mem) (os : OSState) (args : List Val) (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  MemUnchanged m m' ∧ os' = os ∧
+  ∃ (b : BlockId) (off : Int64) (origin : Option PtrOrigin) (len : Nat),
+    args = [.ptr b off origin] ∧ m.strlenAt b off = some len ∧ rv = .int .u64 (BitVec.ofNat 64 len)
+
+def strlenBufferSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    (hnfn : prog.fns "strlen" = none)
+    (hext : ∀ args m os out, ext "strlen" args m os out ↔ Libc.ExtStep "strlen" args m os out) :
+    CallSpec prog cfg ext :=
+  CallSpec.of_ext "strlen" "strlen" [.ptr (.const_ (.int .i8))] (.int .u64) false
+    StrlenBufferPre StrlenBufferPost hnfn hext
+    (fun {_ m _ _} bs _ habs hagree _ _ ⟨b, off, origin, len, hargs, hlen, hbound⟩ => by
+      obtain ⟨_, hb, _, _, _⟩ := strlenAt_spec hlen
+      have hnot : b ∉ bs := fun hm => by have hn := habs _ hm; rw [hb] at hn; cases hn
+      exact ⟨b, off, origin, len, hargs, by rwa [strlenAt_of_blocks_eq (hagree b hnot)], hbound⟩)
+    (fun _ _ _ _ _ _ _ ⟨hmem, _⟩ =>
+      ⟨hmem.post_stack.1, fun b _ blk hbm hk => hmem.post_stack.2 b blk hbm hk,
+       fun b blk hbm hk => ⟨blk, hmem.post_stack.2 b blk hbm hk, hk⟩⟩)
+    (fun bs hnb habs hagree _ _ hpre hpost => by
+      obtain ⟨b, off, origin, len, rfl, hlen, _⟩ := hpre
+      obtain ⟨hmem, hos, _, _, _, _, hargs, hlen', hrv⟩ := hpost
+      cases hargs
+      obtain ⟨_, hb, _, _, _⟩ := strlenAt_spec hlen
+      have hnot : b ∉ bs := fun hm => by have hn := habs _ hm; rw [hb] at hn; cases hn
+      rw [strlenAt_of_blocks_eq (hagree b hnot)] at hlen'
+      exact ⟨MemUnchanged.post_drop hnb habs hagree hmem, hos, b, off, origin, _, rfl, hlen', hrv⟩)
+    (fun m os _ hpre => by
+      obtain ⟨b, off, origin, len, rfl, hlen, hbound⟩ := hpre
+      refine ⟨⟨_, m, os, Libc.ExtOk.strlen_ok b off len m os hlen origin hbound⟩, ?_⟩
+      intro ret m' os' hok
+      obtain ⟨n, rfl, rfl, hn, rfl⟩ := extOk_strlen_inv hok
+      exact ⟨MemUnchanged.refl m, rfl, b, off, origin, n, rfl, hn, rfl⟩)
+
 /-! ## 9. `memchr` -/
 
 def MemchrPre (m : Mem) (_ : OSState) (args : List Val) : Prop :=
-  ∃ (b : BlockId) (off : Int64) (c : BitVec 32) (n : BitVec 64) (ret : Val),
-    args = [.ptr b off, .int .i32 c, .int .u64 n] ∧
-    Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret
+  ∃ (b : BlockId) (off : Int64) (c : BitVec 32) (n : BitVec 64) (ret : Val) (origin : Option PtrOrigin),
+    args = [.ptr b off origin, .int .i32 c, .int .u64 n] ∧
+    Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret ∧
+    PtrOrigin.covers origin off.toInt (Libc.memchrReadSize off n.toNat ret) = true
 
 def MemchrPost (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   MemUnchanged m m' ∧ os' = os ∧
-  ∃ (b : BlockId) (off : Int64) (c : BitVec 32) (n : BitVec 64),
-    args = [.ptr b off, .int .i32 c, .int .u64 n] ∧
-    (∀ ret, Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret → rv = ret) ∧
-    (rv = .null ∨ ∃ i < n.toNat, rv = .ptr b (Int64.ofInt (off.toInt + i)))
+  ∃ (b : BlockId) (off : Int64) (c : BitVec 32) (n : BitVec 64) (origin : Option PtrOrigin),
+    args = [.ptr b off origin, .int .i32 c, .int .u64 n] ∧
+    (∀ ret, Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret → rv = Libc.memchrResult origin ret) ∧
+    (rv = .null ∨ ∃ i < n.toNat, rv = .ptr b (Int64.ofInt (off.toInt + i)) origin)
 
-private theorem extOk_memchr_inv {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 64}
+private theorem extOk_memchr_inv {origin : Option PtrOrigin} {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 64}
     {m : Mem} {os : OSState} {ret : Val} {m' : Mem} {os' : OSState}
-    (hok : Libc.ExtOk "memchr" [.ptr b off, .int .i32 c, .int .u64 n] m os ret m' os') :
-    ∃ n0 : Nat, BitVec.ofNat 64 n0 = n ∧ m = m' ∧ os = os' ∧
-      Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n0 = some ret := by
+    (hok : Libc.ExtOk "memchr" [.ptr b off origin, .int .i32 c, .int .u64 n] m os ret m' os') :
+    ∃ (n0 : Nat) (raw : Val), BitVec.ofNat 64 n0 = n ∧ m = m' ∧ os = os' ∧
+      Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n0 = some raw ∧ ret = Libc.memchrResult origin raw := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
-      fn = "memchr" → args = [.ptr b off, .int .i32 c, .int .u64 n] →
-      ∃ n0 : Nat, BitVec.ofNat 64 n0 = n ∧ mA = mB ∧ osA = osB ∧
-        Libc.memchrStep mA b off (UInt8.ofNat (c.toNat % 256)) n0 = some retA := by
+      fn = "memchr" → args = [.ptr b off origin, .int .i32 c, .int .u64 n] →
+      ∃ (n0 : Nat) (raw : Val), BitVec.ofNat 64 n0 = n ∧ mA = mB ∧ osA = osB ∧
+        Libc.memchrStep mA b off (UInt8.ofNat (c.toNat % 256)) n0 = some raw ∧ retA = Libc.memchrResult origin raw := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case memchr_ok b' off' c' n0 hres =>
+    case memchr_ok n0 _ _ _ hres =>
       intro _ hargs
       injection hargs with h0 h12
-      injection h0 with hb hoff
+      injection h0 with hb hoff horigin
       injection h12 with h1 h23
       injection h1 with _ hc
       injection h23 with h2
       injection h2 with _ hn
-      subst hb hoff hc
-      exact ⟨n0, hn, rfl, rfl, hres⟩
+      subst hb hoff horigin hc
+      exact ⟨n0, _, hn, rfl, rfl, hres, rfl⟩
     close_ext_mismatch
   exact h hok rfl rfl
 
@@ -1511,36 +1637,35 @@ def memchrSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   CallSpec.of_ext "memchr" "memchr" [.ptr (.const_ .void), .int .i32, .int .u64] (.ptr .void)
     false MemchrPre MemchrPost hnfn hext
     (fun {_ m _ _} bs _ habs hagree _ _ hpre => by
-      rcases hpre with ⟨b, off, c, n, ret, rfl, hres⟩
+      rcases hpre with ⟨b, off, c, n, ret, origin, rfl, hres, hbound⟩
       obtain ⟨_, hb, _, _, _⟩ := memchrStep_spec hres
       have hnot : b ∉ bs := fun hm => by have hn := habs _ hm; rw [hb] at hn; cases hn
-      exact ⟨b, off, c, n, ret, rfl, by rwa [memchrStep_of_blocks_eq (hagree b hnot)]⟩)
+      exact ⟨b, off, c, n, ret, origin, rfl, by rwa [memchrStep_of_blocks_eq (hagree b hnot)], hbound⟩)
     (fun _ _ _ _ _ _ _ ⟨hmem, _⟩ =>
       ⟨hmem.post_stack.1, fun b _ blk hbm hk => hmem.post_stack.2 b blk hbm hk,
        fun b blk hbm hk => ⟨blk, hmem.post_stack.2 b blk hbm hk, hk⟩⟩)
     (fun {m_clean m m_after os os' args rv} bs hnb habs hagree _ _ _
-        ⟨hmem, hos, b, off, c, n, hargs, hdet, hshape⟩ => by
-      refine ⟨MemUnchanged.post_drop hnb habs hagree hmem, hos, b, off, c, n, hargs, ?_, hshape⟩
+        ⟨hmem, hos, b, off, c, n, origin, hargs, hdet, hshape⟩ => by
+      refine ⟨MemUnchanged.post_drop hnb habs hagree hmem, hos, b, off, c, n, origin, hargs, ?_, hshape⟩
       intro ret hclean
       obtain ⟨_, hb, _, _, _⟩ := memchrStep_spec hclean
       have hnot : b ∉ bs := fun hm => by have hn := habs _ hm; rw [hb] at hn; cases hn
       exact hdet ret (by rwa [memchrStep_of_blocks_eq (hagree b hnot)]))
     (fun m os args hpre => by
-      rcases hpre with ⟨b, off, c, n, ret, rfl, hres⟩
-      refine ⟨⟨ret, m, os, ?_⟩, fun ret' m' os' hok => ?_⟩
-      · simpa using Libc.ExtOk.memchr_ok b off c n.toNat ret m os hres
-      · obtain ⟨n0, hn, rfl, rfl, hres'⟩ := extOk_memchr_inv hok
+      rcases hpre with ⟨b, off, c, n, ret, origin, rfl, hres, hbound⟩
+      refine ⟨⟨Libc.memchrResult origin ret, m, os, ?_⟩, fun ret' m' os' hok => ?_⟩
+      · simpa using Libc.ExtOk.memchr_ok b off c n.toNat ret m os hres origin hbound
+      · obtain ⟨n0, raw, hn, rfl, rfl, hres', rfl⟩ := extOk_memchr_inv hok
         obtain ⟨_, _, _, hlt', hshape⟩ := memchrStep_spec hres'
-        have hn0 : n.toNat = n0 := bitVec64_toNat_of_lt hn hlt'
-        have hshape' : ret' = .null ∨ ∃ i < n.toNat, ret' = .ptr b (Int64.ofInt (off.toInt + i)) := by
-          rcases hshape with hnull | ⟨i, hi, hptr, _⟩
-          · exact .inl hnull
-          · exact .inr ⟨i, hn0 ▸ hi, hptr⟩
-        refine ⟨MemUnchanged.refl m, rfl, b, off, c, n, rfl, ?_, hshape'⟩
-        intro ret1 hres1
-        rw [hn0, hres'] at hres1
-        cases hres1
-        rfl)
+        have hn0 : n.toNat = n0 := by rw [← hn, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt']
+        refine ⟨MemUnchanged.refl m, rfl, b, off, c, n, origin, rfl, ?_, ?_⟩
+        · intro ret1 hres1
+          rw [hn0, hres'] at hres1
+          cases hres1
+          rfl
+        · rcases hshape with rfl | ⟨i, hi, rfl, _⟩
+          · exact .inl (by cases origin <;> rfl)
+          · exact .inr ⟨i, hn0 ▸ hi, by cases origin <;> rfl⟩)
 
 /-! ## 10. `open` (`variadic := true`) -/
 
@@ -1840,23 +1965,23 @@ private theorem extOk_read_inv {fd : BitVec 32} {b : BlockId} {off : Int64} {cnt
         osB = { osA with readBudget := osA.readBudget.map (· - k) }) := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case read_fail _ b' off' cnt0 e hbuf herr =>
+    case read_fail cnt0 e _ hbuf herr =>
       intro _ hargs
       injection hargs with _ h12
       injection h12 with h1 h23
-      injection h1 with hb hoff
+      injection h1 with hb hoff horigin
       injection h23 with h2
       injection h2 with _ hcnt
-      subst hb hoff
+      subst hb hoff horigin
       exact .inl ⟨cnt0, e, hcnt, rfl, rfl, hbuf, herr⟩
-    case read_ok _ b' off' cnt0 k bs e m1 hk hlen hbuf hwr hbud herr =>
+    case read_ok cnt0 k bs e m1 _ hk hlen hbuf hwr hbud herr =>
       intro _ hargs
       injection hargs with _ h12
       injection h12 with h1 h23
-      injection h1 with hb hoff
+      injection h1 with hb hoff horigin
       injection h23 with h2
       injection h2 with _ hcnt
-      subst hb hoff
+      subst hb hoff horigin
       exact .inr ⟨cnt0, k, bs, e, m1, hcnt, hbuf, hk, hlen,
         (fun rem hrem => by simpa [hrem] using hbud), hwr, herr, rfl, rfl⟩
     close_ext_mismatch
@@ -2036,23 +2161,23 @@ private theorem extOk_write_inv {fd : BitVec 32} {b : BlockId} {off : Int64} {cn
         retA = .int .i64 (BitVec.ofNat 64 k) ∧ osB = osA) := by
     intro fn args mA osA retA mB osB hext
     cases hext
-    case write_fail _ b' off' cnt0 e hbuf herr =>
+    case write_fail cnt0 e _ hbuf herr =>
       intro _ hargs
       injection hargs with _ h12
       injection h12 with h1 h23
-      injection h1 with hb hoff
+      injection h1 with hb hoff horigin
       injection h23 with h2
       injection h2 with _ hcnt
-      subst hb hoff
+      subst hb hoff horigin
       exact .inl ⟨cnt0, e, hcnt, rfl, rfl, hbuf, herr⟩
     case write_ok =>
       intro _ hargs
       injection hargs with _ h12
       injection h12 with h1 h23
-      injection h1 with hb hoff
+      injection h1 with hb hoff horigin
       injection h23 with h2
       injection h2 with _ hcnt
-      subst hb hoff
+      subst hb hoff horigin
       exact .inr ⟨_, _, _, hcnt,
         ‹Libc.validReadableRange _ _ _ _ = true›,
         ‹(_ = 0 → _ = 0) ∧ (_ > 0 → _)›,
@@ -2386,9 +2511,10 @@ private theorem extOk_printf_inv {fn0 : String} (hfn0 : fn0 = "snprintf" ∨ fn0
     (hok : Libc.ExtOk fn0 (buf :: .int .u64 sz :: .ptr bf of_ :: rest) m os ret m' os') :
     (∃ ret0 e : Int32, sz = 0 ∧ os = os' ∧
       ret = .int .i32 (BitVec.ofInt 32 ret0.toInt) ∧ Libc.writeErrno m os e = some m') ∨
-    (∃ (bb : BlockId) (ob : Int64) (sz0 : Nat) (outBytes : List UInt8) (ret0 e : Int32) (m1 : Mem),
-      buf = .ptr bb ob ∧ BitVec.ofNat 64 sz0 = sz ∧ sz0 > 0 ∧
-      Libc.validWritableRange m bb ob sz0 = true ∧
+    (∃ (bb : BlockId) (ob : Int64) (origin : Option PtrOrigin) (sz0 : Nat)
+        (outBytes : List UInt8) (ret0 e : Int32) (m1 : Mem),
+      buf = .ptr bb ob origin ∧ BitVec.ofNat 64 sz0 = sz ∧ sz0 > 0 ∧
+      Libc.validWritableRange m bb ob sz0 origin = true ∧
       outBytes.length = sz0 ∧ (0 : UInt8) ∈ outBytes ∧
       m.writeBytes bb ob (outBytes.map MemByte.byte) = some m1 ∧
       Libc.writeErrno m1 os e = some m' ∧
@@ -2398,9 +2524,10 @@ private theorem extOk_printf_inv {fn0 : String} (hfn0 : fn0 = "snprintf" ∨ fn0
       args = buf :: .int .u64 sz :: .ptr bf of_ :: rest →
       (∃ ret0 e : Int32, sz = 0 ∧ osA = osB ∧
         retA = .int .i32 (BitVec.ofInt 32 ret0.toInt) ∧ Libc.writeErrno mA osA e = some mB) ∨
-      (∃ (bb : BlockId) (ob : Int64) (sz0 : Nat) (outBytes : List UInt8) (ret0 e : Int32) (m1 : Mem),
-        buf = .ptr bb ob ∧ BitVec.ofNat 64 sz0 = sz ∧ sz0 > 0 ∧
-        Libc.validWritableRange mA bb ob sz0 = true ∧
+      (∃ (bb : BlockId) (ob : Int64) (origin : Option PtrOrigin) (sz0 : Nat)
+          (outBytes : List UInt8) (ret0 e : Int32) (m1 : Mem),
+        buf = .ptr bb ob origin ∧ BitVec.ofNat 64 sz0 = sz ∧ sz0 > 0 ∧
+        Libc.validWritableRange mA bb ob sz0 origin = true ∧
         outBytes.length = sz0 ∧ (0 : UInt8) ∈ outBytes ∧
         mA.writeBytes bb ob (outBytes.map MemByte.byte) = some m1 ∧
         Libc.writeErrno m1 osA e = some mB ∧
@@ -2418,9 +2545,9 @@ private theorem extOk_printf_inv {fn0 : String} (hfn0 : fn0 = "snprintf" ∨ fn0
       injection hargs with h0 h12
       injection h12 with h1 _
       injection h1 with _ hsz
-      exact .inr ⟨_, _, _, _, _, _, _, h0.symm, hsz,
+      exact .inr ⟨_, _, _, _, _, _, _, _, h0.symm, hsz,
         ‹(_ : Nat) > 0›,
-        ‹Libc.validWritableRange _ _ _ _ = true›,
+        ‹Libc.validWritableRange _ _ _ _ _ = true›,
         ‹(_ : List UInt8).length = _›,
         ‹(0 : UInt8) ∈ _›,
         ‹Mem.writeBytes _ _ _ _ = some _›,
@@ -2470,10 +2597,15 @@ private theorem printf_step_ok (fn : String) (hfn : fn = "snprintf" ∨ fn = "vs
   refine ⟨hex, fun ret m' os' hok => ?_⟩
   rcases extOk_printf_inv hfn hok with
       ⟨ret0, e, rfl, rfl, rfl, herr'⟩ |
-      ⟨bb, ob, sz0, outBytes, ret0, e, m1, hbuf_eq, hsz_eq0, hsz0, hbuf', hlen, hnul, hwr, herr', rfl, rfl⟩
+      ⟨bb, ob, origin, sz0, outBytes, ret0, e, m1, hbuf_eq, hsz_eq0, hsz0, hbuf', hlen, hnul, hwr, herr', rfl, rfl⟩
   · exact ⟨by rw [writeBytes_nextBlock herr']; exact Nat.le_refl _, rfl,
       buf, 0, bf, of_, rest, ret0, rfl, rfl, .inl ⟨rfl, ErrnoOnlyPost.of_writeErrno herr'⟩⟩
   · have hsz_eq : sz.toNat = sz0 := bitVec64_toNat_of_lt hsz_eq0 (validWritableRange_lt hbuf')
+    have horigin : origin = none := by
+      rcases hbuf with hz | ⟨_, _, hp, _⟩
+      · omega
+      · exact (Val.ptr.inj (hbuf_eq.symm.trans hp)).2.2
+    subst origin
     obtain ⟨hnext1, hne1, _, blk0, blk1, hb0, _, _, hbe1, hwa1⟩ := writeBytes_spec hwr
     obtain ⟨hnext2, hne2, _, eblk1, eblk2, hb_e1, _, _, hbe_e2, hwa_e2⟩ := writeBytes_spec herr'
     refine ⟨by rw [hnext2, hnext1]; exact Nat.le_refl _, rfl,

@@ -314,6 +314,8 @@ structure Footprint where
   /-- The arrays owned as a whole. -/
   slices : Array Slice := #[]
   layouts : Array Layout := #[]
+  /-- Aggregate extents used by a nested member with a tracked parent. -/
+  extents : Array (C99.CTy × Nat) := #[]
   /-- Enumeration constants the body uses, with their values. -/
   enums : Array (String × Int) := #[]
   /-- The weak postcondition leaves `… ⊢ fun _ => True` goals after `pcm_run`. -/
@@ -568,6 +570,8 @@ def render (fi : FnInfo) (fp : Footprint) (probe : Bool) (back : Bool := false) 
     s!"\n    (hcv{k} : ∀ i, PCMFnValid prog cfg ext i {c.fn.quote} {calleeSpec k c})"
   let hyps := callHyps ++ fp.layouts.mapIdx (fun k l =>
     s!"\n    (hfl{k} : fieldLayout? prog.tags {ctySrc l.sty} {l.field.quote} = some ({l.off}, {ctySrc l.fty}))") ++
+    fp.extents.mapIdx (fun k (ty, size) =>
+      s!"\n    (hsize{k} : sizeofTy prog.tags {ctySrc ty} = {size})") ++
     fp.enums.mapIdx (fun k (x, i) =>
       s!"\n    (hen{k} : enumConst? prog.tags {x.quote} = some {intSrc i})" ++
       s!"\n    (hgl{k} : (prog.fnStatics {fi.cName.quote} ++ prog.globalEnv).lookup {x.quote} = none)") ++
@@ -659,6 +663,8 @@ structure ProbeStuck where
   /-- At `s.f` read as a value, with the struct lvalue `s` at offset `k` of node `d`: `(d, k)`.
   The cell read is at `k` plus the member's offset. -/
   memberRead? : Option (Nat × Nat) := none
+  /-- The struct lvalue being selected has a subobject extent. -/
+  boundedMember : Bool := false
   /-- The pointer being dereferenced is not `.ptr b<d> _` of a node's block. -/
   foreignPtr : Bool := false
   /-- The cell `(node, offset)` that holds that pointer in the current assertion, if any. -/
@@ -710,7 +716,7 @@ def closeTrue (g : MVarId) : TacticM Bool := do
 /-- Is the value a pointer `.ptr b _` with `b` a variable named `b<d>` (a node's block)? -/
 def isNodePtr (v : Expr) : MetaM Bool := do
   let v := (← instantiateMVars v).consumeMData
-  unless v.isAppOfArity ``Machine.Val.ptr 2 do return false
+  unless v.isAppOfArity ``Machine.Val.ptr 3 do return false
   let b := v.getAppArgs[0]!.consumeMData
   unless b.isFVar do return false
   let nm := (← b.fvarId!.getUserName).toString
@@ -854,14 +860,15 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
                 if let .ptr sty := C99.CTy.unqual ptyV then
                   res := { res with arrow? := some (C99.CTy.unqual sty, fld) }
       -- a member of a struct lvalue (`s.f`, `p->s.f`): its layout fact, and for a read its cell
-      if fs.isAppOfArity ``List.cons 3 && er.isAppOfArity ``C99.Sem.ExprRes.lval 3 then
+      if fs.isAppOfArity ``List.cons 3 && er.isAppOfArity ``C99.Sem.ExprRes.lval 4 then
         let f := fs.getAppArgs[1]!.consumeMData
         if f.isAppOfArity ``C99.Sem.ExprFrame.memberF 2 then
           if let some fld := (Seg.strArgs f)[0]? then
             let sty ← instantiateMVars er.getAppArgs[2]!
             if !sty.hasMVar && !sty.hasFVar then
               if let some styV ← (try some <$> evalCTy sty catch _ => pure none) then
-                res := { res with arrow? := some (C99.CTy.unqual styV, fld) }
+                let parent := (← instantiateMVars er.getAppArgs[3]!).consumeMData
+                res := { res with arrow? := some (C99.CTy.unqual styV, fld), boundedMember := parent.isAppOf ``Option.some }
             let b := (← instantiateMVars er.getAppArgs[0]!).consumeMData
             if b.isFVar then
               if let some d := nodeOfBlock? (← b.fvarId!.getUserName) then
@@ -944,7 +951,7 @@ def analyse (g : MVarId) : TacticM ProbeStuck := g.withContext do
       if ty.hasMVar || ty.hasFVar then continue
       let some cty ← (try some <$> evalCTy ty catch _ => pure none) | continue
       cells := cells.push (d, k, cty, h)
-      if a.appArg!.consumeMData.isAppOfArity ``Machine.Val.ptr 2 then ptrCells := ptrCells.push (d, k)
+      if a.appArg!.consumeMData.isAppOfArity ``Machine.Val.ptr 3 then ptrCells := ptrCells.push (d, k)
     return { res with stepError := err, cells, callPtrCells := ptrCells }
   -- at an element of an array the assertion owns: the condition on the index the step could
   -- not prove
@@ -1272,6 +1279,9 @@ def update (ui : UnitInfo) (fp : Footprint) (st : ProbeStuck) :
   -- a layout fact
   if let some (sty, fld) := st.arrow? then
     if let some l := fp.layouts.find? (fun l => l.sty == sty && l.field == fld) then
+      if st.boundedMember && !fp.extents.any (fun (ty, _) => ty == sty) then
+        let some tags := ui.tags? | return .error "no translation unit to compute the aggregate size from"
+        return .ok { fp with extents := fp.extents.push (sty, C99.sizeofTy tags sty) }
       -- a member read as a value: its cell, unless the member is an array (which decays)
       if let some (d, k) := st.memberRead? then
         if !(C99.CTy.unqual l.fty matches .array ..) then

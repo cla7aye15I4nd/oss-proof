@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import Libpsl.Proof.Psl.SepErrno
 import Libpsl.Proof.Psl.Sep.Slice
 import Libpsl.External.Runtime
@@ -245,42 +246,6 @@ private theorem arrBlk_byte_at {tags : TypeEnv} {blk : Block} {len i : Nat}
       | ptrFrag _ _ _ => simp [hbyte, Mem.decodeInt, Mem.decodeInt.go] at hrd
       | fnFrag _ _ => simp [hbyte, Mem.decodeInt, Mem.decodeInt.go] at hrd
 
-private theorem memchrStep_go_spec {blk : Block} {b : BlockId} {o : Int} {off : Int64}
-    {target : UInt8} {n : Nat}
-    (hoff : off.toInt = o)
-    (hbytes : ∀ i, i < n → ∃ u : UInt8, blk.bytes (o.toNat + i) = .byte u) :
-    ∀ d i, i + d = n →
-      ∃ ret, Libc.memchrStep.go b off target n blk o.toNat i = some ret ∧
-        (ret = .null ∨ ∃ j, i ≤ j ∧ j < n ∧ ret = .ptr b (Int64.ofInt (o + j)) ∧
-          blk.bytes (o.toNat + j) = .byte target) := by
-  intro d
-  induction d with
-  | zero =>
-      intro i hi
-      have hieq : i = n := by omega
-      subst hieq
-      rw [Libc.memchrStep.go]
-      simp only [Nat.lt_irrefl, ↓reduceDIte]
-      exact ⟨.null, rfl, .inl rfl⟩
-  | succ d ih =>
-      intro i hi
-      have hilt : i < n := by omega
-      obtain ⟨u, hu⟩ := hbytes i hilt
-      rw [Libc.memchrStep.go]
-      simp only [hilt, ↓reduceDIte, hu]
-      by_cases heq : (u == target) = true
-      · simp only [heq, ↓reduceIte]
-        have hut : u = target := beq_iff_eq.mp heq
-        subst hut
-        exact ⟨_, rfl, .inr ⟨i, Nat.le_refl _, hilt, by rw [hoff], hu⟩⟩
-      · have heqf : (u == target) = false := Bool.eq_false_iff.mpr heq
-        simp only [heqf, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨ret, hret, hspec⟩ := ih (i + 1) (by omega)
-        refine ⟨ret, hret, ?_⟩
-        rcases hspec with rfl | ⟨j, hle, hjlt, hptr, hbt⟩
-        · exact .inl rfl
-        · exact .inr ⟨j, by omega, hjlt, hptr, hbt⟩
-
 private theorem memchrStep_of_bytes {m : Mem} {b : BlockId} {blk : Block} {o : Int}
     {target : UInt8} {n : Nat}
     (hb : m.blocks b = some blk) (h0 : 0 ≤ o) (hsz : o.toNat + n ≤ blk.size)
@@ -290,19 +255,14 @@ private theorem memchrStep_of_bytes {m : Mem} {b : BlockId} {blk : Block} {o : I
         blk.bytes (o.toNat + j) = .byte target) := by
   have hto : (Int64.ofInt o).toInt = o :=
     ofInt_off_toInt (n := blk.size) h0 (by omega) blk.sizeLt
-  have hguard : (decide (0 ≤ (Int64.ofInt o).toInt) &&
-      decide ((Int64.ofInt o).toInt.toNat + n ≤ blk.size)) = true := by
-    simp [hto, h0, hsz]
-  obtain ⟨ret, hret, hspec⟩ := memchrStep_go_spec (b := b) (off := Int64.ofInt o) (target := target)
-    hto hbytes n 0 (Nat.zero_add n)
-  refine ⟨ret, ?_, ?_⟩
-  · unfold Libc.memchrStep
-    rw [hb]; dsimp only [bind, Option.bind]
-    rw [hguard]; simp only [guard_true, hto]
-    exact hret
-  · rcases hspec with rfl | ⟨j, _, hjlt, hptr, hbt⟩
-    · exact .inl rfl
-    · exact .inr ⟨j, hjlt, hptr, hbt⟩
+  have hin : Mem.inBounds blk (Int64.ofInt o) n = true := by
+    rw [inBounds_iff, hto]; exact ⟨h0, hsz⟩
+  obtain ⟨ret, hr⟩ := C99.Proof.memchrStep_eq_some_of_concrete (target := target) hb hin
+    (by simpa only [hto] using hbytes)
+  obtain ⟨blk', hb', _, _, hshape⟩ := C99.Proof.memchrStep_spec hr
+  rw [hb, Option.some.injEq] at hb'
+  subst blk'
+  exact ⟨ret, hr, by simpa only [hto] using hshape⟩
 
 private theorem holds_after_writeBytes_single {m m' : Mem} {b : BlockId} {blk blk' : Block}
     {off : Int64} {bytes : List MemByte} {F : PMem}
@@ -429,7 +389,7 @@ private theorem extOk_strlen_inv' {b : BlockId} {off : Int64} {fn : String} {arg
     mB = mA ∧ osB = osA ∧ ∃ len, mA.strlenAt b off = some len ∧
       retA = .int .u64 (BitVec.ofNat 64 len) := by
   cases hext
-  case strlen_ok b' off' len hlen =>
+  case strlen_ok b' off' len _ _ hlen =>
     injection hargs with hhead; injection hhead with hb ho; subst hb ho
     exact ⟨rfl, rfl, len, hlen, rfl⟩
   case lseek_ok =>
@@ -624,7 +584,7 @@ theorem strcpy_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G
   have hcapSz : g.cap ≤ bdst.size := by
     simpa [IntKind.bytes, IntKind.bits] using hsz
   have hwritable : Writable m (.ptr g.bd 0) (bytes.length + 1) := by
-    refine ⟨g.bd, 0, bdst, rfl, hbd, hperm, ?_⟩
+    refine ⟨g.bd, 0, bdst, none, rfl, hbd, hperm, ?_, rfl⟩
     rw [inBounds_iff]; simp [hbytesLen]; omega
   have hin : Mem.inBounds bdst 0 ((bytes ++ [0]).map MemByte.byte).length = true := by
     rw [inBounds_iff]; simp [hbytesLen]; omega
@@ -751,9 +711,9 @@ private theorem extOk_memcpy_inv' {bd bs : BlockId} {od os_ : Int64} {n : BitVec
     retA = .ptr bd od ∧ osB = osA ∧
       ∃ bytes, mA.readBytes bs os_ n.toNat = some bytes ∧ mA.writeBytes bd od bytes = some mB := by
   cases hext
-  case memcpy_ok bd' bs' od' os' k bytes _ hrd hwr =>
-    injection hargs with h1 hrest; injection h1 with hbd hod; subst bd' od'
-    injection hrest with h2 hrest2; injection h2 with hbs hos; subst bs' os'
+  case memcpy_ok bd' bs' od' os' k bytes _ dst src _ _ hrd hwr =>
+    injection hargs with h1 hrest; injection h1 with hbd hod hdst; subst bd' od' dst
+    injection hrest with h2 hrest2; injection h2 with hbs hos hsrc; subst bs' os' src
     injection hrest2 with h3; injection h3 with _ hbv
     have hkn : k = n.toNat := by
       have hkLt : k < 2 ^ 64 := by
@@ -857,28 +817,17 @@ private theorem extOk_memchr_inv' {b : BlockId} {off : Int64} {c : BitVec 32} {n
     mB = mA ∧ osB = osA ∧
       Libc.memchrStep mA b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some retA := by
   cases hext
-  case memchr_ok b' off' c' k hres =>
-    injection hargs with h1 hrest; injection h1 with hb hoff; subst b' off'
+  case memchr_ok b' off' c' k ret origin _ hres =>
+    injection hargs with h1 hrest
+    injection h1 with hb hoff horigin
+    subst b' off' origin
     injection hrest with h2 hrest2; injection h2 with _ hc; subst c'
     injection hrest2 with h3; injection h3 with _ hbv
-    have hkn : k = n.toNat := by
-      have hkLt : k < 2 ^ 64 := by
-        unfold Libc.memchrStep at hres
-        cases hm : mA.blocks b with
-        | none => rw [hm] at hres; cases hres
-        | some blk =>
-            rw [hm] at hres; simp only [bind, Option.bind] at hres
-            by_cases hg : (decide (0 ≤ off.toInt) && decide (off.toInt.toNat + k ≤ blk.size)) = true
-            · have hle : off.toInt.toNat + k ≤ blk.size := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hg; exact hg.2
-              have hlt := blk.sizeLt; rw [ptrDiffLimit_val] at hlt; omega
-            · have hgf : (decide (0 ≤ off.toInt) && decide (off.toInt.toNat + k ≤ blk.size)) = false :=
-                Bool.eq_false_iff.mpr hg
-              rw [hgf] at hres; simp [guard] at hres
-      have hto := congrArg BitVec.toNat hbv
-      simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hkLt] using hto
-    subst hkn
-    exact ⟨rfl, rfl, hres⟩
+    obtain ⟨_, _, _, hkLt, _⟩ := C99.Proof.memchrStep_spec hres
+    have hk : k = n.toNat := by
+      simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hkLt] using congrArg BitVec.toNat hbv
+    subst k
+    exact ⟨rfl, rfl, by cases ret <;> exact hres⟩
   case lseek_ok =>
     subst hfn; exact absurd (by assumption : "memchr" = "lseek" ∨ "memchr" = "lseek64") (by decide)
   case printf_zero =>
@@ -909,7 +858,8 @@ theorem memchr_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G
   refine SafeN.of_call_ext hd hnfn hsig hco ?_ ?_
   · intro hbad
     exact hub _ m os hbad ⟨ret0, m, os, by
-      simpa [hbvN] using Libc.ExtOk.memchr_ok g.b (Int64.ofInt g.o) c g.n.toNat ret0 m os hmem0⟩
+      have hret : Libc.memchrResult none ret0 = ret0 := by cases ret0 <;> rfl
+      simpa only [hbvN, hret] using Libc.ExtOk.memchr_ok g.b (Int64.ofInt g.o) c g.n.toNat ret0 m os hmem0⟩
   · intro ret m' os' hext
     obtain ⟨rfl, rfl, hmem'⟩ := extOk_memchr_inv' (hok _ _ _ _ _ _ hext) rfl rfl
     rw [hmem0] at hmem'; cases hmem'

@@ -357,14 +357,10 @@ theorem fw_tail_vc {prog : Prog} {gEnv : Env} {m0 mI m1 : Mem} {os0 osI os : OSS
           rw [hlen_nat, validWritableRange_iff]
           refine ⟨wblk, hwb, hwperm, inBounds_iff.mpr ⟨by rw [hoff_toInt]; omega, ?_⟩⟩
           rw [hoff_toInt, Int.toNat_natCast]; omega
-        refine ⟨⟨dw.winBid, _, 0, _, rfl, hwr⟩, ?_⟩
+        refine ⟨⟨dw.winBid, _, 0, _, none, rfl, hwr⟩, ?_⟩
         intro rv_ms m2 os2 hpo_ms
-        rcases hpo_ms with ⟨bd', od', c', n', hargs_ms, _, hos_ms, hnext2, hother2, hwr2⟩
+        obtain ⟨_, hos_ms, hnext2, hother2, hwr2⟩ := MemsetPost.ptr_args hpo_ms
         subst os2
-        injection hargs_ms with e0 t1; injection e0 with e_bd e_od
-        injection t1 with e1 t2; have e_c := eq_of_heq (Val.int.inj e1).2
-        injection t2 with e2 _; have e_n := eq_of_heq (Val.int.inj e2).2
-        subst bd' od' c' n'
         obtain ⟨wblk2, hwb2, hwa2⟩ := hwr2 wblk hwb
         rw [hlen_nat] at hwa2
         have hm2_st : m2.blocks dw.stBid = m1.blocks dw.stBid := hother2 dw.stBid hne
@@ -562,14 +558,10 @@ theorem fw_tail_vc {prog : Prog} {gEnv : Env} {m0 mI m1 : Mem} {os0 osI os : OSS
             rw [hlen_nat, validWritableRange_iff]
             refine ⟨wblk, hwb, hwperm, inBounds_iff.mpr ⟨by rw [hoff_toInt]; omega, ?_⟩⟩
             rw [hoff_toInt, Int.toNat_natCast]; omega
-          refine ⟨⟨dw.winBid, _, 0, _, rfl, hwr⟩, ?_⟩
+          refine ⟨⟨dw.winBid, _, 0, _, none, rfl, hwr⟩, ?_⟩
           intro rv_ms m2 os2 hpo_ms
-          rcases hpo_ms with ⟨bd', od', c', n', hargs_ms, _, hos_ms, hnext2, hother2, hwr2⟩
+          obtain ⟨_, hos_ms, hnext2, hother2, hwr2⟩ := MemsetPost.ptr_args hpo_ms
           subst os2
-          injection hargs_ms with e0 t1; injection e0 with e_bd e_od
-          injection t1 with e1 t2; have e_c := eq_of_heq (Val.int.inj e1).2
-          injection t2 with e2 _; have e_n := eq_of_heq (Val.int.inj e2).2
-          subst bd' od' c' n'
           obtain ⟨wblk2, hwb2, hwa2⟩ := hwr2 wblk hwb
           rw [hlen_nat] at hwa2
           have hm2_st : m2.blocks dw.stBid = m1.blocks dw.stBid := hother2 dw.stBid hne

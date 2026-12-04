@@ -72,8 +72,8 @@ theorem writeVal_scalar (tags : TypeEnv) {m : Mem} {b : BlockId} {off : Int64} {
       refine mk Mem.encodeNull (by simp) (fun m' hm' => ?_)
       unfold writeVal
       simp [hb, CTy.unqual, CTy.isConst, hal', hm', bind, Option.bind]
-    | ptr pb poff =>
-      refine mk (Mem.encodePtr pb poff) (by simp) (fun m' hm' => ?_)
+    | ptr pb poff origin =>
+      refine mk (Mem.encodePtr pb poff origin) (encodePtr_length _ _ _) (fun m' hm' => ?_)
       unfold writeVal
       simp [hb, CTy.unqual, CTy.isConst, hal', hm', bind, Option.bind]
     | int k bv =>

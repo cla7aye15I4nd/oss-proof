@@ -760,7 +760,7 @@ theorem castVal_of_blocks_agree {m1 m2 : Mem} {target : CTy} {v cv : Val}
     | some k =>
       simp only [hk] at h ⊢
       cases v with
-      | ptr b off =>
+      | ptr b off origin =>
         dsimp only at h ⊢
         unfold Mem.addrOf at h ⊢
         cases hb : m1.blocks b with
@@ -1663,6 +1663,42 @@ theorem subscriptBound_eq {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {o
   unfold Sem.subscriptBound
   rw [hr.exprType?_eq]
 
+theorem selectionOrigin_mem {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {w : Want} {address : Bool}
+    {b : BlockId} {off : Int64} {ty : CTy} {parent origin : Option PtrOrigin} {field : Option String}
+    (h : Sem.selectionOrigin tags s.mem w address b off ty parent field = some origin) :
+    Sem.selectionOrigin tags m w address b off ty parent field = some origin := by
+  unfold Sem.selectionOrigin at h ⊢
+  dsimp only [bind, Option.bind, guard, pure, Pure.pure] at h ⊢
+  cases hb : s.mem.blocks b with
+  | some blk =>
+    rw [(hr.mem_blocks_some hb).2]
+    simpa only [hb] using h
+  | none =>
+    split at h <;> rename_i hc <;> simp_all
+    split at h <;> rename_i hchild <;> simp_all
+    cases hu : ty.unqual <;> simp_all
+    rename_i el n
+    cases n <;> simp_all
+
+
+theorem evalSubscript_same_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
+    (hr : Refines tags baseEnv cur outer s env blks m) {p : Val} {el : CTy} {i : Int}
+    {bound : Sem.SubscriptBound} {address : Bool} {pv : Val}
+    (h : Sem.evalSubscript cfg tags s.mem p el i bound address = some pv) :
+    Sem.evalSubscript cfg tags m p el i bound address = some pv := by
+  cases bound with
+  | allocation => exact hr.evalPtrAdd_mem h
+  | unknown => cases h
+  | elements n =>
+    simp only [Sem.evalSubscript] at h ⊢
+    split at h <;> rename_i hi
+    · simp only [hi, ↓reduceIte]
+      exact hr.evalPtrAdd_mem h
+    · cases h
+
 theorem evalSubscript_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
     {cur : FrameScope} {outer : List FrameScope} {s : SymState} {env : Env} {blks : List BlockId} {m : Mem}
     (hr : Refines tags baseEnv cur outer s env blks m) {p : Val} {el : CTy} {i : Int}
@@ -1688,9 +1724,9 @@ theorem evalPtrDiff_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
     Sem.evalPtrDiff cfg tags m p q el = some dv := by
   unfold Sem.evalPtrDiff at h ⊢
   cases p <;> cases q <;> try exact h
-  next b1 o1 b2 o2 =>
+  next b1 o1 r1 b2 o2 r2 =>
     dsimp only [bind, Option.bind, guard, Pure.pure] at h ⊢
-    by_cases hbeq : (b1 == b2) = true
+    by_cases hbeq : (b1 == b2 && r1 == r2 && PtrOrigin.covers r1 o1.toInt 0 && PtrOrigin.covers r2 o2.toInt 0) = true
     · simp only [hbeq, ↓reduceIte] at h ⊢
       cases hb : s.mem.blocks b1 with
       | none => simp [hb] at h
@@ -1698,7 +1734,7 @@ theorem evalPtrDiff_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
         simp only [hb] at h
         rw [(hr.mem_blocks_some hb).2]
         exact h
-    · have hbf : (b1 == b2) = false := Bool.eq_false_iff.mpr hbeq
+    · have hbf : (b1 == b2 && r1 == r2 && PtrOrigin.covers r1 o1.toInt 0 && PtrOrigin.covers r2 o2.toInt 0) = false := Bool.eq_false_iff.mpr hbeq
       simp only [hbf, Bool.false_eq_true, ↓reduceIte] at h
       cases h
 
@@ -1712,7 +1748,7 @@ theorem evalPtrCmp_mem {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {oute
   cases op with
   | lt | le | gt | ge =>
     cases p <;> cases q <;> try exact h
-    next b1 o1 b2 o2 =>
+    next b1 o1 r1 b2 o2 r2 =>
       dsimp only [bind, Option.bind, guard, Pure.pure] at h ⊢
       by_cases hbeq : (b1 == b2) = true
       · simp only [hbeq, ↓reduceIte] at h ⊢
@@ -1842,7 +1878,7 @@ theorem castVal_mem {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {outer :
     | some k =>
       simp only [hk] at h ⊢
       cases v with
-      | ptr b off =>
+      | ptr b off origin =>
         dsimp only at h ⊢
         unfold Mem.addrOf at h ⊢
         cases hb : s.mem.blocks b with

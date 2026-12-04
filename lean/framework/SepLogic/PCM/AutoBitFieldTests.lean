@@ -109,6 +109,8 @@ theorem valid_inner {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : 
     (hflA : fieldLayout? prog.tags (.structTy "bf") "a" = some (0, tyA))
     (hflB : fieldLayout? prog.tags (.structTy "bf") "b" = some (0, tyB)) :
     PCMBodyValid prog cfg ext n "inner" fnInner (specInner prog.tags) := by
+  have hbyte : 0 < sizeofTy prog.tags (.structTy "bf") :=
+    C99.Logic.sizeof_struct_pos_of_bitField (base := .int .u32) (w := 1) (sh := 0) hflA (by decide)
   pcm_enter
   rcases _g with ⟨bS, o, x⟩
   have ⟨⟨heq, hlim⟩, _hSt⟩ := _hSt.elim_pure_sep_right

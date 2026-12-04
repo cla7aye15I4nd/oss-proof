@@ -56,6 +56,79 @@ open C99 Machine C99.Sem C99.Spec
     (guard p : Option Unit) = some () ↔ p := by
   by_cases h : p <;> simp [guard, Pure.pure, h]
 
+/-- A range covering a value also covers its address. -/
+theorem covers_address_of_value {origin start size}
+    (h : PtrOrigin.covers origin start size = true) : PtrOrigin.covers origin start 0 = true := by
+  cases origin with
+  | none => rfl
+  | some o =>
+    simp [PtrOrigin.covers] at h ⊢
+    omega
+
+theorem readSelection_rval_frames (fs : List ExprFrame) {tags m mods b off ty parent fld} :
+    readSelection tags m mods .rval fs b off ty parent fld =
+      readSelection tags m mods .rval [] b off ty parent fld := rfl
+
+theorem readSelection_lval_of_selection {tags m mods fs b off ty parent field origin}
+    (h : selectionOrigin tags m .lval false b off ty parent field = some origin) :
+    readSelection tags m mods .lval fs b off ty parent field = some (.lval b off ty origin) := by
+  have hfull : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true := by
+    cases hn : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) with
+    | false =>
+      unfold selectionOrigin at h
+      simp only [Bool.false_eq_true, ↓reduceIte, hn] at h
+      contradiction
+    | true => rfl
+  have haddr := covers_address_of_value hfull
+  have hs : selectionOrigin tags m .lval (subscriptAddress .lval fs) b off ty parent field = some origin := by
+    cases ha : subscriptAddress .lval fs with
+    | false => exact h
+    | true => simpa [selectionOrigin, haddr, hfull] using h
+  simp [readSelection, hs]
+
+theorem readSelection_lval_of_covers {tags m mods fs b off ty parent}
+    (h : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    readSelection tags m mods .lval fs b off ty parent none = some (.lval b off ty parent) := by
+  apply readSelection_lval_of_selection
+  simp [selectionOrigin, h]
+
+theorem readSelection_lval_address {tags m mods fs b off ty parent}
+    (h : PtrOrigin.covers parent off.toInt 0 = true) :
+    readSelection tags m mods .lval (.addrOfF :: fs) b off ty parent none = some (.lval b off ty parent) := by
+  simp [readSelection, selectionOrigin, subscriptAddress, h]
+
+/-- A scalar read within its parent object reads the physical bytes of the place. -/
+theorem readSelection_scalar_of_covers {tags m mods fs b off ty field parent} (h : ty.isArray = false)
+    (hc : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    readSelection tags m mods .rval fs b off ty parent field = readPlace tags m mods .rval b off ty := by
+  have hs : (off.toInt + (sizeofTy tags ty : Int) - off.toInt).toNat = sizeofTy tags ty := by omega
+  cases field with
+  | none => simp [readSelection, selectionOrigin, subscriptAddress, h, hc]
+  | some name =>
+    unfold CTy.isArray at h
+    cases ht : ty.unqual <;> simp_all [readSelection, selectionOrigin, subscriptAddress, CTy.isArray]
+
+/-- Reading a scalar through an allocation pointer uses its physical bytes. -/
+theorem readSelection_scalar_root {tags m mods fs b off ty field} (h : ty.isArray = false) :
+    readSelection tags m mods .rval fs b off ty none field = readPlace tags m mods .rval b off ty :=
+  readSelection_scalar_of_covers h rfl
+
+/-- A fixed-size member receives a new origin inside its parent. -/
+theorem selectionOrigin_fixed_field {tags m w b off ty parent fld}
+    (hfixed : ∀ el, ty.unqual ≠ .array el none)
+    (hc : PtrOrigin.covers parent off.toInt (sizeofTy tags ty) = true) :
+    selectionOrigin tags m w false b off ty parent (some fld) =
+      some (some ⟨off.toInt, off.toInt + sizeofTy tags ty, (off.toInt, some fld) :: (parent.map (·.path)).getD []⟩) := by
+  have hs : (off.toInt + (sizeofTy tags ty : Int) - off.toInt).toNat = sizeofTy tags ty := by omega
+  cases ht : ty.unqual <;> simp_all [selectionOrigin]
+
+/-- A scalar member of an allocation acquires its own extent and member path. -/
+theorem selectionOrigin_scalar_field {tags m b off ty fld} (h : ty.isArray = false) :
+    selectionOrigin tags m .lval false b off ty none (some fld) =
+      some (some ⟨off.toInt, off.toInt + sizeofTy tags ty, [(off.toInt, some fld)]⟩) := by
+  unfold CTy.isArray at h
+  cases ht : ty.unqual <;> simp_all [selectionOrigin, PtrOrigin.covers]
+
 /-! ## `Int64`, `BitVec`, and `IntKind` Arithmetic -/
 
 theorem int64_ofInt_toInt {x : Int} (hlo : -(2 ^ 63 : Int) ≤ x) (hhi : x < (2 ^ 63 : Int)) :
@@ -97,8 +170,8 @@ theorem ofIntExact_signed {k : IntKind} (hk : k.signed = true) {v : Int}
     (Mem.encodeInt k v).length = k.bytes := by
   simp [Mem.encodeInt]
 
-@[simp] theorem encodePtr_length (b : BlockId) (off : Int64) :
-    (Mem.encodePtr b off).length = 8 := by
+@[simp] theorem encodePtr_length (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    (Mem.encodePtr b off origin).length = 8 := by
   simp [Mem.encodePtr]
 
 @[simp] theorem encodeFnPtr_length (sym : SymId) :
@@ -219,35 +292,40 @@ theorem decodeInt_concrete_some (k : IntKind) (bs : List MemByte)
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hu]
   rfl
 
-@[simp] theorem decodePtr_encodePtr (b : BlockId) (off : Int64) :
-    Mem.decodePtr (Mem.encodePtr b off) = some (.ptr b off) := by
-  have he : Mem.encodePtr b off =
-      [ .ptrFrag b off 0, .ptrFrag b off 1, .ptrFrag b off 2, .ptrFrag b off 3,
-        .ptrFrag b off 4, .ptrFrag b off 5, .ptrFrag b off 6, .ptrFrag b off 7 ] := rfl
-  rw [he]
-  unfold Mem.decodePtr
-  dsimp [bind, Option.bind, pure, guard, Pure.pure]
-  split
-  · next heq => cases heq; simp
-  · next heq => cases heq
-  · next h1 h2 => exact False.elim (h1 b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) b off (by decide) rfl)
+@[simp] theorem decodePtr_encodePtr (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    Mem.decodePtr (Mem.encodePtr b off origin) = some (.ptr b off origin) := by
+  change (if Mem.encodePtr b off origin == Mem.encodePtr b off origin then _ else _) = _
+  simp
 
-@[simp] theorem decodePtr_encodeNull :
-    Mem.decodePtr Mem.encodeNull = some .null := by
-  decide
+@[simp] theorem decodePtr_encodeNull : Mem.decodePtr Mem.encodeNull = some .null := by decide
 
 @[simp] theorem decodePtr_encodeFnPtr (sym : SymId) :
     Mem.decodePtr (Mem.encodeFnPtr sym) = some (.fnPtr sym) := by
-  have he : Mem.encodeFnPtr sym =
-      [ .fnFrag sym 0, .fnFrag sym 1, .fnFrag sym 2, .fnFrag sym 3,
-        .fnFrag sym 4, .fnFrag sym 5, .fnFrag sym 6, .fnFrag sym 7 ] := rfl
-  rw [he]
-  unfold Mem.decodePtr
-  dsimp [bind, Option.bind, pure, guard, Pure.pure]
-  split
-  · next heq => cases heq
-  · next heq => cases heq; simp
-  · next h1 h2 => exact False.elim (h2 sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) sym (by decide) rfl)
+  change (if Mem.encodeFnPtr sym == Mem.encodeFnPtr sym then _ else _) = _
+  simp
+
+/-- A successful decode fixes all bytes, including every fragment's subobject origin. -/
+theorem encode_of_decodePtr {bs : List MemByte} {ptr : Mem.DecodedPtr}
+    (h : Mem.decodePtr bs = some ptr) :
+    (match ptr with
+     | .null => Mem.encodeNull
+     | .ptr b off origin => Mem.encodePtr b off origin
+     | .fnPtr sym => Mem.encodeFnPtr sym) = bs := by
+  cases bs with
+  | nil => cases h
+  | cons byte tail =>
+    cases byte <;> simp only [Mem.decodePtr] at h <;>
+      split at h <;> cases h <;> exact (beq_iff_eq.mp (by assumption)).symm
+
+theorem decodePtr_mixed_fragments (b : BlockId) (off : Int64) (origin : Option PtrOrigin)
+    (i : Fin 8) (rest : List MemByte)
+    (mixed : .ptrFrag b off i origin :: rest ≠ Mem.encodePtr b off origin) :
+    Mem.decodePtr (.ptrFrag b off i origin :: rest) = none := by
+  simp [Mem.decodePtr, mixed]
+
+theorem origin_onePast_no_access (origin : PtrOrigin) (width : Nat) (hw : 0 < width) :
+    PtrOrigin.covers (some origin) origin.past width = false := by
+  simp [PtrOrigin.covers]; omega
 
 /-! ## Bounds, Alignment, Allocation, Read/Write, and Stack Freeing -/
 
@@ -579,6 +657,25 @@ theorem writeVal_int_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
   unfold Sem.writeVal
   simp [hnc, hb, hk, CTy.unqual, CTy.intKind?, hal, hvi, hm', bind, Option.bind]
 
+theorem writeVal_ptr_some_with_origin {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {ty el : CTy} {v : Val}
+    (hnc : ty.isConst = false) (hptr : ty.unqual = .ptr el)
+    (hb : m.blocks b = some blk) (hrw : blk.perm = .rw)
+    (hal : Mem.isAligned blk off 8 = true)
+    (hin : Mem.inBounds blk off 8 = true)
+    (hv : v = .null ∨ ∃ pb poff origin, v = .ptr pb poff origin) :
+    ∃ m', Sem.writeVal m b off ty v = some m' := by
+  rcases hv with rfl | ⟨pb, poff, origin, rfl⟩
+  · have hin2 : Mem.inBounds blk off Mem.encodeNull.length = true := by simpa using hin
+    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
+    refine ⟨m', ?_⟩
+    unfold Sem.writeVal
+    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
+  · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff origin).length = true := by simpa using hin
+    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
+    refine ⟨m', ?_⟩
+    unfold Sem.writeVal
+    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
+
 theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {ty el : CTy} {v : Val}
     (hnc : ty.isConst = false) (hptr : ty.unqual = .ptr el)
     (hb : m.blocks b = some blk) (hrw : blk.perm = .rw)
@@ -586,17 +683,8 @@ theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
     (hin : Mem.inBounds blk off 8 = true)
     (hv : v = .null ∨ ∃ pb poff, v = .ptr pb poff) :
     ∃ m', Sem.writeVal m b off ty v = some m' := by
-  rcases hv with rfl | ⟨pb, poff, rfl⟩
-  · have hin2 : Mem.inBounds blk off Mem.encodeNull.length = true := by simpa using hin
-    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
-    refine ⟨m', ?_⟩
-    unfold Sem.writeVal
-    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
-  · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff).length = true := by simpa using hin
-    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
-    refine ⟨m', ?_⟩
-    unfold Sem.writeVal
-    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
+  exact writeVal_ptr_some_with_origin hnc hptr hb hrw hal hin
+    (hv.imp_right fun ⟨pb, poff, h⟩ => ⟨pb, poff, none, h⟩)
 
 @[simp] theorem castVal_int (m : Mem) (k k1 : IntKind) (bv : BitVec k1.bits) :
     castVal m (.int k) (.int k1 bv) =
@@ -610,8 +698,8 @@ theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
   · simp [hs, BitVec.ofInt_toInt]
   · simp [hs]
 
-@[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) :
-    castVal m (.ptr to) (.ptr b off) = some (.ptr b off) := by
+@[simp] theorem castVal_ptr_ptr (m : Mem) (to : CTy) (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    castVal m (.ptr to) (.ptr b off origin) = some (.ptr b off origin) := by
   simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
 
 @[simp] theorem castVal_ptr_null (m : Mem) (to : CTy) :
@@ -694,15 +782,15 @@ theorem CString.of_block_string {m : Mem} {b : BlockId} {blk : Block} {str : Str
     (hnonnul : ∀ i < str.utf8ByteSize, (str.toUTF8[i]?).getD 0 ≠ 0)
     (hend : (str.toUTF8[str.utf8ByteSize]?).getD 0 = 0) :
     CString m (.ptr b 0) := by
-  refine ⟨b, 0, str.utf8ByteSize, rfl, ?_⟩
+  refine ⟨b, 0, str.utf8ByteSize, none, rfl, ?_, rfl⟩
   have hgo := strlenAt_go_str blk str hsz hbytes hnonnul hend str.utf8ByteSize (Nat.le_refl _)
   simpa [Mem.strlenAt, hblk, Int64.toInt] using hgo
 
 /-- C-string readability is preserved when the pointed-to blocks are unchanged. -/
 theorem CString.of_blocks_eq {m m' : Mem} {p : Val}
     (hcs : CString m p) (hblocks : ∀ b, m'.blocks b = m.blocks b) : CString m' p := by
-  rcases hcs with ⟨b, off, len, rfl, hstr⟩
-  refine ⟨b, off, len, rfl, ?_⟩
+  rcases hcs with ⟨b, off, len, origin, rfl, hstr, hrange⟩
+  refine ⟨b, off, len, origin, rfl, ?_, hrange⟩
   unfold Mem.strlenAt at hstr ⊢
   rw [hblocks b]
   exact hstr
@@ -948,5 +1036,33 @@ theorem LocalFrameMem.to_roExt {m0 m : Mem} (hf : LocalFrameMem m0 m []) : ROExt
   rcases hf.2.2.2.2 b blk hle hs with ⟨_, hmem⟩ | hro
   · cases hmem
   · exact hro
+
+/-- Selecting a subobject only consults memory for the size of a flexible array's block. -/
+theorem selectionOrigin_of_block_sizes {ms mr : Mem} {b rb : BlockId}
+    (blocks : ∀ blk, ms.blocks b = some blk → ∃ rblk, mr.blocks rb = some rblk ∧ rblk.size = blk.size)
+    {tags : TypeEnv} {w : Want} {address : Bool} {off : Int64} {ty : CTy}
+    {parent origin : Option PtrOrigin} {field : Option String}
+    (h : Sem.selectionOrigin tags ms w address b off ty parent field = some origin) :
+    Sem.selectionOrigin tags mr w address rb off ty parent field = some origin := by
+  unfold Sem.selectionOrigin at h ⊢
+  simp only [bind] at h ⊢
+  rw [Option.bind_eq_some_iff] at h ⊢
+  obtain ⟨u, hcover, h⟩ := h
+  refine ⟨u, hcover, ?_⟩
+  split at h
+  · rename_i hfast
+    simpa only [hfast, ↓reduceIte] using h
+  · rename_i hslow
+    rw [ite_eq_right hslow]
+    cases hu : ty.unqual <;> rw [hu] at h <;> try exact h
+    rename_i len
+    cases len with
+    | some n => exact h
+    | none =>
+      rw [Option.bind_eq_some_iff] at h ⊢
+      obtain ⟨blk, hb, h⟩ := h
+      obtain ⟨rblk, hr, hsize⟩ := blocks blk hb
+      refine ⟨rblk, hr, ?_⟩
+      simpa only [hsize] using h
 
 end C99.Proof

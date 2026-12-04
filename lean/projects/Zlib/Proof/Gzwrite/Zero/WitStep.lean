@@ -104,8 +104,7 @@ theorem gzw_memset_facts {m : Mem} {os : OSState} {ib : BlockId} {c : BitVec 32}
     (hpo : MemsetPost m os [.ptr ib 0, .int .i32 c, .int .u64 n] rv m' os') :
     os' = os ∧ MemMutRange m m' ib 0 n.toNat ∧
       ∀ blk, m.blocks ib = some blk → ∃ blk', m'.blocks ib = some blk' ∧ ∀ j < n.toNat, ∃ u : UInt8, blk'.bytes j = .byte u := by
-  obtain ⟨bd, od, c', n', hargs, _, hos, hnb, hne, hw⟩ := hpo
-  cases hargs
+  obtain ⟨_, hos, hnb, hne, hw⟩ := MemsetPost.ptr_args hpo
   refine ⟨hos, MemMutRange.of_blockWrittenAt (pos := 0) hnb hne (by decide) (Nat.le_refl _) (by simp) hw,
     fun blk hb => ?_⟩
   obtain ⟨blk', hb', hW⟩ := hw blk hb

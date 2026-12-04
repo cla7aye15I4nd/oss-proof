@@ -17,12 +17,10 @@ abbrev BlockSet := BlockId → Prop
 
 def DisjointSets (a b : BlockSet) : Prop := ∀ x, ¬ (a x ∧ b x)
 
-def PtrBlock : Val → Option BlockId
-  | .ptr b _ => some b
-  | _ => none
+def PtrBlock (p : Val) : Option BlockId := p.address?.map Prod.fst
 
 def ZeroPtr (p : Val) : Prop :=
-  ∃ b, p = .ptr b 0
+  ∃ b origin, p = .ptr b 0 origin
 
 def PtrDisjoint (p q : Val) : Prop :=
   ∀ b, PtrBlock p = some b → PtrBlock q ≠ some b
@@ -35,13 +33,13 @@ def writes (ps : List Val) : BlockSet :=
 
 /-- Readable byte slice `[p, p + len)` in `m` with initialized bytes. -/
 def Readable (m : Mem) (p : Val) (len : Nat) : Prop :=
-  ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧ Mem.inBounds blk off len = true ∧
+  ∃ b off blk origin, p = .ptr b off origin ∧ m.blocks b = some blk ∧ Mem.inBounds blk off len ∧ PtrOrigin.covers origin off.toInt len ∧
     ∀ i < len, ∃ byte, blk.bytes (off.toInt.toNat + i) = .byte byte
 
 /-- Writable byte slice `[p, p + len)` in `m`. -/
 def Writable (m : Mem) (p : Val) (len : Nat) : Prop :=
-  ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧ blk.perm = .rw ∧
-    Mem.inBounds blk off len = true
+  ∃ b off blk origin, p = .ptr b off origin ∧ m.blocks b = some blk ∧ blk.perm = .rw ∧
+    Mem.inBounds blk off len ∧ PtrOrigin.covers origin off.toInt len
 
 def OptReadable (m : Mem) (p : Val) (len : Nat) : Prop :=
   (p = .null ∧ len = 0) ∨ Readable m p len
@@ -51,8 +49,8 @@ def OptWritable (m : Mem) (p : Val) (len : Nat) : Prop :=
 
 /-- Aligned, writable storage cell of C type `ty`. -/
 def TypedCell (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
-  ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧ blk.perm = .rw ∧
-    Mem.inBounds blk off (sizeofTy tags ty) = true ∧
+  ∃ b off blk origin, p = .ptr b off origin ∧ m.blocks b = some blk ∧ blk.perm = .rw ∧
+    Mem.inBounds blk off (sizeofTy tags ty) ∧ PtrOrigin.covers origin off.toInt (sizeofTy tags ty) ∧
     Mem.isAligned blk off (alignofTy tags ty) = true
 
 def OptTypedCell (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
@@ -60,14 +58,14 @@ def OptTypedCell (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
 
 /-- NUL-terminated readable C string at `p`. -/
 def CString (m : Mem) (p : Val) : Prop :=
-  ∃ b off len, p = .ptr b off ∧ m.strlenAt b off = some len
+  ∃ b off len origin, p = .ptr b off origin ∧ m.strlenAt b off = some len ∧ PtrOrigin.covers origin off.toInt (len + 1)
 
 def OptCString (m : Mem) (p : Val) : Prop :=
   p = .null ∨ CString m p
 
 /-- Format string safe for `vsnprintf`/`snprintf` (NUL-terminated, no `%n`). -/
 def SafeFmtString (m : Mem) (p : Val) : Prop :=
-  ∃ b off, p = .ptr b off ∧ Libc.printfFmtOk m b off
+  ∃ b off origin, p = .ptr b off origin ∧ Libc.printfFmtOk m b off origin
 
 /-- Pre-existing caller blocks outside `allowed` are preserved; new blocks outside `allowed` are RO string literals. -/
 def FramePreserved (m m' : Mem) (allowed : BlockSet) : Prop :=
@@ -90,9 +88,11 @@ def OSStepPreserved (m : Mem) (os os' : OSState) : Prop :=
   (∀ b, os'.strerrorBlk = some b → os.strerrorBlk = some b ∨ (m.blocks b).isNone = true)
 
 def readField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) : Option Val := do
-  let .ptr b off := p | none
+  let .ptr b off origin := p | none
+  guard (PtrOrigin.covers origin off.toInt (sizeofTy tags (.structTy structTag)))
   let (foff, fty) ← fieldLayout? tags (.structTy structTag) fld
-  Sem.readVal tags m b (Int64.ofInt (off.toInt + foff)) fty
+  let .rval v _ ← Sem.readSelection tags m [] .rval [] b (Int64.ofInt (off.toInt + foff)) fty origin (some fld) | none
+  return v
 
 def readNatField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) : Option Nat := do
   match ← readField? tags m p structTag fld with
@@ -100,7 +100,8 @@ def readNatField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) 
   | _ => none
 
 def readU64? (m : Mem) (p : Val) : Option Nat := do
-  let .ptr b off := p | none
+  let .ptr b off origin := p | none
+  guard (PtrOrigin.covers origin off.toInt 8)
   match ← Sem.readVal [] m b off (.int .u64) with
   | .int .u64 bv => some bv.toNat
   | _ => none
@@ -123,7 +124,7 @@ def ValHasCTy (ty : CTy) (v : Val) : Prop :=
   match ty.unqual with
   | .int k => ∃ bv, v = .int k bv
   | .enumTy _ isU => ∃ bv, v = .int (if isU then .u32 else .i32) bv
-  | .ptr _ | .array _ _ => v = .null ∨ ∃ b off, v = .ptr b off
+  | .ptr _ | .array _ _ => v = .null ∨ ∃ b off origin, v = .ptr b off origin
   | .fnPtr _ _ _ => v = .null ∨ ∃ sym, v = .fnPtr sym
   | .vaList => v = .vaList true
   | .void => v = .void

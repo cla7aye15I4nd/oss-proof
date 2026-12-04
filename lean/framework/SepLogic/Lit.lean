@@ -112,7 +112,7 @@ theorem SafeN.robytes_index {n : Nat} {iv : Val} {ity pty el : CTy} {b : BlockId
     exact this
   refine SafeN.of_exprPure ?_ (hk x)
   unfold stepExprPure
-  simp only [hpty, hidx, hadd, readPlace_scalar (mods := []) hel.1 rfl hrd, bind, Option.bind]
+  simp only [hpty, hidx, hadd, readSelection_scalar (mods := []) hel.1 rfl hrd, bind, Option.bind]
   rfl
 
 /-- `sizeof(T)` for a type whose size is known (a struct with a layout fact). -/

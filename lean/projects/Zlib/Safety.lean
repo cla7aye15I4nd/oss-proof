@@ -62,13 +62,13 @@ def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
         (∀ key, (key, .inflateBack) ∈ v.streams →
           PtrBlock ((readField? tags m ((readField? tags m (.ptr key.1 key.2) "z_stream_s" "state").getD .null)
             "inflate_state" "window").getD .null) ≠ some b) ∧
-        (userWrite b ∨ (args.length = 2 ∧ userIn b) ∨ (∃ op noff, args = [op, .ptr b noff]))) ∧
+        (userWrite b ∨ (args.length = 2 ∧ userIn b) ∨ (∃ op noff origin, args = [op, .ptr b noff origin]))) ∧
       NoHeapLeak m m' owned ∧
       (∀ b blk blk', m.blocks b = some blk → m'.blocks b = some blk' → blk'.kind = .heap → blk.kind = .heap) ∧
-      (∀ op nb noff, args = [op, .ptr nb noff] →
+      (∀ op nb noff cellOrigin, args = [op, .ptr nb noff cellOrigin] →
         ∃ avail : BitVec 32, ret = .int .u32 avail ∧
-          (avail.toNat = 0 ∨ ∃ bs pb po, m'.readBytes nb noff 8 = some bs ∧
-            Mem.decodePtr bs = some (.ptr pb po) ∧ Readable m' (.ptr pb po) avail.toNat ∧
+          (avail.toNat = 0 ∨ ∃ bs pb po srcOrigin, PtrOrigin.covers cellOrigin noff.toInt 8 ∧ m'.readBytes nb noff 8 = some bs ∧
+            Mem.decodePtr bs = some (.ptr pb po srcOrigin) ∧ Readable m' (.ptr pb po srcOrigin) avail.toNat ∧
             ¬ LibProtected m0 owned os m' pb ∧ (∀ key k, (key, k) ∈ v.streams → key.1 ≠ pb) ∧
             (∀ key, (key, .inflateBack) ∈ v.streams →
               PtrBlock ((readField? tags m' ((readField? tags m' (.ptr key.1 key.2) "z_stream_s" "state").getD .null)
@@ -83,7 +83,7 @@ def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
         (∃ r : BitVec 32, ret = .int .i32 r) ∧ os'.readBudget = os.readBudget) ∧
       m.nextBlock ≤ m'.nextBlock ∧
       (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
-        ((∀ op noff, args ≠ [op, .ptr b noff]) → m'.blocks b = some blk) ∧
+        ((∀ op noff origin, args ≠ [op, .ptr b noff origin]) → m'.blocks b = some blk) ∧
         ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack)
 /-- Arity and fixed-parameter C ABI typing check for `callState` arguments. -/
 def ArgsWellTyped (prog : Prog) (paramTys : List CTy) (variadic : Bool) (args : List Val) : Prop :=
@@ -99,7 +99,7 @@ def ArgsWellTyped (prog : Prog) (paramTys : List CTy) (variadic : Bool) (args : 
 def StreamCallGuard (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (c : FnContract ClientView) (args : List Val) : Prop :=
   ∀ key k, (key, k) ∈ v.streams → c.modSet tags owned v m args key.1 →
     (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual = .structTy "z_stream_s" | _ => False) ∧
-    (args[0]? = some (.ptr key.1 key.2) ∨ ∃ target, args[0]? = some target ∧
+    (args[0]?.bind Val.address? = some key ∨ ∃ target, args[0]? = some target ∧
       SeparatedSlices target (sizeofTy tags (.structTy "z_stream_s")) (.ptr key.1 key.2) (sizeofTy tags (.structTy "z_stream_s")) ∧
       c.fnName ∈ ["deflateInit_", "deflateInit2_", "deflateReset", "deflateResetKeep", "deflateSetDictionary",
         "deflateEnd", "deflateCopy", "deflate", "deflateParams", "inflateInit_", "inflateInit2_", "inflateReset",
@@ -127,7 +127,7 @@ def ContractCallSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
     ∃ owned' v',
       c.post prog.tags owned v m args ret m' v' ∧
       (∀ key k, (key, k) ∈ v.streams →
-        (args[0]? ≠ some (.ptr key.1 key.2) ∨
+        (args[0]?.bind Val.address? ≠ some key ∨
           (match c.paramTys[0]?.map CTy.unqual with | some (.ptr inner) => inner.unqual ≠ .structTy "z_stream_s" | _ => True)) →
         m'.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s")) =
         m.readBytes key.1 key.2 (sizeofTy prog.tags (.structTy "z_stream_s"))) ∧

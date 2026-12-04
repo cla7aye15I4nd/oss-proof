@@ -35,7 +35,7 @@ theorem zlibVersion_spec
   have hstr : m2.strlenAt bid 0 = some "1.4.0.1-motley".utf8ByteSize :=
     strlenAt_alloc_strLit hsz halloc hnonnul hend
   have hcstr : Zlib.Spec.CString m2 (.ptr bid 0) :=
-    ⟨bid, 0, "1.4.0.1-motley".utf8ByteSize, rfl, hstr⟩
+    ⟨bid, 0, "1.4.0.1-motley".utf8ByteSize, none, rfl, hstr, rfl⟩
   refine WPTerm.of_det
     (s' := .running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx [])
       env blks m2 os k) ?_ (hcont (.ptr bid 0) m2 hro hcstr)
@@ -64,9 +64,9 @@ theorem zlibVersion_safe {prog gEnv m0 os0 userExt userWrite Inv}
     obtain rfl : args = [] := List.eq_nil_of_length_eq_zero hlen
     simp only [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,
       Bool.false_eq_true, ↓reduceIte]
-    rcases hcstr with ⟨b, off, len, rfl, hstr⟩
-    refine ⟨.ptr b off, castVal_ptr_ptr m' _ b off, ?_⟩
-    exact ⟨⟨b, off, len, rfl, hstr⟩, rfl⟩
+    rcases hcstr with ⟨b, off, len, origin, rfl, hstr, hbound⟩
+    refine ⟨.ptr b off origin, castVal_ptr_ptr m' _ b off origin, ?_⟩
+    exact ⟨⟨b, off, len, origin, rfl, hstr, hbound⟩, rfl⟩
 
 /-! ## `zlibCompileFlags` -/
 
