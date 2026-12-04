@@ -1110,7 +1110,7 @@ private theorem thread_call_add1_safeDRF {bS bP : BlockId} {bmS bmP : BlockMeta}
           (.blockEnd [("x", bx, .int .u32)] [bx] (.callFrame (copyEnv bS bP) [] (.int .u32) fnAdd1.body
             [.assignRhsF .eq bP 0 (.int .u32)] .discard (.stop .void)))) =
         AccessFootprint.union (.freeBlock bx) .empty := by
-      simp [stepFootprint, returnFreeBlks, freeList, AccessFootprint.unionList]
+      rfl
     refine ⟨by
         dsimp only [ThreadControl.resume]; rw [hfpRet]
         exact Heaplet.coversFootprint_op_left hcX_SP
@@ -1128,7 +1128,7 @@ private theorem thread_call_add1_safeDRF {bS bP : BlockId} {bmS bmP : BlockMeta}
       have hc43 : castVal m4 (.int .u32) (.int .u32 43) = some (.int .u32 43) := rfl
       unfold stepDet
       simp only [Cont.topRetTy, CTy.isVoid, CTy.unqual, Bool.false_eq_true, ↓reduceIte,
-        hc43, unwindReturn, hfsNil, Option.bind_some, Option.map_some]
+        hc43, unwindReturn, hfsNil, Option.map_some]
     have heq4 := step_det_unique hdRet hs4; subst heq4
     have hH4' : Heaplet.Holds (m4.freeStack [bx]) (hSP v0) Fr4 :=
       hH4.freeStack hcX_SP hXDealloc (fun o ho => ⟨_, hXBytes o ho⟩)

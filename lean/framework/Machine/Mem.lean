@@ -70,20 +70,19 @@ def alloc (m : Mem) (size align : Nat) (perm : Perm) (kind : AllocKind)
         exact m.fresh b (Nat.le_trans (Nat.le_succ _) hb) }
   (m.nextBlock, m')
 
+/-- Invalidate a single block regardless of `AllocKind`. -/
+abbrev dropBlock (m : Mem) (bid : BlockId) : Mem :=
+  { blocks := fun b => if b == bid then none else m.blocks b
+    nextBlock := m.nextBlock
+    fresh := by
+      intro b hb
+      split
+      · rfl
+      · exact m.fresh b hb }
+
 def free (m : Mem) (bid : BlockId) : Option Mem :=
   match m.blocks bid with
-  | some blk =>
-    if blk.kind == .heap then
-      some {
-        blocks := fun b => if b == bid then none else m.blocks b
-        nextBlock := m.nextBlock
-        fresh := by
-          intro b hb
-          split
-          · rfl
-          · exact m.fresh b hb
-      }
-    else none
+  | some blk => if blk.kind == .heap then some (m.dropBlock bid) else none
   | none => none
 
 def freeStack (m : Mem) (bids : List BlockId) : Mem :=
@@ -98,16 +97,6 @@ def freeStack (m : Mem) (bids : List BlockId) : Mem :=
       intro b hb
       split
       · rw [m.fresh b hb]
-      · exact m.fresh b hb }
-
-/-- Invalidate a single block regardless of `AllocKind` (used only by OS runtime for `strerror`). -/
-def dropBlock (m : Mem) (bid : BlockId) : Mem :=
-  { blocks := fun b => if b == bid then none else m.blocks b
-    nextBlock := m.nextBlock
-    fresh := by
-      intro b hb
-      split
-      · rfl
       · exact m.fresh b hb }
 
 def inBounds (blk : Block) (off : Int64) (len : Nat) : Bool :=
