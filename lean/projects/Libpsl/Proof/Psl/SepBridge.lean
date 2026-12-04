@@ -107,10 +107,16 @@ theorem cstr_of_cString_zero {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId}
 
 /-- Convert `FStr` back into `C99.Spec.CString` whenever the frame holds in `m`. -/
 theorem cString_of_fstr {m : Mem} {h F : PMem} {b : BlockId} {o : Int} {n : Nat}
-    (hH : Holds m h F) (hf : FStr F b o n) :
-    C99.Spec.CString m (.ptr b (Int64.ofInt o)) := by
+    (hH : Holds m h F) (hf : FStr F b o n) (origin : Option PtrOrigin := none)
+    (hbound : PtrOrigin.covers origin o (n + 1) = true := by rfl) :
+    C99.Spec.CString m (.ptr b (Int64.ofInt o) origin) := by
   obtain ⟨h0, blk, hF, hsb⟩ := hf
-  exact ⟨b, Int64.ofInt o, n, none, rfl, strlenAt_of_block (hH.2 b blk (.inr hF)) h0 hsb, rfl⟩
+  have hsize := hsb.1
+  have hlim := blk.sizeLt
+  unfold ptrDiffLimit at hlim
+  have hoff := C99.Proof.int64_ofInt_toInt (x := o) (by omega) (by omega)
+  exact ⟨b, Int64.ofInt o, n, origin, rfl, strlenAt_of_block (hH.2 b blk (.inr hF)) h0 hsb,
+    by simpa only [hoff] using hbound⟩
 
 /-- Single pure `BodyValid` proof (polymorphic over `ext`) lifts directly to `ApiCallSafeAt`. -/
 theorem apiCallSafe_of_pure_body
