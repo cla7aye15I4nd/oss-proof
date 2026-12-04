@@ -119,7 +119,7 @@ private def encoded := Mem.encodePtr 0 16 pointee
 private def os : OSState := ⟨0, none, none⟩
 
 private def mem : Mem := (Mem.empty.alloc 24 1 .rw .heap 0
-  (fun i => if i < 8 then encoded[i]?.getD .undef else .byte 65)
+  (fun i => if i < 8 then encoded[i]?.getD .undef else .byte (if i = 23 then 66 else 65))
   (by decide) (by decide) (by decide)).2
 private def copied : Mem := (mem.writeBytes 0 8 encoded).getD mem
 private def copyArgs : List Val := [.ptr 0 8 dst, .ptr 0 0 src, .int .u64 8]
@@ -148,6 +148,64 @@ theorem memchr_last_byte :
     change memchrStep.go 0 15 65 4 ((mem.blocks 0).get (by decide)) 15 0 = some (.ptr 0 15)
     rw [memchrStep.go]
     rfl) dst rfl
+
+private def tailOrigin : Option PtrOrigin := some ⟨22, 24, [(22, some "tail")]⟩
+
+/-- The second byte is the last byte of both the member and the allocation. -/
+theorem memchr_early_at_allocation_end :
+    ExtStep "memchr" [.ptr 0 22 tailOrigin, .int .i32 66, .int .u64 (-1)] mem os
+      (.ok (.ptr 0 23 tailOrigin) mem os) :=
+  .memchr_ok 0 22 66 (2 ^ 64 - 1) (.ptr 0 23) mem os (by
+    unfold memchrStep
+    change memchrStep.go 0 22 66 (2 ^ 64 - 1) ((mem.blocks 0).get (by decide)) 22 0 = _
+    rw [memchrStep.go]
+    change memchrStep.go 0 22 66 (2 ^ 64 - 1) ((mem.blocks 0).get (by decide)) 22 1 = _
+    rw [memchrStep.go]
+    rfl) tailOrigin rfl
+
+/-- A complete unsuccessful search returns null, including a zero count at one-past. -/
+theorem memchr_null_within_allocation :
+    ExtStep "memchr" [.ptr 0 23 tailOrigin, .int .i32 65, .int .u64 1] mem os (.ok .null mem os) ∧
+    ExtStep "memchr" [.ptr 0 24 tailOrigin, .int .i32 65, .int .u64 0] mem os (.ok .null mem os) := by
+  constructor
+  · apply ExtOk.memchr_ok 0 23 65 1 .null mem os _ tailOrigin rfl
+    unfold memchrStep
+    change memchrStep.go 0 23 65 1 ((mem.blocks 0).get (by decide)) 23 0 = _
+    rw [memchrStep.go]
+    change memchrStep.go 0 23 65 1 ((mem.blocks 0).get (by decide)) 23 1 = _
+    rw [memchrStep.go]
+    rfl
+  · apply ExtOk.memchr_ok 0 24 65 0 .null mem os _ tailOrigin rfl
+    unfold memchrStep
+    change memchrStep.go 0 24 65 0 ((mem.blocks 0).get (by decide)) 24 0 = _
+    rw [memchrStep.go]
+    rfl
+
+/-- The model cannot read the implicit byte at index 24. -/
+theorem memchr_miss_past_allocation :
+    ExtStep "memchr" [.ptr 0 23, .int .i32 65, .int .u64 2] mem os .ub := by
+  rintro ⟨ret, m', os', h⟩
+  generalize hfn : "memchr" = fn at h
+  generalize hargs : ([.ptr 0 23, .int .i32 65, .int .u64 2] : List Val) = args at h
+  cases h <;> simp_all
+  case memchr_ok =>
+    rcases hargs with ⟨⟨rfl, rfl, rfl⟩, htarget, hcount⟩
+    rename_i c n ret hres _
+    cases htarget
+    obtain ⟨_, _, _, hn, _⟩ := C99.Proof.memchrStep_spec hres
+    have he : (2 : BitVec 64) = BitVec.ofNat 64 n := eq_of_heq (Val.int.inj hcount).2
+    have hn2 := congrArg BitVec.toNat he
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn] at hn2
+    change 2 = n at hn2
+    subst n
+    change memchrStep.go 0 23 65 2 ((mem.blocks 0).get (by decide)) 23 0 = some ret at hres
+    rw [memchrStep.go] at hres
+    change memchrStep.go 0 23 65 2 ((mem.blocks 0).get (by decide)) 23 1 = some ret at hres
+    rw [memchrStep.go] at hres
+    contradiction
+
+/-- No multiple of 2^64 can stand in for the zero count of a C call. -/
+example : memchrStep mem 0 23 66 (2 ^ 64) = none := rfl
 
 /-- A positive count would overwrite the neighboring member although it still fits the allocation. -/
 theorem memmove_one_past_ub :
