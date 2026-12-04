@@ -3654,7 +3654,7 @@ private theorem initStatics_append {staticBase strBase : Nat → UInt64} {prog0 
       have hfold_pres : ∀ (ds : List VarDecl) (sE : Env) (mA : Mem) (iA nA : Nat)
           (sE' : Env) (mA' : Mem) (iA' nA' : Nat),
           ds.foldlM (fun (sE, mA, iA, nA) d => do
-            let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
+            let (bid, ty, mB, nB) ← allocVarInit prog0 (bindTUScope gEnv gEnv (prog0.fnStatics f.name)) mA staticBase strBase iA nA d
             return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) (sE, mA, iA, nA) =
             some (sE', mA', iA', nA') →
           MemPreservedBelow mA.nextBlock mA mA' := by
@@ -3668,7 +3668,7 @@ private theorem initStatics_append {staticBase strBase : Nat → UInt64} {prog0 
         | cons d drest ihd =>
           intro sE mA iA nA sE' mA' iA' nA' hf
           simp only [List.foldlM_cons, bind, Option.bind, pure, Pure.pure] at hf
-          cases hal1 : allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d with
+          cases hal1 : allocVarInit prog0 (bindTUScope gEnv gEnv (prog0.fnStatics f.name)) mA staticBase strBase iA nA d with
           | none => rw [hal1] at hf; cases hf
           | some b =>
             rcases b with ⟨bid, ty, mB, nB⟩
@@ -3712,7 +3712,7 @@ private theorem initStatics_split_mem {staticBase strBase : Nat → UInt64} {pro
     ∃ idx1 ns1 m1 sEnv m2 idx2 ns2,
       MemPreservedBelow m.nextBlock m m1 ∧
       (collectFnStatics f.body).foldlM (fun (sE, mA, iA, nA) d => do
-        let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
+        let (bid, ty, mB, nB) ← allocVarInit prog0 (bindTUScope gEnv gEnv (prog0.fnStatics f.name)) mA staticBase strBase iA nA d
         return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) ([], m1, idx1, ns1) = some (sEnv, m2, idx2, ns2) ∧
       MemPreservedBelow m2.nextBlock m2 m' ∧
       fnList.lookup f.name = some sEnv := by
@@ -6352,7 +6352,7 @@ private theorem prog0_globals_eq :
     (progOfTUs Zlib.allFiles).globals =
       tuGlobals Zlib.Zutil.zutilTU ++ inftreesGlobalsList ++ tuGlobals Zlib.Crc32.crc32TU ++
       treesGlobalsList ++ deflateGlobalsList := by
-  rw [progOfTUs_globals]
+  rw [progOfTUs_globals, zlib_linkTUs]
   change (Zlib.allTUs.flatMap tuGlobals) = _
   simp only [Zlib.allTUs, List.flatMap_cons, List.flatMap_nil,
     tuGlobals_gzclose, tuGlobals_adler32, tuGlobals_compress, tuGlobals_uncompr,
@@ -6374,7 +6374,7 @@ private theorem initGlobs_append {globBase strBase : Nat → UInt64} {prog0 : Pr
     dsimp only at h
     cases hsome : (env.lookup g.2.name).isSome
     · simp only [hsome, Bool.false_eq_true, ↓reduceIte, bind, Option.bind] at h
-      cases hal : allocVarInit prog0 (prog0.globalFnScope g.2.name ++ env) m globBase strBase idx ns g.2 with
+      cases hal : allocVarInit prog0 (bindTUScope env env (prog0.globalFnScope g.2.name)) m globBase strBase idx ns g.2 with
       | none => rw [hal] at h; cases h
       | some p =>
         rcases p with ⟨bid, ty, m1, ns1⟩
@@ -6815,7 +6815,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
           -- 11. static_l_desc
           obtain ⟨b_sld, t_sld, m_sld, ns_sld, hal_sld, hg_t11⟩ := initGlobs_step_fresh
             (hn10 "static_l_desc" (not_mem_prepend_of_disj (by decide) hdisj (by decide))) hg_t10
-          simp only [hscope, List.nil_append] at hal_sld
+          simp only [hscope, bindTUScope] at hal_sld
           have hlim0 : 0 < ptrDiffLimit := by rw [ptrDiffLimit_val]; decide
           obtain ⟨rfl, rfl, rfl, _, blk_sld, hblk_sld, hsz_sld, hal_sld', hk_sld, hperm_sld, hbytes0_sld, hread1_sld, hread2_sld, hread3_sld, hread4_sld⟩ :=
             allocVarInit_staticTreeDesc_inv htags rfl rfl hal_sld (encodePtr_length m_bo.nextBlock 0)
@@ -6843,7 +6843,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
           -- 12. static_d_desc
           obtain ⟨b_sdd, t_sdd, m_sdd, ns_sdd, hal_sdd, hg_t12⟩ := initGlobs_step_fresh
             (hn11 "static_d_desc" (not_mem_prepend_of_disj (by decide) hdisj (by decide))) hg_t11
-          simp only [hscope, List.nil_append] at hal_sdd
+          simp only [hscope, bindTUScope] at hal_sdd
           obtain ⟨rfl, rfl, rfl, _, blk_sdd, hblk_sdd, hsz_sdd, hal_sdd', hk_sdd, hperm_sdd, hbytes0_sdd, hread1_sdd, hread2_sdd, hread3_sdd, hread4_sdd⟩ :=
             allocVarInit_staticTreeDesc_inv htags rfl rfl hal_sdd (encodePtr_length m_lt.nextBlock 0)
               (fun _ => evalConstExpr_var_array (by
@@ -6869,7 +6869,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
           -- 13. static_bl_desc
           obtain ⟨b_sbd, t_sbd, m_sbd, ns_sbd, hal_sbd, hg_t13⟩ := initGlobs_step_fresh
             (hn12 "static_bl_desc" (not_mem_prepend_of_disj (by decide) hdisj (by decide))) hg_t12
-          simp only [hscope, List.nil_append] at hal_sbd
+          simp only [hscope, bindTUScope] at hal_sbd
           obtain ⟨rfl, rfl, rfl, _, blk_sbd, hblk_sbd, hsz_sbd, hal_sbd', hk_sbd, hperm_sbd, hbytes0_sbd, hread1_sbd, hread2_sbd, hread3_sbd, hread4_sbd⟩ :=
             allocVarInit_staticTreeDesc_inv htags rfl rfl hal_sbd encodeNull_length
               (fun _ => evalConstExpr_cast_null_ptr rfl)
@@ -7109,7 +7109,7 @@ private theorem initGlobs_deflate_unpack {globBase strBase : Nat → UInt64} {pr
             ?_, ?_⟩
           · rw [htags]; exact enumConst_none_of_not_mem (by decide)
           · rw [hprotos]; exact ⟨_, _, _, prog0_fnProtos_deflate_slow⟩
-      simp only [hscope, List.nil_append] at hal_ct
+      simp only [hscope, bindTUScope] at hal_ct
       obtain ⟨rfl, rfl, rfl, hp_ct, blk_ct, hblk_ct, hsz_ct, hal_ct', hk_ct, hperm_ct, hread_ct⟩ :=
         allocVarInit_configArray_inv htags rfl hok_ct.1 hct_init hok_ct.2 hfn_ok hal_ct
       rw [hm_fin] at hp_ct hblk_ct hread_ct
@@ -7359,7 +7359,7 @@ theorem initLibz_allProps {globBase staticBase strBase : Nat → UInt64} {errnoB
     simp only [Option.some.injEq, Prod.mk.injEq] at h_raw
     rcases h_raw with ⟨hp_outer, hg_outer, hm_outer, _⟩
     unfold initProg at h_init
-    simp only [bind, Option.bind, pure, Pure.pure, zlib_linkTUs, prog0_fnStatics, List.append_nil] at h_init
+    simp only [bind, Option.bind, pure, Pure.pure, zlib_linkTUs, prog0_fnStatics, bindTUScope, List.append_nil] at h_init
     split at h_init
     · cases h_init
     · next a_err _ =>

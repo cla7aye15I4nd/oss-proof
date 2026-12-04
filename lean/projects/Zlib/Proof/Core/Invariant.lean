@@ -1028,6 +1028,7 @@ private theorem initStatics_roExt {staticBase strBase : Nat → UInt64} {prog0 :
 private theorem zlib_globals_all_ro :
     ((Sem.progOfTUs Zlib.allFiles).globals.all fun p =>
       (Sem.resolveDeclTy p.2.ty p.2.init?).isReadOnly) = true := by
+  rw [progOfTUs_globals, zlib_linkTUs]
   decide
 
 mutual
@@ -1454,7 +1455,7 @@ theorem zErrmsgReady_of_initLibz {globBase staticBase strBase : Nat → UInt64}
             have hfirst : ∃ restGlobs, (Sem.progOfTUs Zlib.allFiles).globals =
                 (.export_, Zlib.Zutil.zutilTU_global_z_errmsg) :: restGlobs := by
               refine ⟨(Zlib.allTUs.drop 2).flatMap tuGlobals, ?_⟩
-              rw [progOfTUs_globals, Zlib.allFiles, List.flatMap_append]
+              rw [progOfTUs_globals, zlib_linkTUs, Zlib.allFiles, List.flatMap_append]
               have hnil1 : Zlib.allHeaders.flatMap tuGlobals = [] := rfl
               have hall_tus : Zlib.allTUs.flatMap tuGlobals =
                   tuGlobals Zlib.Gzclose.gzcloseTU ++
