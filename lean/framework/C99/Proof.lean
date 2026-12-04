@@ -6,6 +6,7 @@ import C99.Proof.Threads
 import C99.Proof.EnumLookup
 import C99.Proof.ReflectLinkage
 import C99.Proof.LinkageLookup
+import C99.Proof.LinkageIndex
 
 /-!
 # Lemmas about the C Semantics (`C99.Proof`)
