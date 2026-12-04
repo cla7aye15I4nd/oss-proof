@@ -17,9 +17,7 @@ abbrev BlockSet := BlockId → Prop
 
 def DisjointSets (a b : BlockSet) : Prop := ∀ x, ¬ (a x ∧ b x)
 
-def PtrBlock : Val → Option BlockId
-  | .ptr b _ _ => some b
-  | _ => none
+def PtrBlock (p : Val) : Option BlockId := p.address?.map Prod.fst
 
 def ZeroPtr (p : Val) : Prop :=
   ∃ b origin, p = .ptr b 0 origin

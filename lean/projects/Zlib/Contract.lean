@@ -23,7 +23,7 @@ def DisjointByteRanges (b₁ : BlockId) (off₁ : Int64) (len₁ : Nat) (b₂ : 
 
 /-- Disjoint caller buffers, including absent or empty slices. -/
 def SeparatedSlices : Val → Nat → Val → Nat → Prop
-  | .ptr b p, n, .ptr c q, k => n = 0 ∨ k = 0 ∨ DisjointByteRanges b p n c q k
+  | .ptr b p _, n, .ptr c q _, k => n = 0 ∨ k = 0 ∨ DisjointByteRanges b p n c q k
   | _, _, _, _ => True
 
 /-- Live stateful zlib stream kinds tracked in `ClientView`. -/
@@ -38,13 +38,13 @@ structure ClientView where
 namespace ClientView
 def empty : ClientView := {}
 def isEmpty (v : ClientView) : Prop := v.streams = [] ∧ v.gzFiles = []
-def hasStream (v : ClientView) (p : Val) (k : StreamKind) : Prop := ∃ b off, p = .ptr b off ∧ ((b, off), k) ∈ v.streams
+def hasStream (v : ClientView) (p : Val) (k : StreamKind) : Prop := ∃ key, p.address? = some key ∧ (key, k) ∈ v.streams
 def hasStreamBlock (v : ClientView) (p : Val) : Prop := ∃ key k, (key, k) ∈ v.streams ∧ PtrBlock p = some key.1
 def hasGz (v : ClientView) (p : Val) : Prop := ∃ b, PtrBlock p = some b ∧ b ∈ v.gzFiles
 def addStream (v : ClientView) (p : Val) (k : StreamKind) : ClientView :=
-  match p with | .ptr b off => { v with streams := ((b, off), k) :: v.streams } | _ => v
+  match p with | .ptr b off _ => { v with streams := ((b, off), k) :: v.streams } | _ => v
 def removeStream (v : ClientView) (p : Val) : ClientView :=
-  match p with | .ptr b off => { v with streams := v.streams.filter (·.1 != (b, off)) } | _ => v
+  match p with | .ptr b off _ => { v with streams := v.streams.filter (·.1 != (b, off)) } | _ => v
 def addGz (v : ClientView) (p : Val) : ClientView :=
   match PtrBlock p with | some b => { v with gzFiles := b :: v.gzFiles } | none => v
 def closeGz (v : ClientView) (p : Val) (m' : Mem) : ClientView :=
