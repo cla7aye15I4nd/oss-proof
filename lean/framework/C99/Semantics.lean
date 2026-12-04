@@ -1049,36 +1049,48 @@ def stdLibcProtos : List (String × FnSig) :=
 
 /-- Objects a translation unit defines; uninitialised declarations are tentative (C17 6.9.2). -/
 def tuOwnGlobals (items : List TopItem) : List (Linkage × VarDecl) :=
-  let gs := items.filterMap fun | .globalDecl l d => if l.isExternDecl then none else some (l, d) | _ => none
+  let gs := items.filterMap fun | .globalDecl l d => if l.isExternDecl && d.init?.isNone then none else some (l, d) | _ => none
   gs.zipIdx.filterMap fun ((l, d), i) =>
     if d.init?.isNone && gs.zipIdx.any (fun ((_, d'), j) => d'.name == d.name && (d'.init?.isSome || j < i))
     then none else some (l, d)
 
 def scopedFn (scope : Env) (s : String) : String :=
-  match scope.lookup s with | some (_, .typedef q .void) => q | _ => s
+  match scope.lookup s with | some (_, .typedef q _) => q | _ => s
 
 def scopeTU (tu : TU) (scope : Env) : TU :=
   let items := if scope.isEmpty then tu.items else tu.items.map fun
     | .fnDef f => .fnDef { f with name := scopedFn scope f.name }
     | .fnProto l r s ps v => .fnProto l r (scopedFn scope s) ps v
+    | .globalDecl l d => .globalDecl l { d with name := scopedFn scope d.name }
     | item => item
   { tu with items }
 
-/-- The scope maps a file-local name to a reserved typedef of `void`; no C object has this type.
-Qualify internal function names mentioned in multiple units. The first and last declaring
-unit agree exactly when all declarations belong to one unit. -/
+/-- Reserved aliases distinguish function designators from file-scope object names. Object
+aliases acquire their block from the initialized globals, including in static initializers. -/
 def tuFnAliases (tus : List TU) : List Env :=
-  let decls : List (List (String × Linkage)) := tus.map fun tu => tu.items.flatMap fun
-    | .fnDef f => [(f.name, f.linkage)] | .fnProto l _ n _ _ => [(n, l)]
-    | .globalDecl _ d => [(d.name, .extern_)] | .enumDecl _ _ xs => xs.map fun e => (e.1, .extern_)
+  let internal (l : Linkage) := l == .static_ || l == .staticInline
+  let decls := tus.map fun tu => tu.items.flatMap fun
+    | .fnDef f => [(f.name, f.linkage, false)] | .fnProto l _ n _ _ => [(n, l, false)]
+    | .globalDecl l d => [(d.name, l, true)] | .enumDecl _ _ xs => xs.map fun e => (e.1, .extern_, false)
     | _ => []
   let owners := decls.zipIdx.flatMap fun (ds, i) => ds.map fun (s, _) => (s, i)
-  let external := Std.TreeSet.ofList (decls.flatten.filterMap fun (s, l) => if l == .static_ || l == .staticInline then none else some s)
+  let external := Std.TreeSet.ofList (decls.flatten.filterMap fun (s, l, _) => if internal l then none else some s)
   let first := Std.TreeMap.ofList owners.reverse
   let last := Std.TreeMap.ofList owners
-  decls.zipIdx.map fun (ds, i) => ds.filterMap fun (s, l) =>
-    if (l == .static_ || l == .staticInline) && first[s]? != last[s]? && (first[s]? != some i || external.contains s) then
-      some (s, i, .typedef s!"#{i}#{s}" .void) else none
+  decls.zipIdx.map fun (ds, i) => ds.filterMap fun (s, l, obj) =>
+    if internal l && first[s]? != last[s]? && (first[s]? != some i || external.contains s) then
+      some (s, i, .typedef s!"#{i}#{s}" (if obj then .ptr .void else .void)) else none
+
+/-- Apply one translation unit's local aliases over its outer environment. A local object
+whose initializer has not yet run cannot bind to an unrelated object of the same spelling. -/
+def bindTUScope (globals outer : Env) : Env → Env
+  | [] => outer
+  | (s, _, .typedef q (.ptr .void)) :: rest =>
+    let tail := bindTUScope globals outer rest
+    match globals.lookup q with
+    | some entry => (s, entry) :: tail
+    | none => tail.filter (fun binding => binding.1 != s)
+  | alias :: rest => alias :: bindTUScope globals outer rest
 
 def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
   let scopes := tuFnAliases tus
@@ -1088,16 +1100,17 @@ def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
 def linkTUs (tus : List TU) : List TU := ((fnScopes tus).map (·.map Prod.fst)).getD tus
 
 def progOfScopedTUs (tus : List TU) (scopes : Option (List (TU × Env))) : Prog :=
-  let items := ((scopes.map (·.map Prod.fst)).getD tus).flatMap (·.items)
+  let linked := (scopes.map (·.map Prod.fst)).getD tus
+  let items := linked.flatMap (·.items)
   let owners := (scopes.getD []).flatMap fun (tu, scope) => tu.items.filterMap fun
     | .fnDef f => some ((true, f.name), scope)
-    | .globalDecl l d => if l.isExternDecl then none else some ((false, d.name), scope)
+    | .globalDecl l d => if l.isExternDecl && d.init?.isNone then none else some ((false, d.name), scope)
     | _ => none
   let fnDefs := items.filterMap fun | .fnDef f => some (f.name, f) | _ => none
   let protos := items.filterMap (fun
     | .fnDef f => some (f.name, (f.retTy, f.params.map (·.ty), f.variadic))
     | .fnProto _ r n ps v => some (n, (r, ps.map (·.ty), v)) | _ => none) ++ stdLibcProtos
-  { tags := collectTagEnv (tus.flatMap (·.items)), globals := tus.flatMap (tuOwnGlobals ·.items),
+  { tags := collectTagEnv (tus.flatMap (·.items)), globals := linked.flatMap (tuOwnGlobals ·.items),
     fns := (List.lookup · fnDefs), fnProtos := (List.lookup · protos),
     fnStatics := fun s => (owners.lookup (true, s)).getD []
     globalFnScope := fun s => (owners.lookup (false, s)).getD [] }
@@ -1216,7 +1229,7 @@ def initProg (tus : List TU) (globBase staticBase strBase : Nat → UInt64) (err
     | (_, d) :: rest =>
       if (env.lookup d.name).isSome then initGlobs idx ns env m rest
       else do
-        let (bid, ty, m', ns') ← allocVarInit prog0 (prog0.globalFnScope d.name ++ env) m globBase strBase idx ns d
+        let (bid, ty, m', ns') ← allocVarInit prog0 (bindTUScope env env (prog0.globalFnScope d.name)) m globBase strBase idx ns d
         initGlobs (idx + 1) ns' ((d.name, bid, ty) :: env) m' rest
   let (gEnv, m1, ns1) ← initGlobs 0 0 [("errno", eBid, .int .i32)] m0 prog0.globals
   let fnDefs := ((linkTUs tus).flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none
@@ -1226,11 +1239,11 @@ def initProg (tus : List TU) (globBase staticBase strBase : Nat → UInt64) (err
     | f :: frest => do
       let ds := collectFnStatics f.body
       let (sEnv, m', idx', ns') ← ds.foldlM (fun (sE, mA, iA, nA) d => do
-        let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
+        let (bid, ty, mB, nB) ← allocVarInit prog0 (bindTUScope gEnv gEnv (prog0.fnStatics f.name)) mA staticBase strBase iA nA d
         return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) ([], m, idx, ns)
       initStatics idx' ns' m' ((f.name, sEnv) :: fnAcc) frest
   let (fnStaticList, m2) ← initStatics 0 ns1 m1 [] fnDefs
-  let prog := { prog0 with globalEnv := gEnv, fnStatics := fun s => (fnStaticList.lookup s).getD [] ++ prog0.fnStatics s }
+  let prog := { prog0 with globalEnv := gEnv, fnStatics := fun s => (fnStaticList.lookup s).getD [] ++ bindTUScope gEnv [] (prog0.fnStatics s) }
   return (prog, gEnv, m2, { errnoBlk := eBid })
 
 end Sem

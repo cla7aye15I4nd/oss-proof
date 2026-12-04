@@ -403,12 +403,12 @@ private theorem initGlobs_binding_property_aux {prog : Prog} {base strBase : Nat
       · simp only [hskip, ↓reduceIte] at hinit
         exact ih htail hin hinit hfinal
       · simp only [hskip, bind, Option.bind] at hinit
-        cases ha : allocVarInit prog (prog.globalFnScope d.name ++ env) m base strBase idx ns d with
+        cases ha : allocVarInit prog (bindTUScope env env (prog.globalFnScope d.name)) m base strBase idx ns d with
         | none => simp [ha] at hinit
         | some out =>
             rcases out with ⟨bid, ty, mm, nn⟩
             simp only [ha] at hinit
-            have halloc : allocVarInit prog (prog.globalFnScope d.name ++ env) m base strBase idx ns d =
+            have halloc : allocVarInit prog (bindTUScope env env (prog.globalFnScope d.name)) m base strBase idx ns d =
                 some (bid, ty, mm, nn) := ha
             have hin' : ∀ {b : BlockId} {t : CTy},
                 ((d.name, bid, ty) :: env).lookup name = some (b, t) → P b t mm := by

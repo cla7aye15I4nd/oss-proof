@@ -507,6 +507,47 @@ private def runLinked (files : List TU) (name := "both") : Option Val := do
 #guard runLinked [linkageB, linkageA] == some (.int .i32 28)
 #guard runLinked [linkageA, linkageExternal, linkageB] "combined" == some (.int .i32 35)
 
+c_tu_begin objectA "object-a.c"
+c_global static int local_data[1] = { 1 };
+c_global static int * local_ptr = local_data;
+c_global extern int shared_count;
+c_fn static int next(void) {
+  static int * saved = local_data;
+  ++*local_ptr;
+  return *saved;
+}
+c_fn int object_a(void) { ++shared_count; return next(); }
+c_tu_end objectA
+
+c_tu_begin objectB "object-b.c"
+c_global static int local_data[1] = { 7 };
+c_global static int * local_ptr = local_data;
+c_global int shared_count;
+c_fn static int next(void) {
+  static int * saved = local_data;
+  ++*local_ptr;
+  return *saved;
+}
+c_proto int object_a(void);
+c_fn int objects(void) {
+  int a = object_a();
+  return 100 * a + 10 * next() + shared_count;
+}
+c_tu_end objectB
+
+#guard runLinked [objectA, objectB] "objects" == some (.int .i32 281)
+#guard runLinked [objectB, objectA] "objects" == some (.int .i32 281)
+
+c_tu_begin objectExternal "object-external.c"
+c_global int local_data[1];
+c_global extern int local_data[1] = { 4 };
+c_proto int objects(void);
+c_fn int combined_objects(void) { return objects() + local_data[0]; }
+c_tu_end objectExternal
+
+#guard runLinked [objectA, objectB, objectExternal] "combined_objects" == some (.int .i32 285)
+#guard runLinked [objectExternal, objectB, objectA] "combined_objects" == some (.int .i32 285)
+
 -- Gaps 1, 2, 3, 4, 5 end-to-end:
 -- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,
 -- sem5_len1=5, sem5_len2=5, sem5_zero_u.tag=7 => 10+0+8+5+5+7 = 35

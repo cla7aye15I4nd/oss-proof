@@ -122,6 +122,28 @@ private theorem initStatics_lookup {base str prog ge fn} :
       apply ih _ tail hi
       simpa only [List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm same)] using he
 
+private theorem bindTUScope_lookup_none {globals outer scope : Env} {name : String}
+    (empty : outer.lookup name = none) (absent : scope.lookup name = none) :
+    (bindTUScope globals outer scope).lookup name = none := by
+  induction scope using bindTUScope.induct globals outer with
+  | case1 => exact empty
+  | case2 s b q rest entry h ih =>
+    simp only [List.lookup_cons] at absent
+    cases he : name == s <;> simp only [he, reduceCtorEq] at absent
+    simp only [bindTUScope, h, List.lookup_cons, he, ih absent]
+  | case3 s b q rest h ih =>
+    simp only [List.lookup_cons] at absent
+    cases he : name == s <;> simp only [he, reduceCtorEq] at absent
+    simp only [bindTUScope, h]
+    exact List.filter_sublist.lookup_eq_none (ih absent)
+  | case4 alias rest h ih =>
+    rcases alias with ⟨s, b, ty⟩
+    simp only [List.lookup_cons] at absent
+    cases he : name == s <;> simp only [he, reduceCtorEq] at absent
+    rw [bindTUScope.eq_3]
+    · simp only [List.lookup_cons, he, ih absent]
+    · exact h
+
 /-- In a function with no static locals, an identifier absent from the global declarations
 and distinct from errno is available for function or enum lookup. -/
 theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : String)
@@ -158,7 +180,8 @@ theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : Strin
         cases eq
         have h := List.all_eq_true.mp statics (.fnDef f) member
         simpa [same] using h) hs
-  change (((fnEnv.lookup fn).getD [] ++ (progOfTUs files).fnStatics fn) ++ gEnv).lookup name = none
-  simp [noStatics, List.lookup_append, scope, noGlobs]
+  change (((fnEnv.lookup fn).getD [] ++ bindTUScope gEnv [] ((progOfTUs files).fnStatics fn)) ++ gEnv).lookup name = none
+  have scopeAbsent := bindTUScope_lookup_none (globals := gEnv) (outer := []) (by rfl) scope
+  simp [noStatics, List.lookup_append, scopeAbsent, noGlobs]
 
 end C99.Proof
