@@ -46,8 +46,8 @@ theorem suffixKeep_pointerWrite
 
 def suffixKeepDestinationPost {tags : TypeEnv} {m : Mem}
     (env : Env) (h : MergeHeader tags m) (n : Nat) (new : BitVec 32) (os : OSState) :
-    BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop :=
-  fun b off ty m' os' mods' =>
+    BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop :=
+  fun b off ty _ m' os' mods' =>
     b = h.storage ∧ off = vectorSlotOffset tags (n + 1) ∧ ty = Libpsl.Contract.entryPtrTy ∧
     ∃ nb, env.lookup "n" = some (nb, .int .i32) ∧
       LocalIntSlot env m' "n" (.int .i32) .i32 new ∧
@@ -84,9 +84,9 @@ theorem MergeHeader.entryReadExprAt {p : Prog} {cfg : PointerConfig} {ext : ExtH
     have rd : readVal p.tags m h.vector 8 (.ptr Libpsl.Contract.entryPtrTy) =
         some (.ptr h.storage 0) := by
       simpa [Libpsl.Contract.field?, vectorEntryFieldLayout] using h.entryField
-    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, 8, .ptr Libpsl.Contract.entryPtrTy,
-      .ptr h.storage 0, _, rfl, rfl, vectorEntryFieldLayout _,
-      readPlace_scalar rfl headMod rd, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, none, 8, .ptr Libpsl.Contract.entryPtrTy,
+      .ptr h.storage 0, _, rfl, rfl, rfl, vectorEntryFieldLayout _,
+      readSelection_scalar rfl headMod rd, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨blk, hb, _, _, arrayBounds⟩ := h.array
   have span := (inBounds_iff.mp arrayBounds).2
   have width : sizeofTy p.tags Libpsl.Contract.entryPtrTy = 8 := by
@@ -106,9 +106,9 @@ theorem MergeHeader.entryReadExprAt {p : Prog} {cfg : PointerConfig} {ext : ExtH
   rintro vp tp m1 os1 mods1 ⟨⟨hv, ht⟩, hm, hos, hmods⟩
   subst vp tp m1 os1 mods1
   exact ⟨Libpsl.Contract.entryPtrTy, .i32, iv.toInt, h.storage,
-    vectorSlotOffset p.tags i, out, _, rfl, rfl,
+    vectorSlotOffset p.tags i, none, out, _, rfl, rfl,
     (by rw [hbound]; exact evalPtrAdd_vectorSlot hb rep (by omega) (by omega)),
-    readPlace_scalar rfl hslot (vectorSlot_readVal stored),
+    readSelection_scalar rfl hslot (vectorSlot_readVal stored),
     ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
 /-- Evaluate the actual destination lvalue `v->entry[++n]`. The result carries the local
@@ -141,9 +141,9 @@ theorem suffixMergeKeepDestinationLval
     have rd : readVal p.tags m h.vector 8 (.ptr Libpsl.Contract.entryPtrTy) =
         some (.ptr h.storage 0) := by
       simpa [Libpsl.Contract.field?, vectorEntryFieldLayout] using h.entryField
-    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, 8, .ptr Libpsl.Contract.entryPtrTy,
-      .ptr h.storage 0, .ptr Libpsl.Contract.entryPtrTy, rfl, rfl,
-      vectorEntryFieldLayout _, readPlace_scalar rfl rfl rd,
+    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, none, 8, .ptr Libpsl.Contract.entryPtrTy,
+      .ptr h.storage 0, .ptr Libpsl.Contract.entryPtrTy, rfl, rfl, rfl,
+      vectorEntryFieldLayout _, readSelection_scalar rfl rfl rd,
       ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   have hbound := vslot.subscriptBound_arrow_ptr (protos := p.fnProtos)
     (Libpsl.Proof.Loader.vectorEntryFieldLayout p.tags)
@@ -178,7 +178,7 @@ theorem suffixMergeKeepDestinationLval
   have hptr := evalPtrAdd_vectorSlot (cfg := cfg) (tags := p.tags)
     hblkEq newRep (by omega) (by omega)
   refine ⟨Libpsl.Contract.entryPtrTy, .i32, new.toInt, h.storage,
-    vectorSlotOffset p.tags (n + 1), ?_, ?_, (by rw [hbound]; exact hptr), ?_⟩
+    vectorSlotOffset p.tags (n + 1), none, ?_, ?_, (by rw [hbound]; exact hptr), rfl, ?_⟩
   · rfl
   · rfl
   · exact ⟨rfl, rfl, rfl, ⟨nb, hlookup, nslot', hfr, hos, hmods4⟩⟩
@@ -204,12 +204,12 @@ theorem suffixMergeKeepRhsAfterIncrement
       env.lookup "v" = some (vb, .ptr Libpsl.Contract.vectorTy) → nb ≠ vb)
     (nNotIt : ∀ nb ib, env.lookup "n" = some (nb, .int .i32) →
       env.lookup "it" = some (ib, .int .i32) → nb ≠ ib) :
-    ∀ m' os' mods' b off ty,
-      suffixKeepDestinationPost env h n new os b off ty m' os' mods' →
+    ∀ m' os' mods' b off ty origin,
+      suffixKeepDestinationPost env h n new os b off ty origin m' os' mods' →
       PureExprSpec p cfg ext Q env blks m' os' mods'
         (.index (.arrow (.var "v") "entry") (.var "it"))
         (fun v rty => v = .ptr object 0 ∧ rty = Libpsl.Contract.entryPtrTy.decay) := by
-  intro m' os' mods' b off ty hd
+  intro m' os' mods' b off ty _ hd
   rcases hd with ⟨hb, hoff, hty, nb, hlookup, nslot', hfr, hos, hmods⟩
   subst b off ty
   subst os'
@@ -277,17 +277,17 @@ theorem suffixMergeKeepExpr_eval
     {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {Post : Val → CTy → Mem → OSState → ModSet → Prop}
-    {Pl : BlockId → Int64 → CTy → Mem → OSState → ModSet → Prop}
+    {Pl : BlockId → Int64 → CTy → Option PtrOrigin → Mem → OSState → ModSet → Prop}
     {object : BlockId}
     (hl : LvalSpec p cfg ext Q env blks m os []
       (.index (.arrow (.var "v") "entry") (.incDec .preInc (.var "n"))) Pl)
-    (hread : ∀ b off ty m1 os1 mods1, Pl b off ty m1 os1 mods1 →
+    (hread : ∀ b off ty origin m1 os1 mods1, Pl b off ty origin m1 os1 mods1 →
       PureExprSpec p cfg ext Q env blks m1 os1 mods1
         (.index (.arrow (.var "v") "entry") (.var "it"))
         (fun v rty => v = .ptr object 0 ∧ rty = Libpsl.Contract.entryPtrTy.decay))
-    (hty : ∀ b off ty m1 os1 mods1, Pl b off ty m1 os1 mods1 →
+    (hty : ∀ b off ty origin m1 os1 mods1, Pl b off ty origin m1 os1 mods1 →
       ty = Libpsl.Contract.entryPtrTy)
-    (hwrite : ∀ b off ty m1 os1 mods1, Pl b off ty m1 os1 mods1 →
+    (hwrite : ∀ b off ty origin m1 os1 mods1, Pl b off ty origin m1 os1 mods1 →
       ty = Libpsl.Contract.entryPtrTy →
       mods1.conflicts b off (sizeofTy p.tags ty) = false ∧
       ∃ m2, Sem.writePlace p.tags m1 b off ty
@@ -297,8 +297,8 @@ theorem suffixMergeKeepExpr_eval
     ExprSpec p cfg ext Q env blks m os [] suffixMergeKeepExpr Post := by
   unfold suffixMergeKeepExpr
   apply ExprSpec.assign_eq hl
-  intro b off ty m1 os1 mods1 hpl
-  have hr := (hread b off ty m1 os1 mods1 hpl).to_expr
+  intro b off ty origin m1 os1 mods1 hpl
+  have hr := (hread b off ty origin m1 os1 mods1 hpl).to_expr
   intro fs ctx cont hcont
   refine hr fs ctx cont ?_
   intro rv rty m2 os2 mods2 hpost
@@ -308,8 +308,8 @@ theorem suffixMergeKeepExpr_eval
   subst m2
   subst os2
   subst mods2
-  obtain ⟨hnc, m3, hwp, hpost⟩ := hwrite b off ty m1 os1 mods1 hpl
-    (hty b off ty m1 os1 mods1 hpl)
+  obtain ⟨hnc, m3, hwp, hpost⟩ := hwrite b off ty origin m1 os1 mods1 hpl
+    (hty b off ty origin m1 os1 mods1 hpl)
   exact hcont (.ptr object 0) Libpsl.Contract.entryPtrTy.decay m1 os1 mods1
     ⟨hnc, .ptr object 0, m3, hwp, hpost⟩
 
@@ -353,13 +353,13 @@ theorem suffixMergeKeepAssignment_actual
     (n := n) (it := it) (new := new) (iv := itBV) (object := object)
     vslot itslot itrep sourceSlot
     itI32 itBound nNotVector nNotStorage nNotV nNotIt
-  have hty : ∀ b off ty m1 os1 mods1,
-      suffixKeepDestinationPost env h n new os b off ty m1 os1 mods1 →
+  have hty : ∀ b off ty origin m1 os1 mods1,
+      suffixKeepDestinationPost env h n new os b off ty origin m1 os1 mods1 →
       ty = Libpsl.Contract.entryPtrTy := by
-    intro b off ty m1 os1 mods1 hd
+    intro b off ty origin m1 os1 mods1 hd
     exact hd.2.2.1
-  have hwrite : ∀ b off ty m1 os1 mods1,
-      suffixKeepDestinationPost env h n new os b off ty m1 os1 mods1 →
+  have hwrite : ∀ b off ty origin m1 os1 mods1,
+      suffixKeepDestinationPost env h n new os b off ty origin m1 os1 mods1 →
       ty = Libpsl.Contract.entryPtrTy →
       mods1.conflicts b off (sizeofTy p.tags ty) = false ∧
       ∃ m2, Sem.writePlace p.tags m1 b off ty
@@ -367,7 +367,7 @@ theorem suffixMergeKeepAssignment_actual
             some (.rval (.ptr object 0) ty, m2) ∧
         (Libpsl.Contract.vectorSlot? p.tags m2 (.ptr h.storage 0) (n + 1) =
           some (.ptr object 0) ∧ os1 = os) := by
-    intro b off ty m1 os1 mods1 hd hty
+    intro b off ty origin m1 os1 mods1 hd hty
     rcases hd with ⟨rfl, rfl, rfl, nb, hlookup, nslot', hfr, hos, hmods⟩
     have hconf : mods1.conflicts h.storage (vectorSlotOffset p.tags (n + 1))
         (sizeofTy p.tags Libpsl.Contract.entryPtrTy) = false := by
@@ -405,13 +405,13 @@ theorem suffixMergeKeepAssignment_actual
         pure (ExprRes.rval cv Libpsl.Contract.entryPtrTy, m3)) = _
       simp [hcast, hwval]
     exact ⟨hconf, m2, hwp, hwslot, hos⟩
-  have rhs' : ∀ b off ty m1 os1 mods1,
-      suffixKeepDestinationPost env h n new os b off ty m1 os1 mods1 →
+  have rhs' : ∀ b off ty origin m1 os1 mods1,
+      suffixKeepDestinationPost env h n new os b off ty origin m1 os1 mods1 →
       PureExprSpec p cfg ext Q env blks m1 os1 mods1
         (.index (.arrow (.var "v") "entry") (.var "it"))
         (fun v rty => v = .ptr object 0 ∧ rty = Libpsl.Contract.entryPtrTy.decay) := by
-    intro b off ty m1 os1 mods1 hd
-    exact rhs m1 os1 mods1 b off ty hd
+    intro b off ty origin m1 os1 mods1 hd
+    exact rhs m1 os1 mods1 b off ty origin hd
   exact suffixMergeKeepExpr_eval (p := p) (cfg := cfg) (ext := ext)
     (Q := Q) (env := env) (blks := blks) (m := m) (os := os)
     (Post := fun _ _ m' os' _ =>

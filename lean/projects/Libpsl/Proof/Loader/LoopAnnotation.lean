@@ -275,7 +275,8 @@ theorem suffixMergeForCond_vc
   unfold suffixMergeForCond
   rw [vcExprR_binary_mk]
   simp [vcExprR_var_mk, vcExprR_arrow_mk, vcVarCont, hv, hit, hblk, hlayout, hread,
-    vcReadHeapPlace, isScalarPlaceTy, isNonAggRvalTy,
+    vcReadHeapPlace, isScalarPlaceTy, isNonAggRvalTy, vcSelect, vcSelectedValue,
+    Sem.selectionOrigin, PtrOrigin.covers, CTy.isArray,
     Libpsl.Contract.vectorTy, CTy.unqual, CTy.decay]
 
 /-- The loop rule's branch continuation is obtained directly from the source condition VC;

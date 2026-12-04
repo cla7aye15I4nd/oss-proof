@@ -81,8 +81,8 @@ theorem MergeHeader.guardExpr {p : Prog} {cfg : PointerConfig} {ext : ExtHandler
     apply ExprSpec.arrow (PureExprSpec.var_ptr vs (by intros; rfl)).to_expr
     rintro vp tp mem state mods ⟨⟨hv, ht⟩, hm, ho, hmods⟩
     subst vp tp mem state mods
-    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, 20, .int .i32, .int .i32 cv, .int .i32,
-      rfl, rfl, vectorCurLayout _, readPlace_scalar rfl rfl rd, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨h.vector, 0, Libpsl.Contract.vectorTy, none, 20, .int .i32, .int .i32 cv, .int .i32,
+      rfl, rfl, rfl, vectorCurLayout _, readSelection_scalar rfl rfl rd, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
   apply PureExprSpec.binary_int (PureExprSpec.var_int islot (by intros; rfl)) cur
   exact signedCursorLt rep castCount
 
