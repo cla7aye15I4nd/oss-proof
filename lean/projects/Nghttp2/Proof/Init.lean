@@ -483,7 +483,7 @@ abbrev versionEnv : Env := ("VALID_AUTHORITY_CHARS", 14, constU8Arr256Ty) :: hEn
 
 abbrev linked : Prog := { baseProg with globalEnv := versionEnv }
 
-private theorem lookup_global (fn name : String)
+theorem linked_lookup_global (fn name : String)
     (fresh : Linkage.scopes.all (fun p => (p.2.lookup name).isNone) = true) :
     (linked.fnStatics fn ++ linked.globalEnv).lookup name = versionEnv.lookup name := by
   have h := C99.Proof.fnStatics_lookup_none_of_scopes (files := Nghttp2.contractedFiles)
@@ -1200,7 +1200,7 @@ theorem init_stream_root_facts {gb sb str eb prog env m0 os0}
       FieldInit prog.tags m (.ptr 6 0) "nghttp2_stream" "shut_flags" ∧
       FieldInit prog.tags m (.ptr 6 0) "nghttp2_stream" "state" := by
   obtain ⟨he, hg0, hg1, hg3, hg4, rfl, rfl, rfl, hlt, _⟩ := init_some_inv hi
-  refine ⟨fun fn => (lookup_global fn _ (by decide)).trans rfl, ?_⟩
+  refine ⟨fun fn => (linked_lookup_global fn _ (by decide)).trans rfl, ?_⟩
   intro m kept
   have hb6 : m.blocks 6 = (staticInMem eb (gb 0) (gb 1) (gb 2) (gb 3) (gb 4) (gb 5) (str 0) (str 1) he hg0 hg1 hg3 hg4).blocks 6 :=
     kept 6 _ (hlt 6 (by decide)) (by decide) rfl
@@ -1242,7 +1242,7 @@ theorem init_helper_table_facts {gb sb str eb prog env m0 os0}
       HelperTableOk m 12 ∧ HelperTableOk m 13 ∧ HelperTableOk m 14 := by
   obtain ⟨_, _, _, _, _, rfl, rfl, rfl, _, ht9, ht10, ht11, ht12, ht13, ht14⟩ := init_some_inv hi
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals first | exact fun fn => (lookup_global fn _ (by decide)).trans rfl | skip
+  all_goals first | exact fun fn => (linked_lookup_global fn _ (by decide)).trans rfl | skip
   intro m kept
   have lift : ∀ bid, bid ≠ 0 → HelperTableOk m0 bid → HelperTableOk m bid := by
     intro bid hne ⟨blk, hb, hsz, hal, hpm, hk, hby⟩

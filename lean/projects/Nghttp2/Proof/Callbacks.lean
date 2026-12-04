@@ -224,6 +224,7 @@ theorem stepExprPure_assignEq {prog : Prog} {cfg : PointerConfig} {m m2 : Mem} {
       some (.ret res fs, m2, [⟨b, off, sizeofTy prog.tags ty⟩]) := by
   unfold stepExprPure; simp [ModSet.conflicts, assignOpToBin?, hwp]
 
+set_option maxHeartbeats 1000000 in
 /-- Reusable `Goal.safety` proof for both `nghttp2_session_callbacks_new` and `nghttp2_option_new`! -/
 theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp2.contractedFiles gb sb str eb = some (prog, env, m0, os0))
@@ -276,9 +277,11 @@ theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
   let sizeTy := CTy.typedef "size_t" (.int .u64)
   have hfnCalloc : linked.fns "calloc" = none := linked_fns_calloc
   have hprotoCalloc : linked.fnProtos "calloc" = some (.ptr .void, [sizeTy, sizeTy], false) := rfl
-  have hnomemLookup : versionEnv.lookup "NGHTTP2_ERR_NOMEM" = none := rfl
-  have hcallocLookup : versionEnv.lookup "calloc" = none := rfl
-  have hstatFn : linked.fnStatics fnName = [] := rfl
+  let globals := linked.fnStatics fnName ++ linked.globalEnv
+  have hnomemLookup : globals.lookup "NGHTTP2_ERR_NOMEM" = none :=
+    (linked_lookup_global fnName _ (by decide)).trans rfl
+  have hcallocLookup : globals.lookup "calloc" = none :=
+    (linked_lookup_global fnName _ (by decide)).trans rfl
   have hszP : max 1 (sizeofTy baseProg.tags (.ptr (.ptr (.typedef tag (.structTy tag))))) = 8 := by
     rw [sizeofTy_scalar baseProg.tags (rfl : scalarKind? (.ptr (.ptr (.typedef tag (.structTy tag)))) = some .ptr)]; rfl
   have halP : max 1 (alignofTy baseProg.tags (.ptr (.ptr (.typedef tag (.structTy tag))))) = 8 := by
@@ -303,10 +306,10 @@ theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
         writeVal_ptr_some_of_cell (blk := blk0) (el := pty) (by rw [alloc_blocks_eq]; simp [blk0]) rfl
           rfl rfl (Or.inr ⟨ob, ooff, rfl⟩)
       obtain ⟨m1, hm1⟩ := hwrP
-      refine ⟨(pName, m.nextBlock, ppty) :: versionEnv, [m.nextBlock], m1, ?_⟩
+      refine ⟨(pName, m.nextBlock, ppty) :: globals, [m.nextBlock], m1, ?_⟩
       unfold pushCallParams
       simp only [List.length_cons, List.length_nil, List.take_succ_cons, List.take_zero, List.zip,
-        List.zipWith, List.nil_append]
+        List.zipWith]
       rw [hszP, halP]
       simp only [h1, h2, h3, ↓reduceDIte]
       have hfst : (m.alloc 8 8 .rw .stack 0 (fun _ => .undef) h1 h2 h3).1 = m.nextBlock := rfl
@@ -315,7 +318,7 @@ theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
     · intro base callEnv callBlks m1 hpush
       unfold pushCallParams at hpush
       simp only [List.length_cons, List.length_nil, List.take_succ_cons, List.take_zero, List.zip,
-        List.zipWith, List.nil_append] at hpush
+        List.zipWith] at hpush
       rw [hszP, halP] at hpush
       split at hpush
       · next hlt8 =>
@@ -365,13 +368,14 @@ theorem alloc_out_call_ok {gb sb str eb prog env m0 os0}
                 rw [writeBytes_nextBlock hwrParamBytes.1]; exact hnbAlloc
               have hreadParam : Sem.readVal baseProg.tags m1' bParam 0 (CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) = some (.ptr ob ooff) :=
                 hwrParamBytes.2
-              have hlookP : ((pName, bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) :: versionEnv).lookup pName =
+              have hlookP : ((pName, bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) :: globals).lookup pName =
                   some (bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) := by
                 simp
-              have hlookCalloc : ((pName, bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) :: versionEnv).lookup "calloc" = none := by
-                simp [List.lookup, beq_false_of_ne hpNe1.symm]
-              have hlookNomem : ((pName, bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) :: versionEnv).lookup "NGHTTP2_ERR_NOMEM" = none := by
-                simp [List.lookup, beq_false_of_ne hpNe2.symm]
+              have hlookCalloc : ((pName, bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) :: globals).lookup "calloc" = none := by
+                simpa only [List.lookup, beq_false_of_ne hpNe1.symm] using hcallocLookup
+              have hlookNomem : ((pName, bParam, CTy.ptr (CTy.ptr (.typedef tag (.structTy tag)))) :: globals).lookup "NGHTTP2_ERR_NOMEM" = none := by
+                simpa only [List.lookup, beq_false_of_ne hpNe2.symm] using hnomemLookup
+              dsimp only [globals, linked] at hlookP hlookCalloc hlookNomem
               refine WP.of_det rfl ?_
               refine WP.of_det rfl ?_
               refine WP.of_det rfl ?_
@@ -591,8 +595,9 @@ theorem free_del_call_ok {gb sb str eb prog env m0 os0}
   let pty := CTy.ptr (.typedef tag (.structTy tag))
   have hfnFree : linked.fns "free" = none := linked_fns_free
   have hprotoFree : linked.fnProtos "free" = some (.void, [.ptr .void], false) := rfl
-  have hfreeLookup : versionEnv.lookup "free" = none := rfl
-  have hstatFn : linked.fnStatics fnName = [] := rfl
+  let globals := linked.fnStatics fnName ++ linked.globalEnv
+  have hfreeLookup : globals.lookup "free" = none :=
+    (linked_lookup_global fnName _ (by decide)).trans rfl
   have hszP : max 1 (sizeofTy baseProg.tags (.ptr (.typedef tag (.structTy tag)))) = 8 := by
     rw [sizeofTy_scalar baseProg.tags (rfl : scalarKind? (.ptr (.typedef tag (.structTy tag))) = some .ptr)]; rfl
   have halP : max 1 (alignofTy baseProg.tags (.ptr (.typedef tag (.structTy tag)))) = 8 := by
@@ -621,10 +626,10 @@ theorem free_del_call_ok {gb sb str eb prog env m0 os0}
         · exact Or.inl rfl
         · exact Or.inr ⟨b, 0, rfl⟩
       obtain ⟨m1, hm1⟩ := hwrP
-      refine ⟨(pName, m.nextBlock, pty) :: versionEnv, [m.nextBlock], m1, ?_⟩
+      refine ⟨(pName, m.nextBlock, pty) :: globals, [m.nextBlock], m1, ?_⟩
       unfold pushCallParams
       simp only [List.length_cons, List.length_nil, List.take_succ_cons, List.take_zero, List.zip,
-        List.zipWith, List.nil_append]
+        List.zipWith]
       rw [hszP, halP]
       simp only [h1, h2, h3, ↓reduceDIte]
       have hfst : (m.alloc 8 8 .rw .stack 0 (fun _ => .undef) h1 h2 h3).1 = m.nextBlock := rfl
@@ -633,7 +638,7 @@ theorem free_del_call_ok {gb sb str eb prog env m0 os0}
     · intro base callEnv callBlks m1 hpush
       unfold pushCallParams at hpush
       simp only [List.length_cons, List.length_nil, List.take_succ_cons, List.take_zero, List.zip,
-        List.zipWith, List.nil_append] at hpush
+        List.zipWith] at hpush
       rw [hszP, halP] at hpush
       split at hpush
       · next hlt8 =>
@@ -681,11 +686,12 @@ theorem free_del_call_ok {gb sb str eb prog env m0 os0}
                 rw [hb', Option.some.injEq] at hblk; subst hblk; exact hk'
               have hreadParam : Sem.readVal baseProg.tags m1' bParam 0 (CTy.ptr (.typedef tag (.structTy tag))) = some pVal :=
                 hwrBytes.2
-              have hlookP : ((pName, bParam, CTy.ptr (.typedef tag (.structTy tag))) :: versionEnv).lookup pName =
+              have hlookP : ((pName, bParam, CTy.ptr (.typedef tag (.structTy tag))) :: globals).lookup pName =
                   some (bParam, CTy.ptr (.typedef tag (.structTy tag))) := by
                 simp
-              have hlookFree : ((pName, bParam, CTy.ptr (.typedef tag (.structTy tag))) :: versionEnv).lookup "free" = none := by
-                simp [List.lookup, beq_false_of_ne hpNe.symm]
+              have hlookFree : ((pName, bParam, CTy.ptr (.typedef tag (.structTy tag))) :: globals).lookup "free" = none := by
+                simpa only [List.lookup, beq_false_of_ne hpNe.symm] using hfreeLookup
+              dsimp only [globals, linked] at hlookP hlookFree
               refine WP.of_det rfl ?_
               refine WP.of_det rfl ?_
               refine WP.of_det rfl ?_
