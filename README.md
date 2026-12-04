@@ -77,6 +77,7 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 - [docs/TRANSLATION.md](docs/TRANSLATION.md): sharded batch translation, caching, and object coverage reports
 - [docs/PROOF_DRIVER.md](docs/PROOF_DRIVER.md): the `proof-driver` subcommand of the Rust tool
 - [docs/NGHTTP3.md](docs/NGHTTP3.md): scope and proof order for nghttp3
+- [docs/PATCHES.md](docs/PATCHES.md): the patch register: one row per item of `patches/<lib>.patch`, its class against the patch policy, and what is done with it
 - [docs/ISSUES.md](docs/ISSUES.md): the register of open issues, and the order in which they are resolved
 
 ## License

@@ -165,6 +165,8 @@ before comparing the external symbol set.
 
 For moving roadmap libraries, `oss-proof` targets **Pragmatic Systems-C / ISO C2y (WG14 N3322)** LP64 semantics rather than pedantic strict C17. The boundary between what gets patched upstream (`patches/<lib>.patch`) and what is modeled directly in LP64 operational semantics is explicit:
 
+Every patch item of the libraries reviewed so far has a row in [PATCHES.md](PATCHES.md) with its class against this section and the decision taken; where that class differs from an example of the category table below, [ISSUES.md §4](ISSUES.md#4-upstream-patches) (P8) records it.
+
 ### Trust Boundaries: Which Inputs Are Hostile
 
 A condition is patched only when an input the library must tolerate can violate it. Every input of a public function belongs to one channel, decided from the upstream header, manual or governing RFC. The channel decides whether a violated condition is a defect of the library or an obligation of its caller:
