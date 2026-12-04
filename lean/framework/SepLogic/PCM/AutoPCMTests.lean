@@ -248,7 +248,7 @@ private theorem valid_getHeadOpt (cfg : PointerConfig) (ext : ExtHandler) (n : N
   injection heq.symm with harg; subst harg
   pcm_steps
   -- non-null branch: unpack `OptStruct` at arbitrary offset `o`
-  obtain ⟨o, rfl, ho, _hSt⟩ := PCMSt.elim_optStruct_ptr (_hSt.conseq (by pcm_frame))
+  obtain ⟨rfl, o, rfl, ho, _hSt⟩ := PCMSt.elim_optStruct_ptr_origin (_hSt.conseq (by pcm_frame))
   pcm_steps
   exact OptStruct.intro_ptr (body := fun b o => PointsTo testProg.tags b (o + 0) q (.ptr .void) hv) ho
 

@@ -210,18 +210,24 @@ theorem PCMSt.elim_optStruct_null {m : Mem} {body : BlockId → Nat → PProp} {
     obtain ⟨o, h2⟩ := PCMSt.elim_exists_sep h1
     cases (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left.1.1
 
-theorem PCMSt.elim_optStruct_ptr {m : Mem} {b : BlockId} {off : Int64}
+theorem PCMSt.elim_optStruct_ptr_origin {m : Mem} {b : BlockId} {off : Int64} {origin : Option PtrOrigin}
     {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
-    (hs : PCMSt m (OptStruct (.ptr b off) body ∗ R) F) :
-    ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F := by
+    (hs : PCMSt m (OptStruct (.ptr b off origin) body ∗ R) F) :
+    origin = none ∧ ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F := by
   rcases PCMSt.elim_or_sep hs with hL | hR
   · cases hL.elim_pure_left.1
   · obtain ⟨b', h1⟩ := PCMSt.elim_exists_sep hR
     obtain ⟨o, h2⟩ := PCMSt.elim_exists_sep h1
     obtain ⟨⟨heq, ho⟩, hbody⟩ := (h2.conseq (psep_assoc _ _ _).mp).elim_pure_left
-    injection heq with hb hoff
+    injection heq with hb hoff horigin
     subst hb; subst hoff
-    exact ⟨o, rfl, ho, hbody⟩
+    exact ⟨horigin, o, rfl, ho, hbody⟩
+
+theorem PCMSt.elim_optStruct_ptr {m : Mem} {b : BlockId} {off : Int64}
+    {body : BlockId → Nat → PProp} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (OptStruct (.ptr b off) body ∗ R) F) :
+    ∃ o : Nat, off = Int64.ofInt (o : Int) ∧ o < ptrDiffLimit ∧ PCMSt m (body b o ∗ R) F :=
+  (elim_optStruct_ptr_origin hs).2
 
 theorem PCMSt.elim_optPointsTo_ptr {m : Mem} {tags : TypeEnv} {b : BlockId} {off : Int64}
     {q : Frac} {ty : CTy} {val : Val} {R : PProp} {F : Heaplet}
