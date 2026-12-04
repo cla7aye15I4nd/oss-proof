@@ -1070,6 +1070,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         congr 1
         funext k
         simp only [lookup_empty_foldl [] _ (fun _ => rfl), List.nil_append]
+        exact (Linkage.bind_contractFnScope k initEnv []).trans (List.append_nil _)
       · rfl
     · rfl
   · rfl

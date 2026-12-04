@@ -96,7 +96,7 @@ theorem filterMap_flatMap {α β γ : Type} (f : α → List β) (g : β → Opt
   | cons _ _ ih => simp only [List.flatMap_cons, List.filterMap_append, ih]
 
 theorem progOfTUs_globals (tus : List TU) :
-    (progOfTUs tus).globals = tus.flatMap tuGlobals := rfl
+    (progOfTUs tus).globals = (linkTUs tus).flatMap tuGlobals := rfl
 
 theorem progOfTUs_fns (tus : List TU) (sym : String) :
     (progOfTUs tus).fns sym = ((linkTUs tus).flatMap tuFnEntries).lookup sym := by
@@ -1984,7 +1984,7 @@ theorem initGlobs_step_fresh {globBase strBase : Nat → UInt64} {prog0 : Prog}
     (hnone : env.lookup d.name = none)
     (h : initProg.initGlobs globBase strBase prog0 idx ns env m ((l, d) :: rest) = some (env', m', ns')) :
     ∃ bid ty m1 ns1,
-      allocVarInit prog0 (prog0.globalFnScope d.name ++ env) m globBase strBase idx ns d = some (bid, ty, m1, ns1) ∧
+      allocVarInit prog0 (bindTUScope env env (prog0.globalFnScope d.name)) m globBase strBase idx ns d = some (bid, ty, m1, ns1) ∧
       initProg.initGlobs globBase strBase prog0 (idx + 1) ns1 ((d.name, bid, ty) :: env) m1 rest =
         some (env', m', ns') := by
   unfold initProg.initGlobs at h
@@ -2016,7 +2016,7 @@ theorem initStatics_preserves {staticBase strBase : Nat → UInt64} {prog0 : Pro
       have hfold_pres : ∀ (ds : List VarDecl) (sE : Env) (mA : Mem) (iA nA : Nat)
           (sE' : Env) (mA' : Mem) (iA' nA' : Nat),
           ds.foldlM (fun (sE, mA, iA, nA) d => do
-            let (bid, ty, mB, nB) ← allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d
+            let (bid, ty, mB, nB) ← allocVarInit prog0 (bindTUScope gEnv gEnv (prog0.fnStatics f.name)) mA staticBase strBase iA nA d
             return ((d.name, bid, ty) :: sE, mB, iA + 1, nB)) (sE, mA, iA, nA) =
             some (sE', mA', iA', nA') →
           MemPreservedBelow mA.nextBlock mA mA' := by
@@ -2030,7 +2030,7 @@ theorem initStatics_preserves {staticBase strBase : Nat → UInt64} {prog0 : Pro
         | cons d drest ihd =>
           intro sE mA iA nA sE' mA' iA' nA' hf
           simp only [List.foldlM_cons, bind, Option.bind, pure, Pure.pure] at hf
-          cases hal1 : allocVarInit prog0 (prog0.fnStatics f.name ++ gEnv) mA staticBase strBase iA nA d with
+          cases hal1 : allocVarInit prog0 (bindTUScope gEnv gEnv (prog0.fnStatics f.name)) mA staticBase strBase iA nA d with
           | none => rw [hal1] at hf; cases hf
           | some b =>
             rcases b with ⟨bid, ty, mB, nB⟩
@@ -2152,7 +2152,7 @@ private theorem prefix_globals_eq :
       tuGlobals Zlib.Inftrees.inftreesTU ++
       tuGlobals Zlib.Crc32.crc32TU ++
       suffixTUs.flatMap tuGlobals := by
-  rw [progOfTUs_globals, Zlib.allFiles, List.flatMap_append, allHeaders_globals_nil, List.nil_append,
+  rw [progOfTUs_globals, zlib_linkTUs, Zlib.allFiles, List.flatMap_append, allHeaders_globals_nil, List.nil_append,
     allTUs_eq_append, List.flatMap_append]
   simp only [prefixTUs, List.flatMap_cons, List.flatMap_nil, List.append_nil,
     gzclose_globals_nil, adler32_globals_nil, compress_globals_nil, uncompr_globals_nil,
@@ -2384,7 +2384,7 @@ theorem initLibz_props {globBase staticBase strBase : Nat → UInt64} {errnoBase
     rcases a with ⟨p, gEnv', mFinal, os'⟩
     cases h
     unfold initProg at hinit
-    simp only [bind, Option.bind, pure, Pure.pure, zlib_linkTUs, prog0_fnStatics, List.append_nil] at hinit
+    simp only [bind, Option.bind, pure, Pure.pure, zlib_linkTUs, prog0_fnStatics, bindTUScope, List.append_nil] at hinit
     split at hinit
     · cases hinit
     · next ePair hallocE =>
@@ -2421,7 +2421,7 @@ theorem initLibz_props {globBase staticBase strBase : Nat → UInt64} {errnoBase
             · have hne : sym ≠ "errno" := fun h => hnot (h ▸ by decide)
               exact lookup_cons_ne [] hne
             · intro g hg heq
-              rw [progOfTUs_globals] at hg
+              rw [progOfTUs_globals, zlib_linkTUs] at hg
               simp only [List.mem_flatMap] at hg
               rcases hg with ⟨tu, htu, hgtu⟩
               have h1 := List.all_eq_true.mp allFiles_globNames_mem tu htu

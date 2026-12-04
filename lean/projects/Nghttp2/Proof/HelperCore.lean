@@ -944,8 +944,8 @@ private def bswap32Spec : PCMFnSpec where
   post := fun _ _ rv => ⌜∃ v : BitVec 32, rv = .int .u32 v⌝
 
 private theorem linked_scope (name : String) : linked.fnStatics name =
-    (LinkageLookup.owner name (Linkage.functionKeys.zip ((List.range 23).map Linkage.aliases))).getD [] :=
-  Linkage.fnScope name
+    bindTUScope versionEnv [] ((LinkageLookup.owner name (Linkage.functionKeys.zip ((List.range 23).map Linkage.aliases))).getD []) :=
+  congrArg (bindTUScope versionEnv []) (Linkage.fnScope name)
 
 private abbrev helperBswap32Name := "#21#__bswap_32"
 

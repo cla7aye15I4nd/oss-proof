@@ -479,7 +479,7 @@ private abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int
 private abbrev memEnv : Env := [("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
 
 private theorem alloc_version_eq (gb str : Nat → UInt64) (eb : UInt64) (he : eb.toNat % 4 = 0) :
-    allocVarInit baseProg (baseProg.globalFnScope versionTU_global_version.name ++ [("errno", 0, .int .i32)]) (errnoMem eb he) gb str 0 0 versionTU_global_version =
+    allocVarInit baseProg (bindTUScope [("errno", 0, .int .i32)] [("errno", 0, .int .i32)] (baseProg.globalFnScope versionTU_global_version.name)) (errnoMem eb he) gb str 0 0 versionTU_global_version =
       if hg : (gb 0).toNat % 8 = 0 then
         some (1, versionTy, versionMem eb (gb 0) (str 0) he hg, 1)
       else none := by
@@ -505,7 +505,7 @@ private theorem alloc_version_eq (gb str : Nat → UInt64) (eb : UInt64) (he : e
     have ptr : writeVal m3 1 8 (.ptr (.const_ (.int .i8))) (.ptr 2 0) = some (versionMem eb (gb 0) (str 0) he hg) := by
       change ((guard (decide (((gb 0).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
       simp [show ((gb 0).toNat + 8) % 8 = 0 by omega] <;> rfl
-    have lit : evalConstExpr baseProg (baseProg.globalFnScope versionTU_global_version.name ++ [("errno", 0, .int .i32)]) m2 str 0 (.strLit "1.26.90") =
+    have lit : evalConstExpr baseProg (bindTUScope [("errno", 0, .int .i32)] [("errno", 0, .int .i32)] (baseProg.globalFnScope versionTU_global_version.name)) m2 str 0 (.strLit "1.26.90") =
         some (.ptr 2 0, .ptr (.const_ (.int .i8)), m3, 1) := by
       unfold evalConstExpr
       conv =>
@@ -513,7 +513,7 @@ private theorem alloc_version_eq (gb str : Nat → UInt64) (eb : UInt64) (he : e
         change (if _h : (str 0).toNat % 1 = 0 then some (2, stringMem m2 (str 0)) else none)
         rw [dite_eq_left (Nat.mod_one _)]
       rfl
-    have hwrite : writeInitVal baseProg (baseProg.globalFnScope versionTU_global_version.name ++ [("errno", 0, .int .i32)]) m str 1 0 versionTy
+    have hwrite : writeInitVal baseProg (bindTUScope [("errno", 0, .int .i32)] [("errno", 0, .int .i32)] (baseProg.globalFnScope versionTU_global_version.name)) m str 1 0 versionTy
         versionInit 0 = some (versionMem eb (gb 0) (str 0) he hg, 1) := by
       change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
       rw [writeInitVal.eq_6 _ _ _ _ _ _ versionTy _ _ "ngtcp2_info" rfl, lookup_info]
@@ -629,11 +629,11 @@ private theorem mem_default_function_scope : baseProg.globalFnScope Mem.sourceTU
 
 private theorem alloc_mem_default_eq (gb str : Nat → UInt64) (eb : UInt64)
     (he : eb.toNat % 4 = 0) (hg0 : (gb 0).toNat % 8 = 0) :
-    allocVarInit baseProg (baseProg.globalFnScope Mem.sourceTU_global_mem_default.name ++ versionEnv) (versionMem eb (gb 0) (str 0) he hg0) gb str 1 1 Mem.sourceTU_global_mem_default =
+    allocVarInit baseProg (bindTUScope versionEnv versionEnv (baseProg.globalFnScope Mem.sourceTU_global_mem_default.name)) (versionMem eb (gb 0) (str 0) he hg0) gb str 1 1 Mem.sourceTU_global_mem_default =
       if hg1 : (gb 1).toNat % 8 = 0 then
         some (3, memTy, memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, 1)
       else none := by
-  rw [mem_default_function_scope, List.nil_append]
+  rw [mem_default_function_scope, bindTUScope.eq_1]
   conv =>
     lhs
     unfold allocVarInit
@@ -819,7 +819,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
       (blk := blk3) (by simp [Mem.alloc, blk3]) rfl (by decide) rfl
     obtain ⟨⟨m3, ns3⟩, hm3⟩ := Option.isSome_iff_exists.mp hw
     erw [hm3]; rfl
-  obtain ⟨⟨b3, ty3, m3, ns3⟩, h3⟩ := Option.isSome_iff_exists.mp (hstep3 (baseProg.globalFnScope Pmtud.sourceTU_global_pmtud_default_probes.name ++ memEnv))
+  obtain ⟨⟨b3, ty3, m3, ns3⟩, h3⟩ := Option.isSome_iff_exists.mp (hstep3 (bindTUScope memEnv memEnv (baseProg.globalFnScope Pmtud.sourceTU_global_pmtud_default_probes.name)))
   let env3 : Env := ("pmtud_default_probes", b3, ty3) :: memEnv
   have hstep4 (env : Env) : (allocVarInit baseProg env m3 (fun _ => 4096) (fun _ => 12288) 3 ns3
       Ksl.sourceTU_global_null_blk).isSome = true := by
@@ -827,7 +827,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
     dsimp only
     rw [null_blk_object_size, null_blk_object_align]
     simp [allocChecked, Ksl.sourceTU_global_null_blk, ptrDiffLimit]
-  obtain ⟨⟨b4, ty4, m4, ns4⟩, h4⟩ := Option.isSome_iff_exists.mp (hstep4 (baseProg.globalFnScope Ksl.sourceTU_global_null_blk.name ++ env3))
+  obtain ⟨⟨b4, ty4, m4, ns4⟩, h4⟩ := Option.isSome_iff_exists.mp (hstep4 (bindTUScope env3 env3 (baseProg.globalFnScope Ksl.sourceTU_global_null_blk.name)))
   let env4 : Env := ("null_blk", b4, ty4) :: env3
   have hstep5 (env : Env) : (allocVarInit baseProg env m4 (fun _ => 4096) (fun _ => 12288) 4 ns4
       Conn.sourceTU_global_server_default_available_versions).isSome = true := by
@@ -854,7 +854,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
         simp [Mem.inBounds, hbytesLen, show (0 : Int64).toInt = 0 from rfl]
     obtain ⟨m5, hm5⟩ := Option.isSome_iff_exists.mp hwb
     rw [hm5]; rfl
-  obtain ⟨⟨b5, ty5, m5, ns5⟩, h5⟩ := Option.isSome_iff_exists.mp (hstep5 (baseProg.globalFnScope Conn.sourceTU_global_server_default_available_versions.name ++ env4))
+  obtain ⟨⟨b5, ty5, m5, ns5⟩, h5⟩ := Option.isSome_iff_exists.mp (hstep5 (bindTUScope env4 env4 (baseProg.globalFnScope Conn.sourceTU_global_server_default_available_versions.name)))
   have hglobs : initProg.initGlobs (fun _ => 4096) (fun _ => 12288) baseProg 0 0
       [("errno", 0, .int .i32)] (errnoMem 16384 he) baseProg.globals =
       some (("server_default_available_versions", b5, ty5) :: env4, m5, ns5) := by
@@ -934,8 +934,13 @@ theorem init_prog_fields {gb sb str eb prog env m0 os0}
       refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
       intro k
       change ((linkedFnDefs.foldl (fun acc f => (f.name, []) :: acc) []).lookup k).getD [] ++
-          baseProg.fnStatics k = baseProg.fnStatics k
-      rw [initStatics_lookup_getD_nil all_contracted_noStatic (fun _ h => by cases h) hstat_eq, List.nil_append]
+          bindTUScope gEnv [] (baseProg.fnStatics k) = baseProg.fnStatics k
+      have functions : functionAliasesOnly (baseProg.fnStatics k) = true :=
+        fnStatics_of_scopes (files := Ngtcp2.contractedFiles) (scopes := some Linkage.scopes)
+          (P := fun e => functionAliasesOnly e = true) rfl
+          (List.all_eq_true.mp (show Linkage.scopes.all (fun p => functionAliasesOnly p.2) = true from rfl)) k
+      rw [initStatics_lookup_getD_nil all_contracted_noStatic (fun _ h => by cases h) hstat_eq, List.nil_append,
+        bindTUScope_functions functions, List.append_nil]
 
 private theorem init_first_two_globals {gb sb str eb prog env m0 os0}
     (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :

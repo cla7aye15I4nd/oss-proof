@@ -1,4 +1,5 @@
 import Nghttp3
+import C99.Proof.InitNames
 import C99.Proof.ReflectLinkage
 
 namespace Nghttp3.Proof.Linkage
@@ -26,7 +27,7 @@ private def aliases : List Env :=
 private def scopes := (Nghttp3.contractedFiles.zip aliases).map fun (tu, scope) =>
   (scopeTU tu scope, scope)
 
-private def decls : List (List (String × Linkage)) :=
+private def decls : List (List (String × Linkage × Bool)) :=
   reflect_linkage_decls Nghttp3.contractedFiles
 
 private theorem decls_eq : Nghttp3.contractedFiles.map tuLinkageDecls = decls := rfl
@@ -50,6 +51,13 @@ abbrev baseProg := progOfScopedTUs Nghttp3.contractedFiles (some scopes)
 
 /-- The initialized function retains the aliases of its containing translation unit. -/
 abbrev contractFnScope (f : String) := baseProg.fnStatics f
+
+/-- All nghttp3 linkage aliases designate functions, so object binding preserves its scopes. -/
+theorem bind_contractFnScope (fn : String) (globals outer : Env) :
+    bindTUScope globals outer (contractFnScope fn) = contractFnScope fn ++ outer := by
+  apply bindTUScope_functions
+  apply fnStatics_of_scopes (P := fun env => functionAliasesOnly env = true) (empty := rfl)
+  exact List.all_eq_true.mp (show scopes.all (fun p => functionAliasesOnly p.2) = true from rfl)
 
 theorem baseProg_eq : progOfTUs Nghttp3.contractedFiles = baseProg := by
   unfold progOfTUs

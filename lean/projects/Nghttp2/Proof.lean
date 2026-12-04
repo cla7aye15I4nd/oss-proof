@@ -1,3 +1,4 @@
+import Nghttp2.Proof.ObjectLinkage
 import Nghttp2.Proof.Init
 import Nghttp2.Proof.Callbacks
 import Nghttp2.Proof.Option

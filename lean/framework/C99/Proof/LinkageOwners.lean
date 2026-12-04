@@ -10,7 +10,7 @@ def prototypeNames (tu : TU) : List String := (tu.items.filterMap prototypeEntry
 
 private def ownerEntry (env : Env) : TopItem → Option ((Bool × String) × Env)
   | .fnDef f => some ((true, f.name), env)
-  | .globalDecl l d => if l.isExternDecl then none else some ((false, d.name), env)
+  | .globalDecl l d => if l.isExternDecl && d.init?.isNone then none else some ((false, d.name), env)
   | _ => none
 
 private theorem lookup_unit (env : Env) (items : List TopItem) (key : String) :
@@ -23,7 +23,7 @@ private theorem lookup_unit (env : Env) (items : List TopItem) (key : String) :
                             List.contains_cons, ih] <;> try rfl
     · rename_i l d
       have hk : ((true, key) == (false, d.name)) = false := rfl
-      cases l.isExternDecl <;> simp [ih, List.lookup_cons, hk] <;> rfl
+      cases l.isExternDecl && d.init?.isNone <;> simp [ih, List.lookup_cons, hk] <;> rfl
     · rename_i f
       by_cases he : key = f.name
       · simp [he]

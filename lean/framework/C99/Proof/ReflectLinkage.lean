@@ -45,25 +45,25 @@ private theorem ofList_lookup {α : Type} (xs : List (String × α)) (s : String
   · simp [h, Ne.symm h]
 
 /-- Compute the aliases of one translation unit by scanning its declaration owners. -/
-def linkageUnitAliases (decls : List (List (String × Linkage))) (unit : List (String × Linkage))
+def linkageUnitAliases (decls : List (List (String × Linkage × Bool))) (unit : List (String × Linkage × Bool))
     (index : Nat) : Env :=
   let owners := decls.zipIdx.flatMap fun (items, i) => items.map fun (name, _) => (name, i)
-  let external := decls.flatten.filterMap fun (name, linkage) =>
+  let external := decls.flatten.filterMap fun (name, linkage, _) =>
     if linkage == .static_ || linkage == .staticInline then none else some name
-  unit.filterMap fun (name, linkage) =>
+  unit.filterMap fun (name, linkage, object) =>
     if (linkage == .static_ || linkage == .staticInline) &&
         owners.lookup name != owners.reverse.lookup name &&
         (owners.lookup name != some index || external.contains name) then
-      some (name, index, .typedef s!"#{index}#{name}" .void)
+      some (name, index, .typedef s!"#{index}#{name}" (if object then .ptr .void else .void))
     else none
 
 /-- Compute the same tables as the executable linker using list lookups. -/
-theorem fnAliasesFromDecls_scan (decls : List (List (String × Linkage))) :
+theorem fnAliasesFromDecls_scan (decls : List (List (String × Linkage × Bool))) :
     fnAliasesFromDecls decls = decls.zipIdx.map fun (unit, i) => linkageUnitAliases decls unit i := by
   simp only [fnAliasesFromDecls, linkageUnitAliases, ofList_lookup, List.reverse_reverse,
     Std.TreeSet.contains_ofList]
 
-theorem fnAliasesFromDecls_getElem {decls : List (List (String × Linkage))} {i : Nat}
+theorem fnAliasesFromDecls_getElem {decls : List (List (String × Linkage × Bool))} {i : Nat}
     (h : i < (fnAliasesFromDecls decls).length) :
     (fnAliasesFromDecls decls)[i] =
       linkageUnitAliases decls (decls[i]'(by simpa [fnAliasesFromDecls] using h)) i := by

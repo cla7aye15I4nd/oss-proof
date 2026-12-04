@@ -7,7 +7,7 @@ open C99.Sem
 /-- A source name and all internal target names in the scope are distinct from the lookup key. -/
 def stable (key : String) (scope : Env) : Bool :=
   (scope.lookup key).isNone && scope.all fun (_, _, ty) =>
-    match ty with | .typedef target .void => target != key | _ => true
+    match ty with | .typedef target _ => target != key | _ => true
 
 private theorem scopedFn_eq_key_iff {key : String} {scope : Env}
     (h : stable key scope = true) (name : String) :
@@ -35,6 +35,7 @@ private theorem scopedFn_eq_key_iff {key : String} {scope : Env}
 private def rename (scope : Env) : TopItem → TopItem
   | .fnDef f => .fnDef { f with name := scopedFn scope f.name }
   | .fnProto l r s ps v => .fnProto l r (scopedFn scope s) ps v
+  | .globalDecl l d => .globalDecl l { d with name := scopedFn scope d.name }
   | x => x
 
 def functionEntry : TopItem → Option (String × FnDef)

@@ -425,14 +425,15 @@ c_fn int sem5_run_all(int x, int y) {
 
 c_tu_end sem5TU
 
-private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
+/-- Execute deterministic steps and allocate fresh, aligned storage for a smoke case. -/
+def execSteps (prog : Prog) (s : Sem.RunState) : Nat → Option Val
   | 0 => none
   | n + 1 => match s with
     | .returned v _ _ => some v
     | .ub => none
     | _ => match Sem.stepDet prog {} s with
       | none => none
-      | some (.next s') => sem5Exec prog s' n
+      | some (.next s') => execSteps prog s' n
       | some (.allocLocal d init? rest env blks m os k) =>
         let sz := max 1 (sizeofTy prog.tags d.ty)
         let al := max 1 (alignofTy prog.tags d.ty)
@@ -444,7 +445,7 @@ private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
             | some rv => (Sem.writePlace prog.tags m1 bid 0 d.ty.stripConst rv).map (·.2)
           match m2? with
           | none => none
-          | some m2 => sem5Exec prog (.running (.stmt (.decls rest)) ((d.name, bid, d.ty) :: env) (bid :: blks) m2 os k) n
+          | some m2 => execSteps prog (.running (.stmt (.decls rest)) ((d.name, bid, d.ty) :: env) (bid :: blks) m2 os k) n
       | some (.callFn sym _ argVals fs ctx env blks m os k) =>
         match prog.fns sym with
         | none => none
@@ -457,10 +458,11 @@ private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
                 (prog.fnStatics sym ++ prog.globalEnv) [] with
             | none => none
             | some (cEnv, cBlks, m') =>
-              sem5Exec prog (.running (.stmt fn.body) cEnv cBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) n
+              execSteps prog (.running (.stmt fn.body) cEnv cBlks m' os (.callFrame env blks fn.retTy fn.body fs ctx k)) n
       | some _ => none
 
-private def sem5Call (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
+/-- Enter a modeled C function with the initialized program globals and its own static scope. -/
+def callFunction (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
     (name : String) (args : List (Val × CTy)) : Option Sem.RunState := do
   let fn ← prog.fns name
   let coerced ← Sem.coerceCallArgs m (fn.params.map (·.ty)) fn.variadic args
@@ -500,12 +502,63 @@ c_tu_end linkageExternal
 private def runLinked (files : List TU) (name := "both") : Option Val := do
   let base := fun i => UInt64.ofNat ((i + 1) * 4096)
   let (prog, env, m, os) ← Sem.initProg files base base base 4096
-  let entry ← sem5Call prog env m os name []
-  sem5Exec prog entry 250
+  let entry ← callFunction prog env m os name []
+  execSteps prog entry 250
 
 #guard runLinked [linkageA, linkageB] == some (.int .i32 28)
 #guard runLinked [linkageB, linkageA] == some (.int .i32 28)
 #guard runLinked [linkageA, linkageExternal, linkageB] "combined" == some (.int .i32 35)
+
+c_tu_begin objectA "object-a.c"
+c_global static int local_data[1] = { 1 };
+c_global static int * local_ptr = local_data;
+c_global extern int shared_count;
+c_fn static int next(void) {
+  static int * saved = local_data;
+  ++*local_ptr;
+  return *saved;
+}
+c_fn int object_a(void) { ++shared_count; return next(); }
+c_tu_end objectA
+
+c_tu_begin objectB "object-b.c"
+c_global static int local_data[1] = { 7 };
+c_global static int * local_ptr = local_data;
+c_global int shared_count;
+c_fn static int next(void) {
+  static int * saved = local_data;
+  ++*local_ptr;
+  return *saved;
+}
+c_proto int object_a(void);
+c_fn int objects(void) {
+  int a = object_a();
+  return 100 * a + 10 * next() + shared_count;
+}
+c_tu_end objectB
+
+#guard runLinked [objectA, objectB] "objects" == some (.int .i32 281)
+#guard runLinked [objectB, objectA] "objects" == some (.int .i32 281)
+
+c_tu_begin objectExternal "object-external.c"
+c_global int local_data[1];
+c_global extern int local_data[1] = { 4 };
+c_proto int objects(void);
+c_fn int combined_objects(void) { return objects() + local_data[0]; }
+c_tu_end objectExternal
+
+#guard runLinked [objectA, objectB, objectExternal] "combined_objects" == some (.int .i32 285)
+#guard runLinked [objectExternal, objectB, objectA] "combined_objects" == some (.int .i32 285)
+
+c_tu_begin forwardObject "forward-object.c"
+c_global static int target;
+c_global static int * address = &target;
+c_global static int target = 7;
+c_fn int read_forward_object(void) { return *address; }
+c_tu_end forwardObject
+
+-- The valid C program returns 7 once initialization can resolve its forward address.
+#guard runLinked [forwardObject] "read_forward_object" == none
 
 -- Gaps 1, 2, 3, 4, 5 end-to-end:
 -- arr[0]=10, arr[3]=0, p={3,10}, q={4,12}, diff=(unsigned){12-4}=8,
@@ -515,8 +568,8 @@ private def runLinked (files : List TU) (name := "both") : Option Val := do
     let (prog, gEnv, m, os) ← Sem.initProg [sem5TU]
       (fun i => UInt64.ofNat ((i + 1) * 4096)) (fun i => UInt64.ofNat ((i + 100) * 4096))
       (fun i => UInt64.ofNat ((i + 200) * 4096)) 4096
-    let s0 ← sem5Call prog gEnv m os "sem5_run_all" [(.int .i32 3, .int .i32), (.int .i32 10, .int .i32)]
-    sem5Exec prog s0 400) == some (.int .i32 35)
+    let s0 ← callFunction prog gEnv m os "sem5_run_all" [(.int .i32 3, .int .i32), (.int .i32 10, .int .i32)]
+    execSteps prog s0 400) == some (.int .i32 35)
 
 -- Gap 4 top-level struct-by-value return (`.stop` returns `.undef` safely)
 #guard
@@ -524,8 +577,8 @@ private def runLinked (files : List TU) (name := "both") : Option Val := do
     let (prog, gEnv, m, os) ← Sem.initProg [sem5TU]
       (fun i => UInt64.ofNat ((i + 1) * 4096)) (fun i => UInt64.ofNat ((i + 100) * 4096))
       (fun i => UInt64.ofNat ((i + 200) * 4096)) 4096
-    let s0 ← sem5Call prog gEnv m os "sem5_make_pair" [(.int .i32 1, .int .i32), (.int .i32 2, .int .i32)]
-    sem5Exec prog s0 200) == some .undef
+    let s0 ← callFunction prog gEnv m os "sem5_make_pair" [(.int .i32 1, .int .i32), (.int .i32 2, .int .i32)]
+    execSteps prog s0 200) == some .undef
 
 -- Gap 2 raw IEEE-754 double & float bit-pattern writeVal/readVal round-trip
 example :

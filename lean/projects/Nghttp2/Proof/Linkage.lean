@@ -21,7 +21,9 @@ private def helperNames : Nat → List String
   | _ => []
 
 def aliases (i : Nat) : Env :=
-  (helperNames i).map fun name => (name, i, .typedef s!"#{i}#{name}" .void)
+  let functions := (helperNames i).map fun name => (name, i, CTy.typedef s!"#{i}#{name}" .void)
+  if i == 22 then functions ++ [("VALID_AUTHORITY_CHARS", i, .typedef "#22#VALID_AUTHORITY_CHARS" (.ptr .void))]
+  else functions
 
 def unit (i : Nat) (tu : TU) : TU := scopeTU tu (aliases i)
 

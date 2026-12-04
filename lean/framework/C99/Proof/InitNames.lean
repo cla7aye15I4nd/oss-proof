@@ -93,25 +93,48 @@ theorem stepExpr_var_bindingFn {p : Prog} {cfg : PointerConfig} {env : Env} {m :
     stepExprPure p cfg env m mods (.eval .rval (.var x) fs) = some (.ret (.rval v ft) fs, m, mods) := by
   simp [stepExprPure, hx, readPlace_bindingFn hf, hf, Option.orElse]
 
-theorem fnStatics_lookup_none_of_scopes {files : List TU} {name : String}
-    (hn : ((fnScopes files).getD []).all (fun p => (p.2.lookup name).isNone) = true) (fn : String) :
-    ((progOfTUs files).fnStatics fn).lookup name = none := by
-  unfold progOfTUs progOfScopedTUs
+/-- Every function receives either an empty scope or the scope of its own translation unit. -/
+theorem fnStatics_of_scopes {files : List TU} {scopes : Option (List (TU × Env))} {P : Env → Prop}
+    (empty : P []) (allScopes : ∀ p ∈ scopes.getD [], P p.2) (fn : String) :
+    P ((progOfScopedTUs files scopes).fnStatics fn) := by
+  unfold progOfScopedTUs
   dsimp only
   generalize hlook : List.lookup (true, fn) _ = result
   cases result with
-  | none => rfl
+  | none => exact empty
   | some sc =>
     obtain ⟨pre, post, he, _⟩ := List.lookup_eq_some_iff.mp hlook
     have hmem : ((true, fn), sc) ∈ pre ++ ((true, fn), sc) :: post := by simp
     rw [← he] at hmem
-    have hm := List.mem_flatMap.mp hmem
-    obtain ⟨⟨tu, env⟩, htu, hi⟩ := hm
+    obtain ⟨⟨tu, env⟩, htu, hi⟩ := List.mem_flatMap.mp hmem
     obtain ⟨item, _, e⟩ := List.mem_filterMap.mp hi
     cases item <;> simp only [reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at e
     all_goals repeat' split at e
-    all_goals simp_all [List.all_eq_true]
-    exact hn tu sc htu
+    all_goals simp_all
+    exact allScopes tu sc htu
+
+theorem fnStatics_lookup_none_of_scopes {files : List TU} {name : String}
+    (hn : ((fnScopes files).getD []).all (fun p => (p.2.lookup name).isNone) = true) (fn : String) :
+    ((progOfTUs files).fnStatics fn).lookup name = none :=
+  fnStatics_of_scopes (P := fun s => s.lookup name = none) rfl
+    (fun p hp => Option.isNone_iff_eq_none.mp (List.all_eq_true.mp hn p hp)) fn
+
+/-- A translation-unit scope containing only function designators carries no object to resolve. -/
+def functionAliasesOnly (scope : Env) : Bool := scope.all fun (_, _, ty) =>
+  match ty with | .typedef _ .void => true | _ => false
+
+theorem bindTUScope_functions {scope : Env} (functions : functionAliasesOnly scope = true)
+    (globals outer : Env) : bindTUScope globals outer scope = scope ++ outer := by
+  induction scope with
+  | nil => rfl
+  | cons entry rest ih =>
+    rcases entry with ⟨name, bid, ty⟩
+    obtain ⟨head, tail⟩ := Bool.and_eq_true_iff.mp functions
+    dsimp only at head
+    split at head <;> try contradiction
+    next q he =>
+      cases he
+      simp only [bindTUScope, ih tail, List.cons_append]
 
 private theorem initGlobs_lookup {base str prog name} :
     ∀ (ds : List (Linkage × VarDecl)) {idx ns e m e' m' ns'},
@@ -180,6 +203,29 @@ private theorem initStatics_lookup {base str prog ge fn} :
       apply ih _ tail hi
       simpa only [List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm same)] using he
 
+/-- Linking object aliases preserves the absence of a name from both input scopes. -/
+theorem bindTUScope_lookup_none {globals outer scope : Env} {name : String}
+    (empty : outer.lookup name = none) (absent : scope.lookup name = none) :
+    (bindTUScope globals outer scope).lookup name = none := by
+  induction scope using bindTUScope.induct globals outer with
+  | case1 => exact empty
+  | case2 s b q rest entry h ih =>
+    simp only [List.lookup_cons] at absent
+    cases he : name == s <;> simp only [he, reduceCtorEq] at absent
+    simp only [bindTUScope, h, List.lookup_cons, he, ih absent]
+  | case3 s b q rest h ih =>
+    simp only [List.lookup_cons] at absent
+    cases he : name == s <;> simp only [he, reduceCtorEq] at absent
+    simp only [bindTUScope, h]
+    exact List.filter_sublist.lookup_eq_none (ih absent)
+  | case4 alias rest h ih =>
+    rcases alias with ⟨s, b, ty⟩
+    simp only [List.lookup_cons] at absent
+    cases he : name == s <;> simp only [he, reduceCtorEq] at absent
+    rw [bindTUScope.eq_3]
+    · simp only [List.lookup_cons, he, ih absent]
+    · exact h
+
 /-- In a function with no static locals, an identifier absent from the global declarations
 and distinct from errno is available for function or enum lookup. -/
 theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : String)
@@ -216,7 +262,8 @@ theorem initProg_lookup_none {files gb sb str eb prog env m os} (fn name : Strin
         cases eq
         have h := List.all_eq_true.mp statics (.fnDef f) member
         simpa [same] using h) hs
-  change (((fnEnv.lookup fn).getD [] ++ (progOfTUs files).fnStatics fn) ++ gEnv).lookup name = none
-  simp [noStatics, List.lookup_append, scope, noGlobs]
+  change (((fnEnv.lookup fn).getD [] ++ bindTUScope gEnv [] ((progOfTUs files).fnStatics fn)) ++ gEnv).lookup name = none
+  have scopeAbsent := bindTUScope_lookup_none (globals := gEnv) (outer := []) (by rfl) scope
+  simp [noStatics, List.lookup_append, scopeAbsent, noGlobs]
 
 end C99.Proof
