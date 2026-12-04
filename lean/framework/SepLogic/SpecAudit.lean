@@ -2,7 +2,8 @@ import Lean
 import C99.Contract
 import C99.Spec
 import SepLogic.Spec
-import SepLogic.PCM
+import SepLogic.PCM.ApiTemplate
+import SepLogic.PCM.Predicates
 import SepLogic.AutoStruct
 
 /-!
@@ -431,6 +432,11 @@ private def isTrivialFalseArm (arm : Expr) : MetaM Bool := do
       return true
     return false
 
+private def ptrAddressArgs? (e : Expr) : Option (Expr × Expr) :=
+  match_expr e with
+  | Machine.Val.ptr b off _ => some (b, off)
+  | _ => none
+
 /-- Check whether a pattern expression contains `Machine.Val.ptr _ 0`. -/
 private partial def patContainsPtrZero (e : Expr) : Bool :=
   match e with
@@ -438,8 +444,8 @@ private partial def patContainsPtrZero (e : Expr) : Bool :=
   | .app .. =>
     let fn := e.getAppFn
     let args := e.getAppArgs
-    if fn.isConstOf ``Machine.Val.ptr && args.size == 2 then
-      isZeroExpr args[1]! || patContainsPtrZero args[0]!
+    if let some (b, off) := ptrAddressArgs? e then
+      isZeroExpr off || patContainsPtrZero b
     else
       patContainsPtrZero fn || args.any patContainsPtrZero
   | _ => false
@@ -455,7 +461,7 @@ private partial def patContainsNullOrZeroLen (e : Expr) : Bool :=
   | .app .. =>
     let fn := e.getAppFn
     let args := e.getAppArgs
-    if fn.isConstOf ``Machine.Val.ptr && args.size == 2 then
+    if (ptrAddressArgs? e).isSome then
       false
     else if fn.isConstOf ``Machine.Val.int && args.size == 2 then
       isZeroExpr args[1]!
@@ -685,12 +691,12 @@ private partial def walkPre (ctx : WalkCtx) (e : Expr) : PreWalkM Unit := do
         return ()
 
       -- 2. Pointer constructor `Val.ptr b off`
-      if n == ``Machine.Val.ptr && args.size == 2 then
-        walkPre ctx args[0]!
-        if isZeroExpr args[1]! then
+      if let some (b, off) := ptrAddressArgs? e then
+        walkPre ctx b
+        if isZeroExpr off then
           recordM3 "hardcoded zero-offset pointer `Val.ptr _ 0`"
         else
-          walkPre { ctx with allowOffsetLit := true } args[1]!
+          walkPre { ctx with allowOffsetLit := true } off
         return ()
 
       -- 3. `Val.null` (no args, handled above if const, guard here too)
@@ -938,9 +944,8 @@ private partial def collectLocalAliases (maxDepth depth : Nat) (e : Expr) : Post
             | .fvar id =>
               modify fun s => if s.rvAliases.contains id then s else { s with rvAliases := id :: s.rvAliases }
             | _ =>
-              if b.isAppOfArity ``Machine.Val.ptr 2 then
-                if let .fvar bid := b.getAppArgs[0]! then
-                  modify fun s => if s.rvBlockFVars.contains bid then s else { s with rvBlockFVars := bid :: s.rvBlockFVars }
+              if let some (.fvar bid, _) := ptrAddressArgs? b then
+                modify fun s => if s.rvBlockFVars.contains bid then s else { s with rvBlockFVars := bid :: s.rvBlockFVars }
         checkPair lhs rhs
         checkPair rhs lhs
         return ()
