@@ -41,6 +41,11 @@ private theorem scopes_eq : fnScopes Nghttp3.contractedFiles = some scopes := by
   rw [tuFnAliases, decls_eq, aliases_eq]
   rfl
 
+abbrev linkedFiles := scopes.map Prod.fst
+
+theorem linkedFiles_eq : linkTUs Nghttp3.contractedFiles = linkedFiles := by
+  simp [linkTUs, scopes_eq, linkedFiles]
+
 abbrev baseProg := progOfScopedTUs Nghttp3.contractedFiles (some scopes)
 
 /-- The initialized function retains the aliases of its containing translation unit. -/

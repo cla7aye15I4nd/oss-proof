@@ -141,4 +141,15 @@ theorem prototypes {tus : List TU} {key : String} (h : (tuFnAliases tus).all (st
       (tus.flatMap (fun tu => tu.items.filterMap prototypeEntry)).lookup key :=
   linkedLookup prototypeEntry rename_prototype tus h
 
+theorem prog_functions {tus : List TU} {key : String} (h : (tuFnAliases tus).all (stable key) = true) :
+    (progOfTUs tus).fns key = (tus.flatMap (fun tu => tu.items.filterMap functionEntry)).lookup key := by
+  change (((linkTUs tus).flatMap (·.items)).filterMap functionEntry).lookup key = _
+  rw [List.filterMap_flatMap, functions h]
+
+theorem prog_prototypes {tus : List TU} {key : String} (h : (tuFnAliases tus).all (stable key) = true) :
+    (progOfTUs tus).fnProtos key =
+      ((tus.flatMap (fun tu => tu.items.filterMap prototypeEntry)) ++ stdLibcProtos).lookup key := by
+  change ((((linkTUs tus).flatMap (·.items)).filterMap prototypeEntry) ++ stdLibcProtos).lookup key = _
+  simp only [List.filterMap_flatMap, List.lookup_append, prototypes h]
+
 end C99.Proof.LinkageLookup

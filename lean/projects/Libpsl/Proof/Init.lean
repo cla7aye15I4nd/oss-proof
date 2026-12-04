@@ -40,7 +40,7 @@ local elab "unfold_lhs" h:ident : tactic => withMainContext do
   let newGoal ← newGoal.tryClear decl.fvarId
   replaceMainGoal [newGoal]
 
-private theorem lookup_noFunctionAliases : fnScopes Libpsl.lookupFiles = none := rfl
+theorem lookup_noFunctionAliases : fnScopes Libpsl.lookupFiles = none := rfl
 
 /-- The one global of the translation unit. -/
 private theorem libpsl_globals :
