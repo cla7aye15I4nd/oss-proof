@@ -2803,24 +2803,9 @@ theorem wp_binRhs_ptrAdd {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       (.running (.expr (.ret (.rval (.int ik bv) t2) (.binRhsF .add (.ptr b off) t1 :: fs)) ctx mods)
         env blks m os k) := by
   have hp1 : t1.isPtr = true := CTy.isPtr_of_unqual_ptr ht1
-  have hap : applyBinary cfg prog.tags m .add (.ptr b off) t1 (.int ik bv) t2 =
-      some (.ptr b (Int64.ofInt (off.toInt + intToInt ik bv * (max 1 (sizeofTy prog.tags el) : Int))), .ptr el) := by
-    unfold applyBinary
-    simp only [hp1, Bool.true_or, ↓reduceIte, ht1, valAsInt?_int_toInt, evalPtrAdd, hb,
-      bind, Option.bind, pure, Pure.pure]
-    have hg : (0 ≤ off.toInt + intToInt ik bv * (max 1 (sizeofTy prog.tags el) : Int) &&
-        off.toInt + intToInt ik bv * (max 1 (sizeofTy prog.tags el) : Int) ≤ (blk.size : Int)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h0, hle⟩
-    cases hz : intToInt ik bv == 0 && cfg.allowAddZeroAny
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hg]
-      simp only [guard, Pure.pure, ↓reduceIte, Option.map]
-    · have hiz : intToInt ik bv = 0 := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp hz).1
-      have hoff : Int64.ofInt (off.toInt + 0 * (max 1 (sizeofTy prog.tags el) : Int)) = off := by
-        rw [Int.zero_mul, Int.add_zero, Int64.ofInt_toInt]
-      rw [hiz, hoff]
-      simp only [↓reduceIte, Option.map]
-  exact wp_binRhs_ret hap hw
+  refine wp_binRhs_ret ?_ hw
+  simp only [applyBinary, hp1, Bool.true_or, ↓reduceIte, ht1, valAsInt?_int_toInt,
+    evalPtrAdd_some hb h0 hle, Option.map]
 
 theorem wp_addrOf {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -2832,10 +2817,10 @@ theorem wp_addrOf {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 theorem wp_addrOf_ret {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {ty : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {b : BlockId} {off : Int64} {origin : Option PtrOrigin} {ty : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
-    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.rval (.ptr b off) (.ptr ty)) fs) ctx mods) env blks m os k)) :
-    WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off ty) (.addrOfF :: fs)) ctx mods) env blks m os k) :=
+    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.rval (.ptr b off origin) (.ptr ty)) fs) ctx mods) env blks m os k)) :
+    WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off ty origin) (.addrOfF :: fs)) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 
 theorem wp_deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -2848,24 +2833,25 @@ theorem wp_deref {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 theorem wp_deref_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {pty el : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {b : BlockId} {off : Int64} {origin : Option PtrOrigin} {pty el : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr el)
-    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off el) fs) ctx mods) env blks m os k)) :
+    (hc : PtrOrigin.covers origin off.toInt (sizeofTy prog.tags el) = true)
+    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.lval b off el origin) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .lval :: fs)) ctx mods) env blks m os k) :=
-  WPTerm.of_exprPure (by unfold stepExprPure; simp [hp, readPlace, bind, Option.bind, pure, Pure.pure]) hw
+      (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .lval :: fs)) ctx mods) env blks m os k) :=
+  WPTerm.of_exprPure (by unfold stepExprPure; simp only [hp, readSelection_lval_of_covers hc, bind, Option.bind, pure, Pure.pure]) hw
 
 theorem wp_deref_rval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {pty el : CTy} {res : ExprRes}
+    {b : BlockId} {off : Int64} {origin : Option PtrOrigin} {pty el : CTy} {res : ExprRes}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr el)
-    (hr : readPlace prog.tags m mods .rval b off el = some res)
+    (hr : readSelection prog.tags m mods .rval fs b off el origin none = some res)
     (hw : WPTerm prog cfg ext Q (.running (.expr (.ret res fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) :=
+      (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure (by unfold stepExprPure; simp [hp, hr, bind, Option.bind, pure, Pure.pure]) hw
 
 theorem wp_deref_fnPtr {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -2903,13 +2889,13 @@ theorem wp_indexBase {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 theorem wp_indexIdx {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {bound : SubscriptBound} {w : Want} {p : Val} {pty el : CTy} {iv : Val} {ity : CTy} {ik : IntKind} {idx : Int}
-    {b : BlockId} {off : Int64} {res : ExprRes}
+    {b : BlockId} {off : Int64} {origin : Option PtrOrigin} {res : ExprRes}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr el) (hiv : valAsInt? iv = some (ik, idx))
     (hadd : evalSubscript cfg prog.tags m p el idx bound
-      (subscriptAddress w fs) = some (.ptr b off))
-    (hr : readPlace prog.tags m mods w b off el = some res)
+      (subscriptAddress w fs) = some (.ptr b off origin))
+    (hr : readSelection prog.tags m mods w fs b off el origin none = some res)
     (hw : WPTerm prog cfg ext Q (.running (.expr (.ret res fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval iv ity) (.indexIdxF w p pty bound :: fs)) ctx mods) env blks m os k) :=
@@ -2923,17 +2909,31 @@ theorem wp_member {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     WPTerm prog cfg ext Q (.running (.expr (.eval w (.member b fld) fs) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 
-theorem wp_member_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {ty fty : CTy} {fld : String} {foff : Nat}
+theorem wp_member_ret {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {w : Want} {res : ExprRes}
+    {b : BlockId} {off : Int64} {parent : Option PtrOrigin} {ty fty : CTy} {fld : String} {foff : Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hfl : fieldLayout? prog.tags ty fld = some (foff, fty))
-    (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty) fs) ctx mods) env blks m os k)) :
+    (hr : readSelection prog.tags m mods w fs b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) = some res)
+    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret res fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b off ty) (.memberF .lval fld :: fs)) ctx mods) env blks m os k) :=
-  WPTerm.of_exprPure (by unfold stepExprPure; simp [hfl, readPlace, bind, Option.bind, pure, Pure.pure]) hw
+      (.running (.expr (.ret (.lval b off ty parent) (.memberF w fld :: fs)) ctx mods) env blks m os k) :=
+  WPTerm.of_exprPure (by unfold stepExprPure; simp only [hfl, hr, bind, Option.bind, pure, Pure.pure]) hw
+
+theorem wp_member_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop}
+    {b : BlockId} {off : Int64} {parent child : Option PtrOrigin} {ty fty : CTy} {fld : String} {foff : Nat}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hfl : fieldLayout? prog.tags ty fld = some (foff, fty))
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt (off.toInt + foff))
+      fty parent (some fld) = some child)
+    (hw : WPTerm prog cfg ext Q
+      (.running (.expr (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty child) fs) ctx mods) env blks m os k)) :
+    WPTerm prog cfg ext Q
+      (.running (.expr (.ret (.lval b off ty parent) (.memberF .lval fld :: fs)) ctx mods) env blks m os k) :=
+  wp_member_ret hfl (readSelection_lval_of_selection hsel) hw
 
 theorem wp_arrow {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -2943,18 +2943,35 @@ theorem wp_arrow {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     WPTerm prog cfg ext Q (.running (.expr (.eval w (.arrow b fld) fs) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 
+theorem wp_arrow_ret {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {w : Want} {res : ExprRes}
+    {b : BlockId} {off : Int64} {parent : Option PtrOrigin} {pty : CTy} {ty fty : CTy} {fld : String} {foff : Nat}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hp : pty.unqual = .ptr ty)
+    (hc : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags ty) = true)
+    (hfl : fieldLayout? prog.tags ty fld = some (foff, fty))
+    (hr : readSelection prog.tags m mods w fs b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) = some res)
+    (hw : WPTerm prog cfg ext Q (.running (.expr (.ret res fs) ctx mods) env blks m os k)) :
+    WPTerm prog cfg ext Q
+      (.running (.expr (.ret (.rval (.ptr b off parent) pty) (.arrowF w fld :: fs)) ctx mods) env blks m os k) :=
+  WPTerm.of_exprPure (by unfold stepExprPure; simp only [hp, hc, guard_true, hfl, hr, bind, Option.bind, pure, Pure.pure]) hw
+
 theorem wp_arrow_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {pty sty fty : CTy} {fld : String} {foff : Nat}
+    {b : BlockId} {off : Int64} {parent child : Option PtrOrigin} {pty sty fty : CTy} {fld : String} {foff : Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr sty)
+    (hc : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true)
     (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt (off.toInt + foff))
+      fty parent (some fld) = some child)
     (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty) fs) ctx mods) env blks m os k)) :
+      (.running (.expr (.ret (.lval b (Int64.ofInt (off.toInt + foff)) fty child) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.ptr b off) pty) (.arrowF .lval fld :: fs)) ctx mods) env blks m os k) :=
-  WPTerm.of_exprPure (by unfold stepExprPure; simp [hp, hfl, readPlace, bind, Option.bind, pure, Pure.pure]) hw
+      (.running (.expr (.ret (.rval (.ptr b off parent) pty) (.arrowF .lval fld :: fs)) ctx mods) env blks m os k) :=
+  wp_arrow_ret hp hc hfl (readSelection_lval_of_selection hsel) hw
 
 private theorem readPlace_of_field {tags : TypeEnv} {m : Mem} {mods : ModSet}
     {b : BlockId} {off : Int64} {structTag fld : String} {fty : CTy} {P : Val → Prop}
@@ -3002,6 +3019,7 @@ theorem wp_arrow_field {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr sty) (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty P) (hnu : ¬ P .undef)
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : ∀ v, P v → WPTerm prog cfg ext Q
@@ -3013,9 +3031,8 @@ theorem wp_arrow_field {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     unfold fieldLayout? at hfl ⊢
     rw [hsty]
     exact hfl
-  exact WPTerm.of_exprPure (by
-    unfold stepExprPure
-    simp only [hp, hfl', hrp, bind, Option.bind, pure, Pure.pure]) (hw v hpv)
+  apply wp_arrow_ret hp rfl hfl' _ (hw v hpv)
+  rwa [readSelection_scalar_root hscalar]
 
 theorem wp_arrow_field_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3024,13 +3041,14 @@ theorem wp_arrow_field_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr sty) (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty (· = w)) (hnu : ¬ (Val.undef = w))
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval w fty.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  wp_arrow_field hp hsty hf hnu hnc (fun _ heq => heq ▸ hw)
+  wp_arrow_field hp hsty hf hnu hscalar hnc (fun _ heq => heq ▸ hw)
 
 theorem wp_arrow_field_anyInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3039,13 +3057,14 @@ theorem wp_arrow_field_anyInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr sty) (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty (AnyInt ik))
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : ∀ bv : BitVec ik.bits, WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.int ik bv) fty.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  wp_arrow_field hp hsty hf (not_AnyInt_undef ik) hnc (fun _ ⟨bv, heq⟩ => heq ▸ hw bv)
+  wp_arrow_field hp hsty hf (not_AnyInt_undef ik) hscalar hnc (fun _ ⟨bv, heq⟩ => heq ▸ hw bv)
 
 theorem wp_arrow_field_intRange {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3055,6 +3074,7 @@ theorem wp_arrow_field_intRange {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr sty) (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty (IntRange ik lo hi))
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : ∀ bv : BitVec ik.bits, lo ≤ intToInt ik bv → intToInt ik bv ≤ hi →
@@ -3062,7 +3082,7 @@ theorem wp_arrow_field_intRange {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
         (.running (.expr (.ret (.rval (.int ik bv) fty.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.ptr b off) pty) (.arrowF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  wp_arrow_field hp hsty hf (not_IntRange_undef ik lo hi) hnc (fun _ ⟨bv, heq, h1, h2⟩ => heq ▸ hw bv h1 h2)
+  wp_arrow_field hp hsty hf (not_IntRange_undef ik lo hi) hscalar hnc (fun _ ⟨bv, heq, h1, h2⟩ => heq ▸ hw bv h1 h2)
 
 theorem wp_member_field {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3071,6 +3091,7 @@ theorem wp_member_field {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty P) (hnu : ¬ P .undef)
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : ∀ v, P v → WPTerm prog cfg ext Q
@@ -3080,9 +3101,8 @@ theorem wp_member_field {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   obtain ⟨foff, v, hfl, hrp, hpv⟩ := readPlace_of_field hf hnu hnc
   have hfl' : fieldLayout? prog.tags sty fld = some (foff, fty) := by
     unfold fieldLayout? at hfl ⊢; rw [hsty]; exact hfl
-  exact WPTerm.of_exprPure (by
-    unfold stepExprPure
-    simp only [hfl', hrp, bind, Option.bind, pure, Pure.pure]) (hw v hpv)
+  apply wp_member_ret hfl' _ (hw v hpv)
+  rwa [readSelection_scalar_root hscalar]
 
 theorem wp_member_field_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3091,13 +3111,14 @@ theorem wp_member_field_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty (· = w)) (hnu : ¬ (Val.undef = w))
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval w fty.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  wp_member_field hsty hf hnu hnc (fun _ heq => heq ▸ hw)
+  wp_member_field hsty hf hnu hscalar hnc (fun _ heq => heq ▸ hw)
 
 theorem wp_member_field_anyInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3106,13 +3127,14 @@ theorem wp_member_field_anyInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty (AnyInt ik))
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : ∀ bv : BitVec ik.bits, WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.int ik bv) fty.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  wp_member_field hsty hf (not_AnyInt_undef ik) hnc (fun _ ⟨bv, heq⟩ => heq ▸ hw bv)
+  wp_member_field hsty hf (not_AnyInt_undef ik) hscalar hnc (fun _ ⟨bv, heq⟩ => heq ▸ hw bv)
 
 theorem wp_member_field_intRange {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3122,6 +3144,7 @@ theorem wp_member_field_intRange {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hsty : sty.unqual = .structTy structTag)
     (hf : Field prog.tags m b off structTag fld fty (IntRange ik lo hi))
+    (hscalar : fty.isArray = false)
     (hnc : ∀ foff, fieldLayout? prog.tags (.structTy structTag) fld = some (foff, fty) →
       mods.conflicts b (Int64.ofInt (off.toInt + foff)) (sizeofTy prog.tags fty) = false)
     (hw : ∀ bv : BitVec ik.bits, lo ≤ intToInt ik bv → intToInt ik bv ≤ hi →
@@ -3129,7 +3152,7 @@ theorem wp_member_field_intRange {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         (.running (.expr (.ret (.rval (.int ik bv) fty.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods) env blks m os k) :=
-  wp_member_field hsty hf (not_IntRange_undef ik lo hi) hnc (fun _ ⟨bv, heq, h1, h2⟩ => heq ▸ hw bv h1 h2)
+  wp_member_field hsty hf (not_IntRange_undef ik lo hi) hscalar hnc (fun _ ⟨bv, heq, h1, h2⟩ => heq ▸ hw bv h1 h2)
 
 theorem wp_cond {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -3301,13 +3324,13 @@ theorem wp_assign {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 theorem wp_assign_rhs {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {op : AssignOp} {b : BlockId} {off : Int64} {lty : CTy} {rhs : CExpr}
+    {op : AssignOp} {b : BlockId} {origin : Option PtrOrigin} {off : Int64} {lty : CTy} {rhs : CExpr}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hw : WPTerm prog cfg ext Q
       (.running (.expr (.eval .rval rhs (.assignRhsF op b off lty :: fs)) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b off lty) (.assignLhsF op rhs :: fs)) ctx mods) env blks m os k) :=
+      (.running (.expr (.ret (.lval b off lty origin) (.assignLhsF op rhs :: fs)) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 
 theorem wp_assign_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -3709,7 +3732,7 @@ private theorem ofInt_add_unsigned {k : IntKind} (hs : k.signed = false) (x y : 
 
 theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {op : IncDecOp} {name : String} {b : BlockId} {lty : CTy} {P : Val → Prop}
+    {op : IncDecOp} {name : String} {b : BlockId} {origin : Option PtrOrigin} {lty : CTy} {P : Val → Prop}
     {ik : IntKind}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
@@ -3739,7 +3762,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
         (.running (.expr (.ret (.rval retV lty) fs) ctx (⟨b, 0, sizeofTy prog.tags lty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b 0 lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   rcases hs with ⟨hl, blk, hb, hp, hin, hal, hval⟩
   rcases hval with ⟨oldV, hrd, hpv⟩ | hundef
   · have hrw : blk.perm = .rw := hp hnc_ty
@@ -3844,7 +3867,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
     cases op
     · have hbin := hbin_one 1 (Or.inl rfl) (intToInt_incDec_delta .preInc) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hs', hfr⟩ := hrun 1
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty) (.incDecF .preInc :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty origin) (.incDecF .preInc :: fs)) =
           some (.ret (.rval (.int ck (BitVec.ofInt ck.bits (intToInt ik oldBv + 1))) lty) fs,
                 m', ⟨b, 0, sizeofTy prog.tags lty⟩ :: mods) := by
         unfold stepExprPure
@@ -3852,7 +3875,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
       exact WPTerm.of_exprPure hstep (by simpa using hw m' oldBv _ _ hpv rfl rfl hwr_new hs' hfr)
     · have hbin := hbin_one (-1) (Or.inr rfl) (intToInt_incDec_delta .preDec) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hs', hfr⟩ := hrun (-1)
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty) (.incDecF .preDec :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty origin) (.incDecF .preDec :: fs)) =
           some (.ret (.rval (.int ck (BitVec.ofInt ck.bits (intToInt ik oldBv + -1))) lty) fs,
                 m', ⟨b, 0, sizeofTy prog.tags lty⟩ :: mods) := by
         unfold stepExprPure
@@ -3860,7 +3883,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
       exact WPTerm.of_exprPure hstep (by simpa using hw m' oldBv _ _ hpv rfl rfl hwr_new hs' hfr)
     · have hbin := hbin_one 1 (Or.inl rfl) (intToInt_incDec_delta .postInc) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hs', hfr⟩ := hrun 1
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty) (.incDecF .postInc :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty origin) (.incDecF .postInc :: fs)) =
           some (.ret (.rval (.int ik oldBv) lty) fs,
                 m', ⟨b, 0, sizeofTy prog.tags lty⟩ :: mods) := by
         unfold stepExprPure
@@ -3868,7 +3891,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
       exact WPTerm.of_exprPure hstep (by simpa using hw m' oldBv _ _ hpv rfl rfl hwr_new hs' hfr)
     · have hbin := hbin_one (-1) (Or.inr rfl) (intToInt_incDec_delta .postDec) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hs', hfr⟩ := hrun (-1)
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty) (.incDecF .postDec :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b 0 lty origin) (.incDecF .postDec :: fs)) =
           some (.ret (.rval (.int ik oldBv) lty) fs,
                 m', ⟨b, 0, sizeofTy prog.tags lty⟩ :: mods) := by
         unfold stepExprPure
@@ -3879,7 +3902,7 @@ theorem wp_incDec_slot_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
 theorem wp_incDec_slot_post_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : IncDecOp} (hop : op = .postInc ∨ op = .postDec)
-    {name : String} {b : BlockId} {lty : CTy} {P : Val → Prop} {ik : IntKind}
+    {name : String} {b : BlockId} {origin : Option PtrOrigin} {lty : CTy} {P : Val → Prop} {ik : IntKind}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hs : Slot env m name b lty P) (hnu : ¬ P .undef)
@@ -3901,7 +3924,7 @@ theorem wp_incDec_slot_post_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
         (.running (.expr (.ret (.rval (.int ik oldBv) lty) fs) ctx (⟨b, 0, sizeofTy prog.tags lty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b 0 lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   refine wp_incDec_slot_int hs hnu hnc_ty hik hnc ?_ ?_
   · intro oldBv hpv
     have hfb := fitsIn_bounds hfit oldBv
@@ -3927,7 +3950,7 @@ theorem wp_incDec_slot_post_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
 theorem wp_incDec_slot_post_int_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : IncDecOp} (hop : op = .postInc ∨ op = .postDec)
-    {name : String} {b : BlockId} {lty : CTy} {ik : IntKind} {oldBv : BitVec ik.bits}
+    {name : String} {b : BlockId} {origin : Option PtrOrigin} {lty : CTy} {ik : IntKind} {oldBv : BitVec ik.bits}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hs : Slot env m name b lty (· = .int ik oldBv))
@@ -3949,7 +3972,7 @@ theorem wp_incDec_slot_post_int_eq {prog : Prog} {cfg : PointerConfig} {ext : Ex
         (.running (.expr (.ret (.rval (.int ik oldBv) lty) fs) ctx (⟨b, 0, sizeofTy prog.tags lty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b 0 lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   refine wp_incDec_slot_post_int hop hs (fun h => by cases h) hnc_ty hik hfit hnc
     (fun _ h => by cases h; exact ⟨fun hs_ck => ⟨hs_lo hs_ck, hs_hi hs_ck⟩, hlo, hhi⟩) ?_
   intro m' oldBv' newBv h heq hwr hs' hfr
@@ -3976,7 +3999,7 @@ private theorem eq_of_intToInt_cast {k1 k2 : IntKind} (h : k1 = k2) (x : BitVec 
 theorem wp_incDec_slot_pre_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : IncDecOp} (hop : op = .preInc ∨ op = .preDec)
-    {name : String} {b : BlockId} {lty : CTy} {P : Val → Prop} {ik : IntKind}
+    {name : String} {b : BlockId} {origin : Option PtrOrigin} {lty : CTy} {P : Val → Prop} {ik : IntKind}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hs : Slot env m name b lty P) (hnu : ¬ P .undef)
@@ -3995,7 +4018,7 @@ theorem wp_incDec_slot_pre_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
         (.running (.expr (.ret (.rval (.int ik newBv) lty) fs) ctx (⟨b, 0, sizeofTy prog.tags lty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b 0 lty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   refine wp_incDec_slot_int hs hnu hnc_ty hik hnc ?_ ?_
   · intro oldBv hpv
     have hb := intToInt_bounds ik oldBv
@@ -4110,55 +4133,39 @@ theorem wp_cast_ptr_zero {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 theorem wp_deref_rval_scalar {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {pty el : CTy} {v : Val}
+    {b : BlockId} {off : Int64} {origin : Option PtrOrigin} {pty el : CTy} {v : Val}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr el)
     (hscalar : match el.unqual with
       | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ => false
       | _ => true)
+    (hc : PtrOrigin.covers origin off.toInt (sizeofTy prog.tags el) = true)
     (hnc : mods.conflicts b off (sizeofTy prog.tags el) = false)
     (hrd : Sem.readVal prog.tags m b off el = some v)
     (hw : WPTerm prog cfg ext Q (.running (.expr (.ret (.rval v el.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.rval (.ptr b off origin) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) := by
   refine wp_deref_rval hp ?_ hw
+  rw [readSelection_scalar_of_covers (show el.isArray = false by
+    unfold CTy.isArray
+    cases hu : el.unqual <;> simp_all) hc]
   unfold readPlace
   cases hu : el.unqual <;> simp only [hu] at hscalar <;> (try cases hscalar) <;>
     simp only [hnc, Bool.not_false, guard_true, hrd, bind, Option.bind, Option.map]
 
 theorem wp_deref_rval_array {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {b : BlockId} {off : Int64} {pty el elem : CTy} {len? : Option Nat}
+    {b : BlockId} {off : Int64} {parent child : Option PtrOrigin} {pty el elem : CTy} {len? : Option Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr el) (har : el.unqual = .array elem len?)
+    (hsel : selectionOrigin prog.tags m .rval false b off el parent none = some child)
     (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.ptr b off) el.decay) fs) ctx mods) env blks m os k)) :
+      (.running (.expr (.ret (.rval (.ptr b off child) el.decay) fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) :=
-  wp_deref_rval hp (by unfold readPlace; rw [har]) hw
-
-private theorem evalPtrAdd_int_bounds {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
-    {b : BlockId} {off : Int64} {blk : Block} {el : CTy} {idx : Int}
-    (hb : m.blocks b = some blk)
-    (h0 : 0 ≤ off.toInt + idx * (max 1 (sizeofTy tags el) : Int))
-    (hle : off.toInt + idx * (max 1 (sizeofTy tags el) : Int) ≤ (blk.size : Int)) :
-    evalPtrAdd cfg tags m (.ptr b off) el idx =
-      some (.ptr b (Int64.ofInt (off.toInt + idx * (max 1 (sizeofTy tags el) : Int)))) := by
-  unfold evalPtrAdd
-  have hg : (0 ≤ off.toInt + idx * (max 1 (sizeofTy tags el) : Int) &&
-      off.toInt + idx * (max 1 (sizeofTy tags el) : Int) ≤ (blk.size : Int)) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h0, hle⟩
-  cases hz : idx == 0 && cfg.allowAddZeroAny
-  · simp only [Bool.false_eq_true, ↓reduceIte, hb, bind, Option.bind, pure, Pure.pure]
-    rw [hg]
-    simp only [guard, Pure.pure, ↓reduceIte]
-  · have hiz : idx = 0 := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp hz).1
-    have hoff : Int64.ofInt (off.toInt + 0 * (max 1 (sizeofTy tags el) : Int)) = off := by
-      rw [Int.zero_mul, Int.add_zero, Int64.ofInt_toInt]
-    rw [hiz, hoff]
-    simp only [↓reduceIte]
+      (.running (.expr (.ret (.rval (.ptr b off parent) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) :=
+  wp_deref_rval hp (by simp [readSelection, subscriptAddress, hsel, CTy.isArray, har]) hw
 
 theorem wp_indexIdx_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -4175,7 +4182,7 @@ theorem wp_indexIdx_lval {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.int ik bv) ity) (.indexIdxF .lval (.ptr b off) pty :: fs)) ctx mods)
         env blks m os k) :=
-  wp_indexIdx hp (valAsInt?_int_toInt ik bv) (evalPtrAdd_int_bounds hb h0 hle) rfl hw
+  wp_indexIdx hp (valAsInt?_int_toInt ik bv) (evalPtrAdd_some hb h0 hle) (readSelection_lval_of_covers rfl) hw
 
 theorem wp_indexIdx_rval_scalar {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -4198,7 +4205,10 @@ theorem wp_indexIdx_rval_scalar {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     WPTerm prog cfg ext Q
       (.running (.expr (.ret (.rval (.int ik bv) ity) (.indexIdxF .rval (.ptr b off) pty :: fs)) ctx mods)
         env blks m os k) := by
-  refine wp_indexIdx hp (valAsInt?_int_toInt ik bv) (evalPtrAdd_int_bounds hb h0 hle) ?_ hw
+  refine wp_indexIdx hp (valAsInt?_int_toInt ik bv) (evalPtrAdd_some hb h0 hle) ?_ hw
+  rw [readSelection_scalar_root (show el.isArray = false by
+    unfold CTy.isArray
+    cases hu : el.unqual <;> simp_all)]
   unfold readPlace
   cases hu : el.unqual <;> simp only [hu] at hscalar <;> (try cases hscalar) <;>
     simp only [hnc, Bool.not_false, guard_true, hrd, bind, Option.bind, Option.map]
@@ -4224,7 +4234,7 @@ theorem wp_binRhs_ptrSub_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
       some (.ptr b (Int64.ofInt (off.toInt + (-intToInt ik bv) * (max 1 (sizeofTy prog.tags el) : Int))), .ptr el) := by
     unfold applyBinary
     simp only [hp1, ht2, Bool.true_or, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ht1,
-      valAsInt?_int_toInt, evalPtrAdd_int_bounds hb h0 hle, Option.map]
+      valAsInt?_int_toInt, evalPtrAdd_some hb h0 hle, Option.map]
   exact wp_binRhs_ret hap hw
 
 theorem wp_binRhs_ptrCmp_eq_ptr {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -4351,7 +4361,7 @@ theorem wp_binRhs_ptrDiff {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {op : IncDecOp} {b : BlockId} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
+    {op : IncDecOp} {b : BlockId} {origin : Option PtrOrigin} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
     {P : Val → Prop} {ik : IntKind} {foff : Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
@@ -4384,7 +4394,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
             (⟨b, fldOff, sizeofTy prog.tags fty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b fldOff fty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b fldOff fty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   subst hoff
   rcases hf with ⟨foff0, blk, hfl0, hb, hp, h0, hsz, hal, hval⟩
   rw [hfl] at hfl0
@@ -4494,7 +4504,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
     cases op
     · have hbin := hbin_one 1 (Or.inl rfl) (intToInt_incDec_delta .preInc) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hf', hfr⟩ := hrun 1
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty) (.incDecF .preInc :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty origin) (.incDecF .preInc :: fs)) =
           some (.ret (.rval (.int ck (BitVec.ofInt ck.bits (intToInt ik oldBv + 1))) fty) fs,
                 m', ⟨b, Int64.ofInt (soff.toInt + foff), sizeofTy prog.tags fty⟩ :: mods) := by
         unfold stepExprPure
@@ -4502,7 +4512,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       exact WPTerm.of_exprPure hstep (by simpa using hw m' oldBv _ _ hpv rfl rfl hwr_new hf' hfr)
     · have hbin := hbin_one (-1) (Or.inr rfl) (intToInt_incDec_delta .preDec) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hf', hfr⟩ := hrun (-1)
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty) (.incDecF .preDec :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty origin) (.incDecF .preDec :: fs)) =
           some (.ret (.rval (.int ck (BitVec.ofInt ck.bits (intToInt ik oldBv + -1))) fty) fs,
                 m', ⟨b, Int64.ofInt (soff.toInt + foff), sizeofTy prog.tags fty⟩ :: mods) := by
         unfold stepExprPure
@@ -4510,7 +4520,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       exact WPTerm.of_exprPure hstep (by simpa using hw m' oldBv _ _ hpv rfl rfl hwr_new hf' hfr)
     · have hbin := hbin_one 1 (Or.inl rfl) (intToInt_incDec_delta .postInc) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hf', hfr⟩ := hrun 1
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty) (.incDecF .postInc :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty origin) (.incDecF .postInc :: fs)) =
           some (.ret (.rval (.int ik oldBv) fty) fs,
                 m', ⟨b, Int64.ofInt (soff.toInt + foff), sizeofTy prog.tags fty⟩ :: mods) := by
         unfold stepExprPure
@@ -4518,7 +4528,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       exact WPTerm.of_exprPure hstep (by simpa using hw m' oldBv _ _ hpv rfl rfl hwr_new hf' hfr)
     · have hbin := hbin_one (-1) (Or.inr rfl) (intToInt_incDec_delta .postDec) (fun hs => by simpa using hck_bounds.2.2 hs)
       obtain ⟨m', midBv, newBv, rfl, rfl, hwr_new, hwr_mid, hf', hfr⟩ := hrun (-1)
-      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty) (.incDecF .postDec :: fs)) =
+      have hstep : stepExprPure prog cfg env m mods (.ret (.lval b (Int64.ofInt (soff.toInt + foff)) fty origin) (.incDecF .postDec :: fs)) =
           some (.ret (.rval (.int ik oldBv) fty) fs,
                 m', ⟨b, Int64.ofInt (soff.toInt + foff), sizeofTy prog.tags fty⟩ :: mods) := by
         unfold stepExprPure
@@ -4529,7 +4539,7 @@ theorem wp_incDec_field_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
 theorem wp_incDec_field_post_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : IncDecOp} (hop : op = .postInc ∨ op = .postDec)
-    {b : BlockId} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
+    {b : BlockId} {origin : Option PtrOrigin} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
     {P : Val → Prop} {ik : IntKind} {foff : Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
@@ -4555,7 +4565,7 @@ theorem wp_incDec_field_post_int {prog : Prog} {cfg : PointerConfig} {ext : ExtH
             (⟨b, fldOff, sizeofTy prog.tags fty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b fldOff fty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b fldOff fty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   refine wp_incDec_field_int hf hfl hoff hnu hnc_ty hik hnc ?_ ?_
   · intro oldBv hpv
     have hfb := fitsIn_bounds hfit oldBv
@@ -4581,7 +4591,7 @@ theorem wp_incDec_field_post_int {prog : Prog} {cfg : PointerConfig} {ext : ExtH
 theorem wp_incDec_field_post_int_eq {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : IncDecOp} (hop : op = .postInc ∨ op = .postDec)
-    {b : BlockId} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
+    {b : BlockId} {origin : Option PtrOrigin} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
     {ik : IntKind} {oldBv : BitVec ik.bits} {foff : Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
@@ -4607,7 +4617,7 @@ theorem wp_incDec_field_post_int_eq {prog : Prog} {cfg : PointerConfig} {ext : E
             (⟨b, fldOff, sizeofTy prog.tags fty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b fldOff fty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b fldOff fty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   refine wp_incDec_field_post_int hop hf hfl hoff (fun h => by cases h) hnc_ty hik hfit hnc
     (fun _ h => by cases h; exact ⟨fun hs_ck => ⟨hs_lo hs_ck, hs_hi hs_ck⟩, hlo, hhi⟩) ?_
   intro m' oldBv' newBv h heq hwr hf' hfr
@@ -4617,7 +4627,7 @@ theorem wp_incDec_field_post_int_eq {prog : Prog} {cfg : PointerConfig} {ext : E
 theorem wp_incDec_field_pre_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
     {op : IncDecOp} (hop : op = .preInc ∨ op = .preDec)
-    {b : BlockId} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
+    {b : BlockId} {origin : Option PtrOrigin} {soff fldOff : Int64} {structTag fld : String} {fty : CTy}
     {P : Val → Prop} {ik : IntKind} {foff : Nat}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
@@ -4640,7 +4650,7 @@ theorem wp_incDec_field_pre_int {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
             (⟨b, fldOff, sizeofTy prog.tags fty⟩ :: mods))
           env blks m' os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.lval b fldOff fty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+      (.running (.expr (.ret (.lval b fldOff fty origin) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
   refine wp_incDec_field_int hf hfl hoff hnu hnc_ty hik hnc ?_ ?_
   · intro oldBv hpv
     have hb := intToInt_bounds ik oldBv
@@ -6144,10 +6154,10 @@ def runCEvalStep : TacticM Bool := do
         ``C99.Proof.wp_indexIdx]
     if fFn == some ``C99.Sem.ExprFrame.memberF then
       return ← tryApplyList [``C99.Proof.wp_member_lval, ``C99.Proof.wp_member_field_eq,
-        ``C99.Proof.wp_member_field_intRange, ``C99.Proof.wp_member_field_anyInt]
+        ``C99.Proof.wp_member_field_intRange, ``C99.Proof.wp_member_field_anyInt, ``C99.Proof.wp_member_ret]
     if fFn == some ``C99.Sem.ExprFrame.arrowF then
       return ← tryApplyList [``C99.Proof.wp_arrow_lval, ``C99.Proof.wp_arrow_field_eq,
-        ``C99.Proof.wp_arrow_field_intRange, ``C99.Proof.wp_arrow_field_anyInt]
+        ``C99.Proof.wp_arrow_field_intRange, ``C99.Proof.wp_arrow_field_anyInt, ``C99.Proof.wp_arrow_ret]
     if fFn == some ``C99.Sem.ExprFrame.condF then
       return ← applyWPLemma ``C99.Proof.wp_cond_bool
     if fFn == some ``C99.Sem.ExprFrame.logAndF then
@@ -6415,6 +6425,7 @@ private def smokeFn1Body : CStmt :=
       (some (.returnStmt (some (.arrow (.var "s") "y"))))
   ]
 
+set_option maxHeartbeats 260000 in
 private theorem smoke_fn1 (cfg : PointerConfig) (ext : ExtHandler)
     (m0 : Mem) (os0 : OSState)
     (bs ba bstruct : BlockId) (offs : Int64) (abv : BitVec 32)
