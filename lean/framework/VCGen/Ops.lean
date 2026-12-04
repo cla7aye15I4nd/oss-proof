@@ -347,7 +347,7 @@ theorem vcIntUnOp_sound (op : UnOp) (k : IntKind) (v : BitVec k.bits)
 /-- Memory-independent truthiness proposition for scalars and pointers. -/
 def vcTruthy : Val → Option Prop
   | .int _ v => some (v ≠ 0)
-  | .ptr _ _ | .fnPtr _ => some True
+  | .ptr .. | .fnPtr _ => some True
   | .null => some False
   | _ => none
 
@@ -396,7 +396,7 @@ def vcPureCast? (target : CTy) (v : Val) : Option Val :=
     | _ => none
   else match ut, v with
     | .ptr _, .null => some .null
-    | .ptr _, .ptr b off => some (.ptr b off)
+    | .ptr _, .ptr .. => some v
     | .ptr _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .fnPtr _ _ _, .null => some .null
     | .fnPtr _ _ _, .fnPtr s => some (.fnPtr s)
@@ -404,7 +404,7 @@ def vcPureCast? (target : CTy) (v : Val) : Option Val :=
     | .vaList, .vaList true => some (.vaList true)
     | .bool, .int _ bv => some (.int .u8 (if bv.toNat == 0 then 0 else 1))
     | .bool, .null => some (.int .u8 0)
-    | .bool, .ptr _ _ => some (.int .u8 1)
+    | .bool, .ptr .. => some (.int .u8 1)
     | .bool, .fnPtr _ => some (.int .u8 1)
     | .flt .f32, .int _ bv => some (.int .u32 (BitVec.ofNat 32 bv.toNat))
     | .flt .f64, .int _ bv => some (.int .u64 (BitVec.ofNat 64 bv.toNat))
@@ -431,10 +431,10 @@ theorem vcPureCast?_sound (m : Mem) {target : CTy} {v rv : Val}
 def vcPtrEqBool? (p q : Val) : Option Bool :=
   let isNull : Val → Bool | .null => true | .int _ bv => bv.toNat == 0 | _ => false
   match p, q with
-  | .ptr b1 o1, .ptr b2 o2 => some (b1 == b2 && o1 == o2)
+  | .ptr b1 o1 _, .ptr b2 o2 _ => some (b1 == b2 && o1 == o2)
   | .fnPtr s1, .fnPtr s2 => some (s1 == s2)
-  | .ptr _ _, _ | .fnPtr _, _ => if isNull q then some false else none
-  | _, .ptr _ _ | _, .fnPtr _ => if isNull p then some false else none
+  | .ptr .., _ | .fnPtr _, _ => if isNull q then some false else none
+  | _, .ptr .. | _, .fnPtr _ => if isNull p then some false else none
   | _, _ => if isNull p && isNull q then some true else none
 
 theorem evalPtrCmp_eq_of_vcPtrEqBool? (m : Mem) {op : BinOp} {p q : Val} {eq : Bool}
@@ -479,7 +479,7 @@ private theorem evalPtrAdd_byte (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     simp only [hkz_f, Bool.false_eq_true, ↓reduceIte, hblk, hsz, bind, Option.bind, guard, Pure.pure]
     rw [Int.ofNat_one, show max (1 : Int) 1 = 1 from rfl, Int.mul_one]
     have hg : 0 ≤ off.toInt + (k : Int) ∧ off.toInt + (k : Int) ≤ (blk.size : Int) := by omega
-    simp [hg]
+    simp [hg, PtrOrigin.covers]
 
 theorem BufSlice.read_byte_at {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {len k : Nat} {el : CTy}
@@ -620,7 +620,7 @@ def ValScalarTyped (ty : CTy) (v : Val) : Prop :=
   match ty.unqual with
   | .int k => ∃ bv, v = .int k bv
   | .enumTy _ isU => ∃ bv, v = .int (if isU then .u32 else .i32) bv
-  | .ptr _ => v = .null ∨ ∃ pb poff, v = .ptr pb poff
+  | .ptr _ => v = .null ∨ ∃ pb poff, v = .ptr pb poff v.ptrOrigin
   | .fnPtr _ _ _ => v = .null ∨ ∃ sym, v = .fnPtr sym
   | .vaList => v = .vaList true
   | _ => False
@@ -629,6 +629,12 @@ theorem ValScalarTyped.unqual {ty : CTy} {v : Val} (h : ValScalarTyped ty v) :
     ValScalarTyped ty.unqual v := by
   unfold ValScalarTyped at h ⊢
   simpa [cty_unqual_idem] using h
+
+theorem ValScalarTyped.ptr_cases {el : CTy} {v : Val} (h : ValScalarTyped (.ptr el) v) :
+    v = .null ∨ ∃ b off origin, v = .ptr b off origin := by
+  rcases h with h | ⟨b, off, hp⟩
+  · exact .inl h
+  · exact .inr ⟨b, off, v.ptrOrigin, hp⟩
 
 private theorem writeBytes_block_props {m m' : Mem} {b : BlockId} {o : Int64} {bs : List MemByte} {blk : Block}
     (hb : m.blocks b = some blk) (hwb : m.writeBytes b o bs = some m') :
@@ -700,7 +706,7 @@ theorem ValScalarTyped.castVal_self (m : Mem) {ty : CTy} {v : Val}
       by_cases hs : IntKind.u32.signed <;> simp [hs]
   | ptr el =>
     simp only [hu] at h
-    rcases h with rfl | ⟨pb, poff, rfl⟩ <;>
+    rcases (ValScalarTyped.ptr_cases (el := el) h) with rfl | ⟨pb, poff, origin, rfl⟩ <;>
       simp [castVal, hu, CTy.unqual, CTy.isVoid, CTy.intKind?]
   | fnPtr r ps var =>
     simp only [hu] at h
@@ -788,7 +794,7 @@ theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
     have hals : alignofTy tags (.ptr el) = 8 := alignofTy_ptr tags el
     have hszs : sizeofTy tags (.ptr el) = 8 := sizeofTy_ptr tags el
     rw [hu, hals] at hal'; rw [hu, hszs] at hin'
-    rcases ht with rfl | ⟨pb, poff, rfl⟩
+    rcases (ValScalarTyped.ptr_cases (el := el) ht) with rfl | ⟨pb, poff, origin, rfl⟩
     · have hin2 : Mem.inBounds blk off Mem.encodeNull.length = true := by simpa using hin'
       obtain ⟨m', hwb⟩ := writeBytes_eq_some hb hrw hin2
       have hwr : Sem.writeVal m b off ty .null = some m' := by
@@ -803,16 +809,16 @@ theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
         rw [← cty_unqual_idem ty, hu]
         simp [CTy.unqual, hblk', halm', hrdbytes, bind, Option.bind]
       exact ⟨m', hwr, ⟨_, by rw [← sizeofTy_unqual, hu, hszs]; simp, hwb⟩, hrd⟩
-    · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff).length = true := by simpa using hin'
+    · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff origin).length = true := by simpa using hin'
       obtain ⟨m', hwb⟩ := writeBytes_eq_some hb hrw hin2
-      have hwr : Sem.writeVal m b off ty (.ptr pb poff) = some m' := by
+      have hwr : Sem.writeVal m b off ty (.ptr pb poff origin) = some m' := by
         unfold Sem.writeVal
         simp [hnc, hb, hu, hal', hwb, bind, Option.bind]
       obtain ⟨blk', hblk', _, _, hsal_eq, _⟩ := writeBytes_block_props hb hwb
       have halm' : Mem.isAligned blk' off 8 = true := (hsal_eq off 8).trans hal'
-      have hrdbytes : m'.readBytes b off 8 = some (Mem.encodePtr pb poff) :=
+      have hrdbytes : m'.readBytes b off 8 = some (Mem.encodePtr pb poff origin) :=
         readBytes_writeBytes_same hb hwb
-      have hrd : Sem.readVal tags m' b off ty = some (.ptr pb poff) := by
+      have hrd : Sem.readVal tags m' b off ty = some (.ptr pb poff origin) := by
         unfold Sem.readVal
         rw [← cty_unqual_idem ty, hu]
         simp [CTy.unqual, hblk', halm', hrdbytes, bind, Option.bind]
@@ -1144,13 +1150,13 @@ theorem castVal_applyBinary_add_compat {cfg : PointerConfig} {tags : TypeEnv} {m
       split at hbin
       · rename_i pv hadd
         rcases hbin with ⟨rfl, _⟩
-        have hpv : newV = .null ∨ ∃ pb poff, newV = .ptr pb poff := by
+        have hpv : newV = .null ∨ ∃ pb poff origin, newV = .ptr pb poff origin := by
           unfold Sem.evalPtrAdd at hadd
           cases oldV
-          case ptr b off =>
+          case ptr b off origin =>
             dsimp only at hadd
             split at hadd
-            · cases hadd; exact .inr ⟨b, off, rfl⟩
+            · cases hadd; exact .inr ⟨b, off, origin, rfl⟩
             · simp only [bind, Option.bind] at hadd
               cases hb : m.blocks b with
               | none => simp [hb] at hadd
@@ -1158,13 +1164,13 @@ theorem castVal_applyBinary_add_compat {cfg : PointerConfig} {tags : TypeEnv} {m
                 simp only [hb, guard, pure, Pure.pure, failure] at hadd
                 split at hadd
                 · cases hadd
-                · cases hadd; exact .inr ⟨b, _, rfl⟩
+                · cases hadd; exact .inr ⟨b, _, origin, rfl⟩
           case null =>
             dsimp only at hadd
             split at hadd <;> cases hadd
             exact .inl rfl
           all_goals simp at hadd
-        rcases hpv with rfl | ⟨pb, poff, rfl⟩
+        rcases hpv with rfl | ⟨pb, poff, origin, rfl⟩
         · right
           unfold Sem.castVal at hc
           simp [hu1, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
