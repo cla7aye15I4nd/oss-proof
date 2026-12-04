@@ -272,6 +272,16 @@ example : sizeofTy bitTags (.flt .f64) = 8 := by cbv
 example : sizeofTy bitTags (.flt .f80) = 16 := by cbv
 example : sizeofTy bitTags (.int128 true) = 16 := by cbv
 example : sizeofTy bitTags (.vector (.int .i32) 16) = 16 := by cbv
+-- Remainder checks the quotient in the type selected by the usual arithmetic conversions.
+example : Sem.evalIntBinary .mod (.int .i32 0x80000000) (.int .i32 (-1)) = none := rfl
+example : Sem.evalIntBinary .mod (.int .i64 0x8000000000000000) (.int .i64 (-1)) = none := rfl
+example : Sem.evalIntBinary .mod (.int .i16 0x8000) (.int .i16 (-1)) =
+    some (.int .i32 0, .int .i32) := rfl
+example : Sem.evalIntBinary .mod (.int .i32 0x80000000) (.int .u32 (-1)) =
+    some (.int .u32 0x80000000, .int .u32) := rfl
+example : Sem.evalIntBinary .mod (.int .i32 7) (.int .i32 (-1)) =
+    some (.int .i32 0, .int .i32) := rfl
+
 example (m : Mem) : Sem.castVal m .bool (.int .i32 42) = some (.int .u8 1) := by cbv
 example (m : Mem) : Sem.castVal m .bool (.int .i32 0) = some (.int .u8 0) := by cbv
 example : Sem.bitFieldBits .bool 1 42 = 1 := by cbv

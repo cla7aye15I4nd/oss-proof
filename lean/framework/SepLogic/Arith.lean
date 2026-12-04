@@ -400,21 +400,13 @@ theorem applyBinary_i64_mod_u32 {tags : TypeEnv} {m : Mem} {a : BitVec 64} {t1 t
     rw [BitVec.toInt_ofInt]
     show c.bmod 18446744073709551616 = c
     rw [bmod_18446744073709551616]; omega
-  have hs : IntKind.i64.signed = true := rfl
-  have hu : IntKind.u32.signed = false := rfl
-  have hua : IntKind.usualArith .i64 .u32 = .i64 := rfl
-  have hlo := Int.lt_tmod_of_pos a.toInt hc.1
-  have hhi := Int.tmod_lt_of_pos a.toInt hc.1
-  have hr : IntKind.i64.inRange (Int.tmod a.toInt c) = true := by
-    simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits,
-      Bool.and_eq_true, decide_eq_true_eq, ↓reduceIte]
-    omega
+  have hminus : c ≠ -1 := by omega
   have hne : (c == 0) = false := by
     have : c ≠ 0 := by omega
     simpa using this
-  simp only [evalIntBinary, valAsInt?, ofIntExact, bind, Option.bind]
+  simp only [evalIntBinary, valAsInt?, bind, Option.bind]
   dsimp only [usualArith_i64_u32, IntKind.signed, IntKind.bits]
-  simp only [Bool.false_eq_true, ↓reduceIte, h1, h2, h3, hne, hr]
+  simp only [Bool.false_eq_true, ↓reduceIte, h1, h2, h3, hne, hminus, and_false]
   rfl
 
 /-- A value of integer type passes unchanged through a cast to that type, whatever

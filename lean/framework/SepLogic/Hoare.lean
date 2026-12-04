@@ -657,7 +657,7 @@ theorem evalIntBinary_unsigned_mod {k1 k2 ck : IntKind}
   unfold evalIntBinary
   have hne : (((BitVec.ofInt (k1.usualArith k2).bits (if k2.signed then v2.toInt else (v2.toNat : Int))).toNat : Int) == 0) = false :=
     beq_false_of_ne (by omega)
-  simp only [valAsInt?_int, hs, Bool.false_eq_true, ↓reduceIte, hne, ofIntExact_unsigned hs,
+  simp only [valAsInt?_int, hs, Bool.false_eq_true, ↓reduceIte, hne, ofIntCast, false_and,
     bind, opt_bind_some, pure, Pure.pure, bitVec_ofInt_tmod_unsigned]
 
 theorem evalIntBinary_bitAnd_gen {k1 k2 ck : IntKind}
@@ -755,10 +755,8 @@ theorem evalIntBinary_signed_mod {k1 k2 ck : IntKind}
     (hck : IntKind.usualArith k1 k2 = ck) (hs : ck.signed = true)
     (v1 : BitVec k1.bits) (v2 : BitVec k2.bits)
     (hnz : (BitVec.ofInt ck.bits (if k2.signed then v2.toInt else (v2.toNat : Int))).toInt ≠ 0)
-    (hr : ck.inRange
-      (Int.tmod
-        (BitVec.ofInt ck.bits (if k1.signed then v1.toInt else (v1.toNat : Int))).toInt
-        (BitVec.ofInt ck.bits (if k2.signed then v2.toInt else (v2.toNat : Int))).toInt) = true) :
+    (hno : ¬ ((BitVec.ofInt ck.bits (if k1.signed then v1.toInt else (v1.toNat : Int))).toInt = ck.minVal ∧
+      (BitVec.ofInt ck.bits (if k2.signed then v2.toInt else (v2.toNat : Int))).toInt = -1)) :
     let c1 := BitVec.ofInt ck.bits (if k1.signed then v1.toInt else (v1.toNat : Int))
     let c2 := BitVec.ofInt ck.bits (if k2.signed then v2.toInt else (v2.toNat : Int))
     evalIntBinary .mod (.int k1 v1) (.int k2 v2) =
@@ -767,7 +765,7 @@ theorem evalIntBinary_signed_mod {k1 k2 ck : IntKind}
   unfold evalIntBinary
   have hne : ((BitVec.ofInt (k1.usualArith k2).bits (if k2.signed then v2.toInt else (v2.toNat : Int))).toInt == 0) = false :=
     beq_false_of_ne hnz
-  simp only [valAsInt?_int, hs, Bool.false_eq_true, ↓reduceIte, hne, ofIntExact_signed hs hr,
+  simp only [valAsInt?_int, hs, Bool.false_eq_true, ↓reduceIte, hne, ofIntCast, true_and, hno,
     bind, opt_bind_some, pure, Pure.pure]
 
 theorem evalIntBinary_unsigned_shift (op : BinOp) (hop : op = .shl ∨ op = .shr)
@@ -945,12 +943,12 @@ private theorem evalIntBinary_signed_same_div {k : IntKind}
 
 private theorem evalIntBinary_signed_same_mod {k : IntKind}
     (hck : IntKind.usualArith k k = k) (hs : k.signed = true)
-    (v1 v2 : BitVec k.bits) (hnz : v2.toInt ≠ 0) (hr : k.inRange (Int.tmod v1.toInt v2.toInt) = true) :
+    (v1 v2 : BitVec k.bits) (hnz : v2.toInt ≠ 0) (hno : ¬ (v1.toInt = k.minVal ∧ v2.toInt = -1)) :
     evalIntBinary .mod (.int k v1) (.int k v2) =
       some (.int k (BitVec.ofInt k.bits (Int.tmod v1.toInt v2.toInt)), .int k) := by
   have h := evalIntBinary_signed_mod hck hs v1 v2
     (by simp only [hs, ↓reduceIte, bitVec_ofInt_toInt]; exact hnz)
-    (by simp only [hs, ↓reduceIte, bitVec_ofInt_toInt]; exact hr)
+    (by simp only [hs, ↓reduceIte, bitVec_ofInt_toInt]; exact hno)
   simp only [hs, ↓reduceIte, bitVec_ofInt_toInt] at h
   exact h
 
@@ -1185,24 +1183,11 @@ theorem evalIntBinary_div_i32 (v1 v2 : BitVec 32) (hnz : v2.toInt ≠ 0)
   rw [evalIntBinary_signed_same_div (k := .i32) rfl rfl v1 v2 hnz hr]
   exact some_val_int_i32 rfl
 
-theorem evalIntBinary_mod_i32 (v1 v2 : BitVec 32) (hnz : v2.toInt ≠ 0) :
+theorem evalIntBinary_mod_i32 (v1 v2 : BitVec 32) (hnz : v2.toInt ≠ 0)
+    (hno : ¬ (v1.toInt = -(2 ^ 31 : Int) ∧ v2.toInt = -1)) :
     evalIntBinary .mod (.int .i32 v1) (.int .i32 v2) =
       some (.int .i32 (BitVec.ofInt 32 (Int.tmod v1.toInt v2.toInt)), .int .i32) := by
-  have h2lo : -(2 ^ 31 : Int) ≤ v2.toInt := BitVec.le_toInt v2
-  have h2hi : v2.toInt ≤ (2 ^ 31 : Int) - 1 := by have := BitVec.toInt_lt (x := v2); omega
-  have hbound : -(2 ^ 31 : Int) ≤ Int.tmod v1.toInt v2.toInt ∧
-      Int.tmod v1.toInt v2.toInt ≤ (2 ^ 31 : Int) - 1 := by
-    by_cases hm1 : v2.toInt = -1
-    · rw [hm1, Int.tmod_neg, Int.tmod_one]; omega
-    · have habs : (Int.tmod v1.toInt v2.toInt).natAbs < v2.toInt.natAbs := by
-        rw [Int.natAbs_tmod]; exact Nat.mod_lt _ (Int.natAbs_pos.mpr hnz)
-      have hv2abs : v2.toInt.natAbs ≤ 2 ^ 31 := by omega
-      omega
-  have hr : IntKind.i32.inRange (Int.tmod v1.toInt v2.toInt) = true := by
-    simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits,
-      ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
-    exact hbound
-  rw [evalIntBinary_signed_same_mod (k := .i32) rfl rfl v1 v2 hnz hr]
+  rw [evalIntBinary_signed_same_mod (k := .i32) rfl rfl v1 v2 hnz hno]
   exact some_val_int_i32 rfl
 
 theorem evalIntBinary_bitAnd_i32 (v1 v2 : BitVec 32) :
@@ -1269,24 +1254,11 @@ theorem evalIntBinary_div_i64 (v1 v2 : BitVec 64) (hnz : v2.toInt ≠ 0)
   rw [evalIntBinary_signed_same_div (k := .i64) rfl rfl v1 v2 hnz hr]
   exact some_val_int_i64 rfl
 
-theorem evalIntBinary_mod_i64 (v1 v2 : BitVec 64) (hnz : v2.toInt ≠ 0) :
+theorem evalIntBinary_mod_i64 (v1 v2 : BitVec 64) (hnz : v2.toInt ≠ 0)
+    (hno : ¬ (v1.toInt = -(2 ^ 63 : Int) ∧ v2.toInt = -1)) :
     evalIntBinary .mod (.int .i64 v1) (.int .i64 v2) =
       some (.int .i64 (BitVec.ofInt 64 (Int.tmod v1.toInt v2.toInt)), .int .i64) := by
-  have h2lo : -(2 ^ 63 : Int) ≤ v2.toInt := BitVec.le_toInt v2
-  have h2hi : v2.toInt ≤ (2 ^ 63 : Int) - 1 := by have := BitVec.toInt_lt (x := v2); omega
-  have hbound : -(2 ^ 63 : Int) ≤ Int.tmod v1.toInt v2.toInt ∧
-      Int.tmod v1.toInt v2.toInt ≤ (2 ^ 63 : Int) - 1 := by
-    by_cases hm1 : v2.toInt = -1
-    · rw [hm1, Int.tmod_neg, Int.tmod_one]; omega
-    · have habs : (Int.tmod v1.toInt v2.toInt).natAbs < v2.toInt.natAbs := by
-        rw [Int.natAbs_tmod]; exact Nat.mod_lt _ (Int.natAbs_pos.mpr hnz)
-      have hv2abs : v2.toInt.natAbs ≤ 2 ^ 63 := by omega
-      omega
-  have hr : IntKind.i64.inRange (Int.tmod v1.toInt v2.toInt) = true := by
-    simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits,
-      ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
-    exact hbound
-  rw [evalIntBinary_signed_same_mod (k := .i64) rfl rfl v1 v2 hnz hr]
+  rw [evalIntBinary_signed_same_mod (k := .i64) rfl rfl v1 v2 hnz hno]
   exact some_val_int_i64 rfl
 
 theorem evalIntBinary_bitAnd_i64 (v1 v2 : BitVec 64) :
