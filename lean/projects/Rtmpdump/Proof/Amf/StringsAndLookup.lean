@@ -584,7 +584,7 @@ theorem wpt_call_EncodeString {prog : Prog} {env : Env} {m0 : Mem} {os0 : OSStat
     {argVals : List (Val × CTy)} {Φ : Val → Mem → OSState → Prop}
     (hInit : AmfInit prog env m0 os0)
     (hd : stepDet prog strict s = some (.callFn "AMF_EncodeString" fnTy argVals fs rctx env0 blks0 m os k0))
-    (hco : coerceCallArgs m (amfTU_fn_AMF_EncodeString.params.map (·.ty)) false argVals =
+    (hco : coerceInternalArgs m fnTy amfTU_fn_AMF_EncodeString argVals =
       some [.ptr b o1, .ptr b o2, .ptr bBv oBv])
     (hb : m.blocks b = some blk) (hperm : blk.perm = .rw)
     (ho1lo : 0 ≤ o1.toInt) (ho1hi : o1.toInt ≤ (blk.size : Int))
@@ -627,7 +627,7 @@ theorem wpt_call_EncodeString {prog : Prog} {env : Env} {m0 : Mem} {os0 : OSStat
   have hprotos := hInit.2.2.2.1
   have hstat := hInit.2.2.2.2.1
   have hno := hInit.2.2.2.2.2.2.1
-  refine wpt_call_internal hd (hfns ▸ fn_AMF_EncodeString) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeString) hd (hfns ▸ fn_AMF_EncodeString) hco
     (pushCallParams_ptr3_exists (Or.inr ⟨b, o1, rfl⟩) (Or.inr ⟨b, o2, rfl⟩) (Or.inr ⟨bBv, oBv, rfl⟩))
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hblkOut2, hne2, hpush1⟩ :=
@@ -1716,7 +1716,7 @@ theorem encodeNamedBoolean_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os
       [.ptr b o1, .ptr b o2, .ptr bN oN, .int .i32 bVal])
     hInit hdbg hlg hdisj proto_AMF_EncodeNamedBoolean ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hfns ▸ fn_AMF_EncodeNamedBoolean) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeNamedBoolean) hd (hfns ▸ fn_AMF_EncodeNamedBoolean) hco
     (pushCallParams_ptr3_i32_exists (Or.inr ⟨b, o1, rfl⟩) (Or.inr ⟨b, o2, rfl⟩) (Or.inr ⟨bN, oN, rfl⟩))
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hblkOut2, hne2, hpush1⟩ := pushCallParams_ptr_step_rw (el := .int .i8) (Or.inr ⟨b, o1, rfl⟩) hpush
@@ -1918,7 +1918,7 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
       [.ptr b o1, .ptr b o2, .ptr bN oN, .int .u64 bits])
     hInit hdbg hlg hdisj proto_AMF_EncodeNamedNumber ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hfns ▸ fn_AMF_EncodeNamedNumber) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeNamedNumber) hd (hfns ▸ fn_AMF_EncodeNamedNumber) hco
     (pushCallParams_ptr3_f64_exists (Or.inr ⟨b, o1, rfl⟩) (Or.inr ⟨b, o2, rfl⟩) (Or.inr ⟨bN, oN, rfl⟩))
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hblkOut2, hne2, hpush1⟩ := pushCallParams_ptr_step_rw (el := .int .i8) (Or.inr ⟨b, o1, rfl⟩) hpush
@@ -2121,7 +2121,7 @@ theorem encodeNamedString_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
       [.ptr b o1, .ptr b o2, .ptr bN oN, strValue])
     hInit hdbg hlg hdisj proto_AMF_EncodeNamedString ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hfns ▸ fn_AMF_EncodeNamedString) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeNamedString) hd (hfns ▸ fn_AMF_EncodeNamedString) hco
     (pushCallParams_ptr4_exists (Or.inr ⟨b, o1, rfl⟩) (Or.inr ⟨b, o2, rfl⟩) (Or.inr ⟨bN, oN, rfl⟩) hvVal)
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hblkOut2, hne2, hpush1⟩ := pushCallParams_ptr_step_rw (el := .int .i8) (Or.inr ⟨b, o1, rfl⟩) hpush

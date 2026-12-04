@@ -1380,7 +1380,7 @@ theorem decodeNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSS
   refine amf_empty_bridge hInit hdbg hlg (fun _ h => False.elim h)
     proto_AMF_DecodeNumber ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hInit.2.2.1 ▸ fn_AMF_DecodeNumber) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_DecodeNumber) hd (hInit.2.2.1 ▸ fn_AMF_DecodeNumber) hco
     (pushCallParams_ptr_exists (Or.inr ⟨bd, od, rfl⟩)) fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bData, m2, hbData, hnb2, hrdData, hne2, hpush'⟩ :=
     pushCallParams_ptr_step (el := .const_ (.int .i8)) (Or.inr ⟨bd, od, rfl⟩) hpush
@@ -2008,7 +2008,7 @@ theorem encodeInt24_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSSt
       [output, outend, .int .i32 nVal])
     hInit hdbg hlg hdisj proto_AMF_EncodeInt24 ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hInit.2.2.1 ▸ fn_AMF_EncodeInt24) hco (pushCallParams_ptr2_i32_exists hvOut hvEnd)
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeInt24) hd (hInit.2.2.1 ▸ fn_AMF_EncodeInt24) hco (pushCallParams_ptr2_i32_exists hvOut hvEnd)
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hne2, hpush1⟩ := pushCallParams_ptr_step (el := .int .i8) hvOut hpush
   obtain ⟨bEnd, m3, hbEnd, hnb3, hrdEnd, hne3, hpush2⟩ := pushCallParams_ptr_step (el := .int .i8) hvEnd hpush1
@@ -2479,7 +2479,7 @@ theorem wpt_call_EncodeBoolean {prog : Prog} {env : Env} {m0 : Mem} {os0 : OSSta
   have hgenv := hInit.2.1
   have hstat := hInit.2.2.2.2.1
   have hno := hInit.2.2.2.2.2.2.1
-  refine wpt_call_internal hd (hInit.2.2.1 ▸ fn_AMF_EncodeBoolean) hco (pushCallParams_ptr2_i32_exists hvOut hvEnd)
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeBoolean) hd (hInit.2.2.1 ▸ fn_AMF_EncodeBoolean) hco (pushCallParams_ptr2_i32_exists hvOut hvEnd)
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hblkOut2, hne2, hpush1⟩ := pushCallParams_ptr_step_rw (el := .int .i8) hvOut hpush
   obtain ⟨bEnd, m3, hbEnd, hnb3, hrdEnd, hne3, hpush2⟩ := pushCallParams_ptr_step (el := .int .i8) hvEnd hpush1
@@ -2767,7 +2767,7 @@ theorem wpt_call_EncodeNumber {prog : Prog} {env : Env} {m0 : Mem} {os0 : OSStat
   have hgenv := hInit.2.1
   have hstat := hInit.2.2.2.2.1
   have hno := hInit.2.2.2.2.2.2.1
-  refine wpt_call_internal hd (hInit.2.2.1 ▸ fn_AMF_EncodeNumber) hco (pushCallParams_ptr2_f64_exists hvOut hvEnd)
+  refine wpt_call_internal (fn := amfTU_fn_AMF_EncodeNumber) hd (hInit.2.2.1 ▸ fn_AMF_EncodeNumber) hco (pushCallParams_ptr2_f64_exists hvOut hvEnd)
     fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bOut, m2, hbOut, hnb2, hrdOut, hblkOut2, hne2, hpush1⟩ := pushCallParams_ptr_step_rw (el := .int .i8) hvOut hpush
   obtain ⟨bEnd, m3, hbEnd, hnb3, hrdEnd, hne3, hpush2⟩ := pushCallParams_ptr_step (el := .int .i8) hvEnd hpush1
@@ -3685,7 +3685,7 @@ theorem decodeString_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os : OSS
       [.ptr bd od, .ptr bbv obv])
     hInit hdbg hlg hdisj proto_AMF_DecodeString ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hInit.2.2.1 ▸ fn_AMF_DecodeString) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_DecodeString) hd (hInit.2.2.1 ▸ fn_AMF_DecodeString) hco
     (pushCallParams_ptr2_exists (Or.inr ⟨bd, od, rfl⟩) (Or.inr ⟨bbv, obv, rfl⟩)) fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bData, m2, hbData, hnb2, hrdData, hne2, hpush1⟩ := pushCallParams_ptr_step (el := .const_ (.int .i8)) (Or.inr ⟨bd, od, rfl⟩) hpush
   obtain ⟨bBv, m3, hbBv, hnb3, hrdBv, hne3, hpush2⟩ := pushCallParams_ptr_step (el := avalTy) (Or.inr ⟨bbv, obv, rfl⟩) hpush1
@@ -3892,7 +3892,7 @@ theorem decodeLongString_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os :
       [.ptr bd od, .ptr bbv obv])
     hInit hdbg hlg hdisj proto_AMF_DecodeLongString ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
-  refine wpt_call_internal hd (hInit.2.2.1 ▸ fn_AMF_DecodeLongString) hco
+  refine wpt_call_internal (fn := amfTU_fn_AMF_DecodeLongString) hd (hInit.2.2.1 ▸ fn_AMF_DecodeLongString) hco
     (pushCallParams_ptr2_exists (Or.inr ⟨bd, od, rfl⟩) (Or.inr ⟨bbv, obv, rfl⟩)) fun base callEnv callBlks m1 hpush => ?_
   obtain ⟨bData, m2, hbData, hnb2, hrdData, hne2, hpush1⟩ := pushCallParams_ptr_step (el := .const_ (.int .i8)) (Or.inr ⟨bd, od, rfl⟩) hpush
   obtain ⟨bBv, m3, hbBv, hnb3, hrdBv, hne3, hpush2⟩ := pushCallParams_ptr_step (el := avalTy) (Or.inr ⟨bbv, obv, rfl⟩) hpush1
