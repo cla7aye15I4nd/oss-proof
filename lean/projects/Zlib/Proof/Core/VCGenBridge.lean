@@ -859,8 +859,8 @@ private theorem castVal_undef_nonvoid (m : Mem) {rt : CTy} (hnot : rt.isVoid = f
   cases hu : rt.unqual with
   | const_ _ => exact False.elim ((unqual_not_qual rt).1 _ hu)
   | typedef _ _ => exact False.elim ((unqual_not_qual rt).2 _ _ hu)
-  | flt fk => cases fk <;> simp [CTy.isVoid, hu, CTy.intKind?, CTy.unqual] at hnot ⊢
-  | _ => simp [CTy.isVoid, hu, CTy.intKind?, CTy.unqual] at hnot ⊢
+  | flt fk => cases fk <;> rfl
+  | _ => simp [CTy.isVoid, hu, CTy.intKind?, CTy.unqual] at hnot ⊢ <;> rfl
 
 private theorem stepDet_ret_stop_undef (prog : Prog) (cfg : PointerConfig)
     (rt : CTy) (m : Mem) (os : OSState) (hnot : rt.isVoid = false) :
