@@ -1,5 +1,4 @@
-import Nghttp2.Code.lib.«nghttp2_helper.c»
-import Nghttp2.Code.lib.«nghttp2_http.c»
+import Nghttp2
 
 namespace Nghttp2.Proof
 
@@ -17,6 +16,7 @@ private def tablesAreSeparate (units : List TU) : Bool :=
   | some (a, b) => a != b
   | none => false
 
+#guard tablesAreSeparate Nghttp2.contractedFiles
 #guard tablesAreSeparate [helperTU, httpTU]
 #guard tablesAreSeparate [httpTU, helperTU]
 
