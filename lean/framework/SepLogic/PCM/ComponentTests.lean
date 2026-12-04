@@ -1110,7 +1110,7 @@ private theorem thread_call_add1_safeDRF {bS bP : BlockId} {bmS bmP : BlockMeta}
           (.blockEnd [("x", bx, .int .u32)] [bx] (.callFrame (copyEnv bS bP) [] (.int .u32) fnAdd1.body
             [.assignRhsF .eq bP 0 (.int .u32)] .discard (.stop .void)))) =
         AccessFootprint.union (.freeBlock bx) .empty := by
-      simp [stepFootprint, returnFreeBlks, freeList, AccessFootprint.unionList]
+      rfl
     refine ⟨by
         dsimp only [ThreadControl.resume]; rw [hfpRet]
         exact Heaplet.coversFootprint_op_left hcX_SP
