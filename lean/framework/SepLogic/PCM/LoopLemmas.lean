@@ -54,7 +54,7 @@ theorem evalPtrAdd_elem_le {m : Mem} {b o i sz : Nat} {el : CTy}
     cases cfg.allowAddZeroAny
     · simp only [Bool.false_eq_true, ↓reduceIte, hblk, int64_ofInt_nat_toInt hoLt, hmaxSz,
         Int.zero_mul, Int.add_zero]
-      simp [hle]
+      simp [hle, PtrOrigin.covers]
     · simp
   · have hne : ((i : Int) == 0) = false := by simp [BEq.beq]; omega
     simp only [hne, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hblk,
@@ -64,7 +64,7 @@ theorem evalPtrAdd_elem_le {m : Mem} {b o i sz : Nat} {el : CTy}
     have hcond : (decide ((0 : Int) ≤ ((o + i * sz : Nat) : Int)) &&
         decide (((o + i * sz : Nat) : Int) ≤ (blk.size : Int))) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
-    simp only [bind, Option.bind, hcast, hcond, guard_true]; rfl
+    simp only [bind, Option.bind, hcast, hcond]; rfl
 
 /-- `p++` / `++p` on a pointer `StackSlot` holding `.ptr b (Int64.ofInt o)`, elements of size
 `sz`, `o + sz` within the live block. -/
@@ -146,7 +146,7 @@ theorem WP.ptr_sub_elem {n : Nat} {b o c sz : Nat} {t1 t2 el : CTy}
     simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
   simp only [h1, ht2, Bool.true_or, Bool.and_self, ↓reduceIte, ht1, BEq.beq, decide_true,
     guard_true, hblk, hi1, hi2, hmax, hdiff, hmodI, hdivI, IntKind.signed, hrange, bind,
-    Option.bind, hcond, Option.map_some]
+    Option.bind, hcond]
   rfl
 
 /-- The lvalue `p[i]` of a pointer to elements of size `sz` into a live block, `i` within it. -/
@@ -170,7 +170,7 @@ theorem WP.index_lval_elem {n : Nat} {b o i sz : Nat}
   have hadd := evalPtrAdd_elem_le (prog := prog) (cfg := cfg) hszEl hsz0 hlive
   refine WP.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, valAsInt?, hidx, hadd, readPlace, bind, Option.bind, pure]
+  simp only [hpty, valAsInt?, hidx, hadd, readSelection_lval_of_covers (parent := none) rfl, bind, Option.bind, pure]
 
 end
 
