@@ -209,11 +209,9 @@ theorem castVal_bool {m : Mem} {ty : CTy} {v cv : Val} (hu : ty.unqual = .bool)
     (h : castVal m ty v = some cv) : ∃ c : BitVec 8, cv = .int .u8 c ∧ c.toNat ≤ 1 := by
   unfold castVal at h
   rw [hu] at h
-  cases v <;> simp [CTy.unqual, CTy.isVoid, CTy.intKind?] at h <;> subst h
-  · rename_i _ bv
-    refine ⟨_, rfl, ?_⟩
-    split <;> decide
-  all_goals exact ⟨_, rfl, by first | decide | (split <;> decide)⟩
+  change (isTruthy v).map _ = some cv at h
+  obtain ⟨truth, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  cases truth <;> exact ⟨_, rfl, by decide⟩
 
 /-- A conversion to `_Bool` does not look at memory. -/
 theorem castVal_bool_mem {m m' : Mem} {ty : CTy} {v : Val} (hu : ty.unqual = .bool) :

@@ -1002,10 +1002,12 @@ theorem PoolMemSim.castVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop
           · subst hc; rfl
         | _ => simp [hu] at hc
       | bool =>
-        cases v with
-        | f32 _ | f64 _ | int _ _ | null | ptr _ _ | fnPtr _ =>
-          simp only [hu, Option.some.injEq] at hc ⊢; subst hc; rfl
-        | _ => simp [hu] at hc
+        simp only [hu] at hc ⊢
+        change (isTruthy v).map _ = some cv at hc
+        obtain ⟨truth, ht, rfl⟩ := Option.map_eq_some_iff.mp hc
+        change (isTruthy (mapVal π v)).map _ = _
+        rw [isTruthy_mapVal, ht]
+        rfl
       | flt fk =>
         cases fk <;> cases v <;> simp only [hu, mapVal, floatBits?, Option.map_some, Option.some.injEq] at hc ⊢ <;>
           try (cases hc; done)
@@ -1053,7 +1055,9 @@ theorem castVal_valIn {m : Mem} {P : BlockId → Prop} {ty : CTy} {v cv : Val}
         | _ => cases hc
       | bool =>
         simp only [hu] at hc
-        cases v <;> (try cases hc) <;> trivial
+        change (isTruthy v).map _ = some cv at hc
+        obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hc
+        trivial
       | flt fk =>
         simp only [hu] at hc
         cases fk <;> cases v <;> (try cases hc) <;> trivial
@@ -1301,15 +1305,6 @@ theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Pro
   have hbyteIn_int : ∀ (k : IntKind) (bv : BitVec k.bits) mb, mb ∈ Mem.encodeInt k bv →
       ByteIn (· < ms.nextBlock) mb := fun k bv mb hm => by
     simp only [Mem.encodeInt, List.mem_map] at hm; obtain ⟨_, _, rfl⟩ := hm; trivial
-  have hbyteIn_null : ∀ mb, mb ∈ Mem.encodeNull → ByteIn (· < ms.nextBlock) mb := fun mb hm => by
-    simp [Mem.encodeNull] at hm; subst hm; trivial
-  have hbyteIn_fn : ∀ s mb, mb ∈ Mem.encodeFnPtr s → ByteIn (· < ms.nextBlock) mb := fun s mb hm => by
-    simp only [Mem.encodeFnPtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
-    by_cases hi : i < 8 <;> simp [hi, ByteIn]
-  have hbyteIn_ptr : ∀ pb poff, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff →
-      ByteIn (· < ms.nextBlock) mb := fun pb poff hpb mb hm => by
-    simp only [Mem.encodePtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
-    by_cases hi : i < 8 <;> simp [hi, ByteIn, hpb]
   unfold Sem.writeVal at hw ⊢
   rw [opt_guard_bind_eq_some] at hw; obtain ⟨hnc, hw⟩ := hw
   rw [opt_bind_eq_some] at hw; obtain ⟨blk, hb, hw⟩ := hw
@@ -1326,46 +1321,13 @@ theorem PoolMemSim.writeVal {N : Nat} {π : BlockPerm} {hidden : BlockId → Pro
     obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_int k _) hw
     rw [encodeInt_mapByte] at hwr'
     exact ⟨hge, mr', hwr', hrest⟩
-  | ptr _ =>
+  | ptr | fnPtr =>
     simp only [hu] at hw ⊢
     rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
+    rw [opt_bind_eq_some] at hw; obtain ⟨bs, hbs, hw⟩ := hw
     have hal' : Mem.isAligned rblk off 8 = true := by rw [hrel.isAligned_eq]; exact hal
-    rw [opt_guard_true hal', opt_bind_some]
-    cases v with
-    | null =>
-      obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes hbyteIn_null hw
-      exact ⟨hge, mr', hwr', hrest⟩
-    | ptr pb poff =>
-      obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_ptr pb poff hvIn) hw
-      rw [encodePtr_mapByte] at hwr'
-      exact ⟨hge, mr', hwr', hrest⟩
-    | int _ bv =>
-      by_cases hz : (bv.toNat == 0) = true
-      · simp only [hz, ↓reduceIte, mapVal] at hw ⊢
-        obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes hbyteIn_null hw
-        exact ⟨hge, mr', hwr', hrest⟩
-      · simp [hz] at hw
-    | _ => simp at hw
-  | fnPtr _ _ _ =>
-    simp only [hu] at hw ⊢
-    rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
-    have hal' : Mem.isAligned rblk off 8 = true := by rw [hrel.isAligned_eq]; exact hal
-    rw [opt_guard_true hal', opt_bind_some]
-    cases v with
-    | null =>
-      obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes hbyteIn_null hw
-      exact ⟨hge, mr', hwr', hrest⟩
-    | fnPtr s =>
-      obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes (hbyteIn_fn s) hw
-      rw [encodeFnPtr_mapByte] at hwr'
-      exact ⟨hge, mr', hwr', hrest⟩
-    | int _ bv =>
-      by_cases hz : (bv.toNat == 0) = true
-      · simp only [hz, ↓reduceIte, mapVal] at hw ⊢
-        obtain ⟨hge, mr', hwr', hrest⟩ := hsim.writeBytes hbyteIn_null hw
-        exact ⟨hge, mr', hwr', hrest⟩
-      · simp [hz] at hw
-    | _ => simp at hw
+    rw [opt_guard_true hal', opt_bind_some, pointerValueBytes_mapVal, hbs, Option.map_some, opt_bind_some]
+    exact hsim.writeBytes (pointerValueBytes_in hvIn hbs) hw
   | vaList =>
     simp only [hu] at hw ⊢
     cases v with
@@ -1903,15 +1865,6 @@ private theorem PoolMemSim.encodeResBytes {N : Nat} {π : BlockPerm} {hidden : B
   have hbyteIn_int : ∀ (k : IntKind) (bv : BitVec k.bits) mb, mb ∈ Mem.encodeInt k bv →
       ByteIn (· < ms.nextBlock) mb := fun k bv mb hm => by
     simp only [Mem.encodeInt, List.mem_map] at hm; obtain ⟨_, _, rfl⟩ := hm; trivial
-  have hbyteIn_null : ∀ mb, mb ∈ Mem.encodeNull → ByteIn (· < ms.nextBlock) mb := fun mb hm => by
-    simp [Mem.encodeNull] at hm; subst hm; trivial
-  have hbyteIn_fn : ∀ s mb, mb ∈ Mem.encodeFnPtr s → ByteIn (· < ms.nextBlock) mb := fun s mb hm => by
-    simp only [Mem.encodeFnPtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
-    by_cases hi : i < 8 <;> simp [hi, ByteIn]
-  have hbyteIn_ptr : ∀ pb poff, pb < ms.nextBlock → ∀ mb, mb ∈ Mem.encodePtr pb poff →
-      ByteIn (· < ms.nextBlock) mb := fun pb poff hpb mb hm => by
-    simp only [Mem.encodePtr, List.mem_map] at hm; obtain ⟨i, _, rfl⟩ := hm
-    by_cases hi : i < 8 <;> simp [hi, ByteIn, hpb]
   unfold Sem.encodeResBytes at he ⊢
   cases hrv with
   | lval _ _ _ => cases he
@@ -1935,23 +1888,10 @@ private theorem PoolMemSim.encodeResBytes {N : Nat} {π : BlockPerm} {hidden : B
       rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
       rw [hk, opt_bind_some, hsim.castVal hc, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
       exact hfinish _ (bytesRef_eq_map π (encodeInt_mapByte ..)) (hbyteIn_int k _)
-    | ptr _ =>
+    | ptr | fnPtr =>
       simp only [hu] at hbs ⊢
-      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
-      have hcvIn := castVal_valIn hrvIn hc
-      rw [hsim.castVal hc, opt_bind_some]
-      cases cv with
-      | null => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeNull_mapByte ..)) hbyteIn_null
-      | ptr pb po => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodePtr_mapByte ..)) (hbyteIn_ptr pb po hcvIn)
-      | _ => cases hbs
-    | fnPtr _ _ _ =>
-      simp only [hu] at hbs ⊢
-      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
-      rw [hsim.castVal hc, opt_bind_some]
-      cases cv with
-      | null => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeNull_mapByte ..)) hbyteIn_null
-      | fnPtr s => cases hbs; exact hfinish _ (bytesRef_eq_map π (encodeFnPtr_mapByte ..)) (hbyteIn_fn s)
-      | _ => cases hbs
+      rw [pointerValueBytes_mapVal, hbs, Option.map_some]
+      exact hfinish _ (bytesRef_eq_map π rfl) (pointerValueBytes_in hrvIn hbs)
     | bool =>
       simp only [hu] at hbs ⊢
       rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
@@ -3460,36 +3400,16 @@ theorem PoolMemSim.writeVal_rev_fresh {N : Nat} {π : BlockPerm} {hidden : Block
       have hal' : Mem.isAligned sblk off k.align = true := by rw [← hrel.isAligned_eq]; exact hal
       rw [hk, opt_bind_some, opt_guard_true hal', opt_bind_some, hv, opt_bind_some]
       exact hms_wb _ (by rw [encodeInt_mapByte, hwr]; rfl)
-    | ptr _ =>
+    | ptr | fnPtr =>
       simp only [hu] at hwr ⊢
       rw [opt_guard_bind_eq_some] at hwr; obtain ⟨hal, hwr⟩ := hwr
       have hal' : Mem.isAligned sblk off 8 = true := by rw [← hrel.isAligned_eq]; exact hal
       rw [opt_guard_true hal', opt_bind_some]
-      cases v with
-      | null => simp only [mapVal] at hwr; exact hms_wb Mem.encodeNull (by rw [encodeNull_mapByte, hwr]; rfl)
-      | ptr pb poff => simp only [mapVal] at hwr; exact hms_wb (Mem.encodePtr pb poff) (by rw [encodePtr_mapByte, hwr]; rfl)
-      | int _ bv =>
-        simp only [mapVal] at hwr
-        by_cases hz : (bv.toNat == 0) = true
-        · simp only [hz, ↓reduceIte] at hwr ⊢
-          exact hms_wb Mem.encodeNull (by rw [encodeNull_mapByte, hwr]; rfl)
-        · simp [hz] at hwr
-      | _ => simp [mapVal] at hwr
-    | fnPtr _ _ _ =>
-      simp only [hu] at hwr ⊢
-      rw [opt_guard_bind_eq_some] at hwr; obtain ⟨hal, hwr⟩ := hwr
-      have hal' : Mem.isAligned sblk off 8 = true := by rw [← hrel.isAligned_eq]; exact hal
-      rw [opt_guard_true hal', opt_bind_some]
-      cases v with
-      | null => simp only [mapVal] at hwr; exact hms_wb Mem.encodeNull (by rw [encodeNull_mapByte, hwr]; rfl)
-      | fnPtr s => simp only [mapVal] at hwr; exact hms_wb (Mem.encodeFnPtr s) (by rw [encodeFnPtr_mapByte, hwr]; rfl)
-      | int _ bv =>
-        simp only [mapVal] at hwr
-        by_cases hz : (bv.toNat == 0) = true
-        · simp only [hz, ↓reduceIte] at hwr ⊢
-          exact hms_wb Mem.encodeNull (by rw [encodeNull_mapByte, hwr]; rfl)
-        · simp [hz] at hwr
-      | _ => simp [mapVal] at hwr
+      rw [pointerValueBytes_mapVal, opt_bind_eq_some] at hwr
+      obtain ⟨_, hsome, hwr⟩ := hwr
+      obtain ⟨bs, hbs, rfl⟩ := Option.map_eq_some_iff.mp hsome
+      rw [hbs, opt_bind_some]
+      exact hms_wb bs (by rw [hwr]; rfl)
     | vaList =>
       simp only [hu] at hwr ⊢
       cases v with

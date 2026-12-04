@@ -538,38 +538,15 @@ theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} 
           cases hvi : valAsInt? v with
           | none => simp [hvi] at h
           | some p => simp only [hvi] at h; exact ⟨_, h⟩
-      | ptr _ =>
+      | ptr | fnPtr =>
         simp only [hty] at h
         cases ha : Mem.isAligned blk off 8 with
-        | false =>
-          rw [ha] at h
-          cases h
+        | false => rw [ha] at h; cases h
         | true =>
           simp only [ha, guard_true] at h
-          cases v with
-          | null => exact ⟨_, h⟩
-          | ptr pb poff => exact ⟨_, h⟩
-          | int _ bv =>
-            by_cases hz : bv.toNat == 0
-            · simp only [hz, ↓reduceIte] at h; exact ⟨_, h⟩
-            · simp [hz] at h
-          | _ => cases h
-      | fnPtr _ _ _ =>
-        simp only [hty] at h
-        cases ha : Mem.isAligned blk off 8 with
-        | false =>
-          rw [ha] at h
-          cases h
-        | true =>
-          simp only [ha, guard_true] at h
-          cases v with
-          | null => exact ⟨_, h⟩
-          | fnPtr s => exact ⟨_, h⟩
-          | int _ bv =>
-            by_cases hz : bv.toNat == 0
-            · simp only [hz, ↓reduceIte] at h; exact ⟨_, h⟩
-            · simp [hz] at h
-          | _ => cases h
+          split at h
+          · cases h
+          · exact ⟨_, h⟩
       | vaList =>
         simp only [hty] at h
         cases v with

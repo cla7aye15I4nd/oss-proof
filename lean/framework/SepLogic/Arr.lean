@@ -61,21 +61,15 @@ theorem writeVal_writeBytes_len {m m' : Mem} {b : BlockId} {off : Int64} {ty : C
     obtain ⟨_, _, blk, _, _, rfl, _, _, ⟨kk, iv⟩, _, hw⟩ := h
     exact ⟨_, encodeInt_length _ _, hw⟩
   · simp only [hu, bind, Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, blk, _, _, _, hw⟩ := h
-    cases v <;> simp at hw
-    · obtain ⟨_, hw⟩ := hw; exact ⟨_, encodeNull_length, hw⟩
-    · exact ⟨_, encodePtr_length _ _, hw⟩
-    · exact ⟨_, encodeNull_length, hw⟩
+    obtain ⟨_, _, _, _, _, _, bs, hbs, hw⟩ := h
+    exact ⟨bs, pointerValueBytes_length hbs, hw⟩
   · rename_i t u
     simp only [hu, CTy.intKind?, CTy.unqual, bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨_, _, blk, _, _, rfl, _, _, ⟨kk, iv⟩, _, hw⟩ := h
     exact ⟨_, encodeInt_length _ _, hw⟩
   · simp only [hu, bind, Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, blk, _, _, _, hw⟩ := h
-    cases v <;> simp at hw
-    · obtain ⟨_, hw⟩ := hw; exact ⟨_, encodeNull_length, hw⟩
-    · exact ⟨_, encodeNull_length, hw⟩
-    · exact ⟨_, encodeFnPtr_length _, hw⟩
+    obtain ⟨_, _, _, _, _, _, bs, hbs, hw⟩ := h
+    exact ⟨bs, pointerValueBytes_length hbs, hw⟩
 
 
 /-! ## The array atom -/

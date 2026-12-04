@@ -402,12 +402,7 @@ def vcPureCast? (target : CTy) (v : Val) : Option Val :=
     | .fnPtr _ _ _, .fnPtr s => some (.fnPtr s)
     | .fnPtr _ _ _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .vaList, .vaList true => some (.vaList true)
-    | .bool, .int _ bv => some (.int .u8 (if bv.toNat == 0 then 0 else 1))
-    | .bool, .null => some (.int .u8 0)
-    | .bool, .ptr _ _ => some (.int .u8 1)
-    | .bool, .fnPtr _ => some (.int .u8 1)
-    | .bool, .f32 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
-    | .bool, .f64 b => some (.int .u8 (if b <<< 1 == 0 then 0 else 1))
+    | .bool, v => (isTruthy v).map fun truth => .int .u8 (if truth then 1 else 0)
     | .flt .f32, v => (floatBits? .f32 v).map fun b => .f32 (BitVec.ofNat 32 b)
     | .flt .f64, v => (floatBits? .f64 v).map fun b => .f64 (BitVec.ofNat 64 b)
     | _, _ => none

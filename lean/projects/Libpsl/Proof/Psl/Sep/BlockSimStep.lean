@@ -182,31 +182,15 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
               | none => rw [hv] at hw; cases hw
               | some p => rw [hv] at hw; exact hwb _ hw
             · simp [hal, failure] at hw
-        | ptr _ =>
+        | ptr | fnPtr =>
           simp only [hu] at hw ⊢
           by_cases hal : Mem.isAligned blk off 8 = true
           · simp only [hal, ↓reduceIte] at hw ⊢
-            cases v with
-            | null => exact hwb _ hw
-            | ptr pb poff => exact hwb _ hw
-            | int _ bv =>
-              by_cases hz : (bv.toNat == 0) = true
-              · simp only [hz, ↓reduceIte] at hw ⊢; exact hwb _ hw
-              · simp [hz] at hw
-            | _ => cases hw
-          · simp [hal, failure] at hw
-        | fnPtr _ _ _ =>
-          simp only [hu] at hw ⊢
-          by_cases hal : Mem.isAligned blk off 8 = true
-          · simp only [hal, ↓reduceIte] at hw ⊢
-            cases v with
-            | null => exact hwb _ hw
-            | fnPtr s => exact hwb _ hw
-            | int _ bv =>
-              by_cases hz : (bv.toNat == 0) = true
-              · simp only [hz, ↓reduceIte] at hw ⊢; exact hwb _ hw
-              · simp [hz] at hw
-            | _ => cases hw
+            split at hw
+            · cases hw
+            · rename_i bs hbs
+              rw [hbs]
+              exact hwb bs hw
           · simp [hal, failure] at hw
         | vaList =>
           simp only [hu] at hw ⊢

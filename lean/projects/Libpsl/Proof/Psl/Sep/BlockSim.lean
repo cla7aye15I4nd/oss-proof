@@ -820,6 +820,18 @@ theorem decodePtr_mapByte (π : BlockPerm) (bs : List MemByte) :
 @[simp] theorem encodeFnPtr_mapByte (π : BlockPerm) (s : String) :
     (Mem.encodeFnPtr s).map (mapByte π) = Mem.encodeFnPtr s := rfl
 
+theorem pointerValueBytes_mapVal (π : BlockPerm) (ty : CTy) (v : Val) :
+    pointerValueBytes ty (mapVal π v) = (pointerValueBytes ty v).map (List.map (mapByte π)) := by
+  cases ty <;> cases v <;> simp [pointerValueBytes, mapVal] <;> split <;> rfl
+
+theorem pointerValueBytes_in {P : BlockId → Prop} {ty : CTy} {v : Val} {bs : List MemByte}
+    (hv : ValIn P v) (h : pointerValueBytes ty v = some bs) : ∀ mb ∈ bs, ByteIn P mb := by
+  unfold pointerValueBytes at h
+  split at h <;> (try split at h) <;> cases h <;> intro mb hm
+  all_goals
+    simp [Mem.encodeNull, Mem.encodePtr, Mem.encodeFnPtr] at hm
+    first | (subst mb; trivial) | (obtain ⟨i, _, rfl⟩ := hm; split <;> first | exact hv | trivial)
+
 theorem conflicts_mapModSet (π : BlockPerm) (ms : ModSet) (b : BlockId) (o : Int64) (n : Nat) :
     (mapModSet π ms).conflicts (π b) o n = ms.conflicts b o n := by
   induction ms with
@@ -907,10 +919,12 @@ theorem MemSim.castVal {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem
           · subst hc; rfl
         | _ => simp [hu] at hc
       | bool =>
-        cases v with
-        | f32 _ | f64 _ | int _ _ | null | ptr _ _ | fnPtr _ =>
-          simp only [hu, Option.some.injEq] at hc ⊢; subst hc; rfl
-        | _ => simp [hu] at hc
+        simp only [hu] at hc ⊢
+        change (isTruthy v).map _ = some cv at hc
+        obtain ⟨truth, ht, rfl⟩ := Option.map_eq_some_iff.mp hc
+        change (isTruthy (mapVal π v)).map _ = _
+        rw [isTruthy_mapVal, ht]
+        rfl
       | flt fk =>
         cases fk <;> cases v <;> simp only [hu, mapVal, floatBits?, Option.map_some, Option.some.injEq] at hc ⊢ <;>
           try (cases hc; done)
@@ -1127,46 +1141,13 @@ theorem MemSim.writeVal {π : BlockPerm} {hidden : BlockId → Prop} {ms ms' mr 
     obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
     rw [encodeInt_mapByte] at hwr'
     exact ⟨mr', hwr', hrest⟩
-  | ptr _ =>
+  | ptr | fnPtr =>
     simp only [hu] at hw ⊢
     rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
+    rw [opt_bind_eq_some] at hw; obtain ⟨bs, hbs, hw⟩ := hw
     have hal' : Mem.isAligned (mapBlock π blk) off 8 = true := hal
-    rw [opt_guard_true hal', opt_bind_some]
-    cases v with
-    | null =>
-      obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
-      exact ⟨mr', hwr', hrest⟩
-    | ptr pb poff =>
-      obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
-      rw [encodePtr_mapByte] at hwr'
-      exact ⟨mr', hwr', hrest⟩
-    | int _ bv =>
-      by_cases hz : (bv.toNat == 0) = true
-      · simp only [hz, ↓reduceIte, mapVal] at hw ⊢
-        obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
-        exact ⟨mr', hwr', hrest⟩
-      · simp [hz] at hw
-    | _ => simp at hw
-  | fnPtr _ _ _ =>
-    simp only [hu] at hw ⊢
-    rw [opt_guard_bind_eq_some] at hw; obtain ⟨hal, hw⟩ := hw
-    have hal' : Mem.isAligned (mapBlock π blk) off 8 = true := hal
-    rw [opt_guard_true hal', opt_bind_some]
-    cases v with
-    | null =>
-      obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
-      exact ⟨mr', hwr', hrest⟩
-    | fnPtr s =>
-      obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
-      rw [encodeFnPtr_mapByte] at hwr'
-      exact ⟨mr', hwr', hrest⟩
-    | int _ bv =>
-      by_cases hz : (bv.toNat == 0) = true
-      · simp only [hz, ↓reduceIte, mapVal] at hw ⊢
-        obtain ⟨mr', hwr', hrest⟩ := hsim.writeBytes hw
-        exact ⟨mr', hwr', hrest⟩
-      · simp [hz] at hw
-    | _ => simp at hw
+    rw [opt_guard_true hal', opt_bind_some, pointerValueBytes_mapVal, hbs, Option.map_some, opt_bind_some]
+    exact hsim.writeBytes hw
   | vaList =>
     simp only [hu] at hw ⊢
     cases v with
@@ -1568,22 +1549,10 @@ private theorem MemSim.encodeResBytes {π : BlockPerm} {hidden : BlockId → Pro
       rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
       rw [hk, opt_bind_some, hsim.castVal hc, opt_bind_some, valAsInt?_mapVal, hv, opt_bind_some]
       exact congrArg Option.some (Eq.symm (encodeInt_mapByte ..))
-    | ptr _ =>
+    | ptr | fnPtr =>
       simp only [hu] at hbs ⊢
-      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
-      rw [hsim.castVal hc, opt_bind_some]
-      cases cv with
-      | null => cases hbs; rfl
-      | ptr pb po => cases hbs; exact congrArg Option.some (Eq.symm (encodePtr_mapByte ..))
-      | _ => cases hbs
-    | fnPtr _ _ _ =>
-      simp only [hu] at hbs ⊢
-      rw [opt_bind_eq_some] at hbs; obtain ⟨cv, hc, hbs⟩ := hbs
-      rw [hsim.castVal hc, opt_bind_some]
-      cases cv with
-      | null => cases hbs; rfl
-      | fnPtr s => cases hbs; exact congrArg Option.some (Eq.symm (encodeFnPtr_mapByte ..))
-      | _ => cases hbs
+      rw [pointerValueBytes_mapVal, hbs]
+      rfl
     | bool =>
       simp only [hu] at hbs ⊢
       rw [opt_bind_eq_some] at hbs; obtain ⟨⟨_, iv⟩, hv, hbs⟩ := hbs; cases hbs
