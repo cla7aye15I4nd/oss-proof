@@ -54,6 +54,7 @@ pull request is named.
 | M11 | Aggregate initialisers are not checked against the member's bounds; nested unary minus prints as `--x`. | `C99/Semantics.lean`, `C99/EmitC.lean` | #33, #19 |
 | M12 | Not modelled, and not listed in `docs/SAFETY.md`: stack depth, writes to `const` locals through a cast, alignment of struct copies, `write` returning 0. *(read)* | `C99/Semantics.lean`, `Machine/Libc.lean` | none |
 | M13 | The model budget is 2,914 of 3,000 lines; the changes above do not fit without raising it or sharing code. | `maxModelLoc` in `C99/Tool.lean` | #36, #44, #45 |
+| M14 | A zero-length `memcpy`, `memmove`, `memset` or `memcmp` with a null pointer is undefined in the model, while `docs/SAFETY.md` §4 leaves such calls unpatched and `OptReadable` / `OptWritable` admit `NULL` with length 0: the only rules for these functions take pointers into live blocks. *(read)* | `memcpy_ok`, `memmove_ok`, `memset_ok`, `memcmp_ok` and `ExtStep` in `Machine/Libc.lean` | none (#24 documents it) |
 
 ## 4. Upstream patches
 
@@ -61,7 +62,7 @@ pull request is named.
 | --- | --- | --- |
 | P1 | No document lists the 226 patch items or gives each its category (A–F of `docs/SAFETY.md` §4). The only justification is the commit message inside the patch. | `patches/*.patch` |
 | P2 | Two items appear to make the code less safe. libssh2 16/25 clears `SSH2_STATE_NEWKEYS` before the old cipher contexts are destroyed, so a failure during re-keying leaves the transport in unencrypted mode. openssl 47/48 adds an early return on pointer equality to the `set0` setters, which may drop the reference a caller passed. *(read; the second not confirmed)* | `patches/libssh2.patch`, `patches/openssl.patch` |
-| P3 | 107 items say "confirmed by ASan/UBSan/LSan"; the repository holds no reproducer for any. | `grep -c "onfirmed" patches/*.patch` |
+| P3 | 67 of the 226 items say that a sanitizer (ASan, UBSan or LSan) confirmed the defect; the repository holds no reproducer for any. | `grep -c "onfirmed" patches/*.patch` (111 lines in seven patches; 67 items when the patches are split at their `From <commit>` lines) |
 | P4 | No item records a report to its upstream. An item that is a real defect reachable from a valid call should be reported; one that is not should not be patched. | `patches/*.patch`, `docs/SAFETY.md` |
 | P5 | The trust-boundary table of `docs/SAFETY.md` §4 is not applied to items that predate it: ngtcp2 removes 25 upstream `assert`s, nghttp3 7, and many items in openssl, krb5, openldap and nghttp2 guard caller arguments, callback results or self-assignment. *(read; 55 items sampled, about a third were defects reachable from a documented-valid call)* | `patches/ngtcp2.patch`, `patches/nghttp3.patch` |
 | P6 | Items that are not memory-safety fixes: zlib 5/7 and 6/7 (`deflateBound_z`), zlib 7/7 (added so that a contract need not mention `extra_len`), zstd 7/10, openssl 32/48, and pointer-formation or alignment changes with no effect on the pinned target (openssl 7, krb5 27, zstd 2, libunistring 2). *(read)* | `patches/zlib.patch`, `patches/zstd.patch`, `patches/openssl.patch`, `patches/krb5.patch` |
@@ -71,13 +72,15 @@ pull request is named.
 
 | ID | Issue | Evidence |
 | --- | --- | --- |
-| E1 | Generic lemmas are copied between projects: `Proof/LoopFreeTerm.lean` in six projects (the framework has `SepLogic/PCM/LoopFreeTerm.lean`), `Proof/PCMHelpers.lean` in four, and 231 theorem names that occur in more than one project. | `lean/projects/*/Proof/LoopFreeTerm.lean`, `*/Proof/PCMHelpers.lean` |
+| E1 | Generic lemmas are copied between projects: `Proof/LoopFreeTerm.lean` in six projects (the framework has `SepLogic/PCM/LoopFreeTerm.lean`), `Proof/PCMHelpers.lean` in the same six, and 231 theorem names that occur in more than one project. | `lean/projects/*/Proof/LoopFreeTerm.lean`, `*/Proof/PCMHelpers.lean` |
 | E2 | Project identifiers in the framework: zlib field names in `SepLogic/SpecAudit.lean`, `idn2_free` in `SepLogic/AutoWrap.lean`, project names in comments of trusted files. The audit scans only the trusted files for each project's own token list. | `lean/framework/SepLogic/SpecAudit.lean`, `AutoWrap.lean` |
 | E3 | `Example/Proof/Basic.lean` imports `VCGen`, against the rule that Example imports only `C99.*`. | `lean/projects/Example/Proof/Basic.lean` |
 | E4 | `tools/symbol_exclusions.json` (2.5 MB, 19,555 excluded exports) is a second configuration file and a table of which functions are in scope, beside the contracts on `c_fn`. | `tools/symbol_exclusions.json`, `tools/src/symbol_audit/` |
 | E5 | A project's file list is kept three times (`lakefile.toml`, `<Name>.lean`, `codeFiles` in `Tool.lean`), and the `Makefile` names each project in `binary-<Name>`. | `lean/projects/OpenSSL/Tool.lean`, `Makefile` |
 | E6 | Three engines overlap (VCGen, the concrete `SepLogic` tactics, `SepLogic.PCM`); `PCM/Predicates.lean`, `LayoutDerive.lean`, `DRF.lean`, `Component.lean`, `SepLogic/AutoLoop.lean`, `AutoWrap.lean` and `SpecAudit.lean` are used by no project proof. *(read)* | import graph of `lean/` |
-| E7 | Comments in Lean sources narrate history ("Wave 1", "Phase 0", former module names). | `lean/projects/Zlib/Proof.lean`; `grep -rn "Wave [0-9]" lean/` |
+| E7 | Comments in Lean sources narrate history ("Wave 1", "Phase 0", former module names), and one module is named after a phase (`SepLogic/PCM/Phase2Tests.lean`). | `lean/projects/Zlib/Proof.lean`; `grep -rn "Wave [0-9]" lean/` |
+| E8 | Doc comments in Lean sources say more, or less, than the statements beside them. `lean/projects/Libpsl.lean` says the whole-archive statement "remains subject to proof" although `Libpsl.Proof.libpsl_safety` proves it; `Libpsl/Proof.lean` calls the goal "complete" with "zero unproven hypotheses" although it assumes `RuntimeContracts` (S3); the goals of Example, Curl, Krb5, Libidn2, Libssh2, OpenLDAP and OpenSSL are described as "terminates", and zlib's as "bounded termination", for `TerminatesSafely` (S1). The documents under `docs/` state these exactly; the comments need a Lean edit. | the `/-- … -/` and `/-! … -/` comments of `lean/projects/Libpsl.lean`, `lean/projects/Libpsl/Proof.lean` and `lean/projects/*/Safety.lean` |
+| E9 | `docs/NGHTTP3.md` ("What has been checked", "Scope and proof order") reports measurements that no command in the repository reproduces: the Clang AST inventory (556 pairs, 968 instances), the preprocessor-variant inventory (2,048 units, 266 pairs) and the upstream test run on a macOS build. *(read)* | `docs/NGHTTP3.md` |
 
 ## 6. Licensing and attribution
 
@@ -99,7 +102,7 @@ Each step is one change with its own gate; a later step starts when the earlier 
 2. **Say what is proved** (G5, G6, G7). A project declares whether its goal is the whole library;
    the audit and the README print "partial" otherwise, and for a whole-library goal the audit
    checks the goal against `allContracts`. Count every file a statement depends on.
-3. **Land the model corrections** (M1–M13) through their pull requests, one at a time, each with
+3. **Land the model corrections** (M1–M14) through their pull requests, one at a time, each with
    the proofs it breaks repaired; record what stays open in `docs/SAFETY.md` §3.
 4. **Review the patches** (P1–P7). Withdraw P2 first. Then classify every item against the
    trust-boundary table, keep an item only with a reproducer on the pinned build, and write the
@@ -110,4 +113,4 @@ Each step is one change with its own gate; a later step starts when the earlier 
 6. **Put the inferred theorems under a gate** (G8, S9): build the generator and its tests in
    `make framework`, regenerate from a tool, and connect a theorem to `Safe` where its
    hypotheses can be discharged.
-7. **Remove duplication** (E1–E7) and settle licensing (L1–L4).
+7. **Remove duplication** (E1–E9) and settle licensing (L1–L4).
