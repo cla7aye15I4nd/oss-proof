@@ -1901,16 +1901,14 @@ c_fn krb5_error_code kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t
           if (kret == 22)
             kret = 0;
       }
-      if (!kret) {
-        kret = k5_internalize_principal(&princ, &bp, &remain);
-        if (kret == 0) {
-          kret = kg_init_name(kcontext, princ, ((void *)0), ((void *)0), ((void *)0), 1, &ctx->here);
-          if (kret)
-            krb5_free_principal(kcontext, princ);
-        } else
-          if (kret == 22)
-            kret = 0;
-      }
+      kret = k5_internalize_principal(&princ, &bp, &remain);
+      if (kret == 0) {
+        kret = kg_init_name(kcontext, princ, ((void *)0), ((void *)0), ((void *)0), 1, &ctx->here);
+        if (kret)
+          krb5_free_principal(kcontext, princ);
+      } else
+        if (kret == 22)
+          kret = 0;
       if (!kret) {
         kret = k5_internalize_principal(&princ, &bp, &remain);
         if (kret == 0) {
@@ -1983,17 +1981,6 @@ c_fn krb5_error_code kg_ctx_internalize(krb5_context kcontext, krb5_gss_ctx_id_t
         kret = krb5_ser_unpack_int32(&ibuf, &bp, &remain);
       if (!kret && (ibuf != (39756040L) || ctx->mech_used == ((void *)0)))
         kret = 22;
-      if (!kret && (ctx->proto != 0 && ctx->proto != 1))
-        kret = 22;
-      if (!kret && ctx->have_acceptor_subkey && ctx->acceptor_subkey == ((void *)0))
-        kret = 22;
-      if (!kret && ctx->established) {
-        if (ctx->here == ((void *)0) || ctx->there == ((void *)0) || ctx->seqstate == ((void *)0) || ctx->subkey == ((void *)0))
-          kret = 22;
-        else
-          if (ctx->proto == 0 && (ctx->enc == ((void *)0) || ctx->seq == ((void *)0)))
-            kret = 22;
-      }
       if (!kret) {
         *buffer = bp;
         *lenremain = remain;
