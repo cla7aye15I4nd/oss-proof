@@ -329,8 +329,9 @@ theorem downcase_body (prog : Prog) (mem : Mem) (os0 : OSState)
       iterate 4 vc_unfold
       rw [ui, hadd_s]; dsimp only
       iterate 4 vc_unfold
-      rw [hlookup]; dsimp only
+      rw [hlookup]; dsimp only [vcReadBaseVar, bindingFn?]
       iterate 4 vc_unfold
+      rw [ui, hadd_s]; dsimp only
       refine ⟨⟨blk, hbm⟩, ?_⟩
       rw [hread_s]; dsimp only
       simp only [CTy.unqual, Bool.false_eq_true, ↓reduceIte]
@@ -349,6 +350,7 @@ theorem downcase_body (prog : Prog) (mem : Mem) (os0 : OSState)
         have hi1 : i + 1 < 2 ^ IntKind.u64.bits := Nat.lt_of_le_of_lt hilt len.isLt
         have h1 : (BitVec.ofInt IntKind.u64.bits (BitVec.ofInt IntKind.i32.bits 1).toInt).toNat = 1 := rfl
         rw [BitVec.toNat_add, ui, h1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi1]
+      iterate 4 vc_unfold
       rw [hnext_eq]
       refine ⟨⟨_, rfl⟩, ?_⟩
       intro vnext hvnext; rw [hvnext]

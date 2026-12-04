@@ -165,7 +165,7 @@ theorem idtr_init_body (prog : Prog)
   rw [hGI_sym, hGI_ret, hGI_params, hGI_va]
   refine ⟨rfl, rfl, rfl, rfl, ?_⟩
   iterate 3 vc_unfold
-  rw [hflGap]; dsimp only
+  rw [hflGap]; dsimp only [addressOf, bindingFn?, Option.getD_none]
   have hmemDef : memPtr ≠ .undef := by rcases hmemTy with rfl | ⟨_, _, rfl⟩ <;> intro h <;> cases h
   refine ⟨hmemDef, ?_⟩
   have hco := coerce_ptr_mem m b (Int64.ofInt (off.toInt + (0 : Nat))) memPtr hmemTy
@@ -214,7 +214,7 @@ theorem idtr_free_body (prog : Prog)
     rw [hspec]; dsimp only [Option.map, CallSpec.toCallContract]
     rw [hGF_sym, hGF_ret, hGF_params, hGF_va]
     refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-    rw [hflGap]; dsimp only
+    rw [hflGap]; dsimp only [addressOf, bindingFn?, Option.getD_none]
     have hco : coerceCallArgs m [.ptr gaptrTy] false [(.ptr b (Int64.ofInt (off.toInt + (0 : Nat))), .ptr gaptrTy)] =
         some [.ptr b (Int64.ofInt (off.toInt + (0 : Nat)))] := by
       unfold coerceCallArgs; simp [castVal, CTy.unqual, CTy.intKind?, CTy.isVoid]
@@ -279,7 +279,7 @@ theorem idtr_is_open_body (prog : Prog)
   rw [hspecG]; dsimp only [Option.map, CallSpec.toCallContract]
   rw [hGIP_sym, hGIP_ret, hGIP_params, hGIP_va]
   refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-  rw [hflGap]; dsimp only
+  rw [hflGap]; dsimp only [addressOf, bindingFn?, Option.getD_none]
   rw [coerce_ptr_u64_u64 m1 (.const_ gaptrTy) (.const_ gaptrTy)]; dsimp only
   refine ⟨hpre_blks m m1 os _ hblks1 hpreG, fun rv2 m2 os2 hpost2 => ?_⟩
   obtain ⟨v2, rfl⟩ := hpost_i32 _ _ _ _ _ _ hpost2
@@ -361,7 +361,7 @@ theorem idtr_open_body (prog : Prog)
   rw [hspecGIP]; dsimp only [Option.map, CallSpec.toCallContract]
   rw [hGIP_sym, hGIP_ret, hGIP_params, hGIP_va]
   refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-  rw [hflGap]; dsimp only
+  rw [hflGap]; dsimp only [addressOf, bindingFn?, Option.getD_none]
   rw [coerce_ptr_u64_u64 m1 (.const_ gaptrTy) gaptrTy]; dsimp only
   refine ⟨hpre_blks m m1 os _ hblks1 hpreG, fun rv2 m2 os2 hpost2 => ?_⟩
   obtain ⟨⟨v2, rfl⟩, hpush_pre⟩ := hpost_to_push m1 os b (Int64.ofInt (off.toInt + (0 : Nat))) (streamIdShift sid) rv2 m2 os2 hpost2

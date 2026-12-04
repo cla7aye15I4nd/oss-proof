@@ -207,6 +207,7 @@ theorem settingslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : ExtH
   rw [ha1'] at _hSt
   have hszT : sizeofTy prog.tags settingsTy = 72 := by simpa [sizeofTy, sizeofAux, settingsTy] using hszS
   have halT : alignofTy prog.tags settingsTy = 8 := by simpa [alignofTy, alignofAux, settingsTy] using halS
+  have objectTy : ((bindingFn? prog.fnProtos settingsTy).map Prod.snd).getD settingsTy = settingsTy := rfl
   have hflH3T : fieldLayout? prog.tags settingsTy "h3_datagram" = some (33, u8sTy) := by
     simpa [fieldLayout?, CTy.unqual, settingsTy] using hflH3
   have hflOrigT : fieldLayout? prog.tags settingsTy "origin_list" =
@@ -245,7 +246,7 @@ theorem settingslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         ((({ name := "settings", ty := settingsTy } : VarDecl).name, bid, settingsTy) ::
          ("settings_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_settingslen_version" ++ prog.globalEnv))
         prog.fnProtos ((CExpr.var "settings").member "h3_datagram").paren.paren = some u8sTy := by
-      simp only [exprType?, List.lookup, beq_self_eq_true, Option.bind_some, hflH3T]; rfl
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy, Option.bind_some, hflH3T]; rfl
     refine WP.of_exprPure (by unfold stepExprPure; dsimp only; rw [htyH3]; rfl) ?_
     refine WP.of_exprPure (by
       unfold stepExprPure applyBinary evalIntBinary valAsInt?
@@ -271,7 +272,7 @@ theorem settingslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : ExtH
          ("settings_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_settingslen_version" ++ prog.globalEnv))
         prog.fnProtos ((CExpr.var "settings").member "origin_list").paren.paren =
         some (.ptr (.const_ (.typedef "nghttp3_vec" (.structTy "nghttp3_vec")))) := by
-      simp only [exprType?, List.lookup, beq_self_eq_true, Option.bind_some, hflOrigT]; rfl
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy, Option.bind_some, hflOrigT]; rfl
     refine WP.of_exprPure (by unfold stepExprPure; dsimp only; rw [htyOrig]; rfl) ?_
     refine WP.of_exprPure (by
       unfold stepExprPure applyBinary evalIntBinary valAsInt?
@@ -296,7 +297,7 @@ theorem settingslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         ((({ name := "settings", ty := settingsTy } : VarDecl).name, bid, settingsTy) ::
          ("settings_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_settingslen_version" ++ prog.globalEnv))
         prog.fnProtos ((CExpr.var "settings").member "glitch_ratelim_rate").paren.paren = some u64sTy := by
-      simp only [exprType?, List.lookup, beq_self_eq_true, Option.bind_some, hflRateT]; rfl
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy, Option.bind_some, hflRateT]; rfl
     refine WP.of_exprPure (by unfold stepExprPure; dsimp only; rw [htyRate]; rfl) ?_
     refine WP.of_exprPure (by
       unfold stepExprPure applyBinary evalIntBinary valAsInt?
@@ -319,7 +320,7 @@ theorem settingslen_version_body {prog : Prog} {cfg : PointerConfig} {ext : ExtH
         ((({ name := "settings", ty := settingsTy } : VarDecl).name, bid, settingsTy) ::
          ("settings_version", _b, .int .i32) :: (prog.fnStatics "nghttp3_settingslen_version" ++ prog.globalEnv))
         prog.fnProtos (CExpr.var "settings").paren.paren = some settingsTy := by
-      simp only [exprType?, List.lookup, beq_self_eq_true]
+      simp only [exprType?, List.lookup, beq_self_eq_true, objectTy]
     refine WP.of_exprPure (by unfold stepExprPure; dsimp only; rw [htyS]; rfl) ?_
     rw [hszT]
     have hStFree := freeStack_one_dealloc hSt1

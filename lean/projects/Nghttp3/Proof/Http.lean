@@ -386,7 +386,7 @@ private theorem hdName_loop_vc (prog : Prog) (mem : Mem) (os0 : OSState)
         have hnat8 : (BitVec.ofNat 8 c.toNat).toNat = c.toNat := Nat.mod_eq_of_lt hclt
         rw [hnat8] at h
         exact h
-      rw [hlook9]; dsimp only
+      rw [hlook9]; dsimp only [vcReadBaseVar, bindingFn?]
       iterate 4 vc_unfold
       refine ⟨⟨blk, hb⟩, ?_⟩
       rw [hread_c]; dsimp only
@@ -719,7 +719,7 @@ private theorem hdVal_loop_vc (prog : Prog) (specs : SpecEnv prog strict Libc.Ex
         have hnat8 : (BitVec.ofNat 8 c.toNat).toNat = c.toNat := Nat.mod_eq_of_lt hclt
         rw [hnat8] at h
         exact h
-      rw [hlook10]; dsimp only
+      rw [hlook10]; dsimp only [vcReadBaseVar, bindingFn?]
       iterate 4 vc_unfold
       refine ⟨⟨blk, (hsmem b).trans hb⟩, ?_⟩
       rw [hread_c]; dsimp only

@@ -813,7 +813,8 @@ theorem free_body (prog : Prog) (owned : BlockSet) (mEntry : Mem) (buf mem : Val
       refine ⟨rfl, hsb, ?_⟩
       rw [hp, hlookup_ini]
       unfold vcBinary
-      simp only [CTy.isPtr, CTy.unqual, hcmp, vcBranch, vcTruthy]
+      simp only [show addressOf prog.fnProtos 4 0 inibufTy = (.ptr 4 0, .ptr inibufTy) from rfl,
+        CTy.isPtr, CTy.unqual, hcmp, vcBranch, vcTruthy]
       refine ⟨fun h => False.elim (h rfl), fun _ => ?_⟩
       rw [hlookup_mf, henum _ (by decide), hproto_mf]; dsimp only
       simp only [Option.map, SpecEnv.insert_apply, memFreeSpec, CallSpec.of_vcFn, CallSpec.of_vcFn_frame,
