@@ -1,4 +1,4 @@
-import C99.Proof.Mem
+import C99.Proof.LibcRanges
 import C99.Proof.WP
 
 /-!
@@ -7065,101 +7065,16 @@ theorem allConcreteBytes_replicate_byte (n : Nat) (b : UInt8) :
   rw [heq]
   exact allConcreteBytes_map_byte _
 
-private theorem memchrStep_go_inv (b : BlockId) (off : Int64) (target : UInt8) (n : Nat)
-    (blk : Block) (start : Nat) (hstart : start = off.toInt.toNat) :
-    ∀ k i ret, n - i = k →
-      Libc.memchrStep.go b off target n blk start i = some ret →
-      ret = .null ∨
-        ∃ j < n, i ≤ j ∧ ret = .ptr b (Int64.ofInt (off.toInt + j)) ∧
-          blk.bytes (off.toInt.toNat + j) = .byte target := by
-  intro k
-  induction k with
-  | zero =>
-    intro i ret hni hgo
-    rw [Libc.memchrStep.go] at hgo
-    have hnlt : ¬ i < n := by omega
-    simp only [hnlt, ↓reduceDIte, Option.some.injEq] at hgo
-    exact Or.inl hgo.symm
-  | succ k' ih =>
-    intro i ret hni hgo
-    rw [Libc.memchrStep.go] at hgo
-    have hlt : i < n := by omega
-    simp only [hlt, ↓reduceDIte] at hgo
-    cases hby : blk.bytes (start + i) with
-    | undef | ptrFrag _ _ _ | fnFrag _ _ => simp only [hby] at hgo; cases hgo
-    | byte byte =>
-      simp only [hby] at hgo
-      by_cases heq : byte = target
-      · have hbeq : (byte == target) = true := beq_iff_eq.mpr heq
-        simp only [hbeq, ↓reduceIte, Option.some.injEq] at hgo
-        rw [← hgo]
-        refine Or.inr ⟨i, hlt, Nat.le_refl _, rfl, ?_⟩
-        rw [← hstart, hby, heq]
-      · have hbf : (byte == target) = false := beq_false_of_ne heq
-        simp only [hbf, Bool.false_eq_true, ↓reduceIte] at hgo
-        rcases ih (i + 1) ret (by omega) hgo with rfl | ⟨j, hjn, hij, hr, hb⟩
-        · exact Or.inl rfl
-        · exact Or.inr ⟨j, hjn, by omega, hr, hb⟩
-
 theorem memchrStep_inv {m : Mem} {b : BlockId} {off : Int64} {target : UInt8} {n : Nat} {ret : Val}
     (h : Libc.memchrStep m b off target n = some ret) :
-    ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off n = true ∧
-      (ret = .null ∨
-        ∃ i < n, ret = .ptr b (Int64.ofInt (off.toInt + i)) ∧
-          blk.bytes (off.toInt.toNat + i) = .byte target) := by
-  unfold Libc.memchrStep at h
-  cases hb : m.blocks b with
-  | none => simp only [hb, bind, Option.bind] at h; cases h
-  | some blk =>
-    simp only [hb, bind, Option.bind] at h
-    by_cases hin : (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size) = true
-    · simp only [hin, guard, pure, ↓reduceIte] at h
-      have hinB : Mem.inBounds blk off n = true := hin
-      refine ⟨blk, rfl, hinB, ?_⟩
-      rcases memchrStep_go_inv b off target n blk off.toInt.toNat rfl n 0 ret (Nat.sub_zero n) h with
-        rfl | ⟨i, hlt, _, hr, hby⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨i, hlt, hr, hby⟩
-    · have hinf : (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size) = false := Bool.eq_false_iff.mpr hin
-      simp only [hinf, guard, Bool.false_eq_true, ↓reduceIte] at h
-      cases h
-
-private theorem memchrStep_go_concrete (b : BlockId) (off : Int64) (target : UInt8) (n : Nat)
-    (blk : Block) (start : Nat) (hstart : start = off.toInt.toNat)
-    (hconc : ∀ i < n, ∃ byte, blk.bytes (off.toInt.toNat + i) = .byte byte) :
-    ∀ k i, n - i = k → ∃ ret, Libc.memchrStep.go b off target n blk start i = some ret := by
-  intro k
-  induction k with
-  | zero =>
-    intro i hni
-    rw [Libc.memchrStep.go]
-    have hnlt : ¬ i < n := by omega
-    simp only [hnlt, ↓reduceDIte]
-    exact ⟨.null, rfl⟩
-  | succ k' ih =>
-    intro i hni
-    rw [Libc.memchrStep.go]
-    have hlt : i < n := by omega
-    simp only [hlt, ↓reduceDIte]
-    obtain ⟨byte, hby⟩ := hconc i hlt
-    have hby' : blk.bytes (start + i) = .byte byte := by rw [hstart]; exact hby
-    rw [hby']
-    by_cases heq : byte = target
-    · have hbeq : (byte == target) = true := beq_iff_eq.mpr heq
-      simp only [hbeq, ↓reduceIte]
-      exact ⟨_, rfl⟩
-    · have hbf : (byte == target) = false := beq_false_of_ne heq
-      simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-      exact ih (i + 1) (by omega)
+    ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off (Libc.memchrReadSize off n ret) = true ∧
+      n < 2 ^ 64 ∧ (ret = .null ∨ ∃ i < n, ret = .ptr b (Int64.ofInt (off.toInt + i)) ∧
+        blk.bytes (off.toInt.toNat + i) = .byte target) := C99.Proof.memchrStep_spec h
 
 theorem memchrStep_eq_some_of_concrete {m : Mem} {b : BlockId} {off : Int64} {target : UInt8} {n : Nat}
     {blk : Block} (hb : m.blocks b = some blk) (hin : Mem.inBounds blk off n = true)
     (hconc : ∀ i < n, ∃ byte, blk.bytes (off.toInt.toNat + i) = .byte byte) :
-    ∃ ret, Libc.memchrStep m b off target n = some ret := by
-  unfold Libc.memchrStep
-  have hinB : (0 ≤ off.toInt && off.toInt.toNat + n ≤ blk.size) = true := hin
-  simp only [hb, bind, Option.bind, hinB, guard, pure, ↓reduceIte]
-  exact memchrStep_go_concrete b off target n blk off.toInt.toNat rfl hconc n 0 (Nat.sub_zero n)
+    ∃ ret, Libc.memchrStep m b off target n = some ret := C99.Proof.memchrStep_eq_some_of_concrete hb hin hconc
 
 private theorem strlenAt_go_bytes (blk : Block) (n : Nat) (bs : List UInt8)
     (hsz : blk.size = n + 1) (hlen : bs.length = n) (hnonnul : (0 : UInt8) ∉ bs)
@@ -8042,9 +7957,8 @@ theorem memchr_ok_elim {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 6
     subst hce
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     rw [memchrResult_none]
-    obtain ⟨blk, _, hin, hcases⟩ := memchrStep_inv hres
-    have hlt : n_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
-    have hn : n_nat = n.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
+    obtain ⟨_, _, _, hlt, hcases⟩ := memchrStep_inv hres
+    have hn : n_nat = n.toNat := by rw [← heq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
     rw [hn] at hres hcases
     refine ⟨rfl, rfl, hres, ?_⟩
     rcases hcases with rfl | ⟨i, hlti, hr, _⟩
