@@ -1,5 +1,7 @@
 import Ngtcp2.Safety
+import Ngtcp2.Proof.Linkage
 import C99.Proof.GlobalBindings
+import C99.Proof.InitNames
 
 set_option maxRecDepth 16384
 set_option maxHeartbeats 2000000
@@ -13,7 +15,7 @@ abbrev versionTy := CTy.typedef "ngtcp2_info" (.structTy "ngtcp2_info")
 abbrev memTy := CTy.const_ (CTy.typedef "ngtcp2_mem" (.structTy "ngtcp2_mem"))
 abbrev sizeTy := CTy.typedef "size_t" (.int .u64)
 
-abbrev baseProg := progOfTUs Ngtcp2.contractedFiles
+abbrev baseProg := progOfScopedTUs Ngtcp2.contractedFiles (some Linkage.scopes)
 
 /-! ## Compositional Per-TU Tag, Enum, FnDef, and Proto Helpers -/
 
@@ -89,34 +91,25 @@ theorem enumConst?_flatMap_none {tus : List TU} {name : String}
     simp only [List.flatMap_cons]
     exact enumConst?_append_none (h tu (.head _)) (ih fun t ht => h t (.tail _ ht))
 
-def tuFnDefs (tu : TU) : List (String × FnDef) :=
-  tu.items.filterMap fun | .fnDef f => some (f.name, f) | _ => none
+def tuFnDefs (tu : TU) : List (String × FnDef) := tu.items.filterMap LinkageLookup.functionEntry
 
-def tuProtos (tu : TU) : List (String × FnSig) :=
-  tu.items.filterMap fun
-    | .fnDef f => some (f.name, (f.retTy, f.params.map (·.ty), f.variadic))
-    | .fnProto _ r n ps v => some (n, (r, ps.map (·.ty), v))
-    | _ => none
-
-private theorem filterMap_flatMap_tu {α : Type} (f : TopItem → Option α) (tus : List TU) :
-    (tus.flatMap (·.items)).filterMap f = tus.flatMap (fun tu => tu.items.filterMap f) := by
-  induction tus with
-  | nil => rfl
-  | cons tu rest ih => simp [List.filterMap_append, ih]
+def tuProtos (tu : TU) : List (String × FnSig) := tu.items.filterMap LinkageLookup.prototypeEntry
 
 theorem baseProg_tags_eq :
     baseProg.tags = Ngtcp2.contractedFiles.flatMap (fun tu => collectTagEnv tu.items) :=
   collectTagEnv_flatMap Ngtcp2.contractedFiles
 
-theorem baseProg_fns_eq (name : String) :
+theorem baseProg_fns_eq (name : String) (h : Linkage.Stable name) :
     baseProg.fns name = (Ngtcp2.contractedFiles.flatMap tuFnDefs).lookup name := by
-  change ((Ngtcp2.contractedFiles.flatMap (·.items)).filterMap _).lookup name = _
-  rw [filterMap_flatMap_tu]; rfl
+  have lk := LinkageLookup.prog_functions (Linkage.stable_checked h)
+  rw [Linkage.prog_checked] at lk
+  exact lk
 
-theorem baseProg_fnProtos_eq (name : String) :
+theorem baseProg_fnProtos_eq (name : String) (h : Linkage.Stable name) :
     baseProg.fnProtos name = ((Ngtcp2.contractedFiles.flatMap tuProtos) ++ stdLibcProtos).lookup name := by
-  change (((Ngtcp2.contractedFiles.flatMap (fun tu : TU => tu.items)).filterMap _) ++ stdLibcProtos).lookup name = _
-  rw [filterMap_flatMap_tu]; rfl
+  have lk := LinkageLookup.prog_prototypes (Linkage.stable_checked h)
+  rw [Linkage.prog_checked] at lk
+  exact lk
 
 /-- Look up a tag/function/proto in a flatMap of TUs by skipping earlier TUs cleanly. -/
 theorem lookup_flatMap_cons_some {α β γ : Type} [BEq β] {f : α → List (β × γ)} {x : α} {xs : List α}
@@ -152,17 +145,19 @@ theorem lookup_tags_of_prefix {tus : List TU} {tu : TU} {rest : List TU} {k : St
 theorem lookup_fns_of_prefix {tus : List TU} {tu : TU} {rest : List TU} {k : String} {v : FnDef}
     (hsplit : Ngtcp2.contractedFiles = tus ++ tu :: rest)
     (hnone : ∀ t ∈ tus, (tuFnDefs t).lookup k = none)
-    (hsome : (tuFnDefs tu).lookup k = some v) :
+    (hsome : (tuFnDefs tu).lookup k = some v)
+    (hstable : Linkage.Stable k := by decide) :
     baseProg.fns k = some v := by
-  rw [baseProg_fns_eq, hsplit]
+  rw [baseProg_fns_eq k hstable, hsplit]
   exact lookup_flatMap_prefix (f := tuFnDefs) hnone hsome
 
 theorem lookup_protos_of_prefix {tus : List TU} {tu : TU} {rest : List TU} {k : String} {v : FnSig}
     (hsplit : Ngtcp2.contractedFiles = tus ++ tu :: rest)
     (hnone : ∀ t ∈ tus, (tuProtos t).lookup k = none)
-    (hsome : (tuProtos tu).lookup k = some v) :
+    (hsome : (tuProtos tu).lookup k = some v)
+    (hstable : Linkage.Stable k := by decide) :
     baseProg.fnProtos k = some v := by
-  rw [baseProg_fnProtos_eq, hsplit]
+  rw [baseProg_fnProtos_eq k hstable, hsplit]
   exact lookup_append_some (lookup_flatMap_prefix (f := tuProtos) hnone hsome)
 
 /-! ## Global Object Sizes & Alignments (Symbolic Fuel) -/
@@ -396,7 +391,7 @@ private theorem tu_noStatic_log : tuNoStatic Log.sourceTU = true := by decide
 private theorem tu_noStatic_opl : tuNoStatic Opl.sourceTU = true := by decide
 private theorem tu_noStatic_conn : tuNoStatic Conn.sourceTU = true := by decide
 
-private theorem all_contracted_noStatic :
+private theorem raw_contracted_noStatic :
     ∀ f ∈ (Ngtcp2.contractedFiles.flatMap (·.items)).filterMap (fun | .fnDef f => some f | _ => none),
       collectFnStatics f.body = [] := by
   have hall : Ngtcp2.contractedFiles.all tuNoStatic = true := by
@@ -417,6 +412,20 @@ private theorem all_contracted_noStatic :
     simp only [Option.some.injEq] at hsome; subst hsome
     exact stmtNoStatic_sound g.body hitemOK
   | _ => cases hsome
+
+private abbrev linkedFiles := Linkage.scopes.map Prod.fst
+
+private theorem linkedFiles_eq : linkTUs Ngtcp2.contractedFiles = linkedFiles := by
+  simp [linkTUs, Linkage.scopes_checked, linkedFiles]
+
+private def linkedFnDefs : List FnDef :=
+  (linkedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none
+
+private theorem all_contracted_noStatic :
+    ∀ f ∈ linkedFnDefs, collectFnStatics f.body = [] := by
+  have hn := collectFnStatics_linkTUs_of_all raw_contracted_noStatic
+  rw [linkedFiles_eq] at hn
+  exact hn
 
 private theorem initStatics_all_empty (sb str : Nat → UInt64) (p : Prog) (gEnv : Env)
     (ni nStr : Nat) (m : Mem) (acc : List (String × Env)) (fns : List FnDef)
@@ -470,7 +479,7 @@ private abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int
 private abbrev memEnv : Env := [("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
 
 private theorem alloc_version_eq (gb str : Nat → UInt64) (eb : UInt64) (he : eb.toNat % 4 = 0) :
-    allocVarInit baseProg [("errno", 0, .int .i32)] (errnoMem eb he) gb str 0 0 versionTU_global_version =
+    allocVarInit baseProg (baseProg.globalFnScope versionTU_global_version.name ++ [("errno", 0, .int .i32)]) (errnoMem eb he) gb str 0 0 versionTU_global_version =
       if hg : (gb 0).toNat % 8 = 0 then
         some (1, versionTy, versionMem eb (gb 0) (str 0) he hg, 1)
       else none := by
@@ -496,7 +505,7 @@ private theorem alloc_version_eq (gb str : Nat → UInt64) (eb : UInt64) (he : e
     have ptr : writeVal m3 1 8 (.ptr (.const_ (.int .i8))) (.ptr 2 0) = some (versionMem eb (gb 0) (str 0) he hg) := by
       change ((guard (decide (((gb 0).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
       simp [show ((gb 0).toNat + 8) % 8 = 0 by omega] <;> rfl
-    have lit : evalConstExpr baseProg [("errno", 0, .int .i32)] m2 str 0 (.strLit "1.26.90") =
+    have lit : evalConstExpr baseProg (baseProg.globalFnScope versionTU_global_version.name ++ [("errno", 0, .int .i32)]) m2 str 0 (.strLit "1.26.90") =
         some (.ptr 2 0, .ptr (.const_ (.int .i8)), m3, 1) := by
       unfold evalConstExpr
       conv =>
@@ -504,7 +513,7 @@ private theorem alloc_version_eq (gb str : Nat → UInt64) (eb : UInt64) (he : e
         change (if _h : (str 0).toNat % 1 = 0 then some (2, stringMem m2 (str 0)) else none)
         rw [dite_eq_left (Nat.mod_one _)]
       rfl
-    have hwrite : writeInitVal baseProg [("errno", 0, .int .i32)] m str 1 0 versionTy
+    have hwrite : writeInitVal baseProg (baseProg.globalFnScope versionTU_global_version.name ++ [("errno", 0, .int .i32)]) m str 1 0 versionTy
         versionInit 0 = some (versionMem eb (gb 0) (str 0) he hg, 1) := by
       change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
       rw [writeInitVal.eq_6 _ _ _ _ _ _ versionTy _ _ "ngtcp2_info" rfl, lookup_info]
@@ -615,12 +624,16 @@ private theorem proto_default_realloc :
         rcases ht with rfl | rfl | rfl <;> rfl)
     rfl
 
+private theorem mem_default_function_scope : baseProg.globalFnScope Mem.sourceTU_global_mem_default.name = [] := by
+  rfl
+
 private theorem alloc_mem_default_eq (gb str : Nat → UInt64) (eb : UInt64)
     (he : eb.toNat % 4 = 0) (hg0 : (gb 0).toNat % 8 = 0) :
-    allocVarInit baseProg versionEnv (versionMem eb (gb 0) (str 0) he hg0) gb str 1 1 Mem.sourceTU_global_mem_default =
+    allocVarInit baseProg (baseProg.globalFnScope Mem.sourceTU_global_mem_default.name ++ versionEnv) (versionMem eb (gb 0) (str 0) he hg0) gb str 1 1 Mem.sourceTU_global_mem_default =
       if hg1 : (gb 1).toNat % 8 = 0 then
         some (3, memTy, memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, 1)
       else none := by
+  rw [mem_default_function_scope, List.nil_append]
   conv =>
     lhs
     unfold allocVarInit
@@ -708,10 +721,10 @@ private theorem baseProg_globals_eq :
 
 /-! ## Core Exported Initialization Theorems -/
 
-private theorem write_pmtud_probes_isSome {m : Mem} {bid : BlockId} {blk : Block}
+private theorem write_pmtud_probes_isSome (env : Env) {m : Mem} {bid : BlockId} {blk : Block}
     (hb : m.blocks bid = some blk) (hsz : blk.size = 8) (hal : blk.baseAddr.toNat % 2 = 0)
     (hperm : blk.perm = .rw) :
-    (writeInitVal baseProg memEnv m (fun _ => 12288) bid 0
+    (writeInitVal baseProg env m (fun _ => 12288) bid 0
       (CTy.array u16Ty (some 4))
       (Pmtud.sourceTU_global_pmtud_default_probes.init?.get (by rfl)) 1).isSome = true := by
   have hstep : ∀ (mA : Mem) (blkA : Block) (off : Nat) (v : Int),
@@ -761,13 +774,13 @@ private theorem write_pmtud_probes_isSome {m : Mem} {bid : BlockId} {blk : Block
   obtain ⟨m4, blk4, hw4, hb4, hsz4, hal4, hp4⟩ := hstep m3 blk3 6 (1492 - 48) hb3 hsz3 hal3 hp3 (by decide) (by decide)
   change (writeInitVal _ _ _ _ _ _ _ (.list _) _).isSome = true
   rw [writeInitVal.eq_4 _ _ _ _ _ _ _ _ _ u16Ty (some 4) rfl]
-  have he0 : evalConstExpr baseProg memEnv m (fun _ => 12288) 1 (.binary .sub (.lit 1454) (.lit 48)) =
+  have he0 : evalConstExpr baseProg env m (fun _ => 12288) 1 (.binary .sub (.lit 1454) (.lit 48)) =
       some (.int .i32 (BitVec.ofInt 32 (1454 - 48)), .int .i32, m, 1) := rfl
-  have he1 : evalConstExpr baseProg memEnv m1 (fun _ => 12288) 1 (.binary .sub (.lit 1390) (.lit 48)) =
+  have he1 : evalConstExpr baseProg env m1 (fun _ => 12288) 1 (.binary .sub (.lit 1390) (.lit 48)) =
       some (.int .i32 (BitVec.ofInt 32 (1390 - 48)), .int .i32, m1, 1) := rfl
-  have he2 : evalConstExpr baseProg memEnv m2 (fun _ => 12288) 1 (.binary .sub (.lit 1280) (.lit 48)) =
+  have he2 : evalConstExpr baseProg env m2 (fun _ => 12288) 1 (.binary .sub (.lit 1280) (.lit 48)) =
       some (.int .i32 (BitVec.ofInt 32 (1280 - 48)), .int .i32, m2, 1) := rfl
-  have he3 : evalConstExpr baseProg memEnv m3 (fun _ => 12288) 1 (.binary .sub (.lit 1492) (.lit 48)) =
+  have he3 : evalConstExpr baseProg env m3 (fun _ => 12288) 1 (.binary .sub (.lit 1492) (.lit 48)) =
       some (.int .i32 (BitVec.ofInt 32 (1492 - 48)), .int .i32, m3, 1) := rfl
   simp only [writeInitList, sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits,
     show (16 : Nat) / 8 = 2 from rfl,
@@ -787,7 +800,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
   have hg0 : (4096 : UInt64).toNat % 8 = 0 := by decide
   have hg1 : (4096 : UInt64).toNat % 8 = 0 := by decide
   let m2 := memDefaultMem 16384 4096 4096 12288 he hg0 hg1
-  have hstep3 : (allocVarInit baseProg memEnv m2 (fun _ => 4096) (fun _ => 12288) 2 1
+  have hstep3 (env : Env) : (allocVarInit baseProg env m2 (fun _ => 4096) (fun _ => 12288) 2 1
       Pmtud.sourceTU_global_pmtud_default_probes).isSome = true := by
     unfold allocVarInit
     dsimp only
@@ -800,23 +813,23 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
     let blk3 : Block :=
       { size := 8, align := 2, perm := .rw, kind := .global, baseAddr := 4096,
         bytes := fun _ => .byte 0, sizeLt := by decide, alignPos := by decide, baseAligned := by decide }
-    have hw := write_pmtud_probes_isSome
+    have hw := write_pmtud_probes_isSome env
       (m := (m2.alloc 8 2 .rw .global 4096 (fun _ => .byte 0) (by decide) (by decide) (by decide)).2)
       (bid := (m2.alloc 8 2 .rw .global 4096 (fun _ => .byte 0) (by decide) (by decide) (by decide)).1)
       (blk := blk3) (by simp [Mem.alloc, blk3]) rfl (by decide) rfl
     obtain ⟨⟨m3, ns3⟩, hm3⟩ := Option.isSome_iff_exists.mp hw
     erw [hm3]; rfl
-  obtain ⟨⟨b3, ty3, m3, ns3⟩, h3⟩ := Option.isSome_iff_exists.mp hstep3
+  obtain ⟨⟨b3, ty3, m3, ns3⟩, h3⟩ := Option.isSome_iff_exists.mp (hstep3 (baseProg.globalFnScope Pmtud.sourceTU_global_pmtud_default_probes.name ++ memEnv))
   let env3 : Env := ("pmtud_default_probes", b3, ty3) :: memEnv
-  have hstep4 : (allocVarInit baseProg env3 m3 (fun _ => 4096) (fun _ => 12288) 3 ns3
+  have hstep4 (env : Env) : (allocVarInit baseProg env m3 (fun _ => 4096) (fun _ => 12288) 3 ns3
       Ksl.sourceTU_global_null_blk).isSome = true := by
     unfold allocVarInit
     dsimp only
     rw [null_blk_object_size, null_blk_object_align]
     simp [allocChecked, Ksl.sourceTU_global_null_blk, ptrDiffLimit]
-  obtain ⟨⟨b4, ty4, m4, ns4⟩, h4⟩ := Option.isSome_iff_exists.mp hstep4
+  obtain ⟨⟨b4, ty4, m4, ns4⟩, h4⟩ := Option.isSome_iff_exists.mp (hstep4 (baseProg.globalFnScope Ksl.sourceTU_global_null_blk.name ++ env3))
   let env4 : Env := ("null_blk", b4, ty4) :: env3
-  have hstep5 : (allocVarInit baseProg env4 m4 (fun _ => 4096) (fun _ => 12288) 4 ns4
+  have hstep5 (env : Env) : (allocVarInit baseProg env m4 (fun _ => 4096) (fun _ => 12288) 4 ns4
       Conn.sourceTU_global_server_default_available_versions).isSome = true := by
     unfold allocVarInit
     dsimp only
@@ -841,7 +854,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
         simp [Mem.inBounds, hbytesLen, show (0 : Int64).toInt = 0 from rfl]
     obtain ⟨m5, hm5⟩ := Option.isSome_iff_exists.mp hwb
     rw [hm5]; rfl
-  obtain ⟨⟨b5, ty5, m5, ns5⟩, h5⟩ := Option.isSome_iff_exists.mp hstep5
+  obtain ⟨⟨b5, ty5, m5, ns5⟩, h5⟩ := Option.isSome_iff_exists.mp (hstep5 (baseProg.globalFnScope Conn.sourceTU_global_server_default_available_versions.name ++ env4))
   have hglobs : initProg.initGlobs (fun _ => 4096) (fun _ => 12288) baseProg 0 0
       [("errno", 0, .int .i32)] (errnoMem 16384 he) baseProg.globals =
       some (("server_default_available_versions", b5, ty5) :: env4, m5, ns5) := by
@@ -871,6 +884,7 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
     rw [hsk5]; simp only [Bool.false_eq_true, ↓reduceIte, bind, Option.bind]
     erw [h5]; rfl
   unfold initProg
+  rw [linkedFiles_eq, Linkage.prog_checked]
   change (allocChecked Mem.empty 4 4 .rw .global 16384 (fun _ => .byte 0) >>= _).isSome = true
   have herrno : allocChecked Mem.empty 4 4 .rw .global 16384 (fun _ => .byte 0) =
       some (0, errnoMem 16384 he) := by
@@ -881,9 +895,9 @@ theorem init_exists : ∃ gb sb str eb, (initProg Ngtcp2.contractedFiles gb sb s
       [("errno", 0, .int .i32)] (errnoMem 16384 he) baseProg.globals >>= _).isSome = true
   rw [hglobs]
   dsimp only [bind, Option.bind]
-  have hstat_eq := initStatics_all_empty (fun _ => 8192) (fun _ => 12288) (progOfTUs Ngtcp2.contractedFiles)
+  have hstat_eq := initStatics_all_empty (fun _ => 8192) (fun _ => 12288) baseProg
     (("server_default_available_versions", b5, ty5) :: env4) 0 ns5 m5 []
-    ((Ngtcp2.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)
+    linkedFnDefs
     all_contracted_noStatic
   erw [hstat_eq]
   rfl
@@ -895,8 +909,9 @@ theorem init_prog_fields {gb sb str eb prog env m0 os0}
     prog.fnProtos = baseProg.fnProtos ∧
     prog.globalEnv = env ∧
     os0.errnoBlk = 0 ∧
-    (∀ k, prog.fnStatics k = []) := by
+    (∀ k, prog.fnStatics k = baseProg.fnStatics k) := by
   unfold initProg at hi
+  rw [linkedFiles_eq, Linkage.prog_checked] at hi
   simp only [bind, Option.bind] at hi
   cases herrno : allocChecked Mem.empty 4 4 .rw .global eb (fun _ => .byte 0) with
   | none => simp [herrno] at hi
@@ -910,15 +925,17 @@ theorem init_prog_fields {gb sb str eb prog env m0 os0}
     | some g =>
       rcases g with ⟨gEnv, m1, ns1⟩
       simp only [hglobs] at hi
-      have hstat_eq := initStatics_all_empty sb str (progOfTUs Ngtcp2.contractedFiles) gEnv 0 ns1 m1 []
-        ((Ngtcp2.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)
+      have hstat_eq := initStatics_all_empty sb str baseProg gEnv 0 ns1 m1 []
+        linkedFnDefs
         all_contracted_noStatic
       erw [hstat_eq] at hi
       simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hi
       obtain ⟨rfl, rfl, rfl, rfl⟩ := hi
       refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
       intro k
-      exact initStatics_lookup_getD_nil all_contracted_noStatic (fun _ h => by cases h) hstat_eq
+      change ((linkedFnDefs.foldl (fun acc f => (f.name, []) :: acc) []).lookup k).getD [] ++
+          baseProg.fnStatics k = baseProg.fnStatics k
+      rw [initStatics_lookup_getD_nil all_contracted_noStatic (fun _ h => by cases h) hstat_eq, List.nil_append]
 
 private theorem init_first_two_globals {gb sb str eb prog env m0 os0}
     (hi : initProg Ngtcp2.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
@@ -928,6 +945,7 @@ private theorem init_first_two_globals {gb sb str eb prog env m0 os0}
          (.static_, Ksl.sourceTU_global_null_blk),
          (.static_, Conn.sourceTU_global_server_default_available_versions)] = some (env, m0, nsTail) := by
   unfold initProg at hi
+  rw [linkedFiles_eq, Linkage.prog_checked] at hi
   simp only [bind, Option.bind] at hi
   have herrno_eq : allocChecked Mem.empty 4 4 .rw .global eb (fun _ => .byte 0) =
       if h : eb.toNat % 4 = 0 then some (0, errnoMem eb h) else none := by
@@ -940,8 +958,8 @@ private theorem init_first_two_globals {gb sb str eb prog env m0 os0}
     | some g =>
       rcases g with ⟨gEnv, m1, ns1⟩
       simp only [hglobs] at hi
-      have hstat_eq := initStatics_all_empty sb str (progOfTUs Ngtcp2.contractedFiles) gEnv 0 ns1 m1 []
-        ((Ngtcp2.contractedFiles.flatMap (·.items)).filterMap fun | .fnDef f => some f | _ => none)
+      have hstat_eq := initStatics_all_empty sb str baseProg gEnv 0 ns1 m1 []
+        linkedFnDefs
         all_contracted_noStatic
       erw [hstat_eq] at hi
       simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hi
@@ -985,7 +1003,9 @@ theorem init_version_facts {gb sb str eb prog env m0 os0}
     initGlobs_preserves_block (b := 1) (blk := (mPre.blocks 1).get (by rfl)) (by rfl) htail
   have hb2_m0 : m0.blocks 2 = mPre.blocks 2 :=
     initGlobs_preserves_block (b := 2) (blk := (mPre.blocks 2).get (by rfl)) (by rfl) htail
-  refine ⟨by rw [hfns]; exact hfn, by rw [hprotos]; exact hpr, by rw [hstat, hgenv]; exact hlook, ?_⟩
+  have hscope : baseProg.fnStatics "ngtcp2_version" = [] := by
+    rfl
+  refine ⟨by rw [hfns]; exact hfn, by rw [hprotos]; exact hpr, by rw [hstat, hscope, List.nil_append, hgenv]; exact hlook, ?_⟩
   intro m kept
   rw [htags]
   have hb : m.blocks 1 = mPre.blocks 1 := kept 1 _ hb1_m0 (by rw [herr]; decide) rfl
@@ -1040,7 +1060,9 @@ theorem init_mem_default_facts {gb sb str eb prog env m0 os0}
     initGlobs_preserves_lookup (by rfl : memEnv.lookup "mem_default" = some (3, memTy)) htail
   have hb3_m0 : m0.blocks 3 = mPre.blocks 3 :=
     initGlobs_preserves_block (b := 3) (blk := (mPre.blocks 3).get (by rfl)) (by rfl) htail
-  refine ⟨by rw [hfns]; exact hfn, by rw [hprotos]; exact hpr, by rw [hstat, hgenv]; exact hlook, ?_⟩
+  have hscope : baseProg.fnStatics "ngtcp2_mem_default" = [] := by
+    rfl
+  refine ⟨by rw [hfns]; exact hfn, by rw [hprotos]; exact hpr, by rw [hstat, hscope, List.nil_append, hgenv]; exact hlook, ?_⟩
   intro m kept
   rw [htags]
   have hb : m.blocks 3 = mPre.blocks 3 := kept 3 _ hb3_m0 (by rw [herr]; decide) rfl
