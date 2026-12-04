@@ -103,42 +103,6 @@ theorem list_getD_eq_getElem {α : Type _} {xs : List α} {i : Nat} {d : α} (hi
 section Index
 variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
-/-- Pointer arithmetic to element `i` of an array whose element `i` is owned. -/
-theorem evalPtrAdd_elem {m : Mem} {b o i sz : Nat} {el : CTy} {blk : Block} {origin : Option PtrOrigin}
-    (hszEl : sizeofTy prog.tags el = sz) (hszPos : 0 < sz)
-    (hblk : m.blocks b = some blk) (hbound : o + i * sz + sz ≤ blk.size)
-    (hstart : PtrOrigin.covers origin (o : Int) 0 = true := by first | rfl | assumption)
-    (hend : PtrOrigin.covers origin ((o + i * sz : Nat) : Int) 0 = true := by first | rfl | assumption) :
-    evalPtrAdd cfg prog.tags m (.ptr b (Int64.ofInt (o : Int)) origin) el (i : Int) =
-      some (.ptr b (Int64.ofInt ((o + i * sz : Nat) : Int)) origin) := by
-  have hoLt : o < ptrDiffLimit := Nat.lt_of_le_of_lt (by omega) blk.sizeLt
-  have hmaxSz : (max 1 (sizeofTy prog.tags el) : Int) = (sz : Int) := by rw [hszEl]; omega
-  have ho : (Int64.ofInt (o : Int)).toInt = (o : Int) := int64_ofInt_nat_toInt hoLt
-  have hcast : (o : Int) + (i : Int) * (sz : Int) = ((o + i * sz : Nat) : Int) := by push_cast; rfl
-  unfold evalPtrAdd
-  split
-  · rename_i hz
-    have hi : i = 0 := by simpa [Bool.and_eq_true] using ((Bool.and_eq_true _ _).mp hz).1
-    subst i
-    simp
-  · have hphys : ((o + i * sz : Nat) : Int) ≤ blk.size := by omega
-    have hlo : (0 : Int) ≤ ((o + i * sz : Nat) : Int) := by omega
-    simp only [hblk, bind, Option.bind, ho, hmaxSz, hcast, hlo, hphys, decide_true, hstart,
-      hend, Bool.and_self, guard_true, pure]
-
-private theorem subscript_elem {m : Mem} {b o i sz : Nat} {el : CTy} {blk : Block} {origin bound}
-    (hsz : sizeofTy prog.tags el = sz) (hpos : 0 < sz) (hblk : m.blocks b = some blk)
-    (hphys : o + i * sz + sz ≤ blk.size) (hindex : SubscriptBound.containsIndex bound i)
-    (hstart : PtrOrigin.covers origin (o : Int) 0 = true)
-    (helem : PtrOrigin.covers origin ((o + i * sz : Nat) : Int) sz = true) :
-    evalSubscript cfg prog.tags m (.ptr b (Int64.ofInt (o : Int)) origin) el (i : Int) bound false =
-      some (.ptr b (Int64.ofInt ((o + i * sz : Nat) : Int)) origin) ∧
-    PtrOrigin.covers origin (Int64.ofInt ((o + i * sz : Nat) : Int)).toInt (sizeofTy prog.tags el) = true := by
-  refine ⟨?_, ?_⟩
-  · rw [evalSubscript_of_containsIndex hindex]
-    exact evalPtrAdd_elem hsz hpos hblk hphys hstart (covers_address_of_value helem)
-  · rwa [int64_ofInt_nat_toInt (Nat.lt_of_le_of_lt (by omega) blk.sizeLt), hsz]
-
 private theorem byte_subscript {m : Mem} {b o i : Nat} {bm : BlockMeta} {q bs R F el origin bound}
     (hs : PCMSt m (BlockInfo b bm ∗ BytesAt b o q bs ∗ R) F) (hi : i < bs.length)
     (hsz : sizeofTy prog.tags el = 1) (hindex : SubscriptBound.containsIndex bound i)
@@ -591,7 +555,8 @@ def closeSides (gs : List MVarId) : TacticM (List MVarId) := do
           pure r
         throwError m!"pcm_step_index: cannot prove {what}: {shown}"
     if ty.isAppOf ``C99.Sem.SubscriptBound.containsIndex then
-      solve (← `(tactic| first | trivial | assumption | (change _ < _; pcm_index_bound)))
+      solve (← `(tactic| first
+        | pcm_declared_index | (change _ < _; pcm_index_bound)))
         "the declared array bound" (some ty)
     else if ty.isAppOfArity ``LT.lt 4 then
       solve (← `(tactic| pcm_index_bound)) "the index bound" (some ty)
@@ -611,7 +576,7 @@ def closeSides (gs : List MVarId) : TacticM (List MVarId) := do
              exact (Int.toNat_of_nonneg (by pcm_index_bound)).symm)))
           "that the index is not negative" need?
       else if lhs.isAppOf ``Machine.PtrOrigin.covers then
-        solve (← `(tactic| first | rfl | assumption | decide | (simp [PtrOrigin.covers] <;> omega)))
+        solve (← `(tactic| pcm_subobject_bounds))
           "the pointer's subobject bounds" (some ty)
       else if lhs.isAppOf ``C99.ModSet.conflicts then
         solve (← `(tactic| first | pcm_nomods | pcm_ext_mods)) "the absence of a conflicting store"
