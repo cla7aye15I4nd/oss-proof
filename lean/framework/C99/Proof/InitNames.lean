@@ -4,6 +4,12 @@ namespace C99.Proof
 open Machine C99.Sem
 
 
+theorem linkTUs_of_noFunctionAliases {tus : List TU} (h : fnScopes tus = none) :
+    linkTUs tus = tus := by simp [linkTUs, h]
+
+theorem initialFnStatics_of_noFunctionAliases {tus : List TU} (h : fnScopes tus = none) (name : String) :
+    (progOfTUs tus).fnStatics name = [] := by rw [progOfTUs, h]; rfl
+
 private theorem linkedUnit_origin {tus : List TU} {unit : TU} (h : unit ∈ linkTUs tus) :
     ∃ src ∈ tus, ∃ scope, unit = scopeTU src scope := by
   unfold linkTUs fnScopes at h
