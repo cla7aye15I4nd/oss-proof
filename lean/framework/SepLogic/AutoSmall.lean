@@ -457,33 +457,33 @@ theorem SafeN.switch_auto {n : Nat} {kk : IntKind} {bv : BitVec kk.bits} {vty : 
 
 /-! ## Canonical pointer branching and null-guard rules -/
 
-/-- `if (p)` on a canonical pointer value `p`: split into `p = .null` and `p = .ptr b o`. -/
+/-- `if (p)` on a canonical pointer value `p`: split into `p = .null` and `p = .ptr b o origin`. -/
 theorem SafeN.branch_ptr_canon {n : Nat} {v : Val} {vty : CTy}
     {t f : CStmt} {mods : ModSet} {env : Env} {blks : List BlockId} {m : Mem} {os : OSState}
     {k : Cont}
     (hcan : Canon .ptr v)
     (hnull : v = .null → SafeN prog cfg ext n (.running (.stmt f) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n (.running (.stmt t) env blks m os k)) :
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n (.running (.stmt t) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v vty) []) (.branch t f) mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact SafeN.of_det rfl (hnull rfl)
-  · exact SafeN.of_det rfl (hptr b o rfl)
+  · exact SafeN.of_det rfl (hptr b o origin rfl)
 
-/-- `!p` on a canonical pointer value `p`: split into `p = .null` (`1`) and `p = .ptr b o` (`0`). -/
+/-- `!p` on a canonical pointer value `p`: split into `p = .null` (`1`) and `p = .ptr b o origin` (`0`). -/
 theorem SafeN.log_not_ptr_canon {n : Nat} {v : Val} {vty : CTy}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {k : Cont}
     (hcan : Canon .ptr v)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v vty) (.unaryF .logNot :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact SafeN.of_exprPure rfl (hnull rfl)
-  · exact SafeN.of_exprPure rfl (hptr b o rfl)
+  · exact SafeN.of_exprPure rfl (hptr b o origin rfl)
 
 /-- `p || r` on a canonical pointer value `p`. -/
 theorem SafeN.log_or_ptr_canon {n : Nat} {v : Val} {vty : CTy} {r : CExpr}
@@ -492,13 +492,13 @@ theorem SafeN.log_or_ptr_canon {n : Nat} {v : Val} {vty : CTy} {r : CExpr}
     (hcan : Canon .ptr v)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.eval .rval r (.logOrEndF :: fs)) ctx []) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v vty) (.logOrF r :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact SafeN.of_exprPure rfl (hnull rfl)
-  · exact SafeN.of_exprPure rfl (hptr b o rfl)
+  · exact SafeN.of_exprPure rfl (hptr b o origin rfl)
 
 /-- `p && r` on a canonical pointer value `p`. -/
 theorem SafeN.log_and_ptr_canon {n : Nat} {v : Val} {vty : CTy} {r : CExpr}
@@ -507,13 +507,13 @@ theorem SafeN.log_and_ptr_canon {n : Nat} {v : Val} {vty : CTy} {r : CExpr}
     (hcan : Canon .ptr v)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.eval .rval r (.logAndEndF :: fs)) ctx []) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v vty) (.logAndF r :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact SafeN.of_exprPure rfl (hnull rfl)
-  · exact SafeN.of_exprPure rfl (hptr b o rfl)
+  · exact SafeN.of_exprPure rfl (hptr b o origin rfl)
 
 /-- `p ? t : f` on a canonical pointer value `p`. -/
 theorem SafeN.cond_ptr_canon {n : Nat} {v : Val} {vty : CTy} {t f : CExpr}
@@ -522,13 +522,13 @@ theorem SafeN.cond_ptr_canon {n : Nat} {v : Val} {vty : CTy} {t f : CExpr}
     (hcan : Canon .ptr v)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.eval .rval f fs) ctx []) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.eval .rval t fs) ctx []) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v vty) (.condF t f :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · exact SafeN.of_exprPure rfl (hnull rfl)
-  · exact SafeN.of_exprPure rfl (hptr b o rfl)
+  · exact SafeN.of_exprPure rfl (hptr b o origin rfl)
 
 /-- `p == NULL` or `p == 0` on a canonical pointer `p`. -/
 theorem SafeN.ptr_eq_null_canon {n : Nat} {v q : Val} {t1 t2 : CTy}
@@ -539,16 +539,16 @@ theorem SafeN.ptr_eq_null_canon {n : Nat} {v q : Val} {t1 t2 : CTy}
     (hq : q = .null ∨ ∃ (kk : IntKind) (bv : BitVec kk.bits), q = .int kk bv ∧ bv.toNat = 0)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval q t2) (.binRhsF .eq v t1 :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · refine SafeN.binop (rv := .int .i32 1) (rt := .int .i32) ?_ (hnull rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
-  · refine SafeN.binop (rv := .int .i32 0) (rt := .int .i32) ?_ (hptr b o rfl)
+  · refine SafeN.binop (rv := .int .i32 0) (rt := .int .i32) ?_ (hptr b o origin rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
@@ -562,16 +562,16 @@ theorem SafeN.ptr_ne_null_canon {n : Nat} {v q : Val} {t1 t2 : CTy}
     (hq : q = .null ∨ ∃ (kk : IntKind) (bv : BitVec kk.bits), q = .int kk bv ∧ bv.toNat = 0)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval q t2) (.binRhsF .ne v t1 :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · refine SafeN.binop (rv := .int .i32 0) (rt := .int .i32) ?_ (hnull rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
-  · refine SafeN.binop (rv := .int .i32 1) (rt := .int .i32) ?_ (hptr b o rfl)
+  · refine SafeN.binop (rv := .int .i32 1) (rt := .int .i32) ?_ (hptr b o origin rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
@@ -585,16 +585,16 @@ theorem SafeN.null_eq_ptr_canon {n : Nat} {v q : Val} {t1 t2 : CTy}
     (hq : q = .null ∨ ∃ (kk : IntKind) (bv : BitVec kk.bits), q = .int kk bv ∧ bv.toNat = 0)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v t2) (.binRhsF .eq q t1 :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · refine SafeN.binop (rv := .int .i32 1) (rt := .int .i32) ?_ (hnull rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
-  · refine SafeN.binop (rv := .int .i32 0) (rt := .int .i32) ?_ (hptr b o rfl)
+  · refine SafeN.binop (rv := .int .i32 0) (rt := .int .i32) ?_ (hptr b o origin rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
@@ -608,16 +608,16 @@ theorem SafeN.null_ne_ptr_canon {n : Nat} {v q : Val} {t1 t2 : CTy}
     (hq : q = .null ∨ ∃ (kk : IntKind) (bv : BitVec kk.bits), q = .int kk bv ∧ bv.toNat = 0)
     (hnull : v = .null → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) fs) ctx mods) env blks m os k))
-    (hptr : ∀ b o, v = .ptr b o → SafeN prog cfg ext n
+    (hptr : ∀ b o origin, v = .ptr b o origin → SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) fs) ctx mods) env blks m os k)) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval v t2) (.binRhsF .ne q t1 :: fs)) ctx mods) env blks m os k) := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hcan.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · refine SafeN.binop (rv := .int .i32 0) (rt := .int .i32) ?_ (hnull rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
-  · refine SafeN.binop (rv := .int .i32 1) (rt := .int .i32) ?_ (hptr b o rfl)
+  · refine SafeN.binop (rv := .int .i32 1) (rt := .int .i32) ?_ (hptr b o origin rfl)
     rcases hq with rfl | ⟨kk, bv, rfl, hz⟩
     · simp [applyBinary, hptrTy, evalPtrCmp]
     · simp [applyBinary, hptrTy, evalPtrCmp, hz]
@@ -1004,13 +1004,13 @@ macro "c_null_split_step" : tactic => `(tactic| first
      · assumption
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.branch_ptr_canon
      · assumption
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.ptr_eq_null_canon
      · assumption
@@ -1018,7 +1018,7 @@ macro "c_null_split_step" : tactic => `(tactic| first
      · first | exact .inl rfl | exact .inr ⟨_, _, rfl, rfl⟩
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.ptr_ne_null_canon
      · assumption
@@ -1026,7 +1026,7 @@ macro "c_null_split_step" : tactic => `(tactic| first
      · first | exact .inl rfl | exact .inr ⟨_, _, rfl, rfl⟩
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.null_eq_ptr_canon
      · assumption
@@ -1034,7 +1034,7 @@ macro "c_null_split_step" : tactic => `(tactic| first
      · first | exact .inl rfl | exact .inr ⟨_, _, rfl, rfl⟩
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.null_ne_ptr_canon
      · assumption
@@ -1042,25 +1042,25 @@ macro "c_null_split_step" : tactic => `(tactic| first
      · first | exact .inl rfl | exact .inr ⟨_, _, rfl, rfl⟩
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.log_or_ptr_canon
      · assumption
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.log_and_ptr_canon
      · assumption
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right)
   | (apply SafeN.cond_ptr_canon
      · assumption
      intro hnull; try (subst hnull); try (rw [hnull] at *)
      rotate_left
-     intro _ _ hptr; try (subst hptr); try (rw [hptr] at *)
+     intro _ _ _ hptr; try (subst hptr); try (rw [hptr] at *)
      rotate_right))
 
 set_option hygiene false in
