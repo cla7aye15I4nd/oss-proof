@@ -263,9 +263,9 @@ theorem initialized_load_file_null_safe {gb sb lb : Nat → UInt64} {eb : UInt64
     Safe p cfg ext s := by
   have linked := VCGen.Call.initProg_progOfTUs init
   apply load_file_null_call (enter := enter)
-  · rw [linked.2.1]
+  · rw [linked.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
-  · rw [linked.2.2.1]
+  · rw [linked.2.2.1, progOfTUs, allFiles_noFunctionAliases]
     rfl
 
 /-- The real initialized linked program has no C definition, file-static, or
@@ -284,11 +284,11 @@ theorem initialized_fopen_lookup_facts {gb sb lb : Nat → UInt64} {eb : UInt64}
     C99.Proof.initProg_global_lookup_none_of_not_mem
       (tus := Libpsl.allFiles) (name := "fopen") (by decide) (by decide) init
   refine ⟨?_, ?_, ?_⟩
-  · rw [linked.2.1]
+  · rw [linked.2.1, progOfTUs, allFiles_noFunctionAliases]
     decide
   · rw [hstatic, linked.2.2.2]
     exact hglobal
-  · rw [linked.2.2.1]
-    simp [progOfTUs, Libpsl.allFiles, Libpsl.Psl.libcABI, C99.Sem.stdLibcProtos, List.lookup]
+  · rw [linked.2.2.1, progOfTUs, allFiles_noFunctionAliases]
+    simp [progOfScopedTUs, Libpsl.allFiles, Libpsl.Psl.libcABI, C99.Sem.stdLibcProtos, List.lookup]
 
 end Libpsl.Proof
