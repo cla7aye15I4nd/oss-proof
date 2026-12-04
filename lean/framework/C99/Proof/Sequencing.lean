@@ -87,22 +87,38 @@ private theorem record_read {gs : List Operand} (hgs : ReadGroups gs) {a : Acces
     · rw [ReadGroups, List.forall_mem_cons]
       exact ⟨⟨hp, List.forall_mem_cons.mpr ⟨ha, hc⟩⟩, hgs'⟩
 
-private theorem regroup_read (es : ExprState) {gs} (hgs : ReadGroups gs) :
-    ReadGroups (regroup es gs) := by
+private theorem ofPlace_read {tags b off ty} {a : Access} (ha : a ∈ Access.ofPlace false tags b off ty) :
+    a.writes = false := by
+  unfold Access.ofPlace at ha
+  repeat' split at ha
+  all_goals simp_all <;> rw [← ha.2]
+
+private theorem regroup_read (tags : TypeEnv) (es : ExprState) {gs} (hgs : ReadGroups gs) :
+    ReadGroups (regroup tags es gs) := by
   have push : ReadGroups (⟨[], []⟩ :: gs) := List.forall_mem_cons.mpr ⟨⟨by simp, by simp⟩, hgs⟩
-  have move : ReadGroups (gs.modifyHead fun g => ⟨g.current ++ g.previous, []⟩) := by
+  have move (loads : List Access) (reads : ∀ a ∈ loads, a.writes = false) :
+      ReadGroups (gs.modifyHead fun g => ⟨loads ++ g.current ++ g.previous, []⟩) := by
     cases gs with
     | nil => exact hgs
     | cons g gs =>
       have ⟨hp, hc⟩ := hgs g (by simp)
-      change ReadGroups (⟨g.current ++ g.previous, []⟩ :: gs)
-      rw [ReadGroups, List.forall_mem_cons]
+      rw [ReadGroups, List.modifyHead_cons, List.forall_mem_cons]
       refine ⟨⟨?_, by simp⟩, fun o ho => hgs o (by simp [ho])⟩
       intro a ha
-      exact (List.mem_append.mp ha).elim (hc a) (hp a)
+      rcases List.mem_append.mp ha with prior | prev
+      · exact (List.mem_append.mp prior).elim (reads a) (hc a)
+      · exact hp a prev
+  have shift := move [] (by simp)
+  have compound (op : AssignOp) (b off ty) : ReadGroups (gs.modifyHead fun g =>
+      ⟨(if op == .eq then none else Access.ofPlace false tags b off ty).toList ++ g.current ++ g.previous, []⟩) := by
+    apply move
+    intro a ha
+    split at ha
+    · cases ha
+    · exact ofPlace_read (by simpa using ha)
   have pop : ReadGroups gs.tail := fun g hg => hgs g (List.mem_of_mem_tail hg)
   unfold regroup
-  split <;> assumption
+  split <;> first | assumption | apply compound
 
 private theorem advance_read {p cfg s h} (hs : redexReadOnly p cfg s)
     (hh : ∀ d, ReadGroups (h d)) :
@@ -120,10 +136,10 @@ private theorem advance_read {p cfg s h} (hs : redexReadOnly p cfg s)
         unfold nextHistory
         cases he : foldExprAccess none (Access.ofPlace false) (Access.ofPlace true)
             (Access.ofPlace true) p cfg env m es with
-        | none => exact ⟨_, rfl, regroup_read es (hh d)⟩
+        | none => exact ⟨_, rfl, regroup_read p.tags es (hh d)⟩
         | some a =>
           have ha : a.writes = false := by rw [he] at hs; simpa using hs
-          exact record_read (regroup_read es (hh d)) ha
+          exact record_read (regroup_read p.tags es (hh d)) ha
       obtain ⟨gs, hnext, hgs⟩ := hn
       simp only [hd, hnext, bind, Option.bind, pure, Pure.pure, Option.some.injEq, exists_eq_left']
       intro d'
@@ -325,6 +341,10 @@ private def a : CExpr := .var "a"
 #guard evaluate (.assign .eq (.index a i) (inc qVal)) 4 == .value 0
 #guard evaluate (.index (add a i) (inc qVal)) 4 == .value 0
 #guard evaluate (.assign .addEq i i) == .value 0
+#guard evaluate (.assign .addEq i (.comma (inc i) (.lit 0))) == .stuck
+#guard evaluate (.assign .eq i (.comma (inc i) (.lit 0))) == .value 0
+#guard evaluate (.assign .addEq pVal (.comma (inc qVal) (.lit 2))) == .stuck
+#guard evaluate (.assign .addEq pVal (.comma (inc qVal) (.lit 2))) 4 == .value 2
 
 -- The parent expression's store and selected-element read are outside the two operands.
 #guard evaluate (.assign .eq (.deref (.comma (inc i) (.addrOf i))) (.lit 2)) == .value 2
@@ -445,7 +465,7 @@ theorem exists_coreSafe_checkedUnsafe :
   · intro safe
     have run : deterministicConflict (progOfTUs []) (advance (progOfTUs []) {}) 24 (aliasState (add pVal (inc qVal)))
         (fun _ => []) = true := by
-      unfold advance nextHistory Access.ofPlace
+      unfold advance nextHistory regroup Access.ofPlace
       rw [← witnessSize_eq]
       decide +kernel
     obtain ⟨h, trace⟩ := deterministicConflict_trace (ext := Libc.ExtStep) run
@@ -453,20 +473,22 @@ theorem exists_coreSafe_checkedUnsafe :
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 500000 in
-/-- The ordinary machine returns on `a[i] = i++` and `(a + i)[i++]`.
-Both checked traces reach UB with the array and the index in distinct blocks. -/
+/-- The ordinary machine returns on `a[i] = i++` and `(a + i)[i++]`,
+and on a compound assignment whose right operand increments its destination.
+All three checked traces reach UB. The array and index occupy distinct blocks. -/
 theorem assignment_and_subscript_reach_ub :
-    ∀ e ∈ [.assign .eq (.index a i) (inc i), .index (add a i) (inc i)], let p := progOfTUs []
+    ∀ e ∈ [.assign .eq (.index a i) (inc i), .index (add a i) (inc i),
+      .assign .addEq i (.comma (inc i) (.lit 0))], let p := progOfTUs []
       let s := aliasState e
       Sem.TerminatesSafely p {} Libc.ExtStep s ∧ ∃ h, Star (Step p {} Libc.ExtStep) (s, fun _ => []) (.ub, h) := by
   intro e he
   simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-  rcases he with rfl | rfl
+  rcases he with rfl | rfl | rfl
   all_goals
     constructor
     · exact (coreReturns_wp (fuel := 40) (by decide +kernel)).terminatesSafely
     · apply deterministicConflict_trace (fuel := 40)
-      unfold advance nextHistory Access.ofPlace
+      unfold advance nextHistory regroup Access.ofPlace
       rw [← witnessSize_eq]
       decide +kernel
 
@@ -480,7 +502,7 @@ theorem aliasing_call_arguments_reach_ub :
     ∃ h, Star (Step firstProgram {} Libc.ExtStep)
       (aliasState (first qVal (inc pVal)), fun _ => []) (.ub, h) := by
   apply deterministicConflict_trace (fuel := 48)
-  unfold advance nextHistory Access.ofPlace
+  unfold advance nextHistory regroup Access.ofPlace
   rw [← witnessSize_eq]
   decide +kernel
 
