@@ -440,8 +440,8 @@ theorem sizeofStructFields_nil (tags : TypeEnv) (fuel sz al : Nat) :
 
 theorem vcBranch_int (k : IntKind) (bv : BitVec k.bits) (Kt Kf : Prop) :
     vcBranch (.int k bv) Kt Kf = ((bv ≠ 0 → Kt) ∧ (¬ (bv ≠ 0) → Kf)) := rfl
-theorem vcBranch_ptr (b : BlockId) (off : Int64) (Kt Kf : Prop) :
-    vcBranch (.ptr b off) Kt Kf = ((True → Kt) ∧ (¬ True → Kf)) := rfl
+theorem vcBranch_ptr (b : BlockId) (off : Int64) (Kt Kf : Prop) {origin : Option PtrOrigin} :
+    vcBranch (.ptr b off origin) Kt Kf = ((True → Kt) ∧ (¬ True → Kf)) := rfl
 theorem vcBranch_null (Kt Kf : Prop) :
     vcBranch .null Kt Kf = ((False → Kt) ∧ (¬ False → Kf)) := rfl
 theorem vcBranch_fnPtr (s : String) (Kt Kf : Prop) :
@@ -449,8 +449,8 @@ theorem vcBranch_fnPtr (s : String) (Kt Kf : Prop) :
 
 theorem vcBindVal_int (k : IntKind) (bv : BitVec k.bits) (K : Val → Prop) :
     vcBindVal (.int k bv) K = (∀ bv' : BitVec k.bits, bv' = bv → K (.int k bv')) := rfl
-theorem vcBindVal_ptr (b : BlockId) (off : Int64) (K : Val → Prop) :
-    vcBindVal (.ptr b off) K = (∀ off' : Int64, off' = off → K (.ptr b off')) := rfl
+theorem vcBindVal_ptr (b : BlockId) (off : Int64) (K : Val → Prop) {origin : Option PtrOrigin} :
+    vcBindVal (.ptr b off origin) K = (∀ off' : Int64, off' = off → K (.ptr b off' origin)) := rfl
 theorem vcBindVal_null (K : Val → Prop) : vcBindVal .null K = K .null := rfl
 theorem vcBindVal_fnPtr (s : String) (K : Val → Prop) : vcBindVal (.fnPtr s) K = K (.fnPtr s) := rfl
 
@@ -468,8 +468,8 @@ theorem vcUnary_int_mk (op : UnOp) (k : IntKind) (bv : BitVec k.bits) (K : Val �
   unfold vcUnary vcIntUnOp
   cases op <;> rfl
 
-theorem vcUnary_ptr_logNot (b : BlockId) (off : Int64) (K : Val → CTy → Prop) :
-    vcUnary .logNot (.ptr b off) K = K (.int .i32 0) (.int .i32) := rfl
+theorem vcUnary_ptr_logNot (b : BlockId) (off : Int64) (K : Val → CTy → Prop) {origin : Option PtrOrigin} :
+    vcUnary .logNot (.ptr b off origin) K = K (.int .i32 0) (.int .i32) := rfl
 theorem vcUnary_null_logNot (K : Val → CTy → Prop) :
     vcUnary .logNot .null K = K (.int .i32 1) (.int .i32) := rfl
 theorem vcUnary_fnPtr_logNot (s : String) (K : Val → CTy → Prop) :
@@ -487,11 +487,11 @@ theorem vcCast_null (m : Mem) (target : CTy) (K : Val → CTy → Prop) :
       | some rv => K rv target
       | none => match Sem.castVal m target .null with | some rv => K rv target | none => False := rfl
 
-theorem vcCast_ptr (m : Mem) (target : CTy) (b : BlockId) (off : Int64) (K : Val → CTy → Prop) :
-    vcCast m target (.ptr b off) K =
-      match vcPureCast? target (.ptr b off) with
+theorem vcCast_ptr (m : Mem) (target : CTy) (b : BlockId) (off : Int64) (K : Val → CTy → Prop) {origin : Option PtrOrigin} :
+    vcCast m target (.ptr b off origin) K =
+      match vcPureCast? target (.ptr b off origin) with
       | some rv => K rv target
-      | none => match Sem.castVal m target (.ptr b off) with | some rv => K rv target | none => False := rfl
+      | none => match Sem.castVal m target (.ptr b off origin) with | some rv => K rv target | none => False := rfl
 
 theorem vcCast_fnPtr (m : Mem) (target : CTy) (s : String) (K : Val → CTy → Prop) :
     vcCast m target (.fnPtr s) K =
@@ -741,7 +741,7 @@ theorem vcBinary_int_mk {cfg tags m op k1 k2} {bv1 : BitVec k1.bits} {t1 : CTy}
 
 private theorem vcBinary_ptrCmp_aux {cfg tags m} (op : BinOp) (v1 v2 : Val)
     {t1 t2 : CTy} {K : Val → CTy → Prop} {res : Bool}
-    (hv1 : match v1 with | .ptr _ _ | .null | .fnPtr _ => True | _ => False)
+    (hv1 : match v1 with | .ptr .. | .null | .fnPtr _ => True | _ => False)
     (hop : (op == .eq || op == .ne) = true)
     (hptr : vcPtrEqBool? v1 v2 = some res) :
     vcBinary cfg tags m op v1 t1 v2 t2 K =
@@ -783,39 +783,39 @@ private theorem vcBinary_ptrCmp_aux {cfg tags m} (op : BinOp) (v1 v2 : Val)
         (cases hq2 : t2.unqual <;> first | (rw [hq2] at hf2; contradiction) |
           (dsimp only; simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, hint]))
 
-theorem vcBinary_ptr_ptr_eq {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .eq (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
+theorem vcBinary_ptr_ptr_eq {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .eq (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then
         K (.int .i32 (if (b1 == b2 && o1 == o2) then 1 else 0)) (.int .i32)
       else False :=
-  vcBinary_ptrCmp_aux .eq (.ptr b1 o1) (.ptr b2 o2) trivial rfl rfl
+  vcBinary_ptrCmp_aux .eq (.ptr b1 o1 origin₁) (.ptr b2 o2 origin₂) trivial rfl rfl
 
-theorem vcBinary_ptr_ptr_ne {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .ne (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =
+theorem vcBinary_ptr_ptr_ne {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .ne (.ptr b1 o1 origin₁) t1 (.ptr b2 o2 origin₂) t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then
         K (.int .i32 (if !(b1 == b2 && o1 == o2) then 1 else 0)) (.int .i32)
       else False :=
-  vcBinary_ptrCmp_aux .ne (.ptr b1 o1) (.ptr b2 o2) trivial rfl rfl
+  vcBinary_ptrCmp_aux .ne (.ptr b1 o1 origin₁) (.ptr b2 o2 origin₂) trivial rfl rfl
 
-theorem vcBinary_ptr_null_eq {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .eq (.ptr b1 o1) t1 .null t2 K =
+theorem vcBinary_ptr_null_eq {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ : Option PtrOrigin} :
+    vcBinary cfg tags m .eq (.ptr b1 o1 origin₁) t1 .null t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 0) (.int .i32) else False :=
-  vcBinary_ptrCmp_aux .eq (.ptr b1 o1) .null trivial rfl rfl
+  vcBinary_ptrCmp_aux .eq (.ptr b1 o1 origin₁) .null trivial rfl rfl
 
-theorem vcBinary_ptr_null_ne {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .ne (.ptr b1 o1) t1 .null t2 K =
+theorem vcBinary_ptr_null_ne {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ : Option PtrOrigin} :
+    vcBinary cfg tags m .ne (.ptr b1 o1 origin₁) t1 .null t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 1) (.int .i32) else False :=
-  vcBinary_ptrCmp_aux .ne (.ptr b1 o1) .null trivial rfl rfl
+  vcBinary_ptrCmp_aux .ne (.ptr b1 o1 origin₁) .null trivial rfl rfl
 
-theorem vcBinary_null_ptr_eq {cfg tags m b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .eq .null t1 (.ptr b2 o2) t2 K =
+theorem vcBinary_null_ptr_eq {cfg tags m b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .eq .null t1 (.ptr b2 o2 origin₂) t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 0) (.int .i32) else False :=
-  vcBinary_ptrCmp_aux .eq .null (.ptr b2 o2) trivial rfl rfl
+  vcBinary_ptrCmp_aux .eq .null (.ptr b2 o2 origin₂) trivial rfl rfl
 
-theorem vcBinary_null_ptr_ne {cfg tags m b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .ne .null t1 (.ptr b2 o2) t2 K =
+theorem vcBinary_null_ptr_ne {cfg tags m b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₂ : Option PtrOrigin} :
+    vcBinary cfg tags m .ne .null t1 (.ptr b2 o2 origin₂) t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 1) (.int .i32) else False :=
-  vcBinary_ptrCmp_aux .ne .null (.ptr b2 o2) trivial rfl rfl
+  vcBinary_ptrCmp_aux .ne .null (.ptr b2 o2 origin₂) trivial rfl rfl
 
 theorem vcBinary_fnPtr_null_eq {cfg tags m s1} {t1 t2 : CTy} {K : Val → CTy → Prop} :
     vcBinary cfg tags m .eq (.fnPtr s1) t1 .null t2 K =
@@ -840,15 +840,15 @@ theorem vcBinary_null_null_ne {cfg tags m} {t1 t2 : CTy} {K : Val → CTy → Pr
 theorem bv_ofInt_zero (k : IntKind) : BitVec.ofInt k.bits 0 = 0 := by simp
 theorem bv_toNat_zero (k : IntKind) : (0 : BitVec k.bits).toNat = 0 := by simp
 
-theorem vcBinary_ptr_zero_eq {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .eq (.ptr b1 o1) t1 (.int .i32 0) t2 K =
+theorem vcBinary_ptr_zero_eq {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ : Option PtrOrigin} :
+    vcBinary cfg tags m .eq (.ptr b1 o1 origin₁) t1 (.int .i32 0) t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 0) (.int .i32) else False :=
-  vcBinary_ptrCmp_aux .eq (.ptr b1 o1) (.int .i32 0) trivial rfl rfl
+  vcBinary_ptrCmp_aux .eq (.ptr b1 o1 origin₁) (.int .i32 0) trivial rfl rfl
 
-theorem vcBinary_ptr_zero_ne {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .ne (.ptr b1 o1) t1 (.int .i32 0) t2 K =
+theorem vcBinary_ptr_zero_ne {cfg tags m b1 o1} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin₁ : Option PtrOrigin} :
+    vcBinary cfg tags m .ne (.ptr b1 o1 origin₁) t1 (.int .i32 0) t2 K =
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 1) (.int .i32) else False :=
-  vcBinary_ptrCmp_aux .ne (.ptr b1 o1) (.int .i32 0) trivial rfl rfl
+  vcBinary_ptrCmp_aux .ne (.ptr b1 o1 origin₁) (.int .i32 0) trivial rfl rfl
 
 theorem vcBinary_null_zero_eq {cfg tags m} {t1 t2 : CTy} {K : Val → CTy → Prop} :
     vcBinary cfg tags m .eq .null t1 (.int .i32 0) t2 K =
@@ -870,9 +870,9 @@ theorem vcBinary_fnPtr_zero_ne {cfg tags m s1} {t1 t2 : CTy} {K : Val → CTy �
       if t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2 then K (.int .i32 1) (.int .i32) else False :=
   vcBinary_ptrCmp_aux .ne (.fnPtr s1) (.int .i32 0) trivial rfl rfl
 
-theorem vcBinary_ptr_add_int {cfg tags m b o k2 bv2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
-    vcBinary cfg tags m .add (.ptr b o) t1 (.int k2 bv2) t2 K =
-      match Sem.applyBinary cfg tags m .add (.ptr b o) t1 (.int k2 bv2) t2 with
+theorem vcBinary_ptr_add_int {cfg tags m b o k2 bv2} {t1 t2 : CTy} {K : Val → CTy → Prop} {origin : Option PtrOrigin} :
+    vcBinary cfg tags m .add (.ptr b o origin) t1 (.int k2 bv2) t2 K =
+      match Sem.applyBinary cfg tags m .add (.ptr b o origin) t1 (.int k2 bv2) t2 with
       | some (rv, rt) => K rv rt
       | none => False := by
   unfold vcBinary
@@ -1660,7 +1660,7 @@ theorem vcExprL_paren_mk {prog : Prog} {cfg : PointerConfig}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {e : CExpr} {K} :
     vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.paren e) K =
       vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e K := by
-  conv => lhs; unfold vcExprL
+  conv => lhs; unfold vcExprL vcExprLOrigin
 
 theorem vcExprL_var_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
@@ -1673,64 +1673,67 @@ theorem vcExprL_var_mk {prog : Prog} {cfg : PointerConfig}
          match baseEnv.lookup x with
          | some (b, ty) => K b 0 ty { regs := r, stack := stk, mem := m, os := os } mv mh
          | none => False) := by
-  conv => lhs; unfold vcExprL
+  conv => lhs; unfold vcExprL vcExprLOrigin
   rfl
 
 theorem vcExprL_deref_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {e : CExpr} {K} :
     vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.deref e) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr el, .ptr b off => K b off el s1 mv1 mh1
-          | _, _ => False := by
-  conv => lhs; unfold vcExprL
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr el, .ptr b off parent =>
+          vcSelect prog.tags s1.mem .lval false b off el parent none fun _ =>
+            K b off el s1 mv1 mh1
+        | _, _ => False := by
+  conv => lhs; unfold vcExprL vcExprLOrigin
   rfl
 
 theorem vcExprL_index_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base idx : CExpr} {K} :
     vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.index base idx) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
-            match pty.unqual, Sem.valAsInt? iv with
-            | .ptr el, some (_, idxInt) =>
-              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
-                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
-                    prog.fnProtos base) false with
-              | some (.ptr b off) => K b off el s2 mv2 mh2
-              | _ => False
-            | _, _ => False := by
-  conv => lhs; unfold vcExprL
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
+          match pty.unqual, Sem.valAsInt? iv with
+          | .ptr el, some (_, idxInt) =>
+            match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv) prog.fnProtos base) false with
+            | some (.ptr b off parent) =>
+              vcSelect prog.tags s2.mem .lval false b off el parent none fun _ =>
+                K b off el s2 mv2 mh2
+            | _ => False
+          | _, _ => False := by
+  conv => lhs; unfold vcExprL vcExprLOrigin
   rfl
 
 theorem vcExprL_member_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base : CExpr} {fld : String} {K} :
     vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.member base fld) K =
-      vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun b off sty s1 mv1 mh1 =>
-          match fieldLayout? prog.tags sty fld with
-          | some (foff, fty) => K b (Int64.ofInt (off.toInt + foff)) fty s1 mv1 mh1
-          | none => False := by
-  conv => lhs; unfold vcExprL
+      vcExprLOrigin prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh false base fun b off sty parent s1 mv1 mh1 =>
+        match fieldLayout? prog.tags sty fld with
+        | some (foff, fty) =>
+          vcSelect prog.tags s1.mem .lval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+            K b (Int64.ofInt (off.toInt + foff)) fty s1 mv1 mh1
+        | none => False := by
+  conv => lhs; unfold vcExprL vcExprLOrigin
   rfl
 
 theorem vcExprL_arrow_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base : CExpr} {fld : String} {K} :
     vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.arrow base fld) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr sty, .ptr b off =>
-            match fieldLayout? prog.tags sty fld with
-            | some (foff, fty) => K b (Int64.ofInt (off.toInt + foff)) fty s1 mv1 mh1
-            | none => False
-          | _, _ => False := by
-  conv => lhs; unfold vcExprL
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr sty, .ptr b off parent =>
+          PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
+          match fieldLayout? prog.tags sty fld with
+          | some (foff, fty) =>
+            vcSelect prog.tags s1.mem .lval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+              K b (Int64.ofInt (off.toInt + foff)) fty s1 mv1 mh1
+          | none => False
+        | _, _ => False := by
+  conv => lhs; unfold vcExprL vcExprLOrigin
   rfl
 
 theorem vcExprR_paren_mk {prog : Prog} {cfg : PointerConfig}
@@ -1903,20 +1906,21 @@ theorem vcExprR_addrOf_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {l : CExpr} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.addrOf l) K =
-      vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh l
-        fun b off ty s1 mv1 mh1 => K (.ptr b off) (.ptr ty) s1 mv1 mh1 := by
+      vcExprLOrigin prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh true l fun b off ty parent s1 mv1 mh1 =>
+        K (.ptr b off parent) (.ptr ty) s1 mv1 mh1 := by
   conv => lhs; unfold vcExprR
 
 theorem vcExprR_deref_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {e : CExpr} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.deref e) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr el, .ptr b off => vcReadDerefPlace prog cfg s1 mv1 mh1 b off el K
-          | .fnPtr rt ps va, .fnPtr sym => K (.fnPtr sym) (.fnPtr rt ps va) s1 mv1 mh1
-          | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr el, .ptr b off parent =>
+          vcSelect prog.tags s1.mem .rval false b off el parent none fun origin =>
+            vcReadDerefPlace prog cfg s1 mv1 mh1 b off el fun v rt st vars heap => K (vcSelectedValue el b off origin v) rt st vars heap
+        | .fnPtr rt ps va, .fnPtr sym => K (.fnPtr sym) (.fnPtr rt ps va) s1 mv1 mh1
+        | _, _ => False := by
   conv => lhs; unfold vcExprR
   rfl
 
@@ -1924,17 +1928,16 @@ theorem vcExprR_index_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base idx : CExpr} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.index base idx) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
-            match pty.unqual, Sem.valAsInt? iv with
-            | .ptr el, some (_, idxInt) =>
-              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
-                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
-                    prog.fnProtos base) false with
-              | some (.ptr b off) => vcReadHeapPlace prog s2 mv2 mh2 b off el K
-              | _ => False
-            | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
+          match pty.unqual, Sem.valAsInt? iv with
+          | .ptr el, some (_, idxInt) =>
+            match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv) prog.fnProtos base) false with
+            | some (.ptr b off parent) =>
+              vcSelect prog.tags s2.mem .rval false b off el parent none fun origin =>
+                vcReadHeapPlace prog s2 mv2 mh2 b off el fun v rt st vars heap => K (vcSelectedValue el b off origin v) rt st vars heap
+            | _ => False
+          | _, _ => False := by
   conv => lhs; unfold vcExprR
   rfl
 
@@ -1942,11 +1945,12 @@ theorem vcExprR_member_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base : CExpr} {fld : String} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.member base fld) K =
-      vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun b off sty s1 mv1 mh1 =>
-          match fieldLayout? prog.tags sty fld with
-          | some (foff, fty) => vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
-          | none => False := by
+      vcExprLOrigin prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh false base fun b off sty parent s1 mv1 mh1 =>
+        match fieldLayout? prog.tags sty fld with
+        | some (foff, fty) =>
+          vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun origin =>
+            vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty fun v rt st vars heap => K (vcSelectedValue fty b (Int64.ofInt (off.toInt + foff)) origin v) rt st vars heap
+        | none => False := by
   conv => lhs; unfold vcExprR
   rfl
 
@@ -1954,15 +1958,16 @@ theorem vcExprR_arrow_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base : CExpr} {fld : String} {K} :
     vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.arrow base fld) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr sty, .ptr b off =>
-            match fieldLayout? prog.tags sty fld with
-            | some (foff, fty) =>
-              vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
-            | none => False
-          | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr sty, .ptr b off parent =>
+          PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
+          match fieldLayout? prog.tags sty fld with
+          | some (foff, fty) =>
+            vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun origin =>
+              vcReadHeapPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty fun v rt st vars heap => K (vcSelectedValue fty b (Int64.ofInt (off.toInt + foff)) origin v) rt st vars heap
+          | none => False
+        | _, _ => False := by
   conv => lhs; unfold vcExprR
   rfl
 
@@ -2360,12 +2365,13 @@ theorem vcExprDiscard_deref_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {e : CExpr} {K} :
     vcExprDiscard prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.deref e) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr el, .ptr b off => vcReadDiscardPlace prog s1 mv1 mh1 b off el K
-          | .fnPtr _ _ _, .fnPtr _ => K s1 mv1 mh1
-          | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr el, .ptr b off parent =>
+          vcSelect prog.tags s1.mem .rval false b off el parent none fun _ =>
+            vcReadDiscardPlace prog s1 mv1 mh1 b off el K
+        | .fnPtr _ _ _, .fnPtr _ => K s1 mv1 mh1
+        | _, _ => False := by
   conv => lhs; unfold vcExprDiscard
   rfl
 
@@ -2373,17 +2379,16 @@ theorem vcExprDiscard_index_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base idx : CExpr} {K} :
     vcExprDiscard prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.index base idx) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
-            match pty.unqual, Sem.valAsInt? iv with
-            | .ptr el, some (_, idxInt) =>
-              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
-                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
-                    prog.fnProtos base) false with
-              | some (.ptr b off) => vcReadDiscardPlace prog s2 mv2 mh2 b off el K
-              | _ => False
-            | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
+          match pty.unqual, Sem.valAsInt? iv with
+          | .ptr el, some (_, idxInt) =>
+            match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv) prog.fnProtos base) false with
+            | some (.ptr b off parent) =>
+              vcSelect prog.tags s2.mem .rval false b off el parent none fun _ =>
+                vcReadDiscardPlace prog s2 mv2 mh2 b off el K
+            | _ => False
+          | _, _ => False := by
   conv => lhs; unfold vcExprDiscard
   rfl
 
@@ -2391,11 +2396,12 @@ theorem vcExprDiscard_member_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base : CExpr} {fld : String} {K} :
     vcExprDiscard prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.member base fld) K =
-      vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun b off sty s1 mv1 mh1 =>
-          match fieldLayout? prog.tags sty fld with
-          | some (foff, fty) => vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
-          | none => False := by
+      vcExprLOrigin prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh false base fun b off sty parent s1 mv1 mh1 =>
+        match fieldLayout? prog.tags sty fld with
+        | some (foff, fty) =>
+          vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+            vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+        | none => False := by
   conv => lhs; unfold vcExprDiscard
   rfl
 
@@ -2403,14 +2409,16 @@ theorem vcExprDiscard_arrow_mk {prog : Prog} {cfg : PointerConfig}
     {contracts : ContractEnv} {baseEnv : Env}
     {r : RegEnv} {stk : Env} {m : Mem} {os : OSState} {mv mh} {base : CExpr} {fld : String} {K} :
     vcExprDiscard prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.arrow base fld) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr sty, .ptr b off =>
-            match fieldLayout? prog.tags sty fld with
-            | some (foff, fty) => vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
-            | none => False
-          | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr sty, .ptr b off parent =>
+          PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
+          match fieldLayout? prog.tags sty fld with
+          | some (foff, fty) =>
+            vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+              vcReadDiscardPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+          | none => False
+        | _, _ => False := by
   conv => lhs; unfold vcExprDiscard
   rfl
 
@@ -2697,50 +2705,53 @@ theorem vcExprAgg_var_mk {prog cfg contracts baseEnv r stk m os mv mh x K} :
 
 theorem vcExprAgg_deref_mk {prog cfg contracts baseEnv r stk m os mv mh e K} :
     vcExprAgg prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.deref e) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr el, .ptr b off => vcReadAggPlace prog s1 mv1 mh1 b off el K
-          | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr el, .ptr b off parent =>
+          vcSelect prog.tags s1.mem .rval false b off el parent none fun _ =>
+            vcReadAggPlace prog s1 mv1 mh1 b off el K
+        | _, _ => False := by
   conv => lhs; unfold vcExprAgg
   rfl
 
 theorem vcExprAgg_index_mk {prog cfg contracts baseEnv r stk m os mv mh base idx K} :
     vcExprAgg prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.index base idx) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
-            match pty.unqual, Sem.valAsInt? iv with
-            | .ptr el, some (_, idxInt) =>
-              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
-                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
-                    prog.fnProtos base) false with
-              | some (.ptr b off) => vcReadAggPlace prog s2 mv2 mh2 b off el K
-              | _ => False
-            | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
+          match pty.unqual, Sem.valAsInt? iv with
+          | .ptr el, some (_, idxInt) =>
+            match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv) prog.fnProtos base) false with
+            | some (.ptr b off parent) =>
+              vcSelect prog.tags s2.mem .rval false b off el parent none fun _ =>
+                vcReadAggPlace prog s2 mv2 mh2 b off el K
+            | _ => False
+          | _, _ => False := by
   conv => lhs; unfold vcExprAgg
   rfl
 
 theorem vcExprAgg_member_mk {prog cfg contracts baseEnv r stk m os mv mh base fld K} :
     vcExprAgg prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.member base fld) K =
-      vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun b off sty s1 mv1 mh1 =>
-          match fieldLayout? prog.tags sty fld with
-          | some (foff, fty) => vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
-          | none => False := by
+      vcExprLOrigin prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh false base fun b off sty parent s1 mv1 mh1 =>
+        match fieldLayout? prog.tags sty fld with
+        | some (foff, fty) =>
+          vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+            vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+        | none => False := by
   conv => lhs; unfold vcExprAgg
   rfl
 
 theorem vcExprAgg_arrow_mk {prog cfg contracts baseEnv r stk m os mv mh base fld K} :
     vcExprAgg prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh (.arrow base fld) K =
-      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base
-        fun p pty s1 mv1 mh1 =>
-          match pty.unqual, p with
-          | .ptr sty, .ptr b off =>
-            match fieldLayout? prog.tags sty fld with
-            | some (foff, fty) => vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
-            | none => False
-          | _, _ => False := by
+      vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh base fun p pty s1 mv1 mh1 =>
+        match pty.unqual, p with
+        | .ptr sty, .ptr b off parent =>
+          PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true ∧
+          match fieldLayout? prog.tags sty fld with
+          | some (foff, fty) =>
+            vcSelect prog.tags s1.mem .rval false b (Int64.ofInt (off.toInt + foff)) fty parent (some fld) fun _ =>
+              vcReadAggPlace prog s1 mv1 mh1 b (Int64.ofInt (off.toInt + foff)) fty K
+          | none => False
+        | _, _ => False := by
   conv => lhs; unfold vcExprAgg
   rfl
 
@@ -2878,6 +2889,7 @@ macro "vc_unfold" : tactic => `(tactic| (
   ]
   try simp only [
     Sem.subscriptBound_var, Sem.evalSubscript,
+    vcExprLOrigin, vcSelect, Sem.selectionOrigin, vcSelectedValue, PtrOrigin.covers,
     vcExprL_paren_mk, vcExprL_var_mk, vcExprL_deref_mk, vcExprL_index_mk, vcExprL_member_mk, vcExprL_arrow_mk,
     vcExprR_paren_mk, vcExprR_lit_mk, vcExprR_strLit_mk, vcExprR_sizeOfTy_mk, vcExprR_sizeOfExpr_mk,
     vcExprR_var_mk, vcVarCont_some, vcVarCont_none,
@@ -3512,6 +3524,7 @@ macro "vc_unfold_to_loop" : tactic => `(tactic| (
     vcStmtGen_returnStmt_none_mk, vcStmtGen_returnStmt_some_mk
   ]
   try simp only [
+    vcExprLOrigin, vcSelect, Sem.selectionOrigin, vcSelectedValue, PtrOrigin.covers,
     vcExprL_paren_mk, vcExprL_var_mk, vcExprL_deref_mk, vcExprL_index_mk, vcExprL_member_mk, vcExprL_arrow_mk,
     vcExprR_paren_mk, vcExprR_lit_mk, vcExprR_strLit_mk, vcExprR_sizeOfTy_mk, vcExprR_sizeOfExpr_mk,
     vcExprR_var_mk, vcVarCont_some, vcVarCont_none,
