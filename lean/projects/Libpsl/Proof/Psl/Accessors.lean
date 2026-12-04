@@ -8,7 +8,9 @@ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.
 
 set_option maxRecDepth 2000000
 
-theorem pslBuiltin_vcFn (prog : Prog) :
+theorem pslBuiltin_vcFn (prog : Prog)
+    (objectType : ∀ b ty, (prog.fnStatics "psl_builtin" ++ prog.globalEnv).lookup "builtin_psl" =
+      some (b, ty) → bindingFn? prog.fnProtos ty = none) :
     vcFn prog strictPointerConfig (noSpecs prog) pslTU_fn_psl_builtin
       (annotateCStmt {} pslTU_fn_psl_builtin.body)
       (fun _ _ _ => (List.lookup "builtin_psl" (prog.fnStatics "psl_builtin" ++ prog.globalEnv)).isSome = true)
@@ -24,7 +26,11 @@ theorem pslBuiltin_vcFn (prog : Prog) :
       List.map]
     vc_unfold
     simp only [Option.isSome] at hglobal ⊢
-    split at hglobal <;> simp_all
+    cases bound : (prog.fnStatics "psl_builtin" ++ prog.globalEnv).lookup "builtin_psl" with
+    | none => simp [bound] at hglobal
+    | some entry =>
+      obtain ⟨b, ty⟩ := entry
+      simp [addressOf, objectType b ty bound, vcCast, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?]
 
 theorem pslGetVersion_vcFn (prog : Prog) :
     vcFn prog strictPointerConfig (noSpecs prog) pslTU_fn_psl_get_version
