@@ -1,4 +1,5 @@
 import C99.Proof.Mem
+import C99.Proof.SequencingScalar
 import C99.Proof.WP
 import Zlib.Proof.Core.ProgLookup
 import Zlib.Proof.Core.ProgSpec
@@ -227,6 +228,47 @@ theorem compressBound_z_spec
       CTy.isVoid, CTy.unqual, Sem.unwindReturn, ↓reduceIte, Bool.false_eq_true]
     have hcast : Sem.castVal m4 zSizeTCTy (.int .u64 boundBv) = some (.int .u64 boundBv) := by
       rw [castVal_unqual]; exact castVal_int_self _ _ _
+    rw [hcast]
+    rfl
+
+/-- The actual translated initializer and return expression are in the checked
+arithmetic fragment. This excludes dynamic conflicts for every public call. -/
+theorem compressBound_z_noConflict {prog gEnv m0 os0 ext m os args s0}
+    (hlib : InitLibzProps prog gEnv m0 os0)
+    (hcall : C99.Spec.callState prog gEnv m os "compressBound_z" args = some s0) :
+    BinarySequencing.NoConflict prog zlibPointerConfig ext s0 :=
+  BinarySequencing.noConflict_scalarLocalReturn
+    (prog_fns_compressBound_z hlib) (prog_fnProtos_compressBound_z hlib) rfl rfl rfl rfl
+    (BinarySequencing.ScalarRead.of_test rfl) (BinarySequencing.ScalarRead.of_test rfl) hcall
+
+/-- Checked safety of the linked public bound function for every valid input
+length, including the overflow-to-maximum branch. -/
+theorem compressBound_z_checkedSafe {prog gEnv m0 os0 ext m os s0} (len : BitVec 64)
+    (hlib : InitLibzProps prog gEnv m0 os0)
+    (hcall : C99.Spec.callState prog gEnv m os "compressBound_z" [.int .u64 len] = some s0) :
+    BinarySequencing.Safe prog zlibPointerConfig ext s0 := by
+  apply BinarySequencing.safe_of_noConflict (cert := compressBound_z_noConflict hlib hcall)
+  have hproto : prog.fnProtos "compressBound_z" = some (zSizeTCTy, [zSizeTCTy], false) :=
+    prog_fnProtos_compressBound_z hlib
+  simp only [C99.Spec.callState, hproto, bind, Option.bind] at hcall
+  cases hcall
+  apply WPTerm.safe (Q := fun _ _ _ => True)
+  apply FuncBodySpec.call compressBound_z_spec (hfn := prog_fns_compressBound_z hlib)
+    (hstep := rfl) (hsym := rfl) (hnonvar := rfl) (coerced := [.int .u64 len])
+    (hpre := ⟨len, rfl⟩)
+  · refine coerceCallArgs_cons_nonvariadic ?_ (coerceCallArgs_nil m)
+    rw [castVal_unqual]
+    exact castVal_int_self _ _ _
+  · intro p hp
+    simp only [Zlib.Compress.compressTU_fn_compressBound_z, List.mem_singleton] at hp
+    subst p
+    trivial
+  · rintro _ m' _ ⟨v, rfl⟩
+    apply WPTerm.of_det (s' := .returned (.int .u64 v) (m'.freeStack []) os) _ (WPTerm.returned trivial)
+    have hcast : castVal m' zSizeTCTy (.int .u64 v) = some (.int .u64 v) := by
+      rw [castVal_unqual]
+      exact castVal_int_self _ _ _
+    change (castVal m' zSizeTCTy (.int .u64 v)).map (fun rv => DetStep.next (.returned rv (m'.freeStack []) os)) = _
     rw [hcast]
     rfl
 

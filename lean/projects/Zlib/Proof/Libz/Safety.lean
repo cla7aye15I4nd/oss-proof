@@ -1,3 +1,4 @@
+import Zlib.Proof.Libz.Sequencing
 import Zlib.Proof.Core.Invariant
 import Zlib.Proof.Core.FrozenSpecs
 import Zlib.Proof.Gzlib.Basic
@@ -292,7 +293,7 @@ theorem libz_safety_of_frozen
     Zlib.Spec.Goal.libz_safety := by
   intro globBase staticBase strBase errnoBase prog gEnv m0 os0 hinit
   have h : InitLibzAllProps prog gEnv m0 os0 := initLibz_allProps hinit
-  refine ⟨ZlibInv prog gEnv m0 os0, ZlibInv.init hinit, ?_, ?_, ?_⟩
+  refine ⟨checkedQuerySafety h.base, ZlibInv prog gEnv m0 os0, ZlibInv.init hinit, ?_, ?_, ?_⟩
   · intro v owned m os hinv
     exact zlibInv_wellFormed hinv
   · intro v owned m m' os os' hinv hcf

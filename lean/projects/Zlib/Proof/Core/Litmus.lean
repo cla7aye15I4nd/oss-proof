@@ -447,7 +447,7 @@ theorem litmus_deflate_pipeline
                       m5.blocks secretBid = some secretBlk ∧
                       ∃ owned5, NoHeapLeak m4 m5 owned5 ∧ ∀ b, ¬ owned5 b := by
   intro strm ver inBuf outBuf ext argsInit
-  obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := hsafety _ _ _ _ _ _ _ _ hinit
+  obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := (hsafety _ _ _ _ _ _ _ _ hinit).2
   have hContracts : ∀ c ∈ Zlib.allContracts,
       ContractSafe prog gEnv (zlibExt trivUserExt) Inv (fun _ => False) c := by
     intro c hc v owned m os args s0 hinv
@@ -818,7 +818,7 @@ theorem litmus_inflate_pipeline
                       m5.blocks secretBid = some secretBlk ∧
                       ∃ owned5, NoHeapLeak m4 m5 owned5 ∧ ∀ b, ¬ owned5 b := by
   intro strm ver inBuf outBuf ext argsInit
-  obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := hsafety _ _ _ _ _ _ _ _ hinit
+  obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := (hsafety _ _ _ _ _ _ _ _ hinit).2
   have hContracts : ∀ c ∈ Zlib.allContracts,
       ContractSafe prog gEnv (zlibExt trivUserExt) Inv (fun _ => False) c := by
     intro c hc v owned m os args s0 hinv

@@ -145,10 +145,17 @@ def ContractSafeCb (cb : ClientView → BlockSet → Mem → List Val → Prop) 
     (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView) : Prop :=
   ∀ v owned m os args s0, Inv v owned m os → cb v owned m args →
     ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0
-/-- Top-level whole-library safety claim across all 86 Verus-contracted public `zlib.h` APIs. -/
+/-- Public queries whose executions also exclude conflicts between unsequenced operands. -/
+def CheckedQuerySafety (prog : Prog) (gEnv : Env) : Prop :=
+  (∀ ext m os s, callState prog gEnv m os "zlibVersion" [] = some s →
+    BinarySequencing.Safe prog zlibPointerConfig ext s) ∧
+  (∀ ext m os s (len : BitVec 64), callState prog gEnv m os "compressBound_z" [.int .u64 len] = some s →
+    BinarySequencing.Safe prog zlibPointerConfig ext s)
+/-- Safety across all 86 public contracts, with operand histories for the listed public queries. -/
 def Goal.libz_safety : Prop :=
   ∀ globBase staticBase strBase errnoBase prog gEnv m0 os0,
     initLibz globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0) →
+    CheckedQuerySafety prog gEnv ∧
     ∃ Inv : ClientView → BlockSet → Mem → OSState → Prop,
       Inv ClientView.empty (fun _ => False) m0 os0 ∧
       (∀ v owned m os, Inv v owned m os →
