@@ -128,12 +128,11 @@ private def typeDepth : CTy → Nat
 private def paramDepth : List CTy → Nat
   | [] => 0 | t :: ts => max (typeDepth t) (paramDepth ts)
 private def fieldDepths : List (String × CTy) → Nat
-  | [] => 0 | f :: fs => max (fieldDepth f) (fieldDepths fs)
-private def fieldDepth : String × CTy → Nat | (_, t) => typeDepth t
+  | [] => 0 | (_, t) :: fs => max (typeDepth t) (fieldDepths fs)
 end
 
-/-- Collect the top-level C qualifier set as bits, preserving the identity of typedefs of
-anonymous aggregates. Qualifiers on arrays are applied to their elements by the comparison. -/
+/-- Collect the top-level qualifiers as bits, retaining distinct integer spellings and anonymous
+aggregate typedefs. The comparison applies array qualifiers to the element type. -/
 private def signatureHead (qual : Nat) : CTy → Nat × CTy
   | .const_ t => signatureHead (qual ||| 1) t
   | .typedef "volatile" t => signatureHead (qual ||| 2) t
