@@ -312,7 +312,7 @@ theorem pushCallParams_ptr3_f64_exists {tags : TypeEnv} {m : Mem} {idx : Nat}
     (hv3 : v3 = .null ∨ ∃ pb po, v3 = .ptr pb po) :
     ∃ base e' bs' m', pushCallParams tags m base idx
       [({ name := nm1, ty := .ptr el1 }, v1), ({ name := nm2, ty := .ptr el2 }, v2),
-       ({ name := nm3, ty := .ptr el3 }, v3), ({ name := nm4, ty := .flt .f64 }, .int .u64 bits)] env blks =
+       ({ name := nm3, ty := .ptr el3 }, v3), ({ name := nm4, ty := .flt .f64 }, .f64 bits)] env blks =
         some (e', bs', m') := by
   refine ⟨fun _ => 0, ?_⟩
   have hba8 : (0 : UInt64).toNat % 8 = 0 := by decide
@@ -1892,18 +1892,17 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
   have hszA : sizeofTy prog.tags (.structTy "AVal") = 16 := by rw [htags]; exact sizeof_AVal
   rw [hszA] at hinN
   have hdisj : ∀ x, AMF_EncodeNamedNumber_contract.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m
-      [.ptr b o1, .ptr b o2, .ptr bN oN, .int .u64 bits] x → ¬ LibGlobals os0.errnoBlk m0 x := by
+      [.ptr b o1, .ptr b o2, .ptr bN oN, .f64 bits] x → ¬ LibGlobals os0.errnoBlk m0 x := by
     intro x hm
     simp only [AMF_EncodeNamedNumber_contract, writes, List.mem_singleton, exists_eq_left, PtrBlock, Option.some.injEq] at hm
     subst hm; exact hdisjOut b rfl
   have hco : coerceCallArgs m (amfTU_fn_AMF_EncodeNamedNumber.params.map (·.ty)) false
-      [(.ptr b o1, .void), (.ptr b o2, .void), (.ptr bN oN, .void), (.int .u64 bits, .void)] =
-      some [.ptr b o1, .ptr b o2, .ptr bN oN, .int .u64 bits] := by
+      [(.ptr b o1, .void), (.ptr b o2, .void), (.ptr bN oN, .void), (.f64 bits, .void)] =
+      some [.ptr b o1, .ptr b o2, .ptr bN oN, .f64 bits] := by
     simp only [amfTU_fn_AMF_EncodeNamedNumber, List.map, coerceCallArgs, Bool.false_eq_true, ↓reduceIte,
       List.length, beq_self_eq_true, guard_true, List.zip, List.zipWith, List.mapM, List.mapM.loop,
       castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, bind, Option.bind, pure, Pure.pure,
-      List.reverse, List.reverseAux, Option.some.injEq, List.cons.injEq, true_and, and_true]
-    congr 1; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bits.isLt
+      List.reverse, List.reverseAux, floatBits?, Option.map_some, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   have hrdNLen' : Sem.readVal baseTags m bN (Int64.ofInt (oN.toInt + (8 : Nat))) (.int .i32) = some (.int .i32 nlen) := by
     simp only [readField?, htags, field_AVal_len, bind, Option.bind] at hrdNLen; exact hrdNLen
   have hwriteN' : o1.toInt + 2 + nlen.toInt ≤ o2.toInt →
@@ -1915,7 +1914,7 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
     simp only [readField?, htags, field_AVal_val, Props.int64_ofInt_add_zero, bind, Option.bind] at hv
     exact ⟨hd1, bs, os_, blkS, hv, hbs, hinS, hd2⟩
   refine amf_mem_bridge (allowed := AMF_EncodeNamedNumber_contract.modSet prog.tags (LibGlobals os0.errnoBlk m0) () m
-      [.ptr b o1, .ptr b o2, .ptr bN oN, .int .u64 bits])
+      [.ptr b o1, .ptr b o2, .ptr bN oN, .f64 bits])
     hInit hdbg hlg hdisj proto_AMF_EncodeNamedNumber ?_ (by decide) (by decide) (by decide) (by decide)
   intro s _ hd
   refine wpt_call_internal hd (hfns ▸ fn_AMF_EncodeNamedNumber) hco
@@ -1985,7 +1984,7 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
     have hDLive5 : (m5.blocks bD).isSome := blocks_isSome_of_readVal hrdD
     have hltB := C99.Proof.lt_nextBlock_of_some hb
     have hneB_D : b ≠ bD := Nat.ne_of_lt (Nat.lt_of_lt_of_le hltB (hblksFresh _ (by simp)))
-    have hrdDP : Sem.readVal prog.tags mP bD 0 (.flt .f64) = some (.int .u64 bits) := by
+    have hrdDP : Sem.readVal prog.tags mP bD 0 (.flt .f64) = some (.f64 bits) := by
       rw [readVal_of_block_eq' (hneP5 _ hDLive5 hneB_D.symm hne14.symm)]; exact hrdD
     have henumEN : enumConst? prog.tags "AMF_EncodeNumber" = none := by rw [htags]; cbv
     have hprEN : prog.fnProtos "AMF_EncodeNumber" =
@@ -2004,14 +2003,12 @@ theorem encodeNamedNumber_linked {prog : Prog} {env : Env} {m0 m : Mem} {os0 os 
     refine WPTermSep.of_exprPure rfl ?_
     refine wpt_var_rval (by rfl) trivial rfl hrdDP ?_
     have hcoEN : coerceCallArgs mP (amfTU_fn_AMF_EncodeNumber.params.map (·.ty)) false
-        [(.ptr b (Int64.ofInt (o1.toInt + 2 + nlen.toInt)), .ptr (.int .i8)), (.ptr b o2, .ptr (.int .i8)), (.int .u64 bits, .flt .f64)] =
-        some [.ptr b (Int64.ofInt (o1.toInt + 2 + nlen.toInt)), .ptr b o2, .int .u64 bits] := by
+        [(.ptr b (Int64.ofInt (o1.toInt + 2 + nlen.toInt)), .ptr (.int .i8)), (.ptr b o2, .ptr (.int .i8)), (.f64 bits, .flt .f64)] =
+        some [.ptr b (Int64.ofInt (o1.toInt + 2 + nlen.toInt)), .ptr b o2, .f64 bits] := by
       simp only [amfTU_fn_AMF_EncodeNumber, List.map, coerceCallArgs, Bool.false_eq_true, ↓reduceIte,
         List.length, beq_self_eq_true, guard_true, List.zip, List.zipWith, List.mapM, List.mapM.loop,
         castVal, CTy.unqual, CTy.isVoid, CTy.intKind?,
-        bind, Option.bind, pure, Pure.pure, List.reverse, List.reverseAux,
-        Option.some.injEq, List.cons.injEq, true_and, and_true]
-      congr 1; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt bits.isLt
+        bind, Option.bind, pure, Pure.pure, List.reverse, List.reverseAux, floatBits?, Option.map_some, BitVec.ofNat_toNat, BitVec.setWidth_eq]
     refine wpt_call_EncodeNumber hInit rfl hcoEN (Or.inr ⟨_, _, rfl⟩) (Or.inr ⟨_, _, rfl⟩)
       (Or.inr (Or.inr ⟨b, Int64.ofInt (o1.toInt + 2 + nlen.toInt), o2, blkP, rfl, rfl, hbP, hpP,
         by rw [h2n_64]; omega, by rw [h2n_64, hszP]; omega, ho2lo, by rw [hszP]; exact ho2hi⟩)) ?_ ?_

@@ -359,8 +359,13 @@ theorem castVal_produces_valHasCTy {m : Mem} :
     simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
   | .bool, _, _, _ => by
     simp [Zlib.Spec.ValHasCTy, CTy.unqual]
-  | .flt _, _, _, _ => by
-    simp [Zlib.Spec.ValHasCTy, CTy.unqual]
+  | .flt fk, v, cv, hc => by
+    cases fk with
+    | f32 | f64 =>
+      simp only [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Bool.false_eq_true, ↓reduceIte] at hc
+      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hc
+      exact ⟨_, rfl⟩
+    | f80 => trivial
   | .aligned _ _, v, cv, hc => by
     simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
   | .atomic _, v, cv, hc => by

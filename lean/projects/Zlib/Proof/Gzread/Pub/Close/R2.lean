@@ -17,7 +17,7 @@ theorem gzrp_close_r_post_ret {tags : TypeEnv} {owned : BlockSet}
     cases k with
     | i32 => exact ⟨bv, rfl⟩
     | i8 | u8 | i16 | u16 | u32 | i64 | u64 => cases hp
-  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => cases hp
+  | _ => cases hp
 
 /-- **`gzclose_r_safe`** from the `gzclose_r` spec. -/
 theorem gzrp_gzclose_r_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

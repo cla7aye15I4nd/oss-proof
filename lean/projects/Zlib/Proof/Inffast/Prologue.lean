@@ -156,10 +156,9 @@ theorem readNatField?_to_readIntField?_i32 {tags : TypeEnv} {m : Mem} {p : Val}
   | none => simp [hrf] at hr
   | some v =>
     simp only [hrf, bind, Option.bind] at hr ⊢
-    rcases v with _ | _ | ⟨k, bv⟩ | ⟨_, _⟩ | _ | _ | _
-    · simp at hr
-    · simp at hr
-    · have hk : k = .i32 := by
+    cases v with
+    | int k bv =>
+      have hk : k = .i32 := by
         have hrv := readField?_eq_readVal hfl hrf
         unfold Sem.readVal at hrv; rw [hunq] at hrv
         dsimp only [CTy.unqual, CTy.intKind?, Option.bind_eq_bind, Option.bind_some, guard,
@@ -183,10 +182,7 @@ theorem readNatField?_to_readIntField?_i32 {tags : TypeEnv} {m : Mem} {p : Val}
         subst hr
         simp [Int.toNat_of_nonneg hnonneg]
       · simp [hnonneg] at hr
-    · simp at hr
-    · simp at hr
-    · simp at hr
-    · simp at hr
+    | _ => simp at hr
 
 theorem structAt_zStream_of_cell {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     (htags : tags = (progOfTUs Zlib.allFiles).tags)

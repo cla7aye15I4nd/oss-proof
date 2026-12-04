@@ -182,31 +182,15 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
               | none => rw [hv] at hw; cases hw
               | some p => rw [hv] at hw; exact hwb _ hw
             · simp [hal, failure] at hw
-        | ptr _ =>
+        | ptr | fnPtr =>
           simp only [hu] at hw ⊢
           by_cases hal : Mem.isAligned blk off 8 = true
           · simp only [hal, ↓reduceIte] at hw ⊢
-            cases v with
-            | null => exact hwb _ hw
-            | ptr pb poff => exact hwb _ hw
-            | int _ bv =>
-              by_cases hz : (bv.toNat == 0) = true
-              · simp only [hz, ↓reduceIte] at hw ⊢; exact hwb _ hw
-              · simp [hz] at hw
-            | _ => cases hw
-          · simp [hal, failure] at hw
-        | fnPtr _ _ _ =>
-          simp only [hu] at hw ⊢
-          by_cases hal : Mem.isAligned blk off 8 = true
-          · simp only [hal, ↓reduceIte] at hw ⊢
-            cases v with
-            | null => exact hwb _ hw
-            | fnPtr s => exact hwb _ hw
-            | int _ bv =>
-              by_cases hz : (bv.toNat == 0) = true
-              · simp only [hz, ↓reduceIte] at hw ⊢; exact hwb _ hw
-              · simp [hz] at hw
-            | _ => cases hw
+            split at hw
+            · cases hw
+            · rename_i bs hbs
+              rw [hbs]
+              exact hwb bs hw
           · simp [hal, failure] at hw
         | vaList =>
           simp only [hu] at hw ⊢
@@ -218,7 +202,7 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
           | _ => cases hw
         | bool =>
           simp only [hu] at hw ⊢
-          cases hv : valAsInt? v with
+          cases hv : integerForStore? .bool v with
           | none => rw [hv] at hw; cases hw
           | some p => rw [hv] at hw; exact hwb _ hw
         | bitField base w sh =>
@@ -235,7 +219,7 @@ theorem MemHide.writeVal_rev {hidden : BlockId → Prop} {ms mr mr' : Mem}
             rw [hik] at hw; dsimp only at hw ⊢
             by_cases hal : Mem.isAligned blk off ik.align = true
             · simp only [hal, ↓reduceIte] at hw ⊢
-              cases hv : valAsInt? v with
+              cases hv : floatBits? fk v with
               | none => rw [hv] at hw; cases hw
               | some p => rw [hv] at hw; exact hwb _ hw
             · simp [hal, failure] at hw
@@ -439,7 +423,7 @@ theorem MemHide.writePlace_rev {hidden : BlockId → Prop} {ms mr mr' m0 : Mem}
         exact hfinish cv hr
     | bitField base w _ =>
       simp only [hu] at hr ⊢
-      cases hbf : (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv) with
+      cases hbf : (integerForStore? base v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv) with
       | none => rw [hbf] at hr; cases hr
       | some cv =>
         rw [hbf] at hr; simp only [Option.bind_eq_bind, Option.bind_some] at hr ⊢

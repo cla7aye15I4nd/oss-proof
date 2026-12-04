@@ -57,6 +57,10 @@ Run `lake exe zlib check-tcb` to print the current line counts and limits for th
 - **`deflatePrime` unbuffered-symbol precondition (`zlib.h:825–829`)**: Per `zlib.h`, [`deflatePrime`](../lean/projects/Zlib/Code/deflate.c.lean#L503-L506) may only be called right after `deflateInit*`/`deflateReset*` or after `deflate(..., Z_BLOCK)` when no symbols remain buffered in `sym_buf` (`strm->state->sym_next == 0`), preventing `pending_buf` bit insertion from overwriting `sym_buf` (`pending_buf + lit_bufsize`).
 
 
+### Floating-point operations in the LP64 model
+
+The LP64 model stores binary32 and binary64 as distinct values and copies their IEEE bit patterns through memory, including NaN payloads. Integer conversions to either format round to nearest with ties to even. Widening to binary64 quiets signaling NaNs as in the default floating-point environment on the audited x86-64 target. The executable subset also supports unary sign, scalar truth and comparison with integral zero. General floating arithmetic, narrowing to binary32, floating-to-integer conversion, floating literal evaluation and long double execution are outside this subset. Evaluating those operations fails, so proofs for paths that depend on them require additional semantics. [Scalar semantics](../lean/framework/C99/Semantics.lean)
+
 ## libpsl formal safety goals
 
 The pinned `-Druntime=no` build has a whole-library memory-safety theorem,

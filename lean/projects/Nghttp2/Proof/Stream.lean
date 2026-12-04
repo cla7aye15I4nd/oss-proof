@@ -701,7 +701,8 @@ private theorem stream_get_id_call_ok {m0 : Mem} {os0 : OSState}
         GlobalsKept os0.errnoBlk m0 m' := by
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hfi
   obtain ⟨b, off, rfl⟩ : ∃ b off, stream = .ptr b off := by
-    rcases stream with _ | _ | _ | ⟨b, off⟩ | _ | _ | _ <;> try (simp [readField?] at hv)
+    cases stream <;> try (simp [readField?] at hv)
+    rename_i b off
     exact ⟨b, off, rfl⟩
   unfold readField? at hv
   rw [stream_field_stream_id] at hv
@@ -1151,7 +1152,8 @@ private theorem stream_check_deferred_call_ok {m0 : Mem} {os0 : OSState}
   obtain ⟨vI, hvI⟩ := Option.isSome_iff_exists.mp hfItem
   obtain ⟨vF, hvF⟩ := Option.isSome_iff_exists.mp hfFlags
   obtain ⟨b, off, rfl⟩ : ∃ b off, stream = .ptr b off := by
-    rcases stream with _ | _ | _ | ⟨b, off⟩ | _ | _ | _ <;> try (simp [readField?] at hvI)
+    cases stream <;> try (simp [readField?] at hvI)
+    rename_i b off
     exact ⟨b, off, rfl⟩
   unfold readField? at hvI hvF
   rw [stream_field_item] at hvI
@@ -1159,7 +1161,8 @@ private theorem stream_check_deferred_call_ok {m0 : Mem} {os0 : OSState}
   simp only [bind, Option.bind] at hvI hvF
   have hcanI := readVal_canon (sk := .ptr) rfl hvI
   have hitemCan : vI = .null ∨ ∃ ib ioff, vI = .ptr ib ioff := by
-    rcases vI with _ | _ | _ | ⟨ib, ioff⟩ | _ | _ | _ <;> try cases hcanI
+    cases vI <;> try cases hcanI
+    rename_i ib ioff
     · exact Or.inr ⟨ib, ioff, rfl⟩
     · exact Or.inl rfl
   have hcanF := readVal_canon (sk := .int .u8) rfl hvF

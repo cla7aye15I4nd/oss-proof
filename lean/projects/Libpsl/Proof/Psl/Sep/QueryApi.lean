@@ -1969,8 +1969,8 @@ private theorem vectorRO_of_vectorReadable {tags : TypeEnv} {m : Mem} {F : PMem}
   intro m' b' hm'
   have hEq : Sem.readVal tags m' b' (Int64.ofInt ((i : Int) * 8)) (.ptr Libpsl.PslSafety.entryT) =
       Sem.readVal tags m ab (Int64.ofInt ((i : Int) * 8)) Contract.entryPtrTy := by
-    unfold Sem.readVal
-    simp only [Contract.entryPtrTy, CTy.unqual, hm', hmab, Mem.readBytes, bind, Option.bind]
+    change Sem.readVal tags m' b' _ Contract.entryPtrTy = Sem.readVal tags m ab _ Contract.entryPtrTy
+    simp only [Sem.readVal, Contract.entryPtrTy, CTy.unqual, hm', hmab, Mem.readBytes, bind, Option.bind]
   have hslot' : Sem.readVal tags m ab (Int64.ofInt ((i : Int) * 8)) Contract.entryPtrTy =
       some (.ptr (hitemEx i hiC).choose 0) := by
     have hmulEq : ((i * 8 : Nat) : Int) = (i : Int) * 8 := Int.natCast_mul i 8

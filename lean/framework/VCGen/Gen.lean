@@ -1864,7 +1864,7 @@ theorem vcUnary_sound {op : UnOp} {v : Val} {K : Val → CTy → Prop} (h : vcUn
   unfold vcUnary at h
   cases v with
   | int k bv => exact ⟨_, _, vcIntUnOp_sound op k bv h.1, h.2⟩
-  | null | ptr _ _ | fnPtr _ | undef | vaList _ | void =>
+  | f32 _ | f64 _ | null | ptr _ _ | fnPtr _ | undef | vaList _ | void =>
     cases he : Sem.evalUnary op _ <;> simp [he] at h
     exact ⟨_, _, rfl, h⟩
 
@@ -6162,7 +6162,7 @@ private theorem vcStmtGen_sound_aux {ext : ExtHandler} (prog : Prog) (cfg : Poin
             (vcStmtGen_sound_aux prog cfg contracts baseEnv Q retTy strict hcs_term hcs_safe
               (.inl (tgt, false)) W hrules hcs hmode outer { kp with onBreak := kp.normal } (.switchCont k)
               cur s1 env blks m1 (hk.switchCont (hrules := hrules)) hr1 hsw.2)
-      | null | ptr _ _ | fnPtr _ | undef | vaList _ | void =>
+      | f32 _ | f64 _ | null | ptr _ _ | fnPtr _ | undef | vaList _ | void =>
         simp only [hv_eq, Sem.valAsInt?] at hval; cases hval
     | caseStmt _ body =>
       unfold vcStmtGen at hvc
@@ -6468,7 +6468,7 @@ private theorem vcStmtGen_sound_aux {ext : ExtHandler} (prog : Prog) (cfg : Poin
             (vcStmtGen_sound_aux prog cfg contracts baseEnv Q retTy false hno_term hcs_safe
               (.inl (tgt, false)) _ hrules hcs hmode outer { kp with onBreak := kp.normal } (.switchCont k)
               cur s1 env blks m1 (hk.switchCont (hrules := hrules)) hr1 hsw.2)
-      | null | ptr _ _ | fnPtr _ | undef | vaList _ | void =>
+      | f32 _ | f64 _ | null | ptr _ _ | fnPtr _ | undef | vaList _ | void =>
         simp only [hv_eq, Sem.valAsInt?] at hval; cases hval
     | caseStmt _ body =>
       unfold vcStmtGen at hvc

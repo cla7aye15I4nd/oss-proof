@@ -119,8 +119,9 @@ theorem PCMSt.blockMeta_eq_of_blocks {m : Mem} {b : BlockId} {bm : BlockMeta} {b
 
 theorem ptr_of_readField_isSome {tags : TypeEnv} {m : Mem} {p : Val} {tag fld : String}
     (h : (readField? tags m p tag fld).isSome) : ∃ b off, p = .ptr b off := by
-  rcases p with _ | _ | _ | ⟨b, off⟩ | _ | _ | _
-  all_goals first | exact ⟨b, off, rfl⟩ | simp [readField?] at h
+  cases p with
+  | ptr b off => exact ⟨b, off, rfl⟩
+  | _ => simp [readField?] at h
 
 theorem ptr_of_readField_eq_some {tags : TypeEnv} {m : Mem} {p : Val} {tag fld : String} {v : Val}
     (h : readField? tags m p tag fld = some v) : ∃ b off, p = .ptr b off :=
@@ -1817,7 +1818,8 @@ theorem pq_calls {gb sb str eb prog env m0 os0}
         have hlenE : bsE.length = 8 := by rw [(encodeTyped?_length linked.tags hencE).1, hsz8p]
         have helemTy : elem = .null ∨ ∃ eb eo, elem = .ptr eb eo := by
           unfold encodeTyped? at hencE
-          rcases elem with _ | _ | _ | ⟨eb, eo⟩ | _ | _ | _ <;> try cases hencE
+          cases elem <;> try cases hencE
+          rename_i eb eo
           · exact Or.inr ⟨eb, eo, rfl⟩
           · exact Or.inl rfl
         let oLen := (Int64.ofInt (off.toInt + (16 : Nat))).toInt.toNat
@@ -2089,7 +2091,8 @@ theorem queue_calls {gb sb str eb prog env m0 os0}
   have hfv : fv = .null ∨ ∃ fb fo, fv = .ptr fb fo := by
     obtain ⟨_, _, _, _, _, _, _, henc⟩ := readVal_to_raw (rfl : scalarKind? (.ptr queueCellTy) = some .ptr) hrf
     unfold encodeTyped? at henc
-    rcases fv with _ | _ | _ | ⟨fb, fo⟩ | _ | _ | _ <;> try cases henc
+    cases fv <;> try cases henc
+    rename_i fb fo
     · exact Or.inr ⟨fb, fo, rfl⟩
     · exact Or.inl rfl
   obtain ⟨oFront, haddF, _, hSt0⟩ :=

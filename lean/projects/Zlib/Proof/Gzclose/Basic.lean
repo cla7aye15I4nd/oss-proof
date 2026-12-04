@@ -82,7 +82,7 @@ private theorem gzclose_post_ret_i32 {tags : TypeEnv} {owned : BlockSet}
     cases k with
     | i32 => exact ⟨⟨bv, rfl⟩, hp⟩
     | i8 | u8 | i16 | u16 | u32 | i64 | u64 => cases hp
-  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => cases hp
+  | _ => cases hp
 
 private def GzClosePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=

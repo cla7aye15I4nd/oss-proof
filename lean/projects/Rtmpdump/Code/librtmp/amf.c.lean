@@ -25,7 +25,7 @@ abbrev AmfDec16Post (m' : Mem) (p : Val) (r : UInt16) : Prop := BeBytes m' p 2 r
 abbrev AmfDec24Post (m' : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m' p 3 r.toNat
 abbrev AmfDec32Post (m' : Mem) (p : Val) (r : UInt32) : Prop := BeBytes m' p 4 r.toNat
 abbrev AmfDecNumPost (m' : Mem) (p : Val) (r : Val) : Prop :=
-  ∃ bits : BitVec 64, r = .int .u64 bits ∧ BeBytes m' p 8 bits.toNat
+  ∃ bits : BitVec 64, r = .f64 bits ∧ BeBytes m' p 8 bits.toNat
 abbrev AmfDecBoolPost (m' : Mem) (p : Val) (r : Int32) : Prop :=
   ∃ b off u, p = .ptr b off ∧ m'.readBytes b off 1 = some [.byte u] ∧
     r = (if u == 0 then 0 else 1)
@@ -83,10 +83,10 @@ abbrev AmfEncBoolPost (m' : Mem) (output outend : Val) (bVal : Int32) (r : Val) 
   ((∀ b o1 o2, output = .ptr b o1 → outend = .ptr b o2 → o2.toInt < o1.toInt + 2) ∧ r = .null)
 
 abbrev AmfEncNumPre (owned : BlockSet) (m : Mem) (output outend dVal : Val) : Prop :=
-  AmfOutBuf owned m output outend ∧ ∃ bits : BitVec 64, dVal = .int .u64 bits
+  AmfOutBuf owned m output outend ∧ ∃ bits : BitVec 64, dVal = .f64 bits
 
 abbrev AmfEncNumPost (m' : Mem) (output outend dVal r : Val) : Prop :=
-  (∃ b o1 o2 bits, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ dVal = .int .u64 bits ∧
+  (∃ b o1 o2 bits, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ dVal = .f64 bits ∧
     o1.toInt + 9 ≤ o2.toInt ∧ r = .ptr b (Int64.ofInt (o1.toInt + 9)) ∧
     m'.readBytes b o1 1 = some [.byte 0] ∧
     BeBytes m' (.ptr b (Int64.ofInt (o1.toInt + 1))) 8 bits.toNat) ∨
@@ -105,17 +105,17 @@ abbrev AmfPropIsValidPost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : Int32) :
 
 abbrev ReadPropNumber (tags : TypeEnv) (m : Mem) (prop : Val) (bits : BitVec 64) : Prop :=
   ∃ b off, prop = .ptr b off ∧
-    Sem.readVal tags m b (Int64.ofInt (off.toInt + 24)) (.flt .f64) = some (.int .u64 bits)
+    Sem.readVal tags m b (Int64.ofInt (off.toInt + 24)) (.flt .f64) = some (.f64 bits)
 
 abbrev AmfPropNumberPre (tags : TypeEnv) (m : Mem) (prop : Val) : Prop :=
   StructPtr tags m prop (.structTy "AMFObjectProperty") ∧
   ∃ bits, ReadPropNumber tags m prop bits
 
 abbrev AmfPropGetNumberPost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : Val) : Prop :=
-  ∃ bits, ReadPropNumber tags m' prop bits ∧ r = .int .u64 bits
+  ∃ bits, ReadPropNumber tags m' prop bits ∧ r = .f64 bits
 
 abbrev AmfPropGetBooleanPost (tags : TypeEnv) (m' : Mem) (prop : Val) (r : Int32) : Prop :=
-  ∃ bits, ReadPropNumber tags m' prop bits ∧ r = (if bits == 0 then 0 else 1)
+  ∃ bits, ReadPropNumber tags m' prop bits ∧ r = (if bits <<< 1 == 0 then 0 else 1)
 
 abbrev AmfPropGetNamePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (prop name : Val) : Prop :=
   StructPtr tags m prop (.structTy "AMFObjectProperty") ∧
@@ -268,11 +268,11 @@ abbrev AmfEncNamedStrPost (tags : TypeEnv) (m m' : Mem)
 abbrev AmfEncNamedNumPre (tags : TypeEnv) (owned : BlockSet) (m : Mem)
     (output outend strName dVal : Val) : Prop :=
   AmfNamePrefixPre tags owned m output outend strName ∧
-  ∃ bits : BitVec 64, dVal = .int .u64 bits
+  ∃ bits : BitVec 64, dVal = .f64 bits
 
 abbrev AmfEncNamedNumPost (tags : TypeEnv) (m m' : Mem)
     (output outend strName dVal r : Val) : Prop :=
-  ∃ b o1 o2 nlen bits, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ dVal = .int .u64 bits ∧
+  ∃ b o1 o2 nlen bits, output = .ptr b o1 ∧ outend = .ptr b o2 ∧ dVal = .f64 bits ∧
     readField? tags m strName "AVal" "av_len" = some (.int .i32 nlen) ∧
     ((o1.toInt + 2 + nlen.toInt + 9 ≤ o2.toInt ∧
       let mid := o1.toInt + 2 + nlen.toInt

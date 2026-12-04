@@ -423,6 +423,10 @@ c_fn int sem5_run_all(int x, int y) {
   return arr[0] + arr[3] + (int)diff + sem5_len1 + sem5_len2 + sem5_zero_u.tag;
 }
 
+c_fn static double sem5_as_double(int x) {
+  return (double)x;
+}
+
 c_tu_end sem5TU
 
 private def sem5Exec (prog : Prog) (s : Sem.RunState) : Nat → Option Val
@@ -494,14 +498,50 @@ example :
     (do
       let (bid, m1) ← Sem.allocChecked Mem.empty 8 8 .rw .stack 4096 (fun _ => .undef)
       let bits64 : BitVec 64 := 0x3ff0000000000000#64
-      let m2 ← Sem.writeVal m1 bid 0 (.flt .f64) (.int .u64 bits64)
-      Sem.readVal [] m2 bid 0 (.flt .f64)) = some (.int .u64 0x3ff0000000000000#64) := by decide
+      let m2 ← Sem.writeVal m1 bid 0 (.flt .f64) (.f64 bits64)
+      Sem.readVal [] m2 bid 0 (.flt .f64)) = some (.f64 0x3ff0000000000000#64) := by decide
 
 example :
     (do
       let (bid, m1) ← Sem.allocChecked Mem.empty 4 4 .rw .stack 4096 (fun _ => .undef)
       let bits32 : BitVec 32 := 0x3f800000#32
-      let m2 ← Sem.writeVal m1 bid 0 (.flt .f32) (.int .u32 bits32)
-      Sem.readVal [] m2 bid 0 (.flt .f32)) = some (.int .u32 0x3f800000#32) := by decide
+      let m2 ← Sem.writeVal m1 bid 0 (.flt .f32) (.f32 bits32)
+      Sem.readVal [] m2 bid 0 (.flt .f32)) = some (.f32 0x3f800000#32) := by decide
+
+-- Execute the explicit cast through a C function and its return boundary.
+#guard (do
+  let (prog, env, m, os) ← Sem.initProg [sem5TU]
+    (fun i => UInt64.ofNat ((i + 1) * 4096)) (fun i => UInt64.ofNat ((i + 100) * 4096))
+    (fun i => UInt64.ofNat ((i + 200) * 4096)) 4096
+  let s ← sem5Call prog env m os "sem5_as_double" [(.int .i32 1, .int .i32)]
+  sem5Exec prog s 40) == some (.f64 0x3ff0000000000000)
+
+-- The call boundary converts integers numerically, including a tie at binary32 precision.
+example : Sem.coerceCallArgs Mem.empty [.flt .f64, .flt .f32] false
+    [(.int .i32 (-1), .int .i32), (.int .u32 16777219, .int .u32)] =
+    some [.f64 0xbff0000000000000, .f32 0x4b800002] := by decide
+
+example : Sem.castVal Mem.empty (.flt .f64) (.int .u64 0xffffffffffffffff) =
+    some (.f64 0x43f0000000000000) := by decide
+example : Sem.isTruthy (.f64 0x8000000000000000) = some false := by decide
+example : Sem.isTruthy (.f64 0x7ff8000000000001) = some true := by decide
+-- Initializing boolean fields and writing them later use the same scalar conversion.
+example : (do
+    let (b, m) ← Sem.allocChecked Mem.empty 1 1 .rw .global 4096 (fun _ => .undef)
+    let init := InitVal.expr (.cast (.flt .f64) (.lit 1 .i32 .none .dec))
+    let (m', _) ← Sem.writeInitVal (Sem.progOfTUs []) [] m (fun _ => 0) b 0 .bool init 0
+    m'.readBytes b 0 1) = some [.byte 1] := by decide
+example : Sem.encodeResBytes [] Mem.empty [.byte 255] 0 .bool
+    (.rval (.f64 0x8000000000000000) (.flt .f64)) = some [.byte 0] := by decide
+example : Sem.encodeResBytes [] Mem.empty [.byte 128] 0 (.bitField .bool 1 1)
+    (.rval (.f32 0x7fc00001) (.flt .f32)) = some [.byte 130] := by decide
+example : (do
+    let (b, m) ← Sem.allocChecked Mem.empty 1 1 .rw .stack 4096 (fun _ => .byte 129)
+    let (_, m') ← Sem.writePlace [] m b 0 (.bitField .bool 1 0) (.rval (.f64 0x8000000000000000) (.flt .f64))
+    m'.readBytes b 0 1) = some [.byte 128] := by decide
+example : Sem.promoteVariadicArg (.f32 1) = .f64 0x36a0000000000000 := by decide
+example : Sem.promoteVariadicArg (.f32 0x7f800001) = .f64 0x7ff8000020000000 := by decide
+example : Sem.promoteVariadicArg (.f32 0xff800000) = .f64 0xfff0000000000000 := by decide
+example : Sem.evalIntBinary .add (.f64 0) (.f64 0) = none := by decide
 
 end C99.DSL.Smoke

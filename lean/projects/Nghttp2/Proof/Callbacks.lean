@@ -138,7 +138,18 @@ private theorem writeBytes_blocks_self {m m' : Mem} {b : BlockId} {off : Int64} 
 
 private theorem readVal_ptr_eq_void {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {el : CTy} :
     Sem.readVal tags m b off (.ptr el) = Sem.readVal tags m b off (.ptr .void) := by
-  unfold Sem.readVal; rfl
+  cases hb : m.blocks b with
+  | none => simp [Sem.readVal, CTy.unqual, hb]
+  | some blk =>
+    cases hal : Mem.isAligned blk off 8 with
+    | false => simp [Sem.readVal, CTy.unqual, hb, hal, guard, failure, Alternative.failure]
+    | true =>
+      cases hr : m.readBytes b off 8 with
+      | none => simp [Sem.readVal, CTy.unqual, hb, hr]
+      | some bs =>
+        cases hd : Mem.decodePtr bs with
+        | none => simp [Sem.readVal, CTy.unqual, hb, hr, hd]
+        | some v => cases v <;> simp [Sem.readVal, CTy.unqual, hb, hal, hr, hd]
 
 private theorem writeVal_ptr_writeBytes {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
     {el : CTy} {v : Val}
@@ -211,7 +222,7 @@ theorem writePlace_rval {tags : TypeEnv} {m m2 : Mem} {b : BlockId} {off : Int64
     {ty rty : CTy} {v cv : Val}
     (hcast : (match ty.unqual with
       | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .bool | .flt _ => castVal m ty v
-      | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
+      | .bitField base w _ => (integerForStore? base v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
       | _ => some v) = some cv)
     (hwr : Sem.writeVal m b off ty cv = some m2) :
     writePlace tags m b off ty (.rval v rty) = some (.rval cv ty, m2) := by

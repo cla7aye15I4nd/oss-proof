@@ -475,15 +475,11 @@ theorem readVal_u64_exists {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64
     readVal_to_raw (rfl : scalarKind? (.typedef "size_t" (.int .u64)) = some (.int .u64)) hr
   unfold encodeTyped? at henc
   rw [show scalarKind? (.typedef "size_t" (.int .u64)) = some (.int .u64) from rfl] at henc
-  rcases v with _ | _ | ⟨ik, bv⟩ | _ | _ | _ | _
-  · cases henc
-  · cases henc
-  · cases ik <;> try cases henc
+  cases v with
+  | int ik bv =>
+    cases ik <;> try cases henc
     exact ⟨bv, rfl⟩
-  · cases henc
-  · cases henc
-  · cases henc
-  · cases henc
+  | _ => cases henc
 
 /-! ## 1. Typedefs & Struct/Union Layout Lemmas -/
 

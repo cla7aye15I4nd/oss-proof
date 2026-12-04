@@ -196,7 +196,7 @@ private theorem readU64?_to_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {of
       refine ⟨bv, ?_, rfl⟩
       rw [readVal_u64_unqual tags [] (ty2 := .int .u64) hu rfl]
       exact hr
-    | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => simp at h
+    | _ => simp at h
 
 private theorem readVal_u64_to_readU64? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {bv : BitVec 64}

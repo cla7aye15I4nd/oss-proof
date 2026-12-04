@@ -224,7 +224,7 @@ theorem readVal_writeVal_ptr (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : 
     have h0 : bv.toNat = 0 := hst
     simp only [h0, beq_self_eq_true, ↓reduceIte] at hwr
     exact key _ (by simp) hwr _ decodePtr_encodeNull
-  | undef | void | fnPtr _ | vaList _ => exact False.elim hst
+  | f32 _ | f64 _ | undef | void | fnPtr _ | vaList _ => exact False.elim hst
 
 theorem readVal_writeVal_fn (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : Int64}
     {blk : Block} {r : CTy} {ps : List CTy} {va : Bool} {v : Val}
@@ -259,7 +259,7 @@ theorem readVal_writeVal_fn (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : I
     have h0 : bv.toNat = 0 := hst
     simp only [h0, beq_self_eq_true, ↓reduceIte] at hwr
     exact key _ (by simp) hwr _ decodePtr_encodeNull
-  | undef | void | ptr _ _ | vaList _ => exact False.elim hst
+  | f32 _ | f64 _ | undef | void | ptr _ _ | vaList _ => exact False.elim hst
 
 theorem readVal_writeVal_int (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : Int64}
     {blk : Block} {k : IntKind} {v : Val}
@@ -287,7 +287,7 @@ theorem readVal_writeVal_int (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : 
     dsimp [pure]
     rw [decodeInt_encodeInt]
     rfl
-  | undef | void | ptr _ _ | null | fnPtr _ | vaList _ => exact False.elim hst
+  | f32 _ | f64 _ | undef | void | ptr _ _ | null | fnPtr _ | vaList _ => exact False.elim hst
 
 /-- Whatever is read from a scalar object is canonical for its type. -/
 theorem readVal_canon {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {ty : CTy}

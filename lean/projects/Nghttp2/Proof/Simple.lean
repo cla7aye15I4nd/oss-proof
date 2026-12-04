@@ -2519,11 +2519,9 @@ theorem extpri_calls {gb sb str eb prog env m0 os0}
   obtain ⟨hU, hI⟩ := hpre
   obtain ⟨vU, hvU⟩ := Option.isSome_iff_exists.mp hU
   obtain ⟨vI, hvI⟩ := Option.isSome_iff_exists.mp hI
-  rcases p with _ | _ | _ | ⟨b, off⟩ | _ | _ | _
-  · simp [readField?] at hvU
-  · simp [readField?] at hvU
-  · simp [readField?] at hvU
-  · rw [readField?, extpri_field_urgency] at hvU
+  cases p with
+  | ptr b off =>
+    rw [readField?, extpri_field_urgency] at hvU
     rw [readField?, extpri_field_inc] at hvI
     simp only [bind, Option.bind] at hvU hvI
     obtain ⟨blk, bsU, hb, hloU, hhiU, _, _, hencU⟩ := readVal_to_raw (sk := .int .u32) rfl hvU
@@ -2620,8 +2618,6 @@ theorem extpri_calls {gb sb str eb prog env m0 os0}
     obtain ⟨_, ⟨rv8, rfl⟩, hfr⟩ := hpostR rv m' os' (star_restrict_of_star hsafeR hstar)
     exact ⟨fun h => absurd h (by decide), valHasCTy_u8_ret rv8, trivial,
       framePreserved_false_of_writes_nil hfr, globalsKept_of_framePreserved_empty kept hfr⟩
-  · simp [readField?] at hvU
-  · simp [readField?] at hvU
-  · simp [readField?] at hvU
+  | _ => simp [readField?] at hvU
 
 end Nghttp2.Proof.Simple

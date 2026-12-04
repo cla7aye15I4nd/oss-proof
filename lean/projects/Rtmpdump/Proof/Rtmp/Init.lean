@@ -214,7 +214,7 @@ private theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {el : CT
   obtain ⟨blk', hb', _, hp', hsz', hal'⟩ := writeBytes_block_meta' hb hwr
   refine ⟨m', blk', ?_, hb', hp' ▸ hp, hsz', hal'⟩
   unfold Sem.writeVal
-  simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal, hwr]
+  simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal, pointerValueBytes, hwr]
 
 private theorem writeVal_null_some {m : Mem} {b : BlockId} {off : Int64} {el : CTy}
     {blk : Block}
@@ -229,7 +229,7 @@ private theorem writeVal_null_some {m : Mem} {b : BlockId} {off : Int64} {el : C
   obtain ⟨blk', hb', _, hp', hsz', hal'⟩ := writeBytes_block_meta' hb hwr
   refine ⟨m', blk', ?_, hb', hp' ▸ hp, hsz', hal'⟩
   unfold Sem.writeVal
-  simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal, hwr]
+  simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal, pointerValueBytes, hwr]
 
 private theorem writeVal_ptr_zero_some {m : Mem} {b : BlockId} {off : Int64} {el : CTy}
     {blk : Block}
@@ -245,7 +245,7 @@ private theorem writeVal_ptr_zero_some {m : Mem} {b : BlockId} {off : Int64} {el
   refine ⟨m', blk', ?_, hb', hp' ▸ hp, hsz', hal'⟩
   unfold Sem.writeVal
   have h0 : ((BitVec.ofInt IntKind.i32.bits 0).toNat == 0) = true := rfl
-  simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal, ofIntCast, h0, ↓reduceIte, hwr]
+  simp only [CTy.isConst, Bool.not_false, guard_true, bind, Option.bind, hb, CTy.unqual, hal, ofIntCast, pointerValueBytes, h0, ↓reduceIte, hwr]
 
 private theorem int64_ofNat_eq_ofInt (n : Nat) : Int64.ofNat n = Int64.ofInt (n : Int) := rfl
 

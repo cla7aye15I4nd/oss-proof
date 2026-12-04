@@ -19,7 +19,7 @@ private theorem gzwa_close_w_post_ret {tags : TypeEnv} {owned : BlockSet}
     cases k with
     | i32 => exact ⟨bv, rfl⟩
     | i8 | u8 | i16 | u16 | u32 | i64 | u64 => cases hp
-  | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => cases hp
+  | _ => cases hp
 
 /-- **`gzclose_w_safe`** from the `gzclose_w` body spec. -/
 theorem gzwa_gzclose_w_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

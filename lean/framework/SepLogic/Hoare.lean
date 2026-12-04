@@ -2663,7 +2663,7 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
           simp only [Sem.fltIntKind?, opt_bind_some] at hw
           by_cases ha : Mem.isAligned blk off IntKind.u32.align = true
           · simp only [ha, guard_true, opt_bind_some] at hw
-            cases hv : valAsInt? v with
+            cases hv : floatBits? .f32 v with
             | none => simp only [hv] at hw; cases hw
             | some pair =>
               simp only [hv] at hw
@@ -2674,7 +2674,7 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
           simp only [Sem.fltIntKind?, opt_bind_some] at hw
           by_cases ha : Mem.isAligned blk off IntKind.u64.align = true
           · simp only [ha, guard_true, opt_bind_some] at hw
-            cases hv : valAsInt? v with
+            cases hv : floatBits? .f64 v with
             | none => simp only [hv] at hw; cases hw
             | some pair =>
               simp only [hv] at hw
@@ -2710,43 +2710,19 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
             Bool.eq_false_iff.mpr ha
           rw [haf] at hw
           cases hw
-      | ptr el =>
+      | ptr | fnPtr =>
         dsimp only at hw
-        by_cases ha : Mem.isAligned blk off 8 = true
-        · simp only [ha, guard_true, opt_bind_some] at hw
-          cases v with
-          | null => exact ⟨_, by rw [encodeNull_length, sizeofTy_eq_ptr hq], hw⟩
-          | ptr pb po => exact ⟨_, by rw [encodePtr_length, sizeofTy_eq_ptr hq], hw⟩
-          | int _ bv =>
-            by_cases hz : (bv.toNat == 0) = true
-            · simp only [hz, ↓reduceIte] at hw
-              exact ⟨_, by rw [encodeNull_length, sizeofTy_eq_ptr hq], hw⟩
-            · have hzf : (bv.toNat == 0) = false := Bool.eq_false_iff.mpr hz
-              simp only [hzf, Bool.false_eq_true, ↓reduceIte] at hw; cases hw
-          | _ => cases hw
-        · have haf : Mem.isAligned blk off 8 = false := Bool.eq_false_iff.mpr ha
-          rw [haf] at hw
-          cases hw
-      | fnPtr r ps va =>
-        dsimp only at hw
-        by_cases ha : Mem.isAligned blk off 8 = true
-        · simp only [ha, guard_true, opt_bind_some] at hw
-          cases v with
-          | null => exact ⟨_, by rw [encodeNull_length, sizeofTy_eq_fnPtr hq], hw⟩
-          | fnPtr s => exact ⟨_, by rw [encodeFnPtr_length, sizeofTy_eq_fnPtr hq], hw⟩
-          | int _ bv =>
-            by_cases hz : (bv.toNat == 0) = true
-            · simp only [hz, ↓reduceIte] at hw
-              exact ⟨_, by rw [encodeNull_length, sizeofTy_eq_fnPtr hq], hw⟩
-            · have hzf : (bv.toNat == 0) = false := Bool.eq_false_iff.mpr hz
-              simp only [hzf, Bool.false_eq_true, ↓reduceIte] at hw; cases hw
-          | _ => cases hw
-        · have haf : Mem.isAligned blk off 8 = false := Bool.eq_false_iff.mpr ha
-          rw [haf] at hw
-          cases hw
+        cases ha : Mem.isAligned blk off 8 with
+        | false => rw [ha] at hw; cases hw
+        | true =>
+          simp only [ha, guard_true, opt_bind_some, Option.bind_eq_some_iff] at hw
+          obtain ⟨bs, hbs, hw⟩ := hw
+          refine ⟨bs, ?_, hw⟩
+          rw [pointerValueBytes_length hbs]
+          first | rw [sizeofTy_eq_ptr hq] | rw [sizeofTy_eq_fnPtr hq]
       | bool =>
         dsimp only at hw
-        cases hv : valAsInt? v with
+        cases hv : integerForStore? .bool v with
         | none => simp only [hv] at hw; cases hw
         | some pair =>
           simp only [hv] at hw

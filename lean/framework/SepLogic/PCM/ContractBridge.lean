@@ -1699,7 +1699,7 @@ theorem valHasCTy_of_retCanon {ty : CTy} {rv : Val}
     have hnv : ty.isVoid = false := by unfold CTy.isVoid; rw [hu]
     have hsk : scalarKind? ty = none := by rw [← scalarKind?_unqual, hu]; rfl
     simp [hnv, hsk] at hret
-  | vaList =>
+  | vaList | flt _ =>
     have hnv : ty.isVoid = false := by unfold CTy.isVoid; rw [hu]
     have hsk : scalarKind? ty = none := by rw [← scalarKind?_unqual, hu]; rfl
     simp [hnv, hsk] at hret

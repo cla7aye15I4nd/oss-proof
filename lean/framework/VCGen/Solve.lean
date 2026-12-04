@@ -752,6 +752,10 @@ private theorem vcBinary_ptrCmp_aux {cfg tags m} (op : BinOp) (v1 v2 : Val)
     cases v1 with
     | ptr _ _ | null | fnPtr _ => rfl
     | _ => simp at hv1
+  have hflt₁ : Sem.floatAgainstZero op v1 v2 = none := by
+    cases v1 <;> first | rfl | contradiction
+  have hflt₂ : Sem.floatAgainstZero op v2 v1 = none := by
+    cases v1 <;> first | contradiction | (cases v2 <;> rfl)
   have hsplit : vcBinary cfg tags m op v1 t1 v2 t2 K =
       (if (t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne) then
         match vcPtrEqBool? v1 v2 with
@@ -781,7 +785,7 @@ private theorem vcBinary_ptrCmp_aux {cfg tags m} (op : BinOp) (v1 v2 : Val)
     cases hq1 : t1.unqual <;>
       first | (rw [hq1] at hf1; contradiction) |
         (cases hq2 : t2.unqual <;> first | (rw [hq2] at hf2; contradiction) |
-          (dsimp only; simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, hint]))
+          (dsimp only; simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, hint, hflt₁, hflt₂]))
 
 theorem vcBinary_ptr_ptr_eq {cfg tags m b1 o1 b2 o2} {t1 t2 : CTy} {K : Val → CTy → Prop} :
     vcBinary cfg tags m .eq (.ptr b1 o1) t1 (.ptr b2 o2) t2 K =

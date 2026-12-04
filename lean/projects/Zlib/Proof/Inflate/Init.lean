@@ -745,7 +745,7 @@ theorem inflateStateCheck_min_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       fun hc => False.elim (hc (by decide))⟩
   · have hst_f := hiw.2.2.1
     cases strmPtr with
-    | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ => simp [readField?] at hst_f
+    | f32 _ | f64 _ | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ => simp [readField?] at hst_f
     | ptr sb soff =>
       obtain ⟨mode, hmode_f, hmode_lo, hmode_hi⟩ := hiw.2.2.2.2.2.2.2.1
       obtain ⟨hmode_lt32, hmode_rv⟩ := readVal_u32_of_readNatField?_schema hok_i rfl
@@ -852,7 +852,7 @@ noncomputable def inflateStateCheckMinSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
       refine ⟨hslot.libGlobalsOk hlib, strmPtr, rfl, hst.imp id fun ⟨iw, hiw⟩ => ⟨iw, ?_⟩⟩
       have hst_f := hiw.2.2.1
       cases strmPtr with
-      | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ => simp [readField?] at hst_f
+      | f32 _ | f64 _ | undef | «void» | «int» _ _ | null | fnPtr _ | vaList _ => simp [readField?] at hst_f
       | ptr sb soff =>
         obtain ⟨sblk, hsblk⟩ : ∃ blk, m_clean.blocks sb = some blk := by
           cases hb : m_clean.blocks sb with

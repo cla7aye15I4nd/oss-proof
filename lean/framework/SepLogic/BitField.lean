@@ -130,12 +130,12 @@ theorem writeVal_bitField_byte {m : Mem} {b : BlockId} {off : Int64} {blk : Bloc
     simp only [hbu, ↓reduceIte, Option.some.injEq] at hk
     subst hk
     unfold writeVal encodedBitField
-    simp [CTy.unqual, CTy.isConst, hb, hbu, hnc, hgd, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
+    simp [CTy.unqual, CTy.isConst, hb, hbu, hnc, hgd, integerForStore?, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
       bind, Option.bind, List.range_succ]
   | _ =>
     simp only [hbu, Bool.false_eq_true, ↓reduceIte] at hk
     unfold writeVal encodedBitField
-    simp [CTy.unqual, CTy.isConst, hb, hbu, hk, hnc, hgd, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
+    simp [CTy.unqual, CTy.isConst, hb, hbu, hk, hnc, hgd, integerForStore?, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
       bind, Option.bind, List.range_succ]
 
 theorem readPlace_bitField {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId} {off : Int64}
@@ -153,7 +153,7 @@ theorem writePlace_bitField {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : I
     (hwr : writeVal m b off (.bitField base w sh) cv = some m') :
     writePlace tags m b off (.bitField base w sh) (.rval v vty) =
       some (.rval cv (.bitField base w sh), m') := by
-  simp [writePlace, CTy.unqual, hiv, hcv, hwr, bind, Option.bind]
+  simp [writePlace, CTy.unqual, integerForStore?, hiv, hcv, hwr, bind, Option.bind]
 
 /-! ## Reading a bit-field of an object -/
 

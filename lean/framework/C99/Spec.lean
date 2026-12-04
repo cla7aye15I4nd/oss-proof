@@ -1,12 +1,9 @@
 import C99.Semantics
 
-/-!
-# Contract and Statement Vocabulary (`C99.Spec`)
+/-! # Contract and statement vocabulary
 
-Project-agnostic predicates for writing function contracts and safety statements over
-`Machine.Mem` and `C99.Sem`: block sets, readable / writable ranges, frame and leak conditions,
-struct-field reads, and the state that calls a function with given arguments.
--/
+Contracts and safety statements use `Machine.Mem` and `C99.Sem` to describe block sets,
+readable and writable ranges, frames, leaks, struct fields and function entry states. -/
 
 namespace C99.Spec
 
@@ -129,6 +126,8 @@ def ValHasCTy (ty : CTy) (v : Val) : Prop :=
   | .enumTy _ isU => ∃ bv, v = .int (if isU then .u32 else .i32) bv
   | .ptr _ | .array _ _ => v = .null ∨ ∃ b off, v = .ptr b off
   | .fnPtr _ _ _ => v = .null ∨ ∃ sym, v = .fnPtr sym
+  | .flt .f32 => ∃ bits, v = .f32 bits
+  | .flt .f64 => ∃ bits, v = .f64 bits
   | .vaList => v = .vaList true
   | .void => v = .void
   | _ => True
