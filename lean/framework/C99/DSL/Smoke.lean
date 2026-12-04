@@ -507,7 +507,7 @@ example :
 -- A failed deterministic step from a running state is precisely Step.det_ub.
 private inductive SubscriptResult where
   | ub | returned (v : Val)
-  deriving DecidableEq, BEq
+  deriving BEq
 
 private def runSubscript (prog : Prog) : Nat → Sem.RunState → Option SubscriptResult
   | 0, _ => none
@@ -576,7 +576,7 @@ private def storedAt := CExpr.comma (.assign .eq (.var "q") memberArray) (.index
 
 -- Once the saved address is loaded, the one-past dereference fails for every enclosing allocation.
 private def memberOrigin : Option PtrOrigin := some ⟨0, 4, [(0, some "a")]⟩
-example (ext : ExtHandler) (b : BlockId) (env : Env) (m : Mem) (os : OSState) :
+theorem stored_member_one_past_ub (ext : ExtHandler) (b : BlockId) (env : Env) (m : Mem) (os : OSState) :
     Sem.Step (Sem.progOfTUs []) {} ext (.running
       (.expr (.ret (.rval (.ptr b 4 memberOrigin) (.ptr (.int .i32)))
         [.derefF .rval]) .returnVal []) env [] m os (.stop (.int .i32))) .ub := by

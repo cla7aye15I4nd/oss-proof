@@ -67,7 +67,7 @@ def OptCString (m : Mem) (p : Val) : Prop :=
 
 /-- Format string safe for `vsnprintf`/`snprintf` (NUL-terminated, no `%n`). -/
 def SafeFmtString (m : Mem) (p : Val) : Prop :=
-  ∃ b off origin, p = .ptr b off origin ∧ Libc.printfFmtOk m b off ∧ CString m p
+  ∃ b off origin, p = .ptr b off origin ∧ Libc.printfFmtOk m b off origin
 
 /-- Pre-existing caller blocks outside `allowed` are preserved; new blocks outside `allowed` are RO string literals. -/
 def FramePreserved (m m' : Mem) (allowed : BlockSet) : Prop :=
@@ -92,8 +92,8 @@ def OSStepPreserved (m : Mem) (os os' : OSState) : Prop :=
 def readField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) : Option Val := do
   let .ptr b off origin := p | none
   let (foff, fty) ← fieldLayout? tags (.structTy structTag) fld
-  guard (PtrOrigin.covers origin (off.toInt + foff) (sizeofTy tags fty))
-  Sem.readVal tags m b (Int64.ofInt (off.toInt + foff)) fty
+  let .rval v _ ← Sem.readSelection tags m [] .rval [] b (Int64.ofInt (off.toInt + foff)) fty origin (some fld) | none
+  return v
 
 def readNatField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) : Option Nat := do
   match ← readField? tags m p structTag fld with
