@@ -49,6 +49,24 @@ c_enum smoke_mode {
   MODE_DONE = SMOKE_FLAG + 1
 };
 
+/-- error: undefined binary operation in C constant expression -/
+#guard_msgs in
+c_enum smoke_bad_remainder { BAD32 = (-2147483647 - 1) % -1 };
+
+/-- error: undefined binary operation in C constant expression -/
+#guard_msgs in
+c_enum smoke_bad_remainder64 { BAD64 = (-9223372036854775807L - 1) % -1 };
+
+c_define_const SMOKE_NEG_ONE_U := (unsigned int)-1
+c_enum smoke_remainders {
+  REM_NARROW = (short)-32768 % (short)-1,
+  REM_HEX_LL = (0x8000000000000000LL % -1LL) == 0x8000000000000000ULL,
+  REM_UNSIGNED = ((-2147483647 - 1) % SMOKE_NEG_ONE_U) == 0x80000000U,
+  REM_UNSELECTED = (1 ? -1 : (0 ? 0 : 0U) / 0) % 5,
+  REM_SHORT_CIRCUIT = 0 && ((-2147483647 - 1) % -1),
+  REM_PREVIOUS = (REM_UNSIGNED ? 5U : REM_NARROW) % 3
+};
+
 c_macro DOUBLE_SUM(a, b) := ((a) + (b))
 
 c_typedef_fn int smoke_binop_fn(int, int);
@@ -253,6 +271,13 @@ c_tu_end smokeTU
 example : List (C99.FnContract Unit) := smokeTUContracts
 
 private def bitTags := collectTagEnv smokeHdr.items
+
+#guard (Sem.enumConst? bitTags "REM_NARROW" == some 0)
+#guard (Sem.enumConst? bitTags "REM_HEX_LL" == some 1)
+#guard (Sem.enumConst? bitTags "REM_UNSIGNED" == some 1)
+#guard (Sem.enumConst? bitTags "REM_UNSELECTED" == some 0)
+#guard (Sem.enumConst? bitTags "REM_SHORT_CIRCUIT" == some 0)
+#guard (Sem.enumConst? bitTags "REM_PREVIOUS" == some 2)
 
 example : fieldLayout? bitTags (.structTy "smoke_bits") "neg" = some (0, .bitField (.int .i32) 2 3) := by cbv
 example : fieldLayout? bitTags (.structTy "smoke_bits") "high" = some (4, .bitField (.int .u32) 1 0) := by cbv

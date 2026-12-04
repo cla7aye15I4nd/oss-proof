@@ -278,60 +278,71 @@ private def parseLitSuffix (opt : Syntax) : CoreM LitSuffix := do
 
 private def inferLitKind (v : Nat) (rad : LitRadix) (suf : LitSuffix) : IntKind :=
   match suf, rad with
-  | .ULL, _ => .u64 | .UL, _ => .u64 | .LL, _ => .i64
+  | .ULL, _ => .u64 | .UL, _ => .u64
+  | .LL, .dec => .i64 | .LL, _ => if v < 2^63 then .i64 else .u64
   | .U, _ => if v < 2^32 then .u32 else .u64
   | .L, _ => if v < 2^63 then .i64 else .u64
   | .none, .dec => if v < 2^31 then .i32 else .i64
   | .none, _ =>
     if v < 2^31 then .i32 else if v < 2^32 then .u32 else if v < 2^63 then .i64 else .u64
 
-private partial def evalConstCExpr (env : Environment) (e : CExpr) : CoreM Int := do
-  let tags : TypeEnv := (getScopeData env).tags.map fun (s, d) => (s, d)
+/-- The type of an integer constant expression, including an unevaluated conditional arm. -/
+private def constIntKind? (env : Environment) : CExpr → Option IntKind
+  | .paren e => constIntKind? env e
+  | .cond _ t f => IntKind.usualArith <$> constIntKind? env t <*> constIntKind? env f
+  | .unary .logNot _ => some .i32
+  | .unary _ e => IntKind.promote <$> constIntKind? env e
+  | .binary op l r => match op with
+    | .shl | .shr => IntKind.promote <$> constIntKind? env l
+    | .eq | .ne | .lt | .le | .gt | .ge => some .i32
+    | _ => IntKind.usualArith <$> constIntKind? env l <*> constIntKind? env r
+  | .var s => (lookupConst? env s).map fun _ => .i32
+  | e => do
+    let ty ← Sem.exprType? (getScopeData env).tags [] (fun _ => none) e
+    if ty.unqual == .bool then some .u8 else ty.intKind?
+
+private partial def evalConstInt (env : Environment) (e : CExpr) : CoreM Val := do
+  let eval := evalConstInt env
+  let tags := (getScopeData env).tags
   match e with
-  | .lit v _ _ _ _ => return v
-  | .paren inner => evalConstCExpr env inner
+  | .lit v k .. => return Sem.ofIntCast k v
+  | .paren inner => eval inner
   | .var s => match lookupConst? env s with
-    | some v => return v
+    | some v => return Sem.ofIntCast .i32 v  -- integer enumerator
     | none => throwError "unknown compile-time C constant `{s}`"
-  | .sizeOfTy ty => return sizeofTy tags ty
+  | .sizeOfTy ty => return Sem.ofIntCast .u64 (sizeofTy tags ty)
   | .offsetOf ty path => match memberPath? tags ty path with
-    | some (off, _) => return off
+    | some (off, _) => return Sem.ofIntCast .u64 off
     | none => throwError "unknown member path `{path}` in `offsetof`"
   | .unary op inner =>
-    let v ← evalConstCExpr env inner
-    match op with
-    | .plus => return v | .neg => return -v
-    | .bitNot => return (~~~v) | .logNot => return (if v == 0 then 1 else 0)
-  | .cast (.int k) inner =>
-    let v ← evalConstCExpr env inner
-    let bv := BitVec.ofInt k.bits v
-    return if k.signed then bv.toInt else (bv.toNat : Int)
-  | .cast (.typedef _ t) inner => evalConstCExpr env (.cast t inner)
+    let some (v, _) := Sem.evalUnary op (← eval inner)
+      | throwError "undefined unary operation in C constant expression"
+    return v
+  | .cast ty inner =>
+    if !ty.isIntLike && ty.unqual != .bool then throwError "expected integer constant expression"
+    let some v := Sem.castVal Mem.empty ty (← eval inner) | throwError "invalid integer cast"
+    return v
   | .cond c t f =>
-    let vc ← evalConstCExpr env c
-    evalConstCExpr env (if vc != 0 then t else f)
+    let some b := Sem.isTruthy (← eval c) | throwError "expected integer condition"
+    let (selected, other) := if b then (t, f) else (f, t)
+    let some (k, v) := Sem.valAsInt? (← eval selected) | throwError "expected integer operand"
+    let some otherKind := constIntKind? env other | throwError "expected integer conditional arm"
+    return Sem.ofIntCast (IntKind.usualArith k otherKind) v
   | .logAnd l r =>
-    let vl ← evalConstCExpr env l
-    if vl == 0 then return 0 else return (if (← evalConstCExpr env r) != 0 then 1 else 0)
+    if Sem.isTruthy (← eval l) == some false then return .int .i32 0
+    return .int .i32 (if Sem.isTruthy (← eval r) == some true then 1 else 0)
   | .logOr l r =>
-    let vl ← evalConstCExpr env l
-    if vl != 0 then return 1 else return (if (← evalConstCExpr env r) != 0 then 1 else 0)
+    if Sem.isTruthy (← eval l) == some true then return .int .i32 1
+    return .int .i32 (if Sem.isTruthy (← eval r) == some true then 1 else 0)
   | .binary op l r =>
-    let a ← evalConstCExpr env l
-    let b ← evalConstCExpr env r
-    match op with
-    | .add => return a + b | .sub => return a - b | .mul => return a * b
-    | .div => if b == 0 then throwError "division by zero in C constant expression" else return Int.tdiv a b
-    | .mod => if b == 0 then throwError "modulo by zero in C constant expression" else return Int.tmod a b
-    | .shl => return a * (2 ^ b.toNat : Int)
-    | .shr => return a / (2 ^ b.toNat : Int)
-    | .bitAnd => return ((BitVec.ofInt 64 a) &&& (BitVec.ofInt 64 b)).toInt
-    | .bitOr => return ((BitVec.ofInt 64 a) ||| (BitVec.ofInt 64 b)).toInt
-    | .bitXor => return ((BitVec.ofInt 64 a) ^^^ (BitVec.ofInt 64 b)).toInt
-    | .eq => return (if a == b then 1 else 0) | .ne => return (if a != b then 1 else 0)
-    | .lt => return (if a < b then 1 else 0)  | .le => return (if a ≤ b then 1 else 0)
-    | .gt => return (if a > b then 1 else 0)  | .ge => return (if a ≥ b then 1 else 0)
+    let some (v, _) := Sem.evalIntBinary op (← eval l) (← eval r)
+      | throwError "undefined binary operation in C constant expression"
+    return v
   | _ => throwError "expression is not a compile-time C constant"
+
+private def evalConstCExpr (env : Environment) (e : CExpr) : CoreM Int := do
+  let some (_, v) := Sem.valAsInt? (← evalConstInt env e) | throwError "expected integer constant"
+  return v
 
 /-! ## Syntax -> C99.AST Elaborators -/
 
@@ -778,17 +789,19 @@ private def elabEnumItems (env : Environment) (sepStx : Syntax) :
   let mut items : List (String × Option Int) := []
   let mut consts : List (String × Int) := []
   let mut nextV : Int := 0
+  let mut enumEnv := env
   for item in sepStx.getSepArgs do
     let nm := item.getArgs[0]!.getId.toString
     let v? ← match optArgs? item.getArgs[1]! with
       | none => pure none
       | some grp =>
-        let exp ← liftCoreM <| expandCMacros env [] 64 grp[1]!
-        let ce ← elabExprExpanded env exp
-        some <$> liftCoreM (evalConstCExpr env ce)
+        let exp ← liftCoreM <| expandCMacros enumEnv [] 64 grp[1]!
+        let ce ← elabExprExpanded enumEnv exp
+        some <$> liftCoreM (evalConstCExpr enumEnv ce)
     let val := v?.getD nextV
     items := items ++ [(nm, v?)]
     consts := (nm, val) :: consts
+    enumEnv := localScopeExt.modifyState enumEnv (mergeScopeData · { consts := [(nm, val)] })
     nextV := val + 1
   return (items, consts)
 
@@ -887,10 +900,11 @@ def elabCDefineConst : CommandElab := fun stx => do
   let sym := stx[1].getId.toString
   let ce ← expandAndElabExpr stx[3]
   let env ← getEnv
-  let v ← liftCoreM <| evalConstCExpr env ce
-  let (ty, suf, rad) := match ce with
-    | .lit _ k s r _ => (k, s, r)
-    | _ => (.i32, .none, .dec)
+  let some (ty, v) := Sem.valAsInt? (← liftCoreM <| evalConstInt env ce)
+    | throwError "expected integer constant"
+  let (suf, rad) := match ce with
+    | .lit _ _ s r _ => (s, r)
+    | _ => (.none, .dec)
   modifyEnv fun env => pushScopeData env {
     consts := [(sym, v)]
     macros := [(sym, .constExpr v ty suf rad sym)]
