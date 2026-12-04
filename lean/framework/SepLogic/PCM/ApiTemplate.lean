@@ -88,9 +88,9 @@ theorem PureScalar_ptr_null (ty : CTy) :
     pemp ⊢ PureScalar (.ptr ty) .null :=
   ppure_intro (Or.inl rfl)
 
-theorem PureScalar_ptr (ty : CTy) (b : BlockId) (off : Int64) :
-    pemp ⊢ PureScalar (.ptr ty) (.ptr b off) :=
-  ppure_intro (Or.inr ⟨b, off, rfl⟩)
+theorem PureScalar_ptr (ty : CTy) (b : BlockId) (off : Int64) (origin : Option PtrOrigin := none) :
+    pemp ⊢ PureScalar (.ptr ty) (.ptr b off origin) :=
+  ppure_intro (Or.inr ⟨b, off, origin, rfl⟩)
 
 theorem PureScalar_void :
     pemp ⊢ PureScalar .void .void :=
@@ -128,8 +128,8 @@ permission `q : Frac`.
 def ReadBuf (p : Val) (n : Nat) (q : Frac) (bs : List MemByte) : PProp :=
   fun h =>
     (n = 0 ∧ bs = [] ∧ pemp h) ∨
-    (0 < n ∧ ∃ (b : BlockId) (off : Int64),
-      p = .ptr b off ∧ 0 ≤ off.toInt ∧ bs.length = n ∧
+    (0 < n ∧ ∃ (b : BlockId) (off : Int64) (origin : Option PtrOrigin),
+      p = .ptr b off origin ∧ PtrOrigin.covers origin off.toInt n ∧ 0 ≤ off.toInt ∧ bs.length = n ∧
       PointsToRaw b off.toInt.toNat q bs h)
 
 theorem ReadBuf_zero (p : Val) (q : Frac) : ReadBuf p 0 q [] ⊣⊢ pemp := by
@@ -144,16 +144,22 @@ theorem ReadBuf_zero (p : Val) (q : Frac) : ReadBuf p 0 q [] ⊣⊢ pemp := by
 theorem ReadBuf_zero_null (q : Frac) : pemp ⊢ ReadBuf .null 0 q [] :=
   (ReadBuf_zero .null q).mpr
 
-theorem ReadBuf_of_ptr {b : BlockId} {off : Int64} {q : Frac} {bs : List MemByte}
-    (h0 : 0 ≤ off.toInt) :
-    PointsToRaw b off.toInt.toNat q bs ⊢ ReadBuf (.ptr b off) bs.length q bs := by
+theorem ReadBuf_of_ptr_origin {b : BlockId} {off : Int64} {q : Frac} {bs : List MemByte}
+    (h0 : 0 ≤ off.toInt)
+    {origin : Option PtrOrigin} (hcover : PtrOrigin.covers origin off.toInt bs.length = true) :
+    PointsToRaw b off.toInt.toNat q bs ⊢ ReadBuf (.ptr b off origin) bs.length q bs := by
   intro h hraw
   cases bs with
   | nil =>
     have hemp : pemp h := (PointsToRaw_nil b off.toInt.toNat q).mp h hraw
     exact Or.inl ⟨rfl, rfl, hemp⟩
   | cons x xs =>
-    exact Or.inr ⟨Nat.succ_pos _, b, off, rfl, h0, rfl, hraw⟩
+    exact Or.inr ⟨Nat.succ_pos _, b, off, origin, rfl, hcover, h0, rfl, hraw⟩
+
+theorem ReadBuf_of_ptr {b : BlockId} {off : Int64} {q : Frac} {bs : List MemByte}
+    (h0 : 0 ≤ off.toInt) :
+    PointsToRaw b off.toInt.toNat q bs ⊢ ReadBuf (.ptr b off) bs.length q bs :=
+  ReadBuf_of_ptr_origin h0 (origin := none) rfl
 
 /-- Exact fractional permission splitting and merging on `ReadBuf`. -/
 theorem ReadBuf_frac_add {q1 q2 : Frac} (hc : Frac.Compat q1 q2)
@@ -161,27 +167,27 @@ theorem ReadBuf_frac_add {q1 q2 : Frac} (hc : Frac.Compat q1 q2)
     ReadBuf p n (Frac.add q1 q2) bs ⊣⊢ ReadBuf p n q1 bs ∗ ReadBuf p n q2 bs := by
   intro h
   constructor
-  · rintro (⟨rfl, rfl, rfl⟩ | ⟨hpos, b, off, rfl, h0, hlen, hraw⟩)
+  · rintro (⟨rfl, rfl, rfl⟩ | ⟨hpos, b, off, origin, rfl, hcover, h0, hlen, hraw⟩)
     · refine ⟨Heaplet.empty, Heaplet.empty, Heaplet.compat_empty_left _, rfl,
         Or.inl ⟨rfl, rfl, rfl⟩, Or.inl ⟨rfl, rfl, rfl⟩⟩
     · obtain ⟨h1, h2, hcm, hop, hraw1, hraw2⟩ :=
         (PointsToRaw_frac_add hc b off.toInt.toNat bs).mp h hraw
       exact ⟨h1, h2, hcm, hop,
-        Or.inr ⟨hpos, b, off, rfl, h0, hlen, hraw1⟩,
-        Or.inr ⟨hpos, b, off, rfl, h0, hlen, hraw2⟩⟩
+        Or.inr ⟨hpos, b, off, origin, rfl, hcover, h0, hlen, hraw1⟩,
+        Or.inr ⟨hpos, b, off, origin, rfl, hcover, h0, hlen, hraw2⟩⟩
   · rintro ⟨h1, h2, hcm, rfl, hr1, hr2⟩
-    rcases hr1 with ⟨rfl, rfl, rfl⟩ | ⟨hpos, b1, off1, hp1, h01, hlen1, hraw1⟩
+    rcases hr1 with ⟨rfl, rfl, rfl⟩ | ⟨hpos, b1, off1, origin1, hp1, hcover1, h01, hlen1, hraw1⟩
     · rcases hr2 with ⟨_, _, rfl⟩ | ⟨hpos, _⟩
       · exact Or.inl ⟨rfl, rfl, rfl⟩
       · omega
-    · rcases hr2 with ⟨hn0, _⟩ | ⟨_, b2, off2, hp2, _, _, hraw2⟩
+    · rcases hr2 with ⟨hn0, _⟩ | ⟨_, b2, off2, origin2, hp2, _, _, _, hraw2⟩
       · omega
       · rw [hp1] at hp2
         injection hp2 with hb hoff
         subst hb; subst hoff
         have hraw := (PointsToRaw_frac_add hc b1 off1.toInt.toNat bs).mpr
           (Heaplet.op h1 h2) ⟨h1, h2, hcm, rfl, hraw1, hraw2⟩
-        exact Or.inr ⟨hpos, b1, off1, hp1, h01, hlen1, hraw⟩
+        exact Or.inr ⟨hpos, b1, off1, origin1, hp1, hcover1, h01, hlen1, hraw⟩
 
 /-- Split one `ReadBuf` into two equal read-only halves (`q ↦ q/2 ∗ q/2`) for aliased
 or concurrent readers. -/
@@ -196,15 +202,15 @@ theorem ReadBuf_readBytes {m : Mem} {p : Val} {n : Nat} {q : Frac}
     {bs : List MemByte} {R : PProp} {F : Heaplet}
     (hs : PCMSt m (ReadBuf p n q bs ∗ R) F)
     (hn : 0 < n) :
-    ∃ b off, p = .ptr b off ∧ m.readBytes b off n = some bs := by
+    ∃ b off origin, p = .ptr b off origin ∧ m.readBytes b off n = some bs := by
   obtain ⟨_, ⟨h1, h2, hc12, rfl, hrb, hr⟩, hH⟩ := hs
-  rcases hrb with ⟨hn0, _⟩ | ⟨_, b, off, hp, h0, hlen, hraw⟩
+  rcases hrb with ⟨hn0, _⟩ | ⟨_, b, off, origin, hp, hcover, h0, hlen, hraw⟩
   · omega
   · have hpos : 0 < bs.length := by omega
     have hread := PCMSt.readBytes (m := m) (b := b) (o := off.toInt.toNat) (q := q)
       (bs := bs) (R := R) (F := F) ⟨Heaplet.op h1 h2, ⟨h1, h2, hc12, rfl, hraw, hr⟩, hH⟩ hpos
     rw [int64_ofInt_toNat_eq h0, hlen] at hread
-    exact ⟨b, off, hp, hread⟩
+    exact ⟨b, off, origin, hp, hread⟩
 
 /-- Bridge from `PCMSt m (ReadBuf p n q bs ∗ R) F` to `C99.Spec.Readable m p n`. -/
 theorem ReadBuf_to_Readable {m : Mem} {p : Val} {n : Nat} {q : Frac}
@@ -214,7 +220,7 @@ theorem ReadBuf_to_Readable {m : Mem} {p : Val} {n : Nat} {q : Frac}
     (hbytes : ConcreteBytes bs) :
     C99.Spec.Readable m p n := by
   obtain ⟨_, ⟨h1, h2, hc12, rfl, hrb, _⟩, hH⟩ := hs
-  rcases hrb with ⟨hn0, _⟩ | ⟨_, b, off, hp, h0, hlen, rfl⟩
+  rcases hrb with ⟨hn0, _⟩ | ⟨_, b, off, origin, hp, hcover, h0, hlen, rfl⟩
   · omega
   · have hH1 := hH.drop_right hc12
     have e0 : (Heaplet.bytesSlice b off.toInt.toNat q bs).bytes (b, off.toInt.toNat) =
@@ -230,7 +236,7 @@ theorem ReadBuf_to_Readable {m : Mem} {p : Val} {n : Nat} {q : Frac}
     rw [hlive, Option.some.injEq] at hlive'
     subst hlive'
     have hin : Mem.inBounds blk off n = true := inBounds_iff.mpr ⟨h0, by omega⟩
-    refine ⟨b, off, blk, hp, hlive, hin, fun i hi => ?_⟩
+    refine ⟨b, off, blk, origin, hp, hlive, hin, hcover, fun i hi => ?_⟩
     have ei : (Heaplet.bytesSlice b off.toInt.toNat q bs).bytes (b, off.toInt.toNat + i) =
         some (q, bs[i]'(by omega)) := by
       rw [bytesSlice_get_local (by omega) (by omega)]
@@ -263,8 +269,8 @@ theorem ReadBuf_to_OptReadable {m : Mem} {p : Val} {n : Nat} {q : Frac}
 def WriteBuf (p : Val) (n : Nat) : PProp :=
   fun h =>
     (n = 0 ∧ pemp h) ∨
-    (0 < n ∧ ∃ (b : BlockId) (off : Int64) (bm : BlockMeta),
-      p = .ptr b off ∧ 0 ≤ off.toInt ∧ bm.perm = .rw ∧
+    (0 < n ∧ ∃ (b : BlockId) (off : Int64) (bm : BlockMeta) (origin : Option PtrOrigin),
+      p = .ptr b off origin ∧ PtrOrigin.covers origin off.toInt n ∧ 0 ≤ off.toInt ∧ bm.perm = .rw ∧
       (BlockInfo b bm ∗ Uninit b off.toInt.toNat n) h)
 
 /-- Wide exclusive read-write buffer slice `[p, p + n)` carrying initial contents `bs`.
@@ -274,8 +280,8 @@ def WriteBuf (p : Val) (n : Nat) : PProp :=
 def InOutBuf (p : Val) (n : Nat) (bs : List MemByte) : PProp :=
   fun h =>
     (n = 0 ∧ bs = [] ∧ pemp h) ∨
-    (0 < n ∧ ∃ (b : BlockId) (off : Int64) (bm : BlockMeta),
-      p = .ptr b off ∧ 0 ≤ off.toInt ∧ bm.perm = .rw ∧ bs.length = n ∧
+    (0 < n ∧ ∃ (b : BlockId) (off : Int64) (bm : BlockMeta) (origin : Option PtrOrigin),
+      p = .ptr b off origin ∧ PtrOrigin.covers origin off.toInt n ∧ 0 ≤ off.toInt ∧ bm.perm = .rw ∧ bs.length = n ∧
       (BlockInfo b bm ∗ PointsToRaw b off.toInt.toNat Frac.full bs) h)
 
 theorem WriteBuf_zero (p : Val) : WriteBuf p 0 ⊣⊢ pemp := by
@@ -302,23 +308,36 @@ theorem InOutBuf_zero (p : Val) : InOutBuf p 0 [] ⊣⊢ pemp := by
 theorem InOutBuf_zero_null : pemp ⊢ InOutBuf .null 0 [] :=
   (InOutBuf_zero .null).mpr
 
+theorem WriteBuf_of_ptr_origin {b : BlockId} {off : Int64} {bm : BlockMeta} {n : Nat}
+    (hn : 0 < n) (h0 : 0 ≤ off.toInt) (hrw : bm.perm = .rw)
+    {origin : Option PtrOrigin} (hcover : PtrOrigin.covers origin off.toInt n = true) :
+    BlockInfo b bm ∗ Uninit b off.toInt.toNat n ⊢ WriteBuf (.ptr b off origin) n :=
+  fun _ h => Or.inr ⟨hn, b, off, bm, origin, rfl, hcover, h0, hrw, h⟩
+
 theorem WriteBuf_of_ptr {b : BlockId} {off : Int64} {bm : BlockMeta} {n : Nat}
     (hn : 0 < n) (h0 : 0 ≤ off.toInt) (hrw : bm.perm = .rw) :
     BlockInfo b bm ∗ Uninit b off.toInt.toNat n ⊢ WriteBuf (.ptr b off) n :=
-  fun _ h => Or.inr ⟨hn, b, off, bm, rfl, h0, hrw, h⟩
+  WriteBuf_of_ptr_origin hn h0 hrw (origin := none) rfl
+
+theorem InOutBuf_of_ptr_origin {b : BlockId} {off : Int64} {bm : BlockMeta} {bs : List MemByte}
+    (hn : 0 < bs.length) (h0 : 0 ≤ off.toInt) (hrw : bm.perm = .rw)
+    {origin : Option PtrOrigin} (hcover : PtrOrigin.covers origin off.toInt bs.length = true) :
+    BlockInfo b bm ∗ PointsToRaw b off.toInt.toNat Frac.full bs ⊢
+      InOutBuf (.ptr b off origin) bs.length bs :=
+  fun _ h => Or.inr ⟨hn, b, off, bm, origin, rfl, hcover, h0, hrw, rfl, h⟩
 
 theorem InOutBuf_of_ptr {b : BlockId} {off : Int64} {bm : BlockMeta} {bs : List MemByte}
     (hn : 0 < bs.length) (h0 : 0 ≤ off.toInt) (hrw : bm.perm = .rw) :
     BlockInfo b bm ∗ PointsToRaw b off.toInt.toNat Frac.full bs ⊢
       InOutBuf (.ptr b off) bs.length bs :=
-  fun _ h => Or.inr ⟨hn, b, off, bm, rfl, h0, hrw, rfl, h⟩
+  InOutBuf_of_ptr_origin hn h0 hrw (origin := none) rfl
 
 /-- Forget initial byte contents to downgrade `InOutBuf` into `WriteBuf`. -/
 theorem InOutBuf_to_WriteBuf (p : Val) (n : Nat) (bs : List MemByte) :
     InOutBuf p n bs ⊢ WriteBuf p n := by
-  rintro h (⟨rfl, _, hemp⟩ | ⟨hpos, b, off, bm, hp, h0, hrw, hlen, hmb⟩)
+  rintro h (⟨rfl, _, hemp⟩ | ⟨hpos, b, off, bm, origin, hp, hcover, h0, hrw, hlen, hmb⟩)
   · exact Or.inl ⟨rfl, hemp⟩
-  · refine Or.inr ⟨hpos, b, off, bm, hp, h0, hrw, ?_⟩
+  · refine Or.inr ⟨hpos, b, off, bm, origin, hp, hcover, h0, hrw, ?_⟩
     exact psep_mono_right (by rw [← hlen]; exact PointsToRaw_to_Uninit b off.toInt.toNat bs) h hmb
 
 /-- Bridge from `PCMSt m (WriteBuf p n ∗ R) F` to `C99.Spec.Writable m p n`. -/
@@ -327,7 +346,7 @@ theorem WriteBuf_to_Writable {m : Mem} {p : Val} {n : Nat} {R : PProp} {F : Heap
     (hn : 0 < n) :
     C99.Spec.Writable m p n := by
   obtain ⟨_, ⟨h1, h2, hc12, rfl, hwb, _⟩, hH⟩ := hs
-  rcases hwb with ⟨hn0, _⟩ | ⟨_, b, off, bm, hp, h0, hrw, hmb⟩
+  rcases hwb with ⟨hn0, _⟩ | ⟨_, b, off, bm, origin, hp, hcover, h0, hrw, hmb⟩
   · omega
   · obtain ⟨hM, hU, hcMU, rfl, rfl, bs, hP, hB, _, rfl, ⟨hbsLen, rfl⟩, rfl⟩ := hmb
     rw [Heaplet.op_empty_left] at hcMU hc12 hH
@@ -350,7 +369,7 @@ theorem WriteBuf_to_Writable {m : Mem} {p : Val} {n : Nat} {R : PProp} {F : Heap
     have hperm : blk.perm = .rw := by
       have := congrArg BlockMeta.perm hbm
       simpa [BlockMeta.ofBlock, hrw] using this
-    exact ⟨b, off, blk, hp, hlive, hperm, inBounds_iff.mpr ⟨h0, by omega⟩⟩
+    exact ⟨b, off, blk, origin, hp, hlive, hperm, inBounds_iff.mpr ⟨h0, by omega⟩, hcover⟩
 
 /-- Bridge from `WriteBuf` to `C99.Spec.OptWritable`. -/
 theorem WriteBuf_to_OptWritable {m : Mem} {p : Val} {n : Nat} {R : PProp} {F : Heaplet}
@@ -377,7 +396,7 @@ theorem InOutBuf_to_Readable {m : Mem} {p : Val} {n : Nat} {bs : List MemByte}
     (hbytes : ConcreteBytes bs) :
     C99.Spec.Readable m p n := by
   obtain ⟨_, ⟨h1, h2, hc12, rfl, hio, hR⟩, hH⟩ := hs
-  rcases hio with ⟨hn0, _⟩ | ⟨hpos, b, off, bm, hp, h0, _, hlen, hM, hB, hcMB, rfl, rfl, hraw⟩
+  rcases hio with ⟨hn0, _⟩ | ⟨hpos, b, off, bm, origin, hp, hcover, h0, _, hlen, hM, hB, hcMB, rfl, rfl, hraw⟩
   · omega
   · have ⟨hcB2, hcM_B2⟩ := Heaplet.compat_op_left hcMB hc12
     have hReadSt : PCMSt m (ReadBuf p n Frac.full bs ∗ (BlockInfo b bm ∗ R)) F := by
@@ -391,7 +410,7 @@ theorem InOutBuf_to_Readable {m : Mem} {p : Val} {n : Nat} {bs : List MemByte}
             rw [Heaplet.op_comm hcMB.symm]; exact hc12
           exact (Heaplet.compat_op_left hcMB.symm hc12').1
         exact ⟨hB, Heaplet.op (Heaplet.metaOnly b bm) h2, hcomm1, rfl,
-          Or.inr ⟨hpos, b, off, hp, h0, hlen, hraw⟩,
+          Or.inr ⟨hpos, b, off, origin, hp, hcover, h0, hlen, hraw⟩,
           ⟨Heaplet.metaOnly b bm, h2, hcM2, rfl, rfl, hR⟩⟩
       · have heq : Heaplet.op (Heaplet.op (Heaplet.metaOnly b bm) hB) h2 =
             Heaplet.op hB (Heaplet.op (Heaplet.metaOnly b bm) h2) := by
@@ -406,10 +425,10 @@ theorem WriteBuf_writeBytes {m : Mem} {p : Val} {n : Nat} {bs' : List MemByte}
     (hs : PCMSt m (WriteBuf p n ∗ R) F)
     (hn : 0 < n)
     (hlen : bs'.length = n) :
-    ∃ b off m', p = .ptr b off ∧ m.writeBytes b off bs' = some m' ∧
+    ∃ b off m' origin, p = .ptr b off origin ∧ m.writeBytes b off bs' = some m' ∧
       PCMSt m' (InOutBuf p n bs' ∗ R) F := by
   obtain ⟨_, ⟨h1, h2, hc12, rfl, hwb, hr⟩, hH⟩ := hs
-  rcases hwb with ⟨hn0, _⟩ | ⟨hpos, b, off, bm, hp, h0, hrw, hmb⟩
+  rcases hwb with ⟨hn0, _⟩ | ⟨hpos, b, off, bm, origin, hp, hcover, h0, hrw, hmb⟩
   · omega
   · have hsRaw : PCMSt m (BlockInfo b bm ∗ Uninit b off.toInt.toNat n ∗ R) F := by
       obtain ⟨hM, hU, hcMU, rfl, hMi, hUi⟩ := hmb
@@ -419,10 +438,10 @@ theorem WriteBuf_writeBytes {m : Mem} {p : Val} {n : Nat} {bs' : List MemByte}
       rwa [← Heaplet.op_assoc]
     obtain ⟨m', hwrite, hs'⟩ := PCMSt.writeBytes_uninit hsRaw hrw hlen (by omega)
     rw [int64_ofInt_toNat_eq h0] at hwrite
-    refine ⟨b, off, m', hp, hwrite, hs'.conseq ?_⟩
+    refine ⟨b, off, m', origin, hp, hwrite, hs'.conseq ?_⟩
     refine (psep_assoc _ _ _).mpr.trans (psep_mono_left ?_)
     intro h hm
-    exact Or.inr ⟨hpos, b, off, bm, hp, h0, hrw, hlen, hm⟩
+    exact Or.inr ⟨hpos, b, off, bm, origin, hp, hcover, h0, hrw, hlen, hm⟩
 
 /-! ## 5. Same-Allocation Sub-Slice Composition (`ReadBuf ∗ WriteBuf` & `WriteBuf ∗ WriteBuf`) -/
 
@@ -529,7 +548,7 @@ theorem ReadBuf_WriteBuf_same_alloc
     refine ⟨Heaplet.op h1E h2E, ⟨h1E, h2E, hcm1_M2, rfl, ?_, ?_⟩,
       Heaplet.compat_empty_right _, by rw [Heaplet.op_empty_right]; exact hvalidAll⟩
     · simpa [hlen1] using ReadBuf_of_ptr (b := b) (off := off1) (q := q) (bs := bs1) h01 h1E rfl
-    · refine Or.inr ⟨hpos2, b, off2, bm, rfl, h02, hrw, ?_⟩
+    · refine Or.inr ⟨hpos2, b, off2, bm, none, rfl, rfl, h02, hrw, ?_⟩
       exact ⟨Heaplet.metaOnly b bm, Heaplet.bytesSlice b off2.toInt.toNat Frac.full bs2, hcmM2,
         rfl, rfl, bs2, Heaplet.empty, Heaplet.bytesSlice b off2.toInt.toNat Frac.full bs2,
         Heaplet.compat_empty_left _, (Heaplet.op_empty_left _).symm, ⟨hlen2, rfl⟩, rfl⟩
@@ -555,8 +574,8 @@ fractional permission `q : Frac`. `bs` holds the non-zero payload bytes before t
 terminating `0` byte. -/
 def CStrSlice (p : Val) (q : Frac) (bs : List UInt8) : PProp :=
   fun h =>
-    ∃ (b : BlockId) (off : Int64),
-      p = .ptr b off ∧ 0 ≤ off.toInt ∧ (∀ u ∈ bs, u ≠ 0) ∧
+    ∃ (b : BlockId) (off : Int64) (origin : Option PtrOrigin),
+      p = .ptr b off origin ∧ PtrOrigin.covers origin off.toInt (bs.length + 1) ∧ 0 ≤ off.toInt ∧ (∀ u ∈ bs, u ≠ 0) ∧
       PointsToRaw b off.toInt.toNat q (bs.map MemByte.byte ++ [MemByte.byte 0]) h
 
 /-- Optional NUL-terminated readable C-string slice: `none` permits `p = .null` (owning
@@ -575,17 +594,17 @@ theorem CStrSlice_frac_add {q1 q2 : Frac} (hc : Frac.Compat q1 q2)
     CStrSlice p (Frac.add q1 q2) bs ⊣⊢ CStrSlice p q1 bs ∗ CStrSlice p q2 bs := by
   intro h
   constructor
-  · rintro ⟨b, off, rfl, h0, hnz, hraw⟩
+  · rintro ⟨b, off, origin, rfl, hcover, h0, hnz, hraw⟩
     obtain ⟨h1, h2, hcm, hop, hraw1, hraw2⟩ :=
       (PointsToRaw_frac_add hc b off.toInt.toNat (bs.map MemByte.byte ++ [MemByte.byte 0])).mp h hraw
-    exact ⟨h1, h2, hcm, hop, ⟨b, off, rfl, h0, hnz, hraw1⟩, ⟨b, off, rfl, h0, hnz, hraw2⟩⟩
-  · rintro ⟨h1, h2, hcm, rfl, ⟨b1, off1, hp1, h01, hnz1, hraw1⟩, ⟨b2, off2, hp2, _, _, hraw2⟩⟩
+    exact ⟨h1, h2, hcm, hop, ⟨b, off, origin, rfl, hcover, h0, hnz, hraw1⟩, ⟨b, off, origin, rfl, hcover, h0, hnz, hraw2⟩⟩
+  · rintro ⟨h1, h2, hcm, rfl, ⟨b1, off1, origin1, hp1, hcover1, h01, hnz1, hraw1⟩, ⟨b2, off2, origin2, hp2, _, _, _, hraw2⟩⟩
     rw [hp1] at hp2
     injection hp2 with hb hoff
     subst hb; subst hoff
     have hraw := (PointsToRaw_frac_add hc b1 off1.toInt.toNat
       (bs.map MemByte.byte ++ [MemByte.byte 0])).mpr (Heaplet.op h1 h2) ⟨h1, h2, hcm, rfl, hraw1, hraw2⟩
-    exact ⟨b1, off1, hp1, h01, hnz1, hraw⟩
+    exact ⟨b1, off1, origin1, hp1, hcover1, h01, hnz1, hraw⟩
 
 theorem CStrSlice_split_frac (p : Val) (q : Frac) (bs : List UInt8) :
     CStrSlice p q bs ⊣⊢
@@ -597,8 +616,8 @@ theorem CStrSlice_split_frac (p : Val) (q : Frac) (bs : List UInt8) :
 theorem CStrSlice_strlenAt {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
     {R : PProp} {F : Heaplet}
     (hs : PCMSt m (CStrSlice p q bs ∗ R) F) :
-    ∃ b off, p = .ptr b off ∧ m.strlenAt b off = some bs.length := by
-  obtain ⟨_, ⟨h1, h2, hc12, rfl, ⟨b, off, hp, h0, hnz, rfl⟩, _⟩, hH⟩ := hs
+    ∃ b off origin, p = .ptr b off origin ∧ m.strlenAt b off = some bs.length ∧ PtrOrigin.covers origin off.toInt (bs.length + 1) := by
+  obtain ⟨_, ⟨h1, h2, hc12, rfl, ⟨b, off, origin, hp, hcover, h0, hnz, rfl⟩, _⟩, hH⟩ := hs
   have hH1 := hH.drop_right hc12
   let fullBs := bs.map MemByte.byte ++ [MemByte.byte 0]
   have hlenFull : fullBs.length = bs.length + 1 := by simp [fullBs]
@@ -627,15 +646,15 @@ theorem CStrSlice_strlenAt {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
     exact ⟨bs[i]'hi, hvI, hnz (bs[i]'hi) (List.getElem_mem _)⟩
   have hstrlen := C99.Logic.strlenAt_of_block hlive h0 hstrBlk
   rw [int64_ofInt_toInt_self] at hstrlen
-  exact ⟨b, off, hp, hstrlen⟩
+  exact ⟨b, off, origin, hp, hstrlen, hcover⟩
 
 /-- Bridge from `CStrSlice` to `C99.Spec.CString`. -/
 theorem CStrSlice_to_CString {m : Mem} {p : Val} {q : Frac} {bs : List UInt8}
     {R : PProp} {F : Heaplet}
     (hs : PCMSt m (CStrSlice p q bs ∗ R) F) :
     C99.Spec.CString m p := by
-  obtain ⟨b, off, hp, hlen⟩ := CStrSlice_strlenAt hs
-  exact ⟨b, off, bs.length, hp, hlen⟩
+  obtain ⟨b, off, origin, hp, hlen, hcover⟩ := CStrSlice_strlenAt hs
+  exact ⟨b, off, bs.length, origin, hp, hlen, hcover⟩
 
 /-- Bridge from `OptCStrSlice` to `C99.Spec.OptCString`. -/
 theorem OptCStrSlice_to_OptCString {m : Mem} {p : Val} {q : Frac}
@@ -655,8 +674,8 @@ theorem OptCStrSlice_to_OptCString {m : Mem} {p : Val} {q : Frac}
 offset `off` (supports stack locals, heap cells, and embedded struct fields). -/
 def OutCell (tags : TypeEnv) (p : Val) (ty : CTy) : PProp :=
   fun h =>
-    ∃ (b : BlockId) (off : Int64) (bm : BlockMeta),
-      p = .ptr b off ∧ 0 ≤ off.toInt ∧ bm.perm = .rw ∧
+    ∃ (b : BlockId) (off : Int64) (bm : BlockMeta) (origin : Option PtrOrigin),
+      p = .ptr b off origin ∧ PtrOrigin.covers origin off.toInt (sizeofTy tags ty) ∧ 0 ≤ off.toInt ∧ bm.perm = .rw ∧
       0 < sizeofTy tags ty ∧ 0 < alignofTy tags ty ∧
       off.toInt.toNat + sizeofTy tags ty ≤ bm.size ∧
       (bm.baseAddr.toNat + off.toInt.toNat) % alignofTy tags ty = 0 ∧
@@ -674,7 +693,7 @@ theorem OutCell_to_TypedCell {m : Mem} {tags : TypeEnv} {p : Val} {ty : CTy}
     {R : PProp} {F : Heaplet}
     (hs : PCMSt m (OutCell tags p ty ∗ R) F) :
     C99.Spec.TypedCell tags m p ty := by
-  obtain ⟨_, ⟨h1, h2, hc12, rfl, ⟨b, off, bm, hp, h0, hrw, hszPos, halPos, hbd, hal, hmb⟩, _⟩, hH⟩ := hs
+  obtain ⟨_, ⟨h1, h2, hc12, rfl, ⟨b, off, bm, origin, hp, hcover, h0, hrw, hszPos, halPos, hbd, hal, hmb⟩, _⟩, hH⟩ := hs
   obtain ⟨hM, hU, hcMU, rfl, rfl, bs, hP, hB, _, rfl, ⟨hbsLen, rfl⟩, rfl⟩ := hmb
   rw [Heaplet.op_empty_left] at hcMU hc12 hH
   have hH1 := hH.drop_right hc12
@@ -692,7 +711,7 @@ theorem OutCell_to_TypedCell {m : Mem} {tags : TypeEnv} {p : Val} {ty : CTy}
     have := congrArg BlockMeta.size hbm; simpa [BlockMeta.ofBlock] using this
   have hba : blk.baseAddr = bm.baseAddr := by
     have := congrArg BlockMeta.baseAddr hbm; simpa [BlockMeta.ofBlock] using this
-  refine ⟨b, off, blk, hp, hlive, hperm, inBounds_iff.mpr ⟨h0, by omega⟩,
+  refine ⟨b, off, blk, origin, hp, hlive, hperm, inBounds_iff.mpr ⟨h0, by omega⟩, hcover,
     isAligned_iff.mpr ⟨h0, halPos, by rw [hba]; exact hal⟩⟩
 
 /-- Bridge from `OptOutCell` to `C99.Spec.OptTypedCell`. -/
@@ -715,7 +734,7 @@ def EmbeddedHandle (b : BlockId) (off : Int64) (inv : BlockId → Int64 → PPro
 
 /-- Pointer-indexed handle predicate wrapping `EmbeddedHandle` at arbitrary offset `off`. -/
 def HandleAt (p : Val) (inv : BlockId → Int64 → PProp) : PProp :=
-  pexists fun b => pexists fun off => ⌜p = .ptr b off⌝ ∗ EmbeddedHandle b off inv
+  pexists fun b => pexists fun off => ⌜p.address? = some (b, off) ∧ PtrOrigin.covers p.ptrOrigin off.toInt 0⌝ ∗ EmbeddedHandle b off inv
 
 /-- Optional (nullable) pointer-indexed handle predicate (`p = .null` owns `pemp`). -/
 def OptHandleAt (p : Val) (inv : BlockId → Int64 → PProp) : PProp :=

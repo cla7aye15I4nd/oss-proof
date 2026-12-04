@@ -1755,7 +1755,7 @@ theorem libcStrlen_valid {prog : Prog} (hnfn : prog.fns "strlen" = none) :
   have hs' : PCMSt m (CStrVal p q bs ∗ pemp) F := hs.conseq (psep_emp_right _).mpr
   obtain ⟨b, o, bm, hp, hnz, hlim, hbd, _⟩ := PCMSt.elim_cstrVal hs'
   have hstrlen : m.strlenAt b (Int64.ofInt (o : Int)) = some bs.length := by
-    obtain ⟨b', off', hp', hlen'⟩ := CStrSlice_strlenAt (p := p) (q := q) (bs := bs) (R := pemp) (F := F) (by
+    obtain ⟨b', off', _, hp', hlen', _⟩ := CStrSlice_strlenAt (p := p) (q := q) (bs := bs) (R := pemp) (F := F) (by
       have hs0 : PCMSt m (CStrVal p q bs) F := hs
       obtain ⟨b0, hs1⟩ := hs0.elim_exists
       obtain ⟨o0, hs2⟩ := hs1.elim_exists
@@ -1770,7 +1770,7 @@ theorem libcStrlen_valid {prog : Prog} (hnfn : prog.fns "strlen" = none) :
       refine hraw.conseq ?_
       intro h hr
       exact ⟨h, Heaplet.empty, Heaplet.compat_empty_right _, (Heaplet.op_empty_right _).symm,
-        ⟨b0, Int64.ofInt (o0 : Int), hp0, h0, hnz0, by rwa [htoNat]⟩, rfl⟩)
+        ⟨b0, Int64.ofInt (o0 : Int), none, hp0, rfl, h0, hnz0, by rwa [htoNat]⟩, rfl⟩)
     rw [hp] at hp'; cases hp'
     exact hlen'
   subst hp
