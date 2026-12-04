@@ -574,6 +574,18 @@ private def storedAt := CExpr.comma (.assign .eq (.var "q") memberArray) (.index
 #guard memberAccess 1 oneInt (.int .i32)
   (.binary .eq (.addrOf memberAt) (.addrOf (.member (.var "s") "tail"))) == some (.returned (.int .i32 1))
 
+-- Parameter conversion, stack-slot storage and a load in the callee must preserve the member extent.
+private def forwardedMember (i : Int) : Option SubscriptResult := do
+  let .running _ _ _ m os _ ← memberInitial i oneInt (.int .i32) memberArray | none
+  let .rval arg ty ← Sem.readSelection [] m [] .rval [] 0 0 oneInt none (some "a") | none
+  let [value] ← Sem.coerceCallArgs m [ty] false [(arg, ty)] | none
+  let (env, blks, mem) ← Sem.pushCallParams [] m (fun _ => 16384) 0 [(⟨"p", ty⟩, value)] [] []
+  runSubscript (Sem.progOfTUs []) 20 (.running
+    (.expr (.eval .rval (.index (.var "p") (.lit i)) []) .returnVal []) env blks mem os (.stop (.int .i32)))
+
+#guard forwardedMember 0 == some (.returned (.int .i32 0))
+#guard forwardedMember 1 == some .ub
+
 -- Once the saved address is loaded, the one-past dereference fails for every enclosing allocation.
 private def memberOrigin : Option PtrOrigin := some ⟨0, 4, [(0, some "a")]⟩
 theorem stored_member_one_past_ub (ext : ExtHandler) (b : BlockId) (env : Env) (m : Mem) (os : OSState) :
