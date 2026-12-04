@@ -455,8 +455,13 @@ private theorem stepExprPure_eval_nonCallFn {prog : Prog} {cfg : PointerConfig} 
   | var x =>
     cases w with
     | lval =>
-      simp only [stepExprPure, Option.map_eq_some_iff, Prod.mk.injEq] at h
-      obtain ⟨⟨_, _⟩, _, rfl, _, _⟩ := h; exact ⟨by simp only [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
+      simp only [stepExprPure] at h
+      split at h
+      · cases h; exact ⟨by simp only [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
+      · simp only [Option.map_eq_some_iff] at h
+        obtain ⟨⟨_, _, _⟩, _, heq⟩ := h; cases heq
+        exact ⟨by simp only [esWt, exprWt, framesWt, frameWt]; omega, esOk_ret_cons (by simpa [framesOk, frameOk] using hfs)⟩
+      · cases h
     | rval =>
       simp only [stepExprPure] at h
       cases hl : env.lookup x with
