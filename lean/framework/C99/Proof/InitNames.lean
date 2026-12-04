@@ -157,6 +157,28 @@ private theorem initGlobs_lookup {base str prog name} :
       obtain ⟨b, ty, mem, nsB⟩ := result
       exact ih (by simpa only [List.lookup_cons, beq_eq_false_iff_ne.mpr ne] using he) tail hi
 
+/-- Initializing a program does not introduce an object binding for an undeclared name. -/
+theorem initProg_globalEnv_lookup_none {files gb sb str eb prog env m os} {name : String}
+    (hi : initProg files gb sb str eb = some (prog, env, m, os)) (errno : name ≠ "errno")
+    (globals : (progOfTUs files).globals.all (fun p => p.2.name != name) = true) :
+    prog.globalEnv.lookup name = none := by
+  unfold initProg at hi
+  simp only [bind, Option.bind] at hi
+  split at hi <;> try contradiction
+  rename_i pair _
+  obtain ⟨ebid, m₁⟩ := pair
+  dsimp only at hi
+  split at hi <;> try contradiction
+  rename_i gp hg
+  obtain ⟨gEnv, m₂, ns₁⟩ := gp
+  dsimp only at hi
+  split at hi <;> try contradiction
+  rename_i sp _
+  obtain ⟨fnEnv, m₃⟩ := sp
+  cases hi
+  exact initGlobs_lookup _ (name := name) (by simp [List.lookup_cons, beq_eq_false_iff_ne.mpr errno])
+    (fun d hd => by simpa using List.all_eq_true.mp globals d hd) hg
+
 private theorem initStatics_lookup {base str prog ge fn} :
     ∀ (fs : List FnDef) {idx ns m m' acc acc'}, (acc.lookup fn).getD [] = [] →
       (∀ f ∈ fs, f.name = fn → collectFnStatics f.body = []) →
