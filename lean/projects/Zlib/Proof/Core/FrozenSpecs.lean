@@ -318,7 +318,7 @@ private theorem writeVal_ptr_norm {m m' : Mem} {b : BlockId} {off : Int64} {p : 
         exact ⟨hw, by simp only [ValScalarTyped, hty]; exact Or.inr ⟨pb, poff, rfl⟩⟩
       | «int» k bv =>
         by_cases hz : bv.toNat = 0
-        · simp only [normZeroPtrArg, hty, hz, beq_iff_eq, ↓reduceIte] at hw ⊢
+        · simp only [normZeroPtrArg, pointerValueBytes, hty, hz, beq_iff_eq, ↓reduceIte] at hw ⊢
           exact ⟨hw, by simp [ValScalarTyped, hty]⟩
         · have hbeq : (bv.toNat == 0) = false := beq_false_of_ne hz
           simp [hbeq] at hw

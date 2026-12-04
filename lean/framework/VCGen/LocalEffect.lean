@@ -1113,15 +1113,15 @@ private theorem castVal_idem_local {m1 m2 : Mem} {ty : CTy} {v cv : Val}
         cases fk <;> cases v <;> simp [floatBits?, BitVec.ofNat_toNat] at h <;> subst h <;>
           simp [floatBits?, BitVec.ofNat_toNat]
         all_goals apply BitVec.eq_of_toNat_eq; exact Nat.mod_mod _ _
+      case bool =>
+        change (isTruthy v).map _ = some cv at h
+        obtain ⟨truth, _, rfl⟩ := Option.map_eq_some_iff.mp h
+        cases truth <;> rfl
       all_goals
         cases v with
         | int _ bv => by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
         | vaList b => cases b <;> simp at h <;> subst h <;> rfl
-        | f32 b | f64 b =>
-          first | contradiction |
-            (by_cases hz : (b <<< 1 == 0) = true <;>
-              simp only [hz, ↓reduceIte, Option.some.injEq] at h <;> cases h <;> rfl)
-        | void | undef | null | ptr _ _ | fnPtr _ => simp at h <;> subst h <;> rfl
+        | f32 _ | f64 _ | void | undef | null | ptr _ _ | fnPtr _ => simp at h <;> subst h <;> rfl
 
 private theorem unqual_idem_local : ∀ t : CTy, t.unqual.unqual = t.unqual
   | .const_ t | .typedef _ t => unqual_idem_local t
