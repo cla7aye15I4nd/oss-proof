@@ -187,19 +187,21 @@ private abbrev sessionCoreBatch : List String := [
 
 private theorem prefixBeforeSession_fns_none_core :
     prefixBeforeSession.all (fun tu => ((tuFnDefs tu).map Prod.fst).all (fun s => sessionCoreBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.functionKeys_eq 0 18
+    (fun keys => keys.all (fun s => sessionCoreBatch.all (· != s))) (by decide)
 
 private theorem prefixBeforeSession_protos_none_core :
     prefixBeforeSession.all (fun tu => ((tuProtos tu).map Prod.fst).all (fun s => sessionCoreBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.prototypeKeys_eq 0 18
+    (fun keys => keys.all (fun s => sessionCoreBatch.all (· != s))) (by decide)
 
 private theorem linked_fns_sess {k : String} {fn : FnDef}
-    (hmem : sessionCoreBatch.any (· == k) = true) (hsome : (tuFnDefs sessionTU).lookup k = some fn) :
+    (hmem : sessionCoreBatch.any (· == k) = true) (hsome : (tuFnDefs (Linkage.unit 18 sessionTU)).lookup k = some fn) :
     linked.fns k = some fn :=
   linked_fns_of_split rfl (tus_none_of_batch prefixBeforeSession_fns_none_core hmem) hsome
 
 private theorem linked_protos_sess {k : String} {sig : FnSig}
-    (hmem : sessionCoreBatch.any (· == k) = true) (hsome : (tuProtos sessionTU).lookup k = some sig) :
+    (hmem : sessionCoreBatch.any (· == k) = true) (hsome : (tuProtos (Linkage.unit 18 sessionTU)).lookup k = some sig) :
     linked.fnProtos k = some sig :=
   linked_protos_of_split rfl (tus_none_of_batch prefixBeforeSession_protos_none_core hmem) hsome
 
