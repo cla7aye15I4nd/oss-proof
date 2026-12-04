@@ -1,9 +1,12 @@
 import Nghttp3.Safety
 import VCGen.Call
+import Nghttp3.Proof.Linkage
 
 set_option maxRecDepth 20000
 
 namespace Nghttp3.Proof
+
+open Linkage
 
 open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl Nghttp3.Str Nghttp3.Conv Nghttp3.Lib.Settings Nghttp3.Lib.Ringbuf Nghttp3.Lib.Rcbuf Nghttp3.Lib.Callbacks Nghttp3.Lib.Ratelim Nghttp3.Lib.Http C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
@@ -59,7 +62,6 @@ def validHdNameBytes : List UInt8 :=
 def validHdNameByte (i : Nat) : UInt8 := validHdNameBytes[i]?.getD 0
 def validHdValByte (i : Nat) : UInt8 :=
   UInt8.ofNat (BitVec.ofInt 8 (httpTU_vals_VALID_HD_VALUE_CHARS[i]?.getD 0)).toNat
-private abbrev baseProg := progOfTUs Nghttp3.contractedFiles
 
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
 private abbrev memDefaultInit := memTU_global_mem_default.init?.get (by rfl)
@@ -675,9 +677,7 @@ private theorem initStatics_all_empty (sb str : Nat → UInt64) (p : Prog) (gEnv
     simp only [initProg.initStatics, h f (List.Mem.head _), List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
     exact ih ((f.name, []) :: acc) (fun g hg => h g (List.Mem.tail _ hg))
 
-private abbrev linked : Prog := { baseProg with
-  globalEnv := initEnv
-  fnStatics := fun _ => [] }
+private abbrev linked : Prog := { baseProg with globalEnv := initEnv }
 
 mutual
 private def stmtNoStatic : CStmt → Bool
@@ -739,13 +739,13 @@ private theorem stmtsNoStatic_sound : ∀ ss : List CStmt, stmtsNoStatic ss = tr
     simp [List.flatMap_cons, stmtNoStatic_sound s h.1, stmtsNoStatic_sound ss h.2]
 end
 
-private theorem initStatics_all_noStatic (sb str : Nat → UInt64) (p : Prog) (gEnv : Env)
-    (ni nStr : Nat) (m : Mem) (acc : List (String × Env)) (fns : List FnDef)
-    (h : fns.all (fun f => stmtNoStatic f.body) = true) :
-    initProg.initStatics sb str p gEnv ni nStr m acc fns =
-      some (fns.foldl (fun a f => (f.name, []) :: a) acc, m) :=
-  initStatics_all_empty sb str p gEnv ni nStr m acc fns (fun f hf =>
-    stmtNoStatic_sound f.body (List.all_eq_true.mp h f hf))
+set_option maxHeartbeats 2000000 in
+private theorem contracted_no_statics :
+    ∀ f ∈ (linkedFiles.flatMap (·.items)).filterMap
+      (fun | .fnDef g => some g | _ => none), collectFnStatics f.body = [] := by
+  intro f hf
+  apply stmtNoStatic_sound
+  exact (List.all_eq_true (p := fun g : FnDef => stmtNoStatic g.body)).mp (by decide) f hf
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
@@ -762,6 +762,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
   conv =>
     lhs
     unfold initProg
+    rw [baseProg_eq, linkedFiles_eq]
     dsimp only
     arg 1
     change (if h : eb.toNat % 4 = 0 then some (0, errnoMem eb h) else none)
@@ -781,15 +782,15 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           m2 gb str 2 ns2 bufTU_global_inibuf
         let (b4, ty4, m4, ns4) ← allocVarInit baseProg ((bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
           m3 gb str 3 ns3 strTU_global_nghttp3_downcase_tbl
-        let (b5, ty5, m5, ns5) ← allocVarInit baseProg ((strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+        let (b5, ty5, m5, ns5) ← allocVarInit baseProg (httpScope ++ ((strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)]))
           m4 gb str 4 ns4 httpTU_global_VALID_AUTHORITY_CHARS
-        let (b6, ty6, m6, ns6) ← allocVarInit baseProg ((httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+        let (b6, ty6, m6, ns6) ← allocVarInit baseProg (httpScope ++ ((httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)]))
           m5 gb str 5 ns5 httpTU_global_VALID_TOKEN_CHARS
-        let (b7, ty7, m7, ns7) ← allocVarInit baseProg ((httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+        let (b7, ty7, m7, ns7) ← allocVarInit baseProg (httpScope ++ ((httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)]))
           m6 gb str 6 ns6 httpTU_global_VALID_PATH_CHARS
-        let (b8, ty8, m8, ns8) ← allocVarInit baseProg ((httpTU_global_VALID_PATH_CHARS.name, b7, ty7) :: (httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+        let (b8, ty8, m8, ns8) ← allocVarInit baseProg (httpScope ++ ((httpTU_global_VALID_PATH_CHARS.name, b7, ty7) :: (httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)]))
           m7 gb str 7 ns7 httpTU_global_VALID_HD_NAME_CHARS
-        let (b9, ty9, m9, ns9) ← allocVarInit baseProg ((httpTU_global_VALID_HD_NAME_CHARS.name, b8, ty8) :: (httpTU_global_VALID_PATH_CHARS.name, b7, ty7) :: (httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+        let (b9, ty9, m9, ns9) ← allocVarInit baseProg (httpScope ++ ((httpTU_global_VALID_HD_NAME_CHARS.name, b8, ty8) :: (httpTU_global_VALID_PATH_CHARS.name, b7, ty7) :: (httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)]))
           m8 gb str 8 ns8 httpTU_global_VALID_HD_VALUE_CHARS
         pure ((httpTU_global_VALID_HD_VALUE_CHARS.name, b9, ty9) :: (httpTU_global_VALID_HD_NAME_CHARS.name, b8, ty8) :: (httpTU_global_VALID_PATH_CHARS.name, b7, ty7) :: (httpTU_global_VALID_TOKEN_CHARS.name, b6, ty6) :: (httpTU_global_VALID_AUTHORITY_CHARS.name, b5, ty5) :: (strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)], m9, ns9))
       arg 1
@@ -979,37 +980,37 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         let m7 := tblMem m6 (gb 5) validTokenByte
         let m8 := tblMem m7 (gb 6) validPathByte
         let m9 := tblMem m8 (gb 7) validHdNameByte
-        have hauth : allocVarInit baseProg strEnv m5 gb str 4 1 httpTU_global_VALID_AUTHORITY_CHARS =
+        have hauth : allocVarInit baseProg (httpScope ++ strEnv) m5 gb str 4 1 httpTU_global_VALID_AUTHORITY_CHARS =
             some (6, i8TblTy, m6, 1) :=
-          allocVarInit_list_i8_256 baseProg strEnv m5 gb str 4 1 httpTU_global_VALID_AUTHORITY_CHARS
+          allocVarInit_list_i8_256 baseProg (httpScope ++ strEnv) m5 gb str 4 1 httpTU_global_VALID_AUTHORITY_CHARS
             _ validAuthBytes rfl rfl (by decide) (by decide)
         conv =>
           lhs
           arg 1
-          change (allocVarInit baseProg strEnv m5 gb str 4 1 httpTU_global_VALID_AUTHORITY_CHARS >>= _)
+          change (allocVarInit baseProg (httpScope ++ strEnv) m5 gb str 4 1 httpTU_global_VALID_AUTHORITY_CHARS >>= _)
           arg 1
           rw (config := {transparency := .all}) [hauth]
         conv =>
           lhs
           arg 1
           dsimp only [bind, Option.bind, httpTU_global_VALID_AUTHORITY_CHARS]
-        have htok : allocVarInit baseProg authEnv m6 gb str 5 1 httpTU_global_VALID_TOKEN_CHARS =
+        have htok : allocVarInit baseProg (httpScope ++ authEnv) m6 gb str 5 1 httpTU_global_VALID_TOKEN_CHARS =
             some (7, i8TblTy, m7, 1) :=
-          allocVarInit_list_i8_256 baseProg authEnv m6 gb str 5 1 httpTU_global_VALID_TOKEN_CHARS
+          allocVarInit_list_i8_256 baseProg (httpScope ++ authEnv) m6 gb str 5 1 httpTU_global_VALID_TOKEN_CHARS
             _ validTokenBytes rfl rfl (by decide) (by decide)
         conv =>
           lhs
           arg 1
-          change (allocVarInit baseProg authEnv m6 gb str 5 1 httpTU_global_VALID_TOKEN_CHARS >>= _)
+          change (allocVarInit baseProg (httpScope ++ authEnv) m6 gb str 5 1 httpTU_global_VALID_TOKEN_CHARS >>= _)
           arg 1
           rw (config := {transparency := .all}) [htok]
         conv =>
           lhs
           arg 1
           dsimp only [bind, Option.bind, httpTU_global_VALID_TOKEN_CHARS]
-        have hpath : allocVarInit baseProg tokenEnv m7 gb str 6 1 httpTU_global_VALID_PATH_CHARS =
+        have hpath : allocVarInit baseProg (httpScope ++ tokenEnv) m7 gb str 6 1 httpTU_global_VALID_PATH_CHARS =
             some (8, i8TblTy, m8, 1) :=
-          allocVarInit_intSeq_256 baseProg tokenEnv m7 gb str 6 1 httpTU_global_VALID_PATH_CHARS
+          allocVarInit_intSeq_256 baseProg (httpScope ++ tokenEnv) m7 gb str 6 1 httpTU_global_VALID_PATH_CHARS
             .dec .i8 i8sTy httpTU_vals_VALID_PATH_CHARS validPathByte
             rfl rfl rfl
             (by simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]; rfl)
@@ -1018,30 +1019,30 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         conv =>
           lhs
           arg 1
-          change (allocVarInit baseProg tokenEnv m7 gb str 6 1 httpTU_global_VALID_PATH_CHARS >>= _)
+          change (allocVarInit baseProg (httpScope ++ tokenEnv) m7 gb str 6 1 httpTU_global_VALID_PATH_CHARS >>= _)
           arg 1
           rw (config := {transparency := .all}) [hpath]
         conv =>
           lhs
           arg 1
           dsimp only [bind, Option.bind, httpTU_global_VALID_PATH_CHARS]
-        have hhdn : allocVarInit baseProg pathEnv m8 gb str 7 1 httpTU_global_VALID_HD_NAME_CHARS =
+        have hhdn : allocVarInit baseProg (httpScope ++ pathEnv) m8 gb str 7 1 httpTU_global_VALID_HD_NAME_CHARS =
             some (9, i8TblTy, m9, 1) :=
-          allocVarInit_list_i8_256 baseProg pathEnv m8 gb str 7 1 httpTU_global_VALID_HD_NAME_CHARS
+          allocVarInit_list_i8_256 baseProg (httpScope ++ pathEnv) m8 gb str 7 1 httpTU_global_VALID_HD_NAME_CHARS
             _ validHdNameBytes rfl rfl (by decide) (by decide)
         conv =>
           lhs
           arg 1
-          change (allocVarInit baseProg pathEnv m8 gb str 7 1 httpTU_global_VALID_HD_NAME_CHARS >>= _)
+          change (allocVarInit baseProg (httpScope ++ pathEnv) m8 gb str 7 1 httpTU_global_VALID_HD_NAME_CHARS >>= _)
           arg 1
           rw (config := {transparency := .all}) [hhdn]
         conv =>
           lhs
           arg 1
           dsimp only [bind, Option.bind, httpTU_global_VALID_HD_NAME_CHARS]
-        have hhdv : allocVarInit baseProg hdNameEnv m9 gb str 8 1 httpTU_global_VALID_HD_VALUE_CHARS =
+        have hhdv : allocVarInit baseProg (httpScope ++ hdNameEnv) m9 gb str 8 1 httpTU_global_VALID_HD_VALUE_CHARS =
             some (10, i8TblTy, initMem eb gb (str 0) he hg0 hg1, 1) :=
-          allocVarInit_intSeq_256 baseProg hdNameEnv m9 gb str 8 1 httpTU_global_VALID_HD_VALUE_CHARS
+          allocVarInit_intSeq_256 baseProg (httpScope ++ hdNameEnv) m9 gb str 8 1 httpTU_global_VALID_HD_VALUE_CHARS
             .dec .i8 i8sTy httpTU_vals_VALID_HD_VALUE_CHARS validHdValByte
             rfl rfl rfl
             (by simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]; rfl)
@@ -1050,7 +1051,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         conv =>
           lhs
           arg 1
-          change (allocVarInit baseProg hdNameEnv m9 gb str 8 1 httpTU_global_VALID_HD_VALUE_CHARS >>= _)
+          change (allocVarInit baseProg (httpScope ++ hdNameEnv) m9 gb str 8 1 httpTU_global_VALID_HD_VALUE_CHARS >>= _)
           rw (config := {transparency := .all}) [hhdv]
           dsimp only [bind, Option.bind, pure, Pure.pure, httpTU_global_VALID_HD_VALUE_CHARS]
         dsimp only [bind, Option.bind, memTU_global_mem_default, versionTU_global_version,
@@ -1062,13 +1063,13 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           ("VALID_AUTHORITY_CHARS", 6, i8TblTy) :: ("nghttp3_downcase_tbl", 5, downcaseTblTy) ::
           ("inibuf", 4, inibufTy) :: ("mem_default", 3, memTy) :: ("version", 1, versionTy) ::
           [("errno", 0, .int .i32)] = initEnv from rfl]
-        rw [initStatics_all_noStatic sb str (progOfTUs Nghttp3.contractedFiles) initEnv 0 1
-          (initMem eb gb (str 0) he hg0 hg1) [] _ (by decide)]
+        rw [initStatics_all_empty sb str baseProg initEnv 0 1 (initMem eb gb (str 0) he hg0 hg1) []]
+        case h => exact contracted_no_statics
         simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq, linked, baseProg,
           and_true]
         congr 1
         funext k
-        exact lookup_empty_foldl [] _ (fun _ => rfl) k
+        simp only [lookup_empty_foldl [] _ (fun _ => rfl), List.nil_append]
       · rfl
     · rfl
   · rfl
@@ -1144,8 +1145,7 @@ theorem debug_link {gb sb str eb prog env m0 os0}
 
 theorem error_link {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
-    prog.fns = (progOfTUs Nghttp3.contractedFiles).fns ∧
-    prog.fnProtos = (progOfTUs Nghttp3.contractedFiles).fnProtos := by
+    prog.fns = baseProg.fns ∧ prog.fnProtos = baseProg.fnProtos := by
   rw [init_eq] at hi
   split at hi <;> try contradiction
   split at hi <;> try contradiction
@@ -1548,7 +1548,7 @@ theorem conv_link {gb sb str eb prog env m0 os0}
      prog.fnProtos "nghttp3_cpymem" = some (.ptr u8Ty, [.ptr u8Ty, .ptr (.const_ u8Ty), sizeTy], false) ∧
      prog.fns "memcpy" = none ∧
      prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false)) ∧
-    ((∀ f, prog.fnStatics f = []) ∧
+    ((∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none) ∧
      sizeofTy prog.tags u8Ty = 1 ∧
@@ -1582,7 +1582,7 @@ theorem settings_link {gb sb str eb prog env m0 os0}
      prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false) ∧
      prog.fns "nghttp3_unreachable_fail" = none ∧
      prog.fns "__assert_fail" = none ∧
-     (∀ f, prog.fnStatics f = []) ∧
+     (∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) ∧
     (sizeofTy prog.tags (.structTy "nghttp3_settings") = 72 ∧
@@ -1701,7 +1701,7 @@ theorem rcbuf_link {gb sb str eb prog env m0 os0}
      prog.fnProtos "free" = some (.void, [.ptr .void], false) ∧
      prog.fns "nghttp3_cpymem" = some strTU_fn_nghttp3_cpymem ∧
      prog.fns "__assert_fail" = none ∧
-     (∀ f, prog.fnStatics f = []) ∧
+     (∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) ∧
     (sizeofTy prog.tags (.structTy "nghttp3_rcbuf") = 32 ∧
@@ -1752,7 +1752,7 @@ theorem callbacks_link {gb sb str eb prog env m0 os0}
      prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTy], false) ∧
      prog.fns "nghttp3_unreachable_fail" = none ∧
      prog.fns "__assert_fail" = none ∧
-     (∀ f, prog.fnStatics f = []) ∧
+     (∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) ∧
     (sizeofTy prog.tags (.structTy "nghttp3_callbacks") = 160 ∧
@@ -1785,10 +1785,10 @@ theorem ratelim_link {gb sb str eb prog env m0 os0}
      prog.fns "ratelim_update" = some ratelimTU_fn_ratelim_update ∧
      prog.fnProtos "ratelim_update" = some (.void, [.ptr ratelimTy, tstampTy], false) ∧
      prog.fns "nghttp3_ratelim_drain" = some ratelimTU_fn_nghttp3_ratelim_drain ∧
-     prog.fns "nghttp3_min_unsigned_long_int" = some ratelimTU_fn_nghttp3_min_unsigned_long_int ∧
-     prog.fnProtos "nghttp3_min_unsigned_long_int" = some (.int .u64, [.int .u64, .int .u64], false) ∧
+     prog.fns ratelimMinName = some ratelimMinFn ∧
+     prog.fnProtos ratelimMinName = some (.int .u64, [.int .u64, .int .u64], false) ∧
      prog.fns "__assert_fail" = none ∧
-     (∀ f, prog.fnStatics f = []) ∧
+     (∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) ∧
     (sizeofTy prog.tags (.structTy "nghttp3_ratelim") = 40 ∧
@@ -1816,6 +1816,14 @@ theorem ratelim_link {gb sb str eb prog env m0 os0}
   · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ratelimFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
   · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ratelimFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
   · simp [fieldLayout?, CTy.unqual, hlk, findStructField, ratelimFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+
+theorem ratelim_init_min_binding {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fnStatics "nghttp3_ratelim_init" ++ prog.globalEnv).lookup
+      "nghttp3_min_unsigned_long_int" = some (19, .typedef ratelimMinName .void) := by
+  obtain ⟨⟨_, _, _, _, _, _, _, hstat, henv, _⟩, _⟩ := ratelim_link hi
+  rw [hstat, henv]
+  rfl
 
 private def tblBlock (g : UInt64) (f : Nat → UInt8) : Block :=
   { size := 256, align := 1, perm := .ro, kind := .global, baseAddr := g,
@@ -1874,7 +1882,7 @@ theorem http_init_facts {gb sb str eb prog env m0 os0}
      prog.fns "check_token" = some httpTU_fn_check_token ∧
      prog.fns "check_path" = some httpTU_fn_check_path ∧
      prog.fns "http_check_nonempty_header_name" = some httpTU_fn_http_check_nonempty_header_name) ∧
-    ((∀ f, prog.fnStatics f = []) ∧
+    ((∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none) ∧
      sizeofTy prog.tags (.const_ u8sTy) = 1 ∧
@@ -2048,7 +2056,7 @@ theorem wave7_protos {gb sb str eb prog env m0 os0}
      prog.fns "nghttp3_typed_buf_shared_init" = some bufTU_fn_nghttp3_typed_buf_shared_init) ∧
     (prog.fns "__assert_fail" = none ∧
      prog.fns "nghttp3_unreachable_fail" = none ∧
-     (∀ f, prog.fnStatics f = []) ∧
+     (∀ f, prog.fnStatics f = contractFnScope f) ∧
      prog.globalEnv = initEnv ∧
      (∀ x, isNgEnum x = false → enumConst? prog.tags x = none)) := by
   rw [init_eq] at hi
