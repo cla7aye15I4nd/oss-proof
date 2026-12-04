@@ -1137,7 +1137,7 @@ private theorem pureEval_crc_table_index {prog env m mods idxExpr k idxBv rty b_
       some (.ret (.rval (.ptr b_ct 0) (CTy.array crcConstTy (some 256)).decay)
         (.indexBaseF .rval idxExpr :: fs), m, mods) := by
     unfold Sem.stepExprPure
-    simp only [hlu, hread_arr, Option.map_some]
+    simp only [hlu, hread_arr, Option.orElse, Option.map_some]
   have hstep2 : Sem.stepExprPure prog zlibPointerConfig env m mods
       (.ret (.rval (.int k idxBv) rty)
         [.indexIdxF .rval (.ptr b_ct 0) (CTy.array crcConstTy (some 256)).decay]) =
@@ -1289,7 +1289,7 @@ private theorem pureEval_crcb {prog env m tbl b_tbl w b_w ty_w} {row : Nat} {wbv
               (CExpr.binary .shr (CExpr.var w).paren
                 (CExpr.binary .shl (CExpr.lit (row : Int)).paren (CExpr.lit 3)).paren).paren
               (CExpr.lit 255 .i32 .none .hex)) :: fs), m, []) := by
-    unfold Sem.stepExprPure; simp only [hlu_tbl, hread_arr2d, Option.map_some]
+    unfold Sem.stepExprPure; simp only [hlu_tbl, hread_arr2d, Option.orElse, Option.map_some]
   have hstep2 : Sem.stepExprPure prog zlibPointerConfig env m []
       (.ret (.rval (Sem.ofIntCast .i32 (row : Int)) (.int .i32))
         (.indexIdxF .rval (.ptr b_tbl 0)
@@ -1535,7 +1535,7 @@ private theorem wp_crc_step_byte {prog ext env innerBlks m0 outerBlks m os kcont
               (CExpr.lit 255 .i32 .none .hex)),
           .binRhsF .bitXor (.int .u64 (vc >>> 8)) (.int .u64),
           .assignRhsF .eq b_crc 0 ty_crc], m, []) := by
-    unfold Sem.stepExprPure; simp only [hlu_ct, hread_arr_ct, Option.map_some]
+    unfold Sem.stepExprPure; simp only [hlu_ct, hread_arr_ct, Option.orElse, Option.map_some]
   have hstep_xor1 : Sem.stepExprPure prog zlibPointerConfig env m1 [⟨b_buf, 0, 8⟩]
       (.ret (.rval (.int .u8 byteBv) el_buf.decay)
         [.binRhsF .bitXor (.int .u64 vc) ty_crc.decay,
@@ -2163,7 +2163,7 @@ theorem get_crc_table_spec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (castVal_ptr_eq rfl (Or.inr ⟨b_ct, 0, rfl⟩))
     refine WPTerm.of_exprPure ?_ hw'
     unfold Sem.stepExprPure
-    simp only [hlu_env, hread_arr, Option.map_some]
+    simp only [hlu_env, hread_arr, Option.orElse, Option.map_some]
   refine WPTerm.of_det (by rfl) ?_
   change WPTerm prog zlibPointerConfig ext Q
     (.running (.stmt (.returnStmt (some (.cast zCrcTy.const_.ptr (.var "crc_table")))))

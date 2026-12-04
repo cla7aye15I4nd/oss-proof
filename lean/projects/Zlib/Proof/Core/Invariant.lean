@@ -559,9 +559,10 @@ private theorem evalConstExpr_roExt {prog : Prog} {env : Env} {strBase : Nat →
     cases a with
     | var name =>
       simp only [Sem.evalConstExpr] at h
-      cases hlu : env.lookup name <;> simp only [hlu, Option.map_none, Option.map_some,
-        Option.some.injEq, Prod.mk.injEq] at h
-      · cases h
+      cases hlu : env.lookup name <;> simp only [hlu, Option.map_eq_some_iff, Option.some.injEq,
+        Prod.mk.injEq] at h
+      · rcases h with ⟨_, _, _, _, rfl, _⟩
+        exact C99.Proof.ROExt.refl _
       · obtain ⟨_, _, rfl, _⟩ := h
         exact C99.Proof.ROExt.refl _
     | _ => simp [Sem.evalConstExpr] at h
@@ -1198,8 +1199,10 @@ private theorem initLibz_roExt_of_errno {globBase staticBase strBase : Nat → U
           cases hinit
           have hro_gl : C99.Proof.ROExt m_e m1 :=
             initGlobs_roExt (List.all_eq_true.mp zlib_globals_all_ro) hgl
-          have hro_st : C99.Proof.ROExt m1 m2 :=
-            initStatics_roExt zlib_fnStatics_all_ro hst
+          have hro_st : C99.Proof.ROExt m1 m2 := by
+            apply initStatics_roExt (h := hst)
+            rw [zlib_linkTUs]
+            exact zlib_fnStatics_all_ro
           exact ⟨m_e, rfl, hm_e_next, hm_e_ne, hro_gl.trans hro_st⟩
 
 /-- Every block allocated during `initLibz` other than `os0.errnoBlk` is `.ro` `.global`. -/
@@ -1578,7 +1581,7 @@ theorem zErrmsgReady_of_initLibz {globBase staticBase strBase : Nat → UInt64}
                     · dsimp only
                       rw [← hos0_eq]
                       exact Nat.ne_of_gt hsb_ge
-                  · contradiction
+                  · next hmutable => exact (hmutable rfl).elim
   refine ⟨b, blk, hlu, hm0b, hperm, hkind, hsz, hal, fun i hi => ?_⟩
   obtain ⟨sb, len, hrd, hstr⟩ := hptrs i hi
   obtain ⟨sb', hrd', hne⟩ := hsb_ne i hi
