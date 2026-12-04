@@ -515,7 +515,7 @@ theorem writeVal_entry_field {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Blo
     obtain ⟨m', hwr⟩ := hwb
     have hwv : writeVal m b (Int64.ofInt 128) strP (.ptr pb po) = some m' := by
       unfold writeVal
-      simp only [CTy.unqual, CTy.isConst, Bool.not_false, hb, hal, guard_true, bind, Option.bind, hwr]
+      simp only [CTy.unqual, CTy.isConst, Bool.not_false, hb, hal, guard_true, pointerValueBytes, bind, Option.bind, hwr]
     have hb' := writeBytes_blocks_eq hb hwr
     obtain ⟨blk', hbm'⟩ : ∃ blk', m'.blocks b = some blk' := ⟨_, hb'⟩
     obtain ⟨hsz', hal', hp', hk', hba', hinB, houtB⟩ :=
@@ -1162,7 +1162,7 @@ private theorem writeVal_slot_ptr {tags : TypeEnv} {m : Mem} {b : BlockId} {blk 
   obtain ⟨m', hwr⟩ := hwb
   have hwv : writeVal m b 0 pty (.ptr pb po) = some m' := by
     unfold writeVal
-    simp only [hpty, hnc, Bool.not_false, hb, hal, guard_true, bind, Option.bind, hwr]
+    simp only [hpty, hnc, Bool.not_false, hb, hal, guard_true, pointerValueBytes, bind, Option.bind, hwr]
   have hb' := writeBytes_blocks_eq hb hwr
   obtain ⟨blk', hbm'⟩ : ∃ blk', m'.blocks b = some blk' := ⟨_, hb'⟩
   obtain ⟨hsz', hal', hp', hk', hba', hinB, _⟩ :=

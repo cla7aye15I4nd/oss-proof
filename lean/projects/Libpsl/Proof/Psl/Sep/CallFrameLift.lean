@@ -793,8 +793,14 @@ theorem safeN_swapBase_of_top_safe {prog : Prog} {cfg : PointerConfig} {ext : Ex
           | some cv =>
             have hcvEq : cv = rv := by
               rcases hrvSrc hnonvoid with rfl | ⟨m0, v0, hc0⟩
-              · simp [Sem.castVal, hnonvoidU] at hc
-                cases h1 : rt.unqual.intKind? <;> simp [h1] at hc
+              · have hnone : Sem.castVal m' rt .undef = none := by
+                  unfold Sem.castVal
+                  simp only [hnonvoidU, Bool.false_eq_true, ↓reduceIte]
+                  cases rt.unqual.intKind? with
+                  | some k => rfl
+                  | none => cases rt.unqual with | flt fk => cases fk <;> rfl | _ => rfl
+                rw [hnone] at hc
+                cases hc
               · exact hcastIdem m0 m' v0 rv cv hc0 hc
             subst hcvEq
             have hd_ret : stepDet prog cfg
