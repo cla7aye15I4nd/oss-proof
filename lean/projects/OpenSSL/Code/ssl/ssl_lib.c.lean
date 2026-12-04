@@ -7444,15 +7444,11 @@ c_fn X509_STORE * SSL_CTX_get_cert_store(const SSL_CTX * ctx) {
 }
 
 c_fn void SSL_CTX_set_cert_store(SSL_CTX * ctx, X509_STORE * store) {
-  if (ctx->cert_store == store)
-    return;
   X509_STORE_free(ctx->cert_store);
   ctx->cert_store = store;
 }
 
 c_fn void SSL_CTX_set1_cert_store(SSL_CTX * ctx, X509_STORE * store) {
-  if (ctx->cert_store == store)
-    return;
   if (store != ((void *)0) && !X509_STORE_up_ref(store))
     return;
   SSL_CTX_set_cert_store(ctx, store);
@@ -7469,12 +7465,12 @@ c_fn int SSL_want(const SSL * s) {
 
 c_fn int SSL_CTX_use_psk_identity_hint(SSL_CTX * ctx, const char * identity_hint) {
   if (identity_hint != ((void *)0) && strlen(identity_hint) > 256) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6611, __func__), ERR_set_error)((20), (146), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6607, __func__), ERR_set_error)((20), (146), ((void *)0));
     return 0;
   }
-  CRYPTO_free(ctx->cert->psk_identity_hint, "ssl/ssl_lib.c", 6614);
+  CRYPTO_free(ctx->cert->psk_identity_hint, "ssl/ssl_lib.c", 6610);
   if (identity_hint != ((void *)0)) {
-    ctx->cert->psk_identity_hint = CRYPTO_strdup(identity_hint, "ssl/ssl_lib.c", 6616);
+    ctx->cert->psk_identity_hint = CRYPTO_strdup(identity_hint, "ssl/ssl_lib.c", 6612);
     if (ctx->cert->psk_identity_hint == ((void *)0))
       return 0;
   } else
@@ -7487,12 +7483,12 @@ c_fn int SSL_use_psk_identity_hint(SSL * s, const char * identity_hint) {
   if (sc == ((void *)0))
     return 0;
   if (identity_hint != ((void *)0) && strlen(identity_hint) > 256) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6632, __func__), ERR_set_error)((20), (146), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6628, __func__), ERR_set_error)((20), (146), ((void *)0));
     return 0;
   }
-  CRYPTO_free(sc->cert->psk_identity_hint, "ssl/ssl_lib.c", 6635);
+  CRYPTO_free(sc->cert->psk_identity_hint, "ssl/ssl_lib.c", 6631);
   if (identity_hint != ((void *)0)) {
-    sc->cert->psk_identity_hint = CRYPTO_strdup(identity_hint, "ssl/ssl_lib.c", 6637);
+    sc->cert->psk_identity_hint = CRYPTO_strdup(identity_hint, "ssl/ssl_lib.c", 6633);
     if (sc->cert->psk_identity_hint == ((void *)0))
       return 0;
   } else
@@ -7696,16 +7692,16 @@ c_fn int ssl_handshake_hash(SSL_CONNECTION * s, unsigned char * out, size_t outl
   int hashleni = EVP_MD_CTX_get_size_ex(hdgst);
   int ret = 0;
   if (hashleni < 0 || (size_t)hashleni > outlen) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6923, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6919, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   ctx = EVP_MD_CTX_new();
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6929, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6925, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   if (!EVP_MD_CTX_copy_ex(ctx, hdgst) || EVP_DigestFinal_ex(ctx, out, ((void *)0)) <= 0) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6935, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 6931, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     goto err;
   }
   *hashlen = hashleni;
@@ -7881,7 +7877,7 @@ c_fn static int ct_move_scts(struct stack_st_SCT * * dst, struct stack_st_SCT * 
   if (*dst == ((void *)0)) {
     *dst = ((struct stack_st_SCT *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_SCT_cmpfunc_thunk), sk_SCT_copyfunc_thunk), sk_SCT_freefunc_thunk));
     if (*dst == ((void *)0)) {
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7195, __func__), ERR_set_error)((20), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7191, __func__), ERR_set_error)((20), ((15 | (2 << 18L))), ((void *)0));
       goto err;
     }
   }
@@ -7989,7 +7985,7 @@ c_fn static int ct_strict(const CT_POLICY_EVAL_CTX * ctx, const struct stack_st_
     if (status == SCT_VALIDATION_STATUS_VALID)
       return 1;
   }
-  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7367, __func__), ERR_set_error)((20), (216), ((void *)0));
+  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7363, __func__), ERR_set_error)((20), (216), ((void *)0));
   return 0;
 }
 
@@ -7998,7 +7994,7 @@ c_fn int SSL_set_ct_validation_callback(SSL * s, ssl_ct_validation_cb callback, 
   if (sc == ((void *)0))
     return 0;
   if (callback != ((void *)0) && SSL_CTX_has_client_custom_ext(s->ctx, 18)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7384, __func__), ERR_set_error)((20), (206), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7380, __func__), ERR_set_error)((20), (206), ((void *)0));
     return 0;
   }
   if (callback != ((void *)0)) {
@@ -8012,7 +8008,7 @@ c_fn int SSL_set_ct_validation_callback(SSL * s, ssl_ct_validation_cb callback, 
 
 c_fn int SSL_CTX_set_ct_validation_callback(SSL_CTX * ctx, ssl_ct_validation_cb callback, void * arg) {
   if (callback != ((void *)0) && SSL_CTX_has_client_custom_ext(ctx, 18)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7410, __func__), ERR_set_error)((20), (206), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7406, __func__), ERR_set_error)((20), (206), ((void *)0));
     return 0;
   }
   ctx->ct_validation_callback = callback;
@@ -8049,7 +8045,7 @@ c_fn int ssl_validate_ct(SSL_CONNECTION * s) {
   }
   ctx = CT_POLICY_EVAL_CTX_new_ex(((s)->ssl.ctx)->libctx, ((s)->ssl.ctx)->propq);
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7472, __func__), ossl_statem_fatal)((s), (80), ((50 | (2 << 18L))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7468, __func__), ossl_statem_fatal)((s), (80), ((50 | (2 << 18L))), ((void *)0));
     goto end;
   }
   issuer = ((X509 *)OPENSSL_sk_value(ossl_check_const_X509_sk_type(s->verified_chain), (1)));
@@ -8059,14 +8055,14 @@ c_fn int ssl_validate_ct(SSL_CONNECTION * s) {
   CT_POLICY_EVAL_CTX_set_time(ctx, (uint64_t)SSL_SESSION_get_time_ex(s->session) * 1000);
   scts = SSL_get0_peer_scts((&(s)->ssl));
   if (SCT_LIST_validate(scts, ctx) < 0) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7501, __func__), ossl_statem_fatal)((s), (40), (208), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7497, __func__), ossl_statem_fatal)((s), (40), (208), ((void *)0));
     goto end;
   }
   ret = s->ct_validation_callback(ctx, scts, s->ct_validation_callback_arg);
   if (ret < 0)
     ret = 0;
   if (!ret)
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7509, __func__), ossl_statem_fatal)((s), (40), (234), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7505, __func__), ossl_statem_fatal)((s), (40), (234), ((void *)0));
   end:
   CT_POLICY_EVAL_CTX_free(ctx);
   if (ret <= 0)
@@ -8077,7 +8073,7 @@ c_fn int ssl_validate_ct(SSL_CONNECTION * s) {
 c_fn int SSL_CTX_enable_ct(SSL_CTX * ctx, int validation_mode) {
   switch (validation_mode) {
   default:
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7537, __func__), ERR_set_error)((20), (212), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7533, __func__), ERR_set_error)((20), (212), ((void *)0));
   return 0;
   case SSL_CT_VALIDATION_PERMISSIVE:
     return SSL_CTX_set_ct_validation_callback(ctx, ct_permissive, ((void *)0));
@@ -8089,7 +8085,7 @@ c_fn int SSL_CTX_enable_ct(SSL_CTX * ctx, int validation_mode) {
 c_fn int SSL_enable_ct(SSL * s, int validation_mode) {
   switch (validation_mode) {
   default:
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7550, __func__), ERR_set_error)((20), (212), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7546, __func__), ERR_set_error)((20), (212), ((void *)0));
   return 0;
   case SSL_CT_VALIDATION_PERMISSIVE:
     return SSL_set_ct_validation_callback(s, ct_permissive, ((void *)0));
@@ -8107,8 +8103,6 @@ c_fn int SSL_CTX_set_ctlog_list_file(SSL_CTX * ctx, const char * path) {
 }
 
 c_fn void SSL_CTX_set0_ctlog_store(SSL_CTX * ctx, CTLOG_STORE * logs) {
-  if (ctx->ctlog_store == logs)
-    return;
   CTLOG_STORE_free(ctx->ctlog_store);
   ctx->ctlog_store = logs;
 }
@@ -8204,7 +8198,7 @@ c_fn int SSL_client_hello_get1_extensions_present(SSL * s, int * * out, size_t *
     *outlen = 0;
     return 1;
   }
-  if ((present = CRYPTO_malloc_array(num, (sizeof((*present))), "ssl/ssl_lib.c", 7695)) == ((void *)0))
+  if ((present = CRYPTO_malloc_array(num, (sizeof((*present))), "ssl/ssl_lib.c", 7689)) == ((void *)0))
     return 0;
   for (i = 0; i < sc->clienthello->pre_proc_exts_len; i++) {
     ext = sc->clienthello->pre_proc_exts + i;
@@ -8218,7 +8212,7 @@ c_fn int SSL_client_hello_get1_extensions_present(SSL * s, int * * out, size_t *
   *outlen = num;
   return 1;
   err:
-  CRYPTO_free(present, "ssl/ssl_lib.c", 7709);
+  CRYPTO_free(present, "ssl/ssl_lib.c", 7703);
   return 0;
 }
 
@@ -8318,8 +8312,8 @@ c_fn static int nss_keylog_int(const char * prefix, SSL_CONNECTION * sc, const u
     return 1;
   prefix_len = strlen(prefix);
   out_len = prefix_len + (2 * parameter_1_len) + (2 * parameter_2_len) + 3;
-  if ((out = cursor = CRYPTO_malloc(out_len, "ssl/ssl_lib.c", 7848)) == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7849, __func__), ossl_statem_fatal)((sc), (80), ((15 | (2 << 18L))), ((void *)0));
+  if ((out = cursor = CRYPTO_malloc(out_len, "ssl/ssl_lib.c", 7842)) == ((void *)0)) {
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7843, __func__), ossl_statem_fatal)((sc), (80), ((15 | (2 << 18L))), ((void *)0));
     return 0;
   }
   memcpy(cursor, prefix, prefix_len);
@@ -8333,13 +8327,13 @@ c_fn static int nss_keylog_int(const char * prefix, SSL_CONNECTION * sc, const u
   *cursor = '\x00';
   if (sctx->keylog_callback != ((void *)0))
     sctx->keylog_callback(((sc)->user_ssl), (const char *)out);
-  CRYPTO_clear_free(out, out_len, "ssl/ssl_lib.c", 7871);
+  CRYPTO_clear_free(out, out_len, "ssl/ssl_lib.c", 7865);
   return 1;
 }
 
 c_fn int ssl_log_rsa_client_key_exchange(SSL_CONNECTION * sc, const uint8_t * encrypted_premaster, size_t encrypted_premaster_len, const uint8_t * premaster, size_t premaster_len) {
   if (encrypted_premaster_len < 8) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7882, __func__), ossl_statem_fatal)((sc), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7876, __func__), ossl_statem_fatal)((sc), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return nss_keylog_int("RSA", sc, encrypted_premaster, 8, premaster, premaster_len);
@@ -8354,18 +8348,18 @@ c_fn int ssl_log_secret(SSL_CONNECTION * sc, const char * label, const uint8_t *
 
 c_fn int ssl_cache_cipherlist(SSL_CONNECTION * s, PACKET * cipher_suites) {
   if (PACKET_remaining(cipher_suites) == 0) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7934, __func__), ossl_statem_fatal)((s), (50), (183), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7928, __func__), ossl_statem_fatal)((s), (50), (183), ((void *)0));
     return 0;
   }
   if (PACKET_remaining(cipher_suites) % 2 != 0) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7939, __func__), ossl_statem_fatal)((s), (50), (151), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7933, __func__), ossl_statem_fatal)((s), (50), (151), ((void *)0));
     return 0;
   }
-  CRYPTO_free(s->s3.tmp.ciphers_raw, "ssl/ssl_lib.c", 7943);
+  CRYPTO_free(s->s3.tmp.ciphers_raw, "ssl/ssl_lib.c", 7937);
   s->s3.tmp.ciphers_raw = ((void *)0);
   s->s3.tmp.ciphers_rawlen = 0;
   if (!PACKET_memdup(cipher_suites, &s->s3.tmp.ciphers_raw, &s->s3.tmp.ciphers_rawlen)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7949, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7943, __func__), ossl_statem_fatal)((s), (80), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
     return 0;
   }
   return 1;
@@ -8389,25 +8383,25 @@ c_fn int ossl_bytes_to_cipher_list(SSL_CONNECTION * s, PACKET * cipher_suites, s
   unsigned char cipher[2];
   if (PACKET_remaining(cipher_suites) == 0) {
     if (fatal)
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7983, __func__), ossl_statem_fatal)((s), (47), (183), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7977, __func__), ossl_statem_fatal)((s), (47), (183), ((void *)0));
     else
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7985, __func__), ERR_set_error)((20), (183), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7979, __func__), ERR_set_error)((20), (183), ((void *)0));
     return 0;
   }
   if (PACKET_remaining(cipher_suites) % n != 0) {
     if (fatal)
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7992, __func__), ossl_statem_fatal)((s), (50), (151), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7986, __func__), ossl_statem_fatal)((s), (50), (151), ((void *)0));
     else
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7994, __func__), ERR_set_error)((20), (151), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7988, __func__), ERR_set_error)((20), (151), ((void *)0));
     return 0;
   }
   sk = ((struct stack_st_SSL_CIPHER *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_SSL_CIPHER_cmpfunc_thunk), sk_SSL_CIPHER_copyfunc_thunk), sk_SSL_CIPHER_freefunc_thunk));
   scsvs = ((struct stack_st_SSL_CIPHER *)OPENSSL_sk_set_thunks(OPENSSL_sk_set_copy_thunks(OPENSSL_sk_set_cmp_thunks(OPENSSL_sk_new_null(), sk_SSL_CIPHER_cmpfunc_thunk), sk_SSL_CIPHER_copyfunc_thunk), sk_SSL_CIPHER_freefunc_thunk));
   if (sk == ((void *)0) || scsvs == ((void *)0)) {
     if (fatal)
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8002, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7996, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
     else
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8004, __func__), ERR_set_error)((20), ((15 | (2 << 18L))), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 7998, __func__), ERR_set_error)((20), ((15 | (2 << 18L))), ((void *)0));
     goto err;
   }
   while (PACKET_copy_bytes(cipher_suites, cipher, n)) {
@@ -8415,18 +8409,18 @@ c_fn int ossl_bytes_to_cipher_list(SSL_CONNECTION * s, PACKET * cipher_suites, s
     if (c != ((void *)0)) {
       if ((c->valid && !OPENSSL_sk_push(ossl_check_SSL_CIPHER_sk_type(sk), ossl_check_SSL_CIPHER_type(c))) || (!c->valid && !OPENSSL_sk_push(ossl_check_SSL_CIPHER_sk_type(scsvs), ossl_check_SSL_CIPHER_type(c)))) {
         if (fatal)
-          (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8013, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
+          (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8007, __func__), ossl_statem_fatal)((s), (80), ((15 | (2 << 18L))), ((void *)0));
         else
-          (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8015, __func__), ERR_set_error)((20), ((15 | (2 << 18L))), ((void *)0));
+          (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8009, __func__), ERR_set_error)((20), ((15 | (2 << 18L))), ((void *)0));
         goto err;
       }
     }
   }
   if (PACKET_remaining(cipher_suites) > 0) {
     if (fatal)
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8022, __func__), ossl_statem_fatal)((s), (50), (271), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8016, __func__), ossl_statem_fatal)((s), (50), (271), ((void *)0));
     else
-      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8024, __func__), ERR_set_error)((20), (271), ((void *)0));
+      (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8018, __func__), ERR_set_error)((20), (271), ((void *)0));
     goto err;
   }
   if (skp != ((void *)0))
@@ -8538,48 +8532,48 @@ c_fn void SSL_set_post_handshake_auth(SSL * ssl, int val) {
 c_fn int SSL_verify_client_post_handshake(SSL * ssl) {
   SSL_CONNECTION * sc = ((ssl) == ((void *)0) ? ((void *)0) : ((ssl)->type == 0 ? (SSL_CONNECTION *)(ssl) : (((((ssl)->type) & 128) != 0) ? (SSL_CONNECTION *)ossl_quic_obj_get0_handshake_layer((QUIC_OBJ *)(ssl)) : ((void *)0))));
   if (((ssl) != ((void *)0) && ((((ssl)->type) & 128) != 0))) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8184, __func__), ERR_set_error)((20), (266), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8178, __func__), ERR_set_error)((20), (266), ((void *)0));
     return 0;
   }
   if (sc == ((void *)0))
     return 0;
   if (!((((&(sc)->ssl)->method->ssl3_enc->enc_flags & 8) && (((((&(sc)->ssl)->method->version) == 256) ? 65280 : ((&(sc)->ssl)->method->version)) <= (((65276) == 256) ? 65280 : (65276))) && (&(sc)->ssl)->method->version != 131071) || (!((&(sc)->ssl)->method->ssl3_enc->enc_flags & 8) && (&(sc)->ssl)->method->version >= 772 && (&(sc)->ssl)->method->version != 65536))) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8193, __func__), ERR_set_error)((20), (266), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8187, __func__), ERR_set_error)((20), (266), ((void *)0));
     return 0;
   }
   if (!sc->server) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8197, __func__), ERR_set_error)((20), (284), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8191, __func__), ERR_set_error)((20), (284), ((void *)0));
     return 0;
   }
   if (!SSL_is_init_finished(ssl)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8202, __func__), ERR_set_error)((20), (121), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8196, __func__), ERR_set_error)((20), (121), ((void *)0));
     return 0;
   }
   if ((((&(sc)->ssl)->method->ssl3_enc->enc_flags & 8) && (((((&(sc)->ssl)->method->version) == 256) ? 65280 : ((&(sc)->ssl)->method->version)) <= (((65276) == 256) ? 65280 : (65276))) && (&(sc)->ssl)->method->version != 131071) && sc->d1->key_update_write_pending) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8213, __func__), ERR_set_error)((20), (285), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8207, __func__), ERR_set_error)((20), (285), ((void *)0));
     return 0;
   }
   switch (sc->post_handshake_auth) {
   case SSL_PHA_NONE:
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8219, __func__), ERR_set_error)((20), (279), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8213, __func__), ERR_set_error)((20), (279), ((void *)0));
   return 0;
   default:
   case SSL_PHA_EXT_SENT:
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8223, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8217, __func__), ERR_set_error)((20), ((259 | ((1 << 18L) | (2 << 18L)))), ((void *)0));
   return 0;
   case SSL_PHA_EXT_RECEIVED:
     break;
   case SSL_PHA_REQUEST_PENDING:
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8228, __func__), ERR_set_error)((20), (285), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8222, __func__), ERR_set_error)((20), (285), ((void *)0));
   return 0;
   case SSL_PHA_REQUESTED:
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8231, __func__), ERR_set_error)((20), (286), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8225, __func__), ERR_set_error)((20), (286), ((void *)0));
   return 0;
   }
   sc->post_handshake_auth = SSL_PHA_REQUEST_PENDING;
   if (!send_certificate_request(sc)) {
     sc->post_handshake_auth = SSL_PHA_EXT_RECEIVED;
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8240, __func__), ERR_set_error)((20), (283), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8234, __func__), ERR_set_error)((20), (283), ((void *)0));
     return 0;
   }
   ossl_statem_set_in_init(sc, 1);
@@ -8657,25 +8651,21 @@ c_fn int SSL_set0_tmp_dh_pkey(SSL * s, EVP_PKEY * dhpkey) {
   if (sc == ((void *)0))
     return 0;
   if (!ssl_security(sc, (7 | (4 << 16)), EVP_PKEY_get_security_bits(dhpkey), 0, dhpkey)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8369, __func__), ERR_set_error)((20), (394), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8363, __func__), ERR_set_error)((20), (394), ((void *)0));
     return 0;
   }
-  if (sc->cert->dh_tmp != dhpkey) {
-    EVP_PKEY_free(sc->cert->dh_tmp);
-    sc->cert->dh_tmp = dhpkey;
-  }
+  EVP_PKEY_free(sc->cert->dh_tmp);
+  sc->cert->dh_tmp = dhpkey;
   return 1;
 }
 
 c_fn int SSL_CTX_set0_tmp_dh_pkey(SSL_CTX * ctx, EVP_PKEY * dhpkey) {
   if (!ssl_ctx_security(ctx, (7 | (4 << 16)), EVP_PKEY_get_security_bits(dhpkey), 0, dhpkey)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8383, __func__), ERR_set_error)((20), (394), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8375, __func__), ERR_set_error)((20), (394), ((void *)0));
     return 0;
   }
-  if (ctx->cert->dh_tmp != dhpkey) {
-    EVP_PKEY_free(ctx->cert->dh_tmp);
-    ctx->cert->dh_tmp = dhpkey;
-  }
+  EVP_PKEY_free(ctx->cert->dh_tmp);
+  ctx->cert->dh_tmp = dhpkey;
   return 1;
 }
 
@@ -8905,7 +8895,7 @@ c_fn int SSL_get_value_uint(SSL * s, uint32_t class_, uint32_t id, uint64_t * va
     return ossl_quic_get_value_uint(s, class_, id, value);
   if (((s) != ((void *)0) && (s)->type == 1))
     return ossl_dtls_get_value_uint(s, class_, id, value);
-  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8827, __func__), ERR_set_error)((20), (258), ((void *)0));
+  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8817, __func__), ERR_set_error)((20), (258), ((void *)0));
   return 0;
 }
 
@@ -8914,13 +8904,13 @@ c_fn int SSL_set_value_uint(SSL * s, uint32_t class_, uint32_t id, uint64_t valu
     return ossl_quic_set_value_uint(s, class_, id, value);
   if (((s) != ((void *)0) && (s)->type == 1))
     return ossl_dtls_set_value_uint(s, class_, id, value);
-  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8844, __func__), ERR_set_error)((20), (258), ((void *)0));
+  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8834, __func__), ERR_set_error)((20), (258), ((void *)0));
   return 0;
 }
 
 c_fn SSL * SSL_new_listener(SSL_CTX * ctx, uint64_t flags) {
   if (ctx == ((void *)0)) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8851, __func__), ERR_set_error)((20), (195), ((void *)0));
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8841, __func__), ERR_set_error)((20), (195), ((void *)0));
     return ((void *)0);
   }
   if ((((ctx)->method) == OSSL_QUIC_client_method() || ((ctx)->method) == OSSL_QUIC_client_thread_method() || ((ctx)->method) == OSSL_QUIC_server_method() || ((ctx)->method) == OSSL_QUIC_method()))
@@ -8974,7 +8964,7 @@ c_fn int SSL_listen_ex(SSL * listener, SSL * new_conn) {
   if (((listener) != ((void *)0) && ((((listener)->type) & 128) != 0)) && ((new_conn) != ((void *)0) && ((((new_conn)->type) & 128) != 0)))
     return ossl_quic_peeloff_conn(listener, new_conn);
   else
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8947, __func__), ERR_set_error)(20, (262 | (2 << 18L)), "SSL_listen_ex only operates on QUIC SSL objects");
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8937, __func__), ERR_set_error)(20, (262 | (2 << 18L)), "SSL_listen_ex only operates on QUIC SSL objects");
   return -1;
 }
 
@@ -8994,7 +8984,7 @@ c_fn SSL * SSL_new_domain(SSL_CTX * ctx, uint64_t flags) {
 
 c_fn int ossl_adjust_domain_flags(uint64_t domain_flags, uint64_t * p_domain_flags) {
   if ((domain_flags & ~((1U << 0) | (1U << 1) | (1U << 2) | (1U << 3) | (1U << 4))) != 0) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8982, __func__), ERR_set_error)(20, (268 | (2 << 18L)), "unsupported domain flag requested");
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8972, __func__), ERR_set_error)(20, (268 | (2 << 18L)), "unsupported domain flag requested");
     return 0;
   }
   if ((domain_flags & (1U << 2)) != 0)
@@ -9002,7 +8992,7 @@ c_fn int ossl_adjust_domain_flags(uint64_t domain_flags, uint64_t * p_domain_fla
   if ((domain_flags & ((1U << 1) | (1U << 0))) == 0)
     domain_flags |= (1U << 1);
   if ((domain_flags & (1U << 0)) != 0 && (domain_flags & (1U << 1)) != 0) {
-    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8995, __func__), ERR_set_error)(20, (262 | (2 << 18L)), "mutually exclusive domain flags specified");
+    (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 8985, __func__), ERR_set_error)(20, (262 | (2 << 18L)), "mutually exclusive domain flags specified");
     return 0;
   }
   *p_domain_flags = domain_flags;
@@ -9016,7 +9006,7 @@ c_fn int SSL_CTX_set_domain_flags(SSL_CTX * ctx, uint64_t domain_flags) {
     ctx->domain_flags = domain_flags;
     return 1;
   }
-  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 9028, __func__), ERR_set_error)(20, (268 | (2 << 18L)), "domain flags unsupported on this kind of SSL_CTX");
+  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 9018, __func__), ERR_set_error)(20, (268 | (2 << 18L)), "domain flags unsupported on this kind of SSL_CTX");
   return 0;
 }
 
@@ -9026,7 +9016,7 @@ c_fn int SSL_CTX_get_domain_flags(const SSL_CTX * ctx, uint64_t * domain_flags) 
       *domain_flags = ctx->domain_flags;
     return 1;
   }
-  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 9044, __func__), ERR_set_error)(20, (268 | (2 << 18L)), "domain flags unsupported on this kind of SSL_CTX");
+  (ERR_new(), ERR_set_debug("ssl/ssl_lib.c", 9034, __func__), ERR_set_error)(20, (268 | (2 << 18L)), "domain flags unsupported on this kind of SSL_CTX");
   return 0;
 }
 
@@ -9045,7 +9035,7 @@ c_fn int SSL_add_expected_rpk(SSL * s, EVP_PKEY * rpk) {
   if ((ret = i2d_PUBKEY(rpk, &data)) <= 0)
     return 0;
   ret = SSL_dane_tlsa_add(s, 3, 1, 0, data, (size_t)ret) > 0;
-  CRYPTO_free(data, "ssl/ssl_lib.c", 9075);
+  CRYPTO_free(data, "ssl/ssl_lib.c", 9065);
   return ret;
 }
 
@@ -9103,9 +9093,9 @@ c_fn static int set_cert_type(unsigned char * * cert_type, size_t * cert_type_le
   unsigned char * tmp = ((void *)0);
   if (!validate_cert_type(val, len))
     return 0;
-  if (val != ((void *)0) && (tmp = CRYPTO_memdup((val), len, "ssl/ssl_lib.c", 9151)) == ((void *)0))
+  if (val != ((void *)0) && (tmp = CRYPTO_memdup((val), len, "ssl/ssl_lib.c", 9141)) == ((void *)0))
     return 0;
-  CRYPTO_free(*cert_type, "ssl/ssl_lib.c", 9154);
+  CRYPTO_free(*cert_type, "ssl/ssl_lib.c", 9144);
   *cert_type = tmp;
   *cert_type_len = len;
   return 1;
