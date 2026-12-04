@@ -451,7 +451,7 @@ fn test_in_tree_projects_low_fp() {
         ("Krb5", 566, 40000, 5),
         ("Libidn2", 73, 450, 15),
         ("Libssh2", 30, 450, 35),
-        ("Libunistring", 592, 3000, 15),
+        ("Libunistring", 591, 3000, 15),
         ("Nghttp2", 26, 800, 10),
         ("Nghttp3", 32, 800, 10),
         ("Ngtcp2", 46, 2000, 10),

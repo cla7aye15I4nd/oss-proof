@@ -8971,7 +8971,7 @@
       "u8_mbtoucr": "Translated byte-identical in lib/unistr/u8-mbtoucr.c; safety contract pending.",
       "u8_move": "Translated byte-identical in lib/unistr/u8-move.c; safety contract pending.",
       "u8_next": "Translated byte-identical in lib/unistr/u8-next.c; safety contract pending.",
-      "u8_normalize": "Translated byte-identical in lib/uninorm/u8-normalize.c; safety contract pending.",
+      "u8_normalize": "Not translated: lib/uninorm/u8-normalize.c is outside the covered files of [upstream.libunistring]; no safety contract.",
       "u8_normcmp": "Translated byte-identical in lib/uninorm/u8-normcmp.c; safety contract pending.",
       "u8_normcoll": "Translated byte-identical in lib/uninorm/u8-normcoll.c; safety contract pending.",
       "u8_normxfrm": "Translated byte-identical in lib/uninorm/u8-normxfrm.c; safety contract pending.",
@@ -9228,7 +9228,6 @@
       "uninorm_nfkd": "Global data object/table translated byte-identical in lib/uninorm/nfkd.c, not a callable API function."
     },
     "deferred_imports": {
-      "_Countof": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "__asm__": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "__assert_fail": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "__assert_single_arg": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
@@ -9294,6 +9293,7 @@
       "strstr": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "strxfrm": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "towlower": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
+      "u8_normalize": "libunistring function of lib/uninorm/u8-normalize.c, which is outside the covered files; called only by unproved lib/unicase and lib/uninorm UTF-8 paths, not by a contracted API.",
       "uselocale": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "wcrtomb": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",
       "wcslen": "External libc/POSIX symbol called only by unproved libunistring paths; not invoked by proved lib/unistr/u32-check.c API.",

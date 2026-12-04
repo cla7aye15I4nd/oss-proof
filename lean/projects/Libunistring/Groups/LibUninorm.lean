@@ -16,7 +16,6 @@ import Libunistring.Code.lib.uninorm.«u32-normalize.c»
 import Libunistring.Code.lib.uninorm.«u32-normcmp.c»
 import Libunistring.Code.lib.uninorm.«u32-normcoll.c»
 import Libunistring.Code.lib.uninorm.«u32-normxfrm.c»
-import Libunistring.Code.lib.uninorm.«u8-normalize.c»
 import Libunistring.Code.lib.uninorm.«u8-normcmp.c»
 import Libunistring.Code.lib.uninorm.«u8-normcoll.c»
 import Libunistring.Code.lib.uninorm.«u8-normxfrm.c»
@@ -43,7 +42,6 @@ def files : List C99.TU := [
   Libunistring.LibUninorm.U32Normcmp.sourceTU,
   Libunistring.LibUninorm.U32Normcoll.sourceTU,
   Libunistring.LibUninorm.U32Normxfrm.sourceTU,
-  Libunistring.LibUninorm.U8Normalize.sourceTU,
   Libunistring.LibUninorm.U8Normcmp.sourceTU,
   Libunistring.LibUninorm.U8Normcoll.sourceTU,
   Libunistring.LibUninorm.U8Normxfrm.sourceTU,

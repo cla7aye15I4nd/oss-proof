@@ -414,7 +414,6 @@ def project : C99.Tool.Project where
       "lean/projects/Libunistring/Code/lib/uninorm/u32-normcmp.c.lean",
       "lean/projects/Libunistring/Code/lib/uninorm/u32-normcoll.c.lean",
       "lean/projects/Libunistring/Code/lib/uninorm/u32-normxfrm.c.lean",
-      "lean/projects/Libunistring/Code/lib/uninorm/u8-normalize.c.lean",
       "lean/projects/Libunistring/Code/lib/uninorm/u8-normcmp.c.lean",
       "lean/projects/Libunistring/Code/lib/uninorm/u8-normcoll.c.lean",
       "lean/projects/Libunistring/Code/lib/uninorm/u8-normxfrm.c.lean",
