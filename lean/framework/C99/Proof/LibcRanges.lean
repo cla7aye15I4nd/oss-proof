@@ -314,4 +314,18 @@ theorem readable_of_localFrameMem {m m' : Mem} {blks : List BlockId} {buf : Val}
   obtain ⟨b, off, blk, origin, rfl, hb, hin, hcover, hbytes⟩ := hr
   exact ⟨b, off, blk, origin, rfl, (hf.2.1 b (lt_nextBlock_of_some hb)).trans hb, hin, hcover, hbytes⟩
 
+/-- The typed byte range of an indexed read stays within the original slice. -/
+theorem readable_at_covers {m b off origin n k count}
+    (hr : Readable m (.ptr b off origin) n) (hk : k + count ≤ n) :
+    PtrOrigin.covers origin (Int64.ofInt (off.toInt + k)).toInt count = true := by
+  obtain ⟨_, _, _, _, tail⟩ := readable_advance hr (by omega : k ≤ n)
+  simpa using covers_subrange (readable_covers tail) (k := 0) (count := count) (by omega)
+
+/-- A checked scalar subscript or dereference returns the ordinary typed load. -/
+theorem readSelection_index_scalar {tags m mods off origin b ty}
+    (fs : List Sem.ExprFrame) (ha : ty.isArray = false)
+    (hc : PtrOrigin.covers origin off.toInt (sizeofTy tags ty) = true) :
+    Sem.readSelection tags m mods .rval fs b off ty origin none = Sem.readPlace tags m mods .rval b off ty := by
+  simp [Sem.readSelection, Sem.selectionOrigin, Sem.subscriptAddress, ha, hc]
+
 end C99.Proof

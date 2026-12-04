@@ -1,4 +1,4 @@
-import C99.Proof.Mem
+import C99.Proof.LibcRanges
 import C99.Proof.WP
 import Zlib.Proof.Core.ProgLookup
 import Zlib.Proof.Core.ProgSpec
@@ -73,84 +73,15 @@ private theorem enumConst_prog_adler32_z (tags : TypeEnv)
 
 /-! ## 2. Readable Slice, Local Slot State, and `WPTerm` Step Helpers -/
 
-private theorem Readable.advance {m : Mem} {pb : BlockId} {poff : Int64} {n k : Nat}
-    (hr : Readable m (.ptr pb poff) n) (hk : k ≤ n) :
-    ∃ blk, m.blocks pb = some blk ∧
-      0 ≤ poff.toInt + (k : Int) ∧ poff.toInt + (k : Int) ≤ (blk.size : Int) ∧
-      Readable m (.ptr pb (Int64.ofInt (poff.toInt + k))) (n - k) := by
-  rcases hr with ⟨b, off, blk, heq, hblk, hin, hbytes⟩
-  cases heq
-  rw [inBounds_iff] at hin
-  have hlt : poff.toInt + (k : Int) < 2 ^ 63 := by
-    have := blk.sizeLt
-    rw [ptrDiffLimit_val] at this
-    omega
-  have hoff : (Int64.ofInt (poff.toInt + k)).toInt = poff.toInt + k :=
-    int64_ofInt_toInt (by omega) hlt
-  refine ⟨blk, hblk, by omega, by omega, pb, Int64.ofInt (poff.toInt + k), blk, rfl, hblk, ?_, ?_⟩
-  · rw [inBounds_iff, hoff]
-    omega
-  · intro i hi
-    rw [hoff]
-    have heqi : (poff.toInt + (k : Int)).toNat + i = poff.toInt.toNat + (k + i) := by omega
-    rw [heqi]
-    exact hbytes (k + i) (by omega)
-
-private theorem readable_block_lt {m : Mem} {pb : BlockId} {poff : Int64} {n : Nat}
-    (hr : Readable m (.ptr pb poff) n) : pb < m.nextBlock := by
-  rcases hr with ⟨_, _, blk, heq, hblk, _⟩
-  cases heq
-  exact lt_nextBlock_of_some hblk
-
 private theorem localFrameMem_blocks_eq_of_lt {m0 m : Mem} {blks : List BlockId}
     (hf : LocalFrameMem m0 m blks) {b : BlockId} (hlt : b < m0.nextBlock) :
     m.blocks b = m0.blocks b :=
   hf.2.1 b hlt
 
-private theorem Readable.read_byte {tags : TypeEnv} {m0 m : Mem} {blks : List BlockId}
-    {pb : BlockId} {poff : Int64} {n idx : Nat}
-    (hf : LocalFrameMem m0 m blks)
-    (hr : Readable m0 (.ptr pb poff) n) (hidx : idx < n) :
-    ∃ blk, ∃ bv : BitVec 8, m.blocks pb = some blk ∧
-      0 ≤ poff.toInt + (idx : Int) ∧ poff.toInt + (idx : Int) ≤ (blk.size : Int) ∧
-      Sem.readVal tags m pb (Int64.ofInt (poff.toInt + idx))
-        (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some (.int .u8 bv) := by
-  have hlt_pb : pb < m0.nextBlock := readable_block_lt hr
-  rcases hr with ⟨_, _, blk, heq, hblk, hin, hbytes⟩
-  cases heq
-  have hm_pb : m.blocks pb = some blk := by rw [localFrameMem_blocks_eq_of_lt hf hlt_pb, hblk]
-  have hlt63 : poff.toInt + (idx : Int) < 2 ^ 63 := by
-    have := blk.sizeLt
-    rw [ptrDiffLimit_val] at this
-    have := inBounds_iff.mp hin
-    omega
-  have hoff_in : Mem.inBounds blk (Int64.ofInt (poff.toInt + idx)) 1 = true :=
-    inBounds_add hin (by omega)
-  have hoff_toInt : (Int64.ofInt (poff.toInt + idx)).toInt = poff.toInt + idx :=
-    int64_ofInt_toInt (by have := (inBounds_iff.mp hin).1; omega) hlt63
-  have hal : Mem.isAligned blk (Int64.ofInt (poff.toInt + idx)) 1 = true :=
-    isAligned_one (by rw [hoff_toInt]; have := (inBounds_iff.mp hin).1; omega)
-  obtain ⟨bv, hrv⟩ := readVal_int_of_bytes tags (k := .u8) hm_pb hal hoff_in (fun i hi => by
-    change i < 1 at hi
-    have hi0 : i = 0 := by omega
-    subst hi0
-    rw [Nat.add_zero, hoff_toInt]
-    have heqn : (poff.toInt + (idx : Int)).toNat = poff.toInt.toNat + idx := by
-      have := (inBounds_iff.mp hin).1
-      omega
-    rw [heqn]
-    exact hbytes idx hidx)
-  have hrv' : Sem.readVal tags m pb (Int64.ofInt (poff.toInt + idx))
-      (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some (.int .u8 bv) := by
-    unfold Sem.readVal at hrv ⊢
-    simpa [CTy.unqual] using hrv
-  exact ⟨blk, bv, hm_pb, (by have := (inBounds_iff.mp hin).1; omega),
-    (by have := (inBounds_iff.mp hin).2; omega), hrv'⟩
-
 private theorem readVal_writeVal_same_ptr (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : Int64}
     {blk : Block} {ty el : CTy} {p : Val}
     (hptr : ty.unqual = .ptr el) (hnc : ty.isConst = false)
-    (hp : p = .null ∨ ∃ pb poff, p = .ptr pb poff)
+    (hp : p = .null ∨ ∃ pb poff origin, p = .ptr pb poff origin)
     (hb : m.blocks b = some blk)
     (hwr : Sem.writeVal m b off ty p = some m') :
     Sem.readVal tags m' b off ty = some p := by
@@ -161,7 +92,7 @@ private theorem readVal_writeVal_same_ptr (tags : TypeEnv) {m m' : Mem} {b : Blo
     · simp [hg, guard] at hwr
     · rfl
   simp only [hal, guard_true] at hwr
-  rcases hp with rfl | ⟨pb, poff, rfl⟩
+  rcases hp with rfl | ⟨pb, poff, origin, rfl⟩
   · have hwb : m.writeBytes b off Mem.encodeNull = some m' := hwr
     have hrd := readBytes_writeBytes_same hb hwb
     have hblk' := writeBytes_blocks_eq hb hwb
@@ -175,18 +106,18 @@ private theorem readVal_writeVal_same_ptr (tags : TypeEnv) {m m' : Mem} {b : Blo
     simp only [hblk', hal', guard_true, bind, Option.bind]
     rw [← encodeNull_length, hrd]
     simp
-  · have hwb : m.writeBytes b off (Mem.encodePtr pb poff) = some m' := hwr
+  · have hwb : m.writeBytes b off (Mem.encodePtr pb poff origin) = some m' := hwr
     have hrd := readBytes_writeBytes_same hb hwb
     have hblk' := writeBytes_blocks_eq hb hwb
     have hal' : Mem.isAligned { blk with bytes := (fun i =>
-        if off.toInt.toNat ≤ i ∧ i < off.toInt.toNat + (Mem.encodePtr pb poff).length then
-          (Mem.encodePtr pb poff)[i - off.toInt.toNat]?.getD .undef
+        if off.toInt.toNat ≤ i ∧ i < off.toInt.toNat + (Mem.encodePtr pb poff origin).length then
+          (Mem.encodePtr pb poff origin)[i - off.toInt.toNat]?.getD .undef
         else blk.bytes i) } off 8 = true := by
       simpa [Mem.isAligned] using hal
     unfold Sem.readVal
     rw [hptr]
     simp only [hblk', hal', guard_true, bind, Option.bind]
-    rw [← encodePtr_length pb poff, hrd]
+    rw [← encodePtr_length pb poff origin, hrd]
     simp
 
 /-- Typed local/parameter integer slot in `(env, m)`. -/
@@ -214,7 +145,7 @@ private def PtrSlot (env : Env) (m : Mem) (name : String) (b : BlockId) (ty el :
   env.lookup name = some (b, ty) ∧
   ty.unqual = .ptr el ∧
   ty.isConst = false ∧
-  (p = .null ∨ ∃ pb poff, p = .ptr pb poff) ∧
+  (p = .null ∨ ∃ pb poff origin, p = .ptr pb poff origin) ∧
   ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧
     Mem.isAligned blk 0 8 = true ∧ Mem.inBounds blk 0 8 = true ∧
     Sem.readVal [] m b 0 ty = some p
@@ -265,11 +196,11 @@ private theorem UninitIntSlot.write {m0 m : Mem} {blks : List BlockId} {env name
 private theorem PtrSlot.write {m0 m : Mem} {blks : List BlockId} {env name b ty el p}
     (hf : LocalFrameMem m0 m blks) (hmem : b ∈ blks)
     (hs : PtrSlot env m name b ty el p) {p' : Val}
-    (hp' : p' = .null ∨ ∃ pb poff, p' = .ptr pb poff) :
+    (hp' : p' = .null ∨ ∃ pb poff origin, p' = .ptr pb poff origin) :
     ∃ m', Sem.writeVal m b 0 ty p' = some m' ∧
       LocalFrameMem m0 m' blks ∧ PtrSlot env m' name b ty el p' := by
   rcases hs with ⟨hlu, hptr, hnc, _, blk, hblk, hrw, hal, hin, _⟩
-  obtain ⟨m', hm'⟩ := writeVal_ptr_some hnc hptr hblk hrw hal hin hp'
+  obtain ⟨m', hm'⟩ := writeVal_ptr_some_with_origin hnc hptr hblk hrw hal hin hp'
   obtain ⟨bs, hbs_wr, hblk'⟩ := writeVal_blocks_eq hblk hm'
   have hf' := hf.write_stack hmem hblk hbs_wr
   have hrv := readVal_writeVal_same_ptr [] hptr hnc hp' hblk hm'
@@ -419,7 +350,7 @@ private theorem IntSlot.of_pushCallParam {tags : TypeEnv} {m m2 : Mem} {p : Para
 
 private theorem PtrSlot.of_pushCallParam {tags : TypeEnv} {m m2 : Mem} {p : Param} {el : CTy}
     (hptr : p.ty.unqual = .ptr el) (hnc : p.ty.isConst = false)
-    {ba : UInt64} {vp : Val} (hvp : vp = .null ∨ ∃ pb poff, vp = .ptr pb poff)
+    {ba : UInt64} {vp : Val} (hvp : vp = .null ∨ ∃ pb poff origin, vp = .ptr pb poff origin)
     {hsz : max 1 (sizeofTy tags p.ty) < ptrDiffLimit}
     {hal : 0 < max 1 (alignofTy tags p.ty)}
     {hba : ba.toNat % max 1 (alignofTy tags p.ty) = 0}
@@ -549,13 +480,13 @@ private theorem writePlace_int {tags : TypeEnv} {m m' : Mem} {b : BlockId} {ty :
   simp only [hk, hcast, bind, Option.bind, pure, Pure.pure, hwr]
 
 private theorem writePlace_ptr {tags : TypeEnv} {m m' : Mem} {b : BlockId} {ty el : CTy}
-    {p : Val} (hp : p = .null ∨ ∃ pb poff, p = .ptr pb poff) {rty : CTy}
+    {p : Val} (hp : p = .null ∨ ∃ pb poff origin, p = .ptr pb poff origin) {rty : CTy}
     (hptr : ty.unqual = .ptr el) (hwr : Sem.writeVal m b 0 ty p = some m') :
     writePlace tags m b 0 ty (.rval p rty) = some (.rval p ty, m') := by
   unfold writePlace
   have hcast : Sem.castVal m ty p = some p := by
     rw [castVal_unqual, hptr]
-    rcases hp with rfl | ⟨pb, poff, rfl⟩ <;> simp
+    rcases hp with rfl | ⟨pb, poff, origin, rfl⟩ <;> simp
   simp only [hptr, hcast, bind, Option.bind, pure, Pure.pure, hwr]
 
 private theorem modSet_conflicts_nil (b : BlockId) (o : Int64) (n : Nat) :
@@ -1672,12 +1603,14 @@ private theorem sizeofTy_bytefEl (tags : TypeEnv) : sizeofTy tags bytefElTy = 1 
   rw [hu, sizeofTy_int]
   rfl
 
-private theorem evalPtrAdd_byte_inBounds {tags : TypeEnv} {m : Mem} {pb : BlockId} {poff : Int64}
+private theorem evalPtrAdd_byte_inBounds {tags : TypeEnv} {m : Mem} {pb : BlockId} {poff : Int64} {origin : Option PtrOrigin}
     {blk : Block} {d : Int}
     (hblk : m.blocks pb = some blk)
-    (hlo : 0 ≤ poff.toInt + d) (hhi : poff.toInt + d ≤ (blk.size : Int)) :
-    evalPtrAdd zlibPointerConfig tags m (.ptr pb poff) bytefElTy d =
-      some (.ptr pb (Int64.ofInt (poff.toInt + d))) := by
+    (hlo : 0 ≤ poff.toInt + d) (hhi : poff.toInt + d ≤ (blk.size : Int))
+    (hstart : PtrOrigin.covers origin poff.toInt 0 = true)
+    (hend : PtrOrigin.covers origin (poff.toInt + d) 0 = true) :
+    evalPtrAdd zlibPointerConfig tags m (.ptr pb poff origin) bytefElTy d =
+      some (.ptr pb (Int64.ofInt (poff.toInt + d)) origin) := by
   by_cases hd0 : d = 0
   · subst hd0
     have heq : Int64.ofInt (poff.toInt + 0) = poff := by
@@ -1691,7 +1624,7 @@ private theorem evalPtrAdd_byte_inBounds {tags : TypeEnv} {m : Mem} {pb : BlockI
     have hmax1 : (max 1 ↑(1 : Nat) : Int) = 1 := rfl
     rw [hmax1]
     simp only [hb, Bool.false_eq_true, ↓reduceIte, hblk, Int.mul_one,
-      decide_eq_true hlo, decide_eq_true hhi, Bool.and_self, guard_true,
+      decide_eq_true hlo, decide_eq_true hhi, hstart, hend, Bool.and_self, guard_true,
       bind, Option.bind, pure, Pure.pure]
 
 private theorem evalIntBinary_u64_add_u8 (v1 : BitVec 64) (v2 : BitVec 8) :
@@ -1700,13 +1633,13 @@ private theorem evalIntBinary_u64_add_u8 (v1 : BitVec 64) (v2 : BitVec 8) :
   evalIntBinary_unsigned_arith .add (Or.inl rfl) (k1 := .u64) (k2 := .u8) rfl v1 v2
 
 private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_cont Q
-    x_adler b_adler ty_adler v_adler pb poff remLen e_buf rty_buf e_idx iv}
+    x_adler b_adler ty_adler v_adler pb poff remLen e_buf rty_buf e_idx iv} {origin : Option PtrOrigin}
     (hf : LocalFrameMem m0 m frameBlks) (hmem : b_adler ∈ frameBlks)
     (hs_a : IntSlot env m x_adler b_adler ty_adler .u64 v_adler)
-    (hr : Readable m0 (.ptr pb poff) remLen)
+    (hr : Readable m0 (.ptr pb poff origin) remLen)
     (hiv_lo : 0 ≤ iv) (hiv_hi : iv < 1000) (hiv_lt : iv.toNat < remLen)
     (hbound : Sem.subscriptBound prog.tags env prog.fnProtos e_buf = .allocation)
-    (he_buf : PurePtrEval prog zlibPointerConfig ext env m [] e_buf bytefElTy (.ptr pb poff) rty_buf)
+    (he_buf : PurePtrEval prog zlibPointerConfig ext env m [] e_buf bytefElTy (.ptr pb poff origin) rty_buf)
     (he_idx : PureIntEval prog zlibPointerConfig ext env m [] e_idx .i32 (BitVec.ofInt 32 iv) (.int .i32))
     (hcont : ∀ v_adler' m',
       LocalFrameMem m0 m' frameBlks →
@@ -1719,16 +1652,20 @@ private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_c
   have hpb_lt : pb < m0.nextBlock := readable_block_lt hr
   have hba_ge : m0.nextBlock ≤ b_adler := (hf.2.2.2.1 b_adler hmem).1
   have hne_pb : pb ≠ b_adler := Nat.ne_of_lt (Nat.lt_of_lt_of_le hpb_lt hba_ge)
-  obtain ⟨blk, byteBv, hblk, hlo, hhi, hrv_byte⟩ := Readable.read_byte hf hr hiv_lt
+  obtain ⟨blk, byteBv, hblk, hlo, hhi, hrv_byte⟩ := readable_read_u8 (tags := prog.tags) hf hr hiv_lt
   have hidx_eq : iv = (iv.toNat : Int) := by omega
   have hlo' : 0 ≤ poff.toInt + (BitVec.ofInt 32 iv).toInt := by
     rw [bv32_ofInt_toInt_small hiv_lo hiv_hi]; omega
   have hhi' : poff.toInt + (BitVec.ofInt 32 iv).toInt ≤ (blk.size : Int) := by
     rw [bv32_ofInt_toInt_small hiv_lo hiv_hi]; omega
-  have hptr_add : evalPtrAdd zlibPointerConfig prog.tags m (.ptr pb poff) bytefElTy
+  have hptr_add : evalPtrAdd zlibPointerConfig prog.tags m (.ptr pb poff origin) bytefElTy
       (BitVec.ofInt 32 iv).toInt =
-      some (.ptr pb (Int64.ofInt (poff.toInt + (iv.toNat : Int)))) := by
+      some (.ptr pb (Int64.ofInt (poff.toInt + (iv.toNat : Int))) origin) := by
+    have hend : PtrOrigin.covers origin (poff.toInt + (BitVec.ofInt 32 iv).toInt) 0 = true := by
+      rw [bv32_ofInt_toInt_small hiv_lo hiv_hi, hidx_eq]
+      exact covers_subrange (readable_covers hr) (by omega : iv.toNat + 0 ≤ remLen)
     have hp := evalPtrAdd_byte_inBounds (tags := prog.tags) hblk hlo' hhi'
+      (covers_address_of_value (readable_covers hr)) hend
     simpa [bv32_ofInt_toInt_small hiv_lo hiv_hi, ← hidx_eq] using hp
   have hrv_byte' : Sem.readVal prog.tags m pb (Int64.ofInt (poff.toInt + (iv.toNat : Int))) bytefElTy =
       some (.int .u8 byteBv) := hrv_byte
@@ -1758,16 +1695,19 @@ private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_c
   refine he_buf.2 [.indexBaseF .rval e_idx, .assignRhsF .addEq b_adler 0 ty_adler]
     .discard blks os k_cont Q ?_
   refine WPTerm.of_exprPure rfl ?_
-  refine he_idx.2 [.indexIdxF .rval (.ptr pb poff) rty_buf, .assignRhsF .addEq b_adler 0 ty_adler]
+  refine he_idx.2 [.indexIdxF .rval (.ptr pb poff origin) rty_buf, .assignRhsF .addEq b_adler 0 ty_adler]
     .discard blks os k_cont Q ?_
   have hv_idx : valAsInt? (.int .i32 (BitVec.ofInt 32 iv)) =
       some (.i32, (BitVec.ofInt 32 iv).toInt) := rfl
   have hstep_idx : stepExprPure prog zlibPointerConfig env m []
       (.ret (.rval (.int .i32 (BitVec.ofInt 32 iv)) (.int .i32))
-        [.indexIdxF .rval (.ptr pb poff) rty_buf, .assignRhsF .addEq b_adler 0 ty_adler]) =
+        [.indexIdxF .rval (.ptr pb poff origin) rty_buf, .assignRhsF .addEq b_adler 0 ty_adler]) =
       some (.ret (.rval (.int .u8 byteBv) bytefElTy.decay) [.assignRhsF .addEq b_adler 0 ty_adler],
         m, []) := by
-    simp only [stepExprPure, he_buf.1, hv_idx, Sem.evalSubscript, hptr_add, hrp_byte, bind, Option.bind, pure, Pure.pure]
+    have hc := readable_at_covers hr (by omega : iv.toNat + 1 ≤ remLen)
+    rw [← sizeofTy_bytefEl prog.tags] at hc
+    simp only [stepExprPure, he_buf.1, hv_idx, Sem.evalSubscript, hptr_add,
+      readSelection_index_scalar _ (by rfl) hc, hrp_byte, bind, Option.bind, pure, Pure.pure]
   refine WPTerm.of_exprPure hstep_idx ?_
   have hc0 : ModSet.conflicts [] b_adler 0 (sizeofTy prog.tags ty_adler) = false := rfl
   have hstep_wr : stepExprPure prog zlibPointerConfig env m []
@@ -1781,7 +1721,7 @@ private theorem wp_adler_add_byte_index {prog ext env blks frameBlks m0 m os k_c
 
 private def DOInv (m0 m_entry : Mem) (frameBlks : List BlockId)
     (b_adler b_sum2 b_buf : BlockId) (ty_adler ty_sum2 ty_buf : CTy)
-    (pb : BlockId) (poff : Int64)
+    (pb : BlockId) (poff : Int64) (origin : Option PtrOrigin)
     (env : Env) (_blks : List BlockId) (m : Mem) : Prop :=
   LocalFrameMem m0 m frameBlks ∧
   b_adler ∈ frameBlks ∧
@@ -1791,23 +1731,23 @@ private def DOInv (m0 m_entry : Mem) (frameBlks : List BlockId)
   b_buf ≠ b_sum2 ∧
   (∃ va, IntSlot env m "adler" b_adler ty_adler .u64 va) ∧
   (∃ vs, IntSlot env m "sum2" b_sum2 ty_sum2 .u64 vs) ∧
-  PtrSlot env m "buf" b_buf ty_buf bytefElTy (.ptr pb poff) ∧
+  PtrSlot env m "buf" b_buf ty_buf bytefElTy (.ptr pb poff origin) ∧
   (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → m.blocks b' = m_entry.blocks b')
 
 private theorem wp_do1_step {prog ext m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf
-    pb poff remLen idx iv}
-    (hr : Readable m0 (.ptr pb poff) remLen)
+    pb poff remLen idx iv} {origin : Option PtrOrigin}
+    (hr : Readable m0 (.ptr pb poff origin) remLen)
     (he_idx : evalSmallI32? idx = some iv) (hiv_lt : iv.toNat < remLen) :
     StmtPres prog zlibPointerConfig ext
-      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff)
-      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff)
+      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff origin)
+      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff origin)
       (mkDO1 idx) := by
   intro env blks m os k Q hinv hcont
   rcases hinv with ⟨hf, ha_mem, hs_mem, hne_as, hne_ba, hne_bs, ⟨va, hsa⟩, ⟨vs, hss⟩, hbuf, hm_eq⟩
   obtain ⟨hiv0, hiv1, hp_idx⟩ := pureIntEval_smallI32 (prog := prog) (cfg := zlibPointerConfig)
     (ext := ext) (env := env) (m := m) (mods := []) he_idx
   have hp_buf : PurePtrEval prog zlibPointerConfig ext env m []
-      (.paren (.var "buf")) bytefElTy (.ptr pb poff) ty_buf.decay :=
+      (.paren (.var "buf")) bytefElTy (.ptr pb poff origin) ty_buf.decay :=
     purePtrEval_paren (purePtrEval_var hbuf rfl)
   refine WPTerm.of_det rfl ?_
   refine wp_adler_add_byte_index hf ha_mem hsa hr hiv0 hiv1 hiv_lt rfl hp_buf hp_idx ?_
@@ -1864,13 +1804,13 @@ private theorem safeDO8_of {avail : Nat} {i : CExpr} {iv : Int}
   exact safeDO4_of (safeDO_add_lit he h0 (by omega) (by omega)) (by omega) (by omega) hlt
 
 private theorem stmtPres_safeDOBlock {prog ext m0 m_entry frameBlks b_adler b_sum2 b_buf
-    ty_adler ty_sum2 ty_buf pb poff avail remLen s}
+    ty_adler ty_sum2 ty_buf pb poff avail remLen s} {origin : Option PtrOrigin}
     (hs : SafeDOBlock avail s)
-    (hr : Readable m0 (.ptr pb poff) remLen)
+    (hr : Readable m0 (.ptr pb poff origin) remLen)
     (hle : avail ≤ remLen) :
     StmtPres prog zlibPointerConfig ext
-      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff)
-      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff)
+      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff origin)
+      (DOInv m0 m_entry frameBlks b_adler b_sum2 b_buf ty_adler ty_sum2 ty_buf pb poff origin)
       s := by
   induction hs with
   | leaf idx iv he _ hlt =>
@@ -1884,37 +1824,38 @@ private theorem safeDO16 : SafeDOBlock 16 mkDO16 :=
     (safeDO8_of (by rfl) (by decide) (by decide) (by decide))
 
 private theorem wp_ptr_addEq_lit {prog ext env blks frameBlks m0 m os k_cont Q
-    x_buf b_buf ty_buf pb poff remLen n}
+    x_buf b_buf ty_buf pb poff remLen n} {origin : Option PtrOrigin}
     (hf : LocalFrameMem m0 m frameBlks) (hmem : b_buf ∈ frameBlks)
-    (hs_b : PtrSlot env m x_buf b_buf ty_buf bytefElTy (.ptr pb poff))
-    (hr : Readable m0 (.ptr pb poff) remLen)
+    (hs_b : PtrSlot env m x_buf b_buf ty_buf bytefElTy (.ptr pb poff origin))
+    (hr : Readable m0 (.ptr pb poff origin) remLen)
     (hn : (n : Int) ≥ 0) (hn_lt : (n : Int) < 1000) (hle : n.toNat ≤ remLen)
     (hcont : ∀ m',
       LocalFrameMem m0 m' frameBlks →
-      PtrSlot env m' x_buf b_buf ty_buf bytefElTy (.ptr pb (Int64.ofInt (poff.toInt + n.toNat))) →
-      Readable m0 (.ptr pb (Int64.ofInt (poff.toInt + n.toNat))) (remLen - n.toNat) →
+      PtrSlot env m' x_buf b_buf ty_buf bytefElTy (.ptr pb (Int64.ofInt (poff.toInt + n.toNat)) origin) →
+      Readable m0 (.ptr pb (Int64.ofInt (poff.toInt + n.toNat)) origin) (remLen - n.toNat) →
       (∀ b' ≠ b_buf, m'.blocks b' = m.blocks b') →
       WPTerm prog zlibPointerConfig ext Q (.running (.stmt .nop) env blks m' os k_cont)) :
     WPTerm prog zlibPointerConfig ext Q
       (.running (.stmt (.expr (.assign .addEq (.var x_buf) (.lit n .i32 .none .dec none))))
         env blks m os k_cont) := by
-  obtain ⟨blk, hblk, hlo, hhi, hr'⟩ := Readable.advance hr hle
+  obtain ⟨blk, hblk, hlo, hhi, hr'⟩ := readable_advance hr hle
   have hpb_lt : pb < m0.nextBlock := readable_block_lt hr
   have hm_blk : m.blocks pb = some blk := by
     rw [localFrameMem_blocks_eq_of_lt hf hpb_lt, hblk]
   have hn_eq : n = (n.toNat : Int) := by omega
   have hbv : (BitVec.ofInt 32 n).toInt = n := bv32_ofInt_toInt_small hn hn_lt
-  have hptr_add : evalPtrAdd zlibPointerConfig prog.tags m (.ptr pb poff) bytefElTy
+  have hptr_add : evalPtrAdd zlibPointerConfig prog.tags m (.ptr pb poff origin) bytefElTy
       (BitVec.ofInt 32 n).toInt =
-      some (.ptr pb (Int64.ofInt (poff.toInt + n.toNat))) := by
+      some (.ptr pb (Int64.ofInt (poff.toInt + n.toNat)) origin) := by
     rw [hbv, hn_eq]
-    exact evalPtrAdd_byte_inBounds hm_blk hlo hhi
+    exact evalPtrAdd_byte_inBounds hm_blk hlo hhi (covers_address_of_value (readable_covers hr))
+      (covers_subrange (readable_covers hr) (by omega : n.toNat + 0 ≤ remLen))
   let poff' : Int64 := Int64.ofInt (poff.toInt + n.toNat)
-  obtain ⟨m', hm', hf', hs_b'⟩ := hs_b.write hf hmem (Or.inr ⟨pb, poff', rfl⟩)
-  have hwp : writePlace prog.tags m b_buf 0 ty_buf (.rval (.ptr pb poff') ty_buf) =
-      some (.rval (.ptr pb poff') ty_buf, m') := by
+  obtain ⟨m', hm', hf', hs_b'⟩ := hs_b.write hf hmem (Or.inr ⟨pb, poff', origin, rfl⟩)
+  have hwp : writePlace prog.tags m b_buf 0 ty_buf (.rval (.ptr pb poff' origin) ty_buf) =
+      some (.rval (.ptr pb poff' origin) ty_buf, m') := by
     unfold writePlace
-    have hcast : Sem.castVal m ty_buf (.ptr pb poff') = some (.ptr pb poff') := by
+    have hcast : Sem.castVal m ty_buf (.ptr pb poff' origin) = some (.ptr pb poff' origin) := by
       rw [castVal_unqual, hs_b.2.1]; simp
     simp only [hs_b.2.1, hcast, bind, Option.bind, pure, Pure.pure, hm']
   refine WPTerm.of_det rfl ?_
@@ -1924,15 +1865,15 @@ private theorem wp_ptr_addEq_lit {prog ext env blks frameBlks m0 m os k_cont Q
   refine WPTerm.of_exprPure rfl ?_
   have hc0 : ModSet.conflicts [] b_buf 0 (sizeofTy prog.tags ty_buf) = false := rfl
   have hvn : valAsInt? (.int .i32 (BitVec.ofInt 32 n)) = some (.i32, (BitVec.ofInt 32 n).toInt) := rfl
-  have happ : applyBinary zlibPointerConfig prog.tags m .add (.ptr pb poff) ty_buf
+  have happ : applyBinary zlibPointerConfig prog.tags m .add (.ptr pb poff origin) ty_buf
       (.int .i32 (BitVec.ofInt 32 n)) (.int .i32) =
-      some (.ptr pb poff', ty_buf.unqual) := by
+      some (.ptr pb poff' origin, ty_buf.unqual) := by
     unfold applyBinary
     simp only [CTy.isPtr, hs_b.2.1, Bool.true_or, ↓reduceIte, hvn, hptr_add, Option.map_some]
     rfl
   have hstep : stepExprPure prog zlibPointerConfig env m []
       (.ret (.rval (.int .i32 (BitVec.ofInt 32 n)) (.int .i32)) [.assignRhsF .addEq b_buf 0 ty_buf]) =
-      some (.ret (.rval (.ptr pb poff') ty_buf) [], m', [⟨b_buf, 0, sizeofTy prog.tags ty_buf⟩]) := by
+      some (.ret (.rval (.ptr pb poff' origin) ty_buf) [], m', [⟨b_buf, 0, sizeofTy prog.tags ty_buf⟩]) := by
     simp only [stepExprPure, hc0, Bool.not_false, guard_true, assignOpToBin?, hs_b.readVal_eq,
       happ, hwp, bind, Option.bind, pure, Pure.pure]
   exact WPTerm.of_exprPure hstep (WPTerm.of_det rfl
@@ -1946,7 +1887,7 @@ private theorem wp_purePtrCmp_zero {prog cfg ext env m mods x b ty el p}
   have hptr := hs.2.1
   have hdecay := CTy.decay_isPtr hptr
   have hrp := readPlace_ptrSlot (tags := prog.tags) hs hnc
-  rcases hs.2.2.2.1 with rfl | ⟨pb, poff, rfl⟩
+  rcases hs.2.2.2.1 with rfl | ⟨pb, poff, origin, rfl⟩
   · refine ⟨rfl, fun fs ctx blks os k_cont Q hw => ?_⟩
     refine WPTerm.of_exprPure rfl ?_
     have hstep_v : stepExprPure prog cfg env m mods (.eval .rval (.var x) (.binLhsF .eq (.lit 0) :: fs)) =
@@ -1964,12 +1905,12 @@ private theorem wp_purePtrCmp_zero {prog cfg ext env m mods x b ty el p}
   · refine ⟨rfl, fun fs ctx blks os k_cont Q hw => ?_⟩
     refine WPTerm.of_exprPure rfl ?_
     have hstep_v : stepExprPure prog cfg env m mods (.eval .rval (.var x) (.binLhsF .eq (.lit 0) :: fs)) =
-        some (.ret (.rval (.ptr pb poff) ty.decay) (.binLhsF .eq (.lit 0) :: fs), m, mods) := by
+        some (.ret (.rval (.ptr pb poff origin) ty.decay) (.binLhsF .eq (.lit 0) :: fs), m, mods) := by
       simp [stepExprPure, hlu, hrp]
     refine WPTerm.of_exprPure hstep_v ?_
     refine WPTerm.of_exprPure rfl ?_
-    refine pureIntEval_lit.2 (.binRhsF .eq (.ptr pb poff) ty.decay :: fs) ctx blks os k_cont Q ?_
-    have hcmp : applyBinary cfg prog.tags m .eq (.ptr pb poff) ty.decay
+    refine pureIntEval_lit.2 (.binRhsF .eq (.ptr pb poff origin) ty.decay :: fs) ctx blks os k_cont Q ?_
+    have hcmp : applyBinary cfg prog.tags m .eq (.ptr pb poff origin) ty.decay
         (.int .i32 (BitVec.ofInt IntKind.i32.bits 0)) (.int .i32) =
         some (.int .i32 0, .int .i32) := by
       unfold applyBinary; simp [hdecay, evalPtrCmp]
@@ -2019,7 +1960,7 @@ private theorem u64_add_neg1_toNat {v : BitVec 64} (hpos : 0 < v.toNat) :
 
 private theorem wp_while_len_dec {prog ext env blks frameBlks m0 m_in os k_cont Q
     b_adler b_sum2 b_buf b_len ty_adler ty_sum2 ty_buf ty_len
-    va0 vs0 pb0 poff0 len0}
+    va0 vs0 pb0 poff0 len0} {origin : Option PtrOrigin}
     (hf0 : LocalFrameMem m0 m_in frameBlks)
     (ha_mem : b_adler ∈ frameBlks) (hs_mem : b_sum2 ∈ frameBlks)
     (hb_mem : b_buf ∈ frameBlks) (hl_mem : b_len ∈ frameBlks)
@@ -2028,14 +1969,14 @@ private theorem wp_while_len_dec {prog ext env blks frameBlks m0 m_in os k_cont 
     (hne_sl : b_sum2 ≠ b_len) (hne_bl : b_buf ≠ b_len)
     (hsa0 : IntSlot env m_in "adler" b_adler ty_adler .u64 va0)
     (hss0 : IntSlot env m_in "sum2" b_sum2 ty_sum2 .u64 vs0)
-    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0))
+    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0 origin))
     (hsl0 : IntSlot env m_in "len" b_len ty_len .u64 len0)
-    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0) len0.toNat)
+    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0 origin) len0.toNat)
     (hcont : ∀ va' vs' len' pb' poff' m',
       LocalFrameMem m0 m' frameBlks →
       IntSlot env m' "adler" b_adler ty_adler .u64 va' →
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs' →
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff') →
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff' origin) →
       IntSlot env m' "len" b_len ty_len .u64 len' →
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_len →
         m'.blocks b' = m_in.blocks b') →
@@ -2053,9 +1994,9 @@ private theorem wp_while_len_dec {prog ext env blks frameBlks m0 m_in os k_cont 
       len.toNat = n ∧
       IntSlot env m' "adler" b_adler ty_adler .u64 va ∧
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs ∧
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff) ∧
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff origin) ∧
       IntSlot env m' "len" b_len ty_len .u64 len ∧
-      (len.toNat = 0 ∨ Readable m0 (.ptr pb poff) len.toNat) ∧
+      (len.toNat = 0 ∨ Readable m0 (.ptr pb poff origin) len.toNat) ∧
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_len →
         m'.blocks b' = m_in.blocks b')
   refine WPTerm.while_wf Inv
@@ -2094,7 +2035,7 @@ private theorem wp_while_len_dec {prog ext env blks frameBlks m0 m_in os k_cont 
     unfold stepDet
     simp [isTruthy, hlen0]
   · have hpos : 0 < len.toNat := Nat.pos_of_ne_zero hlen0
-    have hr : Readable m0 (.ptr pb poff) len.toNat := by
+    have hr : Readable m0 (.ptr pb poff origin) len.toNat := by
       rcases hread with h0 | hr
       · exact False.elim (hlen0 h0)
       · exact hr
@@ -2103,30 +2044,31 @@ private theorem wp_while_len_dec {prog ext env blks frameBlks m0 m_in os k_cont 
     have hbb_ge : m0.nextBlock ≤ b_buf := (hf1.2.2.2.1 b_buf hb_mem).1
     have hne_pb_b : pb ≠ b_buf := Nat.ne_of_lt (Nat.lt_of_lt_of_le hpb_lt hbb_ge)
     have hne_pb_a : pb ≠ b_adler := Nat.ne_of_lt (Nat.lt_of_lt_of_le hpb_lt hba_ge)
-    obtain ⟨blk, hblk, hlo, hhi, hr_next⟩ := Readable.advance hr (by omega : 1 ≤ len.toNat)
+    obtain ⟨blk, hblk, hlo, hhi, hr_next⟩ := readable_advance hr (by omega : 1 ≤ len.toNat)
     have hm1_pb : m1.blocks pb = some blk := by
       rw [localFrameMem_blocks_eq_of_lt hf1 hpb_lt, hblk]
-    obtain ⟨_, byteBv, _, _, _, hrv_byte⟩ := Readable.read_byte hf1 hr (by omega : 0 < len.toNat)
+    obtain ⟨_, byteBv, _, _, _, hrv_byte⟩ := readable_read_u8 (tags := prog.tags) hf1 hr (by omega : 0 < len.toNat)
     have hpoff0 : Int64.ofInt (poff.toInt + ((0 : Nat) : Int)) = poff := by
       simp [Int64.ofInt_toInt]
     rw [hpoff0] at hrv_byte
     let poff' : Int64 := Int64.ofInt (poff.toInt + 1)
-    have hptr_add : evalPtrAdd zlibPointerConfig prog.tags m1 (.ptr pb poff) bytefElTy 1 =
-        some (.ptr pb poff') :=
-      evalPtrAdd_byte_inBounds hm1_pb hlo hhi
+    have hptr_add : evalPtrAdd zlibPointerConfig prog.tags m1 (.ptr pb poff origin) bytefElTy 1 =
+        some (.ptr pb poff' origin) :=
+      evalPtrAdd_byte_inBounds hm1_pb hlo hhi (covers_address_of_value (readable_covers hr))
+        (covers_subrange (readable_covers hr) (by omega : 1 + 0 ≤ len.toNat))
     have hv1 : valAsInt? (.int .i32 (BitVec.ofInt 32 1)) = some (.i32, 1) := rfl
-    have hinc_app : applyBinary zlibPointerConfig prog.tags m1 .add (.ptr pb poff) ty_buf
-        (.int .i32 (BitVec.ofInt 32 1)) (.int .i32) = some (.ptr pb poff', ty_buf.unqual) := by
+    have hinc_app : applyBinary zlibPointerConfig prog.tags m1 .add (.ptr pb poff origin) ty_buf
+        (.int .i32 (BitVec.ofInt 32 1)) (.int .i32) = some (.ptr pb poff' origin, ty_buf.unqual) := by
       unfold applyBinary
       simp only [CTy.isPtr, hsb1.2.1, Bool.true_or, ↓reduceIte, hv1, hptr_add, Option.map_some]
-    obtain ⟨m2, hm2, hf2, hsb2⟩ := hsb1.write hf1 hb_mem (Or.inr ⟨pb, poff', rfl⟩)
+    obtain ⟨m2, hm2, hf2, hsb2⟩ := hsb1.write hf1 hb_mem (Or.inr ⟨pb, poff', origin, rfl⟩)
     have hsa2 := hsa1.preserve_ne hm2 hne_ab
     have hss2 := hss1.preserve_ne hm2 hne_sb
     have hsl2 := hsl1.preserve_ne hm2 hne_bl.symm
     have hc_buf0 : ModSet.conflicts [] b_buf 0 (sizeofTy prog.tags ty_buf) = false := rfl
     have hstep_buf_inc : stepExprPure prog zlibPointerConfig env_l m1 []
         (.ret (.lval b_buf 0 ty_buf) [.incDecF .postInc, .derefF .rval, .assignRhsF .addEq b_adler 0 ty_adler]) =
-        some (.ret (.rval (.ptr pb poff) ty_buf) [.derefF .rval, .assignRhsF .addEq b_adler 0 ty_adler],
+        some (.ret (.rval (.ptr pb poff origin) ty_buf) [.derefF .rval, .assignRhsF .addEq b_adler 0 ty_adler],
           m2, [⟨b_buf, 0, sizeofTy prog.tags ty_buf⟩]) := by
       simp only [stepExprPure, hc_buf0, Bool.not_false, guard_true, hsb1.readVal_eq, hinc_app,
         hm2, bind, Option.bind, pure, Pure.pure]
@@ -2145,10 +2087,14 @@ private theorem wp_while_len_dec {prog ext env blks frameBlks m0 m_in os k_cont 
       rw [hc]
       simp only [Bool.not_false, guard_true, bind, Option.bind, Option.map, hm2_pb]
     have hstep_deref : stepExprPure prog zlibPointerConfig env_l m2 [⟨b_buf, 0, sizeofTy prog.tags ty_buf⟩]
-        (.ret (.rval (.ptr pb poff) ty_buf) [.derefF .rval, .assignRhsF .addEq b_adler 0 ty_adler]) =
+        (.ret (.rval (.ptr pb poff origin) ty_buf) [.derefF .rval, .assignRhsF .addEq b_adler 0 ty_adler]) =
         some (.ret (.rval (.int .u8 byteBv) bytefElTy.decay) [.assignRhsF .addEq b_adler 0 ty_adler],
           m2, [⟨b_buf, 0, sizeofTy prog.tags ty_buf⟩]) := by
-      simp only [stepExprPure, hsb1.2.1, hrp_byte, bind, Option.bind, pure, Pure.pure]
+      have hc : PtrOrigin.covers origin poff.toInt 1 = true := by
+        simpa using covers_subrange (readable_covers hr) (by omega : 0 + 1 ≤ len.toNat)
+      rw [← sizeofTy_bytefEl prog.tags] at hc
+      simp only [stepExprPure, hsb1.2.1, readSelection_index_scalar _ (by rfl) hc, hrp_byte,
+        bind, Option.bind, pure, Pure.pure]
     obtain ⟨obv, hadd⟩ := evalIntBinary_u64_add_u8 va byteBv
     let va' : BitVec 64 := BitVec.ofInt 64 obv.toNat
     obtain ⟨m3, hm3, hf3, hsa3⟩ := hsa2.to_uninit.write hf2 ha_mem va'
@@ -2382,7 +2328,7 @@ private theorem wp_eval_adler_or_sum2 {prog cfg ext env m b_adler b_sum2 ty_adle
 
 private theorem wp_doWhile_n_dec {prog ext env blks frameBlks m0 m_in os k_cont Q
     b_adler b_sum2 b_buf b_len b_n ty_adler ty_sum2 ty_buf ty_len ty_n
-    va0 vs0 pb0 poff0 len0 n0 tailLen}
+    va0 vs0 pb0 poff0 len0 n0 tailLen} {origin : Option PtrOrigin}
     (hf0 : LocalFrameMem m0 m_in frameBlks)
     (ha_mem : b_adler ∈ frameBlks) (hs_mem : b_sum2 ∈ frameBlks)
     (hb_mem : b_buf ∈ frameBlks) (hn_mem : b_n ∈ frameBlks)
@@ -2393,19 +2339,19 @@ private theorem wp_doWhile_n_dec {prog ext env blks frameBlks m0 m_in os k_cont 
     (hne_bn : b_buf ≠ b_n) (hne_ln : b_len ≠ b_n)
     (hsa0 : IntSlot env m_in "adler" b_adler ty_adler .u64 va0)
     (hss0 : IntSlot env m_in "sum2" b_sum2 ty_sum2 .u64 vs0)
-    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0))
+    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0 origin))
     (hsl0 : IntSlot env m_in "len" b_len ty_len .u64 len0)
     (hsn0 : IntSlot env m_in "n" b_n ty_n .u32 n0)
     (hn0_pos : 0 < n0.toNat)
-    (hr0 : Readable m0 (.ptr pb0 poff0) (16 * n0.toNat + tailLen))
+    (hr0 : Readable m0 (.ptr pb0 poff0 origin) (16 * n0.toNat + tailLen))
     (hcont : ∀ va' vs' pb' poff' n' m',
       LocalFrameMem m0 m' frameBlks →
       IntSlot env m' "adler" b_adler ty_adler .u64 va' →
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs' →
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff') →
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff' origin) →
       IntSlot env m' "len" b_len ty_len .u64 len0 →
       IntSlot env m' "n" b_n ty_n .u32 n' →
-      Readable m0 (.ptr pb' poff') tailLen →
+      Readable m0 (.ptr pb' poff' origin) tailLen →
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_n →
         m'.blocks b' = m_in.blocks b') →
       WPTerm prog zlibPointerConfig ext Q (.running (.stmt .nop) env blks m' os k_cont)) :
@@ -2422,10 +2368,10 @@ private theorem wp_doWhile_n_dec {prog ext env blks frameBlks m0 m_in os k_cont 
       curN.toNat - 1 = k_m ∧
       IntSlot env m' "adler" b_adler ty_adler .u64 va ∧
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs ∧
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff) ∧
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff origin) ∧
       IntSlot env m' "len" b_len ty_len .u64 len0 ∧
       IntSlot env m' "n" b_n ty_n .u32 curN ∧
-      Readable m0 (.ptr pb poff) (16 * curN.toNat + tailLen) ∧
+      Readable m0 (.ptr pb poff origin) (16 * curN.toNat + tailLen) ∧
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_n →
         m'.blocks b' = m_in.blocks b')
   refine WPTerm.doWhile_wf Inv
@@ -2483,7 +2429,7 @@ private theorem wp_doWhile_n_dec {prog ext env blks frameBlks m0 m_in os k_cont 
   refine WPTerm.of_exprPure hstep_n ?_
   have hn_dec_nat : n_dec.toNat = curN.toNat - 1 :=
     u32_add_neg1_toNat hNpos
-  have hr2' : Readable m0 (.ptr pb (Int64.ofInt (poff.toInt + (16 : Nat))))
+  have hr2' : Readable m0 (.ptr pb (Int64.ofInt (poff.toInt + (16 : Nat))) origin)
       (16 * (curN.toNat - 1) + tailLen) := by
     have heq_rem : 16 * curN.toNat + tailLen - (16 : Int).toNat = 16 * (curN.toNat - 1) + tailLen := by
       have : (16 : Int).toNat = 16 := by decide
@@ -2559,7 +2505,7 @@ private theorem wp_assign_subEq_u64_i32 {prog cfg ext env blks frameBlks m0 m os
 
 private theorem wp_while_len_ge_16 {prog ext env blks frameBlks m0 m_in os k_cont Q
     b_adler b_sum2 b_buf b_len ty_adler ty_sum2 ty_buf ty_len
-    va0 vs0 pb0 poff0 len0}
+    va0 vs0 pb0 poff0 len0} {origin : Option PtrOrigin}
     (hf0 : LocalFrameMem m0 m_in frameBlks)
     (ha_mem : b_adler ∈ frameBlks) (hs_mem : b_sum2 ∈ frameBlks)
     (hb_mem : b_buf ∈ frameBlks) (hl_mem : b_len ∈ frameBlks)
@@ -2567,16 +2513,16 @@ private theorem wp_while_len_ge_16 {prog ext env blks frameBlks m0 m_in os k_con
     (hne_sb : b_sum2 ≠ b_buf) (hne_sl : b_sum2 ≠ b_len) (hne_bl : b_buf ≠ b_len)
     (hsa0 : IntSlot env m_in "adler" b_adler ty_adler .u64 va0)
     (hss0 : IntSlot env m_in "sum2" b_sum2 ty_sum2 .u64 vs0)
-    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0))
+    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0 origin))
     (hsl0 : IntSlot env m_in "len" b_len ty_len .u64 len0)
-    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0) len0.toNat)
+    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0 origin) len0.toNat)
     (hcont : ∀ va' vs' pb' poff' len' m',
       LocalFrameMem m0 m' frameBlks →
       IntSlot env m' "adler" b_adler ty_adler .u64 va' →
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs' →
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff') →
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff' origin) →
       IntSlot env m' "len" b_len ty_len .u64 len' →
-      (len'.toNat = 0 ∨ Readable m0 (.ptr pb' poff') len'.toNat) →
+      (len'.toNat = 0 ∨ Readable m0 (.ptr pb' poff' origin) len'.toNat) →
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_len →
         m'.blocks b' = m_in.blocks b') →
       WPTerm prog zlibPointerConfig ext Q (.running (.stmt .nop) env blks m' os k_cont)) :
@@ -2599,9 +2545,9 @@ private theorem wp_while_len_ge_16 {prog ext env blks frameBlks m0 m_in os k_con
       len.toNat = k_m ∧
       IntSlot env m' "adler" b_adler ty_adler .u64 va ∧
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs ∧
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff) ∧
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff origin) ∧
       IntSlot env m' "len" b_len ty_len .u64 len ∧
-      (len.toNat = 0 ∨ Readable m0 (.ptr pb poff) len.toNat) ∧
+      (len.toNat = 0 ∨ Readable m0 (.ptr pb poff origin) len.toNat) ∧
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_len →
         m'.blocks b' = m_in.blocks b')
   refine WPTerm.while_wf Inv (n0 := len0.toNat)
@@ -2619,7 +2565,7 @@ private theorem wp_while_len_ge_16 {prog ext env blks frameBlks m0 m_in os k_con
   refine hcond.2 [] (.forCond (.binary .ge (.var "len") (.lit 16)) none body) blks_l os' k_cont Q ?_
   by_cases hge : (16 : Int).toNat ≤ len.toNat
   · have hge16 : 16 ≤ len.toNat := by simpa using hge
-    have hr : Readable m0 (.ptr pb poff) len.toNat := by
+    have hr : Readable m0 (.ptr pb poff origin) len.toNat := by
       rcases hread with h0 | hr
       · omega
       · exact hr
@@ -2664,7 +2610,7 @@ private theorem wp_while_len_ge_16 {prog ext env blks frameBlks m0 m_in os k_con
         len.toNat - 16
       rw [show ((16 : Int).toNat : Int) = (16 : Nat) from rfl]
       exact u64_sub_nat_toNat (by decide) hge16
-    have hr3' : Readable m0 (.ptr pb (Int64.ofInt (poff.toInt + 16))) len_next.toNat := by
+    have hr3' : Readable m0 (.ptr pb (Int64.ofInt (poff.toInt + 16)) origin) len_next.toNat := by
       rw [hlen_next]
       simpa [show ((16 : Int).toNat : Int) = (16 : Nat) from rfl,
         show (16 : Int).toNat = 16 from rfl] using hr3
@@ -2688,9 +2634,9 @@ private theorem UninitIntSlot.preserve_blocks {env m m' name b ty k}
   exact ⟨hlu, hk, hnc, blk, hbeq.trans hblk, hrw, hal, hin⟩
 
 private theorem readable_isPtr {m : Mem} {buf : Val} {n : Nat}
-    (hr : Readable m buf n) : ∃ pb poff, buf = .ptr pb poff := by
-  rcases hr with ⟨pb, poff, _, heq, _⟩
-  exact ⟨pb, poff, heq⟩
+    (hr : Readable m buf n) : ∃ pb poff origin, buf = .ptr pb poff origin := by
+  rcases hr with ⟨pb, poff, _, origin, heq, _⟩
+  exact ⟨pb, poff, origin, heq⟩
 
 private theorem evalIntBinary_u64_eq_i32 (v : BitVec IntKind.u64.bits) {k : Int} (h0 : 0 ≤ k) (h1 : k < 10000) :
     evalIntBinary .eq (.int .u64 v) (.int .i32 (BitVec.ofInt 32 k)) =
@@ -2790,7 +2736,7 @@ private theorem wp_assign_n_5552_div_16 {prog cfg ext env blks frameBlks m0 m os
 
 private theorem wp_while_len_ge_5552 {prog ext env blks frameBlks m0 m_in os k_cont Q
     b_adler b_sum2 b_buf b_len b_n ty_adler ty_sum2 ty_buf ty_len ty_n
-    va0 vs0 pb0 poff0 len0}
+    va0 vs0 pb0 poff0 len0} {origin : Option PtrOrigin}
     (hf0 : LocalFrameMem m0 m_in frameBlks)
     (ha_mem : b_adler ∈ frameBlks) (hs_mem : b_sum2 ∈ frameBlks)
     (hb_mem : b_buf ∈ frameBlks) (hl_mem : b_len ∈ frameBlks) (hn_mem : b_n ∈ frameBlks)
@@ -2799,18 +2745,18 @@ private theorem wp_while_len_ge_5552 {prog ext env blks frameBlks m0 m_in os k_c
     (hne_bl : b_buf ≠ b_len) (hne_bn : b_buf ≠ b_n) (hne_ln : b_len ≠ b_n)
     (hsa0 : IntSlot env m_in "adler" b_adler ty_adler .u64 va0)
     (hss0 : IntSlot env m_in "sum2" b_sum2 ty_sum2 .u64 vs0)
-    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0))
+    (hsb0 : PtrSlot env m_in "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0 origin))
     (hsl0 : IntSlot env m_in "len" b_len ty_len .u64 len0)
     (hun0 : UninitIntSlot env m_in "n" b_n ty_n .u32)
-    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0) len0.toNat)
+    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0 origin) len0.toNat)
     (hcont : ∀ va' vs' pb' poff' len' m',
       LocalFrameMem m0 m' frameBlks →
       IntSlot env m' "adler" b_adler ty_adler .u64 va' →
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs' →
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff') →
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb' poff' origin) →
       IntSlot env m' "len" b_len ty_len .u64 len' →
       UninitIntSlot env m' "n" b_n ty_n .u32 →
-      (len'.toNat = 0 ∨ Readable m0 (.ptr pb' poff') len'.toNat) →
+      (len'.toNat = 0 ∨ Readable m0 (.ptr pb' poff' origin) len'.toNat) →
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_len → b' ≠ b_n →
         m'.blocks b' = m_in.blocks b') →
       WPTerm prog zlibPointerConfig ext Q (.running (.stmt .nop) env blks m' os k_cont)) :
@@ -2841,10 +2787,10 @@ private theorem wp_while_len_ge_5552 {prog ext env blks frameBlks m0 m_in os k_c
       len.toNat = k_m ∧
       IntSlot env m' "adler" b_adler ty_adler .u64 va ∧
       IntSlot env m' "sum2" b_sum2 ty_sum2 .u64 vs ∧
-      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff) ∧
+      PtrSlot env m' "buf" b_buf ty_buf bytefElTy (.ptr pb poff origin) ∧
       IntSlot env m' "len" b_len ty_len .u64 len ∧
       UninitIntSlot env m' "n" b_n ty_n .u32 ∧
-      (len.toNat = 0 ∨ Readable m0 (.ptr pb poff) len.toNat) ∧
+      (len.toNat = 0 ∨ Readable m0 (.ptr pb poff origin) len.toNat) ∧
       (∀ b', b' ≠ b_adler → b' ≠ b_sum2 → b' ≠ b_buf → b' ≠ b_len → b' ≠ b_n →
         m'.blocks b' = m_in.blocks b')
   refine WPTerm.while_wf Inv (n0 := len0.toNat)
@@ -2862,7 +2808,7 @@ private theorem wp_while_len_ge_5552 {prog ext env blks frameBlks m0 m_in os k_c
   refine hcond.2 [] (.forCond (.binary .ge (.var "len") (.lit 5552)) none body) blks_l os' k_cont Q ?_
   by_cases hge : (5552 : Int).toNat ≤ len.toNat
   · have hge5552 : 5552 ≤ len.toNat := by simpa using hge
-    have hr : Readable m0 (.ptr pb poff) len.toNat := by
+    have hr : Readable m0 (.ptr pb poff origin) len.toNat := by
       rcases hread with h0 | hr
       · omega
       · exact hr
@@ -2902,7 +2848,7 @@ private theorem wp_while_len_ge_5552 {prog ext env blks frameBlks m0 m_in os k_c
     let n347 : BitVec IntKind.u32.bits := BitVec.ofInt IntKind.u32.bits 347
     have hn347_nat : n347.toNat = 347 := by decide
     have hn347_pos : 0 < n347.toNat := by omega
-    have hr_do : Readable m0 (.ptr pb poff) (16 * n347.toNat + len_next.toNat) := by
+    have hr_do : Readable m0 (.ptr pb poff origin) (16 * n347.toNat + len_next.toNat) := by
       have heq : 16 * n347.toNat + len_next.toNat = len.toNat := by omega
       rw [heq]
       exact hr
@@ -2944,7 +2890,7 @@ private theorem wp_while_len_ge_5552 {prog ext env blks frameBlks m0 m_in os k_c
 
 private theorem wp_adler32_tail_branch {prog ext env blks frameBlks m0 m os k_cont Q
     b_adler b_sum2 b_buf b_len ty_adler ty_sum2 ty_buf ty_len
-    va0 vs0 pb0 poff0 len0}
+    va0 vs0 pb0 poff0 len0} {origin : Option PtrOrigin}
     (hf0 : LocalFrameMem m0 m frameBlks)
     (ha_mem : b_adler ∈ frameBlks) (hs_mem : b_sum2 ∈ frameBlks)
     (hb_mem : b_buf ∈ frameBlks) (hl_mem : b_len ∈ frameBlks)
@@ -2952,9 +2898,9 @@ private theorem wp_adler32_tail_branch {prog ext env blks frameBlks m0 m os k_co
     (hne_sb : b_sum2 ≠ b_buf) (hne_sl : b_sum2 ≠ b_len) (hne_bl : b_buf ≠ b_len)
     (hsa0 : IntSlot env m "adler" b_adler ty_adler .u64 va0)
     (hss0 : IntSlot env m "sum2" b_sum2 ty_sum2 .u64 vs0)
-    (hsb0 : PtrSlot env m "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0))
+    (hsb0 : PtrSlot env m "buf" b_buf ty_buf bytefElTy (.ptr pb0 poff0 origin))
     (hsl0 : IntSlot env m "len" b_len ty_len .u64 len0)
-    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0) len0.toNat)
+    (hread0 : len0.toNat = 0 ∨ Readable m0 (.ptr pb0 poff0 origin) len0.toNat)
     (hcont : ∀ va' vs' m',
       LocalFrameMem m0 m' frameBlks →
       IntSlot env m' "adler" b_adler ty_adler .u64 va' →
@@ -3010,7 +2956,7 @@ theorem adler32_z_spec (prog : Prog) (ext : ExtHandler) :
     FuncBodySpec prog zlibPointerConfig ext Zlib.Adler32.adler32TU_fn_adler32_z
       (fun m args => ∃ (adler : BitVec 64) (buf : Val) (len : BitVec 64),
         args = [.int .u64 adler, buf, .int .u64 len] ∧
-        (buf = .null ∨ ∃ pb poff, buf = .ptr pb poff) ∧
+        (buf = .null ∨ ∃ pb poff origin, buf = .ptr pb poff origin) ∧
         (len.toNat = 1 → Readable m buf 1) ∧
         (len.toNat ≠ 1 → buf = .null ∨ len.toNat = 0 ∨ Readable m buf len.toNat))
       (fun _ _ ret _ => ∃ bv : BitVec 64, ret = .int .u64 bv) := by
@@ -3119,8 +3065,8 @@ theorem adler32_z_spec (prog : Prog) (ext : ExtHandler) :
       · simpa using h1
       · simp only [h1, ↓reduceIte] at hcbv
         exact absurd (by decide : (0 : BitVec 32).toNat = 0) hcbv
-    obtain ⟨pb0, poff0, rfl⟩ := readable_isPtr (hread1 hlen_eq1)
-    have hr1 : Readable m (.ptr pb0 poff0) 1 := hread1 hlen_eq1
+    obtain ⟨pb0, poff0, origin, rfl⟩ := readable_isPtr (hread1 hlen_eq1)
+    have hr1 : Readable m (.ptr pb0 poff0 origin) 1 := hread1 hlen_eq1
     refine WPTerm.of_det rfl ?_
     refine wp_adler_add_byte_index hf8 (by simp) hs_a_8 hr1 (by decide) (by decide) (by decide)
       rfl (purePtrEval_var hs_b_8 rfl) pureIntEval_lit ?_
@@ -3164,9 +3110,9 @@ theorem adler32_z_spec (prog : Prog) (ext : ExtHandler) :
       exact hcont (.int .u64 retBv) _ (localFrameMem_roExt_unwind2 [b_n, b_sum2] [b_len, b_buf, b_adler] hf8)
         ⟨retBv, rfl⟩
     · intro hnotNull
-      rcases hbuf_ptr with rfl | ⟨pb, poff, rfl⟩
+      rcases hbuf_ptr with rfl | ⟨pb, poff, origin, rfl⟩
       · exact absurd hnotNull (by decide)
-      have hread_ptr : len.toNat = 0 ∨ Readable m (.ptr pb poff) len.toNat := by
+      have hread_ptr : len.toNat = 0 ∨ Readable m (.ptr pb poff origin) len.toNat := by
         rcases hread_n1 with hnull | h0 | hr
         · cases hnull
         · exact Or.inl h0
@@ -3226,7 +3172,7 @@ private theorem argsWellTyped_u64_ptr_int {k3 : IntKind} {prog : Prog} {paramTys
     (hp : paramTys.map CTy.unqual = [.int .u64, .ptr el, .int k3])
     (hawt : Zlib.Spec.ArgsWellTyped prog paramTys false args) :
     ∃ (a : BitVec 64) (buf : Val) (len : BitVec k3.bits),
-      args = [.int .u64 a, buf, .int k3 len] ∧ (buf = .null ∨ ∃ pb poff, buf = .ptr pb poff) := by
+      args = [.int .u64 a, buf, .int k3 len] ∧ (buf = .null ∨ ∃ pb poff origin, buf = .ptr pb poff origin) := by
   rcases hawt with ⟨hlen, hval, _⟩
   have hlen3 : args.length = 3 := by
     have hplen : paramTys.length = 3 := by
@@ -3286,21 +3232,13 @@ theorem adler32_z_safe
     refine ⟨.int .u64 bv, hcast, ?_⟩
     simp [Zlib.Adler32.adler32_z_contract]
 
-private theorem Readable.of_localFrameMem {m m' : Mem} {blks : List BlockId} {buf : Val} {n : Nat}
-    (hf : LocalFrameMem m m' blks) (hr : Readable m buf n) : Readable m' buf n := by
-  rcases hr with ⟨pb, poff, blk, heq, hblk, hin, hbytes⟩
-  subst heq
-  have hlt := readable_block_lt ⟨pb, poff, blk, rfl, hblk, hin, hbytes⟩
-  have hbeq : m'.blocks pb = some blk := (localFrameMem_blocks_eq_of_lt hf hlt).trans hblk
-  exact ⟨pb, poff, blk, rfl, hbeq, hin, hbytes⟩
-
 theorem adler32_spec
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (ext : ExtHandler)
     (hlib : InitLibzProps prog gEnv m0 os0) :
     FuncBodySpec prog zlibPointerConfig ext Zlib.Adler32.adler32TU_fn_adler32
       (fun m args => ∃ (adler : BitVec 64) (buf : Val) (len : BitVec 32),
         args = [.int .u64 adler, buf, .int .u32 len] ∧
-        (buf = .null ∨ ∃ pb poff, buf = .ptr pb poff) ∧
+        (buf = .null ∨ ∃ pb poff origin, buf = .ptr pb poff origin) ∧
         (len.toNat = 1 → Readable m buf 1) ∧
         (len.toNat ≠ 1 → buf = .null ∨ len.toNat = 0 ∨ Readable m buf len.toNat))
       (fun _ _ ret _ => ∃ bv : BitVec 64, ret = .int .u64 bv) := by
@@ -3388,7 +3326,7 @@ theorem adler32_spec
       (Zlib.Adler32.adler32TU_fn_adler32_z.params.map (·.ty)) false
       [(.int .u64 adler, uLongTy.decay), (buf, bytefPtrTy.decay), (.int .u32 len, uIntTy.decay)] =
       some [.int .u64 adler, buf, .int .u64 len64] := by
-    rcases hbuf_ptr with rfl | ⟨pb, poff, rfl⟩ <;>
+    rcases hbuf_ptr with rfl | ⟨pb, poff, origin, rfl⟩ <;>
       simp [Sem.coerceCallArgs, Zlib.Adler32.adler32TU_fn_adler32_z, Sem.castVal, CTy.unqual,
         CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits, len64]
   have hsimp : ∀ p ∈ Zlib.Adler32.adler32TU_fn_adler32_z.params, IsSimpleParamTy p.ty := by
@@ -3402,12 +3340,12 @@ theorem adler32_spec
     omega
   refine FuncBodySpec.call (adler32_z_spec prog ext) rfl (prog_fns_adler32_z hlib)
     rfl rfl hcoerce ⟨adler, buf, len64, rfl, hbuf_ptr,
-      fun h => Readable.of_localFrameMem hf1 (hread1 (hlen64.symm.trans h)),
+      fun h => readable_of_localFrameMem hf1 (hread1 (hlen64.symm.trans h)),
       fun h => by
         rcases hread_neq1 (fun h' => h (hlen64.trans h')) with hnull | h0 | hr
         · exact Or.inl hnull
         · exact Or.inr (Or.inl (hlen64.trans h0))
-        · exact Or.inr (Or.inr (hlen64 ▸ Readable.of_localFrameMem hf1 hr))⟩ hsimp ?_
+        · exact Or.inr (Or.inr (hlen64 ▸ readable_of_localFrameMem hf1 hr))⟩ hsimp ?_
   intro ret m' hro ⟨retBv, hret⟩
   subst hret
   have hcast : Sem.castVal m' uLongTy (.int .u64 retBv) = some (.int .u64 retBv) := by
