@@ -117,11 +117,12 @@ def StreamCallGuard (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Me
 /-- Safety, bounded termination, frame, and leak-freedom obligations for one call. -/
 def ContractCallSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
     (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView)
-    (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) (args : List Val) (s0 : RunState) : Prop :=
+    (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) (args : List Val) (s0 : RunState) (checked : Bool := false) : Prop :=
   c.pre prog.tags owned v m args → ArgsWellTyped prog c.paramTys c.variadic args →
   (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
   StreamCallGuard prog.tags owned v m c args → callState prog gEnv m os c.fnName args = some s0 →
-  Safe prog zlibPointerConfig ext s0 ∧
+  (if checked then Safe prog zlibPointerConfig ext s0 ∧ BinarySequencing.Safe prog zlibPointerConfig ext s0
+   else Safe prog zlibPointerConfig ext s0) ∧
   (os.readBudget.isSome → TerminatesSafely prog zlibPointerConfig ext s0) ∧
   (∀ ret m' os', Star (Step prog zlibPointerConfig ext) s0 (.returned ret m' os') →
     ∃ owned' v',
@@ -142,20 +143,15 @@ def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
   ∀ v owned m os args s0, Inv v owned m os → ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0
 /-- `ContractSafe` under a per-call client obligation `cb v owned m args`. -/
 def ContractSafeCb (cb : ClientView → BlockSet → Mem → List Val → Prop) (prog : Prog) (gEnv : Env) (ext : ExtHandler)
-    (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView) : Prop :=
+    (Inv : ClientView → BlockSet → Mem → OSState → Prop) (userWrite : BlockSet) (c : FnContract ClientView) (checked : Bool := false) : Prop :=
   ∀ v owned m os args s0, Inv v owned m os → cb v owned m args →
-    ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0
-/-- Public queries whose executions also exclude conflicts between unsequenced operands. -/
-def CheckedQuerySafety (prog : Prog) (gEnv : Env) : Prop :=
-  (∀ ext m os s, callState prog gEnv m os "zlibVersion" [] = some s →
-    BinarySequencing.Safe prog zlibPointerConfig ext s) ∧
-  (∀ ext m os s (len : BitVec 64), callState prog gEnv m os "compressBound_z" [.int .u64 len] = some s →
-    BinarySequencing.Safe prog zlibPointerConfig ext s)
+    ContractCallSafe prog gEnv ext Inv userWrite c v owned m os args s0 checked
+/-- Public contracts verified with operand histories in addition to ordinary safety. -/
+def checkedOperandAPIs : List String := ["zlibVersion", "compressBound_z"]
 /-- Safety across all 86 public contracts, with operand histories for the listed public queries. -/
 def Goal.libz_safety : Prop :=
   ∀ globBase staticBase strBase errnoBase prog gEnv m0 os0,
     initLibz globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0) →
-    CheckedQuerySafety prog gEnv ∧
     ∃ Inv : ClientView → BlockSet → Mem → OSState → Prop,
       Inv ClientView.empty (fun _ => False) m0 os0 ∧
       (∀ v owned m os, Inv v owned m os →
@@ -172,6 +168,6 @@ def Goal.libz_safety : Prop :=
             (∀ sp b, args[0]? = some sp →
               PtrBlock ((readField? prog.tags m sp "z_stream_s" "next_in").getD .null) = some b →
               ¬ userWrite b))
-          prog gEnv (zlibExt userExt) Inv (fun b => userWrite b ∨ userIn b) c)
+          prog gEnv (zlibExt userExt) Inv (fun b => userWrite b ∨ userIn b) c (checkedOperandAPIs.contains c.fnName))
 
 end Zlib.Spec

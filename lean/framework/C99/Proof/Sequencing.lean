@@ -208,30 +208,35 @@ private theorem Certified.call {p cfg ext s sym fnTy args fs ctx env blks m os k
 
 /-- All public calls of a no-argument string getter admit the checked history,
 including every allocation base that the core semantics permits. -/
-theorem noConflict_stringGetter {p : Prog} {cfg ext sym str gEnv m os s}
+theorem noConflict_stringGetter {p : Prog} {cfg ext sym str gEnv args m os s}
     (hfn : p.fns sym = some {
       name := sym, retTy := .ptr (.const_ (.int .i8)), params := [], body := .block [.returnStmt (some (.strLit str))] })
     (hproto : p.fnProtos sym = some (.ptr (.const_ (.int .i8)), [], false))
-    (hcall : C99.Spec.callState p gEnv m os sym [] = some s) : NoConflict p cfg ext s := by
-  simp [C99.Spec.callState, hproto] at hcall
-  subst s
+    (hcall : C99.Spec.callState p gEnv m os sym args = some s) : NoConflict p cfg ext s := by
   apply Certified.noConflict
-  apply Certified.call (hd := rfl) hfn (fun _ => rfl)
-  intro e bs m'
-  apply Certified.det (hd := rfl) (fun _ => rfl)
-  apply Certified.det (hd := rfl) (fun _ => rfl)
-  apply Certified.string (hd := rfl) (fun _ => rfl)
-  intro b m''
-  let cleaned := (m''.freeStack []).freeStack bs
-  let retTy := CTy.ptr (.const_ (.int .i8))
-  apply Certified.det (out := .running (.expr (.ret (.rval (.ptr b 0) retTy) []) .returnVal [])
-    gEnv [] cleaned os (.stop retTy)) (ok := fun _ => rfl)
-  · unfold stepDet
-    simp [cleaned, retTy, Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, C99.Proof.castVal_ptr_ptr]
-  apply Certified.det (out := .returned (.ptr b 0) (cleaned.freeStack []) os) (ok := fun _ => rfl)
-  · unfold stepDet
-    simp [retTy, Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, C99.Proof.castVal_ptr_ptr]
-  exact .returned
+  have body : ∀ e bs m', Certified p cfg ext
+      (.running (.stmt (.block [.returnStmt (some (.strLit str))])) e bs m' os
+        (.callFrame gEnv [] (.ptr (.const_ (.int .i8))) (.block [.returnStmt (some (.strLit str))]) []
+          .returnVal (.stop (.ptr (.const_ (.int .i8)))))) := by
+    intro e bs m'
+    apply Certified.det (hd := rfl) (fun _ => rfl)
+    apply Certified.det (hd := rfl) (fun _ => rfl)
+    apply Certified.string (hd := rfl) (fun _ => rfl)
+    intro b m''
+    let cleaned := (m''.freeStack []).freeStack bs
+    let retTy := CTy.ptr (.const_ (.int .i8))
+    apply Certified.det (out := .running (.expr (.ret (.rval (.ptr b 0) retTy) []) .returnVal [])
+      gEnv [] cleaned os (.stop retTy)) (ok := fun _ => rfl)
+    · unfold stepDet
+      simp [cleaned, retTy, Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, C99.Proof.castVal_ptr_ptr]
+    apply Certified.det (out := .returned (.ptr b 0) (cleaned.freeStack []) os) (ok := fun _ => rfl)
+    · unfold stepDet
+      simp [retTy, Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, C99.Proof.castVal_ptr_ptr]
+    exact .returned
+  simp only [C99.Spec.callState, hproto, bind, Option.bind] at hcall
+  cases hr : args.reverse with
+  | nil => rw [hr] at hcall; cases hcall; exact .call rfl hfn (fun _ => rfl) body
+  | cons v rest => rw [hr] at hcall; cases hcall; cases v <;> exact .call rfl hfn (fun _ => rfl) body
 
 private inductive Observation where
   | value (n : Nat)

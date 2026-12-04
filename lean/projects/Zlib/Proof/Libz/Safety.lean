@@ -293,17 +293,18 @@ theorem libz_safety_of_frozen
     Zlib.Spec.Goal.libz_safety := by
   intro globBase staticBase strBase errnoBase prog gEnv m0 os0 hinit
   have h : InitLibzAllProps prog gEnv m0 os0 := initLibz_allProps hinit
-  refine ⟨checkedQuerySafety h.base, ZlibInv prog gEnv m0 os0, ZlibInv.init hinit, ?_, ?_, ?_⟩
+  refine ⟨ZlibInv prog gEnv m0 os0, ZlibInv.init hinit, ?_, ?_, ?_⟩
   · intro v owned m os hinv
     exact zlibInv_wellFormed hinv
   · intro v owned m m' os os' hinv hcf
     exact ZlibInv.clientFrame hinv hcf
-  · intro userExt userWrite userIn
+  · intro userExt userWrite userIn c hc
+    apply checkOperandContract h.base
     exact allContracts_ok h
       (mkInflate prog gEnv m0 os0 h userExt _)
       (mkDeflate prog gEnv m0 os0 h userExt _)
       (mkInfback prog gEnv m0 os0 h userExt userWrite userIn)
       (mkGzread prog gEnv m0 os0 h userExt _)
-      (mkGzwrite prog gEnv m0 os0 h userExt _)
+      (mkGzwrite prog gEnv m0 os0 h userExt _) c hc
 
 end Zlib.Proof.LibzSafety
