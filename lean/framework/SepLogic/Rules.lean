@@ -27,6 +27,21 @@ theorem readPlace_scalar {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId
   unfold readPlace
   cases hu : ty.unqual <;> rw [hu] at hsk <;> simp at hsk <;> simp [hmods, hrd]
 
+/-- A scalar field reached through an allocation address has the value stored at its offset. -/
+theorem readField?_scalar_layout {tags m b off tag fld foff fty sk}
+    (hfl : fieldLayout? tags (.structTy tag) fld = some (foff, fty))
+    (hsk : scalarKind? fty = some sk) :
+    C99.Spec.readField? tags m (.ptr b off) tag fld =
+      readVal tags m b (Int64.ofInt (off.toInt + foff)) fty := by
+  simp only [C99.Spec.readField?, PtrOrigin.covers, Option.all_none, guard_true, hfl, bind, Option.bind_some]
+  rw [readSelection_scalar_root (isArray_of_scalar hsk)]
+  unfold scalarKind? at hsk
+  cases hu : fty.unqual <;> rw [hu] at hsk <;> simp at hsk
+  all_goals
+    simp only [readPlace, hu, ModSet.conflicts, List.any_nil, Bool.not_false,
+      guard_true, bind, Option.bind_some]
+    cases readVal tags m b (Int64.ofInt (off.toInt + foff)) fty <;> rfl
+
 /-- Load a scalar through an allocation address, including selection of a scalar field. -/
 theorem readSelection_scalar {tags m} {mods : ModSet} {fs b off ty sk v field}
     (hsk : scalarKind? ty = some sk) (hmods : mods.conflicts b off (sizeofTy tags ty) = false)

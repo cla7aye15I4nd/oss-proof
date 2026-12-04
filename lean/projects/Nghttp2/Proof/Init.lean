@@ -1,6 +1,7 @@
 import Nghttp2.Safety
 import Nghttp2.Proof.LayoutFast
 import VCGen.Call
+import SepLogic.Rules
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -1105,7 +1106,8 @@ theorem init_facts {gb sb str eb prog env m0 os0}
     simp only [fieldLayout?, CTy.unqual, findStructField, baseProg_tags_info, fields,
       memberBit, CTy.bitWidth?, alignofTy, alignofAux, sizeofTy, sizeofAux, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]; rfl
   unfold VersionInfo
-  simp only [readField?, layoutAge, layoutNum, layoutStr, layoutProto, bind, Option.bind]
+  simp only [Logic.readField?_scalar_layout layoutAge rfl, Logic.readField?_scalar_layout layoutNum rfl,
+    Logic.readField?_scalar_layout layoutStr rfl, Logic.readField?_scalar_layout layoutProto rfl]
   refine ⟨?_, ?_, ⟨2, ?_, ?_⟩, ⟨3, ?_, ?_⟩⟩
   · unfold readVal
     simp only [CTy.unqual, CTy.intKind?, bind, Option.bind, Mem.readBytes, hb]
@@ -1161,24 +1163,29 @@ theorem init_mem_default_facts {gb sb str eb prog env m0 os0}
     simp only [fieldLayout?, CTy.unqual, findStructField, baseProg_tags_mem, memDefaultTy,
       memTU_global_mem_default, memberBit, CTy.bitWidth?, alignofTy, alignofAux, sizeofTy, sizeofAux, alignUp]; rfl
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · unfold FieldEq readField?
-    simp only [l0, bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
+  · unfold FieldEq
+    rw [Logic.readField?_scalar_layout l0 rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
     change ((guard (decide ((gb 1).toNat % 8 == 0)) : Option Unit) >>= _) = _
     simp [show (gb 1).toNat % 8 = 0 by omega] <;> rfl
-  · unfold FieldEq readField?
-    simp only [l1, bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
+  · unfold FieldEq
+    rw [Logic.readField?_scalar_layout l1 rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
     change ((guard (decide (((gb 1).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
     simp [show ((gb 1).toNat + 8) % 8 = 0 by omega] <;> rfl
-  · unfold FieldEq readField?
-    simp only [l2, bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
+  · unfold FieldEq
+    rw [Logic.readField?_scalar_layout l2 rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
     change ((guard (decide (((gb 1).toNat + 16) % 8 == 0)) : Option Unit) >>= _) = _
     simp [show ((gb 1).toNat + 16) % 8 = 0 by omega] <;> rfl
-  · unfold FieldEq readField?
-    simp only [l3, bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
+  · unfold FieldEq
+    rw [Logic.readField?_scalar_layout l3 rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
     change ((guard (decide (((gb 1).toNat + 24) % 8 == 0)) : Option Unit) >>= _) = _
     simp [show ((gb 1).toNat + 24) % 8 = 0 by omega] <;> rfl
-  · unfold FieldEq readField?
-    simp only [l4, bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
+  · unfold FieldEq
+    rw [Logic.readField?_scalar_layout l4 rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, Mem.readBytes, hb4]
     change ((guard (decide (((gb 1).toNat + 32) % 8 == 0)) : Option Unit) >>= _) = _
     simp [show ((gb 1).toNat + 32) % 8 = 0 by omega] <;> rfl
 
@@ -1206,16 +1213,19 @@ theorem init_stream_root_facts {gb sb str eb prog env m0 os0}
     rw [LayoutFast.fieldLayout_struct_eq_fast_small streamSmallEnvInit_sub (d := 0) rfl
       (by rw [baseProg_tags_len]; omega) (by decide)]; rfl
   refine ⟨?_, ?_, ?_⟩
-  · unfold FieldInit readField?
-    simp only [lFlags, bind, Option.bind, readVal, u8TdInit, CTy.unqual, CTy.intKind?, Mem.readBytes, hb6]
+  · unfold FieldInit
+    rw [Logic.readField?_scalar_layout lFlags rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, CTy.intKind?, Mem.readBytes, hb6]
     change ((guard (decide (((gb 3).toNat + 116) % 1 == 0)) : Option Unit) >>= _).isSome = true
     simp [Nat.mod_one] <;> rfl
-  · unfold FieldInit readField?
-    simp only [lShut, bind, Option.bind, readVal, u8TdInit, CTy.unqual, CTy.intKind?, Mem.readBytes, hb6]
+  · unfold FieldInit
+    rw [Logic.readField?_scalar_layout lShut rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, CTy.intKind?, Mem.readBytes, hb6]
     change ((guard (decide (((gb 3).toNat + 117) % 1 == 0)) : Option Unit) >>= _).isSome = true
     simp [Nat.mod_one] <;> rfl
-  · unfold FieldInit readField?
-    simp only [lState, bind, Option.bind, readVal, CTy.unqual, CTy.intKind?, Mem.readBytes, hb6]
+  · unfold FieldInit
+    rw [Logic.readField?_scalar_layout lState rfl]
+    simp only [bind, Option.bind, readVal, CTy.unqual, CTy.intKind?, Mem.readBytes, hb6]
     change ((guard (decide ((gb 3).toNat % 4 == 0)) : Option Unit) >>= _).isSome = true
     simp [show (gb 3).toNat % 4 = 0 by omega] <;> rfl
 
