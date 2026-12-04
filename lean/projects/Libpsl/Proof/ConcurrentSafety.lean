@@ -235,59 +235,26 @@ private theorem list_all_byte_map_cleanByte {N : Nat} {u : UInt8} :
 
 private theorem decodePtr_map_cleanByte {N : Nat} {bs : List MemByte} {dp : Mem.DecodedPtr}
     (h : Mem.decodePtr bs = some dp)
-    (hlt : ∀ pb po, dp = .ptr pb po → pb < N) :
+    (hlt : ∀ pb po origin, dp = .ptr pb po origin → pb < N) :
     Mem.decodePtr (bs.map (cleanByte N)) = some dp := by
-  have h0 := h
-  unfold Mem.decodePtr at h
-  simp only [bind, Option.bind, pure, Pure.pure, guard, failure] at h
-  cases hlen : (bs.length == 8) with
-  | false => simp [hlen] at h
-  | true =>
-    simp only [hlen, ↓reduceIte] at h
-    cases hall : bs.all (· == MemByte.byte 0) with
-    | true =>
-      simp only [hall, ↓reduceIte] at h
-      unfold Mem.decodePtr
-      simp only [bind, Option.bind, pure, Pure.pure, guard, List.length_map, hlen, ↓reduceIte,
-        list_all_byte_map_cleanByte hall]
-      exact h
-    | false =>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at h
-      split at h
-      · rename_i b o _ b1 o1 _ b2 o2 _ b3 o3 _ b4 o4 _ b5 o5 _ b6 o6 _ b7 o7 _
-        cases heqs : (b == b1 && b == b2 && b == b3 && b == b4 && b == b5 && b == b6 && b == b7 &&
-            o == o1 && o == o2 && o == o3 && o == o4 && o == o5 && o == o6 && o == o7) with
-        | false => simp [heqs] at h
-        | true =>
-          simp only [heqs, ↓reduceIte, Option.some.injEq] at h; subst dp
-          have hbLt : b < N := hlt b o rfl
-          simp only [Bool.and_eq_true, beq_iff_eq] at heqs
-          obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, ho1⟩, ho2⟩, ho3⟩, ho4⟩, ho5⟩, ho6⟩, ho7⟩ := heqs
-          subst h1 h2 h3 h4 h5 h6 h7 ho1 ho2 ho3 ho4 ho5 ho6 ho7
-          have hmap : ([MemByte.ptrFrag b o ⟨0, by decide⟩, MemByte.ptrFrag b o ⟨1, by decide⟩,
-              MemByte.ptrFrag b o ⟨2, by decide⟩, MemByte.ptrFrag b o ⟨3, by decide⟩,
-              MemByte.ptrFrag b o ⟨4, by decide⟩, MemByte.ptrFrag b o ⟨5, by decide⟩,
-              MemByte.ptrFrag b o ⟨6, by decide⟩, MemByte.ptrFrag b o ⟨7, by decide⟩]).map
-              (cleanByte N) =
-            [MemByte.ptrFrag b o ⟨0, by decide⟩, MemByte.ptrFrag b o ⟨1, by decide⟩,
-              MemByte.ptrFrag b o ⟨2, by decide⟩, MemByte.ptrFrag b o ⟨3, by decide⟩,
-              MemByte.ptrFrag b o ⟨4, by decide⟩, MemByte.ptrFrag b o ⟨5, by decide⟩,
-              MemByte.ptrFrag b o ⟨6, by decide⟩, MemByte.ptrFrag b o ⟨7, by decide⟩] := by
-            simp [cleanByte, hbLt]
-          rw [hmap]; exact h0
-      · rename_i s _ s1 _ s2 _ s3 _ s4 _ s5 _ s6 _ s7 _
-        have hmap : ([MemByte.fnFrag s ⟨0, by decide⟩, MemByte.fnFrag s1 ⟨1, by decide⟩,
-            MemByte.fnFrag s2 ⟨2, by decide⟩, MemByte.fnFrag s3 ⟨3, by decide⟩,
-            MemByte.fnFrag s4 ⟨4, by decide⟩, MemByte.fnFrag s5 ⟨5, by decide⟩,
-            MemByte.fnFrag s6 ⟨6, by decide⟩, MemByte.fnFrag s7 ⟨7, by decide⟩]).map
-            (cleanByte N) =
-          [MemByte.fnFrag s ⟨0, by decide⟩, MemByte.fnFrag s1 ⟨1, by decide⟩,
-            MemByte.fnFrag s2 ⟨2, by decide⟩, MemByte.fnFrag s3 ⟨3, by decide⟩,
-            MemByte.fnFrag s4 ⟨4, by decide⟩, MemByte.fnFrag s5 ⟨5, by decide⟩,
-            MemByte.fnFrag s6 ⟨6, by decide⟩, MemByte.fnFrag s7 ⟨7, by decide⟩] := by
-          simp [cleanByte]
-        rw [hmap]; exact h0
-      · cases h
+  cases dp with
+  | null =>
+    rw [← encode_of_decodePtr h]
+    exact decodePtr_encodeNull
+  | fnPtr s =>
+    rw [← encode_of_decodePtr h]
+    exact decodePtr_encodeFnPtr s
+  | ptr b off origin =>
+    have hb := hlt b off origin rfl
+    rw [← encode_of_decodePtr h]
+    change Mem.decodePtr ((Mem.encodePtr b off origin).map (cleanByte N)) = _
+    rw [show (Mem.encodePtr b off origin).map (cleanByte N) = Mem.encodePtr b off origin by
+      unfold Mem.encodePtr
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro i hi
+      simp [List.mem_range.mp hi, cleanByte, hb]]
+    exact decodePtr_encodePtr b off origin
 
 private theorem readVal_freezeCleanBlock {N : Nat} {tags : TypeEnv} {m1 m2 : Mem}
     {b : BlockId} {blk : Block} {off : Int64} {ty : CTy} {v : Val}
@@ -327,8 +294,8 @@ private theorem readVal_freezeCleanBlock {N : Nat} {tags : TypeEnv} {m1 m2 : Mem
     simp only [bind, pure, Pure.pure, guard, failure, Option.bind_eq_some_iff] at hr ⊢
     obtain ⟨blk1, hblk1, _, hguard, bs, hrb, dp, hdp, hret⟩ := hr
     rw [hb1] at hblk1; cases hblk1
-    have hlt : ∀ pb po, dp = .ptr pb po → pb < N := by
-      intro pb po heq; subst heq; simp only [Option.some.injEq] at hret; subst v; exact hvin
+    have hlt : ∀ pb po origin, dp = .ptr pb po origin → pb < N := by
+      intro pb po origin heq; subst heq; simp only [Option.some.injEq] at hret; subst v; exact hvin
     exact ⟨freezeCleanBlock N blk, hb2, (), hguard, bs.map (cleanByte N),
       readBytes_freezeCleanBlock hb1 hb2 hrb, dp, decodePtr_map_cleanByte hdp hlt, hret⟩
   | fnPtr _ _ _ =>
@@ -336,8 +303,8 @@ private theorem readVal_freezeCleanBlock {N : Nat} {tags : TypeEnv} {m1 m2 : Mem
     simp only [bind, pure, Pure.pure, guard, failure, Option.bind_eq_some_iff] at hr ⊢
     obtain ⟨blk1, hblk1, _, hguard, bs, hrb, dp, hdp, hret⟩ := hr
     rw [hb1] at hblk1; cases hblk1
-    have hlt : ∀ pb po, dp = .ptr pb po → pb < N := by
-      intro pb po heq; subst heq; cases hret
+    have hlt : ∀ pb po origin, dp = .ptr pb po origin → pb < N := by
+      intro pb po origin heq; subst heq; cases hret
     exact ⟨freezeCleanBlock N blk, hb2, (), hguard, bs.map (cleanByte N),
       readBytes_freezeCleanBlock hb1 hb2 hrb, dp, decodePtr_map_cleanByte hdp hlt, hret⟩
   | vaList =>

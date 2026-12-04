@@ -95,7 +95,8 @@ theorem d7_rv_ptr {tags : TypeEnv} {m : Mem} {st : BlockId} {blk : Block} {o : N
   rw [e0] at hal hrb ⊢
   unfold Sem.readVal
   rw [hty]
-  simp [hb, hal, hrb, Mem.decodePtr]
+  rw [show List.replicate 8 (MemByte.byte 0) = Mem.encodeNull from rfl] at hrb
+  simp [hb, hal, hrb]
 
 theorem d7_rnf0 {tags : TypeEnv} {m : Mem} {p : Val} {stg fld : String} {k : IntKind}
     (h : readField? tags m p stg fld = some (.int k 0)) : readNatField? tags m p stg fld = some 0 := by
