@@ -38,7 +38,7 @@ A compound assignment also reads its original destination as a left operand. -/
 def regroup (tags : TypeEnv) (es : ExprState) (history : List Operand) : List Operand :=
   match es with
   | .eval .rval (.binary ..) _ | .eval .rval (.assign ..) _ | .eval _ (.index ..) _ | .eval .rval (.call ..) _ => ⟨[], []⟩ :: history
-  | .ret (.lval b off ty) (.assignLhsF op _ :: _) => history.modifyHead fun g =>
+  | .ret (.lval b off ty ..) (.assignLhsF op _ :: _) => history.modifyHead fun g =>
     let old := if op == .eq then none else Access.ofPlace false tags b off ty
     ⟨old.toList ++ g.current ++ g.previous, []⟩
   | .ret _ (.binLhsF .. :: _) | .ret _ (.indexBaseF .. :: _)

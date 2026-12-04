@@ -314,7 +314,8 @@ private def evaluate (e : CExpr) (qOffset : Int64 := 0) (qTy : CTy := .int .i32)
     (by decide) (by decide) (by decide)
   let (a, m) := m.alloc 8 4 .rw .stack 40 (fun _ => .byte 0) (by decide) (by decide) (by decide)
   let bits := CTy.anonStruct [("lo", .bitField (.int .u32) 1 0), ("hi", .bitField (.int .u32) 1 0)]
-  let globals : Env := [("a", a, .array (.int .i32) (some 2)), ("bits", b, bits),
+  let pair := CTy.anonStruct [("x", .int .i32), ("y", .int .i32)]
+  let globals : Env := [("a", a, .array (.int .i32) (some 2)), ("bits", b, bits), ("pair", b, pair),
     ("i", b, .int .i32), ("p", p, .ptr (.int .i32)), ("q", q, .ptr qTy)]
   let unit : TU := ⟨"sequencing.c", [fn "entry" [] e, fn "increment" [] (.incDec .postInc (.var "i")),
     fn "identity" [⟨"x", .int .i32⟩] (.var "x"),
@@ -356,6 +357,14 @@ private def a : CExpr := .var "a"
 #guard evaluate (.assign .eq i (.comma (inc i) (.lit 0))) == .value 0
 #guard evaluate (.assign .addEq pVal (.comma (inc qVal) (.lit 2))) == .stuck
 #guard evaluate (.assign .addEq pVal (.comma (inc qVal) (.lit 2))) 4 == .value 2
+
+-- The implicit read of a compound assignment also applies to a struct member.
+private def addToMember (other : String) : CExpr :=
+  let member name := CExpr.member (.var "pair") name
+  .assign .addEq (member "x") (.comma (inc (member other)) (.lit 2))
+
+#guard evaluate (addToMember "x") == .stuck
+#guard evaluate (addToMember "y") == .value 2
 
 -- The parent expression's store and selected-element read are outside the two operands.
 #guard evaluate (.assign .eq (.deref (.comma (inc i) (.addrOf i))) (.lit 2)) == .value 2
