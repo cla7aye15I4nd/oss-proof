@@ -1,5 +1,6 @@
 import C99.Proof.Mem
 import C99.Proof.WP
+import C99.Proof.Sequencing
 import Zlib.Proof.Core.ProgLookup
 import Zlib.Proof.Core.ProgSpec
 import Zlib.Code.«zutil.c»
@@ -67,6 +68,27 @@ theorem zlibVersion_safe {prog gEnv m0 os0 userExt userWrite Inv}
     rcases hcstr with ⟨b, off, len, rfl, hstr⟩
     refine ⟨.ptr b off, castVal_ptr_ptr m' _ b off, ?_⟩
     exact ⟨⟨b, off, len, rfl, hstr⟩, rfl⟩
+
+/-- Every public call of the linked version getter excludes UB under the
+binary-operand history check, for arbitrary runtime memory and OS state. -/
+theorem zlibVersion_checkedSafe {prog gEnv m0 os0 ext m os s0}
+    (hlib : InitLibzProps prog gEnv m0 os0)
+    (hcall : C99.Spec.callState prog gEnv m os "zlibVersion" [] = some s0) :
+    BinarySequencing.Safe prog zlibPointerConfig ext s0 := by
+  have hproto : prog.fnProtos "zlibVersion" = some (.ptr (.const_ (.int .i8)), [], false) :=
+    prog_fnProtos_zlibVersion hlib
+  apply BinarySequencing.safe_of_noConflict
+  · simp [C99.Spec.callState, hproto] at hcall
+    subst s0
+    apply WPTerm.safe (Q := fun _ _ _ => True)
+    apply FuncBodySpec.call zlibVersion_spec (hfn := prog_fns_zlibVersion hlib)
+      (hstep := rfl) (hsym := rfl) (hnonvar := rfl) (hcoerce := rfl) (hpre := rfl)
+      (hsimp := fun p hp => by cases hp)
+    rintro ret m' _ ⟨b, off, _, rfl, _⟩
+    apply WPTerm.of_det (s' := .returned (.ptr b off) m' os) _ (WPTerm.returned trivial)
+    unfold Sem.stepDet
+    simp [Sem.Cont.topRetTy, CTy.isVoid, CTy.unqual, Sem.unwindReturn, castVal_ptr_ptr, freeStack_nil]
+  · exact BinarySequencing.noConflict_stringGetter (prog_fns_zlibVersion hlib) hproto hcall
 
 /-! ## `zlibCompileFlags` -/
 

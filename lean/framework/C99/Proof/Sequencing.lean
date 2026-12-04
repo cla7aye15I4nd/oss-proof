@@ -61,6 +61,89 @@ theorem safe_iff {p cfg ext s} :
   · rintro ⟨base, cert⟩
     exact safe_of_noConflict base cert
 
+/-- A backward proof that every reachable core redex advances the operand history. -/
+inductive Certified (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) : RunState → Prop where
+  | step {s} (ok : ∀ h, (advance p cfg h s).isSome)
+      (rest : ∀ out, Sem.Step p cfg ext s out → Certified p cfg ext out) : Certified p cfg ext s
+
+theorem Certified.noConflict {p cfg ext s} (start : Certified p cfg ext s) : NoConflict p cfg ext s := by
+  intro t trace
+  have current : Certified p cfg ext t.1 := by
+    induction trace with
+    | refl => exact start
+    | @tail prev curr _ tick ih =>
+      obtain ⟨out, raw, rfl⟩ := tick
+      obtain ⟨ok, rest⟩ := ih
+      obtain ⟨h', hh⟩ := Option.isSome_iff_exists.mp (ok prev.2)
+      simpa [hh, Option.elim] using rest out raw
+  obtain ⟨ok, _⟩ := current
+  exact fun _ _ => ok _
+
+private theorem Certified.ub {p cfg ext} : Certified p cfg ext .ub :=
+  .step (fun _ => rfl) fun _ tick => (C99.Proof.step_not_ub tick).elim
+
+private theorem Certified.returned {p cfg ext v m os} : Certified p cfg ext (.returned v m os) :=
+  .step (fun _ => rfl) fun _ tick => (C99.Proof.step_not_returned tick).elim
+
+private theorem Certified.det {p cfg ext s out} (hd : stepDet p cfg s = some (.next out))
+    (ok : ∀ h, (advance p cfg h s).isSome) (rest : Certified p cfg ext out) : Certified p cfg ext s := by
+  refine .step ok fun _ tick => ?_
+  cases tick <;> rename_i hd' <;> rw [hd] at hd' <;> cases hd'
+  exact rest
+
+private theorem Certified.string {p cfg ext s str fs ctx mods env blks m os k}
+    (hd : stepDet p cfg s = some (.allocStr str fs ctx mods env blks m os k))
+    (ok : ∀ h, (advance p cfg h s).isSome)
+    (rest : ∀ bid m', Certified p cfg ext
+      (.running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods) env blks m' os k)) :
+    Certified p cfg ext s := by
+  refine .step ok fun _ tick => ?_
+  cases tick with
+  | strLit hd' _ _ => rw [hd] at hd'; cases hd'; exact rest _ _
+  | det hd' | det_ub hd' | readUndefInt hd' | localDecl hd' | localDecl_ub hd'
+  | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' => rw [hd] at hd'; cases hd'
+
+private theorem Certified.call {p cfg ext s sym fnTy args fs ctx env blks m os k fn}
+    (hd : stepDet p cfg s = some (.callFn sym fnTy args fs ctx env blks m os k))
+    (hfn : p.fns sym = some fn) (ok : ∀ h, (advance p cfg h s).isSome)
+    (rest : ∀ e bs m', Certified p cfg ext
+      (.running (.stmt fn.body) e bs m' os (.callFrame env blks fn.retTy fn.body fs ctx k))) :
+    Certified p cfg ext s := by
+  refine .step ok fun _ tick => ?_
+  cases tick with
+  | call_internal hd' hf _ _ => rw [hd] at hd'; cases hd'; rw [hfn] at hf; cases hf; exact rest _ _ _
+  | call_internal_ub => exact .ub
+  | call_ext hd' hf | call_ext_ub hd' hf => rw [hd] at hd'; cases hd'; rw [hfn] at hf; cases hf
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
+    rw [hd] at hd'; cases hd'
+
+/-- All public calls of a no-argument string getter admit the checked history,
+including every allocation base that the core semantics permits. -/
+theorem noConflict_stringGetter {p : Prog} {cfg ext sym str gEnv m os s}
+    (hfn : p.fns sym = some {
+      name := sym, retTy := .ptr (.const_ (.int .i8)), params := [], body := .block [.returnStmt (some (.strLit str))] })
+    (hproto : p.fnProtos sym = some (.ptr (.const_ (.int .i8)), [], false))
+    (hcall : C99.Spec.callState p gEnv m os sym [] = some s) : NoConflict p cfg ext s := by
+  simp [C99.Spec.callState, hproto] at hcall
+  subst s
+  apply Certified.noConflict
+  apply Certified.call (hd := rfl) hfn (fun _ => rfl)
+  intro e bs m'
+  apply Certified.det (hd := rfl) (fun _ => rfl)
+  apply Certified.det (hd := rfl) (fun _ => rfl)
+  apply Certified.string (hd := rfl) (fun _ => rfl)
+  intro b m''
+  let cleaned := (m''.freeStack []).freeStack bs
+  let retTy := CTy.ptr (.const_ (.int .i8))
+  apply Certified.det (out := .running (.expr (.ret (.rval (.ptr b 0) retTy) []) .returnVal [])
+    gEnv [] cleaned os (.stop retTy)) (ok := fun _ => rfl)
+  · unfold stepDet
+    simp [cleaned, retTy, Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, C99.Proof.castVal_ptr_ptr]
+  apply Certified.det (out := .returned (.ptr b 0) (cleaned.freeStack []) os) (ok := fun _ => rfl)
+  · unfold stepDet
+    simp [retTy, Cont.topRetTy, CTy.isVoid, CTy.unqual, unwindReturn, C99.Proof.castVal_ptr_ptr]
+  exact .returned
+
 private inductive Observation where
   | value (n : Nat)
   | stuck
