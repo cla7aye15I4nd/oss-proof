@@ -7,14 +7,15 @@ namespace Libpsl.Proof
 
 open C99 Machine C99.Sem C99.Proof
 
-private theorem psl_builtin_global_name :
-    "builtin_psl" ∈ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
-  decide
-
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 theorem allFiles_noFunctionAliases : fnScopes Libpsl.allFiles = none := rfl
+
+private theorem psl_builtin_global_name :
+    "builtin_psl" ∈ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
+  simp only [progOfTUs, allFiles_noFunctionAliases]
+  decide
 
 private def allFnDefs : List FnDef :=
   (Libpsl.allFiles.flatMap (·.items)).filterMap fun
@@ -109,8 +110,8 @@ theorem initialized_static_env_empty {globBase staticBase strBase : Nat → UInt
               rcases ps with ⟨fnStat, m2⟩
               simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hinit
               obtain ⟨rfl, rfl, rfl, rfl⟩ := hinit
-              change (fnStat.lookup name).getD [] ++ (progOfTUs Libpsl.allFiles).fnStatics name = []
-              rw [initialFnStatics_of_noFunctionAliases allFiles_noFunctionAliases, List.append_nil]
+              change (fnStat.lookup name).getD [] ++ bindTUScope _ [] ((progOfTUs Libpsl.allFiles).fnStatics name) = []
+              rw [initialFnStatics_of_noFunctionAliases allFiles_noFunctionAliases, bindTUScope, List.append_nil]
               exact initStatics_lookup_getD_nil (collectFnStatics_linkTUs_of_all allFiles_noStatics) (by
                 intro entry hmem hname
                 cases hmem) hstatics

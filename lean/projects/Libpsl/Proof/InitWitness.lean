@@ -38,6 +38,7 @@ private theorem witnessPslGlobals : witnessGlobalEntries Libpsl.Psl.pslTU =
 private theorem witnessLinkedGlobals : (progOfTUs Libpsl.allFiles).globals =
     [(.static_, Libpsl.Lookup.lookupTU_global_multibyte_length_table)] ++
       witnessGlobalEntries Libpsl.Psl.pslTU := by
+  simp only [progOfTUs, allFiles_noFunctionAliases]
   change witnessGlobalEntries Libpsl.Psl.libcABI ++ (witnessGlobalEntries Libpsl.Lookup.lookupTU ++
     (witnessGlobalEntries Libpsl.Psl.pslTU ++ [])) = _
   rw [witnessLibcGlobals, List.nil_append, witnessLookupGlobals, List.append_nil]
@@ -145,8 +146,8 @@ theorem initGlobs_isSome_of_allocVarInit {prog : Prog} {base strBase : Nat → U
           exact halloc i n e mm item (by simp [hmem])
       · next hnot =>
           simp only [bind, Option.bind]
-          have hsuccess := halloc idx ns (prog.globalFnScope d.name ++ env) m (link, d) (.head _)
-          cases hallocHead : allocVarInit prog (prog.globalFnScope d.name ++ env) m base strBase idx ns d with
+          have hsuccess := halloc idx ns (bindTUScope env env (prog.globalFnScope d.name)) m (link, d) (.head _)
+          cases hallocHead : allocVarInit prog (bindTUScope env env (prog.globalFnScope d.name)) m base strBase idx ns d with
           | none => simp [hallocHead] at hsuccess
           | some a =>
               rcases a with ⟨bid, ty, m1, ns1⟩
@@ -836,7 +837,7 @@ theorem initProg_isSome_of_stages {tus : List TU} {globBase staticBase strBase :
   let prog0 := progOfTUs tus
   let prog := { prog0 with
     globalEnv := gEnv
-    fnStatics := fun s => (fnStatics.lookup s).getD [] ++ prog0.fnStatics s }
+    fnStatics := fun s => (fnStatics.lookup s).getD [] ++ bindTUScope gEnv [] (prog0.fnStatics s) }
   refine ⟨(prog, gEnv, m2, { errnoBlk := eb }), ?_⟩
   simp only [he, hg, Option.bind]
   cases hstat : initProg.initStatics staticBase strBase (progOfTUs tus) gEnv 0 gns gm []

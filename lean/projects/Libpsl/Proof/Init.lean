@@ -200,8 +200,8 @@ theorem libpsl_init {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
             rw [enumConst?_eq_eval]
             rfl
           · intro name
-            change (List.lookup name fnStat).getD [] ++ (progOfTUs Libpsl.lookupFiles).fnStatics name = []
-            rw [initialFnStatics_of_noFunctionAliases lookup_noFunctionAliases, List.append_nil]
+            change (List.lookup name fnStat).getD [] ++ bindTUScope _ [] ((progOfTUs Libpsl.lookupFiles).fnStatics name) = []
+            rw [initialFnStatics_of_noFunctionAliases lookup_noFunctionAliases, bindTUScope, List.append_nil]
             exact lookup_getD_nil hnil
           · simp [List.lookup]
           · exact ⟨eBid, by simp [List.lookup]⟩
