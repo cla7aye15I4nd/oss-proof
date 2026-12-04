@@ -816,6 +816,32 @@ theorem writeVal_fresh_int {tags : TypeEnv} {m : Mem} {ty : CTy} {k : IntKind}
     refine ⟨Int.le_refl _, ?_⟩
     simpa [Int64.toInt_zero] using hszk
 
+theorem writeVal_fresh_ptr_with_origin {tags : TypeEnv} {m : Mem} {ty el : CTy}
+    {ba : UInt64} {v : Val}
+    (hptr : ty.unqual = .ptr el)
+    (hsz : max 1 (sizeofTy tags ty) < ptrDiffLimit)
+    (hal : 0 < max 1 (alignofTy tags ty))
+    (hba : ba.toNat % max 1 (alignofTy tags ty) = 0)
+    (hv : v = .null ∨ ∃ pb poff origin, v = .ptr pb poff origin) :
+    ∃ m', writeVal
+      (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
+        .rw .stack ba (fun _ => .undef) hsz hal hba).2
+      m.nextBlock 0 ty.stripConst v = some m' := by
+  have hsz_eq : sizeofTy tags ty = 8 := by rw [← sizeofTy_unqual, hptr]; simp
+  have hal_eq : alignofTy tags ty = 8 := by rw [← alignofTy_unqual, hptr]; simp
+  have hblk : (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
+      .rw .stack ba (fun _ => .undef) hsz hal hba).2.blocks m.nextBlock =
+      some ⟨max 1 (sizeofTy tags ty), max 1 (alignofTy tags ty), .rw, .stack, ba,
+        (fun _ => .undef), hsz, hal, hba⟩ := alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
+  refine writeVal_ptr_some_with_origin (stripConst_isConst ty) (by rw [stripConst_unqual, hptr]) hblk rfl ?_ ?_ hv
+  · rw [isAligned_iff]
+    refine ⟨Int.le_refl _, by decide, ?_⟩
+    rw [Int64.toInt_zero, Int.toNat_zero, Nat.add_zero]
+    simpa [hal_eq] using hba
+  · rw [inBounds_iff]
+    refine ⟨Int.le_refl _, ?_⟩
+    simp [Int64.toInt_zero, hsz_eq]
+
 theorem writeVal_fresh_ptr {tags : TypeEnv} {m : Mem} {ty el : CTy}
     {ba : UInt64} {v : Val}
     (hptr : ty.unqual = .ptr el)
@@ -827,20 +853,8 @@ theorem writeVal_fresh_ptr {tags : TypeEnv} {m : Mem} {ty el : CTy}
       (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
         .rw .stack ba (fun _ => .undef) hsz hal hba).2
       m.nextBlock 0 ty.stripConst v = some m' := by
-  have hsz_eq : sizeofTy tags ty = 8 := by rw [← sizeofTy_unqual, hptr]; simp
-  have hal_eq : alignofTy tags ty = 8 := by rw [← alignofTy_unqual, hptr]; simp
-  have hblk : (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
-      .rw .stack ba (fun _ => .undef) hsz hal hba).2.blocks m.nextBlock =
-      some ⟨max 1 (sizeofTy tags ty), max 1 (alignofTy tags ty), .rw, .stack, ba,
-        (fun _ => .undef), hsz, hal, hba⟩ := alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
-  refine writeVal_ptr_some (stripConst_isConst ty) (by rw [stripConst_unqual, hptr]) hblk rfl ?_ ?_ hv
-  · rw [isAligned_iff]
-    refine ⟨Int.le_refl _, by decide, ?_⟩
-    rw [Int64.toInt_zero, Int.toNat_zero, Nat.add_zero]
-    simpa [hal_eq] using hba
-  · rw [inBounds_iff]
-    refine ⟨Int.le_refl _, ?_⟩
-    simp [Int64.toInt_zero, hsz_eq]
+  exact writeVal_fresh_ptr_with_origin hptr hsz hal hba
+    (hv.imp_right fun ⟨pb, poff, h⟩ => ⟨pb, poff, none, h⟩)
 
 /-! ## Context Bisimulation (`whileCond` vs `forCond`) -/
 

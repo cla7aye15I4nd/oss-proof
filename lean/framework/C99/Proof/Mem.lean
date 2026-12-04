@@ -657,6 +657,25 @@ theorem writeVal_int_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
   unfold Sem.writeVal
   simp [hnc, hb, hk, CTy.unqual, CTy.intKind?, hal, hvi, hm', bind, Option.bind]
 
+theorem writeVal_ptr_some_with_origin {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {ty el : CTy} {v : Val}
+    (hnc : ty.isConst = false) (hptr : ty.unqual = .ptr el)
+    (hb : m.blocks b = some blk) (hrw : blk.perm = .rw)
+    (hal : Mem.isAligned blk off 8 = true)
+    (hin : Mem.inBounds blk off 8 = true)
+    (hv : v = .null ∨ ∃ pb poff origin, v = .ptr pb poff origin) :
+    ∃ m', Sem.writeVal m b off ty v = some m' := by
+  rcases hv with rfl | ⟨pb, poff, origin, rfl⟩
+  · have hin2 : Mem.inBounds blk off Mem.encodeNull.length = true := by simpa using hin
+    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
+    refine ⟨m', ?_⟩
+    unfold Sem.writeVal
+    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
+  · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff origin).length = true := by simpa using hin
+    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
+    refine ⟨m', ?_⟩
+    unfold Sem.writeVal
+    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
+
 theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {ty el : CTy} {v : Val}
     (hnc : ty.isConst = false) (hptr : ty.unqual = .ptr el)
     (hb : m.blocks b = some blk) (hrw : blk.perm = .rw)
@@ -664,17 +683,8 @@ theorem writeVal_ptr_some {m : Mem} {b : BlockId} {off : Int64} {blk : Block} {t
     (hin : Mem.inBounds blk off 8 = true)
     (hv : v = .null ∨ ∃ pb poff, v = .ptr pb poff) :
     ∃ m', Sem.writeVal m b off ty v = some m' := by
-  rcases hv with rfl | ⟨pb, poff, rfl⟩
-  · have hin2 : Mem.inBounds blk off Mem.encodeNull.length = true := by simpa using hin
-    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
-    refine ⟨m', ?_⟩
-    unfold Sem.writeVal
-    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
-  · have hin2 : Mem.inBounds blk off (Mem.encodePtr pb poff).length = true := by simpa using hin
-    obtain ⟨m', hm'⟩ := writeBytes_eq_some hb hrw hin2
-    refine ⟨m', ?_⟩
-    unfold Sem.writeVal
-    simp [hnc, hb, hptr, hal, hm', bind, Option.bind]
+  exact writeVal_ptr_some_with_origin hnc hptr hb hrw hal hin
+    (hv.imp_right fun ⟨pb, poff, h⟩ => ⟨pb, poff, none, h⟩)
 
 @[simp] theorem castVal_int (m : Mem) (k k1 : IntKind) (bv : BitVec k1.bits) :
     castVal m (.int k) (.int k1 bv) =
