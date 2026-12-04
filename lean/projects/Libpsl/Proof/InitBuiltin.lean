@@ -1,6 +1,7 @@
 import Libpsl
 import C99.Proof.GlobalBindings
 import C99.Proof.InitNames
+import C99.Proof.ReflectLinkage
 import VCGen.Call
 
 namespace Libpsl.Proof
@@ -15,6 +16,16 @@ set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
 
 theorem allFiles_noFunctionAliases : fnScopes Libpsl.allFiles = none := rfl
+
+/-- The linked archive has no synthetic function-pointer bindings, for any global type. -/
+theorem initialized_bindingFn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {env : Env} {m : Mem} {os : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, env, m, os)) (ty : CTy) :
+    bindingFn? p.fnProtos ty = none := by
+  rw [(VCGen.Call.initProg_progOfTUs init).2.2.1]
+  apply bindingFn_none_of_prototypes
+  simp only [allFiles_noFunctionAliases, startsWith_linkageMarker]
+  rfl
 
 private def allFnDefs : List FnDef :=
   (Libpsl.allFiles.flatMap (·.items)).filterMap fun

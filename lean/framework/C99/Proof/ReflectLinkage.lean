@@ -1,4 +1,5 @@
 import C99.Semantics
+import Init.Data.String.Lemmas.Pattern.TakeDrop.String
 import Lean
 import Std.Data.TreeMap.Lemmas
 import Std.Data.TreeSet.Lemmas
@@ -24,6 +25,12 @@ macro "reflect_linkage_decls " tus:term : term =>
          return [])
 
 open Sem
+
+/-- A kernel-reducible check for the reserved prefix on qualified linkage names. -/
+theorem startsWith_linkageMarker (s : String) : s.startsWith "#" = ['#'].isPrefixOf s.toList := by
+  apply Bool.eq_iff_iff.mpr
+  rw [String.startsWith_string_iff, List.isPrefixOf_iff_prefix]
+  rfl
 
 private theorem ofList_lookup {α : Type} (xs : List (String × α)) (s : String) :
     (Std.TreeMap.ofList xs)[s]? = xs.reverse.lookup s := by
