@@ -1065,14 +1065,16 @@ def scopeTU (tu : TU) (scope : Env) : TU :=
     | item => item
   { tu with items }
 
-/-- Reserved aliases distinguish function designators from file-scope object names. Object
-aliases acquire their block from the initialized globals, including in static initializers. -/
-def tuFnAliases (tus : List TU) : List Env :=
-  let internal (l : Linkage) := l == .static_ || l == .staticInline
-  let decls := tus.map fun tu => tu.items.flatMap fun
+def tuLinkageDecls (tu : TU) : List (String × Linkage × Bool) :=
+  tu.items.flatMap fun
     | .fnDef f => [(f.name, f.linkage, false)] | .fnProto l _ n _ _ => [(n, l, false)]
     | .globalDecl l d => [(d.name, l, true)] | .enumDecl _ _ xs => xs.map fun e => (e.1, .extern_, false)
     | _ => []
+
+/-- Reserved aliases distinguish function designators from file-scope object names. Object
+aliases acquire their block from the initialized globals, including in static initializers. -/
+def fnAliasesFromDecls (decls : List (List (String × Linkage × Bool))) : List Env :=
+  let internal (l : Linkage) := l == .static_ || l == .staticInline
   let owners := decls.zipIdx.flatMap fun (ds, i) => ds.map fun (s, _) => (s, i)
   let external := Std.TreeSet.ofList (decls.flatten.filterMap fun (s, l, _) => if internal l then none else some s)
   let first := Std.TreeMap.ofList owners.reverse
@@ -1091,6 +1093,8 @@ def bindTUScope (globals outer : Env) : Env → Env
     | some entry => (s, entry) :: tail
     | none => tail.filter (fun binding => binding.1 != s)
   | alias :: rest => alias :: bindTUScope globals outer rest
+
+def tuFnAliases (tus : List TU) : List Env := fnAliasesFromDecls (tus.map tuLinkageDecls)
 
 def fnScopes (tus : List TU) : Option (List (TU × Env)) :=
   let scopes := tuFnAliases tus

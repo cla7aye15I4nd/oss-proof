@@ -10,6 +10,18 @@ open C99 Machine C99.Sem C99.Spec C99.Proof Libunistring.Spec
 
 abbrev baseProg := progOfTUs Libunistring.Contracted.files
 
+/-- The contracted units have no internal function names shared across units. -/
+theorem contracted_fnScopes : fnScopes Libunistring.Contracted.files = none := rfl
+
+theorem contracted_linkTUs : linkTUs Libunistring.Contracted.files = Libunistring.Contracted.files := by
+  simp [linkTUs, contracted_fnScopes]
+
+theorem baseProg_fnStatics (name : String) : baseProg.fnStatics name = [] := by
+  simp [baseProg, progOfTUs, progOfScopedTUs, contracted_fnScopes]
+
+theorem baseProg_globalFnScope (name : String) : baseProg.globalFnScope name = [] := by
+  simp [baseProg, progOfTUs, progOfScopedTUs, contracted_fnScopes]
+
 def tuFnDefs (tu : TU) : List (String × FnDef) :=
   tu.items.filterMap fun | .fnDef f => some (f.name, f) | _ => none
 
@@ -43,13 +55,13 @@ private theorem flatMap_map_fst {α β γ : Type} (f : α → List (β × γ)) (
 
 theorem baseProg_fns_eq (name : String) :
     baseProg.fns name = (Libunistring.Contracted.files.flatMap tuFnDefs).lookup name := by
-  change ((Libunistring.Contracted.files.flatMap (·.items)).filterMap _).lookup name = _
-  rw [filterMap_flatMap_tu]; rfl
+  change (((linkTUs Libunistring.Contracted.files).flatMap TU.items).filterMap _).lookup name = _
+  rw [contracted_linkTUs, filterMap_flatMap_tu]; rfl
 
 theorem baseProg_fnProtos_eq (name : String) :
     baseProg.fnProtos name = ((Libunistring.Contracted.files.flatMap tuProtos) ++ stdLibcProtos).lookup name := by
-  change (((Libunistring.Contracted.files.flatMap (fun tu : TU => tu.items)).filterMap _) ++ stdLibcProtos).lookup name = _
-  rw [filterMap_flatMap_tu]; rfl
+  change ((((linkTUs Libunistring.Contracted.files).flatMap TU.items).filterMap _) ++ stdLibcProtos).lookup name = _
+  rw [contracted_linkTUs, filterMap_flatMap_tu]; rfl
 
 theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}
     (h : l1.lookup k = some v) : (l1 ++ l2).lookup k = some v := by
