@@ -939,10 +939,16 @@ private theorem smoke_toyLoop_vcFn
       have hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "avail_in" =
           some (8, .typedef "uInt" (.int .u32)) := by
         rw [htags]; exact fieldLayout_z_stream_s_avail_in
-      simp only [hfl, bind, Option.bind]
+      simp only [PtrOrigin.covers, Option.all_none, guard_true, hfl, bind, Option.bind]
       have hrd1 : Sem.readVal prog.tags m' sb (Int64.ofInt (Int64.toInt 0 + (8 : Nat)))
           (.typedef "uInt" (.int .u32)) = some (.int .u32 k') := hrd
-      rw [hrd1]; rfl
+      have hsel : Sem.readSelection prog.tags m' [] .rval [] sb (Int64.ofInt (Int64.toInt 0 + (8 : Nat)))
+          (.typedef "uInt" (.int .u32)) none (some "avail_in") =
+          some (.rval (.int .u32 k') (CTy.typedef "uInt" (.int .u32)).decay) := by
+        change (Sem.readVal _ _ _ _ _).map _ = _
+        rw [hrd1]
+        rfl
+      rw [hsel]; rfl
     simp only [meas, hr', hnr', hrd']
     cases nv' <;> first | rfl | (rename_i k _; cases k <;> rfl)
   have hreg_len : ∀ (r : RegEnv) (k : String) (v : Val) (ty : CTy),
