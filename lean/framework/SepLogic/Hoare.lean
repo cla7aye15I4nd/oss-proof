@@ -3818,6 +3818,7 @@ theorem ByteSlice.validReadableRange {m : Mem} {b : BlockId} {baseOff : Int64}
     Libc.validReadableRange m b baseOff bytes.length = true := by
   rcases h with ⟨blk, hb, hlo, hhi, _⟩
   unfold Libc.validReadableRange Mem.inBounds
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   simp only [hb, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨hlo, by omega⟩
 
@@ -3833,6 +3834,7 @@ theorem MutByteSlice.validWritableRange {m : Mem} {b : BlockId} {baseOff : Int64
     Libc.validWritableRange m b baseOff len = true := by
   rcases h with ⟨blk, hb, hp, hlo, hhi⟩
   unfold Libc.validWritableRange Mem.inBounds
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   simp only [hb, hp, beq_self_eq_true, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨hlo, by omega⟩
 
@@ -7006,6 +7008,7 @@ theorem validWritableRange_iff {m : Mem} {b : BlockId} {off : Int64} {n : Nat} :
     Libc.validWritableRange m b off n = true ↔
       ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inBounds blk off n = true := by
   unfold Libc.validWritableRange
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   cases hb : m.blocks b with
   | none =>
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -7020,6 +7023,7 @@ theorem validReadableRange_iff {m : Mem} {b : BlockId} {off : Int64} {n : Nat} :
     Libc.validReadableRange m b off n = true ↔
       ∃ blk, m.blocks b = some blk ∧ Mem.inBounds blk off n = true := by
   unfold Libc.validReadableRange
+  rw [show PtrOrigin.covers none _ _ = true from rfl, Bool.true_and]
   cases hb : m.blocks b with
   | none =>
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -7377,10 +7381,6 @@ private theorem val_int_eq {k : IntKind} {v1 v2 : BitVec k.bits}
     (h : Val.int k v1 = Val.int k v2) : v1 = v2 := by
   cases h; rfl
 
-private theorem val_ptr_eq {b1 b2 : BlockId} {o1 o2 : Int64}
-    (h : Val.ptr b1 o1 = Val.ptr b2 o2) : b1 = b2 ∧ o1 = o2 := by
-  cases h; exact ⟨rfl, rfl⟩
-
 private theorem ne_or_elim {s fn a b : String} (heq : s = fn) (hor : fn = a ∨ fn = b)
     (hne1 : s ≠ a) (hne2 : s ≠ b) : False := by
   rw [← heq] at hor
@@ -7663,8 +7663,8 @@ theorem memcpy_ok_elim {bd bs : BlockId} {od os_ : Int64} {n : BitVec 64}
   | memcpy_ok bd' bs' od' os_' n_nat bytes _ _ _ hdis hrd hwr =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     have hlen : bytes.length = n_nat := readBytes_length hrd
     have hlt : n_nat < ptrDiffLimit := readBytes_len_lt hrd
@@ -7742,8 +7742,8 @@ theorem memmove_ok_elim {bd bs : BlockId} {od os_ : Int64} {n : BitVec 64}
   | memmove_ok bd' bs' od' os_' n_nat bytes _ _ _ hrd hwr =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     have hlen : bytes.length = n_nat := readBytes_length hrd
     have hlt : n_nat < ptrDiffLimit := readBytes_len_lt hrd
@@ -7818,7 +7818,7 @@ theorem memset_ok_elim {bd : BlockId} {od : Int64} {c : BitVec 32} {n : BitVec 6
   | memset_ok bd' od' c' n_nat _ _ _ hwr =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hc2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
     have hce : c = c' := val_int_eq hc2
     subst hce
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
@@ -7899,8 +7899,8 @@ theorem memcmp_ok_elim {b1 b2 : BlockId} {o1 o2 : Int64} {n : BitVec 64}
   | memcmp_ok b1' b2' o1' o2' n_nat raw1 raw2 bs1 bs2 _ _ hr1 hc1 hr2 hc2 =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
     have hlt : n_nat < ptrDiffLimit := readBytes_len_lt hr1
     have hn : n_nat = n.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
@@ -7968,7 +7968,7 @@ theorem strlen_ok_elim {b : BlockId} {off : Int64} {m m' : Mem} {os os' : OSStat
   generalize hargs : ([Val.ptr b off] : List Val) = args at h
   cases h with
   | strlen_ok _ _ len _ _ hlen =>
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq (List.cons.inj hargs).1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj (List.cons.inj hargs).1
     exact ⟨rfl, rfl, len, hlen, rfl⟩
   | _ =>
     first
@@ -8014,6 +8014,9 @@ def MemchrPost (b : BlockId) (off : Int64) (c : BitVec 32) (n : BitVec 64)
   Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret ∧
   (ret = .null ∨ ∃ i < n.toNat, ret = .ptr b (Int64.ofInt (off.toInt + i)))
 
+private theorem memchrResult_none (v : Val) : Libc.memchrResult none v = v := by
+  cases v <;> rfl
+
 theorem memchr_ok_elim {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 64}
     {m m' : Mem} {os os' : OSState} {ret : Val}
     (h : Libc.ExtOk "memchr" [.ptr b off, .int .i32 c, .int .u64 n] m os ret m' os') :
@@ -8024,10 +8027,11 @@ theorem memchr_ok_elim {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec 6
   | memchr_ok _ _ c' n_nat _ _ _ hres =>
     rcases List.cons.inj hargs with ⟨hp1, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hc2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp1
     have hce : c = c' := val_int_eq hc2
     subst hce
     have heq : BitVec.ofNat 64 n_nat = n := (val_int_eq (List.cons.inj hrest2).1).symm
+    rw [memchrResult_none]
     obtain ⟨blk, _, hin, hcases⟩ := memchrStep_inv hres
     have hlt : n_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
     have hn : n_nat = n.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
@@ -8046,7 +8050,7 @@ theorem memchr_ok_exists {b : BlockId} {off : Int64} {c : BitVec 32} {n : BitVec
     (hres : Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some ret0) :
     ∃ ret m' os', Libc.ExtOk "memchr" [.ptr b off, .int .i32 c, .int .u64 n] m os ret m' os' :=
   ⟨ret0, m, os, by
-    simpa only [bitVec_ofNat_toNat_self] using Libc.ExtOk.memchr_ok b off c n.toNat ret0 m os hres⟩
+    simpa only [bitVec_ofNat_toNat_self, memchrResult_none] using Libc.ExtOk.memchr_ok b off c n.toNat ret0 m os hres⟩
 
 theorem call_memchr {prog : Prog} {cfg : PointerConfig}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
@@ -8098,7 +8102,7 @@ theorem open_ok_elim {b : BlockId} {off : Int64} {flags : BitVec 32} {rest : Lis
   generalize hargs : (Val.ptr b off :: Val.int .i32 flags :: rest) = args at h
   cases h with
   | open_ok _ _ plen _ _ fd e _ _ _ hpath hfd herr =>
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq (List.cons.inj hargs).1
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj (List.cons.inj hargs).1
     exact ⟨rfl, ⟨plen, hpath⟩, ⟨fd, e, hfd, herr, rfl⟩, frameMod_of_writeErrno herr⟩
   | _ =>
     first
@@ -8413,7 +8417,7 @@ theorem read_ok_elim {fd : BitVec 32} {b : BlockId} {off : Int64} {cnt : BitVec 
   | read_ok _ _ _ cnt_nat k bs e _ m1 _ _ hbuf hk hlen hbud hwr herr =>
     rcases List.cons.inj hargs with ⟨_, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hp2, hrest2⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp2
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp2
     have heq : BitVec.ofNat 64 cnt_nat = cnt := (val_int_eq (List.cons.inj hrest2).1).symm
     obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hbuf
     have hlt : cnt_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
@@ -8493,7 +8497,8 @@ theorem write_ok_elim {fd : BitVec 32} {b : BlockId} {off : Int64} {cnt : BitVec
     exact ⟨rfl, ⟨e, herr⟩, frameMod_of_writeErrno herr, Or.inl rfl⟩
   | write_ok _ _ _ cnt_nat k e _ _ _ hbuf hk herr =>
     rcases List.cons.inj hargs with ⟨_, hrest1⟩
-    rcases List.cons.inj hrest1 with ⟨_, hrest2⟩
+    rcases List.cons.inj hrest1 with ⟨hp, hrest2⟩
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp
     have heq : BitVec.ofNat 64 cnt_nat = cnt := (val_int_eq (List.cons.inj hrest2).1).symm
     obtain ⟨blk, _, hin⟩ := validReadableRange_iff.mp hbuf
     have hlt : cnt_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
@@ -8629,9 +8634,10 @@ def PrintfPost (buf : Val) (sz : BitVec 64) (bf : BlockId) (of_ : Int64)
   Libc.printfFmtOk m bf of_ ∧
   (∃ r : Int32, ret = .int .i32 (BitVec.ofInt 32 r.toInt)) ∧
   ((sz = 0 ∧ (∃ e, Libc.writeErrno m os e = some m') ∧ FrameMod m m' (· = os.errnoBlk)) ∨
-    (∃ (bb : BlockId) (ob : Int64) (outBytes : List UInt8) (m1 : Mem) (e : Int32),
-      buf = .ptr bb ob ∧ sz.toNat > 0 ∧
-      Libc.validWritableRange m bb ob sz.toNat = true ∧
+    (∃ (bb : BlockId) (ob : Int64) (origin : Option PtrOrigin) (outBytes : List UInt8)
+        (m1 : Mem) (e : Int32),
+      buf = .ptr bb ob origin ∧ sz.toNat > 0 ∧
+      Libc.validWritableRange m bb ob sz.toNat origin = true ∧
       outBytes.length = sz.toNat ∧ (0 : UInt8) ∈ outBytes ∧
       m.writeBytes bb ob (outBytes.map MemByte.byte) = some m1 ∧
       Libc.writeErrno m1 os e = some m' ∧
@@ -8649,21 +8655,26 @@ theorem printf_family_ok_elim {fn : String} (hfn : fn = "snprintf" ∨ fn = "vsn
     rcases List.cons.inj hrest1 with ⟨hsz0, hrest2⟩
     rcases List.cons.inj hrest2 with ⟨hp3, _⟩
     have hszEq : sz = 0 := val_int_eq hsz0
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp3
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp3
     exact ⟨rfl, hfmt, ⟨r, rfl⟩, Or.inl ⟨hszEq, ⟨e, herr⟩, frameMod_of_writeErrno herr⟩⟩
   | printf_ok _ _ bb ob sz_nat _ _ _ outBytes r e _ m1 _ _ _ hszp hfmt hbuf hlen hnul hwr herr =>
     rcases List.cons.inj hargs with ⟨hbufEq, hrest1⟩
     rcases List.cons.inj hrest1 with ⟨hszEqV, hrest2⟩
     rcases List.cons.inj hrest2 with ⟨hp3, _⟩
-    obtain ⟨rfl, rfl⟩ := val_ptr_eq hp3
+    obtain ⟨rfl, rfl, rfl⟩ := Val.ptr.inj hp3
     have heq : BitVec.ofNat 64 sz_nat = sz := (val_int_eq hszEqV).symm
-    obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hbuf
+    have hblock : Libc.validWritableRange m bb ob sz_nat = true := by
+      have hr := hbuf
+      unfold Libc.validWritableRange at hr
+      rw [Bool.and_eq_true] at hr
+      exact hr.2
+    obtain ⟨blk, _, _, hin⟩ := validWritableRange_iff.mp hblock
     have hlt : sz_nat < ptrDiffLimit := inBounds_lt_ptrDiffLimit hin
     have hszEq : sz_nat = sz.toNat := nat_eq_of_bitVec64_eq_lt heq hlt
     rw [hszEq] at hszp hbuf hlen
     have hfr := (FrameMod.of_writeBytes hwr).trans (frameMod_of_writeErrno herr)
     exact ⟨rfl, hfmt, ⟨r, rfl⟩,
-      Or.inr ⟨bb, ob, outBytes, m1, e, hbufEq, hszp, hbuf, hlen, hnul, hwr, herr, hfr⟩⟩
+      Or.inr ⟨bb, ob, _, outBytes, m1, e, hbufEq, hszp, hbuf, hlen, hnul, hwr, herr, hfr⟩⟩
   | lseek_ok _ hl _ _ _ _ _ _ _ _ _ =>
     exact False.elim (ne_or_or_elim hfn hl (by decide) (by decide) (by decide) (by decide))
   | _ => rcases hfn with h1 | h1 <;> exact absurd h1 (by decide)
