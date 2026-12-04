@@ -384,7 +384,8 @@ private def checkKernelEnv (a : Audit) (parts : Bool) : IO (Option String) := do
     | some r => #[r]
     | none => if parts then a.statementModules.toArray.push (a.root ++ `Proof.Partial)
               else a.statementModules.toArray
-  let env ← Lean.importModules (roots.map fun m => { module := m }) {}
+  let trustedRoots := [`Machine, `C99, `C99.Contract, `C99.Spec]
+  let env ← Lean.importModules ((roots ++ trustedRoots.toArray).map fun m => { module := m }) {}
   let modNames := env.header.moduleNames
   if let (some g, some t) := (a.goal, a.proof) then
     match env.find? t with
@@ -395,6 +396,15 @@ private def checkKernelEnv (a : Audit) (parts : Bool) : IO (Option String) := do
   let isEngine (m : Lean.Name) := (`VCGen).isPrefixOf m || (`SepLogic).isPrefixOf m
   let isFramework (m : Lean.Name) :=
     (`Machine).isPrefixOf m || (`C99).isPrefixOf m || isEngine m
+  -- A model dependency must be in one of the two line budgets, including indirect imports.
+  match transitiveImports env trustedRoots with
+  | .error e => return some e
+  | .ok deps =>
+    let files := modelFiles ++ vocabularyFiles
+    let missing := deps.filter fun m =>
+      isFramework m && !files.contains (m.toString.replace "." "/" ++ ".lean")
+    if !missing.isEmpty then
+      return some s!"trusted modules missing from the line budgets: {missing}"
   let frameworkModules := modNames.toList.filter isFramework
   match transitiveImports env frameworkModules with
   | .error e => return some e
@@ -518,7 +528,7 @@ def checkTcb (a : Audit) (parts := false) : IO UInt32 := do
     (projectFiles.toList.filter fun p => isUnder proofDir p || p == proofDir.withExtension "lean"))
 
   IO.println s!"Trusted-base audit ({a.name}):"
-  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: BitField, AST, Semantics, Threads, EmitC): {modelLoc} lines (limit {maxModelLoc})"
+  IO.println s!"  Model ({", ".intercalate modelFiles}): {modelLoc} lines (limit {maxModelLoc})"
   IO.println s!"  Contract vocabulary (Contract, Spec): {vocabLoc} lines (limit {maxVocabularyLoc})"
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"

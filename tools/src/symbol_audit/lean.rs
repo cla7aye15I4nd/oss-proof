@@ -1,5 +1,6 @@
 //! Static analysis of Lean 4 C99 DSL projects, contracts, `Machine/Libc.lean`, and `lakefile.toml`.
 
+use crate::common::toml::parse_toml;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -350,104 +351,50 @@ fn extract_extok_symbols_from_clause(clause: &str, out: &mut BTreeSet<String>) {
 }
 
 // ---------------------------------------------------------------------------
-// Minimal lakefile.toml parser (only [upstream.<p>].files and [translation.<p>].archives)
+// Proof scope and archive configuration
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProofScope {
+    Full,
+    Subset,
+    Unproved,
+}
+
+#[derive(Debug, Default)]
 pub struct LakefileConfig {
-    /// Map from lowercase project name -> `Some(files)` when `[upstream.<p>].files` is specified.
-    pub upstream_files: BTreeMap<String, Vec<String>>,
-    /// Map from lowercase project name -> `[translation.<p>].archives`.
+    proof_scopes: BTreeMap<String, ProofScope>,
     pub translation_archives: BTreeMap<String, Vec<String>>,
 }
 
-fn strip_toml_comment(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    let mut in_str = false;
-    let mut i = 0;
-    while i < bytes.len() {
-        if in_str {
-            if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                i += 2;
-                continue;
-            }
-            if bytes[i] == b'"' {
-                in_str = false;
-            }
-        } else if bytes[i] == b'"' {
-            in_str = true;
-        } else if bytes[i] == b'#' {
-            return &line[..i];
-        }
-        i += 1;
-    }
-    line
-}
-
 pub fn parse_lakefile(path: &Path) -> Result<LakefileConfig, String> {
-    if !path.is_file() {
-        return Ok(LakefileConfig::default());
-    }
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("failed to read {}: {}", path.display(), e))?;
-
+    let doc = parse_toml(&raw)?;
     let mut cfg = LakefileConfig::default();
-    let mut section = String::new();
-    let mut pending_key: Option<String> = None;
-    let mut pending_buf = String::new();
-
-    for raw_line in raw.lines() {
-        let line = strip_toml_comment(raw_line).trim();
-        if line.is_empty() {
-            continue;
+    if let Some(scopes) = doc.get("proof-scope") {
+        for (project, value) in scopes.as_table().ok_or("[proof-scope] must be a table")? {
+            let scope = match value.as_str() {
+                Some("full") => ProofScope::Full,
+                Some("subset") => ProofScope::Subset,
+                Some("unproved") => ProofScope::Unproved,
+                _ => return Err(format!(
+                    "[proof-scope].{project} must be full, subset, or unproved"
+                )),
+            };
+            cfg.proof_scopes.insert(project.clone(), scope);
         }
-        if let Some(key) = pending_key.clone() {
-            pending_buf.push(' ');
-            pending_buf.push_str(line);
-            if line.contains(']') {
-                record_toml_array(&mut cfg, &section, &key, &pending_buf);
-                pending_key = None;
-                pending_buf.clear();
-            }
-            continue;
-        }
-        if line.starts_with('[') && line.ends_with(']') {
-            section = line.trim_matches(|c| c == '[' || c == ']').trim().to_string();
-            continue;
-        }
-        if let Some((k, v)) = line.split_once('=') {
-            let key = k.trim();
-            let val = v.trim();
-            if val.starts_with('[') {
-                if val.contains(']') {
-                    record_toml_array(&mut cfg, &section, key, val);
-                } else {
-                    pending_key = Some(key.to_string());
-                    pending_buf = val.to_string();
-                }
+    }
+    if let Some(translations) = doc.get_table("translation") {
+        for (project, translation) in translations {
+            if translation.get("archives").is_some() {
+                let archives = translation.get_str_list("archives")
+                    .ok_or_else(|| format!("[translation.{project}].archives must list paths"))?;
+                cfg.translation_archives.insert(project.to_lowercase(), archives);
             }
         }
     }
-
     Ok(cfg)
-}
-
-fn record_toml_array(cfg: &mut LakefileConfig, section: &str, key: &str, raw_array: &str) {
-    if key == "files" {
-        if let Some(proj) = section.strip_prefix("upstream.") {
-            if !proj.contains('.') {
-                cfg.upstream_files
-                    .insert(proj.to_lowercase(), extract_all_quoted_strings(raw_array));
-            }
-        }
-    } else if key == "archives" {
-        if let Some(proj) = section.strip_prefix("translation.") {
-            if !proj.contains('.') {
-                cfg.translation_archives
-                    .insert(proj.to_lowercase(), extract_all_quoted_strings(raw_array));
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -476,9 +423,7 @@ pub struct LeanObjInfo {
 
 #[derive(Debug, Clone)]
 pub struct LeanProjectInfo {
-    /// `"proved"` if `Proof.lean` exists (matching Makefile's `PROVED`), else `"partial"`.
     pub proof_status: String,
-    /// `"subset"` if `[upstream.<p>].files` is set in `lakefile.toml`, else `"full"`.
     pub library_scope: String,
     pub funcs: BTreeMap<String, LeanFnInfo>,
     pub objects: BTreeMap<String, LeanObjInfo>,
@@ -1031,18 +976,24 @@ pub fn analyze_lean_project(
         return Err(format!("project directory not found: {}", proj_dir.display()));
     }
 
-    let has_proof = proj_dir.join("Proof.lean").is_file();
-    let proof_status = if has_proof { "proved" } else { "partial" }.to_string();
-    let library_scope = if lake_cfg.upstream_files.contains_key(&project.to_lowercase()) {
-        "subset"
-    } else {
-        "full"
+    let scope = lake_cfg
+        .proof_scopes
+        .get(project)
+        .ok_or_else(|| format!("missing [proof-scope].{project} in lakefile.toml"))?;
+    if *scope != ProofScope::Unproved && !proj_dir.join("Proof.lean").is_file() {
+        return Err(format!(
+            "{project} declares a proof scope but has no Proof.lean"
+        ));
     }
-    .to_string();
+    let (proof_status, library_scope) = match scope {
+        ProofScope::Full => ("proved", "full"),
+        ProofScope::Subset => ("proved", "subset"),
+        ProofScope::Unproved => ("unproved", "none"),
+    };
 
     let mut info = LeanProjectInfo {
-        proof_status,
-        library_scope,
+        proof_status: proof_status.to_string(),
+        library_scope: library_scope.to_string(),
         funcs: BTreeMap::new(),
         objects: BTreeMap::new(),
         tu_contracted: BTreeMap::new(),
