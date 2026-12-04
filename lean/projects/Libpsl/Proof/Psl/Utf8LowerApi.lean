@@ -435,16 +435,8 @@ private theorem SafeN.rawBlock_assign_ptr {prog : Prog} {cfg : PointerConfig} {e
   have hal8 : alignofTy prog.tags (.ptr (.int .i8)) = 8 := by simp [alignofTy]
   rw [hsz8] at hin
   rw [hal8] at hal
-  have hwrEx : ∃ m', writeVal m lb lo (.ptr (.int .i8)) (.ptr hb 0) = some m' := by
-    unfold writeVal
-    simp only [CTy.isConst, Bool.not_false, guard_true, hmlb, CTy.unqual, hal, bind, Option.bind]
-    have hlen8 : (Mem.encodePtr hb 0).length = 8 := by simp [Mem.encodePtr]
-    unfold Mem.writeBytes
-    split
-    · rename_i h; rw [hmlb] at h; cases h
-    · rename_i blk0 h; rw [hmlb] at h; cases h
-      simp [hperm, hlen8, hin]
-  obtain ⟨m', hwr⟩ := hwrEx
+  obtain ⟨m', hwr⟩ : ∃ m', writeVal m lb lo (.ptr (.int .i8)) (.ptr hb 0) = some m' :=
+    C99.Proof.writeVal_ptr_some rfl rfl hmlb hperm hal hin (.inr ⟨hb, 0, rfl⟩)
   have hwb : m.writeBytes lb lo (Mem.encodePtr hb 0) = some m' := by
     unfold writeVal at hwr
     simp only [CTy.isConst, Bool.not_false, guard_true, hmlb, CTy.unqual, hal,
