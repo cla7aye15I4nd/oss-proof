@@ -24,8 +24,12 @@ private def providerDispatchLinked (files : List TU) : Bool := Id.run do
     ((prog.fns provider).map (·.params.length)) == some 2 &&
     ((prog.fns cipher).map (·.params.length)) == some 1
 
-#guard providerDispatchLinked [OpenSSL.Providers.Nullprov.sourceTU, OpenSSL.ProvidersImplementationsCiphers.CipherNull.sourceTU]
-#guard providerDispatchLinked [OpenSSL.ProvidersImplementationsCiphers.CipherNull.sourceTU, OpenSSL.Providers.Nullprov.sourceTU]
+section
+set_option maxHeartbeats 10000000
+set_option maxRecDepth 10000
+example : providerDispatchLinked [OpenSSL.Providers.Nullprov.sourceTU, OpenSSL.ProvidersImplementationsCiphers.CipherNull.sourceTU] = true := by cbv
+example : providerDispatchLinked [OpenSSL.ProvidersImplementationsCiphers.CipherNull.sourceTU, OpenSSL.Providers.Nullprov.sourceTU] = true := by cbv
+end
 
 private theorem aes_options_literal (m : Mem) (b : BlockId) (hle : m.nextBlock ≤ b) (base : UInt64)
     (hsz : AesOptionsString.utf8ByteSize + 1 < ptrDiffLimit) :
