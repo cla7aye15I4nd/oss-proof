@@ -760,7 +760,7 @@ theorem castVal_of_blocks_agree {m1 m2 : Mem} {target : CTy} {v cv : Val}
     | some k =>
       simp only [hk] at h ⊢
       cases v with
-      | ptr b off =>
+      | ptr b off origin =>
         dsimp only at h ⊢
         unfold Mem.addrOf at h ⊢
         cases hb : m1.blocks b with
@@ -1688,9 +1688,9 @@ theorem evalPtrDiff_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
     Sem.evalPtrDiff cfg tags m p q el = some dv := by
   unfold Sem.evalPtrDiff at h ⊢
   cases p <;> cases q <;> try exact h
-  next b1 o1 b2 o2 =>
+  next b1 o1 r1 b2 o2 r2 =>
     dsimp only [bind, Option.bind, guard, Pure.pure] at h ⊢
-    by_cases hbeq : (b1 == b2) = true
+    by_cases hbeq : (b1 == b2 && r1 == r2 && PtrOrigin.covers r1 o1.toInt 0 && PtrOrigin.covers r2 o2.toInt 0) = true
     · simp only [hbeq, ↓reduceIte] at h ⊢
       cases hb : s.mem.blocks b1 with
       | none => simp [hb] at h
@@ -1698,7 +1698,7 @@ theorem evalPtrDiff_mem {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
         simp only [hb] at h
         rw [(hr.mem_blocks_some hb).2]
         exact h
-    · have hbf : (b1 == b2) = false := Bool.eq_false_iff.mpr hbeq
+    · have hbf : (b1 == b2 && r1 == r2 && PtrOrigin.covers r1 o1.toInt 0 && PtrOrigin.covers r2 o2.toInt 0) = false := Bool.eq_false_iff.mpr hbeq
       simp only [hbf, Bool.false_eq_true, ↓reduceIte] at h
       cases h
 
@@ -1712,7 +1712,7 @@ theorem evalPtrCmp_mem {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {oute
   cases op with
   | lt | le | gt | ge =>
     cases p <;> cases q <;> try exact h
-    next b1 o1 b2 o2 =>
+    next b1 o1 r1 b2 o2 r2 =>
       dsimp only [bind, Option.bind, guard, Pure.pure] at h ⊢
       by_cases hbeq : (b1 == b2) = true
       · simp only [hbeq, ↓reduceIte] at h ⊢
@@ -1842,7 +1842,7 @@ theorem castVal_mem {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {outer :
     | some k =>
       simp only [hk] at h ⊢
       cases v with
-      | ptr b off =>
+      | ptr b off origin =>
         dsimp only at h ⊢
         unfold Mem.addrOf at h ⊢
         cases hb : s.mem.blocks b with
