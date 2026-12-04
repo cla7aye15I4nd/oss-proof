@@ -15,11 +15,7 @@ private def indentStr (n : Nat) : String :=
   String.ofList (List.replicate (n * 2) ' ')
 
 private def oct3 (b : UInt8) : String :=
-  let v := b.toNat
-  let d0 := v / 64
-  let d1 := (v / 8) % 8
-  let d2 := v % 8
-  s!"\\{d0}{d1}{d2}"
+  "\\" ++ String.ofList ((Nat.toDigits 8 b.toNat).leftpad 3 '0')
 
 private def escapeByte (inStr : Bool) (b : UInt8) : String :=
   match b with
@@ -39,19 +35,6 @@ def emitStrLit (s : String) : String :=
   let body := String.join (s.toUTF8.toList.map (escapeByte true))
   s!"\"{body}\""
 
-private def toRadix (base : Nat) (n : Nat) : String :=
-  if h : 1 < base then
-    let rec go (k : Nat) (acc : List Char) : List Char :=
-      if hk : k == 0 then acc
-      else
-        let d := k % base
-        let ch := Char.ofNat (if d < 10 then '0'.toNat + d else 'a'.toNat + (d - 10))
-        have : k / base < k := Nat.div_lt_self (Nat.pos_of_ne_zero (by simpa using hk)) h
-        go (k / base) (ch :: acc)
-      termination_by k
-    if n == 0 then "0" else String.ofList (go n [])
-  else toString n
-
 def emitSuffix : LitSuffix → String
   | .none => "" | .U => "U" | .L => "L" | .UL => "UL" | .LL => "LL" | .ULL => "ULL"
 
@@ -65,11 +48,15 @@ def emitIntLit (v : Int) (_k : IntKind) (suf : LitSuffix) (rad : LitRadix) (sym?
     | .char =>
       let b := UInt8.ofNat (v.toNat % 256)
       s!"'{escapeByte false b}'"
-    | .hex =>
-      if v < 0 then s!"-0x{toRadix 16 (-v).toNat}{s}" else s!"0x{toRadix 16 v.toNat}{s}"
-    | .oct =>
-      if v < 0 then s!"-0{toRadix 8 (-v).toNat}{s}" else s!"0{toRadix 8 v.toNat}{s}"
+    | .hex | .oct =>
+      let (base, radixPrefix) := if rad == .hex then (16, "0x") else (8, "0")
+      let digits := String.ofList (Nat.toDigits base v.natAbs)
+      (if v < 0 then "-" else "") ++ radixPrefix ++ digits ++ s
     | .dec => s!"{v}{s}"
+
+private def parameterList (params : List String) (variadic : Bool) : String :=
+  if params.isEmpty then (if variadic then "" else "void")
+  else ", ".intercalate params ++ (if variadic then ", ..." else "")
 
 mutual
 partial def emitDecl (name : String) (ty : CTy) : String :=
@@ -78,39 +65,32 @@ partial def emitDecl (name : String) (ty : CTy) : String :=
   | _ => emitDeclarator name false ty
 
 partial def emitDeclarator (inner : String) (isPtrInner : Bool) (ty : CTy) : String :=
-  let sp (s : String) := if s == "" then "" else " " ++ s
+  let suffix := if inner.isEmpty then "" else " " ++ inner
+  let aggregate (keyword : String) (fields : List (String × CTy)) :=
+    let members := fields.map fun (name, ty) => emitDecl name ty ++ ";"
+    s!"{keyword} \{ {" ".intercalate members} }" ++ suffix
   match ty with
-  | .void => "void" ++ sp inner
-  | .typedef "volatile" (.ptr to) =>
-    emitDeclarator (if inner == "" then "volatile" else "volatile " ++ inner) isPtrInner (.ptr to)
+  | .void => "void" ++ suffix
+  | .typedef "volatile" t@(.ptr _) => emitDeclarator ("volatile" ++ suffix) isPtrInner t
   | .typedef "volatile" t => "volatile " ++ emitDeclarator inner isPtrInner t
-  | .typedef "restrict" t => emitDeclarator (if inner == "" then "restrict" else "restrict " ++ inner) isPtrInner t
+  | .typedef "restrict" t => emitDeclarator ("restrict" ++ suffix) isPtrInner t
   | .typedef "__c_fn_type" t => (emitDeclarator "\x01" false t).replace "(*\x01)" inner
   | .bitField base _ _ => emitDeclarator inner isPtrInner base
-  | .bool => "_Bool" ++ sp inner
-  | .flt k => (match k with | .f32 => "float" | .f64 => "double" | .f80 => "long double") ++ sp inner
+  | .bool => "_Bool" ++ suffix
+  | .flt k => (match k with | .f32 => "float" | .f64 => "double" | .f80 => "long double") ++ suffix
   | .aligned n t => s!"__attribute__((aligned({n}))) " ++ emitDeclarator inner isPtrInner t
-  | .atomic t => s!"_Atomic({emitDeclarator "" false t})" ++ sp inner
-  | .int128 s => (if s then "__int128" else "unsigned __int128") ++ sp inner
+  | .atomic t => s!"_Atomic({emitDeclarator "" false t})" ++ suffix
+  | .int128 s => (if s then "__int128" else "unsigned __int128") ++ suffix
   | .vector t n => s!"__attribute__((vector_size({n}))) " ++ emitDeclarator inner isPtrInner t
-  | .int k => k.render ++ sp inner
-  | .typedef n _ => n ++ sp inner
-  | .structTy tag => s!"struct {tag}" ++ sp inner
-  | .unionTy tag => s!"union {tag}" ++ sp inner
-  | .enumTy tag _ => s!"enum {tag}" ++ sp inner
-  | .vaList => "va_list" ++ sp inner
-  | .anonStruct flds =>
-    let fs := String.intercalate " " (flds.map fun (n, t) => emitDecl n t ++ ";")
-    s!"struct \{ {fs} }" ++ sp inner
-  | .anonUnion flds =>
-    let fs := String.intercalate " " (flds.map fun (n, t) => emitDecl n t ++ ";")
-    s!"union \{ {fs} }" ++ sp inner
-  | .const_ (.ptr to) =>
-    let m := if inner == "" then "const" else "const " ++ inner
-    emitDeclarator m isPtrInner (.ptr to)
-  | .const_ (.fnPtr ret ps v) =>
-    let m := if inner == "" then "const" else "const " ++ inner
-    emitDeclarator m isPtrInner (.fnPtr ret ps v)
+  | .int k => k.render ++ suffix
+  | .typedef n _ => n ++ suffix
+  | .structTy tag => s!"struct {tag}" ++ suffix
+  | .unionTy tag => s!"union {tag}" ++ suffix
+  | .enumTy tag _ => s!"enum {tag}" ++ suffix
+  | .vaList => "va_list" ++ suffix
+  | .anonStruct fields => aggregate "struct" fields
+  | .anonUnion fields => aggregate "union" fields
+  | .const_ t@(.ptr _) | .const_ t@(.fnPtr ..) => emitDeclarator ("const" ++ suffix) isPtrInner t
   | .const_ (.array el len?) =>
     emitDeclarator inner isPtrInner (.array (.const_ el) len?)
   | .const_ t => "const " ++ emitDeclarator inner isPtrInner t
@@ -120,11 +100,8 @@ partial def emitDeclarator (inner : String) (isPtrInner : Bool) (ty : CTy) : Str
     let suf := match len? with | some n => s!"[{n}]" | none => "[]"
     emitDeclarator (base ++ suf) false el
   | .fnPtr ret params variadic =>
-    let pstr :=
-      if params.isEmpty then (if variadic then "" else "void")
-      else String.intercalate ", " (params.map (emitDecl "")) ++ (if variadic then ", ..." else "")
-    let mid := s!"(*{inner})({pstr})"
-    emitDeclarator mid false ret
+    let params := parameterList (params.map (emitDecl "")) variadic
+    emitDeclarator s!"(*{inner})({params})" false ret
 end
 
 def emitUnOp : UnOp → String
@@ -153,17 +130,17 @@ def exprPrec : CExpr → Nat
   | .incDec .preInc _ | .incDec .preDec _ => 14
   | _ => 15
 
+private def splitRows (stride : Nat) (xs : List α) : List (List α) :=
+  if h : stride > 0 ∧ !xs.isEmpty then
+    have : (xs.drop stride).length < xs.length := by
+      cases xs with | nil => simp at h | cons _ _ => simp; omega
+    xs.take stride :: splitRows stride (xs.drop stride)
+  else []
+termination_by xs.length
+
 private def chunkLines (ind : String) (items : List String) (perLine : Nat := 8) : String :=
-  let lim := max 1 perLine
-  let rec go (cur : List String) (cnt : Nat) : List String → List String
-    | [] => if cur.isEmpty then [] else [ind ++ String.intercalate ", " cur.reverse]
-    | x :: xs =>
-      let cur' := x :: cur
-      if cnt + 1 ≥ lim then
-        (ind ++ String.intercalate ", " cur'.reverse) :: go [] 0 xs
-      else
-        go cur' (cnt + 1) xs
-  String.intercalate ",\n" (go [] 0 items)
+  let rows := splitRows (max 1 perLine) items
+  String.intercalate ",\n" (rows.map fun row => ind ++ String.intercalate ", " row)
 
 private def fmtArrayInt (k : IntKind) (rad : LitRadix) (v : Int) : String :=
   let suf := match k, rad with
@@ -173,14 +150,6 @@ private def fmtArrayInt (k : IntKind) (rad : LitRadix) (v : Int) : String :=
     | .u32, _ => if v ≥ 2147483648 then LitSuffix.U else LitSuffix.none
     | _, _ => LitSuffix.none
   emitIntLit v k suf rad
-
-private def splitRows (stride : Nat) (xs : List Int) : List (List Int) :=
-  if h : stride > 0 ∧ xs ≠ [] then
-    have : (xs.drop stride).length < xs.length := by
-      cases xs with | nil => exact absurd rfl h.2 | cons _ _ => simp; omega
-    xs.take stride :: splitRows stride (xs.drop stride)
-  else []
-termination_by xs.length
 
 partial def emitIntSeq (ind : Nat) (k : IntKind) (rad : LitRadix) : CTy → List Int → String
   | .const_ t, vs => emitIntSeq ind k rad t vs
@@ -213,18 +182,13 @@ private def mayBeAddrOrArray (e : CExpr) : Bool :=
 private def isCmpOp : BinOp → Bool
   | .lt | .le | .gt | .ge | .eq | .ne => true | _ => false
 
-private partial def isPureConst : CExpr → Bool
-  | .lit .. => true
-  | .paren e | .unary _ e | .cast _ e => isPureConst e
-  | .binary _ l r => isPureConst l && isPureConst r
-  | _ => false
-
-private partial def hasLimit64 : CExpr → Bool
-  | .lit v _ suf _ _ => (suf == .L || suf == .UL || suf == .LL || suf == .ULL) &&
-      (v ≥ 9223372036854775807 || v ≤ -9223372036854775807)
-  | .paren e | .unary _ e | .cast _ e => hasLimit64 e
-  | .binary _ l r => hasLimit64 l || hasLimit64 r
-  | _ => false
+/-- Whether a pure constant expression contains a wide limit literal. -/
+private def constantLimit : CExpr → Option Bool
+  | .lit v _ suf _ _ => some ((suf == .L || suf == .UL || suf == .LL || suf == .ULL) &&
+      (v ≥ 9223372036854775807 || v ≤ -9223372036854775807))
+  | .paren e | .unary _ e | .cast _ e => constantLimit e
+  | .binary _ l r => return (← constantLimit l) || (← constantLimit r)
+  | _ => none
 
 mutual
 partial def emitExprP (minPrec : Nat) (e : CExpr) : String :=
@@ -260,8 +224,7 @@ partial def emitExpr : CExpr → String
   | .fltLit t => t
   | .typesCompat a b => s!"__builtin_types_compatible_p({emitDecl "" a}, {emitDecl "" b})"
   | .stmtExpr b => s!"({emitStmtE b})"
-  | .blockE ds ss => emitStmtE (.blockE ds ss)
-  | .ifE c t e => emitStmtE (.ifE c t e)
+  | e@(.blockE ..) | e@(.ifE ..) => emitStmtE e
   | .asmE t outs ins clob => emitAsm t outs ins clob
   | .var name => name
   | .sizeOfTy ty => s!"sizeof({emitDecl "" ty})"
@@ -278,15 +241,14 @@ partial def emitExpr : CExpr → String
     let (opStr, p) := emitBinOp op
     if isCmpOp op && emitExpr (stripParen l) == emitExpr (stripParen r) then
       let rs := emitExprP 3 r; s!"{emitExprP p l} {opStr} ((1) ? {rs} : {rs})"
-    else if (op == .eq || op == .ne) && isNullPtrLit r && mayBeAddrOrArray l then
-      s!"((1) ? {emitExprP 3 l} : ((void *)0)) {opStr} {emitExprP (p + 1) r}"
-    else if (op == .eq || op == .ne) && isNullPtrLit l && mayBeAddrOrArray r then
-      s!"{emitExprP p l} {opStr} ((1) ? {emitExprP 3 r} : ((void *)0))"
-    else if (op == .lt || op == .le || op == .gt || op == .ge) && !isPureConst l && isPureConst r && hasLimit64 r then
-      s!"{emitExprP p l} {opStr} ((void)0, {emitExprP (p + 1) r})"
-    else if (op == .lt || op == .le || op == .gt || op == .ge) && !isPureConst r && isPureConst l && hasLimit64 l then
-      s!"((void)0, {emitExprP p l}) {opStr} {emitExprP (p + 1) r}"
-    else s!"{emitExprP p l} {opStr} {emitExprP (p + 1) r}"
+    else
+      let renderSide (prec : Nat) (e other : CExpr) :=
+        if (op matches .eq | .ne) && mayBeAddrOrArray e && isNullPtrLit other then
+          s!"((1) ? {emitExprP 3 e} : ((void *)0))"
+        else if (op matches .lt | .le | .gt | .ge) && constantLimit e == some true && (constantLimit other).isNone then
+          s!"((void)0, {emitExprP prec e})"
+        else emitExprP prec e
+      s!"{renderSide p l r} {opStr} {renderSide (p + 1) r l}"
   | .logAnd l r => s!"{emitCondP 5 l} && {emitOverlapRhs l r 6}"
   | .logOr l r => s!"{emitCondP 4 l} || {emitOverlapRhs l r 5}"
   | .cond c t f => s!"{emitExprP 4 c} ? {emitExprP 3 t} : {emitExprP 3 f}"
@@ -330,8 +292,7 @@ partial def emitStmtE : CExpr → String
       emitDecl n t ++ (match e? with | some e => s!" = {emitExprP 2 e}" | none => "") ++ "; "
     "{ " ++ String.join decls ++ String.join (ss.map fun s => emitStmtE s ++ " ") ++ "}"
   | .ifE c t e? =>
-    let test := match c with | .lit .. => s!"({emitExpr c})" | _ => emitExpr c
-    s!"if ({test}) {emitStmtE t}" ++ (match e? with | some e => s!" else {emitStmtE e}" | none => "")
+    s!"if ({emitCondP 0 c}) {emitStmtE t}" ++ (match e? with | some e => s!" else {emitStmtE e}" | none => "")
   | e => emitExpr e ++ ";"
 
 partial def emitInit (ind : Nat) (ty : CTy) : InitVal → String
@@ -359,9 +320,8 @@ def emitVarDecl (ind : Nat) (d : VarDecl) (skipStatic : Bool := false) : String 
 
 private def emitArm (ind : Nat) (pfx : String) (body : CStmt) (emitS : Nat → CStmt → String) : String :=
   match body with
-  | .caseStmt _ _ | .defaultStmt _ | .labelStmt _ _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
+  | .caseStmt _ _ | .defaultStmt _ | .labelStmt _ _ | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
   | .nop => s!"{indentStr ind}{pfx} ;"
-  | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
   | _ => s!"{indentStr ind}{pfx}\n{emitS (ind + 1) body}"
 
 private def isLbl : CStmt → Bool
@@ -376,7 +336,9 @@ private def joinCaseLabels (stmts : List CStmt) : List CStmt :=
     | .labelStmt l .nop, lbl :: tail => if isLbl lbl then .labelStmt l lbl :: tail else stmt :: rest
     | _, _ => stmt :: rest
 
-partial def emitStmt (ind : Nat) : CStmt → String
+partial def emitStmt (ind : Nat) (stmt : CStmt) : String :=
+  let branch (s : CStmt) := "\n" ++ emitStmt (if s matches .block _ then ind else ind + 1) s
+  match stmt with
   | .nop => indentStr ind ++ ";"
   | .fallthrough => indentStr ind ++ "__attribute__((fallthrough));"
   | .expr e =>
@@ -393,32 +355,21 @@ partial def emitStmt (ind : Nat) : CStmt → String
     if ss'.isEmpty then indentStr ind ++ "{}"
     else indentStr ind ++ "{\n" ++ body ++ "\n" ++ indentStr ind ++ "}"
   | .ifStmt c t f? =>
-    let emitBranch (s : CStmt) := match s with
-      | .block _ => "\n" ++ emitStmt ind s
-      | _ => "\n" ++ emitStmt (ind + 1) s
-    let test := match c with | .lit .. => s!"({emitExpr c})" | _ => emitExpr c
-    let head := s!"{indentStr ind}if ({test}){emitBranch t}"
+    let head := s!"{indentStr ind}if ({emitCondP 0 c}){branch t}"
     match f? with
     | none => head
     | some els@(.ifStmt _ _ _) => s!"{head}\n{indentStr ind}else {((emitStmt ind els).trimAsciiStart).toString}"
-    | some f => s!"{head}\n{indentStr ind}else{emitBranch f}"
-  | .whileStmt c b =>
-    let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
-    s!"{indentStr ind}while ({emitExpr c}){bstr}"
+    | some f => s!"{head}\n{indentStr ind}else{branch f}"
+  | .whileStmt c b => s!"{indentStr ind}while ({emitExpr c}){branch b}"
   | .doWhileStmt b c =>
     let bstr := match b with
       | .block _ => (emitStmt ind b).trimAsciiStart.toString
       | _ => "\n" ++ emitStmt (ind + 1) b ++ "\n" ++ indentStr ind
     s!"{indentStr ind}do {bstr} while ({emitExpr c});"
-  | .forStmt i? c? stp? b =>
-    let istr := i?.map emitExpr |>.getD ""
-    let cstr := c?.map emitExpr |>.getD ""
-    let sstr := stp?.map emitExpr |>.getD ""
-    let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
-    s!"{indentStr ind}for ({istr}; {cstr}; {sstr}){bstr}"
-  | .switchStmt scrut b =>
-    let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
-    s!"{indentStr ind}switch ({emitExpr scrut}){bstr}"
+  | .forStmt init cond step b =>
+    let header := "; ".intercalate ([init, cond, step].map fun e => (e.map emitExpr).getD "")
+    s!"{indentStr ind}for ({header}){branch b}"
+  | .switchStmt e b => s!"{indentStr ind}switch ({emitExpr e}){branch b}"
   | .caseStmt v b =>
     let suffix := if v > (2^63 - 1 : Int) then "ULL" else ""
     emitArm ind s!"case {v}{suffix}:" b emitStmt
@@ -443,10 +394,8 @@ def emitLinkage : Linkage → String
   | .dllImport => "extern __attribute__((dllimport)) "
 
 private def emitFnSig (name : String) (ret : CTy) (params : List Param) (variadic : Bool) : String :=
-  let pstr :=
-    if params.isEmpty then (if variadic then "" else "void")
-    else String.intercalate ", " (params.map fun p => emitDecl p.name p.ty) ++ (if variadic then ", ..." else "")
-  emitDecl s!"{name}({pstr})" ret
+  let ps := parameterList (params.map fun p => emitDecl p.name p.ty) variadic
+  emitDecl s!"{name}({ps})" ret
 
 def emitTopItem : TopItem → String
   | .includeSys p => s!"#include <{p}>"
