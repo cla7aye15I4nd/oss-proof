@@ -2843,17 +2843,6 @@ theorem isScalarPlaceTy_fnPtr (r : CTy) (ps : List CTy) (va : Bool) :
     isScalarPlaceTy (.fnPtr r ps va) = true := rfl
 theorem isScalarPlaceTy_vaList : isScalarPlaceTy .vaList = true := rfl
 
-theorem vcReadBaseVar_object (prog : Prog) (s : SymState) (mv : List String)
-    (mh : List (BlockId × Int64 × Nat)) (b : BlockId) (ty : CTy)
-    (K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop)
-    (h : bindingFn? prog.fnProtos ty = none) :
-    vcReadBaseVar prog s mv mh b ty K = vcReadHeapPlace prog s mv mh b 0 ty K := by
-  simp [vcReadBaseVar, h]
-
-theorem addressOf_object (protos : String → Option FnSig) (b : BlockId) (off : Int64) (ty : CTy)
-    (h : bindingFn? protos ty = none) : addressOf protos b off ty = (.ptr b off, .ptr ty) := by
-  simp [addressOf, h]
-
 end ConcreteVC
 
 macro "vc_unfold" : tactic => `(tactic| (
@@ -2907,7 +2896,6 @@ macro "vc_unfold" : tactic => `(tactic| (
     vcExprAgg_paren_mk, vcExprAgg_var_mk, vcExprAgg_deref_mk, vcExprAgg_index_mk,
     vcExprAgg_member_mk, vcExprAgg_arrow_mk, vcExprAgg_cond_mk, vcExprAgg_comma_mk, vcExprAgg_assign_mk
   ]
-  try simp (disch := first | rfl | assumption) only [vcReadBaseVar_object, addressOf_object]
   try simp only [
     AnnStmt.ofCStmt, AnnStmt.ofCStmtList, AnnStmt.annHasLabel, AnnStmt.annHasLabelList,
     vcBranch_int, vcBranch_ptr, vcBranch_null, vcBranch_fnPtr,
