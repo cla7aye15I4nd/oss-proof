@@ -61,6 +61,95 @@ theorem safe_iff {p cfg ext s} :
   · rintro ⟨base, cert⟩
     exact safe_of_noConflict base cert
 
+/-- A computable sufficient test for a reachable redex. Parameter allocation,
+reads and return do not record a user scalar write in an operand group. -/
+def redexReadOnly (p : Prog) (cfg : PointerConfig) : RunState → Bool
+  | .running (.expr es _ _) env _ m _ _ =>
+    !(foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true)
+      p cfg env m es).any Access.writes
+  | _ => true
+
+private def ReadGroups (gs : List Operand) : Prop :=
+  ∀ g ∈ gs, (∀ a ∈ g.previous, a.writes = false) ∧ (∀ a ∈ g.current, a.writes = false)
+
+private theorem record_read {gs : List Operand} (hgs : ReadGroups gs) {a : Access}
+    (ha : a.writes = false) :
+    ∃ gs', gs.mapM (Operand.record a) = some gs' ∧ ReadGroups gs' := by
+  induction gs with
+  | nil => exact ⟨[], rfl, hgs⟩
+  | cons g gs ih =>
+    have ⟨hp, hc⟩ := hgs g (by simp)
+    obtain ⟨gs', hmap, hgs'⟩ := ih (fun o ho => hgs o (by simp [ho]))
+    have htest : g.previous.any (a.conflicts ·) = false := List.any_eq_false.mpr
+      (fun b hb => by simp [Access.conflicts, ha, hp b hb])
+    refine ⟨{g with current := a :: g.current} :: gs', ?_, ?_⟩
+    · simp [List.mapM_cons, Operand.record, htest, hmap]
+    · rw [ReadGroups, List.forall_mem_cons]
+      exact ⟨⟨hp, List.forall_mem_cons.mpr ⟨ha, hc⟩⟩, hgs'⟩
+
+private theorem regroup_read (es : ExprState) {gs} (hgs : ReadGroups gs) :
+    ReadGroups (regroup es gs) := by
+  have push : ReadGroups (⟨[], []⟩ :: gs) := List.forall_mem_cons.mpr ⟨⟨by simp, by simp⟩, hgs⟩
+  have move : ReadGroups (gs.modifyHead fun g => ⟨g.current ++ g.previous, []⟩) := by
+    cases gs with
+    | nil => exact hgs
+    | cons g gs =>
+      have ⟨hp, hc⟩ := hgs g (by simp)
+      change ReadGroups (⟨g.current ++ g.previous, []⟩ :: gs)
+      rw [ReadGroups, List.forall_mem_cons]
+      refine ⟨⟨?_, by simp⟩, fun o ho => hgs o (by simp [ho])⟩
+      intro a ha
+      exact (List.mem_append.mp ha).elim (hc a) (hp a)
+  have pop : ReadGroups gs.tail := fun g hg => hgs g (List.mem_of_mem_tail hg)
+  unfold regroup
+  split <;> assumption
+
+private theorem advance_read {p cfg s h} (hs : redexReadOnly p cfg s)
+    (hh : ∀ d, ReadGroups (h d)) :
+    ∃ h', advance p cfg h s = some h' ∧ ∀ d, ReadGroups (h' d) := by
+  cases s with
+  | ub | returned => exact ⟨_, rfl, hh⟩
+  | running ctrl env bs m os k =>
+    cases ctrl with
+    | stmt => exact ⟨_, rfl, hh⟩
+    | expr es ctx mods =>
+      simp only [redexReadOnly] at hs
+      unfold advance
+      generalize hd : C99.Sem.BinarySequencing.callDepth k = d
+      have hn : ∃ gs, nextHistory p cfg env m es (h d) = some gs ∧ ReadGroups gs := by
+        unfold nextHistory
+        cases he : foldExprAccess none (Access.ofPlace false) (Access.ofPlace true)
+            (Access.ofPlace true) p cfg env m es with
+        | none => exact ⟨_, rfl, regroup_read es (hh d)⟩
+        | some a =>
+          have ha : a.writes = false := by rw [he] at hs; simpa using hs
+          obtain ⟨gs, hmap, hgs⟩ := record_read (hh d) ha
+          exact ⟨_, by simp [hmap], regroup_read es hgs⟩
+      obtain ⟨gs, hnext, hgs⟩ := hn
+      simp only [hd, hnext, bind, Option.bind, pure, Pure.pure, Option.some.injEq, exists_eq_left']
+      intro d'
+      split
+      · exact hgs
+      · split
+        · exact hh d'
+        · exact fun _ g => by cases g
+
+/-- If every core-reachable expression step is read-only, no operand history
+can contain a conflicting write. This criterion requires no bound on loop iterations. -/
+theorem noConflict_of_readOnly {p cfg ext s}
+    (hread : ∀ t, Star (Sem.Step p cfg ext) s t → redexReadOnly p cfg t) :
+    NoConflict p cfg ext s := by
+  intro t trace
+  have inv : Star (Sem.Step p cfg ext) s t.1 ∧ ∀ d, ReadGroups (t.2 d) := by
+    induction trace with
+    | refl => exact ⟨.refl _, fun _ _ h => by cases h⟩
+    | tail _ tick ih =>
+      obtain ⟨out, raw, rfl⟩ := tick
+      obtain ⟨hist, ha, hh⟩ := advance_read (hread _ ih.1) ih.2
+      simpa [ha, Option.elim] using And.intro (.tail ih.1 raw) hh
+  obtain ⟨_, hnext, _⟩ := advance_read (hread _ inv.1) inv.2
+  exact fun _ _ => Option.isSome_iff_exists.mpr ⟨_, hnext⟩
+
 /-- A backward proof that every reachable core redex advances the operand history. -/
 inductive Certified (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) : RunState → Prop where
   | step {s} (ok : ∀ h, (advance p cfg h s).isSome)
@@ -192,9 +281,11 @@ private def evaluate (e : CExpr) (qOffset : Int64 := 0) (qTy : CTy := .int .i32)
     (by decide) (by decide) (by decide)
   let (q, m) := m.alloc 8 8 .rw .stack 32 (fun i => (Mem.encodePtr b qOffset)[i]?.getD .undef)
     (by decide) (by decide) (by decide)
-  let globals : Env := [("i", b, .int .i32), ("p", p, .ptr (.int .i32)), ("q", q, .ptr qTy)]
+  let bits := CTy.anonStruct [("lo", .bitField (.int .u32) 1 0), ("hi", .bitField (.int .u32) 1 0)]
+  let globals : Env := [("bits", b, bits), ("i", b, .int .i32), ("p", p, .ptr (.int .i32)), ("q", q, .ptr qTy)]
   let unit : TU := ⟨"sequencing.c", [fn "entry" [] e, fn "increment" [] (.incDec .postInc (.var "i")),
-    fn "identity" [⟨"x", .int .i32⟩] (.var "x")]⟩
+    fn "identity" [⟨"x", .int .i32⟩] (.var "x"),
+    fn "first" [⟨"x", .int .i32⟩, ⟨"y", .int .i32⟩] (.var "x")]⟩
   let prog := { progOfTUs [unit] with globalEnv := globals }
   match C99.Spec.callState prog globals m ⟨0, none, none⟩ "entry" [] with
   | some s => observe prog 96 (s, fun _ => [])
@@ -223,14 +314,34 @@ private def qVal : CExpr := .deref (.var "q")
 #guard evaluate (add i (.comma (.call (.var "increment") []) (inc i))) == .stuck
 #guard evaluate (add i (.call (.var "identity") [inc i])) == .stuck
 
-private def aliasState : RunState :=
+private def first (a b : CExpr) : CExpr := .call (.var "first") [a, b]
+
+#guard evaluate (first (inc pVal) qVal) == .stuck
+#guard evaluate (first qVal (inc pVal)) == .stuck
+#guard evaluate (first (inc pVal) qVal) 4 == .value 0
+#guard evaluate (first (inc i) (.logAnd (.lit 0) i)) == .value 0
+#guard evaluate (first (.comma (inc i) i) (.lit 0)) == .value 1
+#guard evaluate (first (.call (.var "increment") []) i) == .value 0
+
+-- Adjacent one-bit members share a byte but have distinct scalar ranges.
+private def lo : CExpr := .member (.var "bits") "lo"
+private def hi : CExpr := .member (.var "bits") "hi"
+private def setBit (e : CExpr) : CExpr := .assign .eq e (.lit 1)
+
+#guard evaluate (first lo (setBit lo)) == .stuck
+#guard evaluate (first lo (setBit hi)) == .value 0
+#guard evaluate (first (.comma (setBit lo) hi) (.lit 0)) == .value 0
+
+private def aliasState (e : CExpr) : RunState :=
   let (b, m) := Mem.empty.alloc 4 4 .rw .stack 16 (fun _ => .byte 0) (by decide) (by decide) (by decide)
   let ptr (i : Nat) := (Mem.encodePtr b 0)[i]?.getD .undef
   let (p, m) := m.alloc 8 8 .rw .stack 24 ptr (by decide) (by decide) (by decide)
   let (q, m) := m.alloc 8 8 .rw .stack 32 ptr (by decide) (by decide) (by decide)
-  let e := CExpr.binary .add (.deref (.var "p")) (.incDec .postInc (.deref (.var "q")))
-  .running (.stmt (.returnStmt (some e))) [("p", p, .ptr (.int .i32)), ("q", q, .ptr (.int .i32))]
-    [] m ⟨0, none, none⟩ (.stop (.int .i32))
+  let fnBytes (i : Nat) := (Mem.encodeFnPtr "first")[i]?.getD .undef
+  let (f, m) := m.alloc 8 8 .rw .stack 40 fnBytes (by decide) (by decide) (by decide)
+  let env := [("p", p, .ptr (.int .i32)), ("q", q, .ptr (.int .i32)),
+    ("first", f, .fnPtr (.int .i32) [.int .i32, .int .i32])]
+  .running (.stmt (.returnStmt (some e))) env [] m ⟨0, none, none⟩ (.stop (.int .i32))
 
 private def coreReturns (p : Prog) (cfg : PointerConfig) : Nat → RunState → Bool
   | _ + 1, .returned .. => true
@@ -287,12 +398,14 @@ private theorem deterministicConflict_trace {p ext fuel s h}
 -- concrete trace in the kernel.
 private def witnessSize (tags : TypeEnv) : CTy → Nat
   | .int k => k.bytes
-  | .ptr _ => 8
+  | .ptr _ | .fnPtr .. => 8
   | ty => sizeofTy tags ty
 
 private theorem witnessSize_eq : witnessSize = sizeofTy := by
   funext tags ty
   cases ty <;> simp [witnessSize]
+  unfold sizeofTy sizeofAux
+  rfl
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 500000 in
@@ -300,16 +413,30 @@ set_option maxHeartbeats 500000 in
 core machine returns normally but the checked machine reaches UB. -/
 theorem exists_coreSafe_checkedUnsafe :
     ∃ p s, Sem.Safe p {} Libc.ExtStep s ∧ ¬ Safe p {} Libc.ExtStep s := by
-  refine ⟨progOfTUs [], aliasState, ?_, ?_⟩
+  refine ⟨progOfTUs [], aliasState (add pVal (inc qVal)), ?_, ?_⟩
   · exact (coreReturns_wp (fuel := 24) (by decide +kernel)).safe
   · intro safe
-    have run : deterministicConflict (progOfTUs []) (advance (progOfTUs []) {}) 24 aliasState
+    have run : deterministicConflict (progOfTUs []) (advance (progOfTUs []) {}) 24 (aliasState (add pVal (inc qVal)))
         (fun _ => []) = true := by
       unfold advance nextHistory Access.ofPlace
       rw [← witnessSize_eq]
       decide +kernel
     obtain ⟨h, trace⟩ := deterministicConflict_trace (ext := Libc.ExtStep) run
     exact safe _ trace rfl
+
+private def firstProgram : Prog :=
+  progOfTUs [⟨"sequencing.c", [fn "first" [⟨"x", .int .i32⟩, ⟨"y", .int .i32⟩] (.var "x")]⟩]
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 500000 in
+/-- Evaluation of `first(*q, (*p)++)` reaches UB while preparing the call. -/
+theorem aliasing_call_arguments_reach_ub :
+    ∃ h, Star (Step firstProgram {} Libc.ExtStep)
+      (aliasState (first qVal (inc pVal)), fun _ => []) (.ub, h) := by
+  apply deterministicConflict_trace (fuel := 48)
+  unfold advance nextHistory Access.ofPlace
+  rw [← witnessSize_eq]
+  decide +kernel
 
 end C99.Sem.BinarySequencing
 

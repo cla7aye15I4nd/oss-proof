@@ -1,6 +1,6 @@
 import C99.Threads
 
-/-! Dynamic scalar access ranges of unsequenced binary operands. -/
+/-! Dynamic scalar access ranges of unsequenced binary operands and call arguments. -/
 
 namespace C99.Sem.BinarySequencing
 
@@ -24,27 +24,32 @@ def Access.ofPlace (writes : Bool) (tags : TypeEnv) (b : BlockId) (off : Int64) 
 def Access.conflicts (a b : Access) : Bool :=
   (a.writes || b.writes) && a.bid == b.bid && a.firstBit < b.pastLastBit && b.firstBit < a.pastLastBit
 
-/-- The right operand checks accesses collected during the left operand. -/
-inductive Operand where
-  | left (seen : List Access)
-  | right (seen : List Access)
+/-- Accesses of the completed siblings and of the operand currently being evaluated. -/
+structure Operand where
+  previous : List Access
+  current : List Access
 
-private def record (a : Access) := List.mapM (m := Option) fun
-  | Operand.left seen => some (.left (a :: seen) : Operand)
-  | .right seen => if seen.any (a.conflicts ·) then none else some (.right seen)
+def Operand.record (a : Access) (group : Operand) : Option Operand := do
+  guard (!group.previous.any (a.conflicts ·))
+  return { group with current := a :: group.current }
+
+/-- Follow operand boundaries in the expression frames. A public call state
+starts at dispatch, after the caller supplied the values of the arguments. -/
+def regroup (es : ExprState) (history : List Operand) : List Operand :=
+  match es with
+  | .eval .rval (.binary ..) _ | .eval .rval (.call ..) _ => ⟨[], []⟩ :: history
+  | .ret _ (.binLhsF .. :: _) | .ret _ (.callFnF (_ :: _) :: _)
+  | .ret _ (.callArgF _ _ _ (_ :: _) :: _) => history.modifyHead fun g => ⟨g.current ++ g.previous, []⟩
+  | .ret _ (.binRhsF .. :: _) | .ret _ (.callFnF [] :: _) | .ret _ (.callArgF _ _ _ [] :: _) => history.tail
+  | _ => history
 
 def nextHistory (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem)
     (es : ExprState) (history : List Operand) : Option (List Operand) := do
   let event := foldExprAccess none (Access.ofPlace false) (Access.ofPlace true) (Access.ofPlace true) prog cfg env m es
-  let history ← match event with | some a => record a history | none => some history
-  match es, history with
-  | .eval .rval (.binary ..) _, hist => some (.left [] :: hist)
-  | .ret _ (.binLhsF .. :: _), .left seen :: outer => some (.right seen :: outer)
-  | .ret _ (.binRhsF .. :: _), .right _ :: outer => some outer
-  | .ret _ (.binLhsF .. :: _), _ | .ret _ (.binRhsF .. :: _), _ => none
-  | _, hist => some hist
+  let history ← match event with | some a => history.mapM (Operand.record a) | none => some history
+  return regroup es history
 
-private def callDepth : Cont → Nat
+def callDepth : Cont → Nat
   | .stop _ => 0
   | .callFrame _ _ _ _ _ _ k => callDepth k + 1
   | .stmts _ k | .blockEnd _ _ k | .loop _ _ _ _ k | .switchCont k => callDepth k
