@@ -264,13 +264,13 @@ private theorem extOk_memcpy_inv {fn : String} {args : List Val}
       ∃ (n : Nat) (bytes : List MemByte), nv = BitVec.ofNat 64 n ∧
         mA.readBytes bs os_ n = some bytes ∧ mA.writeBytes bd od bytes = some mB := by
   cases hext
-  case memcpy_ok bd' bs' od' os' n bytes hdis hrd hwr =>
+  case memcpy_ok bd' bs' od' os' n bytes _ _ _ _ _ _ _ =>
     injection hargs with h1 hargs
     injection hargs with h2 hargs
     injection hargs with h3 _
     cases h1; cases h2
     injection h3 with _ h4
-    exact ⟨rfl, rfl, n, bytes, h4.symm, hrd, hwr⟩
+    exact ⟨rfl, rfl, n, bytes, h4.symm, by assumption, by assumption⟩
   case lseek_ok =>
     subst hfn; exact absurd (by assumption : "memcpy" = "lseek" ∨ "memcpy" = "lseek64") (by decide)
   case printf_zero =>

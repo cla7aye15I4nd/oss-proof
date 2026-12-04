@@ -440,6 +440,16 @@ theorem ObjIn.readPlace {tags : TypeEnv} {m : Mem} {b : BlockId} {L : SLayout}
     rw [← readVal_unqual, hty, readVal_unqual]; exact h.read hc hv
   exact readPlace_scalar hskt hmods hrd
 
+theorem readSelection_of_scalar_extent {tags m mods fs b off} {ty : CTy} {parent field origin}
+    (h : ty.isArray = false) (hs : selectionOrigin tags m .rval false b off ty parent field = some origin) :
+    readSelection tags m mods .rval fs b off ty parent field = readPlace tags m mods .rval b off ty := by
+  simp [readSelection, subscriptAddress, hs, h]
+
+theorem readSelection_of_array_extent {tags m mods fs b off} {ty : CTy} {parent field origin}
+    (h : ty.isArray = true) (hs : selectionOrigin tags m .rval false b off ty parent field = some origin) :
+    readSelection tags m mods .rval fs b off ty parent field = some (.rval (.ptr b off origin) ty.decay) := by
+  simp [readSelection, subscriptAddress, hs, h]
+
 /-- The place of an array member read as a value is the address of its first element;
 no memory is read. -/
 theorem readPlace_array {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId} {off : Int64}

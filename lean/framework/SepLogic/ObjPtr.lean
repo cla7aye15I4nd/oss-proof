@@ -18,12 +18,14 @@ variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 
 /-- `p - q` for two pointers into the same block, in units of an element of `s` bytes. -/
 theorem applyBinary_ptr_diff_elems {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block}
-    {el t1 t2 : CTy} {o1 o2 : Int} {s : Nat}
+    {el t1 t2 : CTy} {o1 o2 : Int} {s : Nat} {origin : Option PtrOrigin}
     (hb : m.blocks b = some blk) (ht1 : t1.unqual = .ptr el) (ht2 : t2.isPtr = true)
     (hsz : sizeofTy tags el = s) (hs : 0 < s)
     (h1 : 0 ≤ o1) (h1' : o1 ≤ blk.size) (h2 : 0 ≤ o2) (h2' : o2 ≤ blk.size)
-    (hdiv : (o1 - o2) % (s : Int) = 0) :
-    applyBinary cfg tags m .sub (.ptr b (Int64.ofInt o1)) t1 (.ptr b (Int64.ofInt o2)) t2 =
+    (hdiv : (o1 - o2) % (s : Int) = 0)
+    (hc1 : PtrOrigin.covers origin o1 0 = true := by rfl)
+    (hc2 : PtrOrigin.covers origin o2 0 = true := by rfl) :
+    applyBinary cfg tags m .sub (.ptr b (Int64.ofInt o1) origin) t1 (.ptr b (Int64.ofInt o2) origin) t2 =
       some (.int .i64 (BitVec.ofInt 64 ((o1 - o2) / (s : Int))), .int .i64) := by
   have ht1' : (Int64.ofInt o1).toInt = o1 := ofInt_off_toInt h1 h1' blk.sizeLt
   have ht2' : (Int64.ofInt o2).toInt = o2 := ofInt_off_toInt h2 h2' blk.sizeLt
@@ -54,18 +56,18 @@ theorem applyBinary_ptr_diff_elems {tags : TypeEnv} {m : Mem} {b : BlockId} {blk
     omega
   have hmax : (max 1 (s : Int)) = (s : Int) := Int.max_eq_right (by omega)
   unfold applyBinary
-  simp [hp, ht2, ht1, evalPtrDiff, hb, ht1', ht2', h1, h2, h1', h2', hsz, hmax, hdiv, ofIntExact, hr,
+  simp [hp, ht2, ht1, evalPtrDiff, hb, ht1', ht2', h1, h2, h1', h2', hc1, hc2, hsz, hmax, hdiv, ofIntExact, hr,
     IntKind.signed, IntKind.bits, bind, Option.bind]
 
 /-- `p - q` for two pointers into the owned object at position `i` of the symbolic heap
 (`state->next - state->codes`). `sz` is the size of the object and `s` that of an
 element, both as numerals (`c_eval_nat`), so that the conditions are linear arithmetic. -/
-theorem SafeN.sobj_ptr_diff {n : Nat} {t1 t2 el : CTy} {b : BlockId} {kd : AllocKind}
+theorem SafeN.sobj_ptr_diff {n : Nat} {origin : Option PtrOrigin} {t1 t2 el : CTy} {b : BlockId} {kd : AllocKind}
     {L : SLayout} {vals : String → Option Val} {p q : Val} {o1 o2 : Int} {s s0 sz : Nat} {i : Nat}
     {atoms : List HProp} {F : PMem}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {kc : Cont}
-    (hS : St m atoms F) (hq : q = .ptr b (Int64.ofInt o2)) (hp : p = .ptr b (Int64.ofInt o1))
+    (hS : St m atoms F) (hq : q = .ptr b (Int64.ofInt o2) origin) (hp : p = .ptr b (Int64.ofInt o1) origin)
     (hi : nth? atoms i = some (sobj prog.tags kd b L vals)) (hL : L.size = sz)
     (ht1 : t1.unqual = .ptr el) (ht2 : t2.isPtr = true)
     (hsz : sizeofTy prog.tags el = s0) (hs0 : s0 = s) (hs : 0 < s)
@@ -73,14 +75,16 @@ theorem SafeN.sobj_ptr_diff {n : Nat} {t1 t2 el : CTy} {b : BlockId} {kd : Alloc
     (hdiv : (o1 - o2) % (s : Int) = 0)
     (hk : SafeN prog cfg ext n
       (.running (.expr (.ret (.rval (.int .i64 (BitVec.ofInt 64 ((o1 - o2) / (s : Int)))) (.int .i64))
-        fs) ctx mods) env blks m os kc)) :
+        fs) ctx mods) env blks m os kc))
+    (hc1 : PtrOrigin.covers origin o1 0 = true := by rfl)
+    (hc2 : PtrOrigin.covers origin o2 0 = true := by rfl) :
     SafeN prog cfg ext n
       (.running (.expr (.ret (.rval q t2) (.binRhsF .sub p t1 :: fs)) ctx mods) env blks m os kc) := by
   subst hq hp hL hs0
   obtain ⟨blk, hb, hob⟩ := hS.sobj_in hi
   have hsize := hob.size
   exact SafeN.binop
-    (applyBinary_ptr_diff_elems hb ht1 ht2 hsz hs h1 (by omega) h2 (by omega) hdiv) hk
+    (applyBinary_ptr_diff_elems hb ht1 ht2 hsz hs h1 (by omega) h2 (by omega) hdiv hc1 hc2) hk
 
 end
 
