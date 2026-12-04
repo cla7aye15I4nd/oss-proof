@@ -723,7 +723,7 @@ private theorem vcExprR_arrow_var_structAt_sym_ord
     {x fld : String} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {v : Val}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -734,9 +734,10 @@ private theorem vcExprR_arrow_var_structAt_sym_ord
     (hv : vals fld = some v)
     (hmh : ∀ p ∈ mh, p.1 ≠ b ∨ p.2.1.toInt + (p.2.2 : Int) ≤ (Int64.ofInt (off.toInt + fd.off)).toInt ∨
       (Int64.ofInt (off.toInt + fd.off)).toInt + (fd.sz : Int) ≤ p.2.1.toInt)
-    (hk : K v fd.ty.decay s mv mh) :
+    (hk : K v fd.ty.decay s mv mh)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.arrow (.var x) fld) K :=
-  vcExprR_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnonAgg hmh hv hk
+  vcExprR_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnonAgg hmh hv hk hcover
 
 private theorem vcExprR_arrow_var_arrayField_sym_ord
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -744,7 +745,7 @@ private theorem vcExprR_arrow_var_arrayField_sym_ord
     {x fld : String} {b : BlockId} {off : Int64} {pty sty elemTy : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc} {cnt? : Option Nat}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -752,9 +753,12 @@ private theorem vcExprR_arrow_var_arrayField_sym_ord
     (hu : sty.unqual = schema.ty.unqual)
     (hf : schema.field? fld = some fd)
     (harr : fd.ty.unqual = .array elemTy cnt?)
-    (hk : K (.ptr b (Int64.ofInt (off.toInt + fd.off))) fd.ty.decay s mv mh) :
+    (hk : ∀ child, Sem.selectionOrigin prog.tags s.mem .rval false b (Int64.ofInt (off.toInt + fd.off))
+        fd.ty parent (some fld) = some child →
+      K (.ptr b (Int64.ofInt (off.toInt + fd.off)) child) fd.ty.decay s mv mh)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.arrow (.var x) fld) K :=
-  vcExprR_arrow_var_arrayField hx hpty hnmv hptr hu hs hf harr hk
+  vcExprR_arrow_var_arrayField hx hpty hnmv hptr hu hs hf harr hk hcover
 
 private theorem vcExprDiscard_assign_arrow_var_structAt_sym_ord
     {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -762,7 +766,7 @@ private theorem vcExprDiscard_assign_arrow_var_structAt_sym_ord
     {x fld : String} {rhs : CExpr} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc}
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -772,9 +776,10 @@ private theorem vcExprDiscard_assign_arrow_var_structAt_sym_ord
     (hnotAgg : isAggTy fd.ty = false)
     (hrhs : vcExprR prog cfg contracts baseEnv s mv mh rhs fun rval rty s2 mv2 mh2 =>
       vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b (Int64.ofInt (off.toInt + fd.off)) fd.ty rval rty
-        (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3)) :
+        (fun _ _ s3 mv3 mh3 => K s3 mv3 mh3))
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprDiscard prog cfg contracts baseEnv s mv mh (.assign op (.arrow (.var x) fld) rhs) K :=
-  vcExprDiscard_assign_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnotAgg hrhs
+  vcExprDiscard_assign_arrow_var_structAt hx hpty hnmv hptr hu hs hf hnotAgg hrhs hcover
 
 /-- Rvalue counterpart of `vcExprDiscard_assign_arrow_var_structAt` for nested/chained C
 assignments such as `a->f1 = b->f2 = c->f3 = rhs`. -/
@@ -784,7 +789,7 @@ theorem vcExprR_assign_arrow_var_structAt
     {x fld : String} {rhs : CExpr} {b : BlockId} {off : Int64} {pty sty : CTy}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals} {fd : FieldDesc}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {parent : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off parent, pty))
     (hs : StructAt prog.tags s.mem b off schema reqRW vals)
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
@@ -792,18 +797,21 @@ theorem vcExprR_assign_arrow_var_structAt
     (hu : sty.unqual = schema.ty.unqual)
     (hf : schema.field? fld = some fd)
     (hrhs : vcExprR prog cfg contracts baseEnv s mv mh rhs fun rval rty s2 mv2 mh2 =>
-      vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b (Int64.ofInt (off.toInt + fd.off)) fd.ty rval rty K) :
+      vcAssignPlaceFinish prog cfg op s2 mv2 mh2 b (Int64.ofInt (off.toInt + fd.off)) fd.ty rval rty K)
+    (hcover : PtrOrigin.covers parent off.toInt (sizeofTy prog.tags sty) = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.assign op (.arrow (.var x) fld) rhs) K := by
   unfold vcExprR
-  unfold vcExprL
+  unfold vcExprLOrigin
   unfold vcExprR
   rw [hx]
   refine ⟨hpty, hnmv, Val.noConfusion, ?_⟩
   dsimp only
   rw [decay_unqual_of_ptr_sym hptr]
   dsimp only
+  refine ⟨hcover, ?_⟩
+  rw [← sizeofTy_unqual, hu, sizeofTy_unqual, hs.layoutOK.sizeEq] at hcover
   rw [hs.layoutOK.fieldLayout?_some hu hf]
-  exact hrhs
+  exact hs.vc_select_field hf hcover fun _ _ => hrhs
 
 theorem SymHeap1.vc_assign_eq_by_mem
     {prog : Prog} {cfg : PointerConfig} {s : SymState} {mv : List String}
@@ -1061,7 +1069,7 @@ elab "symheap_arrow_read_scalar" : tactic =>
      ("hf", `(tactic| vc_schema_field_tac)),
      ("hnonAgg", `(tactic| decide)),
      ("hv", `(tactic| vc_field_vals_tac))]
-    [("hmh", `(tactic| try symheap_mh_tac))]
+    [("hmh", `(tactic| try symheap_mh_tac)), ("hcover", `(tactic| first | rfl | assumption))]
 
 elab "symheap_arrow_read_array" : tactic =>
   applyWithSymStructAt ``vcExprR_arrow_var_arrayField_sym_ord
@@ -1072,7 +1080,7 @@ elab "symheap_arrow_read_array" : tactic =>
     [("hu", `(tactic| rfl)),
      ("hf", `(tactic| vc_schema_field_tac)),
      ("harr", `(tactic| rfl))]
-    []
+    [("hcover", `(tactic| first | rfl | assumption))]
 
 elab "symheap_read_heap_place" : tactic => withMainContext do
   let tgt ← getMainTarget
@@ -1122,7 +1130,7 @@ elab "symheap_arrow_lhs_discard" : tactic =>
     [("hu", `(tactic| rfl)),
      ("hf", `(tactic| vc_schema_field_tac)),
      ("hnotAgg", `(tactic| decide))]
-    []
+    [("hcover", `(tactic| first | rfl | assumption))]
 
 elab "symheap_arrow_lhs_rval" : tactic =>
   applyWithSymStructAt ``vcExprR_assign_arrow_var_structAt
@@ -1132,7 +1140,7 @@ elab "symheap_arrow_lhs_rval" : tactic =>
      ("hptr", `(tactic| rfl))]
     [("hu", `(tactic| rfl)),
      ("hf", `(tactic| vc_schema_field_tac))]
-    []
+    [("hcover", `(tactic| first | rfl | assumption))]
 
 /-- Step a `vcAssignPlaceFinish .eq` goal against an active `SymHeap1` or `SymHeap2` hypothesis,
 automatically discharging `vcPureCast?`, `ValScalarTyped`, and `hmh`, and replacing the old
@@ -1512,7 +1520,7 @@ theorem ROByteBuf.vcExprR_index_var_u8
     {lo hi pos k : Nat} {ik : IntKind}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hbuf : ROByteBuf s.mem b lo hi)
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {origin : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off origin, pty))
     (hpty : isScalarPlaceTy pty = true)
     (hnmv : x ∉ mv)
     (hptr : pty.unqual = .ptr el)
@@ -1522,7 +1530,9 @@ theorem ROByteBuf.vcExprR_index_var_u8
     (hmh : mh = [])
     (hidx : vcExprR prog cfg contracts baseEnv s mv [] idx fun iv _ s2 mv2 mh2 =>
       s2 = s ∧ mv2 = mv ∧ mh2 = [] ∧ Sem.valAsInt? iv = some (ik, (k : Int)))
-    (hk : K (.int .u8 (memByteAt s.mem b (pos + k))) el.decay s mv []) :
+    (hk : K (.int .u8 (memByteAt s.mem b (pos + k))) el.decay s mv [])
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hbyte : PtrOrigin.covers origin (off.toInt + k) 1 = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.index (.var x) idx) K := by
   subst hmh
   unfold vcExprR
@@ -1535,14 +1545,20 @@ theorem ROByteBuf.vcExprR_index_var_u8
   rw [decay_unqual_of_ptr_sym hptr, hiv]
   dsimp only
   simp only [Sem.subscriptBound, Sem.needsSubscriptBound, Bool.false_eq_true, ↓reduceIte, Sem.evalSubscript]
-  rw [hbuf.evalPtrAdd_nat hoff (by omega) hel]
+  rw [hbuf.evalPtrAdd_nat hoff (by omega) hel origin hstart (covers_address_of_value hbyte)]
   dsimp only
-  unfold vcReadHeapPlace
   have hnonAgg : isNonAggRvalTy el = true := by simp [isNonAggRvalTy, hel]
   have hoff_k := hbuf.int64_add_toInt (k := k) hoff (by omega)
   have hrd := hbuf.readVal_memByteAt (tags := prog.tags) hoff_k hlo hhi hel
+  have hsel : Sem.selectionOrigin prog.tags s2.mem .rval false b (Int64.ofInt (off.toInt + k)) el origin none = some origin := by
+    have hsz : sizeofTy prog.tags el = 1 := by rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
+    have hval : PtrOrigin.covers origin (Int64.ofInt (off.toInt + k)).toInt 1 = true := by
+      rw [hoff_k, Int.natCast_add, ← hoff]
+      exact hbyte
+    simp only [Sem.selectionOrigin, Bool.false_eq_true, ↓reduceIte, hsz, hval, guard_true, bind, Option.bind, CTy.isArray, hel]
+    rfl
   rcases hbuf with ⟨blk, hblk, _⟩
-  simp only [hel, hnonAgg, true_and, hrd]
+  simp only [vcSelect, hsel, vcReadHeapPlace, vcSelectedValue, CTy.isArray, hel, hnonAgg, hrd, true_and, Bool.false_eq_true, ↓reduceIte]
   exact ⟨⟨blk, hblk⟩, (fun _ hp => by cases hp), hk⟩
 
 /-- Step `*buf++` (`u8` element) on a `ROByteBuf`, advancing `buf` to `off + 1` and yielding
@@ -1554,7 +1570,7 @@ theorem ROByteBuf.vcExprR_deref_postInc_var_u8
     {lo hi pos : Nat}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hbuf : ROByteBuf s.mem b lo hi)
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {origin : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off origin, pty))
     (hnc : pty.isConst = false)
     (hptr : pty.unqual = .ptr el)
     (hel : el.unqual = .int .u8)
@@ -1563,23 +1579,29 @@ theorem ROByteBuf.vcExprR_deref_postInc_var_u8
     (hoff : off.toInt = (pos : Int))
     (hlo : lo ≤ pos) (hhi : pos < hi)
     (hk : K (.int .u8 (memByteAt s.mem b pos)) el.decay
-      { s with regs := s.regs.set x (.ptr b (Int64.ofInt (off.toInt + 1))) pty } (x :: mv) []) :
+      { s with regs := s.regs.set x (.ptr b (Int64.ofInt (off.toInt + 1)) origin) pty } (x :: mv) [])
+    (hbyte : PtrOrigin.covers origin off.toInt 1 = true := by rfl) :
     vcExprR prog cfg contracts baseEnv s mv mh (.deref (.incDec .postInc (.var x))) K := by
   subst hmh
+  have hstart := covers_address_of_value hbyte
+  have hend : PtrOrigin.covers origin (off.toInt + 1) 0 = true := by
+    cases origin with
+    | none => rfl
+    | some o => simp [PtrOrigin.covers] at hbyte ⊢; omega
   have hptr_b : pty.isPtr = true := by unfold CTy.isPtr; rw [hptr]
-  have hab : Sem.applyBinary cfg prog.tags s.mem .add (.ptr b off) pty
+  have hab : Sem.applyBinary cfg prog.tags s.mem .add (.ptr b off origin) pty
       (.int .i32 (BitVec.ofInt IntKind.i32.bits 1)) (.int .i32) =
-      some (.ptr b (Int64.ofInt (off.toInt + 1)), pty.unqual) := by
-    have hadv : Sem.evalPtrAdd cfg prog.tags s.mem (.ptr b off) el 1 =
-        some (.ptr b (Int64.ofInt (off.toInt + 1))) := by
-      simpa using hbuf.evalPtrAdd_nat (cfg := cfg) (tags := prog.tags) (el := el) (k := 1) hoff (by omega) hel
+      some (.ptr b (Int64.ofInt (off.toInt + 1)) origin, pty.unqual) := by
+    have hadv : Sem.evalPtrAdd cfg prog.tags s.mem (.ptr b off origin) el 1 =
+        some (.ptr b (Int64.ofInt (off.toInt + 1)) origin) := by
+      simpa using hbuf.evalPtrAdd_nat (cfg := cfg) (tags := prog.tags) (el := el) (k := 1) hoff (by omega) hel origin hstart hend
     have hi2 : Sem.valAsInt? (.int .i32 (BitVec.ofInt IntKind.i32.bits 1)) = some (.i32, 1) := rfl
     unfold Sem.applyBinary
     simp only [hptr_b, Bool.true_or, ↓reduceIte, hptr, hi2, hadv, Option.map_some]
-  have hpc : vcPureCast? pty (.ptr b (Int64.ofInt (off.toInt + 1))) =
-      some (.ptr b (Int64.ofInt (off.toInt + 1))) := by
+  have hpc : vcPureCast? pty (.ptr b (Int64.ofInt (off.toInt + 1)) origin) =
+      some (.ptr b (Int64.ofInt (off.toInt + 1)) origin) := by
     unfold vcPureCast?; rw [hptr]; rfl
-  have hvt : ValScalarTyped pty (.ptr b (Int64.ofInt (off.toInt + 1))) := by
+  have hvt : ValScalarTyped pty (.ptr b (Int64.ofInt (off.toInt + 1)) origin) := by
     unfold ValScalarTyped; rw [hptr]; exact Or.inr ⟨_, _, rfl⟩
   have hrd := hbuf.readVal_memByteAt (tags := prog.tags) hoff hlo hhi hel
   have hnonAgg : isNonAggRvalTy el = true := by simp [isNonAggRvalTy, hel]
@@ -1598,8 +1620,11 @@ theorem ROByteBuf.vcExprR_deref_postInc_var_u8
   subst hoff'
   rw [hptr]
   dsimp only
-  unfold vcReadDerefPlace
-  simp only [hel, hnonAgg, true_and, hrd]
+  have hsz : sizeofTy prog.tags el = 1 := by rw [← sizeofTy_unqual, hel, sizeofTy_int]; decide
+  have hsel : Sem.selectionOrigin prog.tags s.mem .rval false b off el origin none = some origin := by
+    simp only [Sem.selectionOrigin, Bool.false_eq_true, ↓reduceIte, hsz, hbyte, guard_true, bind, Option.bind, CTy.isArray, hel]
+    rfl
+  simp only [vcSelect, hsel, vcReadDerefPlace, vcSelectedValue, CTy.isArray, hel, hnonAgg, hrd, true_and, Bool.false_eq_true, ↓reduceIte]
   exact ⟨⟨blk, hblk⟩, (fun _ hp => by cases hp), hk⟩
 
 /-- Step `buf += k` (`0 ≤ k < 2^31`, `u8` element) on a `ROByteBuf`. -/
@@ -1610,21 +1635,23 @@ theorem ROByteBuf.vcExprDiscard_addEq_var_u8
     {lo hi pos k : Nat}
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hbuf : ROByteBuf s.mem b lo hi)
-    (hx : s.regs.lookup x = some (.ptr b off, pty))
+    {origin : Option PtrOrigin} (hx : s.regs.lookup x = some (.ptr b off origin, pty))
     (hnc : pty.isConst = false)
     (hptr : pty.unqual = .ptr el)
     (hel : el.unqual = .int .u8)
     (hnmv : x ∉ mv)
     (hoff : off.toInt = (pos : Int))
     (hle : pos + k ≤ hi) (hk31 : k < 2 ^ 31)
-    (hk : K { s with regs := s.regs.set x (.ptr b (Int64.ofInt (off.toInt + k))) pty } (x :: mv) mh) :
+    (hk : K { s with regs := s.regs.set x (.ptr b (Int64.ofInt (off.toInt + k)) origin) pty } (x :: mv) mh)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true := by rfl)
+    (hend : PtrOrigin.covers origin (off.toInt + k) 0 = true := by rfl) :
     vcExprDiscard prog cfg contracts baseEnv s mv mh
       (.assign .addEq (.var x) (.lit k .i32 .none .dec none)) K := by
   have hptr_b : pty.isPtr = true := by unfold CTy.isPtr; rw [hptr]
-  have hab : Sem.applyBinary cfg prog.tags s.mem .add (.ptr b off) pty
+  have hab : Sem.applyBinary cfg prog.tags s.mem .add (.ptr b off origin) pty
       (Sem.ofIntCast .i32 k) (.int .i32) =
-      some (.ptr b (Int64.ofInt (off.toInt + k)), pty.unqual) := by
-    have hadv := hbuf.evalPtrAdd_nat (cfg := cfg) (tags := prog.tags) (el := el) (k := k) hoff hle hel
+      some (.ptr b (Int64.ofInt (off.toInt + k)) origin, pty.unqual) := by
+    have hadv := hbuf.evalPtrAdd_nat (cfg := cfg) (tags := prog.tags) (el := el) (k := k) hoff hle hel origin hstart hend
     have hi2 : Sem.valAsInt? (Sem.ofIntCast .i32 (k : Int)) = some (.i32, (k : Int)) := by
       unfold Sem.ofIntCast
       change some (IntKind.i32, (BitVec.ofInt 32 (k : Int)).toInt) = some (IntKind.i32, (k : Int))
@@ -1633,10 +1660,10 @@ theorem ROByteBuf.vcExprDiscard_addEq_var_u8
       exact Int.bmod_eq_of_le (by omega) (by omega)
     unfold Sem.applyBinary
     simp only [hptr_b, Bool.true_or, ↓reduceIte, hptr, hi2, hadv, Option.map_some]
-  have hpc : vcPureCast? pty (.ptr b (Int64.ofInt (off.toInt + k))) =
-      some (.ptr b (Int64.ofInt (off.toInt + k))) := by
+  have hpc : vcPureCast? pty (.ptr b (Int64.ofInt (off.toInt + k)) origin) =
+      some (.ptr b (Int64.ofInt (off.toInt + k)) origin) := by
     unfold vcPureCast?; rw [hptr]; rfl
-  have hvt : ValScalarTyped pty (.ptr b (Int64.ofInt (off.toInt + k))) := by
+  have hvt : ValScalarTyped pty (.ptr b (Int64.ofInt (off.toInt + k)) origin) := by
     unfold ValScalarTyped; rw [hptr]; exact Or.inr ⟨_, _, rfl⟩
   unfold vcExprDiscard
   rw [hx]
