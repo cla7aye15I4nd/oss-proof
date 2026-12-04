@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import Libpsl.Proof.Concurrency.PoolMem
 import Libpsl.Proof.Psl.Sep.QueryApi
 import C99.Threads
@@ -183,49 +184,13 @@ private theorem readBytes_len_lt_limit {m : Mem} {b : BlockId} {off : Int64} {n 
     have hlt := blk.sizeLt
     omega
 
-private theorem nat_eq_of_ofNat64_eq_lt {n1 n2 : Nat}
-    (h1 : n1 < ptrDiffLimit) (h2 : n2 < ptrDiffLimit)
-    (heq : BitVec.ofNat 64 n1 = BitVec.ofNat 64 n2) : n1 = n2 := by
-  have h1' : n1 < 2 ^ 64 := Nat.lt_trans h1 (by decide)
-  have h2' : n2 < 2 ^ 64 := Nat.lt_trans h2 (by decide)
-  have ht := congrArg BitVec.toNat heq
-  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h1', Nat.mod_eq_of_lt h2'] at ht
-  exact ht
-
 private theorem memchrStep_valIn {m : Mem} {b : BlockId} {off : Int64} {c : UInt8} {n : Nat}
     {ret : Val} (h : Libc.memchrStep m b off c n = some ret) :
     ValIn (· < m.nextBlock) ret := by
-  unfold Libc.memchrStep at h
-  cases hb : m.blocks b with
-  | none => rw [hb] at h; cases h
-  | some blk =>
-    rw [hb, opt_bind_some'] at h
-    rw [opt_guard_bind_eq_some'] at h
-    have hblt : b < m.nextBlock := lt_nextBlock_of_some hb
-    have hgo : ∀ k i, k = n - i →
-        Libc.memchrStep.go b off c n blk off.toInt.toNat i = some ret →
-        ValIn (· < m.nextBlock) ret := by
-      intro k
-      induction k with
-      | zero =>
-        intro i hk hg
-        unfold Libc.memchrStep.go at hg
-        have hge : ¬ (i < n) := by omega
-        simp only [hge, ↓reduceDIte, Option.some.injEq] at hg; subst hg; trivial
-      | succ k ih =>
-        intro i hk hg
-        unfold Libc.memchrStep.go at hg
-        have hlt : i < n := by omega
-        simp only [hlt, ↓reduceDIte] at hg
-        cases hbi : blk.bytes (off.toInt.toNat + i) with
-        | byte u =>
-          rw [hbi] at hg
-          by_cases he : (u == c) = true
-          · simp only [he, ↓reduceIte, Option.some.injEq] at hg; subst hg; exact hblt
-          · simp only [he, Bool.false_eq_true, ↓reduceIte] at hg
-            exact ih (i + 1) (by omega) hg
-        | _ => rw [hbi] at hg; cases hg
-    exact hgo n 0 (Nat.sub_zero n).symm h.2
+  obtain ⟨_, hb, _, _, hshape⟩ := C99.Proof.memchrStep_spec h
+  rcases hshape with rfl | ⟨_, _, rfl, _⟩
+  · trivial
+  · exact lt_nextBlock_of_some hb
 
 private theorem writeBytes_live' {m m' : Mem} {b : BlockId} {off : Int64} {bs : List MemByte}
     (hw : m.writeBytes b off bs = some m') : (m.blocks b).isSome = true := by
@@ -287,14 +252,51 @@ private theorem extOk_memcpy_inv {args : List Val} {m m' : Mem} {os os' : OSStat
 
 private theorem extOk_memchr_inv {args : List Val} {m m' : Mem} {os os' : OSState} {rv : Val}
     (h : Libc.ExtOk "memchr" args m os rv m' os') :
-    ∃ b off c n, args = [.ptr b off, .int .i32 c, .int .u64 (BitVec.ofNat 64 n)] ∧
-      m' = m ∧ os' = os ∧ Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n = some rv := by
+    ∃ (b : BlockId) (off : Int64) (origin : Option PtrOrigin) (c : BitVec 32) (n : BitVec 64) (raw : Val),
+      args = [.ptr b off origin, .int .i32 c, .int .u64 n] ∧
+      rv = Libc.memchrResult origin raw ∧ m' = m ∧ os' = os ∧
+      Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) n.toNat = some raw ∧
+      PtrOrigin.covers origin off.toInt (Libc.memchrReadSize off n.toNat raw) = true := by
   generalize hfn : "memchr" = fn at h
   cases h with
-  | memchr_ok b off c n ret _ _ hmc => exact ⟨b, off, c, n, rfl, rfl, rfl, hmc⟩
+  | memchr_ok b off c n raw _ _ hmc origin hbound =>
+    obtain ⟨_, _, _, hn, _⟩ := C99.Proof.memchrStep_spec hmc
+    refine ⟨b, off, origin, c, BitVec.ofNat 64 n, raw, rfl, rfl, rfl, rfl, ?_⟩
+    rw [show (BitVec.ofNat 64 n).toNat = n from Nat.mod_eq_of_lt hn]
+    exact ⟨hmc, hbound⟩
   | lseek_ok _ hls => exfalso; rcases hls with h1 | h1 <;> rw [← hfn] at h1 <;> simp at h1
   | printf_zero _ hpr | printf_ok _ hpr => exfalso; rcases hpr with h1 | h1 <;> rw [← hfn] at h1 <;> simp at h1
   | _ => simp at hfn
+
+private theorem pool_memchr_outcome {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop}
+    {ms mr : Mem} (hsim : PoolMemSim N π hidden ms mr) {args : List Val} {os_s os_r : OSState} {out : ExtOutcome}
+    (hs : ∃ ret m' os', Libc.ExtOk "memchr" args ms os_s ret m' os')
+    (hr : Libc.ExtStep "memchr" (args.map (mapVal π)) mr os_r out) :
+    ∃ ret, out = .ok (mapVal π ret) mr os_r ∧ Libc.ExtOk "memchr" args ms os_s ret ms os_s ∧
+      ValIn (· < ms.nextBlock) ret := by
+  obtain ⟨rv, ms', os', hs⟩ := hs
+  obtain ⟨b, off, origin, c, n, raw, rfl, rfl, rfl, rfl, hmc, hbound⟩ := extOk_memchr_inv hs
+  have hreal := hsim.memchrStep_eq hmc
+  have hsize : Libc.memchrReadSize off n.toNat (mapVal π raw) = Libc.memchrReadSize off n.toNat raw := by
+    cases raw <;> rfl
+  have hmap : mapVal π (Libc.memchrResult origin raw) = Libc.memchrResult origin (mapVal π raw) := by
+    cases origin <;> cases raw <;> rfl
+  have hn : BitVec.ofNat 64 n.toNat = n := BitVec.eq_of_toNat_eq (Nat.mod_eq_of_lt n.isLt)
+  have hok := Libc.ExtOk.memchr_ok (π b) off c n.toNat (mapVal π raw) mr os_r hreal origin (hsize ▸ hbound)
+  rw [hn, ← hmap] at hok
+  cases out with
+  | ub => exact absurd ⟨_, _, _, hok⟩ hr
+  | ok rv_r mr' os_r' =>
+    obtain ⟨br, offr, originr, cr, nr, rawr, he, rfl, rfl, rfl, hreal', _⟩ := extOk_memchr_inv hr
+    simp only [List.map_cons, List.map_nil, mapVal, List.cons.injEq, Val.ptr.injEq, and_true] at he
+    rcases he with ⟨⟨rfl, rfl, rfl⟩, hc, hn⟩
+    cases hc
+    cases hn
+    rw [hreal, Option.some.injEq] at hreal'
+    subst rawr
+    refine ⟨_, by rw [hmap], hs, ?_⟩
+    have hin := memchrStep_valIn hmc
+    cases origin <;> cases raw <;> exact hin
 
 private theorem extOk_free_inv {args : List Val} {m m' : Mem} {os os' : OSState} {rv : Val}
     (h : Libc.ExtOk "free" args m os rv m' os') :
@@ -499,46 +501,9 @@ theorem PoolMemSim.ext_sim {N : Nat} {π : BlockPerm} {hidden0 hidden : BlockId 
   · -- `"memchr"`
     have hex : ∃ rv_s ms' os_s', Libc.ExtOk "memchr" coerced ms os_s rv_s ms' os_s' :=
       Classical.byContradiction fun hne => hPureNoUb hne
-    obtain ⟨rv_s, ms', os_s', hokS⟩ := hex
-    obtain ⟨b, off, c, n, rfl, _, _, hmc⟩ := extOk_memchr_inv hokS
-    have hmcR := hsim.memchrStep_eq hmc
-    have hrealStep := (hCore.memchr _ _ _ _).mp hReal
-    cases out with
-    | ub => exact absurd ⟨_, _, _, .memchr_ok (π b) off c n (mapVal π rv_s) mr os_r hmcR⟩ hrealStep
-    | ok rv_r mr' os_r' =>
-      obtain ⟨br, offr, cr, nr, hargR, hmrEq, hosEq, hmcR'⟩ := extOk_memchr_inv hrealStep
-      subst mr' os_r'
-      simp only [List.map_cons, List.map_nil, mapVal, List.cons.injEq, Val.ptr.injEq, and_true] at hargR
-      obtain ⟨⟨rfl, rfl⟩, hcVal, hbvVal⟩ := hargR
-      have hcEq : cr = c := by injection hcVal with _ h2; exact h2.symm
-      subst cr
-      have hbvEq : BitVec.ofNat 64 nr = BitVec.ofNat 64 n := by
-        injection hbvVal with _ h2; exact h2.symm
-      have hnEq : nr = n := by
-        have hlt1 : nr < ptrDiffLimit := by
-          unfold Libc.memchrStep at hmcR'
-          cases hmb : mr.blocks (π b) with
-          | none => rw [hmb] at hmcR'; cases hmcR'
-          | some blk =>
-            rw [hmb, opt_bind_some'] at hmcR'
-            rw [opt_guard_bind_eq_some'] at hmcR'
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hmcR'
-            have := blk.sizeLt; omega
-        have hlt2 : n < ptrDiffLimit := by
-          unfold Libc.memchrStep at hmc
-          cases hmb : ms.blocks b with
-          | none => rw [hmb] at hmc; cases hmc
-          | some blk =>
-            rw [hmb, opt_bind_some'] at hmc
-            rw [opt_guard_bind_eq_some'] at hmc
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hmc
-            have := blk.sizeLt; omega
-        exact nat_eq_of_ofNat64_eq_lt hlt1 hlt2 hbvEq
-      subst nr
-      rw [hmcR, Option.some.injEq] at hmcR'; subst rv_r
-      exact ⟨_, mr, os_r, rv_s, ms, os_s, π, rfl,
-        hlift (.memchr_ok b off c n rv_s ms os_s hmc), rfl, rfl, memchrStep_valIn hmc,
-        fun _ _ => rfl, Nat.le_refl _, hsim, hnoopEff⟩
+    obtain ⟨rv_s, hout, hok, hin⟩ := pool_memchr_outcome hsim hex ((hCore.memchr _ _ _ _).mp hReal)
+    exact ⟨_, mr, os_r, rv_s, ms, os_s, π, hout, hlift hok, rfl, rfl, hin, fun _ _ => rfl,
+      Nat.le_refl _, hsim, hnoopEff⟩
   · -- `"free"`
     have hex : ∃ rv_s ms' os_s', Libc.ExtOk "free" coerced ms os_s rv_s ms' os_s' :=
       Classical.byContradiction fun hne => hPureNoUb hne

@@ -187,7 +187,7 @@ private theorem readVal_i32_shape {tags : TypeEnv} {m : Mem} {b : BlockId}
 private theorem readVal_ptr_shape {tags : TypeEnv} {m : Mem} {b : BlockId}
     {off : Int64} {v : Val}
     (h : Sem.readVal tags m b off ((CTy.int .u8).ptr) = some v) :
-    v = .null ∨ ∃ pb poff, v = .ptr pb poff := by
+    v = .null ∨ ∃ pb poff origin, v = .ptr pb poff origin := by
   cases hblk : m.blocks b with
   | none => simp [Sem.readVal, CTy.unqual, hblk] at h
   | some blk =>
@@ -209,10 +209,10 @@ private theorem readVal_ptr_shape {tags : TypeEnv} {m : Mem} {b : BlockId}
             have h' : some Val.null = some v := by
               simpa [Sem.readVal, CTy.unqual, hblk, halign, hbytes, hdecode] using h
             exact Or.inl (Option.some.inj h').symm
-          | ptr pb poff =>
-            have h' : some (Val.ptr pb poff) = some v := by
+          | ptr pb poff origin =>
+            have h' : some (Val.ptr pb poff origin) = some v := by
               simpa [Sem.readVal, CTy.unqual, hblk, halign, hbytes, hdecode] using h
-            exact Or.inr ⟨pb, poff, (Option.some.inj h').symm⟩
+            exact Or.inr ⟨pb, poff, origin, (Option.some.inj h').symm⟩
           | fnPtr f =>
             have hn : Sem.readVal tags m b off ((CTy.int .u8).ptr) = none := by
               simp [Sem.readVal, CTy.unqual, hblk, hbytes, hdecode]
@@ -435,6 +435,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
                   exact hDafsaLayout
                 simp only [CTy.decay, CTy.unqual]
                 rw [hDafsaLayoutE]
+                refine ⟨rfl, ?_⟩
                 constructor
                 · simp [CTy.unqual]
                 · constructor
@@ -449,6 +450,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
                           ((CTy.int .u8).ptr) = some dafsa := by
                         simpa using hreadD
                       rw [hreadD']
+                      simp only [CTy.isArray, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
                       cases dafsa with
                       | null =>
                         simp [vcBranch, vcTruthy]
@@ -470,6 +472,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
                                 exact hCountLayout
                               simp only [CTy.decay, CTy.unqual]
                               rw [hCountLayoutE]
+                              refine ⟨rfl, ?_⟩
                               cases hreadN : Sem.readVal prog.tags m cb 24
                                   (.int .i32) with
                               | none =>
@@ -486,7 +489,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
                                     exact ⟨blk, hblk⟩
                                   · constructor
                                     · simp
-                                    · simp [hreadN, vcCast, vcPureCast?, CTy.unqual,
+                                    · simp [hreadN, vcCast, vcPureCast?, CTy.isArray, CTy.unqual,
                                         CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
                                         valIntNum]
                                       all_goals exact FramePreserved.refl m _
@@ -510,7 +513,7 @@ theorem pslSuffixCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {builtinBid 
                             | decide
                       | «int» k v | undef | vaList _ | «void» =>
                         have hshape := readVal_ptr_shape hreadD
-                        rcases hshape with hnull | ⟨db, doff, hptr⟩ <;> simp_all
+                        rcases hshape with hnull | ⟨db, doff, origin, hptr⟩ <;> simp_all
 
 private def countBodyPost (m : Mem) (os : OSState) (_args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -742,6 +745,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
                   exact hDafsaLayout
                 simp only [CTy.decay, CTy.unqual]
                 rw [hDafsaLayoutE]
+                refine ⟨rfl, ?_⟩
                 constructor
                 · simp [CTy.unqual]
                 · constructor
@@ -756,6 +760,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
                           ((CTy.int .u8).ptr) = some dafsa := by
                         simpa using hreadD
                       rw [hreadD']
+                      simp only [CTy.isArray, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
                       cases dafsa with
                       | null =>
                         simp [vcBranch, vcTruthy]
@@ -777,6 +782,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
                                 exact hExceptionLayout
                               simp only [CTy.decay, CTy.unqual]
                               rw [hExceptionLayoutE]
+                              refine ⟨rfl, ?_⟩
                               cases hreadN : Sem.readVal prog.tags m cb 28
                                   (.int .i32) with
                               | none =>
@@ -793,7 +799,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
                                     exact ⟨blk, hblk⟩
                                   · constructor
                                     · simp
-                                    · simp [hreadN, vcCast, vcPureCast?, CTy.unqual,
+                                    · simp [hreadN, vcCast, vcPureCast?, CTy.isArray, CTy.unqual,
                                         CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
                                         valIntNum]
                                       all_goals exact FramePreserved.refl m _
@@ -817,7 +823,7 @@ theorem pslSuffixExceptionCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bu
                             | decide
                       | «int» k v | undef | vaList _ | «void» =>
                         have hshape := readVal_ptr_shape hreadD
-                        rcases hshape with hnull | ⟨db, doff, hptr⟩ <;> simp_all
+                        rcases hshape with hnull | ⟨db, doff, origin, hptr⟩ <;> simp_all
 
 
 /-- The loaded wildcard path reads the initialized context's `nwildcards` field. -/
@@ -883,6 +889,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
                   exact hDafsaLayout
                 simp only [CTy.decay, CTy.unqual]
                 rw [hDafsaLayoutE]
+                refine ⟨rfl, ?_⟩
                 constructor
                 · simp [CTy.unqual]
                 · constructor
@@ -897,6 +904,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
                           ((CTy.int .u8).ptr) = some dafsa := by
                         simpa using hreadD
                       rw [hreadD']
+                      simp only [CTy.isArray, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
                       cases dafsa with
                       | null =>
                         simp [vcBranch, vcTruthy]
@@ -918,6 +926,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
                                 exact hWildcardLayout
                               simp only [CTy.decay, CTy.unqual]
                               rw [hWildcardLayoutE]
+                              refine ⟨rfl, ?_⟩
                               cases hreadN : Sem.readVal prog.tags m cb 32
                                   (.int .i32) with
                               | none =>
@@ -934,7 +943,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
                                     exact ⟨blk, hblk⟩
                                   · constructor
                                     · simp
-                                    · simp [hreadN, vcCast, vcPureCast?, CTy.unqual,
+                                    · simp [hreadN, vcCast, vcPureCast?, CTy.isArray, CTy.unqual,
                                         CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
                                         valIntNum]
                                       all_goals exact FramePreserved.refl m _
@@ -958,7 +967,7 @@ theorem pslSuffixWildcardCount_loaded_vcFn (prog : Prog) {ext : ExtHandler} {bui
                             | decide
                       | «int» k v | undef | vaList _ | «void» =>
                         have hshape := readVal_ptr_shape hreadD
-                        rcases hshape with hnull | ⟨db, doff, hptr⟩ <;> simp_all
+                        rcases hshape with hnull | ⟨db, doff, origin, hptr⟩ <;> simp_all
 
 private theorem pslSuffixExceptionCount_vcFn_of_branches (prog : Prog) {ext : ExtHandler}
     {builtinBid : BlockId} {ty : CTy}

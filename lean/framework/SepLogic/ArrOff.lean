@@ -184,7 +184,7 @@ theorem SafeN.index_frame_mods {n : Nat} {iv : Val} {ity pty el : CTy} {b : Bloc
   refine SafeN.of_exprPure ?_ (hk v (readVal_canon hsk hrd))
   unfold stepExprPure
   simp only [hpty, hidx, hadd,
-    readPlace_scalar hsk (hS.no_conflict_frame hF hmods _ _) hrd, bind, Option.bind]
+    readSelection_scalar hsk (hS.no_conflict_frame hF hmods _ _) hrd, bind, Option.bind]
   rfl
 
 /-- `p + i` for `p` a pointer into an owned array of one-byte integers, or one past it. -/
@@ -236,7 +236,7 @@ theorem SafeN.oarr_index_lval {n : Nat} {ity pty el ael : CTy} {b : BlockId} {kd
   rw [hone, Int.mul_one] at hk
   refine SafeN.of_exprPure ?_ hk
   unfold stepExprPure
-  simp only [hpty, hidx.valAsInt, hadd, readPlace, bind, Option.bind]
+  simp only [hpty, hidx.valAsInt, hadd, bind, Option.bind]
   rfl
 
 end

@@ -67,7 +67,7 @@ theorem WP.member_lval {n : Nat} {b o foff : Nat} {sty fty : CTy} {fld : String}
     (hk : WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty origin) fs) ctx mods)
         env blks m os k) Φ)
-    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by rfl) :
+    (hsel : selectionOrigin prog.tags m .lval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .lval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -91,7 +91,7 @@ theorem WP.member_read_pointsTo {n : Nat} {b o foff : Nat} {q : Frac} {sty fty t
     (hs : PCMSt m (PointsTo prog.tags b (o + foff) q tyA v ∗ R) F)
     (hk : Canon sk v →
       WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -117,7 +117,7 @@ theorem WP.member_read_pointsToRW {n : Nat} {b o foff : Nat} {sty fty tyA : CTy}
     (hs : PCMSt m (PointsToRW prog.tags b (o + foff) tyA v ∗ R) F)
     (hk : Canon sk v →
       WP prog cfg ext n (.running (.expr (.ret (.rval v fty.decay) fs) ctx mods) env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -142,7 +142,7 @@ theorem WP.member_read_array {n : Nat} {b o foff : Nat} {sty fty el : CTy} {len?
     (hk : WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt ((o + foff : Nat) : Int)) origin) fty.decay) fs)
         ctx mods) env blks m os k) Φ)
-    (hsel : selectionOrigin prog.tags m .rval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by rfl) :
+    (hsel : selectionOrigin prog.tags m .rval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -166,8 +166,8 @@ theorem WP.arrow_read_array {n : Nat} {b o foff : Nat} {pty sty fty el : CTy} {l
     (hk : WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt ((o + foff : Nat) : Int)) origin) fty.decay) fs)
         ctx mods) env blks m os k) Φ)
-    (hsel : selectionOrigin prog.tags m .rval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by rfl)
-    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
+    (hsel : selectionOrigin prog.tags m .rval false b (Int64.ofInt ((o + foff : Nat) : Int)) fty parent (some fld) = some origin := by pcm_subobject_bounds)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -276,8 +276,8 @@ theorem WP.arrow_read_bool {n : Nat} {b o foff : Nat} {q : Frac} {pty sty fty : 
     (hv : bv.toNat ≤ 1)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u8 bv) fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl)
-    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -304,8 +304,8 @@ theorem WP.arrow_read_boolRW {n : Nat} {b o foff : Nat} {pty sty fty : CTy}
     (hv : bv.toNat ≤ 1)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u8 bv) fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl)
-    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds)
+    (hstruct : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags sty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.arrowF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -332,7 +332,7 @@ theorem WP.member_read_bool {n : Nat} {b o foff : Nat} {q : Frac} {sty fty : CTy
     (hv : bv.toNat ≤ 1)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u8 bv) fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -358,7 +358,7 @@ theorem WP.member_read_boolRW {n : Nat} {b o foff : Nat} {sty fty : CTy}
     (hv : bv.toNat ≤ 1)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u8 bv) fty.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt ((o + foff : Nat) : Int)).toInt (sizeofTy prog.tags fty) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.lval b (Int64.ofInt (o : Int)) sty parent) (.memberF .rval fld :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -384,7 +384,7 @@ theorem WP.deref_read_bool {n : Nat} {b o : Nat} {q : Frac} {pty el : CTy}
     (hv : bv.toNat ≤ 1)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u8 bv) el.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.derefF .rval :: fs))
         ctx mods) env blks m os k) Φ := by
@@ -406,7 +406,7 @@ theorem WP.deref_read_boolRW {n : Nat} {b o : Nat} {pty el : CTy}
     (hv : bv.toNat ≤ 1)
     (hk : WP prog cfg ext n (.running (.expr (.ret (.rval (.int .u8 bv) el.decay) fs) ctx mods)
       env blks m os k) Φ)
-    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by rfl) :
+    (hcover : PtrOrigin.covers parent (Int64.ofInt (o : Int)).toInt (sizeofTy prog.tags el) = true := by pcm_subobject_bounds) :
     WP prog cfg ext n
       (.running (.expr (.ret (.rval (.ptr b (Int64.ofInt (o : Int)) parent) pty) (.derefF .rval :: fs))
         ctx mods) env blks m os k) Φ := by

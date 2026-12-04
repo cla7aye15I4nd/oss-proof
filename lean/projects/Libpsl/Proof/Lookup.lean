@@ -182,9 +182,9 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : P
         have hL : ({ toBitVec := NL } : UInt64).toNat = NL.toNat := rfl
         have hK : ({ toBitVec := NK } : UInt64).toNat = NK.toNat := rfl
         simpa [vcPre, LookupStringInFixedSet_contract, hL, hK] using valid
-      obtain ⟨_,_,ep,hg⟩ := Region.of_readable readable.1
+      obtain ⟨_, _, _, ep, _, hg⟩ := Region.of_readable readable.1
       cases ep
-      obtain ⟨_,_,ep,hk⟩ := Region.of_readable readable.2
+      obtain ⟨_, _, _, ep, _, hk⟩ := Region.of_readable readable.2
       cases ep
       have transport {b off len} (reg : Region m b off len) : Region m3 b off len :=
         (((reg.of_fresh hnone hagree).of_fresh hfrP hne1).of_fresh hfrO hne2).of_fresh hfrM hne3

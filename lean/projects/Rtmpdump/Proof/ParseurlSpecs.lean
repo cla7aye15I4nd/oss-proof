@@ -1,3 +1,4 @@
+import C99.Proof.LibcRanges
 import Rtmpdump.Safety
 import C99.Proof.CString
 import VCGen.AutoCore
@@ -286,35 +287,12 @@ theorem strlenAt_memchrStep_some {m : Mem} {b : BlockId} {off : Int64} {len : Na
     (hs : m.strlenAt b off = some len) (target : UInt8) :
     ∃ ret, Libc.memchrStep m b off target (len + 1) = some ret := by
   obtain ⟨blk, hb, h0, hlt, hnul, hbef⟩ := strlenAt_full hs
-  have hgo : ∀ k i, len + 1 - i = k → i ≤ len + 1 →
-      ∃ ret, Libc.memchrStep.go b off target (len + 1) blk off.toInt.toNat i = some ret := by
-    intro k
-    induction k with
-    | zero =>
-      intro i hk hle
-      have hi : ¬ (i < len + 1) := by omega
-      exact ⟨.null, by rw [Libc.memchrStep.go]; simp [hi]⟩
-    | succ k' ih =>
-      intro i hk hle
-      have hi : i < len + 1 := by omega
-      have hbyte : ∃ u : UInt8, blk.bytes (off.toInt.toNat + i) = .byte u := by
-        by_cases heq : i = len
-        · subst heq; exact ⟨0, hnul⟩
-        · obtain ⟨u, hu, _⟩ := hbef i (by omega); exact ⟨u, hu⟩
-      obtain ⟨u, hu⟩ := hbyte
-      rw [Libc.memchrStep.go]
-      simp only [hi, ↓reduceDIte, hu]
-      by_cases heq : (u == target) = true
-      · simp only [heq, ↓reduceIte]; exact ⟨_, rfl⟩
-      · have hf : (u == target) = false := Bool.eq_false_iff.mpr heq
-        simp only [hf, Bool.false_eq_true, ↓reduceIte]
-        exact ih (i + 1) (by omega) (by omega)
-  obtain ⟨ret, hret⟩ := hgo (len + 1) 0 (Nat.sub_zero _) (Nat.zero_le _)
-  refine ⟨ret, ?_⟩
-  unfold Libc.memchrStep
-  have hcond : (0 ≤ off.toInt && off.toInt.toNat + (len + 1) ≤ blk.size) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨h0, by omega⟩
-  simp only [hb, hcond, guard_true, bind, Option.bind, hret]
+  apply C99.Proof.memchrStep_eq_some_of_concrete hb (inBounds_iff.mpr ⟨h0, by omega⟩)
+  intro i hi
+  by_cases heq : i = len
+  · subst i; exact ⟨0, hnul⟩
+  · obtain ⟨u, hu, _⟩ := hbef i (by omega)
+    exact ⟨u, hu⟩
 
 /-- If `strchr` searches for a non-NUL byte `target ≠ 0`, any non-null match has index `i < len`. -/
 theorem memchrStep_strchr_nonnul {m : Mem} {b : BlockId} {off : Int64} {len : Nat}
@@ -325,7 +303,7 @@ theorem memchrStep_strchr_nonnul {m : Mem} {b : BlockId} {off : Int64} {len : Na
       ∃ i < len, ret = .ptr b (Int64.ofInt (off.toInt + i)) ∧
         m.strlenAt b (Int64.ofInt (off.toInt + i)) = some (len - i) := by
   obtain ⟨blk, hb, _, _, hnul, _⟩ := strlenAt_full hs
-  obtain ⟨blk', hb', _, _, hres⟩ := memchrStep_spec hr
+  obtain ⟨blk', hb', _, _, hres⟩ := C99.Proof.memchrStep_spec hr
   rw [hb] at hb'; cases hb'
   rcases hres with rfl | ⟨i, hilt, rfl, hbyte⟩
   · exact .inl rfl
@@ -452,7 +430,7 @@ theorem strlenAt_ne_none_and_readable {m : Mem} {b : BlockId} {blk : Block} {k :
     rw [hcond]
     simp only [↓reduceIte, Int.toNat_zero]
     exact hn
-  refine ⟨by rw [hstr]; simp, b, 0, blk, rfl, hb, inBounds_iff.mpr ⟨by simp [h0], by simp [h0]; omega⟩, ?_⟩
+  refine ⟨by rw [hstr]; simp, b, 0, blk, none, rfl, hb, inBounds_iff.mpr ⟨by simp [h0], by simp [h0]; omega⟩, rfl, ?_⟩
   intro i hi
   simp only [h0, Int.toNat_zero, Nat.zero_add]
   by_cases heq : i = k
@@ -1095,7 +1073,7 @@ def sscanfHexSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       rcases hpre with ⟨bstr, bf, bc, os_, of_, oc, len, rfl, hs, hf, hc⟩
       obtain ⟨_, hbs, _, _, _⟩ := strlenAt_spec hs
       obtain ⟨_, hbf, _, _⟩ := readBytes_spec hf
-      obtain ⟨bc', oc', blkC, hptr, hbc, hp, hin, hal⟩ := hc
+      obtain ⟨bc', oc', blkC, origin, hptr, hbc, hp, hin, _, hal⟩ := hc
       injection hptr with h1 h2; subst bc' oc'
       have hns : bstr ∉ bs := fun hm => by rw [habs bstr hm] at hbs; cases hbs
       have hnf : bf ∉ bs := fun hm => by rw [habs bf hm] at hbf; cases hbf
@@ -1103,14 +1081,14 @@ def sscanfHexSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       exact ⟨bstr, bf, bc, os_, of_, oc, len, rfl,
         by rwa [strlenAt_of_blocks_eq (hagree bstr hns)],
         by rwa [readBytes_of_blocks_eq (hagree bf hnf)],
-        bc, oc, blkC, rfl, (hagree bc hnc).trans hbc, hp, hin, hal⟩)
+        bc, oc, blkC, none, rfl, (hagree bc hnc).trans hbc, hp, hin, rfl, hal⟩)
     (fun {_ m m' _ _ _ _} bs _ habs hagree _ _
         ⟨_, _, bc0, _, _, oc0, _, hargs0, _, _, hc0⟩
         ⟨_, hle, bstr, bf, bc, os_, of_, oc, hargs, hcases⟩ => by
       have heq := hargs0.symm.trans hargs
       injection heq with _ h1; injection h1 with _ h2; injection h2 with h3
       injection h3 with hbc _; subst bc0 oc0
-      obtain ⟨bc', oc', blkC, hptr, hbc0, _, _, _⟩ := hc0
+      obtain ⟨bc', oc', blkC, _, hptr, hbc0, _, _, _, _⟩ := hc0
       injection hptr with h1 _; subst bc'
       have hnc : bc ∉ bs := fun hm => by rw [habs bc hm] at hbc0; cases hbc0
       rcases hcases with ⟨_, _, _, hmem⟩ | ⟨_, hne, _, hwr⟩
@@ -1130,7 +1108,7 @@ def sscanfHexSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       have heq := hargs0.symm.trans hargs
       injection heq with _ h1; injection h1 with _ h2; injection h2 with h3
       injection h3 with hbc _; subst bc0 oc0
-      obtain ⟨bc', oc', blkC, hptr, hbc0, _, _, _⟩ := hc0
+      obtain ⟨bc', oc', blkC, _, hptr, hbc0, _, _, _, _⟩ := hc0
       injection hptr with h1 _; subst bc'
       have hnc : bc ∉ bs := fun hm => by rw [habs bc hm] at hbc0; cases hbc0
       refine ⟨hos, by rw [dropBlks_nextBlock]; exact Nat.le_trans hnb hle,
@@ -1214,15 +1192,28 @@ structure AValLayout (tags : TypeEnv) : Prop where
   valField : fieldLayout? tags (.structTy "AVal") "av_val" = some (0, .ptr (.int .i8))
   lenField : fieldLayout? tags (.structTy "AVal") "av_len" = some (8, .int .i32)
 
+private theorem aval_read_scalar {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {field : String} {offset : Nat} {ty : CTy}
+    (hl : fieldLayout? tags (.structTy "AVal") field = some (offset, ty))
+    (ht : ty = .ptr (.int .i8) ∨ ty = .int .i32) :
+    readField? tags m (.ptr b off) "AVal" field =
+      Sem.readVal tags m b (Int64.ofInt (off.toInt + offset)) ty := by
+  rcases ht with rfl | rfl <;>
+    simp only [readField?, PtrOrigin.covers, Option.all_none, guard_true, hl, bind, Option.bind] <;>
+    rw [readSelection_scalar_root rfl] <;>
+    simp only [Sem.readPlace, CTy.unqual, ModSet.conflicts, List.any_nil, Bool.not_false, guard_true,
+      bind, Option.bind] <;>
+    cases Sem.readVal tags m b (Int64.ofInt (off.toInt + offset)) _ <;> rfl
+
 /-- `TypedCell` is preserved whenever its block metadata (`size`, `align`, `perm`, `kind`, `baseAddr`) is unchanged. -/
 theorem typedCell_of_block_meta {tags : TypeEnv} {m m' : Mem} {p : Val} {ty : CTy}
     (hc : TypedCell tags m p ty)
     (hmeta : ∀ b blk, m.blocks b = some blk →
       ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk') :
     TypedCell tags m' p ty := by
-  obtain ⟨b, off, blk, rfl, hb, hp, hin, hal⟩ := hc
+  obtain ⟨b, off, blk, origin, rfl, hb, hp, hin, hcover, hal⟩ := hc
   obtain ⟨blk', hb', hsz, _, hp_eq, _, hba⟩ := hmeta b blk hb
-  refine ⟨b, off, blk', rfl, hb', hp_eq ▸ hp, ?_, ?_⟩
+  refine ⟨b, off, blk', origin, rfl, hb', hp_eq ▸ hp, ?_, hcover, ?_⟩
   · rw [inBounds_iff] at hin ⊢
     rw [hsz]; exact hin
   · unfold Mem.isAligned at hal ⊢
@@ -1232,9 +1223,9 @@ theorem typedCell_of_blocks_eq {tags : TypeEnv} {m m' : Mem} {p : Val} {ty : CTy
     (hc : TypedCell tags m p ty)
     (heq : ∀ b, m.blocks b ≠ none → m'.blocks b = m.blocks b) :
     TypedCell tags m' p ty := by
-  obtain ⟨b, off, blk, rfl, hb, hp, hin, hal⟩ := hc
+  obtain ⟨b, off, blk, origin, rfl, hb, hp, hin, hcover, hal⟩ := hc
   have hb' : m'.blocks b = some blk := (heq b (by rw [hb]; simp)).trans hb
-  exact ⟨b, off, blk, rfl, hb', hp, hin, hal⟩
+  exact ⟨b, off, blk, origin, rfl, hb', hp, hin, hcover, hal⟩
 
 theorem typedCell_of_writeBytes {tags : TypeEnv} {m m' : Mem} {p : Val} {ty : CTy}
     {bw : BlockId} {ow : Int64} {bs : List MemByte}
@@ -1333,7 +1324,7 @@ theorem writeAVal_val {tags : TypeEnv} (hl : AValLayout tags) {m : Mem} {bo : Bl
       readField? tags m' (.ptr bo oo) "AVal" "av_len" =
         readField? tags m (.ptr bo oo) "AVal" "av_len" ∧
       TypedCell tags m' (.ptr bo oo) (.structTy "AVal") := by
-  obtain ⟨bo', oo', blk, hptr, hb, hp, hin, hal⟩ := hc
+  obtain ⟨bo', oo', blk, _, hptr, hb, hp, hin, _, hal⟩ := hc
   injection hptr with h1 h2; subst bo' oo'
   rw [hl.align] at hal
   rw [hl.size] at hin
@@ -1357,17 +1348,17 @@ theorem writeAVal_val {tags : TypeEnv} (hl : AValLayout tags) {m : Mem} {bo : Bl
     have hwv : Sem.writeVal m bo oo (.ptr (.int .i8)) .null = some m' := by
       unfold Sem.writeVal; simp [CTy.isConst, CTy.unqual, hb, hal, hwb]
     have hrv : readField? tags m' (.ptr bo oo) "AVal" "av_val" = some .null := by
-      unfold readField?; simp only [hl.valField, bind, Option.bind]
+      simp only [aval_read_scalar hl.valField (.inl rfl)]
       have ho0 : Int64.ofInt (oo.toInt + (0 : Nat)) = oo := by
         rw [Int.ofNat_zero, Int.add_zero, int64_ofInt_toInt_self]
       rw [ho0]; unfold Sem.readVal
       simp [CTy.unqual, hb', hal', hrd, decodePtr_encodeNull]
     have hrl : readField? tags m' (.ptr bo oo) "AVal" "av_len" =
         readField? tags m (.ptr bo oo) "AVal" "av_len" := by
-      unfold readField?; simp only [hl.lenField, bind, Option.bind]
+      simp only [aval_read_scalar hl.lenField (.inr rfl)]
       exact readVal_preserve_writeBytes_disjoint_int hwb hdis_len
     exact ⟨Mem.encodeNull, m', rfl, hwb, hwv, hrv, hrl,
-      (typedCell_of_writeBytes ⟨bo, oo, blk, rfl, hb, hp, by rw [hl.size]; exact hin,
+      (typedCell_of_writeBytes ⟨bo, oo, blk, none, rfl, hb, hp, by rw [hl.size]; exact hin, rfl,
         by rw [hl.align]; exact hal⟩ hwb)⟩
   · have hin_bs : Mem.inBounds blk oo (Mem.encodePtr pb po).length = true := by simpa using hin8
     obtain ⟨m', hwb⟩ := writeBytes_eq_some hb hp hin_bs
@@ -1380,17 +1371,17 @@ theorem writeAVal_val {tags : TypeEnv} (hl : AValLayout tags) {m : Mem} {bo : Bl
     have hwv : Sem.writeVal m bo oo (.ptr (.int .i8)) (.ptr pb po) = some m' := by
       unfold Sem.writeVal; simp [CTy.isConst, CTy.unqual, hb, hal, hwb]
     have hrv : readField? tags m' (.ptr bo oo) "AVal" "av_val" = some (.ptr pb po) := by
-      unfold readField?; simp only [hl.valField, bind, Option.bind]
+      simp only [aval_read_scalar hl.valField (.inl rfl)]
       have ho0 : Int64.ofInt (oo.toInt + (0 : Nat)) = oo := by
         rw [Int.ofNat_zero, Int.add_zero, int64_ofInt_toInt_self]
       rw [ho0]; unfold Sem.readVal
       simp [CTy.unqual, hb', hal', hrd, decodePtr_encodePtr]
     have hrl : readField? tags m' (.ptr bo oo) "AVal" "av_len" =
         readField? tags m (.ptr bo oo) "AVal" "av_len" := by
-      unfold readField?; simp only [hl.lenField, bind, Option.bind]
+      simp only [aval_read_scalar hl.lenField (.inr rfl)]
       exact readVal_preserve_writeBytes_disjoint_int hwb hdis_len
     exact ⟨Mem.encodePtr pb po, m', encodePtr_length pb po, hwb, hwv, hrv, hrl,
-      (typedCell_of_writeBytes ⟨bo, oo, blk, rfl, hb, hp, by rw [hl.size]; exact hin,
+      (typedCell_of_writeBytes ⟨bo, oo, blk, none, rfl, hb, hp, by rw [hl.size]; exact hin, rfl,
         by rw [hl.align]; exact hal⟩ hwb)⟩
 
 /-- Writing `AVal.av_len` (at offset `oo + 8`, 4 bytes) on a valid `TypedCell` succeeds,
@@ -1405,7 +1396,7 @@ theorem writeAVal_len {tags : TypeEnv} (hl : AValLayout tags) {m : Mem} {bo : Bl
         readField? tags m (.ptr bo oo) "AVal" "av_val" ∧
       TypedCell tags m' (.ptr bo oo) (.structTy "AVal") := by
   intro off8
-  obtain ⟨bo', oo', blk, hptr, hb, hp, hin, hal⟩ := hc
+  obtain ⟨bo', oo', blk, _, hptr, hb, hp, hin, _, hal⟩ := hc
   injection hptr with h1 h2; subst bo' oo'
   rw [hl.align] at hal
   rw [hl.size] at hin
@@ -1442,7 +1433,7 @@ theorem writeAVal_len {tags : TypeEnv} (hl : AValLayout tags) {m : Mem} {bo : Bl
     have h1 := readBytes_writeBytes_same hb hwb
     rwa [encodeInt_length .i32 v] at h1
   have hrl : readField? tags m' (.ptr bo oo) "AVal" "av_len" = some (.int .i32 v) := by
-    unfold readField?; simp only [hl.lenField, bind, Option.bind]
+    simp only [aval_read_scalar hl.lenField (.inr rfl)]
     unfold Sem.readVal
     have h4 : IntKind.i32.bytes = 4 := rfl
     simp only [CTy.unqual, CTy.intKind?, hb', bind, Option.bind, pure, Pure.pure]
@@ -1455,14 +1446,14 @@ theorem writeAVal_len {tags : TypeEnv} (hl : AValLayout tags) {m : Mem} {bo : Bl
     rw [ho8_i]; exact .inr (.inr (by omega))
   have hrv : readField? tags m' (.ptr bo oo) "AVal" "av_val" =
       readField? tags m (.ptr bo oo) "AVal" "av_val" := by
-    unfold readField?; simp only [hl.valField, bind, Option.bind]
+    simp only [aval_read_scalar hl.valField (.inl rfl)]
     have ho0 : Int64.ofInt (oo.toInt + (0 : Nat)) = oo := by
       rw [Int.ofNat_zero, Int.add_zero, int64_ofInt_toInt_self]
     rw [ho0]
     exact readVal_preserve_writeBytes_disjoint_ptr hwb (by
       rw [encodeInt_length .i32 v]; exact hdis_val)
   exact ⟨Mem.encodeInt .i32 v, m', encodeInt_length .i32 v, hwb, hwv, hrl, hrv,
-    (typedCell_of_writeBytes ⟨bo, oo, blk, rfl, hb, hp, by rw [hl.size]; exact hin,
+    (typedCell_of_writeBytes ⟨bo, oo, blk, none, rfl, hb, hp, by rw [hl.size]; exact hin, rfl,
       by rw [hl.align]; exact hal⟩ hwb)⟩
 
 /-- Writing a 32-bit integer (`i32` or `u32`) to a valid `TypedCell` succeeds and updates it. -/
@@ -1473,7 +1464,7 @@ theorem writeCell_int32 {tags : TypeEnv} {k : IntKind} (hk : k = .i32 ∨ k = .u
       Sem.writeVal m b off (.int k) (.int k v) = some m' ∧
       Sem.readVal tags m' b off (.int k) = some (.int k v) ∧
       TypedCell tags m' (.ptr b off) (.int k) := by
-  obtain ⟨b', off', blk, hptr, hb, hp, hin, hal⟩ := hc
+  obtain ⟨b', off', blk, _, hptr, hb, hp, hin, _, hal⟩ := hc
   injection hptr with h1 h2; subst b' off'
   have hsz4 : sizeofTy tags (.int k) = 4 := by
     rw [sizeofTy_int]; rcases hk with rfl | rfl <;> rfl
@@ -1512,7 +1503,7 @@ theorem writeCell_int32 {tags : TypeEnv} {k : IntKind} (hk : k = .i32 ∨ k = .u
     simp only [CTy.unqual, CTy.intKind?, hal'_k, guard_true, hb', hrd,
       decodeInt_encodeInt k v, bind, Option.bind, pure, Pure.pure]
   exact ⟨Mem.encodeInt k v, m', by rw [encodeInt_length, hk_bytes], hwb, hwv, hrv,
-    typedCell_of_writeBytes ⟨b, off, blk, rfl, hb, hp, by rw [hsz4]; exact hin,
+    typedCell_of_writeBytes ⟨b, off, blk, none, rfl, hb, hp, by rw [hsz4]; exact hin, rfl,
       by rw [hal4]; exact hal⟩ hwb⟩
 
 /-! ## 5. `char *` / `const char *` Pointer Arithmetic, Difference, Comparison, and Byte Writes -/
@@ -1530,7 +1521,7 @@ theorem evalPtrAdd_i8 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : Bloc
     simp only [Bool.and_eq_true, beq_iff_eq] at h0
     rw [h0.1, Int.add_zero, int64_ofInt_toInt_self]
   · simp only [h0, Bool.false_eq_true, ↓reduceIte, hb, hsz, Int.mul_one, bind, Option.bind]
-    simp only [hlo, hhi, decide_true, Bool.and_self, guard, ↓reduceIte, pure, Pure.pure]
+    simp [hlo, hhi, PtrOrigin.covers, guard]
 
 /-- In-bounds `char *` / `const char *` pointer subtraction within the same block. -/
 theorem evalPtrDiff_i8 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : BlockId}
@@ -1546,7 +1537,7 @@ theorem evalPtrDiff_i8 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : Blo
   have hblt : (blk.size : Int) < 2 ^ 63 := by have := blk.sizeLt; omega
   have hmax : max (1 : Int) (1 : Int) = 1 := rfl
   unfold Sem.evalPtrDiff
-  simp only [hb, beq_self_eq_true, hsz, hmax, bind, Option.bind]
+  simp only [hb, beq_self_eq_true, PtrOrigin.covers, Bool.and_self, hsz, hmax, bind, Option.bind]
   have hok : (decide (0 ≤ o1.toInt) && decide (o1.toInt ≤ ↑blk.size) &&
       decide (0 ≤ o2.toInt) && decide (o2.toInt ≤ ↑blk.size)) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]

@@ -4021,7 +4021,9 @@ theorem PoolMemSim.memchrStep_eq {N : Nat} {π : BlockPerm} {hidden : BlockId �
     rw [hrb, opt_bind_some]
     rw [opt_bind_some] at h
     rw [opt_guard_bind_eq_some] at h; obtain ⟨hg, h⟩ := h
-    have hg' : (0 ≤ off.toInt && off.toInt.toNat + n ≤ rblk.size) = true := by rw [hrel.size_eq]; exact hg
+    have hg' : (n < 2 ^ 64 && 0 ≤ off.toInt && off.toInt.toNat ≤ rblk.size) = true := by
+      rw [hrel.size_eq]; exact hg
+    dsimp only
     rw [opt_guard_true hg', opt_bind_some]
     have hgo : ∀ k i, k = n - i →
         Libc.memchrStep.go b off c n sblk off.toInt.toNat i = some ret →
@@ -4039,15 +4041,20 @@ theorem PoolMemSim.memchrStep_eq {N : Nat} {π : BlockPerm} {hidden : BlockId �
         unfold Libc.memchrStep.go at hg0 ⊢
         have hlt : i < n := by omega
         simp only [hlt, ↓reduceDIte] at hg0 ⊢
-        cases hbi : sblk.bytes (off.toInt.toNat + i) with
-        | byte u =>
-          have hri : rblk.bytes (off.toInt.toNat + i) = .byte u := byteRefines_byte (hbi ▸ hrel.bytes_ref _)
-          rw [hbi] at hg0; rw [hri]
-          by_cases hu : (u == c) = true
-          · simp only [hu, ↓reduceIte, Option.some.injEq] at hg0 ⊢; subst hg0; rfl
-          · simp only [hu, Bool.false_eq_true, ↓reduceIte] at hg0 ⊢
-            exact ih (i + 1) (by omega) hg0
-        | _ => rw [hbi] at hg0; cases hg0
+        rw [hrel.size_eq]
+        by_cases hread : off.toInt.toNat + i < sblk.size
+        · rw [ite_eq_left hread] at hg0 ⊢
+          cases hbi : sblk.bytes (off.toInt.toNat + i) with
+          | byte u =>
+            have hri : rblk.bytes (off.toInt.toNat + i) = .byte u := byteRefines_byte (hbi ▸ hrel.bytes_ref _)
+            rw [hbi] at hg0; rw [hri]
+            by_cases hu : (u == c) = true
+            · simp only [hu, ↓reduceIte, Option.some.injEq] at hg0 ⊢; subst hg0; rfl
+            · simp only [hu, Bool.false_eq_true, ↓reduceIte] at hg0 ⊢
+              exact ih (i + 1) (by omega) hg0
+          | _ => rw [hbi] at hg0; cases hg0
+        · rw [ite_eq_right hread] at hg0
+          cases hg0
     exact hgo (n - 0) 0 rfl h
 
 theorem PoolMemSim.cString_of_sim {N : Nat} {π : BlockPerm} {hidden : BlockId → Prop} {ms mr : Mem}

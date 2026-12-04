@@ -85,11 +85,11 @@ theorem int64_ofInt_toInt_self (off : Int64) : Int64.ofInt off.toInt = off :=
   Int64.ofInt_toInt off
 
 /-- Convert `C99.Spec.CString` into `C99.Logic.FStr` when the string's block lies in `F`. -/
-theorem fstr_of_cString {m : Mem} {F : PMem} {b : BlockId} {blk : Block} {off : Int64}
+theorem fstr_of_cString {m : Mem} {F : PMem} {b : BlockId} {blk : Block} {off : Int64} {origin : Option PtrOrigin}
     (hb : m.blocks b = some blk) (hF : F b = some blk)
-    (hcs : C99.Spec.CString m (.ptr b off)) :
+    (hcs : C99.Spec.CString m (.ptr b off origin)) :
     ∃ n, FStr F b off.toInt n ∧ Int64.ofInt off.toInt = off := by
-  obtain ⟨b', off', n, hptr, hlen⟩ := hcs
+  obtain ⟨b', off', n, _, hptr, hlen, _⟩ := hcs
   cases hptr
   obtain ⟨h0, hsb⟩ := strBlk_of_strlenAt hb hlen
   exact ⟨n, ⟨h0, blk, hF, hsb⟩, int64_ofInt_toInt_self off⟩
@@ -110,7 +110,7 @@ theorem cString_of_fstr {m : Mem} {h F : PMem} {b : BlockId} {o : Int} {n : Nat}
     (hH : Holds m h F) (hf : FStr F b o n) :
     C99.Spec.CString m (.ptr b (Int64.ofInt o)) := by
   obtain ⟨h0, blk, hF, hsb⟩ := hf
-  exact ⟨b, Int64.ofInt o, n, rfl, strlenAt_of_block (hH.2 b blk (.inr hF)) h0 hsb⟩
+  exact ⟨b, Int64.ofInt o, n, none, rfl, strlenAt_of_block (hH.2 b blk (.inr hF)) h0 hsb, rfl⟩
 
 /-- Single pure `BodyValid` proof (polymorphic over `ext`) lifts directly to `ApiCallSafeAt`. -/
 theorem apiCallSafe_of_pure_body
