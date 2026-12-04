@@ -18,6 +18,17 @@ private theorem psl_builtin_global_name :
   simp only [progOfTUs, allFiles_noFunctionAliases]
   decide
 
+/-- Function and prototype lookups use the verified empty scope table of the libpsl archive. -/
+theorem initialized_program_tables {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {env : Env} {m : Mem} {os : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, env, m, os)) :
+    p.tags = (progOfTUs Libpsl.allFiles).tags ∧
+    p.fns = (progOfScopedTUs Libpsl.allFiles none).fns ∧
+    p.fnProtos = (progOfScopedTUs Libpsl.allFiles none).fnProtos ∧ p.globalEnv = env := by
+  obtain ⟨htags, hfns, hprotos, henv⟩ := VCGen.Call.initProg_progOfTUs init
+  rw [progOfTUs, allFiles_noFunctionAliases] at hfns hprotos
+  exact ⟨htags, hfns, hprotos, henv⟩
+
 /-- The linked archive has no synthetic function-pointer bindings, for any global type. -/
 theorem initialized_bindingFn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
     {p : Prog} {env : Env} {m : Mem} {os : OSState}

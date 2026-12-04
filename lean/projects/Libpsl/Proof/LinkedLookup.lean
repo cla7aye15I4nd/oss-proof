@@ -95,6 +95,33 @@ theorem linked_globalEntries :
     (globalEntries Libpsl.Psl.pslTU ++ [])) = _
   rw [libcABI_globalEntries, List.nil_append, lookupTU_globalEntries, List.append_nil]
 
+theorem linked_globalNames :
+    (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) =
+      ["multibyte_length_table", "kDafsa", "_psl_file_time", "_psl_nsuffixes",
+       "_psl_nexceptions", "_psl_nwildcards", "_psl_sha1_checksum", "_psl_filename",
+       "builtin_psl", "_psl_dist_filename", "maxint"] := by
+  rw [Libpsl.Proof.linked_globalEntries, List.map_append, Libpsl.Proof.psl_globalNames]
+  rfl
+
+theorem initialized_lookup_absent {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    {name : String}
+    (hne : name ≠ "errno")
+    (hnot : name ∉ ["multibyte_length_table", "kDafsa", "_psl_file_time", "_psl_nsuffixes",
+       "_psl_nexceptions", "_psl_nwildcards", "_psl_sha1_checksum", "_psl_filename",
+       "builtin_psl", "_psl_dist_filename", "maxint"]) :
+    gEnv.lookup name = none := by
+  rw [← (initialized_program_tables init).2.2.2]
+  apply C99.Proof.initProg_globalEnv_lookup_none init hne
+  apply List.all_eq_true.mpr
+  intro item hi
+  apply bne_iff_ne.mpr
+  intro heq
+  apply hnot
+  rw [← linked_globalNames]
+  exact List.mem_map.mpr ⟨item, hi, heq⟩
+
 theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =

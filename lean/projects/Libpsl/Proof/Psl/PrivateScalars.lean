@@ -164,7 +164,8 @@ private theorem init_private_scalar {gb sb lb : Nat → UInt64} {eb : UInt64}
       split at hgo
       · exact ih (fun x hx => hsub x (.tail _ hx)) heM hin hgo
       · simp only [bind, Option.bind] at hgo
-        cases ha : allocVarInit (progOfTUs Libpsl.allFiles) e mem gb lb idx ns d with
+        cases ha : allocVarInit (progOfTUs Libpsl.allFiles)
+            ((progOfTUs Libpsl.allFiles).globalFnScope d.name ++ e) mem gb lb idx ns d with
         | none => simp [ha] at hgo
         | some res =>
           rcases res with ⟨newBid, newTy, mNext, nsNext⟩
@@ -398,10 +399,10 @@ theorem psl_builtin_file_time_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
       some (b, timeTy) := by simpa [hstat] using hlk
   have hprog := VCGen.Call.initProg_progOfTUs init
   have hfn : prog.fns "psl_builtin_file_time" = some pslTU_fn_psl_builtin_file_time := by
-    rw [hprog.2.1]; rfl
+    rw [hprog.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]; rfl
   have hproto : prog.fnProtos "psl_builtin_file_time" =
       some (fileTimeSpec.retTy, fileTimeSpec.paramTys, fileTimeSpec.variadic) := by
-    rw [hprog.2.2.1]; rfl
+    rw [hprog.2.2.1, C99.Sem.progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]; rfl
   let G : PMem := PMem.single b blk
   have hGval : FVal prog.tags G b timeTy (.int .i64 (BitVec.ofInt 64 1784989194)) :=
     fval_of_readVal (by simp [G]) hblk0 hrd0

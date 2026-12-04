@@ -1215,8 +1215,9 @@ theorem psl_str_to_utf8lower_body {prog : Prog} {ext : ExtHandler} {G : PMem} {e
 private theorem utf8Lower_not_defined {f : String} (hf : f ∈ ["strlen", "malloc", "strcpy"]) :
     (progOfTUs Libpsl.allFiles).fns f = none := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rw [progOfTUs, Libpsl.Proof.allFiles_noFunctionAliases]
   rcases hf with rfl | rfl | rfl <;>
-  simp [progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
+  simp [progOfScopedTUs, Libpsl.allFiles, Libpsl.lookupFiles,
     Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
     pslTU_fn_vector_alloc, pslTU_fn_vector_free, pslTU_fn_vector_get, pslTU_fn_vector_find,
     pslTU_fn_vector_add, pslTU_fn_vector_sort, pslTU_fn_suffix_compare,
@@ -1294,7 +1295,8 @@ private theorem utf8Lower_not_in_globalEnv {gb sb lb : Nat → UInt64} {eb : UIn
       split at hgo
       · exact ih hnm.2 hnone hgo
       · simp only [bind, Option.bind] at hgo
-        cases ha : allocVarInit (progOfTUs Libpsl.allFiles) e mem gb lb idx ns d with
+        cases ha : allocVarInit (progOfTUs Libpsl.allFiles)
+            ((progOfTUs Libpsl.allFiles).globalFnScope d.name ++ e) mem gb lb idx ns d with
         | none => simp [ha] at hgo
         | some res =>
           rcases res with ⟨bid, ty, mNext, nsNext⟩
@@ -1367,7 +1369,8 @@ private theorem init_ro_block_gt_errno {gb sb lb : Nat → UInt64} {eb : UInt64}
         split at hgo
         · exact ih hblk hgo
         · simp only [bind, Option.bind] at hgo
-          cases ha : allocVarInit (progOfTUs Libpsl.allFiles) e mem gb lb idx ns d with
+          cases ha : allocVarInit (progOfTUs Libpsl.allFiles)
+              ((progOfTUs Libpsl.allFiles).globalFnScope d.name ++ e) mem gb lb idx ns d with
           | none => simp [ha] at hgo
           | some res =>
               rcases res with ⟨bid, ty, mNext, nsNext⟩
@@ -1410,30 +1413,36 @@ private theorem utf8Lower_tableValid {gb sb lb : Nat → UInt64} {eb : UInt64}
   have hp := VCGen.Call.initProg_progOfTUs init
   have hstSD := Libpsl.Proof.initialized_static_env_empty (name := "psl_strdup") init
   have hstUL := Libpsl.Proof.initialized_static_env_empty (name := "psl_str_to_utf8lower") init
-  have hnfStrlen : prog.fns "strlen" = none := hp.2.1 ▸ utf8Lower_not_defined (by simp)
-  have hnfMalloc : prog.fns "malloc" = none := hp.2.1 ▸ utf8Lower_not_defined (by simp)
-  have hnfStrcpy : prog.fns "strcpy" = none := hp.2.1 ▸ utf8Lower_not_defined (by simp)
+  have hnfStrlen : prog.fns "strlen" = none := by
+    rw [hp.2.1]
+    exact utf8Lower_not_defined (f := "strlen") (by simp)
+  have hnfMalloc : prog.fns "malloc" = none := by
+    rw [hp.2.1]
+    exact utf8Lower_not_defined (f := "malloc") (by simp)
+  have hnfStrcpy : prog.fns "strcpy" = none := by
+    rw [hp.2.1]
+    exact utf8Lower_not_defined (f := "strcpy") (by simp)
   have hfAscii : prog.fns "str_is_ascii" = some pslTU_fn_str_is_ascii := by
-    rw [hp.2.1]; rfl
+    rw [hp.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hfStrdup : prog.fns "psl_strdup" = some pslTU_fn_psl_strdup := by
-    rw [hp.2.1]; rfl
+    rw [hp.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hfUtf8 : prog.fns "psl_str_to_utf8lower" = some pslTU_fn_psl_str_to_utf8lower := by
-    rw [hp.2.1]; rfl
+    rw [hp.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hpStrlen : prog.fnProtos "strlen" =
-      some (strlenSpec.retTy, strlenSpec.paramTys, strlenSpec.variadic) := by rw [hp.2.2.1]; rfl
+      some (strlenSpec.retTy, strlenSpec.paramTys, strlenSpec.variadic) := by rw [hp.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hpMalloc : prog.fnProtos "malloc" =
       some ((mallocSpecE view.errnoBlock).retTy, (mallocSpecE view.errnoBlock).paramTys,
-        (mallocSpecE view.errnoBlock).variadic) := by rw [hp.2.2.1]; rfl
+        (mallocSpecE view.errnoBlock).variadic) := by rw [hp.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hpStrcpy : prog.fnProtos "strcpy" =
       some ((strcpySpec prog.tags).retTy, (strcpySpec prog.tags).paramTys,
-        (strcpySpec prog.tags).variadic) := by rw [hp.2.2.1]; rfl
+        (strcpySpec prog.tags).variadic) := by rw [hp.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hpAscii : prog.fnProtos "str_is_ascii" =
       some (Libpsl.Proof.strIsAsciiSpec.retTy, Libpsl.Proof.strIsAsciiSpec.paramTys,
-        Libpsl.Proof.strIsAsciiSpec.variadic) := by rw [hp.2.2.1]; rfl
+        Libpsl.Proof.strIsAsciiSpec.variadic) := by rw [hp.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hpStrdup : prog.fnProtos "psl_strdup" =
       some ((strdupSpecE view.errnoBlock prog.tags).retTy,
         (strdupSpecE view.errnoBlock prog.tags).paramTys,
-        (strdupSpecE view.errnoBlock prog.tags).variadic) := by rw [hp.2.2.1]; rfl
+        (strdupSpecE view.errnoBlock prog.tags).variadic) := by rw [hp.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   obtain ⟨heStrlen, heMalloc, heStrcpy, heAscii, heStrdup, heSucc, heInv, heNomem⟩ := utf8Lower_enums
   rw [← hp.1] at heStrlen heMalloc heStrcpy heAscii heStrdup heSucc heInv heNomem
   have huSD_strlen : (prog.fnStatics "psl_strdup" ++ prog.globalEnv).lookup "strlen" = none := by
@@ -1557,7 +1566,7 @@ theorem psl_str_to_utf8lower_safe_with_restrict {gb sb lb : Nat → UInt64} {eb 
       some ((utf8LowerSpec view.errnoBlock prog.tags).retTy,
         (utf8LowerSpec view.errnoBlock prog.tags).paramTys,
         (utf8LowerSpec view.errnoBlock prog.tags).variadic) := by
-    rw [hp.2.2.1]; rfl
+    rw [hp.2.2.1, progOfTUs, allFiles_noFunctionAliases]; rfl
   have hpk : ∀ ty ∈ (utf8LowerSpec view.errnoBlock prog.tags).paramTys, match ty.unqual with
       | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .vaList | .void => True
       | _ => False := by
