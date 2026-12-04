@@ -13,7 +13,7 @@ open C99 Machine
 
 /-- The `n` bytes at `p` in `m` all hold the byte `v`. -/
 def Filled (m : Mem) (p : Val) (n : UInt64) (v : UInt8) : Prop :=
-  ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
+  ∃ b off blk origin, p = .ptr b off origin ∧ m.blocks b = some blk ∧
     ∀ i < n.toNat, blk.bytes (off.toInt.toNat + i) = .byte v
 
 end Example.Spec
