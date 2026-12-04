@@ -464,22 +464,21 @@ private theorem int64_mul_one (x : Int64) : x * Int64.ofInt 1 = x := by
   change Int64.ofUInt64 ⟨bv * 1⟩ = Int64.ofUInt64 ⟨bv⟩
   simp
 
-private theorem evalPtrAdd_byte (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
-    (b : BlockId) (off : Int64) (blk : Block) (el : CTy) (k : Nat)
-    (hblk : m.blocks b = some blk) (hsz : sizeofTy tags el = 1)
-    (h0 : 0 ≤ off.toInt) (hle : off.toInt + (k : Int) ≤ (blk.size : Int)) :
-    evalPtrAdd cfg tags m (.ptr b off) el k = some (.ptr b (Int64.ofInt (off.toInt + k))) := by
-  by_cases hkz : (k : Int) == 0 && cfg.allowAddZeroAny
-  · have hk0 : k = 0 := by simp at hkz; exact hkz.1
-    subst hk0
-    have ha : cfg.allowAddZeroAny = true := by simpa using hkz
-    simp [evalPtrAdd, ha]
-  · have hkz_f : ((k : Int) == 0 && cfg.allowAddZeroAny) = false := Bool.eq_false_iff.mpr hkz
-    unfold evalPtrAdd
-    simp only [hkz_f, Bool.false_eq_true, ↓reduceIte, hblk, hsz, bind, Option.bind, guard, Pure.pure]
-    rw [Int.ofNat_one, show max (1 : Int) 1 = 1 from rfl, Int.mul_one]
-    have hg : 0 ≤ off.toInt + (k : Int) ∧ off.toInt + (k : Int) ≤ (blk.size : Int) := by omega
-    simp [hg, PtrOrigin.covers]
+/-- Byte-sized pointer arithmetic preserves the exact provenance of the starting pointer. -/
+theorem evalPtrAdd_byte {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
+    {b : BlockId} {off : Int64} {blk : Block} {el : CTy} {idx : Int} {origin : Option PtrOrigin}
+    (hb : m.blocks b = some blk) (hsz : sizeofTy tags el = 1)
+    (hlo : 0 ≤ off.toInt + idx) (hhi : off.toInt + idx ≤ blk.size)
+    (hstart : PtrOrigin.covers origin off.toInt 0 = true)
+    (hend : PtrOrigin.covers origin (off.toInt + idx) 0 = true) :
+    evalPtrAdd cfg tags m (.ptr b off origin) el idx = some (.ptr b (Int64.ofInt (off.toInt + idx)) origin) := by
+  unfold evalPtrAdd
+  by_cases h0 : (idx == 0 && cfg.allowAddZeroAny) = true
+  · simp only [h0, ↓reduceIte]
+    simp only [Bool.and_eq_true, beq_iff_eq] at h0
+    rw [h0.1, Int.add_zero, Int64.ofInt_toInt]
+  · have hstep : max (1 : Int) (sizeofTy tags el) = 1 := by rw [hsz]; rfl
+    simp [h0, hb, hstep, hlo, hhi, hstart, hend]
 
 theorem BufSlice.read_byte_at {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {len k : Nat} {el : CTy}
@@ -495,7 +494,7 @@ theorem BufSlice.read_byte_at {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     have := blk.sizeLt; rw [ptrDiffLimit_val] at this; omega
   have hadd : evalPtrAdd cfg tags m (.ptr b off) el k =
       some (.ptr b (Int64.ofInt (off.toInt + k))) :=
-    evalPtrAdd_byte cfg tags m b off blk el k hblk hsz_ty h0 (by omega)
+    evalPtrAdd_byte hblk hsz_ty (by omega) (by omega) rfl rfl
   have hal : Mem.isAligned blk (Int64.ofInt (off.toInt + k)) 1 = true := by
     apply isAligned_one
     rw [int64_ofInt_toInt (by omega) hlt63]
@@ -551,7 +550,7 @@ theorem BufSlice.advance {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     have := blk.sizeLt; rw [ptrDiffLimit_val] at this; omega
   have hadd : evalPtrAdd cfg tags m (.ptr b off) el k =
       some (.ptr b (Int64.ofInt (off.toInt + k))) :=
-    evalPtrAdd_byte cfg tags m b off blk el k hblk hsz_ty h0 (by omega)
+    evalPtrAdd_byte hblk hsz_ty (by omega) (by omega) rfl rfl
   have hoff : (Int64.ofInt (off.toInt + k)).toInt.toNat = off.toInt.toNat + k := by
     rw [int64_ofInt_toInt (by omega) hlt63]; omega
   refine ⟨hadd, blk, hblk, inBounds_add hin (by omega), fun i hi => ?_⟩

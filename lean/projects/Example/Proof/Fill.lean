@@ -22,7 +22,7 @@ def fillMeas (s : SymState) : Nat :=
 changed, its metadata is unchanged, and its bytes `[0, k)` (from `d`) hold `V`. -/
 def FillState (m m1 : Mem) (d : Val) (k : Nat) (V : BitVec IntKind.u8.bits) : Prop :=
   (∀ b, PtrBlock d ≠ some b → m1.blocks b = m.blocks b) ∧
-  ∀ b off blk0, d = .ptr b off → m.blocks b = some blk0 →
+  ∀ b off origin blk0, d = .ptr b off origin → m.blocks b = some blk0 →
     ∃ blk1, m1.blocks b = some blk1 ∧ BlockMetaEq blk0 blk1 ∧
       ∀ i < k, blk1.bytes (off.toInt.toNat + i) = .byte (UInt8.ofBitVec V)
 
@@ -71,7 +71,7 @@ theorem fill_vcFn (prog : Prog) :
   · -- `i = 0` establishes the invariant
     subst hbv'
     exact ⟨rfl, rfl, rfl, d, N, V, 0, rfl, rfl, Nat.zero_le _, hw, fun _ _ => rfl,
-      fun _ _ blk0 _ hb => ⟨blk0, hb, BlockMetaEq.refl _, fun _ hi => absurd hi (Nat.not_lt_zero _)⟩⟩
+      fun _ _ _ blk0 _ hb => ⟨blk0, hb, BlockMetaEq.refl _, fun _ hi => absurd hi (Nat.not_lt_zero _)⟩⟩
   -- one test of `i < n`
   obtain ⟨hn, hstk, hos, d', N', V', k, hs0, hs1, hk, hw', hfs⟩ := hinv
   simp only [List.cons.injEq, Prod.mk.injEq, fillRegs, Val.int.injEq, heq_eq_eq, true_and,
@@ -97,20 +97,40 @@ theorem fill_vcFn (prog : Prog) :
       by_cases hc : k < N.toNat
       · exact hc
       · exfalso; apply hlt; simp only [decide_eq_true_eq]; rw [ite_eq_right (by omega)]
-    rcases hw with h0 | ⟨b, off, blk, rfl, hblk, hperm, hin⟩
+    rcases hw with h0 | ⟨b, off, blk, origin, rfl, hblk, hperm, hin, hbound⟩
     · omega
     refine ⟨by simp, ?_⟩
     vc_unfold
     vc_unfold
     have hin' := hin
     rw [inBounds_iff] at hin'
-    obtain ⟨blk1, hblk1, hmeta, hpref⟩ := hfs.2 b off blk rfl hblk
+    obtain ⟨blk1, hblk1, hmeta, hpref⟩ := hfs.2 b off origin blk rfl hblk
     have hsz1 : blk1.size = blk.size := hmeta.1
     have hszlt := blk.sizeLt
     rw [ptrDiffLimit_val] at hszlt
     have hoffk : (Int64.ofInt (off.toInt + (k : Int))).toInt = off.toInt + k :=
       int64_ofInt_toInt (by omega) (by omega)
-    rw [evalPtrAdd_u8 hblk1 (by omega) (by omega)]
+    have hbyte : PtrOrigin.covers origin (off.toInt + (k : Int)) 1 = true := by
+      cases origin with
+      | none => rfl
+      | some o =>
+        simp [PtrOrigin.covers] at hbound ⊢
+        omega
+    rw [evalPtrAdd_u8 hblk1 (by omega) (by omega) origin
+      (covers_address_of_value hbound) (covers_address_of_value hbyte)]
+    have hcovers : PtrOrigin.covers origin (Int64.ofInt (off.toInt + k)).toInt
+        (sizeofTy prog.tags (.int .u8)) = true := by
+      rw [hoffk, sizeofTy_int]
+      exact hbyte
+    have hsel : selectionOrigin prog.tags m1 .lval false b (Int64.ofInt (off.toInt + k))
+        (.int .u8) origin none = some origin := by
+      change (guard (PtrOrigin.covers origin _ (sizeofTy prog.tags (.int .u8)) = true) >>=
+        fun _ : Unit => some origin) = some origin
+      rw [hcovers]
+      rfl
+    change (match selectionOrigin prog.tags m1 .lval false b (Int64.ofInt (off.toInt + k))
+        (.int .u8) origin none with | some _ => _ | none => False)
+    rw [hsel]
     refine ⟨⟨blk1, hblk1⟩, by simp [ValScalarTyped, CTy.unqual], ?_⟩
     rw [writeVal_u8 hblk1 (by omega) V]
     obtain ⟨m', hm'⟩ := writeBytes_eq_some (bs := [.byte (UInt8.ofBitVec V)])
@@ -131,11 +151,11 @@ theorem fill_vcFn (prog : Prog) :
     subst hbv'
     rw [hinc]
     have hblk2 := writeBytes_blocks_eq hblk1 hm'
-    refine ⟨?_, rfl, rfl, rfl, Val.ptr b off, N, V, k + 1, rfl, rfl, hkN,
-      Or.inr ⟨b, off, blk, rfl, hblk, hperm, hin⟩, fun b' hb' => ?_, fun b'' off'' blk0 heq hb0 => ?_⟩
+    refine ⟨?_, rfl, rfl, rfl, Val.ptr b off origin, N, V, k + 1, rfl, rfl, hkN,
+      Or.inr ⟨b, off, blk, origin, rfl, hblk, hperm, hin, hbound⟩, fun b' hb' => ?_, fun b'' off'' origin' blk0 heq hb0 => ?_⟩
     · simp [fillMeas, RegEnv.lookup_cons, hk1, hkk]
       omega
-    · have hne : b' ≠ b := fun h => hb' (by simp [PtrBlock, h])
+    · have hne : b' ≠ b := fun h => hb' (by simp [PtrBlock, Val.address?, h])
       rw [writeBytes_blocks_ne hm' hne]
       exact hfs.1 b' hb'
     · cases heq
@@ -160,10 +180,10 @@ theorem fill_vcFn (prog : Prog) :
       · omega
     refine ⟨?_, FramePreserved.of_unchanged fun b hb => hfs.1 b fun hd => hb ⟨d, by simp, hd⟩⟩
     show N.toNat = 0 ∨ Filled m1 d (UInt64.ofBitVec N) (UInt8.ofBitVec V)
-    rcases hw with h0 | ⟨b, off, blk, rfl, hblk, _, _⟩
+    rcases hw with h0 | ⟨b, off, blk, origin, rfl, hblk, _, _, _⟩
     · exact Or.inl h0
-    · obtain ⟨blk1, hblk1, _, hpref⟩ := hfs.2 b off blk rfl hblk
-      exact Or.inr ⟨b, off, blk1, rfl, hblk1, fun i hi => hpref i (by rw [hkN]; exact hi)⟩
+    · obtain ⟨blk1, hblk1, _, hpref⟩ := hfs.2 b off origin blk rfl hblk
+      exact Or.inr ⟨b, off, blk1, origin, rfl, hblk1, fun i hi => hpref i (by rw [hkN]; exact hi)⟩
 
 theorem fill_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -185,9 +205,9 @@ theorem fill_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : UI
     simp only [fill_contract]
     split
     · split
-      · rintro (h0 | ⟨b, off, blk, hd, hb, hbytes⟩)
+      · rintro (h0 | ⟨b, off, blk, origin, hd, hb, hbytes⟩)
         · exact Or.inl h0
-        · exact Or.inr ⟨b, off, blk, hd, (hblks b).trans hb, hbytes⟩
+        · exact Or.inr ⟨b, off, blk, origin, hd, (hblks b).trans hb, hbytes⟩
       · exact id
     · exact id
 

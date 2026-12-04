@@ -262,6 +262,14 @@ private theorem vcBindVal_mono {v : Val} {K1 K2 : Val → Prop}
   | ptr b off => exact fun off' heq => hk _ (h off' heq)
   | _ => exact hk _ h
 
+private theorem vcSelect_mono {tags : TypeEnv} {m : Mem} {w : Want} {address : Bool}
+    {b : BlockId} {off : Int64} {ty : CTy} {parent : Option PtrOrigin} {field : Option String}
+    {K1 K2 : Option PtrOrigin → Prop} (hk : ∀ origin, K1 origin → K2 origin)
+    (h : vcSelect tags m w address b off ty parent field K1) :
+    vcSelect tags m w address b off ty parent field K2 := by
+  unfold vcSelect at h ⊢
+  cases hs : Sem.selectionOrigin tags m w address b off ty parent field <;> simp_all
+
 private theorem vcReadHeapPlace_mono {prog : Prog} {s : SymState} {mv : List String}
     {mh : List (BlockId × Int64 × Nat)} {b : BlockId} {off : Int64} {ty : CTy}
     {K1 K2 : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
@@ -395,10 +403,10 @@ private theorem vcIncDecPlaceFinish_mono {prog : Prog} {cfg : PointerConfig} {op
 
 private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     (baseEnv : Env) (e : CExpr)
-    (ihL : ∀ e', sizeOf e' < sizeOf e → ∀ s mv mh K1 K2,
-      (∀ b o t s' mv' mh', K1 b o t s' mv' mh' → K2 b o t s' mv' mh') →
-      vcExprL prog cfg contracts baseEnv s mv mh e' K1 →
-      vcExprL prog cfg contracts baseEnv s mv mh e' K2)
+    (ihL : ∀ e', sizeOf e' < sizeOf e → ∀ s mv mh address K1 K2,
+      (∀ b o t origin s' mv' mh', K1 b o t origin s' mv' mh' → K2 b o t origin s' mv' mh') →
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh address e' K1 →
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh address e' K2)
     (ihR : ∀ e', sizeOf e' < sizeOf e → ∀ s mv mh K1 K2,
       (∀ v t s' mv' mh', K1 v t s' mv' mh' → K2 v t s' mv' mh') →
       vcExprR prog cfg contracts baseEnv s mv mh e' K1 →
@@ -488,15 +496,15 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
       (fun s1 _ _ h1 => ihR r (by simp; try omega) s1 [] [] K1 K2 hk h1) h
   | addrOf l =>
     unfold vcExprR at h ⊢
-    exact ihL l (by simp; try omega) s mv mh _ _
-      (fun b off ty s1 mv1 mh1 h1 => hk (.ptr b off) (.ptr ty) s1 mv1 mh1 h1) h
+    exact ihL l (by simp; try omega) s mv mh true _ _
+      (fun b off ty origin s1 mv1 mh1 h1 => hk (.ptr b off origin) (.ptr ty) s1 mv1 mh1 h1) h
   | deref e1 =>
     unfold vcExprR at h ⊢
     refine ihR e1 (by simp; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
     cases hu : pty.unqual <;> simp only [hu] at h1 ⊢
     all_goals try exact h1
     · cases p with
-      | ptr b off => exact vcReadDerefPlace_mono hk h1
+      | ptr b off => exact vcSelect_mono (fun _ => vcReadDerefPlace_mono (fun _ _ _ _ _ => hk _ _ _ _ _)) h1
       | _ => exact h1
     · cases p with
       | fnPtr nm => exact hk _ _ _ _ _ h1
@@ -517,14 +525,14 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
       | some pv =>
         simp only [ha] at h2 ⊢
         cases pv with
-        | ptr b off => exact vcReadHeapPlace_mono hk h2
+        | ptr b off => exact vcSelect_mono (fun _ => vcReadHeapPlace_mono (fun _ _ _ _ _ => hk _ _ _ _ _)) h2
         | _ => exact h2
   | member base fld =>
     unfold vcExprR at h ⊢
-    refine ihL base (by simp; try omega) s mv mh _ _ (fun b off sty s1 mv1 mh1 h1 => ?_) h
+    refine ihL base (by simp; try omega) s mv mh false _ _ (fun b off sty _ s1 mv1 mh1 h1 => ?_) h
     cases hfl : fieldLayout? prog.tags sty fld with
     | none => simp [hfl] at h1
-    | some fl => simp only [hfl] at h1 ⊢; exact vcReadHeapPlace_mono hk h1
+    | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => vcReadHeapPlace_mono (fun _ _ _ _ _ => hk _ _ _ _ _)) h1
   | arrow base fld =>
     unfold vcExprR at h ⊢
     refine ihR base (by simp; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
@@ -532,11 +540,13 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
     | ptr sty =>
       simp only [hu] at h1 ⊢
       cases p with
-      | ptr b off =>
+      | ptr b off parent =>
         dsimp only at h1 ⊢
+        obtain ⟨hc, h1⟩ := h1
+        refine ⟨hc, ?_⟩
         cases hfl : fieldLayout? prog.tags sty fld with
         | none => simp [hfl] at h1
-        | some fl => simp only [hfl] at h1 ⊢; exact vcReadHeapPlace_mono hk h1
+        | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => vcReadHeapPlace_mono (fun _ _ _ _ _ => hk _ _ _ _ _)) h1
       | _ => exact h1
     | _ => simp [hu] at h1
   | incDec op lhs =>
@@ -551,12 +561,12 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
           ⟨hc.1, vcBindVal_mono (fun nv => hk _ _ _ _ _) hc.2⟩))
       | none =>
         simp only [hr] at h ⊢
-        exact ihL (.var x) (by simp; try omega) s mv mh _ _
-          (fun b off lty s1 mv1 mh1 h1 => vcIncDecPlaceFinish_mono hk h1) h
+        exact ihL (.var x) (by simp; try omega) s mv mh false _ _
+          (fun b off lty _ s1 mv1 mh1 h1 => vcIncDecPlaceFinish_mono hk h1) h
     | _ =>
       unfold vcExprR at h ⊢
-      exact ihL _ (by simp; try omega) s mv mh _ _
-        (fun b off lty s1 mv1 mh1 h1 => vcIncDecPlaceFinish_mono hk h1) h
+      exact ihL _ (by simp; try omega) s mv mh false _ _
+        (fun b off lty _ s1 mv1 mh1 h1 => vcIncDecPlaceFinish_mono hk h1) h
   | assign op lhs rhs =>
     cases lhs with
     | var x =>
@@ -581,12 +591,12 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
               ⟨hc.1, vcBindVal_mono (fun nv => hk _ _ _ _ _) hc.2⟩))⟩
       | none =>
         simp only [hr] at h ⊢
-        refine ihL (.var x) (by simp; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
+        refine ihL (.var x) (by simp; try omega) s mv mh false _ _ (fun b off lty _ s1 mv1 mh1 h1 => ?_) h
         exact ihR rhs (by simp; try omega) s1 mv1 mh1 _ _
           (fun rval rty s2 mv2 mh2 h2 => vcAssignPlaceFinish_mono hk h2) h1
     | _ =>
       unfold vcExprR at h ⊢
-      refine ihL _ (by simp; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
+      refine ihL _ (by simp; try omega) s mv mh false _ _ (fun b off lty _ s1 mv1 mh1 h1 => ?_) h
       exact ihR rhs (by simp; try omega) s1 mv1 mh1 _ _
         (fun rval rty s2 mv2 mh2 h2 => vcAssignPlaceFinish_mono hk h2) h1
   | call fn args =>
@@ -654,10 +664,10 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
 
 private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     (baseEnv : Env) (e : CExpr)
-    (ihL : ∀ e', sizeOf e' < sizeOf e → ∀ s mv mh K1 K2,
-      (∀ b o t s' mv' mh', K1 b o t s' mv' mh' → K2 b o t s' mv' mh') →
-      vcExprL prog cfg contracts baseEnv s mv mh e' K1 →
-      vcExprL prog cfg contracts baseEnv s mv mh e' K2)
+    (ihL : ∀ e', sizeOf e' < sizeOf e → ∀ s mv mh address K1 K2,
+      (∀ b o t origin s' mv' mh', K1 b o t origin s' mv' mh' → K2 b o t origin s' mv' mh') →
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh address e' K1 →
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh address e' K2)
     (ihR : ∀ e', sizeOf e' < sizeOf e → ∀ s mv mh K1 K2,
       (∀ v t s' mv' mh', K1 v t s' mv' mh' → K2 v t s' mv' mh') →
       vcExprR prog cfg contracts baseEnv s mv mh e' K1 →
@@ -720,7 +730,7 @@ private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (co
     cases hu : pty.unqual <;> simp only [hu] at h1 ⊢
     all_goals try exact h1
     · cases p with
-      | ptr b off => exact vcReadDiscardPlace_mono hk h1
+      | ptr b off => exact vcSelect_mono (fun _ => vcReadDiscardPlace_mono hk) h1
       | _ => exact h1
     · cases p with
       | fnPtr nm => exact hk _ _ _ h1
@@ -741,14 +751,14 @@ private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (co
       | some pv =>
         simp only [ha] at h2 ⊢
         cases pv with
-        | ptr b off => exact vcReadDiscardPlace_mono hk h2
+        | ptr b off => exact vcSelect_mono (fun _ => vcReadDiscardPlace_mono hk) h2
         | _ => exact h2
   | member base fld =>
     unfold vcExprDiscard at h ⊢
-    refine ihL base (by simp; try omega) s mv mh _ _ (fun b off sty s1 mv1 mh1 h1 => ?_) h
+    refine ihL base (by simp; try omega) s mv mh false _ _ (fun b off sty _ s1 mv1 mh1 h1 => ?_) h
     cases hfl : fieldLayout? prog.tags sty fld with
     | none => simp [hfl] at h1
-    | some fl => simp only [hfl] at h1 ⊢; exact vcReadDiscardPlace_mono hk h1
+    | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => vcReadDiscardPlace_mono hk) h1
   | arrow base fld =>
     unfold vcExprDiscard at h ⊢
     refine ihR base (by simp; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
@@ -756,11 +766,13 @@ private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (co
     | ptr sty =>
       simp only [hu] at h1 ⊢
       cases p with
-      | ptr b off =>
+      | ptr b off parent =>
         dsimp only at h1 ⊢
+        obtain ⟨hc, h1⟩ := h1
+        refine ⟨hc, ?_⟩
         cases hfl : fieldLayout? prog.tags sty fld with
         | none => simp [hfl] at h1
-        | some fl => simp only [hfl] at h1 ⊢; exact vcReadDiscardPlace_mono hk h1
+        | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => vcReadDiscardPlace_mono hk) h1
       | _ => exact h1
     | _ => simp [hu] at h1
   | assign op lhs rhs =>
@@ -787,7 +799,7 @@ private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (co
               ⟨hc.1, vcBindVal_mono (fun nv => hk _ _ _) hc.2⟩))⟩
       | none =>
         simp only [hr] at h ⊢
-        refine ihL (.var x) (by simp; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
+        refine ihL (.var x) (by simp; try omega) s mv mh false _ _ (fun b off lty _ s1 mv1 mh1 h1 => ?_) h
         cases hagg : isAggTy lty with
         | true =>
           simp only [hagg, ↓reduceIte] at h1 ⊢
@@ -800,7 +812,7 @@ private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (co
             (fun rval rty s2 mv2 mh2 h2 => vcAssignPlaceFinish_mono (fun _ _ => hk) h2) h1
     | _ =>
       unfold vcExprDiscard at h ⊢
-      refine ihL _ (by simp; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
+      refine ihL _ (by simp; try omega) s mv mh false _ _ (fun b off lty _ s1 mv1 mh1 h1 => ?_) h
       cases hagg : isAggTy lty with
       | true =>
         simp only [hagg, ↓reduceIte] at h1 ⊢
@@ -831,10 +843,10 @@ private noncomputable def ExprMonoWork.measure : ExprMonoWork → Nat
 
 private def ExprMonoProp (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     (baseEnv : Env) : ExprMonoWork → Prop
-  | .lval e => ∀ s mv mh K1 K2,
-      (∀ b o t s' mv' mh', K1 b o t s' mv' mh' → K2 b o t s' mv' mh') →
-      vcExprL prog cfg contracts baseEnv s mv mh e K1 →
-      vcExprL prog cfg contracts baseEnv s mv mh e K2
+  | .lval e => ∀ s mv mh address K1 K2,
+      (∀ b o t origin s' mv' mh', K1 b o t origin s' mv' mh' → K2 b o t origin s' mv' mh') →
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh address e K1 →
+      vcExprLOrigin prog cfg contracts baseEnv s mv mh address e K2
   | .rval e => ∀ s mv mh K1 K2,
       (∀ v t s' mv' mh', K1 v t s' mv' mh' → K2 v t s' mv' mh') →
       vcExprR prog cfg contracts baseEnv s mv mh e K1 →
@@ -863,31 +875,31 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
       fun w' hlt => ih w'.measure hlt w' rfl
     cases w with
     | lval e =>
-      intro s mv mh K1 K2 hk h
+      intro s mv mh address K1 K2 hk h
       cases e with
       | paren e1 =>
-        unfold vcExprL at h ⊢
-        exact ih' (.lval e1) (by simp [ExprMonoWork.measure]; try omega) s mv mh K1 K2 hk h
+        unfold vcExprLOrigin at h ⊢
+        exact ih' (.lval e1) (by simp [ExprMonoWork.measure]; try omega) s mv mh address K1 K2 hk h
       | var x =>
-        unfold vcExprL at h ⊢
+        unfold vcExprLOrigin at h ⊢
         refine ⟨h.1, ?_⟩
         cases hs : s.stack.lookup x with
-        | some p => simp only [hs] at h ⊢; exact hk _ _ _ _ _ _ h.2
+        | some p => simp only [hs] at h ⊢; exact hk _ _ _ _ _ _ _ h.2
         | none =>
           simp only [hs] at h ⊢
           cases hb : baseEnv.lookup x with
           | none => simp [hb] at h
-          | some p => simp only [hb] at h ⊢; exact hk _ _ _ _ _ _ h.2
+          | some p => simp only [hb] at h ⊢; exact hk _ _ _ _ _ _ _ h.2
       | deref e1 =>
-        unfold vcExprL at h ⊢
+        unfold vcExprLOrigin at h ⊢
         refine ih' (.rval e1) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
         cases hu : pty.unqual <;> simp only [hu] at h1 ⊢
         all_goals try exact h1
         cases p with
-        | ptr b off => exact hk _ _ _ _ _ _ h1
+        | ptr b off => exact vcSelect_mono (fun _ => hk _ _ _ _ _ _ _) h1
         | _ => exact h1
       | index base idx =>
-        unfold vcExprL at h ⊢
+        unfold vcExprLOrigin at h ⊢
         refine ih' (.rval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
         refine ih' (.rval idx) (by simp [ExprMonoWork.measure]; try omega) s1 mv1 mh1 _ _ (fun iv _ s2 mv2 mh2 h2 => ?_) h1
         cases hu : pty.unqual <;> simp only [hu] at h2 ⊢
@@ -897,34 +909,36 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
         | some kv =>
           simp only [hvi] at h2 ⊢
           cases ha : Sem.evalSubscript cfg prog.tags s2.mem p _ kv.2
-              (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
+              (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) address with
           | none => simp [ha] at h2
           | some pv =>
             simp only [ha] at h2 ⊢
             cases pv with
-            | ptr b off => exact hk _ _ _ _ _ _ h2
+            | ptr b off => exact vcSelect_mono (fun _ => hk _ _ _ _ _ _ _) h2
             | _ => exact h2
       | member base fld =>
-        unfold vcExprL at h ⊢
-        refine ih' (.lval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun b off sty s1 mv1 mh1 h1 => ?_) h
+        unfold vcExprLOrigin at h ⊢
+        refine ih' (.lval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh false _ _ (fun b off sty _ s1 mv1 mh1 h1 => ?_) h
         cases hfl : fieldLayout? prog.tags sty fld with
         | none => simp [hfl] at h1
-        | some fl => simp only [hfl] at h1 ⊢; exact hk _ _ _ _ _ _ h1
+        | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => hk _ _ _ _ _ _ _) h1
       | arrow base fld =>
-        unfold vcExprL at h ⊢
+        unfold vcExprLOrigin at h ⊢
         refine ih' (.rval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
         cases hu : pty.unqual with
         | ptr sty =>
           simp only [hu] at h1 ⊢
           cases p with
-          | ptr b off =>
+          | ptr b off parent =>
             dsimp only at h1 ⊢
+            obtain ⟨hc, h1⟩ := h1
+            refine ⟨hc, ?_⟩
             cases hfl : fieldLayout? prog.tags sty fld with
             | none => simp [hfl] at h1
-            | some fl => simp only [hfl] at h1 ⊢; exact hk _ _ _ _ _ _ h1
+            | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => hk _ _ _ _ _ _ _) h1
           | _ => exact h1
         | _ => simp [hu] at h1
-      | _ => simp only [vcExprL] at h
+      | _ => simp only [vcExprLOrigin] at h
     | rval e =>
       exact vcExpr_mono_rval_case prog cfg contracts baseEnv e
         (fun e' hlt => ih' (.lval e') (by simp only [ExprMonoWork.measure]; omega))
@@ -953,7 +967,7 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
         cases hu : pty.unqual <;> simp only [hu] at h1 ⊢
         all_goals try exact h1
         cases p with
-        | ptr b off => exact vcReadAggPlace_mono hk h1
+        | ptr b off => exact vcSelect_mono (fun _ => vcReadAggPlace_mono hk) h1
         | _ => exact h1
       | index base idx =>
         unfold vcExprAgg at h ⊢
@@ -971,14 +985,14 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
           | some pv =>
             simp only [ha] at h2 ⊢
             cases pv with
-            | ptr b off => exact vcReadAggPlace_mono hk h2
+            | ptr b off => exact vcSelect_mono (fun _ => vcReadAggPlace_mono hk) h2
             | _ => exact h2
       | member base fld =>
         unfold vcExprAgg at h ⊢
-        refine ih' (.lval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun b off sty s1 mv1 mh1 h1 => ?_) h
+        refine ih' (.lval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh false _ _ (fun b off sty _ s1 mv1 mh1 h1 => ?_) h
         cases hfl : fieldLayout? prog.tags sty fld with
         | none => simp [hfl] at h1
-        | some fl => simp only [hfl] at h1 ⊢; exact vcReadAggPlace_mono hk h1
+        | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => vcReadAggPlace_mono hk) h1
       | arrow base fld =>
         unfold vcExprAgg at h ⊢
         refine ih' (.rval base) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun p pty s1 mv1 mh1 h1 => ?_) h
@@ -986,11 +1000,13 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
         | ptr sty =>
           simp only [hu] at h1 ⊢
           cases p with
-          | ptr b off =>
+          | ptr b off parent =>
             dsimp only at h1 ⊢
+            obtain ⟨hc, h1⟩ := h1
+            refine ⟨hc, ?_⟩
             cases hfl : fieldLayout? prog.tags sty fld with
             | none => simp [hfl] at h1
-            | some fl => simp only [hfl] at h1 ⊢; exact vcReadAggPlace_mono hk h1
+            | some fl => simp only [hfl] at h1 ⊢; exact vcSelect_mono (fun _ => vcReadAggPlace_mono hk) h1
           | _ => exact h1
         | _ => simp [hu] at h1
       | cond c t f =>
@@ -1008,7 +1024,7 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
         cases op with
         | eq =>
           simp only [beq_self_eq_true, ↓reduceIte] at h ⊢
-          refine ih' (.lval lhs) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
+          refine ih' (.lval lhs) (by simp [ExprMonoWork.measure]; try omega) s mv mh false _ _ (fun b off lty _ s1 mv1 mh1 h1 => ?_) h
           exact ih' (.agg rhs) (by simp [ExprMonoWork.measure]; try omega) s1 mv1 mh1 _ _
             (fun bs _ s2 mv2 mh2 h2 => vcWriteAggPlace_mono hk h2) h1
         | _ => simp at h
