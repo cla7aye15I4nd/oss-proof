@@ -431,7 +431,7 @@ theorem GetReturnValue_body (n : Nat) :
   obtain ⟨rfl, h0, h1, h2, h3, hvm, hl⟩ := hpre
   have harr : FArr prog.tags F bg (.int .u8) glen := hro
   dsimp only at h0 h1 h2 h3 hvm hl
-  rcases hvm.ptr_cases with rfl | ⟨b, o, rfl⟩
+  rcases hvm.ptr_cases with rfl | ⟨b, o, origin, rfl⟩
   · refine body_enter (atoms0 := [slot prog.tags kr br (.int .i32) v0]) rfl rfl
       ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
     intro m1 hS

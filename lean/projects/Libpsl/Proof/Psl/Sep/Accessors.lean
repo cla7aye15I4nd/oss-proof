@@ -71,7 +71,7 @@ local macro "count_body" : tactic =>
           hcase.resolve_left hb
         c_steps
         · exact absurd hc hb
-        · rcases hdc.ptr_cases with rfl | ⟨db, dof, rfl⟩ <;>
+        · rcases hdc.ptr_cases with rfl | ⟨db, dof, origin, rfl⟩ <;>
           · c_steps
             c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)))
 
