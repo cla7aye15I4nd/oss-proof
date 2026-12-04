@@ -1,4 +1,5 @@
 import Nghttp2.Proof.Init
+import Nghttp2.Proof.LinkageKeys
 import SepLogic.PCM.ContractBridge
 
 /-!
@@ -69,72 +70,65 @@ theorem tus_none_of_batch {α : Type} {f : TU → List (String × α)} {tus : Li
   exact all_ne_of_batch (hbatch tu htu) hmem
 
 theorem linked_fns_of_split {xs rest : List TU} {x : TU} {k : String} {fn : FnDef}
-    (hsplit : Nghttp2.contractedFiles = xs ++ x :: rest)
+    (hsplit : Linkage.files = xs ++ x :: rest)
     (hnone : xs.all (fun tu => ((tuFnDefs tu).map Prod.fst).all (· != k)) = true)
     (hsome : (tuFnDefs x).lookup k = some fn) :
     linked.fns k = some fn := by
-  change (progOfTUs Nghttp2.contractedFiles).fns k = some fn
-  rw [progOfTUs_fns_eq, hsplit, List.flatMap_append, List.flatMap_cons]
+  change Linkage.prog.fns k = some fn
+  rw [← Linkage.prog_checked, progOfTUs_fns_eq, Linkage.files_checked, hsplit, List.flatMap_append, List.flatMap_cons]
   rw [lookup_append_none (lookup_flatMap_none tuFnDefs xs k hnone)]
   exact lookup_append_some hsome
 
 theorem linked_protos_of_split {xs rest : List TU} {x : TU} {k : String} {sig : FnSig}
-    (hsplit : Nghttp2.contractedFiles = xs ++ x :: rest)
+    (hsplit : Linkage.files = xs ++ x :: rest)
     (hnone : xs.all (fun tu => ((tuProtos tu).map Prod.fst).all (· != k)) = true)
     (hsome : (tuProtos x).lookup k = some sig) :
     linked.fnProtos k = some sig := by
-  change (progOfTUs Nghttp2.contractedFiles).fnProtos k = some sig
-  rw [progOfTUs_fnProtos_eq, hsplit, List.flatMap_append, List.flatMap_cons, List.append_assoc]
+  change Linkage.prog.fnProtos k = some sig
+  rw [← Linkage.prog_checked, progOfTUs_fnProtos_eq, Linkage.files_checked, hsplit, List.flatMap_append, List.flatMap_cons, List.append_assoc]
   rw [lookup_append_none (lookup_flatMap_none tuProtos xs k hnone)]
   exact lookup_append_some (lookup_append_some hsome)
 
 theorem linked_fns_none_all {k : String}
-    (hnone : Nghttp2.contractedFiles.all (fun tu => ((tuFnDefs tu).map Prod.fst).all (· != k)) = true) :
+    (hnone : Linkage.files.all (fun tu => ((tuFnDefs tu).map Prod.fst).all (· != k)) = true) :
     linked.fns k = none := by
-  change (progOfTUs Nghttp2.contractedFiles).fns k = none
-  rw [progOfTUs_fns_eq]
-  exact lookup_flatMap_none tuFnDefs Nghttp2.contractedFiles k hnone
+  change Linkage.prog.fns k = none
+  rw [← Linkage.prog_checked, progOfTUs_fns_eq, Linkage.files_checked]
+  exact lookup_flatMap_none tuFnDefs Linkage.files k hnone
 
-abbrev prefixBeforeRatelim : List TU := [
-  Nghttp2.Version.versionABI, Nghttp2.Version.versionTU,
-  Nghttp2.Lib.Debug.debugTU, Nghttp2.Lib.Callbacks.callbacksTU, Nghttp2.Lib.Option.optionTU,
-  Nghttp2.Lib.PrioritySpec.prioritySpecTU
-]
+abbrev prefixBeforeHdHuff : List TU := Linkage.files.take 13
 
-abbrev prefixBeforeRcbuf : List TU :=
-  prefixBeforeRatelim ++ [Nghttp2.Lib.Ratelim.ratelimTU, Nghttp2.Lib.Extpri.extpriTU, Nghttp2.Lib.Stream.streamTU]
+abbrev prefixBeforeFrame : List TU := Linkage.files.take 15
 
-abbrev prefixBeforeHdHuff : List TU :=
-  prefixBeforeRcbuf ++ [Nghttp2.Lib.Rcbuf.rcbufTU, Nghttp2.Lib.Pq.pqTU, Nghttp2.Lib.Queue.queueTU, Nghttp2.Lib.Map.mapTU]
+abbrev prefixBeforeSession : List TU := Linkage.files.take 18
 
-abbrev prefixBeforeFrame : List TU :=
-  prefixBeforeHdHuff ++ [hdHuffmanTU, Nghttp2.Lib.OutboundItem.outboundItemTU]
+abbrev prefixBeforeAlpn : List TU := Linkage.files.take 20
 
-abbrev prefixBeforeSession : List TU :=
-  prefixBeforeFrame ++ [Nghttp2.Lib.Frame.frameTU, Nghttp2.Lib.Mem.memTU, Nghttp2.Lib.Buf.bufTU]
+abbrev linkedAlpnTU := Linkage.unit 20 alpnTU
+abbrev linkedHelperTU := Linkage.unit 21 helperTU
+abbrev linkedHttpTU := Linkage.unit 22 httpTU
 
-abbrev prefixBeforeAlpn : List TU :=
-  prefixBeforeSession ++ [Nghttp2.Lib.Session.sessionTU, Nghttp2.Lib.Submit.submitTU]
+abbrev prefixBeforeHelper : List TU := prefixBeforeAlpn ++ [linkedAlpnTU]
+abbrev prefixBeforeHttp : List TU := prefixBeforeHelper ++ [linkedHelperTU]
 
-abbrev prefixBeforeHelper : List TU := prefixBeforeAlpn ++ [alpnTU]
-abbrev prefixBeforeHttp : List TU := prefixBeforeHelper ++ [helperTU]
-
-private abbrev wave2FnBatch : List String := [
+private abbrev helperFnBatch : List String := [
   "select_alpn", "nghttp2_select_alpn", "nghttp2_select_next_protocol",
   "nghttp2_should_send_window_update", "nghttp2_strerror", "nghttp2_http2_strerror",
-  "__bswap_16", "nghttp2_put_uint16be", "nghttp2_put_uint32be",
-  "nghttp2_get_uint16", "nghttp2_get_uint32", "nghttp2_cpymem",
+  "__bswap_16", "#21#__bswap_32", "nghttp2_put_uint16be", "nghttp2_put_uint32be",
+  "nghttp2_get_uint16", "nghttp2_get_uint32", "nghttp2_cpymem"]
+
+private abbrev headerFnBatch : List String := [
   "nghttp2_downcase", "nghttp2_check_header_name", "nghttp2_check_nonempty_header_name",
   "nghttp2_check_header_value", "nghttp2_check_header_value_rfc9113",
   "nghttp2_check_method", "nghttp2_check_path", "nghttp2_check_authority",
-  "nghttp2_http_on_remote_end_stream", "nghttp2_http_on_trailer_headers",
-  "memcpy", "memset", "memcmp", "free", "calloc"
-]
+  "nghttp2_http_on_remote_end_stream", "nghttp2_http_on_trailer_headers"]
 
 private abbrev libcFnBatch : List String := ["memcpy", "memset", "memcmp", "free", "calloc"]
 
+private abbrev wave2FnBatch := helperFnBatch ++ headerFnBatch ++ libcFnBatch
+
 private abbrev helperProtoBatch : List String := [
-  "nghttp2_strerror", "nghttp2_http2_strerror", "__bswap_16",
+  "nghttp2_strerror", "nghttp2_http2_strerror", "__bswap_16", "#21#__bswap_32",
   "nghttp2_check_header_name", "nghttp2_check_nonempty_header_name",
   "nghttp2_check_header_value", "nghttp2_check_header_value_rfc9113",
   "nghttp2_check_method", "nghttp2_check_path", "nghttp2_check_authority"
@@ -158,58 +152,84 @@ private abbrev hdHuffProtoBatch : List String := ["__bswap_32", "memcpy"]
 
 private abbrev alpnHelperProtoBatch : List String := alpnProtoBatch ++ helperProtoBatch
 
+private def namesAbsent (rows : List (List String)) (batch : List String) :=
+  rows.all fun keys => keys.all fun s => batch.all (· != s)
+
+private theorem namesAbsent_append {rows a b}
+    (ha : namesAbsent rows a = true) (hb : namesAbsent rows b = true) :
+    namesAbsent rows (a ++ b) = true := by
+  simp only [namesAbsent, List.all_eq_true] at ha hb ⊢
+  intro keys hkeys s hs q hq
+  rcases List.mem_append.mp hq with h | h
+  · exact ha keys hkeys s hs q h
+  · exact hb keys hkeys s hs q h
+
+private theorem helpers_before_alpn : namesAbsent (Linkage.functionKeys.take 20) helperFnBatch = true := by decide
+private theorem headers_before_alpn : namesAbsent (Linkage.functionKeys.take 20) headerFnBatch = true := by decide
+private theorem libc_before_alpn : namesAbsent (Linkage.functionKeys.take 20) libcFnBatch = true := by decide
+
 private theorem batch_fns_before_alpn :
-    prefixBeforeAlpn.all (fun tu => ((tuFnDefs tu).map Prod.fst).all (fun s => wave2FnBatch.all (· != s))) = true := by
-  decide
+    prefixBeforeAlpn.all (fun tu => ((tuFnDefs tu).map Prod.fst).all (fun s => wave2FnBatch.all (· != s))) = true :=
+  Linkage.checkSlice Linkage.functionKeys_eq 0 20
+    (fun keys => keys.all (fun s => wave2FnBatch.all (· != s)))
+    (namesAbsent_append (namesAbsent_append helpers_before_alpn headers_before_alpn) libc_before_alpn)
 
 private theorem batch_fns_helper_http_libc :
-    ([alpnTU, helperTU, httpTU] : List TU).all
+    ([linkedAlpnTU, linkedHelperTU, linkedHttpTU] : List TU).all
       (fun tu => ((tuFnDefs tu).map Prod.fst).all (fun s => libcFnBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.functionKeys_eq 20 3
+    (fun keys => keys.all (fun s => libcFnBatch.all (· != s))) (by decide)
 
 private theorem batch_protos_before_alpn :
     prefixBeforeAlpn.all (fun tu => ((tuProtos tu).map Prod.fst).all (fun s => alpnHelperProtoBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.prototypeKeys_eq 0 20
+    (fun keys => keys.all (fun s => alpnHelperProtoBatch.all (· != s))) (by decide)
 
 private theorem batch_protos_alpn_not_helper :
-    ((tuProtos alpnTU).map Prod.fst).all (fun s => helperProtoBatch.all (· != s)) = true := by
-  decide
+    ((tuProtos linkedAlpnTU).map Prod.fst).all (fun s => helperProtoBatch.all (· != s)) = true := by
+  have h := Linkage.checkSlice Linkage.prototypeKeys_eq 20 1
+    (fun keys => keys.all (fun s => helperProtoBatch.all (· != s))) (by decide)
+  change (((tuProtos linkedAlpnTU).map Prod.fst).all (fun s => helperProtoBatch.all (· != s)) && true) = true at h
+  simpa only [Bool.and_true] using h
 
 private theorem batch_protos_before_session :
     prefixBeforeSession.all (fun tu => ((tuProtos tu).map Prod.fst).all (fun s => sessionProtoBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.prototypeKeys_eq 0 18
+    (fun keys => keys.all (fun s => sessionProtoBatch.all (· != s))) (by decide)
 
 private theorem batch_protos_before_frame :
     prefixBeforeFrame.all (fun tu => ((tuProtos tu).map Prod.fst).all (fun s => frameProtoBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.prototypeKeys_eq 0 15
+    (fun keys => keys.all (fun s => frameProtoBatch.all (· != s))) (by decide)
 
 private theorem batch_protos_before_hdHuff :
     prefixBeforeHdHuff.all (fun tu => ((tuProtos tu).map Prod.fst).all (fun s => hdHuffProtoBatch.all (· != s))) = true := by
-  decide
+  exact Linkage.checkSlice Linkage.prototypeKeys_eq 0 13
+    (fun keys => keys.all (fun s => hdHuffProtoBatch.all (· != s))) (by decide)
 
 theorem linked_fns_alpn {k : String} {fn : FnDef}
     (hmem : wave2FnBatch.any (· == k) = true)
-    (hsome : (tuFnDefs alpnTU).lookup k = some fn) :
+    (hsome : (tuFnDefs linkedAlpnTU).lookup k = some fn) :
     linked.fns k = some fn :=
-  linked_fns_of_split (xs := prefixBeforeAlpn) (x := alpnTU) (rest := [helperTU, httpTU]) rfl
+  linked_fns_of_split (xs := prefixBeforeAlpn) (x := linkedAlpnTU) (rest := [linkedHelperTU, linkedHttpTU]) rfl
     (tus_none_of_batch batch_fns_before_alpn hmem) hsome
 
 theorem linked_fns_helper {k : String} {fn : FnDef}
     (hmem : wave2FnBatch.any (· == k) = true)
-    (hnotAlpn : ((tuFnDefs alpnTU).map Prod.fst).all (· != k) = true)
-    (hsome : (tuFnDefs helperTU).lookup k = some fn) :
+    (hnotAlpn : ((tuFnDefs linkedAlpnTU).map Prod.fst).all (· != k) = true)
+    (hsome : (tuFnDefs linkedHelperTU).lookup k = some fn) :
     linked.fns k = some fn := by
-  refine linked_fns_of_split (xs := prefixBeforeHelper) (x := helperTU) (rest := [httpTU]) rfl ?_ hsome
+  refine linked_fns_of_split (xs := prefixBeforeHelper) (x := linkedHelperTU) (rest := [linkedHttpTU]) rfl ?_ hsome
   rw [prefixBeforeHelper, List.all_append, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true]
   exact ⟨tus_none_of_batch batch_fns_before_alpn hmem, hnotAlpn⟩
 
 theorem linked_fns_http {k : String} {fn : FnDef}
     (hmem : wave2FnBatch.any (· == k) = true)
-    (hnotAH : ([alpnTU, helperTU] : List TU).all (fun tu => ((tuFnDefs tu).map Prod.fst).all (· != k)) = true)
-    (hsome : (tuFnDefs httpTU).lookup k = some fn) :
+    (hnotAH : ([linkedAlpnTU, linkedHelperTU] : List TU).all (fun tu => ((tuFnDefs tu).map Prod.fst).all (· != k)) = true)
+    (hsome : (tuFnDefs linkedHttpTU).lookup k = some fn) :
     linked.fns k = some fn := by
-  refine linked_fns_of_split (xs := prefixBeforeHttp) (x := httpTU) (rest := []) rfl ?_ hsome
-  have h1 : prefixBeforeHttp = prefixBeforeAlpn ++ [alpnTU, helperTU] := rfl
+  refine linked_fns_of_split (xs := prefixBeforeHttp) (x := linkedHttpTU) (rest := []) rfl ?_ hsome
+  have h1 : prefixBeforeHttp = prefixBeforeAlpn ++ [linkedAlpnTU, linkedHelperTU] := rfl
   rw [h1, List.all_append, Bool.and_eq_true]
   exact ⟨tus_none_of_batch batch_fns_before_alpn hmem, hnotAH⟩
 
@@ -218,15 +238,15 @@ theorem linked_fns_none_libc {k : String}
     (hmem2 : wave2FnBatch.any (· == k) = true) :
     linked.fns k = none := by
   refine linked_fns_none_all ?_
-  have h1 : Nghttp2.contractedFiles = prefixBeforeAlpn ++ [alpnTU, helperTU, httpTU] := rfl
+  have h1 : Linkage.files = prefixBeforeAlpn ++ [linkedAlpnTU, linkedHelperTU, linkedHttpTU] := rfl
   rw [h1, List.all_append, Bool.and_eq_true]
   exact ⟨tus_none_of_batch batch_fns_before_alpn hmem2, tus_none_of_batch batch_fns_helper_http_libc hmem⟩
 
 theorem linked_protos_helper {k : String} {sig : FnSig}
     (hmem : helperProtoBatch.any (· == k) = true)
-    (hsome : (tuProtos helperTU).lookup k = some sig) :
+    (hsome : (tuProtos linkedHelperTU).lookup k = some sig) :
     linked.fnProtos k = some sig := by
-  refine linked_protos_of_split (xs := prefixBeforeHelper) (x := helperTU) (rest := [httpTU]) rfl ?_ hsome
+  refine linked_protos_of_split (xs := prefixBeforeHelper) (x := linkedHelperTU) (rest := [linkedHttpTU]) rfl ?_ hsome
   rw [prefixBeforeHelper, List.all_append, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true]
   have hmemAll : alpnHelperProtoBatch.any (· == k) = true := by
     rw [alpnHelperProtoBatch, List.any_append, Bool.or_eq_true]; exact Or.inr hmem
@@ -234,42 +254,39 @@ theorem linked_protos_helper {k : String} {sig : FnSig}
 
 theorem linked_protos_alpn {k : String} {sig : FnSig}
     (hmem : alpnProtoBatch.any (· == k) = true)
-    (hsome : (tuProtos alpnTU).lookup k = some sig) :
+    (hsome : (tuProtos linkedAlpnTU).lookup k = some sig) :
     linked.fnProtos k = some sig := by
   have hmemAll : alpnHelperProtoBatch.any (· == k) = true := by
     rw [alpnHelperProtoBatch, List.any_append, Bool.or_eq_true]; exact Or.inl hmem
-  exact linked_protos_of_split (xs := prefixBeforeAlpn) (x := alpnTU) (rest := [helperTU, httpTU]) rfl
+  exact linked_protos_of_split (xs := prefixBeforeAlpn) (x := linkedAlpnTU) (rest := [linkedHelperTU, linkedHttpTU]) rfl
     (tus_none_of_batch batch_protos_before_alpn hmemAll) hsome
 
 theorem linked_protos_session {k : String} {sig : FnSig}
     (hmem : sessionProtoBatch.any (· == k) = true)
-    (hsome : (tuProtos Nghttp2.Lib.Session.sessionTU).lookup k = some sig) :
+    (hsome : (tuProtos (Linkage.unit 18 Nghttp2.Lib.Session.sessionTU)).lookup k = some sig) :
     linked.fnProtos k = some sig :=
-  linked_protos_of_split (xs := prefixBeforeSession) (x := Nghttp2.Lib.Session.sessionTU)
-    (rest := [Nghttp2.Lib.Submit.submitTU, alpnTU, helperTU, httpTU]) rfl
+  linked_protos_of_split (xs := prefixBeforeSession) (x := Linkage.unit 18 Nghttp2.Lib.Session.sessionTU)
+    (rest := Linkage.files.drop 19) rfl
     (tus_none_of_batch batch_protos_before_session hmem) hsome
 
 theorem linked_protos_frame {k : String} {sig : FnSig}
     (hmem : frameProtoBatch.any (· == k) = true)
-    (hsome : (tuProtos Nghttp2.Lib.Frame.frameTU).lookup k = some sig) :
+    (hsome : (tuProtos (Linkage.unit 15 Nghttp2.Lib.Frame.frameTU)).lookup k = some sig) :
     linked.fnProtos k = some sig :=
-  linked_protos_of_split (xs := prefixBeforeFrame) (x := Nghttp2.Lib.Frame.frameTU)
-    (rest := [Nghttp2.Lib.Mem.memTU, Nghttp2.Lib.Buf.bufTU, Nghttp2.Lib.Session.sessionTU,
-              Nghttp2.Lib.Submit.submitTU, alpnTU, helperTU, httpTU]) rfl
+  linked_protos_of_split (xs := prefixBeforeFrame) (x := Linkage.unit 15 Nghttp2.Lib.Frame.frameTU)
+    (rest := Linkage.files.drop 16) rfl
     (tus_none_of_batch batch_protos_before_frame hmem) hsome
 
 theorem linked_protos_hdHuff {k : String} {sig : FnSig}
     (hmem : hdHuffProtoBatch.any (· == k) = true)
-    (hsome : (tuProtos hdHuffmanTU).lookup k = some sig) :
+    (hsome : (tuProtos (Linkage.unit 13 hdHuffmanTU)).lookup k = some sig) :
     linked.fnProtos k = some sig :=
-  linked_protos_of_split (xs := prefixBeforeHdHuff) (x := hdHuffmanTU)
-    (rest := [Nghttp2.Lib.OutboundItem.outboundItemTU, Nghttp2.Lib.Frame.frameTU,
-              Nghttp2.Lib.Mem.memTU, Nghttp2.Lib.Buf.bufTU, Nghttp2.Lib.Session.sessionTU,
-              Nghttp2.Lib.Submit.submitTU, alpnTU, helperTU, httpTU]) rfl
+  linked_protos_of_split (xs := prefixBeforeHdHuff) (x := Linkage.unit 13 hdHuffmanTU)
+    (rest := Linkage.files.drop 14) rfl
     (tus_none_of_batch batch_protos_before_hdHuff hmem) hsome
 
 private abbrev enumNoneBatch : List String := [
-  "__bswap_16", "__bswap_32", "memcpy", "memcmp", "memset", "free",
+  "__bswap_16", "__bswap_32", "#21#__bswap_32", "memcpy", "memcmp", "memset", "free",
   "nghttp2_downcase_byte", "nghttp2_check_header_value", "select_alpn"
 ]
 
@@ -926,32 +943,72 @@ private def bswap32Spec : PCMFnSpec where
   pre := fun _ _ => pemp
   post := fun _ _ rv => ⌜∃ v : BitVec 32, rv = .int .u32 v⌝
 
-private theorem bswap32_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
-    PCMBodyValid prog cfg ext n "__bswap_32" hdHuffmanTU_fn___bswap_32 bswap32Spec := by
+private theorem linked_scope (name : String) : linked.fnStatics name =
+    (LinkageLookup.owner name (Linkage.functionKeys.zip ((List.range 23).map Linkage.aliases))).getD [] :=
+  Linkage.fnScope name
+
+private abbrev helperBswap32Name := "#21#__bswap_32"
+
+private abbrev helperBswap32 := { helperTU_fn___bswap_32 with name := helperBswap32Name }
+
+private theorem helper_bswap32_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {n : Nat} :
+    PCMBodyValid prog cfg ext n helperBswap32Name helperBswap32 bswap32Spec := by
   pcm_enter
   pcm_steps
   exact ⟨rfl, _, HEq.rfl⟩
 
+private theorem linked_fns_helper_bswap32 : linked.fns helperBswap32Name = some helperBswap32 :=
+  linked_fns_helper (by decide) (by decide) rfl
+
+private theorem linked_proto_helper_bswap32 :
+    linked.fnProtos helperBswap32Name = some (helperBswap32.retTy, helperBswap32.params.map (·.ty), false) :=
+  linked_protos_helper (by decide) rfl
+
 private theorem linked_fns_bswap16 : linked.fns "__bswap_16" = some helperTU_fn___bswap_16 :=
   linked_fns_helper (by decide) (by decide) rfl
 private theorem linked_fns_bswap32 : linked.fns "__bswap_32" = some hdHuffmanTU_fn___bswap_32 :=
-  linked_fns_of_split (xs := prefixBeforeHdHuff) (x := hdHuffmanTU)
-    (rest := [Nghttp2.Lib.OutboundItem.outboundItemTU, Nghttp2.Lib.Frame.frameTU,
-              Nghttp2.Lib.Mem.memTU, Nghttp2.Lib.Buf.bufTU, Nghttp2.Lib.Session.sessionTU,
-              Nghttp2.Lib.Submit.submitTU, alpnTU, helperTU, httpTU])
-    rfl (by decide) rfl
+  linked_fns_of_split (xs := prefixBeforeHdHuff) (x := Linkage.unit 13 hdHuffmanTU)
+    (rest := Linkage.files.drop 14)
+    rfl (Linkage.checkSlice Linkage.functionKeys_eq 0 13 (fun keys => keys.all (· != "__bswap_32")) (by decide)) rfl
 theorem linked_fns_memcpy_none : linked.fns "memcpy" = none :=
   linked_fns_none_libc (by decide) (by decide)
 theorem linked_fns_memcmp_none : linked.fns "memcmp" = none :=
   linked_fns_none_libc (by decide) (by decide)
 private theorem linked_enum_bswap16 : enumConst? linked.tags "__bswap_16" = none :=
   linked_enum_none_of_batch (by decide)
-private theorem linked_enum_bswap32 : enumConst? linked.tags "__bswap_32" = none :=
-  linked_enum_none_of_batch (by decide)
 theorem linked_enum_memcpy : enumConst? linked.tags "memcpy" = none :=
   linked_enum_none_of_batch (by decide)
 theorem linked_enum_memcmp : enumConst? linked.tags "memcmp" = none :=
   linked_enum_none_of_batch (by decide)
+
+private abbrev bswap32Callee (s : String) :=
+  s == "__bswap_32" || s == helperBswap32Name || s == "memcpy"
+
+private theorem bswap32Callee_terminates (s : String) (h : bswap32Callee s = true) :
+    CalleeTerminates linked strict Libc.ExtStep s := by
+  simp only [bswap32Callee, Bool.or_eq_true, beq_iff_eq] at h
+  rcases h with (rfl | rfl) | rfl
+  · exact calleeTerminates_internal (fun _ => false) linked_fns_bswap32 (by decide)
+      (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+  · exact calleeTerminates_internal (fun _ => false) linked_fns_helper_bswap32 (by decide)
+      (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+  · exact calleeTerminates_libc_ext linked_fns_memcpy_none
+
+private theorem bswap32Callee_enum (s : String) (h : bswap32Callee s = true) :
+    enumConst? linked.tags s = none := by
+  simp only [bswap32Callee, Bool.or_eq_true, beq_iff_eq] at h
+  rcases h with (rfl | rfl) | rfl <;> exact linked_enum_none_of_batch (by decide)
+
+private theorem bswap32_bindings {env : Env}
+    (src : env.lookup "__bswap_32" = some (21, .typedef helperBswap32Name .void))
+    (target : env.lookup helperBswap32Name = none) (copy : env.lookup "memcpy" = none) :
+    callBindingsOK bswap32Callee env := by
+  intro s hs
+  simp only [bswap32Callee, Bool.or_eq_true, beq_iff_eq] at hs
+  rcases hs with (rfl | rfl) | rfl
+  · exact .inr ⟨21, helperBswap32Name, src, by simp [helperBswap32Name], rfl⟩
+  · exact .inl target
+  · exact .inl copy
 
 private theorem stackSlot_int_to_raw {tags : TypeEnv} {b : BlockId} {ty : CTy} {k : IntKind}
     {v : BitVec k.bits} (hsk : scalarKind? ty.stripConst = some (.int k)) (hszTy : sizeofTy tags ty = k.bytes) :
@@ -1131,9 +1188,6 @@ theorem linked_proto_put16 :
 private theorem linked_proto_bswap16 :
     linked.fnProtos "__bswap_16" = some (helperTU_fn___bswap_16.retTy, helperTU_fn___bswap_16.params.map (·.ty), false) :=
   linked_protos_helper (by decide) rfl
-private theorem linked_proto_bswap32 :
-    linked.fnProtos "__bswap_32" = some (hdHuffmanTU_fn___bswap_32.retTy, hdHuffmanTU_fn___bswap_32.params.map (·.ty), false) :=
-  linked_protos_hdHuff (by decide) rfl
 theorem linked_proto_memcpy :
     linked.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTd], false) :=
   linked_protos_hdHuff (by decide) rfl
@@ -1206,7 +1260,7 @@ theorem put_uint16be_fnValid {n : Nat} :
     PCMFnValid linked strict memExt n "nghttp2_put_uint16be" putUint16Spec :=
   PCMBodyValid.to_fnValid linked_fns_put16 ⟨rfl, rfl, rfl⟩
     (fun i => put_uint16be_body (n := i) linked_fns_bswap16 linked_fns_memcpy_none
-      linked_proto_bswap16 linked_proto_memcpy linked_enum_bswap16 linked_enum_memcpy rfl rfl) n
+      linked_proto_bswap16 linked_proto_memcpy linked_enum_bswap16 linked_enum_memcpy (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl)) n
 
 theorem put_uint16be_call {m0 m : Mem} {os : OSState} {args : List Val}
     (kept : GlobalsKept 0 m0 m)
@@ -1241,7 +1295,7 @@ theorem put_uint16be_call {m0 m : Mem} {os : OSState} {args : List Val}
     · exact linked_enum_memcpy
   have hgenv : envOk (fun sym => sym == "__bswap_16" || sym == "memcpy")
       (linked.fnStatics "nghttp2_put_uint16be" ++ linked.globalEnv) := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs; rcases hs with rfl | rfl <;> rfl
+    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs; rcases hs with rfl | rfl <;> rw [linked_scope] <;> rfl
   obtain ⟨s, hs, hsafe, hterm, hres⟩ :=
     bridge_call_void (prog := linked) (cfg := strict) (extSyms := memExtSyms)
       (fn := helperTU_fn_nghttp2_put_uint16be) (S := putUint16Spec)
@@ -1290,13 +1344,12 @@ theorem linked_proto_put32 :
   linked_protos_frame (by decide) rfl
 
 theorem put_uint32be_body {prog : Prog} {n : Nat}
-    (hfnBswap : prog.fns "__bswap_32" = some hdHuffmanTU_fn___bswap_32)
+    (hfnBswap : prog.fns helperBswap32Name = some helperBswap32)
     (hfnMc : prog.fns "memcpy" = none)
-    (hpBswap : prog.fnProtos "__bswap_32" = some (hdHuffmanTU_fn___bswap_32.retTy, hdHuffmanTU_fn___bswap_32.params.map (·.ty), false))
+    (hpBswap : prog.fnProtos helperBswap32Name = some (helperBswap32.retTy, helperBswap32.params.map (·.ty), false))
     (hpMc : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTd], false))
-    (heBswap : enumConst? prog.tags "__bswap_32" = none)
     (heMc : enumConst? prog.tags "memcpy" = none)
-    (hgBswap : (prog.fnStatics "nghttp2_put_uint32be" ++ prog.globalEnv).lookup "__bswap_32" = none)
+    (hgBswap : (prog.fnStatics "nghttp2_put_uint32be" ++ prog.globalEnv).lookup "__bswap_32" = some (21, .typedef helperBswap32Name .void))
     (hgMc : (prog.fnStatics "nghttp2_put_uint32be" ++ prog.globalEnv).lookup "memcpy" = none) :
     PCMBodyValid prog strict memExt n "nghttp2_put_uint32be"
       helperTU_fn_nghttp2_put_uint32be putUint32Spec := by
@@ -1309,8 +1362,15 @@ theorem put_uint32be_body {prog : Prog} {n : Nat}
   subst ha0; cases ha1
   have _hSt := hSt0; clear hSt0
   pcm_steps
-  have hBswap : PCMFnValid prog strict memExt n "__bswap_32" bswap32Spec :=
-    PCMBodyValid.to_fnValid hfnBswap ⟨rfl, rfl, rfl⟩ (fun i => bswap32_body (n := i)) n
+  refine WP.of_exprPure (stepExpr_var_bindingFn (x := "__bswap_32")
+    (ty := .typedef helperBswap32Name .void) (b := 21)
+    (v := .fnPtr helperBswap32Name) (ft := .fnPtr helperBswap32.retTy (helperBswap32.params.map (·.ty)) false)
+    (by pcm_lookup)
+    (by simp only [bindingFn?, show helperBswap32Name.startsWith "#" = true by simp [helperBswap32Name],
+                   ↓reduceIte, hpBswap, Option.map_some])) ?_
+  pcm_steps
+  have hBswap : PCMFnValid prog strict memExt n helperBswap32Name bswap32Spec :=
+    PCMBodyValid.to_fnValid hfnBswap ⟨rfl, rfl, rfl⟩ (fun i => helper_bswap32_body (n := i)) n
   refine WP.call_args_pcm () hBswap rfl (coerceCallArgs_cons (by pcm_cast) coerceCallArgs_nil)
     (_hSt.conseq (psep_emp_left _).mpr) trivial ?_
   intro rv m1 os1 hPost1 _
@@ -1353,8 +1413,8 @@ theorem put_uint32be_body {prog : Prog} {n : Nat}
 theorem put_uint32be_fnValid {n : Nat} :
     PCMFnValid linked strict memExt n "nghttp2_put_uint32be" putUint32Spec :=
   PCMBodyValid.to_fnValid linked_fns_put32 ⟨rfl, rfl, rfl⟩
-    (fun i => put_uint32be_body (n := i) linked_fns_bswap32 linked_fns_memcpy_none
-      linked_proto_bswap32 linked_proto_memcpy linked_enum_bswap32 linked_enum_memcpy rfl rfl) n
+    (fun i => put_uint32be_body (n := i) linked_fns_helper_bswap32 linked_fns_memcpy_none
+      linked_proto_helper_bswap32 linked_proto_memcpy linked_enum_memcpy (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl)) n
 
 theorem put_uint32be_call {m0 m : Mem} {os : OSState} {args : List Val}
     (kept : GlobalsKept 0 m0 m)
@@ -1375,28 +1435,13 @@ theorem put_uint32be_call {m0 m : Mem} {os : OSState} {args : List Val}
   obtain ⟨hw, hdisj⟩ := hpre
   obtain ⟨bd, od, blkd, rfl, hbd, hrw, hhid, hlimd, hsPre⟩ := of_frameHalf_writable hw
   have hco := coerceCallArgs_of_typed (m := m) (tys := [.ptr u8Td, u32Td]) (by decide) rfl hty
-  have hcal : ∀ sym, (sym == "__bswap_32" || sym == "memcpy") = true →
-      CalleeTerminates linked strict Libc.ExtStep sym := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs
-    rcases hs with rfl | rfl
-    · exact calleeTerminates_internal (fun _ => false) linked_fns_bswap32 (by decide)
-        (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
-    · exact calleeTerminates_libc_ext linked_fns_memcpy_none
-  have henum : ∀ sym, (sym == "__bswap_32" || sym == "memcpy") = true → enumConst? linked.tags sym = none := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs
-    rcases hs with rfl | rfl
-    · exact linked_enum_bswap32
-    · exact linked_enum_memcpy
-  have hgenv : envOk (fun sym => sym == "__bswap_32" || sym == "memcpy")
-      (linked.fnStatics "nghttp2_put_uint32be" ++ linked.globalEnv) := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs; rcases hs with rfl | rfl <;> rfl
   obtain ⟨s, hs, hsafe, hterm, hres⟩ :=
-    bridge_call_void (prog := linked) (cfg := strict) (extSyms := memExtSyms)
+    bridge_call_void_bindings (prog := linked) (cfg := strict) (extSyms := memExtSyms)
       (fn := helperTU_fn_nghttp2_put_uint32be) (S := putUint32Spec)
       (args := [.ptr bd (Int64.ofInt (od : Int)), .int .u32 v])
       (g := (bd, od, BlockMeta.ofBlock blkd, v)) (allowed := writes [.ptr bd (Int64.ofInt (od : Int))])
-      (fun sym => sym == "__bswap_32" || sym == "memcpy")
-      linked_fns_put32 linked_proto_put32 hco rfl memExt_oob (memExt_newBlocksOk _) (by decide) (by decide) hgenv henum hcal
+      bswap32Callee
+      linked_fns_put32 linked_proto_put32 hco rfl memExt_oob (memExt_newBlocksOk _) (by decide) (by decide) (bswap32_bindings (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl)) bswap32Callee_enum bswap32Callee_terminates
       (fun n => put_uint32be_fnValid (n := n))
       (hsPre.intro_pure_left ⟨rfl, hhid, hrw⟩) trivial
       (Post := fun _ m' _ => Readable m' (.ptr bd (Int64.ofInt (od : Int))) 4)
@@ -1509,7 +1554,7 @@ theorem get_uint16_fnValid {n : Nat} :
     PCMFnValid linked strict memExt n "nghttp2_get_uint16" getUint16Spec :=
   PCMBodyValid.to_fnValid linked_fns_get16 ⟨rfl, rfl, rfl⟩
     (fun i => get_uint16_body (n := i) linked_fns_bswap16 linked_fns_memcpy_none
-      linked_proto_bswap16 linked_proto_memcpy linked_enum_bswap16 linked_enum_memcpy rfl rfl) n
+      linked_proto_bswap16 linked_proto_memcpy linked_enum_bswap16 linked_enum_memcpy (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl)) n
 
 theorem get_uint16_call {m0 m : Mem} {os : OSState} {args : List Val}
     (kept : GlobalsKept 0 m0 m)
@@ -1540,7 +1585,7 @@ theorem get_uint16_call {m0 m : Mem} {os : OSState} {args : List Val}
     · exact linked_enum_memcpy
   have hgenv : envOk (fun sym => sym == "__bswap_16" || sym == "memcpy")
       (linked.fnStatics "nghttp2_get_uint16" ++ linked.globalEnv) := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs; rcases hs with rfl | rfl <;> rfl
+    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs; rcases hs with rfl | rfl <;> rw [linked_scope] <;> rfl
   obtain ⟨s, hs, hsafe, hterm, hres⟩ :=
     bridge_call_nonvoid (prog := linked) (cfg := strict) (extSyms := memExtSyms)
       (fn := helperTU_fn_nghttp2_get_uint16) (S := getUint16Spec)
@@ -1578,13 +1623,12 @@ theorem linked_proto_get32 :
   linked_protos_frame (by decide) rfl
 
 theorem get_uint32_body {prog : Prog} {n : Nat}
-    (hfnBswap : prog.fns "__bswap_32" = some hdHuffmanTU_fn___bswap_32)
+    (hfnBswap : prog.fns helperBswap32Name = some helperBswap32)
     (hfnMc : prog.fns "memcpy" = none)
-    (hpBswap : prog.fnProtos "__bswap_32" = some (hdHuffmanTU_fn___bswap_32.retTy, hdHuffmanTU_fn___bswap_32.params.map (·.ty), false))
+    (hpBswap : prog.fnProtos helperBswap32Name = some (helperBswap32.retTy, helperBswap32.params.map (·.ty), false))
     (hpMc : prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), sizeTd], false))
-    (heBswap : enumConst? prog.tags "__bswap_32" = none)
     (heMc : enumConst? prog.tags "memcpy" = none)
-    (hgBswap : (prog.fnStatics "nghttp2_get_uint32" ++ prog.globalEnv).lookup "__bswap_32" = none)
+    (hgBswap : (prog.fnStatics "nghttp2_get_uint32" ++ prog.globalEnv).lookup "__bswap_32" = some (21, .typedef helperBswap32Name .void))
     (hgMc : (prog.fnStatics "nghttp2_get_uint32" ++ prog.globalEnv).lookup "memcpy" = none) :
     PCMBodyValid prog strict memExt n "nghttp2_get_uint32"
       helperTU_fn_nghttp2_get_uint32 getUint32Spec := by
@@ -1638,8 +1682,15 @@ theorem get_uint32_body {prog : Prog} {n : Nat}
       PointsToRaw bs os_ q (bytes.map MemByte.byte))).conseq
       (psep_mono_left hToSlot)
   pcm_steps
-  have hBswap : PCMFnValid prog strict memExt n "__bswap_32" bswap32Spec :=
-    PCMBodyValid.to_fnValid hfnBswap ⟨rfl, rfl, rfl⟩ (fun i => bswap32_body (n := i)) n
+  refine WP.of_exprPure (stepExpr_var_bindingFn (x := "__bswap_32")
+    (ty := .typedef helperBswap32Name .void) (b := 21)
+    (v := .fnPtr helperBswap32Name) (ft := .fnPtr helperBswap32.retTy (helperBswap32.params.map (·.ty)) false)
+    (by pcm_lookup)
+    (by simp only [bindingFn?, show helperBswap32Name.startsWith "#" = true by simp [helperBswap32Name],
+                   ↓reduceIte, hpBswap, Option.map_some])) ?_
+  pcm_steps
+  have hBswap : PCMFnValid prog strict memExt n helperBswap32Name bswap32Spec :=
+    PCMBodyValid.to_fnValid hfnBswap ⟨rfl, rfl, rfl⟩ (fun i => helper_bswap32_body (n := i)) n
   refine WP.call_args_pcm () hBswap rfl (coerceCallArgs_cons (by pcm_cast) coerceCallArgs_nil)
     (hSt4.conseq (psep_emp_left _).mpr) trivial ?_
   intro rv m2 os2 hPost2 _
@@ -1649,8 +1700,8 @@ theorem get_uint32_body {prog : Prog} {n : Nat}
 theorem get_uint32_fnValid {n : Nat} :
     PCMFnValid linked strict memExt n "nghttp2_get_uint32" getUint32Spec :=
   PCMBodyValid.to_fnValid linked_fns_get32 ⟨rfl, rfl, rfl⟩
-    (fun i => get_uint32_body (n := i) linked_fns_bswap32 linked_fns_memcpy_none
-      linked_proto_bswap32 linked_proto_memcpy linked_enum_bswap32 linked_enum_memcpy rfl rfl) n
+    (fun i => get_uint32_body (n := i) linked_fns_helper_bswap32 linked_fns_memcpy_none
+      linked_proto_helper_bswap32 linked_proto_memcpy linked_enum_memcpy (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl)) n
 
 theorem get_uint32_call {m0 m : Mem} {os : OSState} {args : List Val}
     (kept : GlobalsKept 0 m0 m)
@@ -1667,27 +1718,12 @@ theorem get_uint32_call {m0 m : Mem} {os : OSState} {args : List Val}
   rcases args with _ | ⟨data, _ | _⟩ <;> try cases hlen
   obtain ⟨bs, os_, blks, bytes, rfl, hbs, hhis, hlims, hlenB, hsRaw⟩ := of_frameHalf_readable_bytes hpre
   have hco := coerceCallArgs_of_typed (m := m) (tys := [.ptr (.const_ u8Td)]) (by decide) rfl hty
-  have hcal : ∀ sym, (sym == "__bswap_32" || sym == "memcpy") = true →
-      CalleeTerminates linked strict Libc.ExtStep sym := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs
-    rcases hs with rfl | rfl
-    · exact calleeTerminates_internal (fun _ => false) linked_fns_bswap32 (by decide)
-        (fun _ _ => rfl) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
-    · exact calleeTerminates_libc_ext linked_fns_memcpy_none
-  have henum : ∀ sym, (sym == "__bswap_32" || sym == "memcpy") = true → enumConst? linked.tags sym = none := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs
-    rcases hs with rfl | rfl
-    · exact linked_enum_bswap32
-    · exact linked_enum_memcpy
-  have hgenv : envOk (fun sym => sym == "__bswap_32" || sym == "memcpy")
-      (linked.fnStatics "nghttp2_get_uint32" ++ linked.globalEnv) := by
-    intro sym hs; simp only [Bool.or_eq_true, beq_iff_eq] at hs; rcases hs with rfl | rfl <;> rfl
   obtain ⟨s, hs, hsafe, hterm, hres⟩ :=
-    bridge_call_nonvoid (prog := linked) (cfg := strict) (extSyms := memExtSyms)
+    bridge_call_nonvoid_bindings (prog := linked) (cfg := strict) (extSyms := memExtSyms)
       (fn := helperTU_fn_nghttp2_get_uint32) (S := getUint32Spec)
       (args := [.ptr bs (Int64.ofInt (os_ : Int))]) (g := (bs, os_, q8, bytes))
-      (allowed := writes []) (fun sym => sym == "__bswap_32" || sym == "memcpy")
-      linked_fns_get32 linked_proto_get32 hco rfl memExt_oob (memExt_newBlocksOk _) (by decide) (by decide) hgenv henum hcal
+      (allowed := writes []) bswap32Callee
+      linked_fns_get32 linked_proto_get32 hco rfl memExt_oob (memExt_newBlocksOk _) (by decide) (by decide) (bswap32_bindings (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl) (by rw [linked_scope]; rfl)) bswap32Callee_enum bswap32Callee_terminates
       (fun n => get_uint32_fnValid (n := n))
       (hsRaw.intro_pure_left ⟨rfl, hlenB, hlims⟩) trivial
       (Post := fun rv _ _ => ValHasCTy u32Td rv)
