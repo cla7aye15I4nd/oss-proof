@@ -611,7 +611,7 @@ private theorem evalIntBinary_unsigned_mod {k1 k2 : IntKind}
   have hne : (((BitVec.ofInt (IntKind.usualArith k1 k2).bits
       (if k2.signed then v2.toInt else (v2.toNat : Int))).toNat : Int) == 0) = false :=
     beq_false_of_ne (by omega)
-  simp only [hs, Bool.false_eq_true, ↓reduceIte, hne, ofIntExact_unsigned hs]
+  simp only [hs, Bool.false_eq_true, ↓reduceIte, hne, false_and]
   exact ⟨_, rfl⟩
 
 private theorem evalIntBinary_unsigned_shift (op : BinOp)
@@ -1045,7 +1045,7 @@ private theorem evalIntBinary_i64_lt_zero (v : BitVec 64) :
   simp only [IntKind.signed, IntKind.bits, ↓reduceIte, cmpOrd, BitVec.ofInt_toInt, h2]
   simp only [decide_eq_true_eq]
 
-private theorem evalIntBinary_i64_mod_base {v : BitVec 64} (hnonneg : 0 ≤ v.toInt) :
+private theorem evalIntBinary_i64_mod_base (v : BitVec 64) :
     ∃ rbv : BitVec 64,
       evalIntBinary .mod (.int .i64 v) (.int .u32 (BitVec.ofInt 32 65521)) =
         some (.int .i64 rbv, .int .i64) := by
@@ -1057,17 +1057,9 @@ private theorem evalIntBinary_i64_mod_base {v : BitVec 64} (hnonneg : 0 ≤ v.to
   simp only [bind, Option.bind, pure, Pure.pure]
   have hu : IntKind.usualArith .i64 .u32 = .i64 := rfl
   have h2 : (BitVec.ofInt 64 ((BitVec.ofInt 32 65521).toNat : Int)).toInt = 65521 := by decide
-  have hmod_lo : (0 : Int) ≤ v.toInt.tmod 65521 := Int.tmod_nonneg _ hnonneg
-  have hmod_lt : v.toInt.tmod 65521 < 65521 := Int.tmod_lt_of_pos v.toInt (by decide)
-  have hin : IntKind.i64.inRange (v.toInt.tmod 65521) = true := by
-    simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits]
-    have h63 : (2 ^ (64 - 1) : Int) = 9223372036854775808 := by decide
-    rw [h63]
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    omega
   rw [hu]
   simp only [IntKind.signed, IntKind.bits, ↓reduceIte, BitVec.ofInt_toInt, h2]
-  simp only [show ((65521 : Int) == 0) = false from rfl, ofIntExact_signed (k := .i64) rfl hin]
+  simp only [show ((65521 : Int) == 0) = false from rfl, show (65521 : Int) ≠ -1 from by decide, and_false]
   exact ⟨_, rfl⟩
 
 theorem adler32_combine__spec (prog : Prog) (ext : ExtHandler) :
@@ -1165,15 +1157,10 @@ theorem adler32_combine__spec (prog : Prog) (ext : ExtHandler) :
     refine wp_return_int pureIntEval_lit rfl rfl rfl rfl ?_
     intro retBv
     exact hcont (.int .u64 retBv) _ (localFrameMem_roExt_unwind2 [b_rem, b_sum2, b_sum1] [b_len2, b_adler2, b_adler1] hf7) ⟨retBv, rfl⟩
-  · intro hnotneg
-    have hnonneg : 0 ≤ len2.toInt := by
-      by_cases hlt : len2.toInt < 0
-      · simp only [hlt, ↓reduceIte] at hnotneg
-        exact absurd hnotneg (by decide)
-      · omega
+  · intro _
     refine WPTerm.of_det rfl ?_
     -- len2 %= 65521U;
-    obtain ⟨l2_mod, hl2_mod⟩ := evalIntBinary_i64_mod_base hnonneg
+    obtain ⟨l2_mod, hl2_mod⟩ := evalIntBinary_i64_mod_base len2
     refine wp_assign_op_int hf7 (by simp) hs_l2_7 rfl pureIntEval_lit hl2_mod ?_
     intro len2' m8 hf8 hs_l2_8 hm8
     have hs_a1_8 := hs_a1_7.preserve_ne hm8 hne_l2_a1.symm

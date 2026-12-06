@@ -510,7 +510,7 @@ def vcArithBody (op : BinOp) (ck : IntKind) (i1 i2 : Int) : Prop × Val × CTy :
   | .mul => (ck.signed = true → ck.inRange (n1 * n2) = true, .int ck (c1 * c2), .int ck)
   | .div => (n2 ≠ 0 ∧ (ck.signed = true → ck.inRange (Int.tdiv n1 n2) = true),
              .int ck (BitVec.ofInt ck.bits (Int.tdiv n1 n2)), .int ck)
-  | .mod => (n2 ≠ 0 ∧ (ck.signed = true → ck.inRange (Int.tmod n1 n2) = true),
+  | .mod => (n2 ≠ 0 ∧ (ck.signed = true → ¬ (n1 = ck.minVal ∧ n2 = -1)),
              .int ck (BitVec.ofInt ck.bits (Int.tmod n1 n2)), .int ck)
   | .bitAnd => (True, .int ck (c1 &&& c2), .int ck)
   | .bitOr => (True, .int ck (c1 ||| c2), .int ck)
@@ -581,7 +581,7 @@ theorem vcArithBody_i32 (op : BinOp) (i1 i2 : Int) :
        | .mul => (IntKind.i32.inRange (n1 * n2) = true, .int .i32 (c1 * c2), .int .i32)
        | .div => (n2 ≠ 0 ∧ IntKind.i32.inRange (Int.tdiv n1 n2) = true,
                   .int .i32 (BitVec.ofInt IntKind.i32.bits (Int.tdiv n1 n2)), .int .i32)
-       | .mod => (n2 ≠ 0 ∧ IntKind.i32.inRange (Int.tmod n1 n2) = true,
+       | .mod => (n2 ≠ 0 ∧ ¬ (n1 = IntKind.i32.minVal ∧ n2 = -1),
                   .int .i32 (BitVec.ofInt IntKind.i32.bits (Int.tmod n1 n2)), .int .i32)
        | .bitAnd => (True, .int .i32 (c1 &&& c2), .int .i32)
        | .bitOr => (True, .int .i32 (c1 ||| c2), .int .i32)
@@ -623,7 +623,7 @@ theorem vcArithBody_i64 (op : BinOp) (i1 i2 : Int) :
        | .mul => (IntKind.i64.inRange (n1 * n2) = true, .int .i64 (c1 * c2), .int .i64)
        | .div => (n2 ≠ 0 ∧ IntKind.i64.inRange (Int.tdiv n1 n2) = true,
                   .int .i64 (BitVec.ofInt IntKind.i64.bits (Int.tdiv n1 n2)), .int .i64)
-       | .mod => (n2 ≠ 0 ∧ IntKind.i64.inRange (Int.tmod n1 n2) = true,
+       | .mod => (n2 ≠ 0 ∧ ¬ (n1 = IntKind.i64.minVal ∧ n2 = -1),
                   .int .i64 (BitVec.ofInt IntKind.i64.bits (Int.tmod n1 n2)), .int .i64)
        | .bitAnd => (True, .int .i64 (c1 &&& c2), .int .i64)
        | .bitOr => (True, .int .i64 (c1 ||| c2), .int .i64)

@@ -1578,7 +1578,10 @@ theorem evalIntBinary_valIn {P : BlockId → Prop} {op : BinOp} {v1 v2 rv : Val}
     by_cases h0 : (den == 0) = true
     · simp [h0] at hxv
     · simp only [h0, Bool.false_eq_true, ↓reduceIte] at hxv
-      exact hof _ _ _ hxv
+      first
+      | exact hof _ _ _ hxv
+      | obtain ⟨_, hresult⟩ := Option.ite_none_left_eq_some.mp hxv
+        cases hresult; trivial
   | bitAnd | bitOr | bitXor =>
     dsimp only at h; rw [opt_bind_eq_some] at h; obtain ⟨_, hx, h⟩ := h; cases hx; cases h; trivial
 
