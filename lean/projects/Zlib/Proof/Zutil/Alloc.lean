@@ -1200,7 +1200,7 @@ theorem zError_spec_of {prog : Prog} {ext : ExtHandler}
       unfold Sem.stepExprPure Sem.readPlace
       simp only [CTy.unqual, Sem.valAsInt?, IntKind.signed, ↓reduceIte, ModSet.conflicts,
         List.any_nil, Bool.not_false, guard_true, bind, Option.bind, pure, Pure.pure]
-      rw [hevalAdd]
+      rw [Sem.evalSubscript, hevalAdd]
       dsimp only
       rw [show zErrmsgElemTy.unqual = .ptr (.const_ (.int .i8)) from rfl]
       dsimp only
@@ -1239,7 +1239,7 @@ theorem zError_spec_of {prog : Prog} {ext : ExtHandler}
           (.binary .sub (.lit 2 .i32 .none .dec none) (.paren (.var "err"))))])
     (m' := m1) (mods' := []) ?_ ?_
   · unfold Sem.stepExprPure Sem.readPlace
-    simp [hlu_zerr, CTy.decay, CTy.unqual]
+    simp [hlu_zerr, CTy.decay, CTy.unqual, Sem.subscriptBound, Sem.needsSubscriptBound]
   wp_steps
   -- Evaluate `err < -6`
   refine WPTerm.of_exprPure

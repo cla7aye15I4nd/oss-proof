@@ -2885,33 +2885,34 @@ theorem wp_index {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {w : Want} {base idx : CExpr} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.eval .rval base (.indexBaseF w idx :: fs)) ctx mods) env blks m os k)) :
+      (.running (.expr (.eval .rval base (.indexBaseF w idx (subscriptBound prog.tags env prog.fnProtos base) :: fs)) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q (.running (.expr (.eval w (.index base idx) fs) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 
 theorem wp_indexBase {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {w : Want} {p : Val} {pty : CTy} {idx : CExpr}
+    {bound : SubscriptBound} {w : Want} {p : Val} {pty : CTy} {idx : CExpr}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hw : WPTerm prog cfg ext Q
-      (.running (.expr (.eval .rval idx (.indexIdxF w p pty :: fs)) ctx mods) env blks m os k)) :
+      (.running (.expr (.eval .rval idx (.indexIdxF w p pty bound :: fs)) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval p pty) (.indexBaseF w idx :: fs)) ctx mods) env blks m os k) :=
+      (.running (.expr (.ret (.rval p pty) (.indexBaseF w idx bound :: fs)) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure rfl hw
 
 theorem wp_indexIdx {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
-    {w : Want} {p : Val} {pty el : CTy} {iv : Val} {ity : CTy} {ik : IntKind} {idx : Int}
+    {bound : SubscriptBound} {w : Want} {p : Val} {pty el : CTy} {iv : Val} {ity : CTy} {ik : IntKind} {idx : Int}
     {b : BlockId} {off : Int64} {res : ExprRes}
     {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hp : pty.unqual = .ptr el) (hiv : valAsInt? iv = some (ik, idx))
-    (hadd : evalPtrAdd cfg prog.tags m p el idx = some (.ptr b off))
+    (hadd : evalSubscript cfg prog.tags m p el idx bound
+      (subscriptAddress w fs) = some (.ptr b off))
     (hr : readPlace prog.tags m mods w b off el = some res)
     (hw : WPTerm prog cfg ext Q (.running (.expr (.ret res fs) ctx mods) env blks m os k)) :
     WPTerm prog cfg ext Q
-      (.running (.expr (.ret (.rval iv ity) (.indexIdxF w p pty :: fs)) ctx mods) env blks m os k) :=
+      (.running (.expr (.ret (.rval iv ity) (.indexIdxF w p pty bound :: fs)) ctx mods) env blks m os k) :=
   WPTerm.of_exprPure (by unfold stepExprPure; simp [hp, hiv, hadd, hr, bind, Option.bind, pure, Pure.pure]) hw
 
 theorem wp_member {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}

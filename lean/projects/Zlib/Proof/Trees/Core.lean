@@ -870,6 +870,12 @@ theorem BitStreamHeap.vc_put_byte
         (.cast (.typedef "Bytef" (.typedef "Byte" (.int .u8))) valExpr))]) := by
   rw [vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
   unfold vcExprDiscard vcExprL
+  have hbufTy := s.exprType_reg_arrow baseEnv prog.fnProtos hsVar rfl
+    (sh.sAt.layoutOK.fieldLayout?_some (sty := .typedef "deflate_state" (.structTy "internal_state"))
+      rfl fd_pending_buf)
+  have hbufBound : Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos
+      (.arrow (.var sVar) "pending_buf") = .allocation := by
+    simp [Sem.subscriptBound, Sem.needsSubscriptBound, hbufTy, CTy.unqual]
   -- 1. `s->pending_buf`
   refine vcExprR_arrow_var_structAt hsVar (by decide) List.not_mem_nil rfl rfl sh.sAt
     (fld := "pending_buf") (fd := ⟨"pending_buf", 16, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
@@ -953,7 +959,7 @@ theorem BitStreamHeap.vc_put_byte
       have h2 : (pend : Int) ≤ (pblk.size : Int) := by omega
       simp [h1, h2]
   dsimp only [bind, Option.bind]
-  rw [hptrAdd]
+  rw [hbufBound, Sem.evalSubscript_allocation, hptrAdd]
   dsimp only
   -- 4. Evaluate `(Bytef)(valExpr)`
   rw [vcExprR_cast_mk]
@@ -3139,6 +3145,7 @@ theorem vcExprR_ctData_read
     (hlim : baseOff + 4 * idx + foff < 2 ^ 63)
     (hfld : (fld1 = "fc" ∧ (fld2 = "code" ∨ fld2 = "freq") ∧ foff = 0) ∨
             (fld1 = "dl" ∧ (fld2 = "len" ∨ fld2 = "dad") ∧ foff = 2))
+    (hbound : (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos baseExpr).containsIndex idx)
     (hbase : vcExprR prog cfg contracts baseEnv s [] [] baseExpr fun p pty s1 mv1 mh1 =>
       p = .ptr b (Int64.ofNat baseOff) ∧ pty.unqual = .ptr el ∧ s1 = s ∧ mv1 = [] ∧ mh1 = [])
     (hidx : vcExprR prog cfg contracts baseEnv s [] [] idxExpr fun iv _ s2 mv2 mh2 =>
@@ -3177,7 +3184,7 @@ theorem vcExprR_ctData_read
       rw [show (baseOff : Int) + (idx : Int) * 4 = ((baseOff + 4 * idx : Nat) : Int) by omega]
       exact int64_ofInt_natCast (baseOff + 4 * idx)
   dsimp only
-  rw [hptrAdd]
+  rw [Sem.evalSubscript_of_containsIndex hbound, hptrAdd]
   have hoff_step : Int64.ofInt ((Int64.ofInt ((Int64.ofNat (baseOff + 4 * idx)).toInt + (foff : Nat))).toInt + (0 : Nat)) =
       Int64.ofNat (baseOff + 4 * idx + foff) := by
     have h1 : (Int64.ofNat (baseOff + 4 * idx)).toInt = (baseOff + 4 * idx : Int) := by
@@ -4815,12 +4822,12 @@ theorem trAlign_vcFn' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine sh1.vc_send_bits (sVar := "s") rfl (by decide) (by decide) rfl rfl (lenVal := 7) (by decide) (by decide)
     (fun _ => hroom_s2)
     (vcExprR_ctData_read (el := ctDataConstTy) h.prog_tags_eq rfl hsz_ct hm1_slt hsz_slt_ok (by decide)
-      (Or.inr ⟨rfl, Or.inl rfl, rfl⟩)
+      (Or.inr ⟨rfl, Or.inl rfl, rfl⟩) (by trivial)
       (vcExprR_var_global_array rfl rfl hlu_slt ⟨rfl, rfl, rfl, rfl, rfl⟩)
       (by rw [vcExprR_lit_mk]; exact ⟨rfl, rfl, rfl, .i32, _, rfl, rfl⟩)
       hdl256_m1 ⟨rfl, .u16, 7#16, rfl, rfl⟩)
     (vcExprR_ctData_read (el := ctDataConstTy) h.prog_tags_eq rfl hsz_ct hm1_slt hsz_slt_ok (by decide)
-      (Or.inl ⟨rfl, Or.inl rfl, rfl⟩)
+      (Or.inl ⟨rfl, Or.inl rfl, rfl⟩) (by trivial)
       (vcExprR_var_global_array rfl rfl hlu_slt ⟨rfl, rfl, rfl, rfl, rfl⟩)
       (by rw [vcExprR_lit_mk]; exact ⟨rfl, rfl, rfl, .i32, _, rfl, rfl⟩)
       hfc256_m1 ⟨rfl, rfl, rfl, .u16, 0#16, rfl, by decide⟩)

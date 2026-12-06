@@ -96,6 +96,8 @@ theorem MergeHeader.entryReadExprAt {p : Prog} {cfg : PointerConfig} {ext : ExtH
   have hslot : mods.conflicts h.storage (vectorSlotOffset p.tags i)
       (sizeofTy p.tags Libpsl.Contract.entryPtrTy) = false := by
     simpa [width] using slotMod
+  have hbound := vslot.subscriptBound_arrow_ptr (protos := p.fnProtos)
+    (Libpsl.Proof.Loader.vectorEntryFieldLayout p.tags)
   refine ExprSpec.index base.to_expr ?_
   rintro vp tp m1 os1 mods1 ⟨⟨hv, ht⟩, hm, hos, hmods⟩
   subst vp tp m1 os1 mods1
@@ -105,7 +107,7 @@ theorem MergeHeader.entryReadExprAt {p : Prog} {cfg : PointerConfig} {ext : ExtH
   subst vp tp m1 os1 mods1
   exact ⟨Libpsl.Contract.entryPtrTy, .i32, iv.toInt, h.storage,
     vectorSlotOffset p.tags i, out, _, rfl, rfl,
-    evalPtrAdd_vectorSlot hb rep (by omega) (by omega),
+    (by rw [hbound]; exact evalPtrAdd_vectorSlot hb rep (by omega) (by omega)),
     readPlace_scalar rfl hslot (vectorSlot_readVal stored),
     ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
 
@@ -143,6 +145,8 @@ theorem suffixMergeKeepDestinationLval
       .ptr h.storage 0, .ptr Libpsl.Contract.entryPtrTy, rfl, rfl,
       vectorEntryFieldLayout _, readPlace_scalar rfl rfl rd,
       ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+  have hbound := vslot.subscriptBound_arrow_ptr (protos := p.fnProtos)
+    (Libpsl.Proof.Loader.vectorEntryFieldLayout p.tags)
   apply LvalSpec.index base ?_
   intro vp tp m1 os1 mods1 hp
   rcases hp with ⟨hv, ht, hm, hos, hmods⟩
@@ -174,7 +178,7 @@ theorem suffixMergeKeepDestinationLval
   have hptr := evalPtrAdd_vectorSlot (cfg := cfg) (tags := p.tags)
     hblkEq newRep (by omega) (by omega)
   refine ⟨Libpsl.Contract.entryPtrTy, .i32, new.toInt, h.storage,
-    vectorSlotOffset p.tags (n + 1), ?_, ?_, hptr, ?_⟩
+    vectorSlotOffset p.tags (n + 1), ?_, ?_, (by rw [hbound]; exact hptr), ?_⟩
   · rfl
   · rfl
   · exact ⟨rfl, rfl, rfl, ⟨nb, hlookup, nslot', hfr, hos, hmods4⟩⟩

@@ -1697,7 +1697,9 @@ theorem vcExprL_index_mk {prog : Prog} {cfg : PointerConfig}
           vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
             match pty.unqual, Sem.valAsInt? iv with
             | .ptr el, some (_, idxInt) =>
-              match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
+                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
+                    prog.fnProtos base) false with
               | some (.ptr b off) => K b off el s2 mv2 mh2
               | _ => False
             | _, _ => False := by
@@ -1927,7 +1929,9 @@ theorem vcExprR_index_mk {prog : Prog} {cfg : PointerConfig}
           vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
             match pty.unqual, Sem.valAsInt? iv with
             | .ptr el, some (_, idxInt) =>
-              match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
+                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
+                    prog.fnProtos base) false with
               | some (.ptr b off) => vcReadHeapPlace prog s2 mv2 mh2 b off el K
               | _ => False
             | _, _ => False := by
@@ -2374,7 +2378,9 @@ theorem vcExprDiscard_index_mk {prog : Prog} {cfg : PointerConfig}
           vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
             match pty.unqual, Sem.valAsInt? iv with
             | .ptr el, some (_, idxInt) =>
-              match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
+                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
+                    prog.fnProtos base) false with
               | some (.ptr b off) => vcReadDiscardPlace prog s2 mv2 mh2 b off el K
               | _ => False
             | _, _ => False := by
@@ -2706,7 +2712,9 @@ theorem vcExprAgg_index_mk {prog cfg contracts baseEnv r stk m os mv mh base idx
           vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
             match pty.unqual, Sem.valAsInt? iv with
             | .ptr el, some (_, idxInt) =>
-              match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+              match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt
+                  (Sem.subscriptBound prog.tags (({ regs := r, stack := stk, mem := m, os := os } : SymState).typeEnv baseEnv)
+                    prog.fnProtos base) false with
               | some (.ptr b off) => vcReadAggPlace prog s2 mv2 mh2 b off el K
               | _ => False
             | _, _ => False := by
@@ -2869,6 +2877,7 @@ macro "vc_unfold" : tactic => `(tactic| (
     vcStmtGen_returnStmt_none_mk, vcStmtGen_returnStmt_some_mk
   ]
   try simp only [
+    Sem.subscriptBound_var, Sem.evalSubscript,
     vcExprL_paren_mk, vcExprL_var_mk, vcExprL_deref_mk, vcExprL_index_mk, vcExprL_member_mk, vcExprL_arrow_mk,
     vcExprR_paren_mk, vcExprR_lit_mk, vcExprR_strLit_mk, vcExprR_sizeOfTy_mk, vcExprR_sizeOfExpr_mk,
     vcExprR_var_mk, vcVarCont_some, vcVarCont_none,

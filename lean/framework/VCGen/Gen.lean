@@ -1066,7 +1066,7 @@ def vcExprL (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
-          match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+          match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
           | some (.ptr b off) => K b off el s2 mv2 mh2
           | _ => False
         | _, _ => False
@@ -1158,7 +1158,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
-          match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+          match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
           | some (.ptr b off) => vcReadHeapPlace prog s2 mv2 mh2 b off el K
           | _ => False
         | _, _ => False
@@ -1300,7 +1300,7 @@ def vcExprAgg (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
-          match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+          match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
           | some (.ptr b off) => vcReadAggPlace prog s2 mv2 mh2 b off el K
           | _ => False
         | _, _ => False
@@ -1376,7 +1376,7 @@ def vcExprDiscard (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
       vcExprR prog cfg contracts baseEnv s1 mv1 mh1 idx fun iv _ s2 mv2 mh2 =>
         match pty.unqual, Sem.valAsInt? iv with
         | .ptr el, some (_, idxInt) =>
-          match Sem.evalPtrAdd cfg prog.tags s2.mem p el idxInt with
+          match Sem.evalSubscript cfg prog.tags s2.mem p el idxInt (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
           | some (.ptr b off) => vcReadDiscardPlace prog s2 mv2 mh2 b off el K
           | _ => False
         | _, _ => False
@@ -2732,11 +2732,11 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       unfold vcExprL at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .lval idx :: fs) _ hr hm hvc ?_
+        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .lval idx (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .lval p pty :: fs) _ hr1 hm1 hk1 ?_
+        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .lval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
       all_goals try cases hk2
@@ -2745,15 +2745,16 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       | some ip =>
         simp only [hvi] at hk2
         next el =>
-        cases hadd : Sem.evalPtrAdd cfg prog.tags s2.mem p el ip.2 with
+        cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv <;> simp only [hadd] at hk2
           all_goals try cases hk2
           next b off =>
-          have hadd_m := hr2.evalPtrAdd_mem hadd
+          have hadd_m := hr2.evalSubscript_mem hadd
+          rw [hr.subscriptBound_eq] at hadd_m
           have hstep : Sem.stepExprPure prog cfg env m2 mods2
-              (.ret (.rval iv ty_iv) (.indexIdxF .lval p pty :: fs)) =
+              (.ret (.rval iv ty_iv) (.indexIdxF .lval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
               some (.ret (.lval b off el) fs, m2, mods2) := by
             unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, Sem.readPlace]
           exact hrules.of_exprPure hstep (hcont b off el s2 mv2 mh2 m2 mods2 hr2 hm2 hk2)
@@ -3053,11 +3054,11 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       unfold vcExprR at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .rval idx :: fs) _ hr hm hvc ?_
+        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .rval idx (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty :: fs) _ hr1 hm1 hk1 ?_
+        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
       all_goals try cases hk2
@@ -3066,16 +3067,17 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       | some ip =>
         simp only [hvi] at hk2
         next el =>
-        cases hadd : Sem.evalPtrAdd cfg prog.tags s2.mem p el ip.2 with
+        cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv <;> simp only [hadd] at hk2
           all_goals try cases hk2
           next b off =>
-          have hadd_m := hr2.evalPtrAdd_mem hadd
+          have hadd_m := hr2.evalSubscript_mem hadd
+          rw [hr.subscriptBound_eq] at hadd_m
           obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr2 hm2 hk2
           have hstep : Sem.stepExprPure prog cfg env m2 mods2
-              (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty :: fs)) =
+              (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
               some (.ret (.rval rv el.decay) fs, m2, mods2) := by
             unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, hrd_place]
           exact hrules.of_exprPure hstep (hcont rv el.decay s2 mv2 mh2 m2 mods2 hr2 hm2 hkr)
@@ -3266,11 +3268,11 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       unfold vcExprAgg at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .rval idx :: fs) _ hr hm hvc ?_
+        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .rval idx (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty :: fs) _ hr1 hm1 hk1 ?_
+        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
       all_goals try cases hk2
@@ -3279,15 +3281,16 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       | some ip =>
         simp only [hvi] at hk2
         next el =>
-        cases hadd : Sem.evalPtrAdd cfg prog.tags s2.mem p el ip.2 with
+        cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv with
           | ptr b off =>
             simp only [hadd] at hk2
-            have hadd_m := hr2.evalPtrAdd_mem hadd
+            have hadd_m := hr2.evalSubscript_mem hadd
+            rw [hr.subscriptBound_eq] at hadd_m
             obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr2 hm2 hk2
-            have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty :: fs)) =
+            have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
                 some (.ret (.structVal bs el) fs, m2, mods2) := by
               unfold Sem.stepExprPure
               simp only [hu, hvi, hadd_m, hrd, bind, Option.bind, pure, Pure.pure]
@@ -3498,11 +3501,11 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       unfold vcExprDiscard at hvc
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .rval idx :: fs) _ hr hm hvc ?_
+        ⟨.rval, base⟩ s mv mh m mods (.indexBaseF .rval idx (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr hm hvc ?_
       intro p pty s1 mv1 mh1 m1 mods1 hr1 hm1 hk1
       refine hrules.of_exprPure rfl ?_
       refine vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
-        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty :: fs) _ hr1 hm1 hk1 ?_
+        ⟨.rval, idx⟩ s1 mv1 mh1 m1 mods1 (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs) _ hr1 hm1 hk1 ?_
       intro iv ty_iv s2 mv2 mh2 m2 mods2 hr2 hm2 hk2
       cases hu : pty.unqual <;> simp only [hu] at hk2
       all_goals try cases hk2
@@ -3511,15 +3514,16 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       | some ip =>
         simp only [hvi] at hk2
         next el =>
-        cases hadd : Sem.evalPtrAdd cfg prog.tags s2.mem p el ip.2 with
+        cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
         | none => simp [hadd] at hk2
         | some pv =>
           cases pv <;> simp only [hadd] at hk2
           all_goals try cases hk2
           next b off =>
-          have hadd_m := hr2.evalPtrAdd_mem hadd
+          have hadd_m := hr2.evalSubscript_mem hadd
+          rw [hr.subscriptBound_eq] at hadd_m
           obtain ⟨res, hrd_place, hk⟩ := vcReadDiscardPlace_sound hr2 hm2 hk2
-          have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty :: fs)) =
+          have hstep : Sem.stepExprPure prog cfg env m2 mods2 (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
               some (.ret res fs, m2, mods2) := by
             unfold Sem.stepExprPure
             simp only [hu, hvi, hadd_m, hrd_place, bind, Option.bind, pure, Pure.pure]
@@ -3993,16 +3997,17 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     | some ip =>
       simp only [hvi] at hk2
       next el =>
-      cases hadd : Sem.evalPtrAdd cfg prog.tags s2.mem p el ip.2 with
+      cases hadd : Sem.evalSubscript cfg prog.tags s2.mem p el ip.2 (Sem.subscriptBound prog.tags (s.typeEnv baseEnv) prog.fnProtos base) false with
       | none => simp [hadd] at hk2
       | some pv =>
         cases pv <;> simp only [hadd] at hk2
         all_goals try cases hk2
         next b off =>
-        have hadd_m := hr2.evalPtrAdd_mem hadd
+        have hadd_m := hr2.evalSubscript_mem hadd
+        rw [hr.subscriptBound_eq] at hadd_m
         obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr2 hm2 hk2
         have hstep : Sem.stepExprPure prog cfg env m2 mods2
-            (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty :: fs)) =
+            (.ret (.rval iv ty_iv) (.indexIdxF .rval p pty (Sem.subscriptBound prog.tags env prog.fnProtos base) :: fs)) =
             some (.ret (.rval rv el.decay) fs, m2, mods2) := by
           unfold Sem.stepExprPure; simp [hu, hvi, hadd_m, hrd_place]
         exact hrules.of_exprPure hstep (hcont rv el.decay s2 mv2 mh2 m2 mods2 hr2 hm2 hkr)

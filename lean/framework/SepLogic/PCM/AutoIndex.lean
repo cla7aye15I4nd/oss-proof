@@ -689,7 +689,7 @@ elab "pcm_step_index" : tactic => withMainContext do
           ?_ ?_ ?_ (by pcm_cast) ?_), ← `(tactic| intro _mW _hSt))
     Index.runAlts alts
     return
-  unless f.isAppOfArity ``C99.Sem.ExprFrame.indexIdxF 3 do throwError "pcm_step_index: no rule"
+  unless f.isAppOfArity ``C99.Sem.ExprFrame.indexIdxF 4 do throwError "pcm_step_index: no rule"
   unless er.isAppOfArity ``C99.Sem.ExprRes.rval 2 do throwError "pcm_step_index: no rule"
   let v := er.getAppArgs[0]!.consumeMData
   unless v.isAppOfArity ``Machine.Val.int 2 do throwError "pcm_step_index: the index is not an integer"

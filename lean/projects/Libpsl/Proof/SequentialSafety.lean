@@ -438,7 +438,7 @@ private theorem stepDet_preserves_os_errnoGlobal4 {prog : Prog} {cfg : PointerCo
                  intro o' m'' h; cases h; exact ⟨hos0, stepExprPure_preserves_errnoGlobal4 hgl0 hp⟩)
               | (rename_i v _; cases v <;> (dsimp only at hd; cases hd; intro o' m' h; cases h; exact ⟨hos0, hgl0⟩))
           | unaryF _ | binLhsF _ _ | binRhsF _ _ _ | logAndF _ | logAndEndF | logOrF _ | logOrEndF
-          | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ | indexIdxF _ _ _
+          | condF _ _ | commaF _ | castF _ | addrOfF | indexBaseF _ _ _ | indexIdxF _ _ _ _
           | memberF _ _ | arrowF _ _ | assignLhsF _ _ | assignRhsF _ _ _ _ | incDecF _
           | compInitF _ _ _ _ _ =>
             unfold stepDet at hd; dsimp only at hd
