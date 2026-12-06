@@ -22,10 +22,10 @@ theorem gzLoad_errBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (hagain : StructAt prog.tags mf gz 0 gzStateSchema true FieldVals.empty)
     (hhv4 : ∀ m4, Sem.writeVal mf gz (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some m4 →
       Sem.readVal prog.tags m4 hb hoff (.int .u32) = some (.int .u32 hv) ∧ (m4.blocks hb).isSome = true)
-    (HA1 : e.toInt = 35 → hv.toNat ≠ 0 → ∀ m4,
+    (HA1 : e.toInt = 11 → hv.toNat ≠ 0 → ∀ m4,
       Sem.writeVal mf gz (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some m4 →
       K.onReturn (.int .i32 0) m4 osf)
-    (HE : ∀ mX, (mX = mf ∨ (e.toInt = 35 ∧ hv.toNat = 0 ∧
+    (HE : ∀ mX, (mX = mf ∨ (e.toInt = 11 ∧ hv.toNat = 0 ∧
         Sem.writeVal mf gz (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some mX)) →
       ∀ sb m' os', StrerrorPost mX osf [.int .i32 e] (.ptr sb 0) m' os' →
         c2.pre m' os' [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-1)), .ptr sb 0] ∧
@@ -39,7 +39,7 @@ theorem gzLoad_errBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     Bool.false_eq_true, ↓reduceIte]
   rw [vcStmtGen_block_cons_mk]
   -- `gz_error(...); return -1;` from any memory `mX` allowed by `HE`
-  have B23 : ∀ mX, (mX = mf ∨ (e.toInt = 35 ∧ hv.toNat = 0 ∧
+  have B23 : ∀ mX, (mX = mf ∨ (e.toInt = 11 ∧ hv.toNat = 0 ∧
         Sem.writeVal mf gz (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some mX)) →
       (mX.blocks os0.errnoBlk).isSome = true →
       Sem.readVal prog.tags mX os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) →
@@ -71,7 +71,7 @@ theorem gzLoad_errBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   -- `if (BLOCKED(errno)) { state->again = 1; if (*have != 0) return 0; }`
   rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk]
   refine vcExprR_gz_blocked h rfl rfl herrb herrv ?_
-  by_cases hbl : e.toInt = 35
+  by_cases hbl : e.toInt = 11
   · simp only [hbl, ↓reduceIte]
     refine vcBranch_int_ne_zero (by decide) ?_
     rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]

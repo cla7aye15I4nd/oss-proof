@@ -23,10 +23,10 @@ def GzLoadErrSem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (strict :
       StructAt prog.tags m' gw.gzBid 0 gzStateSchema true FieldVals.empty ∧
       (∀ m4, Sem.writeVal m' gw.gzBid (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some m4 →
         Sem.readVal prog.tags m4 hb hoff (.int .u32) = some (.int .u32 hv) ∧ (m4.blocks hb).isSome = true) ∧
-      (e.toInt = 35 → hv.toNat ≠ 0 → ∀ m4,
+      (e.toInt = 11 → hv.toNat ≠ 0 → ∀ m4,
         Sem.writeVal m' gw.gzBid (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some m4 →
         FrozenGzLoadPostCoh prog gEnv m0 os0 m os args (.int .i32 0) m4 os') ∧
-      (∀ mX, (mX = m' ∨ (e.toInt = 35 ∧ hv.toNat = 0 ∧
+      (∀ mX, (mX = m' ∨ (e.toInt = 11 ∧ hv.toNat = 0 ∧
           Sem.writeVal m' gw.gzBid (Int64.ofInt (Int64.toInt 0 + ((76 : Nat) : Int))) (.int .i32) (.int .i32 1) = some mX)) →
         ∀ sb m'' os'', StrerrorPost mX os' [.int .i32 e] (.ptr sb 0) m'' os'' →
           GzErrorCorePre prog gEnv m0 os0 m'' os'' [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-1)), .ptr sb 0] ∧
