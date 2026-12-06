@@ -1,4 +1,5 @@
 import C99.DSL.Elab
+import C99.EmitC
 
 namespace C99.DSL.Smoke
 
@@ -249,6 +250,10 @@ c_fn int smoke_unified_features(int * restrict dst, const int * restrict src, in
 }
 
 c_tu_end smokeTU
+
+#guard EmitC.emitExpr (.unary .neg (.unary .neg (.deref (.var "p")))) == "- -*p"
+#guard EmitC.emitExpr (.unary .plus (.unary .plus (.var "x"))) == "+ +x"
+#guard EmitC.emitExpr (.unary .neg (.incDec .preDec (.var "x"))) == "- --x"
 
 example : List (C99.FnContract Unit) := smokeTUContracts
 

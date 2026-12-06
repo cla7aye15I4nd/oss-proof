@@ -268,7 +268,12 @@ partial def emitExpr : CExpr → String
   | .sizeOfExpr e => match stripParen e with
     | .cond _ (.lit _ .i32 ..) (.lit _ .i32 ..) => "sizeof(int)"
     | _ => s!"sizeof({emitExpr e})"
-  | .unary op e => s!"{emitUnOp op}{emitExprP 14 e}"
+  | .unary op e =>
+    let token := emitUnOp op
+    let operand := emitExprP 14 e
+    if (op == .neg || op == .plus) && operand.startsWith token then
+      token ++ " " ++ operand
+    else token ++ operand
   | .binary op l r =>
     let (opStr, p) := emitBinOp op
     if isCmpOp op && emitExpr (stripParen l) == emitExpr (stripParen r) then
