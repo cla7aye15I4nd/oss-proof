@@ -106,7 +106,8 @@ c_typedef unsigned long ulg;
 
 c_typedef voidpf (*alloc_func)(voidpf opaque, uInt items, uInt size);
 c_typedef void (*free_func)(voidpf opaque, voidpf address);
-c_typedef unsigned (*in_func)(void *, z_const unsigned char **);
+-- zconf.h leaves ZLIB_CONST unset in the audited build.
+c_typedef unsigned (*in_func)(void *, unsigned char **);
 c_typedef int (*out_func)(void *, unsigned char *, unsigned);
 
 c_fwd struct internal_state;

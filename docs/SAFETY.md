@@ -8,6 +8,8 @@ For two libraries the goal covers every public function of the pinned build: zli
 
 The statement is about patched zlib (`1.4.0.1-motley`: commit `617e19a8` plus [`patches/zlib.patch`](../patches/zlib.patch); the commit is pinned in [`lakefile.toml`](../lakefile.toml), `[upstream.zlib]`), built as the default static library for x86-64 Linux (LP64).
 
+The API check matches each of the 86 contracts to its definition and prototype. The system C compiler checks the types of all 95 exports against the patched Linux large-file header, including callback parameters and variadic declarations. [API check](../lean/projects/Zlib/Tool.lean)
+
 It has this shape. There is an invariant `Inv` over the client's view of open streams and files, the set of library-owned heap blocks, the memory and the OS state, such that:
 
 - `Inv` holds after library initialisation, with no stream open and nothing allocated.

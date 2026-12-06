@@ -153,7 +153,7 @@ def IbCtx.stkBlks (ctx : IbCtx) : List BlockId :=
 def IbCtx.stkEnv (ctx : IbCtx) : List (String × BlockId × CTy) :=
   [("last", ctx.lastBid, codeCTy),
    ("here", ctx.hereBid, codeCTy),
-   ("next", ctx.nextBid, u8ConstPtrTy)]
+   ("next", ctx.nextBid, inNextPtrTy)]
 
 noncomputable def IbCtx.inSpecs (ctx : IbCtx) :
     SafeSpecEnv ctx.prog zlibPointerConfig (zlibExt ctx.userExt) :=
@@ -1083,7 +1083,7 @@ def CodeCellAt (tags : TypeEnv) (m : Mem) (b : BlockId) (cv? : Option CodeVal) :
 def IbStkAt (ctx : IbCtx) (m : Mem) (sv : IbStkVals) : Prop :=
   (∃ nblk, m.blocks ctx.nextBid = some nblk ∧ nblk.size = 8 ∧ nblk.align = 8 ∧
     nblk.perm = .rw ∧ nblk.kind = .stack ∧ nblk.baseAddr.toNat % 8 = 0) ∧
-  Sem.readVal ctx.prog.tags m ctx.nextBid 0 u8ConstPtrTy = some sv.next ∧
+  Sem.readVal ctx.prog.tags m ctx.nextBid 0 inNextPtrTy = some sv.next ∧
   CodeCellAt ctx.prog.tags m ctx.hereBid sv.here ∧
   CodeCellAt ctx.prog.tags m ctx.lastBid sv.last
 

@@ -25,10 +25,10 @@ def IbStkBlk (tags : TypeEnv) (m : Mem) (b : BlockId) (ty : CTy) : Prop :=
 def IbDeclPost (tags : TypeEnv) (R : RegEnv) (mm : Mem) (os : OSState) (s : SymState)
     (nb hb lb : BlockId) : Prop :=
   s.regs = ibDeclRegs ++ R ∧
-  s.stack = [("last", lb, codeCTy), ("here", hb, codeCTy), ("next", nb, u8ConstPtrTy)] ∧
+  s.stack = [("last", lb, codeCTy), ("here", hb, codeCTy), ("next", nb, inNextPtrTy)] ∧
   s.os = os ∧ mm.nextBlock ≤ nb ∧ nb < hb ∧ hb < lb ∧ s.mem.nextBlock = lb + 1 ∧
   (∀ b, b ≠ nb → b ≠ hb → b ≠ lb → s.mem.blocks b = mm.blocks b) ∧
-  IbStkBlk tags s.mem nb u8ConstPtrTy ∧ IbStkBlk tags s.mem hb codeCTy ∧ IbStkBlk tags s.mem lb codeCTy
+  IbStkBlk tags s.mem nb inNextPtrTy ∧ IbStkBlk tags s.mem hb codeCTy ∧ IbStkBlk tags s.mem lb codeCTy
 
 theorem ib_stkBlk_alloc {tags : TypeEnv} {m : Mem} {bid : BlockId} {hle : m.nextBlock ≤ bid}
     {ty : CTy} {base : UInt64} {hsz} {hal} {hba} :
@@ -107,7 +107,7 @@ theorem vc_prologue_decls {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     unfold vcDeclList
     rfl
   subst hs1
-  -- 1: `const unsigned char *next;` (stack)
+  -- 1: `unsigned char *next;` (stack)
   refine wpMode_stk_decl hm specs (by rfl) (by rfl) (by rfl) (ib_hsz (by simp)) ib_hal
     (by simpa [List.lookup] using hRn) hk' hr1 (fun nb hnb bnb hbnb cur2 env2 blks2 m2 hr2 => ?_)
   rw [show infbackFnStmts.drop 2 = infbackFnStmts[2]! :: infbackFnStmts.drop 3 from rfl]

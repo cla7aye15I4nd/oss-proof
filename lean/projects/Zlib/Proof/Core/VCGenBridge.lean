@@ -3477,7 +3477,7 @@ def userCallback_inFunc_vcSpec
     (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
     VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
-  paramTys := [.ptr .void, .ptr (.ptr (.const_ (.int .u8)))]
+  paramTys := [.ptr .void, .ptr (.ptr (.int .u8))]
   retTy := .int .u32
   variadic := false
   pre := fun m os args =>
