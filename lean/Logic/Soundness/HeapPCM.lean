@@ -1,15 +1,20 @@
-import Semantics.Mem
+import Semantics.Step
 import Logic.Interface.SepAlg
 
 /-!
-# Concrete Byte-Granular Heaplet & Stack-Fuel PCM (`Logic.Soundness.HeapPCM`)
+# Concrete Byte-Granular Heaplet, Block-Metadata, Stack-Fuel & Global PCM (`Logic.Soundness.HeapPCM`)
 
 Part of `Logic/Soundness/` (the ONLY layer allowed to import `Semantics/`).
 Implements a real Separation Algebra (`SepAlg Heaplet`) tracking:
 - Linear call-stack frame fuel (`stackFuel : Nat`) to rule out stack overflow (F-02/F-03);
 - Disjoint byte-granular memory slices (`bytes : BlockId × Nat → Option MemByte`);
 - Exclusive allocator-domain ownership tokens (`tokens : BlockId → Option AllocDomain`)
-  to rule out cross-allocator free (F-01).
+  to rule out cross-allocator free (F-01);
+- Persistent/agreeable read-only `.rodata` string-literal certificates
+  (`roStrs : BlockId → Option (List UInt8)`);
+- Persistent/agreeable block layout & permission metadata (`blkMeta : BlockId → Option BlockMeta`),
+  allowing distinct fields of the same struct/array block to compose cleanly via `∗`;
+- Persistent/agreeable global symbol address certificates (`globAddrs : SymRef → Option BlockId`).
 
 Upper proofs NEVER import this file and NEVER see `Heaplet`'s fields.
 -/
@@ -18,112 +23,234 @@ namespace Logic.Soundness
 
 open Core Semantics Logic.Interface
 
+/-- Immutable metadata of a live memory block (size, alignment, permission, base address). -/
+structure BlockMeta where
+  size : Nat
+  align : Nat
+  perm : Perm
+  baseAddr : UInt64
+  deriving DecidableEq, Repr
+
 structure Heaplet where
   stackFuel : Nat
   bytes : BlockId × Nat → Option MemByte
   tokens : BlockId → Option AllocDomain
+  roStrs : BlockId → Option (List UInt8)
+  blkMeta : BlockId → Option BlockMeta
+  globAddrs : SymRef → Option BlockId
+  roBytes : BlockId × Nat → Option MemByte
 
 namespace Heaplet
+
+def optOp {α : Type} (x y : Option α) : Option α :=
+  match x with | some v => some v | none => y
 
 def empty : Heaplet where
   stackFuel := 0
   bytes := fun _ => none
   tokens := fun _ => none
+  roStrs := fun _ => none
+  blkMeta := fun _ => none
+  globAddrs := fun _ => none
+  roBytes := fun _ => none
 
 def ofStackFuel (k : Nat) : Heaplet where
   stackFuel := k
   bytes := fun _ => none
   tokens := fun _ => none
+  roStrs := fun _ => none
+  blkMeta := fun _ => none
+  globAddrs := fun _ => none
+  roBytes := fun _ => none
+
+def ofRoStr (b : BlockId) (bs : List UInt8) : Heaplet where
+  stackFuel := 0
+  bytes := fun _ => none
+  tokens := fun _ => none
+  roStrs := fun x => if x == b then some bs else none
+  blkMeta := fun _ => none
+  globAddrs := fun _ => none
+  roBytes := fun _ => none
+
+def ofBlkMeta (b : BlockId) (bm : BlockMeta) : Heaplet where
+  stackFuel := 0
+  bytes := fun _ => none
+  tokens := fun _ => none
+  roStrs := fun _ => none
+  blkMeta := fun x => if x == b then some bm else none
+  globAddrs := fun _ => none
+  roBytes := fun _ => none
+
+def ofBytes (b : BlockId) (off : Nat) (bs : List MemByte) (bm : BlockMeta) : Heaplet where
+  stackFuel := 0
+  bytes := fun (bid, i) =>
+    if bid == b ∧ off ≤ i ∧ i < off + bs.length then bs[i - off]? else none
+  tokens := fun _ => none
+  roStrs := fun _ => none
+  blkMeta := fun x => if x == b then some bm else none
+  globAddrs := fun _ => none
+  roBytes := fun _ => none
+
+def ofGlobalBytes (sym : SymRef) (b : BlockId) (bs : List MemByte) (bm : BlockMeta) : Heaplet where
+  stackFuel := 0
+  bytes := fun (bid, i) =>
+    if bid == b ∧ i < bs.length then bs[i]? else none
+  tokens := fun _ => none
+  roStrs := fun _ => none
+  blkMeta := fun x => if x == b then some bm else none
+  globAddrs := fun s => if s = sym then some b else none
+  roBytes := fun _ => none
+
+/-- Read-only shared (agreement) snapshot of initial `.stack` bytes (disjoint from exclusive
+writable `bytes`; used to back `posix_argv` ownership without turning back into write ownership). -/
+def ofStackSnapshot (m : Mem) : Heaplet where
+  stackFuel := 0
+  bytes := fun _ => none
+  tokens := fun _ => none
+  roStrs := fun _ => none
+  blkMeta := fun _ => none
+  globAddrs := fun _ => none
+  roBytes := fun (bid, i) =>
+    match m.blocks bid with
+    | some blk => if blk.domain == .stack && decide (i < blk.size) then some (blk.bytes i) else none
+    | none => none
 
 def compat (a b : Heaplet) : Prop :=
   (∀ k, a.bytes k = none ∨ b.bytes k = none) ∧
-  (∀ bid, a.tokens bid = none ∨ b.tokens bid = none)
+  (∀ bid, a.tokens bid = none ∨ b.tokens bid = none) ∧
+  (∀ bid, a.roStrs bid = none ∨ b.roStrs bid = none ∨ a.roStrs bid = b.roStrs bid) ∧
+  (∀ bid, a.blkMeta bid = none ∨ b.blkMeta bid = none ∨ a.blkMeta bid = b.blkMeta bid) ∧
+  (∀ sym, a.globAddrs sym = none ∨ b.globAddrs sym = none ∨ a.globAddrs sym = b.globAddrs sym) ∧
+  (∀ k, (a.roBytes k = none ∨ b.roBytes k = none ∨ a.roBytes k = b.roBytes k) ∧
+        (a.bytes k = none ∨ b.roBytes k = none) ∧
+        (a.roBytes k = none ∨ b.bytes k = none))
 
 def op (a b : Heaplet) : Heaplet where
   stackFuel := a.stackFuel + b.stackFuel
-  bytes := fun k => match a.bytes k with | some x => some x | none => b.bytes k
-  tokens := fun bid => match a.tokens bid with | some d => some d | none => b.tokens bid
+  bytes := fun k => optOp (a.bytes k) (b.bytes k)
+  tokens := fun bid => optOp (a.tokens bid) (b.tokens bid)
+  roStrs := fun bid => optOp (a.roStrs bid) (b.roStrs bid)
+  blkMeta := fun bid => optOp (a.blkMeta bid) (b.blkMeta bid)
+  globAddrs := fun sym => optOp (a.globAddrs sym) (b.globAddrs sym)
+  roBytes := fun k => optOp (a.roBytes k) (b.roBytes k)
 
 @[ext]
 theorem ext {a b : Heaplet}
     (hs : a.stackFuel = b.stackFuel)
     (hb : ∀ k, a.bytes k = b.bytes k)
-    (ht : ∀ bid, a.tokens bid = b.tokens bid) : a = b := by
+    (ht : ∀ bid, a.tokens bid = b.tokens bid)
+    (hr : ∀ bid, a.roStrs bid = b.roStrs bid)
+    (hm : ∀ bid, a.blkMeta bid = b.blkMeta bid)
+    (hg : ∀ sym, a.globAddrs sym = b.globAddrs sym)
+    (hro : ∀ k, a.roBytes k = b.roBytes k) : a = b := by
   cases a; cases b
-  simp only at hs hb ht
+  simp only at hs hb ht hr hm hg hro
   subst hs
   have hb' : _ = _ := funext hb
   have ht' : _ = _ := funext ht
-  subst hb' ht'
+  have hr' : _ = _ := funext hr
+  have hm' : _ = _ := funext hm
+  have hg' : _ = _ := funext hg
+  have hro' : _ = _ := funext hro
+  subst hb' ht' hr' hm' hg' hro'
   rfl
 
+private theorem agree_symm {α : Type} {x y : Option α}
+    (h : x = none ∨ y = none ∨ x = y) : y = none ∨ x = none ∨ y = x := by
+  rcases h with hx | hy | hxy
+  · exact .inr (.inl hx)
+  · exact .inl hy
+  · exact .inr (.inr hxy.symm)
+
 theorem compat_symm (a b : Heaplet) (h : compat a b) : compat b a :=
-  ⟨fun k => (h.1 k).symm, fun bid => (h.2 bid).symm⟩
+  ⟨fun k => (h.1 k).symm,
+   fun bid => (h.2.1 bid).symm,
+   fun bid => agree_symm (h.2.2.1 bid),
+   fun bid => agree_symm (h.2.2.2.1 bid),
+   fun sym => agree_symm (h.2.2.2.2.1 sym),
+   fun k => ⟨agree_symm (h.2.2.2.2.2 k).1, (h.2.2.2.2.2 k).2.2.symm, (h.2.2.2.2.2 k).2.1.symm⟩⟩
 
 theorem compat_emp_left (a : Heaplet) : compat empty a :=
-  ⟨fun _ => .inl rfl, fun _ => .inl rfl⟩
+  ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
+   fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩⟩
 
 theorem op_emp_left (a : Heaplet) : op empty a = a := by
-  apply Heaplet.ext <;> simp [op, empty]
+  apply Heaplet.ext <;> simp [op, optOp, empty]
+
+private theorem optOp_comm_excl {α : Type} (x y : Option α) (h : x = none ∨ y = none) :
+    optOp x y = optOp y x := by
+  cases x <;> cases y <;> simp [optOp] at h ⊢
+
+private theorem optOp_comm_agree {α : Type} (x y : Option α) (h : x = none ∨ y = none ∨ x = y) :
+    optOp x y = optOp y x := by
+  cases x <;> cases y <;> simp [optOp] at h ⊢
+  exact h
 
 theorem op_comm (a b : Heaplet) (hc : compat a b) : op a b = op b a := by
   apply Heaplet.ext
   · exact Nat.add_comm _ _
-  · intro k
-    simp only [op]
-    rcases hc.1 k with ha | hb
-    · rw [ha]; cases b.bytes k <;> rfl
-    · rw [hb]; cases a.bytes k <;> rfl
-  · intro bid
-    simp only [op]
-    rcases hc.2 bid with ha | hb
-    · rw [ha]; cases b.tokens bid <;> rfl
-    · rw [hb]; cases a.tokens bid <;> rfl
+  · intro k; exact optOp_comm_excl _ _ (hc.1 k)
+  · intro bid; exact optOp_comm_excl _ _ (hc.2.1 bid)
+  · intro bid; exact optOp_comm_agree _ _ (hc.2.2.1 bid)
+  · intro bid; exact optOp_comm_agree _ _ (hc.2.2.2.1 bid)
+  · intro sym; exact optOp_comm_agree _ _ (hc.2.2.2.2.1 sym)
+  · intro k; exact optOp_comm_agree _ _ (hc.2.2.2.2.2 k).1
+
+private theorem excl_assoc {α : Type} (x y z : Option α)
+    (hxy : x = none ∨ y = none)
+    (hxyz : optOp x y = none ∨ z = none) :
+    (y = none ∨ z = none) ∧ (x = none ∨ optOp y z = none) := by
+  cases x <;> cases y <;> cases z <;> simp [optOp] at hxy hxyz ⊢
+
+private theorem agree_assoc {α : Type} (x y z : Option α)
+    (hxy : x = none ∨ y = none ∨ x = y)
+    (hxyz : optOp x y = none ∨ z = none ∨ optOp x y = z) :
+    (y = none ∨ z = none ∨ y = z) ∧ (x = none ∨ optOp y z = none ∨ x = optOp y z) := by
+  cases x <;> cases y <;> cases z <;> simp [optOp] at hxy hxyz ⊢
+  · exact hxyz
+  · exact hxyz
+  · exact hxy
+  · exact ⟨hxy.symm.trans hxyz, hxy⟩
+
+private theorem rw_assoc {α : Type} (wa wb wc ra rb rc : Option α)
+    (h1 : wa = none ∨ rb = none) (h2 : ra = none ∨ wb = none)
+    (h3 : optOp wa wb = none ∨ rc = none) (h4 : optOp ra rb = none ∨ wc = none) :
+    ((wb = none ∨ rc = none) ∧ (rb = none ∨ wc = none)) ∧
+    ((wa = none ∨ optOp rb rc = none) ∧ (ra = none ∨ optOp wb wc = none)) := by
+  cases wa <;> cases wb <;> cases wc <;> cases ra <;> cases rb <;> cases rc <;>
+    simp [optOp] at h1 h2 h3 h4 ⊢
 
 theorem compat_assoc (a b c : Heaplet) (hab : compat a b) (habc : compat (op a b) c) :
-    compat b c ∧ compat a (op b c) := by
-  constructor
-  · constructor
-    · intro k
-      rcases habc.1 k with hab0 | hc0
-      · simp only [op] at hab0
-        cases ha : a.bytes k with
-        | some _ => rw [ha] at hab0; cases hab0
-        | none => rw [ha] at hab0; exact .inl hab0
-      · exact .inr hc0
-    · intro bid
-      rcases habc.2 bid with hab0 | hc0
-      · simp only [op] at hab0
-        cases ha : a.tokens bid with
-        | some _ => rw [ha] at hab0; cases hab0
-        | none => rw [ha] at hab0; exact .inl hab0
-      · exact .inr hc0
-  · constructor
-    · intro k
-      rcases hab.1 k with ha0 | hb0
-      · exact .inl ha0
-      · rcases habc.1 k with hab0 | hc0
-        · simp only [op] at hab0
-          cases ha : a.bytes k with
-          | some _ => rw [ha] at hab0; cases hab0
-          | none => exact .inl rfl
-        · exact .inr (by simp [op, hb0, hc0])
-    · intro bid
-      rcases hab.2 bid with ha0 | hb0
-      · exact .inl ha0
-      · rcases habc.2 bid with hab0 | hc0
-        · simp only [op] at hab0
-          cases ha : a.tokens bid with
-          | some _ => rw [ha] at hab0; cases hab0
-          | none => exact .inl rfl
-        · exact .inr (by simp [op, hb0, hc0])
+    compat b c ∧ compat a (op b c) :=
+  ⟨⟨fun k => (excl_assoc _ _ _ (hab.1 k) (habc.1 k)).1,
+    fun bid => (excl_assoc _ _ _ (hab.2.1 bid) (habc.2.1 bid)).1,
+    fun bid => (agree_assoc _ _ _ (hab.2.2.1 bid) (habc.2.2.1 bid)).1,
+    fun bid => (agree_assoc _ _ _ (hab.2.2.2.1 bid) (habc.2.2.2.1 bid)).1,
+    fun sym => (agree_assoc _ _ _ (hab.2.2.2.2.1 sym) (habc.2.2.2.2.1 sym)).1,
+    fun k =>
+      let hrw := rw_assoc (a.bytes k) (b.bytes k) (c.bytes k) (a.roBytes k) (b.roBytes k) (c.roBytes k)
+        (hab.2.2.2.2.2 k).2.1 (hab.2.2.2.2.2 k).2.2 (habc.2.2.2.2.2 k).2.1 (habc.2.2.2.2.2 k).2.2
+      ⟨(agree_assoc _ _ _ (hab.2.2.2.2.2 k).1 (habc.2.2.2.2.2 k).1).1, hrw.1.1, hrw.1.2⟩⟩,
+   ⟨fun k => (excl_assoc _ _ _ (hab.1 k) (habc.1 k)).2,
+    fun bid => (excl_assoc _ _ _ (hab.2.1 bid) (habc.2.1 bid)).2,
+    fun bid => (agree_assoc _ _ _ (hab.2.2.1 bid) (habc.2.2.1 bid)).2,
+    fun bid => (agree_assoc _ _ _ (hab.2.2.2.1 bid) (habc.2.2.2.1 bid)).2,
+    fun sym => (agree_assoc _ _ _ (hab.2.2.2.2.1 sym) (habc.2.2.2.2.1 sym)).2,
+    fun k =>
+      let hrw := rw_assoc (a.bytes k) (b.bytes k) (c.bytes k) (a.roBytes k) (b.roBytes k) (c.roBytes k)
+        (hab.2.2.2.2.2 k).2.1 (hab.2.2.2.2.2 k).2.2 (habc.2.2.2.2.2 k).2.1 (habc.2.2.2.2.2 k).2.2
+      ⟨(agree_assoc _ _ _ (hab.2.2.2.2.2 k).1 (habc.2.2.2.2.2 k).1).2, hrw.2.1, hrw.2.2⟩⟩⟩
 
 theorem op_assoc (a b c : Heaplet) (_hab : compat a b) (_habc : compat (op a b) c) :
     op (op a b) c = op a (op b c) := by
   apply Heaplet.ext
   · exact Nat.add_assoc _ _ _
-  · intro k; simp only [op]; cases a.bytes k <;> rfl
-  · intro bid; simp only [op]; cases a.tokens bid <;> rfl
+  · intro k; simp only [op, optOp]; cases a.bytes k <;> rfl
+  · intro bid; simp only [op, optOp]; cases a.tokens bid <;> rfl
+  · intro bid; simp only [op, optOp]; cases a.roStrs bid <;> rfl
+  · intro bid; simp only [op, optOp]; cases a.blkMeta bid <;> rfl
+  · intro sym; simp only [op, optOp]; cases a.globAddrs sym <;> rfl
+  · intro k; simp only [op, optOp]; cases a.roBytes k <;> rfl
 
 instance : SepAlg Heaplet where
   emp := empty
@@ -136,54 +263,736 @@ instance : SepAlg Heaplet where
   compat_assoc := compat_assoc
   op_assoc := op_assoc
 
-/-- Concrete interpretation of a `Heaplet` inside a machine memory `m`. -/
-def Holds (m : Mem) (h : Heaplet) : Prop :=
+/-- Concrete interpretation of a `Heaplet` inside a machine memory `m` and fixed `globals`. -/
+def Holds (globals : GlobalAddrEnv) (m : Mem) (h : Heaplet) : Prop :=
   m.stackDepth + h.stackFuel ≤ m.maxStackDepth ∧
   (∀ b off byte, h.bytes (b, off) = some byte →
     ∃ blk, m.blocks b = some blk ∧ off < blk.size ∧ blk.bytes off = byte) ∧
   (∀ b dom, h.tokens b = some dom →
-    ∃ blk, m.blocks b = some blk ∧ blk.domain = dom)
+    ∃ blk, m.blocks b = some blk ∧ blk.domain = dom) ∧
+  (∀ b bs, h.roStrs b = some bs → m.hasRoCStr b bs) ∧
+  (∀ b bm, h.blkMeta b = some bm →
+    ∃ blk, m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
+      blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
+  (∀ sym b, h.globAddrs sym = some b → ∃ gty, globals.lookup sym = some (b, gty)) ∧
+  (∀ b off byte, h.roBytes (b, off) = some byte →
+    ∃ blk, m.blocks b = some blk ∧ off < blk.size ∧ blk.bytes off = byte)
 
-theorem holds_empty (m : Mem) (hs : m.stackDepth ≤ m.maxStackDepth) : Holds m empty := by
-  refine ⟨by simpa [empty] using hs, ?_, ?_⟩
+theorem holds_empty (globals : GlobalAddrEnv) (m : Mem) (hs : m.stackDepth ≤ m.maxStackDepth) :
+    Holds globals m empty := by
+  refine ⟨by simpa [empty] using hs, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ _ _ h; cases h
   · intro _ _ h; cases h
+  · intro _ _ h; cases h
+  · intro _ _ h; cases h
+  · intro _ _ h; cases h
+  · intro _ _ _ h; cases h
 
-theorem holds_pushFrame {m m1 : Mem} {h : Heaplet}
-    (hh : Holds m (op (ofStackFuel 1) h))
+theorem holds_pushFrame {globals : GlobalAddrEnv} {m m1 : Mem} {h : Heaplet}
+    (hh : Holds globals m (op (ofStackFuel 1) h))
     (hpush : m.pushFrame = some m1) :
-    Holds m1 h := by
+    Holds globals m1 h := by
   simp only [Mem.pushFrame] at hpush
   split at hpush
   · cases hpush
-    refine ⟨?_, hh.2.1, hh.2.2⟩
+    refine ⟨?_, hh.2.1, hh.2.2.1, hh.2.2.2.1, hh.2.2.2.2.1, hh.2.2.2.2.2.1, hh.2.2.2.2.2.2⟩
     have hst := hh.1
     simp only [op, ofStackFuel] at hst
     dsimp only
     omega
   · cases hpush
 
-theorem holds_popFrame {m : Mem} {h : Heaplet}
-    (hh : Holds m h) (hpos : 0 < m.stackDepth) :
-    Holds m.popFrame (op (ofStackFuel 1) h) := by
-  refine ⟨?_, hh.2.1, hh.2.2⟩
+theorem holds_popFrame {globals : GlobalAddrEnv} {m : Mem} {h : Heaplet}
+    (hh : Holds globals m h) (hpos : 0 < m.stackDepth) :
+    Holds globals m.popFrame (op (ofStackFuel 1) h) := by
+  refine ⟨?_, hh.2.1, hh.2.2.1, hh.2.2.2.1, hh.2.2.2.2.1, hh.2.2.2.2.2.1, hh.2.2.2.2.2.2⟩
   have hst := hh.1
   simp only [Mem.popFrame, op, ofStackFuel]
   omega
 
 theorem stackFuel_split_eq (a b : Nat) :
     ofStackFuel (a + b) = op (ofStackFuel a) (ofStackFuel b) := by
-  apply Heaplet.ext <;> simp [ofStackFuel, op]
+  apply Heaplet.ext <;> simp [ofStackFuel, op, optOp]
 
 theorem compat_ofStackFuel (a b : Nat) : compat (ofStackFuel a) (ofStackFuel b) :=
-  ⟨fun _ => .inl rfl, fun _ => .inl rfl⟩
+  ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl, fun _ => .inl rfl,
+   fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩⟩
 
-theorem holds_freeStack_nil (m : Mem) (h : Heaplet) (hh : Holds m h) :
-    Holds (m.freeStack []) h := by
+theorem op_ofBlkMeta_self (b : BlockId) (bm : BlockMeta) :
+    op (ofBlkMeta b bm) (ofBlkMeta b bm) = ofBlkMeta b bm := by
+  apply Heaplet.ext
+  · rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro _; rfl
+  · intro bid; simp only [op, optOp]; cases (ofBlkMeta b bm).blkMeta bid <;> rfl
+  · intro _; rfl
+  · intro _; rfl
+
+theorem holds_freeStack_nil (globals : GlobalAddrEnv) (m : Mem) (h : Heaplet)
+    (hh : Holds globals m h) :
+    Holds globals (m.freeStack []) h := by
   have heq : m.freeStack [] = m := by
     cases m
     simp [Mem.freeStack]
   rwa [heq]
 
+theorem hasRoCStr_unique {m : Mem} {b : BlockId} {bs1 bs2 : List UInt8}
+    (h1 : m.hasRoCStr b bs1) (h2 : m.hasRoCStr b bs2) : bs1 = bs2 := by
+  rcases h1 with ⟨_, blk1, hb1, _, _, hsz1, hby1, _⟩
+  rcases h2 with ⟨_, blk2, hb2, _, _, hsz2, hby2, _⟩
+  rw [hb1] at hb2; cases hb2
+  have hlen : bs1.length = bs2.length := by omega
+  apply List.ext_getElem hlen
+  intro i hi1 hi2
+  have e1 := hby1 i hi1
+  have e2 := hby2 i hi2
+  exact MemByte.byte.inj (e1.symm.trans e2)
+
+/-- Adding a read-only string certificate that already holds in `m` is compatible
+with any heaplet `H` holding in `m` (by `hasRoCStr_unique`). -/
+theorem holds_add_roStr {globals : GlobalAddrEnv} {m : Mem} {H : Heaplet} {b : BlockId} {bs : List UInt8}
+    (hh : Holds globals m H) (hro : m.hasRoCStr b bs) :
+    compat (ofRoStr b bs) H ∧ Holds globals m (op (ofRoStr b bs) H) := by
+  have hc : compat (ofRoStr b bs) H := by
+    refine ⟨fun _ => .inl rfl, fun _ => .inl rfl, fun bid => ?_, fun _ => .inl rfl, fun _ => .inl rfl,
+      fun _ => ⟨.inl rfl, .inl rfl, .inl rfl⟩⟩
+    by_cases hbe : bid = b
+    · subst hbe
+      cases hH : H.roStrs bid with
+      | none => exact .inr (.inl rfl)
+      | some bs' =>
+        have hro' := hh.2.2.2.1 bid bs' hH
+        have heq : bs = bs' := hasRoCStr_unique hro hro'
+        exact .inr (.inr (by simp [ofRoStr, heq]))
+    · exact .inl (by simp [ofRoStr, hbe])
+  refine ⟨hc, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [op, optOp, ofRoStr] using hh.1
+  · simpa [op, optOp, ofRoStr] using hh.2.1
+  · simpa [op, optOp, ofRoStr] using hh.2.2.1
+  · intro bid bs' hget
+    simp only [op, optOp, ofRoStr] at hget
+    by_cases hbe : bid == b
+    · simp only [hbe, ↓reduceIte, Option.some.injEq] at hget
+      subst hget
+      have hbEq : bid = b := eq_of_beq hbe
+      rwa [hbEq]
+    · simp only [hbe, Bool.false_eq_true, ↓reduceIte] at hget
+      exact hh.2.2.2.1 bid bs' hget
+  · simpa [op, optOp, ofRoStr] using hh.2.2.2.2.1
+  · simpa [op, optOp, ofRoStr] using hh.2.2.2.2.2.1
+  · simpa [op, optOp, ofRoStr] using hh.2.2.2.2.2.2
+
+private theorem int64_ofInt_nat {n : Nat} (hn : n < 2 ^ 63) :
+    (Int64.ofInt (n : Int)).toInt = (n : Int) := by
+  have h1 : (Int64.ofInt (n : Int)).toInt = (BitVec.ofInt 64 (n : Int)).toInt := rfl
+  rw [h1, BitVec.toInt_ofInt]
+  change Int.bmod (n : Int) (2 ^ 64 : Nat) = (n : Int)
+  rw [Int.bmod_eq_of_le (by omega) (by omega)]
+
+private theorem writeBytes_eq_some {m : Mem} {b : BlockId} {off : Int64} {sub : SubObj}
+    {bs : List MemByte} {blk : Block}
+    (hblk : m.blocks b = some blk)
+    (hperm : blk.perm = .rw)
+    (hsub : Mem.inSubBounds blk sub off bs.length = true) :
+    ∃ m', m.writeBytes b off sub bs = some m' ∧
+      m'.stackDepth = m.stackDepth ∧ m'.maxStackDepth = m.maxStackDepth ∧
+      m'.strPool = m.strPool ∧
+      (∀ x, x ≠ b → m'.blocks x = m.blocks x) ∧
+      (∃ blk', m'.blocks b = some blk' ∧
+        blk'.size = blk.size ∧ blk'.align = blk.align ∧ blk'.perm = blk.perm ∧
+        blk'.domain = blk.domain ∧ blk'.baseAddr = blk.baseAddr ∧
+        (∀ i, blk'.bytes i =
+          if off.toInt.toNat ≤ i ∧ i < off.toInt.toNat + bs.length
+          then bs[i - off.toInt.toNat]?.getD .undef else blk.bytes i)) := by
+  unfold Mem.writeBytes
+  split
+  · rename_i hnone; rw [hblk] at hnone; cases hnone
+  · rename_i blk1 hsome
+    rw [hblk] at hsome; cases hsome
+    have hpermB : (blk.perm == .rw) = true := by rw [hperm]; rfl
+    have hcond : (blk.perm == .rw && Mem.inSubBounds blk sub off bs.length) = true := by
+      simp [hpermB, hsub]
+    simp only [hcond, ↓reduceIte]
+    refine ⟨_, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    · intro x hne; simp [beq_false_of_ne hne]
+    · exact ⟨{ blk with bytes := fun i =>
+          if off.toInt.toNat ≤ i ∧ i < off.toInt.toNat + bs.length
+          then bs[i - off.toInt.toNat]?.getD .undef else blk.bytes i },
+        by simp, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+
+/-- Reading the byte range owned by `ofBytes` succeeds and returns the exact stored bytes `bs`. -/
+theorem readBytes_ofBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
+    {b : BlockId} {off : Nat} {bs : List MemByte} {bm : BlockMeta} {sub : SubObj}
+    (hh : Holds globals m (op (ofBytes b off bs bm) F))
+    (hlo : sub.lo ≤ off) (hhi : off + bs.length ≤ sub.hi) (hsz : sub.hi ≤ bm.size) :
+    ∃ blk, m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
+      blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧
+      m.readBytes b (Int64.ofInt off) sub bs.length = some bs := by
+  have hm := hh.2.2.2.2.1 b bm (by simp [op, optOp, ofBytes])
+  rcases hm with ⟨blk, hblk, hbSz, hbAl, hbPerm, hbBase⟩
+  have hoffLt : off < 2 ^ 63 := by
+    have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
+  have hoffToInt : (Int64.ofInt off).toInt = (off : Int) := int64_ofInt_nat hoffLt
+  have hsubOk : Mem.inSubBounds blk sub (Int64.ofInt off) bs.length = true := by
+    simp only [Mem.inSubBounds, hoffToInt, Int.toNat_natCast, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨by omega, by omega, by omega, by omega⟩
+  refine ⟨blk, hblk, hbSz, hbAl, hbPerm, hbBase, ?_⟩
+  simp only [Mem.readBytes, hblk, bind, Option.bind, guard, hsubOk, ↓reduceIte, pure, Pure.pure,
+    Option.some.injEq, hoffToInt, Int.toNat_natCast]
+  apply List.ext_getElem (by simp)
+  intro i hi1 hi2
+  simp only [List.getElem_map, List.getElem_range]
+  have hget : (op (ofBytes b off bs bm) F).bytes (b, off + i) = some (bs[i]'hi2) := by
+    have hlt : off + i < off + bs.length := by omega
+    have hle : off ≤ off + i := Nat.le_add_right off i
+    have hsubEq : off + i - off = i := Nat.add_sub_cancel_left off i
+    simp [op, optOp, ofBytes, hle, hlt, hsubEq, hi2]
+  obtain ⟨blk2, hblk2, _, hbyteEq⟩ := hh.2.1 b (off + i) (bs[i]'hi2) hget
+  rw [hblk] at hblk2; cases hblk2
+  exact hbyteEq
+
+/-- Writing `newBs` (of the same length) to the byte range owned by `ofBytes` succeeds,
+updates ONLY `ofBytes` to `newBs`, and preserves the frame `F`, `stackDepth`, and all `.rodata` strings. -/
+theorem writeBytes_ofBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
+    {b : BlockId} {off : Nat} {oldBs newBs : List MemByte} {bm : BlockMeta} {sub : SubObj}
+    (hcf : compat (ofBytes b off oldBs bm) F)
+    (hh : Holds globals m (op (ofBytes b off oldBs bm) F))
+    (hrw : bm.perm = .rw)
+    (hlen : newBs.length = oldBs.length)
+    (hlo : sub.lo ≤ off) (hhi : off + newBs.length ≤ sub.hi) (hsz : sub.hi ≤ bm.size) :
+    ∃ m',
+      m.writeBytes b (Int64.ofInt off) sub newBs = some m' ∧
+      compat (ofBytes b off newBs bm) F ∧
+      Holds globals m' (op (ofBytes b off newBs bm) F) ∧
+      m'.stackDepth = m.stackDepth ∧
+      (∀ b' rbs, m.hasRoCStr b' rbs → m'.hasRoCStr b' rbs) := by
+  have hm := hh.2.2.2.2.1 b bm (by simp [op, optOp, ofBytes])
+  rcases hm with ⟨blk, hblk, hbSz, hbAl, hbPerm, hbBase⟩
+  have hblkRw : blk.perm = .rw := hbPerm.trans hrw
+  have hoffLt : off < 2 ^ 63 := by
+    have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
+  have hoffToInt : (Int64.ofInt off).toInt = (off : Int) := int64_ofInt_nat hoffLt
+  have hsubOk : Mem.inSubBounds blk sub (Int64.ofInt off) newBs.length = true := by
+    simp only [Mem.inSubBounds, hoffToInt, Int.toNat_natCast, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨by omega, by omega, by omega, by omega⟩
+  obtain ⟨m', hm', hsd, hmsd, hpool, hother, blk', hblk', hsz', hal', hperm', hdom', hbase', hbytes'⟩ :=
+    writeBytes_eq_some hblk hblkRw hsubOk
+  have hcompat' : compat (ofBytes b off newBs bm) F := by
+    refine ⟨fun k => ?_, hcf.2.1, hcf.2.2.1, hcf.2.2.2.1, hcf.2.2.2.2.1, fun k => ⟨.inl rfl, ?_, .inl rfl⟩⟩
+    · rcases hcf.1 k with hOld | hF
+      · left
+        rcases k with ⟨bid, i⟩
+        simp only [ofBytes] at hOld ⊢
+        by_cases hcond : bid == b ∧ off ≤ i ∧ i < off + oldBs.length
+        · have hlt : i - off < oldBs.length := by omega
+          simp [hcond, List.getElem?_eq_getElem hlt] at hOld
+        · have hcond' : ¬(bid == b ∧ off ≤ i ∧ i < off + newBs.length) := by rw [hlen]; exact hcond
+          simp only [hcond', ↓reduceIte]
+      · exact .inr hF
+    · rcases (hcf.2.2.2.2.2 k).2.1 with hOld | hF
+      · left
+        rcases k with ⟨bid, i⟩
+        simp only [ofBytes] at hOld ⊢
+        by_cases hcond : bid == b ∧ off ≤ i ∧ i < off + oldBs.length
+        · have hlt : i - off < oldBs.length := by omega
+          simp [hcond, List.getElem?_eq_getElem hlt] at hOld
+        · have hcond' : ¬(bid == b ∧ off ≤ i ∧ i < off + newBs.length) := by rw [hlen]; exact hcond
+          simp only [hcond', ↓reduceIte]
+      · exact .inr hF
+  have hpresRo : ∀ bid rbs, m.hasRoCStr bid rbs → m'.hasRoCStr bid rbs := by
+    intro bid rbs ⟨hp, blk2, hblk2, hperm2, hdom2, hsz2, hby2, hnul2⟩
+    have hne : bid ≠ b := by
+      intro hEq; subst hEq; rw [hblk] at hblk2; cases hblk2; rw [hblkRw] at hperm2; cases hperm2
+    exact ⟨by rwa [hpool], blk2, by rw [hother bid hne, hblk2], hperm2, hdom2, hsz2, hby2, hnul2⟩
+  refine ⟨m', hm', hcompat', ?_, hsd, hpresRo⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hsd, hmsd]; simpa [op, ofBytes] using hh.1
+  · intro bid i byte hget
+    simp only [op, optOp, ofBytes] at hget
+    by_cases hcond : bid == b ∧ off ≤ i ∧ i < off + newBs.length
+    · rcases hcond with ⟨hbeq, hle, hlt⟩
+      have hbid : bid = b := eq_of_beq hbeq
+      subst hbid
+      have hidx : i - off < newBs.length := by omega
+      simp only [beq_self_eq_true, hle, hlt, and_self, ↓reduceIte,
+        List.getElem?_eq_getElem hidx, Option.some.injEq] at hget
+      subst hget
+      refine ⟨blk', hblk', by omega, ?_⟩
+      rw [hbytes' i, hoffToInt]
+      simp [hle, hlt, hidx]
+    · simp only [hcond, ↓reduceIte] at hget
+      have hOldGet : (op (ofBytes b off oldBs bm) F).bytes (bid, i) = some byte := by
+        have hcondOld : ¬(bid == b ∧ off ≤ i ∧ i < off + oldBs.length) := by rw [← hlen]; exact hcond
+        simp only [op, optOp, ofBytes, hcondOld, ↓reduceIte]
+        exact hget
+      obtain ⟨blk2, hblk2, hiLt, hbyteEq⟩ := hh.2.1 bid i byte hOldGet
+      by_cases hbe : bid = b
+      · subst hbe
+        rw [hblk] at hblk2; cases hblk2
+        have hnotIn : ¬(off ≤ i ∧ i < off + newBs.length) := fun hc => hcond ⟨beq_self_eq_true _, hc⟩
+        refine ⟨blk', hblk', by omega, ?_⟩
+        rw [hbytes' i, hoffToInt]
+        simp [hnotIn, hbyteEq]
+      · exact ⟨blk2, by rw [hother bid hbe, hblk2], hiLt, hbyteEq⟩
+  · intro bid dom htok
+    obtain ⟨blk2, hblk2, hdom⟩ := hh.2.2.1 bid dom (by simpa [op, optOp, ofBytes] using htok)
+    by_cases hbe : bid = b
+    · subst hbe; rw [hblk] at hblk2; cases hblk2; exact ⟨blk', hblk', by rw [hdom', hdom]⟩
+    · exact ⟨blk2, by rw [hother bid hbe, hblk2], hdom⟩
+  · intro bid rbs hro
+    exact hpresRo bid rbs (hh.2.2.2.1 bid rbs (by simpa [op, optOp, ofBytes] using hro))
+  · intro bid bm2 hmeta
+    obtain ⟨blk2, hblk2, h1, h2, h3, h4⟩ := hh.2.2.2.2.1 bid bm2 (by simpa [op, optOp, ofBytes] using hmeta)
+    by_cases hbe : bid = b
+    · subst hbe; rw [hblk] at hblk2; cases hblk2
+      exact ⟨blk', hblk', hsz'.trans h1, hal'.trans h2, hperm'.trans h3, hbase'.trans h4⟩
+    · exact ⟨blk2, by rw [hother bid hbe, hblk2], h1, h2, h3, h4⟩
+  · intro sym bid hga
+    exact hh.2.2.2.2.2.1 sym bid (by simpa [op, optOp, ofBytes] using hga)
+  · intro bid i byte hroB
+    have hF : F.roBytes (bid, i) = some byte := by simpa [op, optOp, ofBytes] using hroB
+    obtain ⟨blk2, hblk2, hiLt, hbyteEq⟩ := hh.2.2.2.2.2.2 bid i byte (by simpa [op, optOp, ofBytes] using hF)
+    by_cases hbe : bid = b
+    · subst hbe
+      rw [hblk] at hblk2; cases hblk2
+      have hnotIn : ¬(off ≤ i ∧ i < off + newBs.length) := by
+        intro ⟨hle, hlt⟩
+        have hdis := (hcf.2.2.2.2.2 (bid, i)).2.1
+        rcases hdis with hOld | hNone
+        · have hidx : i - off < oldBs.length := by omega
+          simp [ofBytes, hle, (by omega : i < off + oldBs.length), List.getElem?_eq_getElem hidx] at hOld
+        · rw [hF] at hNone; cases hNone
+      refine ⟨blk', hblk', by omega, ?_⟩
+      rw [hbytes' i, hoffToInt]
+      simp [hnotIn, hbyteEq]
+    · exact ⟨blk2, by rw [hother bid hbe, hblk2], hiLt, hbyteEq⟩
+
+/-- Reading a global symbol's bytes owned by `ofGlobalBytes`. -/
+theorem readBytes_ofGlobalBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
+    {sym : SymRef} {b : BlockId} {bs : List MemByte} {bm : BlockMeta}
+    (hh : Holds globals m (op (ofGlobalBytes sym b bs bm) F))
+    (hhi : bs.length ≤ bm.size) :
+    ∃ gty blk, globals.lookup sym = some (b, gty) ∧
+      m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
+      blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧
+      m.readBytes b 0 (Mem.fullSubObj blk) bs.length = some bs := by
+  have hg := hh.2.2.2.2.2.1 sym b (by simp [op, optOp, ofGlobalBytes])
+  obtain ⟨gty, hgl⟩ := hg
+  have hm := hh.2.2.2.2.1 b bm (by simp [op, optOp, ofGlobalBytes])
+  rcases hm with ⟨blk, hblk, hbSz, hbAl, hbPerm, hbBase⟩
+  have hz : (0 : Int64).toInt = 0 := rfl
+  have hsubOk : Mem.inSubBounds blk (Mem.fullSubObj blk) 0 bs.length = true := by
+    simp only [Mem.inSubBounds, Mem.fullSubObj, hz, Int.toNat_zero, Nat.zero_add,
+      Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨by omega, by omega, by omega, by omega⟩
+  refine ⟨gty, blk, hgl, hblk, hbSz, hbAl, hbPerm, hbBase, ?_⟩
+  simp only [Mem.readBytes, hblk, bind, Option.bind, guard, hsubOk, ↓reduceIte, pure, Pure.pure,
+    Option.some.injEq, hz, Int.toNat_zero, Nat.zero_add]
+  apply List.ext_getElem (by simp)
+  intro i hi1 hi2
+  simp only [List.getElem_map, List.getElem_range]
+  have hget : (op (ofGlobalBytes sym b bs bm) F).bytes (b, i) = some (bs[i]'hi2) := by
+    simp [op, optOp, ofGlobalBytes, hi2]
+  obtain ⟨blk2, hblk2, _, hbyteEq⟩ := hh.2.1 b i (bs[i]'hi2) hget
+  rw [hblk] at hblk2; cases hblk2
+  exact hbyteEq
+
+/-- Writing a global symbol's bytes owned by `ofGlobalBytes`. -/
+theorem writeBytes_ofGlobalBytes {globals : GlobalAddrEnv} {m : Mem} {F : Heaplet}
+    {sym : SymRef} {b : BlockId} {oldBs newBs : List MemByte} {bm : BlockMeta}
+    (hcf : compat (ofGlobalBytes sym b oldBs bm) F)
+    (hh : Holds globals m (op (ofGlobalBytes sym b oldBs bm) F))
+    (hrw : bm.perm = .rw)
+    (hlen : newBs.length = oldBs.length)
+    (hhi : newBs.length ≤ bm.size) :
+    ∃ gty blk m',
+      globals.lookup sym = some (b, gty) ∧
+      m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
+      blk.perm = .rw ∧ blk.baseAddr = bm.baseAddr ∧
+      m.writeBytes b 0 (Mem.fullSubObj blk) newBs = some m' ∧
+      compat (ofGlobalBytes sym b newBs bm) F ∧
+      Holds globals m' (op (ofGlobalBytes sym b newBs bm) F) ∧
+      m'.stackDepth = m.stackDepth ∧
+      (∀ b' rbs, m.hasRoCStr b' rbs → m'.hasRoCStr b' rbs) := by
+  have hg := hh.2.2.2.2.2.1 sym b (by simp [op, optOp, ofGlobalBytes])
+  obtain ⟨gty, hgl⟩ := hg
+  have hm := hh.2.2.2.2.1 b bm (by simp [op, optOp, ofGlobalBytes])
+  rcases hm with ⟨blk, hblk, hbSz, hbAl, hbPerm, hbBase⟩
+  have hblkRw : blk.perm = .rw := hbPerm.trans hrw
+  have hz : (0 : Int64).toInt = 0 := rfl
+  have hsubOk : Mem.inSubBounds blk (Mem.fullSubObj blk) 0 newBs.length = true := by
+    simp only [Mem.inSubBounds, Mem.fullSubObj, hz, Int.toNat_zero, Nat.zero_add,
+      Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨by omega, by omega, by omega, by omega⟩
+  obtain ⟨m', hm', hsd, hmsd, hpool, hother, blk', hblk', hsz', hal', hperm', hdom', hbase', hbytes'⟩ :=
+    writeBytes_eq_some hblk hblkRw hsubOk
+  have hcompat' : compat (ofGlobalBytes sym b newBs bm) F := by
+    refine ⟨fun k => ?_, hcf.2.1, hcf.2.2.1, hcf.2.2.2.1, hcf.2.2.2.2.1, fun k => ⟨.inl rfl, ?_, .inl rfl⟩⟩
+    · rcases hcf.1 k with hOld | hF
+      · left
+        rcases k with ⟨bid, i⟩
+        simp only [ofGlobalBytes] at hOld ⊢
+        by_cases hcond : bid == b ∧ i < oldBs.length
+        · simp [hcond] at hOld
+        · have hcond' : ¬(bid == b ∧ i < newBs.length) := by rw [hlen]; exact hcond
+          simp only [hcond', ↓reduceIte]
+      · exact .inr hF
+    · rcases (hcf.2.2.2.2.2 k).2.1 with hOld | hF
+      · left
+        rcases k with ⟨bid, i⟩
+        simp only [ofGlobalBytes] at hOld ⊢
+        by_cases hcond : bid == b ∧ i < oldBs.length
+        · simp [hcond] at hOld
+        · have hcond' : ¬(bid == b ∧ i < newBs.length) := by rw [hlen]; exact hcond
+          simp only [hcond', ↓reduceIte]
+      · exact .inr hF
+  have hpresRo : ∀ bid rbs, m.hasRoCStr bid rbs → m'.hasRoCStr bid rbs := by
+    intro bid rbs ⟨hp, blk2, hblk2, hperm2, hdom2, hsz2, hby2, hnul2⟩
+    have hne : bid ≠ b := by
+      intro hEq; subst hEq; rw [hblk] at hblk2; cases hblk2; rw [hblkRw] at hperm2; cases hperm2
+    exact ⟨by rwa [hpool], blk2, by rw [hother bid hne, hblk2], hperm2, hdom2, hsz2, hby2, hnul2⟩
+  refine ⟨gty, blk, m', hgl, hblk, hbSz, hbAl, hblkRw, hbBase, hm', hcompat', ?_, hsd, hpresRo⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hsd, hmsd]; simpa [op, ofGlobalBytes] using hh.1
+  · intro bid i byte hget
+    simp only [op, optOp, ofGlobalBytes] at hget
+    by_cases hcond : bid == b ∧ i < newBs.length
+    · rcases hcond with ⟨hbeq, hlt⟩
+      have hbid : bid = b := eq_of_beq hbeq
+      subst hbid
+      simp only [beq_self_eq_true, hlt, and_self, ↓reduceIte,
+        List.getElem?_eq_getElem hlt, Option.some.injEq] at hget
+      subst hget
+      refine ⟨blk', hblk', by omega, ?_⟩
+      rw [hbytes' i, hz]
+      simp [hlt]
+    · simp only [hcond, ↓reduceIte] at hget
+      have hOldGet : (op (ofGlobalBytes sym b oldBs bm) F).bytes (bid, i) = some byte := by
+        have hcondOld : ¬(bid == b ∧ i < oldBs.length) := by rw [← hlen]; exact hcond
+        simp only [op, optOp, ofGlobalBytes, hcondOld, ↓reduceIte]
+        exact hget
+      obtain ⟨blk2, hblk2, hiLt, hbyteEq⟩ := hh.2.1 bid i byte hOldGet
+      by_cases hbe : bid = b
+      · subst hbe
+        rw [hblk] at hblk2; cases hblk2
+        have hnotIn : ¬(i < newBs.length) := fun hc => hcond ⟨beq_self_eq_true _, hc⟩
+        refine ⟨blk', hblk', by omega, ?_⟩
+        rw [hbytes' i, hz]
+        simp [hnotIn, hbyteEq]
+      · exact ⟨blk2, by rw [hother bid hbe, hblk2], hiLt, hbyteEq⟩
+  · intro bid dom htok
+    obtain ⟨blk2, hblk2, hdom⟩ := hh.2.2.1 bid dom (by simpa [op, optOp, ofGlobalBytes] using htok)
+    by_cases hbe : bid = b
+    · subst hbe; rw [hblk] at hblk2; cases hblk2; exact ⟨blk', hblk', by rw [hdom', hdom]⟩
+    · exact ⟨blk2, by rw [hother bid hbe, hblk2], hdom⟩
+  · intro bid rbs hro
+    exact hpresRo bid rbs (hh.2.2.2.1 bid rbs (by simpa [op, optOp, ofGlobalBytes] using hro))
+  · intro bid bm2 hmeta
+    obtain ⟨blk2, hblk2, h1, h2, h3, h4⟩ := hh.2.2.2.2.1 bid bm2 (by simpa [op, optOp, ofGlobalBytes] using hmeta)
+    by_cases hbe : bid = b
+    · subst hbe; rw [hblk] at hblk2; cases hblk2
+      exact ⟨blk', hblk', hsz'.trans h1, hal'.trans h2, hperm'.trans h3, hbase'.trans h4⟩
+    · exact ⟨blk2, by rw [hother bid hbe, hblk2], h1, h2, h3, h4⟩
+  · intro sym2 bid hga
+    exact hh.2.2.2.2.2.1 sym2 bid (by simpa [op, optOp, ofGlobalBytes] using hga)
+  · intro bid i byte hroB
+    have hF : F.roBytes (bid, i) = some byte := by simpa [op, optOp, ofGlobalBytes] using hroB
+    obtain ⟨blk2, hblk2, hiLt, hbyteEq⟩ := hh.2.2.2.2.2.2 bid i byte (by simpa [op, optOp, ofGlobalBytes] using hF)
+    by_cases hbe : bid = b
+    · subst hbe
+      rw [hblk] at hblk2; cases hblk2
+      have hnotIn : ¬(i < newBs.length) := by
+        intro hlt
+        have hdis := (hcf.2.2.2.2.2 (bid, i)).2.1
+        rcases hdis with hOld | hNone
+        · simp [ofGlobalBytes, (by omega : i < oldBs.length)] at hOld
+        · rw [hF] at hNone; cases hNone
+      refine ⟨blk', hblk', by omega, ?_⟩
+      rw [hbytes' i, hz]
+      simp [hnotIn, hbyteEq]
+    · exact ⟨blk2, by rw [hother bid hbe, hblk2], hiLt, hbyteEq⟩
+
 end Heaplet
+
+/-! ## Typed Byte Codec Round-Trip Lemmas (for `readTyped` / `writeTyped`) -/
+
+def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
+  match ty.unqual, v with
+  | .bool, .bool x => some [.byte (if x then 1 else 0)]
+  | .int k, .int k' bv => if h : k = k' then some (Mem.encodeInt k (h ▸ bv)) else none
+  | .flt .f32, .flt ⟨.f32, bits⟩ => some (Mem.encodeInt .u32 (BitVec.ofNat 32 bits.toNat))
+  | .flt .f64, .flt ⟨.f64, bits⟩ => some (Mem.encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
+  | .ptr _, .null => some Mem.encodeNull
+  | .ptr _, .ptr pb po ps => some (Mem.encodePtr pb po ps)
+  | .fnPtr _ _ _, .null => some Mem.encodeNull
+  | .fnPtr r ps va, .fnPtr sym sig =>
+    if sig.unqual == .fnPtr r ps va then some (Mem.encodeFnPtr sym sig) else none
+  | _, _ => none
+
+def decodeVal (ty : CTy) (bs : List MemByte) : Option Val :=
+  match ty.unqual with
+  | .bool =>
+    match bs with
+    | [.byte x] => if x == 0 then some (.bool false) else if x == 1 then some (.bool true) else none
+    | _ => none
+  | .int k => (Mem.decodeInt k bs).map (.int k)
+  | .flt .f32 => (Mem.decodeInt .u32 bs).map fun bv => .flt ⟨.f32, UInt64.ofNat bv.toNat⟩
+  | .flt .f64 => (Mem.decodeInt .u64 bs).map fun bv => .flt ⟨.f64, UInt64.ofNat bv.toNat⟩
+  | .ptr _ =>
+    match Mem.decodePtr bs with
+    | some .null => some .null
+    | some (.ptr pb po ps) => some (.ptr pb po ps)
+    | _ => none
+  | .fnPtr r ps va =>
+    match Mem.decodePtr bs with
+    | some .null => some .null
+    | some (.fnPtr sym sig) => if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
+    | _ => none
+  | _ => none
+
+theorem encodeVal_length (tags : TypeEnv) {ty : CTy} {v : Val} {bs : List MemByte}
+    (h : encodeVal ty v = some bs) :
+    bs.length = sizeofTy tags ty.unqual := by
+  unfold encodeVal at h
+  cases hu : ty.unqual <;> rw [hu] at h <;> cases v <;> simp at h
+  case bool.bool => subst h; rfl
+  case int.int k k' bv =>
+    rcases h with ⟨rfl, rfl⟩
+    simp [Mem.encodeInt, sizeofTy]
+  case flt.flt fk f =>
+    cases f with
+    | mk fk' bits =>
+      cases fk <;> cases fk' <;> simp at h <;> subst h <;>
+        simp [Mem.encodeInt, sizeofTy, FloatKind.bytes, IntKind.bytes, IntKind.bits]
+  case ptr.ptr => subst h; simp [Mem.encodePtr, sizeofTy]
+  case ptr.null => subst h; simp [Mem.encodeNull, sizeofTy]
+  case fnPtr.null => subst h; simp [Mem.encodeNull, sizeofTy]
+  case fnPtr.fnPtr r ps va sym sig =>
+    rcases h with ⟨_, rfl⟩
+    simp [Mem.encodeFnPtr, sizeofTy]
+
+private theorem decodeInt_go_le (n : Nat) :
+    ∀ (k : Nat) (acc shift : Nat),
+      acc < 2 ^ shift →
+      Mem.decodeInt.go acc shift
+        ((List.range k).map fun i => MemByte.byte (UInt8.ofNat ((n >>> (shift + 8 * i)) % 256))) =
+      some (acc + ((n >>> shift) % (2 ^ (8 * k))) * (2 ^ shift)) := by
+  intro k
+  induction k with
+  | zero =>
+    intro acc shift _
+    simp [Mem.decodeInt.go, Nat.mod_one]
+  | succ k ih =>
+    intro acc shift hacc
+    rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+    simp only [Nat.mul_zero, Nat.add_zero, Mem.decodeInt.go]
+    let b0 : Nat := (n >>> shift) % 256
+    have hb0Lt : b0 < 256 := Nat.mod_lt _ (by decide)
+    have hb0 : (UInt8.ofNat b0).toNat = b0 := by
+      simp [hb0Lt]
+    have hor : acc ||| (b0 <<< shift) = acc + b0 * 2 ^ shift := by
+      rw [Nat.shiftLeft_eq]
+      apply Nat.eq_of_testBit_eq
+      intro i
+      rw [Nat.testBit_or, Nat.testBit_mul_two_pow]
+      by_cases hi : i < shift
+      · have hlt : ¬(shift ≤ i) := Nat.not_le.mpr hi
+        simp only [hlt, decide_false, Bool.false_and, Bool.or_false]
+        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
+        have hdiv : (acc + b0 * 2 ^ shift) / 2 ^ i = acc / 2 ^ i + b0 * 2 ^ (shift - i) := by
+          have hpow : 2 ^ shift = 2 ^ (shift - i) * 2 ^ i := by
+            rw [← Nat.pow_add, Nat.sub_add_cancel (Nat.le_of_lt hi)]
+          rw [hpow, ← Nat.mul_assoc, Nat.add_mul_div_right _ _ (Nat.two_pow_pos i)]
+        rw [hdiv]
+        have heven : b0 * 2 ^ (shift - i) % 2 = 0 := by
+          have hsub : shift - i = (shift - i - 1) + 1 := by omega
+          have h2 : 2 ^ (shift - i) = 2 * 2 ^ (shift - i - 1) := by
+            rw [hsub, Nat.pow_succ']; simp
+          rw [h2, ← Nat.mul_assoc, Nat.mul_comm b0 2, Nat.mul_assoc, Nat.mul_mod_right]
+        have hmodEq : (acc / 2 ^ i + b0 * 2 ^ (shift - i)) % 2 = (acc / 2 ^ i) % 2 := by
+          rw [Nat.add_mod, heven, Nat.add_zero, Nat.mod_mod]
+        rw [hmodEq]
+      · have hge : shift ≤ i := Nat.le_of_not_lt hi
+        have haccZero : acc.testBit i = false :=
+          Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hacc (Nat.pow_le_pow_right (by omega) hge))
+        simp only [haccZero, Bool.false_or, hge, decide_true, Bool.true_and]
+        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
+        have hdiv : (acc + b0 * 2 ^ shift) / 2 ^ i = b0 / 2 ^ (i - shift) := by
+          have hpow : 2 ^ i = 2 ^ shift * 2 ^ (i - shift) := by
+            rw [← Nat.pow_add, Nat.add_sub_cancel' hge]
+          rw [hpow, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_right _ _ (Nat.two_pow_pos shift),
+              Nat.div_eq_of_lt hacc, Nat.zero_add]
+        rw [hdiv]
+    have hmapEq : (List.range k).map ((fun i => MemByte.byte (UInt8.ofNat ((n >>> (shift + 8 * i)) % 256))) ∘ Nat.succ) =
+        (List.range k).map (fun i => MemByte.byte (UInt8.ofNat ((n >>> (shift + 8 + 8 * i)) % 256))) := by
+      apply List.map_congr_left
+      intro i _
+      simp only [Function.comp]
+      congr 4
+      omega
+    rw [hmapEq, hb0, hor]
+    have hacc' : acc + b0 * 2 ^ shift < 2 ^ (shift + 8) := by
+      rw [Nat.pow_add]
+      have h256 : 2 ^ 8 = 256 := rfl
+      rw [h256]
+      have hle : (b0 + 1) * 2 ^ shift ≤ 256 * 2 ^ shift := Nat.mul_le_mul_right _ hb0Lt
+      rw [Nat.add_mul, Nat.one_mul] at hle
+      omega
+    rw [ih (acc + b0 * 2 ^ shift) (shift + 8) hacc']
+    congr 1
+    have hshr : n >>> (shift + 8) = (n >>> shift) / 256 := by
+      rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.pow_add, ← Nat.div_div_eq_div_mul]
+    have hmod : (n >>> shift) % (2 ^ (8 * (k + 1))) =
+        b0 + ((n >>> shift) / 256 % (2 ^ (8 * k))) * 256 := by
+      have hpow : 2 ^ (8 * (k + 1)) = 256 * 2 ^ (8 * k) := by
+        have : 8 * (k + 1) = 8 + 8 * k := by omega
+        rw [this, Nat.pow_add]
+      rw [hpow, Nat.mod_mul]
+      dsimp only [b0]; omega
+    rw [hshr, hmod, Nat.pow_add, Nat.add_mul, Nat.mul_assoc]
+    have h256 : 2 ^ 8 = 256 := rfl
+    rw [h256, Nat.mul_comm 256 (2 ^ shift)]
+    omega
+
+theorem decodeInt_encodeInt (k : IntKind) (bv : BitVec k.bits) :
+    Mem.decodeInt k (Mem.encodeInt k bv) = some bv := by
+  unfold Mem.decodeInt Mem.encodeInt
+  have hlen : ((List.range k.bytes).map fun i => MemByte.byte (UInt8.ofNat ((bv.toNat >>> (8 * i)) % 256))).length = k.bytes := by
+    simp
+  simp only [hlen, beq_self_eq_true, guard, pure, Pure.pure, ↓reduceIte, bind, Option.bind]
+  have hgo := decodeInt_go_le bv.toNat k.bytes 0 0 (by decide)
+  simp only [Nat.zero_add, Nat.shiftRight_zero, Nat.pow_zero, Nat.mul_one] at hgo
+  rw [hgo]
+  have hbits : 8 * k.bytes = k.bits := by cases k <;> rfl
+  rw [hbits, Nat.mod_eq_of_lt bv.isLt]
+  simp [BitVec.ofNat_toNat]
+
+private theorem symRef_beq_self (s : SymRef) : (s == s) = true := by
+  cases s with
+  | mk t n =>
+    change (t == t && n == n) = true
+    cases t <;> simp
+
+theorem decodePtr_encodePtr (b : BlockId) (off : Int64) (sub : SubObj) :
+    Mem.decodePtr (Mem.encodePtr b off sub) = some (.ptr b off sub) := by
+  have henc : Mem.encodePtr b off sub =
+      [.ptrFrag b off sub ⟨0, by decide⟩, .ptrFrag b off sub ⟨1, by decide⟩,
+       .ptrFrag b off sub ⟨2, by decide⟩, .ptrFrag b off sub ⟨3, by decide⟩,
+       .ptrFrag b off sub ⟨4, by decide⟩, .ptrFrag b off sub ⟨5, by decide⟩,
+       .ptrFrag b off sub ⟨6, by decide⟩, .ptrFrag b off sub ⟨7, by decide⟩] := rfl
+  rw [henc]
+  unfold Mem.decodePtr
+  have hall : ([MemByte.ptrFrag b off sub ⟨0, by decide⟩, .ptrFrag b off sub ⟨1, by decide⟩,
+       .ptrFrag b off sub ⟨2, by decide⟩, .ptrFrag b off sub ⟨3, by decide⟩,
+       .ptrFrag b off sub ⟨4, by decide⟩, .ptrFrag b off sub ⟨5, by decide⟩,
+       .ptrFrag b off sub ⟨6, by decide⟩, .ptrFrag b off sub ⟨7, by decide⟩].all
+       (· == MemByte.byte 0)) = false := by simp
+  simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true, guard, pure,
+    Pure.pure, ↓reduceIte, bind, Option.bind, hall, Bool.false_eq_true]
+  simp
+
+theorem decodePtr_encodeNull :
+    Mem.decodePtr Mem.encodeNull = some .null := by
+  decide
+
+theorem decodePtr_encodeFnPtr (sym : SymRef) (sig : CTy) :
+    Mem.decodePtr (Mem.encodeFnPtr sym sig) = some (.fnPtr sym sig) := by
+  have henc : Mem.encodeFnPtr sym sig =
+      [.fnFrag sym sig ⟨0, by decide⟩, .fnFrag sym sig ⟨1, by decide⟩,
+       .fnFrag sym sig ⟨2, by decide⟩, .fnFrag sym sig ⟨3, by decide⟩,
+       .fnFrag sym sig ⟨4, by decide⟩, .fnFrag sym sig ⟨5, by decide⟩,
+       .fnFrag sym sig ⟨6, by decide⟩, .fnFrag sym sig ⟨7, by decide⟩] := rfl
+  rw [henc]
+  unfold Mem.decodePtr
+  have hall : ([MemByte.fnFrag sym sig ⟨0, by decide⟩, .fnFrag sym sig ⟨1, by decide⟩,
+       .fnFrag sym sig ⟨2, by decide⟩, .fnFrag sym sig ⟨3, by decide⟩,
+       .fnFrag sym sig ⟨4, by decide⟩, .fnFrag sym sig ⟨5, by decide⟩,
+       .fnFrag sym sig ⟨6, by decide⟩, .fnFrag sym sig ⟨7, by decide⟩].all
+       (· == MemByte.byte 0)) = false := by simp
+  simp only [List.length_cons, List.length_nil, Nat.reduceAdd, beq_self_eq_true, guard, pure,
+    Pure.pure, ↓reduceIte, bind, Option.bind, hall, Bool.false_eq_true]
+  simp [symRef_beq_self]
+
+theorem decodeVal_encodeVal {ty : CTy} {v : Val} {bs : List MemByte}
+    (h : encodeVal ty v = some bs)
+    (hflt : ∀ bits, v ≠ .flt ⟨.f32, bits⟩) :
+    decodeVal ty bs = some v := by
+  unfold encodeVal at h
+  unfold decodeVal
+  cases hu : ty.unqual <;> rw [hu] at h <;> cases v <;> simp at h
+  case bool.bool x =>
+    subst h; cases x <;> rfl
+  case int.int k k' bv =>
+    rcases h with ⟨rfl, rfl⟩
+    simp [decodeInt_encodeInt]
+  case flt.flt fk f =>
+    cases f with
+    | mk fk' bits =>
+      cases fk <;> cases fk' <;> simp at h
+      · exact False.elim (hflt bits rfl)
+      · subst h
+        have hdec : Mem.decodeInt .u64 (Mem.encodeInt .u64 bits.toBitVec) = some bits.toBitVec :=
+          decodeInt_encodeInt .u64 bits.toBitVec
+        change Option.map (fun bv : BitVec 64 => Val.flt ⟨.f64, UInt64.ofNat bv.toNat⟩)
+          (Mem.decodeInt .u64 (Mem.encodeInt .u64 bits.toBitVec)) = some (Val.flt ⟨.f64, bits⟩)
+        rw [hdec]
+        exact congrArg (fun u => some (Val.flt ⟨.f64, u⟩)) UInt64.ofNat_toNat
+  case ptr.ptr pb po ps =>
+    subst h; simp [decodePtr_encodePtr]
+  case ptr.null =>
+    subst h; simp [decodePtr_encodeNull]
+  case fnPtr.null =>
+    subst h; simp [decodePtr_encodeNull]
+  case fnPtr.fnPtr r ps va sym sig =>
+    rcases h with ⟨hsig, rfl⟩
+    simp [decodePtr_encodeFnPtr, hsig]
+
+/-- Any valid `.rodata` string literal block in `m` has finite `strlenAt` (for `open`, `strlen`, etc.). -/
+theorem strlenAt_of_hasRoCStr {m : Mem} {b : BlockId} {bs : List UInt8}
+    (hro : m.hasRoCStr b bs) :
+    ∃ blk len, m.blocks b = some blk ∧ blk.size = bs.length + 1 ∧
+      m.strlenAt b 0 (Mem.fullSubObj blk) = some len := by
+  rcases hro with ⟨_, blk, hblk, _, _, hsz, hbytes, hnul⟩
+  refine ⟨blk, ?_⟩
+  let sub := Mem.fullSubObj blk
+  have hsubHi : sub.hi = bs.length + 1 := hsz
+  have hgo : ∀ i, i ≤ bs.length → ∃ len, Mem.strlenAt.go sub blk 0 i = some len := by
+    intro i hi
+    have hterm : ∀ k, i + k = bs.length → ∃ len, Mem.strlenAt.go sub blk 0 i = some len := by
+      intro k
+      induction k generalizing i with
+      | zero =>
+        intro heq
+        have hiEq : i = bs.length := by omega
+        subst hiEq
+        refine ⟨bs.length, ?_⟩
+        unfold Mem.strlenAt.go
+        have hlt : bs.length < sub.hi := by omega
+        simp only [hlt, ↓reduceDIte, hnul, Nat.sub_zero]
+      | succ k ih =>
+        intro heq
+        have hlt : i < bs.length := by omega
+        have hlt1 : i < sub.hi := by omega
+        unfold Mem.strlenAt.go
+        simp only [hlt1, ↓reduceDIte, hbytes i hlt]
+        cases hb : bs[i]'hlt with
+        | ofBitVec v =>
+          split
+          · exact ⟨i - 0, rfl⟩
+          · exact ih (i + 1) (by omega) (by omega)
+          · rename_i hbot; exact False.elim (hbot _ rfl)
+    exact hterm (bs.length - i) (by omega)
+  obtain ⟨len, hlen⟩ := hgo 0 (Nat.zero_le _)
+  refine ⟨len, hblk, hsz, ?_⟩
+  simp only [Mem.strlenAt, hblk, bind, Option.bind, guard, pure, Pure.pure]
+  have hg : (decide ((0 : Int) ≤ (0 : Int64).toInt) &&
+      decide ((Mem.fullSubObj blk).lo ≤ (0 : Int64).toInt.toNat ∧
+        (0 : Int64).toInt.toNat ≤ (Mem.fullSubObj blk).hi ∧
+        (Mem.fullSubObj blk).hi ≤ blk.size)) = true := by
+    have hz : (0 : Int64).toInt = 0 := rfl
+    simp [Mem.fullSubObj, hz]
+  simp only [hg, ↓reduceIte]
+  exact hlen
+
 end Logic.Soundness

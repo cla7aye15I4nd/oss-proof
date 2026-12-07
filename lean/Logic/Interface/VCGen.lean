@@ -141,4 +141,85 @@ private theorem usualArith_i32 : IntKind.usualArith .i32 .i32 = .i32 := rfl
   simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i32,
     normInt_i32_of_bounds ha1 ha2, normInt_i32_of_bounds hb1 hb2]
 
+/-! ## Reusable 64-Bit Signed Integer VC Lemmas (`@[c_vc]`) -/
+
+@[c_vc] theorem normInt_i64_of_bounds {v : Int}
+    (hlo : -9223372036854775808 ≤ v) (hhi : v ≤ 9223372036854775807) :
+    PureEval.normInt .i64 v = v := by
+  simp only [PureEval.normInt, IntKind.signed, IntKind.bits, ↓reduceIte, BitVec.toInt_ofInt]
+  exact Int.bmod_eq_of_le (by omega) (by omega)
+
+@[c_vc] theorem ofIntExact_i64_of_bounds {v : Int}
+    (hlo : -9223372036854775808 ≤ v) (hhi : v ≤ 9223372036854775807) :
+    PureEval.ofIntExact .i64 v = some (.int .i64 v) := by
+  have hr : IntKind.i64.inRange v = true := by
+    simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits,
+      ↓reduceIte, decide_eq_true_eq]
+    omega
+  simp [PureEval.ofIntExact, IntKind.signed, hr]
+
+@[c_vc] theorem evalCast_i64_of_bounds {k : IntKind} {v : Int}
+    (hlo : -9223372036854775808 ≤ v) (hhi : v ≤ 9223372036854775807) :
+    PureEval.evalCast (.int .i64) (.int k v) = some (.int .i64 v) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_i64_of_bounds hlo hhi]
+
+private theorem usualArith_i64 : IntKind.usualArith .i64 .i64 = .i64 := rfl
+
+@[c_vc] theorem evalIntBin_i64_add {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807)
+    (hr1 : -9223372036854775808 ≤ a + b) (hr2 : a + b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .add (.int .i64 a) (.int .i64 b) = some (.int .i64 (a + b)) := by
+  simp only [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+  exact ofIntExact_i64_of_bounds hr1 hr2
+
+@[c_vc] theorem evalIntBin_i64_mul {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807)
+    (hr1 : -9223372036854775808 ≤ a * b) (hr2 : a * b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .mul (.int .i64 a) (.int .i64 b) = some (.int .i64 (a * b)) := by
+  simp only [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+  exact ofIntExact_i64_of_bounds hr1 hr2
+
+@[c_vc] theorem evalIntBin_i64_div {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807)
+    (hbne : b ≠ 0)
+    (hr1 : -9223372036854775808 ≤ Int.tdiv a b) (hr2 : Int.tdiv a b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .div (.int .i64 a) (.int .i64 b) = some (.int .i64 (Int.tdiv a b)) := by
+  have hne : (b != 0) = true := bne_iff_ne.mpr hbne
+  simp only [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, guard, pure, Pure.pure,
+    usualArith_i64, normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2, hne, ↓reduceIte]
+  exact ofIntExact_i64_of_bounds hr1 hr2
+
+@[c_vc] theorem evalIntBin_i64_mod {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807)
+    (hbne : b ≠ 0)
+    (hq1 : -9223372036854775808 ≤ Int.tdiv a b) (hq2 : Int.tdiv a b ≤ 9223372036854775807)
+    (hr1 : -9223372036854775808 ≤ Int.tmod a b) (hr2 : Int.tmod a b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .mod (.int .i64 a) (.int .i64 b) = some (.int .i64 (Int.tmod a b)) := by
+  have hne : (b != 0) = true := bne_iff_ne.mpr hbne
+  simp only [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, guard, pure, Pure.pure,
+    usualArith_i64, normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2, hne, ↓reduceIte,
+    ofIntExact_i64_of_bounds hq1 hq2]
+  exact ofIntExact_i64_of_bounds hr1 hr2
+
+@[c_vc] theorem evalIntBin_i64_lt {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .lt (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a < b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+
+@[c_vc] theorem evalIntBin_i64_gt {a b : Int}
+    (ha1 : -9223372036854775808 ≤ a) (ha2 : a ≤ 9223372036854775807)
+    (hb1 : -9223372036854775808 ≤ b) (hb2 : b ≤ 9223372036854775807) :
+    PureEval.evalIntBin .gt (.int .i64 a) (.int .i64 b) = some (.int .i32 (if a > b then 1 else 0)) := by
+  simp [PureEval.evalIntBin, PureEval.asInt?, bind, Option.bind, usualArith_i64,
+    normInt_i64_of_bounds ha1 ha2, normInt_i64_of_bounds hb1 hb2]
+
 end Logic.Interface.VCGen

@@ -83,8 +83,18 @@ def cmpBytes : List UInt8 → List UInt8 → Int32
 def disjointRanges (b1 : BlockId) (o1 : Int64) (b2 : BlockId) (o2 : Int64) (n : Nat) : Bool :=
   b1 != b2 || o1.toInt + n ≤ o2.toInt || o2.toInt + n ≤ o1.toInt
 
+/-- True iff `v` is `NULL` or a live, in-bounds pointer (used for C2y N3322 zero-length checks). -/
+def isLiveOrNull (m : Mem) (v : Val) : Prop :=
+  v = .null ∨
+  ∃ b o s blk, v = .ptr b o s ∧ m.blocks b = some blk ∧
+    0 ≤ o.toInt ∧ s.lo ≤ o.toInt.toNat ∧ o.toInt.toNat ≤ s.hi ∧ s.hi ≤ blk.size
+
+/-- Linux `open(2)` requires a 3rd `mode_t` argument when `O_CREAT` (`0x40`) or `O_TMPFILE` (`0x410000`) is set. -/
+def openNeedsMode (flags : BitVec 32) : Bool :=
+  (flags.toNat &&& 0x40) != 0 || (flags.toNat &&& 0x410000) == 0x410000
+
 /-- Core POSIX/libc external transition relation covering allocators, byte/string ops,
-formatting (`snprintf`/`strftime`), and FD lifecycle (`open`/`close`/`read`/`write`). -/
+formatting (`snprintf`/`strftime`), and FD lifecycle (`open`/`close`/`read`/`write`/`fcntl`/`signal`). -/
 inductive ExtOk (pol : SemPolicy) :
     String → List Val → Mem → OSState → Val → Mem → OSState → Prop where
   | malloc_null (n : Nat) (m : Mem) (os : OSState) :
@@ -108,8 +118,7 @@ inductive ExtOk (pol : SemPolicy) :
       ExtOk pol "free" [.ptr b 0 sub] m os .void m' os
   | memcpy_zero_c2y (dst src : Val) (m : Mem) (os : OSState)
       (hc2y : pol.allowC2yZeroLen = true)
-      (hdst : dst = .null ∨ ∃ b o s, dst = .ptr b o s)
-      (hsrc : src = .null ∨ ∃ b o s, src = .ptr b o s) :
+      (hdst : isLiveOrNull m dst) (hsrc : isLiveOrNull m src) :
       ExtOk pol "memcpy" [dst, src, .int .u64 0] m os dst m os
   | memcpy_ok (bd bs : BlockId) (od os_ : Int64) (sd ss : SubObj) (n : Nat)
       (bytes : List MemByte) (m m' : Mem) (os : OSState)
@@ -145,6 +154,10 @@ inductive ExtOk (pol : SemPolicy) :
       (hopen : fd ∈ os.openFds) :
       ExtOk pol "close" [.int .i32 (BitVec.ofInt 32 fd.toInt)] m os
         (.int .i32 0) m { os with openFds := os.openFds.erase fd }
+  | close_err (fd : Int32) (m : Mem) (os : OSState)
+      (hopen : fd ∈ os.openFds) :
+      ExtOk pol "close" [.int .i32 (BitVec.ofInt 32 fd.toInt)] m os
+        (.int .i32 (BitVec.ofInt 32 (-1))) m { os with openFds := os.openFds.erase fd }
   | open_ok (b : BlockId) (off : Int64) (sub : SubObj) (plen : Nat) (flags : BitVec 32)
       (rest : List Val) (fd : Int32) (m : Mem) (os : OSState)
       (hpath : m.strlenAt b off sub = some plen)
@@ -159,6 +172,10 @@ inductive ExtOk (pol : SemPolicy) :
       (hwr : m.writeBytes b off sub (bs.map MemByte.byte) = some m') :
       ExtOk pol "read" [.int .i32 (BitVec.ofInt 32 fd.toInt), .ptr b off sub, .int .u64 (BitVec.ofNat 64 cnt)]
         m os (.int .i64 (BitVec.ofNat 64 k)) m' os
+  | read_err (fd : Int32) (b : BlockId) (off : Int64) (sub : SubObj) (cnt : Nat)
+      (m : Mem) (os : OSState) (hopen : fd ∈ os.openFds) :
+      ExtOk pol "read" [.int .i32 (BitVec.ofInt 32 fd.toInt), .ptr b off sub, .int .u64 (BitVec.ofNat 64 cnt)]
+        m os (.int .i64 (BitVec.ofInt 64 (-1))) m os
   | strftime_ok (bd bf bt : BlockId) (od of_ ot : Int64) (sd sf st : SubObj) (maxSz flen outLen : Nat)
       (rawFmt : List MemByte) (fmtBs outBs : List UInt8) (m m' : Mem) (os : OSState)
       (hfmtLen : m.strlenAt bf of_ sf = some flen)
@@ -170,11 +187,33 @@ inductive ExtOk (pol : SemPolicy) :
       (hwr : m.writeBytes bd od sd (outBs.map MemByte.byte) = some m') :
       ExtOk pol "strftime" [.ptr bd od sd, .int .u64 (BitVec.ofNat 64 maxSz), .ptr bf of_ sf, .ptr bt ot st]
         m os (.int .u64 (BitVec.ofNat 64 outLen)) m' os
+  | fcntl_getfd_ok (fd : BitVec 32) (res : Int32) (m : Mem) (os : OSState)
+      (hres : res = -1 ∨ 0 ≤ res.toInt) :
+      ExtOk pol "fcntl" [.int .i32 fd, .int .i32 1] m os
+        (.int .i32 (BitVec.ofInt 32 res.toInt)) m os
+  | signal_ign_ok (signum : BitVec 32) (sig : CTy) (ret : Val) (m : Mem) (os : OSState)
+      (hsig : sig.unqual = .fnPtr .void [.int .i32] false)
+      (hret : ret = .null ∨ ∃ sym, ret = .fnPtr sym sig) :
+      ExtOk pol "signal" [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] m os ret m os
+
+/-- Parameter-level UB precondition evaluated BEFORE output non-determinism
+(prevents `read`/`strftime` OOB writes and `open(O_CREAT)` missing-mode UB from hiding). -/
+def ExtPre (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OSState) : Prop :=
+  (∃ ret m' os', ExtOk pol fn args m os ret m' os') ∧
+  match fn, args with
+  | "read", [_, .ptr b off sub, .int .u64 cnt] =>
+    ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sub off cnt.toNat = true
+  | "strftime", [.ptr bd od sd, .int .u64 maxSz, _, _] =>
+    0 < maxSz.toNat ∧ ∃ blk, m.blocks bd = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sd od maxSz.toNat = true
+  | "open", _ :: .int .i32 flags :: rest =>
+    openNeedsMode flags = true →
+      ∃ m0 rest', rest = .int .i32 m0 :: rest' ∨ rest = .int .u32 m0 :: rest'
+  | _, _ => True
 
 def ExtStep : ExtHandler := fun pol fn args m os out =>
   match out with
-  | .ok ret m' os' => ExtOk pol fn args m os ret m' os'
-  | .ub => ¬ ∃ ret m' os', ExtOk pol fn args m os ret m' os'
+  | .ok ret m' os' => ExtPre pol fn args m os ∧ ExtOk pol fn args m os ret m' os'
+  | .ub => ¬ ExtPre pol fn args m os
 
 end OS
 end Semantics

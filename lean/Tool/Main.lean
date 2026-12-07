@@ -160,8 +160,10 @@ private def runDiffTest : IO UInt32 := do
     let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
     let ccOut ← IO.Process.output {
       cmd := ccCmd
-      args := #["-O0", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+      args := #["-O0", "-g", "-fsanitize=address,undefined", "-fsanitize-address-use-after-scope",
+                "-fno-sanitize-recover=all",
                 "-Wno-unused-variable", "-Wno-unreachable-code", "-Wno-parentheses-equality",
+                "-Wno-free-nonheap-object", "-Wno-nonnull",
                 cPath.toString, "-o", binPath.toString]
     }
     if ccOut.exitCode != 0 then
@@ -175,7 +177,7 @@ private def runDiffTest : IO UInt32 := do
     let (prog, _) := Core.linkTUs [tc.tu]
     let semRes := Semantics.Exec.runProgram 2000 prog pol ⟨none, "main"⟩ []
     let clangUB := runOut.exitCode != 0 && (
-      !runOut.stderr.isEmpty || runOut.exitCode >= 128)
+      !runOut.stderr.isEmpty || runOut.exitCode > 128)
     let matched : Bool :=
       match tc.expectUB, semRes with
       | true, .ub _ => clangUB

@@ -168,6 +168,13 @@ theorem isTruthy_sound {sv : Val} {av : AbsVal} {b : Bool}
   | void | flt _ =>
     simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases ht
 
+private theorem bv_toInt_eq_one {k : IntKind} (bv : BitVec k.bits) (h : bv.toInt = 1) : bv.toNat = 1 := by
+  have hlt : bv.toNat < 2 ^ k.bits := bv.isLt
+  have hbits : 8 ≤ k.bits := by cases k <;> decide
+  have hpow : 2 ^ 8 ≤ 2 ^ k.bits := Nat.pow_le_pow_right (by omega) hbits
+  rw [BitVec.toInt] at h
+  split at h <;> omega
+
 theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
     (hval : toAbsVal sv = some av) (hc : PureEval.evalCast target av = some av') :
     ∃ sv', Eval.evalCast target sv = some sv' ∧ toAbsVal sv' = some av' := by
@@ -250,8 +257,50 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
           split at hc
           · rename_i hsig; cases hc; exact ⟨.fnPtr sym sig, by simp [hsig], rfl⟩
           · cases hc
+        | int k bv =>
+          simp only [toAbsVal, Option.some.injEq] at hval; subst hval
+          dsimp only at hc ⊢
+          by_cases h0 : ((if k.signed = true then bv.toInt else (bv.toNat : Int)) == 0) = true
+          · simp only [h0, ↓reduceIte, Option.some.injEq] at hc; subst hc
+            have hz : bv.toNat = 0 := by
+              have h0' : (if k.signed = true then bv.toInt else (bv.toNat : Int)) = 0 := eq_of_beq h0
+              cases hs : k.signed with
+              | false => simp [hs] at h0'; exact h0'
+              | true => simp [hs] at h0'; exact (bv_toInt_eq_zero_iff bv).mp h0'
+            exact ⟨.null, by simp [hz], rfl⟩
+          · simp only [h0, Bool.false_eq_true, ↓reduceIte] at hc
+            by_cases hsig : (r.isVoid && ps == [.int .i32] && !va) = true
+            · simp only [hsig, ↓reduceIte] at hc ⊢
+              by_cases h1 : ((if k.signed = true then bv.toInt else (bv.toNat : Int)) == 1) = true
+              · simp only [h1, ↓reduceIte, Option.some.injEq] at hc; subst hc
+                have ho : bv.toNat = 1 := by
+                  have h1' : (if k.signed = true then bv.toInt else (bv.toNat : Int)) = 1 := eq_of_beq h1
+                  cases hs : k.signed with
+                  | false => simp [hs] at h1'; omega
+                  | true => simp [hs] at h1'; exact bv_toInt_eq_one bv h1'
+                exact ⟨.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ (.fnPtr r ps va), by simp [ho], rfl⟩
+              · simp only [h1, Bool.false_eq_true, ↓reduceIte] at hc
+                by_cases hm1 : ((if k.signed = true then bv.toInt else (bv.toNat : Int)) == -1) = true
+                · simp only [hm1, ↓reduceIte, Option.some.injEq] at hc; subst hc
+                  have hneg : bv.toInt = -1 := by
+                    have hm1' : (if k.signed = true then bv.toInt else (bv.toNat : Int)) = -1 := eq_of_beq hm1
+                    cases hs : k.signed with
+                    | false => simp [hs] at hm1'
+                    | true => simp [hs] at hm1'; exact hm1'
+                  have hne0 : bv.toNat ≠ 0 := fun hz => by
+                    have := (bv_toInt_eq_zero_iff bv).mpr hz; omega
+                  have hne1 : bv.toNat ≠ 1 := by
+                    intro ho1
+                    have hbits : 8 ≤ k.bits := by cases k <;> decide
+                    have hpow : 2 ^ 8 ≤ 2 ^ k.bits := Nat.pow_le_pow_right (by omega) hbits
+                    rw [BitVec.toInt, ho1] at hneg
+                    split at hneg <;> omega
+                  exact ⟨.fnPtr ⟨some "__posix__", "SIG_ERR"⟩ (.fnPtr r ps va),
+                    by simp [hne0, hne1, hneg], rfl⟩
+                · simp only [hm1, Bool.false_eq_true, ↓reduceIte] at hc; cases hc
+            · simp only [hsig, Bool.false_eq_true, ↓reduceIte] at hc; cases hc
         | undef => cases hval
-        | void | bool _ | int _ _ | flt _ | ptr _ _ _ =>
+        | void | bool _ | flt _ | ptr _ _ _ =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
       · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
       · cases sv <;> simp only [toAbsVal] at hval <;> try cases hval <;> cases hc
@@ -267,8 +316,7 @@ theorem castLocal_sound {localTys : LocalTyEnv} {locals : LocalEnv} {name : Stri
   simp only [castLocal, Eval.setLocalTyped] at hc ⊢
   cases hlk : localTys.lookup name with
   | none =>
-    simp only [hlk, Option.some.injEq] at hc; subst hc
-    exact ⟨sv, rfl, hval⟩
+    simp only [hlk] at hc; cases hc
   | some ty =>
     simp only [hlk] at hc
     obtain ⟨sv', hsc, hsv⟩ := pureCast_sound hval hc
@@ -512,6 +560,85 @@ theorem coerceArgs_id_sound {ptys : List CTy} {sargs : List Val} {aargs : List A
           obtain ⟨s', hsc', htos'⟩ := pureCast_sound hs hc0
           obtain ⟨cs, hcs, htos⟩ := ih (Nat.succ.inj hlen) hss (fun t' v' hv' => hcast t' v' (by simp [hv']))
           exact ⟨s' :: cs, by simp [hsc', hcs], by simp [htos', htos]⟩
+
+/-- Generalized argument coercion soundness covering both non-variadic and variadic calls. -/
+theorem coerceArgs_gen_sound {ptys : List CTy} {va : Bool} {sargs : List Val} {aargs : List AbsVal}
+    (hlen : if va then ptys.length ≤ sargs.length else sargs.length = ptys.length)
+    (hmap : sargs.mapM toAbsVal = some aargs)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip (aargs.take ptys.length) → PureEval.evalCast t v = some v) :
+    ∃ coerced, Eval.coerceArgs ptys va sargs = some coerced ∧ coerced.mapM toAbsVal = some aargs := by
+  have hmap_append : ∀ (l1 l2 : List Val) (a1 a2 : List AbsVal),
+      l1.mapM toAbsVal = some a1 → l2.mapM toAbsVal = some a2 →
+      (l1 ++ l2).mapM toAbsVal = some (a1 ++ a2) := by
+    intro l1 l2 a1 a2 h1 h2
+    induction l1 generalizing a1 with
+    | nil => cases h1; simpa using h2
+    | cons x xs ih =>
+      simp only [List.mapM_cons, bind, Option.bind, pure, Pure.pure] at h1
+      cases hx : toAbsVal x with
+      | none => simp [hx] at h1
+      | some a =>
+        simp only [hx] at h1
+        cases hxs : xs.mapM toAbsVal with
+        | none => simp [hxs] at h1
+        | some as =>
+          simp only [hxs, Option.some.injEq] at h1; subst h1
+          simp only [List.cons_append, List.mapM_cons, hx, bind, Option.bind, pure, Pure.pure]
+          rw [ih as hxs]
+  have hmap_split : ∀ (n : Nat) (xs : List Val) (ys : List AbsVal),
+      xs.mapM toAbsVal = some ys →
+      (xs.take n).mapM toAbsVal = some (ys.take n) ∧ (xs.drop n).mapM toAbsVal = some (ys.drop n) := by
+    intro n
+    induction n with
+    | zero => intro xs ys h; exact ⟨rfl, h⟩
+    | succ n ih =>
+      intro xs ys h
+      cases xs with
+      | nil => cases h; exact ⟨rfl, rfl⟩
+      | cons x xs =>
+        simp only [List.mapM_cons, bind, Option.bind, pure, Pure.pure] at h
+        cases hx : toAbsVal x with
+        | none => simp [hx] at h
+        | some a =>
+          simp only [hx] at h
+          cases hxs : xs.mapM toAbsVal with
+          | none => simp [hxs] at h
+          | some as =>
+            simp only [hxs, Option.some.injEq] at h; subst h
+            obtain ⟨ht, hd⟩ := ih xs as hxs
+            exact ⟨by simp [List.mapM_cons, hx, ht], hd⟩
+  cases va with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hlen
+    have htake : aargs.take ptys.length = aargs := by
+      have hl : sargs.length = aargs.length := by
+        clear hlen hcast
+        induction sargs generalizing aargs with
+        | nil => cases hmap; rfl
+        | cons x xs ih =>
+          simp only [List.mapM_cons, bind, Option.bind, pure, Pure.pure] at hmap
+          cases hx : toAbsVal x with
+          | none => simp [hx] at hmap
+          | some a =>
+            simp only [hx] at hmap
+            cases hxs : xs.mapM toAbsVal with
+            | none => simp [hxs] at hmap
+            | some as => simp only [hxs, Option.some.injEq] at hmap; subst hmap; simp [ih hxs]
+      exact List.take_of_length_le (by omega)
+    rw [htake] at hcast
+    exact coerceArgs_id_sound hlen hmap hcast
+  | true =>
+    simp only [↓reduceIte] at hlen
+    obtain ⟨hmt, hmd⟩ := hmap_split ptys.length sargs aargs hmap
+    have hltake : (sargs.take ptys.length).length = ptys.length := by simp [hlen]
+    obtain ⟨fixed, hfix, hmfix⟩ := coerceArgs_id_sound hltake hmt hcast
+    simp only [Eval.coerceArgs, ↓reduceIte, hlen, bind, Option.bind, pure, Pure.pure]
+    have hfix' : (ptys.zip (sargs.take ptys.length)).mapM (fun x => Eval.evalCast x.1 x.2) = some fixed := by
+      simpa [Eval.coerceArgs, hltake] using hfix
+    rw [hfix']
+    refine ⟨fixed ++ sargs.drop ptys.length, rfl, ?_⟩
+    have hcomb := hmap_append fixed (sargs.drop ptys.length) (aargs.take ptys.length) (aargs.drop ptys.length) hmfix hmd
+    simpa [List.take_append_drop] using hcomb
 
 /-- Any C ABI well-typed value projects cleanly to an `AbsVal` that is fixed by `PureEval.evalCast`. -/
 theorem valHasCTy_toAbsVal {ty : CTy} {v : Val} (ht : ValHasCTy ty v) :

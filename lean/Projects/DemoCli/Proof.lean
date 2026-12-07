@@ -288,6 +288,7 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
       exact L.wp_call_internal prog mainFn (some "limit") clampFn.sym (.int .i32) [.int .i32]
         [.var "argc" (.int .i32)] [.int .i32 argc] (clampSummary L) _ _ initEnv
         (clamp_summary_valid L) rfl rfl (by simp [PureEval.evalExprList, PureEval.evalExpr, hargcEnv]) rfl
+        (fun h => by cases h)
         (fun t v hm => by
           simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, Prod.mk.injEq] at hm
           rcases hm with ⟨rfl, rfl⟩

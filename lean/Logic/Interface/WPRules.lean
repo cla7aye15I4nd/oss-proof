@@ -83,6 +83,13 @@ def evalCast (target : CTy) (v : AbsVal) : Option AbsVal :=
     | .ptr _, .ptr b o lo hi => some (.ptr b o lo hi)
     | .ptr _, .int _ iv => if iv == 0 then some .null else none
     | .fnPtr _ _ _, .null => some .null
+    | .fnPtr r ps va, .int _ iv =>
+      if iv == 0 then some .null
+      else if r.isVoid && ps == [.int .i32] && !va then
+        if iv == 1 then some (.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ (.fnPtr r ps va))
+        else if iv == -1 then some (.fnPtr ⟨some "__posix__", "SIG_ERR"⟩ (.fnPtr r ps va))
+        else none
+      else none
     | .fnPtr r ps va, .fnPtr sym sig =>
       if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
     | _, _ => none
@@ -169,13 +176,40 @@ def evalSpecInt? (args : List AbsVal) (ret? : Option AbsVal) : SpecTerm → Opti
   | .sub a b => do return (← evalSpecInt? args ret? a) - (← evalSpecInt? args ret? b)
   | .mul a b => do return (← evalSpecInt? args ret? a) * (← evalSpecInt? args ret? b)
 
+/-- Pointer-valued evaluation of DSL `SpecTerm` (for pointer `==` / `!=` specs). -/
+def evalSpecPtrOnly? (args : List AbsVal) (ret? : Option AbsVal) : SpecTerm → Option AbsVal
+  | .param idx _ =>
+    match args[idx]? with
+    | some .null => some .null
+    | some (.ptr b o lo hi) => some (.ptr b o lo hi)
+    | some (.fnPtr s sig) => some (.fnPtr s sig)
+    | _ => none
+  | .ret =>
+    match ret? with
+    | some .null => some .null
+    | some (.ptr b o lo hi) => some (.ptr b o lo hi)
+    | some (.fnPtr s sig) => some (.fnPtr s sig)
+    | _ => none
+  | .nullPtr => some .null
+  | _ => none
+
+def specPtrEq : AbsVal → AbsVal → Prop
+  | .null, .null => True
+  | .ptr b1 o1 _ _, .ptr b2 o2 _ _ => b1 = b2 ∧ o1 = o2
+  | .fnPtr s1 _, .fnPtr s2 _ => s1 = s2
+  | _, _ => False
+
 /-- Pure mathematical projection of positive pure clauses of a `SpecProp`. -/
 def evalPureSpec (args : List AbsVal) (ret? : Option AbsVal) : SpecProp → Prop
   | .tt => True
   | .ff => False
   | .and p q => evalPureSpec args ret? p ∧ evalPureSpec args ret? q
-  | .eq a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia = ib
-  | .ne a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≠ ib
+  | .eq a b =>
+      (∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia = ib) ∨
+      (∃ pa pb, evalSpecPtrOnly? args ret? a = some pa ∧ evalSpecPtrOnly? args ret? b = some pb ∧ specPtrEq pa pb)
+  | .ne a b =>
+      (∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≠ ib) ∨
+      (∃ pa pb, evalSpecPtrOnly? args ret? a = some pa ∧ evalSpecPtrOnly? args ret? b = some pb ∧ ¬ specPtrEq pa pb)
   | .lt a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia < ib
   | .le a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≤ ib
   | .gt a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia > ib
@@ -191,18 +225,23 @@ abbrev Assert (H : Type) := AbsEnv → IProp H
 def fnLocalTys (fn : FnDef) : List (String × CTy) :=
   fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
 
-/-- Cast a value according to declared local type if present (matches M5 narrow truncation). -/
+/-- Cast a value according to declared local type (matches M5 narrow truncation; rejects undeclared locals). -/
 def castLocal (localTys : List (String × CTy)) (name : String) (v : AbsVal) : Option AbsVal :=
   match localTys.lookup name with
   | some ty => PureEval.evalCast ty v
-  | none => some v
+  | none => none
 
 /-- Internal (0 TCB) function summary used for compositional verification of calls. -/
 structure FnSummary (H : Type) where
   paramTys : List CTy
   retTy : CTy
+  variadic : Bool := false
   pre : List AbsVal → IProp H
   post : List AbsVal → AbsVal → IProp H
+
+/-- Extend a function's local-type environment with block-scoped `Stmt.scope` declarations. -/
+def fnScope (fn : FnDef) (decls : List LocalDecl) : FnDef :=
+  { fn with params := decls.map (fun d => (d.name, d.ty)) ++ fn.params }
 
 /-- Opaque Program Logic Interface exported to all upper proofs and VCGen.
 Concrete operational semantics satisfies this interface inside `Logic.Soundness`. -/
@@ -211,12 +250,54 @@ structure CProgramLogic where
   Heap : Type
   /-- Separation algebra instance on `Heap`. -/
   sepAlg : SepAlg Heap
-  /-- Abstract typed memory points-to assertion (Pillar 2: hides concrete `Mem`). -/
-  PointsTo : Nat → Int → CTy → AbsVal → IProp Heap
+  /-- Abstract typed byte-backed memory points-to assertion (`none` = uninitialized writable slot,
+  `some v` = initialized typed value `v`). Pillar 2: hides concrete `Mem`. -/
+  PointsTo : TypeEnv → Nat → Int → CTy → Option AbsVal → IProp Heap
+  /-- Abstract persistent/duplicable pointer block-bound certificate (`hi ≤ blk.size`). -/
+  ValidPtr : AbsVal → IProp Heap
+  /-- Abstract typed memory points-to assertion for a global variable symbol `sym`. -/
+  GlobalPointsTo : TypeEnv → SymRef → CTy → Option AbsVal → IProp Heap
+  /-- Weakening an initialized `PointsTo` to an uninitialized writable slot. -/
+  pointsTo_weaken_none : ∀ tags b off ty v,
+    IProp.entails (PointsTo tags b off ty (some v)) (PointsTo tags b off ty none)
+  /-- Weakening an initialized `GlobalPointsTo` to an uninitialized writable slot. -/
+  globalPointsTo_weaken_none : ∀ tags sym ty v,
+    IProp.entails (GlobalPointsTo tags sym ty (some v)) (GlobalPointsTo tags sym ty none)
+  /-- Duplication of the persistent `ValidPtr` block-bound certificate. -/
+  validPtr_dup : ∀ p,
+    IProp.entails (ValidPtr p) (@IProp.sep Heap sepAlg (ValidPtr p) (ValidPtr p))
   /-- Abstract allocator-domain ownership token (prevents cross-allocator free). -/
   AllocToken : Nat → AllocDomain → IProp Heap
   /-- Abstract call-stack frame fuel (prevents unbounded recursion stack overflow). -/
   StackFuel : Nat → IProp Heap
+  /-- Abstract read-only NUL-terminated `.rodata` string literal pointer certificate. -/
+  IsRoCStr : AbsVal → List UInt8 → IProp Heap
+  /-- Any `.rodata` string literal value casts cleanly to any pointer type (e.g. `const char *`). -/
+  isRoCStr_cast_ptr : ∀ v bs h ty, IsRoCStr v bs h → PureEval.evalCast (.ptr ty) v = some v
+  /-- Abstract initialized program + C99 `<stdio.h>` globals resource minted at program entry. -/
+  InitialGlobals : Program → IProp Heap
+  /-- Extract disjoint `GlobalPointsTo` ownership for a duplicate-free subset of initialized
+  program globals (`prog.globals` or C99 `<stdio.h>` `stdin`/`stdout`/`stderr`). -/
+  initialGlobals_split : ∀ prog (gs : List (SymRef × CTy × Bool)),
+    (gs.map (·.1)).Nodup →
+    (∀ sym ty needVal, (sym, ty, needVal) ∈ gs →
+      sizeofTy prog.tags ty.unqual > 0 ∧
+      ∃ g ∈ Core.allInitGlobals prog,
+        g.sym = sym ∧ g.ty = ty ∧ (!ty.isConst = true → g.isConst = false) ∧
+        (needVal = true → g.initBytes? = none ∧
+          (∃ pt, ty.unqual = .ptr pt))) →
+    IProp.entails (InitialGlobals prog)
+      (@IProp.sep Heap sepAlg
+        (gs.foldr (fun (sym, ty, needVal) acc =>
+          @IProp.sep Heap sepAlg
+            (if needVal then (fun h => ∃ v, GlobalPointsTo prog.tags sym ty (some v) h)
+             else GlobalPointsTo prog.tags sym ty none)
+            acc) (@IProp.emp Heap sepAlg))
+        (fun _ => True))
+  /-- Any value stored in a pointer-typed `GlobalPointsTo` slot is self-casting under `PureEval.evalCast`. -/
+  globalPointsTo_ptr_cast : ∀ tags sym pt v h,
+    GlobalPointsTo tags sym (.ptr pt) (some v) h →
+    PureEval.evalCast (.ptr pt) v = some v
   /-- Abstract interpretation of a DSL `SpecProp` as an `IProp Heap` (precondition / postcondition). -/
   SpecPred : List AbsVal → Option AbsVal → SpecProp → IProp Heap
   /-- Opaque predicate transformer `wp prog fn s Q R`:
@@ -225,6 +306,8 @@ structure CProgramLogic where
   wp : Program → FnDef → Stmt → Assert Heap → (AbsVal → IProp Heap) → Assert Heap
   /-- Abstract meaning of an internal (0 TCB) function summary holding for `sym`. -/
   FnValid : Program → SymRef → FnSummary Heap → Prop
+  /-- Abstract meaning of an external libc/POSIX function summary holding for `name`. -/
+  ExtValid : String → FnSummary Heap → Prop
   /-- Abstract meaning of a DSL `FnContract` holding in `prog`. -/
   ContractHolds : Program → FnContract → Prop
   /-- Pure projection from `SpecPred`: pure clauses entail `PureEval.evalPureSpec`. -/
@@ -281,6 +364,24 @@ structure CProgramLogic where
       (fun h => ∃ v b, PureEval.evalExpr env' cond = some v ∧ PureEval.isTruthy v = some b ∧
         (if b then wp prog fn body Inv R env' h else Q env' h))) →
     IProp.entails (Inv env) (wp prog fn (.whileLoop cond body) Q R env)
+  /-- Step-index-free ANF `while (1) { pre; if (exitCond) break; body }` rule!
+  Directly handles every loop with a side-effecting condition lowered by `c2lean --core`. -/
+  wp_while_break : ∀ prog fn pre exitCond body (Inv Q : Assert Heap) (R : AbsVal → IProp Heap) env,
+    (∀ env', IProp.entails (Inv env')
+      (wp prog fn pre
+        (fun e h => ∃ v b, PureEval.evalExpr e exitCond = some v ∧ PureEval.isTruthy v = some b ∧
+          (if b then Q e h else wp prog fn body Inv R e h))
+        R env')) →
+    IProp.entails (Inv env)
+      (wp prog fn (.whileLoop (.intLit .i32 1)
+        (.seq pre (.seq (.ifElse exitCond .breakStmt .skip) body))) Q R env)
+  /-- Structural rule: assign a static `.rodata` string literal to a pointer local. -/
+  wp_setLocal_strLit : ∀ prog fn name bs Q R env,
+    bs ∈ Core.collectProgStrs prog →
+    (∀ b, castLocal (fnLocalTys fn) name (.ptr b 0 0 (bs.length + 1)) = some (.ptr b 0 0 (bs.length + 1))) →
+    IProp.entails
+      (fun h => ∀ v h', sepAlg.compat h h' → IsRoCStr v bs h' → Q (env.update name v) (sepAlg.op h h'))
+      (wp prog fn (.setLocal name (.strLit bs)) Q R env)
   /-- Structural rule: `return e` with general pure expression `e`. -/
   wp_return_expr : ∀ prog fn e v rv Q R env,
     PureEval.evalExpr env e = some v →
@@ -302,6 +403,7 @@ structure CProgramLogic where
     S.retTy = rty →
     PureEval.evalExprList env args = some argVals →
     argVals.length = ptys.length →
+    (rty.isVoid = true → dst? = none) →
     (∀ t v, (t, v) ∈ ptys.zip argVals → PureEval.evalCast t v = some v) →
     (∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) →
     IProp.entails
@@ -312,19 +414,139 @@ structure CProgramLogic where
             match dst? with
             | none => Q env (sepAlg.op h h')
             | some d => Q (env.update d rv) (sepAlg.op h h'))))
-      (wp prog fn (.call dst? (.addrOfFn sym rty ptys false) args) Q R env)
+      (wp prog fn (.call dst? (.addrOfFn sym rty ptys S.variadic) args) Q R env)
+  /-- Compositional internal variadic call with a single `.rodata` string literal argument
+  (e.g. `errorf("out of file descriptors")`). -/
+  wp_call_internal_str1 : ∀ prog fn sym rty pty bs (S : FnSummary Heap) Q R env,
+    FnValid prog sym S →
+    S.paramTys = [pty] →
+    S.retTy = rty →
+    S.variadic = true →
+    bs ∈ Core.collectProgStrs prog →
+    (∀ b, PureEval.evalCast pty (.ptr b 0 0 (bs.length + 1)) = some (.ptr b 0 0 (bs.length + 1))) →
+    IProp.entails
+      (@IProp.sep Heap sepAlg (StackFuel 1)
+        (fun h => ∀ v hs, sepAlg.compat h hs → IsRoCStr v bs hs →
+          (@IProp.sep Heap sepAlg (S.pre [v])
+            (fun hk => ∀ rv h', sepAlg.compat hk h' →
+              (@IProp.sep Heap sepAlg (StackFuel 1) (S.post [v] rv)) h' →
+              Q env (sepAlg.op hk h'))) (sepAlg.op h hs)))
+      (wp prog fn (.call none (.addrOfFn sym rty [pty] true) [.strLit bs]) Q R env)
+  /-- Compositional external libc/POSIX call rule (backed by `ExtValid`). -/
+  wp_call_ext : ∀ prog fn dst? sym rty ptys va args argVals (S : FnSummary Heap) Q R env,
+    prog.findFn? sym = none →
+    ExtValid sym.name S →
+    S.paramTys = ptys →
+    S.retTy = rty →
+    S.variadic = va →
+    PureEval.evalExprList env args = some argVals →
+    (if va then ptys.length ≤ argVals.length else argVals.length = ptys.length) →
+    (∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) → PureEval.evalCast t v = some v) →
+    (∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) →
+    IProp.entails
+      (@IProp.sep Heap sepAlg (S.pre argVals)
+        (fun h => ∀ rv h', sepAlg.compat h h' →
+          S.post argVals rv h' →
+          match dst? with
+          | none => Q env (sepAlg.op h h')
+          | some d => Q (env.update d rv) (sepAlg.op h h')))
+      (wp prog fn (.call dst? (.addrOfFn sym rty ptys va) args) Q R env)
+  /-- Structural rule: lexical block scope `Stmt.scope decls body` for non-address-taken locals.
+  Clears newly declared names on entry (rejecting uninitialized reads) and restores outer
+  shadowed bindings on normal exit. -/
+  wp_scope : ∀ prog fn decls body Q R env,
+    decls.all (fun d => !d.isAddressTaken) = true →
+    let names := decls.map (·.name)
+    let envIn : AbsEnv := fun x => if names.contains x then none else env x
+    let Q' : Assert Heap := fun eOut => Q (fun x => if names.contains x then env x else eOut x)
+    IProp.entails
+      (wp prog (fnScope fn decls) body Q' R envIn)
+      (wp prog fn (.scope decls body) Q R env)
+  /-- Structural rule: typed struct-field load `dst = *(ty)(&base->fld)` (non-bitfield). Read-only: preserves `h`. -/
+  wp_load_field : ∀ prog fn dst base tag fld ty b off lo hi fl v v' Q R env,
+    PureEval.evalExpr env base = some (.ptr b off lo hi) →
+    fieldLayout? prog.tags tag fld = some fl →
+    fl.bitOffset? = none →
+    0 ≤ off →
+    lo ≤ off.toNat + fl.offset →
+    off.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ hi →
+    sizeofTy prog.tags ty.unqual ≤ sizeofTy prog.tags fl.ty →
+    castLocal (fnLocalTys fn) dst v = some v' →
+    IProp.entails
+      (fun h =>
+        (@IProp.sep Heap sepAlg (ValidPtr (.ptr b off lo hi))
+          (@IProp.sep Heap sepAlg (PointsTo prog.tags b (off + fl.offset) ty (some v)) (fun _ => True))) h ∧
+        Q (env.update dst v') h)
+      (wp prog fn (.load dst (.fieldAddr base tag fld) ty) Q R env)
+  /-- Structural rule: typed struct-field store `*(ty)(&base->fld) = val` (non-bitfield). Updates ONLY the owned field slice. -/
+  wp_store_field : ∀ prog fn base tag fld ty val b off lo hi fl oldV? v v' Q R env,
+    PureEval.evalExpr env base = some (.ptr b off lo hi) →
+    PureEval.evalExpr env val = some v →
+    PureEval.evalCast ty v = some v' →
+    (∀ bits, v' ≠ .flt .f32 bits) →
+    !ty.isConst = true →
+    fieldLayout? prog.tags tag fld = some fl →
+    fl.bitOffset? = none →
+    !fl.ty.isConst = true →
+    0 ≤ off →
+    lo ≤ off.toNat + fl.offset →
+    off.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ hi →
+    sizeofTy prog.tags ty.unqual ≤ sizeofTy prog.tags fl.ty →
+    IProp.entails
+      (@IProp.sep Heap sepAlg (PointsTo prog.tags b (off + fl.offset) ty oldV?)
+        (fun hk =>
+          (@IProp.sep Heap sepAlg (ValidPtr (.ptr b off lo hi)) (fun _ => True)) hk ∧
+          ∀ hp, sepAlg.compat hk hp →
+            PointsTo prog.tags b (off + fl.offset) ty (some v') hp →
+            Q env (sepAlg.op hk hp)))
+      (wp prog fn (.store (.fieldAddr base tag fld) ty val) Q R env)
+  /-- Structural rule: typed global-variable load `dst = *(ty)(&sym)`. Read-only: preserves `h`. -/
+  wp_load_global : ∀ prog fn dst sym gty ty v v' Q R env,
+    castLocal (fnLocalTys fn) dst v = some v' →
+    IProp.entails
+      (fun h =>
+        (@IProp.sep Heap sepAlg (GlobalPointsTo prog.tags sym ty (some v)) (fun _ => True)) h ∧
+        Q (env.update dst v') h)
+      (wp prog fn (.load dst (.addrOfGlobal sym gty) ty) Q R env)
+  /-- Structural rule: typed global-variable store `*(ty)(&sym) = val`. Updates ONLY `sym`'s slot. -/
+  wp_store_global : ∀ prog fn sym gty ty val oldV? v v' Q R env,
+    PureEval.evalExpr env val = some v →
+    PureEval.evalCast ty v = some v' →
+    (∀ bits, v' ≠ .flt .f32 bits) →
+    !ty.isConst = true →
+    IProp.entails
+      (@IProp.sep Heap sepAlg (GlobalPointsTo prog.tags sym ty oldV?)
+        (fun hk => ∀ hp, sepAlg.compat hk hp →
+          GlobalPointsTo prog.tags sym ty (some v') hp →
+          Q env (sepAlg.op hk hp)))
+      (wp prog fn (.store (.addrOfGlobal sym gty) ty val) Q R env)
   /-- Prove an internal function summary `FnValid prog fn.sym S` from body WP. -/
   fnValid_of_wp : ∀ prog fn (S : FnSummary Heap),
     prog.findFn? fn.sym = some fn →
-    fn.variadic = false →
+    S.variadic = fn.variadic →
     fn.locals.all (fun d => !d.isAddressTaken) = true →
     S.paramTys = fn.params.map (·.2) →
     S.retTy = fn.retTy →
-    (∀ args, args.length = fn.params.length →
-      (∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip args → PureEval.evalCast t v = some v) →
-      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip args).lookup name
+    (∀ args, (if fn.variadic then fn.params.length ≤ args.length else args.length = fn.params.length) →
+      (∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip (args.take fn.params.length) → PureEval.evalCast t v = some v) →
+      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name
       IProp.entails (S.pre args)
         (wp prog fn fn.body (fun _ => fun _ => False) (S.post args) initEnv)) →
+    FnValid prog fn.sym S
+  /-- Prove an internal `void` function summary `FnValid prog fn.sym S`, allowing implicit
+  fall-off-the-end return (C99 §6.9.1p12) in addition to explicit `return;`. -/
+  fnValid_of_wp_void : ∀ prog fn (S : FnSummary Heap),
+    prog.findFn? fn.sym = some fn →
+    fn.retTy.isVoid = true →
+    S.variadic = fn.variadic →
+    fn.locals.all (fun d => !d.isAddressTaken) = true →
+    S.paramTys = fn.params.map (·.2) →
+    S.retTy = fn.retTy →
+    (∀ args, (if fn.variadic then fn.params.length ≤ args.length else args.length = fn.params.length) →
+      (∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip (args.take fn.params.length) → PureEval.evalCast t v = some v) →
+      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name
+      IProp.entails (S.pre args)
+        (wp prog fn fn.body (fun _ => S.post args .void) (S.post args) initEnv)) →
     FnValid prog fn.sym S
   /-- Unified DSL contract introduction rule: proves `ContractHolds prog c` from body WP
   under `StackFuel 63 ∗ SpecPred args none c.pre` establishing `SpecPred args (some rv) c.post`. -/
@@ -336,6 +558,21 @@ structure CProgramLogic where
       (∀ t v, (t, v) ∈ c.paramTys.zip args → PureEval.evalCast t v = some v) →
       let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip args).lookup name
       IProp.entails (@IProp.sep Heap sepAlg (StackFuel 63) (SpecPred args none c.pre))
+        (wp prog fn fn.body (fun _ => fun _ => False)
+          (fun rv => @IProp.sep Heap sepAlg (fun _ => True) (SpecPred args (some rv) c.post)) initEnv)) →
+    ContractHolds prog c
+  /-- Unified DSL contract introduction rule exposing initialized program + `<stdio.h>` globals
+  (`StackFuel 63 ∗ (InitialGlobals prog ∗ SpecPred args none c.pre)`). -/
+  contract_of_wp_globals : ∀ prog fn c,
+    prog.findFn? c.fnSym = some fn →
+    fn.retTy = c.retTy →
+    fn.params.map (·.2) = c.paramTys →
+    (∀ args, args.length = c.paramTys.length →
+      (∀ t v, (t, v) ∈ c.paramTys.zip args → PureEval.evalCast t v = some v) →
+      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip args).lookup name
+      IProp.entails
+        (@IProp.sep Heap sepAlg (StackFuel 63)
+          (@IProp.sep Heap sepAlg (InitialGlobals prog) (SpecPred args none c.pre)))
         (wp prog fn fn.body (fun _ => fun _ => False)
           (fun rv => @IProp.sep Heap sepAlg (fun _ => True) (SpecPred args (some rv) c.post)) initEnv)) →
     ContractHolds prog c

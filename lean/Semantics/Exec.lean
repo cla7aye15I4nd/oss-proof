@@ -61,7 +61,15 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
     | some len => .ok (.int .u64 (BitVec.ofNat 64 len), m, os)
     | none => .error "strlen OOB or missing NUL"
   | "memcpy", [dst, src, .int .u64 n] =>
-    if n.toNat == 0 && pol.allowC2yZeroLen then .ok (dst, m, os)
+    if n.toNat == 0 && pol.allowC2yZeroLen then
+      let liveOrNull (v : Val) : Bool := match v with
+        | .null => true
+        | .ptr b o s => match m.blocks b with
+          | some blk => decide (0 ≤ o.toInt ∧ s.lo ≤ o.toInt.toNat ∧ o.toInt.toNat ≤ s.hi ∧ s.hi ≤ blk.size)
+          | none => false
+        | _ => false
+      if liveOrNull dst && liveOrNull src then .ok (dst, m, os)
+      else .error "memcpy zero-len non-live pointer"
     else match dst, src with
       | .ptr bd od sd, .ptr bs os_ ss =>
         if !OS.disjointRanges bd od bs os_ n.toNat then .error "memcpy overlap"
@@ -72,16 +80,84 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
             | none => .error "memcpy dst OOB or RO"
             | some m' => .ok (dst, m', os)
       | _, _ => .error "memcpy non-ptr"
+  | "memmove", [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n] =>
+    match m.readBytes bs os_ ss n.toNat with
+    | none => .error "memmove src OOB"
+    | some bs =>
+      match m.writeBytes bd od sd bs with
+      | none => .error "memmove dst OOB or RO"
+      | some m' => .ok (.ptr bd od sd, m', os)
   | "memset", [.ptr bd od sd, .int .i32 c, .int .u64 n] =>
     let bs := List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256)))
     match m.writeBytes bd od sd bs with
     | some m' => .ok (.ptr bd od sd, m', os)
     | none => .error "memset OOB or RO"
+  | "strncmp", [.ptr b1 o1 s1, .ptr b2 o2 s2, .int .u64 n] =>
+    let scanStr (b : BlockId) (o : Int64) (s : SubObj) (lim : Nat) : Option (List UInt8) :=
+      let rec go (i : Nat) (acc : List UInt8) : Option (List UInt8) :=
+        if i ≥ lim then some acc.reverse
+        else match m.readBytes b (Int64.ofInt (o.toInt + i)) s 1 with
+          | some [.byte 0] => some ((0 : UInt8) :: acc).reverse
+          | some [.byte c] => go (i + 1) (c :: acc)
+          | _ => none
+      termination_by lim - i
+      go 0 []
+    match scanStr b1 o1 s1 n.toNat, scanStr b2 o2 s2 n.toNat with
+    | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
+    | _, _ => .error "strncmp OOB or undef"
   | "close", [.int .i32 fd] =>
     let fd32 : Int32 := Int32.ofInt fd.toInt
     if fd32 ∈ os.openFds then
       .ok (.int .i32 0, m, { os with openFds := os.openFds.erase fd32 })
     else .error "double/invalid close(fd)"
+  | "open", .ptr b off sub :: .int .i32 flags :: rest =>
+    match m.strlenAt b off sub with
+    | none => .error "open path not a valid C string"
+    | some _ =>
+      let modeOk := !OS.openNeedsMode flags || match rest with
+        | .int .i32 _ :: _ | .int .u32 _ :: _ => true
+        | _ => false
+      if !modeOk then .error "open with O_CREAT/O_TMPFILE missing mode argument"
+      else
+        let rec pickFd (cand : Nat) (fuel : Nat) : Int32 :=
+          match fuel with
+          | 0 => -1
+          | f + 1 =>
+            let fd : Int32 := Int32.ofInt cand
+            if fd ∈ os.openFds then pickFd (cand + 1) f else fd
+        let newFd := pickFd 3 256
+        let os' := if newFd == -1 then os else { os with openFds := newFd :: os.openFds }
+        .ok (.int .i32 (BitVec.ofInt 32 newFd.toInt), m, os')
+  | "read", [.int .i32 fd, .ptr b off sub, .int .u64 cnt] =>
+    let fd32 : Int32 := Int32.ofInt fd.toInt
+    if fd32 ∉ os.openFds then .error "read on closed/invalid fd"
+    else match m.blocks b with
+      | some blk =>
+        if blk.perm != .rw || !Mem.inSubBounds blk sub off cnt.toNat then
+          .error "read buffer OOB or RO"
+        else .ok (.int .i64 0, m, os)
+      | none => .error "read on dead block"
+  | "strftime", [.ptr bd od sd, .int .u64 maxSz, .ptr bf of_ sf, .ptr bt ot st] =>
+    if maxSz.toNat == 0 then .error "strftime maxSz == 0"
+    else match m.blocks bd, m.strlenAt bf of_ sf, m.readBytes bt ot st 56 with
+      | some blk, some flen, some _ =>
+        if blk.perm != .rw || !Mem.inSubBounds blk sd od maxSz.toNat then
+          .error "strftime dst buffer OOB or RO"
+        else match m.readBytes bf of_ sf flen >>= OS.allConcreteBytes with
+          | some fmtBs =>
+            if !OS.validStrftimeFmt fmtBs then .error "strftime invalid format specifier"
+            else match m.writeBytes bd od sd [.byte 0] with
+              | some m' => .ok (.int .u64 0, m', os)
+              | none => .error "strftime write failed"
+          | none => .error "strftime fmt undef"
+      | _, _, _ => .error "strftime invalid arg"
+  | "fcntl", [.int .i32 _, .int .i32 cmd] =>
+    if cmd == 1 then .ok (.int .i32 0, m, os)
+    else .error "unmodeled fcntl cmd"
+  | "signal", [.int .i32 _, .fnPtr sym sig] =>
+    if sym == ⟨some "__posix__", "SIG_IGN"⟩ && sig.unqual == .fnPtr .void [.int .i32] false then
+      .ok (.null, m, os)
+    else .error "unmodeled signal handler"
   | _, _ => .error s!"unmodeled or invalid external call `{fn}`"
 
 /-- Single executable step matching `Semantics.Step`. -/
@@ -97,9 +173,10 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
         .ok (.running sNext ({ fr with rest := items } :: rest) globals m os)
       | .loop c b :: items =>
         .ok (.running (.whileLoop c b) ({ fr with rest := items } :: rest) globals m os)
-      | .exitScope blks prevAddr prevTys :: items =>
+      | .exitScope blks names prevLoc prevAddr prevTys :: items =>
         .ok (.running .skip
           ({ fr with
+             locals := Eval.restoreScopeLocals names prevLoc fr.locals
              addrLocals := prevAddr
              localTys := prevTys
              stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
@@ -110,7 +187,9 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
           let m' := (m.freeStack fr.stackBlks).popFrame
           match rest with
           | [] => .ok (.returned .void m' os)
-          | caller :: rs => .ok (.running .skip (caller :: rs) globals m' os)
+          | caller :: rs =>
+            if fr.retDst?.isSome then .error "void function fell off end with non-none retDst"
+            else .ok (.running .skip (caller :: rs) globals m' os)
         else .error "fell off end of non-void function"
     | .seq s1 s2 =>
       .ok (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os)
@@ -121,10 +200,11 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
       | some (addr', newBlks, m') =>
         .ok (.running body
           ({ fr with
+             locals := fr.locals.filter (fun p => !((decls.map (·.name)).contains p.1))
              localTys := decls.map (fun d => (d.name, d.ty)) ++ fr.localTys
              addrLocals := addr'
              stackBlks := newBlks ++ fr.stackBlks
-             rest := .exitScope newBlks fr.addrLocals fr.localTys :: fr.rest } :: rest)
+             rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest)
           globals m' os)
     | .setLocal name rhs =>
       match Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs with
@@ -165,23 +245,42 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
       | some false => .ok (.running .skip (fr :: rest) globals m os)
       | none => .error "while condition UB"
     | .breakStmt =>
-      match Eval.unwindBreak fr.rest with
-      | some (items, blks) =>
+      match Eval.unwindBreak fr.rest fr.locals fr.addrLocals fr.localTys with
+      | some (items, blks, loc', addr', tys') =>
         .ok (.running .skip
-          ({ fr with stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := items } :: rest)
+          ({ fr with
+             locals := loc'
+             addrLocals := addr'
+             localTys := tys'
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := items } :: rest)
           globals (m.freeStack blks) os)
       | none => .error "break outside loop"
     | .continueStmt =>
-      match Eval.unwindContinue fr.rest with
-      | some (c, b, items, blks) =>
+      match Eval.unwindContinue fr.rest fr.locals fr.addrLocals fr.localTys with
+      | some (c, b, items, blks, loc', addr', tys') =>
         .ok (.running (.whileLoop c b)
-          ({ fr with stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := items } :: rest)
+          ({ fr with
+             locals := loc'
+             addrLocals := addr'
+             localTys := tys'
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := items } :: rest)
           globals (m.freeStack blks) os)
       | none => .error "continue outside loop"
     | .labelStmt _ b => .ok (.running b (fr :: rest) globals m os)
     | .gotoStmt lbl =>
       match (prog.findFn? fr.fnSym).bind (fun fn => Eval.findLabel lbl fn.body) with
-      | some target => .ok (.running target ({ fr with rest := [] } :: rest) globals m os)
+      | some target =>
+        let (blks, loc', addr', tys') := Eval.unwindAllScopes fr.rest fr.locals fr.addrLocals fr.localTys
+        .ok (.running target
+          ({ fr with
+             locals := loc'
+             addrLocals := addr'
+             localTys := tys'
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := [] } :: rest)
+          globals (m.freeStack blks) os)
       | none => .error s!"goto unknown label `{lbl}`"
     | .call dst? callee argExprs =>
       match Eval.evalExpr pol prog fr.locals fr.addrLocals globals m callee,
@@ -245,6 +344,43 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
             | some loc' => .ok (.running .skip ({ caller with locals := loc' } :: rs) globals m' os)
             | none => .error s!"return bind cast UB `{d}`"
 
+/-- Populate `.rodata` string pool in `m` for every string literal in `prog`. -/
+def initStrPool (m : Mem) : List (List UInt8) → Mem
+  | [] => m
+  | bs :: rest =>
+    if (m.strPool bs).isSome then initStrPool m rest
+    else if hsz : bs.length + 1 < ptrDiffLimit then
+      let ba : UInt64 := UInt64.ofNat ((m.nextBlock + 1) * 4096)
+      have hba : ba.toNat % 1 = 0 := Nat.mod_one _
+      let bytesFn : Nat → MemByte := fun i =>
+        if h : i < bs.length then .byte (bs[i]'h)
+        else if i == bs.length then .byte 0 else .undef
+      let (bid, m1) := m.alloc (bs.length + 1) 1 .ro .global ba bytesFn hsz (by decide) hba
+      let m2 : Mem := { m1 with strPool := fun s => if s == bs then some bid else m1.strPool s }
+      initStrPool m2 rest
+    else initStrPool m rest
+
+/-- Allocate and zero-initialize program + `<stdio.h>` globals into `(globals, m)`. -/
+def initGlobals (tags : TypeEnv) (m : Mem) (env : GlobalAddrEnv) :
+    List GlobalDef → GlobalAddrEnv × Mem
+  | [] => (env, m)
+  | g :: rest =>
+    let sz := max 1 (sizeofTy tags g.ty)
+    let al := max 1 (alignofTy tags g.ty)
+    let ba : UInt64 := UInt64.ofNat ((m.nextBlock + 1) * 4096)
+    if hsz : sz < ptrDiffLimit then
+      if hal : 0 < al then
+        if hba : ba.toNat % al = 0 then
+          let perm : Perm := if g.isConst then .ro else .rw
+          let initFn : Nat → MemByte := match g.initBytes? with
+            | none => fun _ => .byte 0
+            | some bs => fun i => .byte (bs.getD i 0)
+          let (bid, m1) := m.alloc sz al perm .global ba initFn hsz hal hba
+          initGlobals tags m1 ((g.sym, bid, g.ty) :: env) rest
+        else initGlobals tags m env rest
+      else initGlobals tags m env rest
+    else initGlobals tags m env rest
+
 /-- Run a Core-IR program for up to `fuel` steps. -/
 def runProgram (fuel : Nat) (prog : Program) (pol : SemPolicy) (fnSym : SymRef)
     (args : List Val) (maxStackDepth : Nat := 128) : ExecResult :=
@@ -253,8 +389,10 @@ def runProgram (fuel : Nat) (prog : Program) (pol : SemPolicy) (fnSym : SymRef)
   | some fn =>
     let m0 := Mem.empty maxStackDepth
     let (ebid, m1) := m0.alloc 4 4 .rw .global 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let m2 := initStrPool m1 (Core.collectProgStrs prog)
+    let (globals, m3) := initGlobals prog.tags m2 [] (Core.allInitGlobals prog)
     let os0 : OSState := { errnoBlk := ebid }
-    match entryState prog fn [] m1 os0 args with
+    match entryState prog fn globals m3 os0 args with
     | none => .ub "entryState failed"
     | some s0 => go fuel s0
 where
@@ -363,7 +501,388 @@ c_tu diffGotoCleanTU "diff_goto_clean.c" {
   }
 }
 
+/-! ### `curl` & Dependency Corner-Case Differential Programs -/
+
+-- Unary negation of `INT32_MIN` (`-INT32_MIN`) is signed overflow UB
+c_tu diffNegIntMinUBTU "diff_neg_intmin_ub.c" {
+  c_fn int main() {
+    int x = -2147483647;
+    x = x - 1;
+    int y = neg x;
+    return y;
+  }
+}
+
+-- Unsigned `size_t` wraparound (`0ULL - 1ULL == SIZE_MAX`, `SIZE_MAX + 1 == 0`) is defined in C99
+c_tu diffU64WrapOkTU "diff_u64_wrap_ok.c" {
+  c_fn int main() {
+    size_t z = (size_t)0;
+    size_t m = z - (size_t)1;
+    size_t w = m + (size_t)1;
+    int ok1 = m > (size_t)100;
+    int ok2 = w == (size_t)0;
+    return ok1 + ok2;
+  }
+}
+
+-- Usual arithmetic conversions: `int (-1) < uint (1)` converts `-1` to `UINT_MAX`, so result is `0`!
+c_tu diffUsualArithSignUnsignTU "diff_usual_arith_su.c" {
+  c_fn int main() {
+    int a = -1;
+    uint b = (uint)1;
+    int r = a < b;
+    return r;
+  }
+}
+
+-- C99 integer promotion: `(signed char)(-128) / -1` promotes to `int`, yielding `+128` (NOT UB!)
+c_tu diffI8PromoOkTU "diff_i8_promo_ok.c" {
+  c_fn int main() {
+    schar a = (schar)(-128);
+    int r = a / -1;
+    return r - 100;
+  }
+}
+
+-- Shift amount >= bit-width (`1 << 32`) is UB
+c_tu diffShiftWidthUBTU "diff_shift_width_ub.c" {
+  c_fn int main() {
+    int x = 1;
+    int s = 32;
+    int y = x << s;
+    return y;
+  }
+}
+
+-- Negative shift amount (`1 << -1`) is UB
+c_tu diffShiftNegAmtUBTU "diff_shift_neg_amt_ub.c" {
+  c_fn int main() {
+    int x = 1;
+    int s = -1;
+    int y = x << s;
+    return y;
+  }
+}
+
+-- Signed left-shift overflow (`0x7fffffff << 1`) is UB
+c_tu diffShiftSignedOvfUBTU "diff_shift_signed_ovf_ub.c" {
+  c_fn int main() {
+    int x = 2147483647;
+    int y = x << 1;
+    return y;
+  }
+}
+
+-- Arithmetic right shift of negative `int` (`(-8) >> 1 == -4`) on x86-64 LP64
+c_tu diffShiftArithRightOkTU "diff_shift_arith_right_ok.c" {
+  c_fn int main() {
+    int x = -8;
+    int y = x >> 1;
+    return y + 10;
+  }
+}
+
+-- `goto` into a `while` loop preserves subsequent loop iterations
+c_tu diffGotoLoopPreservesTU "diff_goto_loop_preserves.c" {
+  c_fn int main() {
+    int i = 0;
+    int s = 0;
+    goto body;
+    while (i < 4) {
+      body: i = i + 1;
+      s = s + i;
+    }
+    return s;
+  }
+}
+
+-- Heap lifecycle: `malloc`, `calloc` zero-init, `free`, `free(NULL)`
+c_tu diffHeapOkTU "diff_heap_ok.c"
+  include "<stdlib.h>"
+  extern void *malloc(size_t);
+  extern void *calloc(size_t, size_t);
+  extern void free(void *);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)16);
+    char *p = (char *)raw;
+    *(char)p = (char)42;
+    void *zraw = calloc((size_t)4, (size_t)4);
+    int *zp = (int *)zraw;
+    int z0 = *(int)zp;
+    char c0 = *(char)p;
+    free(raw);
+    free(zraw);
+    free(NULL);
+    return (int)c0 + z0;
+  }
+}
+
+-- Heap buffer overflow (1 byte past `malloc(4)`) is UB
+c_tu diffHeapOobUBTU "diff_heap_oob_ub.c"
+  include "<stdlib.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)4);
+    char *p = (char *)raw;
+    char *oob = ptr_add(p, char, 4);
+    *(char)oob = (char)1;
+    free(raw);
+    return 0;
+  }
+}
+
+-- Heap use-after-free read is UB
+c_tu diffHeapUafUBTU "diff_heap_uaf_ub.c"
+  include "<stdlib.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)4);
+    char *p = (char *)raw;
+    *(char)p = (char)7;
+    free(raw);
+    char v = *(char)p;
+    return (int)v;
+  }
+}
+
+-- Heap double-free is UB
+c_tu diffHeapDoubleFreeUBTU "diff_heap_double_free_ub.c"
+  include "<stdlib.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)8);
+    free(raw);
+    free(raw);
+    return 0;
+  }
+}
+
+-- Freeing non-zero interior pointer (`free(p + 1)`) is UB
+c_tu diffHeapInteriorFreeUBTU "diff_heap_interior_free_ub.c"
+  include "<stdlib.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)8);
+    char *p = (char *)raw;
+    char *mid = ptr_add(p, char, 1);
+    free((void *)mid);
+    return 0;
+  }
+}
+
+-- `curlx_strcopy` + `memmove` overlap + `strlen` + `strncmp` early-NUL termination
+c_tu diffStrBufOpsOkTU "diff_str_buf_ops_ok.c"
+  include "<stdlib.h>"
+  include "<string.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+  extern void *memcpy(void *, const void *, size_t);
+  extern void *memmove(void *, const void *, size_t);
+  extern void *memset(void *, int, size_t);
+  extern size_t strlen(const char *);
+  extern int strncmp(const char *, const char *, size_t);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)16);
+    char *buf = (char *)raw;
+    memset(raw, 0, (size_t)16);
+    memcpy(raw, (const void *)"hello", (size_t)5);
+    char *dst1 = ptr_add(buf, char, 1);
+    memmove((void *)dst1, (const void *)buf, (size_t)4);
+    size_t len = strlen((const char *)buf);
+    int cmp = strncmp("ab", "ac", (size_t)100);
+    int ok = (len == (size_t)5) + (cmp < 0);
+    free(raw);
+    return ok;
+  }
+}
+
+-- Overlapping `memcpy` is UB (caught by BOTH `Semantics.Exec` and Clang ASan!)
+c_tu diffMemcpyOverlapUBTU "diff_memcpy_overlap_ub.c"
+  include "<stdlib.h>"
+  include "<string.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+  extern void *memcpy(void *, const void *, size_t);
+  extern void *memset(void *, int, size_t);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)16);
+    memset(raw, 65, (size_t)16);
+    char *p = (char *)raw;
+    char *p1 = ptr_add(p, char, 1);
+    memcpy((void *)p1, (const void *)p, (size_t)4);
+    free(raw);
+    return 0;
+  }
+}
+
+-- NULL pointer dereference is UB
+c_tu diffNullDerefUBTU "diff_null_deref_ub.c" {
+  c_fn int main() {
+    int *p = (int *)NULL;
+    int v = *(int)p;
+    return v;
+  }
+}
+
+-- `ptr_diff` within same heap buffer + one-past-end pointer formation (without deref)
+c_tu diffPtrDiffOnePastOkTU "diff_ptr_diff_one_past_ok.c"
+  include "<stdlib.h>"
+  extern void *malloc(size_t);
+  extern void free(void *);
+{
+  c_fn int main() {
+    void *raw = malloc((size_t)16);
+    int *base = (int *)raw;
+    int *endp = ptr_add(base, int, 4);
+    long d = ptr_diff(endp, base, int);
+    free(raw);
+    return (int)d;
+  }
+}
+
 end DiffCPrograms
+
+-- Raw Core-IR differential test TUs (testing 64-bit literals, `Stmt.scope`, `struct timeval`, globals)
+
+def diffI64MinDivUBTU : TranslationUnit where
+  tuId := "diff_i64_min_div_ub.c"
+  cFile := "diff_i64_min_div_ub.c"
+  fns := [{
+    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+    locals := [⟨"x", .int .i64, false⟩, ⟨"y", .int .i64, false⟩, ⟨"z", .int .i64, false⟩]
+    body := .seq (.setLocal "x" (.binary .sub (.intLit .i64 (-9223372036854775807)) (.intLit .i64 1) (.int .i64)))
+      (.seq (.setLocal "y" (.intLit .i64 (-1)))
+        (.seq (.setLocal "z" (.binary .div (.var "x" (.int .i64)) (.var "y" (.int .i64)) (.int .i64)))
+          (.returnStmt (some (.cast (.int .i32) (.var "z" (.int .i64)))))))
+  }]
+
+def diffI64MinModUBTU : TranslationUnit where
+  tuId := "diff_i64_min_mod_ub.c"
+  cFile := "diff_i64_min_mod_ub.c"
+  fns := [{
+    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+    locals := [⟨"x", .int .i64, false⟩, ⟨"y", .int .i64, false⟩, ⟨"z", .int .i64, false⟩]
+    body := .seq (.setLocal "x" (.binary .sub (.intLit .i64 (-9223372036854775807)) (.intLit .i64 1) (.int .i64)))
+      (.seq (.setLocal "y" (.intLit .i64 (-1)))
+        (.seq (.setLocal "z" (.binary .mod (.var "x" (.int .i64)) (.var "y" (.int .i64)) (.int .i64)))
+          (.returnStmt (some (.cast (.int .i32) (.var "z" (.int .i64)))))))
+  }]
+
+def diffScopeShadowTU : TranslationUnit where
+  tuId := "diff_scope_shadow.c"
+  cFile := "diff_scope_shadow.c"
+  fns := [{
+    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+    locals := [⟨"x", .int .i32, false⟩, ⟨"y", .int .i32, false⟩]
+    body := .seq (.setLocal "x" (.intLit .i32 10))
+      (.seq (.setLocal "y" (.intLit .i32 0))
+        (.seq (.scope [⟨"x", .int .i32, false⟩]
+          (.seq (.setLocal "x" (.intLit .i32 99))
+            (.setLocal "y" (.var "x" (.int .i32)))))
+          (.returnStmt (some (.binary .add (.var "x" (.int .i32)) (.var "y" (.int .i32)) (.int .i32))))))
+  }]
+
+def diffGotoOutOfScopeUBTU : TranslationUnit where
+  tuId := "diff_goto_out_of_scope_ub.c"
+  cFile := "diff_goto_out_of_scope_ub.c"
+  fns := [{
+    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+    locals := [⟨"p", .ptr (.int .i32), false⟩, ⟨"v", .int .i32, false⟩]
+    body := .seq (.setLocal "p" (.nullPtr (.int .i32)))
+      (.seq (.scope [⟨"x", .int .i32, true⟩]
+        (.seq (.store (.addrOfLocal "x" (.int .i32)) (.int .i32) (.intLit .i32 42))
+          (.seq (.setLocal "p" (.addrOfLocal "x" (.int .i32)))
+            (.gotoStmt "out"))))
+        (.labelStmt "out"
+          (.seq (.load "v" (.var "p" (.ptr (.int .i32))) (.int .i32))
+            (.returnStmt (some (.var "v" (.int .i32)))))))
+  }]
+
+def diffCurlTimediffTU : TranslationUnit where
+  tuId := "diff_curl_timediff.c"
+  cFile := "diff_curl_timediff.c"
+  includes := ["<sys/time.h>"]
+  tags := [{
+    tag := "timeval", isUnion := false, size := 16, align := 8
+    fields := [⟨"tv_sec", 0, .int .i64, none⟩, ⟨"tv_usec", 8, .int .i64, none⟩]
+  }]
+  fns := [
+    { sym := ⟨some "diff_curl_timediff.c", "mstotv"⟩
+      retTy := .ptr (.structTy "timeval")
+      params := [("tv", .ptr (.structTy "timeval")), ("ms", .int .i64)]
+      variadic := false, locals := []
+      body := .seq (.ifElse (.unary .logNot (.var "tv" (.ptr (.structTy "timeval"))) (.int .i32))
+          (.returnStmt (some (.nullPtr (.structTy "timeval")))) .skip)
+        (.seq (.ifElse (.binary .lt (.var "ms" (.int .i64)) (.intLit .i64 0) (.int .i32))
+            (.returnStmt (some (.nullPtr (.structTy "timeval")))) .skip)
+          (.seq (.ifElse (.binary .gt (.var "ms" (.int .i64)) (.intLit .i64 0) (.int .i32))
+              (.seq (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_sec")
+                  (.int .i64) (.binary .div (.var "ms" (.int .i64)) (.intLit .i64 1000) (.int .i64)))
+                (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_usec")
+                  (.int .i64) (.binary .mul (.binary .mod (.var "ms" (.int .i64)) (.intLit .i64 1000) (.int .i64))
+                    (.intLit .i64 1000) (.int .i64))))
+              (.seq (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_sec")
+                  (.int .i64) (.intLit .i64 0))
+                (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_usec")
+                  (.int .i64) (.intLit .i64 0))))
+            (.returnStmt (some (.var "tv" (.ptr (.structTy "timeval"))))))) }
+  , { sym := ⟨some "diff_curl_timediff.c", "tvtoms"⟩
+      retTy := .int .i64
+      params := [("tv", .ptr (.structTy "timeval"))]
+      variadic := false
+      locals := [⟨"s", .int .i64, false⟩, ⟨"u", .int .i64, false⟩]
+      body := .seq (.load "s" (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_sec") (.int .i64))
+        (.seq (.load "u" (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_usec") (.int .i64))
+          (.returnStmt (some (.binary .add
+            (.binary .mul (.var "s" (.int .i64)) (.intLit .i64 1000) (.int .i64))
+            (.binary .div (.var "u" (.int .i64)) (.intLit .i64 1000) (.int .i64)) (.int .i64))))) }
+  , { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+      locals := [⟨"p", .ptr (.structTy "timeval"), false⟩, ⟨"r1", .int .i64, false⟩, ⟨"r2", .int .i64, false⟩]
+      body := .scope [⟨"tv", .structTy "timeval", true⟩]
+        (.seq (.call (some "p") (.addrOfFn ⟨some "diff_curl_timediff.c", "mstotv"⟩
+            (.ptr (.structTy "timeval")) [.ptr (.structTy "timeval"), .int .i64] false)
+            [.addrOfLocal "tv" (.structTy "timeval"), .intLit .i64 12345])
+          (.seq (.call (some "r1") (.addrOfFn ⟨some "diff_curl_timediff.c", "tvtoms"⟩
+              (.int .i64) [.ptr (.structTy "timeval")] false) [.var "p" (.ptr (.structTy "timeval"))])
+            (.seq (.call (some "p") (.addrOfFn ⟨some "diff_curl_timediff.c", "mstotv"⟩
+                (.ptr (.structTy "timeval")) [.ptr (.structTy "timeval"), .int .i64] false)
+                [.addrOfLocal "tv" (.structTy "timeval"), .intLit .i64 (-1)])
+              (.seq (.ifElse (.binary .ne (.var "p" (.ptr (.structTy "timeval"))) (.nullPtr (.structTy "timeval")) (.int .i32))
+                  (.returnStmt (some (.intLit .i32 99))) .skip)
+                (.seq (.call (some "p") (.addrOfFn ⟨some "diff_curl_timediff.c", "mstotv"⟩
+                    (.ptr (.structTy "timeval")) [.ptr (.structTy "timeval"), .int .i64] false)
+                    [.addrOfLocal "tv" (.structTy "timeval"), .intLit .i64 0])
+                  (.seq (.call (some "r2") (.addrOfFn ⟨some "diff_curl_timediff.c", "tvtoms"⟩
+                      (.int .i64) [.ptr (.structTy "timeval")] false) [.var "p" (.ptr (.structTy "timeval"))])
+                    (.returnStmt (some (.cast (.int .i32) (.binary .mod
+                      (.binary .add (.var "r1" (.int .i64)) (.var "r2" (.int .i64)) (.int .i64))
+                      (.intLit .i64 256) (.int .i64))))))))))) }
+  ]
+
+def diffGlobalZeroInitTU : TranslationUnit where
+  tuId := "diff_global_zero_init.c"
+  cFile := "diff_global_zero_init.c"
+  globals := [{ sym := ⟨none, "g_counter"⟩, ty := .int .i32, isConst := false }]
+  fns := [{
+    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+    locals := [⟨"a", .int .i32, false⟩, ⟨"b", .int .i32, false⟩]
+    body := .seq (.load "a" (.addrOfGlobal ⟨none, "g_counter"⟩ (.int .i32)) (.int .i32))
+      (.seq (.store (.addrOfGlobal ⟨none, "g_counter"⟩ (.int .i32)) (.int .i32)
+          (.binary .add (.var "a" (.int .i32)) (.intLit .i32 23) (.int .i32)))
+        (.seq (.load "b" (.addrOfGlobal ⟨none, "g_counter"⟩ (.int .i32)) (.int .i32))
+          (.returnStmt (some (.var "b" (.int .i32))))))
+  }]
 
 def diffTestCases : List DiffTestCase :=
   [ { name := "loop_sum_break_continue", tu := diffLoopSumTU, expectUB := false, expectedExit? := some 31 }
@@ -374,6 +893,30 @@ def diffTestCases : List DiffTestCase :=
   , { name := "M4_UB_intmin_mod_neg1", tu := diffIntMinModUBTU, expectUB := true }
   , { name := "F06_UB_int_div_by_zero", tu := diffDivZeroUBTU, expectUB := true }
   , { name := "UB_signed_neg_left_shift", tu := diffShiftNegUBTU, expectUB := true }
+  , { name := "curl_i64_intmin_div_neg1_ub", tu := diffI64MinDivUBTU, expectUB := true }
+  , { name := "curl_i64_intmin_mod_neg1_ub", tu := diffI64MinModUBTU, expectUB := true }
+  , { name := "curl_i32_neg_intmin_ub", tu := diffNegIntMinUBTU, expectUB := true }
+  , { name := "curl_u64_size_t_wraparound", tu := diffU64WrapOkTU, expectUB := false, expectedExit? := some 2 }
+  , { name := "curl_usual_arith_signed_unsigned", tu := diffUsualArithSignUnsignTU, expectUB := false, expectedExit? := some 0 }
+  , { name := "curl_narrow_i8_promotion_ok", tu := diffI8PromoOkTU, expectUB := false, expectedExit? := some 28 }
+  , { name := "curl_shift_width_ub", tu := diffShiftWidthUBTU, expectUB := true }
+  , { name := "curl_shift_neg_amt_ub", tu := diffShiftNegAmtUBTU, expectUB := true }
+  , { name := "curl_shift_signed_ovf_ub", tu := diffShiftSignedOvfUBTU, expectUB := true }
+  , { name := "curl_shift_arith_right_ok", tu := diffShiftArithRightOkTU, expectUB := false, expectedExit? := some 6 }
+  , { name := "curl_scope_shadow_restore", tu := diffScopeShadowTU, expectUB := false, expectedExit? := some 109 }
+  , { name := "curl_goto_into_loop_preserves", tu := diffGotoLoopPreservesTU, expectUB := false, expectedExit? := some 10 }
+  , { name := "curl_goto_out_of_scope_uaf_ub", tu := diffGotoOutOfScopeUBTU, expectUB := true }
+  , { name := "curl_timediff_struct_roundtrip", tu := diffCurlTimediffTU, expectUB := false, expectedExit? := some 57 }
+  , { name := "curl_heap_malloc_calloc_free_ok", tu := diffHeapOkTU, expectUB := false, expectedExit? := some 42 }
+  , { name := "curl_heap_oob_write_ub", tu := diffHeapOobUBTU, expectUB := true }
+  , { name := "curl_heap_uaf_read_ub", tu := diffHeapUafUBTU, expectUB := true }
+  , { name := "curl_heap_double_free_ub", tu := diffHeapDoubleFreeUBTU, expectUB := true }
+  , { name := "curl_heap_interior_free_ub", tu := diffHeapInteriorFreeUBTU, expectUB := true }
+  , { name := "curl_str_memcpy_memmove_strncmp_ok", tu := diffStrBufOpsOkTU, expectUB := false, expectedExit? := some 2 }
+  , { name := "curl_memcpy_overlap_ub", tu := diffMemcpyOverlapUBTU, expectUB := true }
+  , { name := "curl_null_deref_ub", tu := diffNullDerefUBTU, expectUB := true }
+  , { name := "curl_global_zero_init_rw", tu := diffGlobalZeroInitTU, expectUB := false, expectedExit? := some 23 }
+  , { name := "curl_ptr_diff_one_past_ok", tu := diffPtrDiffOnePastOkTU, expectUB := false, expectedExit? := some 4 }
   ]
 
 /-! ## Unit & End-to-End Semantic Litmus Suite -/
@@ -434,6 +977,212 @@ def runLitmusSuite : List LitmusCase :=
       | .error e => .error e
     let ok := match r1, r2 with | .ok _, .error _ => true | _, _ => false
     { name := "L1_02_fd_double_close_is_ub", passed := ok, detail := s!"firstOk={match r1 with | .ok _ => true | _ => false}, secondUB={match r2 with | .error _ => true | _ => false}" }
+  let read_oob :=
+    let m0 := Mem.empty
+    let (bid, m1) := m0.alloc 10 1 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
+    let r := execExt pol "read" [.int .i32 0, .ptr bid 0 ⟨0, 10, by decide⟩, .int .u64 100] m1 os0
+    { name := "C2_read_oob_cnt_is_ub", passed := match r with | .error _ => true | .ok _ => false,
+      detail := match r with | .error e => e | .ok _ => "unexpected ok" }
+  let open_creat_nomode :=
+    let m0 := initStrPool Mem.empty ["/tmp/x".toUTF8.data.toList]
+    let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
+    let r := match m0.strPool "/tmp/x".toUTF8.data.toList with
+      | some bid => execExt pol "open" [.ptr bid 0 ⟨0, 7, by decide⟩, .int .i32 (BitVec.ofNat 32 0x40)] m0 os0
+      | none => .error "missing strPool"
+    { name := "M5_open_creat_missing_mode_is_ub", passed := match r with | .error _ => true | .ok _ => false,
+      detail := match r with | .error e => e | .ok _ => "unexpected ok" }
+  let posix_checkfds :=
+    let m0 := initStrPool Mem.empty ["/dev/null".toUTF8.data.toList]
+    let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
+    let rFcntl := execExt pol "fcntl" [.int .i32 0, .int .i32 1] m0 os0
+    let rOpen := match m0.strPool "/dev/null".toUTF8.data.toList with
+      | some bid => execExt pol "open" [.ptr bid 0 ⟨0, 10, by decide⟩, .int .i32 0] m0 os0
+      | none => .error "missing strPool"
+    let sigTy : CTy := .fnPtr .void [.int .i32] false
+    let rSig := execExt pol "signal" [.int .i32 13, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sigTy] m0 os0
+    let ok := match rFcntl, rOpen, rSig with | .ok _, .ok _, .ok _ => true | _, _, _ => false
+    { name := "Phase4_posix_fcntl_open_signal_ok", passed := ok, detail := s!"ok={ok}" }
+  let strlit_ro_ub :=
+    let m0 := initStrPool Mem.empty ["hi".toUTF8.data.toList]
+    let ok := match m0.strPool "hi".toUTF8.data.toList with
+      | some bid =>
+        (m0.strlenAt bid 0 ⟨0, 3, by decide⟩ == some 2) &&
+        (m0.writeBytes bid 0 ⟨0, 3, by decide⟩ [.byte 65]).isNone
+      | none => false
+    { name := "Phase4_strlit_rodata_immutability", passed := ok, detail := s!"ok={ok}" }
+  let bitfield_ub :=
+    let prog : Program := {
+      tags := [{
+        tag := "per_transfer", isUnion := false, size := 8, align := 4
+        fields := [⟨"infdopen", 0, .int .u32, some (0, 1)⟩, ⟨"noprogress", 0, .int .u32, some (1, 1)⟩,
+                   ⟨"normal", 4, .int .i32, none⟩]
+      }]
+    }
+    let (bid, m1) := Mem.empty.alloc 8 4 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let locals : LocalEnv := [("p", .ptr bid 0 ⟨0, 8, by decide⟩)]
+    let bfRes := Eval.evalExpr pol prog locals [] [] m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "noprogress")
+    let okRes := Eval.evalExpr pol prog locals [] [] m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "normal")
+    { name := "Curl_bitfield_fieldAddr_rejected_ub", passed := bfRes.isNone && okRes.isSome,
+      detail := s!"bitfield={bfRes.isSome}, normal={okRes.isSome}" }
+  let scope_reentry_uninit_ub :=
+    let tu : TranslationUnit := {
+      tuId := "scope_reentry_ub.c", cFile := "scope_reentry_ub.c"
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+        locals := [⟨"i", .int .i32, false⟩, ⟨"acc", .int .i32, false⟩]
+        body := .seq (.setLocal "i" (.intLit .i32 0))
+          (.seq (.setLocal "acc" (.intLit .i32 0))
+            (.seq (.whileLoop (.binary .lt (.var "i" (.int .i32)) (.intLit .i32 2) (.int .i32))
+              (.scope [⟨"tmp", .int .i32, false⟩]
+                (.seq (.ifElse (.binary .eq (.var "i" (.int .i32)) (.intLit .i32 0) (.int .i32))
+                    (.setLocal "tmp" (.intLit .i32 5)) .skip)
+                  (.seq (.setLocal "acc" (.binary .add (.var "acc" (.int .i32)) (.var "tmp" (.int .i32)) (.int .i32)))
+                    (.setLocal "i" (.binary .add (.var "i" (.int .i32)) (.intLit .i32 1) (.int .i32)))))))
+              (.returnStmt (some (.var "acc" (.int .i32))))))
+      }]
+    }
+    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    { name := "Curl_scope_loop_reentry_uninit_ub", passed := match res with | .ub _ => true | _ => false,
+      detail := s!"res = {repr res}" }
+  let sig_ign_wrong_ty :=
+    let badSig := Eval.evalCast (.fnPtr (.int .i32) [.int .i32] false) (.int .i32 (BitVec.ofInt 32 1))
+    let badErr := Eval.evalCast (.fnPtr .void [] false) (.int .i32 (BitVec.ofInt 32 (-1)))
+    let okIgn := Eval.evalCast (.fnPtr .void [.int .i32] false) (.int .i32 (BitVec.ofInt 32 1))
+    let okErr := Eval.evalCast (.fnPtr .void [.int .i32] false) (.int .i32 (BitVec.ofInt 32 (-1)))
+    { name := "Curl_sig_ign_restricted_to_void_int", passed := badSig.isNone && badErr.isNone && okIgn.isSome && okErr.isSome,
+      detail := s!"badSig={badSig.isSome}, badErr={badErr.isSome}, okIgn={okIgn.isSome}, okErr={okErr.isSome}" }
+  let heap_uninit_read_ub :=
+    let tu : TranslationUnit := {
+      tuId := "heap_uninit_ub.c", cFile := "heap_uninit_ub.c"
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+        locals := [⟨"p", .ptr .void, false⟩, ⟨"v", .int .i8, false⟩]
+        body := .seq (.call (some "p") (.addrOfFn ⟨none, "malloc"⟩ (.ptr .void) [.int .u64] false) [.intLit .u64 8])
+          (.seq (.load "v" (.cast (.ptr (.int .i8)) (.var "p" (.ptr .void))) (.int .i8))
+            (.returnStmt (some (.cast (.int .i32) (.var "v" (.int .i8))))))
+      }]
+    }
+    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    { name := "Curl_heap_uninit_malloc_read_ub", passed := match res with | .ub _ => true | _ => false,
+      detail := s!"res = {repr res}" }
+  let free_stack_ptr_ub :=
+    let tu : TranslationUnit := {
+      tuId := "free_stack_ub.c", cFile := "free_stack_ub.c"
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := []
+        body := .scope [⟨"x", .int .i32, true⟩]
+          (.seq (.call none (.addrOfFn ⟨none, "free"⟩ .void [.ptr .void] false)
+              [.cast (.ptr .void) (.addrOfLocal "x" (.int .i32))])
+            (.returnStmt (some (.intLit .i32 0))))
+      }]
+    }
+    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    { name := "Curl_free_stack_ptr_is_ub", passed := match res with | .ub _ => true | _ => false,
+      detail := s!"res = {repr res}" }
+  let const_global_write_ub :=
+    let tu : TranslationUnit := {
+      tuId := "const_glob_ub.c", cFile := "const_glob_ub.c"
+      globals := [{ sym := ⟨none, "cg"⟩, ty := .const_ (.int .i32), isConst := true }]
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := []
+        body := .seq (.store (.addrOfGlobal ⟨none, "cg"⟩ (.const_ (.int .i32))) (.int .i32) (.intLit .i32 5))
+          (.returnStmt (some (.intLit .i32 0)))
+      }]
+    }
+    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    { name := "Curl_const_global_store_is_ub", passed := match res with | .ub _ => true | _ => false,
+      detail := s!"res = {repr res}" }
+  let c2y_memcpy_policy :=
+    let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
+    let rOk := execExt { allowC2yZeroLen := true } "memcpy" [.null, .null, .int .u64 0] Mem.empty os0
+    let rStrict := execExt { allowC2yZeroLen := false } "memcpy" [.null, .null, .int .u64 0] Mem.empty os0
+    let dangling : Val := .ptr 99 0 ⟨0, 8, by decide⟩
+    let rDang := execExt { allowC2yZeroLen := true } "memcpy" [dangling, .null, .int .u64 0] Mem.empty os0
+    let ok := match rOk, rStrict, rDang with | .ok _, .error _, .error _ => true | _, _, _ => false
+    { name := "M14_c2y_memcpy_zero_and_dangling_ub", passed := ok, detail := s!"ok={ok}" }
+  let ptr_diff_cross_block_ub :=
+    let (b1, m1) := Mem.empty.alloc 16 4 .rw .stack 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let (b2, m2) := m1.alloc 16 4 .rw .stack 0x2000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let locals : LocalEnv := [("p1", .ptr b1 0 ⟨0, 16, by decide⟩), ("p2", .ptr b2 0 ⟨0, 16, by decide⟩)]
+    let cross := Eval.evalExpr pol {} locals [] [] m2 (.ptrDiff (.var "p2" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
+    let same := Eval.evalExpr pol {} (("p3", .ptr b1 8 ⟨0, 16, by decide⟩) :: locals) [] [] m2
+      (.ptrDiff (.var "p3" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
+    { name := "Curl_ptr_diff_cross_block_is_ub", passed := cross.isNone && same == some (.int .i64 2),
+      detail := s!"cross={cross.isSome}, same={repr same}" }
+  let ptr_eq_dangling_ub :=
+    let (b1, m1) := Mem.empty.alloc 8 4 .rw .libcHeap 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let m2 := m1.dropBlock b1
+    let locals : LocalEnv := [("p", .ptr b1 0 ⟨0, 8, by decide⟩)]
+    let rStrict := Eval.evalExpr { strictPtrEqLiveness := true } {} locals [] [] m2
+      (.binary .eq (.var "p" (.ptr (.int .i32))) (.nullPtr (.int .i32)) (.int .i32))
+    let rNull := Eval.evalExpr { strictPtrEqLiveness := true } {} locals [] [] m2
+      (.binary .eq (.nullPtr (.int .i32)) (.nullPtr (.int .i32)) (.int .i32))
+    { name := "M7_dangling_ptr_eq_null_is_ub", passed := rStrict.isNone && rNull == some (.int .i32 1),
+      detail := s!"dangling={rStrict.isSome}, nullEq={repr rNull}" }
+  let strlen_nonul_ub :=
+    let (b1, m1) := Mem.empty.alloc 4 1 .rw .stack 0x1000 (fun _ => .byte 65) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let r := execExt pol "strlen" [.ptr b1 0 ⟨0, 4, by decide⟩] m1 os0
+    { name := "Curl_strlen_missing_nul_is_ub", passed := match r with | .error _ => true | _ => false,
+      detail := match r with | .error e => e | .ok _ => "unexpected ok" }
+  let strncmp_bounds :=
+    let m0 := initStrPool Mem.empty ["a".toUTF8.data.toList, "b".toUTF8.data.toList]
+    let (bno, m1) := m0.alloc 4 1 .rw .stack 0x4000 (fun _ => .byte 65) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let rEarly := match m1.strPool "a".toUTF8.data.toList, m1.strPool "b".toUTF8.data.toList with
+      | some ba, some bb => execExt pol "strncmp" [.ptr ba 0 ⟨0, 2, by decide⟩, .ptr bb 0 ⟨0, 2, by decide⟩, .int .u64 100] m1 os0
+      | _, _ => .error "missing pool"
+    let rOob := execExt pol "strncmp" [.ptr bno 0 ⟨0, 4, by decide⟩, .ptr bno 0 ⟨0, 4, by decide⟩, .int .u64 8] m1 os0
+    let ok := match rEarly, rOob with | .ok (.int .i32 rv, _, _), .error _ => rv.toInt < 0 | _, _ => false
+    { name := "Curl_strncmp_early_nul_ok_missing_nul_ub", passed := ok, detail := s!"ok={ok}" }
+  let strftime_oob_zero :=
+    let m0 := initStrPool Mem.empty ["%Y-%m-%d".toUTF8.data.toList]
+    let (bd, m1) := m0.alloc 8 1 .rw .stack 0x3000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let (bt, m2) := m1.alloc 56 8 .rw .stack 0x4000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let ok := match m2.strPool "%Y-%m-%d".toUTF8.data.toList with
+      | some bf =>
+        let rZero := execExt pol "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 0, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
+        let rOob := execExt pol "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 64, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
+        let rGood := execExt pol "strftime" [.ptr bd 0 ⟨0, 8, by decide⟩, .int .u64 8, .ptr bf 0 ⟨0, 9, by decide⟩, .ptr bt 0 ⟨0, 56, by decide⟩] m2 os0
+        match rZero, rOob, rGood with | .error _, .error _, .ok _ => true | _, _, _ => false
+      | none => false
+    { name := "F08_strftime_zero_and_oob_is_ub", passed := ok, detail := s!"ok={ok}" }
+  let open_read_close_lifecycle :=
+    let m0 := initStrPool Mem.empty ["/tmp/x".toUTF8.data.toList]
+    let (buf, m1) := m0.alloc 16 1 .rw .stack 0x3000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
+    let ok := match m1.strPool "/tmp/x".toUTF8.data.toList with
+      | some bp =>
+        match execExt pol "open" [.ptr bp 0 ⟨0, 7, by decide⟩, .int .i32 (BitVec.ofNat 32 0x40), .int .u32 (BitVec.ofNat 32 0o644)] m1 os0 with
+        | .ok (.int .i32 fdBv, m2, os2) =>
+          match execExt pol "read" [.int .i32 fdBv, .ptr buf 0 ⟨0, 16, by decide⟩, .int .u64 8] m2 os2 with
+          | .ok (_, m3, os3) =>
+            match execExt pol "close" [.int .i32 fdBv] m3 os3 with
+            | .ok (_, m4, os4) =>
+              match execExt pol "read" [.int .i32 fdBv, .ptr buf 0 ⟨0, 16, by decide⟩, .int .u64 8] m4 os4 with
+              | .error _ => true
+              | .ok _ => false
+            | .error _ => false
+          | .error _ => false
+        | _ => false
+      | none => false
+    { name := "Curl_open_creat_mode_read_close_read_ub", passed := ok, detail := s!"ok={ok}" }
+  let rodata_store_exec_ub :=
+    let tu : TranslationUnit := {
+      tuId := "rodata_store_ub.c", cFile := "rodata_store_ub.c"
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+        locals := [⟨"s", .ptr (.int .i8), false⟩]
+        body := .seq (.setLocal "s" (.strLit "abc".toUTF8.data.toList))
+          (.seq (.store (.var "s" (.ptr (.int .i8))) (.int .i8) (.intLit .i8 90))
+            (.returnStmt (some (.intLit .i32 0))))
+      }]
+    }
+    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    { name := "Curl_rodata_strlit_write_exec_ub", passed := match res with | .ub _ => true | _ => false,
+      detail := s!"res = {repr res}" }
   let execChecks := diffTestCases.map fun tc =>
     let (prog, _) := linkTUs [tc.tu]
     let res := runProgram 2000 prog pol ⟨none, "main"⟩ []
@@ -445,6 +1194,11 @@ def runLitmusSuite : List LitmusCase :=
         | none => true
       | _, _ => false
     { name := s!"exec_{tc.name}", passed := ok, detail := s!"res = {repr res}" }
-  [m4, f06_nan, f06_ovf, f01, f02, f08, m9, m6, m2, l1_02] ++ execChecks
+  [m4, f06_nan, f06_ovf, f01, f02, f08, m9, m6, m2, l1_02,
+   read_oob, open_creat_nomode, posix_checkfds, strlit_ro_ub,
+   bitfield_ub, scope_reentry_uninit_ub, sig_ign_wrong_ty, heap_uninit_read_ub,
+   free_stack_ptr_ub, const_global_write_ub, c2y_memcpy_policy, ptr_diff_cross_block_ub,
+   ptr_eq_dangling_ub, strlen_nonul_ub, strncmp_bounds, strftime_oob_zero,
+   open_read_close_lifecycle, rodata_store_exec_ub] ++ execChecks
 
 end Semantics.Exec

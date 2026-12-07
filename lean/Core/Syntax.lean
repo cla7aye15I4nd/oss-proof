@@ -239,9 +239,8 @@ private partial def elabSpecProp (params : List (String × CTy)) : TSyntax `c_sp
     return .cstr (← elabSpecTerm params p)
   | `(c_spec_prop| posix_argv($a:c_spec_term, $b:c_spec_term)) =>
     return .posixArgv (← elabSpecTerm params a) (← elabSpecTerm params b)
-  | `(c_spec_prop| $id:ident($args:c_spec_term,*)) => do
-    let ts ← args.getElems.toList.mapM (elabSpecTerm params)
-    pure (.custom id.getId.toString ts)
+  | `(c_spec_prop| $id:ident($_args:c_spec_term,*)) =>
+    Macro.throwErrorAt id s!"unknown specification predicate `{id.getId.toString}`"
   | stx => Macro.throwErrorAt stx s!"unsupported spec proposition: {stx}"
 
 private partial def elabExpr (varTys : List (String × CTy)) : TSyntax `c_expr → MacroM Expr
@@ -450,7 +449,6 @@ private partial def quoteSpecProp : SpecProp → MacroM Term
   | .writable p n => return ← `(Core.SpecProp.writable $(← quoteSpecTerm p) $(← quoteSpecTerm n))
   | .cstr p => return ← `(Core.SpecProp.cstr $(← quoteSpecTerm p))
   | .posixArgv a b => return ← `(Core.SpecProp.posixArgv $(← quoteSpecTerm a) $(← quoteSpecTerm b))
-  | .custom n args => return ← `(Core.SpecProp.custom $(Syntax.mkStrLit n) $(← quoteList quoteSpecTerm args))
 
 private def quoteUnOp : UnOp → MacroM Term
   | .neg => `(Core.UnOp.neg) | .bitNot => `(Core.UnOp.bitNot) | .logNot => `(Core.UnOp.logNot)

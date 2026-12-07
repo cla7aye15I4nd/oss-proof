@@ -104,4 +104,41 @@ def Program.findProto? (prog : Program) (sym : SymRef) : Option (CTy × List CTy
   | none =>
     (prog.extProtos.find? (·.sym == sym)).map fun p => (p.retTy, p.params, p.variadic)
 
+def collectExprStrs : Expr → List (List UInt8)
+  | .strLit bs => [bs]
+  | .unary _ a _ => collectExprStrs a
+  | .binary _ l r _ => collectExprStrs l ++ collectExprStrs r
+  | .ptrAdd b _ i => collectExprStrs b ++ collectExprStrs i
+  | .ptrDiff l r _ => collectExprStrs l ++ collectExprStrs r
+  | .fieldAddr b _ _ => collectExprStrs b
+  | .cast _ a => collectExprStrs a
+  | _ => []
+
+def collectStmtStrs : Stmt → List (List UInt8)
+  | .skip | .breakStmt | .continueStmt | .gotoStmt _ => []
+  | .seq s1 s2 => collectStmtStrs s1 ++ collectStmtStrs s2
+  | .scope _ b => collectStmtStrs b
+  | .setLocal _ e => collectExprStrs e
+  | .load _ a _ => collectExprStrs a
+  | .store a _ v => collectExprStrs a ++ collectExprStrs v
+  | .call _ c args => collectExprStrs c ++ args.flatMap collectExprStrs
+  | .ifElse c t e => collectExprStrs c ++ collectStmtStrs t ++ collectStmtStrs e
+  | .whileLoop c b => collectExprStrs c ++ collectStmtStrs b
+  | .labelStmt _ b => collectStmtStrs b
+  | .returnStmt none => []
+  | .returnStmt (some e) => collectExprStrs e
+
+def collectProgStrs (prog : Program) : List (List UInt8) :=
+  prog.fns.flatMap fun f => collectStmtStrs f.body
+
+/-- Standard C99 `<stdio.h>` stream globals initialized by crt0/libc prior to `main`. -/
+def libcStdioGlobals : List GlobalDef :=
+  let filePtrTy : CTy := .ptr (.structTy "_IO_FILE")
+  [ { sym := ⟨none, "stdin"⟩, ty := filePtrTy, isConst := false }
+  , { sym := ⟨none, "stdout"⟩, ty := filePtrTy, isConst := false }
+  , { sym := ⟨none, "stderr"⟩, ty := filePtrTy, isConst := false } ]
+
+def allInitGlobals (prog : Program) : List GlobalDef :=
+  prog.globals ++ libcStdioGlobals.filter (fun g => !(prog.globals.any (fun p => p.sym == g.sym)))
+
 end Core

@@ -21,7 +21,7 @@ def tu : Core.TranslationUnit where
   extProtos := [
     { sym := ⟨none, "__errno_location"⟩, retTy := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), params := [], variadic := false },
     { sym := ⟨none, "curlx_mstotv"⟩, retTy := (Core.CTy.ptr (Core.CTy.structTy "timeval")), params := [(Core.CTy.ptr (Core.CTy.structTy "timeval")), (Core.CTy.int Core.IntKind.i64)], variadic := false },
-    { sym := ⟨none, "select"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32), (Core.CTy.structTy "timeval *restrict")], variadic := false }
+    { sym := ⟨none, "select"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.int Core.IntKind.i32), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), (Core.CTy.ptr (Core.CTy.structTy "timeval"))], variadic := false }
   ]
   constAsserts := []
   fns := [
@@ -53,7 +53,7 @@ def tu : Core.TranslationUnit where
                   (Core.Stmt.seq
                     (Core.Stmt.call (some "__t2") (Core.Expr.addrOfFn ⟨none, "curlx_mstotv"⟩ (Core.CTy.ptr (Core.CTy.structTy "timeval")) [(Core.CTy.ptr (Core.CTy.structTy "timeval")), (Core.CTy.int Core.IntKind.i64)] false) [(Core.Expr.addrOfLocal "pending_tv" (Core.CTy.structTy "timeval")), (Core.Expr.var "timeout_ms" (Core.CTy.int Core.IntKind.i64))])
                     (Core.Stmt.seq
-                      (Core.Stmt.call (some "__t3") (Core.Expr.addrOfFn ⟨none, "select"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32), (Core.CTy.structTy "timeval *restrict")] false) [(Core.Expr.intLit Core.IntKind.i32 (0 : Int)), (Core.Expr.nullPtr (Core.CTy.int Core.IntKind.i32)), (Core.Expr.nullPtr (Core.CTy.int Core.IntKind.i32)), (Core.Expr.nullPtr (Core.CTy.int Core.IntKind.i32)), (Core.Expr.var "__t2" (Core.CTy.ptr (Core.CTy.structTy "timeval")))])
+                      (Core.Stmt.call (some "__t3") (Core.Expr.addrOfFn ⟨none, "select"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), (Core.CTy.ptr (Core.CTy.structTy "timeval"))] false) [(Core.Expr.intLit Core.IntKind.i32 (0 : Int)), (Core.Expr.nullPtr (Core.CTy.int Core.IntKind.i32)), (Core.Expr.nullPtr (Core.CTy.int Core.IntKind.i32)), (Core.Expr.nullPtr (Core.CTy.int Core.IntKind.i32)), (Core.Expr.var "__t2" (Core.CTy.ptr (Core.CTy.structTy "timeval")))])
                       (Core.Stmt.setLocal "r" (Core.Expr.var "__t3" (Core.CTy.int Core.IntKind.i32))))))
                 (Core.Stmt.seq
                   (Core.Stmt.ifElse (Core.Expr.var "r" (Core.CTy.int Core.IntKind.i32))

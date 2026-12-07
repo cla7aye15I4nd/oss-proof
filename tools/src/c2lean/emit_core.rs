@@ -101,7 +101,7 @@ pub struct RecordField {
     pub name: String,
     pub offset: usize,
     pub raw_ty: String,
-    pub is_bitfield: bool,
+    pub bit_offset: Option<(usize, usize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -478,8 +478,29 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
                 } else if rhs.starts_with("   ") && !rhs.starts_with("     ") {
                     // Direct top-level field (exactly 2 spaces after "| ")
                     let lhs_trim = lhs.trim();
-                    let is_bitfield = lhs_trim.contains(':');
-                    let off_str = lhs_trim.split(':').next().unwrap_or("0").trim();
+                    let (off_str, bit_offset) = if let Some((o, bits)) = lhs_trim.split_once(':') {
+                        let bits = bits.trim();
+                        let bo = if let Some((s, e)) = bits.split_once('-') {
+                            let (Ok(start), Ok(end)) = (s.trim().parse::<usize>(), e.trim().parse::<usize>()) else {
+                                i += 1;
+                                continue;
+                            };
+                            if end < start {
+                                i += 1;
+                                continue;
+                            }
+                            Some((start, end - start + 1))
+                        } else {
+                            let Ok(start) = bits.parse::<usize>() else {
+                                i += 1;
+                                continue;
+                            };
+                            Some((start, 1))
+                        };
+                        (o.trim(), bo)
+                    } else {
+                        (lhs_trim, None)
+                    };
                     if let Ok(offset) = off_str.parse::<usize>() {
                         if let Some((ty_str, fname)) = split_field_decl(rhs_trim) {
                             if !fname.is_empty() && !fname.contains('(') {
@@ -487,7 +508,7 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
                                     name: fname,
                                     offset,
                                     raw_ty: ty_str,
-                                    is_bitfield,
+                                    bit_offset,
                                 });
                             }
                         }
@@ -534,18 +555,50 @@ fn split_field_decl(s: &str) -> Option<(String, String)> {
     }
 }
 
+/// Remove C qualifiers ignored by Core-IR (`restrict`, `__restrict`, `volatile`)
+/// strictly at identifier token boundaries so `*restrict` is stripped while `struct restrict_t` stays intact.
+/// Note: `_Atomic` is intentionally NOT stripped since it can change size/alignment/semantics.
+fn strip_c_qualifiers(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let tok = &raw[start..i];
+            if matches!(
+                tok,
+                "restrict"
+                    | "__restrict"
+                    | "__restrict__"
+                    | "volatile"
+                    | "__volatile"
+                    | "__volatile__"
+            ) {
+                continue;
+            }
+            out.push_str(tok);
+        } else {
+            let ch = raw[i..].chars().next().unwrap();
+            if ch == ' ' && out.ends_with(' ') {
+                // collapse adjacent spaces left after qualifier removal
+            } else {
+                out.push(ch);
+            }
+            i += ch.len_utf8();
+        }
+    }
+    out.trim().to_string()
+}
+
 /// Parse a Clang C `qualType` string into `Core.CTy`, resolving typedefs when known.
 pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
-    let s = raw.trim();
-    // Strip restrict / volatile qualifiers
-    let s = s
-        .replace(" __restrict", "")
-        .replace("__restrict ", "")
-        .replace(" restrict", "")
-        .replace("restrict ", "")
-        .replace("volatile ", "")
-        .replace(" volatile", "");
-    let s = s.trim();
+    let stripped = strip_c_qualifiers(raw);
+    let s = stripped.as_str();
 
     // Function pointer `RET (*)(PARAMS)`
     if let Some(idx) = s.find("(*)") {
@@ -1770,6 +1823,11 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     continue;
                 }
                 let name = decl.get_str("name").ok_or("global VarDecl missing name")?.to_string();
+                if decl.get_str("init").is_some() {
+                    return Err(format!(
+                        "unsupported non-zero/explicit global initializer on `{name}` in Core-IR mode"
+                    ));
+                }
                 let ty = type_from_node(decl, &typedefs);
                 let is_static = decl.get_str("storageClass") == Some("static");
                 let is_const = matches!(ty, CTy::Const(_));
@@ -1871,7 +1929,10 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 .fields
                 .iter()
                 .map(|f| {
-                    let bo = if f.is_bitfield { "some (0, 1)" } else { "none" };
+                    let bo = match f.bit_offset {
+                        Some((start, width)) => format!("some ({start}, {width})"),
+                        None => "none".to_string(),
+                    };
                     format!(
                         "{{ name := {}, offset := {}, ty := {}, bitOffset? := {} }}",
                         lean_str(&f.name),
@@ -2053,6 +2114,30 @@ mod tests {
             ptr_const_ptr,
             CTy::Ptr(Box::new(CTy::Const(Box::new(CTy::Ptr(Box::new(CTy::Int("i8")))))))
         );
+        assert_eq!(
+            parse_ctype("const char *restrict"),
+            CTy::Ptr(Box::new(CTy::Const(Box::new(CTy::Int("i8")))))
+        );
+        assert_eq!(
+            parse_ctype("struct _IO_FILE *__restrict"),
+            CTy::Ptr(Box::new(CTy::Struct("_IO_FILE".into())))
+        );
+        assert_eq!(
+            parse_ctype("struct timeval *restrict"),
+            CTy::Ptr(Box::new(CTy::Struct("timeval".into())))
+        );
+        assert_eq!(
+            parse_ctype("void *restrict"),
+            CTy::Ptr(Box::new(CTy::Void))
+        );
+        assert_eq!(
+            parse_ctype("char *const restrict"),
+            CTy::Const(Box::new(CTy::Ptr(Box::new(CTy::Int("i8")))))
+        );
+        assert_eq!(
+            parse_ctype("struct restrict_info *"),
+            CTy::Ptr(Box::new(CTy::Struct("restrict_info".into())))
+        );
     }
 
     #[test]
@@ -2062,16 +2147,23 @@ mod tests {
          0 | struct slist_wc
          0 |   struct curl_slist * first
          8 |   struct curl_slist * last
-           | [sizeof=16, align=8]
+     16:0-0 |   unsigned int flag0
+     16:1-1 |   unsigned int flag1
+     16:2-25 |   int flags24
+           | [sizeof=24, align=8]
 ";
         let map = parse_record_layouts(dump);
         let lay = map.get("slist_wc").expect("slist_wc layout");
-        assert_eq!(lay.size, 16);
+        assert_eq!(lay.size, 24);
         assert_eq!(lay.align, 8);
-        assert_eq!(lay.fields.len(), 2);
+        assert_eq!(lay.fields.len(), 5);
         assert_eq!(lay.fields[0].name, "first");
         assert_eq!(lay.fields[0].offset, 0);
+        assert_eq!(lay.fields[0].bit_offset, None);
         assert_eq!(lay.fields[1].name, "last");
         assert_eq!(lay.fields[1].offset, 8);
+        assert_eq!(lay.fields[2].bit_offset, Some((0, 1)));
+        assert_eq!(lay.fields[3].bit_offset, Some((1, 1)));
+        assert_eq!(lay.fields[4].bit_offset, Some((2, 24)));
     }
 }

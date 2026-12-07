@@ -23,7 +23,7 @@ def tu : Core.TranslationUnit where
   extProtos := [
     { sym := ⟨none, "__errno_location"⟩, retTy := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), params := [], variadic := false },
     { sym := ⟨none, "curlx_strerror"⟩, retTy := (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), params := [(Core.CTy.int Core.IntKind.i32), (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), (Core.CTy.int Core.IntKind.u64)], variadic := false },
-    { sym := ⟨none, "stat"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)), (Core.CTy.structTy "stat *restrict")], variadic := false },
+    { sym := ⟨none, "stat"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.structTy "stat"))], variadic := false },
     { sym := ⟨none, "utimes"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.structTy "timeval")))], variadic := false },
     { sym := ⟨none, "warnf"⟩, retTy := Core.CTy.void, params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := true }
   ]
@@ -39,7 +39,7 @@ def tu : Core.TranslationUnit where
           (Core.Stmt.setLocal "rc" (Core.Expr.intLit Core.IntKind.i32 (1 : Int)))
           (Core.Stmt.seq
             (Core.Stmt.seq
-              (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "stat"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)), (Core.CTy.structTy "stat *restrict")] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.addrOfLocal "statbuf" (Core.CTy.structTy "stat"))])
+              (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "stat"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.structTy "stat"))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.addrOfLocal "statbuf" (Core.CTy.structTy "stat"))])
               (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.ne (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.unary Core.UnOp.neg (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
                 (Core.Stmt.scope [{ name := "__t1", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
                   (Core.Stmt.seq

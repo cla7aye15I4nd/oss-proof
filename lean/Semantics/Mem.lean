@@ -39,6 +39,7 @@ structure Mem where
   fresh : ∀ b, nextBlock ≤ b → blocks b = none
   stackDepth : Nat := 0
   maxStackDepth : Nat := 1024
+  strPool : List UInt8 → Option BlockId := fun _ => none
 
 namespace Mem
 
@@ -70,6 +71,7 @@ def alloc (m : Mem) (size align : Nat) (perm : Perm) (domain : AllocDomain)
       exact m.fresh b (Nat.le_trans (Nat.le_succ _) hb)
     stackDepth := m.stackDepth
     maxStackDepth := m.maxStackDepth
+    strPool := m.strPool
   }
   (m.nextBlock, m')
 
@@ -83,6 +85,7 @@ def dropBlock (m : Mem) (bid : BlockId) : Mem where
     · exact m.fresh b hb
   stackDepth := m.stackDepth
   maxStackDepth := m.maxStackDepth
+  strPool := m.strPool
 
 /-- Free a heap block only if it belongs to the expected `AllocDomain` (prevents cross-allocator free F-01). -/
 def freeInDomain (m : Mem) (bid : BlockId) (expected : AllocDomain) : Option Mem :=
@@ -105,6 +108,7 @@ def freeStack (m : Mem) (bids : List BlockId) : Mem where
     · exact m.fresh b hb
   stackDepth := m.stackDepth
   maxStackDepth := m.maxStackDepth
+  strPool := m.strPool
 
 def pushFrame (m : Mem) : Option Mem :=
   if m.stackDepth < m.maxStackDepth then
@@ -152,6 +156,7 @@ def writeBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (bs : List M
           simp [hne, m.fresh x hx]
         stackDepth := m.stackDepth
         maxStackDepth := m.maxStackDepth
+        strPool := m.strPool
       }
     else none
 
@@ -263,6 +268,14 @@ def writeTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : Sub
       if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
     | _, _ => none
   m.writeBytes b off sub bs
+
+/-- Static read-only NUL-terminated `.rodata` string literal block in memory. -/
+def hasRoCStr (m : Mem) (b : BlockId) (bs : List UInt8) : Prop :=
+  m.strPool bs = some b ∧
+  ∃ blk, m.blocks b = some blk ∧ blk.perm = .ro ∧ blk.domain = .global ∧
+    blk.size = bs.length + 1 ∧
+    (∀ i, (hi : i < bs.length) → blk.bytes i = .byte (bs[i]'hi)) ∧
+    blk.bytes bs.length = .byte 0
 
 end Mem
 end Semantics

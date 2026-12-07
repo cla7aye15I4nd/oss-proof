@@ -19,7 +19,7 @@ def tu : Core.TranslationUnit where
   ]
   globals := []
   extProtos := [
-    { sym := ⟨none, "gettimeofday"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.structTy "timeval *restrict"), (Core.CTy.int Core.IntKind.i32)], variadic := false },
+    { sym := ⟨none, "gettimeofday"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.structTy "timeval")), (Core.CTy.ptr Core.CTy.void)], variadic := false },
     { sym := ⟨none, "strcasecmp"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := false },
     { sym := ⟨none, "struplocompare"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := false }
   ]
@@ -32,7 +32,7 @@ def tu : Core.TranslationUnit where
       variadic := false
       locals := [{ name := "now", ty := (Core.CTy.structTy "timeval"), isAddressTaken := true }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.structTy "timeval"), isAddressTaken := false }]
       body := (Core.Stmt.seq
-          (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "gettimeofday"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.structTy "timeval *restrict"), (Core.CTy.int Core.IntKind.i32)] false) [(Core.Expr.addrOfLocal "now" (Core.CTy.structTy "timeval")), (Core.Expr.nullPtr Core.CTy.void)])
+          (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "gettimeofday"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.structTy "timeval")), (Core.CTy.ptr Core.CTy.void)] false) [(Core.Expr.addrOfLocal "now" (Core.CTy.structTy "timeval")), (Core.Expr.nullPtr Core.CTy.void)])
           (Core.Stmt.seq
             (Core.Stmt.load "__t1" (Core.Expr.addrOfLocal "now" (Core.CTy.structTy "timeval")) (Core.CTy.structTy "timeval"))
             (Core.Stmt.returnStmt (some (Core.Expr.var "__t1" (Core.CTy.structTy "timeval"))))))

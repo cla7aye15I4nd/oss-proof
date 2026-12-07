@@ -23,6 +23,8 @@ def ContractCallSafe (prog : Program) (pol : SemPolicy) (ext : ExtHandler)
   ∃ fn, prog.findFn? c.fnSym = some fn ∧
     ∀ (m : Mem) (os : OSState) (args : List Val),
       m.stackDepth + 64 ≤ m.maxStackDepth →
+      Eval.StaticInitOk prog m →
+      Eval.GlobalInitOk prog globals m →
       args.length = c.paramTys.length →
       (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) →
       interpSpecProp m args none c.pre →

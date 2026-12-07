@@ -52,8 +52,6 @@ inductive SpecProp where
   `0 ≤ argc ≤ INT_MAX`, `argv` points to `argc + 1` readable pointers where
   `argv[0..argc-1]` are valid NUL-terminated C strings and `argv[argc] = NULL`. -/
   | posixArgv (argc argv : SpecTerm)
-  /-- Extensible named predicate (e.g., functional postcondition predicates). -/
-  | custom (name : String) (args : List SpecTerm)
   deriving DecidableEq, Repr, Inhabited
 
 /-- Unified function contract carried by a DSL `c_fn` declaration. -/

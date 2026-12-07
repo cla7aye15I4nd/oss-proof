@@ -30,8 +30,11 @@ namespace Curl.Code
 
 open Core
 
-/-- Translation units currently under active verification in `Curl.Proof`. -/
-def tus : List TranslationUnit := []
+/-- Translation units currently linked and verified in `Curl.Proof`. -/
+def tus : List TranslationUnit :=
+  [ Curl.Code.ToolMain.tu
+  , Curl.Code.CurlxTimediff.tu
+  , Curl.Code.ToolStderr.tu ]
 
 /-- All translated Profile 0 TUs (17/17 verified byte-for-byte equal to Clang `.c.o`). -/
 def translatedTUs : List TranslationUnit :=

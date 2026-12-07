@@ -19,7 +19,7 @@ def tu : Core.TranslationUnit where
   ]
   globals := []
   extProtos := [
-    { sym := ⟨none, "localtime_r"⟩, retTy := (Core.CTy.ptr (Core.CTy.structTy "tm")), params := [(Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)), (Core.CTy.structTy "tm *restrict")], variadic := false }
+    { sym := ⟨none, "localtime_r"⟩, retTy := (Core.CTy.ptr (Core.CTy.structTy "tm")), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i64))), (Core.CTy.ptr (Core.CTy.structTy "tm"))], variadic := false }
   ]
   constAsserts := [("CURLE_BAD_FUNCTION_ARGUMENT", (43 : Int)), ("CURLE_OK", (0 : Int))]
   fns := [
@@ -31,7 +31,7 @@ def tu : Core.TranslationUnit where
       locals := [{ name := "tm", ty := (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.structTy "tm"))), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.ptr (Core.CTy.structTy "tm")), isAddressTaken := false }]
       body := (Core.Stmt.seq
           (Core.Stmt.seq
-            (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "localtime_r"⟩ (Core.CTy.ptr (Core.CTy.structTy "tm")) [(Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)), (Core.CTy.structTy "tm *restrict")] false) [(Core.Expr.addrOfLocal "intime" (Core.CTy.int Core.IntKind.i64)), (Core.Expr.var "store" (Core.CTy.ptr (Core.CTy.structTy "tm")))])
+            (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "localtime_r"⟩ (Core.CTy.ptr (Core.CTy.structTy "tm")) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i64))), (Core.CTy.ptr (Core.CTy.structTy "tm"))] false) [(Core.Expr.addrOfLocal "intime" (Core.CTy.int Core.IntKind.i64)), (Core.Expr.var "store" (Core.CTy.ptr (Core.CTy.structTy "tm")))])
             (Core.Stmt.setLocal "tm" (Core.Expr.var "__t0" (Core.CTy.ptr (Core.CTy.structTy "tm")))))
           (Core.Stmt.seq
             (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "tm" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.structTy "tm")))) (Core.CTy.int Core.IntKind.i32))
