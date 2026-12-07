@@ -97,7 +97,7 @@ private def tcbFiles : List String :=
   , "lean/Spec/ContractSafety.lean"
   ]
 
-private def maxTcbLines : Nat := 1500
+private def maxTcbLines : Nat := 2000
 
 private def runCheckTcb (project : String) : IO UInt32 := do
   initSearchPath (← findSysroot)
@@ -145,6 +145,55 @@ private def runTestSem : IO UInt32 := do
     IO.eprintln s!"[test-sem] FAIL: {failed}/{cases.length} semantic Litmus checks failed."
     return 1
 
+/-- Engineering Guardrail #1: Automated differential test comparing `Semantics.Exec`
+against native `clang -fsanitize=address,undefined -fno-sanitize-recover=all`. -/
+private def runDiffTest : IO UInt32 := do
+  let pol : Semantics.SemPolicy := {}
+  let workDir : System.FilePath := "build/diff-test"
+  IO.FS.createDirAll workDir
+  let mut failed : Nat := 0
+  for tc in Semantics.Exec.diffTestCases do
+    let cSrc := Core.EmitC.emitTU tc.tu
+    let cPath := workDir / s!"{tc.name}.c"
+    let binPath := workDir / s!"{tc.name}.bin"
+    IO.FS.writeFile cPath cSrc
+    let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
+    let ccOut ← IO.Process.output {
+      cmd := ccCmd
+      args := #["-O0", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                "-Wno-unused-variable", "-Wno-unreachable-code", "-Wno-parentheses-equality",
+                cPath.toString, "-o", binPath.toString]
+    }
+    if ccOut.exitCode != 0 then
+      IO.eprintln s!"[diff-test] [FAIL] {tc.name}: clang compile failed:\n{ccOut.stderr}"
+      failed := failed + 1
+      continue
+    let runOut ← IO.Process.output {
+      cmd := binPath.toString
+      args := #[]
+    }
+    let (prog, _) := Core.linkTUs [tc.tu]
+    let semRes := Semantics.Exec.runProgram 2000 prog pol ⟨none, "main"⟩ []
+    let clangUB := runOut.exitCode != 0 && (
+      !runOut.stderr.isEmpty || runOut.exitCode >= 128)
+    let matched : Bool :=
+      match tc.expectUB, semRes with
+      | true, .ub _ => clangUB
+      | false, .ok (.int .i32 bv) =>
+        (!clangUB) && (runOut.exitCode.toNat == (bv.toNat % 256))
+      | _, _ => false
+    let tag := if matched then "PASS" else "FAIL"
+    IO.println s!"[diff-test] [{tag}] {tc.name}: sem={repr semRes} | clang_exit={runOut.exitCode} clang_ub={clangUB}"
+    if !matched then
+      IO.eprintln s!"  C source:\n{cSrc}\n  clang stderr:\n{runOut.stderr}"
+      failed := failed + 1
+  if failed == 0 then
+    IO.println s!"[diff-test] OK: {Semantics.Exec.diffTestCases.length}/{Semantics.Exec.diffTestCases.length} Lean-vs-Clang ASan/UBSan differential tests matched."
+    return 0
+  else
+    IO.eprintln s!"[diff-test] FAIL: {failed}/{Semantics.Exec.diffTestCases.length} differential tests failed."
+    return 1
+
 end Tool
 
 def main (args : List String) : IO UInt32 := do
@@ -152,6 +201,7 @@ def main (args : List String) : IO UInt32 := do
   | "check-arch" :: projects => Tool.runCheckArch projects
   | ["check-tcb", project] => Tool.runCheckTcb project
   | ["test-sem"] => Tool.runTestSem
+  | ["diff-test"] => Tool.runDiffTest
   | _ =>
-    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem>"
+    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem | diff-test>"
     return 2

@@ -19,13 +19,13 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
   simp only [tus, demoTU, List.flatMap_cons, List.flatMap_nil, List.append_nil,
     List.mem_singleton] at hc
   subst hc
-  apply L.contract_of_wp_trivial_post _ mainFn mainContract
+  let mainFn := demoTU.fns[0]!
+  apply L.contract_of_wp_trivial_post _ mainFn _
   · rfl
   · rfl
   · rfl
   · rfl
-  · -- Discharge strictly via pure-math proof-producing VCGen!
-    apply genPureVCs_sound L _ mainFn.sym mainFn.retTy mainFn.body [IntKind.i32.inRange 0 = true]
+  · apply genPureVCs_sound L _ mainFn.sym mainFn.retTy mainFn.body [IntKind.i32.inRange 0 = true]
     · rfl
     · intro p hp
       simp only [List.mem_singleton] at hp

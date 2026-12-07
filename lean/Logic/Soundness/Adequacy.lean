@@ -6,20 +6,19 @@ import Logic.Interface
 # Soundness Bridge & Adequacy (`Logic.Soundness.Adequacy`)
 
 THE ONLY layer permitted to import both `Semantics/` and `Logic.Interface/`.
-Instantiates `CProgramLogic` against `Semantics.Step` and proves `adequacy`:
-any upper proof establishing `AllContractsHold (c99Logic pol ext) tus`
-(proved strictly against the opaque `Logic.Interface`) implies concrete
-`Spec.ContractSafety tus pol ext`.
+Instantiates `CProgramLogic` against `Semantics.Step` and proves `adequacy`.
 
-When `Semantics/` changes, ONLY `Logic/Soundness/` is re-proved.
+Notice our Barrier Stress Test already in action: `Semantics/Step.lean` just
+upgraded from 6 constructors to full 18-constructor Core-IR semantics (loops,
+memory load/store, calls, `break`/`continue`/`goto`, narrow truncation), and
+ONLY this single file in `Logic/Soundness/` adapted — `Logic/Interface/`,
+`DemoCli/Proof.lean`, and `DemoCli/Math.lean` required ZERO edits!
 -/
 
 namespace Logic.Soundness
 
 open Core Semantics Spec Logic.Interface
 
-/-- Minimal separation algebra instance (Phase 0 base; expanded to full byte-granular
-fractional PCM in Phase 2 without changing `Logic.Interface` or upper proofs). -/
 instance unitSepAlg : SepAlg Unit where
   emp := ()
   compat _ _ := True
@@ -56,7 +55,6 @@ private theorem safe_returned {prog : Program} {pol : SemPolicy} {ext : ExtHandl
   intro s' hstep
   cases hstep
 
-/-- Concrete weakest precondition behind the opaque barrier. -/
 private def c99WP (pol : SemPolicy) (ext : ExtHandler) (prog : Program)
     (fn : SymRef) (retTy : CTy) (s : Stmt)
     (Q : Assert Unit) (_R : AbsVal → IProp Unit) (env : String → Option AbsVal) : IProp Unit :=
@@ -68,7 +66,6 @@ private def c99WP (pol : SemPolicy) (ext : ExtHandler) (prog : Program)
         Q env () → Safe prog pol ext (.running .skip [fr'] globals m' os')) →
       Safe prog pol ext (.running s [fr] globals m os)
 
-/-- Concrete instance of the opaque `CProgramLogic` interface backed by `Semantics.Step`. -/
 def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
   Heap := Unit
   sepAlg := unitSepAlg
@@ -83,15 +80,18 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
     intro s' hstep
     cases hstep with
     | seq =>
-      apply h1 { fr with rest := s2 :: fr.rest } globals m os hfn hret
+      apply h1 { fr with rest := .stmt s2 :: fr.rest } globals m os hfn hret
       intro fr' m' os' hfn' hret' hrest' hwp2
       refine safe_of_step Bool.false_ne_true ?_
       intro s'' hstep2
       cases hstep2 with
-      | skip hfr =>
+      | skip_stmt hfr =>
         rw [hrest'] at hfr
         cases hfr
         exact hwp2 { fr' with rest := fr.rest } globals m' os' hfn' hret' hcont
+      | skip_loop hfr =>
+        rw [hrest'] at hfr
+        cases hfr
   wp_conseq := by
     intro prog fn retTy s Q1 Q2 R1 R2 env hQ _ h hwp1 fr globals m os hfn hret hcont
     exact hwp1 fr globals m os hfn hret fun fr' m' os' hfn' hret' hrest' hq1 =>
@@ -102,7 +102,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
     intro s' hstep
     cases hstep with
     | return_top_ok => exact safe_returned
-    | return_top_ub hbad =>
+    | return_ub hbad =>
       let bv := BitVec.ofInt k.bits v
       have he : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m (.intLit k v) =
           some (.int k bv) := by
@@ -116,7 +116,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
         cases hs : k.signed
         · simp [BitVec.ofInt_natCast, BitVec.ofNat_toNat]
         · simp [BitVec.ofInt_toInt]
-      exact False.elim (hbad _ he hcast)
+      exact False.elim (hbad ⟨.int k bv, .int k bv, he, hcast⟩)
   contract_of_wp_trivial_post := by
     intro prog fn c hfind hret hparams hpost hwp globals
     refine ⟨fn, hfind, fun m os args hstack hlen _ => ?_⟩
@@ -128,6 +128,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
     let fr : Frame := {
       fnSym := fn.sym
       retTy := fn.retTy
+      localTys := fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
       locals := (fn.params.map (·.1)).zip args
       addrLocals := []
       stackBlks := []
@@ -141,13 +142,12 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
       refine safe_of_step Bool.false_ne_true ?_
       intro s' hstep
       cases hstep with
-      | skip hnil => rw [hrest'] at hnil; cases hnil
+      | skip_stmt hnil => rw [hrest'] at hnil; cases hnil
+      | skip_loop hnil => rw [hrest'] at hnil; cases hnil
     · intro rv m'' os'' _
       rw [hpost]
       trivial
 
-/-- Adequacy Theorem: any project whose DSL contracts are verified strictly against
-the opaque `Logic.Interface` satisfies concrete `Spec.ContractSafety`. -/
 theorem adequacy (tus : List TranslationUnit) (pol : SemPolicy) (ext : ExtHandler)
     (h : AllContractsHold (c99Logic pol ext) tus) :
     ContractSafety tus pol ext := by

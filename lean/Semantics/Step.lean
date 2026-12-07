@@ -6,14 +6,17 @@ import Semantics.OS
 # Small-Step Core-IR Operational Semantics (`Semantics.Step`)
 
 Part of the private `Semantics/` layer. Upper proofs NEVER import or unfold `Step`.
-Fixes legacy soundness issues at the root:
-- M2: indirect calls check exact function-pointer signature compatibility;
+Covers the full Core-IR statement set (`skip`, `seq`, `setLocal`, `load`, `store`,
+`call` internal & external, `ifElse`, `whileLoop`, `break`, `continue`, `goto`/`label`,
+`return`) while fixing legacy soundness issues at the root:
+- M2: indirect and direct calls verify exact function-pointer signature compatibility;
 - M4: `INT_MIN % -1` steps to UB (checked via `IntKind.inRange` on `a / b` for both `/` and `%`);
-- M5: narrow integer assignments/increments truncate strictly to target width;
-- M6: `ptrAdd` and `fieldAddr` enforce subobject bounds (`SubObj`);
+- M5: narrow integer `setLocal` assignments truncate strictly to target declared width;
+- M6: `ptrAdd`, `fieldAddr`, `load`, and `store` enforce subobject bounds (`SubObj`);
 - M7: pointer equality checks block liveness under `strictPtrEqLiveness`;
 - M8: float-to-int casts check `FloatVal.truncToInt?` and target `IntKind.inRange`;
-- M10: symbols are resolved by linkage-scoped `SymRef` `(Option TUId × String)`.
+- M10: symbols are resolved by linkage-scoped `SymRef` `(Option TUId × String)`;
+- F-01: `free` enforces `AllocDomain`; F-02: calls enforce `stackDepth < maxStackDepth`.
 -/
 
 namespace Semantics
@@ -21,17 +24,25 @@ namespace Semantics
 open Core
 
 abbrev LocalEnv := List (String × Val)
+abbrev LocalTyEnv := List (String × CTy)
 abbrev LocalAddrEnv := List (String × BlockId × CTy)
 abbrev GlobalAddrEnv := List (SymRef × BlockId × CTy)
+
+/-- Control continuation stack item inside an active call frame. -/
+inductive ContItem where
+  | stmt (s : Stmt)
+  | loop (cond : Expr) (body : Stmt)
+  deriving DecidableEq, Repr, Inhabited
 
 structure Frame where
   fnSym : SymRef
   retTy : CTy
+  localTys : LocalTyEnv
   locals : LocalEnv
   addrLocals : LocalAddrEnv
   stackBlks : List BlockId
   retDst? : Option String
-  rest : List Stmt
+  rest : List ContItem
 
 inductive RunState where
   | running (stmt : Stmt) (frames : List Frame) (globals : GlobalAddrEnv) (m : Mem) (os : OSState)
@@ -93,11 +104,9 @@ def evalIntBinary (op : BinOp) (v1 v2 : Val) : Option Val := do
     | .mul => ofIntExact ck (n1 * n2)
     | .div =>
       guard (n2 != 0)
-      -- Checks `INT_MIN / -1` overflow via `ofIntExact`.
       ofIntExact ck (Int.tdiv n1 n2)
     | .mod =>
       guard (n2 != 0)
-      -- Fixes M4: C17 §6.5.5/6 makes `a % b` UB whenever `a / b` is unrepresentable (`INT_MIN % -1`).
       let _ ← ofIntExact ck (Int.tdiv n1 n2)
       ofIntExact ck (Int.tmod n1 n2)
     | .bitAnd => some (.int ck (c1 &&& c2))
@@ -120,13 +129,13 @@ def evalCast (target : CTy) (v : Val) : Option Val :=
     | .bool b => some (ofIntCast k (if b then 1 else 0))
     | .null => some (.int k 0)
     | .flt f => do
-      -- Fixes M8: float-to-integer conversion checks exact IEEE-754 truncation & range (curl F-06).
       let iv ← f.truncToInt?
       guard (k.inRange iv)
       return ofIntCast k iv
     | _ => none
   else match ut, v with
     | .bool, _ => (isTruthy v).map .bool
+    | .flt k, .flt f => if f.kind == k then some (.flt f) else none
     | .ptr _, .null => some .null
     | .ptr _, .ptr b o s => some (.ptr b o s)
     | .ptr _, .int _ bv => if bv.toNat == 0 then some .null else none
@@ -152,7 +161,6 @@ def evalPtrAdd (pol : SemPolicy) (tags : TypeEnv) (m : Mem) (p : Val) (elemTy : 
       let blk ← m.blocks b
       let elemSz : Int := max 1 (sizeofTy tags elemTy)
       let newOff := off.toInt + idx * elemSz
-      -- Fixes M6: strictly within subobject `[sub.lo, sub.hi]`, not just `[0, blk.size]`.
       guard (0 ≤ newOff && decide (sub.lo ≤ newOff.toNat ∧ newOff.toNat ≤ sub.hi ∧ sub.hi ≤ blk.size))
       return .ptr b (Int64.ofInt newOff) sub
     | _ => none
@@ -172,7 +180,7 @@ def evalExpr (pol : SemPolicy) (prog : Program) (locals : LocalEnv) (addrLocals 
     let blk ← m.blocks b
     return .ptr b 0 (Mem.fullSubObj blk)
   | .addrOfFn sym r ps va => some (.fnPtr sym (.fnPtr r ps va))
-  | .strLit _ => none -- Allocated via `Step` (or pre-interned global table in Phase 1).
+  | .strLit _ => none
   | .unary op a _ => do
     let v ← evalExpr pol prog locals addrLocals globals m a
     match op with
@@ -192,6 +200,23 @@ def evalExpr (pol : SemPolicy) (prog : Program) (locals : LocalEnv) (addrLocals 
       match op with
       | .eq => some (.int .i32 (if b1 == b2 && o1 == o2 then 1 else 0))
       | .ne => some (.int .i32 (if !(b1 == b2 && o1 == o2) then 1 else 0))
+      | .lt | .le | .gt | .ge => do
+        guard (b1 == b2)
+        let b := match op with
+          | .lt => decide (o1.toInt < o2.toInt) | .le => decide (o1.toInt ≤ o2.toInt)
+          | .gt => decide (o1.toInt > o2.toInt) | _ => decide (o1.toInt ≥ o2.toInt)
+        return .int .i32 (if b then 1 else 0)
+      | _ => none
+    | .ptr b _ _, .null | .null, .ptr b _ _ =>
+      if pol.strictPtrEqLiveness then guard (m.blocks b).isSome
+      match op with
+      | .eq => some (.int .i32 0)
+      | .ne => some (.int .i32 1)
+      | _ => none
+    | .null, .null =>
+      match op with
+      | .eq => some (.int .i32 1)
+      | .ne => some (.int .i32 0)
       | _ => none
     | _, _ => evalIntBinary op v1 v2
   | .ptrAdd base elemTy idx => do
@@ -230,33 +255,241 @@ def evalExpr (pol : SemPolicy) (prog : Program) (locals : LocalEnv) (addrLocals 
     let v ← evalExpr pol prog locals addrLocals globals m arg
     evalCast target v
 
+def evalExprList (pol : SemPolicy) (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
+    (globals : GlobalAddrEnv) (m : Mem) : List Expr → Option (List Val)
+  | [] => some []
+  | e :: es => do
+    let v ← evalExpr pol prog locals addrLocals globals m e
+    let vs ← evalExprList pol prog locals addrLocals globals m es
+    return v :: vs
+
+def coerceArgs (paramTys : List CTy) (variadic : Bool) (args : List Val) : Option (List Val) :=
+  if variadic then
+    if paramTys.length ≤ args.length then do
+      let fixed ← (paramTys.zip (args.take paramTys.length)).mapM fun (t, v) => evalCast t v
+      return fixed ++ args.drop paramTys.length
+    else none
+  else
+    if args.length == paramTys.length then
+      (paramTys.zip args).mapM fun (t, v) => evalCast t v
+    else none
+
+/-- Assign local with strict declared-type cast (fixes M5 narrow-type truncation). -/
+def setLocalTyped (localTys : LocalTyEnv) (locals : LocalEnv) (name : String) (v : Val) :
+    Option LocalEnv :=
+  match localTys.lookup name with
+  | some ty => (evalCast ty v).map fun v' => (name, v') :: locals
+  | none => some ((name, v) :: locals)
+
+def unwindBreak : List ContItem → Option (List ContItem)
+  | [] => none
+  | .loop _ _ :: rest => some rest
+  | .stmt _ :: rest => unwindBreak rest
+
+def unwindContinue : List ContItem → Option (Expr × Stmt × List ContItem)
+  | [] => none
+  | .loop c b :: rest => some (c, b, rest)
+  | .stmt _ :: rest => unwindContinue rest
+
+def findLabel (lbl : String) : Stmt → Option Stmt
+  | .labelStmt l b => if l == lbl then some b else findLabel lbl b
+  | .seq s1 s2 =>
+    match findLabel lbl s1 with
+    | some found => some (.seq found s2)
+    | none => findLabel lbl s2
+  | .ifElse _ t e => findLabel lbl t <|> findLabel lbl e
+  | .whileLoop _ b => findLabel lbl b
+  | _ => none
+
 end Eval
 
-/-- Single small-step relation `Step prog pol ext s1 s2` (expanded to full Core-IR in Phase 1). -/
+/-- Allocate address-taken stack locals for a function entry frame. -/
+def allocStackLocals (tags : TypeEnv) (m : Mem) (base : Nat → UInt64) (idx : Nat) :
+    List LocalDecl → LocalAddrEnv → List BlockId → Option (LocalAddrEnv × List BlockId × Mem)
+  | [], env, blks => some (env, blks, m)
+  | d :: rest, env, blks =>
+    if !d.isAddressTaken then allocStackLocals tags m base idx rest env blks
+    else
+      let sz := max 1 (sizeofTy tags d.ty)
+      let al := max 1 (alignofTy tags d.ty)
+      let ba := base idx
+      if hsz : sz < ptrDiffLimit then if hal : 0 < al then if hba : ba.toNat % al = 0 then
+        let (bid, m1) := m.alloc sz al .rw .stack ba (fun _ => .undef) hsz hal hba
+        allocStackLocals tags m1 base (idx + 1) rest ((d.name, bid, d.ty) :: env) (bid :: blks)
+      else none else none else none
+
+/-- Full small-step operational semantics over Core-IR. -/
 inductive Step (prog : Program) (pol : SemPolicy) (ext : ExtHandler) :
     RunState → RunState → Prop where
-  | skip {sNext restStmts fr rest globals m os} (hrest : fr.rest = sNext :: restStmts) :
+  | skip_stmt {sNext restItems fr rest globals m os}
+      (hrest : fr.rest = .stmt sNext :: restItems) :
       Step prog pol ext (.running .skip (fr :: rest) globals m os)
-        (.running sNext ({ fr with rest := restStmts } :: rest) globals m os)
+        (.running sNext ({ fr with rest := restItems } :: rest) globals m os)
+  | skip_loop {c b restItems fr rest globals m os}
+      (hrest : fr.rest = .loop c b :: restItems) :
+      Step prog pol ext (.running .skip (fr :: rest) globals m os)
+        (.running (.whileLoop c b) ({ fr with rest := restItems } :: rest) globals m os)
   | seq {s1 s2 fr rest globals m os} :
       Step prog pol ext (.running (.seq s1 s2) (fr :: rest) globals m os)
-        (.running s1 ({ fr with rest := s2 :: fr.rest } :: rest) globals m os)
-  | setLocal_ok {name rhs v fr rest globals m os}
-      (he : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs = some v) :
+        (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os)
+  | setLocal_ok {name rhs v locals' fr rest globals m os}
+      (he : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs = some v)
+      (hset : Eval.setLocalTyped fr.localTys fr.locals name v = some locals') :
       Step prog pol ext (.running (.setLocal name rhs) (fr :: rest) globals m os)
-        (.running .skip ({ fr with locals := (name, v) :: fr.locals } :: rest) globals m os)
+        (.running .skip ({ fr with locals := locals' } :: rest) globals m os)
   | setLocal_ub {name rhs fr rest globals m os}
-      (he : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs = none) :
+      (hbad : (Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs).bind
+        (Eval.setLocalTyped fr.localTys fr.locals name) = none) :
       Step prog pol ext (.running (.setLocal name rhs) (fr :: rest) globals m os) .ub
-  | return_top_ok {e v fr globals m os}
-      (he : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m e = some v)
-      (hcast : Eval.evalCast fr.retTy v = some v) :
-      Step prog pol ext (.running (.returnStmt (some e)) [fr] globals m os)
-        (.returned v (m.freeStack fr.stackBlks).popFrame os)
-  | return_top_ub {e fr globals m os}
-      (hbad : ∀ v, Eval.evalExpr pol prog fr.locals fr.addrLocals globals m e = some v →
-        Eval.evalCast fr.retTy v ≠ some v) :
-      Step prog pol ext (.running (.returnStmt (some e)) [fr] globals m os) .ub
+  | load_ok {dst addr ty b off sub v locals' fr rest globals m os}
+      (ha : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m addr = some (.ptr b off sub))
+      (hrd : m.readTyped prog.tags b off sub ty = some v)
+      (hset : Eval.setLocalTyped fr.localTys fr.locals dst v = some locals') :
+      Step prog pol ext (.running (.load dst addr ty) (fr :: rest) globals m os)
+        (.running .skip ({ fr with locals := locals' } :: rest) globals m os)
+  | load_ub {dst addr ty fr rest globals m os}
+      (hbad : ¬ ∃ b off sub v locals',
+        Eval.evalExpr pol prog fr.locals fr.addrLocals globals m addr = some (.ptr b off sub) ∧
+        m.readTyped prog.tags b off sub ty = some v ∧
+        Eval.setLocalTyped fr.localTys fr.locals dst v = some locals') :
+      Step prog pol ext (.running (.load dst addr ty) (fr :: rest) globals m os) .ub
+  | store_ok {addr ty val b off sub v v' m' fr rest globals m os}
+      (ha : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m addr = some (.ptr b off sub))
+      (hv : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m val = some v)
+      (hc : Eval.evalCast ty v = some v')
+      (hwr : m.writeTyped prog.tags b off sub ty v' = some m') :
+      Step prog pol ext (.running (.store addr ty val) (fr :: rest) globals m os)
+        (.running .skip (fr :: rest) globals m' os)
+  | store_ub {addr ty val fr rest globals m os}
+      (hbad : ¬ ∃ b off sub v v' m',
+        Eval.evalExpr pol prog fr.locals fr.addrLocals globals m addr = some (.ptr b off sub) ∧
+        Eval.evalExpr pol prog fr.locals fr.addrLocals globals m val = some v ∧
+        Eval.evalCast ty v = some v' ∧
+        m.writeTyped prog.tags b off sub ty v' = some m') :
+      Step prog pol ext (.running (.store addr ty val) (fr :: rest) globals m os) .ub
+  | if_true {cond t e v fr rest globals m os}
+      (hc : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond = some v)
+      (ht : Eval.isTruthy v = some true) :
+      Step prog pol ext (.running (.ifElse cond t e) (fr :: rest) globals m os)
+        (.running t (fr :: rest) globals m os)
+  | if_false {cond t e v fr rest globals m os}
+      (hc : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond = some v)
+      (hf : Eval.isTruthy v = some false) :
+      Step prog pol ext (.running (.ifElse cond t e) (fr :: rest) globals m os)
+        (.running e (fr :: rest) globals m os)
+  | if_ub {cond t e fr rest globals m os}
+      (hbad : (Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond).bind Eval.isTruthy = none) :
+      Step prog pol ext (.running (.ifElse cond t e) (fr :: rest) globals m os) .ub
+  | while_true {cond b v fr rest globals m os}
+      (hc : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond = some v)
+      (ht : Eval.isTruthy v = some true) :
+      Step prog pol ext (.running (.whileLoop cond b) (fr :: rest) globals m os)
+        (.running b ({ fr with rest := .loop cond b :: fr.rest } :: rest) globals m os)
+  | while_false {cond b v fr rest globals m os}
+      (hc : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond = some v)
+      (hf : Eval.isTruthy v = some false) :
+      Step prog pol ext (.running (.whileLoop cond b) (fr :: rest) globals m os)
+        (.running .skip (fr :: rest) globals m os)
+  | while_ub {cond b fr rest globals m os}
+      (hbad : (Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond).bind Eval.isTruthy = none) :
+      Step prog pol ext (.running (.whileLoop cond b) (fr :: rest) globals m os) .ub
+  | break_ok {rest' fr rest globals m os}
+      (hu : Eval.unwindBreak fr.rest = some rest') :
+      Step prog pol ext (.running .breakStmt (fr :: rest) globals m os)
+        (.running .skip ({ fr with rest := rest' } :: rest) globals m os)
+  | break_ub {fr rest globals m os}
+      (hu : Eval.unwindBreak fr.rest = none) :
+      Step prog pol ext (.running .breakStmt (fr :: rest) globals m os) .ub
+  | continue_ok {c b rest' fr rest globals m os}
+      (hu : Eval.unwindContinue fr.rest = some (c, b, rest')) :
+      Step prog pol ext (.running .continueStmt (fr :: rest) globals m os)
+        (.running (.whileLoop c b) ({ fr with rest := rest' } :: rest) globals m os)
+  | continue_ub {fr rest globals m os}
+      (hu : Eval.unwindContinue fr.rest = none) :
+      Step prog pol ext (.running .continueStmt (fr :: rest) globals m os) .ub
+  | label {lbl b fr rest globals m os} :
+      Step prog pol ext (.running (.labelStmt lbl b) (fr :: rest) globals m os)
+        (.running b (fr :: rest) globals m os)
+  | goto_ok {lbl fn target fr rest globals m os}
+      (hfn : prog.findFn? fr.fnSym = some fn)
+      (hlbl : Eval.findLabel lbl fn.body = some target) :
+      Step prog pol ext (.running (.gotoStmt lbl) (fr :: rest) globals m os)
+        (.running target ({ fr with rest := [] } :: rest) globals m os)
+  | goto_ub {lbl fr rest globals m os}
+      (hbad : ((prog.findFn? fr.fnSym).bind (fun fn => Eval.findLabel lbl fn.body)) = none) :
+      Step prog pol ext (.running (.gotoStmt lbl) (fr :: rest) globals m os) .ub
+  | call_internal {dst? callee argExprs sym sig fn argVals coerced base m1 addrLocs sBlks m2 fr rest globals m os}
+      (hcal : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
+      (hargs : Eval.evalExprList pol prog fr.locals fr.addrLocals globals m argExprs = some argVals)
+      (hfn : prog.findFn? sym = some fn)
+      (hsig : sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic)
+      (hco : Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals = some coerced)
+      (hpush : m.pushFrame = some m1)
+      (hloc : allocStackLocals prog.tags m1 base 0 fn.locals [] [] = some (addrLocs, sBlks, m2)) :
+      Step prog pol ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
+        (.running fn.body ({
+            fnSym := fn.sym
+            retTy := fn.retTy
+            localTys := fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
+            locals := (fn.params.map (·.1)).zip (coerced.take fn.params.length)
+            addrLocals := addrLocs
+            stackBlks := sBlks
+            retDst? := dst?
+            rest := []
+          } :: fr :: rest) globals m2 os)
+  | call_ext {dst? callee argExprs sym sig rty ptys va argVals coerced out fr rest globals m os}
+      (hcal : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
+      (hargs : Eval.evalExprList pol prog fr.locals fr.addrLocals globals m argExprs = some argVals)
+      (hnfn : prog.findFn? sym = none)
+      (hsig : sig.unqual = .fnPtr rty ptys va)
+      (hco : Eval.coerceArgs ptys va argVals = some coerced)
+      (hext : ext pol sym.name coerced m os out) :
+      Step prog pol ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
+        (match out with
+         | .ub => .ub
+         | .ok rv m' os' =>
+           match dst? with
+           | none => .running .skip (fr :: rest) globals m' os'
+           | some d =>
+             match Eval.setLocalTyped fr.localTys fr.locals d rv with
+             | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os'
+             | none => .ub)
+  | call_ub {dst? callee argExprs fr rest globals m os}
+      (hbad : ¬ ∃ sym sig argVals,
+        Eval.evalExpr pol prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig) ∧
+        Eval.evalExprList pol prog fr.locals fr.addrLocals globals m argExprs = some argVals ∧
+        ((∃ fn coerced m1, prog.findFn? sym = some fn ∧
+          sig.unqual = .fnPtr fn.retTy (fn.params.map (·.2)) fn.variadic ∧
+          Eval.coerceArgs (fn.params.map (·.2)) fn.variadic argVals = some coerced ∧
+          m.pushFrame = some m1) ∨
+         (∃ rty ptys va coerced, prog.findFn? sym = none ∧
+          sig.unqual = .fnPtr rty ptys va ∧
+          Eval.coerceArgs ptys va argVals = some coerced))) :
+      Step prog pol ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os) .ub
+  | return_top_ok {val? rv fr globals m os}
+      (hret : match val? with
+        | none => fr.retTy.isVoid = true ∧ rv = .void
+        | some e => ∃ v, Eval.evalExpr pol prog fr.locals fr.addrLocals globals m e = some v ∧
+          Eval.evalCast fr.retTy v = some rv) :
+      Step prog pol ext (.running (.returnStmt val?) [fr] globals m os)
+        (.returned rv (m.freeStack fr.stackBlks).popFrame os)
+  | return_nested_ok {val? rv locals' fr caller rest globals m os}
+      (hret : match val? with
+        | none => fr.retTy.isVoid = true ∧ rv = .void
+        | some e => ∃ v, Eval.evalExpr pol prog fr.locals fr.addrLocals globals m e = some v ∧
+          Eval.evalCast fr.retTy v = some rv)
+      (hbind : match fr.retDst? with
+        | none => locals' = caller.locals
+        | some d => Eval.setLocalTyped caller.localTys caller.locals d rv = some locals') :
+      Step prog pol ext (.running (.returnStmt val?) (fr :: caller :: rest) globals m os)
+        (.running .skip ({ caller with locals := locals' } :: rest) globals
+          (m.freeStack fr.stackBlks).popFrame os)
+  | return_ub {val? fr rest globals m os}
+      (hbad : ¬ ∃ rv, match val? with
+        | none => fr.retTy.isVoid = true ∧ rv = .void
+        | some e => ∃ v, Eval.evalExpr pol prog fr.locals fr.addrLocals globals m e = some v ∧
+          Eval.evalCast fr.retTy v = some rv) :
+      Step prog pol ext (.running (.returnStmt val?) (fr :: rest) globals m os) .ub
 
 inductive Star {α : Type} (R : α → α → Prop) : α → α → Prop where
   | refl (x : α) : Star R x x
@@ -275,6 +508,7 @@ def entryState (_prog : Program) (fn : FnDef) (globals : GlobalAddrEnv)
   let fr : Frame := {
     fnSym := fn.sym
     retTy := fn.retTy
+    localTys := fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
     locals := initLocals
     addrLocals := []
     stackBlks := []

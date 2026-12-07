@@ -7,7 +7,7 @@ MEMGUARD ?= scripts/memguard.sh
 PROJECTS := DemoCli Curl
 P ?= $(PROJECTS)
 
-.PHONY: framework tools build check-arch test-sem check clean
+.PHONY: framework tools build check-arch test-sem diff-test check clean
 
 framework:
 	$(MEMGUARD) $(LAKE) build --wfail Core Semantics Spec Logic.Interface Logic.Soundness Tool cproof
@@ -25,7 +25,10 @@ check-arch: framework
 test-sem: framework
 	$(MEMGUARD) $(LAKE) exe cproof test-sem
 
-check: build check-arch test-sem
+diff-test: framework
+	$(MEMGUARD) $(LAKE) exe cproof diff-test
+
+check: build check-arch test-sem diff-test
 	@for proj in $(P); do \
 	  $(MEMGUARD) $(LAKE) exe cproof check-tcb "$$proj"; \
 	done

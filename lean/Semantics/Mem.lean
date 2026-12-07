@@ -212,5 +212,57 @@ def decodePtr (bs : List MemByte) : Option Val := do
     return .fnPtr sy sg
   | _ => none
 
+/-- Typed aligned memory load within subobject bounds; rejects uninitialized (`.undef`) bytes. -/
+def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy) :
+    Option Val := do
+  let blk ← m.blocks b
+  let ut := ty.unqual
+  let sz := sizeofTy tags ut
+  let al := alignofTy tags ut
+  guard (sz > 0 && isAligned blk off al)
+  let bs ← m.readBytes b off sub sz
+  match ut with
+  | .bool =>
+    match bs with
+    | [.byte x] => if x == 0 then some (.bool false) else if x == 1 then some (.bool true) else none
+    | _ => none
+  | .int k => (decodeInt k bs).map (.int k)
+  | .flt k =>
+    match k with
+    | .f32 => (decodeInt .u32 bs).map fun bv => .flt ⟨.f32, UInt64.ofNat bv.toNat⟩
+    | .f64 => (decodeInt .u64 bs).map fun bv => .flt ⟨.f64, UInt64.ofNat bv.toNat⟩
+  | .ptr _ =>
+    match ← decodePtr bs with
+    | .null => some .null
+    | .ptr pb po ps => some (.ptr pb po ps)
+    | _ => none
+  | .fnPtr r ps va =>
+    match ← decodePtr bs with
+    | .null => some .null
+    | .fnPtr sym sig => if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
+    | _ => none
+  | _ => none
+
+/-- Typed aligned memory store within subobject bounds; rejects `const` types and read-only blocks. -/
+def writeTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy)
+    (v : Val) : Option Mem := do
+  guard (!ty.isConst)
+  let blk ← m.blocks b
+  let ut := ty.unqual
+  let al := alignofTy tags ut
+  guard (isAligned blk off al)
+  let bs ← match ut, v with
+    | .bool, .bool x => some [.byte (if x then 1 else 0)]
+    | .int k, .int k' bv => if h : k = k' then some (encodeInt k (h ▸ bv)) else none
+    | .flt .f32, .flt ⟨.f32, bits⟩ => some (encodeInt .u32 (BitVec.ofNat 32 bits.toNat))
+    | .flt .f64, .flt ⟨.f64, bits⟩ => some (encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
+    | .ptr _, .null => some encodeNull
+    | .ptr _, .ptr pb po ps => some (encodePtr pb po ps)
+    | .fnPtr _ _ _, .null => some encodeNull
+    | .fnPtr r ps va, .fnPtr sym sig =>
+      if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
+    | _, _ => none
+  m.writeBytes b off sub bs
+
 end Mem
 end Semantics

@@ -23,10 +23,11 @@ jobs:
           make build P=DemoCli
           make build P=Curl
 
-      - name: Architecture barrier, semantics Litmus, and TCB checks
+      - name: Architecture barrier, semantics Litmus, differential & TCB checks
         run: |
           make check-arch P="DemoCli Curl"
           make test-sem
+          make diff-test
           make check P=DemoCli
           make check P=Curl
 
