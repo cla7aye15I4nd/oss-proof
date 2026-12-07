@@ -120,7 +120,7 @@ theorem extValid_fcntl_getfd (pol : SemPolicy) :
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("fcntl" : String) = fn at hok
     generalize hargs : ([Val.int .i32 fdBv, Val.int .i32 1] : List Val) = args at hok
-    cases hok <;> try (simp at hfn)
+    cases hok <;> first | (simp at hfn; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
     case fcntl_getfd_ok fd' res hres =>
       let bv : BitVec 32 := BitVec.ofInt 32 res.toInt
       have hbvToInt : bv.toInt = res.toInt := by
@@ -182,7 +182,7 @@ theorem extValid_open_cstr (pol : SemPolicy) :
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("open" : String) = fn at hok
     generalize hargs : ([Val.ptr b 0 (Mem.fullSubObj blk), Val.int .i32 flBv] : List Val) = args at hok
-    cases hok <;> try (simp at hfn)
+    cases hok <;> first | (simp at hfn; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
     case open_ok _ _ _ _ _ _ fd _ _ =>
       let bv : BitVec 32 := BitVec.ofInt 32 fd.toInt
       have hlo : IntKind.i32.minVal ≤ bv.toInt := by
@@ -218,7 +218,7 @@ theorem extValid_signal_ign (pol : SemPolicy) :
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("signal" : String) = fn at hok
     generalize hargs : ([Val.int .i32 sigBv, Val.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] : List Val) = args at hok
-    cases hok <;> try (simp at hfn)
+    cases hok <;> first | (simp at hfn; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
     case signal_ign_ok _ sig' hsig' hret =>
       rcases hret with rfl | ⟨sym', rfl⟩
       · exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, ⟨Or.inl rfl, rfl⟩,

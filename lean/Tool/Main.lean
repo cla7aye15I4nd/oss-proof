@@ -1,5 +1,6 @@
 import Lean
 import Semantics.Exec
+import Tests.SemDiff
 
 /-!
 # `cproof` Architecture Barrier, TCB, and Semantics Audit Tool (`Tool.Main`)
@@ -145,55 +146,79 @@ private def runTestSem : IO UInt32 := do
     IO.eprintln s!"[test-sem] FAIL: {failed}/{cases.length} semantic Litmus checks failed."
     return 1
 
+/-- Compile and execute one C file with Clang ASan/UBSan (+ `-O2` for non-UB) and compare against `Semantics.Exec`. -/
+private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Semantics.SemPolicy)
+    (tagPrefix name : String) (cPath : System.FilePath) (tu : Core.TranslationUnit) (expectUB : Bool) : IO Bool := do
+  let binPath := workDir / s!"{tagPrefix}_{name}.bin"
+  let ccOut ← IO.Process.output {
+    cmd := ccCmd
+    args := #["-O0", "-g", "-fsanitize=address,undefined,float-divide-by-zero",
+              "-fsanitize-address-use-after-scope", "-fno-sanitize-recover=all",
+              "-Wno-unused-variable", "-Wno-unused-value", "-Wno-unreachable-code",
+              "-Wno-parentheses-equality", "-Wno-free-nonheap-object", "-Wno-nonnull",
+              "-Wno-trigraphs", cPath.toString, "-o", binPath.toString]
+  }
+  if ccOut.exitCode != 0 then
+    IO.eprintln s!"[diff-test] [FAIL] {tagPrefix}/{name}: clang -O0 compile failed:\n{ccOut.stderr}"
+    return false
+  let runOut ← IO.Process.output { cmd := binPath.toString, args := #[] }
+  let (prog, _) := Core.linkTUs [tu]
+  let semRes := Semantics.Exec.runProgram 10000 prog pol ⟨none, "main"⟩ []
+  let clangUB := runOut.exitCode != 0 && (!runOut.stderr.isEmpty || runOut.exitCode > 128)
+  let mut o2Ok := true
+  let mut o2Exit : UInt32 := runOut.exitCode
+  if !expectUB then
+    let binO2 := workDir / s!"{tagPrefix}_{name}_o2.bin"
+    let ccO2 ← IO.Process.output {
+      cmd := ccCmd
+      args := #["-O2", "-Wno-unused-variable", "-Wno-unused-value", "-Wno-unreachable-code",
+                "-Wno-parentheses-equality", "-Wno-free-nonheap-object", "-Wno-nonnull",
+                "-Wno-trigraphs", cPath.toString, "-o", binO2.toString]
+    }
+    if ccO2.exitCode != 0 then
+      IO.eprintln s!"[diff-test] [FAIL] {tagPrefix}/{name}: clang -O2 compile failed:\n{ccO2.stderr}"
+      return false
+    let runO2 ← IO.Process.output { cmd := binO2.toString, args := #[] }
+    o2Exit := runO2.exitCode
+    o2Ok := (runO2.exitCode == runOut.exitCode)
+  let matched : Bool :=
+    match expectUB, semRes with
+    | true, .ub _ => clangUB
+    | false, .ok (.int .i32 bv) =>
+      (!clangUB) && o2Ok && (runOut.exitCode.toNat == (bv.toNat % 256))
+    | _, _ => false
+  let tag := if matched then "PASS" else "FAIL"
+  IO.println s!"[diff-test] [{tag}] {tagPrefix}/{name}: sem={repr semRes} | clang_O0={runOut.exitCode} clang_O2={o2Exit} clang_ub={clangUB}"
+  if !matched then
+    IO.eprintln s!"  C file: {cPath}\n  clang stderr:\n{runOut.stderr}"
+  return matched
+
 /-- Engineering Guardrail #1: Automated differential test comparing `Semantics.Exec`
-against native `clang -fsanitize=address,undefined -fno-sanitize-recover=all`. -/
+against native `clang -O0 -fsanitize=address,undefined,float-divide-by-zero` and `clang -O2`,
+covering BOTH Layer-2 `Core.TU -> EmitC` cases AND Forward End-to-End `tests/sem-diff/*.c -> c2lean --core` cases. -/
 private def runDiffTest : IO UInt32 := do
   let pol : Semantics.SemPolicy := {}
   let workDir : System.FilePath := "build/diff-test"
   IO.FS.createDirAll workDir
+  let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
   let mut failed : Nat := 0
+  let mut total : Nat := 0
   for tc in Semantics.Exec.diffTestCases do
+    total := total + 1
     let cSrc := Core.EmitC.emitTU tc.tu
     let cPath := workDir / s!"{tc.name}.c"
-    let binPath := workDir / s!"{tc.name}.bin"
     IO.FS.writeFile cPath cSrc
-    let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
-    let ccOut ← IO.Process.output {
-      cmd := ccCmd
-      args := #["-O0", "-g", "-fsanitize=address,undefined", "-fsanitize-address-use-after-scope",
-                "-fno-sanitize-recover=all",
-                "-Wno-unused-variable", "-Wno-unreachable-code", "-Wno-parentheses-equality",
-                "-Wno-free-nonheap-object", "-Wno-nonnull",
-                cPath.toString, "-o", binPath.toString]
-    }
-    if ccOut.exitCode != 0 then
-      IO.eprintln s!"[diff-test] [FAIL] {tc.name}: clang compile failed:\n{ccOut.stderr}"
+    if !(← runOneDiff ccCmd workDir pol "emitc" tc.name cPath tc.tu tc.expectUB) then
       failed := failed + 1
-      continue
-    let runOut ← IO.Process.output {
-      cmd := binPath.toString
-      args := #[]
-    }
-    let (prog, _) := Core.linkTUs [tc.tu]
-    let semRes := Semantics.Exec.runProgram 2000 prog pol ⟨none, "main"⟩ []
-    let clangUB := runOut.exitCode != 0 && (
-      !runOut.stderr.isEmpty || runOut.exitCode > 128)
-    let matched : Bool :=
-      match tc.expectUB, semRes with
-      | true, .ub _ => clangUB
-      | false, .ok (.int .i32 bv) =>
-        (!clangUB) && (runOut.exitCode.toNat == (bv.toNat % 256))
-      | _, _ => false
-    let tag := if matched then "PASS" else "FAIL"
-    IO.println s!"[diff-test] [{tag}] {tc.name}: sem={repr semRes} | clang_exit={runOut.exitCode} clang_ub={clangUB}"
-    if !matched then
-      IO.eprintln s!"  C source:\n{cSrc}\n  clang stderr:\n{runOut.stderr}"
+  for fc in Tests.SemDiff.allCases do
+    total := total + 1
+    if !(← runOneDiff ccCmd workDir pol "c2lean" fc.name fc.cFile fc.tu fc.expectUB) then
       failed := failed + 1
   if failed == 0 then
-    IO.println s!"[diff-test] OK: {Semantics.Exec.diffTestCases.length}/{Semantics.Exec.diffTestCases.length} Lean-vs-Clang ASan/UBSan differential tests matched."
+    IO.println s!"[diff-test] OK: {total}/{total} Lean-vs-Clang differential tests matched ({Semantics.Exec.diffTestCases.length} EmitC + {Tests.SemDiff.allCases.length} forward c2lean)."
     return 0
   else
-    IO.eprintln s!"[diff-test] FAIL: {failed}/{Semantics.Exec.diffTestCases.length} differential tests failed."
+    IO.eprintln s!"[diff-test] FAIL: {failed}/{total} differential tests failed."
     return 1
 
 end Tool

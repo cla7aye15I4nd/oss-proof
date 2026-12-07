@@ -1,6 +1,6 @@
 # c-proof
 
-A Lean 4 formal verification framework for proving C programs free of memory-safety vulnerabilities and undefined behavior, with byte-for-byte object fidelity against Clang.
+A Lean 4 formal verification framework for proving C programs free of memory-safety vulnerabilities and undefined behavior, via mechanical Clang-to-`Core.IR` translation (`oss-proof c2lean --core`) and executable Lean-vs-Clang differential testing.
 
 ## Architecture
 

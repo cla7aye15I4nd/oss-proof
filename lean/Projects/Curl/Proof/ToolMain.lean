@@ -167,7 +167,7 @@ private theorem sep_merge_fuel63_frame (L : CProgramLogic) (F G : IProp L.Heap) 
 
 private theorem split_stderr_globals (L : CProgramLogic) (prog : Program)
     (hStderrGlob : ∃ g ∈ Core.allInitGlobals prog,
-      g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none)
+      g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none ∧ g.init? = none)
     (hToolStderrGlob : ∃ g ∈ Core.allInitGlobals prog,
       g.sym = ⟨none, "tool_stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false) :
     letI : SepAlg L.Heap := L.sepAlg
@@ -187,8 +187,8 @@ private theorem split_stderr_globals (L : CProgramLogic) (prog : Program)
       simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hmem
       rcases hmem with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
       · refine ⟨by simp [ToolStderr.filePtrTy, CTy.unqual, sizeofTy], ?_⟩
-        rcases hStderrGlob with ⟨g, hgMem, hgSym, hgTy, hgNc, hgInit⟩
-        exact ⟨g, hgMem, hgSym, hgTy, fun _ => hgNc, fun _ => ⟨hgInit, .structTy "_IO_FILE", rfl⟩⟩
+        rcases hStderrGlob with ⟨g, hgMem, hgSym, hgTy, hgNc, hgInit, hgInitE⟩
+        exact ⟨g, hgMem, hgSym, hgTy, fun _ => hgNc, fun _ => ⟨hgInit, hgInitE, .structTy "_IO_FILE", rfl⟩⟩
       · refine ⟨by simp [ToolStderr.filePtrTy, CTy.unqual, sizeofTy], ?_⟩
         rcases hToolStderrGlob with ⟨g, hgMem, hgSym, hgTy, hgNc⟩
         exact ⟨g, hgMem, hgSym, hgTy, fun _ => hgNc, fun h => by cases h⟩)
@@ -412,7 +412,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
     (hFindMain : prog.findFn? (Curl.Code.ToolMain.tu.fns[1]!).sym = some (Curl.Code.ToolMain.tu.fns[1]!))
     (hFindInitStderr : prog.findFn? (Curl.Code.ToolStderr.tu.fns[0]!).sym = some (Curl.Code.ToolStderr.tu.fns[0]!))
     (hStderrGlob : ∃ g ∈ Core.allInitGlobals prog,
-      g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none)
+      g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none ∧ g.init? = none)
     (hToolStderrGlob : ∃ g ∈ Core.allInitGlobals prog,
       g.sym = ⟨none, "tool_stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false)
     (hDevnull : devnullBytes ∈ Core.collectProgStrs prog)
@@ -434,7 +434,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
   have hInitStderrValid :
       L.FnValid prog ⟨none, "tool_init_stderr"⟩ (ToolStderr.toolInitStderrGlobalSummary L prog.tags) :=
     ToolStderr.tool_init_stderr_valid L prog hFindInitStderr
-  apply L.contract_of_wp_globals prog mainFn mainContract hFindMain rfl rfl
+  apply L.contract_of_wp_globals prog mainFn mainContract hFindMain rfl rfl rfl
   intro args hlen hcast
   dsimp only
   match args with

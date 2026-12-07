@@ -220,6 +220,34 @@ fn resolve_compiler_headers(
     Ok(resolved)
 }
 
+/// Extract `C_DEFINES`, `C_INCLUDES`, and opt/config flags from a CMake `flags.make` file.
+pub fn parse_flags_make(path: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let mut flags = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("C_DEFINES =") {
+            flags.extend(rest.split_whitespace().map(|s| s.to_string()));
+        } else if let Some(rest) = trimmed.strip_prefix("C_INCLUDES =") {
+            flags.extend(rest.split_whitespace().map(|s| s.to_string()));
+        } else if let Some(rest) = trimmed.strip_prefix("C_FLAGS =") {
+            for tok in rest.split_whitespace() {
+                if tok.starts_with("-O")
+                    || tok.starts_with("-D")
+                    || tok.starts_with("-U")
+                    || tok.starts_with("-std=")
+                    || tok.starts_with("-f")
+                    || tok.starts_with("-m")
+                {
+                    flags.push(tok.to_string());
+                }
+            }
+        }
+    }
+    Ok(flags)
+}
+
 fn run(args: CliArgs) -> Result<(), String> {
     let c_file = args.c_file.unwrap();
     let namespace = args.namespace.unwrap();
@@ -237,7 +265,7 @@ fn run(args: CliArgs) -> Result<(), String> {
 
     let mut clang_extra = Vec::new();
     if let Some(fm) = &args.flags_make {
-        clang_extra.extend(crate::binary_equal::parse_flags_make(fm)?);
+        clang_extra.extend(parse_flags_make(fm)?);
     }
     clang_extra.extend(args.extra.clone());
 
@@ -245,6 +273,7 @@ fn run(args: CliArgs) -> Result<(), String> {
         let ast = load_ast(&args.clang, &clang_extra, &c_file)?;
         let includes = emit_core::extract_active_includes(&args.clang, &clang_extra, &c_file)?;
         let layouts = emit_core::extract_record_layouts(&args.clang, &clang_extra, &c_file);
+        let offsetofs = offsetof_args(&args.clang, &clang_extra, &c_file, &ast);
         let text = emit_core::translate_to_core_lean(
             &ast,
             &emit_core::CoreConfig {
@@ -254,6 +283,7 @@ fn run(args: CliArgs) -> Result<(), String> {
                 c_name,
                 includes,
                 layouts,
+                offsetofs,
             },
         )?;
         if let Some(out_path) = args.out {

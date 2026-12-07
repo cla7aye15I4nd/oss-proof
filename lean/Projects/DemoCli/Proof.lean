@@ -169,6 +169,7 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
   · rfl
   · rfl
   · rfl
+  · rfl
   · intro args hlen hcast
     dsimp only
     intro h ⟨hf63, hspec, hcf, heq, hfuel, hpre⟩

@@ -216,19 +216,30 @@ theorem evalCast_encodeVal (tags : TypeEnv) {ty : CTy} {sv sv' : Val}
     simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hc
     cases sv with
     | flt f =>
-      dsimp only at hc
-      split at hc
-      · rename_i hfk
-        cases hc
-        have hfkEq : f.kind = fk := eq_of_beq hfk
-        cases f with
-        | mk fk' bits =>
-          simp only at hfkEq; subst hfkEq
+      simp only [Option.some.injEq] at hc; subst hc
+      by_cases hfk : f.kind = fk
+      · simp only [hfk, beq_self_eq_true, ↓reduceIte]
+        cases f with | mk fk' bits =>
+          simp only at hfk; subst hfk
           cases fk'
           · exact ⟨Mem.encodeInt .u32 (BitVec.ofNat 32 bits.toNat), by simp [encodeVal, hu]⟩
           · exact ⟨Mem.encodeInt .u64 (BitVec.ofNat 64 bits.toNat), by simp [encodeVal, hu]⟩
-      · cases hc
-    | void | bool _ | int _ _ | ptr _ _ _ | fnPtr _ _ | null | undef =>
+      · have hbf : (f.kind == fk) = false := beq_false_of_ne hfk
+        simp only [hbf, Bool.false_eq_true, ↓reduceIte]
+        cases fk
+        · exact ⟨_, by simp [encodeVal, hu, FloatVal.ofFloat]; rfl⟩
+        · exact ⟨_, by simp [encodeVal, hu, FloatVal.ofFloat]; rfl⟩
+    | int k1 bv =>
+      simp only [Option.some.injEq] at hc; subst hc
+      cases fk
+      · exact ⟨_, by simp [encodeVal, hu, FloatVal.ofInt]; rfl⟩
+      · exact ⟨_, by simp [encodeVal, hu, FloatVal.ofInt]; rfl⟩
+    | bool b =>
+      simp only [Option.some.injEq] at hc; subst hc
+      cases fk
+      · exact ⟨_, by simp [encodeVal, hu, FloatVal.ofInt]; rfl⟩
+      · exact ⟨_, by simp [encodeVal, hu, FloatVal.ofInt]; rfl⟩
+    | void | ptr _ _ _ | fnPtr _ _ | null | undef =>
       simp at hc
   | ptr elem =>
     simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hc
@@ -324,7 +335,7 @@ theorem writeTyped_of_encode {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : 
     (henc : encodeVal ty sv = some bs)
     (hwr : m.writeBytes b off sub bs = some m') :
     m.writeTyped tags b off sub ty sv = some m' := by
-  unfold Mem.writeTyped
+  unfold Mem.writeTyped Mem.encodeVal
   have hnc' : ty.isConst = false := by cases hc : ty.isConst <;> simp [hc] at hnc ⊢
   simp only [bind, Option.bind, guard, pure, Pure.pure, hnc', Bool.not_false, hblk, hal, ↓reduceIte]
   unfold encodeVal at henc
@@ -438,7 +449,7 @@ private theorem isPtrUnqual_iff {ty : CTy} : isPtrUnqual ty = true ↔ ∃ pt, t
 /-- Resource for a single initialized global `g` in `Core.allInitGlobals prog`. -/
 def c99InitGlobalEntry (tags : TypeEnv) (g : GlobalDef) : IProp Heaplet :=
   if sizeofTy tags g.ty.unqual > 0 ∧ (!g.ty.isConst = true → g.isConst = false) then
-    if g.initBytes?.isNone && isPtrUnqual g.ty.unqual then
+    if g.initBytes?.isNone && g.init?.isNone && isPtrUnqual g.ty.unqual then
       fun h => ∃ v, c99GlobalPointsTo tags g.sym g.ty (some v) h
     else
       c99GlobalPointsTo tags g.sym g.ty none
@@ -522,7 +533,7 @@ private theorem c99InitGlobalEntry_to_slot (tags : TypeEnv) {g : GlobalDef} {sym
     {ty : CTy} {needVal : Bool}
     (hsz : sizeofTy tags ty.unqual > 0) (hsym : g.sym = sym) (hty : g.ty = ty)
     (hnc : !ty.isConst = true → g.isConst = false)
-    (hneed : needVal = true → g.initBytes? = none ∧ (∃ pt, ty.unqual = .ptr pt)) :
+    (hneed : needVal = true → g.initBytes? = none ∧ g.init? = none ∧ (∃ pt, ty.unqual = .ptr pt)) :
     IProp.entails (c99InitGlobalEntry tags g)
       (if needVal then (fun h => ∃ v, c99GlobalPointsTo tags sym ty (some v) h)
        else c99GlobalPointsTo tags sym ty none) := by
@@ -532,14 +543,14 @@ private theorem c99InitGlobalEntry_to_slot (tags : TypeEnv) {g : GlobalDef} {sym
   rw [c99InitGlobalEntry, ite_of_pos hcond] at hg
   cases needVal with
   | true =>
-    rcases hneed rfl with ⟨hinit, pt, hpt⟩
-    have hptrB : (g.initBytes?.isNone && isPtrUnqual g.ty.unqual) = true := by
-      simp [hinit, isPtrUnqual_iff, hpt]
+    rcases hneed rfl with ⟨hinit, hinitE, pt, hpt⟩
+    have hptrB : (g.initBytes?.isNone && g.init?.isNone && isPtrUnqual g.ty.unqual) = true := by
+      simp [hinit, hinitE, isPtrUnqual_iff, hpt]
     rw [ite_of_pos hptrB] at hg
     simpa using hg
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
-    by_cases hptrB : (g.initBytes?.isNone && isPtrUnqual g.ty.unqual) = true
+    by_cases hptrB : (g.initBytes?.isNone && g.init?.isNone && isPtrUnqual g.ty.unqual) = true
     · rw [ite_of_pos hptrB] at hg
       rcases hg with ⟨v, hv⟩
       rcases hv with ⟨h1, b, bm, bs, h2, h3, h4, h5, _, h7⟩
@@ -553,7 +564,7 @@ private theorem c99InitGlobalsList_split_go (tags : TypeEnv) :
       (∀ sym ty needVal, (sym, ty, needVal) ∈ gs →
         sizeofTy tags ty.unqual > 0 ∧
         ∃ g ∈ all, g.sym = sym ∧ g.ty = ty ∧ (!ty.isConst = true → g.isConst = false) ∧
-          (needVal = true → g.initBytes? = none ∧ (∃ pt, ty.unqual = .ptr pt))) →
+          (needVal = true → g.initBytes? = none ∧ g.init? = none ∧ (∃ pt, ty.unqual = .ptr pt))) →
       IProp.entails (c99InitGlobalsList tags all)
         (@IProp.sep Heaplet _
           (gs.foldr (fun (sym, ty, needVal) acc =>
@@ -574,7 +585,7 @@ private theorem c99InitGlobalsList_split_go (tags : TypeEnv) :
     have hallRest : ∀ sym' ty' nv', (sym', ty', nv') ∈ rest →
         sizeofTy tags ty'.unqual > 0 ∧
         ∃ g' ∈ all.erase g, g'.sym = sym' ∧ g'.ty = ty' ∧ (!ty'.isConst = true → g'.isConst = false) ∧
-          (nv' = true → g'.initBytes? = none ∧ (∃ pt, ty'.unqual = .ptr pt)) := by
+          (nv' = true → g'.initBytes? = none ∧ g'.init? = none ∧ (∃ pt, ty'.unqual = .ptr pt)) := by
       intro sym' ty' nv' hm'
       obtain ⟨hsz', g', hg'Mem, hg'Sym, hg'Ty, hg'Nc, hg'Need⟩ := hall sym' ty' nv' (List.mem_cons_of_mem _ hm')
       have hneSym : g'.sym ≠ g.sym := by
@@ -609,7 +620,7 @@ theorem c99InitialGlobals_split (prog : Program) (gs : List (SymRef × CTy × Bo
       sizeofTy prog.tags ty.unqual > 0 ∧
       ∃ g ∈ Core.allInitGlobals prog,
         g.sym = sym ∧ g.ty = ty ∧ (!ty.isConst = true → g.isConst = false) ∧
-        (needVal = true → g.initBytes? = none ∧ (∃ pt, ty.unqual = .ptr pt))) :
+        (needVal = true → g.initBytes? = none ∧ g.init? = none ∧ (∃ pt, ty.unqual = .ptr pt))) :
     IProp.entails (c99InitialGlobals prog)
       (@IProp.sep Heaplet _
         (gs.foldr (fun (sym, ty, needVal) acc =>
@@ -674,10 +685,10 @@ private theorem readTyped_ptr_inv {tags : TypeEnv} {m : Mem} {b : BlockId} {blk 
         · simp only [hsub, Bool.false_eq_true, ↓reduceIte] at hrb'; cases hrb'
   · simp only [hg, Bool.false_eq_true, ↓reduceIte] at hread'; cases hread'
 
-private theorem build_one_global {tags : TypeEnv} {globals : GlobalAddrEnv} {m : Mem}
+private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m : Mem}
     {g : GlobalDef} {b : BlockId} {isStdio : Bool}
-    (hobj : Eval.GlobalObjOk tags globals m g b isStdio) :
-    ∃ h, c99InitGlobalEntry tags g h ∧
+    (hobj : Eval.GlobalObjOk prog globals m g b isStdio) :
+    ∃ h, c99InitGlobalEntry prog.tags g h ∧
       h.stackFuel = 0 ∧
       (∀ bid i byte, h.bytes (bid, i) = some byte →
         bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.domain = .global ∧ i < blk.size ∧ blk.bytes i = byte) ∧
@@ -688,20 +699,21 @@ private theorem build_one_global {tags : TypeEnv} {globals : GlobalAddrEnv} {m :
           blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
       (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals.lookup sym = some (b, gty)) ∧
       (∀ k, h.roBytes k = none) := by
+  let tags := prog.tags
   rcases hobj with ⟨hgl, blk, hblk, hdom, hperm, hszEq, halEq, hbaseMod, hvalOk⟩
   by_cases hcond : sizeofTy tags g.ty.unqual > 0 ∧ (!g.ty.isConst = true → g.isConst = false)
   · rcases hcond with ⟨hszPos, hnc⟩
     let sz := sizeofTy tags g.ty.unqual
     let bm : BlockMeta := ⟨blk.size, blk.align, blk.perm, blk.baseAddr⟩
     have hszBlk : sz ≤ blk.size := by
-      have h1 := sizeofTy_unqual tags g.ty
-      dsimp only [sz]; omega
+      have h1 := sizeofTy_unqual prog.tags g.ty
+      dsimp only [sz, tags] at *; omega
     have hszLe : sz ≤ bm.size := hszBlk
     have halMod : bm.baseAddr.toNat % alignofTy tags g.ty.unqual = 0 := by
-      have h1 := alignofTy_unqual tags g.ty
-      have hpos := alignofTy_pos tags g.ty.unqual
-      have heq : blk.align = alignofTy tags g.ty.unqual := by omega
-      dsimp only [bm]; rwa [← heq]
+      have h1 := alignofTy_unqual prog.tags g.ty
+      have hpos := alignofTy_pos prog.tags g.ty.unqual
+      have heq : blk.align = alignofTy prog.tags g.ty.unqual := by omega
+      dsimp only [bm, tags]; rwa [← heq]
     have hpermRw : (!g.ty.isConst = true → bm.perm = .rw) := by
       intro hnotc
       have hgc : g.isConst = false := hnc hnotc
@@ -746,10 +758,12 @@ private theorem build_one_global {tags : TypeEnv} {globals : GlobalAddrEnv} {m :
         · rename_i hseq; subst hseq; cases hgget
           exact ⟨rfl, rfl, g.ty, hgl⟩
         · cases hgget
-    by_cases hptrB : (g.initBytes?.isNone && isPtrUnqual g.ty.unqual) = true
-    · have hptrAnd := Bool.and_eq_true _ _ |>.mp hptrB
-      have hinitNone : g.initBytes? = none := Option.isNone_iff_eq_none.mp hptrAnd.1
-      obtain ⟨pt, hu⟩ := isPtrUnqual_iff.mp hptrAnd.2
+    by_cases hptrB : (g.initBytes?.isNone && g.init?.isNone && isPtrUnqual g.ty.unqual) = true
+    · have hptrAnd1 := Bool.and_eq_true _ _ |>.mp hptrB
+      have hptrAnd0 := Bool.and_eq_true _ _ |>.mp hptrAnd1.1
+      have hinitNone : g.initBytes? = none := Option.isNone_iff_eq_none.mp hptrAnd0.1
+      have hinitENone : g.init? = none := Option.isNone_iff_eq_none.mp hptrAnd0.2
+      obtain ⟨pt, hu⟩ := isPtrUnqual_iff.mp hptrAnd1.2
       cases isStdio with
       | true =>
         simp only [↓reduceIte] at hvalOk
@@ -759,7 +773,7 @@ private theorem build_one_global {tags : TypeEnv} {globals : GlobalAddrEnv} {m :
         rw [c99InitGlobalEntry, ite_of_pos ⟨hszPos, hnc⟩, ite_of_pos hptrB]
         exact ⟨av, hszPos, b, bm, rawBs, hlen, hszLe, halMod, hpermRw, ⟨v, hdec, hav⟩, rfl⟩
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, hinitNone] at hvalOk
+        simp only [Bool.false_eq_true, ↓reduceIte, hinitNone, hinitENone] at hvalOk
         let rawBs := Mem.encodeNull
         have hlen : rawBs.length = sz := by simp [rawBs, Mem.encodeNull, sz, hu, sizeofTy]
         have hget : ∀ i (hi : i < rawBs.length), rawBs[i]'hi = blk.bytes i := by
@@ -785,12 +799,12 @@ private theorem build_one_global {tags : TypeEnv} {globals : GlobalAddrEnv} {m :
     · intro _ _ h; cases h
     · intro _ _ h; cases h
 
-private theorem build_globals_list {tags : TypeEnv} {globals : GlobalAddrEnv} {m : Mem} :
+private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m : Mem} :
     ∀ (gs : List GlobalDef) (bs : List BlockId) (isStdioFn : Nat → Bool)
       (hlen : bs.length = gs.length),
       bs.Nodup →
-      (∀ i (hi : i < bs.length), Eval.GlobalObjOk tags globals m (gs[i]'(hlen ▸ hi)) (bs[i]'hi) (isStdioFn i)) →
-      ∃ h, c99InitGlobalsList tags gs h ∧
+      (∀ i (hi : i < bs.length), Eval.GlobalObjOk prog globals m (gs[i]'(hlen ▸ hi)) (bs[i]'hi) (isStdioFn i)) →
+      ∃ h, c99InitGlobalsList prog.tags gs h ∧
         h.stackFuel = 0 ∧
         (∀ bid i byte, h.bytes (bid, i) = some byte →
           bid ∈ bs ∧ ∃ blk, m.blocks bid = some blk ∧ blk.domain = .global ∧ i < blk.size ∧ blk.bytes i = byte) ∧
@@ -810,10 +824,10 @@ private theorem build_globals_list {tags : TypeEnv} {globals : GlobalAddrEnv} {m
     have hlen' : bs'.length = gs'.length := by simp at hlen; exact hlen
     simp only [List.nodup_cons] at hnodup
     rcases hnodup with ⟨hbNotMem, hnodup'⟩
-    have h0 : Eval.GlobalObjOk tags globals m g b (isStdioFn 0) :=
+    have h0 : Eval.GlobalObjOk prog globals m g b (isStdioFn 0) :=
       hobj 0 (Nat.zero_lt_succ _)
     have hrestObj : ∀ i (hi : i < bs'.length),
-        Eval.GlobalObjOk tags globals m (gs'[i]'(hlen' ▸ hi)) (bs'[i]'hi) (isStdioFn (i + 1)) :=
+        Eval.GlobalObjOk prog globals m (gs'[i]'(hlen' ▸ hi)) (bs'[i]'hi) (isStdioFn (i + 1)) :=
       fun i hi => hobj (i + 1) (Nat.succ_lt_succ hi)
     obtain ⟨h1, h1Ent, h1sf, h1bytes, h1tok, h1ro, h1meta, h1ga, h1rob⟩ := build_one_global h0
     obtain ⟨h2, h2List, h2sf, h2bytes, h2tok, h2ro, h2meta, h2ga, h2rob⟩ :=

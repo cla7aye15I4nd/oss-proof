@@ -480,6 +480,7 @@ private partial def quoteExpr : Expr → MacroM Term
   | .fieldAddr b tag fld =>
     return ← `(Core.Expr.fieldAddr $(← quoteExpr b) $(Syntax.mkStrLit tag) $(Syntax.mkStrLit fld))
   | .cast t a => return ← `(Core.Expr.cast $(← quoteCTy t) $(← quoteExpr a))
+  | .vaArg ap t => return ← `(Core.Expr.vaArg $(← quoteExpr ap) $(← quoteCTy t))
 
 private def quoteLocalDecl (d : LocalDecl) : MacroM Term := do
   `(Core.LocalDecl.mk $(Syntax.mkStrLit d.name) $(← quoteCTy d.ty) $(quoteBool d.isAddressTaken))
@@ -491,10 +492,16 @@ private partial def quoteStmt : Stmt → MacroM Term
   | .setLocal n e => return ← `(Core.Stmt.setLocal $(Syntax.mkStrLit n) $(← quoteExpr e))
   | .load d a t => return ← `(Core.Stmt.load $(Syntax.mkStrLit d) $(← quoteExpr a) $(← quoteCTy t))
   | .store a t v => return ← `(Core.Stmt.store $(← quoteExpr a) $(← quoteCTy t) $(← quoteExpr v))
+  | .loadBitfield d b tag f => return ← `(Core.Stmt.loadBitfield $(Syntax.mkStrLit d) $(← quoteExpr b) $(Syntax.mkStrLit tag) $(Syntax.mkStrLit f))
+  | .storeBitfield b tag f v => return ← `(Core.Stmt.storeBitfield $(← quoteExpr b) $(Syntax.mkStrLit tag) $(Syntax.mkStrLit f) $(← quoteExpr v))
   | .call d? c args => do
     let dq ← match d? with | none => `(none) | some d => `(some $(Syntax.mkStrLit d))
     `(Core.Stmt.call $dq $(← quoteExpr c) $(← quoteList quoteExpr args))
   | .ifElse c t e => return ← `(Core.Stmt.ifElse $(← quoteExpr c) $(← quoteStmt t) $(← quoteStmt e))
+  | .switchStmt c cs => return ← `(Core.Stmt.switchStmt $(← quoteExpr c) $(← quoteStmt cs))
+  | .switchCase k? b next => do
+    let kq ← match k? with | none => `(none) | some k => `(some $(← quoteInt k))
+    `(Core.Stmt.switchCase $kq $(← quoteStmt b) $(← quoteStmt next))
   | .whileLoop c b => return ← `(Core.Stmt.whileLoop $(← quoteExpr c) $(← quoteStmt b))
   | .breakStmt => `(Core.Stmt.breakStmt)
   | .continueStmt => `(Core.Stmt.continueStmt)

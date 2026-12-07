@@ -691,6 +691,174 @@ private theorem envAgree_restoreScope {env envOut : AbsEnv} {prev cur : LocalEnv
     obtain ⟨sv, hlk, hto⟩ := hagCur x v hv
     exact ⟨sv, by simp [hlk], hto⟩
 
+private theorem evalCastMem_stackDepth (m : Mem) (d : Nat) (t : CTy) :
+    Eval.evalCastMem { m with stackDepth := d } t = Eval.evalCastMem m t := by
+  funext v; unfold Eval.evalCastMem; rfl
+
+private theorem evalExpr_stackDepth {pol : SemPolicy} {prog : Program} {loc : LocalEnv}
+    {aloc : LocalAddrEnv} {globs : GlobalAddrEnv} {m : Mem} {d : Nat} :
+    ∀ e : Expr, Eval.evalExpr pol prog loc aloc globs { m with stackDepth := d } e =
+      Eval.evalExpr pol prog loc aloc globs m e
+  | .intLit _ _ | .fltLit _ _ | .nullPtr _ | .var _ _
+  | .addrOfLocal _ _ | .addrOfGlobal _ _ | .addrOfFn _ _ _ _ | .strLit _ | .vaArg _ _ => rfl
+  | .unary _ a _ => by simp [Eval.evalExpr, evalExpr_stackDepth a]
+  | .binary _ l r _ => by simp [Eval.evalExpr, evalExpr_stackDepth l, evalExpr_stackDepth r]
+  | .ptrAdd b _ i => by simp [Eval.evalExpr, Eval.evalPtrAdd, evalExpr_stackDepth b, evalExpr_stackDepth i]
+  | .ptrDiff l r _ => by simp [Eval.evalExpr, evalExpr_stackDepth l, evalExpr_stackDepth r]
+  | .fieldAddr b _ _ => by simp [Eval.evalExpr, evalExpr_stackDepth b]
+  | .cast t a => by
+    have ih := evalExpr_stackDepth (pol := pol) (prog := prog) (loc := loc) (aloc := aloc) (globs := globs) (m := m) (d := d) a
+    cases a with
+    | cast tc inner =>
+      cases tc with
+      | int k => simp [Eval.evalExpr, evalExpr_stackDepth inner, evalCastMem_stackDepth]
+      | void | bool | flt _ | ptr _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _ | const_ _ =>
+        change (Eval.evalExpr pol prog loc aloc globs { m with stackDepth := d } _).bind (Eval.evalCastMem { m with stackDepth := d } t) =
+               (Eval.evalExpr pol prog loc aloc globs m _).bind (Eval.evalCastMem m t)
+        rw [ih, evalCastMem_stackDepth]
+    | fltLit _ _ | nullPtr _ | addrOfFn _ _ _ _ | vaArg _ _ => simp [Eval.evalExpr, evalCastMem_stackDepth]
+    | intLit _ _ | var _ _ | addrOfLocal _ _ | addrOfGlobal _ _
+    | strLit _ | unary _ _ _ | binary _ _ _ _ | ptrAdd _ _ _ | ptrDiff _ _ _
+    | fieldAddr _ _ _ =>
+      change (Eval.evalExpr pol prog loc aloc globs { m with stackDepth := d } _).bind (Eval.evalCastMem { m with stackDepth := d } t) =
+             (Eval.evalExpr pol prog loc aloc globs m _).bind (Eval.evalCastMem m t)
+      rw [ih, evalCastMem_stackDepth]
+
+private theorem evalGlobalInit_stackDepth_aux {prog : Program} {globs : GlobalAddrEnv} {m : Mem} {d : Nat} :
+    ∀ (sz : Nat) (ty : CTy) (gi : GlobalInit), sizeOf gi ≤ sz →
+      Eval.evalGlobalInit prog globs { m with stackDepth := d } ty gi =
+      Eval.evalGlobalInit prog globs m ty gi := by
+  intro sz
+  induction sz using Nat.strongRecOn with
+  | ind sz ih =>
+    have hArr : ∀ (elemTy : CTy) (n : Nat) (g : GlobalInit), sizeOf g ≤ sz →
+        Eval.evalArrayInit prog globs { m with stackDepth := d } elemTy n g =
+        Eval.evalArrayInit prog globs m elemTy n g := by
+      intro elemTy n
+      induction n with
+      | zero => intro _ _; simp [Eval.evalArrayInit]
+      | succ n ihn =>
+        intro g hg
+        cases g with
+        | cons g0 gs =>
+          simp only [Eval.evalArrayInit, bind, Option.bind, pure, Pure.pure]
+          have h1 : sizeOf g0 < sz := by simp only [GlobalInit.cons.sizeOf_spec] at hg; omega
+          have h2 : sizeOf gs ≤ sz := by simp only [GlobalInit.cons.sizeOf_spec] at hg; omega
+          rw [ih (sizeOf g0) h1 elemTy g0 (Nat.le_refl _), ihn gs h2]
+        | zero | nil | expr _ | unionField _ _ => simp [Eval.evalArrayInit]
+    have hStr : ∀ (fs : List FieldLayout) (g : GlobalInit) (acc : List MemByte), sizeOf g ≤ sz →
+        Eval.evalStructInit prog globs { m with stackDepth := d } fs g acc =
+        Eval.evalStructInit prog globs m fs g acc := by
+      intro fs
+      induction fs with
+      | nil => intro _ _ _; simp [Eval.evalStructInit]
+      | cons fl rest ihr =>
+        intro g acc hg
+        cases g with
+        | cons g0 gs =>
+          simp only [Eval.evalStructInit]
+          have h1 : sizeOf g0 < sz := by simp only [GlobalInit.cons.sizeOf_spec] at hg; omega
+          have h2 : sizeOf gs ≤ sz := by simp only [GlobalInit.cons.sizeOf_spec] at hg; omega
+          cases fl.bitOffset? with
+          | some _ =>
+            cases g0 with
+            | expr e =>
+              simp only [bind, Option.bind, evalExpr_stackDepth]
+              cases Eval.evalExpr {} prog [] [] globs m e with
+              | none => rfl
+              | some v =>
+                dsimp only
+                cases Eval.evalCast fl.ty v with
+                | none => rfl
+                | some v' =>
+                  dsimp only
+                  cases v' with
+                  | bool _ | int _ _ => exact ihr gs _ h2
+                  | void | flt _ | ptr _ _ _ | null | fnPtr _ _ | undef => rfl
+            | zero => exact ihr gs _ h2
+            | nil | cons _ _ | unionField _ _ => rfl
+          | none =>
+            simp only [bind, Option.bind]
+            rw [ih (sizeOf g0) h1 fl.ty g0 (Nat.le_refl _)]
+            cases Eval.evalGlobalInit prog globs m fl.ty g0 with
+            | none => rfl
+            | some _ => exact ihr gs _ h2
+        | zero | nil | expr _ | unionField _ _ => simp [Eval.evalStructInit]
+    intro ty gi hsz
+    cases gi with
+    | zero => simp [Eval.evalGlobalInit]
+    | nil => simp [Eval.evalGlobalInit]
+    | expr e =>
+      cases e with
+      | strLit bs => simp only [Eval.evalGlobalInit]; cases ty.unqual <;> simp [evalExpr_stackDepth]
+      | intLit _ _ | fltLit _ _ | nullPtr _ | var _ _ | addrOfLocal _ _ | addrOfGlobal _ _
+      | addrOfFn _ _ _ _ | unary _ _ _ | binary _ _ _ _ | ptrAdd _ _ _ | ptrDiff _ _ _
+      | fieldAddr _ _ _ | cast _ _ | vaArg _ _ =>
+        simp [Eval.evalGlobalInit, evalExpr_stackDepth]
+    | unionField fname g =>
+      simp only [Eval.evalGlobalInit]
+      cases ty.unqual <;> try rfl
+      rename_i tag
+      simp only [bind, Option.bind]
+      cases lookupRecord? prog.tags tag with
+      | none => rfl
+      | some r =>
+        dsimp only
+        cases r.fields.find? (·.name == fname) with
+        | none => rfl
+        | some fl =>
+          dsimp only
+          have h1 : sizeOf g < sz := by simp only [GlobalInit.unionField.sizeOf_spec] at hsz; omega
+          rw [ih (sizeOf g) h1 fl.ty g (Nat.le_refl _)]
+    | cons h t =>
+      simp only [Eval.evalGlobalInit]
+      cases ty.unqual with
+      | array elemTy n => exact hArr elemTy n (.cons h t) hsz
+      | structTy tag =>
+        simp only [bind, Option.bind]
+        cases lookupRecord? prog.tags tag with
+        | none => rfl
+        | some r => exact hStr r.fields (.cons h t) _ hsz
+      | unionTy tag =>
+        simp only [bind, Option.bind]
+        cases lookupRecord? prog.tags tag with
+        | none => rfl
+        | some r =>
+          dsimp only
+          cases r.fields with
+          | nil => rfl
+          | cons fl _ =>
+            dsimp only
+            have h1 : sizeOf h < sz := by simp only [GlobalInit.cons.sizeOf_spec] at hsz; omega
+            rw [ih (sizeOf h) h1 fl.ty h (Nat.le_refl _)]
+      | void | bool | int _ | flt _ | ptr _ | fnPtr _ _ _ | const_ _ =>
+        have h1 : sizeOf h < sz := by simp only [GlobalInit.cons.sizeOf_spec] at hsz; omega
+        exact ih (sizeOf h) h1 ty h (Nat.le_refl _)
+
+private theorem evalGlobalInit_stackDepth {prog : Program} {globs : GlobalAddrEnv} {m : Mem} {d : Nat}
+    (ty : CTy) (gi : GlobalInit) :
+    Eval.evalGlobalInit prog globs { m with stackDepth := d } ty gi =
+    Eval.evalGlobalInit prog globs m ty gi :=
+  evalGlobalInit_stackDepth_aux (sizeOf gi) ty gi (Nat.le_refl _)
+
+private theorem globalInitOk_stackDepth {prog : Program} {globs : GlobalAddrEnv} {m : Mem} {d : Nat}
+    (h : Eval.GlobalInitOk prog globs m) : Eval.GlobalInitOk prog globs { m with stackDepth := d } := by
+  rcases h with ⟨bs, hlen, hnd, hobj⟩
+  refine ⟨bs, hlen, hnd, fun i hi => ?_⟩
+  rcases hobj i hi with ⟨h1, blk, h2, h3, h4, h5, h6, h7, h8⟩
+  refine ⟨h1, blk, h2, h3, h4, h5, h6, h7, ?_⟩
+  by_cases hstd : decide (prog.globals.length ≤ i) = true
+  · simp only [hstd, ↓reduceIte] at h8 ⊢; exact h8
+  · simp only [hstd, Bool.false_eq_true, ↓reduceIte] at h8 ⊢
+    cases hgi : (Core.allInitGlobals prog)[i].init? with
+    | some gi =>
+      simp only [hgi] at h8 ⊢
+      rcases h8 with ⟨raw, hev, hle, hbytes⟩
+      exact ⟨raw, by rw [evalGlobalInit_stackDepth]; exact hev, hle, hbytes⟩
+    | none =>
+      simp only [hgi] at h8 ⊢
+      cases hib : (Core.allInitGlobals prog)[i].initBytes? <;> simp only [hib] at h8 ⊢ <;> exact h8
+
 /-- Concrete instantiation of the opaque `CProgramLogic` barrier backed by `Semantics.Step`
 and `Heaplet` PCM. Upper proofs never see this definition directly. -/
 def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
@@ -763,6 +931,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
             have hrc := hretC j rv av h2 m2 os2 (by omega) hdep2 hstat2 hto hR2 hcf2 hholds2
             simpa [hrdst'] using hrc
         | skip_loop hfr => rw [hrest'] at hfr; cases hfr
+        | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
         | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
@@ -898,6 +1067,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
           intro k'' hk'' s'' hstep2
           cases hstep2 with
           | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
+          | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
           | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
@@ -947,6 +1117,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
             intro k4 hk4 s4 hstep4
             cases hstep4 with
             | skip_loop hfr => rw [hrest3] at hfr; cases hfr
+            | skip_switchBreak hfr => rw [hrest3] at hfr; cases hfr
             | skip_exitScope hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_top hfr => rw [hrest3] at hfr; cases hfr
             | skip_return_nested hfr => rw [hrest3] at hfr; cases hfr
@@ -989,6 +1160,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
                   intro k7 hk7 s7 hstep7
                   cases hstep7 with
                   | skip_loop hfr => cases hfr
+                  | skip_switchBreak hfr => cases hfr
                   | skip_exitScope hfr => cases hfr
                   | skip_return_top hfr => cases hfr
                   | skip_return_nested hfr => cases hfr
@@ -1002,6 +1174,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
                       intro k9 hk9 s9 hstep9
                       cases hstep9 with
                       | skip_stmt hfr => rw [hrest8] at hfr; cases hfr
+                      | skip_switchBreak hfr => rw [hrest8] at hfr; cases hfr
                       | skip_exitScope hfr => rw [hrest8] at hfr; cases hfr
                       | skip_return_top hfr => rw [hrest8] at hfr; cases hfr
                       | skip_return_nested hfr => rw [hrest8] at hfr; cases hfr
@@ -1221,6 +1394,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
           cases hstep2 with
           | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
           | skip_loop hfr => rw [hrest'] at hfr; cases hfr
+          | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_ub _ hbad =>
             rcases hbad with hnv | ⟨_, hsome⟩
@@ -1389,6 +1563,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
           cases hstep2 with
           | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
           | skip_loop hfr => rw [hrest'] at hfr; cases hfr
+          | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_ub _ hbad =>
             rcases hbad with hnv | ⟨_, hsome⟩
@@ -1520,6 +1695,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
         cases hstep2 with
         | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
         | skip_loop hfr => rw [hrest'] at hfr; cases hfr
+        | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
         | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
         | skip_ub hfr => rw [hrest'] at hfr; cases hfr
@@ -1786,7 +1962,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
     refine ⟨fn, hfind, hSva, hnotaken, hptys, hrty, fun args hlen hcast h hpre => ?_⟩
     simpa [hvoid] using hwp args hlen hcast h hpre
   contract_of_wp := by
-    intro prog fn c hfind hret hptys hwp globals
+    intro prog fn c hfind hnotaken hret hptys hwp globals
     refine ⟨fn, hfind, fun m os args hstack hstat hglob hlen hty hpre => ?_⟩
     obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hty
     have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
@@ -1808,11 +1984,11 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
       rest := []
     }
     refine ⟨.running fn.body [fr] globals m1 os, ?_, ?_⟩
-    · simp [entryState, hpush, hfnLen, guard, Option.bind, pure, Pure.pure, fnLocalTys, m1, fr]
+    · simp [entryState, hpush, hfnLen, allocStackLocals_none_taken hnotaken, guard, Option.bind, pure, Pure.pure, fnLocalTys, m1, fr]
     · apply safe_and_post_of_forall_safeRetN (Phi := fun rv m' _ => interpSpecProp m' args (some rv) c.post)
       intro n
       have hbody := hwp aargs hlenA hcastA
-      have hglob1 : Eval.GlobalInitOk prog globals m1 := hglob
+      have hglob1 : Eval.GlobalInitOk prog globals m1 := globalInitOk_stackDepth hglob
       obtain ⟨hGlobs, _, hcGS, hcF, hholdsAll⟩ :=
         c99InitialGlobals_of_globalInitOk (prog := prog) (globals := globals) (m := m1) (by simp [m1]; omega) hglob1
       have hsnapEq : Heaplet.ofStackSnapshot m1 = Heaplet.ofStackSnapshot m := rfl
@@ -1850,7 +2026,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
       · intro _ rv av _ m' _ _ _ _ hto ⟨_, _, _, _, _, hpost⟩ _ _
         exact c99SpecPred_to_post hmapArgs hto c.post _ hpost
   contract_of_wp_globals := by
-    intro prog fn c hfind hret hptys hwp globals
+    intro prog fn c hfind hnotaken hret hptys hwp globals
     refine ⟨fn, hfind, fun m os args hstack hstat hglob hlen hty hpre => ?_⟩
     obtain ⟨aargs, hmapArgs, hlenA, hcastA⟩ := valHasCTy_list_toAbsVal hlen hty
     have hpush : m.pushFrame = some { m with stackDepth := m.stackDepth + 1 } := by
@@ -1872,11 +2048,11 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
       rest := []
     }
     refine ⟨.running fn.body [fr] globals m1 os, ?_, ?_⟩
-    · simp [entryState, hpush, hfnLen, guard, Option.bind, pure, Pure.pure, fnLocalTys, m1, fr]
+    · simp [entryState, hpush, hfnLen, allocStackLocals_none_taken hnotaken, guard, Option.bind, pure, Pure.pure, fnLocalTys, m1, fr]
     · apply safe_and_post_of_forall_safeRetN (Phi := fun rv m' _ => interpSpecProp m' args (some rv) c.post)
       intro n
       have hbody := hwp aargs hlenA hcastA
-      have hglob1 : Eval.GlobalInitOk prog globals m1 := hglob
+      have hglob1 : Eval.GlobalInitOk prog globals m1 := globalInitOk_stackDepth hglob
       obtain ⟨hGlobs, hGProp, hcGS, hcF, hholdsAll⟩ :=
         c99InitialGlobals_of_globalInitOk (prog := prog) (globals := globals) (m := m1) (by simp [m1]; omega) hglob1
       have hsnapEq : Heaplet.ofStackSnapshot m1 = Heaplet.ofStackSnapshot m := rfl

@@ -63,7 +63,9 @@ private theorem collectProgStrs_append_left (base extra : List TranslationUnit) 
     (h : bs ∈ Core.collectProgStrs (linkTUs base).1) :
     bs ∈ Core.collectProgStrs (linkTUs (base ++ extra)).1 := by
   simp only [linkTUs, Core.collectProgStrs, List.flatMap_append] at h ⊢
-  exact List.mem_append_left _ h
+  rcases List.mem_append.mp h with h1 | h2
+  · exact List.mem_append_left _ (List.mem_append_left _ h1)
+  · exact List.mem_append_right _ (List.mem_append_left _ h2)
 
 private theorem flatMap_contracts_empty (extra : List TranslationUnit)
     (h : extra.all (fun t => t.contracts.isEmpty) = true) :
@@ -120,8 +122,8 @@ theorem curl_all_contracts_abstract (L : CProgramLogic) (extraTUs : List Transla
   subst hc
   have hStderrGlob :
       ∃ g ∈ Core.allInitGlobals (linkTUs (tus ++ extraTUs)).1,
-        g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none := by
-    refine ⟨{ sym := ⟨none, "stderr"⟩, ty := ToolStderr.filePtrTy, isConst := false }, ?_, rfl, rfl, rfl, rfl⟩
+        g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none ∧ g.init? = none := by
+    refine ⟨{ sym := ⟨none, "stderr"⟩, ty := ToolStderr.filePtrTy, isConst := false }, ?_, rfl, rfl, rfl, rfl, rfl⟩
     apply List.mem_append_right
     rw [List.mem_filter]
     refine ⟨by decide, ?_⟩

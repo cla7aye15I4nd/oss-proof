@@ -87,6 +87,22 @@ def truncToInt? (f : FloatVal) : Option Int :=
           else sig >>> (mantBits - e.toNat)
         some (if sign == 1 then -(mag : Int) else (mag : Int))
 
+def toFloat (f : FloatVal) : Float :=
+  match f.kind with | .f64 => Float.ofBits f.bits | .f32 => (Float32.ofBits f.bits.toUInt32).toFloat
+
+def ofFloat : FloatKind → Float → FloatVal
+  | .f64, x => ⟨.f64, x.toBits⟩ | .f32, x => ⟨.f32, x.toFloat32.toBits.toUInt64⟩
+
+def ofInt : FloatKind → Int → FloatVal
+  | .f64, v => ⟨.f64, (Float.ofInt v).toBits⟩ | .f32, v => ⟨.f32, (Float32.ofInt v).toBits.toUInt64⟩
+
+def neg (f : FloatVal) : FloatVal :=
+  match f.kind with
+  | .f64 => ⟨.f64, (-Float.ofBits f.bits).toBits⟩
+  | .f32 => ⟨.f32, (-Float32.ofBits f.bits.toUInt32).toBits.toUInt64⟩
+
+def isTruthy (f : FloatVal) : Bool := f.toFloat != 0.0
+
 end FloatVal
 
 /-- Individual memory bytes supporting untyped byte copying and pointer fragments. -/

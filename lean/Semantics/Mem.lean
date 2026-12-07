@@ -248,26 +248,49 @@ def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubO
     | _ => none
   | _ => none
 
+def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
+  match ty.unqual, v with
+  | .bool, .bool x => some [.byte (if x then 1 else 0)]
+  | .int k, .int k' bv => if h : k = k' then some (encodeInt k (h ▸ bv)) else none
+  | .flt .f32, .flt ⟨.f32, bits⟩ => some (encodeInt .u32 (BitVec.ofNat 32 bits.toNat))
+  | .flt .f64, .flt ⟨.f64, bits⟩ => some (encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
+  | .ptr _, .null => some encodeNull
+  | .ptr _, .ptr pb po ps => some (encodePtr pb po ps)
+  | .fnPtr _ _ _, .null => some encodeNull
+  | .fnPtr r ps va, .fnPtr sym sig =>
+    if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
+  | _, _ => none
+
 /-- Typed aligned memory store within subobject bounds; rejects `const` types and read-only blocks. -/
 def writeTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy)
     (v : Val) : Option Mem := do
   guard (!ty.isConst)
   let blk ← m.blocks b
-  let ut := ty.unqual
-  let al := alignofTy tags ut
-  guard (isAligned blk off al)
-  let bs ← match ut, v with
-    | .bool, .bool x => some [.byte (if x then 1 else 0)]
-    | .int k, .int k' bv => if h : k = k' then some (encodeInt k (h ▸ bv)) else none
-    | .flt .f32, .flt ⟨.f32, bits⟩ => some (encodeInt .u32 (BitVec.ofNat 32 bits.toNat))
-    | .flt .f64, .flt ⟨.f64, bits⟩ => some (encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
-    | .ptr _, .null => some encodeNull
-    | .ptr _, .ptr pb po ps => some (encodePtr pb po ps)
-    | .fnPtr _ _ _, .null => some encodeNull
-    | .fnPtr r ps va, .fnPtr sym sig =>
-      if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
-    | _, _ => none
+  guard (isAligned blk off (alignofTy tags ty.unqual))
+  let bs ← encodeVal ty v
   m.writeBytes b off sub bs
+
+def readBitfield (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (fl : FieldLayout) : Option Val := do
+  let (bs, bw) ← fl.bitOffset?; guard (bw > 0 && bw ≤ 64 && 0 ≤ off.toInt)
+  let nBytes := (bs + bw + 7) / 8; guard (off.toInt.toNat + fl.offset + nBytes ≤ sub.hi)
+  let raw ← m.readBytes b (Int64.ofInt (off.toInt + fl.offset)) sub nBytes
+  let rec acc (v sh : Nat) : List MemByte → Option Nat
+    | [] => some v | .byte x :: r => acc (v ||| (x.toNat <<< sh)) (sh + 8) r | _ => none
+  let u := ((← acc 0 0 raw) >>> bs) &&& ((1 <<< bw) - 1)
+  match fl.ty.unqual with
+  | .bool => some (.bool (u != 0))
+  | .int k => some (.int k (BitVec.ofInt k.bits (if k.signed && ((u >>> (bw - 1)) &&& 1 == 1) then (u : Int) - (1 <<< bw : Int) else (u : Int))))
+  | _ => none
+
+def writeBitfield (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (fl : FieldLayout) (v : Val) : Option Mem := do
+  guard (!fl.ty.isConst); let (bs, bw) ← fl.bitOffset?; guard (bw > 0 && bw ≤ 64 && 0 ≤ off.toInt)
+  let nBytes := (bs + bw + 7) / 8; guard (off.toInt.toNat + fl.offset + nBytes ≤ sub.hi)
+  let byteOff := Int64.ofInt (off.toInt + fl.offset); let raw ← m.readBytes b byteOff sub nBytes
+  let rawVal : Nat ← match v with | .bool x => some (if x then 1 else 0) | .int _ bv => some bv.toNat | _ => none
+  let (mask, shifted) := (((1 <<< bw) - 1) <<< bs, (rawVal &&& ((1 <<< bw) - 1)) <<< bs)
+  m.writeBytes b byteOff sub ((List.range nBytes).map fun i =>
+    let oldB : Nat := match raw[i]? with | some (MemByte.byte x) => x.toNat | _ => 0
+    MemByte.byte (UInt8.ofNat ((oldB &&& (0xFF - ((mask >>> (8 * i)) &&& 0xFF))) ||| ((shifted >>> (8 * i)) &&& 0xFF))))
 
 /-- Static read-only NUL-terminated `.rodata` string literal block in memory. -/
 def hasRoCStr (m : Mem) (b : BlockId) (bs : List UInt8) : Prop :=

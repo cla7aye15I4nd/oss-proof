@@ -1,6 +1,6 @@
 # Working in c-proof (`oss-proof`)
 
-`c-proof` is a Lean 4 formal memory-safety verification framework for C programs whose emitted C matches compiled Clang object files byte for byte. It uses a single unified C-DSL contract mechanism (`requires` / `modifies` / `ensures`) applicable both to whole-program `main(argc, argv)` safety (such as the `curl` CLI) and to standalone library APIs.
+`c-proof` is a Lean 4 formal memory-safety verification framework for C programs mechanically translated into `Core.IR` via `oss-proof c2lean --core`. It uses a single unified C-DSL contract mechanism (`requires` / `modifies` / `ensures`) applicable both to whole-program `main(argc, argv)` safety (such as the `curl` CLI) and to standalone library APIs.
 
 ## Architectural Rules (Strictly Enforced by `make check-arch`)
 
@@ -24,7 +24,7 @@ The framework enforces an **opaque program-logic abstraction barrier** between o
    - Before scaling proofs, validate every semantic rule and bug fix in `Semantics/Exec` against Clang ASan/UBSan and the UB Litmus suite (`make test-sem`).
 4. **Unified DSL Contracts & Objective Patching**:
    - Public safety contracts are written directly on `c_fn` declarations via DSL `requires` / `modifies` / `ensures` (for whole-program `main` proofs, only `main` carries a DSL contract; internal function summaries stay inside `Proof/` with 0 TCB).
-   - Never add speculative or misuse upstream patches; patch upstream C code only for verified reachable vulnerabilities with reproducers, and re-verify byte-for-byte object equality.
+   - Never add speculative or misuse upstream patches; patch upstream C code only for verified reachable vulnerabilities with reproducers, and re-translate cleanly via `c2lean --core`.
 
 ## Memory & Concurrency Guard
 

@@ -284,7 +284,7 @@ structure CProgramLogic where
       sizeofTy prog.tags ty.unqual > 0 ∧
       ∃ g ∈ Core.allInitGlobals prog,
         g.sym = sym ∧ g.ty = ty ∧ (!ty.isConst = true → g.isConst = false) ∧
-        (needVal = true → g.initBytes? = none ∧
+        (needVal = true → g.initBytes? = none ∧ g.init? = none ∧
           (∃ pt, ty.unqual = .ptr pt))) →
     IProp.entails (InitialGlobals prog)
       (@IProp.sep Heap sepAlg
@@ -552,6 +552,7 @@ structure CProgramLogic where
   under `StackFuel 63 ∗ SpecPred args none c.pre` establishing `SpecPred args (some rv) c.post`. -/
   contract_of_wp : ∀ prog fn c,
     prog.findFn? c.fnSym = some fn →
+    fn.locals.all (fun d => !d.isAddressTaken) = true →
     fn.retTy = c.retTy →
     fn.params.map (·.2) = c.paramTys →
     (∀ args, args.length = c.paramTys.length →
@@ -565,6 +566,7 @@ structure CProgramLogic where
   (`StackFuel 63 ∗ (InitialGlobals prog ∗ SpecPred args none c.pre)`). -/
   contract_of_wp_globals : ∀ prog fn c,
     prog.findFn? c.fnSym = some fn →
+    fn.locals.all (fun d => !d.isAddressTaken) = true →
     fn.retTy = c.retTy →
     fn.params.map (·.2) = c.paramTys →
     (∀ args, args.length = c.paramTys.length →

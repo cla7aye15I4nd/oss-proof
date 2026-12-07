@@ -93,6 +93,10 @@ def isLiveOrNull (m : Mem) (v : Val) : Prop :=
 def openNeedsMode (flags : BitVec 32) : Bool :=
   (flags.toNat &&& 0x40) != 0 || (flags.toNat &&& 0x410000) == 0x410000
 
+def arithOvfRes (fn : String) (k : IntKind) (a b : BitVec k.bits) : Int :=
+  let (av, bv) := (if k.signed then a.toInt else (a.toNat : Int), if k.signed then b.toInt else (b.toNat : Int))
+  if fn == "__builtin_add_overflow" then av + bv else if fn == "__builtin_sub_overflow" then av - bv else av * bv
+
 /-- Core POSIX/libc external transition relation covering allocators, byte/string ops,
 formatting (`snprintf`/`strftime`), and FD lifecycle (`open`/`close`/`read`/`write`/`fcntl`/`signal`). -/
 inductive ExtOk (pol : SemPolicy) :
@@ -138,6 +142,15 @@ inductive ExtOk (pol : SemPolicy) :
       (hwr : m.writeBytes bd od sd (List.replicate n (.byte (UInt8.ofNat (c.toNat % 256)))) = some m') :
       ExtOk pol "memset" [.ptr bd od sd, .int .i32 c, .int .u64 (BitVec.ofNat 64 n)] m os
         (.ptr bd od sd) m' os
+  | memcmp_zero_c2y (p1 p2 : Val) (m : Mem) (os : OSState) (hc2y : pol.allowC2yZeroLen = true)
+      (h1 : isLiveOrNull m p1) (h2 : isLiveOrNull m p2) : ExtOk pol "memcmp" [p1, p2, .int .u64 0] m os (.int .i32 0) m os
+  | memcmp_ok (b1 b2 : BlockId) (o1 o2 : Int64) (s1 s2 : SubObj) (n : Nat) (r1 r2 : List MemByte) (bs1 bs2 : List UInt8) (m : Mem) (os : OSState)
+      (h1 : m.readBytes b1 o1 s1 n = some r1 ∧ allConcreteBytes r1 = some bs1) (h2 : m.readBytes b2 o2 s2 n = some r2 ∧ allConcreteBytes r2 = some bs2) :
+      ExtOk pol "memcmp" [.ptr b1 o1 s1, .ptr b2 o2 s2, .int .u64 (BitVec.ofNat 64 n)] m os (.int .i32 (BitVec.ofInt 32 (cmpBytes bs1 bs2).toInt)) m os
+  | snprintf_ok (dst : Val) (maxSz flen outLen : Nat) (bf : BlockId) (of_ : Int64) (sf : SubObj) (rawFmt : List MemByte) (fmtBs outBs : List UInt8) (rest : List Val) (ret : Int32) (m m' : Mem) (os : OSState)
+      (hfmt : m.strlenAt bf of_ sf = some flen ∧ m.readBytes bf of_ sf flen = some rawFmt ∧ allConcreteBytes rawFmt = some fmtBs ∧ hasPctN fmtBs = false)
+      (hwr : (maxSz = 0 ∧ isLiveOrNull m dst ∧ m' = m) ∨ (0 < maxSz ∧ ∃ bd od sd, dst = .ptr bd od sd ∧ outLen < maxSz ∧ outBs.length = outLen + 1 ∧ outBs.getLast? = some 0 ∧ m.writeBytes bd od sd (outBs.map MemByte.byte) = some m')) :
+      ExtOk pol "snprintf" (dst :: .int .u64 (BitVec.ofNat 64 maxSz) :: .ptr bf of_ sf :: rest) m os (.int .i32 (BitVec.ofInt 32 ret.toInt)) m' os
   | strlen_ok (b : BlockId) (off : Int64) (sub : SubObj) (len : Nat) (m : Mem) (os : OSState)
       (hlen : m.strlenAt b off sub = some len) :
       ExtOk pol "strlen" [.ptr b off sub] m os (.int .u64 (BitVec.ofNat 64 len)) m os
@@ -195,9 +208,36 @@ inductive ExtOk (pol : SemPolicy) :
       (hsig : sig.unqual = .fnPtr .void [.int .i32] false)
       (hret : ret = .null ∨ ∃ sym, ret = .fnPtr sym sig) :
       ExtOk pol "signal" [.int .i32 signum, .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] m os ret m os
+  | atomic_init_ok (b : BlockId) (off : Int64) (sub : SubObj) (v : BitVec 32) (m m' : Mem) (os : OSState)
+      (hwr : m.writeTyped [] b off sub (.int .u32) (.int .u32 v) = some m') :
+      ExtOk pol "__c11_atomic_init" [.ptr b off sub, .int .u32 v] m os .void m' os
+  | atomic_load_ok (b : BlockId) (off : Int64) (sub : SubObj) (v mo : BitVec 32) (m : Mem) (os : OSState)
+      (hrd : m.readTyped [] b off sub (.int .u32) = some (.int .u32 v)) :
+      ExtOk pol "__c11_atomic_load" [.ptr b off sub, .int .i32 mo] m os (.int .u32 v) m os
+  | atomic_fetch_add_ok (b : BlockId) (off : Int64) (sub : SubObj) (old dv mo : BitVec 32) (m m' : Mem) (os : OSState)
+      (hrd : m.readTyped [] b off sub (.int .u32) = some (.int .u32 old)) (hwr : m.writeTyped [] b off sub (.int .u32) (.int .u32 (old + dv)) = some m') :
+      ExtOk pol "__c11_atomic_fetch_add" [.ptr b off sub, .int .u32 dv, .int .i32 mo] m os (.int .u32 old) m' os
+  | atomic_fetch_sub_ok (b : BlockId) (off : Int64) (sub : SubObj) (old dv mo : BitVec 32) (m m' : Mem) (os : OSState)
+      (hrd : m.readTyped [] b off sub (.int .u32) = some (.int .u32 old)) (hwr : m.writeTyped [] b off sub (.int .u32) (.int .u32 (old - dv)) = some m') :
+      ExtOk pol "__c11_atomic_fetch_sub" [.ptr b off sub, .int .u32 dv, .int .i32 mo] m os (.int .u32 old) m' os
+  | builtin_bitscan_ok (fn : String) (k : IntKind) (x : BitVec k.bits) (m : Mem) (os : OSState) (hnz : x.toNat ≠ 0)
+      (hk : (fn ∈ ["__builtin_ctz", "__builtin_clz"] ∧ k = .u32) ∨ (fn ∈ ["__builtin_ctzl", "__builtin_ctzll", "__builtin_clzl", "__builtin_clzll"] ∧ k = .u64)) :
+      ExtOk pol fn [.int k x] m os (.int .i32 (BitVec.ofNat 32 (if fn.startsWith "__builtin_ctz" then ((List.range k.bits).find? (fun i => ((x.toNat >>> i) &&& 1) == 1)).getD 0 else ((List.range k.bits).find? (fun i => ((x.toNat >>> (k.bits - 1 - i)) &&& 1) == 1)).getD 0))) m os
+  | builtin_popcountl_ok (x : BitVec 64) (m : Mem) (os : OSState) :
+      ExtOk pol "__builtin_popcountl" [.int .u64 x] m os (.int .i32 (BitVec.ofNat 32 (((List.range 64).filter (fun i => ((x.toNat >>> i) &&& 1) == 1)).length))) m os
+  | builtin_bswap64_ok (x : BitVec 64) (m : Mem) (os : OSState) :
+      ExtOk pol "__builtin_bswap64" [.int .u64 x] m os (.int .u64 (BitVec.ofNat 64 ((List.range 8).foldl (fun acc i => acc ||| (((x.toNat >>> (8 * i)) &&& 0xFF) <<< (8 * (7 - i)))) 0))) m os
+  | builtin_arith_overflow_ok (fn : String) (k : IntKind) (a b : BitVec k.bits) (blk : BlockId) (off : Int64) (sub : SubObj) (m m' : Mem) (os : OSState)
+      (hfn : fn ∈ ["__builtin_add_overflow", "__builtin_sub_overflow", "__builtin_mul_overflow"])
+      (hwr : m.writeTyped [] blk off sub (.int k) (.int k (BitVec.ofInt k.bits (arithOvfRes fn k a b))) = some m') :
+      ExtOk pol fn [.int k a, .int k b, .ptr blk off sub] m os (.bool (!k.inRange (arithOvfRes fn k a b))) m' os
+  | builtin_expect_ok (e c : BitVec 64) (m : Mem) (os : OSState) : ExtOk pol "__builtin_expect" [.int .i64 e, .int .i64 c] m os (.int .i64 e) m os
+  | builtin_prefetch_ok (args : List Val) (m : Mem) (os : OSState) : ExtOk pol "__builtin_prefetch" args m os .void m os
+  | builtin_constant_p_ok (v : Val) (res : BitVec 32) (m : Mem) (os : OSState) (hr : res = 0 ∨ res = 1) :
+      ExtOk pol "__builtin_constant_p" [v] m os (.int .i32 res) m os
 
 /-- Parameter-level UB precondition evaluated BEFORE output non-determinism
-(prevents `read`/`strftime` OOB writes and `open(O_CREAT)` missing-mode UB from hiding). -/
+(prevents `read`/`strftime`/`snprintf` OOB writes and `open(O_CREAT)` missing-mode UB from hiding). -/
 def ExtPre (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OSState) : Prop :=
   (∃ ret m' os', ExtOk pol fn args m os ret m' os') ∧
   match fn, args with
@@ -205,6 +245,8 @@ def ExtPre (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OSS
     ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sub off cnt.toNat = true
   | "strftime", [.ptr bd od sd, .int .u64 maxSz, _, _] =>
     0 < maxSz.toNat ∧ ∃ blk, m.blocks bd = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sd od maxSz.toNat = true
+  | "snprintf", dst :: .int .u64 maxSz :: _ =>
+    0 < maxSz.toNat → ∃ bd od sd blk, dst = .ptr bd od sd ∧ m.blocks bd = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sd od maxSz.toNat = true
   | "open", _ :: .int .i32 flags :: rest =>
     openNeedsMode flags = true →
       ∃ m0 rest', rest = .int .i32 m0 :: rest' ∨ rest = .int .u32 m0 :: rest'

@@ -38,6 +38,7 @@ inductive Expr where
   | ptrDiff (lhs rhs : Expr) (elemTy : CTy)
   | fieldAddr (base : Expr) (structTag : String) (field : String)
   | cast (target : CTy) (arg : Expr)
+  | vaArg (ap : Expr) (ty : CTy)
   deriving DecidableEq, Repr, Inhabited
 
 structure LocalDecl where
@@ -54,8 +55,12 @@ inductive Stmt where
   | setLocal (name : String) (rhs : Expr)
   | load (dst : String) (addr : Expr) (ty : CTy)
   | store (addr : Expr) (ty : CTy) (val : Expr)
+  | loadBitfield (dst : String) (base : Expr) (structTag : String) (field : String)
+  | storeBitfield (base : Expr) (structTag : String) (field : String) (val : Expr)
   | call (dst? : Option String) (callee : Expr) (args : List Expr)
   | ifElse (cond : Expr) (thenBr elseBr : Stmt)
+  | switchStmt (cond : Expr) (cases : Stmt)
+  | switchCase (val? : Option Int) (body : Stmt) (next : Stmt)
   | whileLoop (cond : Expr) (body : Stmt)
   | breakStmt
   | continueStmt
@@ -73,11 +78,16 @@ structure FnDef where
   body : Stmt
   deriving DecidableEq, Repr, Inhabited
 
+inductive GlobalInit where
+  | zero | expr (e : Expr) | nil | cons (hd tl : GlobalInit) | unionField (field : String) (val : GlobalInit)
+  deriving DecidableEq, Repr, Inhabited
+
 structure GlobalDef where
   sym : SymRef
   ty : CTy
   isConst : Bool := false
   initBytes? : Option (List UInt8) := none
+  init? : Option GlobalInit := none
   deriving DecidableEq, Repr, Inhabited
 
 structure FnProto where
@@ -111,25 +121,32 @@ def collectExprStrs : Expr → List (List UInt8)
   | .ptrAdd b _ i => collectExprStrs b ++ collectExprStrs i
   | .ptrDiff l r _ => collectExprStrs l ++ collectExprStrs r
   | .fieldAddr b _ _ => collectExprStrs b
-  | .cast _ a => collectExprStrs a
+  | .cast _ a | .vaArg a _ => collectExprStrs a
   | _ => []
+
+def collectGlobalInitStrs : GlobalInit → List (List UInt8)
+  | .zero | .nil => []
+  | .expr e => collectExprStrs e
+  | .cons h t => collectGlobalInitStrs h ++ collectGlobalInitStrs t
+  | .unionField _ v => collectGlobalInitStrs v
 
 def collectStmtStrs : Stmt → List (List UInt8)
   | .skip | .breakStmt | .continueStmt | .gotoStmt _ => []
   | .seq s1 s2 => collectStmtStrs s1 ++ collectStmtStrs s2
-  | .scope _ b => collectStmtStrs b
+  | .scope _ b | .labelStmt _ b => collectStmtStrs b
   | .setLocal _ e => collectExprStrs e
-  | .load _ a _ => collectExprStrs a
-  | .store a _ v => collectExprStrs a ++ collectExprStrs v
+  | .load _ a _ | .loadBitfield _ a _ _ => collectExprStrs a
+  | .store a _ v | .storeBitfield a _ _ v => collectExprStrs a ++ collectExprStrs v
   | .call _ c args => collectExprStrs c ++ args.flatMap collectExprStrs
   | .ifElse c t e => collectExprStrs c ++ collectStmtStrs t ++ collectStmtStrs e
+  | .switchStmt c cs => collectExprStrs c ++ collectStmtStrs cs
+  | .switchCase _ b next => collectStmtStrs b ++ collectStmtStrs next
   | .whileLoop c b => collectExprStrs c ++ collectStmtStrs b
-  | .labelStmt _ b => collectStmtStrs b
-  | .returnStmt none => []
-  | .returnStmt (some e) => collectExprStrs e
+  | .returnStmt none => [] | .returnStmt (some e) => collectExprStrs e
 
 def collectProgStrs (prog : Program) : List (List UInt8) :=
-  prog.fns.flatMap fun f => collectStmtStrs f.body
+  prog.fns.flatMap (fun f => collectStmtStrs f.body) ++
+  prog.globals.flatMap (fun g => match g.init? with | some gi => collectGlobalInitStrs gi | none => [])
 
 /-- Standard C99 `<stdio.h>` stream globals initialized by crt0/libc prior to `main`. -/
 def libcStdioGlobals : List GlobalDef :=

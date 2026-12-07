@@ -101,69 +101,26 @@ inductive CTy where
   deriving Repr, Inhabited
 
 mutual
-  def CTy.decEq : (a b : CTy) → Decidable (a = b)
-    | .void, .void => isTrue rfl
-    | .bool, .bool => isTrue rfl
-    | .int k1, .int k2 =>
-      if h : k1 = k2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.int.inj he))
-    | .flt k1, .flt k2 =>
-      if h : k1 = k2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.flt.inj he))
-    | .ptr t1, .ptr t2 =>
-      match CTy.decEq t1 t2 with
-      | isTrue h => isTrue (h ▸ rfl)
-      | isFalse h => isFalse (fun he => h (CTy.ptr.inj he))
-    | .fnPtr r1 p1 v1, .fnPtr r2 p2 v2 =>
-      match CTy.decEq r1 r2, CTy.decEqList p1 p2, _root_.decEq v1 v2 with
-      | isTrue hr, isTrue hp, isTrue hv => isTrue (by subst hr hp hv; rfl)
-      | isFalse hr, _, _ => isFalse (fun he => hr (CTy.fnPtr.inj he).1)
-      | _, isFalse hp, _ => isFalse (fun he => hp (CTy.fnPtr.inj he).2.1)
-      | _, _, isFalse hv => isFalse (fun he => hv (CTy.fnPtr.inj he).2.2)
-    | .array t1 n1, .array t2 n2 =>
-      match CTy.decEq t1 t2, _root_.decEq n1 n2 with
-      | isTrue ht, isTrue hn => isTrue (by subst ht hn; rfl)
-      | isFalse ht, _ => isFalse (fun he => ht (CTy.array.inj he).1)
-      | _, isFalse hn => isFalse (fun he => hn (CTy.array.inj he).2)
-    | .structTy s1, .structTy s2 =>
-      if h : s1 = s2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.structTy.inj he))
-    | .unionTy s1, .unionTy s2 =>
-      if h : s1 = s2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.unionTy.inj he))
-    | .const_ t1, .const_ t2 =>
-      match CTy.decEq t1 t2 with
-      | isTrue h => isTrue (h ▸ rfl)
-      | isFalse h => isFalse (fun he => h (CTy.const_.inj he))
-    | .void, .bool | .void, .int _ | .void, .flt _ | .void, .ptr _ | .void, .fnPtr _ _ _
-    | .void, .array _ _ | .void, .structTy _ | .void, .unionTy _ | .void, .const_ _
-    | .bool, .void | .bool, .int _ | .bool, .flt _ | .bool, .ptr _ | .bool, .fnPtr _ _ _
-    | .bool, .array _ _ | .bool, .structTy _ | .bool, .unionTy _ | .bool, .const_ _
-    | .int _, .void | .int _, .bool | .int _, .flt _ | .int _, .ptr _ | .int _, .fnPtr _ _ _
-    | .int _, .array _ _ | .int _, .structTy _ | .int _, .unionTy _ | .int _, .const_ _
-    | .flt _, .void | .flt _, .bool | .flt _, .int _ | .flt _, .ptr _ | .flt _, .fnPtr _ _ _
-    | .flt _, .array _ _ | .flt _, .structTy _ | .flt _, .unionTy _ | .flt _, .const_ _
-    | .ptr _, .void | .ptr _, .bool | .ptr _, .int _ | .ptr _, .flt _ | .ptr _, .fnPtr _ _ _
-    | .ptr _, .array _ _ | .ptr _, .structTy _ | .ptr _, .unionTy _ | .ptr _, .const_ _
-    | .fnPtr _ _ _, .void | .fnPtr _ _ _, .bool | .fnPtr _ _ _, .int _ | .fnPtr _ _ _, .flt _
-    | .fnPtr _ _ _, .ptr _ | .fnPtr _ _ _, .array _ _ | .fnPtr _ _ _, .structTy _
-    | .fnPtr _ _ _, .unionTy _ | .fnPtr _ _ _, .const_ _
-    | .array _ _, .void | .array _ _, .bool | .array _ _, .int _ | .array _ _, .flt _
-    | .array _ _, .ptr _ | .array _ _, .fnPtr _ _ _ | .array _ _, .structTy _
-    | .array _ _, .unionTy _ | .array _ _, .const_ _
-    | .structTy _, .void | .structTy _, .bool | .structTy _, .int _ | .structTy _, .flt _
-    | .structTy _, .ptr _ | .structTy _, .fnPtr _ _ _ | .structTy _, .array _ _
-    | .structTy _, .unionTy _ | .structTy _, .const_ _
-    | .unionTy _, .void | .unionTy _, .bool | .unionTy _, .int _ | .unionTy _, .flt _
-    | .unionTy _, .ptr _ | .unionTy _, .fnPtr _ _ _ | .unionTy _, .array _ _
-    | .unionTy _, .structTy _ | .unionTy _, .const_ _
-    | .const_ _, .void | .const_ _, .bool | .const_ _, .int _ | .const_ _, .flt _
-    | .const_ _, .ptr _ | .const_ _, .fnPtr _ _ _ | .const_ _, .array _ _
-    | .const_ _, .structTy _ | .const_ _, .unionTy _ =>
-      isFalse (fun h => by cases h)
-
+  def CTy.decEq (a b : CTy) : Decidable (a = b) := by
+    cases a <;> cases b <;> first | exact isTrue rfl | (apply isFalse; intro h; cases h; done) | skip
+    · rename_i k1 k2; exact if h : k1 = k2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.int.inj he))
+    · rename_i k1 k2; exact if h : k1 = k2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.flt.inj he))
+    · rename_i t1 t2; exact match CTy.decEq t1 t2 with | isTrue h => isTrue (h ▸ rfl) | isFalse h => isFalse (fun he => h (CTy.ptr.inj he))
+    · rename_i r1 p1 v1 r2 p2 v2; exact match CTy.decEq r1 r2, CTy.decEqList p1 p2, _root_.decEq v1 v2 with
+        | isTrue hr, isTrue hp, isTrue hv => isTrue (by subst hr hp hv; rfl)
+        | isFalse hr, _, _ => isFalse (fun he => hr (CTy.fnPtr.inj he).1)
+        | _, isFalse hp, _ => isFalse (fun he => hp (CTy.fnPtr.inj he).2.1)
+        | _, _, isFalse hv => isFalse (fun he => hv (CTy.fnPtr.inj he).2.2)
+    · rename_i t1 n1 t2 n2; exact match CTy.decEq t1 t2, _root_.decEq n1 n2 with
+        | isTrue ht, isTrue hn => isTrue (by subst ht hn; rfl)
+        | isFalse ht, _ => isFalse (fun he => ht (CTy.array.inj he).1)
+        | _, isFalse hn => isFalse (fun he => hn (CTy.array.inj he).2)
+    · rename_i s1 s2; exact if h : s1 = s2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.structTy.inj he))
+    · rename_i s1 s2; exact if h : s1 = s2 then isTrue (h ▸ rfl) else isFalse (fun he => h (CTy.unionTy.inj he))
+    · rename_i t1 t2; exact match CTy.decEq t1 t2 with | isTrue h => isTrue (h ▸ rfl) | isFalse h => isFalse (fun he => h (CTy.const_.inj he))
   def CTy.decEqList : (xs ys : List CTy) → Decidable (xs = ys)
-    | [], [] => isTrue rfl
-    | [], _ :: _ => isFalse (fun h => by cases h)
-    | _ :: _, [] => isFalse (fun h => by cases h)
-    | x :: xs, y :: ys =>
-      match CTy.decEq x y, CTy.decEqList xs ys with
+    | [], [] => isTrue rfl | [], _ :: _ | _ :: _, [] => isFalse (fun h => by cases h)
+    | x :: xs, y :: ys => match CTy.decEq x y, CTy.decEqList xs ys with
       | isTrue hx, isTrue hxs => isTrue (by subst hx hxs; rfl)
       | isFalse hx, _ => isFalse (fun h => hx (List.cons.inj h).1)
       | _, isFalse hxs => isFalse (fun h => hxs (List.cons.inj h).2)

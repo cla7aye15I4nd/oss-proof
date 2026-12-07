@@ -440,8 +440,11 @@ theorem pureEval_sound {pol : SemPolicy} {prog : Program} {absEnv : AbsEnv}
         | some p =>
           obtain ⟨k, iv⟩ := p
           have hsi := asInt_sound htoa hi
-          rw [hi] at h; rw [hsi]
-          exact ofIntExact_sound h
+          rw [hi] at h
+          cases sva with
+          | flt _ => simp [Eval.valAsInt?] at hsi
+          | void | bool _ | int _ _ | ptr _ _ _ | null | fnPtr _ _ | undef =>
+            rw [hsi]; exact ofIntExact_sound h
       | bitNot =>
         cases hi : PureEval.asInt? ava with
         | none => simp [hi] at h
@@ -496,15 +499,83 @@ theorem pureEval_sound {pol : SemPolicy} {prog : Program} {absEnv : AbsEnv}
         | void | flt _ | ptr _ _ _ | null | fnPtr _ _ =>
           simp only [toAbsVal, Option.some.injEq] at htol; subst htol; cases ha1
   | .cast target arg, av, h => by
-    simp only [PureEval.evalExpr, Eval.evalExpr, bind, Option.bind] at h ⊢
+    have hcm : ∀ {t : CTy} {s s' : Val} {a a' : AbsVal},
+        toAbsVal s = some a → PureEval.evalCast t a = some a' → Eval.evalCast t s = some s' →
+        Eval.evalCastMem m t s = some s' := by
+      intro t s s' a a' ht hp he
+      unfold Eval.evalCastMem
+      cases hu : t.unqual with
+      | int _ =>
+        cases s with
+        | ptr _ _ _ =>
+          simp only [toAbsVal, Option.some.injEq] at ht; subst ht
+          simp [PureEval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hp
+        | void | bool _ | int _ _ | flt _ | null | fnPtr _ _ | undef => exact he
+      | void | bool | flt _ | ptr _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _ | const_ _ => exact he
+    simp only [PureEval.evalExpr, bind, Option.bind] at h
     cases ha : PureEval.evalExpr absEnv arg with
     | none => simp [ha] at h
     | some ava =>
-      obtain ⟨sva, hsa, htoa⟩ := pureEval_sound hag ha
-      rw [ha] at h; rw [hsa]
-      exact pureCast_sound htoa h
+      rw [ha] at h; dsimp only at h
+      obtain ⟨sva, hsa, htoa⟩ := pureEval_sound (pol := pol) (prog := prog) (addrLocals := addrLocals)
+        (globals := globals) (m := m) hag ha
+      obtain ⟨sv', hsc', hto'⟩ := pureCast_sound htoa h
+      have hm := hcm htoa h hsc'
+      cases arg with
+      | cast tc inner =>
+        cases tc with
+        | int k =>
+          simp only [PureEval.evalExpr, bind, Option.bind] at ha
+          cases hi : PureEval.evalExpr absEnv inner with
+          | none => simp [hi] at ha
+          | some avi =>
+            rw [hi] at ha; dsimp only at ha
+            obtain ⟨svi, hsi, htoi⟩ := pureEval_sound (pol := pol) (prog := prog) (addrLocals := addrLocals)
+              (globals := globals) (m := m) hag hi
+            obtain ⟨sva2, hsa2, htoa2⟩ := pureCast_sound htoi ha
+            obtain ⟨sv2, hsc2, hto2⟩ := pureCast_sound htoa2 h
+            have hm1 := hcm htoi ha hsa2
+            have hm2 := hcm htoa2 h hsc2
+            refine ⟨sv2, ?_, hto2⟩
+            simp only [Eval.evalExpr, bind, Option.bind, hsi]
+            cases hu : target.unqual with
+            | ptr _ =>
+              cases hb : (k.bits == 64) with
+              | false => simp [hm1, hm2]
+              | true =>
+                cases svi with
+                | null =>
+                  simp only [toAbsVal, Option.some.injEq] at htoi; subst htoi
+                  simp only [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at ha; subst ha
+                  simp only [Eval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hsa2; subst hsa2
+                  simp only [Eval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hsc2
+                  have hz : ((0 : BitVec k.bits).toNat == 0) = true := by simp
+                  rw [hz] at hsc2; cases hsc2; rfl
+                | ptr _ _ _ =>
+                  simp only [toAbsVal, Option.some.injEq] at htoi; subst htoi
+                  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?] at ha
+                | void | bool _ | int _ _ | flt _ | fnPtr _ _ | undef => simp [hm1, hm2]
+            | void | bool | int _ | flt _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _ | const_ _ =>
+              simp [hm1, hm2]
+        | void | bool | flt _ | ptr _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _ | const_ _ =>
+          exact ⟨sv', by
+            change (Eval.evalExpr pol prog locals addrLocals globals m _).bind (Eval.evalCastMem m target) = some sv'
+            rw [hsa]; exact hm, hto'⟩
+      | nullPtr _ | addrOfFn _ _ _ _ =>
+        exact ⟨sv', by
+          simp only [Eval.evalExpr, bind, Option.bind] at hsa ⊢
+          cases hsa; exact hm, hto'⟩
+      | fltLit _ _ | vaArg _ _ =>
+        simp [PureEval.evalExpr] at ha
+      | intLit _ _ | var _ _ | addrOfLocal _ _ | addrOfGlobal _ _
+      | strLit _ | unary _ _ _ | binary _ _ _ _ | ptrAdd _ _ _ | ptrDiff _ _ _
+      | fieldAddr _ _ _ =>
+        exact ⟨sv', by
+          change (Eval.evalExpr pol prog locals addrLocals globals m _).bind (Eval.evalCastMem m target) = some sv'
+          rw [hsa]; exact hm, hto'⟩
   | .fltLit _ _, _, h | .addrOfLocal _ _, _, h | .addrOfGlobal _ _, _, h
-  | .strLit _, _, h | .ptrAdd _ _ _, _, h | .ptrDiff _ _ _, _, h | .fieldAddr _ _ _, _, h =>
+  | .strLit _, _, h | .ptrAdd _ _ _, _, h | .ptrDiff _ _ _, _, h | .fieldAddr _ _ _, _, h
+  | .vaArg _ _, _, h =>
     by cases h
 
 theorem pureEvalList_sound {pol : SemPolicy} {prog : Program} {absEnv : AbsEnv}

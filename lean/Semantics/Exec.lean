@@ -29,6 +29,12 @@ inductive ExecResult where
 def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OSState) :
     Except String (Val × Mem × OSState) :=
   let nextBase (m : Mem) : UInt64 := UInt64.ofNat ((m.nextBlock + 1) * 4096)
+  let liveOrNull (v : Val) : Bool := match v with
+    | .null => true
+    | .ptr b o s => match m.blocks b with
+      | some blk => decide (0 ≤ o.toInt ∧ s.lo ≤ o.toInt.toNat ∧ o.toInt.toNat ≤ s.hi ∧ s.hi ≤ blk.size)
+      | none => false
+    | _ => false
   match fn, args with
   | "malloc", [.int .u64 n] =>
     if hsz : n.toNat < ptrDiffLimit then
@@ -62,12 +68,6 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
     | none => .error "strlen OOB or missing NUL"
   | "memcpy", [dst, src, .int .u64 n] =>
     if n.toNat == 0 && pol.allowC2yZeroLen then
-      let liveOrNull (v : Val) : Bool := match v with
-        | .null => true
-        | .ptr b o s => match m.blocks b with
-          | some blk => decide (0 ≤ o.toInt ∧ s.lo ≤ o.toInt.toNat ∧ o.toInt.toNat ≤ s.hi ∧ s.hi ≤ blk.size)
-          | none => false
-        | _ => false
       if liveOrNull dst && liveOrNull src then .ok (dst, m, os)
       else .error "memcpy zero-len non-live pointer"
     else match dst, src with
@@ -158,6 +158,98 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
     if sym == ⟨some "__posix__", "SIG_IGN"⟩ && sig.unqual == .fnPtr .void [.int .i32] false then
       .ok (.null, m, os)
     else .error "unmodeled signal handler"
+  | "__c11_atomic_init", [.ptr b off sub, .int .u32 v] =>
+    match m.writeTyped [] b off sub (.int .u32) (.int .u32 v) with
+    | some m' => .ok (.void, m', os)
+    | none => .error "__c11_atomic_init UB"
+  | "__c11_atomic_load", [.ptr b off sub, .int .i32 _] =>
+    match m.readTyped [] b off sub (.int .u32) with
+    | some (.int .u32 v) => .ok (.int .u32 v, m, os)
+    | _ => .error "__c11_atomic_load UB"
+  | "__c11_atomic_fetch_add", [.ptr b off sub, .int .u32 dv, .int .i32 _] =>
+    match m.readTyped [] b off sub (.int .u32) with
+    | some (.int .u32 old) =>
+      match m.writeTyped [] b off sub (.int .u32) (.int .u32 (old + dv)) with
+      | some m' => .ok (.int .u32 old, m', os)
+      | none => .error "__c11_atomic_fetch_add write UB"
+    | _ => .error "__c11_atomic_fetch_add read UB"
+  | "__c11_atomic_fetch_sub", [.ptr b off sub, .int .u32 dv, .int .i32 _] =>
+    match m.readTyped [] b off sub (.int .u32) with
+    | some (.int .u32 old) =>
+      match m.writeTyped [] b off sub (.int .u32) (.int .u32 (old - dv)) with
+      | some m' => .ok (.int .u32 old, m', os)
+      | none => .error "__c11_atomic_fetch_sub write UB"
+    | _ => .error "__c11_atomic_fetch_sub read UB"
+  | "memcmp", [p1, p2, .int .u64 n] =>
+    if n.toNat == 0 && pol.allowC2yZeroLen then
+      if liveOrNull p1 && liveOrNull p2 then .ok (.int .i32 0, m, os)
+      else .error "memcmp zero-len dangling ptr UB"
+    else match p1, p2 with
+      | .ptr b1 o1 s1, .ptr b2 o2 s2 =>
+        match m.readBytes b1 o1 s1 n.toNat, m.readBytes b2 o2 s2 n.toNat with
+        | some r1, some r2 =>
+          match OS.allConcreteBytes r1, OS.allConcreteBytes r2 with
+          | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
+          | _, _ => .error "memcmp uninitialized byte UB"
+        | _, _ => .error "memcmp OOB UB"
+      | _, _ => .error "memcmp invalid pointer UB"
+  | "snprintf", dst :: .int .u64 maxSz :: .ptr bf of_ sf :: _ =>
+    match m.strlenAt bf of_ sf with
+    | none => .error "snprintf format missing NUL or OOB UB"
+    | some flen =>
+      match (m.readBytes bf of_ sf flen).bind OS.allConcreteBytes with
+      | none => .error "snprintf format unreadable UB"
+      | some fmtBs =>
+        if OS.hasPctN fmtBs then .error "snprintf %n format UB"
+        else if maxSz.toNat == 0 then
+          if liveOrNull dst then .ok (.int .i32 (BitVec.ofNat 32 flen), m, os)
+          else .error "snprintf size=0 dangling dst UB"
+        else match dst with
+          | .ptr bd od sd =>
+            match m.blocks bd with
+            | some blk =>
+              if blk.perm == .rw && Mem.inSubBounds blk sd od maxSz.toNat then
+                let outLen := min flen (maxSz.toNat - 1)
+                let outBs := (fmtBs.take outLen).map MemByte.byte ++ [.byte 0]
+                match m.writeBytes bd od sd outBs with
+                | some m' => .ok (.int .i32 (BitVec.ofNat 32 flen), m', os)
+                | none => .error "snprintf write UB"
+              else .error "snprintf dst OOB/RO UB"
+            | none => .error "snprintf dangling dst UB"
+          | _ => .error "snprintf NULL dst with size>0 UB"
+  | "__builtin_ctz", [.int .u32 x] =>
+    if x.toNat == 0 then .error "__builtin_ctz(0) UB"
+    else .ok (.int .i32 (BitVec.ofNat 32 (((List.range 32).find? (fun i => ((x.toNat >>> i) &&& 1) == 1)).getD 0)), m, os)
+  | "__builtin_ctzl", [.int .u64 x] | "__builtin_ctzll", [.int .u64 x] =>
+    if x.toNat == 0 then .error s!"{fn}(0) UB"
+    else .ok (.int .i32 (BitVec.ofNat 32 (((List.range 64).find? (fun i => ((x.toNat >>> i) &&& 1) == 1)).getD 0)), m, os)
+  | "__builtin_clz", [.int .u32 x] =>
+    if x.toNat == 0 then .error "__builtin_clz(0) UB"
+    else .ok (.int .i32 (BitVec.ofNat 32 (((List.range 32).find? (fun i => ((x.toNat >>> (31 - i)) &&& 1) == 1)).getD 0)), m, os)
+  | "__builtin_clzl", [.int .u64 x] | "__builtin_clzll", [.int .u64 x] =>
+    if x.toNat == 0 then .error s!"{fn}(0) UB"
+    else .ok (.int .i32 (BitVec.ofNat 32 (((List.range 64).find? (fun i => ((x.toNat >>> (63 - i)) &&& 1) == 1)).getD 0)), m, os)
+  | "__builtin_popcountl", [.int .u64 x] =>
+    let c := ((List.range 64).filter (fun i => ((x.toNat >>> i) &&& 1) == 1)).length
+    .ok (.int .i32 (BitVec.ofNat 32 c), m, os)
+  | "__builtin_bswap64", [.int .u64 x] =>
+    let swapped := (List.range 8).foldl (fun acc i => acc ||| (((x.toNat >>> (8 * i)) &&& 0xFF) <<< (8 * (7 - i)))) 0
+    .ok (.int .u64 (BitVec.ofNat 64 swapped), m, os)
+  | "__builtin_add_overflow", [.int k1 a, .int k2 b, .ptr blk off sub]
+  | "__builtin_sub_overflow", [.int k1 a, .int k2 b, .ptr blk off sub]
+  | "__builtin_mul_overflow", [.int k1 a, .int k2 b, .ptr blk off sub] =>
+    if h : k1 = k2 then
+      let b' : BitVec k1.bits := h ▸ b
+      let av : Int := if k1.signed then a.toInt else (a.toNat : Int)
+      let bv : Int := if k1.signed then b'.toInt else (b'.toNat : Int)
+      let res : Int := if fn == "__builtin_add_overflow" then av + bv else if fn == "__builtin_sub_overflow" then av - bv else av * bv
+      match m.writeTyped [] blk off sub (.int k1) (.int k1 (BitVec.ofInt k1.bits res)) with
+      | some m' => .ok (.bool (!k1.inRange res), m', os)
+      | none => .error s!"{fn} write UB"
+    else .error s!"{fn} mismatched int kinds"
+  | "__builtin_expect", [.int .i64 e, .int .i64 _] => .ok (.int .i64 e, m, os)
+  | "__builtin_prefetch", _ => .ok (.void, m, os)
+  | "__builtin_constant_p", [_] => .ok (.int .i32 0, m, os)
   | _, _ => .error s!"unmodeled or invalid external call `{fn}`"
 
 /-- Single executable step matching `Semantics.Step`. -/
@@ -173,6 +265,8 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
         .ok (.running sNext ({ fr with rest := items } :: rest) globals m os)
       | .loop c b :: items =>
         .ok (.running (.whileLoop c b) ({ fr with rest := items } :: rest) globals m os)
+      | .switchBreak :: items =>
+        .ok (.running .skip ({ fr with rest := items } :: rest) globals m os)
       | .exitScope blks names prevLoc prevAddr prevTys :: items =>
         .ok (.running .skip
           ({ fr with
@@ -234,6 +328,34 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
           | none => .error "store memory UB (OOB/RO/const/align)"
           | some m' => .ok (.running .skip (fr :: rest) globals m' os)
       | _, _ => .error "store non-pointer or bad value"
+    | .loadBitfield dst base tag fld =>
+      match Eval.evalExpr pol prog fr.locals fr.addrLocals globals m base, fieldLayout? prog.tags tag fld with
+      | some (.ptr b off sub), some fl =>
+        match m.readBitfield b off sub fl with
+        | none => .error s!"loadBitfield UB in `{dst}` ({tag}.{fld})"
+        | some v =>
+          match Eval.setLocalTyped fr.localTys fr.locals dst v with
+          | none => .error s!"loadBitfield cast UB in `{dst}`"
+          | some loc' => .ok (.running .skip ({ fr with locals := loc' } :: rest) globals m os)
+      | _, _ => .error s!"loadBitfield bad base or missing field `{tag}.{fld}`"
+    | .storeBitfield base tag fld val =>
+      match Eval.evalExpr pol prog fr.locals fr.addrLocals globals m base,
+            fieldLayout? prog.tags tag fld,
+            Eval.evalExpr pol prog fr.locals fr.addrLocals globals m val with
+      | some (.ptr b off sub), some fl, some v =>
+        match Eval.evalCast fl.ty v with
+        | none => .error s!"storeBitfield cast UB ({tag}.{fld})"
+        | some v' =>
+          match m.writeBitfield b off sub fl v' with
+          | none => .error s!"storeBitfield memory UB ({tag}.{fld})"
+          | some m' => .ok (.running .skip (fr :: rest) globals m' os)
+      | _, _, _ => .error s!"storeBitfield bad base/field/val `{tag}.{fld}`"
+    | .switchStmt cond cases =>
+      match (Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond).bind Eval.valAsInt? with
+      | some (_, iv) =>
+        .ok (.running (Eval.selectSwitchCase iv cases) ({ fr with rest := .switchBreak :: fr.rest } :: rest) globals m os)
+      | none => .error "switch condition UB"
+    | .switchCase _ _ _ => .error "bare switchCase outside switch"
     | .ifElse cond t e =>
       match (Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond).bind Eval.isTruthy with
       | some true => .ok (.running t (fr :: rest) globals m os)
@@ -270,8 +392,8 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
       | none => .error "continue outside loop"
     | .labelStmt _ b => .ok (.running b (fr :: rest) globals m os)
     | .gotoStmt lbl =>
-      match (prog.findFn? fr.fnSym).bind (fun fn => Eval.findLabel lbl fn.body) with
-      | some target =>
+      match (prog.findFn? fr.fnSym).bind (fun fn => Eval.findLabel lbl fn.body []) with
+      | some (target, k') =>
         let (blks, loc', addr', tys') := Eval.unwindAllScopes fr.rest fr.locals fr.addrLocals fr.localTys
         .ok (.running target
           ({ fr with
@@ -279,7 +401,7 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
              addrLocals := addr'
              localTys := tys'
              stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
-             rest := [] } :: rest)
+             rest := k' } :: rest)
           globals (m.freeStack blks) os)
       | none => .error s!"goto unknown label `{lbl}`"
     | .call dst? callee argExprs =>
@@ -381,6 +503,29 @@ def initGlobals (tags : TypeEnv) (m : Mem) (env : GlobalAddrEnv) :
       else initGlobals tags m env rest
     else initGlobals tags m env rest
 
+/-- Pass 2 of global initialization: populate structured `GlobalInit` bytes (including const globals). -/
+def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Mem
+  | [] => m
+  | g :: rest =>
+    let m' := match g.init?, globals.lookup g.sym with
+      | some gi, some (bid, _) =>
+        match Eval.evalGlobalInit prog globals m g.ty gi, hblk : m.blocks bid with
+        | some bs, some blk =>
+          let blk' : Block := { blk with bytes := fun i => if i < blk.size then bs.getD i (.byte 0) else blk.bytes i }
+          { blocks := fun x => if x == bid then some blk' else m.blocks x
+            nextBlock := m.nextBlock
+            fresh := by
+              intro x hx
+              have hne : (x == bid) = false := beq_false_of_ne (by
+                intro hxb; subst hxb; rw [m.fresh x hx] at hblk; cases hblk)
+              simp [hne, m.fresh x hx]
+            stackDepth := m.stackDepth
+            maxStackDepth := m.maxStackDepth
+            strPool := m.strPool }
+        | _, _ => m
+      | _, _ => m
+    applyGlobalInits prog globals m' rest
+
 /-- Run a Core-IR program for up to `fuel` steps. -/
 def runProgram (fuel : Nat) (prog : Program) (pol : SemPolicy) (fnSym : SymRef)
     (args : List Val) (maxStackDepth : Nat := 128) : ExecResult :=
@@ -390,7 +535,9 @@ def runProgram (fuel : Nat) (prog : Program) (pol : SemPolicy) (fnSym : SymRef)
     let m0 := Mem.empty maxStackDepth
     let (ebid, m1) := m0.alloc 4 4 .rw .global 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
     let m2 := initStrPool m1 (Core.collectProgStrs prog)
-    let (globals, m3) := initGlobals prog.tags m2 [] (Core.allInitGlobals prog)
+    let allG := Core.allInitGlobals prog
+    let (globals, m3a) := initGlobals prog.tags m2 [] allG
+    let m3 := applyGlobalInits prog globals m3a allG
     let os0 : OSState := { errnoBlk := ebid }
     match entryState prog fn globals m3 os0 args with
     | none => .ub "entryState failed"
@@ -1183,6 +1330,172 @@ def runLitmusSuite : List LitmusCase :=
     let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
     { name := "Curl_rodata_strlit_write_exec_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
+  -- Harvested from previous work: fix/c99-string-literal-boundaries & fix/c99-unary-tokens
+  let emitc_str_and_unary_boundaries :=
+    let s1 := Core.EmitC.emitExpr (.strLit [120, 0, 49, 50]) -- "x\00012"
+    let s2 := Core.EmitC.emitExpr (.strLit [63, 63, 47, 97]) -- "??/a"
+    let u1 := Core.EmitC.emitExpr (.unary .neg (.unary .neg (.var "x" (.int .i32)) (.int .i32)) (.int .i32))
+    let ok := (s1 == "\"x\\00012\"") && (s2 == "\"\\077\\077/a\"") && ((u1.splitOn "--").length == 1)
+    { name := "Hist_emitc_str_octal_trigraph_and_unary_tokens", passed := ok,
+      detail := s!"s1={s1}, s2={s2}, u1={u1}" }
+  -- Harvested from fix/libc-count-conversions: all 15 positive and 11 negative printf %n cases
+  let hist_printf_pct_n_full :=
+    let pos := ["%n", "%hhn", "%hn", "%ln", "%lln", "%jn", "%zn", "%tn", "%1$hn",
+                "%wf32n", "%w16n", "%qn", "%Zn", "%%n%%%hhn", "%2$*1$d%3$n"]
+    let neg := ["", "n", "%%n", "%%%%n", "%%hhn", "%lldn",
+                "%fn", "%3$*1$.*2$fn", "%wf32dn", "%s%s%s", "<fd:%d>"]
+    let okPos := pos.all (fun s => OS.hasPctN s.toUTF8.data.toList)
+    let okNeg := neg.all (fun s => !OS.hasPctN s.toUTF8.data.toList)
+    { name := "Hist_libc_printf_count_conversions_26", passed := okPos && okNeg,
+      detail := s!"okPos={okPos}, okNeg={okNeg}" }
+  -- Harvested from test/printf-subobject-bounds & fix/libc-subobject-ranges
+  let hist_memcmp_subobj_and_uninit :=
+    let (b, m1) := Mem.empty.alloc 8 1 .rw .stack 0x2000 (fun i =>
+      if i == 0 then .byte 1 else if i == 1 then .byte 2 else if i == 2 then .byte 3
+      else if i == 3 then .byte 4 else if i == 4 then .byte 5 else .undef)
+      (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let left : SubObj := ⟨0, 2, by decide⟩
+    let right : SubObj := ⟨2, 4, by decide⟩
+    let rOk := execExt pol "memcmp" [.ptr b 0 left, .ptr b 2 right, .int .u64 2] m1 os0
+    let rSubOob := execExt pol "memcmp" [.ptr b 0 left, .ptr b 2 right, .int .u64 3] m1 os0
+    let rUninit := execExt pol "memcmp" [.ptr b 0 left, .ptr b 4 ⟨4, 6, by decide⟩, .int .u64 2] m1 os0
+    let rZeroNull := execExt pol "memcmp" [.null, .null, .int .u64 0] m1 os0
+    let rZeroDang := execExt pol "memcmp" [.ptr 99 0 ⟨0, 4, by decide⟩, .null, .int .u64 0] m1 os0
+    let ok := match rOk, rSubOob, rUninit, rZeroNull, rZeroDang with
+      | .ok (.int .i32 v, _, _), .error _, .error _, .ok (.int .i32 z, _, _), .error _ => v.toInt < 0 && z.toInt == 0
+      | _, _, _, _, _ => false
+    { name := "Hist_memcmp_subobject_oob_and_uninit_ub", passed := ok, detail := s!"ok={ok}" }
+  let hist_snprintf_subobj_and_pct_n :=
+    let (b, m1) := Mem.empty.alloc 8 1 .rw .stack 0x2000 (fun i =>
+      if i == 0 then .byte 120 else if i == 1 then .byte 0 else .byte 0)
+      (by decide) (by decide) (by decide)
+    let m2 := initStrPool m1 ["%1$hhn".toUTF8.data.toList]
+    let os0 : OSState := { errnoBlk := 0 }
+    let fmtOk : SubObj := ⟨0, 2, by decide⟩
+    let fmtShort : SubObj := ⟨0, 1, by decide⟩ -- NUL at byte 1 is outside [0, 1)
+    let dstSub : SubObj := ⟨2, 4, by decide⟩
+    let rOk := execExt pol "snprintf" [.ptr b 2 dstSub, .int .u64 2, .ptr b 0 fmtOk] m2 os0
+    let rNullZero := execExt pol "snprintf" [.null, .int .u64 0, .ptr b 0 fmtOk] m2 os0
+    let rNullPos := execExt pol "snprintf" [.null, .int .u64 2, .ptr b 0 fmtOk] m2 os0
+    let rFmtOob := execExt pol "snprintf" [.ptr b 2 dstSub, .int .u64 2, .ptr b 0 fmtShort] m2 os0
+    let rDstOob := execExt pol "snprintf" [.ptr b 2 dstSub, .int .u64 3, .ptr b 0 fmtOk] m2 os0
+    let rPctN := match m2.strPool "%1$hhn".toUTF8.data.toList with
+      | some bp => execExt pol "snprintf" [.ptr b 2 dstSub, .int .u64 2, .ptr bp 0 ⟨0, 7, by decide⟩] m2 os0
+      | none => .error "missing pool"
+    let ok := match rOk, rNullZero, rNullPos, rFmtOob, rDstOob, rPctN with
+      | .ok _, .ok _, .error _, .error _, .error _, .error _ => true
+      | _, _, _, _, _, _ => false
+    { name := "Hist_snprintf_subobject_null0_and_pct_n", passed := ok, detail := s!"ok={ok}" }
+  let hist_open_path_subobj_ub :=
+    let (b, m1) := Mem.empty.alloc 4 1 .rw .stack 0x2000 (fun i =>
+      if i == 0 then .byte 97 else .byte 0) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
+    let rOk := execExt pol "open" [.ptr b 0 ⟨0, 2, by decide⟩, .int .i32 0] m1 os0
+    let rShort := execExt pol "open" [.ptr b 0 ⟨0, 1, by decide⟩, .int .i32 0] m1 os0
+    let ok := match rOk, rShort with | .ok _, .error _ => true | _, _ => false
+    { name := "Hist_open_path_subobject_bounds", passed := ok, detail := s!"ok={ok}" }
+  -- Harvested from fix/bitfield-precedence & C99/DSL/Smoke.lean
+  let hist_bitfield_crossbyte_and_const_ub :=
+    let (b, m1) := Mem.empty.alloc 4 4 .rw .stack 0x2000 (fun i =>
+      if i == 0 then .byte 0x3A else if i == 1 then .byte 0xBC else if i == 2 then .byte 0xDE else .byte 0)
+      (by decide) (by decide) (by decide)
+    let sub : SubObj := ⟨0, 4, by decide⟩
+    let flMid : FieldLayout := ⟨"mid", 0, .int .u32, some (4, 12)⟩
+    let flLo : FieldLayout := ⟨"lo", 0, .int .u32, some (0, 4)⟩
+    let flHi : FieldLayout := ⟨"hi", 2, .int .u32, some (0, 8)⟩
+    let flConst : FieldLayout := ⟨"c", 0, .const_ (.int .u32), some (0, 1)⟩
+    let flNeg : FieldLayout := ⟨"neg", 3, .int .i32, some (0, 2)⟩
+    let ok := match m1.writeBitfield b 0 sub flMid (.int .u32 (BitVec.ofNat 32 0x567)) with
+      | some m2 =>
+        let rMid := m2.readBitfield b 0 sub flMid
+        let rLo := m2.readBitfield b 0 sub flLo
+        let rHi := m2.readBitfield b 0 sub flHi
+        let rConstWr := m2.writeBitfield b 0 sub flConst (.int .u32 1)
+        let rNeg := match m2.writeBitfield b 0 sub flNeg (.int .i32 (BitVec.ofInt 32 3)) with
+          | some m3 => m3.readBitfield b 0 sub flNeg
+          | none => none
+        (rMid == some (.int .u32 (BitVec.ofNat 32 0x567))) &&
+        (rLo == some (.int .u32 (BitVec.ofNat 32 0xA))) &&
+        (rHi == some (.int .u32 (BitVec.ofNat 32 0xDE))) &&
+        rConstWr.isNone &&
+        (rNeg == some (.int .i32 (BitVec.ofInt 32 (-1))))
+      | none => false
+    { name := "Hist_bitfield_crossbyte_signed_and_const_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Harvested from fix/c99-float-bool-storage & C99/DSL/Smoke.lean
+  let hist_float_bool_storage :=
+    let (b, m1) := Mem.empty.alloc 16 8 .rw .stack 0x2000 (fun _ => .byte 2) (by decide) (by decide) (by decide)
+    let sub : SubObj := ⟨0, 16, by decide⟩
+    let badBoolRd := m1.readTyped [] b 0 sub .bool
+    let f64Ok := match m1.writeTyped [] b 0 sub (.flt .f64) (.flt ⟨.f64, 0x3ff0000000000000⟩) with
+      | some m2 => m2.readTyped [] b 0 sub (.flt .f64) == some (.flt ⟨.f64, 0x3ff0000000000000⟩)
+      | none => false
+    let f32Ok := match m1.writeTyped [] b 8 sub (.flt .f32) (.flt ⟨.f32, 0x3f800000⟩) with
+      | some m2 => m2.readTyped [] b 8 sub (.flt .f32) == some (.flt ⟨.f32, 0x3f800000⟩)
+      | none => false
+    let cBoolPos := Eval.evalCast .bool (.int .i32 (BitVec.ofInt 32 42)) == some (.bool true)
+    let cBoolZero := Eval.evalCast .bool (.int .i32 0) == some (.bool false)
+    let cNegZero := Eval.evalCast .bool (.flt ⟨.f64, 0x8000000000000000⟩) == some (.bool false)
+    let cNan := Eval.evalCast .bool (.flt ⟨.f64, 0x7FF8000000000000⟩) == some (.bool true)
+    let ok := badBoolRd.isNone && f64Ok && f32Ok && cBoolPos && cBoolZero && cNegZero && cNan
+    { name := "Hist_float_bit_roundtrip_and_bool_storage_ub", passed := ok, detail := s!"ok={ok}" }
+  -- CURL_UNCONST provenance preserves .ro trap + dangling ptr-to-int UB + vaArg conservative UB
+  let unconst_ro_dangling_and_vaarg_ub :=
+    let m0 := initStrPool Mem.empty ["ro".toUTF8.data.toList]
+    let (bd, m1) := m0.alloc 8 4 .rw .libcHeap 0x4000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let m2 := m1.dropBlock bd
+    let dangP2I := Eval.evalCastMem m2 (.int .u64) (.ptr bd 0 ⟨0, 8, by decide⟩)
+    let vaRes := Eval.evalExpr pol {} [] [] [] m2 (.vaArg (.nullPtr .void) (.int .i32))
+    let tuRo : TranslationUnit := {
+      tuId := "unconst_ro.c", cFile := "unconst_ro.c"
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+        locals := [⟨"p", .ptr (.int .i8), false⟩]
+        body := .seq (.setLocal "p" (.cast (.ptr (.int .i8)) (.cast (.int .u64) (.strLit "ro".toUTF8.data.toList))))
+          (.seq (.store (.var "p" (.ptr (.int .i8))) (.int .i8) (.intLit .i8 65))
+            (.returnStmt (some (.intLit .i32 0))))
+      }]
+    }
+    let roRes := runProgram 500 (linkTUs [tuRo]).1 pol ⟨none, "main"⟩ []
+    let ok := dangP2I.isNone && vaRes.isNone && (match roRes with | .ub _ => true | _ => false)
+    { name := "Curl_unconst_ro_trap_dangling_p2i_and_vaarg_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Builtins & Atomics UB (ctz(0), clz(0), mul_overflow to RO/NULL, atomic to RO/NULL/unaligned)
+  let builtins_and_atomics_ub :=
+    let (bro, m1) := Mem.empty.alloc 8 4 .ro .global 0x2000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let (brw, m2) := m1.alloc 8 4 .rw .stack 0x3000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let rCtz0 := execExt pol "__builtin_ctz" [.int .u32 0] m2 os0
+    let rClz0 := execExt pol "__builtin_clz" [.int .u32 0] m2 os0
+    let rCtzl0 := execExt pol "__builtin_ctzl" [.int .u64 0] m2 os0
+    let rMulRo := execExt pol "__builtin_mul_overflow" [.int .i32 2, .int .i32 3, .ptr bro 0 ⟨0, 8, by decide⟩] m2 os0
+    let rAtRo := execExt pol "__c11_atomic_fetch_add" [.ptr bro 0 ⟨0, 8, by decide⟩, .int .u32 1, .int .i32 0] m2 os0
+    let rAtUnal := execExt pol "__c11_atomic_load" [.ptr brw 1 ⟨0, 8, by decide⟩, .int .i32 0] m2 os0
+    let ok := [rCtz0, rClz0, rCtzl0, rMulRo, rAtRo, rAtUnal].all fun r => match r with | .error _ => true | .ok _ => false
+    { name := "OpenSSL_Curl_builtins_and_atomics_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Harvested from fix/c99-static-object-linkage: multi-TU static globals do not collide
+  let hist_static_linkage_isolation :=
+    let tu1 : TranslationUnit := {
+      tuId := "a.c", cFile := "a.c"
+      globals := [{ sym := ⟨some "a.c", "g"⟩, ty := .int .i32, isConst := false, init? := some (.expr (.intLit .i32 10)) }]
+      fns := [{
+        sym := ⟨none, "get_a"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"r", .int .i32, false⟩]
+        body := .seq (.load "r" (.addrOfGlobal ⟨some "a.c", "g"⟩ (.int .i32)) (.int .i32)) (.returnStmt (some (.var "r" (.int .i32))))
+      }]
+    }
+    let tu2 : TranslationUnit := {
+      tuId := "b.c", cFile := "b.c"
+      globals := [{ sym := ⟨some "b.c", "g"⟩, ty := .int .i32, isConst := false, init? := some (.expr (.intLit .i32 27)) }]
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
+        locals := [⟨"a", .int .i32, false⟩, ⟨"b", .int .i32, false⟩]
+        body := .seq (.call (some "a") (.addrOfFn ⟨none, "get_a"⟩ (.int .i32) [] false) [])
+          (.seq (.load "b" (.addrOfGlobal ⟨some "b.c", "g"⟩ (.int .i32)) (.int .i32))
+            (.returnStmt (some (.binary .add (.var "a" (.int .i32)) (.var "b" (.int .i32)) (.int .i32)))))
+      }]
+    }
+    let res := runProgram 500 (linkTUs [tu1, tu2]).1 pol ⟨none, "main"⟩ []
+    { name := "Hist_multi_tu_static_global_isolation", passed := res == .ok (.int .i32 (BitVec.ofInt 32 37)),
+      detail := s!"res = {repr res}" }
   let execChecks := diffTestCases.map fun tc =>
     let (prog, _) := linkTUs [tc.tu]
     let res := runProgram 2000 prog pol ⟨none, "main"⟩ []
@@ -1199,6 +1512,11 @@ def runLitmusSuite : List LitmusCase :=
    bitfield_ub, scope_reentry_uninit_ub, sig_ign_wrong_ty, heap_uninit_read_ub,
    free_stack_ptr_ub, const_global_write_ub, c2y_memcpy_policy, ptr_diff_cross_block_ub,
    ptr_eq_dangling_ub, strlen_nonul_ub, strncmp_bounds, strftime_oob_zero,
-   open_read_close_lifecycle, rodata_store_exec_ub] ++ execChecks
+   open_read_close_lifecycle, rodata_store_exec_ub,
+   emitc_str_and_unary_boundaries, hist_printf_pct_n_full,
+   hist_memcmp_subobj_and_uninit, hist_snprintf_subobj_and_pct_n,
+   hist_open_path_subobj_ub, hist_bitfield_crossbyte_and_const_ub,
+   hist_float_bool_storage, unconst_ro_dangling_and_vaarg_ub,
+   builtins_and_atomics_ub, hist_static_linkage_isolation] ++ execChecks
 
 end Semantics.Exec

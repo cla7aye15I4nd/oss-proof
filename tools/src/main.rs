@@ -2,7 +2,6 @@
 //!
 //! Zero external crates (`[dependencies]` empty).
 
-mod binary_equal;
 mod c2lean;
 #[allow(dead_code)]
 mod common;
@@ -21,7 +20,6 @@ Usage: oss-proof <SUBCOMMAND> [OPTIONS]
 
 Subcommands:
   c2lean        Mechanical Clang AST to Lean 4 Core-IR / C DSL translator
-  binary-equal  Verify Lean Core.EmitC output compiles byte-for-byte equal to upstream .o
 
 Options:
   -h, --help     Show this help message
@@ -40,7 +38,6 @@ fn dispatch(args: &[String]) -> ExitCode {
     }
     match args[0].as_str() {
         "c2lean" => c2lean::run_from_args(&args[1..]),
-        "binary-equal" => binary_equal::run_from_args(&args[1..]),
         other => {
             eprintln!("error: unknown subcommand `{other}` (try `oss-proof --help`)");
             ExitCode::from(2)
@@ -67,7 +64,6 @@ mod cli_tests {
         assert_eq!(dispatch(&s(&["--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["--version"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["c2lean", "--help"])), ExitCode::SUCCESS);
-        assert_eq!(dispatch(&s(&["binary-equal", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["unknown-subcmd"])), ExitCode::from(2));
     }
 }

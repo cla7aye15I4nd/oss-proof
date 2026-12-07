@@ -59,6 +59,7 @@ partial def emitType : CTy → String
   | .bool => "_Bool"
   | .int k => emitIntKind k
   | .flt k => emitFloatKind k
+  | .ptr (.structTy "__va_list_tag") => "__builtin_va_list"
   | .ptr t => s!"{emitType t} *"
   | .fnPtr r ps v =>
     let pStr := if ps.isEmpty then "void" else String.intercalate ", " (ps.map emitType)
@@ -82,22 +83,47 @@ def emitBinOp : BinOp → String
 def escapeByte (b : UInt8) : String :=
   if b == 92 then "\\\\"
   else if b == 34 then "\\\""
+  else if b == 63 then "\\077"
   else if b == 10 then "\\n"
   else if b == 13 then "\\r"
   else if b == 9 then "\\t"
   else if 32 ≤ b.toNat ∧ b.toNat < 127 then String.singleton (Char.ofNat b.toNat)
   else
-    let hi := b.toNat / 16
-    let lo := b.toNat % 16
-    let hex (d : Nat) : Char := Char.ofNat (if d < 10 then 48 + d else 87 + d)
-    s!"\\x{hex hi}{hex lo}"
+    let n := b.toNat
+    let d (x : Nat) : Char := Char.ofNat (48 + x)
+    s!"\\{d (n / 64)}{d ((n / 8) % 8)}{d (n % 8)}"
+
+def hexDigits (n : Nat) (val : Nat) : String :=
+  let hex (d : Nat) : Char := Char.ofNat (if d < 10 then 48 + d else 87 + d)
+  String.ofList ((List.range n).map fun i => hex ((val >>> (4 * (n - 1 - i))) &&& 0xF))
+
+def emitFloatLit (k : FloatKind) (bits : UInt64) : String :=
+  match k with
+  | .f64 =>
+    let b := bits.toNat
+    let pfx := if (b >>> 63) &&& 1 == 1 then "-" else ""
+    let exp := (b >>> 52) &&& 0x7FF
+    let frac := b &&& 0xFFFFFFFFFFFFF
+    if exp == 0x7FF then if frac == 0 then s!"({pfx}__builtin_inf())" else "(__builtin_nan(\"\"))"
+    else if exp == 0 && frac == 0 then s!"({pfx}0.0)"
+    else if exp == 0 then s!"({pfx}0x0.{hexDigits 13 frac}p-1022)"
+    else s!"({pfx}0x1.{hexDigits 13 frac}p{(exp : Int) - 1023})"
+  | .f32 =>
+    let b := bits.toNat &&& 0xFFFFFFFF
+    let pfx := if (b >>> 31) &&& 1 == 1 then "-" else ""
+    let exp := (b >>> 23) &&& 0xFF
+    let frac := b &&& 0x7FFFFF
+    if exp == 0xFF then if frac == 0 then s!"({pfx}__builtin_inff())" else "(__builtin_nanf(\"\"))"
+    else if exp == 0 && frac == 0 then s!"({pfx}0.0f)"
+    else if exp == 0 then s!"({pfx}0x0.{hexDigits 6 (frac <<< 1)}p-126f)"
+    else s!"({pfx}0x1.{hexDigits 6 (frac <<< 1)}p{(exp : Int) - 127}f)"
 
 partial def emitExpr : Expr → String
   | .intLit .u64 v => s!"({v}ULL)"
   | .intLit .i64 v => s!"({v}LL)"
   | .intLit .u32 v => s!"({v}U)"
   | .intLit _ v => s!"({v})"
-  | .fltLit _ bits => s!"((double){bits.toNat})"
+  | .fltLit k bits => emitFloatLit k bits
   | .nullPtr t => s!"(({emitType (.ptr t)})0)"
   | .var name _ => name
   | .addrOfLocal name (.array _ _) => s!"(&({name}[0]))"
@@ -111,9 +137,11 @@ partial def emitExpr : Expr → String
   | .ptrDiff l r _ => s!"(({emitExpr l}) - ({emitExpr r}))"
   | .fieldAddr b _ f => s!"(&(({emitExpr b})->{f}))"
   | .cast t a => s!"(({emitType t})({emitExpr a}))"
+  | .vaArg ap t => s!"__builtin_va_arg({emitExpr ap}, {emitType t})"
 
 partial def emitDecl (ty : CTy) (name : String) : String :=
   match ty with
+  | .array (.structTy "__va_list_tag") 1 => s!"__builtin_va_list {name}"
   | .array elem n => emitDecl elem s!"{name}[{n}]"
   | .fnPtr r ps v =>
     let pStr := if ps.isEmpty then "void" else String.intercalate ", " (ps.map emitType)
@@ -130,6 +158,8 @@ partial def emitStmt (indent : String) : Stmt → String
   | .setLocal name rhs => s!"{indent}{name} = {emitExpr rhs};"
   | .load dst addr _ => s!"{indent}{dst} = *({emitExpr addr});"
   | .store addr _ val => s!"{indent}*({emitExpr addr}) = {emitExpr val};"
+  | .loadBitfield dst base _ f => s!"{indent}{dst} = ({emitExpr base})->{f};"
+  | .storeBitfield base _ f val => s!"{indent}({emitExpr base})->{f} = {emitExpr val};"
   | .call none (.addrOfFn sym _ _ _) args =>
     s!"{indent}{sym.name}({String.intercalate ", " (args.map emitExpr)});"
   | .call none callee args =>
@@ -142,6 +172,19 @@ partial def emitStmt (indent : String) : Stmt → String
     s!"{indent}if ({emitExpr c}) \{\n{emitStmt (indent ++ "  ") t}\n{indent}}"
   | .ifElse c t e =>
     s!"{indent}if ({emitExpr c}) \{\n{emitStmt (indent ++ "  ") t}\n{indent}} else \{\n{emitStmt (indent ++ "  ") e}\n{indent}}"
+  | .switchStmt c cs =>
+    let rec emitCases : Stmt → String
+      | .switchCase k? b next =>
+        let hdr := match k? with | some k => s!"{indent}case {k}:" | none => s!"{indent}default:"
+        let cur := match b with | .skip => hdr | _ => s!"{hdr}\n{emitStmt (indent ++ "  ") b}"
+        let rest := emitCases next
+        if rest.isEmpty then cur else s!"{cur}\n{rest}"
+      | .skip => ""
+      | other => emitStmt (indent ++ "  ") other
+    s!"{indent}switch ({emitExpr c}) \{\n{emitCases cs}\n{indent}}"
+  | .switchCase k? b next =>
+    let hdr := match k? with | some k => s!"{indent}case {k}:" | none => s!"{indent}default:"
+    s!"{hdr}\n{emitStmt (indent ++ "  ") b}\n{emitStmt indent next}"
   | .whileLoop c b =>
     s!"{indent}while ({emitExpr c}) \{\n{emitStmt (indent ++ "  ") b}\n{indent}}"
   | .breakStmt => s!"{indent}break;"
@@ -151,10 +194,26 @@ partial def emitStmt (indent : String) : Stmt → String
   | .returnStmt none => s!"{indent}return;"
   | .returnStmt (some e) => s!"{indent}return {emitExpr e};"
 
+def globalInitToList : GlobalInit → List GlobalInit
+  | .nil => [] | .cons h t => h :: globalInitToList t | x => [x]
+
+partial def emitGlobalInit : GlobalInit → String
+  | .zero | .nil => "{0}"
+  | .expr e => emitExpr e
+  | .cons h t => "{" ++ String.intercalate ", " ((h :: globalInitToList t).map emitGlobalInit) ++ "}"
+  | .unionField f v => s!"\{ .{f} = {emitGlobalInit v} }"
+
 def emitGlobal (g : GlobalDef) : String :=
   let link := if g.sym.tu?.isSome then "static " else ""
-  let qual := if g.isConst then "const " else ""
-  s!"{link}{qual}{emitDecl g.ty g.sym.name};"
+  let qual := if g.isConst && !g.ty.isConst then "const " else ""
+  let initStr := match g.init? with
+    | none => ""
+    | some (.zero) =>
+      match g.ty.unqual with
+      | .array _ _ | .structTy _ | .unionTy _ => " = {0}"
+      | _ => " = 0"
+    | some gi => s!" = {emitGlobalInit gi}"
+  s!"{link}{qual}{emitDecl g.ty g.sym.name}{initStr};"
 
 def emitFn (f : FnDef) : String :=
   let link := if f.sym.tu?.isSome then "static " else ""
@@ -167,14 +226,17 @@ def emitFn (f : FnDef) : String :=
   s!"{link}{emitType f.retTy} {f.sym.name}({params}) \{\n{locals}{emitStmt "  " f.body}\n}"
 
 def emitLayoutAsserts (tu : TranslationUnit) : String :=
+  let hasAnon (s : String) : Bool := (s.splitOn "__anon_").length > 1
   let recAsserts := tu.tags.flatMap fun r =>
-    let kw := if r.isUnion then "union" else "struct"
-    let szA := s!"_Static_assert(sizeof({kw} {r.tag}) == {r.size}, \"size mismatch: {r.tag}\");"
-    let alA := s!"_Static_assert(_Alignof({kw} {r.tag}) == {r.align}, \"align mismatch: {r.tag}\");"
-    let fAs := r.fields.filterMap fun f =>
-      if f.bitOffset?.isSome then none
-      else some s!"_Static_assert(__builtin_offsetof({kw} {r.tag}, {f.name}) == {f.offset}, \"offset mismatch: {r.tag}.{f.name}\");"
-    szA :: alA :: fAs
+    if hasAnon r.tag then []
+    else
+      let kw := if r.isUnion then "union" else "struct"
+      let szA := s!"_Static_assert(sizeof({kw} {r.tag}) == {r.size}, \"size mismatch: {r.tag}\");"
+      let alA := s!"_Static_assert(_Alignof({kw} {r.tag}) == {r.align}, \"align mismatch: {r.tag}\");"
+      let fAs := r.fields.filterMap fun f =>
+        if f.bitOffset?.isSome || hasAnon f.name then none
+        else some s!"_Static_assert(__builtin_offsetof({kw} {r.tag}, {f.name}) == {f.offset}, \"offset mismatch: {r.tag}.{f.name}\");"
+      szA :: alA :: fAs
   let cAsserts := tu.constAsserts.map fun (expr, val) =>
     s!"_Static_assert((long long)({expr}) == {val}LL, \"const mismatch: {expr}\");"
   String.intercalate "\n" (recAsserts ++ cAsserts)

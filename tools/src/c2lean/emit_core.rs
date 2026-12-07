@@ -6,7 +6,7 @@
 //! - Exact LP64 record layouts extracted via `clang -Xclang -fdump-record-layouts`
 //!   (causing `Core.EmitC` to emit `_Static_assert` checks for `sizeof`, `_Alignof`, `offsetof`)
 //! - Side-effecting loop conditions lowered to `while (1) { <cond>; if (!__t) break; body }`
-//!   (empirically verified 100% byte-for-byte ELF `.o` equal under Clang `-O3`)
+//!   (validated end-to-end against Clang ASan/UBSan and `-O2` via `make diff-test`)
 //! - Short-circuit `&&` / `||`, ternary `?:`, compound assignments, `++`/`--`,
 //!   `for` / `do-while` / `switch`, and nested calls lowered cleanly to `Core.Stmt`.
 
@@ -116,6 +116,7 @@ pub struct RecordLayout {
 #[derive(Debug, Clone)]
 enum Expr {
     IntLit(&'static str, i128),
+    FltLit(&'static str, u64),
     NullPtr(CTy),
     Var(String, CTy),
     AddrOfLocal(String, CTy),
@@ -134,12 +135,16 @@ enum Expr {
     PtrDiff(Box<Expr>, Box<Expr>, CTy),
     FieldAddr(Box<Expr>, String, String),
     Cast(CTy, Box<Expr>),
+    VaArg(Box<Expr>, CTy),
 }
 
 impl Expr {
     fn to_lean(&self) -> String {
         match self {
             Expr::IntLit(k, v) => format!("(Core.Expr.intLit Core.IntKind.{k} ({v} : Int))"),
+            Expr::FltLit(k, bits) => {
+                format!("(Core.Expr.fltLit Core.FloatKind.{k} ({bits} : UInt64))")
+            }
             Expr::NullPtr(t) => format!("(Core.Expr.nullPtr {})", t.to_lean()),
             Expr::Var(n, t) => format!("(Core.Expr.var {} {})", lean_str(n), t.to_lean()),
             Expr::AddrOfLocal(n, t) => {
@@ -200,6 +205,7 @@ impl Expr {
                 lean_str(fld)
             ),
             Expr::Cast(t, a) => format!("(Core.Expr.cast {} {})", t.to_lean(), a.to_lean()),
+            Expr::VaArg(ap, t) => format!("(Core.Expr.vaArg {} {})", ap.to_lean(), t.to_lean()),
         }
     }
 }
@@ -212,14 +218,41 @@ enum Stmt {
     SetLocal(String, Expr),
     Load(String, Expr, CTy),
     Store(Expr, CTy, Expr),
+    LoadBitfield(String, Expr, String, String),
+    StoreBitfield(Expr, String, String, Expr),
     Call(Option<String>, Expr, Vec<Expr>),
     IfElse(Expr, Box<Stmt>, Box<Stmt>),
+    SwitchStmt(Expr, Box<Stmt>),
+    SwitchCase(Option<i128>, Box<Stmt>, Box<Stmt>),
     WhileLoop(Expr, Box<Stmt>),
     Break,
     Continue,
     Goto(String),
     Label(String, Box<Stmt>),
     Return(Option<Expr>),
+}
+
+impl Drop for Stmt {
+    fn drop(&mut self) {
+        let mut stack: Vec<Stmt> = Vec::new();
+        let take_children = |s: &mut Stmt, stack: &mut Vec<Stmt>| match s {
+            Stmt::Seq(a, b) | Stmt::IfElse(_, a, b) | Stmt::SwitchCase(_, a, b) => {
+                stack.push(std::mem::replace(a.as_mut(), Stmt::Skip));
+                stack.push(std::mem::replace(b.as_mut(), Stmt::Skip));
+            }
+            Stmt::Scope(_, b)
+            | Stmt::SwitchStmt(_, b)
+            | Stmt::WhileLoop(_, b)
+            | Stmt::Label(_, b) => {
+                stack.push(std::mem::replace(b.as_mut(), Stmt::Skip));
+            }
+            _ => {}
+        };
+        take_children(self, &mut stack);
+        while let Some(mut cur) = stack.pop() {
+            take_children(&mut cur, &mut stack);
+        }
+    }
 }
 
 impl Stmt {
@@ -236,74 +269,130 @@ impl Stmt {
     }
 
     fn to_lean(&self, indent: usize) -> String {
-        let pad = " ".repeat(indent);
-        match self {
-            Stmt::Skip => "Core.Stmt.skip".to_string(),
-            Stmt::Seq(s1, s2) => format!(
-                "(Core.Stmt.seq\n{pad}  {}\n{pad}  {})",
-                s1.to_lean(indent + 2),
-                s2.to_lean(indent + 2)
-            ),
-            Stmt::Scope(decls, body) => {
-                let ds: Vec<String> = decls
-                    .iter()
-                    .map(|l| {
-                        format!(
-                            "{{ name := {}, ty := {}, isAddressTaken := {} }}",
-                            lean_str(&l.name),
-                            l.ty.to_lean(),
-                            if l.is_address_taken { "true" } else { "false" }
-                        )
-                    })
-                    .collect();
-                format!(
-                    "(Core.Stmt.scope [{}]\n{pad}  {})",
-                    ds.join(", "),
-                    body.to_lean(indent + 2)
-                )
-            }
-            Stmt::SetLocal(n, e) => format!("(Core.Stmt.setLocal {} {})", lean_str(n), e.to_lean()),
-            Stmt::Load(d, a, t) => {
-                format!(
-                    "(Core.Stmt.load {} {} {})",
-                    lean_str(d),
-                    a.to_lean(),
-                    t.to_lean()
-                )
-            }
-            Stmt::Store(a, t, v) => {
-                format!("(Core.Stmt.store {} {} {})", a.to_lean(), t.to_lean(), v.to_lean())
-            }
-            Stmt::Call(dst, cal, args) => {
-                let d = match dst {
-                    None => "none".to_string(),
-                    Some(s) => format!("(some {})", lean_str(s)),
-                };
-                let a: Vec<String> = args.iter().map(|e| e.to_lean()).collect();
-                format!("(Core.Stmt.call {d} {} [{}])", cal.to_lean(), a.join(", "))
-            }
-            Stmt::IfElse(c, t, e) => format!(
-                "(Core.Stmt.ifElse {}\n{pad}  {}\n{pad}  {})",
-                c.to_lean(),
-                t.to_lean(indent + 2),
-                e.to_lean(indent + 2)
-            ),
-            Stmt::WhileLoop(c, b) => format!(
-                "(Core.Stmt.whileLoop {}\n{pad}  {})",
-                c.to_lean(),
-                b.to_lean(indent + 2)
-            ),
-            Stmt::Break => "Core.Stmt.breakStmt".to_string(),
-            Stmt::Continue => "Core.Stmt.continueStmt".to_string(),
-            Stmt::Goto(l) => format!("(Core.Stmt.gotoStmt {})", lean_str(l)),
-            Stmt::Label(l, b) => format!(
-                "(Core.Stmt.labelStmt {} {})",
-                lean_str(l),
-                b.to_lean(indent + 2)
-            ),
-            Stmt::Return(None) => "(Core.Stmt.returnStmt none)".to_string(),
-            Stmt::Return(Some(e)) => format!("(Core.Stmt.returnStmt (some {}))", e.to_lean()),
+        enum Task<'a> {
+            Lit(&'static str),
+            Owned(String),
+            Node(&'a Stmt, usize),
         }
+        let mut out = String::new();
+        let mut stack: Vec<Task<'_>> = vec![Task::Node(self, indent)];
+        while let Some(task) = stack.pop() {
+            match task {
+                Task::Lit(s) => out.push_str(s),
+                Task::Owned(s) => out.push_str(&s),
+                Task::Node(stmt, ind) => {
+                    let pad = " ".repeat(ind);
+                    match stmt {
+                        Stmt::Skip => out.push_str("Core.Stmt.skip"),
+                        Stmt::Seq(s1, s2) => {
+                            out.push_str("(Core.Stmt.seq\n");
+                            out.push_str(&pad);
+                            out.push_str("  ");
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(s2, ind + 2));
+                            stack.push(Task::Owned(format!("\n{pad}  ")));
+                            stack.push(Task::Node(s1, ind + 2));
+                        }
+                        Stmt::Scope(decls, body) => {
+                            let ds: Vec<String> = decls
+                                .iter()
+                                .map(|l| {
+                                    format!(
+                                        "{{ name := {}, ty := {}, isAddressTaken := {} }}",
+                                        lean_str(&l.name),
+                                        l.ty.to_lean(),
+                                        if l.is_address_taken { "true" } else { "false" }
+                                    )
+                                })
+                                .collect();
+                            let _ = write!(out, "(Core.Stmt.scope [{}]\n{pad}  ", ds.join(", "));
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(body, ind + 2));
+                        }
+                        Stmt::SetLocal(n, e) => {
+                            let _ = write!(out, "(Core.Stmt.setLocal {} {})", lean_str(n), e.to_lean());
+                        }
+                        Stmt::Load(d, a, t) => {
+                            let _ = write!(out, "(Core.Stmt.load {} {} {})", lean_str(d), a.to_lean(), t.to_lean());
+                        }
+                        Stmt::Store(a, t, v) => {
+                            let _ = write!(out, "(Core.Stmt.store {} {} {})", a.to_lean(), t.to_lean(), v.to_lean());
+                        }
+                        Stmt::LoadBitfield(d, b, tag, fld) => {
+                            let _ = write!(
+                                out,
+                                "(Core.Stmt.loadBitfield {} {} {} {})",
+                                lean_str(d),
+                                b.to_lean(),
+                                lean_str(tag),
+                                lean_str(fld)
+                            );
+                        }
+                        Stmt::StoreBitfield(b, tag, fld, v) => {
+                            let _ = write!(
+                                out,
+                                "(Core.Stmt.storeBitfield {} {} {} {})",
+                                b.to_lean(),
+                                lean_str(tag),
+                                lean_str(fld),
+                                v.to_lean()
+                            );
+                        }
+                        Stmt::Call(dst, cal, args) => {
+                            let d = match dst {
+                                None => "none".to_string(),
+                                Some(s) => format!("(some {})", lean_str(s)),
+                            };
+                            let a: Vec<String> = args.iter().map(|e| e.to_lean()).collect();
+                            let _ = write!(out, "(Core.Stmt.call {d} {} [{}])", cal.to_lean(), a.join(", "));
+                        }
+                        Stmt::IfElse(c, t, e) => {
+                            let _ = write!(out, "(Core.Stmt.ifElse {}\n{pad}  ", c.to_lean());
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(e, ind + 2));
+                            stack.push(Task::Owned(format!("\n{pad}  ")));
+                            stack.push(Task::Node(t, ind + 2));
+                        }
+                        Stmt::SwitchStmt(c, cs) => {
+                            let _ = write!(out, "(Core.Stmt.switchStmt {}\n{pad}  ", c.to_lean());
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(cs, ind + 2));
+                        }
+                        Stmt::SwitchCase(k, b, next) => {
+                            let ks = match k {
+                                Some(v) => format!("(some ({v} : Int))"),
+                                None => "none".to_string(),
+                            };
+                            let _ = write!(out, "(Core.Stmt.switchCase {ks}\n{pad}  ");
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(next, ind + 2));
+                            stack.push(Task::Owned(format!("\n{pad}  ")));
+                            stack.push(Task::Node(b, ind + 2));
+                        }
+                        Stmt::WhileLoop(c, b) => {
+                            let _ = write!(out, "(Core.Stmt.whileLoop {}\n{pad}  ", c.to_lean());
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(b, ind + 2));
+                        }
+                        Stmt::Break => out.push_str("Core.Stmt.breakStmt"),
+                        Stmt::Continue => out.push_str("Core.Stmt.continueStmt"),
+                        Stmt::Goto(l) => {
+                            let _ = write!(out, "(Core.Stmt.gotoStmt {})", lean_str(l));
+                        }
+                        Stmt::Label(l, b) => {
+                            let _ = write!(out, "(Core.Stmt.labelStmt {} ", lean_str(l));
+                            stack.push(Task::Lit(")"));
+                            stack.push(Task::Node(b, ind + 2));
+                        }
+                        Stmt::Return(None) => out.push_str("(Core.Stmt.returnStmt none)"),
+                        Stmt::Return(Some(e)) => {
+                            let _ = write!(out, "(Core.Stmt.returnStmt (some {}))", e.to_lean());
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 }
 
@@ -326,11 +415,39 @@ struct FnDef {
 }
 
 #[derive(Debug, Clone)]
+enum GlobalInit {
+    Zero,
+    Expr(Expr),
+    List(Vec<GlobalInit>),
+    UnionField(String, Box<GlobalInit>),
+}
+
+impl GlobalInit {
+    fn to_lean(&self) -> String {
+        match self {
+            GlobalInit::Zero => "Core.GlobalInit.zero".to_string(),
+            GlobalInit::Expr(e) => format!("(Core.GlobalInit.expr {})", e.to_lean()),
+            GlobalInit::List(es) => {
+                let mut acc = "Core.GlobalInit.nil".to_string();
+                for e in es.iter().rev() {
+                    acc = format!("(Core.GlobalInit.cons {} {acc})", e.to_lean());
+                }
+                acc
+            }
+            GlobalInit::UnionField(f, v) => {
+                format!("(Core.GlobalInit.unionField {} {})", lean_str(f), v.to_lean())
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 struct GlobalDef {
     is_static: bool,
     name: String,
     ty: CTy,
     is_const: bool,
+    init: Option<GlobalInit>,
 }
 
 #[derive(Debug, Clone)]
@@ -426,6 +543,41 @@ pub fn extract_record_layouts(
     parse_record_layouts(&text)
 }
 
+/// Sanitize Clang anonymous/unnamed record tags into deterministic Lean-safe identifiers.
+/// Example: `SingleRequest::(unnamed at build/upstream/curl/lib/request.h:105:3)` -> `SingleRequest__anon_105_3`.
+pub fn sanitize_record_tag(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if !trimmed.contains('(') && !trimmed.contains(':') && !trimmed.contains(' ') {
+        return trimmed.to_string();
+    }
+    let prefix = if let Some((p, _)) = trimmed.split_once("::(") {
+        p.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect::<String>()
+    } else {
+        String::new()
+    };
+    // Extract trailing `:LINE:COL)` numbers
+    let inside = trimmed
+        .rsplit_once('(')
+        .map(|(_, r)| r.trim_end_matches(')'))
+        .unwrap_or(trimmed);
+    let mut parts = inside.rsplit(':');
+    let col = parts.next().and_then(|s| s.trim().parse::<usize>().ok());
+    let line = parts.next().and_then(|s| s.trim().parse::<usize>().ok());
+    match (prefix.is_empty(), line, col) {
+        (false, Some(l), Some(c)) => format!("{prefix}__anon_{l}_{c}"),
+        (true, Some(l), Some(c)) => format!("__anon_{l}_{c}"),
+        _ => {
+            let clean: String = trimmed
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+                .collect();
+            format!("__anon_{clean}")
+        }
+    }
+}
+
 pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
     let mut map = HashMap::new();
     let lines: Vec<&str> = dump.lines().collect();
@@ -444,22 +596,21 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
             continue;
         };
         let hdr_trim = rhs.trim();
-        let (is_union, tag) = if let Some(t) = hdr_trim.strip_prefix("struct ") {
-            (false, t.trim().to_string())
+        let (is_union, raw_tag) = if let Some(t) = hdr_trim.strip_prefix("struct ") {
+            (false, t.trim())
         } else if let Some(t) = hdr_trim.strip_prefix("union ") {
-            (true, t.trim().to_string())
+            (true, t.trim())
+        } else if !hdr_trim.is_empty() && !hdr_trim.contains(' ') && !hdr_trim.starts_with('[') {
+            (false, hdr_trim)
         } else {
             i += 1;
             continue;
         };
-        // Skip unnamed / nested anonymous records
-        if tag.contains('(') || tag.contains(':') || tag.contains(' ') {
-            i += 1;
-            continue;
-        }
+        let tag = sanitize_record_tag(raw_tag);
         let mut fields = Vec::new();
         let mut size = 0usize;
         let mut align = 1usize;
+        let mut anon_indents: Vec<usize> = Vec::new();
         i += 1;
         while i < lines.len() && !lines[i].trim().is_empty() && !lines[i].starts_with("*** ") {
             let line = lines[i];
@@ -475,41 +626,59 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
                     if let Some(a) = rhs_trim.split("align=").nth(1) {
                         align = a.trim_end_matches(']').trim().parse().unwrap_or(1);
                     }
-                } else if rhs.starts_with("   ") && !rhs.starts_with("     ") {
-                    // Direct top-level field (exactly 2 spaces after "| ")
-                    let lhs_trim = lhs.trim();
-                    let (off_str, bit_offset) = if let Some((o, bits)) = lhs_trim.split_once(':') {
-                        let bits = bits.trim();
-                        let bo = if let Some((s, e)) = bits.split_once('-') {
-                            let (Ok(start), Ok(end)) = (s.trim().parse::<usize>(), e.trim().parse::<usize>()) else {
-                                i += 1;
-                                continue;
-                            };
-                            if end < start {
-                                i += 1;
-                                continue;
-                            }
-                            Some((start, end - start + 1))
+                } else {
+                    let indent = rhs.len() - rhs.trim_start_matches(' ').len();
+                    while anon_indents.last().is_some_and(|&p| indent <= p) {
+                        anon_indents.pop();
+                    }
+                    let is_visible = indent == 3
+                        || anon_indents.last().is_some_and(|&p| indent == p + 2);
+                    if is_visible {
+                        let is_anon = rhs_trim.ends_with(')')
+                            && (rhs_trim.contains("(unnamed at ")
+                                || rhs_trim.contains("(anonymous at "));
+                        if is_anon {
+                            anon_indents.push(indent);
                         } else {
-                            let Ok(start) = bits.parse::<usize>() else {
-                                i += 1;
-                                continue;
+                            let lhs_trim = lhs.trim();
+                            let (off_str, bit_offset) = if let Some((o, bits)) = lhs_trim.split_once(':') {
+                                let bits = bits.trim();
+                                let bo = if let Some((s, e)) = bits.split_once('-') {
+                                    let (Ok(start), Ok(end)) = (s.trim().parse::<usize>(), e.trim().parse::<usize>()) else {
+                                        i += 1;
+                                        continue;
+                                    };
+                                    if end < start {
+                                        i += 1;
+                                        continue;
+                                    }
+                                    Some((start, end - start + 1))
+                                } else {
+                                    let Ok(start) = bits.parse::<usize>() else {
+                                        i += 1;
+                                        continue;
+                                    };
+                                    Some((start, 1))
+                                };
+                                (o.trim(), bo)
+                            } else {
+                                (lhs_trim, None)
                             };
-                            Some((start, 1))
-                        };
-                        (o.trim(), bo)
-                    } else {
-                        (lhs_trim, None)
-                    };
-                    if let Ok(offset) = off_str.parse::<usize>() {
-                        if let Some((ty_str, fname)) = split_field_decl(rhs_trim) {
-                            if !fname.is_empty() && !fname.contains('(') {
-                                fields.push(RecordField {
-                                    name: fname,
-                                    offset,
-                                    raw_ty: ty_str,
-                                    bit_offset,
-                                });
+                            if let Ok(offset) = off_str.parse::<usize>() {
+                                if let Some((ty_str, fname)) = split_field_decl(rhs_trim) {
+                                    if !fname.is_empty()
+                                        && !fname.contains('(')
+                                        && !fname.contains(')')
+                                        && !fname.contains(':')
+                                    {
+                                        fields.push(RecordField {
+                                            name: fname,
+                                            offset,
+                                            raw_ty: ty_str,
+                                            bit_offset,
+                                        });
+                                    }
+                                }
                             }
                         }
                     }
@@ -534,15 +703,25 @@ pub fn parse_record_layouts(dump: &str) -> HashMap<String, RecordLayout> {
 }
 
 fn split_field_decl(s: &str) -> Option<(String, String)> {
-    // Handles `struct curl_slist * first`, `char data[16]`, `unsigned short ws_col`
+    // Handles `struct curl_slist * first`, `char data[16]`, `unsigned short ws_col`,
+    // `int (*fn)(int)`, and Clang's layout dump format `int (*)(int) fn`.
     let s = s.trim();
-    if s.contains("(*") {
-        // Function pointer field: extract identifier inside `(*name)`
-        let start = s.find("(*")? + 2;
+    if let Some(pidx) = s.find("(*") {
+        let start = pidx + 2;
         let end = s[start..].find(')')? + start;
-        let name = s[start..end].trim().to_string();
-        let ty = format!("{}(*){}", &s[..start - 2], &s[end + 1..]);
-        return Some((ty, name));
+        let inside = s[start..end].trim();
+        if !inside.is_empty() && inside != "const" {
+            let name = inside.to_string();
+            let ty = format!("{}(*){}", &s[..pidx], &s[end + 1..]);
+            return Some((ty, name));
+        }
+        // Clang record layout prints `int (*)(int) fn` with field name after trailing space
+        let last_space = s.rfind(' ')?;
+        let left = s[..last_space].trim();
+        let right = s[last_space + 1..].trim();
+        if !right.is_empty() && !right.contains(')') {
+            return Some((left.to_string(), right.to_string()));
+        }
     }
     let last_space = s.rfind(' ')?;
     let (left, right) = (&s[..last_space], &s[last_space + 1..]);
@@ -600,27 +779,51 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
     let stripped = strip_c_qualifiers(raw);
     let s = stripped.as_str();
 
-    // Function pointer `RET (*)(PARAMS)`
-    if let Some(idx) = s.find("(*)") {
-        let ret_str = s[..idx].trim();
-        let rest = s[idx + 3..].trim();
-        if rest.starts_with('(') && rest.ends_with(')') {
-            let inner = &rest[1..rest.len() - 1];
-            let (params, variadic) = parse_param_list(inner, typedefs);
-            return CTy::FnPtr {
-                ret: Box::new(parse_ctype_with(ret_str, typedefs)),
-                params,
-                variadic,
-            };
+    // `_Atomic(T)` wrapper
+    if let Some(rest) = s.strip_prefix("_Atomic(") {
+        if let Some(inner) = rest.strip_suffix(')') {
+            if find_top_open_paren(s) == Some(7) {
+                return parse_ctype_with(inner, typedefs);
+            }
+        }
+    }
+    if let Some(rest) = s.strip_prefix("_Atomic ") {
+        return parse_ctype_with(rest, typedefs);
+    }
+
+    // Function pointer `RET (*)(PARAMS)` / `RET (*const)(PARAMS)` or pointer to array `ELEM (*)[N]...`
+    if let Some(idx) = s.find("(*") {
+        if let Some(rel_end) = s[idx + 2..].find(')') {
+            let mid = s[idx + 2..idx + 2 + rel_end].trim();
+            if mid.is_empty() || mid == "const" {
+                let is_const = mid == "const";
+                let ret_str = s[..idx].trim();
+                let rest = s[idx + 2 + rel_end + 1..].trim();
+                if rest.starts_with('(') && rest.ends_with(')') {
+                    let inner = &rest[1..rest.len() - 1];
+                    let (params, variadic) = parse_param_list(inner, typedefs);
+                    let fp = CTy::FnPtr {
+                        ret: Box::new(parse_ctype_with(ret_str, typedefs)),
+                        params,
+                        variadic,
+                    };
+                    return if is_const { CTy::Const(Box::new(fp)) } else { fp };
+                } else if rest.starts_with('[') && rest.ends_with(']') {
+                    let arr = parse_ctype_with(&format!("{ret_str} {rest}"), typedefs);
+                    let p = CTy::Ptr(Box::new(arr));
+                    return if is_const { CTy::Const(Box::new(p)) } else { p };
+                }
+            }
         }
     }
 
-    // Function type `RET (PARAMS)` (must come BEFORE `struct ` / `const ` / `*`!)
+    // Function type `RET (PARAMS)` — skip anonymous record tags `(unnamed at ...)` / `(anonymous at ...)`!
     if s.ends_with(')') {
         if let Some(pidx) = find_top_open_paren(s) {
             let ret_str = s[..pidx].trim();
             let inner = &s[pidx + 1..s.len() - 1];
-            if !ret_str.is_empty() {
+            let is_anon_rec = inner.starts_with("unnamed ") || inner.starts_with("anonymous ");
+            if !ret_str.is_empty() && !is_anon_rec && ret_str != "_Atomic" {
                 let (params, variadic) = parse_param_list(inner, typedefs);
                 return CTy::FnPtr {
                     ret: Box::new(parse_ctype_with(ret_str, typedefs)),
@@ -631,13 +834,17 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
         }
     }
 
-    // Array suffix `[N]`
-    if let Some(open) = s.rfind('[') {
-        if s.ends_with(']') {
-            let inside = s[open + 1..s.len() - 1].trim();
-            if let Ok(n) = inside.parse::<usize>() {
-                let elem = parse_ctype_with(&s[..open], typedefs);
-                return CTy::Array(Box::new(elem), n);
+    // Array suffix `[N]` (peel outermost/leftmost `[N]` so `int [3][4]` => `Array(Array(i32, 4), 3)`)
+    if s.ends_with(']') {
+        if let Some(open) = s.find('[') {
+            if let Some(rel_close) = s[open..].find(']') {
+                let close = open + rel_close;
+                let inside = s[open + 1..close].trim();
+                if let Ok(n) = inside.parse::<usize>() {
+                    let elem_str = format!("{}{}", s[..open].trim_end(), &s[close + 1..]);
+                    let elem = parse_ctype_with(&elem_str, typedefs);
+                    return CTy::Array(Box::new(elem), n);
+                }
             }
         }
     }
@@ -666,10 +873,10 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
     }
 
     if let Some(tag) = s.strip_prefix("struct ") {
-        return CTy::Struct(tag.trim().to_string());
+        return CTy::Struct(sanitize_record_tag(tag));
     }
     if let Some(tag) = s.strip_prefix("union ") {
-        return CTy::Union(tag.trim().to_string());
+        return CTy::Union(sanitize_record_tag(tag));
     }
     if s.starts_with("enum ") {
         return CTy::Int("u32");
@@ -833,7 +1040,21 @@ fn unescape_c_string(s: &str) -> Vec<u8> {
                 b'\\' => out.push(b'\\'),
                 b'"' => out.push(b'"'),
                 b'\'' => out.push(b'\''),
-                b'0' => out.push(0),
+                b'0'..=b'7' => {
+                    let mut v = (bytes[i] - b'0') as u8;
+                    let mut cnt = 1;
+                    while i + 1 < bytes.len() && cnt < 3 {
+                        let c = bytes[i + 1];
+                        if (b'0'..=b'7').contains(&c) {
+                            v = v.wrapping_mul(8).wrapping_add(c - b'0');
+                            i += 1;
+                            cnt += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    out.push(v);
+                }
                 b'x' => {
                     let mut v = 0u8;
                     let mut cnt = 0;
@@ -865,6 +1086,118 @@ fn unescape_c_string(s: &str) -> Vec<u8> {
     out
 }
 
+fn parse_c_float_bits(raw: &str, ty: &CTy) -> (&'static str, u64) {
+    let trimmed = raw.trim().trim_end_matches(|c| matches!(c, 'f' | 'F' | 'l' | 'L'));
+    match ty.unqual() {
+        CTy::Flt("f32") => {
+            let v: f32 = trimmed.parse().unwrap_or(0.0);
+            ("f32", v.to_bits() as u64)
+        }
+        _ => {
+            let v: f64 = trimmed.parse().unwrap_or(0.0);
+            ("f64", v.to_bits())
+        }
+    }
+}
+
+fn zero_expr_for_type(ty: &CTy) -> Expr {
+    match ty.unqual() {
+        CTy::Bool => Expr::Cast(CTy::Bool, Box::new(Expr::IntLit("i32", 0))),
+        CTy::Int(k) => Expr::IntLit(k, 0),
+        CTy::Flt(k) => Expr::FltLit(k, 0),
+        CTy::Ptr(p) => Expr::NullPtr((**p).clone()),
+        CTy::FnPtr { .. } => Expr::Cast(ty.unqual().clone(), Box::new(Expr::IntLit("i32", 0))),
+        _ => Expr::IntLit("i32", 0),
+    }
+}
+
+fn compute_offsetof(
+    root_ty: &CTy,
+    member_path: &str,
+    layouts: &HashMap<String, RecordLayout>,
+    typedefs: &HashMap<String, CTy>,
+) -> Option<usize> {
+    let mut cur_ty = root_ty.unqual().clone();
+    let mut total = 0usize;
+    for part in member_path.split('.') {
+        let part = part.trim();
+        let (fname, arr_idx) = if let Some(b) = part.find('[') {
+            let idx = part[b + 1..].trim_end_matches(']').trim().parse::<usize>().ok()?;
+            (part[..b].trim(), Some(idx))
+        } else {
+            (part, None)
+        };
+        let tag = cur_ty.record_tag()?;
+        let lay = layouts.get(&tag)?;
+        let fld = lay.fields.iter().find(|f| f.name == fname)?;
+        total += fld.offset;
+        cur_ty = parse_ctype_with(&fld.raw_ty, typedefs).unqual().clone();
+        if let Some(idx) = arr_idx {
+            if let CTy::Array(elem, _) = cur_ty {
+                total += idx * sizeof_ctype(&elem, layouts)?;
+                cur_ty = (*elem).unqual().clone();
+            } else {
+                return None;
+            }
+        }
+    }
+    Some(total)
+}
+
+fn stmt_has_top_continue(node: &JsonValue) -> bool {
+    match node.get_str("kind").unwrap_or("") {
+        "ContinueStmt" => true,
+        "WhileStmt" | "DoStmt" | "ForStmt" => false,
+        _ => node
+            .get_array("inner")
+            .map(|cs| cs.iter().any(stmt_has_top_continue))
+            .unwrap_or(false),
+    }
+}
+
+fn collect_bitfield_and_enum_ids(
+    root: &JsonValue,
+    bitfields: &mut HashSet<String>,
+    enum_consts: &mut HashMap<String, i128>,
+) {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        match node.get_str("kind").unwrap_or("") {
+            "FieldDecl" => {
+                if node.get_bool("isBitfield").unwrap_or(false) {
+                    if let Some(id) = node.get_str("id") {
+                        bitfields.insert(id.to_string());
+                    }
+                }
+            }
+            "EnumDecl" => {
+                let mut next_val: i128 = 0;
+                for c in node.get_array("inner").unwrap_or(&[]) {
+                    if c.get_str("kind") == Some("EnumConstantDecl") {
+                        if let Some(cname) = c.get_str("name") {
+                            if let Some(init) = find_var_init(c) {
+                                let empty_td = HashMap::new();
+                                let empty_lay = HashMap::new();
+                                if let Some(v) = eval_const_expr(init, enum_consts, &empty_td, &empty_lay) {
+                                    next_val = v;
+                                }
+                            }
+                            enum_consts.insert(cname.to_string(), next_val);
+                            next_val += 1;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        if let Some(cs) = node.get_array("inner") {
+            for c in cs.iter().rev() {
+                stack.push(c);
+            }
+        }
+    }
+}
+
 pub struct CoreConfig {
     pub source_name: String,
     pub namespace: String,
@@ -872,20 +1205,28 @@ pub struct CoreConfig {
     pub c_name: String,
     pub includes: Vec<String>,
     pub layouts: HashMap<String, RecordLayout>,
+    pub offsetofs: HashMap<String, (String, String)>,
 }
 
 struct FnLowerCtx<'a> {
     tu_id: &'a str,
+    cur_fn_name: &'a str,
     static_fns: &'a HashSet<String>,
     static_globals: &'a HashSet<String>,
     enum_consts: &'a HashMap<String, i128>,
     typedefs: &'a HashMap<String, CTy>,
     fn_sigs: &'a HashMap<String, (CTy, Vec<CTy>, bool)>,
     layouts: &'a HashMap<String, RecordLayout>,
+    bitfield_ids: &'a HashSet<String>,
+    offsetofs: &'a HashMap<String, (String, String)>,
     used_tags: &'a mut BTreeSet<String>,
     const_asserts: &'a mut BTreeMap<String, i128>,
     ext_protos: &'a mut BTreeMap<String, FnProto>,
+    hoisted_globals: &'a mut Vec<GlobalDef>,
+    local_static_map: HashMap<String, String>,
+    label_names: HashMap<String, String>,
     local_set: HashSet<String>,
+    block_decls: HashSet<String>,
     addr_taken: HashSet<String>,
     locals: Vec<LocalDecl>,
     tmp_idx: usize,
@@ -896,6 +1237,7 @@ impl<'a> FnLowerCtx<'a> {
         let name = format!("__t{}", self.tmp_idx);
         self.tmp_idx += 1;
         self.local_set.insert(name.clone());
+        self.block_decls.insert(name.clone());
         self.locals.push(LocalDecl {
             name: name.clone(),
             ty: ty.unqual().clone(),
@@ -904,37 +1246,516 @@ impl<'a> FnLowerCtx<'a> {
         name
     }
 
-    fn collect_addr_taken(&mut self, node: &JsonValue) {
-        if node.get_str("kind") == Some("UnaryOperator") && node.get_str("opcode") == Some("&") {
-            if let Some(child) = node.get_array("inner").and_then(|v| v.first()) {
-                let mut cur = child;
-                while cur.get_str("kind") == Some("ParenExpr") {
-                    if let Some(c) = cur.get_array("inner").and_then(|v| v.first()) {
-                        cur = c;
-                    } else {
-                        break;
-                    }
-                }
-                if cur.get_str("kind") == Some("DeclRefExpr") {
-                    if let Some(name) = cur.get("referencedDecl").and_then(|d| d.get_str("name")) {
-                        self.addr_taken.insert(name.to_string());
+    fn fresh_addr_tmp(&mut self, ty: CTy) -> String {
+        let name = format!("__t{}", self.tmp_idx);
+        self.tmp_idx += 1;
+        self.local_set.insert(name.clone());
+        self.block_decls.insert(name.clone());
+        self.addr_taken.insert(name.clone());
+        self.locals.push(LocalDecl {
+            name: name.clone(),
+            ty: ty.unqual().clone(),
+            is_address_taken: true,
+        });
+        name
+    }
+
+    fn unwrap_parens<'b>(&self, mut node: &'b JsonValue) -> &'b JsonValue {
+        while node.get_str("kind") == Some("ParenExpr") {
+            if let Some(c) = node.get_array("inner").and_then(|v| v.first()) {
+                node = c;
+            } else {
+                break;
+            }
+        }
+        node
+    }
+
+    fn is_bitfield_member(&self, node: &JsonValue) -> bool {
+        let n = self.unwrap_parens(node);
+        if n.get_str("kind") != Some("MemberExpr") {
+            return false;
+        }
+        if let Some(mid) = n.get_str("referencedMemberDecl") {
+            if self.bitfield_ids.contains(mid) {
+                return true;
+            }
+        }
+        if let (Some(fname), Some(base_n)) = (
+            n.get_str("name"),
+            n.get_array("inner").and_then(|v| v.first()),
+        ) {
+            let base_ty = type_from_node(base_n, self.typedefs);
+            if let Some(tag) = base_ty.record_tag() {
+                if let Some(lay) = self.layouts.get(&tag) {
+                    if let Some(fl) = lay.fields.iter().find(|f| f.name == fname) {
+                        return fl.bit_offset.is_some();
                     }
                 }
             }
         }
-        // Also any local of struct/union/array type accessed via `.` or subscript needs address-taken!
-        if node.get_str("kind") == Some("MemberExpr") && !node.get_bool("isArrow").unwrap_or(false) {
-            if let Some(child) = node.get_array("inner").and_then(|v| v.first()) {
-                if child.get_str("kind") == Some("DeclRefExpr") {
-                    if let Some(name) = child.get("referencedDecl").and_then(|d| d.get_str("name")) {
-                        self.addr_taken.insert(name.to_string());
+        false
+    }
+
+    fn lower_member_base(
+        &mut self,
+        node: &JsonValue,
+    ) -> Result<(Vec<Stmt>, Expr, String, String, CTy), String> {
+        let n = self.unwrap_parens(node);
+        let ty = type_from_node(n, self.typedefs);
+        let field = n.get_str("name").ok_or("MemberExpr missing name")?.to_string();
+        let is_arrow = n.get_bool("isArrow").unwrap_or(false);
+        let base_node = n
+            .get_array("inner")
+            .and_then(|v| v.first())
+            .ok_or("MemberExpr missing base")?;
+        let (pre, base_ptr, tag) = if is_arrow {
+            let base_ty = type_from_node(base_node, self.typedefs);
+            let tag = base_ty
+                .record_tag()
+                .ok_or_else(|| format!("MemberExpr arrow on non-record type: {base_ty:?}"))?;
+            let (pre, base_expr) = self.lower_expr(base_node)?;
+            (pre, base_expr, tag)
+        } else {
+            let (pre, addr_expr, base_ty) = self.lower_lvalue(base_node)?;
+            let tag = base_ty
+                .record_tag()
+                .ok_or_else(|| format!("MemberExpr dot on non-record type: {base_ty:?}"))?;
+            (pre, addr_expr, tag)
+        };
+        self.used_tags.insert(tag.clone());
+        Ok((pre, base_ptr, tag, field, ty))
+    }
+
+    fn emit_memset_zero(&mut self, addr: Expr, sz: usize) -> Stmt {
+        let memset_params = vec![
+            CTy::Ptr(Box::new(CTy::Void)),
+            CTy::Int("i32"),
+            CTy::Int("u64"),
+        ];
+        self.ext_protos
+            .entry("memset".to_string())
+            .or_insert_with(|| FnProto {
+                name: "memset".to_string(),
+                ret_ty: CTy::Ptr(Box::new(CTy::Void)),
+                params: memset_params.clone(),
+                variadic: false,
+            });
+        Stmt::Call(
+            None,
+            Expr::AddrOfFn {
+                tu: None,
+                name: "memset".to_string(),
+                ret: CTy::Ptr(Box::new(CTy::Void)),
+                params: memset_params,
+                variadic: false,
+            },
+            vec![
+                Expr::Cast(CTy::Ptr(Box::new(CTy::Void)), Box::new(addr)),
+                Expr::IntLit("i32", 0),
+                Expr::IntLit("u64", sz as i128),
+            ],
+        )
+    }
+
+    fn is_zero_init_node(node: &JsonValue) -> bool {
+        match node.get_str("kind").unwrap_or("") {
+            "ImplicitValueInitExpr" => true,
+            "IntegerLiteral" => parse_c_int_literal(node.get_str("value").unwrap_or("0")) == 0,
+            "CharacterLiteral" => node.get_i64("value").unwrap_or(0) == 0,
+            "FloatingLiteral" => {
+                node.get_str("value")
+                    .and_then(|s| s.trim_end_matches(|c| matches!(c, 'f' | 'F' | 'l' | 'L')).parse::<f64>().ok())
+                    .map(|v| v == 0.0 && !v.is_sign_negative())
+                    .unwrap_or(false)
+            }
+            "ImplicitCastExpr" | "CStyleCastExpr" | "ParenExpr" | "ConstantExpr" => {
+                if node.get_str("castKind") == Some("NullToPointer") {
+                    return true;
+                }
+                node.get_array("inner")
+                    .and_then(|v| v.first())
+                    .map(Self::is_zero_init_node)
+                    .unwrap_or(false)
+            }
+            "InitListExpr" => node
+                .get_array("inner")
+                .map(|v| v.iter().all(Self::is_zero_init_node))
+                .unwrap_or(true),
+            _ => false,
+        }
+    }
+
+    fn lower_init_into_lvalue(
+        &mut self,
+        addr: Expr,
+        ty: &CTy,
+        init: &JsonValue,
+        already_zeroed: bool,
+    ) -> Result<Vec<Stmt>, String> {
+        let mut stmts = Vec::new();
+        let ikind = init.get_str("kind").unwrap_or("");
+        if ikind == "ImplicitValueInitExpr" {
+            if !already_zeroed {
+                match ty.unqual() {
+                    CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _) => {
+                        if let Some(sz) = sizeof_ctype(ty, self.layouts) {
+                            stmts.push(self.emit_memset_zero(addr, sz));
+                        }
+                    }
+                    _ => {
+                        stmts.push(Stmt::Store(addr, ty.unqual().clone(), zero_expr_for_type(ty)));
                     }
                 }
             }
+            return Ok(stmts);
         }
-        if let Some(children) = node.get_array("inner") {
-            for c in children {
-                self.collect_addr_taken(c);
+        if ikind == "StringLiteral" {
+            if let CTy::Array(elem, n) = ty.unqual() {
+                if matches!(elem.unqual(), CTy::Int("i8" | "u8")) {
+                    let bytes = unescape_c_string(init.get_str("value").unwrap_or("\"\""));
+                    if !already_zeroed {
+                        stmts.push(self.emit_memset_zero(addr.clone(), *n));
+                    }
+                    let ek = match elem.unqual() {
+                        CTy::Int(k) => *k,
+                        _ => "i8",
+                    };
+                    for (idx, b) in bytes.iter().take(*n).enumerate() {
+                        if *b != 0 {
+                            let elem_addr = Expr::PtrAdd(
+                                Box::new(addr.clone()),
+                                (**elem).clone(),
+                                Box::new(Expr::IntLit("i64", idx as i128)),
+                            );
+                            stmts.push(Stmt::Store(
+                                elem_addr,
+                                (**elem).unqual().clone(),
+                                Expr::IntLit(ek, *b as i128),
+                            ));
+                        }
+                    }
+                    return Ok(stmts);
+                }
+            }
+        }
+        if ikind == "InitListExpr" {
+            let elems = init_list_elems(init);
+            match ty.unqual() {
+                CTy::Array(elem_ty, n) => {
+                    let needs_zero = !already_zeroed
+                        && (elems.len() < *n
+                            || elems.iter().any(Self::is_zero_init_node)
+                            || init.get("array_filler").is_some());
+                    if needs_zero {
+                        if let Some(sz) = sizeof_ctype(ty, self.layouts) {
+                            stmts.push(self.emit_memset_zero(addr.clone(), sz));
+                        }
+                    }
+                    let z = already_zeroed || needs_zero;
+                    for (idx, el) in elems.iter().enumerate() {
+                        if z && Self::is_zero_init_node(el) {
+                            continue;
+                        }
+                        let elem_addr = Expr::PtrAdd(
+                            Box::new(addr.clone()),
+                            (**elem_ty).clone(),
+                            Box::new(Expr::IntLit("i64", idx as i128)),
+                        );
+                        stmts.extend(self.lower_init_into_lvalue(elem_addr, elem_ty, el, z)?);
+                    }
+                    return Ok(stmts);
+                }
+                CTy::Struct(tag) => {
+                    self.used_tags.insert(tag.clone());
+                    let lay = self.layouts.get(tag).cloned();
+                    let needs_zero = !already_zeroed;
+                    if needs_zero {
+                        if let Some(ref l) = lay {
+                            stmts.push(self.emit_memset_zero(addr.clone(), l.size));
+                        }
+                    }
+                    if let Some(l) = lay {
+                        for (fld, el) in l.fields.iter().zip(elems.iter()) {
+                            if Self::is_zero_init_node(el) {
+                                continue;
+                            }
+                            let fty = parse_ctype_with(&fld.raw_ty, self.typedefs);
+                            if fld.bit_offset.is_some() {
+                                let (pre, ev) = self.lower_expr(el)?;
+                                stmts.extend(pre);
+                                stmts.push(Stmt::StoreBitfield(
+                                    addr.clone(),
+                                    tag.clone(),
+                                    fld.name.clone(),
+                                    ev,
+                                ));
+                            } else {
+                                let faddr = Expr::FieldAddr(
+                                    Box::new(addr.clone()),
+                                    tag.clone(),
+                                    fld.name.clone(),
+                                );
+                                stmts.extend(self.lower_init_into_lvalue(faddr, &fty, el, true)?);
+                            }
+                        }
+                    }
+                    return Ok(stmts);
+                }
+                CTy::Union(tag) => {
+                    self.used_tags.insert(tag.clone());
+                    let lay = self.layouts.get(tag).cloned();
+                    if !already_zeroed {
+                        if let Some(ref l) = lay {
+                            stmts.push(self.emit_memset_zero(addr.clone(), l.size));
+                        }
+                    }
+                    let fname_opt = init
+                        .get("field")
+                        .and_then(|f| f.get_str("name"))
+                        .map(|s| s.to_string())
+                        .or_else(|| {
+                            lay.as_ref()
+                                .and_then(|l| l.fields.first())
+                                .map(|f| f.name.clone())
+                        });
+                    if let (Some(fname), Some(el)) = (fname_opt, elems.first()) {
+                        if !Self::is_zero_init_node(el) {
+                            let fty = lay
+                                .as_ref()
+                                .and_then(|l| l.fields.iter().find(|f| f.name == fname))
+                                .map(|f| parse_ctype_with(&f.raw_ty, self.typedefs))
+                                .unwrap_or_else(|| type_from_node(el, self.typedefs));
+                            let faddr = Expr::FieldAddr(Box::new(addr), tag.clone(), fname);
+                            stmts.extend(self.lower_init_into_lvalue(faddr, &fty, el, true)?);
+                        }
+                    }
+                    return Ok(stmts);
+                }
+                _ => {
+                    if let Some(first) = elems.first() {
+                        return self.lower_init_into_lvalue(addr, ty, first, already_zeroed);
+                    }
+                    if !already_zeroed {
+                        stmts.push(Stmt::Store(addr, ty.unqual().clone(), zero_expr_for_type(ty)));
+                    }
+                    return Ok(stmts);
+                }
+            }
+        }
+        // Struct/union copy:
+        // - If `init` is a ternary `c ? a : b`, branch directly into `addr` without aggregate rvalues.
+        // - If `init` is an lvalue or compound literal, use `memcpy(&dst, &src, sz)` directly without
+        //   emitting an illegal scalar `Stmt::Load` of an aggregate type.
+        if matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_)) {
+            if let Some(sz) = sizeof_ctype(ty, self.layouts) {
+                let mut src_node = init;
+                loop {
+                    match src_node.get_str("kind").unwrap_or("") {
+                        "ParenExpr" => {
+                            if let Some(c) = src_node.get_array("inner").and_then(|v| v.first()) {
+                                src_node = c;
+                                continue;
+                            }
+                        }
+                        "ImplicitCastExpr" if src_node.get_str("castKind") == Some("LValueToRValue") => {
+                            if let Some(c) = src_node.get_array("inner").and_then(|v| v.first()) {
+                                src_node = c;
+                                continue;
+                            }
+                        }
+                        _ => {}
+                    }
+                    break;
+                }
+                if src_node.get_str("kind") == Some("ConditionalOperator") {
+                    if let Some(cs) = src_node.get_array("inner") {
+                        if cs.len() >= 3 {
+                            let (pre_c, ce) = self.lower_expr(&cs[0])?;
+                            stmts.extend(pre_c);
+                            let ts = self.lower_init_into_lvalue(addr.clone(), ty, &cs[1], already_zeroed)?;
+                            let es = self.lower_init_into_lvalue(addr, ty, &cs[2], already_zeroed)?;
+                            stmts.push(Stmt::IfElse(ce, Box::new(Stmt::seq_all(ts)), Box::new(Stmt::seq_all(es))));
+                            return Ok(stmts);
+                        }
+                    }
+                }
+                let is_lval = matches!(
+                    src_node.get_str("kind").unwrap_or(""),
+                    "DeclRefExpr" | "MemberExpr" | "ArraySubscriptExpr" | "CompoundLiteralExpr" | "UnaryOperator"
+                );
+                let (pre, src_ptr) = if is_lval {
+                    let (p, sp, _) = self.lower_lvalue(src_node)?;
+                    (p, sp)
+                } else {
+                    self.lower_expr(init)?
+                };
+                stmts.extend(pre);
+                let memcpy_params = vec![
+                    CTy::Ptr(Box::new(CTy::Void)),
+                    CTy::Ptr(Box::new(CTy::Const(Box::new(CTy::Void)))),
+                    CTy::Int("u64"),
+                ];
+                self.ext_protos
+                    .entry("memcpy".to_string())
+                    .or_insert_with(|| FnProto {
+                        name: "memcpy".to_string(),
+                        ret_ty: CTy::Ptr(Box::new(CTy::Void)),
+                        params: memcpy_params.clone(),
+                        variadic: false,
+                    });
+                stmts.push(Stmt::Call(
+                    None,
+                    Expr::AddrOfFn {
+                        tu: None,
+                        name: "memcpy".to_string(),
+                        ret: CTy::Ptr(Box::new(CTy::Void)),
+                        params: memcpy_params,
+                        variadic: false,
+                    },
+                    vec![
+                        Expr::Cast(CTy::Ptr(Box::new(CTy::Void)), Box::new(addr)),
+                        Expr::Cast(
+                            CTy::Ptr(Box::new(CTy::Const(Box::new(CTy::Void)))),
+                            Box::new(src_ptr),
+                        ),
+                        Expr::IntLit("u64", sz as i128),
+                    ],
+                ));
+                return Ok(stmts);
+            }
+        }
+        // Scalar expression
+        let (pre, ie) = self.lower_expr(init)?;
+        stmts.extend(pre);
+        stmts.push(Stmt::Store(addr, ty.unqual().clone(), ie));
+        Ok(stmts)
+    }
+
+    fn lower_global_init_node(&mut self, ty: &CTy, init: &JsonValue) -> Result<GlobalInit, String> {
+        let kind = init.get_str("kind").unwrap_or("");
+        match kind {
+            "ImplicitValueInitExpr" => Ok(GlobalInit::Zero),
+            "InitListExpr" => {
+                let elems = init_list_elems(init);
+                match ty.unqual() {
+                    CTy::Union(tag) => {
+                        self.used_tags.insert(tag.clone());
+                        let lay = self.layouts.get(tag).cloned();
+                        let fname = init
+                            .get("field")
+                            .and_then(|f| f.get_str("name"))
+                            .map(|s| s.to_string())
+                            .or_else(|| {
+                                lay.as_ref()
+                                    .and_then(|l| l.fields.first())
+                                    .map(|f| f.name.clone())
+                            });
+                        if let (Some(fname), Some(el)) = (fname, elems.first()) {
+                            let fty = lay
+                                .as_ref()
+                                .and_then(|l| l.fields.iter().find(|f| f.name == fname))
+                                .map(|f| parse_ctype_with(&f.raw_ty, self.typedefs))
+                                .unwrap_or_else(|| type_from_node(el, self.typedefs));
+                            let gi = self.lower_global_init_node(&fty, el)?;
+                            Ok(GlobalInit::UnionField(fname, Box::new(gi)))
+                        } else {
+                            Ok(GlobalInit::Zero)
+                        }
+                    }
+                    CTy::Struct(tag) => {
+                        self.used_tags.insert(tag.clone());
+                        let lay = self.layouts.get(tag).cloned();
+                        let mut out = Vec::new();
+                        if let Some(l) = lay {
+                            for (i, el) in elems.iter().enumerate() {
+                                let fty = l
+                                    .fields
+                                    .get(i)
+                                    .map(|f| parse_ctype_with(&f.raw_ty, self.typedefs))
+                                    .unwrap_or_else(|| type_from_node(el, self.typedefs));
+                                out.push(self.lower_global_init_node(&fty, el)?);
+                            }
+                        } else {
+                            for el in elems {
+                                let ety = type_from_node(el, self.typedefs);
+                                out.push(self.lower_global_init_node(&ety, el)?);
+                            }
+                        }
+                        Ok(GlobalInit::List(out))
+                    }
+                    CTy::Array(elem_ty, _) => {
+                        let mut out = Vec::new();
+                        for el in elems {
+                            out.push(self.lower_global_init_node(elem_ty, el)?);
+                        }
+                        Ok(GlobalInit::List(out))
+                    }
+                    _ => {
+                        if let Some(el) = elems.first() {
+                            self.lower_global_init_node(ty, el)
+                        } else {
+                            Ok(GlobalInit::Zero)
+                        }
+                    }
+                }
+            }
+            _ => {
+                if matches!(ty.unqual(), CTy::Int(_) | CTy::Bool) {
+                    if let Some(v) = eval_const_expr(init, self.enum_consts, self.typedefs, self.layouts) {
+                        let k = int_kind_of(ty);
+                        return Ok(GlobalInit::Expr(Expr::IntLit(k, v)));
+                    }
+                }
+                let (pre, e) = self.lower_expr(init)?;
+                if !pre.is_empty() {
+                    return Err(format!(
+                        "non-constant global initializer expression `{kind}` emitted statements"
+                    ));
+                }
+                Ok(GlobalInit::Expr(e))
+            }
+        }
+    }
+
+    fn collect_addr_taken(&mut self, root: &JsonValue) {
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            if node.get_str("kind") == Some("LabelStmt") {
+                if let (Some(did), Some(lname)) = (node.get_str("declId"), node.get_str("name")) {
+                    self.label_names.insert(did.to_string(), lname.to_string());
+                }
+            }
+            if node.get_str("kind") == Some("UnaryOperator") && node.get_str("opcode") == Some("&") {
+                if let Some(child) = node.get_array("inner").and_then(|v| v.first()) {
+                    let mut cur = child;
+                    while cur.get_str("kind") == Some("ParenExpr") {
+                        if let Some(c) = cur.get_array("inner").and_then(|v| v.first()) {
+                            cur = c;
+                        } else {
+                            break;
+                        }
+                    }
+                    if cur.get_str("kind") == Some("DeclRefExpr") {
+                        if let Some(name) = cur.get("referencedDecl").and_then(|d| d.get_str("name")) {
+                            self.addr_taken.insert(name.to_string());
+                        }
+                    }
+                }
+            }
+            if node.get_str("kind") == Some("MemberExpr") && !node.get_bool("isArrow").unwrap_or(false) {
+                if let Some(child) = node.get_array("inner").and_then(|v| v.first()) {
+                    if child.get_str("kind") == Some("DeclRefExpr") {
+                        if let Some(name) = child.get("referencedDecl").and_then(|d| d.get_str("name")) {
+                            self.addr_taken.insert(name.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(children) = node.get_array("inner") {
+                for c in children {
+                    stack.push(c);
+                }
             }
         }
     }
@@ -944,11 +1765,11 @@ impl<'a> FnLowerCtx<'a> {
         let kind = node.get_str("kind").unwrap_or("");
         let ty = type_from_node(node, self.typedefs);
         match kind {
-            "ParenExpr" => {
+            "ParenExpr" | "PredefinedExpr" => {
                 let inner = node
                     .get_array("inner")
                     .and_then(|v| v.first())
-                    .ok_or("empty ParenExpr")?;
+                    .ok_or("empty ParenExpr/PredefinedExpr")?;
                 self.lower_lvalue(inner)
             }
             "DeclRefExpr" => {
@@ -957,7 +1778,9 @@ impl<'a> FnLowerCtx<'a> {
                     .and_then(|d| d.get_str("name"))
                     .ok_or("DeclRefExpr missing name")?
                     .to_string();
-                if self.local_set.contains(&name) {
+                if let Some(mapped) = self.local_static_map.get(&name).cloned() {
+                    Ok((vec![], Expr::AddrOfGlobal(Some(self.tu_id.to_string()), mapped, ty.clone()), ty))
+                } else if self.local_set.contains(&name) {
                     self.addr_taken.insert(name.clone());
                     Ok((vec![], Expr::AddrOfLocal(name, ty.clone()), ty))
                 } else {
@@ -968,6 +1791,27 @@ impl<'a> FnLowerCtx<'a> {
                     };
                     Ok((vec![], Expr::AddrOfGlobal(tu, name, ty.clone()), ty))
                 }
+            }
+            "StringLiteral" => {
+                let raw = node.get_str("value").unwrap_or("\"\"");
+                Ok((vec![], Expr::StrLit(unescape_c_string(raw)), ty))
+            }
+            "CompoundLiteralExpr" => {
+                let child = node
+                    .get_array("inner")
+                    .and_then(|v| v.first())
+                    .ok_or("CompoundLiteralExpr empty")?;
+                let tmp = self.fresh_addr_tmp(ty.clone());
+                let addr = Expr::AddrOfLocal(tmp, ty.clone());
+                let pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
+                Ok((pre, addr, ty))
+            }
+            "UnaryOperator" if node.get_str("opcode") == Some("__extension__") => {
+                let inner = node
+                    .get_array("inner")
+                    .and_then(|v| v.first())
+                    .ok_or("empty __extension__ lvalue")?;
+                self.lower_lvalue(inner)
             }
             "UnaryOperator" if node.get_str("opcode") == Some("*") => {
                 let inner = node
@@ -984,6 +1828,21 @@ impl<'a> FnLowerCtx<'a> {
                     .get_array("inner")
                     .and_then(|v| v.first())
                     .ok_or("MemberExpr missing base")?;
+                // Anonymous struct/union hop (`field == ""`): layout flattens inner fields directly
+                // onto the enclosing named record, so pass the base pointer & enclosing tag through.
+                if field.is_empty() {
+                    return if is_arrow {
+                        let base_ty = type_from_node(base_node, self.typedefs);
+                        let (pre, base_expr) = self.lower_expr(base_node)?;
+                        let rec_ty = match base_ty.unqual() {
+                            CTy::Ptr(inner) => inner.as_ref().clone(),
+                            other => other.clone(),
+                        };
+                        Ok((pre, base_expr, rec_ty))
+                    } else {
+                        self.lower_lvalue(base_node)
+                    };
+                }
                 let (pre, base_ptr, tag) = if is_arrow {
                     let base_ty = type_from_node(base_node, self.typedefs);
                     let tag = base_ty
@@ -1028,7 +1887,10 @@ impl<'a> FnLowerCtx<'a> {
         }
         if cur.get_str("kind") == Some("DeclRefExpr") {
             let name = cur.get("referencedDecl")?.get_str("name")?;
-            if self.local_set.contains(name) && !self.addr_taken.contains(name) {
+            if !self.local_static_map.contains_key(name)
+                && self.local_set.contains(name)
+                && !self.addr_taken.contains(name)
+            {
                 return Some(name.to_string());
             }
         }
@@ -1040,11 +1902,11 @@ impl<'a> FnLowerCtx<'a> {
         let kind = node.get_str("kind").unwrap_or("");
         let ty = type_from_node(node, self.typedefs);
         match kind {
-            "ParenExpr" | "ConstantExpr" => {
+            "ParenExpr" | "ConstantExpr" | "PredefinedExpr" => {
                 let inner = node
                     .get_array("inner")
                     .and_then(|v| v.first())
-                    .ok_or("empty ParenExpr/ConstantExpr")?;
+                    .ok_or("empty ParenExpr/ConstantExpr/PredefinedExpr")?;
                 self.lower_expr(inner)
             }
             "IntegerLiteral" => {
@@ -1052,6 +1914,12 @@ impl<'a> FnLowerCtx<'a> {
                 let v = parse_c_int_literal(raw);
                 Ok((vec![], Expr::IntLit(int_kind_of(&ty), v)))
             }
+            "FloatingLiteral" => {
+                let raw = node.get_str("value").unwrap_or("0.0");
+                let (fk, bits) = parse_c_float_bits(raw, &ty);
+                Ok((vec![], Expr::FltLit(fk, bits)))
+            }
+            "ImplicitValueInitExpr" => Ok((vec![], zero_expr_for_type(&ty))),
             "CharacterLiteral" => {
                 let v = node.get_i64("value").unwrap_or(0) as i128;
                 Ok((vec![], Expr::IntLit(int_kind_of(&ty), v)))
@@ -1060,6 +1928,111 @@ impl<'a> FnLowerCtx<'a> {
                 let raw = node.get_str("value").unwrap_or("\"\"");
                 Ok((vec![], Expr::StrLit(unescape_c_string(raw))))
             }
+            "GenericSelectionExpr" => {
+                let children = node.get_array("inner").ok_or("GenericSelectionExpr empty")?;
+                let sel = children
+                    .iter()
+                    .find(|c| c.get_bool("selected") == Some(true))
+                    .ok_or("GenericSelectionExpr missing selected association")?;
+                let expr = sel
+                    .get_array("inner")
+                    .and_then(|v| v.last())
+                    .ok_or("GenericSelectionExpr selected association empty")?;
+                self.lower_expr(expr)
+            }
+            "VAArgExpr" => {
+                let child = node
+                    .get_array("inner")
+                    .and_then(|v| v.first())
+                    .ok_or("VAArgExpr empty")?;
+                let (mut pre, ap) = self.lower_expr(child)?;
+                let tmp = self.fresh_tmp(ty.clone());
+                pre.push(Stmt::SetLocal(tmp.clone(), Expr::VaArg(Box::new(ap), ty.clone())));
+                Ok((pre, Expr::Var(tmp, ty)))
+            }
+            "OffsetOfExpr" => {
+                let id = node.get_str("id").unwrap_or("");
+                let (type_text, member_path) = self
+                    .offsetofs
+                    .get(id)
+                    .ok_or_else(|| format!("OffsetOfExpr missing source metadata for id `{id}`"))?;
+                let root_ty = parse_ctype_with(type_text, self.typedefs);
+                if let Some(tag) = root_ty.record_tag() {
+                    self.used_tags.insert(tag);
+                }
+                let off = compute_offsetof(&root_ty, member_path, self.layouts, self.typedefs)
+                    .ok_or_else(|| {
+                        format!("cannot compute offsetof({type_text}, {member_path})")
+                    })?;
+                self.const_asserts.insert(
+                    format!("__builtin_offsetof({type_text}, {member_path})"),
+                    off as i128,
+                );
+                Ok((vec![], Expr::IntLit("u64", off as i128)))
+            }
+            "AtomicExpr" => {
+                let name = node.get_str("name").ok_or("AtomicExpr missing name")?.to_string();
+                let children = node.get_array("inner").ok_or("AtomicExpr empty")?;
+                let mut stmts = Vec::new();
+                let mut raw_args = Vec::new();
+                let mut raw_tys = Vec::new();
+                for c in children {
+                    let (pre, e) = self.lower_expr(c)?;
+                    stmts.extend(pre);
+                    raw_args.push(e);
+                    raw_tys.push(type_from_node(c, self.typedefs));
+                }
+                // Clang AST stores 3-arg atomic ops as [ptr, order, val], while C source takes (ptr, val, order)!
+                let (args, ptys) = if raw_args.len() == 3
+                    && matches!(
+                        name.as_str(),
+                        "__c11_atomic_fetch_add"
+                            | "__c11_atomic_fetch_sub"
+                            | "__c11_atomic_fetch_and"
+                            | "__c11_atomic_fetch_or"
+                            | "__c11_atomic_fetch_xor"
+                            | "__c11_atomic_store"
+                            | "__c11_atomic_exchange"
+                    ) {
+                    (
+                        vec![raw_args[0].clone(), raw_args[2].clone(), raw_args[1].clone()],
+                        vec![raw_tys[0].clone(), raw_tys[2].clone(), raw_tys[1].clone()],
+                    )
+                } else {
+                    (raw_args, raw_tys)
+                };
+                let callee = Expr::AddrOfFn {
+                    tu: None,
+                    name,
+                    ret: ty.clone(),
+                    params: ptys,
+                    variadic: false,
+                };
+                if ty.is_void() {
+                    stmts.push(Stmt::Call(None, callee, args));
+                    Ok((stmts, Expr::IntLit("i32", 0)))
+                } else {
+                    let tmp = self.fresh_tmp(ty.clone());
+                    stmts.push(Stmt::Call(Some(tmp.clone()), callee, args));
+                    Ok((stmts, Expr::Var(tmp, ty)))
+                }
+            }
+            "CompoundLiteralExpr" => {
+                let child = node
+                    .get_array("inner")
+                    .and_then(|v| v.first())
+                    .ok_or("CompoundLiteralExpr empty")?;
+                let tmp = self.fresh_addr_tmp(ty.clone());
+                let addr = Expr::AddrOfLocal(tmp.clone(), ty.clone());
+                let pre = self.lower_init_into_lvalue(addr, &ty, child, false)?;
+                Ok((pre, Expr::Var(tmp, ty)))
+            }
+            "InitListExpr" => {
+                let tmp = self.fresh_addr_tmp(ty.clone());
+                let addr = Expr::AddrOfLocal(tmp.clone(), ty.clone());
+                let pre = self.lower_init_into_lvalue(addr, &ty, node, false)?;
+                Ok((pre, Expr::Var(tmp, ty)))
+            }
             "ImplicitCastExpr" | "CStyleCastExpr" => {
                 let cast_kind = node.get_str("castKind").unwrap_or("");
                 let child = node
@@ -1067,7 +2040,7 @@ impl<'a> FnLowerCtx<'a> {
                     .and_then(|v| v.first())
                     .ok_or("empty cast")?;
                 match cast_kind {
-                    "FunctionToPointerDecay" => self.lower_expr(child),
+                    "FunctionToPointerDecay" | "BuiltinFnToFnPtr" => self.lower_expr(child),
                     "ArrayToPointerDecay" => {
                         if child.get_str("kind") == Some("StringLiteral") {
                             self.lower_expr(child)
@@ -1077,7 +2050,13 @@ impl<'a> FnLowerCtx<'a> {
                         }
                     }
                     "LValueToRValue" => {
-                        if let Some(loc_name) = self.is_direct_local_var(child) {
+                        if self.is_bitfield_member(child) {
+                            let (mut pre, base_ptr, tag, field, elem_ty) =
+                                self.lower_member_base(child)?;
+                            let tmp = self.fresh_tmp(elem_ty.clone());
+                            pre.push(Stmt::LoadBitfield(tmp.clone(), base_ptr, tag, field));
+                            Ok((pre, Expr::Var(tmp, elem_ty)))
+                        } else if let Some(loc_name) = self.is_direct_local_var(child) {
                             Ok((vec![], Expr::Var(loc_name, ty)))
                         } else {
                             let (mut pre, addr, elem_ty) = self.lower_lvalue(child)?;
@@ -1098,9 +2077,24 @@ impl<'a> FnLowerCtx<'a> {
                         let (pre, _) = self.lower_expr(child)?;
                         Ok((pre, Expr::IntLit("i32", 0)))
                     }
+                    "IntegralToBoolean" => {
+                        let (pre, ce) = self.lower_expr(child)?;
+                        Ok((pre, Expr::Cast(CTy::Bool, Box::new(ce))))
+                    }
                     _ => {
                         let (pre, ce) = self.lower_expr(child)?;
-                        if kind == "CStyleCastExpr" || cast_kind == "IntegralCast" || cast_kind == "BitCast" || cast_kind == "IntegralToPointer" || cast_kind == "PointerToIntegral" {
+                        if kind == "CStyleCastExpr"
+                            || matches!(
+                                cast_kind,
+                                "IntegralCast"
+                                    | "BitCast"
+                                    | "IntegralToPointer"
+                                    | "PointerToIntegral"
+                                    | "IntegralToFloating"
+                                    | "FloatingToIntegral"
+                                    | "FloatingCast"
+                            )
+                        {
                             Ok((pre, Expr::Cast(ty, Box::new(ce))))
                         } else {
                             Ok((pre, ce))
@@ -1143,7 +2137,10 @@ impl<'a> FnLowerCtx<'a> {
                             variadic,
                         },
                     ))
-                } else if self.local_set.contains(&name) && !self.addr_taken.contains(&name) {
+                } else if !self.local_static_map.contains_key(&name)
+                    && self.local_set.contains(&name)
+                    && !self.addr_taken.contains(&name)
+                {
                     Ok((vec![], Expr::Var(name, ty)))
                 } else {
                     let (mut pre, addr, elem_ty) = self.lower_lvalue(node)?;
@@ -1215,7 +2212,37 @@ impl<'a> FnLowerCtx<'a> {
                         let delta: i128 = if op == "++" { 1 } else { -1 };
                         let mut stmts = Vec::new();
                         let old_tmp = self.fresh_tmp(ty.clone());
-                        if let Some(loc_name) = self.is_direct_local_var(child) {
+                        if self.is_bitfield_member(child) {
+                            let (pre, base_ptr, tag, field, elem_ty) =
+                                self.lower_member_base(child)?;
+                            stmts.extend(pre);
+                            stmts.push(Stmt::LoadBitfield(
+                                old_tmp.clone(),
+                                base_ptr.clone(),
+                                tag.clone(),
+                                field.clone(),
+                            ));
+                            let next_tmp = self.fresh_tmp(elem_ty.clone());
+                            let next_e = Expr::Binary(
+                                if delta > 0 { "add" } else { "sub" },
+                                Box::new(Expr::Var(old_tmp.clone(), elem_ty.clone())),
+                                Box::new(Expr::IntLit(int_kind_of(&elem_ty), 1)),
+                                elem_ty.clone(),
+                            );
+                            stmts.push(Stmt::SetLocal(next_tmp.clone(), next_e));
+                            stmts.push(Stmt::StoreBitfield(
+                                base_ptr,
+                                tag,
+                                field,
+                                Expr::Var(next_tmp.clone(), elem_ty.clone()),
+                            ));
+                            let res = if is_postfix {
+                                Expr::Var(old_tmp, elem_ty)
+                            } else {
+                                Expr::Var(next_tmp, elem_ty)
+                            };
+                            Ok((stmts, res))
+                        } else if let Some(loc_name) = self.is_direct_local_var(child) {
                             stmts.push(Stmt::SetLocal(
                                 old_tmp.clone(),
                                 Expr::Var(loc_name.clone(), ty.clone()),
@@ -1287,7 +2314,20 @@ impl<'a> FnLowerCtx<'a> {
                 match op {
                     "=" => {
                         let (mut stmts, rhs_e) = self.lower_expr(rhs_n)?;
-                        if let Some(loc_name) = self.is_direct_local_var(lhs_n) {
+                        if self.is_bitfield_member(lhs_n) {
+                            let (pre_l, base_ptr, tag, field, elem_ty) =
+                                self.lower_member_base(lhs_n)?;
+                            stmts.extend(pre_l);
+                            let tmp = self.fresh_tmp(elem_ty.clone());
+                            stmts.push(Stmt::SetLocal(tmp.clone(), rhs_e));
+                            stmts.push(Stmt::StoreBitfield(
+                                base_ptr,
+                                tag,
+                                field,
+                                Expr::Var(tmp.clone(), elem_ty.clone()),
+                            ));
+                            Ok((stmts, Expr::Var(tmp, elem_ty)))
+                        } else if let Some(loc_name) = self.is_direct_local_var(lhs_n) {
                             stmts.push(Stmt::SetLocal(loc_name.clone(), rhs_e));
                             Ok((stmts, Expr::Var(loc_name, ty)))
                         } else {
@@ -1304,42 +2344,116 @@ impl<'a> FnLowerCtx<'a> {
                         }
                     }
                     "&&" => {
+                        let mut terms = Vec::new();
+                        let mut stack = vec![node];
+                        while let Some(cur) = stack.pop() {
+                            let u = self.unwrap_parens(cur);
+                            if u.get_str("kind") == Some("BinaryOperator")
+                                && u.get_str("opcode") == Some("&&")
+                            {
+                                if let Some(cs) = u.get_array("inner") {
+                                    if cs.len() >= 2 {
+                                        stack.push(&cs[1]);
+                                        stack.push(&cs[0]);
+                                        continue;
+                                    }
+                                }
+                            }
+                            terms.push(cur);
+                        }
                         let tmp = self.fresh_tmp(CTy::Int("i32"));
-                        let (mut stmts, le) = self.lower_expr(lhs_n)?;
-                        let (mut r_stmts, re) = self.lower_expr(rhs_n)?;
-                        r_stmts.push(Stmt::SetLocal(
-                            tmp.clone(),
-                            Expr::Unary(
-                                "logNot",
-                                Box::new(Expr::Unary("logNot", Box::new(re), CTy::Int("i32"))),
-                                CTy::Int("i32"),
-                            ),
-                        ));
-                        stmts.push(Stmt::IfElse(
-                            le,
-                            Box::new(Stmt::seq_all(r_stmts)),
-                            Box::new(Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 0))),
-                        ));
-                        Ok((stmts, Expr::Var(tmp, CTy::Int("i32"))))
+                        if terms.len() == 2 {
+                            let (mut stmts, le) = self.lower_expr(terms[0])?;
+                            let (mut r_stmts, re) = self.lower_expr(terms[1])?;
+                            r_stmts.push(Stmt::SetLocal(
+                                tmp.clone(),
+                                Expr::Unary(
+                                    "logNot",
+                                    Box::new(Expr::Unary("logNot", Box::new(re), CTy::Int("i32"))),
+                                    CTy::Int("i32"),
+                                ),
+                            ));
+                            stmts.push(Stmt::IfElse(
+                                le,
+                                Box::new(Stmt::seq_all(r_stmts)),
+                                Box::new(Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 0))),
+                            ));
+                            Ok((stmts, Expr::Var(tmp, CTy::Int("i32"))))
+                        } else {
+                            let mut stmts = vec![Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 1))];
+                            for term in terms {
+                                let (mut t_pre, te) = self.lower_expr(term)?;
+                                t_pre.push(Stmt::IfElse(
+                                    Expr::Unary("logNot", Box::new(te), CTy::Int("i32")),
+                                    Box::new(Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 0))),
+                                    Box::new(Stmt::Skip),
+                                ));
+                                stmts.push(Stmt::IfElse(
+                                    Expr::Var(tmp.clone(), CTy::Int("i32")),
+                                    Box::new(Stmt::seq_all(t_pre)),
+                                    Box::new(Stmt::Skip),
+                                ));
+                            }
+                            Ok((stmts, Expr::Var(tmp, CTy::Int("i32"))))
+                        }
                     }
                     "||" => {
+                        let mut terms = Vec::new();
+                        let mut stack = vec![node];
+                        while let Some(cur) = stack.pop() {
+                            let u = self.unwrap_parens(cur);
+                            if u.get_str("kind") == Some("BinaryOperator")
+                                && u.get_str("opcode") == Some("||")
+                            {
+                                if let Some(cs) = u.get_array("inner") {
+                                    if cs.len() >= 2 {
+                                        stack.push(&cs[1]);
+                                        stack.push(&cs[0]);
+                                        continue;
+                                    }
+                                }
+                            }
+                            terms.push(cur);
+                        }
                         let tmp = self.fresh_tmp(CTy::Int("i32"));
-                        let (mut stmts, le) = self.lower_expr(lhs_n)?;
-                        let (mut r_stmts, re) = self.lower_expr(rhs_n)?;
-                        r_stmts.push(Stmt::SetLocal(
-                            tmp.clone(),
-                            Expr::Unary(
-                                "logNot",
-                                Box::new(Expr::Unary("logNot", Box::new(re), CTy::Int("i32"))),
-                                CTy::Int("i32"),
-                            ),
-                        ));
-                        stmts.push(Stmt::IfElse(
-                            le,
-                            Box::new(Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 1))),
-                            Box::new(Stmt::seq_all(r_stmts)),
-                        ));
-                        Ok((stmts, Expr::Var(tmp, CTy::Int("i32"))))
+                        if terms.len() == 2 {
+                            let (mut stmts, le) = self.lower_expr(terms[0])?;
+                            let (mut r_stmts, re) = self.lower_expr(terms[1])?;
+                            r_stmts.push(Stmt::SetLocal(
+                                tmp.clone(),
+                                Expr::Unary(
+                                    "logNot",
+                                    Box::new(Expr::Unary("logNot", Box::new(re), CTy::Int("i32"))),
+                                    CTy::Int("i32"),
+                                ),
+                            ));
+                            stmts.push(Stmt::IfElse(
+                                le,
+                                Box::new(Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 1))),
+                                Box::new(Stmt::seq_all(r_stmts)),
+                            ));
+                            Ok((stmts, Expr::Var(tmp, CTy::Int("i32"))))
+                        } else {
+                            let mut stmts = vec![Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 0))];
+                            for term in terms {
+                                let (mut t_pre, te) = self.lower_expr(term)?;
+                                t_pre.push(Stmt::IfElse(
+                                    te,
+                                    Box::new(Stmt::SetLocal(tmp.clone(), Expr::IntLit("i32", 1))),
+                                    Box::new(Stmt::Skip),
+                                ));
+                                stmts.push(Stmt::IfElse(
+                                    Expr::Unary(
+                                        "logNot",
+                                        Box::new(Expr::Var(tmp.clone(), CTy::Int("i32"))),
+                                        CTy::Int("i32"),
+                                    ),
+                                    Box::new(Stmt::seq_all(t_pre)),
+                                    Box::new(Stmt::Skip),
+                                ));
+                            }
+                            Ok((stmts, Expr::Var(tmp, CTy::Int("i32"))))
+                        }
                     }
                     "," => {
                         let (mut pre1, _) = self.lower_expr(lhs_n)?;
@@ -1414,7 +2528,32 @@ impl<'a> FnLowerCtx<'a> {
                     other => return Err(format!("unsupported CompoundAssignOperator `{other}`")),
                 };
                 let (mut stmts, re) = self.lower_expr(rhs_n)?;
-                if let Some(loc_name) = self.is_direct_local_var(lhs_n) {
+                if self.is_bitfield_member(lhs_n) {
+                    let (pre_l, base_ptr, tag, field, elem_ty) = self.lower_member_base(lhs_n)?;
+                    stmts.extend(pre_l);
+                    let cur_tmp = self.fresh_tmp(elem_ty.clone());
+                    stmts.push(Stmt::LoadBitfield(
+                        cur_tmp.clone(),
+                        base_ptr.clone(),
+                        tag.clone(),
+                        field.clone(),
+                    ));
+                    let res_tmp = self.fresh_tmp(elem_ty.clone());
+                    let new_e = Expr::Binary(
+                        bop,
+                        Box::new(Expr::Var(cur_tmp, elem_ty.clone())),
+                        Box::new(re),
+                        elem_ty.clone(),
+                    );
+                    stmts.push(Stmt::SetLocal(res_tmp.clone(), new_e));
+                    stmts.push(Stmt::StoreBitfield(
+                        base_ptr,
+                        tag,
+                        field,
+                        Expr::Var(res_tmp.clone(), elem_ty.clone()),
+                    ));
+                    Ok((stmts, Expr::Var(res_tmp, elem_ty)))
+                } else if let Some(loc_name) = self.is_direct_local_var(lhs_n) {
                     let cur = Expr::Var(loc_name.clone(), ty.clone());
                     let new_e = if let Some(elem) = ty.ptr_elem() {
                         let idx = if bop == "sub" {
@@ -1481,12 +2620,19 @@ impl<'a> FnLowerCtx<'a> {
                 if children.is_empty() {
                     return Err("CallExpr has no callee".to_string());
                 }
-                let (mut stmts, callee_e) = self.lower_expr(&children[0])?;
+                let (mut stmts, mut callee_e) = self.lower_expr(&children[0])?;
                 let mut arg_exprs = Vec::new();
+                let mut arg_tys = Vec::new();
                 for arg in &children[1..] {
+                    arg_tys.push(type_from_node(arg, self.typedefs));
                     let (apre, ae) = self.lower_expr(arg)?;
                     stmts.extend(apre);
                     arg_exprs.push(ae);
+                }
+                if let Expr::AddrOfFn { name, params, variadic, .. } = &mut callee_e {
+                    if name.starts_with("__builtin_") && params.is_empty() && !*variadic && !arg_tys.is_empty() {
+                        *params = arg_tys;
+                    }
                 }
                 if ty.is_void() {
                     stmts.push(Stmt::Call(None, callee_e, arg_exprs));
@@ -1498,10 +2644,17 @@ impl<'a> FnLowerCtx<'a> {
                 }
             }
             "MemberExpr" | "ArraySubscriptExpr" => {
-                let (mut pre, addr, elem_ty) = self.lower_lvalue(node)?;
-                let tmp = self.fresh_tmp(elem_ty.clone());
-                pre.push(Stmt::Load(tmp.clone(), addr, elem_ty.clone()));
-                Ok((pre, Expr::Var(tmp, elem_ty)))
+                if self.is_bitfield_member(node) {
+                    let (mut pre, base_ptr, tag, field, elem_ty) = self.lower_member_base(node)?;
+                    let tmp = self.fresh_tmp(elem_ty.clone());
+                    pre.push(Stmt::LoadBitfield(tmp.clone(), base_ptr, tag, field));
+                    Ok((pre, Expr::Var(tmp, elem_ty)))
+                } else {
+                    let (mut pre, addr, elem_ty) = self.lower_lvalue(node)?;
+                    let tmp = self.fresh_tmp(elem_ty.clone());
+                    pre.push(Stmt::Load(tmp.clone(), addr, elem_ty.clone()));
+                    Ok((pre, Expr::Var(tmp, elem_ty)))
+                }
             }
             "TypeTraitExpr" => {
                 let v = if node.get_bool("value").unwrap_or(false) { 1 } else { 0 };
@@ -1517,12 +2670,19 @@ impl<'a> FnLowerCtx<'a> {
                     return Ok((vec![], Expr::IntLit("i32", 0)));
                 }
                 let mut stmts = Vec::new();
-                for s in &items[..items.len() - 1] {
-                    stmts.push(self.lower_stmt(s)?);
+                if ty.is_void() {
+                    for s in items {
+                        stmts.push(self.lower_stmt(s)?);
+                    }
+                    Ok((stmts, Expr::IntLit("i32", 0)))
+                } else {
+                    for s in &items[..items.len() - 1] {
+                        stmts.push(self.lower_stmt(s)?);
+                    }
+                    let (last_pre, last_e) = self.lower_expr(&items[items.len() - 1])?;
+                    stmts.extend(last_pre);
+                    Ok((stmts, last_e))
                 }
-                let (last_pre, last_e) = self.lower_expr(&items[items.len() - 1])?;
-                stmts.extend(last_pre);
-                Ok((stmts, last_e))
             }
             other => Err(format!("unsupported expression AST node: {other}")),
         }
@@ -1531,22 +2691,84 @@ impl<'a> FnLowerCtx<'a> {
     fn lower_compound(&mut self, node: &JsonValue, is_root: bool) -> Result<Stmt, String> {
         let saved_locals_len = self.locals.len();
         let saved_local_set = self.local_set.clone();
+        let saved_block_decls = std::mem::take(&mut self.block_decls);
+        let saved_local_static = self.local_static_map.clone();
         let mut out = Vec::new();
         for c in node.get_array("inner").unwrap_or(&[]) {
             out.push(self.lower_stmt(c)?);
         }
         let body = Stmt::seq_all(out);
+        self.block_decls = saved_block_decls;
+        self.local_static_map = saved_local_static;
         if is_root || self.locals.len() == saved_locals_len {
             Ok(body)
         } else {
-            let mut block_locals = self.locals.split_off(saved_locals_len);
-            for loc in &mut block_locals {
+            let added = self.locals.split_off(saved_locals_len);
+            let mut block_locals = Vec::new();
+            for mut loc in added {
                 if self.addr_taken.contains(&loc.name) {
                     loc.is_address_taken = true;
                 }
+                // Keep non-address-taken ANF register temporaries (`__t*`) at function level
+                // so compiler temps never create synthetic lexical scopes blocking `goto`.
+                if !loc.is_address_taken && loc.name.starts_with("__t") {
+                    self.locals.push(loc);
+                } else {
+                    block_locals.push(loc);
+                }
             }
             self.local_set = saved_local_set;
-            Ok(Stmt::Scope(block_locals, Box::new(body)))
+            if block_locals.is_empty() {
+                Ok(body)
+            } else {
+                Ok(Stmt::Scope(block_locals, Box::new(body)))
+            }
+        }
+    }
+
+    fn lower_switch_item(
+        &mut self,
+        node: &JsonValue,
+        cases: &mut Vec<(Option<i128>, Vec<Stmt>)>,
+        pre_decls: &mut Vec<Stmt>,
+    ) -> Result<(), String> {
+        let kind = node.get_str("kind").unwrap_or("");
+        match kind {
+            "AttributedStmt" => {
+                if let Some(last) = node.get_array("inner").and_then(|v| v.last()) {
+                    return self.lower_switch_item(last, cases, pre_decls);
+                }
+                Ok(())
+            }
+            "CaseStmt" => {
+                let cs = node.get_array("inner").ok_or("CaseStmt empty")?;
+                if cs.len() < 2 {
+                    return Err("CaseStmt < 2 children".to_string());
+                }
+                let val = eval_const_expr(&cs[0], self.enum_consts, self.typedefs, self.layouts).ok_or_else(|| {
+                    format!("cannot evaluate constant CaseStmt expression: {:?}", cs[0].get_str("kind"))
+                })?;
+                cases.push((Some(val), Vec::new()));
+                let sub = cs.last().unwrap();
+                self.lower_switch_item(sub, cases, pre_decls)
+            }
+            "DefaultStmt" => {
+                let cs = node.get_array("inner").ok_or("DefaultStmt empty")?;
+                cases.push((None, Vec::new()));
+                if let Some(sub) = cs.first() {
+                    self.lower_switch_item(sub, cases, pre_decls)?;
+                }
+                Ok(())
+            }
+            _ => {
+                let s = self.lower_stmt(node)?;
+                if let Some((_, cur_body)) = cases.last_mut() {
+                    cur_body.push(s);
+                } else {
+                    pre_decls.push(s);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -1554,6 +2776,13 @@ impl<'a> FnLowerCtx<'a> {
         let kind = node.get_str("kind").unwrap_or("");
         match kind {
             "NullStmt" => Ok(Stmt::Skip),
+            "AttributedStmt" => {
+                if let Some(last) = node.get_array("inner").and_then(|v| v.last()) {
+                    self.lower_stmt(last)
+                } else {
+                    Ok(Stmt::Skip)
+                }
+            }
             "CompoundStmt" => self.lower_compound(node, false),
             "DeclStmt" => {
                 let mut out = Vec::new();
@@ -1566,12 +2795,33 @@ impl<'a> FnLowerCtx<'a> {
                     if let Some(tag) = ty.record_tag() {
                         self.used_tags.insert(tag);
                     }
+                    // Function-local `static` variable: hoist to TU-scoped static global
+                    if d.get_str("storageClass") == Some("static") {
+                        let idx = self.hoisted_globals.len();
+                        let unique_name = format!("__static_{}_{}_{}", self.cur_fn_name, name, idx);
+                        let is_const = matches!(ty, CTy::Const(_));
+                        let init = if let Some(init_node) = find_var_init(d) {
+                            Some(self.lower_global_init_node(&ty, init_node)?)
+                        } else {
+                            None
+                        };
+                        self.hoisted_globals.push(GlobalDef {
+                            is_static: true,
+                            name: unique_name.clone(),
+                            ty,
+                            is_const,
+                            init,
+                        });
+                        self.local_static_map.insert(name, unique_name);
+                        continue;
+                    }
                     let is_at = self.addr_taken.contains(&name)
                         || matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _));
                     if is_at {
                         self.addr_taken.insert(name.clone());
                     }
-                    if !self.local_set.contains(&name) {
+                    if !self.block_decls.contains(&name) {
+                        self.block_decls.insert(name.clone());
                         self.local_set.insert(name.clone());
                         self.locals.push(LocalDecl {
                             name: name.clone(),
@@ -1579,21 +2829,63 @@ impl<'a> FnLowerCtx<'a> {
                             is_address_taken: is_at,
                         });
                     }
-                    if let Some(init) = d.get_array("inner").and_then(|v| v.first()) {
-                        let (mut pre, ie) = self.lower_expr(init)?;
-                        if is_at {
-                            pre.push(Stmt::Store(
-                                Expr::AddrOfLocal(name, ty.clone()),
-                                ty,
-                                ie,
-                            ));
+                    if let Some(init) = find_var_init(d) {
+                        let ikind = init.get_str("kind").unwrap_or("");
+                        if is_at
+                            && matches!(
+                                ikind,
+                                "InitListExpr" | "ImplicitValueInitExpr" | "StringLiteral"
+                            )
+                            && matches!(
+                                ty.unqual(),
+                                CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _)
+                            )
+                        {
+                            let addr = Expr::AddrOfLocal(name, ty.clone());
+                            out.extend(self.lower_init_into_lvalue(addr, &ty, init, false)?);
+                        } else if is_at {
+                            let addr = Expr::AddrOfLocal(name, ty.clone());
+                            out.extend(self.lower_init_into_lvalue(addr, &ty, init, false)?);
                         } else {
+                            let (mut pre, ie) = self.lower_expr(init)?;
                             pre.push(Stmt::SetLocal(name, ie));
+                            out.extend(pre);
                         }
-                        out.extend(pre);
                     }
                 }
                 Ok(Stmt::seq_all(out))
+            }
+            "SwitchStmt" => {
+                let children = node.get_array("inner").ok_or("SwitchStmt empty")?;
+                if children.len() < 2 {
+                    return Err("SwitchStmt < 2 children".to_string());
+                }
+                let (mut stmts, ce) = self.lower_expr(&children[0])?;
+                let body_node = children.last().unwrap();
+                let mut cases: Vec<(Option<i128>, Vec<Stmt>)> = Vec::new();
+                let mut pre_decls: Vec<Stmt> = Vec::new();
+                if body_node.get_str("kind") == Some("CompoundStmt") {
+                    for item in body_node.get_array("inner").unwrap_or(&[]) {
+                        self.lower_switch_item(item, &mut cases, &mut pre_decls)?;
+                    }
+                } else {
+                    self.lower_switch_item(body_node, &mut cases, &mut pre_decls)?;
+                }
+                stmts.extend(pre_decls);
+                let mut acc = Stmt::Skip;
+                for (k, body_stmts) in cases.into_iter().rev() {
+                    acc = Stmt::SwitchCase(k, Box::new(Stmt::seq_all(body_stmts)), Box::new(acc));
+                }
+                stmts.push(Stmt::SwitchStmt(ce, Box::new(acc)));
+                Ok(Stmt::seq_all(stmts))
+            }
+            "CaseStmt" | "DefaultStmt" => {
+                // Rare standalone case/default nested inside another stmt; lower its inner stmt
+                if let Some(sub) = node.get_array("inner").and_then(|v| v.last()) {
+                    self.lower_stmt(sub)
+                } else {
+                    Ok(Stmt::Skip)
+                }
             }
             "IfStmt" => {
                 let children = node.get_array("inner").ok_or("IfStmt empty")?;
@@ -1638,19 +2930,43 @@ impl<'a> FnLowerCtx<'a> {
                 if children.len() < 2 {
                     return Err("DoStmt < 2 children".to_string());
                 }
+                let has_cont = stmt_has_top_continue(&children[0]);
                 let body = self.lower_stmt(&children[0])?;
                 let (c_pre, ce) = self.lower_expr(&children[1])?;
-                let mut loop_stmts = vec![body];
-                loop_stmts.extend(c_pre);
-                loop_stmts.push(Stmt::IfElse(
-                    Expr::Unary("logNot", Box::new(ce), CTy::Int("i32")),
-                    Box::new(Stmt::Break),
-                    Box::new(Stmt::Skip),
-                ));
-                Ok(Stmt::WhileLoop(
-                    Expr::IntLit("i32", 1),
-                    Box::new(Stmt::seq_all(loop_stmts)),
-                ))
+                if has_cont {
+                    let first = self.fresh_tmp(CTy::Int("i32"));
+                    let mut cond_check = c_pre;
+                    cond_check.push(Stmt::IfElse(
+                        Expr::Unary("logNot", Box::new(ce), CTy::Int("i32")),
+                        Box::new(Stmt::Break),
+                        Box::new(Stmt::Skip),
+                    ));
+                    let loop_body = Stmt::seq_all(vec![
+                        Stmt::IfElse(
+                            Expr::Unary("logNot", Box::new(Expr::Var(first.clone(), CTy::Int("i32"))), CTy::Int("i32")),
+                            Box::new(Stmt::seq_all(cond_check)),
+                            Box::new(Stmt::Skip),
+                        ),
+                        Stmt::SetLocal(first.clone(), Expr::IntLit("i32", 0)),
+                        body,
+                    ]);
+                    Ok(Stmt::seq_all(vec![
+                        Stmt::SetLocal(first, Expr::IntLit("i32", 1)),
+                        Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(loop_body)),
+                    ]))
+                } else {
+                    let mut loop_stmts = vec![body];
+                    loop_stmts.extend(c_pre);
+                    loop_stmts.push(Stmt::IfElse(
+                        Expr::Unary("logNot", Box::new(ce), CTy::Int("i32")),
+                        Box::new(Stmt::Break),
+                        Box::new(Stmt::Skip),
+                    ));
+                    Ok(Stmt::WhileLoop(
+                        Expr::IntLit("i32", 1),
+                        Box::new(Stmt::seq_all(loop_stmts)),
+                    ))
+                }
             }
             "ForStmt" => {
                 let children = node.get_array("inner").ok_or("ForStmt empty")?;
@@ -1666,14 +2982,36 @@ impl<'a> FnLowerCtx<'a> {
                 } else {
                     (vec![], Expr::IntLit("i32", 1))
                 };
-                let inc_s = if children[3].get_str("kind").is_some() {
+                let has_inc = children[3].get_str("kind").is_some();
+                let inc_s = if has_inc {
                     self.lower_stmt(&children[3])?
                 } else {
                     Stmt::Skip
                 };
+                let has_cont = has_inc && stmt_has_top_continue(&children[4]);
                 let body = self.lower_stmt(&children[4])?;
                 let mut loop_body = Vec::new();
-                if !c_pre.is_empty() {
+                if has_cont {
+                    let first = self.fresh_tmp(CTy::Int("i32"));
+                    out.push(Stmt::SetLocal(first.clone(), Expr::IntLit("i32", 1)));
+                    loop_body.push(Stmt::IfElse(
+                        Expr::Unary("logNot", Box::new(Expr::Var(first.clone(), CTy::Int("i32"))), CTy::Int("i32")),
+                        Box::new(inc_s),
+                        Box::new(Stmt::Skip),
+                    ));
+                    loop_body.push(Stmt::SetLocal(first, Expr::IntLit("i32", 0)));
+                    loop_body.extend(c_pre);
+                    loop_body.push(Stmt::IfElse(
+                        Expr::Unary("logNot", Box::new(ce), CTy::Int("i32")),
+                        Box::new(Stmt::Break),
+                        Box::new(Stmt::Skip),
+                    ));
+                    loop_body.push(body);
+                    out.push(Stmt::WhileLoop(
+                        Expr::IntLit("i32", 1),
+                        Box::new(Stmt::seq_all(loop_body)),
+                    ));
+                } else if !c_pre.is_empty() {
                     loop_body.extend(c_pre);
                     loop_body.push(Stmt::IfElse(
                         Expr::Unary("logNot", Box::new(ce.clone()), CTy::Int("i32")),
@@ -1698,9 +3036,16 @@ impl<'a> FnLowerCtx<'a> {
             "GotoStmt" => {
                 let lbl = node
                     .get_str("name")
-                    .or_else(|| node.get_str("targetLabelDeclId"))
-                    .unwrap_or("L_unknown")
-                    .to_string();
+                    .map(|s| s.to_string())
+                    .or_else(|| {
+                        node.get_str("targetLabelDeclId").map(|id| {
+                            self.label_names
+                                .get(id)
+                                .cloned()
+                                .unwrap_or_else(|| id.to_string())
+                        })
+                    })
+                    .unwrap_or_else(|| "L_unknown".to_string());
                 Ok(Stmt::Goto(lbl))
             }
             "LabelStmt" => {
@@ -1739,6 +3084,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     let mut fn_sigs: HashMap<String, (CTy, Vec<CTy>, bool)> = HashMap::new();
     let mut static_fns: HashSet<String> = HashSet::new();
     let mut static_globals: HashSet<String> = HashSet::new();
+    let mut bitfield_ids: HashSet<String> = HashSet::new();
+    collect_bitfield_and_enum_ids(ast, &mut bitfield_ids, &mut enum_consts);
 
     // Pass 1: collect typedefs, enum constants, and function signatures across TU + headers
     for (decl, origin) in declarations_with_sources(ast) {
@@ -1757,8 +3104,17 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                                     == Some("EnumType")
                         })
                         .unwrap_or(false);
+                    let qt = decl.get("type").and_then(|t| t.get_str("qualType")).unwrap_or("");
+                    let desug = decl
+                        .get("type")
+                        .and_then(|t| t.get_str("desugaredQualType"))
+                        .unwrap_or("");
                     let resolved = if is_enum {
                         CTy::Int("u32")
+                    } else if desug == name && qt.starts_with("struct ") {
+                        CTy::Struct(sanitize_record_tag(qt.trim_start_matches("struct ")))
+                    } else if desug == name && qt.starts_with("union ") {
+                        CTy::Union(sanitize_record_tag(qt.trim_start_matches("union ")))
                     } else {
                         type_from_node(decl, &typedefs)
                     };
@@ -1770,8 +3126,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 for c in decl.get_array("inner").unwrap_or(&[]) {
                     if c.get_str("kind") == Some("EnumConstantDecl") {
                         if let Some(cname) = c.get_str("name") {
-                            if let Some(init) = c.get_array("inner").and_then(|v| v.first()) {
-                                if let Some(v) = eval_const_expr(init, &enum_consts) {
+                            if let Some(init) = find_var_init(c) {
+                                if let Some(v) = eval_const_expr(init, &enum_consts, &typedefs, &cfg.layouts) {
                                     next_val = v;
                                 }
                             }
@@ -1823,22 +3179,51 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     continue;
                 }
                 let name = decl.get_str("name").ok_or("global VarDecl missing name")?.to_string();
-                if decl.get_str("init").is_some() {
-                    return Err(format!(
-                        "unsupported non-zero/explicit global initializer on `{name}` in Core-IR mode"
-                    ));
-                }
                 let ty = type_from_node(decl, &typedefs);
                 let is_static = decl.get_str("storageClass") == Some("static");
                 let is_const = matches!(ty, CTy::Const(_));
                 if let Some(tag) = ty.record_tag() {
                     used_tags.insert(tag);
                 }
+                let init = if decl.get_str("init").is_some() {
+                    if let Some(init_node) = find_var_init(decl) {
+                        let mut dummy_hoisted = Vec::new();
+                        let mut gctx = FnLowerCtx {
+                            tu_id: &cfg.c_name,
+                            cur_fn_name: "__global__",
+                            static_fns: &static_fns,
+                            static_globals: &static_globals,
+                            enum_consts: &enum_consts,
+                            typedefs: &typedefs,
+                            fn_sigs: &fn_sigs,
+                            layouts: &cfg.layouts,
+                            bitfield_ids: &bitfield_ids,
+                            offsetofs: &cfg.offsetofs,
+                            used_tags: &mut used_tags,
+                            const_asserts: &mut const_asserts,
+                            ext_protos: &mut ext_protos,
+                            hoisted_globals: &mut dummy_hoisted,
+                            local_static_map: HashMap::new(),
+                            label_names: HashMap::new(),
+                            local_set: HashSet::new(),
+                            block_decls: HashSet::new(),
+                            addr_taken: HashSet::new(),
+                            locals: Vec::new(),
+                            tmp_idx: 0,
+                        };
+                        Some(gctx.lower_global_init_node(&ty, init_node)?)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
                 globals.push(GlobalDef {
                     is_static,
                     name,
                     ty,
                     is_const,
+                    init,
                 });
             }
             "FunctionDecl" => {
@@ -1851,6 +3236,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 let (ret_ty, _, variadic) = fn_sig_from_type(decl, &typedefs);
                 let mut params = Vec::new();
                 let mut local_set = HashSet::new();
+                let mut block_decls = HashSet::new();
                 for c in children {
                     if c.get_str("kind") == Some("ParmVarDecl") {
                         let pname = c.get_str("name").unwrap_or("_arg").to_string();
@@ -1859,21 +3245,30 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                             used_tags.insert(tag);
                         }
                         local_set.insert(pname.clone());
+                        block_decls.insert(pname.clone());
                         params.push((pname, pty));
                     }
                 }
+                let mut hoisted_globals = Vec::new();
                 let mut ctx = FnLowerCtx {
                     tu_id: &cfg.c_name,
+                    cur_fn_name: &name,
                     static_fns: &static_fns,
                     static_globals: &static_globals,
                     enum_consts: &enum_consts,
                     typedefs: &typedefs,
                     fn_sigs: &fn_sigs,
                     layouts: &cfg.layouts,
+                    bitfield_ids: &bitfield_ids,
+                    offsetofs: &cfg.offsetofs,
                     used_tags: &mut used_tags,
                     const_asserts: &mut const_asserts,
                     ext_protos: &mut ext_protos,
+                    hoisted_globals: &mut hoisted_globals,
+                    local_static_map: HashMap::new(),
+                    label_names: HashMap::new(),
                     local_set,
+                    block_decls,
                     addr_taken: HashSet::new(),
                     locals: Vec::new(),
                     tmp_idx: 0,
@@ -1886,13 +3281,16 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         loc.is_address_taken = true;
                     }
                 }
+                let fn_locals = std::mem::take(&mut ctx.locals);
+                drop(ctx);
+                globals.extend(hoisted_globals);
                 fns.push(FnDef {
                     is_static,
                     name,
                     ret_ty,
                     params,
                     variadic,
-                    locals: ctx.locals,
+                    locals: fn_locals,
                     body,
                 });
             }
@@ -1942,10 +3340,11 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     )
                 })
                 .collect();
+            let is_union = lay.is_union || matches!(typedefs.get(&lay.tag), Some(CTy::Union(_)));
             tag_entries.push(format!(
                 "    {{ tag := {}, isUnion := {}, size := {}, align := {}, fields := [{}] }}",
                 lean_str(&lay.tag),
-                if lay.is_union { "true" } else { "false" },
+                if is_union { "true" } else { "false" },
                 lay.size,
                 lay.align,
                 f_strs.join(", ")
@@ -1966,12 +3365,17 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
         for (idx, g) in globals.iter().enumerate() {
             let comma = if idx + 1 < globals.len() { "," } else { "" };
             let tu = if g.is_static { Some(cfg.c_name.as_str()) } else { None };
+            let init_field = match &g.init {
+                None => String::new(),
+                Some(gi) => format!(", init? := some {}", gi.to_lean()),
+            };
             writeln!(
                 out,
-                "    {{ sym := {}, ty := {}, isConst := {} }}{comma}",
+                "    {{ sym := {}, ty := {}, isConst := {}{} }}{comma}",
                 lean_sym(tu, &g.name),
                 g.ty.to_lean(),
-                if g.is_const { "true" } else { "false" }
+                if g.is_const { "true" } else { "false" },
+                init_field
             )
             .unwrap();
         }
@@ -2053,14 +3457,52 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     Ok(out)
 }
 
-fn eval_const_expr(node: &JsonValue, enums: &HashMap<String, i128>) -> Option<i128> {
+fn init_list_elems(init: &JsonValue) -> &[JsonValue] {
+    if let Some(arr) = init.get_array("inner") {
+        if !arr.is_empty() {
+            return arr;
+        }
+    }
+    if let Some(af) = init.get_array("array_filler") {
+        if af.len() > 1 {
+            return &af[1..];
+        }
+    }
+    &[]
+}
+
+fn find_var_init(decl: &JsonValue) -> Option<&JsonValue> {
+    decl.get_array("inner")?.iter().find(|c| {
+        let k = c.get_str("kind").unwrap_or("");
+        !k.ends_with("Attr") && !k.ends_with("Comment")
+    })
+}
+
+fn alignof_ctype(ty: &CTy, layouts: &HashMap<String, RecordLayout>) -> Option<usize> {
+    match ty.unqual() {
+        CTy::Void | CTy::Bool | CTy::Int("i8" | "u8") => Some(1),
+        CTy::Int("i16" | "u16") => Some(2),
+        CTy::Int("i32" | "u32") | CTy::Flt("f32") => Some(4),
+        CTy::Int("i64" | "u64") | CTy::Flt("f64") | CTy::Ptr(_) | CTy::FnPtr { .. } => Some(8),
+        CTy::Array(elem, _) => alignof_ctype(elem, layouts),
+        CTy::Struct(tag) | CTy::Union(tag) => layouts.get(tag).map(|l| l.align),
+        _ => None,
+    }
+}
+
+fn eval_const_expr(
+    node: &JsonValue,
+    enums: &HashMap<String, i128>,
+    typedefs: &HashMap<String, CTy>,
+    layouts: &HashMap<String, RecordLayout>,
+) -> Option<i128> {
     let kind = node.get_str("kind")?;
     match kind {
         "ConstantExpr" | "ParenExpr" | "ImplicitCastExpr" | "CStyleCastExpr" => {
             if let Some(val) = node.get_str("value") {
                 return Some(parse_c_int_literal(val));
             }
-            eval_const_expr(node.get_array("inner")?.first()?, enums)
+            eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts)
         }
         "IntegerLiteral" => Some(parse_c_int_literal(node.get_str("value")?)),
         "CharacterLiteral" => Some(node.get_i64("value")? as i128),
@@ -2068,27 +3510,81 @@ fn eval_const_expr(node: &JsonValue, enums: &HashMap<String, i128>) -> Option<i1
             let name = node.get("referencedDecl")?.get_str("name")?;
             enums.get(name).copied()
         }
+        "UnaryExprOrTypeTraitExpr" => {
+            let name = node.get_str("name").unwrap_or("");
+            let target_ty = if let Some(at) = node.get("argType") {
+                let raw = at
+                    .get_str("desugaredQualType")
+                    .or_else(|| at.get_str("qualType"))
+                    .unwrap_or("");
+                parse_ctype_with(raw, typedefs)
+            } else if let Some(child) = node.get_array("inner").and_then(|v| v.first()) {
+                type_from_node(child, typedefs)
+            } else {
+                return None;
+            };
+            match name {
+                "sizeof" => sizeof_ctype(&target_ty, layouts).map(|n| n as i128),
+                "alignof" | "__alignof" => alignof_ctype(&target_ty, layouts).map(|n| n as i128),
+                _ => None,
+            }
+        }
         "UnaryOperator" => {
-            let v = eval_const_expr(node.get_array("inner")?.first()?, enums)?;
+            let v = eval_const_expr(node.get_array("inner")?.first()?, enums, typedefs, layouts)?;
             match node.get_str("opcode")? {
-                "-" => Some(-v),
+                "-" => Some(v.wrapping_neg()),
                 "+" => Some(v),
                 "~" => Some(!v),
+                "!" => Some(if v == 0 { 1 } else { 0 }),
+                "__extension__" => Some(v),
                 _ => None,
+            }
+        }
+        "ConditionalOperator" => {
+            let cs = node.get_array("inner")?;
+            let c = eval_const_expr(cs.first()?, enums, typedefs, layouts)?;
+            if c != 0 {
+                eval_const_expr(cs.get(1)?, enums, typedefs, layouts)
+            } else {
+                eval_const_expr(cs.get(2)?, enums, typedefs, layouts)
             }
         }
         "BinaryOperator" => {
             let cs = node.get_array("inner")?;
-            let l = eval_const_expr(cs.first()?, enums)?;
-            let r = eval_const_expr(cs.get(1)?, enums)?;
-            match node.get_str("opcode")? {
-                "+" => Some(l + r),
-                "-" => Some(l - r),
-                "*" => Some(l * r),
+            let l = eval_const_expr(cs.first()?, enums, typedefs, layouts)?;
+            let op = node.get_str("opcode")?;
+            if op == "&&" {
+                return if l == 0 {
+                    Some(0)
+                } else {
+                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts)? != 0 { 1 } else { 0 })
+                };
+            }
+            if op == "||" {
+                return if l != 0 {
+                    Some(1)
+                } else {
+                    Some(if eval_const_expr(cs.get(1)?, enums, typedefs, layouts)? != 0 { 1 } else { 0 })
+                };
+            }
+            let r = eval_const_expr(cs.get(1)?, enums, typedefs, layouts)?;
+            match op {
+                "+" => Some(l.wrapping_add(r)),
+                "-" => Some(l.wrapping_sub(r)),
+                "*" => Some(l.wrapping_mul(r)),
+                "/" => if r != 0 { Some(l / r) } else { None },
+                "%" => if r != 0 { Some(l % r) } else { None },
                 "|" => Some(l | r),
                 "&" => Some(l & r),
-                "<<" => Some(l << (r as u32)),
-                ">>" => Some(l >> (r as u32)),
+                "^" => Some(l ^ r),
+                "<<" => Some(l.wrapping_shl(r as u32)),
+                ">>" => Some(l.wrapping_shr(r as u32)),
+                "==" => Some(if l == r { 1 } else { 0 }),
+                "!=" => Some(if l != r { 1 } else { 0 }),
+                "<" => Some(if l < r { 1 } else { 0 }),
+                "<=" => Some(if l <= r { 1 } else { 0 }),
+                ">" => Some(if l > r { 1 } else { 0 }),
+                ">=" => Some(if l >= r { 1 } else { 0 }),
                 _ => None,
             }
         }
@@ -2165,5 +3661,75 @@ mod tests {
         assert_eq!(lay.fields[2].bit_offset, Some((0, 1)));
         assert_eq!(lay.fields[3].bit_offset, Some((1, 1)));
         assert_eq!(lay.fields[4].bit_offset, Some((2, 24)));
+    }
+
+    #[test]
+    fn test_parse_ctype_ptr_to_array_multidim_and_anon_union() {
+        assert_eq!(
+            parse_ctype("const unsigned char (*)[16]"),
+            CTy::Ptr(Box::new(CTy::Array(
+                Box::new(CTy::Const(Box::new(CTy::Int("u8")))),
+                16
+            )))
+        );
+        assert_eq!(
+            parse_ctype("int [3][4]"),
+            CTy::Array(Box::new(CTy::Array(Box::new(CTy::Int("i32")), 4)), 3)
+        );
+        assert_eq!(
+            parse_ctype("union (unnamed union at include/openssl/des.h:43:5) *"),
+            CTy::Ptr(Box::new(CTy::Union("__anon_43_5".into())))
+        );
+        assert_eq!(
+            sanitize_record_tag("(unnamed struct at crypto/ec/curve448/point_448.h:28:9)"),
+            sanitize_record_tag("(unnamed at crypto/ec/curve448/point_448.h:28:9)")
+        );
+        assert_eq!(
+            sanitize_record_tag("Outer::(unnamed at foo.h:10:3)"),
+            "Outer__anon_10_3"
+        );
+    }
+
+    #[test]
+    fn test_parse_record_layouts_unnamed_typedef_and_nested_anon() {
+        let dump = "\
+*** Dumping AST Record Layout
+         0 | gz_state
+         0 |   int mode
+         8 |   union (anonymous at foo.h:10:3)
+         8 |     struct (anonymous at foo.h:11:5)
+         8 |       int lo
+        12 |       int hi
+         8 |     unsigned long full
+           | [sizeof=16, align=8]
+";
+        let map = parse_record_layouts(dump);
+        let lay = map.get("gz_state").expect("gz_state layout");
+        assert_eq!(lay.size, 16);
+        let names: Vec<&str> = lay.fields.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["mode", "lo", "hi", "full"]);
+        assert_eq!(lay.fields[1].offset, 8);
+        assert_eq!(lay.fields[2].offset, 12);
+        assert_eq!(lay.fields[3].offset, 8);
+    }
+
+    #[test]
+    fn test_octal_escape_fnptr_field_and_const_fnptr() {
+        assert_eq!(
+            unescape_c_string("\"a\\00012\\077\\x0a\""),
+            vec![b'a', 0, b'1', b'2', b'?', b'\n']
+        );
+        assert_eq!(
+            split_field_decl("int (*)(int) fn"),
+            Some(("int (*)(int)".to_string(), "fn".to_string()))
+        );
+        assert_eq!(
+            parse_ctype("int (*const)(int)"),
+            CTy::Const(Box::new(CTy::FnPtr {
+                ret: Box::new(CTy::Int("i32")),
+                params: vec![CTy::Int("i32")],
+                variadic: false,
+            }))
+        );
     }
 }
