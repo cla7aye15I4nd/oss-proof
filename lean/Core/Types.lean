@@ -10,7 +10,7 @@ namespace Core
 /-- Fixed-width integer kinds on x86-64 Linux LP64. -/
 inductive IntKind where
   | i8 | u8 | i16 | u16 | i32 | u32 | i64 | u64
-  deriving DecidableEq, Repr, Inhabited, BEq
+  deriving DecidableEq, Repr, Inhabited
 
 namespace IntKind
 
@@ -58,7 +58,7 @@ end IntKind
 /-- IEEE-754 floating-point kinds. -/
 inductive FloatKind where
   | f32 | f64
-  deriving DecidableEq, Repr, Inhabited, BEq
+  deriving DecidableEq, Repr, Inhabited
 
 namespace FloatKind
 

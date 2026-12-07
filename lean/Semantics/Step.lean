@@ -499,6 +499,19 @@ inductive Star {α : Type} (R : α → α → Prop) : α → α → Prop where
 def Safe (prog : Program) (pol : SemPolicy) (ext : ExtHandler) (s0 : RunState) : Prop :=
   ∀ s', Star (Step prog pol ext) s0 s' → ¬ s'.isUB
 
+/-- C ABI runtime value typing predicate (values passed at function boundaries match their declared C types). -/
+def ValHasCTy (ty : CTy) (v : Val) : Prop :=
+  match ty.unqual, v with
+  | .void, .void => True
+  | .bool, .bool _ => True
+  | .int k, .int k' _ => k = k'
+  | .flt k, .flt f => f.kind = k
+  | .ptr _, .null => True
+  | .ptr _, .ptr _ _ _ => True
+  | .fnPtr _ _ _, .null => True
+  | .fnPtr r ps va, .fnPtr _ sig => sig.unqual = .fnPtr r ps va
+  | _, _ => False
+
 /-- Entry state invoking a named function with arguments after program initialization. -/
 def entryState (_prog : Program) (fn : FnDef) (globals : GlobalAddrEnv)
     (m : Mem) (os : OSState) (args : List Val) : Option RunState := do
@@ -517,30 +530,21 @@ def entryState (_prog : Program) (fn : FnDef) (globals : GlobalAddrEnv)
   }
   return .running fn.body [fr] globals m' os
 
-/-- Concrete semantic interpretation of DSL `SpecTerm` and `SpecProp` (TCB). -/
-def evalSpecTerm (args : List Val) (ret? : Option Val) : SpecTerm → Option Val
+/-- Mathematical integer evaluation of DSL `SpecTerm` (unbounded `Int`, no silent spec wraparound). -/
+def evalSpecInt? (args : List Val) (ret? : Option Val) : SpecTerm → Option Int
+  | .param idx _ => (args[idx]?).bind fun v => (Eval.valAsInt? v).map (·.2)
+  | .ret => ret?.bind fun v => (Eval.valAsInt? v).map (·.2)
+  | .intLit v => some v
+  | .nullPtr => none
+  | .add a b => do return (← evalSpecInt? args ret? a) + (← evalSpecInt? args ret? b)
+  | .sub a b => do return (← evalSpecInt? args ret? a) - (← evalSpecInt? args ret? b)
+  | .mul a b => do return (← evalSpecInt? args ret? a) * (← evalSpecInt? args ret? b)
+
+def evalSpecPtr? (args : List Val) (ret? : Option Val) : SpecTerm → Option Val
   | .param idx _ => args[idx]?
   | .ret => ret?
-  | .intLit v => some (.int .i64 (BitVec.ofInt 64 v))
   | .nullPtr => some .null
-  | .add a b => do
-    let va ← evalSpecTerm args ret? a
-    let vb ← evalSpecTerm args ret? b
-    let (_, ia) ← Eval.valAsInt? va
-    let (_, ib) ← Eval.valAsInt? vb
-    return .int .i64 (BitVec.ofInt 64 (ia + ib))
-  | .sub a b => do
-    let va ← evalSpecTerm args ret? a
-    let vb ← evalSpecTerm args ret? b
-    let (_, ia) ← Eval.valAsInt? va
-    let (_, ib) ← Eval.valAsInt? vb
-    return .int .i64 (BitVec.ofInt 64 (ia - ib))
-  | .mul a b => do
-    let va ← evalSpecTerm args ret? a
-    let vb ← evalSpecTerm args ret? b
-    let (_, ia) ← Eval.valAsInt? va
-    let (_, ib) ← Eval.valAsInt? vb
-    return .int .i64 (BitVec.ofInt 64 (ia * ib))
+  | _ => none
 
 def interpSpecProp (m : Mem) (args : List Val) (ret? : Option Val) : SpecProp → Prop
   | .tt => True
@@ -549,42 +553,34 @@ def interpSpecProp (m : Mem) (args : List Val) (ret? : Option Val) : SpecProp �
   | .or p q => interpSpecProp m args ret? p ∨ interpSpecProp m args ret? q
   | .not p => ¬ interpSpecProp m args ret? p
   | .imp p q => interpSpecProp m args ret? p → interpSpecProp m args ret? q
-  | .eq a b => evalSpecTerm args ret? a = evalSpecTerm args ret? b
-  | .ne a b => evalSpecTerm args ret? a ≠ evalSpecTerm args ret? b
-  | .lt a b => ∃ va vb ka kb ia ib, evalSpecTerm args ret? a = some va ∧
-      evalSpecTerm args ret? b = some vb ∧ Eval.valAsInt? va = some (ka, ia) ∧
-      Eval.valAsInt? vb = some (kb, ib) ∧ ia < ib
-  | .le a b => ∃ va vb ka kb ia ib, evalSpecTerm args ret? a = some va ∧
-      evalSpecTerm args ret? b = some vb ∧ Eval.valAsInt? va = some (ka, ia) ∧
-      Eval.valAsInt? vb = some (kb, ib) ∧ ia ≤ ib
-  | .gt a b => ∃ va vb ka kb ia ib, evalSpecTerm args ret? a = some va ∧
-      evalSpecTerm args ret? b = some vb ∧ Eval.valAsInt? va = some (ka, ia) ∧
-      Eval.valAsInt? vb = some (kb, ib) ∧ ia > ib
-  | .ge a b => ∃ va vb ka kb ia ib, evalSpecTerm args ret? a = some va ∧
-      evalSpecTerm args ret? b = some vb ∧ Eval.valAsInt? va = some (ka, ia) ∧
-      Eval.valAsInt? vb = some (kb, ib) ∧ ia ≥ ib
+  | .eq a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia = ib
+  | .ne a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≠ ib
+  | .lt a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia < ib
+  | .le a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≤ ib
+  | .gt a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia > ib
+  | .ge a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≥ ib
   | .readable p len => ∃ b off sub n bs,
-      evalSpecTerm args ret? p = some (.ptr b off sub) ∧
-      (∃ kl iv, evalSpecTerm args ret? len = some (.int kl iv) ∧ n = iv.toNat) ∧
+      evalSpecPtr? args ret? p = some (.ptr b off sub) ∧
+      (∃ iv, evalSpecInt? args ret? len = some iv ∧ 0 ≤ iv ∧ n = iv.toNat) ∧
       m.readBytes b off sub n = some bs ∧ (∀ mb ∈ bs, ∃ byte, mb = .byte byte)
   | .writable p len => ∃ b off sub blk n,
-      evalSpecTerm args ret? p = some (.ptr b off sub) ∧
-      (∃ kl iv, evalSpecTerm args ret? len = some (.int kl iv) ∧ n = iv.toNat) ∧
+      evalSpecPtr? args ret? p = some (.ptr b off sub) ∧
+      (∃ iv, evalSpecInt? args ret? len = some iv ∧ 0 ≤ iv ∧ n = iv.toNat) ∧
       m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sub off n = true
   | .cstr p => ∃ b off sub len,
-      evalSpecTerm args ret? p = some (.ptr b off sub) ∧ m.strlenAt b off sub = some len
+      evalSpecPtr? args ret? p = some (.ptr b off sub) ∧ m.strlenAt b off sub = some len
   | .posixArgv argcT argvT =>
-    ∃ (argc : BitVec 32) (b : BlockId) (off : Int64) (sub : SubObj),
-      evalSpecTerm args ret? argcT = some (.int .i32 argc) ∧
-      0 ≤ argc.toInt ∧
-      evalSpecTerm args ret? argvT = some (.ptr b off sub) ∧
-      (∀ i : Nat, i < argc.toInt.toNat →
+    ∃ (argc : Int) (b : BlockId) (off : Int64) (sub : SubObj),
+      evalSpecInt? args ret? argcT = some argc ∧
+      0 ≤ argc ∧
+      evalSpecPtr? args ret? argvT = some (.ptr b off sub) ∧
+      (∀ i : Nat, i < argc.toNat →
         ∃ raw sb soff ssub slen,
           m.readBytes b (Int64.ofInt (off.toInt + (i * 8 : Int))) sub 8 = some raw ∧
           Mem.decodePtr raw = some (.ptr sb soff ssub) ∧
           m.strlenAt sb soff ssub = some slen) ∧
       (∃ raw,
-        m.readBytes b (Int64.ofInt (off.toInt + (argc.toInt.toNat * 8 : Int))) sub 8 = some raw ∧
+        m.readBytes b (Int64.ofInt (off.toInt + (argc.toNat * 8 : Int))) sub 8 = some raw ∧
         Mem.decodePtr raw = some .null)
   | .custom _ _ => True
 

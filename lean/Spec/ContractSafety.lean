@@ -16,13 +16,15 @@ namespace Spec
 
 open Core Semantics
 
-/-- Safety of a single DSL contract `c` in program `prog`. -/
+/-- Safety of a single DSL contract `c` in program `prog`.
+Assumes at least 64 frames of initial call-stack headroom (standard POSIX process entry). -/
 def ContractCallSafe (prog : Program) (pol : SemPolicy) (ext : ExtHandler)
     (globals : GlobalAddrEnv) (c : FnContract) : Prop :=
   ∃ fn, prog.findFn? c.fnSym = some fn ∧
     ∀ (m : Mem) (os : OSState) (args : List Val),
-      m.stackDepth < m.maxStackDepth →
+      m.stackDepth + 64 ≤ m.maxStackDepth →
       args.length = c.paramTys.length →
+      (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) →
       interpSpecProp m args none c.pre →
       ∃ s0, entryState prog fn globals m os args = some s0 ∧
         Safe prog pol ext s0 ∧

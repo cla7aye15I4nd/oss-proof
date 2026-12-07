@@ -41,7 +41,7 @@ def linkTUs (tus : List TranslationUnit) : Program × List FnContract :=
 namespace EmitC
 
 def emitIntKind : IntKind → String
-  | .i8  => "signed char"
+  | .i8  => "char"
   | .u8  => "unsigned char"
   | .i16 => "short"
   | .u16 => "unsigned short"
