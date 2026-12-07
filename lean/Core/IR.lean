@@ -40,10 +40,17 @@ inductive Expr where
   | cast (target : CTy) (arg : Expr)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Core-IR statement: all side effects and sequencing are explicit. -/
+structure LocalDecl where
+  name : String
+  ty : CTy
+  isAddressTaken : Bool := false
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Core-IR statement: all side effects, lexical scopes, and sequencing are explicit. -/
 inductive Stmt where
   | skip
   | seq (s1 s2 : Stmt)
+  | scope (decls : List LocalDecl) (body : Stmt)
   | setLocal (name : String) (rhs : Expr)
   | load (dst : String) (addr : Expr) (ty : CTy)
   | store (addr : Expr) (ty : CTy) (val : Expr)
@@ -55,12 +62,6 @@ inductive Stmt where
   | gotoStmt (label : String)
   | labelStmt (label : String) (body : Stmt)
   | returnStmt (val? : Option Expr)
-  deriving DecidableEq, Repr, Inhabited
-
-structure LocalDecl where
-  name : String
-  ty : CTy
-  isAddressTaken : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 structure FnDef where

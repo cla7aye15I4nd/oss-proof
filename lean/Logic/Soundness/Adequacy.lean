@@ -383,6 +383,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
             have hrc := hretC j rv av h2 m2 os2 (by omega) hdep2 hto hR2 hcf2 hholds2
             simpa [hrdst'] using hrc
         | skip_loop hfr => rw [hrest'] at hfr; cases hfr
+        | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
       · intro k' rv av h' m' os' hk' hdep' hto hR' hcf' hholds'
         exact hretC k' rv av h' m' os' (by omega) hdep' hto hR' hcf' hholds'
   wp_conseq := by
@@ -506,6 +507,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
           intro k'' hk'' s'' hstep2
           cases hstep2 with
           | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
+          | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_loop hfr =>
             rw [hrest'] at hfr; cases hfr
             exact ih k'' (by omega) env' h' hI' F Phi { fr' with rest := fr.rest } rest globals m' os'

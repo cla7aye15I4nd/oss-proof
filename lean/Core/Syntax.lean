@@ -24,6 +24,7 @@ declare_syntax_cat c_clause
 declare_syntax_cat c_expr
 declare_syntax_cat c_stmt
 declare_syntax_cat c_param
+declare_syntax_cat c_tu_item
 declare_syntax_cat c_fn_decl
 
 -- Types
@@ -41,11 +42,12 @@ scoped syntax "ulong" : c_ty
 scoped syntax "size_t" : c_ty
 scoped syntax "float" : c_ty
 scoped syntax "double" : c_ty
-scoped syntax "const" c_ty : c_ty
+scoped syntax:70 "const" c_ty:70 : c_ty
 scoped syntax "struct" ident : c_ty
 scoped syntax "union" ident : c_ty
-scoped syntax c_ty "*" : c_ty
-scoped syntax c_ty "**" : c_ty
+scoped syntax:60 c_ty:60 "*" : c_ty
+scoped syntax:60 c_ty:60 "**" : c_ty
+scoped syntax:55 c_ty:60 "(" "*" ")" "(" c_ty,* ")" : c_ty
 
 -- Contract specification terms
 scoped syntax ident : c_spec_term
@@ -138,12 +140,19 @@ scoped syntax c_ty ident "=" c_expr ";" : c_stmt
 scoped syntax c_ty ident "=" ident "(" c_expr,* ")" ";" : c_stmt
 scoped syntax c_ty ident "=" "*" "(" c_ty ")" c_expr ";" : c_stmt
 
+-- Translation unit header/assert/extern items
+scoped syntax "include" str : c_tu_item
+scoped syntax "const_assert" str "==" num : c_tu_item
+scoped syntax "const_assert" str "==" "-" num : c_tu_item
+scoped syntax "extern" c_ty ident "(" c_ty,* ")" ";" : c_tu_item
+scoped syntax "extern_va" c_ty ident "(" c_ty,* ")" ";" : c_tu_item
+
 -- Function parameters & declarations
 scoped syntax c_ty ident : c_param
 scoped syntax "c_fn" ("static")? c_ty ident "(" c_param,* ")" c_clause* "{" c_stmt* "}" : c_fn_decl
 
 -- Translation unit declaration command
-scoped syntax "c_tu" ident str "{" c_fn_decl* "}" : command
+scoped syntax "c_tu" ident str c_tu_item* "{" c_fn_decl* "}" : command
 
 /-! ## Pure Elaborators (0 TCB) -/
 
@@ -167,6 +176,11 @@ private partial def elabCTy : TSyntax `c_ty → MacroM CTy
   | `(c_ty| union $id:ident) => pure (.unionTy id.getId.toString)
   | `(c_ty| $t:c_ty *) => return .ptr (← elabCTy t)
   | `(c_ty| $t:c_ty **) => return .ptr (.ptr (← elabCTy t))
+  | `(c_ty| $r:c_ty (*)($ps:c_ty,*)) => do
+    let rty ← elabCTy r
+    let ptys ← ps.getElems.toList.mapM elabCTy
+    let ptys := if ptys == [.void] then [] else ptys
+    pure (.fnPtr rty ptys Bool.false)
   | stx => Macro.throwErrorAt stx s!"unsupported C type syntax: {stx}"
 
 private def lookupParamIdx (params : List (String × CTy)) (name : String) : Option Nat :=
@@ -272,13 +286,13 @@ private partial def elabExpr (varTys : List (String × CTy)) : TSyntax `c_expr �
     return .fieldAddr (← elabExpr varTys b) tag.getId.toString fld.getId.toString
   | stx => Macro.throwErrorAt stx s!"unsupported C expression: {stx}"
 
-private def resolveCallee (fnSigs : List (String × SymRef × CTy × List CTy)) (name : String) : Expr :=
+private def resolveCallee (fnSigs : List (String × SymRef × CTy × List CTy × Bool)) (name : String) : Expr :=
   match fnSigs.find? (·.1 == name) with
-  | some (_, sym, rty, ptys) => .addrOfFn sym rty ptys Bool.false
+  | some (_, sym, rty, ptys, va) => .addrOfFn sym rty ptys va
   | none => .addrOfFn ⟨none, name⟩ (.int .i32) [] Bool.false
 
 mutual
-  private partial def elabStmts (tuId : String) (fnSigs : List (String × SymRef × CTy × List CTy))
+  private partial def elabStmts (tuId : String) (fnSigs : List (String × SymRef × CTy × List CTy × Bool))
       (varTys : List (String × CTy)) (locals : List LocalDecl) :
       List (TSyntax `c_stmt) → MacroM (Stmt × List (String × CTy) × List LocalDecl)
     | [] => pure (.skip, varTys, locals)
@@ -290,7 +304,7 @@ mutual
         let (s2, vt2, loc2) ← elabStmts tuId fnSigs vt1 loc1 rest
         pure (.seq s1 s2, vt2, loc2)
 
-  private partial def elabStmt (tuId : String) (fnSigs : List (String × SymRef × CTy × List CTy))
+  private partial def elabStmt (tuId : String) (fnSigs : List (String × SymRef × CTy × List CTy × Bool))
       (varTys : List (String × CTy)) (locals : List LocalDecl) :
       TSyntax `c_stmt → MacroM (Stmt × List (String × CTy) × List LocalDecl)
     | `(c_stmt| ;) => pure (.skip, varTys, locals)
@@ -469,9 +483,13 @@ private partial def quoteExpr : Expr → MacroM Term
     return ← `(Core.Expr.fieldAddr $(← quoteExpr b) $(Syntax.mkStrLit tag) $(Syntax.mkStrLit fld))
   | .cast t a => return ← `(Core.Expr.cast $(← quoteCTy t) $(← quoteExpr a))
 
+private def quoteLocalDecl (d : LocalDecl) : MacroM Term := do
+  `(Core.LocalDecl.mk $(Syntax.mkStrLit d.name) $(← quoteCTy d.ty) $(quoteBool d.isAddressTaken))
+
 private partial def quoteStmt : Stmt → MacroM Term
   | .skip => `(Core.Stmt.skip)
   | .seq s1 s2 => return ← `(Core.Stmt.seq $(← quoteStmt s1) $(← quoteStmt s2))
+  | .scope ds b => return ← `(Core.Stmt.scope $(← quoteList quoteLocalDecl ds) $(← quoteStmt b))
   | .setLocal n e => return ← `(Core.Stmt.setLocal $(Syntax.mkStrLit n) $(← quoteExpr e))
   | .load d a t => return ← `(Core.Stmt.load $(Syntax.mkStrLit d) $(← quoteExpr a) $(← quoteCTy t))
   | .store a t v => return ← `(Core.Stmt.store $(← quoteExpr a) $(← quoteCTy t) $(← quoteExpr v))
@@ -488,9 +506,6 @@ private partial def quoteStmt : Stmt → MacroM Term
     let vq ← match v? with | none => `(none) | some e => `(some $(← quoteExpr e))
     `(Core.Stmt.returnStmt $vq)
 
-private def quoteLocalDecl (d : LocalDecl) : MacroM Term := do
-  `(Core.LocalDecl.mk $(Syntax.mkStrLit d.name) $(← quoteCTy d.ty) $(quoteBool d.isAddressTaken))
-
 private def quoteFnDef (f : FnDef) : MacroM Term := do
   let ps ← quoteList (fun (n, t) => return ← `(($(Syntax.mkStrLit n), $(← quoteCTy t)))) f.params
   let ls ← quoteList quoteLocalDecl f.locals
@@ -503,20 +518,46 @@ private def quoteFnContract (c : FnContract) : MacroM Term := do
   `(Core.FnContract.mk $(← quoteSymRef c.fnSym) $pns $pts $(← quoteCTy c.retTy)
       $(← quoteSpecProp c.pre) $mods $(← quoteSpecProp c.post))
 
+private def quoteFnProto (p : FnProto) : MacroM Term := do
+  `(Core.FnProto.mk $(← quoteSymRef p.sym) $(← quoteCTy p.retTy) $(← quoteList quoteCTy p.params) $(quoteBool p.variadic))
+
+private def quoteConstAssert (ca : String × Int) : MacroM Term := do
+  `(($(Syntax.mkStrLit ca.1), $(← quoteInt ca.2)))
+
 private def elabParam : TSyntax `c_param → MacroM (String × CTy)
   | `(c_param| $t:c_ty $id:ident) => return (id.getId.toString, ← elabCTy t)
   | stx => Macro.throwErrorAt stx "invalid parameter"
 
-private def extractFnSig (tuId : String) : TSyntax `c_fn_decl → MacroM (String × SymRef × CTy × List CTy)
+private inductive TuItemRes where
+  | inc (h : String)
+  | constAssert (e : String) (v : Int)
+  | extProto (p : FnProto)
+
+private def elabTuItem : TSyntax `c_tu_item → MacroM TuItemRes
+  | `(c_tu_item| include $s:str) => pure (.inc s.getString)
+  | `(c_tu_item| const_assert $e:str == $n:num) => pure (.constAssert e.getString (n.getNat : Int))
+  | `(c_tu_item| const_assert $e:str == - $n:num) => pure (.constAssert e.getString (-(n.getNat : Int)))
+  | `(c_tu_item| extern $rty:c_ty $name:ident ($ps:c_ty,*) ;) => do
+    let r ← elabCTy rty
+    let pts ← ps.getElems.toList.mapM elabCTy
+    let pts := if pts == [.void] then [] else pts
+    pure (.extProto { sym := ⟨none, name.getId.toString⟩, retTy := r, params := pts, variadic := Bool.false })
+  | `(c_tu_item| extern_va $rty:c_ty $name:ident ($ps:c_ty,*) ;) => do
+    let r ← elabCTy rty
+    let pts ← ps.getElems.toList.mapM elabCTy
+    pure (.extProto { sym := ⟨none, name.getId.toString⟩, retTy := r, params := pts, variadic := Bool.true })
+  | stx => Macro.throwErrorAt stx "invalid c_tu item"
+
+private def extractFnSig (tuId : String) : TSyntax `c_fn_decl → MacroM (String × SymRef × CTy × List CTy × Bool)
   | `(c_fn_decl| c_fn $[static%$st?]? $rty:c_ty $name:ident ($ps:c_param,*) $_cls:c_clause* { $_ss:c_stmt* }) => do
     let retTy ← elabCTy rty
     let params ← ps.getElems.toList.mapM elabParam
     let fnName := name.getId.toString
     let sym : SymRef := ⟨if st?.isSome then some tuId else none, fnName⟩
-    pure (fnName, sym, retTy, params.map (·.2))
+    pure (fnName, sym, retTy, params.map (·.2), Bool.false)
   | stx => Macro.throwErrorAt stx "invalid c_fn declaration"
 
-private def elabFnDecl (tuId : String) (fnSigs : List (String × SymRef × CTy × List CTy)) :
+private def elabFnDecl (tuId : String) (fnSigs : List (String × SymRef × CTy × List CTy × Bool)) :
     TSyntax `c_fn_decl → MacroM (FnDef × Option FnContract)
   | `(c_fn_decl| c_fn $[static%$st?]? $rty:c_ty $name:ident ($ps:c_param,*) $cls:c_clause* { $ss:c_stmt* }) => do
     let retTy ← elabCTy rty
@@ -549,15 +590,30 @@ private def elabFnDecl (tuId : String) (fnSigs : List (String × SymRef × CTy �
   | stx => Macro.throwErrorAt stx "invalid c_fn declaration"
 
 macro_rules
-  | `(c_tu $tuIdent:ident $cFile:str { $fns:c_fn_decl* }) => do
+  | `(c_tu $tuIdent:ident $cFile:str $items:c_tu_item* { $fns:c_fn_decl* }) => do
     let tuId := cFile.getString
-    let fnSigs ← fns.toList.mapM (extractFnSig tuId)
+    let parsedItems ← items.toList.mapM elabTuItem
+    let mut incs : List String := []
+    let mut cAsserts : List (String × Int) := []
+    let mut protos : List FnProto := []
+    for it in parsedItems do
+      match it with
+      | .inc h => incs := incs ++ [h]
+      | .constAssert e v => cAsserts := cAsserts ++ [(e, v)]
+      | .extProto p => protos := protos ++ [p]
+    let localSigs ← fns.toList.mapM (extractFnSig tuId)
+    let protoSigs := protos.map fun p => (p.sym.name, p.sym, p.retTy, p.params, p.variadic)
+    let fnSigs := localSigs ++ protoSigs
     let pairs ← fns.toList.mapM (elabFnDecl tuId fnSigs)
     let fnDefs := pairs.map (·.1)
     let contracts := pairs.filterMap (·.2)
+    let incsQ ← quoteList (fun s => pure (Syntax.mkStrLit s)) incs
+    let caQ ← quoteList quoteConstAssert cAsserts
+    let protosQ ← quoteList quoteFnProto protos
     let fnsQ ← quoteList quoteFnDef fnDefs
     let csQ ← quoteList quoteFnContract contracts
     `(def $tuIdent : Core.TranslationUnit :=
-        { tuId := $cFile, cFile := $cFile, fns := $fnsQ, contracts := $csQ })
+        { tuId := $cFile, cFile := $cFile, includes := $incsQ,
+          fns := $fnsQ, extProtos := $protosQ, contracts := $csQ, constAsserts := $caQ })
 
 end Core.DSL

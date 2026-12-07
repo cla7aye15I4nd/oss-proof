@@ -97,6 +97,14 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
         .ok (.running sNext ({ fr with rest := items } :: rest) globals m os)
       | .loop c b :: items =>
         .ok (.running (.whileLoop c b) ({ fr with rest := items } :: rest) globals m os)
+      | .exitScope blks prevAddr prevTys :: items =>
+        .ok (.running .skip
+          ({ fr with
+             addrLocals := prevAddr
+             localTys := prevTys
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := items } :: rest)
+          globals (m.freeStack blks) os)
       | [] =>
         if fr.retTy.isVoid then
           let m' := (m.freeStack fr.stackBlks).popFrame
@@ -106,6 +114,18 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
         else .error "fell off end of non-void function"
     | .seq s1 s2 =>
       .ok (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os)
+    | .scope decls body =>
+      let baseFn (idx : Nat) : UInt64 := UInt64.ofNat ((m.nextBlock + idx + 1) * 4096)
+      match allocStackLocals prog.tags m baseFn 0 decls fr.addrLocals [] with
+      | none => .error "scope stack local allocation failed"
+      | some (addr', newBlks, m') =>
+        .ok (.running body
+          ({ fr with
+             localTys := decls.map (fun d => (d.name, d.ty)) ++ fr.localTys
+             addrLocals := addr'
+             stackBlks := newBlks ++ fr.stackBlks
+             rest := .exitScope newBlks fr.addrLocals fr.localTys :: fr.rest } :: rest)
+          globals m' os)
     | .setLocal name rhs =>
       match Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs with
       | none => .error s!"evalExpr UB in setLocal `{name}`"
@@ -146,12 +166,17 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
       | none => .error "while condition UB"
     | .breakStmt =>
       match Eval.unwindBreak fr.rest with
-      | some items => .ok (.running .skip ({ fr with rest := items } :: rest) globals m os)
+      | some (items, blks) =>
+        .ok (.running .skip
+          ({ fr with stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := items } :: rest)
+          globals (m.freeStack blks) os)
       | none => .error "break outside loop"
     | .continueStmt =>
       match Eval.unwindContinue fr.rest with
-      | some (c, b, items) =>
-        .ok (.running (.whileLoop c b) ({ fr with rest := items } :: rest) globals m os)
+      | some (c, b, items, blks) =>
+        .ok (.running (.whileLoop c b)
+          ({ fr with stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := items } :: rest)
+          globals (m.freeStack blks) os)
       | none => .error "continue outside loop"
     | .labelStmt _ b => .ok (.running b (fr :: rest) globals m os)
     | .gotoStmt lbl =>

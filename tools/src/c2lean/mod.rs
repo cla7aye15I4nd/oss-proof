@@ -3,6 +3,7 @@
 //! Pure `std` Rust CLI (`[dependencies]` empty). Targets the unified `C99.DSL` directly.
 
 mod clang_ast;
+pub mod emit_core;
 mod emit_dsl;
 mod headers;
 pub(crate) mod json;
@@ -41,6 +42,8 @@ struct CliArgs {
     function_index: Option<PathBuf>,
     no_protos: bool,
     self_contained: bool,
+    core_mode: bool,
+    flags_make: Option<PathBuf>,
     extra: Vec<String>,
 }
 
@@ -146,6 +149,16 @@ fn parse_args(raw: Vec<String>) -> Result<Option<CliArgs>, String> {
                     }
                     args.self_contained = true;
                 }
+                "core" => {
+                    if inline.is_some() {
+                        return Err("--core does not take a value".to_string());
+                    }
+                    args.core_mode = true;
+                }
+                "flags-make" => {
+                    args.flags_make =
+                        Some(PathBuf::from(take_val("--flags-make", inline, &mut iter)?))
+                }
                 _ => {
                     return Err(format!("unrecognized option: {tok}"));
                 }
@@ -222,7 +235,45 @@ fn run(args: CliArgs) -> Result<(), String> {
         return Err("--function-index needs --project-headers".to_string());
     }
 
-    let ast = load_ast(&args.clang, &args.extra, &c_file)?;
+    let mut clang_extra = Vec::new();
+    if let Some(fm) = &args.flags_make {
+        clang_extra.extend(crate::binary_equal::parse_flags_make(fm)?);
+    }
+    clang_extra.extend(args.extra.clone());
+
+    if args.core_mode {
+        let ast = load_ast(&args.clang, &clang_extra, &c_file)?;
+        let includes = emit_core::extract_active_includes(&args.clang, &clang_extra, &c_file)?;
+        let layouts = emit_core::extract_record_layouts(&args.clang, &clang_extra, &c_file);
+        let text = emit_core::translate_to_core_lean(
+            &ast,
+            &emit_core::CoreConfig {
+                source_name: c_file,
+                namespace,
+                tu_name: tu,
+                c_name,
+                includes,
+                layouts,
+            },
+        )?;
+        if let Some(out_path) = args.out {
+            if let Some(parent) = out_path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("failed to create output directory: {e}"))?;
+                }
+            }
+            fs::write(&out_path, text).map_err(|e| format!("failed to write output file: {e}"))?;
+        } else {
+            let mut stdout = io::stdout().lock();
+            stdout
+                .write_all(text.as_bytes())
+                .map_err(|e| format!("failed to write stdout: {e}"))?;
+        }
+        return Ok(());
+    }
+
+    let ast = load_ast(&args.clang, &clang_extra, &c_file)?;
     let meta = extract_text_ast_metadata(&args.clang, &args.extra, &c_file, &ast)?;
     let compiler_headers = resolve_compiler_headers(&args.clang, &args.extra, &args.compiler_header)?;
 

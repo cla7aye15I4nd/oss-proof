@@ -100,6 +100,7 @@ partial def emitExpr : Expr → String
   | .fltLit _ bits => s!"((double){bits.toNat})"
   | .nullPtr t => s!"(({emitType (.ptr t)})0)"
   | .var name _ => name
+  | .addrOfLocal name (.array _ _) => s!"(&({name}[0]))"
   | .addrOfLocal name _ => s!"(&{name})"
   | .addrOfGlobal sym _ => s!"(&{sym.name})"
   | .addrOfFn sym _ _ _ => sym.name
@@ -111,16 +112,34 @@ partial def emitExpr : Expr → String
   | .fieldAddr b _ f => s!"(&(({emitExpr b})->{f}))"
   | .cast t a => s!"(({emitType t})({emitExpr a}))"
 
+partial def emitDecl (ty : CTy) (name : String) : String :=
+  match ty with
+  | .array elem n => emitDecl elem s!"{name}[{n}]"
+  | .fnPtr r ps v =>
+    let pStr := if ps.isEmpty then "void" else String.intercalate ", " (ps.map emitType)
+    let vStr := if v then ", ..." else ""
+    s!"{emitType r} (*{name})({pStr}{vStr})"
+  | t => s!"{emitType t} {name}"
+
 partial def emitStmt (indent : String) : Stmt → String
   | .skip => s!"{indent};"
   | .seq s1 s2 => s!"{emitStmt indent s1}\n{emitStmt indent s2}"
+  | .scope decls body =>
+    let ds := String.join (decls.map fun d => s!"{indent}  {emitDecl d.ty d.name};\n")
+    s!"{indent}\{\n{ds}{emitStmt (indent ++ "  ") body}\n{indent}}"
   | .setLocal name rhs => s!"{indent}{name} = {emitExpr rhs};"
   | .load dst addr _ => s!"{indent}{dst} = *({emitExpr addr});"
   | .store addr _ val => s!"{indent}*({emitExpr addr}) = {emitExpr val};"
+  | .call none (.addrOfFn sym _ _ _) args =>
+    s!"{indent}{sym.name}({String.intercalate ", " (args.map emitExpr)});"
   | .call none callee args =>
     s!"{indent}({emitExpr callee})({String.intercalate ", " (args.map emitExpr)});"
+  | .call (some dst) (.addrOfFn sym _ _ _) args =>
+    s!"{indent}{dst} = {sym.name}({String.intercalate ", " (args.map emitExpr)});"
   | .call (some dst) callee args =>
     s!"{indent}{dst} = ({emitExpr callee})({String.intercalate ", " (args.map emitExpr)});"
+  | .ifElse c t .skip =>
+    s!"{indent}if ({emitExpr c}) \{\n{emitStmt (indent ++ "  ") t}\n{indent}}"
   | .ifElse c t e =>
     s!"{indent}if ({emitExpr c}) \{\n{emitStmt (indent ++ "  ") t}\n{indent}} else \{\n{emitStmt (indent ++ "  ") e}\n{indent}}"
   | .whileLoop c b =>
@@ -132,12 +151,19 @@ partial def emitStmt (indent : String) : Stmt → String
   | .returnStmt none => s!"{indent}return;"
   | .returnStmt (some e) => s!"{indent}return {emitExpr e};"
 
+def emitGlobal (g : GlobalDef) : String :=
+  let link := if g.sym.tu?.isSome then "static " else ""
+  let qual := if g.isConst then "const " else ""
+  s!"{link}{qual}{emitDecl g.ty g.sym.name};"
+
 def emitFn (f : FnDef) : String :=
   let link := if f.sym.tu?.isSome then "static " else ""
   let params :=
     if f.params.isEmpty then "void"
-    else String.intercalate ", " (f.params.map fun (n, t) => s!"{emitType t} {n}")
-  let locals := String.join (f.locals.map fun d => s!"  {emitType d.ty} {d.name};\n")
+    else
+      let base := String.intercalate ", " (f.params.map fun (n, t) => emitDecl t n)
+      if f.variadic then s!"{base}, ..." else base
+  let locals := String.join (f.locals.map fun d => s!"  {emitDecl d.ty d.name};\n")
   s!"{link}{emitType f.retTy} {f.sym.name}({params}) \{\n{locals}{emitStmt "  " f.body}\n}"
 
 def emitLayoutAsserts (tu : TranslationUnit) : String :=
@@ -156,8 +182,9 @@ def emitLayoutAsserts (tu : TranslationUnit) : String :=
 def emitTU (tu : TranslationUnit) : String :=
   let incs := String.intercalate "\n" (tu.includes.map fun h => s!"#include {h}")
   let asserts := emitLayoutAsserts tu
+  let globs := String.intercalate "\n" (tu.globals.map emitGlobal)
   let fns := String.intercalate "\n\n" (tu.fns.map emitFn)
-  String.intercalate "\n\n" ([incs, asserts, fns].filter (!·.isEmpty)) ++ "\n"
+  String.intercalate "\n\n" ([incs, asserts, globs, fns].filter (!·.isEmpty)) ++ "\n"
 
 end EmitC
 

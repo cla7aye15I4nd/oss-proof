@@ -32,6 +32,7 @@ abbrev GlobalAddrEnv := List (SymRef × BlockId × CTy)
 inductive ContItem where
   | stmt (s : Stmt)
   | loop (cond : Expr) (body : Stmt)
+  | exitScope (blks : List BlockId) (prevAddr : LocalAddrEnv) (prevTys : LocalTyEnv)
   deriving DecidableEq, Repr, Inhabited
 
 structure Frame where
@@ -281,15 +282,19 @@ def setLocalTyped (localTys : LocalTyEnv) (locals : LocalEnv) (name : String) (v
   | some ty => (evalCast ty v).map fun v' => (name, v') :: locals
   | none => some ((name, v) :: locals)
 
-def unwindBreak : List ContItem → Option (List ContItem)
+def unwindBreak : List ContItem → Option (List ContItem × List BlockId)
   | [] => none
-  | .loop _ _ :: rest => some rest
+  | .loop _ _ :: rest => some (rest, [])
   | .stmt _ :: rest => unwindBreak rest
+  | .exitScope blks _ _ :: rest =>
+    (unwindBreak rest).map fun (r, bs) => (r, blks ++ bs)
 
-def unwindContinue : List ContItem → Option (Expr × Stmt × List ContItem)
+def unwindContinue : List ContItem → Option (Expr × Stmt × List ContItem × List BlockId)
   | [] => none
-  | .loop c b :: rest => some (c, b, rest)
+  | .loop c b :: rest => some (c, b, rest, [])
   | .stmt _ :: rest => unwindContinue rest
+  | .exitScope blks _ _ :: rest =>
+    (unwindContinue rest).map fun (c, b, r, bs) => (c, b, r, blks ++ bs)
 
 def findLabel (lbl : String) : Stmt → Option Stmt
   | .labelStmt l b => if l == lbl then some b else findLabel lbl b
@@ -297,6 +302,7 @@ def findLabel (lbl : String) : Stmt → Option Stmt
     match findLabel lbl s1 with
     | some found => some (.seq found s2)
     | none => findLabel lbl s2
+  | .scope _ b => findLabel lbl b
   | .ifElse _ t e => findLabel lbl t <|> findLabel lbl e
   | .whileLoop _ b => findLabel lbl b
   | _ => none
@@ -329,9 +335,33 @@ inductive Step (prog : Program) (pol : SemPolicy) (ext : ExtHandler) :
       (hrest : fr.rest = .loop c b :: restItems) :
       Step prog pol ext (.running .skip (fr :: rest) globals m os)
         (.running (.whileLoop c b) ({ fr with rest := restItems } :: rest) globals m os)
+  | skip_exitScope {blks prevAddr prevTys restItems fr rest globals m os}
+      (hrest : fr.rest = .exitScope blks prevAddr prevTys :: restItems) :
+      Step prog pol ext (.running .skip (fr :: rest) globals m os)
+        (.running .skip
+          ({ fr with
+             addrLocals := prevAddr
+             localTys := prevTys
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := restItems } :: rest)
+          globals (m.freeStack blks) os)
   | seq {s1 s2 fr rest globals m os} :
       Step prog pol ext (.running (.seq s1 s2) (fr :: rest) globals m os)
         (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os)
+  | scope_enter {decls body base addr' newBlks m' fr rest globals m os}
+      (hloc : allocStackLocals prog.tags m base 0 decls fr.addrLocals [] = some (addr', newBlks, m')) :
+      Step prog pol ext (.running (.scope decls body) (fr :: rest) globals m os)
+        (.running body
+          ({ fr with
+             localTys := decls.map (fun d => (d.name, d.ty)) ++ fr.localTys
+             addrLocals := addr'
+             stackBlks := newBlks ++ fr.stackBlks
+             rest := .exitScope newBlks fr.addrLocals fr.localTys :: fr.rest } :: rest)
+          globals m' os)
+  | scope_ub {decls body fr rest globals m os}
+      (hbad : ¬ ∃ base addr' newBlks m',
+        allocStackLocals prog.tags m base 0 decls fr.addrLocals [] = some (addr', newBlks, m')) :
+      Step prog pol ext (.running (.scope decls body) (fr :: rest) globals m os) .ub
   | setLocal_ok {name rhs v locals' fr rest globals m os}
       (he : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m rhs = some v)
       (hset : Eval.setLocalTyped fr.localTys fr.locals name v = some locals') :
@@ -393,17 +423,25 @@ inductive Step (prog : Program) (pol : SemPolicy) (ext : ExtHandler) :
   | while_ub {cond b fr rest globals m os}
       (hbad : (Eval.evalExpr pol prog fr.locals fr.addrLocals globals m cond).bind Eval.isTruthy = none) :
       Step prog pol ext (.running (.whileLoop cond b) (fr :: rest) globals m os) .ub
-  | break_ok {rest' fr rest globals m os}
-      (hu : Eval.unwindBreak fr.rest = some rest') :
+  | break_ok {rest' blks fr rest globals m os}
+      (hu : Eval.unwindBreak fr.rest = some (rest', blks)) :
       Step prog pol ext (.running .breakStmt (fr :: rest) globals m os)
-        (.running .skip ({ fr with rest := rest' } :: rest) globals m os)
+        (.running .skip
+          ({ fr with
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := rest' } :: rest)
+          globals (m.freeStack blks) os)
   | break_ub {fr rest globals m os}
       (hu : Eval.unwindBreak fr.rest = none) :
       Step prog pol ext (.running .breakStmt (fr :: rest) globals m os) .ub
-  | continue_ok {c b rest' fr rest globals m os}
-      (hu : Eval.unwindContinue fr.rest = some (c, b, rest')) :
+  | continue_ok {c b rest' blks fr rest globals m os}
+      (hu : Eval.unwindContinue fr.rest = some (c, b, rest', blks)) :
       Step prog pol ext (.running .continueStmt (fr :: rest) globals m os)
-        (.running (.whileLoop c b) ({ fr with rest := rest' } :: rest) globals m os)
+        (.running (.whileLoop c b)
+          ({ fr with
+             stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b))
+             rest := rest' } :: rest)
+          globals (m.freeStack blks) os)
   | continue_ub {fr rest globals m os}
       (hu : Eval.unwindContinue fr.rest = none) :
       Step prog pol ext (.running .continueStmt (fr :: rest) globals m os) .ub
