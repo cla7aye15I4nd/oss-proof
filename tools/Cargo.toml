@@ -1,0 +1,7 @@
+[package]
+name = "oss-proof"
+version = "0.2.0"
+edition = "2021"
+description = "Pure-std Rust tooling for c-proof (c2lean Clang AST translator & differential test runner)"
+
+[dependencies]

@@ -1,0 +1,157 @@
+import Lean
+import Semantics.Exec
+
+/-!
+# `cproof` Architecture Barrier, TCB, and Semantics Audit Tool (`Tool.Main`)
+
+Engineering Guardrail #2: Mechanically enforces the opaque program-logic barrier
+directly against compiled `.olean` module import graphs:
+- `Logic.Interface` (and submodules) MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
+- `<Project>.Code` & `<Project>.Proof` MUST NOT transitively import `Semantics.*` or `Logic.Soundness.*`.
+- `<Project>.Math` MUST NOT transitively import `Core.*`, `Semantics.*`, `Logic.*`, or `Spec.*`.
+- `check-tcb` verifies TCB line budgets, no `sorryAx`, and only standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
+- `test-sem` runs the executable semantics & UB Litmus regression suite.
+-/
+
+namespace Tool
+
+open Lean
+
+private def hasPrefix (modName : Name) (pfx : String) : Bool :=
+  let s := modName.toString
+  s == pfx || s.startsWith (pfx ++ ".")
+
+private def loadTransitiveImports (rootMod : Name) : IO (Array Name) := do
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := rootMod }] {}
+  return env.header.moduleNames
+
+private def checkForbidden (rootMod : Name) (forbidden : List String) : IO (List String) := do
+  let mods ← loadTransitiveImports rootMod
+  let mut errs : List String := []
+  for m in mods do
+    for pfx in forbidden do
+      if hasPrefix m pfx then
+        errs := errs ++ [s!"BARRIER VIOLATION: `{rootMod}` transitively imports forbidden `{m}` (prefix `{pfx}`)"]
+  return errs
+
+private def runCheckArch (projects : List String) : IO UInt32 := do
+  let mut allErrs : List String := []
+  IO.println "[check-arch] Auditing opaque abstraction barrier on compiled .olean graphs..."
+  -- 1. Core must never import Semantics, Logic, or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Core ["Semantics", "Logic", "Spec"])
+  -- 2. Logic.Interface must never import Semantics, Logic.Soundness, or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Logic.Interface ["Semantics", "Logic.Soundness", "Spec"])
+  -- 3. Semantics must never import Logic or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Semantics ["Logic", "Spec"])
+  -- 4. Per-project barrier rules:
+  for proj in projects do
+    let pName := Name.mkSimple proj
+    let codeMod := Name.mkStr pName "Code"
+    let proofMod := Name.mkStr pName "Proof"
+    let mathMod := Name.mkStr pName "Math"
+    allErrs := allErrs ++ (← checkForbidden codeMod ["Semantics", "Logic.Soundness"])
+    allErrs := allErrs ++ (← checkForbidden proofMod ["Semantics", "Logic.Soundness"])
+    allErrs := allErrs ++ (← checkForbidden mathMod ["Core", "Semantics", "Logic", "Spec"])
+  if allErrs.isEmpty then
+    IO.println s!"[check-arch] OK: All barrier invariants verified ({projects.length} project(s))."
+    return 0
+  else
+    for e in allErrs do
+      IO.eprintln e
+    return 1
+
+private def allowedAxioms : List Name :=
+  [``propext, ``Classical.choice, ``Quot.sound]
+
+private partial def collectAxiomsAux (env : Environment) (decl : Name)
+    (visited : NameSet) (axioms : NameSet) : NameSet × NameSet :=
+  if visited.contains decl then (visited, axioms)
+  else
+    let visited := visited.insert decl
+    match env.find? decl with
+    | none => (visited, axioms)
+    | some ci =>
+      let axioms := match ci with
+        | .axiomInfo _ => axioms.insert decl
+        | _ => axioms
+      let used := ci.type.getUsedConstants ++
+        (ci.value?.map Expr.getUsedConstants |>.getD #[])
+      used.foldl (fun (v, a) c => collectAxiomsAux env c v a) (visited, axioms)
+
+private def collectAxioms (env : Environment) (decl : Name) : NameSet :=
+  (collectAxiomsAux env decl {} {}).2
+
+private def countFileLines (path : System.FilePath) : IO Nat := do
+  let content ← IO.FS.readFile path
+  return (content.splitOn "\n").length
+
+private def tcbFiles : List String :=
+  [ "lean/Core/Types.lean"
+  , "lean/Core/IR.lean"
+  , "lean/Core/Contract.lean"
+  , "lean/Semantics/Value.lean"
+  , "lean/Semantics/Mem.lean"
+  , "lean/Semantics/OS.lean"
+  , "lean/Semantics/Step.lean"
+  , "lean/Spec/ContractSafety.lean"
+  ]
+
+private def maxTcbLines : Nat := 1500
+
+private def runCheckTcb (project : String) : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  -- 1. Check TCB line budget.
+  let mut totalLines : Nat := 0
+  for f in tcbFiles do
+    let n ← countFileLines f
+    totalLines := totalLines + n
+  IO.println s!"[check-tcb] Trusted kernel LOC: {totalLines} / {maxTcbLines}"
+  if totalLines > maxTcbLines then
+    IO.eprintln s!"[check-tcb] FAIL: TCB line count {totalLines} exceeds budget {maxTcbLines}"
+    return 1
+  -- 2. Check final theorem axioms for `<Project>.FinalTheorem`.
+  let rootMod := Name.mkStr (Name.mkSimple project) "FinalTheorem"
+  let thmName := Name.mkStr (Name.mkStr (Name.mkSimple project) "Final") "safety"
+  let env ← importModules #[{ module := rootMod }] {}
+  match env.find? thmName with
+  | none =>
+    IO.eprintln s!"[check-tcb] FAIL: theorem `{thmName}` not found in `{rootMod}`"
+    return 1
+  | some _ =>
+    let axs := collectAxioms env thmName
+    let mut bad : List Name := []
+    for a in axs do
+      if !allowedAxioms.contains a then
+        bad := bad ++ [a]
+    if bad.isEmpty then
+      IO.println s!"[check-tcb] OK: `{thmName}` uses only standard axioms (no sorry)."
+      return 0
+    else
+      IO.eprintln s!"[check-tcb] FAIL: `{thmName}` depends on non-standard axioms: {bad}"
+      return 1
+
+private def runTestSem : IO UInt32 := do
+  let cases := Semantics.Exec.runLitmusSuite
+  let mut failed : Nat := 0
+  for c in cases do
+    let tag := if c.passed then "PASS" else "FAIL"
+    IO.println s!"[test-sem] [{tag}] {c.name} ({c.detail})"
+    if !c.passed then failed := failed + 1
+  if failed == 0 then
+    IO.println s!"[test-sem] OK: {cases.length}/{cases.length} semantic Litmus checks passed."
+    return 0
+  else
+    IO.eprintln s!"[test-sem] FAIL: {failed}/{cases.length} semantic Litmus checks failed."
+    return 1
+
+end Tool
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | "check-arch" :: projects => Tool.runCheckArch projects
+  | ["check-tcb", project] => Tool.runCheckTcb project
+  | ["test-sem"] => Tool.runTestSem
+  | _ =>
+    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem>"
+    return 2
