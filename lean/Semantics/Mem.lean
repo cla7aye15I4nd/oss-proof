@@ -236,10 +236,11 @@ def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubO
     match k with
     | .f32 => (decodeInt .u32 bs).map fun bv => .flt ⟨.f32, UInt64.ofNat bv.toNat⟩
     | .f64 => (decodeInt .u64 bs).map fun bv => .flt ⟨.f64, UInt64.ofNat bv.toNat⟩
-  | .ptr _ =>
+  | .ptr elem =>
     match ← decodePtr bs with
     | .null => some .null
     | .ptr pb po ps => some (.ptr pb po ps)
+    | .fnPtr sym sig => if elem.unqual.isVoid then some (.fnPtr sym sig) else none
     | _ => none
   | .fnPtr r ps va =>
     match ← decodePtr bs with
@@ -256,6 +257,7 @@ def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
   | .flt .f64, .flt ⟨.f64, bits⟩ => some (encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
   | .ptr _, .null => some encodeNull
   | .ptr _, .ptr pb po ps => some (encodePtr pb po ps)
+  | .ptr elem, .fnPtr sym sig => if elem.unqual.isVoid then some (encodeFnPtr sym sig) else none
   | .fnPtr _ _ _, .null => some encodeNull
   | .fnPtr r ps va, .fnPtr sym sig =>
     if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none

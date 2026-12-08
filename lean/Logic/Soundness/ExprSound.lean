@@ -244,7 +244,13 @@ theorem pureCast_sound {target : CTy} {sv : Val} {av av' : AbsVal}
             exact ⟨.null, by simp [hz], rfl⟩
           · simp only [h0] at hc; cases hc
         | undef => cases hval
-        | void | bool _ | flt _ | fnPtr _ _ =>
+        | fnPtr sym sig =>
+          simp only [toAbsVal, Option.some.injEq] at hval; subst hval
+          dsimp only at hc ⊢
+          split at hc
+          · rename_i hv; cases hc; exact ⟨.fnPtr sym sig, by simp [hv], rfl⟩
+          · cases hc
+        | void | bool _ | flt _ =>
           simp only [toAbsVal, Option.some.injEq] at hval; subst hval; cases hc
       · rename_i r ps va
         cases sv with
@@ -629,8 +635,20 @@ theorem coerceArgs_id_sound {ptys : List CTy} {sargs : List Val} {aargs : List A
           subst hmap
           have hc0 := hcast t a (by simp)
           obtain ⟨s', hsc', htos'⟩ := pureCast_sound hs hc0
+          have hco : Eval.coerceArg t s = some s' := by
+            unfold Eval.coerceArg
+            split
+            · rename_i _ _ hu; simp [toAbsVal] at hs; subst hs
+              simp [PureEval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc0
+            · rename_i _ hu; simp [toAbsVal] at hs; subst hs
+              simp [PureEval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual, PureEval.isTruthy] at hc0
+            · rename_i _ _ _ hu; simp [toAbsVal] at hs; subst hs
+              simp [PureEval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc0
+            · rename_i _ _ hu; simp [toAbsVal] at hs; subst hs
+              simp [PureEval.evalCast, hu, CTy.isVoid, CTy.intKind?, CTy.unqual] at hc0
+            · exact hsc'
           obtain ⟨cs, hcs, htos⟩ := ih (Nat.succ.inj hlen) hss (fun t' v' hv' => hcast t' v' (by simp [hv']))
-          exact ⟨s' :: cs, by simp [hsc', hcs], by simp [htos', htos]⟩
+          exact ⟨s' :: cs, by simp [hco, hcs], by simp [htos', htos]⟩
 
 /-- Generalized argument coercion soundness covering both non-variadic and variadic calls. -/
 theorem coerceArgs_gen_sound {ptys : List CTy} {va : Bool} {sargs : List Val} {aargs : List AbsVal}
@@ -704,7 +722,7 @@ theorem coerceArgs_gen_sound {ptys : List CTy} {va : Bool} {sargs : List Val} {a
     have hltake : (sargs.take ptys.length).length = ptys.length := by simp [hlen]
     obtain ⟨fixed, hfix, hmfix⟩ := coerceArgs_id_sound hltake hmt hcast
     simp only [Eval.coerceArgs, ↓reduceIte, hlen, bind, Option.bind, pure, Pure.pure]
-    have hfix' : (ptys.zip (sargs.take ptys.length)).mapM (fun x => Eval.evalCast x.1 x.2) = some fixed := by
+    have hfix' : (ptys.zip (sargs.take ptys.length)).mapM (fun x => Eval.coerceArg x.1 x.2) = some fixed := by
       simpa [Eval.coerceArgs, hltake] using hfix
     rw [hfix']
     refine ⟨fixed ++ sargs.drop ptys.length, rfl, ?_⟩

@@ -756,13 +756,16 @@ private theorem evalGlobalInit_stackDepth_aux {prog : Program} {globs : GlobalAd
         intro g acc hg
         cases g with
         | cons g0 gs =>
-          simp only [Eval.evalStructInit]
           have h1 : sizeOf g0 < sz := by simp only [GlobalInit.cons.sizeOf_spec] at hg; omega
           have h2 : sizeOf gs ≤ sz := by simp only [GlobalInit.cons.sizeOf_spec] at hg; omega
-          cases fl.bitOffset? with
-          | some _ =>
-            cases g0 with
-            | expr e =>
+          cases g0 with
+          | zero =>
+            simp only [Eval.evalStructInit]
+            exact ihr gs acc h2
+          | expr e =>
+            simp only [Eval.evalStructInit]
+            cases fl.bitOffset? with
+            | some _ =>
               simp only [bind, Option.bind, evalExpr_stackDepth]
               cases Eval.evalExpr {} prog [] [] globs m e with
               | none => rfl
@@ -775,14 +778,22 @@ private theorem evalGlobalInit_stackDepth_aux {prog : Program} {globs : GlobalAd
                   cases v' with
                   | bool _ | int _ _ => exact ihr gs _ h2
                   | void | flt _ | ptr _ _ _ | null | fnPtr _ _ | undef => rfl
-            | zero => exact ihr gs _ h2
-            | nil | cons _ _ | unionField _ _ => rfl
-          | none =>
-            simp only [bind, Option.bind]
-            rw [ih (sizeOf g0) h1 fl.ty g0 (Nat.le_refl _)]
-            cases Eval.evalGlobalInit prog globs m fl.ty g0 with
-            | none => rfl
-            | some _ => exact ihr gs _ h2
+            | none =>
+              simp only [bind, Option.bind]
+              rw [ih (sizeOf (GlobalInit.expr e)) h1 fl.ty (.expr e) (Nat.le_refl _)]
+              cases Eval.evalGlobalInit prog globs m fl.ty (.expr e) with
+              | none => rfl
+              | some _ => exact ihr gs _ h2
+          | nil | cons _ _ | unionField _ _ =>
+            simp only [Eval.evalStructInit]
+            cases fl.bitOffset? with
+            | some _ => rfl
+            | none =>
+              simp only [bind, Option.bind]
+              rw [ih (sizeOf _) h1 fl.ty _ (Nat.le_refl _)]
+              cases Eval.evalGlobalInit prog globs m fl.ty _ with
+              | none => rfl
+              | some _ => exact ihr gs _ h2
         | zero | nil | expr _ | unionField _ _ => simp [Eval.evalStructInit]
     intro ty gi hsz
     cases gi with
@@ -1397,7 +1408,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
           | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_ub _ hbad =>
-            rcases hbad with hnv | ⟨_, hsome⟩
+            rcases hbad with ⟨hnv, _⟩ | ⟨_, hsome⟩
             · rw [hfrVoid] at hnv; cases hnv
             · rw [hfrDstNone] at hsome; cases hsome
           | skip_return_nested _ _ _ =>
@@ -1566,7 +1577,7 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
           | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
           | skip_exitScope hfr => rw [hrest'] at hfr; cases hfr
           | skip_ub _ hbad =>
-            rcases hbad with hnv | ⟨_, hsome⟩
+            rcases hbad with ⟨hnv, _⟩ | ⟨_, hsome⟩
             · rw [hfrVoid] at hnv; cases hnv
             · rw [hrdst'] at hsome; cases hsome
           | skip_return_nested _ _ _ =>

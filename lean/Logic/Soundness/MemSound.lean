@@ -76,7 +76,13 @@ theorem c99GlobalPointsTo_ptr_cast (tags : TypeEnv) (sym : SymRef) (pt : CTy) (v
     cases dv with
     | null => cases hdec; cases hto; rfl
     | ptr pb po ps => cases hdec; cases hto; rfl
-    | void | bool _ | int _ _ | flt _ | fnPtr _ _ | undef => simp at hdec
+    | fnPtr sym sig =>
+      by_cases hv : pt.unqual.isVoid = true
+      · simp [hv] at hdec; cases hdec; cases hto
+        have hv' := hv; simp only [CTy.isVoid] at hv'
+        simp [PureEval.evalCast, CTy.isVoid, CTy.intKind?, CTy.unqual, hv']
+      · simp [hv] at hdec
+    | void | bool _ | int _ _ | flt _ | undef => simp at hdec
 
 /-! ## 2. Pure Separation-Algebra Repacking Helpers -/
 
@@ -251,7 +257,14 @@ theorem evalCast_encodeVal (tags : TypeEnv) {ty : CTy} {sv sv' : Val}
       split at hc
       · cases hc; exact ⟨Mem.encodeNull, by simp [encodeVal, hu]⟩
       · cases hc
-    | void | bool _ | flt _ | fnPtr _ _ | undef => simp at hc
+    | fnPtr sym sig =>
+      by_cases hv : elem.unqual.isVoid = true
+      · have hv' := hv; simp only [CTy.isVoid] at hv'
+        simp only [hv', ↓reduceIte] at hc; cases hc
+        exact ⟨Mem.encodeFnPtr sym sig, by simp [encodeVal, hu, hv]⟩
+      · have hv' := hv; simp only [CTy.isVoid] at hv'
+        simp only [hv'] at hc; cases hc
+    | void | bool _ | flt _ | undef => simp at hc
   | fnPtr r ps va =>
     have hnv : (CTy.fnPtr r ps va).isVoid = false := rfl
     simp only [hu, hnv, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hc
@@ -342,6 +355,7 @@ theorem writeTyped_of_encode {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : 
   cases hu : ty.unqual <;> cases sv <;> simp only [hu] at henc ⊢
   all_goals try cases henc
   case bool.bool => exact hwr
+  case ptr.fnPtr => rw [henc]; exact hwr
   case int.int k k' bv =>
     by_cases heq : k = k'
     · subst heq; simp only [↓reduceDIte, Option.some.injEq] at henc ⊢; subst henc; exact hwr
@@ -658,6 +672,7 @@ private theorem readTyped_ptr_inv {tags : TypeEnv} {m : Mem} {b : BlockId} {blk 
           cases dv <;> simp at hread'
           · exact hread'
           · exact hread'
+          · exact hread'.2
         subst hdvEq
         have hsz : sizeofTy tags (.ptr pt) = 8 := rfl
         have hrb' := hrb

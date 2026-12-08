@@ -168,6 +168,7 @@ def evalCast (target : CTy) (v : Val) : Option Val :=
     | .flt k, .bool b => some (.flt (FloatVal.ofInt k (if b then 1 else 0)))
     | .ptr _, .null => some .null
     | .ptr _, .ptr b o s => some (.ptr b o s)
+    | .ptr elem, .fnPtr sym sig => if elem.unqual.isVoid then some (.fnPtr sym sig) else none
     | .ptr _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .fnPtr _ _ _, .null => some .null
     | .fnPtr r ps va, .int _ bv =>
@@ -323,16 +324,18 @@ def evalExprList (pol : SemPolicy) (prog : Program) (locals : LocalEnv) (addrLoc
     let vs ← evalExprList pol prog locals addrLocals globals m es
     return v :: vs
 
+def coerceArg (t : CTy) (v : Val) : Option Val :=
+  match t.unqual, v with
+  | .int _, .flt _ | .bool, .flt _ | .flt _, .int _ _ | .flt _, .bool _ => none
+  | _, _ => evalCast t v
+
 def coerceArgs (paramTys : List CTy) (variadic : Bool) (args : List Val) : Option (List Val) :=
   if variadic then
     if paramTys.length ≤ args.length then do
-      let fixed ← (paramTys.zip (args.take paramTys.length)).mapM fun (t, v) => evalCast t v
+      let fixed ← (paramTys.zip (args.take paramTys.length)).mapM fun (t, v) => coerceArg t v
       return fixed ++ args.drop paramTys.length
     else none
-  else
-    if args.length == paramTys.length then
-      (paramTys.zip args).mapM fun (t, v) => evalCast t v
-    else none
+  else if args.length == paramTys.length then (paramTys.zip args).mapM fun (t, v) => coerceArg t v else none
 
 /-- Assign local with strict declared-type cast (fixes M5 narrow-type truncation). -/
 def setLocalTyped (localTys : LocalTyEnv) (locals : LocalEnv) (name : String) (v : Val) :
@@ -414,7 +417,9 @@ def evalGlobalInit (prog : Program) (globals : GlobalAddrEnv) (m : Mem) (ty : CT
   | .zero | .nil => some (List.replicate (sizeofTy prog.tags ty.unqual) (.byte 0))
   | .expr (.strLit bs) =>
     match ty.unqual with
-    | .array (.int .i8) n | .array (.int .u8) n => some ((List.range n).map fun i => .byte (bs.getD i 0))
+    | .array e n =>
+      if e.unqual == .int .i8 || e.unqual == .int .u8 then some ((List.range n).map fun i => .byte (bs.getD i 0))
+      else none
     | _ => do let v ← evalExpr {} prog [] [] globals m (.strLit bs); Mem.encodeVal ty (← evalCast ty v)
   | .expr e => do let v ← evalExpr {} prog [] [] globals m e; Mem.encodeVal ty (← evalCast ty v)
   | .unionField fname gi => do
@@ -439,11 +444,11 @@ def evalArrayInit (prog : Program) (globals : GlobalAddrEnv) (m : Mem) (elemTy :
 
 def evalStructInit (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List FieldLayout → GlobalInit → List MemByte → Option (List MemByte)
   | [], _, acc | _, .nil, acc | _, .zero, acc => some acc
+  | _ :: fs, .cons .zero gs, acc => evalStructInit prog globals m fs gs acc
   | fl :: fs, .cons g gs, acc =>
     match fl.bitOffset? with
     | some (bs, bw) => do
       let rv : Nat ← match g with
-        | .zero => some 0
         | .expr e => do match (← evalCast fl.ty (← evalExpr {} prog [] [] globals m e)) with
           | .bool x => some (if x then 1 else 0) | .int _ bv => some bv.toNat | _ => none
         | _ => none
@@ -510,11 +515,13 @@ inductive Step (prog : Program) (pol : SemPolicy) (ext : ExtHandler) :
       (hrest : fr.rest = .exitScope blks names prevLoc prevAddr prevTys :: restItems) :
       Step prog pol ext (.running .skip (fr :: rest) globals m os)
         (.running .skip ({ fr with locals := Eval.restoreScopeLocals names prevLoc fr.locals, addrLocals := prevAddr, localTys := prevTys, stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := restItems } :: rest) globals (m.freeStack blks) os)
-  | skip_return_top {fr globals m os} (hrest : fr.rest = []) (hvoid : fr.retTy.isVoid = true) :
-      Step prog pol ext (.running .skip [fr] globals m os) (.returned .void (m.freeStack fr.stackBlks).popFrame os)
+  | skip_return_top {fr rv globals m os} (hrest : fr.rest = [])
+      (hret : (fr.retTy.isVoid = true ∧ rv = .void) ∨ (fr.fnSym = ⟨none, "main"⟩ ∧ fr.retTy = .int .i32 ∧ rv = .int .i32 0)) :
+      Step prog pol ext (.running .skip [fr] globals m os) (.returned rv (m.freeStack fr.stackBlks).popFrame os)
   | skip_return_nested {fr caller rest globals m os} (hrest : fr.rest = []) (hvoid : fr.retTy.isVoid = true) (hndst : fr.retDst? = none) :
       Step prog pol ext (.running .skip (fr :: caller :: rest) globals m os) (.running .skip (caller :: rest) globals (m.freeStack fr.stackBlks).popFrame os)
-  | skip_ub {fr rest globals m os} (hrest : fr.rest = []) (hbad : fr.retTy.isVoid = false ∨ (rest ≠ [] ∧ fr.retDst?.isSome = true)) :
+  | skip_ub {fr rest globals m os} (hrest : fr.rest = [])
+      (hbad : (fr.retTy.isVoid = false ∧ !(rest.isEmpty && fr.fnSym == ⟨none, "main"⟩ && fr.retTy == .int .i32)) ∨ (rest ≠ [] ∧ fr.retDst?.isSome = true)) :
       Step prog pol ext (.running .skip (fr :: rest) globals m os) .ub
   | seq {s1 s2 fr rest globals m os} :
       Step prog pol ext (.running (.seq s1 s2) (fr :: rest) globals m os) (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os)
@@ -623,33 +630,20 @@ inductive Step (prog : Program) (pol : SemPolicy) (ext : ExtHandler) :
       (hpush : m.pushFrame = some m1)
       (hloc : allocStackLocals prog.tags m1 base 0 fn.locals [] [] = some (addrLocs, sBlks, m2)) :
       Step prog pol ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
-        (.running fn.body ({
-            fnSym := fn.sym
-            retTy := fn.retTy
-            localTys := fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
-            locals := (fn.params.map (·.1)).zip (coerced.take fn.params.length)
-            addrLocals := addrLocs
-            stackBlks := sBlks
-            retDst? := dst?
-            rest := []
-          } :: fr :: rest) globals m2 os)
+        (.running fn.body (Frame.mk fn.sym fn.retTy (fn.params ++ fn.locals.map (fun d => (d.name, d.ty)))
+            ((fn.params.map (·.1)).zip (coerced.take fn.params.length)) addrLocs sBlks dst? [] :: fr :: rest) globals m2 os)
   | call_ext {dst? callee argExprs sym sig rty ptys va argVals coerced out fr rest globals m os}
       (hcal : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
       (hargs : Eval.evalExprList pol prog fr.locals fr.addrLocals globals m argExprs = some argVals)
-      (hnfn : prog.findFn? sym = none)
-      (hsig : sig.unqual = .fnPtr rty ptys va)
-      (hco : Eval.coerceArgs ptys va argVals = some coerced)
-      (hext : ext pol sym.name coerced m os out) :
+      (hnfn : prog.findFn? sym = none) (hsig : sig.unqual = .fnPtr rty ptys va)
+      (hco : Eval.coerceArgs ptys va argVals = some coerced) (hext : ext pol sym.name coerced m os out) :
       Step prog pol ext (.running (.call dst? callee argExprs) (fr :: rest) globals m os)
         (match out with
          | .ub => .ub
-         | .ok rv m' os' =>
-           match dst? with
+         | .ok rv m' os' => match dst? with
            | none => .running .skip (fr :: rest) globals m' os'
-           | some d =>
-             match Eval.setLocalTyped fr.localTys fr.locals d rv with
-             | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os'
-             | none => .ub)
+           | some d => match Eval.setLocalTyped fr.localTys fr.locals d rv with
+             | some loc' => .running .skip ({ fr with locals := loc' } :: rest) globals m' os' | none => .ub)
   | call_ub {dst? callee argExprs fr rest globals m os}
       (hbad : ¬ ∃ sym sig argVals,
         Eval.evalExpr pol prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig) ∧

@@ -49,6 +49,8 @@ def emitIntKind : IntKind → String
   | .u32 => "unsigned int"
   | .i64 => "long"
   | .u64 => "unsigned long"
+  | .i128 => "__int128"
+  | .u128 => "unsigned __int128"
 
 def emitFloatKind : FloatKind → String
   | .f32 => "float"
@@ -119,6 +121,16 @@ def emitFloatLit (k : FloatKind) (bits : UInt64) : String :=
     else s!"({pfx}0x1.{hexDigits 6 (frac <<< 1)}p{(exp : Int) - 127}f)"
 
 partial def emitExpr : Expr → String
+  | .intLit .u128 v =>
+    let n : Nat := (BitVec.ofInt 128 v).toNat
+    s!"((((unsigned __int128){n >>> 64}ULL) << 64) | ((unsigned __int128){n &&& 0xFFFFFFFFFFFFFFFF}ULL))"
+  | .intLit .i128 v =>
+    if v ≥ 0 then
+      let n : Nat := v.toNat
+      s!"((__int128)((((unsigned __int128){n >>> 64}ULL) << 64) | ((unsigned __int128){n &&& 0xFFFFFFFFFFFFFFFF}ULL)))"
+    else
+      let m : Nat := (-v - 1).toNat
+      s!"(-((__int128)((((unsigned __int128){m >>> 64}ULL) << 64) | ((unsigned __int128){m &&& 0xFFFFFFFFFFFFFFFF}ULL))) - 1)"
   | .intLit .u64 v => s!"({v}ULL)"
   | .intLit .i64 v => s!"({v}LL)"
   | .intLit .u32 v => s!"({v}U)"

@@ -120,7 +120,7 @@ theorem extValid_fcntl_getfd (pol : SemPolicy) :
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("fcntl" : String) = fn at hok
     generalize hargs : ([Val.int .i32 fdBv, Val.int .i32 1] : List Val) = args at hok
-    cases hok <;> first | (simp at hfn; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
+    cases hok <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
     case fcntl_getfd_ok fd' res hres =>
       let bv : BitVec 32 := BitVec.ofInt 32 res.toInt
       have hbvToInt : bv.toInt = res.toInt := by
@@ -182,7 +182,7 @@ theorem extValid_open_cstr (pol : SemPolicy) :
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("open" : String) = fn at hok
     generalize hargs : ([Val.ptr b 0 (Mem.fullSubObj blk), Val.int .i32 flBv] : List Val) = args at hok
-    cases hok <;> first | (simp at hfn; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
+    cases hok <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
     case open_ok _ _ _ _ _ _ fd _ _ =>
       let bv : BitVec 32 := BitVec.ofInt 32 fd.toInt
       have hlo : IntKind.i32.minVal ≤ bv.toInt := by
@@ -218,7 +218,7 @@ theorem extValid_signal_ign (pol : SemPolicy) :
     rcases hout with ⟨_, hok⟩
     generalize hfn : ("signal" : String) = fn at hok
     generalize hargs : ([Val.int .i32 sigBv, Val.fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sig] : List Val) = args at hok
-    cases hok <;> first | (simp at hfn; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
+    cases hok <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | (have hl := congrArg List.length hargs; simp at hl; done) | skip
     case signal_ign_ok _ sig' hsig' hret =>
       rcases hret with rfl | ⟨sym', rfl⟩
       · exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, ⟨Or.inl rfl, rfl⟩,
@@ -226,5 +226,31 @@ theorem extValid_signal_ign (pol : SemPolicy) :
       · exact ⟨.fnPtr sym' sig', .fnPtr sym' sig',
           Heaplet.empty, m, os, rfl, rfl, ⟨Or.inr ⟨sym', sig', rfl, hsig'⟩, rfl⟩,
           hcf, hholds, rfl, fun _ _ hro => hro⟩
+
+/-- C23 §7.24.3.5p3: `realloc(non-null, 0)` violates `OS.ExtPre` (is strictly UB).
+Kernel-checked guard preventing any `ExtOk` constructor (including `BitVec.ofNat` wraparound)
+from allowing glibc-unsound `realloc(p, 0)` to return `NULL` with `p` still live. -/
+theorem realloc_nonnull_zero_not_extPre (pol : SemPolicy) (b : BlockId) (off : Int64) (sub : SubObj)
+    (m : Mem) (os : OSState) :
+    ¬ OS.ExtPre pol "realloc" [.ptr b off sub, .int .u64 0] m os := by
+  rintro ⟨⟨rv, m', os', hok⟩, _⟩
+  generalize hfn : ("realloc" : String) = fn at hok
+  generalize hargs : ([Val.ptr b off sub, Val.int .u64 0] : List Val) = args at hok
+  cases hok <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | skip
+  case realloc_null_ok => simp at hargs
+  case realloc_oom n hpos _ _ =>
+    injection hargs with _ htl
+    injection htl with hv
+    injection hv with _ hbv
+    exact hpos hbv.symm
+  case realloc_ok _ _ n hpos hsz _ _ _ _ _ _ _ =>
+    injection hargs with _ htl
+    injection htl with hv
+    injection hv with _ hbv
+    have h0 : (BitVec.ofNat 64 n).toNat = 0 := by
+      rw [← hbv]; rfl
+    simp only [BitVec.toNat_ofNat] at h0
+    have hlim : ptrDiffLimit = 2 ^ 63 := rfl
+    omega
 
 end Logic.Soundness

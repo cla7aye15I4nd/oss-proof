@@ -81,6 +81,7 @@ def evalCast (target : CTy) (v : AbsVal) : Option AbsVal :=
     | .flt k, .flt k' bits => if k == k' then some (.flt k' bits) else none
     | .ptr _, .null => some .null
     | .ptr _, .ptr b o lo hi => some (.ptr b o lo hi)
+    | .ptr elem, .fnPtr sym sig => if elem.unqual.isVoid then some (.fnPtr sym sig) else none
     | .ptr _, .int _ iv => if iv == 0 then some .null else none
     | .fnPtr _ _ _, .null => some .null
     | .fnPtr r ps va, .int _ iv =>

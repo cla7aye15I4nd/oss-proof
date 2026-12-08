@@ -382,6 +382,7 @@ private def quoteIntKind : IntKind → MacroM Term
   | .i16 => `(Core.IntKind.i16) | .u16 => `(Core.IntKind.u16)
   | .i32 => `(Core.IntKind.i32) | .u32 => `(Core.IntKind.u32)
   | .i64 => `(Core.IntKind.i64) | .u64 => `(Core.IntKind.u64)
+  | .i128 => `(Core.IntKind.i128) | .u128 => `(Core.IntKind.u128)
 
 private def quoteFloatKind : FloatKind → MacroM Term
   | .f32 => `(Core.FloatKind.f32) | .f64 => `(Core.FloatKind.f64)

@@ -725,6 +725,7 @@ def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
   | .flt .f64, .flt ⟨.f64, bits⟩ => some (Mem.encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
   | .ptr _, .null => some Mem.encodeNull
   | .ptr _, .ptr pb po ps => some (Mem.encodePtr pb po ps)
+  | .ptr elem, .fnPtr sym sig => if elem.unqual.isVoid then some (Mem.encodeFnPtr sym sig) else none
   | .fnPtr _ _ _, .null => some Mem.encodeNull
   | .fnPtr r ps va, .fnPtr sym sig =>
     if sig.unqual == .fnPtr r ps va then some (Mem.encodeFnPtr sym sig) else none
@@ -739,10 +740,11 @@ def decodeVal (ty : CTy) (bs : List MemByte) : Option Val :=
   | .int k => (Mem.decodeInt k bs).map (.int k)
   | .flt .f32 => (Mem.decodeInt .u32 bs).map fun bv => .flt ⟨.f32, UInt64.ofNat bv.toNat⟩
   | .flt .f64 => (Mem.decodeInt .u64 bs).map fun bv => .flt ⟨.f64, UInt64.ofNat bv.toNat⟩
-  | .ptr _ =>
+  | .ptr elem =>
     match Mem.decodePtr bs with
     | some .null => some .null
     | some (.ptr pb po ps) => some (.ptr pb po ps)
+    | some (.fnPtr sym sig) => if elem.unqual.isVoid then some (.fnPtr sym sig) else none
     | _ => none
   | .fnPtr r ps va =>
     match Mem.decodePtr bs with
@@ -766,6 +768,7 @@ theorem encodeVal_length (tags : TypeEnv) {ty : CTy} {v : Val} {bs : List MemByt
       cases fk <;> cases fk' <;> simp at h <;> subst h <;>
         simp [Mem.encodeInt, sizeofTy, FloatKind.bytes, IntKind.bytes, IntKind.bits]
   case ptr.ptr => subst h; simp [Mem.encodePtr, sizeofTy]
+  case ptr.fnPtr => rcases h with ⟨_, rfl⟩; simp [Mem.encodeFnPtr, sizeofTy]
   case ptr.null => subst h; simp [Mem.encodeNull, sizeofTy]
   case fnPtr.null => subst h; simp [Mem.encodeNull, sizeofTy]
   case fnPtr.fnPtr r ps va sym sig =>
@@ -940,6 +943,8 @@ theorem decodeVal_encodeVal {ty : CTy} {v : Val} {bs : List MemByte}
         exact congrArg (fun u => some (Val.flt ⟨.f64, u⟩)) UInt64.ofNat_toNat
   case ptr.ptr pb po ps =>
     subst h; simp [decodePtr_encodePtr]
+  case ptr.fnPtr elem sym sig =>
+    rcases h with ⟨hv, rfl⟩; simp [decodePtr_encodeFnPtr, hv]
   case ptr.null =>
     subst h; simp [decodePtr_encodeNull]
   case fnPtr.null =>

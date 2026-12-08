@@ -44,7 +44,7 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
         omega
       let (bid, m') := m.alloc n.toNat 16 .rw .libcHeap ba (fun _ => .undef) hsz (by decide) hba
       .ok (.ptr bid 0 ⟨0, n.toNat, Nat.zero_le _⟩, m', os)
-    else .error "malloc size >= PTRDIFF_MAX"
+    else .ok (.null, m, os)
   | "calloc", [.int .u64 k, .int .u64 n] =>
     let tot := k.toNat * n.toNat
     if hsz : tot < ptrDiffLimit then
@@ -54,7 +54,7 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
         omega
       let (bid, m') := m.alloc tot 16 .rw .libcHeap ba (fun _ => .byte 0) hsz (by decide) hba
       .ok (.ptr bid 0 ⟨0, tot, Nat.zero_le _⟩, m', os)
-    else .error "calloc overflow"
+    else .ok (.null, m, os)
   | "free", [.null] => .ok (.void, m, os)
   | "free", [.ptr b off _] =>
     if off.toInt == 0 then
@@ -66,7 +66,70 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
     match m.strlenAt b off sub with
     | some len => .ok (.int .u64 (BitVec.ofNat 64 len), m, os)
     | none => .error "strlen OOB or missing NUL"
-  | "memcpy", [dst, src, .int .u64 n] =>
+  | "strcmp", [.ptr b1 o1 s1, .ptr b2 o2 s2] =>
+    match m.strlenAt b1 o1 s1, m.strlenAt b2 o2 s2 with
+    | some l1, some l2 =>
+      match (m.readBytes b1 o1 s1 (l1 + 1)).bind OS.allConcreteBytes,
+            (m.readBytes b2 o2 s2 (l2 + 1)).bind OS.allConcreteBytes with
+      | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
+      | _, _ => .error "strcmp uninit byte UB"
+    | _, _ => .error "strcmp OOB or missing NUL"
+  | "strchr", [.ptr b off sub, .int .i32 c] =>
+    match m.strlenAt b off sub with
+    | some len =>
+      match (m.readBytes b off sub (len + 1)).bind OS.allConcreteBytes with
+      | some bs =>
+        let target := UInt8.ofNat (c.toNat % 256)
+        match bs.findIdx? (· == target) with
+        | some idx => .ok (.ptr b (Int64.ofInt (off.toInt + idx)) sub, m, os)
+        | none => .ok (.null, m, os)
+      | none => .error "strchr uninit byte UB"
+    | none => .error "strchr OOB or missing NUL"
+  | "strcspn", [.ptr b1 o1 s1, .ptr b2 o2 s2] =>
+    match m.strlenAt b1 o1 s1, m.strlenAt b2 o2 s2 with
+    | some l1, some l2 =>
+      match (m.readBytes b1 o1 s1 l1).bind OS.allConcreteBytes,
+            (m.readBytes b2 o2 s2 l2).bind OS.allConcreteBytes with
+      | some bs1, some bs2 =>
+        let idx := (bs1.findIdx? (fun c => bs2.contains c)).getD l1
+        .ok (.int .u64 (BitVec.ofNat 64 idx), m, os)
+      | _, _ => .error "strcspn uninit byte UB"
+    | _, _ => .error "strcspn OOB or missing NUL"
+  | "strpbrk", [.ptr b1 o1 s1, .ptr b2 o2 s2] =>
+    match m.strlenAt b1 o1 s1, m.strlenAt b2 o2 s2 with
+    | some l1, some l2 =>
+      match (m.readBytes b1 o1 s1 l1).bind OS.allConcreteBytes,
+            (m.readBytes b2 o2 s2 l2).bind OS.allConcreteBytes with
+      | some bs1, some bs2 =>
+        match bs1.findIdx? (fun c => bs2.contains c) with
+        | some idx => .ok (.ptr b1 (Int64.ofInt (o1.toInt + idx)) s1, m, os)
+        | none => .ok (.null, m, os)
+      | _, _ => .error "strpbrk uninit byte UB"
+    | _, _ => .error "strpbrk OOB or missing NUL"
+  | "realloc", [.null, .int .u64 n] =>
+    if hsz : n.toNat < ptrDiffLimit then
+      let ba := nextBase m
+      have hba : ba.toNat % 16 = 0 := by simp only [ba, nextBase, UInt64.toNat, UInt64.ofNat, BitVec.toNat_ofNat]; omega
+      let (bid, m') := m.alloc n.toNat 16 .rw .libcHeap ba (fun _ => .undef) hsz (by decide) hba
+      .ok (.ptr bid 0 ⟨0, n.toNat, Nat.zero_le _⟩, m', os)
+    else .ok (.null, m, os)
+  | "realloc", [.ptr b off _, .int .u64 n] =>
+    if off.toInt != 0 then .error "realloc non-zero offset"
+    else if n.toNat == 0 then .error "realloc(non-null, 0) C23 UB"
+    else match m.blocks b with
+      | some blk =>
+        if blk.domain != .libcHeap then .error "realloc non-heap pointer"
+        else if hsz : n.toNat < ptrDiffLimit then
+          match m.freeInDomain b .libcHeap with
+          | none => .error "realloc free failed"
+          | some m1 =>
+            let ba := nextBase m1
+            have hba : ba.toNat % 16 = 0 := by simp only [ba, nextBase, UInt64.toNat, UInt64.ofNat, BitVec.toNat_ofNat]; omega
+            let (bid, m2) := m1.alloc n.toNat 16 .rw .libcHeap ba (fun i => if i < blk.size then blk.bytes i else .undef) hsz (by decide) hba
+            .ok (.ptr bid 0 ⟨0, n.toNat, Nat.zero_le _⟩, m2, os)
+        else .ok (.null, m, os)
+      | none => .error "realloc dangling pointer"
+  | "memcpy", [dst, src, .int .u64 n] | "__builtin_memcpy", [dst, src, .int .u64 n] =>
     if n.toNat == 0 && pol.allowC2yZeroLen then
       if liveOrNull dst && liveOrNull src then .ok (dst, m, os)
       else .error "memcpy zero-len non-live pointer"
@@ -80,14 +143,16 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
             | none => .error "memcpy dst OOB or RO"
             | some m' => .ok (dst, m', os)
       | _, _ => .error "memcpy non-ptr"
-  | "memmove", [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n] =>
+  | "memmove", [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n]
+  | "__builtin_memmove", [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n] =>
     match m.readBytes bs os_ ss n.toNat with
     | none => .error "memmove src OOB"
     | some bs =>
       match m.writeBytes bd od sd bs with
       | none => .error "memmove dst OOB or RO"
       | some m' => .ok (.ptr bd od sd, m', os)
-  | "memset", [.ptr bd od sd, .int .i32 c, .int .u64 n] =>
+  | "memset", [.ptr bd od sd, .int .i32 c, .int .u64 n]
+  | "__builtin_memset", [.ptr bd od sd, .int .i32 c, .int .u64 n] =>
     let bs := List.replicate n.toNat (.byte (UInt8.ofNat (c.toNat % 256)))
     match m.writeBytes bd od sd bs with
     | some m' => .ok (.ptr bd od sd, m', os)
@@ -188,7 +253,7 @@ def execExt (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OS
       | .ptr b1 o1 s1, .ptr b2 o2 s2 =>
         match m.readBytes b1 o1 s1 n.toNat, m.readBytes b2 o2 s2 n.toNat with
         | some r1, some r2 =>
-          match OS.allConcreteBytes r1, OS.allConcreteBytes r2 with
+          match OS.memBytesConcrete m r1, OS.memBytesConcrete m r2 with
           | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
           | _, _ => .error "memcmp uninitialized byte UB"
         | _, _ => .error "memcmp OOB UB"
@@ -284,6 +349,8 @@ def execStep (prog : Program) (pol : SemPolicy) : RunState → Except String Run
           | caller :: rs =>
             if fr.retDst?.isSome then .error "void function fell off end with non-none retDst"
             else .ok (.running .skip (caller :: rs) globals m' os)
+        else if rest.isEmpty && fr.fnSym == ⟨none, "main"⟩ && fr.retTy == .int .i32 then
+          .ok (.returned (.int .i32 0) (m.freeStack fr.stackBlks).popFrame os)
         else .error "fell off end of non-void function"
     | .seq s1 s2 =>
       .ok (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) globals m os)
@@ -504,27 +571,28 @@ def initGlobals (tags : TypeEnv) (m : Mem) (env : GlobalAddrEnv) :
     else initGlobals tags m env rest
 
 /-- Pass 2 of global initialization: populate structured `GlobalInit` bytes (including const globals). -/
-def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Mem
-  | [] => m
+def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Option Mem
+  | [] => some m
   | g :: rest =>
-    let m' := match g.init?, globals.lookup g.sym with
-      | some gi, some (bid, _) =>
-        match Eval.evalGlobalInit prog globals m g.ty gi, hblk : m.blocks bid with
-        | some bs, some blk =>
-          let blk' : Block := { blk with bytes := fun i => if i < blk.size then bs.getD i (.byte 0) else blk.bytes i }
-          { blocks := fun x => if x == bid then some blk' else m.blocks x
-            nextBlock := m.nextBlock
-            fresh := by
-              intro x hx
-              have hne : (x == bid) = false := beq_false_of_ne (by
-                intro hxb; subst hxb; rw [m.fresh x hx] at hblk; cases hblk)
-              simp [hne, m.fresh x hx]
-            stackDepth := m.stackDepth
-            maxStackDepth := m.maxStackDepth
-            strPool := m.strPool }
-        | _, _ => m
-      | _, _ => m
-    applyGlobalInits prog globals m' rest
+    match g.init?, globals.lookup g.sym with
+    | some gi, some (bid, _) =>
+      match Eval.evalGlobalInit prog globals m g.ty gi, hblk : m.blocks bid with
+      | some bs, some blk =>
+        let blk' : Block := { blk with bytes := fun i => if i < blk.size then bs.getD i (.byte 0) else blk.bytes i }
+        let m' : Mem := {
+          blocks := fun x => if x == bid then some blk' else m.blocks x
+          nextBlock := m.nextBlock
+          fresh := by
+            intro x hx
+            have hne : (x == bid) = false := beq_false_of_ne (by
+              intro hxb; subst hxb; rw [m.fresh x hx] at hblk; cases hblk)
+            simp [hne, m.fresh x hx]
+          stackDepth := m.stackDepth
+          maxStackDepth := m.maxStackDepth
+          strPool := m.strPool }
+        applyGlobalInits prog globals m' rest
+      | _, _ => none
+    | _, _ => applyGlobalInits prog globals m rest
 
 /-- Run a Core-IR program for up to `fuel` steps. -/
 def runProgram (fuel : Nat) (prog : Program) (pol : SemPolicy) (fnSym : SymRef)
@@ -537,11 +605,13 @@ def runProgram (fuel : Nat) (prog : Program) (pol : SemPolicy) (fnSym : SymRef)
     let m2 := initStrPool m1 (Core.collectProgStrs prog)
     let allG := Core.allInitGlobals prog
     let (globals, m3a) := initGlobals prog.tags m2 [] allG
-    let m3 := applyGlobalInits prog globals m3a allG
-    let os0 : OSState := { errnoBlk := ebid }
-    match entryState prog fn globals m3 os0 args with
-    | none => .ub "entryState failed"
-    | some s0 => go fuel s0
+    match applyGlobalInits prog globals m3a allG with
+    | none => .ub "global initializer UB"
+    | some m3 =>
+      let os0 : OSState := { errnoBlk := ebid }
+      match entryState prog fn globals m3 os0 args with
+      | none => .ub "entryState failed"
+      | some s0 => go fuel s0
 where
   go : Nat → RunState → ExecResult
     | 0, _ => .outOfFuel
@@ -1496,6 +1566,172 @@ def runLitmusSuite : List LitmusCase :=
     let res := runProgram 500 (linkTUs [tu1, tu2]).1 pol ⟨none, "main"⟩ []
     { name := "Hist_multi_tu_static_global_isolation", passed := res == .ok (.int .i32 (BitVec.ofInt 32 37)),
       detail := s!"res = {repr res}" }
+  -- Cerberus CI 0373: unprototyped call passing double to int parameter is UB039
+  let cerb_0373_noproto_float_int_ub :=
+    let tu : TranslationUnit := {
+      tuId := "cerb_0373.c", cFile := "cerb_0373.c"
+      fns := [
+        { sym := ⟨none, "f"⟩, retTy := .int .i32, params := [("x", .int .i32)], variadic := false, locals := []
+          body := .returnStmt (some (.var "x" (.int .i32))) },
+        { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"r", .int .i32, false⟩]
+          body := .seq (.call (some "r") (.addrOfFn ⟨none, "f"⟩ (.int .i32) [.int .i32] false) [.fltLit .f64 0x3ff8000000000000])
+            (.returnStmt (some (.var "r" (.int .i32)))) }
+      ]
+    }
+    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    { name := "Cerberus_0373_noproto_float_to_int_ub", passed := match res with | .ub _ => true | _ => false,
+      detail := s!"res = {repr res}" }
+  -- Cerberus CI 0120/0121/0366: NULL + 1 always UB; NULL + 0 & memcpy(NULL,NULL,0) UB under C11, OK under C2y
+  let cerb_0120_0121_0366_c11_vs_c2y :=
+    let c11Pol : SemPolicy := { allowC2yZeroLen := false }
+    let rNull1 := Eval.evalPtrAdd pol [] Mem.empty .null (.int .i32) 1
+    let rNull0C11 := Eval.evalPtrAdd c11Pol [] Mem.empty .null (.int .i32) 0
+    let rNull0C2y := Eval.evalPtrAdd pol [] Mem.empty .null (.int .i32) 0
+    let os0 : OSState := { errnoBlk := 0 }
+    let rMcC11 := execExt c11Pol "memcpy" [.null, .null, .int .u64 0] Mem.empty os0
+    let rMcC2y := execExt pol "memcpy" [.null, .null, .int .u64 0] Mem.empty os0
+    let ok := rNull1.isNone && rNull0C11.isNone && rNull0C2y == some .null &&
+      (match rMcC11 with | .error _ => true | _ => false) &&
+      (match rMcC2y with | .ok (.null, _, _) => true | _ => false)
+    { name := "Cerberus_0120_0121_0366_null_arith_and_c11_memcpy", passed := ok, detail := s!"ok={ok}" }
+  -- Cerberus CI 0001: C99 §5.1.2.2.3p1 reaching end of main() returns 0; non-main int fn falling off is UB
+  let cerb_0001_main_implicit_ret0 :=
+    let tuMain : TranslationUnit := {
+      tuId := "cerb_0001.c", cFile := "cerb_0001.c"
+      fns := [{ sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [], body := .skip }]
+    }
+    let tuHelper : TranslationUnit := {
+      tuId := "cerb_nonmain.c", cFile := "cerb_nonmain.c"
+      fns := [
+        { sym := ⟨none, "helper"⟩, retTy := .int .i32, params := [], variadic := false, locals := [], body := .skip },
+        { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false, locals := [⟨"r", .int .i32, false⟩]
+          body := .seq (.call (some "r") (.addrOfFn ⟨none, "helper"⟩ (.int .i32) [] false) [])
+            (.returnStmt (some (.var "r" (.int .i32)))) }
+      ]
+    }
+    let rMain := runProgram 200 (linkTUs [tuMain]).1 pol ⟨none, "main"⟩ []
+    let rHelper := runProgram 200 (linkTUs [tuHelper]).1 pol ⟨none, "main"⟩ []
+    let ok := rMain == .ok (.int .i32 0) && (match rHelper with | .ub _ => true | _ => false)
+    { name := "Cerberus_0001_main_implicit_return_zero_vs_helper_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Cerberus PNVI: provenance_basic_global_yx (ptr into x cannot access adjacent block y) & ptr_from_int forged UB
+  let cerb_pnvi_provenance_and_forged_intptr :=
+    let (bx, m1) := Mem.empty.alloc 4 4 .rw .global 0x2000 (fun _ => .byte 1) (by decide) (by decide) (by decide)
+    let (by_, m2) := m1.alloc 4 4 .rw .global 0x2004 (fun _ => .byte 2) (by decide) (by decide) (by decide)
+    let px : Val := .ptr bx 0 ⟨0, 4, by decide⟩
+    let pxOnePast := Eval.evalPtrAdd pol [] m2 px (.int .i32) 1
+    let rdOnePast := match pxOnePast with
+      | some (.ptr b o s) => m2.readTyped [] b o s (.int .i32)
+      | _ => none
+    let forgedPtr := Eval.evalCast (.ptr (.int .i32)) (.int .u64 (BitVec.ofNat 64 0x2004))
+    let diffCross := Eval.evalExpr pol {} [("p", px), ("q", .ptr by_ 0 ⟨0, 4, by decide⟩)] [] [] m2
+      (.ptrDiff (.var "q" (.ptr (.int .i32))) (.var "p" (.ptr (.int .i32))) (.int .i32))
+    let ok := pxOnePast.isSome && rdOnePast.isNone && forgedPtr.isNone && diffCross.isNone
+    { name := "Cerberus_PNVI_provenance_adjacent_block_and_forged_intptr_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Cerberus PNVI: memcmp on initialized pointer representation bytes OK; memcmp on undef bytes UB
+  let cerb_pnvi_memcmp_ptr_repr_vs_undef :=
+    let (bt, m1) := Mem.empty.alloc 4 4 .rw .stack 0x2000 (fun _ => .byte 7) (by decide) (by decide) (by decide)
+    let (bp1, m2) := m1.alloc 8 8 .rw .stack 0x3000 (fun _ => .undef) (by decide) (by decide) (by decide)
+    let (bp2, m3) := m2.alloc 8 8 .rw .stack 0x4000 (fun _ => .undef) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let rUndef := execExt pol "memcmp" [.ptr bp1 0 ⟨0, 8, by decide⟩, .ptr bp2 0 ⟨0, 8, by decide⟩, .int .u64 8] m3 os0
+    let ptrV : Val := .ptr bt 0 ⟨0, 4, by decide⟩
+    let rEq := match m3.writeTyped [] bp1 0 ⟨0, 8, by decide⟩ (.ptr (.int .i32)) ptrV >>= fun m4 =>
+                     m4.writeTyped [] bp2 0 ⟨0, 8, by decide⟩ (.ptr (.int .i32)) ptrV with
+      | some m5 => execExt pol "memcmp" [.ptr bp1 0 ⟨0, 8, by decide⟩, .ptr bp2 0 ⟨0, 8, by decide⟩, .int .u64 8] m5 os0
+      | none => .error "write failed"
+    let ok := (match rUndef with | .error _ => true | _ => false) &&
+      (match rEq with | .ok (.int .i32 v, _, _) => v == 0 | _ => false)
+    { name := "Cerberus_PNVI_memcmp_ptr_repr_ok_and_undef_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Cerberus CI 0128: POSIX void* <-> fnPtr roundtrip preserves target & still traps on data deref
+  let cerb_0128_void_fnptr_roundtrip_and_deref_ub :=
+    let fSig : CTy := .fnPtr (.int .i32) [.int .i32] false
+    let fp : Val := .fnPtr ⟨none, "foo"⟩ fSig
+    let toVoid := Eval.evalCast (.ptr .void) fp
+    let toIntPtr := Eval.evalCast (.ptr (.int .i32)) fp
+    let backFn := toVoid.bind (Eval.evalCast fSig)
+    let (b, m1) := Mem.empty.alloc 8 8 .rw .stack 0x3000 (fun _ => .undef) (by decide) (by decide) (by decide)
+    let memRound := (m1.writeTyped [] b 0 ⟨0, 8, by decide⟩ (.ptr .void) fp).bind
+      fun m2 => m2.readTyped [] b 0 ⟨0, 8, by decide⟩ (.ptr .void)
+    let ok := toVoid == some fp && toIntPtr.isNone && backFn == some fp && memRound == some fp
+    { name := "Cerberus_0128_void_fnptr_roundtrip_and_typed_ptr_reject", passed := ok, detail := s!"ok={ok}" }
+  -- Cerberus CI 0438/0439/0443 + OpenSSL/krb5 __int128: exact 128-bit bounds, wraparound, and UB
+  let cerb_0438_int128_bounds :=
+    let imax : Int := (2 ^ 127 : Int) - 1
+    let imin : Int := -(2 ^ 127 : Int)
+    let vMax := Val.int .i128 (BitVec.ofInt 128 imax)
+    let vMin := Val.int .i128 (BitVec.ofInt 128 imin)
+    let vOne := Val.int .i128 (BitVec.ofInt 128 1)
+    let vNeg1 := Val.int .i128 (BitVec.ofInt 128 (-1))
+    let uMax := Val.int .u128 (BitVec.ofNat 128 (2 ^ 128 - 1))
+    let uOne := Val.int .u128 (BitVec.ofNat 128 1)
+    let addOvf := Eval.evalIntBinary .add vMax vOne
+    let divOvf := Eval.evalIntBinary .div vMin vNeg1
+    let uWrap := Eval.evalIntBinary .add uMax uOne
+    let ok := addOvf.isNone && divOvf.isNone && uWrap == some (Val.int .u128 0)
+    { name := "Cerberus_0438_0439_0443_int128_bounds_and_u128_wrap", passed := ok, detail := s!"ok={ok}" }
+  -- Full 15-dep stack: __builtin_memcpy / __builtin_memset / __builtin_memmove overlap & RO UB
+  let deps_builtin_memops_ub :=
+    let (bro, m1) := Mem.empty.alloc 8 4 .ro .global 0x2000 (fun _ => .byte 5) (by decide) (by decide) (by decide)
+    let (brw, m2) := m1.alloc 8 4 .rw .stack 0x3000 (fun _ => .byte 1) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let rOv := execExt pol "__builtin_memcpy" [.ptr brw 2 ⟨0, 8, by decide⟩, .ptr brw 0 ⟨0, 8, by decide⟩, .int .u64 4] m2 os0
+    let rRo := execExt pol "__builtin_memset" [.ptr bro 0 ⟨0, 8, by decide⟩, .int .i32 0, .int .u64 4] m2 os0
+    let rMv := execExt pol "__builtin_memmove" [.ptr brw 2 ⟨0, 8, by decide⟩, .ptr brw 0 ⟨0, 8, by decide⟩, .int .u64 4] m2 os0
+    let ok := (match rOv with | .error _ => true | _ => false) &&
+      (match rRo with | .error _ => true | _ => false) &&
+      (match rMv with | .ok _ => true | _ => false)
+    { name := "Deps_builtin_memcpy_overlap_memset_ro_memmove_ok", passed := ok, detail := s!"ok={ok}" }
+  -- Curl CLI libc string + realloc domain/offset/dangling UB & valid growth preserving prefix
+  let curl_cli_str_and_realloc_ub :=
+    let (bNoNul, m1) := Mem.empty.alloc 4 1 .rw .stack 0x2000 (fun _ => .byte 65) (by decide) (by decide) (by decide)
+    let (bStr, m2) := m1.alloc 4 1 .rw .stack 0x3000 (fun i => if i < 3 then .byte (UInt8.ofNat (97 + i)) else .byte 0) (by decide) (by decide) (by decide)
+    let (bHeap, m3) := m2.alloc 4 16 .rw .libcHeap 0x4000 (fun i => .byte (UInt8.ofNat (10 + i))) (by decide) (by decide) (by decide)
+    let os0 : OSState := { errnoBlk := 0 }
+    let rCmp := execExt pol "strcmp" [.ptr bNoNul 0 ⟨0, 4, by decide⟩, .ptr bStr 0 ⟨0, 4, by decide⟩] m3 os0
+    let rChr := execExt pol "strchr" [.ptr bNoNul 0 ⟨0, 4, by decide⟩, .int .i32 65] m3 os0
+    let rCspn := execExt pol "strcspn" [.ptr bStr 0 ⟨0, 4, by decide⟩, .ptr bNoNul 0 ⟨0, 4, by decide⟩] m3 os0
+    let rPbrk := execExt pol "strpbrk" [.ptr bNoNul 0 ⟨0, 4, by decide⟩, .ptr bStr 0 ⟨0, 4, by decide⟩] m3 os0
+    let rReStack := execExt pol "realloc" [.ptr bStr 0 ⟨0, 4, by decide⟩, .int .u64 16] m3 os0
+    let rReOff := execExt pol "realloc" [.ptr bHeap 1 ⟨0, 4, by decide⟩, .int .u64 16] m3 os0
+    let rReZero := execExt pol "realloc" [.ptr bHeap 0 ⟨0, 4, by decide⟩, .int .u64 0] m3 os0
+    let rReOom := execExt pol "realloc" [.ptr bHeap 0 ⟨0, 4, by decide⟩, .int .u64 (BitVec.ofNat 64 (2 ^ 63))] m3 os0
+    let rReGrow := execExt pol "realloc" [.ptr bHeap 0 ⟨0, 4, by decide⟩, .int .u64 8] m3 os0
+    let growOk := match rReGrow with
+      | .ok (.ptr nb 0 ⟨0, 8, _⟩, m4, _) =>
+        (m4.blocks bHeap).isNone &&
+        (m4.readBytes nb 0 ⟨0, 8, by decide⟩ 4 == some [.byte 10, .byte 11, .byte 12, .byte 13]) &&
+        (m4.readBytes nb 4 ⟨0, 8, by decide⟩ 1 == some [.undef]) &&
+        (match execExt pol "realloc" [.ptr bHeap 0 ⟨0, 4, by decide⟩, .int .u64 8] m4 os0 with | .error _ => true | _ => false)
+      | _ => false
+    let ok := (match rCmp with | .error _ => true | _ => false) &&
+      (match rChr with | .error _ => true | _ => false) &&
+      (match rCspn with | .error _ => true | _ => false) &&
+      (match rPbrk with | .error _ => true | _ => false) &&
+      (match rReStack with | .error _ => true | _ => false) &&
+      (match rReOff with | .error _ => true | _ => false) &&
+      (match rReZero with | .error _ => true | _ => false) &&
+      (match rReOom with | .ok (.null, _, _) => true | _ => false) && growOk
+    { name := "Curl_cli_str_nonul_and_realloc_domain_offset_uaf_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Const char[] global array init (`curlx_base64encdec`) & RO write trap
+  let const_char_array_init_and_ro :=
+    let g : GlobalDef := {
+      sym := ⟨none, "tbl"⟩, ty := .array (.const_ (.int .i8)) 5, isConst := true,
+      init? := some (.expr (.strLit [99, 117, 114, 108]))
+    }
+    let tu : TranslationUnit := {
+      tuId := "ro_tbl", cFile := "ro_tbl.c", tags := [], globals := [g], extProtos := [],
+      fns := [{
+        sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false,
+        locals := [{ name := "c", ty := .int .i8, isAddressTaken := false }],
+        body := .seq
+          (.load "c" (.ptrAdd (.addrOfGlobal ⟨none, "tbl"⟩ (.array (.const_ (.int .i8)) 5)) (.const_ (.int .i8)) (.intLit .i64 0)) (.int .i8))
+          (.returnStmt (some (.cast (.int .i32) (.var "c" (.int .i8)))))
+      }]
+    }
+    let (prog, _) := linkTUs [tu]
+    let res := runProgram 200 prog pol ⟨none, "main"⟩ []
+    let ok := match res with | .ok (.int .i32 bv) => bv.toInt == 99 | _ => false
+    { name := "Curl_const_char_array_global_init_and_load", passed := ok, detail := s!"res={repr res}" }
   let execChecks := diffTestCases.map fun tc =>
     let (prog, _) := linkTUs [tc.tu]
     let res := runProgram 2000 prog pol ⟨none, "main"⟩ []
@@ -1517,6 +1753,11 @@ def runLitmusSuite : List LitmusCase :=
    hist_memcmp_subobj_and_uninit, hist_snprintf_subobj_and_pct_n,
    hist_open_path_subobj_ub, hist_bitfield_crossbyte_and_const_ub,
    hist_float_bool_storage, unconst_ro_dangling_and_vaarg_ub,
-   builtins_and_atomics_ub, hist_static_linkage_isolation] ++ execChecks
+   builtins_and_atomics_ub, hist_static_linkage_isolation,
+   cerb_0373_noproto_float_int_ub, cerb_0120_0121_0366_c11_vs_c2y,
+   cerb_0001_main_implicit_ret0, cerb_pnvi_provenance_and_forged_intptr,
+   cerb_pnvi_memcmp_ptr_repr_vs_undef, cerb_0128_void_fnptr_roundtrip_and_deref_ub,
+   cerb_0438_int128_bounds, deps_builtin_memops_ub,
+   curl_cli_str_and_realloc_ub, const_char_array_init_and_ro] ++ execChecks
 
 end Semantics.Exec

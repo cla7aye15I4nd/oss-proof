@@ -148,7 +148,9 @@ private def runTestSem : IO UInt32 := do
 
 /-- Compile and execute one C file with Clang ASan/UBSan (+ `-O2` for non-UB) and compare against `Semantics.Exec`. -/
 private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Semantics.SemPolicy)
-    (tagPrefix name : String) (cPath : System.FilePath) (tu : Core.TranslationUnit) (expectUB : Bool) : IO Bool := do
+    (tagPrefix name : String) (cPath : System.FilePath) (tu : Core.TranslationUnit)
+    (expectUB : Bool) (expectedExit? : Option Int := none)
+    (expectedUBSubstr? : Option String := none) : IO Bool := do
   let binPath := workDir / s!"{tagPrefix}_{name}.bin"
   let ccOut ← IO.Process.output {
     cmd := ccCmd
@@ -163,7 +165,7 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Seman
     return false
   let runOut ← IO.Process.output { cmd := binPath.toString, args := #[] }
   let (prog, _) := Core.linkTUs [tu]
-  let semRes := Semantics.Exec.runProgram 10000 prog pol ⟨none, "main"⟩ []
+  let semRes := Semantics.Exec.runProgram 50000 prog pol ⟨none, "main"⟩ []
   let clangUB := runOut.exitCode != 0 && (!runOut.stderr.isEmpty || runOut.exitCode > 128)
   let mut o2Ok := true
   let mut o2Exit : UInt32 := runOut.exitCode
@@ -183,9 +185,14 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Seman
     o2Ok := (runO2.exitCode == runOut.exitCode)
   let matched : Bool :=
     match expectUB, semRes with
-    | true, .ub _ => clangUB
+    | true, .ub msg =>
+      let reasonOk := match expectedUBSubstr? with
+        | some sub => (msg.splitOn sub).length > 1
+        | none => true
+      clangUB && reasonOk
     | false, .ok (.int .i32 bv) =>
-      (!clangUB) && o2Ok && (runOut.exitCode.toNat == (bv.toNat % 256))
+      let expOk := match expectedExit? with | some exp => bv.toInt == exp | none => true
+      (!clangUB) && o2Ok && expOk && (runOut.exitCode.toNat == (bv.toNat % 256))
     | _, _ => false
   let tag := if matched then "PASS" else "FAIL"
   IO.println s!"[diff-test] [{tag}] {tagPrefix}/{name}: sem={repr semRes} | clang_O0={runOut.exitCode} clang_O2={o2Exit} clang_ub={clangUB}"
@@ -208,11 +215,11 @@ private def runDiffTest : IO UInt32 := do
     let cSrc := Core.EmitC.emitTU tc.tu
     let cPath := workDir / s!"{tc.name}.c"
     IO.FS.writeFile cPath cSrc
-    if !(← runOneDiff ccCmd workDir pol "emitc" tc.name cPath tc.tu tc.expectUB) then
+    if !(← runOneDiff ccCmd workDir pol "emitc" tc.name cPath tc.tu tc.expectUB tc.expectedExit?) then
       failed := failed + 1
   for fc in Tests.SemDiff.allCases do
     total := total + 1
-    if !(← runOneDiff ccCmd workDir pol "c2lean" fc.name fc.cFile fc.tu fc.expectUB) then
+    if !(← runOneDiff ccCmd workDir pol "c2lean" fc.name fc.cFile fc.tu fc.expectUB fc.expectedExit? fc.expectedUBSubstr?) then
       failed := failed + 1
   if failed == 0 then
     IO.println s!"[diff-test] OK: {total}/{total} Lean-vs-Clang differential tests matched ({Semantics.Exec.diffTestCases.length} EmitC + {Tests.SemDiff.allCases.length} forward c2lean)."
