@@ -4473,7 +4473,6 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
         writeln!(out, "  ]").unwrap();
     }
 
-    writeln!(out, "  contracts := []").unwrap();
     writeln!(out, "\nend {}", cfg.namespace).unwrap();
     Ok(out)
 }

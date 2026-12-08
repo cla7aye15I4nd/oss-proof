@@ -46,7 +46,7 @@ def tu : Core.TranslationUnit where
       retTy := Core.CTy.void
       params := [("filename", (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))))]
       variadic := false
-      locals := [{ name := "fp", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t4", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t5", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t6", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t7", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t8", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }]
+      locals := [{ name := "fp", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t4", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t5", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t6", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t7", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t8", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t9", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t10", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }]
       body := (Core.Stmt.seq
           (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))) (Core.CTy.int Core.IntKind.i32))
             (Core.Stmt.returnStmt none)
@@ -55,19 +55,20 @@ def tu : Core.TranslationUnit where
             (Core.Stmt.seq
               (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "strcmp"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(45 : UInt8)])])
               (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
-                (Core.Stmt.scope [{ name := "__t1", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }]
+                (Core.Stmt.seq
                   (Core.Stmt.seq
+                    (Core.Stmt.load "__t1" (Core.Expr.addrOfGlobal ⟨none, "stdout"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
                     (Core.Stmt.seq
-                      (Core.Stmt.load "__t1" (Core.Expr.addrOfGlobal ⟨none, "stdout"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
-                      (Core.Stmt.seq
-                        (Core.Stmt.setLocal "__t2" (Core.Expr.var "__t1" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-                        (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t2" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
-                    (Core.Stmt.returnStmt none)))
+                      (Core.Stmt.setLocal "__t2" (Core.Expr.var "__t1" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
+                      (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t2" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
+                  (Core.Stmt.returnStmt none))
                 Core.Stmt.skip))
             (Core.Stmt.seq
               (Core.Stmt.seq
                 (Core.Stmt.call (some "__t3") (Core.Expr.addrOfFn ⟨none, "fopen"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(119 : UInt8)])])
-                (Core.Stmt.setLocal "fp" (Core.Expr.var "__t3" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))))
+                (Core.Stmt.seq
+                  (Core.Stmt.setLocal "fp" (Core.Expr.var "__t3" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
+                  (Core.Stmt.setLocal "__t4" (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
               (Core.Stmt.seq
                 (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.int Core.IntKind.i32))
                   (Core.Stmt.seq
@@ -75,13 +76,15 @@ def tu : Core.TranslationUnit where
                     (Core.Stmt.returnStmt none))
                   Core.Stmt.skip)
                 (Core.Stmt.seq
-                  (Core.Stmt.call (some "__t4") (Core.Expr.addrOfFn ⟨none, "fclose"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))] false) [(Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))])
+                  (Core.Stmt.call (some "__t5") (Core.Expr.addrOfFn ⟨none, "fclose"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))] false) [(Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))])
                   (Core.Stmt.seq
                     (Core.Stmt.seq
-                      (Core.Stmt.load "__t5" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
+                      (Core.Stmt.load "__t6" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
                       (Core.Stmt.seq
-                        (Core.Stmt.call (some "__t6") (Core.Expr.addrOfFn ⟨none, "freopen"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(119 : UInt8)]), (Core.Expr.var "__t5" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))])
-                        (Core.Stmt.setLocal "fp" (Core.Expr.var "__t6" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
+                        (Core.Stmt.call (some "__t7") (Core.Expr.addrOfFn ⟨none, "freopen"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(119 : UInt8)]), (Core.Expr.var "__t6" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))])
+                        (Core.Stmt.seq
+                          (Core.Stmt.setLocal "fp" (Core.Expr.var "__t7" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
+                          (Core.Stmt.setLocal "__t8" (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))))))
                     (Core.Stmt.seq
                       (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.int Core.IntKind.i32))
                         (Core.Stmt.seq
@@ -92,12 +95,11 @@ def tu : Core.TranslationUnit where
                           (Core.Stmt.returnStmt none))
                         Core.Stmt.skip)
                       (Core.Stmt.seq
-                        (Core.Stmt.load "__t7" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
+                        (Core.Stmt.load "__t9" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
                         (Core.Stmt.seq
-                          (Core.Stmt.setLocal "__t8" (Core.Expr.var "__t7" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-                          (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t8" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))))))))))))
+                          (Core.Stmt.setLocal "__t10" (Core.Expr.var "__t9" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
+                          (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t10" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))))))))))))
     }
   ]
-  contracts := []
 
 end Curl.Code.ToolStderr

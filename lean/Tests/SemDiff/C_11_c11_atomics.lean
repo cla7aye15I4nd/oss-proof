@@ -42,6 +42,5 @@ def tu : Core.TranslationUnit where
                 (Core.Stmt.returnStmt (some (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.var "prev1" (Core.CTy.int Core.IntKind.u32)) (Core.Expr.var "prev2" (Core.CTy.int Core.IntKind.u32)) (Core.CTy.int Core.IntKind.u32)) (Core.Expr.var "cur" (Core.CTy.int Core.IntKind.u32)) (Core.CTy.int Core.IntKind.u32)))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_11_c11_atomics

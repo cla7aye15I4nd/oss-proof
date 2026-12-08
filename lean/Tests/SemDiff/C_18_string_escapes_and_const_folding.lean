@@ -126,6 +126,5 @@ def tu : Core.TranslationUnit where
               (Core.Stmt.returnStmt (some (Core.Expr.var "__t12" (Core.CTy.int Core.IntKind.i32)))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_18_string_escapes_and_const_folding

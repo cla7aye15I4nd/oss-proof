@@ -497,6 +497,5 @@ def tu : Core.TranslationUnit where
             (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_26_curl_cli_tool1623_rate_and_timeout

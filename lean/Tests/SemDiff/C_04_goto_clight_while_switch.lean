@@ -74,6 +74,5 @@ def tu : Core.TranslationUnit where
                           (Core.Stmt.returnStmt (some (Core.Expr.var "acc" (Core.CTy.int Core.IntKind.i32)))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_04_goto_clight_while_switch

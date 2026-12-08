@@ -42,6 +42,5 @@ def tu : Core.TranslationUnit where
             (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.bitAnd (Core.Expr.var "x" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_05_float_to_int_overflow

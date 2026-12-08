@@ -125,6 +125,5 @@ def tu : Core.TranslationUnit where
                                 (Core.Stmt.returnStmt (some (Core.Expr.var "__t15" (Core.CTy.int Core.IntKind.i32))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_19_cerberus_anon_struct_union_init

@@ -1,22 +1,14 @@
-import Core.DSL
+import Core.Unit
+import Core.Contract
 import Semantics.Step
 
-/-!
-# Unified Minimal-TCB Safety Statement (`Spec.ContractSafety`)
-
-One unified top-level safety definition covering ALL DSL-annotated `c_fn`
-declarations (`requires` / `modifies` / `ensures`):
-- For a whole-program executable (e.g., `DemoCli`, `curl` CLI), only `main`
-  carries a DSL contract (`requires argc >= 0 && posix_argv(argc, argv); ensures true;`).
-- For a standalone library, its exported API functions carry DSL contracts.
-- Internal helper specifications never enter this trusted specification.
--/
+/-! # Unified Minimal-TCB Safety Statement (`Spec.ContractSafety`) -/
 
 namespace Spec
 
 open Core Semantics
 
-/-- Safety of a single DSL contract `c` in program `prog`.
+/-- Safety of a single public contract `c` in program `prog`.
 Assumes at least 64 frames of initial call-stack headroom (standard POSIX process entry). -/
 def ContractCallSafe (prog : Program) (pol : SemPolicy) (ext : ExtHandler)
     (globals : GlobalAddrEnv) (c : FnContract) : Prop :=
@@ -33,10 +25,11 @@ def ContractCallSafe (prog : Program) (pol : SemPolicy) (ext : ExtHandler)
         ∀ rv m' os', Star (Step prog pol ext) s0 (.returned rv m' os') →
           interpSpecProp m' args (some rv) c.post
 
-/-- Unified project-level safety goal: every DSL contract declared in the project
-holds without UB on all executions and satisfies its postcondition on every return. -/
-def ContractSafety (tus : List TranslationUnit) (pol : SemPolicy) (ext : ExtHandler) : Prop :=
-  let (prog, contracts) := linkTUs tus
+/-- Unified project-level safety goal: every public contract in `contracts` holds
+without UB on all executions of `linkTUs tus` and satisfies its postcondition on every return. -/
+def ContractSafety (tus : List TranslationUnit) (contracts : List FnContract)
+    (pol : SemPolicy) (ext : ExtHandler) : Prop :=
+  let prog := linkTUs tus
   ∀ (globals : GlobalAddrEnv),
     ∀ c ∈ contracts, ContractCallSafe prog pol ext globals c
 

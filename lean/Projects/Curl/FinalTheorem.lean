@@ -6,11 +6,11 @@ import Curl.Proof
 
 Plugs concrete `Logic.Soundness.c99Logic` + `Logic.Soundness.LibcSound` into
 `Curl.Proof` via `adequacy`:
-- Unconditionally verified: `src/tool_main.c:main_checkfds`, `src/tool_stderr.c:tool_init_stderr`,
-  `lib/curlx/timediff.c:{curlx_mstotv, curlx_tvtoms}`, and POSIX external axioms
-  `fcntl`, `open`, `signal`.
-- `Curl.Final.safety` proves `Spec.ContractSafety (Curl.Code.tus ++ extraTUs)` modularly for
-  ANY linked continuation `extraTUs` supplying the remaining 4 internal callees
+- Unconditionally verified: mechanically translated `src/tool_main.c:main_checkfds`,
+  `src/tool_stderr.c:tool_init_stderr`, `lib/curlx/timediff.c:{curlx_mstotv, curlx_tvtoms}`,
+  and POSIX external axioms `fcntl`, `open`, `signal`.
+- `Curl.Final.safety` proves `Spec.ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts`
+  modularly for ANY linked continuation `extraTUs` supplying the remaining 4 internal callees
   (`errorf`, `globalconf_init`, `operate`, `globalconf_free`).
 - `Curl.Final.safety_nonvacuous` proves with ZERO unproven assumptions that `Curl.Final.safety`'s
   hypotheses (including `ToolMainInternalDeps`) are inhabited and yield a concrete
@@ -29,16 +29,15 @@ discharges `main_checkfds`, `tool_init_stderr`, `fcntl`, `open`, and `signal` un
 and quantifies over any continuation `extraTUs` supplying the remaining 4 internal callees
 (`errorf`, `globalconf_init`, `operate`, `globalconf_free`). -/
 theorem safety (pol : SemPolicy) (extraTUs : List TranslationUnit)
-    (hNoContracts : extraTUs.all (fun t => t.contracts.isEmpty) = true)
-    (hExtFcntl : (linkTUs extraTUs).1.findFn? ⟨none, "fcntl"⟩ = none)
-    (hExtOpen : (linkTUs extraTUs).1.findFn? ⟨none, "open"⟩ = none)
-    (hExtSignal : (linkTUs extraTUs).1.findFn? ⟨none, "signal"⟩ = none)
+    (hExtFcntl : (linkTUs extraTUs).findFn? ⟨none, "fcntl"⟩ = none)
+    (hExtOpen : (linkTUs extraTUs).findFn? ⟨none, "open"⟩ = none)
+    (hExtSignal : (linkTUs extraTUs).findFn? ⟨none, "signal"⟩ = none)
     (hNoStderr : extraTUs.all (fun t => t.globals.all (fun g => g.sym != ⟨none, "stderr"⟩)) = true)
-    (deps : ToolMainInternalDeps (c99Logic pol OS.ExtStep) (linkTUs (Curl.Code.tus ++ extraTUs)).1) :
-    ContractSafety (Curl.Code.tus ++ extraTUs) pol OS.ExtStep :=
-  adequacy (Curl.Code.tus ++ extraTUs) pol OS.ExtStep
+    (deps : ToolMainInternalDeps (c99Logic pol OS.ExtStep) (linkTUs (Curl.Code.tus ++ extraTUs))) :
+    ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol OS.ExtStep :=
+  adequacy (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol OS.ExtStep
     (Curl.Proof.curl_all_contracts_abstract (c99Logic pol OS.ExtStep) extraTUs
-      hNoContracts hExtFcntl hExtOpen hExtSignal hNoStderr
+      hExtFcntl hExtOpen hExtSignal hNoStderr
       (extValid_fcntl_getfd pol)
       (extValid_open_cstr pol)
       (extValid_signal_ign pol)
@@ -48,8 +47,8 @@ theorem safety (pol : SemPolicy) (extraTUs : List TranslationUnit)
 hypotheses (including `ToolMainInternalDeps`) are genuinely inhabitable and yield a concrete
 `Spec.ContractSafety` theorem on `Curl.Code.tus ++ [Curl.Proof.stubExtraTU]`. -/
 theorem safety_nonvacuous (pol : SemPolicy) :
-    ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) pol OS.ExtStep :=
-  safety pol [Curl.Proof.stubExtraTU] rfl rfl rfl rfl rfl
+    ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) Curl.Code.contracts pol OS.ExtStep :=
+  safety pol [Curl.Proof.stubExtraTU] rfl rfl rfl rfl
     (Curl.Proof.curl_stub_deps_valid (c99Logic pol OS.ExtStep))
 
 private def zeroPtrBlk (dom : AllocDomain) (ba : UInt64) (hba : ba.toNat % 8 = 0) : Block where
@@ -105,8 +104,8 @@ private def argvArrayBlk : Block where
 `main(1, ["curl", NULL])` arguments satisfying every entry hypothesis of `Spec.ContractSafety`
 for `Curl.Code.tus ++ [Curl.Proof.stubExtraTU]`. -/
 theorem contract_pre_satisfiable :
-    let (prog, contracts) := linkTUs (Curl.Code.tus ++ [Curl.Proof.stubExtraTU])
-    ∀ c ∈ contracts,
+    let prog := linkTUs (Curl.Code.tus ++ [Curl.Proof.stubExtraTU])
+    ∀ c ∈ Curl.Code.contracts,
       ∃ (globals : GlobalAddrEnv) (m : Mem) (_os : OSState) (args : List Val),
         m.stackDepth + 64 ≤ m.maxStackDepth ∧
         Eval.StaticInitOk prog m ∧
@@ -114,12 +113,11 @@ theorem contract_pre_satisfiable :
         args.length = c.paramTys.length ∧
         (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) ∧
         interpSpecProp m args none c.pre := by
+  dsimp only
   intro c hc
-  simp only [Curl.Code.tus, Curl.Proof.stubExtraTU, Curl.Code.ToolMain.tu,
-    Curl.Code.CurlxTimediff.tu, Curl.Code.ToolStderr.tu, List.cons_append, List.nil_append,
-    List.flatMap_cons, List.flatMap_nil, List.append_nil, List.mem_singleton] at hc
+  simp only [Curl.Code.contracts, List.mem_singleton] at hc
   subst hc
-  let prog := (linkTUs (Curl.Code.tus ++ [Curl.Proof.stubExtraTU])).1
+  let prog := linkTUs (Curl.Code.tus ++ [Curl.Proof.stubExtraTU])
   let strs := Core.collectProgStrs prog
   have hStrLt : ∀ i (hi : i < strs.length), (strs[i]'hi).length + 1 < ptrDiffLimit := by
     intro i hi
@@ -216,7 +214,7 @@ theorem contract_pre_satisfiable :
         .null, .inl rfl, hReadNull 3 (by omega)⟩
   · -- `ValHasCTy`
     intro ty v hm
-    simp only [args, List.zip_cons_cons, List.zip_nil_right,
+    simp only [args, Curl.Code.mainContract, List.zip_cons_cons, List.zip_nil_right,
       List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hm
     rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> trivial
   · -- `interpSpecProp m args none (argc >= 0 && posix_argv(argc, argv))`

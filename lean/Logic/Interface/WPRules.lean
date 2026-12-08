@@ -1,6 +1,6 @@
 import Core.IR
 import Core.Contract
-import Core.DSL
+import Core.Unit
 import Logic.Interface.SepAlg
 
 /-!
@@ -376,6 +376,14 @@ structure CProgramLogic where
     IProp.entails (Inv env)
       (wp prog fn (.whileLoop (.intLit .i32 1)
         (.seq pre (.seq (.ifElse exitCond .breakStmt .skip) body))) Q R env)
+  /-- Step-index-free `while (1) { if (exitCond) break; else body }` rule
+  (directly handles empty `do {} while (0)` and header-guarded `break` loops lowered by `c2lean --core`). -/
+  wp_while_if_break : ∀ prog fn exitCond body (Inv Q : Assert Heap) (R : AbsVal → IProp Heap) env,
+    (∀ env', IProp.entails (Inv env')
+      (fun h => ∃ v b, PureEval.evalExpr env' exitCond = some v ∧ PureEval.isTruthy v = some b ∧
+        (if b then Q env' h else wp prog fn body Inv R env' h))) →
+    IProp.entails (Inv env)
+      (wp prog fn (.whileLoop (.intLit .i32 1) (.ifElse exitCond .breakStmt body)) Q R env)
   /-- Structural rule: assign a static `.rodata` string literal to a pointer local. -/
   wp_setLocal_strLit : ∀ prog fn name bs Q R env,
     bs ∈ Core.collectProgStrs prog →
@@ -580,9 +588,10 @@ structure CProgramLogic where
           (fun rv => @IProp.sep Heap sepAlg (fun _ => True) (SpecPred args (some rv) c.post)) initEnv)) →
     ContractHolds prog c
 
-/-- All DSL contracts in `tus` hold under the abstract program logic `L`. -/
-def AllContractsHold (L : CProgramLogic) (tus : List TranslationUnit) : Prop :=
-  let (prog, contracts) := linkTUs tus
+/-- All public contracts in `contracts` hold on `linkTUs tus` under abstract program logic `L`. -/
+def AllContractsHold (L : CProgramLogic) (tus : List TranslationUnit)
+    (contracts : List FnContract) : Prop :=
+  let prog := linkTUs tus
   ∀ c ∈ contracts, L.ContractHolds prog c
 
 end Logic.Interface

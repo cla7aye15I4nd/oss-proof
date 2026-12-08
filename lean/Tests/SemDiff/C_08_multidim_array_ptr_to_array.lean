@@ -76,6 +76,5 @@ def tu : Core.TranslationUnit where
                   (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.var "__t5" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t6" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_08_multidim_array_ptr_to_array

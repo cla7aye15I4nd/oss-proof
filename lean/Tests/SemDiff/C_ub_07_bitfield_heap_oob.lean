@@ -47,6 +47,5 @@ def tu : Core.TranslationUnit where
                 (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_07_bitfield_heap_oob

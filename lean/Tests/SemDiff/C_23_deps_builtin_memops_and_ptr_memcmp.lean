@@ -77,6 +77,5 @@ def tu : Core.TranslationUnit where
                               (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int)))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_23_deps_builtin_memops_and_ptr_memcmp

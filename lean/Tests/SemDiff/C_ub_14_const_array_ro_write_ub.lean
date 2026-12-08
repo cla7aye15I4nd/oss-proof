@@ -38,6 +38,5 @@ def tu : Core.TranslationUnit where
               (Core.Stmt.returnStmt (some (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "__t1" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_14_const_array_ro_write_ub

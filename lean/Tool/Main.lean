@@ -121,6 +121,7 @@ private def tcbFiles : List String :=
   [ "lean/Core/Types.lean"
   , "lean/Core/IR.lean"
   , "lean/Core/Contract.lean"
+  , "lean/Core/Unit.lean"
   , "lean/Semantics/Value.lean"
   , "lean/Semantics/Mem.lean"
   , "lean/Semantics/OS.lean"
@@ -194,7 +195,7 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Seman
     IO.eprintln s!"[diff-test] [FAIL] {tagPrefix}/{name}: clang -O0 compile failed:\n{ccOut.stderr}"
     return false
   let runOut ← IO.Process.output { cmd := binPath.toString, args := #[] }
-  let (prog, _) := Core.linkTUs [tu]
+  let prog := Core.linkTUs [tu]
   let semRes := Semantics.Exec.runProgram 50000 prog pol ⟨none, "main"⟩ []
   let clangUB := runOut.exitCode != 0 && (!runOut.stderr.isEmpty || runOut.exitCode > 128)
   let mut o2Ok := true
@@ -231,8 +232,8 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Seman
   return matched
 
 /-- Engineering Guardrail #1: Automated differential test comparing `Semantics.Exec`
-against native `clang -O0 -fsanitize=address,undefined,float-divide-by-zero` and `clang -O2`,
-covering BOTH Layer-2 `Core.TU -> EmitC` cases AND Forward End-to-End `tests/sem-diff/*.c -> c2lean --core` cases. -/
+against native `clang -O0 -fsanitize=address,undefined,float-divide-by-zero` and `clang -O2`
+over forward `tests/sem-diff/*.c -> c2lean --core` cases. -/
 private def runDiffTest : IO UInt32 := do
   let pol : Semantics.SemPolicy := {}
   let workDir : System.FilePath := "build/diff-test"
@@ -240,19 +241,12 @@ private def runDiffTest : IO UInt32 := do
   let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
   let mut failed : Nat := 0
   let mut total : Nat := 0
-  for tc in Semantics.Exec.diffTestCases do
-    total := total + 1
-    let cSrc := Core.EmitC.emitTU tc.tu
-    let cPath := workDir / s!"{tc.name}.c"
-    IO.FS.writeFile cPath cSrc
-    if !(← runOneDiff ccCmd workDir pol "emitc" tc.name cPath tc.tu tc.expectUB tc.expectedExit?) then
-      failed := failed + 1
   for fc in Tests.SemDiff.allCases do
     total := total + 1
     if !(← runOneDiff ccCmd workDir pol "c2lean" fc.name fc.cFile fc.tu fc.expectUB fc.expectedExit? fc.expectedUBSubstr?) then
       failed := failed + 1
   if failed == 0 then
-    IO.println s!"[diff-test] OK: {total}/{total} Lean-vs-Clang differential tests matched ({Semantics.Exec.diffTestCases.length} EmitC + {Tests.SemDiff.allCases.length} forward c2lean)."
+    IO.println s!"[diff-test] OK: {total}/{total} forward Lean-vs-Clang differential tests matched."
     return 0
   else
     IO.eprintln s!"[diff-test] FAIL: {failed}/{total} differential tests failed."
@@ -316,7 +310,7 @@ private def parseCliCase (j : Json) : Except String (String × Semantics.CliExec
         if h : pa.size = 2 then
           pure (← pa[0].getStr?, ← pa[1].getStr?)
         else throw "envVars entry expected 2 elements"
-    | .error _ => pure [("HOME", "/tmp/curl_empty_home"), ("LC_ALL", "C"), ("PATH", "/usr/bin:/bin")]
+    | .error _ => pure [("HOME", "/tmp/cproof_empty_home"), ("LC_ALL", "C"), ("PATH", "/usr/bin:/bin")]
   let stdinData ← match parseByteField j "stdinHex" "stdinData" with
     | .ok bs => pure bs
     | .error _ => pure ByteArray.empty
@@ -413,7 +407,7 @@ private def runCheckCliParity : IO UInt32 := do
   let mut total : Nat := 0
   for fc in Tests.SemDiff.allCases do
     total := total + 1
-    let (prog, _) := Core.linkTUs [fc.tu]
+    let prog := Core.linkTUs [fc.tu]
     let execRes := Semantics.Exec.runProgram 50000 prog pol ⟨none, "main"⟩ []
     let cliOk : Bool :=
       match Semantics.CliExec.initCliProgram [fc.tu] with
@@ -468,7 +462,7 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
       | .ok tu =>
         let mut fields : List (String × Json) := [("name", Json.str name)]
         if mode == "both" || mode == "exec" then
-          let (prog, _) := Core.linkTUs [tu]
+          let prog := Core.linkTUs [tu]
           let res := Semantics.Exec.runProgram fuel prog pol ⟨none, "main"⟩ []
           match res with
           | .ok (.int .i32 bv) =>
@@ -533,13 +527,12 @@ private def runCheckTcbIsolated (project : String) : IO UInt32 := do
 Runs Rust unit tests, opaque-barrier audit, operational UB Litmus suite, Lean-vs-Clang
 diff-test, `CliExec`/`Exec` parity check, and per-project isolated TCB + axiom audit. -/
 private def runCheck (projects : List String) : IO UInt32 := do
-  let projs := if projects.isEmpty then ["DemoCli", "Curl"] else projects
   if (← runRustTests) != 0 then return 1
-  if (← runCheckArch projs) != 0 then return 1
+  if (← runCheckArch projects) != 0 then return 1
   if (← runTestSem) != 0 then return 1
   if (← runDiffTest) != 0 then return 1
   if (← runCheckCliParity) != 0 then return 1
-  for proj in projs do
+  for proj in projects do
     if (← runCheckTcbIsolated proj) != 0 then return 1
   return 0
 
@@ -562,13 +555,18 @@ end Tool
 def main (args : List String) : IO UInt32 := do
   match args with
   | [] => Tool.runCheck []
+  | "check" :: "--projects" :: _ :: "diff" :: rest => Tool.runExternalDiff rest
   | "check" :: "diff" :: rest => Tool.runExternalDiff rest
   | "diff" :: rest => Tool.runExternalDiff rest
+  | "check" :: "--projects" :: defCsv :: [] =>
+    let projs := (defCsv.splitOn ",").filter (!·.isEmpty)
+    Tool.runCheck projs
+  | "check" :: "--projects" :: _ :: explicitProjs => Tool.runCheck explicitProjs
   | "check" :: projects => Tool.runCheck projects
   | ["_tcb", project] => Tool.runCheckTcb project
   | ["run-cli", manifestPath, casesPath] => Tool.runCliSuite manifestPath casesPath
   | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
   | ["eval-json-batch", batchPath] => Tool.runEvalJsonBatch batchPath
   | _ =>
-    IO.eprintln "Usage: cproof <check [Project...] | diff [opts...] | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | eval-json-batch <batch.json>>"
+    IO.eprintln "Usage: cproof <check [--projects P1,P2] [Project...] | diff [opts...] | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | eval-json-batch <batch.json>>"
     return 2

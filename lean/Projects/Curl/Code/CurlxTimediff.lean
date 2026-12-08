@@ -26,7 +26,7 @@ def tu : Core.TranslationUnit where
       retTy := (Core.CTy.ptr (Core.CTy.structTy "timeval"))
       params := [("tv", (Core.CTy.ptr (Core.CTy.structTy "timeval"))), ("ms", (Core.CTy.int Core.IntKind.i64))]
       variadic := false
-      locals := []
+      locals := [{ name := "__t0", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
       body := (Core.Stmt.seq
           (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) (Core.CTy.int Core.IntKind.i32))
             (Core.Stmt.returnStmt (some (Core.Expr.nullPtr (Core.CTy.structTy "timeval"))))
@@ -37,7 +37,7 @@ def tu : Core.TranslationUnit where
               Core.Stmt.skip)
             (Core.Stmt.seq
               (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.gt (Core.Expr.var "ms" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))) (Core.CTy.int Core.IntKind.i32))
-                (Core.Stmt.scope [{ name := "tv_sec", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "tv_usec", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
+                (Core.Stmt.scope [{ name := "tv_sec", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "tv_usec", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
                   (Core.Stmt.seq
                     (Core.Stmt.setLocal "tv_sec" (Core.Expr.binary Core.BinOp.div (Core.Expr.var "ms" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)))
                     (Core.Stmt.seq
@@ -49,14 +49,13 @@ def tu : Core.TranslationUnit where
                         (Core.Stmt.seq
                           (Core.Stmt.setLocal "__t1" (Core.Expr.var "tv_usec" (Core.CTy.int Core.IntKind.i64)))
                           (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_usec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i64))))))))
-                (Core.Stmt.scope [{ name := "__t2", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
+                (Core.Stmt.seq
                   (Core.Stmt.seq
-                    (Core.Stmt.seq
-                      (Core.Stmt.setLocal "__t2" (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
-                      (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_sec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t2" (Core.CTy.int Core.IntKind.i64))))
-                    (Core.Stmt.seq
-                      (Core.Stmt.setLocal "__t3" (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
-                      (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_usec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t3" (Core.CTy.int Core.IntKind.i64)))))))
+                    (Core.Stmt.setLocal "__t2" (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
+                    (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_sec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t2" (Core.CTy.int Core.IntKind.i64))))
+                  (Core.Stmt.seq
+                    (Core.Stmt.setLocal "__t3" (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
+                    (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_usec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t3" (Core.CTy.int Core.IntKind.i64))))))
               (Core.Stmt.returnStmt (some (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))))))))
     },
     {
@@ -72,6 +71,5 @@ def tu : Core.TranslationUnit where
             (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.mul (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)) (Core.Expr.binary Core.BinOp.div (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)) (Core.CTy.int Core.IntKind.i64))))))
     }
   ]
-  contracts := []
 
 end Curl.Code.CurlxTimediff

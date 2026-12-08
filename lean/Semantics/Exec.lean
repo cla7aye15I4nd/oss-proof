@@ -1,18 +1,15 @@
-import Core.Syntax
+import Core.Unit
 import Semantics.Step
 
 /-!
-# Executable Reference Semantics, Litmus Suite & Clang Differential Harness (`Semantics.Exec`)
+# Executable Reference Semantics & Litmus Suite (`Semantics.Exec`)
 
 Engineering Guardrail #1:
 - Implements a complete computable reference interpreter (`execStep`, `runProgram`)
   over `Core.IR` matching `Semantics.Step` (0 TCB);
 - Ships unit Litmus tests for C11 UB and memory-safety classes (signed overflow,
   cross-allocator free, unbounded stack recursion, float-to-int overflow,
-  `strftime` format UB, FD double-close, subobject bounds, strict fn-ptr calls);
-- Ships synthetic differential test programs (`diffTestCases`) executed in BOTH
-  `Semantics.Exec` AND native `clang -fsanitize=address,undefined` alongside the
-  forward `tests/sem-diff/*.c` -> `c2lean --core` suite (`Tests.SemDiff`).
+  `strftime` format UB, FD double-close, subobject bounds, strict fn-ptr calls).
 -/
 
 namespace Semantics.Exec
@@ -623,520 +620,6 @@ where
       | .error msg => .ub msg
       | .ok s' => go n s'
 
-/-! ## Differential Test Programs (Executed in BOTH `Semantics.Exec` and Clang ASan/UBSan) -/
-
-structure DiffTestCase where
-  name : String
-  tu : TranslationUnit
-  expectUB : Bool
-  expectedExit? : Option Int := none
-
-section DiffCPrograms
-open Core.DSL
-
-c_tu diffLoopSumTU "diff_loop_sum.c" {
-  c_fn int main() {
-    int i = 0;
-    int sum = 0;
-    while (i < 10) {
-      i = i + 1;
-      if (i == 5) {
-        continue;
-      }
-      sum = sum + i;
-      if (i == 8) {
-        break;
-      }
-    }
-    return sum;
-  }
-}
-
-c_tu diffNarrowTruncTU "diff_narrow_trunc.c" {
-  c_fn int main() {
-    uchar c = (uchar)255;
-    c = (uchar)(c + 1);
-    return (int)c;
-  }
-}
-
-c_tu diffRecursionOkTU "diff_recursion_ok.c" {
-  c_fn static int fact(int n) {
-    if (n <= 1) {
-      return 1;
-    }
-    int m = n - 1;
-    int sub = fact(m);
-    return n * sub;
-  }
-  c_fn int main() {
-    int r = fact(5);
-    return r;
-  }
-}
-
-c_tu diffSignedOvfUBTU "diff_signed_ovf_ub.c" {
-  c_fn int main() {
-    int x = 2147483647;
-    int y = x + 1;
-    return y;
-  }
-}
-
-c_tu diffIntMinModUBTU "diff_intmin_mod_ub.c" {
-  c_fn int main() {
-    int x = -2147483647;
-    x = x - 1;
-    int y = -1;
-    int z = x % y;
-    return z;
-  }
-}
-
-c_tu diffDivZeroUBTU "diff_div_zero_ub.c" {
-  c_fn int main() {
-    int x = 10;
-    int y = 0;
-    int z = x / y;
-    return z;
-  }
-}
-
-c_tu diffShiftNegUBTU "diff_shift_neg_ub.c" {
-  c_fn int main() {
-    int x = -1;
-    int y = x << 1;
-    return y;
-  }
-}
-
-c_tu diffGotoCleanTU "diff_goto_clean.c" {
-  c_fn int main() {
-    int rc = 7;
-    goto done;
-    rc = 99;
-    done: return rc;
-  }
-}
-
-/-! ### `curl` & Dependency Corner-Case Differential Programs -/
-
--- Unary negation of `INT32_MIN` (`-INT32_MIN`) is signed overflow UB
-c_tu diffNegIntMinUBTU "diff_neg_intmin_ub.c" {
-  c_fn int main() {
-    int x = -2147483647;
-    x = x - 1;
-    int y = neg x;
-    return y;
-  }
-}
-
--- Unsigned `size_t` wraparound (`0ULL - 1ULL == SIZE_MAX`, `SIZE_MAX + 1 == 0`) is defined in C99
-c_tu diffU64WrapOkTU "diff_u64_wrap_ok.c" {
-  c_fn int main() {
-    size_t z = (size_t)0;
-    size_t m = z - (size_t)1;
-    size_t w = m + (size_t)1;
-    int ok1 = m > (size_t)100;
-    int ok2 = w == (size_t)0;
-    return ok1 + ok2;
-  }
-}
-
--- Usual arithmetic conversions: `int (-1) < uint (1)` converts `-1` to `UINT_MAX`, so result is `0`!
-c_tu diffUsualArithSignUnsignTU "diff_usual_arith_su.c" {
-  c_fn int main() {
-    int a = -1;
-    uint b = (uint)1;
-    int r = a < b;
-    return r;
-  }
-}
-
--- C99 integer promotion: `(signed char)(-128) / -1` promotes to `int`, yielding `+128` (NOT UB!)
-c_tu diffI8PromoOkTU "diff_i8_promo_ok.c" {
-  c_fn int main() {
-    schar a = (schar)(-128);
-    int r = a / -1;
-    return r - 100;
-  }
-}
-
--- Shift amount >= bit-width (`1 << 32`) is UB
-c_tu diffShiftWidthUBTU "diff_shift_width_ub.c" {
-  c_fn int main() {
-    int x = 1;
-    int s = 32;
-    int y = x << s;
-    return y;
-  }
-}
-
--- Negative shift amount (`1 << -1`) is UB
-c_tu diffShiftNegAmtUBTU "diff_shift_neg_amt_ub.c" {
-  c_fn int main() {
-    int x = 1;
-    int s = -1;
-    int y = x << s;
-    return y;
-  }
-}
-
--- Signed left-shift overflow (`0x7fffffff << 1`) is UB
-c_tu diffShiftSignedOvfUBTU "diff_shift_signed_ovf_ub.c" {
-  c_fn int main() {
-    int x = 2147483647;
-    int y = x << 1;
-    return y;
-  }
-}
-
--- Arithmetic right shift of negative `int` (`(-8) >> 1 == -4`) on x86-64 LP64
-c_tu diffShiftArithRightOkTU "diff_shift_arith_right_ok.c" {
-  c_fn int main() {
-    int x = -8;
-    int y = x >> 1;
-    return y + 10;
-  }
-}
-
--- `goto` into a `while` loop preserves subsequent loop iterations
-c_tu diffGotoLoopPreservesTU "diff_goto_loop_preserves.c" {
-  c_fn int main() {
-    int i = 0;
-    int s = 0;
-    goto body;
-    while (i < 4) {
-      body: i = i + 1;
-      s = s + i;
-    }
-    return s;
-  }
-}
-
--- Heap lifecycle: `malloc`, `calloc` zero-init, `free`, `free(NULL)`
-c_tu diffHeapOkTU "diff_heap_ok.c"
-  include "<stdlib.h>"
-  extern void *malloc(size_t);
-  extern void *calloc(size_t, size_t);
-  extern void free(void *);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)16);
-    char *p = (char *)raw;
-    *(char)p = (char)42;
-    void *zraw = calloc((size_t)4, (size_t)4);
-    int *zp = (int *)zraw;
-    int z0 = *(int)zp;
-    char c0 = *(char)p;
-    free(raw);
-    free(zraw);
-    free(NULL);
-    return (int)c0 + z0;
-  }
-}
-
--- Heap buffer overflow (1 byte past `malloc(4)`) is UB
-c_tu diffHeapOobUBTU "diff_heap_oob_ub.c"
-  include "<stdlib.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)4);
-    char *p = (char *)raw;
-    char *oob = ptr_add(p, char, 4);
-    *(char)oob = (char)1;
-    free(raw);
-    return 0;
-  }
-}
-
--- Heap use-after-free read is UB
-c_tu diffHeapUafUBTU "diff_heap_uaf_ub.c"
-  include "<stdlib.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)4);
-    char *p = (char *)raw;
-    *(char)p = (char)7;
-    free(raw);
-    char v = *(char)p;
-    return (int)v;
-  }
-}
-
--- Heap double-free is UB
-c_tu diffHeapDoubleFreeUBTU "diff_heap_double_free_ub.c"
-  include "<stdlib.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)8);
-    free(raw);
-    free(raw);
-    return 0;
-  }
-}
-
--- Freeing non-zero interior pointer (`free(p + 1)`) is UB
-c_tu diffHeapInteriorFreeUBTU "diff_heap_interior_free_ub.c"
-  include "<stdlib.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)8);
-    char *p = (char *)raw;
-    char *mid = ptr_add(p, char, 1);
-    free((void *)mid);
-    return 0;
-  }
-}
-
--- `curlx_strcopy` + `memmove` overlap + `strlen` + `strncmp` early-NUL termination
-c_tu diffStrBufOpsOkTU "diff_str_buf_ops_ok.c"
-  include "<stdlib.h>"
-  include "<string.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-  extern void *memcpy(void *, const void *, size_t);
-  extern void *memmove(void *, const void *, size_t);
-  extern void *memset(void *, int, size_t);
-  extern size_t strlen(const char *);
-  extern int strncmp(const char *, const char *, size_t);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)16);
-    char *buf = (char *)raw;
-    memset(raw, 0, (size_t)16);
-    memcpy(raw, (const void *)"hello", (size_t)5);
-    char *dst1 = ptr_add(buf, char, 1);
-    memmove((void *)dst1, (const void *)buf, (size_t)4);
-    size_t len = strlen((const char *)buf);
-    int cmp = strncmp("ab", "ac", (size_t)100);
-    int ok = (len == (size_t)5) + (cmp < 0);
-    free(raw);
-    return ok;
-  }
-}
-
--- Overlapping `memcpy` is UB (caught by BOTH `Semantics.Exec` and Clang ASan!)
-c_tu diffMemcpyOverlapUBTU "diff_memcpy_overlap_ub.c"
-  include "<stdlib.h>"
-  include "<string.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-  extern void *memcpy(void *, const void *, size_t);
-  extern void *memset(void *, int, size_t);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)16);
-    memset(raw, 65, (size_t)16);
-    char *p = (char *)raw;
-    char *p1 = ptr_add(p, char, 1);
-    memcpy((void *)p1, (const void *)p, (size_t)4);
-    free(raw);
-    return 0;
-  }
-}
-
--- NULL pointer dereference is UB
-c_tu diffNullDerefUBTU "diff_null_deref_ub.c" {
-  c_fn int main() {
-    int *p = (int *)NULL;
-    int v = *(int)p;
-    return v;
-  }
-}
-
--- `ptr_diff` within same heap buffer + one-past-end pointer formation (without deref)
-c_tu diffPtrDiffOnePastOkTU "diff_ptr_diff_one_past_ok.c"
-  include "<stdlib.h>"
-  extern void *malloc(size_t);
-  extern void free(void *);
-{
-  c_fn int main() {
-    void *raw = malloc((size_t)16);
-    int *base = (int *)raw;
-    int *endp = ptr_add(base, int, 4);
-    long d = ptr_diff(endp, base, int);
-    free(raw);
-    return (int)d;
-  }
-}
-
-end DiffCPrograms
-
--- Raw Core-IR differential test TUs (testing 64-bit literals, `Stmt.scope`, `struct timeval`, globals)
-
-def diffI64MinDivUBTU : TranslationUnit where
-  tuId := "diff_i64_min_div_ub.c"
-  cFile := "diff_i64_min_div_ub.c"
-  fns := [{
-    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
-    locals := [⟨"x", .int .i64, false⟩, ⟨"y", .int .i64, false⟩, ⟨"z", .int .i64, false⟩]
-    body := .seq (.setLocal "x" (.binary .sub (.intLit .i64 (-9223372036854775807)) (.intLit .i64 1) (.int .i64)))
-      (.seq (.setLocal "y" (.intLit .i64 (-1)))
-        (.seq (.setLocal "z" (.binary .div (.var "x" (.int .i64)) (.var "y" (.int .i64)) (.int .i64)))
-          (.returnStmt (some (.cast (.int .i32) (.var "z" (.int .i64)))))))
-  }]
-
-def diffI64MinModUBTU : TranslationUnit where
-  tuId := "diff_i64_min_mod_ub.c"
-  cFile := "diff_i64_min_mod_ub.c"
-  fns := [{
-    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
-    locals := [⟨"x", .int .i64, false⟩, ⟨"y", .int .i64, false⟩, ⟨"z", .int .i64, false⟩]
-    body := .seq (.setLocal "x" (.binary .sub (.intLit .i64 (-9223372036854775807)) (.intLit .i64 1) (.int .i64)))
-      (.seq (.setLocal "y" (.intLit .i64 (-1)))
-        (.seq (.setLocal "z" (.binary .mod (.var "x" (.int .i64)) (.var "y" (.int .i64)) (.int .i64)))
-          (.returnStmt (some (.cast (.int .i32) (.var "z" (.int .i64)))))))
-  }]
-
-def diffScopeShadowTU : TranslationUnit where
-  tuId := "diff_scope_shadow.c"
-  cFile := "diff_scope_shadow.c"
-  fns := [{
-    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
-    locals := [⟨"x", .int .i32, false⟩, ⟨"y", .int .i32, false⟩]
-    body := .seq (.setLocal "x" (.intLit .i32 10))
-      (.seq (.setLocal "y" (.intLit .i32 0))
-        (.seq (.scope [⟨"x", .int .i32, false⟩]
-          (.seq (.setLocal "x" (.intLit .i32 99))
-            (.setLocal "y" (.var "x" (.int .i32)))))
-          (.returnStmt (some (.binary .add (.var "x" (.int .i32)) (.var "y" (.int .i32)) (.int .i32))))))
-  }]
-
-def diffGotoOutOfScopeUBTU : TranslationUnit where
-  tuId := "diff_goto_out_of_scope_ub.c"
-  cFile := "diff_goto_out_of_scope_ub.c"
-  fns := [{
-    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
-    locals := [⟨"p", .ptr (.int .i32), false⟩, ⟨"v", .int .i32, false⟩]
-    body := .seq (.setLocal "p" (.nullPtr (.int .i32)))
-      (.seq (.scope [⟨"x", .int .i32, true⟩]
-        (.seq (.store (.addrOfLocal "x" (.int .i32)) (.int .i32) (.intLit .i32 42))
-          (.seq (.setLocal "p" (.addrOfLocal "x" (.int .i32)))
-            (.gotoStmt "out"))))
-        (.labelStmt "out"
-          (.seq (.load "v" (.var "p" (.ptr (.int .i32))) (.int .i32))
-            (.returnStmt (some (.var "v" (.int .i32)))))))
-  }]
-
-def diffCurlTimediffTU : TranslationUnit where
-  tuId := "diff_curl_timediff.c"
-  cFile := "diff_curl_timediff.c"
-  includes := ["<sys/time.h>"]
-  tags := [{
-    tag := "timeval", isUnion := false, size := 16, align := 8
-    fields := [⟨"tv_sec", 0, .int .i64, none⟩, ⟨"tv_usec", 8, .int .i64, none⟩]
-  }]
-  fns := [
-    { sym := ⟨some "diff_curl_timediff.c", "mstotv"⟩
-      retTy := .ptr (.structTy "timeval")
-      params := [("tv", .ptr (.structTy "timeval")), ("ms", .int .i64)]
-      variadic := false, locals := []
-      body := .seq (.ifElse (.unary .logNot (.var "tv" (.ptr (.structTy "timeval"))) (.int .i32))
-          (.returnStmt (some (.nullPtr (.structTy "timeval")))) .skip)
-        (.seq (.ifElse (.binary .lt (.var "ms" (.int .i64)) (.intLit .i64 0) (.int .i32))
-            (.returnStmt (some (.nullPtr (.structTy "timeval")))) .skip)
-          (.seq (.ifElse (.binary .gt (.var "ms" (.int .i64)) (.intLit .i64 0) (.int .i32))
-              (.seq (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_sec")
-                  (.int .i64) (.binary .div (.var "ms" (.int .i64)) (.intLit .i64 1000) (.int .i64)))
-                (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_usec")
-                  (.int .i64) (.binary .mul (.binary .mod (.var "ms" (.int .i64)) (.intLit .i64 1000) (.int .i64))
-                    (.intLit .i64 1000) (.int .i64))))
-              (.seq (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_sec")
-                  (.int .i64) (.intLit .i64 0))
-                (.store (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_usec")
-                  (.int .i64) (.intLit .i64 0))))
-            (.returnStmt (some (.var "tv" (.ptr (.structTy "timeval"))))))) }
-  , { sym := ⟨some "diff_curl_timediff.c", "tvtoms"⟩
-      retTy := .int .i64
-      params := [("tv", .ptr (.structTy "timeval"))]
-      variadic := false
-      locals := [⟨"s", .int .i64, false⟩, ⟨"u", .int .i64, false⟩]
-      body := .seq (.load "s" (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_sec") (.int .i64))
-        (.seq (.load "u" (.fieldAddr (.var "tv" (.ptr (.structTy "timeval"))) "timeval" "tv_usec") (.int .i64))
-          (.returnStmt (some (.binary .add
-            (.binary .mul (.var "s" (.int .i64)) (.intLit .i64 1000) (.int .i64))
-            (.binary .div (.var "u" (.int .i64)) (.intLit .i64 1000) (.int .i64)) (.int .i64))))) }
-  , { sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
-      locals := [⟨"p", .ptr (.structTy "timeval"), false⟩, ⟨"r1", .int .i64, false⟩, ⟨"r2", .int .i64, false⟩]
-      body := .scope [⟨"tv", .structTy "timeval", true⟩]
-        (.seq (.call (some "p") (.addrOfFn ⟨some "diff_curl_timediff.c", "mstotv"⟩
-            (.ptr (.structTy "timeval")) [.ptr (.structTy "timeval"), .int .i64] false)
-            [.addrOfLocal "tv" (.structTy "timeval"), .intLit .i64 12345])
-          (.seq (.call (some "r1") (.addrOfFn ⟨some "diff_curl_timediff.c", "tvtoms"⟩
-              (.int .i64) [.ptr (.structTy "timeval")] false) [.var "p" (.ptr (.structTy "timeval"))])
-            (.seq (.call (some "p") (.addrOfFn ⟨some "diff_curl_timediff.c", "mstotv"⟩
-                (.ptr (.structTy "timeval")) [.ptr (.structTy "timeval"), .int .i64] false)
-                [.addrOfLocal "tv" (.structTy "timeval"), .intLit .i64 (-1)])
-              (.seq (.ifElse (.binary .ne (.var "p" (.ptr (.structTy "timeval"))) (.nullPtr (.structTy "timeval")) (.int .i32))
-                  (.returnStmt (some (.intLit .i32 99))) .skip)
-                (.seq (.call (some "p") (.addrOfFn ⟨some "diff_curl_timediff.c", "mstotv"⟩
-                    (.ptr (.structTy "timeval")) [.ptr (.structTy "timeval"), .int .i64] false)
-                    [.addrOfLocal "tv" (.structTy "timeval"), .intLit .i64 0])
-                  (.seq (.call (some "r2") (.addrOfFn ⟨some "diff_curl_timediff.c", "tvtoms"⟩
-                      (.int .i64) [.ptr (.structTy "timeval")] false) [.var "p" (.ptr (.structTy "timeval"))])
-                    (.returnStmt (some (.cast (.int .i32) (.binary .mod
-                      (.binary .add (.var "r1" (.int .i64)) (.var "r2" (.int .i64)) (.int .i64))
-                      (.intLit .i64 256) (.int .i64))))))))))) }
-  ]
-
-def diffGlobalZeroInitTU : TranslationUnit where
-  tuId := "diff_global_zero_init.c"
-  cFile := "diff_global_zero_init.c"
-  globals := [{ sym := ⟨none, "g_counter"⟩, ty := .int .i32, isConst := false }]
-  fns := [{
-    sym := ⟨none, "main"⟩, retTy := .int .i32, params := [], variadic := false
-    locals := [⟨"a", .int .i32, false⟩, ⟨"b", .int .i32, false⟩]
-    body := .seq (.load "a" (.addrOfGlobal ⟨none, "g_counter"⟩ (.int .i32)) (.int .i32))
-      (.seq (.store (.addrOfGlobal ⟨none, "g_counter"⟩ (.int .i32)) (.int .i32)
-          (.binary .add (.var "a" (.int .i32)) (.intLit .i32 23) (.int .i32)))
-        (.seq (.load "b" (.addrOfGlobal ⟨none, "g_counter"⟩ (.int .i32)) (.int .i32))
-          (.returnStmt (some (.var "b" (.int .i32))))))
-  }]
-
-def diffTestCases : List DiffTestCase :=
-  [ { name := "loop_sum_break_continue", tu := diffLoopSumTU, expectUB := false, expectedExit? := some 31 }
-  , { name := "M5_narrow_uchar_trunc", tu := diffNarrowTruncTU, expectUB := false, expectedExit? := some 0 }
-  , { name := "recursion_fact_5", tu := diffRecursionOkTU, expectUB := false, expectedExit? := some 120 }
-  , { name := "goto_cleanup_jump", tu := diffGotoCleanTU, expectUB := false, expectedExit? := some 7 }
-  , { name := "UB_signed_int_overflow", tu := diffSignedOvfUBTU, expectUB := true }
-  , { name := "M4_UB_intmin_mod_neg1", tu := diffIntMinModUBTU, expectUB := true }
-  , { name := "F06_UB_int_div_by_zero", tu := diffDivZeroUBTU, expectUB := true }
-  , { name := "UB_signed_neg_left_shift", tu := diffShiftNegUBTU, expectUB := true }
-  , { name := "curl_i64_intmin_div_neg1_ub", tu := diffI64MinDivUBTU, expectUB := true }
-  , { name := "curl_i64_intmin_mod_neg1_ub", tu := diffI64MinModUBTU, expectUB := true }
-  , { name := "curl_i32_neg_intmin_ub", tu := diffNegIntMinUBTU, expectUB := true }
-  , { name := "curl_u64_size_t_wraparound", tu := diffU64WrapOkTU, expectUB := false, expectedExit? := some 2 }
-  , { name := "curl_usual_arith_signed_unsigned", tu := diffUsualArithSignUnsignTU, expectUB := false, expectedExit? := some 0 }
-  , { name := "curl_narrow_i8_promotion_ok", tu := diffI8PromoOkTU, expectUB := false, expectedExit? := some 28 }
-  , { name := "curl_shift_width_ub", tu := diffShiftWidthUBTU, expectUB := true }
-  , { name := "curl_shift_neg_amt_ub", tu := diffShiftNegAmtUBTU, expectUB := true }
-  , { name := "curl_shift_signed_ovf_ub", tu := diffShiftSignedOvfUBTU, expectUB := true }
-  , { name := "curl_shift_arith_right_ok", tu := diffShiftArithRightOkTU, expectUB := false, expectedExit? := some 6 }
-  , { name := "curl_scope_shadow_restore", tu := diffScopeShadowTU, expectUB := false, expectedExit? := some 109 }
-  , { name := "curl_goto_into_loop_preserves", tu := diffGotoLoopPreservesTU, expectUB := false, expectedExit? := some 10 }
-  , { name := "curl_goto_out_of_scope_uaf_ub", tu := diffGotoOutOfScopeUBTU, expectUB := true }
-  , { name := "curl_timediff_struct_roundtrip", tu := diffCurlTimediffTU, expectUB := false, expectedExit? := some 57 }
-  , { name := "curl_heap_malloc_calloc_free_ok", tu := diffHeapOkTU, expectUB := false, expectedExit? := some 42 }
-  , { name := "curl_heap_oob_write_ub", tu := diffHeapOobUBTU, expectUB := true }
-  , { name := "curl_heap_uaf_read_ub", tu := diffHeapUafUBTU, expectUB := true }
-  , { name := "curl_heap_double_free_ub", tu := diffHeapDoubleFreeUBTU, expectUB := true }
-  , { name := "curl_heap_interior_free_ub", tu := diffHeapInteriorFreeUBTU, expectUB := true }
-  , { name := "curl_str_memcpy_memmove_strncmp_ok", tu := diffStrBufOpsOkTU, expectUB := false, expectedExit? := some 2 }
-  , { name := "curl_memcpy_overlap_ub", tu := diffMemcpyOverlapUBTU, expectUB := true }
-  , { name := "curl_null_deref_ub", tu := diffNullDerefUBTU, expectUB := true }
-  , { name := "curl_global_zero_init_rw", tu := diffGlobalZeroInitTU, expectUB := false, expectedExit? := some 23 }
-  , { name := "curl_ptr_diff_one_past_ok", tu := diffPtrDiffOnePastOkTU, expectUB := false, expectedExit? := some 4 }
-  ]
-
 /-! ## Unit & End-to-End Semantic Litmus Suite -/
 
 structure LitmusCase where
@@ -1157,7 +640,7 @@ def runLitmusSuite : List LitmusCase :=
     { name := "F06_overflow_f64_to_i32_is_ub", passed := res.isNone, detail := s!"result = {repr res}" }
   let f01 :=
     let m0 := Mem.empty
-    let (bid, m1) := m0.alloc 16 16 .rw (.customHeap "curlx") 0x1000 (fun _ => .byte 0)
+    let (bid, m1) := m0.alloc 16 16 .rw (.customHeap "arena") 0x1000 (fun _ => .byte 0)
       (by decide) (by decide) (by decide)
     let res := m1.freeInDomain bid .libcHeap
     { name := "F01_cross_allocator_free_is_ub", passed := res.isNone, detail := s!"freeInDomain = {res.isSome}" }
@@ -1241,7 +724,7 @@ def runLitmusSuite : List LitmusCase :=
     let locals : LocalEnv := [("p", .ptr bid 0 ⟨0, 8, by decide⟩)]
     let bfRes := Eval.evalExpr pol prog locals [] [] m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "noprogress")
     let okRes := Eval.evalExpr pol prog locals [] [] m1 (.fieldAddr (.var "p" (.ptr (.structTy "per_transfer"))) "per_transfer" "normal")
-    { name := "Curl_bitfield_fieldAddr_rejected_ub", passed := bfRes.isNone && okRes.isSome,
+    { name := "C11_bitfield_fieldAddr_rejected_ub", passed := bfRes.isNone && okRes.isSome,
       detail := s!"bitfield={bfRes.isSome}, normal={okRes.isSome}" }
   let scope_reentry_uninit_ub :=
     let tu : TranslationUnit := {
@@ -1260,15 +743,15 @@ def runLitmusSuite : List LitmusCase :=
               (.returnStmt (some (.var "acc" (.int .i32))))))
       }]
     }
-    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
-    { name := "Curl_scope_loop_reentry_uninit_ub", passed := match res with | .ub _ => true | _ => false,
+    let res := runProgram 500 (linkTUs [tu]) pol ⟨none, "main"⟩ []
+    { name := "C11_scope_loop_reentry_uninit_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
   let sig_ign_wrong_ty :=
     let badSig := Eval.evalCast (.fnPtr (.int .i32) [.int .i32] false) (.int .i32 (BitVec.ofInt 32 1))
     let badErr := Eval.evalCast (.fnPtr .void [] false) (.int .i32 (BitVec.ofInt 32 (-1)))
     let okIgn := Eval.evalCast (.fnPtr .void [.int .i32] false) (.int .i32 (BitVec.ofInt 32 1))
     let okErr := Eval.evalCast (.fnPtr .void [.int .i32] false) (.int .i32 (BitVec.ofInt 32 (-1)))
-    { name := "Curl_sig_ign_restricted_to_void_int", passed := badSig.isNone && badErr.isNone && okIgn.isSome && okErr.isSome,
+    { name := "Posix_sig_ign_restricted_to_void_int", passed := badSig.isNone && badErr.isNone && okIgn.isSome && okErr.isSome,
       detail := s!"badSig={badSig.isSome}, badErr={badErr.isSome}, okIgn={okIgn.isSome}, okErr={okErr.isSome}" }
   let heap_uninit_read_ub :=
     let tu : TranslationUnit := {
@@ -1281,8 +764,8 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.cast (.int .i32) (.var "v" (.int .i8))))))
       }]
     }
-    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
-    { name := "Curl_heap_uninit_malloc_read_ub", passed := match res with | .ub _ => true | _ => false,
+    let res := runProgram 500 (linkTUs [tu]) pol ⟨none, "main"⟩ []
+    { name := "C11_heap_uninit_malloc_read_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
   let free_stack_ptr_ub :=
     let tu : TranslationUnit := {
@@ -1295,8 +778,8 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.intLit .i32 0))))
       }]
     }
-    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
-    { name := "Curl_free_stack_ptr_is_ub", passed := match res with | .ub _ => true | _ => false,
+    let res := runProgram 500 (linkTUs [tu]) pol ⟨none, "main"⟩ []
+    { name := "C11_free_stack_ptr_is_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
   let const_global_write_ub :=
     let tu : TranslationUnit := {
@@ -1308,8 +791,8 @@ def runLitmusSuite : List LitmusCase :=
           (.returnStmt (some (.intLit .i32 0)))
       }]
     }
-    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
-    { name := "Curl_const_global_store_is_ub", passed := match res with | .ub _ => true | _ => false,
+    let res := runProgram 500 (linkTUs [tu]) pol ⟨none, "main"⟩ []
+    { name := "C11_const_global_store_is_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
   let c2y_memcpy_policy :=
     let os0 : OSState := { errnoBlk := 0, openFds := [0, 1, 2] }
@@ -1326,7 +809,7 @@ def runLitmusSuite : List LitmusCase :=
     let cross := Eval.evalExpr pol {} locals [] [] m2 (.ptrDiff (.var "p2" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
     let same := Eval.evalExpr pol {} (("p3", .ptr b1 8 ⟨0, 16, by decide⟩) :: locals) [] [] m2
       (.ptrDiff (.var "p3" (.ptr (.int .i32))) (.var "p1" (.ptr (.int .i32))) (.int .i32))
-    { name := "Curl_ptr_diff_cross_block_is_ub", passed := cross.isNone && same == some (.int .i64 2),
+    { name := "C11_ptr_diff_cross_block_is_ub", passed := cross.isNone && same == some (.int .i64 2),
       detail := s!"cross={cross.isSome}, same={repr same}" }
   let ptr_eq_dangling_ub :=
     let (b1, m1) := Mem.empty.alloc 8 4 .rw .libcHeap 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
@@ -1342,7 +825,7 @@ def runLitmusSuite : List LitmusCase :=
     let (b1, m1) := Mem.empty.alloc 4 1 .rw .stack 0x1000 (fun _ => .byte 65) (by decide) (by decide) (by decide)
     let os0 : OSState := { errnoBlk := 0 }
     let r := execExt pol "strlen" [.ptr b1 0 ⟨0, 4, by decide⟩] m1 os0
-    { name := "Curl_strlen_missing_nul_is_ub", passed := match r with | .error _ => true | _ => false,
+    { name := "Libc_strlen_missing_nul_is_ub", passed := match r with | .error _ => true | _ => false,
       detail := match r with | .error e => e | .ok _ => "unexpected ok" }
   let strncmp_bounds :=
     let m0 := initStrPool Mem.empty ["a".toUTF8.data.toList, "b".toUTF8.data.toList]
@@ -1353,7 +836,7 @@ def runLitmusSuite : List LitmusCase :=
       | _, _ => .error "missing pool"
     let rOob := execExt pol "strncmp" [.ptr bno 0 ⟨0, 4, by decide⟩, .ptr bno 0 ⟨0, 4, by decide⟩, .int .u64 8] m1 os0
     let ok := match rEarly, rOob with | .ok (.int .i32 rv, _, _), .error _ => rv.toInt < 0 | _, _ => false
-    { name := "Curl_strncmp_early_nul_ok_missing_nul_ub", passed := ok, detail := s!"ok={ok}" }
+    { name := "Libc_strncmp_early_nul_ok_missing_nul_ub", passed := ok, detail := s!"ok={ok}" }
   let strftime_oob_zero :=
     let m0 := initStrPool Mem.empty ["%Y-%m-%d".toUTF8.data.toList]
     let (bd, m1) := m0.alloc 8 1 .rw .stack 0x3000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
@@ -1386,7 +869,7 @@ def runLitmusSuite : List LitmusCase :=
           | .error _ => false
         | _ => false
       | none => false
-    { name := "Curl_open_creat_mode_read_close_read_ub", passed := ok, detail := s!"ok={ok}" }
+    { name := "Posix_open_creat_mode_read_close_read_ub", passed := ok, detail := s!"ok={ok}" }
   let rodata_store_exec_ub :=
     let tu : TranslationUnit := {
       tuId := "rodata_store_ub.c", cFile := "rodata_store_ub.c"
@@ -1398,17 +881,9 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.intLit .i32 0))))
       }]
     }
-    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
-    { name := "Curl_rodata_strlit_write_exec_ub", passed := match res with | .ub _ => true | _ => false,
+    let res := runProgram 500 (linkTUs [tu]) pol ⟨none, "main"⟩ []
+    { name := "C11_rodata_strlit_write_exec_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
-  -- Harvested from previous work: fix/c99-string-literal-boundaries & fix/c99-unary-tokens
-  let emitc_str_and_unary_boundaries :=
-    let s1 := Core.EmitC.emitExpr (.strLit [120, 0, 49, 50]) -- "x\00012"
-    let s2 := Core.EmitC.emitExpr (.strLit [63, 63, 47, 97]) -- "??/a"
-    let u1 := Core.EmitC.emitExpr (.unary .neg (.unary .neg (.var "x" (.int .i32)) (.int .i32)) (.int .i32))
-    let ok := (s1 == "\"x\\00012\"") && (s2 == "\"\\077\\077/a\"") && ((u1.splitOn "--").length == 1)
-    { name := "Hist_emitc_str_octal_trigraph_and_unary_tokens", passed := ok,
-      detail := s!"s1={s1}, s2={s2}, u1={u1}" }
   -- Harvested from fix/libc-count-conversions: all 15 positive and 11 negative printf %n cases
   let hist_printf_pct_n_full :=
     let pos := ["%n", "%hhn", "%hn", "%ln", "%lln", "%jn", "%zn", "%tn", "%1$hn",
@@ -1510,7 +985,7 @@ def runLitmusSuite : List LitmusCase :=
     let cNan := Eval.evalCast .bool (.flt ⟨.f64, 0x7FF8000000000000⟩) == some (.bool true)
     let ok := badBoolRd.isNone && f64Ok && f32Ok && cBoolPos && cBoolZero && cNegZero && cNan
     { name := "Hist_float_bit_roundtrip_and_bool_storage_ub", passed := ok, detail := s!"ok={ok}" }
-  -- CURL_UNCONST provenance preserves .ro trap + dangling ptr-to-int UB + vaArg conservative UB
+  -- Int-to-ptr roundtrip provenance preserves .ro trap + dangling ptr-to-int UB + vaArg conservative UB
   let unconst_ro_dangling_and_vaarg_ub :=
     let m0 := initStrPool Mem.empty ["ro".toUTF8.data.toList]
     let (bd, m1) := m0.alloc 8 4 .rw .libcHeap 0x4000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
@@ -1527,9 +1002,9 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.intLit .i32 0))))
       }]
     }
-    let roRes := runProgram 500 (linkTUs [tuRo]).1 pol ⟨none, "main"⟩ []
+    let roRes := runProgram 500 (linkTUs [tuRo]) pol ⟨none, "main"⟩ []
     let ok := dangP2I.isNone && vaRes.isNone && (match roRes with | .ub _ => true | _ => false)
-    { name := "Curl_unconst_ro_trap_dangling_p2i_and_vaarg_ub", passed := ok, detail := s!"ok={ok}" }
+    { name := "PNVI_ro_trap_dangling_p2i_and_vaarg_ub", passed := ok, detail := s!"ok={ok}" }
   -- Builtins & Atomics UB (ctz(0), clz(0), mul_overflow to RO/NULL, atomic to RO/NULL/unaligned)
   let builtins_and_atomics_ub :=
     let (bro, m1) := Mem.empty.alloc 8 4 .ro .global 0x2000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
@@ -1542,7 +1017,7 @@ def runLitmusSuite : List LitmusCase :=
     let rAtRo := execExt pol "__c11_atomic_fetch_add" [.ptr bro 0 ⟨0, 8, by decide⟩, .int .u32 1, .int .i32 0] m2 os0
     let rAtUnal := execExt pol "__c11_atomic_load" [.ptr brw 1 ⟨0, 8, by decide⟩, .int .i32 0] m2 os0
     let ok := [rCtz0, rClz0, rCtzl0, rMulRo, rAtRo, rAtUnal].all fun r => match r with | .error _ => true | .ok _ => false
-    { name := "OpenSSL_Curl_builtins_and_atomics_ub", passed := ok, detail := s!"ok={ok}" }
+    { name := "C11_builtins_and_atomics_ub", passed := ok, detail := s!"ok={ok}" }
   -- Harvested from fix/c99-static-object-linkage: multi-TU static globals do not collide
   let hist_static_linkage_isolation :=
     let tu1 : TranslationUnit := {
@@ -1564,7 +1039,7 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.binary .add (.var "a" (.int .i32)) (.var "b" (.int .i32)) (.int .i32)))))
       }]
     }
-    let res := runProgram 500 (linkTUs [tu1, tu2]).1 pol ⟨none, "main"⟩ []
+    let res := runProgram 500 (linkTUs [tu1, tu2]) pol ⟨none, "main"⟩ []
     { name := "Hist_multi_tu_static_global_isolation", passed := res == .ok (.int .i32 (BitVec.ofInt 32 37)),
       detail := s!"res = {repr res}" }
   -- Cerberus CI 0373: unprototyped call passing double to int parameter is UB039
@@ -1579,7 +1054,7 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.var "r" (.int .i32)))) }
       ]
     }
-    let res := runProgram 500 (linkTUs [tu]).1 pol ⟨none, "main"⟩ []
+    let res := runProgram 500 (linkTUs [tu]) pol ⟨none, "main"⟩ []
     { name := "Cerberus_0373_noproto_float_to_int_ub", passed := match res with | .ub _ => true | _ => false,
       detail := s!"res = {repr res}" }
   -- Cerberus CI 0120/0121/0366: NULL + 1 always UB; NULL + 0 & memcpy(NULL,NULL,0) UB under C11, OK under C2y
@@ -1610,8 +1085,8 @@ def runLitmusSuite : List LitmusCase :=
             (.returnStmt (some (.var "r" (.int .i32)))) }
       ]
     }
-    let rMain := runProgram 200 (linkTUs [tuMain]).1 pol ⟨none, "main"⟩ []
-    let rHelper := runProgram 200 (linkTUs [tuHelper]).1 pol ⟨none, "main"⟩ []
+    let rMain := runProgram 200 (linkTUs [tuMain]) pol ⟨none, "main"⟩ []
+    let rHelper := runProgram 200 (linkTUs [tuHelper]) pol ⟨none, "main"⟩ []
     let ok := rMain == .ok (.int .i32 0) && (match rHelper with | .ub _ => true | _ => false)
     { name := "Cerberus_0001_main_implicit_return_zero_vs_helper_ub", passed := ok, detail := s!"ok={ok}" }
   -- Cerberus PNVI: provenance_basic_global_yx (ptr into x cannot access adjacent block y) & ptr_from_int forged UB
@@ -1682,8 +1157,8 @@ def runLitmusSuite : List LitmusCase :=
       (match rRo with | .error _ => true | _ => false) &&
       (match rMv with | .ok _ => true | _ => false)
     { name := "Deps_builtin_memcpy_overlap_memset_ro_memmove_ok", passed := ok, detail := s!"ok={ok}" }
-  -- Curl CLI libc string + realloc domain/offset/dangling UB & valid growth preserving prefix
-  let curl_cli_str_and_realloc_ub :=
+  -- Libc string + realloc domain/offset/dangling UB & valid growth preserving prefix
+  let libc_str_and_realloc_ub :=
     let (bNoNul, m1) := Mem.empty.alloc 4 1 .rw .stack 0x2000 (fun _ => .byte 65) (by decide) (by decide) (by decide)
     let (bStr, m2) := m1.alloc 4 1 .rw .stack 0x3000 (fun i => if i < 3 then .byte (UInt8.ofNat (97 + i)) else .byte 0) (by decide) (by decide) (by decide)
     let (bHeap, m3) := m2.alloc 4 16 .rw .libcHeap 0x4000 (fun i => .byte (UInt8.ofNat (10 + i))) (by decide) (by decide) (by decide)
@@ -1712,8 +1187,8 @@ def runLitmusSuite : List LitmusCase :=
       (match rReOff with | .error _ => true | _ => false) &&
       (match rReZero with | .error _ => true | _ => false) &&
       (match rReOom with | .ok (.null, _, _) => true | _ => false) && growOk
-    { name := "Curl_cli_str_nonul_and_realloc_domain_offset_uaf_ub", passed := ok, detail := s!"ok={ok}" }
-  -- Const char[] global array init (`curlx_base64encdec`) & RO write trap
+    { name := "Libc_str_nonul_and_realloc_domain_offset_uaf_ub", passed := ok, detail := s!"ok={ok}" }
+  -- Const char[] global array init & RO write trap
   let const_char_array_init_and_ro :=
     let g : GlobalDef := {
       sym := ⟨none, "tbl"⟩, ty := .array (.const_ (.int .i8)) 5, isConst := true,
@@ -1729,28 +1204,17 @@ def runLitmusSuite : List LitmusCase :=
           (.returnStmt (some (.cast (.int .i32) (.var "c" (.int .i8)))))
       }]
     }
-    let (prog, _) := linkTUs [tu]
+    let prog := linkTUs [tu]
     let res := runProgram 200 prog pol ⟨none, "main"⟩ []
     let ok := match res with | .ok (.int .i32 bv) => bv.toInt == 99 | _ => false
-    { name := "Curl_const_char_array_global_init_and_load", passed := ok, detail := s!"res={repr res}" }
-  let execChecks := diffTestCases.map fun tc =>
-    let (prog, _) := linkTUs [tc.tu]
-    let res := runProgram 2000 prog pol ⟨none, "main"⟩ []
-    let ok := match tc.expectUB, res with
-      | true, .ub _ => true
-      | false, .ok (.int .i32 bv) =>
-        match tc.expectedExit? with
-        | some exp => bv.toInt == exp
-        | none => true
-      | _, _ => false
-    { name := s!"exec_{tc.name}", passed := ok, detail := s!"res = {repr res}" }
+    { name := "C11_const_char_array_global_init_and_load", passed := ok, detail := s!"res={repr res}" }
   [m4, f06_nan, f06_ovf, f01, f02, f08, m9, m6, m2, l1_02,
    read_oob, open_creat_nomode, posix_checkfds, strlit_ro_ub,
    bitfield_ub, scope_reentry_uninit_ub, sig_ign_wrong_ty, heap_uninit_read_ub,
    free_stack_ptr_ub, const_global_write_ub, c2y_memcpy_policy, ptr_diff_cross_block_ub,
    ptr_eq_dangling_ub, strlen_nonul_ub, strncmp_bounds, strftime_oob_zero,
    open_read_close_lifecycle, rodata_store_exec_ub,
-   emitc_str_and_unary_boundaries, hist_printf_pct_n_full,
+   hist_printf_pct_n_full,
    hist_memcmp_subobj_and_uninit, hist_snprintf_subobj_and_pct_n,
    hist_open_path_subobj_ub, hist_bitfield_crossbyte_and_const_ub,
    hist_float_bool_storage, unconst_ro_dangling_and_vaarg_ub,
@@ -1759,6 +1223,6 @@ def runLitmusSuite : List LitmusCase :=
    cerb_0001_main_implicit_ret0, cerb_pnvi_provenance_and_forged_intptr,
    cerb_pnvi_memcmp_ptr_repr_vs_undef, cerb_0128_void_fnptr_roundtrip_and_deref_ub,
    cerb_0438_int128_bounds, deps_builtin_memops_ub,
-   curl_cli_str_and_realloc_ub, const_char_array_init_and_ro] ++ execChecks
+   libc_str_and_realloc_ub, const_char_array_init_and_ro]
 
 end Semantics.Exec

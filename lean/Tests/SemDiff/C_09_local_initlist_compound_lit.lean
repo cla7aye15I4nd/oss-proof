@@ -76,6 +76,5 @@ def tu : Core.TranslationUnit where
                           (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.var "__t5" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t6" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "diff" (Core.CTy.int Core.IntKind.u32))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "len1" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "len2" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t7" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32)))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_09_local_initlist_compound_lit

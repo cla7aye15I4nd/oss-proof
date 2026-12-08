@@ -1,21 +1,10 @@
 import Core.IR
 
-/-!
-# Unified DSL Contract AST (`Core.Contract`)
-
-Defines the semantics-independent syntax of Verus-style C function contracts
-(`requires` / `modifies` / `ensures`) attached directly to `c_fn` declarations.
-
-Both whole-program `main(argc, argv)` safety (e.g., putting a contract solely on
-`main` with `posix_argv(argc, argv)`) and standalone library API specifications
-use this single unified representation.
-
-This module NEVER imports `Semantics` or `Logic.Soundness`.
--/
+/-! # Unified Function Contract AST (`Core.Contract`) -/
 
 namespace Core
 
-/-- Terms appearing inside DSL `requires` / `modifies` / `ensures` clauses. -/
+/-- Terms appearing inside contract `requires` / `ensures` clauses. -/
 inductive SpecTerm where
   | param (idx : Nat) (name : String)
   | ret
@@ -54,14 +43,13 @@ inductive SpecProp where
   | posixArgv (argc argv : SpecTerm)
   deriving DecidableEq, Repr, Inhabited
 
-/-- Unified function contract carried by a DSL `c_fn` declaration. -/
+/-- Unified public function contract checked by `Spec.ContractSafety`. -/
 structure FnContract where
   fnSym : SymRef
   paramNames : List String
   paramTys : List CTy
   retTy : CTy
   pre : SpecProp := .tt
-  modifies : List SpecTerm := []
   post : SpecProp := .tt
   deriving DecidableEq, Repr, Inhabited
 

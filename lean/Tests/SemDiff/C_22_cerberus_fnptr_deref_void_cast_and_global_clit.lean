@@ -122,6 +122,5 @@ def tu : Core.TranslationUnit where
                                         Core.Stmt.skip))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_22_cerberus_fnptr_deref_void_cast_and_global_clit

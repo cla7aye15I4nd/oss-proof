@@ -34,6 +34,5 @@ def tu : Core.TranslationUnit where
               (Core.Stmt.returnStmt (some (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "c" (Core.CTy.int Core.IntKind.i128))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_16_int128_mul_overflow_ub

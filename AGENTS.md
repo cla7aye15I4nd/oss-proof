@@ -1,6 +1,6 @@
 # Working in `oss-proof` (`c-proof`)
 
-`oss-proof` (`c-proof`) is a **Lake-centric** Lean 4 formal memory-safety verification framework for real unmodified C programs mechanically translated into `Core.IR` via the pure-`std` Rust CLI `oss-proof`. It uses a single unified C-DSL contract mechanism (`requires` / `modifies` / `ensures`) applicable both to whole-program `main(argc, argv)` safety (starting with the `curl` CLI) and to standalone library APIs.
+`oss-proof` (`c-proof`) is a **Lake-centric** Lean 4 formal memory-safety verification framework for real unmodified C programs mechanically translated into `Core.IR` via the pure-`std` Rust CLI `oss-proof`. It uses a single unified external contract mechanism (`requires` / `ensures`) applicable both to whole-program `main(argc, argv)` safety and to standalone library APIs.
 
 ---
 
@@ -10,7 +10,7 @@
    - Maintain mechanical Clang-to-`Core.IR` lowering (`oss-proof c2lean`) and minimal TCB operational C11/POSIX semantics in `lean/Semantics/{Value,Mem,OS,Step}.lean`.
    - Validate every semantic rule and translator fix differentially against Clang (`-O0` ASan/UBSan + `-O2`) via `lake test` and `lake test -- diff` (local + Cerberus/PNVI/TCC/GCC C-Torture corpus + 235-TU Profile-0 `curl` CLI & 83 upstream CLI tests).
 2. **Stage 1 — Proof Infrastructure & Libc Axioms**:
-   - Grow the pure-math proof engine in `lean/Logic/Interface/` (reflective AC frame cancellation, proof-producing `VCGen`, loop/call/struct rules) and sound libc/POSIX summaries in `lean/Logic/Soundness/LibcSound.lean` covering the 98 external symbols used by `curl` Profile 0 (see [docs/CURL_PROFILE0.md](docs/CURL_PROFILE0.md)).
+   - Grow the pure-math proof engine in `lean/Logic/Interface/` (reflective AC frame cancellation, proof-producing `VCGen`, loop/call/struct rules) and sound libc/POSIX summaries in `lean/Logic/Soundness/LibcSound.lean` covering standard C11/POSIX external symbols (see [projects/curl/PROFILE0.md](projects/curl/PROFILE0.md) for the `curl` Profile 0 inventory).
    - Keep `Logic/Interface/` completely decoupled from operational semantics and keep TCB ≤ 2,000 LOC.
 3. **Stage 2 — Bottom-Up Modular Proof of `curl` Profile 0 (`lean/Projects/Curl/`)**:
    - Mechanically translate target C files (`oss-proof c2lean`) into `Projects/Curl/Code/`. Only `src/tool_main.c:main(argc, argv)` carries a public DSL contract (0 TCB internal specs).
@@ -47,7 +47,7 @@
 
 | Layer / Path | Responsibility | Forbidden Transitive Imports |
 |---|---|---|
-| `lean/Core/` | LP64 types (`Types`), side-effect-free `Core.IR` (`IR`), contracts (`Contract`), C DSL (`Syntax`, `DSL`), C emitter (`Core.EmitC`) | `Semantics`, `Logic`, `Spec` |
+| `lean/Core/` | LP64 types (`Types`), side-effect-free `Core.IR` (`IR`), external contracts (`Contract`), translation-unit linking (`Unit`) | `Semantics`, `Logic`, `Spec` |
 | `lean/Semantics/` | TCB semantics (`Value`, `Mem`, `OS`, `Step`) + non-TCB executors (`Exec`, `CliExec`) | `Logic`, `Spec` |
 | `lean/Spec/` | Minimal TCB `ContractSafety` definition over `Core` and `Semantics` | *(TCB leaf)* |
 | `lean/Logic/Interface/` | Opaque program logic (`SepAlg`, `WPRules`, `LibcAxioms`, `Refine`, pure-math `VCGen`, `SimpSets`) | `Semantics`, `Logic.Soundness`, `Spec` |

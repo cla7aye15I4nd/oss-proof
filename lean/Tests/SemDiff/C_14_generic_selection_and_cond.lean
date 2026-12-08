@@ -74,6 +74,5 @@ def tu : Core.TranslationUnit where
                           (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.var "v" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "t" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "g" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "side" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_14_generic_selection_and_cond

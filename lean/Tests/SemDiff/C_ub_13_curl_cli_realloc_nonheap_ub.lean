@@ -46,6 +46,5 @@ def tu : Core.TranslationUnit where
               (Core.Stmt.returnStmt (some (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i32)))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_13_curl_cli_realloc_nonheap_ub

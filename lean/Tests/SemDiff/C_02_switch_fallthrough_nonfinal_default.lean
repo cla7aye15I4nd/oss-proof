@@ -111,6 +111,5 @@ def tu : Core.TranslationUnit where
                       (Core.Stmt.returnStmt (some (Core.Expr.var "s" (Core.CTy.int Core.IntKind.i32)))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_02_switch_fallthrough_nonfinal_default

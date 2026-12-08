@@ -46,6 +46,5 @@ def tu : Core.TranslationUnit where
               (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.gt (Core.Expr.var "c" (Core.CTy.flt Core.FloatKind.f64)) (Core.Expr.fltLit Core.FloatKind.f64 (0 : UInt64)) (Core.CTy.int Core.IntKind.i32)))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_04_float_div_zero

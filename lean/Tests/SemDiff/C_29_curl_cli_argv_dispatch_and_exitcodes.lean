@@ -559,6 +559,5 @@ def tu : Core.TranslationUnit where
                                           (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int)))))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_29_curl_cli_argv_dispatch_and_exitcodes

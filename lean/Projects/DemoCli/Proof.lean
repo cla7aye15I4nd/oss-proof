@@ -5,7 +5,7 @@ import DemoCli.Math
 /-!
 # Opaque-Barrier Proof for `DemoCli` (`DemoCli.Proof`)
 
-Demonstrates all four architectural pillars simultaneously:
+Demonstrates all four architectural pillars simultaneously on mechanically translated C:
 1. **Opaque Barrier**: parameterized over abstract `L : CProgramLogic`; NEVER imports
    `Semantics` or `Logic.Soundness`.
 2. **Algebraic Resource Discipline**: splits and recovers `L.StackFuel 1` across the
@@ -32,11 +32,11 @@ def clampSummary (L : CProgramLogic) : FnSummary L.Heap where
 
 /-- Verify `clamp_count` strictly via `L.fnValid_of_wp` + pure-math `VCGen.pureVC_sound`. -/
 theorem clamp_summary_valid (L : CProgramLogic) :
-    let (prog, _) := linkTUs tus
+    let prog := linkTUs tus
     let clampFn := demoTU.fns[0]!
     L.FnValid prog clampFn.sym (clampSummary L) := by
   dsimp only
-  let prog := (linkTUs tus).1
+  let prog := linkTUs tus
   let clampFn := demoTU.fns[0]!
   apply L.fnValid_of_wp prog clampFn (clampSummary L)
   · rfl
@@ -50,7 +50,6 @@ theorem clamp_summary_valid (L : CProgramLogic) :
     subst hargs
     let initEnv : AbsEnv := fun name => ((clampFn.params.map (·.1)).zip [.int .i32 n]).lookup name
     have hvc : pureVC clampFn clampFn.body (fun _ => False) (fun rv => rv = .int .i32 (clampMath n)) initEnv := by
-      -- Pure mathematical VC for: if (n < 0) return 0; if (n > 10) return 10; return n;
       have hn : initEnv "n" = some (.int .i32 n) := rfl
       refine ⟨.int .i32 (if n < 0 then 1 else 0), decide (n < 0), ?_, ?_, ?_⟩
       · simp [PureEval.evalExpr, hn, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega),
@@ -100,15 +99,20 @@ def loopRep (L : CProgramLogic) (s : LoopState) : Assert L.Heap :=
     env "i" = some (.int .i32 s.i) ∧
     env "acc" = some (.int .i32 s.acc)
 
-/-- Stage-1 loop refinement: the C `while (i < limit)` loop in `main` refines `loopPureModel`
-and exits with `acc ∈ [0, 100]`, proved strictly via `Refine.while_refines` + `VCGen.pureVC_sound`. -/
+/-- Stage-1 loop refinement: the mechanically translated C `while (i < limit)` loop in `main`
+refines `loopPureModel` and exits with `acc ∈ [0, 100]`, proved strictly via
+`Refine.while_refines` + `VCGen.pureVC_sound`. -/
 theorem main_loop_refines (L : CProgramLogic)
     (cond : Expr) (body : Stmt)
     (hcond : cond = .binary .lt (.var "i" (.int .i32)) (.var "limit" (.int .i32)) (.int .i32))
     (hbody : body = .seq
-      (.setLocal "acc" (.binary .add (.var "acc" (.int .i32)) (.var "i" (.int .i32)) (.int .i32)))
-      (.setLocal "i" (.binary .add (.var "i" (.int .i32)) (.intLit .i32 1) (.int .i32)))) :
-    let prog := (linkTUs tus).1
+      (.seq
+        (.setLocal "acc" (.binary .add (.var "acc" (.int .i32)) (.var "i" (.int .i32)) (.int .i32)))
+        (.setLocal "__t2" (.var "acc" (.int .i32))))
+      (.seq
+        (.setLocal "i" (.binary .add (.var "i" (.int .i32)) (.intLit .i32 1) (.int .i32)))
+        (.setLocal "__t3" (.var "i" (.int .i32))))) :
+    let prog := linkTUs tus
     let mainFn := demoTU.fns[1]!
     ∀ (R : AbsVal → IProp L.Heap) (s : LoopState) (env : AbsEnv),
       s.inv →
@@ -116,7 +120,7 @@ theorem main_loop_refines (L : CProgramLogic)
         (L.wp prog mainFn (.whileLoop cond body)
           (fun e _ => ∃ acc, e "acc" = some (.int .i32 acc) ∧ 0 ≤ acc ∧ acc ≤ 100) R env) := by
   dsimp only
-  let prog := (linkTUs tus).1
+  let prog := linkTUs tus
   let mainFn := demoTU.fns[1]!
   intro R
   apply while_refines L loopPureModel (loopRep L) prog mainFn cond body
@@ -140,13 +144,21 @@ theorem main_loop_refines (L : CProgramLogic)
         · simp [PureEval.evalExpr, hacc, hi, evalIntBin_i32_add haB.1 haB.2 hiB.1 hiB.2 (by omega) (by omega)]
         · change PureEval.evalCast (.int .i32) (.int .i32 (s.acc + s.i)) = some (.int .i32 (s.acc + s.i))
           exact evalCast_i32_of_bounds (by omega) (by omega)
-        · refine ⟨.int .i32 (s.i + 1), .int .i32 (s.i + 1), ?_, ?_, ?_⟩
-          · simp [PureEval.evalExpr, AbsEnv.update, hi,
-              ofIntExact_i32_of_bounds (v := 1) (by omega) (by omega),
-              evalIntBin_i32_add (b := 1) hiB.1 hiB.2 (by omega) (by omega) (by omega) (by omega)]
-          · change PureEval.evalCast (.int .i32) (.int .i32 (s.i + 1)) = some (.int .i32 (s.i + 1))
+        · refine ⟨.int .i32 (s.acc + s.i), .int .i32 (s.acc + s.i), ?_, ?_, ?_⟩
+          · simp [PureEval.evalExpr, AbsEnv.update]
+          · change PureEval.evalCast (.int .i32) (.int .i32 (s.acc + s.i)) = some (.int .i32 (s.acc + s.i))
             exact evalCast_i32_of_bounds (by omega) (by omega)
-          · simp [loopRep, loopPureModel, hlt, LoopState.step, AbsEnv.update, hlim]
+          · refine ⟨.int .i32 (s.i + 1), .int .i32 (s.i + 1), ?_, ?_, ?_⟩
+            · simp [PureEval.evalExpr, AbsEnv.update, hi,
+                ofIntExact_i32_of_bounds (v := 1) (by omega) (by omega),
+                evalIntBin_i32_add (b := 1) hiB.1 hiB.2 (by omega) (by omega) (by omega) (by omega)]
+            · change PureEval.evalCast (.int .i32) (.int .i32 (s.i + 1)) = some (.int .i32 (s.i + 1))
+              exact evalCast_i32_of_bounds (by omega) (by omega)
+            · refine ⟨.int .i32 (s.i + 1), .int .i32 (s.i + 1), ?_, ?_, ?_⟩
+              · simp [PureEval.evalExpr, AbsEnv.update]
+              · change PureEval.evalCast (.int .i32) (.int .i32 (s.i + 1)) = some (.int .i32 (s.i + 1))
+                exact evalCast_i32_of_bounds (by omega) (by omega)
+              · simp [loopRep, loopPureModel, hlt, LoopState.step, AbsEnv.update, hlim]
       have hwp := pureVC_sound L prog mainFn body
         (fun e => loopRep L (loopPureModel.step s ()).2 e h) (fun _ => False) (fun _ => True) env hvc h trivial
       exact L.wp_conseq prog mainFn body _ _ _ _ env
@@ -154,18 +166,18 @@ theorem main_loop_refines (L : CProgramLogic)
     · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
       exact ⟨s.acc, hacc, hbounds.1, hbounds.2⟩
 
-/-- Main abstract verification theorem: all DSL contracts in `DemoCli.Code.tus` hold under
-ANY `L : CProgramLogic`, with ZERO imports of `Semantics` or `Logic.Soundness`. -/
+/-- Main abstract verification theorem: all public contracts in `DemoCli.Code.contracts`
+hold on `DemoCli.Code.tus` under ANY `L : CProgramLogic`, with ZERO imports of
+`Semantics` or `Logic.Soundness`. -/
 theorem demo_all_contracts_abstract (L : CProgramLogic) :
-    AllContractsHold L tus := by
+    AllContractsHold L tus contracts := by
   intro c hc
-  simp only [tus, demoTU, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-    List.mem_singleton] at hc
+  simp only [contracts, List.mem_singleton] at hc
   subst hc
-  let prog := (linkTUs tus).1
+  let prog := linkTUs tus
   let mainFn := demoTU.fns[1]!
   let clampFn := demoTU.fns[0]!
-  apply L.contract_of_wp prog mainFn _
+  apply L.contract_of_wp prog mainFn mainContract
   · rfl
   · rfl
   · rfl
@@ -173,54 +185,64 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
   · intro args hlen hcast
     dsimp only
     intro h ⟨hf63, hspec, hcf, heq, hfuel, hpre⟩
-    -- Unpack `args = [argc, argv]` and extract `argc : i32` bounds from `hcast`
     match args with
     | [a0, a1] =>
       have hcast0 : PureEval.evalCast (.int .i32) a0 = some a0 :=
-        hcast (.int .i32) a0 (by simp)
+        hcast (.int .i32) a0 (by simp [mainContract])
+      have hcast1 : PureEval.evalCast (.ptr (.ptr (.int .i8))) a1 = some a1 :=
+        hcast (.ptr (.ptr (.int .i8))) a1 (by simp [mainContract])
       obtain ⟨argc, rfl, hargcLo, hargcHi⟩ := evalCast_i32_inv hcast0
-      -- Also extract pure `argc >= 0` from DSL `requires` via `specPred_pure_elim`
       have _hargcGe0 : argc ≥ 0 := by
         have hp := L.specPred_pure_elim [.int .i32 argc, a1] none
-          (demoTU.contracts[0]!).pre hspec hpre
+          mainContract.pre hspec hpre
         rcases hp with ⟨⟨ia, ib, ha, hb, hge⟩, _⟩
         simp [PureEval.evalSpecInt?, PureEval.asInt?] at ha hb
         omega
       let initEnv : AbsEnv := fun name => ((mainFn.params.map (·.1)).zip [.int .i32 argc, a1]).lookup name
-      -- Split `StackFuel 63` into `StackFuel 1 ∗ StackFuel 62` for the call to `clamp_count`
       have hsfSplit : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) (L.StackFuel 62)) hf63 :=
         L.stackFuel_split 1 62 hf63 hfuel
       rcases hsfSplit with ⟨hf1, hf62, hc162, heq63, h1, h62⟩
-      -- Decompose `mainFn.body`: `limit = clamp_count(argc); i = 0; acc = 0; while (i < limit) ...; return acc;`
+      -- 1. `(void)argv;` (`__t0 = argv`)
       apply L.wp_seq prog mainFn
-      -- Goal: `wp (limit = clamp_count(argc)) (wp rest ...)`
+      apply L.wp_setLocal prog mainFn "__t0" (.var "argv" (.ptr (.ptr (.int .i8)))) a1 a1
+      · rfl
+      · exact hcast1
+      let env0 := initEnv.update "__t0" a1
+      -- 2. `__t1 = clamp_count(argc); limit = __t1;`
+      apply L.wp_seq prog mainFn
+      apply L.wp_seq prog mainFn
       have hcallPre :
           (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1)
             (@IProp.sep L.Heap L.sepAlg ((clampSummary L).pre [.int .i32 argc])
               (fun hk => ∀ rv h', L.sepAlg.compat hk h' →
                 (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) ((clampSummary L).post [.int .i32 argc] rv)) h' →
                 L.wp prog mainFn
-                  (.seq (.setLocal "i" (.intLit .i32 0))
-                    (.seq (.setLocal "acc" (.intLit .i32 0))
-                      (.seq (.whileLoop
-                        (.binary .lt (.var "i" (.int .i32)) (.var "limit" (.int .i32)) (.int .i32))
-                        (.seq
-                          (.setLocal "acc" (.binary .add (.var "acc" (.int .i32)) (.var "i" (.int .i32)) (.int .i32)))
-                          (.setLocal "i" (.binary .add (.var "i" (.int .i32)) (.intLit .i32 1) (.int .i32)))))
-                        (.returnStmt (some (.var "acc" (.int .i32)))))))
-                  (fun _ => fun _ => False)
+                  (.setLocal "limit" (.var "__t1" (.int .i32)))
+                  (fun e => L.wp prog mainFn
+                    (.seq (.setLocal "i" (.intLit .i32 0))
+                      (.seq (.setLocal "acc" (.intLit .i32 0))
+                        (.seq (.whileLoop
+                          (.binary .lt (.var "i" (.int .i32)) (.var "limit" (.int .i32)) (.int .i32))
+                          (.seq
+                            (.seq
+                              (.setLocal "acc" (.binary .add (.var "acc" (.int .i32)) (.var "i" (.int .i32)) (.int .i32)))
+                              (.setLocal "__t2" (.var "acc" (.int .i32))))
+                            (.seq
+                              (.setLocal "i" (.binary .add (.var "i" (.int .i32)) (.intLit .i32 1) (.int .i32)))
+                              (.setLocal "__t3" (.var "i" (.int .i32))))))
+                          (.returnStmt (some (.var "acc" (.int .i32)))))))
+                    (fun _ => fun _ => False)
+                    (fun rv => @IProp.sep L.Heap L.sepAlg (fun _ => True)
+                      (L.SpecPred [.int .i32 argc, a1] (some rv) mainContract.post)) e)
                   (fun rv => @IProp.sep L.Heap L.sepAlg (fun _ => True)
-                    (L.SpecPred [.int .i32 argc, a1] (some rv) (demoTU.contracts[0]!).post))
-                  (initEnv.update "limit" rv) (L.sepAlg.op hk h')))) h := by
-        -- Build the `(StackFuel 1 ∗ (clampSummary.pre ∗ continuation))` split using `hf1` + `emp` + `hf62`
+                    (L.SpecPred [.int .i32 argc, a1] (some rv) mainContract.post))
+                  (env0.update "__t1" rv) (L.sepAlg.op hk h')))) h := by
         have hcEmp62 : L.sepAlg.compat L.sepAlg.emp (L.sepAlg.op hf62 hspec) :=
           L.sepAlg.compat_emp_left _
-        have hc62s : L.sepAlg.compat hf62 hspec := by
-          have := (L.sepAlg.compat_assoc hf1 hf62 hspec hc162 (by rwa [← heq63])).1
-          exact this
-        have hc1_62s : L.sepAlg.compat hf1 (L.sepAlg.op hf62 hspec) := by
-          have := (L.sepAlg.compat_assoc hf1 hf62 hspec hc162 (by rwa [← heq63])).2
-          exact this
+        have hc62s : L.sepAlg.compat hf62 hspec :=
+          (L.sepAlg.compat_assoc hf1 hf62 hspec hc162 (by rwa [← heq63])).1
+        have hc1_62s : L.sepAlg.compat hf1 (L.sepAlg.op hf62 hspec) :=
+          (L.sepAlg.compat_assoc hf1 hf62 hspec hc162 (by rwa [← heq63])).2
         refine ⟨hf1, L.sepAlg.op hf62 hspec, hc1_62s, ?_, h1, ?_⟩
         · rw [heq, heq63, L.sepAlg.op_assoc hf1 hf62 hspec hc162 (by rwa [← heq63])]
         · refine ⟨L.sepAlg.emp, L.sepAlg.op hf62 hspec, hcEmp62, (L.sepAlg.op_emp_left _).symm,
@@ -228,21 +250,29 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
           intro rv h' _ ⟨_, _, _, _, _, hrvEq⟩
           dsimp only [clampSummary] at hrvEq
           subst hrvEq
-          let env1 := initEnv.update "limit" (.int .i32 (clampMath argc))
-          -- Prove `i = 0; acc = 0;` via `pureVC_sound`, establishing `loopRep (LoopState.init (clampMath argc))`
+          have hclB := clampMath_bounds argc
+          let env1 := env0.update "__t1" (.int .i32 (clampMath argc))
+          let hret := L.sepAlg.op (L.sepAlg.op hf62 hspec) h'
+          -- `limit = __t1;`
+          apply L.wp_setLocal prog mainFn "limit" (.var "__t1" (.int .i32))
+            (.int .i32 (clampMath argc)) (.int .i32 (clampMath argc))
+          · simp [PureEval.evalExpr, AbsEnv.update]
+          · change PureEval.evalCast (.int .i32) (.int .i32 (clampMath argc)) = some (.int .i32 (clampMath argc))
+            exact evalCast_i32_of_bounds (by omega) (by omega)
+          let env1' := env1.update "limit" (.int .i32 (clampMath argc))
+          -- `i = 0; acc = 0;`
           apply L.wp_seq prog mainFn
           have hinitVC : pureVC mainFn (.setLocal "i" (.intLit .i32 0))
               (fun e => e "limit" = some (.int .i32 (clampMath argc)) ∧ e "i" = some (.int .i32 0))
-              (fun _ => False) env1 := by
+              (fun _ => False) env1' := by
             refine ⟨.int .i32 0, .int .i32 0, ?_, ?_, ?_⟩
             · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega)]
             · change PureEval.evalCast (.int .i32) (.int .i32 0) = some (.int .i32 0)
               exact evalCast_i32_of_bounds (by omega) (by omega)
-            · simp [AbsEnv.update, env1]
-          let hret := L.sepAlg.op (L.sepAlg.op hf62 hspec) h'
+            · simp [AbsEnv.update, env1']
           have hwpI := pureVC_sound L prog mainFn (.setLocal "i" (.intLit .i32 0)) _ _ (fun _ => True)
-            env1 hinitVC hret trivial
-          refine L.wp_conseq prog mainFn _ _ _ _ _ env1 ?_ (fun _ _ hr => False.elim hr.1) hret hwpI
+            env1' hinitVC hret trivial
+          refine L.wp_conseq prog mainFn _ _ _ _ _ env1' ?_ (fun _ _ hr => False.elim hr.1) hret hwpI
           intro env2 h2 ⟨⟨hlim2, hi2⟩, _⟩
           apply L.wp_seq prog mainFn
           have haccVC : pureVC mainFn (.setLocal "acc" (.intLit .i32 0))
@@ -257,22 +287,19 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
             env2 haccVC h2 trivial
           refine L.wp_conseq prog mainFn _ _ _ _ _ env2 ?_ (fun _ _ hr => False.elim hr.1) h2 hwpAcc
           intro env3 h3 ⟨hrep3, _⟩
-          -- Prove `while (i < limit) { acc = acc + i; i = i + 1; }; return acc;` via `main_loop_refines`
+          -- `while (i < limit) { acc = acc + i; i = i + 1; }; return acc;`
           apply L.wp_seq prog mainFn
-          have hclB := clampMath_bounds argc
           let Rpost : AbsVal → IProp L.Heap := fun rv =>
             @IProp.sep L.Heap L.sepAlg (fun _ => True)
-              (L.SpecPred [.int .i32 argc, a1] (some rv) (demoTU.contracts[0]!).post)
+              (L.SpecPred [.int .i32 argc, a1] (some rv) mainContract.post)
           have hloopWP := main_loop_refines L _ _ rfl rfl Rpost (LoopState.init (clampMath argc)) env3
             (LoopState.inv_init hclB.1 hclB.2) h3 hrep3
           refine L.wp_conseq prog mainFn _ _ _ _ _ env3 ?_ (fun _ => IProp.entails_refl _) h3 hloopWP
           intro env4 h4 ⟨acc, hacc4, haccLo, haccHi⟩
-          -- Prove `return acc;` establishes DSL `ensures ret >= 0 && ret <= 100`
           apply L.wp_return_expr prog mainFn (.var "acc" (.int .i32)) (.int .i32 acc) (.int .i32 acc)
           · simp [PureEval.evalExpr, hacc4]
           · exact evalCast_i32_of_bounds (by omega) (by omega)
-          · -- Discharge `True ∗ SpecPred args (some (.int .i32 acc)) (ret >= 0 && ret <= 100)`
-            refine ⟨h4, L.sepAlg.emp, L.sepAlg.compat_symm _ _ (L.sepAlg.compat_emp_left h4), ?_, trivial, ?_⟩
+          · refine ⟨h4, L.sepAlg.emp, L.sepAlg.compat_symm _ _ (L.sepAlg.compat_emp_left h4), ?_, trivial, ?_⟩
             · rw [L.sepAlg.op_comm _ _ (L.sepAlg.compat_symm _ _ (L.sepAlg.compat_emp_left h4)),
                 L.sepAlg.op_emp_left]
             · apply L.specPred_and_intro [.int .i32 argc, a1] (some (.int .i32 acc)) _ _ (fun _ => True)
@@ -285,9 +312,9 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
                 · refine ⟨acc, 100, ?_, rfl, by omega⟩
                   simp [PureEval.evalSpecInt?, PureEval.asInt?]
               · trivial
-      have hargcEnv : initEnv "argc" = some (.int .i32 argc) := rfl
-      exact L.wp_call_internal prog mainFn (some "limit") clampFn.sym (.int .i32) [.int .i32]
-        [.var "argc" (.int .i32)] [.int .i32 argc] (clampSummary L) _ _ initEnv
+      have hargcEnv : env0 "argc" = some (.int .i32 argc) := rfl
+      exact L.wp_call_internal prog mainFn (some "__t1") clampFn.sym (.int .i32) [.int .i32]
+        [.var "argc" (.int .i32)] [.int .i32 argc] (clampSummary L) _ _ env0
         (clamp_summary_valid L) rfl rfl (by simp [PureEval.evalExprList, PureEval.evalExpr, hargcEnv]) rfl
         (fun h => by cases h)
         (fun t v hm => by
@@ -300,6 +327,6 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
           change PureEval.evalCast (.int .i32) (.int .i32 (clampMath argc)) = some (.int .i32 (clampMath argc))
           exact evalCast_i32_of_bounds (by omega) (by omega))
         h hcallPre
-    | [] | [_] | _ :: _ :: _ :: _ => simp at hlen
+    | [] | [_] | _ :: _ :: _ :: _ => simp [mainContract] at hlen
 
 end DemoCli.Proof

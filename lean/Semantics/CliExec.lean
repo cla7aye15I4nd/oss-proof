@@ -4,9 +4,8 @@ import Semantics.Exec
 /-!
 # High-Speed Indexed CLI Executor (`Semantics.CliExec`)
 
-Executes large linked multi-TU `Core.Program` binaries (such as the full 235-TU
-Profile-0 `curl` CLI) at native speed using `Std.HashMap`-indexed blocks and
-`Array MemByte` storage.
+Executes large linked multi-TU `Core.Program` binaries at native speed using
+`Std.HashMap`-indexed blocks and `Array MemByte` storage.
 
 Zero TCB LOC (not in `tcbFiles`; never imported by `Logic/` or `Spec/`).
 Note: This is an extended CLI differential-testing engine, NOT the minimal TCB
@@ -15,8 +14,8 @@ adds:
 - `Std.HashMap`-backed `FastMem` with strictly disjoint 4096-byte guard-paged `baseAddr`s;
 - `va_list` (`va_start`/`va_arg`/`va_copy`/`va_end`), struct/union by-value copies;
 - C11 §6.7.2.1p16 union-member pointer interconvertibility & C89 heap flexible-array tail;
-- PNVI live-block roundtrip on explicit 64-bit int-to-pointer casts (`CURL_UNCONST`);
-- Profile-0 POSIX/libc CLI runtime (`argc`/`argv`, stdio, virtual files, offline sockets).
+- PNVI live-block roundtrip on explicit 64-bit int-to-pointer casts;
+- Standard POSIX/libc CLI runtime (`argc`/`argv`, stdio, virtual files, offline sockets).
 Parity with `Semantics.Exec` on standalone Core-IR tests is cross-checked directly.
 -/
 
@@ -539,7 +538,7 @@ structure CliStream where
 
 structure CliConfig where
   argv : List String
-  envVars : List (String × String) := [("HOME", "/tmp/curl_empty_home"), ("LC_ALL", "C"), ("PATH", "/usr/bin:/bin")]
+  envVars : List (String × String) := [("HOME", "/tmp/cproof_empty_home"), ("LC_ALL", "C"), ("PATH", "/usr/bin:/bin")]
   roFiles : List (String × ByteArray) := []
   validDirs : List String := ["/tmp"]
   stdinData : ByteArray := ByteArray.empty
@@ -697,7 +696,7 @@ private def contToFast : List ContItem → List FastCont
   | .switchBreak :: r => .switchBreak :: contToFast r
   | .exitScope _ _ _ _ _ :: r => contToFast r
 
-/-! ## External Libc / POSIX Dispatcher for Real `curl` CLI -/
+/-! ## External Libc / POSIX Dispatcher for CLI Execution -/
 
 private def formatSnprintfFast (m : FastMem) (fmtBs : List UInt8) (vargs : List Val) : Except String (List UInt8) :=
   let rec go (cs : List UInt8) (vs : List Val) (acc : List UInt8) : Except String (List UInt8) :=

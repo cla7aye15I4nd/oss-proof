@@ -241,11 +241,11 @@ theorem curlx_mstotv_valid (L : CProgramLogic) (prog : Program)
             evalIntBin_i64_gt (b := 0) hmsB.1 hmsB.2 (by omega) (by omega)]
         · by_cases hgt : ms > 0 <;> simp [hgt, PureEval.isTruthy]
         · by_cases hgt : ms > 0
-          · -- Branch `ms > 0`: `scope [tv_sec, tv_usec, __t0, __t1]`
+          · -- Branch `ms > 0`: `scope [tv_sec, tv_usec]`
             simp only [hgt, decide_true, ↓reduceIte]
             apply L.wp_scope prog fn _ _ _ R initEnv rfl
             let envS1 : AbsEnv := fun x =>
-              if (["tv_sec", "tv_usec", "__t0", "__t1"] : List String).contains x
+              if (["tv_sec", "tv_usec"] : List String).contains x
               then none else initEnv x
             have hMsS1 : envS1 "ms" = some (.int .i64 ms) := rfl
             have hTvS1 : envS1 "tv" = some tv := rfl
@@ -295,13 +295,8 @@ theorem curlx_mstotv_valid (L : CProgramLogic) (prog : Program)
               · simp [PureEval.evalExpr, env2, env1, AbsEnv.update, hTvS1]
               · rw [hp]; rfl
               · simp [R, mstotvSummary, hNotNull, hMath, hTvOut]
-          · -- Branch `ms = 0`: `scope [__t2, __t3]`
+          · -- Branch `ms = 0`: direct field stores using hoisted `__t2`, `__t3`
             simp only [hgt, decide_false, Bool.false_eq_true, ↓reduceIte]
-            apply L.wp_scope prog fn _ _ _ R initEnv rfl
-            let envS2 : AbsEnv := fun x =>
-              if (["__t2", "__t3"] : List String).contains x
-              then none else initEnv x
-            have hTvS2 : envS2 "tv" = some tv := rfl
             have hMathZero : out = ⟨0, 0⟩ := by
               unfold mstotvMath at hMath
               simp [hlt, hgt] at hMath
@@ -315,16 +310,16 @@ theorem curlx_mstotv_valid (L : CProgramLogic) (prog : Program)
             refine store_timeval_fields L prog _ hSecFld hUsecFld tv b off lo hi hp hoff hlo hhi
               "__t2" "__t3"
               (.cast (.int .i64) (.intLit .i32 0)) (.cast (.int .i64) (.intLit .i32 0))
-              out.sec out.usec hOutSecB hOutUsecB envS2 hTvS2
+              out.sec out.usec hOutSecB hOutUsecB initEnv hTvEnv
               (by decide) (by decide)
-              (by rw [hSec0]; exact h0Ev envS2) ?_
+              (by rw [hSec0]; exact h0Ev initEnv) ?_
               (by rw [hUsec0]; exact h0Ev _) ?_
               _ R h ⟨hTvOwn', fun h' hTvOut => ?_⟩
             · exact evalCast_i64_of_bounds (k := .i64) hOutSecB.1 hOutSecB.2
             · exact evalCast_i64_of_bounds (k := .i64) hOutUsecB.1 hOutUsecB.2
             · -- `return tv;`
               apply L.wp_return_expr prog fn (.var "tv" (.ptr (.structTy "timeval"))) tv tv _ R _
-              · simp [PureEval.evalExpr, AbsEnv.update, hTvS2]
+              · simp [PureEval.evalExpr, AbsEnv.update, hTvEnv]
               · rw [hp]; rfl
               · simp [R, mstotvSummary, hNotNull, hMath, hTvOut]
 

@@ -19,7 +19,7 @@ Usage: oss-proof <SUBCOMMAND> [OPTIONS]
 
 Subcommands:
   c2lean        Mechanical Clang AST to Lean 4 Core-IR translator
-  diff          Unified Lean-vs-Clang differential test runner (corpus + curl CLI)
+  diff          Unified Lean-vs-Clang differential test runner (corpus + CLI projects)
 
 Options:
   -h, --help     Show this help message

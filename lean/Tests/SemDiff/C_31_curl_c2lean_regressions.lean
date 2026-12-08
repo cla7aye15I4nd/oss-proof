@@ -232,6 +232,5 @@ def tu : Core.TranslationUnit where
                                                         (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (42 : Int))))))))))))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_31_curl_c2lean_regressions

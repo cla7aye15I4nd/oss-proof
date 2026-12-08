@@ -114,6 +114,5 @@ def tu : Core.TranslationUnit where
                                             (Core.Stmt.returnStmt (some (Core.Expr.var "r" (Core.CTy.int Core.IntKind.i32))))))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_05_float_double_arith_casts

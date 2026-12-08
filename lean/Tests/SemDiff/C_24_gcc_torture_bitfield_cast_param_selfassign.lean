@@ -301,6 +301,5 @@ def tu : Core.TranslationUnit where
                                                             (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))))))))))))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_24_gcc_torture_bitfield_cast_param_selfassign

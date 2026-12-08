@@ -10,11 +10,11 @@ import Curl.Proof.ToolStderr
 
 Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
 Verifies real upstream `curl` + `libcurl` Profile 0 units linked in `Curl.Code.tus`:
-- `src/tool_main.c`: `main_checkfds` + `main(int argc, char **argv)` DSL contract
+- `src/tool_main.c`: `main_checkfds` + `main(int argc, char **argv)` public contract
 - `lib/curlx/timediff.c`: `curlx_mstotv` + `curlx_tvtoms` (with pure-math model `Curl.Math.Timediff`)
 - `src/tool_stderr.c`: `tool_init_stderr` (discharged directly into `main` from `L.InitialGlobals`)
 
-To keep modular verification genuinely non-vacuous before all 132 `curl` units are linked,
+To keep modular verification genuinely non-vacuous before all Profile 0 units are linked,
 `curl_all_contracts_abstract` quantifies over any open-world continuation `extraTUs`
 supplying the remaining 4 internal callees (`errorf`, `globalconf_init`, `operate`,
 `globalconf_free`), and `curl_stub_deps_valid` witnesses that `ToolMainInternalDeps` is
@@ -28,53 +28,44 @@ open Curl.Proof.ToolMain Curl.Proof.CurlxTimediff Curl.Proof.ToolStderr
 
 /-- Linked `lib/curlx/timediff.c:curlx_mstotv` summary theorem in `Curl.Code.tus`. -/
 theorem curl_mstotv_valid (L : CProgramLogic) :
-    let prog := (linkTUs tus).1
+    let prog := linkTUs tus
     L.FnValid prog (Curl.Code.CurlxTimediff.tu.fns[0]!).sym (mstotvSummary L prog.tags) :=
-  curlx_mstotv_valid L (linkTUs tus).1 rfl rfl rfl
+  curlx_mstotv_valid L (linkTUs tus) rfl rfl rfl
 
 /-- Linked `lib/curlx/timediff.c:curlx_tvtoms` summary theorem in `Curl.Code.tus`. -/
 theorem curl_tvtoms_valid (L : CProgramLogic) :
-    let prog := (linkTUs tus).1
+    let prog := linkTUs tus
     L.FnValid prog (Curl.Code.CurlxTimediff.tu.fns[1]!).sym (tvtomsSummary L prog.tags) :=
-  curlx_tvtoms_valid L (linkTUs tus).1 rfl rfl rfl
+  curlx_tvtoms_valid L (linkTUs tus) rfl rfl rfl
 
 /-- Linked `src/tool_stderr.c:tool_init_stderr` summary theorem in `Curl.Code.tus`. -/
 theorem curl_tool_init_stderr_valid (L : CProgramLogic) :
-    let prog := (linkTUs tus).1
+    let prog := linkTUs tus
     L.FnValid prog (Curl.Code.ToolStderr.tu.fns[0]!).sym (toolInitStderrGlobalSummary L prog.tags) :=
-  tool_init_stderr_valid L (linkTUs tus).1 rfl
+  tool_init_stderr_valid L (linkTUs tus) rfl
 
 private theorem findFn?_append_left (base extra : List TranslationUnit) (sym : SymRef) (fn : FnDef)
-    (h : (linkTUs base).1.findFn? sym = some fn) :
-    (linkTUs (base ++ extra)).1.findFn? sym = some fn := by
+    (h : (linkTUs base).findFn? sym = some fn) :
+    (linkTUs (base ++ extra)).findFn? sym = some fn := by
   simp only [linkTUs, Program.findFn?, List.flatMap_append] at h ⊢
   rw [List.find?_append, h]
   rfl
 
 private theorem findFn?_append_none (base extra : List TranslationUnit) (sym : SymRef)
-    (h1 : (linkTUs base).1.findFn? sym = none)
-    (h2 : (linkTUs extra).1.findFn? sym = none) :
-    (linkTUs (base ++ extra)).1.findFn? sym = none := by
+    (h1 : (linkTUs base).findFn? sym = none)
+    (h2 : (linkTUs extra).findFn? sym = none) :
+    (linkTUs (base ++ extra)).findFn? sym = none := by
   simp only [linkTUs, Program.findFn?, List.flatMap_append] at h1 h2 ⊢
   rw [List.find?_append, h1, h2]
   rfl
 
 private theorem collectProgStrs_append_left (base extra : List TranslationUnit) (bs : List UInt8)
-    (h : bs ∈ Core.collectProgStrs (linkTUs base).1) :
-    bs ∈ Core.collectProgStrs (linkTUs (base ++ extra)).1 := by
+    (h : bs ∈ Core.collectProgStrs (linkTUs base)) :
+    bs ∈ Core.collectProgStrs (linkTUs (base ++ extra)) := by
   simp only [linkTUs, Core.collectProgStrs, List.flatMap_append] at h ⊢
   rcases List.mem_append.mp h with h1 | h2
   · exact List.mem_append_left _ (List.mem_append_left _ h1)
   · exact List.mem_append_right _ (List.mem_append_left _ h2)
-
-private theorem flatMap_contracts_empty (extra : List TranslationUnit)
-    (h : extra.all (fun t => t.contracts.isEmpty) = true) :
-    extra.flatMap (·.contracts) = [] := by
-  induction extra with
-  | nil => rfl
-  | cons t ts ih =>
-    simp only [List.all_cons, Bool.and_eq_true, List.isEmpty_iff] at h
-    simp [h.1, ih h.2]
 
 private theorem any_sym_false_of_all_ne {gs : List GlobalDef} {sym : SymRef}
     (h : gs.all (fun g => g.sym != sym) = true) :
@@ -100,28 +91,25 @@ private theorem any_flatMap_globals_false (extra : List TranslationUnit) (sym : 
     simp only [List.flatMap_cons, List.any_append, Bool.or_eq_false_iff]
     exact ⟨any_sym_false_of_all_ne h.1, ih h.2⟩
 
-/-- Modular open-world verification of `Curl.Code.tus ++ extraTUs`:
+/-- Modular open-world verification of `Curl.Code.tus ++ extraTUs` against `Curl.Code.contracts`:
 discharges `main_checkfds` and `tool_init_stderr` unconditionally and parameterizes
 only over `extraTUs` supplying the remaining 4 internal callees (`errorf`, `globalconf_init`,
 `operate`, `globalconf_free`). -/
 theorem curl_all_contracts_abstract (L : CProgramLogic) (extraTUs : List TranslationUnit)
-    (hNoContracts : extraTUs.all (fun t => t.contracts.isEmpty) = true)
-    (hExtFcntl : (linkTUs extraTUs).1.findFn? ⟨none, "fcntl"⟩ = none)
-    (hExtOpen : (linkTUs extraTUs).1.findFn? ⟨none, "open"⟩ = none)
-    (hExtSignal : (linkTUs extraTUs).1.findFn? ⟨none, "signal"⟩ = none)
+    (hExtFcntl : (linkTUs extraTUs).findFn? ⟨none, "fcntl"⟩ = none)
+    (hExtOpen : (linkTUs extraTUs).findFn? ⟨none, "open"⟩ = none)
+    (hExtSignal : (linkTUs extraTUs).findFn? ⟨none, "signal"⟩ = none)
     (hNoStderr : extraTUs.all (fun t => t.globals.all (fun g => g.sym != ⟨none, "stderr"⟩)) = true)
     (hFcntl : L.ExtValid "fcntl" (fcntlGetfdSummary L))
     (hOpen : L.ExtValid "open" (openRoCStrSummary L))
     (hSignal : L.ExtValid "signal" (signalIgnSummary L))
-    (deps : ToolMainInternalDeps L (linkTUs (tus ++ extraTUs)).1) :
-    AllContractsHold L (tus ++ extraTUs) := by
+    (deps : ToolMainInternalDeps L (linkTUs (tus ++ extraTUs))) :
+    AllContractsHold L (tus ++ extraTUs) contracts := by
   intro c hc
-  simp only [List.flatMap_append, flatMap_contracts_empty extraTUs hNoContracts,
-    List.append_nil, tus, Curl.Code.ToolMain.tu, Curl.Code.CurlxTimediff.tu,
-    Curl.Code.ToolStderr.tu, List.flatMap_cons, List.flatMap_nil, List.mem_singleton] at hc
+  simp only [contracts, List.mem_singleton] at hc
   subst hc
   have hStderrGlob :
-      ∃ g ∈ Core.allInitGlobals (linkTUs (tus ++ extraTUs)).1,
+      ∃ g ∈ Core.allInitGlobals (linkTUs (tus ++ extraTUs)),
         g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none ∧ g.init? = none := by
     refine ⟨{ sym := ⟨none, "stderr"⟩, ty := ToolStderr.filePtrTy, isConst := false }, ?_, rfl, rfl, rfl, rfl, rfl⟩
     apply List.mem_append_right
@@ -131,14 +119,14 @@ theorem curl_all_contracts_abstract (L : CProgramLogic) (extraTUs : List Transla
       any_flatMap_globals_false extraTUs ⟨none, "stderr"⟩ hNoStderr, Bool.or_false]
     decide
   have hToolStderrGlob :
-      ∃ g ∈ Core.allInitGlobals (linkTUs (tus ++ extraTUs)).1,
+      ∃ g ∈ Core.allInitGlobals (linkTUs (tus ++ extraTUs)),
         g.sym = ⟨none, "tool_stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false := by
     refine ⟨{ sym := ⟨none, "tool_stderr"⟩, ty := ToolStderr.filePtrTy, isConst := false }, ?_, rfl, rfl, rfl⟩
     apply List.mem_append_left
     simp only [linkTUs, List.flatMap_append]
     apply List.mem_append_left
     decide
-  exact tool_main_contract_valid L (linkTUs (tus ++ extraTUs)).1
+  exact tool_main_contract_valid L (linkTUs (tus ++ extraTUs))
     (findFn?_append_left tus extraTUs _ _ rfl)
     (findFn?_append_left tus extraTUs _ _ rfl)
     (findFn?_append_left tus extraTUs _ _ rfl)
@@ -164,17 +152,17 @@ def stubExtraTU : TranslationUnit where
         locals := []
         body := .skip }
     , { sym := ⟨none, "globalconf_init"⟩
-        retTy := .int .i32
+        retTy := .int .u32
         params := []
         variadic := false
         locals := []
-        body := .returnStmt (some (.intLit .i32 0)) }
+        body := .returnStmt (some (.intLit .u32 0)) }
     , { sym := ⟨none, "operate"⟩
-        retTy := .int .i32
+        retTy := .int .u32
         params := [("argc", .int .i32), ("argv", .ptr (.ptr (.int .i8)))]
         variadic := false
         locals := []
-        body := .returnStmt (some (.intLit .i32 0)) }
+        body := .returnStmt (some (.intLit .u32 0)) }
     , { sym := ⟨none, "globalconf_free"⟩
         retTy := .void
         params := []
@@ -185,9 +173,9 @@ def stubExtraTU : TranslationUnit where
 /-- Non-vacuity witness for `ToolMainInternalDeps`: under ANY `L : CProgramLogic`,
 the linked program `tus ++ [stubExtraTU]` inhabits `ToolMainInternalDeps`. -/
 def curl_stub_deps_valid (L : CProgramLogic) :
-    ToolMainInternalDeps L (linkTUs (tus ++ [stubExtraTU])).1 :=
+    ToolMainInternalDeps L (linkTUs (tus ++ [stubExtraTU])) :=
   letI : SepAlg L.Heap := L.sepAlg
-  let prog := (linkTUs (tus ++ [stubExtraTU])).1
+  let prog := linkTUs (tus ++ [stubExtraTU])
   { GlobalReady := fun _ => True
     hErrorf := by
       apply L.fnValid_of_wp_void prog (stubExtraTU.fns[0]!) (errorfSummary L prog.tags)
@@ -202,10 +190,10 @@ def curl_stub_deps_valid (L : CProgramLogic) :
       intro args _ _
       dsimp only
       intro h ⟨_, h62s⟩
-      apply L.wp_return_expr prog _ (.intLit .i32 0) (.int .i32 0) (.int .i32 0)
-      · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega)]
-      · exact evalCast_i32_of_bounds (by omega) (by omega)
-      · refine ⟨0, rfl, by decide, by decide, ?_⟩
+      apply L.wp_return_expr prog _ (.intLit .u32 0) (.int .u32 0) (.int .u32 0)
+      · rfl
+      · rfl
+      · refine ⟨0, rfl, by omega, by decide, ?_⟩
         exact IProp.sep_mono (IProp.entails_refl _) (fun _ _ => trivial) h h62s
     hOperate := by
       apply L.fnValid_of_wp prog (stubExtraTU.fns[2]!) (operateSummary L (fun _ => True))
@@ -213,10 +201,10 @@ def curl_stub_deps_valid (L : CProgramLogic) :
       intro args _ _
       dsimp only
       intro h h62g
-      apply L.wp_return_expr prog _ (.intLit .i32 0) (.int .i32 0) (.int .i32 0)
-      · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega)]
-      · exact evalCast_i32_of_bounds (by omega) (by omega)
-      · refine ⟨0, rfl, by decide, by decide, ?_⟩
+      apply L.wp_return_expr prog _ (.intLit .u32 0) (.int .u32 0) (.int .u32 0)
+      · rfl
+      · rfl
+      · refine ⟨0, rfl, by omega, by decide, ?_⟩
         exact IProp.sep_mono (IProp.entails_refl _) (fun _ _ => trivial) h h62g
     hGlobalFree := by
       apply L.fnValid_of_wp_void prog (stubExtraTU.fns[3]!) (globalconfFreeSummary L (fun _ => True))

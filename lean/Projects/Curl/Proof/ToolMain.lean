@@ -1,12 +1,13 @@
 import Logic.Interface
-import Curl.Code.ToolMain
+import Curl.Code
 import Curl.Proof.ToolStderr
 
 /-!
 # Opaque-Barrier Proof of `curl/src/tool_main.c` (`Curl.Proof.ToolMain`)
 
 Verifies the real upstream `curl` CLI entry translation unit (`Curl.Code.ToolMain.tu`,
-translated from `src/tool_main.c`) strictly across the opaque program-logic barrier:
+mechanically translated from unmodified `src/tool_main.c` via `oss-proof c2lean --core`)
+strictly across the opaque program-logic barrier:
 - NEVER imports `Semantics` or `Logic.Soundness`.
 - Proves `main_checkfds_valid`: full compositional verification of `static int main_checkfds(void)`
   (3 `while (1)` loops calling POSIX `fcntl` and `open("/dev/null", ...)`) using `L.wp_setLocal_strLit`,
@@ -15,9 +16,9 @@ translated from `src/tool_main.c`) strictly across the opaque program-logic barr
   `L.contract_of_wp_globals`, `L.initialGlobals_split`, `L.globalPointsTo_ptr_cast`, and
   `Curl.Proof.ToolStderr.tool_init_stderr_valid`.
 - Proves `tool_main_contract_valid`: full compositional verification of `main(int argc, char **argv)`
-  against its unified C-DSL contract `requires argc >= 0 && posix_argv(argc, argv); ensures true;`,
+  against external `Curl.Code.mainContract` (`requires argc >= 0 && posix_argv(argc, argv); ensures true;`),
   parameterized ONLY over the 4 remaining unlinked callees (`errorf`, `globalconf_init`, `operate`,
-  `globalconf_free`).
+  `globalconf_free`), matching real upstream `CURLcode` (`u32`) return types.
 -/
 
 namespace Curl.Proof.ToolMain
@@ -60,30 +61,30 @@ def errorfSummary (L : CProgramLogic) (tags : TypeEnv) : FnSummary L.Heap where
         (@IProp.sep L.Heap L.sepAlg (stdErrReady L tags) (L.IsRoCStr fmt bs))) h
   post _args rv _ := rv = .void
 
-/-- Internal (0 TCB) summary for `int globalconf_init(void)`. -/
+/-- Internal (0 TCB) summary for `CURLcode globalconf_init(void)` (`CURLcode` = `u32`). -/
 def globalconfInitSummary (L : CProgramLogic) (tags : TypeEnv) (GlobalReady : IProp L.Heap) :
     FnSummary L.Heap where
   paramTys := []
-  retTy := .int .i32
+  retTy := .int .u32
   variadic := false
   pre args h :=
     args = [] ∧ (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) (stdErrReady L tags)) h
   post _args rv h :=
-    ∃ r, rv = .int .i32 r ∧ IntKind.i32.minVal ≤ r ∧ r ≤ IntKind.i32.maxVal ∧
+    ∃ r, rv = .int .u32 r ∧ 0 ≤ r ∧ r ≤ IntKind.u32.maxVal ∧
       (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62)
         (if r = 0 then GlobalReady else fun _ => True)) h
 
-/-- Internal (0 TCB) summary for `int operate(int argc, char **argv)`. -/
+/-- Internal (0 TCB) summary for `CURLcode operate(int argc, char **argv)` (`CURLcode` = `u32`). -/
 def operateSummary (L : CProgramLogic) (GlobalReady : IProp L.Heap) : FnSummary L.Heap where
   paramTys := [.int .i32, .ptr (.ptr (.int .i8))]
-  retTy := .int .i32
+  retTy := .int .u32
   variadic := false
   pre args :=
     @IProp.sep L.Heap L.sepAlg (L.StackFuel 62)
       (@IProp.sep L.Heap L.sepAlg GlobalReady
-        (L.SpecPred args none (Curl.Code.ToolMain.tu.contracts[0]!).pre))
+        (L.SpecPred args none Curl.Code.mainContract.pre))
   post _args rv h :=
-    ∃ r, rv = .int .i32 r ∧ IntKind.i32.minVal ≤ r ∧ r ≤ IntKind.i32.maxVal ∧
+    ∃ r, rv = .int .u32 r ∧ 0 ≤ r ∧ r ≤ IntKind.u32.maxVal ∧
       (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) GlobalReady) h
 
 /-- Internal (0 TCB) summary for `void globalconf_free(void)`. -/
@@ -122,49 +123,95 @@ private theorem i32_bounds_of_minMax {r : Int}
   simp only [IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits, ↓reduceIte] at hlo hhi
   omega
 
-private theorem sep_split_fuel63 (L : CProgramLogic) (P : IProp L.Heap) {h : L.Heap}
-    (hh : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63) P) h) :
-    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1)
-      (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) P)) h := by
-  letI : SepAlg L.Heap := L.sepAlg
-  exact IProp.sep_assoc_l (L.StackFuel 1) (L.StackFuel 62) P _
-    (IProp.sep_mono (L.stackFuel_split 1 62) (IProp.entails_refl P) _ hh)
+private theorem u32_bounds_of_max {r : Int}
+    (hlo : 0 ≤ r) (hhi : r ≤ IntKind.u32.maxVal) :
+    0 ≤ r ∧ r ≤ 4294967295 := by
+  simp only [IntKind.maxVal, IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte] at hhi
+  omega
 
-private theorem sep_merge_fuel63 (L : CProgramLogic) (P Q : IProp L.Heap) {h1 h2 : L.Heap}
-    (hc : L.sepAlg.compat h1 h2)
-    (hQ : Q h1)
+private theorem normInt_u32_of_bounds {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 4294967295) :
+    PureEval.normInt .u32 v = v := by
+  unfold PureEval.normInt
+  simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte]
+  have hNat : (BitVec.ofInt 32 v).toNat = v.toNat := by
+    rw [BitVec.toNat_ofInt]
+    have hmod : v % ((2 ^ 32 : Nat) : Int) = v := Int.emod_eq_of_lt hlo (by omega)
+    rw [hmod]
+  rw [hNat]; omega
+
+private theorem evalCast_u32_of_bounds {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 4294967295) :
+    PureEval.evalCast (.int .u32) (.int .u32 v) = some (.int .u32 v) := by
+  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
+    normInt_u32_of_bounds hlo hhi]
+
+private theorem evalCast_i32_normInt (v : Int) :
+    PureEval.evalCast (.int .i32) (.int .i32 (PureEval.normInt .i32 v)) =
+      some (.int .i32 (PureEval.normInt .i32 v)) := by
+  have h1 : -(2 ^ (32 - 1) : Int) ≤ (BitVec.ofInt 32 v).toInt := BitVec.le_toInt (BitVec.ofInt 32 v)
+  have h2 : (BitVec.ofInt 32 v).toInt < (2 ^ (32 - 1) : Int) := @BitVec.toInt_lt 32 (BitVec.ofInt 32 v)
+  have hlo : -2147483648 ≤ (BitVec.ofInt 32 v).toInt := by omega
+  have hhi : (BitVec.ofInt 32 v).toInt ≤ 2147483647 := by omega
+  exact evalCast_i32_of_bounds hlo hhi
+
+private theorem noop_do_while_zero_wp (L : CProgramLogic) (prog : Program) (fn : FnDef)
+    (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv) :
+    IProp.entails (Q env)
+      (L.wp prog fn
+        (.whileLoop (.intLit .i32 1)
+          (.ifElse (.unary .logNot (.intLit .i32 0) (.int .i32)) .breakStmt .skip))
+        Q R env) := by
+  apply L.wp_while_if_break prog fn _ _ Q Q R env
+  intro env' h hQ
+  refine ⟨.int .i32 1, true, ?_, rfl, hQ⟩
+  simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega), PureEval.isTruthy]
+
+private theorem sep_split_fuel63 (L : CProgramLogic) (P : IProp L.Heap) {h : L.Heap} :
+    letI : SepAlg L.Heap := L.sepAlg
+    (L.StackFuel 63 ∗ P) h → (L.StackFuel 1 ∗ (L.StackFuel 62 ∗ P)) h := by
+  letI : SepAlg L.Heap := L.sepAlg
+  intro hH
+  exact IProp.sep_assoc_l (L.StackFuel 1) (L.StackFuel 62) P h
+    (IProp.sep_mono (L.stackFuel_split 1 62) (IProp.entails_refl P) h hH)
+
+private theorem sep_merge_fuel63 (L : CProgramLogic) (P Q : IProp L.Heap)
+    {hf hr : L.Heap} (hc : L.sepAlg.compat hf hr)
+    (hFrame : Q hf)
     (hRet : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1)
-              (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) P)) h2) :
-    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63)
-      (@IProp.sep L.Heap L.sepAlg P Q)) (L.sepAlg.op h1 h2) := by
+      (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) P)) hr) :
+    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63) (@IProp.sep L.Heap L.sepAlg P Q))
+      (L.sepAlg.op hf hr) := by
   letI : SepAlg L.Heap := L.sepAlg
-  have h12 : (Q ∗ (L.StackFuel 1 ∗ (L.StackFuel 62 ∗ P))) (L.sepAlg.op h1 h2) :=
-    ⟨h1, h2, hc, rfl, hQ, hRet⟩
-  have hA := IProp.sep_comm Q (L.StackFuel 1 ∗ (L.StackFuel 62 ∗ P)) _ h12
-  have hB := IProp.sep_assoc_l (L.StackFuel 1) (L.StackFuel 62 ∗ P) Q _ hA
-  have hC := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-    (IProp.sep_assoc_l (L.StackFuel 62) P Q) _ hB
-  have hD := IProp.sep_assoc_r (L.StackFuel 1) (L.StackFuel 62) (P ∗ Q) _ hC
-  exact IProp.sep_mono (L.stackFuel_merge 1 62) (IProp.entails_refl (P ∗ Q)) _ hD
+  have hComb : (Q ∗ (L.StackFuel 1 ∗ (L.StackFuel 62 ∗ P))) (L.sepAlg.op hf hr) :=
+    ⟨hf, hr, hc, rfl, hFrame, hRet⟩
+  have h1 := IProp.sep_comm Q _ _ hComb
+  have h2 := IProp.sep_mono (IProp.sep_assoc_r (L.StackFuel 1) (L.StackFuel 62) P)
+    (IProp.entails_refl Q) _ h1
+  have h3 := IProp.sep_mono
+    (IProp.sep_mono (L.stackFuel_merge 1 62) (IProp.entails_refl P))
+    (IProp.entails_refl Q) _ h2
+  exact IProp.sep_assoc_l (L.StackFuel 63) P Q _ h3
 
-private theorem sep_merge_fuel63_frame (L : CProgramLogic) (F G : IProp L.Heap) {h1 h2 : L.Heap}
-    (hc : L.sepAlg.compat h1 h2)
-    (h1F : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) F) h1)
-    (h2G : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) G) h2) :
-    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63)
-      (@IProp.sep L.Heap L.sepAlg G F)) (L.sepAlg.op h1 h2) := by
+private theorem sep_merge_fuel63_frame (L : CProgramLogic) (F P : IProp L.Heap)
+    {hf hr : L.Heap} (hc : L.sepAlg.compat hf hr)
+    (hFrame : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) F) hf)
+    (hRet : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) P) hr) :
+    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63) (@IProp.sep L.Heap L.sepAlg P F))
+      (L.sepAlg.op hf hr) := by
   letI : SepAlg L.Heap := L.sepAlg
-  have h12 : ((L.StackFuel 62 ∗ F) ∗ (L.StackFuel 1 ∗ G)) (L.sepAlg.op h1 h2) :=
-    ⟨h1, h2, hc, rfl, h1F, h2G⟩
-  have hA := IProp.sep_comm (L.StackFuel 62 ∗ F) (L.StackFuel 1 ∗ G) _ h12
-  have hB := IProp.sep_assoc_l (L.StackFuel 1) G (L.StackFuel 62 ∗ F) _ hA
-  have hC := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-    (IProp.sep_comm G (L.StackFuel 62 ∗ F)) _ hB
-  have hD := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-    (IProp.sep_assoc_l (L.StackFuel 62) F G) _ hC
-  have hE := IProp.sep_assoc_r (L.StackFuel 1) (L.StackFuel 62) (F ∗ G) _ hD
-  exact IProp.sep_mono (L.stackFuel_merge 1 62) (IProp.sep_comm F G) _ hE
+  have h0 : ((L.StackFuel 62 ∗ F) ∗ (L.StackFuel 1 ∗ P)) (L.sepAlg.op hf hr) :=
+    ⟨hf, hr, hc, rfl, hFrame, hRet⟩
+  have h1 := IProp.sep_comm (L.StackFuel 62 ∗ F) (L.StackFuel 1 ∗ P) _ h0
+  have h2 := IProp.sep_assoc_l (L.StackFuel 1) P (L.StackFuel 62 ∗ F) _ h1
+  have h3 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
+    (IProp.sep_assoc_r P (L.StackFuel 62) F) _ h2
+  have h4 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
+    (IProp.sep_mono (IProp.sep_comm P (L.StackFuel 62)) (IProp.entails_refl F)) _ h3
+  have h5 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
+    (IProp.sep_assoc_l (L.StackFuel 62) P F) _ h4
+  have h6 := IProp.sep_assoc_r (L.StackFuel 1) (L.StackFuel 62) (P ∗ F) _ h5
+  exact IProp.sep_mono (L.stackFuel_merge 1 62) (IProp.entails_refl (P ∗ F)) _ h6
 
+/-- Split `stderr` (initialized pointer) and `tool_stderr` (writable slot) out of `L.InitialGlobals prog`. -/
 private theorem split_stderr_globals (L : CProgramLogic) (prog : Program)
     (hStderrGlob : ∃ g ∈ Core.allInitGlobals prog,
       g.sym = ⟨none, "stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false ∧ g.initBytes? = none ∧ g.init? = none)
@@ -172,10 +219,11 @@ private theorem split_stderr_globals (L : CProgramLogic) (prog : Program)
       g.sym = ⟨none, "tool_stderr"⟩ ∧ g.ty = ToolStderr.filePtrTy ∧ g.isConst = false) :
     letI : SepAlg L.Heap := L.sepAlg
     IProp.entails (L.InitialGlobals prog)
-      ((fun h => ∃ fp : AbsVal, PureEval.evalCast ToolStderr.filePtrTy fp = some fp ∧
-          (L.GlobalPointsTo prog.tags ⟨none, "stderr"⟩ ToolStderr.filePtrTy (some fp) ∗
-           L.GlobalPointsTo prog.tags ⟨none, "tool_stderr"⟩ ToolStderr.filePtrTy none) h) ∗
-       fun _ => True) := by
+      ((fun h =>
+          ∃ fp : AbsVal, PureEval.evalCast ToolStderr.filePtrTy fp = some fp ∧
+            (L.GlobalPointsTo prog.tags ⟨none, "stderr"⟩ ToolStderr.filePtrTy (some fp) ∗
+             L.GlobalPointsTo prog.tags ⟨none, "tool_stderr"⟩ ToolStderr.filePtrTy none) h) ∗
+        fun _ => True) := by
   letI : SepAlg L.Heap := L.sepAlg
   intro h hInitG
   have hsplit := L.initialGlobals_split prog
@@ -215,24 +263,33 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
     (hflLo : -2147483648 ≤ openFlags) (hflHi : openFlags ≤ 2147483647)
     (hNoCreat : ((BitVec.ofInt 32 openFlags).toNat &&& 0x40) = 0)
     (hNoTmp : ((BitVec.ofInt 32 openFlags).toNat &&& 0x410000) ≠ 0x410000)
-    (tVar : String)
-    (htNe : tVar ≠ "devnull")
-    (htLoc : ∀ rv : Int, -2147483648 ≤ rv → rv ≤ 2147483647 →
-      castLocal (fnLocalTys (Curl.Code.ToolMain.tu.fns[0]!)) tVar (.int .i32 rv) = some (.int .i32 rv))
+    (tFcntl tOpen tAssign : String)
+    (htFNe : tFcntl ≠ "devnull") (htONe : tOpen ≠ "devnull") (htANe : tAssign ≠ "devnull")
+    (htFLoc : ∀ rv : Int, -2147483648 ≤ rv → rv ≤ 2147483647 →
+      castLocal (fnLocalTys (Curl.Code.ToolMain.tu.fns[0]!)) tFcntl (.int .i32 rv) = some (.int .i32 rv))
+    (htOLoc : ∀ rv : Int, -2147483648 ≤ rv → rv ≤ 2147483647 →
+      castLocal (fnLocalTys (Curl.Code.ToolMain.tu.fns[0]!)) tOpen (.int .i32 rv) = some (.int .i32 rv))
+    (htALoc : ∀ rv : Int, -2147483648 ≤ rv → rv ≤ 2147483647 →
+      castLocal (fnLocalTys (Curl.Code.ToolMain.tu.fns[0]!)) tAssign (.int .i32 rv) = some (.int .i32 rv))
+    (htAFdNe : tAssign ≠ "fd")
     (p : AbsVal)
     (R : AbsVal → IProp L.Heap)
     (hR1 : ∀ h, R (.int .i32 1) h)
     (env : AbsEnv) :
     let checkFn := Curl.Code.ToolMain.tu.fns[0]!
-    let pre : Stmt := .call (some tVar)
+    let pre : Stmt := .call (some tFcntl)
       (.addrOfFn ⟨none, "fcntl"⟩ (.int .i32) [.int .i32, .int .i32] true)
       [.intLit .i32 fdNum, .intLit .i32 1]
     let exitCond : Expr := .unary .logNot
-      (.binary .eq (.var tVar (.int .i32)) (.intLit .i32 (-1)) (.int .i32)) (.int .i32)
+      (.binary .eq (.var tFcntl (.int .i32)) (.unary .neg (.intLit .i32 1) (.int .i32)) (.int .i32)) (.int .i32)
     let body : Stmt := .seq
-      (.call (some "fd")
-        (.addrOfFn ⟨none, "open"⟩ (.int .i32) [.ptr (.const_ (.int .i8)), .int .i32] true)
-        [.var "devnull" (.ptr (.const_ (.int .i8))), .intLit .i32 openFlags])
+      (.seq
+        (.call (some tOpen)
+          (.addrOfFn ⟨none, "open"⟩ (.int .i32) [.ptr (.const_ (.int .i8)), .int .i32] true)
+          [.var "devnull" (.ptr (.const_ (.int .i8))), .intLit .i32 openFlags])
+        (.seq
+          (.setLocal "fd" (.var tOpen (.int .i32)))
+          (.setLocal tAssign (.var "fd" (.int .i32)))))
       (.ifElse (.binary .lt (.var "fd" (.int .i32)) (.intLit .i32 0) (.int .i32))
         (.returnStmt (some (.intLit .i32 1))) .skip)
     let Inv : Assert L.Heap := fun e h => e "devnull" = some p ∧ ∃ bs, L.IsRoCStr p bs h
@@ -245,8 +302,8 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
   let Inv : Assert L.Heap := fun e h => e "devnull" = some p ∧ ∃ bs, L.IsRoCStr p bs h
   apply L.wp_while_break prog checkFn _ _ _ Inv Inv R env
   intro env' h' ⟨hdev', bsCur, hro'⟩
-  -- 1. `tVar = fcntl(fdNum, 1);` via `L.wp_call_ext`
-  apply L.wp_call_ext prog checkFn (some tVar) ⟨none, "fcntl"⟩ (.int .i32) [.int .i32, .int .i32] true
+  -- 1. `tFcntl = fcntl(fdNum, 1);`
+  apply L.wp_call_ext prog checkFn (some tFcntl) ⟨none, "fcntl"⟩ (.int .i32) [.int .i32, .int .i32] true
     [.intLit .i32 fdNum, .intLit .i32 1] [.int .i32 fdNum, .int .i32 1]
     (fcntlGetfdSummary L) _ R env'
     hExtFcntl hFcntl rfl rfl rfl
@@ -264,32 +321,33 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
       cases hd
       rcases hpost with ⟨⟨r, rfl, hr⟩, _⟩
       rcases hr with rfl | ⟨hge0, hleMax⟩
-      · exact htLoc (-1) (by omega) (by omega)
+      · exact htFLoc (-1) (by omega) (by omega)
       · have hb := i32_bounds_of_minMax (by simp [IntKind.minVal, IntKind.signed, IntKind.bits]; omega) hleMax
-        exact htLoc r hb.1 hb.2)
+        exact htFLoc r hb.1 hb.2)
   refine ⟨L.sepAlg.emp, h', L.sepAlg.compat_emp_left h', (L.sepAlg.op_emp_left h').symm,
     ⟨⟨fdNum, rfl⟩, rfl⟩, ?_⟩
   intro rv hpost _ hsp
   rcases hsp with ⟨⟨r, rfl, hr⟩, rfl⟩
   rw [L.sepAlg.op_emp_right]
-  let env1 := env'.update tVar (.int .i32 r)
+  let env1 := env'.update tFcntl (.int .i32 r)
   have hdev1 : env1 "devnull" = some p := by
     simp only [env1, AbsEnv.update]
-    have hbeq : ("devnull" == tVar) = false := beq_false_of_ne htNe.symm
+    have hbeq : ("devnull" == tFcntl) = false := beq_false_of_ne htFNe.symm
     simp [hbeq, hdev']
-  have ht1 : env1 tVar = some (.int .i32 r) := by simp [env1, AbsEnv.update]
-  -- 2. Evaluate exit condition `!(tVar == -1)`
+  -- 2. Evaluate exit condition `!(tFcntl == -1)`
   rcases hr with rfl | ⟨hge0, hleMax⟩
   · -- Case `r = -1`: `!(-1 == -1)` is `0` (falsy) -> execute loop body
     refine ⟨.int .i32 0, false, ?_, rfl, ?_⟩
-    · simp [PureEval.evalExpr, AbsEnv.update,
+    · simp [PureEval.evalExpr, AbsEnv.update, PureEval.asInt?, IntKind.promote,
+        ofIntExact_i32_of_bounds (v := 1) (by omega) (by omega),
         ofIntExact_i32_of_bounds (v := -1) (by omega) (by omega),
         evalIntBin_i32_eq (a := -1) (b := -1) (by omega) (by omega) (by omega) (by omega),
         PureEval.isTruthy]
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      -- 3. `fd = open(devnull, openFlags); if (fd < 0) return 1;`
+      -- 3. `(tOpen = open(devnull, openFlags); fd = tOpen; tAssign = fd); if (fd < 0) return 1;`
       apply L.wp_seq prog checkFn
-      apply L.wp_call_ext prog checkFn (some "fd") ⟨none, "open"⟩ (.int .i32)
+      apply L.wp_seq prog checkFn
+      apply L.wp_call_ext prog checkFn (some tOpen) ⟨none, "open"⟩ (.int .i32)
         [.ptr (.const_ (.int .i8)), .int .i32] true
         [.var "devnull" (.ptr (.const_ (.int .i8))), .intLit .i32 openFlags]
         [p, .int .i32 openFlags]
@@ -308,8 +366,7 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
           cases hd
           rcases hpost with ⟨⟨fdVal, rfl, hlo, hhi⟩, _⟩
           have hb := i32_bounds_of_minMax hlo hhi
-          change PureEval.evalCast (.int .i32) (.int .i32 fdVal) = some (.int .i32 fdVal)
-          exact evalCast_i32_of_bounds hb.1 hb.2)
+          exact htOLoc fdVal hb.1 hb.2)
       refine ⟨h', L.sepAlg.emp, L.sepAlg.compat_emp_right h', (L.sepAlg.op_emp_right h').symm,
         ⟨p, openFlags, bsCur, rfl, hNoCreat, hNoTmp, hro'⟩, ?_⟩
       intro rv hpost2 _ hsp
@@ -318,12 +375,28 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
       simp only [List.cons.injEq, and_true] at hargEq
       rcases hargEq with ⟨rfl, _⟩
       have hfdB := i32_bounds_of_minMax hfdValLo hfdValHi
-      let env2 := env1.update "fd" (.int .i32 fdVal)
-      have hdev2 : env2 "devnull" = some p := by simp [env2, AbsEnv.update, hdev1]
-      have hfd2 : env2 "fd" = some (.int .i32 fdVal) := by simp [env2, AbsEnv.update]
+      let env2 := env1.update tOpen (.int .i32 fdVal)
+      -- `fd = tOpen; tAssign = fd;`
+      apply L.wp_seq prog checkFn
+      apply L.wp_setLocal prog checkFn "fd" (.var tOpen (.int .i32)) (.int .i32 fdVal) (.int .i32 fdVal)
+      · simp [PureEval.evalExpr, AbsEnv.update]
+      · change PureEval.evalCast (.int .i32) (.int .i32 fdVal) = some (.int .i32 fdVal)
+        exact evalCast_i32_of_bounds hfdB.1 hfdB.2
+      let env3 := env2.update "fd" (.int .i32 fdVal)
+      apply L.wp_setLocal prog checkFn tAssign (.var "fd" (.int .i32)) (.int .i32 fdVal) (.int .i32 fdVal)
+      · simp [PureEval.evalExpr, AbsEnv.update]
+      · exact htALoc fdVal hfdB.1 hfdB.2
+      let env4 := env3.update tAssign (.int .i32 fdVal)
+      have hdev4 : env4 "devnull" = some p := by
+        have hbA : ("devnull" == tAssign) = false := beq_false_of_ne htANe.symm
+        have hbO : ("devnull" == tOpen) = false := beq_false_of_ne htONe.symm
+        simp [env4, env3, env2, AbsEnv.update, hbA, hbO, hdev1]
+      have hfd4 : env4 "fd" = some (.int .i32 fdVal) := by
+        have hbA : ("fd" == tAssign) = false := beq_false_of_ne htAFdNe.symm
+        simp [env4, env3, AbsEnv.update, hbA]
       -- 4. `if (fd < 0) return 1; else skip;`
-      apply L.wp_if prog checkFn _ _ _ (.int .i32 (if fdVal < 0 then 1 else 0)) (decide (fdVal < 0)) Inv R env2
-      · simp [PureEval.evalExpr, hfd2,
+      apply L.wp_if prog checkFn _ _ _ (.int .i32 (if fdVal < 0 then 1 else 0)) (decide (fdVal < 0)) Inv R env4
+      · simp [PureEval.evalExpr, hfd4,
           ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega),
           evalIntBin_i32_lt (b := 0) hfdB.1 hfdB.2 (by omega) (by omega)]
       · by_cases hlt : fdVal < 0 <;> simp [hlt, PureEval.isTruthy]
@@ -334,12 +407,13 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
           · exact evalCast_i32_of_bounds (by omega) (by omega)
           · exact hR1 hpost2
         · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
-          exact L.wp_skip prog checkFn Inv R env2 hpost2 ⟨hdev2, bs', hro2⟩
+          exact L.wp_skip prog checkFn Inv R env4 hpost2 ⟨hdev4, bs', hro2⟩
   · -- Case `0 ≤ r ≤ INT_MAX`: `!(r == -1)` is `1` (truthy) -> break out with `Inv`
     have hb := i32_bounds_of_minMax (by simp [IntKind.minVal, IntKind.signed, IntKind.bits]; omega) hleMax
     have hne : (r == -1) = false := beq_false_of_ne (by omega)
     refine ⟨.int .i32 1, true, ?_, rfl, hdev1, bsCur, hro'⟩
-    simp [PureEval.evalExpr, AbsEnv.update,
+    simp [PureEval.evalExpr, AbsEnv.update, PureEval.asInt?, IntKind.promote,
+      ofIntExact_i32_of_bounds (v := 1) (by omega) (by omega),
       ofIntExact_i32_of_bounds (v := -1) (by omega) (by omega),
       evalIntBin_i32_eq (a := r) (b := -1) hb.1 hb.2 (by omega) (by omega),
       hne, PureEval.isTruthy]
@@ -363,37 +437,44 @@ theorem main_checkfds_valid (L : CProgramLogic) (prog : Program)
   let initEnv : AbsEnv := fun name => ((checkFn.params.map (·.1)).zip ([] : List AbsVal)).lookup name
   let R : AbsVal → IProp L.Heap := (mainCheckfdsSummary L).post []
   have hR1 : ∀ h', R (.int .i32 1) h' := fun _ => Or.inr rfl
-  -- `const char *devnull = "/dev/null";`
+  -- `const char * const devnull = "/dev/null";`
   apply L.wp_seq prog checkFn
   apply L.wp_setLocal_strLit prog checkFn "devnull" devnullBytes _ R initEnv hDevnull (fun _ => rfl)
   intro p hro _ hIsRo
   rw [L.sepAlg.op_emp_left]
   let env0 := initEnv.update "devnull" p
   have hdev0 : env0 "devnull" = some p := rfl
-  -- 4 local declaration `.skip`s (`int fd; int t0; int t1; int t2;`)
-  apply L.wp_seq prog checkFn; apply L.wp_skip prog checkFn
-  apply L.wp_seq prog checkFn; apply L.wp_skip prog checkFn
-  apply L.wp_seq prog checkFn; apply L.wp_skip prog checkFn
-  apply L.wp_seq prog checkFn; apply L.wp_skip prog checkFn
-  -- Loop 1: STDIN (fd 0, t0, O_RDONLY=0)
+  -- Loop 1: STDIN (fd 0, __t0/__t1/__t2, O_RDONLY=0)
   apply L.wp_seq prog checkFn
   have hLoop0 := checkfd_loop_wp L prog hExtFcntl hExtOpen hFcntl hOpen
-    0 0 (by omega) (by omega) (by omega) (by omega) (by decide) (by decide) "t0" (by decide)
-    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi) p R hR1 env0 hro ⟨hdev0, devnullBytes, hIsRo⟩
+    0 0 (by omega) (by omega) (by omega) (by omega) (by decide) (by decide)
+    "__t0" "__t1" "__t2" (by decide) (by decide) (by decide)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (by decide) p R hR1 env0 hro ⟨hdev0, devnullBytes, hIsRo⟩
   refine L.wp_conseq prog checkFn _ _ _ _ _ env0 ?_ (fun _ => IProp.entails_refl _) hro hLoop0
   intro env1 h1 hInv1
-  -- Loop 2: STDOUT (fd 1, t1, O_WRONLY=1)
+  -- Loop 2: STDOUT (fd 1, __t3/__t4/__t5, O_WRONLY=1)
   apply L.wp_seq prog checkFn
   have hLoop1 := checkfd_loop_wp L prog hExtFcntl hExtOpen hFcntl hOpen
-    1 1 (by omega) (by omega) (by omega) (by omega) (by decide) (by decide) "t1" (by decide)
-    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi) p R hR1 env1 h1 hInv1
+    1 1 (by omega) (by omega) (by omega) (by omega) (by decide) (by decide)
+    "__t3" "__t4" "__t5" (by decide) (by decide) (by decide)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (by decide) p R hR1 env1 h1 hInv1
   refine L.wp_conseq prog checkFn _ _ _ _ _ env1 ?_ (fun _ => IProp.entails_refl _) h1 hLoop1
   intro env2 h2 hInv2
-  -- Loop 3: STDERR (fd 2, t2, O_WRONLY=1)
+  -- Loop 3: STDERR (fd 2, __t6/__t7/__t8, O_WRONLY=1)
   apply L.wp_seq prog checkFn
   have hLoop2 := checkfd_loop_wp L prog hExtFcntl hExtOpen hFcntl hOpen
-    2 1 (by omega) (by omega) (by omega) (by omega) (by decide) (by decide) "t2" (by decide)
-    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi) p R hR1 env2 h2 hInv2
+    2 1 (by omega) (by omega) (by omega) (by omega) (by decide) (by decide)
+    "__t6" "__t7" "__t8" (by decide) (by decide) (by decide)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (fun rv hlo hhi => evalCast_i32_of_bounds hlo hhi)
+    (by decide) p R hR1 env2 h2 hInv2
   refine L.wp_conseq prog checkFn _ _ _ _ _ env2 ?_ (fun _ => IProp.entails_refl _) h2 hLoop2
   intro env3 h3 _
   -- `return 0;`
@@ -404,8 +485,8 @@ theorem main_checkfds_valid (L : CProgramLogic) (prog : Program)
 
 /-! ## Part 2: Verification of `int main(int argc, char **argv)` Contract -/
 
-/-- Full opaque-barrier verification of `curl/src/tool_main.c:main(int argc, char **argv)`
-against its unified C-DSL contract `requires argc >= 0 && posix_argv(argc, argv); ensures true;`.
+/-- Full opaque-barrier verification of real `curl/src/tool_main.c:main(int argc, char **argv)`
+against external `Curl.Code.mainContract` (`requires argc >= 0 && posix_argv(argc, argv); ensures true;`).
 Directly discharges both `main_checkfds` and `src/tool_stderr.c:tool_init_stderr`. -/
 theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
     (hFindCheck : prog.findFn? (Curl.Code.ToolMain.tu.fns[0]!).sym = some (Curl.Code.ToolMain.tu.fns[0]!))
@@ -424,11 +505,11 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
     (hOpen : L.ExtValid "open" (openRoCStrSummary L))
     (hSignal : L.ExtValid "signal" (signalIgnSummary L))
     (deps : ToolMainInternalDeps L prog) :
-    L.ContractHolds prog (Curl.Code.ToolMain.tu.contracts[0]!) := by
+    L.ContractHolds prog Curl.Code.mainContract := by
   letI : SepAlg L.Heap := L.sepAlg
   let mainFn := Curl.Code.ToolMain.tu.fns[1]!
   let checkFn := Curl.Code.ToolMain.tu.fns[0]!
-  let mainContract := Curl.Code.ToolMain.tu.contracts[0]!
+  let mainContract := Curl.Code.mainContract
   have hCheckValid : L.FnValid prog checkFn.sym (mainCheckfdsSummary L) :=
     main_checkfds_valid L prog hFindCheck hDevnull hExtFcntl hExtOpen hFcntl hOpen
   have hInitStderrValid :
@@ -453,15 +534,16 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       exact L.specPred_pure_intro [a0, a1] (some rv) .tt (Or.inl rfl) trivial L.sepAlg.emp trivial
     let initEnv : AbsEnv := fun name => ((mainFn.params.map (·.1)).zip [a0, a1]).lookup name
     intro h hInit
-    -- 1. `int result = 0;`
+    -- 1. `CURLcode result = CURLE_OK;` (`result = (u32)0`)
     apply L.wp_seq prog mainFn
-    apply L.wp_setLocal prog mainFn "result" (.intLit .i32 0) (.int .i32 0) (.int .i32 0)
-    · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega)]
-    · exact evalCast_i32_of_bounds (by omega) (by omega)
-    let env1 := initEnv.update "result" (.int .i32 0)
-    -- 2. `int t0;` (`.skip`)
+    apply L.wp_setLocal prog mainFn "result" (.cast (.int .u32) (.intLit .i32 0)) (.int .u32 0) (.int .u32 0)
+    · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega),
+        PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast, PureEval.normInt]
+    · exact evalCast_u32_of_bounds (by omega) (by omega)
+    let env1 := initEnv.update "result" (.int .u32 0)
+    -- 2. `do {} while (0);` (platform init macro no-op on Linux)
     apply L.wp_seq prog mainFn
-    apply L.wp_skip prog mainFn
+    apply noop_do_while_zero_wp L prog mainFn _ Rpost env1
     -- 3. `tool_init_stderr();` — discharged directly using verified `ToolStderr.tool_init_stderr_valid`!
     apply L.wp_seq prog mainFn
     have hSplit1 : (L.StackFuel 1 ∗ (StdErrPre ∗ (L.StackFuel 62 ∗ (SPre ∗ fun _ => True)))) h := by
@@ -488,10 +570,11 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
     have hState1 : (L.StackFuel 63 ∗ (StdReady ∗ (SPre ∗ fun _ => True))) (L.sepAlg.op hRem1 hRet1) :=
       sep_merge_fuel63_frame L (SPre ∗ fun _ => True) StdReady hc1 hRem1H
         ⟨hf1', hPost1, hc1', heq1', hF1', hStdReady⟩
-    -- 4. `t0 = main_checkfds();`
+    -- 4. `if (main_checkfds()) { errorf("out of file descriptors"); return CURLE_FAILED_INIT; }`
+    apply L.wp_seq prog mainFn
     apply L.wp_seq prog mainFn
     have hSplit2 := sep_split_fuel63 L (StdReady ∗ (SPre ∗ fun _ => True)) hState1
-    apply L.wp_call_internal prog mainFn (some "t0") checkFn.sym (.int .i32) [] [] []
+    apply L.wp_call_internal prog mainFn (some "__t0") checkFn.sym (.int .i32) [] [] []
       (mainCheckfdsSummary L) _ Rpost env1
       hCheckValid rfl rfl rfl rfl (fun h => by cases h) (by simp)
       (fun d hd rv _ hpost => by
@@ -515,21 +598,19 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
         (IProp.entails_refl (fun _ => True)) hx h1
       have h3 := IProp.sep_assoc_l (StdReady ∗ SPre) (fun _ => True) (fun _ => True) hx h2
       exact IProp.sep_mono (IProp.entails_refl (StdReady ∗ SPre)) (fun _ _ => trivial) hx h3
-    let env2 := env1.update "t0" rv2
-    -- 5. `if (t0) { errorf("out of file descriptors"); return 2; }`
-    apply L.wp_seq prog mainFn
+    let env2 := env1.update "__t0" rv2
     rcases hCheckRes with rfl | rfl
-    · -- Case `t0 = 0`: branch not taken (`skip`), continue to `signal`
-      apply L.wp_if prog mainFn (.var "t0" (.int .i32)) _ .skip (.int .i32 0) false _ Rpost env2
+    · -- Case `__t0 = 0`: branch not taken (`skip`), continue to `signal`
+      apply L.wp_if prog mainFn (.var "__t0" (.int .i32)) _ .skip (.int .i32 0) false _ Rpost env2
       · simp [PureEval.evalExpr, env2, AbsEnv.update]
       · rfl
       simp only [Bool.false_eq_true, ↓reduceIte]
       apply L.wp_skip prog mainFn
-      -- 6. `signal(13, (void (*)(int)) 1);`
+      -- 5. `__t1 = signal(SIGPIPE, SIG_IGN);`
       apply L.wp_seq prog mainFn
       let sigFnTy : CTy := .fnPtr .void [.int .i32] false
       let sigIgnVal : AbsVal := .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sigFnTy
-      apply L.wp_call_ext prog mainFn none ⟨none, "signal"⟩ sigFnTy [.int .i32, sigFnTy] false
+      apply L.wp_call_ext prog mainFn (some "__t1") ⟨none, "signal"⟩ sigFnTy [.int .i32, sigFnTy] false
         [.intLit .i32 13, .cast sigFnTy (.intLit .i32 1)]
         [.int .i32 13, sigIgnVal]
         (signalIgnSummary L) _ Rpost env2
@@ -540,13 +621,23 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
           rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
           · exact evalCast_i32_of_bounds (by omega) (by omega)
           · rfl)
-        (fun _ hd => by cases hd)
+        (fun d hd rv _ hpost => by
+          cases hd
+          rcases hpost with ⟨rfl | ⟨s, sig, rfl, hsig⟩, _⟩
+          · rfl
+          · change PureEval.evalCast (.fnPtr .void [.int .i32] false) (.fnPtr s sig) = some (.fnPtr s sig)
+            simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, hsig])
       refine ⟨L.sepAlg.emp, L.sepAlg.op hRem2 hRet2, L.sepAlg.compat_emp_left _,
         (L.sepAlg.op_emp_left _).symm, ⟨⟨13, sigFnTy, rfl, rfl⟩, rfl⟩, ?_⟩
-      intro _ _ _ hsp
+      intro rvSig _ _ hsp
       rcases hsp with ⟨_, rfl⟩
       rw [L.sepAlg.op_emp_right]
-      -- 7. `result = globalconf_init();`
+      let env2s := env2.update "__t1" rvSig
+      -- 6. `do {} while (0);` (second platform macro no-op)
+      apply L.wp_seq prog mainFn
+      apply noop_do_while_zero_wp L prog mainFn _ Rpost env2s
+      -- 7. `__t2 = globalconf_init(); result = __t2; __t3 = result;`
+      apply L.wp_seq prog mainFn
       apply L.wp_seq prog mainFn
       have hSplit3 : (L.StackFuel 1 ∗ ((L.StackFuel 62 ∗ StdReady) ∗ (SPre ∗ fun _ => True)))
           (L.sepAlg.op hRem2 hRet2) := by
@@ -556,25 +647,34 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
             (IProp.sep_assoc_l StdReady SPre (fun _ => True))) _ h1
         exact IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
           (IProp.sep_assoc_r (L.StackFuel 62) StdReady (SPre ∗ fun _ => True)) _ h2
-      apply L.wp_call_internal prog mainFn (some "result") ⟨none, "globalconf_init"⟩ (.int .i32) [] [] []
-        (globalconfInitSummary L prog.tags deps.GlobalReady) _ Rpost env2
+      apply L.wp_call_internal prog mainFn (some "__t2") ⟨none, "globalconf_init"⟩ (.int .u32) [] [] []
+        (globalconfInitSummary L prog.tags deps.GlobalReady) _ Rpost env2s
         deps.hGlobalInit rfl rfl rfl rfl (fun h => by cases h) (by simp)
         (fun d hd rv _ hpost => by
           cases hd
           rcases hpost with ⟨r, rfl, hlo, hhi, _⟩
-          have hb := i32_bounds_of_minMax hlo hhi
-          exact evalCast_i32_of_bounds hb.1 hb.2)
+          have hb := u32_bounds_of_max hlo hhi
+          exact evalCast_u32_of_bounds hb.1 hb.2)
       refine IProp.sep_mono (IProp.entails_refl _) (IProp.sep_mono (fun _ h62s => ⟨rfl, h62s⟩) ?_) _ hSplit3
       intro hFrame3 hFrame3H rv3 hRet3 hc3 hsp3
       rcases hsp3 with ⟨hf1_3, hPost3, hc3', heq3', hF1_3, ⟨resInit, rfl, hResLo, hResHi, h62Glb⟩⟩
-      have hResB := i32_bounds_of_minMax hResLo hResHi
+      have hResB := u32_bounds_of_max hResLo hResHi
       have hState3 : (L.StackFuel 63 ∗
           ((if resInit = 0 then deps.GlobalReady else fun _ => True) ∗ (SPre ∗ fun _ => True)))
           (L.sepAlg.op hFrame3 hRet3) :=
         sep_merge_fuel63 L (if resInit = 0 then deps.GlobalReady else fun _ => True) (SPre ∗ fun _ => True)
           hc3 hFrame3H ⟨hf1_3, hPost3, hc3', heq3', hF1_3, h62Glb⟩
-      let env3 := env2.update "result" (.int .i32 resInit)
-      have hRes3 : env3 "result" = some (.int .i32 resInit) := rfl
+      let env3a := env2s.update "__t2" (.int .u32 resInit)
+      apply L.wp_seq prog mainFn
+      apply L.wp_setLocal prog mainFn "result" (.var "__t2" (.int .u32)) (.int .u32 resInit) (.int .u32 resInit)
+      · simp [PureEval.evalExpr, AbsEnv.update]
+      · exact evalCast_u32_of_bounds hResB.1 hResB.2
+      let env3b := env3a.update "result" (.int .u32 resInit)
+      apply L.wp_setLocal prog mainFn "__t3" (.var "result" (.int .u32)) (.int .u32 resInit) (.int .u32 resInit)
+      · simp [PureEval.evalExpr, AbsEnv.update]
+      · exact evalCast_u32_of_bounds hResB.1 hResB.2
+      let env3 := env3b.update "__t3" (.int .u32 resInit)
+      have hRes3 : env3 "result" = some (.int .u32 resInit) := rfl
       have hArgc3 : env3 "argc" = some a0 := rfl
       have hArgv3 : env3 "argv" = some a1 := rfl
       -- 8. `if (!result) { result = operate(argc, argv); globalconf_free(); }`
@@ -582,12 +682,13 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       by_cases hZero : resInit = 0
       · subst hZero
         simp only [↓reduceIte] at hState3
-        apply L.wp_if prog mainFn (.unary .logNot (.var "result" (.int .i32)) (.int .i32)) _ .skip
+        apply L.wp_if prog mainFn (.unary .logNot (.var "result" (.int .u32)) (.int .i32)) _ .skip
           (.int .i32 1) true _ Rpost env3
         · simp [PureEval.evalExpr, hRes3, PureEval.isTruthy]
         · rfl
         simp only [↓reduceIte]
-        -- 8a. `result = operate(argc, argv);`
+        -- 8a. `__t4 = operate(argc, argv); result = __t4; __t5 = result;`
+        apply L.wp_seq prog mainFn
         apply L.wp_seq prog mainFn
         have hSplit4 : (L.StackFuel 1 ∗ ((L.StackFuel 62 ∗ (deps.GlobalReady ∗ SPre)) ∗ fun _ => True))
             (L.sepAlg.op hFrame3 hRet3) := by
@@ -597,7 +698,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
               (IProp.sep_assoc_r deps.GlobalReady SPre (fun _ => True))) _ h1
           exact IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
             (IProp.sep_assoc_r (L.StackFuel 62) (deps.GlobalReady ∗ SPre) (fun _ => True)) _ h2
-        apply L.wp_call_internal prog mainFn (some "result") ⟨none, "operate"⟩ (.int .i32)
+        apply L.wp_call_internal prog mainFn (some "__t4") ⟨none, "operate"⟩ (.int .u32)
           [.int .i32, .ptr (.ptr (.int .i8))]
           [.var "argc" (.int .i32), .var "argv" (.ptr (.ptr (.int .i8)))]
           [a0, a1]
@@ -608,16 +709,25 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
           (fun d hd rv _ hpost => by
             cases hd
             rcases hpost with ⟨r, rfl, hlo, hhi, _⟩
-            have hb := i32_bounds_of_minMax hlo hhi
-            exact evalCast_i32_of_bounds hb.1 hb.2)
+            have hb := u32_bounds_of_max hlo hhi
+            exact evalCast_u32_of_bounds hb.1 hb.2)
         refine IProp.sep_mono (IProp.entails_refl _) (IProp.sep_mono (IProp.entails_refl _) ?_) _ hSplit4
         intro hFrame4 hFrame4H rv4 hRet4 hc4 hsp4
         rcases hsp4 with ⟨hf1_4, hPost4, hc4', heq4', hF1_4, ⟨resOp, rfl, hOpLo, hOpHi, h62Glb2⟩⟩
-        have hOpB := i32_bounds_of_minMax hOpLo hOpHi
+        have hOpB := u32_bounds_of_max hOpLo hOpHi
         have hState4 : (L.StackFuel 63 ∗ (deps.GlobalReady ∗ fun _ => True)) (L.sepAlg.op hFrame4 hRet4) :=
           sep_merge_fuel63 L deps.GlobalReady (fun _ => True) hc4 hFrame4H
             ⟨hf1_4, hPost4, hc4', heq4', hF1_4, h62Glb2⟩
-        let env4 := env3.update "result" (.int .i32 resOp)
+        let env4a := env3.update "__t4" (.int .u32 resOp)
+        apply L.wp_seq prog mainFn
+        apply L.wp_setLocal prog mainFn "result" (.var "__t4" (.int .u32)) (.int .u32 resOp) (.int .u32 resOp)
+        · simp [PureEval.evalExpr, AbsEnv.update]
+        · exact evalCast_u32_of_bounds hOpB.1 hOpB.2
+        let env4b := env4a.update "result" (.int .u32 resOp)
+        apply L.wp_setLocal prog mainFn "__t5" (.var "result" (.int .u32)) (.int .u32 resOp) (.int .u32 resOp)
+        · simp [PureEval.evalExpr, AbsEnv.update]
+        · exact evalCast_u32_of_bounds hOpB.1 hOpB.2
+        let env4 := env4b.update "__t5" (.int .u32 resOp)
         -- 8b. `globalconf_free();`
         have hSplit5 : (L.StackFuel 1 ∗ ((L.StackFuel 62 ∗ deps.GlobalReady) ∗ fun _ => True))
             (L.sepAlg.op hFrame4 hRet4) := by
@@ -629,26 +739,34 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
           deps.hGlobalFree rfl rfl rfl rfl (fun _ => rfl) (by simp) (fun _ hd => by cases hd)
         refine IProp.sep_mono (IProp.entails_refl _) (IProp.sep_mono (fun _ h62g => ⟨rfl, h62g⟩) ?_) _ hSplit5
         intro hFrame5 _ _ hRet5 _ _
-        -- 9a. `return result;`
-        apply L.wp_return_expr prog mainFn (.var "result" (.int .i32)) (.int .i32 resOp) (.int .i32 resOp)
-        · simp [PureEval.evalExpr, env4, AbsEnv.update]
-        · exact evalCast_i32_of_bounds hOpB.1 hOpB.2
+        -- 9a. `return (int)result;`
+        apply L.wp_return_expr prog mainFn
+          (.cast (.int .i32) (.var "result" (.int .u32)))
+          (.int .i32 (PureEval.normInt .i32 resOp))
+          (.int .i32 (PureEval.normInt .i32 resOp))
+        · simp [PureEval.evalExpr, env4, env4b, AbsEnv.update,
+            PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast]
+        · exact evalCast_i32_normInt resOp
         · exact hRpost _ _
       · -- Case `resInit ≠ 0`: `!result` is `0` (falsy) -> skip `operate`/`globalconf_free`
-        apply L.wp_if prog mainFn (.unary .logNot (.var "result" (.int .i32)) (.int .i32)) _ .skip
+        apply L.wp_if prog mainFn (.unary .logNot (.var "result" (.int .u32)) (.int .i32)) _ .skip
           (.int .i32 0) false _ Rpost env3
         · have hne : (resInit != 0) = true := bne_iff_ne.mpr hZero
           simp [PureEval.evalExpr, hRes3, PureEval.isTruthy, hne]
         · rfl
         simp only [Bool.false_eq_true, ↓reduceIte]
         apply L.wp_skip prog mainFn
-        -- 9b. `return result;`
-        apply L.wp_return_expr prog mainFn (.var "result" (.int .i32)) (.int .i32 resInit) (.int .i32 resInit)
-        · simp [PureEval.evalExpr, hRes3]
-        · exact evalCast_i32_of_bounds hResB.1 hResB.2
+        -- 9b. `return (int)result;`
+        apply L.wp_return_expr prog mainFn
+          (.cast (.int .i32) (.var "result" (.int .u32)))
+          (.int .i32 (PureEval.normInt .i32 resInit))
+          (.int .i32 (PureEval.normInt .i32 resInit))
+        · simp [PureEval.evalExpr, hRes3,
+            PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast]
+        · exact evalCast_i32_normInt resInit
         · exact hRpost _ _
-    · -- Case `t0 = 1`: branch taken -> `errorf("out of file descriptors"); return 2;`
-      apply L.wp_if prog mainFn (.var "t0" (.int .i32)) _ .skip (.int .i32 1) true _ Rpost env2
+    · -- Case `__t0 = 1`: branch taken -> `errorf("out of file descriptors"); return 2;`
+      apply L.wp_if prog mainFn (.var "__t0" (.int .i32)) _ .skip (.int .i32 1) true _ Rpost env2
       · simp [PureEval.evalExpr, env2, AbsEnv.update]
       · rfl
       simp only [↓reduceIte]
@@ -659,8 +777,6 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
         deps.hErrorf rfl rfl rfl hOutOfFds (fun _ => rfl)
       refine IProp.sep_mono (IProp.entails_refl (L.StackFuel 1)) ?_ _ hSplitErr
       intro hErr hErrH vMsg hMsg hcMsg hIsMsg
-      -- Combine `(StackFuel 62 ∗ ((StdReady ∗ SPre) ∗ True))` with `IsRoCStr vMsg outOfFdsBytes`
-      -- into `(StackFuel 62 ∗ (StdReady ∗ IsRoCStr vMsg outOfFdsBytes)) ∗ (SPre ∗ True)`
       have hComb : ((L.StackFuel 62 ∗ (StdReady ∗ L.IsRoCStr vMsg outOfFdsBytes)) ∗
           (SPre ∗ fun _ => True)) (L.sepAlg.op hErr hMsg) := by
         have h0 : ((L.StackFuel 62 ∗ ((StdReady ∗ SPre) ∗ fun _ => True)) ∗
@@ -688,6 +804,6 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 2) (by omega) (by omega)]
       · exact evalCast_i32_of_bounds (by omega) (by omega)
       · exact hRpost _ _
-  | [] | [_] | _ :: _ :: _ :: _ => simp [mainContract, Curl.Code.ToolMain.tu] at hlen
+  | [] | [_] | _ :: _ :: _ :: _ => simp [mainContract, Curl.Code.mainContract] at hlen
 
 end Curl.Proof.ToolMain

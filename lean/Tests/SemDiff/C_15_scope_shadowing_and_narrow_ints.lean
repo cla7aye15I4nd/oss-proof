@@ -54,6 +54,5 @@ def tu : Core.TranslationUnit where
                         (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.var "x" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "outer_upd" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "uc" (Core.CTy.int Core.IntKind.u8))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "promo" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "u" (Core.CTy.int Core.IntKind.u64))) (Core.CTy.int Core.IntKind.i32))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_15_scope_shadowing_and_narrow_ints

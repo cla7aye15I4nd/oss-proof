@@ -52,6 +52,5 @@ def tu : Core.TranslationUnit where
           (Core.Stmt.returnStmt (some (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32)))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_17_stmt_expr_and_predefined

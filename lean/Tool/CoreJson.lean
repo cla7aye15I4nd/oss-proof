@@ -6,8 +6,8 @@ import Core
 
 Decodes the compact array-tagged JSON emitted by `oss-proof c2lean --core-json`
 directly into `Core.TranslationUnit` with 100% lossless structural equality to
-`oss-proof c2lean --core` (`.lean`). Zero TCB LOC; enables loading all 235 Profile-0
-`curl` translation units in <1s for end-to-end Lean `Semantics` CLI execution.
+`oss-proof c2lean --core` (`.lean`). Zero TCB LOC; enables loading hundreds of
+translation units in <1s for end-to-end Lean `Semantics` CLI execution.
 -/
 
 namespace Tool.CoreJson

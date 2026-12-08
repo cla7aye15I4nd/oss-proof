@@ -32,6 +32,5 @@ def tu : Core.TranslationUnit where
             (Core.Stmt.returnStmt (some (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "x" (Core.CTy.int Core.IntKind.i128)))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_ub_09_cerberus_int128_signed_overflow

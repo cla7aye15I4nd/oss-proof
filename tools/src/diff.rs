@@ -4,10 +4,9 @@
 //! 1. C11 Semantic Corpus: local `tests/sem-diff/*.c`, lossless `--core-json == --core`
 //!    roundtrips, plus Cerberus (`ci`, `pnvi`, `suite`, `bytes`, `tcc`) and GCC C-Torture
 //!    (`execute`) when `build/cerberus/tests` is present.
-//! 2. Upstream `curl` Profile-0 CLI: all 235 Profile-0 `curl` C translation units and all
-//!    83 direct no-server upstream `curl/tests/data/test*` CLI cases asserting byte-for-byte
-//!    agreement between Lean `Semantics.CliExec` and native `curl` when `build/curl-profile0`
-//!    is present.
+//! 2. Config-Driven Multi-TU CLI Projects (`projects/*/cli-diff.cfg` or `--cli <cfg>`):
+//!    mechanically translates all CMake target TUs via `c2lean --core-json` and verifies
+//!    byte-for-byte agreement between Lean `Semantics.CliExec` and the native binary.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::env;
@@ -38,12 +37,13 @@ const KNOWN_EXCLUSIONS: &[&str] = &[
 enum OnlyMode {
     All,
     Corpus,
-    Curl,
+    Cli,
 }
 
 #[derive(Debug)]
 struct DiffArgs {
     only: OnlyMode,
+    cli_cfgs: Vec<PathBuf>,
     suites: Vec<String>,
     limit: usize,
     fuel: u64,
@@ -56,6 +56,7 @@ impl Default for DiffArgs {
     fn default() -> Self {
         Self {
             only: OnlyMode::All,
+            cli_cfgs: Vec::new(),
             suites: vec![
                 "local",
                 "ci",
@@ -83,7 +84,8 @@ fn print_usage() {
 Usage: oss-proof diff [OPTIONS]
 
 Options:
-  --only <all|corpus|curl>   Suite subset to run (default: all)
+  --only <all|corpus|cli>    Suite subset to run (default: all)
+  --cli <path/to/cfg>        Specific CLI diff config file (repeatable; default: projects/*/cli-diff.cfg)
   --suites <s1,s2,...>       Corpus suites (local,ci,pnvi,suite,bytes,tcc,gcc-torture,csmith)
   --limit <N>                Optional cap on corpus files
   --fuel <N>                 Step fuel per corpus test (default: 200000)
@@ -115,9 +117,13 @@ fn parse_args(raw: &[String]) -> Result<Option<DiffArgs>, String> {
                 args.only = match v.as_str() {
                     "all" => OnlyMode::All,
                     "corpus" => OnlyMode::Corpus,
-                    "curl" => OnlyMode::Curl,
+                    "cli" => OnlyMode::Cli,
                     other => return Err(format!("invalid --only value: `{other}`")),
                 };
+            }
+            "--cli" => {
+                let v = next_val(&mut i, "--cli")?;
+                args.cli_cfgs.push(PathBuf::from(v));
             }
             "--suites" => {
                 let v = next_val(&mut i, "--suites")?;
@@ -586,10 +592,10 @@ fn verify_json_roundtrip(
 ) -> Result<(), String> {
     fs::create_dir_all(cache_dir).map_err(|e| format!("mkdir cache failed: {e}"))?;
     let stems = [
+        "01_bitfields_signed_bool_crossbyte",
+        "10_global_init_and_local_static",
         "20_cerberus_int128_arith_switch",
-        "27_curl_cli_tool2155_urlglob_and_test1234_1236",
         "30_audit_global_anon_union_narrow_ovf_and_int128",
-        "31_curl_c2lean_regressions",
     ];
     for stem in stems {
         let sample_c = root.join(format!("tests/sem-diff/{stem}.c"));
@@ -1131,30 +1137,120 @@ fn run_corpus_suite(
 }
 
 // ---------------------------------------------------------------------------
-// Part 2: Upstream `curl` Profile-0 CLI Differential Suite (235 TUs + 83 CLI)
+// Part 2: Config-Driven Multi-TU CLI Project Differential Suites
 // ---------------------------------------------------------------------------
 
-struct CurlTuJob {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CliDiffConfig {
+    name: String,
+    src_dir: PathBuf,
+    build_dir: PathBuf,
+    binary: PathBuf,
+    data_dir: PathBuf,
+    ir_dir: PathBuf,
+    argv0: String,
+    cmake_targets: Vec<String>,
+    extra_cflags: Vec<String>,
+    setup_hint: String,
+}
+
+impl CliDiffConfig {
+    fn parse(text: &str) -> Result<Self, String> {
+        let mut kv: HashMap<String, String> = HashMap::new();
+        for raw_line in text.lines() {
+            let line = raw_line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((k, v)) = line.split_once('=') else {
+                return Err(format!("invalid cli-diff.cfg line (expected key = value): `{line}`"));
+            };
+            kv.insert(k.trim().to_string(), v.trim().to_string());
+        }
+        let req = |k: &str| -> Result<String, String> {
+            kv.get(k)
+                .filter(|v| !v.is_empty())
+                .cloned()
+                .ok_or_else(|| format!("missing required key `{k}` in cli-diff.cfg"))
+        };
+        let name = req("name")?;
+        let src_dir = PathBuf::from(req("src_dir")?);
+        let build_dir = PathBuf::from(req("build_dir")?);
+        let binary = PathBuf::from(req("binary")?);
+        let data_dir = PathBuf::from(req("data_dir")?);
+        let ir_dir = PathBuf::from(req("ir_dir")?);
+        let argv0 = kv.get("argv0").cloned().unwrap_or_else(|| name.clone());
+        let cmake_targets: Vec<String> = req("cmake_targets")?
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let extra_cflags = match kv.get("extra_cflags") {
+            Some(s) if !s.is_empty() => shlex_split(s)?,
+            _ => Vec::new(),
+        };
+        let setup_hint = kv
+            .get("setup_hint")
+            .cloned()
+            .unwrap_or_else(|| "build target project first".to_string());
+        Ok(Self {
+            name,
+            src_dir,
+            build_dir,
+            binary,
+            data_dir,
+            ir_dir,
+            argv0,
+            cmake_targets,
+            extra_cflags,
+            setup_hint,
+        })
+    }
+
+    fn load(path: &Path) -> Result<Self, String> {
+        let txt = fs::read_to_string(path)
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        Self::parse(&txt)
+    }
+}
+
+fn discover_cli_configs(root: &Path) -> Vec<PathBuf> {
+    let projects_dir = root.join("projects");
+    let mut cfgs = Vec::new();
+    if let Ok(rd) = fs::read_dir(&projects_dir) {
+        for ent in rd.flatten() {
+            let p = ent.path().join("cli-diff.cfg");
+            if p.is_file() {
+                cfgs.push(p);
+            }
+        }
+    }
+    cfgs.sort();
+    cfgs
+}
+
+struct TuBuildJob {
     cfile: PathBuf,
     stem: String,
     cflags: Vec<String>,
     out_json: PathBuf,
 }
 
-fn collect_profile0_tus(curl_src: &Path, curl_bld: &Path, out_dir: &Path) -> Vec<CurlTuJob> {
-    let targets = [
-        curl_bld.join("lib/CMakeFiles/libcurl_object.dir"),
-        curl_bld.join("lib/CMakeFiles/libcurl_static.dir"),
-        curl_bld.join("src/CMakeFiles/curltool.dir"),
-        curl_bld.join("src/CMakeFiles/curl.dir"),
-    ];
+fn collect_cmake_tus(
+    src_dir: &Path,
+    build_dir: &Path,
+    cmake_targets: &[String],
+    extra_cflags: &[String],
+    out_dir: &Path,
+) -> Vec<TuBuildJob> {
     let mut jobs = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
-    let src_prefix = curl_src
+    let src_prefix = src_dir
         .canonicalize()
-        .unwrap_or_else(|_| curl_src.to_path_buf());
+        .unwrap_or_else(|_| src_dir.to_path_buf());
 
-    for tdir in targets {
+    for rel_target in cmake_targets {
+        let tdir = build_dir.join(rel_target);
         let bm = tdir.join("build.make");
         let fm = tdir.join("flags.make");
         let (Ok(btxt), Ok(ftxt)) = (fs::read_to_string(&bm), fs::read_to_string(&fm)) else {
@@ -1172,7 +1268,7 @@ fn collect_profile0_tus(curl_src: &Path, curl_bld: &Path, out_dir: &Path) -> Vec
                 }
             }
         }
-        cflags.push("-DCURL_DISABLE_TYPECHECK".to_string());
+        cflags.extend(extra_cflags.iter().cloned());
 
         for line in btxt.lines() {
             let trimmed = line.trim_end();
@@ -1199,7 +1295,7 @@ fn collect_profile0_tus(curl_src: &Path, curl_bld: &Path, out_dir: &Path) -> Vec
                 .replace('\\', "/");
             let stem = rel.strip_suffix(".c").unwrap_or(&rel).replace('/', "__");
             let out_json = out_dir.join(format!("{stem}.json"));
-            jobs.push(CurlTuJob {
+            jobs.push(TuBuildJob {
                 cfile,
                 stem,
                 cflags: cflags.clone(),
@@ -1211,14 +1307,15 @@ fn collect_profile0_tus(curl_src: &Path, curl_bld: &Path, out_dir: &Path) -> Vec
     jobs
 }
 
-fn translate_profile0(
-    jobs: &[CurlTuJob],
+fn translate_project_tus(
+    proj_name: &str,
+    jobs: &[TuBuildJob],
     oss_proof: &Path,
     out_dir: &Path,
 ) -> Result<PathBuf, String> {
-    fs::create_dir_all(out_dir).map_err(|e| format!("mkdir curl ir dir failed: {e}"))?;
+    fs::create_dir_all(out_dir).map_err(|e| format!("mkdir ir dir failed: {e}"))?;
     let tool_mtime = mtime_of(oss_proof).unwrap_or(UNIX_EPOCH);
-    let todo: Vec<&CurlTuJob> = jobs
+    let todo: Vec<&TuBuildJob> = jobs
         .iter()
         .filter(|j| {
             let src_m = mtime_of(&j.cfile).unwrap_or(UNIX_EPOCH);
@@ -1226,9 +1323,10 @@ fn translate_profile0(
         })
         .collect();
 
+    let ns = format!("CliIR.{proj_name}");
     if !todo.is_empty() {
         println!(
-            "[diff/curl] Translating {}/{} Profile-0 curl C files via c2lean --core-json...",
+            "[diff/cli:{proj_name}] Translating {}/{} C files via c2lean --core-json...",
             todo.len(),
             jobs.len()
         );
@@ -1249,7 +1347,7 @@ fn translate_profile0(
                         .args([
                             "--core-json",
                             "--namespace",
-                            "CurlIR",
+                            &ns,
                             "--tu",
                             &job.stem,
                             "--out",
@@ -1276,26 +1374,26 @@ fn translate_profile0(
         if !errs.is_empty() {
             for (f, e) in errs.iter().take(5) {
                 eprintln!(
-                    "[diff/curl] ERROR translating {}:\n{}",
+                    "[diff/cli:{proj_name}] ERROR translating {}:\n{}",
                     f.display(),
                     &e[..e.len().min(400)]
                 );
             }
-            return Err(format!("{} curl TU translation(s) failed", errs.len()));
+            return Err(format!("{} TU translation(s) failed", errs.len()));
         }
         println!(
-            "[diff/curl] Translated {} TUs in {:.2}s (0 errors).",
+            "[diff/cli:{proj_name}] Translated {} TUs in {:.2}s (0 errors).",
             todo.len(),
             t0.elapsed().as_secs_f64()
         );
     } else {
         println!(
-            "[diff/curl] All {} Profile-0 curl Core-IR JSON files up-to-date.",
+            "[diff/cli:{proj_name}] All {} Core-IR JSON files up-to-date.",
             jobs.len()
         );
     }
 
-    let manifest = out_dir.join("manifest_curl.txt");
+    let manifest = out_dir.join(format!("manifest_{proj_name}.txt"));
     let mut mtxt = String::new();
     for j in jobs {
         mtxt.push_str(&j.out_json.to_string_lossy());
@@ -1475,7 +1573,7 @@ fn has_unexpanded_macro(s: &str) -> bool {
     false
 }
 
-struct CurlCliCase {
+struct CliDiffCase {
     name: String,
     argv: Vec<String>,
     expected_exit: i32,
@@ -1488,11 +1586,12 @@ struct CurlCliCase {
     stdin_hex: String,
 }
 
-fn extract_upstream_cli_cases(
-    curl_bin: &Path,
+fn extract_xml_cli_cases(
+    bin_path: &Path,
+    argv0: &str,
     data_dir: &Path,
     workdir: &Path,
-) -> (Vec<CurlCliCase>, Vec<(String, String)>) {
+) -> (Vec<CliDiffCase>, Vec<(String, String)>) {
     let empty_home = workdir.join("_empty_home");
     let _ = fs::create_dir_all(&empty_home);
     let empty_home_s = empty_home.to_string_lossy().into_owned();
@@ -1638,11 +1737,11 @@ fn extract_upstream_cli_cases(
                 continue;
             }
         };
-        if argv_args.first().map(|s| s.as_str()) == Some("curl") {
+        if argv_args.first().map(|s| s.as_str()) == Some(argv0) {
             argv_args.remove(0);
         }
 
-        let mut cmd = Command::new(curl_bin);
+        let mut cmd = Command::new(bin_path);
         cmd.args(&argv_args).current_dir(&logdir).env_clear();
         for (k, v) in &env_map {
             cmd.env(k, v);
@@ -1662,9 +1761,9 @@ fn extract_upstream_cli_cases(
         let upstream_exit = extract_tag(&txt, "errorcode")
             .and_then(|(_, b)| b.trim().parse::<i32>().ok())
             .unwrap_or(0);
-        let mut full_argv = vec!["curl".to_string()];
+        let mut full_argv = vec![argv0.to_string()];
         full_argv.extend(argv_args);
-        cases.push(CurlCliCase {
+        cases.push(CliDiffCase {
             name: base.to_string(),
             argv: full_argv,
             expected_exit: run_res.exit_code.unwrap_or(-1),
@@ -1680,7 +1779,7 @@ fn extract_upstream_cli_cases(
     (cases, skipped)
 }
 
-fn serialize_curl_cases(cases: &[CurlCliCase]) -> String {
+fn serialize_cli_cases(cases: &[CliDiffCase]) -> String {
     let mut out = String::from("[");
     for (i, c) in cases.iter().enumerate() {
         if i > 0 {
@@ -1716,46 +1815,59 @@ fn serialize_curl_cases(cases: &[CurlCliCase]) -> String {
     out
 }
 
-fn run_curl_suite(
+fn run_cli_project_suite(
     root: &Path,
+    cfg: &CliDiffConfig,
     oss_proof: &Path,
     cproof: &Path,
     require_present: bool,
 ) -> Result<bool, String> {
-    let curl_src = root.join("build/upstream/curl");
-    let curl_bld = root.join("build/curl-profile0");
-    let curl_bin = curl_bld.join("src/curl");
-    let data_dir = curl_src.join("tests/data");
-    let out_dir = root.join("build/curl-profile0-ir");
+    let src_dir = root.join(&cfg.src_dir);
+    let build_dir = root.join(&cfg.build_dir);
+    let bin_path = root.join(&cfg.binary);
+    let data_dir = root.join(&cfg.data_dir);
+    let out_dir = root.join(&cfg.ir_dir);
 
-    if !curl_bin.is_file() || !data_dir.is_dir() {
-        let msg = "[diff/curl] Note: build/curl-profile0 not found (see docs/CURL_PROFILE0.md to enable 235-TU curl CLI diff tests).";
+    if !bin_path.is_file() || !data_dir.is_dir() {
+        let msg = format!(
+            "[diff/cli:{}] Note: {} not found ({}).",
+            cfg.name,
+            cfg.build_dir.display(),
+            cfg.setup_hint
+        );
         if require_present {
-            return Err(msg.to_string());
+            return Err(msg);
         }
         println!("{msg}");
         return Ok(true);
     }
 
-    let jobs = collect_profile0_tus(&curl_src, &curl_bld, &out_dir);
-    let manifest = translate_profile0(&jobs, oss_proof, &out_dir)?;
+    let jobs = collect_cmake_tus(
+        &src_dir,
+        &build_dir,
+        &cfg.cmake_targets,
+        &cfg.extra_cflags,
+        &out_dir,
+    );
+    let manifest = translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)?;
 
-    let workdir = TempDir::new("curl_cli_diff_")?;
-    let (cases, skipped) = extract_upstream_cli_cases(&curl_bin, &data_dir, &workdir.path);
+    let workdir = TempDir::new(&format!("{}_cli_diff_", cfg.name))?;
+    let (cases, skipped) = extract_xml_cli_cases(&bin_path, &cfg.argv0, &data_dir, &workdir.path);
     let upstream_match = cases
         .iter()
         .filter(|c| c.expected_exit == c.upstream_exit)
         .count();
     println!(
-        "[diff/curl] Extracted {} direct no-server upstream curl CLI cases ({upstream_match} matching <errorcode>, {} Profile-0 feature checks, {} skipped).",
+        "[diff/cli:{}] Extracted {} direct no-server CLI cases ({upstream_match} matching <errorcode>, {} profile checks, {} skipped).",
+        cfg.name,
         cases.len(),
         cases.len() - upstream_match,
         skipped.len()
     );
 
-    let cases_json = out_dir.join("cases_upstream_cli.json");
-    fs::write(&cases_json, serialize_curl_cases(&cases))
-        .map_err(|e| format!("write cases_upstream_cli.json failed: {e}"))?;
+    let cases_json = out_dir.join(format!("cases_{}_cli.json", cfg.name));
+    fs::write(&cases_json, serialize_cli_cases(&cases))
+        .map_err(|e| format!("write cases JSON failed: {e}"))?;
 
     let t0 = Instant::now();
     let status = Command::new(cproof)
@@ -1765,7 +1877,8 @@ fn run_curl_suite(
         .status()
         .map_err(|e| format!("failed to run cproof run-cli: {e}"))?;
     println!(
-        "[diff/curl] Lean Semantics.CliExec completed in {:.2}s (rc={}).",
+        "[diff/cli:{}] Lean Semantics.CliExec completed in {:.2}s (rc={}).",
+        cfg.name,
         t0.elapsed().as_secs_f64(),
         status.code().unwrap_or(1)
     );
@@ -1807,12 +1920,35 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
             }
         }
     }
-    if matches!(args.only, OnlyMode::All | OnlyMode::Curl) {
-        match run_curl_suite(&root, &oss_proof, &cproof, args.only == OnlyMode::Curl) {
-            Ok(passed) => ok = ok && passed,
-            Err(e) => {
-                eprintln!("[diff/curl] {e}");
-                ok = false;
+    if matches!(args.only, OnlyMode::All | OnlyMode::Cli) {
+        let cfg_paths = if !args.cli_cfgs.is_empty() {
+            args.cli_cfgs.clone()
+        } else {
+            discover_cli_configs(&root)
+        };
+        let require_present = args.only == OnlyMode::Cli || !args.cli_cfgs.is_empty();
+        if cfg_paths.is_empty() && require_present {
+            eprintln!("[diff/cli] No CLI project configs found (expected projects/*/cli-diff.cfg or --cli <cfg>).");
+            ok = false;
+        }
+        for cfg_path in &cfg_paths {
+            let full_path = if cfg_path.is_absolute() {
+                cfg_path.clone()
+            } else {
+                root.join(cfg_path)
+            };
+            match CliDiffConfig::load(&full_path) {
+                Ok(cfg) => match run_cli_project_suite(&root, &cfg, &oss_proof, &cproof, require_present) {
+                    Ok(passed) => ok = ok && passed,
+                    Err(e) => {
+                        eprintln!("[diff/cli:{}] {e}", cfg.name);
+                        ok = false;
+                    }
+                },
+                Err(e) => {
+                    eprintln!("[diff/cli] {e}");
+                    ok = false;
+                }
             }
         }
     }
@@ -1850,11 +1986,11 @@ mod tests {
 
     #[test]
     fn test_extract_tags_and_sanitizer() {
-        let xml = r#"<client><command option="no-output">curl -V</command><file name="a.txt">hello</file></client>"#;
+        let xml = r#"<client><command option="no-output">app -V</command><file name="a.txt">hello</file></client>"#;
         let (_, cli) = extract_tag(xml, "client").unwrap();
         let (attrs, body) = extract_tag(cli, "command").unwrap();
         assert_eq!(attr_value(attrs, "option"), Some("no-output"));
-        assert_eq!(body, "curl -V");
+        assert_eq!(body, "app -V");
         let files = extract_all_tags(cli, "file");
         assert_eq!(files.len(), 1);
         assert_eq!(attr_value(files[0].0, "name"), Some("a.txt"));
@@ -1866,7 +2002,29 @@ mod tests {
     fn test_unsupported_ext_and_unexpanded_macro() {
         assert!(has_unsupported_c_ext("int main(){ struct {} x; }"));
         assert!(!has_unsupported_c_ext("int main(){ struct foo { int a; } x; }"));
-        assert!(has_unexpanded_macro("curl %UNKNOWN_MACRO/foo"));
-        assert!(!has_unexpanded_macro("curl http://example.com/%20%2F"));
+        assert!(has_unexpanded_macro("app %UNKNOWN_MACRO/foo"));
+        assert!(!has_unexpanded_macro("app http://example.com/%20%2F"));
+    }
+
+    #[test]
+    fn test_cli_diff_config_parse() {
+        let raw = "\
+# sample config
+name = myapp
+src_dir = build/upstream/myapp
+build_dir = build/myapp-build
+binary = build/myapp-build/myapp
+data_dir = build/upstream/myapp/tests/data
+ir_dir = build/myapp-ir
+argv0 = myapp
+cmake_targets = lib/CMakeFiles/lib.dir, src/CMakeFiles/app.dir
+extra_cflags = -DFOO=1 -DBAR
+setup_hint = see docs
+";
+        let cfg = CliDiffConfig::parse(raw).unwrap();
+        assert_eq!(cfg.name, "myapp");
+        assert_eq!(cfg.cmake_targets, vec!["lib/CMakeFiles/lib.dir", "src/CMakeFiles/app.dir"]);
+        assert_eq!(cfg.extra_cflags, vec!["-DFOO=1", "-DBAR"]);
+        assert!(CliDiffConfig::parse("name = incomplete\n").is_err());
     }
 }

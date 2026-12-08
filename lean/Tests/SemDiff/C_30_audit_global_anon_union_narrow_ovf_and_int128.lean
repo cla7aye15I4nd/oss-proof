@@ -169,6 +169,5 @@ def tu : Core.TranslationUnit where
                                                         (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))))))))))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_30_audit_global_anon_union_narrow_ovf_and_int128

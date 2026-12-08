@@ -1204,6 +1204,76 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
                       simpa [hrdst3] using hrc
           · intro k3 rv av h3 m3 os3 hk3 hdep3 hstat3 hto3 hR3 hcf3 hholds3
             exact hretC k3 rv av h3 m3 os3 (by omega) hdep3 hstat3 hto3 hR3 hcf3 hholds3
+  wp_while_if_break := by
+    intro prog fn exitCond body Inv Q R env hinv h hI n
+    induction n using Nat.strongRecOn generalizing env h with
+    | ind n ih =>
+      intro F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag hcf hholds hnorm hretC
+      let fullBody := Stmt.ifElse exitCond Stmt.breakStmt body
+      have h1ev : Eval.evalExpr pol prog fr.locals fr.addrLocals globals m (.intLit .i32 1) = some (.int .i32 1) := by
+        simp [Eval.evalExpr, Eval.ofIntExact, IntKind.signed, IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits]
+      have h1tr : Eval.isTruthy (.int .i32 1) = some true := by decide
+      refine safeRetN_step ⟨_, Step.while_true h1ev h1tr⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+      intro k1 hk1 s1 hstep1
+      cases hstep1 with
+      | while_false hse hsf => rw [h1ev] at hse; cases hse; rw [h1tr] at hsf; cases hsf
+      | while_ub hbad => simp only [Option.bind, h1ev, h1tr] at hbad; cases hbad
+      | while_true _ _ =>
+        obtain ⟨v, b, he, ht, hbr⟩ := hinv env h hI
+        obtain ⟨sv, hse, hto⟩ := pureEval_sound (pol := pol) (prog := prog) (addrLocals := fr.addrLocals)
+          (globals := globals) (m := m) hag he
+        have hst := isTruthy_sound hto ht
+        have hprogEx : ∃ s', Step prog pol ext (.running fullBody
+            ({ fr with rest := .loop (.intLit .i32 1) fullBody :: fr.rest } :: rest) globals m os) s' := by
+          cases b
+          · exact ⟨_, Step.if_false hse hst⟩
+          · exact ⟨_, Step.if_true hse hst⟩
+        refine safeRetN_step hprogEx Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        intro k2 hk2 s2 hstep2
+        cases hstep2 with
+        | if_ub hbad => rw [hse] at hbad; simp [Option.bind, hst] at hbad
+        | if_true hse2 hst2 =>
+          rw [hse] at hse2; cases hse2; rw [hst] at hst2; cases hst2
+          simp only [↓reduceIte] at hbr
+          refine safeRetN_step ⟨_, Step.break_ok (hu := rfl)⟩
+            Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+          intro k3 hk3 s3 hstep3
+          cases hstep3 with
+          | break_ub hu => simp [Eval.unwindBreak] at hu
+          | break_ok hu =>
+            simp only [Eval.unwindBreak, Option.some.injEq, Prod.mk.injEq] at hu
+            rcases hu with ⟨rfl, rfl, rfl, rfl, rfl⟩
+            have hfreeNil : m.freeStack [] = m := by cases m; simp [Mem.freeStack]
+            rw [hfreeNil]
+            have hstkNil : fr.stackBlks.filter (fun b => !([].contains b)) = [] := by
+              rw [hstk]; rfl
+            exact hnorm k3 _ env h m os (by omega) hfn hret hlt hstkNil rfl rfl hdep hstat hag hbr hcf hholds
+        | if_false hse2 hsf2 =>
+          rw [hse] at hse2; cases hse2; rw [hst] at hsf2; cases hsf2
+          simp only [Bool.false_eq_true, ↓reduceIte] at hbr
+          apply hbr k2 F Phi { fr with rest := .loop (.intLit .i32 1) fullBody :: fr.rest } rest globals m os
+            hfn hret hlt hstk hdep hstat hag hcf hholds
+          · intro k3 fr3 env3 h3 m3 os3 hk3 hfn3 hret3 hlt3 hstk3 hrdst3 hrest3 hdep3 hstat3 hag3 hI3 hcf3 hholds3
+            refine safeRetN_step ⟨_, Step.skip_loop hrest3⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+            intro k4 hk4 s4 hstep4
+            cases hstep4 with
+            | skip_stmt hfr => rw [hrest3] at hfr; cases hfr
+            | skip_switchBreak hfr => rw [hrest3] at hfr; cases hfr
+            | skip_exitScope hfr => rw [hrest3] at hfr; cases hfr
+            | skip_return_top hfr => rw [hrest3] at hfr; cases hfr
+            | skip_return_nested hfr => rw [hrest3] at hfr; cases hfr
+            | skip_ub hfr => rw [hrest3] at hfr; cases hfr
+            | skip_loop hfr =>
+              rw [hrest3] at hfr; cases hfr
+              exact ih k4 (by omega) env3 h3 hI3 F Phi { fr3 with rest := fr.rest } rest globals m3 os3
+                hfn3 hret3 hlt3 hstk3 hdep3 hstat3 hag3 hcf3 hholds3
+                (fun j fr4 e4 h4 m4 os4 hj hfn4 hret4 hlt4 hstk4 hrdst4 =>
+                  hnorm j fr4 e4 h4 m4 os4 (by omega) hfn4 hret4 hlt4 hstk4 (hrdst4.trans hrdst3))
+                (fun j rv av h4 m4 os4 hj hdep4 hstat4 hto4 hR4 hcf4 hholds4 => by
+                  have hrc := hretC j rv av h4 m4 os4 (by omega) hdep4 hstat4 hto4 hR4 hcf4 hholds4
+                  simpa [hrdst3] using hrc)
+          · intro k3 rv av h3 m3 os3 hk3 hdep3 hstat3 hto3 hR3 hcf3 hholds3
+            exact hretC k3 rv av h3 m3 os3 (by omega) hdep3 hstat3 hto3 hR3 hcf3 hholds3
   wp_setLocal_strLit := by
     intro prog fn name bs Q R env hbs hcast h hpre n F Phi fr rest globals m os
       hfn hret hlt hstk hdep hstat hag hcf hholds hnorm _
@@ -2089,11 +2159,12 @@ def c99Logic (pol : SemPolicy) (ext : ExtHandler) : CProgramLogic where
       · intro _ rv av _ m' _ _ _ _ hto ⟨_, _, _, _, _, hpost⟩ _ _
         exact c99SpecPred_to_post hmapArgs hto c.post _ hpost
 
-/-- Adequacy Theorem: any project whose DSL contracts are verified strictly against
+/-- Adequacy Theorem: any project whose public contracts are verified strictly against
 the opaque `Logic.Interface` satisfies concrete `Spec.ContractSafety`. -/
-theorem adequacy (tus : List TranslationUnit) (pol : SemPolicy) (ext : ExtHandler)
-    (h : AllContractsHold (c99Logic pol ext) tus) :
-    ContractSafety tus pol ext := by
+theorem adequacy (tus : List TranslationUnit) (contracts : List FnContract)
+    (pol : SemPolicy) (ext : ExtHandler)
+    (h : AllContractsHold (c99Logic pol ext) tus contracts) :
+    ContractSafety tus contracts pol ext := by
   intro globals c hc
   have hcHold := h c hc
   dsimp only [c99Logic] at hcHold

@@ -84,6 +84,5 @@ def tu : Core.TranslationUnit where
                             (Core.Stmt.returnStmt (some (Core.Expr.var "r" (Core.CTy.int Core.IntKind.i32))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_13_fnptr_eq_null_indirect_call

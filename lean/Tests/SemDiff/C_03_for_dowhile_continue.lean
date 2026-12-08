@@ -76,6 +76,5 @@ def tu : Core.TranslationUnit where
                 (Core.Stmt.returnStmt (some (Core.Expr.var "sum" (Core.CTy.int Core.IntKind.i32))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_03_for_dowhile_continue

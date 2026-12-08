@@ -3,7 +3,7 @@ version = "0.1.0"
 srcDir = "lean"
 defaultTargets = ["Core", "Semantics", "Spec", "Logic", "Tests", "Tool", "cproof"]
 testDriver = "cproof"
-testDriverArgs = ["check"]
+testDriverArgs = ["check", "--projects", "DemoCli,Curl"]
 moreLeanArgs = ["-M", "3072", "-j", "2"]
 
 [leanOptions]
@@ -43,9 +43,3 @@ root = "Tool.Main"
 [pins]
 clang-target = "x86_64-unknown-linux-gnu"
 clang-standard = "gnu17"
-
-[upstream.curl]
-url = "https://github.com/curl/curl.git"
-commit = "a5b460f3b7256f208ecdaa696fe5376b6e1f3de6"
-profile = "http1-static-cli"
-files = []

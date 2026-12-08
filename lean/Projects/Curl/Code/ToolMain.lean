@@ -1,109 +1,142 @@
 import Core
 
 /-!
-# `curl` Profile 0 Translation Unit: `src/tool_main.c` (`Curl.Code.ToolMain`)
-
-Faithful Core-IR translation of upstream `curl` commit `a5b460f3b7256f208ecdaa696fe5376b6e1f3de6`
-(`src/tool_main.c`) written in the unified `Core.DSL`:
-- Compile-time `_Static_assert` checks pin every preprocessor/enum constant.
-- Only `main(int argc, char **argv)` carries a public DSL contract:
-    `requires argc >= 0 && posix_argv(argc, argv); ensures true;`
-
-Enforced by `check-arch`: NEVER imports `Semantics`, `Logic`, or `Spec`.
+# Auto-translated Core-IR unit: `tool_main.c` (`Curl.Code.ToolMain`)
+Generated mechanically by `oss-proof c2lean --core`.
+Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
 -/
 
 namespace Curl.Code.ToolMain
 
-open Core Core.DSL
+open Core
 
-c_tu tu "tool_main.c"
-  include "\"tool_setup.h\""
-  include "<signal.h>"
-  include "<fcntl.h>"
-  include "\"tool_cfgable.h\""
-  include "\"tool_doswin.h\""
-  include "\"tool_msgs.h\""
-  include "\"tool_operate.h\""
-  include "\"tool_vms.h\""
-  include "\"tool_main.h\""
-  include "\"tool_stderr.h\""
-  const_assert "STDIN_FILENO" == 0
-  const_assert "STDOUT_FILENO" == 1
-  const_assert "STDERR_FILENO" == 2
-  const_assert "F_GETFD" == 1
-  const_assert "O_RDONLY" == 0
-  const_assert "O_WRONLY" == 1
-  const_assert "SIGPIPE" == 13
-  const_assert "CURLE_OK" == 0
-  const_assert "CURLE_FAILED_INIT" == 2
-  extern void tool_init_stderr();
-  extern_va int fcntl(int, int);
-  extern_va int «open»(const char *, int);
-  extern_va void errorf(const char *);
-  extern void (*)(int) signal(int, void (*)(int));
-  extern int globalconf_init();
-  extern int operate(int, char **);
-  extern void globalconf_free();
-{
-  c_fn static int main_checkfds() {
-    const char *devnull = "/dev/null";
-    int fd;
-    int t0;
-    int t1;
-    int t2;
-    while (1) {
-      t0 = fcntl(0, 1);
-      if (!(t0 == -1)) {
-        break;
-      }
-      fd = «open»(devnull, 0);
-      if (fd < 0) {
-        return 1;
-      }
+def tu : Core.TranslationUnit where
+  tuId := "tool_main.c"
+  cFile := "tool_main.c"
+  includes := ["\"tool_setup.h\"", "<signal.h>", "<fcntl.h>", "\"tool_cfgable.h\"", "\"tool_doswin.h\"", "\"tool_msgs.h\"", "\"tool_operate.h\"", "\"tool_vms.h\"", "\"tool_main.h\"", "\"tool_stderr.h\""]
+  tags := []
+  globals := []
+  extProtos := [
+    { sym := ⟨none, "errorf"⟩, retTy := Core.CTy.void, params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := true },
+    { sym := ⟨none, "fcntl"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32)], variadic := true },
+    { sym := ⟨none, "globalconf_free"⟩, retTy := Core.CTy.void, params := [], variadic := false },
+    { sym := ⟨none, "globalconf_init"⟩, retTy := (Core.CTy.int Core.IntKind.u32), params := [], variadic := false },
+    { sym := ⟨none, "open"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.int Core.IntKind.i32)], variadic := true },
+    { sym := ⟨none, "operate"⟩, retTy := (Core.CTy.int Core.IntKind.u32), params := [(Core.CTy.int Core.IntKind.i32), (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)))], variadic := false },
+    { sym := ⟨none, "signal"⟩, retTy := (Core.CTy.fnPtr Core.CTy.void [(Core.CTy.int Core.IntKind.i32)] false), params := [(Core.CTy.int Core.IntKind.i32), (Core.CTy.fnPtr Core.CTy.void [(Core.CTy.int Core.IntKind.i32)] false)], variadic := false },
+    { sym := ⟨none, "tool_init_stderr"⟩, retTy := Core.CTy.void, params := [], variadic := false }
+  ]
+  constAsserts := [("CURLE_FAILED_INIT", (2 : Int)), ("CURLE_OK", (0 : Int))]
+  fns := [
+    {
+      sym := ⟨some "tool_main.c", "main_checkfds"⟩
+      retTy := (Core.CTy.int Core.IntKind.i32)
+      params := []
+      variadic := false
+      locals := [{ name := "devnull", ty := (Core.CTy.const_ (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), isAddressTaken := false }, { name := "fd", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t4", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t5", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t6", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t7", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t8", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }]
+      body := (Core.Stmt.seq
+          (Core.Stmt.setLocal "devnull" (Core.Expr.strLit [(47 : UInt8), (100 : UInt8), (101 : UInt8), (118 : UInt8), (47 : UInt8), (110 : UInt8), (117 : UInt8), (108 : UInt8), (108 : UInt8)]))
+          (Core.Stmt.seq
+            (Core.Stmt.whileLoop (Core.Expr.intLit Core.IntKind.i32 (1 : Int))
+              (Core.Stmt.seq
+                (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "fcntl"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32)] true) [(Core.Expr.intLit Core.IntKind.i32 (0 : Int)), (Core.Expr.intLit Core.IntKind.i32 (1 : Int))])
+                (Core.Stmt.seq
+                  (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.binary Core.BinOp.eq (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.unary Core.UnOp.neg (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
+                    Core.Stmt.breakStmt
+                    Core.Stmt.skip)
+                  (Core.Stmt.seq
+                    (Core.Stmt.seq
+                      (Core.Stmt.call (some "__t1") (Core.Expr.addrOfFn ⟨none, "open"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.int Core.IntKind.i32)] true) [(Core.Expr.var "devnull" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.intLit Core.IntKind.i32 (0 : Int))])
+                      (Core.Stmt.seq
+                        (Core.Stmt.setLocal "fd" (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i32)))
+                        (Core.Stmt.setLocal "__t2" (Core.Expr.var "fd" (Core.CTy.int Core.IntKind.i32)))))
+                    (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.lt (Core.Expr.var "fd" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
+                      (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (1 : Int))))
+                      Core.Stmt.skip)))))
+            (Core.Stmt.seq
+              (Core.Stmt.whileLoop (Core.Expr.intLit Core.IntKind.i32 (1 : Int))
+                (Core.Stmt.seq
+                  (Core.Stmt.call (some "__t3") (Core.Expr.addrOfFn ⟨none, "fcntl"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32)] true) [(Core.Expr.intLit Core.IntKind.i32 (1 : Int)), (Core.Expr.intLit Core.IntKind.i32 (1 : Int))])
+                  (Core.Stmt.seq
+                    (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.binary Core.BinOp.eq (Core.Expr.var "__t3" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.unary Core.UnOp.neg (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
+                      Core.Stmt.breakStmt
+                      Core.Stmt.skip)
+                    (Core.Stmt.seq
+                      (Core.Stmt.seq
+                        (Core.Stmt.call (some "__t4") (Core.Expr.addrOfFn ⟨none, "open"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.int Core.IntKind.i32)] true) [(Core.Expr.var "devnull" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.intLit Core.IntKind.i32 (1 : Int))])
+                        (Core.Stmt.seq
+                          (Core.Stmt.setLocal "fd" (Core.Expr.var "__t4" (Core.CTy.int Core.IntKind.i32)))
+                          (Core.Stmt.setLocal "__t5" (Core.Expr.var "fd" (Core.CTy.int Core.IntKind.i32)))))
+                      (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.lt (Core.Expr.var "fd" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
+                        (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (1 : Int))))
+                        Core.Stmt.skip)))))
+              (Core.Stmt.seq
+                (Core.Stmt.whileLoop (Core.Expr.intLit Core.IntKind.i32 (1 : Int))
+                  (Core.Stmt.seq
+                    (Core.Stmt.call (some "__t6") (Core.Expr.addrOfFn ⟨none, "fcntl"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.int Core.IntKind.i32)] true) [(Core.Expr.intLit Core.IntKind.i32 (2 : Int)), (Core.Expr.intLit Core.IntKind.i32 (1 : Int))])
+                    (Core.Stmt.seq
+                      (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.binary Core.BinOp.eq (Core.Expr.var "__t6" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.unary Core.UnOp.neg (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
+                        Core.Stmt.breakStmt
+                        Core.Stmt.skip)
+                      (Core.Stmt.seq
+                        (Core.Stmt.seq
+                          (Core.Stmt.call (some "__t7") (Core.Expr.addrOfFn ⟨none, "open"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.int Core.IntKind.i32)] true) [(Core.Expr.var "devnull" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.intLit Core.IntKind.i32 (1 : Int))])
+                          (Core.Stmt.seq
+                            (Core.Stmt.setLocal "fd" (Core.Expr.var "__t7" (Core.CTy.int Core.IntKind.i32)))
+                            (Core.Stmt.setLocal "__t8" (Core.Expr.var "fd" (Core.CTy.int Core.IntKind.i32)))))
+                        (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.lt (Core.Expr.var "fd" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
+                          (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (1 : Int))))
+                          Core.Stmt.skip)))))
+                (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))))))
+    },
+    {
+      sym := ⟨none, "main"⟩
+      retTy := (Core.CTy.int Core.IntKind.i32)
+      params := [("argc", (Core.CTy.int Core.IntKind.i32)), ("argv", (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8))))]
+      variadic := false
+      locals := [{ name := "result", ty := (Core.CTy.int Core.IntKind.u32), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.fnPtr Core.CTy.void [(Core.CTy.int Core.IntKind.i32)] false), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.u32), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.u32), isAddressTaken := false }, { name := "__t4", ty := (Core.CTy.int Core.IntKind.u32), isAddressTaken := false }, { name := "__t5", ty := (Core.CTy.int Core.IntKind.u32), isAddressTaken := false }]
+      body := (Core.Stmt.seq
+          (Core.Stmt.setLocal "result" (Core.Expr.cast (Core.CTy.int Core.IntKind.u32) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
+          (Core.Stmt.seq
+            (Core.Stmt.whileLoop (Core.Expr.intLit Core.IntKind.i32 (1 : Int))
+              (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
+                Core.Stmt.breakStmt
+                Core.Stmt.skip))
+            (Core.Stmt.seq
+              (Core.Stmt.call none (Core.Expr.addrOfFn ⟨none, "tool_init_stderr"⟩ Core.CTy.void [] false) [])
+              (Core.Stmt.seq
+                (Core.Stmt.seq
+                  (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨some "tool_main.c", "main_checkfds"⟩ (Core.CTy.int Core.IntKind.i32) [] false) [])
+                  (Core.Stmt.ifElse (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32))
+                    (Core.Stmt.seq
+                      (Core.Stmt.call none (Core.Expr.addrOfFn ⟨none, "errorf"⟩ Core.CTy.void [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))] true) [(Core.Expr.strLit [(111 : UInt8), (117 : UInt8), (116 : UInt8), (32 : UInt8), (111 : UInt8), (102 : UInt8), (32 : UInt8), (102 : UInt8), (105 : UInt8), (108 : UInt8), (101 : UInt8), (32 : UInt8), (100 : UInt8), (101 : UInt8), (115 : UInt8), (99 : UInt8), (114 : UInt8), (105 : UInt8), (112 : UInt8), (116 : UInt8), (111 : UInt8), (114 : UInt8), (115 : UInt8)])])
+                      (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (2 : Int)))))
+                    Core.Stmt.skip))
+                (Core.Stmt.seq
+                  (Core.Stmt.call (some "__t1") (Core.Expr.addrOfFn ⟨none, "signal"⟩ (Core.CTy.fnPtr Core.CTy.void [(Core.CTy.int Core.IntKind.i32)] false) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.fnPtr Core.CTy.void [(Core.CTy.int Core.IntKind.i32)] false)] false) [(Core.Expr.intLit Core.IntKind.i32 (13 : Int)), (Core.Expr.cast (Core.CTy.fnPtr Core.CTy.void [(Core.CTy.int Core.IntKind.i32)] false) (Core.Expr.intLit Core.IntKind.i32 (1 : Int)))])
+                  (Core.Stmt.seq
+                    (Core.Stmt.whileLoop (Core.Expr.intLit Core.IntKind.i32 (1 : Int))
+                      (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
+                        Core.Stmt.breakStmt
+                        Core.Stmt.skip))
+                    (Core.Stmt.seq
+                      (Core.Stmt.seq
+                        (Core.Stmt.call (some "__t2") (Core.Expr.addrOfFn ⟨none, "globalconf_init"⟩ (Core.CTy.int Core.IntKind.u32) [] false) [])
+                        (Core.Stmt.seq
+                          (Core.Stmt.setLocal "result" (Core.Expr.var "__t2" (Core.CTy.int Core.IntKind.u32)))
+                          (Core.Stmt.setLocal "__t3" (Core.Expr.var "result" (Core.CTy.int Core.IntKind.u32)))))
+                      (Core.Stmt.seq
+                        (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "result" (Core.CTy.int Core.IntKind.u32)) (Core.CTy.int Core.IntKind.i32))
+                          (Core.Stmt.seq
+                            (Core.Stmt.seq
+                              (Core.Stmt.call (some "__t4") (Core.Expr.addrOfFn ⟨none, "operate"⟩ (Core.CTy.int Core.IntKind.u32) [(Core.CTy.int Core.IntKind.i32), (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)))] false) [(Core.Expr.var "argc" (Core.CTy.int Core.IntKind.i32)), (Core.Expr.var "argv" (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8))))])
+                              (Core.Stmt.seq
+                                (Core.Stmt.setLocal "result" (Core.Expr.var "__t4" (Core.CTy.int Core.IntKind.u32)))
+                                (Core.Stmt.setLocal "__t5" (Core.Expr.var "result" (Core.CTy.int Core.IntKind.u32)))))
+                            (Core.Stmt.call none (Core.Expr.addrOfFn ⟨none, "globalconf_free"⟩ Core.CTy.void [] false) []))
+                          Core.Stmt.skip)
+                        (Core.Stmt.returnStmt (some (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "result" (Core.CTy.int Core.IntKind.u32)))))))))))))
     }
-    while (1) {
-      t1 = fcntl(1, 1);
-      if (!(t1 == -1)) {
-        break;
-      }
-      fd = «open»(devnull, 1);
-      if (fd < 0) {
-        return 1;
-      }
-    }
-    while (1) {
-      t2 = fcntl(2, 1);
-      if (!(t2 == -1)) {
-        break;
-      }
-      fd = «open»(devnull, 1);
-      if (fd < 0) {
-        return 1;
-      }
-    }
-    return 0;
-  }
-
-  c_fn int main(int argc, char **argv)
-    requires argc >= 0 && posix_argv(argc, argv);
-    ensures  true;
-  {
-    int result = 0;
-    int t0;
-    tool_init_stderr();
-    t0 = main_checkfds();
-    if (t0) {
-      errorf("out of file descriptors");
-      return 2;
-    }
-    signal(13, (void (*)(int)) 1);
-    result = globalconf_init();
-    if (!result) {
-      result = operate(argc, argv);
-      globalconf_free();
-    }
-    return result;
-  }
-}
+  ]
 
 end Curl.Code.ToolMain

@@ -119,6 +119,5 @@ def tu : Core.TranslationUnit where
                                             (Core.Stmt.returnStmt (some (Core.Expr.var "s" (Core.CTy.int Core.IntKind.i32))))))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_12_openssl_curl_builtins

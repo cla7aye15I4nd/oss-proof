@@ -469,6 +469,5 @@ def tu : Core.TranslationUnit where
                                     (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))))))))))))))))
     }
   ]
-  contracts := []
 
 end Tests.SemDiff.C_28_curl_cli_tool1720_dirhie_and_url_parse
