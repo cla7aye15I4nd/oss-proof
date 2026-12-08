@@ -134,7 +134,7 @@ fn test_parse_flags_make() {
     let tmp = std::env::temp_dir().join(format!("c2lean_flags_make_{}.make", std::process::id()));
     std::fs::write(
         &tmp,
-        "C_DEFINES = -DHAVE_CONFIG_H -DCURL_STATICLIB\n\
+        "C_DEFINES = -DHAVE_CONFIG_H -DAPP_STATICLIB\n\
          C_INCLUDES = -I/tmp/inc\n\
          C_FLAGS = -O2 -std=gnu99 -Wall -fPIC -m64\n",
     )
@@ -145,7 +145,7 @@ fn test_parse_flags_make() {
         flags,
         vec![
             "-DHAVE_CONFIG_H",
-            "-DCURL_STATICLIB",
+            "-DAPP_STATICLIB",
             "-I/tmp/inc",
             "-O2",
             "-std=gnu99",

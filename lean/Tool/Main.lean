@@ -523,19 +523,6 @@ private def runCheckTcbIsolated (project : String) : IO UInt32 := do
   }
   child.wait
 
-/-- Unified verification gate (`lake test` / `lake exe cproof check [Project...]`).
-Runs Rust unit tests, opaque-barrier audit, operational UB Litmus suite, Lean-vs-Clang
-diff-test, `CliExec`/`Exec` parity check, and per-project isolated TCB + axiom audit. -/
-private def runCheck (projects : List String) : IO UInt32 := do
-  if (← runRustTests) != 0 then return 1
-  if (← runCheckArch projects) != 0 then return 1
-  if (← runTestSem) != 0 then return 1
-  if (← runDiffTest) != 0 then return 1
-  if (← runCheckCliParity) != 0 then return 1
-  for proj in projects do
-    if (← runCheckTcbIsolated proj) != 0 then return 1
-  return 0
-
 /-- Build `oss-proof` (release) and run unified external differential tests (`lake test -- diff`). -/
 private def runExternalDiff (extraArgs : List String) : IO UInt32 := do
   let cargo ← findCargoCmd
@@ -549,6 +536,23 @@ private def runExternalDiff (extraArgs : List String) : IO UInt32 := do
     args := (#["diff"] ++ extraArgs.toArray)
   }
   return ← d.wait
+
+/-- Unified verification gate (`lake test` / `lake exe cproof check [Project...]`).
+Runs Rust unit tests (`-D warnings`), opaque-barrier audit, operational UB Litmus suite,
+4 checked-in Lean-vs-Clang + JSON roundtrip fixtures, all 52 `tests/sem-diff/*.c` tests
+under BOTH `Semantics.Exec` and `Semantics.CliExec` via `oss-proof diff`, and per-project
+isolated TCB + axiom audit. -/
+private def runCheck (projects : List String) : IO UInt32 := do
+  if (← runRustTests) != 0 then return 1
+  if (← runCheckArch projects) != 0 then return 1
+  if (← runTestSem) != 0 then return 1
+  if (← runDiffTest) != 0 then return 1
+  if (← runCheckCliParity) != 0 then return 1
+  if (← runExternalDiff ["--only", "corpus", "--suites", "local", "--mode", "both", "--strict"]) != 0 then
+    return 1
+  for proj in projects do
+    if (← runCheckTcbIsolated proj) != 0 then return 1
+  return 0
 
 end Tool
 

@@ -4,8 +4,17 @@
 //! (default / `--core`) or compact JSON (`--core-json`).
 
 mod clang_ast;
+mod ctype;
 pub mod emit_core;
+mod emit_json;
+mod emit_lean;
+mod ir;
 pub(crate) mod json;
+mod layout;
+mod lower_expr;
+mod lower_init;
+mod lower_stmt;
+mod lower_tu;
 
 #[cfg(test)]
 mod tests;

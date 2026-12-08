@@ -1018,8 +1018,11 @@ fn run_corpus_suite(
     let mut fail_missed_ub: Vec<(String, String)> = Vec::new();
     let mut fail_false_ub: Vec<(String, String)> = Vec::new();
     let mut fail_load_err: Vec<(String, String)> = Vec::new();
+    let mut fail_parity: Vec<(String, String)> = Vec::new();
+    let mut parity_checked = 0usize;
 
     let use_cli = args.mode == "cli" || args.mode == "both";
+    let check_parity = args.mode == "both";
     for p in &prepped {
         let Some(lr) = lean_map.get(&p.name) else {
             fail_load_err.push((p.name.clone(), "missing result".into()));
@@ -1060,6 +1063,25 @@ fn run_corpus_suite(
         if status == "ub" && msg.contains("unmodeled") {
             skip_unmodeled += 1;
             continue;
+        }
+
+        if check_parity {
+            let ex_st = lr.get_str("execStatus").unwrap_or("");
+            let ex_code = lr.get_i64("execExit").unwrap_or(0);
+            let ex_msg = lr.get_str("execMsg").unwrap_or("");
+            let ex_unmodeled = ex_st == "ub"
+                && (ex_msg.contains("unmodeled") || ex_msg.contains("unknown external"));
+            if ex_st != "oof" && !ex_unmodeled {
+                parity_checked += 1;
+                let ok_match = ex_st == status
+                    && (status != "ok" || ex_code.rem_euclid(256) == code.rem_euclid(256));
+                if !ok_match {
+                    fail_parity.push((
+                        p.name.clone(),
+                        format!("exec={ex_st}({ex_code},{ex_msg}) vs cli={status}({code},{msg})"),
+                    ));
+                }
+            }
         }
 
         if p.clang_abort {
@@ -1106,8 +1128,16 @@ fn run_corpus_suite(
     }
 
     let total_pass = pass_val + pass_ub_both + pass_ub_strict;
+    let parity_note = if check_parity {
+        format!(
+            ", exec==cli={}/{parity_checked}",
+            parity_checked - fail_parity.len()
+        )
+    } else {
+        String::new()
+    };
     println!(
-        "[diff/corpus] OK: {total_pass} passed (val+stdout={pass_val}, ub={pass_ub_both}, strict_c11={pass_ub_strict}; skip_oof={skip_oof}, skip_unmodeled={skip_unmodeled}, false_ub={})",
+        "[diff/corpus] OK: {total_pass} passed (val+stdout={pass_val}, ub={pass_ub_both}, strict_c11={pass_ub_strict}{parity_note}; skip_oof={skip_oof}, skip_unmodeled={skip_unmodeled}, false_ub={})",
         fail_false_ub.len()
     );
     for (label, list) in [
@@ -1116,6 +1146,7 @@ fn run_corpus_suite(
         ("fail_aborted", &fail_aborted),
         ("fail_missed_ub", &fail_missed_ub),
         ("fail_load_err", &fail_load_err),
+        ("fail_parity", &fail_parity),
     ] {
         if !list.is_empty() {
             eprintln!("[diff/corpus] {label}: {}", list.len());
@@ -1129,7 +1160,8 @@ fn run_corpus_suite(
         + fail_stdout_mismatch.len()
         + fail_aborted.len()
         + fail_missed_ub.len()
-        + fail_load_err.len();
+        + fail_load_err.len()
+        + fail_parity.len();
     if args.strict {
         hard_fails += fail_false_ub.len();
     }
