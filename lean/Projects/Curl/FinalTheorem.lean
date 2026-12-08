@@ -1,4 +1,5 @@
 import Logic.Soundness
+import Libc
 import Curl.Proof
 
 /-!
@@ -33,10 +34,10 @@ theorem safety (pol : SemPolicy) (extraTUs : List TranslationUnit)
     (hExtOpen : (linkTUs extraTUs).findFn? ⟨none, "open"⟩ = none)
     (hExtSignal : (linkTUs extraTUs).findFn? ⟨none, "signal"⟩ = none)
     (hNoStderr : extraTUs.all (fun t => t.globals.all (fun g => g.sym != ⟨none, "stderr"⟩)) = true)
-    (deps : ToolMainInternalDeps (c99Logic pol OS.ExtStep) (linkTUs (Curl.Code.tus ++ extraTUs))) :
-    ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol OS.ExtStep :=
-  adequacy (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol OS.ExtStep
-    (Curl.Proof.curl_all_contracts_abstract (c99Logic pol OS.ExtStep) extraTUs
+    (deps : ToolMainInternalDeps (c99Logic pol Libc.ExtStep) (linkTUs (Curl.Code.tus ++ extraTUs))) :
+    ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol Libc.ExtStep :=
+  adequacy (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol Libc.ExtStep
+    (Curl.Proof.curl_all_contracts_abstract (c99Logic pol Libc.ExtStep) extraTUs
       hExtFcntl hExtOpen hExtSignal hNoStderr
       (extValid_fcntl_getfd pol)
       (extValid_open_cstr pol)
@@ -47,9 +48,9 @@ theorem safety (pol : SemPolicy) (extraTUs : List TranslationUnit)
 hypotheses (including `ToolMainInternalDeps`) are genuinely inhabitable and yield a concrete
 `Spec.ContractSafety` theorem on `Curl.Code.tus ++ [Curl.Proof.stubExtraTU]`. -/
 theorem safety_nonvacuous (pol : SemPolicy) :
-    ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) Curl.Code.contracts pol OS.ExtStep :=
+    ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) Curl.Code.contracts pol Libc.ExtStep :=
   safety pol [Curl.Proof.stubExtraTU] rfl rfl rfl rfl
-    (Curl.Proof.curl_stub_deps_valid (c99Logic pol OS.ExtStep))
+    (Curl.Proof.curl_stub_deps_valid (c99Logic pol Libc.ExtStep))
 
 private def zeroPtrBlk (dom : AllocDomain) (ba : UInt64) (hba : ba.toNat % 8 = 0) : Block where
   size := 8

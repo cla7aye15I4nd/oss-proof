@@ -1,7 +1,8 @@
 import Lean
-import Semantics.Exec
-import Semantics.CliExec
+import Exec.Ref
+import Exec.Cli
 import Tests.SemDiff
+import Tests.SemanticsLitmus
 import Tool.CoreJson
 
 /-!
@@ -13,9 +14,9 @@ directly against compiled `.olean` module import graphs:
 - `<Project>.Code` MUST NOT transitively import `Semantics.*`, `Logic.*`, or `Spec.*`.
 - `<Project>.Proof` MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
 - `<Project>.Math` MUST NOT transitively import `Core.*`, `Semantics.*`, `Logic.*`, or `Spec.*`.
-- `check [Project...]` (wired as `lake test`): runs Rust `c2lean`/`diff` unit tests (`-D warnings`),
-  opaque-barrier check, 80-case UB Litmus suite, 79-case Lean-vs-Clang diff-test, `CliExec`/`Exec`
-  parity check, and TCB/axiom audit.
+- `check [--projects P1,P2]` (wired as `lake test`): runs Rust `c2lean`/`diff` unit tests (`-D warnings`),
+  opaque-barrier check, 47-case semantic Litmus suite, JSON-vs-Lean roundtrip, live local
+  Lean-vs-Clang differential suite with `Exec.Ref == Exec.Cli` parity, and TCB/axiom audit.
 - `diff [opts...]` (`lake test -- diff`): builds `oss-proof` (release) and runs `oss-proof diff`.
 - `run-cli`, `check-json-eq`, and `eval-json-batch` are internal batch hooks called by `oss-proof diff`.
 -/
@@ -69,21 +70,23 @@ private def checkForbidden (rootMod : Name) (forbidden : List String) : IO (List
 private def runCheckArch (projects : List String) : IO UInt32 := do
   let mut allErrs : List String := []
   IO.println "[check-arch] Auditing opaque abstraction barrier on compiled .olean graphs..."
-  -- 1. Core must never import Semantics, Logic, or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Core ["Semantics", "Logic", "Spec"])
-  -- 2. Logic.Interface must never import Semantics, Logic.Soundness, or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Logic.Interface ["Semantics", "Logic.Soundness", "Spec"])
-  -- 3. Semantics must never import Logic or Spec.
-  allErrs := allErrs ++ (← checkForbidden `Semantics ["Logic", "Spec"])
-  -- 4. Per-project barrier rules:
+  -- 1. Core must never import Semantics, Libc, Exec, Logic, or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Core ["Semantics", "Libc", "Exec", "Logic", "Spec"])
+  -- 2. Logic.Interface must never import Semantics, Libc, Exec, Logic.Soundness, or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Logic.Interface ["Semantics", "Libc", "Exec", "Logic.Soundness", "Spec"])
+  -- 3. Pure C11 Semantics TCB must never import Libc, Exec, Logic, or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Semantics ["Libc", "Exec", "Logic", "Spec"])
+  -- 4. Modular Libc specs must never import Exec, Logic, or Spec.
+  allErrs := allErrs ++ (← checkForbidden `Libc ["Exec", "Logic", "Spec"])
+  -- 5. Per-project barrier rules:
   for proj in projects do
     let pName := Name.mkSimple proj
     let codeMod := Name.mkStr pName "Code"
     let proofMod := Name.mkStr pName "Proof"
     let mathMod := Name.mkStr pName "Math"
-    allErrs := allErrs ++ (← checkForbidden codeMod ["Semantics", "Logic", "Spec"])
-    allErrs := allErrs ++ (← checkForbidden proofMod ["Semantics", "Logic.Soundness", "Spec"])
-    allErrs := allErrs ++ (← checkForbidden mathMod ["Core", "Semantics", "Logic", "Spec"])
+    allErrs := allErrs ++ (← checkForbidden codeMod ["Semantics", "Libc", "Exec", "Logic", "Spec"])
+    allErrs := allErrs ++ (← checkForbidden proofMod ["Semantics", "Libc", "Exec", "Logic.Soundness", "Spec"])
+    allErrs := allErrs ++ (← checkForbidden mathMod ["Core", "Semantics", "Libc", "Exec", "Logic", "Spec"])
   if allErrs.isEmpty then
     IO.println s!"[check-arch] OK: All barrier invariants verified ({projects.length} project(s))."
     return 0
@@ -124,12 +127,13 @@ private def tcbFiles : List String :=
   , "lean/Core/Unit.lean"
   , "lean/Semantics/Value.lean"
   , "lean/Semantics/Mem.lean"
-  , "lean/Semantics/OS.lean"
+  , "lean/Semantics/Ext.lean"
+  , "lean/Semantics/Eval.lean"
   , "lean/Semantics/Step.lean"
   , "lean/Spec/ContractSafety.lean"
   ]
 
-private def maxTcbLines : Nat := 2000
+private def maxTcbLines : Nat := 1800
 
 private def runCheckTcb (project : String) : IO UInt32 := do
   initSearchPath (← findSysroot)
@@ -164,7 +168,7 @@ private def runCheckTcb (project : String) : IO UInt32 := do
       return 1
 
 private def runTestSem : IO UInt32 := do
-  let cases := Semantics.Exec.runLitmusSuite
+  let cases := Tests.SemanticsLitmus.runLitmusSuite
   let mut failed : Nat := 0
   for c in cases do
     let tag := if c.passed then "PASS" else "FAIL"
@@ -196,7 +200,7 @@ private def runOneDiff (ccCmd : String) (workDir : System.FilePath) (pol : Seman
     return false
   let runOut ← IO.Process.output { cmd := binPath.toString, args := #[] }
   let prog := Core.linkTUs [tu]
-  let semRes := Semantics.Exec.runProgram 50000 prog pol ⟨none, "main"⟩ []
+  let semRes := Exec.Ref.runProgram 50000 prog pol ⟨none, "main"⟩ []
   let clangUB := runOut.exitCode != 0 && (!runOut.stderr.isEmpty || runOut.exitCode > 128)
   let mut o2Ok := true
   let mut o2Exit : UInt32 := runOut.exitCode
@@ -277,7 +281,7 @@ private def parseByteField (j : Json) (hexKey strKey : String) : Except String B
     | .ok s => .ok s.toUTF8
     | .error err => .error err
 
-private def parseCliCase (j : Json) : Except String (String × Semantics.CliExec.CliConfig × Int × ByteArray × ByteArray × Bool) := do
+private def parseCliCase (j : Json) : Except String (String × Exec.Cli.CliConfig × Int × ByteArray × ByteArray × Bool) := do
   let name ← j.getObjValAs? String "name"
   let argv ← (← (← j.getObjVal? "argv").getArr?).toList.mapM (·.getStr?)
   let expExit ← j.getObjValAs? Int "expectedExit"
@@ -321,7 +325,7 @@ private def bytesPreview (bs : ByteArray) : String :=
   | some s => reprStr (s.take 240).toString
   | none => s!"<non-utf8 {bs.size} bytes>"
 
-/-- Execute a real multi-TU C binary (loaded from `--core-json` manifest) in `Semantics.CliExec`
+/-- Execute a real multi-TU C binary (loaded from `--core-json` manifest) in `Exec.Cli`
 against a JSON suite of CLI test cases and verify exit code (mod 256), raw stdout bytes,
 raw stderr bytes, and zero UB. -/
 private def runCliSuite (manifestPath casesPath : String) : IO UInt32 := do
@@ -336,7 +340,7 @@ private def runCliSuite (manifestPath casesPath : String) : IO UInt32 := do
     | .ok tu => tus := tu :: tus
   tus := tus.reverse
   IO.println s!"[run-cli] Loaded {tus.length} Core-IR translation units."
-  match Semantics.CliExec.initCliProgram tus with
+  match Exec.Cli.initCliProgram tus with
   | .error err =>
     IO.eprintln s!"[run-cli] FAIL initializing program globals: {err}"
     return 1
@@ -356,7 +360,7 @@ private def runCliSuite (manifestPath casesPath : String) : IO UInt32 := do
           IO.eprintln s!"[run-cli] FAIL decoding case: {err}"
           failed := failed + 1
         | .ok (name, cfg, expExit, expOut, expErr, checkErr) =>
-          let res := Semantics.CliExec.runCli prep cfg 5000000
+          let res := Exec.Cli.runCli prep cfg 5000000
           let exitOk := match res.exitCode? with
             | some code =>
               let got8 := ((code % 256) + 256) % 256
@@ -400,7 +404,7 @@ private def runCheckJsonEq (jsonPath semDiffName : String) : IO UInt32 := do
         IO.eprintln s!"[check-json-eq] FAIL: JSON TU != Lean TU ({semDiffName})"
         return 1
 
-/-- Cross-check `Semantics.CliExec` against TCB `Semantics.Exec` on all forward `Tests.SemDiff.allCases`. -/
+/-- Cross-check `Exec.Cli` against `Exec.Ref` on all forward `Tests.SemDiff.allCases`. -/
 private def runCheckCliParity : IO UInt32 := do
   let pol : Semantics.SemPolicy := {}
   let mut failed : Nat := 0
@@ -408,12 +412,12 @@ private def runCheckCliParity : IO UInt32 := do
   for fc in Tests.SemDiff.allCases do
     total := total + 1
     let prog := Core.linkTUs [fc.tu]
-    let execRes := Semantics.Exec.runProgram 50000 prog pol ⟨none, "main"⟩ []
+    let execRes := Exec.Ref.runProgram 50000 prog pol ⟨none, "main"⟩ []
     let cliOk : Bool :=
-      match Semantics.CliExec.initCliProgram [fc.tu] with
+      match Exec.Cli.initCliProgram [fc.tu] with
       | .error _ => false
       | .ok prep =>
-        let r := Semantics.CliExec.runCli prep { argv := ["prog"] } 50000 pol
+        let r := Exec.Cli.runCli prep { argv := ["prog"] } 50000 pol
         match execRes with
         | .ok (.int .i32 bv) => r.ubMsg?.isNone && !r.outOfFuel && r.exitCode? == some bv.toInt
         | .ub _ => r.ubMsg?.isSome
@@ -422,10 +426,10 @@ private def runCheckCliParity : IO UInt32 := do
       failed := failed + 1
       IO.eprintln s!"[check-cli-parity] [FAIL] {fc.name}: exec={repr execRes}"
   if failed == 0 then
-    IO.println s!"[check-cli-parity] OK: {total}/{total} forward sem-diff cases match between Semantics.CliExec and TCB Semantics.Exec."
+    IO.println s!"[check-cli-parity] OK: {total}/{total} forward sem-diff cases match between Exec.Cli and Exec.Ref."
     return 0
   else
-    IO.eprintln s!"[check-cli-parity] FAIL: {failed}/{total} cases diverged between CliExec and Exec."
+    IO.eprintln s!"[check-cli-parity] FAIL: {failed}/{total} cases diverged between Exec.Cli and Exec.Ref."
     return 1
 
 private def bytesToHex (bs : ByteArray) : String :=
@@ -463,7 +467,7 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
         let mut fields : List (String × Json) := [("name", Json.str name)]
         if mode == "both" || mode == "exec" then
           let prog := Core.linkTUs [tu]
-          let res := Semantics.Exec.runProgram fuel prog pol ⟨none, "main"⟩ []
+          let res := Exec.Ref.runProgram fuel prog pol ⟨none, "main"⟩ []
           match res with
           | .ok (.int .i32 bv) =>
             fields := fields ++ [("execStatus", Json.str "ok"), ("execExit", Json.num bv.toInt)]
@@ -474,11 +478,11 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
           | .outOfFuel =>
             fields := fields ++ [("execStatus", Json.str "oof")]
         if mode == "both" || mode == "cli" then
-          match Semantics.CliExec.initCliProgram [tu] with
+          match Exec.Cli.initCliProgram [tu] with
           | .error err =>
             fields := fields ++ [("cliStatus", Json.str "ub"), ("cliMsg", Json.str err)]
           | .ok prep =>
-            let r := Semantics.CliExec.runCli prep { argv := ["prog"] } fuel pol
+            let r := Exec.Cli.runCli prep { argv := ["prog"] } fuel pol
             if r.outOfFuel then
               fields := fields ++ [("cliStatus", Json.str "oof")]
             else match r.ubMsg?, r.exitCode? with

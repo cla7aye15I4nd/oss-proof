@@ -5,7 +5,7 @@ import Logic.Interface.WPRules
 
 Part of the public `Logic/Interface/` layer (NEVER imports `Semantics/` or `Logic/Soundness/`).
 Defines reusable, semantics-independent `FnSummary` specifications for standard libc and POSIX
-functions (`fcntl`, `open`, `signal`, ...). Their soundness against `Semantics.OS.ExtStep`
+functions (`fcntl`, `open`, `signal`, ...). Their soundness against `Libc.ExtStep`
 is proven locally in `Logic.Soundness.LibcSound`.
 -/
 

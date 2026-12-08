@@ -1,27 +1,19 @@
 import Std.Data.HashMap
-import Semantics.Exec
+import Exec.Ref
+import Libc
 
 /-!
-# High-Speed Indexed CLI Executor (`Semantics.CliExec`)
+# High-Speed Indexed CLI Executor (`Exec.Cli`)
 
 Executes large linked multi-TU `Core.Program` binaries at native speed using
-`Std.HashMap`-indexed blocks and `Array MemByte` storage.
-
+`Std.HashMap`-indexed blocks and `Array MemByte` storage, sharing `Semantics.Eval`
+(arithmetic, casts, `evalPtrAddWith`, `evalPtrCmpWith`) with TCB `Semantics.Step`.
 Zero TCB LOC (not in `tcbFiles`; never imported by `Logic/` or `Spec/`).
-Note: This is an extended CLI differential-testing engine, NOT the minimal TCB
-`Semantics.Step` used by `Logic.Soundness.Adequacy`. Beyond `Semantics.Step`, it
-adds:
-- `Std.HashMap`-backed `FastMem` with strictly disjoint 4096-byte guard-paged `baseAddr`s;
-- `va_list` (`va_start`/`va_arg`/`va_copy`/`va_end`), struct/union by-value copies;
-- C11 §6.7.2.1p16 union-member pointer interconvertibility & C89 heap flexible-array tail;
-- PNVI live-block roundtrip on explicit 64-bit int-to-pointer casts;
-- Standard POSIX/libc CLI runtime (`argc`/`argv`, stdio, virtual files, offline sockets).
-Parity with `Semantics.Exec` on standalone Core-IR tests is cross-checked directly.
 -/
 
-namespace Semantics.CliExec
+namespace Exec.Cli
 
-open Core Semantics
+open Core Semantics Exec.Ref
 
 private instance : Hashable SymRef where
   hash s := mixHash (hash s.tu?) (hash s.name)
@@ -136,7 +128,7 @@ def FastMem.strlenAt (m : FastMem) (b : BlockId) (off : Int64) (sub : SubObj) : 
 def FastMem.readCStr (m : FastMem) (b : BlockId) (off : Int64) (sub : SubObj) : Option (List UInt8) := do
   let len ← m.strlenAt b off sub
   let raw ← m.readBytes b off sub len
-  OS.allConcreteBytes raw
+  Libc.allConcreteBytes raw
 
 def FastMem.readCStrString (m : FastMem) (b : BlockId) (off : Int64) (sub : SubObj) : Option String := do
   let bs ← m.readCStr b off sub
@@ -205,7 +197,7 @@ def FastMem.readBitfield (m : FastMem) (b : BlockId) (off : Int64) (sub : SubObj
   guard (width > 0 && byteSpan > 0)
   let fieldOff : Int64 := Int64.ofInt (off.toInt + fl.offset)
   let raw ← m.readBytes b fieldOff sub byteSpan
-  let bs ← OS.allConcreteBytes raw
+  let bs ← Libc.allConcreteBytes raw
   let rawNat : Nat := bytesToNatLE bs
   let masked : Nat := (rawNat >>> bitStart) &&& ((1 <<< width) - 1)
   match ut with
@@ -381,59 +373,10 @@ private def bindFastParams (ip : IndexedProg) (m : FastMem)
   | _, _ => none
 
 def evalPtrAddFast (pol : SemPolicy) (ip : IndexedProg) (m : FastMem) (p : Val) (elemTy : CTy) (idx : Int) : Option Val :=
-  if idx == 0 && pol.allowC2yZeroLen then
-    match p with
-    | .null => some .null
-    | .ptr b o s =>
-      match m.blocks.get? b with
-      | some blk =>
-        if 0 ≤ o.toInt && decide (s.lo ≤ o.toInt.toNat ∧ o.toInt.toNat ≤ s.hi ∧ s.hi ≤ blk.size)
-        then some (.ptr b o s) else none
-      | none => none
-    | _ => none
-  else match p with
-    | .ptr b off sub => do
-      let blk ← m.blocks.get? b
-      let elemSz : Int := max 1 (ip.sizeofTy elemTy)
-      let newOff := off.toInt + idx * elemSz
-      guard (0 ≤ newOff && decide (sub.lo ≤ newOff.toNat ∧ newOff.toNat ≤ sub.hi ∧ sub.hi ≤ blk.size))
-      return .ptr b (Int64.ofInt newOff) sub
-    | _ => none
+  Eval.evalPtrAddWith pol (fun b => (m.blocks.get? b).map (·.size)) (ip.sizeofTy elemTy) p idx
 
 def evalPtrCmpFast (pol : SemPolicy) (m : FastMem) (op : BinOp) (v1 v2 : Val) : Option Val :=
-  let eqVal (b : Bool) : Option Val := match op with
-    | .eq => some (.int .i32 (if b then 1 else 0))
-    | .ne => some (.int .i32 (if b then 0 else 1))
-    | _ => none
-  match v1, v2 with
-  | .null, .null => eqVal true
-  | .fnPtr s1 _, .fnPtr s2 _ => eqVal (s1 == s2)
-  | .fnPtr _ _, .null | .null, .fnPtr _ _ => eqVal false
-  | .ptr b1 o1 _, .ptr b2 o2 _ => do
-    if b1 == 0 && b2 == 0 then
-      match op with
-      | .eq => some (.int .i32 (if o1 == o2 then 1 else 0))
-      | .ne => some (.int .i32 (if o1 != o2 then 1 else 0))
-      | _ => none
-    else
-      if pol.strictPtrEqLiveness then
-        guard ((m.blocks.get? b1).isSome && (m.blocks.get? b2).isSome)
-      match op with
-      | .eq => some (.int .i32 (if b1 == b2 && o1 == o2 then 1 else 0))
-      | .ne => some (.int .i32 (if !(b1 == b2 && o1 == o2) then 1 else 0))
-      | .lt | .le | .gt | .ge => do
-        guard (b1 == b2)
-        let b := match op with
-          | .lt => decide (o1.toInt < o2.toInt) | .le => decide (o1.toInt ≤ o2.toInt)
-          | .gt => decide (o1.toInt > o2.toInt) | _ => decide (o1.toInt ≥ o2.toInt)
-        return .int .i32 (if b then 1 else 0)
-      | _ => none
-  | .ptr b _ _, .null | .null, .ptr b _ _ =>
-    if b == 0 then eqVal false
-    else if pol.strictPtrEqLiveness then
-      if (m.blocks.get? b).isNone then none else eqVal false
-    else eqVal false
-  | _, _ => none
+  Eval.evalPtrCmpWith pol (fun b => (m.blocks.get? b).isSome) true op v1 v2
 
 def evalExprFast (pol : SemPolicy) (ip : IndexedProg)
     (locals : Std.HashMap String Val)
@@ -870,7 +813,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
       else .error "memcpy zero-len non-live pointer"
     else match dst, src with
       | .ptr bd od sd, .ptr bs os_ ss =>
-        if !OS.disjointRanges bd od bs os_ n.toNat then .error "memcpy overlap"
+        if !Libc.disjointRanges bd od bs os_ n.toNat then .error "memcpy overlap"
         else match m.readBytes bs os_ ss n.toNat with
           | none => .error "memcpy src OOB"
           | some bytes =>
@@ -906,12 +849,12 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
         match m.readBytes b1 o1 s1 n.toNat, m.readBytes b2 o2 s2 n.toNat with
         | some r1, some r2 =>
           match memBytesConcreteFast m r1, memBytesConcreteFast m r2 with
-          | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
+          | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (Libc.cmpBytes bs1 bs2).toInt), m, os)
           | _, _ => .error "memcmp uninitialized byte UB"
         | _, _ => .error "memcmp OOB UB"
       | _, _ => .error "memcmp invalid pointer UB"
   | "memchr", [.ptr b off sub, .int .i32 c, .int .u64 n] =>
-    match m.readBytes b off sub n.toNat >>= OS.allConcreteBytes with
+    match m.readBytes b off sub n.toNat >>= Libc.allConcreteBytes with
     | some bs =>
       let target := UInt8.ofNat (c.toNat % 256)
       match bs.findIdx? (· == target) with
@@ -919,7 +862,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
       | none => .ok (.null, m, os)
     | none => .error "memchr OOB or undef"
   | "memrchr", [.ptr b off sub, .int .i32 c, .int .u64 n] =>
-    match m.readBytes b off sub n.toNat >>= OS.allConcreteBytes with
+    match m.readBytes b off sub n.toNat >>= Libc.allConcreteBytes with
     | some bs =>
       let target := UInt8.ofNat (c.toNat % 256)
       match bs.reverse.findIdx? (· == target) with
@@ -935,7 +878,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     | none => .error "strlen OOB or missing NUL"
   | "strcmp", [.ptr b1 o1 s1, .ptr b2 o2 s2] =>
     match m.readCStr b1 o1 s1, m.readCStr b2 o2 s2 with
-    | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
+    | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (Libc.cmpBytes bs1 bs2).toInt), m, os)
     | _, _ => .error "strcmp OOB or missing NUL"
   | "strcasecmp", [.ptr b1 o1 s1, .ptr b2 o2 s2] =>
     match m.readCStr b1 o1 s1, m.readCStr b2 o2 s2 with
@@ -952,12 +895,12 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
       termination_by lim - i
       go 0 []
     match scan b1 o1 s1 n.toNat, scan b2 o2 s2 n.toNat with
-    | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (OS.cmpBytes bs1 bs2).toInt), m, os)
+    | some bs1, some bs2 => .ok (.int .i32 (BitVec.ofInt 32 (Libc.cmpBytes bs1 bs2).toInt), m, os)
     | _, _ => .error "strncmp OOB or undef"
   | "strchr", [.ptr b off sub, .int .i32 c] =>
     match m.strlenAt b off sub with
     | some len =>
-      match (m.readBytes b off sub (len + 1)).bind OS.allConcreteBytes with
+      match (m.readBytes b off sub (len + 1)).bind Libc.allConcreteBytes with
       | some bs =>
         let target := UInt8.ofNat (c.toNat % 256)
         match bs.findIdx? (· == target) with
@@ -968,7 +911,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
   | "strrchr", [.ptr b off sub, .int .i32 c] =>
     match m.strlenAt b off sub with
     | some len =>
-      match (m.readBytes b off sub (len + 1)).bind OS.allConcreteBytes with
+      match (m.readBytes b off sub (len + 1)).bind Libc.allConcreteBytes with
       | some bs =>
         let target := UInt8.ofNat (c.toNat % 256)
         match bs.reverse.findIdx? (· == target) with
@@ -1111,7 +1054,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
   | "fwrite", [.ptr bp op sp, .int .u64 sz, .int .u64 nmemb, .ptr sb 0 _] =>
     let tot := sz.toNat * nmemb.toNat
     if tot == 0 then .ok (.int .u64 0, m, os)
-    else match m.readBytes bp op sp tot >>= OS.allConcreteBytes with
+    else match m.readBytes bp op sp tot >>= Libc.allConcreteBytes with
       | some bs =>
         match writeStreamBytes os sb (ByteArray.mk bs.toArray) with
         | some os' => .ok (.int .u64 nmemb, m, os')
@@ -1181,7 +1124,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     match m.readCStrString b off sub with
     | none => .error "open path not a valid C string"
     | some path =>
-      let modeOk := !OS.openNeedsMode flags || match rest with
+      let modeOk := !Libc.openNeedsMode flags || match rest with
         | .int .i32 _ :: _ | .int .u32 _ :: _ => true
         | _ => false
       if !modeOk then .error "open with O_CREAT missing mode"
@@ -1402,7 +1345,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     match m.readCStr bf of_ sf with
     | none => .error "printf bad format"
     | some fmtBs =>
-      if OS.hasPctN fmtBs then .error "printf %n UB"
+      if Libc.hasPctN fmtBs then .error "printf %n UB"
       else match formatSnprintfFast m fmtBs vargs with
         | .error msg => .error msg
         | .ok rendered =>
@@ -1412,7 +1355,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     match m.readCStr bf of_ sf with
     | none => .error "fprintf bad format"
     | some fmtBs =>
-      if OS.hasPctN fmtBs then .error "fprintf %n UB"
+      if Libc.hasPctN fmtBs then .error "fprintf %n UB"
       else match formatSnprintfFast m fmtBs vargs with
         | .error msg => .error msg
         | .ok rendered =>
@@ -1423,7 +1366,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     match m.readCStr bf of_ sf with
     | none => .error "sprintf bad format"
     | some fmtBs =>
-      if OS.hasPctN fmtBs then .error "sprintf %n UB"
+      if Libc.hasPctN fmtBs then .error "sprintf %n UB"
       else match formatSnprintfFast m fmtBs vargs with
         | .error msg => .error msg
         | .ok rendered =>
@@ -1468,7 +1411,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     match m.readCStr bf of_ sf with
     | none => .error "snprintf bad format"
     | some fmtBs =>
-      if OS.hasPctN fmtBs then .error "snprintf %n UB"
+      if Libc.hasPctN fmtBs then .error "snprintf %n UB"
       else match formatSnprintfFast m fmtBs vargs with
         | .error msg => .error msg
         | .ok rendered =>
@@ -1507,7 +1450,7 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
   | "__builtin_mul_overflow", [.int k1 a, .int k2 b, .ptr blk off sub] =>
     if h : k1 = k2 then
       let b' : BitVec k1.bits := h ▸ b
-      let r : Int := OS.arithOvfRes fn k1 a b'
+      let r : Int := Libc.arithOvfRes fn k1 a b'
       match m.writeTyped [] blk off sub (.int k1) (.int k1 (BitVec.ofInt k1.bits r)) with
       | some m' => .ok (.bool (!k1.inRange r), m', os)
       | none => .error s!"{fn} write UB"
@@ -2239,4 +2182,4 @@ def runCli (prep : PreparedCliProg) (cfg : CliConfig) (fuel : Nat := 2000000)
           | .running _ _ _ osCur =>
             return { outOfFuel := true, steps, stdout := osCur.stdoutBuf, stderr := osCur.stderrBuf, writtenFiles := osCur.writtenFiles.toList }
 
-end Semantics.CliExec
+end Exec.Cli

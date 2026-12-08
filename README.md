@@ -5,9 +5,10 @@ A **Lake-centric** Lean 4 formal memory-safety verification framework for real u
 ## Architecture
 
 - **`lean/Core/`**: LP64 types (`Types`), explicit side-effect-free `Core.IR` (`IR`), unified `requires`/`ensures` public contract AST (`Contract`), and mechanical translation-unit linking (`Unit`).
-- **`lean/Semantics/`**:
-  - TCB operational semantics: `Value` (exact bit-vectors & IEEE-754 float bounds), `Mem` (byte-granular blocks with subobject bounds, allocator domains & stack depth), `OS` (adversarial POSIX/libc transition relation), and `Step` (TU-scoped linkage & strict function-pointer signature checks).
-  - Non-TCB executable engines (0 TCB): `Exec` (reference interpreter + C11/POSIX UB Litmus suite) and `CliExec` (hash-indexed executor for linked multi-TU C binaries and large semantic test corpora).
+- **`lean/Semantics/`**: Pure C11 TCB operational semantics (`Value`, `Mem`, `Ext` abstract `ExtHandler`/`SemPolicy`/`OSState`, `Eval` shared pure arithmetic/pointer evaluators, and `Step` small-step transition relation). Contains zero libc definitions and zero non-TCB executors.
+- **`lean/Libc/`**: Modular C11/POSIX external-function specifications (`Common`, `Alloc`, `MemStr`, `PosixFd`, `Builtins`, composed into `Libc.ExtStep`), cleanly decoupled from the pure C11 kernel.
+- **`lean/Exec/`**: Non-TCB executable engines (0 TCB): `Exec.Ref` (reference interpreter) and `Exec.Cli` (hash-indexed executor for linked multi-TU C binaries and large semantic corpora), sharing `Semantics.Eval` with `Semantics.Step`.
+- **`lean/Tests/`**: Semantic Litmus suite (`Tests.SemanticsLitmus`) and lossless JSON-vs-Lean roundtrip fixtures (`Tests.SemDiff`).
 - **`lean/Logic/Interface/`**: Opaque program-logic barrier — separation-algebra axioms (`SepAlg`), structured `WP` rules (`WPRules`), libc/POSIX summaries (`LibcAxioms`), two-stage refinement (`Refine`), and pure-math proof-producing `VCGen`. Never imports `Semantics/`, `Logic/Soundness/`, or `Spec/`.
 - **`lean/Logic/Soundness/`**: Soundness proofs bridging `Semantics/` to `Logic/Interface/` (`HeapPCM`, `ExprSound`, `MemSound`, `LibcSound`) and `Adequacy` into `Spec.ContractSafety`.
 - **`lean/Spec/`**: Minimal unified `ContractSafety` statement for external public contracts (whole-program `main(argc, argv)` or library APIs).
