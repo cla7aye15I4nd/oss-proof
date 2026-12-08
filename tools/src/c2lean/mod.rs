@@ -43,6 +43,7 @@ struct CliArgs {
     no_protos: bool,
     self_contained: bool,
     core_mode: bool,
+    core_json: bool,
     flags_make: Option<PathBuf>,
     extra: Vec<String>,
 }
@@ -155,6 +156,13 @@ fn parse_args(raw: Vec<String>) -> Result<Option<CliArgs>, String> {
                     }
                     args.core_mode = true;
                 }
+                "core-json" => {
+                    if inline.is_some() {
+                        return Err("--core-json does not take a value".to_string());
+                    }
+                    args.core_mode = true;
+                    args.core_json = true;
+                }
                 "flags-make" => {
                     args.flags_make =
                         Some(PathBuf::from(take_val("--flags-make", inline, &mut iter)?))
@@ -173,10 +181,18 @@ fn parse_args(raw: Vec<String>) -> Result<Option<CliArgs>, String> {
         return Err("missing required positional argument <c_file>".to_string());
     }
     if args.namespace.is_none() {
-        return Err("missing required option --namespace".to_string());
+        if args.core_json {
+            args.namespace = Some("CoreJson".to_string());
+        } else {
+            return Err("missing required option --namespace".to_string());
+        }
     }
     if args.tu.is_none() {
-        return Err("missing required option --tu".to_string());
+        if args.core_json {
+            args.tu = Some("tu".to_string());
+        } else {
+            return Err("missing required option --tu".to_string());
+        }
     }
     Ok(Some(args))
 }
@@ -284,6 +300,7 @@ fn run(args: CliArgs) -> Result<(), String> {
                 includes,
                 layouts,
                 offsetofs,
+                emit_json: args.core_json,
             },
         )?;
         if let Some(out_path) = args.out {

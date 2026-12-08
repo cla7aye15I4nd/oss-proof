@@ -1,6 +1,8 @@
 import Lean
 import Semantics.Exec
+import Semantics.CliExec
 import Tests.SemDiff
+import Tool.CoreJson
 
 /-!
 # `cproof` Architecture Barrier, TCB, and Semantics Audit Tool (`Tool.Main`)
@@ -228,6 +230,182 @@ private def runDiffTest : IO UInt32 := do
     IO.eprintln s!"[diff-test] FAIL: {failed}/{total} differential tests failed."
     return 1
 
+private def hexNib (c : Char) : Option Nat :=
+  if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then some (10 + c.toNat - 'a'.toNat)
+  else if 'A' ≤ c && c ≤ 'F' then some (10 + c.toNat - 'A'.toNat)
+  else none
+
+private def decodeHexBytes (s : String) : Except String ByteArray :=
+  let rec go (cs : List Char) (acc : Array UInt8) : Except String ByteArray :=
+    match cs with
+    | [] => .ok (ByteArray.mk acc)
+    | [c] => .error s!"odd-length hex string ending at `{c}`"
+    | h :: l :: rest =>
+      match hexNib h, hexNib l with
+      | some hi, some lo => go rest (acc.push (UInt8.ofNat (hi * 16 + lo)))
+      | _, _ => .error s!"invalid hex characters `{h}{l}`"
+  go s.toList (Array.mkEmpty (s.length / 2))
+
+private def parseByteField (j : Json) (hexKey strKey : String) : Except String ByteArray :=
+  match j.getObjValAs? String hexKey with
+  | .ok hs => decodeHexBytes hs
+  | .error _ =>
+    match j.getObjValAs? String strKey with
+    | .ok s => .ok s.toUTF8
+    | .error err => .error err
+
+private def parseCliCase (j : Json) : Except String (String × Semantics.CliExec.CliConfig × Int × ByteArray × ByteArray × Bool) := do
+  let name ← j.getObjValAs? String "name"
+  let argv ← (← (← j.getObjVal? "argv").getArr?).toList.mapM (·.getStr?)
+  let expExit ← j.getObjValAs? Int "expectedExit"
+  let expOut ← parseByteField j "expectedStdoutHex" "expectedStdout"
+  let expErr ← parseByteField j "expectedStderrHex" "expectedStderr"
+  let checkErr ← match j.getObjValAs? Bool "checkStderr" with | .ok b => pure b | .error _ => pure true
+  let roFiles ← match j.getObjVal? "roFilesHex" with
+    | .ok arrJ =>
+      (← arrJ.getArr?).toList.mapM fun pair => do
+        let pa ← pair.getArr?
+        if h : pa.size = 2 then
+          pure (← pa[0].getStr?, ← decodeHexBytes (← pa[1].getStr?))
+        else throw "roFilesHex entry expected 2 elements"
+    | .error _ =>
+      match j.getObjVal? "roFiles" with
+      | .ok arrJ =>
+        (← arrJ.getArr?).toList.mapM fun pair => do
+          let pa ← pair.getArr?
+          if h : pa.size = 2 then
+            pure (← pa[0].getStr?, (← pa[1].getStr?).toUTF8)
+          else throw "roFiles entry expected 2 elements"
+      | .error _ => pure []
+  let validDirs ← match j.getObjVal? "validDirs" with
+    | .ok arrJ => (← arrJ.getArr?).toList.mapM (·.getStr?)
+    | .error _ => pure ["/tmp"]
+  let envVars ← match j.getObjVal? "envVars" with
+    | .ok arrJ =>
+      (← arrJ.getArr?).toList.mapM fun pair => do
+        let pa ← pair.getArr?
+        if h : pa.size = 2 then
+          pure (← pa[0].getStr?, ← pa[1].getStr?)
+        else throw "envVars entry expected 2 elements"
+    | .error _ => pure [("HOME", "/tmp/curl_empty_home"), ("LC_ALL", "C"), ("PATH", "/usr/bin:/bin")]
+  let stdinData ← match parseByteField j "stdinHex" "stdinData" with
+    | .ok bs => pure bs
+    | .error _ => pure ByteArray.empty
+  return (name, { argv, envVars, roFiles, validDirs, stdinData }, expExit, expOut, expErr, checkErr)
+
+private def bytesPreview (bs : ByteArray) : String :=
+  match String.fromUTF8? bs with
+  | some s => reprStr (s.take 240).toString
+  | none => s!"<non-utf8 {bs.size} bytes>"
+
+/-- Execute a real multi-TU C binary (loaded from `--core-json` manifest) in `Semantics.CliExec`
+against a JSON suite of CLI test cases and verify exit code (mod 256), raw stdout bytes,
+raw stderr bytes, and zero UB. -/
+private def runCliSuite (manifestPath casesPath : String) : IO UInt32 := do
+  let mTxt ← IO.FS.readFile manifestPath
+  let paths : List String := (mTxt.splitOn "\n").map (fun s => s.trimAscii.toString) |>.filter (fun s => !s.isEmpty)
+  let mut tus : List Core.TranslationUnit := []
+  for p in paths do
+    match ← Tool.CoreJson.loadTUFile p with
+    | .error err =>
+      IO.eprintln s!"[run-cli] FAIL loading `{p}`: {err}"
+      return 1
+    | .ok tu => tus := tu :: tus
+  tus := tus.reverse
+  IO.println s!"[run-cli] Loaded {tus.length} Core-IR translation units."
+  match Semantics.CliExec.initCliProgram tus with
+  | .error err =>
+    IO.eprintln s!"[run-cli] FAIL initializing program globals: {err}"
+    return 1
+  | .ok prep =>
+    IO.println s!"[run-cli] Initialized program ({prep.ip.prog.fns.length} fns, {prep.ip.prog.globals.length} globals, {prep.ip.prog.tags.length} tags)."
+    let cTxt ← IO.FS.readFile casesPath
+    match Json.parse cTxt >>= (·.getArr?) with
+    | .error err =>
+      IO.eprintln s!"[run-cli] FAIL parsing cases JSON `{casesPath}`: {err}"
+      return 1
+    | .ok arr =>
+      let mut failed : Nat := 0
+      let mut passed : Nat := 0
+      for cj in arr do
+        match parseCliCase cj with
+        | .error err =>
+          IO.eprintln s!"[run-cli] FAIL decoding case: {err}"
+          failed := failed + 1
+        | .ok (name, cfg, expExit, expOut, expErr, checkErr) =>
+          let res := Semantics.CliExec.runCli prep cfg 5000000
+          let exitOk := match res.exitCode? with
+            | some code =>
+              let got8 := ((code % 256) + 256) % 256
+              let exp8 := ((expExit % 256) + 256) % 256
+              got8 == exp8 && res.ubMsg?.isNone && !res.outOfFuel
+            | none => false
+          let outOk := res.stdout == expOut
+          let errOk := !checkErr || res.stderr == expErr
+          if exitOk && outOk && errOk then
+            passed := passed + 1
+            IO.println s!"[run-cli] [PASS] {name}: exit={expExit} steps={res.steps} out={res.stdout.size}B err={res.stderr.size}B"
+          else
+            failed := failed + 1
+            IO.eprintln s!"[run-cli] [FAIL] {name}: exit={repr res.exitCode?} (exp={expExit}) ub={repr res.ubMsg?} oof={res.outOfFuel} steps={res.steps}"
+            if !outOk then
+              IO.eprintln s!"  stdout mismatch (got {res.stdout.size}B vs exp {expOut.size}B):\n  GOT: {bytesPreview res.stdout}\n  EXP: {bytesPreview expOut}"
+            if !errOk then
+              IO.eprintln s!"  stderr mismatch (got {res.stderr.size}B vs exp {expErr.size}B):\n  GOT: {bytesPreview res.stderr}\n  EXP: {bytesPreview expErr}"
+      if failed == 0 then
+        IO.println s!"[run-cli] OK: {passed}/{passed} real CLI differential tests matched identically!"
+        return 0
+      else
+        IO.eprintln s!"[run-cli] FAIL: {failed}/{passed + failed} real CLI tests failed."
+        return 1
+
+private def runCheckJsonEq (jsonPath semDiffName : String) : IO UInt32 := do
+  match Tests.SemDiff.allCases.find? (·.name == semDiffName) with
+  | none =>
+    IO.eprintln s!"[check-json-eq] unknown test `{semDiffName}`"
+    return 1
+  | some fc =>
+    match ← Tool.CoreJson.loadTUFile jsonPath with
+    | .error err =>
+      IO.eprintln s!"[check-json-eq] parse error: {err}"
+      return 1
+    | .ok jtu =>
+      if jtu == fc.tu then
+        IO.println s!"[check-json-eq] OK: JSON TU == Lean TU ({semDiffName}, {jtu.fns.length} fns)"
+        return 0
+      else
+        IO.eprintln s!"[check-json-eq] FAIL: JSON TU != Lean TU ({semDiffName})"
+        return 1
+
+/-- Cross-check `Semantics.CliExec` against TCB `Semantics.Exec` on all forward `Tests.SemDiff.allCases`. -/
+private def runCheckCliParity : IO UInt32 := do
+  let pol : Semantics.SemPolicy := {}
+  let mut failed : Nat := 0
+  let mut total : Nat := 0
+  for fc in Tests.SemDiff.allCases do
+    total := total + 1
+    let (prog, _) := Core.linkTUs [fc.tu]
+    let execRes := Semantics.Exec.runProgram 50000 prog pol ⟨none, "main"⟩ []
+    let cliOk : Bool :=
+      match Semantics.CliExec.initCliProgram [fc.tu] with
+      | .error _ => false
+      | .ok prep =>
+        let r := Semantics.CliExec.runCli prep { argv := ["prog"] } 50000 pol
+        match execRes with
+        | .ok (.int .i32 bv) => r.ubMsg?.isNone && !r.outOfFuel && r.exitCode? == some bv.toInt
+        | .ub _ => r.ubMsg?.isSome
+        | _ => false
+    if !cliOk then
+      failed := failed + 1
+      IO.eprintln s!"[check-cli-parity] [FAIL] {fc.name}: exec={repr execRes}"
+  if failed == 0 then
+    IO.println s!"[check-cli-parity] OK: {total}/{total} forward sem-diff cases match between Semantics.CliExec and TCB Semantics.Exec."
+    return 0
+  else
+    IO.eprintln s!"[check-cli-parity] FAIL: {failed}/{total} cases diverged between CliExec and Exec."
+    return 1
+
 end Tool
 
 def main (args : List String) : IO UInt32 := do
@@ -236,6 +414,9 @@ def main (args : List String) : IO UInt32 := do
   | ["check-tcb", project] => Tool.runCheckTcb project
   | ["test-sem"] => Tool.runTestSem
   | ["diff-test"] => Tool.runDiffTest
+  | ["run-cli", manifestPath, casesPath] => Tool.runCliSuite manifestPath casesPath
+  | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
+  | ["check-cli-parity"] => Tool.runCheckCliParity
   | _ =>
-    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem | diff-test>"
+    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem | diff-test | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | check-cli-parity>"
     return 2

@@ -929,15 +929,19 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
     }
 
     // Function pointer `RET (*)(PARAMS)` / `RET (*const)(PARAMS)` / array of fn pointers `RET (*[N])(PARAMS)`
-    // or pointer to array `ELEM (*)[N]...`
-    if let Some(idx) = s.find("(*") {
-        if let Some(rel_end) = s[idx + 2..].find(')') {
-            let mid = s[idx + 2..idx + 2 + rel_end].trim();
+    // or pointer to array `ELEM (*)[N]...` — ONLY match `(*` at top-level paren depth 0 so a
+    // function type taking a fn-pointer param like `void (int, void (*)(void *))` is NOT misparsed!
+    if let Some(idx) = find_top_paren_star(s) {
+        if let Some(end_paren) = find_matching_close_paren(s, idx) {
+            let mid = s[idx + 2..end_paren].trim();
             let ret_str = s[..idx].trim();
-            let rest = s[idx + 2 + rel_end + 1..].trim();
+            let rest = s[end_paren + 1..].trim();
+            let rest_single_paren = rest.starts_with('(')
+                && rest.ends_with(')')
+                && find_top_open_paren(rest) == Some(0);
             if mid.is_empty() || mid == "const" {
                 let is_const = mid == "const";
-                if rest.starts_with('(') && rest.ends_with(')') {
+                if rest_single_paren {
                     let inner = &rest[1..rest.len() - 1];
                     let (params, variadic) = parse_param_list(inner, typedefs);
                     let fp = CTy::FnPtr {
@@ -951,9 +955,10 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
                     let p = CTy::Ptr(Box::new(arr));
                     return if is_const { CTy::Const(Box::new(p)) } else { p };
                 }
-            } else if mid == "*" || mid == "* const" || mid == "*const" {
-                let is_const = mid.contains("const");
-                if rest.starts_with('(') && rest.ends_with(')') {
+            } else if matches!(mid, "*" | "* const" | "*const" | "const *" | "const * const" | "const *const") {
+                let outer_const = mid.ends_with("const");
+                let inner_const = mid.starts_with("const");
+                if rest_single_paren {
                     let inner = &rest[1..rest.len() - 1];
                     let (params, variadic) = parse_param_list(inner, typedefs);
                     let fp = CTy::FnPtr {
@@ -961,19 +966,31 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
                         params,
                         variadic,
                     };
-                    let p = CTy::Ptr(Box::new(fp));
-                    return if is_const { CTy::Const(Box::new(p)) } else { p };
+                    let inner_ty = if inner_const { CTy::Const(Box::new(fp)) } else { fp };
+                    let p = CTy::Ptr(Box::new(inner_ty));
+                    return if outer_const { CTy::Const(Box::new(p)) } else { p };
                 }
-            } else if mid.starts_with('[') && mid.ends_with(']') && rest.starts_with('(') && rest.ends_with(')') {
-                if let Ok(n) = mid[1..mid.len() - 1].trim().parse::<usize>() {
-                    let inner = &rest[1..rest.len() - 1];
-                    let (params, variadic) = parse_param_list(inner, typedefs);
-                    let fp = CTy::FnPtr {
-                        ret: Box::new(parse_ctype_with(ret_str, typedefs)),
-                        params,
-                        variadic,
-                    };
-                    return CTy::Array(Box::new(fp), n);
+            } else {
+                let (arr_const, mid_arr) = if let Some(r) = mid.strip_prefix("const") {
+                    (true, r.trim())
+                } else {
+                    (false, mid)
+                };
+                if mid_arr.starts_with('[')
+                    && mid_arr.ends_with(']')
+                    && rest_single_paren
+                {
+                    if let Ok(n) = mid_arr[1..mid_arr.len() - 1].trim().parse::<usize>() {
+                        let inner = &rest[1..rest.len() - 1];
+                        let (params, variadic) = parse_param_list(inner, typedefs);
+                        let fp = CTy::FnPtr {
+                            ret: Box::new(parse_ctype_with(ret_str, typedefs)),
+                            params,
+                            variadic,
+                        };
+                        let elem = if arr_const { CTy::Const(Box::new(fp)) } else { fp };
+                        return CTy::Array(Box::new(elem), n);
+                    }
                 }
             }
         }
@@ -1018,11 +1035,17 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
         }
     }
     if let Some(base) = s.strip_suffix("*const") {
+        if let Some(fn_ty) = typedefs.get(&format!("__bare_fn:{}", base.trim())) {
+            return CTy::Const(Box::new(fn_ty.clone()));
+        }
         return CTy::Const(Box::new(CTy::Ptr(Box::new(parse_ctype_with(base, typedefs)))));
     }
 
     // Pointer suffix `*`
     if let Some(base) = s.strip_suffix('*') {
+        if let Some(fn_ty) = typedefs.get(&format!("__bare_fn:{}", base.trim())) {
+            return fn_ty.clone();
+        }
         return CTy::Ptr(Box::new(parse_ctype_with(base, typedefs)));
     }
 
@@ -1041,6 +1064,9 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
         return CTy::Union(sanitize_record_tag(tag));
     }
     if s.starts_with("enum ") {
+        if let Some(resolved) = typedefs.get(s) {
+            return resolved.clone();
+        }
         return CTy::Int("u32");
     }
 
@@ -1074,6 +1100,46 @@ pub fn parse_ctype_with(raw: &str, typedefs: &HashMap<String, CTy>) -> CTy {
 #[cfg(test)]
 pub fn parse_ctype(raw: &str) -> CTy {
     parse_ctype_with(raw, &HashMap::new())
+}
+
+fn find_top_paren_star(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' => {
+                if depth == 0 && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                    return Some(i);
+                }
+                depth += 1;
+            }
+            b')' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+fn find_matching_close_paren(s: &str, open_idx: usize) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut depth = 0usize;
+    for (i, &b) in bytes.iter().enumerate().skip(open_idx) {
+        match b {
+            b'(' => depth += 1,
+            b')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn find_top_open_paren(s: &str) -> Option<usize> {
@@ -1400,6 +1466,7 @@ pub struct CoreConfig {
     pub includes: Vec<String>,
     pub layouts: HashMap<String, RecordLayout>,
     pub offsetofs: HashMap<String, (String, String)>,
+    pub emit_json: bool,
 }
 
 struct FnLowerCtx<'a> {
@@ -2996,7 +3063,11 @@ impl<'a> FnLowerCtx<'a> {
                         if op == "-" && lt.is_ptr_like() {
                             let elem = lt.ptr_elem().cloned().unwrap_or(CTy::Int("i8"));
                             collect_tags_in_ty(&elem, self.used_tags);
-                            let neg_r = Expr::Unary("neg", Box::new(re), rt);
+                            let neg_r = Expr::Unary(
+                                "neg",
+                                Box::new(Expr::Cast(CTy::Int("i64"), Box::new(re))),
+                                CTy::Int("i64"),
+                            );
                             return Ok((pre1, Expr::PtrAdd(Box::new(le), elem, Box::new(neg_r))));
                         }
                         let bop = match op {
@@ -3074,7 +3145,11 @@ impl<'a> FnLowerCtx<'a> {
                     let cur = Expr::Var(loc_name.clone(), ty.clone());
                     let new_e = if let Some(elem) = ty.ptr_elem() {
                         let idx = if bop == "sub" {
-                            Expr::Unary("neg", Box::new(re), CTy::Int("i64"))
+                            Expr::Unary(
+                                "neg",
+                                Box::new(Expr::Cast(CTy::Int("i64"), Box::new(re))),
+                                CTy::Int("i64"),
+                            )
                         } else {
                             re
                         };
@@ -3090,12 +3165,29 @@ impl<'a> FnLowerCtx<'a> {
                     let cur_tmp = self.fresh_tmp(elem_ty.clone());
                     stmts.push(Stmt::Load(cur_tmp.clone(), addr.clone(), elem_ty.clone()));
                     let res_tmp = self.fresh_tmp(elem_ty.clone());
-                    let new_e = Expr::Binary(
-                        bop,
-                        Box::new(Expr::Var(cur_tmp, elem_ty.clone())),
-                        Box::new(re),
-                        elem_ty.clone(),
-                    );
+                    let new_e = if let Some(elem) = elem_ty.ptr_elem() {
+                        let idx = if bop == "sub" {
+                            Expr::Unary(
+                                "neg",
+                                Box::new(Expr::Cast(CTy::Int("i64"), Box::new(re))),
+                                CTy::Int("i64"),
+                            )
+                        } else {
+                            re
+                        };
+                        Expr::PtrAdd(
+                            Box::new(Expr::Var(cur_tmp, elem_ty.clone())),
+                            elem.clone(),
+                            Box::new(idx),
+                        )
+                    } else {
+                        Expr::Binary(
+                            bop,
+                            Box::new(Expr::Var(cur_tmp, elem_ty.clone())),
+                            Box::new(re),
+                            elem_ty.clone(),
+                        )
+                    };
                     stmts.push(Stmt::SetLocal(res_tmp.clone(), new_e));
                     stmts.push(Stmt::Store(
                         addr,
@@ -3742,6 +3834,80 @@ impl<'a> FnLowerCtx<'a> {
     }
 }
 
+fn register_typedef(decl: &JsonValue, typedefs: &mut HashMap<String, CTy>) {
+    if let Some(name) = decl.get_str("name") {
+        let enum_node = decl
+            .get_array("inner")
+            .and_then(|v| v.first())
+            .and_then(|c| {
+                if c.get_str("kind") == Some("EnumType") {
+                    Some(c)
+                } else {
+                    c.get_array("inner")
+                        .and_then(|v| v.first())
+                        .filter(|g| g.get_str("kind") == Some("EnumType"))
+                }
+            });
+        let is_enum = enum_node.is_some();
+        let enum_id = enum_node
+            .and_then(|en| en.get("decl"))
+            .and_then(|d| d.get_str("id"));
+        let qt = decl.get("type").and_then(|t| t.get_str("qualType")).unwrap_or("");
+        let desug = decl
+            .get("type")
+            .and_then(|t| t.get_str("desugaredQualType"))
+            .unwrap_or("");
+        let resolved = if is_enum || qt.starts_with("enum ") {
+            enum_id
+                .and_then(|id| typedefs.get(&format!("__enum_id:{id}")))
+                .or_else(|| typedefs.get(qt))
+                .or_else(|| typedefs.get(desug))
+                .cloned()
+                .unwrap_or(CTy::Int("u32"))
+        } else if desug == name && qt.starts_with("struct ") {
+            CTy::Struct(sanitize_record_tag(qt.trim_start_matches("struct ")))
+        } else if desug == name && qt.starts_with("union ") {
+            CTy::Union(sanitize_record_tag(qt.trim_start_matches("union ")))
+        } else {
+            type_from_node(decl, typedefs)
+        };
+        let eff_qt = if !desug.is_empty() { desug } else { qt };
+        let is_bare_fn_ty = matches!(resolved, CTy::FnPtr { .. })
+            && eff_qt.trim().ends_with(')')
+            && !eff_qt.contains("(*");
+        if is_bare_fn_ty {
+            typedefs.insert(format!("__bare_fn:{name}"), resolved.clone());
+        }
+        typedefs.insert(name.to_string(), resolved);
+    }
+}
+
+fn collect_nested_typedefs(root: &JsonValue, typedefs: &mut HashMap<String, CTy>) {
+    let mut stack = vec![root];
+    let mut found = Vec::new();
+    while let Some(node) = stack.pop() {
+        match node {
+            JsonValue::Object(entries) => {
+                if node.get_str("kind") == Some("TypedefDecl") && node.get("type").is_some() {
+                    found.push(node);
+                }
+                for (_, v) in entries {
+                    stack.push(v);
+                }
+            }
+            JsonValue::Array(items) => {
+                for it in items.iter().rev() {
+                    stack.push(it);
+                }
+            }
+            _ => {}
+        }
+    }
+    for td in found {
+        register_typedef(td, typedefs);
+    }
+}
+
 /// Translate a Clang JSON AST directly into a Lean 4 `Core.TranslationUnit` file.
 pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<String, String> {
     let source_real = realpath_string(&cfg.source_name);
@@ -3761,37 +3927,11 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
         let kind = decl.get_str("kind").unwrap_or("");
         match kind {
             "TypedefDecl" => {
-                if let Some(name) = decl.get_str("name") {
-                    let is_enum = decl
-                        .get_array("inner")
-                        .and_then(|v| v.first())
-                        .map(|c| {
-                            c.get_str("kind") == Some("EnumType")
-                                || c.get_array("inner")
-                                    .and_then(|v| v.first())
-                                    .and_then(|g| g.get_str("kind"))
-                                    == Some("EnumType")
-                        })
-                        .unwrap_or(false);
-                    let qt = decl.get("type").and_then(|t| t.get_str("qualType")).unwrap_or("");
-                    let desug = decl
-                        .get("type")
-                        .and_then(|t| t.get_str("desugaredQualType"))
-                        .unwrap_or("");
-                    let resolved = if is_enum {
-                        CTy::Int("u32")
-                    } else if desug == name && qt.starts_with("struct ") {
-                        CTy::Struct(sanitize_record_tag(qt.trim_start_matches("struct ")))
-                    } else if desug == name && qt.starts_with("union ") {
-                        CTy::Union(sanitize_record_tag(qt.trim_start_matches("union ")))
-                    } else {
-                        type_from_node(decl, &typedefs)
-                    };
-                    typedefs.insert(name.to_string(), resolved);
-                }
+                register_typedef(decl, &mut typedefs);
             }
             "EnumDecl" => {
                 let mut next_val: i128 = 0;
+                let mut has_neg = false;
                 for c in decl.get_array("inner").unwrap_or(&[]) {
                     if c.get_str("kind") == Some("EnumConstantDecl") {
                         if let Some(cname) = c.get_str("name") {
@@ -3800,9 +3940,21 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                                     next_val = v;
                                 }
                             }
+                            if next_val < 0 {
+                                has_neg = true;
+                            }
                             enum_consts.insert(cname.to_string(), next_val);
                             next_val += 1;
                         }
+                    }
+                }
+                let enum_ty = if has_neg { CTy::Int("i32") } else { CTy::Int("u32") };
+                if let Some(id) = decl.get_str("id") {
+                    typedefs.insert(format!("__enum_id:{id}"), enum_ty.clone());
+                }
+                if let Some(ename) = decl.get_str("name") {
+                    if !ename.is_empty() {
+                        typedefs.insert(format!("enum {ename}"), enum_ty);
                     }
                 }
             }
@@ -3916,7 +4068,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 }
                 let name = decl.get_str("name").ok_or("global VarDecl missing name")?.to_string();
                 let ty = type_from_node(decl, &typedefs);
-                let is_static = decl.get_str("storageClass") == Some("static");
+                let is_static = decl.get_str("storageClass") == Some("static")
+                    || static_globals.contains(&name);
                 let is_const = is_const_ty(&ty);
                 collect_tags_in_ty(&ty, &mut used_tags);
                 let mut hoisted_from_global = Vec::new();
@@ -3968,7 +4121,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     continue;
                 };
                 let name = decl.get_str("name").ok_or("FunctionDecl missing name")?.to_string();
-                let is_static = decl.get_str("storageClass") == Some("static");
+                let is_static = decl.get_str("storageClass") == Some("static")
+                    || static_fns.contains(&name);
                 let (ret_ty, _, variadic) = fn_sig_from_type(decl, &typedefs);
                 let mut params = Vec::new();
                 let mut local_set = HashSet::new();
@@ -3983,6 +4137,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         params.push((pname, pty));
                     }
                 }
+                let mut fn_typedefs = typedefs.clone();
+                collect_nested_typedefs(body_node, &mut fn_typedefs);
                 let mut hoisted_globals = Vec::new();
                 let mut ctx = FnLowerCtx {
                     tu_id: &cfg.c_name,
@@ -3990,7 +4146,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     static_fns: &static_fns,
                     static_globals: &static_globals,
                     enum_consts: &enum_consts,
-                    typedefs: &typedefs,
+                    typedefs: &fn_typedefs,
                     fn_sigs: &fn_sigs,
                     layouts: &cfg.layouts,
                     bitfield_ids: &bitfield_ids,
@@ -4061,6 +4217,35 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
         }
     }
 
+    // Transitively include any nested record tags referenced by fields of `used_tags`
+    let mut tag_worklist: Vec<String> = used_tags.iter().cloned().collect();
+    while let Some(t) = tag_worklist.pop() {
+        if let Some(lay) = cfg.layouts.get(&t) {
+            for f in &lay.fields {
+                let fty = parse_ctype_with(&f.raw_ty, &typedefs);
+                let mut sub = BTreeSet::new();
+                collect_tags_in_ty(&fty, &mut sub);
+                for st in sub {
+                    if used_tags.insert(st.clone()) {
+                        tag_worklist.push(st);
+                    }
+                }
+            }
+        }
+    }
+
+    if cfg.emit_json {
+        return Ok(emit_core_json_tu(
+            cfg,
+            &used_tags,
+            &typedefs,
+            &globals,
+            &ext_protos,
+            &const_asserts,
+            &fns,
+        ));
+    }
+
     // Emit clean Lean 4 module importing ONLY `Core`
     let mut out = String::new();
     writeln!(out, "import Core\n").unwrap();
@@ -4087,23 +4272,6 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
     // includes
     let inc_items: Vec<String> = cfg.includes.iter().map(|h| lean_str(h)).collect();
     writeln!(out, "  includes := [{}]", inc_items.join(", ")).unwrap();
-
-    // Transitively include any nested record tags referenced by fields of `used_tags`
-    let mut tag_worklist: Vec<String> = used_tags.iter().cloned().collect();
-    while let Some(t) = tag_worklist.pop() {
-        if let Some(lay) = cfg.layouts.get(&t) {
-            for f in &lay.fields {
-                let fty = parse_ctype_with(&f.raw_ty, &typedefs);
-                let mut sub = BTreeSet::new();
-                collect_tags_in_ty(&fty, &mut sub);
-                for st in sub {
-                    if used_tags.insert(st.clone()) {
-                        tag_worklist.push(st);
-                    }
-                }
-            }
-        }
-    }
 
     // tags (RecordLayouts for _Static_assert checks)
     let mut tag_entries = Vec::new();
@@ -4431,6 +4599,550 @@ fn eval_const_expr(
     }
 }
 
+fn push_json_str(out: &mut String, s: &str) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn push_json_sym(out: &mut String, tu: Option<&str>, name: &str) {
+    out.push('[');
+    match tu {
+        Some(t) => push_json_str(out, t),
+        None => out.push_str("null"),
+    }
+    out.push(',');
+    push_json_str(out, name);
+    out.push(']');
+}
+
+fn push_json_cty(out: &mut String, ty: &CTy) {
+    match ty {
+        CTy::Void => out.push_str("[\"void\"]"),
+        CTy::Bool => out.push_str("[\"bool\"]"),
+        CTy::Int(k) => {
+            out.push_str("[\"int\",");
+            push_json_str(out, k);
+            out.push(']');
+        }
+        CTy::Flt(k) => {
+            out.push_str("[\"flt\",");
+            push_json_str(out, k);
+            out.push(']');
+        }
+        CTy::Ptr(t) => {
+            out.push_str("[\"ptr\",");
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        CTy::FnPtr { ret, params, variadic } => {
+            out.push_str("[\"fnPtr\",");
+            push_json_cty(out, ret);
+            out.push_str(",[");
+            for (i, p) in params.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_json_cty(out, p);
+            }
+            out.push_str(if *variadic { "],true]" } else { "],false]" });
+        }
+        CTy::Array(t, n) => {
+            out.push_str("[\"array\",");
+            push_json_cty(out, t);
+            let _ = write!(out, ",{n}]");
+        }
+        CTy::Struct(s) => {
+            out.push_str("[\"struct\",");
+            push_json_str(out, s);
+            out.push(']');
+        }
+        CTy::Union(s) => {
+            out.push_str("[\"union\",");
+            push_json_str(out, s);
+            out.push(']');
+        }
+        CTy::Const(t) => {
+            out.push_str("[\"const\",");
+            push_json_cty(out, t);
+            out.push(']');
+        }
+    }
+}
+
+fn push_json_expr(out: &mut String, expr: &Expr) {
+    match expr {
+        Expr::IntLit(k, v) => {
+            out.push_str("[\"intLit\",");
+            push_json_str(out, k);
+            out.push(',');
+            if *k == "u128" {
+                let _ = write!(out, "\"{}\"]", *v as u128);
+            } else {
+                let _ = write!(out, "\"{v}\"]");
+            }
+        }
+        Expr::FltLit(k, bits) => {
+            out.push_str("[\"fltLit\",");
+            push_json_str(out, k);
+            let _ = write!(out, ",\"{bits}\"]");
+        }
+        Expr::NullPtr(t) => {
+            out.push_str("[\"nullPtr\",");
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        Expr::Var(n, t) => {
+            out.push_str("[\"var\",");
+            push_json_str(out, n);
+            out.push(',');
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        Expr::AddrOfLocal(n, t) => {
+            out.push_str("[\"addrOfLocal\",");
+            push_json_str(out, n);
+            out.push(',');
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        Expr::AddrOfGlobal(tu, n, t) => {
+            out.push_str("[\"addrOfGlobal\",");
+            push_json_sym(out, tu.as_deref(), n);
+            out.push(',');
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        Expr::AddrOfFn { tu, name, ret, params, variadic } => {
+            out.push_str("[\"addrOfFn\",");
+            push_json_sym(out, tu.as_deref(), name);
+            out.push(',');
+            push_json_cty(out, ret);
+            out.push_str(",[");
+            for (i, p) in params.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_json_cty(out, p);
+            }
+            out.push_str(if *variadic { "],true]" } else { "],false]" });
+        }
+        Expr::StrLit(bs) => {
+            out.push_str("[\"strLit\",[");
+            for (i, b) in bs.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{b}");
+            }
+            out.push_str("]]");
+        }
+        Expr::Unary(op, a, t) => {
+            out.push_str("[\"unary\",");
+            push_json_str(out, op);
+            out.push(',');
+            push_json_expr(out, a);
+            out.push(',');
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        Expr::Binary(op, l, r, t) => {
+            out.push_str("[\"binary\",");
+            push_json_str(out, op);
+            out.push(',');
+            push_json_expr(out, l);
+            out.push(',');
+            push_json_expr(out, r);
+            out.push(',');
+            push_json_cty(out, t);
+            out.push(']');
+        }
+        Expr::PtrAdd(b, et, i) => {
+            out.push_str("[\"ptrAdd\",");
+            push_json_expr(out, b);
+            out.push(',');
+            push_json_cty(out, et);
+            out.push(',');
+            push_json_expr(out, i);
+            out.push(']');
+        }
+        Expr::PtrDiff(l, r, et) => {
+            out.push_str("[\"ptrDiff\",");
+            push_json_expr(out, l);
+            out.push(',');
+            push_json_expr(out, r);
+            out.push(',');
+            push_json_cty(out, et);
+            out.push(']');
+        }
+        Expr::FieldAddr(b, tag, fld) => {
+            out.push_str("[\"fieldAddr\",");
+            push_json_expr(out, b);
+            out.push(',');
+            push_json_str(out, tag);
+            out.push(',');
+            push_json_str(out, fld);
+            out.push(']');
+        }
+        Expr::Cast(t, a) => {
+            out.push_str("[\"cast\",");
+            push_json_cty(out, t);
+            out.push(',');
+            push_json_expr(out, a);
+            out.push(']');
+        }
+        Expr::VaArg(ap, t) => {
+            out.push_str("[\"vaArg\",");
+            push_json_expr(out, ap);
+            out.push(',');
+            push_json_cty(out, t);
+            out.push(']');
+        }
+    }
+}
+
+fn push_json_local_decl(out: &mut String, l: &LocalDecl) {
+    out.push('[');
+    push_json_str(out, &l.name);
+    out.push(',');
+    push_json_cty(out, &l.ty);
+    out.push_str(if l.is_address_taken { ",true]" } else { ",false]" });
+}
+
+fn push_json_stmt(out: &mut String, root: &Stmt) {
+    enum JTask<'a> {
+        Lit(&'static str),
+        Node(&'a Stmt),
+    }
+    let mut stack: Vec<JTask<'_>> = vec![JTask::Node(root)];
+    while let Some(task) = stack.pop() {
+        match task {
+            JTask::Lit(s) => out.push_str(s),
+            JTask::Node(stmt) => match stmt {
+                Stmt::Skip => out.push_str("[\"skip\"]"),
+                Stmt::Seq(s1, s2) => {
+                    out.push_str("[\"seq\",");
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(s2));
+                    stack.push(JTask::Lit(","));
+                    stack.push(JTask::Node(s1));
+                }
+                Stmt::Scope(decls, body) => {
+                    out.push_str("[\"scope\",[");
+                    for (i, d) in decls.iter().enumerate() {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        push_json_local_decl(out, d);
+                    }
+                    out.push_str("],");
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(body));
+                }
+                Stmt::SetLocal(n, e) => {
+                    out.push_str("[\"setLocal\",");
+                    push_json_str(out, n);
+                    out.push(',');
+                    push_json_expr(out, e);
+                    out.push(']');
+                }
+                Stmt::Load(d, a, t) => {
+                    out.push_str("[\"load\",");
+                    push_json_str(out, d);
+                    out.push(',');
+                    push_json_expr(out, a);
+                    out.push(',');
+                    push_json_cty(out, t);
+                    out.push(']');
+                }
+                Stmt::Store(a, t, v) => {
+                    out.push_str("[\"store\",");
+                    push_json_expr(out, a);
+                    out.push(',');
+                    push_json_cty(out, t);
+                    out.push(',');
+                    push_json_expr(out, v);
+                    out.push(']');
+                }
+                Stmt::LoadBitfield(d, b, tag, fld) => {
+                    out.push_str("[\"loadBitfield\",");
+                    push_json_str(out, d);
+                    out.push(',');
+                    push_json_expr(out, b);
+                    out.push(',');
+                    push_json_str(out, tag);
+                    out.push(',');
+                    push_json_str(out, fld);
+                    out.push(']');
+                }
+                Stmt::StoreBitfield(b, tag, fld, v) => {
+                    out.push_str("[\"storeBitfield\",");
+                    push_json_expr(out, b);
+                    out.push(',');
+                    push_json_str(out, tag);
+                    out.push(',');
+                    push_json_str(out, fld);
+                    out.push(',');
+                    push_json_expr(out, v);
+                    out.push(']');
+                }
+                Stmt::Call(dst, cal, args) => {
+                    out.push_str("[\"call\",");
+                    match dst {
+                        None => out.push_str("null"),
+                        Some(s) => push_json_str(out, s),
+                    }
+                    out.push(',');
+                    push_json_expr(out, cal);
+                    out.push_str(",[");
+                    for (i, a) in args.iter().enumerate() {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        push_json_expr(out, a);
+                    }
+                    out.push_str("]]");
+                }
+                Stmt::IfElse(c, t, e) => {
+                    out.push_str("[\"ifElse\",");
+                    push_json_expr(out, c);
+                    out.push(',');
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(e));
+                    stack.push(JTask::Lit(","));
+                    stack.push(JTask::Node(t));
+                }
+                Stmt::SwitchStmt(c, cs) => {
+                    out.push_str("[\"switchStmt\",");
+                    push_json_expr(out, c);
+                    out.push(',');
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(cs));
+                }
+                Stmt::SwitchCase(k, b, next) => {
+                    out.push_str("[\"switchCase\",");
+                    match k {
+                        Some(v) => push_json_str(out, v),
+                        None => out.push_str("null"),
+                    }
+                    out.push(',');
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(next));
+                    stack.push(JTask::Lit(","));
+                    stack.push(JTask::Node(b));
+                }
+                Stmt::WhileLoop(c, b) => {
+                    out.push_str("[\"whileLoop\",");
+                    push_json_expr(out, c);
+                    out.push(',');
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(b));
+                }
+                Stmt::Break => out.push_str("[\"break\"]"),
+                Stmt::Continue => out.push_str("[\"continue\"]"),
+                Stmt::Goto(l) => {
+                    out.push_str("[\"goto\",");
+                    push_json_str(out, l);
+                    out.push(']');
+                }
+                Stmt::Label(l, b) => {
+                    out.push_str("[\"label\",");
+                    push_json_str(out, l);
+                    out.push(',');
+                    stack.push(JTask::Lit("]"));
+                    stack.push(JTask::Node(b));
+                }
+                Stmt::Return(None) => out.push_str("[\"return\",null]"),
+                Stmt::Return(Some(e)) => {
+                    out.push_str("[\"return\",");
+                    push_json_expr(out, e);
+                    out.push(']');
+                }
+            },
+        }
+    }
+}
+
+fn push_json_global_init(out: &mut String, gi: &GlobalInit) {
+    match gi {
+        GlobalInit::Zero => out.push_str("[\"zero\"]"),
+        GlobalInit::Expr(e) => {
+            out.push_str("[\"expr\",");
+            push_json_expr(out, e);
+            out.push(']');
+        }
+        GlobalInit::List(es) => {
+            out.push_str("[\"list\",[");
+            for (i, e) in es.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_json_global_init(out, e);
+            }
+            out.push_str("]]");
+        }
+        GlobalInit::UnionField(f, v) => {
+            out.push_str("[\"unionField\",");
+            push_json_str(out, f);
+            out.push(',');
+            push_json_global_init(out, v);
+            out.push(']');
+        }
+    }
+}
+
+fn emit_core_json_tu(
+    cfg: &CoreConfig,
+    used_tags: &BTreeSet<String>,
+    typedefs: &HashMap<String, CTy>,
+    globals: &[GlobalDef],
+    ext_protos: &BTreeMap<String, FnProto>,
+    const_asserts: &BTreeMap<String, i128>,
+    fns: &[FnDef],
+) -> String {
+    let mut out = String::with_capacity(65536);
+    out.push_str("{\"tuId\":");
+    push_json_str(&mut out, &cfg.c_name);
+    out.push_str(",\"cFile\":");
+    push_json_str(&mut out, &cfg.c_name);
+    out.push_str(",\"includes\":[");
+    for (i, h) in cfg.includes.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        push_json_str(&mut out, h);
+    }
+    out.push_str("],\"tags\":[");
+    let mut first_tag = true;
+    for tag in used_tags {
+        if tag == "__va_list_tag" {
+            continue;
+        }
+        if let Some(lay) = cfg.layouts.get(tag) {
+            if !first_tag {
+                out.push(',');
+            }
+            first_tag = false;
+            let is_union = lay.is_union || matches!(typedefs.get(&lay.tag), Some(CTy::Union(_)));
+            out.push_str("{\"tag\":");
+            push_json_str(&mut out, &lay.tag);
+            let _ = write!(
+                out,
+                ",\"isUnion\":{},\"size\":{},\"align\":{},\"fields\":[",
+                if is_union { "true" } else { "false" },
+                lay.size,
+                lay.align
+            );
+            for (fi, f) in lay.fields.iter().enumerate() {
+                if fi > 0 {
+                    out.push(',');
+                }
+                out.push('[');
+                push_json_str(&mut out, &f.name);
+                let _ = write!(out, ",{},", f.offset);
+                push_json_cty(&mut out, &parse_ctype_with(&f.raw_ty, typedefs));
+                match f.bit_offset {
+                    Some((s, w)) => {
+                        let _ = write!(out, ",[{s},{w}]]");
+                    }
+                    None => out.push_str(",null]"),
+                }
+            }
+            out.push_str("]}");
+        }
+    }
+    out.push_str("],\"globals\":[");
+    for (i, g) in globals.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let tu = if g.is_static { Some(cfg.c_name.as_str()) } else { None };
+        out.push('[');
+        push_json_sym(&mut out, tu, &g.name);
+        out.push(',');
+        push_json_cty(&mut out, &g.ty);
+        out.push_str(if g.is_const { ",true," } else { ",false," });
+        match &g.init {
+            None => out.push_str("null"),
+            Some(gi) => push_json_global_init(&mut out, gi),
+        }
+        out.push(']');
+    }
+    out.push_str("],\"extProtos\":[");
+    for (i, p) in ext_protos.values().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push('[');
+        push_json_sym(&mut out, None, &p.name);
+        out.push(',');
+        push_json_cty(&mut out, &p.ret_ty);
+        out.push_str(",[");
+        for (pi, pt) in p.params.iter().enumerate() {
+            if pi > 0 {
+                out.push(',');
+            }
+            push_json_cty(&mut out, pt);
+        }
+        out.push_str(if p.variadic { "],true]" } else { "],false]" });
+    }
+    out.push_str("],\"constAsserts\":[");
+    for (i, (k, v)) in const_asserts.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push('[');
+        push_json_str(&mut out, k);
+        let _ = write!(out, ",\"{v}\"]");
+    }
+    out.push_str("],\"fns\":[");
+    for (i, f) in fns.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let tu = if f.is_static { Some(cfg.c_name.as_str()) } else { None };
+        out.push_str("{\"sym\":");
+        push_json_sym(&mut out, tu, &f.name);
+        out.push_str(",\"retTy\":");
+        push_json_cty(&mut out, &f.ret_ty);
+        out.push_str(",\"params\":[");
+        for (pi, (pn, pt)) in f.params.iter().enumerate() {
+            if pi > 0 {
+                out.push(',');
+            }
+            out.push('[');
+            push_json_str(&mut out, pn);
+            out.push(',');
+            push_json_cty(&mut out, pt);
+            out.push(']');
+        }
+        out.push_str(if f.variadic { "],\"variadic\":true,\"locals\":[" } else { "],\"variadic\":false,\"locals\":[" });
+        for (li, l) in f.locals.iter().enumerate() {
+            if li > 0 {
+                out.push(',');
+            }
+            push_json_local_decl(&mut out, l);
+        }
+        out.push_str("],\"body\":");
+        push_json_stmt(&mut out, &f.body);
+        out.push('}');
+    }
+    out.push_str("]}");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4618,5 +5330,49 @@ mod tests {
         );
         assert_eq!(split_field_decl("unsigned int "), None);
         assert_eq!(split_field_decl("unsigned int s"), Some(("unsigned int".to_string(), "s".to_string())));
+    }
+
+    #[test]
+    fn test_curl_fnptr_param_and_const_fnptr_array() {
+        // Function taking a function-pointer parameter must NOT misparse nested `(*`
+        assert_eq!(
+            parse_ctype("void (struct bufref *, const void *, unsigned long, void (*)(void *))"),
+            CTy::FnPtr {
+                ret: Box::new(CTy::Void),
+                params: vec![
+                    CTy::Ptr(Box::new(CTy::Struct("bufref".to_string()))),
+                    CTy::Ptr(Box::new(CTy::Const(Box::new(CTy::Void)))),
+                    CTy::Int("u64"),
+                    CTy::FnPtr {
+                        ret: Box::new(CTy::Void),
+                        params: vec![CTy::Ptr(Box::new(CTy::Void))],
+                        variadic: false,
+                    },
+                ],
+                variadic: false,
+            }
+        );
+        // Array of const function pointers: `int (*const[6])(void)` and its decayed pointer `int (*const *)(void)`
+        assert_eq!(
+            parse_ctype("int (*const[6])(void)"),
+            CTy::Array(
+                Box::new(CTy::Const(Box::new(CTy::FnPtr {
+                    ret: Box::new(CTy::Int("i32")),
+                    params: vec![],
+                    variadic: false,
+                }))),
+                6
+            )
+        );
+        assert_eq!(
+            parse_ctype("int (*const *)(void)"),
+            CTy::Ptr(Box::new(CTy::Const(Box::new(CTy::FnPtr {
+                ret: Box::new(CTy::Int("i32")),
+                params: vec![],
+                variadic: false,
+            }))))
+        );
+        // Enum type parses as u32
+        assert_eq!(parse_ctype("enum CURLcode"), CTy::Int("u32"));
     }
 }

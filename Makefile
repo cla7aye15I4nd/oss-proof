@@ -8,7 +8,7 @@ MEMGUARD ?= scripts/memguard.sh
 PROJECTS := DemoCli Curl
 P ?= $(PROJECTS)
 
-.PHONY: framework tools test-tools build check-arch test-sem diff-test check clean
+.PHONY: framework tools test-tools build check-arch test-sem diff-test test-curl-cli check clean
 
 framework:
 	$(MEMGUARD) $(LAKE) build --wfail Core Semantics Spec Logic.Interface Logic.Soundness Tests Tool cproof
@@ -31,6 +31,9 @@ test-sem: framework
 
 diff-test: framework
 	$(MEMGUARD) $(LAKE) exe cproof diff-test
+
+test-curl-cli: tools framework
+	$(MEMGUARD) python3 scripts/test_curl_cli.py
 
 check: build check-arch test-sem diff-test
 	@for proj in $(P); do \

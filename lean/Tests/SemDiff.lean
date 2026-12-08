@@ -28,6 +28,7 @@ import Tests.SemDiff.C_27_curl_cli_tool2155_urlglob_and_test1234_1236
 import Tests.SemDiff.C_28_curl_cli_tool1720_dirhie_and_url_parse
 import Tests.SemDiff.C_29_curl_cli_argv_dispatch_and_exitcodes
 import Tests.SemDiff.C_30_audit_global_anon_union_narrow_ovf_and_int128
+import Tests.SemDiff.C_31_curl_c2lean_regressions
 import Tests.SemDiff.C_ub_01_signed_int_overflow
 import Tests.SemDiff.C_ub_02_intmin_mod_neg1
 import Tests.SemDiff.C_ub_03_shift_overflow_and_neg
@@ -96,6 +97,7 @@ def allCases : List ForwardDiffCase :=
   { name := "28_curl_cli_tool1720_dirhie_and_url_parse", cFile := "tests/sem-diff/28_curl_cli_tool1720_dirhie_and_url_parse.c", tu := Tests.SemDiff.C_28_curl_cli_tool1720_dirhie_and_url_parse.tu, expectUB := false, expectedExit? := some 0 },
   { name := "29_curl_cli_argv_dispatch_and_exitcodes", cFile := "tests/sem-diff/29_curl_cli_argv_dispatch_and_exitcodes.c", tu := Tests.SemDiff.C_29_curl_cli_argv_dispatch_and_exitcodes.tu, expectUB := false, expectedExit? := some 0 },
   { name := "30_audit_global_anon_union_narrow_ovf_and_int128", cFile := "tests/sem-diff/30_audit_global_anon_union_narrow_ovf_and_int128.c", tu := Tests.SemDiff.C_30_audit_global_anon_union_narrow_ovf_and_int128.tu, expectUB := false, expectedExit? := some 0 },
+  { name := "31_curl_c2lean_regressions", cFile := "tests/sem-diff/31_curl_c2lean_regressions.c", tu := Tests.SemDiff.C_31_curl_c2lean_regressions.tu, expectUB := false, expectedExit? := some 42 },
   { name := "ub_01_signed_int_overflow", cFile := "tests/sem-diff/ub_01_signed_int_overflow.c", tu := Tests.SemDiff.C_ub_01_signed_int_overflow.tu, expectUB := true, expectedUBSubstr? := some "return value UB" },
   { name := "ub_02_intmin_mod_neg1", cFile := "tests/sem-diff/ub_02_intmin_mod_neg1.c", tu := Tests.SemDiff.C_ub_02_intmin_mod_neg1.tu, expectUB := true, expectedUBSubstr? := some "return value UB" },
   { name := "ub_03_shift_overflow_and_neg", cFile := "tests/sem-diff/ub_03_shift_overflow_and_neg.c", tu := Tests.SemDiff.C_ub_03_shift_overflow_and_neg.tu, expectUB := true, expectedUBSubstr? := some "return value UB" },
