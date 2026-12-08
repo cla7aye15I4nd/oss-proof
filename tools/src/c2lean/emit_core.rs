@@ -1,10 +1,9 @@
 //! Mechanical Clang JSON AST -> Lean 4 `Core.TranslationUnit` (Core-IR) translator.
 //!
-//! Lowers full C ASTs via A-normal form (ANF) into our tiny 13-constructor `Core.Stmt`
-//! and side-effect-free `Core.Expr`:
+//! Lowers full C ASTs via A-normal form (ANF) into explicit `Core.Stmt`
+//! and side-effect-free `Core.Expr` (emitted as Lean via `--core` or compact JSON via `--core-json`):
 //! - Active `#include` directives extracted via `clang -E -dI`
 //! - Exact LP64 record layouts extracted via `clang -Xclang -fdump-record-layouts`
-//!   (causing `Core.EmitC` to emit `_Static_assert` checks for `sizeof`, `_Alignof`, `offsetof`)
 //! - Side-effecting loop conditions lowered to `while (1) { <cond>; if (!__t) break; body }`
 //!   (validated end-to-end against Clang ASan/UBSan and `-O2` via `make diff-test`)
 //! - Short-circuit `&&` / `||`, ternary `?:`, compound assignments, `++`/`--`,
@@ -15,15 +14,14 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
 
-use super::clang_ast::declarations_with_sources;
-use super::headers::realpath_string;
+use super::clang_ast::{declarations_with_sources, realpath_string};
 use super::json::JsonValue;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CTy {
     Void,
     Bool,
-    Int(&'static str), // i8, u8, i16, u16, i32, u32, i64, u64
+    Int(&'static str), // i8, u8, i16, u16, i32, u32, i64, u64, i128, u128
     Flt(&'static str), // f32, f64
     Ptr(Box<CTy>),
     FnPtr {
@@ -888,6 +886,32 @@ fn strip_c_qualifiers(raw: &str) -> String {
             let tok = &raw[start..i];
             if matches!(
                 tok,
+                "__attribute__" | "__attribute"
+            ) {
+                while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                if i < bytes.len() && bytes[i] == b'(' {
+                    let mut depth = 0usize;
+                    while i < bytes.len() {
+                        match bytes[i] {
+                            b'(' => depth += 1,
+                            b')' => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    i += 1;
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            if matches!(
+                tok,
                 "restrict"
                     | "__restrict"
                     | "__restrict__"
@@ -1415,6 +1439,16 @@ fn stmt_has_top_continue(node: &JsonValue) -> bool {
     }
 }
 
+fn stmt_contains_label(node: &JsonValue) -> bool {
+    match node.get_str("kind").unwrap_or("") {
+        "LabelStmt" => true,
+        _ => node
+            .get_array("inner")
+            .map(|cs| cs.iter().any(stmt_contains_label))
+            .unwrap_or(false),
+    }
+}
+
 fn collect_bitfield_and_enum_ids(
     root: &JsonValue,
     bitfields: &mut HashSet<String>,
@@ -1441,6 +1475,9 @@ fn collect_bitfield_and_enum_ids(
                                 if let Some(v) = eval_const_expr(init, enum_consts, &empty_td, &empty_lay) {
                                     next_val = v;
                                 }
+                            }
+                            if let Some(cid) = c.get_str("id") {
+                                enum_consts.insert(format!("__id:{cid}"), next_val);
                             }
                             enum_consts.insert(cname.to_string(), next_val);
                             next_val += 1;
@@ -2666,7 +2703,12 @@ impl<'a> FnLowerCtx<'a> {
                 let rkind = ref_decl.get_str("kind").unwrap_or("");
                 let name = ref_decl.get_str("name").ok_or("DeclRefExpr missing name")?.to_string();
                 if rkind == "EnumConstantDecl" {
-                    let v = self.enum_consts.get(&name).copied().unwrap_or(0);
+                    let v = ref_decl
+                        .get_str("id")
+                        .and_then(|id| self.enum_consts.get(&format!("__id:{id}")))
+                        .or_else(|| self.enum_consts.get(&name))
+                        .copied()
+                        .unwrap_or(0);
                     self.const_asserts.insert(name, v);
                     Ok((vec![], Expr::IntLit(int_kind_of(&ty), v)))
                 } else if rkind == "FunctionDecl" {
@@ -3430,6 +3472,7 @@ impl<'a> FnLowerCtx<'a> {
     }
 
     fn lower_compound(&mut self, node: &JsonValue, is_root: bool) -> Result<Stmt, String> {
+        let has_label = !is_root && stmt_contains_label(node);
         let saved_locals_len = self.locals.len();
         let saved_local_set = self.local_set.clone();
         let saved_block_decls = std::mem::take(&mut self.block_decls);
@@ -3450,9 +3493,11 @@ impl<'a> FnLowerCtx<'a> {
                 if self.addr_taken.contains(&loc.name) {
                     loc.is_address_taken = true;
                 }
-                // Keep non-address-taken ANF register temporaries (`__t*`) at function level
-                // so compiler temps never create synthetic lexical scopes blocking `goto`.
-                if !loc.is_address_taken && loc.name.starts_with("__t") {
+                // Keep non-address-taken ANF register temporaries (`__t*`) at function level,
+                // and hoist non-shadowing locals of labeled blocks so `goto` into a nested
+                // block works without synthesizing a `Stmt::Scope` barrier.
+                let hoist_for_goto = has_label && !saved_local_set.contains(&loc.name);
+                if (!loc.is_address_taken && loc.name.starts_with("__t")) || hoist_for_goto {
                     self.locals.push(loc);
                 } else {
                     block_locals.push(loc);
@@ -3943,6 +3988,9 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                             if next_val < 0 {
                                 has_neg = true;
                             }
+                            if let Some(cid) = c.get_str("id") {
+                                enum_consts.insert(format!("__id:{cid}"), next_val);
+                            }
                             enum_consts.insert(cname.to_string(), next_val);
                             next_val += 1;
                         }
@@ -4107,13 +4155,29 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     None
                 };
                 globals.extend(hoisted_from_global);
-                globals.push(GlobalDef {
-                    is_static,
-                    name,
-                    ty,
-                    is_const,
-                    init,
-                });
+                if let Some(prev) = globals
+                    .iter_mut()
+                    .find(|g| g.name == name && g.is_static == is_static)
+                {
+                    if init.is_some() {
+                        prev.ty = ty;
+                        prev.is_const = is_const;
+                        prev.init = init;
+                    } else if matches!(prev.ty.unqual(), CTy::Array(_, 0))
+                        && !matches!(ty.unqual(), CTy::Array(_, 0))
+                    {
+                        prev.ty = ty;
+                        prev.is_const = is_const;
+                    }
+                } else {
+                    globals.push(GlobalDef {
+                        is_static,
+                        name,
+                        ty,
+                        is_const,
+                        init,
+                    });
+                }
             }
             "FunctionDecl" => {
                 let children = decl.get_array("inner").unwrap_or(&[]);
@@ -4514,7 +4578,13 @@ fn eval_const_expr(
         "IntegerLiteral" => Some(parse_c_int_literal(node.get_str("value")?)),
         "CharacterLiteral" => Some(node.get_i64("value")? as u32 as i32 as i128),
         "DeclRefExpr" => {
-            let name = node.get("referencedDecl")?.get_str("name")?;
+            let ref_decl = node.get("referencedDecl")?;
+            if let Some(id) = ref_decl.get_str("id") {
+                if let Some(&v) = enums.get(&format!("__id:{id}")) {
+                    return Some(v);
+                }
+            }
+            let name = ref_decl.get_str("name")?;
             enums.get(name).copied()
         }
         "UnaryExprOrTypeTraitExpr" => {

@@ -6,7 +6,7 @@ import Curl.Math.Timediff
 # Opaque-Barrier Proof of `lib/curlx/timediff.c` (`Curl.Proof.CurlxTimediff`)
 
 Verifies BOTH functions of the real upstream `libcurl` unit `lib/curlx/timediff.c`
-(`Curl.Code.CurlxTimediff.tu`, byte-for-byte ELF `.o` equal to Clang `-O3`):
+(`Curl.Code.CurlxTimediff.tu`, mechanically translated by `c2lean --core`):
 - `curlx_mstotv(struct timeval *tv, timediff_t ms)` — refines `Curl.Math.mstotvMath`
 - `curlx_tvtoms(struct timeval *tv)` — refines `Curl.Math.tvtomsMath`
 

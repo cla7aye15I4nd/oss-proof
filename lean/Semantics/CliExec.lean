@@ -40,7 +40,8 @@ structure FastBlock where
 
 structure FastMem where
   blocks : Std.HashMap BlockId FastBlock := {}
-  nextBlock : BlockId := 0
+  /-- Block 0 is reserved as the non-live sentinel for integer-to-pointer casts (e.g. `(int*)1`, `MAP_FAILED`). -/
+  nextBlock : BlockId := 1
   nextBaseAddr : Nat := 4096
   stackDepth : Nat := 0
   maxStackDepth : Nat := 512
@@ -308,23 +309,34 @@ private def fnSigCompat (sig calleeSig : CTy) : Bool :=
 def evalCastFast (m : FastMem) (target : CTy) (v : Val) (allowIntToPtr : Bool := false) : Option Val :=
   match target.unqual, v with
   | .int k, .ptr b o _ =>
-    if allowIntToPtr && k.bits == 64 then do
-      let blk ← m.blocks.get? b
-      return Eval.ofIntCast k ((blk.baseAddr.toNat : Int) + o.toInt)
+    if allowIntToPtr && k.bits == 64 then
+      if b == 0 then some (Eval.ofIntCast k o.toInt)
+      else do
+        let blk ← m.blocks.get? b
+        return Eval.ofIntCast k ((blk.baseAddr.toNat : Int) + o.toInt)
     else none
   | .ptr _, .int k bv =>
     if bv.toNat == 0 then some .null
-    else if allowIntToPtr && k.bits == 64 then
-      let addr := bv.toNat
-      -- Disjoint 4096-byte guard pages guarantee at most one live block matches `[ba, ba + size]`
-      m.blocks.fold (init := none) fun acc bid blk =>
-        match acc with
-        | some _ => acc
-        | none =>
-          let ba := blk.baseAddr.toNat
-          if ba ≤ addr && addr ≤ ba + blk.size then
-            some (.ptr bid (Int64.ofInt ((addr - ba : Nat) : Int)) (FastMem.fullSubObj blk))
-          else none
+    else if allowIntToPtr then
+      let rawInt := if k.signed then bv.toInt else (bv.toNat : Int)
+      let foundLive :=
+        if k.bits == 64 then
+          let addr := bv.toNat
+          m.blocks.fold (init := none) fun acc bid blk =>
+            match acc with
+            | some _ => acc
+            | none =>
+              let ba := blk.baseAddr.toNat
+              if ba ≤ addr && addr ≤ ba + blk.size then
+                some (.ptr bid (Int64.ofInt ((addr - ba : Nat) : Int)) (FastMem.fullSubObj blk))
+              else none
+        else none
+      match foundLive with
+      | some p => some p
+      | none =>
+        -- C11 §6.3.2.3p5: integer-to-pointer conversion yields a non-dereferenceable sentinel
+        -- (block 0 is never allocated, so load/store/ptrAdd/free trap immediately while `_Bool`/`== NULL` work).
+        some (.ptr 0 (Int64.ofInt rawInt) ⟨0, 0, Nat.zero_le _⟩)
     else none
   | .fnPtr r ps va, .fnPtr sym _ =>
     -- C11 §6.3.2.3p8: converting a function pointer to another fn-ptr type is valid;
@@ -399,20 +411,27 @@ def evalPtrCmpFast (pol : SemPolicy) (m : FastMem) (op : BinOp) (v1 v2 : Val) : 
   | .fnPtr s1 _, .fnPtr s2 _ => eqVal (s1 == s2)
   | .fnPtr _ _, .null | .null, .fnPtr _ _ => eqVal false
   | .ptr b1 o1 _, .ptr b2 o2 _ => do
-    if pol.strictPtrEqLiveness then
-      guard ((m.blocks.get? b1).isSome && (m.blocks.get? b2).isSome)
-    match op with
-    | .eq => some (.int .i32 (if b1 == b2 && o1 == o2 then 1 else 0))
-    | .ne => some (.int .i32 (if !(b1 == b2 && o1 == o2) then 1 else 0))
-    | .lt | .le | .gt | .ge => do
-      guard (b1 == b2)
-      let b := match op with
-        | .lt => decide (o1.toInt < o2.toInt) | .le => decide (o1.toInt ≤ o2.toInt)
-        | .gt => decide (o1.toInt > o2.toInt) | _ => decide (o1.toInt ≥ o2.toInt)
-      return .int .i32 (if b then 1 else 0)
-    | _ => none
+    if b1 == 0 && b2 == 0 then
+      match op with
+      | .eq => some (.int .i32 (if o1 == o2 then 1 else 0))
+      | .ne => some (.int .i32 (if o1 != o2 then 1 else 0))
+      | _ => none
+    else
+      if pol.strictPtrEqLiveness then
+        guard ((m.blocks.get? b1).isSome && (m.blocks.get? b2).isSome)
+      match op with
+      | .eq => some (.int .i32 (if b1 == b2 && o1 == o2 then 1 else 0))
+      | .ne => some (.int .i32 (if !(b1 == b2 && o1 == o2) then 1 else 0))
+      | .lt | .le | .gt | .ge => do
+        guard (b1 == b2)
+        let b := match op with
+          | .lt => decide (o1.toInt < o2.toInt) | .le => decide (o1.toInt ≤ o2.toInt)
+          | .gt => decide (o1.toInt > o2.toInt) | _ => decide (o1.toInt ≥ o2.toInt)
+        return .int .i32 (if b then 1 else 0)
+      | _ => none
   | .ptr b _ _, .null | .null, .ptr b _ _ =>
-    if pol.strictPtrEqLiveness then
+    if b == 0 then eqVal false
+    else if pol.strictPtrEqLiveness then
       if (m.blocks.get? b).isNone then none else eqVal false
     else eqVal false
   | _, _ => none
@@ -689,7 +708,11 @@ private def formatSnprintfFast (m : FastMem) (fmtBs : List UInt8) (vargs : List 
       -- Skip optional flags/width/precision/length modifiers; parse standard specifiers
       let isFlag (b : UInt8) := b == 45 || b == 43 || b == 32 || b == 35 || b == 48 -- - + ' ' # 0
       let isDigit (b : UInt8) := b >= 48 && b <= 57
+      let flags := rest.takeWhile isFlag
+      let zeroPad := flags.contains 48 && !flags.contains 45
       let r1 := rest.dropWhile isFlag
+      let widthDigits := r1.takeWhile isDigit
+      let width : Nat := widthDigits.foldl (fun n b => n * 10 + (b.toNat - 48)) 0
       let r2 := r1.dropWhile isDigit
       let r3 := match r2 with
         | 46 :: rem => rem.dropWhile isDigit -- .prec
@@ -698,16 +721,23 @@ private def formatSnprintfFast (m : FastMem) (fmtBs : List UInt8) (vargs : List 
         | 108 :: 108 :: rem => (true, rem) -- ll
         | 108 :: rem => (true, rem) -- l
         | 122 :: rem => (true, rem) -- z
+        | 106 :: rem => (true, rem) -- j
+        | 116 :: rem => (true, rem) -- t
         | 104 :: 104 :: rem => (false, rem) -- hh
         | 104 :: rem => (false, rem) -- h
         | _ => (false, r3)
+      let padBytes (bs : List UInt8) : List UInt8 :=
+        if bs.length < width then
+          let padCh : UInt8 := if zeroPad then 48 else 32
+          List.replicate (width - bs.length) padCh ++ bs
+        else bs
       match r4 with
       | 110 :: _ => .error "snprintf %n UB"
       | 115 :: rem => -- %s
         match vs with
         | .ptr b o s :: vs' =>
           match m.readCStr b o s with
-          | some sbs => go rem vs' (sbs.reverse ++ acc)
+          | some sbs => go rem vs' ((padBytes sbs).reverse ++ acc)
           | none => .error "snprintf %s invalid pointer UB"
         | _ => .error "snprintf %s missing/non-ptr arg UB"
       | 99 :: rem => -- %c
@@ -723,7 +753,7 @@ private def formatSnprintfFast (m : FastMem) (fmtBs : List UInt8) (vargs : List 
           match Eval.valAsInt? v with
           | some (_, iv) =>
             let s := toString iv
-            go rem vs' (s.toUTF8.toList.reverse ++ acc)
+            go rem vs' ((padBytes s.toUTF8.toList).reverse ++ acc)
           | none => .error "snprintf %d non-int arg UB"
         | [] => .error "snprintf %d missing arg UB"
       | 117 :: rem => -- %u
@@ -732,9 +762,18 @@ private def formatSnprintfFast (m : FastMem) (fmtBs : List UInt8) (vargs : List 
           match v with
           | .int _ bv =>
             let s := toString bv.toNat
-            go rem vs' (s.toUTF8.toList.reverse ++ acc)
+            go rem vs' ((padBytes s.toUTF8.toList).reverse ++ acc)
           | _ => .error "snprintf %u non-int arg UB"
         | [] => .error "snprintf %u missing arg UB"
+      | 111 :: rem => -- %o
+        match vs with
+        | v :: vs' =>
+          match v with
+          | .int _ bv =>
+            let s := String.ofList (Nat.toDigits 8 bv.toNat)
+            go rem vs' ((padBytes s.toUTF8.toList).reverse ++ acc)
+          | _ => .error "snprintf %o non-int arg UB"
+        | [] => .error "snprintf %o missing arg UB"
       | 120 :: rem | 88 :: rem => -- %x / %X
         let upper := r4.head? == some 88
         let _ := isLong
@@ -744,9 +783,21 @@ private def formatSnprintfFast (m : FastMem) (fmtBs : List UInt8) (vargs : List 
           | .int _ bv =>
             let digits := Nat.toDigits 16 bv.toNat
             let s := String.ofList (if upper then digits.map Char.toUpper else digits)
-            go rem vs' (s.toUTF8.toList.reverse ++ acc)
+            go rem vs' ((padBytes s.toUTF8.toList).reverse ++ acc)
           | _ => .error "snprintf %x non-int arg UB"
         | [] => .error "snprintf %x missing arg UB"
+      | 112 :: rem => -- %p
+        match vs with
+        | .null :: vs' =>
+          go rem vs' ("(nil)".toUTF8.toList.reverse ++ acc)
+        | .ptr b o _ :: vs' =>
+          match m.blocks.get? b with
+          | some blk =>
+            let addr := ((blk.baseAddr.toNat : Int) + o.toInt).toNat
+            let s := "0x" ++ String.ofList (Nat.toDigits 16 addr)
+            go rem vs' (s.toUTF8.toList.reverse ++ acc)
+          | none => .error "snprintf %p dead pointer"
+        | _ => .error "snprintf %p non-ptr arg UB"
       | _ => .error "snprintf unmodeled format specifier"
     | c :: rest => go rest vs (c :: acc)
   go fmtBs vargs []
@@ -1347,7 +1398,73 @@ private def execCliExt (pol : SemPolicy) (ip : IndexedProg) (curVaArgs : List Va
     .ok (.int .i32 0, m1, os)
   | "freeifaddrs", [_] => .ok (.void, m, os)
   | "if_nametoindex", [_] => .ok (.int .u32 0, m, os)
-  -- snprintf / builtins
+  -- printf / fprintf / sprintf / snprintf / string & math helpers / builtins
+  | "printf", .ptr bf of_ sf :: vargs =>
+    match m.readCStr bf of_ sf with
+    | none => .error "printf bad format"
+    | some fmtBs =>
+      if OS.hasPctN fmtBs then .error "printf %n UB"
+      else match formatSnprintfFast m fmtBs vargs with
+        | .error msg => .error msg
+        | .ok rendered =>
+          .ok (.int .i32 (BitVec.ofNat 32 rendered.length), m,
+               { os with stdoutBuf := os.stdoutBuf ++ ByteArray.mk rendered.toArray })
+  | "fprintf", .ptr sb 0 _ :: .ptr bf of_ sf :: vargs =>
+    match m.readCStr bf of_ sf with
+    | none => .error "fprintf bad format"
+    | some fmtBs =>
+      if OS.hasPctN fmtBs then .error "fprintf %n UB"
+      else match formatSnprintfFast m fmtBs vargs with
+        | .error msg => .error msg
+        | .ok rendered =>
+          match writeStreamBytes os sb (ByteArray.mk rendered.toArray) with
+          | some os' => .ok (.int .i32 (BitVec.ofNat 32 rendered.length), m, os')
+          | none => .error "fprintf invalid FILE*"
+  | "sprintf", .ptr bd od sd :: .ptr bf of_ sf :: vargs =>
+    match m.readCStr bf of_ sf with
+    | none => .error "sprintf bad format"
+    | some fmtBs =>
+      if OS.hasPctN fmtBs then .error "sprintf %n UB"
+      else match formatSnprintfFast m fmtBs vargs with
+        | .error msg => .error msg
+        | .ok rendered =>
+          let outBs := rendered.map MemByte.byte ++ [.byte 0]
+          match m.writeBytes bd od sd outBs with
+          | some m' => .ok (.int .i32 (BitVec.ofNat 32 rendered.length), m', os)
+          | none => .error "sprintf write UB"
+  | "strcpy", [.ptr bd od sd, .ptr bs os_ ss] =>
+    match m.readCStr bs os_ ss with
+    | none => .error "strcpy src OOB or missing NUL"
+    | some sbs =>
+      match m.writeBytes bd od sd (sbs.map MemByte.byte ++ [.byte 0]) with
+      | some m' => .ok (.ptr bd od sd, m', os)
+      | none => .error "strcpy dst OOB or RO"
+  | "strncpy", [.ptr bd od sd, .ptr bs os_ ss, .int .u64 n] =>
+    let rec readUpTo (i : Nat) (acc : List MemByte) : Option (List MemByte) :=
+      if i >= n.toNat then some acc.reverse
+      else match m.readBytes bs (Int64.ofInt (os_.toInt + i)) ss 1 with
+        | some [.byte 0] => some (acc.reverse ++ List.replicate (n.toNat - i) (.byte 0))
+        | some [.byte c] => readUpTo (i + 1) (.byte c :: acc)
+        | _ => none
+    match readUpTo 0 [] with
+    | none => .error "strncpy src OOB or undef"
+    | some outBs =>
+      match m.writeBytes bd od sd outBs with
+      | some m' => .ok (.ptr bd od sd, m', os)
+      | none => .error "strncpy dst OOB or RO"
+  | "strcat", [.ptr bd od sd, .ptr bs os_ ss] =>
+    match m.strlenAt bd od sd, m.readCStr bs os_ ss with
+    | some dlen, some sbs =>
+      match m.writeBytes bd (Int64.ofInt (od.toInt + dlen)) sd (sbs.map MemByte.byte ++ [.byte 0]) with
+      | some m' => .ok (.ptr bd od sd, m', os)
+      | none => .error "strcat dst OOB or RO"
+    | _, _ => .error "strcat invalid string"
+  | "abs", [.int .i32 x] =>
+    if x.toInt == -2147483648 then .error "abs(INT_MIN) UB"
+    else .ok (.int .i32 (BitVec.ofInt 32 (Int.natAbs x.toInt)), m, os)
+  | "labs", [.int .i64 x] | "llabs", [.int .i64 x] =>
+    if x.toInt == -9223372036854775808 then .error s!"{fn}(LLONG_MIN) UB"
+    else .ok (.int .i64 (BitVec.ofInt 64 (Int.natAbs x.toInt)), m, os)
   | "snprintf", dst :: .int .u64 maxSz :: .ptr bf of_ sf :: vargs =>
     match m.readCStr bf of_ sf with
     | none => .error "snprintf bad format"
@@ -1574,7 +1691,12 @@ private def stepFast (ip : IndexedProg) (pol : SemPolicy) : FastRunState → Exc
             else .ok (.running .skip (caller :: rs) m' os')
         else if rest.isEmpty && fr.fnSym == ⟨none, "main"⟩ && fr.retTy == .int .i32 then
           .ok (.returned (.int .i32 0) m' os')
-        else .error s!"fell off end of non-void function `{fr.fnSym.name}`"
+        else match rest with
+          -- C11 §6.9.1p12: reaching `}` of a non-void function is UB only if the caller uses the return value.
+          | caller :: rs =>
+            if fr.retDst?.isNone then .ok (.running .skip (caller :: rs) m' os')
+            else .error s!"fell off end of non-void function `{fr.fnSym.name}`"
+          | [] => .error s!"fell off end of non-void function `{fr.fnSym.name}`"
     | .seq s1 s2 =>
       .ok (.running s1 ({ fr with rest := .stmt s2 :: fr.rest } :: rest) m os)
     | .scope decls body =>
@@ -1780,6 +1902,13 @@ private def stepFast (ip : IndexedProg) (pol : SemPolicy) : FastRunState → Exc
             match coerceArgsFast m ptys va argVals with
             | none => .error s!"ext call arg coercion failed `{sym.name}`"
             | some coerced =>
+              if (sym.name == "exit" || sym.name == "_exit" || sym.name == "_Exit") then
+                match coerced with
+                | [.int .i32 code] => .ok (.returned (.int .i32 code) m os)
+                | _ => .error s!"invalid exit args (caller={fr.fnSym.name})"
+              else if sym.name == "abort" || sym.name == "__assert_fail" then
+                .error s!"program aborted via `{sym.name}` (caller={fr.fnSym.name})"
+              else
               let dstTy? := dst?.bind fr.localTys.get?
               match execCliExt pol ip fr.vaArgs dstTy? sym.name coerced m os with
               | .error msg => .error s!"{msg} (caller={fr.fnSym.name})"
@@ -2021,6 +2150,9 @@ def runCli (prep : PreparedCliProg) (cfg : CliConfig) (fuel : Nat := 2000000)
   match prep.ip.fnMap.get? ⟨none, "main"⟩ with
   | none => { ubMsg? := some "entry function `main` not found" }
   | some mainFn =>
+    if mainFn.retTy.unqual != .int .i32 then
+      { ubMsg? := some "C11 §5.1.2.2.1 UB: `main` must return `int`" }
+    else
     Id.run do
       let mut m := prep.baseMem
       -- Allocate argv strings + NULL-terminated char* array

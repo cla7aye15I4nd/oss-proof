@@ -34,7 +34,6 @@ DATA_DIR = os.path.join(CURL_SRC, "tests/data")
 OUT_DIR = os.path.join(ROOT, "build/curl-profile0-ir")
 OSS_PROOF = os.path.join(ROOT, "tools/target/release/oss-proof")
 CPROOF = os.path.join(ROOT, ".lake/build/bin/cproof")
-MEMGUARD = os.path.join(ROOT, "scripts/memguard.sh")
 
 
 def collect_profile0_tus():
@@ -156,13 +155,13 @@ def verify_json_roundtrip():
         if r.returncode != 0:
             print(f"[test-curl-cli] FAIL roundtrip c2lean ({stem}):\n{r.stderr}", file=sys.stderr)
             sys.exit(1)
-        r2 = subprocess.run([MEMGUARD, CPROOF, "check-json-eq", sample_json, stem], capture_output=True, text=True)
+        r2 = subprocess.run([CPROOF, "check-json-eq", sample_json, stem], capture_output=True, text=True)
         if r2.returncode != 0:
             print(f"[test-curl-cli] FAIL check-json-eq ({stem}):\n{r2.stdout}\n{r2.stderr}", file=sys.stderr)
             sys.exit(1)
         print(f"[test-curl-cli] {r2.stdout.strip()}")
 
-    r3 = subprocess.run([MEMGUARD, CPROOF, "check-cli-parity"], capture_output=True, text=True)
+    r3 = subprocess.run([CPROOF, "check-cli-parity"], capture_output=True, text=True)
     if r3.returncode != 0:
         print(f"[test-curl-cli] FAIL check-cli-parity:\n{r3.stdout}\n{r3.stderr}", file=sys.stderr)
         sys.exit(1)
@@ -347,10 +346,10 @@ def extract_upstream_cli_cases(workdir):
 
 def main():
     for req, hint in [
-        (CURL_BIN, "Run `scripts/setup_upstream.sh` (or build `build/curl-profile0`) first."),
+        (CURL_BIN, "Build `build/curl-profile0` first (see `docs/CURL_PROFILE0.md` for the exact CMake command)."),
         (DATA_DIR, "Upstream curl sources missing under `build/upstream/curl`."),
-        (OSS_PROOF, "Build `oss-proof` via `make test-tools` or `./scripts/memguard.sh cargo build --release --manifest-path tools/Cargo.toml`."),
-        (CPROOF, "Build `cproof` via `PATH=\"$HOME/.elan/bin:$PATH\" ./scripts/memguard.sh lake build cproof`."),
+        (OSS_PROOF, "Build `oss-proof` via `make tools`."),
+        (CPROOF, "Build `cproof` via `make framework`."),
     ]:
         if not os.path.exists(req):
             print(f"[test-curl-cli] Missing {req}. {hint}", file=sys.stderr)
@@ -375,7 +374,7 @@ def main():
             json.dump(cases, fp)
 
         t0 = time.time()
-        r = subprocess.run([MEMGUARD, CPROOF, "run-cli", manifest, cases_json])
+        r = subprocess.run([CPROOF, "run-cli", manifest, cases_json])
         print(f"[test-curl-cli] Lean Semantics.CliExec completed in {time.time() - t0:.2f}s (rc={r.returncode}).")
         sys.exit(r.returncode)
     finally:

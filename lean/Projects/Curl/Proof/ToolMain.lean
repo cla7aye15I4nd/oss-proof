@@ -6,7 +6,7 @@ import Curl.Proof.ToolStderr
 # Opaque-Barrier Proof of `curl/src/tool_main.c` (`Curl.Proof.ToolMain`)
 
 Verifies the real upstream `curl` CLI entry translation unit (`Curl.Code.ToolMain.tu`,
-byte-for-byte ELF `.o` equal to Clang `-O3`) strictly across the opaque program-logic barrier:
+translated from `src/tool_main.c`) strictly across the opaque program-logic barrier:
 - NEVER imports `Semantics` or `Logic.Soundness`.
 - Proves `main_checkfds_valid`: full compositional verification of `static int main_checkfds(void)`
   (3 `while (1)` loops calling POSIX `fcntl` and `open("/dev/null", ...)`) using `L.wp_setLocal_strLit`,

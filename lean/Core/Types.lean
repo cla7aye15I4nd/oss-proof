@@ -69,7 +69,7 @@ def bytes : FloatKind → Nat
 
 end FloatKind
 
-/-- Allocator / lifetime domain tag. Prevents cross-allocator free (e.g., curl F-01)
+/-- Allocator / lifetime domain tag. Prevents cross-allocator `free`
 and distinguishes stack/global/heap lifetimes explicitly. -/
 inductive AllocDomain where
   | stack
@@ -78,7 +78,7 @@ inductive AllocDomain where
   | customHeap (tag : String)
   deriving DecidableEq, Repr, Inhabited, BEq
 
-/-- Translation-unit identifier for internal (`static`) linkage scoping (fixes M10). -/
+/-- Translation-unit identifier for internal (`static`) linkage scoping. -/
 abbrev TUId := String
 
 /-- Linkage-scoped symbol reference: `none` = external linkage, `some tu` = TU-local `static`. -/

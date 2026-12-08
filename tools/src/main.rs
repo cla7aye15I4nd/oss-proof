@@ -3,8 +3,6 @@
 //! Zero external crates (`[dependencies]` empty).
 
 mod c2lean;
-#[allow(dead_code)]
-mod common;
 
 use std::env;
 use std::process::ExitCode;

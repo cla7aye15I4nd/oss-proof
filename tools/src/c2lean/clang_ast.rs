@@ -1,15 +1,65 @@
 //! Clang AST invocation, streaming JSON loader, constant initializer folding,
-//! text-dump metadata extraction, source spellings, and `offsetof` recovery.
+//! path canonicalization, and `offsetof` recovery.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::json::{self, JsonValue};
-use super::types::{collapse_ws, is_word_byte};
 
 pub const BIG_DECL_BYTES: usize = 32 * 1024 * 1024;
+
+#[inline]
+pub fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+pub fn collapse_ws(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut first = true;
+    for part in s.split_whitespace() {
+        if !first {
+            out.push(' ');
+        }
+        first = false;
+        out.push_str(part);
+    }
+    out
+}
+
+pub fn realpath_string(path: &str) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+    match fs::canonicalize(path) {
+        Ok(p) => p.to_string_lossy().into_owned(),
+        Err(_) => normalize_fallback(Path::new(path)),
+    }
+}
+
+fn normalize_fallback(path: &Path) -> String {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else if let Ok(cwd) = std::env::current_dir() {
+        cwd.join(path)
+    } else {
+        path.to_path_buf()
+    };
+    let mut out = PathBuf::new();
+    for comp in abs.components() {
+        use std::path::Component;
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out.to_string_lossy().into_owned()
+}
 
 /// Replay Clang's stateful file tracking in dump order.
 pub fn track_files(node: &JsonValue, state: &mut Option<String>) {
@@ -173,7 +223,6 @@ pub fn const_int(node: &JsonValue) -> Option<i128> {
             if y == 0 {
                 return None;
             }
-            // Rust integer division truncates toward zero, matching C99.
             let q = x / y;
             let res = if op == "/" { q } else { x - q * y };
             return Some(wrap_int(res, bits, signed));
@@ -449,476 +498,6 @@ fn trim_end_bytes(b: &[u8]) -> &[u8] {
 
 fn trim_bytes(b: &[u8]) -> &[u8] {
     trim_end_bytes(trim_start_bytes(b))
-}
-
-#[derive(Default)]
-pub struct TextAstMetadata {
-    pub visibility: HashMap<String, String>,
-    pub attr_args: HashMap<String, String>,
-    pub atomic_ops: HashMap<String, String>,
-}
-
-/// Stream Clang's text `-ast-dump` line-by-line to recover visibility values,
-/// attribute arguments, and atomic builtin op names without loading the entire text dump into RAM.
-pub fn extract_text_ast_metadata(
-    clang: &str,
-    extra: &[String],
-    c_file: &str,
-    ast: &JsonValue,
-) -> Result<TextAstMetadata, String> {
-    let mut child = Command::new(clang)
-        .args(["-Xclang", "-ast-dump", "-fsyntax-only"])
-        .args(extra)
-        .args(["-fno-color-diagnostics", c_file])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("failed to launch clang for text AST dump: {e}"))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "failed to capture clang text AST stdout".to_string())?;
-    let mut reader = BufReader::with_capacity(256 * 1024, stdout);
-    let meta = parse_text_ast_from_reader(&mut reader, ast)?;
-    let _ = child.wait();
-    Ok(meta)
-}
-
-pub fn parse_text_ast_from_reader<R: BufRead>(
-    reader: &mut R,
-    ast: &JsonValue,
-) -> Result<TextAstMetadata, String> {
-    let mut vis_vals: Vec<String> = Vec::new();
-    let mut txt_attrs: HashMap<String, Vec<String>> = HashMap::new();
-    let mut atomic_names: Vec<String> = Vec::new();
-
-    let mut line_buf = Vec::new();
-    loop {
-        line_buf.clear();
-        let n = reader
-            .read_until(b'\n', &mut line_buf)
-            .map_err(|e| format!("error reading text AST dump: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        if line_buf.ends_with(b"\n") {
-            line_buf.pop();
-        }
-        if line_buf.ends_with(b"\r") {
-            line_buf.pop();
-        }
-        let line = String::from_utf8_lossy(&line_buf);
-
-        if line.contains("VisibilityAttr") {
-            extract_visibility_on_line(&line, &mut vis_vals);
-        }
-        if line.contains("Attr 0x") {
-            extract_attr_args_on_line(&line, &mut txt_attrs);
-        }
-        if line.contains("AtomicExpr 0x") {
-            extract_atomic_on_line(&line, &mut atomic_names);
-        }
-    }
-
-    let mut vis_ids: Vec<String> = Vec::new();
-    collect_visibility_ids(ast, &mut vis_ids);
-    if vis_ids.len() != vis_vals.len() {
-        return Err(format!(
-            "visibility attributes: {} in the JSON dump, {} in the text dump",
-            vis_ids.len(),
-            vis_vals.len()
-        ));
-    }
-    let visibility: HashMap<String, String> = vis_ids.into_iter().zip(vis_vals).collect();
-
-    let mut json_attrs: HashMap<String, Vec<String>> = HashMap::new();
-    collect_attr_ids(ast, &mut json_attrs);
-    let mut attr_args: HashMap<String, String> = HashMap::new();
-    for (k, idl) in json_attrs {
-        if let Some(tl) = txt_attrs.get(&k) {
-            if tl.len() == idl.len() {
-                for (id, arg) in idl.into_iter().zip(tl.iter()) {
-                    attr_args.insert(id, arg.clone());
-                }
-            }
-        }
-    }
-
-    let mut atomic_ids: Vec<String> = Vec::new();
-    collect_atomic_ids(ast, &mut atomic_ids);
-    let atomic_ops: HashMap<String, String> = if atomic_ids.len() == atomic_names.len() {
-        atomic_ids.into_iter().zip(atomic_names).collect()
-    } else {
-        HashMap::new()
-    };
-
-    Ok(TextAstMetadata {
-        visibility,
-        attr_args,
-        atomic_ops,
-    })
-}
-
-fn skip_hex_addr(bytes: &[u8], pos: usize) -> Option<usize> {
-    if !bytes[pos..].starts_with(b"0x") {
-        return None;
-    }
-    let mut p = pos + 2;
-    let start = p;
-    while p < bytes.len() && matches!(bytes[p], b'0'..=b'9' | b'a'..=b'f') {
-        p += 1;
-    }
-    if p > start {
-        Some(p)
-    } else {
-        None
-    }
-}
-
-/// Match `\bVisibilityAttr 0x[0-9a-f]+ .*?(Hidden|Default|Protected)\b` on a single line.
-fn extract_visibility_on_line(line: &str, out: &mut Vec<String>) {
-    let bytes = line.as_bytes();
-    let needle = b"VisibilityAttr ";
-    let mut i = 0;
-    while i + needle.len() <= bytes.len() {
-        if &bytes[i..i + needle.len()] == needle && (i == 0 || !is_word_byte(bytes[i - 1])) {
-            if let Some(after_hex) = skip_hex_addr(bytes, i + needle.len()) {
-                if bytes.get(after_hex) == Some(&b' ') {
-                    let rest = &line[after_hex + 1..];
-                    if let Some((end_off, val)) = find_first_visibility_word(rest) {
-                        out.push(val.to_string());
-                        i = after_hex + 1 + end_off;
-                        continue;
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-}
-
-fn find_first_visibility_word(s: &str) -> Option<(usize, &str)> {
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if is_word_byte(bytes[i]) {
-            let start = i;
-            while i < bytes.len() && is_word_byte(bytes[i]) {
-                i += 1;
-            }
-            let word = &s[start..i];
-            if matches!(word, "Hidden" | "Default" | "Protected") {
-                return Some((i, word));
-            }
-        } else {
-            i += 1;
-        }
-    }
-    None
-}
-
-/// Match `(\w+Attr) 0x[0-9a-f]+ <.*>(.*)$` on a single line.
-fn extract_attr_args_on_line(line: &str, out: &mut HashMap<String, Vec<String>>) {
-    let bytes = line.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if is_word_byte(bytes[i]) {
-            let start = i;
-            while i < bytes.len() && is_word_byte(bytes[i]) {
-                i += 1;
-            }
-            let word = &line[start..i];
-            if word.ends_with("Attr") && word.len() > 4 && bytes.get(i) == Some(&b' ') {
-                if let Some(after_hex) = skip_hex_addr(bytes, i + 1) {
-                    if bytes[after_hex..].starts_with(b" <") {
-                        // Greedy `<.*>` matches up to the last `>` on the line.
-                        if let Some(last_gt) = line[after_hex + 2..].rfind('>') {
-                            let arg_start = after_hex + 2 + last_gt + 1;
-                            let arg = line[arg_start..].trim().to_string();
-                            out.entry(word.to_string()).or_default().push(arg);
-                            return;
-                        }
-                    }
-                }
-            }
-        } else {
-            i += 1;
-        }
-    }
-}
-
-/// Match `AtomicExpr 0x[0-9a-f]+ <[^>]*> '[^']*'(?::'[^']*')? (\w+)` on a single line.
-fn extract_atomic_on_line(line: &str, out: &mut Vec<String>) {
-    let bytes = line.as_bytes();
-    let needle = b"AtomicExpr ";
-    let mut i = 0;
-    while i + needle.len() <= bytes.len() {
-        if &bytes[i..i + needle.len()] == needle {
-            if let Some(mut p) = skip_hex_addr(bytes, i + needle.len()) {
-                if bytes[p..].starts_with(b" <") {
-                    p += 2;
-                    while p < bytes.len() && bytes[p] != b'>' {
-                        p += 1;
-                    }
-                    if p < bytes.len() && bytes[p..].starts_with(b"> '") {
-                        p += 3;
-                        while p < bytes.len() && bytes[p] != b'\'' {
-                            p += 1;
-                        }
-                        if p < bytes.len() && bytes[p] == b'\'' {
-                            p += 1;
-                            if bytes[p..].starts_with(b":'") {
-                                p += 2;
-                                while p < bytes.len() && bytes[p] != b'\'' {
-                                    p += 1;
-                                }
-                                if p < bytes.len() && bytes[p] == b'\'' {
-                                    p += 1;
-                                } else {
-                                    i += 1;
-                                    continue;
-                                }
-                            }
-                            if bytes.get(p) == Some(&b' ') {
-                                p += 1;
-                                let wstart = p;
-                                while p < bytes.len() && is_word_byte(bytes[p]) {
-                                    p += 1;
-                                }
-                                if p > wstart {
-                                    out.push(line[wstart..p].to_string());
-                                    i = p;
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-}
-
-fn collect_visibility_ids(node: &JsonValue, out: &mut Vec<String>) {
-    if node.as_object().is_some() {
-        if node.get_str("kind") == Some("VisibilityAttr") {
-            out.push(node.get_str("id").unwrap_or("").to_string());
-        }
-        if let Some(inner) = node.get_array("inner") {
-            for c in inner {
-                collect_visibility_ids(c, out);
-            }
-        }
-    }
-}
-
-fn collect_attr_ids(node: &JsonValue, out: &mut HashMap<String, Vec<String>>) {
-    if node.as_object().is_some() {
-        let k = node.get_str("kind").unwrap_or("");
-        if k.ends_with("Attr") {
-            out.entry(k.to_string())
-                .or_default()
-                .push(node.get_str("id").unwrap_or("").to_string());
-        }
-        if let Some(inner) = node.get_array("inner") {
-            for c in inner {
-                collect_attr_ids(c, out);
-            }
-        }
-    }
-}
-
-fn collect_atomic_ids(node: &JsonValue, out: &mut Vec<String>) {
-    if node.as_object().is_some() {
-        if node.get_str("kind") == Some("AtomicExpr") {
-            out.push(node.get_str("id").unwrap_or("").to_string());
-        }
-        for key in ["inner", "array_filler"] {
-            if let Some(items) = node.get_array(key) {
-                for c in items {
-                    collect_atomic_ids(c, out);
-                }
-            }
-        }
-    }
-}
-
-pub struct SourceSpellings {
-    pub assembly: HashMap<String, String>,
-    pub atomic: HashMap<String, String>,
-    pub source_names: HashSet<String>,
-}
-
-/// Recover inline-assembly source text, atomic builtin tokens at spelling locations,
-/// and existing `c2lean_*` identifier names.
-pub fn source_spellings(ast: &JsonValue) -> SourceSpellings {
-    let mut assembly: HashMap<String, String> = HashMap::new();
-    let mut atomic: HashMap<String, String> = HashMap::new();
-    let mut source_names: HashSet<String> = HashSet::new();
-    let mut cur: Option<String> = None;
-    let mut cache: HashMap<String, Vec<u8>> = HashMap::new();
-
-    fn get_bytes<'a>(cache: &'a mut HashMap<String, Vec<u8>>, path: &str) -> &'a [u8] {
-        if !cache.contains_key(path) {
-            let data = fs::read(path).unwrap_or_default();
-            cache.insert(path.to_string(), data);
-        }
-        cache.get(path).map(|v| v.as_slice()).unwrap_or(&[])
-    }
-
-    fn loc(
-        d: &JsonValue,
-        cur: &mut Option<String>,
-    ) -> (Option<String>, Option<usize>, usize) {
-        let mut spelled: Option<(Option<String>, Option<usize>, usize)> = None;
-        for key in ["spellingLoc", "expansionLoc"] {
-            if let Some(sub) = d.get(key) {
-                let r = loc(sub, cur);
-                if key == "spellingLoc" {
-                    spelled = Some(r);
-                }
-            }
-        }
-        if let Some(f) = d.get_str("file") {
-            *cur = Some(f.to_string());
-        }
-        spelled.unwrap_or_else(|| {
-            (
-                cur.clone(),
-                d.get_usize("offset"),
-                d.get_usize("tokLen").unwrap_or(0),
-            )
-        })
-    }
-
-    fn walk(
-        n: &JsonValue,
-        cur: &mut Option<String>,
-        cache: &mut HashMap<String, Vec<u8>>,
-        assembly: &mut HashMap<String, String>,
-        atomic: &mut HashMap<String, String>,
-        source_names: &mut HashSet<String>,
-    ) {
-        match n {
-            JsonValue::Array(items) => {
-                for c in items {
-                    walk(c, cur, cache, assembly, atomic, source_names);
-                }
-            }
-            JsonValue::Object(entries) => {
-                if let Some(name) = n.get_str("name") {
-                    if name.starts_with("c2lean_") {
-                        source_names.insert(name.to_string());
-                    }
-                }
-                if let Some(l) = n.get("loc") {
-                    let _ = loc(l, cur);
-                }
-                if let Some(r) = n.get("range") {
-                    let empty = JsonValue::empty_object();
-                    let b = loc(r.get("begin").unwrap_or(&empty), cur);
-                    let e = loc(r.get("end").unwrap_or(&empty), cur);
-                    let kind = n.get_str("kind").unwrap_or("");
-                    if kind == "GCCAsmStmt" {
-                        if let (Some(bf), Some(ef), Some(bo), Some(eo)) = (&b.0, &e.0, b.1, e.1) {
-                            if !bf.is_empty() && bf == ef {
-                                let data = get_bytes(cache, bf);
-                                let end = (eo + e.2).min(data.len());
-                                if bo <= end {
-                                    let text =
-                                        String::from_utf8_lossy(&data[bo..end]).into_owned();
-                                    if let Some(id) = n.get_str("id") {
-                                        assembly.insert(id.to_string(), text);
-                                    }
-                                }
-                            }
-                        }
-                    } else if kind == "AtomicExpr" {
-                        if let (Some(bf), Some(bo)) = (&b.0, b.1) {
-                            if !bf.is_empty() && !bf.starts_with('<') {
-                                let data = get_bytes(cache, bf);
-                                let end = (bo + b.2).min(data.len());
-                                if bo <= end {
-                                    let tok = &data[bo..end];
-                                    if is_atomic_spelling(tok) {
-                                        if let (Ok(s), Some(id)) =
-                                            (std::str::from_utf8(tok), n.get_str("id"))
-                                        {
-                                            atomic.insert(id.to_string(), s.to_string());
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                for (k, v) in entries {
-                    if k != "loc"
-                        && k != "range"
-                        && k != "includedFrom"
-                        && matches!(v, JsonValue::Object(_) | JsonValue::Array(_))
-                    {
-                        walk(v, cur, cache, assembly, atomic, source_names);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    walk(
-        ast,
-        &mut cur,
-        &mut cache,
-        &mut assembly,
-        &mut atomic,
-        &mut source_names,
-    );
-    SourceSpellings {
-        assembly,
-        atomic,
-        source_names,
-    }
-}
-
-fn is_atomic_spelling(tok: &[u8]) -> bool {
-    let rest = if let Some(r) = tok.strip_prefix(b"__c11_atomic_") {
-        r
-    } else if let Some(r) = tok.strip_prefix(b"__atomic_") {
-        r
-    } else {
-        return false;
-    };
-    !rest.is_empty() && rest.iter().all(|&b| is_word_byte(b))
-}
-
-/// Split `text` at `sep` outside string literals and brackets `()`, `[]`, `{}`.
-pub fn split_top(text: &str, sep: char) -> Vec<String> {
-    let bytes = text.as_bytes();
-    let mut parts = Vec::new();
-    let mut depth: i32 = 0;
-    let mut i = 0;
-    let mut start = 0;
-    while i < bytes.len() {
-        let ch = bytes[i];
-        if ch == b'"' {
-            i += 1;
-            while i < bytes.len() && bytes[i] != b'"' {
-                i += if bytes[i] == b'\\' { 2 } else { 1 };
-            }
-        } else if matches!(ch, b'(' | b'[' | b'{') {
-            depth += 1;
-        } else if matches!(ch, b')' | b']' | b'}') {
-            depth -= 1;
-        } else if ch as char == sep && depth == 0 {
-            parts.push(text[start..i].to_string());
-            start = i + 1;
-        }
-        i += 1;
-    }
-    parts.push(text[start..].to_string());
-    parts
 }
 
 /// Recover `{node_id: (type_text, member)}` for every `OffsetOfExpr` from preprocessed C.

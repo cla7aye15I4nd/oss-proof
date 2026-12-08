@@ -1,44 +1,63 @@
 SHELL := /bin/bash
 export LEAN_NUM_THREADS ?= 3
 export PATH := $(HOME)/.elan/bin:$(HOME)/.cargo/bin:$(PATH)
+
 LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
-MEMGUARD ?= scripts/memguard.sh
+DOCKER ?= docker
+DOCKER_IMAGE ?= oss-proof
+DOCKER_MEM ?= 12g
+DOCKER_CPUS ?= 4
 
 PROJECTS := DemoCli Curl
 P ?= $(PROJECTS)
 
-.PHONY: framework tools test-tools build check-arch test-sem diff-test test-curl-cli check clean
+.PHONY: framework tools test-tools build check-arch test-sem diff-test check-cli-parity \
+        test-sem-corpus test-curl-cli check docker-image docker-check clean
 
 framework:
-	$(MEMGUARD) $(LAKE) build --wfail Core Semantics Spec Logic.Interface Logic.Soundness Tests Tool cproof
+	$(LAKE) build --wfail Core Semantics Spec Logic.Interface Logic.Soundness Tests Tool cproof
 
 tools:
-	$(MEMGUARD) $(CARGO) build --release --manifest-path tools/Cargo.toml
+	$(CARGO) build --release --manifest-path tools/Cargo.toml
 
 test-tools:
-	$(MEMGUARD) $(CARGO) test --manifest-path tools/Cargo.toml
+	RUSTFLAGS="-D warnings" $(CARGO) test --manifest-path tools/Cargo.toml
 
 build: framework $(addprefix build-,$(P))
 build-%: framework
-	$(MEMGUARD) $(LAKE) build --wfail $*
+	$(LAKE) build --wfail $*
 
 check-arch: framework
-	$(MEMGUARD) $(LAKE) exe cproof check-arch $(P)
+	$(LAKE) exe cproof check-arch $(P)
 
 test-sem: framework
-	$(MEMGUARD) $(LAKE) exe cproof test-sem
+	$(LAKE) exe cproof test-sem
 
 diff-test: framework
-	$(MEMGUARD) $(LAKE) exe cproof diff-test
+	$(LAKE) exe cproof diff-test
+
+check-cli-parity: framework
+	$(LAKE) exe cproof check-cli-parity
+
+test-sem-corpus: tools framework
+	python3 scripts/test_sem_corpus.py $(CORPUS_ARGS)
 
 test-curl-cli: tools framework
-	$(MEMGUARD) python3 scripts/test_curl_cli.py
+	python3 scripts/test_curl_cli.py
 
-check: build check-arch test-sem diff-test
+check: build check-arch test-sem diff-test check-cli-parity
 	@for proj in $(P); do \
-	  $(MEMGUARD) $(LAKE) exe cproof check-tcb "$$proj"; \
+	  $(LAKE) exe cproof check-tcb "$$proj"; \
 	done
+
+docker-image:
+	$(DOCKER) build -t $(DOCKER_IMAGE) .
+
+docker-check:
+	$(DOCKER) run --rm --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
+	  -v "$(CURDIR)":/work -w /work $(DOCKER_IMAGE) \
+	  make check P="$(P)"
 
 clean:
 	rm -rf .lake/build

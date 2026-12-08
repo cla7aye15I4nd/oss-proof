@@ -1,10 +1,8 @@
-//! Iterative RFC 8259 JSON parser and compact serializer using only Rust `std`.
+//! Iterative RFC 8259 JSON parser using only Rust `std`.
 //!
 //! Object fields are stored in insertion order (`Vec<(String, JsonValue)>`) so that
 //! Clang's `-ast-dump=json` field order (which determines stateful file tracking in
 //! source locations) is preserved exactly.
-
-use std::fmt::Write as _;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
@@ -19,24 +17,6 @@ pub enum JsonValue {
 }
 
 impl JsonValue {
-    pub fn empty_object() -> Self {
-        JsonValue::Object(Vec::new())
-    }
-
-    /// Matches Python truthiness for JSON AST nodes (`{}` / `[]` / `null` / `false` / `""` are falsy).
-    pub fn is_truthy(&self) -> bool {
-        match self {
-            JsonValue::Null => false,
-            JsonValue::Bool(b) => *b,
-            JsonValue::Int(i) => *i != 0,
-            JsonValue::UInt(u) => *u != 0,
-            JsonValue::Float(f) => *f != 0.0,
-            JsonValue::Str(s) => !s.is_empty(),
-            JsonValue::Array(a) => !a.is_empty(),
-            JsonValue::Object(o) => !o.is_empty(),
-        }
-    }
-
     pub fn as_str(&self) -> Option<&str> {
         match self {
             JsonValue::Str(s) => Some(s.as_str()),
@@ -55,14 +35,6 @@ impl JsonValue {
         match self {
             JsonValue::Int(i) => Some(*i),
             JsonValue::UInt(u) => i64::try_from(*u).ok(),
-            _ => None,
-        }
-    }
-
-    pub fn as_usize(&self) -> Option<usize> {
-        match self {
-            JsonValue::Int(i) if *i >= 0 => usize::try_from(*i).ok(),
-            JsonValue::UInt(u) => usize::try_from(*u).ok(),
             _ => None,
         }
     }
@@ -112,10 +84,6 @@ impl JsonValue {
         self.get(key)?.as_i64()
     }
 
-    pub fn get_usize(&self, key: &str) -> Option<usize> {
-        self.get(key)?.as_usize()
-    }
-
     pub fn get_array(&self, key: &str) -> Option<&[JsonValue]> {
         self.get(key)?.as_array()
     }
@@ -129,82 +97,6 @@ impl JsonValue {
                 }
             }
             entries.push((key.to_string(), value));
-        }
-    }
-
-    pub fn to_compact_string(&self) -> String {
-        let mut out = String::new();
-        write_compact(self, &mut out);
-        out
-    }
-}
-
-pub fn quote_json_string(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    write_json_string(s, &mut out);
-    out
-}
-
-pub fn write_json_string(s: &str, out: &mut String) {
-    out.push('"');
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\x08' => out.push_str("\\b"),
-            '\x0c' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-}
-
-fn write_compact(val: &JsonValue, out: &mut String) {
-    match val {
-        JsonValue::Null => out.push_str("null"),
-        JsonValue::Bool(true) => out.push_str("true"),
-        JsonValue::Bool(false) => out.push_str("false"),
-        JsonValue::Int(i) => {
-            let _ = write!(out, "{i}");
-        }
-        JsonValue::UInt(u) => {
-            let _ = write!(out, "{u}");
-        }
-        JsonValue::Float(f) => {
-            if f.is_finite() {
-                let _ = write!(out, "{f}");
-            } else {
-                out.push_str("null");
-            }
-        }
-        JsonValue::Str(s) => write_json_string(s, out),
-        JsonValue::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                write_compact(item, out);
-            }
-            out.push(']');
-        }
-        JsonValue::Object(entries) => {
-            out.push('{');
-            for (i, (k, v)) in entries.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                write_json_string(k, out);
-                out.push_str(": ");
-                write_compact(v, out);
-            }
-            out.push('}');
         }
     }
 }

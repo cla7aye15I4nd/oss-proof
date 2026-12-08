@@ -5,7 +5,7 @@ import Curl.Code.ToolStderr
 # Opaque-Barrier Proof of `curl/src/tool_stderr.c:tool_init_stderr` (`Curl.Proof.ToolStderr`)
 
 Verifies the real upstream `curl` CLI stderr initializer `void tool_init_stderr(void)`
-(`Curl.Code.ToolStderr.tu`, byte-for-byte ELF `.o` equal to Clang `-O3`) strictly across
+(`Curl.Code.ToolStderr.tu`, mechanically translated by `c2lean --core`) strictly across
 the opaque program-logic barrier:
 - NEVER imports `Semantics` or `Logic.Soundness`.
 - Uses `L.fnValid_of_wp_void` (implicit C99 §6.9.1p12 fall-off-the-end `void` return),

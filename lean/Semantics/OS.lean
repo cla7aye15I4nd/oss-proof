@@ -5,11 +5,11 @@ import Semantics.Mem
 
 Part of the private `Semantics/` layer. Models only what memory-safety and
 vulnerability-freedom require of the OS/libc boundary:
-- Open FD lifecycle tracking (`openFds`) to detect double-close UB (curl L1-02);
+- Open FD lifecycle tracking (`openFds`) to detect double-close UB;
 - Non-deterministic OOM and syscall errors;
 - Arbitrary adversary-controlled input bytes from environment, files, and sockets;
-- Strict printf `%n` detector (M9) and POSIX `strftime` specifier validator (curl F-08);
-- Explicit C2y N3322 policy knob for zero-length `memcpy`/`memmove`/`memset`/`memcmp` (M14).
+- Strict printf `%n` detector and POSIX `strftime` specifier validator;
+- Explicit C2y N3322 policy knob for zero-length `memcpy`/`memmove`/`memset`/`memcmp`.
 -/
 
 namespace Semantics
@@ -20,7 +20,7 @@ open Core
 structure SemPolicy where
   /-- ISO C2y (WG14 N3322): allow `NULL + 0`, `NULL - NULL == 0`, and zero-length `memcpy`/`memset`/etc. -/
   allowC2yZeroLen : Bool := true
-  /-- Require both operands of pointer `==`/`!=` to be live or null (fixes M7). -/
+  /-- Require both operands of pointer `==`/`!=` to be live or null. -/
   strictPtrEqLiveness : Bool := true
   deriving DecidableEq, Repr, Inhabited
 
@@ -39,7 +39,7 @@ abbrev ExtHandler := SemPolicy → String → List Val → Mem → OSState → E
 
 namespace OS
 
-/-- Detect any `%n` conversion (including `%ln`, `%hhn`, `%1$n`, `%wf32n`) in printf formats (fixes M9). -/
+/-- Detect any `%n` conversion (including `%ln`, `%hhn`, `%1$n`, `%wf32n`) in printf formats. -/
 def hasPctN (bytes : List UInt8) : Bool := scan false bytes
 where
   scan : Bool → List UInt8 → Bool
@@ -50,8 +50,7 @@ where
     | true, b :: rest =>
       scan ("0123456789$#- +'I*.hljztLqZw".toUTF8.data.toList.contains b) rest
 
-/-- Validate a `strftime` format string contains only standard C99/POSIX conversion specifiers
-(catches invalid format UB such as curl F-08). -/
+/-- Validate a `strftime` format string contains only standard C99/POSIX conversion specifiers. -/
 def validStrftimeFmt (bytes : List UInt8) : Bool := scan false bytes
 where
   isStdSpec (b : UInt8) : Bool :=

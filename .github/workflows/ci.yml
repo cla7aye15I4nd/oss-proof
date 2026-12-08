@@ -17,21 +17,23 @@ jobs:
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      - name: Build & test Rust c2lean tooling
+        run: |
+          make tools
+          make test-tools
+
       - name: Build framework & projects
         run: |
           make framework
           make build P=DemoCli
           make build P=Curl
 
-      - name: Architecture barrier, semantics Litmus, differential & TCB checks
+      - name: Barrier, semantics, differential, parity, corpus & TCB checks
         run: |
           make check-arch P="DemoCli Curl"
           make test-sem
           make diff-test
-          make check P=DemoCli
-          make check P=Curl
-
-      - name: Build & test Rust c2lean tooling
-        run: |
-          make tools
-          scripts/memguard.sh cargo test --manifest-path tools/Cargo.toml
+          make check-cli-parity
+          make test-sem-corpus
+          ./.lake/build/bin/cproof check-tcb DemoCli
+          ./.lake/build/bin/cproof check-tcb Curl

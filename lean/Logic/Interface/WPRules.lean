@@ -226,7 +226,7 @@ abbrev Assert (H : Type) := AbsEnv → IProp H
 def fnLocalTys (fn : FnDef) : List (String × CTy) :=
   fn.params ++ fn.locals.map (fun d => (d.name, d.ty))
 
-/-- Cast a value according to declared local type (matches M5 narrow truncation; rejects undeclared locals). -/
+/-- Cast a value according to declared local type (enforces narrow truncation; rejects undeclared locals). -/
 def castLocal (localTys : List (String × CTy)) (name : String) (v : AbsVal) : Option AbsVal :=
   match localTys.lookup name with
   | some ty => PureEval.evalCast ty v
@@ -345,7 +345,7 @@ structure CProgramLogic where
       (@IProp.sep Heap sepAlg (wp prog fn s Q R env) F)
       (wp prog fn s (fun e => @IProp.sep Heap sepAlg (Q e) F)
                     (fun v => @IProp.sep Heap sepAlg (R v) F) env)
-  /-- Structural rule: local variable assignment with M5 narrow-type truncation. -/
+  /-- Structural rule: local variable assignment with declared-type narrow truncation. -/
   wp_setLocal : ∀ prog fn name rhs v v' Q R env,
     PureEval.evalExpr env rhs = some v →
     castLocal (fnLocalTys fn) name v = some v' →
@@ -397,7 +397,7 @@ structure CProgramLogic where
   stackFuel_merge : ∀ a b,
     IProp.entails (@IProp.sep Heap sepAlg (StackFuel a) (StackFuel b)) (StackFuel (a + b))
   /-- Compositional internal function call rule: consumes 1 unit of `StackFuel` for the call
-  and returns it alongside `S.post` upon return (prevents unbounded recursion stack overflow F-02). -/
+  and returns it alongside `S.post` upon return (prevents unbounded recursion stack overflow). -/
   wp_call_internal : ∀ prog fn dst? sym rty ptys args argVals (S : FnSummary Heap) Q R env,
     FnValid prog sym S →
     S.paramTys = ptys →

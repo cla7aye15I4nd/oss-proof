@@ -6,9 +6,9 @@ import Core.Types
 Part of the private `Semantics/` layer. Upper proofs NEVER import this module directly.
 - Exact fixed-width `BitVec` integers;
 - Explicit IEEE-754 float classification (`FloatVal`: finite / NaN / ±Inf) so
-  float-to-int overflow UB (e.g. curl F-06) and float division-by-zero are faithfully captured;
-- Subobject-bounded pointers (`SubObj := lo..hi` inside a `BlockId`, fixing M6);
-- Typed function pointers carrying `CTy` signature (fixing M2).
+  float-to-int overflow UB and float division-by-zero are faithfully captured;
+- Subobject-bounded pointers (`SubObj := lo..hi` inside a `BlockId`);
+- Typed function pointers carrying their `CTy` signature.
 -/
 
 namespace Semantics
@@ -17,7 +17,7 @@ open Core
 
 abbrev BlockId := Nat
 
-/-- Subobject byte range `[lo, hi]` within a block (fixes M6: pointer arithmetic
+/-- Subobject byte range `[lo, hi]` within a block (pointer arithmetic
 is bounded by the subobject / array member, not only the enclosing allocation). -/
 structure SubObj where
   lo : Nat
@@ -60,7 +60,7 @@ def isInf (f : FloatVal) : Bool :=
 def isFinite (f : FloatVal) : Bool := !f.isNaN && !f.isInf
 
 /-- Exact integer truncation of an IEEE-754 float, returning `none` for NaN/Inf.
-Used to check C17 §6.3.1.4 float-to-integer conversion UB (e.g., curl F-06). -/
+Used to check C17 §6.3.1.4 float-to-integer conversion UB. -/
 def truncToInt? (f : FloatVal) : Option Int :=
   if !f.isFinite then none
   else

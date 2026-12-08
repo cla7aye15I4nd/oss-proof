@@ -8,15 +8,15 @@ import Semantics.OS
 Part of the private `Semantics/` layer. Upper proofs NEVER import or unfold `Step`.
 Covers the full Core-IR statement set (`skip`, `seq`, `setLocal`, `load`, `store`,
 `call` internal & external, `ifElse`, `whileLoop`, `break`, `continue`, `goto`/`label`,
-`return`) while fixing legacy soundness issues at the root:
-- M2: indirect and direct calls verify exact function-pointer signature compatibility;
-- M4: `INT_MIN % -1` steps to UB (checked via `IntKind.inRange` on `a / b` for both `/` and `%`);
-- M5: narrow integer `setLocal` assignments truncate strictly to target declared width;
-- M6: `ptrAdd`, `fieldAddr`, `load`, and `store` enforce subobject bounds (`SubObj`);
-- M7: pointer equality checks block liveness under `strictPtrEqLiveness`;
-- M8: float-to-int casts check `FloatVal.truncToInt?` and target `IntKind.inRange`;
-- M10: symbols are resolved by linkage-scoped `SymRef` `(Option TUId × String)`;
-- F-01: `free` enforces `AllocDomain`; F-02: calls enforce `stackDepth < maxStackDepth`.
+`return`) with strict C11/POSIX UB checks:
+- Indirect and direct calls verify exact function-pointer signature compatibility;
+- `INT_MIN % -1` steps to UB (checked via `IntKind.inRange` on `a / b` for both `/` and `%`);
+- Narrow integer `setLocal` assignments truncate strictly to target declared width;
+- `ptrAdd`, `fieldAddr`, `load`, and `store` enforce subobject bounds (`SubObj`);
+- Pointer equality checks block liveness under `strictPtrEqLiveness`;
+- Float-to-int casts check `FloatVal.truncToInt?` and target `IntKind.inRange`;
+- Symbols are resolved by linkage-scoped `SymRef` `(Option TUId × String)`;
+- `free` enforces `AllocDomain` and calls enforce `stackDepth < maxStackDepth`.
 -/
 
 namespace Semantics
@@ -337,7 +337,7 @@ def coerceArgs (paramTys : List CTy) (variadic : Bool) (args : List Val) : Optio
     else none
   else if args.length == paramTys.length then (paramTys.zip args).mapM fun (t, v) => coerceArg t v else none
 
-/-- Assign local with strict declared-type cast (fixes M5 narrow-type truncation). -/
+/-- Assign local with strict declared-type cast (enforces narrow-type truncation). -/
 def setLocalTyped (localTys : LocalTyEnv) (locals : LocalEnv) (name : String) (v : Val) :
     Option LocalEnv :=
   match localTys.lookup name with

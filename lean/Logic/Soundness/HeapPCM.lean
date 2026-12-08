@@ -6,10 +6,10 @@ import Logic.Interface.SepAlg
 
 Part of `Logic/Soundness/` (the ONLY layer allowed to import `Semantics/`).
 Implements a real Separation Algebra (`SepAlg Heaplet`) tracking:
-- Linear call-stack frame fuel (`stackFuel : Nat`) to rule out stack overflow (F-02/F-03);
+- Linear call-stack frame fuel (`stackFuel : Nat`) to rule out unbounded recursion stack overflow;
 - Disjoint byte-granular memory slices (`bytes : BlockId × Nat → Option MemByte`);
 - Exclusive allocator-domain ownership tokens (`tokens : BlockId → Option AllocDomain`)
-  to rule out cross-allocator free (F-01);
+  to rule out cross-allocator free;
 - Persistent/agreeable read-only `.rodata` string-literal certificates
   (`roStrs : BlockId → Option (List UInt8)`);
 - Persistent/agreeable block layout & permission metadata (`blkMeta : BlockId → Option BlockMeta`),

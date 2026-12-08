@@ -5,13 +5,11 @@ import Core
 
 Faithful Core-IR translation of upstream `curl` commit `a5b460f3b7256f208ecdaa696fe5376b6e1f3de6`
 (`src/tool_main.c`) written in the unified `Core.DSL`:
-- Compile-time `_Static_assert` checks pin every preprocessor/enum constant (eliminating M1).
+- Compile-time `_Static_assert` checks pin every preprocessor/enum constant.
 - Only `main(int argc, char **argv)` carries a public DSL contract:
     `requires argc >= 0 && posix_argv(argc, argv); ensures true;`
-- `Core.EmitC.emitTU tu` compiles via Clang `-O3` to the exact byte-for-byte ELF object
-  file `build/curl-profile0/src/CMakeFiles/curl.dir/tool_main.c.o` (2,144 bytes).
 
-Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Logic`, or `Spec`.
 -/
 
 namespace Curl.Code.ToolMain

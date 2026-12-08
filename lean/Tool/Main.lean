@@ -10,10 +10,13 @@ import Tool.CoreJson
 Engineering Guardrail #2: Mechanically enforces the opaque program-logic barrier
 directly against compiled `.olean` module import graphs:
 - `Logic.Interface` (and submodules) MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
-- `<Project>.Code` & `<Project>.Proof` MUST NOT transitively import `Semantics.*` or `Logic.Soundness.*`.
+- `<Project>.Code` MUST NOT transitively import `Semantics.*`, `Logic.*`, or `Spec.*`.
+- `<Project>.Proof` MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
 - `<Project>.Math` MUST NOT transitively import `Core.*`, `Semantics.*`, `Logic.*`, or `Spec.*`.
 - `check-tcb` verifies TCB line budgets, no `sorryAx`, and only standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
 - `test-sem` runs the executable semantics & UB Litmus regression suite.
+- `diff-test` compares `Semantics.Exec` against native Clang `-O0` ASan/UBSan and `-O2`.
+- `run-cli`, `check-json-eq`, and `check-cli-parity` drive multi-TU CLI differential testing (`Semantics.CliExec`).
 -/
 
 namespace Tool
@@ -53,8 +56,8 @@ private def runCheckArch (projects : List String) : IO UInt32 := do
     let codeMod := Name.mkStr pName "Code"
     let proofMod := Name.mkStr pName "Proof"
     let mathMod := Name.mkStr pName "Math"
-    allErrs := allErrs ++ (← checkForbidden codeMod ["Semantics", "Logic.Soundness"])
-    allErrs := allErrs ++ (← checkForbidden proofMod ["Semantics", "Logic.Soundness"])
+    allErrs := allErrs ++ (← checkForbidden codeMod ["Semantics", "Logic", "Spec"])
+    allErrs := allErrs ++ (← checkForbidden proofMod ["Semantics", "Logic.Soundness", "Spec"])
     allErrs := allErrs ++ (← checkForbidden mathMod ["Core", "Semantics", "Logic", "Spec"])
   if allErrs.isEmpty then
     IO.println s!"[check-arch] OK: All barrier invariants verified ({projects.length} project(s))."
@@ -406,6 +409,69 @@ private def runCheckCliParity : IO UInt32 := do
     IO.eprintln s!"[check-cli-parity] FAIL: {failed}/{total} cases diverged between CliExec and Exec."
     return 1
 
+private def bytesToHex (bs : ByteArray) : String :=
+  let hexDigit (n : Nat) : Char :=
+    if n < 10 then Char.ofNat ('0'.toNat + n) else Char.ofNat ('a'.toNat + (n - 10))
+  Id.run do
+    let mut s := ""
+    for b in bs.data do
+      let n := b.toNat
+      s := s.push (hexDigit (n / 16))
+      s := s.push (hexDigit (n % 16))
+    return s
+
+/-- Batch-evaluate standalone Core-IR JSON translation units (Cerberus, GCC-torture, TCC, Csmith, etc.)
+under TCB `Semantics.Exec` and/or `Semantics.CliExec` in a single Lean process, emitting JSON lines. -/
+private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
+  let txt ← IO.FS.readFile batchPath
+  match Json.parse txt >>= (·.getArr?) with
+  | .error err =>
+    IO.eprintln s!"[eval-json-batch] parse error: {err}"
+    return 1
+  | .ok arr =>
+    for entry in arr do
+      let name := (entry.getObjValAs? String "name").toOption.getD "?"
+      let jpath := (entry.getObjValAs? String "jsonPath").toOption.getD ""
+      let fuel := (entry.getObjValAs? Nat "fuel").toOption.getD 200000
+      let mode := (entry.getObjValAs? String "mode").toOption.getD "both"
+      let strictC11 := (entry.getObjValAs? Bool "strictC11").toOption.getD false
+      let pol : Semantics.SemPolicy := { allowC2yZeroLen := !strictC11 }
+      match ← Tool.CoreJson.loadTUFile jpath with
+      | .error err =>
+        let out := Json.mkObj [("name", Json.str name), ("loadError", Json.str err)]
+        IO.println out.compress
+      | .ok tu =>
+        let mut fields : List (String × Json) := [("name", Json.str name)]
+        if mode == "both" || mode == "exec" then
+          let (prog, _) := Core.linkTUs [tu]
+          let res := Semantics.Exec.runProgram fuel prog pol ⟨none, "main"⟩ []
+          match res with
+          | .ok (.int .i32 bv) =>
+            fields := fields ++ [("execStatus", Json.str "ok"), ("execExit", Json.num bv.toInt)]
+          | .ok _ =>
+            fields := fields ++ [("execStatus", Json.str "ok"), ("execExit", Json.num 0)]
+          | .ub msg =>
+            fields := fields ++ [("execStatus", Json.str "ub"), ("execMsg", Json.str msg)]
+          | .outOfFuel =>
+            fields := fields ++ [("execStatus", Json.str "oof")]
+        if mode == "both" || mode == "cli" then
+          match Semantics.CliExec.initCliProgram [tu] with
+          | .error err =>
+            fields := fields ++ [("cliStatus", Json.str "ub"), ("cliMsg", Json.str err)]
+          | .ok prep =>
+            let r := Semantics.CliExec.runCli prep { argv := ["prog"] } fuel pol
+            if r.outOfFuel then
+              fields := fields ++ [("cliStatus", Json.str "oof")]
+            else match r.ubMsg?, r.exitCode? with
+              | some msg, _ =>
+                fields := fields ++ [("cliStatus", Json.str "ub"), ("cliMsg", Json.str msg), ("cliOutHex", Json.str (bytesToHex r.stdout))]
+              | none, some code =>
+                fields := fields ++ [("cliStatus", Json.str "ok"), ("cliExit", Json.num code), ("cliOutHex", Json.str (bytesToHex r.stdout))]
+              | none, none =>
+                fields := fields ++ [("cliStatus", Json.str "ub"), ("cliMsg", Json.str "missing exit")]
+        IO.println (Json.mkObj fields).compress
+    return 0
+
 end Tool
 
 def main (args : List String) : IO UInt32 := do
@@ -417,6 +483,7 @@ def main (args : List String) : IO UInt32 := do
   | ["run-cli", manifestPath, casesPath] => Tool.runCliSuite manifestPath casesPath
   | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
   | ["check-cli-parity"] => Tool.runCheckCliParity
+  | ["eval-json-batch", batchPath] => Tool.runEvalJsonBatch batchPath
   | _ =>
-    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem | diff-test | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | check-cli-parity>"
+    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem | diff-test | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | check-cli-parity | eval-json-batch <batch.json>>"
     return 2

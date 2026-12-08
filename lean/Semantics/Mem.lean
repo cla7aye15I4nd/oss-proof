@@ -6,12 +6,12 @@ import Semantics.Value
 Part of the private `Semantics/` layer. Upper proofs NEVER access `Mem.blocks` directly;
 they reason solely through the algebraic axioms in `Logic.Interface.SepAlg`.
 
-Key soundness improvements over legacy flat models:
-1. `AllocDomain` per block: prevents cross-allocator `free` (e.g., curl F-01);
-2. Subobject bounds `SubObj` checked on pointer arithmetic & dereference (fixes M6);
+Key properties of the memory model:
+1. `AllocDomain` per block: prevents cross-allocator `free`;
+2. Subobject bounds `SubObj` checked on pointer arithmetic & dereference;
 3. Call-stack frame depth tracking (`stackDepth` / `maxStackDepth`): captures unbounded
-   recursion stack overflow (e.g., curl F-02/F-03);
-4. Explicit liveness check available for pointer equality/inequality (fixes M7).
+   recursion stack overflow;
+4. Explicit liveness check available for pointer equality/inequality.
 -/
 
 namespace Semantics
@@ -87,7 +87,7 @@ def dropBlock (m : Mem) (bid : BlockId) : Mem where
   maxStackDepth := m.maxStackDepth
   strPool := m.strPool
 
-/-- Free a heap block only if it belongs to the expected `AllocDomain` (prevents cross-allocator free F-01). -/
+/-- Free a heap block only if it belongs to the expected `AllocDomain` (prevents cross-allocator `free`). -/
 def freeInDomain (m : Mem) (bid : BlockId) (expected : AllocDomain) : Option Mem :=
   match m.blocks bid with
   | some blk => if blk.domain == expected then some (m.dropBlock bid) else none

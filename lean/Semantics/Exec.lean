@@ -7,11 +7,12 @@ import Semantics.Step
 Engineering Guardrail #1:
 - Implements a complete computable reference interpreter (`execStep`, `runProgram`)
   over `Core.IR` matching `Semantics.Step` (0 TCB);
-- Ships unit Litmus tests for M1–M14 and real `curl` vulnerability classes
-  (F-01, F-02, F-06, F-08, L1-02, L1-05);
-- Ships end-to-end differential test programs (`diffPrograms`) executed in BOTH
-  `Semantics.Exec` AND native `clang -fsanitize=address,undefined` to catch semantic
-  bugs before writing large proofs.
+- Ships unit Litmus tests for C11 UB and memory-safety classes (signed overflow,
+  cross-allocator free, unbounded stack recursion, float-to-int overflow,
+  `strftime` format UB, FD double-close, subobject bounds, strict fn-ptr calls);
+- Ships synthetic differential test programs (`diffTestCases`) executed in BOTH
+  `Semantics.Exec` AND native `clang -fsanitize=address,undefined` alongside the
+  forward `tests/sem-diff/*.c` -> `c2lean --core` suite (`Tests.SemDiff`).
 -/
 
 namespace Semantics.Exec
