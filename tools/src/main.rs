@@ -3,6 +3,7 @@
 //! Zero external crates (`[dependencies]` empty).
 
 mod c2lean;
+mod diff;
 
 use std::env;
 use std::process::ExitCode;
@@ -17,7 +18,8 @@ oss-proof {VERSION} — Pure-std Rust tooling for c-proof
 Usage: oss-proof <SUBCOMMAND> [OPTIONS]
 
 Subcommands:
-  c2lean        Mechanical Clang AST to Lean 4 Core-IR / C DSL translator
+  c2lean        Mechanical Clang AST to Lean 4 Core-IR translator
+  diff          Unified Lean-vs-Clang differential test runner (corpus + curl CLI)
 
 Options:
   -h, --help     Show this help message
@@ -36,6 +38,7 @@ fn dispatch(args: &[String]) -> ExitCode {
     }
     match args[0].as_str() {
         "c2lean" => c2lean::run_from_args(&args[1..]),
+        "diff" => diff::run_from_args(&args[1..]),
         other => {
             eprintln!("error: unknown subcommand `{other}` (try `oss-proof --help`)");
             ExitCode::from(2)
@@ -62,6 +65,7 @@ mod cli_tests {
         assert_eq!(dispatch(&s(&["--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["--version"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["c2lean", "--help"])), ExitCode::SUCCESS);
+        assert_eq!(dispatch(&s(&["diff", "--help"])), ExitCode::SUCCESS);
         assert_eq!(dispatch(&s(&["unknown-subcmd"])), ExitCode::from(2));
     }
 }

@@ -8,7 +8,7 @@ Measured directly from pinned upstream `curl` commit `a5b460f3b7256f208ecdaa696f
 - Single-threaded synchronous DNS (`-DENABLE_THREADED_RESOLVER=OFF -DENABLE_ARES=OFF`).
 - HTTP/1.1 core only (`Protocols: http ipfs ipns`, `Features: IPv6 Largefile threadsafe UnixSockets`), zero third-party non-libc libraries (TLS, zlib/zstd/brotli, SSH, LDAP, FTP, FILE, proxy, cookies, HSTS, alt-svc, MIME, netrc, HTTP/2, HTTP/3, libpsl, and libidn2 disabled).
 
-Reproducible Release build (works directly or inside a volume-mounted Docker container):
+Reproducible Release build:
 
 ```bash
 cmake -S build/upstream/curl -B build/curl-profile0 \
@@ -54,7 +54,7 @@ For checking whether any candidate memory bug is genuinely reproducible in Relea
 
 ## Differential Testing & Verification Target
 
-- **End-to-End CLI Differential Suite (`make test-curl-cli`)**: Mechanically translates all **235/235** Profile-0 `curl` C files via `oss-proof c2lean --core-json`, checks lossless JSON-to-Lean equality (`cproof check-json-eq`) and `Semantics.CliExec` vs TCB `Semantics.Exec` parity (`cproof check-cli-parity`, 47/47), and executes all **83/83** direct no-server upstream `curl/tests/data/test*` CLI tests through `src/tool_main.c:main(argc, argv)` with byte-for-byte agreement on exit code, `stdout`, and `stderr`.
+- **End-to-End CLI Differential Suite (`lake test -- diff`)**: Mechanically translates all **235/235** Profile-0 `curl` C files via `oss-proof c2lean --core-json`, checks lossless JSON-to-Lean equality (`cproof check-json-eq`), and executes all **83/83** direct no-server upstream `curl/tests/data/test*` CLI tests through `src/tool_main.c:main(argc, argv)` with byte-for-byte agreement on exit code, `stdout`, and `stderr`.
 - **Formal Verification Target**: Only `src/tool_main.c:main(int argc, char *argv[])` carries a public DSL contract:
 
 ```c

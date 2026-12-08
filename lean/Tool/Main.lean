@@ -13,10 +13,11 @@ directly against compiled `.olean` module import graphs:
 - `<Project>.Code` MUST NOT transitively import `Semantics.*`, `Logic.*`, or `Spec.*`.
 - `<Project>.Proof` MUST NOT transitively import `Semantics.*`, `Logic.Soundness.*`, or `Spec.*`.
 - `<Project>.Math` MUST NOT transitively import `Core.*`, `Semantics.*`, `Logic.*`, or `Spec.*`.
-- `check-tcb` verifies TCB line budgets, no `sorryAx`, and only standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
-- `test-sem` runs the executable semantics & UB Litmus regression suite.
-- `diff-test` compares `Semantics.Exec` against native Clang `-O0` ASan/UBSan and `-O2`.
-- `run-cli`, `check-json-eq`, and `check-cli-parity` drive multi-TU CLI differential testing (`Semantics.CliExec`).
+- `check [Project...]` (wired as `lake test`): runs Rust `c2lean`/`diff` unit tests (`-D warnings`),
+  opaque-barrier check, 80-case UB Litmus suite, 79-case Lean-vs-Clang diff-test, `CliExec`/`Exec`
+  parity check, and TCB/axiom audit.
+- `diff [opts...]` (`lake test -- diff`): builds `oss-proof` (release) and runs `oss-proof diff`.
+- `run-cli`, `check-json-eq`, and `eval-json-batch` are internal batch hooks called by `oss-proof diff`.
 -/
 
 namespace Tool
@@ -27,10 +28,34 @@ private def hasPrefix (modName : Name) (pfx : String) : Bool :=
   let s := modName.toString
   s == pfx || s.startsWith (pfx ++ ".")
 
+private def isStdlibMod (modName : Name) : Bool :=
+  hasPrefix modName "Init" || hasPrefix modName "Std" ||
+  hasPrefix modName "Lean" || hasPrefix modName "Lake" ||
+  hasPrefix modName "Batteries"
+
+/-- Collect all transitive non-stdlib `.olean` imports by reading only project `.olean` headers
+(avoids mapping gigabytes of `Init`/`Lean` stdlib environments). -/
 private def loadTransitiveImports (rootMod : Name) : IO (Array Name) := do
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := rootMod }] {}
-  return env.header.moduleNames
+  let mut visited : NameSet := {}
+  let mut queue : List Name := [rootMod]
+  let mut result : Array Name := #[]
+  while !queue.isEmpty do
+    match queue with
+    | [] => break
+    | m :: rest =>
+      queue := rest
+      if visited.contains m || isStdlibMod m then
+        continue
+      visited := visited.insert m
+      result := result.push m
+      let olean ← findOLean m
+      let (md, _) ← readModuleData olean
+      for imp in md.imports do
+        let dep := imp.module
+        if !visited.contains dep && !isStdlibMod dep then
+          queue := dep :: queue
+  return result
 
 private def checkForbidden (rootMod : Name) (forbidden : List String) : IO (List String) := do
   let mods ← loadTransitiveImports rootMod
@@ -472,18 +497,78 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
         IO.println (Json.mkObj fields).compress
     return 0
 
+private def findCargoCmd : IO String := do
+  let home? ← IO.getEnv "HOME"
+  if let some h := home? then
+    let p : System.FilePath := s!"{h}/.cargo/bin/cargo"
+    if ← p.pathExists then return p.toString
+  return "cargo"
+
+private def runRustTests : IO UInt32 := do
+  IO.println "[test-tools] Running Rust c2lean unit tests (RUSTFLAGS=\"-D warnings\")..."
+  let cargo ← findCargoCmd
+  let out ← IO.Process.output {
+    cmd := cargo
+    args := #["test", "--manifest-path", "tools/Cargo.toml"]
+    env := #[("RUSTFLAGS", some "-D warnings")]
+  }
+  if out.exitCode != 0 then
+    IO.eprintln out.stdout
+    IO.eprintln out.stderr
+    return 1
+  IO.println "[test-tools] OK: Rust c2lean unit tests passed."
+  return 0
+
+/-- Run `check-tcb` for one project in a fresh child process so the OS reclaims all
+`importModules` `.olean` mappings immediately upon exit. -/
+private def runCheckTcbIsolated (project : String) : IO UInt32 := do
+  let self ← IO.appPath
+  let child ← IO.Process.spawn {
+    cmd := self.toString
+    args := #["_tcb", project]
+  }
+  child.wait
+
+/-- Unified verification gate (`lake test` / `lake exe cproof check [Project...]`).
+Runs Rust unit tests, opaque-barrier audit, operational UB Litmus suite, Lean-vs-Clang
+diff-test, `CliExec`/`Exec` parity check, and per-project isolated TCB + axiom audit. -/
+private def runCheck (projects : List String) : IO UInt32 := do
+  let projs := if projects.isEmpty then ["DemoCli", "Curl"] else projects
+  if (← runRustTests) != 0 then return 1
+  if (← runCheckArch projs) != 0 then return 1
+  if (← runTestSem) != 0 then return 1
+  if (← runDiffTest) != 0 then return 1
+  if (← runCheckCliParity) != 0 then return 1
+  for proj in projs do
+    if (← runCheckTcbIsolated proj) != 0 then return 1
+  return 0
+
+/-- Build `oss-proof` (release) and run unified external differential tests (`lake test -- diff`). -/
+private def runExternalDiff (extraArgs : List String) : IO UInt32 := do
+  let cargo ← findCargoCmd
+  let b ← IO.Process.spawn {
+    cmd := cargo
+    args := #["build", "--release", "--manifest-path", "tools/Cargo.toml"]
+  }
+  if (← b.wait) != 0 then return 1
+  let d ← IO.Process.spawn {
+    cmd := "tools/target/release/oss-proof"
+    args := (#["diff"] ++ extraArgs.toArray)
+  }
+  return ← d.wait
+
 end Tool
 
 def main (args : List String) : IO UInt32 := do
   match args with
-  | "check-arch" :: projects => Tool.runCheckArch projects
-  | ["check-tcb", project] => Tool.runCheckTcb project
-  | ["test-sem"] => Tool.runTestSem
-  | ["diff-test"] => Tool.runDiffTest
+  | [] => Tool.runCheck []
+  | "check" :: "diff" :: rest => Tool.runExternalDiff rest
+  | "diff" :: rest => Tool.runExternalDiff rest
+  | "check" :: projects => Tool.runCheck projects
+  | ["_tcb", project] => Tool.runCheckTcb project
   | ["run-cli", manifestPath, casesPath] => Tool.runCliSuite manifestPath casesPath
   | ["check-json-eq", jsonPath, name] => Tool.runCheckJsonEq jsonPath name
-  | ["check-cli-parity"] => Tool.runCheckCliParity
   | ["eval-json-batch", batchPath] => Tool.runEvalJsonBatch batchPath
   | _ =>
-    IO.eprintln "Usage: cproof <check-arch [projects...] | check-tcb <Project> | test-sem | diff-test | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | check-cli-parity | eval-json-batch <batch.json>>"
+    IO.eprintln "Usage: cproof <check [Project...] | diff [opts...] | run-cli <manifest> <cases.json> | check-json-eq <json> <name> | eval-json-batch <batch.json>>"
     return 2

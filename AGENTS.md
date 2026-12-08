@@ -1,19 +1,19 @@
 # Working in `oss-proof` (`c-proof`)
 
-`oss-proof` (`c-proof`) is a Lean 4 formal memory-safety verification framework for real unmodified C programs mechanically translated into `Core.IR` via `oss-proof c2lean`. It uses a single unified C-DSL contract mechanism (`requires` / `modifies` / `ensures`) applicable both to whole-program `main(argc, argv)` safety (starting with the `curl` CLI) and to standalone library APIs.
+`oss-proof` (`c-proof`) is a **Lake-centric** Lean 4 formal memory-safety verification framework for real unmodified C programs mechanically translated into `Core.IR` via the pure-`std` Rust CLI `oss-proof`. It uses a single unified C-DSL contract mechanism (`requires` / `modifies` / `ensures`) applicable both to whole-program `main(argc, argv)` safety (starting with the `curl` CLI) and to standalone library APIs.
 
 ---
 
 ## 1. Project Direction & Phased Roadmap
 
 1. **Stage 0 — Semantics & Translator Grounding (Always Green)**:
-   - Maintain mechanical Clang-to-`Core.IR` lowering in `tools/` (`oss-proof c2lean --core` / `--core-json`) and minimal TCB operational C11/POSIX semantics in `lean/Semantics/{Value,Mem,OS,Step}.lean`.
-   - Validate every semantic rule and translator fix differentially against Clang (`-O0` ASan/UBSan + `-O2`) via `make test-tools`, `make test-sem`, `make diff-test`, `make check-cli-parity`, `make test-sem-corpus` (local + Cerberus/PNVI/TCC/GCC C-Torture corpus), and `make test-curl-cli` (all 235 Profile-0 `curl` C files + 83 upstream `curl` CLI tests).
+   - Maintain mechanical Clang-to-`Core.IR` lowering (`oss-proof c2lean`) and minimal TCB operational C11/POSIX semantics in `lean/Semantics/{Value,Mem,OS,Step}.lean`.
+   - Validate every semantic rule and translator fix differentially against Clang (`-O0` ASan/UBSan + `-O2`) via `lake test` and `lake test -- diff` (local + Cerberus/PNVI/TCC/GCC C-Torture corpus + 235-TU Profile-0 `curl` CLI & 83 upstream CLI tests).
 2. **Stage 1 — Proof Infrastructure & Libc Axioms**:
    - Grow the pure-math proof engine in `lean/Logic/Interface/` (reflective AC frame cancellation, proof-producing `VCGen`, loop/call/struct rules) and sound libc/POSIX summaries in `lean/Logic/Soundness/LibcSound.lean` covering the 98 external symbols used by `curl` Profile 0 (see [docs/CURL_PROFILE0.md](docs/CURL_PROFILE0.md)).
    - Keep `Logic/Interface/` completely decoupled from operational semantics and keep TCB ≤ 2,000 LOC.
 3. **Stage 2 — Bottom-Up Modular Proof of `curl` Profile 0 (`lean/Projects/Curl/`)**:
-   - Mechanically translate target C files (`oss-proof c2lean --core`) into `Projects/Curl/Code/`. Only `src/tool_main.c:main(argc, argv)` carries a public DSL contract (0 TCB internal specs).
+   - Mechanically translate target C files (`oss-proof c2lean`) into `Projects/Curl/Code/`. Only `src/tool_main.c:main(argc, argv)` carries a public DSL contract (0 TCB internal specs).
    - Build pure mathematical models & data-structure invariants in `Projects/Curl/Math/`.
    - Prove internal `FnValid` summaries bottom-up in `Projects/Curl/Proof/` (`curlx/*` and containers `llist`/`dynbuf`/`hash`/`slist` → `libcurl` URL/HTTP/1.1/transfer core → `src/tool_*` CLI frontend → `src/tool_main.c:main`), retiring each assumption in `ToolMainInternalDeps` until `extraTUs = []`.
    - Keep `Projects/Curl/FinalTheorem.lean` assembling `Spec.ContractSafety` plus non-vacuity witnesses (`contract_pre_satisfiable`).
@@ -22,9 +22,28 @@
 
 ---
 
-## 2. Repository Map & Opaque Barrier (Enforced by `make check-arch`)
+## 2. Engineering & Coding Standards
 
-`cproof check-arch` mechanically audits the compiled `.olean` import DAG:
+### Strict Two-Language Standard (Zero Glue Languages)
+- **Lean 4** (`lean/` + `lakefile.toml`): Core IR, operational semantics, opaque program logic, soundness proofs, project proofs, and the `lake test` driver (`cproof`).
+- **Pure-`std` Rust** (`tools/` + `tools/Cargo.toml`): Native CLI (`oss-proof c2lean` and `oss-proof diff`), zero external crates (`[dependencies]` empty).
+- **C** (`tests/sem-diff/`): Strictly for target-language verification test inputs.
+- **Do NOT add Python scripts, shell wrapper scripts, `Makefile`s, or additional runtimes.** All orchestration lives natively in `lake` (`lakefile.toml` + `Tool/Main.lean`) and `oss-proof` (`tools/src/`).
+
+### Coding Conventions (Borrowed from Lean 4 / Mathlib & Upstream `curl`)
+- **Lean 4 (`lean/`)**:
+  - `lakefile.toml` is the single source of truth for compiler flags (`moreLeanArgs = ["-M", "3072", "-j", "2"]`, `[leanOptions] warningAsError = true`, `testDriver = "cproof"`).
+  - 2-space indentation; `/-! ... -/` module headers and `/-- ... -/` docstrings on public declarations; mark internal lemmas/helpers `private`; explicit `namespace ... end`; **0 `sorry`**, **0 custom `axiom`**, **0 warnings**.
+- **Rust (`tools/`)**:
+  - Pure `std` only; zero warnings under `RUSTFLAGS="-D warnings"` (checked automatically by `lake test`); zero `#[allow(dead_code)]`; unit tests colocated in modules (`#[cfg(test)]`).
+- **Upstream `curl` C Style & Patch Conventions**:
+  - Follow `curl`'s `CODE_STYLE.md` and `CONTRIBUTE.md` for any upstream patch: 2-space indentation, ≤ 79-column lines, `/* ... */` comments (no `//`), `area: short summary` commit subject, `git format-patch` format.
+
+---
+
+## 3. Repository Map & Opaque Barrier (Enforced by `lake test`)
+
+`lake test` (`lake exe cproof check`) mechanically audits the compiled `.olean` import DAG:
 
 | Layer / Path | Responsibility | Forbidden Transitive Imports |
 |---|---|---|
@@ -37,13 +56,12 @@
 | `lean/Projects/<P>/Math/` | Pure mathematical models & invariants (Stage 2 refinement) | `Core`, `Semantics`, `Logic`, `Spec` |
 | `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Logic.Soundness`, `Spec` |
 | `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
-| `lean/Tool/` & `lean/Tests/` | `cproof` CLI (`check-arch`, `check-tcb`, `test-sem`, `diff-test`, `run-cli`, `check-json-eq`, `check-cli-parity`, `eval-json-batch`) & forward `SemDiff` tests | *(Non-TCB)* |
-| `tools/` | Pure-`std` Rust `oss-proof c2lean` translator (`--core` / `--core-json`, zero external crates) | *(Standalone CLI)* |
-| `scripts/` | Differential test runners (`test_sem_corpus.py`, `test_curl_cli.py`) | *(Standalone)* |
+| `lean/Tool/` & `lean/Tests/` | `cproof` Lean test driver (`lake test`) & forward `SemDiff` tests | *(Non-TCB)* |
+| `tools/` | Pure-`std` Rust CLI (`oss-proof c2lean`, `oss-proof diff`, zero external crates) | *(Standalone CLI)* |
 
 ---
 
-## 3. Agent Workflow
+## 4. Agent Workflow
 
 Follow this sequence for every change:
 
@@ -51,30 +69,27 @@ Follow this sequence for every change:
    - Never import `Semantics/` or `Logic/Soundness/` into `Logic/Interface/` or `Projects/<P>/Proof/`.
    - Never write MetaM symbolic execution over operational small-step continuations. Proof automation lives in `Logic/Interface/` as pure mathematical functions backed by pure soundness theorems; upper proofs discharge pure goals (`Int`, `Nat`, `BitVec`, `List UInt8`, predicates).
 2. **Validate Semantics & Translation Before Scaling Proofs**:
-   - When adding or fixing a C construct, `c2lean` lowering rule, or libc behavior, first add a regression test (in `tools/src/c2lean/tests.rs` and/or `tests/sem-diff/`) and verify Lean-vs-Clang agreement (`make test-tools`, `make test-sem`, `make diff-test`, `make check-cli-parity`, `make test-sem-corpus`).
+   - When adding or fixing a C construct, `c2lean` lowering rule, or libc behavior, first add a regression test (in `tools/src/c2lean/tests.rs` and/or `tests/sem-diff/`) and verify Lean-vs-Clang agreement via `lake test` and `lake test -- diff`.
    - Keep `Semantics.CliExec` in parity with TCB `Semantics.Exec`.
 3. **Keep Generated Code Mechanical & Proofs Modular**:
-   - Generate `Projects/<P>/Code/*.lean` with `oss-proof c2lean --core`. Do not hand-edit translated C bodies to work around proof difficulties.
+   - Generate `Projects/<P>/Code/*.lean` with `oss-proof c2lean`. Do not hand-edit translated C bodies to work around proof difficulties.
    - Keep all internal function summaries inside `Projects/<P>/Proof/` (0 TCB). Only public API entry points (for CLI verification, `main`) carry DSL contracts.
-4. **Run the Full Verification Gate Before Every Commit**:
+4. **Run the Full Verification Gate Before Every Commit (Always Inside a Kernel cgroup Cap on Linux)**:
+   Build one project at a time (`lakefile.toml` enforces `-M 3072 -j 2` and `warningAsError = true` natively). On Linux hosts (especially inside agent sessions), **always** wrap `lake build` and `lake test` with the built-in kernel cgroup v2 scope (`systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0`) so any runaway build is OOM-killed inside its own scope and can never crash the host or agent runtime:
    ```bash
-   make test-tools          # Rust c2lean unit tests (RUSTFLAGS="-D warnings")
-   make check P=DemoCli     # Build (--wfail) + check-arch + test-sem + diff-test + check-cli-parity + check-tcb
-   make check P=Curl        # Same full gate for Curl
-   make test-sem-corpus     # Forward JSON differential corpus (local + Cerberus/GCC-torture when cloned)
-   make test-curl-cli       # End-to-end 235-TU curl CLI differential suite (when build/curl-profile0 exists)
+   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- \
+     env LEAN_NUM_THREADS=2 lake build DemoCli
+   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- \
+     env LEAN_NUM_THREADS=2 lake build Curl
+   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- lake test
+   systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- lake test -- diff
    ```
 5. **Maintainability & Code Hygiene**:
-   - Build and check **one project at a time** (`P=DemoCli`, then `P=Curl`), either via `Makefile` or inside a resource-bounded Docker container with a volume mount:
-     ```bash
-     docker build -t oss-proof .
-     docker run --rm --memory=12g --cpus=4 -v "$PWD":/work -w /work oss-proof make check P=DemoCli
-     ```
-   - Mandatory invariants: **0 `sorry`**, **0 custom `axiom`**, **0 warnings** (`--wfail` in Lean, `-D warnings` in Rust), **TCB ≤ 2,000 LOC**, **0 dead code**, accurate documentation, never touch untracked user files, and never rewrite pushed git history.
+   - Mandatory invariants: **0 `sorry`**, **0 custom `axiom`**, **0 warnings**, **TCB ≤ 2,000 LOC**, **0 dead code**, accurate documentation, never touch untracked user files, and never rewrite pushed git history.
 
 ---
 
-## 4. Strict Upstream Memory-Bug & Patch Policy
+## 5. Strict Upstream Memory-Bug & Patch Policy
 
 When verification or testing uncovers a candidate bug in upstream `curl` (or another verified C codebase):
 

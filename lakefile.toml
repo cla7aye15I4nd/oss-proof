@@ -2,7 +2,12 @@ name = "c-proof"
 version = "0.1.0"
 srcDir = "lean"
 defaultTargets = ["Core", "Semantics", "Spec", "Logic", "Tests", "Tool", "cproof"]
-moreLeanArgs = ["-j", "3"]
+testDriver = "cproof"
+testDriverArgs = ["check"]
+moreLeanArgs = ["-M", "3072", "-j", "2"]
+
+[leanOptions]
+warningAsError = true
 
 [[lean_lib]]
 name = "Core"
@@ -15,6 +20,7 @@ name = "Spec"
 
 [[lean_lib]]
 name = "Logic"
+roots = ["Logic.Interface", "Logic.Soundness"]
 
 [[lean_lib]]
 name = "Tests"

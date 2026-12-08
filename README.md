@@ -1,6 +1,6 @@
 # oss-proof (`c-proof`)
 
-A Lean 4 formal memory-safety verification framework for real unmodified C programs, combining mechanical Clang-to-`Core.IR` translation (`oss-proof c2lean`), a mechanically enforced opaque separation-logic barrier, and large-scale Lean-vs-Clang differential testing.
+A **Lake-centric** Lean 4 formal memory-safety verification framework for real unmodified C programs, built strictly in **Lean 4 + pure-`std` Rust** (zero external Rust crates, zero Python/shell/Make glue).
 
 ## Architecture
 
@@ -14,45 +14,37 @@ A Lean 4 formal memory-safety verification framework for real unmodified C progr
 - **`lean/Projects/`**:
   - `DemoCli/`: end-to-end reference project verifying `main(argc, argv)` via DSL contracts, pure-math refinement, and barrier checks.
   - `Curl/`: `curl` CLI `main(argc, argv)` memory-safety verification starting with Profile 0 (`http1-static-cli`; see [docs/CURL_PROFILE0.md](docs/CURL_PROFILE0.md)).
-- **`tools/`**: Pure-`std` Rust CLI (`oss-proof c2lean`, zero external crates) lowering Clang JSON ASTs and target record layouts into Lean `Core.TranslationUnit` (`--core`) or compact JSON (`--core-json`).
+- **`tools/`**: Pure-`std` Rust CLI (`oss-proof`, zero external crates):
+  - `oss-proof c2lean`: Clang JSON AST + target record layouts → Lean `Core.TranslationUnit` (`--core`) or compact JSON (`--core-json`).
+  - `oss-proof diff`: unified Lean-vs-Clang differential runner (local `tests/sem-diff/` + Cerberus/GCC-torture corpus + 235-TU `curl` Profile-0 CLI).
 
 ## Commands
 
-```bash
-make tools                # Build pure-std Rust CLI (oss-proof c2lean)
-make test-tools           # Run Rust c2lean unit tests (RUSTFLAGS="-D warnings")
-make framework            # Build Core, Semantics, Spec, Logic, Tests, Tool, cproof (--wfail)
-make check-arch           # Enforce opaque barrier import DAG on compiled .olean graphs
-make test-sem             # Run operational semantics & 80-case UB Litmus suite
-make diff-test            # Run 79-case Lean-vs-Clang (-O0 ASan/UBSan & -O2) differential suite
-make check-cli-parity     # Cross-check Semantics.CliExec vs TCB Semantics.Exec (47/47)
-make test-sem-corpus      # Run Core-JSON differential corpus (local + 1,300+ Cerberus/GCC-torture when cloned)
-make test-curl-cli        # Translate all 235 Profile-0 curl C files & diff-test 83 upstream CLI tests
-make build P=DemoCli      # Build a single project (DemoCli or Curl)
-make check P=DemoCli      # Full gate: build + check-arch + test-sem + diff-test + check-cli-parity + check-tcb
-make check P=Curl         # Full verification gate for Curl
-```
-
-### Reproducible Docker Build (Resource-Bounded)
-
-Use the included [Dockerfile](Dockerfile) to build and verify inside a clean container with explicit memory and CPU caps via a volume mount:
+[lakefile.toml](lakefile.toml) configures Lean's native per-process memory cap (`-M 3072 -j 2`), warnings-as-errors (`warningAsError = true`), and `testDriver = "cproof"`:
 
 ```bash
-make docker-image
-make docker-check P=DemoCli
-# Or directly:
-docker run --rm --memory=12g --cpus=4 -v "$PWD":/work -w /work oss-proof make check P=Curl
+LEAN_NUM_THREADS=2 lake build DemoCli   # Build framework + DemoCli
+LEAN_NUM_THREADS=2 lake build Curl      # Build framework + Curl
+lake test                               # Full gate: Rust unit tests (-D warnings) + opaque barrier +
+                                        # 80 sem Litmus + 79 diff-test + 47 parity + TCB/axiom audit
+lake test -- DemoCli                    # Run full gate on a single project
+lake test -- diff                       # Unified external diff suite (local + Cerberus/GCC-torture + curl CLI)
+lake clean                              # Clean Lean build artifacts
 ```
 
-### Large External C11 Semantic Corpus
+On Linux, wrap builds in the built-in kernel cgroup v2 scope (`systemd-run --user --scope -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=0 -- <cmd>`) for hard OS-level OOM isolation without Docker or wrapper scripts.
 
-`make test-sem-corpus` automatically runs `tests/sem-diff/*.c` (47 tests) out of the box, and scales to **1,300+ real C11 tests** (Cerberus `ci/`, `pnvi_testsuite/`, `suite/`, `bytes/`, `tcc/`, and GCC C-Torture `execute/`) when [Cerberus](https://github.com/rems-project/cerberus) is cloned locally:
+### Enabling External Differential Suites (`lake test -- diff`)
 
-```bash
-git clone --depth 1 https://github.com/rems-project/cerberus.git build/cerberus
-make test-sem-corpus
-```
+`lake test -- diff` always verifies `tests/sem-diff/*.c` (47 tests) + JSON roundtrips out of the box, and automatically includes:
+- **Cerberus + GCC C-Torture (1,300+ C11 tests)** when cloned into `build/cerberus`:
+  ```bash
+  git clone --depth 1 https://github.com/rems-project/cerberus.git build/cerberus
+  ```
+- **Real Upstream `curl` Profile-0 CLI (235 TUs + 83 CLI tests)** when `build/curl-profile0` is built per [docs/CURL_PROFILE0.md](docs/CURL_PROFILE0.md).
+
+Pass extra options directly, e.g. `lake test -- diff --only corpus` or `lake test -- diff --only curl`.
 
 ## Contributing & Agent Workflow
 
-See [AGENTS.md](AGENTS.md) for the complete architectural barrier rules, phased verification roadmap, mandatory pre-commit verification gate, and strict upstream memory-bug policy (Release-mode ASan/UBSan/LSan reproducible directly via `curl` CLI; original patch format with reproduce command and sanitizer trace in the commit message; no new markdown advisories).
+See [AGENTS.md](AGENTS.md) for the complete two-language standard, Lean 4 / `curl` coding conventions, architectural barrier rules, phased verification roadmap, and strict upstream memory-bug policy (Release-mode ASan/UBSan/LSan reproducible directly via `curl` CLI; original patch format with reproduce command and sanitizer trace in the commit message; no new markdown advisories).
