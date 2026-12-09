@@ -629,7 +629,7 @@ private theorem staticInitOk_pushFrame {prog : Program} {m : Mem}
 private theorem staticInitOk_popFreeNil {prog : Program} {m : Mem}
     (h : Eval.StaticInitOk prog m) :
     Eval.StaticInitOk prog (m.freeStack []).popFrame := by
-  have h1 : m.freeStack [] = m := by cases m; simp [Mem.freeStack]
+  have h1 : m.freeStack [] = m := by cases m; simp [Mem.freeStack, Mem.freeStackArr]
   rw [h1]
   exact h
 
@@ -837,7 +837,7 @@ private theorem evalExpr_stackDepth {prog : Program} {loc : LocalEnv}
     cases a with
     | cast tc inner =>
       cases tc with
-      | int k => simp [Eval.evalExpr, evalExpr_stackDepth inner, evalCastMem_stackDepth]
+      | int k => simp [Eval.evalExpr, evalExpr_stackDepth inner, evalCastMem_stackDepth, Mem.blocks]
       | void | bool | flt _ | ptr _ | fnPtr _ _ _ | array _ _ | structTy _ | unionTy _ | const_ _ =>
         change (Eval.evalExpr prog loc aloc globs { m with stackDepth := d } _).bind (Eval.evalCastMem { m with stackDepth := d } t) =
                (Eval.evalExpr prog loc aloc globs m _).bind (Eval.evalCastMem m t)
@@ -982,19 +982,19 @@ private theorem globalInitOk_stackDepth {prog : Program} {globs : GlobalAddrEnv}
     (h : Eval.GlobalInitOk prog globs m) : Eval.GlobalInitOk prog globs { m with stackDepth := d } := by
   rcases h with ⟨bs, hlen, hnd, hobj⟩
   refine ⟨bs, hlen, hnd, fun i hi => ?_⟩
-  rcases hobj i hi with ⟨h1, blk, h2, h3, h4, h5, h6, h7, h8⟩
-  refine ⟨h1, blk, h2, h3, h4, h5, h6, h7, ?_⟩
+  rcases hobj i hi with ⟨h1, blk, h2, h3, h4, h5, h6, h7, h8, h9⟩
+  refine ⟨h1, blk, h2, h3, h4, h5, h6, h7, h8, ?_⟩
   by_cases hstd : decide (prog.globals.length ≤ i) = true
-  · simp only [hstd, ↓reduceIte] at h8 ⊢; exact h8
-  · simp only [hstd, Bool.false_eq_true, ↓reduceIte] at h8 ⊢
+  · simp only [hstd, ↓reduceIte] at h9 ⊢; exact h9
+  · simp only [hstd, Bool.false_eq_true, ↓reduceIte] at h9 ⊢
     cases hgi : (Core.allInitGlobals prog)[i].init? with
     | some gi =>
-      simp only [hgi] at h8 ⊢
-      rcases h8 with ⟨raw, hev, hle, hbytes⟩
+      simp only [hgi] at h9 ⊢
+      rcases h9 with ⟨raw, hev, hle, hbytes⟩
       exact ⟨raw, by rw [evalGlobalInit_stackDepth]; exact hev, hle, hbytes⟩
     | none =>
-      simp only [hgi] at h8 ⊢
-      cases hib : (Core.allInitGlobals prog)[i].initBytes? <;> simp only [hib] at h8 ⊢ <;> exact h8
+      simp only [hgi] at h9 ⊢
+      cases hib : (Core.allInitGlobals prog)[i].initBytes? <;> simp only [hib] at h9 ⊢ <;> exact h9
 
 /-- Concrete instantiation of the opaque `CProgramLogic` barrier backed by `StepRel`, the relational view of `Semantics.step`
 and `Heaplet` PCM. Upper proofs never see this definition directly. -/
@@ -1319,7 +1319,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                   | break_ok hu =>
                     simp only [Eval.unwindBreak, Option.some.injEq, Prod.mk.injEq] at hu
                     rcases hu with ⟨rfl, rfl, rfl, rfl, rfl⟩
-                    have hfreeNil : m3.freeStack [] = m3 := by cases m3; simp [Mem.freeStack]
+                    have hfreeNil : m3.freeStack [] = m3 := by cases m3; simp [Mem.freeStack, Mem.freeStackArr]
                     rw [hfreeNil]
                     have hstkEq : fr3.stackBlks.filter (fun b => !([].contains b)) = fr.stackBlks := by
                       rw [filter_not_contains_nil, hstk3]
@@ -1411,7 +1411,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           | break_ok hu =>
             simp only [Eval.unwindBreak, Option.some.injEq, Prod.mk.injEq] at hu
             rcases hu with ⟨rfl, rfl, rfl, rfl, rfl⟩
-            have hfreeNil : m.freeStack [] = m := by cases m; simp [Mem.freeStack]
+            have hfreeNil : m.freeStack [] = m := by cases m; simp [Mem.freeStack, Mem.freeStackArr]
             rw [hfreeNil]
             exact hnorm k3 _ env h m os (by omega) hfn hret hlt (filter_not_contains_nil fr.stackBlks) rfl rfl rfl (Nat.le_refl _) hdep hstat hag haddr hbr hcf hholds
         | if_false hse2 hsf2 =>
@@ -1503,7 +1503,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
                 | break_ok hu =>
                   simp only [Eval.unwindBreak, Option.some.injEq, Prod.mk.injEq] at hu
                   rcases hu with ⟨rfl, rfl, rfl, rfl, rfl⟩
-                  have hfreeNil : m3.freeStack [] = m3 := by cases m3; simp [Mem.freeStack]
+                  have hfreeNil : m3.freeStack [] = m3 := by cases m3; simp [Mem.freeStack, Mem.freeStackArr]
                   rw [hfreeNil]
                   have hstkEq : fr3.stackBlks.filter (fun b => !([].contains b)) = fr.stackBlks := by
                     rw [filter_not_contains_nil, hstk3]
@@ -2050,7 +2050,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals
           localTys := Eval.pushLocalTys decls fr.localTys
           stackBlks := [] ++ fr.stackBlks
-          rest := .exitScope [] (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest }
+          rest := .exitScope [] (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys body :: fr.rest }
         rest globals m os hfn hret hltScope hstk hdep hstat hagIn (addrEnvAgree_clearVals _ haddr) hcf hholds
       · intro k' fr' env' h' m' os' hk' hfn' hret' _ hstk' _ hrdst' hrest' hnb' hdep' hstat' hag' _ hQ' hcf' hholds'
         refine safeRetN_step ⟨_, StepRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
@@ -2065,7 +2065,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
         | skip_ub hfr => rw [hrest'] at hfr; cases hfr
         | skip_exitScope hfr =>
           rw [hrest'] at hfr; cases hfr
-          have hfreeNil : m'.freeStack [] = m' := by cases m'; simp [Mem.freeStack]
+          have hfreeNil : m'.freeStack [] = m' := by cases m'; simp [Mem.freeStack, Mem.freeStackArr]
           rw [hfreeNil]
           have hstkEq : fr'.stackBlks.filter (fun b => !([].contains b)) = fr.stackBlks := by
             rw [filter_not_contains_nil, hstk']; rfl
@@ -2082,140 +2082,143 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     let al := max 1 (alignofTy prog.tags d.ty)
     have hszP : sz < ptrDiffLimit := by simpa [ptrDiffLimit] using hszLt
     have halP : 0 < al := Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left 1 _)
-    have hba0 : (0 : UInt64).toNat % al = 0 := by simp
+    let pb0 := m.pickBase 0 sz al halP
     have hloc0 : allocStackLocals prog.tags m (fun _ => 0) 0 [d] fr.addrLocals [] =
         some (fr.addrLocals.insert d.name (m.nextBlock, d.ty), [m.nextBlock],
-          (m.alloc sz al .rw .stack 0 (fun _ => .undef) hszP halP hba0).2) := by
-      simp [allocStackLocals, hd, sz, al, hszP, halP, Mem.alloc, Mem.nextBlock]
+          (m.alloc sz al .rw .stack pb0.1 (fun _ => .undef) hszP halP pb0.2.1 pb0.2.2.1 pb0.2.2.2).2) := by
+      have harr : Array.replicate sz MemByte.undef = Array.ofFn (n := sz) (fun _ => MemByte.undef) := by
+        apply Array.ext <;> simp
+      simp [allocStackLocals, hd, sz, al, hszP, halP, pb0, Mem.alloc, Mem.allocArr, Mem.nextBlock, harr]
     refine safeRetN_step ⟨_, StepRel.scope_enter hloc0⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
     intro k hk s' hstep
     cases hstep with
     | scope_ub hbad => exact False.elim (hbad ⟨fun _ => 0, _, _, _, hloc0⟩)
     | scope_enter hloc =>
       rename_i base addr' newBlks m1
-      by_cases hba' : (base 0).toNat % al = 0
-      · have hloc' : some (fr.addrLocals.insert d.name ((m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').1, d.ty),
-            [(m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').1],
-            (m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').2) = some (addr', newBlks, m1) := by
-          simpa [allocStackLocals, hd, sz, al, hszP, halP, hba'] using hloc
-        simp only [Option.some.injEq, Prod.mk.injEq] at hloc'
-        rcases hloc' with ⟨rfl, rfl, rfl⟩
-        let bid := m.nextBlock
-        let m1' := (m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba').2
-        let bm : BlockMeta := ⟨sz, al, .rw, base 0⟩
-        let initBs : List MemByte := (List.range sz).map (fun _ => .undef)
-        let hAlloc := Heaplet.op (Heaplet.ofAllocBlk bid .stack bm) (Heaplet.ofBytesOnly bid 0 initBs)
-        have hallocEq : m.alloc sz al .rw .stack (base 0) (fun _ => .undef) hszP halP hba' = (bid, m1') := rfl
-        obtain ⟨hcAB, hcAlloc_hF, hholdsAlloc, hsd1, hpresRo1⟩ :=
-          Heaplet.holds_alloc_block hholds hallocEq
-        have hcFh := Heaplet.compat_symm _ _ hcf
-        have hFh_alloc : Heaplet.compat (Heaplet.op F h) hAlloc := by
-          have := Heaplet.compat_symm _ _ hcAlloc_hF
-          rwa [Heaplet.op_comm F h hcFh]
-        have ⟨hc_h_alloc, hc_F_halloc⟩ := Heaplet.compat_assoc F h hAlloc hcFh hFh_alloc
-        have hc_halloc_F := Heaplet.compat_symm _ _ hc_F_halloc
-        have hholds1 : Heaplet.Holds globals m1' (Heaplet.op (Heaplet.op h hAlloc) F) := by
-          have heqH : Heaplet.op (Heaplet.op h hAlloc) F = Heaplet.op hAlloc (Heaplet.op h F) := by
-            have hc_alloc_F : Heaplet.compat hAlloc F :=
-              Heaplet.compat_symm _ _ (Heaplet.compat_assoc h F hAlloc hcf (Heaplet.compat_symm _ _ hcAlloc_hF)).1
-            rw [Heaplet.op_comm hAlloc (Heaplet.op h F) hcAlloc_hF,
-                Heaplet.op_assoc h F hAlloc hcf (Heaplet.compat_symm _ _ hcAlloc_hF),
-                Heaplet.op_assoc h hAlloc F hc_h_alloc hc_halloc_F,
-                Heaplet.op_comm hAlloc F hc_alloc_F]
-          rwa [heqH]
-        have hAllocPred : (@IProp.sep Heaplet _ (c99BlockOwned bid .stack sz)
-            (c99ByteSlice bid 0 (List.replicate sz none))) hAlloc := by
-          refine ⟨Heaplet.ofAllocBlk bid .stack bm, Heaplet.ofBytesOnly bid 0 initBs, hcAB, rfl,
-            ⟨bm, rfl, rfl, halP, (fun h => by cases h), rfl⟩,
-            ⟨by omega, initBs, ⟨by simp [initBs], fun i hi => by simp⟩, rfl⟩⟩
-        have hltScope : ∀ x, (Eval.pushLocalTys [d] fr.localTys)[x]? = (fnLocalTys (fnScope fn [d])).lookup x := by
-          intro x; rw [pushLocalTys_getElem?, hlt]; simp only [fnLocalTys, fnScope, List.append_assoc, lookup_append_eq]
-          cases List.lookup x ([d].map fun d => (d.name, d.ty)) <;> rfl
-        have hm1Nb : m1'.nextBlock = m.nextBlock + 1 := by simp [m1', Mem.alloc, Mem.nextBlock]
-        have hstk1 : ∀ x ∈ [bid] ++ fr.stackBlks, x < m1'.nextBlock := by
-          intro x hx
-          simp only [List.singleton_append, List.mem_cons] at hx
-          rcases hx with rfl | hx'
-          · rw [hm1Nb]; exact Nat.lt_succ_self _
-          · rw [hm1Nb]; exact Nat.lt_succ_of_lt (hstk x hx')
-        have hstat1 : Eval.StaticInitOk prog m1' := fun bs hbs =>
-          let ⟨rb, hro⟩ := hstat bs hbs
-          ⟨rb, hpresRo1 rb bs hro⟩
-        have hagIn := envAgree_clearNames [d.name] hag
-        have haddrIn : AddrEnvAgree ((env.clearVals [d.name]).updateAddr d.name bid sz) (fr.addrLocals.insert d.name (bid, d.ty)) :=
-          addrEnvAgree_updateAddr (addrEnvAgree_clearVals [d.name] haddr)
-        have hwpBody := hbody bid hAlloc hc_h_alloc hAllocPred
-        apply hwpBody k F Phi
-          { fr with
-            locals := Eval.clearScopeLocals [d.name] fr.locals
-            localTys := Eval.pushLocalTys [d] fr.localTys
-            addrLocals := fr.addrLocals.insert d.name (bid, d.ty)
-            stackBlks := [bid] ++ fr.stackBlks
-            rest := .exitScope [bid] [d.name] fr.locals fr.addrLocals fr.localTys :: fr.rest }
-          rest globals m1' os hfn hret hltScope hstk1 (by rw [hsd1]; exact hdep) hstat1 hagIn haddrIn hc_halloc_F hholds1
-        · intro k' fr' env' h' m' os' hk' hfn' hret' _ hstk' _ hrdst' hrest' hnb' hdep' hstat' hag' _
-            ⟨hClean, hQ, hcCQ, heq', ⟨hBlk, hSl, hcBS, heqC, ⟨bm', hbmSz, _, _, _, hBlkEq⟩, ⟨bs', hbsLen, _, raw', ⟨hrLen, _⟩, hSlEq⟩⟩, hQPred⟩
-            hc' hholds'
-          change hSl = Heaplet.ofBytesOnly bid 0 raw' at hSlEq
-          change hClean = Heaplet.op hBlk hSl at heqC
-          change h' = Heaplet.op hClean hQ at heq'
-          subst hBlkEq hSlEq heqC heq'
-          refine safeRetN_step ⟨_, StepRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
-          intro k'' hk'' s'' hstep2
-          cases hstep2 with
-          | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
-          | skip_loop hfr => rw [hrest'] at hfr; cases hfr
-          | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
-          | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
-          | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
-          | skip_cb hfr => rw [hrest'] at hfr; cases hfr
-          | skip_ub hfr => rw [hrest'] at hfr; cases hfr
-          | skip_exitScope hfr =>
-            rw [hrest'] at hfr; cases hfr
-            have ⟨hc_QF, hc_C_QF⟩ := Heaplet.compat_assoc _ hQ F hcCQ hc'
-            have hholdsC : Heaplet.Holds globals m'
-                (Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk bid .stack bm') (Heaplet.ofBytesOnly bid 0 raw')) (Heaplet.op hQ F)) := by
-              rwa [← Heaplet.op_assoc _ hQ F hcCQ hc']
-            obtain ⟨blkD, hblkD, hdomD, _, _, hholdsDrop, hsdDrop, hpresRoDrop⟩ :=
-              Heaplet.holds_dropBlock (by omega : raw'.length = bm'.size) hc_C_QF hholdsC
-            rw [Heaplet.freeStack_singleton_eq_dropBlock hblkD hdomD]
-            have hstkEq : fr'.stackBlks.filter (fun x => !([bid].contains x)) = fr.stackBlks := by
-              rw [hstk']
-              exact filter_not_contains_singleton_of_not_mem bid fr.stackBlks (fun x hx => Nat.ne_of_lt (hstk x hx))
-            have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
-              simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
-              exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
-            have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
-              let ⟨rb, hro⟩ := hstat' bs hbs
-              ⟨rb, hpresRoDrop rb bs hro⟩
-            have hagOut := envAgree_restoreScope [d.name] hag hag'
-            exact hnorm k'' _ _ hQ (m'.dropBlock bid) os' (by omega)
-              hfn' hret' hlt hstkEq rfl hrdst' rfl hnbOut (by rw [hsdDrop]; exact hdep') hstatOut hagOut haddr hQPred hc_QF hholdsDrop
-        · intro k' rv av h' m' os' hk' hnb' hdep' hstat' hto'
-            ⟨hClean, hR, hcCR, heq', ⟨hBlk, hSl, hcBS, heqC, ⟨bm', hbmSz, _, _, _, hBlkEq⟩, ⟨bs', hbsLen, _, raw', ⟨hrLen, _⟩, hSlEq⟩⟩, hRPred⟩
-            hc' hholds'
-          change hSl = Heaplet.ofBytesOnly bid 0 raw' at hSlEq
-          change hClean = Heaplet.op hBlk hSl at heqC
-          change h' = Heaplet.op hClean hR at heq'
-          subst hBlkEq hSlEq heqC heq'
-          have ⟨hc_RF, hc_C_RF⟩ := Heaplet.compat_assoc _ hR F hcCR hc'
+      let pb := m.pickBase (base 0) sz al halP
+      have hloc' : some (fr.addrLocals.insert d.name ((m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszP halP pb.2.1 pb.2.2.1 pb.2.2.2).1, d.ty),
+          [(m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszP halP pb.2.1 pb.2.2.1 pb.2.2.2).1],
+          (m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszP halP pb.2.1 pb.2.2.1 pb.2.2.2).2) = some (addr', newBlks, m1) := by
+        have harr : Array.replicate sz MemByte.undef = Array.ofFn (n := sz) (fun _ => MemByte.undef) := by
+          apply Array.ext <;> simp
+        simpa [allocStackLocals, hd, sz, al, hszP, halP, pb, Mem.alloc, Mem.allocArr, harr] using hloc
+      simp only [Option.some.injEq, Prod.mk.injEq] at hloc'
+      rcases hloc' with ⟨rfl, rfl, rfl⟩
+      let bid := m.nextBlock
+      let m1' := (m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszP halP pb.2.1 pb.2.2.1 pb.2.2.2).2
+      let bm : BlockMeta := ⟨sz, al, .rw, pb.1, []⟩
+      let initBs : List MemByte := (List.range sz).map (fun _ => .undef)
+      let hAlloc := Heaplet.op (Heaplet.ofAllocBlk bid .stack bm) (Heaplet.ofBytesOnly bid 0 initBs)
+      have hallocEq : m.alloc sz al .rw .stack pb.1 (fun _ => .undef) hszP halP pb.2.1 pb.2.2.1 pb.2.2.2 = (bid, m1') := rfl
+      obtain ⟨hcAB, hcAlloc_hF, hholdsAlloc, hsd1, hpresRo1⟩ :=
+        Heaplet.holds_alloc_block hholds hallocEq
+      have hcFh := Heaplet.compat_symm _ _ hcf
+      have hFh_alloc : Heaplet.compat (Heaplet.op F h) hAlloc := by
+        have := Heaplet.compat_symm _ _ hcAlloc_hF
+        rwa [Heaplet.op_comm F h hcFh]
+      have ⟨hc_h_alloc, hc_F_halloc⟩ := Heaplet.compat_assoc F h hAlloc hcFh hFh_alloc
+      have hc_halloc_F := Heaplet.compat_symm _ _ hc_F_halloc
+      have hholds1 : Heaplet.Holds globals m1' (Heaplet.op (Heaplet.op h hAlloc) F) := by
+        have heqH : Heaplet.op (Heaplet.op h hAlloc) F = Heaplet.op hAlloc (Heaplet.op h F) := by
+          have hc_alloc_F : Heaplet.compat hAlloc F :=
+            Heaplet.compat_symm _ _ (Heaplet.compat_assoc h F hAlloc hcf (Heaplet.compat_symm _ _ hcAlloc_hF)).1
+          rw [Heaplet.op_comm hAlloc (Heaplet.op h F) hcAlloc_hF,
+              Heaplet.op_assoc h F hAlloc hcf (Heaplet.compat_symm _ _ hcAlloc_hF),
+              Heaplet.op_assoc h hAlloc F hc_h_alloc hc_halloc_F,
+              Heaplet.op_comm hAlloc F hc_alloc_F]
+        rwa [heqH]
+      have hAllocPred : (@IProp.sep Heaplet _ (c99BlockOwned bid .stack sz)
+          (c99ByteSlice bid 0 (List.replicate sz none))) hAlloc := by
+        refine ⟨Heaplet.ofAllocBlk bid .stack bm, Heaplet.ofBytesOnly bid 0 initBs, hcAB, rfl,
+          ⟨bm, rfl, rfl, rfl, halP, (fun h => by cases h), rfl⟩,
+          ⟨by omega, initBs, ⟨by simp [initBs], fun i hi => by simp⟩, rfl⟩⟩
+      have hltScope : ∀ x, (Eval.pushLocalTys [d] fr.localTys)[x]? = (fnLocalTys (fnScope fn [d])).lookup x := by
+        intro x; rw [pushLocalTys_getElem?, hlt]; simp only [fnLocalTys, fnScope, List.append_assoc, lookup_append_eq]
+        cases List.lookup x ([d].map fun d => (d.name, d.ty)) <;> rfl
+      have hm1Nb : m1'.nextBlock = m.nextBlock + 1 := by simp [m1', Mem.alloc, Mem.allocArr, Mem.nextBlock]
+      have hstk1 : ∀ x ∈ [bid] ++ fr.stackBlks, x < m1'.nextBlock := by
+        intro x hx
+        simp only [List.singleton_append, List.mem_cons] at hx
+        rcases hx with rfl | hx'
+        · rw [hm1Nb]; exact Nat.lt_succ_self _
+        · rw [hm1Nb]; exact Nat.lt_succ_of_lt (hstk x hx')
+      have hstat1 : Eval.StaticInitOk prog m1' := fun bs hbs =>
+        let ⟨rb, hro⟩ := hstat bs hbs
+        ⟨rb, hpresRo1 rb bs hro⟩
+      have hagIn := envAgree_clearNames [d.name] hag
+      have haddrIn : AddrEnvAgree ((env.clearVals [d.name]).updateAddr d.name bid sz) (fr.addrLocals.insert d.name (bid, d.ty)) :=
+        addrEnvAgree_updateAddr (addrEnvAgree_clearVals [d.name] haddr)
+      have hwpBody := hbody bid hAlloc hc_h_alloc hAllocPred
+      apply hwpBody k F Phi
+        { fr with
+          locals := Eval.clearScopeLocals [d.name] fr.locals
+          localTys := Eval.pushLocalTys [d] fr.localTys
+          addrLocals := fr.addrLocals.insert d.name (bid, d.ty)
+          stackBlks := [bid] ++ fr.stackBlks
+          rest := .exitScope [bid] [d.name] fr.locals fr.addrLocals fr.localTys body :: fr.rest }
+        rest globals m1' os hfn hret hltScope hstk1 (by rw [hsd1]; exact hdep) hstat1 hagIn haddrIn hc_halloc_F hholds1
+      · intro k' fr' env' h' m' os' hk' hfn' hret' _ hstk' _ hrdst' hrest' hnb' hdep' hstat' hag' _
+          ⟨hClean, hQ, hcCQ, heq', ⟨hBlk, hSl, hcBS, heqC, ⟨bm', hbmSz, _, _, _, _, hBlkEq⟩, ⟨bs', hbsLen, _, raw', ⟨hrLen, _⟩, hSlEq⟩⟩, hQPred⟩
+          hc' hholds'
+        change hSl = Heaplet.ofBytesOnly bid 0 raw' at hSlEq
+        change hClean = Heaplet.op hBlk hSl at heqC
+        change h' = Heaplet.op hClean hQ at heq'
+        subst hBlkEq hSlEq heqC heq'
+        refine safeRetN_step ⟨_, StepRel.skip_exitScope hrest'⟩ Bool.false_ne_true (fun _ _ _ h => by cases h) ?_
+        intro k'' hk'' s'' hstep2
+        cases hstep2 with
+        | skip_stmt hfr => rw [hrest'] at hfr; cases hfr
+        | skip_loop hfr => rw [hrest'] at hfr; cases hfr
+        | skip_switchBreak hfr => rw [hrest'] at hfr; cases hfr
+        | skip_return_top hfr => rw [hrest'] at hfr; cases hfr
+        | skip_return_nested hfr => rw [hrest'] at hfr; cases hfr
+        | skip_cb hfr => rw [hrest'] at hfr; cases hfr
+        | skip_ub hfr => rw [hrest'] at hfr; cases hfr
+        | skip_exitScope hfr =>
+          rw [hrest'] at hfr; cases hfr
+          have ⟨hc_QF, hc_C_QF⟩ := Heaplet.compat_assoc _ hQ F hcCQ hc'
           have hholdsC : Heaplet.Holds globals m'
-              (Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk bid .stack bm') (Heaplet.ofBytesOnly bid 0 raw')) (Heaplet.op hR F)) := by
-            rwa [← Heaplet.op_assoc _ hR F hcCR hc']
+              (Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk bid .stack bm') (Heaplet.ofBytesOnly bid 0 raw')) (Heaplet.op hQ F)) := by
+            rwa [← Heaplet.op_assoc _ hQ F hcCQ hc']
           obtain ⟨blkD, hblkD, hdomD, _, _, hholdsDrop, hsdDrop, hpresRoDrop⟩ :=
-            Heaplet.holds_dropBlock (by omega : raw'.length = bm'.size) hc_C_RF hholdsC
-          have hfreeEq : m'.freeStack (bid :: fr.stackBlks) = (m'.dropBlock bid).freeStack fr.stackBlks := by
-            rw [Heaplet.freeStack_cons_eq, Heaplet.freeStack_singleton_eq_dropBlock hblkD hdomD]
+            Heaplet.holds_dropBlock (by omega : raw'.length = bm'.size) hc_C_QF hholdsC
+          rw [Heaplet.freeStack_singleton_eq_dropBlock hblkD hdomD]
+          have hstkEq : fr'.stackBlks.filter (fun x => !([bid].contains x)) = fr.stackBlks := by
+            rw [hstk']
+            exact filter_not_contains_singleton_of_not_mem bid fr.stackBlks (fun x hx => Nat.ne_of_lt (hstk x hx))
           have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
             simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
             exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
           have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
             let ⟨rb, hro⟩ := hstat' bs hbs
             ⟨rb, hpresRoDrop rb bs hro⟩
-          have hrc := hretC k' rv av hR (m'.dropBlock bid) os' (by omega) hnbOut
-            (by rw [hsdDrop]; exact hdep') hstatOut hto' hRPred hc_RF hholdsDrop
-          simpa [hfreeEq] using hrc
-      · simp [allocStackLocals, hd, sz, al, hszP, halP, hba'] at hloc
+          have hagOut := envAgree_restoreScope [d.name] hag hag'
+          exact hnorm k'' _ _ hQ (m'.dropBlock bid) os' (by omega)
+            hfn' hret' hlt hstkEq rfl hrdst' rfl hnbOut (by rw [hsdDrop]; exact hdep') hstatOut hagOut haddr hQPred hc_QF hholdsDrop
+      · intro k' rv av h' m' os' hk' hnb' hdep' hstat' hto'
+          ⟨hClean, hR, hcCR, heq', ⟨hBlk, hSl, hcBS, heqC, ⟨bm', hbmSz, _, _, _, _, hBlkEq⟩, ⟨bs', hbsLen, _, raw', ⟨hrLen, _⟩, hSlEq⟩⟩, hRPred⟩
+          hc' hholds'
+        change hSl = Heaplet.ofBytesOnly bid 0 raw' at hSlEq
+        change hClean = Heaplet.op hBlk hSl at heqC
+        change h' = Heaplet.op hClean hR at heq'
+        subst hBlkEq hSlEq heqC heq'
+        have ⟨hc_RF, hc_C_RF⟩ := Heaplet.compat_assoc _ hR F hcCR hc'
+        have hholdsC : Heaplet.Holds globals m'
+            (Heaplet.op (Heaplet.op (Heaplet.ofAllocBlk bid .stack bm') (Heaplet.ofBytesOnly bid 0 raw')) (Heaplet.op hR F)) := by
+          rwa [← Heaplet.op_assoc _ hR F hcCR hc']
+        obtain ⟨blkD, hblkD, hdomD, _, _, hholdsDrop, hsdDrop, hpresRoDrop⟩ :=
+          Heaplet.holds_dropBlock (by omega : raw'.length = bm'.size) hc_C_RF hholdsC
+        have hfreeEq : m'.freeStack (bid :: fr.stackBlks) = (m'.dropBlock bid).freeStack fr.stackBlks := by
+          rw [Heaplet.freeStack_cons_eq, Heaplet.freeStack_singleton_eq_dropBlock hblkD hdomD]
+        have hnbOut : m.nextBlock ≤ (m'.dropBlock bid).nextBlock := by
+          simp only [Mem.dropBlock, Mem.nextBlock, Array.size_setIfInBounds]
+          exact Nat.le_trans (Nat.le_add_right m.nextBlock 1) (by rw [← hm1Nb]; exact hnb')
+        have hstatOut : Eval.StaticInitOk prog (m'.dropBlock bid) := fun bs hbs =>
+          let ⟨rb, hro⟩ := hstat' bs hbs
+          ⟨rb, hpresRoDrop rb bs hro⟩
+        have hrc := hretC k' rv av hR (m'.dropBlock bid) os' (by omega) hnbOut
+          (by rw [hsdDrop]; exact hdep') hstatOut hto' hRPred hc_RF hholdsDrop
+        simpa [hfreeEq] using hrc
   wp_load_ptr := by
     intro prog fn dst addr strs livePtrs exactBlks ty b off lo hi v v' Q R env
       he hoff hlo hhi hcast h ⟨hlive, hblks, hstrs, hLiveP, ⟨hpt, hrest, hcpt, heq, hPT, _⟩, hQ⟩
@@ -2281,10 +2284,10 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
       have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
       have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
-      have ⟨blk, hblk, hbSz, _, _, hbBase⟩ := hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+      have ⟨blk, hblk, hbSz, _, _, hbBase, _⟩ := hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
       have hhiBmSub : ssub.hi ≤ bm.size := by rw [hblkL] at hblk; cases hblk; omega
       obtain ⟨m', hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
-        Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc) hlenNew (sub := ssub)
+        Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := ssub)
           hlo (by rw [hlenNew, hlenOld]; exact hhi) hhiBmSub
       have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
       have hoffLt : so.toInt.toNat < 2 ^ 63 := by
@@ -2388,7 +2391,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       n F Phi fr rest globals m os hfn hret hlt hstk hdep hstat hag haddr hcf hholds hnorm _
     obtain ⟨svAddr, hseAddr, htoAddr⟩ := evalRichExpr_sound hag haddr hholds
       (hasRoCStr_of_strs hholds hstrs) he hlive hblks
-    obtain ⟨blk, hblk, hbSz, hblkRw⟩ := holds_of_c99WritableBlock hholds hWrite
+    obtain ⟨blk, hblk, hbSz, hblkRw, hblkRo⟩ := holds_of_c99WritableBlock hholds hWrite
     cases svAddr with
     | ptr b' so ssub =>
       simp only [toAbsVal, Option.some.injEq, AbsVal.ptr.injEq] at htoAddr
@@ -2412,7 +2415,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
           encodeVal_byte_ok hk8 bv htoSv'
         obtain ⟨m', hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
           Heaplet.writeBytes_ofBytesOnly (oldBs := oldRaw) (newBs := [.byte newByte])
-            hblk hblkRw hc_sl_kF hholds' (by simpa using hrLen.symm) (sub := ssub) hlo hhi (by omega)
+            hblk hblkRw hblkRo hc_sl_kF hholds' (by simpa using hrLen.symm) (sub := ssub) hlo hhi (by omega)
         have hsoEq : so = Int64.ofInt so.toInt.toNat := int64_eq_ofInt_toNat hoff
         have hal1 : alignofTy prog.tags (CTy.int k').unqual = 1 := by
           rcases hk8 with rfl | rfl <;> rfl
@@ -2548,7 +2551,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
     have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
     have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
-    have ⟨blk, hblk, hbSz, _, hbPerm, hbBase⟩ := hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
+    have ⟨blk, hblk, hbSz, _, hbPerm, hbBase, _⟩ := hholds'.2.2.2.2.1 b bm (by simp [Heaplet.op, Heaplet.optOp, Heaplet.ofBytes])
     have hhiSz : hi ≤ blk.size := by
       change hk = Heaplet.op (Heaplet.ofBlkMeta b bmV) hkr at heqK
       have hmAgree := hc_pt_kF.2.2.2.1 b
@@ -2566,7 +2569,7 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
       evalFieldAddr_sound hag hbase hfl hbit (by omega) hblk hoff hlo hhi hhiSz
     have hhiSub : fSub.hi ≤ bm.size := by omega
     obtain ⟨m', hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
-      Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc) hlenNew (sub := fSub)
+      Heaplet.writeBytes_ofBytes hc_pt_kF hholds' (hpermRw hnc).1 (hpermRw hnc).2 hlenNew (sub := fSub)
         (by omega) (by rw [hlenNew, hlenOld]; omega) hhiSub
     have hoffLt : off.toNat + fl.offset < 2 ^ 63 := by
       have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
@@ -2655,8 +2658,9 @@ def c99Logic (ext : ExtHandler) : CProgramLogic where
     obtain ⟨newBs, henc⟩ := evalCast_encodeVal prog.tags hszPos htoVal hcastSv
     have hlenNew : newBs.length = oldBs.length := (encodeVal_length prog.tags henc).trans hlenOld.symm
     have hdecNew : decodeVal ty newBs = some sv' := decodeVal_encodeVal henc (val_not_f32_of_abs htoSv' hnotF32)
+    have hbmRo : bm.roRanges = [] := (hpermRw hnc).2.trans (constFieldRanges_of_encodeVal prog.tags hnc henc)
     obtain ⟨gty', blk, m', hgl, hblk, _, _, _, hbBase, hwrBytes, hc_new_kF, hholdsNew, hsdEq, hpresRo⟩ :=
-      Heaplet.writeBytes_ofGlobalBytes hc_gp_kF hholds' (hpermRw hnc) hlenNew (by rw [hlenNew, hlenOld]; exact hhiBm)
+      Heaplet.writeBytes_ofGlobalBytes hc_gp_kF hholds' (hpermRw hnc).1 hbmRo hlenNew (by rw [hlenNew, hlenOld]; exact hhiBm)
     have hal : Mem.isAligned blk 0 (alignofTy prog.tags ty.unqual) = true :=
       isAligned_zero (alignofTy_pos prog.tags ty.unqual) (by rwa [hbBase])
     have hwrTyped : m.writeTyped prog.tags b 0 (Mem.fullSubObj blk) ty sv' = some m' :=

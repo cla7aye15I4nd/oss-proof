@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use super::ctype::{int_kind_of, type_from_node};
 use super::ir::{is_const_ty, CTy, Expr, GlobalDef, LocalDecl, Stmt};
 use super::json::JsonValue;
+use super::lower_expr::normalize_int_for_kind;
 use super::lower_init::FnLowerCtx;
 use super::lower_tu::{collect_tags_in_ty, eval_const_expr, find_var_init};
 
@@ -19,13 +20,91 @@ fn stmt_has_top_continue(node: &JsonValue) -> bool {
     }
 }
 
-fn stmt_contains_label(node: &JsonValue) -> bool {
+fn has_any_switch_label(node: &JsonValue) -> bool {
     match node.get_str("kind").unwrap_or("") {
-        "LabelStmt" => true,
+        "CaseStmt" | "DefaultStmt" => true,
+        "SwitchStmt" => false,
         _ => node
             .get_array("inner")
-            .map(|cs| cs.iter().any(stmt_contains_label))
+            .map(|cs| cs.iter().any(has_any_switch_label))
             .unwrap_or(false),
+    }
+}
+
+fn label_wraps_switch_case(node: &JsonValue) -> bool {
+    let mut cur = node;
+    loop {
+        match cur.get_str("kind").unwrap_or("") {
+            "CaseStmt" | "DefaultStmt" => return true,
+            "LabelStmt" => {
+                let Some(sub) = cur.get_array("inner").and_then(|v| v.first()) else {
+                    return false;
+                };
+                cur = sub;
+            }
+            "AttributedStmt" => {
+                let Some(sub) = cur.get_array("inner").and_then(|v| v.last()) else {
+                    return false;
+                };
+                cur = sub;
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Returns true if `body_node` needs general label/goto switch dispatch (nested `case`/`default`,
+/// GNU case range `case a ... b:`, or pre-case declarations/statements before the first `case`).
+fn switch_needs_general_lowering(body_node: &JsonValue) -> bool {
+    let check_item = |mut cur: &JsonValue, seen_case: &mut bool| -> bool {
+        loop {
+            match cur.get_str("kind").unwrap_or("") {
+                "CaseStmt" => {
+                    *seen_case = true;
+                    let cs = cur.get_array("inner").unwrap_or(&[]);
+                    if cs.len() >= 3 {
+                        return true; // GNU case range
+                    }
+                    let Some(sub) = cs.last() else {
+                        return false;
+                    };
+                    cur = sub;
+                }
+                "DefaultStmt" => {
+                    *seen_case = true;
+                    let Some(sub) = cur.get_array("inner").and_then(|v| v.first()) else {
+                        return false;
+                    };
+                    cur = sub;
+                }
+                "AttributedStmt" => {
+                    let Some(sub) = cur.get_array("inner").and_then(|v| v.last()) else {
+                        return false;
+                    };
+                    cur = sub;
+                }
+                "LabelStmt" if label_wraps_switch_case(cur) => {
+                    let Some(sub) = cur.get_array("inner").and_then(|v| v.first()) else {
+                        return false;
+                    };
+                    cur = sub;
+                }
+                _ => {
+                    return !*seen_case || has_any_switch_label(cur);
+                }
+            }
+        }
+    };
+    let mut seen_case = false;
+    if body_node.get_str("kind") == Some("CompoundStmt") {
+        for item in body_node.get_array("inner").unwrap_or(&[]) {
+            if check_item(item, &mut seen_case) {
+                return true;
+            }
+        }
+        false
+    } else {
+        check_item(body_node, &mut seen_case)
     }
 }
 
@@ -76,23 +155,19 @@ pub(super) fn collect_bitfield_and_enum_ids(
 }
 
 impl<'a> FnLowerCtx<'a> {
-    pub(super) fn lower_compound(&mut self, node: &JsonValue, is_root: bool) -> Result<Stmt, String> {
-        let has_label = !is_root && stmt_contains_label(node);
+    fn lower_scoped<F>(&mut self, f: F) -> Result<Stmt, String>
+    where
+        F: FnOnce(&mut Self) -> Result<Stmt, String>,
+    {
         let saved_locals_len = self.locals.len();
         let saved_local_set = self.local_set.clone();
         let saved_block_decls = std::mem::take(&mut self.block_decls);
         let saved_local_static = self.local_static_map.clone();
-        let mut out = Vec::new();
-        for c in node.get_array("inner").unwrap_or(&[]) {
-            out.push(self.lower_stmt(c)?);
-        }
-        let body = Stmt::seq_all(out);
+        let body = f(self)?;
         self.block_decls = saved_block_decls;
         self.local_static_map = saved_local_static;
-        if is_root || self.locals.len() == saved_locals_len {
-            if !is_root {
-                self.local_set = saved_local_set;
-            }
+        self.local_set = saved_local_set;
+        if self.locals.len() == saved_locals_len {
             Ok(body)
         } else {
             let added = self.locals.split_off(saved_locals_len);
@@ -101,21 +176,115 @@ impl<'a> FnLowerCtx<'a> {
                 if self.addr_taken.contains(&loc.name) {
                     loc.is_address_taken = true;
                 }
-                // Keep non-address-taken ANF register temporaries (`__t*`) at function level,
-                // and hoist non-shadowing locals of labeled blocks so `goto` into a nested
-                // block works without synthesizing a `Stmt::Scope` barrier.
-                let hoist_for_goto = has_label && !saved_local_set.contains(&loc.name);
-                if (!loc.is_address_taken && loc.name.starts_with("__t")) || hoist_for_goto {
+                // Keep non-address-taken ANF register temporaries (`__t*`) at function level.
+                if !loc.is_address_taken && loc.name.starts_with("__t") {
                     self.locals.push(loc);
                 } else {
                     block_locals.push(loc);
                 }
             }
-            self.local_set = saved_local_set;
             if block_locals.is_empty() {
                 Ok(body)
             } else {
                 Ok(Stmt::Scope(block_locals, Box::new(body)))
+            }
+        }
+    }
+
+    fn extract_addr_locals(&mut self, saved_len: usize) -> Vec<LocalDecl> {
+        if self.locals.len() <= saved_len {
+            return Vec::new();
+        }
+        let added = self.locals.split_off(saved_len);
+        let mut scoped = Vec::new();
+        for mut loc in added {
+            if self.addr_taken.contains(&loc.name) {
+                loc.is_address_taken = true;
+            }
+            if loc.is_address_taken {
+                scoped.push(loc);
+            } else {
+                self.locals.push(loc);
+            }
+        }
+        scoped
+    }
+
+    pub(super) fn lower_compound(&mut self, node: &JsonValue, is_root: bool) -> Result<Stmt, String> {
+        if is_root {
+            let mut out = Vec::new();
+            for c in node.get_array("inner").unwrap_or(&[]) {
+                out.push(self.lower_stmt(c)?);
+            }
+            return Ok(Stmt::seq_all(out));
+        }
+        self.lower_scoped(|this| {
+            let mut out = Vec::new();
+            for c in node.get_array("inner").unwrap_or(&[]) {
+                out.push(this.lower_stmt(c)?);
+            }
+            Ok(Stmt::seq_all(out))
+        })
+    }
+
+    fn collect_switch_cases(
+        &self,
+        node: &JsonValue,
+        sw_id: usize,
+        label_map: &mut HashMap<String, String>,
+        cases: &mut Vec<(i128, Option<i128>, String)>,
+        default_lbl: &mut Option<String>,
+    ) -> Result<(), String> {
+        match node.get_str("kind").unwrap_or("") {
+            "SwitchStmt" => Ok(()),
+            "CaseStmt" => {
+                let cs = node.get_array("inner").ok_or("CaseStmt empty")?;
+                if cs.len() < 2 {
+                    return Err("CaseStmt < 2 children".to_string());
+                }
+                let lo = eval_const_expr(&cs[0], self.enum_consts, self.typedefs, self.layouts)
+                    .ok_or_else(|| {
+                        format!("cannot evaluate constant CaseStmt expression: {:?}", cs[0].get_str("kind"))
+                    })?;
+                let hi = if cs.len() >= 3 {
+                    Some(
+                        eval_const_expr(&cs[1], self.enum_consts, self.typedefs, self.layouts)
+                            .ok_or_else(|| {
+                                format!(
+                                    "cannot evaluate constant CaseStmt range end: {:?}",
+                                    cs[1].get_str("kind")
+                                )
+                            })?,
+                    )
+                } else {
+                    None
+                };
+                let lbl = format!("__sw{sw_id}_c{}", cases.len());
+                if let Some(id) = node.get_str("id") {
+                    label_map.insert(id.to_string(), lbl.clone());
+                }
+                cases.push((lo, hi, lbl));
+                if let Some(sub) = cs.last() {
+                    self.collect_switch_cases(sub, sw_id, label_map, cases, default_lbl)?;
+                }
+                Ok(())
+            }
+            "DefaultStmt" => {
+                let lbl = format!("__sw{sw_id}_def");
+                if let Some(id) = node.get_str("id") {
+                    label_map.insert(id.to_string(), lbl.clone());
+                }
+                *default_lbl = Some(lbl);
+                if let Some(sub) = node.get_array("inner").and_then(|v| v.first()) {
+                    self.collect_switch_cases(sub, sw_id, label_map, cases, default_lbl)?;
+                }
+                Ok(())
+            }
+            _ => {
+                for c in node.get_array("inner").unwrap_or(&[]) {
+                    self.collect_switch_cases(c, sw_id, label_map, cases, default_lbl)?;
+                }
+                Ok(())
             }
         }
     }
@@ -125,13 +294,12 @@ impl<'a> FnLowerCtx<'a> {
         node: &JsonValue,
         cond_kind: &str,
         cases: &mut Vec<(Option<String>, Vec<Stmt>)>,
-        pre_decls: &mut Vec<Stmt>,
     ) -> Result<(), String> {
         let kind = node.get_str("kind").unwrap_or("");
         match kind {
             "AttributedStmt" => {
                 if let Some(last) = node.get_array("inner").and_then(|v| v.last()) {
-                    return self.lower_switch_item(last, cond_kind, cases, pre_decls);
+                    return self.lower_switch_item(last, cond_kind, cases);
                 }
                 Ok(())
             }
@@ -153,26 +321,22 @@ impl<'a> FnLowerCtx<'a> {
                 };
                 cases.push((Some(val_str), Vec::new()));
                 let sub = cs.last().unwrap();
-                self.lower_switch_item(sub, cond_kind, cases, pre_decls)
+                self.lower_switch_item(sub, cond_kind, cases)
             }
             "DefaultStmt" => {
                 let cs = node.get_array("inner").ok_or("DefaultStmt empty")?;
                 cases.push((None, Vec::new()));
                 if let Some(sub) = cs.first() {
-                    self.lower_switch_item(sub, cond_kind, cases, pre_decls)?;
+                    self.lower_switch_item(sub, cond_kind, cases)?;
                 }
                 Ok(())
             }
             "LabelStmt" => {
                 let lbl = node.get_str("name").unwrap_or("L_unknown").to_string();
                 if let Some(sub) = node.get_array("inner").and_then(|v| v.first()) {
-                    let sub_kind = sub.get_str("kind").unwrap_or("");
-                    if matches!(
-                        sub_kind,
-                        "CaseStmt" | "DefaultStmt" | "LabelStmt" | "AttributedStmt"
-                    ) {
+                    if label_wraps_switch_case(sub) {
                         let start_idx = cases.len();
-                        self.lower_switch_item(sub, cond_kind, cases, pre_decls)?;
+                        self.lower_switch_item(sub, cond_kind, cases)?;
                         if let Some((_, body)) = cases.get_mut(start_idx) {
                             let inner = if body.is_empty() {
                                 Stmt::Skip
@@ -187,8 +351,6 @@ impl<'a> FnLowerCtx<'a> {
                     let labeled = Stmt::Label(lbl, Box::new(s));
                     if let Some((_, cur_body)) = cases.last_mut() {
                         cur_body.push(labeled);
-                    } else {
-                        pre_decls.push(labeled);
                     }
                 }
                 Ok(())
@@ -197,8 +359,6 @@ impl<'a> FnLowerCtx<'a> {
                 let s = self.lower_stmt(node)?;
                 if let Some((_, cur_body)) = cases.last_mut() {
                     cur_body.push(s);
-                } else {
-                    pre_decls.push(s);
                 }
                 Ok(())
             }
@@ -292,16 +452,19 @@ impl<'a> FnLowerCtx<'a> {
                                 CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _)
                             )
                         {
-                            let addr = Expr::AddrOfLocal(name, ty.clone());
+                            let addr = Expr::AddrOfLocal(name.clone(), ty.clone());
                             out.extend(self.lower_init_into_lvalue(addr, &ty, init, false)?);
                         } else if is_at {
-                            let addr = Expr::AddrOfLocal(name, ty.clone());
+                            let addr = Expr::AddrOfLocal(name.clone(), ty.clone());
                             out.extend(self.lower_init_into_lvalue(addr, &ty, init, false)?);
                         } else {
                             let (mut pre, ie) = self.lower_expr(init)?;
-                            pre.push(Stmt::SetLocal(name, ie));
+                            pre.push(Stmt::SetLocal(name.clone(), ie));
                             out.extend(pre);
                         }
+                    }
+                    if is_at && self.ty_needs_seal(&ty) {
+                        out.push(Stmt::SealLocal(name));
                     }
                 }
                 Ok(Stmt::seq_all(out))
@@ -315,29 +478,107 @@ impl<'a> FnLowerCtx<'a> {
                 let cond_kind = int_kind_of(&cond_ty);
                 let (mut stmts, ce) = self.lower_expr(&children[0])?;
                 let body_node = children.last().unwrap();
-                let mut cases: Vec<(Option<String>, Vec<Stmt>)> = Vec::new();
-                let mut pre_decls: Vec<Stmt> = Vec::new();
-                if body_node.get_str("kind") == Some("CompoundStmt") {
-                    for item in body_node.get_array("inner").unwrap_or(&[]) {
-                        self.lower_switch_item(item, cond_kind, &mut cases, &mut pre_decls)?;
+                if switch_needs_general_lowering(body_node) {
+                    let sw_id = self.switch_idx;
+                    self.switch_idx += 1;
+                    let mut label_map = HashMap::new();
+                    let mut case_entries = Vec::new();
+                    let mut default_lbl = None;
+                    self.collect_switch_cases(
+                        body_node,
+                        sw_id,
+                        &mut label_map,
+                        &mut case_entries,
+                        &mut default_lbl,
+                    )?;
+                    let (norm_ty, norm_kind, ce_norm) = if matches!(cond_ty.unqual(), CTy::Bool) {
+                        (
+                            CTy::Int("i32"),
+                            "i32",
+                            Expr::Cast(CTy::Int("i32"), Box::new(ce)),
+                        )
+                    } else {
+                        (CTy::Int(cond_kind), cond_kind, ce)
+                    };
+                    let cond_tmp = self.fresh_tmp(norm_ty.clone());
+                    stmts.push(Stmt::SetLocal(cond_tmp.clone(), ce_norm));
+                    let mut dispatch = match default_lbl {
+                        Some(dl) => Stmt::Goto(dl),
+                        None => Stmt::Break,
+                    };
+                    for (lo, hi_opt, lbl) in case_entries.into_iter().rev() {
+                        let lo_n = normalize_int_for_kind(lo, norm_kind);
+                        let cond_e = if let Some(hi) = hi_opt {
+                            let hi_n = normalize_int_for_kind(hi, norm_kind);
+                            let ge_lo = Expr::Binary(
+                                "ge",
+                                Box::new(Expr::Var(cond_tmp.clone(), norm_ty.clone())),
+                                Box::new(Expr::IntLit(norm_kind, lo_n)),
+                                CTy::Int("i32"),
+                            );
+                            let le_hi = Expr::Binary(
+                                "le",
+                                Box::new(Expr::Var(cond_tmp.clone(), norm_ty.clone())),
+                                Box::new(Expr::IntLit(norm_kind, hi_n)),
+                                CTy::Int("i32"),
+                            );
+                            Expr::Binary("bitAnd", Box::new(ge_lo), Box::new(le_hi), CTy::Int("i32"))
+                        } else {
+                            Expr::Binary(
+                                "eq",
+                                Box::new(Expr::Var(cond_tmp.clone(), norm_ty.clone())),
+                                Box::new(Expr::IntLit(norm_kind, lo_n)),
+                                CTy::Int("i32"),
+                            )
+                        };
+                        dispatch = Stmt::IfElse(cond_e, Box::new(Stmt::Goto(lbl)), Box::new(dispatch));
                     }
+                    self.switch_label_maps.push(label_map);
+                    let lowered_body = self.lower_stmt(body_node);
+                    self.switch_label_maps.pop();
+                    let body = lowered_body?;
+                    stmts.push(Stmt::SwitchStmt(
+                        Expr::IntLit("i32", 0),
+                        Box::new(Stmt::SwitchCase(
+                            Some("0".to_string()),
+                            Box::new(Stmt::seq_all(vec![dispatch, body])),
+                            Box::new(Stmt::Skip),
+                        )),
+                    ));
+                    Ok(Stmt::seq_all(stmts))
                 } else {
-                    self.lower_switch_item(body_node, cond_kind, &mut cases, &mut pre_decls)?;
+                    let sw_body = self.lower_scoped(|this| {
+                        let mut cases: Vec<(Option<String>, Vec<Stmt>)> = Vec::new();
+                        if body_node.get_str("kind") == Some("CompoundStmt") {
+                            for item in body_node.get_array("inner").unwrap_or(&[]) {
+                                this.lower_switch_item(item, cond_kind, &mut cases)?;
+                            }
+                        } else {
+                            this.lower_switch_item(body_node, cond_kind, &mut cases)?;
+                        }
+                        let mut acc = Stmt::Skip;
+                        for (k, body_stmts) in cases.into_iter().rev() {
+                            acc = Stmt::SwitchCase(k, Box::new(Stmt::seq_all(body_stmts)), Box::new(acc));
+                        }
+                        Ok(Stmt::SwitchStmt(ce, Box::new(acc)))
+                    })?;
+                    stmts.push(sw_body);
+                    Ok(Stmt::seq_all(stmts))
                 }
-                stmts.extend(pre_decls);
-                let mut acc = Stmt::Skip;
-                for (k, body_stmts) in cases.into_iter().rev() {
-                    acc = Stmt::SwitchCase(k, Box::new(Stmt::seq_all(body_stmts)), Box::new(acc));
-                }
-                stmts.push(Stmt::SwitchStmt(ce, Box::new(acc)));
-                Ok(Stmt::seq_all(stmts))
             }
             "CaseStmt" | "DefaultStmt" => {
-                // Rare standalone case/default nested inside another stmt; lower its inner stmt
-                if let Some(sub) = node.get_array("inner").and_then(|v| v.last()) {
-                    self.lower_stmt(sub)
+                let lbl_opt = node
+                    .get_str("id")
+                    .and_then(|id| self.switch_label_maps.last().and_then(|m| m.get(id).cloned()));
+                let sub_stmt = if let Some(sub) = node.get_array("inner").and_then(|v| v.last()) {
+                    self.lower_stmt(sub)?
                 } else {
-                    Ok(Stmt::Skip)
+                    Stmt::Skip
+                };
+                if let Some(lbl) = lbl_opt {
+                    Ok(Stmt::Label(lbl, Box::new(sub_stmt)))
+                } else {
+                    Ok(sub_stmt)
                 }
             }
             "IfStmt" => {
@@ -360,9 +601,11 @@ impl<'a> FnLowerCtx<'a> {
                 if children.len() < 2 {
                     return Err("WhileStmt < 2 children".to_string());
                 }
+                let saved_len = self.locals.len();
                 let (c_pre, ce) = self.lower_expr(&children[0])?;
                 let body = self.lower_stmt(&children[1])?;
-                if c_pre.is_empty() {
+                let iter_at = self.extract_addr_locals(saved_len);
+                if c_pre.is_empty() && iter_at.is_empty() {
                     Ok(Stmt::WhileLoop(ce, Box::new(body)))
                 } else {
                     let mut loop_stmts = c_pre;
@@ -372,10 +615,13 @@ impl<'a> FnLowerCtx<'a> {
                         Box::new(Stmt::Skip),
                     ));
                     loop_stmts.push(body);
-                    Ok(Stmt::WhileLoop(
-                        Expr::IntLit("i32", 1),
-                        Box::new(Stmt::seq_all(loop_stmts)),
-                    ))
+                    let iter_body = Stmt::seq_all(loop_stmts);
+                    let wrapped = if iter_at.is_empty() {
+                        iter_body
+                    } else {
+                        Stmt::Scope(iter_at, Box::new(iter_body))
+                    };
+                    Ok(Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(wrapped)))
                 }
             }
             "DoStmt" => {
@@ -384,8 +630,10 @@ impl<'a> FnLowerCtx<'a> {
                     return Err("DoStmt < 2 children".to_string());
                 }
                 let has_cont = stmt_has_top_continue(&children[0]);
+                let saved_len = self.locals.len();
                 let body = self.lower_stmt(&children[0])?;
                 let (c_pre, ce) = self.lower_expr(&children[1])?;
+                let iter_at = self.extract_addr_locals(saved_len);
                 if has_cont {
                     let first = self.fresh_tmp(CTy::Int("i32"));
                     let mut cond_check = c_pre;
@@ -403,9 +651,14 @@ impl<'a> FnLowerCtx<'a> {
                         Stmt::SetLocal(first.clone(), Expr::IntLit("i32", 0)),
                         body,
                     ]);
+                    let wrapped = if iter_at.is_empty() {
+                        loop_body
+                    } else {
+                        Stmt::Scope(iter_at, Box::new(loop_body))
+                    };
                     Ok(Stmt::seq_all(vec![
                         Stmt::SetLocal(first, Expr::IntLit("i32", 1)),
-                        Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(loop_body)),
+                        Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(wrapped)),
                     ]))
                 } else {
                     let mut loop_stmts = vec![body];
@@ -415,10 +668,13 @@ impl<'a> FnLowerCtx<'a> {
                         Box::new(Stmt::Break),
                         Box::new(Stmt::Skip),
                     ));
-                    Ok(Stmt::WhileLoop(
-                        Expr::IntLit("i32", 1),
-                        Box::new(Stmt::seq_all(loop_stmts)),
-                    ))
+                    let iter_body = Stmt::seq_all(loop_stmts);
+                    let wrapped = if iter_at.is_empty() {
+                        iter_body
+                    } else {
+                        Stmt::Scope(iter_at, Box::new(iter_body))
+                    };
+                    Ok(Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(wrapped)))
                 }
             }
             "ForStmt" => {
@@ -426,63 +682,73 @@ impl<'a> FnLowerCtx<'a> {
                 if children.len() < 5 {
                     return Err("ForStmt < 5 children".to_string());
                 }
-                let mut out = Vec::new();
-                if children[0].get_str("kind").is_some() {
-                    out.push(self.lower_stmt(&children[0])?);
-                }
-                let (c_pre, ce) = if children[2].get_str("kind").is_some() {
-                    self.lower_expr(&children[2])?
-                } else {
-                    (vec![], Expr::IntLit("i32", 1))
-                };
-                let has_inc = children[3].get_str("kind").is_some();
-                let inc_s = if has_inc {
-                    self.lower_stmt(&children[3])?
-                } else {
-                    Stmt::Skip
-                };
-                let has_cont = has_inc && stmt_has_top_continue(&children[4]);
-                let body = self.lower_stmt(&children[4])?;
-                let mut loop_body = Vec::new();
-                if has_cont {
-                    let first = self.fresh_tmp(CTy::Int("i32"));
-                    out.push(Stmt::SetLocal(first.clone(), Expr::IntLit("i32", 1)));
-                    loop_body.push(Stmt::IfElse(
-                        Expr::Unary("logNot", Box::new(Expr::Var(first.clone(), CTy::Int("i32"))), CTy::Int("i32")),
-                        Box::new(inc_s),
-                        Box::new(Stmt::Skip),
-                    ));
-                    loop_body.push(Stmt::SetLocal(first, Expr::IntLit("i32", 0)));
-                    loop_body.extend(c_pre);
-                    loop_body.push(Stmt::IfElse(
-                        Expr::Unary("logNot", Box::new(ce), CTy::Int("i32")),
-                        Box::new(Stmt::Break),
-                        Box::new(Stmt::Skip),
-                    ));
-                    loop_body.push(body);
-                    out.push(Stmt::WhileLoop(
-                        Expr::IntLit("i32", 1),
-                        Box::new(Stmt::seq_all(loop_body)),
-                    ));
-                } else if !c_pre.is_empty() {
-                    loop_body.extend(c_pre);
-                    loop_body.push(Stmt::IfElse(
-                        Expr::Unary("logNot", Box::new(ce.clone()), CTy::Int("i32")),
-                        Box::new(Stmt::Break),
-                        Box::new(Stmt::Skip),
-                    ));
-                    loop_body.push(body);
-                    loop_body.push(inc_s);
-                    out.push(Stmt::WhileLoop(
-                        Expr::IntLit("i32", 1),
-                        Box::new(Stmt::seq_all(loop_body)),
-                    ));
-                } else {
-                    loop_body.push(body);
-                    loop_body.push(inc_s);
-                    out.push(Stmt::WhileLoop(ce, Box::new(Stmt::seq_all(loop_body))));
-                }
-                Ok(Stmt::seq_all(out))
+                self.lower_scoped(|this| {
+                    let mut out = Vec::new();
+                    if children[0].get_str("kind").is_some() {
+                        out.push(this.lower_stmt(&children[0])?);
+                    }
+                    let iter_len = this.locals.len();
+                    let (c_pre, ce) = if children[2].get_str("kind").is_some() {
+                        this.lower_expr(&children[2])?
+                    } else {
+                        (vec![], Expr::IntLit("i32", 1))
+                    };
+                    let has_inc = children[3].get_str("kind").is_some();
+                    let inc_s = if has_inc {
+                        this.lower_stmt(&children[3])?
+                    } else {
+                        Stmt::Skip
+                    };
+                    let has_cont = has_inc && stmt_has_top_continue(&children[4]);
+                    let body = this.lower_stmt(&children[4])?;
+                    let iter_at = this.extract_addr_locals(iter_len);
+                    let mut loop_body = Vec::new();
+                    if has_cont {
+                        let first = this.fresh_tmp(CTy::Int("i32"));
+                        out.push(Stmt::SetLocal(first.clone(), Expr::IntLit("i32", 1)));
+                        loop_body.push(Stmt::IfElse(
+                            Expr::Unary("logNot", Box::new(Expr::Var(first.clone(), CTy::Int("i32"))), CTy::Int("i32")),
+                            Box::new(inc_s),
+                            Box::new(Stmt::Skip),
+                        ));
+                        loop_body.push(Stmt::SetLocal(first, Expr::IntLit("i32", 0)));
+                        loop_body.extend(c_pre);
+                        loop_body.push(Stmt::IfElse(
+                            Expr::Unary("logNot", Box::new(ce), CTy::Int("i32")),
+                            Box::new(Stmt::Break),
+                            Box::new(Stmt::Skip),
+                        ));
+                        loop_body.push(body);
+                        let inner = Stmt::seq_all(loop_body);
+                        let wrapped = if iter_at.is_empty() {
+                            inner
+                        } else {
+                            Stmt::Scope(iter_at, Box::new(inner))
+                        };
+                        out.push(Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(wrapped)));
+                    } else if !c_pre.is_empty() || !iter_at.is_empty() {
+                        loop_body.extend(c_pre);
+                        loop_body.push(Stmt::IfElse(
+                            Expr::Unary("logNot", Box::new(ce.clone()), CTy::Int("i32")),
+                            Box::new(Stmt::Break),
+                            Box::new(Stmt::Skip),
+                        ));
+                        loop_body.push(body);
+                        loop_body.push(inc_s);
+                        let inner = Stmt::seq_all(loop_body);
+                        let wrapped = if iter_at.is_empty() {
+                            inner
+                        } else {
+                            Stmt::Scope(iter_at, Box::new(inner))
+                        };
+                        out.push(Stmt::WhileLoop(Expr::IntLit("i32", 1), Box::new(wrapped)));
+                    } else {
+                        loop_body.push(body);
+                        loop_body.push(inc_s);
+                        out.push(Stmt::WhileLoop(ce, Box::new(Stmt::seq_all(loop_body))));
+                    }
+                    Ok(Stmt::seq_all(out))
+                })
             }
             "BreakStmt" => Ok(Stmt::Break),
             "ContinueStmt" => Ok(Stmt::Continue),

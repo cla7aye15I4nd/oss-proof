@@ -1,75 +1,14 @@
 import Core
+import CoreLoader
 
 /-!
 # Auto-translated Core-IR unit: `timediff.c` (`Curl.Code.CurlxTimediff`)
 Generated mechanically by `oss-proof c2lean --core`.
-Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
 -/
 
 namespace Curl.Code.CurlxTimediff
 
-open Core
-
-def tu : Core.TranslationUnit where
-  tuId := "timediff.c"
-  cFile := "timediff.c"
-  includes := ["\"curlx/timediff.h\""]
-  tags := [
-    { tag := "timeval", isUnion := false, size := 16, align := 8, fields := [{ name := "tv_sec", offset := 0, ty := (Core.CTy.int Core.IntKind.i64), bitOffset? := none }, { name := "tv_usec", offset := 8, ty := (Core.CTy.int Core.IntKind.i64), bitOffset? := none }] }
-  ]
-  globals := []
-  extProtos := []
-  constAsserts := []
-  fns := [
-    {
-      sym := ⟨none, "curlx_mstotv"⟩
-      retTy := (Core.CTy.ptr (Core.CTy.structTy "timeval"))
-      params := [("tv", (Core.CTy.ptr (Core.CTy.structTy "timeval"))), ("ms", (Core.CTy.int Core.IntKind.i64))]
-      variadic := false
-      locals := [{ name := "__t0", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) (Core.CTy.int Core.IntKind.i32))
-            (Core.Stmt.returnStmt (some (Core.Expr.nullPtr (Core.CTy.structTy "timeval"))))
-            Core.Stmt.skip)
-          (Core.Stmt.seq
-            (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.lt (Core.Expr.var "ms" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))) (Core.CTy.int Core.IntKind.i32))
-              (Core.Stmt.returnStmt (some (Core.Expr.nullPtr (Core.CTy.structTy "timeval"))))
-              Core.Stmt.skip)
-            (Core.Stmt.seq
-              (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.gt (Core.Expr.var "ms" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))) (Core.CTy.int Core.IntKind.i32))
-                (Core.Stmt.scope [{ name := "tv_sec", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "tv_usec", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
-                  (Core.Stmt.seq
-                    (Core.Stmt.setLocal "tv_sec" (Core.Expr.binary Core.BinOp.div (Core.Expr.var "ms" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)))
-                    (Core.Stmt.seq
-                      (Core.Stmt.setLocal "tv_usec" (Core.Expr.binary Core.BinOp.mul (Core.Expr.binary Core.BinOp.mod (Core.Expr.var "ms" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)))
-                      (Core.Stmt.seq
-                        (Core.Stmt.seq
-                          (Core.Stmt.setLocal "__t0" (Core.Expr.var "tv_sec" (Core.CTy.int Core.IntKind.i64)))
-                          (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_sec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i64))))
-                        (Core.Stmt.seq
-                          (Core.Stmt.setLocal "__t1" (Core.Expr.var "tv_usec" (Core.CTy.int Core.IntKind.i64)))
-                          (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_usec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i64))))))))
-                (Core.Stmt.seq
-                  (Core.Stmt.seq
-                    (Core.Stmt.setLocal "__t2" (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
-                    (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_sec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t2" (Core.CTy.int Core.IntKind.i64))))
-                  (Core.Stmt.seq
-                    (Core.Stmt.setLocal "__t3" (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
-                    (Core.Stmt.store (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_usec") (Core.CTy.int Core.IntKind.i64) (Core.Expr.var "__t3" (Core.CTy.int Core.IntKind.i64))))))
-              (Core.Stmt.returnStmt (some (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))))))))
-    },
-    {
-      sym := ⟨none, "curlx_tvtoms"⟩
-      retTy := (Core.CTy.int Core.IntKind.i64)
-      params := [("tv", (Core.CTy.ptr (Core.CTy.structTy "timeval")))]
-      variadic := false
-      locals := [{ name := "__t0", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i64), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.load "__t0" (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_sec") (Core.CTy.int Core.IntKind.i64))
-          (Core.Stmt.seq
-            (Core.Stmt.load "__t1" (Core.Expr.fieldAddr (Core.Expr.var "tv" (Core.CTy.ptr (Core.CTy.structTy "timeval"))) "timeval" "tv_usec") (Core.CTy.int Core.IntKind.i64))
-            (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.mul (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)) (Core.Expr.binary Core.BinOp.div (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i64)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i64) (Core.Expr.intLit Core.IntKind.i32 (1000 : Int))) (Core.CTy.int Core.IntKind.i64)) (Core.CTy.int Core.IntKind.i64))))))
-    }
-  ]
+core_tu tu r###"{"tuId":"timediff.c","cFile":"timediff.c","includes":["\"curlx/timediff.h\""],"tags":[{"tag":"timeval","isUnion":false,"size":16,"align":8,"fields":[["tv_sec",0,["int","i64"],null],["tv_usec",8,["int","i64"],null]]}],"globals":[],"extProtos":[],"constAsserts":[],"fns":[{"sym":[null,"curlx_mstotv"],"retTy":["ptr",["struct","timeval"]],"params":[["tv",["ptr",["struct","timeval"]]],["ms",["int","i64"]]],"variadic":false,"locals":[["__t0",["int","i64"],false],["__t1",["int","i64"],false],["__t2",["int","i64"],false],["__t3",["int","i64"],false]],"body":["seq",["ifElse",["unary","logNot",["var","tv",["ptr",["struct","timeval"]]],["int","i32"]],["return",["nullPtr",["struct","timeval"]]],["skip"]],["seq",["ifElse",["binary","lt",["var","ms",["int","i64"]],["cast",["int","i64"],["intLit","i32","0"]],["int","i32"]],["return",["nullPtr",["struct","timeval"]]],["skip"]],["seq",["ifElse",["binary","gt",["var","ms",["int","i64"]],["cast",["int","i64"],["intLit","i32","0"]],["int","i32"]],["scope",[["tv_sec",["int","i64"],false],["tv_usec",["int","i64"],false]],["seq",["setLocal","tv_sec",["binary","div",["var","ms",["int","i64"]],["cast",["int","i64"],["intLit","i32","1000"]],["int","i64"]]],["seq",["setLocal","tv_usec",["binary","mul",["binary","mod",["var","ms",["int","i64"]],["cast",["int","i64"],["intLit","i32","1000"]],["int","i64"]],["cast",["int","i64"],["intLit","i32","1000"]],["int","i64"]]],["seq",["seq",["setLocal","__t0",["var","tv_sec",["int","i64"]]],["store",["fieldAddr",["var","tv",["ptr",["struct","timeval"]]],"timeval","tv_sec"],["int","i64"],["var","__t0",["int","i64"]]]],["seq",["setLocal","__t1",["var","tv_usec",["int","i64"]]],["store",["fieldAddr",["var","tv",["ptr",["struct","timeval"]]],"timeval","tv_usec"],["int","i64"],["var","__t1",["int","i64"]]]]]]]],["seq",["seq",["setLocal","__t2",["cast",["int","i64"],["intLit","i32","0"]]],["store",["fieldAddr",["var","tv",["ptr",["struct","timeval"]]],"timeval","tv_sec"],["int","i64"],["var","__t2",["int","i64"]]]],["seq",["setLocal","__t3",["cast",["int","i64"],["intLit","i32","0"]]],["store",["fieldAddr",["var","tv",["ptr",["struct","timeval"]]],"timeval","tv_usec"],["int","i64"],["var","__t3",["int","i64"]]]]]],["return",["var","tv",["ptr",["struct","timeval"]]]]]]]},{"sym":[null,"curlx_tvtoms"],"retTy":["int","i64"],"params":[["tv",["ptr",["struct","timeval"]]]],"variadic":false,"locals":[["__t0",["int","i64"],false],["__t1",["int","i64"],false]],"body":["seq",["load","__t0",["fieldAddr",["var","tv",["ptr",["struct","timeval"]]],"timeval","tv_sec"],["int","i64"]],["seq",["load","__t1",["fieldAddr",["var","tv",["ptr",["struct","timeval"]]],"timeval","tv_usec"],["int","i64"]],["return",["binary","add",["binary","mul",["var","__t0",["int","i64"]],["cast",["int","i64"],["intLit","i32","1000"]],["int","i64"]],["binary","div",["var","__t1",["int","i64"]],["cast",["int","i64"],["intLit","i32","1000"]],["int","i64"]],["int","i64"]]]]]}]}"###
 
 end Curl.Code.CurlxTimediff

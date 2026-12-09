@@ -188,7 +188,8 @@ fn test_emit_core_lean_and_json_end_to_end() {
     )
     .unwrap();
     assert!(lean_out.contains("namespace Test.E2E"));
-    assert!(lean_out.contains("def tu : Core.TranslationUnit where"));
+    assert!(lean_out.contains("import CoreLoader"));
+    assert!(lean_out.contains("core_tu tu r###\""));
     assert!(lean_out.contains("add_pair"));
     assert!(lean_out.contains("main"));
 
@@ -614,4 +615,93 @@ fn test_knr_narrow_param_promotion_register_and_addr_taken() {
         ),
         "{g}"
     );
+}
+
+#[test]
+fn test_hex_float_parsing_f64_and_f32() {
+    use super::ir::CTy;
+    use super::lower_expr::parse_c_float_bits;
+    assert_eq!(
+        parse_c_float_bits("0x1.8p+1", &CTy::Flt("f64")),
+        ("f64", 3.0_f64.to_bits())
+    );
+    assert_eq!(
+        parse_c_float_bits("0x1p-4", &CTy::Flt("f64")),
+        ("f64", 0.0625_f64.to_bits())
+    );
+    assert_eq!(
+        parse_c_float_bits("0x1.fffffffffffffp+1023", &CTy::Flt("f64")),
+        ("f64", f64::MAX.to_bits())
+    );
+    assert_eq!(
+        parse_c_float_bits("0x1p-1074", &CTy::Flt("f64")),
+        ("f64", 1u64)
+    );
+    assert_eq!(
+        parse_c_float_bits("0x1.8p+1f", &CTy::Flt("f32")),
+        ("f32", 3.0_f32.to_bits() as u64)
+    );
+    assert_eq!(parse_c_float_bits("0x0.0p0", &CTy::Flt("f64")), ("f64", 0u64));
+}
+
+#[test]
+fn test_p0_lowering_for_scope_seal_bool_casts_and_compound_assign() {
+    let Some(json) = core_json_of(
+        "p0_lower",
+        "struct S { const int c; int m; };\n\
+         struct BF { unsigned a : 31; };\n\
+         int test_for(void) {\n\
+           int x = 1;\n\
+           for (int x = 0; x < 3; x++) {}\n\
+           return x;\n\
+         }\n\
+         int test_const(const int p) {\n\
+           const int *pp = &p;\n\
+           const int k = 7;\n\
+           const int *pk = &k;\n\
+           struct S s = { 1, 2 };\n\
+           const int *cl = &(const int){ 9 };\n\
+           return *pp + *pk + s.c + *cl;\n\
+         }\n\
+         int test_mix(double d, int *p, struct BF *bf) {\n\
+           int x = 1;\n\
+           x += 1.5;\n\
+           _Bool b1 = d;\n\
+           _Bool b2 = p;\n\
+           bf->a++;\n\
+           return x + (int)b1 + (int)b2;\n\
+         }\n\
+         int test_switch(int k) {\n\
+           int r = 0;\n\
+           switch (k) {\n\
+             int uninit_y = 99;\n\
+             case 1:\n\
+               if (k) { case 2: r = 20; }\n\
+               break;\n\
+           }\n\
+           return r;\n\
+         }\n",
+    ) else {
+        return;
+    };
+    let tf = fn_json(&json, "test_for");
+    assert!(tf.contains(r#"["scope",[["x",["int","i32"],false]]"#), "{tf}");
+    let tc = fn_json(&json, "test_const");
+    assert!(tc.contains(r#"["sealLocal","p"]"#), "{tc}");
+    assert!(tc.contains(r#"["sealLocal","k"]"#), "{tc}");
+    assert!(tc.contains(r#"["sealLocal","s"]"#), "{tc}");
+    assert!(tc.contains(r#"["sealLocal","__t"#), "{tc}");
+    let tm = fn_json(&json, "test_mix");
+    // Mixed int += double must cast LHS to f64, add in f64, cast back to i32
+    assert!(tm.contains(r#"["cast",["flt","f64"],["var","x",["int","i32"]]]"#), "{tm}");
+    // FloatingToBoolean and PointerToBoolean must emit cast to bool
+    assert!(tm.contains(r#"["cast",["bool"],["var","d",["flt","f64"]]]"#), "{tm}");
+    assert!(tm.contains(r#"["cast",["bool"],["var","p",["ptr",["int","i32"]]]]"#), "{tm}");
+    // 31-bit unsigned bitfield ++ must promote to i32
+    assert!(tm.contains(r#"["cast",["int","i32"],["var","__t"#), "{tm}");
+    let ts = fn_json(&json, "test_switch");
+    // Nested case + pre-case decl must use label/goto dispatch
+    assert!(ts.contains(r#"["goto","__sw0_c0"]"#), "{ts}");
+    assert!(ts.contains(r#"["goto","__sw0_c1"]"#), "{ts}");
+    assert!(ts.contains(r#"["label","__sw0_c1""#), "{ts}");
 }

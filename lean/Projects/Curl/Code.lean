@@ -21,7 +21,7 @@ namespace Curl.Code
 open Core
 
 /-- Translation units currently linked and verified in `Curl.Proof`. -/
-def tus : List TranslationUnit :=
+noncomputable def tus : List TranslationUnit :=
   [ Curl.Code.ToolMain.tu
   , Curl.Code.CurlxTimediff.tu
   , Curl.Code.ToolStderr.tu

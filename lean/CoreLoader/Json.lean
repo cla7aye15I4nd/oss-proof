@@ -2,15 +2,14 @@ import Lean.Data.Json
 import Core
 
 /-!
-# Compact JSON Loader for `oss-proof c2lean --core-json` (`Tool.CoreJson`)
+# Compact Core-IR JSON Decoder (`CoreLoader.Json`)
 
-Decodes the compact array-tagged JSON emitted by `oss-proof c2lean --core-json`
-directly into `Core.TranslationUnit` with 100% lossless structural equality to
-`oss-proof c2lean --core` (`.lean`). Zero TCB LOC; enables loading hundreds of
-translation units in <1s for end-to-end Lean `Semantics` CLI execution.
+Decodes the compact array-tagged JSON produced by `oss-proof c2lean` directly
+into `Core.TranslationUnit`. Enforced by `check-arch`: imports ONLY `Core` and
+`Lean.Data.Json` (NEVER `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`).
 -/
 
-namespace Tool.CoreJson
+namespace CoreLoader.Json
 
 open Lean Core
 
@@ -172,6 +171,7 @@ private partial def parseStmt (j : Json) : Except String Stmt := do
     return .loadBitfield (← getStr arr[1]!) (← parseExpr arr[2]!) (← getStr arr[3]!) (← getStr arr[4]!)
   | "storeBitfield" =>
     return .storeBitfield (← parseExpr arr[1]!) (← getStr arr[2]!) (← getStr arr[3]!) (← parseExpr arr[4]!)
+  | "sealLocal" => return .sealLocal (← getStr arr[1]!)
   | "call" =>
     let dst? ← if arr[1]!.isNull then pure none else some <$> getStr arr[1]!
     let cal ← parseExpr arr[2]!
@@ -201,7 +201,7 @@ private partial def parseGlobalInit (j : Json) : Except String GlobalInit := do
   | "expr" => return .expr (← parseExpr arr[1]!)
   | "list" =>
     let es ← (← getArr arr[1]!).toList.mapM parseGlobalInit
-    return es.foldr GlobalInit.cons .nil
+    return es.reverse.foldl (fun acc x => GlobalInit.cons x acc) .nil
   | "unionField" => return .unionField (← getStr arr[1]!) (← parseGlobalInit arr[2]!)
   | _ => throw s!"unknown GlobalInit tag: {tag}"
 
@@ -253,7 +253,7 @@ private def parseFnDef (j : Json) : Except String FnDef := do
   let body ← j.getObjVal? "body" >>= parseStmt
   return { sym := sym, retTy := retTy, params := params, variadic := variadic, locals := locals, body := body }
 
-/-- Decode a compact JSON string produced by `oss-proof c2lean --core-json` into `Core.TranslationUnit`. -/
+/-- Decode a compact JSON string produced by `oss-proof c2lean` into `Core.TranslationUnit`. -/
 def parseTU (text : String) : Except String TranslationUnit := do
   let j ← Json.parse text
   let tuId ← j.getObjValAs? String "tuId"
@@ -287,4 +287,4 @@ def loadTUFile (path : System.FilePath) : IO (Except String TranslationUnit) := 
   let txt ← IO.FS.readFile path
   return parseTU txt
 
-end Tool.CoreJson
+end CoreLoader.Json

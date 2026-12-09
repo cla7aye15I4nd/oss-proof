@@ -21,10 +21,6 @@ private def max16 (n : Nat) : { a : Nat // 0 < a } :=
   if h : 16 ≤ n then ⟨n, Nat.lt_of_lt_of_le (by decide) h⟩
   else ⟨16, by decide⟩
 
-private def alignedBase (o : Oracle) (align : Nat) : { ba : UInt64 // ba.toNat % align = 0 } :=
-  if h : (o.base 0).toNat % align = 0 then ⟨o.base 0, h⟩
-  else ⟨0, by simp⟩
-
 /-- `int posix_memalign(void **memptr, size_t alignment, size_t size)`. -/
 def posixMemalign (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
   match args with
@@ -37,8 +33,8 @@ def posixMemalign (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtO
         .ok (.int .i32 (BitVec.ofInt 32 errnoEINVAL)) m os
       else if hsz : o.fail = false ∧ sz < ptrDiffLimit then
         let effAl := max16 al
-        let ba := alignedBase o effAl.1
-        let (bid, m1) := m.alloc sz effAl.1 .rw .libcHeap ba.1 (fun _ => .undef) hsz.2 effAl.2 ba.2
+        let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase (o.base 0) sz effAl.1 effAl.2
+        let (bid, m1) := m.allocArr sz effAl.1 .rw .libcHeap ba (Array.replicate sz .undef) Array.size_replicate hsz.2 effAl.2 hpos hba hdisj
         match writePtrAt m1 bm om sm (.ptr bid 0 ⟨0, sz, Nat.zero_le _⟩) with
         | some m2 => .ok (.int .i32 0) m2 os
         | none => .ub
@@ -56,8 +52,8 @@ def alignedAlloc (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOu
       .ok .null (setErrno m os errnoEINVAL) os
     else if hsz : o.fail = false ∧ sz < ptrDiffLimit then
       let effAl := max16 al
-      let ba := alignedBase o effAl.1
-      let (bid, m') := m.alloc sz effAl.1 .rw .libcHeap ba.1 (fun _ => .undef) hsz.2 effAl.2 ba.2
+      let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase (o.base 0) sz effAl.1 effAl.2
+      let (bid, m') := m.allocArr sz effAl.1 .rw .libcHeap ba (Array.replicate sz .undef) Array.size_replicate hsz.2 effAl.2 hpos hba hdisj
       .ok (.ptr bid 0 ⟨0, sz, Nat.zero_le _⟩) m' os
     else
       .ok .null (setErrno m os errnoENOMEM) os
@@ -88,11 +84,11 @@ def mmap (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
         .ok .null (setErrno m os errnoEINVAL) os
       else if hsz : o.fail = false ∧ len < ptrDiffLimit then
         let perm : Perm := if (protBv.toNat &&& 2) != 0 then .rw else .ro
-        let ba := alignedBase o 4096
+        let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase (o.base 0) len 4096 (by decide)
         let init : Nat → MemByte :=
           if o.bytes.isEmpty then fun _ => .byte 0
           else fun i => .byte (o.bytes.getD i 0)
-        let (bid, m') := m.alloc len 4096 perm (.customHeap "mmap") ba.1 init hsz.2 (by decide) ba.2
+        let (bid, m') := m.alloc len 4096 perm (.customHeap "mmap") ba init hsz.2 (by decide) hpos hba hdisj
         .ok (.ptr bid 0 ⟨0, len, Nat.zero_le _⟩) m' os
       else
         .ok .null (setErrno m os errnoENOMEM) os
@@ -123,7 +119,7 @@ def mprotect (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
         let m' :=
           if blk.domain == .customHeap "mmap" then
             let perm' : Perm := if (protBv.toNat &&& 2) != 0 then .rw else .ro
-            { m with blockArr := m.blockArr.setIfInBounds b (some { blk with perm := perm' }) }
+            (m.setPerm b perm').getD m
           else m
         .ok (.int .i32 0) m' os
       else .ub

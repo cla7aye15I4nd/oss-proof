@@ -25,6 +25,7 @@ const DEFAULT_TIMEOUT_SECS: u64 = 30;
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DiffCurlArgs {
     ir: Option<PathBuf>,
+    module: Option<String>,
     curl_tests: Option<PathBuf>,
     ref_curl: Option<PathBuf>,
     tests: Option<String>,
@@ -40,6 +41,7 @@ impl Default for DiffCurlArgs {
     fn default() -> Self {
         Self {
             ir: None,
+            module: None,
             curl_tests: None,
             ref_curl: None,
             tests: None,
@@ -61,7 +63,8 @@ Usage: oss-proof diff-curl [OPTIONS]
 Run curl's native test suite (`runtests.pl`) against a persistent Lean Core-IR worker.
 
 Options:
-  --ir <dir_or_manifest>  Core-IR directory or manifest (default: build/curl-full-ir or build/optA-ir)
+  --module <Lean.Mod>     Compiled Lean .olean module to execute (default: Curl.Code.All when built)
+  --ir <dir_or_manifest>  Core-IR JSON directory/manifest override (fallback if --module unset)
   --curl-tests <dir>      Curl tests directory (default: build/curl-full/tests or build/upstream-latest/curl/tests)
   --ref-curl <bin>        Reference curl binary for `-vc` (default: build/curl-full/src/curl or build/optA-noasm/obj/curl/src/curl)
   --tests <spec>          Test spec passed to runtests.pl (e.g. \"1 to 50\" or \"1 2 3\")
@@ -121,6 +124,7 @@ fn parse_args(raw: &[String]) -> Result<Option<DiffCurlArgs>, String> {
             }
         };
         match flag {
+            "--module" => cfg.module = Some(next_val(&mut i)?),
             "--ir" => cfg.ir = Some(PathBuf::from(next_val(&mut i)?)),
             "--curl-tests" => cfg.curl_tests = Some(PathBuf::from(next_val(&mut i)?)),
             "--ref-curl" => cfg.ref_curl = Some(PathBuf::from(next_val(&mut i)?)),
@@ -428,14 +432,30 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
     };
     let cwd = env::current_dir().unwrap_or_else(|_| root.clone());
 
-    let ir_path = match &cfg.ir {
-        Some(p) => resolve_abs(&cwd, p),
-        None => pick_default_path(&root, "build/curl-full-ir", "build/optA-ir"),
+    let default_olean = root.join(".lake/build/lib/lean/Curl/Code/All.olean");
+    let worker_source: (&str, String) = if let Some(ref m) = cfg.module {
+        ("--module", m.clone())
+    } else if let Some(ref p) = cfg.ir {
+        let ir_path = resolve_abs(&cwd, p);
+        if !ir_path.exists() {
+            eprintln!("[diff-curl] IR path not found: {}", ir_path.display());
+            return ExitCode::FAILURE;
+        }
+        ("--ir", ir_path.to_string_lossy().into_owned())
+    } else if default_olean.is_file() {
+        ("--module", "Curl.Code.All".to_string())
+    } else {
+        let ir_path = pick_default_path(&root, "build/curl-full-ir", "build/optA-ir");
+        if !ir_path.exists() {
+            eprintln!(
+                "[diff-curl] neither {} nor {} found. Run `lake build CurlAll` first.",
+                default_olean.display(),
+                ir_path.display()
+            );
+            return ExitCode::FAILURE;
+        }
+        ("--ir", ir_path.to_string_lossy().into_owned())
     };
-    if !ir_path.exists() {
-        eprintln!("[diff-curl] IR path not found: {}", ir_path.display());
-        return ExitCode::FAILURE;
-    }
 
     let curl_tests_dir = match &cfg.curl_tests {
         Some(p) => resolve_abs(&cwd, p),
@@ -551,10 +571,15 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
+    let lean_lib = root.join(".lake/build/lib/lean");
+    let lean_path = match env::var("LEAN_PATH") {
+        Ok(existing) if !existing.is_empty() => format!("{}:{existing}", lean_lib.display()),
+        _ => lean_lib.to_string_lossy().into_owned(),
+    };
     let mut worker = match Command::new(&cproof)
-        .args(["run-curl-worker", "--ir"])
-        .arg(&ir_path)
+        .args(["run-curl-worker", worker_source.0, &worker_source.1])
         .args(["--max-stack", &cfg.max_stack.to_string()])
+        .env("LEAN_PATH", &lean_path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

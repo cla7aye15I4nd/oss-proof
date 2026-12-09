@@ -272,7 +272,7 @@ theorem realloc_nonnull_zero_not_extPre (b : BlockId) (off : Int64) (sub : SubOb
       injection htl with hv
       injection hv with _ hbv
       exact hpos hbv.symm
-    case realloc_ok _ _ n hpos hsz _ _ _ _ _ _ _ =>
+    case realloc_ok _ _ _ n hpos hsz _ _ _ _ _ _ _ _ _ =>
       injection hargs with _ htl
       injection htl with hv
       injection hv with _ hbv
@@ -430,7 +430,7 @@ theorem extValid_malloc :
         exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
           hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
       case malloc_ok =>
-        rename_i n' hsz' base hba bid halloc
+        rename_i n' hsz' base hpos' hba bid hdisj' halloc
         injection hargs with hv _
         injection hv with _ hbvEq'
         have hnEq : n' = n := nat_eq_of_bv64_eq hsz' hnLt hbvEq'.symm
@@ -440,16 +440,16 @@ theorem extValid_malloc :
           rwa [Heaplet.op_emp_left] at hholds
         obtain ⟨hcAB, hcAllF, hholdsNew, hsd, hpresRo⟩ := Heaplet.holds_alloc_block hholdsF halloc
         have hnextLe : m.nextBlock ≤ m'.nextBlock := by
-          simp only [Mem.alloc, Prod.mk.injEq] at halloc
+          simp only [Mem.alloc, Mem.allocArr, Prod.mk.injEq] at halloc
           rcases halloc with ⟨_, rfl⟩
           simp [Mem.nextBlock]
         refine ⟨.ptr bid 0 ⟨0, n', Nat.zero_le _⟩, .ptr bid 0 0 n',
-          Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base⟩)
+          Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩)
             (Heaplet.ofBytesOnly bid 0 ((List.range n').map fun _ => .undef)),
           m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo⟩
-        refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base⟩,
+        refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩,
           Heaplet.ofBytesOnly bid 0 ((List.range n').map fun _ => .undef), hcAB, rfl,
-          ⟨⟨n', 16, .rw, base⟩, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
+          ⟨⟨n', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
           ⟨by omega, (List.range n').map fun _ => .undef, ⟨by simp, fun i hi => by simp⟩, rfl⟩⟩
 
 /-- Soundness of C11 `calloc(k, n)`. -/
@@ -486,7 +486,7 @@ theorem extValid_calloc :
         exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
           hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
       case calloc_ok =>
-        rename_i k' n' hsz' base hba bid halloc
+        rename_i k' n' hsz' base hpos' hba bid hdisj' halloc
         injection hargs with hv0' htl
         injection htl with hv1' _
         injection hv0' with _ hbk'
@@ -513,18 +513,18 @@ theorem extValid_calloc :
           rwa [Heaplet.op_emp_left] at hholds
         obtain ⟨hcAB, hcAllF, hholdsNew, hsd, hpresRo⟩ := Heaplet.holds_alloc_block hholdsF halloc
         have hnextLe : m.nextBlock ≤ m'.nextBlock := by
-          simp only [Mem.alloc, Prod.mk.injEq] at halloc
+          simp only [Mem.alloc, Mem.allocArr, Prod.mk.injEq] at halloc
           rcases halloc with ⟨_, rfl⟩
           simp [Mem.nextBlock]
         refine ⟨.ptr bid 0 ⟨0, k' * n', Nat.zero_le _⟩, .ptr bid 0 0 (k' * n'),
-          Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base⟩)
+          Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base, []⟩)
             (Heaplet.ofBytesOnly bid 0 ((List.range (k' * n')).map fun _ => .byte 0)),
           m', os, rfl, rfl, Or.inr ⟨bid, by simp [htotEq], ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo⟩
         dsimp only [c99Logic]
         rw [Int.toNat_natCast, Int.toNat_natCast, ← htotEq]
-        refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base⟩,
+        refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨k' * n', 16, .rw, base, []⟩,
           Heaplet.ofBytesOnly bid 0 ((List.range (k' * n')).map fun _ => .byte 0), hcAB, rfl,
-          ⟨⟨k' * n', 16, .rw, base⟩, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
+          ⟨⟨k' * n', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
           ⟨by omega, (List.range (k' * n')).map fun _ => .byte 0,
            ⟨by simp, fun i hi => by
              simp only [List.length_replicate] at hi
@@ -535,7 +535,7 @@ theorem extValid_free (sz : Nat) (bs : List (Option UInt8)) :
     (c99Logic LibcRel.ExtStep).ExtValid "free" (freeSummary (c99Logic LibcRel.ExtStep) sz bs) := by
   refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
-  rcases hpre with ⟨rfl, rfl⟩ | ⟨b, lo, hi, rfl, hbsLen, h1, h2, hc12, heq, ⟨bm, hbmSz, _, _, _, rfl⟩, ⟨_, raw, ⟨hrLen, _⟩, h2Eq⟩⟩
+  rcases hpre with ⟨rfl, rfl⟩ | ⟨b, lo, hi, rfl, hbsLen, h1, h2, hc12, heq, ⟨bm, hbmSz, _, _, _, _, rfl⟩, ⟨_, raw, ⟨hrLen, _⟩, h2Eq⟩⟩
   · obtain ⟨v0, rfl, hv0⟩ := mapM_singleton_inv hmap
     have hv0Eq : v0 = .null := toAbsVal_null_inv hv0
     subst hv0Eq
@@ -595,7 +595,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
     (c99Logic LibcRel.ExtStep).ExtValid "realloc" (reallocSummary (c99Logic LibcRel.ExtStep) oldSz oldBs) := by
   refine ⟨by decide, ?_⟩
   intro globals sargs aargs h F m os hmap hpre hcf hholds
-  rcases hpre with ⟨n, rfl, hnLt, rfl⟩ | ⟨b, lo, hi, n, rfl, hnPos, hnLt, holdLen, h1, h2, hc12, heq, ⟨bm, hbmSz, hbmRw, hbmAl, hbmHeap, rfl⟩, ⟨_, raw, ⟨hrLen, hrMatch⟩, h2Eq⟩⟩
+  rcases hpre with ⟨n, rfl, hnLt, rfl⟩ | ⟨b, lo, hi, n, rfl, hnPos, hnLt, holdLen, h1, h2, hc12, heq, ⟨bm, hbmSz, hbmRw, hbmRo, hbmAl, hbmHeap, rfl⟩, ⟨_, raw, ⟨hrLen, hrMatch⟩, h2Eq⟩⟩
   · -- Case `p = NULL`
     obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
     have hv0Eq : v0 = .null := toAbsVal_null_inv hv0
@@ -631,7 +631,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
             exact ⟨.null, .null, Heaplet.empty, m, os, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
               hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
           case malloc_ok =>
-            rename_i n'' hsz'' base hba bid halloc
+            rename_i n'' hsz'' base hpos'' hba bid hdisj'' halloc
             injection hargsM with hvM _
             injection hvM with _ hbvM
             have hnEq : n'' = n := nat_eq_of_bv64_eq hsz'' hnLt (hbvM.symm.trans hbv'.symm)
@@ -641,16 +641,16 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
               rwa [Heaplet.op_emp_left] at hholds
             obtain ⟨hcAB, hcAllF, hholdsNew, hsd, hpresRo⟩ := Heaplet.holds_alloc_block hholdsF halloc
             have hnextLe : m.nextBlock ≤ m'.nextBlock := by
-              simp only [Mem.alloc, Prod.mk.injEq] at halloc
+              simp only [Mem.alloc, Mem.allocArr, Prod.mk.injEq] at halloc
               rcases halloc with ⟨_, rfl⟩
               simp [Mem.nextBlock]
             refine ⟨.ptr bid 0 ⟨0, n'', Nat.zero_le _⟩, .ptr bid 0 0 n'',
-              Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base⟩)
+              Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base, []⟩)
                 (Heaplet.ofBytesOnly bid 0 ((List.range n'').map fun _ => .undef)),
               m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew, hsd, hnextLe, hpresRo⟩
-            refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base⟩,
+            refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n'', 16, .rw, base, []⟩,
               Heaplet.ofBytesOnly bid 0 ((List.range n'').map fun _ => .undef), hcAB, rfl,
-              ⟨⟨n'', 16, .rw, base⟩, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
+              ⟨⟨n'', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
               ⟨by omega, (List.range n'').map fun _ => .undef, ⟨by simp, fun i hi => by simp⟩, rfl⟩⟩
   · -- Case `p = .ptr b 0 lo hi`, `0 < n < 2^63`
     obtain ⟨v0, v1, rfl, hv0, hv1⟩ := mapM_pair_inv hmap
@@ -691,9 +691,9 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
           refine ⟨.null, .null, Heaplet.op (Heaplet.ofAllocBlk b .libcHeap bm) (Heaplet.ofBytesOnly b 0 raw),
             m, os, rfl, rfl, Or.inl ⟨rfl, ?_⟩, hcf, hholds, rfl, Nat.le_refl _, fun _ _ hro => hro⟩
           exact ⟨Heaplet.ofAllocBlk b .libcHeap bm, Heaplet.ofBytesOnly b 0 raw, hc12, rfl,
-            ⟨bm, hbmSz, hbmRw, hbmAl, hbmHeap, rfl⟩, ⟨by omega, raw, ⟨hrLen, hrMatch⟩, rfl⟩⟩
+            ⟨bm, hbmSz, hbmRw, hbmRo, hbmAl, hbmHeap, rfl⟩, ⟨by omega, raw, ⟨hrLen, hrMatch⟩, rfl⟩⟩
         case realloc_ok =>
-          rename_i b' bid sub' n' hpos' hsz' base hba blk' m1 hblk' hfr' hal'
+          rename_i b' bid sub' n' hpos' hsz' base hbpos' hba blk' m1 hdisj' hblk' hfr' hal'
           injection hargs with hv0' htl
           injection hv0' with hbEq _ _
           injection htl with hv1' _
@@ -708,7 +708,7 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
           let initFn : Nat → MemByte := fun i => if i < blk.size then blk.bytes i else .undef
           let newRaw : List MemByte := (List.range n').map initFn
           have hnextLe : m.nextBlock ≤ m'.nextBlock := by
-            simp only [Mem.alloc, Prod.mk.injEq] at hal'
+            simp only [Mem.alloc, Mem.allocArr, Prod.mk.injEq] at hal'
             rcases hal' with ⟨_, rfl⟩
             simp [Mem.dropBlock, Mem.nextBlock]
           have hblkBytes : ∀ i (hi : i < raw.length), blk.bytes i = raw[i]'hi := by
@@ -719,11 +719,11 @@ theorem extValid_realloc (oldSz : Nat) (oldBs : List (Option UInt8)) :
             rw [hblk] at hblk2; cases hblk2
             exact hby
           refine ⟨.ptr bid 0 ⟨0, n', Nat.zero_le _⟩, .ptr bid 0 0 n',
-            Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base⟩) (Heaplet.ofBytesOnly bid 0 newRaw),
+            Heaplet.op (Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩) (Heaplet.ofBytesOnly bid 0 newRaw),
             m', os, rfl, rfl, Or.inr ⟨bid, by simp, ?_⟩, hcAllF, hholdsNew,
             hsdAlloc.trans hsdDrop, hnextLe, fun b0 rbs hro => hpresRoAlloc b0 rbs (hpresRoDrop b0 rbs hro)⟩
-          refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base⟩, Heaplet.ofBytesOnly bid 0 newRaw, hcAB, rfl,
-            ⟨⟨n', 16, .rw, base⟩, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
+          refine ⟨Heaplet.ofAllocBlk bid .libcHeap ⟨n', 16, .rw, base, []⟩, Heaplet.ofBytesOnly bid 0 newRaw, hcAB, rfl,
+            ⟨⟨n', 16, .rw, base, []⟩, rfl, rfl, rfl, Nat.zero_lt_succ 15, fun _ => ⟨rfl, hba⟩, rfl⟩,
             ⟨by omega, newRaw, ⟨by simp [newRaw, holdLen]; omega, fun i hi => ?_⟩, rfl⟩⟩
           simp only [Int.toNat_natCast] at hi ⊢
           by_cases hlt : i < min n' oldBs.length
@@ -776,7 +776,7 @@ theorem extValid_memcpy
   have hholdsM : Heaplet.Holds globals m (Heaplet.op hMeta (Heaplet.op (Heaplet.op (Heaplet.ofBytesOnly bd od.toInt.toNat dstRaw) (Heaplet.ofBytesOnly bs os_.toInt.toNat srcRaw)) F)) := by
     rwa [← Heaplet.op_assoc hMeta _ F hcMS hcf]
   obtain ⟨hWrMeta, hRdMeta⟩ := hM hMeta hMetaP
-  obtain ⟨blkD, hblkD, hbSzD, hblkDRw⟩ := holds_of_c99WritableBlock hholdsM hWrMeta
+  obtain ⟨blkD, hblkD, hbSzD, hblkDRw, hblkDRo⟩ := holds_of_c99WritableBlock hholdsM hWrMeta
   obtain ⟨blkS, hblkS, hbSzS⟩ := holds_of_c99ReadableBlock hholdsM hRdMeta
   -- Read `srcRaw` from `m`
   have ⟨hc_SrcF, hc_Dst_SrcF⟩ := Heaplet.compat_assoc (Heaplet.ofBytesOnly bd od.toInt.toNat dstRaw) (Heaplet.ofBytesOnly bs os_.toInt.toNat srcRaw) F hcDS hc_SF
@@ -829,7 +829,7 @@ theorem extValid_memcpy
           Heaplet.op_assoc _ _ _ hcDS' (by rwa [Heaplet.op_comm _ _ hcDS] at hc_S_MF)]
     rwa [heqH]
   obtain ⟨m', hwrDst, hc_newDst_SrcMF, hholdsNewDst, hsdEq, hpresRo⟩ :=
-    Heaplet.writeBytes_ofBytesOnly (oldBs := dstRaw) (newBs := srcRaw) hblkD hblkDRw hc_Dst_SrcMF hholdsDst
+    Heaplet.writeBytes_ofBytesOnly (oldBs := dstRaw) (newBs := srcRaw) hblkD hblkDRw hblkDRo hc_Dst_SrcMF hholdsDst
       (by omega) hdlo (by rw [hsrLen]; exact hdhi) (by omega)
   have hwrDst' : m.writeBytes bd od sd srcRaw = some m' := by rw [hodEq]; exact hwrDst
   have hpreOk : LibcRel.ExtPre "memcpy" [.ptr bd od sd, .ptr bs os_ ss, .int .u64 (BitVec.ofNat 64 srcBs.length)] m os :=
@@ -1002,6 +1002,7 @@ private theorem writeBytes_ofBytesOnly_sub {globals : GlobalAddrEnv} {m : Mem} {
     {b : BlockId} {baseOff rel n : Nat} {fullRaw newSlice : List MemByte} {blk : Block} {sub : SubObj}
     (hblk : m.blocks b = some blk)
     (hblkRw : blk.perm = .rw)
+    (hblkRo : blk.roRanges = [])
     (hcf : Heaplet.compat (Heaplet.ofBytesOnly b baseOff fullRaw) F)
     (hh : Heaplet.Holds globals m (Heaplet.op (Heaplet.ofBytesOnly b baseOff fullRaw) F))
     (hle : rel + n ≤ fullRaw.length)
@@ -1037,7 +1038,7 @@ private theorem writeBytes_ofBytesOnly_sub {globals : GlobalAddrEnv} {m : Mem} {
     rwa [heqH]
   have hmLen : mid.length = n := by simp [mid]; omega
   obtain ⟨m', hwr, hc_newMid_PSF, hholdsNew, hsdEq, hpresRo⟩ :=
-    Heaplet.writeBytes_ofBytesOnly (oldBs := mid) (newBs := newSlice) hblk hblkRw hc_Mid_PSF hholdsMid
+    Heaplet.writeBytes_ofBytesOnly (oldBs := mid) (newBs := newSlice) hblk hblkRw hblkRo hc_Mid_PSF hholdsMid
       (by omega) hlo (by rw [hnewLen]; exact hhi) hsz
   let hNewMid := Heaplet.ofBytesOnly b (baseOff + rel) newSlice
   have hc_P_newMid : Heaplet.compat hP hNewMid := by
@@ -1099,7 +1100,7 @@ theorem extValid_memmove
   have ⟨hc_SlF, hc_M_SlF⟩ := Heaplet.compat_assoc hMeta (Heaplet.ofBytesOnly b baseOff.toNat fullRaw) F hcMS hcf
   have hholdsM : Heaplet.Holds globals m (Heaplet.op hMeta (Heaplet.op (Heaplet.ofBytesOnly b baseOff.toNat fullRaw) F)) := by
     rwa [← Heaplet.op_assoc hMeta _ F hcMS hcf]
-  obtain ⟨blk, hblk, hbSz, hblkRw⟩ := holds_of_c99WritableBlock hholdsM (hM hMeta hMetaP)
+  obtain ⟨blk, hblk, hbSz, hblkRw, hblkRo⟩ := holds_of_c99WritableBlock hholdsM (hM hMeta hMetaP)
   -- Repack `op (op hMeta (ofBytesOnly ...)) F` as `op (ofBytesOnly ...) (op hMeta F)`
   have hc_Sl_MF : Heaplet.compat (Heaplet.ofBytesOnly b baseOff.toNat fullRaw) (Heaplet.op hMeta F) := by
     have h1 := Heaplet.compat_symm _ _ hc_M_SlF
@@ -1128,7 +1129,7 @@ theorem extValid_memmove
     exact readBytes_ofBytesOnly_sub hblk hholdsSl (by omega) (by omega) (by omega) (by omega)
   have hmovedLen : movedRaw.length = n := by simp [movedRaw]; omega
   obtain ⟨m', hwr, hc_upd_MF, hholdsUpd, hsdEq, hnbEq, hpresRo⟩ :=
-    writeBytes_ofBytesOnly_sub hblk hblkRw hc_Sl_MF hholdsSl (rel := dRel) (n := n) (sub := sd) (by omega) hmovedLen (by omega) (by omega) (by omega)
+    writeBytes_ofBytesOnly_sub hblk hblkRw hblkRo hc_Sl_MF hholdsSl (rel := dRel) (n := n) (sub := sd) (by omega) hmovedLen (by omega) (by omega) (by omega)
   have hwr' : m.writeBytes b od sd movedRaw = some m' := by rw [hodEq]; exact hwr
   let updatedRaw := fullRaw.take dRel ++ movedRaw ++ fullRaw.drop (dRel + n)
   have hpreOk : LibcRel.ExtPre "memmove" [.ptr b od sd, .ptr b os_ ss, .int .u64 (BitVec.ofNat 64 n)] m os :=
@@ -1273,7 +1274,7 @@ theorem extValid_memset
   have ⟨hc_DF, hc_M_DF⟩ := Heaplet.compat_assoc hMeta (Heaplet.ofBytesOnly bd od.toInt.toNat dstRaw) F hcMD hcf
   have hholdsM : Heaplet.Holds globals m (Heaplet.op hMeta (Heaplet.op (Heaplet.ofBytesOnly bd od.toInt.toNat dstRaw) F)) := by
     rwa [← Heaplet.op_assoc hMeta _ F hcMD hcf]
-  obtain ⟨blkD, hblkD, hbSzD, hblkDRw⟩ := holds_of_c99WritableBlock hholdsM (hM hMeta hMetaP)
+  obtain ⟨blkD, hblkD, hbSzD, hblkDRw, hblkDRo⟩ := holds_of_c99WritableBlock hholdsM (hM hMeta hMetaP)
   have hcMF : Heaplet.compat hMeta F :=
     (Heaplet.compat_assoc _ hMeta F (Heaplet.compat_symm _ _ hcMD) (by rwa [Heaplet.op_comm hMeta _ hcMD] at hcf)).1
   have hc_Dst_MF : Heaplet.compat (Heaplet.ofBytesOnly bd od.toInt.toNat dstRaw) (Heaplet.op hMeta F) :=
@@ -1288,7 +1289,7 @@ theorem extValid_memset
   let newRaw : List MemByte := List.replicate dstOld.length (.byte fillByte)
   have hodEq : od = Int64.ofInt od.toInt.toNat := int64_eq_ofInt_toNat' hdoff
   obtain ⟨m', hwr, hc_new_MF, hholdsNew, hsdEq, hpresRo⟩ :=
-    Heaplet.writeBytes_ofBytesOnly (oldBs := dstRaw) (newBs := newRaw) hblkD hblkDRw hc_Dst_MF hholdsDst
+    Heaplet.writeBytes_ofBytesOnly (oldBs := dstRaw) (newBs := newRaw) hblkD hblkDRw hblkDRo hc_Dst_MF hholdsDst
       (by simp [newRaw, hdrLen]) hdlo (by simp [newRaw]; exact hdhi) (by omega)
   have hwr' : m.writeBytes bd od sd newRaw = some m' := by rw [hodEq]; exact hwr
   have hpreOk : LibcRel.ExtPre "memset" [.ptr bd od sd, .int .i32 bvc, .int .u64 (BitVec.ofNat 64 dstOld.length)] m os :=
@@ -1389,11 +1390,16 @@ private theorem raw_eq_of_cstr_bytesMatch {str : List UInt8} {raw : List MemByte
     rw [hmi, List.getElem_map, List.getElem_append_right (Nat.le_refl _)]
     simp
 
+private theorem allConcreteBytes_go_map_byte (acc bs : List UInt8) :
+    Libc.allConcreteBytes.go acc (bs.map MemByte.byte) = some (acc.reverse ++ bs) := by
+  induction bs generalizing acc with
+  | nil => simp [Libc.allConcreteBytes.go]
+  | cons b rest ih =>
+    simp [Libc.allConcreteBytes.go, ih, List.reverse_cons, List.append_assoc]
+
 private theorem allConcreteBytes_map_byte (bs : List UInt8) :
     Libc.allConcreteBytes (bs.map MemByte.byte) = some bs := by
-  induction bs with
-  | nil => rfl
-  | cons b rest ih => simp [Libc.allConcreteBytes, ih]
+  simpa [Libc.allConcreteBytes] using allConcreteBytes_go_map_byte [] bs
 
 private theorem strlenAt_of_cstr_slice {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet}
     {b sz : Nat} {o : Int64} {sub : SubObj} {str : List UInt8}

@@ -25,15 +25,15 @@ inductive AllocOk :
     String → List Val → Mem → OSState → Val → Mem → OSState → Prop where
   | malloc_null (n : Nat) (m : Mem) (os : OSState) :
       AllocOk "malloc" [.int .u64 (BitVec.ofNat 64 n)] m os .null m os
-  | malloc_ok (n : Nat) (hsz : n < ptrDiffLimit) (base : UInt64) (hba : base.toNat % 16 = 0)
-      (m m' : Mem) (bid : BlockId) (os : OSState)
-      (halloc : m.alloc n 16 .rw .libcHeap base (fun _ => .undef) hsz (by decide) hba = (bid, m')) :
+  | malloc_ok (n : Nat) (hsz : n < ptrDiffLimit) (base : Nat) (hpos : 0 < base) (hba : base % 16 = 0)
+      (m m' : Mem) (hdisj : m.disjointAddr base n = true) (bid : BlockId) (os : OSState)
+      (halloc : m.alloc n 16 .rw .libcHeap base (fun _ => .undef) hsz (by decide) hpos hba hdisj = (bid, m')) :
       AllocOk "malloc" [.int .u64 (BitVec.ofNat 64 n)] m os (.ptr bid 0 ⟨0, n, Nat.zero_le _⟩) m' os
   | calloc_null (k n : Nat) (m : Mem) (os : OSState) :
       AllocOk "calloc" [.int .u64 (BitVec.ofNat 64 k), .int .u64 (BitVec.ofNat 64 n)] m os .null m os
-  | calloc_ok (k n : Nat) (hsz : k * n < ptrDiffLimit) (base : UInt64) (hba : base.toNat % 16 = 0)
-      (m m' : Mem) (bid : BlockId) (os : OSState)
-      (halloc : m.alloc (k * n) 16 .rw .libcHeap base (fun _ => .byte 0) hsz (by decide) hba = (bid, m')) :
+  | calloc_ok (k n : Nat) (hsz : k * n < ptrDiffLimit) (base : Nat) (hpos : 0 < base) (hba : base % 16 = 0)
+      (m m' : Mem) (hdisj : m.disjointAddr base (k * n) = true) (bid : BlockId) (os : OSState)
+      (halloc : m.alloc (k * n) 16 .rw .libcHeap base (fun _ => .byte 0) hsz (by decide) hpos hba hdisj = (bid, m')) :
       AllocOk "calloc" [.int .u64 (BitVec.ofNat 64 k), .int .u64 (BitVec.ofNat 64 n)] m os (.ptr bid 0 ⟨0, k * n, Nat.zero_le _⟩) m' os
   | free_null (m : Mem) (os : OSState) :
       AllocOk "free" [.null] m os .void m os
@@ -47,10 +47,11 @@ inductive AllocOk :
       (hblk : m.blocks b = some blk ∧ blk.domain = .libcHeap) :
       AllocOk "realloc" [.ptr b 0 sub, .int .u64 n] m os .null m os
   | realloc_ok (b bid : BlockId) (sub : SubObj) (n : Nat) (hpos : 0 < n) (hsz : n < ptrDiffLimit)
-      (base : UInt64) (hba : base.toNat % 16 = 0) (blk : Block) (m m1 m2 : Mem) (os : OSState)
+      (base : Nat) (hbpos : 0 < base) (hba : base % 16 = 0)
+      (blk : Block) (m m1 m2 : Mem) (hdisj : m1.disjointAddr base n = true) (os : OSState)
       (hblk : m.blocks b = some blk ∧ blk.domain = .libcHeap)
       (hfr : m.freeInDomain b .libcHeap = some m1)
-      (hal : m1.alloc n 16 .rw .libcHeap base (fun i => if i < blk.size then blk.bytes i else .undef) hsz (by decide) hba = (bid, m2)) :
+      (hal : m1.alloc n 16 .rw .libcHeap base (fun i => if i < blk.size then blk.bytes i else .undef) hsz (by decide) hbpos hba hdisj = (bid, m2)) :
       AllocOk "realloc" [.ptr b 0 sub, .int .u64 (BitVec.ofNat 64 n)] m os (.ptr bid 0 ⟨0, n, Nat.zero_le _⟩) m2 os
 
 inductive MemStrOk :
@@ -192,14 +193,28 @@ private theorem toNat_ofNat_lt {n : Nat} (h : n < 2 ^ 63) : (BitVec.ofNat 64 n).
 private theorem toNat_ofNat_lt' {n : Nat} (h : n < 2 ^ 63) :
     @BitVec.toNat IntKind.u64.bits (BitVec.ofNat 64 n) = n := toNat_ofNat_lt h
 
-private theorem allocHeap_cases (o : Oracle) (n : Nat) (init : Nat → MemByte) (m : Mem) (os : OSState) :
-    allocHeap o n init m os = .ok .null m os ∨
-    ∃ (hsz : n < ptrDiffLimit) (base : UInt64) (hba : base.toNat % 16 = 0) (bid : BlockId) (m' : Mem),
-      m.alloc n 16 .rw .libcHeap base init hsz (by decide) hba = (bid, m') ∧
-      allocHeap o n init m os = .ok (.ptr bid 0 ⟨0, n, Nat.zero_le _⟩) m' os := by
+private theorem allocArr_replicate_eq_alloc (m : Mem) (sz al : Nat) (p : Perm) (d : AllocDomain)
+    (ba : Nat) (fill : MemByte) (hsz : sz < ptrDiffLimit) (hal : 0 < al)
+    (hpos : 0 < ba) (hba : ba % al = 0) (hdisj : m.disjointAddr ba sz = true) :
+    m.allocArr sz al p d ba (Array.replicate sz fill) Array.size_replicate hsz hal hpos hba hdisj =
+    m.alloc sz al p d ba (fun _ => fill) hsz hal hpos hba hdisj := by
+  have harr : Array.replicate sz fill = Array.ofFn (n := sz) (fun _ => fill) := by
+    apply Array.ext <;> simp
+  simp [Mem.alloc, Mem.allocArr, harr]
+
+private theorem allocHeap_cases (o : Oracle) (n : Nat) (fill : MemByte) (m : Mem) (os : OSState) :
+    allocHeap o n fill m os = .ok .null m os ∨
+    ∃ (hsz : n < ptrDiffLimit) (base : Nat) (hpos : 0 < base) (hba : base % 16 = 0)
+      (hdisj : m.disjointAddr base n = true) (bid : BlockId) (m' : Mem),
+      m.alloc n 16 .rw .libcHeap base (fun _ => fill) hsz (by decide) hpos hba hdisj = (bid, m') ∧
+      allocHeap o n fill m os = .ok (.ptr bid 0 ⟨0, n, Nat.zero_le _⟩) m' os := by
   unfold allocHeap
   split
-  next hsz => exact Or.inr ⟨hsz.2, (heapBase o).1, (heapBase o).2, _, _, rfl, rfl⟩
+  next hsz =>
+    have heq := allocArr_replicate_eq_alloc m n 16 .rw .libcHeap (heapBase m o n).1 fill hsz.2 (by decide)
+      (heapBase m o n).2.1 (heapBase m o n).2.2.1 (heapBase m o n).2.2.2
+    exact Or.inr ⟨hsz.2, (heapBase m o n).1, (heapBase m o n).2.1, (heapBase m o n).2.2.1, (heapBase m o n).2.2.2,
+      _, _, heq.symm, rfl⟩
   next => exact Or.inl rfl
 
 private theorem extStep_ub {fn : String} {args : List Val} {m : Mem} {os : OSState}
@@ -248,14 +263,14 @@ theorem malloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
   unfold malloc
   split
   next n =>
-    rcases allocHeap_cases o n.toNat (fun _ => .undef) m os with h | ⟨hsz, base, hba, bid, m', hal, h⟩
+    rcases allocHeap_cases o n.toNat .undef m os with h | ⟨hsz, base, hpos, hba, hdisj, bid, m', hal, h⟩
     · rw [h]
       exact extStep_ok (by decide) (.alloc (cast_u64 (P := fun x => AllocOk "malloc" [.int .u64 x] m os .null m os) n
         (.malloc_null n.toNat m os)))
     · rw [h]
       exact extStep_ok (by decide) (.alloc (cast_u64
         (P := fun x => AllocOk "malloc" [.int .u64 x] m os (.ptr bid 0 ⟨0, n.toNat, Nat.zero_le _⟩) m' os) n
-        (.malloc_ok n.toNat hsz base hba m m' bid os hal)))
+        (.malloc_ok n.toNat hsz base hpos hba m m' hdisj bid os hal)))
   next hne =>
     exact extStep_ub fun _ _ _ hok => by
       obtain ⟨n, h⟩ := malloc_inv hok
@@ -266,7 +281,7 @@ theorem calloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
   unfold calloc
   split
   next k n =>
-    rcases allocHeap_cases o (k.toNat * n.toNat) (fun _ => .byte 0) m os with h | ⟨hsz, base, hba, bid, m', hal, h⟩
+    rcases allocHeap_cases o (k.toNat * n.toNat) (.byte 0) m os with h | ⟨hsz, base, hpos, hba, hdisj, bid, m', hal, h⟩
     · rw [h]
       exact extStep_ok (by decide) (.alloc (cast_u64 (P := fun x => AllocOk "calloc" [.int .u64 x, .int .u64 n] m os .null m os) k
         (cast_u64 (P := fun y => AllocOk "calloc" [.int .u64 (BitVec.ofNat 64 k.toNat), .int .u64 y] m os .null m os) n
@@ -276,7 +291,7 @@ theorem calloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
         (P := fun x => AllocOk "calloc" [.int .u64 x, .int .u64 n] m os (.ptr bid 0 ⟨0, k.toNat * n.toNat, Nat.zero_le _⟩) m' os) k
         (cast_u64 (P := fun y => AllocOk "calloc" [.int .u64 (BitVec.ofNat 64 k.toNat), .int .u64 y] m os
             (.ptr bid 0 ⟨0, k.toNat * n.toNat, Nat.zero_le _⟩) m' os) n
-          (.calloc_ok k.toNat n.toNat hsz base hba m m' bid os hal))))
+          (.calloc_ok k.toNat n.toNat hsz base hpos hba m m' hdisj bid os hal))))
   next hne =>
     exact extStep_ub fun _ _ _ hok => by
       obtain ⟨k, n, h⟩ := calloc_inv hok
@@ -314,7 +329,7 @@ theorem realloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) 
   unfold realloc
   split
   next n =>
-    rcases allocHeap_cases o n.toNat (fun _ => .undef) m os with h | ⟨hsz, base, hba, bid, m', hal, h⟩
+    rcases allocHeap_cases o n.toNat .undef m os with h | ⟨hsz, base, hpos, hba, hdisj, bid, m', hal, h⟩
     · rw [h]
       exact extStep_ok (by decide) (.alloc (cast_u64
         (P := fun x => AllocOk "realloc" [.null, .int .u64 x] m os .null m os) n
@@ -322,7 +337,7 @@ theorem realloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) 
     · rw [h]
       exact extStep_ok (by decide) (.alloc (cast_u64
         (P := fun x => AllocOk "realloc" [.null, .int .u64 x] m os (.ptr bid 0 ⟨0, n.toNat, Nat.zero_le _⟩) m' os) n
-        (.realloc_null_ok n.toNat _ m m' os os (.malloc_ok n.toNat hsz base hba m m' bid os hal))))
+        (.realloc_null_ok n.toNat _ m m' os os (.malloc_ok n.toNat hsz base hpos hba m m' hdisj bid os hal))))
   next b off sub n =>
     split
     next blk hblk =>
@@ -340,7 +355,8 @@ theorem realloc_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) 
               · exact h0
             exact extStep_ok (by decide) (.alloc (cast_u64
               (P := fun x => AllocOk "realloc" [.ptr b 0 sub, .int .u64 x] m os _ _ os) n
-              (.realloc_ok b _ sub n.toNat hpos hsz.2 (heapBase o).1 (heapBase o).2 blk m m1 _ os ⟨hblk, hdom⟩ hfr rfl)))
+              (.realloc_ok b _ sub n.toNat hpos hsz.2 (heapBase m1 o n.toNat).1 (heapBase m1 o n.toNat).2.1
+                (heapBase m1 o n.toNat).2.2.1 blk m m1 _ (heapBase m1 o n.toNat).2.2.2 os ⟨hblk, hdom⟩ hfr rfl)))
           next hfr =>
             have hf : (AllocDomain.libcHeap == AllocDomain.libcHeap) = false := by
               simpa [Mem.freeInDomain, hblk, hdom] using hfr
@@ -546,15 +562,18 @@ theorem readBytes_len_lt {m : Mem} {b : BlockId} {o : Int64} {sub : SubObj} {n :
 /-- A successful `writeBytes` writes fewer than `2^63` bytes. -/
 theorem writeBytes_len_lt {m m' : Mem} {b : BlockId} {o : Int64} {sub : SubObj} {bs : List MemByte}
     (h : m.writeBytes b o sub bs = some m') : bs.length < 2 ^ 63 := by
-  unfold Mem.writeBytes at h
-  split at h
-  · cases h
-  · rename_i blk _
+  cases m with
+  | mk blockArr hiAddr hiAddrInv stackDepth maxStackDepth strPoolMap =>
+    unfold Mem.writeBytes at h
+    dsimp only at h
     split at h
-    · rename_i hin
-      simp only [Bool.and_eq_true, Mem.inSubBounds, decide_eq_true_eq] at hin
-      have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
     · cases h
+    · rename_i blk _
+      split at h
+      · rename_i hin
+        simp only [Bool.and_eq_true, Mem.inSubBounds, decide_eq_true_eq] at hin
+        have := blk.sizeLt; simp only [ptrDiffLimit] at this; omega
+      · cases h
 
 private theorem liveOrNull_iff {m : Mem} {v : Val} : liveOrNull m v = true ↔ isLiveOrNull m v := by
   cases v with

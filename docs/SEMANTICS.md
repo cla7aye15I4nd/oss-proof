@@ -30,9 +30,11 @@ file is the map around it.
 
 | Path | Trusted | Content |
 |---|---|---|
-| `lean/Semantics/{Value,Mem,Ext,Eval,Step}.lean` | Yes | Values, O(1) `Array`-backed memory, `TreeMap` locals/program, expression evaluation, and `step`. 1,952 kernel LOC counted by `lake test` (`Core` + `Semantics` + `Spec`), cap 2,000 |
-| `lean/Libc/`, `lean/Libc.lean` | Yes | `Libc.call`: 416 C11/POSIX/glibc externals (`Alloc`, `AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`, `Builtins`) |
-| `lean/Spec/ContractSafety.lean` | Yes | The statement that is proved |
+| `lean/Semantics/{Value,Mem,Ext,Eval,Step}.lean` | Yes (Kernel TCB) | Values, O(1) FBIP `Array`-backed memory with pairwise-disjoint non-zero `baseAddr` + `roRanges`, `TreeMap` locals/program, scoped `goto`, expression evaluation, and `step`. ≤ 2,000 kernel LOC enforced by `lake test` (`Core` + `Semantics` + `Spec`) |
+| `lean/Libc/`, `lean/Libc.lean` | Yes (Libc TCB) | `Libc.call`: 416 C11/POSIX/glibc externals (`Alloc`, `AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`, `Builtins`), audited in `[check-tcb]` |
+| `tools/src/c2lean/` | Yes (Compiler TCB) | Mechanical Clang AST → `Core.IR` compiler (`oss-proof c2lean`) emitting `core_tu` `.lean` modules under `Projects/<P>/Code/`, audited in `[check-tcb]` |
+| `lean/CoreLoader/` | No (kernel-checked) | Compile-time `core_tu` builder inserting concrete kernel-typechecked `Core.TranslationUnit` constants into `.olean` + exact inverse `exprToTU` extractor, ensuring proofs and `diff-curl` execution consume the identical `.olean` IR |
+| `lean/Spec/ContractSafety.lean` | Yes (Kernel TCB) | The statement that is proved |
 | `lean/Tests/Run.lean`, `lean/Tests/IoOracle.lean` | No | Test drivers iterating `Semantics.step` + `Libc.call` (fixed `refOracle` for corpus tests; real Linux syscall `Oracle` bridge over IPC for `curl` CLI tests; zero semantic rules) |
 | `lean/Logic/Soundness/{StepRel,LibcRel}.lean` | No | The same rules as inductive relations, for proofs |
 | `tools/src/{diff,diff_curl,os_bridge,watchdog}.rs` | No | Differential harness (`oss-proof diff`), native `curl` suite driver (`oss-proof diff-curl`), Linux syscall `Oracle` proxy, and process-tree memory watchdog |
@@ -71,20 +73,20 @@ undefined behaviour is reported.
 
 | Command | Runs |
 |---|---|
-| `lake test` | Rust unit tests (`-D warnings`), the import-barrier audit, 64 litmus cases, 4 translation fixtures, the 67 programs of `tests/sem-diff/` (exit status + `stdout` + UB; any disagreement fails), and the kernel-size and axiom audit of each project |
-| `lake test -- diff` | The extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; exit status + `stdout` + UB) and the translation of the projects in `projects/*/project.cfg` |
-| `oss-proof diff-curl` (`lake test -- diff-curl`) | Upstream `curl/tests/runtests.pl` executed directly on `Semantics.step` + `Libc.call` via `Tests.IoOracle` + `os_bridge.rs` (also run as a 16-shard matrix in CI) |
+| `lake test` | Rust unit tests (`-D warnings`), the import-barrier audit, 69 litmus cases, 4 `.olean` translation fixtures + JSON==`.olean` round-trip check, the 73 programs of `tests/sem-diff/` (exit status + `stdout` + UB; any disagreement fails), and the 3-tier TCB (Kernel ≤ 2,000 LOC, Compiler, Libc) and axiom audit of each project |
+| `lake test -- diff` | The extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; exit status + `stdout` + UB) and the translation of the projects in `projects/*/project.cfg` directly into `Projects/<P>/Code/` |
+| `oss-proof diff-curl` (`lake test -- diff-curl`) | Upstream `curl/tests/runtests.pl` executed directly on `Semantics.step` + `Libc.call` over the compiled `Curl.Code.All` `.olean`s via `Tests.IoOracle` + `os_bridge.rs` (also run as a 16-shard matrix in CI) |
 
 Results on 2026-12-09:
 
 | Suite | Result |
 |---|---|
-| Litmus | 64/64 |
-| `tests/sem-diff/` | 67/67 (exit status + `stdout` + UB) |
-| Extended corpus, 1,599 runnable programs | 1,389 agree with Clang (1,260 value+`stdout`, 103 UB, 25 stricter, 1 N3322); 0 value/`stdout` mismatches; 0 missed UB; 203 extra UB; 7 out of fuel (Lean eval: 1.16 s) |
-| `curl` Profile 0 & `curl-full` | 236/236 translation units translated and executed live via `oss-proof diff-curl` against upstream `runtests.pl` |
+| Litmus | 69/69 |
+| `tests/sem-diff/` | 73/73 (exit status + `stdout` + UB) |
+| Extended corpus, 1,606 runnable programs | 1,398 agree with Clang (1,265 value+`stdout`, 105 UB, 27 stricter, 1 N3322); 0 value/`stdout` mismatches; 0 missed UB; 201 extra UB; 7 out of fuel (Lean eval: 3.49 s) |
+| `curl` Profile 0 & `curl-full` (`Curl.Code.All`) | 237/237 translation units compiled into kernel-checked `.olean`s under `Projects/Curl/Code/` and executed live via `oss-proof diff-curl --module Curl.Code.All` against upstream `runtests.pl` |
 
-Of the 1,939 corpus files, 340 are not run: 134 use a C extension `c2lean` rejects, 80 do not
+Of the 1,946 corpus files, 340 are not run: 134 use a C extension `c2lean` rejects, 80 do not
 compile, 45 give different results at `-O0` and `-O2`, 39 fail translation, 34 have no `main`,
 6 are excluded by name, 2 time out.
 
@@ -103,7 +105,7 @@ filesystem/fd/directory/stat operations, single-threaded `pthread_*`, `iconv`, `
 updates and ~1.16 s evaluation over all 1,599 corpus programs (and ~10 s on heavy 11 KB URL / 150-dir
 FTP `curl` tests).
 
-Remaining extra UB reports on the extended corpus (203 total across 1,599 tests) are a mix of
+Remaining extra UB reports on the extended corpus (201 total across 1,606 tests) are a mix of
 unmodelled C/GNU externals (G8, e.g. `alloca`, `strtok`, `sin`, `__builtin_strcpy`), intentional
 non-`void` fall-through rejection (FN-4), and remaining untriaged G9 strictness cases. None of them
 compromises soundness (0 missed UB, 0 value/`stdout` mismatches).

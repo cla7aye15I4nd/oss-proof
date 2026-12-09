@@ -63,7 +63,9 @@ private def writeStatBuf (o : Oracle) (bufVal : Val) (m : Mem) (os : OSState)
     else if o.fail then errI32 m os (oracleErrno o defErr)
     else
       let raw := o.bytes.take linuxSizeofStat
-      let padded := raw ++ List.replicate (linuxSizeofStat - raw.length) 0
+      let padded0 := raw ++ List.replicate (linuxSizeofStat - raw.length) 0
+      -- Clear sign bit of `st_size` (Linux x86-64 `struct stat` offset 48..55) so `st_size ≥ 0`.
+      let padded := padded0.set 55 (padded0.getD 55 0 &&& 0x7f)
       match m.writeBytes b off sub (padded.map MemByte.byte) with
       | some m' => .ok (.int .i32 0) m' os
       | none => .ub
@@ -184,10 +186,12 @@ def lseek (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :
       else if o.fail then errI64 m os (oracleErrno o errnoESPIPE)
       else if w == (0 : Int) && decide (offset.toInt < 0) then errI64 m os errnoEINVAL
       else
-        let res : Int :=
+        let maxOff : Int := 2 ^ 62
+        let res0 : Int :=
           if o.num > 0 then o.num
           else if w == (0 : Int) then offset.toInt
           else max (0 : Int) o.num
+        let res : Int := max 0 (min res0 maxOff)
         .ok (.int .i64 (BitVec.ofInt 64 res)) m os
   | _ => .ub
 

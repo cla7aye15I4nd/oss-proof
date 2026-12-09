@@ -311,6 +311,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                             addr_taken: HashSet::new(),
                             locals: Vec::new(),
                             tmp_idx: 0,
+                            switch_idx: 0,
+                            switch_label_maps: Vec::new(),
                             opaque_vals: Vec::new(),
                             temp_scopes: Vec::new(),
                         };
@@ -393,6 +395,8 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     addr_taken: HashSet::new(),
                     locals: Vec::new(),
                     tmp_idx: 0,
+                    switch_idx: 0,
+                    switch_label_maps: Vec::new(),
                     opaque_vals: Vec::new(),
                     temp_scopes: Vec::new(),
                 };
@@ -441,10 +445,13 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                         };
                         if is_at {
                             spill_stmts.push(Stmt::Store(
-                                Expr::AddrOfLocal(orig_name, decl_ty.clone()),
+                                Expr::AddrOfLocal(orig_name.clone(), decl_ty.clone()),
                                 decl_ty.unqual().clone(),
                                 init_val,
                             ));
+                            if ctx.ty_needs_seal(&decl_ty) {
+                                spill_stmts.push(Stmt::SealLocal(orig_name));
+                            }
                         } else {
                             spill_stmts.push(Stmt::SetLocal(orig_name, init_val));
                         }
@@ -458,10 +465,13 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                             is_address_taken: true,
                         });
                         spill_stmts.push(Stmt::Store(
-                            Expr::AddrOfLocal(orig_name, pty.clone()),
+                            Expr::AddrOfLocal(orig_name.clone(), pty.clone()),
                             pty.unqual().clone(),
                             Expr::Var(reg_name, pty.clone()),
                         ));
+                        if ctx.ty_needs_seal(pty) {
+                            spill_stmts.push(Stmt::SealLocal(orig_name));
+                        }
                     }
                 }
                 if !extra_locals.is_empty() {

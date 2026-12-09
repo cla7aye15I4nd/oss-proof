@@ -148,6 +148,11 @@ def isConst : CTy → Bool
   | .const_ _ => true
   | _ => false
 
+def hasConst : CTy → Bool
+  | .const_ _ => true
+  | .array t _ => t.hasConst
+  | _ => false
+
 def isVoid (t : CTy) : Bool :=
   match t.unqual with
   | .void => true

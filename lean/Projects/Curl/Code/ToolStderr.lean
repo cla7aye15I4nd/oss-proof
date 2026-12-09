@@ -1,105 +1,14 @@
 import Core
+import CoreLoader
 
 /-!
 # Auto-translated Core-IR unit: `tool_stderr.c` (`Curl.Code.ToolStderr`)
 Generated mechanically by `oss-proof c2lean --core`.
-Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
 -/
 
 namespace Curl.Code.ToolStderr
 
-open Core
-
-def tu : Core.TranslationUnit where
-  tuId := "tool_stderr.c"
-  cFile := "tool_stderr.c"
-  includes := ["\"tool_setup.h\"", "\"tool_stderr.h\"", "\"tool_msgs.h\""]
-  tags := [
-    { tag := "_IO_FILE", isUnion := false, size := 216, align := 8, fields := [{ name := "_flags", offset := 0, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := none }, { name := "_IO_read_ptr", offset := 8, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_read_end", offset := 16, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_read_base", offset := 24, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_write_base", offset := 32, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_write_ptr", offset := 40, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_write_end", offset := 48, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_buf_base", offset := 56, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_buf_end", offset := 64, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_save_base", offset := 72, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_backup_base", offset := 80, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_IO_save_end", offset := 88, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)), bitOffset? := none }, { name := "_markers", offset := 96, ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_marker")), bitOffset? := none }, { name := "_chain", offset := 104, ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), bitOffset? := none }, { name := "_fileno", offset := 112, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := none }, { name := "_flags2", offset := 116, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := some (0, 24) }, { name := "_short_backupbuf", offset := 119, ty := (Core.CTy.array (Core.CTy.int Core.IntKind.i8) 1), bitOffset? := none }, { name := "_old_offset", offset := 120, ty := (Core.CTy.int Core.IntKind.i64), bitOffset? := none }, { name := "_cur_column", offset := 128, ty := (Core.CTy.int Core.IntKind.u16), bitOffset? := none }, { name := "_vtable_offset", offset := 130, ty := (Core.CTy.int Core.IntKind.i8), bitOffset? := none }, { name := "_shortbuf", offset := 131, ty := (Core.CTy.array (Core.CTy.int Core.IntKind.i8) 1), bitOffset? := none }, { name := "_lock", offset := 136, ty := (Core.CTy.ptr Core.CTy.void), bitOffset? := none }, { name := "_offset", offset := 144, ty := (Core.CTy.int Core.IntKind.i64), bitOffset? := none }, { name := "_codecvt", offset := 152, ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_codecvt")), bitOffset? := none }, { name := "_wide_data", offset := 160, ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_wide_data")), bitOffset? := none }, { name := "_freeres_list", offset := 168, ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), bitOffset? := none }, { name := "_freeres_buf", offset := 176, ty := (Core.CTy.ptr Core.CTy.void), bitOffset? := none }, { name := "_prevchain", offset := 184, ty := (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))), bitOffset? := none }, { name := "_mode", offset := 192, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := none }, { name := "_unused3", offset := 196, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := none }, { name := "_total_written", offset := 200, ty := (Core.CTy.int Core.IntKind.u64), bitOffset? := none }, { name := "_unused2", offset := 208, ty := (Core.CTy.array (Core.CTy.int Core.IntKind.i8) 8), bitOffset? := none }] }
-  ]
-  globals := [
-    { sym := ⟨none, "tool_stderr"⟩, ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isConst := false }
-  ]
-  extProtos := [
-    { sym := ⟨none, "fclose"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))], variadic := false },
-    { sym := ⟨none, "fopen"⟩, retTy := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := false },
-    { sym := ⟨none, "freopen"⟩, retTy := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))], variadic := false },
-    { sym := ⟨none, "strcmp"⟩, retTy := (Core.CTy.int Core.IntKind.i32), params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := false },
-    { sym := ⟨none, "warnf"⟩, retTy := Core.CTy.void, params := [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))], variadic := true }
-  ]
-  constAsserts := []
-  fns := [
-    {
-      sym := ⟨none, "tool_init_stderr"⟩
-      retTy := Core.CTy.void
-      params := []
-      variadic := false
-      locals := [{ name := "__t0", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.load "__t0" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
-          (Core.Stmt.seq
-            (Core.Stmt.setLocal "__t1" (Core.Expr.var "__t0" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-            (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t1" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
-    },
-    {
-      sym := ⟨none, "tool_set_stderr_file"⟩
-      retTy := Core.CTy.void
-      params := [("filename", (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))))]
-      variadic := false
-      locals := [{ name := "fp", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t4", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t5", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t6", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t7", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t8", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t9", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }, { name := "__t10", ty := (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))) (Core.CTy.int Core.IntKind.i32))
-            (Core.Stmt.returnStmt none)
-            Core.Stmt.skip)
-          (Core.Stmt.seq
-            (Core.Stmt.seq
-              (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨none, "strcmp"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(45 : UInt8)])])
-              (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
-                (Core.Stmt.seq
-                  (Core.Stmt.seq
-                    (Core.Stmt.load "__t1" (Core.Expr.addrOfGlobal ⟨none, "stdout"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
-                    (Core.Stmt.seq
-                      (Core.Stmt.setLocal "__t2" (Core.Expr.var "__t1" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-                      (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t2" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
-                  (Core.Stmt.returnStmt none))
-                Core.Stmt.skip))
-            (Core.Stmt.seq
-              (Core.Stmt.seq
-                (Core.Stmt.call (some "__t3") (Core.Expr.addrOfFn ⟨none, "fopen"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(119 : UInt8)])])
-                (Core.Stmt.seq
-                  (Core.Stmt.setLocal "fp" (Core.Expr.var "__t3" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-                  (Core.Stmt.setLocal "__t4" (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))))
-              (Core.Stmt.seq
-                (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.int Core.IntKind.i32))
-                  (Core.Stmt.seq
-                    (Core.Stmt.call none (Core.Expr.addrOfFn ⟨none, "warnf"⟩ Core.CTy.void [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))] true) [(Core.Expr.strLit [(87 : UInt8), (97 : UInt8), (114 : UInt8), (110 : UInt8), (105 : UInt8), (110 : UInt8), (103 : UInt8), (58 : UInt8), (32 : UInt8), (70 : UInt8), (97 : UInt8), (105 : UInt8), (108 : UInt8), (101 : UInt8), (100 : UInt8), (32 : UInt8), (116 : UInt8), (111 : UInt8), (32 : UInt8), (111 : UInt8), (112 : UInt8), (101 : UInt8), (110 : UInt8), (32 : UInt8), (37 : UInt8), (115 : UInt8)]), (Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))))])
-                    (Core.Stmt.returnStmt none))
-                  Core.Stmt.skip)
-                (Core.Stmt.seq
-                  (Core.Stmt.call (some "__t5") (Core.Expr.addrOfFn ⟨none, "fclose"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))] false) [(Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))])
-                  (Core.Stmt.seq
-                    (Core.Stmt.seq
-                      (Core.Stmt.load "__t6" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
-                      (Core.Stmt.seq
-                        (Core.Stmt.call (some "__t7") (Core.Expr.addrOfFn ⟨none, "freopen"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) [(Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))] false) [(Core.Expr.var "filename" (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))), (Core.Expr.strLit [(119 : UInt8)]), (Core.Expr.var "__t6" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))])
-                        (Core.Stmt.seq
-                          (Core.Stmt.setLocal "fp" (Core.Expr.var "__t7" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-                          (Core.Stmt.setLocal "__t8" (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))))))
-                    (Core.Stmt.seq
-                      (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.var "fp" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.int Core.IntKind.i32))
-                        (Core.Stmt.seq
-                          (Core.Stmt.whileLoop (Core.Expr.intLit Core.IntKind.i32 (1 : Int))
-                            (Core.Stmt.ifElse (Core.Expr.unary Core.UnOp.logNot (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
-                              Core.Stmt.breakStmt
-                              Core.Stmt.skip))
-                          (Core.Stmt.returnStmt none))
-                        Core.Stmt.skip)
-                      (Core.Stmt.seq
-                        (Core.Stmt.load "__t9" (Core.Expr.addrOfGlobal ⟨none, "stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))
-                        (Core.Stmt.seq
-                          (Core.Stmt.setLocal "__t10" (Core.Expr.var "__t9" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))))
-                          (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨none, "tool_stderr"⟩ (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE"))) (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")) (Core.Expr.var "__t10" (Core.CTy.ptr (Core.CTy.structTy "_IO_FILE")))))))))))))
-    }
-  ]
+core_tu tu r###"{"tuId":"tool_stderr.c","cFile":"tool_stderr.c","includes":["\"tool_setup.h\"","\"tool_stderr.h\"","\"tool_msgs.h\""],"tags":[{"tag":"_IO_FILE","isUnion":false,"size":216,"align":8,"fields":[["_flags",0,["int","i32"],null],["_IO_read_ptr",8,["ptr",["int","i8"]],null],["_IO_read_end",16,["ptr",["int","i8"]],null],["_IO_read_base",24,["ptr",["int","i8"]],null],["_IO_write_base",32,["ptr",["int","i8"]],null],["_IO_write_ptr",40,["ptr",["int","i8"]],null],["_IO_write_end",48,["ptr",["int","i8"]],null],["_IO_buf_base",56,["ptr",["int","i8"]],null],["_IO_buf_end",64,["ptr",["int","i8"]],null],["_IO_save_base",72,["ptr",["int","i8"]],null],["_IO_backup_base",80,["ptr",["int","i8"]],null],["_IO_save_end",88,["ptr",["int","i8"]],null],["_markers",96,["ptr",["struct","_IO_marker"]],null],["_chain",104,["ptr",["struct","_IO_FILE"]],null],["_fileno",112,["int","i32"],null],["_flags2",116,["int","i32"],[0,24]],["_short_backupbuf",119,["array",["int","i8"],1],null],["_old_offset",120,["int","i64"],null],["_cur_column",128,["int","u16"],null],["_vtable_offset",130,["int","i8"],null],["_shortbuf",131,["array",["int","i8"],1],null],["_lock",136,["ptr",["void"]],null],["_offset",144,["int","i64"],null],["_codecvt",152,["ptr",["struct","_IO_codecvt"]],null],["_wide_data",160,["ptr",["struct","_IO_wide_data"]],null],["_freeres_list",168,["ptr",["struct","_IO_FILE"]],null],["_freeres_buf",176,["ptr",["void"]],null],["_prevchain",184,["ptr",["ptr",["struct","_IO_FILE"]]],null],["_mode",192,["int","i32"],null],["_unused3",196,["int","i32"],null],["_total_written",200,["int","u64"],null],["_unused2",208,["array",["int","i8"],8],null]]}],"globals":[[[null,"tool_stderr"],["ptr",["struct","_IO_FILE"]],false,null]],"extProtos":[[[null,"fclose"],["int","i32"],[["ptr",["struct","_IO_FILE"]]],false],[[null,"fopen"],["ptr",["struct","_IO_FILE"]],[["ptr",["const",["int","i8"]]],["ptr",["const",["int","i8"]]]],false],[[null,"freopen"],["ptr",["struct","_IO_FILE"]],[["ptr",["const",["int","i8"]]],["ptr",["const",["int","i8"]]],["ptr",["struct","_IO_FILE"]]],false],[[null,"strcmp"],["int","i32"],[["ptr",["const",["int","i8"]]],["ptr",["const",["int","i8"]]]],false],[[null,"warnf"],["void"],[["ptr",["const",["int","i8"]]]],true]],"constAsserts":[],"fns":[{"sym":[null,"tool_init_stderr"],"retTy":["void"],"params":[],"variadic":false,"locals":[["__t0",["ptr",["struct","_IO_FILE"]],false],["__t1",["ptr",["struct","_IO_FILE"]],false]],"body":["seq",["load","__t0",["addrOfGlobal",[null,"stderr"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]]],["seq",["setLocal","__t1",["var","__t0",["ptr",["struct","_IO_FILE"]]]],["store",["addrOfGlobal",[null,"tool_stderr"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]],["var","__t1",["ptr",["struct","_IO_FILE"]]]]]]},{"sym":[null,"tool_set_stderr_file"],"retTy":["void"],"params":[["filename",["ptr",["const",["int","i8"]]]]],"variadic":false,"locals":[["fp",["ptr",["struct","_IO_FILE"]],false],["__t0",["int","i32"],false],["__t1",["ptr",["struct","_IO_FILE"]],false],["__t2",["ptr",["struct","_IO_FILE"]],false],["__t3",["ptr",["struct","_IO_FILE"]],false],["__t4",["ptr",["struct","_IO_FILE"]],false],["__t5",["int","i32"],false],["__t6",["ptr",["struct","_IO_FILE"]],false],["__t7",["ptr",["struct","_IO_FILE"]],false],["__t8",["ptr",["struct","_IO_FILE"]],false],["__t9",["ptr",["struct","_IO_FILE"]],false],["__t10",["ptr",["struct","_IO_FILE"]],false]],"body":["seq",["ifElse",["unary","logNot",["var","filename",["ptr",["const",["int","i8"]]]],["int","i32"]],["return",null],["skip"]],["seq",["seq",["call","__t0",["addrOfFn",[null,"strcmp"],["int","i32"],[["ptr",["const",["int","i8"]]],["ptr",["const",["int","i8"]]]],false],[["var","filename",["ptr",["const",["int","i8"]]]],["strLit",[45]]]],["ifElse",["unary","logNot",["var","__t0",["int","i32"]],["int","i32"]],["seq",["seq",["load","__t1",["addrOfGlobal",[null,"stdout"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]]],["seq",["setLocal","__t2",["var","__t1",["ptr",["struct","_IO_FILE"]]]],["store",["addrOfGlobal",[null,"tool_stderr"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]],["var","__t2",["ptr",["struct","_IO_FILE"]]]]]],["return",null]],["skip"]]],["seq",["seq",["call","__t3",["addrOfFn",[null,"fopen"],["ptr",["struct","_IO_FILE"]],[["ptr",["const",["int","i8"]]],["ptr",["const",["int","i8"]]]],false],[["var","filename",["ptr",["const",["int","i8"]]]],["strLit",[119]]]],["seq",["setLocal","fp",["var","__t3",["ptr",["struct","_IO_FILE"]]]],["setLocal","__t4",["var","fp",["ptr",["struct","_IO_FILE"]]]]]],["seq",["ifElse",["unary","logNot",["var","fp",["ptr",["struct","_IO_FILE"]]],["int","i32"]],["seq",["call",null,["addrOfFn",[null,"warnf"],["void"],[["ptr",["const",["int","i8"]]]],true],[["strLit",[87,97,114,110,105,110,103,58,32,70,97,105,108,101,100,32,116,111,32,111,112,101,110,32,37,115]],["var","filename",["ptr",["const",["int","i8"]]]]]],["return",null]],["skip"]],["seq",["call","__t5",["addrOfFn",[null,"fclose"],["int","i32"],[["ptr",["struct","_IO_FILE"]]],false],[["var","fp",["ptr",["struct","_IO_FILE"]]]]],["seq",["seq",["load","__t6",["addrOfGlobal",[null,"stderr"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]]],["seq",["call","__t7",["addrOfFn",[null,"freopen"],["ptr",["struct","_IO_FILE"]],[["ptr",["const",["int","i8"]]],["ptr",["const",["int","i8"]]],["ptr",["struct","_IO_FILE"]]],false],[["var","filename",["ptr",["const",["int","i8"]]]],["strLit",[119]],["var","__t6",["ptr",["struct","_IO_FILE"]]]]],["seq",["setLocal","fp",["var","__t7",["ptr",["struct","_IO_FILE"]]]],["setLocal","__t8",["var","fp",["ptr",["struct","_IO_FILE"]]]]]]],["seq",["ifElse",["unary","logNot",["var","fp",["ptr",["struct","_IO_FILE"]]],["int","i32"]],["seq",["whileLoop",["intLit","i32","1"],["ifElse",["unary","logNot",["intLit","i32","0"],["int","i32"]],["break"],["skip"]]],["return",null]],["skip"]],["seq",["load","__t9",["addrOfGlobal",[null,"stderr"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]]],["seq",["setLocal","__t10",["var","__t9",["ptr",["struct","_IO_FILE"]]]],["store",["addrOfGlobal",[null,"tool_stderr"],["ptr",["struct","_IO_FILE"]]],["ptr",["struct","_IO_FILE"]],["var","__t10",["ptr",["struct","_IO_FILE"]]]]]]]]]]]]]}]}"###
 
 end Curl.Code.ToolStderr

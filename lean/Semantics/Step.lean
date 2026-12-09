@@ -37,7 +37,7 @@ inductive ContItem where
   | loop (cond : Expr) (body : Stmt)
   | switchBreak
   | exitScope (blks : List BlockId) (scopeNames : List String)
-      (prevLocals : LocalEnv) (prevAddr : LocalAddrEnv) (prevTys : LocalTyEnv)
+      (prevLocals : LocalEnv) (prevAddr : LocalAddrEnv) (prevTys : LocalTyEnv) (body : Stmt)
   deriving Inhabited
 
 structure Frame where
@@ -71,29 +71,26 @@ namespace Eval
 def evalCastMem (m : Mem) (target : CTy) (v : Val) : Option Val :=
   match target.unqual, v with
   | .int k, .ptr b o _ =>
-    if k.bits == 64 then do let blk ← m.blocks b; return ofIntCast k ((blk.baseAddr.toNat : Int) + o.toInt)
+    if k.bits == 64 then do let blk ← m.blocks b; return ofIntCast k ((blk.baseAddr : Int) + o.toInt)
     else none
   | _, _ => evalCast target v
 
 def isFlexField (tags : TypeEnv) (tag fld : String) (fl : FieldLayout) (offNat subHi : Nat) : Bool :=
-  match fl.ty.unqual with
-  | .array _ 0 => true
-  | _ =>
-    match lookupRecord? tags tag with
-    | some r =>
-      if r.isUnion then
-        match fl.ty.unqual with | .array _ 1 => true | _ => false
-      else
-        r.fields.getLast?.map (·.name) == some fld &&
-        (offNat + r.size < subHi ||
-         match fl.ty.unqual with
-         | .array _ 1 => true
-         | .unionTy utag =>
-           match lookupRecord? tags utag with
-           | some ur => ur.fields.any (fun uf => match uf.ty.unqual with | .array _ 0 | .array _ 1 => true | _ => false)
-           | none => false
-         | _ => false)
-    | none => false
+  match lookupRecord? tags tag with
+  | some r =>
+    if r.isUnion then
+      match fl.ty.unqual with | .array _ 0 | .array _ 1 => true | _ => false
+    else
+      r.fields.getLast?.map (·.name) == some fld &&
+      match fl.ty.unqual with
+      | .array _ 0 | .array _ 1 => true
+      | .unionTy utag =>
+        match lookupRecord? tags utag with
+        | some ur => ur.fields.any (fun uf => match uf.ty.unqual with | .array _ 0 | .array _ 1 => true | _ => false)
+        | none => false
+      | .structTy _ => offNat + r.size < subHi
+      | _ => false
+  | none => false
 
 def evalPtrAdd (tags : TypeEnv) (m : Mem) (p : Val) (elemTy : CTy) (idx : Int) :
     Option Val :=
@@ -166,7 +163,7 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
     let fl ← fieldLayout? prog.tags tag fld
     guard fl.bitOffset?.isNone
     let fsz := sizeofTy prog.tags fl.ty
-    guard (0 ≤ off.toInt)
+    guard (0 ≤ off.toInt && off.toInt.toNat < sub.hi)
     let newLo := off.toInt.toNat + fl.offset
     if isFlexField prog.tags tag fld fl off.toInt.toNat sub.hi then
       if hle : newLo ≤ sub.hi then
@@ -174,18 +171,14 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
         return .ptr b (Int64.ofInt newLo) ⟨newLo, sub.hi, hle⟩
       else none
     else
-      let unionSz : Nat :=
-        match lookupRecord? prog.tags tag with
-        | some r => if r.isUnion && fsz ≤ r.size && newLo + r.size ≤ sub.hi then r.size else fsz
-        | none => fsz
-      let newHi := newLo + unionSz
+      let newHi := newLo + fsz
       guard (sub.lo ≤ newLo && newHi ≤ sub.hi && sub.hi ≤ blk.size)
-      return .ptr b (Int64.ofInt newLo) ⟨newLo, newHi, Nat.le_add_right newLo unionSz⟩
+      return .ptr b (Int64.ofInt newLo) ⟨newLo, newHi, Nat.le_add_right newLo fsz⟩
   | .cast target (.cast (.int k) inner) => do
     let v ← evalExpr prog locals addrLocals globals m inner
     match target.unqual, k.bits == 64, v with
     | .ptr _, true, .null => some .null
-    | .ptr _, true, .ptr b o s => some (.ptr b o s)
+    | .ptr _, true, .ptr b o s => do let _ ← m.blocks b; some (.ptr b o s)
     | _, _, _ => evalCastMem m (.int k) v >>= evalCastMem m target
   | .cast target arg => do
     let v ← evalExpr prog locals addrLocals globals m arg
@@ -241,7 +234,7 @@ def unwindBreak : List ContItem → LocalEnv → LocalAddrEnv → LocalTyEnv →
   | [], _, _, _ => none
   | .loop _ _ :: rest, loc, addr, tys | .switchBreak :: rest, loc, addr, tys => some (rest, [], loc, addr, tys)
   | .stmt _ :: rest, loc, addr, tys => unwindBreak rest loc addr tys
-  | .exitScope blks names prevLoc prevAddr prevTys :: rest, loc, _, _ =>
+  | .exitScope blks names prevLoc prevAddr prevTys _ :: rest, loc, _, _ =>
     (unwindBreak rest (restoreScopeLocals names prevLoc loc) prevAddr prevTys).map
       fun (r, bs, loc', addr', tys') => (r, blks ++ bs, loc', addr', tys')
 
@@ -250,7 +243,7 @@ def unwindContinue : List ContItem → LocalEnv → LocalAddrEnv → LocalTyEnv 
   | [], _, _, _ => none
   | .loop c b :: rest, loc, addr, tys => some (c, b, rest, [], loc, addr, tys)
   | .stmt _ :: rest, loc, addr, tys | .switchBreak :: rest, loc, addr, tys => unwindContinue rest loc addr tys
-  | .exitScope blks names prevLoc prevAddr prevTys :: rest, loc, _, _ =>
+  | .exitScope blks names prevLoc prevAddr prevTys _ :: rest, loc, _, _ =>
     (unwindContinue rest (restoreScopeLocals names prevLoc loc) prevAddr prevTys).map
       fun (c, b, r, bs, loc', addr', tys') => (c, b, r, blks ++ bs, loc', addr', tys')
 
@@ -264,26 +257,6 @@ def selectSwitchCase (v : Int) (cases : Stmt) : Stmt :=
     | .switchCase none b next => go (some (.seq b (flattenSwitch next))) next
     | _ => defStmt?.getD .skip
   go none cases
-
-def unwindAllScopes : List ContItem → LocalEnv → LocalAddrEnv → LocalTyEnv →
-    List BlockId × LocalEnv × LocalAddrEnv × LocalTyEnv
-  | [], loc, addr, tys => ([], loc, addr, tys)
-  | .exitScope blks names prevLoc prevAddr prevTys :: rest, loc, _, _ =>
-    let (bs, loc', addr', tys') := unwindAllScopes rest (restoreScopeLocals names prevLoc loc) prevAddr prevTys
-    (blks ++ bs, loc', addr', tys')
-  | _ :: rest, loc, addr, tys => unwindAllScopes rest loc addr tys
-
-/-- CompCert Clight-style `findLabel`: locates `lbl` and reconstructs its continuation stack. -/
-def findLabel (lbl : String) (s : Stmt) (k : List ContItem) : Option (Stmt × List ContItem) :=
-  match s with
-  | .labelStmt l b => if l == lbl then some (b, k) else findLabel lbl b k
-  | .seq s1 s2 => findLabel lbl s1 (.stmt s2 :: k) <|> findLabel lbl s2 k
-  | .scope decls b => if decls.isEmpty then findLabel lbl b k else none
-  | .ifElse _ t e => findLabel lbl t k <|> findLabel lbl e k
-  | .whileLoop c b => findLabel lbl b (.loop c b :: k)
-  | .switchStmt _ cs => findLabel lbl cs (.switchBreak :: k)
-  | .switchCase _ b next => findLabel lbl b (.stmt (flattenSwitch next) :: k) <|> findLabel lbl next k
-  | _ => none
 
 /-- ELF `.rodata` string literal initialization invariant for a C program. -/
 def StaticInitOk (prog : Program) (m : Mem) : Prop :=
@@ -362,9 +335,10 @@ def GlobalObjOk (prog : Program) (globals : GlobalAddrEnv) (m : Mem) (g : Global
   ∃ blk, m.blocks b = some blk ∧
     blk.domain = .global ∧
     blk.perm = (if g.isConst then .ro else .rw) ∧
+    blk.roRanges = (if g.isConst then [] else Mem.constFieldRanges prog.tags 0 g.ty) ∧
     blk.size = max 1 (sizeofTy prog.tags g.ty) ∧
     blk.align = max 1 (alignofTy prog.tags g.ty) ∧
-    blk.baseAddr.toNat % blk.align = 0 ∧
+    blk.baseAddr % blk.align = 0 ∧
     if isStdio then
       ∃ v, (v = .null ∨ ∃ pb po ps, v = .ptr pb po ps) ∧
         m.readTyped prog.tags b 0 (Mem.fullSubObj blk) g.ty = some v
@@ -384,7 +358,7 @@ def GlobalInitOk (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : Prop :=
 
 end Eval
 
-/-- Allocate address-taken stack locals for a function entry frame. -/
+/-- Allocate address-taken stack locals at valid aligned disjoint base addresses. -/
 def allocStackLocals (tags : TypeEnv) (m : Mem) (base : Nat → UInt64) (idx : Nat) :
     List LocalDecl → LocalAddrEnv → List BlockId → Option (LocalAddrEnv × List BlockId × Mem)
   | [], env, blks => some (env, blks, m)
@@ -393,19 +367,45 @@ def allocStackLocals (tags : TypeEnv) (m : Mem) (base : Nat → UInt64) (idx : N
     else
       let sz := max 1 (sizeofTy tags d.ty)
       let al := max 1 (alignofTy tags d.ty)
-      let ba := base idx
-      if hsz : sz < ptrDiffLimit then if hal : 0 < al then if hba : ba.toNat % al = 0 then
-        let (bid, m1) := m.alloc sz al .rw .stack ba (fun _ => .undef) hsz hal hba
+      if hsz : sz < ptrDiffLimit then if hal : 0 < al then
+        let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase (base idx) sz al hal
+        let (bid, m1) := m.allocArr sz al .rw .stack ba (Array.replicate sz .undef) Array.size_replicate hsz hal hpos hba hdisj
         allocStackLocals tags m1 base (idx + 1) rest (env.insert d.name (bid, d.ty)) (bid :: blks)
-      else none else none else none
+      else none else none
 
-/-- Stack blocks for `decls` at the oracle's base addresses. A misaligned proposal falls back to
-address 0, so allocation fails only when no choice of addresses can succeed. -/
 def allocStack (tags : TypeEnv) (m : Mem) (o : Oracle) (decls : List LocalDecl) (env : LocalAddrEnv) :
     Option (LocalAddrEnv × List BlockId × Mem) :=
-  match allocStackLocals tags m o.base 0 decls env [] with
-  | some r => some r
-  | none => allocStackLocals tags m (fun _ => 0) 0 decls env []
+  allocStackLocals tags m o.base 0 decls env []
+
+/-- Locate `lbl` inside `s`, entering any intermediate `.scope` blocks (allocating uninit locals). -/
+def findLabel (tags : TypeEnv) (base : Nat → UInt64) (lbl : String) (s : Stmt) (k : List ContItem)
+    (loc : LocalEnv) (addr : LocalAddrEnv) (tys : LocalTyEnv) (sBlks : List BlockId) (m : Mem) :
+    Option (Stmt × List ContItem × LocalEnv × LocalAddrEnv × LocalTyEnv × List BlockId × Mem) :=
+  match s with
+  | .labelStmt l b => if l == lbl then some (b, k, loc, addr, tys, sBlks, m) else findLabel tags base lbl b k loc addr tys sBlks m
+  | .seq s1 s2 => findLabel tags base lbl s1 (.stmt s2 :: k) loc addr tys sBlks m <|> findLabel tags base lbl s2 k loc addr tys sBlks m
+  | .scope decls b =>
+    (allocStackLocals tags m base 0 decls addr []).bind fun (addr', newBlks, m') =>
+      findLabel tags base lbl b (.exitScope newBlks (decls.map (·.name)) loc addr tys b :: k)
+        (Eval.clearScopeLocals (decls.map (·.name)) loc) addr' (Eval.pushLocalTys decls tys) (newBlks ++ sBlks) m'
+  | .ifElse _ t e => findLabel tags base lbl t k loc addr tys sBlks m <|> findLabel tags base lbl e k loc addr tys sBlks m
+  | .whileLoop c b => findLabel tags base lbl b (.loop c b :: k) loc addr tys sBlks m
+  | .switchStmt _ cs => findLabel tags base lbl cs (.switchBreak :: k) loc addr tys sBlks m
+  | .switchCase _ b next => findLabel tags base lbl b (.stmt (Eval.flattenSwitch next) :: k) loc addr tys sBlks m <|> findLabel tags base lbl next k loc addr tys sBlks m
+  | _ => none
+
+/-- Resolve `goto lbl`: preserve any active enclosing `.scope` containing `lbl`; unwind inner scopes first. -/
+def resolveGoto (prog : Program) (base : Nat → UInt64) (lbl : String) (fr : Frame) (m : Mem) :
+    Option (Stmt × List ContItem × LocalEnv × LocalAddrEnv × LocalTyEnv × List BlockId × Mem) :=
+  let rec walk : List ContItem → LocalEnv → LocalAddrEnv → LocalTyEnv → List BlockId → Mem →
+      Option (Stmt × List ContItem × LocalEnv × LocalAddrEnv × LocalTyEnv × List BlockId × Mem)
+    | [], loc, addr, tys, sBlks, curM =>
+      (prog.findFn? fr.fnSym).bind fun fn => findLabel prog.tags base lbl fn.body [] loc addr tys sBlks curM
+    | .exitScope blks names pLoc pAddr pTys body :: rest, loc, addr, tys, sBlks, curM =>
+      findLabel prog.tags base lbl body (.exitScope blks names pLoc pAddr pTys body :: rest) loc addr tys sBlks curM <|>
+      walk rest (Eval.restoreScopeLocals names pLoc loc) pAddr pTys (sBlks.filter (!blks.contains ·)) (curM.freeStack blks)
+    | _ :: rest, loc, addr, tys, sBlks, curM => walk rest loc addr tys sBlks curM
+  walk fr.rest fr.locals fr.addrLocals fr.localTys fr.stackBlks m
 
 /-- Value of `return val?` in a function returning `retTy`, with `ev` evaluating expressions. -/
 def returnVal? (ev : Expr → Option Val) (retTy : CTy) : Option Expr → Option Val
@@ -504,7 +504,7 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
     | .stmt sNext :: items => .running sNext ({ fr with rest := items } :: rest) globals m os
     | .loop c b :: items => .running (.whileLoop c b) ({ fr with rest := items } :: rest) globals m os
     | .switchBreak :: items => .running .skip ({ fr with rest := items } :: rest) globals m os
-    | .exitScope blks names prevLoc prevAddr prevTys :: items =>
+    | .exitScope blks names prevLoc prevAddr prevTys _ :: items =>
       unwound .skip items blks (Eval.restoreScopeLocals names prevLoc fr.locals) prevAddr prevTys
     | [] =>
       let m' := (m.freeStack fr.stackBlks).popFrame
@@ -520,7 +520,7 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
   | .scope decls body =>
     match allocStack prog.tags m o decls fr.addrLocals with
     | some (addr', newBlks, m') =>
-      .running body ({ fr with locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals, localTys := Eval.pushLocalTys decls fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest) globals m' os
+      .running body ({ fr with locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals, localTys := Eval.pushLocalTys decls fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys body :: fr.rest } :: rest) globals m' os
     | none => .ub
   | .setLocal name (.vaArg apExpr ty) =>
     match ev apExpr with
@@ -566,6 +566,13 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
       | some m' => .running .skip (fr :: rest) globals m' os
       | none => .ub
     | _, _ => .ub
+  | .sealLocal name =>
+    match fr.addrLocals[name]? with
+    | some (b, ty) =>
+      match m.sealConst prog.tags b ty with
+      | some m' => .running .skip (fr :: rest) globals m' os
+      | none => .ub
+    | none => .ub
   | .switchStmt cond cases =>
     match (ev cond).bind Eval.valAsInt? with
     | some (_, iv) => .running (Eval.selectSwitchCase iv cases) ({ fr with rest := .switchBreak :: fr.rest } :: rest) globals m os
@@ -590,10 +597,9 @@ def stepStmt (prog : Program) (ext : ExtFn) (o : Oracle) (stmt : Stmt) (fr : Fra
     | none => .ub
   | .labelStmt _ b => .running b (fr :: rest) globals m os
   | .gotoStmt lbl =>
-    match (prog.findFn? fr.fnSym).bind (fun fn => Eval.findLabel lbl fn.body []) with
-    | some (target, k') =>
-      match Eval.unwindAllScopes fr.rest fr.locals fr.addrLocals fr.localTys with
-      | (blks, loc', addr', tys') => unwound target k' blks loc' addr' tys'
+    match resolveGoto prog o.base lbl fr m with
+    | some (target, k', loc', addr', tys', sBlks', m') =>
+      .running target ({ fr with locals := loc', addrLocals := addr', localTys := tys', stackBlks := sBlks', rest := k' } :: rest) globals m' os
     | none => .ub
   | .call dst? callee argExprs =>
     match ev callee, Eval.evalExprList prog fr.locals fr.addrLocals globals m argExprs with
@@ -676,8 +682,7 @@ def ValHasCTy (tags : TypeEnv) (ty : CTy) (v : Val) : Prop :=
 def entryState (prog : Program) (fn : FnDef) (globals : GlobalAddrEnv)
     (m : Mem) (os : OSState) (args : List Val) : Option RunState := do
   let m1 ← m.pushFrame; guard (args.length == fn.params.length)
-  let baseFn (i : Nat) : UInt64 := UInt64.ofNat ((m1.nextBlock + i + 1) * 4096)
-  let (addrLocs, sBlks, m2) ← allocStackLocals prog.tags m1 baseFn 0 fn.locals {} []
+  let (addrLocs, sBlks, m2) ← allocStackLocals prog.tags m1 (fun _ => 0) 0 fn.locals {} []
   let fr : Frame := {
     fnSym := fn.sym, retTy := fn.retTy, localTys := Eval.localTyEnvOfList (fn.params ++ fn.locals.map (fun d => (d.name, d.ty)))
     locals := Eval.localEnvOfList ((fn.params.map (·.1)).zip args), addrLocals := addrLocs, stackBlks := sBlks, retDst? := none, rest := [] }

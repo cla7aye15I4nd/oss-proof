@@ -4,3 +4,5 @@ tools/target/
 __pycache__/
 .DS_Store
 .worktrees/
+lean/Projects/Curl/Code/All/
+lean/Projects/Curl/Code/All.lean

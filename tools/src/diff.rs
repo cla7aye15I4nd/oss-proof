@@ -1188,6 +1188,10 @@ struct ProjectConfig {
     cmake_targets: Vec<String>,
     extra_cflags: Vec<String>,
     setup_hint: String,
+    lean_code_dir: Option<PathBuf>,
+    lean_namespace: Option<String>,
+    lean_aggregator: Option<PathBuf>,
+    lean_existing_units: HashMap<String, String>,
 }
 
 impl ProjectConfig {
@@ -1226,6 +1230,27 @@ impl ProjectConfig {
             .get("setup_hint")
             .cloned()
             .unwrap_or_else(|| "build target project first".to_string());
+        let lean_code_dir = kv
+            .get("lean_code_dir")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let lean_namespace = kv
+            .get("lean_namespace")
+            .filter(|v| !v.is_empty())
+            .cloned();
+        let lean_aggregator = kv
+            .get("lean_aggregator")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let mut lean_existing_units = HashMap::new();
+        if let Some(raw) = kv.get("lean_existing_units") {
+            for entry in raw.split(',') {
+                let e = entry.trim();
+                if let Some((rel_c, mod_name)) = e.split_once(':') {
+                    lean_existing_units.insert(rel_c.trim().to_string(), mod_name.trim().to_string());
+                }
+            }
+        }
         Ok(Self {
             name,
             src_dir,
@@ -1234,6 +1259,10 @@ impl ProjectConfig {
             cmake_targets,
             extra_cflags,
             setup_hint,
+            lean_code_dir,
+            lean_namespace,
+            lean_aggregator,
+            lean_existing_units,
         })
     }
 
@@ -1261,9 +1290,28 @@ fn discover_project_configs(root: &Path) -> Vec<PathBuf> {
 
 struct TuBuildJob {
     cfile: PathBuf,
+    rel_c: String,
     stem: String,
     cflags: Vec<String>,
     out_json: PathBuf,
+}
+
+fn lean_mod_ident(rel_c: &str) -> String {
+    let base = rel_c.strip_suffix(".c").unwrap_or(rel_c).replace('/', "__");
+    let mut cleaned: String = base
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect();
+    if let Some(first) = cleaned.chars().next() {
+        if first.is_ascii_lowercase() {
+            cleaned.replace_range(0..1, &first.to_ascii_uppercase().to_string());
+        } else if !first.is_ascii_uppercase() {
+            cleaned.insert_str(0, "U_");
+        }
+    } else {
+        cleaned.push_str("U_unit");
+    }
+    cleaned
 }
 
 fn collect_cmake_tus(
@@ -1278,6 +1326,9 @@ fn collect_cmake_tus(
     let src_prefix = src_dir
         .canonicalize()
         .unwrap_or_else(|_| src_dir.to_path_buf());
+    let build_prefix = build_dir
+        .canonicalize()
+        .unwrap_or_else(|_| build_dir.to_path_buf());
 
     for rel_target in cmake_targets {
         let tdir = build_dir.join(rel_target);
@@ -1315,18 +1366,22 @@ fn collect_cmake_tus(
             let cfile = PathBuf::from(tok)
                 .canonicalize()
                 .unwrap_or_else(|_| PathBuf::from(tok));
-            if !cfile.starts_with(&src_prefix) || !seen.insert(cfile.clone()) {
+            let rel_path = if let Ok(r) = cfile.strip_prefix(&src_prefix) {
+                r
+            } else if let Ok(r) = cfile.strip_prefix(&build_prefix) {
+                r
+            } else {
+                continue;
+            };
+            if !seen.insert(cfile.clone()) {
                 continue;
             }
-            let rel = cfile
-                .strip_prefix(&src_prefix)
-                .unwrap()
-                .to_string_lossy()
-                .replace('\\', "/");
-            let stem = rel.strip_suffix(".c").unwrap_or(&rel).replace('/', "__");
+            let rel_c = rel_path.to_string_lossy().replace('\\', "/");
+            let stem = rel_c.strip_suffix(".c").unwrap_or(&rel_c).replace('/', "__");
             let out_json = out_dir.join(format!("{stem}.json"));
             jobs.push(TuBuildJob {
                 cfile,
+                rel_c,
                 stem,
                 cflags: cflags.clone(),
                 out_json,
@@ -1425,8 +1480,147 @@ fn translate_project_tus(
     Ok(())
 }
 
-/// Translate every C translation unit of a configured project build with `c2lean --core-json`.
-/// A project is only translated here; nothing runs it yet (see `docs/SEMANTICS.md`).
+fn translate_project_lean_code(
+    root: &Path,
+    cfg: &ProjectConfig,
+    jobs: &[TuBuildJob],
+    oss_proof: &Path,
+    code_dir_rel: &Path,
+) -> Result<(), String> {
+    let code_dir = root.join(code_dir_rel);
+    fs::create_dir_all(&code_dir).map_err(|e| format!("mkdir lean_code_dir failed: {e}"))?;
+    let base_ns = cfg
+        .lean_namespace
+        .as_deref()
+        .unwrap_or("Curl.Code.All");
+    let tool_mtime = mtime_of(oss_proof).unwrap_or(UNIX_EPOCH);
+
+    let mut all_imports: Vec<String> = Vec::new();
+    let mut gen_jobs: Vec<(&TuBuildJob, String, PathBuf)> = Vec::new();
+    let mut expected_files: HashSet<String> = HashSet::new();
+
+    for job in jobs {
+        if let Some(existing_mod) = cfg.lean_existing_units.get(&job.rel_c) {
+            all_imports.push(existing_mod.clone());
+            continue;
+        }
+        let mod_ident = lean_mod_ident(&job.rel_c);
+        let full_ns = format!("{base_ns}.{mod_ident}");
+        let file_name = format!("{mod_ident}.lean");
+        expected_files.insert(file_name.clone());
+        let out_lean = code_dir.join(&file_name);
+        all_imports.push(full_ns.clone());
+        let src_m = mtime_of(&job.cfile).unwrap_or(UNIX_EPOCH);
+        if !is_newer_than(&out_lean, src_m, tool_mtime) {
+            gen_jobs.push((job, full_ns, out_lean));
+        }
+    }
+
+    // Prune stale generated `.lean` files from previous builds.
+    if let Ok(rd) = fs::read_dir(&code_dir) {
+        for ent in rd.flatten() {
+            let fname = ent.file_name().to_string_lossy().into_owned();
+            if fname.ends_with(".lean") && !expected_files.contains(&fname) {
+                let _ = fs::remove_file(ent.path());
+            }
+        }
+    }
+
+    if !gen_jobs.is_empty() {
+        println!(
+            "[diff/project:{}] Translating {}/{} C files directly into {} via c2lean --core...",
+            cfg.name,
+            gen_jobs.len(),
+            jobs.len(),
+            code_dir_rel.display()
+        );
+        let t0 = Instant::now();
+        let next_idx = AtomicU64::new(0);
+        let errs_mu: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+        thread::scope(|s| {
+            for _ in 0..2 {
+                s.spawn(|| loop {
+                    let idx = next_idx.fetch_add(1, Ordering::Relaxed) as usize;
+                    if idx >= gen_jobs.len() {
+                        break;
+                    }
+                    let (job, full_ns, out_lean) = &gen_jobs[idx];
+                    let res = Command::new(oss_proof)
+                        .arg("c2lean")
+                        .arg(&job.cfile)
+                        .args(["--core", "--namespace", full_ns, "--tu", "tu", "--out"])
+                        .arg(out_lean)
+                        .arg("--")
+                        .args(&job.cflags)
+                        .output();
+                    match res {
+                        Ok(o) if o.status.success() => {}
+                        Ok(o) => errs_mu.lock().unwrap().push((
+                            job.cfile.clone(),
+                            String::from_utf8_lossy(&o.stderr).into_owned(),
+                        )),
+                        Err(e) => errs_mu
+                            .lock()
+                            .unwrap()
+                            .push((job.cfile.clone(), format!("{e}"))),
+                    }
+                });
+            }
+        });
+        let errs = errs_mu.into_inner().unwrap();
+        if !errs.is_empty() {
+            for (f, e) in errs.iter().take(5) {
+                eprintln!(
+                    "[diff/project:{}] ERROR translating {}:\n{}",
+                    cfg.name,
+                    f.display(),
+                    &e[..e.len().min(400)]
+                );
+            }
+            return Err(format!("{} Lean Code TU translation(s) failed", errs.len()));
+        }
+        println!(
+            "[diff/project:{}] Generated {} Lean Code TUs in {:.2}s (0 errors).",
+            cfg.name,
+            gen_jobs.len(),
+            t0.elapsed().as_secs_f64()
+        );
+    } else {
+        println!(
+            "[diff/project:{}] All {} Lean Code TUs under {} up-to-date.",
+            cfg.name,
+            jobs.len(),
+            code_dir_rel.display()
+        );
+    }
+
+    if let Some(ref agg_rel) = cfg.lean_aggregator {
+        let agg_path = root.join(agg_rel);
+        all_imports.sort();
+        all_imports.dedup();
+        let mut agg = String::new();
+        for m in &all_imports {
+            agg.push_str(&format!("import {m}\n"));
+        }
+        agg.push_str("\n/-!\n# Auto-generated Whole-Program Code Aggregator\n");
+        agg.push_str(&format!(
+            "Imports all {} kernel-verified `Core.TranslationUnit` modules for `{}`.\n",
+            all_imports.len(),
+            cfg.name
+        ));
+        agg.push_str("Shared identically by both proofs and `cproof run-curl-worker --module`.\n-/\n");
+        let unchanged = fs::read_to_string(&agg_path).map(|old| old == agg).unwrap_or(false);
+        if !unchanged {
+            fs::write(&agg_path, agg)
+                .map_err(|e| format!("failed to write {}: {e}", agg_path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Translate every C translation unit of a configured project build.
+/// When `lean_code_dir` is set, directly emits Lean `core_tu` modules under `Code/`
+/// so execution and proof share the exact same kernel-checked `.olean` modules.
 fn translate_project(
     root: &Path,
     cfg: &ProjectConfig,
@@ -1455,7 +1649,11 @@ fn translate_project(
         &cfg.extra_cflags,
         &out_dir,
     );
-    translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)
+    if let Some(ref code_dir_rel) = cfg.lean_code_dir {
+        translate_project_lean_code(root, cfg, &jobs, oss_proof, code_dir_rel)
+    } else {
+        translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)
+    }
 }
 
 pub fn run_from_args(raw: &[String]) -> ExitCode {

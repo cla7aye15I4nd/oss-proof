@@ -1,9 +1,9 @@
 import Lean
+import CoreLoader
 import Tests.Run
 import Tests.IoOracle
 import Tests.SemDiff
 import Tests.SemanticsLitmus
-import Tool.CoreJson
 
 /-!
 # `cproof` Architecture Barrier, TCB, and Semantics Audit Tool (`Tool.Main`)
@@ -70,8 +70,9 @@ private def checkForbidden (rootMod : Name) (forbidden : List String) : IO (List
 private def runCheckArch (projects : List String) : IO UInt32 := do
   let mut allErrs : List String := []
   IO.println "[check-arch] Auditing opaque abstraction barrier on compiled .olean graphs..."
-  -- 1. Core must never import Semantics, Libc, Tests, Logic, or Spec.
+  -- 1. Core and CoreLoader must never import Semantics, Libc, Tests, Logic, or Spec.
   allErrs := allErrs ++ (← checkForbidden `Core ["Semantics", "Libc", "Tests", "Logic", "Spec"])
+  allErrs := allErrs ++ (← checkForbidden `CoreLoader ["Semantics", "Libc", "Tests", "Logic", "Spec"])
   -- 2. Logic.Interface must never import Semantics, Libc, Tests, Logic.Soundness, or Spec.
   allErrs := allErrs ++ (← checkForbidden `Logic.Interface ["Semantics", "Libc", "Tests", "Logic.Soundness", "Spec"])
   -- 3. Pure C11 Semantics TCB must never import Libc, Tests, Logic, or Spec.
@@ -135,18 +136,61 @@ private def tcbFiles : List String :=
 
 private def maxTcbLines : Nat := 2000
 
+private def compilerTcbFiles : List String :=
+  [ "tools/src/c2lean/mod.rs"
+  , "tools/src/c2lean/clang_ast.rs"
+  , "tools/src/c2lean/ctype.rs"
+  , "tools/src/c2lean/emit_core.rs"
+  , "tools/src/c2lean/emit_json.rs"
+  , "tools/src/c2lean/emit_lean.rs"
+  , "tools/src/c2lean/ir.rs"
+  , "tools/src/c2lean/json.rs"
+  , "tools/src/c2lean/layout.rs"
+  , "tools/src/c2lean/lower_expr.rs"
+  , "tools/src/c2lean/lower_init.rs"
+  , "tools/src/c2lean/lower_stmt.rs"
+  , "tools/src/c2lean/lower_tu.rs"
+  ]
+
+private def libcTcbFiles : List String :=
+  [ "lean/Libc.lean"
+  , "lean/Libc/Alloc.lean"
+  , "lean/Libc/AllocExt.lean"
+  , "lean/Libc/Builtins.lean"
+  , "lean/Libc/Common.lean"
+  , "lean/Libc/Format.lean"
+  , "lean/Libc/MemStr.lean"
+  , "lean/Libc/PosixFd.lean"
+  , "lean/Libc/PosixFs.lean"
+  , "lean/Libc/PosixNet.lean"
+  , "lean/Libc/PosixSys.lean"
+  , "lean/Libc/Stdio.lean"
+  , "lean/Libc/StringExt.lean"
+  ]
+
 private def runCheckTcb (project : String) : IO UInt32 := do
   initSearchPath (← findSysroot)
-  -- 1. Check TCB line budget.
+  -- 1. Check Pure C11/C2y Kernel TCB line budget (≤ 2,000 LOC).
   let mut totalLines : Nat := 0
   for f in tcbFiles do
     let n ← countFileLines f
     totalLines := totalLines + n
-  IO.println s!"[check-tcb] Trusted kernel LOC: {totalLines} / {maxTcbLines}"
+  IO.println s!"[check-tcb] Trusted kernel LOC (Core + Semantics + Spec): {totalLines} / {maxTcbLines}"
   if totalLines > maxTcbLines then
     IO.eprintln s!"[check-tcb] FAIL: TCB line count {totalLines} exceeds budget {maxTcbLines}"
     return 1
-  -- 2. Check final theorem axioms for `<Project>.FinalTheorem`.
+  -- 2. Audit explicit Compiler TCB (`tools/src/c2lean/*.rs`) and Libc TCB (`lean/Libc*.lean`).
+  let mut compilerLines : Nat := 0
+  for f in compilerTcbFiles do
+    let n ← countFileLines f
+    compilerLines := compilerLines + n
+  let mut libcLines : Nat := 0
+  for f in libcTcbFiles do
+    let n ← countFileLines f
+    libcLines := libcLines + n
+  IO.println s!"[check-tcb] Trusted compiler LOC (tools/src/c2lean/*.rs, {compilerTcbFiles.length} files): {compilerLines}"
+  IO.println s!"[check-tcb] Trusted Libc LOC (lean/Libc*.lean, {libcTcbFiles.length} files): {libcLines}"
+  -- 3. Check final theorem axioms for `<Project>.FinalTheorem`.
   let rootMod := Name.mkStr (Name.mkSimple project) "FinalTheorem"
   let thmName := Name.mkStr (Name.mkStr (Name.mkSimple project) "Final") "safety"
   let env ← importModules #[{ module := rootMod }] {}
@@ -181,11 +225,86 @@ private def runTestSem : IO UInt32 := do
     IO.eprintln s!"[test-sem] FAIL: {failed}/{cases.length} semantic Litmus checks failed."
     return 1
 
+/-- Parse simple canonical C type names used in `constAsserts` (`sizeof(...)`/`alignof(...)`). -/
+private def parseAssertTy? (tags : Core.TypeEnv) (raw : String) : Option Core.CTy :=
+  let s := raw.trimAscii.toString
+  if s.endsWith "*" then some (.ptr .void)
+  else match s with
+  | "_Bool" | "bool" => some .bool
+  | "char" | "signed char" => some (.int .i8)
+  | "unsigned char" => some (.int .u8)
+  | "short" | "signed short" | "short int" => some (.int .i16)
+  | "unsigned short" | "unsigned short int" => some (.int .u16)
+  | "int" | "signed" | "signed int" => some (.int .i32)
+  | "unsigned" | "unsigned int" => some (.int .u32)
+  | "long" | "long int" | "long long" | "long long int" => some (.int .i64)
+  | "unsigned long" | "unsigned long int" | "unsigned long long" | "unsigned long long int" => some (.int .u64)
+  | "__int128" | "signed __int128" | "__int128_t" => some (.int .i128)
+  | "unsigned __int128" | "__uint128_t" => some (.int .u128)
+  | "float" => some (.flt .f32)
+  | "double" => some (.flt .f64)
+  | _ =>
+    if s.startsWith "struct " then
+      let tag := (s.drop 7).trimAscii.toString
+      if tags.contains tag then some (.structTy tag) else none
+    else if s.startsWith "union " then
+      let tag := (s.drop 6).trimAscii.toString
+      if tags.contains tag then some (.unionTy tag) else none
+    else none
+
+/-- Verify internal record-layout consistency and `constAsserts` against Lean's `sizeofTy`/`alignofTy`/`fieldLayout?`. -/
+private def checkTuConstAsserts (tu : Core.TranslationUnit) : List String := Id.run do
+  let tags := (Core.linkTUs [tu]).tags
+  let mut errs : List String := []
+  for r in tu.tags do
+    if r.align == 0 then
+      errs := errs ++ [s!"record `{r.tag}` has align = 0"]
+    else if r.size % r.align != 0 then
+      errs := errs ++ [s!"record `{r.tag}` size {r.size} not multiple of align {r.align}"]
+    for fl in r.fields do
+      if fl.bitOffset?.isNone then
+        let fsz := Core.sizeofTy tags fl.ty
+        if fl.offset + fsz > r.size then
+          errs := errs ++ [s!"field `{r.tag}.{fl.name}` [{fl.offset}, {fl.offset + fsz}) exceeds record size {r.size}"]
+  for (k, exp) in tu.constAsserts do
+    if k.startsWith "sizeof(" && k.endsWith ")" then
+      let inner := ((k.drop 7).dropEnd 1).toString
+      if let some ty := parseAssertTy? tags inner then
+        let got : Int := Core.sizeofTy tags ty
+        if got != exp then
+          errs := errs ++ [s!"constAssert `{k}`: expected {exp}, Lean sizeofTy = {got}"]
+    else if k.startsWith "alignof(" && k.endsWith ")" then
+      let inner := ((k.drop 8).dropEnd 1).toString
+      if let some ty := parseAssertTy? tags inner then
+        let got : Int := Core.alignofTy tags ty
+        if got != exp then
+          errs := errs ++ [s!"constAssert `{k}`: expected {exp}, Lean alignofTy = {got}"]
+    else if k.startsWith "__builtin_offsetof(" && k.endsWith ")" then
+      let inner := ((k.drop 19).dropEnd 1).toString
+      match inner.splitOn "," with
+      | [tyPart, fldPart] =>
+        let fld := fldPart.trimAscii.toString
+        if !(fld.contains '.') then
+          if let some (.structTy tag) := parseAssertTy? tags tyPart then
+            if let some fl := Core.fieldLayout? tags tag fld then
+              if (fl.offset : Int) != exp then
+                errs := errs ++ [s!"constAssert `{k}`: expected {exp}, Lean fieldLayout? = {fl.offset}"]
+          else if let some (.unionTy tag) := parseAssertTy? tags tyPart then
+            if let some fl := Core.fieldLayout? tags tag fld then
+              if (fl.offset : Int) != exp then
+                errs := errs ++ [s!"constAssert `{k}`: expected {exp}, Lean fieldLayout? = {fl.offset}"]
+      | _ => pure ()
+  return errs
+
 /-- Compile and execute one C file with Clang ASan/UBSan (+ `-O2` for non-UB) and compare against `Tests.Run`. -/
 private def runOneDiff (ccCmd : String) (workDir : System.FilePath)
     (tagPrefix name : String) (cPath : System.FilePath) (tu : Core.TranslationUnit)
     (expectUB : Bool) (expectedExit? : Option Int := none)
     (expectedUBSubstr? : Option String := none) : IO Bool := do
+  let caErrs := checkTuConstAsserts tu
+  if !caErrs.isEmpty then
+    IO.eprintln s!"[diff-test] [FAIL] {tagPrefix}/{name}: constAsserts/layout mismatch: {caErrs}"
+    return false
   let binPath := workDir / s!"{tagPrefix}_{name}.bin"
   let ccOut ← IO.Process.output {
     cmd := ccCmd
@@ -243,13 +362,20 @@ over forward `tests/sem-diff/*.c -> c2lean --core` cases. -/
 private def runDiffTest : IO UInt32 := do
   let workDir : System.FilePath := "build/diff-test"
   IO.FS.createDirAll workDir
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := `Tests.SemDiff }] {}
   let ccCmd ← if (← System.FilePath.pathExists "/usr/bin/clang") then pure "/usr/bin/clang" else pure "clang"
   let mut failed : Nat := 0
   let mut total : Nat := 0
   for fc in Tests.SemDiff.allCases do
     total := total + 1
-    if !(← runOneDiff ccCmd workDir "c2lean" fc.name fc.cFile fc.tu fc.expectUB fc.expectedExit? fc.expectedUBSubstr?) then
+    match CoreLoader.Macro.loadTuFromEnv env fc.tuDecl with
+    | .error err =>
+      IO.eprintln s!"[diff-test] [FAIL] c2lean/{fc.name}: failed to load .olean TU `{fc.tuDecl}`: {err}"
       failed := failed + 1
+    | .ok tu =>
+      if !(← runOneDiff ccCmd workDir "c2lean" fc.name fc.cFile tu fc.expectUB fc.expectedExit? fc.expectedUBSubstr?) then
+        failed := failed + 1
   if failed == 0 then
     IO.println s!"[diff-test] OK: {total}/{total} forward Lean-vs-Clang differential tests matched."
     return 0
@@ -263,16 +389,21 @@ private def runCheckJsonEq (jsonPath semDiffName : String) : IO UInt32 := do
     IO.eprintln s!"[check-json-eq] unknown test `{semDiffName}`"
     return 1
   | some fc =>
-    match ← Tool.CoreJson.loadTUFile jsonPath with
-    | .error err =>
-      IO.eprintln s!"[check-json-eq] parse error: {err}"
+    initSearchPath (← findSysroot)
+    let env ← importModules #[{ module := `Tests.SemDiff }] {}
+    match ← CoreLoader.Json.loadTUFile jsonPath, CoreLoader.Macro.loadTuFromEnv env fc.tuDecl with
+    | .error err, _ =>
+      IO.eprintln s!"[check-json-eq] JSON parse error: {err}"
       return 1
-    | .ok jtu =>
-      if jtu == fc.tu then
-        IO.println s!"[check-json-eq] OK: JSON TU == Lean TU ({semDiffName}, {jtu.fns.length} fns)"
+    | _, .error err =>
+      IO.eprintln s!"[check-json-eq] .olean decode error: {err}"
+      return 1
+    | .ok jtu, .ok ltu =>
+      if jtu == ltu then
+        IO.println s!"[check-json-eq] OK: JSON TU == Kernel .olean TU ({semDiffName}, {jtu.fns.length} fns)"
         return 0
       else
-        IO.eprintln s!"[check-json-eq] FAIL: JSON TU != Lean TU ({semDiffName})"
+        IO.eprintln s!"[check-json-eq] FAIL: JSON TU != Kernel .olean TU ({semDiffName})"
         return 1
 
 /-- Batch-evaluate standalone Core-IR JSON translation units (Cerberus, GCC-torture, TCC, …) with
@@ -288,11 +419,16 @@ private def runEvalJsonBatch (batchPath : String) : IO UInt32 := do
       let name := (entry.getObjValAs? String "name").toOption.getD "?"
       let jpath := (entry.getObjValAs? String "jsonPath").toOption.getD ""
       let fuel := (entry.getObjValAs? Nat "fuel").toOption.getD 200000
-      match ← Tool.CoreJson.loadTUFile jpath with
+      match ← CoreLoader.Json.loadTUFile jpath with
       | .error err =>
         let out := Json.mkObj [("name", Json.str name), ("loadError", Json.str err)]
         IO.println out.compress
       | .ok tu =>
+        let caErrs := checkTuConstAsserts tu
+        if !caErrs.isEmpty then
+          let out := Json.mkObj [("name", Json.str name), ("loadError", Json.str s!"constAsserts mismatch: {caErrs}")]
+          IO.println out.compress
+          continue
         let tr := Tests.Run.runProgramFull fuel (Core.linkTUs [tu]) ⟨none, "main"⟩ []
         let stdoutHex := Tests.IoOracle.encodeHex tr.stdout
         let fields : List (String × Json) :=
@@ -409,7 +545,7 @@ private def loadProgramFromIrPath (irPath : System.FilePath) : IO (Except String
   let mut fnIndex : Std.TreeMap Core.SymRef Core.FnDef := {}
   let mut extProtosArr : Array Core.FnProto := #[]
   for jp in jsonPaths do
-    match ← Tool.CoreJson.loadTUFile jp.toString with
+    match ← CoreLoader.Json.loadTUFile jp.toString with
     | .error err => return .error s!"failed to load `{jp}`: {err}"
     | .ok tu =>
       for r in tu.tags do
@@ -438,25 +574,39 @@ private def loadProgramFromIrPath (irPath : System.FilePath) : IO (Except String
     extProtos := extProtosArr.toList
   }
 
-/-- Persistent `Semantics.step` worker loop serving `oss-proof diff-curl` / `oss-proof run-curl`. -/
+/-- Persistent `Semantics.step` worker loop serving `oss-proof diff-curl` / `oss-proof run-curl`.
+Supports `--module <Lean.Module>` (loads kernel-verified `.olean` TUs directly from `Projects/*/Code/`
+so execution and proof share the exact same Lean kernel definitions) or `--ir <path>` for JSON dirs. -/
 private def runCurlWorker (args : List String) : IO UInt32 := do
-  let rec parseOpts (ir? : Option String) (maxStack : Nat) : List String → Except String (String × Nat)
+  let rec parseOpts (ir? mod? pfx? : Option String) (maxStack : Nat) :
+      List String → Except String (Option String × Option String × Option String × Nat)
     | [] =>
-      match ir? with
-      | some p => .ok (p, maxStack)
-      | none => .error "missing required --ir <path>"
-    | "--ir" :: p :: rest => parseOpts (some p) maxStack rest
+      if mod?.isSome || ir?.isSome then .ok (ir?, mod?, pfx?, maxStack)
+      else .error "missing required --module <Lean.Module> or --ir <path>"
+    | "--ir" :: p :: rest => parseOpts (some p) mod? pfx? maxStack rest
+    | "--module" :: m :: rest => parseOpts ir? (some m) pfx? maxStack rest
+    | "--code-prefix" :: p :: rest => parseOpts ir? mod? (some p) maxStack rest
     | "--max-stack" :: n :: rest =>
       match n.toNat? with
-      | some v => parseOpts ir? v rest
+      | some v => parseOpts ir? mod? pfx? v rest
       | none => .error s!"invalid --max-stack: {n}"
     | other :: _ => .error s!"unknown option: {other}"
-  match parseOpts none 256 args with
+  match parseOpts none none none 256 args with
   | .error err =>
     IO.eprintln s!"[run-curl-worker] {err}"
     return 2
-  | .ok (irStr, maxStack) =>
-    match ← loadProgramFromIrPath irStr with
+  | .ok (ir?, mod?, pfx?, maxStack) =>
+    let progRes ← match mod?, ir? with
+      | some modStr, _ =>
+        let modName := modStr.toName
+        let codePfx := pfx?.getD (
+          match modStr.splitOn "." with
+          | p :: c :: _ => s!"{p}.{c}"
+          | _ => modStr)
+        CoreLoader.Macro.loadProgramFromModule modName codePfx
+      | none, some irStr => loadProgramFromIrPath irStr
+      | none, none => pure (.error "no source specified")
+    match progRes with
     | .error err =>
       IO.eprintln s!"[run-curl-worker] {err}"
       return 1

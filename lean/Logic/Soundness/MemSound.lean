@@ -24,8 +24,8 @@ def c99PointsTo (tags : TypeEnv) (b : Nat) (off : Int) (ty : CTy) (v? : Option A
     ∃ (bm : BlockMeta) (bs : List MemByte),
       bs.length = sizeofTy tags ty.unqual ∧
       off.toNat + sizeofTy tags ty.unqual ≤ bm.size ∧
-      (bm.baseAddr.toNat + off.toNat) % alignofTy tags ty.unqual = 0 ∧
-      (!ty.isConst = true → bm.perm = .rw) ∧
+      (bm.baseAddr + off.toNat) % alignofTy tags ty.unqual = 0 ∧
+      (!ty.isConst = true → bm.perm = .rw ∧ bm.roRanges = []) ∧
       (match v? with
        | none => True
        | some av => ∃ sv, decodeVal ty bs = some sv ∧ toAbsVal sv = some av) ∧
@@ -45,8 +45,8 @@ def c99GlobalPointsTo (tags : TypeEnv) (sym : SymRef) (ty : CTy) (v? : Option Ab
     ∃ (b : BlockId) (bm : BlockMeta) (bs : List MemByte),
       bs.length = sizeofTy tags ty.unqual ∧
       sizeofTy tags ty.unqual ≤ bm.size ∧
-      bm.baseAddr.toNat % alignofTy tags ty.unqual = 0 ∧
-      (!ty.isConst = true → bm.perm = .rw) ∧
+      bm.baseAddr % alignofTy tags ty.unqual = 0 ∧
+      (!ty.isConst = true → bm.perm = .rw ∧ bm.roRanges = Mem.constFieldRanges tags 0 ty) ∧
       (match v? with
        | none => True
        | some av => ∃ sv, decodeVal ty bs = some sv ∧ toAbsVal sv = some av) ∧
@@ -409,6 +409,7 @@ theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
     simp only [toAbsVal, Option.some.injEq, AbsVal.ptr.injEq] at htoBase
     rcases htoBase with ⟨rfl, rfl, rfl, rfl⟩
     have hle : so.toInt.toNat + fl.offset ≤ ssub.hi := by omega
+    have hltSub : so.toInt.toNat < ssub.hi := by omega
     have hg1 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
         decide (ssub.hi ≤ blk.size)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -420,39 +421,29 @@ theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
       exact ⟨⟨hlo, hhi⟩, hhiSz⟩
     unfold Eval.evalExpr
     simp only [hseBase, hblk, hfl, hbit, Option.isNone_none, bind, Option.bind, guard, pure, Pure.pure,
-      hoff, ↓reduceIte, Int.natCast_add]
+      hoff, hltSub, decide_true, Bool.and_self, ↓reduceIte, Int.natCast_add]
     cases Eval.isFlexField prog.tags tag fld fl so.toInt.toNat ssub.hi with
     | true =>
       refine ⟨⟨so.toInt.toNat + fl.offset, ssub.hi, hle⟩, ?_, rfl, hhi, Nat.le_refl _⟩
       simp only [↓reduceIte, hle, ↓reduceDIte, hg1]
     | false =>
-      cases lookupRecord? prog.tags tag with
-      | none =>
-        refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
-          Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
-        simp only [Bool.false_eq_true, ↓reduceIte, hg2]
-      | some r =>
-        by_cases hc : (r.isUnion && decide (sizeofTy prog.tags fl.ty ≤ r.size) &&
-            decide (so.toInt.toNat + fl.offset + r.size ≤ ssub.hi)) = true
-        · have hc' := hc
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc'
-          have hgU : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
-              decide (so.toInt.toNat + fl.offset + r.size ≤ ssub.hi) &&
-              decide (ssub.hi ≤ blk.size)) = true := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq]
-            exact ⟨⟨hlo, hc'.2⟩, hhiSz⟩
-          refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + r.size,
-            Nat.le_add_right _ _⟩, ?_, rfl, Nat.add_le_add_left hc'.1.2 _, hc'.2⟩
-          simp only [Bool.false_eq_true, ↓reduceIte, hc, hgU]
-        · refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
-            Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
-          simp only [Bool.false_eq_true, ↓reduceIte, hc, hg2]
+      refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+        Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+      simp only [Bool.false_eq_true, ↓reduceIte, hg2]
   | void | bool _ | int _ _ | flt _ | fnPtr _ _ | null | undef | agg _ =>
     simp [toAbsVal] at htoBase
 
+theorem constFieldRanges_of_encodeVal (tags : TypeEnv) {ty : CTy} {v : Val} {bs : List MemByte}
+    (hnc : !ty.isConst = true) (henc : encodeVal ty v = some bs) :
+    Mem.constFieldRanges tags 0 ty = [] := by
+  cases ty with
+  | const_ _ => simp [CTy.isConst] at hnc
+  | void | bool | int _ | flt _ | ptr _ | fnPtr _ _ _ => rfl
+  | array _ _ | structTy _ | unionTy _ => simp [encodeVal, CTy.unqual] at henc
+
 theorem isAligned_of_nat {blk : Block} {off al : Nat}
     (hoffLt : off < 2 ^ 63) (halPos : 0 < al)
-    (hmod : (blk.baseAddr.toNat + off) % al = 0) :
+    (hmod : (blk.baseAddr + off) % al = 0) :
     Mem.isAligned blk (Int64.ofInt off) al = true := by
   have hoffToInt : (Int64.ofInt (off : Int)).toInt = (off : Int) := by
     have h1 : (Int64.ofInt (off : Int)).toInt = (BitVec.ofInt 64 (off : Int)).toInt := rfl
@@ -464,7 +455,7 @@ theorem isAligned_of_nat {blk : Block} {off al : Nat}
   exact ⟨⟨by omega, halPos⟩, hmod⟩
 
 theorem isAligned_zero {blk : Block} {al : Nat}
-    (halPos : 0 < al) (hmod : blk.baseAddr.toNat % al = 0) :
+    (halPos : 0 < al) (hmod : blk.baseAddr % al = 0) :
     Mem.isAligned blk 0 al = true := by
   have hz : (0 : Int64).toInt = 0 := rfl
   simp only [Mem.isAligned, hz, Int.toNat_zero, Nat.add_zero, Bool.and_eq_true,
@@ -748,29 +739,29 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
       (∀ bid, h.roStrs bid = none) ∧
       (∀ bid bm, h.blkMeta bid = some bm →
         bid = b ∧ ∃ blk, m.blocks b = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
-          blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
+          blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧ blk.roRanges = bm.roRanges) ∧
       (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
       (∀ k, h.roBytes k = none) ∧
       (∀ bid, h.allocBlk bid = none) := by
   let tags := prog.tags
-  rcases hobj with ⟨hgl, blk, hblk, hdom, hperm, hszEq, halEq, hbaseMod, hvalOk⟩
+  rcases hobj with ⟨hgl, blk, hblk, hdom, hperm, hroRanges, hszEq, halEq, hbaseMod, hvalOk⟩
   by_cases hcond : sizeofTy tags g.ty.unqual > 0 ∧ (!g.ty.isConst = true → g.isConst = false)
   · rcases hcond with ⟨hszPos, hnc⟩
     let sz := sizeofTy tags g.ty.unqual
-    let bm : BlockMeta := ⟨blk.size, blk.align, blk.perm, blk.baseAddr⟩
+    let bm : BlockMeta := ⟨blk.size, blk.align, blk.perm, blk.baseAddr, blk.roRanges⟩
     have hszBlk : sz ≤ blk.size := by
       have h1 := sizeofTy_unqual prog.tags g.ty
       dsimp only [sz, tags] at *; omega
     have hszLe : sz ≤ bm.size := hszBlk
-    have halMod : bm.baseAddr.toNat % alignofTy tags g.ty.unqual = 0 := by
+    have halMod : bm.baseAddr % alignofTy tags g.ty.unqual = 0 := by
       have h1 := alignofTy_unqual prog.tags g.ty
       have hpos := alignofTy_pos prog.tags g.ty.unqual
       have heq : blk.align = alignofTy prog.tags g.ty.unqual := by omega
       dsimp only [bm, tags]; rwa [← heq]
-    have hpermRw : (!g.ty.isConst = true → bm.perm = .rw) := by
+    have hpermRw : (!g.ty.isConst = true → bm.perm = .rw ∧ bm.roRanges = Mem.constFieldRanges tags 0 g.ty) := by
       intro hnotc
       have hgc : g.isConst = false := hnc hnotc
-      dsimp only [bm]; simp [hperm, hgc]
+      dsimp only [bm, tags]; simp [hperm, hroRanges, hgc]
     have hmk : ∀ rawBs : List MemByte,
         rawBs.length = sz →
         (∀ i (hi : i < rawBs.length), rawBs[i]'hi = blk.bytes i) →
@@ -782,7 +773,7 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
         (∀ bid, h.roStrs bid = none) ∧
         (∀ bid bm', h.blkMeta bid = some bm' →
           bid = b ∧ ∃ blk', m.blocks b = some blk' ∧ blk'.size = bm'.size ∧ blk'.align = bm'.align ∧
-            blk'.perm = bm'.perm ∧ blk'.baseAddr = bm'.baseAddr) ∧
+            blk'.perm = bm'.perm ∧ blk'.baseAddr = bm'.baseAddr ∧ blk'.roRanges = bm'.roRanges) ∧
         (∀ sym bid, h.globAddrs sym = some bid → sym = g.sym ∧ bid = b ∧ ∃ gty, globals[sym]? = some (b, gty)) ∧
         (∀ k, h.roBytes k = none) ∧
         (∀ bid, h.allocBlk bid = none) := by
@@ -804,7 +795,7 @@ private theorem build_one_global {prog : Program} {globals : GlobalAddrEnv} {m :
         split at hmget
         · rename_i hbeq
           cases hmget
-          exact ⟨eq_of_beq hbeq, blk, hblk, rfl, rfl, rfl, rfl⟩
+          exact ⟨eq_of_beq hbeq, blk, hblk, rfl, rfl, rfl, rfl, rfl⟩
         · cases hmget
       · intro sym bid hgget
         simp only [Heaplet.ofGlobalBytes, Heaplet.empty] at hgget
@@ -866,7 +857,7 @@ private theorem build_globals_list {prog : Program} {globals : GlobalAddrEnv} {m
         (∀ bid, h.roStrs bid = none) ∧
         (∀ bid bm, h.blkMeta bid = some bm →
           bid ∈ bs ∧ ∃ blk, m.blocks bid = some blk ∧ blk.size = bm.size ∧ blk.align = bm.align ∧
-            blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr) ∧
+            blk.perm = bm.perm ∧ blk.baseAddr = bm.baseAddr ∧ blk.roRanges = bm.roRanges) ∧
         (∀ sym bid, h.globAddrs sym = some bid → bid ∈ bs ∧ ∃ gty, globals[sym]? = some (bid, gty)) ∧
         (∀ k, h.roBytes k = none) ∧
         (∀ bid, h.allocBlk bid = none)
@@ -1042,14 +1033,14 @@ theorem c99InitialGlobals_of_globalInitOk {prog : Program} {globals : GlobalAddr
 def c99BlockOwned (b : Nat) (dom : AllocDomain) (sz : Nat) : IProp Heaplet :=
   fun h =>
     ∃ bm : BlockMeta,
-      bm.size = sz ∧ bm.perm = .rw ∧ 0 < bm.align ∧
-      (dom = .libcHeap → bm.align = 16 ∧ bm.baseAddr.toNat % 16 = 0) ∧
+      bm.size = sz ∧ bm.perm = .rw ∧ bm.roRanges = [] ∧ 0 < bm.align ∧
+      (dom = .libcHeap → bm.align = 16 ∧ bm.baseAddr % 16 = 0) ∧
       h = Heaplet.ofAllocBlk b dom bm
 
 /-- Persistent/duplicable shared block metadata for non-deallocatable caller buffers. -/
 def c99SharedBlock (b : Nat) (sz : Nat) (writable : Bool) : IProp Heaplet :=
   fun h =>
-    ∃ bm : BlockMeta, bm.size = sz ∧ (writable = true → bm.perm = .rw) ∧
+    ∃ bm : BlockMeta, bm.size = sz ∧ (writable = true → bm.perm = .rw ∧ bm.roRanges = []) ∧
       h = Heaplet.ofBlkMeta b bm
 
 /-- Concrete matching between a logical byte list `List (Option UInt8)` and machine `List MemByte`. -/
@@ -1073,10 +1064,10 @@ def c99LivePtr (p : AbsVal) : IProp Heaplet :=
       p = .ptr b off lo hi ∧ 0 ≤ off ∧ lo ≤ off.toNat ∧ off.toNat ≤ hi ∧ hi ≤ bm.size ∧
       (h.blkMeta b = some bm ∨ ∃ dom, h.allocBlk b = some (dom, bm))
 
-/-- Upward-closed writable-block certificate (`bm.size = sz ∧ bm.perm = .rw`). -/
+/-- Upward-closed writable-block certificate (`bm.size = sz ∧ bm.perm = .rw ∧ bm.roRanges = []`). -/
 def c99WritableBlock (b : Nat) (sz : Nat) : IProp Heaplet :=
   fun h =>
-    ∃ bm, bm.size = sz ∧ bm.perm = .rw ∧
+    ∃ bm, bm.size = sz ∧ bm.perm = .rw ∧ bm.roRanges = [] ∧
       (h.blkMeta b = some bm ∨ ∃ dom, h.allocBlk b = some (dom, bm))
 
 /-- Upward-closed readable-block certificate (`bm.size = sz`). -/
@@ -1201,14 +1192,14 @@ theorem c99ValidPtr_livePtr (p : AbsVal) :
 theorem c99BlockOwned_writable (b : Nat) (dom : AllocDomain) (sz : Nat) :
     IProp.entails (c99BlockOwned b dom sz) (c99WritableBlock b sz) := by
   intro h h0
-  rcases h0 with ⟨bm, hsz, hrw, _, _, rfl⟩
-  exact ⟨bm, hsz, hrw, .inr ⟨dom, by simp [Heaplet.ofAllocBlk]⟩⟩
+  rcases h0 with ⟨bm, hsz, hrw, hro, _, _, rfl⟩
+  exact ⟨bm, hsz, hrw, hro, .inr ⟨dom, by simp [Heaplet.ofAllocBlk]⟩⟩
 
 theorem c99SharedBlock_writable (b : Nat) (sz : Nat) :
     IProp.entails (c99SharedBlock b sz true) (c99WritableBlock b sz) := by
   intro h h0
   rcases h0 with ⟨bm, hsz, hrw, rfl⟩
-  exact ⟨bm, hsz, hrw rfl, .inl (by simp [Heaplet.ofBlkMeta])⟩
+  exact ⟨bm, hsz, (hrw rfl).1, (hrw rfl).2, .inl (by simp [Heaplet.ofBlkMeta])⟩
 
 theorem c99SharedBlock_readable (b : Nat) (sz : Nat) (w : Bool) :
     IProp.entails (c99SharedBlock b sz w) (c99ReadableBlock b sz) := by
@@ -1218,7 +1209,7 @@ theorem c99SharedBlock_readable (b : Nat) (sz : Nat) (w : Bool) :
 
 theorem c99Writable_readable (b : Nat) (sz : Nat) :
     IProp.entails (c99WritableBlock b sz) (c99ReadableBlock b sz) :=
-  fun _ ⟨bm, hsz, _, hbm⟩ => ⟨bm, hsz, hbm⟩
+  fun _ ⟨bm, hsz, _, _, hbm⟩ => ⟨bm, hsz, hbm⟩
 
 theorem c99Readable_livePtr (b : Nat) (sz : Nat) (off : Int) (lo hi : Nat)
     (hoff : 0 ≤ off) (hlo : lo ≤ off.toNat) (hhi : off.toNat ≤ hi) (hsz : hi ≤ sz) :
@@ -1252,13 +1243,13 @@ theorem c99LivePtr_mono_right (p : AbsVal) (h1 h2 : Heaplet) (hc : Heaplet.compa
 
 theorem c99Writable_mono_left (b sz : Nat) (h1 h2 : Heaplet) (_hc : Heaplet.compat h1 h2)
     (hw : c99WritableBlock b sz h1) : c99WritableBlock b sz (Heaplet.op h1 h2) := by
-  rcases hw with ⟨bm, hsz, hrw, hbm⟩
-  exact ⟨bm, hsz, hrw, blkMeta_or_allocBlk_op_left hbm⟩
+  rcases hw with ⟨bm, hsz, hrw, hro, hbm⟩
+  exact ⟨bm, hsz, hrw, hro, blkMeta_or_allocBlk_op_left hbm⟩
 
 theorem c99Writable_mono_right (b sz : Nat) (h1 h2 : Heaplet) (hc : Heaplet.compat h1 h2)
     (hw : c99WritableBlock b sz h2) : c99WritableBlock b sz (Heaplet.op h1 h2) := by
-  rcases hw with ⟨bm, hsz, hrw, hbm⟩
-  exact ⟨bm, hsz, hrw, blkMeta_or_allocBlk_op_right hc hbm⟩
+  rcases hw with ⟨bm, hsz, hrw, hro, hbm⟩
+  exact ⟨bm, hsz, hrw, hro, blkMeta_or_allocBlk_op_right hc hbm⟩
 
 theorem c99Readable_mono_left (b sz : Nat) (h1 h2 : Heaplet) (_hc : Heaplet.compat h1 h2)
     (hr : c99ReadableBlock b sz h1) : c99ReadableBlock b sz (Heaplet.op h1 h2) := by
@@ -1282,17 +1273,17 @@ theorem holds_of_c99ReadableBlock {globals : GlobalAddrEnv} {m : Mem} {h F : Hea
   · obtain ⟨_, blk, hblk, _, hsz, _⟩ := hholds.2.2.2.2.2.2.2 b dom bm ha
     exact ⟨blk, hblk, hsz⟩
 
-/-- Extract concrete `m.blocks b = some blk ∧ blk.perm = .rw` from `c99WritableBlock` under `Heaplet.Holds`. -/
+/-- Extract concrete `m.blocks b = some blk ∧ blk.perm = .rw ∧ blk.roRanges = []` from `c99WritableBlock`. -/
 theorem holds_of_c99WritableBlock {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet} {b sz : Nat}
     (hholds : Heaplet.Holds globals m (Heaplet.op h F))
     (hw : c99WritableBlock b sz h) :
-    ∃ blk, m.blocks b = some blk ∧ blk.size = sz ∧ blk.perm = .rw := by
-  rcases hw with ⟨bm, rfl, hrw, hbm⟩
+    ∃ blk, m.blocks b = some blk ∧ blk.size = sz ∧ blk.perm = .rw ∧ blk.roRanges = [] := by
+  rcases hw with ⟨bm, rfl, hrw, hro, hbm⟩
   rcases blkMeta_or_allocBlk_op_left (h2 := F) hbm with hm | ⟨dom, ha⟩
-  · obtain ⟨blk, hblk, hsz, _, hperm, _⟩ := hholds.2.2.2.2.1 b bm hm
-    exact ⟨blk, hblk, hsz, hperm.trans hrw⟩
-  · obtain ⟨_, blk, hblk, _, hsz, _, hperm, _⟩ := hholds.2.2.2.2.2.2.2 b dom bm ha
-    exact ⟨blk, hblk, hsz, hperm.trans hrw⟩
+  · obtain ⟨blk, hblk, hsz, _, hperm, _, hblkRo⟩ := hholds.2.2.2.2.1 b bm hm
+    exact ⟨blk, hblk, hsz, hperm.trans hrw, hblkRo.trans hro⟩
+  · obtain ⟨_, blk, hblk, _, hsz, _, hperm, _, hblkRo⟩ := hholds.2.2.2.2.2.2.2 b dom bm ha
+    exact ⟨blk, hblk, hsz, hperm.trans hrw, hblkRo⟩
 
 /-- Extract concrete `m.blocks b = some blk ∧ hi ≤ blk.size` from `c99LivePtr` under `Heaplet.Holds`. -/
 theorem holds_of_c99LivePtr {globals : GlobalAddrEnv} {m : Mem} {h F : Heaplet} {b : Nat} {off : Int} {lo hi : Nat}
@@ -1581,7 +1572,7 @@ theorem evalRichExprList_sound {prog : Program} {locals : LocalEnv}
 theorem flattenSwitch_eq : ∀ s : Stmt, PureEval.flattenSwitch s = Eval.flattenSwitch s
   | .switchCase _ b next => by simp [PureEval.flattenSwitch, Eval.flattenSwitch, flattenSwitch_eq next]
   | .skip | .seq _ _ | .scope _ _ | .setLocal _ _ | .load _ _ _ | .store _ _ _
-  | .loadBitfield _ _ _ _ | .storeBitfield _ _ _ _ | .ifElse _ _ _ | .whileLoop _ _
+  | .loadBitfield _ _ _ _ | .storeBitfield _ _ _ _ | .sealLocal _ | .ifElse _ _ _ | .whileLoop _ _
   | .switchStmt _ _ | .breakStmt | .continueStmt | .labelStmt _ _ | .gotoStmt _
   | .call _ _ _ | .returnStmt _ => rfl
 
@@ -1597,7 +1588,7 @@ private theorem selectSwitchCase_go_eq (iv : Int) :
     simp only [PureEval.selectSwitchCase.go, Eval.selectSwitchCase.go, flattenSwitch_eq]
     exact selectSwitchCase_go_eq iv _ next
   | _, .skip | _, .seq _ _ | _, .scope _ _ | _, .setLocal _ _ | _, .load _ _ _ | _, .store _ _ _
-  | _, .loadBitfield _ _ _ _ | _, .storeBitfield _ _ _ _ | _, .ifElse _ _ _ | _, .whileLoop _ _
+  | _, .loadBitfield _ _ _ _ | _, .storeBitfield _ _ _ _ | _, .sealLocal _ | _, .ifElse _ _ _ | _, .whileLoop _ _
   | _, .switchStmt _ _ | _, .breakStmt | _, .continueStmt | _, .labelStmt _ _ | _, .gotoStmt _
   | _, .call _ _ _ | _, .returnStmt _ => rfl
 

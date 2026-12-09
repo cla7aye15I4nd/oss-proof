@@ -57,6 +57,7 @@ inductive Stmt where
   | store (addr : Expr) (ty : CTy) (val : Expr)
   | loadBitfield (dst : String) (base : Expr) (structTag : String) (field : String)
   | storeBitfield (base : Expr) (structTag : String) (field : String) (val : Expr)
+  | sealLocal (name : String)
   | call (dst? : Option String) (callee : Expr) (args : List Expr)
   | ifElse (cond : Expr) (thenBr elseBr : Stmt)
   | switchStmt (cond : Expr) (cases : Stmt)
@@ -135,7 +136,7 @@ def collectGlobalInitStrs : GlobalInit → List (List UInt8)
   | .unionField _ v => collectGlobalInitStrs v
 
 def collectStmtStrs : Stmt → List (List UInt8)
-  | .skip | .breakStmt | .continueStmt | .gotoStmt _ => []
+  | .skip | .breakStmt | .continueStmt | .gotoStmt _ | .sealLocal _ => []
   | .seq s1 s2 => collectStmtStrs s1 ++ collectStmtStrs s2
   | .scope _ b | .labelStmt _ b => collectStmtStrs b
   | .setLocal _ e => collectExprStrs e

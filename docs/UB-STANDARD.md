@@ -38,7 +38,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 
 | ID | Behaviour | C17 ref | Model | Status | Tests |
 |---|---|---|---|---|---|
-| INT-1 | Signed overflow in `+`, `-`, `*`, unary `-` | 6.5p5 | `Eval.ofIntExact` | `enforced` | `ub_01`, `ub_09`, `ub_16` |
+| INT-1 | Signed overflow in `+`, `-`, `*`, unary `-`, compound assignment (`computeResultType`), and narrow/bit-field `++`/`--` | 6.5p5 | `Eval.ofIntExact`, `c2lean` promotion | `enforced` | `ub_01`, `ub_09`, `ub_16`, `ub_27`, `45` |
 | INT-2 | Division or remainder by zero | 6.5.5p5 | `Eval.evalIntBinary` | `enforced` | — |
 | INT-3 | `INT_MIN / -1` and `INT_MIN % -1` | 6.5.5p6 | `Eval.evalIntBinary` | `enforced` | `ub_02`, `ub_12` |
 | INT-4 | Shift count negative or not less than the width of the promoted left operand | 6.5.7p3 | `Eval.evalIntBinary` | `enforced` | `ub_03` |
@@ -53,7 +53,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 |---|---|---|---|---|---|
 | FLT-1 | Float to integer conversion of NaN, infinity, or a value whose truncation is out of range | 6.3.1.4p1 | `Eval.evalCast` | `enforced` | `ub_05` |
 | FLT-2 | Floating division by zero | 6.5.5p5, Annex F | `Eval.evalFloatBinary` | `stricter` | `ub_04` |
-| FLT-3 | Other float arithmetic and float-to-float conversion | Annex F | host IEEE-754 via Lean `Float` | `defined` | — |
+| FLT-3 | Other float arithmetic, C99 hex float literals, and float-to-float conversion (`long double` mapped to IEEE-754 `f64` on LP64) | Annex F | host IEEE-754 via Lean `Float`; exact hex float parser | `defined` | `45` |
 
 ### 3.3 Pointers and Objects
 
@@ -61,17 +61,17 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 |---|---|---|---|---|---|
 | PTR-1 | Dereferencing a null pointer | 6.5.3.2p4 | `load`/`store` need a `.ptr` value | `enforced` | `ub_20` |
 | PTR-2 | Load or store outside the bounds of the object | 6.5.6p8 | `Mem.inSubBounds` | `enforced` | `ub_07` |
-| PTR-3 | Access through `&s->f` outside member `f` (except flexible/trailing array & over-allocated struct trailing members, and union members preserving union size per 6.7.2.1p16) | 6.5.6p8, 6.7.2.1p16 | `fieldAddr` narrows the pointer to the member (`Eval.isFlexField`, union size) | `stricter` | `42` |
+| PTR-3 | Access through `&s->f` outside member `f` (except last-field flexible/trailing `[0]`/`[1]` arrays and union `[0]`/`[1]` arrays; mid-struct `[0]`, trailing scalar widening, union scalar widening, and one-past-end `fieldAddr` are rejected) | 6.5.6p8, 6.7.2.1p16 | `fieldAddr` narrows to member (`Eval.isFlexField`, `off < sub.hi`) | `stricter` | `42` |
 | PTR-4 | Pointer arithmetic leaving `[start, one-past-end]` | 6.5.6p8 | `Eval.evalPtrAddWith` | `enforced` | — |
 | PTR-5 | `NULL + 0`, `NULL - 0` yield null; `NULL - NULL` yields 0 | N3322 | `Eval.evalPtrAddWith`, `ptrDiff` | `enforced` | — |
 | PTR-6 | `NULL + n` with `n != 0` | 6.5.6p8 | `Eval.evalPtrAddWith` | `enforced` | — |
 | PTR-7 | Subtracting pointers into different objects | 6.5.6p9 | `ptrDiff` | `enforced` | — |
 | PTR-8 | Subtracting pointers into different members of one object, or a non-multiple of the element size | 6.5.6p9 | `ptrDiff` requires the same subobject | `stricter` | — |
 | PTR-9 | `<`, `<=`, `>`, `>=` on pointers into different objects | 6.5.8p5 | `Eval.evalPtrCmpWith` | `enforced` | — |
-| PTR-10 | Any use of a pointer to an object whose lifetime ended (heap, block scope, returned frame), including `==` | 6.2.4p2 | block removed; `Eval.evalPtrCmpWith` requires live operands | `enforced` | `ub_08`, `ub_11`, `ub_21` |
-| PTR-11 | Access through a misaligned pointer | 6.3.2.3p7 | `Mem.isAligned` at load/store | `enforced` | — |
+| PTR-10 | Any use of a pointer to an object whose lifetime ended (heap, block scope, returned frame, or labeled block scope), including `==` and `(T *)(uintptr_t)p` round-trips | 6.2.4p2 | block removed; `Eval.evalPtrCmpWith` and round-trip cast require live operands | `enforced` | `ub_08`, `ub_11`, `ub_21`, `ub_24`, `ub_26` |
+| PTR-11 | Access through a misaligned pointer (including `sscanf` outputs) | 6.3.2.3p7 | `Mem.isAligned` at load/store & `Libc.Format` | `enforced` | litmus `P0_5_*` |
 | PTR-12 | Forming a misaligned pointer without accessing through it | 6.3.2.3p7 | not checked | `relaxed` | — |
-| PTR-13 | Store to a `const` object or a string literal | 6.7.3p6, 6.4.5p7 | read-only blocks; `writeTyped` | `enforced` | `ub_14` |
+| PTR-13 | Store to a `const` object, `const` local/param, `const` compound literal, `const` struct field, or string literal | 6.7.3p6, 6.4.5p7 | read-only blocks, `Stmt.sealLocal`, `Block.roRanges`, `writeTyped` | `enforced` | `ub_14`, `ub_25` |
 | PTR-14 | Reading an uninitialized automatic object whose address is never taken | 6.3.2.1p2 | unset local has no value | `enforced` | — |
 | PTR-15 | Load of uninitialized memory at a scalar type, character types and adjacent uninitialized bit-fields included | 6.2.6.1p5 | `Mem.readTyped` rejects `.undef`/`.bits`; `Mem.readBitfield`/`writeBitfield` track per-bit init via `MemByte.bits` | `stricter` | `41`, litmus `G5_*` |
 | PTR-16 | Copying uninitialized bytes with `memcpy`/`memmove` | 6.2.6.1 | bytes copied as-is | `defined` | — |
@@ -80,7 +80,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | PTR-19 | Pointer to integer conversion into a type narrower than 64 bits, or of a dead pointer | 6.3.2.3p6 | `Eval.evalCastMem` | `enforced` | — |
 | PTR-20 | Reading pointer bytes as an integer, or non-zero integer bytes as a pointer | 6.2.6.1 | `Mem.readTyped`, `Mem.decodePtr` | `stricter` | — |
 | PTR-21 | Effective-type (strict aliasing) violations | 6.5p7 | memory is untyped bytes | `relaxed` | — |
-| PTR-22 | `==`/`!=` between a one-past-end pointer and the start of a different live object | 6.5.9p6 | `Eval.evalPtrCmpWith` compares concrete oracle-chosen `baseAddr + off` | `enforced` | litmus `G4_*` |
+| PTR-22 | `==`/`!=` between a one-past-end pointer and the start of a different live object | 6.5.9p6 | `Eval.evalPtrCmpWith` compares pairwise-disjoint non-zero oracle-chosen `baseAddr + off` (`Mem.disjointAddr`, `Mem.pickBase`) | `enforced` | litmus `G4_*` |
 | PTR-23 | Loading, storing, passing or returning a struct or union some of whose bytes are uninitialized (padding, or a member never set). The value is the bytes of the object (`Val.agg`), with `.undef` bytes and pointer provenance kept; reading a member that was never set is still PTR-15 | 6.2.6.1p6 | `Mem.readTyped`, `Mem.encodeVal` | `defined` | `35`–`40` |
 | PTR-24 | Storing a struct or union value whose byte count is not the size of the type, converting such a value to or from any other type, or using it as an operand or a condition. `c2lean` never produces these: C rejects them at translation time | outside the standard | `Mem.writeTyped`, `Eval.evalCast` | `stricter` | — (litmus `Agg_*`) |
 | PTR-25 | Load of a struct or union of size 0 (GNU empty struct) | GNU extension | `Mem.readTyped` needs a non-zero size | `stricter` | — |
@@ -95,7 +95,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | FN-3 | Wrong argument count, or an argument that cannot be converted to the parameter type | 6.5.2.2p6 | `Eval.coerceArgs` | `enforced` | — |
 | FN-4 | Reaching the `}` of a non-`void` function other than `main` | 6.9.1p12 | `stepStmt`, `.skip` arm, whether or not the value is used | `stricter` | — |
 | FN-5 | Call depth exceeding `Mem.maxStackDepth` | outside the standard | `Mem.pushFrame` | `stricter` | — |
-| FN-6 | `goto` to a label inside a block that carries its own declarations in `Core.IR` | 6.8.6.1 | `Eval.findLabel` | `stricter` | — |
+| FN-6 | Scoped `goto` across block scopes (preserves enclosing scopes containing target label, unwinds inner scopes freeing locals, allocates uninitialized locals on entry into newly crossed scopes; jumping into a non-existent label is UB) | 6.8.6.1 | `Semantics.resolveGoto`, `Semantics.findLabel` | `enforced` | `46`, `ub_26` |
 | FN-7 | C11 variadic `va_start`/`va_arg`/`va_copy`/`va_end` (reading past available arguments, uninitialized/ended `va_list`, or mismatched type is UB) | 7.16.1.1 | `OSState.vaLists`, `stepStmt` `.vaArg`, `Libc.Builtins` | `enforced` | `42`, litmus `G3_*` |
 
 ### 3.5 Allocation
@@ -121,7 +121,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 | LIB-6 | `%n` in a `snprintf` format | 7.21.6.1 | `Libc.hasPctN` | `stricter` | — |
 | LIB-7 | `strftime` with a non-standard conversion, zero size, or a buffer shorter than the size | 7.27.3.5 | `Libc.validStrftimeFmt`, `Libc.strftime` | `enforced` | — |
 | LIB-8 | `__builtin_ctz*`/`__builtin_clz*` of zero | GCC/Clang | `Libc.bitscan` | `enforced` | `ub_06` |
-| LIB-9 | `close`/`read` on a descriptor that is not open; `open` with `O_CREAT`/`O_TMPFILE` and no mode | POSIX | `Libc/PosixFd.lean` | `stricter` | — |
+| LIB-9 | `close`/`read` on a descriptor that is not open; `open` with `O_CREAT`/`O_TMPFILE` and no mode; invalid/unregistered `FILE*`; oracle range & monotonicity invariants (`time`/`gettimeofday`/`clock_gettime`/`poll`/`select`/`lseek`/`stat`/`accept`/`getaddrinfo`) | POSIX | `Libc/PosixFd.lean`, `Libc/PosixSys.lean`, `Libc/PosixNet.lean`, `Libc/PosixFs.lean`, `Libc/Format.lean` | `stricter` | litmus `P0_5_*` |
 | LIB-10 | Call to any external function that `lean/Libc/` does not model | — | `Libc.call` yields `.ub` | `stricter` | — |
 | LIB-11 | `exit` runs registered `atexit` handlers LIFO via `ExtOutcome.callFn` and flushes `stdout` before `.exited`; `quick_exit` runs `at_quick_exit` handlers LIFO without flushing `stdout` (7.22.4.7); `_exit`/`_Exit` end immediately with status without flushing; `abort` ends with status 134 (`128 + SIGABRT`). `.exited` is final, not UB, and not a return. Any other argument list is UB | 7.22.4, POSIX | `Libc.call`, `Libc.PosixSys`, `ExtOutcome.exit`, `ExtOutcome.callFn`, `RunState.exited` | `defined` | `32`, `33`, litmus `ExtOutcome_callFn_*` |
 
@@ -136,7 +136,7 @@ These are not modelled. A theorem says nothing about them.
 - **Stack size in bytes**: only call depth is bounded (FN-5); a single huge frame is not detected.
 - **Translation-time UB and constraint violations**: Clang accepted the translation unit.
 - **VLAs and `alloca`**: `Core.IR` has no construct for them.
-- **Translator and layout**: `c2lean`, Clang's AST and Clang's record layouts are trusted.
+- **Translator, layout, and `long double`**: `c2lean` (`tools/src/c2lean/*.rs`, audited in `[check-tcb]` as Compiler TCB), Clang's AST/record layouts (cross-checked via `constAsserts` against `sizeofTy`/`alignofTy`/`fieldLayout?`), and `long double` mapped to LP64 IEEE-754 `f64` are trusted. (2-arg `open` failure `errno` heaplet framing is tracked for P1.)
 
 ## 5. Known Gaps
 
@@ -145,7 +145,7 @@ G1–G7 and G10 are now closed (G1 `snprintf` args, G2 N3322 `memmove`/`memset`,
 | ID | Gap | Effect | Fix |
 |---|---|---|---|
 | G8 | Some obscure C/GNU/POSIX externals (`alloca`, `strtok`, `sin`, `__builtin_strcpy`, etc.) remain unmodelled in `Libc.call` (416 externals are currently modelled) | Incomplete: a subset of corpus programs stop at such a call | Add remaining standard externals to `Libc/` under section 8 |
-| G9 | Remaining strict/untriaged UB reports on the extended Cerberus/GCC-torture corpus (203 total extra UB reports across 1,599 runnable tests, including G8 + FN-4) | Incomplete only; 0 value mismatches and 0 missed UB | Continue triaging remaining corpus cases into section 3 rows or fixes |
+| G9 | Remaining strict/untriaged UB reports on the extended Cerberus/GCC-torture corpus (201 total extra UB reports across 1,606 runnable tests, including G8 + FN-4) | Incomplete only; 0 value mismatches and 0 missed UB | Continue triaging remaining corpus cases into section 3 rows or fixes |
 
 ## 6. How the Model Is Tested
 
@@ -163,13 +163,13 @@ upstream `curl/tests/runtests.pl`.
 
 | Suite | In the gate | Result on 2026-12-09 |
 |---|---|---|
-| `Tests.SemanticsLitmus` | `lake test` | 64/64 |
-| Local corpus `tests/sem-diff/` (67 programs), where any disagreement or extra UB fails | `lake test` | 67/67 (exit status + `stdout` + UB) |
-| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,599 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,389 agree with Clang (1,260 value+`stdout`, 103 UB, 25 stricter, 1 N3322), 0 mismatches, 0 missed UB, 203 extra UB, 7 out of fuel (Lean eval: 1.16 s) |
-| Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs translated & run live on `Semantics.step` |
+| `Tests.SemanticsLitmus` | `lake test` | 69/69 |
+| Local corpus `tests/sem-diff/` (73 programs), where any disagreement or extra UB fails | `lake test` | 73/73 (exit status + `stdout` + UB) |
+| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,606 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,398 agree with Clang (1,265 value+`stdout`, 105 UB, 27 stricter, 1 N3322), 0 mismatches, 0 missed UB, 201 extra UB, 7 out of fuel (Lean eval: 3.49 s) |
+| Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl --module Curl.Code.All`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 237 TUs compiled into unified kernel-checked `.olean`s (`Projects/Curl/Code/`) shared identically by proofs and live execution |
 
 On the extended corpus, a value mismatch, `stdout` mismatch, or a UB that Clang's sanitizers report
-and the model misses fails the gate. There are none. The 203 extra UB reports do not fail the gate;
+and the model misses fails the gate. There are none. The 201 extra UB reports do not fail the gate;
 they combine unmodelled externals (G8), non-`void` fall-through (FN-4, `stricter`), and remaining G9
 strictness items.
 

@@ -422,7 +422,7 @@ private def formatPtrArg (m : Mem) (fl : PrintfFlags) (width : Nat) (arg : Val) 
     if liveOrNull m (.ptr b off sub) then
       match m.blocks b with
       | some blk =>
-        let addr : Nat := ((blk.baseAddr.toNat : Int) + off.toInt).toNat
+        let addr : Nat := ((blk.baseAddr : Int) + off.toInt).toNat
         let body := [48, 120] ++ natToBase 16 false addr
         some (padField fl width [] body false)
       | none => none
@@ -591,8 +591,7 @@ private def writeStreamOut (bStream : BlockId) (oStream : Int64) (sStream : SubO
       else
         .ok (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os errnoEBADF)
           (storeFileMeta os bStream fd fl pos eof 1 ung)
-    | none =>
-      .ok retVal m os
+    | none => .ub
 
 /-- Real C11 `snprintf(str, size, fmt, ...)`. -/
 def snprintfReal (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
@@ -956,7 +955,9 @@ private def writeScanInt (m : Mem) (len : LengthMod) (arg : Val) (v : Int) : Opt
       | .h  => leBytesNat 2 (BitVec.ofInt 16 v).toNat
       | .l | .ll | .j | .z | .t => leI64 v
       | .none | .L => leI32 v
-    m.writeBytes b off sub bs
+    match m.blocks b with
+    | some blk => if Mem.isAligned blk off bs.length then m.writeBytes b off sub bs else none
+    | none => none
   | _ => none
 
 private def writeScanFloat (m : Mem) (len : LengthMod) (arg : Val) (f : Float) : Option Mem :=
@@ -965,7 +966,9 @@ private def writeScanFloat (m : Mem) (len : LengthMod) (arg : Val) (f : Float) :
     let bs : List MemByte := match len with
       | .l | .L => leU64 f.toBits.toNat
       | _ => leU32 f.toFloat32.toBits.toNat
-    m.writeBytes b off sub bs
+    match m.blocks b with
+    | some blk => if Mem.isAligned blk off bs.length then m.writeBytes b off sub bs else none
+    | none => none
   | _ => none
 
 private def writeScanBytes (m : Mem) (arg : Val) (bs : List UInt8) (addNul : Bool) : Option Mem :=

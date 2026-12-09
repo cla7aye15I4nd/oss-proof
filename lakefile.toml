@@ -1,7 +1,7 @@
 name = "c-proof"
 version = "0.1.0"
 srcDir = "lean"
-defaultTargets = ["Core", "Semantics", "Libc", "Spec", "Logic", "Tests", "Tool", "cproof"]
+defaultTargets = ["Core", "CoreLoader", "Semantics", "Libc", "Spec", "Logic", "Tests", "Tool", "cproof"]
 testDriver = "cproof"
 testDriverArgs = ["check", "--projects", "DemoCli,Curl"]
 moreLeanArgs = ["-M", "3072", "-j", "2"]
@@ -11,6 +11,9 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Core"
+
+[[lean_lib]]
+name = "CoreLoader"
 
 [[lean_lib]]
 name = "Semantics"
@@ -38,6 +41,11 @@ srcDir = "Projects"
 [[lean_lib]]
 name = "Curl"
 srcDir = "Projects"
+
+[[lean_lib]]
+name = "CurlAll"
+srcDir = "Projects"
+roots = ["Curl.Code.All"]
 
 [[lean_exe]]
 name = "cproof"

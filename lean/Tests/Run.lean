@@ -27,7 +27,7 @@ inductive ExecResult where
 
 /-- The reference oracle for an external call `fn args` in memory `m`. -/
 def extOracle (fn : String) (args : List Val) (m : Mem) (os : OSState) : Oracle :=
-  let base (idx : Nat) : UInt64 := UInt64.ofNat ((m.nextBlock + idx + 1) * 4096)
+  let base (idx : Nat) : UInt64 := UInt64.ofNat (m.freshBase 4096 + idx * 4096)
   match fn, args with
   | "open", _ =>
     let fd := ((List.range 256).map fun (i : Nat) => (i : Int) + 3).find? fun c => !os.openFds.contains (Int32.ofInt c)
@@ -62,7 +62,7 @@ private def ubLocOfState (prog : Program) : RunState → UInt8 × String
     | .skip => (0, "") | .seq .. => (1, "") | .scope .. => (2, "")
     | .setLocal name _ => (3, name) | .load dst .. => (4, dst)
     | .store .. => (5, "") | .loadBitfield dst .. => (6, dst)
-    | .storeBitfield .. => (7, "") | .call _ (.addrOfFn sym ..) _ => (8, sym.name)
+    | .storeBitfield .. => (7, "") | .sealLocal name => (20, name) | .call _ (.addrOfFn sym ..) _ => (8, sym.name)
     | .call _ callee _ =>
       match frs with
       | fr :: _ =>
@@ -83,7 +83,7 @@ private def formatUbLoc (tag : UInt8) (arg : String) : String :=
   | 7 => "bit-field store" | 8 => s!"call `{arg}`" | 9 => "indirect call"
   | 10 => "if condition" | 11 => "switch condition" | 12 => "case outside switch"
   | 13 => "loop condition" | 14 => "break" | 15 => "continue"
-  | 16 => s!"goto `{arg}`" | 17 => "label" | 18 => "return"
+  | 16 => s!"goto `{arg}`" | 17 => "label" | 18 => "return" | 20 => s!"seal `{arg}`"
   | _ => "finished state"
 
 /-- Which statement a state is about to execute, for the message of a UB result. -/
@@ -96,16 +96,14 @@ def initStrPool (m : Mem) : List (List UInt8) → Mem
   | [] => m
   | bs :: rest =>
     if (m.strPool bs).isSome then initStrPool m rest
-    else if hsz : bs.length + 1 < ptrDiffLimit then
-      let ba : UInt64 := UInt64.ofNat ((m.nextBlock + 1) * 4096)
-      have hba : ba.toNat % 1 = 0 := Nat.mod_one _
-      let bytesFn : Nat → MemByte := fun i =>
-        if h : i < bs.length then .byte (bs[i]'h)
-        else if i == bs.length then .byte 0 else .undef
-      let (bid, m1) := m.alloc (bs.length + 1) 1 .ro .global ba bytesFn hsz (by decide) hba
-      let m2 : Mem := { m1 with strPoolMap := m1.strPoolMap.insert bs bid }
-      initStrPool m2 rest
-    else initStrPool m rest
+    else
+      let arr := (bs.map MemByte.byte).toArray.push (.byte 0)
+      if hsz : arr.size < ptrDiffLimit then
+        let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase 0 arr.size 1 (by decide)
+        let (bid, m1) := m.allocArr arr.size 1 .ro .global ba arr rfl hsz (by decide) hpos hba hdisj
+        let m2 : Mem := { m1 with strPoolMap := m1.strPoolMap.insert bs bid }
+        initStrPool m2 rest
+      else initStrPool m rest
 
 /-- Allocate and zero-initialize program + `<stdio.h>` globals into `(globals, m)`. -/
 def initGlobals (tags : TypeEnv) (m : Mem) (env : GlobalAddrEnv) :
@@ -114,19 +112,56 @@ def initGlobals (tags : TypeEnv) (m : Mem) (env : GlobalAddrEnv) :
   | g :: rest =>
     let sz := max 1 (sizeofTy tags g.ty)
     let al := max 1 (alignofTy tags g.ty)
-    let ba : UInt64 := UInt64.ofNat ((m.nextBlock + 1) * 4096)
     if hsz : sz < ptrDiffLimit then
       if hal : 0 < al then
-        if hba : ba.toNat % al = 0 then
-          let perm : Perm := if g.isConst then .ro else .rw
-          let initFn : Nat → MemByte := match g.initBytes? with
-            | none => fun _ => .byte 0
-            | some bs => fun i => .byte (bs.getD i 0)
-          let (bid, m1) := m.alloc sz al perm .global ba initFn hsz hal hba
-          initGlobals tags m1 (env.insert g.sym (bid, g.ty)) rest
-        else initGlobals tags m env rest
+        let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase 0 sz al hal
+        let perm : Perm := if g.isConst then .ro else .rw
+        let (bid, m1) := match g.initBytes? with
+          | none => m.allocArr sz al perm .global ba (Array.replicate sz (.byte 0)) Array.size_replicate hsz hal hpos hba hdisj
+          | some bs =>
+            let bArr := bs.toArray
+            m.allocArr sz al perm .global ba (Array.ofFn (n := sz) (fun i => .byte (bArr.getD i.val 0))) Array.size_ofFn hsz hal hpos hba hdisj
+        initGlobals tags m1 (env.insert g.sym (bid, g.ty)) rest
       else initGlobals tags m env rest
     else initGlobals tags m env rest
+
+/-- Overwrite initial bytes of an already-allocated global block (preserving `hiAddrInv`). -/
+def setBlockInitBytes (m : Mem) (bid : BlockId) (bs : List MemByte) : Option Mem :=
+  match h : m.blocks bid with
+  | none => none
+  | some blk =>
+    let bArr := bs.toArray
+    let blk' : Block := {
+      blk with
+      byteArr := Array.ofFn (n := blk.size) (fun i => bArr.getD i.val (.byte 0))
+      bytesLen := Array.size_ofFn
+    }
+    have hle : blk'.baseAddr + max 1 blk'.size ≤ m.hiAddr := by
+      simp only [Mem.blocks, Array.getD] at h
+      split at h
+      · exact m.hiAddrInv bid ‹_› blk h
+      · cases h
+    some { m with
+      blockArr := m.blockArr.setIfInBounds bid (some blk')
+      hiAddrInv := by
+        intro i hi' b hget
+        have hi0 : i < m.blockArr.size := by simpa [Array.size_setIfInBounds] using hi'
+        rw [Array.getElem_setIfInBounds] at hget
+        · split at hget
+          · cases hget; exact hle
+          · exact m.hiAddrInv i hi0 b hget
+        · exact hi0 }
+
+/-- Seal `const` fields inside non-const globals after static initialization. -/
+def sealGlobalConsts (tags : TypeEnv) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Mem
+  | [] => m
+  | g :: rest =>
+    let m' :=
+      if g.isConst then m
+      else match globals[g.sym]? with
+        | some (bid, _) => (m.sealConst tags bid g.ty).getD m
+        | none => m
+    sealGlobalConsts tags globals m' rest
 
 /-- Pass 2 of global initialization: populate structured `GlobalInit` bytes (including const globals). -/
 def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List GlobalDef → Option Mem
@@ -134,20 +169,13 @@ def applyGlobalInits (prog : Program) (globals : GlobalAddrEnv) (m : Mem) : List
   | g :: rest =>
     match g.init?, globals[g.sym]? with
     | some gi, some (bid, _) =>
-      match Eval.evalGlobalInit prog globals m g.ty gi, m.blocks bid with
-      | some bs, some blk =>
-        let blk' : Block := {
-          blk with
-          byteArr := Array.ofFn (n := blk.size) (fun i => bs.getD i.val (.byte 0))
-          bytesLen := Array.size_ofFn
-        }
-        let m' : Mem := { m with blockArr := m.blockArr.setIfInBounds bid (some blk') }
-        applyGlobalInits prog globals m' rest
-      | _, _ => none
+      match Eval.evalGlobalInit prog globals m g.ty gi with
+      | some bs =>
+        match setBlockInitBytes m bid bs with
+        | some m' => applyGlobalInits prog globals m' rest
+        | none => none
+      | none => none
     | _, _ => applyGlobalInits prog globals m rest
-
-private theorem pageBase_aligned (k : Nat) : (UInt64.ofNat (k * 4096)).toNat % 8 = 0 := by
-  rw [UInt64.toNat_ofNat']; omega
 
 /-- Full execution trace including stdout/stderr capture (G7) and live heap-block leak count (G6). -/
 structure ExecTrace where
@@ -177,8 +205,9 @@ def buildArgv (argv : List String) (m : Mem) : List Val × Mem :=
       let bs := s.toUTF8.data.toList
       let sz := bs.length + 1
       if hsz : sz < ptrDiffLimit then
-        let (bid, m1) := mCur.alloc sz 1 .rw .stack (UInt64.ofNat ((mCur.nextBlock + 1) * 4096))
-          (fun i => .byte (bs.getD i 0)) hsz (by decide) (Nat.mod_one _)
+        let ⟨ba, hpos, hba, hdisj⟩ := mCur.pickBase 0 sz 1 (by decide)
+        let (bid, m1) := mCur.alloc sz 1 .rw .stack ba
+          (fun i => .byte (bs.getD i 0)) hsz (by decide) hpos hba hdisj
         let (restIds, m2) := allocStrs m1 rest
         ((bid, sz) :: restIds, m2)
       else allocStrs mCur rest
@@ -187,8 +216,9 @@ def buildArgv (argv : List String) (m : Mem) : List Val × Mem :=
     strBlks.flatMap (fun (bid, sz) => Mem.encodePtr bid 0 ⟨0, sz, Nat.zero_le _⟩) ++ Mem.encodeNull
   let arrSz := slots.length
   if hsz : arrSz < ptrDiffLimit then
-    let (ab, m2) := m1.alloc arrSz 8 .rw .stack (UInt64.ofNat ((m1.nextBlock + 1) * 4096))
-      (fun i => slots.getD i (.byte 0)) hsz (by decide) (pageBase_aligned _)
+    let ⟨ba, hpos, hba, hdisj⟩ := m1.pickBase 0 arrSz 8 (by decide)
+    let (ab, m2) := m1.alloc arrSz 8 .rw .stack ba
+      (fun i => slots.getD i (.byte 0)) hsz (by decide) hpos hba hdisj
     ([Val.int .i32 (BitVec.ofInt 32 strBlks.length), .ptr ab 0 ⟨0, arrSz, Nat.zero_le _⟩], m2)
   else ([Val.int .i32 0, .null], m1)
 
@@ -206,9 +236,9 @@ def hostedArgs (fn : FnDef) (m : Mem) : List Val × Mem :=
 def initStdioStreams (globals : GlobalAddrEnv) (m : Mem) (os : OSState) :
     GlobalAddrEnv × Mem × OSState :=
   let initOne (name : String) (fd : Int) (mCur : Mem) (osCur : OSState) : Mem × OSState :=
-    let ba : UInt64 := UInt64.ofNat ((mCur.nextBlock + 1) * 4096)
+    let ⟨ba, hpos, hba, hdisj⟩ := mCur.pickBase 0 8 8 (by decide)
     let (fbid, m1) := mCur.alloc 8 8 .rw .global ba (fun _ => .byte 0)
-      (by decide) (by decide) (pageBase_aligned _)
+      (by decide) (by decide) hpos hba hdisj
     let os1 := Libc.storeFileMeta osCur fbid fd 0 0 0 0 (-1)
     match globals[(⟨none, name⟩ : SymRef)]? with
     | some (gbid, _) =>
@@ -226,9 +256,9 @@ def initStdioStreams (globals : GlobalAddrEnv) (m : Mem) (os : OSState) :
   let (globals', m4) :=
     if globals[(⟨none, "in6addr_any"⟩ : SymRef)]?.isSome then (globals, m3)
     else
-      let ba : UInt64 := UInt64.ofNat ((m3.nextBlock + 1) * 4096)
+      let ⟨ba, hpos, hba, hdisj⟩ := m3.pickBase 0 16 4 (by decide)
       let (ib, m4') := m3.alloc 16 4 .ro .global ba (fun _ => .byte 0)
-        (by decide) (by decide) (by rw [UInt64.toNat_ofNat']; omega)
+        (by decide) (by decide) hpos hba hdisj
       (globals.insert ⟨none, "in6addr_any"⟩ (ib, .array (.int .u8) 16), m4')
   (globals', m4, os3)
 
@@ -240,13 +270,15 @@ def runProgramFull (fuel : Nat) (prog : Program) (fnSym : SymRef)
   | none => { result := .ub s!"entry function `{fnSym.name}` not found" }
   | some fn =>
     let m0 := Mem.empty maxStackDepth
-    let (ebid, m1) := m0.alloc 4 4 .rw .global 0x1000 (fun _ => .byte 0) (by decide) (by decide) (by decide)
+    let ⟨eba, ehpos, ehba, ehdisj⟩ := m0.pickBase 0x1000 4 4 (by decide)
+    let (ebid, m1) := m0.alloc 4 4 .rw .global eba (fun _ => .byte 0) (by decide) (by decide) ehpos ehba ehdisj
     let m2 := initStrPool m1 (Core.collectProgStrs prog)
     let allG := Core.allInitGlobals prog
     let (globals0, m3a) := initGlobals prog.tags m2 {} allG
     match applyGlobalInits prog globals0 m3a allG with
     | none => { result := .ub "global initializer UB" }
-    | some m3 =>
+    | some m3i =>
+      let m3 := sealGlobalConsts prog.tags globals0 m3i allG
       let os0 : OSState := { errnoBlk := ebid }
       let (globals, m3b, os1) := initStdioStreams globals0 m3 os0
       let (args, m4) :=

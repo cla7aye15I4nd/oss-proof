@@ -19,10 +19,10 @@ namespace DemoCli.Code
 open Core
 
 /-- Mechanically translated `demo_main.c` translation unit. -/
-def demoTU : TranslationUnit := DemoCli.Code.DemoMain.tu
+noncomputable def demoTU : TranslationUnit := DemoCli.Code.DemoMain.tu
 
 /-- Linked translation units for `DemoCli`. -/
-def tus : List TranslationUnit := [demoTU]
+noncomputable def tus : List TranslationUnit := [demoTU]
 
 /-- Public entry contract for `main(int argc, char **argv)`:
 `requires argc >= 0 && posix_argv(argc, argv); ensures ret >= 0 && ret <= 100;`. -/

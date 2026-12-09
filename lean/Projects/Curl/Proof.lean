@@ -185,7 +185,7 @@ def stubExtraTU : TranslationUnit where
 
 /-- Non-vacuity witness for `ToolMainInternalDeps`: under ANY `L : CProgramLogic`,
 the linked program `tus ++ [stubExtraTU]` inhabits `ToolMainInternalDeps`. -/
-def curl_stub_deps_valid (L : CProgramLogic) :
+noncomputable def curl_stub_deps_valid (L : CProgramLogic) :
     ToolMainInternalDeps L (linkTUs (tus ++ [stubExtraTU])) :=
   letI : SepAlg L.Heap := L.sepAlg
   let prog := linkTUs (tus ++ [stubExtraTU])

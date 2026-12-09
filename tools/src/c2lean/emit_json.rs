@@ -306,6 +306,11 @@ fn push_json_stmt(out: &mut String, root: &Stmt) {
                     push_json_expr(out, v);
                     out.push(']');
                 }
+                Stmt::SealLocal(n) => {
+                    out.push_str("[\"sealLocal\",");
+                    push_json_str(out, n);
+                    out.push(']');
+                }
                 Stmt::Call(dst, cal, args) => {
                     out.push_str("[\"call\",");
                     match dst {

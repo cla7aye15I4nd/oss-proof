@@ -591,9 +591,11 @@ private def acceptCore (o : Oracle) (fd : BitVec 32) (addrVal addrlenVal : Val)
           match outPeer? with
           | none => .ok (.int .i32 (BitVec.ofInt 32 newFd.toInt)) m os'
           | some (ba, oa, sa, bl, ol, sl, cap) =>
-            match m.writeBytes ba oa sa ((o.bytes.take cap).map MemByte.byte) with
+            let raw := if o.bytes.isEmpty then List.replicate (min cap 16) (0 : UInt8) else o.bytes
+            let written := raw.take cap
+            match m.writeBytes ba oa sa (written.map MemByte.byte) with
             | some m1 =>
-              match m1.writeBytes bl ol sl (leU32 o.bytes.length) with
+              match m1.writeBytes bl ol sl (leU32 (min raw.length (2 ^ 31 - 1))) with
               | some m2 => .ok (.int .i32 (BitVec.ofInt 32 newFd.toInt)) m2 os'
               | none => .ub
             | none => .ub
@@ -985,7 +987,10 @@ def getsockopt (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutc
         else if o.fail then
           .ok (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os (oracleErrno o errnoEINVAL)) os
         else
-          let raw := if o.bytes.isEmpty then List.replicate (min cap 4) (0 : UInt8) else o.bytes
+          let raw :=
+            if o.bytes.isEmpty then List.replicate (min cap 4) (0 : UInt8)
+            else if cap == 4 && o.bytes.length < 4 then o.bytes ++ List.replicate (4 - o.bytes.length) (0 : UInt8)
+            else o.bytes
           let out := raw.take cap
           let m1? : Option Mem :=
             if out.isEmpty then some m
@@ -1029,9 +1034,10 @@ private def sockAddrQuery (o : Oracle) (args : List Val) (m : Mem) (os : OSState
           else if o.fail then
             .ok (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os (oracleErrno o errnoENOTCONN)) os
           else
-            match m.writeBytes ba oa sa ((o.bytes.take cap).map MemByte.byte) with
+            let raw := if o.bytes.isEmpty then List.replicate (min cap 16) (0 : UInt8) else o.bytes
+            match m.writeBytes ba oa sa ((raw.take cap).map MemByte.byte) with
             | some m1 =>
-              match m1.writeBytes bl ol sl (leU32 o.bytes.length) with
+              match m1.writeBytes bl ol sl (leU32 (min raw.length (2 ^ 31 - 1))) with
               | some m2 => .ok (.int .i32 0) m2 os
               | none => .ub
             | none => .ub
@@ -1064,12 +1070,14 @@ private def validatePollfds (m : Mem) (os : OSState) (bf : BlockId) (of_ : Int64
       else none
 
 private def writePollRevents (o : Oracle) (bf : BlockId) (of_ : Int64) (sf : SubObj)
-    (m : Mem) (idx : Nat) : List Int → Option Mem
-  | [] => some m
+    (m : Mem) (idx : Nat) (accReady : Nat) : List Int → Option (Mem × Nat)
+  | [] => some (m, accReady)
   | fdVal :: rest =>
     let rev : Int := if fdVal < 0 then 0 else o.nums[idx]?.getD 0
-    match m.writeBytes bf (ptrAddOff of_ (idx * sizeofPollfd + 6)) sf (leI16 rev) with
-    | some m1 => writePollRevents o bf of_ sf m1 (idx + 1) rest
+    let rev16 := (BitVec.ofInt 16 rev).toInt
+    let ready' := if rev16 != 0 then accReady + 1 else accReady
+    match m.writeBytes bf (ptrAddOff of_ (idx * sizeofPollfd + 6)) sf (leI16 rev16) with
+    | some m1 => writePollRevents o bf of_ sf m1 (idx + 1) ready' rest
     | none => none
 
 private def pollCore (o : Oracle) (fdsVal : Val) (nfds : Nat) (m : Mem) (os : OSState) : ExtOutcome :=
@@ -1089,9 +1097,8 @@ private def pollCore (o : Oracle) (fdsVal : Val) (nfds : Nat) (m : Mem) (os : OS
           if o.fail then
             .ok (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os (oracleErrno o errnoEINTR)) os
           else
-            match writePollRevents o bf of_ sf m 0 fdList with
-            | some m' =>
-              let ready := min nfds (if o.num > 0 then o.num.toNat else 0)
+            match writePollRevents o bf of_ sf m 0 0 fdList with
+            | some (m', ready) =>
               .ok (.int .i32 (BitVec.ofNat 32 ready)) m' os
             | none => .ub
     | _ => .ub
@@ -1111,12 +1118,23 @@ def ppoll (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :
     if tmoOk && sigOk then pollCore o fdsVal nfds.toNat m os else .ub
   | _ => .ub
 
-private def writeFdSetOpt (m : Mem) (fdsVal : Val) (mask? : Option (List UInt8)) : Option Mem :=
-  match fdsVal, mask? with
-  | .ptr b off sub, some bs =>
+private def countFdSetBits (nfds : Nat) (bs : List UInt8) : Nat :=
+  let rec go (i acc : Nat) : Nat :=
+    if i >= nfds then acc
+    else
+      let b := bs.getD (i / 8) 0
+      let bit := (b.toNat >>> (i % 8)) &&& 1
+      go (i + 1) (acc + bit)
+  go 0 0
+
+private def writeFdSetOpt (m : Mem) (nfds : Nat) (fdsVal : Val) (mask? : Option (List UInt8)) :
+    Option (Mem × Nat) :=
+  match fdsVal with
+  | .ptr b off sub =>
+    let bs := mask?.getD []
     let padded := (bs.take fdSetBytes) ++ List.replicate (fdSetBytes - min bs.length fdSetBytes) 0
-    m.writeBytes b off sub (padded.map MemByte.byte)
-  | _, _ => some m
+    (m.writeBytes b off sub (padded.map MemByte.byte)).map fun m' => (m', countFdSetBits nfds padded)
+  | _ => some (m, 0)
 
 private def selectCore (o : Oracle) (nfds : Int) (rfds wfds efds tmoVal : Val)
     (m : Mem) (os : OSState) : ExtOutcome :=
@@ -1134,11 +1152,11 @@ private def selectCore (o : Oracle) (nfds : Int) (rfds wfds efds tmoVal : Val)
   else if o.fail then
     .ok (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os (oracleErrno o errnoEINTR)) os
   else
-    match (writeFdSetOpt m rfds o.bytesList[0]?).bind fun m1 =>
-          (writeFdSetOpt m1 wfds o.bytesList[1]?).bind fun m2 =>
-          writeFdSetOpt m2 efds o.bytesList[2]? with
-    | some m' =>
-      let ready := if o.num > 0 then min (3 * nfds.toNat) o.num.toNat else 0
+    let nf := nfds.toNat
+    match (writeFdSetOpt m nf rfds o.bytesList[0]?).bind fun (m1, c1) =>
+          (writeFdSetOpt m1 nf wfds o.bytesList[1]?).bind fun (m2, c2) =>
+          (writeFdSetOpt m2 nf efds o.bytesList[2]?).map fun (m3, c3) => (m3, c1 + c2 + c3) with
+    | some (m', ready) =>
       .ok (.int .i32 (BitVec.ofNat 32 ready)) m' os
     | none => .ub
 
@@ -1235,14 +1253,19 @@ private def allocAddrinfoChain (o : Oracle) (m : Mem) (allocIdx : Nat) (nextPtr 
     let family := o.nums[4 * i + 1]?.getD afInet
     let socktype := o.nums[4 * i + 2]?.getD 1
     let proto := o.nums[4 * i + 3]?.getD 0
-    let saBs := o.bytesList[2 * i]?.getD []
+    let minSaLen : Nat := if family == afInet6 then 28 else 16
+    let saBsRaw := o.bytesList[2 * i]?.getD []
+    let saBs : List UInt8 :=
+      if saBsRaw.length >= minSaLen then saBsRaw
+      else if saBsRaw.isEmpty then
+        let fam := (BitVec.ofInt 16 family).toNat
+        [UInt8.ofNat (fam &&& 0xff), UInt8.ofNat ((fam >>> 8) &&& 0xff)] ++ List.replicate (minSaLen - 2) 0
+      else saBsRaw ++ List.replicate (minSaLen - saBsRaw.length) 0
     let canonBs := o.bytesList[2 * i + 1]?.getD []
     let dom := AllocDomain.customHeap "addrinfo"
     let step1 : Option (Val × Nat × Mem × Nat) :=
-      if saBs.isEmpty then some (.null, 0, m, allocIdx)
-      else
-        (allocRawBlock o allocIdx 8 (by decide) .rw dom (saBs.map MemByte.byte) m).map
-          fun (p, m1) => (p, saBs.length, m1, allocIdx + 1)
+      (allocRawBlock o allocIdx 8 (by decide) .rw dom (saBs.map MemByte.byte) m).map
+        fun (p, m1) => (p, saBs.length, m1, allocIdx + 1)
     match step1 with
     | none => none
     | some (addrPtr, addrLen, m1, idx1) =>
@@ -1651,7 +1674,7 @@ private def hostentRCore (o : Oracle) (fallbackName : List UInt8) (fallbackType 
         match m.blocks bb with
         | none => .ub
         | some blk =>
-          let addr0 := blk.baseAddr.toNat + ob.toInt.toNat
+          let addr0 := blk.baseAddr + ob.toInt.toNat
           let pad := (8 - (addr0 % 8)) % 8
           let aliasesOff := pad
           let addrListOff := aliasesOff + 8
@@ -1795,7 +1818,7 @@ private def serventRCore (o : Oracle) (fallbackName fallbackProto : List UInt8)
         match m.blocks bb with
         | none => .ub
         | some blk =>
-          let addr0 := blk.baseAddr.toNat + ob.toInt.toNat
+          let addr0 := blk.baseAddr + ob.toInt.toNat
           let pad := (8 - (addr0 % 8)) % 8
           let aliasesOff := pad
           let nameOff := aliasesOff + 8

@@ -1,116 +1,14 @@
 import Core
+import CoreLoader
 
 /-!
 # Auto-translated Core-IR unit: `10_global_init_and_local_static.c` (`Tests.SemDiff.C_10_global_init_and_local_static`)
 Generated mechanically by `oss-proof c2lean --core`.
-Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
 -/
 
 namespace Tests.SemDiff.C_10_global_init_and_local_static
 
-open Core
-
-def tu : Core.TranslationUnit where
-  tuId := "10_global_init_and_local_static.c"
-  cFile := "10_global_init_and_local_static.c"
-  includes := ["<stdint.h>"]
-  tags := [
-    { tag := "cfg_g", isUnion := false, size := 24, align := 8, fields := [{ name := "a", offset := 0, ty := (Core.CTy.int Core.IntKind.u32), bitOffset? := some (0, 3) }, { name := "b", offset := 0, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := some (3, 3) }, { name := "fn", offset := 8, ty := (Core.CTy.fnPtr (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32)] false), bitOffset? := none }, { name := "label", offset := 16, ty := (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), bitOffset? := none }] },
-    { tag := "g_u", isUnion := true, size := 8, align := 8, fields := [{ name := "x", offset := 0, ty := (Core.CTy.int Core.IntKind.i32), bitOffset? := none }, { name := "y", offset := 0, ty := (Core.CTy.int Core.IntKind.u64), bitOffset? := none }] }
-  ]
-  globals := [
-    { sym := ⟨some "10_global_init_and_local_static.c", "g_target"⟩, ty := (Core.CTy.int Core.IntKind.i32), isConst := false, init? := some (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.i32 (12 : Int))) },
-    { sym := ⟨some "10_global_init_and_local_static.c", "g_fwd_ptr"⟩, ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), isConst := false, init? := some (Core.GlobalInit.expr (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_target"⟩ (Core.CTy.int Core.IntKind.i32))) },
-    { sym := ⟨some "10_global_init_and_local_static.c", "g_arr"⟩, ty := (Core.CTy.array (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) 4), isConst := true, init? := some (Core.GlobalInit.cons (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.i32 (3 : Int))) (Core.GlobalInit.cons (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.i32 (4 : Int))) Core.GlobalInit.nil)) },
-    { sym := ⟨some "10_global_init_and_local_static.c", "g_cfg"⟩, ty := (Core.CTy.const_ (Core.CTy.structTy "cfg_g")), isConst := true, init? := some (Core.GlobalInit.cons (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.u32 (5 : Int))) (Core.GlobalInit.cons (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.i32 (-2 : Int))) (Core.GlobalInit.cons (Core.GlobalInit.expr (Core.Expr.addrOfFn ⟨some "10_global_init_and_local_static.c", "helper_val"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32)] false)) (Core.GlobalInit.cons (Core.GlobalInit.expr (Core.Expr.strLit [(111 : UInt8), (107 : UInt8)])) Core.GlobalInit.nil)))) },
-    { sym := ⟨some "10_global_init_and_local_static.c", "g_un"⟩, ty := (Core.CTy.const_ (Core.CTy.unionTy "g_u")), isConst := true, init? := some (Core.GlobalInit.unionField "x" (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.i32 (9 : Int)))) },
-    { sym := ⟨some "10_global_init_and_local_static.c", "__static_next_count_counter_0"⟩, ty := (Core.CTy.int Core.IntKind.i32), isConst := false, init? := some (Core.GlobalInit.expr (Core.Expr.intLit Core.IntKind.i32 (10 : Int))) }
-  ]
-  extProtos := []
-  constAsserts := []
-  fns := [
-    {
-      sym := ⟨some "10_global_init_and_local_static.c", "helper_val"⟩
-      retTy := (Core.CTy.int Core.IntKind.i32)
-      params := [("x", (Core.CTy.int Core.IntKind.i32))]
-      variadic := false
-      locals := []
-      body := (Core.Stmt.returnStmt (some (Core.Expr.binary Core.BinOp.add (Core.Expr.var "x" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (2 : Int)) (Core.CTy.int Core.IntKind.i32))))
-    },
-    {
-      sym := ⟨some "10_global_init_and_local_static.c", "next_count"⟩
-      retTy := (Core.CTy.int Core.IntKind.i32)
-      params := []
-      variadic := false
-      locals := [{ name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.seq
-            (Core.Stmt.load "__t0" (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "__static_next_count_counter_0"⟩ (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
-            (Core.Stmt.seq
-              (Core.Stmt.setLocal "__t1" (Core.Expr.binary Core.BinOp.add (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32)))
-              (Core.Stmt.store (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "__static_next_count_counter_0"⟩ (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i32)))))
-          (Core.Stmt.seq
-            (Core.Stmt.load "__t2" (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "__static_next_count_counter_0"⟩ (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
-            (Core.Stmt.returnStmt (some (Core.Expr.var "__t2" (Core.CTy.int Core.IntKind.i32))))))
-    },
-    {
-      sym := ⟨none, "main"⟩
-      retTy := (Core.CTy.int Core.IntKind.i32)
-      params := []
-      variadic := false
-      locals := [{ name := "c1", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t0", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "c2", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "fv", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.fnPtr (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32)] false), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "s", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t4", ty := (Core.CTy.int Core.IntKind.u32), isAddressTaken := false }, { name := "__t5", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t6", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t7", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t8", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t9", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t10", ty := (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)), isAddressTaken := false }, { name := "__t11", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t12", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t13", ty := (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), isAddressTaken := false }, { name := "__t14", ty := (Core.CTy.int Core.IntKind.i8), isAddressTaken := false }, { name := "__t15", ty := (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))), isAddressTaken := false }, { name := "__t16", ty := (Core.CTy.int Core.IntKind.i8), isAddressTaken := false }, { name := "__t17", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.seq
-            (Core.Stmt.call (some "__t0") (Core.Expr.addrOfFn ⟨some "10_global_init_and_local_static.c", "next_count"⟩ (Core.CTy.int Core.IntKind.i32) [] false) [])
-            (Core.Stmt.setLocal "c1" (Core.Expr.var "__t0" (Core.CTy.int Core.IntKind.i32))))
-          (Core.Stmt.seq
-            (Core.Stmt.seq
-              (Core.Stmt.call (some "__t1") (Core.Expr.addrOfFn ⟨some "10_global_init_and_local_static.c", "next_count"⟩ (Core.CTy.int Core.IntKind.i32) [] false) [])
-              (Core.Stmt.setLocal "c2" (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i32))))
-            (Core.Stmt.seq
-              (Core.Stmt.seq
-                (Core.Stmt.load "__t2" (Core.Expr.fieldAddr (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_cfg"⟩ (Core.CTy.const_ (Core.CTy.structTy "cfg_g"))) "cfg_g" "fn") (Core.CTy.const_ (Core.CTy.fnPtr (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32)] false)))
-                (Core.Stmt.seq
-                  (Core.Stmt.call (some "__t3") (Core.Expr.var "__t2" (Core.CTy.const_ (Core.CTy.fnPtr (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32)] false))) [(Core.Expr.intLit Core.IntKind.i32 (3 : Int))])
-                  (Core.Stmt.setLocal "fv" (Core.Expr.var "__t3" (Core.CTy.int Core.IntKind.i32)))))
-              (Core.Stmt.seq
-                (Core.Stmt.seq
-                  (Core.Stmt.loadBitfield "__t4" (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_cfg"⟩ (Core.CTy.const_ (Core.CTy.structTy "cfg_g"))) "cfg_g" "a")
-                  (Core.Stmt.seq
-                    (Core.Stmt.loadBitfield "__t5" (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_cfg"⟩ (Core.CTy.const_ (Core.CTy.structTy "cfg_g"))) "cfg_g" "b")
-                    (Core.Stmt.seq
-                      (Core.Stmt.load "__t6" (Core.Expr.ptrAdd (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_arr"⟩ (Core.CTy.array (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) 4)) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)))
-                      (Core.Stmt.seq
-                        (Core.Stmt.load "__t7" (Core.Expr.ptrAdd (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_arr"⟩ (Core.CTy.array (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) 4)) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (1 : Int))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)))
-                        (Core.Stmt.seq
-                          (Core.Stmt.load "__t8" (Core.Expr.ptrAdd (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_arr"⟩ (Core.CTy.array (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) 4)) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (3 : Int))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)))
-                          (Core.Stmt.seq
-                            (Core.Stmt.load "__t9" (Core.Expr.fieldAddr (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_un"⟩ (Core.CTy.const_ (Core.CTy.unionTy "g_u"))) "g_u" "x") (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32)))
-                            (Core.Stmt.seq
-                              (Core.Stmt.load "__t10" (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_fwd_ptr"⟩ (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32))) (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32)))
-                              (Core.Stmt.seq
-                                (Core.Stmt.load "__t11" (Core.Expr.var "__t10" (Core.CTy.ptr (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32))
-                                (Core.Stmt.setLocal "s" (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.binary Core.BinOp.add (Core.Expr.var "c1" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "c2" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "fv" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "__t4" (Core.CTy.const_ (Core.CTy.int Core.IntKind.u32)))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t5" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t6" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t7" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t8" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t9" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i32))) (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "__t11" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)))))))))))
-                (Core.Stmt.seq
-                  (Core.Stmt.seq
-                    (Core.Stmt.load "__t13" (Core.Expr.fieldAddr (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_cfg"⟩ (Core.CTy.const_ (Core.CTy.structTy "cfg_g"))) "cfg_g" "label") (Core.CTy.const_ (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))))
-                    (Core.Stmt.seq
-                      (Core.Stmt.load "__t14" (Core.Expr.ptrAdd (Core.Expr.var "__t13" (Core.CTy.const_ (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)) (Core.Expr.intLit Core.IntKind.i32 (0 : Int))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))
-                      (Core.Stmt.seq
-                        (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.eq (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "__t14" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))) (Core.Expr.intLit Core.IntKind.i32 (111 : Int)) (Core.CTy.int Core.IntKind.i32))
-                          (Core.Stmt.seq
-                            (Core.Stmt.load "__t15" (Core.Expr.fieldAddr (Core.Expr.addrOfGlobal ⟨some "10_global_init_and_local_static.c", "g_cfg"⟩ (Core.CTy.const_ (Core.CTy.structTy "cfg_g"))) "cfg_g" "label") (Core.CTy.const_ (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))))
-                            (Core.Stmt.seq
-                              (Core.Stmt.load "__t16" (Core.Expr.ptrAdd (Core.Expr.var "__t15" (Core.CTy.const_ (Core.CTy.ptr (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8))))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)) (Core.Expr.intLit Core.IntKind.i32 (1 : Int))) (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))
-                              (Core.Stmt.setLocal "__t12" (Core.Expr.unary Core.UnOp.logNot (Core.Expr.unary Core.UnOp.logNot (Core.Expr.binary Core.BinOp.eq (Core.Expr.cast (Core.CTy.int Core.IntKind.i32) (Core.Expr.var "__t16" (Core.CTy.const_ (Core.CTy.int Core.IntKind.i8)))) (Core.Expr.intLit Core.IntKind.i32 (107 : Int)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)))))
-                          (Core.Stmt.setLocal "__t12" (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
-                        (Core.Stmt.ifElse (Core.Expr.var "__t12" (Core.CTy.int Core.IntKind.i32))
-                          (Core.Stmt.seq
-                            (Core.Stmt.setLocal "s" (Core.Expr.binary Core.BinOp.add (Core.Expr.var "s" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (2 : Int)) (Core.CTy.int Core.IntKind.i32)))
-                            (Core.Stmt.setLocal "__t17" (Core.Expr.var "s" (Core.CTy.int Core.IntKind.i32))))
-                          Core.Stmt.skip))))
-                  (Core.Stmt.returnStmt (some (Core.Expr.var "s" (Core.CTy.int Core.IntKind.i32)))))))))
-    }
-  ]
+core_tu tu r###"{"tuId":"10_global_init_and_local_static.c","cFile":"10_global_init_and_local_static.c","includes":["<stdint.h>"],"tags":[{"tag":"cfg_g","isUnion":false,"size":24,"align":8,"fields":[["a",0,["int","u32"],[0,3]],["b",0,["int","i32"],[3,3]],["fn",8,["fnPtr",["int","i32"],[["int","i32"]],false],null],["label",16,["ptr",["const",["int","i8"]]],null]]},{"tag":"g_u","isUnion":true,"size":8,"align":8,"fields":[["x",0,["int","i32"],null],["y",0,["int","u64"],null]]}],"globals":[[["10_global_init_and_local_static.c","g_target"],["int","i32"],false,["expr",["intLit","i32","12"]]],[["10_global_init_and_local_static.c","g_fwd_ptr"],["ptr",["int","i32"]],false,["expr",["addrOfGlobal",["10_global_init_and_local_static.c","g_target"],["int","i32"]]]],[["10_global_init_and_local_static.c","g_arr"],["array",["const",["int","i32"]],4],true,["list",[["expr",["intLit","i32","3"]],["expr",["intLit","i32","4"]]]]],[["10_global_init_and_local_static.c","g_cfg"],["const",["struct","cfg_g"]],true,["list",[["expr",["intLit","u32","5"]],["expr",["intLit","i32","-2"]],["expr",["addrOfFn",["10_global_init_and_local_static.c","helper_val"],["int","i32"],[["int","i32"]],false]],["expr",["strLit",[111,107]]]]]],[["10_global_init_and_local_static.c","g_un"],["const",["union","g_u"]],true,["unionField","x",["expr",["intLit","i32","9"]]]],[["10_global_init_and_local_static.c","__static_next_count_counter_0"],["int","i32"],false,["expr",["intLit","i32","10"]]]],"extProtos":[],"constAsserts":[],"fns":[{"sym":["10_global_init_and_local_static.c","helper_val"],"retTy":["int","i32"],"params":[["x",["int","i32"]]],"variadic":false,"locals":[],"body":["return",["binary","add",["var","x",["int","i32"]],["intLit","i32","2"],["int","i32"]]]},{"sym":["10_global_init_and_local_static.c","next_count"],"retTy":["int","i32"],"params":[],"variadic":false,"locals":[["__t0",["int","i32"],false],["__t1",["int","i32"],false],["__t2",["int","i32"],false]],"body":["seq",["seq",["load","__t0",["addrOfGlobal",["10_global_init_and_local_static.c","__static_next_count_counter_0"],["int","i32"]],["int","i32"]],["seq",["setLocal","__t1",["binary","add",["var","__t0",["int","i32"]],["intLit","i32","1"],["int","i32"]]],["store",["addrOfGlobal",["10_global_init_and_local_static.c","__static_next_count_counter_0"],["int","i32"]],["int","i32"],["var","__t1",["int","i32"]]]]],["seq",["load","__t2",["addrOfGlobal",["10_global_init_and_local_static.c","__static_next_count_counter_0"],["int","i32"]],["int","i32"]],["return",["var","__t2",["int","i32"]]]]]},{"sym":[null,"main"],"retTy":["int","i32"],"params":[],"variadic":false,"locals":[["c1",["int","i32"],false],["__t0",["int","i32"],false],["c2",["int","i32"],false],["__t1",["int","i32"],false],["fv",["int","i32"],false],["__t2",["fnPtr",["int","i32"],[["int","i32"]],false],false],["__t3",["int","i32"],false],["s",["int","i32"],false],["__t4",["int","u32"],false],["__t5",["int","i32"],false],["__t6",["int","i32"],false],["__t7",["int","i32"],false],["__t8",["int","i32"],false],["__t9",["int","i32"],false],["__t10",["ptr",["int","i32"]],false],["__t11",["int","i32"],false],["__t12",["int","i32"],false],["__t13",["ptr",["const",["int","i8"]]],false],["__t14",["int","i8"],false],["__t15",["ptr",["const",["int","i8"]]],false],["__t16",["int","i8"],false],["__t17",["int","i32"],false]],"body":["seq",["seq",["call","__t0",["addrOfFn",["10_global_init_and_local_static.c","next_count"],["int","i32"],[],false],[]],["setLocal","c1",["var","__t0",["int","i32"]]]],["seq",["seq",["call","__t1",["addrOfFn",["10_global_init_and_local_static.c","next_count"],["int","i32"],[],false],[]],["setLocal","c2",["var","__t1",["int","i32"]]]],["seq",["seq",["load","__t2",["fieldAddr",["addrOfGlobal",["10_global_init_and_local_static.c","g_cfg"],["const",["struct","cfg_g"]]],"cfg_g","fn"],["const",["fnPtr",["int","i32"],[["int","i32"]],false]]],["seq",["call","__t3",["var","__t2",["const",["fnPtr",["int","i32"],[["int","i32"]],false]]],[["intLit","i32","3"]]],["setLocal","fv",["var","__t3",["int","i32"]]]]],["seq",["seq",["loadBitfield","__t4",["addrOfGlobal",["10_global_init_and_local_static.c","g_cfg"],["const",["struct","cfg_g"]]],"cfg_g","a"],["seq",["loadBitfield","__t5",["addrOfGlobal",["10_global_init_and_local_static.c","g_cfg"],["const",["struct","cfg_g"]]],"cfg_g","b"],["seq",["load","__t6",["ptrAdd",["addrOfGlobal",["10_global_init_and_local_static.c","g_arr"],["array",["const",["int","i32"]],4]],["const",["int","i32"]],["intLit","i32","0"]],["const",["int","i32"]]],["seq",["load","__t7",["ptrAdd",["addrOfGlobal",["10_global_init_and_local_static.c","g_arr"],["array",["const",["int","i32"]],4]],["const",["int","i32"]],["intLit","i32","1"]],["const",["int","i32"]]],["seq",["load","__t8",["ptrAdd",["addrOfGlobal",["10_global_init_and_local_static.c","g_arr"],["array",["const",["int","i32"]],4]],["const",["int","i32"]],["intLit","i32","3"]],["const",["int","i32"]]],["seq",["load","__t9",["fieldAddr",["addrOfGlobal",["10_global_init_and_local_static.c","g_un"],["const",["union","g_u"]]],"g_u","x"],["const",["int","i32"]]],["seq",["load","__t10",["addrOfGlobal",["10_global_init_and_local_static.c","g_fwd_ptr"],["ptr",["int","i32"]]],["ptr",["int","i32"]]],["seq",["load","__t11",["var","__t10",["ptr",["int","i32"]]],["int","i32"]],["setLocal","s",["binary","add",["binary","add",["binary","add",["binary","add",["binary","add",["binary","add",["binary","add",["binary","add",["binary","add",["var","c1",["int","i32"]],["var","c2",["int","i32"]],["int","i32"]],["var","fv",["int","i32"]],["int","i32"]],["cast",["int","i32"],["var","__t4",["const",["int","u32"]]]],["int","i32"]],["var","__t5",["const",["int","i32"]]],["int","i32"]],["var","__t6",["const",["int","i32"]]],["int","i32"]],["var","__t7",["const",["int","i32"]]],["int","i32"]],["var","__t8",["const",["int","i32"]]],["int","i32"]],["var","__t9",["const",["int","i32"]]],["int","i32"]],["var","__t11",["int","i32"]],["int","i32"]]]]]]]]]]],["seq",["seq",["load","__t13",["fieldAddr",["addrOfGlobal",["10_global_init_and_local_static.c","g_cfg"],["const",["struct","cfg_g"]]],"cfg_g","label"],["const",["ptr",["const",["int","i8"]]]]],["seq",["load","__t14",["ptrAdd",["var","__t13",["const",["ptr",["const",["int","i8"]]]]],["const",["int","i8"]],["intLit","i32","0"]],["const",["int","i8"]]],["seq",["ifElse",["binary","eq",["cast",["int","i32"],["var","__t14",["const",["int","i8"]]]],["intLit","i32","111"],["int","i32"]],["seq",["load","__t15",["fieldAddr",["addrOfGlobal",["10_global_init_and_local_static.c","g_cfg"],["const",["struct","cfg_g"]]],"cfg_g","label"],["const",["ptr",["const",["int","i8"]]]]],["seq",["load","__t16",["ptrAdd",["var","__t15",["const",["ptr",["const",["int","i8"]]]]],["const",["int","i8"]],["intLit","i32","1"]],["const",["int","i8"]]],["setLocal","__t12",["unary","logNot",["unary","logNot",["binary","eq",["cast",["int","i32"],["var","__t16",["const",["int","i8"]]]],["intLit","i32","107"],["int","i32"]],["int","i32"]],["int","i32"]]]]],["setLocal","__t12",["intLit","i32","0"]]],["ifElse",["var","__t12",["int","i32"]],["seq",["setLocal","s",["binary","add",["var","s",["int","i32"]],["intLit","i32","2"],["int","i32"]]],["setLocal","__t17",["var","s",["int","i32"]]]],["skip"]]]]],["return",["var","s",["int","i32"]]]]]]]]}]}"###
 
 end Tests.SemDiff.C_10_global_init_and_local_static

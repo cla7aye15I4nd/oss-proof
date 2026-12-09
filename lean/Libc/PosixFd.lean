@@ -16,7 +16,8 @@ def close (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :
   match args with
   | [.int .i32 fd] =>
     if Int32.ofInt fd.toInt ∈ os.openFds then
-      .ok (.int .i32 (if o.fail then BitVec.ofInt 32 (-1) else 0)) m { os with openFds := os.openFds.erase (Int32.ofInt fd.toInt) }
+      let m' := if o.fail then setErrno m os (oracleErrno o errnoEIO) else m
+      .ok (.int .i32 (if o.fail then BitVec.ofInt 32 (-1) else 0)) m' { os with openFds := os.openFds.erase (Int32.ofInt fd.toInt) }
     else .ub
   | _ => .ub
 

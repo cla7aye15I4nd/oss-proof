@@ -9,8 +9,8 @@ use super::ir::{
 };
 use super::json::JsonValue;
 use super::lower_expr::{
-    fold_null_field_offset, normalize_int_for_kind, parse_c_int_literal, unescape_c_string,
-    unescape_wide_c_string, zero_expr_for_type,
+    fold_null_field_offset, normalize_int_for_kind, parse_c_float_bits, parse_c_int_literal,
+    unescape_c_string, unescape_wide_c_string, zero_expr_for_type,
 };
 use super::lower_tu::{collect_tags_in_ty, eval_const_expr, init_list_elems};
 
@@ -36,6 +36,8 @@ pub(super) struct FnLowerCtx<'a> {
     pub(super) addr_taken: HashSet<String>,
     pub(super) locals: Vec<LocalDecl>,
     pub(super) tmp_idx: usize,
+    pub(super) switch_idx: usize,
+    pub(super) switch_label_maps: Vec<HashMap<String, String>>,
     pub(super) opaque_vals: Vec<Expr>,
     pub(super) temp_scopes: Vec<Vec<LocalDecl>>,
 }
@@ -68,12 +70,31 @@ impl<'a> FnLowerCtx<'a> {
         name
     }
 
+    pub(super) fn fresh_addr_tmp_qual(&mut self, ty: CTy) -> String {
+        let name = format!("__t{}", self.tmp_idx);
+        self.tmp_idx += 1;
+        self.local_set.insert(name.clone());
+        self.block_decls.insert(name.clone());
+        self.addr_taken.insert(name.clone());
+        self.locals.push(LocalDecl {
+            name: name.clone(),
+            ty,
+            is_address_taken: true,
+        });
+        name
+    }
+
     pub(super) fn fresh_temp_obj(&mut self, ty: CTy) -> String {
         let name = format!("__t{}", self.tmp_idx);
         self.tmp_idx += 1;
+        let const_ty = if is_const_ty(&ty) {
+            ty
+        } else {
+            CTy::Const(Box::new(ty))
+        };
         let decl = LocalDecl {
             name: name.clone(),
-            ty: ty.unqual().clone(),
+            ty: const_ty,
             is_address_taken: true,
         };
         if let Some(scope) = self.temp_scopes.last_mut() {
@@ -85,6 +106,32 @@ impl<'a> FnLowerCtx<'a> {
             self.locals.push(decl);
         }
         name
+    }
+
+    pub(super) fn ty_needs_seal(&self, ty: &CTy) -> bool {
+        self.ty_needs_seal_depth(ty, 16)
+    }
+
+    fn ty_needs_seal_depth(&self, ty: &CTy, depth: usize) -> bool {
+        if depth == 0 {
+            return false;
+        }
+        match ty {
+            CTy::Const(_) => true,
+            CTy::Array(inner, _) => self.ty_needs_seal_depth(inner, depth - 1),
+            CTy::Struct(tag) | CTy::Union(tag) => {
+                let Some(lay) = self.layouts.get(tag) else {
+                    return false;
+                };
+                lay.fields.iter().any(|f| {
+                    f.bit_offset.is_none()
+                        && parse_ctype_with(&f.raw_ty, self.typedefs)
+                            .map(|fty| self.ty_needs_seal_depth(&fty, depth - 1))
+                            .unwrap_or(false)
+                })
+            }
+            _ => false,
+        }
     }
 
     pub(super) fn unwrap_parens<'b>(&self, mut node: &'b JsonValue) -> &'b JsonValue {
@@ -192,12 +239,10 @@ impl<'a> FnLowerCtx<'a> {
             "ImplicitValueInitExpr" => true,
             "IntegerLiteral" => parse_c_int_literal(node.get_str("value").unwrap_or("0")) == 0,
             "CharacterLiteral" => node.get_i64("value").unwrap_or(0) == 0,
-            "FloatingLiteral" => {
-                node.get_str("value")
-                    .and_then(|s| s.trim_end_matches(|c| matches!(c, 'f' | 'F' | 'l' | 'L')).parse::<f64>().ok())
-                    .map(|v| v == 0.0 && !v.is_sign_negative())
-                    .unwrap_or(false)
-            }
+            "FloatingLiteral" => node
+                .get_str("value")
+                .map(|s| parse_c_float_bits(s, &CTy::Flt("f64")).1 == 0)
+                .unwrap_or(false),
             "ImplicitCastExpr" | "CStyleCastExpr" | "ParenExpr" | "ConstantExpr" => {
                 if node.get_str("castKind") == Some("NullToPointer") {
                     return true;

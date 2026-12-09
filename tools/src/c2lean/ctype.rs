@@ -443,6 +443,18 @@ fn parse_param_list(inner: &str, typedefs: &HashMap<String, CTy>) -> Result<(Vec
     Ok((params, variadic))
 }
 
+pub(super) fn type_from_field(
+    node: &JsonValue,
+    field: &str,
+    typedefs: &HashMap<String, CTy>,
+) -> Option<CTy> {
+    let ty = node.get(field)?;
+    let qt = ty
+        .get_str("desugaredQualType")
+        .or_else(|| ty.get_str("qualType"))?;
+    parse_ctype_with(qt, typedefs).ok()
+}
+
 pub(super) fn type_from_node(node: &JsonValue, typedefs: &HashMap<String, CTy>) -> Result<CTy, String> {
     if let Some(ty) = node.get("type") {
         if let Some(desug) = ty.get_str("desugaredQualType") {

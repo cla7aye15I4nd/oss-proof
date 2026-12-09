@@ -50,19 +50,25 @@ where
       else if isStdSpec b then scan false rest
       else false
 
-def allConcreteBytes : List MemByte → Option (List UInt8)
-  | [] => some []
-  | .byte b :: rest => return b :: (← allConcreteBytes rest)
-  | _ => none
+def allConcreteBytes (xs : List MemByte) : Option (List UInt8) :=
+  let rec go (acc : List UInt8) : List MemByte → Option (List UInt8)
+    | [] => some acc.reverse
+    | .byte b :: rest => go (b :: acc) rest
+    | _ => none
+  go [] xs
 
-def memBytesConcrete (m : Mem) : List MemByte → Option (List UInt8)
-  | [] => some []
-  | .byte b :: rest => return b :: (← memBytesConcrete m rest)
-  | .ptrFrag bid off _ idx :: rest => do
-    let blk ← m.blocks bid
-    let addr : Nat := ((blk.baseAddr.toNat : Int) + off.toInt).toNat
-    return UInt8.ofNat ((addr >>> (8 * idx.val)) &&& 0xFF) :: (← memBytesConcrete m rest)
-  | _ => none
+def memBytesConcrete (m : Mem) (xs : List MemByte) : Option (List UInt8) :=
+  let rec go (acc : List UInt8) : List MemByte → Option (List UInt8)
+    | [] => some acc.reverse
+    | .byte b :: rest => go (b :: acc) rest
+    | .ptrFrag bid off _ idx :: rest =>
+      match m.blocks bid with
+      | some blk =>
+        let addr : Nat := ((blk.baseAddr : Int) + off.toInt).toNat
+        go (UInt8.ofNat ((addr >>> (8 * idx.val)) &&& 0xFF) :: acc) rest
+      | none => none
+    | _ => none
+  go [] xs
 
 def cmpBytes : List UInt8 → List UInt8 → Int32
   | [], [] => 0
@@ -111,14 +117,16 @@ def cstrBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (withNul : Bo
   (m.strlenAt b off sub).bind fun len =>
     (m.readBytes b off sub (if withNul then len + 1 else len)).bind allConcreteBytes
 
-/-- At most `fuel` bytes of the string at `o + i`, stopping after its terminating NUL. -/
-def strnBytes (m : Mem) (b : BlockId) (o : Int64) (s : SubObj) : Nat → Nat → Option (List UInt8)
-  | 0, _ => some []
-  | fuel + 1, i =>
-    match m.readBytes b (Int64.ofInt (o.toInt + i)) s 1 with
-    | some [.byte 0] => some [0]
-    | some [.byte c] => (strnBytes m b o s fuel (i + 1)).map (c :: ·)
-    | _ => none
+/-- At most `fuel` bytes of the string at `o + i`, stopping after its terminating NUL (tail-recursive). -/
+def strnBytes (m : Mem) (b : BlockId) (o : Int64) (s : SubObj) (fuel i : Nat) : Option (List UInt8) :=
+  let rec go (acc : List UInt8) : Nat → Nat → Option (List UInt8)
+    | 0, _ => some acc.reverse
+    | rem + 1, k =>
+      match m.readBytes b (Int64.ofInt (o.toInt + k)) s 1 with
+      | some [.byte 0] => some ((0 :: acc).reverse)
+      | some [.byte c] => go (c :: acc) rem (k + 1)
+      | _ => none
+  go [] fuel i
 
 /-- Check whether `arg` is a valid C17/C2y argument for a signed/unsigned integer printf conversion
 of bit width `bits` (`32` for default/`h`/`hh`, `64` for `l`/`ll`/`j`/`z`/`t`). -/
@@ -372,19 +380,14 @@ def bytesToString (bs : List UInt8) : String :=
 def stringToBytes (s : String) : List UInt8 :=
   s.toUTF8.data.toList
 
-/-- Allocate a fresh aligned block of bytes from oracle slot `idx`. -/
+/-- Allocate a fresh aligned block of bytes from oracle slot `idx` (O(N) via `allocArr`). -/
 def allocRawBlock (o : Oracle) (idx : Nat) (align : Nat) (hal : 0 < align)
     (perm : Perm) (dom : AllocDomain) (bs : List MemByte) (m : Mem) : Option (Val × Mem) :=
-  let sz := bs.length
+  let arr := bs.toArray
+  let sz := arr.size
   if hsz : sz < ptrDiffLimit then
-    let baRaw := o.base idx
-    let ba : UInt64 := if baRaw.toNat % align = 0 then baRaw else 0
-    have hba : ba.toNat % align = 0 := by
-      dsimp only [ba]
-      split
-      · assumption
-      · simp
-    let (bid, m') := m.alloc sz align perm dom ba (fun i => bs.getD i .undef) hsz hal hba
+    let ⟨ba, hpos, hba, hdisj⟩ := m.pickBase (o.base idx) sz align hal
+    let (bid, m') := m.allocArr sz align perm dom ba arr rfl hsz hal hpos hba hdisj
     some (.ptr bid 0 ⟨0, sz, Nat.zero_le _⟩, m')
   else none
 

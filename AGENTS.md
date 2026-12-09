@@ -50,6 +50,7 @@
 | Layer / Path | Responsibility | Forbidden Transitive Imports |
 |---|---|---|
 | `lean/Core/` | LP64 types (`Types`), side-effect-free `Core.IR` (`IR`), external contracts (`Contract`), translation-unit linking (`Unit`) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
+| `lean/CoreLoader/` | Single-source-of-truth `.olean` loader (`core_tu` kernel-checked constant builder + `exprToTU` `.olean` extractor shared by proofs and `diff-curl`) | `Semantics`, `Libc`, `Tests`, `Logic`, `Spec` |
 | `lean/Semantics/` | Pure C11 TCB semantics (`Value`, `Mem`, `Ext`, `Eval`, `Step`): one executable total function `Semantics.step`, with an `Oracle` resolving nondeterminism | `Libc`, `Tests`, `Logic`, `Spec` |
 | `lean/Libc/` | Executable C11/POSIX external-function model (`Common`, `Alloc`, `MemStr`, `PosixFd`, `Builtins` → `Libc.call`), trusted by every theorem that instantiates it | `Tests`, `Logic`, `Spec` |
 | `lean/Spec/` | Minimal TCB `ContractSafety` definition over `Core` and `Semantics` | *(TCB leaf)* |
@@ -60,7 +61,7 @@
 | `lean/Projects/<P>/Proof/` | Parameterized `Logic.Interface` proofs & internal summaries (0 TCB) | `Semantics`, `Libc`, `Tests`, `Logic.Soundness`, `Spec` |
 | `lean/Projects/<P>/FinalTheorem.lean` | Instantiates `Logic.Soundness` + `Adequacy` → `Spec.ContractSafety` & non-vacuity | *(Assembly leaf)* |
 | `lean/Tool/` & `lean/Tests/` | `cproof` Lean test driver (`lake test`), `Tests.Run` (the only way a program is run: a loop over `Semantics.step` + `Libc.call`, no semantic rules of its own), `Tests.SemanticsLitmus`, & `Tests.SemDiff` | *(Non-TCB)* |
-| `tools/` | Pure-`std` Rust CLI (`oss-proof c2lean`, `oss-proof diff`, zero external crates) | *(Standalone CLI)* |
+| `tools/` | Pure-`std` Rust CLI (`oss-proof c2lean`, `oss-proof diff`, `oss-proof diff-curl`, `oss-proof watchdog`, zero external crates; `tools/src/c2lean/` is explicitly audited in `[check-tcb]` as Compiler TCB) | *(Standalone CLI)* |
 
 ---
 

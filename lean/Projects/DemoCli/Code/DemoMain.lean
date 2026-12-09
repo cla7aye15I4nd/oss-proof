@@ -1,67 +1,14 @@
 import Core
+import CoreLoader
 
 /-!
 # Auto-translated Core-IR unit: `demo_main.c` (`DemoCli.Code.DemoMain`)
 Generated mechanically by `oss-proof c2lean --core`.
-Enforced by `check-arch`: NEVER imports `Semantics` or `Logic.Soundness`.
+Enforced by `check-arch`: NEVER imports `Semantics`, `Libc`, `Tests`, `Logic`, or `Spec`.
 -/
 
 namespace DemoCli.Code.DemoMain
 
-open Core
-
-def tu : Core.TranslationUnit where
-  tuId := "demo_main.c"
-  cFile := "demo_main.c"
-  includes := []
-  tags := []
-  globals := []
-  extProtos := []
-  constAsserts := []
-  fns := [
-    {
-      sym := ⟨some "demo_main.c", "clamp_count"⟩
-      retTy := (Core.CTy.int Core.IntKind.i32)
-      params := [("n", (Core.CTy.int Core.IntKind.i32))]
-      variadic := false
-      locals := []
-      body := (Core.Stmt.seq
-          (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.lt (Core.Expr.var "n" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (0 : Int)) (Core.CTy.int Core.IntKind.i32))
-            (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (0 : Int))))
-            Core.Stmt.skip)
-          (Core.Stmt.seq
-            (Core.Stmt.ifElse (Core.Expr.binary Core.BinOp.gt (Core.Expr.var "n" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (10 : Int)) (Core.CTy.int Core.IntKind.i32))
-              (Core.Stmt.returnStmt (some (Core.Expr.intLit Core.IntKind.i32 (10 : Int))))
-              Core.Stmt.skip)
-            (Core.Stmt.returnStmt (some (Core.Expr.var "n" (Core.CTy.int Core.IntKind.i32))))))
-    },
-    {
-      sym := ⟨none, "main"⟩
-      retTy := (Core.CTy.int Core.IntKind.i32)
-      params := [("argc", (Core.CTy.int Core.IntKind.i32)), ("argv", (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8))))]
-      variadic := false
-      locals := [{ name := "__t0", ty := (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8))), isAddressTaken := false }, { name := "limit", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t1", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "i", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "acc", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t2", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }, { name := "__t3", ty := (Core.CTy.int Core.IntKind.i32), isAddressTaken := false }]
-      body := (Core.Stmt.seq
-          (Core.Stmt.setLocal "__t0" (Core.Expr.var "argv" (Core.CTy.ptr (Core.CTy.ptr (Core.CTy.int Core.IntKind.i8)))))
-          (Core.Stmt.seq
-            (Core.Stmt.seq
-              (Core.Stmt.call (some "__t1") (Core.Expr.addrOfFn ⟨some "demo_main.c", "clamp_count"⟩ (Core.CTy.int Core.IntKind.i32) [(Core.CTy.int Core.IntKind.i32)] false) [(Core.Expr.var "argc" (Core.CTy.int Core.IntKind.i32))])
-              (Core.Stmt.setLocal "limit" (Core.Expr.var "__t1" (Core.CTy.int Core.IntKind.i32))))
-            (Core.Stmt.seq
-              (Core.Stmt.setLocal "i" (Core.Expr.intLit Core.IntKind.i32 (0 : Int)))
-              (Core.Stmt.seq
-                (Core.Stmt.setLocal "acc" (Core.Expr.intLit Core.IntKind.i32 (0 : Int)))
-                (Core.Stmt.seq
-                  (Core.Stmt.whileLoop (Core.Expr.binary Core.BinOp.lt (Core.Expr.var "i" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "limit" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32))
-                    (Core.Stmt.seq
-                      (Core.Stmt.seq
-                        (Core.Stmt.setLocal "acc" (Core.Expr.binary Core.BinOp.add (Core.Expr.var "acc" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.var "i" (Core.CTy.int Core.IntKind.i32)) (Core.CTy.int Core.IntKind.i32)))
-                        (Core.Stmt.setLocal "__t2" (Core.Expr.var "acc" (Core.CTy.int Core.IntKind.i32))))
-                      (Core.Stmt.seq
-                        (Core.Stmt.setLocal "i" (Core.Expr.binary Core.BinOp.add (Core.Expr.var "i" (Core.CTy.int Core.IntKind.i32)) (Core.Expr.intLit Core.IntKind.i32 (1 : Int)) (Core.CTy.int Core.IntKind.i32)))
-                        (Core.Stmt.setLocal "__t3" (Core.Expr.var "i" (Core.CTy.int Core.IntKind.i32))))))
-                  (Core.Stmt.returnStmt (some (Core.Expr.var "acc" (Core.CTy.int Core.IntKind.i32)))))))))
-    }
-  ]
+core_tu tu r###"{"tuId":"demo_main.c","cFile":"demo_main.c","includes":[],"tags":[],"globals":[],"extProtos":[],"constAsserts":[],"fns":[{"sym":["demo_main.c","clamp_count"],"retTy":["int","i32"],"params":[["n",["int","i32"]]],"variadic":false,"locals":[],"body":["seq",["ifElse",["binary","lt",["var","n",["int","i32"]],["intLit","i32","0"],["int","i32"]],["return",["intLit","i32","0"]],["skip"]],["seq",["ifElse",["binary","gt",["var","n",["int","i32"]],["intLit","i32","10"],["int","i32"]],["return",["intLit","i32","10"]],["skip"]],["return",["var","n",["int","i32"]]]]]},{"sym":[null,"main"],"retTy":["int","i32"],"params":[["argc",["int","i32"]],["argv",["ptr",["ptr",["int","i8"]]]]],"variadic":false,"locals":[["__t0",["ptr",["ptr",["int","i8"]]],false],["limit",["int","i32"],false],["__t1",["int","i32"],false],["i",["int","i32"],false],["acc",["int","i32"],false],["__t2",["int","i32"],false],["__t3",["int","i32"],false]],"body":["seq",["setLocal","__t0",["var","argv",["ptr",["ptr",["int","i8"]]]]],["seq",["seq",["call","__t1",["addrOfFn",["demo_main.c","clamp_count"],["int","i32"],[["int","i32"]],false],[["var","argc",["int","i32"]]]],["setLocal","limit",["var","__t1",["int","i32"]]]],["seq",["setLocal","i",["intLit","i32","0"]],["seq",["setLocal","acc",["intLit","i32","0"]],["seq",["whileLoop",["binary","lt",["var","i",["int","i32"]],["var","limit",["int","i32"]],["int","i32"]],["seq",["seq",["setLocal","acc",["binary","add",["var","acc",["int","i32"]],["var","i",["int","i32"]],["int","i32"]]],["setLocal","__t2",["var","acc",["int","i32"]]]],["seq",["setLocal","i",["binary","add",["var","i",["int","i32"]],["intLit","i32","1"],["int","i32"]]],["setLocal","__t3",["var","i",["int","i32"]]]]]],["return",["var","acc",["int","i32"]]]]]]]]}]}"###
 
 end DemoCli.Code.DemoMain

@@ -38,8 +38,8 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
       StepRel prog ext (.running .skip (fr :: rest) globals m os) (.running (.whileLoop c b) ({ fr with rest := restItems } :: rest) globals m os)
   | skip_switchBreak {restItems fr rest globals m os} (hrest : fr.rest = .switchBreak :: restItems) :
       StepRel prog ext (.running .skip (fr :: rest) globals m os) (.running .skip ({ fr with rest := restItems } :: rest) globals m os)
-  | skip_exitScope {blks names prevLoc prevAddr prevTys restItems fr rest globals m os}
-      (hrest : fr.rest = .exitScope blks names prevLoc prevAddr prevTys :: restItems) :
+  | skip_exitScope {blks names prevLoc prevAddr prevTys body restItems fr rest globals m os}
+      (hrest : fr.rest = .exitScope blks names prevLoc prevAddr prevTys body :: restItems) :
       StepRel prog ext (.running .skip (fr :: rest) globals m os)
         (.running .skip ({ fr with locals := Eval.restoreScopeLocals names prevLoc fr.locals, addrLocals := prevAddr, localTys := prevTys, stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := restItems } :: rest) globals (m.freeStack blks) os)
   | skip_return_top {fr rv globals m os} (hrest : fr.rest = [])
@@ -60,7 +60,7 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
   | scope_enter {decls body base addr' newBlks m' fr rest globals m os}
       (hloc : allocStackLocals prog.tags m base 0 decls fr.addrLocals [] = some (addr', newBlks, m')) :
       StepRel prog ext (.running (.scope decls body) (fr :: rest) globals m os)
-        (.running body ({ fr with locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals, localTys := Eval.pushLocalTys decls fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys :: fr.rest } :: rest) globals m' os)
+        (.running body ({ fr with locals := Eval.clearScopeLocals (decls.map (·.name)) fr.locals, localTys := Eval.pushLocalTys decls fr.localTys, addrLocals := addr', stackBlks := newBlks ++ fr.stackBlks, rest := .exitScope newBlks (decls.map (·.name)) fr.locals fr.addrLocals fr.localTys body :: fr.rest } :: rest) globals m' os)
   | scope_ub {decls body fr rest globals m os}
       (hbad : ¬ ∃ base addr' newBlks m', allocStackLocals prog.tags m base 0 decls fr.addrLocals [] = some (addr', newBlks, m')) :
       StepRel prog ext (.running (.scope decls body) (fr :: rest) globals m os) .ub
@@ -112,6 +112,12 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
         fieldLayout? prog.tags tag fld = some fl ∧ Eval.evalExpr prog fr.locals fr.addrLocals globals m val = some v ∧
         Eval.evalCast fl.ty v = some v' ∧ m.writeBitfield b off sub fl v' = some m') :
       StepRel prog ext (.running (.storeBitfield base tag fld val) (fr :: rest) globals m os) .ub
+  | sealLocal_ok {name b ty m' fr rest globals m os}
+      (ha : fr.addrLocals[name]? = some (b, ty)) (hs : m.sealConst prog.tags b ty = some m') :
+      StepRel prog ext (.running (.sealLocal name) (fr :: rest) globals m os) (.running .skip (fr :: rest) globals m' os)
+  | sealLocal_ub {name fr rest globals m os}
+      (hbad : ¬ ∃ b ty m', fr.addrLocals[name]? = some (b, ty) ∧ m.sealConst prog.tags b ty = some m') :
+      StepRel prog ext (.running (.sealLocal name) (fr :: rest) globals m os) .ub
   | switch_ok {cond cases v k iv fr rest globals m os}
       (hc : Eval.evalExpr prog fr.locals fr.addrLocals globals m cond = some v) (hi : Eval.valAsInt? v = some (k, iv)) :
       StepRel prog ext (.running (.switchStmt cond cases) (fr :: rest) globals m os)
@@ -151,12 +157,12 @@ inductive StepRel (prog : Program) (ext : ExtHandler) :
   | continue_ub {fr rest globals m os} (hu : Eval.unwindContinue fr.rest fr.locals fr.addrLocals fr.localTys = none) :
       StepRel prog ext (.running .continueStmt (fr :: rest) globals m os) .ub
   | label {lbl b fr rest globals m os} : StepRel prog ext (.running (.labelStmt lbl b) (fr :: rest) globals m os) (.running b (fr :: rest) globals m os)
-  | goto_ok {lbl fn target k' blks loc' addr' tys' fr rest globals m os}
-      (hfn : prog.findFn? fr.fnSym = some fn) (hlbl : Eval.findLabel lbl fn.body [] = some (target, k'))
-      (hu : Eval.unwindAllScopes fr.rest fr.locals fr.addrLocals fr.localTys = (blks, loc', addr', tys')) :
+  | goto_ok {lbl base target k' loc' addr' tys' sBlks' m' fr rest globals m os}
+      (hg : resolveGoto prog base lbl fr m = some (target, k', loc', addr', tys', sBlks', m')) :
       StepRel prog ext (.running (.gotoStmt lbl) (fr :: rest) globals m os)
-        (.running target ({ fr with locals := loc', addrLocals := addr', localTys := tys', stackBlks := fr.stackBlks.filter (fun b => !(blks.contains b)), rest := k' } :: rest) globals (m.freeStack blks) os)
-  | goto_ub {lbl fr rest globals m os} (hbad : ((prog.findFn? fr.fnSym).bind (fun fn => Eval.findLabel lbl fn.body [])) = none) :
+        (.running target ({ fr with locals := loc', addrLocals := addr', localTys := tys', stackBlks := sBlks', rest := k' } :: rest) globals m' os)
+  | goto_ub {lbl fr rest globals m os}
+      (hbad : ∃ base, resolveGoto prog base lbl fr m = none) :
       StepRel prog ext (.running (.gotoStmt lbl) (fr :: rest) globals m os) .ub
   | call_internal {dst? callee argExprs sym sig fn argVals coerced base m1 addrLocs sBlks m2 fr rest globals m os}
       (hcal : Eval.evalExpr prog fr.locals fr.addrLocals globals m callee = some (.fnPtr sym sig))
@@ -290,42 +296,32 @@ private theorem symRef_beq_iff (a b : SymRef) : (a == b) = true ↔ a = b := by
   show (t == t' && n == n') = true ↔ _
   simp
 
-private theorem allocStackLocals_none_of_zero {tags : TypeEnv} {base : Nat → UInt64} :
-    ∀ (ds : List LocalDecl) {m m' : Mem} {i i' : Nat} {env env' : LocalAddrEnv} {blks blks' : List BlockId},
-      allocStackLocals tags m (fun _ => 0) i ds env blks = none →
-      allocStackLocals tags m' base i' ds env' blks' = none
+private theorem allocStackLocals_none_any {tags : TypeEnv} {base1 base2 : Nat → UInt64} :
+    ∀ (ds : List LocalDecl) {m1 m2 : Mem} {i1 i2 : Nat} {env1 env2 : LocalAddrEnv} {blks1 blks2 : List BlockId},
+      allocStackLocals tags m1 base1 i1 ds env1 blks1 = none →
+      allocStackLocals tags m2 base2 i2 ds env2 blks2 = none
   | [], _, _, _, _, _, _, _, _, h => by simp [allocStackLocals] at h
-  | d :: ds, m, m', i, i', env, env', blks, blks', h => by
+  | d :: ds, m1, m2, i1, i2, env1, env2, blks1, blks2, h => by
     unfold allocStackLocals at h ⊢
     by_cases hd : d.isAddressTaken = true
     · simp only [hd, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
       by_cases hsz : max 1 (sizeofTy tags d.ty) < ptrDiffLimit
       · have hal : 0 < max 1 (alignofTy tags d.ty) := by omega
-        have hz : (0 : UInt64).toNat % max 1 (alignofTy tags d.ty) = 0 := by simp
-        simp only [hsz, hal, hz, ↓reduceDIte] at h ⊢
-        by_cases hba : (base i').toNat % max 1 (alignofTy tags d.ty) = 0
-        · simp only [hba, ↓reduceDIte]
-          exact allocStackLocals_none_of_zero ds h
-        · simp only [hba, ↓reduceDIte]
+        simp only [hsz, hal, ↓reduceDIte] at h ⊢
+        exact allocStackLocals_none_any ds h
       · simp only [hsz, ↓reduceDIte]
     · simp only [hd, Bool.not_false, ↓reduceIte] at h ⊢
-      exact allocStackLocals_none_of_zero ds h
+      exact allocStackLocals_none_any ds h
 
 private theorem allocStack_some {tags : TypeEnv} {m : Mem} {o : Oracle} {ds : List LocalDecl}
     {env : LocalAddrEnv} {r : LocalAddrEnv × List BlockId × Mem} (h : allocStack tags m o ds env = some r) :
-    ∃ base, allocStackLocals tags m base 0 ds env [] = some r := by
-  unfold allocStack at h
-  split at h
-  next r' hr => exact ⟨o.base, by rw [hr, h]⟩
-  next => exact ⟨_, h⟩
+    ∃ base, allocStackLocals tags m base 0 ds env [] = some r :=
+  ⟨o.base, h⟩
 
 private theorem allocStack_none {tags : TypeEnv} {m : Mem} {o : Oracle} {ds : List LocalDecl}
     {env : LocalAddrEnv} (h : allocStack tags m o ds env = none) (base : Nat → UInt64) :
-    allocStackLocals tags m base 0 ds env [] = none := by
-  unfold allocStack at h
-  split at h
-  next => cases h
-  next => exact allocStackLocals_none_of_zero ds h
+    allocStackLocals tags m base 0 ds env [] = none :=
+  allocStackLocals_none_any ds h
 
 private theorem returnVal?_iff {ev : Expr → Option Val} {retTy : CTy} {val? : Option Expr} {rv : Val} :
     returnVal? ev retTy val? = some rv ↔
@@ -470,6 +466,18 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
       exact .storeBitfield_ub (by
         rintro ⟨b, off, sub, fl, v, v', m', ha, hfl, _⟩
         exact hne b off sub fl ha hfl)
+  | sealLocal name =>
+    simp only [stepStmt]
+    split
+    next b ty ha =>
+      split
+      next m' hs => exact .sealLocal_ok ha hs
+      next hs =>
+        exact .sealLocal_ub (by
+          rintro ⟨b', ty', m', ha', hs'⟩
+          rw [ha] at ha'; cases ha'
+          rw [hs] at hs'; cases hs')
+    next ha => exact .sealLocal_ub (by rintro ⟨b, ty, m', ha', _⟩; rw [ha] at ha'; cases ha')
   | switchStmt cond cases =>
     simp only [stepStmt]
     split
@@ -511,10 +519,8 @@ private theorem stepStmt_rel (prog : Program) (ext : ExtFn) (o : Oracle) (stmt :
   | gotoStmt lbl =>
     simp only [stepStmt]
     split
-    next target k' h =>
-      obtain ⟨fn, hfn, hlbl⟩ := Option.bind_eq_some_iff.mp h
-      exact .goto_ok hfn hlbl rfl
-    next h => exact .goto_ub h
+    next target k' loc' addr' tys' sBlks' m' h => exact .goto_ok h
+    next h => exact .goto_ub ⟨o.base, h⟩
   | call dst? callee argExprs =>
     simp only [stepStmt]
     split

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::ctype::{
     alignof_ctype, compute_offsetof, fn_sig_from_type, int_kind_of, parse_ctype_with,
-    sizeof_ctype, type_from_node,
+    sizeof_ctype, type_from_field, type_from_node,
 };
 use super::ir::{
     builtin_callee_name, int_kind_bounds, is_const_ty, is_unsigned_int_ty, CTy, Expr, FnProto,
@@ -296,17 +296,173 @@ pub(super) fn unescape_wide_c_string(s: &str) -> Vec<u32> {
     out
 }
 
-fn parse_c_float_bits(raw: &str, ty: &CTy) -> (&'static str, u64) {
+fn parse_c_hex_float_bits(s: &str, is_f32: bool) -> Option<u64> {
+    let (neg, rest) = if let Some(r) = s.strip_prefix('-') {
+        (true, r)
+    } else if let Some(r) = s.strip_prefix('+') {
+        (false, r)
+    } else {
+        (false, s)
+    };
+    let rest = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X"))?;
+    let p_idx = rest.find(['p', 'P'])?;
+    let (mant_str, exp_str) = (&rest[..p_idx], &rest[p_idx + 1..]);
+    let dec_exp: i64 = exp_str.parse().ok()?;
+    let (int_hex, frac_hex) = match mant_str.split_once('.') {
+        Some((a, b)) => (a, b),
+        None => (mant_str, ""),
+    };
+    let mut sig: u128 = 0;
+    let mut exp2: i64 = 0;
+    let mut sticky = false;
+    let mut any_digit = false;
+    for (is_frac, part) in [(false, int_hex), (true, frac_hex)] {
+        for b in part.bytes() {
+            let d = match b {
+                b'0'..=b'9' => (b - b'0') as u128,
+                b'a'..=b'f' => (b - b'a' + 10) as u128,
+                b'A'..=b'F' => (b - b'A' + 10) as u128,
+                _ => return None,
+            };
+            any_digit = true;
+            if sig == 0 {
+                if d != 0 {
+                    sig = d;
+                }
+                if is_frac {
+                    exp2 = exp2.saturating_sub(4);
+                }
+            } else if sig < (1u128 << 60) {
+                sig = (sig << 4) | d;
+                if is_frac {
+                    exp2 = exp2.saturating_sub(4);
+                }
+            } else {
+                if d != 0 {
+                    sticky = true;
+                }
+                if !is_frac {
+                    exp2 = exp2.saturating_add(4);
+                }
+            }
+        }
+    }
+    if !any_digit {
+        return None;
+    }
+    let (prec, bias, max_e, min_e, exp_mask, sign_bit): (i64, i64, i64, i64, u64, u64) = if is_f32 {
+        (24, 127, 127, -126, 0xff, if neg { 1u64 << 31 } else { 0 })
+    } else {
+        (53, 1023, 1023, -1022, 0x7ff, if neg { 1u64 << 63 } else { 0 })
+    };
+    if sig == 0 {
+        return Some(sign_bit);
+    }
+    let msb = 127 - sig.leading_zeros() as i64;
+    let mut e = msb.saturating_add(exp2).saturating_add(dec_exp);
+    let rshift = if e >= min_e {
+        msb - (prec - 1)
+    } else {
+        (min_e - e).saturating_add(msb - (prec - 1))
+    };
+    let mut mant: u128 = if rshift <= 0 {
+        sig << ((-rshift) as u32)
+    } else if rshift >= 128 {
+        0
+    } else {
+        let rs = rshift as u32;
+        let q = sig >> rs;
+        let guard = (sig >> (rs - 1)) & 1;
+        let low_mask = if rs >= 2 { (1u128 << (rs - 1)) - 1 } else { 0 };
+        let rem = (sig & low_mask) != 0 || sticky;
+        if guard == 1 && (rem || (q & 1) == 1) {
+            q + 1
+        } else {
+            q
+        }
+    };
+    let frac_mask = (1u64 << ((prec - 1) as u32)) - 1;
+    if e >= min_e {
+        if mant == (1u128 << (prec as u32)) {
+            mant >>= 1;
+            e += 1;
+        }
+        if e > max_e {
+            Some(sign_bit | (exp_mask << ((prec - 1) as u32)))
+        } else {
+            Some(sign_bit | (((e + bias) as u64) << ((prec - 1) as u32)) | ((mant as u64) & frac_mask))
+        }
+    } else if mant == (1u128 << ((prec - 1) as u32)) {
+        Some(sign_bit | (1u64 << ((prec - 1) as u32)))
+    } else {
+        Some(sign_bit | (mant as u64))
+    }
+}
+
+pub(super) fn parse_c_float_bits(raw: &str, ty: &CTy) -> (&'static str, u64) {
     let trimmed = raw.trim().trim_end_matches(|c| matches!(c, 'f' | 'F' | 'l' | 'L'));
+    let is_hex = trimmed.starts_with("0x")
+        || trimmed.starts_with("0X")
+        || trimmed.starts_with("+0x")
+        || trimmed.starts_with("+0X")
+        || trimmed.starts_with("-0x")
+        || trimmed.starts_with("-0X");
     match ty.unqual() {
         CTy::Flt("f32") => {
+            if is_hex {
+                if let Some(bits) = parse_c_hex_float_bits(trimmed, true) {
+                    return ("f32", bits);
+                }
+            }
             let v: f32 = trimmed.parse().unwrap_or(0.0);
             ("f32", v.to_bits() as u64)
         }
         _ => {
+            if is_hex {
+                if let Some(bits) = parse_c_hex_float_bits(trimmed, false) {
+                    return ("f64", bits);
+                }
+            }
             let v: f64 = trimmed.parse().unwrap_or(0.0);
             ("f64", v.to_bits())
         }
+    }
+}
+
+fn promote_inc_ty(elem_ty: &CTy, bit_width: Option<usize>) -> CTy {
+    if let Some(bw) = bit_width {
+        if bw < 32 {
+            return CTy::Int("i32");
+        }
+        return elem_ty.unqual().clone();
+    }
+    match elem_ty.unqual() {
+        CTy::Bool | CTy::Int("i8" | "u8" | "i16" | "u16") => CTy::Int("i32"),
+        other => other.clone(),
+    }
+}
+
+fn build_compound_binop(
+    bop: &'static str,
+    cur_expr: Expr,
+    elem_ty: &CTy,
+    re: Expr,
+    comp_lhs_ty: Option<&CTy>,
+    comp_res_ty: Option<&CTy>,
+) -> Expr {
+    let eu = elem_ty.unqual();
+    let lhs_ty = comp_lhs_ty.map(|t| t.unqual()).unwrap_or(eu);
+    let res_ty = comp_res_ty.map(|t| t.unqual()).unwrap_or(lhs_ty);
+    let lhs_e = if lhs_ty == eu {
+        cur_expr
+    } else {
+        Expr::Cast(lhs_ty.clone(), Box::new(cur_expr))
+    };
+    let raw = Expr::Binary(bop, Box::new(lhs_e), Box::new(re), res_ty.clone());
+    if res_ty == eu {
+        raw
+    } else {
+        Expr::Cast(eu.clone(), Box::new(raw))
     }
 }
 
@@ -566,9 +722,12 @@ impl<'a> FnLowerCtx<'a> {
                     .and_then(|v| v.first())
                     .ok_or("CompoundLiteralExpr empty")?;
                 collect_tags_in_ty(&ty, self.used_tags);
-                let tmp = self.fresh_addr_tmp(ty.clone());
-                let addr = Expr::AddrOfLocal(tmp, ty.clone());
-                let pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
+                let tmp = self.fresh_addr_tmp_qual(ty.clone());
+                let addr = Expr::AddrOfLocal(tmp.clone(), ty.clone());
+                let mut pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
+                if self.ty_needs_seal(&ty) {
+                    pre.push(Stmt::SealLocal(tmp));
+                }
                 Ok((pre, addr, ty))
             }
             "MaterializeTemporaryExpr" => {
@@ -578,8 +737,9 @@ impl<'a> FnLowerCtx<'a> {
                     .ok_or("MaterializeTemporaryExpr empty")?;
                 collect_tags_in_ty(&ty, self.used_tags);
                 let tmp = self.fresh_temp_obj(ty.clone());
-                let addr = Expr::AddrOfLocal(tmp, ty.clone());
-                let pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
+                let addr = Expr::AddrOfLocal(tmp.clone(), ty.clone());
+                let mut pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
+                pre.push(Stmt::SealLocal(tmp));
                 let ret_ty = if is_const_ty(&ty) {
                     ty
                 } else {
@@ -989,7 +1149,7 @@ impl<'a> FnLowerCtx<'a> {
                     }
                     "NoOp" => self.lower_expr(child),
                     "ToVoid" => Ok((self.lower_discarded(child)?, Expr::IntLit("i32", 0))),
-                    "IntegralToBoolean" => {
+                    "IntegralToBoolean" | "FloatingToBoolean" | "PointerToBoolean" => {
                         let (pre, ce) = self.lower_expr(child)?;
                         Ok((pre, Expr::Cast(CTy::Bool, Box::new(ce))))
                     }
@@ -1142,13 +1302,32 @@ impl<'a> FnLowerCtx<'a> {
                                 tag.clone(),
                                 field.clone(),
                             ));
-                            let next_tmp = self.fresh_tmp(elem_ty.clone());
-                            let next_e = Expr::Binary(
+                            let bw = self
+                                .layouts
+                                .get(&tag)
+                                .and_then(|l| l.fields.iter().find(|f| f.name == field))
+                                .and_then(|f| f.bit_offset.map(|(_, w)| w));
+                            let prom_ty = promote_inc_ty(&elem_ty, bw);
+                            let cur_op = if prom_ty == *elem_ty.unqual() {
+                                Expr::Var(old_tmp.clone(), elem_ty.clone())
+                            } else {
+                                Expr::Cast(
+                                    prom_ty.clone(),
+                                    Box::new(Expr::Var(old_tmp.clone(), elem_ty.clone())),
+                                )
+                            };
+                            let raw_next = Expr::Binary(
                                 if delta > 0 { "add" } else { "sub" },
-                                Box::new(Expr::Var(old_tmp.clone(), elem_ty.clone())),
-                                Box::new(Expr::IntLit(int_kind_of(&elem_ty), 1)),
-                                elem_ty.clone(),
+                                Box::new(cur_op),
+                                Box::new(one_expr_for_type(&prom_ty)),
+                                prom_ty.clone(),
                             );
+                            let next_e = if prom_ty == *elem_ty.unqual() {
+                                raw_next
+                            } else {
+                                Expr::Cast(elem_ty.unqual().clone(), Box::new(raw_next))
+                            };
+                            let next_tmp = self.fresh_tmp(elem_ty.clone());
                             stmts.push(Stmt::SetLocal(next_tmp.clone(), next_e));
                             stmts.push(Stmt::StoreBitfield(
                                 base_ptr.clone(),
@@ -1176,12 +1355,26 @@ impl<'a> FnLowerCtx<'a> {
                                     Box::new(Expr::IntLit("i64", delta)),
                                 )
                             } else {
-                                Expr::Binary(
+                                let prom_ty = promote_inc_ty(&ty, None);
+                                let cur_op = if prom_ty == *ty.unqual() {
+                                    Expr::Var(old_tmp.clone(), ty.clone())
+                                } else {
+                                    Expr::Cast(
+                                        prom_ty.clone(),
+                                        Box::new(Expr::Var(old_tmp.clone(), ty.clone())),
+                                    )
+                                };
+                                let raw_next = Expr::Binary(
                                     if delta > 0 { "add" } else { "sub" },
-                                    Box::new(Expr::Var(old_tmp.clone(), ty.clone())),
-                                    Box::new(one_expr_for_type(&ty)),
-                                    ty.clone(),
-                                )
+                                    Box::new(cur_op),
+                                    Box::new(one_expr_for_type(&prom_ty)),
+                                    prom_ty.clone(),
+                                );
+                                if prom_ty == *ty.unqual() {
+                                    raw_next
+                                } else {
+                                    Expr::Cast(ty.unqual().clone(), Box::new(raw_next))
+                                }
                             };
                             stmts.push(Stmt::SetLocal(loc_name.clone(), next_e));
                             let res = if is_postfix {
@@ -1202,12 +1395,26 @@ impl<'a> FnLowerCtx<'a> {
                                     Box::new(Expr::IntLit("i64", delta)),
                                 )
                             } else {
-                                Expr::Binary(
+                                let prom_ty = promote_inc_ty(&elem_ty, None);
+                                let cur_op = if prom_ty == *elem_ty.unqual() {
+                                    Expr::Var(old_tmp.clone(), elem_ty.clone())
+                                } else {
+                                    Expr::Cast(
+                                        prom_ty.clone(),
+                                        Box::new(Expr::Var(old_tmp.clone(), elem_ty.clone())),
+                                    )
+                                };
+                                let raw_next = Expr::Binary(
                                     if delta > 0 { "add" } else { "sub" },
-                                    Box::new(Expr::Var(old_tmp.clone(), elem_ty.clone())),
-                                    Box::new(one_expr_for_type(&elem_ty)),
-                                    elem_ty.clone(),
-                                )
+                                    Box::new(cur_op),
+                                    Box::new(one_expr_for_type(&prom_ty)),
+                                    prom_ty.clone(),
+                                );
+                                if prom_ty == *elem_ty.unqual() {
+                                    raw_next
+                                } else {
+                                    Expr::Cast(elem_ty.unqual().clone(), Box::new(raw_next))
+                                }
                             };
                             stmts.push(Stmt::SetLocal(next_tmp.clone(), next_e));
                             stmts.push(Stmt::Store(
@@ -1466,6 +1673,8 @@ impl<'a> FnLowerCtx<'a> {
                     ">>=" => "shr",
                     other => return Err(format!("unsupported CompoundAssignOperator `{other}`")),
                 };
+                let comp_lhs_ty = type_from_field(node, "computeLHSType", self.typedefs);
+                let comp_res_ty = type_from_field(node, "computeResultType", self.typedefs);
                 let (mut stmts, re) = self.lower_expr(rhs_n)?;
                 if self.is_bitfield_member(lhs_n) {
                     let (pre_l, base_ptr, tag, field, elem_ty) = self.lower_member_base(lhs_n)?;
@@ -1478,11 +1687,13 @@ impl<'a> FnLowerCtx<'a> {
                         field.clone(),
                     ));
                     let res_tmp = self.fresh_tmp(elem_ty.clone());
-                    let new_e = Expr::Binary(
+                    let new_e = build_compound_binop(
                         bop,
-                        Box::new(Expr::Var(cur_tmp, elem_ty.clone())),
-                        Box::new(re),
-                        elem_ty.clone(),
+                        Expr::Var(cur_tmp, elem_ty.clone()),
+                        &elem_ty,
+                        re,
+                        comp_lhs_ty.as_ref(),
+                        comp_res_ty.as_ref(),
                     );
                     stmts.push(Stmt::SetLocal(res_tmp.clone(), new_e));
                     stmts.push(Stmt::StoreBitfield(
@@ -1508,7 +1719,14 @@ impl<'a> FnLowerCtx<'a> {
                         };
                         Expr::PtrAdd(Box::new(cur), elem.clone(), Box::new(idx))
                     } else {
-                        Expr::Binary(bop, Box::new(cur), Box::new(re), ty.clone())
+                        build_compound_binop(
+                            bop,
+                            cur,
+                            &ty,
+                            re,
+                            comp_lhs_ty.as_ref(),
+                            comp_res_ty.as_ref(),
+                        )
                     };
                     stmts.push(Stmt::SetLocal(loc_name.clone(), new_e));
                     Ok((stmts, Expr::Var(loc_name, ty)))
@@ -1534,11 +1752,13 @@ impl<'a> FnLowerCtx<'a> {
                             Box::new(idx),
                         )
                     } else {
-                        Expr::Binary(
+                        build_compound_binop(
                             bop,
-                            Box::new(Expr::Var(cur_tmp, elem_ty.clone())),
-                            Box::new(re),
-                            elem_ty.clone(),
+                            Expr::Var(cur_tmp, elem_ty.clone()),
+                            &elem_ty,
+                            re,
+                            comp_lhs_ty.as_ref(),
+                            comp_res_ty.as_ref(),
                         )
                     };
                     stmts.push(Stmt::SetLocal(res_tmp.clone(), new_e));

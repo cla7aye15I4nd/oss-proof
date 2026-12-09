@@ -28,120 +28,189 @@ structure Block where
   align : Nat
   perm : Perm
   domain : AllocDomain
-  baseAddr : UInt64
+  baseAddr : Nat
   byteArr : Array MemByte
   bytesLen : byteArr.size = size
   sizeLt : size < ptrDiffLimit
   alignPos : 0 < align
-  baseAligned : baseAddr.toNat % align = 0
+  basePos : 0 < baseAddr
+  baseAligned : baseAddr % align = 0
+  roRanges : List (Nat × Nat) := []
 
-def Block.bytes (blk : Block) (i : Nat) : MemByte :=
-  blk.byteArr.getD i .undef
+def Block.bytes (blk : Block) (i : Nat) : MemByte := blk.byteArr.getD i .undef
+
+abbrev HiInv (arr : Array (Option Block)) (hi : Nat) : Prop :=
+  ∀ i (h : i < arr.size) blk, arr[i] = some blk → blk.baseAddr + max 1 blk.size ≤ hi
 
 structure Mem where
   blockArr : Array (Option Block)
+  hiAddr : Nat := 4096
+  hiAddrInv : HiInv blockArr hiAddr := by intro i h; simp at h
   stackDepth : Nat := 0
   maxStackDepth : Nat := 1024
   strPoolMap : Std.TreeMap (List UInt8) BlockId := {}
 
 namespace Mem
 
-def blocks (m : Mem) (b : BlockId) : Option Block :=
-  m.blockArr.getD b none
-
-def nextBlock (m : Mem) : BlockId :=
-  m.blockArr.size
-
-def strPool (m : Mem) (bs : List UInt8) : Option BlockId :=
-  m.strPoolMap[bs]?
-
+def blocks (m : Mem) (b : BlockId) : Option Block := m.blockArr.getD b none
+def nextBlock (m : Mem) : BlockId := m.blockArr.size
+def strPool (m : Mem) (bs : List UInt8) : Option BlockId := m.strPoolMap[bs]?
 theorem fresh (m : Mem) (b : BlockId) (hb : m.nextBlock ≤ b) : m.blocks b = none := by
-  simp only [blocks, nextBlock, Array.getD] at hb ⊢
-  simp [Nat.not_lt.mpr hb]
+  simp only [blocks, nextBlock, Array.getD] at hb ⊢; simp [Nat.not_lt.mpr hb]
+def empty (maxStackDepth : Nat := 1024) : Mem := { blockArr := #[], maxStackDepth }
+def fullSubObj (blk : Block) : SubObj := ⟨0, blk.size, Nat.zero_le _⟩
 
-def empty (maxStackDepth : Nat := 1024) : Mem where
-  blockArr := #[]
-  stackDepth := 0
-  maxStackDepth := maxStackDepth
+private theorem hiAddr_of_blocks {m : Mem} {b : BlockId} {blk : Block} (h : m.blocks b = some blk) :
+    blk.baseAddr + max 1 blk.size ≤ m.hiAddr := by
+  simp only [blocks, Array.getD] at h
+  split at h
+  · exact m.hiAddrInv b ‹_› blk h
+  · cases h
 
-def fullSubObj (blk : Block) : SubObj :=
-  ⟨0, blk.size, Nat.zero_le _⟩
+private theorem hiInv_setOpt {arr : Array (Option Block)} {hi bid : Nat} {v : Option Block}
+    (hinv : HiInv arr hi) (hv : ∀ b, v = some b → b.baseAddr + max 1 b.size ≤ hi) :
+    HiInv (arr.setIfInBounds bid v) hi := by
+  intro i hi' blk hget
+  have hi0 : i < arr.size := by simpa [Array.size_setIfInBounds] using hi'
+  rw [Array.getElem_setIfInBounds] at hget
+  · split at hget
+    · exact hv blk hget
+    · exact hinv i hi0 blk hget
+  · exact hi0
 
-def alloc (m : Mem) (size align : Nat) (perm : Perm) (domain : AllocDomain)
-    (baseAddr : UInt64) (init : Nat → MemByte)
-    (hsz : size < ptrDiffLimit) (hal : 0 < align)
-    (hba : baseAddr.toNat % align = 0) : BlockId × Mem :=
-  let blk : Block := {
-    size, align, perm, domain, baseAddr
-    byteArr := Array.ofFn (n := size) (fun i => init i.val)
-    bytesLen := Array.size_ofFn
-    sizeLt := hsz, alignPos := hal, baseAligned := hba
-  }
-  (m.blockArr.size, { m with blockArr := m.blockArr.push (some blk) })
+/-- Check `[b, b + max 1 sz)` is non-null and pairwise disjoint from all live blocks in `m`. -/
+def disjointAddr (m : Mem) (b sz : Nat) : Bool :=
+  let sp := max 1 sz
+  b > 0 && (m.hiAddr ≤ b || m.blockArr.all fun ob => match ob with
+    | none => true | some blk => b + sp ≤ blk.baseAddr || blk.baseAddr + max 1 blk.size ≤ b)
+
+def freshBase (m : Mem) (al : Nat) : Nat := al * ((max 4096 (m.hiAddr + 1) + al - 1) / al)
+
+private theorem le_freshBase (m : Mem) {al : Nat} (hal : 0 < al) : max 4096 (m.hiAddr + 1) ≤ m.freshBase al := by
+  unfold freshBase; have h1 := Nat.div_add_mod (max 4096 (m.hiAddr + 1) + al - 1) al; have h2 := Nat.mod_lt (max 4096 (m.hiAddr + 1) + al - 1) hal; omega
+
+def pickBase (m : Mem) (cand : UInt64) (sz al : Nat) (hal : 0 < al) :
+    { b : Nat // 0 < b ∧ b % al = 0 ∧ m.disjointAddr b sz = true } :=
+  if h : 0 < cand.toNat ∧ cand.toNat % al = 0 ∧ m.disjointAddr cand.toNat sz = true then ⟨cand.toNat, h⟩
+  else
+    let fb := m.freshBase al
+    have hge : max 4096 (m.hiAddr + 1) ≤ fb := le_freshBase m hal
+    ⟨fb, by omega, Nat.mul_mod_right al _, by
+      simp only [disjointAddr, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+      exact ⟨by omega, Or.inl (by omega)⟩⟩
+
+def allocArr (m : Mem) (size align : Nat) (perm : Perm) (domain : AllocDomain) (baseAddr : Nat)
+    (byteArr : Array MemByte) (hlen : byteArr.size = size) (hsz : size < ptrDiffLimit) (hal : 0 < align)
+    (hpos : 0 < baseAddr) (hba : baseAddr % align = 0) (_hdisj : m.disjointAddr baseAddr size = true) : BlockId × Mem :=
+  let blk : Block := { size, align, perm, domain, baseAddr, byteArr, bytesLen := hlen, sizeLt := hsz, alignPos := hal, basePos := hpos, baseAligned := hba }
+  (m.blockArr.size, { m with
+    blockArr := m.blockArr.push (some blk), hiAddr := max m.hiAddr (baseAddr + max 1 size)
+    hiAddrInv := by
+      intro i hi b hget; rw [Array.getElem_push] at hget; split at hget
+      · exact Nat.le_trans (m.hiAddrInv i ‹_› b hget) (Nat.le_max_left _ _)
+      · cases hget; exact Nat.le_max_right _ _ })
+
+def alloc (m : Mem) (size align : Nat) (perm : Perm) (domain : AllocDomain) (baseAddr : Nat)
+    (init : Nat → MemByte) (hsz : size < ptrDiffLimit) (hal : 0 < align) (hpos : 0 < baseAddr)
+    (hba : baseAddr % align = 0) (hdisj : m.disjointAddr baseAddr size = true) : BlockId × Mem :=
+  m.allocArr size align perm domain baseAddr (Array.ofFn (n := size) (fun i => init i.val)) Array.size_ofFn hsz hal hpos hba hdisj
 
 def dropBlock (m : Mem) (bid : BlockId) : Mem :=
-  { m with blockArr := m.blockArr.setIfInBounds bid none }
+  { m with blockArr := m.blockArr.setIfInBounds bid none, hiAddrInv := hiInv_setOpt m.hiAddrInv (fun _ h => by cases h) }
 
-/-- Free a heap block only if it belongs to the expected `AllocDomain` (prevents cross-allocator `free`). -/
 def freeInDomain (m : Mem) (bid : BlockId) (expected : AllocDomain) : Option Mem :=
-  match m.blocks bid with
-  | some blk => if blk.domain == expected then some (m.dropBlock bid) else none
-  | none => none
+  match m.blocks bid with | some blk => if blk.domain == expected then some (m.dropBlock bid) else none | none => none
+
+def freeStackArr (bids : List BlockId) (arr : Array (Option Block)) : Array (Option Block) :=
+  bids.foldl (fun a bid => match a.getD bid none with
+    | some blk => if blk.domain == .stack then a.setIfInBounds bid none else a | none => a) arr
+
+private theorem hiInv_freeStackArr {bids : List BlockId} {arr : Array (Option Block)} {hi : Nat}
+    (hinv : HiInv arr hi) : HiInv (freeStackArr bids arr) hi := by
+  induction bids generalizing arr with
+  | nil => exact hinv
+  | cons bid rest ih =>
+    apply ih
+    cases h : arr.getD bid none with
+    | none => simpa [h] using hinv
+    | some blk =>
+      cases hd : (blk.domain == .stack) with
+      | false => simpa [h, hd] using hinv
+      | true => simpa [h, hd] using hiInv_setOpt hinv (fun _ h0 => by cases h0)
 
 def freeStack (m : Mem) (bids : List BlockId) : Mem :=
-  { m with blockArr := bids.foldl (fun arr bid =>
-      match arr.getD bid none with
-      | some blk => if blk.domain == .stack then arr.setIfInBounds bid none else arr
-      | none => arr) m.blockArr }
+  { m with blockArr := freeStackArr bids m.blockArr, hiAddrInv := hiInv_freeStackArr m.hiAddrInv }
+
+def constFieldRangesAux (tags : TypeEnv) : Nat → Nat → CTy → List (Nat × Nat)
+  | 0, _, _ => []
+  | _ + 1, off, .const_ t => [(off, off + sizeofTy tags t)]
+  | n + 1, off, .array t k =>
+    if t.hasConst then [(off, off + k * sizeofTy tags t)]
+    else if k ≤ 64 then (List.range k).flatMap fun i => constFieldRangesAux tags n (off + i * sizeofTy tags t) t
+    else []
+  | n + 1, off, .structTy tag =>
+    match lookupRecord? tags tag with
+    | some r => r.fields.flatMap fun fl =>
+      if fl.bitOffset?.isSome then []
+      else if fl.ty.hasConst then [(off + fl.offset, off + fl.offset + sizeofTy tags fl.ty)]
+      else constFieldRangesAux tags n (off + fl.offset) fl.ty
+    | none => []
+  | _, _, _ => []
+
+def constFieldRanges (tags : TypeEnv) (off : Nat) (ty : CTy) : List (Nat × Nat) := constFieldRangesAux tags 8 off ty
+
+def setPerm (m : Mem) (b : BlockId) (p : Perm) : Option Mem :=
+  match h : m.blocks b with
+  | none => none
+  | some blk =>
+    some { m with
+      blockArr := m.blockArr.setIfInBounds b (some { blk with perm := p })
+      hiAddrInv := hiInv_setOpt m.hiAddrInv (fun _ hx => by cases hx; simpa using hiAddr_of_blocks h) }
+
+def sealConst (m : Mem) (tags : TypeEnv) (b : BlockId) (ty : CTy) : Option Mem :=
+  match h : m.blocks b with
+  | none => none
+  | some blk =>
+    let blk' : Block := if ty.hasConst then { blk with perm := .ro } else { blk with roRanges := constFieldRanges tags 0 ty }
+    have hle : blk'.baseAddr + max 1 blk'.size ≤ m.hiAddr := by have h0 := hiAddr_of_blocks h; dsimp only [blk']; split <;> exact h0
+    some { m with blockArr := m.blockArr.setIfInBounds b (some blk'), hiAddrInv := hiInv_setOpt m.hiAddrInv (fun _ hx => by cases hx; exact hle) }
 
 def pushFrame (m : Mem) : Option Mem :=
-  if m.stackDepth < m.maxStackDepth then
-    some { m with stackDepth := m.stackDepth + 1 }
-  else none
-
-def popFrame (m : Mem) : Mem :=
-  { m with stackDepth := m.stackDepth - 1 }
-
-/-- Check `[off, off + len)` lies within BOTH the subobject `sub` AND the live block `blk`. -/
+  if m.stackDepth < m.maxStackDepth then some { m with stackDepth := m.stackDepth + 1 } else none
+def popFrame (m : Mem) : Mem := { m with stackDepth := m.stackDepth - 1 }
 def inSubBounds (blk : Block) (sub : SubObj) (off : Int64) (len : Nat) : Bool :=
-  0 ≤ off.toInt &&
-  decide (sub.lo ≤ off.toInt.toNat ∧ off.toInt.toNat + len ≤ sub.hi ∧ sub.hi ≤ blk.size)
-
+  0 ≤ off.toInt && decide (sub.lo ≤ off.toInt.toNat ∧ off.toInt.toNat + len ≤ sub.hi ∧ sub.hi ≤ blk.size)
 def isAligned (blk : Block) (off : Int64) (align : Nat) : Bool :=
-  0 ≤ off.toInt && align > 0 && decide ((blk.baseAddr.toNat + off.toInt.toNat) % align == 0)
-
-def readBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (len : Nat) :
-    Option (List MemByte) := do
-  let blk ← m.blocks b
-  guard (inSubBounds blk sub off len)
-  let base := off.toInt.toNat
-  return (List.range len).map fun i => blk.bytes (base + i)
-
+  0 ≤ off.toInt && align > 0 && decide ((blk.baseAddr + off.toInt.toNat) % align == 0)
+def readBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (len : Nat) : Option (List MemByte) := do
+  let blk ← m.blocks b; guard (inSubBounds blk sub off len)
+  let base := off.toInt.toNat; return (List.range len).map fun i => blk.bytes (base + i)
 def writeArr (arr : Array MemByte) (off : Nat) : List MemByte → Array MemByte
-  | [] => arr
-  | b :: rest => writeArr (arr.setIfInBounds off b) (off + 1) rest
-
-theorem writeArr_size (arr : Array MemByte) (off : Nat) (bs : List MemByte) :
-    (writeArr arr off bs).size = arr.size := by
-  induction bs generalizing arr off with
-  | nil => rfl
-  | cons _ rest ih => simp [writeArr, ih]
+  | [] => arr | b :: rest => writeArr (arr.setIfInBounds off b) (off + 1) rest
+theorem writeArr_size (arr : Array MemByte) (off : Nat) (bs : List MemByte) : (writeArr arr off bs).size = arr.size := by
+  induction bs generalizing arr off with | nil => rfl | cons _ rest ih => simp [writeArr, ih]
 
 def writeBytes (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (bs : List MemByte) :
     Option Mem :=
-  match m.blocks b with
-  | none => none
-  | some blk =>
-    if blk.perm == .rw && inSubBounds blk sub off bs.length then
+  match m with
+  | ⟨blockArr, hiAddr, hiAddrInv, stackDepth, maxStackDepth, strPoolMap⟩ =>
+    match h : blockArr.getD b none with
+    | none => none
+    | some blk =>
       let base := off.toInt.toNat
-      let arr0 := m.blockArr.setIfInBounds b none
-      let blk' : Block := {
-        blk with
-        byteArr := writeArr blk.byteArr base bs
-        bytesLen := (writeArr_size blk.byteArr base bs).trans blk.bytesLen
-      }
-      some { m with blockArr := arr0.setIfInBounds b (some blk') }
-    else none
+      if blk.perm == .rw && inSubBounds blk sub off bs.length &&
+          (blk.roRanges.isEmpty || blk.roRanges.all fun r => base + bs.length ≤ r.1 || r.2 ≤ base) then
+        let arr0 := blockArr.setIfInBounds b none
+        let blk' : Block := {
+          blk with
+          byteArr := writeArr blk.byteArr base bs
+          bytesLen := (writeArr_size blk.byteArr base bs).trans blk.bytesLen
+        }
+        some ⟨arr0.setIfInBounds b (some blk'), hiAddr,
+          hiInv_setOpt (hiInv_setOpt hiAddrInv (fun _ hx => by cases hx))
+            (fun _ hx => by cases hx; simpa [blk'] using hiAddr_of_blocks (m := ⟨blockArr, hiAddr, hiAddrInv, stackDepth, maxStackDepth, strPoolMap⟩) h),
+          stackDepth, maxStackDepth, strPoolMap⟩
+      else none
 
 /-- Scan a NUL-terminated readable C string within `sub` of live block `b`. -/
 def strlenAt (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) : Option Nat := do
@@ -159,26 +228,16 @@ def strlenAt (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) : Option Nat :
   go start
 
 def encodeInt (k : IntKind) (v : BitVec k.bits) : List MemByte :=
-  (List.range k.bytes).map fun i =>
-    MemByte.byte (UInt8.ofNat ((v.toNat >>> (8 * i)) % 256))
-
+  (List.range k.bytes).map fun i => MemByte.byte (UInt8.ofNat ((v.toNat >>> (8 * i)) % 256))
 def decodeInt (k : IntKind) (bs : List MemByte) : Option (BitVec k.bits) := do
   guard (bs.length == k.bytes)
   let rec go (acc shift : Nat) : List MemByte → Option Nat
-    | [] => some acc
-    | .byte b :: rest => go (acc ||| (b.toNat <<< shift)) (shift + 8) rest
-    | _ => none
-  let n ← go 0 0 bs
-  return BitVec.ofNat k.bits n
-
+    | [] => some acc | .byte b :: rest => go (acc ||| (b.toNat <<< shift)) (shift + 8) rest | _ => none
+  return BitVec.ofNat k.bits (← go 0 0 bs)
 def encodePtr (b : BlockId) (off : Int64) (sub : SubObj) : List MemByte :=
-  (List.range 8).map fun i =>
-    if h : i < 8 then MemByte.ptrFrag b off sub ⟨i, h⟩ else MemByte.undef
-
+  (List.range 8).map fun i => if h : i < 8 then MemByte.ptrFrag b off sub ⟨i, h⟩ else MemByte.undef
 def encodeFnPtr (sym : SymRef) (sig : CTy) : List MemByte :=
-  (List.range 8).map fun i =>
-    if h : i < 8 then MemByte.fnFrag sym sig ⟨i, h⟩ else MemByte.undef
-
+  (List.range 8).map fun i => if h : i < 8 then MemByte.fnFrag sym sig ⟨i, h⟩ else MemByte.undef
 def encodeNull : List MemByte := List.replicate 8 (.byte 0)
 
 def decodePtr (bs : List MemByte) : Option Val := do
@@ -200,36 +259,20 @@ def decodePtr (bs : List MemByte) : Option Val := do
     return .fnPtr sy sg
   | _ => none
 
-/-- Typed aligned load within subobject bounds; a scalar rejects `.undef` bytes, a struct/union is its bytes as they are. -/
-def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy) :
-    Option Val := do
-  let blk ← m.blocks b
-  let ut := ty.unqual
-  let sz := sizeofTy tags ut
-  let al := alignofTy tags ut
-  guard (sz > 0 && isAligned blk off al)
-  let bs ← m.readBytes b off sub sz
+/-- Typed aligned load within subobject bounds; rejects `.undef` for scalars, preserves bytes for structs/unions. -/
+def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy) : Option Val := do
+  let blk ← m.blocks b; let ut := ty.unqual; let sz := sizeofTy tags ut; let al := alignofTy tags ut
+  guard (sz > 0 && isAligned blk off al); let bs ← m.readBytes b off sub sz
   match ut with
-  | .bool =>
-    match bs with
-    | [.byte x] => if x == 0 then some (.bool false) else if x == 1 then some (.bool true) else none
-    | _ => none
+  | .bool => match bs with | [.byte 0] => some (.bool false) | [.byte 1] => some (.bool true) | _ => none
   | .int k => (decodeInt k bs).map (.int k)
-  | .flt k =>
-    match k with
-    | .f32 => (decodeInt .u32 bs).map fun bv => .flt ⟨.f32, UInt64.ofNat bv.toNat⟩
-    | .f64 => (decodeInt .u64 bs).map fun bv => .flt ⟨.f64, UInt64.ofNat bv.toNat⟩
-  | .ptr elem =>
-    match ← decodePtr bs with
-    | .null => some .null
-    | .ptr pb po ps => some (.ptr pb po ps)
-    | .fnPtr sym sig => if elem.unqual.isVoid then some (.fnPtr sym sig) else none
-    | _ => none
-  | .fnPtr r ps va =>
-    match ← decodePtr bs with
-    | .null => some .null
-    | .fnPtr sym sig => if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
-    | _ => none
+  | .flt .f32 => (decodeInt .u32 bs).map fun bv => .flt ⟨.f32, UInt64.ofNat bv.toNat⟩
+  | .flt .f64 => (decodeInt .u64 bs).map fun bv => .flt ⟨.f64, UInt64.ofNat bv.toNat⟩
+  | .ptr elem => match ← decodePtr bs with
+    | .null => some .null | .ptr pb po ps => some (.ptr pb po ps)
+    | .fnPtr sym sig => if elem.unqual.isVoid then some (.fnPtr sym sig) else none | _ => none
+  | .fnPtr r ps va => match ← decodePtr bs with
+    | .null => some .null | .fnPtr sym sig => if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none | _ => none
   | .structTy _ | .unionTy _ => some (.agg bs)
   | _ => none
 
@@ -239,24 +282,17 @@ def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
   | .int k, .int k' bv => if h : k = k' then some (encodeInt k (h ▸ bv)) else none
   | .flt .f32, .flt ⟨.f32, bits⟩ => some (encodeInt .u32 (BitVec.ofNat 32 bits.toNat))
   | .flt .f64, .flt ⟨.f64, bits⟩ => some (encodeInt .u64 (BitVec.ofNat 64 bits.toNat))
-  | .ptr _, .null => some encodeNull
+  | .ptr _, .null | .fnPtr _ _ _, .null => some encodeNull
   | .ptr _, .ptr pb po ps => some (encodePtr pb po ps)
   | .ptr elem, .fnPtr sym sig => if elem.unqual.isVoid then some (encodeFnPtr sym sig) else none
-  | .fnPtr _ _ _, .null => some encodeNull
-  | .fnPtr r ps va, .fnPtr sym sig =>
-    if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
+  | .fnPtr r ps va, .fnPtr sym sig => if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
   | .structTy _, .agg bs | .unionTy _, .agg bs => some bs
   | _, _ => none
 
-/-- Typed aligned memory store within subobject bounds; rejects `const` types, read-only blocks and a wrong-size encoding. -/
-def writeTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy)
-    (v : Val) : Option Mem := do
-  guard (!ty.isConst)
-  let blk ← m.blocks b
-  guard (isAligned blk off (alignofTy tags ty.unqual))
-  let bs ← encodeVal ty v
-  guard (bs.length == sizeofTy tags ty.unqual)
-  m.writeBytes b off sub bs
+/-- Typed aligned memory store within subobject bounds; rejects `const` types, read-only blocks and wrong-size encoding. -/
+def writeTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy) (v : Val) : Option Mem := do
+  guard (!ty.isConst); let blk ← m.blocks b; guard (isAligned blk off (alignofTy tags ty.unqual))
+  let bs ← encodeVal ty v; guard (bs.length == sizeofTy tags ty.unqual); m.writeBytes b off sub bs
 
 def readBitfield (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (fl : FieldLayout) : Option Val := do
   let (bs, bw) ← fl.bitOffset?; guard (bw > 0 && bw ≤ 64 && 0 ≤ off.toInt)

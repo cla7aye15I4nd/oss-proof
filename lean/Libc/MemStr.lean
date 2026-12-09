@@ -125,44 +125,4 @@ def strpbrk (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
     | none => .ub
   | _ => .ub
 
-/-- Write the oracle's output, truncated to fit `maxSz` bytes with its terminating NUL, through `dst`. -/
-def writeOutput (o : Oracle) (dst : Val) (maxSz : Nat) (m : Mem) : Option (Nat × Mem) :=
-  match dst with
-  | .ptr bd od sd =>
-    if 0 < maxSz ∧ writableAt m dst maxSz = true then
-      (m.writeBytes bd od sd ((o.bytes.take (maxSz - 1) ++ [0]).map MemByte.byte)).map
-        fun m' => ((o.bytes.take (maxSz - 1)).length, m')
-    else none
-  | _ => none
-
-/-- `snprintf` with full C17/C2y format and variadic argument validation (rejecting `%n`,
-invalid directives, mismatched types, and out-of-bounds `%s` / `%.*s` reads). -/
-def snprintf (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  match args with
-  | dst :: .int .u64 maxSz :: .ptr bf of_ sf :: vargs =>
-    match cstrBytes m bf of_ sf false with
-    | some fmtBs =>
-      if !checkPrintfArgs m fmtBs vargs then .ub
-      else if maxSz = 0 then
-        if liveOrNull m dst then .ok (.int .i32 (BitVec.ofInt 32 o.num)) m os else .ub
-      else
-        match writeOutput o dst maxSz.toNat m with
-        | some (_, m') => .ok (.int .i32 (BitVec.ofInt 32 o.num)) m' os
-        | none => .ub
-    | none => .ub
-  | _ => .ub
-
-def strftime (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome :=
-  match args with
-  | [dst, .int .u64 maxSz, .ptr bf of_ sf, .ptr bt ot st] =>
-    match cstrBytes m bf of_ sf false, m.readBytes bt ot st lp64SizeofTm with
-    | some fmtBs, some _ =>
-      if validStrftimeFmt fmtBs then
-        match writeOutput o dst maxSz.toNat m with
-        | some (outLen, m') => .ok (.int .u64 (BitVec.ofNat 64 outLen)) m' os
-        | none => .ub
-      else .ub
-    | _, _ => .ub
-  | _ => .ub
-
 end Libc
