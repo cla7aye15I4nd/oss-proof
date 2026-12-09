@@ -13,6 +13,7 @@
 //!   - `DONE <status:ok|exit|ub|oof> <exitCode:int> <leakedHeap:nat> <h:detail_msg>`
 
 use std::env;
+use std::ffi::{c_char, c_void};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -182,10 +183,10 @@ type ResQueryFn = unsafe extern "C" fn(*const u8, i32, i32, *mut u8, i32) -> i32
 unsafe extern "C" {
     fn __errno_location() -> *mut i32;
 
-    fn open(path: *const u8, oflag: i32, ...) -> i32;
+    fn open(path: *const c_char, oflag: i32, ...) -> i32;
     fn close(fd: i32) -> i32;
-    fn read(fd: i32, buf: *mut u8, count: usize) -> isize;
-    fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+    fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
+    fn write(fd: i32, buf: *const c_void, count: usize) -> isize;
     fn pread(fd: i32, buf: *mut u8, count: usize, offset: i64) -> isize;
     fn pwrite(fd: i32, buf: *const u8, count: usize, offset: i64) -> isize;
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
@@ -350,7 +351,7 @@ unsafe extern "C" {
     fn getrlimit(resource: i32, rlim: *mut RLimit) -> i32;
     fn getrandom(buf: *mut u8, buflen: usize, flags: u32) -> isize;
     fn syscall(num: i64, ...) -> i64;
-    fn free(ptr: *mut u8);
+    fn free(ptr: *mut c_void);
     fn dlopen(filename: *const u8, flags: i32) -> *mut u8;
     fn dlsym(handle: *mut u8, symbol: *const u8) -> *mut u8;
 }
@@ -702,7 +703,7 @@ fn parse_fopen_mode(mode: &[u8]) -> Result<i32, i32> {
 fn write_all_fd(fd: i32, data: &[u8]) -> Result<(), i32> {
     let mut off = 0usize;
     while off < data.len() {
-        let n = unsafe { write(fd, data[off..].as_ptr(), data.len() - off) };
+        let n = unsafe { write(fd, data[off..].as_ptr() as *const c_void, data.len() - off) };
         if n < 0 {
             let e = last_errno();
             if e == EINTR {
@@ -833,7 +834,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
             let mode = parse_req_bytes(arg_str(args, 1)?).map_err(|_| EINVAL)?;
             let flags = parse_fopen_mode(&mode)?;
             let cpath = to_cstr(&path);
-            let fd = unsafe { open(cpath.as_ptr(), flags, 0o666u32) };
+            let fd = unsafe { open(cpath.as_ptr() as *const c_char, flags, 0o666u32) };
             Ok(if fd >= 0 { res_ok(fd as i64) } else { res_errno() })
         }
         "freopen" | "freopen64" => {
@@ -867,7 +868,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
                         let _ = unsafe { close(oldfd) };
                     }
                     let cpath = to_cstr(&path);
-                    let fd = unsafe { open(cpath.as_ptr(), flags, 0o666u32) };
+                    let fd = unsafe { open(cpath.as_ptr() as *const c_char, flags, 0o666u32) };
                     Ok(if fd >= 0 { res_ok(fd as i64) } else { res_errno() })
                 }
             }
@@ -887,7 +888,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
             let mut buf = Vec::new();
             let mut byte = 0u8;
             while buf.len() < cap {
-                let n = unsafe { read(fd, &mut byte as *mut u8, 1) };
+                let n = unsafe { read(fd, &mut byte as *mut u8 as *mut c_void, 1) };
                 if n == 1 {
                     buf.push(byte);
                     if byte == delim {
@@ -915,7 +916,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
                 let path = format!("/tmp/cproof_tmp_{pid}_{seq}\0");
                 let fd = unsafe {
                     open(
-                        path.as_ptr(),
+                        path.as_ptr() as *const c_char,
                         O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC,
                         0o600u32,
                     )
@@ -941,7 +942,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
                 None => 0o666,
             };
             let cpath = to_cstr(&path);
-            let fd = unsafe { open(cpath.as_ptr(), flags, mode) };
+            let fd = unsafe { open(cpath.as_ptr() as *const c_char, flags, mode) };
             Ok(if fd >= 0 { res_ok(fd as i64) } else { res_errno() })
         }
         "close" => {
@@ -960,7 +961,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
             let cnt = parse_usize(arg_str(args, 1)?).map_err(|_| EINVAL)?;
             if cnt == 0 {
                 let mut dummy = 0u8;
-                let n = unsafe { read(fd, &mut dummy as *mut u8, 0) };
+                let n = unsafe { read(fd, &mut dummy as *mut u8 as *mut c_void, 0) };
                 return Ok(if n >= 0 {
                     res_ok_bytes(0, &[])
                 } else {
@@ -969,7 +970,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
             }
             let cap = cnt.min(MAX_IO_ALLOC);
             let mut buf = vec![0u8; cap];
-            let n = unsafe { read(fd, buf.as_mut_ptr(), cap) };
+            let n = unsafe { read(fd, buf.as_mut_ptr() as *mut c_void, cap) };
             Ok(if n >= 0 {
                 res_ok_bytes(n as i64, &buf[..n as usize])
             } else {
@@ -983,7 +984,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
             }
             let data = parse_req_bytes(arg_str(args, 1)?).map_err(|_| EINVAL)?;
             let n = loop {
-                let r = unsafe { write(fd, data.as_ptr(), data.len()) };
+                let r = unsafe { write(fd, data.as_ptr() as *const c_void, data.len()) };
                 if r < 0 && last_errno() == EINTR {
                     continue;
                 }
@@ -1346,7 +1347,7 @@ fn exec_syscall_inner(op: &str, args: &[&str], protected_fd: i32) -> Result<Stri
                 return Ok(res_errno());
             }
             let out = unsafe { from_cstr_ptr(p) };
-            unsafe { free(p) };
+            unsafe { free(p as *mut c_void) };
             Ok(res_ok_bytes(0, &out))
         }
         "readlink" => {
