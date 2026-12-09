@@ -1,7 +1,7 @@
 From 7e80b833062718344527e7fef6acf07e3cd24c1d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:19:50 -0800
-Subject: [PATCH] sftp: flush queued packets and partial_packet on failed
+Subject: [PATCH 01/13] sftp: flush queued packets and partial_packet on failed
  sftp_init
 
 When sftp_init() fails after queueing non-SSH_FXP_VERSION packets on
@@ -119,6 +119,3187 @@ index f71a0aa..74d8611 100644
  /*
   * Shuts down the SFTP subsystem
   */
+-- 
+2.53.0
+
+
+From 19800a20a4f0fa4f7938b7c188eafea101898257 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 02/13] chacha: zero-initialize and scrub partial-block stack
+ buffer
+
+In chacha_encrypt_bytes(), handling a trailing partial block (< 64 bytes)
+copied only the first `bytes` bytes of input into the 64-byte stack buffer
+`tmp`, leaving tmp[bytes..63] uninitialized before the full-block XOR read
+all 64 bytes via U8TO32_LITTLE(). Reading indeterminate stack memory is
+undefined behavior and previously required suppressing GCC's -Wuninitialized
+diagnostic.
+
+Zero-initialize tmp before copying the partial block, remove the GCC
+-Wuninitialized pragma suppression, and scrub tmp with ssh2_explicit_zero()
+before returning.
+---
+ src/chacha.c | 9 ++-------
+ 1 file changed, 2 insertions(+), 7 deletions(-)
+
+diff --git a/src/chacha.c b/src/chacha.c
+index 392d030..386d1dc 100644
+--- a/src/chacha.c
++++ b/src/chacha.c
+@@ -83,10 +83,6 @@ void chacha_ivsetup(struct chacha_ctx *x, const u8 *iv, const u8 *counter)
+     x->input[15] = U8TO32_LITTLE(iv + 4);
+ }
+ 
+-#if defined(__GNUC__) && __GNUC__ >= 16
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wuninitialized"
+-#endif
+ void chacha_encrypt_bytes(struct chacha_ctx *x, const u8 *m, u8 *c,
+                           size_t bytes)
+ {
+@@ -118,6 +114,7 @@ void chacha_encrypt_bytes(struct chacha_ctx *x, const u8 *m, u8 *c,
+ 
+     for(;;) {
+         if(bytes < 64) {
++            memset(tmp, 0, sizeof(tmp));
+             for(i = 0; i < bytes; ++i)
+                 tmp[i] = m[i];
+             m = tmp;
+@@ -211,6 +208,7 @@ void chacha_encrypt_bytes(struct chacha_ctx *x, const u8 *m, u8 *c,
+             if(bytes < 64) {
+                 for(i = 0; i < bytes; ++i)
+                     ctarget[i] = c[i];
++                ssh2_explicit_zero(tmp, sizeof(tmp));
+             }
+             x->input[12] = j12;
+             x->input[13] = j13;
+@@ -221,6 +219,3 @@ void chacha_encrypt_bytes(struct chacha_ctx *x, const u8 *m, u8 *c,
+         m += 64;
+     }
+ }
+-#if defined(__GNUC__) && __GNUC__ >= 16
+-#pragma GCC diagnostic pop
+-#endif
+-- 
+2.53.0
+
+
+From d439a9a8786b517c88023d66b9e34b55d4edf3ca Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 03/13] blowfish: use 2D S-box indexing to avoid
+ subobject-bounds UB
+
+Blowfish_encipher() and Blowfish_decipher() took a pointer to the first
+256-element row c->S[0] and indexed past its bounds using offsets 0x100,
+0x200, and 0x300 in the F(s, x) macro. Indexing outside an array subobject
+is undefined behavior in C11/C2y.
+
+Use uint32_t (*s)[256] = c->S and index each S-box row explicitly as
+s[0][...], s[1][...], s[2][...], and s[3][...].
+---
+ src/blowfish.c | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/src/blowfish.c b/src/blowfish.c
+index 07e324d..7da5c1d 100644
+--- a/src/blowfish.c
++++ b/src/blowfish.c
+@@ -77,11 +77,11 @@ struct blf_ctx {
+ /* Standard Blowfish */
+ 
+ /* Function for Feistel Networks */
+-#define F(s, x)                           \
+-    ((((s)[        (((x) >> 24) & 0xFF)]  \
+-     + (s)[0x100 + (((x) >> 16) & 0xFF)]) \
+-     ^ (s)[0x200 + (((x) >>  8) & 0xFF)]) \
+-     + (s)[0x300 + ( (x)        & 0xFF)])
++#define F(s, x)                      \
++    ((((s)[0][((x) >> 24) & 0xFF]    \
++     + (s)[1][((x) >> 16) & 0xFF])   \
++     ^ (s)[2][((x) >>  8) & 0xFF])   \
++     + (s)[3][(x) & 0xFF])
+ 
+ #define BLFRND(s, p, i, j, n)  ((i) ^= F(s, j) ^ (p)[n])
+ 
+@@ -89,7 +89,7 @@ static void Blowfish_encipher(struct blf_ctx *c, uint32_t *xl, uint32_t *xr)
+ {
+     uint32_t Xl;
+     uint32_t Xr;
+-    uint32_t *s = c->S[0];
++    uint32_t (*s)[256] = c->S;
+     uint32_t *p = c->P;
+ 
+     Xl = *xl;
+@@ -122,7 +122,7 @@ static void Blowfish_decipher(struct blf_ctx *c, uint32_t *xl, uint32_t *xr)
+ {
+     uint32_t Xl;
+     uint32_t Xr;
+-    uint32_t *s = c->S[0];
++    uint32_t (*s)[256] = c->S;
+     uint32_t *p = c->P;
+ 
+     Xl = *xl;
+-- 
+2.53.0
+
+
+From 9e4c3ce13242716cb7a8780c46d30a0fec9c2ba7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 04/13] knownhost: prevent signed int overflow in
+ libssh2_knownhost_readfile
+
+libssh2_knownhost_readfile() incremented a signed int line counter on every
+parsed line without checking against INT_MAX, risking signed integer
+overflow undefined behavior on very large files.
+
+Check num == INT_MAX before incrementing, report
+LIBSSH2_ERROR_OUT_OF_BOUNDARY, break to close the file handle cleanly, and
+return the error.
+---
+ src/knownhost.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/knownhost.c b/src/knownhost.c
+index 13cea8c..8dc98c7 100644
+--- a/src/knownhost.c
++++ b/src/knownhost.c
+@@ -1195,6 +1195,11 @@ int libssh2_knownhost_readfile(LIBSSH2_KNOWNHOSTS *hosts,
+                                "Failed to parse known hosts file");
+                 break;
+             }
++            if(num == INT_MAX) {
++                num = ssh2_err(hosts->session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
++                               "Too many knownhost lines");
++                break;
++            }
+             num++;
+         }
+         fclose(fp);
+-- 
+2.53.0
+
+
+From 6d5e14a16a7e205b1dc5da26abba2f49f04673e0 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 05/13] pem: validate DEK-Info line length and ASN.1 indefinite
+ length
+
+In ssh2_pem_parse(), DEK-Info header matching called memcmp() and memcpy()
+for the IV without verifying that the line length covered the cipher
+annotation, comma separator, and hex-encoded IV, which could read
+uninitialized bytes from the stack line buffer.
+
+In pem_read_asn1_length(), an ASN.1 length byte of 0x80 yielded lenlen == 0,
+passing (1 + lenlen <= datalen) for a 1-byte buffer and reading
+out-of-bounds at data[1].
+
+Check linelen >= anno_len + 1 + 2 * iv_len and line[anno_len] == ',' before
+memcmp()/memcpy() in ssh2_pem_parse(), and reject lenlen == 0 || lenlen > 2
+before indexing data[1] in pem_read_asn1_length().
+---
+ src/pem.c | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/src/pem.c b/src/pem.c
+index a220ae1..2b7b153 100644
+--- a/src/pem.c
++++ b/src/pem.c
+@@ -193,20 +193,26 @@ int ssh2_pem_parse(LIBSSH2_SESSION *session,
+        strlen(line) == sizeof(crypt_annotation) - 1 &&
+        !memcmp(line, crypt_annotation, sizeof(crypt_annotation) - 1)) {
+         const struct crypt_method **all_methods, *cur_method;
++        size_t linelen;
+         int i;
+ 
+         if(pem_readline(line, sizeof(line), blob, blob_len, &off))
+             goto out;
+ 
++        linelen = strlen(line);
+         all_methods = ssh2_crypt_methods();
+         /* !checksrc! disable EQUALSNULL 1 */
+         while((cur_method = *all_methods++) != NULL) {
+-            if(*cur_method->pem_annotation &&
+-               !memcmp(line, cur_method->pem_annotation,
+-                       strlen(cur_method->pem_annotation))) {
+-                method = cur_method;
+-                memcpy(iv, line + strlen(method->pem_annotation) + 1,
+-                       2 * method->iv_len);
++            if(*cur_method->pem_annotation && cur_method->iv_len >= 0) {
++                size_t anno_len = strlen(cur_method->pem_annotation);
++                size_t iv_hex_len = (size_t)(2 * cur_method->iv_len);
++                if(linelen >= anno_len + 1 + iv_hex_len &&
++                   line[anno_len] == ',' &&
++                   !memcmp(line, cur_method->pem_annotation, anno_len)) {
++                    method = cur_method;
++                    memcpy(iv, line + anno_len + 1, iv_hex_len);
++                    break;
++                }
+             }
+         }
+ 
+@@ -820,7 +826,7 @@ static int pem_read_asn1_length(const unsigned char *data,
+ 
+     if(*len >= 0x80) {
+         lenlen = *len & 0x7F;
+-        if(1 + lenlen > datalen)
++        if(lenlen == 0 || lenlen > 2 || 1 + lenlen > datalen)
+             return -1;
+         *len = data[1];
+         if(lenlen > 1) {
+-- 
+2.53.0
+
+
+From 7f6142be70e6e9f5df1366f2348e0824f2366d4c Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 06/13] keepalive: use static buffers and respect pending
+ outgoing packets
+
+libssh2_keepalive_send() passed a stack-allocated buffer to
+ssh2_transport_send(). When the send returned LIBSSH2_ERROR_EAGAIN,
+session->packet.odata retained a dangling pointer to the expired stack
+frame, causing undefined behavior and blocking subsequent sends.
+
+Use static const buffers for the two keepalive payloads (want_reply 0 and
+1). When session->packet.olen is non-zero, flush an in-flight keepalive
+packet if it matches one of those buffers, and otherwise skip sending so an
+opportunistic keepalive never interferes with another packet's EAGAIN retry.
+---
+ src/keepalive.c | 56 +++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 40 insertions(+), 16 deletions(-)
+
+diff --git a/src/keepalive.c b/src/keepalive.c
+index 061e1d9..a1c208e 100644
+--- a/src/keepalive.c
++++ b/src/keepalive.c
+@@ -51,11 +51,31 @@ void libssh2_keepalive_config(LIBSSH2_SESSION *session,
+ 
+ int libssh2_keepalive_send(LIBSSH2_SESSION *session, int *seconds_to_next)
+ {
++    /* Format is
++       "SSH_MSG_GLOBAL_REQUEST || 4-byte len || str || want-reply". */
++    static const unsigned char keepalive_data_noreply[] =
++        "\x50\x00\x00\x00\x15keepalive@libssh2.org\x00";
++    static const unsigned char keepalive_data_reply[] =
++        "\x50\x00\x00\x00\x15keepalive@libssh2.org\x01";
+     ssh2_time_t now;
++    int flushed = 0;
+ 
+     if(!session)
+         return LIBSSH2_ERROR_BAD_USE;
+ 
++    if(session->packet.olen &&
++       (session->packet.odata == keepalive_data_noreply ||
++        session->packet.odata == keepalive_data_reply)) {
++        int rc = ssh2_transport_send(session, session->packet.odata,
++                                     session->packet.olen, NULL, 0);
++        if(rc && rc != LIBSSH2_ERROR_EAGAIN) {
++            ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
++                     "Unable to send keepalive message");
++            return rc;
++        }
++        flushed = 1;
++    }
++
+     if(!session->keepalive_interval) {
+         if(seconds_to_next)
+             *seconds_to_next = 0;
+@@ -64,23 +84,25 @@ int libssh2_keepalive_send(LIBSSH2_SESSION *session, int *seconds_to_next)
+ 
+     now = ssh2_now();
+ 
+-    if(now >= session->keepalive_last_sent + session->keepalive_interval) {
+-        /* Format is
+-           "SSH_MSG_GLOBAL_REQUEST || 4-byte len || str || want-reply". */
+-        unsigned char keepalive_data[] =
+-            "\x50\x00\x00\x00\x15keepalive@libssh2.orgW";
+-        size_t len = sizeof(keepalive_data) - 1;
+-        int rc;
+-
+-        keepalive_data[len - 1] = (unsigned char)session->keepalive_want_reply;
++    if(flushed)
++        session->keepalive_last_sent = now;
++    else if(now >= session->keepalive_last_sent +
++            session->keepalive_interval) {
++        if(!session->packet.olen) {
++            const unsigned char *keepalive_data =
++                session->keepalive_want_reply ?
++                keepalive_data_reply : keepalive_data_noreply;
++            size_t len = sizeof(keepalive_data_noreply) - 1;
++            int rc;
+ 
+-        rc = ssh2_transport_send(session, keepalive_data, len, NULL, 0);
+-        /* Silently ignore PACKET_EAGAIN here: if the write buffer is
+-           already full, sending another keepalive is not useful. */
+-        if(rc && rc != LIBSSH2_ERROR_EAGAIN) {
+-            ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
+-                     "Unable to send keepalive message");
+-            return rc;
++            rc = ssh2_transport_send(session, keepalive_data, len, NULL, 0);
++            /* Silently ignore PACKET_EAGAIN here: if the write buffer is
++               already full, sending another keepalive is not useful. */
++            if(rc && rc != LIBSSH2_ERROR_EAGAIN) {
++                ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
++                         "Unable to send keepalive message");
++                return rc;
++            }
+         }
+ 
+         session->keepalive_last_sent = now;
+@@ -90,6 +112,8 @@ int libssh2_keepalive_send(LIBSSH2_SESSION *session, int *seconds_to_next)
+         ssh2_timediff_t to_next = ssh2_timediff_to_sec(
+             session->keepalive_interval +
+             (session->keepalive_last_sent - now));
++        if(to_next < 0)
++            to_next = 0;
+         *seconds_to_next = (int)SSH2_MIN(to_next, INT_MAX);
+     }
+ 
+-- 
+2.53.0
+
+
+From ba99c2e7d4731c5c3a534f3b24fc9636b061bbf8 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 07/13] kex: harden kex_finish context commit, DH OOM paths,
+ and crypt/mac NULL guards
+
+Fix multiple memory-safety and resource-management bugs across KEX, cipher,
+and MAC handling:
+- Refactor kex_finish() to derive keys (passing the candidate session_id
+  explicitly to kex_value_hash()) and initialize all replacement crypt, MAC,
+  and compression contexts into local temporaries before destroying old
+  contexts or setting SSH2_STATE_NEWKEYS. On error, destroy only newly
+  created temporaries and leave active session state intact. Clear
+  exchange_state->tmp with SSH2_SAFEFREE().
+- Add defensive NULL checks for abstract and *abstract in crypt_encrypt(),
+  crypt_get_length_chacha20_poly(), crypt_encrypt_chacha20_poly_buffer(),
+  and mac_method_hmac(); zero-initialize struct crypt_ctx via SSH2_CALLOC()
+  in crypt_init() and crypt_init_chacha20_poly(); zero-initialize the
+  discard buffer in crypt_init_arcfour128().
+- Unconditionally free key_state->p, key_state->g, and key_state->data in
+  kex_diffie_hellman_cleanup() so fixed-group DH OOM paths do not leak.
+- Check allocated DH handles in kex_diffie_hellman_sha() before calling
+  ssh2_dh_key_pair(), widen preference lengths to size_t in kex_init(), and
+  free newprefs on tmpprefs OOM in libssh2_session_method_pref().
+---
+ src/crypt.c |  20 +++-
+ src/kex.c   | 333 +++++++++++++++++++++++++++++++++++-----------------
+ src/mac.c   |   3 +
+ 3 files changed, 243 insertions(+), 113 deletions(-)
+
+diff --git a/src/crypt.c b/src/crypt.c
+index a7a367d..81564a5 100644
+--- a/src/crypt.c
++++ b/src/crypt.c
+@@ -90,7 +90,7 @@ static int crypt_init(LIBSSH2_SESSION *session,
+                       unsigned char *secret, int *free_secret,
+                       int encrypt, int privkeyfile, void **abstract)
+ {
+-    struct crypt_ctx *ctx = SSH2_ALLOC(session, sizeof(struct crypt_ctx));
++    struct crypt_ctx *ctx = SSH2_CALLOC(session, sizeof(struct crypt_ctx));
+     if(!ctx)
+         return LIBSSH2_ERROR_ALLOC;
+ 
+@@ -114,9 +114,12 @@ static int crypt_encrypt(LIBSSH2_SESSION *session,
+                          void **abstract,
+                          int firstlast)
+ {
+-    struct crypt_ctx *cctx = *(struct crypt_ctx **)abstract;
++    struct crypt_ctx *cctx;
+     (void)session;
+     (void)seqno;
++    if(!abstract || !*abstract)
++        return 1;
++    cctx = *(struct crypt_ctx **)abstract;
+     return ssh2_cipher_crypt(&cctx->h, cctx->algo, cctx->encrypt, buf,
+                              buf_len, firstlast);
+ }
+@@ -320,7 +323,7 @@ static int crypt_init_arcfour128(LIBSSH2_SESSION *session,
+                     encrypt, privkeyfile, abstract);
+     if(rc == 0) {
+         struct crypt_ctx *cctx = *(struct crypt_ctx **)abstract;
+-        unsigned char block[8];
++        unsigned char block[8] = { 0 };
+         size_t discard = 1536;
+         for(; discard; discard -= 8)
+             ssh2_cipher_crypt(&cctx->h, cctx->algo, cctx->encrypt, block,
+@@ -388,7 +391,7 @@ static int crypt_init_chacha20_poly(LIBSSH2_SESSION *session,
+                                     int encrypt, int privkeyfile,
+                                     void **abstract)
+ {
+-    struct crypt_ctx *ctx = SSH2_ALLOC(session, sizeof(struct crypt_ctx));
++    struct crypt_ctx *ctx = SSH2_CALLOC(session, sizeof(struct crypt_ctx));
+ 
+     (void)iv;
+ 
+@@ -418,7 +421,7 @@ static int crypt_encrypt_chacha20_poly_buffer(LIBSSH2_SESSION *session,
+                                               int firstlast)
+ {
+     int ret = 1;
+-    struct crypt_ctx *ctx = *(struct crypt_ctx **)abstract;
++    struct crypt_ctx *ctx = abstract ? *(struct crypt_ctx **)abstract : NULL;
+ 
+     (void)session;
+     (void)firstlast;
+@@ -463,11 +466,16 @@ static int crypt_get_length_chacha20_poly(LIBSSH2_SESSION *session,
+                                           size_t data_size,
+                                           unsigned int *len, void **abstract)
+ {
+-    struct crypt_ctx *ctx = *(struct crypt_ctx **)abstract;
++    struct crypt_ctx *ctx;
+     int ret;
+ 
+     (void)session;
+ 
++    if(!abstract || !*abstract)
++        return 1;
++
++    ctx = *(struct crypt_ctx **)abstract;
++
+     ret = chachapoly_get_length(&ctx->chachapoly_ctx, len, seqno, data,
+                                 data_size);
+ 
+diff --git a/src/kex.c b/src/kex.c
+index ef4384b..7fee917 100644
+--- a/src/kex.c
++++ b/src/kex.c
+@@ -42,6 +42,8 @@
+ static void kex_value_hash(ssh2_hash_alg hash_alg, size_t digest_len,
+                            LIBSSH2_SESSION *session,
+                            struct kmdhgGPshakex_state *exchange_state,
++                           const unsigned char *session_id,
++                           uint32_t session_id_len,
+                            unsigned char **data, size_t data_len,
+                            const void *version)
+ {
+@@ -67,8 +69,7 @@ static void kex_value_hash(ssh2_hash_alg hash_alg, size_t digest_len,
+                     hok &= ssh2_hash_update(&ctx, *data, len);
+                 else {
+                     hok &= ssh2_hash_update(&ctx, version, 1);
+-                    hok &= ssh2_hash_update(&ctx, session->session_id,
+-                                                  session->session_id_len);
++                    hok &= ssh2_hash_update(&ctx, session_id, session_id_len);
+                 }
+                 hok &= ssh2_hash_final(&ctx, *data + len, digest_len);
+             }
+@@ -184,7 +185,23 @@ static int kex_finish(LIBSSH2_SESSION *session,
+                       struct kmdhgGPshakex_state *exchange_state,
+                       ssh2_hash_alg hash_alg, size_t digest_len)
+ {
++    const struct crypt_method *local_crypt_next;
++    const struct crypt_method *remote_crypt_next;
++    const struct mac_method *local_mac_next;
++    const struct mac_method *remote_mac_next;
++    const struct comp_method *local_comp_next;
++    const struct comp_method *remote_comp_next;
++    void *local_crypt_abstract = NULL;
++    void *remote_crypt_abstract = NULL;
++    void *local_mac_abstract = NULL;
++    void *remote_mac_abstract = NULL;
++    void *local_comp_abstract = NULL;
++    void *remote_comp_abstract = NULL;
++    unsigned char *new_session_id = NULL;
++    const unsigned char *session_id;
++    uint32_t session_id_len;
+     int rc;
++
+     rc = ssh2_packet_require(session, SSH_MSG_NEWKEYS,
+                              &exchange_state->tmp,
+                              &exchange_state->tmp_len, 0, NULL, 0,
+@@ -194,174 +211,251 @@ static int kex_finish(LIBSSH2_SESSION *session,
+     if(rc)
+         return ssh2_err(session, rc, "Timed out waiting for NEWKEYS");
+ 
+-    /* The first key exchange has been performed,
+-       switch to active crypt/comp/mac mode */
+-    session->state |= SSH2_STATE_NEWKEYS;
+     ssh2_deb((session, LIBSSH2_TRACE_KEX, "Received NEWKEYS message"));
+ 
+     /* This actually ends up being packet_type(1)
+        for this packet type anyway */
+-    SSH2_FREE(session, exchange_state->tmp);
++    SSH2_SAFEFREE(session, exchange_state->tmp);
++
++    local_crypt_next = session->local.crypt_next;
++    remote_crypt_next = session->remote.crypt_next;
++    local_mac_next = session->local.mac_next;
++    remote_mac_next = session->remote.mac_next;
++    local_comp_next = session->local.comp_next;
++    remote_comp_next = session->remote.comp_next;
++
++    if(!local_crypt_next || !remote_crypt_next ||
++       !local_mac_next || !remote_mac_next)
++        return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                        "Key exchange methods not negotiated");
+ 
+     if(!session->session_id) {
+-        session->session_id = SSH2_ALLOC(session, digest_len);
+-        if(!session->session_id)
++        new_session_id = SSH2_ALLOC(session, digest_len);
++        if(!new_session_id)
+             return ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                             "Unable to allocate buffer for SHA digest");
+-        memcpy(session->session_id, exchange_state->h_sig_comp, digest_len);
+-        session->session_id_len = (uint32_t)digest_len;
+-        ssh2_deb((session, LIBSSH2_TRACE_KEX, "session_id calculated"));
++        memcpy(new_session_id, exchange_state->h_sig_comp, digest_len);
++        session_id = new_session_id;
++        session_id_len = (uint32_t)digest_len;
++    }
++    else {
++        session_id = session->session_id;
++        session_id_len = session->session_id_len;
+     }
+ 
+-    /* Cleanup any existing cipher */
+-    if(session->local.crypt && session->local.crypt->dtor)
+-        session->local.crypt->dtor(session, &session->local.crypt_abstract);
+-    session->local.crypt = session->local.crypt_next;
+-
+-    /* Calculate IV/Secret/Key for each direction */
+-    if(session->local.crypt->init) {
++    /* Calculate IV/Secret/Key for each direction into temporaries before
++       modifying active session state */
++    if(local_crypt_next->init) {
+         unsigned char *iv = NULL, *secret = NULL;
+         int free_iv = 0, free_secret = 0;
+ 
+         kex_value_hash(hash_alg, digest_len, session, exchange_state,
+-                       &iv, session->local.crypt->iv_len, "A");
+-        if(!iv)
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Unable to generate IV for key exchange");
++                       session_id, session_id_len,
++                       &iv, local_crypt_next->iv_len, "A");
++        if(!iv) {
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to generate IV for key exchange");
++            goto fail;
++        }
+ 
+         kex_value_hash(hash_alg, digest_len, session, exchange_state,
+-                       &secret, session->local.crypt->secret_len, "C");
++                       session_id, session_id_len,
++                       &secret, local_crypt_next->secret_len, "C");
+         if(!secret) {
+-            SSH2_FREE(session, iv);
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Unable to derive secret for key exchange");
++            ssh2_zero_free(session, iv, local_crypt_next->iv_len);
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to derive secret for key exchange");
++            goto fail;
+         }
+ 
+-        if(session->local.crypt->init(session, session->local.crypt, iv,
+-                                      &free_iv, secret, &free_secret, 1, 0,
+-                                      &session->local.crypt_abstract)) {
+-            SSH2_FREE(session, iv);
+-            SSH2_FREE(session, secret);
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Unable to initialize local encryption context");
++        if(local_crypt_next->init(session, local_crypt_next, iv,
++                                  &free_iv, secret, &free_secret, 1, 0,
++                                  &local_crypt_abstract)) {
++            ssh2_zero_free(session, iv, local_crypt_next->iv_len);
++            ssh2_zero_free(session, secret, local_crypt_next->secret_len);
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to initialize local encryption context");
++            goto fail;
+         }
+ 
+         if(free_iv)
+-            ssh2_zero_free(session, iv, session->local.crypt->iv_len);
++            ssh2_zero_free(session, iv, local_crypt_next->iv_len);
+         if(free_secret)
+-            ssh2_zero_free(session, secret, session->local.crypt->secret_len);
++            ssh2_zero_free(session, secret, local_crypt_next->secret_len);
+     }
+     ssh2_deb((session, LIBSSH2_TRACE_KEX,
+               "Client to Server IV and Key calculated"));
+ 
+-    if(session->remote.crypt && session->remote.crypt->dtor)
+-        /* Cleanup any existing cipher */
+-        session->remote.crypt->dtor(session, &session->remote.crypt_abstract);
+-    session->remote.crypt = session->remote.crypt_next;
+-
+-    if(session->remote.crypt->init) {
++    if(remote_crypt_next->init) {
+         unsigned char *iv = NULL, *secret = NULL;
+         int free_iv = 0, free_secret = 0;
+ 
+         kex_value_hash(hash_alg, digest_len, session, exchange_state,
+-                       &iv, session->remote.crypt->iv_len, "B");
+-        if(!iv)
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Failed to derive remote IV during key exchange");
++                       session_id, session_id_len,
++                       &iv, remote_crypt_next->iv_len, "B");
++        if(!iv) {
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Failed to derive remote IV during key exchange");
++            goto fail;
++        }
+ 
+         kex_value_hash(hash_alg, digest_len, session, exchange_state,
+-                       &secret, session->remote.crypt->secret_len, "D");
++                       session_id, session_id_len,
++                       &secret, remote_crypt_next->secret_len, "D");
+         if(!secret) {
+-            SSH2_FREE(session, iv);
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Failed to derive remote encryption secret during "
+-                            "key exchange");
+-        }
+-        if(session->remote.crypt->init(session, session->remote.crypt, iv,
+-                                       &free_iv, secret, &free_secret, 0, 0,
+-                                       &session->remote.crypt_abstract)) {
+-            SSH2_FREE(session, iv);
+-            SSH2_FREE(session, secret);
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Failed to initialize remote encryption context");
++            ssh2_zero_free(session, iv, remote_crypt_next->iv_len);
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Failed to derive remote encryption secret during "
++                          "key exchange");
++            goto fail;
++        }
++        if(remote_crypt_next->init(session, remote_crypt_next, iv,
++                                   &free_iv, secret, &free_secret, 0, 0,
++                                   &remote_crypt_abstract)) {
++            ssh2_zero_free(session, iv, remote_crypt_next->iv_len);
++            ssh2_zero_free(session, secret, remote_crypt_next->secret_len);
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Failed to initialize remote encryption context");
++            goto fail;
+         }
+ 
+         if(free_iv)
+-            ssh2_zero_free(session, iv, session->remote.crypt->iv_len);
++            ssh2_zero_free(session, iv, remote_crypt_next->iv_len);
+         if(free_secret)
+-            ssh2_zero_free(session, secret, session->remote.crypt->secret_len);
++            ssh2_zero_free(session, secret, remote_crypt_next->secret_len);
+     }
+     ssh2_deb((session, LIBSSH2_TRACE_KEX,
+               "Server to Client IV and Key calculated"));
+ 
+-    if(session->local.mac && session->local.mac->dtor)
+-        session->local.mac->dtor(session, &session->local.mac_abstract);
+-    session->local.mac = session->local.mac_next;
+-
+-    if(session->local.mac->init) {
++    if(local_mac_next->init) {
+         unsigned char *key = NULL;
+         int free_key = 0;
+ 
+         kex_value_hash(hash_alg, digest_len, session, exchange_state,
+-                       &key, session->local.mac->key_len, "E");
+-        if(!key)
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Unable to derive client-to-server MAC key");
++                       session_id, session_id_len,
++                       &key, local_mac_next->key_len, "E");
++        if(!key) {
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to derive client-to-server MAC key");
++            goto fail;
++        }
+ 
+-        session->local.mac->init(session, key, &free_key,
+-                                 &session->local.mac_abstract);
++        if(local_mac_next->init(session, key, &free_key,
++                                &local_mac_abstract)) {
++            ssh2_zero_free(session, key, local_mac_next->key_len);
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to initialize client-to-server MAC context");
++            goto fail;
++        }
+         if(free_key)
+-            ssh2_zero_free(session, key, session->local.mac->key_len);
++            ssh2_zero_free(session, key, local_mac_next->key_len);
+     }
+     ssh2_deb((session, LIBSSH2_TRACE_KEX,
+               "Client to Server HMAC Key calculated"));
+ 
+-    if(session->remote.mac && session->remote.mac->dtor)
+-        session->remote.mac->dtor(session, &session->remote.mac_abstract);
+-    session->remote.mac = session->remote.mac_next;
+-
+-    if(session->remote.mac->init) {
++    if(remote_mac_next->init) {
+         unsigned char *key = NULL;
+         int free_key = 0;
+ 
+         kex_value_hash(hash_alg, digest_len, session, exchange_state,
+-                       &key, session->remote.mac->key_len, "F");
+-        if(!key)
+-            return ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
+-                            "Unable to derive server-to-client MAC key");
++                       session_id, session_id_len,
++                       &key, remote_mac_next->key_len, "F");
++        if(!key) {
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to derive server-to-client MAC key");
++            goto fail;
++        }
+ 
+-        session->remote.mac->init(session, key, &free_key,
+-                                  &session->remote.mac_abstract);
++        if(remote_mac_next->init(session, key, &free_key,
++                                 &remote_mac_abstract)) {
++            ssh2_zero_free(session, key, remote_mac_next->key_len);
++            rc = ssh2_err(session, LIBSSH2_ERROR_KEX_FAILURE,
++                          "Unable to initialize server-to-client MAC context");
++            goto fail;
++        }
+         if(free_key)
+-            ssh2_zero_free(session, key, session->remote.mac->key_len);
++            ssh2_zero_free(session, key, remote_mac_next->key_len);
+     }
+     ssh2_deb((session, LIBSSH2_TRACE_KEX,
+               "Server to Client HMAC Key calculated"));
+ 
+     /* Initialize compression for each direction */
++    if(local_comp_next && local_comp_next->init &&
++       local_comp_next->init(session, 1, &local_comp_abstract)) {
++        rc = LIBSSH2_ERROR_KEX_FAILURE;
++        goto fail;
++    }
++    ssh2_deb((session, LIBSSH2_TRACE_KEX,
++              "Client to Server compression initialized"));
++
++    if(remote_comp_next && remote_comp_next->init &&
++       remote_comp_next->init(session, 0, &remote_comp_abstract)) {
++        rc = LIBSSH2_ERROR_KEX_FAILURE;
++        goto fail;
++    }
++    ssh2_deb((session, LIBSSH2_TRACE_KEX,
++              "Server to Client compression initialized"));
++
++    /* All new contexts initialized cleanly; destroy old ones and commit */
++    if(new_session_id) {
++        session->session_id = new_session_id;
++        session->session_id_len = session_id_len;
++        ssh2_deb((session, LIBSSH2_TRACE_KEX, "session_id calculated"));
++    }
++
++    if(session->local.crypt && session->local.crypt->dtor)
++        session->local.crypt->dtor(session, &session->local.crypt_abstract);
++    session->local.crypt = local_crypt_next;
++    session->local.crypt_abstract = local_crypt_abstract;
++
++    if(session->remote.crypt && session->remote.crypt->dtor)
++        session->remote.crypt->dtor(session, &session->remote.crypt_abstract);
++    session->remote.crypt = remote_crypt_next;
++    session->remote.crypt_abstract = remote_crypt_abstract;
++
++    if(session->local.mac && session->local.mac->dtor)
++        session->local.mac->dtor(session, &session->local.mac_abstract);
++    session->local.mac = local_mac_next;
++    session->local.mac_abstract = local_mac_abstract;
++
++    if(session->remote.mac && session->remote.mac->dtor)
++        session->remote.mac->dtor(session, &session->remote.mac_abstract);
++    session->remote.mac = remote_mac_next;
++    session->remote.mac_abstract = remote_mac_abstract;
+ 
+-    /* Cleanup any existing compression */
+     if(session->local.comp && session->local.comp->dtor)
+         session->local.comp->dtor(session, 1, &session->local.comp_abstract);
+-    session->local.comp = session->local.comp_next;
+-
+-    if(session->local.comp && session->local.comp->init &&
+-       session->local.comp->init(session, 1, &session->local.comp_abstract))
+-        return LIBSSH2_ERROR_KEX_FAILURE;
+-    ssh2_deb((session, LIBSSH2_TRACE_KEX,
+-              "Client to Server compression initialized"));
++    session->local.comp = local_comp_next;
++    session->local.comp_abstract = local_comp_abstract;
+ 
+     if(session->remote.comp && session->remote.comp->dtor)
+         session->remote.comp->dtor(session, 0, &session->remote.comp_abstract);
+-    session->remote.comp = session->remote.comp_next;
++    session->remote.comp = remote_comp_next;
++    session->remote.comp_abstract = remote_comp_abstract;
+ 
+-    if(session->remote.comp && session->remote.comp->init &&
+-       session->remote.comp->init(session, 0, &session->remote.comp_abstract))
+-        return LIBSSH2_ERROR_KEX_FAILURE;
+-    ssh2_deb((session, LIBSSH2_TRACE_KEX,
+-              "Server to Client compression initialized"));
++    /* The key exchange has been performed,
++       switch to active crypt/comp/mac mode */
++    session->state |= SSH2_STATE_NEWKEYS;
+ 
+     return 0;
++
++fail:
++    if(remote_comp_abstract && remote_comp_next && remote_comp_next->dtor)
++        remote_comp_next->dtor(session, 0, &remote_comp_abstract);
++    if(local_comp_abstract && local_comp_next && local_comp_next->dtor)
++        local_comp_next->dtor(session, 1, &local_comp_abstract);
++    if(remote_mac_abstract && remote_mac_next && remote_mac_next->dtor)
++        remote_mac_next->dtor(session, &remote_mac_abstract);
++    if(local_mac_abstract && local_mac_next && local_mac_next->dtor)
++        local_mac_next->dtor(session, &local_mac_abstract);
++    if(remote_crypt_abstract && remote_crypt_next && remote_crypt_next->dtor)
++        remote_crypt_next->dtor(session, &remote_crypt_abstract);
++    if(local_crypt_abstract && local_crypt_next && local_crypt_next->dtor)
++        local_crypt_next->dtor(session, &local_crypt_abstract);
++    if(new_session_id)
++        SSH2_FREE(session, new_session_id);
++
++    return rc;
+ }
+ 
+ static void kex_diffie_hellman_state_cleanup(
+@@ -393,17 +487,19 @@ static void kex_diffie_hellman_state_cleanup(
+ static void kex_diffie_hellman_cleanup(
+     LIBSSH2_SESSION *session, struct key_exchange_state_low *key_state)
+ {
+-    if(key_state->state != ssh2_NB_state_idle) {
++    if(key_state->p) {
+         ssh2_bn_free(key_state->p);
+         key_state->p = NULL;
++    }
++    if(key_state->g) {
+         ssh2_bn_free(key_state->g);
+         key_state->g = NULL;
+-
+-        if(key_state->data)
+-            SSH2_SAFEFREE(session, key_state->data);
+-        key_state->state = ssh2_NB_state_idle;
+     }
+ 
++    if(key_state->data)
++        SSH2_SAFEFREE(session, key_state->data);
++    key_state->state = ssh2_NB_state_idle;
++
+     if(key_state->exchange_state.state != ssh2_NB_state_idle)
+         kex_diffie_hellman_state_cleanup(session, &key_state->exchange_state);
+ }
+@@ -439,6 +535,25 @@ static int kex_diffie_hellman_sha(LIBSSH2_SESSION *session,
+         exchange_state->f = NULL; /* g^(Random from server) mod p */
+         exchange_state->k = ssh2_bn_init(); /* The shared secret: f^x mod p */
+ 
++        if(!exchange_state->e || !exchange_state->k) {
++            ret = ssh2_err(session, LIBSSH2_ERROR_ALLOC,
++                           "Out of memory error");
++            goto clean_exit;
++        }
++#if defined(LIBSSH2_OPENSSL) || defined(LIBSSH2_WOLFSSL)
++        if(!exchange_state->ctx || !exchange_state->x) {
++            ret = ssh2_err(session, LIBSSH2_ERROR_ALLOC,
++                           "Out of memory error");
++            goto clean_exit;
++        }
++#elif defined(LIBSSH2_LIBGCRYPT) || defined(LIBSSH2_MBEDTLS)
++        if(!exchange_state->x) {
++            ret = ssh2_err(session, LIBSSH2_ERROR_ALLOC,
++                           "Out of memory error");
++            goto clean_exit;
++        }
++#endif
++
+         /* Zero the whole thing out */
+         memset(&exchange_state->req_state, 0,
+                sizeof(exchange_state->req_state));
+@@ -3011,9 +3126,11 @@ static int kex_init(LIBSSH2_SESSION *session)
+         lang_cs_len = KEX_METHOD_PREFS_LEN(session->local.lang_prefs, NULL);
+         lang_sc_len = KEX_METHOD_PREFS_LEN(session->remote.lang_prefs, NULL);
+ 
+-        data_len += kex_len + hostkey_len + crypt_cs_len + crypt_sc_len +
+-                    comp_cs_len + comp_sc_len + mac_cs_len + mac_sc_len +
+-                    lang_cs_len + lang_sc_len;
++        data_len += (size_t)kex_len + (size_t)hostkey_len +
++                    (size_t)crypt_cs_len + (size_t)crypt_sc_len +
++                    (size_t)comp_cs_len + (size_t)comp_sc_len +
++                    (size_t)mac_cs_len + (size_t)mac_sc_len +
++                    (size_t)lang_cs_len + (size_t)lang_sc_len;
+ 
+         s = data = SSH2_ALLOC(session, data_len);
+         if(!data)
+@@ -3849,10 +3966,12 @@ int libssh2_session_method_pref(LIBSSH2_SESSION *session, int method_type,
+         size_t kex_extensions_len = sizeof(kex_extensions) - 1;
+         size_t tmp_len = kex_extensions_len + strlen(newprefs);
+         tmpprefs = SSH2_ALLOC(session, tmp_len + 1);
+-        if(!tmpprefs)
++        if(!tmpprefs) {
++            SSH2_FREE(session, newprefs);
+             return ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                             "Error allocated space for kex method"
+                             " preferences");
++        }
+ 
+         memcpy(tmpprefs, kex_extensions, kex_extensions_len);
+         memcpy(tmpprefs + kex_extensions_len, newprefs, strlen(newprefs));
+diff --git a/src/mac.c b/src/mac.c
+index 8b6da7e..ca2a96c 100644
+--- a/src/mac.c
++++ b/src/mac.c
+@@ -107,6 +107,9 @@ static int mac_method_hmac(LIBSSH2_SESSION *session,
+     int res;
+     (void)session;
+ 
++    if(!abstract || !*abstract)
++        return 1;
++
+     ssh2_htonu32(seqno_buf, seqno);
+ 
+     if(!ssh2_hmac_ctx_init(&ctx))
+-- 
+2.53.0
+
+
+From 282aef51d52b0a7d8f707031cb60478cf1704a15 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 08/13] openssl: harden mpint/pubkey serialization, key
+ validation, and cipher error paths
+
+Fix several memory-safety, leak, and undefined-behavior bugs in the OpenSSL
+backend:
+- Return a zero-length mpint early in ossl_write_bn() when bn_bytes <= 1 to
+  prevent uninitialized reads or 1-byte heap over-reads on p[1], reject zero
+  e/n in ossl_rsa_to_pubkey(), and reject NULL/zero p/q/g/pub_key in
+  ossl_dsa_to_pubkey().
+- Verify EVP_PKEY_id() matches the expected algorithm in
+  ssh2_{rsa,dsa,ecdsa}_new_priv() on OpenSSL 3+, guard
+  sk-ecdsa-sha2-nistp256@openssh.com with want_method in
+  ossl_key_from_openssh(), and check both EVP_PKEY_get_size() > 0 and
+  non-NULL d2i_ECDSA_SIG() in ssh2_ecdsa_sign().
+- Validate mandatory DSA parameters in ssh2_dsa_new(), require der_len > 0
+  in ssh2_dsa_sha1_verify(), and require size > 0 and EVP_PKEY_sign() == 1
+  before calling d2i_DSA_SIG() in ssh2_dsa_sha1_sign().
+- Check allocation and free/NULL *ctx on failure in ssh2_cipher_init();
+  zero-initialize buf, validate context/cipher/block size, check every
+  EVP_CIPHER_CTX_ctrl() and EVP_Cipher() return individually, and copy
+  output back only on complete success in ssh2_cipher_crypt().
+- Fix error-path returns and cleanup leaks in
+  ossl_ecdsa_openssh_priv_to_pubkey(), ssh2_ecdsa_create_key(),
+  ossl_ecdsa_sk_openssh_priv_to_pubkey(), and
+  ossl_ed25519_{sk_,}openssh_priv_to_pubkey(), and harden
+  ossl_passphrase_cb() against NULL pointers and integer truncation.
+---
+ src/openssl.c | 386 ++++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 281 insertions(+), 105 deletions(-)
+
+diff --git a/src/openssl.c b/src/openssl.c
+index cb022b7..b865f17 100644
+--- a/src/openssl.c
++++ b/src/openssl.c
+@@ -181,6 +181,11 @@ static unsigned char *ossl_write_bn(unsigned char *buf,
+ 
+     p += 4;  /* Left space for bn size which is written below. */
+ 
++    if(bn_bytes <= 1) {
++        ssh2_htonu32(p - 4, 0);
++        return p;
++    }
++
+     *p = 0;
+     BN_bn2bin(bn, p + 1);
+ 
+@@ -473,6 +478,10 @@ int ssh2_dsa_new(ssh2_dsa_ctx **dsa, LIBSSH2_SESSION *session,
+ 
+     *dsa = NULL;
+ 
++    if(!pdata || plen == 0 || !qdata || qlen == 0 ||
++       !gdata || glen == 0 || !ydata || ylen == 0)
++        return -1;
++
+     if(pdata && plen > 0) {
+         p_buf = SSH2_ALLOC(session, plen);
+         if(p_buf) {
+@@ -562,6 +571,10 @@ fail:
+ 
+     *dsa = NULL;
+ 
++    if(!pdata || plen == 0 || !qdata || qlen == 0 ||
++       !gdata || glen == 0 || !ydata || ylen == 0)
++        return -1;
++
+     p_bn = BN_new();
+     if(!p_bn)
+         goto fail;
+@@ -582,7 +595,7 @@ fail:
+         goto fail;
+     BN_bin2bn(ydata, (int)ylen, pub_key);
+ 
+-    if(xlen) {
++    if(xdata && xlen > 0) {
+         priv_key = BN_new();
+         if(!priv_key)
+             goto fail;
+@@ -654,15 +667,17 @@ int ssh2_dsa_sha1_verify(ssh2_dsa_ctx *dsa, LIBSSH2_SESSION *session,
+     ctx = EVP_PKEY_CTX_new(dsa, NULL);
+     der_len = i2d_DSA_SIG(dsasig, &der);
+ 
+-    if(ctx && ssh2_hash(SSH2_SHA1_ALG, m, m_len, hash, sizeof(hash)))
++    if(ctx && der_len > 0 &&
++       ssh2_hash(SSH2_SHA1_ALG, m, m_len, hash, sizeof(hash)))
+         if(EVP_PKEY_verify_init(ctx) > 0)
+-            ret = EVP_PKEY_verify(ctx, der, der_len, hash, SSH2_SHA1_DIG_LEN);
++            ret = EVP_PKEY_verify(ctx, der, (size_t)der_len,
++                                  hash, SSH2_SHA1_DIG_LEN);
+ 
+     if(ctx)
+         EVP_PKEY_CTX_free(ctx);
+ 
+-    if(der)
+-        OPENSSL_clear_free(der, der_len);
++    if(der && der_len > 0)
++        OPENSSL_clear_free(der, (size_t)der_len);
+ #else
+     if(ssh2_hash(SSH2_SHA1_ALG, m, m_len, hash, sizeof(hash)))
+         ret = DSA_do_verify(hash, SSH2_SHA1_DIG_LEN, dsasig, dsa);
+@@ -914,13 +929,22 @@ int ssh2_cipher_init(ssh2_cipher_ctx *ctx, SSH2_CIPHER_T(algo),
+     int rc;
+ 
+     *ctx = EVP_CIPHER_CTX_new();
+-    rc = !EVP_CipherInit(*ctx, algo(), secret, iv, encrypt);
++    if(!*ctx)
++        return 1;
++
++    rc = (EVP_CipherInit(*ctx, algo(), secret, iv, encrypt) != 1);
+ #if LIBSSH2_AES_GCM
+-    if(is_aesgcm)
++    if(!rc && is_aesgcm)
+         /* Sets both fixed and invocation_counter parts of IV */
+-        rc |= !EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_AEAD_SET_IV_FIXED, -1, iv);
++        rc = (EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_AEAD_SET_IV_FIXED,
++                                  -1, iv) != 1);
+ #endif /* LIBSSH2_AES_GCM */
+ 
++    if(rc) {
++        EVP_CIPHER_CTX_free(*ctx);
++        *ctx = NULL;
++    }
++
+     return rc;
+ }
+ 
+@@ -931,10 +955,11 @@ int ssh2_cipher_init(ssh2_cipher_ctx *ctx, SSH2_CIPHER_T(algo),
+ int ssh2_cipher_crypt(ssh2_cipher_ctx *ctx, SSH2_CIPHER_T(algo), int encrypt,
+                       unsigned char *block, size_t blocksize, int firstlast)
+ {
+-    unsigned char buf[EVP_MAX_BLOCK_LENGTH];
+-    int ret = 1;
+-    int rc = 1;
+-
++    unsigned char buf[EVP_MAX_BLOCK_LENGTH] = { 0 };
++    int ret;
++#ifdef USE_OPENSSL_3
++    const EVP_CIPHER *cipher;
++#endif
+ #if LIBSSH2_AES_GCM
+     const int is_aesgcm = (algo == EVP_aes_128_gcm) ||
+                           (algo == EVP_aes_256_gcm);
+@@ -952,83 +977,103 @@ int ssh2_cipher_crypt(ssh2_cipher_ctx *ctx, SSH2_CIPHER_T(algo), int encrypt,
+ 
+     (void)algo;
+ 
+-    if(blocksize > sizeof(buf) ||
++    if(!ctx || !*ctx || blocksize > sizeof(buf) ||
+        blocksize < (size_t)(aadlen + authenticationtag))
+         return 1;
+ 
++#ifdef USE_OPENSSL_3
++    cipher = EVP_CIPHER_CTX_get0_cipher(*ctx);
++    if(!cipher || EVP_CIPHER_get_block_size(cipher) <= 0)
++        return 1;
++#endif
++
+     cryptlen = (unsigned int)blocksize - aadlen - authenticationtag;
+ 
+ #if LIBSSH2_AES_GCM
+     /* First block */
+     if(IS_FIRST(firstlast)) {
+         /* Increments invocation_counter portion of IV */
+-        if(is_aesgcm)
+-            ret = EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_GCM_IV_GEN, 1, lastiv);
++        if(is_aesgcm &&
++           EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_GCM_IV_GEN, 1, lastiv) != 1)
++            return 1;
+ 
+-        if(aadlen)
++        if(aadlen) {
+             /* Include the 4-byte packet length as AAD */
+             ret = EVP_Cipher(*ctx, NULL, block, aadlen);
++#ifdef LIBSSH2_WOLFSSL
++            if(ret < 0)
++#else
++            if(ret <= 0)
++#endif
++                return 1;
++        }
+     }
+ 
+     /* Last portion of block to encrypt/decrypt */
+-    if(IS_LAST(firstlast) && is_aesgcm && !encrypt)
+-        /* set tag on decryption */
+-        ret = EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_GCM_SET_TAG, authlen,
+-                                  block + blocksize - authlen);
++    if(IS_LAST(firstlast) && is_aesgcm && !encrypt &&
++       EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_GCM_SET_TAG, authlen,
++                           block + blocksize - authlen) != 1)
++        return 1;
+ #else
+     (void)encrypt;
+     (void)firstlast;
+ #endif /* LIBSSH2_AES_GCM */
+ 
+-    if(cryptlen > 0)
++    if(cryptlen > 0) {
+         ret = EVP_Cipher(*ctx, buf + aadlen, block + aadlen, cryptlen);
+-
+-#if defined(USE_OPENSSL_3) || defined(LIBSSH2_WOLFSSL)
+-    if(ret != -1)
++#ifdef LIBSSH2_WOLFSSL
++        if(ret < 0)
+ #else
+-    if(ret >= 1)
+-#endif
+-    {
+-        if(IS_LAST(firstlast)) {
+-            /* This is the last block.
+-               encrypt: compute tag, if applicable
+-               decrypt: verify tag, if applicable
+-               in!=NULL is equivalent to EVP_CipherUpdate
+-               in==NULL is equivalent to EVP_CipherFinal */
++        if(ret <= 0)
++#endif
++            return 1;
++    }
++
++    if(IS_LAST(firstlast)) {
++        /* This is the last block.
++           encrypt: compute tag, if applicable
++           decrypt: verify tag, if applicable
++           in!=NULL is equivalent to EVP_CipherUpdate
++           in==NULL is equivalent to EVP_CipherFinal */
+ #if defined(LIBSSH2_WOLFSSL) && LIBWOLFSSL_VERSION_HEX < 0x05007000
+-            /* Workaround for wolfSSL bug fixed in 5.7.0:
+-               https://github.com/wolfSSL/wolfssl/pull/7143 */
+-            unsigned char buf2[EVP_MAX_BLOCK_LENGTH];
+-            int outb;
+-            ret = EVP_CipherFinal(*ctx, buf2, &outb);
++        /* Workaround for wolfSSL bug fixed in 5.7.0:
++           https://github.com/wolfSSL/wolfssl/pull/7143 */
++        unsigned char buf2[EVP_MAX_BLOCK_LENGTH];
++        int outb;
++        ret = EVP_CipherFinal(*ctx, buf2, &outb);
++        if(ret <= 0)
++            return 1;
++#else
++        ret = EVP_Cipher(*ctx, NULL, NULL, 0); /* final */
++#if defined(USE_OPENSSL_3) || defined(LIBSSH2_WOLFSSL)
++        if(ret < 0)
++            return 1;
+ #else
+-            ret = EVP_Cipher(*ctx, NULL, NULL, 0); /* final */
++        if(is_aesgcm ? (ret < 0) : (ret <= 0))
++            return 1;
++#endif
+ #endif
+-            if(ret < 0)
+-                ret = 0;
+-            else {
+-                ret = 1;
+ #if LIBSSH2_AES_GCM
+-                if(is_aesgcm && encrypt) {
+-                    /* write the Authentication Tag a.k.a. MAC at the end
+-                       of the block */
+-                    assert(authenticationtag == authlen);
+-                    ret = EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_GCM_GET_TAG,
+-                            authlen, block + blocksize - authenticationtag);
+-                }
+-#endif /* LIBSSH2_AES_GCM */
+-            }
++        if(is_aesgcm && encrypt) {
++            /* write the Authentication Tag a.k.a. MAC at the end
++               of the block */
++            assert(authenticationtag == authlen);
++            if(EVP_CIPHER_CTX_ctrl(*ctx, EVP_CTRL_GCM_GET_TAG, authlen,
++                                   block + blocksize - authlen) != 1)
++                return 1;
+         }
+-        /* Copy en/decrypted data back to the caller.
+-           The first aadlen should not be touched because they were not
+-           encrypted and are unmodified. */
+-        memcpy(block + aadlen, buf + aadlen, cryptlen);
+-        rc = !ret;
++#endif /* LIBSSH2_AES_GCM */
+     }
+ 
++    /* Copy en/decrypted data back to the caller.
++       The first aadlen should not be touched because they were not
++       encrypted and are unmodified. */
++    if(cryptlen > 0)
++        memcpy(block + aadlen, buf + aadlen, cryptlen);
++
+     /* TODO: the return code should distinguish between decryption errors and
+        invalid MACs */
+-    return rc;
++    return 0;
+ }
+ 
+ #if LIBSSH2_RSA || LIBSSH2_DSA || LIBSSH2_ECDSA || LIBSSH2_ED25519
+@@ -1037,17 +1082,21 @@ int ssh2_cipher_crypt(ssh2_cipher_ctx *ctx, SSH2_CIPHER_T(algo), int encrypt,
+ static int ossl_passphrase_cb(char *buf, int size, int rwflag,
+                               void *passphrase)
+ {
+-    int passphrase_len = (int)strlen(passphrase);
++    size_t len;
+ 
+     (void)rwflag;
+ 
+-    if(passphrase_len > (size - 1))
+-        passphrase_len = size - 1;
++    if(!passphrase || !buf || size <= 0)
++        return 0;
+ 
+-    memcpy(buf, passphrase, passphrase_len);
+-    buf[passphrase_len] = '\0';
++    len = strlen(passphrase);
++    if(len > (size_t)(size - 1))
++        len = (size_t)(size - 1);
+ 
+-    return passphrase_len;
++    memcpy(buf, passphrase, len);
++    buf[len] = '\0';
++
++    return (int)len;
+ }
+ #endif /* LIBSSH2_RSA || LIBSSH2_DSA || LIBSSH2_ECDSA || LIBSSH2_ED25519 */
+ 
+@@ -1074,7 +1123,7 @@ static unsigned char *ossl_rsa_to_pubkey(LIBSSH2_SESSION *session,
+ 
+     RSA_get0_key(rsa, &n, &e, NULL);
+ #endif
+-    if(!e || !n)
++    if(!e || !n || BN_is_zero(e) || BN_is_zero(n))
+         goto fail;
+ 
+     e_bytes = BN_num_bytes(e) + 1;
+@@ -1350,6 +1399,15 @@ int ssh2_rsa_new_priv(ssh2_rsa_ctx **rsa,
+ #endif
+     BIO_free(bp);
+ 
++#ifdef USE_OPENSSL_3
++    if(*rsa && EVP_PKEY_id(*rsa) != EVP_PKEY_RSA) {
++        ssh2_rsa_free(*rsa, session);
++        *rsa = NULL;
++        return ssh2_err(session, LIBSSH2_ERROR_PROTO,
++                        "Private key is not an RSA key");
++    }
++#endif
++
+     if(!*rsa)
+         rc = ossl_key_from_openssh(session, (void **)rsa, "ssh-rsa",
+                                    NULL, NULL, NULL,
+@@ -1381,14 +1439,19 @@ static unsigned char *ossl_dsa_to_pubkey(LIBSSH2_SESSION *session,
+     EVP_PKEY_get_bn_param(dsa, OSSL_PKEY_PARAM_FFC_G, &g);
+     EVP_PKEY_get_bn_param(dsa, OSSL_PKEY_PARAM_PUB_KEY, &pub_key);
+ #else
+-    const BIGNUM *p_bn;
+-    const BIGNUM *q;
+-    const BIGNUM *g;
+-    const BIGNUM *pub_key;
++    const BIGNUM *p_bn = NULL;
++    const BIGNUM *q = NULL;
++    const BIGNUM *g = NULL;
++    const BIGNUM *pub_key = NULL;
+ 
+     DSA_get0_pqg(dsa, &p_bn, &q, &g);
+     DSA_get0_key(dsa, &pub_key, NULL);
+ #endif
++    if(!p_bn || !q || !g || !pub_key ||
++       BN_is_zero(p_bn) || BN_is_zero(q) ||
++       BN_is_zero(g) || BN_is_zero(pub_key))
++        goto fail;
++
+     p_bytes = BN_num_bytes(p_bn) + 1;
+     q_bytes = BN_num_bytes(q) + 1;
+     g_bytes = BN_num_bytes(g) + 1;
+@@ -1591,6 +1654,15 @@ int ssh2_dsa_new_priv(ssh2_dsa_ctx **dsa,
+ #endif
+     BIO_free(bp);
+ 
++#ifdef USE_OPENSSL_3
++    if(*dsa && EVP_PKEY_id(*dsa) != EVP_PKEY_DSA) {
++        ssh2_dsa_free(*dsa, session);
++        *dsa = NULL;
++        return ssh2_err(session, LIBSSH2_ERROR_PROTO,
++                        "Private key is not a DSA key");
++    }
++#endif
++
+     if(!*dsa)
+         rc = ossl_key_from_openssh(session, (void **)dsa, "ssh-dss",
+                                    NULL, NULL, NULL,
+@@ -1765,6 +1837,11 @@ static int ossl_ed25519_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+        the public key */
+     ctx = EVP_PKEY_new_raw_private_key(EVP_PKEY_ED25519, NULL,
+                                        priv_key, SSH2_ED25519_KEY_LEN);
++    if(!ctx) {
++        ssh2_err(session, LIBSSH2_ERROR_PROTO,
++                 "Could not create ED25519 private key");
++        goto clean_exit;
++    }
+ 
+     /* comment */
+     if(ssh2_get_string(decrypted, &buf, &tmp_len)) {
+@@ -1900,6 +1977,11 @@ static int ossl_ed25519_sk_openssh_priv_to_pubkey(
+ 
+     ctx = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL,
+                                       pub_key, SSH2_ED25519_KEY_LEN);
++    if(!ctx) {
++        ssh2_err(session, LIBSSH2_ERROR_PROTO,
++                 "Could not create ED25519 public key");
++        goto clean_exit;
++    }
+ 
+     ssh2_deb((session, LIBSSH2_TRACE_AUTH,
+               "Computing public key from ED25519 private key envelope"));
+@@ -2314,22 +2396,26 @@ int ssh2_dsa_sha1_sign(ssh2_dsa_ctx *dsa, LIBSSH2_SESSION *session,
+     unsigned char *buf = NULL;
+     size_t sig_len = 0;
+     int size = 0;
++    int sign_rc = 0;
+ 
+-    if(EVP_PKEY_get_int_param(dsa, OSSL_PKEY_PARAM_MAX_SIZE, &size) > 0) {
+-        sig_len = size;
+-        buf = SSH2_ALLOC(session, size);
++    if(EVP_PKEY_get_int_param(dsa, OSSL_PKEY_PARAM_MAX_SIZE, &size) > 0 &&
++       size > 0) {
++        sig_len = (size_t)size;
++        buf = SSH2_ALLOC(session, sig_len);
+     }
+ 
+     if(buf && ctx && EVP_PKEY_sign_init(ctx) > 0)
+-        EVP_PKEY_sign(ctx, buf, &sig_len, hash, hash_len);
++        sign_rc = EVP_PKEY_sign(ctx, buf, &sig_len, hash, hash_len);
+ 
+     if(ctx)
+         EVP_PKEY_CTX_free(ctx);
+ 
+     if(buf) {
+-        const unsigned char *in = buf;
+-        d2i_DSA_SIG(&sig, &in, (long)sig_len);
+-        ssh2_zero_free(session, buf, size);
++        if(sign_rc == 1) {
++            const unsigned char *in = buf;
++            d2i_DSA_SIG(&sig, &in, (long)sig_len);
++        }
++        ssh2_zero_free(session, buf, (size_t)size);
+     }
+ #else
+     (void)hash_len;
+@@ -2383,12 +2469,18 @@ int ssh2_ecdsa_sign(ssh2_ecdsa_ctx *ec_ctx, LIBSSH2_SESSION *session,
+ #ifdef USE_OPENSSL_3
+     EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(ec_ctx, NULL);
+     const unsigned char *p = NULL;
++    int max_size;
+     rc = -1;
+ 
+     if(!ctx)
+         return ssh2_err(session, LIBSSH2_ERROR_ALLOC, "out of memory");
+ 
+-    out_buffer_len = EVP_PKEY_get_size(ec_ctx);
++    max_size = EVP_PKEY_get_size(ec_ctx);
++    if(max_size <= 0) {
++        rc = -1;
++        goto clean_exit;
++    }
++    out_buffer_len = (size_t)max_size;
+     temp_buffer = SSH2_ALLOC(session, out_buffer_len);
+     if(!temp_buffer)
+         goto clean_exit;
+@@ -2411,6 +2503,10 @@ int ssh2_ecdsa_sign(ssh2_ecdsa_ctx *ec_ctx, LIBSSH2_SESSION *session,
+     sig = d2i_ECDSA_SIG(NULL, &p, (long)out_buffer_len);
+     ssh2_zero_free(session, temp_buffer, out_buffer_len);
+     temp_buffer = NULL;
++    if(!sig) {
++        rc = -1;
++        goto clean_exit;
++    }
+ #else
+     sig = ECDSA_do_sign(hash, (int)hash_len, ec_ctx);
+     if(!sig)
+@@ -2665,12 +2761,16 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+         return -1;
+ 
+     fromdata_ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
+-    if(!fromdata_ctx)
++    if(!fromdata_ctx) {
++        rc = -1;
+         goto fail;
++    }
+ 
+     group_name = SSH2_CALLOC(session, strlen(n) + 1);
+-    if(!group_name)
++    if(!group_name) {
++        rc = -1;
+         goto fail;
++    }
+ 
+     memcpy(group_name, n, strlen(n) + 1);
+     ssh2_swap_bytes(exponent, exponent_len);
+@@ -2683,13 +2783,16 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+                                         exponent_len);
+     params[3] = OSSL_PARAM_construct_end();
+ 
+-    if(EVP_PKEY_fromdata_init(fromdata_ctx) <= 0)
++    if(EVP_PKEY_fromdata_init(fromdata_ctx) <= 0) {
++        rc = -1;
+         goto fail;
++    }
+ 
+     rc = EVP_PKEY_fromdata(fromdata_ctx, &ctx, EVP_PKEY_KEYPAIR, params);
+-    rc = rc != 1;
++    rc = (rc != 1) ? -1 : 0;
+ 
+     ssh2_zero_free(session, group_name, strlen(n) + 1);
++    group_name = NULL;
+ #else
+     rc = ssh2_ecdsa_curve_name_with_octal_new(&ctx, session,
+                                               pointbuf, pointbuf_len, curve);
+@@ -2707,7 +2810,7 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+     }
+ 
+     BN_bin2bn(exponent, (int)exponent_len, bn_exponent);
+-    rc = (EC_KEY_set_private_key(ctx, bn_exponent) != 1);
++    rc = (EC_KEY_set_private_key(ctx, bn_exponent) != 1) ? -1 : 0;
+     BN_free(bn_exponent);
+ #endif
+ 
+@@ -2716,6 +2819,10 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+         EVP_PKEY *pk = ctx;
+ #else
+         EVP_PKEY *pk = EVP_PKEY_new();
++        if(!pk) {
++            rc = -1;
++            goto fail;
++        }
+         EVP_PKEY_set1_EC_KEY(pk, ctx);
+ #endif
+ 
+@@ -2728,6 +2835,9 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+ #endif
+     }
+ 
++    if(rc)
++        goto fail;
++
+ #ifdef USE_OPENSSL_3
+     if(fromdata_ctx)
+         EVP_PKEY_CTX_free(fromdata_ctx);
+@@ -2742,6 +2852,8 @@ static int ossl_ecdsa_openssh_priv_to_pubkey(LIBSSH2_SESSION *session,
+ 
+ fail:
+ #ifdef USE_OPENSSL_3
++    if(group_name)
++        ssh2_zero_free(session, group_name, strlen(n) + 1);
+     if(fromdata_ctx)
+         EVP_PKEY_CTX_free(fromdata_ctx);
+ #endif
+@@ -2771,6 +2883,13 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+ 
+     ssh2_deb((session, LIBSSH2_TRACE_AUTH, "Extracting ECDSA-SK public key"));
+ 
++    if(method)
++        *method = NULL;
++    if(pubkeydata)
++        *pubkeydata = NULL;
++    if(pubkeydata_len)
++        *pubkeydata_len = 0;
++
+     if(ssh2_get_string(decrypted, &curvebuf, &curvebuf_len) || !curvebuf_len) {
+         return ssh2_err(session, LIBSSH2_ERROR_PROTO, "ECDSA no curve");
+     }
+@@ -2817,6 +2936,10 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+         EVP_PKEY *pk = ctx;
+ #else
+         EVP_PKEY *pk = EVP_PKEY_new();
++        if(!pk) {
++            rc = -1;
++            goto fail;
++        }
+         EVP_PKEY_set1_EC_KEY(pk, ctx);
+ #endif
+ 
+@@ -2827,9 +2950,11 @@ static int ossl_ecdsa_sk_openssh_priv_to_pubkey(
+         if(pk)
+             EVP_PKEY_free(pk);
+ #endif
++        if(rc)
++            goto fail;
+     }
+ 
+-    if(rc == 0 && pubkeydata) {
++    if(rc == 0 && pubkeydata && *pubkeydata) {
+         key_len = *pubkeydata_len + app_len + 4;
+         key = p = SSH2_ALLOC(session, key_len);
+         if(!key) {
+@@ -2873,6 +2998,15 @@ fail:
+     if(key)
+         SSH2_FREE(session, key);
+ 
++    if(pubkeydata && *pubkeydata)
++        SSH2_SAFEFREE(session, *pubkeydata);
++
++    if(pubkeydata_len)
++        *pubkeydata_len = 0;
++
++    if(method && *method)
++        SSH2_SAFEFREE(session, *method);
++
+     if(application && *application) {
+         SSH2_FREE(session, SSH2_UNCONST(*application));
+         *application = NULL;
+@@ -2913,6 +3047,15 @@ int ssh2_ecdsa_new_priv(ssh2_ecdsa_ctx **ec_ctx,
+ #endif
+     BIO_free(bp);
+ 
++#ifdef USE_OPENSSL_3
++    if(*ec_ctx && EVP_PKEY_id(*ec_ctx) != EVP_PKEY_EC) {
++        ssh2_ecdsa_free(*ec_ctx, session);
++        *ec_ctx = NULL;
++        return ssh2_err(session, LIBSSH2_ERROR_PROTO,
++                        "Private key is not an ECDSA key");
++    }
++#endif
++
+     if(!*ec_ctx)
+         rc = ossl_key_from_openssh(session, (void **)ec_ctx, "ssh-ecdsa",
+                                    NULL, NULL, NULL,
+@@ -2930,9 +3073,10 @@ int ssh2_ecdsa_create_key(ssh2_ec_key **ec_ctx, LIBSSH2_SESSION *session,
+                           size_t *out_public_key_octal_len,
+                           ssh2_curve_type curve)
+ {
+-    int ret = 1;
++    int ret = 0;
+     size_t octal_len = 0;
+     unsigned char octal_value[EC_MAX_POINT_LEN];
++    unsigned char *public_key_octal = NULL;
+     ssh2_ec_key *private_key = NULL;
+ 
+ #ifdef USE_OPENSSL_3
+@@ -2943,24 +3087,15 @@ int ssh2_ecdsa_create_key(ssh2_ec_key **ec_ctx, LIBSSH2_SESSION *session,
+         ret = EVP_PKEY_keygen(ctx, &private_key);
+     }
+ 
+-    if(ret <= 0)
++    if(ret <= 0 || !private_key)
+         goto clean_exit;
+ 
+-    if(ec_ctx)
+-        *ec_ctx = private_key;
+-
+     ret = EVP_PKEY_get_octet_string_param(private_key, OSSL_PKEY_PARAM_PUB_KEY,
+                                           NULL, 0, &octal_len);
+     if(ret <= 0)
+         goto clean_exit;
+ 
+-    if(octal_len > EC_MAX_POINT_LEN) {
+-        ret = -1;
+-        goto clean_exit;
+-    }
+-
+-    *out_public_key_octal = SSH2_ALLOC(session, octal_len);
+-    if(!*out_public_key_octal) {
++    if(octal_len == 0 || octal_len > EC_MAX_POINT_LEN) {
+         ret = -1;
+         goto clean_exit;
+     }
+@@ -2970,10 +3105,29 @@ int ssh2_ecdsa_create_key(ssh2_ec_key **ec_ctx, LIBSSH2_SESSION *session,
+     if(ret <= 0)
+         goto clean_exit;
+ 
+-    memcpy(*out_public_key_octal, octal_value, octal_len);
++    if(out_public_key_octal) {
++        public_key_octal = SSH2_ALLOC(session, octal_len);
++        if(!public_key_octal) {
++            ret = -1;
++            goto clean_exit;
++        }
++        memcpy(public_key_octal, octal_value, octal_len);
++    }
++
++    if(ec_ctx) {
++        *ec_ctx = private_key;
++        private_key = NULL;
++    }
++
++    if(out_public_key_octal) {
++        *out_public_key_octal = public_key_octal;
++        public_key_octal = NULL;
++    }
+ 
+     if(out_public_key_octal_len)
+         *out_public_key_octal_len = octal_len;
++
++    ret = 1;
+ #else
+     const EC_POINT *public_key = NULL;
+     const EC_GROUP *group = NULL;
+@@ -2984,16 +3138,21 @@ int ssh2_ecdsa_create_key(ssh2_ec_key **ec_ctx, LIBSSH2_SESSION *session,
+         return -1;
+ 
+     private_key = EC_KEY_new_by_curve_name(curve);
++    if(!private_key)
++        goto clean_exit;
++
+     group = EC_KEY_get0_group(private_key);
+ 
+-    EC_KEY_generate_key(private_key);
++    if(EC_KEY_generate_key(private_key) != 1)
++        goto clean_exit;
++
+     public_key = EC_KEY_get0_public_key(private_key);
+ 
+     /* get length */
+     octal_len = EC_POINT_point2oct(group, public_key,
+                                    POINT_CONVERSION_UNCOMPRESSED,
+                                    NULL, 0, bn_ctx);
+-    if(octal_len > EC_MAX_POINT_LEN) {
++    if(octal_len == 0 || octal_len > EC_MAX_POINT_LEN) {
+         ret = -1;
+         goto clean_exit;
+     }
+@@ -3005,24 +3164,39 @@ int ssh2_ecdsa_create_key(ssh2_ec_key **ec_ctx, LIBSSH2_SESSION *session,
+         goto clean_exit;
+     }
+ 
+-    if(ec_ctx)
+-        *ec_ctx = private_key;
+-
+     if(out_public_key_octal) {
+-        *out_public_key_octal = SSH2_ALLOC(session, octal_len);
+-        if(!*out_public_key_octal) {
++        public_key_octal = SSH2_ALLOC(session, octal_len);
++        if(!public_key_octal) {
+             ret = -1;
+             goto clean_exit;
+         }
+ 
+-        memcpy(*out_public_key_octal, octal_value, octal_len);
++        memcpy(public_key_octal, octal_value, octal_len);
++    }
++
++    if(ec_ctx) {
++        *ec_ctx = private_key;
++        private_key = NULL;
++    }
++
++    if(out_public_key_octal) {
++        *out_public_key_octal = public_key_octal;
++        public_key_octal = NULL;
+     }
+ 
+     if(out_public_key_octal_len)
+         *out_public_key_octal_len = octal_len;
++
++    ret = 1;
+ #endif /* USE_OPENSSL_3 */
+ 
+ clean_exit:
++    if(public_key_octal)
++        SSH2_FREE(session, public_key_octal);
++
++    if(private_key)
++        ssh2_ecdsa_free(private_key, session);
++
+ #ifdef USE_OPENSSL_3
+     if(ctx)
+         EVP_PKEY_CTX_free(ctx);
+@@ -3445,7 +3619,9 @@ static int ossl_key_from_openssh(LIBSSH2_SESSION *session,
+                                              (ssh2_dsa_ctx **)key_ctx);
+ #endif
+ #if LIBSSH2_ECDSA
+-    if(SSH2_IS_LITERAL(buf, buf_len, "sk-ecdsa-sha2-nistp256@openssh.com"))
++    if(SSH2_IS_LITERAL(buf, buf_len, "sk-ecdsa-sha2-nistp256@openssh.com") &&
++       (!want_method || !strcmp("sk-ecdsa-sha2-nistp256@openssh.com",
++                                want_method)))
+         rc = ossl_ecdsa_sk_openssh_priv_to_pubkey(session, decrypted,
+                                                   method,
+                                                   pubkeydata, pubkeydata_len,
+-- 
+2.53.0
+
+
+From 9e861bbbc43cbc6cb13d39231b1276b8099f85dc Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 09/13] agent: zero sockaddr_un, prevent fd double-close, and
+ harden sign checks
+
+Fix Unix agent socket lifecycle and signing input validation bugs:
+- Reject empty socket paths, zero-initialize struct sockaddr_un before
+  connect(), use a local fd until connect() succeeds, clear agent->ops when
+  all backends fail, and unconditionally reset agent->fd to
+  LIBSSH2_INVALID_SOCKET in agent_disconnect_unix().
+- Check agent->identity and agent->ops before allocating transctx->request
+  in agent_sign(), clear agent->identity in agent_free_identities(), and
+  harden libssh2_agent_sign() against NULL pointers, 32-bit method_len + 1
+  wraparound, zero-length NULL memcpy(), and stale userauth_pblc_method.
+---
+ src/agent.c | 83 +++++++++++++++++++++++++++++++----------------------
+ 1 file changed, 49 insertions(+), 34 deletions(-)
+
+diff --git a/src/agent.c b/src/agent.c
+index 1fb9156..826372e 100644
+--- a/src/agent.c
++++ b/src/agent.c
+@@ -574,37 +574,38 @@ static int agent_connect_unix(LIBSSH2_AGENT *agent)
+     const char *path;
+     struct sockaddr_un s_un;
+     size_t plen;
++    libssh2_socket_t fd;
+ 
+     path = agent->identity_agent_path;
+-    if(!path) {
++    if(!path)
+         path = getenv(OPENSSH_AUTH_SOCK);
+-        if(!path)
+-            return ssh2_err(agent->session, LIBSSH2_ERROR_BAD_USE,
+-                            "no auth sock variable");
+-    }
+-
+-    agent->fd = socket(AF_UNIX, SOCK_STREAM, 0);
+-    if(agent->fd < 0)
+-        return ssh2_err(agent->session, LIBSSH2_ERROR_BAD_SOCKET,
+-                        "failed creating socket");
++    if(!path || !*path)
++        return ssh2_err(agent->session, LIBSSH2_ERROR_BAD_USE,
++                        "no auth sock variable");
+ 
+     plen = strlen(path);
+-    if(plen >= sizeof(s_un.sun_path)) {
+-        close(agent->fd);
++    if(plen >= sizeof(s_un.sun_path))
+         return ssh2_err(agent->session, LIBSSH2_ERROR_AGENT_PROTOCOL,
+                         "SSH_AUTH_SOCK path too long");
+-    }
+ 
++    fd = socket(AF_UNIX, SOCK_STREAM, 0);
++    if(fd == LIBSSH2_INVALID_SOCKET)
++        return ssh2_err(agent->session, LIBSSH2_ERROR_BAD_SOCKET,
++                        "failed creating socket");
++
++    memset(&s_un, 0, sizeof(s_un));
+     s_un.sun_family = AF_UNIX;
+     memcpy(s_un.sun_path, path, plen);
+     s_un.sun_path[plen] = '\0';
+ 
+-    if(connect(agent->fd, (struct sockaddr *)&s_un, sizeof(s_un)) != 0) {
+-        close(agent->fd);
++    if(connect(fd, (struct sockaddr *)&s_un, sizeof(s_un)) != 0) {
++        close(fd);
+         return ssh2_err(agent->session, LIBSSH2_ERROR_AGENT_PROTOCOL,
+                         "failed connecting with agent");
+     }
+ 
++    agent->fd = fd;
++
+     return LIBSSH2_ERROR_NONE;
+ }
+ 
+@@ -719,12 +720,12 @@ static int agent_transact_unix(LIBSSH2_AGENT *agent,
+ 
+ static int agent_disconnect_unix(LIBSSH2_AGENT *agent)
+ {
+-    if(close(agent->fd) == -1)
++    int rc = close(agent->fd);
++    agent->fd = LIBSSH2_INVALID_SOCKET;
++    if(rc == -1)
+         return ssh2_err(agent->session, LIBSSH2_ERROR_SOCKET_DISCONNECT,
+                         "failed closing the agent socket");
+ 
+-    agent->fd = LIBSSH2_INVALID_SOCKET;
+-
+     return LIBSSH2_ERROR_NONE;
+ }
+ 
+@@ -765,6 +766,13 @@ static int agent_sign(LIBSSH2_SESSION *session,
+     char *method_name = NULL;
+     uint32_t sign_flags = 0;
+ 
++    if(!identity)
++        return ssh2_err(session, LIBSSH2_ERROR_BAD_USE, "No agent identity");
++
++    /* if no agent has been connected, bail out */
++    if(!agent->ops)
++        return ssh2_err(session, LIBSSH2_ERROR_BAD_USE, "agent not connected");
++
+     len = 1 + 4 + 4 + 4;  /* fixed parts */
+     if(identity->external.blob_len > UINT32_MAX - len ||
+        data_len > UINT32_MAX - len - identity->external.blob_len)
+@@ -800,13 +808,9 @@ static int agent_sign(LIBSSH2_SESSION *session,
+     }
+ 
+     /* Make sure to be re-called as a result of EAGAIN. */
+-    if(*transctx->request != SSH2_AGENTC_SIGN_REQUEST)
++    if(!transctx->request || *transctx->request != SSH2_AGENTC_SIGN_REQUEST)
+         return ssh2_err(session, LIBSSH2_ERROR_BAD_USE, "illegal request");
+ 
+-    /* if no agent has been connected, bail out */
+-    if(!agent->ops)
+-        return ssh2_err(session, LIBSSH2_ERROR_BAD_USE, "agent not connected");
+-
+     rc = agent->ops->transact(agent, transctx);
+     if(rc)
+         goto error;
+@@ -1074,6 +1078,7 @@ static void agent_free_identities(LIBSSH2_AGENT *agent)
+         SSH2_FREE(agent->session, node);
+     }
+     ssh2_list_init(&agent->head);
++    agent->identity = NULL;
+ }
+ 
+ #define AGENT_PUBLICKEY_MAGIC 0x3bdefed2
+@@ -1136,6 +1141,7 @@ int libssh2_agent_connect(LIBSSH2_AGENT *agent)
+         if(!rc)
+             return LIBSSH2_ERROR_NONE;
+     }
++    agent->ops = NULL;
+     return rc;
+ }
+ 
+@@ -1241,28 +1247,37 @@ int libssh2_agent_sign(LIBSSH2_AGENT *agent,
+     int rc;
+     uint32_t key_kind_len;
+ 
+-    if(!agent)
++    if(!agent || !identity || !sig || !s_len ||
++       (!method && method_len > 0) || (!data && d_len > 0))
+         return LIBSSH2_ERROR_BAD_USE;
+ 
+-    if(agent->session->userauth_pblc_state == ssh2_NB_state_idle) {
+-        memset(&agent->transctx, 0, sizeof(agent->transctx));
+-        agent->identity = identity->node;
+-    }
+-
+-    if(identity->blob_len < sizeof(uint32_t))
++    if(!identity->blob || identity->blob_len < sizeof(uint32_t))
+         return LIBSSH2_ERROR_BUFFER_TOO_SMALL;
+ 
+     key_kind_len = ssh2_ntohu32(identity->blob);
+ 
+-    if(identity->blob_len < sizeof(uint32_t) + key_kind_len)
++    if(key_kind_len > identity->blob_len - sizeof(uint32_t))
+         return LIBSSH2_ERROR_BUFFER_TOO_SMALL;
+ 
+-    agent->session->userauth_pblc_method = SSH2_ALLOC(agent->session,
+-                                                      method_len + 1);
++    if(method_len == 0 || method_len > 256)
++        return ssh2_err(agent->session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
++                        "Invalid identity method length");
++
++    if(agent->session->userauth_pblc_state == ssh2_NB_state_idle) {
++        memset(&agent->transctx, 0, sizeof(agent->transctx));
++        agent->identity = identity->node;
++    }
++    else if(!agent->identity)
++        agent->identity = identity->node;
++
++    SSH2_SAFEFREE(agent->session, agent->session->userauth_pblc_method);
++    agent->session->userauth_pblc_method =
++        SSH2_ALLOC(agent->session, (size_t)method_len + 1);
+     if(!agent->session->userauth_pblc_method)
+         return LIBSSH2_ERROR_ALLOC;
+ 
+-    memcpy(agent->session->userauth_pblc_method, method, method_len);
++    if(method_len)
++        memcpy(agent->session->userauth_pblc_method, method, method_len);
+     agent->session->userauth_pblc_method[method_len] = '\0';
+ 
+     if(method_len != strlen(agent->session->userauth_pblc_method)) {
+-- 
+2.53.0
+
+
+From 515d4066bd9aff7f4d8b6bd1295825b14ab74104 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 10/13] userauth: harden bounds checks, overflow guards, and
+ error-path cleanup
+
+Fix multiple memory-safety and state-cleanup defects in userauth.c:
+- Reject negative or oversized newpw_len in userauth_password() before
+  storing/sending and reset userauth_pswd_state to idle on send failure
+  after freeing userauth_pswd_data.
+- Enforce non-zero and <= MAX_INPUT_LEN method length in
+  userauth_read_pubkey() and unconditionally in ssh2_userauth_publickey().
+- Free session->userauth_pblc_method on early validation failures in
+  ssh2_userauth_publickey(), free userauth_pblc_packet and
+  userauth_pblc_method and reset userauth_pblc_state to idle on !buf and
+  !sig errors in ssh2_NB_state_sent1, and defensively free any stale
+  userauth_pblc_method at idle entry in userauth_publickey().
+- Guard sig_r_len and sig_s_len in libssh2_sign_sk() against overflow before
+  computing allocation sizes while freeing callback-allocated buffers.
+---
+ src/userauth.c | 135 +++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 96 insertions(+), 39 deletions(-)
+
+diff --git a/src/userauth.c b/src/userauth.c
+index 1709566..44f6def 100644
+--- a/src/userauth.c
++++ b/src/userauth.c
+@@ -454,13 +454,16 @@ password_response:
+ 
+                         session->userauth_pswd_data_len = 0;
+                         if(username_len > MAX_INPUT_LEN ||
+-                           password_len > MAX_INPUT_LEN) {
++                           password_len > MAX_INPUT_LEN ||
++                           session->userauth_pswd_newpw_len < 0 ||
++                           session->userauth_pswd_newpw_len > MAX_INPUT_LEN) {
+                             session->userauth_pswd_state = ssh2_NB_state_idle;
+                             SSH2_SAFEFREE(session,
+                                           session->userauth_pswd_newpw);
+                             return ssh2_err(session,
+                                             LIBSSH2_ERROR_OUT_OF_BOUNDARY,
+-                                            "Username or password too large");
++                                            "Username or password length "
++                                            "out of bounds");
+                         }
+ 
+                         /* basic data_len + newpw_len(4) */
+@@ -486,7 +489,9 @@ password_response:
+                         ssh2_store_str(&s, "password", sizeof("password") - 1);
+                         *s++ = 0x01;
+                         ssh2_store_str(&s, password, password_len);
+-                        ssh2_store_u32(&s, session->userauth_pswd_newpw_len);
++                        ssh2_store_u32(&s,
++                                       (uint32_t)
++                                       session->userauth_pswd_newpw_len);
+                         /* send session->userauth_pswd_newpw separately */
+ 
+                         session->userauth_pswd_state = ssh2_NB_state_sent2;
+@@ -498,6 +503,7 @@ password_response:
+                                             session->userauth_pswd_data_len,
+                                             (const unsigned char *)
+                                             session->userauth_pswd_newpw,
++                                            (size_t)
+                                             session->userauth_pswd_newpw_len);
+                         if(rc == LIBSSH2_ERROR_EAGAIN)
+                             return ssh2_err(session, LIBSSH2_ERROR_EAGAIN,
+@@ -507,10 +513,12 @@ password_response:
+                         SSH2_SAFEFREE(session, session->userauth_pswd_data);
+                         SSH2_SAFEFREE(session, session->userauth_pswd_newpw);
+ 
+-                        if(rc)
++                        if(rc) {
++                            session->userauth_pswd_state = ssh2_NB_state_idle;
+                             return ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
+                                             "Unable to send userauth "
+                                             "password-change request");
++                        }
+ 
+                         /*
+                          * Ugliest use of goto ever.  Blame it on the
+@@ -649,9 +657,21 @@ static int userauth_read_pubkey(LIBSSH2_SESSION *session, char **method,
+                         "Invalid public key data");
+     }
+ 
++    method_len = (size_t)(sp1 - pubkey);
++    if(!method_len) {
++        SSH2_FREE(session, pubkey);
++        return ssh2_err(session, LIBSSH2_ERROR_FILE,
++                        "Invalid public key data, empty method");
++    }
++    if(method_len > MAX_INPUT_LEN) {
++        SSH2_FREE(session, pubkey);
++        return ssh2_err(session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
++                        "Public key method too long");
++    }
++
+     sp1++;
+ 
+-    sp_len = sp1 > pubkey ? (sp1 - pubkey) : 0;
++    sp_len = (size_t)(sp1 - pubkey);
+     sp2 = memchr(sp1, ' ', pubkey_len - sp_len);
+     if(!sp2)
+         /* Assume that the id string is missing, but that it is okay */
+@@ -674,7 +694,6 @@ static int userauth_read_pubkey(LIBSSH2_SESSION *session, char **method,
+        to be freed soon anyway, we avoid the extra free/alloc and call
+        it a wash */
+     *method = pubkey;
+-    method_len = sp1 - pubkey - 1;
+     (*method)[method_len] = '\0';
+ 
+     if(method_len != strlen(*method)) {
+@@ -792,7 +811,7 @@ int libssh2_sign_sk(LIBSSH2_SESSION *session,
+     LIBSSH2_PRIVKEY_SK *sk_info;
+     LIBSSH2_SK_SIG_INFO sig_info = { 0 };
+ 
+-    if(!session || !abstract || !*abstract)
++    if(!session || !sig || !sig_len || !abstract || !*abstract)
+         return LIBSSH2_ERROR_BAD_USE;
+ 
+     sk_info = (LIBSSH2_PRIVKEY_SK *)(*abstract);
+@@ -813,39 +832,57 @@ int libssh2_sign_sk(LIBSSH2_SESSION *session,
+         unsigned char *p = NULL;
+ 
+         if(sig_info.sig_s_len > 0 && sig_info.sig_s) {
+-            /* sig length, sig_r, sig_s, flags, counter, plus 4 bytes for each
+-               component's length, and up to 1 extra byte for each component */
+-            *sig_len = 4 + 5 + sig_info.sig_r_len + 5 + sig_info.sig_s_len + 5;
+-            *sig = SSH2_ALLOC(session, *sig_len);
+-
+-            if(*sig) {
+-                unsigned char *x = *sig;
+-                p = *sig;
+-
+-                ssh2_store_u32(&p, 0);
+-
+-                if(ssh2_store_bignum_bytes(&p, sig_info.sig_r,
+-                                           sig_info.sig_r_len) &&
+-                   ssh2_store_bignum_bytes(&p, sig_info.sig_s,
+-                                           sig_info.sig_s_len)) {
+-                    *sig_len = p - *sig;
+-
+-                    ssh2_store_u32(&x, (uint32_t)(*sig_len - 4));
++            if(sig_info.sig_r_len > UINT32_MAX - 19 ||
++               sig_info.sig_s_len > UINT32_MAX - 19 - sig_info.sig_r_len) {
++                rc = ssh2_err(session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
++                              "ecdsa-sk signature too large");
++                *sig = NULL;
++                *sig_len = 0;
++            }
++            else {
++                /* sig length, sig_r, sig_s, flags, counter, plus 4 bytes for
++                   each component's length, and up to 1 extra byte for each
++                   component */
++                *sig_len = 4 + 5 + sig_info.sig_r_len +
++                           5 + sig_info.sig_s_len + 5;
++                *sig = SSH2_ALLOC(session, *sig_len);
++
++                if(*sig) {
++                    unsigned char *x = *sig;
++                    p = *sig;
++
++                    ssh2_store_u32(&p, 0);
++
++                    if(ssh2_store_bignum_bytes(&p, sig_info.sig_r,
++                                               sig_info.sig_r_len) &&
++                       ssh2_store_bignum_bytes(&p, sig_info.sig_s,
++                                               sig_info.sig_s_len)) {
++                        *sig_len = p - *sig;
++
++                        ssh2_store_u32(&x, (uint32_t)(*sig_len - 4));
++                    }
++                    else {
++                        ssh2_deb((session, LIBSSH2_ERROR_STORE_OVERFLOW,
++                                  "Write operation exceeded buffer size."));
++                        rc = LIBSSH2_ERROR_STORE_OVERFLOW;
++                        SSH2_SAFEFREE(session, *sig);
++                        *sig_len = 0;
++                        p = NULL;
++                    }
+                 }
+                 else {
+-                    ssh2_deb((session, LIBSSH2_ERROR_STORE_OVERFLOW,
+-                              "Write operation exceeded buffer size."));
+-                    rc = LIBSSH2_ERROR_STORE_OVERFLOW;
+-                    SSH2_SAFEFREE(session, *sig);
++                    ssh2_deb((session, LIBSSH2_ERROR_ALLOC,
++                              "Unable to allocate ecdsa-sk signature."));
++                    rc = LIBSSH2_ERROR_ALLOC;
+                     *sig_len = 0;
+-                    p = NULL;
+                 }
+             }
+-            else {
+-                ssh2_deb((session, LIBSSH2_ERROR_ALLOC,
+-                          "Unable to allocate ecdsa-sk signature."));
+-                rc = LIBSSH2_ERROR_ALLOC;
+-            }
++        }
++        else if(sig_info.sig_r_len > UINT32_MAX - 9) {
++            rc = ssh2_err(session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
++                          "ed25519-sk signature too large");
++            *sig = NULL;
++            *sig_len = 0;
+         }
+         else {
+             /* sig, flags, counter, plus 4 bytes for sig length. */
+@@ -860,6 +897,7 @@ int libssh2_sign_sk(LIBSSH2_SESSION *session,
+                 ssh2_deb((session, LIBSSH2_ERROR_ALLOC,
+                           "Unable to allocate ed25519-sk signature."));
+                 rc = LIBSSH2_ERROR_ALLOC;
++                *sig_len = 0;
+             }
+         }
+ 
+@@ -1387,9 +1425,11 @@ retry_auth:
+          * The call to ssh2_ntohu32() later relies on pubkeydata having at
+          * least 4 valid bytes containing the length of the method name.
+          */
+-        if(pubkeydata_len < 4)
++        if(!pubkeydata || pubkeydata_len < 4) {
++            SSH2_SAFEFREE(session, session->userauth_pblc_method);
+             return ssh2_err(session, LIBSSH2_ERROR_PUBLICKEY_UNVERIFIED,
+                             "Invalid public key, too short");
++        }
+ 
+         /*
+          * Cap caller-supplied input lengths early, before any allocation
+@@ -1397,9 +1437,11 @@ retry_auth:
+          * method-length parse below.
+          */
+         if(username_len > MAX_INPUT_LEN ||
+-           pubkeydata_len > MAX_INPUT_LEN)
++           pubkeydata_len > MAX_INPUT_LEN) {
++            SSH2_SAFEFREE(session, session->userauth_pblc_method);
+             return ssh2_err(session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
+                             "Username or public key length too large");
++        }
+ 
+         /* Zero the whole thing out */
+         memset(&session->userauth_pblc_packet_requirev_state, 0,
+@@ -1457,6 +1499,12 @@ retry_auth:
+         else
+             method_len = 0;
+ 
++        if(method_len == 0 || method_len > MAX_INPUT_LEN) {
++            SSH2_SAFEFREE(session, session->userauth_pblc_method);
++            return ssh2_err(session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
++                            "Invalid public key method length");
++        }
++
+         /* 45 = packet_type(1) + username_len(4) + servicename_len(4) +
+            service_name(14)"ssh-connection" + authmethod_len(4) +
+            authmethod(9)"publickey" + sig_included(1)'\0' + algmethod_len(4) +
+@@ -1572,10 +1620,14 @@ retry_auth:
+ 
+         s = buf = SSH2_ALLOC(session, 4 + session->session_id_len +
+                                       session->userauth_pblc_packet_len);
+-        if(!buf)
++        if(!buf) {
++            SSH2_SAFEFREE(session, session->userauth_pblc_packet);
++            SSH2_SAFEFREE(session, session->userauth_pblc_method);
++            session->userauth_pblc_state = ssh2_NB_state_idle;
+             return ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                             "Unable to allocate memory for "
+                             "userauth-publickey signed data");
++        }
+ 
+         ssh2_store_str(&s, session->session_id, session->session_id_len);
+ 
+@@ -1603,9 +1655,13 @@ retry_auth:
+                             "Callback returned error");
+         }
+ 
+-        if(!sig)
++        if(!sig) {
++            SSH2_SAFEFREE(session, session->userauth_pblc_packet);
++            SSH2_SAFEFREE(session, session->userauth_pblc_method);
++            session->userauth_pblc_state = ssh2_NB_state_idle;
+             return ssh2_err(session, LIBSSH2_ERROR_PUBLICKEY_UNVERIFIED,
+                             "Callback did not return signature");
++        }
+ 
+         /*
+          * If this function was restarted, pubkeydata_len might still be 0
+@@ -1739,6 +1795,7 @@ static int userauth_publickey(LIBSSH2_SESSION *session,
+     privkey_info.passphrase = passphrase;
+ 
+     if(session->userauth_pblc_state == ssh2_NB_state_idle) {
++        SSH2_SAFEFREE(session, session->userauth_pblc_method);
+         if(pubkeyfile || (pubkeyblob && pubkeyblob_len))
+             rc = userauth_read_pubkey(session, &session->userauth_pblc_method,
+                                       &pubkeydata, &pubkeydata_len,
+-- 
+2.53.0
+
+
+From 5b6d35b0ee265cf0a95db02f3bc74ffe249092c0 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:12 -0800
+Subject: [PATCH 11/13] sftp: fix teardown leaks, header length reset, NULL
+ attrs check, and flexible array UB
+
+Fix memory-safety and undefined-behavior issues in the SFTP layer:
+- Reset sftp->packet_header_len to 0 in sftp_packet_read() before returning
+  on invalid packet sizes (< 5) or allocation failure.
+- Add idempotent sftp_free_handles() and sftp_cleanup_resources() helpers
+  and invoke them from sftp_shutdown(), sftp_dtor(), and
+  ssh2_sftp_init_cleanup() to free all state packets (including
+  posix_rename_packet), queued packets, zombie requests, and remaining open
+  handles and pipeline chunks. Clear handle->u.dir.names_packet with
+  SSH2_SAFEFREE when names_left reaches zero and clear *channel_abstract in
+  sftp_dtor().
+- Validate attrs != NULL in libssh2_sftp_stat_ex().
+- Use a C99 flexible array member (packet[]) in struct sftp_pipeline_chunk
+  when __STDC_VERSION__ >= 199901L instead of a 1-byte trailing array.
+---
+ src/sftp.c | 214 +++++++++++++++++++++++++++++++----------------------
+ src/sftp.h |   4 +
+ 2 files changed, 131 insertions(+), 87 deletions(-)
+
+diff --git a/src/sftp.c b/src/sftp.c
+index 74d8611..b07de52 100644
+--- a/src/sftp.c
++++ b/src/sftp.c
+@@ -332,17 +332,21 @@ static int sftp_packet_read(LIBSSH2_SFTP *sftp)
+                 }
+             }
+ 
+-            if(sftp->partial_len < 5)
++            if(sftp->partial_len < 5) {
++                sftp->packet_header_len = 0;
+                 return ssh2_err(session, LIBSSH2_ERROR_OUT_OF_BOUNDARY,
+                                 "Invalid SFTP packet size");
++            }
+ 
+             ssh2_deb((session, LIBSSH2_TRACE_SFTP,
+                       "Data begin - Packet Length: %lu",
+                       (unsigned long)sftp->partial_len));
+             packet = SSH2_ALLOC(session, sftp->partial_len);
+-            if(!packet)
++            if(!packet) {
++                sftp->packet_header_len = 0;
+                 return ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                                 "Unable to allocate SFTP packet");
++            }
+             sftp->packet_header_len = 0;
+             sftp->partial_packet = packet;
+             /* copy over packet type(1) and request id(4) */
+@@ -725,6 +729,119 @@ static ssize_t sftp_bin2attr(LIBSSH2_SFTP_ATTRIBUTES *attrs,
+     return buf.dataptr - buf.data;
+ }
+ 
++/*
++ * Flush all remaining incoming SFTP packets and zombies.
++ */
++static void sftp_packet_flush_session(LIBSSH2_SESSION *session,
++                                      LIBSSH2_SFTP *sftp)
++{
++    struct sftp_packet *packet = ssh2_list_first(&sftp->packets);
++    struct sftp_zombie_requests *zombie =
++        ssh2_list_first(&sftp->zombie_requests);
++
++    while(packet) {
++        struct sftp_packet *next;
++
++        /* check next struct in the list */
++        next = ssh2_list_next(&packet->node);
++        ssh2_list_remove(&packet->node);
++        SSH2_FREE(session, packet->data);
++        SSH2_FREE(session, packet);
++
++        packet = next;
++    }
++
++    while(zombie) {
++        /* figure out the next node */
++        struct sftp_zombie_requests *next = ssh2_list_next(&zombie->node);
++        /* unlink the current one */
++        ssh2_list_remove(&zombie->node);
++        /* free the memory */
++        SSH2_FREE(session, zombie);
++        zombie = next;
++    }
++}
++
++/*
++ * Unlink and free all remaining SFTP handles and their resources.
++ */
++static void sftp_free_handles(LIBSSH2_SESSION *session, LIBSSH2_SFTP *sftp)
++{
++    LIBSSH2_SFTP_HANDLE *handle = ssh2_list_first(&sftp->sftp_handles);
++
++    while(handle) {
++        LIBSSH2_SFTP_HANDLE *next = ssh2_list_next(&handle->node);
++        struct sftp_pipeline_chunk *chunk;
++
++        ssh2_list_remove(&handle->node);
++
++        if(handle->close_packet)
++            SSH2_SAFEFREE(session, handle->close_packet);
++
++        if(handle->handle_type == LIBSSH2_SFTP_HANDLE_DIR) {
++            if(handle->u.dir.names_left && handle->u.dir.names_packet)
++                SSH2_SAFEFREE(session, handle->u.dir.names_packet);
++        }
++        else if(handle->handle_type == LIBSSH2_SFTP_HANDLE_FILE) {
++            if(handle->u.file.data)
++                SSH2_SAFEFREE(session, handle->u.file.data);
++        }
++
++        chunk = ssh2_list_first(&handle->packet_list);
++        while(chunk) {
++            struct sftp_pipeline_chunk *next_chunk =
++                ssh2_list_next(&chunk->node);
++
++            ssh2_list_remove(&chunk->node);
++            SSH2_FREE(session, chunk);
++            chunk = next_chunk;
++        }
++
++        SSH2_FREE(session, handle);
++        handle = next;
++    }
++}
++
++/*
++ * Free all state packets, queued packets, zombie requests, and open handles
++ * owned by an SFTP session. Safe to invoke repeatedly.
++ */
++static void sftp_cleanup_resources(LIBSSH2_SESSION *session,
++                                   LIBSSH2_SFTP *sftp)
++{
++    if(sftp->partial_packet)
++        SSH2_SAFEFREE(session, sftp->partial_packet);
++    if(sftp->open_packet)
++        SSH2_SAFEFREE(session, sftp->open_packet);
++    if(sftp->readdir_packet)
++        SSH2_SAFEFREE(session, sftp->readdir_packet);
++    if(sftp->fstat_packet)
++        SSH2_SAFEFREE(session, sftp->fstat_packet);
++    if(sftp->unlink_packet)
++        SSH2_SAFEFREE(session, sftp->unlink_packet);
++    if(sftp->rename_packet)
++        SSH2_SAFEFREE(session, sftp->rename_packet);
++    if(sftp->posix_rename_packet)
++        SSH2_SAFEFREE(session, sftp->posix_rename_packet);
++    if(sftp->fstatvfs_packet)
++        SSH2_SAFEFREE(session, sftp->fstatvfs_packet);
++    if(sftp->statvfs_packet)
++        SSH2_SAFEFREE(session, sftp->statvfs_packet);
++    if(sftp->mkdir_packet)
++        SSH2_SAFEFREE(session, sftp->mkdir_packet);
++    if(sftp->rmdir_packet)
++        SSH2_SAFEFREE(session, sftp->rmdir_packet);
++    if(sftp->stat_packet)
++        SSH2_SAFEFREE(session, sftp->stat_packet);
++    if(sftp->symlink_packet)
++        SSH2_SAFEFREE(session, sftp->symlink_packet);
++    if(sftp->fsync_packet)
++        SSH2_SAFEFREE(session, sftp->fsync_packet);
++
++    sftp_packet_flush_session(session, sftp);
++    sftp_free_handles(session, sftp);
++}
++
+ /* **********
+  * SFTP API *
+  ********** */
+@@ -741,15 +858,12 @@ LIBSSH2_CHANNEL_CLOSE_FUNC(sftp_dtor)
+     (void)session_abstract;
+     (void)channel;
+ 
+-    /* Free the partial packet storage for sftp_packet_read */
+-    if(sftp->partial_packet)
+-        SSH2_FREE(session, sftp->partial_packet);
+-
+-    /* Free the packet storage for ssh2_sftp_packet_readdir() */
+-    if(sftp->readdir_packet)
+-        SSH2_FREE(session, sftp->readdir_packet);
++    if(!sftp)
++        return;
+ 
++    sftp_cleanup_resources(session, sftp);
+     SSH2_FREE(session, sftp);
++    *channel_abstract = NULL;
+ }
+ 
+ /*
+@@ -1024,44 +1138,6 @@ LIBSSH2_SFTP *libssh2_sftp_init(LIBSSH2_SESSION *session)
+     return ptr;
+ }
+ 
+-/*
+- * Flush all remaining incoming SFTP packets and zombies.
+- */
+-static void sftp_packet_flush_session(LIBSSH2_SESSION *session,
+-                                      LIBSSH2_SFTP *sftp)
+-{
+-    struct sftp_packet *packet = ssh2_list_first(&sftp->packets);
+-    struct sftp_zombie_requests *zombie =
+-        ssh2_list_first(&sftp->zombie_requests);
+-
+-    while(packet) {
+-        struct sftp_packet *next;
+-
+-        /* check next struct in the list */
+-        next = ssh2_list_next(&packet->node);
+-        ssh2_list_remove(&packet->node);
+-        SSH2_FREE(session, packet->data);
+-        SSH2_FREE(session, packet);
+-
+-        packet = next;
+-    }
+-
+-    while(zombie) {
+-        /* figure out the next node */
+-        struct sftp_zombie_requests *next = ssh2_list_next(&zombie->node);
+-        /* unlink the current one */
+-        ssh2_list_remove(&zombie->node);
+-        /* free the memory */
+-        SSH2_FREE(session, zombie);
+-        zombie = next;
+-    }
+-}
+-
+-static void sftp_packet_flush(LIBSSH2_SFTP *sftp)
+-{
+-    sftp_packet_flush_session(sftp->channel->session, sftp);
+-}
+-
+ void ssh2_sftp_init_cleanup(LIBSSH2_SESSION *session)
+ {
+     LIBSSH2_SFTP *sftp = session->sftpInit_sftp;
+@@ -1069,11 +1145,7 @@ void ssh2_sftp_init_cleanup(LIBSSH2_SESSION *session)
+     if(!sftp)
+         return;
+ 
+-    sftp_packet_flush_session(session, sftp);
+-    if(sftp->partial_packet)
+-        SSH2_FREE(session, sftp->partial_packet);
+-    if(sftp->readdir_packet)
+-        SSH2_FREE(session, sftp->readdir_packet);
++    sftp_cleanup_resources(session, sftp);
+     SSH2_SAFEFREE(session, session->sftpInit_sftp);
+ }
+ 
+@@ -1084,40 +1156,8 @@ static int sftp_shutdown(LIBSSH2_SFTP *sftp)
+ {
+     int rc;
+     LIBSSH2_SESSION *session = sftp->channel->session;
+-    /*
+-     * Make sure all memory used in the state variables are free
+-     */
+-    if(sftp->partial_packet)
+-        SSH2_SAFEFREE(session, sftp->partial_packet);
+-    if(sftp->open_packet)
+-        SSH2_SAFEFREE(session, sftp->open_packet);
+-    if(sftp->readdir_packet)
+-        SSH2_SAFEFREE(session, sftp->readdir_packet);
+-    if(sftp->fstat_packet)
+-        SSH2_SAFEFREE(session, sftp->fstat_packet);
+-    if(sftp->unlink_packet)
+-        SSH2_SAFEFREE(session, sftp->unlink_packet);
+-    if(sftp->rename_packet)
+-        SSH2_SAFEFREE(session, sftp->rename_packet);
+-    if(sftp->fstatvfs_packet)
+-        SSH2_SAFEFREE(session, sftp->fstatvfs_packet);
+-    if(sftp->statvfs_packet)
+-        SSH2_SAFEFREE(session, sftp->statvfs_packet);
+-    if(sftp->mkdir_packet)
+-        SSH2_SAFEFREE(session, sftp->mkdir_packet);
+-    if(sftp->rmdir_packet)
+-        SSH2_SAFEFREE(session, sftp->rmdir_packet);
+-    if(sftp->stat_packet)
+-        SSH2_SAFEFREE(session, sftp->stat_packet);
+-    if(sftp->symlink_packet)
+-        SSH2_SAFEFREE(session, sftp->symlink_packet);
+-    if(sftp->fsync_packet)
+-        SSH2_SAFEFREE(session, sftp->fsync_packet);
+-
+-    sftp_packet_flush(sftp);
+ 
+-    /* TODO: We should consider walking over the sftp_handles list and kill
+-     * any remaining sftp handles ... */
++    sftp_cleanup_resources(session, sftp);
+ 
+     rc = ssh2_channel_free(sftp->channel);
+ 
+@@ -1910,7 +1950,7 @@ static ssize_t sftp_readdir(LIBSSH2_SFTP_HANDLE *handle, char *buffer,
+             handle->u.dir.names_packet_len = names_packet_len;
+ 
+             if((--handle->u.dir.names_left) == 0)
+-                SSH2_FREE(session, handle->u.dir.names_packet);
++                SSH2_SAFEFREE(session, handle->u.dir.names_packet);
+ 
+ end:
+             /* Parse failure with names_left still > 0 would otherwise stick
+@@ -3695,7 +3735,7 @@ int libssh2_sftp_stat_ex(LIBSSH2_SFTP *sftp,
+                          int stat_type, LIBSSH2_SFTP_ATTRIBUTES *attrs)
+ {
+     int rc;
+-    if(!sftp)
++    if(!sftp || !attrs)
+         return LIBSSH2_ERROR_BAD_USE;
+     BLOCK_ADJUST(rc, sftp->channel->session,
+                  sftp_stat(sftp, path, path_len, stat_type, attrs));
+diff --git a/src/sftp.h b/src/sftp.h
+index e9f06b7..f1ea840 100644
+--- a/src/sftp.h
++++ b/src/sftp.h
+@@ -53,7 +53,11 @@ struct sftp_pipeline_chunk {
+     size_t sent;
+     ssize_t lefttosend; /* if 0, the entire packet has been sent off */
+     uint32_t request_id;
++#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
++    unsigned char packet[]; /* data */
++#else
+     unsigned char packet[1]; /* data */
++#endif
+ };
+ 
+ struct sftp_zombie_requests {
+-- 
+2.53.0
+
+
+From b85c999925c6faa6559d51cbeb9d3a3fd7fc6297 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:23 -0800
+Subject: [PATCH 12/13] channel: fix write EAGAIN over-read, EOF stack
+ lifetime, teardown callback, and length wraps
+
+Fix several memory-safety and state-machine bugs in channel handling:
+- In ssh2_channel_write(), reset write_state to idle when
+  ssh2_transport_send() returns EAGAIN without having committed
+  channel->write_packet to session->packet.outbuf, reject smaller buffers
+  when write_state is created without an in-flight write_packet, and avoid
+  re-passing buf as data2 when resuming an in-flight partial send.
+- In channel_send_eof(), use channel->eof_packet instead of a stack-local
+  array so session->packet.odata never holds a dangling stack pointer
+  across EAGAIN retries.
+- In ssh2_channel_free(), mark channel->local.close and invoke
+  channel->close_cb even when the socket is already disconnected so
+  subsystem destructors (such as sftp_dtor) run instead of leaking.
+- Prevent 32-bit unsigned wrap in ssh2_channel_open(), channel_setenv(),
+  and channel_request_pty(); free channel->sendsignal_packet in
+  ssh2_channel_free() and use SSH2_SAFEFREE in channel_signal().
+---
+ src/channel.c      | 60 ++++++++++++++++++++++++++++++++++++----------
+ src/libssh2_priv.h |  1 +
+ 2 files changed, 48 insertions(+), 13 deletions(-)
+
+diff --git a/src/channel.c b/src/channel.c
+index 91a475a..ad3712e 100644
+--- a/src/channel.c
++++ b/src/channel.c
+@@ -129,7 +129,14 @@ LIBSSH2_CHANNEL *ssh2_channel_open(LIBSSH2_SESSION *session,
+         session->open_data = NULL;
+         /* 17 = packet_type(1) + channel_type_len(4) + sender_channel(4) +
+            window_size(4) + packet_size(4) */
+-        session->open_packet_len = channel_type_len + 17;
++        if((size_t)channel_type_len > (size_t)(MAX_SSH_PACKET_LEN - 17) ||
++           message_len >
++               (size_t)(MAX_SSH_PACKET_LEN - 17) - (size_t)channel_type_len) {
++            ssh2_err(session, LIBSSH2_ERROR_INVAL,
++                     "Channel open packet too large");
++            return NULL;
++        }
++        session->open_packet_len = (size_t)channel_type_len + 17;
+         session->open_local_channel = ssh2_channel_nextid(session);
+ 
+         /* Zero the whole thing out */
+@@ -205,7 +212,8 @@ LIBSSH2_CHANNEL *ssh2_channel_open(LIBSSH2_SESSION *session,
+         rc = ssh2_packet_requirev(session, reply_codes,
+                                   &session->open_data,
+                                   &session->open_data_len, 1,
+-                                  session->open_packet + 5 + channel_type_len,
++                                  session->open_packet + 5 +
++                                  session->open_channel->channel_type_len,
+                                   4,
+                                   &session->open_packet_requirev_state);
+         if(rc == LIBSSH2_ERROR_EAGAIN) {
+@@ -830,7 +838,14 @@ static int channel_setenv(LIBSSH2_CHANNEL *channel,
+     if(channel->setenv_state == ssh2_NB_state_idle) {
+         /* 21 = packet_type(1) + channel_id(4) + request_len(4) +
+            request(3)"env" + want_reply(1) + varname_len(4) + value_len(4) */
+-        channel->setenv_packet_len = varname_len + value_len + 21;
++        if((size_t)varname_len > (size_t)(MAX_SSH_PACKET_LEN - 21) ||
++           (size_t)value_len >
++               (size_t)(MAX_SSH_PACKET_LEN - 21) - (size_t)varname_len)
++            return ssh2_err(session, LIBSSH2_ERROR_INVAL,
++                            "Environment variable too large");
++
++        channel->setenv_packet_len =
++            (size_t)varname_len + (size_t)value_len + 21;
+ 
+         /* Zero the whole thing out */
+         memset(&channel->setenv_packet_requirev_state, 0,
+@@ -948,11 +963,12 @@ static int channel_request_pty(LIBSSH2_CHANNEL *channel,
+         /* 41 = packet_type(1) + channel(4) + pty_req_len(4) + "pty_req"(7) +
+            want_reply(1) + term_len(4) + width(4) + height(4) + width_px(4) +
+            height_px(4) + modes_len(4) */
+-        if(term_len + modes_len > 256)
++        if(term_len > 256 || modes_len > 256 - term_len)
+             return ssh2_err(session, LIBSSH2_ERROR_INVAL,
+                             "term + mode lengths too large");
+ 
+-        channel->reqPTY_packet_len = term_len + modes_len + 41;
++        channel->reqPTY_packet_len =
++            (size_t)term_len + (size_t)modes_len + 41;
+ 
+         /* Zero the whole thing out */
+         memset(&channel->reqPTY_packet_requirev_state, 0,
+@@ -2265,11 +2281,23 @@ ssize_t ssh2_channel_write(LIBSSH2_CHANNEL *channel, int stream_id,
+     }
+ 
+     if(channel->write_state == ssh2_NB_state_created) {
++        int in_flight = (session->packet.odata == channel->write_packet &&
++                         session->packet.olen == channel->write_packet_len);
++        if(!in_flight && buflen < channel->write_bufwrite) {
++            channel->write_state = ssh2_NB_state_idle;
++            return ssh2_err(session, LIBSSH2_ERROR_BAD_USE,
++                            "Channel write buffer smaller than pending write");
++        }
+         rc = ssh2_transport_send(session, channel->write_packet,
+                                  channel->write_packet_len,
+-                                 buf, channel->write_bufwrite);
+-        if(rc == LIBSSH2_ERROR_EAGAIN)
++                                 in_flight ? NULL : buf,
++                                 in_flight ? 0 : channel->write_bufwrite);
++        if(rc == LIBSSH2_ERROR_EAGAIN) {
++            if(session->packet.odata != channel->write_packet ||
++               session->packet.olen != channel->write_packet_len)
++                channel->write_state = ssh2_NB_state_idle;
+             return ssh2_err(session, rc, "Unable to send channel data");
++        }
+         else if(rc) {
+             channel->write_state = ssh2_NB_state_idle;
+             return ssh2_err(session, rc, "Unable to send channel data");
+@@ -2319,14 +2347,13 @@ ssize_t libssh2_channel_write_ex(LIBSSH2_CHANNEL *channel, int stream_id,
+ static int channel_send_eof(LIBSSH2_CHANNEL *channel)
+ {
+     LIBSSH2_SESSION *session = channel->session;
+-    unsigned char packet[5]; /* packet_type(1) + channelno(4) */
+     int rc;
+ 
+     ssh2_deb((session, LIBSSH2_TRACE_CONN, "Sending EOF on channel %u/%u",
+               channel->local.id, channel->remote.id));
+-    packet[0] = SSH_MSG_CHANNEL_EOF;
+-    ssh2_htonu32(packet + 1, channel->remote.id);
+-    rc = ssh2_transport_send(session, packet, 5, NULL, 0);
++    channel->eof_packet[0] = SSH_MSG_CHANNEL_EOF;
++    ssh2_htonu32(channel->eof_packet + 1, channel->remote.id);
++    rc = ssh2_transport_send(session, channel->eof_packet, 5, NULL, 0);
+     if(rc == LIBSSH2_ERROR_EAGAIN) {
+         ssh2_err(session, rc, "Would block sending EOF");
+         return rc;
+@@ -2626,6 +2653,11 @@ int ssh2_channel_free(LIBSSH2_CHANNEL *channel)
+         /* ignore all other errors as they otherwise risk blocking the channel
+            free from happening */
+     }
++    else if(!channel->local.close) {
++        channel->local.close = 1;
++        if(channel->close_cb)
++            SSH2_CHANNEL_CLOSE(session, channel);
++    }
+ 
+     channel->free_state = ssh2_NB_state_idle;
+ 
+@@ -2662,6 +2694,8 @@ int ssh2_channel_free(LIBSSH2_CHANNEL *channel)
+         SSH2_FREE(session, channel->reqX11_packet);
+     if(channel->process_packet)
+         SSH2_FREE(session, channel->process_packet);
++    if(channel->sendsignal_packet)
++        SSH2_FREE(session, channel->sendsignal_packet);
+ 
+     /* Free some entries in session-structure, if channel found */
+     if(session->open_channel == channel) {
+@@ -2842,11 +2876,11 @@ static int channel_signal(LIBSSH2_CHANNEL *channel,
+             return rc;
+         }
+         else if(rc) {
+-            SSH2_FREE(session, channel->sendsignal_packet);
++            SSH2_SAFEFREE(session, channel->sendsignal_packet);
+             channel->sendsignal_state = ssh2_NB_state_idle;
+             return ssh2_err(session, rc, "Unable to send signal packet");
+         }
+-        SSH2_FREE(session, channel->sendsignal_packet);
++        SSH2_SAFEFREE(session, channel->sendsignal_packet);
+         retcode = LIBSSH2_ERROR_NONE;
+     }
+ 
+diff --git a/src/libssh2_priv.h b/src/libssh2_priv.h
+index 2f76032..a665ba4 100644
+--- a/src/libssh2_priv.h
++++ b/src/libssh2_priv.h
+@@ -536,6 +536,7 @@ struct _LIBSSH2_CHANNEL {
+     /* State variables used in libssh2_channel_close() */
+     ssh2_NB_states close_state;
+     unsigned char close_packet[5];
++    unsigned char eof_packet[5];
+ 
+     /* State variables used in channel_wait_eof() */
+     ssh2_NB_states wait_eof_state;
+-- 
+2.53.0
+
+
+From ea5be9a4d0c5c15a819e86188b215238eb301ab8 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:54:35 -0800
+Subject: [PATCH 13/13] transport+packet+session: fix payload leaks, block
+ alignment, rekey aliasing, and timeout overflow
+
+Fix memory-safety, lifetime, and validation bugs across transport, packet,
+and session layers:
+- In ssh2_transport_read(), free p->payload and reset p->total_num = 0 on
+  full-packet decryption/padding errors and defensive out-of-boundary exits.
+- In ssh2_transport_send(), compute blocksize after ssh2_kex_exchange()
+  completes and guard unsigned subtractions (packet_length - 2 * bsize and
+  bsize - crypt->blocksize) in the encryption loop.
+- Parse and validate p->packet_length before ETM/non-ETM branching, enforce
+  runtime ciphertext block-alignment checks in ssh2_transport_read(),
+  transport_fullpacket(), and transport_decrypt() (replacing assert()), and
+  cap full-packet total_num at PACKETBUFSIZE.
+- In ssh2_packet_add(), use session->packAdd_chan_fail_packet instead of a
+  stack buffer for SSH_MSG_CHANNEL_FAILURE, clear session->packet.payload
+  before rekeying, invoke session->kex->cleanup() before zeroing
+  startup_key_state, and propagate non-EAGAIN errors from
+  ssh2_kex_exchange().
+- Free unlinked channels and shost on error paths in
+  packet_queue_listener(), packet_x11_open(), packet_authagent_open(), and
+  session_free(), clearing state pointers upon linking.
+- Clamp positive read timeouts to INT64_MAX / 1000000 in
+  libssh2_session_set_read_timeout() to prevent signed int64 overflow.
+---
+ src/libssh2_priv.h |  1 +
+ src/packet.c       | 62 ++++++++++++++++++++++++++++++++------
+ src/session.c      | 31 +++++++++++++++++--
+ src/transport.c    | 75 ++++++++++++++++++++++++++--------------------
+ 4 files changed, 124 insertions(+), 45 deletions(-)
+
+diff --git a/src/libssh2_priv.h b/src/libssh2_priv.h
+index a665ba4..87e1bf2 100644
+--- a/src/libssh2_priv.h
++++ b/src/libssh2_priv.h
+@@ -941,6 +941,7 @@ struct _LIBSSH2_SESSION {
+     struct packet_queue_listener_state packAdd_Qlstn_state;
+     struct packet_x11_open_state packAdd_x11open_state;
+     struct packet_authagent_state packAdd_authagent_state;
++    unsigned char packAdd_chan_fail_packet[5];
+ 
+     /* State variables used in transport_fullpacket() */
+     ssh2_NB_states fullpacket_state;
+diff --git a/src/packet.c b/src/packet.c
+index b71e39d..6b9893b 100644
+--- a/src/packet.c
++++ b/src/packet.c
+@@ -158,7 +158,7 @@ static SSH2_INLINE int packet_queue_listener(
+                         ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                                  "Unable to allocate a channel for "
+                                  "new connection");
+-                        SSH2_FREE(session, channel);
++                        SSH2_SAFEFREE(session, listen_state->channel);
+                         failure_code = SSH_OPEN_RESOURCE_SHORTAGE;
+                         listen_state->state = ssh2_NB_state_sent;
+                         break;
+@@ -206,6 +206,12 @@ static SSH2_INLINE int packet_queue_listener(
+                     if(rc == LIBSSH2_ERROR_EAGAIN)
+                         return rc;
+                     else if(rc) {
++                        if(listen_state->channel) {
++                            if(listen_state->channel->channel_type)
++                                SSH2_FREE(session,
++                                          listen_state->channel->channel_type);
++                            SSH2_SAFEFREE(session, listen_state->channel);
++                        }
+                         listen_state->state = ssh2_NB_state_idle;
+                         return ssh2_err(session, rc,
+                                         "Unable to send channel "
+@@ -217,6 +223,7 @@ static SSH2_INLINE int packet_queue_listener(
+                         ssh2_list_add(&listn->queue,
+                                       &listen_state->channel->node);
+                         listn->queue_size++;
++                        listen_state->channel = NULL;
+                     }
+ 
+                     listen_state->state = ssh2_NB_state_idle;
+@@ -227,6 +234,11 @@ static SSH2_INLINE int packet_queue_listener(
+             listn = ssh2_list_next(&listn->node);
+         }
+ 
++        if(listen_state->channel) {
++            if(listen_state->channel->channel_type)
++                SSH2_FREE(session, listen_state->channel->channel_type);
++            SSH2_SAFEFREE(session, listen_state->channel);
++        }
+         listen_state->state = ssh2_NB_state_sent;
+     }
+ 
+@@ -356,7 +368,7 @@ static SSH2_INLINE int packet_x11_open(
+             if(!channel->channel_type) {
+                 ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                          "allocate a channel for new connection");
+-                SSH2_FREE(session, channel);
++                SSH2_SAFEFREE(session, x11open_state->channel);
+                 failure_code = SSH_OPEN_RESOURCE_SHORTAGE;
+                 goto x11_exit;
+             }
+@@ -399,6 +411,12 @@ static SSH2_INLINE int packet_x11_open(
+             if(rc == LIBSSH2_ERROR_EAGAIN)
+                 return rc;
+             else if(rc) {
++                if(x11open_state->channel) {
++                    if(x11open_state->channel->channel_type)
++                        SSH2_FREE(session,
++                                  x11open_state->channel->channel_type);
++                    SSH2_SAFEFREE(session, x11open_state->channel);
++                }
+                 SSH2_SAFEFREE(session, x11open_state->shost);
+                 x11open_state->state = ssh2_NB_state_idle;
+                 return ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
+@@ -407,6 +425,7 @@ static SSH2_INLINE int packet_x11_open(
+ 
+             /* Link the channel into the session */
+             ssh2_list_add(&session->channels, &channel->node);
++            x11open_state->channel = NULL;
+ 
+             /*
+              * Pass control to the callback, they may turn right around and
+@@ -424,7 +443,13 @@ static SSH2_INLINE int packet_x11_open(
+         failure_code = SSH_OPEN_RESOURCE_SHORTAGE;
+     /* fall-through */
+ x11_exit:
+-    SSH2_SAFEFREE(session, x11open_state->shost);
++    if(x11open_state->channel) {
++        if(x11open_state->channel->channel_type)
++            SSH2_FREE(session, x11open_state->channel->channel_type);
++        SSH2_SAFEFREE(session, x11open_state->channel);
++    }
++    if(x11open_state->shost)
++        SSH2_SAFEFREE(session, x11open_state->shost);
+ 
+     p = x11open_state->packet;
+     *(p++) = SSH_MSG_CHANNEL_OPEN_FAILURE;
+@@ -516,7 +541,7 @@ static SSH2_INLINE int packet_authagent_open(
+             if(!channel->channel_type) {
+                 ssh2_err(session, LIBSSH2_ERROR_ALLOC,
+                          "allocate a channel for new connection");
+-                SSH2_FREE(session, channel);
++                SSH2_SAFEFREE(session, authagent_state->channel);
+                 failure_code = SSH_OPEN_RESOURCE_SHORTAGE;
+                 goto authagent_exit;
+             }
+@@ -560,6 +585,12 @@ static SSH2_INLINE int packet_authagent_open(
+             if(rc == LIBSSH2_ERROR_EAGAIN)
+                 return rc;
+             else if(rc) {
++                if(authagent_state->channel) {
++                    if(authagent_state->channel->channel_type)
++                        SSH2_FREE(session,
++                                  authagent_state->channel->channel_type);
++                    SSH2_SAFEFREE(session, authagent_state->channel);
++                }
+                 authagent_state->state = ssh2_NB_state_idle;
+                 return ssh2_err(session, LIBSSH2_ERROR_SOCKET_SEND,
+                                 "Unable to send channel open confirmation");
+@@ -567,6 +598,7 @@ static SSH2_INLINE int packet_authagent_open(
+ 
+             /* Link the channel into the session */
+             ssh2_list_add(&session->channels, &channel->node);
++            authagent_state->channel = NULL;
+ 
+             /* mess with stuff so we do not keep reading the same packet
+                over and over */
+@@ -587,6 +619,11 @@ static SSH2_INLINE int packet_authagent_open(
+ 
+     /* fall-through */
+ authagent_exit:
++    if(authagent_state->channel) {
++        if(authagent_state->channel->channel_type)
++            SSH2_FREE(session, authagent_state->channel->channel_type);
++        SSH2_SAFEFREE(session, authagent_state->channel);
++    }
+     p = authagent_state->packet;
+     *(p++) = SSH_MSG_CHANNEL_OPEN_FAILURE;
+     ssh2_store_u32(&p, authagent_state->sender_channel);
+@@ -1186,12 +1223,15 @@ ssh2_packet_add_jump_point1:
+                 }
+ 
+                 if(want_reply) {
+-                    unsigned char packet[5];
++                    session->packAdd_chan_fail_packet[0] =
++                        SSH_MSG_CHANNEL_FAILURE;
++                    memcpy(&session->packAdd_chan_fail_packet[1],
++                           data + 1, 4);
+ ssh2_packet_add_jump_point4:
+                     session->packAdd_state = ssh2_NB_state_jump4;
+-                    packet[0] = SSH_MSG_CHANNEL_FAILURE;
+-                    memcpy(&packet[1], data + 1, 4);
+-                    rc = ssh2_transport_send(session, packet, 5, NULL, 0);
++                    rc = ssh2_transport_send(
++                        session, session->packAdd_chan_fail_packet, 5,
++                        NULL, 0);
+                     if(rc == LIBSSH2_ERROR_EAGAIN)
+                         return rc;
+                 }
+@@ -1369,9 +1409,13 @@ ssh2_packet_add_jump_authagent:
+          */
+         session->readPack_state = ssh2_NB_state_idle;
+         session->packet.total_num = 0;
++        session->packet.payload = NULL;
+         session->packAdd_state = ssh2_NB_state_idle;
+         session->fullpacket_state = ssh2_NB_state_idle;
+ 
++        if(session->kex && session->kex->cleanup)
++            session->kex->cleanup(session,
++                                  &session->startup_key_state.key_state_low);
+         memset(&session->startup_key_state, 0,
+                sizeof(session->startup_key_state));
+ 
+@@ -1385,7 +1429,7 @@ ssh2_packet_add_jump_authagent:
+     }
+ 
+     session->packAdd_state = ssh2_NB_state_idle;
+-    return 0;
++    return rc;
+ }
+ 
+ /*
+diff --git a/src/session.c b/src/session.c
+index c50a3f7..aeda8cf 100644
+--- a/src/session.c
++++ b/src/session.c
+@@ -1016,6 +1016,27 @@ static int session_free(LIBSSH2_SESSION *session)
+         SSH2_FREE(session, session->scpSend_command);
+     ssh2_sftp_init_cleanup(session);
+ 
++    if(session->packAdd_Qlstn_state.channel) {
++        if(session->packAdd_Qlstn_state.channel->channel_type)
++            SSH2_FREE(session,
++                      session->packAdd_Qlstn_state.channel->channel_type);
++        SSH2_SAFEFREE(session, session->packAdd_Qlstn_state.channel);
++    }
++    if(session->packAdd_x11open_state.channel) {
++        if(session->packAdd_x11open_state.channel->channel_type)
++            SSH2_FREE(session,
++                      session->packAdd_x11open_state.channel->channel_type);
++        SSH2_SAFEFREE(session, session->packAdd_x11open_state.channel);
++    }
++    if(session->packAdd_x11open_state.shost)
++        SSH2_SAFEFREE(session, session->packAdd_x11open_state.shost);
++    if(session->packAdd_authagent_state.channel) {
++        if(session->packAdd_authagent_state.channel->channel_type)
++            SSH2_FREE(session,
++                      session->packAdd_authagent_state.channel->channel_type);
++        SSH2_SAFEFREE(session, session->packAdd_authagent_state.channel);
++    }
++
+     /* Free payload buffer */
+     if(session->packet.payload)
+         SSH2_SAFEFREE(session, session->packet.payload);
+@@ -1389,13 +1410,17 @@ long libssh2_session_get_timeout(LIBSSH2_SESSION *session)
+  */
+ void libssh2_session_set_read_timeout(LIBSSH2_SESSION *session, long timeout_s)
+ {
++    libssh2_int64_t timeout = timeout_s;
++
+     if(!session)
+         return;
+ 
+-    if(timeout_s <= 0)
+-        timeout_s = SSH2_DEFAULT_READ_TIMEOUT;
++    if(timeout <= 0)
++        timeout = SSH2_DEFAULT_READ_TIMEOUT;
++    else if(timeout > INT64_MAX / 1000000)
++        timeout = INT64_MAX / 1000000;
+ 
+-    session->packet_read_timeout = ssh2_sec_to_timediff(timeout_s);
++    session->packet_read_timeout = ssh2_sec_to_timediff(timeout);
+ }
+ 
+ /*
+diff --git a/src/transport.c b/src/transport.c
+index a7c96af..61f7e58 100644
+--- a/src/transport.c
++++ b/src/transport.c
+@@ -141,8 +141,13 @@ static int transport_decrypt(LIBSSH2_SESSION *session, unsigned char *source,
+     /* if we get called with a len that is not an even number of blocksizes
+        we risk losing those extra bytes. AAD is an exception, since those first
+        few bytes are not encrypted so it throws off the rest of the count. */
+-    if(!CRYPT_FLAG_R(session, SSH2_CRYPT_FLAG_PKTLEN_AAD))
+-        assert((len % blocksize) == 0);
++    if(!CRYPT_FLAG_R(session, SSH2_CRYPT_FLAG_PKTLEN_AAD) &&
++       (len % blocksize) != 0) {
++        if(p->payload)
++            SSH2_SAFEFREE(session, p->payload);
++        p->total_num = 0;
++        return LIBSSH2_ERROR_DECRYPT;
++    }
+ 
+     while(len > 0) {
+         /* normally decrypt up to blocksize bytes at a time */
+@@ -166,7 +171,9 @@ static int transport_decrypt(LIBSSH2_SESSION *session, unsigned char *source,
+         if(session->remote.crypt->crypt(session, 0, source, decryptlen,
+                                         &session->remote.crypt_abstract,
+                                         lowerfirstlast)) {
+-            SSH2_SAFEFREE(session, p->payload);
++            if(p->payload)
++                SSH2_SAFEFREE(session, p->payload);
++            p->total_num = 0;
+             return LIBSSH2_ERROR_DECRYPT;
+         }
+ 
+@@ -247,8 +254,10 @@ static int transport_fullpacket(LIBSSH2_SESSION *session,
+                 unsigned char *decrypt_buffer;
+                 int blocksize = session->remote.crypt->blocksize;
+ 
+-                if(p->total_num < mac_len + 4 + (size_t)blocksize) {
++                if(p->total_num < mac_len + 4 + (size_t)blocksize ||
++                   ((p->total_num - mac_len - 4) % (size_t)blocksize) != 0) {
+                     SSH2_SAFEFREE(session, p->payload);
++                    p->total_num = 0;
+                     return LIBSSH2_ERROR_DECRYPT;
+                 }
+                 decrypt_size = (ssize_t)(p->total_num - mac_len - 4);
+@@ -612,20 +621,18 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+ 
+                 /* advance the read pointer */
+                 p->readidx += blocksize;
+-
+-                /* we now have the initial blocksize bytes decrypted,
+-                 * and we can extract packet and padding length from it
+-                 */
+-                p->packet_length = ssh2_ntohu32(block);
+             }
+ 
++            /* we now have the initial packet length field and can extract
++             * and validate it before using it below */
++            p->packet_length = ssh2_ntohu32(block);
++            if(p->packet_length < 1)
++                return LIBSSH2_ERROR_DECRYPT;
++            else if(p->packet_length > LIBSSH2_PACKET_MAXPAYLOAD)
++                return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
++
+             if(!encrypted ||
+                !CRYPT_FLAG_R(session, SSH2_CRYPT_FLAG_REQUIRES_FULL_PACKET)) {
+-                if(p->packet_length < 1)
+-                    return LIBSSH2_ERROR_DECRYPT;
+-                else if(p->packet_length > LIBSSH2_PACKET_MAXPAYLOAD)
+-                    return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+-
+                 if(etm) {
+                     /* do not know what padding is until we decrypt the full
+                        packet */
+@@ -633,16 +640,14 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+ 
+                     /* we collect entire undecrypted packet including the
+                        packet length field that we run MAC over */
+-                    p->packet_length = ssh2_ntohu32(block);
+-
+-                    if(p->packet_length < 1)
+-                        return LIBSSH2_ERROR_DECRYPT;
+-                    else if(p->packet_length > LIBSSH2_PACKET_MAXPAYLOAD)
+-                        return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+-
+                     total_num = 4 + p->packet_length + remote_mac->mac_len;
+                 }
+                 else {
++                    if(encrypted &&
++                       !CRYPT_FLAG_R(session, SSH2_CRYPT_FLAG_PKTLEN_AAD) &&
++                       ((p->packet_length + 4) % (uint32_t)blocksize) != 0)
++                        return LIBSSH2_ERROR_DECRYPT;
++
+                     /* padding_length has not been authenticated yet, but it
+                        is not actually used (except for the sanity check
+                        immediately following) until after the entire packet is
+@@ -667,12 +672,6 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                  */
+                 total_num = 4;
+ 
+-                p->packet_length = ssh2_ntohu32(block);
+-                if(p->packet_length < 1)
+-                    return LIBSSH2_ERROR_DECRYPT;
+-                else if(p->packet_length > LIBSSH2_PACKET_MAXPAYLOAD)
+-                    return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+-
+                 /* total_num may include size field, however due to existing
+                  * logic it needs to be removed after the entire packet is read
+                  */
+@@ -693,7 +692,10 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+              * or less (including length, padding length, payload,
+              * padding, and MAC.)."
+              */
+-            if(total_num > LIBSSH2_PACKET_MAXPAYLOAD || total_num == 0)
++            if(total_num > LIBSSH2_PACKET_MAXPAYLOAD || total_num == 0 ||
++               (encrypted &&
++                CRYPT_FLAG_R(session, SSH2_CRYPT_FLAG_REQUIRES_FULL_PACKET) &&
++                total_num > PACKETBUFSIZE))
+                 return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+ 
+             /* Get a packet handle put data into. We get one to
+@@ -718,6 +720,7 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                     else {
+                         if(p->payload)
+                             SSH2_SAFEFREE(session, p->payload);
++                        p->total_num = 0;
+                         return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+                     }
+                 }
+@@ -822,6 +825,7 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                                                numdecrypt,
+                                                &session->remote.crypt_abstract,
+                                                0)) {
++                    SSH2_SAFEFREE(session, p->payload);
+                     p->total_num = 0; /* no packet buffer available */
+                     return LIBSSH2_ERROR_DECRYPT;
+                 }
+@@ -839,8 +843,11 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+                    decrypted */
+                 p->padding_length = p->wptr[0];
+ 
+-                if(p->padding_length > p->packet_length - 1)
++                if(p->padding_length > p->packet_length - 1) {
++                    SSH2_SAFEFREE(session, p->payload);
++                    p->total_num = 0; /* no packet buffer available */
+                     return LIBSSH2_ERROR_DECRYPT;
++                }
+             }
+             else {
+                 rc = transport_decrypt(session, &p->buf[p->readidx], p->wptr,
+@@ -872,6 +879,7 @@ int ssh2_transport_read(LIBSSH2_SESSION *session)
+             else {
+                 if(p->payload)
+                     SSH2_SAFEFREE(session, p->payload);
++                p->total_num = 0;
+                 return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
+             }
+ 
+@@ -1006,9 +1014,7 @@ int ssh2_transport_send(LIBSSH2_SESSION *session,
+                         const unsigned char *data, size_t data_len,
+                         const unsigned char *data2, size_t data2_len)
+ {
+-    int blocksize =
+-        (session->state & SSH2_STATE_NEWKEYS) ?
+-        session->local.crypt->blocksize : 8;
++    int blocksize;
+     ssize_t padding_length;
+     size_t packet_length;
+     ssize_t total_length;
+@@ -1073,6 +1079,7 @@ int ssh2_transport_send(LIBSSH2_SESSION *session,
+     }
+ 
+     encrypted = (session->state & SSH2_STATE_NEWKEYS) ? 1 : 0;
++    blocksize = encrypted ? session->local.crypt->blocksize : 8;
+ 
+     if(encrypted && session->local.crypt &&
+        CRYPT_FLAG_L(session, SSH2_CRYPT_FLAG_REQUIRES_FULL_PACKET))
+@@ -1243,11 +1250,13 @@ int ssh2_transport_send(LIBSSH2_SESSION *session,
+                    crypt() assumes that the entire MAC is available in that
+                    packet so it can set that to the authentication tag. */
+                 if(!CRYPT_FLAG_L(session, SSH2_CRYPT_FLAG_INTEGRATED_MAC) &&
++                   packet_length >= 2 * bsize &&
+                    i > packet_length - 2 * bsize) {
+                     /* increase the final block size */
+                     bsize = packet_length - i;
+                     /* advance the loop counter by the extra amount */
+-                    i += bsize - session->local.crypt->blocksize;
++                    if(bsize >= (size_t)session->local.crypt->blocksize)
++                        i += bsize - session->local.crypt->blocksize;
+                 }
+                 ssh2_deb((session, LIBSSH2_TRACE_SOCKET,
+                           "crypting bytes %lu-%lu", (unsigned long)i,
 -- 
 2.53.0
 
