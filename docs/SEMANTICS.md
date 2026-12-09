@@ -71,7 +71,7 @@ undefined behaviour is reported.
 
 | Command | Runs |
 |---|---|
-| `lake test` | Rust unit tests (`-D warnings`), the import-barrier audit, 64 litmus cases, 4 translation fixtures, the 66 programs of `tests/sem-diff/` (exit status + `stdout` + UB; any disagreement fails), and the kernel-size and axiom audit of each project |
+| `lake test` | Rust unit tests (`-D warnings`), the import-barrier audit, 64 litmus cases, 4 translation fixtures, the 67 programs of `tests/sem-diff/` (exit status + `stdout` + UB; any disagreement fails), and the kernel-size and axiom audit of each project |
 | `lake test -- diff` | The extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; exit status + `stdout` + UB) and the translation of the projects in `projects/*/project.cfg` |
 | `oss-proof diff-curl` (`lake test -- diff-curl`) | Upstream `curl/tests/runtests.pl` executed directly on `Semantics.step` + `Libc.call` via `Tests.IoOracle` + `os_bridge.rs` (also run as a 16-shard matrix in CI) |
 
@@ -80,7 +80,7 @@ Results on 2026-12-09:
 | Suite | Result |
 |---|---|
 | Litmus | 64/64 |
-| `tests/sem-diff/` | 66/66 (exit status + `stdout` + UB) |
+| `tests/sem-diff/` | 67/67 (exit status + `stdout` + UB) |
 | Extended corpus, 1,599 runnable programs | 1,389 agree with Clang (1,260 value+`stdout`, 103 UB, 25 stricter, 1 N3322); 0 value/`stdout` mismatches; 0 missed UB; 203 extra UB; 7 out of fuel (Lean eval: 1.16 s) |
 | `curl` Profile 0 & `curl-full` | 236/236 translation units translated and executed live via `oss-proof diff-curl` against upstream `runtests.pl` |
 

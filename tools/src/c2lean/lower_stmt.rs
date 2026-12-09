@@ -163,6 +163,36 @@ impl<'a> FnLowerCtx<'a> {
                 }
                 Ok(())
             }
+            "LabelStmt" => {
+                let lbl = node.get_str("name").unwrap_or("L_unknown").to_string();
+                if let Some(sub) = node.get_array("inner").and_then(|v| v.first()) {
+                    let sub_kind = sub.get_str("kind").unwrap_or("");
+                    if matches!(
+                        sub_kind,
+                        "CaseStmt" | "DefaultStmt" | "LabelStmt" | "AttributedStmt"
+                    ) {
+                        let start_idx = cases.len();
+                        self.lower_switch_item(sub, cond_kind, cases, pre_decls)?;
+                        if let Some((_, body)) = cases.get_mut(start_idx) {
+                            let inner = if body.is_empty() {
+                                Stmt::Skip
+                            } else {
+                                Stmt::seq_all(std::mem::take(body))
+                            };
+                            body.push(Stmt::Label(lbl, Box::new(inner)));
+                        }
+                        return Ok(());
+                    }
+                    let s = self.lower_stmt(sub)?;
+                    let labeled = Stmt::Label(lbl, Box::new(s));
+                    if let Some((_, cur_body)) = cases.last_mut() {
+                        cur_body.push(labeled);
+                    } else {
+                        pre_decls.push(labeled);
+                    }
+                }
+                Ok(())
+            }
             _ => {
                 let s = self.lower_stmt(node)?;
                 if let Some((_, cur_body)) = cases.last_mut() {

@@ -92,6 +92,11 @@ inductive PosixFdOk :
       (hfd : fd = -1 ∨ (0 ≤ fd.toInt ∧ fd ∉ os.openFds)) :
       PosixFdOk "open" (.ptr b off sub :: .int .i32 flags :: rest) m os
         (.int .i32 (BitVec.ofInt 32 fd.toInt)) m (if fd == -1 then os else { os with openFds := fd :: os.openFds })
+  | open_creat_fail (b : BlockId) (off : Int64) (sub : SubObj) (plen : Nat) (flags : BitVec 32) (rest : List Val) (err : Int) (m : Mem) (os : OSState)
+      (hpath : m.strlenAt b off sub = some plen)
+      (hneed : openNeedsMode flags = true) :
+      PosixFdOk "open" (.ptr b off sub :: .int .i32 flags :: rest) m os
+        (.int .i32 (BitVec.ofInt 32 (-1))) (setErrno m os err) os
   | fcntl_getfd_ok (fd : BitVec 32) (res : Int32) (m : Mem) (os : OSState)
       (hres : res = -1 ∨ 0 ≤ res.toInt) :
       PosixFdOk "fcntl" [.int .i32 fd, .int .i32 posixFGetfd] m os
@@ -484,11 +489,33 @@ theorem open_refines (o : Oracle) (args : List Val) (m : Mem) (os : OSState) :
         split
         next h => exact Or.inr ⟨h.2.1, h.2.2⟩
         next => exact Or.inl rfl
-      have hok : ExtOk "open" (.ptr b off sub :: .int .i32 flags :: rest) m os _ m _ :=
-        .posixFd (.open_ok b off sub plen flags rest (openResult o os) m os hplen hfd)
-      refine ⟨⟨⟨_, _, _, hok⟩, ?_⟩, hok⟩
-      show openNeedsMode flags = true → _
-      exact fun hneed => hasModeArg_iff.mp (hmode hneed)
+      by_cases hm1 : openResult o os == -1
+      · simp only [hm1, ↓reduceIte]
+        by_cases hneed : openNeedsMode flags = true
+        · simp only [hneed, ↓reduceIte]
+          have hok : ExtOk "open" (.ptr b off sub :: .int .i32 flags :: rest) m os _ _ _ :=
+            .posixFd (.open_creat_fail b off sub plen flags rest (oracleErrno o errnoEACCES) m os hplen hneed)
+          refine ⟨⟨⟨_, _, _, hok⟩, ?_⟩, hok⟩
+          show openNeedsMode flags = true → _
+          exact fun hn => hasModeArg_iff.mp (hmode hn)
+        · simp only [hneed]
+          have hok : ExtOk "open" (.ptr b off sub :: .int .i32 flags :: rest) m os
+              (.int .i32 (BitVec.ofInt 32 (-1))) m os := by
+            have h := PosixFdOk.open_ok b off sub plen flags rest (-1) m os hplen (Or.inl rfl)
+            exact .posixFd h
+          refine ⟨⟨⟨_, _, _, hok⟩, ?_⟩, hok⟩
+          show openNeedsMode flags = true → _
+          exact fun hn => hasModeArg_iff.mp (hmode hn)
+      · simp only [hm1, Bool.false_eq_true, ↓reduceIte]
+        have hok : ExtOk "open" (.ptr b off sub :: .int .i32 flags :: rest) m os
+            (.int .i32 (BitVec.ofInt 32 (openResult o os).toInt)) m
+            { os with openFds := openResult o os :: os.openFds } := by
+          have h := PosixFdOk.open_ok b off sub plen flags rest (openResult o os) m os hplen hfd
+          simp only [hm1, Bool.false_eq_true, ↓reduceIte] at h
+          exact .posixFd h
+        refine ⟨⟨⟨_, _, _, hok⟩, ?_⟩, hok⟩
+        show openNeedsMode flags = true → _
+        exact fun hn => hasModeArg_iff.mp (hmode hn)
     next hc =>
       rintro ⟨⟨ret, m', os', hok⟩, hpre⟩
       obtain ⟨b', off', sub', plen, flags', rest', h, hplen⟩ := open_inv hok

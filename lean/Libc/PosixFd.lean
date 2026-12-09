@@ -28,8 +28,12 @@ def «open» (o : Oracle) (args : List Val) (m : Mem) (os : OSState) : ExtOutcom
   match args with
   | .ptr b off sub :: .int .i32 flags :: rest =>
     if (m.strlenAt b off sub).isSome = true ∧ (openNeedsMode flags = true → hasModeArg rest = true) then
-      .ok (.int .i32 (BitVec.ofInt 32 (openResult o os).toInt)) m
-        (if openResult o os == -1 then os else { os with openFds := openResult o os :: os.openFds })
+      let fd := openResult o os
+      if fd == -1 then
+        let m' := if openNeedsMode flags then setErrno m os (oracleErrno o errnoEACCES) else m
+        .ok (.int .i32 (BitVec.ofInt 32 (-1))) m' os
+      else
+        .ok (.int .i32 (BitVec.ofInt 32 fd.toInt)) m { os with openFds := fd :: os.openFds }
     else .ub
   | _ => .ub
 

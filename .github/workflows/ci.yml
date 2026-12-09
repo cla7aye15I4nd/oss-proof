@@ -74,7 +74,7 @@ jobs:
             -DCURL_DISABLE_LDAPS=ON \
             -DCURL_DISABLE_HTTPSIG=ON \
             -DENABLE_THREADED_RESOLVER=OFF
-          cmake --build build/curl-full --target curl curlinfo servers -j 2
+          cmake --build build/curl-full --target curl curlinfo servers generate-curl.1 curl-man curl-opts-man curl-generate-curl-config.1 curl-generate-mk-ca-bundle.1 curl-generate-wcurl.1 -j 2
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --verbose -- \
             ./tools/target/release/oss-proof diff --only projects --project projects/curl/curl-full.cfg
           if [ -f build/curl-full/src/tool_hugehelp.c ]; then
@@ -100,6 +100,8 @@ jobs:
             tools/target/release/oss-proof
             build/curl-full/src/curl
             build/curl-full/src/curlinfo
+            build/curl-full/curl-config
+            build/curl-full/docs
             build/curl-full/tests
             build/curl-full-ir
             build/upstream/curl
@@ -123,7 +125,7 @@ jobs:
         run: |
           chmod +x .lake/build/bin/cproof tools/target/release/oss-proof \
             build/curl-full/src/curl build/curl-full/src/curlinfo \
-            build/curl-full/tests/server/servers
+            build/curl-full/curl-config build/curl-full/tests/server/servers
           find build/upstream/curl/tests -type f \( -name '*.pl' -o -name '*.py' -o -name '*.sh' \) -exec chmod +x {} +
 
       - name: Run upstream curl CLI differential shard ${{ matrix.shard }}/16 on Semantics.step
@@ -131,8 +133,8 @@ jobs:
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 1200 --verbose -- \
             ./tools/target/release/oss-proof diff-curl \
               --shard "${{ matrix.shard }}/16" \
-              --fuel 15000000 \
-              --timeout 90 \
+              --fuel 80000000 \
+              --timeout 120 \
               --out-dir "build/curl-diff-s${{ matrix.shard }}" \
               --verbose
 

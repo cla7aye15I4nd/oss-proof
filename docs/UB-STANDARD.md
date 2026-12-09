@@ -164,7 +164,7 @@ upstream `curl/tests/runtests.pl`.
 | Suite | In the gate | Result on 2026-12-09 |
 |---|---|---|
 | `Tests.SemanticsLitmus` | `lake test` | 64/64 |
-| Local corpus `tests/sem-diff/` (66 programs), where any disagreement or extra UB fails | `lake test` | 66/66 (exit status + `stdout` + UB) |
+| Local corpus `tests/sem-diff/` (67 programs), where any disagreement or extra UB fails | `lake test` | 67/67 (exit status + `stdout` + UB) |
 | Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,599 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,389 agree with Clang (1,260 value+`stdout`, 103 UB, 25 stricter, 1 N3322), 0 mismatches, 0 missed UB, 203 extra UB, 7 out of fuel (Lean eval: 1.16 s) |
 | Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs translated & run live on `Semantics.step` |
 

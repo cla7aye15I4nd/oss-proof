@@ -27,7 +27,7 @@ proves nothing about C.
 | Target | State |
 |---|---|
 | T1 | Written. Unsound gaps G1, G4, G5, G10 and feature gaps G2, G3, G6, G7 are closed; G8/G9 partially remaining; 3 open items |
-| T2 | One function (`Semantics.step` + `Libc.call` with 416 externals), O(1) `Array`-backed `Mem` & `TreeMap` `LocalEnv`/`Program`. Litmus 64/64, local corpus 66/66 (exit + `stdout` + UB). Extended corpus: 1,389 of 1,599 agree with Clang in 1.16 s (0 mismatches, 0 missed UB, 203 extra UB). Upstream `curl` CLI tests run live on `Semantics.step` via `Tests.IoOracle` + `os_bridge` + `oss-proof diff-curl` (16-shard CI matrix) |
+| T2 | One function (`Semantics.step` + `Libc.call` with 416 externals), O(1) `Array`-backed `Mem` & `TreeMap` `LocalEnv`/`Program`. Litmus 64/64, local corpus 67/67 (exit + `stdout` + UB). Extended corpus: 1,389 of 1,599 agree with Clang in 1.16 s (0 mismatches, 0 missed UB, 203 extra UB). Upstream `curl` CLI tests run live on `Semantics.step` via `Tests.IoOracle` + `os_bridge` + `oss-proof diff-curl` (16-shard CI matrix) |
 | T3 | Holds. Kernel 1,952 / 2,000 lines. `DemoCli.Final.safety` and `Curl.Final.safety` use only Lean's standard axioms. 12 externals have a logic summary. A function that takes a struct by value cannot be verified yet |
 | T4 | In use for `main` of `DemoCli` and `curl` |
 | T5 | `VCGen` and the loop, call and struct rules exist in `Logic/Interface/`. Proving a function in pieces is not built |

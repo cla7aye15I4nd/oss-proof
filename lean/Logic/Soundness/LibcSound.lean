@@ -199,6 +199,8 @@ theorem extValid_open_cstr :
     | memStr hm => cases hm <;> simp at hfn
     | posixFd hp =>
       cases hp <;> first | (simp at hfn; done) | (subst hfn; simp_all; done) | skip
+      case open_creat_fail =>
+        cases hargs; simp_all
       case open_ok _ _ _ _ _ _ fd _ _ =>
         let bv : BitVec 32 := BitVec.ofInt 32 fd.toInt
         have hlo : IntKind.i32.minVal ≤ bv.toInt := by
