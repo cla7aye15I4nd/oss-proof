@@ -5,19 +5,18 @@ A **Lake-centric** Lean 4 formal memory-safety verification framework for real u
 ## Architecture
 
 - **`lean/Core/`**: LP64 types (`Types`), explicit side-effect-free `Core.IR` (`IR`), unified `requires`/`ensures` public contract AST (`Contract`), and mechanical translation-unit linking (`Unit`).
-- **`lean/Semantics/`**: Pure C11 TCB operational semantics (`Value`, `Mem`, `Ext` abstract `ExtHandler`/`SemPolicy`/`OSState`, `Eval` shared pure arithmetic/pointer evaluators, and `Step` small-step transition relation). Contains zero libc definitions and zero non-TCB executors.
-- **`lean/Libc/`**: Modular C11/POSIX external-function specifications (`Common`, `Alloc`, `MemStr`, `PosixFd`, `Builtins`, composed into `Libc.ExtStep`), cleanly decoupled from the pure C11 kernel.
-- **`lean/Exec/`**: Non-TCB executable engines (0 TCB): `Exec.Ref` (reference interpreter) and `Exec.Cli` (hash-indexed executor for linked multi-TU C binaries and large semantic corpora), sharing `Semantics.Eval` with `Semantics.Step`.
-- **`lean/Tests/`**: Semantic Litmus suite (`Tests.SemanticsLitmus`) and lossless JSON-vs-Lean roundtrip fixtures (`Tests.SemDiff`).
+- **`lean/Semantics/`**: Pure C11 TCB operational semantics (`Value`, `Mem`, `Ext` with `ExtFn`/`Oracle`/`OSState`, `Eval` pure arithmetic/pointer evaluators, and `Step`: the executable, total small-step function `Semantics.step`). Safety theorems are stated about this function and tests run it. Contains zero libc definitions.
+- **`lean/Libc/`**: Executable C11/POSIX external-function model (`Common`, `Alloc`, `MemStr`, `PosixFd`, `Builtins`, composed into `Libc.call`), decoupled from the pure C11 kernel and trusted by every theorem that instantiates it.
+- **`lean/Tests/`**: `Tests.Run`, the test driver that iterates `Semantics.step` with `Libc.call` under a fixed oracle (it has no semantic rules of its own, so every test runs the definition the theorems are about; see [docs/SEMANTICS.md](docs/SEMANTICS.md)), the semantic Litmus suite (`Tests.SemanticsLitmus`), and lossless JSON-vs-Lean roundtrip fixtures (`Tests.SemDiff`).
 - **`lean/Logic/Interface/`**: Opaque program-logic barrier — separation-algebra axioms (`SepAlg`), structured `WP` rules (`WPRules`), libc/POSIX summaries (`LibcAxioms`), two-stage refinement (`Refine`), and pure-math proof-producing `VCGen`. Never imports `Semantics/`, `Logic/Soundness/`, or `Spec/`.
-- **`lean/Logic/Soundness/`**: Soundness proofs bridging `Semantics/` to `Logic/Interface/` (`HeapPCM`, `ExprSound`, `MemSound`, `LibcSound`) and `Adequacy` into `Spec.ContractSafety`.
+- **`lean/Logic/Soundness/`**: Soundness proofs bridging `Semantics/` to `Logic/Interface/` (`HeapPCM`, `ExprSound`, `MemSound`, `LibcSound`) and `Adequacy` into `Spec.ContractSafety`. `StepRel` and `LibcRel` are relational views of `Semantics.step` and `Libc.call`, proved to contain every transition of the functions.
 - **`lean/Spec/`**: Minimal unified `ContractSafety` statement for external public contracts (whole-program `main(argc, argv)` or library APIs).
 - **`lean/Projects/`**:
   - `DemoCli/`: end-to-end reference project verifying real `projects/demo_cli/src/demo_main.c` via `c2lean --core`, external contracts, pure-math refinement, and barrier checks.
   - `Curl/`: `curl` CLI `main(argc, argv)` memory-safety verification starting with Profile 0 (`http1-static-cli`; see [projects/curl/PROFILE0.md](projects/curl/PROFILE0.md)).
 - **`tools/`**: Pure-`std` Rust CLI (`oss-proof`, zero external crates):
   - `oss-proof c2lean`: Clang JSON AST + target record layouts → Lean `Core.TranslationUnit` (`--core`) or compact JSON (`--core-json`).
-  - `oss-proof diff`: unified target-agnostic Lean-vs-Clang differential runner (local `tests/sem-diff/` + Cerberus/GCC-torture corpus + config-driven `projects/*/cli-diff.cfg` multi-TU CLI suites).
+  - `oss-proof diff`: Lean-vs-Clang differential runner on `Semantics.step` (local `tests/sem-diff/` + Cerberus/GCC-torture corpus), plus translation of the multi-TU projects configured in `projects/*/project.cfg`.
 
 ## Commands
 
@@ -27,9 +26,9 @@ A **Lake-centric** Lean 4 formal memory-safety verification framework for real u
 LEAN_NUM_THREADS=2 lake build DemoCli   # Build framework + DemoCli
 LEAN_NUM_THREADS=2 lake build Curl      # Build framework + Curl
 lake test                               # Full gate: Rust unit tests (-D warnings) + opaque barrier +
-                                        # sem Litmus + forward diff-test + CliExec parity + TCB/axiom audit
+                                        # sem Litmus + forward diff-test + local corpus + TCB/axiom audit
 lake test -- DemoCli                    # Run full gate on a single project
-lake test -- diff                       # Unified external diff suite (local + Cerberus/GCC-torture + projects/*/cli-diff.cfg)
+lake test -- diff                       # Extended diff suite (local + Cerberus/GCC-torture) + project translation
 lake clean                              # Clean Lean build artifacts
 ```
 
@@ -38,14 +37,14 @@ On Linux, wrap builds in the built-in kernel cgroup v2 scope (`systemd-run --use
 ### Enabling External Differential Suites (`lake test -- diff`)
 
 `lake test -- diff` always verifies `tests/sem-diff/*.c` + JSON roundtrips out of the box, and automatically includes:
-- **Cerberus + GCC C-Torture (1,300+ C11 tests)** when cloned into `build/cerberus`:
+- **Cerberus + GCC C-Torture (1,500+ C tests)** when cloned into `build/cerberus`:
   ```bash
   git clone --depth 1 https://github.com/rems-project/cerberus.git build/cerberus
   ```
-- **Multi-TU CLI Projects (`projects/*/cli-diff.cfg`)**, e.g. `curl` Profile 0 (235 TUs + 83 CLI tests) when `build/curl-profile0` is built per [projects/curl/PROFILE0.md](projects/curl/PROFILE0.md).
+- **Translation of multi-TU projects (`projects/*/project.cfg`)**, e.g. all 235 translation units of `curl` Profile 0 when `build/curl-profile0` is built per [projects/curl/PROFILE0.md](projects/curl/PROFILE0.md). Projects are translated, not run.
 
-Pass extra options directly, e.g. `lake test -- diff --only corpus` or `lake test -- diff --only cli` (or `--cli projects/curl/cli-diff.cfg`).
+Pass extra options directly, e.g. `lake test -- diff --only corpus` or `lake test -- diff --only projects` (or `--project projects/curl/project.cfg`).
 
 ## Contributing & Agent Workflow
 
-See [AGENTS.md](AGENTS.md) for the complete two-language standard, Lean 4 / `curl` coding conventions, architectural barrier rules, phased verification roadmap, and strict upstream memory-bug policy (Release-mode ASan/UBSan/LSan reproducible directly via `curl` CLI; original patch format with reproduce command and sanitizer trace in the commit message; no new markdown advisories).
+See [docs/PLAN.md](docs/PLAN.md) for the targets and the plan, and [AGENTS.md](AGENTS.md) for the complete two-language standard, Lean 4 / `curl` coding conventions, architectural barrier rules, phased verification roadmap, and strict upstream memory-bug policy (Release-mode ASan/UBSan/LSan reproducible directly via `curl` CLI; original patch format with reproduce command and sanitizer trace in the commit message; no new markdown advisories).

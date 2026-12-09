@@ -217,7 +217,7 @@ def decodePtr (bs : List MemByte) : Option Val := do
     return .fnPtr sy sg
   | _ => none
 
-/-- Typed aligned memory load within subobject bounds; rejects uninitialized (`.undef`) bytes. -/
+/-- Typed aligned load within subobject bounds; a scalar rejects `.undef` bytes, a struct/union is its bytes as they are. -/
 def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy) :
     Option Val := do
   let blk ← m.blocks b
@@ -247,6 +247,7 @@ def readTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubO
     | .null => some .null
     | .fnPtr sym sig => if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
     | _ => none
+  | .structTy _ | .unionTy _ => some (.agg bs)
   | _ => none
 
 def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
@@ -261,15 +262,17 @@ def encodeVal (ty : CTy) (v : Val) : Option (List MemByte) :=
   | .fnPtr _ _ _, .null => some encodeNull
   | .fnPtr r ps va, .fnPtr sym sig =>
     if sig.unqual == .fnPtr r ps va then some (encodeFnPtr sym sig) else none
+  | .structTy _, .agg bs | .unionTy _, .agg bs => some bs
   | _, _ => none
 
-/-- Typed aligned memory store within subobject bounds; rejects `const` types and read-only blocks. -/
+/-- Typed aligned memory store within subobject bounds; rejects `const` types, read-only blocks and a wrong-size encoding. -/
 def writeTyped (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (ty : CTy)
     (v : Val) : Option Mem := do
   guard (!ty.isConst)
   let blk ← m.blocks b
   guard (isAligned blk off (alignofTy tags ty.unqual))
   let bs ← encodeVal ty v
+  guard (bs.length == sizeofTy tags ty.unqual)
   m.writeBytes b off sub bs
 
 def readBitfield (m : Mem) (b : BlockId) (off : Int64) (sub : SubObj) (fl : FieldLayout) : Option Val := do

@@ -107,7 +107,7 @@ private theorem store_timeval_fields (L : CProgramLogic) (prog : Program) (fn : 
   apply L.wp_setLocal prog fn tSecName eSec (.int .i64 secVal) (.int .i64 secVal) _ R env hEvalSec hCastSec
   let env1 := env.update tSecName (.int .i64 secVal)
   have hTv1 : env1 "tv" = some (.ptr b off lo hi) := by
-    simp [env1, AbsEnv.update, beq_false_of_ne hNeSec.symm, hTvEnv, hp]
+    simp [env1, AbsEnv.update, hNeSec.symm, hTvEnv, hp]
   have hSec1 : env1 tSecName = some (.int .i64 secVal) := by simp [env1, AbsEnv.update]
   -- Rearrange `ValidPtr ∗ (PointsTo sec ∗ PointsTo usec)` into `PointsTo sec ∗ (ValidPtr ∗ PointsTo usec)`
   have hArr1 : (L.PointsTo prog.tags b (off + (0 : Nat)) (.int .i64) none ∗
@@ -140,7 +140,7 @@ private theorem store_timeval_fields (L : CProgramLogic) (prog : Program) (fn : 
   apply L.wp_setLocal prog fn tUsecName eUsec (.int .i64 usecVal) (.int .i64 usecVal) _ R env1 hEvalUsec hCastUsec
   let env2 := env1.update tUsecName (.int .i64 usecVal)
   have hTv2 : env2 "tv" = some (.ptr b off lo hi) := by
-    simp [env2, AbsEnv.update, beq_false_of_ne hNeUsec.symm, hTv1]
+    simp [env2, AbsEnv.update, hNeUsec.symm, hTv1]
   have hUsec2 : env2 tUsecName = some (.int .i64 usecVal) := by simp [env2, AbsEnv.update]
   -- Rearrange `(ValidPtr ∗ PointsTo usec) ∗ PointsTo sec(some)` into `PointsTo usec ∗ (ValidPtr ∗ PointsTo sec(some))`
   have hArr2 : (L.PointsTo prog.tags b (off + (8 : Nat)) (.int .i64) none ∗
@@ -189,7 +189,7 @@ theorem curlx_mstotv_valid (L : CProgramLogic) (prog : Program)
   dsimp only
   intro h hpre
   rcases hpre with ⟨tv, ms, rfl, hmsB, htvPre⟩
-  let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip [tv, .int .i64 ms]).lookup name
+  let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip [tv, .int .i64 ms]).lookup name)
   have hTvEnv : initEnv "tv" = some tv := rfl
   have hMsEnv : initEnv "ms" = some (.int .i64 ms) := rfl
   let R : AbsVal → IProp L.Heap := (mstotvSummary L prog.tags).post [tv, .int .i64 ms]
@@ -244,9 +244,7 @@ theorem curlx_mstotv_valid (L : CProgramLogic) (prog : Program)
           · -- Branch `ms > 0`: `scope [tv_sec, tv_usec]`
             simp only [hgt, decide_true, ↓reduceIte]
             apply L.wp_scope prog fn _ _ _ R initEnv rfl
-            let envS1 : AbsEnv := fun x =>
-              if (["tv_sec", "tv_usec"] : List String).contains x
-              then none else initEnv x
+            let envS1 : AbsEnv := initEnv.clearVals ["tv_sec", "tv_usec"]
             have hMsS1 : envS1 "ms" = some (.int .i64 ms) := rfl
             have hTvS1 : envS1 "tv" = some tv := rfl
             have hMathPos : out = ⟨Int.tdiv ms 1000, Int.tmod ms 1000 * 1000⟩ := by
@@ -292,7 +290,7 @@ theorem curlx_mstotv_valid (L : CProgramLogic) (prog : Program)
             · exact evalCast_i64_of_bounds (k := .i64) hOutUsecB.1 hOutUsecB.2
             · -- `return tv;`
               apply L.wp_return_expr prog fn (.var "tv" (.ptr (.structTy "timeval"))) tv tv _ R _
-              · simp [PureEval.evalExpr, env2, env1, AbsEnv.update, hTvS1]
+              · simp [PureEval.evalExpr, env2, env1, AbsEnv.update, AbsEnv.restoreScope, hTvS1]
               · rw [hp]; rfl
               · simp [R, mstotvSummary, hNotNull, hMath, hTvOut]
           · -- Branch `ms = 0`: direct field stores using hoisted `__t2`, `__t3`
@@ -342,7 +340,7 @@ theorem curlx_tvtoms_valid (L : CProgramLogic) (prog : Program)
   rcases hTvOwn with ⟨b, off, lo, hi, hp, hoff, hlo, hhi, hSep⟩
   have hTvOwn' : timevalStruct L prog.tags tv (some val.sec) (some val.usec) h :=
     ⟨b, off, lo, hi, hp, hoff, hlo, hhi, hSep⟩
-  let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip [tv]).lookup name
+  let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip [tv]).lookup name)
   have hTvEnv : initEnv "tv" = some tv := rfl
   let R : AbsVal → IProp L.Heap := (tvtomsSummary L prog.tags).post [tv]
   -- 1. `__t0 = tv->tv_sec;`

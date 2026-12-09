@@ -6,7 +6,7 @@ import Semantics.Ext
 
 Single source of truth for pure C11 value evaluation, integer/float arithmetic,
 casts, pointer arithmetic (`evalPtrAddWith`), and pointer comparison (`evalPtrCmpWith`),
-shared identically by TCB `Semantics.Step`, `Exec.Ref`, and `Exec.Cli`.
+used by the trusted `Semantics.step`.
 -/
 
 namespace Semantics.Eval
@@ -119,12 +119,13 @@ def evalCast (target : CTy) (v : Val) : Option Val :=
       else none
     | .fnPtr r ps va, .fnPtr sym sig =>
       if sig.unqual == .fnPtr r ps va then some (.fnPtr sym sig) else none
+    | .structTy _, .agg bs | .unionTy _, .agg bs => some (.agg bs)
     | _, _ => none
 
-/-- Shared subobject-bounded pointer addition parameterized by block-size lookup. -/
-def evalPtrAddWith (pol : SemPolicy) (blockSize? : BlockId → Option Nat)
+/-- Subobject-bounded pointer addition, parameterized by block-size lookup. -/
+def evalPtrAddWith (blockSize? : BlockId → Option Nat)
     (elemSz : Nat) (p : Val) (idx : Int) : Option Val :=
-  if idx == 0 && pol.allowC2yZeroLen then
+  if idx == 0 then
     match p with
     | .null => some .null
     | .ptr b o s =>
@@ -143,9 +144,8 @@ def evalPtrAddWith (pol : SemPolicy) (blockSize? : BlockId → Option Nat)
       return .ptr b (Int64.ofInt newOff) sub
     | _ => none
 
-/-- Shared pointer & function-pointer comparison parameterized by block liveness. -/
-def evalPtrCmpWith (pol : SemPolicy) (isLive : BlockId → Bool)
-    (allowSentinel0 : Bool := false) (op : BinOp) (v1 v2 : Val) : Option Val :=
+/-- Pointer and function-pointer comparison, parameterized by block liveness. -/
+def evalPtrCmpWith (isLive : BlockId → Bool) (op : BinOp) (v1 v2 : Val) : Option Val :=
   let eqVal (b : Bool) : Option Val := match op with
     | .eq => some (.int .i32 (if b then 1 else 0))
     | .ne => some (.int .i32 (if b then 0 else 1))
@@ -155,9 +155,8 @@ def evalPtrCmpWith (pol : SemPolicy) (isLive : BlockId → Bool)
   | .fnPtr s1 _, .fnPtr s2 _ => eqVal (s1 == s2)
   | .fnPtr _ _, .null | .null, .fnPtr _ _ => eqVal false
   | .ptr b1 o1 _, .ptr b2 o2 _ =>
-    if allowSentinel0 && b1 == 0 && b2 == 0 then eqVal (o1 == o2)
-    else do
-      if pol.strictPtrEqLiveness then guard (isLive b1 && isLive b2)
+    do
+      guard (isLive b1 && isLive b2)
       match op with
       | .eq | .ne => eqVal (b1 == b2 && o1 == o2)
       | .lt | .le | .gt | .ge => do
@@ -168,8 +167,7 @@ def evalPtrCmpWith (pol : SemPolicy) (isLive : BlockId → Bool)
         return .int .i32 (if b then 1 else 0)
       | _ => none
   | .ptr b _ _, .null | .null, .ptr b _ _ =>
-    if allowSentinel0 && b == 0 then eqVal false
-    else if pol.strictPtrEqLiveness && !isLive b then none
+    if !isLive b then none
     else eqVal false
   | _, _ => none
 

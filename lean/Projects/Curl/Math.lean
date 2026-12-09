@@ -1,4 +1,5 @@
 import Curl.Math.Timediff
+import Curl.Math.Dynbuf
 
 /-!
 # Pure Mathematical Models for `Curl` (`Curl.Math`)

@@ -50,7 +50,7 @@ theorem tool_init_stderr_valid (L : CProgramLogic) (prog : Program)
   dsimp only
   intro h hpre
   rcases hpre with ⟨rfl, fp, hfpCast, hGlobs⟩
-  let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip ([] : List AbsVal)).lookup name
+  let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip ([] : List AbsVal)).lookup name)
   let R : AbsVal → IProp L.Heap := (toolInitStderrGlobalSummary L prog.tags).post []
   have hfpNotF32 : ∀ bits, fp ≠ .flt .f32 bits := by
     intro bits heq; subst heq; cases hfpCast

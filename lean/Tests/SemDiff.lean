@@ -11,8 +11,8 @@ global/local-static initializers, 128-bit arithmetic + `switch`, and anonymous u
 compile-time `constAsserts`. These verify lossless `DecidableEq` equality between
 `oss-proof c2lean --core` (`.lean`) and `oss-proof c2lean --core-json` (`Tool.CoreJson`).
 
-All 52 standalone C differential tests under `tests/sem-diff/*.c` are compiled and
-executed directly on the fly by `oss-proof diff --only corpus --suites local --mode both`
+All 61 standalone C differential tests under `tests/sem-diff/*.c` are compiled and
+executed on `Semantics.step` on the fly by `oss-proof diff --only corpus --suites local --strict`
 (invoked automatically by `lake test`) without checking generated `.lean` files into git.
 -/
 

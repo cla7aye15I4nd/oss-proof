@@ -5,45 +5,56 @@ import Libc.PosixFd
 import Libc.Builtins
 
 /-!
-# Composed C11 / POSIX External-Call Specification (`Libc`)
+# Composed C11 / POSIX External-Call Model (`Libc`)
 
-Composes the modular library sub-specifications (`AllocOk`, `MemStrOk`,
-`PosixFdOk`, `BuiltinsOk`) into the `Semantics.ExtHandler` `Libc.ExtStep`.
-Completely decoupled from pure C11 operational semantics (`Semantics.Step`).
+`Libc.call` is the executable model of every external function the semantics knows, and the
+`Semantics.ExtFn` that safety theorems and test runs both instantiate. A call to any other name,
+or with arguments of the wrong shape, is undefined behaviour. `exit`, `_exit`, `_Exit` and `abort`
+end the program (`ExtOutcome.exit`); `atexit` handlers and stream flushing are not modelled.
 -/
 
 namespace Libc
 
 open Core Semantics
 
-/-- Composed non-UB transition relation across all modeled C11/POSIX/builtin externals. -/
-inductive ExtOk (pol : SemPolicy) :
-    String → List Val → Mem → OSState → Val → Mem → OSState → Prop where
-  | alloc : AllocOk pol fn args m os ret m' os' → ExtOk pol fn args m os ret m' os'
-  | memStr : MemStrOk pol fn args m os ret m' os' → ExtOk pol fn args m os ret m' os'
-  | posixFd : PosixFdOk pol fn args m os ret m' os' → ExtOk pol fn args m os ret m' os'
-  | builtins : BuiltinsOk pol fn args m os ret m' os' → ExtOk pol fn args m os ret m' os'
-
-/-- Parameter-level UB precondition evaluated BEFORE output non-determinism
-(prevents `read`/`strftime`/`snprintf` OOB writes and `open(O_CREAT)` missing-mode UB from hiding). -/
-def ExtPre (pol : SemPolicy) (fn : String) (args : List Val) (m : Mem) (os : OSState) : Prop :=
-  (∃ ret m' os', ExtOk pol fn args m os ret m' os') ∧
-  match fn, args with
-  | "read", [_, .ptr b off sub, .int .u64 cnt] =>
-    ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sub off cnt.toNat = true
-  | "strftime", [.ptr bd od sd, .int .u64 maxSz, _, _] =>
-    0 < maxSz.toNat ∧ ∃ blk, m.blocks bd = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sd od maxSz.toNat = true
-  | "snprintf", dst :: .int .u64 maxSz :: _ =>
-    0 < maxSz.toNat → ∃ bd od sd blk, dst = .ptr bd od sd ∧ m.blocks bd = some blk ∧ blk.perm = .rw ∧ Mem.inSubBounds blk sd od maxSz.toNat = true
-  | "open", _ :: .int .i32 flags :: rest =>
-    openNeedsMode flags = true →
-      ∃ m0 rest', rest = .int .i32 m0 :: rest' ∨ rest = .int .u32 m0 :: rest'
-  | _, _ => True
-
-/-- Standard C11/POSIX external-call handler implementing `Semantics.ExtHandler`. -/
-def ExtStep : ExtHandler := fun pol fn args m os out =>
-  match out with
-  | .ok ret m' os' => ExtPre pol fn args m os ∧ ExtOk pol fn args m os ret m' os'
-  | .ub => ¬ ExtPre pol fn args m os
+/-- The C11/POSIX/builtin external-call model. -/
+def call : ExtFn := fun o fn args m os =>
+  match fn with
+  | "malloc" => malloc o args m os
+  | "calloc" => calloc o args m os
+  | "free" => free args m os
+  | "realloc" => realloc o args m os
+  | "memcpy" | "__builtin_memcpy" => memcpy args m os
+  | "memmove" | "__builtin_memmove" => memmove args m os
+  | "memset" | "__builtin_memset" => memset args m os
+  | "memcmp" => memcmp o args m os
+  | "strlen" => strlen args m os
+  | "strcmp" => strcmp o args m os
+  | "strncmp" => strncmp o args m os
+  | "strchr" => strchr args m os
+  | "strcspn" => strcspn args m os
+  | "strpbrk" => strpbrk args m os
+  | "snprintf" => snprintf o args m os
+  | "strftime" => strftime o args m os
+  | "close" => close o args m os
+  | "open" => «open» o args m os
+  | "read" => read o args m os
+  | "fcntl" => fcntl o args m os
+  | "signal" => signal o args m os
+  | "exit" | "_exit" | "_Exit" => match args with | [.int .i32 c] => .exit c.toInt | _ => .ub
+  | "abort" => match args with | [] => .exit abortStatus | _ => .ub
+  | "__c11_atomic_init" => atomicInit args m os
+  | "__c11_atomic_load" => atomicLoad args m os
+  | "__c11_atomic_fetch_add" => atomicFetch (· + ·) args m os
+  | "__c11_atomic_fetch_sub" => atomicFetch (· - ·) args m os
+  | "__builtin_ctz" | "__builtin_clz" => bitscan fn .u32 args m os
+  | "__builtin_ctzl" | "__builtin_ctzll" | "__builtin_clzl" | "__builtin_clzll" => bitscan fn .u64 args m os
+  | "__builtin_popcountl" => popcountl args m os
+  | "__builtin_bswap64" => bswap64 args m os
+  | "__builtin_add_overflow" | "__builtin_sub_overflow" | "__builtin_mul_overflow" => arithOverflow fn args m os
+  | "__builtin_expect" => expect args m os
+  | "__builtin_prefetch" => .ok .void m os
+  | "__builtin_constant_p" => constantP o args m os
+  | _ => .ub
 
 end Libc

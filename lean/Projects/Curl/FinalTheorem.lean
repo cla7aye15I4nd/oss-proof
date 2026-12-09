@@ -29,28 +29,28 @@ open Core Semantics Spec Logic.Soundness Curl.Proof.ToolMain
 discharges `main_checkfds`, `tool_init_stderr`, `fcntl`, `open`, and `signal` unconditionally
 and quantifies over any continuation `extraTUs` supplying the remaining 4 internal callees
 (`errorf`, `globalconf_init`, `operate`, `globalconf_free`). -/
-theorem safety (pol : SemPolicy) (extraTUs : List TranslationUnit)
+theorem safety (extraTUs : List TranslationUnit)
     (hExtFcntl : (linkTUs extraTUs).findFn? ⟨none, "fcntl"⟩ = none)
     (hExtOpen : (linkTUs extraTUs).findFn? ⟨none, "open"⟩ = none)
     (hExtSignal : (linkTUs extraTUs).findFn? ⟨none, "signal"⟩ = none)
     (hNoStderr : extraTUs.all (fun t => t.globals.all (fun g => g.sym != ⟨none, "stderr"⟩)) = true)
-    (deps : ToolMainInternalDeps (c99Logic pol Libc.ExtStep) (linkTUs (Curl.Code.tus ++ extraTUs))) :
-    ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol Libc.ExtStep :=
-  adequacy (Curl.Code.tus ++ extraTUs) Curl.Code.contracts pol Libc.ExtStep
-    (Curl.Proof.curl_all_contracts_abstract (c99Logic pol Libc.ExtStep) extraTUs
+    (deps : ToolMainInternalDeps (c99Logic (extRel Libc.call)) (linkTUs (Curl.Code.tus ++ extraTUs))) :
+    ContractSafety (Curl.Code.tus ++ extraTUs) Curl.Code.contracts Libc.call :=
+  adequacy (Curl.Code.tus ++ extraTUs) Curl.Code.contracts Libc.call
+    (Curl.Proof.curl_all_contracts_abstract (c99Logic (extRel Libc.call)) extraTUs
       hExtFcntl hExtOpen hExtSignal hNoStderr
-      (extValid_fcntl_getfd pol)
-      (extValid_open_cstr pol)
-      (extValid_signal_ign pol)
+      libcValid_fcntl_getfd
+      libcValid_open_cstr
+      libcValid_signal_ign
       deps)
 
 /-- Unconditional non-vacuity witness for `Curl.Final.safety`: proves that `safety`'s
 hypotheses (including `ToolMainInternalDeps`) are genuinely inhabitable and yield a concrete
 `Spec.ContractSafety` theorem on `Curl.Code.tus ++ [Curl.Proof.stubExtraTU]`. -/
-theorem safety_nonvacuous (pol : SemPolicy) :
-    ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) Curl.Code.contracts pol Libc.ExtStep :=
-  safety pol [Curl.Proof.stubExtraTU] rfl rfl rfl rfl
-    (Curl.Proof.curl_stub_deps_valid (c99Logic pol Libc.ExtStep))
+theorem safety_nonvacuous :
+    ContractSafety (Curl.Code.tus ++ [Curl.Proof.stubExtraTU]) Curl.Code.contracts Libc.call :=
+  safety [Curl.Proof.stubExtraTU] rfl rfl rfl rfl
+    (Curl.Proof.curl_stub_deps_valid (c99Logic (extRel Libc.call)))
 
 private def zeroPtrBlk (dom : AllocDomain) (ba : UInt64) (hba : ba.toNat % 8 = 0) : Block where
   size := 8
@@ -112,7 +112,7 @@ theorem contract_pre_satisfiable :
         Eval.StaticInitOk prog m ∧
         Eval.GlobalInitOk prog globals m ∧
         args.length = c.paramTys.length ∧
-        (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) ∧
+        (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy prog.tags ty v) ∧
         interpSpecProp m args none c.pre := by
   dsimp only
   intro c hc

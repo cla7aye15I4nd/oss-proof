@@ -6,7 +6,7 @@ use super::ctype::{int_kind_of, type_from_node};
 use super::ir::{is_const_ty, CTy, Expr, GlobalDef, LocalDecl, Stmt};
 use super::json::JsonValue;
 use super::lower_init::FnLowerCtx;
-use super::lower_tu::{collect_tags_in_ty, eval_const_expr, expr_can_trap, find_var_init};
+use super::lower_tu::{collect_tags_in_ty, eval_const_expr, find_var_init};
 
 fn stmt_has_top_continue(node: &JsonValue) -> bool {
     match node.get_str("kind").unwrap_or("") {
@@ -469,16 +469,7 @@ impl<'a> FnLowerCtx<'a> {
             }
             _ => {
                 // Expression statement — preserve potentially-trapping expressions (e.g. `p + 1;`, `c << 31;`).
-                let ety = type_from_node(node, self.typedefs)?;
-                let (mut pre, e) = self.lower_expr(node)?;
-                if !ety.is_void()
-                    && !matches!(ety.unqual(), CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _))
-                    && expr_can_trap(&e)
-                {
-                    let tmp = self.fresh_tmp(ety);
-                    pre.push(Stmt::SetLocal(tmp, e));
-                }
-                Ok(Stmt::seq_all(pre))
+                Ok(Stmt::seq_all(self.lower_discarded(node)?))
             }
         }
     }

@@ -12,9 +12,9 @@ namespace DemoCli.Final
 
 open Semantics Spec Logic.Soundness
 
-theorem safety (pol : SemPolicy) (ext : ExtHandler) :
-    ContractSafety DemoCli.Code.tus DemoCli.Code.contracts pol ext :=
-  adequacy DemoCli.Code.tus DemoCli.Code.contracts pol ext
-    (DemoCli.Proof.demo_all_contracts_abstract (c99Logic pol ext))
+theorem safety (ext : ExtFn) :
+    ContractSafety DemoCli.Code.tus DemoCli.Code.contracts ext :=
+  adequacy DemoCli.Code.tus DemoCli.Code.contracts ext
+    (DemoCli.Proof.demo_all_contracts_abstract (c99Logic (extRel ext)))
 
 end DemoCli.Final

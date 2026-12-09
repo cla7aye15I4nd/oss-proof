@@ -382,6 +382,13 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                     tmp_idx: 0,
                     opaque_vals: Vec::new(),
                 };
+                // A struct or union parameter is an object like every other aggregate local:
+                // it lives in a stack block and each use goes through its address.
+                for (pname, pty) in &params {
+                    if matches!(pty.unqual(), CTy::Struct(_) | CTy::Union(_)) {
+                        ctx.addr_taken.insert(pname.clone());
+                    }
+                }
                 ctx.collect_addr_taken(body_node);
                 let mut body = ctx.lower_compound(body_node, true)?;
                 // Update is_address_taken flags on locals discovered during lowering
@@ -393,9 +400,7 @@ pub fn translate_to_core_lean(ast: &JsonValue, cfg: &CoreConfig) -> Result<Strin
                 // Spill address-taken parameters to stack locals (`__param_x` -> `&x`)
                 let mut spill_stmts = Vec::new();
                 for (pname, pty) in &mut params {
-                    if ctx.addr_taken.contains(pname.as_str())
-                        && !matches!(pty.unqual(), CTy::Struct(_) | CTy::Union(_))
-                    {
+                    if ctx.addr_taken.contains(pname.as_str()) {
                         let orig_name = pname.clone();
                         let reg_name = format!("__param_{orig_name}");
                         *pname = reg_name.clone();

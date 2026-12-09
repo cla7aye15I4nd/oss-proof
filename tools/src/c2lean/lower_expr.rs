@@ -368,6 +368,46 @@ impl<'a> FnLowerCtx<'a> {
         None
     }
 
+    /// Lower the struct/union assignment `lhs = rhs` to its effect. Returns the statements with
+    /// the address and type of the left operand.
+    fn lower_struct_assign(
+        &mut self,
+        lhs_n: &JsonValue,
+        rhs_n: &JsonValue,
+    ) -> Result<(Vec<Stmt>, Expr, CTy), String> {
+        let (mut stmts, addr, elem_ty) = self.lower_lvalue(lhs_n)?;
+        collect_tags_in_ty(&elem_ty, self.used_tags);
+        stmts.extend(self.lower_init_into_lvalue(addr.clone(), &elem_ty, rhs_n, false)?);
+        Ok((stmts, addr, elem_ty))
+    }
+
+    /// Lower an expression evaluated only for its effects: an expression statement, an operand
+    /// of a cast to `void`, the left operand of a comma. A scalar that can trap is still
+    /// computed. A struct/union assignment is performed without reading its value back.
+    pub(super) fn lower_discarded(&mut self, node: &JsonValue) -> Result<Vec<Stmt>, String> {
+        let ty = type_from_node(node, self.typedefs)?;
+        let is_agg = matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_));
+        let inner = self.unwrap_parens(node);
+        if is_agg
+            && inner.get_str("kind") == Some("BinaryOperator")
+            && inner.get_str("opcode") == Some("=")
+        {
+            if let Some([lhs_n, rhs_n]) = inner.get_array("inner") {
+                return Ok(self.lower_struct_assign(lhs_n, rhs_n)?.0);
+            }
+        }
+        let (mut pre, e) = self.lower_expr(node)?;
+        if !ty.is_void()
+            && !is_agg
+            && !matches!(ty.unqual(), CTy::Array(_, _))
+            && expr_can_trap(&e)
+        {
+            let tmp = self.fresh_tmp(ty);
+            pre.push(Stmt::SetLocal(tmp, e));
+        }
+        Ok(pre)
+    }
+
     /// Lower any expression into `(hoisted_stmts, pure_expr)`.
     pub(super) fn lower_expr(&mut self, node: &JsonValue) -> Result<(Vec<Stmt>, Expr), String> {
         let kind = node.get_str("kind").unwrap_or("");
@@ -532,7 +572,7 @@ impl<'a> FnLowerCtx<'a> {
                 let tmp = self.fresh_addr_tmp(ty.clone());
                 let addr = Expr::AddrOfLocal(tmp.clone(), ty.clone());
                 let mut pre = self.lower_init_into_lvalue(addr.clone(), &ty, child, false)?;
-                if !matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _)) {
+                if !matches!(ty.unqual(), CTy::Array(_, _)) {
                     let val_tmp = self.fresh_tmp(ty.clone());
                     pre.push(Stmt::Load(val_tmp.clone(), addr, ty.clone()));
                     Ok((pre, Expr::Var(val_tmp, ty)))
@@ -551,8 +591,13 @@ impl<'a> FnLowerCtx<'a> {
                 collect_tags_in_ty(&ty, self.used_tags);
                 let tmp = self.fresh_addr_tmp(ty.clone());
                 let addr = Expr::AddrOfLocal(tmp.clone(), ty.clone());
-                let pre = self.lower_init_into_lvalue(addr, &ty, node, false)?;
-                Ok((pre, Expr::Var(tmp, ty)))
+                let mut pre = self.lower_init_into_lvalue(addr.clone(), &ty, node, false)?;
+                if matches!(ty.unqual(), CTy::Array(_, _)) {
+                    return Ok((pre, Expr::Var(tmp, ty)));
+                }
+                let val_tmp = self.fresh_tmp(ty.clone());
+                pre.push(Stmt::Load(val_tmp.clone(), addr, ty.clone()));
+                Ok((pre, Expr::Var(val_tmp, ty)))
             }
             "ImplicitCastExpr" | "CStyleCastExpr" => {
                 let cast_kind = node.get_str("castKind").unwrap_or("");
@@ -594,18 +639,7 @@ impl<'a> FnLowerCtx<'a> {
                         Ok((vec![], Expr::NullPtr(inner)))
                     }
                     "NoOp" => self.lower_expr(child),
-                    "ToVoid" => {
-                        let cty = type_from_node(child, self.typedefs)?;
-                        let (mut pre, e) = self.lower_expr(child)?;
-                        if !cty.is_void()
-                            && !matches!(cty.unqual(), CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _))
-                            && expr_can_trap(&e)
-                        {
-                            let tmp = self.fresh_tmp(cty);
-                            pre.push(Stmt::SetLocal(tmp, e));
-                        }
-                        Ok((pre, Expr::IntLit("i32", 0)))
-                    }
+                    "ToVoid" => Ok((self.lower_discarded(child)?, Expr::IntLit("i32", 0))),
                     "IntegralToBoolean" => {
                         let (pre, ce) = self.lower_expr(child)?;
                         Ok((pre, Expr::Cast(CTy::Bool, Box::new(ce))))
@@ -850,10 +884,11 @@ impl<'a> FnLowerCtx<'a> {
                 match op {
                     "=" => {
                         if matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_)) {
-                            let (mut stmts, addr, elem_ty) = self.lower_lvalue(lhs_n)?;
-                            collect_tags_in_ty(&elem_ty, self.used_tags);
-                            stmts.extend(self.lower_init_into_lvalue(addr.clone(), &elem_ty, rhs_n, false)?);
-                            return Ok((stmts, addr));
+                            // The value of the assignment: the left operand, read back.
+                            let (mut stmts, addr, elem_ty) = self.lower_struct_assign(lhs_n, rhs_n)?;
+                            let tmp = self.fresh_tmp(elem_ty.clone());
+                            stmts.push(Stmt::Load(tmp.clone(), addr, elem_ty.clone()));
+                            return Ok((stmts, Expr::Var(tmp, elem_ty)));
                         }
                         let (mut stmts, rhs_e) = self.lower_expr(rhs_n)?;
                         if self.is_bitfield_member(lhs_n) {
@@ -1000,15 +1035,7 @@ impl<'a> FnLowerCtx<'a> {
                         }
                     }
                     "," => {
-                        let lty = type_from_node(lhs_n, self.typedefs)?;
-                        let (mut pre1, le) = self.lower_expr(lhs_n)?;
-                        if !lty.is_void()
-                            && !matches!(lty.unqual(), CTy::Struct(_) | CTy::Union(_) | CTy::Array(_, _))
-                            && expr_can_trap(&le)
-                        {
-                            let tmp = self.fresh_tmp(lty);
-                            pre1.push(Stmt::SetLocal(tmp, le));
-                        }
+                        let mut pre1 = self.lower_discarded(lhs_n)?;
                         let (pre2, re) = self.lower_expr(rhs_n)?;
                         pre1.extend(pre2);
                         Ok((pre1, re))

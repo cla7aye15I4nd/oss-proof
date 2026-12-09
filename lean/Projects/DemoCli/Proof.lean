@@ -48,7 +48,7 @@ theorem clamp_summary_valid (L : CProgramLogic) :
     dsimp only
     intro h ⟨n, hargs, hlo, hhi⟩
     subst hargs
-    let initEnv : AbsEnv := fun name => ((clampFn.params.map (·.1)).zip [.int .i32 n]).lookup name
+    let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((clampFn.params.map (·.1)).zip [.int .i32 n]).lookup name)
     have hvc : pureVC clampFn clampFn.body (fun _ => False) (fun rv => rv = .int .i32 (clampMath n)) initEnv := by
       have hn : initEnv "n" = some (.int .i32 n) := rfl
       refine ⟨.int .i32 (if n < 0 then 1 else 0), decide (n < 0), ?_, ?_, ?_⟩
@@ -177,7 +177,8 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
   let prog := linkTUs tus
   let mainFn := demoTU.fns[1]!
   let clampFn := demoTU.fns[0]!
-  apply L.contract_of_wp prog mainFn mainContract
+  apply L.contract_of_wp prog mainFn mainContract 63
+  · rfl
   · rfl
   · rfl
   · rfl
@@ -198,7 +199,7 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
         rcases hp with ⟨⟨ia, ib, ha, hb, hge⟩, _⟩
         simp [PureEval.evalSpecInt?, PureEval.asInt?] at ha hb
         omega
-      let initEnv : AbsEnv := fun name => ((mainFn.params.map (·.1)).zip [.int .i32 argc, a1]).lookup name
+      let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((mainFn.params.map (·.1)).zip [.int .i32 argc, a1]).lookup name)
       have hsfSplit : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) (L.StackFuel 62)) hf63 :=
         L.stackFuel_split 1 62 hf63 hfuel
       rcases hsfSplit with ⟨hf1, hf62, hc162, heq63, h1, h62⟩
@@ -313,7 +314,7 @@ theorem demo_all_contracts_abstract (L : CProgramLogic) :
                   simp [PureEval.evalSpecInt?, PureEval.asInt?]
               · trivial
       have hargcEnv : env0 "argc" = some (.int .i32 argc) := rfl
-      exact L.wp_call_internal prog mainFn (some "__t1") clampFn.sym (.int .i32) [.int .i32]
+      exact L.wp_call_internal_direct prog mainFn (some "__t1") clampFn.sym (.int .i32) [.int .i32]
         [.var "argc" (.int .i32)] [.int .i32 argc] (clampSummary L) _ _ env0
         (clamp_summary_valid L) rfl rfl (by simp [PureEval.evalExprList, PureEval.evalExpr, hargcEnv]) rfl
         (fun h => by cases h)

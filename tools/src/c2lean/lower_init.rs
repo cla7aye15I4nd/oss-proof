@@ -333,8 +333,9 @@ impl<'a> FnLowerCtx<'a> {
         }
         // Struct/union copy:
         // - If `init` is a ternary `c ? a : b`, branch directly into `addr` without aggregate rvalues.
-        // - If `init` is an lvalue or compound literal, use `memcpy(&dst, &src, sz)` directly without
-        //   emitting an illegal scalar `Stmt::Load` of an aggregate type.
+        // - If `init` is an lvalue or compound literal, copy the bytes with `memmove(&dst, &src, sz)`.
+        // - Any other `init` (a call, the value of an assignment or comma expression, ...) is a
+        //   struct value: store it.
         if matches!(ty.unqual(), CTy::Struct(_) | CTy::Union(_)) {
             if let Some(sz) = sizeof_ctype(ty, self.layouts) {
                 let mut src_node = init;
@@ -368,16 +369,18 @@ impl<'a> FnLowerCtx<'a> {
                         }
                     }
                 }
-                let is_lval = matches!(
-                    src_node.get_str("kind").unwrap_or(""),
-                    "DeclRefExpr" | "MemberExpr" | "ArraySubscriptExpr" | "CompoundLiteralExpr" | "UnaryOperator"
-                );
-                let (pre, src_ptr) = if is_lval {
-                    let (p, sp, _) = self.lower_lvalue(src_node)?;
-                    (p, sp)
-                } else {
-                    self.lower_expr(init)?
+                let is_lval = match src_node.get_str("kind").unwrap_or("") {
+                    "DeclRefExpr" | "MemberExpr" | "ArraySubscriptExpr" | "CompoundLiteralExpr" => true,
+                    "UnaryOperator" => src_node.get_str("opcode") == Some("*"),
+                    _ => false,
                 };
+                if !is_lval {
+                    let (pre, val) = self.lower_expr(init)?;
+                    stmts.extend(pre);
+                    stmts.push(Stmt::Store(addr, ty.unqual().clone(), val));
+                    return Ok(stmts);
+                }
+                let (pre, src_ptr, _) = self.lower_lvalue(src_node)?;
                 stmts.extend(pre);
                 let memmove_params = vec![
                     CTy::Ptr(Box::new(CTy::Void)),

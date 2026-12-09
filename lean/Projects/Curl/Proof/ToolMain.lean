@@ -106,110 +106,7 @@ structure ToolMainInternalDeps (L : CProgramLogic) (prog : Program) where
   hOperate : L.FnValid prog ⟨none, "operate"⟩ (operateSummary L GlobalReady)
   hGlobalFree : L.FnValid prog ⟨none, "globalconf_free"⟩ (globalconfFreeSummary L GlobalReady)
 
-/-! ## Pure Arithmetic & Separation-Algebra Helpers -/
-
-private theorem evalIntBin_i32_eq {a b : Int}
-    (haLo : -2147483648 ≤ a) (haHi : a ≤ 2147483647)
-    (hbLo : -2147483648 ≤ b) (hbHi : b ≤ 2147483647) :
-    PureEval.evalIntBin .eq (.int .i32 a) (.int .i32 b) =
-      some (.int .i32 (if a == b then 1 else 0)) := by
-  have hu : IntKind.usualArith .i32 .i32 = .i32 := rfl
-  simp [PureEval.evalIntBin, PureEval.asInt?, hu,
-    normInt_i32_of_bounds haLo haHi, normInt_i32_of_bounds hbLo hbHi]
-
-private theorem i32_bounds_of_minMax {r : Int}
-    (hlo : IntKind.i32.minVal ≤ r) (hhi : r ≤ IntKind.i32.maxVal) :
-    -2147483648 ≤ r ∧ r ≤ 2147483647 := by
-  simp only [IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits, ↓reduceIte] at hlo hhi
-  omega
-
-private theorem u32_bounds_of_max {r : Int}
-    (hlo : 0 ≤ r) (hhi : r ≤ IntKind.u32.maxVal) :
-    0 ≤ r ∧ r ≤ 4294967295 := by
-  simp only [IntKind.maxVal, IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte] at hhi
-  omega
-
-private theorem normInt_u32_of_bounds {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 4294967295) :
-    PureEval.normInt .u32 v = v := by
-  unfold PureEval.normInt
-  simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte]
-  have hNat : (BitVec.ofInt 32 v).toNat = v.toNat := by
-    rw [BitVec.toNat_ofInt]
-    have hmod : v % ((2 ^ 32 : Nat) : Int) = v := Int.emod_eq_of_lt hlo (by omega)
-    rw [hmod]
-  rw [hNat]; omega
-
-private theorem evalCast_u32_of_bounds {v : Int} (hlo : 0 ≤ v) (hhi : v ≤ 4294967295) :
-    PureEval.evalCast (.int .u32) (.int .u32 v) = some (.int .u32 v) := by
-  simp [PureEval.evalCast, CTy.unqual, CTy.isVoid, CTy.intKind?, PureEval.ofIntCast,
-    normInt_u32_of_bounds hlo hhi]
-
-private theorem evalCast_i32_normInt (v : Int) :
-    PureEval.evalCast (.int .i32) (.int .i32 (PureEval.normInt .i32 v)) =
-      some (.int .i32 (PureEval.normInt .i32 v)) := by
-  have h1 : -(2 ^ (32 - 1) : Int) ≤ (BitVec.ofInt 32 v).toInt := BitVec.le_toInt (BitVec.ofInt 32 v)
-  have h2 : (BitVec.ofInt 32 v).toInt < (2 ^ (32 - 1) : Int) := @BitVec.toInt_lt 32 (BitVec.ofInt 32 v)
-  have hlo : -2147483648 ≤ (BitVec.ofInt 32 v).toInt := by omega
-  have hhi : (BitVec.ofInt 32 v).toInt ≤ 2147483647 := by omega
-  exact evalCast_i32_of_bounds hlo hhi
-
-private theorem noop_do_while_zero_wp (L : CProgramLogic) (prog : Program) (fn : FnDef)
-    (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv) :
-    IProp.entails (Q env)
-      (L.wp prog fn
-        (.whileLoop (.intLit .i32 1)
-          (.ifElse (.unary .logNot (.intLit .i32 0) (.int .i32)) .breakStmt .skip))
-        Q R env) := by
-  apply L.wp_while_if_break prog fn _ _ Q Q R env
-  intro env' h hQ
-  refine ⟨.int .i32 1, true, ?_, rfl, hQ⟩
-  simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 0) (by omega) (by omega), PureEval.isTruthy]
-
-private theorem sep_split_fuel63 (L : CProgramLogic) (P : IProp L.Heap) {h : L.Heap} :
-    letI : SepAlg L.Heap := L.sepAlg
-    (L.StackFuel 63 ∗ P) h → (L.StackFuel 1 ∗ (L.StackFuel 62 ∗ P)) h := by
-  letI : SepAlg L.Heap := L.sepAlg
-  intro hH
-  exact IProp.sep_assoc_l (L.StackFuel 1) (L.StackFuel 62) P h
-    (IProp.sep_mono (L.stackFuel_split 1 62) (IProp.entails_refl P) h hH)
-
-private theorem sep_merge_fuel63 (L : CProgramLogic) (P Q : IProp L.Heap)
-    {hf hr : L.Heap} (hc : L.sepAlg.compat hf hr)
-    (hFrame : Q hf)
-    (hRet : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1)
-      (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) P)) hr) :
-    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63) (@IProp.sep L.Heap L.sepAlg P Q))
-      (L.sepAlg.op hf hr) := by
-  letI : SepAlg L.Heap := L.sepAlg
-  have hComb : (Q ∗ (L.StackFuel 1 ∗ (L.StackFuel 62 ∗ P))) (L.sepAlg.op hf hr) :=
-    ⟨hf, hr, hc, rfl, hFrame, hRet⟩
-  have h1 := IProp.sep_comm Q _ _ hComb
-  have h2 := IProp.sep_mono (IProp.sep_assoc_r (L.StackFuel 1) (L.StackFuel 62) P)
-    (IProp.entails_refl Q) _ h1
-  have h3 := IProp.sep_mono
-    (IProp.sep_mono (L.stackFuel_merge 1 62) (IProp.entails_refl P))
-    (IProp.entails_refl Q) _ h2
-  exact IProp.sep_assoc_l (L.StackFuel 63) P Q _ h3
-
-private theorem sep_merge_fuel63_frame (L : CProgramLogic) (F P : IProp L.Heap)
-    {hf hr : L.Heap} (hc : L.sepAlg.compat hf hr)
-    (hFrame : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 62) F) hf)
-    (hRet : (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) P) hr) :
-    (@IProp.sep L.Heap L.sepAlg (L.StackFuel 63) (@IProp.sep L.Heap L.sepAlg P F))
-      (L.sepAlg.op hf hr) := by
-  letI : SepAlg L.Heap := L.sepAlg
-  have h0 : ((L.StackFuel 62 ∗ F) ∗ (L.StackFuel 1 ∗ P)) (L.sepAlg.op hf hr) :=
-    ⟨hf, hr, hc, rfl, hFrame, hRet⟩
-  have h1 := IProp.sep_comm (L.StackFuel 62 ∗ F) (L.StackFuel 1 ∗ P) _ h0
-  have h2 := IProp.sep_assoc_l (L.StackFuel 1) P (L.StackFuel 62 ∗ F) _ h1
-  have h3 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-    (IProp.sep_assoc_r P (L.StackFuel 62) F) _ h2
-  have h4 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-    (IProp.sep_mono (IProp.sep_comm P (L.StackFuel 62)) (IProp.entails_refl F)) _ h3
-  have h5 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-    (IProp.sep_assoc_l (L.StackFuel 62) P F) _ h4
-  have h6 := IProp.sep_assoc_r (L.StackFuel 1) (L.StackFuel 62) (P ∗ F) _ h5
-  exact IProp.sep_mono (L.stackFuel_merge 1 62) (IProp.entails_refl (P ∗ F)) _ h6
+/-! ## Initial Globals Extraction -/
 
 /-- Split `stderr` (initialized pointer) and `tool_stderr` (writable slot) out of `L.InitialGlobals prog`. -/
 private theorem split_stderr_globals (L : CProgramLogic) (prog : Program)
@@ -303,7 +200,7 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
   apply L.wp_while_break prog checkFn _ _ _ Inv Inv R env
   intro env' h' ⟨hdev', bsCur, hro'⟩
   -- 1. `tFcntl = fcntl(fdNum, 1);`
-  apply L.wp_call_ext prog checkFn (some tFcntl) ⟨none, "fcntl"⟩ (.int .i32) [.int .i32, .int .i32] true
+  apply L.wp_call_ext_direct prog checkFn (some tFcntl) ⟨none, "fcntl"⟩ (.int .i32) [.int .i32, .int .i32] true
     [.intLit .i32 fdNum, .intLit .i32 1] [.int .i32 fdNum, .int .i32 1]
     (fcntlGetfdSummary L) _ R env'
     hExtFcntl hFcntl rfl rfl rfl
@@ -347,7 +244,7 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
       -- 3. `(tOpen = open(devnull, openFlags); fd = tOpen; tAssign = fd); if (fd < 0) return 1;`
       apply L.wp_seq prog checkFn
       apply L.wp_seq prog checkFn
-      apply L.wp_call_ext prog checkFn (some tOpen) ⟨none, "open"⟩ (.int .i32)
+      apply L.wp_call_ext_direct prog checkFn (some tOpen) ⟨none, "open"⟩ (.int .i32)
         [.ptr (.const_ (.int .i8)), .int .i32] true
         [.var "devnull" (.ptr (.const_ (.int .i8))), .intLit .i32 openFlags]
         [p, .int .i32 openFlags]
@@ -388,12 +285,9 @@ private theorem checkfd_loop_wp (L : CProgramLogic) (prog : Program)
       · exact htALoc fdVal hfdB.1 hfdB.2
       let env4 := env3.update tAssign (.int .i32 fdVal)
       have hdev4 : env4 "devnull" = some p := by
-        have hbA : ("devnull" == tAssign) = false := beq_false_of_ne htANe.symm
-        have hbO : ("devnull" == tOpen) = false := beq_false_of_ne htONe.symm
-        simp [env4, env3, env2, AbsEnv.update, hbA, hbO, hdev1]
+        simp [env4, env3, env2, AbsEnv.update, htANe.symm, htONe.symm, hdev1]
       have hfd4 : env4 "fd" = some (.int .i32 fdVal) := by
-        have hbA : ("fd" == tAssign) = false := beq_false_of_ne htAFdNe.symm
-        simp [env4, env3, AbsEnv.update, hbA]
+        simp [env4, env3, AbsEnv.update, htAFdNe.symm]
       -- 4. `if (fd < 0) return 1; else skip;`
       apply L.wp_if prog checkFn _ _ _ (.int .i32 (if fdVal < 0 then 1 else 0)) (decide (fdVal < 0)) Inv R env4
       · simp [PureEval.evalExpr, hfd4,
@@ -434,7 +328,7 @@ theorem main_checkfds_valid (L : CProgramLogic) (prog : Program)
   dsimp only
   intro h hpre
   rcases hpre with ⟨rfl, rfl⟩
-  let initEnv : AbsEnv := fun name => ((checkFn.params.map (·.1)).zip ([] : List AbsVal)).lookup name
+  let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((checkFn.params.map (·.1)).zip ([] : List AbsVal)).lookup name)
   let R : AbsVal → IProp L.Heap := (mainCheckfdsSummary L).post []
   have hR1 : ∀ h', R (.int .i32 1) h' := fun _ => Or.inr rfl
   -- `const char * const devnull = "/dev/null";`
@@ -505,7 +399,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
     (hOpen : L.ExtValid "open" (openRoCStrSummary L))
     (hSignal : L.ExtValid "signal" (signalIgnSummary L))
     (deps : ToolMainInternalDeps L prog) :
-    L.ContractHolds prog Curl.Code.mainContract := by
+    L.ContractHolds prog Curl.Code.mainContract 64 := by
   letI : SepAlg L.Heap := L.sepAlg
   let mainFn := Curl.Code.ToolMain.tu.fns[1]!
   let checkFn := Curl.Code.ToolMain.tu.fns[0]!
@@ -515,7 +409,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
   have hInitStderrValid :
       L.FnValid prog ⟨none, "tool_init_stderr"⟩ (ToolStderr.toolInitStderrGlobalSummary L prog.tags) :=
     ToolStderr.tool_init_stderr_valid L prog hFindInitStderr
-  apply L.contract_of_wp_globals prog mainFn mainContract hFindMain rfl rfl rfl
+  apply L.contract_of_wp_globals prog mainFn mainContract 63 hFindMain rfl rfl rfl rfl
   intro args hlen hcast
   dsimp only
   match args with
@@ -532,7 +426,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       intro rv h'
       refine ⟨h', L.sepAlg.emp, L.sepAlg.compat_emp_right h', (L.sepAlg.op_emp_right h').symm, trivial, ?_⟩
       exact L.specPred_pure_intro [a0, a1] (some rv) .tt (Or.inl rfl) trivial L.sepAlg.emp trivial
-    let initEnv : AbsEnv := fun name => ((mainFn.params.map (·.1)).zip [a0, a1]).lookup name
+    let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((mainFn.params.map (·.1)).zip [a0, a1]).lookup name)
     intro h hInit
     -- 1. `CURLcode result = CURLE_OK;` (`result = (u32)0`)
     apply L.wp_seq prog mainFn
@@ -550,31 +444,26 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       have hG := IProp.sep_mono (IProp.entails_refl (L.StackFuel 63))
         (IProp.sep_mono (split_stderr_globals L prog hStderrGlob hToolStderrGlob) (IProp.entails_refl SPre))
         h hInit
-      have hF := sep_split_fuel63 L ((StdErrPre ∗ fun _ => True) ∗ SPre) hG
-      refine IProp.sep_mono (IProp.entails_refl (L.StackFuel 1)) ?_ h hF
-      intro hx hxH
-      have hA := IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-        (IProp.sep_assoc_l StdErrPre (fun _ => True) SPre) hx hxH
-      have hB := IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-        (IProp.sep_mono (IProp.entails_refl StdErrPre) (IProp.sep_comm (fun _ => True) SPre)) hx hA
-      have hC := IProp.sep_assoc_r (L.StackFuel 62) StdErrPre (SPre ∗ fun _ => True) hx hB
-      have hD := IProp.sep_mono (IProp.sep_comm (L.StackFuel 62) StdErrPre)
-        (IProp.entails_refl (SPre ∗ fun _ => True)) hx hC
-      exact IProp.sep_assoc_l StdErrPre (L.StackFuel 62) (SPre ∗ fun _ => True) hx hD
-    apply L.wp_call_internal prog mainFn none ⟨none, "tool_init_stderr"⟩ .void [] [] []
+      have hF := sep_split_fuel L 1 62 ((StdErrPre ∗ fun _ => True) ∗ SPre) hG
+      exact SepExpr.cancel_eq
+        (fun (k : Nat) => match k with | 0 => L.StackFuel 1 | 1 => L.StackFuel 62 | 2 => StdErrPre | 3 => (fun _ => True) | _ => SPre)
+        (.sep (.atom 0) (.sep (.atom 1) (.sep (.sep (.atom 2) (.atom 3)) (.atom 4))))
+        (.sep (.atom 0) (.sep (.atom 2) (.sep (.atom 1) (.sep (.atom 4) (.atom 3)))))
+        (by decide) h hF
+    apply L.wp_call_internal_direct prog mainFn none ⟨none, "tool_init_stderr"⟩ .void [] [] []
       (ToolStderr.toolInitStderrGlobalSummary L prog.tags) _ Rpost env1
       hInitStderrValid rfl rfl rfl rfl (fun _ => rfl) (by simp) (fun _ hd => by cases hd)
     refine IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
       (IProp.sep_mono (fun _ hs => ⟨rfl, hs⟩) ?_) h hSplit1
     intro hRem1 hRem1H rv1 hRet1 hc1 ⟨hf1', hPost1, hc1', heq1', hF1', ⟨_, hStdReady⟩⟩
     have hState1 : (L.StackFuel 63 ∗ (StdReady ∗ (SPre ∗ fun _ => True))) (L.sepAlg.op hRem1 hRet1) :=
-      sep_merge_fuel63_frame L (SPre ∗ fun _ => True) StdReady hc1 hRem1H
+      sep_merge_fuel_frame L 1 62 (SPre ∗ fun _ => True) StdReady hc1 hRem1H
         ⟨hf1', hPost1, hc1', heq1', hF1', hStdReady⟩
     -- 4. `if (main_checkfds()) { errorf("out of file descriptors"); return CURLE_FAILED_INIT; }`
     apply L.wp_seq prog mainFn
     apply L.wp_seq prog mainFn
-    have hSplit2 := sep_split_fuel63 L (StdReady ∗ (SPre ∗ fun _ => True)) hState1
-    apply L.wp_call_internal prog mainFn (some "__t0") checkFn.sym (.int .i32) [] [] []
+    have hSplit2 := sep_split_fuel L 1 62 (StdReady ∗ (SPre ∗ fun _ => True)) hState1
+    apply L.wp_call_internal_direct prog mainFn (some "__t0") checkFn.sym (.int .i32) [] [] []
       (mainCheckfdsSummary L) _ Rpost env1
       hCheckValid rfl rfl rfl rfl (fun h => by cases h) (by simp)
       (fun d hd rv _ hpost => by
@@ -589,15 +478,15 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
     intro rv2 hRet2 hc2 ⟨hf1_2, hPost2, hc2', heq2', hF1_2, hCheckRes⟩
     have hState2 : (L.StackFuel 63 ∗ ((StdReady ∗ SPre) ∗ fun _ => True))
         (L.sepAlg.op hRem2 hRet2) := by
-      have hM := sep_merge_fuel63_frame L (StdReady ∗ (SPre ∗ fun _ => True)) (fun _ => True) hc2 hRem2H
+      have hM := sep_merge_fuel_frame L 1 62 (StdReady ∗ (SPre ∗ fun _ => True)) (fun _ => True) hc2 hRem2H
         ⟨hf1_2, hPost2, hc2', heq2', hF1_2, trivial⟩
-      refine IProp.sep_mono (IProp.entails_refl (L.StackFuel 63)) ?_ _ hM
-      intro hx hxH
-      have h1 := IProp.sep_comm (fun _ => True) (StdReady ∗ (SPre ∗ fun _ => True)) hx hxH
-      have h2 := IProp.sep_mono (IProp.sep_assoc_r StdReady SPre (fun _ => True))
-        (IProp.entails_refl (fun _ => True)) hx h1
-      have h3 := IProp.sep_assoc_l (StdReady ∗ SPre) (fun _ => True) (fun _ => True) hx h2
-      exact IProp.sep_mono (IProp.entails_refl (StdReady ∗ SPre)) (fun _ _ => trivial) hx h3
+      have hRe := SepExpr.cancel_eq
+        (fun (k : Nat) => match k with | 0 => L.StackFuel 63 | 1 => StdReady | 2 => SPre | _ => (fun _ => True))
+        (.sep (.atom 0) (.sep (.atom 3) (.sep (.atom 1) (.sep (.atom 2) (.atom 4)))))
+        (.sep (.atom 0) (.sep (.sep (.atom 1) (.atom 2)) (.sep (.atom 3) (.atom 4))))
+        (by decide) _ hM
+      exact IProp.sep_mono (IProp.entails_refl _)
+        (IProp.sep_mono (IProp.entails_refl _) (fun _ _ => trivial)) _ hRe
     let env2 := env1.update "__t0" rv2
     rcases hCheckRes with rfl | rfl
     · -- Case `__t0 = 0`: branch not taken (`skip`), continue to `signal`
@@ -610,7 +499,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       apply L.wp_seq prog mainFn
       let sigFnTy : CTy := .fnPtr .void [.int .i32] false
       let sigIgnVal : AbsVal := .fnPtr ⟨some "__posix__", "SIG_IGN"⟩ sigFnTy
-      apply L.wp_call_ext prog mainFn (some "__t1") ⟨none, "signal"⟩ sigFnTy [.int .i32, sigFnTy] false
+      apply L.wp_call_ext_direct prog mainFn (some "__t1") ⟨none, "signal"⟩ sigFnTy [.int .i32, sigFnTy] false
         [.intLit .i32 13, .cast sigFnTy (.intLit .i32 1)]
         [.int .i32 13, sigIgnVal]
         (signalIgnSummary L) _ Rpost env2
@@ -640,14 +529,13 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       apply L.wp_seq prog mainFn
       apply L.wp_seq prog mainFn
       have hSplit3 : (L.StackFuel 1 ∗ ((L.StackFuel 62 ∗ StdReady) ∗ (SPre ∗ fun _ => True)))
-          (L.sepAlg.op hRem2 hRet2) := by
-        have h1 := sep_split_fuel63 L ((StdReady ∗ SPre) ∗ fun _ => True) hState2
-        have h2 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-          (IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-            (IProp.sep_assoc_l StdReady SPre (fun _ => True))) _ h1
-        exact IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-          (IProp.sep_assoc_r (L.StackFuel 62) StdReady (SPre ∗ fun _ => True)) _ h2
-      apply L.wp_call_internal prog mainFn (some "__t2") ⟨none, "globalconf_init"⟩ (.int .u32) [] [] []
+          (L.sepAlg.op hRem2 hRet2) :=
+        SepExpr.cancel_eq
+          (fun (k : Nat) => match k with | 0 => L.StackFuel 1 | 1 => L.StackFuel 62 | 2 => StdReady | 3 => SPre | _ => (fun _ => True))
+          (.sep (.atom 0) (.sep (.atom 1) (.sep (.sep (.atom 2) (.atom 3)) (.atom 4))))
+          (.sep (.atom 0) (.sep (.sep (.atom 1) (.atom 2)) (.sep (.atom 3) (.atom 4))))
+          (by decide) _ (sep_split_fuel L 1 62 ((StdReady ∗ SPre) ∗ fun _ => True) hState2)
+      apply L.wp_call_internal_direct prog mainFn (some "__t2") ⟨none, "globalconf_init"⟩ (.int .u32) [] [] []
         (globalconfInitSummary L prog.tags deps.GlobalReady) _ Rpost env2s
         deps.hGlobalInit rfl rfl rfl rfl (fun h => by cases h) (by simp)
         (fun d hd rv _ hpost => by
@@ -662,7 +550,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       have hState3 : (L.StackFuel 63 ∗
           ((if resInit = 0 then deps.GlobalReady else fun _ => True) ∗ (SPre ∗ fun _ => True)))
           (L.sepAlg.op hFrame3 hRet3) :=
-        sep_merge_fuel63 L (if resInit = 0 then deps.GlobalReady else fun _ => True) (SPre ∗ fun _ => True)
+        sep_merge_fuel_right L 1 62 (if resInit = 0 then deps.GlobalReady else fun _ => True) (SPre ∗ fun _ => True)
           hc3 hFrame3H ⟨hf1_3, hPost3, hc3', heq3', hF1_3, h62Glb⟩
       let env3a := env2s.update "__t2" (.int .u32 resInit)
       apply L.wp_seq prog mainFn
@@ -691,14 +579,13 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
         apply L.wp_seq prog mainFn
         apply L.wp_seq prog mainFn
         have hSplit4 : (L.StackFuel 1 ∗ ((L.StackFuel 62 ∗ (deps.GlobalReady ∗ SPre)) ∗ fun _ => True))
-            (L.sepAlg.op hFrame3 hRet3) := by
-          have h1 := sep_split_fuel63 L (deps.GlobalReady ∗ (SPre ∗ fun _ => True)) hState3
-          have h2 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-            (IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-              (IProp.sep_assoc_r deps.GlobalReady SPre (fun _ => True))) _ h1
-          exact IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-            (IProp.sep_assoc_r (L.StackFuel 62) (deps.GlobalReady ∗ SPre) (fun _ => True)) _ h2
-        apply L.wp_call_internal prog mainFn (some "__t4") ⟨none, "operate"⟩ (.int .u32)
+            (L.sepAlg.op hFrame3 hRet3) :=
+          SepExpr.cancel_eq
+            (fun (k : Nat) => match k with | 0 => L.StackFuel 1 | 1 => L.StackFuel 62 | 2 => deps.GlobalReady | 3 => SPre | _ => (fun _ => True))
+            (.sep (.atom 0) (.sep (.atom 1) (.sep (.atom 2) (.sep (.atom 3) (.atom 4)))))
+            (.sep (.atom 0) (.sep (.sep (.atom 1) (.sep (.atom 2) (.atom 3))) (.atom 4)))
+            (by decide) _ (sep_split_fuel L 1 62 (deps.GlobalReady ∗ (SPre ∗ fun _ => True)) hState3)
+        apply L.wp_call_internal_direct prog mainFn (some "__t4") ⟨none, "operate"⟩ (.int .u32)
           [.int .i32, .ptr (.ptr (.int .i8))]
           [.var "argc" (.int .i32), .var "argv" (.ptr (.ptr (.int .i8)))]
           [a0, a1]
@@ -716,7 +603,7 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
         rcases hsp4 with ⟨hf1_4, hPost4, hc4', heq4', hF1_4, ⟨resOp, rfl, hOpLo, hOpHi, h62Glb2⟩⟩
         have hOpB := u32_bounds_of_max hOpLo hOpHi
         have hState4 : (L.StackFuel 63 ∗ (deps.GlobalReady ∗ fun _ => True)) (L.sepAlg.op hFrame4 hRet4) :=
-          sep_merge_fuel63 L deps.GlobalReady (fun _ => True) hc4 hFrame4H
+          sep_merge_fuel_right L 1 62 deps.GlobalReady (fun _ => True) hc4 hFrame4H
             ⟨hf1_4, hPost4, hc4', heq4', hF1_4, h62Glb2⟩
         let env4a := env3.update "__t4" (.int .u32 resOp)
         apply L.wp_seq prog mainFn
@@ -730,11 +617,13 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
         let env4 := env4b.update "__t5" (.int .u32 resOp)
         -- 8b. `globalconf_free();`
         have hSplit5 : (L.StackFuel 1 ∗ ((L.StackFuel 62 ∗ deps.GlobalReady) ∗ fun _ => True))
-            (L.sepAlg.op hFrame4 hRet4) := by
-          have h1 := sep_split_fuel63 L (deps.GlobalReady ∗ fun _ => True) hState4
-          exact IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
-            (IProp.sep_assoc_r (L.StackFuel 62) deps.GlobalReady (fun _ => True)) _ h1
-        apply L.wp_call_internal prog mainFn none ⟨none, "globalconf_free"⟩ .void [] [] []
+            (L.sepAlg.op hFrame4 hRet4) :=
+          SepExpr.cancel_eq
+            (fun (k : Nat) => match k with | 0 => L.StackFuel 1 | 1 => L.StackFuel 62 | 2 => deps.GlobalReady | _ => (fun _ => True))
+            (.sep (.atom 0) (.sep (.atom 1) (.sep (.atom 2) (.atom 3))))
+            (.sep (.atom 0) (.sep (.sep (.atom 1) (.atom 2)) (.atom 3)))
+            (by decide) _ (sep_split_fuel L 1 62 (deps.GlobalReady ∗ fun _ => True) hState4)
+        apply L.wp_call_internal_direct prog mainFn none ⟨none, "globalconf_free"⟩ .void [] [] []
           (globalconfFreeSummary L deps.GlobalReady) _ Rpost env4
           deps.hGlobalFree rfl rfl rfl rfl (fun _ => rfl) (by simp) (fun _ hd => by cases hd)
         refine IProp.sep_mono (IProp.entails_refl _) (IProp.sep_mono (fun _ h62g => ⟨rfl, h62g⟩) ?_) _ hSplit5
@@ -771,39 +660,52 @@ theorem tool_main_contract_valid (L : CProgramLogic) (prog : Program)
       · rfl
       simp only [↓reduceIte]
       apply L.wp_seq prog mainFn
-      have hSplitErr := sep_split_fuel63 L ((StdReady ∗ SPre) ∗ fun _ => True) hState2
-      apply L.wp_call_internal_str1 prog mainFn ⟨none, "errorf"⟩ .void (.ptr (.const_ (.int .i8)))
-        outOfFdsBytes (errorfSummary L prog.tags) _ Rpost env2
-        deps.hErrorf rfl rfl rfl hOutOfFds (fun _ => rfl)
-      refine IProp.sep_mono (IProp.entails_refl (L.StackFuel 1)) ?_ _ hSplitErr
-      intro hErr hErrH vMsg hMsg hcMsg hIsMsg
-      have hComb : ((L.StackFuel 62 ∗ (StdReady ∗ L.IsRoCStr vMsg outOfFdsBytes)) ∗
-          (SPre ∗ fun _ => True)) (L.sepAlg.op hErr hMsg) := by
-        have h0 : ((L.StackFuel 62 ∗ ((StdReady ∗ SPre) ∗ fun _ => True)) ∗
-            L.IsRoCStr vMsg outOfFdsBytes) (L.sepAlg.op hErr hMsg) :=
-          ⟨hErr, hMsg, hcMsg, rfl, hErrH, hIsMsg⟩
-        have h1 := IProp.sep_mono
-          (IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-            (IProp.sep_assoc_l StdReady SPre (fun _ => True)))
-          (IProp.entails_refl _) _ h0
-        have h2 := IProp.sep_assoc_l (L.StackFuel 62) (StdReady ∗ (SPre ∗ fun _ => True))
-          (L.IsRoCStr vMsg outOfFdsBytes) _ h1
-        have h3 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-          (IProp.sep_assoc_l StdReady (SPre ∗ fun _ => True) (L.IsRoCStr vMsg outOfFdsBytes)) _ h2
-        have h4 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-          (IProp.sep_mono (IProp.entails_refl StdReady)
-            (IProp.sep_comm (SPre ∗ fun _ => True) (L.IsRoCStr vMsg outOfFdsBytes))) _ h3
-        have h5 := IProp.sep_mono (IProp.entails_refl (L.StackFuel 62))
-          (IProp.sep_assoc_r StdReady (L.IsRoCStr vMsg outOfFdsBytes) (SPre ∗ fun _ => True)) _ h4
-        exact IProp.sep_assoc_r (L.StackFuel 62) (StdReady ∗ L.IsRoCStr vMsg outOfFdsBytes)
-          (SPre ∗ fun _ => True) _ h5
-      refine IProp.sep_mono (fun _ hpre => ⟨vMsg, outOfFdsBytes, rfl, by decide, hpre⟩) ?_ _ hComb
-      intro hk _ _ hRetErr _ _
-      -- `return 2;`
-      apply L.wp_return_expr prog mainFn (.intLit .i32 2) (.int .i32 2) (.int .i32 2)
-      · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 2) (by omega) (by omega)]
-      · exact evalCast_i32_of_bounds (by omega) (by omega)
-      · exact hRpost _ _
+      apply L.wp_intro_strLit prog mainFn outOfFdsBytes _ _ Rpost env2 hOutOfFds
+      intro vMsg hMsg hcMsg hIsMsg
+      apply L.wp_call_internal prog mainFn none
+        (.addrOfFn ⟨none, "errorf"⟩ .void [.ptr (.const_ (.int .i8))] true)
+        ⟨none, "errorf"⟩ .void [.ptr (.const_ (.int .i8))] true
+        [.strLit outOfFdsBytes] [(outOfFdsBytes, vMsg)] [vMsg] [] []
+        (errorfSummary L prog.tags) _ Rpost env2
+        deps.hErrorf rfl rfl rfl rfl
+        (by simp [PureEval.evalRichExprList, PureEval.evalRichExpr])
+        (by simp) (fun _ => rfl)
+        (fun t v hm => by
+          simp only [List.length_singleton, List.take_succ_cons, List.take_zero,
+            List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, Prod.mk.injEq] at hm
+          rcases hm with ⟨htEq, hvEq⟩
+          rw [htEq, hvEq]
+          exact L.isRoCStr_cast_ptr vMsg outOfFdsBytes hMsg (.const_ (.int .i8)) hIsMsg)
+        (fun _ hd => by cases hd)
+      refine ⟨(fun _ hm => by cases hm), (fun _ _ hm => by cases hm), ?_, ?_⟩
+      · intro bs sv hm
+        simp only [List.mem_singleton, Prod.mk.injEq] at hm
+        rcases hm with ⟨hbsEq, hsvEq⟩
+        rw [hbsEq, hsvEq]
+        exact ⟨hMsg, L.sepAlg.op hRem2 hRet2, L.sepAlg.compat_symm _ _ hcMsg,
+          L.sepAlg.op_comm _ _ hcMsg, hIsMsg, trivial⟩
+      · have hSplitErr := sep_split_fuel L 1 62 ((StdReady ∗ SPre) ∗ fun _ => True) hState2
+        have hWithMsg : ((L.StackFuel 1 ∗ (L.StackFuel 62 ∗ ((StdReady ∗ SPre) ∗ fun _ => True))) ∗
+            L.IsRoCStr vMsg outOfFdsBytes) (L.sepAlg.op (L.sepAlg.op hRem2 hRet2) hMsg) :=
+          ⟨L.sepAlg.op hRem2 hRet2, hMsg, hcMsg, rfl, hSplitErr, hIsMsg⟩
+        have hCombAll : (L.StackFuel 1 ∗
+            ((L.StackFuel 62 ∗ (StdReady ∗ L.IsRoCStr vMsg outOfFdsBytes)) ∗ (SPre ∗ fun _ => True)))
+            (L.sepAlg.op (L.sepAlg.op hRem2 hRet2) hMsg) :=
+          SepExpr.cancel_eq
+            (fun (k : Nat) => match k with
+              | 0 => L.StackFuel 1 | 1 => L.StackFuel 62 | 2 => StdReady | 3 => SPre
+              | 4 => (fun _ => True) | _ => L.IsRoCStr vMsg outOfFdsBytes)
+            (.sep (.sep (.atom 0) (.sep (.atom 1) (.sep (.sep (.atom 2) (.atom 3)) (.atom 4)))) (.atom 5))
+            (.sep (.atom 0) (.sep (.sep (.atom 1) (.sep (.atom 2) (.atom 5))) (.sep (.atom 3) (.atom 4))))
+            (by decide) _ hWithMsg
+        refine IProp.sep_mono (IProp.entails_refl (L.StackFuel 1))
+          (IProp.sep_mono (fun _ hpre => ⟨vMsg, outOfFdsBytes, rfl, by decide, hpre⟩) ?_) _ hCombAll
+        intro hk _ _ hRetErr _ _
+        -- `return 2;`
+        apply L.wp_return_expr prog mainFn (.intLit .i32 2) (.int .i32 2) (.int .i32 2)
+        · simp [PureEval.evalExpr, ofIntExact_i32_of_bounds (v := 2) (by omega) (by omega)]
+        · exact evalCast_i32_of_bounds (by omega) (by omega)
+        · exact hRpost _ _
   | [] | [_] | _ :: _ :: _ :: _ => simp [mainContract, Curl.Code.mainContract] at hlen
 
 end Curl.Proof.ToolMain

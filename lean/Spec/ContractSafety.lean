@@ -8,29 +8,28 @@ namespace Spec
 
 open Core Semantics
 
-/-- Safety of a single public contract `c` in program `prog`.
-Assumes at least 64 frames of initial call-stack headroom (standard POSIX process entry). -/
-def ContractCallSafe (prog : Program) (pol : SemPolicy) (ext : ExtHandler)
-    (globals : GlobalAddrEnv) (c : FnContract) : Prop :=
+/-- Safety of a single public contract `c` in program `prog` with initial call-stack headroom `stackBudget`. -/
+def ContractCallSafe (prog : Program) (ext : ExtFn)
+    (globals : GlobalAddrEnv) (c : FnContract) (stackBudget : Nat := 64) : Prop :=
   ∃ fn, prog.findFn? c.fnSym = some fn ∧
     ∀ (m : Mem) (os : OSState) (args : List Val),
-      m.stackDepth + 64 ≤ m.maxStackDepth →
+      m.stackDepth + stackBudget ≤ m.maxStackDepth →
       Eval.StaticInitOk prog m →
       Eval.GlobalInitOk prog globals m →
       args.length = c.paramTys.length →
-      (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) →
+      (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy prog.tags ty v) →
       interpSpecProp m args none c.pre →
       ∃ s0, entryState prog fn globals m os args = some s0 ∧
-        Safe prog pol ext s0 ∧
-        ∀ rv m' os', Star (Step prog pol ext) s0 (.returned rv m' os') →
+        Safe prog ext s0 ∧
+        ∀ rv m' os', Star (Step prog ext) s0 (.returned rv m' os') →
           interpSpecProp m' args (some rv) c.post
 
 /-- Unified project-level safety goal: every public contract in `contracts` holds
 without UB on all executions of `linkTUs tus` and satisfies its postcondition on every return. -/
 def ContractSafety (tus : List TranslationUnit) (contracts : List FnContract)
-    (pol : SemPolicy) (ext : ExtHandler) : Prop :=
+    (ext : ExtFn) (stackBudget : Nat := 64) : Prop :=
   let prog := linkTUs tus
   ∀ (globals : GlobalAddrEnv),
-    ∀ c ∈ contracts, ContractCallSafe prog pol ext globals c
+    ∀ c ∈ contracts, ContractCallSafe prog ext globals c stackBudget
 
 end Spec

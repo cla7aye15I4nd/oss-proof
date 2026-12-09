@@ -107,6 +107,24 @@ theorem sep_emp_left_inv (P : IProp H) : P ⊢ (emp ∗ P) := by
   intro h hP
   exact ⟨SepAlg.emp, h, SepAlg.compat_emp_left h, (SepAlg.op_emp_left h).symm, rfl, hP⟩
 
+@[c_mem]
+theorem sep_emp_right (P : IProp H) : (P ∗ emp) ⊢ P := by
+  intro h ⟨h1, _, _, heq, hP, rfl⟩
+  rwa [heq, SepAlg.op_emp_right]
+
+@[c_mem]
+theorem sep_emp_right_inv (P : IProp H) : P ⊢ (P ∗ emp) := by
+  intro h hP
+  exact ⟨h, SepAlg.emp, SepAlg.compat_emp_right h, (SepAlg.op_emp_right h).symm, hP, rfl⟩
+
+theorem sep_pure_left (p : Prop) (P : IProp H) : (⌜p⌝ ∗ P) ⊢ (fun h => p ∧ P h) := by
+  intro h ⟨_, h2, _, heq, ⟨hp, rfl⟩, hP⟩
+  exact ⟨hp, by rwa [heq, SepAlg.op_emp_left]⟩
+
+theorem sep_pure_left_inv (p : Prop) (P : IProp H) : (fun h => p ∧ P h) ⊢ (⌜p⌝ ∗ P) := by
+  intro h ⟨hp, hP⟩
+  exact ⟨SepAlg.emp, h, SepAlg.compat_emp_left h, (SepAlg.op_emp_left h).symm, ⟨hp, rfl⟩, hP⟩
+
 theorem sep_mono {P1 P2 Q1 Q2 : IProp H} (hp : P1 ⊢ P2) (hq : Q1 ⊢ Q2) :
     (P1 ∗ Q1) ⊢ (P2 ∗ Q2) := by
   intro h ⟨h1, h2, hc, heq, hP1, hQ1⟩
@@ -271,6 +289,59 @@ theorem cancel_sound {H : Type u} [SepAlg H] {Atom : Type v} [DecidableEq Atom]
   refine IProp.entails_trans hL ?_
   refine IProp.entails_trans (IProp.sep_mono (IProp.entails_refl _) hres) ?_
   exact IProp.entails_trans hR (flatten_sound interp e2).2
+
+/-- Reflective AC equality: if `cancelLists` reduces both sides to `([], [])`, then `eval e1 ⊢ eval e2`. -/
+theorem cancel_eq {H : Type u} [SepAlg H] {Atom : Type v} [DecidableEq Atom]
+    (interp : Atom → IProp H) (e1 e2 : SepExpr Atom)
+    (h : cancelLists (flatten e1) (flatten e2) = ([], [])) :
+    eval interp e1 ⊢ eval interp e2 := by
+  apply cancel_sound interp e1 e2
+  rw [h]
+  exact IProp.entails_refl _
+
+/-- Reflective AC frame reduction with a single residual entailment `a ⊢ b`. -/
+theorem cancel_one {H : Type u} [SepAlg H] {Atom : Type v} [DecidableEq Atom]
+    (interp : Atom → IProp H) (e1 e2 : SepExpr Atom) (a b : Atom)
+    (h : cancelLists (flatten e1) (flatten e2) = ([a], [b]))
+    (hab : interp a ⊢ interp b) :
+    eval interp e1 ⊢ eval interp e2 := by
+  apply cancel_sound interp e1 e2
+  rw [h]
+  exact IProp.sep_mono hab (IProp.entails_refl _)
+
+/-- Reflective AC frame reduction with a residual binary merge `a ∗ b ⊢ c`. -/
+theorem cancel_merge2 {H : Type u} [SepAlg H] {Atom : Type v} [DecidableEq Atom]
+    (interp : Atom → IProp H) (e1 e2 : SepExpr Atom) (a b c : Atom)
+    (h : cancelLists (flatten e1) (flatten e2) = ([a, b], [c]))
+    (habc : (interp a ∗ interp b) ⊢ interp c) :
+    eval interp e1 ⊢ eval interp e2 := by
+  apply cancel_sound interp e1 e2
+  rw [h]
+  intro h0 ⟨ha, hbe, hc1, heq1, hA, ⟨hb, hemp, hc2, heq2, hB, hempEq⟩⟩
+  change hemp = SepAlg.emp at hempEq
+  subst hempEq
+  have hbe' : hbe = hb := by rw [heq2, SepAlg.op_emp_right]
+  rw [hbe'] at hc1 heq1
+  refine ⟨SepAlg.op ha hb, SepAlg.emp, SepAlg.compat_emp_right _, ?_, habc _ ⟨ha, hb, hc1, rfl, hA, hB⟩, rfl⟩
+  rw [heq1, SepAlg.op_emp_right]
+
+/-- Reflective AC frame reduction with a residual binary split `a ⊢ b ∗ c`. -/
+theorem cancel_split2 {H : Type u} [SepAlg H] {Atom : Type v} [DecidableEq Atom]
+    (interp : Atom → IProp H) (e1 e2 : SepExpr Atom) (a b c : Atom)
+    (h : cancelLists (flatten e1) (flatten e2) = ([a], [b, c]))
+    (habc : interp a ⊢ (interp b ∗ interp c)) :
+    eval interp e1 ⊢ eval interp e2 := by
+  apply cancel_sound interp e1 e2
+  rw [h]
+  intro h0 ⟨ha, hemp, _, heq, hA, hempEq⟩
+  change hemp = SepAlg.emp at hempEq
+  subst hempEq
+  have h0' : h0 = ha := by rw [heq, SepAlg.op_emp_right]
+  rw [h0']
+  obtain ⟨hb, hc_, hcbc, heqbc, hB, hC⟩ := habc ha hA
+  exact ⟨hb, SepAlg.op hc_ SepAlg.emp, by rwa [SepAlg.op_emp_right],
+    by rw [heqbc, SepAlg.op_emp_right], hB,
+    ⟨hc_, SepAlg.emp, SepAlg.compat_emp_right _, rfl, hC, rfl⟩⟩
 
 end SepExpr
 

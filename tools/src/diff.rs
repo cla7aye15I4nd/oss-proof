@@ -4,11 +4,10 @@
 //! 1. C11 Semantic Corpus: local `tests/sem-diff/*.c`, lossless `--core-json == --core`
 //!    roundtrips, plus Cerberus (`ci`, `pnvi`, `suite`, `bytes`, `tcc`) and GCC C-Torture
 //!    (`execute`) when `build/cerberus/tests` is present.
-//! 2. Config-Driven Multi-TU CLI Projects (`projects/*/cli-diff.cfg` or `--cli <cfg>`):
-//!    mechanically translates all CMake target TUs via `c2lean --core-json` and verifies
-//!    byte-for-byte agreement between Lean `Semantics.CliExec` and the native binary.
+//! 2. Config-Driven Multi-TU Projects (`projects/*/project.cfg` or `--project <cfg>`):
+//!    mechanically translates all CMake target TUs via `c2lean --core-json`.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::io::{Read, Write};
@@ -31,23 +30,29 @@ const KNOWN_EXCLUSIONS: &[&str] = &[
     "gcc-torture/align-3",
     "gcc-torture/call-trap-1",
     "ci/0329-rvalue-temporary-lifetime.undef",
+    // `main` declared with a non-`int` return type: its exit status is not specified.
+    "ci/0201-main-return-type.undef",
 ];
+
+/// Corpus programs on which Clang + glibc report UB that the pinned standard defines
+/// (`docs/UB-STANDARD.md`, LIB-3 and open item O3): UBSan's `nonnull` attribute check on a
+/// zero-length `memcpy` with a null pointer, defined since N3322. The model must run them cleanly.
+const N3322_DEFINED: &[&str] = &["ci/0366-memcpy_zero_size_null.undef"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OnlyMode {
     All,
     Corpus,
-    Cli,
+    Projects,
 }
 
 #[derive(Debug)]
 struct DiffArgs {
     only: OnlyMode,
-    cli_cfgs: Vec<PathBuf>,
+    project_cfgs: Vec<PathBuf>,
     suites: Vec<String>,
     limit: usize,
     fuel: u64,
-    mode: String,
     show_issues: usize,
     strict: bool,
 }
@@ -56,7 +61,7 @@ impl Default for DiffArgs {
     fn default() -> Self {
         Self {
             only: OnlyMode::All,
-            cli_cfgs: Vec::new(),
+            project_cfgs: Vec::new(),
             suites: vec![
                 "local",
                 "ci",
@@ -71,7 +76,6 @@ impl Default for DiffArgs {
             .collect(),
             limit: 0,
             fuel: 200_000,
-            mode: "cli".to_string(),
             show_issues: 25,
             strict: false,
         }
@@ -84,12 +88,11 @@ fn print_usage() {
 Usage: oss-proof diff [OPTIONS]
 
 Options:
-  --only <all|corpus|cli>    Suite subset to run (default: all)
-  --cli <path/to/cfg>        Specific CLI diff config file (repeatable; default: projects/*/cli-diff.cfg)
+  --only <all|corpus|projects>  Subset to run (default: all)
+  --project <path/to/cfg>    Project config to translate (repeatable; default: projects/*/project.cfg)
   --suites <s1,s2,...>       Corpus suites (local,ci,pnvi,suite,bytes,tcc,gcc-torture,csmith)
   --limit <N>                Optional cap on corpus files
   --fuel <N>                 Step fuel per corpus test (default: 200000)
-  --mode <cli|exec|both>     Lean evaluation engine (default: cli)
   --show-issues <N>          Max mismatches to print per category (default: 25)
   --strict                   Also fail non-zero on false-UB cases
   -h, --help                 Show this help message"
@@ -117,13 +120,13 @@ fn parse_args(raw: &[String]) -> Result<Option<DiffArgs>, String> {
                 args.only = match v.as_str() {
                     "all" => OnlyMode::All,
                     "corpus" => OnlyMode::Corpus,
-                    "cli" => OnlyMode::Cli,
+                    "projects" => OnlyMode::Projects,
                     other => return Err(format!("invalid --only value: `{other}`")),
                 };
             }
-            "--cli" => {
-                let v = next_val(&mut i, "--cli")?;
-                args.cli_cfgs.push(PathBuf::from(v));
+            "--project" => {
+                let v = next_val(&mut i, "--project")?;
+                args.project_cfgs.push(PathBuf::from(v));
             }
             "--suites" => {
                 let v = next_val(&mut i, "--suites")?;
@@ -144,13 +147,6 @@ fn parse_args(raw: &[String]) -> Result<Option<DiffArgs>, String> {
                 args.fuel = v
                     .parse()
                     .map_err(|_| format!("invalid --fuel integer: `{v}`"))?;
-            }
-            "--mode" => {
-                let v = next_val(&mut i, "--mode")?;
-                if !matches!(v.as_str(), "cli" | "exec" | "both") {
-                    return Err(format!("invalid --mode value: `{v}`"));
-                }
-                args.mode = v;
             }
             "--show-issues" => {
                 let v = next_val(&mut i, "--show-issues")?;
@@ -285,16 +281,6 @@ fn is_newer_than(target: &Path, dep1: SystemTime, dep2: SystemTime) -> bool {
         return false;
     };
     t >= dep1 && t >= dep2
-}
-
-fn bytes_to_hex(bs: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bs.len() * 2);
-    for &b in bs {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
 }
 
 fn json_str(s: &str) -> String {
@@ -553,6 +539,9 @@ fn has_gnu_nested_fn(src: &str) -> bool {
     }
     false
 }
+/// Exit status of a program that calls `abort` (`Libc.abortStatus`, 128 + SIGABRT).
+const ABORT_STATUS: i64 = 134;
+
 
 fn has_sanitizer_output(stderr: &[u8]) -> bool {
     let text = String::from_utf8_lossy(stderr);
@@ -563,8 +552,9 @@ fn has_sanitizer_output(stderr: &[u8]) -> bool {
         || (text.contains("SUMMARY:") && text.contains("Sanitizer"))
 }
 
+
 // ---------------------------------------------------------------------------
-// Part 1: C11 Semantic Corpus + Core-JSON Roundtrip
+// Part 1: C Semantic Corpus + Core-JSON Roundtrip
 // ---------------------------------------------------------------------------
 
 struct CorpusCase {
@@ -579,8 +569,7 @@ struct PreppedCase {
     clang_rc: i64,
     clang_ub: bool,
     clang_abort: bool,
-    clang_out_hex: String,
-    has_pct_p: bool,
+
     expected_ub_name: bool,
 }
 
@@ -787,7 +776,6 @@ fn prep_corpus_one(
                         let clang_abort = r0.signal == Some(6) && !has_san;
                         let clang_ub = has_san || (r0.signal.is_some() && !clang_abort);
                         let clang_rc = r0.exit_code.unwrap_or(0) & 0xFF;
-                        let clang_out_hex = bytes_to_hex(&r0.stdout);
                         let mut o2_ok = true;
                         if !clang_ub && !clang_abort {
                             let bin2 = cache_dir.join(format!("{safe}.o2.bin"));
@@ -819,9 +807,7 @@ fn prep_corpus_one(
                             let _ = fs::remove_file(&bin2);
                         }
                         format!(
-                            "{{\"schema\":{META_SCHEMA_VER},\"clang_rc\":{clang_rc},\"clang_ub\":{clang_ub},\"clang_abort\":{clang_abort},\"clang_out_hex\":{},\"o2_ok\":{o2_ok},\"has_pct_p\":{}}}",
-                            json_str(&clang_out_hex),
-                            src.contains("%p")
+                            "{{\"schema\":{META_SCHEMA_VER},\"clang_rc\":{clang_rc},\"clang_ub\":{clang_ub},\"clang_abort\":{clang_abort},\"o2_ok\":{o2_ok}}}"
                         )
                     }
                     _ => format!("{{\"schema\":{META_SCHEMA_VER},\"skip\":\"clang_timeout\"}}"),
@@ -885,11 +871,6 @@ fn prep_corpus_one(
         clang_rc: meta_val.get_i64("clang_rc").unwrap_or(0),
         clang_ub: meta_val.get_bool("clang_ub").unwrap_or(false),
         clang_abort: meta_val.get_bool("clang_abort").unwrap_or(false),
-        clang_out_hex: meta_val
-            .get_str("clang_out_hex")
-            .unwrap_or("")
-            .to_string(),
-        has_pct_p: meta_val.get_bool("has_pct_p").unwrap_or(false),
         expected_ub_name,
     })
 }
@@ -965,12 +946,10 @@ fn run_corpus_suite(
             batch_json.push(',');
         }
         batch_json.push_str(&format!(
-            "{{\"name\":{},\"jsonPath\":{},\"fuel\":{},\"mode\":{},\"strictC11\":{}}}",
+            "{{\"name\":{},\"jsonPath\":{},\"fuel\":{}}}",
             json_str(&p.name),
             json_str(&p.json_path.to_string_lossy()),
-            args.fuel,
-            json_str(&args.mode),
-            p.expected_ub_name
+            args.fuel
         ));
     }
     batch_json.push(']');
@@ -1009,20 +988,14 @@ fn run_corpus_suite(
 
     let mut pass_val = 0usize;
     let mut pass_ub_both = 0usize;
-    let mut pass_ub_strict = 0usize;
+    let mut pass_ub_stricter = 0usize;
+    let mut pass_n3322 = 0usize;
     let mut skip_oof = 0usize;
-    let mut skip_unmodeled = 0usize;
     let mut fail_val_mismatch: Vec<(String, String)> = Vec::new();
-    let mut fail_stdout_mismatch: Vec<(String, String)> = Vec::new();
-    let mut fail_aborted: Vec<(String, String)> = Vec::new();
     let mut fail_missed_ub: Vec<(String, String)> = Vec::new();
     let mut fail_false_ub: Vec<(String, String)> = Vec::new();
     let mut fail_load_err: Vec<(String, String)> = Vec::new();
-    let mut fail_parity: Vec<(String, String)> = Vec::new();
-    let mut parity_checked = 0usize;
 
-    let use_cli = args.mode == "cli" || args.mode == "both";
-    let check_parity = args.mode == "both";
     for p in &prepped {
         let Some(lr) = lean_map.get(&p.name) else {
             fail_load_err.push((p.name.clone(), "missing result".into()));
@@ -1032,65 +1005,19 @@ fn run_corpus_suite(
             fail_load_err.push((p.name.clone(), err.to_string()));
             continue;
         }
-        let status = if use_cli {
-            lr.get_str("cliStatus")
-        } else {
-            lr.get_str("execStatus")
-        }
-        .unwrap_or("");
-        let code = if use_cli {
-            lr.get_i64("cliExit")
-        } else {
-            lr.get_i64("execExit")
-        }
-        .unwrap_or(0);
-        let msg = if use_cli {
-            lr.get_str("cliMsg")
-        } else {
-            lr.get_str("execMsg")
-        }
-        .unwrap_or("");
-        let out_hex = if use_cli {
-            lr.get_str("cliOutHex").unwrap_or("")
-        } else {
-            ""
-        };
+        let status = lr.get_str("status").unwrap_or("");
+        let code = lr.get_i64("exit").unwrap_or(0);
+        let msg = lr.get_str("msg").unwrap_or("");
 
         if status == "oof" {
             skip_oof += 1;
-            continue;
-        }
-        if status == "ub" && msg.contains("unmodeled") {
-            skip_unmodeled += 1;
-            continue;
-        }
-
-        if check_parity {
-            let ex_st = lr.get_str("execStatus").unwrap_or("");
-            let ex_code = lr.get_i64("execExit").unwrap_or(0);
-            let ex_msg = lr.get_str("execMsg").unwrap_or("");
-            let ex_unmodeled = ex_st == "ub"
-                && (ex_msg.contains("unmodeled") || ex_msg.contains("unknown external"));
-            if ex_st != "oof" && !ex_unmodeled {
-                parity_checked += 1;
-                let ok_match = ex_st == status
-                    && (status != "ok" || ex_code.rem_euclid(256) == code.rem_euclid(256));
-                if !ok_match {
-                    fail_parity.push((
-                        p.name.clone(),
-                        format!("exec={ex_st}({ex_code},{ex_msg}) vs cli={status}({code},{msg})"),
-                    ));
-                }
-            }
-        }
-
-        if p.clang_abort {
-            if status == "ub" && msg.contains("program aborted via") {
-                pass_val += 1;
+        } else if p.clang_ub && N3322_DEFINED.contains(&p.name.as_str()) {
+            if status == "ok" {
+                pass_n3322 += 1;
             } else {
                 fail_val_mismatch.push((
                     p.name.clone(),
-                    format!("clang=abort lean={status}({code},{msg})"),
+                    format!("clang=UB(nonnull) N3322=defined lean={status}({code},{msg})"),
                 ));
             }
         } else if p.clang_ub {
@@ -1100,53 +1027,35 @@ fn run_corpus_suite(
                 fail_missed_ub.push((p.name.clone(), format!("clang=UB lean=ok({code})")));
             }
         } else if status == "ok" {
+            // Clang ran to an exit status or to `abort`; the model must end the same way.
+            let clang_rc = if p.clang_abort { ABORT_STATUS } else { p.clang_rc };
             let lean_rc = code.rem_euclid(256);
-            if lean_rc != p.clang_rc {
-                fail_val_mismatch
-                    .push((p.name.clone(), format!("lean={lean_rc} clang={}", p.clang_rc)));
-            } else if use_cli && !p.has_pct_p && out_hex != p.clang_out_hex {
-                fail_stdout_mismatch.push((
-                    p.name.clone(),
-                    format!(
-                        "lean_hex={} clang_hex={}",
-                        &out_hex[..out_hex.len().min(60)],
-                        &p.clang_out_hex[..p.clang_out_hex.len().min(60)]
-                    ),
-                ));
-            } else {
+            if lean_rc == clang_rc {
                 pass_val += 1;
-            }
-        } else if status == "ub" {
-            if msg.contains("program aborted via") {
-                fail_aborted.push((p.name.clone(), msg.to_string()));
-            } else if p.expected_ub_name || p.name.starts_with("pnvi/") {
-                pass_ub_strict += 1;
+            } else if p.clang_abort {
+                fail_val_mismatch.push((p.name.clone(), format!("lean={lean_rc} clang=abort")));
             } else {
-                fail_false_ub.push((p.name.clone(), msg.to_string()));
+                fail_val_mismatch.push((p.name.clone(), format!("lean={lean_rc} clang={clang_rc}")));
             }
+        } else if p.expected_ub_name || p.name.starts_with("pnvi/") {
+            pass_ub_stricter += 1;
+        } else {
+            // The model reports UB (or stops at an external it does not model) where Clang's
+            // sanitizers report nothing: a completeness gap, counted but only fatal with --strict.
+            fail_false_ub.push((p.name.clone(), msg.to_string()));
         }
     }
 
-    let total_pass = pass_val + pass_ub_both + pass_ub_strict;
-    let parity_note = if check_parity {
-        format!(
-            ", exec==cli={}/{parity_checked}",
-            parity_checked - fail_parity.len()
-        )
-    } else {
-        String::new()
-    };
+    let total_pass = pass_val + pass_ub_both + pass_ub_stricter + pass_n3322;
     println!(
-        "[diff/corpus] OK: {total_pass} passed (val+stdout={pass_val}, ub={pass_ub_both}, strict_c11={pass_ub_strict}{parity_note}; skip_oof={skip_oof}, skip_unmodeled={skip_unmodeled}, false_ub={})",
+        "[diff/corpus] OK: {total_pass} passed (val={pass_val}, ub={pass_ub_both}, stricter={pass_ub_stricter}, n3322={pass_n3322}; skip_oof={skip_oof}, false_ub={})",
         fail_false_ub.len()
     );
     for (label, list) in [
         ("fail_val_mismatch", &fail_val_mismatch),
-        ("fail_stdout_mismatch", &fail_stdout_mismatch),
-        ("fail_aborted", &fail_aborted),
         ("fail_missed_ub", &fail_missed_ub),
         ("fail_load_err", &fail_load_err),
-        ("fail_parity", &fail_parity),
+        ("false_ub", &fail_false_ub),
     ] {
         if !list.is_empty() {
             eprintln!("[diff/corpus] {label}: {}", list.len());
@@ -1156,12 +1065,7 @@ fn run_corpus_suite(
         }
     }
 
-    let mut hard_fails = fail_val_mismatch.len()
-        + fail_stdout_mismatch.len()
-        + fail_aborted.len()
-        + fail_missed_ub.len()
-        + fail_load_err.len()
-        + fail_parity.len();
+    let mut hard_fails = fail_val_mismatch.len() + fail_missed_ub.len() + fail_load_err.len();
     if args.strict {
         hard_fails += fail_false_ub.len();
     }
@@ -1169,24 +1073,21 @@ fn run_corpus_suite(
 }
 
 // ---------------------------------------------------------------------------
-// Part 2: Config-Driven Multi-TU CLI Project Differential Suites
+// Part 2: Config-Driven Translation of Multi-TU Projects
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct CliDiffConfig {
+struct ProjectConfig {
     name: String,
     src_dir: PathBuf,
     build_dir: PathBuf,
-    binary: PathBuf,
-    data_dir: PathBuf,
     ir_dir: PathBuf,
-    argv0: String,
     cmake_targets: Vec<String>,
     extra_cflags: Vec<String>,
     setup_hint: String,
 }
 
-impl CliDiffConfig {
+impl ProjectConfig {
     fn parse(text: &str) -> Result<Self, String> {
         let mut kv: HashMap<String, String> = HashMap::new();
         for raw_line in text.lines() {
@@ -1195,7 +1096,7 @@ impl CliDiffConfig {
                 continue;
             }
             let Some((k, v)) = line.split_once('=') else {
-                return Err(format!("invalid cli-diff.cfg line (expected key = value): `{line}`"));
+                return Err(format!("invalid project.cfg line (expected key = value): `{line}`"));
             };
             kv.insert(k.trim().to_string(), v.trim().to_string());
         }
@@ -1203,15 +1104,12 @@ impl CliDiffConfig {
             kv.get(k)
                 .filter(|v| !v.is_empty())
                 .cloned()
-                .ok_or_else(|| format!("missing required key `{k}` in cli-diff.cfg"))
+                .ok_or_else(|| format!("missing required key `{k}` in project.cfg"))
         };
         let name = req("name")?;
         let src_dir = PathBuf::from(req("src_dir")?);
         let build_dir = PathBuf::from(req("build_dir")?);
-        let binary = PathBuf::from(req("binary")?);
-        let data_dir = PathBuf::from(req("data_dir")?);
         let ir_dir = PathBuf::from(req("ir_dir")?);
-        let argv0 = kv.get("argv0").cloned().unwrap_or_else(|| name.clone());
         let cmake_targets: Vec<String> = req("cmake_targets")?
             .split(',')
             .map(|s| s.trim().to_string())
@@ -1229,10 +1127,7 @@ impl CliDiffConfig {
             name,
             src_dir,
             build_dir,
-            binary,
-            data_dir,
             ir_dir,
-            argv0,
             cmake_targets,
             extra_cflags,
             setup_hint,
@@ -1246,12 +1141,12 @@ impl CliDiffConfig {
     }
 }
 
-fn discover_cli_configs(root: &Path) -> Vec<PathBuf> {
+fn discover_project_configs(root: &Path) -> Vec<PathBuf> {
     let projects_dir = root.join("projects");
     let mut cfgs = Vec::new();
     if let Ok(rd) = fs::read_dir(&projects_dir) {
         for ent in rd.flatten() {
-            let p = ent.path().join("cli-diff.cfg");
+            let p = ent.path().join("project.cfg");
             if p.is_file() {
                 cfgs.push(p);
             }
@@ -1344,7 +1239,7 @@ fn translate_project_tus(
     jobs: &[TuBuildJob],
     oss_proof: &Path,
     out_dir: &Path,
-) -> Result<PathBuf, String> {
+) -> Result<(), String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir ir dir failed: {e}"))?;
     let tool_mtime = mtime_of(oss_proof).unwrap_or(UNIX_EPOCH);
     let todo: Vec<&TuBuildJob> = jobs
@@ -1358,7 +1253,7 @@ fn translate_project_tus(
     let ns = format!("CliIR.{proj_name}");
     if !todo.is_empty() {
         println!(
-            "[diff/cli:{proj_name}] Translating {}/{} C files via c2lean --core-json...",
+            "[diff/project:{proj_name}] Translating {}/{} C files via c2lean --core-json...",
             todo.len(),
             jobs.len()
         );
@@ -1406,7 +1301,7 @@ fn translate_project_tus(
         if !errs.is_empty() {
             for (f, e) in errs.iter().take(5) {
                 eprintln!(
-                    "[diff/cli:{proj_name}] ERROR translating {}:\n{}",
+                    "[diff/project:{proj_name}] ERROR translating {}:\n{}",
                     f.display(),
                     &e[..e.len().min(400)]
                 );
@@ -1414,455 +1309,31 @@ fn translate_project_tus(
             return Err(format!("{} TU translation(s) failed", errs.len()));
         }
         println!(
-            "[diff/cli:{proj_name}] Translated {} TUs in {:.2}s (0 errors).",
+            "[diff/project:{proj_name}] Translated {} TUs in {:.2}s (0 errors).",
             todo.len(),
             t0.elapsed().as_secs_f64()
         );
     } else {
         println!(
-            "[diff/cli:{proj_name}] All {} Core-IR JSON files up-to-date.",
+            "[diff/project:{proj_name}] All {} Core-IR JSON files up-to-date.",
             jobs.len()
         );
     }
-
-    let manifest = out_dir.join(format!("manifest_{proj_name}.txt"));
-    let mut mtxt = String::new();
-    for j in jobs {
-        mtxt.push_str(&j.out_json.to_string_lossy());
-        mtxt.push('\n');
-    }
-    fs::write(&manifest, mtxt).map_err(|e| format!("write manifest failed: {e}"))?;
-    Ok(manifest)
+    Ok(())
 }
 
-fn expand_repeat_macros(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(pos) = rest.find("%repeat[") {
-        out.push_str(&rest[..pos]);
-        let after = &rest[pos + 8..];
-        let Some(end) = after.find("]%") else {
-            out.push_str("%repeat[");
-            rest = after;
-            continue;
-        };
-        let inside = &after[..end];
-        let mut expanded = None;
-        if let Some(xpos) = inside.find(" x ") {
-            if let Ok(cnt) = inside[..xpos].trim().parse::<usize>() {
-                expanded = Some(inside[xpos + 3..].repeat(cnt));
-            }
-        }
-        if let Some(exp) = expanded {
-            out.push_str(&exp);
-        } else {
-            out.push_str("%repeat[");
-            out.push_str(inside);
-            out.push_str("]%");
-        }
-        rest = &after[end + 2..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn hex_val(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
-fn expand_macros_bytes(s: &str, testnum: &str, logdir: &str, srcdir: &str) -> Vec<u8> {
-    let mut expanded = expand_repeat_macros(s);
-    let repls = [
-        ("%HOSTIP", "127.0.0.1"),
-        ("%HOST6IP", "[::1]"),
-        ("%CLIENTIP", "127.0.0.1"),
-        ("%NOLISTENPORT", "1"),
-        ("%HTTPPORT", "1"),
-        ("%SSHPORT", "1"),
-        ("%LOGDIR", logdir),
-        ("%TESTNUMBER", testnum),
-        ("%SRCDIR", srcdir),
-        ("%FILE_PWD", ""),
-        ("%SFTP_PWD", ""),
-        ("%USER", "testuser"),
-        ("%PWD", logdir),
-        ("%LT", "<"),
-        ("%GT", ">"),
-    ];
-    for (k, v) in repls {
-        expanded = expanded.replace(k, v);
-    }
-
-    let mut out = Vec::with_capacity(expanded.len());
-    let mut rest = expanded.as_str();
-    while let Some(pos) = rest.find("%hex[") {
-        out.extend_from_slice(rest[..pos].as_bytes());
-        let after = &rest[pos + 5..];
-        let Some(end) = after.find("]hex%") else {
-            out.extend_from_slice(b"%hex[");
-            rest = after;
-            continue;
-        };
-        let inner = after[..end].as_bytes();
-        let mut i = 0;
-        while i < inner.len() {
-            if inner[i] == b'%' && i + 2 < inner.len() {
-                if let (Some(hi), Some(lo)) = (hex_val(inner[i + 1]), hex_val(inner[i + 2])) {
-                    out.push((hi << 4) | lo);
-                    i += 3;
-                    continue;
-                }
-            }
-            out.push(inner[i]);
-            i += 1;
-        }
-        rest = &after[end + 5..];
-    }
-    out.extend_from_slice(rest.as_bytes());
-    out
-}
-
-fn extract_tag<'a>(text: &'a str, tag: &str) -> Option<(&'a str, &'a str)> {
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
-    let mut search = 0;
-    while let Some(rel) = text[search..].find(&open) {
-        let start = search + rel;
-        let after_name = start + open.len();
-        let next_b = text.as_bytes().get(after_name).copied();
-        if !matches!(next_b, Some(b'>' | b' ' | b'\t' | b'\n' | b'\r')) {
-            search = after_name;
-            continue;
-        }
-        let gt = text[after_name..].find('>')? + after_name;
-        let attrs = &text[after_name..gt];
-        let body_start = gt + 1;
-        let body_end = text[body_start..].find(&close)? + body_start;
-        return Some((attrs, &text[body_start..body_end]));
-    }
-    None
-}
-
-fn extract_all_tags<'a>(text: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
-    let mut out = Vec::new();
-    let mut search = 0;
-    while let Some(rel) = text[search..].find(&open) {
-        let start = search + rel;
-        let after_name = start + open.len();
-        let next_b = text.as_bytes().get(after_name).copied();
-        if !matches!(next_b, Some(b'>' | b' ' | b'\t' | b'\n' | b'\r')) {
-            search = after_name;
-            continue;
-        }
-        let Some(gt_rel) = text[after_name..].find('>') else {
-            break;
-        };
-        let gt = after_name + gt_rel;
-        let attrs = &text[after_name..gt];
-        let body_start = gt + 1;
-        let Some(end_rel) = text[body_start..].find(&close) else {
-            break;
-        };
-        let body_end = body_start + end_rel;
-        out.push((attrs, &text[body_start..body_end]));
-        search = body_end + close.len();
-    }
-    out
-}
-
-fn attr_value<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!("{name}=\"");
-    let pos = attrs.find(&needle)?;
-    let rest = &attrs[pos + needle.len()..];
-    let end = rest.find('"')?;
-    Some(&rest[..end])
-}
-
-fn has_unexpanded_macro(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 3 < bytes.len() && bytes[i + 1].is_ascii_uppercase() {
-            let mut j = i + 2;
-            while j < bytes.len()
-                && (bytes[j].is_ascii_uppercase() || bytes[j].is_ascii_digit() || bytes[j] == b'_')
-            {
-                j += 1;
-            }
-            if j - (i + 1) >= 3 {
-                return true;
-            }
-        }
-        i += 1;
-    }
-    false
-}
-
-struct CliDiffCase {
-    name: String,
-    argv: Vec<String>,
-    expected_exit: i32,
-    upstream_exit: i32,
-    expected_stdout_hex: String,
-    expected_stderr_hex: String,
-    ro_files_hex: Vec<(String, String)>,
-    valid_dirs: Vec<String>,
-    env_vars: Vec<(String, String)>,
-    stdin_hex: String,
-}
-
-fn extract_xml_cli_cases(
-    bin_path: &Path,
-    argv0: &str,
-    data_dir: &Path,
-    workdir: &Path,
-) -> (Vec<CliDiffCase>, Vec<(String, String)>) {
-    let empty_home = workdir.join("_empty_home");
-    let _ = fs::create_dir_all(&empty_home);
-    let empty_home_s = empty_home.to_string_lossy().into_owned();
-    let srcdir_s = data_dir
-        .parent()
-        .unwrap_or(data_dir)
-        .to_string_lossy()
-        .into_owned();
-
-    let mut entries: Vec<PathBuf> = fs::read_dir(data_dir)
-        .map(|rd| rd.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
-    entries.sort();
-
-    let mut cases = Vec::new();
-    let mut skipped = Vec::new();
-
-    for path in entries {
-        let Some(base) = path.file_name().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let Some(testnum) = base.strip_prefix("test") else {
-            continue;
-        };
-        if testnum.is_empty() || !testnum.bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        let Ok(raw_bytes) = fs::read(&path) else {
-            continue;
-        };
-        let txt = String::from_utf8_lossy(&raw_bytes);
-
-        if txt.contains("<tool>") {
-            continue;
-        }
-        if let Some((_, kw_body)) = extract_tag(&txt, "keywords") {
-            let kws: BTreeSet<String> = kw_body
-                .lines()
-                .map(|l| l.trim().to_ascii_lowercase())
-                .filter(|l| !l.is_empty())
-                .collect();
-            if kws.contains("libtest") || kws.contains("unittest") || kws.contains("pytest") {
-                continue;
-            }
-        }
-        if let Some((_, f_body)) = extract_tag(&txt, "features") {
-            if f_body.lines().any(|l| {
-                let low = l.trim().to_ascii_lowercase();
-                low == "unittest" || low == "libtest"
-            }) {
-                continue;
-            }
-        }
-        if let Some((_, srv)) = extract_tag(&txt, "server") {
-            let s = srv.trim();
-            if !s.is_empty() && s != "none" {
-                continue;
-            }
-        }
-        let Some((_, cli)) = extract_tag(&txt, "client") else {
-            continue;
-        };
-        let Some((cmd_attrs, cmd_body)) = extract_tag(cli, "command") else {
-            continue;
-        };
-        if cmd_attrs.contains("type=\"perl\"") || cmd_attrs.contains("type=\"shell\"") {
-            continue;
-        }
-
-        let logdir = workdir.join(base);
-        let _ = fs::create_dir_all(&logdir);
-        let logdir_s = logdir.to_string_lossy().into_owned();
-
-        let mut ro_files_hex = Vec::new();
-        for (fattrs, mut fbody) in extract_all_tags(cli, "file") {
-            let Some(raw_name) = attr_value(fattrs, "name") else {
-                continue;
-            };
-            let fname_bytes = expand_macros_bytes(raw_name, testnum, &logdir_s, &srcdir_s);
-            let fname = String::from_utf8_lossy(&fname_bytes).into_owned();
-            if let Some(stripped) = fbody.strip_prefix('\n') {
-                fbody = stripped;
-            }
-            if fattrs.contains("nonewline=\"yes\"") {
-                if let Some(stripped) = fbody.strip_suffix('\n') {
-                    fbody = stripped;
-                }
-            }
-            let fbytes = expand_macros_bytes(fbody, testnum, &logdir_s, &srcdir_s);
-            let fullp = if Path::new(&fname).is_absolute() {
-                PathBuf::from(&fname)
-            } else {
-                logdir.join(&fname)
-            };
-            if let Some(parent) = fullp.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let _ = fs::write(&fullp, &fbytes);
-            ro_files_hex.push((fullp.to_string_lossy().into_owned(), bytes_to_hex(&fbytes)));
-        }
-
-        let mut stdin_bytes = Vec::new();
-        if let Some((_, mut sb)) = extract_tag(cli, "stdin") {
-            if let Some(stripped) = sb.strip_prefix('\n') {
-                sb = stripped;
-            }
-            stdin_bytes = expand_macros_bytes(sb, testnum, &logdir_s, &srcdir_s);
-        }
-
-        let mut env_vars = vec![
-            ("HOME".to_string(), empty_home_s.clone()),
-            ("LC_ALL".to_string(), "C".to_string()),
-            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
-        ];
-        let mut env_map: HashMap<String, String> = env_vars.iter().cloned().collect();
-        for (_, sm) in extract_all_tags(cli, "setenv") {
-            for line in sm.lines() {
-                let trimmed = line.trim();
-                if let Some((k, v)) = trimmed.split_once('=') {
-                    let v_exp = String::from_utf8_lossy(&expand_macros_bytes(
-                        v, testnum, &logdir_s, &srcdir_s,
-                    ))
-                    .into_owned();
-                    env_map.insert(k.to_string(), v_exp.clone());
-                    env_vars.push((k.to_string(), v_exp));
-                }
-            }
-        }
-
-        let cmd_exp_bytes = expand_macros_bytes(cmd_body.trim(), testnum, &logdir_s, &srcdir_s);
-        let cmd_exp = String::from_utf8_lossy(&cmd_exp_bytes).into_owned();
-        if has_unexpanded_macro(&cmd_exp) {
-            skipped.push((
-                base.to_string(),
-                format!("unexpanded macro: {}", &cmd_exp[..cmd_exp.len().min(60)]),
-            ));
-            continue;
-        }
-        let mut argv_args = match shlex_split(&cmd_exp) {
-            Ok(a) => a,
-            Err(e) => {
-                skipped.push((base.to_string(), format!("shlex: {e}")));
-                continue;
-            }
-        };
-        if argv_args.first().map(|s| s.as_str()) == Some(argv0) {
-            argv_args.remove(0);
-        }
-
-        let mut cmd = Command::new(bin_path);
-        cmd.args(&argv_args).current_dir(&logdir).env_clear();
-        for (k, v) in &env_map {
-            cmd.env(k, v);
-        }
-        let run_res = match run_with_timeout(cmd, Some(&stdin_bytes), Duration::from_secs(5)) {
-            Ok(r) if !r.timed_out => r,
-            Ok(_) => {
-                skipped.push((base.to_string(), "timeout".into()));
-                continue;
-            }
-            Err(e) => {
-                skipped.push((base.to_string(), e));
-                continue;
-            }
-        };
-
-        let upstream_exit = extract_tag(&txt, "errorcode")
-            .and_then(|(_, b)| b.trim().parse::<i32>().ok())
-            .unwrap_or(0);
-        let mut full_argv = vec![argv0.to_string()];
-        full_argv.extend(argv_args);
-        cases.push(CliDiffCase {
-            name: base.to_string(),
-            argv: full_argv,
-            expected_exit: run_res.exit_code.unwrap_or(-1),
-            upstream_exit,
-            expected_stdout_hex: bytes_to_hex(&run_res.stdout),
-            expected_stderr_hex: bytes_to_hex(&run_res.stderr),
-            ro_files_hex,
-            valid_dirs: vec!["/tmp".to_string(), logdir_s],
-            env_vars,
-            stdin_hex: bytes_to_hex(&stdin_bytes),
-        });
-    }
-    (cases, skipped)
-}
-
-fn serialize_cli_cases(cases: &[CliDiffCase]) -> String {
-    let mut out = String::from("[");
-    for (i, c) in cases.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let argv_s: Vec<String> = c.argv.iter().map(|s| json_str(s)).collect();
-        let ro_s: Vec<String> = c
-            .ro_files_hex
-            .iter()
-            .map(|(p, h)| format!("[{},{}]", json_str(p), json_str(h)))
-            .collect();
-        let dirs_s: Vec<String> = c.valid_dirs.iter().map(|s| json_str(s)).collect();
-        let env_s: Vec<String> = c
-            .env_vars
-            .iter()
-            .map(|(k, v)| format!("[{},{}]", json_str(k), json_str(v)))
-            .collect();
-        out.push_str(&format!(
-            "{{\"name\":{},\"argv\":[{}],\"expectedExit\":{},\"upstreamExit\":{},\"expectedStdoutHex\":{},\"expectedStderrHex\":{},\"checkStderr\":true,\"roFilesHex\":[{}],\"validDirs\":[{}],\"envVars\":[{}],\"stdinHex\":{}}}",
-            json_str(&c.name),
-            argv_s.join(","),
-            c.expected_exit,
-            c.upstream_exit,
-            json_str(&c.expected_stdout_hex),
-            json_str(&c.expected_stderr_hex),
-            ro_s.join(","),
-            dirs_s.join(","),
-            env_s.join(","),
-            json_str(&c.stdin_hex)
-        ));
-    }
-    out.push(']');
-    out
-}
-
-fn run_cli_project_suite(
+/// Translate every C translation unit of a configured project build with `c2lean --core-json`.
+/// A project is only translated here; nothing runs it yet (see `docs/SEMANTICS.md`).
+fn translate_project(
     root: &Path,
-    cfg: &CliDiffConfig,
+    cfg: &ProjectConfig,
     oss_proof: &Path,
-    cproof: &Path,
     require_present: bool,
-) -> Result<bool, String> {
-    let src_dir = root.join(&cfg.src_dir);
+) -> Result<(), String> {
     let build_dir = root.join(&cfg.build_dir);
-    let bin_path = root.join(&cfg.binary);
-    let data_dir = root.join(&cfg.data_dir);
-    let out_dir = root.join(&cfg.ir_dir);
-
-    if !bin_path.is_file() || !data_dir.is_dir() {
+    if !build_dir.is_dir() {
         let msg = format!(
-            "[diff/cli:{}] Note: {} not found ({}).",
+            "[diff/project:{}] Note: {} not found ({}).",
             cfg.name,
             cfg.build_dir.display(),
             cfg.setup_hint
@@ -1871,50 +1342,17 @@ fn run_cli_project_suite(
             return Err(msg);
         }
         println!("{msg}");
-        return Ok(true);
+        return Ok(());
     }
-
+    let out_dir = root.join(&cfg.ir_dir);
     let jobs = collect_cmake_tus(
-        &src_dir,
+        &root.join(&cfg.src_dir),
         &build_dir,
         &cfg.cmake_targets,
         &cfg.extra_cflags,
         &out_dir,
     );
-    let manifest = translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)?;
-
-    let workdir = TempDir::new(&format!("{}_cli_diff_", cfg.name))?;
-    let (cases, skipped) = extract_xml_cli_cases(&bin_path, &cfg.argv0, &data_dir, &workdir.path);
-    let upstream_match = cases
-        .iter()
-        .filter(|c| c.expected_exit == c.upstream_exit)
-        .count();
-    println!(
-        "[diff/cli:{}] Extracted {} direct no-server CLI cases ({upstream_match} matching <errorcode>, {} profile checks, {} skipped).",
-        cfg.name,
-        cases.len(),
-        cases.len() - upstream_match,
-        skipped.len()
-    );
-
-    let cases_json = out_dir.join(format!("cases_{}_cli.json", cfg.name));
-    fs::write(&cases_json, serialize_cli_cases(&cases))
-        .map_err(|e| format!("write cases JSON failed: {e}"))?;
-
-    let t0 = Instant::now();
-    let status = Command::new(cproof)
-        .arg("run-cli")
-        .arg(&manifest)
-        .arg(&cases_json)
-        .status()
-        .map_err(|e| format!("failed to run cproof run-cli: {e}"))?;
-    println!(
-        "[diff/cli:{}] Lean Semantics.CliExec completed in {:.2}s (rc={}).",
-        cfg.name,
-        t0.elapsed().as_secs_f64(),
-        status.code().unwrap_or(1)
-    );
-    Ok(status.success())
+    translate_project_tus(&cfg.name, &jobs, oss_proof, &out_dir)
 }
 
 pub fn run_from_args(raw: &[String]) -> ExitCode {
@@ -1952,15 +1390,15 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
             }
         }
     }
-    if matches!(args.only, OnlyMode::All | OnlyMode::Cli) {
-        let cfg_paths = if !args.cli_cfgs.is_empty() {
-            args.cli_cfgs.clone()
+    if matches!(args.only, OnlyMode::All | OnlyMode::Projects) {
+        let cfg_paths = if !args.project_cfgs.is_empty() {
+            args.project_cfgs.clone()
         } else {
-            discover_cli_configs(&root)
+            discover_project_configs(&root)
         };
-        let require_present = args.only == OnlyMode::Cli || !args.cli_cfgs.is_empty();
+        let require_present = args.only == OnlyMode::Projects || !args.project_cfgs.is_empty();
         if cfg_paths.is_empty() && require_present {
-            eprintln!("[diff/cli] No CLI project configs found (expected projects/*/cli-diff.cfg or --cli <cfg>).");
+            eprintln!("[diff/project] No project configs found (expected projects/*/project.cfg or --project <cfg>).");
             ok = false;
         }
         for cfg_path in &cfg_paths {
@@ -1969,16 +1407,15 @@ pub fn run_from_args(raw: &[String]) -> ExitCode {
             } else {
                 root.join(cfg_path)
             };
-            match CliDiffConfig::load(&full_path) {
-                Ok(cfg) => match run_cli_project_suite(&root, &cfg, &oss_proof, &cproof, require_present) {
-                    Ok(passed) => ok = ok && passed,
-                    Err(e) => {
-                        eprintln!("[diff/cli:{}] {e}", cfg.name);
+            match ProjectConfig::load(&full_path) {
+                Ok(cfg) => {
+                    if let Err(e) = translate_project(&root, &cfg, &oss_proof, require_present) {
+                        eprintln!("[diff/project:{}] {e}", cfg.name);
                         ok = false;
                     }
-                },
+                }
                 Err(e) => {
-                    eprintln!("[diff/cli] {e}");
+                    eprintln!("[diff/project] {e}");
                     ok = false;
                 }
             }
@@ -2006,57 +1443,29 @@ mod tests {
     }
 
     #[test]
-    fn test_expand_macros_bytes() {
-        let out = expand_macros_bytes(
-            "%repeat[3 x ab]% %HOSTIP %hex[hi%00%ff]hex%",
-            "42",
-            "/tmp/log",
-            "/tmp/src",
-        );
-        assert_eq!(out, b"ababab 127.0.0.1 hi\x00\xff");
-    }
-
-    #[test]
-    fn test_extract_tags_and_sanitizer() {
-        let xml = r#"<client><command option="no-output">app -V</command><file name="a.txt">hello</file></client>"#;
-        let (_, cli) = extract_tag(xml, "client").unwrap();
-        let (attrs, body) = extract_tag(cli, "command").unwrap();
-        assert_eq!(attr_value(attrs, "option"), Some("no-output"));
-        assert_eq!(body, "app -V");
-        let files = extract_all_tags(cli, "file");
-        assert_eq!(files.len(), 1);
-        assert_eq!(attr_value(files[0].0, "name"), Some("a.txt"));
+    fn test_sanitizer_output_and_unsupported_ext() {
         assert!(has_sanitizer_output(b"foo.c:3: runtime error: signed integer overflow"));
         assert!(!has_sanitizer_output(b"Usage: grep [flags]"));
-    }
-
-    #[test]
-    fn test_unsupported_ext_and_unexpanded_macro() {
         assert!(has_unsupported_c_ext("int main(){ struct {} x; }"));
         assert!(!has_unsupported_c_ext("int main(){ struct foo { int a; } x; }"));
-        assert!(has_unexpanded_macro("app %UNKNOWN_MACRO/foo"));
-        assert!(!has_unexpanded_macro("app http://example.com/%20%2F"));
     }
 
     #[test]
-    fn test_cli_diff_config_parse() {
+    fn test_project_config_parse() {
         let raw = "\
 # sample config
-name = myapp
-src_dir = build/upstream/myapp
-build_dir = build/myapp-build
-binary = build/myapp-build/myapp
-data_dir = build/upstream/myapp/tests/data
-ir_dir = build/myapp-ir
-argv0 = myapp
-cmake_targets = lib/CMakeFiles/lib.dir, src/CMakeFiles/app.dir
-extra_cflags = -DFOO=1 -DBAR
-setup_hint = see docs
+name = demo
+src_dir = build/upstream/demo
+build_dir = build/demo
+ir_dir = build/demo-ir
+cmake_targets = lib/CMakeFiles/a.dir, src/CMakeFiles/b.dir
+extra_cflags = -DFOO \"-DBAR=a b\"
 ";
-        let cfg = CliDiffConfig::parse(raw).unwrap();
-        assert_eq!(cfg.name, "myapp");
-        assert_eq!(cfg.cmake_targets, vec!["lib/CMakeFiles/lib.dir", "src/CMakeFiles/app.dir"]);
-        assert_eq!(cfg.extra_cflags, vec!["-DFOO=1", "-DBAR"]);
-        assert!(CliDiffConfig::parse("name = incomplete\n").is_err());
+        let cfg = ProjectConfig::parse(raw).unwrap();
+        assert_eq!(cfg.name, "demo");
+        assert_eq!(cfg.ir_dir, PathBuf::from("build/demo-ir"));
+        assert_eq!(cfg.cmake_targets, vec!["lib/CMakeFiles/a.dir", "src/CMakeFiles/b.dir"]);
+        assert_eq!(cfg.extra_cflags, vec!["-DFOO", "-DBAR=a b"]);
+        assert!(ProjectConfig::parse("name = x\n").is_err());
     }
 }

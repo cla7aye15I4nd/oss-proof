@@ -2,6 +2,8 @@ import Core
 import Curl.Code.ToolMain
 import Curl.Code.ToolStderr
 import Curl.Code.CurlxTimediff
+import Curl.Code.CurlxStrcopy
+import Curl.Code.CurlxDynbuf
 
 /-!
 # `Curl` Profile 0 Mechanically Translated Code & Public Contract (`Curl.Code`)
@@ -22,7 +24,9 @@ open Core
 def tus : List TranslationUnit :=
   [ Curl.Code.ToolMain.tu
   , Curl.Code.CurlxTimediff.tu
-  , Curl.Code.ToolStderr.tu ]
+  , Curl.Code.ToolStderr.tu
+  , Curl.Code.CurlxStrcopy.tu
+  , Curl.Code.CurlxDynbuf.tu ]
 
 /-- Public entry contract for `src/tool_main.c:main(int argc, char **argv)`:
 `requires argc >= 0 && posix_argv(argc, argv); ensures true;`. -/

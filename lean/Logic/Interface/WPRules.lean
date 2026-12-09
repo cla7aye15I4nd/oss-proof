@@ -33,11 +33,29 @@ inductive AbsVal where
   | null
   deriving DecidableEq, Repr, Inhabited
 
-/-- Pure mathematical local variable environment. -/
-abbrev AbsEnv := String → Option AbsVal
+/-- Pure mathematical local variable & address-taken stack-variable environment. -/
+structure AbsEnv where
+  vals : String → Option AbsVal
+  addrs : String → Option (Nat × Nat) := fun _ => none
+
+instance : CoeFun AbsEnv (fun _ => String → Option AbsVal) where
+  coe e := e.vals
+
+def AbsEnv.ofFn (f : String → Option AbsVal) : AbsEnv :=
+  ⟨f, fun _ => none⟩
 
 def AbsEnv.update (env : AbsEnv) (x : String) (v : AbsVal) : AbsEnv :=
-  fun y => if y == x then some v else env y
+  { env with vals := fun y => if y == x then some v else env.vals y }
+
+def AbsEnv.updateAddr (env : AbsEnv) (x : String) (b sz : Nat) : AbsEnv :=
+  { env with addrs := fun y => if y == x then some (b, sz) else env.addrs y }
+
+def AbsEnv.clearVals (env : AbsEnv) (names : List String) : AbsEnv :=
+  { env with vals := fun y => if names.contains y then none else env.vals y }
+
+def AbsEnv.restoreScope (outer inner : AbsEnv) (names : List String) : AbsEnv :=
+  { vals := fun y => if names.contains y then outer.vals y else inner.vals y
+    addrs := outer.addrs }
 
 -- Pure mathematical expression evaluation over `AbsVal` (semantics-independent).
 namespace PureEval
@@ -167,6 +185,99 @@ def evalExprList (env : AbsEnv) : List Expr → Option (List AbsVal)
     let vs ← evalExprList env es
     return v :: vs
 
+/-- Pure subobject-bounded pointer arithmetic (requires `LivePtr p` in the heap). -/
+def evalPtrAdd (tags : TypeEnv) (p : AbsVal) (elemTy : CTy) (idx : Int) : Option AbsVal :=
+  match p with
+  | .ptr b off lo hi =>
+    let stepSz : Int := max 1 (sizeofTy tags elemTy)
+    let newOff := off + idx * stepSz
+    if 0 ≤ newOff && newOff < (2 ^ 63 : Int) &&
+       decide (lo ≤ newOff.toNat ∧ newOff.toNat ≤ hi) then
+      some (.ptr b newOff lo hi)
+    else none
+  | _ => none
+
+/-- Extended pure expression evaluator supporting `.strLit` (from `strs`), `.addrOfLocal`
+(from `env.addrs`), and `.ptrAdd`, returning `(val, requiredLivePtrs, requiredExactBlocks)`. -/
+def evalRichExpr (tags : TypeEnv) (env : AbsEnv) (strs : List (List UInt8 × AbsVal)) :
+    Expr → Option (AbsVal × List AbsVal × List (Nat × Nat))
+  | .strLit bs => (strs.lookup bs).map (·, [], [])
+  | .addrOfLocal name _ => (env.addrs name).map fun (b, sz) => (.ptr b 0 0 sz, [], [(b, sz)])
+  | .ptrAdd base elemTy idx => do
+    let (vp, req1, blks1) ← evalRichExpr tags env strs base
+    let (vi, req2, blks2) ← evalRichExpr tags env strs idx
+    let (_, n) ← asInt? vi
+    let vp' ← evalPtrAdd tags vp elemTy n
+    return (vp', vp :: req1 ++ req2, blks1 ++ blks2)
+  | .cast target arg => do
+    let (v, req, blks) ← evalRichExpr tags env strs arg
+    let v' ← evalCast target v
+    return (v', req, blks)
+  | e => (evalExpr env e).map (·, [], [])
+
+def evalRichExprList (tags : TypeEnv) (env : AbsEnv) (strs : List (List UInt8 × AbsVal)) :
+    List Expr → Option (List AbsVal × List AbsVal × List (Nat × Nat))
+  | [] => some ([], [], [])
+  | e :: es => do
+    let (v, req1, blks1) ← evalRichExpr tags env strs e
+    let (vs, req2, blks2) ← evalRichExprList tags env strs es
+    return (v :: vs, req1 ++ req2, blks1 ++ blks2)
+
+theorem evalRichExpr_of_evalExpr (tags : TypeEnv) (env : AbsEnv) (strs : List (List UInt8 × AbsVal)) :
+    ∀ {e : Expr} {v : AbsVal}, evalExpr env e = some v → evalRichExpr tags env strs e = some (v, [], [])
+  | .intLit _ _, _, h => by simp [evalRichExpr, h]
+  | .fltLit _ _, _, h => by simp [evalExpr] at h
+  | .nullPtr _, _, h => by simp [evalRichExpr, h]
+  | .var _ _, _, h => by simp [evalRichExpr, h]
+  | .addrOfLocal _ _, _, h => by simp [evalExpr] at h
+  | .addrOfGlobal _ _, _, h => by simp [evalExpr] at h
+  | .addrOfFn _ _ _ _, _, h => by simp [evalRichExpr, h]
+  | .strLit _, _, h => by simp [evalExpr] at h
+  | .unary _ _ _, _, h => by simp [evalRichExpr, h]
+  | .binary _ _ _ _, _, h => by simp [evalRichExpr, h]
+  | .ptrAdd _ _ _, _, h => by simp [evalExpr] at h
+  | .ptrDiff _ _ _, _, h => by simp [evalExpr] at h
+  | .fieldAddr _ _ _, _, h => by simp [evalExpr] at h
+  | .vaArg _ _, _, h => by simp [evalExpr] at h
+  | .cast target arg, v, h => by
+    simp only [evalExpr, bind, Option.bind] at h
+    cases ha : evalExpr env arg with
+    | none => simp [ha] at h
+    | some va =>
+      simp only [ha] at h
+      have ih := evalRichExpr_of_evalExpr tags env strs ha
+      simp [evalRichExpr, ih, h]
+
+theorem evalRichExprList_of_evalExprList (tags : TypeEnv) (env : AbsEnv) (strs : List (List UInt8 × AbsVal)) :
+    ∀ {es : List Expr} {vs : List AbsVal},
+      evalExprList env es = some vs → evalRichExprList tags env strs es = some (vs, [], [])
+  | [], _, h => by cases h; rfl
+  | e :: es, vs, h => by
+    simp only [evalExprList, bind, Option.bind, pure, Pure.pure] at h
+    cases he : evalExpr env e with
+    | none => simp [he] at h
+    | some v =>
+      simp only [he] at h
+      cases hes : evalExprList env es with
+      | none => simp [hes] at h
+      | some rest =>
+        simp only [hes, Option.some.injEq] at h
+        subst h
+        simp [evalRichExprList, evalRichExpr_of_evalExpr tags env strs he,
+          evalRichExprList_of_evalExprList tags env strs hes]
+
+/-- Pure switch-case flattening & selection mirroring `Core.Stmt.switchCase`. -/
+def flattenSwitch : Stmt → Stmt
+  | .switchCase _ b next => .seq b (flattenSwitch next)
+  | s => s
+
+def selectSwitchCase (v : Int) (cases : Stmt) : Stmt :=
+  let rec go (defStmt? : Option Stmt) : Stmt → Stmt
+    | .switchCase (some k) b next => if k == v then .seq b (flattenSwitch next) else go defStmt? next
+    | .switchCase none b next => go (some (.seq b (flattenSwitch next))) next
+    | _ => defStmt?.getD .skip
+  go none cases
+
 /-- Mathematical integer evaluation of DSL `SpecTerm` (unbounded `Int`). -/
 def evalSpecInt? (args : List AbsVal) (ret? : Option AbsVal) : SpecTerm → Option Int
   | .param idx _ => (args[idx]?).bind fun v => (asInt? v).map (·.2)
@@ -217,6 +328,13 @@ def evalPureSpec (args : List AbsVal) (ret? : Option AbsVal) : SpecProp → Prop
   | .ge a b => ∃ ia ib, evalSpecInt? args ret? a = some ia ∧ evalSpecInt? args ret? b = some ib ∧ ia ≥ ib
   | _ => True
 
+/-- Whether a value of type `t` has an `AbsVal`: every type but a struct or union, whose values
+(their bytes) this logic does not model. -/
+def hasAbsVal (t : CTy) : Bool :=
+  match t.unqual with
+  | .structTy _ | .unionTy _ => false
+  | _ => true
+
 end PureEval
 
 /-- Abstract logical state assertion over separation algebra `H` and local environment `AbsEnv`. -/
@@ -261,6 +379,9 @@ structure CProgramLogic where
   /-- Weakening an initialized `PointsTo` to an uninitialized writable slot. -/
   pointsTo_weaken_none : ∀ tags b off ty v,
     IProp.entails (PointsTo tags b off ty (some v)) (PointsTo tags b off ty none)
+  /-- Weakening a mutable `PointsTo` to a `const`-qualified view (for `const struct *` reads). -/
+  pointsTo_weaken_const : ∀ tags b off ty v?,
+    IProp.entails (PointsTo tags b off ty v?) (PointsTo tags b off (.const_ ty) v?)
   /-- Weakening an initialized `GlobalPointsTo` to an uninitialized writable slot. -/
   globalPointsTo_weaken_none : ∀ tags sym ty v,
     IProp.entails (GlobalPointsTo tags sym ty (some v)) (GlobalPointsTo tags sym ty none)
@@ -269,6 +390,66 @@ structure CProgramLogic where
     IProp.entails (ValidPtr p) (@IProp.sep Heap sepAlg (ValidPtr p) (ValidPtr p))
   /-- Abstract allocator-domain ownership token (prevents cross-allocator free). -/
   AllocToken : Nat → AllocDomain → IProp Heap
+  /-- Exclusive full-block ownership (allocator domain + size + RW metadata; owns no bytes).
+  Combined with `ByteSlice b 0 bs` (`bs.length = sz`) this backs `malloc`/`calloc`/`realloc`/`free`
+  and address-taken stack locals. -/
+  BlockOwned : Nat → AllocDomain → Nat → IProp Heap
+  /-- Persistent/duplicable shared block metadata for non-deallocatable caller buffers (`sz`, `writable`). -/
+  SharedBlock : Nat → Nat → Bool → IProp Heap
+  /-- Exclusive byte-granular memory slice (`none` = owned possibly-uninit byte, `some byte` = concrete byte). -/
+  ByteSlice : Nat → Int → List (Option UInt8) → IProp Heap
+  /-- Upward-closed liveness certificate witnessing `hi ≤ blk.size` in the current heap. -/
+  LivePtr : AbsVal → IProp Heap
+  /-- Upward-closed writable-block certificate (`blk.size = sz ∧ blk.perm = .rw`) satisfied by
+  both `BlockOwned` and `SharedBlock _ _ true`. -/
+  WritableBlock : Nat → Nat → IProp Heap
+  /-- Upward-closed readable-block certificate (`blk.size = sz`) satisfied by
+  `BlockOwned`, `SharedBlock`, and `IsRoCStr`. -/
+  ReadableBlock : Nat → Nat → IProp Heap
+  /-- Empty `ByteSlice` introduction (`0 ≤ off`). -/
+  byteSlice_nil_intro : ∀ b off, 0 ≤ off → IProp.entails (@IProp.emp Heap sepAlg) (ByteSlice b off [])
+  /-- Empty `ByteSlice` elimination. -/
+  byteSlice_nil_elim : ∀ b off, IProp.entails (ByteSlice b off []) (@IProp.emp Heap sepAlg)
+  /-- Split a contiguous `ByteSlice` at any prefix/suffix boundary. -/
+  byteSlice_split : ∀ b off xs ys,
+    IProp.entails (ByteSlice b off (xs ++ ys))
+      (@IProp.sep Heap sepAlg (ByteSlice b off xs) (ByteSlice b (off + xs.length) ys))
+  /-- Merge two adjacent `ByteSlice`s into one contiguous slice. -/
+  byteSlice_merge : ∀ b off xs ys,
+    IProp.entails (@IProp.sep Heap sepAlg (ByteSlice b off xs) (ByteSlice b (off + xs.length) ys))
+      (ByteSlice b off (xs ++ ys))
+  /-- Forget concrete byte values in a `ByteSlice` (weaken to uninit/arbitrary owned bytes). -/
+  byteSlice_weaken : ∀ b off bs,
+    IProp.entails (ByteSlice b off bs) (ByteSlice b off (bs.map fun _ => none))
+  /-- Duplicate a persistent `SharedBlock` certificate. -/
+  sharedBlock_dup : ∀ b sz w,
+    IProp.entails (SharedBlock b sz w) (@IProp.sep Heap sepAlg (SharedBlock b sz w) (SharedBlock b sz w))
+  /-- Weaken a writable `SharedBlock` to read-only. -/
+  sharedBlock_weaken_ro : ∀ b sz,
+    IProp.entails (SharedBlock b sz true) (SharedBlock b sz false)
+  /-- `ValidPtr` entails `LivePtr`. -/
+  validPtr_livePtr : ∀ p, IProp.entails (ValidPtr p) (LivePtr p)
+  /-- `BlockOwned` entails `WritableBlock`. -/
+  blockOwned_writable : ∀ b dom sz, IProp.entails (BlockOwned b dom sz) (WritableBlock b sz)
+  /-- `SharedBlock b sz true` entails `WritableBlock b sz`. -/
+  sharedBlock_writable : ∀ b sz, IProp.entails (SharedBlock b sz true) (WritableBlock b sz)
+  /-- `SharedBlock b sz w` entails `ReadableBlock b sz`. -/
+  sharedBlock_readable : ∀ b sz w, IProp.entails (SharedBlock b sz w) (ReadableBlock b sz)
+  /-- `WritableBlock` entails `ReadableBlock`. -/
+  writable_readable : ∀ b sz, IProp.entails (WritableBlock b sz) (ReadableBlock b sz)
+  /-- `ReadableBlock b sz` entails `LivePtr` for any in-bounds pointer into block `b`. -/
+  readable_livePtr : ∀ b sz off lo hi,
+    0 ≤ off → lo ≤ off.toNat → off.toNat ≤ hi → hi ≤ sz →
+    IProp.entails (ReadableBlock b sz) (LivePtr (.ptr b off lo hi))
+  /-- `LivePtr` monotonicity under separation-algebra composition. -/
+  livePtr_mono_left : ∀ p h1 h2, sepAlg.compat h1 h2 → LivePtr p h1 → LivePtr p (sepAlg.op h1 h2)
+  livePtr_mono_right : ∀ p h1 h2, sepAlg.compat h1 h2 → LivePtr p h2 → LivePtr p (sepAlg.op h1 h2)
+  /-- `WritableBlock` monotonicity under separation-algebra composition. -/
+  writable_mono_left : ∀ b sz h1 h2, sepAlg.compat h1 h2 → WritableBlock b sz h1 → WritableBlock b sz (sepAlg.op h1 h2)
+  writable_mono_right : ∀ b sz h1 h2, sepAlg.compat h1 h2 → WritableBlock b sz h2 → WritableBlock b sz (sepAlg.op h1 h2)
+  /-- `ReadableBlock` monotonicity under separation-algebra composition. -/
+  readable_mono_left : ∀ b sz h1 h2, sepAlg.compat h1 h2 → ReadableBlock b sz h1 → ReadableBlock b sz (sepAlg.op h1 h2)
+  readable_mono_right : ∀ b sz h1 h2, sepAlg.compat h1 h2 → ReadableBlock b sz h2 → ReadableBlock b sz (sepAlg.op h1 h2)
   /-- Abstract call-stack frame fuel (prevents unbounded recursion stack overflow). -/
   StackFuel : Nat → IProp Heap
   /-- Abstract read-only NUL-terminated `.rodata` string literal pointer certificate. -/
@@ -309,8 +490,8 @@ structure CProgramLogic where
   FnValid : Program → SymRef → FnSummary Heap → Prop
   /-- Abstract meaning of an external libc/POSIX function summary holding for `name`. -/
   ExtValid : String → FnSummary Heap → Prop
-  /-- Abstract meaning of a DSL `FnContract` holding in `prog`. -/
-  ContractHolds : Program → FnContract → Prop
+  /-- Abstract meaning of a DSL `FnContract` holding in `prog` with stack budget `stackBudget`. -/
+  ContractHolds : Program → FnContract → Nat → Prop
   /-- Pure projection from `SpecPred`: pure clauses entail `PureEval.evalPureSpec`. -/
   specPred_pure_elim : ∀ args ret? p,
     IProp.entails (SpecPred args ret? p) (fun _ => PureEval.evalPureSpec args ret? p)
@@ -384,6 +565,24 @@ structure CProgramLogic where
         (if b then Q env' h else wp prog fn body Inv R env' h))) →
     IProp.entails (Inv env)
       (wp prog fn (.whileLoop (.intLit .i32 1) (.ifElse exitCond .breakStmt body)) Q R env)
+  /-- Step-index-free `while (1) { body; if (exitCond) break; else skip }` rule
+  (directly handles every non-empty `do { body } while (cond)` loop lowered by `c2lean --core`). -/
+  wp_while_post_break : ∀ prog fn body exitCond (Inv Q : Assert Heap) (R : AbsVal → IProp Heap) env,
+    (∀ env', IProp.entails (Inv env')
+      (wp prog fn body
+        (fun e h => ∃ v b, PureEval.evalExpr e exitCond = some v ∧ PureEval.isTruthy v = some b ∧
+          (if b then Q e h else Inv e h))
+        R env')) →
+    IProp.entails (Inv env)
+      (wp prog fn (.whileLoop (.intLit .i32 1) (.seq body (.ifElse exitCond .breakStmt .skip))) Q R env)
+  /-- Introduce a persistent `.rodata` string-literal certificate for any string literal `bs`
+  in `prog` on ANY statement `s` (replaces ad-hoc string-literal call rules). -/
+  wp_intro_strLit : ∀ prog fn bs s Q R env,
+    bs ∈ Core.collectProgStrs prog →
+    IProp.entails
+      (fun h => ∀ v hs, sepAlg.compat h hs → IsRoCStr v bs hs →
+        wp prog fn s Q R env (sepAlg.op h hs))
+      (wp prog fn s Q R env)
   /-- Structural rule: assign a static `.rodata` string literal to a pointer local. -/
   wp_setLocal_strLit : ∀ prog fn name bs Q R env,
     bs ∈ Core.collectProgStrs prog →
@@ -391,6 +590,17 @@ structure CProgramLogic where
     IProp.entails
       (fun h => ∀ v h', sepAlg.compat h h' → IsRoCStr v bs h' → Q (env.update name v) (sepAlg.op h h'))
       (wp prog fn (.setLocal name (.strLit bs)) Q R env)
+  /-- Structural rule: assign a rich expression (including `.addrOfLocal`, `.ptrAdd`, `.strLit`) to a local. -/
+  wp_setLocal_rich : ∀ prog fn name rhs strs v v' livePtrs exactBlks Q R env,
+    PureEval.evalRichExpr prog.tags env strs rhs = some (v, livePtrs, exactBlks) →
+    castLocal (fnLocalTys fn) name v = some v' →
+    IProp.entails
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b sz, (b, sz) ∈ exactBlks → ReadableBlock b sz h) ∧
+        (∀ bs sv, (bs, sv) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr sv bs) (fun _ => True)) h) ∧
+        Q (env.update name v') h)
+      (wp prog fn (.setLocal name rhs) Q R env)
   /-- Structural rule: `return e` with general pure expression `e`. -/
   wp_return_expr : ∀ prog fn e v rv Q R env,
     PureEval.evalExpr env e = some v →
@@ -398,79 +608,182 @@ structure CProgramLogic where
     IProp.entails
       (R rv)
       (wp prog fn (.returnStmt (some e)) Q R env)
+  /-- Structural rule: `return;` in a `void` function. -/
+  wp_return_void : ∀ prog fn Q R env,
+    fn.retTy.isVoid = true →
+    IProp.entails
+      (R .void)
+      (wp prog fn (.returnStmt none) Q R env)
+  /-- Structural rule: `switch (cond) { cases }` (for cases terminating cleanly or via `return`). -/
+  wp_switch : ∀ prog fn cond cases v k iv Q R env,
+    PureEval.evalExpr env cond = some v →
+    PureEval.asInt? v = some (k, iv) →
+    IProp.entails
+      (wp prog fn (PureEval.selectSwitchCase iv cases) Q R env)
+      (wp prog fn (.switchStmt cond cases) Q R env)
   /-- Stack-fuel algebraic splitting (`StackFuel (a + b) ⊢ StackFuel a ∗ StackFuel b`). -/
   stackFuel_split : ∀ a b,
     IProp.entails (StackFuel (a + b)) (@IProp.sep Heap sepAlg (StackFuel a) (StackFuel b))
   /-- Stack-fuel algebraic merging (`StackFuel a ∗ StackFuel b ⊢ StackFuel (a + b)`). -/
   stackFuel_merge : ∀ a b,
     IProp.entails (@IProp.sep Heap sepAlg (StackFuel a) (StackFuel b)) (StackFuel (a + b))
-  /-- Compositional internal function call rule: consumes 1 unit of `StackFuel` for the call
-  and returns it alongside `S.post` upon return (prevents unbounded recursion stack overflow). -/
-  wp_call_internal : ∀ prog fn dst? sym rty ptys args argVals (S : FnSummary Heap) Q R env,
+  /-- Unified compositional internal function call rule (direct `.addrOfFn` OR indirect function pointer;
+  supports pure, `ptrAdd`, `addrOfLocal`, and `.strLit` arguments). Consumes 1 unit of `StackFuel` and returns it with `S.post`. -/
+  wp_call_internal : ∀ prog fn dst? callee sym rty ptys va args strs argVals livePtrs exactBlks (S : FnSummary Heap) Q R env,
     FnValid prog sym S →
     S.paramTys = ptys →
     S.retTy = rty →
-    PureEval.evalExprList env args = some argVals →
-    argVals.length = ptys.length →
+    S.variadic = va →
+    PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)) →
+    PureEval.evalRichExprList prog.tags env strs args = some (argVals, livePtrs, exactBlks) →
+    (if va then ptys.length ≤ argVals.length else argVals.length = ptys.length) →
     (rty.isVoid = true → dst? = none) →
-    (∀ t v, (t, v) ∈ ptys.zip argVals → PureEval.evalCast t v = some v) →
+    (∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) → PureEval.evalCast t v = some v) →
     (∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) →
     IProp.entails
-      (@IProp.sep Heap sepAlg (StackFuel 1)
-        (@IProp.sep Heap sepAlg (S.pre argVals)
-          (fun h => ∀ rv h', sepAlg.compat h h' →
-            (@IProp.sep Heap sepAlg (StackFuel 1) (S.post argVals rv)) h' →
-            match dst? with
-            | none => Q env (sepAlg.op h h')
-            | some d => Q (env.update d rv) (sepAlg.op h h'))))
-      (wp prog fn (.call dst? (.addrOfFn sym rty ptys S.variadic) args) Q R env)
-  /-- Compositional internal variadic call with a single `.rodata` string literal argument
-  (e.g. `errorf("out of file descriptors")`). -/
-  wp_call_internal_str1 : ∀ prog fn sym rty pty bs (S : FnSummary Heap) Q R env,
-    FnValid prog sym S →
-    S.paramTys = [pty] →
-    S.retTy = rty →
-    S.variadic = true →
-    bs ∈ Core.collectProgStrs prog →
-    (∀ b, PureEval.evalCast pty (.ptr b 0 0 (bs.length + 1)) = some (.ptr b 0 0 (bs.length + 1))) →
-    IProp.entails
-      (@IProp.sep Heap sepAlg (StackFuel 1)
-        (fun h => ∀ v hs, sepAlg.compat h hs → IsRoCStr v bs hs →
-          (@IProp.sep Heap sepAlg (S.pre [v])
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b sz, (b, sz) ∈ exactBlks → ReadableBlock b sz h) ∧
+        (∀ bs v, (bs, v) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr v bs) (fun _ => True)) h) ∧
+        (@IProp.sep Heap sepAlg (StackFuel 1)
+          (@IProp.sep Heap sepAlg (S.pre argVals)
             (fun hk => ∀ rv h', sepAlg.compat hk h' →
-              (@IProp.sep Heap sepAlg (StackFuel 1) (S.post [v] rv)) h' →
-              Q env (sepAlg.op hk h'))) (sepAlg.op h hs)))
-      (wp prog fn (.call none (.addrOfFn sym rty [pty] true) [.strLit bs]) Q R env)
-  /-- Compositional external libc/POSIX call rule (backed by `ExtValid`). -/
-  wp_call_ext : ∀ prog fn dst? sym rty ptys va args argVals (S : FnSummary Heap) Q R env,
+              (@IProp.sep Heap sepAlg (StackFuel 1) (S.post argVals rv)) h' →
+              match dst? with
+              | none => Q env (sepAlg.op hk h')
+              | some d => Q (env.update d rv) (sepAlg.op hk h')))) h)
+      (wp prog fn (.call dst? callee args) Q R env)
+  /-- Unified compositional external libc/POSIX call rule (direct `.addrOfFn` OR indirect function pointer
+  such as `Curl_cfree`/`Curl_crealloc`; supports pure, `ptrAdd`, `addrOfLocal`, and `.strLit` arguments). -/
+  wp_call_ext : ∀ prog fn dst? callee sym rty ptys va args strs argVals livePtrs exactBlks (S : FnSummary Heap) Q R env,
     prog.findFn? sym = none →
     ExtValid sym.name S →
     S.paramTys = ptys →
     S.retTy = rty →
     S.variadic = va →
-    PureEval.evalExprList env args = some argVals →
+    PureEval.evalExpr env callee = some (.fnPtr sym (.fnPtr rty ptys va)) →
+    PureEval.evalRichExprList prog.tags env strs args = some (argVals, livePtrs, exactBlks) →
     (if va then ptys.length ≤ argVals.length else argVals.length = ptys.length) →
     (∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) → PureEval.evalCast t v = some v) →
     (∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) →
     IProp.entails
-      (@IProp.sep Heap sepAlg (S.pre argVals)
-        (fun h => ∀ rv h', sepAlg.compat h h' →
-          S.post argVals rv h' →
-          match dst? with
-          | none => Q env (sepAlg.op h h')
-          | some d => Q (env.update d rv) (sepAlg.op h h')))
-      (wp prog fn (.call dst? (.addrOfFn sym rty ptys va) args) Q R env)
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b sz, (b, sz) ∈ exactBlks → ReadableBlock b sz h) ∧
+        (∀ bs v, (bs, v) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr v bs) (fun _ => True)) h) ∧
+        (@IProp.sep Heap sepAlg (S.pre argVals)
+          (fun hk => ∀ rv h', sepAlg.compat hk h' →
+            S.post argVals rv h' →
+            match dst? with
+            | none => Q env (sepAlg.op hk h')
+            | some d => Q (env.update d rv) (sepAlg.op hk h'))) h)
+      (wp prog fn (.call dst? callee args) Q R env)
   /-- Structural rule: lexical block scope `Stmt.scope decls body` for non-address-taken locals.
   Clears newly declared names on entry (rejecting uninitialized reads) and restores outer
   shadowed bindings on normal exit. -/
   wp_scope : ∀ prog fn decls body Q R env,
     decls.all (fun d => !d.isAddressTaken) = true →
     let names := decls.map (·.name)
-    let envIn : AbsEnv := fun x => if names.contains x then none else env x
-    let Q' : Assert Heap := fun eOut => Q (fun x => if names.contains x then env x else eOut x)
+    let envIn : AbsEnv := env.clearVals names
+    let Q' : Assert Heap := fun eOut => Q (env.restoreScope eOut names)
     IProp.entails
       (wp prog (fnScope fn decls) body Q' R envIn)
       (wp prog fn (.scope decls body) Q R env)
+  /-- Structural rule: lexical block scope allocating a single address-taken stack local `d`
+  with fresh `BlockOwned b .stack sz ∗ ByteSlice b 0 (replicate sz none)`, binding `&d.name`
+  in `env.addrs`, and reclaiming it automatically on both normal exit and early `return`. -/
+  wp_scope_addr : ∀ prog fn d body Q R env,
+    d.isAddressTaken = true →
+    let sz := max 1 (sizeofTy prog.tags d.ty)
+    sz < 2 ^ 63 →
+    let cleanup (b : Nat) : IProp Heap :=
+      @IProp.sep Heap sepAlg (BlockOwned b .stack sz)
+        (fun h => ∃ bs, bs.length = sz ∧ ByteSlice b 0 bs h)
+    IProp.entails
+      (fun h => ∀ b hAlloc, sepAlg.compat h hAlloc →
+        (@IProp.sep Heap sepAlg (BlockOwned b .stack sz)
+          (ByteSlice b 0 (List.replicate sz none))) hAlloc →
+        wp prog (fnScope fn [d]) body
+          (fun eOut => @IProp.sep Heap sepAlg (cleanup b) (Q (env.restoreScope eOut [d.name])))
+          (fun rv => @IProp.sep Heap sepAlg (cleanup b) (R rv))
+          ((env.clearVals [d.name]).updateAddr d.name b sz) (sepAlg.op h hAlloc))
+      (wp prog fn (.scope [d] body) Q R env)
+  /-- Structural rule: general typed pointer load `dst = *(ty)addr` (supports `.var`, `.ptrAdd`, `.addrOfLocal`, `.cast`). -/
+  wp_load_ptr : ∀ prog fn dst addr strs livePtrs exactBlks ty b off lo hi v v' Q R env,
+    PureEval.evalRichExpr prog.tags env strs addr = some (.ptr b off lo hi, livePtrs, exactBlks) →
+    0 ≤ off →
+    lo ≤ off.toNat →
+    off.toNat + sizeofTy prog.tags ty.unqual ≤ hi →
+    castLocal (fnLocalTys fn) dst v = some v' →
+    IProp.entails
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b' sz', (b', sz') ∈ exactBlks → ReadableBlock b' sz' h) ∧
+        (∀ bs sv, (bs, sv) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr sv bs) (fun _ => True)) h) ∧
+        LivePtr (.ptr b off lo hi) h ∧
+        (@IProp.sep Heap sepAlg (PointsTo prog.tags b off ty (some v)) (fun _ => True)) h ∧
+        Q (env.update dst v') h)
+      (wp prog fn (.load dst addr ty) Q R env)
+  /-- Structural rule: general typed pointer store `*(ty)addr = val` (supports `.var`, `.ptrAdd`, `.addrOfLocal`, `.cast`). -/
+  wp_store_ptr : ∀ prog fn addr strs livePtrs exactBlks ty val b off lo hi oldV? v v' Q R env,
+    PureEval.evalRichExpr prog.tags env strs addr = some (.ptr b off lo hi, livePtrs, exactBlks) →
+    PureEval.evalExpr env val = some v →
+    PureEval.evalCast ty v = some v' →
+    (∀ bits, v' ≠ .flt .f32 bits) →
+    !ty.isConst = true →
+    0 ≤ off →
+    lo ≤ off.toNat →
+    off.toNat + sizeofTy prog.tags ty.unqual ≤ hi →
+    IProp.entails
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b' sz', (b', sz') ∈ exactBlks → ReadableBlock b' sz' h) ∧
+        (∀ bs sv, (bs, sv) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr sv bs) (fun _ => True)) h) ∧
+        LivePtr (.ptr b off lo hi) h ∧
+        (@IProp.sep Heap sepAlg (PointsTo prog.tags b off ty oldV?)
+          (fun hk => ∀ hp, sepAlg.compat hk hp →
+            PointsTo prog.tags b off ty (some v') hp →
+            Q env (sepAlg.op hk hp))) h)
+      (wp prog fn (.store addr ty val) Q R env)
+  /-- Structural rule: byte-level load `dst = *(i8/u8)addr` backed by `ByteSlice` + `ReadableBlock`. -/
+  wp_load_byte : ∀ prog fn dst addr strs livePtrs exactBlks k b off lo hi sz byte v' Q R env,
+    (k = .i8 ∨ k = .u8) →
+    PureEval.evalRichExpr prog.tags env strs addr = some (.ptr b off lo hi, livePtrs, exactBlks) →
+    0 ≤ off →
+    lo ≤ off.toNat →
+    off.toNat + 1 ≤ hi →
+    hi ≤ sz →
+    castLocal (fnLocalTys fn) dst (.int k (PureEval.normInt k (byte.toNat : Int))) = some v' →
+    IProp.entails
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b' sz', (b', sz') ∈ exactBlks → ReadableBlock b' sz' h) ∧
+        (∀ bs sv, (bs, sv) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr sv bs) (fun _ => True)) h) ∧
+        ReadableBlock b sz h ∧
+        (@IProp.sep Heap sepAlg (ByteSlice b off [some byte]) (fun _ => True)) h ∧
+        Q (env.update dst v') h)
+      (wp prog fn (.load dst addr (.int k)) Q R env)
+  /-- Structural rule: byte-level store `*(i8/u8)addr = val` backed by `ByteSlice` + `WritableBlock`. -/
+  wp_store_byte : ∀ prog fn addr strs livePtrs exactBlks k val b off lo hi sz oldByte? v iv Q R env,
+    (k = .i8 ∨ k = .u8) →
+    PureEval.evalRichExpr prog.tags env strs addr = some (.ptr b off lo hi, livePtrs, exactBlks) →
+    PureEval.evalExpr env val = some v →
+    PureEval.evalCast (.int k) v = some (.int k iv) →
+    0 ≤ off →
+    lo ≤ off.toNat →
+    off.toNat + 1 ≤ hi →
+    hi ≤ sz →
+    IProp.entails
+      (fun h =>
+        (∀ p ∈ livePtrs, LivePtr p h) ∧
+        (∀ b' sz', (b', sz') ∈ exactBlks → ReadableBlock b' sz' h) ∧
+        (∀ bs sv, (bs, sv) ∈ strs → (@IProp.sep Heap sepAlg (IsRoCStr sv bs) (fun _ => True)) h) ∧
+        WritableBlock b sz h ∧
+        (@IProp.sep Heap sepAlg (ByteSlice b off [oldByte?])
+          (fun hk => ∀ hp, sepAlg.compat hk hp →
+            ByteSlice b off [some (UInt8.ofNat (BitVec.ofInt 8 iv).toNat)] hp →
+            Q env (sepAlg.op hk hp))) h)
+      (wp prog fn (.store addr (.int k) val) Q R env)
   /-- Structural rule: typed struct-field load `dst = *(ty)(&base->fld)` (non-bitfield). Read-only: preserves `h`. -/
   wp_load_field : ∀ prog fn dst base tag fld ty b off lo hi fl v v' Q R env,
     PureEval.evalExpr env base = some (.ptr b off lo hi) →
@@ -538,7 +851,7 @@ structure CProgramLogic where
     S.retTy = fn.retTy →
     (∀ args, (if fn.variadic then fn.params.length ≤ args.length else args.length = fn.params.length) →
       (∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip (args.take fn.params.length) → PureEval.evalCast t v = some v) →
-      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name
+      let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name)
       IProp.entails (S.pre args)
         (wp prog fn fn.body (fun _ => fun _ => False) (S.post args) initEnv)) →
     FnValid prog fn.sym S
@@ -553,45 +866,109 @@ structure CProgramLogic where
     S.retTy = fn.retTy →
     (∀ args, (if fn.variadic then fn.params.length ≤ args.length else args.length = fn.params.length) →
       (∀ t v, (t, v) ∈ (fn.params.map (·.2)).zip (args.take fn.params.length) → PureEval.evalCast t v = some v) →
-      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name
+      let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip (args.take fn.params.length)).lookup name)
       IProp.entails (S.pre args)
         (wp prog fn fn.body (fun _ => S.post args .void) (S.post args) initEnv)) →
     FnValid prog fn.sym S
-  /-- Unified DSL contract introduction rule: proves `ContractHolds prog c` from body WP
-  under `StackFuel 63 ∗ SpecPred args none c.pre` establishing `SpecPred args (some rv) c.post`. -/
-  contract_of_wp : ∀ prog fn c,
+  /-- Unified DSL contract introduction rule: proves `ContractHolds prog c (fuel + 1)` from body WP
+  under `StackFuel fuel ∗ SpecPred args none c.pre` establishing `SpecPred args (some rv) c.post`.
+  Every parameter must have an abstract value (`PureEval.hasAbsVal`): the arguments of the body WP are
+  `AbsVal`s, so the rule says nothing about a function called with a struct or union. -/
+  contract_of_wp : ∀ prog fn c (fuel : Nat),
     prog.findFn? c.fnSym = some fn →
     fn.locals.all (fun d => !d.isAddressTaken) = true →
     fn.retTy = c.retTy →
     fn.params.map (·.2) = c.paramTys →
+    c.paramTys.all PureEval.hasAbsVal = true →
     (∀ args, args.length = c.paramTys.length →
       (∀ t v, (t, v) ∈ c.paramTys.zip args → PureEval.evalCast t v = some v) →
-      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip args).lookup name
-      IProp.entails (@IProp.sep Heap sepAlg (StackFuel 63) (SpecPred args none c.pre))
+      let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip args).lookup name)
+      IProp.entails (@IProp.sep Heap sepAlg (StackFuel fuel) (SpecPred args none c.pre))
         (wp prog fn fn.body (fun _ => fun _ => False)
           (fun rv => @IProp.sep Heap sepAlg (fun _ => True) (SpecPred args (some rv) c.post)) initEnv)) →
-    ContractHolds prog c
+    ContractHolds prog c (fuel + 1)
   /-- Unified DSL contract introduction rule exposing initialized program + `<stdio.h>` globals
-  (`StackFuel 63 ∗ (InitialGlobals prog ∗ SpecPred args none c.pre)`). -/
-  contract_of_wp_globals : ∀ prog fn c,
+  (`StackFuel fuel ∗ (InitialGlobals prog ∗ SpecPred args none c.pre)`). -/
+  contract_of_wp_globals : ∀ prog fn c (fuel : Nat),
     prog.findFn? c.fnSym = some fn →
     fn.locals.all (fun d => !d.isAddressTaken) = true →
     fn.retTy = c.retTy →
     fn.params.map (·.2) = c.paramTys →
+    c.paramTys.all PureEval.hasAbsVal = true →
     (∀ args, args.length = c.paramTys.length →
       (∀ t v, (t, v) ∈ c.paramTys.zip args → PureEval.evalCast t v = some v) →
-      let initEnv : AbsEnv := fun name => ((fn.params.map (·.1)).zip args).lookup name
+      let initEnv : AbsEnv := AbsEnv.ofFn (fun name => ((fn.params.map (·.1)).zip args).lookup name)
       IProp.entails
-        (@IProp.sep Heap sepAlg (StackFuel 63)
+        (@IProp.sep Heap sepAlg (StackFuel fuel)
           (@IProp.sep Heap sepAlg (InitialGlobals prog) (SpecPred args none c.pre)))
         (wp prog fn fn.body (fun _ => fun _ => False)
           (fun rv => @IProp.sep Heap sepAlg (fun _ => True) (SpecPred args (some rv) c.post)) initEnv)) →
-    ContractHolds prog c
+    ContractHolds prog c (fuel + 1)
 
-/-- All public contracts in `contracts` hold on `linkTUs tus` under abstract program logic `L`. -/
+namespace CProgramLogic
+
+/-- Convenience specialization of `wp_call_internal` for direct calls with pure arguments. -/
+theorem wp_call_internal_direct (L : CProgramLogic)
+    (prog : Program) (fn : FnDef) (dst? : Option String) (sym : SymRef) (rty : CTy)
+    (ptys : List CTy) (args : List Expr) (argVals : List AbsVal) (S : FnSummary L.Heap)
+    (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv)
+    (hfn : L.FnValid prog sym S) (hptys : S.paramTys = ptys) (hrty : S.retTy = rty)
+    (heargs : PureEval.evalExprList env args = some argVals)
+    (hlen : argVals.length = ptys.length)
+    (hvoid : rty.isVoid = true → dst? = none)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip argVals → PureEval.evalCast t v = some v)
+    (hdst : ∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) :
+    IProp.entails
+      (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1)
+        (@IProp.sep L.Heap L.sepAlg (S.pre argVals)
+          (fun hk => ∀ rv h', L.sepAlg.compat hk h' →
+            (@IProp.sep L.Heap L.sepAlg (L.StackFuel 1) (S.post argVals rv)) h' →
+            match dst? with
+            | none => Q env (L.sepAlg.op hk h')
+            | some d => Q (env.update d rv) (L.sepAlg.op hk h'))))
+      (L.wp prog fn (.call dst? (.addrOfFn sym rty ptys S.variadic) args) Q R env) := by
+  intro h hp
+  apply L.wp_call_internal prog fn dst? (.addrOfFn sym rty ptys S.variadic) sym rty ptys S.variadic
+    args [] argVals [] [] S Q R env hfn hptys hrty rfl rfl
+    (PureEval.evalRichExprList_of_evalExprList prog.tags env [] heargs)
+    (by cases S.variadic <;> simp [hlen]) hvoid
+    (by rw [List.take_of_length_le (by omega)]; exact hcast) hdst h
+  refine ⟨(fun _ hm => by cases hm), (fun _ _ hm => by cases hm), (fun _ _ hm => by cases hm), ?_⟩
+  cases dst? <;> exact hp
+
+/-- Convenience specialization of `wp_call_ext` for direct calls with pure arguments. -/
+theorem wp_call_ext_direct (L : CProgramLogic)
+    (prog : Program) (fn : FnDef) (dst? : Option String) (sym : SymRef) (rty : CTy)
+    (ptys : List CTy) (va : Bool) (args : List Expr) (argVals : List AbsVal) (S : FnSummary L.Heap)
+    (Q : Assert L.Heap) (R : AbsVal → IProp L.Heap) (env : AbsEnv)
+    (hnfn : prog.findFn? sym = none) (hext : L.ExtValid sym.name S)
+    (hptys : S.paramTys = ptys) (hrty : S.retTy = rty) (hva : S.variadic = va)
+    (heargs : PureEval.evalExprList env args = some argVals)
+    (hlen : if va then ptys.length ≤ argVals.length else argVals.length = ptys.length)
+    (hcast : ∀ t v, (t, v) ∈ ptys.zip (argVals.take ptys.length) → PureEval.evalCast t v = some v)
+    (hdst : ∀ d, dst? = some d → ∀ rv h', S.post argVals rv h' → castLocal (fnLocalTys fn) d rv = some rv) :
+    IProp.entails
+      (@IProp.sep L.Heap L.sepAlg (S.pre argVals)
+        (fun hk => ∀ rv h', L.sepAlg.compat hk h' →
+          S.post argVals rv h' →
+          match dst? with
+          | none => Q env (L.sepAlg.op hk h')
+          | some d => Q (env.update d rv) (L.sepAlg.op hk h')))
+      (L.wp prog fn (.call dst? (.addrOfFn sym rty ptys va) args) Q R env) := by
+  intro h hp
+  apply L.wp_call_ext prog fn dst? (.addrOfFn sym rty ptys va) sym rty ptys va
+    args [] argVals [] [] S Q R env hnfn hext hptys hrty hva rfl
+    (PureEval.evalRichExprList_of_evalExprList prog.tags env [] heargs) hlen hcast hdst h
+  refine ⟨(fun _ hm => by cases hm), (fun _ _ hm => by cases hm), (fun _ _ hm => by cases hm), ?_⟩
+  cases dst? <;> exact hp
+
+end CProgramLogic
+
+/-- All public contracts in `contracts` hold on `linkTUs tus` under abstract program logic `L`
+with initial call-stack budget `stackBudget`. -/
 def AllContractsHold (L : CProgramLogic) (tus : List TranslationUnit)
-    (contracts : List FnContract) : Prop :=
+    (contracts : List FnContract) (stackBudget : Nat := 64) : Prop :=
   let prog := linkTUs tus
-  ∀ c ∈ contracts, L.ContractHolds prog c
+  ∀ c ∈ contracts, L.ContractHolds prog c stackBudget
 
 end Logic.Interface

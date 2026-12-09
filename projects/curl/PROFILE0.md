@@ -54,7 +54,7 @@ For checking whether any candidate memory bug is genuinely reproducible in Relea
 
 ## Differential Testing & Verification Target
 
-- **End-to-End CLI Differential Suite (`lake test -- diff`)**: Mechanically translates all **235/235** Profile-0 `curl` C files via `oss-proof c2lean --core-json`, checks lossless JSON-to-Lean equality (`cproof check-json-eq`), and executes all **83/83** direct no-server upstream `curl/tests/data/test*` CLI tests through `src/tool_main.c:main(argc, argv)` with byte-for-byte agreement on exit code, `stdout`, and `stderr`.
+- **Translation check (`lake test -- diff`)**: mechanically translates all **235/235** Profile-0 `curl` C files via `oss-proof c2lean --core-json` (configured in [project.cfg](project.cfg)). `curl` is **not run** on the model yet: the trusted `Libc.call` lacks most of the 98 externals above, and the test driver has no file or socket I/O. Running upstream's `tests/runtests.pl` against `Semantics.step` is the planned differential test (see [docs/SEMANTICS.md](../../docs/SEMANTICS.md)).
 - **Formal Verification Target**: Only `src/tool_main.c:main(int argc, char *argv[])` carries a public DSL contract:
 
 ```c

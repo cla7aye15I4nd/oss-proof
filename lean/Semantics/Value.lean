@@ -8,7 +8,7 @@ Part of the private `Semantics/` layer. Upper proofs NEVER import this module di
 - Explicit IEEE-754 float classification (`FloatVal`: finite / NaN / ±Inf) so
   float-to-int overflow UB and float division-by-zero are faithfully captured;
 - Subobject-bounded pointers (`SubObj := lo..hi` inside a `BlockId`);
-- Typed function pointers carrying their `CTy` signature.
+- Typed function pointers carrying their `CTy` signature; struct/union values as their bytes (`Val.agg`).
 -/
 
 namespace Semantics
@@ -123,6 +123,7 @@ inductive Val where
   | ptr (b : BlockId) (off : Int64) (sub : SubObj)
   | null
   | fnPtr (sym : SymRef) (sig : CTy)
+  | agg (bytes : List MemByte) -- a struct or union object: its bytes, `.undef` and pointer fragments included
   deriving DecidableEq, Repr, Inhabited
 
 end Semantics
