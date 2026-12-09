@@ -1,117 +1,52 @@
-# The Semantics: One Standard, One Function
+# Semantics, Execution & TCB Architecture
 
-This file describes how `oss-proof` defines C, how that definition is tested, and what it cannot
-do yet. [UB-STANDARD.md](UB-STANDARD.md) is the rule-by-rule list of undefined behaviour; this
-file is the map around it.
+How `oss-proof` defines C2y, why execution and proofs are guaranteed to run on the exact same IR, and what is trusted. Rule-by-rule UB definitions live in [UB-STANDARD.md](UB-STANDARD.md); targets and roadmap live in [PLAN.md](PLAN.md).
 
-## 1. The Three Decisions
+---
 
-1. **One standard.** Undefined behaviour is what the C2y working draft says it is, on x86-64 Linux
-   with Clang, as pinned in [UB-STANDARD.md](UB-STANDARD.md) section 1. `NULL + 0`,
-   `NULL - NULL` and zero-length `memcpy`/`memcmp` on a null pointer are defined (N3322). There is
-   no C11 or C17 mode.
-2. **One function.** The semantics is the executable, total function `Semantics.step`, with the
-   external functions in `Libc.call`. Theorems are stated about it and tests run it. It takes no
-   policy argument: there are no switches, modes or profiles.
-3. **No separate executor.** Tests run `Semantics.step` itself through the test driver `Tests.Run`,
-   a loop with no rules of its own. Nothing else runs C programs.
+## 1. Core Design Invariants
 
-## 2. What Was Removed, and Why
+1. **One Standard (No Switches).** C2y working draft (N3886 + N3322 zero-length null ops) on Linux x86-64 LP64 with Clang. `Semantics.step` and `Libc.call` take no mode or policy arguments.
+2. **One Executable Semantics.** `Semantics.step` + `Libc.call` is the sole definition of C execution:
+   ```lean
+   def step (prog : Program) (ext : ExtFn) (o : Oracle) : RunState → RunState
+   def Step (prog : Program) (ext : ExtFn) (s s' : RunState) : Prop := ∃ o, step prog ext o s = s'
+   def Safe (prog : Program) (ext : ExtFn) (s0 : RunState) : Prop := ∀ s', Star (Step prog ext) s0 s' → ¬ s'.isUB
+   ```
+   - `Oracle` resolves all nondeterminism (block base addresses, allocator failure, OS syscall outputs/errors). Formal proofs quantify over **all** `Oracle`s (`∀ o`); differential test drivers (`Tests.Run`, `Tests.IoOracle`) supply one concrete `Oracle` per step (zero semantic rules of their own).
+   - `RunState` is `running`, `returned`, `exited code` (for `exit`/`abort`, neither UB nor return), or `ub`.
+3. **One Single-Source-of-Truth IR (`.olean`).**
+   - `oss-proof c2lean` emits `core_tu <id> r###"<json>"###` directly into `lean/Projects/<P>/Code/*.lean`.
+   - `CoreLoader` (`lean/CoreLoader/{Json,Macro}.lean`) parses the JSON at compile time and registers a concrete, kernel-typechecked `Core.TranslationUnit` constant in the `.olean` (bypassing Lean syntax elaboration and C codegen — compiling all 236 `curl` modules in ~50 s).
+   - Both formal proofs (`Curl.Proof` / `Curl.FinalTheorem`) and live differential execution (`cproof run-curl-worker --module Curl.Code.All`) consume the **exact same compiled `.olean` constants** (`CoreLoader.Macro.loadProgramFromModule`).
+4. **Block Memory Model + Disjoint `baseAddr`.**
+   - Memory (`Semantics/Mem.lean`) is a **CompCert/PNVI-style block model**: `blockArr : Array (Option Block)` with `Val.ptr (b : BlockId) (off : Int64) (sub : SubObj)` enforcing block provenance, subobject bounds, and `roRanges` (`const` locals/fields) via O(1) FBIP in-place mutation (`RC = 1`).
+   - Each `Block` also carries an oracle-chosen, non-zero, aligned, pairwise-disjoint `baseAddr : Nat` (`Mem.disjointAddr`, `Mem.pickBase`) solely to support C's 3 address-observing features (`(uintptr_t)p` / `%p`, manual buffer alignment like `gethostbyname_r`, and C17 6.5.9p6 one-past-end `==`). Above the opaque barrier (`Logic/Interface/` and `Projects/*/Proof/`), `baseAddr` is completely hidden.
 
-| Removed | What it was | Why it was wrong |
+---
+
+## 2. Three-Tier TCB & Module Map
+
+`lake test` (`cproof check-tcb` and `cproof check-arch`) enforces the opaque import barrier, verifies `0 sorry` and standard Lean axioms only (`propext`, `Classical.choice`, `Quot.sound`), and audits all three TCB tiers:
+
+| Layer / Path | Trust Tier | Size (2026-12-09) | Responsibility |
+|---|---|---|---|
+| `lean/Core/`, `lean/Semantics/`, `lean/Spec/` | **Kernel TCB** | **1,990 / 2,000 LOC** (hard cap) | LP64 types, `Core.IR`, `Mem`/`Eval`/`step`, `ContractSafety` |
+| `tools/src/c2lean/*.rs` | **Compiler TCB** | **7,968 LOC** | Mechanical Clang AST + layouts → `core_tu` `.lean` (`constAsserts` layout-checked) |
+| `lean/Libc.lean`, `lean/Libc/*.lean` | **Libc TCB** | **11,185 LOC** (416 fns) | Executable C11/POSIX/glibc externals (`Alloc`, `MemStr`, `Format`, `Stdio`, `Posix*`, `Builtins`); Phase 2 target: **~2,000 LOC** via compiled musl C |
+| `lean/CoreLoader/` | Not trusted | kernel-checked | `core_tu` `.olean` constant builder & `exprToTU` inverse extractor |
+| `lean/Logic/Interface/` | Not trusted | 0 TCB | Pure-math separation algebra (`SepAlg`), `WPRules`, `LibcAxioms`, `VCGen` |
+| `lean/Logic/Soundness/` | Not trusted | Lean-checked bridge | `StepRel`/`LibcRel` refinement (`stepRel_of_step`, `call_refines`) + `Adequacy` |
+| `lean/Tests/`, `tools/src/{diff*,os_bridge,watchdog}.rs` | Not trusted | test harness | `Tests.Run`, `Tests.IoOracle` + Linux syscall proxy, differential runners, memory watchdog |
+
+---
+
+## 3. Verification & Differential Testing Gate
+
+| Command | Coverage | Verified Result (2026-12-09) |
 |---|---|---|
-| A relational semantics separate from the interpreter | The theorems were about an inductive relation; the tests ran a different, hand-written interpreter | A test said nothing about the definition the theorems use |
-| `SemPolicy` (`allowC2yZeroLen`, `strictPtrEqLiveness`) and every `pol` parameter | Switches that chose between C11 and C2y rules at each use | Every theorem had to say which combination it meant, and only one combination was ever wanted |
-| `Exec.Cli` (2,185 lines) | A second, faster interpreter with its own memory, its own statement rules and about 130 externals | A program that only `Exec.Cli` could run was not evidence about `Semantics.step`. The extended corpus and the `curl` suite ran only there |
-| `cproof run-cli`, `oss-proof diff --mode`, the executor-parity check, `allowSentinel0` in `Eval.evalPtrCmpWith` | Code that existed to serve or to check `Exec.Cli` | Dead once `Exec.Cli` is gone |
-| The `curl` CLI suite (83 cases) and the comparison of program output | Tests that ran on `Exec.Cli` only | They never tested the semantics. They come back when `Semantics.step` can run them (section 6) |
+| `lake test` | Rust unit tests (`-D warnings`), `check-arch`, Litmus, 4 `.olean` fixtures, local `tests/sem-diff/` (exit + `stdout` + UB), 3-tier TCB & axiom audit | **52/52** Rust, **69/69** Litmus, **4/4** `.olean` fixtures, **73/73** local C, `0` warnings / `0` sorry |
+| `lake test -- diff --only corpus` | JSON==`.olean` round-trip + Cerberus, PNVI, TCC, GCC C-Torture vs Clang (`-O0` ASan/UBSan & `-O2`) | **4/4** JSON==`.olean`; **1,400 / 1,606** agree (**1.01 s**, `0` mismatches, `0` missed UB, 199 strict/unmodelled extra UB, 7 OOF) |
+| `oss-proof diff-curl --module Curl.Code.All` | Upstream `curl/tests/runtests.pl` executed live on `Semantics.step` + `Libc.call` over all **236** `Curl.Code.All` `.olean` TUs | Smoke `1..20`: **20/20** in 6 s; all 27 IPv6/UDS/`--create-dirs` + 15 heavy/OOF cases pass (`0` UB, `0` leaks); 16-shard CI matrix |
 
-## 3. Layout
-
-| Path | Trusted | Content |
-|---|---|---|
-| `lean/Semantics/{Value,Mem,Ext,Eval,Step}.lean` | Yes (Kernel TCB) | Values, O(1) FBIP `Array`-backed memory with pairwise-disjoint non-zero `baseAddr` + `roRanges`, `TreeMap` locals/program, scoped `goto`, expression evaluation, and `step`. ≤ 2,000 kernel LOC enforced by `lake test` (`Core` + `Semantics` + `Spec`) |
-| `lean/Libc/`, `lean/Libc.lean` | Yes (Libc TCB) | `Libc.call`: 416 C11/POSIX/glibc externals (`Alloc`, `AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`, `Builtins`), audited in `[check-tcb]` |
-| `tools/src/c2lean/` | Yes (Compiler TCB) | Mechanical Clang AST → `Core.IR` compiler (`oss-proof c2lean`) emitting `core_tu` `.lean` modules under `Projects/<P>/Code/`, audited in `[check-tcb]` |
-| `lean/CoreLoader/` | No (kernel-checked) | Compile-time `core_tu` builder inserting concrete kernel-typechecked `Core.TranslationUnit` constants into `.olean` + exact inverse `exprToTU` extractor, ensuring proofs and `diff-curl` execution consume the identical `.olean` IR |
-| `lean/Spec/ContractSafety.lean` | Yes (Kernel TCB) | The statement that is proved |
-| `lean/Tests/Run.lean`, `lean/Tests/IoOracle.lean` | No | Test drivers iterating `Semantics.step` + `Libc.call` (fixed `refOracle` for corpus tests; real Linux syscall `Oracle` bridge over IPC for `curl` CLI tests; zero semantic rules) |
-| `lean/Logic/Soundness/{StepRel,LibcRel}.lean` | No | The same rules as inductive relations, for proofs |
-| `tools/src/{diff,diff_curl,os_bridge,watchdog}.rs` | No | Differential harness (`oss-proof diff`), native `curl` suite driver (`oss-proof diff-curl`), Linux syscall `Oracle` proxy, and process-tree memory watchdog |
-
-The function and the safety statement:
-
-```lean
-def step (prog : Program) (ext : ExtFn) (o : Oracle) : RunState → RunState
-
-def Step (prog : Program) (ext : ExtFn) (s s' : RunState) : Prop :=
-  ∃ o, step prog ext o s = s'
-
-def Safe (prog : Program) (ext : ExtFn) (s0 : RunState) : Prop :=
-  ∀ s', Star (Step prog ext) s0 s' → ¬ s'.isUB
-```
-
-- `RunState` is `running`, `returned`, `exited code` or `ub`. A violated side condition steps to
-  `ub`. `exited` is how `exit` and `abort` end a program; it is neither UB nor a return.
-- `Oracle` carries every choice the environment makes in one step: block addresses, whether a call
-  fails, an integer, bytes, a function symbol. `Safe` quantifies over all oracles, so a proof
-  covers every address layout and every `malloc` failure. `Tests.Run` picks one oracle per step,
-  so a test covers one execution.
-- `Spec.ContractSafety tus contracts ext stackBudget` says: for every contract and every start
-  state that satisfies its `requires`, the function is `Safe`.
-
-The proofs do not unfold `step`. `StepRel` and `LibcRel` restate the rules as relations, and
-`stepRel_of_step` and `call_refines` prove that every transition of the functions is a transition
-of the relations. `contractSafety_of_rel` then turns safety of the relation into safety of the
-function. If a relation were wrong, that proof would fail; the relations are not trusted.
-
-## 4. How It Is Tested
-
-Each test program is compiled by Clang twice (`-O0` with ASan and UBSan, and `-O2`), translated by
-`oss-proof c2lean`, and run on `Tests.Run`. The harness compares the exit status and whether
-undefined behaviour is reported.
-
-| Command | Runs |
-|---|---|
-| `lake test` | Rust unit tests (`-D warnings`), the import-barrier audit, 69 litmus cases, 4 `.olean` translation fixtures + JSON==`.olean` round-trip check, the 73 programs of `tests/sem-diff/` (exit status + `stdout` + UB; any disagreement fails), and the 3-tier TCB (Kernel ≤ 2,000 LOC, Compiler, Libc) and axiom audit of each project |
-| `lake test -- diff` | The extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; exit status + `stdout` + UB) and the translation of the projects in `projects/*/project.cfg` directly into `Projects/<P>/Code/` |
-| `oss-proof diff-curl` (`lake test -- diff-curl`) | Upstream `curl/tests/runtests.pl` executed directly on `Semantics.step` + `Libc.call` over the compiled `Curl.Code.All` `.olean`s via `Tests.IoOracle` + `os_bridge.rs` (also run as a 16-shard matrix in CI) |
-
-Results on 2026-12-09:
-
-| Suite | Result |
-|---|---|
-| Litmus | 69/69 |
-| `tests/sem-diff/` | 73/73 (exit status + `stdout` + UB) |
-| Extended corpus, 1,606 runnable programs | 1,398 agree with Clang (1,265 value+`stdout`, 105 UB, 27 stricter, 1 N3322); 0 value/`stdout` mismatches; 0 missed UB; 201 extra UB; 7 out of fuel (Lean eval: 3.49 s) |
-| `curl` Profile 0 & `curl-full` (`Curl.Code.All`) | 237/237 translation units compiled into kernel-checked `.olean`s under `Projects/Curl/Code/` and executed live via `oss-proof diff-curl --module Curl.Code.All` against upstream `runtests.pl` |
-
-Of the 1,946 corpus files, 340 are not run: 134 use a C extension `c2lean` rejects, 80 do not
-compile, 45 give different results at `-O0` and `-O2`, 39 fail translation, 34 have no `main`,
-6 are excluded by name, 2 time out.
-
-## 5. What Is Modelled and What Remains
-
-`Libc.call` now models **416 C11/POSIX/glibc external symbols** across 12 modules (`Common`, `Alloc`,
-`AllocExt`, `MemStr`, `StringExt`, `Format`, `Stdio`, `PosixFd`, `PosixFs`, `PosixNet`, `PosixSys`,
-`Builtins`), including real `printf`/`snprintf`/`sscanf` formatting, glibc-compatible 4096-byte
-`stdout` buffering, real `qsort`/`bsearch`/`atexit`/`quick_exit` C callbacks via `ExtOutcome.callFn`,
-real calendar time (`gmtime`/`localtime`/`mktime`/`strftime`/`strptime`), sockets/DNS/poll/select/epoll,
-filesystem/fd/directory/stat operations, single-threaded `pthread_*`, `iconv`, `<math.h>`, and C11
-`va_start`/`va_arg`/`va_copy`/`va_end`.
-
-`Mem` uses `Array (Option Block)` and `Array MemByte` with FBIP linear ownership (`RC = 1` in
-`Tests.Run` and `Tests.IoOracle`), `LocalEnv` and `Program` use `Std.TreeMap`, achieving O(1) memory
-updates and ~1.16 s evaluation over all 1,599 corpus programs (and ~10 s on heavy 11 KB URL / 150-dir
-FTP `curl` tests).
-
-Remaining extra UB reports on the extended corpus (201 total across 1,606 tests) are a mix of
-unmodelled C/GNU externals (G8, e.g. `alloca`, `strtok`, `sin`, `__builtin_strcpy`), intentional
-non-`void` fall-through rejection (FN-4), and remaining untriaged G9 strictness cases. None of them
-compromises soundness (0 missed UB, 0 value/`stdout` mismatches).
-
-## 6. What Remains
-
-[PLAN.md](PLAN.md) lists the targets and the order of work: scale CI verification across all 16
-`curl-cli-diff` shards, complete full Option-A multi-library execution (TLS/HTTP2/HTTP3/SSH/KRB5/LDAP),
-and advance Track B bottom-up proofs (`Curl.Final.safety` with `extraTUs = []`).
+See [PLAN.md](PLAN.md) §3 for the upcoming Phase 2 musl-C integration (shrinking `Libc` TCB by ~80%), Phase 3 full-stack dependency expansion, and Phase 4 compositional proof engine.

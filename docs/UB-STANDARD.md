@@ -61,7 +61,7 @@ Clause numbers below use **C17 numbering** for orientation; C23 and C2y renumber
 |---|---|---|---|---|---|
 | PTR-1 | Dereferencing a null pointer | 6.5.3.2p4 | `load`/`store` need a `.ptr` value | `enforced` | `ub_20` |
 | PTR-2 | Load or store outside the bounds of the object | 6.5.6p8 | `Mem.inSubBounds` | `enforced` | `ub_07` |
-| PTR-3 | Access through `&s->f` outside member `f` (except last-field flexible/trailing `[0]`/`[1]` arrays and union `[0]`/`[1]` arrays; mid-struct `[0]`, trailing scalar widening, union scalar widening, and one-past-end `fieldAddr` are rejected) | 6.5.6p8, 6.7.2.1p16 | `fieldAddr` narrows to member (`Eval.isFlexField`, `off < sub.hi`) | `stricter` | `42` |
+| PTR-3 | Access through `&s->f` outside member `f` (except last-field flexible/trailing `[0]`/`[1]` arrays and union members preserving union size `r.size` bounded by `sub.hi` per 6.7.2.1p16; mid-struct `[0]`, trailing scalar widening, union widening beyond `r.size`, and one-past-end `fieldAddr` are rejected) | 6.5.6p8, 6.7.2.1p16 | `fieldAddr` narrows to member (`Eval.isFlexField`, union `min (sub.hi - newLo) (max r.size fsz)`, `off < sub.hi`) | `stricter` | `42` |
 | PTR-4 | Pointer arithmetic leaving `[start, one-past-end]` | 6.5.6p8 | `Eval.evalPtrAddWith` | `enforced` | — |
 | PTR-5 | `NULL + 0`, `NULL - 0` yield null; `NULL - NULL` yields 0 | N3322 | `Eval.evalPtrAddWith`, `ptrDiff` | `enforced` | — |
 | PTR-6 | `NULL + n` with `n != 0` | 6.5.6p8 | `Eval.evalPtrAddWith` | `enforced` | — |
@@ -165,11 +165,11 @@ upstream `curl/tests/runtests.pl`.
 |---|---|---|
 | `Tests.SemanticsLitmus` | `lake test` | 69/69 |
 | Local corpus `tests/sem-diff/` (73 programs), where any disagreement or extra UB fails | `lake test` | 73/73 (exit status + `stdout` + UB) |
-| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,606 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,398 agree with Clang (1,265 value+`stdout`, 105 UB, 27 stricter, 1 N3322), 0 mismatches, 0 missed UB, 201 extra UB, 7 out of fuel (Lean eval: 3.49 s) |
-| Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl --module Curl.Code.All`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 237 TUs compiled into unified kernel-checked `.olean`s (`Projects/Curl/Code/`) shared identically by proofs and live execution |
+| Extended corpus (Cerberus, PNVI, TCC, GCC C-Torture; 1,606 runnable programs, local included) | `lake test -- diff` & CI `verify` | 1,400 agree with Clang (1,267 value+`stdout`, 105 UB, 27 stricter, 1 N3322), 0 mismatches, 0 missed UB, 199 extra UB, 7 out of fuel (Lean eval: 1.01 s) |
+| Upstream `curl` CLI test suite (`runtests.pl` on `Semantics.step` + `Libc.call` via `oss-proof diff-curl --module Curl.Code.All`) | CI `verify` (`1..20`) & 16-shard `curl-cli-diff` matrix | 236 TUs compiled into unified kernel-checked `.olean`s (`Projects/Curl/Code/`) shared identically by proofs and live execution |
 
 On the extended corpus, a value mismatch, `stdout` mismatch, or a UB that Clang's sanitizers report
-and the model misses fails the gate. There are none. The 201 extra UB reports do not fail the gate;
+and the model misses fails the gate. There are none. The 199 extra UB reports do not fail the gate;
 they combine unmodelled externals (G8), non-`void` fall-through (FN-4, `stricter`), and remaining G9
 strictness items.
 

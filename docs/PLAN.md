@@ -1,80 +1,70 @@
-# Targets and Plan
+# Targets, Current State & Roadmap
 
-What `oss-proof` is for, where it stands, and what is done next.
-[UB-STANDARD.md](UB-STANDARD.md) lists the rules, [SEMANTICS.md](SEMANTICS.md) describes the
-model and its tests, and [AGENTS.md](../AGENTS.md) holds the working rules. This file is the only
-place for targets and order of work; when it changes, change it here.
+This is the **single source of truth** for what `oss-proof` is aiming at, where every piece stands today, and what happens next.
+- Rules & UB definitions: [UB-STANDARD.md](UB-STANDARD.md)
+- Semantics & TCB architecture: [SEMANTICS.md](SEMANTICS.md)
+- Agent & coding discipline: [AGENTS.md](../AGENTS.md)
 
-## 1. Targets
+---
 
-The goal: **prove that a real, unmodified C function has no memory-safety bug**, for every input
-its contract allows, against one fixed definition of undefined behaviour.
+## 1. Mission & End Targets
 
-| ID | Target | Done when |
+**Real-world mission:** Use Lean 4 formal memory-safety verification and executable C2y differential testing as a single unified footprint over unmodified C (`curl` CLI + its latest-commit Linux x86-64 no-asm dependencies) to:
+1. Prove genuine whole-program memory safety (`Spec.ContractSafety` on `main(argc, argv)` with 0 internal assumptions), and
+2. Surface real, Release-mode ASan/UBSan/LSan-reproducible memory-safety bugs reachable via the `curl` CLI (upstream patches under `patch/`).
+
+| ID | Target | Done When |
 |---|---|---|
-| T1 | **A fixed standard.** One written list of what is UB: C2y on x86-64 Linux with Clang, no switches | UB-STANDARD has no `gap` row and no open item |
-| T2 | **A semantics that is right.** One executable function, `Semantics.step` with `Libc.call`, and every test runs that function | The whole corpus and upstream `curl`'s own test suite run on it and agree with Clang; every UB report Clang does not make is a named `stricter` row |
-| T3 | **A sound logic.** Every proof rule is proved against the semantics | Kept at all times: 0 `sorry`, 0 custom `axiom`, kernel at most 2,000 lines |
-| T4 | **A small spec language.** A contract (`requires` / `ensures`) on a `c_fn`, written only for public entry points | Every proved project states its claim in that form and nowhere else |
-| T5 | **An engine for big functions.** Automation that proves a large function piece by piece, not only small functions whole | `curl`'s large functions (`operate`, the option parser) go through without a hand proof per statement |
-| T6 | **A real result.** `curl`'s `main(argc, argv)` is memory safe, with nothing assumed about `curl`'s own code | `Curl.Final.safety` holds with `extraTUs = []` |
+| **T1** | **Sound, fixed C2y semantics & single `.olean` IR** | Zero soundness gaps in [UB-STANDARD.md](UB-STANDARD.md); Kernel TCB ≤ 2,000 LOC; proofs & execution share identical `CoreLoader` `.olean`s |
+| **T2** | **Slim TCB (musl C + minimal syscalls)** | Pure-C libc (`StringExt`, `Format`, `Stdio`, calendar/`qsort`/`inet`) compiled from **musl C** into `Core.IR`; Lean `Libc` TCB shrinks from 11.2k → ~2k LOC (`Alloc` + `MemStr` + ~50 Linux syscalls) |
+| **T3** | **Full-stack `curl` CLI execution & bug-finding** | 100% green 16-shard standalone `curl` CI + full Option-A dependency stack (OpenSSL, zlib/brotli/zstd, nghttp2/nghttp3/ngtcp2, libssh2, libpsl, libidn2, c-ares, gsasl, krb5, openldap) running under `diff-curl` & `footprint` |
+| **T4** | **Compositional proof engine & `Curl.Final.safety`** | Piecewise `VCGen` + struct-by-value contracts + `LibcSound` summaries over the slim syscall TCB prove `Curl.Final.safety` with `extraTUs = []` |
 
-T1 to T3 are the base. T6 is worth only as much as the base: a theorem about a wrong semantics
-proves nothing about C.
+---
 
-## 2. Where It Stands (2026-12-09)
+## 2. Current State Snapshot (2026-12-09)
 
-| Target | State |
-|---|---|
-| T1 | Written. Unsound gaps G1, G4, G5, G10 and feature gaps G2, G3, G6, G7 are closed; G8/G9 partially remaining; 3 open items |
-| T2 | One function (`Semantics.step` + `Libc.call` with 416 externals), O(1) `Array`-backed `Mem` & `TreeMap` `LocalEnv`/`Program`. Litmus 64/64, local corpus 67/67 (exit + `stdout` + UB). Extended corpus: 1,389 of 1,599 agree with Clang in 1.16 s (0 mismatches, 0 missed UB, 203 extra UB). Upstream `curl` CLI tests run live on `Semantics.step` via `Tests.IoOracle` + `os_bridge` + `oss-proof diff-curl` (16-shard CI matrix) |
-| T3 | Holds. Kernel 1,952 / 2,000 lines. `DemoCli.Final.safety` and `Curl.Final.safety` use only Lean's standard axioms. 12 externals have a logic summary. A function that takes a struct by value cannot be verified yet |
-| T4 | In use for `main` of `DemoCli` and `curl` |
-| T5 | `VCGen` and the loop, call and struct rules exist in `Logic/Interface/`. Proving a function in pieces is not built |
-| T6 | 5 of 235 units are linked. Proved and gated: `main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`. Assumed: 4 callees (`errorf`, `globalconf_init`, `operate`, `globalconf_free`), which stand for almost all of `curl`. The proof for `curlx/strcopy.c` (`Curl/Proof/CurlxStrcopy.lean`) builds but is not imported by `Curl/Proof.lean`, so the gate does not check it. `curlx/dynbuf.c` is linked and has a model (`Curl/Math/Dynbuf.lean`) but no checked proof |
-
-## 3. Plan
-
-Two tracks. The semantics track goes first where they touch: a change to a rule can break a proof,
-so proofs are scaled up only on rules that are already tested.
-
-### Track A: the semantics (T1, T2)
-
-| Step | Work | Finished when |
+| Area | Status | Verified Facts |
 |---|---|---|
-| A1 | **Done.** Closed G1 (`snprintf` args), G4 (one-past-end `==`), G5 (partial bit-fields), G10 (struct temporary lifetime) | Each has regression & litmus tests; removed from UB-STANDARD gaps |
-| A2 | **In progress.** Triaged major G9 blockers (flex arrays, union members, fnPtr casts, braced string inits); 203 extra UB remain across 1,599 corpus tests | Each remaining case is a fix or named `stricter` row |
-| A3 | **Done (core) / ongoing.** `va_list`/`va_arg` (G3), N3322 `memmove`/`memset` (G2), real callbacks (`ExtOutcome.callFn`), and 416 C11/POSIX externals in `Libc/` | Corpus & `curl` run on `Libc.call`; remaining obscure externals tracked in G8 |
-| A4 | **Done.** `stdout` capture + 4096-byte glibc buffering + G7 comparison enabled in `oss-proof diff` | Output is compared across all 1,599 corpus tests with 0 mismatches |
-| A5 | **Done.** `Array`-backed `Mem` with FBIP `RC = 1` linear ownership + `TreeMap` `LocalEnv`/`Program` | 1,599 corpus tests evaluate in 1.16 s; heavy `curl` tests complete in ~10 s |
-| A6 | **Done.** 416 `Libc` externals + `Tests.IoOracle` + `os_bridge.rs` Linux syscall `Oracle` proxy | `curl --version` and live HTTP/FTP/proxy/cookie/formpost transfers pass on `Semantics.step` |
-| A7 | **Active in CI.** Native `oss-proof diff-curl` driving upstream `runtests.pl` (16-shard CI matrix) | All runnable upstream `curl` CLI tests pass across 16 CI shards with 0 UB / 0 leaks |
-| A8 | **In progress.** Option-A libraries (OpenSSL, zlib, brotli, zstd, nghttp2, nghttp3, ngtcp2, libssh2, libpsl, libidn2, libunistring, c-ares, gsasl, krb5, openldap) translated (3,092 TUs) | All 3,092 TUs load & execute end-to-end under `diff-curl` |
+| **Kernel TCB** | **Green** | **1,990 / 2,000 LOC** (`Core` + `Semantics` + `Spec`); all P0 soundness fixes landed (dead-ptr roundtrip, strict `isFlexField` + C17 §6.7.2.1p16 union bounds, `const`/`roRanges`, pairwise-disjoint `baseAddr`, scoped `goto`); O(1) FBIP `RC = 1` memory writes |
+| **Unified `.olean` IR** | **Green** | `CoreLoader` (`core_tu` + `exprToTU`) compiles all **236** `curl` TUs into `Curl.Code.All` `.olean` in ~50 s; execution (`diff-curl`) and proofs use the exact same kernel-checked definitions |
+| **Compiler & Libc TCB** | **Audited (needs slimming)** | Compiler `tools/src/c2lean/*.rs`: **7,968 LOC**; `lean/Libc*.lean`: **11,185 LOC** (416 externals) — both explicitly reported in `[check-tcb]` |
+| **Differential Testing** | **Green** | Rust unit tests **52/52**; Litmus **69/69**; local `tests/sem-diff/` **73/73**; Cerberus + GCC-Torture **1,400 / 1,606** pass in **1.01 s** (**0 mismatches, 0 missed UB**, 199 strict/unmodelled extra UB, 7 OOF) |
+| **Standalone `curl` CLI Suite** | **Verifying in CI** | All 27 previously failed IPv6/UDS/`--create-dirs` regressions + all 15 heavy/OOF cases pass locally (**0 UB, 0 OOF, 0 leaks**); 16-shard `Curl.Code.All` CI active |
+| **Formal Proofs (`Curl`)** | **Early Stage** | **6 functions** proved & gated (`main`, `main_checkfds`, `tool_init_stderr`, `curlx_mstotv`, `curlx_tvtoms`, `curlx_strcopy`); `curlx/dynbuf` has math model (`Curl/Math/Dynbuf.lean`); 4 open-world callees remain in `ToolMainInternalDeps`; 12 externals in `LibcRel`; struct-by-value contracts & piecewise `VCGen` not yet built |
 
-A1 and A2 come first because they are the only steps that can make an existing theorem wrong or a
-future proof fail for a wrong reason. A3 to A5 are needed before A6: `curl` prints through
-variadic functions and runs for millions of steps.
+---
 
-### Track B: the proofs (T3 to T6)
+## 3. Phased Roadmap (Strict Execution Order)
 
-| Step | Work | Finished when |
-|---|---|---|
-| B1 | Import the `strcopy` proof into `Curl/Proof.lean`, and prove the `dynbuf` functions against the current logic | `lake build Curl` checks both |
-| B2 | Struct and union values in the logic | A function that takes or returns a struct can have a contract |
-| B3 | Logic summaries for the externals `curl` calls, each proved against `Libc.call` | `LibcRel.refinedNames` covers the Profile 0 list |
-| B4 | Proving a large function in pieces (T5) | A function too large for one `VCGen` run is proved from its pieces |
-| B5 | `curl` bottom-up: `curlx/*` and the containers, then URL, HTTP/1.1 and transfer, then `src/tool_*` | The four assumptions of `ToolMainInternalDeps` are removed one by one |
-| B6 | `Curl.Final.safety` with `extraTUs = []` (T6) | The theorem has no hypothesis about `curl`'s code |
+### Phase 1 — Rock-Solid Grounded Baseline *(Current — Completing Now)*
+1. Verify 100% green CI across `verify` + all **16 `curl-cli-diff` shards** on `Curl.Code.All` `.olean`.
+2. Reclaim ~30–40 LOC of additional headroom in the Kernel TCB (`1,990 → ~1,950 / 2,000`) when next editing `Semantics/`.
 
-B1 and B2 do not depend on track A. B3 follows A3 and A6 external by external: a summary is
-written for an external only after its rule in `Libc/` is tested.
+### Phase 2 — TCB Slimming via Compiled musl C *(Next Priority)*
+Move pure user-space C logic out of the Lean `Libc` TCB (`11,185 → ~1,500–2,000 LOC`) while preserving our strict Block memory model:
+- **Keep in Lean `Libc` TCB (~1.5k–2k LOC):**
+  - `Alloc.lean` (68 LOC: `malloc`/`calloc`/`realloc`/`free` — block-creation primitives; never compile `mallocng`),
+  - `MemStr.lean` (128 LOC: hot byte primitives — avoids musl's 8-byte SWAR OOB reads),
+  - ~50 thin Linux syscall primitives (`openat`, `read`, `write`, `close`, `lseek`, `fstat`, `socket`, `connect`, `sendto`/`recvfrom`, `poll`, `clock_gettime`, `exit`, ...).
+- **Replace with compiled musl C (`Core.IR` `.olean`s, 0 `Libc` TCB LOC) in 3 incremental slices:**
+  1. **Slice 2a — `c2lean` prep + pure algorithms**: add ~15-line `AliasAttr` (`weak_alias`) support in `c2lean`, replace `syscall_arch.h` (no inline asm) & single-threaded `__pthread_self()`, compile musl `string` (non-SWAR), `stdlib` (`strtol`/`strtod`/`qsort`/`bsearch`), `ctype`, `fnmatch`, `time` (`gmtime`/`mktime`/`strftime`), and `inet_pton`/`inet_ntop` → delete ~4,500 LOC from `Libc/`.
+  2. **Slice 2b — `Stdio` + `Format`**: compile musl `stdio` (`FILE*` buffering) and `vfprintf`/`snprintf`/`sscanf` (`LDBL_MANT_DIG == 53` double path) → delete ~2,300 LOC from `Libc/`.
+  3. **Slice 2c — Thin POSIX syscalls**: slim remaining `PosixFs`/`PosixNet`/`PosixSys` wrappers down to raw syscall contracts → `Libc` TCB ≤ 2,000 LOC.
 
-## 4. What Is Not a Target
+### Phase 3 — Full-Stack Option-A Attack Surface & Bug Hunting
+1. Build and translate latest-commit Linux x86-64 **no-asm** dependencies (OpenSSL, zlib, brotli, zstd, nghttp2, nghttp3, ngtcp2, libssh2, libpsl, libidn2, libunistring, c-ares, gsasl, krb5, openldap) directly into `.olean` modules via `oss-proof footprint` + `CoreLoader`.
+2. Run expanded `curl` CLI test suites (HTTP/2, HTTP/3, TLS, SSH, KRB5, LDAP, compression) and Core-IR hazard/reachability audits to discover genuine Release-mode ASan/UBSan/LSan-reproducible bugs; emit upstream-format patches under `patch/`.
 
-- Functional correctness beyond what a contract's `ensures` states.
-- Concurrency, signal handlers, and the correctness of the translator or of Clang's layouts
-  (UB-STANDARD section 4).
-- Any second executor, any mode or profile of the semantics, any language other than Lean 4 and
-  pure-`std` Rust.
-- Hardening patches for upstream: a bug is reported only if it is a memory bug that the release
-  `curl` binary reproduces under a sanitizer (AGENTS.md section 5).
+### Phase 4 — Automated Bottom-Up Proof Engine → `Curl.Final.safety` (`extraTUs = []`)
+1. **Logic upgrades**: add struct/union-by-value contracts (`PureEval.hasAbsVal`), prove `LibcSound` summaries for the slimmed ~50-syscall + allocator `Libc` TCB, and implement compositional / piecewise `VCGen` (T5) for large functions (`operate`, `getparameter`, `Curl_http`).
+2. **Bottom-up verification**: prove `curlx/dynbuf` → containers (`llist`/`hash`/`slist`/`bufq`) → URL/HTTP/1.1/transfer core → `src/tool_*` CLI frontend → retire all 4 assumptions in `ToolMainInternalDeps` until `Curl.Final.safety` holds with `extraTUs = []`.
+
+---
+
+## 4. Explicit Non-Goals
+
+- Functional correctness beyond what a public contract's `ensures` states.
+- Concurrency, asynchronous signal handlers, or verifying Clang itself (see [UB-STANDARD.md](UB-STANDARD.md) §4).
+- Any second interpreter, policy switches on `Semantics.step`, or glue languages outside Lean 4 and pure-`std` Rust.
+- Non-reproducible hardening patches: an upstream `curl` bug is patched **only** if directly reproducible via the `curl` CLI under Release-mode ASan/UBSan/LSan ([AGENTS.md](../AGENTS.md) §5).

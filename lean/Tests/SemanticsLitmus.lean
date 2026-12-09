@@ -929,7 +929,7 @@ def runLitmusSuite : List LitmusCase :=
     let rDead := Eval.evalExpr {} liveEnv {} {} m2 e
     let ok := rLive.isSome && rDead.isNone
     { name := "P0_1_dead_ptr_intptr_roundtrip_ub", passed := ok, detail := s!"live={rLive.isSome}, dead={rDead.isSome}" }
-  -- P0-2: Mid-struct ZLA, trailing scalar over-alloc, union scalar widening, and one-past-end `fieldAddr` all rejected
+  -- P0-2: Mid-struct ZLA, trailing scalar over-alloc, union over-alloc widening (C17 §6.7.2.1p16 preserves union size only), and one-past-end `fieldAddr` all rejected
   let p0_strict_flex_and_union_fieldAddr :=
     let tags := TypeEnv.ofList [
       { tag := "MidZla", isUnion := false, size := 8, align := 4
@@ -946,7 +946,7 @@ def runLitmusSuite : List LitmusCase :=
     let loc := ({} : LocalEnv)
       |>.insert "pm" (.ptr b 0 ⟨0, 8, by decide⟩)
       |>.insert "pt" (.ptr b 0 ⟨0, 64, by decide⟩)
-      |>.insert "pu" (.ptr b 0 ⟨0, 40, by decide⟩)
+      |>.insert "pu" (.ptr b 0 ⟨0, 64, by decide⟩)
       |>.insert "pe" (.ptr b 4 ⟨0, 4, by decide⟩)
     let midOk := match Eval.evalExpr prog loc {} {} m1 (.fieldAddr (.var "pm" (.ptr (.structTy "MidZla"))) "MidZla" "z") with
       | some (.ptr _ _ s) => s.lo == 4 && s.hi == 4
@@ -955,7 +955,7 @@ def runLitmusSuite : List LitmusCase :=
       | some (.ptr _ _ s) => s.lo == 4 && s.hi == 8
       | _ => false
     let unionOk := match Eval.evalExpr prog loc {} {} m1 (.fieldAddr (.var "pu" (.ptr (.unionTy "UCharInt"))) "UCharInt" "c") with
-      | some (.ptr _ _ s) => s.lo == 0 && s.hi == 1
+      | some (.ptr _ _ s) => s.lo == 0 && s.hi == 40
       | _ => false
     let endPastUb := (Eval.evalExpr prog loc {} {} m1 (.fieldAddr (.var "pe" (.ptr (.structTy "EndZla"))) "EndZla" "z")).isNone
     let ok := midOk && scalarOk && unionOk && endPastUb

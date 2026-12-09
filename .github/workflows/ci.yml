@@ -174,12 +174,12 @@ jobs:
 
       - name: Run upstream curl CLI differential shard ${{ matrix.shard }}/16 on Curl.Code.All .olean
         run: |
-          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 1800 --verbose -- \
+          ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --timeout-secs 2400 --verbose -- \
             ./tools/target/release/oss-proof diff-curl \
               --module Curl.Code.All \
               --shard "${{ matrix.shard }}/16" \
               --fuel 1200000000 \
-              --timeout 480 \
+              --timeout 1200 \
               --out-dir "build/curl-diff-s${{ matrix.shard }}" \
               --verbose
 

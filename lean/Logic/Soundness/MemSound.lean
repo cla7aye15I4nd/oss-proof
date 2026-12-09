@@ -414,11 +414,6 @@ theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
         decide (ssub.hi ≤ blk.size)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨hlo, hhiSz⟩
-    have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
-        decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ ssub.hi) &&
-        decide (ssub.hi ≤ blk.size)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨⟨hlo, hhi⟩, hhiSz⟩
     unfold Eval.evalExpr
     simp only [hseBase, hblk, hfl, hbit, Option.isNone_none, bind, Option.bind, guard, pure, Pure.pure,
       hoff, hltSub, decide_true, Bool.and_self, ↓reduceIte, Int.natCast_add]
@@ -427,9 +422,52 @@ theorem evalFieldAddr_sound {prog : Program} {locals : LocalEnv}
       refine ⟨⟨so.toInt.toNat + fl.offset, ssub.hi, hle⟩, ?_, rfl, hhi, Nat.le_refl _⟩
       simp only [↓reduceIte, hle, ↓reduceDIte, hg1]
     | false =>
-      refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
-        Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
-      simp only [Bool.false_eq_true, ↓reduceIte, hg2]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rcases Option.eq_none_or_eq_some (lookupRecord? prog.tags tag) with hrec | ⟨r, hrec⟩
+      · simp only [hrec]
+        have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+            decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ ssub.hi) &&
+            decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤
+              so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty) &&
+            decide (ssub.hi ≤ blk.size)) = true := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨⟨⟨hlo, hhi⟩, Nat.le_refl _⟩, hhiSz⟩
+        refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+          Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+        simp only [hg2, ↓reduceIte]
+      · simp only [hrec]
+        by_cases hu : r.isUnion
+        · simp only [hu, ↓reduceIte]
+          let span := min (ssub.hi - (so.toInt.toNat + fl.offset))
+            (max r.size (sizeofTy prog.tags fl.ty))
+          have hspanLo : sizeofTy prog.tags fl.ty ≤ span :=
+            Nat.le_min.mpr ⟨by omega, Nat.le_max_right _ _⟩
+          have hspanHi : so.toInt.toNat + fl.offset + span ≤ ssub.hi := by
+            have := Nat.min_le_left (ssub.hi - (so.toInt.toNat + fl.offset))
+              (max r.size (sizeofTy prog.tags fl.ty))
+            omega
+          have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+              decide (so.toInt.toNat + fl.offset + span ≤ ssub.hi) &&
+              decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤
+                so.toInt.toNat + fl.offset + span) &&
+              decide (ssub.hi ≤ blk.size)) = true := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq]
+            exact ⟨⟨⟨hlo, hspanHi⟩, Nat.add_le_add_left hspanLo _⟩, hhiSz⟩
+          refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + span,
+            Nat.le_add_right _ _⟩, ?_, rfl, Nat.add_le_add_left hspanLo _, hspanHi⟩
+          dsimp only [span] at hg2 ⊢
+          simp only [hg2, ↓reduceIte]
+        · simp only [ite_eq_right hu]
+          have hg2 : (decide (ssub.lo ≤ so.toInt.toNat + fl.offset) &&
+              decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤ ssub.hi) &&
+              decide (so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty ≤
+                so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty) &&
+              decide (ssub.hi ≤ blk.size)) = true := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq]
+            exact ⟨⟨⟨hlo, hhi⟩, Nat.le_refl _⟩, hhiSz⟩
+          refine ⟨⟨so.toInt.toNat + fl.offset, so.toInt.toNat + fl.offset + sizeofTy prog.tags fl.ty,
+            Nat.le_add_right _ _⟩, ?_, rfl, Nat.le_refl _, hhi⟩
+          simp only [hg2, ↓reduceIte]
   | void | bool _ | int _ _ | flt _ | fnPtr _ _ | null | undef | agg _ =>
     simp [toAbsVal] at htoBase
 

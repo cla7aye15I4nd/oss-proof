@@ -92,8 +92,7 @@ def isFlexField (tags : TypeEnv) (tag fld : String) (fl : FieldLayout) (offNat s
       | _ => false
   | none => false
 
-def evalPtrAdd (tags : TypeEnv) (m : Mem) (p : Val) (elemTy : CTy) (idx : Int) :
-    Option Val :=
+def evalPtrAdd (tags : TypeEnv) (m : Mem) (p : Val) (elemTy : CTy) (idx : Int) : Option Val :=
   evalPtrAddWith (fun b => (m.blocks b).map (·.size)) (sizeofTy tags elemTy) p idx
 
 def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
@@ -102,19 +101,10 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
   | .fltLit k bits => some (.flt ⟨k, bits⟩)
   | .nullPtr _ => some .null
   | .var name _ => locals[name]?
-  | .addrOfLocal name _ => do
-    let (b, _) ← addrLocals[name]?
-    let blk ← m.blocks b
-    return .ptr b 0 (Mem.fullSubObj blk)
-  | .addrOfGlobal sym _ => do
-    let (b, _) ← globals[sym]?
-    let blk ← m.blocks b
-    return .ptr b 0 (Mem.fullSubObj blk)
+  | .addrOfLocal name _ => do let (b, _) ← addrLocals[name]?; let blk ← m.blocks b; return .ptr b 0 (Mem.fullSubObj blk)
+  | .addrOfGlobal sym _ => do let (b, _) ← globals[sym]?; let blk ← m.blocks b; return .ptr b 0 (Mem.fullSubObj blk)
   | .addrOfFn sym r ps va => some (.fnPtr sym (.fnPtr r ps va))
-  | .strLit bs => do
-    let b ← m.strPool bs
-    let blk ← m.blocks b
-    return .ptr b 0 (Mem.fullSubObj blk)
+  | .strLit bs => do let b ← m.strPool bs; let blk ← m.blocks b; return .ptr b 0 (Mem.fullSubObj blk)
   | .unary op a _ => do
     let v ← evalExpr prog locals addrLocals globals m a
     match op with
@@ -167,13 +157,14 @@ def evalExpr (prog : Program) (locals : LocalEnv) (addrLocals : LocalAddrEnv)
     let newLo := off.toInt.toNat + fl.offset
     if isFlexField prog.tags tag fld fl off.toInt.toNat sub.hi then
       if hle : newLo ≤ sub.hi then
-        guard (sub.lo ≤ newLo && sub.hi ≤ blk.size)
-        return .ptr b (Int64.ofInt newLo) ⟨newLo, sub.hi, hle⟩
+        guard (sub.lo ≤ newLo && sub.hi ≤ blk.size); return .ptr b (Int64.ofInt newLo) ⟨newLo, sub.hi, hle⟩
       else none
     else
-      let newHi := newLo + fsz
-      guard (sub.lo ≤ newLo && newHi ≤ sub.hi && sub.hi ≤ blk.size)
-      return .ptr b (Int64.ofInt newLo) ⟨newLo, newHi, Nat.le_add_right newLo fsz⟩
+      let span := match lookupRecord? prog.tags tag with
+        | some r => if r.isUnion then min (sub.hi - newLo) (max r.size fsz) else fsz | none => fsz
+      let newHi := newLo + span
+      guard (sub.lo ≤ newLo && newHi ≤ sub.hi && newLo + fsz ≤ newHi && sub.hi ≤ blk.size)
+      return .ptr b (Int64.ofInt newLo) ⟨newLo, newHi, Nat.le_add_right newLo span⟩
   | .cast target (.cast (.int k) inner) => do
     let v ← evalExpr prog locals addrLocals globals m inner
     match target.unqual, k.bits == 64, v with
