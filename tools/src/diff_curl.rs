@@ -342,6 +342,13 @@ fn parse_runtests_am_output(lines: &[String]) -> RuntestsSummary {
             .or_else(|| line.strip_prefix("SKIPPED:"))
         {
             sum.skipped.push(rest.trim().to_string());
+        } else if line.ends_with(" FAILED") {
+            // `runtests.pl -am` reports exit-code / server mismatches as `<num>: <reason> FAILED`.
+            if let Some((lhs, _)) = line.split_once(':') {
+                if !lhs.is_empty() && lhs.bytes().all(|b| b.is_ascii_digit()) {
+                    sum.failed.push(line.to_string());
+                }
+            }
         }
     }
     sum

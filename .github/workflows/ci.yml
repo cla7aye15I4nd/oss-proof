@@ -72,7 +72,8 @@ jobs:
             -DUSE_NGTCP2=OFF \
             -DCURL_DISABLE_LDAP=ON \
             -DCURL_DISABLE_LDAPS=ON \
-            -DCURL_DISABLE_HTTPSIG=ON
+            -DCURL_DISABLE_HTTPSIG=ON \
+            -DENABLE_THREADED_RESOLVER=OFF
           cmake --build build/curl-full --target curl curlinfo servers -j 2
           ./tools/target/release/oss-proof watchdog --max-rss-mb 4096 --min-avail-mb 1024 --verbose -- \
             ./tools/target/release/oss-proof diff --only projects --project projects/curl/curl-full.cfg
