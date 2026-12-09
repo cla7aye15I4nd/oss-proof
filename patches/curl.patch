@@ -1,7 +1,7 @@
-From 9b7ce57032dbe4319e89350c6efcc96426289d3e Mon Sep 17 00:00:00 2001
+From 9bed11ec5c0b575bed23043d088a2e62deeb7c5f Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:18:22 -0800
-Subject: [PATCH 1/4] tool_getparam: free previous ech_config on --ech
+Subject: [PATCH 01/14] tool_getparam: free previous ech_config on --ech
  ecl:@file
 
 In parse_ech(), the file-indirection branch (--ech ecl:@<file>) assigned
@@ -27,10 +27,10 @@ config->ech_config is freed before replacement.
  1 file changed, 1 insertion(+), 3 deletions(-)
 
 diff --git a/src/tool_getparam.c b/src/tool_getparam.c
-index 8a59cff..9b4814e 100644
+index 62f596c..b509253 100644
 --- a/src/tool_getparam.c
 +++ b/src/tool_getparam.c
-@@ -1267,10 +1267,8 @@ static ParameterError parse_ech(struct OperationConfig *config,
+@@ -1266,10 +1266,8 @@ static ParameterError parse_ech(struct OperationConfig *config,
          curlx_free(tmpcfg);
          if(!tmp)
            return PARAM_NO_MEM;
@@ -46,10 +46,10 @@ index 8a59cff..9b4814e 100644
 2.53.0
 
 
-From e5c7cf7382aa99253e4493a18cf577fdbb3557fb Mon Sep 17 00:00:00 2001
+From d8eecf87554ec42806782ee33d5e37e64b494b4d Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:18:47 -0800
-Subject: [PATCH 2/4] tool_formparse: bound multipart nesting and avoid
+Subject: [PATCH 02/14] tool_formparse: bound multipart nesting and avoid
  recursive free/codegen
 
 lib/mime.c caps multipart nesting at MAX_MIME_LEVELS (40) and frees mime
@@ -203,10 +203,10 @@ index 17340fe..2348b33 100644
 2.53.0
 
 
-From 770f11f1127bbbe2f8fe6a55c492f8ad44b2a596 Mon Sep 17 00:00:00 2001
+From ff1b7d03a7b6d86dc9b5e615008a24dc7562f2a7 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:18:56 -0800
-Subject: [PATCH 3/4] vauth/gsasl: clean up prior context before
+Subject: [PATCH 03/14] vauth/gsasl: clean up prior context before
  re-initializing
 
 Curl_auth_gsasl_get() caches a single struct gsasldata per connection.
@@ -252,11 +252,11 @@ index 37adba5..56fa625 100644
 2.53.0
 
 
-From 826c7601ece8284d0f58f66f6a6d288721ebc2aa Mon Sep 17 00:00:00 2001
+From 0a76ae978dfaa4d03d14cc2301662fc98879e529 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:18:56 -0800
-Subject: [PATCH 4/4] socks_gssapi: always delete gss_context after encryption
- negotiation
+Subject: [PATCH 04/14] socks_gssapi: always delete gss_context after
+ encryption negotiation
 
 In Curl_SOCKS5_gssapi_negotiate(), gss_context is a stack-local variable
 that is never stored on conn. In socks5_gss_negotiate_enc(),
@@ -296,6 +296,636 @@ index 9ace76b..b3aaa8a 100644
  
    return CURLE_OK;
  }
+-- 
+2.53.0
+
+
+From ff4d6531111a9ca92955f644415ff09e972e1e20 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 05/14] ftp: finish sending postquote commands before reading
+ replies
+
+In getftpresponse(), when Curl_pp_flushsend() returned CURLE_AGAIN on a
+partially sent postquote command, the loop fell through to ftp_readresp()
+and could return CURLE_OK with pp->sendleft > 0. Sending a subsequent
+postquote command then violated the pingpong sendbuf invariant (aborting
+on DEBUGASSERT in debug builds, and in Release builds allowing a >64 KiB
+command to free pp->sendbuf while pp->sendthis still pointed to it,
+causing a heap-use-after-free in Curl_pp_flushsend()).
+
+Wait for the send buffer to flush completely (honoring TLS pollset
+adjustments) before reading replies in getftpresponse(), reset
+pp->sendthis/sendleft/sendsize when resetting pp->sendbuf in
+Curl_pp_vsendf(), and mark the connection for closure on unsynchronized
+postquote failures.
+---
+ lib/ftp.c      | 51 ++++++++++++++++++++++++++++++++++++--------------
+ lib/pingpong.c |  2 ++
+ 2 files changed, 39 insertions(+), 14 deletions(-)
+
+diff --git a/lib/ftp.c b/lib/ftp.c
+index 009e5da..c1ec3ce 100644
+--- a/lib/ftp.c
++++ b/lib/ftp.c
+@@ -666,6 +666,7 @@ static CURLcode getftpresponse(struct Curl_easy *data,
+     /* check and reset timeout value every lap */
+     timediff_t timeout = Curl_pp_state_timeleft_ms(data, pp);
+     timediff_t interval_ms;
++    int ev = 1;
+ 
+     if(timeout <= 0) {
+       failf(data, "FTP response timeout");
+@@ -690,7 +691,25 @@ static CURLcode getftpresponse(struct Curl_easy *data,
+      *
+      */
+ 
+-    if(curlx_dyn_len(&pp->recvbuf) && (cache_skip < 2)) {
++    if(Curl_pp_needs_flush(data, pp)) {
++      struct Curl_cfilter *cf =
++        Curl_conn_get_first_cf(conn, &Curl_cft_ftp);
++      struct easy_pollset ps;
++
++      if(!cf || !cf->next)
++        return CURLE_FAILED_INIT;
++      Curl_pollset_init(&ps);
++      result = Curl_pollset_set_out_only(data, &ps, sockfd);
++      if(!result)
++        /* TLS may need to read before it can finish this write. */
++        result = Curl_conn_cf_adjust_pollset(cf->next, data, &ps);
++      if(!result)
++        ev = Curl_pollset_poll(data, &ps, interval_ms);
++      Curl_pollset_cleanup(&ps);
++      if(result)
++        break;
++    }
++    else if(curlx_dyn_len(&pp->recvbuf) && (cache_skip < 2)) {
+       /*
+        * There is a cache left since before. We then skipping the wait for
+        * socket action, unless this is the same cache like the previous round
+@@ -699,24 +718,24 @@ static CURLcode getftpresponse(struct Curl_easy *data,
+        */
+     }
+     else if(!Curl_conn_data_pending(data)) {
+-      curl_socket_t wsock = Curl_pp_needs_flush(data, pp) ?
+-        sockfd : CURL_SOCKET_BAD;
+-      int ev = Curl_socket_check(sockfd, wsock, interval_ms);
+-      if(ev < 0) {
+-        failf(data, "FTP response aborted due to select/poll error: %d",
+-              SOCKERRNO);
+-        return CURLE_RECV_ERROR;
+-      }
+-      else if(ev == 0) {
+-        result = Curl_pgrsUpdate(data);
+-        continue; /* continue in our loop for the timeout duration */
+-      }
++      ev = Curl_socket_check(sockfd, CURL_SOCKET_BAD, interval_ms);
++    }
++    if(ev < 0) {
++      failf(data, "FTP response aborted due to select/poll error: %d",
++            SOCKERRNO);
++      return CURLE_RECV_ERROR;
++    }
++    else if(ev == 0) {
++      result = Curl_pgrsUpdate(data);
++      continue; /* continue in our loop for the timeout duration */
+     }
+ 
+     if(Curl_pp_needs_flush(data, pp)) {
+       result = Curl_pp_flushsend(data, pp);
+       if(result)
+         break;
++      if(Curl_pp_needs_flush(data, pp))
++        continue;
+     }
+ 
+     result = ftp_readresp(data, ftpc, pp, ftpcodep, &nread);
+@@ -3760,8 +3779,12 @@ static CURLcode ftp_done(struct Curl_easy *data, CURLcode status,
+   ftpc->dont_check = FALSE;
+ 
+   /* Send any post-transfer QUOTE strings? */
+-  if(!status && !result && !premature && data->set.a.postquote)
++  if(!status && !result && !premature && data->set.a.postquote) {
+     result = ftp_sendquote(data, ftpc, data->set.a.postquote);
++    if(result && (result != CURLE_QUOTE_ERROR ||
++                  Curl_pp_needs_flush(data, &ftpc->pp)))
++      connclose(data->conn);
++  }
+   CURL_TRC_FTP(data, "[%s] done, result=%d", FTP_CSTATE(ftpc), (int)result);
+   return result;
+ }
+diff --git a/lib/pingpong.c b/lib/pingpong.c
+index 7a4e358..24110cd 100644
+--- a/lib/pingpong.c
++++ b/lib/pingpong.c
+@@ -187,6 +187,8 @@ CURLcode Curl_pp_vsendf(struct Curl_easy *data,
+     return CURLE_SEND_ERROR;
+ 
+   curlx_dyn_reset(&pp->sendbuf);
++  pp->sendthis = NULL;
++  pp->sendleft = pp->sendsize = 0;
+   if(prefix) {
+     result = curlx_dyn_add(&pp->sendbuf, prefix);
+     if(!result)
+-- 
+2.53.0
+
+
+From 1a29b6c10d4ca9cbb985019697288d03c22f0072 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 06/14] openssl: preserve provider context during implicit
+ engine lookup
+
+---
+ lib/vtls/openssl.c | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/lib/vtls/openssl.c b/lib/vtls/openssl.c
+index 9e024ad..6b23af4 100644
+--- a/lib/vtls/openssl.c
++++ b/lib/vtls/openssl.c
+@@ -1687,13 +1687,15 @@ static CURLcode ossl_set_engine(struct Curl_easy *data, struct ossl_ctx *octx,
+   }
+ #endif
+ #ifdef OPENSSL_HAS_PROVIDERS
+-  return ossl_set_provider(data, octx, name);
+-#else
++  /* SSL_CTX_new_ex borrows the selected provider context. An implicit
++     ENGINE lookup during certificate setup must not replace or free it. */
++  if(!octx->ssl_ctx)
++    return ossl_set_provider(data, octx, name);
++#endif
+   (void)octx;
+   (void)name;
+   failf(data, "OpenSSL engine not found");
+   return CURLE_SSL_ENGINE_NOTFOUND;
+-#endif
+ }
+ 
+ /* Sets engine as default for all SSL operations
+-- 
+2.53.0
+
+
+From 5200d79e7c5ed7191ca76cb8ce0b047623fd7f11 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 07/14] sasl: clear the decoded length for unknown mechanisms
+
+---
+ lib/curl_sasl.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/lib/curl_sasl.c b/lib/curl_sasl.c
+index f02f5a4..2f83e6d 100644
+--- a/lib/curl_sasl.c
++++ b/lib/curl_sasl.c
+@@ -73,10 +73,11 @@ static const struct {
+  *
+  * ptr    [in]     - The mechanism string.
+  * maxlen [in]     - Maximum mechanism string length.
+- * len    [out]    - If not NULL, effective name length.
++ * len    [out]    - If not NULL, effective name length, or 0 on mismatch.
+  *
+  * Returns the SASL mechanism token or 0 if no match.
+  */
++/* @unittest 4048 */
+ unsigned short Curl_sasl_decode_mech(const char *ptr, size_t maxlen,
+                                      size_t *len)
+ {
+@@ -98,6 +99,8 @@ unsigned short Curl_sasl_decode_mech(const char *ptr, size_t maxlen,
+     }
+   }
+ 
++  if(len)
++    *len = 0;
+   return 0;
+ }
+ 
+-- 
+2.53.0
+
+
+From 08b3a4fa05a23853e8a79d30cf9a78f527d76e45 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 08/14] sftp: discard connections with an open handle after a
+ transfer error
+
+---
+ lib/vssh/libssh2.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/lib/vssh/libssh2.c b/lib/vssh/libssh2.c
+index d2d8542..fc7fa69 100644
+--- a/lib/vssh/libssh2.c
++++ b/lib/vssh/libssh2.c
+@@ -3888,6 +3888,9 @@ static CURLcode sftp_done(struct Curl_easy *data, CURLcode status,
+       sshc->nextstate = SSH_SFTP_POSTQUOTE_INIT;
+     myssh_to(data, sshc, SSH_SFTP_CLOSE);
+   }
++  else if(sshc->sftp_handle)
++    /* Disconnect will close the handle before another transfer can use it. */
++    connclose(conn);
+   return ssh_done(data, status);
+ }
+ 
+-- 
+2.53.0
+
+
+From 032b3491c67baebdd03d90c8dfcc6c3d89043557 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 09/14] libssh2: end socket I/O before forced session cleanup
+
+---
+ lib/vssh/libssh2.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/lib/vssh/libssh2.c b/lib/vssh/libssh2.c
+index fc7fa69..ad56cc5 100644
+--- a/lib/vssh/libssh2.c
++++ b/lib/vssh/libssh2.c
+@@ -3289,6 +3289,13 @@ static CURLcode ssh_block_statemach(struct Curl_easy *data,
+     }
+   }
+ 
++  /* If graceful disconnect stopped early, end socket I/O before freeing
++     the session. Otherwise the nonblocking cleanup can still need a peer
++     reply and return EAGAIN with the session allocated. */
++  if(disconnect && sshc->ssh_session &&
++     data->conn->chain.sock != CURL_SOCKET_BAD)
++    (void)shutdown(data->conn->chain.sock, SHUT_RDWR);
++
+   return result;
+ }
+ 
+-- 
+2.53.0
+
+
+From 1a25d0f5f762ba32cac235426425a3d662f2d547 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 10/14] tool: clamp the progress marker before rendering a
+ resized bar
+
+---
+ src/tool_cb_prg.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/tool_cb_prg.c b/src/tool_cb_prg.c
+index 6070942..834aa76 100644
+--- a/src/tool_cb_prg.c
++++ b/src/tool_cb_prg.c
+@@ -75,6 +75,10 @@ static void fly(struct ProgressData *bar, bool moved)
+   memset(&buf[1], ' ', bar->width);
+   buf[bar->width + 1] = '\0';
+ 
++  /* The terminal may have narrowed since the previous frame. */
++  if(bar->bar > bar->width - 6)
++    bar->bar = bar->width - 6;
++
+   memcpy(&buf[bar->bar + 1], "-=O=-", 5);
+ 
+   pos = (sinus[bar->tick % 200] / (1000000 / check)) + 1;
+-- 
+2.53.0
+
+
+From 382d31280ffabb7f4de07614748a3042469b9221 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 11/14] tool: do not open the output file for a skipped
+ transfer
+
+setup_outfile() marks the transfer as skipped when --skip-existing
+finds the file present, but then falls through into the resume logic
+which opens the output for append. post_per_transfer() only closes
+output streams for transfers that ran (if(!per->skip)), so the FILE
+handle and its descriptor leak for every skipped file, once per glob
+entry.
+
+Reproduce, pre-fix (the openat() appears but is never closed):
+
+  touch out.bin
+  strace -e trace=openat ./src/curl -s --skip-existing -C 1 \
+    -o out.bin http://localhost/
+
+Return early from setup_outfile() once the transfer is known to be
+skipped; regular (non-skipped) resume still opens the file for append.
+
+Found in an ASan/MSan audit of the command line tool.
+---
+ src/tool_operate.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/tool_operate.c b/src/tool_operate.c
+index 49793c2..85b0130 100644
+--- a/src/tool_operate.c
++++ b/src/tool_operate.c
+@@ -1189,7 +1189,7 @@ static CURLcode setup_outfile(struct OperationConfig *config,
+     }
+   }
+ 
+-  if(config->resume_from_current) {
++  if(!per->skip && config->resume_from_current) {
+     /* We are told to continue from where we are now. Get the size
+        of the file as it is now and open it for append instead */
+     curlx_struct_stat fileinfo;
+@@ -1202,7 +1202,7 @@ static CURLcode setup_outfile(struct OperationConfig *config,
+       config->resume_from = 0;
+   }
+ 
+-  if(config->resume_from) {
++  if(!per->skip && config->resume_from) {
+ #ifdef __VMS
+     /* open file for output, forcing VMS output format into stream
+        mode which is needed for stat() call above to always work. */
+-- 
+2.53.0
+
+
+From 5aec54db91e3951706ae7c0b68c8857c89036640 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:53 -0800
+Subject: [PATCH 12/14] tool: roll back failed parallel transfer setup
+
+---
+ src/tool_operate.c | 89 +++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 64 insertions(+), 25 deletions(-)
+
+diff --git a/src/tool_operate.c b/src/tool_operate.c
+index 85b0130..f65c803 100644
+--- a/src/tool_operate.c
++++ b/src/tool_operate.c
+@@ -1420,6 +1420,40 @@ static bool stream_isatty(FILE *stream)
+   return !!isatty(fileno(stream));
+ }
+ 
++/* clean up a partially initialized transfer that never entered scheduling */
++static void abort_per_transfer(struct per_transfer *per)
++{
++  if(per->infdopen) {
++    curlx_close(per->infd);
++    per->infdopen = FALSE;
++  }
++  if(per->outs.fopened && per->outs.stream) {
++    curlx_fclose(per->outs.stream);
++    per->outs.stream = NULL;
++    per->outs.fopened = FALSE;
++  }
++  if(per->outs.alloc_filename)
++    curlx_safefree(per->outs.filename);
++  if(per->heads.fopened && per->heads.stream) {
++    curlx_fclose(per->heads.stream);
++    per->heads.stream = NULL;
++    per->heads.fopened = FALSE;
++  }
++  if(per->heads.alloc_filename)
++    curlx_safefree(per->heads.filename);
++  if(per->etag_save.fopened && per->etag_save.stream) {
++    curlx_fclose(per->etag_save.stream);
++    per->etag_save.stream = NULL;
++    per->etag_save.fopened = FALSE;
++  }
++  if(per->etag_save.alloc_filename)
++    curlx_safefree(per->etag_save.filename);
++  curlx_safefree(per->etag);
++  slist_wc_free_all(per->hdrcbdata.headlist);
++  per->hdrcbdata.headlist = NULL;
++  (void)del_per_transfer(per);
++}
++
+ /* create a transfer */
+ static CURLcode create_single(struct OperationConfig *config,
+                               CURLSH *share, struct State *state,
+@@ -1478,17 +1512,17 @@ static CURLcode create_single(struct OperationConfig *config,
+       return result;
+     }
+     per->etag_save = etag_first; /* copy the whole struct */
++    per->config = config;
++    per->curl = curl;
++    per->infd = STDIN_FILENO;
+     if(state->uploadfile) {
+       per->uploadfile = curlx_strdup(state->uploadfile);
+       if(!per->uploadfile ||
+          SetHTTPrequest(TOOL_HTTPREQ_PUT, &config->httpreq)) {
+-        curlx_safefree(per->uploadfile);
+-        curl_easy_cleanup(curl);
+-        return CURLE_FAILED_INIT;
++        result = CURLE_FAILED_INIT;
++        goto fail;
+       }
+     }
+-    per->config = config;
+-    per->curl = curl;
+     per->urlnum = u->num;
+     per->out_scheme = NULL;
+ 
+@@ -1499,7 +1533,7 @@ static CURLcode create_single(struct OperationConfig *config,
+     /* Single header file for all URLs */
+     result = setup_headerfile(config, per, heads);
+     if(result)
+-      return result;
++      goto fail;
+     outs = &per->outs;
+ 
+     per->infdopen = FALSE;
+@@ -1510,17 +1544,19 @@ static CURLcode create_single(struct OperationConfig *config,
+ 
+     result = select_next_url(state, u, &per->url);
+     if(result)
+-      return result;
+-    if(!per->url)
++      goto fail;
++    if(!per->url) {
++      abort_per_transfer(per);
+       break;
++    }
+ 
+     result = setup_outfile(config, per, u, outs, skipped);
+     if(result)
+-      return result;
++      goto fail;
+ 
+     result = setup_transfer_upload(config, per);
+     if(result)
+-      return result;
++      goto fail;
+ 
+     if(!outs->out_null && output_expected(per->url, per->uploadfile) &&
+        outs->stream && stream_isatty(outs->stream))
+@@ -1535,7 +1571,7 @@ static CURLcode create_single(struct OperationConfig *config,
+ 
+     result = append2query(config, per);
+     if(result)
+-      return result;
++      goto fail;
+ 
+     if((!per->outfile || !strcmp(per->outfile, "-")) &&
+        !config->use_ascii) {
+@@ -1551,7 +1587,7 @@ static CURLcode create_single(struct OperationConfig *config,
+ 
+     result = config2setopts(config, per, curl, share);
+     if(result)
+-      return result;
++      goto fail;
+ 
+     /* initialize retry vars for loop below */
+     per->retry_sleep_default = config->retry_delay_ms;
+@@ -1567,6 +1603,11 @@ static CURLcode create_single(struct OperationConfig *config,
+     }
+     *added = TRUE;
+     break;
++
++fail:
++    /* A partially configured easy must never reach the scheduler. */
++    abort_per_transfer(per);
++    return result;
+   }
+   return result;
+ }
+@@ -1661,8 +1702,6 @@ static CURLcode add_parallel_transfers(CURLM *multi, CURLSH *share,
+       }
+       per->retry_delay_ms = 0;
+     }
+-    per->added = TRUE;
+-
+     result = pre_transfer(per);
+     if(result)
+       return result;
+@@ -1686,25 +1725,23 @@ static CURLcode add_parallel_transfers(CURLM *multi, CURLSH *share,
+     mcode = curl_multi_add_handle(multi, per->curl);
+     if(mcode) {
+       DEBUGASSERT(mcode == CURLM_OUT_OF_MEMORY);
+-      result = CURLE_OUT_OF_MEMORY;
++      return CURLE_OUT_OF_MEMORY;
+     }
+ 
+-    if(!result) {
++    per->errorbuffer[0] = 0;
++    per->added = TRUE;
++    all_added++;
++    *addedp = TRUE;
++
++    {
+       bool getadded = FALSE;
+       bool skipped = FALSE;
+       do {
+         result = create_transfer(share, &getadded, &skipped);
+         if(result)
+-          break;
++          return result;
+       } while(skipped);
+     }
+-    if(result)
+-      return result;
+-
+-    per->errorbuffer[0] = 0;
+-    per->added = TRUE;
+-    all_added++;
+-    *addedp = TRUE;
+   }
+   *morep = (per || sleeping);
+   return CURLE_OK;
+@@ -2031,8 +2068,10 @@ static CURLcode check_finished(struct parastate *s)
+       CURLcode tres = add_parallel_transfers(s->multi, s->share,
+                                              &s->more_transfers,
+                                              &s->added_transfers);
+-      if(tres)
++      if(tres) {
+         result = tres;
++        s->wrapitup = TRUE;
++      }
+       if(s->added_transfers)
+         /* we added new ones, make sure the loop does not exit yet */
+         s->still_running = 1;
+-- 
+2.53.0
+
+
+From c4751cf4dfd2f63291da9af2a8b290928e0d4789 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:54 -0800
+Subject: [PATCH 13/14] openldap: close the duplicated socket only once with
+ TLS
+
+When oldap_ssl_connect() installs libcurl's ldapsb_tls transport on the
+OpenLDAP Sockbuf, OpenLDAP's own ber_sockbuf_io_tcp provider remains
+installed and shuts down/closes the same duplicated descriptor a second
+time during ldap_unbind_ext().
+
+Remove ber_sockbuf_io_tcp after installing ldapsb_tls (and roll back
+ldapsb_tls if removal fails).
+---
+ lib/openldap.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/lib/openldap.c b/lib/openldap.c
+index 0a517d9..9f70692 100644
+--- a/lib/openldap.c
++++ b/lib/openldap.c
+@@ -563,6 +563,14 @@ static CURLcode oldap_ssl_connect(struct Curl_easy *data, ldapstate newstate)
+     if((ldap_get_option(li->ld, LDAP_OPT_SOCKBUF, &sb) != LDAP_OPT_SUCCESS) ||
+        ber_sockbuf_add_io(sb, &ldapsb_tls, LBER_SBIOD_LEVEL_TRANSPORT, data))
+       return CURLE_FAILED_INIT;
++    /* The TLS handler closes dupfd. Remove the SDK's own TCP handler so that
++       it does not shut down and close the same descriptor again on unbind. */
++    if(ber_sockbuf_remove_io(sb, &ber_sockbuf_io_tcp,
++                             LBER_SBIOD_LEVEL_PROVIDER)) {
++      (void)ber_sockbuf_remove_io(sb, &ldapsb_tls,
++                                  LBER_SBIOD_LEVEL_TRANSPORT);
++      return CURLE_FAILED_INIT;
++    }
+     li->recv = conn->do_recv;
+     li->send = conn->do_send;
+   }
+-- 
+2.53.0
+
+
+From b839d16227e6d8cfddf043aa0276ba4f172a5e6b Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 9 Dec 2026 15:53:54 -0800
+Subject: [PATCH 14/14] tool: free the found known_hosts path with curlx_free()
+
+findfile() allocates the returned path with curlx_strdup() via checkhome(),
+so freeing it with curl_free() in ssh_setopts() mismatches allocator
+domains. Free it with curlx_free() and update the findfile() comment.
+---
+ src/config2setopts.c | 2 +-
+ src/tool_findfile.c  | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/config2setopts.c b/src/config2setopts.c
+index 68b1274..1f165e9 100644
+--- a/src/config2setopts.c
++++ b/src/config2setopts.c
+@@ -231,7 +231,7 @@ static CURLcode ssh_setopts(struct OperationConfig *config, CURL *curl)
+       char *found = findfile(".ssh/known_hosts", FALSE);
+       if(found) {
+         known = curlx_strdup(found);
+-        curl_free(found);
++        curlx_free(found);
+         if(!known)
+           return CURLE_OUT_OF_MEMORY;
+       }
+diff --git a/src/tool_findfile.c b/src/tool_findfile.c
+index 146a273..ec9f2a9 100644
+--- a/src/tool_findfile.c
++++ b/src/tool_findfile.c
+@@ -86,7 +86,7 @@ static char *checkhome(const char *home, const char *fname, bool dotscore)
+ 
+ /*
+  * findfile() - returns the full path name of the file. It must be freed with
+- * curl_free().
++ * curlx_free().
+  *
+  * If 'dotscore' is TRUE, then check for the file first with a leading dot
+  * and then with a leading underscore.
 -- 
 2.53.0
 

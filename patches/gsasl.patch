@@ -1,4 +1,4 @@
-From fb966c557792416e3c4aa09c858b5ae3e04f3a9c Mon Sep 17 00:00:00 2001
+From 84054528a060a50a6a052bc593bdf8235b7697e9 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:19:50 -0800
 Subject: [PATCH 1/2] scram: free decoded salt on error and reject iter >
@@ -30,9 +30,9 @@ Sanitizer output:
 Free salt immediately after gsasl_scram_secrets_from_password() returns
 and reject sf->iter > UINT_MAX in scram_parse_server_first().
 ---
- lib/scram/client.c | 3 +--
- lib/scram/parser.c | 7 +++++--
- 2 files changed, 6 insertions(+), 4 deletions(-)
+ lib/scram/client.c |  3 +--
+ lib/scram/parser.c | 11 ++++++-----
+ 2 files changed, 7 insertions(+), 7 deletions(-)
 
 diff --git a/lib/scram/client.c b/lib/scram/client.c
 index 3762949..aa8e21c 100644
@@ -55,7 +55,7 @@ index 3762949..aa8e21c 100644
  	  else
  	    return GSASL_NO_PASSWORD;
 diff --git a/lib/scram/parser.c b/lib/scram/parser.c
-index 5772485..18121ad 100644
+index 5772485..f6ad088 100644
 --- a/lib/scram/parser.c
 +++ b/lib/scram/parser.c
 @@ -27,6 +27,9 @@
@@ -68,22 +68,28 @@ index 5772485..18121ad 100644
  /* Get memcpy, strlen. */
  #include <string.h>
  
-@@ -308,8 +311,8 @@ scram_parse_server_first (const char *str, size_t len,
+@@ -304,13 +307,11 @@ scram_parse_server_first (const char *str, size_t len,
+   sf->iter = 0;
+   for (; len > 0 && *str >= '0' && *str <= '9'; str++, len--)
+     {
+-      size_t last_iter = sf->iter;
++      /* Protect against wrap arounds and unsigned int truncation. */
++      if (sf->iter > (UINT_MAX - (unsigned int) (*str - '0')) / 10)
++	return -1;
  
        sf->iter = sf->iter * 10 + (*str - '0');
- 
+-
 -      /* Protect against wrap arounds. */
 -      if (sf->iter < last_iter)
-+      /* Protect against wrap arounds and unsigned int truncation. */
-+      if (sf->iter < last_iter || sf->iter > UINT_MAX)
- 	return -1;
+-	return -1;
      }
  
+   if (len > 0 && *str != ',')
 -- 
 2.53.0
 
 
-From c4a55afc5f9b6c02c39a0048c316408341641c4b Mon Sep 17 00:00:00 2001
+From f3735b25c58a8f9513008f46bc9ac6c50bb92c40 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 9 Dec 2026 02:20:03 -0800
 Subject: [PATCH 2/2] scram: avoid strnlen(NULL, 0) in SCRAM parsers
@@ -110,7 +116,7 @@ Validate str != NULL and len >= min_len before calling strnlen().
  1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/lib/scram/parser.c b/lib/scram/parser.c
-index 18121ad..6c2b199 100644
+index f6ad088..06d6ae5 100644
 --- a/lib/scram/parser.c
 +++ b/lib/scram/parser.c
 @@ -81,7 +81,7 @@ scram_parse_client_first (const char *str, size_t len,
@@ -131,7 +137,7 @@ index 18121ad..6c2b199 100644
      return -1;
  
    if (len == 0 || *str != 'r')
-@@ -334,7 +334,7 @@ scram_parse_client_final (const char *str, size_t len,
+@@ -332,7 +332,7 @@ scram_parse_client_final (const char *str, size_t len,
    scram_free_client_final (cl);
  
    /* Minimum client final string is 'c=biws,r=ab,p=ab=='. */
@@ -140,7 +146,7 @@ index 18121ad..6c2b199 100644
      return -1;
  
    if (len == 0 || *str != 'c')
-@@ -464,7 +464,7 @@ scram_parse_server_final (const char *str, size_t len,
+@@ -462,7 +462,7 @@ scram_parse_server_final (const char *str, size_t len,
    scram_free_server_final (sl);
  
    /* Minimum client final string is 'v=ab=='. */
